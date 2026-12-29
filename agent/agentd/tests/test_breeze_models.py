@@ -181,6 +181,25 @@ class BreezeModelsTest(Case):
         self.assertEqual(models.state()["current"], "q8_0")
         self.assertEqual(self.current, [folder / "model.gguf"])
 
+    def test_a_resumed_download_never_tells_fewer_bytes_than_are_on_disk(self):
+        models, told = self.models(), []
+        folder = models.root / "q8_0"
+        folder.mkdir(parents=True)
+        (folder / "model.gguf.partial").write_bytes(DATA[:5000])
+        models.follow(lambda job: told.append(job.done))
+        models.download("q8_0")
+        self.finish(models)
+        self.assertEqual(told[0], 5000)
+
+    def test_a_download_that_fails_at_once_is_told_as_running_first(self):
+        models, told = self.models(), []
+        models.follow(lambda job: told.append(job.state))
+        with mock.patch.object(models, "_download", side_effect=transfer.Failed("disk_space")):
+            for _ in range(2):
+                models.download("q8_0")
+                support.until(self, lambda: not models._worker.running())
+        self.assertEqual(told, ["downloading", "failed"] * 2)
+
     def test_the_next_agentd_goes_on_with_a_download_cut_by_a_stop_but_not_with_a_cancelled_one(self):
         self.hub.gate = threading.Event()
         models = self.models()

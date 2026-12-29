@@ -135,7 +135,11 @@ class PreviewTest(RouteCase):
         with mock.patch("api.speech.engine_preview", lambda engine, request: asked.append(request.text_language) or {}):
             for text in ("今天天气真不错。", "今日はいい天気ですね。", "Good morning to you.", "……"):
                 fetch(self.server, "POST", "/voice/preview", {**body, "text": text})
-        self.assertEqual(asked, ["zh", "ja", "en", None])
+            self.server.bindings.set("aster", gsv_api={"gpt_weights": "a.ckpt", "sovits_weights": "a.pth", "ref_audio_path": "a.wav",
+                                                       "prompt_text": "早上好。", "prompt_lang": "zh"})
+            with mock.patch.object(self.server.bindings, "voice", return_value=("voice_a", "ja")):
+                fetch(self.server, "POST", "/voice/preview", {**body, "text": "今日はいい天気ですね。"})
+        self.assertEqual(asked, ["zh", "ja", "en", None, "ja"])
 
     def test_a_breeze_preview_follows_the_emotion_and_its_strength_and_reads_numbers_as_a_reply_does(self):
         with mock.patch("voice.voice_provider.References.has_any", return_value=True):

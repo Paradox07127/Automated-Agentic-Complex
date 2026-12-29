@@ -23,7 +23,7 @@ from voice.voice_test import engine_preview, failed, header_token, hello, synthe
 
 PREVIEW = ("ok", "reason", "first_audio_ms", "total_ms", "audio_ms", "rtf", "sample_rate", "pcm_base64")
 # Why a service runs no relay before she has a voice there -> the engine that checks its address all the same.
-VOICELESS = {UNSUPPORTED_NO_API_VOICE: GsvApiEngine, UNSUPPORTED_NO_OPENAI_VOICE: OpenAiSpeechEngine}
+VOICELESS = {UNSUPPORTED_NO_API_VOICE: ("gsv_api", GsvApiEngine), UNSUPPORTED_NO_OPENAI_VOICE: ("openai_speech", OpenAiSpeechEngine)}
 
 
 def _release_base(server):
@@ -226,17 +226,19 @@ class SpeechMixin:
     def _voice_test(self, body):
         relay, voice = self.server.speech, self.server.voice
         if relay is None and isinstance(voice, NoVoice) and voice.reason in VOICELESS:
-            bindings = self.server.bindings
+            (provider, engine), url = VOICELESS[voice.reason], self.server.bindings.voice_url
+            if self.server.bindings.voice_provider != provider:  # a switch, whose new voice is not made yet
+                return self.json(503, {"error": "no_tts"})
             if "token" in body:
                 token = body["token"]
             else:
                 try:
-                    token = self.server.tts_credentials[SERVICES[bindings.voice_provider]].get()
+                    token = self.server.tts_credentials[SERVICES[provider]].get()
                 except ModelError as error:
                     return self.json(200, failed(str(error)))
             if not header_token(token):
                 return self.json(200, failed("invalid_token"))
-            reached, reason = VOICELESS[voice.reason](endpoint(bindings.voice_url, token), None).health()
+            reached, reason = engine(endpoint(url, token), None).health()
             return self.json(200, failed(voice.reason if reached else reason))
         if relay is None:
             return self.json(503, {"error": "no_tts"})
@@ -347,7 +349,9 @@ class SpeechMixin:
             reason = "base_not_ready"
         if reason is not None:
             return self.json(200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": reason})
-        written = TEXT_LANGUAGES[detect(text)] if mismatch(voice[1], text) else None
+        # A GPT-SoVITS service takes text without a language for one in its reference's.
+        own = bindings.interface(cid, "gsv_api")["prompt_lang"] if provider == "gsv_api" else voice[1]
+        written = TEXT_LANGUAGES[detect(text)] if mismatch(voice[1], text) or mismatch(own, text) else None
         request = clause(relay, text, *voice, request_fields(body["tuning"]), cid, bindings.package(cid),
                          text_language=written, emotion=body.get("emotion"))
         with self.server.voice_trial():

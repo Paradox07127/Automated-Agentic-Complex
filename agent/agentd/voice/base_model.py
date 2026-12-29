@@ -151,7 +151,8 @@ class BaseModel:
             if self._worker.running():
                 return False
             self._replacement = "preparing" if release is not None else None
-            self._worker.start(Job(self.manifest.version, self._total), functools.partial(self._bring, source, release),
+            have = sum(transfer.on_disk(self.root, f) for f in self.manifest.files) if source is None else 0
+            self._worker.start(Job(self.manifest.version, self._total, done=have), functools.partial(self._bring, source, release),
                                "" if source is None else None, self._drop_old)
         self._changed()
         return True

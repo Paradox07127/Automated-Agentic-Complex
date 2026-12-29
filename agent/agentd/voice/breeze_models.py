@@ -99,7 +99,8 @@ class BreezeModels:
                 raise Busy
             if model_id in _read_index(self.root / INDEX)["models"]:
                 return
-            self._worker.start(Job(model_id, entry["bytes"]), lambda: self._download(entry), resume=model_id)
+            have = transfer.on_disk(self.root / model_id, self._file(entry))
+            self._worker.start(Job(model_id, entry["bytes"], done=have), lambda: self._download(entry), resume=model_id)
 
     def resume(self):
         """Goes on with the download an agentd that stopped left, and removes the import it left."""
@@ -164,13 +165,15 @@ class BreezeModels:
                 del index["models"][model_id]
                 self._write(index)
 
+    def _file(self, entry):
+        return File(MODEL_FILE, f"{transfer.HF_HOSTS['huggingface']}/{self.catalog['repo']}/resolve/{self.catalog['commit']}/{entry['file']}",
+                    entry["sha256"], entry["bytes"])
+
     def _download(self, entry):
         folder = self.root / entry["id"]
         folder.mkdir(parents=True, exist_ok=True)
-        repo, commit = self.catalog["repo"], self.catalog["commit"]
-        self._worker.bring(folder, [File(MODEL_FILE, f"{transfer.HF_HOSTS['huggingface']}/{repo}/resolve/{commit}/{entry['file']}",
-                                         entry["sha256"], entry["bytes"])])
-        self._install({"id": entry["id"], "name": entry["name"], "source": f"{self._worker.job.source}@{commit}",
+        self._worker.bring(folder, [self._file(entry)])
+        self._install({"id": entry["id"], "name": entry["name"], "source": f"{self._worker.job.source}@{self.catalog['commit']}",
                        "bytes": entry["bytes"], "precision": entry["id"]})
 
     def _import(self, job, path):

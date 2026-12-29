@@ -89,7 +89,7 @@ class VoiceTuning:
 
     def _get(self, engine, cid, empty):
         saved = self._saved[engine].get(cid, empty)
-        return {key: saved[key] for key in empty}
+        return {key: saved.get(key) for key in empty}
 
     def _put(self, engine, cid, tuning):
         with self._lock:

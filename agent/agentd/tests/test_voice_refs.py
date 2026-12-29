@@ -101,6 +101,16 @@ class LibraryTest(Case):
         write_json(path, ref)
         self.assertEqual(said(), "气话")
 
+    def test_a_change_that_is_not_saved_changes_no_clip(self):
+        self.install()
+        with mock.patch.object(self.tuning, "put_breeze", side_effect=OSError(28, "full")), self.assertRaises(OSError):
+            self.refs.add("fixture", bytes(3 * 48000), "a", "one", "zh", True, [])
+        self.assertFalse([clip for clip in self.refs.list("fixture", "zh") if clip["source"] == "user"])
+        kept = self.refs.add("fixture", bytes(3 * 48000), "a", "one", "zh", True, [])["id"]
+        with mock.patch.object(self.tuning, "put_breeze", side_effect=OSError(28, "full")), self.assertRaises(OSError):
+            self.refs.remove("fixture", kept)
+        self.assertEqual([clip["id"] for clip in self.refs.list("fixture", "zh") if clip["current"]], [kept])
+
     def test_user_clips_survive_the_prune_of_an_old_version(self):
         self.install()
         entry = self.refs.add("fixture", bytes(3 * 48000), "mine", "用户的一段", "zh", base=True, emotions=[])

@@ -97,6 +97,7 @@ class Supervisor:
         self.pauses = 0
         self._streams = 0  # clauses under way, waiting for the processes or read from them
         self._wanted = False  # started or used, and neither idle since nor failed
+        self._ending = False  # recheck() stops the run under way, whatever begins meanwhile
         self._used = 0.0  # time.monotonic() of the last start() or end of a stream
         self._cond = threading.Condition()  # over all of these
         self._status = status
@@ -130,7 +131,7 @@ class Supervisor:
         return self.pauses > 0 or self.held()
 
     def _off(self):
-        return self.paused() or not (self._wanted or self._streams)
+        return self._ending or self.paused() or not (self._wanted or self._streams)
 
     def _follow(self):
         if not self._off() and self._thread is None:
@@ -154,7 +155,7 @@ class Supervisor:
         """held() has changed. Returns at once: the processes that run stop, or start again as after a pause()."""
         with self._cond:
             if self.held() and self._thread is not None:
-                self._wanted = False
+                self._wanted, self._ending = False, True
                 self._set(state=STOPPED, reason=None, url=None, token=None)
             self._follow()
 
@@ -226,6 +227,7 @@ class Supervisor:
                         return self._set(state=FAILED, reason=ended.reason)
                     self._set(reason=ended.reason)
                     self._cond.wait_for(self._off, min(self.BACKOFF_S * 2 ** (crashes - 1), self.BACKOFF_MAX_S))
+                self._ending = False
                 if self._off():
                     self._thread = None
                     return self._set(state=STOPPED, reason=None)

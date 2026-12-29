@@ -63,6 +63,18 @@ class HandedOffTest(unittest.TestCase):
         self.addCleanup(engine.close)
         return SimpleNamespace(processes=engine)
 
+    def test_a_line_that_begins_as_a_motion_ends_has_the_stopped_engine_started_again(self):
+        server = SimpleNamespace(motion_holds=0)
+        engine = self.voice(server).processes
+        engine.start()
+        self.assertIsNotNone(engine.wait_for(lambda s: s.state == "ready", 5))
+        with engine._cond:  # the watcher has not looked yet
+            for server.motion_holds in (1, 0):
+                engine.recheck()
+            engine.stream(1)
+        self.assertIsNotNone(engine.wait_for(lambda s: s.state == "ready", 5))
+        engine.stream(-1)
+
     def test_no_motion_is_generated_while_she_speaks_and_her_voice_waits_for_one_that_is(self):
         calls, speaking = [], True
 

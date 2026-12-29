@@ -167,6 +167,15 @@ def _partial(root, f):
     return root / (f.name + PARTIAL)
 
 
+def on_disk(root, f):
+    """The bytes of f under root that a download need not bring."""
+    partial = _partial(root, f)
+    try:
+        return min(size(partial), f.bytes) if os.path.lexists(partial) else f.bytes * (size(root / f.name) == f.bytes)
+    except OSError:  # the download itself says so
+        return 0
+
+
 class Worker:
     """Runs one job at a time on a daemon thread; job: the last one, None once it was cancelled. left: the file that names
     the download that runs, still there when agentd stopped in the middle of it. hf_source(): the voice_model_source
@@ -189,8 +198,9 @@ class Worker:
     def start(self, job, work, resume=None, end=lambda: None):
         """Runs work() for job on a new thread, then end(). The caller has seen that none is running(). resume: what left()
         tells the next agentd to download."""
-        self.job = job
+        self.job, self._told = job, (None, 0.0)
         self.stop.clear()
+        self._tell()
         if resume is not None:
             try:
                 self._left.parent.mkdir(parents=True, exist_ok=True)
@@ -201,13 +211,11 @@ class Worker:
         self._thread.start()
 
     def left(self):
-        """What a download an earlier agentd left was started with, told once; None without one."""
+        """What a download an earlier agentd left was started with; None without one."""
         try:
             return self._left.read_text(encoding="utf-8")
         except OSError:
             return None
-        finally:
-            self._forget()
 
     def _forget(self):
         try:
@@ -228,6 +236,9 @@ class Worker:
 
     def _changed(self):
         self._on_change()
+        self._tell()
+
+    def _tell(self):
         state, now = self.job and self.job.state, time.monotonic()
         if self.on_job is not None and (state != self._told[0] or now - self._told[1] >= TELL_S):
             self._told = state, now
@@ -265,11 +276,11 @@ class Worker:
             make_parents(root, f.name)
             if size(root / f.name) == f.bytes and not os.path.lexists(_partial(root, f)):  # in place but not known as whole
                 os.replace(root / f.name, _partial(root, f))
-        here = {f: min(size(_partial(root, f)), f.bytes) for f in files}
+        here = {f: on_disk(root, f) for f in files}
         self.need_space(root, sum(f.bytes - here[f] for f in files) + room)
-        done, host, hub = self.job.total - sum(f.bytes for f in files), None, HF_HOSTS["huggingface"] + "/"
+        done, host, hub = self.job.total - sum(f.bytes - here[f] for f in files), None, HF_HOSTS["huggingface"] + "/"
         for f in files:
-            self.update(state="downloading", done=done + here[f])
+            self.update(state="downloading", done=done)
             _check_cancelled(self.stop)
             url = f.url
             if self._hf_source is not None and url.startswith(hub):
@@ -278,10 +289,10 @@ class Worker:
                 url = f"{HF_HOSTS[host]}/{path}"
                 self.update(source=host)
             if not fetch(self._opener, url, _partial(root, f), f.bytes, self.stop,
-                         functools.partial(self._progress, done)):
+                         functools.partial(self._progress, done - here[f])):
                 raise Failed("download", f.name)
             self._place(root, f)
-            done += f.bytes
+            done += f.bytes - here[f]
             got(f)
 
     def copy(self, root, f, path, done):

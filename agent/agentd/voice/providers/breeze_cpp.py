@@ -59,6 +59,8 @@ def _samples(clip):
     """(wave parameters, samples, RMS of its speech) of the 16-bit WAV bytes clip."""
     import numpy as np  # not at module level: it slows agentd's start
     with wave.open(io.BytesIO(clip)) as wav:
+        if wav.getsampwidth() != 2:
+            raise wave.Error("not 16-bit")
         params, pcm = wav.getparams(), np.frombuffer(wav.readframes(wav.getnframes()), "<i2").astype(float)
     frame = params.framerate * params.nchannels // 100
     power = np.mean(pcm[:len(pcm) // frame * frame].reshape(-1, frame) ** 2, axis=1)
@@ -67,8 +69,11 @@ def _samples(clip):
 
 def as_loud(clip, like):
     """The 16-bit WAV bytes clip with its speech as loud as that of like, short of clipping: the model speaks as loud as
-    its reference. Without speech in either, clip as it is."""
-    (params, pcm, level), wanted = _samples(clip), _samples(like)[2]
+    its reference. Without speech in either, or in another format, clip as it is."""
+    try:
+        (params, pcm, level), wanted = _samples(clip), _samples(like)[2]
+    except (wave.Error, EOFError):
+        return clip
     if not level or not wanted:
         return clip
     gain = min(wanted / level, 32767 / abs(pcm).max())
@@ -87,7 +92,7 @@ class BreezeCppEngine(LocalEngine):
         wav path of the clip to be as loud as) of the clip to clone, None without one."""
         super().__init__(processes)
         self.tuning, self.reference = tuning, reference
-        self._voices = {}  # (clip path, its mtime, text, path it is as loud as) -> the voice id the server gave it
+        self._voices = {}  # (clip path, its mtime, text, path it is as loud as, that one's mtime) -> the voice id the server gave it
 
     def _forget(self):
         self._voices = {}
@@ -242,7 +247,7 @@ class _Stream(LocalStream):
         """The voice id of the clip at path saying text, registered with the server as loud as the clip at like unless it
         is; None when closed first."""
         try:
-            key = (plain_path(Path(path)), os.stat(path).st_mtime_ns, text, str(like))
+            key = (plain_path(Path(path)), os.stat(path).st_mtime_ns, text, str(like), os.stat(like).st_mtime_ns)
             if key in self.engine._voices:
                 return self.engine._voices[key]
             clip = Path(path).read_bytes()

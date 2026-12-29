@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import shutil
+import threading
 import wave
 
 from character_library import Library
@@ -28,6 +29,8 @@ class Refused(ValueError):
 
 class References:
     """The reference clips of the characters of repository's library; tuning holds which clip each one speaks in."""
+
+    _choosing = threading.Lock()  # one change of the emotions' clips at a time
 
     def __init__(self, repository, tuning):
         self.repository, self.tuning = repository, tuning
@@ -155,15 +158,16 @@ class References:
                    "duration_s": round(seconds, 3), "base": base}
             (stage / "ref.json").write_text(json.dumps(ref, ensure_ascii=False), encoding="utf-8")
             os.rename(stage, folder / ref_id)
+            stage = folder / ref_id
+            with self._choosing:
+                chosen = {"reference_id": ref_id} if base else {}
+                if emotions:
+                    given = self.tuning.breeze(cid)["emotion_references"] or {}
+                    chosen["emotion_references"] = {**given, **dict.fromkeys(emotions, ref_id)}
+                self.tuning.put_breeze(cid, chosen)
         except BaseException:
             shutil.rmtree(stage, ignore_errors=True)
             raise
-        tuning = self.tuning.breeze(cid)
-        if base:
-            tuning["reference_id"] = ref_id
-        if emotions:
-            tuning["emotion_references"] = {**(tuning["emotion_references"] or {}), **dict.fromkeys(emotions, ref_id)}
-        self.tuning.put_breeze(cid, tuning)
         return {"id": ref_id, **{k: ref[k] for k in ("name", "text")}, "source": "user", "language": language,
                 "created_at": ref["created_at"], "duration_s": ref["duration_s"]}
 
@@ -172,10 +176,10 @@ class References:
         folder = self._folder(cid) / ref_id
         if not USER_ID.fullmatch(ref_id) or not folder.is_dir():
             raise KeyError(ref_id)
+        with self._choosing:
+            tuning = self.tuning.breeze(cid)
+            chosen = {"reference_id": None} if tuning["reference_id"] == ref_id else {}
+            if tuning["emotion_references"]:
+                chosen["emotion_references"] = {e: given for e, given in tuning["emotion_references"].items() if given != ref_id}
+            self.tuning.put_breeze(cid, chosen)
         shutil.rmtree(folder)
-        tuning = self.tuning.breeze(cid)
-        if tuning["reference_id"] == ref_id:
-            tuning["reference_id"] = None
-        if tuning["emotion_references"]:
-            tuning["emotion_references"] = {e: given for e, given in tuning["emotion_references"].items() if given != ref_id}
-        self.tuning.put_breeze(cid, tuning)
