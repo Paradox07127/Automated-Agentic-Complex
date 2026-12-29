@@ -584,7 +584,7 @@ def package_face(package):
     controls=read_json(controls)
     # The renderers' blush control (facial_animation.h); a face material without the texture would turn white.
     source=read_json(package.resolve(package.native_entry['source']))
-    if any(r.get('names')==['_EmotionMap'] and 'file' in r for d in source['draws'] for r in d['resources']):controls['controls'].append(dict(name='blush',bones=['blush']))
+    if any(r.get('names')==['_EmotionMap'] and 'file' in r for d in source['draws'] for r in d['resources']):controls['controls'].append(dict(name='blush',bones=[],blend_shapes=['blush']))
     return controls,read_json(emotion),read_json(override) if override.is_file() else None,blink
 
 

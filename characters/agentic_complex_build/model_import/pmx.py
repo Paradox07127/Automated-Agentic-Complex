@@ -23,6 +23,8 @@ HEIGHTS = .3, 3.
 AXES = np.array([1., 1, -1])
 # The most rows of a file's group morphs, those of the morphs in them counted again for each group.
 MAX_SPREAD = 2**26
+# The part of the face each of the file's lists of morphs is for; what is in no such list, such as a blush, goes with the brows, which speech leaves alone.
+PANELS = {1: 'brow', 2: 'eye', 3: 'mouth'}
 # Bone flags.
 TAIL_BONE, IK, APPEND_TURN, APPEND_MOVE, FIXED_AXIS, OWN_AXES, OUTER_PARENT = 1, 0x20, 0x100, 0x200, 0x400, 0x800, 0x2000
 # MikuMikuDance's light on the diffuse colour; it adds the ambient one.
@@ -140,7 +142,7 @@ class File:
     def rest(self):
         d = self.d
         self.materials = [self.read_material() for _ in range(d.count(80))]; self.bones = [self.read_bone() for _ in range(d.count(26))]; self.damaged = []
-        self.morphs, self.bodies, self.joined, self.ties, self.soft = [], [], [], [], []
+        self.morphs, self.bodies, self.joined, self.ties, self.soft = [], [], [], [], []; self.panels = {}
         # Her body is whole here; a file cut short after it goes without the rest.
         try:self.extras()
         except ValueError:self.damaged.append(self.name or 'pmx')
@@ -212,11 +214,11 @@ class File:
 
     def read_morph(self):
         """(name, kind, its rows): 0 group, 1 vertex, 2 bone, 3 to 7 texture coordinates, 8 material, 9 flip, 10 impulse."""
-        name = self.text(); english = self.text(); self.d.one('B'); kind = self.d.one('B')
+        name = self.text(); english = self.text(); panel = self.d.one('B'); kind = self.d.one('B')
         if kind > 10:raise bad_model('morph', name)
         row = {0: [('i', self.morph), ('w', '<f4')], 1: [('i', self.vertex), ('v', '<f4', 3)], 2: [('i', self.bone), ('v', '<f4', 3), ('q', '<f4', 4)], 8: [('i', self.material), ('adds', 'u1'), ('v', '<f4', 28)],
                9: [('i', self.morph), ('w', '<f4')], 10: [('i', self.body), ('v', 'V25')]}.get(kind, [('i', self.vertex), ('v', '<f4', 4)])
-        return name or english, kind, self.d.rows(row, self.d.count(np.dtype(row).itemsize))
+        self.panels.setdefault(name or english, PANELS.get(panel, 'brow')); return name or english, kind, self.d.rows(row, self.d.count(np.dtype(row).itemsize))
 
     def read_body(self):
         d = self.d; name = self.text(); self.text(); bone, (group, mask, shape) = self.index(self.bone), d.one('BHB'); size, place, turn = (np.array(d.one('3f')) for _ in range(3))
@@ -664,7 +666,8 @@ def model(source, member, data):
     shown = {n: [(i, n, 1.) for i, m in enumerate(meshes) if n in m.morphs] for n in moves}
     shapes = {n: Expression(binds, blocks(moves, n, len(positions))) for n, binds in shown.items() if binds}
     return Model(Info(name=file.name.strip() or None, comment=file.comment.strip() or None), skeleton.bones, skeleton.humanoid, materials, meshes,
-                 shapes, None, springs, colliders, skeleton.constraints, turned_on, left_out, rigid(file, skeleton, place, unit))
+                 shapes, None, springs, colliders, skeleton.constraints, turned_on, left_out,
+                 {n: (called[n], file.panels.get(n, 'brow')) for n in found if called[n] in shapes}, rigid(file, skeleton, place, unit))
 
 
 def read(source, member, data=None):

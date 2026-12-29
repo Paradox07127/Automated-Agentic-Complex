@@ -41,10 +41,15 @@ def expression_slots():
     return slots
 
 
+def moves(control):
+    """Whether a face control moves anything: an imported model has none for some of its base's."""
+    return bool(control.get('blend_shapes')) or any(any(b[k].values()) for b in control['bones'] for k in ('position', 'rotation', 'scale') if k in b)
+
+
 def resolve(face_controls, emotion_map, override, blink, slots):
     """{name of slots: [(control, weight)]}: the override's morphs first, then each slot's rule from face-slots.json;
-    only controls with bones. blink: {control: value with the eyes closed}, None leaves blinks unmapped."""
-    usable = {c['name'] for c in face_controls['controls'] if c['bones']}
+    only controls that move something. blink: {control: value with the eyes closed}, None leaves blinks unmapped."""
+    usable = {c['name'] for c in face_controls['controls'] if moves(c)}
     poses = {p['name']: p['weights'] for p in face_controls['poses']}
     mapping = {}
     for name, rows in ((override or {}).get('morphs') or {}).items():

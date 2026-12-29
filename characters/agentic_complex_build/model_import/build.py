@@ -83,10 +83,11 @@ def strands(p, normal, tangent, head):
 
 
 def part_mesh(part, model, fit, bound, two_sided, smooth):
-    """(the EffMesh of a kit part in the game's mesh space; textures to change for hair; how many of its triangles come before the back
-    sides it adds to sheets). bound: each mesh's (rig nodes, weights), four a vertex."""
+    """(the EffMesh of a kit part in the game's mesh space; textures to change for hair; the model's vertex, counted through its meshes, at each of
+    its own; how many of its triangles come before the back sides it adds to sheets). bound: each mesh's (rig nodes, weights), four a vertex."""
     nodes = np.unique(np.concatenate([bound[i][0][np.unique(model.meshes[i].triangles[mask])].ravel() for i, mask, _ in part.pieces]))
-    row = {int(n): i for i, n in enumerate(nodes)}; rows = [[], [], [], [], [], []]; fronts, backs, count = [], [], 0
+    row = {int(n): i for i, n in enumerate(nodes)}; rows = [[], [], [], [], [], [], []]; fronts, backs, count = [], [], 0
+    first = np.cumsum([0, *(len(m.positions) for m in model.meshes)])
     for index, mask, sheet in part.pieces:
         mesh = model.meshes[index]; used, local = np.unique(mesh.triangles[mask], return_inverse=True)
         position = fit.placed(mesh)[used]@MESH.T; normal = mesh.normals[used]@skeleton.RIG@MESH.T; outward = smooth[index][used]@skeleton.RIG@MESH.T
@@ -95,11 +96,11 @@ def part_mesh(part, model, fit, bound, two_sided, smooth):
         def add(at, columns, t, faces):
             for into, column in zip(rows, columns):into.append(column)
             faces.append(t+at); return at+len(columns[0])
-        count = add(count, (position, normal, uv, joints, weights, outward), triangles, fronts)
+        count = add(count, (position, normal, uv, joints, weights, outward, first[index]+used), triangles, fronts)
         if not two_sided and (back := sheet[mask]).any():
             behind, t = np.unique(triangles[back], return_inverse=True)
-            count = add(count, (position[behind], -normal[behind], uv[behind], joints[behind], weights[behind], -outward[behind]), t.reshape(-1, 3)[:, ::-1], backs)
-    position, normal, uv, joints, weights, outward = map(np.concatenate, rows); triangles = np.concatenate(fronts+backs); extra = {}
+            count = add(count, (position[behind], -normal[behind], uv[behind], joints[behind], weights[behind], -outward[behind], first[index]+used[behind]), t.reshape(-1, 3)[:, ::-1], backs)
+    position, normal, uv, joints, weights, outward, vertices = map(np.concatenate, rows); triangles = np.concatenate(fronts+backs); extra = {}
     tangent = tangents(position, normal, uv, triangles)
     # The game's own strand normals lie along the texture coordinates.
     if part.kind == 'hair' and not part.lent and not ((game := model.materials[part.material].game) and '_SplitNormalMap' in game.maps):
@@ -111,7 +112,7 @@ def part_mesh(part, model, fit, bound, two_sided, smooth):
                 4: C(0, 2, uv.astype('<f4').tobytes()), 6: C(0, 4, outline.astype('<f4').tobytes()), 12: C(4, 4, weights.tobytes()), 13: C(6, 4, joints.astype('u1').tobytes())}
     paths = [fit.rest[n]['path'] for n in nodes]; paths = ['/'.join(p.split('/')[p.split('/').index('Root'):]) for p in paths]
     return eff_mod.EffMesh(len(position), channels, [array('I', triangles.astype('<u4').tobytes())], [zlib.crc32(p.encode()) for p in paths],
-                           [bindpose(fit, n) for n in nodes], 0), extra, sum(map(len, fronts))
+                           [bindpose(fit, n) for n in nodes], 0), extra, vertices, sum(map(len, fronts))
 
 
 def bindpose(fit, node):
@@ -142,7 +143,7 @@ def split(chosen, model, bound):
 
 def add_meshes(work, model, fit, chosen, faces, conditions):
     """(the clones' names, [(part, its clone, the index file of its draws)], for each of these the triangles before its back sides, in
-    order, the segments of what conditions draw). conditions: material -> its settings' values. faces: mesh index -> (rig nodes, weights) of the meshes the face bones move."""
+    order, the segments of what conditions draw, clone -> part_mesh()'s vertices). conditions: material -> its settings' values. faces: mesh index -> (rig nodes, weights) of the meshes the face bones move."""
     borrowed, smooth = kit.borrowed(work.source), smooth_normals(model); missing = {p.kind for p in chosen if p.lent is None}-set(borrowed); need(not missing, 'unsupported_base:no_'+'_'.join(sorted(missing)))
     def lent(p):return p.lent or borrowed[p.kind]
     meshes = dict.fromkeys(b[0] for b in (*borrowed.values(), *(p.lent for p in chosen if p.lent)))
@@ -150,19 +151,19 @@ def add_meshes(work, model, fit, chosen, faces, conditions):
     for m in work.palette['meshes']:
         if m['mesh'] not in meshes:continue
         for b in m['bones']:b['bindpose_row_major'] = bindpose(fit, ids[b['source_transform_id']])
-    bones = import_outfit.rig_bones(work.rig); chosen = split(chosen, model, bound); clones, names, drawn, fronts = [], [], [], []
+    bones = import_outfit.rig_bones(work.rig); chosen = split(chosen, model, bound); clones, names, drawn, fronts, vertices = [], [], [], [], {}
     for mesh in meshes:
         mine = [p for p in chosen if lent(p)[0] == mesh and conditions.get(p.material) is not False]
         if not mine:continue
         built = [part_mesh(p, model, fit, bound, lent(p)[1], smooth) for p in mine]
         result = import_outfit.eff_geometry(mesh, [(p.name, g) for p, (g, *_) in zip(mine, built)], work.source, work.palette, work.read_blob, work.rig_ids, bones)
         slots = import_outfit.material_variants(work.source, mesh)
-        for group, p, (_, extra, _) in zip(result.replacement.groups, mine, built):
+        for group, p, (_, extra, *_) in zip(result.replacement.groups, mine, built):
             group.textures = {(material, slot): t for slot, t in {**p.textures, **extra}.items() for material in slots.get(slot, {})}; group.condition = conditions.get(p.material) or None
         clones.append(outfit_compose.clone_mesh(work.source, work.graph, work.palette, work.pack, work.put, work.read_blob, mesh, [result.replacement], APPEARANCE))
-        names.append(clones[-1]['new_mesh']); drawn += [(p, names[-1], block) for p, block in zip(mine, clones[-1]['blocks'][0])]; fronts += [n for *_, n in built]
+        names.append(clones[-1]['new_mesh']); vertices[names[-1]] = np.concatenate([v for *_, v, _ in built]); drawn += [(p, names[-1], block) for p, block in zip(mine, clones[-1]['blocks'][0])]; fronts += [n for *_, n in built]
     work.pack['appearances'].append(dict(id=APPEARANCE, name=APPEARANCE, kind='imported', source=dict(format='model', folder=APPEARANCE, imported_at='')))
-    return names, drawn, fronts, [s for c in clones for s in c['segments']]
+    return names, drawn, fronts, [s for c in clones for s in c['segments']], vertices
 
 
 def outline(work, model, drawn, fronts, segments):
@@ -323,7 +324,7 @@ def write(base, model, character, name, card, out, version='1.0.0', lore=None, v
         # The pictures and her face have nothing of each other's.
         with ThreadPoolExecutor(1) as beside:painting = beside.submit(kit.paint, model, told, shades, work.source if materials else None, work.read_blob); faces = face.fit(work, model, fit)
         painting.result(); offered(work); settings, conditions = switches.read(model)
-        clones, drawn, fronts, segments = add_meshes(work, model, fit, chosen, faces, conditions); cutout.write(work, model, drawn); outline(work, model, drawn, fronts, segments)
+        clones, drawn, fronts, segments, vertices = add_meshes(work, model, fit, chosen, faces, conditions); cutout.write(work, model, drawn); outline(work, model, drawn, fronts, segments)
         gone = lambda mesh: not mesh.startswith('outfit:'+APPEARANCE+'/') and not mesh.startswith(KEPT)
         outfit_compose.remove_meshes(work.source, work.graph, work.palette, gone)
         names = {c: 'S_actor_'+character+'_'+c.split('/', 1)[1].split('_', 3)[3] for c in clones}
@@ -336,7 +337,9 @@ def write(base, model, character, name, card, out, version='1.0.0', lore=None, v
         work.source.pop('texture_variants', None); work.palette['character'] = character
         work.pack.update(id=character, appearances=[dict(id='default', name=name)]); work.pack.pop('layers', None); work.pack.pop('source', None)
         tell('motions'); contacts = soles(model, fit, fit.carriers()); before = base_soles(read_json(work.root/'interaction/rig-profile.json'), fit)
-        retold(work, character, model, fit, contacts, list(names.values())); switches.write(work, dict(id='default'), settings, segments); cloth.write(work, rigid.write(work, model, fit) if model.rigid else model, fit); move_clips(work, fit, before, contacts)
+        retold(work, character, model, fit, contacts, list(names.values()))
+        if model.morphs:face.shapes(work, model, fit, {names[c]: v for c, v in vertices.items()}, MESH.T)
+        switches.write(work, dict(id='default'), settings, segments); cloth.write(work, rigid.write(work, model, fit) if model.rigid else model, fit); move_clips(work, fit, before, contacts)
         body = clip_measure.Body(work.root); work.write(clip_measure.WALKS, clip_measure.stops(body, body.read(clip_measure.WALKS), anew=True))
         definition = dict(schema='endfield-character-definition', schema_version=1, id=character, version=version, display=dict(name={'zh-Hans': name}), aliases=[],
                           origin=dict(kind='model', base=base.id, author=model.info.author, version=model.info.version, license=model.info.license, **(dict(worn_by=base.id) if worn else {})),

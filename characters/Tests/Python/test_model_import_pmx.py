@@ -16,8 +16,9 @@ import numpy as np
 
 from test_model_import import BODY, CLOTH, base_rig, painted, png
 from test_model_import_cloth import Work
+from agentic_complex_build.mmd import morph
 from agentic_complex_build.mmd.rotation import as_matrix
-from agentic_complex_build.model_import import cloth, cutout, kit, parts, pmx, rigid, skeleton, source
+from agentic_complex_build.model_import import cloth, cutout, face, kit, parts, pmx, rigid, skeleton, source
 
 NAMES = dict(hips='下半身', spine='上半身', head='頭', leftEye='左目', rightEye='右目',
              **{side+part: mark+name for side, mark in (('left', '左'), ('right', '右')) for part, name in dict(UpperArm='腕', LowerArm='ひじ', Hand='手首', UpperLeg='足', LowerLeg='ひざ', Foot='足首').items()})
@@ -315,6 +316,20 @@ class PmxImport(unittest.TestCase):
         self.assertEqual(worn(at+1e-4), {0: name}); self.assertEqual(kit.painted(dict(draws=[draw]), 'hair', name), ('S_actor_box_hair_01', True))
         moved = at.copy(); moved[:100] = rng.random((100, 2)); self.assertEqual((worn(moved), worn(at*0)), ({}, {}))
         self.assertEqual(worn(moved, SimpleNamespace(name='told')), {0: 'told'}); self.assertEqual(worn(at, None, (True, False)), {0: name, 1: name})
+
+    def test_a_dance_moves_the_files_own_expressions(self):
+        """Each half of a face has its own control, so that a blink of one eye leaves the other; both sides of a sheet move, and what moves no part of the head is no expression."""
+        figure = Figure(); first = 8*list(NAMES.values()).index('頭'); way = (0, -.5, .25); row = lambda i: figure.vertex(i)+struct.pack('<3f', *way)
+        figure.morphs = [('なごみ', 1, [row(first+k) for k in range(8)]), ('ｱｲｳｴｵｶｷｸ', 1, [row(first+k) for k in range(8)]), ('腰', 1, [row(k) for k in range(8)])]; model = self.read(figure); mesh, = model.meshes; at, moves = mesh.morphs[model.morphs['なごみ'][0]]
+        nodes, slots = base_rig(); fit = skeleton.Fit(nodes, slots, model); drawn = np.r_[np.arange(len(mesh.positions)), at]; written = {}
+        def attributes(*channels):return [dict(source_channel=c, file='at') for c in channels]
+        (self.folder/'animation').mkdir(); (self.folder/face.CONTROLS).write_text(json.dumps(dict(controls=[], poses=[], lipsync_groups=[dict(label='normal', vowels={})])), encoding='utf-8')
+        work = SimpleNamespace(root=self.folder, write=written.__setitem__, place=lambda name: self.folder/name, pack=dict(animation=dict(data=[])), source=dict(draws=[dict(mesh='M', attributes=attributes(0, 9)), dict(mesh='M', attributes=attributes(0))]))
+        face.shapes(work, model, fit, dict(M=drawn), np.eye(3)); doc = written[face.SHAPES]['meshes'][0]; rows = np.fromfile(self.folder/face.DELTAS, face.DELTA); moved = np.zeros((len(drawn), 3))
+        for shape in doc['shapes'][:2]:part = rows[shape['first']:][:shape['count']]; moved[part['vertex']] += part['position']
+        want = np.zeros((len(mesh.positions), 3)); want[at] = moves@skeleton.RIG; np.testing.assert_allclose(moved, want[drawn], atol=1e-7); self.assertGreater(abs(moved).max(), .03)
+        self.assertEqual(([s['name'] for s in doc['shapes'][:2]], [s['channel'] for s in doc['streams']]), (['brow_model_0_L_ctrl', 'brow_model_0_R_ctrl'], [0, 9]))
+        self.assertEqual(morph.resolve(written[face.CONTROLS], dict(default='normal'), written[face.DANCES], None, {'なごみ': 'smile'}), {'なごみ': [('brow_model_0_L_ctrl', 1.), ('brow_model_0_R_ctrl', 1.)], morph.morph_key('ｱｲｳｴｵｶｷｸ'): [('brow_model_1_L_ctrl', 1.), ('brow_model_1_R_ctrl', 1.)]})
 
     def test_a_zip_in_an_old_encoding_finds_its_textures(self):
         for encoding, folder, picture in (('cp932', 'モデル', 'ソ表.png'), ('gbk', '模型', '衣服颜色.png')):

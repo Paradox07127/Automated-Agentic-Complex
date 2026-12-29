@@ -269,7 +269,7 @@ class VmdImportTests(unittest.TestCase):
         if face:
             controls=['brow_happy_m_L_ctrl','eye_happy_m_L_ctrl','mouth_happy_m_ctrl','mouth_o_normal_ctrl',*(f'eye_offset_{way}_{side}_ctrl' for way in 'lrud' for side in 'LR')]
             pose=lambda name,*used:dict(name=name,weights=[dict(control=c,weight=1) for c in used])
-            for name,doc in {'original-face-controls':dict(controls=[dict(name=c,bones=[0]) for c in controls],lipsync_groups=[dict(label='normal',vowels=dict(o='o'))],
+            for name,doc in {'original-face-controls':dict(controls=[dict(name=c,bones=[dict(position=dict(x=.1))]) for c in controls],lipsync_groups=[dict(label='normal',vowels=dict(o='o'))],
                                                            poses=[pose('data_facialmorph_emotion_happym',*controls[:3]),pose('o',controls[3])]),
                              'emotion-lipsync':dict(default='normal')}.items():
                 (tree/'animation'/(name+'.json')).write_text(json.dumps(doc),encoding='utf-8')
@@ -369,10 +369,10 @@ class VmdImportTests(unittest.TestCase):
         _,angle=posed(左足D=turn);self.assertEqual([angle(n) for n in ('左足','左ひざ','右足','下半身')],[20,20,0,0])
     def testAFaceWithoutTheFirstPoseOfAMorphTakesTheNext(self):
         from agentic_complex_build.mmd import morph
-        face=dict(controls=[dict(name=c,bones=b) for c,b in (('mouth_pout_a_ctrl',[]),('mouth_tsundere_a_ctrl',[0]))],lipsync_groups=[dict(label='normal',vowels={})],
+        face=dict(controls=[dict(name=c,bones=b) for c,b in (('mouth_pout_a_ctrl',[dict(position=dict(x=0.))]),('mouth_tsundere_a_ctrl',[dict(position=dict(x=.1))]))],lipsync_groups=[dict(label='normal',vowels={})],
                   poses=[dict(name='data_facialmorph_emotion_tsunderea',weights=[dict(control='mouth_tsundere_a_ctrl',weight=1)])])
         self.assertEqual(morph.resolve(face,dict(default='normal'),None,None,{'むっ':'mouth_pout'}),{'むっ':[('mouth_tsundere_a_ctrl',1)]})
-        face['controls'][0]['bones']=[0]
+        face['controls'][0]['blend_shapes']=[dict(name='pout',max_weight=1)]
         self.assertEqual(morph.resolve(face,dict(default='normal'),None,None,{'むっ':'mouth_pout'}),{'むっ':[('mouth_pout_a_ctrl',1)]})
     def vrma(self,name,expressions,takes=1):
         """takes times 31 frames of a humanoid turning its spine; each expression rises from 0 to 1."""

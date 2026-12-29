@@ -190,6 +190,8 @@ class Model:
     switches: list[Switch] = field(default_factory=list)
     # What the file has and the import leaves out: codes for the report.
     left_out: list[str] = field(default_factory=list)
+    # A file's own name of a morph -> (its key in Mesh.morphs, the part of the face it is listed under), of a file for MMD.
+    morphs: dict[str, tuple[str, str]] = field(default_factory=dict)
     # None for a file whose bodies move nothing, and where the springs are to move her.
     rigid: Rigid | None = None
 

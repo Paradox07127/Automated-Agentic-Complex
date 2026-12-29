@@ -7,12 +7,17 @@ import re
 import numpy as np
 
 from character_library import read_json
+from ..mmd.morph import morph_key
 from ..mmd.rotation import as_matrix, from_rotvec
-from .model import GAZE, shares as taken, turned, turning
+from .model import GAZE, below, shares as taken, turned, turning
 from .skeleton import RIG, matrix
 
 MAP = json.loads(Path(__file__).with_name('face_map.json').read_text(encoding='utf-8'))
 CONTROLS, PROFILES = 'animation/original-face-controls.json', 'animation/emotion-profiles.json'
+SHAPES, DELTAS, DANCES = 'animation/face-shapes.json', 'animation/face-shapes.bin', 'animation/mmd-morph-map.json'
+# A row of DELTAS (face_shapes.h). The normal stays 0: a clone's normals are packed, which the renderer cannot add to.
+DELTA = np.dtype([('vertex', '<u4'), ('position', '<f4', 3), ('normal', '<f4', 3)])
+POSITIONS = 0, 9
 CONTROL = re.compile(r'(brow|eye|mouth)_(.+?)(?:_([LRM]))?_ctrl')
 VOWELS = tuple(MAP['vowels'].values())
 BLINKS = 'blinkLeft', 'blinkRight'
@@ -279,6 +284,11 @@ class Pool:
         self.weight = base; return centres, moves, weights
 
 
+def halves(body, rig):
+    """Her left's and her right's share of each vertex: all or none but across the bridge of the nose."""
+    left = np.clip(.5+(body.at['head'][0]-rig[:, 0])/8e-3, 0, 1); return left, 1-left
+
+
 class Face:
     """The model's vertices as one list and what moves them. frame: the axes of the face bones, in the rig's; every place and move here
     is in them."""
@@ -290,8 +300,7 @@ class Face:
         carrier = body.carriers(); loose = turning(model); self.head = body.slots['head']; still = carrier == self.head
         for b, bone in enumerate(model.bones):still[b] |= b in body.own and b not in body.follows and b not in loose and bone.parent >= 0 and still[bone.parent]
         self.nodes = carrier[self.joints]; self.on_head = still[self.joints]&(self.weights > 0); self.most = (self.weights*self.on_head).sum(1)
-        # Her left's share of each vertex: all or none but across the bridge of the nose.
-        left = np.clip(.5+(body.at['head'][0]-rig[:, 0])/8e-3, 0, 1); self.sides = left, 1-left
+        self.sides = halves(body, rig)
         self.turned = model.look is None or model.look.bones; self.irises = [self.iris(k, slot) for k, slot in enumerate(EYES)]
         # A file may name the way that moves nothing.
         if not any(self.irises):self.turned = not self.turned; self.irises = [self.iris(k, slot) for k, slot in enumerate(EYES)]
@@ -498,7 +507,7 @@ def fit(work, model, body):
     if 'blinkLeft' in names or 'blinkRight' in names:
         blink = sum(face.moves[n] for n in BLINKS if n in names); closed = {n: float((face.moves[n]*blink).sum()/max((blink*blink).sum(), 1e-12)) for n in MOODS if n in names}; closed['blink'] = 1.
     closed.update({n: 1e9 for n in MOODS if n in names and model.expressions[n].blocks_blink})
-    if not names:model.left_out.append('expressions')
+    if not names and not model.morphs:model.left_out.append('expressions')
     if not any(face.irises):model.left_out.append('gaze')
     for j, n in enumerate(names):
         # What the body carries is no part of the face; one whose vertices the face bones cannot take shows nothing.
@@ -511,3 +520,34 @@ def fit(work, model, body):
         """The mesh's binding: the face's where her head holds some of a vertex, else the body's own."""
         nodes, held = body.bound(model.meshes[i]); head = face.most[at, None] > 0; pad = ((0, 0), (0, 4-nodes.shape[1])); return np.where(head, on[at], np.pad(nodes, pad)), np.where(head, weights[at], np.pad(held, pad))
     return {i: shared(i, slice(a, b)) for i, (a, b) in enumerate(zip(face.first, face.first[1:])) if (out[a:b] > 0).any()}
+
+
+def shapes(work, model, body, drawn, axes):
+    """Keep every morph of a file for MMD that moves something on her head as shapes, exactly as the file has it, with a control for each and the
+    names a dance calls them by. drawn: mesh of the package -> the model's vertex, counted through its meshes, at each of its own; axes: from the rig's to a mesh's."""
+    first = np.cumsum([0, *(len(m.positions) for m in model.meshes)]); rig = np.concatenate([body.placed(m) for m in model.meshes]); sides = halves(body, rig)
+    head = below(model.bones, model.humanoid['head']); on_head = np.concatenate([(m.weights*head[m.joints]).sum(1) for m in model.meshes]) > .5
+    streams = {m: {a['source_channel']: a['file'] for d in work.source['draws'] if d['mesh'] == m for a in d['attributes']} for m in drawn}
+    moves, controls, named, known, meshes, rows = np.zeros_like(rig), [], {}, set(), {m: [] for m in drawn}, []
+    for k, (name, (key, part)) in enumerate(model.morphs.items()):
+        # A dance names the first of those it cannot tell apart.
+        if morph_key(name) in known:continue
+        moves[:] = 0
+        for i, m in enumerate(model.meshes):
+            if key in m.morphs:at, way = m.morphs[key]; moves[first[i]+at] = way@RIG@axes
+        if not (moves.any(1)&on_head).any():continue
+        own = []
+        for side, share in ((None, None),) if part == 'mouth' else zip('LR', sides):
+            control, moved = f'{part}_model_{k}_{side}_ctrl' if side else f'{part}_model_{k}_ctrl', moves if share is None else moves*share[:, None]; found = False
+            for mesh, vertices in drawn.items():
+                here = moved[vertices]; at = np.flatnonzero(here.any(1))
+                if not len(at):continue
+                row = np.zeros(len(at), DELTA); row['vertex'], row['position'] = at, here[at]; meshes[mesh].append(dict(name=control, first=sum(map(len, rows)), count=len(at))); rows.append(row); found = True
+            if found:own.append(dict(control=control, weight=1.)); controls.append(dict(name=control, bones=[], blend_shapes=[dict(name=control, max_weight=1.)]))
+        if own:named[name] = own; known.add(morph_key(name))
+    if not named:return
+    doc = read_json(work.root/CONTROLS); doc['controls'] += controls; work.write(CONTROLS, doc); work.write(DANCES, dict(morphs=named))
+    work.write(SHAPES, dict(schema='endfield-face-shapes/v1', clips={}, deltas=dict(file=DELTAS), meshes=[
+        dict(mesh=mesh, vertex_count=len(drawn[mesh]), shapes=own, streams=[dict(channel=c, file=streams[mesh][c]) for c in POSITIONS if streams[mesh].get(c) == streams[mesh][0]])
+        for mesh, own in meshes.items() if own]))
+    work.place(DELTAS).write_bytes(np.concatenate(rows).tobytes()); work.pack['animation']['data'] += [dict(file=f) for f in (SHAPES, DELTAS, DANCES)]
