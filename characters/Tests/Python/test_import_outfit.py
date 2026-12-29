@@ -307,13 +307,9 @@ class ImportOutfitTests(unittest.TestCase):
         for role, warnings in (('Diffuse', []), ('FXMap', ['external_namespace:hat.dds'])):
             with self.subTest(role):self.assertEqual(self.matched({'Hat': {'_BaseMap': 1}}, ini.replace('{role}', role)), ({}, warnings))
 
-    def test_a_map_handed_to_an_effect_is_no_texture_of_the_template(self):
-        ini = ('[CommandListDraw]\nResource\\RabbitFX\\GlowMap = ref ResourceHat\nrun = CommandList\\RabbitFX\\Run\ndrawindexed = 3, 0, 0\n[ResourceHat]\nfilename = hat.dds\n')
-        self.assertEqual(self.matched({'Hat': {'_BaseMap': 1}}, ini), ({}, ['external_namespace:hat.dds']))
-
-    def test_a_map_handed_to_an_effect_is_none_by_its_file_s_name_either(self):
+    def test_a_map_handed_to_an_effect_is_no_texture_of_the_template_by_its_file_s_name_either(self):
         ini = ('[CommandListDraw]\nResource\\RabbitFX\\GlowMap = ref ResourceHat\nrun = CommandList\\RabbitFX\\Run\ndrawindexed = 3, 0, 0\n[ResourceHat]\nfilename = 0111aaaa-3-0-DiffuseMap.dds\n')
-        self.assertEqual(self.matched({'Hat': {'_BaseMap': 1}}, ini)[0], {})
+        self.assertEqual(self.matched({'Hat': {'_BaseMap': 1}}, ini), ({}, ['external_namespace:0111aaaa-3-0-DiffuseMap.dds']))
 
     def test_a_texture_cut_short_leaves_the_template_s_and_the_rest_of_the_mod(self):
         ini = ('[CommandListDraw]\nResource\\RabbitFX\\Diffuse = ref ResourceCut\nResource\\RabbitFX\\LightMap = ref ResourceHat\nrun = CommandList\\RabbitFX\\SetTextures\n'

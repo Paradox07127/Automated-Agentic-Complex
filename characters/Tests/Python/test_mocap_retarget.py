@@ -66,20 +66,13 @@ def _synthetic_mhr70(frames=6):
     joints[:, 20] = [-0.09, 0.01, -0.04]
     joints[:, 41] = [-0.32, 0.90, 0.12]
     joints[:, 62] = [0.32, 0.90, 0.12]
-    buf = io.BytesIO()
-    np.savez(
-        buf,
-        fps=np.int32(30),
-        joints3d=joints,
-        foot_contacts=np.ones((frames, 4), np.float32),
-    )
-    return buf.getvalue()
+    return joints
 
 
 def _stand_then_walk():
     """60 frames: standing still for 30, then two steps of 0.6 m forward (+z), left foot first, with their foot contacts."""
     F, D = 60, 0.6
-    joints = np.load(io.BytesIO(_synthetic_mhr70(F)))['joints3d']
+    joints = _synthetic_mhr70(F)
     f = np.arange(F)
     hips_z = D * np.clip((f - 30) / 29, 0, 1)
     contacts = np.ones((F, 4), np.float32)
@@ -149,15 +142,13 @@ class MocapRetargetTests(unittest.TestCase):
                 secondary_fit.load(self.pkg, self.cache)
 
     def test_hand_switch_gates_body_keypoints_in_clips_and_live_frames(self):
-        with np.load(io.BytesIO(_synthetic_mhr70())) as data:
-            joints = data['joints3d']
+        joints = _synthetic_mhr70()
         for i, node in enumerate(BODY_DIGITS['L'][1]):
             joints[:, node] = [0.32, 0.90 - 0.025 * i, 0.12]
         frame = live_frame(joints)
         state = LiveRetargetState()
         # A body with no usable finger span should not report tracking merely because the switch is on.
-        with np.load(io.BytesIO(_synthetic_mhr70())) as bare:
-            self.rt.step_live(live_frame(bare['joints3d']), state)
+        self.rt.step_live(live_frame(_synthetic_mhr70()), state)
         self.assertFalse(state.has_hands)
         on = self.rt.step_live(frame, state)
         self.assertTrue(state.has_hands)
@@ -169,8 +160,7 @@ class MocapRetargetTests(unittest.TestCase):
         self.assertNotEqual(tracked(on), tracked(off))
         self.assertEqual(tracked(off), tracked(self.rt.step_live(frame, LiveRetargetState(), include_hands=False)))
         # Off rests the fingers in the same light curl as a hand with no usable data, not flat in the bind pose.
-        with np.load(io.BytesIO(_synthetic_mhr70())) as bare:
-            no_data = self.rt.step_live(live_frame(bare['joints3d']), LiveRetargetState())
+        no_data = self.rt.step_live(live_frame(_synthetic_mhr70()), LiveRetargetState())
         self.assertEqual(tracked(off), tracked(no_data))
         buffer = io.BytesIO()
         np.savez(buffer, fps=30, joints3d=joints, foot_contacts=np.ones((len(joints), 4)))
@@ -185,8 +175,7 @@ class MocapRetargetTests(unittest.TestCase):
         package = mocap_package(Path(self.tmp.name) / 'tipless', doc)
         seed_secondary(package, self.cache)
         retarget = MocapRetarget(package, self.cache)
-        with np.load(io.BytesIO(_synthetic_mhr70())) as data:
-            joints = data['joints3d']
+        joints = _synthetic_mhr70()
         pose = {}
         for bend in (0.0, 0.9):
             at = np.array([0.32, 0.90, 0.12])
@@ -198,8 +187,7 @@ class MocapRetargetTests(unittest.TestCase):
         self.assertIn('Bip001_L_Finger12', moved)
 
     def test_a_live_pose_has_a_face_only_while_the_picture_shows_one(self):
-        with np.load(io.BytesIO(_synthetic_mhr70())) as data:
-            joints = data['joints3d']
+        joints = _synthetic_mhr70()
         state = LiveRetargetState()
         self.assertEqual(self.rt.step_live(live_frame(joints, dict(vowel_a=1.0)), state)['face'], [['mouth_A_ctrl', 0.5]])
         self.assertEqual(self.rt.step_live(live_frame(joints, dict(vowel_a=0.0)), state)['face'], [])
@@ -219,7 +207,7 @@ class MocapRetargetTests(unittest.TestCase):
         return rig.fk(*rig.unity_pose(q, t)), pose
 
     def test_a_person_at_rest_gives_her_rest_head_and_soles_though_her_bones_run_otherwise(self):
-        at_rest = np.load(io.BytesIO(_synthetic_mhr70()))['joints3d'][0].astype(float)
+        at_rest = _synthetic_mhr70()[0].astype(float)
         for joint, place in mocap_retarget.REST.items():
             at_rest[joint] = place
         rig, (world, _) = self.rt.rig, self._stands(at_rest)
@@ -236,7 +224,7 @@ class MocapRetargetTests(unittest.TestCase):
             self.assertAlmostEqual(turned('head'), np.degrees(0.4), delta=1.0)
 
     def test_her_size_and_a_foot_that_comes_down_settle_as_soon_at_any_frame_rate(self):
-        stand = np.load(io.BytesIO(_synthetic_mhr70()))['joints3d'][0].astype(float)
+        stand = _synthetic_mhr70()[0].astype(float)
         lifted = stand.copy()
         lifted[[13, 15, 16, 17], 1] += 0.2
         lifted[11, 1:] += [0.1, 0.3]  # only a bent knee lifts the foot
@@ -255,7 +243,7 @@ class MocapRetargetTests(unittest.TestCase):
                 self.assertAlmostEqual(*heights, delta=0.01, msg=f'{name} after {seconds} s')
 
     def test_a_hand_guessed_outside_the_picture_is_not_put_on_her_head(self):
-        joints = np.load(io.BytesIO(_synthetic_mhr70()))['joints3d'].astype(float)
+        joints = _synthetic_mhr70().astype(float)
         joints[:, 7], joints[:, 62] = [0.40, 1.50, 0.15], [0.20, 1.62, 0.05]  # the left wrist beside the face
         turns = {}
         for unseen in ((), (62,)):
@@ -268,7 +256,7 @@ class MocapRetargetTests(unittest.TestCase):
         np.testing.assert_allclose(turns[(62,)], free, atol=1e-4)
 
     def test_a_foot_whose_contact_blinks_keeps_its_place(self):
-        stand = np.load(io.BytesIO(_synthetic_mhr70()))['joints3d'][0].astype(float)
+        stand = _synthetic_mhr70()[0].astype(float)
         wide = stand.copy()
         wide[[13, 15, 16, 17], 0] += 0.1  # it slides out while both are down
         state, ankle = LiveRetargetState(), self.rt.rig.humanoid['leftFoot']
@@ -280,7 +268,7 @@ class MocapRetargetTests(unittest.TestCase):
         self.assertLess(np.linalg.norm(now - before), 1e-3)
 
     def test_a_short_step_ends_where_it_lands_and_leaves_her_hips(self):
-        stand = np.load(io.BytesIO(_synthetic_mhr70()))['joints3d'][0].astype(float)
+        stand = _synthetic_mhr70()[0].astype(float)
         rig, foot = self.rt.rig, [13, 15, 16, 17]
         for slid in (0.0, 0.05):  # before it, while both feet are down
             for air in (3, 4):
@@ -303,7 +291,7 @@ class MocapRetargetTests(unittest.TestCase):
                     np.testing.assert_allclose(moved[rig.hips], 0, atol=1e-3)
 
     def test_the_toes_of_a_foot_raised_on_its_ball_lie_flat(self):
-        joints = np.load(io.BytesIO(_synthetic_mhr70()))['joints3d'][0].astype(float)
+        joints = _synthetic_mhr70()[0].astype(float)
         for joint, place in mocap_retarget.REST.items():
             joints[joint] = place
         ball, turn = joints[[15, 16]].mean(0), rotation.as_matrix(rotation.from_rotvec([0.6, 0, 0]))
@@ -315,7 +303,7 @@ class MocapRetargetTests(unittest.TestCase):
         self.assertLess(turned['leftToes'], 3)
 
     def test_only_steps_carry_her_and_no_farther_than_her_room(self):
-        stand = np.load(io.BytesIO(_synthetic_mhr70()))['joints3d'][0].astype(float)
+        stand = _synthetic_mhr70()[0].astype(float)
         state, ankle = LiveRetargetState(), self.rt.rig.humanoid['leftFoot']
         # Anywhere in the picture: her place and her feet stay.
         still = [self._stands(stand + [x, 0, 0], state=state)[0] for x in np.linspace(0, 3, 40)]

@@ -107,7 +107,7 @@ class FollowPersonTests(unittest.TestCase):
     def test_the_box_catches_up_as_soon_at_any_frame_rate(self):
         behind = []
         for rate in (30, 60):
-            self.be, self.stream = _backend(), None
+            self.be = _backend()
             self.stream = self.be.new_stream()
             self.be.scene = [(DANCER, 0.9)]
             picture = np.zeros((SIZE, SIZE, 3), np.uint8)
@@ -249,7 +249,6 @@ class FollowPersonTests(unittest.TestCase):
         bgr = np.zeros((round((y1 - y0) * SIZE * 2), round((x1 - x0) * SIZE * 2), 3), np.uint8)
         k = 2 * SIZE / max(bgr.shape)
         self.be.scene = [(((DANCER[0] - x0 * SIZE) * k, (DANCER[1] - y0 * SIZE) * k, DANCER[2] * k, DANCER[3] * k), 0.9)]
-        self.be._det_size = SIZE
         again = self.step(bgr, dt=1 / 30, region=region)
         np.testing.assert_allclose(again['region'], region, atol=0.01)
 

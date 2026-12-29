@@ -1,4 +1,4 @@
-"""Authored fixtures only. Real licensed VMD/character acceptance is opt-in."""
+"""Authored fixtures only."""
 import json
 import math
 from pathlib import Path

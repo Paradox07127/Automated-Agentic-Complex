@@ -26,13 +26,13 @@ RAW = box.ModelImport().clip([(rig()[1]['hips'], 'position', 1, [1., 1.1])])
 
 
 class ModelImportBuild(unittest.TestCase):
-    def copy(self, stage, keys, entries=(), raw=RAW, **clip):
-        """(the Copy, its move_clips to call) of a base in `stage` whose clip `a` has the keys entry `keys` with the bytes `raw`."""
+    def copy(self, stage, keys, entries):
+        """(the Copy, its move_clips to call) of a base in `stage` whose clip `a` has the keys entry `keys`."""
         nodes, slots = rig(); fit = skeleton.Fit(nodes, slots, box.ModelImport().model())
-        held = SimpleNamespace(path=stage, entries=set(entries), read=lambda name: raw)
+        held = SimpleNamespace(path=stage, entries=set(entries), read=lambda name: RAW)
         entry = {k: dict(file=k+'.json') for k in ('source', 'graph', 'presentation', 'actor_archive')}
         for name, doc in dict(native=entry, source={}, graph={}, presentation=dict(animation=dict(palette_contract=dict(file='palette.json'))), palette={}, rig=dict(nodes=nodes),
-                              actor_archive=dict(rig=dict(file='rig.json'), clips=[dict(name='a', file='a.json', curve_count=1)]), a=dict(clip, keys=dict(file=keys))).items():
+                              actor_archive=dict(rig=dict(file='rig.json'), clips=[dict(name='a', file='a.json', curve_count=1)]), a=dict(keys=dict(file=keys))).items():
             (stage/(name+'.json')).write_text(json.dumps(doc), encoding='utf-8')
         work = build.Copy(SimpleNamespace(root=PackagePath(held, stage), overlay=stage, native_ref=dict(file='native.json')))
         soles = [(slots[s+'Foot'], (0, 0, 0)) for s in skeleton.SIDES for _ in range(2)]

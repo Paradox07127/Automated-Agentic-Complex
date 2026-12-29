@@ -2,7 +2,6 @@
 import copy
 import json
 from pathlib import Path
-import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -10,7 +9,6 @@ from unittest import mock
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_model_import as fixture
 from agentic_complex_build.model_import import face, skeleton
 from agentic_complex_build.model_import.model import Bone, Constraint, Expression, Look, Mesh, Spring, check

@@ -1,7 +1,6 @@
-"""A small MMD stage written here: a PMX file of flat boxes and quads and its PNG pictures. Run with a folder to write one there."""
+"""A small MMD stage written here: a PMX file of flat boxes and quads and its PNG pictures."""
 from pathlib import Path
 import struct
-import sys
 import zlib
 
 import numpy as np
@@ -17,11 +16,10 @@ def png(pixels):
 def text(s):data = s.encode('utf-16-le'); return struct.pack('<i', len(data))+data
 
 
-def quad(corner, u, v, tiles=(1, 1), cuts=1):
-    """(position and uv rows, triangles) of a parallelogram in `cuts` x `cuts` pieces, seen from where u then v turn clockwise."""
-    k = np.arange(cuts+1)/cuts; a, b = (x.ravel() for x in np.meshgrid(k, k)); at = np.asarray(corner, float)+a[:, None]*np.asarray(u, float)+b[:, None]*np.asarray(v, float)
-    first = (np.arange(cuts)+np.arange(cuts)[:, None]*(cuts+1)).ravel()[:, None]; n = cuts+1
-    return np.c_[at, a*tiles[0], (1-b)*tiles[1]], np.concatenate([first+[0, n, n+1], first+[0, n+1, 1]])
+def quad(corner, u, v, tiles=(1, 1)):
+    """(position and uv rows, triangles) of a parallelogram, seen from where u then v turn clockwise."""
+    a, b = np.array([[0, 1, 0, 1], [0, 0, 1, 1]]); at = np.asarray(corner, float)+a[:, None]*np.asarray(u, float)+b[:, None]*np.asarray(v, float)
+    return np.c_[at, a*tiles[0], (1-b)*tiles[1]], np.array([[0, 2, 3], [0, 3, 1]])
 
 
 def box(low, high):
@@ -58,17 +56,13 @@ def leaves(side=256):
 WHITE = (1, 1, 1, 1), (.4, .4, .4)
 
 
-def write_stage(folder, cuts=1, pillar=((-9, 0, -7), (-6, 22, -4))):
+def write_stage(folder, pillar=((-9, 0, -7), (-6, 22, -4))):
     """A floor with a grid, a back and a side wall, a pillar, a pane of blue glass and a cut-out hedge; the MMD file faces -z."""
-    materials = [('床', [quad((-60, 0, -40), (120, 0, 0), (0, 0, 100), (12, 10), cuts)], *WHITE, 0, False),
-                 ('壁', [quad((-60, 0, 60), (120, 0, 0), (0, 40, 0), (12, 4), cuts), quad((-60, 0, -40), (0, 0, 100), (0, 40, 0), (10, 4), cuts)], *WHITE, 1, False),
+    materials = [('床', [quad((-60, 0, -40), (120, 0, 0), (0, 0, 100), (12, 10))], *WHITE, 0, False),
+                 ('壁', [quad((-60, 0, 60), (120, 0, 0), (0, 40, 0), (12, 4)), quad((-60, 0, -40), (0, 0, 100), (0, 40, 0), (10, 4))], *WHITE, 1, False),
                  ('ガラス', [quad((6, 0, -8), (8, 0, 0), (0, 20, 0))], (.3, .6, 1, .4), (.2, .4, .6), -1, True),
                  ('柱', box(*pillar), (.9, .5, .2, 1), (.3, .2, .1), -1, False),
                  ('生垣', [quad((-40, 0, 20), (80, 0, 0), (0, 6, 0), (10, .75))], *WHITE, 2, True)]
     folder = Path(folder); (folder/'tex').mkdir(parents=True, exist_ok=True)
     for name, pixels in dict(floor=grid((225, 225, 230), (150, 155, 170)), wall=grid((190, 120, 130), (150, 90, 105)), hedge=leaves()).items():(folder/'tex'/(name+'.png')).write_bytes(png(pixels))
     path = folder/'stage.pmx'; path.write_bytes(pmx(materials, ['tex\\floor.png', 'tex\\Wall.PNG', 'tex\\hedge.png'])); return path
-
-
-if __name__ == '__main__':
-    print(write_stage(sys.argv[1], *map(int, sys.argv[2:3])))

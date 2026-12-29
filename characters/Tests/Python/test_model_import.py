@@ -207,7 +207,7 @@ class ModelImport(unittest.TestCase):
     def test_a_strip_is_the_triangles_it_stands_for(self):
         whole = self.model().meshes[0]
         def strip(doc):
-            view = doc['bufferViews'][doc['accessors'][(q := doc['meshes'][0]['primitives'][0])['indices']]['bufferView']]; q['mode'] = 5; doc['accessors'][q['indices']]['count'] = 5; self.assertTrue(view)
+            q = doc['meshes'][0]['primitives'][0]; q['mode'] = 5; doc['accessors'][q['indices']]['count'] = 5
         # The third comes back to a corner it has: such a one only leads on to the next strip.
         mesh = self.model(edit=strip).meshes[0]; first = whole.positions[whole.triangles[:2].ravel()[:5]]; self.assertEqual(len(mesh.triangles), 2)
         np.testing.assert_allclose(mesh.positions[mesh.triangles], first[[[0, 1, 2], [3, 2, 1]]])
