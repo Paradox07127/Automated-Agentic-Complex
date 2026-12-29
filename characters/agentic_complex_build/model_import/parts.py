@@ -27,7 +27,7 @@ ON_TOP = 'eye.?(high|light|extra|trans|shadow)|highlight|blush|cheek|makeup|frec
 EYES = words('(left|right|[lr])?eyes?(balls?)?|iris(es)?')+'|目|瞳|眼(?![鏡镜帯罩])|虹彩'
 HAIR = words('(front|back|side)?hairs?(front|back|side)?')+'|髪|髮|发(?![光饰夹带箍卡簪绳圈])|ヘア|刘海|鬓|鬢|辫|辮|马尾|馬尾'
 # Fur, which a see-through material leaves soft at its edge.
-TAIL = words('tails?')+'|尾|しっぽ|シッポ'
+FUR = words('tails?|furs?')+'|尾|しっぽ|シッポ|耳毛|绒|絨|ファー'
 MOUTH = 'mouth|(?<![a-z])tongue(?!.*inset)|(?<![a-z])lips?(?![a-z])|(?<!袖)口(?!袋)|舌|唇'
 FACE = '^(顔|頭|脸|臉|面部|颜)|'+words('face(skin)?')
 SKIN = '肌|皮肤|皮膚|素体|手足|裸足'
@@ -35,7 +35,7 @@ SKIN = '肌|皮肤|皮膚|素体|手足|裸足'
 ENGLISH_SKIN = words('(body|face)?skins?')
 # Of a material so named, what is as pale as her face is skin.
 HERS = 'skin|^(body|身体)$'
-WORN = '(?<![a-z])cloth|cardigan|jacket|blazer|coat|skirt|shirt|dress|pants|trousers|shoe|boot|glove|sock|button|ribbon|clip|トップス|ボトムス|スカート|シャツ|ズボン|パンツ|服|衣|裙|裤|靴|鞋|袜|帽|リボン|袖|领|領|环|環|饰|飾'
+WORN = '(?<![a-z])cloth|cardigan|jacket|blazer|coat|skirt|shirt|dress|pants|trousers|shoe|boot|glove|sock|button|ribbon|clip|metal|necklace|金属|金屬|メタル|トップス|ボトムス|スカート|シャツ|ズボン|パンツ|服|衣|裙|裤|靴|鞋|袜|帽|リボン|袖|领|領|环|環|饰|飾'
 # The largest share of the model's surface that a lamp takes.
 LAMP = .02
 
@@ -204,7 +204,7 @@ def decide(model):
         faces = [(sampled(materials[m.material], m)[on], areas(m)[on]) for d in out if (on := d.kinds == KINDS.index('face')).any() for m in [model.meshes[d.mesh]]]
         return paleness(*map(np.concatenate, zip(*faces))) if faces else 1.
     # What is split by her face's paleness comes after her face.
-    def split(at):name = lowered(materials[model.meshes[at].material]); return bool(re.search(HERS, name)) and not (re.search(FACE, name) and carried(model.meshes[at]))
+    def split(at):name = lowered(materials[model.meshes[at].material]); on_head = carried(model.meshes[at]); return not on_head, bool(re.search(HERS, name)) and not (re.search(FACE, name) and on_head)
     for i in sorted(range(len(model.meshes)), key=split):
         mesh = model.meshes[i]
         # An expression's prop that waits shrunk to a point.
@@ -224,7 +224,7 @@ def decide(model):
         elif layer and re.search(ON_TOP, name):kinds, reason = 'overlay', 'material name'
         elif re.search(WHITES, name):kinds, reason = 'face', 'material name'
         elif re.search(EYES, name) or painted == 'iris':kinds, reason = 'eyes', 'material name'
-        elif re.search(HAIR, name) or painted == 'hair' or layer and re.search(TAIL, name):kinds, reason = 'hair', 'material name'
+        elif re.search(HAIR, name) or painted == 'hair' or layer and re.search(FUR, name):kinds, reason = 'hair', 'material name'
         elif re.search('teeth|歯|牙', name):kinds, reason = 'cloth', 'material name'
         elif re.search(MOUTH, name):kinds, reason = 'overlay' if layer else 'face', 'material name'
         elif layer and on_head and on_face(model, mesh, under_head):kinds, reason = 'overlay', 'see-through layer on the face'
@@ -236,7 +236,10 @@ def decide(model):
         elif expressive(mesh) and on_head:kinds, reason = np.where(skin() > .35, 'face', 'cloth'), 'expression mesh, split by skin colour'
         elif not material.toon and re.search(ENGLISH_SKIN, name):kinds, reason = 'skin', 'material name'
         elif not material.toon:kinds, reason = 'cloth', 'realistic material'
-        else:kinds, reason = np.where(skin(pale() if re.search(HERS, name) else 1.) > some, 'skin', 'cloth'), 'split by skin colour'
+        else:
+            # The rest of a material that is mostly skin may be as pale as her face too.
+            hers = re.search(HERS, name) or np.average(skin() > some, weights=np.maximum(area, 1e-12)) > .5
+            kinds, reason = np.where(skin(pale() if hers else 1.) > some, 'skin', 'cloth'), 'split by skin colour'
         kinds = np.broadcast_to(kinds, n).copy()
         moves = mesh.gaze[mesh.triangles].min(1) > GAZE_MOVES
         if moves.any():

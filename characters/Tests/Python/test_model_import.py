@@ -109,6 +109,7 @@ class ModelImport(unittest.TestCase):
                 doc['nodes'] += hair[:2] if legacy else hair
                 if legacy:
                     del doc['nodes'][n+1]['children']
+                    doc['extensions']['VRM']['firstPerson'] = dict(lookAtTypeName='Bone', lookAtHorizontalInner=dict(xRange=90, yRange=8))
                     doc['extensions']['VRM']['secondaryAnimation'] = dict(boneGroups=[dict(stiffiness=2, gravityPower=.5, gravityDir=dict(x=0, y=-1, z=0), dragForce=.3, hitRadius=.01, bones=[n], colliderGroups=[0])],
                                                                           colliderGroups=[dict(node=head, colliders=[dict(offset=dict(x=0, y=.1, z=.02), radius=.09)])])
                 else:
@@ -116,6 +117,7 @@ class ModelImport(unittest.TestCase):
                     doc['extensions']['VRMC_springBone'] = dict(colliders=[dict(node=head, shape=dict(sphere=dict(offset=[0, .1, .02], radius=.09)))], colliderGroups=[dict(colliders=[0])],
                                                                 springs=[dict(joints=[dict(joint, node=n+i) for i in range(3)], colliderGroups=[0])])
             return self.model(legacy, edit=edit)
+        self.assertEqual(swing(True).look.inner, (90, 8))
         for model in (swing(False), swing(True)):
             spring, collider = model.springs[0], model.colliders[0]; places = np.array([model.bones[b].head for b in spring.bones]); head = np.array(BODY['head'][1])
             # VRM 0.x names no tip: it lies 7 cm on.
@@ -126,6 +128,63 @@ class ModelImport(unittest.TestCase):
     def test_what_a_vrm_file_asks_for_and_does_not_get_is_told(self):
         def aims(doc):doc['nodes'][0].setdefault('extensions', {})['VRMC_node_constraint'] = dict(constraint=dict(aim=dict(source=1)))
         model = self.model(edit=aims); self.assertEqual(([l.split(':')[0] for l in model.left_out], model.switches), (['aim_constraint'], []))
+
+    def test_what_is_broken_beside_her_body_is_left_out(self):
+        """Exporters leave numbers of nodes that are gone, and null for what they have nothing to say of."""
+        head, arm, gone = list(BODY).index('head'), list(BODY).index('leftUpperArm'), 999; ball = dict(offset=dict(x=0, y=0, z=0), radius=.1); sphere = dict(shape=dict(sphere=dict(radius=.1)))
+        def swings(**k):return lambda doc: doc['extensions'].update(VRMC_springBone=k) if 'VRMC_vrm' in doc['extensions'] else doc['extensions']['VRM'].update(secondaryAnimation=k)
+        def modern(**k):return lambda doc: doc['extensions']['VRMC_vrm'].update(k)
+        def legacy(**k):return lambda doc: doc['extensions']['VRM'].update(k)
+        whole = [dict(node=arm), dict(node=arm+1)]
+        for old, told, springs, edit in ((False, ['collider'], 1, swings(colliders=[dict(node=gone, **sphere), dict(node=head, **sphere)], colliderGroups=[dict(colliders=[0, 1])], springs=[dict(joints=whole, colliderGroups=[0, 7])])),
+                                         (False, ['a'], 1, swings(springs=[dict(name='a', joints=whole[::-1]), dict(joints=whole)])), (False, ['a'], 0, swings(springs=[dict(name='a', joints=[whole[0], dict(node=gone)])])),
+                                         (False, ['neck'], 0, lambda doc: doc['extensions']['VRMC_vrm']['humanoid']['humanBones'].update(neck=dict(node=gone))),
+                                         (False, ['head'], 0, lambda doc: doc['nodes'][head].update(extensions=dict(VRMC_node_constraint=dict(constraint=dict(rotation=dict(source=gone)))))),
+                                         (False, [], 0, modern(lookAt=None, meta=None, firstPerson=None)), (False, [], 0, lambda doc: doc['extensions']['VRMC_vrm']['expressions'].update(custom=None)),
+                                         (True, ['collider'], 1, swings(colliderGroups=[dict(node=-1, colliders=[ball]), dict(node=head, colliders=[ball])], boneGroups=[dict(bones=[arm], colliderGroups=[1, 9])])),
+                                         (True, ['a'], 1, swings(boneGroups=[dict(comment='a', bones=[gone, arm], gravityDir=None)])), (True, ['neck'], 0, lambda doc: doc['extensions']['VRM']['humanoid']['humanBones'].append(dict(bone='neck', node=-1))),
+                                         (True, [], 0, legacy(materialProperties=None, firstPerson=None, meta=None)), (True, [], 0, lambda doc: doc['nodes'][arm].update(rotation=[0, 0, 0, 0]))):
+            with self.subTest(old=old, told=told):
+                model = self.model(old, edit=edit); self.assertEqual((model.left_out, len(model.springs)), (['damaged:'+t for t in told], springs)); self.assertEqual(len(model.meshes), 2)
+                self.assertTrue(all(len(model.colliders) == 1 and s.colliders == [0] for s in model.springs if model.colliders))
+        with self.assertRaisesRegex(ValueError, 'missing_bone:head'):self.model(edit=lambda doc: doc['extensions']['VRMC_vrm']['humanoid']['humanBones']['head'].update(node=gone))
+
+    def test_a_row_that_names_nothing_costs_only_what_it_belongs_to(self):
+        head, gone = list(BODY).index('head'), 999
+        def face(doc):return doc['meshes'][0]['primitives'][0]
+        def short(doc):n = len(doc['accessors']); doc['accessors'].append(dict(doc['accessors'][face(doc)['attributes']['NORMAL']], count=3)); face(doc)['attributes']['NORMAL'] = n
+        def image(doc):doc['images'][0].update(bufferView=gone)
+        def physics(**k):return lambda doc: doc['extensions'].update(VRMC_springBone=k)
+        def bound(**k):return lambda doc: doc['extensions']['VRMC_vrm']['expressions']['preset'].update(blink=dict(morphTargetBinds=[k]))
+        def turns(**k):return lambda doc: doc['nodes'][head].setdefault('extensions', {}).update(VRMC_node_constraint=dict(constraint=k))
+        def empty(doc):n = len(doc['accessors']); doc['accessors'].append(dict(doc['accessors'][face(doc)['indices']], count=0)); doc['meshes'][0]['primitives'].append(dict(face(doc), indices=n))
+        for told, edit in (('damaged:', lambda doc: face(doc)['targets'][0].update(POSITION=gone)), ('damaged:', short), ('damaged:', image), ('damaged:collider', physics(colliders=[dict(node=2)], colliderGroups=[{}], springs=[{}])),
+                           ('damaged:blink', bound(index=0)), ('damaged:blink', bound(node=0, index=0, weight='much')), ('damaged:head', turns(rotation=dict(source=head))), ('damaged:head', turns(roll=dict(source=1, rollAxis='W'))), (None, empty),
+                           (None, lambda doc: doc.update(scene=0, scenes=[dict(nodes=[*range(len(doc['nodes']))]), dict(nodes=[gone])])), ('damaged:', lambda doc: doc['materials'][0]['pbrMetallicRoughness'].update(baseColorFactor=[1, 1, 1]))):
+            with self.subTest(told, line=edit.__code__.co_firstlineno, name=edit.__name__):
+                model = self.model(edit=edit); self.assertEqual(any(told and l.startswith(told) for l in model.left_out), told is not None, model.left_out); self.assertEqual(len(model.meshes), 2)
+        # A weight past what the format allows is the most it allows.
+        self.assertEqual({b[2] for b in self.model(edit=lambda doc: doc['extensions']['VRMC_vrm']['expressions']['preset']['lookLeft']['morphTargetBinds'][0].update(weight=1e200)).expressions['lookLeft'].binds}, {1.})
+        self.assertEqual(self.model(edit=lambda doc: doc['extensions']['VRMC_vrm']['meta'].update(name='a\ud800')).info.name, 'a\ufffd')
+
+    def test_a_strip_is_the_triangles_it_stands_for(self):
+        whole = self.model().meshes[0]
+        def strip(doc):
+            view = doc['bufferViews'][doc['accessors'][(q := doc['meshes'][0]['primitives'][0])['indices']]['bufferView']]; q['mode'] = 5; doc['accessors'][q['indices']]['count'] = 5; self.assertTrue(view)
+        mesh = self.model(edit=strip).meshes[0]; first = whole.positions[whole.triangles[:2].ravel()[:5]]; self.assertEqual(len(mesh.triangles), 3)
+        np.testing.assert_allclose(mesh.positions[mesh.triangles], first[[[0, 1, 2], [3, 2, 1], [2, 3, 4]]])
+
+    def test_a_finger_without_a_length_is_left_out(self):
+        model = self.model(); model.humanoid['leftMiddleProximal'] = len(model.bones); hand = model.bones[model.humanoid['leftHand']]; model.bones.append(type(hand)('finger', model.humanoid['leftHand'], hand.head.copy()))
+        nodes, slots = base_rig(); slots['leftMiddleProximal'] = slots['leftHand']; skeleton.Fit(nodes, slots, model); self.assertEqual((model.left_out, 'leftMiddleProximal' in model.humanoid), (['damaged:leftMiddleProximal'], False))
+
+    def test_numbers_that_are_none_on_a_vertex_do_not_spoil_the_model(self):
+        for name in ('NORMAL', 'TEXCOORD_0'):
+            at = []
+            def find(doc):at.append(doc['bufferViews'][doc['accessors'][doc['meshes'][1]['primitives'][0]['attributes'][name]]['bufferView']]['byteOffset'])
+            with tempfile.TemporaryDirectory() as folder:
+                path = write_vrm(Path(folder)/'box.vrm', edit=find); data = bytearray(path.read_bytes()); struct.pack_into('<f', data, 28+struct.unpack_from('<I', data, 12)[0]+at[0], float('nan')); path.write_bytes(data)
+                mesh = formats.read(path).meshes[1]; np.testing.assert_allclose(np.linalg.norm(mesh.normals, axis=1), 1); self.assertTrue(np.isfinite(mesh.uvs).all())
 
     def test_pieces_split_by_colour_and_gaze(self):
         model = self.model(); face, body = parts.decide(model); kinds = [parts.KINDS[k] for k in face.kinds]

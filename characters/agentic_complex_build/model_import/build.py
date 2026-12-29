@@ -151,7 +151,7 @@ def add_meshes(work, model, fit, chosen, faces, conditions):
         for b in m['bones']:b['bindpose_row_major'] = bindpose(fit, ids[b['source_transform_id']])
     bones = import_outfit.rig_bones(work.rig); chosen = split(chosen, model, bound); clones, names, drawn, fronts = [], [], [], []
     for mesh in meshes:
-        mine = [p for p in chosen if lent(p)[0] == mesh]
+        mine = [p for p in chosen if lent(p)[0] == mesh and conditions.get(p.material) is not False]
         if not mine:continue
         built = [part_mesh(p, model, fit, bound, lent(p)[1], smooth) for p in mine]
         result = import_outfit.eff_geometry(mesh, [(p.name, g) for p, (g, *_) in zip(mine, built)], work.source, work.palette, work.read_blob, work.rig_ids, bones)
@@ -170,10 +170,12 @@ def outline(work, model, drawn, fronts, segments):
     plain = {(name, block) for part, name, block in drawn if part.kind in ('cloth', 'cut', 'emit', 'glass') and not model.materials[part.material].outlined}
     outfit_compose.remove_draws(work.source, work.graph, lambda d: d.get('pass_name') == 'CharacterOutline' and (d['mesh'], d['indices']['file']) in plain)
     for (_, name, block), n in zip(drawn, fronts):
+        shorter = set()
         for d in work.source['draws']:
             if d['pass_name'] != 'CharacterOutline' or d['mesh'] != name or d['indices']['file'] != block or d['index_count'] == 3*n:continue
             d.update(indices=work.put(work.read_blob(d['indices'])[:3*n*d['index_component_bytes']], outfit_compose.entries(name)+'.fronts.idx%d' % (8*d['index_component_bytes'])), index_count=3*n)
-            segments += [dict(s, indices=d['indices']['file'], count=3*n) for s in segments if s['mesh'] == name and s['indices'] == block]
+            shorter.add(d['indices']['file'])
+        segments += [dict(s, indices=file, count=3*n) for file in sorted(shorter) for s in segments if s['mesh'] == name and s['indices'] == block]
 
 
 def soles(model, fit, carriers):
@@ -182,11 +184,15 @@ def soles(model, fit, carriers):
         prefix = skeleton.SIDES[side]; feet = [fit.slots[prefix+s] for s in ('Foot', 'Toes')]; under = np.full(len(fit.rest), -1)
         for i, n in enumerate(fit.rest):under[i] = i if i in feet else under[n['parent']] if n['parent'] >= 0 else -1
         bones = under[carriers]; share = [(m.weights*(bones[m.joints] >= 0)).sum(1) for m in model.meshes]; most = max(s.max() for s in share)
-        need(most > 0, 'unsupported_model:no_foot:'+prefix)
+        def bare():
+            """Skin that ends above her feet, or a point for one: the ground under the rig's foot and toes."""
+            for k, node in enumerate(feet):points[2*side+k].append((node, fit.bind[node][:3, 3]*(1, 0, 1)))
+        if most <= 0:bare(); continue
         # The foot's length from the vertices it holds most of, for a shoe's front may share its weight with the shin.
         on = [s > (.5 if most > .5 else .9*most) for s in share]; mine = np.concatenate([fit.placed(m)[k] for m, k in zip(model.meshes, on)])
         strength = np.concatenate([s[k] for s, k in zip(share, on)]); toes = np.concatenate([(m.weights*(bones[m.joints] == feet[1])).sum(1)[k] for m, k in zip(model.meshes, on)])
-        low, high = mine[:, 2].min(), mine[:, 2].max(); need(high-low > .01, 'unsupported_model:no_foot:'+prefix)
+        low, high = mine[:, 2].min(), mine[:, 2].max()
+        if high-low <= .01:bare(); continue
         for k, region in enumerate((mine[:, 2] <= low+.2*(high-low), mine[:, 2] >= high-.2*(high-low))):
             # Without a vertex of the region that is the foot's alone, those it holds most.
             top = strength[region].max(); region &= strength > (.9 if top > .9 else .9*top)

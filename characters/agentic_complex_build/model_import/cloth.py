@@ -200,7 +200,7 @@ def limbs(fit, points, nodes):
     for limb, (slots, a, b) in LIMBS.items():
         if b not in fit.at:b = 'head'
         if a not in fit.at:continue
-        start, way = fit.at[a], fit.at[b]-fit.at[a]; length = np.linalg.norm(way); mine = points[np.isin(nodes, [fit.slots[s] for s in slots if s in fit.at])]
+        start, way = fit.at[a], fit.at[b]-fit.at[a]; length = max(np.linalg.norm(way), 1e-6); mine = points[np.isin(nodes, [fit.slots[s] for s in slots if s in fit.at])]
         t = (mine-start)@way/length**2; far = np.linalg.norm(mine-start-np.clip(t, 0, 1)[:, None]*way, axis=1)
         if limb == 'pelvis':
             if len(mine):out.append(Shape(fit.slots[a], start+way/2, start+way/2, (np.median(far),)*2, limb))
@@ -213,8 +213,8 @@ def limbs(fit, points, nodes):
 def the_files(model, fit, points):
     """Per collider of the file its Shape, or None: of more than COLLIDERS those stay that each cover the most of the body the ones
     before left bare."""
-    carrier = fit.carriers(); shapes = [Shape(int(carrier[c.bone]), c.start@RIG-fit.origin, c.end@RIG-fit.origin, (c.radius,)*2) if c.radius > 0 else None for c in model.colliders]
-    if len(shapes) <= COLLIDERS:return shapes
+    carrier = fit.carriers(); used = {c for s in model.springs for c in s.colliders}; shapes = [Shape(int(carrier[c.bone]), c.start@RIG-fit.origin, c.end@RIG-fit.origin, (c.radius,)*2) if c.radius > 0 and i in used else None for i, c in enumerate(model.colliders)]
+    if sum(s is not None for s in shapes) <= COLLIDERS:return shapes
     points = points[::max(len(points)//4000, 1)]; covers = np.array([s.depth(points) > -.005 if s else np.zeros(len(points), bool) for s in shapes]); bare = np.ones(len(points), bool); keep = set()
     while len(keep) < COLLIDERS and (gain := (covers & bare).sum(1)).max() > 0:best = int(gain.argmax()); keep.add(best); bare &= ~covers[best]
     return [s if i in keep else None for i, s in enumerate(shapes)]
@@ -224,7 +224,9 @@ def reaches(shape, fit, tops, high, length, at, named=False):
     """Whether chains that hang `length` from the places tops can touch the shape however she bends. high: their highest place. at: the
     region they hang from. named: a shape the model gives them, which only the reach of the limb it is on rules out."""
     ends = np.array([shape.start, shape.end]); slots = {fit.slots[s]: s for s in fit.at}; node = shape.node; r = max(shape.radii)
-    while node not in slots:node = fit.rest[node]['parent']
+    while node not in slots and node >= 0:node = fit.rest[node]['parent']
+    # What hangs from none of her body stands where it is.
+    if node < 0:return True
     slot = slots[node]; limb = region(slot)
     if limb == 'arm':
         # What hangs from the hips is out of the arms' way.

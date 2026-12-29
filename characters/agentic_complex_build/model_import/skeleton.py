@@ -7,7 +7,7 @@ import numpy as np
 from ..common import need
 from ..mmd.rig_math import unit
 from ..mmd.rotation import as_matrix, from_matrix
-from .model import bad_model
+from .model import REQUIRED, bad_model
 
 # Model axes -> the rig's: Y up, facing +Z, her left at -X. A mirror.
 RIG = np.diag([-1., 1, 1])
@@ -89,7 +89,10 @@ class Fit:
         self.origin = thighs[0]-self.scale*thighs[1]; self.origin[1] = floor; self.heads -= self.origin
         for slot in self.at:self.at[slot] = self.heads[model.humanoid[slot]]
         for a, b in POINTS_AT.items():
-            if a in self.at and b in self.at and np.linalg.norm(self.at[b]-self.at[a]) < 1e-3:raise bad_model('proportions', a)
+            if a in self.at and b in self.at and np.linalg.norm(self.at[b]-self.at[a]) < 1e-3:
+                if b in REQUIRED:raise bad_model('proportions', a)
+                # A finger without a length has no way to point.
+                del self.at[b]; del model.humanoid[b]; model.left_out.append('damaged:'+b)
         self.game = self.follows = {}; self.blends = {}; self.eyes(); self.place(); still = self.kept(); still[[*face]] = True; self.game = self.alike(still)
         if self.game:self.place(); self.follows = {**self.along(still), **self.game}
         self.twists = [*self.twisting()]; self.append()
@@ -255,7 +258,7 @@ class Fit:
             if not total.any():continue
             along = ((self.placed(mesh)-start)@way).clip(0, 1); k = (along >= TWISTS[1]).astype(int); share = (along-TWISTS[k])/(TWISTS[k+1]-TWISTS[k])
             weights = np.where(np.pad(mine, ((0, 0), (0, weights.shape[1]-mine.shape[1]))), 0, weights)
-            nodes, weights = np.column_stack([nodes, ends[k], ends[k+1]]), np.column_stack([weights, total*(1-share), total*share])
+            nodes, weights = summed(np.column_stack([nodes, ends[k], ends[k+1]]), np.column_stack([weights, total*(1-share), total*share]))
         if weights.shape[1] > 4:
             most = np.argsort(-weights, axis=1, kind='stable')[:, :4]; nodes, weights = np.take_along_axis(nodes, most, 1), np.take_along_axis(weights, most, 1); weights = weights/weights.sum(1, keepdims=True)
         return nodes, weights

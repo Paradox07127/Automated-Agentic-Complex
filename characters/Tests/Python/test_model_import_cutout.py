@@ -34,9 +34,17 @@ class ModelCutout(unittest.TestCase):
                            ('发', 'hair'), ('鬓', 'hair'), ('双马尾', 'hair'), ('发饰', 'cloth'), ('目白', 'face')):
             self.assertEqual(self.named(self.model(), name, 'opaque', solid), {kind}, name)
         # Clothes in the colour of skin.
-        for name in ('左袖', '腿环', '高领', 'Cloth1'):self.assertEqual(self.named(self.model(), name, 'opaque', picture(np.full((4, 4), 255), vrm_box.SKIN)), {'cloth'}, name)
+        for name in ('左袖', '腿环', '高领', 'Cloth1', 'Metal_Gold', 'Necklace'):self.assertEqual(self.named(self.model(), name, 'opaque', picture(np.full((4, 4), 255), vrm_box.SKIN)), {'cloth'}, name)
         # A body as pale as her face.
         model = self.model(); model.materials[0].color = picture(np.full((4, 4), 255), (243, 221, 219)); self.assertEqual(self.named(model, 'Body', 'opaque', picture(np.full((4, 4), 255), (245, 229, 226))), {'skin'})
+
+    def test_the_palest_piece_of_a_body_is_no_cloth(self):
+        """Most of the material is plainly skin; an arm of it is as pale as her face."""
+        model = self.model(); face, body = model.materials[:2]; face.color = picture(np.full((4, 4), 255), (254, 233, 224)); body.name = 'Body2'; body.color = picture(np.full((4, 4), 255), vrm_box.SKIN); body.color[2, 2, :3] = 254, 238, 232
+        at = np.arange(len(model.meshes[1].uvs)); model.meshes[1].uvs = np.repeat(np.where(at < 8, .6, .1)[:, None], 2, 1); self.assertEqual({parts.KINDS[k] for k in parts.decide(model)[1].kinds}, {'skin'})
+        # A white collar on it stays cloth.
+        model = self.model(); model.materials[0].color, model.materials[1] = face.color, body; body.color[2, 2, :3] = 250, 250, 252; model.meshes[1].uvs = np.repeat(np.where(at < 8, .6, .1)[:, None], 2, 1)
+        self.assertEqual({parts.KINDS[k] for k in parts.decide(model)[1].kinds}, {'skin', 'cloth'})
 
     def test_what_shows_of_a_surface_tells_a_layer_from_one_with_holes(self):
         """Rows of alpha on a square: soft strokes with much empty about them, lace, strands with soft tips, and plain cloth."""
@@ -76,6 +84,14 @@ class ModelCutout(unittest.TestCase):
             for m, rgb in zip(model.materials, (face, body)):m.color = picture(np.full((4, 4), 255), rgb)
             made = {p.kind: np.frombuffer(p.textures['_BaseMap'].data, np.uint8)[:3].astype(int) for p in kit.parts(model, parts.decide(model))}
             self.assertLess(abs(made['face']-made['skin']*kit.SKIN/kit.BODY-(np.array(face)-body)).max(), 4, face); np.testing.assert_allclose(made['face'], kit.SKIN, atol=3)
+
+    def test_every_draw_of_hair_with_holes_is_cut(self):
+        """The game's hair takes a mask that does not cut it: what it left lay black between the strands."""
+        state = dict(stencil=dict(stencilOp=dict(comp=8)), fields=dict(stencilReadMask=255., stencilRef=0., zTest=3.)); stages = 'ForwardLit', 'PreGBuffer', 'CharacterOutline'
+        draws = [dict(mesh='a:new/hair', indices=dict(file='drawn'), material='hair', pass_name=stage, queue=2450, resources=[dict(names=['_HairBrowMask'])], native_state=state) for stage in stages]
+        work = SimpleNamespace(source=dict(draws=draws), graph=dict(passes=[dict(id='frame', draws=[0, 1, 2])], sampler_overrides={}, frame_inputs=dict(visible_draws=[0, 1, 2], state_overrides=[], overrides=[])), put=lambda raw, entry, like=None: dict(file=entry))
+        color = picture(np.tile((0, 255), (8, 4))); cutout.write(work, SimpleNamespace(materials=[SimpleNamespace(name='hair', alpha='blend', color=color, factor=np.ones(4), cutoff=.5)]), [(kit.Part('h', 'hair', 0), 'a:new/hair', 'drawn')])
+        self.assertEqual(['cutout' in d for d in work.source['draws']], [True]*3)
 
     def test_the_package_lists_no_draw_that_its_frame_leaves_out(self):
         """The host refuses a mesh with a draw in the manifest that no pass has. The base's brow has a second material, its face's."""

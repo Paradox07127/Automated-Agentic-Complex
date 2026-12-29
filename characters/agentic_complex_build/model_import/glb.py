@@ -11,10 +11,9 @@ import numpy as np
 from ..motion_import import gltf
 from . import humanoid, images
 from .bone_names import ancestors
-from .gltf_scene import Scene, linked, materials, staged, stored
+from .gltf_scene import BROKEN, Scene, linked, materials, staged, stored
 from .model import Info, Model, bad_model, check
 from .pmx import beside
-from .source import plain
 
 # The extensions a file may say it cannot be read without.
 SUPPORTED = ('KHR_mesh_quantization', 'KHR_texture_transform', 'KHR_materials_unlit', 'KHR_materials_emissive_strength', 'VRM', 'VRMC_vrm', 'VRMC_springBone', 'VRMC_node_constraint', 'VRMC_materials_mtoon')
@@ -26,7 +25,7 @@ SAME = 1e-3
 def guarded(code):
     """Whatever a broken document runs into as bad_model(code)."""
     try:yield
-    except (ValueError, KeyError, IndexError, TypeError, AttributeError, OverflowError, RecursionError) as e:
+    except (*BROKEN, OverflowError, RecursionError) as e:
         if str(e).startswith('unsupported_model:'):raise
         raise bad_model(code, f'{type(e).__name__}: {e}') from e
 
@@ -48,12 +47,21 @@ def once(files, held, name):
     return held[own]
 
 
+def given(pairs):
+    """A JSON object without what it gives as null, which some exporters write for a field they leave out."""
+    # Half a character of UTF-16 cannot be written again.
+    def whole(v):return v.encode('utf-16', 'surrogatepass').decode('utf-16', 'replace') if isinstance(v, str) and not v.isascii() else v
+    return {k: whole(v) for k, v in pairs if v is not None}
+
+
 def document(files, member, data=None):
     """gltf.read()'s document of the file `member` of a Source, with the meshes of its default scene only."""
     data = files.file(member) if data is None else data; held = {}
     with guarded('glb'):
-        text, blob = gltf._glb(data) if data[:4] == b'glTF' else (data, None); doc = json.loads(text, parse_constant=gltf._reject_constant); buffers = []
+        text, blob = gltf._glb(data) if data[:4] == b'glTF' else (data, None); doc = json.loads(text, parse_constant=gltf._reject_constant, object_pairs_hook=given); buffers = []
         if not isinstance(doc, dict):raise bad_model('glb')
+        for n in doc.get('nodes', []):
+            if not any(n.get('rotation', (1,))):del n['rotation']
         for i, b in enumerate(doc.get('buffers', [])):
             uri = b.get('uri'); content = (blob if i == 0 else None) if uri is None else inline(uri) if uri.startswith('data:') else once(files, held, beside(member, unquote(uri)))
             if content is None or not 0 <= b['byteLength'] <= len(content):raise bad_model('buffer', i)
@@ -67,15 +75,6 @@ def view(source, data):
     doc['bufferViews'] = [*doc.get('bufferViews', []), dict(buffer=len(source['buffers'])-1, byteLength=len(data))]; return len(doc['bufferViews'])-1
 
 
-def picture(files, held, member, uri):
-    """The bytes of an image file: where the document says, else the one file of its name, in the model's folder before others."""
-    name = posixpath.basename(uri.replace('\\', '/')); near = [beside(member, n) for n in (uri, unquote(uri), name, 'textures/'+name, unquote(name))]
-    if (found := next((n for n in near if files.holds(n)), None)) is None:
-        named = [(k, own) for k, (own, _) in files.files.items() if k.rsplit('/', 1)[-1] in (plain(name), plain(unquote(name)))]; folder = plain(posixpath.dirname(member))
-        mine = [n for n in named if folder and n[0].startswith(folder+'/')]; found = named[0][1] if len(named) == 1 else mine[0][1] if len(mine) == 1 else None
-    return None if found is None else once(files, held, found)
-
-
 def pictures(source, files, member, left_out):
     """Take a document's images into it; its materials do without the ones that are missing or no PNG or JPEG."""
     doc, seen, held = source['json'], {}, {}; size = ctypes.c_int(), ctypes.c_int()
@@ -85,7 +84,8 @@ def pictures(source, files, member, left_out):
         if image is None:left_out.append('image_format:%d' % texture); return False
         row = doc['images'][image]; uri = row.get('uri') or ''; name = row.get('name') or (uri if not uri.startswith('data:') else '') or str(image); label = posixpath.basename(name.replace('\\', '/')); seen[image] = False
         if 'bufferView' in row:data = bytes(stored(source, row['bufferView']))
-        else:data = inline(uri) if uri.startswith('data:') else picture(files, held, member, uri)
+        elif uri.startswith('data:'):data = inline(uri)
+        else:found = files.named(member, uri, unquote(uri)); data = None if found is None else once(files, held, found)
         if data is None:left_out.append('missing_texture:'+label)
         elif not images.library().image_info(data, len(data), *map(ctypes.byref, size)):left_out.append('image_format:'+label)
         else:
@@ -100,7 +100,7 @@ def pictures(source, files, member, left_out):
             # The texture says where it glows.
             if slot == 'emissiveTexture':m.pop('emissiveFactor', None)
         for slot in ('metalness', 'roughness'):
-            if slot in m and not usable(m[slot]):del m[slot]
+            if type(m.get(slot)) is int and not usable(m[slot]):del m[slot]
 
 
 def upright(m):
@@ -159,10 +159,6 @@ def model(source, files, member):
     if not drawn:raise bad_model('motion' if doc.get('animations') else 'no_mesh')
     if not (skins := [doc['skins'][k] for k in sorted({n['skin'] for n in drawn if 'skin' in n})]):raise bad_model('no_skeleton')
     supported(doc)
-    for m in doc['meshes']:
-        kept = [q for q in m['primitives'] if q.get('mode', 4) == 4 and 'POSITION' in q['attributes']]
-        if len(kept) < len(m['primitives']):left_out.append('primitive:'+m.get('name', ''))
-        m['primitives'] = kept
     for node in doc['nodes']:
         # A hidden prop's size of nothing has no inverse.
         if 'scale' in node:node['scale'] = [v or 1e-6 for v in node['scale']]

@@ -53,6 +53,25 @@ class ModelImportBuild(unittest.TestCase):
         self.assertEqual([(s['name'], [v.get('hidden', False) for v in s['values']]) for s in settings], [('外套', [False, True]), ('照れ', [True, False])])
         self.assertEqual(conditions, {1: {settings[0]['id']: [0]}, 0: {settings[1]['id']: [1]}})
 
+    def test_a_hidden_part_without_a_place_among_the_switches_stays_hidden(self):
+        model = box.ModelImport().model(); model.switches = [Switch('  ', [0], [])]; settings, conditions = switches.read(model); self.assertEqual(settings[0]['name'], model.materials[0].name); self.assertEqual(conditions[0], {settings[0]['id']: [1]})
+        model.switches = [Switch('s%d' % k, [k], []) for k in range(65)]; model.materials = model.materials[:1]*65; settings, conditions = switches.read(model); self.assertEqual((len(settings), conditions[64], len(conditions[0])), (64, False, 1))
+
+    def test_a_model_without_feet_stands_where_the_rig_does(self):
+        """Files with long boots or a gown may give the feet no skin at all."""
+        model = box.ModelImport().model(); feet = [model.humanoid[s] for s in ('leftFoot', 'rightFoot')]; shin = {f: model.bones[f].parent for f in feet}
+        for m in model.meshes:m.joints = np.vectorize(lambda b: shin.get(b, b))(m.joints)
+        nodes, slots = rig(); fit = skeleton.Fit(nodes, slots, model); out = build.soles(model, fit, fit.carriers()); self.assertEqual([n for n, _ in out], [slots[s] for s in ('leftFoot', 'leftToes', 'rightFoot', 'rightToes')])
+        for node, p in out:self.assertAlmostEqual((fit.bind[node]@np.append(p, 1))[1], 0)
+
+    def test_a_part_outlined_twice_is_switched_once(self):
+        """The player refuses all switches of a look when two runs of one index file overlap."""
+        draw = dict(pass_name='CharacterOutline', mesh='outfit:hair', indices=dict(file='all'), index_count=12, index_component_bytes=2); source = dict(draws=[dict(draw), dict(draw)])
+        work = SimpleNamespace(source=source, graph=dict(passes=[], sampler_overrides={}, frame_inputs=dict(visible_draws=[], state_overrides=[], overrides=[])), read_blob=lambda reference: bytes(24), put=lambda raw, name: dict(file='fronts%d' % len(raw)))
+        part = SimpleNamespace(kind='hair', material=0); segments = [dict(mesh='outfit:hair', indices='all', first=0, count=12, visible_when=dict(tail=[0]))]
+        build.outline(work, None, [(part, 'outfit:hair', 'all')], [2], segments)
+        self.assertEqual([(s['indices'], s['count']) for s in segments], [('all', 12), ('fronts12', 6)]); self.assertEqual([d['index_count'] for d in source['draws']], [6, 6])
+
     def test_gold_cloth_that_the_file_leaves_dull_is_no_metal(self):
         material = box.ModelImport().model().materials[1]; gold = np.full((2, 2, 3), (200, 150, 90), np.float32)
         for shine, metal, smooth in ((None, 215, kit.METAL), (.05, 0, kit.PALE), (.45, 0, kit.METAL)):

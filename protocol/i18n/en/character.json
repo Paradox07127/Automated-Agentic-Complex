@@ -977,6 +977,7 @@
       "texture_coordinates": "Extra texture coordinates: only one set is used, so some textures may sit differently than in the original",
       "texture_wrap": "Textures set not to repeat: shown repeating here, so their edges may look different than in the original",
       "expression_bind": "Parts of expressions with no shape to move: skipped, so these expressions may move less than in the original",
+      "damaged": "Damaged parts of the file: skipped, everything else is imported",
       "in_between": "In-between shapes of shape keys: not carried over, so expressions may look different partway through",
       "texture_layer": "Layered textures: only the first layer is used"
     },

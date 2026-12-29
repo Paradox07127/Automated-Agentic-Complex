@@ -97,7 +97,7 @@ def holds(path, member=None):
     """What path is imported as (kind, None for nothing known); for a model also the model files in it, the one to
     import (member, or else the first with a body), what else that can be imported as, and the bytes of all files."""
     suffix = path.suffix.lower()
-    if suffix in ARCHIVES: fail("unsupported_archive", path.name)
+    if suffix in ARCHIVES and not path.is_dir(): fail("unsupported_archive", path.name)
     if path.is_dir() or suffix == ".zip":
         names = inventory(path); kinds = contained(path, names)
         kind = kinds[0] if kinds else None; also = [other for other in kinds[1:] if kind != "package" and other != "model"]; single = False

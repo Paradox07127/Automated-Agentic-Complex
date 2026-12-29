@@ -88,6 +88,7 @@ def picture(texel, values, surface, side):
     """The mean of the points' values on each texel, by their surface; those without a point take the ones' around them."""
     total = np.bincount(texel, surface, side*side); kept = total > 0
     out = np.bincount(texel, surface*values, side*side)/np.maximum(total, 1e-20)
+    if not kept.any():return np.full((side, side), 255, np.float32)
     return cutout.filled(out.reshape(side, side, 1).astype(np.float32), kept.reshape(side, side))[..., 0]
 
 

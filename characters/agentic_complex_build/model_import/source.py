@@ -65,7 +65,8 @@ class Source:
         if len(files) > MAX_FILES:raise bad_model('too_many_files', len(files))
         self.files, self.beside, self.sizes, self.used, self.listed = {}, beside, {}, [], {}
         for name, opened in files:
-            if (key := folded(name)) in self.files:raise bad_model('duplicate_name', name)
+            # Of one name a ZIP holds twice the last is the file, as for every tool that unpacks it.
+            if (key := folded(name)) in self.files and self.files[key][0] != name:raise bad_model('duplicate_name', name)
             self.files[key] = name, opened
         self.models = sorted(name for name, _ in self.files.values() if name.lower().endswith(wanted))
         if not self.models:raise bad_model('no_model')
@@ -101,6 +102,14 @@ class Source:
         if self.beside is None:beside = {k[len(top):].split('/')[0] for k in self.files if k.startswith(top)}
         else:beside = {p.name for p in (self.beside/up).iterdir() if p.is_dir()}
         return next((path for b in sorted(beside) if self.holds(path := posixpath.join(up, b, own))), None)
+
+    def named(self, member, *names):
+        """The file the model file `member` means by the first of names, the rest other ways to read it: where it says, else the one file so called,
+        in the model's folder before others. None without one."""
+        own = dict.fromkeys(posixpath.basename(n.replace('\\', '/')) for n in names); near = [pmx.beside(member, n) for n in (*names, *own, *('textures/'+n for n in own))]
+        if (found := next((n for n in near if self.holds(n)), None)) is not None:return found
+        alike = [(k, file) for k, (file, _) in self.files.items() if k.rsplit('/', 1)[-1] in {plain(n) for n in own}]; folder = plain(posixpath.dirname(member)); mine = [n for n in alike if folder and n[0].startswith(folder+'/')]
+        return alike[0][1] if len(alike) == 1 else mine[0][1] if len(mine) == 1 else None
 
     def file(self, name):
         if (found := self.find(name)) is None:raise bad_model('missing_file', name)

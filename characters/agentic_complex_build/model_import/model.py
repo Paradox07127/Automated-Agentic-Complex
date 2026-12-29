@@ -4,6 +4,8 @@ from dataclasses import dataclass, field
 import numpy as np
 
 # The humanoid slots (VRM 1.0 names) a model needs: the renderer's own required ones (private/renderer/core/src/character.cpp).
+# The largest number in a file that is meant: a place in metres, a weight or a strength.
+MOST = 1e6
 REQUIRED = ('hips', 'spine', 'head', *(side+part for side in ('left', 'right') for part in
                                        ('UpperLeg', 'LowerLeg', 'Foot', 'UpperArm', 'LowerArm', 'Hand')))
 
@@ -189,59 +191,117 @@ def below(bones, b):
     return out
 
 
+def turning(model):
+    """The bones that turn against their parents: the body's, those that swing and those that take a share of such a one's turn. No clip turns an eye."""
+    out = {b for s, b in model.humanoid.items() if not s.endswith('Eye')} | {b for s in model.springs for b in s.bones}; return out | set(shares(model, out))
+
+
+def shares(model, sources):
+    """Bone -> its share of the turn of one of the bones `sources`, those that take one alone; none takes a share about one axis."""
+    out, takes = {}, {}
+    for c in model.constraints:
+        if c.axis is None:takes.setdefault(c.source, []).append(c)
+    waiting = [(b, 1.) for b in sources]
+    for b, share in waiting:
+        for c in takes.get(b, ()):
+            if c.bone not in out and c.bone not in sources:out[c.bone] = share*c.weight; waiting.append((c.bone, out[c.bone]))
+    return out
+
+
+def turned(model, slot):
+    """Per bone whether it turns with the eye of a slot: the eye's own, those that take a share of its turn and what hangs from them, but what swings there."""
+    eye = model.humanoid[slot]; loose = turning(model); given = {eye, *shares(model, {eye})}; out = np.zeros(len(model.bones), bool)
+    for i, bone in enumerate(model.bones):out[i] = i in given or i not in loose and bone.parent >= 0 and out[bone.parent]
+    return out
+
+
 def gazes(model):
     """Per mesh how far the eye bones or the look expressions move each vertex, in metres."""
-    eyes = np.any([np.zeros(len(model.bones), bool), *(below(model.bones, model.humanoid[s]) for s in ('leftEye', 'rightEye') if s in model.humanoid)], 0)
-    turned = [(m.weights*eyes[m.joints]).sum(1)*.01 for m in model.meshes]; shown = [np.zeros(len(m.positions)) for m in model.meshes]
+    eyes = np.any([np.zeros(len(model.bones), bool), *(turned(model, s) for s in ('leftEye', 'rightEye') if s in model.humanoid)], 0)
+    by_bone = [(m.weights*eyes[m.joints]).sum(1)*.01 for m in model.meshes]; shown = [np.zeros(len(m.positions)) for m in model.meshes]
     for name in GAZE:
         moved = [np.zeros((len(m.positions), 3)) for m in model.meshes]
         for i, key, weight in model.expressions[name].binds if name in model.expressions else ():
             at, moves = model.meshes[i].morphs[key]; moved[i][at] += moves*weight
         shown = [np.maximum(a, np.linalg.norm(b, axis=1)) for a, b in zip(shown, moved)]
-    ways = [(turned, 3e-3), (shown, 5e-4)]
+    ways = [(by_bone, 3e-3), (shown, 5e-4)]
     if model.look is not None and not model.look.bones:ways.reverse()
     return next((way for way, least in ways if any((g > least).any() for g in way)), [np.zeros(len(m.positions)) for m in model.meshes])
 
 
+def known(values):
+    """values with 0 for what is no number."""
+    return np.where(np.isfinite(values), values, 0)
+
+
+def normals(p, given, triangles):
+    """The unit normals of the vertices p; one without a normal of its own takes its triangles'."""
+    out = known(given).astype(float); lost = np.linalg.norm(out, axis=1) < 1e-6
+    if lost.any():
+        corner = p[triangles]; around = np.zeros_like(p)
+        for k in range(3):np.add.at(around, triangles[:, k], np.cross(corner[:, 1]-corner[:, 0], corner[:, 2]-corner[:, 0]))
+        around[np.linalg.norm(around, axis=1) < 1e-12] = 0, 1, 0; out[lost] = around[lost]
+    return out/np.linalg.norm(out, axis=1, keepdims=True)
+
+
 def finite(values, *shape):
-    return np.shape(values) == shape and bool(np.isfinite(values).all())
+    """Whether values are numbers of a size that a file means and single precision holds."""
+    try:values = np.asarray(values, float)
+    except (TypeError, ValueError):return False
+    return values.shape == shape and bool((abs(values) < MOST).all())
+
+
+def sound(model):
+    """Take out of a model what is broken and not her body, and tell its name."""
+    count = len(model.bones); lost = []
+    def whole(name, *tests):
+        if not all(tests):lost.append(f'damaged:{name}')
+        return all(tests)
+    for slot in [s for s, b in model.humanoid.items() if s not in REQUIRED and not whole(s, 0 <= b < count)]:del model.humanoid[slot]
+    for m in model.materials:
+        for name, shape, usual in (('factor', (4,), np.ones(4)), ('emission_factor', (3,), np.zeros(3)), ('metallic', (), 0.), ('roughness', (), 1.), ('cutoff', (), .5), ('order', (), 0)):
+            if not whole(m.name, finite(getattr(m, name), *shape)):setattr(m, name, usual)
+    for m in model.meshes:
+        n = len(m.positions); m.uvs = np.where(abs(m.uvs) < MOST, m.uvs, 0)
+        for key, (at, moves) in list(m.morphs.items()):
+            if not whole(f'{m.name}/{key}', at.ndim == 1 and at.dtype.kind in 'iu', finite(moves, len(at), 3), not len(at) or 0 <= at.min() <= at.max() < n):del m.morphs[key]
+    for name, e in model.expressions.items():e.binds = [b for b in e.binds if 0 <= b[0] < len(model.meshes) and b[1] in model.meshes[b[0]].morphs and whole(name, finite(b[2]))]
+    if model.look is not None and not whole('gaze', *(finite(v, 2) for v in (model.look.inner, model.look.outer, model.look.down, model.look.up))):model.look = None
+    kept = {i: k for k, i in enumerate(i for i, c in enumerate(model.colliders) if whole('collider', 0 <= c.bone < count, finite([*c.start, *c.end, c.radius], 7)))}; model.colliders = [model.colliders[i] for i in kept]
+    springs = []
+    for s in model.springs:
+        rows = len(s.bones); joined = rows > 1 and all(0 <= b < count for b in s.bones) and all(model.bones[b].parent == a for a, b in zip(s.bones, s.bones[1:]))
+        if whole(s.name, joined, *(finite(v, rows) for v in (s.stiffness, s.drag, s.radius)), finite(s.gravity, rows, 3)):s.colliders = [kept[c] for c in s.colliders if c in kept]; springs.append(s)
+    model.springs = springs; constraints, takes = [], {}
+    for c in model.constraints:
+        if not whole(model.bones[c.bone].name if 0 <= c.bone < count else 'constraint', 0 <= c.bone < count, 0 <= c.source < count, finite(c.weight), c.axis is None or finite(c.axis, 3)) or not c.weight:continue
+        # One that its own turn comes back to has no order to go by.
+        above, seen = {c.source}, set()
+        while above:seen |= above; above = {s for b in above for s in takes.get(b, ())}-seen
+        if whole(model.bones[c.bone].name, c.bone not in seen):constraints.append(c); takes.setdefault(c.bone, []).append(c.source)
+    model.constraints = constraints; model.left_out = list(dict.fromkeys([*model.left_out, *lost]))
 
 
 def check(model):
-    """model, or ValueError with the first thing in it the rest of the import cannot rely on."""
+    """model without what is broken and not her body, or ValueError with the first thing in it the rest of the import cannot rely on."""
+    sound(model)
     missing = [slot for slot in REQUIRED if slot not in model.humanoid]
     if missing:raise bad_model('missing_bone', ','.join(missing))
     # An optional slot on a bone another slot names would drive that bone twice: the model goes without it.
     taken = list(model.humanoid.values())
     for slot in [s for s, b in model.humanoid.items() if s not in REQUIRED and taken.count(b) > 1]:del model.humanoid[slot]
     count = len(model.bones); body = [model.humanoid[slot] for slot in REQUIRED]
-    if len(set(body)) < len(body) or not all(0 <= b < count for b in model.humanoid.values()):raise bad_model('skeleton', 'humanoid')
+    if len(set(body)) < len(body) or not all(0 <= b < count for b in body):raise bad_model('skeleton', 'humanoid')
     if not model.meshes:raise bad_model('no_mesh')
     for i, bone in enumerate(model.bones):
         if not -1 <= bone.parent < i or not finite(bone.head, 3):raise bad_model('skeleton', bone.name)
-    for m in model.materials:
-        if not finite(m.factor, 4) or not finite(m.emission_factor, 3) or not finite([m.metallic, m.roughness, m.cutoff, m.order], 4) or \
-                m.alpha not in ('opaque', 'mask', 'blend'):
-            raise bad_model('material', m.name)
     for m in model.meshes:
         n = len(m.positions); shapes = (m.positions, (n, 3)), (m.normals, (n, 3)), (m.uvs, (n, 2)), (m.triangles, (len(m.triangles), 3))
         if not n or any(a.shape != shape for a, shape in shapes) or any(a.dtype.kind not in 'iu' for a in (m.joints, m.triangles)):raise bad_model('vertex', m.name)
         if not 0 <= m.material < len(model.materials):raise bad_model('index', m.name)
-        if not all(np.isfinite(a).all() for a in (m.positions, m.normals, m.uvs, m.weights)):raise bad_model('not_finite', m.name)
+        if not finite(m.positions, n, 3) or not all(np.isfinite(a).all() for a in (m.normals, m.weights)):raise bad_model('not_finite', m.name)
         if m.triangles.size and not 0 <= m.triangles.min() <= m.triangles.max() < n:raise bad_model('index', m.name)
         if m.joints.shape != (n, 4) or m.weights.shape != (n, 4) or m.weights.min() < 0 or abs(m.weights.sum(1)-1).max() > 1e-3:raise bad_model('weights', m.name)
         if not 0 <= m.joints.min() <= m.joints.max() < count:raise bad_model('joint', m.name)
-        for key, (at, moves) in m.morphs.items():
-            if at.ndim != 1 or at.dtype.kind not in 'iu' or moves.shape != (len(at), 3) or not np.isfinite(moves).all() or len(at) and not 0 <= at.min() <= at.max() < n:raise bad_model('morph', m.name+'/'+key)
-    if any(not 0 <= i < len(model.meshes) or key not in model.meshes[i].morphs or not np.isfinite(weight) for e in model.expressions.values() for i, key, weight in e.binds):raise bad_model('expression')
-    if model.look is not None and not all(finite(v, 2) for v in (model.look.inner, model.look.outer, model.look.down, model.look.up)):raise bad_model('expression', 'look')
-    if any(not 0 <= c.bone < count or not np.isfinite([*c.start, *c.end, c.radius]).all() for c in model.colliders):raise bad_model('collider')
-    if any(not (0 <= c.bone < count and 0 <= c.source < count and np.isfinite(c.weight) and (c.axis is None or finite(c.axis, 3))) for c in model.constraints):raise bad_model('constraint')
-    for s in model.springs:
-        numbers = s.stiffness, s.drag, s.radius
-        if len(s.bones) < 2 or not all(0 <= b < count for b in s.bones) or any(model.bones[b].parent != a for a, b in zip(s.bones, s.bones[1:])) or \
-                not all(finite(v, len(s.bones)) for v in numbers) or not finite(s.gravity, len(s.bones), 3) or \
-                not all(0 <= c < len(model.colliders) for c in s.colliders):
-            raise bad_model('spring', s.name)
     for m, gaze in zip(model.meshes, gazes(model)):m.gaze = gaze
     return model

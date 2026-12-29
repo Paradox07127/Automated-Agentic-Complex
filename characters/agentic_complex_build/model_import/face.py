@@ -8,7 +8,7 @@ import numpy as np
 
 from character_library import read_json
 from ..mmd.rotation import as_matrix
-from .model import GAZE, below
+from .model import GAZE, shares as taken, turned, turning
 from .skeleton import RIG, matrix
 
 MAP = json.loads(Path(__file__).with_name('face_map.json').read_text(encoding='utf-8'))
@@ -287,8 +287,8 @@ class Face:
         self.model, self.body, self.frame = model, body, frame; self.first = np.cumsum([0, *(len(m.positions) for m in model.meshes)])
         rig = np.concatenate([body.placed(m) for m in model.meshes]); self.p = rig@frame; self.joints, self.weights = (np.concatenate([getattr(m, k) for m in model.meshes]) for k in ('joints', 'weights'))
         # What stays with the head: its own bone and the ones below it that nothing turns.
-        carrier = body.carriers(); swung = {b for s in model.springs for b in s.bones}|{c.bone for c in model.constraints}; self.head = body.slots['head']; still = carrier == self.head
-        for b, bone in enumerate(model.bones):still[b] |= b in body.own and b not in swung and bone.parent >= 0 and still[bone.parent]
+        carrier = body.carriers(); loose = turning(model); self.head = body.slots['head']; still = carrier == self.head
+        for b, bone in enumerate(model.bones):still[b] |= b in body.own and b not in loose and bone.parent >= 0 and still[bone.parent]
         self.nodes = carrier[self.joints]; self.on_head = still[self.joints]&(self.weights > 0); self.most = (self.weights*self.on_head).sum(1)
         # Her left's share of each vertex: all or none but across the bridge of the nose.
         left = np.clip(.5+(body.at['head'][0]-rig[:, 0])/8e-3, 0, 1); self.sides = left, 1-left
@@ -307,10 +307,10 @@ class Face:
     def iris(self, k, slot):
         """(the vertices of the iris of eye k, the weight with which each vertex turns with the gaze), None when it has none."""
         if self.turned:
-            at = (self.weights*below(self.model.bones, self.model.humanoid[slot])[self.joints]).sum(1) if slot in self.model.humanoid else np.zeros(len(self.p)); mine = at > max(at.max()/2, .3)
+            at = (self.weights*(turned(self.model, slot)[self.joints] & self.on_head)).sum(1) if slot in self.model.humanoid else np.zeros(len(self.p)); mine = at > max(at.max()/2, .3)
         else:
-            at = self.most; far = np.max([np.zeros(len(self.p)), *(np.linalg.norm(d, axis=1) for n in GAZE if (d := self.shown(n)) is not None)], 0)*(self.sides[k] > .5); mine = (far > max(far.max()/2, 5e-4))&(at > 0)
-        return (np.flatnonzero(mine), np.where(mine | self.turned, np.minimum(at, self.most), 0)) if mine.any() else None
+            at = self.most; far = np.max([np.zeros(len(self.p)), *(np.linalg.norm(d, axis=1) for n in GAZE if (d := self.shown(n)) is not None)], 0)*(self.sides[k] > .5)*(at > .02); mine = far > max(far.max()/2, 5e-4)
+        return (np.flatnonzero(mine), np.where(mine | self.turned, at, 0)) if mine.any() else None
 
     def expressions(self):
         """Name -> (n, 3) moves, of the NAMES the model has."""
@@ -327,15 +327,33 @@ class Face:
         if BLINKS[k] in self.moves:far = np.linalg.norm(self.moves[BLINKS[k]], axis=1); return far@self.p/far.sum()
         return self.body.at[slot]@self.frame if slot in self.body.at else None
 
+    def turns(self, k):
+        """Per bone that holds some of iris k: (how much of it, [(the place of a bone, its share of the eye's turn)] from that bone up to the head's)."""
+        model = self.model; eye = model.humanoid[EYES[k]]; share = {eye: 1., **taken(model, {eye})}; core = self.irises[k][0]; joints = self.joints[core]; out = []
+        held = np.bincount(joints.ravel(), (self.weights[core]*(turned(model, EYES[k])[joints] & self.on_head[core])).ravel()); held = held/held.sum()
+        for b in np.flatnonzero(held).tolist():
+            line, i = [], b
+            while i >= 0:
+                if i in share:line.append((self.body.heads[i]@self.frame, share[i]))
+                i = model.bones[i].parent
+            out.append((held[b], line))
+        return out
+
     def looks(self, k):
         """Direction -> the move of iris k at the player's control's full weight."""
-        out, look, eye = {}, self.model.look, self.eyes[k]; told = look and look.bones == self.turned; mine = self.irises[k][0]
+        out, look, eye = {}, self.model.look, self.eyes[k]; told = look and look.bones == self.turned; mine = self.irises[k][0]; lines = self.turns(k) if self.turned else ()
         for name in GAZE:
             reach, gain = REACH[name]; sideways = 'outer' if not self.turned or (name == 'lookLeft') == (k == 0) else 'inner'
             most, turn = getattr(look, dict(lookUp='up', lookDown='down').get(name, sideways)) if told else TURN[self.turned]; most, turn = (most, turn) if most > 0 else TURN[self.turned]; amount = min(reach/most, 1)*turn
             if self.turned:
-                axis = dict(lookLeft=(0, -1, 0), lookRight=(0, 1, 0), lookUp=(-1, 0, 0), lookDown=(1, 0, 0))[name]; bone = self.body.heads[self.model.humanoid[EYES[k]]]@self.frame
-                r = self.frame.T@swing(axis, np.radians(amount))@self.frame; out[name] = (r@(eye-bone)+bone-eye)/gain, angles(r)/gain, np.zeros(3)
+                axis = dict(lookLeft=(0, -1, 0), lookRight=(0, 1, 0), lookUp=(-1, 0, 0), lookDown=(1, 0, 0))[name]
+                def part(share):return self.frame.T@swing(axis, np.radians(amount*share))@self.frame
+                way, whole = np.zeros(3), 0.
+                for held, line in lines:
+                    at = eye
+                    for bone, share in line:at = part(share)@(at-bone)+bone
+                    way += held*(at-eye); whole += held*sum(share for _, share in line)
+                out[name] = way/gain, angles(part(whole))/gain, np.zeros(3)
             elif (d := self.shown(name)) is not None:
                 y = self.p[mine]-eye; out[name] = tuple(v[0, 0]*min(1, amount)/gain for v in solve(y, (y+d[mine])[None], np.ones((1, len(mine))), np.array([len(y)])))
         return out
@@ -482,7 +500,7 @@ def fit(work, model, body):
         for k, centre in enumerate(centres):places[free[k]] = centre; bones.append((source[free[k]], region[k], named([m[:, k] for m in moves])))
     closed = {}
     if 'blinkLeft' in names or 'blinkRight' in names:
-        blink = sum(face.moves[n] for n in BLINKS if n in names); closed = {n: float((face.moves[n]*blink).sum()/(blink*blink).sum()) for n in MOODS if n in names}; closed['blink'] = 1.
+        blink = sum(face.moves[n] for n in BLINKS if n in names); closed = {n: float((face.moves[n]*blink).sum()/max((blink*blink).sum(), 1e-12)) for n in MOODS if n in names}; closed['blink'] = 1.
     closed.update({n: 1e9 for n in MOODS if n in names and model.expressions[n].blocks_blink})
     if not names:model.left_out.append('expressions')
     if not any(face.irises):model.left_out.append('gaze')
@@ -493,4 +511,7 @@ def fit(work, model, body):
     lay_out(work, body, nodes, places, frame); document(work, bones, looks, next(iter(nodes)), closed)
     weights = np.concatenate([out, (face.most-out.sum(1))[:, None], face.weights*~face.on_head], 1); on = np.concatenate([on, np.full((len(on), 1), face.head), face.nodes], 1)
     order = np.argsort(-weights, 1, kind='stable')[:, :4]; weights, on = np.take_along_axis(weights, order, 1), np.take_along_axis(on, order, 1); weights = np.maximum(weights, 0); weights /= weights.sum(1, keepdims=True)
-    return {i: (on[a:b], weights[a:b]) for i, (a, b) in enumerate(zip(face.first, face.first[1:])) if (out[a:b] > 0).any()}
+    def shared(i, at):
+        """The mesh's binding: the face's where her head holds some of a vertex, else the body's own."""
+        nodes, held = body.bound(model.meshes[i]); head = face.most[at, None] > 0; pad = ((0, 0), (0, 4-nodes.shape[1])); return np.where(head, on[at], np.pad(nodes, pad)), np.where(head, weights[at], np.pad(held, pad))
+    return {i: shared(i, slice(a, b)) for i, (a, b) in enumerate(zip(face.first, face.first[1:])) if (out[a:b] > 0).any()}

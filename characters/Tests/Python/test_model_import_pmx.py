@@ -7,6 +7,7 @@ import tempfile
 import tracemalloc
 import unittest
 from unittest import mock
+import warnings
 import zipfile
 
 import numpy as np
@@ -288,6 +289,12 @@ class PmxImport(unittest.TestCase):
                            (archive('b.png', attributes=(stat.S_IFLNK | 0o777) << 16), 'link'), (bytes(locked), 'encrypted'), (b'Rar!\x1a\x07\1\0', 'archive_format'), (bytes(257)+b'ustar', 'archive_format'), (b'PK\3\4broken', 'archive')):
             with self.subTest(code), self.assertRaisesRegex(ValueError, f'^unsupported_model:{code}(:|$)'):self.opened('x.zip', data)
         self.assertEqual(self.opened('x.gltf', b'{'.ljust(257)+b'ustar').models, ['x.gltf'])
+        # A ZIP that was added to holds the old file too; the last is the one meant.
+        blob = io.BytesIO()
+        with zipfile.ZipFile(blob, 'w') as z, warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            for data in (b'old', model):z.writestr('a.pmx', data)
+        self.assertEqual(self.opened('x.zip', blob.getvalue()).file('a.pmx'), model)
         for name in ('b.png', 'c.png', '.d.png'):(self.folder/name).write_bytes(b'x')
         alone = self.opened('box.pmx', model); self.assertFalse(alone.holds('.d.png')); self.assertTrue(alone.holds('tex/../b.png'))
         with self.assertRaisesRegex(ValueError, 'path_parent'):alone.file('tex/../../outside.png')
@@ -309,7 +316,58 @@ class PmxImport(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'unsupported_model:truncated'):pmx.read(found, 'box.pmx')
                     self.assertLess(tracemalloc.get_traced_memory()[1], 2**22)
                 finally:tracemalloc.stop()
-        with self.assertRaisesRegex(ValueError, 'trailing:1'):pmx.read(self.opened('box.pmx', data+b'\0'), 'box.pmx')
+        self.assertEqual(len(pmx.read(self.opened('box.pmx', data+b'\0'), 'box.pmx').meshes), 1)
+
+    def test_what_is_broken_beside_her_body_is_left_out(self):
+        """Editors leave numbers of bones, bodies and morphs that are gone, and numbers that are none."""
+        nan = float('nan'); vertex, bone = (lambda f, i, *v: f.vertex(i)+struct.pack('<3f', *v)), (lambda f, i, *v: f.index(i, 3)+struct.pack('<7f', *v, 0, 0, 0, 1))
+        def last(figure, flag, more):
+            """The file with a flag of its last bone, the strand, set and what the flag asks for behind the bone."""
+            data = figure.bytes(); name = text('髪')+text(''); at = data.index(name)+len(name)+12+1+4; flags, = struct.unpack_from('<H', data, at); end = at+2+12
+            return data[:at]+struct.pack('<H', flags | flag)+(more+data[end:] if flag == 1 else data[at+2:end]+more+data[end:])
+        def swinging(edit=lambda f: None):
+            figure = Figure(); figure.body('頭', 0); figure.swing('髪', (0, 16, 1), '頭', 0, 10); figure.box('髪'); figure.morphs = [('あ', 1, [vertex(figure, 5, 0, -1, 0)])]; edit(figure); return figure
+        far = 99; whole = swinging()
+        for told, data in (('髪', last(whole, 1, struct.pack('<b', far))), ('髪', last(whole, 0x100, struct.pack('<bf', far, .5))), ('髪', last(whole, 0x100, struct.pack('<bf', 1, nan))), ('髪', last(whole, 0x20, struct.pack('<bifi', far, 1, 1, 0))),
+                           ('b', swinging(lambda f: f.bodies.append((far, *f.bodies[0][1:]))).bytes()), ('b', swinging(lambda f: f.bodies.append((*f.bodies[0][:4], (nan, 1, 1), *f.bodies[0][5:]))).bytes()),
+                           ('j', swinging(lambda f: f.joints.append((0, far, 0, .5))).bytes()), ('j', swinging(lambda f: f.joints.append((0, 1, nan, .5))).bytes()),
+                           ('い', swinging(lambda f: f.morphs.append(('い', 1, [vertex(f, 255, 0, 1, 0), vertex(f, 6, 0, 1, 0)]))).bytes()), ('い', swinging(lambda f: f.morphs.append(('い', 2, [bone(f, far, 0, 1, 0), bone(f, 3, 0, 1, 0)]))).bytes()),
+                           ('い', swinging(lambda f: f.morphs.append(('い', 2, [bone(f, 3, nan, 1, 0), bone(f, 3, 0, 1, 0)]))).bytes()), ('い', swinging(lambda f: f.morphs.append(('い', 0, [f.index(i, 4)+struct.pack('<f', 1) for i in (far, 0)]))).bytes()),
+                           ('服', swinging(lambda f: f.morphs.append(('服', 8, [f.index(far, 2)+struct.pack('<B28f', 1, *[0]*28)]))).bytes())):
+            with self.subTest(told, size=len(data)):
+                model = pmx.read(self.opened('box.pmx', data), 'box.pmx'); self.assertIn('damaged:'+told, model.left_out); self.assertEqual([s.name for s in model.springs], ['髪']); self.assertAlmostEqual(model.springs[0].limit[0], np.degrees(.5), 4)
+                self.assertEqual('ih' in model.meshes[0].morphs, told == 'い')
+        self.assertNotIn('damaged', ' '.join(self.read(whole).left_out))
+        # Of a vertex's bones one that holds none of it may be anything; one that holds some may not.
+        def held(*weights):figure = Figure(); figure.vertices[3] = figure.vertices[3][0], (2, struct.pack('<4b4f', 1, 2, far, far, *weights)); return figure
+        self.read(held(.5, .5, 0, 0))
+        with self.assertRaisesRegex(ValueError, 'unsupported_model:joint'):self.read(held(.5, .4, .1, 0))
+
+    def test_a_file_cut_short_after_her_bones_keeps_her(self):
+        figure = Figure(); figure.morphs = [('あ', 1, [figure.vertex(5)+struct.pack('<3f', 0, -1, 0)])]; data = figure.bytes()
+        model = pmx.read(self.opened('box.pmx', data[:-4]), 'box.pmx'); self.assertTrue(any(l.startswith('damaged:') for l in model.left_out)); self.assertIn('aa', model.meshes[0].morphs)
+
+    def test_a_group_of_material_changes_is_a_switch(self):
+        figure = Figure(); figure.more = [('帽子', 12, 1)]; change = figure.index(1, 2)+struct.pack('<B28f', 0, *[0]*28); figure.morphs = [('帽', 8, [change]), ('全部', 0, [figure.index(0, 4)+struct.pack('<f', 1)])]
+        self.assertEqual([(s.name, s.hides) for s in self.read(figure).switches], [('帽', [1])]); figure.morphs[0] = ('帽', 8, [change, figure.index(0, 2)+struct.pack('<B28f', 1, *[0]*28)]); self.assertEqual(self.read(figure).switches[0].hides, [1])
+
+    def test_a_group_does_not_take_a_parts_own_switch(self):
+        """The group comes first in the file, shows the hidden hat and hides the clothes."""
+        figure = Figure(); figure.more = [('帽子', 12, 0)]; row = lambda m, adds, alpha: figure.index(m, 2)+struct.pack('<B28f', adds, *[0]*3, alpha, *[0]*24)
+        figure.morphs = [('套', 0, [figure.index(k, 4)+struct.pack('<f', 1) for k in (1, 2)]), ('帽', 8, [row(1, 1, 1)]), ('服', 8, [row(0, 0, 0)])]
+        self.assertEqual([(s.name, s.shows, s.hides) for s in self.read(figure).switches], [('帽', [1], []), ('服', [], [0])])
+
+    def test_numbers_that_are_none_on_a_vertex_do_not_spoil_the_model(self):
+        for field, value in ((3, float('nan')), (6, float('inf'))):
+            data = bytearray(Figure().bytes()); at = 17
+            for _ in range(4):at += 4+struct.unpack_from('<i', data, at)[0]
+            struct.pack_into('<f', data, at+4+3*(32+1+1+4)+4*field, value); mesh, = pmx.read(self.opened('box.pmx', bytes(data)), 'box.pmx').meshes
+            np.testing.assert_allclose(np.linalg.norm(mesh.normals, axis=1), 1); self.assertTrue(np.isfinite(mesh.uvs).all())
+        figure = Figure(); figure.vertices[3] = figure.vertices[3][0], (1, struct.pack('<bbf', 1, 2, float('nan'))); mesh, = self.read(figure).meshes; self.assertEqual(mesh.weights[3].sum(), 1)
+
+    def test_a_picture_is_found_by_its_name_where_the_file_has_another_path_for_it(self):
+        figure = Figure(); figure.textures = ['C:\\Users\\me\\model\\cloth.png']; data = packed([(b'her/a.pmx', figure.bytes()), (b'her/maps/Cloth.png', png(CLOTH))])
+        found = self.opened('x.zip', data); model = pmx.read(found, found.models[0]); self.assertEqual((model.left_out, model.materials[0].color[0, 0].tolist()), ([], [*CLOTH, 255]))
 
     def test_bones_that_lead_to_each_other_are_refused(self):
         """Neither IK bone moves anything, and the parent of each is a copy of the other."""

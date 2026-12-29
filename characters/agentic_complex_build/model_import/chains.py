@@ -58,7 +58,8 @@ class Shape:
         model = self.model; slot = {b: s for s, b in model.humanoid.items()}; self.under = []
         for b, bone in enumerate(model.bones):self.under.append(slot.get(b) or (self.under[bone.parent] if bone.parent >= 0 else 'hips'))
         self.region = np.array([cloth.region(s) for s in self.under]); self.own = np.array([b not in slot for b in range(len(model.bones))]); self.swings = np.zeros(len(model.bones), bool)
-        for s in model.springs:self.swings[s.bones] = True
+        # The bone of her body that a file's spring starts at holds it.
+        for s in model.springs:self.swings[[b for b in s.bones if self.own[b]]] = True
         for b, bone in enumerate(model.bones):self.swings[b] |= self.own[b] and bone.parent >= 0 and self.swings[bone.parent]
 
     def at(self, slot):return self.model.bones[self.model.humanoid[slot]].head
@@ -281,7 +282,7 @@ def ring(shape, triangles, at, top, legs):
     if not sum(len(out) for _, out in found[-8:]):return False
     filled = np.zeros(WAYS, bool); filled[(np.concatenate([a for a, _ in found[4:]])/(2*np.pi)*WAYS).astype(int) % WAYS] = True; first, wide = max(gaps(filled), key=lambda g: g[1], default=(0, 0)); closed = wide < WAYS/8
     n = 2*int(np.clip(round(np.pi*float(np.median(np.concatenate([out for _, out in found[-8:]])))/(.35*thigh)), 6, 8)); count = 6 if top-low > .8*thigh else 5
-    begin, step = (0., 2*np.pi/n) if closed else ((first+wide+.5)/WAYS*2*np.pi, (WAYS-wide-1)/WAYS*2*np.pi/(n-1))
+    begin, step = (0., 2*np.pi/n) if closed else ((first+wide+.5)/WAYS*2*np.pi, max(WAYS-wide-1, 1)/WAYS*2*np.pi/(n-1))
     def column(angle):
         c = ((angle-begin) % (2*np.pi))/step
         return c if closed else np.where(c > (n-1+2*np.pi/step)/2, 0, np.minimum(c, n-1))
@@ -304,7 +305,7 @@ def ring(shape, triangles, at, top, legs):
     # What hangs from the hips does not follow a thigh.
     stays = np.arange(len(shape.own)); stays[np.isin(shape.region, ('leg', 'foot')) & ~shape.swings] = model.humanoid['hips']; on = v[:, 1] < top; bottom = np.interp(mine, np.arange(n+1), np.append(hem, hem[0])) if closed else np.interp(mine, np.arange(n), hem)
     joints, weights = shape.bound(at[~on]); shape.bind(at[~on], stays[joints], weights); level = np.clip((top-v[on, 1])/(top-bottom[on])*(count-1), 0, count-1)
-    size = np.linalg.norm(grid[..., [0, 2]]-middle, axis=2)[np.rint(mine[on]).astype(int) % n, np.rint(level).astype(int)]; hung(shape, at[on], bones, mine[on], level*np.clip(np.linalg.norm(v[on][:, [0, 2]]-middle, axis=1)/(.55*size), 0, 1), closed, stays); return True
+    size = np.maximum(np.linalg.norm(grid[..., [0, 2]]-middle, axis=2), 1e-6)[np.rint(mine[on]).astype(int) % n, np.rint(level).astype(int)]; hung(shape, at[on], bones, mine[on], level*np.clip(np.linalg.norm(v[on][:, [0, 2]]-middle, axis=1)/(.55*size), 0, 1), closed, stays); return True
 
 
 def grow(model):

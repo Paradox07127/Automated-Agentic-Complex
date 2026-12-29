@@ -115,11 +115,10 @@ def write(work, model, drawn):
                         raw, row = stored([pixels[m['offset']//4:][:m['width']*m['height']].reshape(m['height'], m['width'], 4) for m in r['texture']['mips']], True)
                         packed[r['file']] = work.put(raw, outfit_compose.texture_entry(name, r), r), row
                     kept, row = packed[r['file']]; r.update(kept, texture=dict(r['texture'], **row))
-        def masked(d):return any('_HairBrowMask' in r['names'] for r in d['resources'])
-        own = clipped or masked(depth); left = {}
+        left = {}
         for i, d in draws:
             # A draw that only colours what the depth pass left is cut with it.
-            if not (masked(d) or own and (d is depth or d['native_state']['fields']['zTest'] == 3)):left[i] = d
+            if not (clipped and (d is depth or d['native_state']['fields']['zTest'] == 3)):left[i] = d
         if not left:continue
         raw, lies = stored([np.repeat(np.where(thickened(holes >= HALF), 255, 0).astype(np.uint8)[::-1, :, None], 4, -1)], False)
         record = dict(work.put(raw, outfit_compose.entries(name)+'.cutout.tex'), channel=3, threshold=.5, texture=lies)

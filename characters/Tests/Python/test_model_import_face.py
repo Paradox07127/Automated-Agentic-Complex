@@ -6,13 +6,14 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_model_import as fixture
 from agentic_complex_build.model_import import face, skeleton
-from agentic_complex_build.model_import.model import Bone, Expression, Look, Mesh, check
+from agentic_complex_build.model_import.model import Bone, Constraint, Expression, Look, Mesh, Spring, check
 
 SIDES = 'L', 'R'
 CONTROLS = [*(f'{part}_{family}_{side}_ctrl' for part in ('brow', 'eye') for family in ('happy_m', 'happy_l', 'relax_a', 'thinkcloseeyes_a') for side in SIDES),
@@ -108,6 +109,43 @@ class Faces(unittest.TestCase):
                 move = posed(**{f'eye_offset_{way}_{side}_ctrl': .5 for side in SIDES})[0]-rest; np.testing.assert_allclose(move[:8], 0, atol=1e-9)
                 for eye in (move[8:16], move[16:]):self.assertGreater(eye[:, axis].mean()*sign, 5e-4, way)
         self.assertEqual((by_keys.left_out, by_bones.left_out, by_child.left_out), ([], [], []))
+
+    def irises(self, *links):
+        """The patch model whose irises hang on bones of their own at their middles, below the eye bones; links: what ties such a bone to its eye."""
+        model = patch(self.model()); mesh = model.meshes[0]; model.expressions.pop('lookLeft'); model.look = Look(True, *[(90., 30.)]*4)
+        for slot, at in (('leftEye', slice(8, 16)), ('rightEye', slice(16, 24))):
+            eye, own = model.humanoid[slot], len(model.bones); mesh.joints[at] = own; model.bones.append(Bone(slot+'Back', eye, mesh.positions[at].mean(0)))
+            for link in links:link(model, eye, own)
+        return check(model)
+
+    def test_a_bone_that_takes_back_a_share_of_its_eyes_turn_keeps_the_iris_facing_ahead(self):
+        """MikuMikuDance files hang the irises on such bones: they go where the eye takes them and turn by the rest."""
+        moves = []
+        for links in ((), (lambda model, eye, own: model.constraints.append(Constraint(own, eye, -.7)),)):
+            model = self.irises(*links); _, _, posed, _, _ = fitted(model); self.assertEqual(model.left_out, []); moves.append(posed(eye_offset_l_L_ctrl=.5)[0][8:16]-posed()[0][8:16])
+        whole, less = moves; self.assertLess(whole[:, 0].mean(), -5e-4); np.testing.assert_allclose(less.mean(0), whole.mean(0), atol=2e-5); np.testing.assert_allclose(np.ptp(less, 0), .3*np.ptp(whole, 0), rtol=.1, atol=1e-6)
+
+    def test_the_gaze_turns_all_that_takes_a_share_of_the_eyes_turn(self):
+        def turned(*links):model = self.irises(*links); self.assertGreater(model.meshes[0].gaze[8:16].min(), 0); return face.Face(model, skeleton.Fit(*fixture.base_rig(), model), np.eye(3)).looks(0)['lookLeft'][1][1]
+        # The bone of the iris hangs beside the eye's, from the head.
+        def beside(model, eye, own):model.bones[own].parent = model.bones[eye].parent; model.constraints.append(Constraint(own, eye, 1.))
+        whole = turned(); self.assertAlmostEqual(turned(beside)/whole, 1, places=5)
+        # The eye's bone holds some of the iris, and one that takes back 70 percent the rest.
+        def mixed(share):
+            def link(model, eye, own):mesh = model.meshes[0]; at = mesh.joints[:, 0] == own; mesh.joints[at], mesh.weights[at] = [eye, own, 0, 0], [share, 1-share, 0, 0]; model.constraints.append(Constraint(own, eye, -.7))
+            return link
+        for share in (.49, .51):self.assertAlmostEqual(turned(mixed(share))/whole, .3+.7*share, delta=.02)
+
+    def test_what_the_face_does_not_hold_keeps_its_weights(self):
+        """The mesh of her face may be her whole body, whose forearms take their share of the hand's twist."""
+        model = patch(self.model()); mesh = model.meshes[-1]; mesh.joints[0], mesh.weights[0] = [model.humanoid['leftLowerArm'], 0, 0, 0], [1, 0, 0, 0]; plain = skeleton.Fit.bound
+        def shared(fit, m):nodes, weights = (np.array(a) for a in plain(fit, m)); weights[0], nodes[0, :2] = 0, (3, 4); weights[0, :2] = .75, .25; return nodes, weights
+        with mock.patch.object(skeleton.Fit, 'bound', shared):nodes, weights = fitted(model)[4][len(model.meshes)-1]
+        self.assertEqual({n: w for n, w in zip(nodes[0].tolist(), weights[0].tolist()) if w}, {3: .75, 4: .25})
+
+    def test_an_iris_that_swings_has_no_gaze(self):
+        def swings(model, eye, own):model.bones.append(Bone('tip', own, model.bones[own].head-(0, .01, 0))); model.springs.append(Spring('iris', [own, own+1], np.ones(2), np.zeros((2, 3)), np.zeros(2), np.zeros(2), []))
+        model = self.irises(swings); fitted(model); self.assertEqual(model.left_out, ['gaze'])
 
     def test_a_mood_that_closes_the_eyes_does_not_blink(self):
         pose = lambda name, *controls: dict(name=name, weights=[dict(control=c, weight=1.) for c in controls]); eyes = [f'eye_happy_m_{side}_ctrl' for side in SIDES]

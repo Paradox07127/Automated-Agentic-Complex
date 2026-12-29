@@ -1,14 +1,25 @@
 """A glTF document's geometry, materials and bones as a Model's."""
+import contextlib
+
 import numpy as np
 
 from ..motion_import import gltf
 from . import images
-from .model import Bone, Collider, Material, Mesh, Spring, bad_model
+from .model import Bone, Collider, Material, Mesh, Spring, bad_model, finite, known, normals
 
 # The vertices whose matrices are blended at a time.
 BATCH = 65536
 # glTF's wrap mode of a texture that repeats, the only one a character's textures have.
 REPEAT = 10497
+# What reading a broken row of a document runs into.
+BROKEN = ValueError, KeyError, IndexError, TypeError, AttributeError
+
+
+@contextlib.contextmanager
+def spared(left_out, name):
+    """Do without a part that is not her body where the file has it broken, and tell its name."""
+    try:yield
+    except BROKEN:left_out.append('damaged:'+name)
 
 
 def title(row, fallback):
@@ -32,15 +43,21 @@ def linked(source):
     def named(kind, *numbers):
         for i in numbers:
             if i is not None:row(doc.get(kind) or [], i)
+    def spare(name, row, key, kind):
+        """Do without what a row names by a number that names nothing."""
+        if row.get(key) is not None and row[key] not in range(len(doc.get(kind) or [])):left_out(source).append(f'damaged:{name}'); del row[key]
     for n in doc.get('nodes', []):named('meshes', n.get('mesh')); named('skins', n.get('skin'))
-    for s in doc.get('scenes') or []:named('nodes', *s.get('nodes', []))
+    for s in doc.get('scenes') or []:s['nodes'] = [n for n in s.get('nodes', []) if n in range(len(doc.get('nodes', [])))]
     for s in doc.get('skins', []):named('nodes', *s['joints']); named('accessors', s.get('inverseBindMatrices'))
     for q in (q for m in doc.get('meshes', []) for q in m['primitives']):
-        named('materials', q.get('material')); named('accessors', q.get('indices'), *q['attributes'].values(), *(i for t in q.get('targets', []) for i in t.values()))
-    for m in doc.get('materials', []):named('textures', *(t['index'] for t in maps(m) if t))
-    for t in doc.get('textures', []):named('images', t.get('source'))
-    for i in doc.get('images', []):named('bufferViews', i.get('bufferView'))
-    for t in doc.get('textures', []):named('samplers', t.get('sampler'))
+        for row_, keys in ((q['attributes'], ('NORMAL', *(k for k in q['attributes'] if k.startswith(('TEXCOORD', 'COLOR', 'TANGENT'))))), *((t, tuple(t)) for t in q.get('targets', []))):
+            for k in keys:spare(k, row_, k, 'accessors')
+        spare('material', q, 'material', 'materials'); named('accessors', q.get('indices'), *q['attributes'].values())
+    for i in doc.get('images', []):spare(title(i, 'image'), i, 'bufferView', 'bufferViews')
+    for t in doc.get('textures', []):spare('image', t, 'source', 'images'); spare('sampler', t, 'sampler', 'samplers')
+    for i, m in enumerate(doc.get('materials', [])):
+        for part in (m, m.get('pbrMetallicRoughness', {})):
+            for slot in [k for k, t in part.items() if k.endswith('Texture') and t.get('index') not in range(len(doc.get('textures', [])))]:left_out(source).append('damaged:'+title(m, f'material{i}')); del part[slot]
     for v in doc.get('bufferViews', []):
         sizes(v.get('byteOffset', 0), v['byteLength'])
         if v.get('byteOffset', 0)+v['byteLength'] > len(row(source['buffers'], v['buffer'])):raise bad_model('accessor')
@@ -91,7 +108,9 @@ def materials(source):
         if image not in decoded:
             given = doc['images'][image]
             if 'bufferView' not in given:raise bad_model('external_image', given.get('name', image))
-            decoded[image] = images.decode(bytes(stored(source, given['bufferView'])), given.get('name', image))
+            # A header may promise a picture that the rest does not hold.
+            try:decoded[image] = images.decode(bytes(stored(source, given['bufferView'])), given.get('name', image))
+            except ValueError:decoded[image] = None; lost.append(f"image_format:{given.get('name', image)}")
         return decoded[image]
     legacy = {i: p for i, p in enumerate(doc.get('extensions', {}).get('VRM', {}).get('materialProperties', []))}
     out = []
@@ -113,8 +132,8 @@ def materials(source):
         out.append(Material(name, color, np.array(pbr.get('baseColorFactor', (1, 1, 1, 1)), float),
                             'VRMC_materials_mtoon' in m.get('extensions', {}) or legacy.get(i, {}).get('shader') == 'VRM/MToon',
                             pbr.get('metallicFactor', 1), pbr.get('roughnessFactor', 1), metal, normal, glow,
-                            shine/max(shine.max(), 1), m.get('alphaMode', 'OPAQUE').lower(), m.get('alphaCutoff', .5),
-                            m.get('extensions', {}).get('VRMC_materials_mtoon', {}).get('renderQueueOffsetNumber', legacy.get(i, {}).get('renderQueue', 0)), m.get('doubleSided', False)))
+                            shine/max(shine.max(), 1), mode if (mode := m.get('alphaMode', '').lower()) in ('mask', 'blend') else 'opaque', m.get('alphaCutoff', .5),
+                            m.get('extensions', {}).get('VRMC_materials_mtoon', {}).get('renderQueueOffsetNumber', legacy.get(i, {}).get('renderQueue', 0)), m.get('doubleSided') is True))
     return out
 
 
@@ -129,22 +148,33 @@ def primitive(read, doc, node, q, world, order, turn, lost):
     """The Mesh of primitive q of the mesh at node, in its rest pose; its shape keys are named by their index and move from what the
     file shows of them at rest."""
     a = q['attributes']; mesh = doc['meshes'][doc['nodes'][node]['mesh']]; name = title(mesh, f'mesh{node}')
-    if q.get('mode', 4) != 4 or 'POSITION' not in a:raise bad_model('primitive', name)
     p = read(a['POSITION'], 3).astype(float); n = len(p); material = q.get('material', len(doc.get('materials', []))); number, place, offset = coordinates(doc['materials'][material] if 'material' in q else {})
-    triangles = (read(q['indices'], 1, whole=True)[:, 0].astype(int) if 'indices' in q else np.arange(n)).reshape(-1, 3)
+    triangles = (read(q['indices'], 1, whole=True)[:, 0].astype(int) if 'indices' in q else np.arange(n))
+    # A strip's triangles take turns in their order.
+    if q.get('mode') == 5:triangles = np.stack([triangles[:-2], triangles[1:-1], triangles[2:]], 1); triangles[1::2] = triangles[1::2, ::-1]
+    elif q.get('mode') == 6:triangles = np.stack([np.full(len(triangles)-2, triangles[0]), triangles[1:-1], triangles[2:]], 1)
+    else:triangles = triangles[:len(triangles)//3*3].reshape(-1, 3)
     if triangles.size and triangles.max() >= n:raise bad_model('index', name)
     # Primitives may share one vertex buffer.
     used, local = np.unique(triangles, return_inverse=True); triangles = local.reshape(-1, 3); p = p[used]
     def column(key, width):return read(a[key], width, n)[used].astype(float)
-    normal = column('NORMAL', 3) if 'NORMAL' in a else np.zeros((len(used), 3))
-    uv = column(f'TEXCOORD_{number}', 2)@place.T+offset if f'TEXCOORD_{number}' in a else np.zeros((len(used), 2))
+    normal, uv = np.zeros((len(used), 3)), np.zeros((len(used), 2))
+    if 'NORMAL' in a:
+        with spared(lost, name):normal = known(column('NORMAL', 3))
+    if f'TEXCOORD_{number}' in a:
+        with spared(lost, name):uv = known(column(f'TEXCOORD_{number}', 2))@place.T+offset
     # A Mesh has no vertex colours.
-    if 'COLOR_0' in a and (column('COLOR_0', gltf.WIDTHS[doc['accessors'][a['COLOR_0']]['type']]) != 1).any():lost.append('vertex_color:'+name)
+    if 'COLOR_0' in a:
+        with spared(lost, name):
+            if (column('COLOR_0', gltf.WIDTHS[doc['accessors'][a['COLOR_0']]['type']]) != 1).any():lost.append('vertex_color:'+name)
     if 'skin' in doc['nodes'][node]:
         skin = doc['skins'][doc['nodes'][node]['skin']]; joints = np.array(skin['joints'])
         inverse = read(skin['inverseBindMatrices'], 16).astype(float).reshape(-1, 4, 4).transpose(0, 2, 1) if 'inverseBindMatrices' in skin else np.tile(np.eye(4), (len(joints), 1, 1))
         sets = [k for k in range(len(a)) if f'JOINTS_{k}' in a]; local, weights = (np.concatenate([read(a[f'{c}_{k}'], 4, n, c == 'JOINTS')[used] for k in sets], 1) for c in ('JOINTS', 'WEIGHTS'))
-        if len(used) and local.max() >= len(joints):raise bad_model('joint', name)
+        # A number no joint has may stand where the weight is nothing.
+        weights = known(weights).astype(float); gone = local >= len(joints)
+        if (weights[gone] > 0).any():raise bad_model('joint', name)
+        local = np.where(gone, 0, local)
         # The game's meshes hold four bones a vertex.
         most = np.argsort(-weights, 1, kind='stable')[:, :4]; local, weights = np.take_along_axis(local, most, 1).astype(int), np.take_along_axis(weights, most, 1).astype(float)
         # A vertex no bone holds follows its first.
@@ -156,10 +186,14 @@ def primitive(read, doc, node, q, world, order, turn, lost):
     def turned(v):return np.einsum('vij,vj->vi', matrices[:, :, :3], v)@turn.T
     morphs, shown = {}, doc['nodes'][node].get('weights') or mesh.get('weights') or []
     for k, target in enumerate(q.get('targets', [])):
-        moves = read(target['POSITION'], 3, n)[used].astype(float) if 'POSITION' in target else np.zeros((len(used), 3)); part = shown[k] if k < len(shown) else 0
+        moves, part = np.zeros((len(used), 3)), shown[k] if k < len(shown) and finite(shown[k]) else 0
+        if 'POSITION' in target:
+            with spared(lost, f'{name}/{k}'):moves = read(target['POSITION'], 3, n)[used].astype(float)
+        if not finite(moves, len(used), 3):lost.append(f'damaged:{name}/{k}'); moves = np.zeros((len(used), 3))
         if part:
             p += part*moves; moves *= 1-part
-            if 'NORMAL' in target and 'NORMAL' in a:normal += part*read(target['NORMAL'], 3, n)[used]
+            if 'NORMAL' in target and 'NORMAL' in a:
+                with spared(lost, name):normal += part*known(read(target['NORMAL'], 3, n)[used])
         moves = turned(moves); at = np.flatnonzero(np.linalg.norm(moves, axis=1) > 1e-6); morphs[str(k)] = at, moves[at]
     p = turned(p)+matrices[:, :, 3]@turn.T
     # The cofactors are the inverse transpose but for its size, and a flattened mesh has them too.
@@ -167,11 +201,7 @@ def primitive(read, doc, node, q, world, order, turn, lost):
     normal = np.einsum('vij,vj->vi', cofactors, normal)@turn.T*np.where(mirrored, -1, 1)[:, None]/np.maximum(np.linalg.norm(cofactors, axis=(1, 2)), 1e-30)[:, None]
     # A mirroring node turns its triangles over.
     over = mirrored[triangles[:, 0]]; triangles[over] = triangles[over, ::-1]
-    # A vertex without a normal takes its triangles'.
-    length = np.linalg.norm(normal, axis=1); lost = length < 1e-6; around = np.zeros_like(p); corner = p[triangles]
-    for k in range(3):np.add.at(around, triangles[:, k], np.cross(corner[:, 1]-corner[:, 0], corner[:, 2]-corner[:, 0]))
-    around[np.linalg.norm(around, axis=1) < 1e-12] = 0, 1, 0; normal[lost] = around[lost]; normal /= np.linalg.norm(normal, axis=1, keepdims=True)
-    return Mesh(name, material, p, normal, uv, order[bones], weights, triangles, morphs)
+    return Mesh(name, material, p, normals(p, normal, triangles), uv, order[bones], weights, triangles, morphs)
 
 
 class Scene:
@@ -187,12 +217,13 @@ class Scene:
         self.meshes, self.drawn, shown = [], {}, set()
         for i, node in enumerate(doc['nodes']):
             if 'mesh' not in node:continue
-            primitives = doc['meshes'][node['mesh']]['primitives']
+            mesh = doc['meshes'][node['mesh']]; primitives = [q for q in mesh['primitives'] if q.get('mode', 4) in (4, 5, 6) and 'POSITION' in q['attributes']]
+            if len(primitives) < len(mesh['primitives']):self.left_out.append('primitive:'+title(mesh, ''))
             if node['mesh'] in shown:
                 # Each node that shows a mesh holds its own copy of it, which the next read refuses past the budget; it holds the accessors once.
                 held = {k for q in primitives for k in (q.get('indices'), *q['attributes'].values(), *(k for t in q.get('targets', []) for k in t.values())) if k is not None}
                 accessors.left -= sum(doc['accessors'][k]['count']*gltf.WIDTHS[doc['accessors'][k]['type']]*8 for k in held)
-            shown.add(node['mesh'])
+            shown.add(node['mesh']); primitives = [q for q in primitives if doc['accessors'][q.get('indices', q['attributes']['POSITION'])]['count'] >= 3]
             new = [primitive(read, doc, i, q, self.world, self.order, turn, self.left_out) for q in primitives]
             self.drawn[i] = range(len(self.meshes), len(self.meshes)+len(new)); self.meshes += new
 
