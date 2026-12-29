@@ -99,7 +99,8 @@ function PickCard({ offer, kind, faces, busy, onPick }: PendingProps & { offer: 
   const skip: KeySpec = { tone: 'skip', label: t('pick.skip'), onPress: () => onPick(null) };
   return (
     <Frame kind={kind} title={t(`pick.${kind}.title`)} line={t(`pick.${kind}.line`, { n: 1 })} busy={busy} keys={kind === 'pack' ? [skip, confirm] : [confirm]}>
-      <ol className={styles.cards}>
+      {kind === 'pack' && <Unwrap icon={entryOf(faces?.shop, 'pack', 'EnhancedCardPack')?.icon ?? null} />}
+      <ol className={styles.cards} data-unwrapped={kind === 'pack' || undefined}>
         {offer.map((c, i) => (
           <li key={i} data-picked={at === i || undefined}>
             <button type="button" aria-pressed={at === i} onClick={() => setAt(i)}>
@@ -109,6 +110,17 @@ function PickCard({ offer, kind, faces, busy, onPick }: PendingProps & { offer: 
         ))}
       </ol>
     </Frame>
+  );
+}
+
+/** A bought pack tears open before its cards show, as the game opens it. */
+function Unwrap({ icon }: { icon: string | null }) {
+  if (!icon) return null;
+  return (
+    <span className={styles.unwrap} aria-hidden="true">
+      <img src={icon} alt="" draggable={false} />
+      <img src={icon} alt="" draggable={false} />
+    </span>
   );
 }
 

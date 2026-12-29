@@ -1,0 +1,109 @@
+/* The game's ValueChangeTipsNode: yellow bubble, pops to 1.1, settles, goes; 0.92s in all. */
+.tip {
+  position: absolute;
+  bottom: 100%;
+  left: 70%;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  min-width: calc(var(--u) * 64);
+  height: calc(var(--u) * 40);
+  padding: 0 calc(var(--u) * 10) calc(var(--u) * 6);
+  border-radius: calc(var(--u) * 8);
+  background: var(--ef-g-yellow, #fff100) var(--bubble) center / 100% 100% no-repeat;
+  background-blend-mode: multiply;
+  color: var(--ef-paper-text);
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 22)) / 1 var(--ef-font-num);
+  pointer-events: none;
+  animation: pop 0.92s both;
+}
+
+@keyframes pop {
+  0% { transform: scale(0); }
+  18% { transform: scale(1.1); }
+  54%, 82% { transform: scale(1); }
+  100% { transform: scale(0); }
+}
+
+/* PlayCardChangeAni: out 0.2s, hold 0.3s, turn 0.2s, hold 0.3s, back 0.2s. */
+.stage {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: calc(var(--u) * 20);
+  pointer-events: none;
+  animation: stay 1.2s both;
+}
+
+.stage[data-gone] {
+  animation-duration: 0.9s;
+}
+
+@keyframes stay {
+  0%, 100% { opacity: 0; }
+  12%, 85% { opacity: 1; }
+}
+
+.card {
+  display: grid;
+  width: calc(var(--u) * 150);
+  animation: fly 1.2s cubic-bezier(0.33, 0, 0, 1) both;
+}
+
+.card[data-turns] {
+  animation-name: fly, turn;
+}
+
+.from,
+.to {
+  grid-area: 1 / 1;
+}
+
+.to {
+  animation: second 1.2s step-end both;
+}
+
+.card[data-turns] .from {
+  animation: first 1.2s step-end both;
+}
+
+@keyframes fly {
+  0% { translate: calc(var(--u) * -200) calc(var(--u) * 260); scale: 0.4; }
+  17%, 83% { translate: 0 0; scale: 1; }
+  100% { translate: calc(var(--u) * -200) calc(var(--u) * 260); scale: 0.4; }
+}
+
+@keyframes turn {
+  0%, 42% { transform: rotateY(0deg); }
+  50% { transform: rotateY(90deg); }
+  58%, 100% { transform: rotateY(0deg); }
+}
+
+@keyframes first {
+  0% { visibility: visible; }
+  50% { visibility: hidden; }
+}
+
+@keyframes second {
+  0% { visibility: hidden; }
+  50% { visibility: visible; }
+}
+
+.stage p {
+  margin: 0;
+  min-width: calc(var(--u) * 320);
+  padding: calc(var(--u) * 16) calc(var(--u) * 32);
+  background: var(--bar) center / 100% 100% no-repeat;
+  color: var(--ef-paper-text);
+  font: var(--ef-fw-semibold) max(var(--ef-fs-body), calc(var(--u) * 22)) / 1.2 var(--ef-font-sans);
+  text-align: center;
+  animation: open 0.25s 0.4s both;
+}
+
+@keyframes open {
+  from { clip-path: inset(0 50%); }
+  to { clip-path: inset(0); }
+}

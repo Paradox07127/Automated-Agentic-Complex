@@ -746,3 +746,9 @@
 [data-reduce-motion] .burst {
   display: none;
 }
+
+.out img {
+  height: 1.6em;
+  margin-right: 0.4em;
+  vertical-align: middle;
+}

@@ -746,3 +746,15 @@
   right: calc(var(--u) * -10);
   width: calc(var(--u) * 26);
 }
+
+/* The bubbles hang off the numbers they speak of. */
+.gold,
+.count,
+.caps dd {
+  position: relative;
+}
+
+.gold > span:last-child {
+  top: 100%;
+  bottom: auto;
+}

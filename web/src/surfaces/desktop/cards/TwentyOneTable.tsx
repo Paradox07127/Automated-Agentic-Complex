@@ -99,7 +99,7 @@ function Rival({ x, side, view, step, deciding, seat, first, onInfo }: {
       </span>
       <Avatar src={seat.head} className={s.head} />
       <span className={s.who}><b>{seat.name}</b><img src={hud('deco_card_game_hud_30')} alt="" draggable={false} />{first && <Dealer />}</span>
-      {gone ? <b className={s.out}>{t('settle.out')}</b> : <span className={s.hearts}><Hp side={side} view={view} /></span>}
+      {gone ? <b className={s.out}><img src={hud('deco_card_game_hud_28')} alt="" draggable={false} />{t('settle.out')}</b> : <span className={s.hearts}><Hp side={side} view={view} /></span>}
       {!gone && <span className={s.tally}><Points side={side} /></span>}
     </button>
     {!gone && (view.phase === 'shop' ? <span className={s.mark}><Bubble state={side.ready ? 'ready' : 'wait'} cap={side.cap} /></span>

@@ -3,11 +3,12 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
-import type { ShopAction, WireShop, WireSlot, Who } from './api';
+import type { ShopAction, WireEvent, WireShop, WireSlot, Who } from './api';
 import type { Tab } from './InfoPanel';
 import type { SideView, TableView } from './model';
 import type { Seat } from './Settle';
 import { Avatar } from './Avatar';
+import { CardChange, ValueTip } from './ShopFx';
 import { Carrots, Coin, entryOf, GameKey, isExtra, ItemIcon } from './art';
 import { hud } from './gameUi';
 import panel from './panel.module.css';
@@ -15,6 +16,7 @@ import styles from './ShopPanel.module.css';
 
 interface ShopPanelProps {
   shop: WireShop;
+  events: readonly WireEvent[];
   round: number;
   maxHp: number;
   sides: NonNullable<TableView['sides']>;
@@ -39,7 +41,7 @@ interface SlotView {
   off: number;
 }
 
-export function ShopPanel({ shop, round, maxHp, sides, faces, seats, busy, onShop, onLeave, onInfo, onHelp, inert }: ShopPanelProps) {
+export function ShopPanel({ shop, events, round, maxHp, sides, faces, seats, busy, onShop, onLeave, onInfo, onHelp, inert }: ShopPanelProps) {
   const me = sides.user;
   const { t } = useTranslation('play');
   const art = faces?.shop ?? null;
@@ -68,6 +70,7 @@ export function ShopPanel({ shop, round, maxHp, sides, faces, seats, busy, onSho
         <span className={styles.gold} aria-label={t('shop.goldHave', { n: me.gold })}>
           <Coin />
           <b aria-hidden="true">{me.gold}</b>
+          <ValueTip value={me.gold} />
         </span>
         <button type="button" className={styles.help} aria-label={t('help.title')} title={t('help.title')} onClick={onHelp}>
           <img src={hud('btn_common_settlement_icon_new')} alt="" draggable={false} />
@@ -132,14 +135,14 @@ export function ShopPanel({ shop, round, maxHp, sides, faces, seats, busy, onSho
             <img src={hud('icon_change_maxlimit_points')} alt="" draggable={false} />
             {t('shop.cap')}
           </dt>
-          <dd>{me.cap}</dd>
+          <dd>{me.cap}<ValueTip value={me.cap} /></dd>
         </div>
         <div>
           <dt>
             <img src={hud('icon_change_extra_sum')} alt="" draggable={false} />
             {t('shop.extra')}
           </dt>
-          <dd>{me.extra}</dd>
+          <dd>{me.extra}<ValueTip value={me.extra} /></dd>
         </div>
       </dl>
 
@@ -148,6 +151,7 @@ export function ShopPanel({ shop, round, maxHp, sides, faces, seats, busy, onSho
           <h3>{t('shop.hp')}</h3>
           <p className={styles.count}>
             <b>{me.hp}</b>/{maxHp}
+            <ValueTip value={me.hp} />
           </p>
           <span className={styles.cells} aria-hidden="true">
             <Carrots max={maxHp} cell={(i) => (i < me.hp ? 'on' : 'off')} />
@@ -210,6 +214,7 @@ export function ShopPanel({ shop, round, maxHp, sides, faces, seats, busy, onSho
           </GameKey>
         </span>
       </footer>
+      <CardChange events={events} faces={faces} />
     </div>
   );
 }
