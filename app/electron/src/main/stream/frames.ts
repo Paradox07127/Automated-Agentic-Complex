@@ -45,6 +45,8 @@ const BUSY_MS = 100, IDLE_MS = 500;
 const PUSH_LAG_MS = 3000 / TRACK_FPS;
 /** Longer than the capture takes to leave out a window that has just opened. One that it cannot leave out stays masked. */
 const LEAVE_OUT_MS = 1000;
+/** Seconds the attention sample tells of the lock when it cannot be read: one comes every 2 s, a little late. */
+const SAMPLE_FRESH_S = 2.5;
 
 interface Ports {
   /** drawn: called after each picture a display pushed can be read. */
@@ -226,7 +228,8 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
   const sample = p.front();
   // The panel took or gave back the focus during the reads: which window is in front is not known for now; the caller reads again.
   if (barFocused !== p.panelFocused()) throw Object.assign(new Error('paused'), { refocused: true });
-  if (!sample || p.hidden() || sample.locked || sample.asleep || lock.ok && lock.result.locked || !list.ok) throw new Error('paused');
+  const locked = lock.ok ? lock.result.locked : !!sample && Date.now() / 1000 - sample.ts > SAMPLE_FRESH_S;
+  if (!sample || p.hidden() || sample.locked || sample.asleep || locked || !list.ok) throw new Error('paused');
   const listed = listWindows(list.result);
   if (!listed.length || listed.length !== list.result.windows.length) throw new Error('paused');
   const drawing = p.drawing(), own = p.ownPids();
@@ -239,6 +242,9 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
   // A browser's list or bubble in front is no other view than the page it belongs to.
   const at = owners[windows.findIndex(w => w.pid === front?.pid && w.windowId === front.windowId)] ?? -1;
   const behind = !on && front?.pid != null && own.includes(front.pid);
+  const bar = p.panelWindow();
+  /** Sharing one window, a click on the bar brings no other one. */
+  const stays = !!only && behind && bar !== null && front?.windowId === bar;
   const most = (w: Listed[number]) => behind || !!on && 2 * area(w.bounds, on) >= area(w.bounds, w.bounds);
   const top = windows.findIndex(w => w.app && most(w) && !own.includes(w.pid));
   // The windows that may be the target.
@@ -280,7 +286,7 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
       if (browsers[i]) shows.add(w.windowId);
       const kept = retained?.pid === w.pid && retained.windowId === w.windowId;
       // On the chosen display, or behind a window of ours: the front window, else the one worked on, else the topmost.
-      if (on || behind ? (w.app || focused) && most(w) && (!target || focused || kept && target.windowId !== windows[at]?.windowId)
+      if (on || behind ? (w.app || focused) && most(w) && (target ? focused || kept && target.windowId !== windows[at]?.windowId : kept || !stays)
         : focused || kept && p.panelFocused()) {
         target = { pid: w.pid, windowId: w.windowId, bounds: w.bounds };
         page = mayBePrivate(w.appId, w.exe) ? JSON.stringify([tab.host, w.title]) : null;
@@ -297,7 +303,7 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
     refused.splice(0, refused.length, ...windows.flatMap((w, i) => !shown.includes(i) && visible.some(v => overlaps(w.bounds, v)) ? [i] : []));
     blocked.length = 0;
   }
-  const bar = p.panelWindow(), panel = p.panelBounds();
+  const panel = p.panelBounds();
   const may = windows.flatMap((w, i) => refused.includes(i) ? [] : [w.windowId]);
   const leftOut = p.uncaptured([...avatar ? [avatar.windowId] : [], ...bar === null ? [] : [bar], ...refused.map(i => windows[i].windowId)], may);
   const barGone = bar !== null && leftOut.includes(bar);

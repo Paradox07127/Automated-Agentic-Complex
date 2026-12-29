@@ -270,14 +270,15 @@ export class LiveStream {
     if (this.recent.length > 6) this.recent.shift();
   }
 
-  controlInput(phase: 'sending' | 'sent' | 'refused') {
-    if (phase === 'sending') this.share?.beforeInput();
+  controlInput(phase: 'sending' | 'typing' | 'sent' | 'refused') {
+    const begins = phase === 'sending' || phase === 'typing';
+    if (begins) this.share?.beforeInput();
     else if (this.sending) {
       // Her input may have brought a different window forward.
       if (phase === 'sent') this.lastFront = null;
       this.share?.afterInput();
     }
-    this.sending = phase === 'sending' && !!this.share;
+    this.sending = begins && !!this.share;
   }
 
   /** The panel posts both partial and final words directly to /live/input. */

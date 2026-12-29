@@ -33,7 +33,8 @@ export interface ControlPorts {
   behind?(target: ControlTarget): boolean;
   /** The user's own input came in on the collaboration's request `run`: it waits, or ends, until `desktop_watch` answers. */
   aside?(run: string): void;
-  input?(phase: 'sending' | 'sent' | 'refused'): void;
+  /** `typing`: a step that needs the keyboard alone begins. */
+  input?(phase: 'sending' | 'typing' | 'sent' | 'refused'): void;
   /** config.json's `screen_reading` and `computer_use` plug-ins now; both off while config.json fails to load. */
   enabled(): ControlEnabled;
   /** `<agentd_state_dir>/blacklist.json`'s rules now. */
@@ -62,6 +63,8 @@ const SNAPSHOT_MS = 60_000;
 const USER_TYPING_WAIT_MS = 2500;
 /** How long a direct key or text waits for the collaboration bar to give the keyboard back. */
 const BAR_WAIT_MS = 1500, BAR_STEP_MS = 50;
+/** In `Run.windows`: its direct input, which chooses no window. */
+const NO_WINDOW = 0;
 /** macOS: kCGPopUpMenuWindowLevel. */
 const MENU_LAYER = 101;
 /** Past this since the act came in, agentd's 5 s wait may have ended without it: it is not sent. */
@@ -93,8 +96,9 @@ interface Run {
   readonly windows: Set<number>;
   /** It is a collaboration's request: it steps aside for the user's input and asks with `desktop_watch` when it may go on. */
   live: boolean;
-  /** She counts down to her next act, and tells the user that any move of the mouse stops it: no input of theirs is too slight. */
-  holding: boolean;
+  /** She counts down to her next act, and tells the user that any move of the mouse stops it: no input of theirs is too slight.
+   *  `begins` until agentd shows the countdown's ring, `counts` until that is gone. */
+  holding: 'begins' | 'counts' | null;
   /** The user works since `since` and she waits until `until`, or for good once it is `taken`: nothing is read or acted on. */
   aside: { since: number; until: number; taken: boolean } | null;
   /** When the first of its acts in a row was refused because the user types in this app. */
@@ -217,6 +221,11 @@ export class ControlHost {
 
   /** agentd's `/feed`: a run that ended is over here too, also when its release is lost. */
   feed(e: StreamEvent): void {
+    const counting = e.event === 'annotations' ? [...this.runs.values()].filter((run) => run.holding !== null) : [];
+    if (counting.length > 0) {
+      const ring = (asObject(parseJson(e.data))!.annotations as { kind: string }[]).some((a) => a.kind === 'hold');
+      for (const run of counting) if (ring || run.holding === 'counts') run.holding = ring ? 'counts' : null;
+    }
     const ended = !this.closed && e.event === 'agent_run' ? asObject(parseJson(e.data)) : null;
     if (typeof ended?.run_id !== 'string' || !RUN_ENDS.includes(ended.phase)) return;
     const run = this.runs.get(`character:${ended.run_id}`);
@@ -293,7 +302,9 @@ export class ControlHost {
    *  wait or ends a countdown. */
   private userWorks(slight: boolean): void {
     for (const run of this.runs.values()) {
-      if (run.live && (!slight || run.aside !== null || run.holding) && this.stepAside(run)) this.ports.aside?.(run.id);
+      if (!run.live || slight && run.aside === null && run.holding === null) continue;
+      run.holding = null;
+      if (this.stepAside(run)) this.ports.aside?.(run.id);
     }
   }
 
@@ -371,7 +382,7 @@ export class ControlHost {
     }
     if (run === undefined) {
       run = { id: sessionId, cancel: new AbortController(), stopped: startedAt !== null && startedAt <= this.stoppedAt,
-        watched: false, acted: false, intervened: false, windows: new Set(), live: false, holding: false, aside: null, typingSince: null };
+        watched: false, acted: false, intervened: false, windows: new Set(), live: false, holding: null, aside: null, typingSince: null };
       this.runs.set(sessionId, run);
     }
     const asked = run, { signal } = run.cancel, answer = () => this.answer(id, method, params, asked, signal);
@@ -803,18 +814,22 @@ export class ControlHost {
    *  `hold`: a countdown to the next step begins there. */
   private async input(run: Run, step: C12ControlStep, hold: boolean, signal: AbortSignal): Promise<Record<string, unknown>> {
     run.live = run.acted = true;
-    run.holding = hold;
+    run.holding = null;
     if (!this.inputMonitorAvailable) await this.watchInput(true);
     if (!this.inputMonitorAvailable) throw new ControlError('input_monitor_unavailable', 'inputMonitor');
     const typed = step.kind === 'key' || step.kind === 'text', deadline = this.ports.now() + BAR_WAIT_MS;
-    while (typed && this.ports.panelFocused()) {
-      if (this.ports.now() >= deadline) throw new ControlError('user_typing', 'userTookInput');
-      await this.ports.sleep(BAR_STEP_MS, signal);
-      throwIfAborted(signal);
-    }
-    const [{ windows }, sample] = await Promise.all([this.call('windows.list', {}, signal),
-      typed ? this.call('attention.sample', { signals_only: true, include_media: false }, signal) : null]);
-    if (sample?.locked) throw new ControlError('screen_locked', 'screenLocked');
+    let windows: HelperResults['windows.list']['windows'], locked: boolean;
+    do {
+      while (typed && this.ports.panelFocused()) {
+        if (this.ports.now() >= deadline) throw new ControlError('user_typing', 'userTookInput');
+        await this.ports.sleep(BAR_STEP_MS, signal);
+        throwIfAborted(signal);
+      }
+      [{ windows }, { locked }] = await Promise.all([this.call('windows.list', {}, signal),
+        this.call('attention.sample', { signals_only: true, include_media: false }, signal)]);
+      // The user can click into the bar during the reads.
+    } while (typed && this.ports.panelFocused());
+    if (locked) throw new ControlError('screen_locked', 'screenLocked');
     const own = this.ports.ownPids(), menu = windows.some((w) => w.layer === MENU_LAYER && w.alpha !== 0 && !own.includes(w.pid));
     // The waits and reads above end here.
     throwIfAborted(signal);
@@ -825,7 +840,8 @@ export class ControlHost {
     const acting = this.acting = { run, abort: new AbortController() };
     this.actSent = true;
     run.typingSince = null;
-    this.ports.input?.('sending');
+    run.windows.add(NO_WINDOW);
+    this.ports.input?.(typed ? 'typing' : 'sending');
     try {
       const r = await this.ports.helper.request('control.input', { step, own_pids: [...own] }, AbortSignal.any([signal, acting.abort.signal]))
         .catch((e: unknown) => {
@@ -840,6 +856,7 @@ export class ControlHost {
         this.ports.log(`computer control: control.input failed code=${r.error.code}`);
         throw helperFailure(r.error.code, r.error.message);
       }
+      if (hold && !user) run.holding = 'begins';
       this.publish('ready', i18n.t('appMain:control.actSent'));
       return { input_at: r.ok ? r.result.at : null, menu, snapped: r.ok ? r.result.snapped : null, ...(user && { user_acted: true }) };
     } finally {

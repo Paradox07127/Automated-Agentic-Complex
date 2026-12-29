@@ -97,7 +97,7 @@ export class Bar {
   private draft: { id: string; before: string } | null = null;
   /** Ends the wait of words due to go out. */
   private waiting: (() => void) | null = null;
-  /** `next`: the words added meanwhile go out by themselves once these are taken. */
+  /** `auto` `held`: it goes back into the field if agentd has not got it yet. `next`: the words added meanwhile go out by themselves once these are taken. */
   private sending: { id: string; field: string; auto?: 'queued' | 'held'; next?: boolean } | null = null;
   /** The request whose answer the bar shows. */
   private submitted = '';
@@ -417,6 +417,8 @@ export class Bar {
 
   private stop(): void {
     if (!this.acting) return;
+    // Sent after the stop it would begin another turn.
+    if (this.sending) Object.assign(this.sending, { auto: 'held', next: false });
     this.post('interrupt', { token: this.acting.token });
   }
 

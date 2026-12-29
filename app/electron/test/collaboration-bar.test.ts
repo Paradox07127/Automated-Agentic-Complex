@@ -305,6 +305,17 @@ test('a stop goes out at once, also while something sent before it has no answer
   assert.deepEqual(s.posts.at(-1), { phase: 'interrupt', token: 'b' });
 });
 
+test('a text still waiting to go out when the user stops her stays in the bar', async () => {
+  const s = setup(), first = Promise.withResolvers<AgentdReply>();
+  s.reply = phase => phase === 'draft_ready' ? first.promise : { status: 200, body: {} };
+  await hold(s);
+  s.bar.notice('acting', { token: 'b', label: '填写合计' });
+  s.bar.act('stop', {});
+  first.resolve({ status: 200, body: {} });
+  await s.advance(0);
+  assert.deepEqual([s.phases().includes('text'), s.phases().at(-1), s.view!.text, s.view!.sending], [false, 'interrupt', '最终文字', false]);
+});
+
 test('stop can be retried after a lost request, without a late failure changing the next step', async () => {
   const s = setup(), late = Promise.withResolvers<AgentdReply>();
   s.bar.notice('acting', { token: 'one', label: '填写合计' });

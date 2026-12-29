@@ -24,7 +24,7 @@ const places = (masks: Mask[]) => masks.map(({ windowId: _, ...place }) => place
 
 function fixture(panelBounds: () => typeof target | null = () => null) {
   const requests: RenderRequest[] = [], motions: MotionRequest[] = [], tracks: string[][] = [];
-  const h = { cursor: right, panel: false, locked: false, paused: false, hidden: false, frame: 1, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
+  const h = { cursor: right, panel: false, locked: false, paused: false, hidden: false, probe: true, frame: 1, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
     avatar: null as DesktopFrame['target'], leftOut: [] as number[], maskedWindows: [] as (number | undefined)[][], asked: [] as number[][], onDraw: () => {}, captured: () => Date.now(), steady: 0, still: false, data: '', onList: () => {}, onMotion: () => {},
     rules: parseBlacklist({ bundle_ids: ['secret'] }), screenReads: 0,
     displays: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }], ops: [] as string[], avatarExcluded: false, shares: [] as boolean[],
@@ -59,7 +59,7 @@ function fixture(panelBounds: () => typeof target | null = () => null) {
         return { ok: true, result: { windows } };
       }
       if (op === 'browser.front_tab') return typeof h.browserTab === 'function' ? h.browserTab(params.window_id) : h.browserTab;
-      return { ok: true, result: { focus_clear: false, secure_input: true, locked: h.locked } };
+      return h.probe ? { ok: true, result: { focus_clear: false, secure_input: true, locked: h.locked } } : { ok: false, error: { code: 'timeout', message: '' } };
     } },
     ownPids: () => [process.pid, 271], drawing: () => h.drawing, avatar: () => h.avatar, uncaptured: ids => { h.asked.push(ids); return ids.filter(id => h.leftOut.includes(id)); }, avatarExcluded: () => h.avatarExcluded, sharing: on => { h.shares.push(on); }, panelBounds, panelWindow: () => h.bar,
     panelFocused: () => h.panel, paused: () => h.paused, hidden: () => h.hidden,
@@ -471,6 +471,35 @@ test('the window worked on closing while the bar is in front ends the view at on
     await done.promise;
     assert.deepEqual(events, [42, 'view_changed']);
   } finally { stop(); }
+});
+
+test('sharing one window, a click on the bar with that window gone takes no other one', async () => {
+  const other = { ...foreground, pid: 14, window_id: 60, app_id: 'notes', app_name: 'Notes', bounds: left };
+  const { h, share } = fixture();
+  h.bar = 9;
+  const events: unknown[] = [], done = Promise.withResolvers<void>();
+  const stop = share(async frame => {
+    events.push(frame.target?.windowId);
+    h.front = bar;
+    if (events.length === 1) h.windows = [other, foreground];
+    else h.windows = [other];
+  }, reason => { events.push(reason); setTimeout(done.resolve, 250); }, { only: true });
+  try {
+    await done.promise;
+    assert.deepEqual(events, [42, 42, 'view_changed']);
+  } finally { stop(); }
+});
+
+test('while the lock cannot be read a picture goes out only on a fresh sample', async () => {
+  for (const [age, expected] of [[1, 42], [10, 'paused']] as const) {
+    const { h, share } = fixture(), first = Promise.withResolvers<unknown>();
+    h.probe = false;
+    h.front = { ...h.front, ts: Date.now() / 1000 - age };
+    const stop = share(async frame => first.resolve(frame.target?.windowId), first.resolve);
+    try {
+      assert.equal(await first.promise, expected);
+    } finally { stop(); }
+  }
 });
 
 test('a lock or a protected window moving during a read drops the entire composite', async () => {

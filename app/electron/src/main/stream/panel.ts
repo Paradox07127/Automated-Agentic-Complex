@@ -149,7 +149,7 @@ export class CollaborationPanel {
     return { x: x + card.x, y: y + card.y, width: card.width, height: card.height };
   }
 
-  /** Her input is on its way: on Windows the helper opens this window to it for that time, and closes it as it was. */
+  /** Her pointer's input is on its way: on Windows the helper opens this window to it for that time, and closes it as it was. */
   pressing(on: boolean) {
     this.pressed = on;
     this.through = null;

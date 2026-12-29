@@ -804,6 +804,43 @@ test('while she counts down to an act the slightest move and a single Escape are
   }
 });
 
+test('a countdown that ran out, or that the user called off, leaves the slightest move and a single Escape alone again', async () => {
+  const ring = (kind: string | null) => ({ id: null, event: 'annotations', data: JSON.stringify({ annotations: kind === null ? [] : [{ id: 'm1', kind }] }) });
+  for (const data of [{ kind: 'key', key: 'escape' }, { kind: 'move', motion: 'nudge' }]) for (const off of [false, true]) {
+    const h = await setup({ helper: { 'control.input': INPUT } });
+    try {
+      await h.ask('desktop_watch');
+      await h.ask('desktop_input', { step: { kind: 'move', x: 100, y: 100 }, hold: true });
+      // What she drew before still goes away.
+      for (const kind of ['note', null, 'hold']) h.host.feed(ring(kind));
+      if (off) {
+        h.host.event('input.activity', data);
+        assert.equal(h.asides.length, 1);
+        assert.ok((await h.ask('desktop_watch', { aside: true })).result);
+      } else h.host.feed(ring(null));
+      h.host.event('input.activity', data);
+      assert.equal(h.asides.length, off ? 1 : 0, JSON.stringify([data, off]));
+    } finally { await h.host.stop(); }
+  }
+});
+
+test('she is at work between two direct steps and during a countdown, until her request is over', async () => {
+  for (const end of ['desktop_release', 'desktop_cancel']) {
+    const h = await setup({ helper: { 'control.input': INPUT } });
+    try {
+      await h.ask('desktop_watch');
+      assert.equal(h.host.computerUse.active, false);
+      for (const hold of [false, true]) {
+        await h.ask('desktop_input', { step: { kind: 'move', x: 100, y: 100 }, hold });
+        assert.equal(h.host.computerUse.active, true);
+      }
+      await h.ask(end);
+      await settle(5);
+      assert.equal(h.host.computerUse.active, false, end);
+    } finally { await h.host.stop(); }
+  }
+});
+
 test('a window of the app whose title cannot be read does not make her ask which one, nor marks the named one as a double', async () => {
   const { h, all } = await sameWindows(), chat = { session_id: 'character:c1' };
   (all.windows[1] as { title: string | null }).title = null;
@@ -880,7 +917,7 @@ test('desktop_input sends its step at once: no app, window or control is read be
     const from = h.requests.length;
     const r = await h.ask('desktop_input', { step: CLICK });
     assert.deepEqual(r.result, { input_at: 12.5, menu: false, snapped: { x: 90, y: 95, role: 'AXButton', label: 'Save' } });
-    assert.deepEqual(h.requests.slice(from).map(([op]) => op), ['windows.list', 'control.input', 'control.respond']);
+    assert.deepEqual(h.requests.slice(from).map(([op]) => op), ['windows.list', 'attention.sample', 'control.input', 'control.respond']);
     assert.deepEqual(h.sent('control.input')[0][1], { step: CLICK, own_pids: [OWN] });
     assert.deepEqual(h.inputs, ['sending', 'sent']);
     await h.ask('desktop_input', { step: CLICK });
@@ -916,7 +953,7 @@ test('desktop_input is refused before anything goes out: control off, stopped, n
     ['user_paused', CLICK, (h: H) => { const list = h.helper['windows.list'] as FakeAnswer;
       h.helper['windows.list'] = () => { h.host.event('input.activity', { kind: 'key' }); return list; }; }],
     ['user_typing', key, (h: H) => { h.state.panel = true; }],
-    ['screen_locked', key, (h: H) => { h.helper['attention.sample'] = ok({ ts: 0, front: null, locked: true, secure_input: false }); }],
+    ...[key, CLICK].map((step) => ['screen_locked', step, (h: H) => { h.helper['attention.sample'] = ok({ ts: 0, front: null, locked: true, secure_input: false }); }] as const),
   ] as const) {
     const h = await setup({ helper: { 'control.input': INPUT, 'windows.list': ok({ windows: WINDOWS }) } });
     try {
@@ -936,6 +973,13 @@ test('desktop_input clicks beside a bar that has the keyboard, and types once th
     assert.ok((await h.ask('desktop_input', { step: CLICK })).result);
     h.hooks.onSleep = () => { h.state.panel = false; };
     assert.ok((await h.ask('desktop_input', { step: { kind: 'text', text: 'hi' } })).result);
+    // They click into it while the windows are listed.
+    const list = h.helper['windows.list'] as (p: Record<string, unknown>) => FakeAnswer;
+    let clicked = false;
+    h.helper['windows.list'] = (p) => { h.state.panel = !clicked; clicked = true; return list(p); };
+    h.helper['control.input'] = () => { assert.equal(h.state.panel, false); return INPUT; };
+    assert.ok((await h.ask('desktop_input', { step: { kind: 'text', text: 'hi' } })).result);
+    assert.deepEqual(h.inputs, ['sending', 'sent', 'typing', 'sent', 'typing', 'sent']);
   } finally { await h.host.stop(); }
 });
 
