@@ -80,6 +80,9 @@
     "other": "Other"
   },
   "rowDesc": {
+    "cardSounds": "Play shuffling, card and result sounds, and her lines at the start and on a win",
+    "cardMusic": "Play the game's card table music",
+    "cardVolume": "How loud card game sounds and music are",
     "beh": {
       "danceBar": "Shows a player bar at the bottom of the screen during a dance; it fades after a few seconds and comes back when the pointer rests there or on the Operator",
       "sit": "Sits on the top edge of windows",

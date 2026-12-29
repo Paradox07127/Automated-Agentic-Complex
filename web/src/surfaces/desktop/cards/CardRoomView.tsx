@@ -5,6 +5,8 @@ import { Confirm } from '../../../shell/feedback';
 import { hud } from './gameUi';
 import { useTableSeats } from './useTableSeats';
 import { useRegions } from '../hooks/useRegions';
+import { useActiveCharacter } from '../hooks/useActiveCharacter';
+import { useLandlordSound } from './sound';
 import { dealLandlord, openTable, startGame, type CardRoom, type WireTable } from './api';
 import { GameKey } from './art';
 import { FinalResult } from './FinalSettle';
@@ -41,6 +43,7 @@ export function CardRoomView({ room, faces, missing, position, backdrops, busy, 
   const over = room.phase === 'game_over';
   useEffect(() => setModal(null), [over, room.mode]);
   const seats = useTableSeats(room.mode === 'landlord' ? room.guests : []);
+  useLandlordSound(room, useActiveCharacter()?.id);
   const names = [seats.user.name, seats.character.name, seats.guest1.name];
   const heads = [undefined, seats.character.head, seats.guest1.head];
   const deal = (level: 'easy' | 'hard') => void run('deal', () => dealLandlord({ level }));

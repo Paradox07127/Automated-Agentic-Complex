@@ -12,7 +12,7 @@ const SAMPLE = /[\\/]src[\\/](mock|bridge[\\/]fake)[\\/]|((?<![\\/]shell)[\\/]de
 const GAME_UI = fileURLToPath(new URL('../private/ui-assets/game-ui', import.meta.url));
 /** The pictures of the fake bridge's characters (VITE_AC_ART=1). */
 const DEMO_CHARACTERS = fileURLToPath(new URL('../private/ui-assets/demo-characters', import.meta.url));
-const TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', json: 'application/json' };
+const TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', json: 'application/json', ogg: 'audio/ogg' };
 
 export default defineConfig(({ mode }) => ({
   base: './',

@@ -19,6 +19,8 @@ import { CardRoomView } from './cards/CardRoomView';
 import { GameKey } from './cards/art';
 import { TwentyOneTable } from './cards/TwentyOneTable';
 import { Tutorial } from './cards/Tutorial';
+import { useSoundSettings, useTwentyOneSound } from './cards/sound';
+import { useActiveCharacter } from './hooks/useActiveCharacter';
 import { useRegions } from './hooks/useRegions';
 import { reasonText } from './reason';
 import styles from './CardsRoot.module.css';
@@ -128,6 +130,7 @@ export function CardsRoot() {
   const display = { faces, missing, position: seat ? tableStyle(seat, page) : undefined };
   const table = useTable();
   const game = table.game;
+  useSoundSettings();
   if (game && 'mode' in game) return <CardRoomView {...display} backdrops={BACKDROP_STYLE} room={game} run={table.run} busy={table.busy !== null || table.stale} leaving={table.busy !== null}
     failure={table.failure} retry={table.stale ? table.retry : null} leave={table.leave} />;
   return <TwentyOne {...display} {...table} game={game} />;
@@ -174,6 +177,7 @@ function TwentyOne({ faces, missing, position, game: latest, read, failure, help
   const { shown: game, before, deciding } = useDecided(latest);
   const [helping, setHelping] = useState(false);
   const seats = useTableSeats(game?.guests);
+  useTwentyOneSound(game, useActiveCharacter()?.id);
   const settleLeft = useCountdown(game?.settle_left_s == null ? null : Math.ceil(game.settle_left_s));
   const [info, setInfo] = useState<{ who: Who; tab?: Tab | undefined } | null>(null);
   const [asking, setAsking] = useState(false);

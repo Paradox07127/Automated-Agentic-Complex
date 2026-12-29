@@ -7,7 +7,7 @@ import type { CardEnh, CardFaces, CardRainbow, CardStyle, CardSuit, ShopArt, Sho
 
 const ROOT = '/game-ui/cardtable/';
 
-const gameUi = (path: string) => new URL(path, new URL(ROOT, window.location.href)).href;
+export const gameUi = (path: string) => new URL(path, new URL(ROOT, window.location.href)).href;
 
 /** A HUD piece by its game sprite name. */
 export const hud = (name: string) => gameUi(`hud/${name}.png`);

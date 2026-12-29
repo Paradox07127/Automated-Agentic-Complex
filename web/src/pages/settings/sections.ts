@@ -26,7 +26,7 @@ type SectionKey = Dotted<SectionId>;
 export const CHAR_SECTIONS: readonly CharSection[] = [
   section('behavior', 'behavior/touch', ['avatar_click', 'beh.touch', 'beh.pinch', 'beh.greet', 'beh.mouse']),
   section('behavior', 'behavior/show', ['beh.moods', 'beh.watch', 'beh.inertia', 'beh.physics', 'beh.importedPhysics', 'beh.clothLightness', 'beh.face'], 'behavior/expression'),
-  section('behavior', 'behavior/sound', ['soundOutput', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround']),
+  section('behavior', 'behavior/sound', ['soundOutput', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'cardSounds', 'cardMusic', 'cardVolume']),
   section('desktop', 'desktop/common', ['beh.stay', 'beh.framing', 'capHide']),
   section('desktop', 'desktop/window', ['beh.sit', 'beh.lean', 'beh.push'], 'desktop/windowInteraction'),
   section('desktop', 'desktop/overlay', ['beh.rail', 'beh.mood', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint', 'beh.danceBar', 'switchTitle'], 'desktop/overlays'),
@@ -102,6 +102,7 @@ export const OFF_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, u
   'rnd.bustEdge': (saved) => bust(saved) && saved['rnd.bustWindow'] === true,
   'beh.stepsVolume': firstOff('beh.steps'),
   'beh.stepsGround': firstOff('beh.steps'),
+  'cardVolume': (saved) => saved.cardSounds !== false || saved.cardMusic === true,
 };
 
 const textOf = (table: 'rowDesc' | 'rowTip') => (id: string): string | undefined =>

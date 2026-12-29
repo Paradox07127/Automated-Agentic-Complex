@@ -8,6 +8,7 @@ import { JokerCard, TableCard } from './art';
 import { Avatar } from './Avatar';
 import { SUITS } from './gameUi';
 import { Bar, Group, Key, Leave, Part, px, TINTS, Tints, Words } from './parts';
+import { cue } from './sound';
 import { Banner, Intro } from './Stage';
 import h from '../CardsRoot.module.css';
 import s from './LandlordTable.module.css';
@@ -100,10 +101,13 @@ export function LandlordTable({ game: g, busy, leaving, run, faces, names, heads
   const chosen = pick.revision === g.revision ? pick.cards : [];
   // Held down, the pointer gives every card it crosses what it gave the first one.
   const drag = useRef(false);
-  const mark = (id: number, on: boolean) => select(last => {
+  const mark = (id: number, on: boolean) => {
+    if (on !== chosen.includes(id)) cue('choose');
+    select(last => {
     const cards = last.revision === g.revision ? last.cards : [];
     return { revision: g.revision, cards: on ? [...cards.filter(c => c !== id), id] : cards.filter(c => c !== id) };
-  });
+    });
+  };
   const mine = g.turn === 0, bidding = g.phase === 'bid', follows = g.lead !== null;
   const act = (action: 'call' | 'decline' | 'pass' | 'play') => void run(action, () =>
     playLandlord({ action, revision: g.revision, ...(action === 'play' ? { cards: chosen } : {}) }));

@@ -3,6 +3,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { Avatar } from './Avatar';
 import { hud } from './gameUi';
+import { cue } from './sound';
 import s from './Stage.module.css';
 
 /** `late`: after the seats have been named. */
@@ -38,6 +39,9 @@ export function Spin({ seats, firstLabel }: { seats: { key: string; name: string
     return () => clearTimeout(timer);
   }, [step, steps]);
   const done = step >= steps;
+  useEffect(() => {
+    if (done) cue('order');
+  }, [done]);
   const at = seats[step % seats.length]!;
   const angle = { above: 0, right: 90, below: 180, left: 270 }[at.side];
   return (

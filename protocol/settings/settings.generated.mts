@@ -1122,6 +1122,34 @@ const TABLE = [
     "live": "renderer"
   },
   {
+    "key": "card_sounds",
+    "id": "cardSounds",
+    "page": "behavior/sound",
+    "kind": "toggle",
+    "default": true,
+    "restart": "none"
+  },
+  {
+    "key": "card_music",
+    "id": "cardMusic",
+    "page": "behavior/sound",
+    "kind": "toggle",
+    "default": false,
+    "restart": "none"
+  },
+  {
+    "key": "card_volume",
+    "id": "cardVolume",
+    "page": "behavior/sound",
+    "kind": "slider",
+    "min": 0,
+    "max": 1,
+    "step": 0.05,
+    "format": "percent",
+    "default": 1,
+    "restart": "none"
+  },
+  {
     "key": "step_sounds",
     "id": "beh.steps",
     "page": "behavior/sound",
