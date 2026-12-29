@@ -907,6 +907,28 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(finished(failed['job_id'], 'succeeded'), (3, 1, 300))
         self.assertEqual({run['purpose'] for run in self.controller.store.list()}, {'background_job'})
 
+    def test_the_trace_of_a_background_job_shows_the_card_it_opened_and_the_users_answer(self):
+        def agent(definitions):
+            made.append(ManagedAcpSession(AcpConfig(self.root / 'runner', '', workspace_dir=str(self.root), native_tools=True, agent_command=[
+                sys.executable, '-I', '-B', str(FIXTURES / 'fake_acp_agent.py')], agent_env={'FAKE_ACP_SCRIPT': 'edit'}), definitions,
+                lambda request: self.controller._harness_permission(request, 'acp_agent', 'Fake')))
+            return made[-1]
+        made, self.controller.engine.session_factory_override = [], agent
+        self.addCleanup(join_reapers)
+        self.addCleanup(lambda: [session.close() for session in made])
+        self.server.trace = TraceStore(open_activity(self.root / 'activity.sqlite'), 1)
+        self.addCleanup(self.server.trace.db.close)
+        self.controller.follow_choices({'approval_mode': 'ask'})
+        job = self.controller.submit_job('整理', '整理资料', '整理', None)
+        until(self, self.server.broker.pending, HANG)
+        [card] = self.server.broker.pending()
+        self.server.broker.decide(card['request_id'], card['generation'], 'allow')
+        until(self, lambda: self.controller.jobs.store.get(job['job_id'])['state'] == 'succeeded', HANG)
+        [row] = self.request('GET', f"/trace/turns?turn_id={job['run_id']}")[1]['turns']
+        asked = [e for e in self.request('GET', f"/trace/turns/{row['trace_id']}")[1]['events'] if e['kind'].startswith('approval.')]
+        self.assertEqual([(e['kind'], e['attrs']['request_id'], e['attrs'].get('decision')) for e in asked],
+                         [('approval.opened', card['request_id'], None), ('approval.decided', card['request_id'], 'allow')])
+
     def test_a_turn_with_a_feature_off_writes_nothing_of_that_feature(self):
         tables = ('episodes', 'episodes_fts', 'screen_summaries', 'session_summaries', 'task_cards', 'day_summaries', 'proactive_log',
                   'tasks', 'task_events', 'timed', 'desk_log')
