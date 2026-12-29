@@ -16,6 +16,7 @@ import {
 } from '../renderer/link.ts';
 import { isDance, needDance } from '../dances.ts';
 import { playChain } from '../renderer/play-chain.ts';
+import { currentCharacterOf } from '../wiring.ts';
 import type { PageOps, OpsContext } from './context.ts';
 import { watch } from './events.ts';
 import { agentdError } from '../../../../../protocol/ui-bridge/shell.mts';
@@ -172,7 +173,8 @@ export function avatarOps(ctx: OpsContext): PageOps {
       return link.on((e) => { if (e.kind === 'actionProgress') push(e.progress); });
     },
   };
-  const characterId = (): string | null => link.currentCharacter ?? (ctx.library.launched || null);
+  /** `link` alone still names the one shown last after a switch made while her renderer is off. */
+  const characterId = (): string | null => currentCharacterOf(ctx.switcher, link, ctx.library.launched);
   const characterOrFail = (): string => {
     const id = characterId();
     if (id === null) throw new BridgeFailure('failed', i18n.t('appMain:shared.notConnected'));

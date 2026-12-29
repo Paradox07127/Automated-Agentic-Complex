@@ -134,3 +134,13 @@ test('a motion of her table that walks is played by agentd along its way, and sa
     assert.deepEqual(f.played, [['si', 'generated_wave', 1, false]]);
   });
 });
+
+test('a character switched to while her renderer is off is the one whose edits are read, not the one it showed last', async () => {
+  const asked: string[] = [];
+  const ops = registry(opsContext(tmpdir(), { avatar: { hello: null, currentCharacter: 'cedar', on: () => () => {} } as unknown as AvatarHost,
+    switcher: { ...opsContext(tmpdir()).switcher, current: 'si' },
+    agentd: { json: async (_method: string, path: string) => { asked.push(path); return { status: 200, body: EDITS }; } } as never }));
+  assert.deepEqual(await handle('main', { mainFrame: true, origin: ORIGIN }, { op: 'avatar.motionOverrides.get', args: ['si'] }, ops, new PageSession(() => {})),
+    { ok: true, value: OVERRIDES });
+  assert.deepEqual(asked, ['/behavior/motion_edits?character_id=si']);
+});
