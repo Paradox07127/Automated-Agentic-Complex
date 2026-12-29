@@ -19,7 +19,7 @@
     "electron": "45.8.2",
     "esbuild": "0.28.2",
     "node-api-headers": "1.9.0",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   },
   "dependencies": {
     "i18next": "27.2.17",
