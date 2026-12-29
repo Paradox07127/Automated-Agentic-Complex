@@ -480,6 +480,31 @@ class PiSDKTests(unittest.TestCase):
                 self.assertEqual((sent.get('reasoning') or {}).get('effort'), 'high' if known else None)
                 self.assertNotIn('max_output_tokens', sent)
 
+    def test_another_session_finds_the_same_instructions_in_openais_cache(self):
+        service = self.model(status=400)
+        engine, _ = self.user_pi()
+        models, runner = engine.server.models, self.services_here(service)
+        models.auth = SimpleNamespace(access_token=lambda: 'plan-token', saved_token=lambda: 'saved-token',
+                                      state=lambda: {'active': None, 'profiles': []})
+        models.save({'provider': 'openai', 'api_key': 'sk-a-key'})
+        for provider, model, marked in (('openai', 'gpt-6.3-astra', True), ('openai', 'gpt-5.5', False), ('chatgpt', 'gpt-6.3-astra', False)):
+            with self.subTest(provider=provider, model=model):
+                models.save({'provider': provider, 'model': model})
+                for words in ('You are Mira.', 'You are Mira.', 'You are Mira, on a rainy day.'):
+                    session = engine._session_factory([], engine.settings.snapshot(), actor_id=f'job-{len(service.requests)}', native_tools=False)
+                    session.RUNNER = runner
+                    self.resources.append(session)
+                    list(session.stream('Hello.', system_prompt=words))
+                one, again, other = (request['prompt_cache_key'] for request in service.requests[-3:])
+                self.assertEqual(one, again)
+                self.assertNotEqual(one, other)
+                first, *others = service.requests[-1]['input']
+                text = first['content'][0].pop('text') if marked else first['content']
+                self.assertIn('You are Mira', text)
+                self.assertEqual(first, {'role': 'developer', 'content': [{'type': 'input_text', 'prompt_cache_breakpoint': {'mode': 'explicit'}}]
+                                         if marked else text})
+                self.assertNotIn('prompt_cache_breakpoint', json.dumps(others))
+
     def test_a_model_that_pis_catalog_lacks_is_called_like_the_services_others(self):
         service = self.model(status=400)
         engine, _ = self.user_pi()

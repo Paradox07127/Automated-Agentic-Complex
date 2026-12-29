@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 // stdout carries only frames; the model SDKs log to the console when the user's environment asks for it (OPENAI_LOG).
 globalThis.console = new console.Console(process.stderr);
@@ -312,6 +312,14 @@ function modelRequest(event) {
   messages = newestMaterialOnly(messages);
   return messages === event.messages ? undefined : { messages };
 }
+// OpenAI's newer models find the start of a prompt in the cache only where an earlier prompt ended or was marked, so
+// without a mark a new session pays for the same instructions again.
+function markInstructions({ payload }) {
+  const at = payload.input.findIndex(item => item.role === "developer" && typeof item.content === "string");
+  if (at < 0) return undefined;
+  const marked = { ...payload.input[at], content: [{ type: "input_text", text: payload.input[at].content, prompt_cache_breakpoint: { mode: "explicit" } }] };
+  return { ...payload, input: payload.input.with(at, marked) };
+}
 // Pi's own tools this machine can run, found the way Pi finds them; with the shells and what is left out.
 // shellPath: the shell the user's Pi settings name.
 function builtinTools(sdk, shellPath) {
@@ -426,7 +434,10 @@ async function init(message) {
     handlers: new Map(handlers), tools: new Map(), messageRenderers: new Map(),
     entryRenderers: new Map(), commands: new Map(), flags: new Map(), shortcuts: new Map() });
   const own = [...(config.native_tools ? [inline("agentic-complex-approval", [["tool_call", [event => approve(event, cwd)]]])] : []),
-    inline("agentic-complex-request", [["context_with_system", [modelRequest]], ["session_before_compact", [compactRequest]]]),
+    inline("agentic-complex-request", [["context_with_system", [modelRequest]], ["session_before_compact", [compactRequest]],
+      // A ChatGPT sign-in and other addresses refuse the mark.
+      ...(model.compat?.supportsExplicitPromptCacheMode && !config.plan && trim(model.baseUrl) === "https://api.openai.com/v1"
+        ? [["before_provider_request", [markInstructions]]] : [])]),
     // Pi passes the original result on when this hook throws.
     inline("agentic-complex-grep-redact", [["tool_result", [event => {
       if (active?.approvedGreps.delete(event.toolCallId)) return undefined;
@@ -466,11 +477,13 @@ async function init(message) {
   const systemPrompt = message.system_prompt
     + (observe ? "\nThis model accepts text only. Use desktop_observe and control IDs. If the control tree lacks the target, stop and explain." : "")
     + (later.length ? `\nMore tools of this app, not loaded yet; load one with tool_search before you call it: ${later.join(", ")}.` : "");
+  // Pi sends the session's id as OpenAI's cache key, and one key's cache is closed to another.
+  const id = createHash("sha256").update(JSON.stringify([config.model, systemPrompt])).digest("hex");
   ({ session } = await sdk.createAgentSession({ cwd,
     agentDir: path.join(config.state_dir, "agent"), modelRuntime, model,
     ...(config.effort ? { thinkingLevel: config.effort } : {}),
     ...(config.native_tools ? { tools: [...expected, ...MCP_TOOLS] } : { noTools: "builtin", tools: [...expected, ...search] }),
-    customTools, settingsManager, sessionManager: sdk.SessionManager.inMemory(path.join(config.state_dir, "workspace")),
+    customTools, settingsManager, sessionManager: sdk.SessionManager.inMemory(path.join(config.state_dir, "workspace"), { id }),
     resourceLoader: ownResources(systemPrompt, own, extensionRuntime, resources) }));
   // The allowlist lets codemode, tool_search and MCP tools register; the MCP extension activates them as servers connect.
   if (factories) session.setActiveToolsByName([...expected.filter(name => !later.includes(name)), ...search]);
