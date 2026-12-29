@@ -193,6 +193,17 @@ class NowContextTest(unittest.TestCase):
         self.assertNotIn("The foreground window is", text)
         self.assertIn("docs.example.com", text)
 
+    def test_what_the_user_selected_and_a_long_text_are_told_whole_up_to_the_front_windows_limit(self):
+        chosen, long = "chosen " * 90, ("written " * 90).strip()
+        for case, tree in (("under a line that is told", f"0 window Notes\n\t1 text area, Value: {long}"), ("under one that is not", "0 window Notes\n\t1 group"),
+                           ("in a long window", "\n".join(f"{i} text Line {i} of the page" for i in range(400)))):
+            with self.subTest(case):
+                front = {"app": "Notes", "title": "Draft", "text": f"{tree}\nselected text: {chosen}", "source": "ax", "record": None}
+                with patch.object(self.server.capture, "window_text", return_value=front):
+                    text = self.server._attention_context()
+                self.assertIn(f"selected text: {chosen}", text)
+                self.assertEqual(long in text, long in tree)
+
     def test_paused_observation_leaves_it_out(self):
         self.assertIsNotNone(self.now_line())  # control
         self.server.quiet_until = self.server.clock() + 60

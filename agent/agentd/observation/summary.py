@@ -351,15 +351,19 @@ BARE = frozenset(("container", "group", "unknown", "layout area", "layout item",
 PLAIN = ("static text, Value: ", "container ", "group ", "static text ", "text ")
 CONTROLS = ("button ", "pop up button ", "menu button ", "menu item ", "radio button ", "check box ")
 COLLAPSED = " (collapsed)"  # Chromium says it of every element
+SELECTED = "selected text: "  # begins the last line of ax.window_text
 
 
 def tree_lines(text, diff=False):
-    """What a window's elements say, a line each: without their numbers, the elements that only hold others, and a text its neighbour already has."""
-    out, kept = [], False
+    """What a window's elements say, a line each: without their numbers, the elements that only hold others, and a text its neighbour already has.
+    What the user selected there comes first, so that a cut leaves it."""
+    out, kept, selected = [], False, []
     for raw in text.split("\n"):
         node = NODE.match(raw)
         if node is None:
-            if kept and raw.strip():
+            if raw.startswith(SELECTED):
+                selected = [raw]
+            elif kept and raw.strip():
                 out[-1] += " " + raw.strip()
             continue
         op, body = node.groups()
@@ -369,7 +373,7 @@ def tree_lines(text, diff=False):
             and any(c.isalnum() for c in line) and not (out and line in out[-1])
         if kept:
             out.append(line)
-    return [line[:LINE] for line in out]
+    return selected + out
 
 
 def _tree_lines(tree):
@@ -379,7 +383,7 @@ def _tree_lines(tree):
         lines = (" ".join(line.split()) for line in tree["text"].split("\n"))
         return list(dict.fromkeys(line[:LINE] for line in lines if any(c.isalnum() for c in line)))
     # What the user clicked is told by the action itself.
-    return [line for line in tree_lines(tree["text"], tree["mode"] == "diff") if not line.startswith(CONTROLS)]
+    return [line[:LINE] for line in tree_lines(tree["text"], tree["mode"] == "diff") if not line.startswith(CONTROLS)]
 
 
 def _app(r):
