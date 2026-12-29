@@ -81,6 +81,7 @@ class StoreTest(unittest.TestCase):
         store = store or self.store()
         self.assertTrue(store.install(entry))
         support.until(self, lambda: store.jobs()[0]["state"] in ("done", "failed"))
+        store._jobs[entry["id"]][1]._thread.join(5)  # it still clears its staging, which another store would share
         return store, store.jobs()[0]
 
     def add(self, data, entry):
