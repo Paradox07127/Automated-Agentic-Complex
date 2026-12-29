@@ -1,6 +1,7 @@
 /// <reference types="vitest/config" />
 import { createReadStream, existsSync } from 'node:fs';
 import { join, normalize } from 'node:path';
+import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, searchForWorkspaceRoot } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -91,7 +92,8 @@ export default defineConfig(({ mode }) => ({
     pool: 'vmThreads',
     // Unset, each VM worker grows to totalmem / maxWorkers before it is recycled, so one run can fill the machine.
     vmMemoryLimit: '512MB',
-    maxWorkers: '50%',
+    // GitHub's machine has 3 cores: more workers than cores make tests run into their time limit there.
+    maxWorkers: Math.min(8, availableParallelism()),
     include: ['tests/unit/**/*.test.{ts,tsx}'],
     setupFiles: ['tests/unit/setup.ts'],
     testTimeout: 30_000,
