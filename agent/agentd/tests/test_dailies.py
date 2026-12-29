@@ -135,7 +135,16 @@ class DailiesTests(unittest.TestCase):
         self.do("finish?status=succeeded")
         support.until(self, lambda: self.ended or self.dailies.run.public()["done"] == 1)
         self.assertEqual(self.ended, [])
-        path.unlink()
+        # The writer can replace its partial history just as the reader finds the file.
+        stat, removed = Path.stat, threading.Event()
+        def replacing(file, *args, **kwargs):
+            info = stat(file, *args, **kwargs)
+            if file == path and not removed.is_set():
+                file.unlink()
+                removed.set()
+            return info
+        with patch.object(Path, "stat", replacing):
+            self.assertTrue(removed.wait(support.HANG))
         self.do("finish?status=succeeded")
         self.do("finish?status=succeeded")
         self.assertEqual(self.end()[0], "succeeded")

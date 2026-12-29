@@ -89,6 +89,8 @@ class MaaEnd(Game):
         history = data / "history" / f"{ident}.json"
         try:
             seen = {record["id"] for record in self._records(history)}
+        except FileNotFoundError:
+            seen = set()
         except (OSError, ValueError) as error:  # an old success could later pass for this run's
             raise ValueError("unreadable") from error
         try:
@@ -142,10 +144,7 @@ class MaaEnd(Game):
 
     @staticmethod
     def _records(path):
-        try:
-            return json.loads(path.read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            return []
+        return json.loads(path.read_text(encoding="utf-8"))
 
     def _watch(self, run, ident, base, history, seen, tasks):
         """How the run ended; None once it is left."""
@@ -170,16 +169,16 @@ class MaaEnd(Game):
         while True:
             now = time.monotonic()
             # The file, not /api/history: MaaEnd quits as soon as the run is over, and its interface with it.
-            written = history.stat().st_mtime_ns if history.exists() else None
-            if written != stamp:
-                try:
-                    fresh, stamp = [record for record in self._records(history) if record["id"] not in seen], written
-                except (OSError, ValueError):  # MaaEnd is writing it
-                    fresh = []
-                # One with a task under way is written ahead, before MaaEnd turns the computer off.
-                if fresh and all(task["status"] != "running" for task in fresh[0]["tasks"]):
-                    run.items = [{"name": plain(task["name"]), "state": task["status"]} for task in fresh[0]["tasks"]]
-                    return fresh[0]["result"]
+            try:
+                written = history.stat().st_mtime_ns
+                fresh = [] if written == stamp else [record for record in self._records(history) if record["id"] not in seen]
+                stamp = written
+            except (OSError, ValueError):  # It may disappear or be incomplete as MaaEnd replaces it. Retry next poll.
+                stamp, fresh = None, []
+            # One with a task under way is written ahead, before MaaEnd turns the computer off.
+            if fresh and all(task["status"] != "running" for task in fresh[0]["tasks"]):
+                run.items = [{"name": plain(task["name"]), "state": task["status"]} for task in fresh[0]["tasks"]]
+                return fresh[0]["result"]
             answer = call(port, "GET", "/api/maa/state")
             if answer is None:
                 lost = lost or now
