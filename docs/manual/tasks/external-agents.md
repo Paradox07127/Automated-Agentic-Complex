@@ -21,6 +21,7 @@ related: other-kernels, screen-awareness, memory, reminders
 | 让她做一个动作 | 只能从她会的动作里选 | 不用 |
 | 让她走到别处 | 左、右、中间、近一点、远一点、最后面 | 不用 |
 | 让她做表情、看向你 | 最长 10 秒 | 不用 |
+| 给她换装 | 换外观、改模组的开关，换了会留着 | 不用 |
 | 停下 | 只停程序让她说的和做的，不打断她回答你 | 不用 |
 | 提议一条提醒 | 出一张卡片，你允许才会保存。10 分钟没人理就作废 | 要 |
 | 查提醒有没有被接受 | 只能查它自己提的 | 不用 |
@@ -134,6 +135,8 @@ make && "$AC" --source build character-notify "编译完成，没有报错"
 | `character-motion` | 做一个动作 | 一个说法、名字或编号；`--seconds` 1–6，默认 3，同一个说法有几个动作时挑时长最接近的 |
 | `character-move` | 走到别处 | `left`、`right`、`center`、`closer`、`farther`、`back`；左右以你看屏幕的方向算 |
 | `character-face` | 做表情、看向哪里，至少给一项 | `--expression` 可选 `happy`、`laugh`、`sad`、`surprised`、`think`、`puzzled`、`confident`、`smug`、`relaxed`；`--look-at` 可选 `user`、`own_hand`；`--seconds` 0.2–10，默认 3 |
+| `character-outfits` | 列出能换的外观、模组开关和她现在穿的 | 无 |
+| `character-outfit` | 换装，至少给一项 | `--appearance` 外观编号；`--mods` 一段 JSON，比如 `{"appearance":"编号","values":{"开关编号":1}}` |
 | `character-stop` | 停下程序让她说的和做的 | 无 |
 | `reminder-propose` | 提议提醒 | 内容，最多 200 字；时间，写成 `2026-12-24T09:00`，按这台电脑的时间算，366 天以内 |
 | `reminder-status` | 查提醒的处理结果 | 提议时返回的编号 |

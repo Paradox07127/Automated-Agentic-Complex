@@ -58,6 +58,12 @@ TOOLS = {
         schema({"expression": {"type": "string", "enum": _enum("face", "expression")},
                  "look_at": {"type": "string", "enum": _enum("face", "look_at")},
                  "seconds": {"type": "number", "minimum": 0.2, "maximum": 10}}), False),
+    "character_outfits": (
+        "What the character can wear: appearances, the switches of the mods among them, and what it wears now.",
+        schema({}), True),
+    "character_outfit": (
+        "Change what the character wears, with ids and values from character_outfits. It is kept as if the user had picked it.",
+        schema(REQUEST_SCHEMAS["integration-outfit-request.json"]["properties"]), False),
     "character_stop": (
         "Stop what programs had the character say and do. The character's answers to the user and its own motions go on.",
         schema({}), False),
@@ -90,6 +96,7 @@ TOOLS = {
 PLAIN = {"character_notify": ("POST", "/integration/notify", True), "character_say": ("POST", "/integration/say", True),
          "character_motions": ("GET", "/integration/motions", False), "character_motion": ("POST", "/integration/motion", False),
          "character_move": ("POST", "/integration/move", False), "character_face": ("POST", "/integration/face", False),
+         "character_outfits": ("GET", "/integration/outfits", False), "character_outfit": ("POST", "/integration/outfit", False),
          "character_stop": ("POST", "/integration/stop", False), "memory_propose": ("POST", "/integration/memory", True)}
 
 
@@ -219,7 +226,7 @@ def main(argv=None):
     for name, (description, schema, _) in TOOLS.items():
         sub = commands.add_parser(name.replace("_", "-"), help=description.split(". ")[0])
         for field, spec in schema["properties"].items():
-            kind = {"integer": int, "number": float}.get(spec["type"], str)
+            kind = {"integer": int, "number": float, "object": json.loads}.get(spec["type"], str)
             if field in schema["required"]:
                 sub.add_argument(field, type=kind)
             else:

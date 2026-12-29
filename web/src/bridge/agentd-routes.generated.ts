@@ -2694,6 +2694,9 @@ export type IntegrationFaceRequestRequest = {
   seconds?: number;
 };
 
+/** protocol/C6-agentd-api/schemas/integration-outfit-request.json */
+export type IntegrationOutfitRequestRequest = { appearance?: string; mods?: { appearance: string; values: Record<string, number> } };
+
 /** protocol/C6-agentd-api/schemas/integration-reminders-request.json */
 export interface IntegrationRemindersRequestRequest { text: string; due_at: number; source?: string }
 
@@ -3371,6 +3374,7 @@ export interface AgentdRequests {
   'POST /integration/motion': IntegrationMotionRequestRequest;
   'POST /integration/move': IntegrationMoveRequestRequest;
   'POST /integration/face': IntegrationFaceRequestRequest;
+  'POST /integration/outfit': IntegrationOutfitRequestRequest;
   'POST /integration/reminders': IntegrationRemindersRequestRequest;
   'POST /integration/memory': IntegrationMemoryRequestRequest;
   'POST /integrations/hooks/disconnect': HooksDisconnectRequestRequest;

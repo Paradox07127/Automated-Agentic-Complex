@@ -7,6 +7,7 @@ import time
 from api.sessions import NO_TIMED
 from brain.language import localized
 from brain.persona import cue
+from character.looks import Looks
 from observation.timeline import SEGMENT_S
 from personal.memory import RELEVANT, bigrams, overlap
 from motion.performer import move_spec
@@ -133,6 +134,18 @@ def face(h, body):
     if "look_at" in body:
         server.registry.publish_event("gaze", {"target": {"kind": body["look_at"]}, "duration_s": seconds, **sent})
     h.json(200, {"accepted": True})
+
+
+def outfits(h):
+    _worn(h, Looks(h.server).outfits())
+
+
+def outfit(h, body):
+    _worn(h, Looks(h.server).change(body) if h.server.avatar["visible"] else {"ok": False, "reason": "hidden"})
+
+
+def _worn(h, answer):
+    h.json(200, answer) if "error" not in answer else h.json(409, {"error": answer["error"]["code"]})
 
 
 def stop(h, body):

@@ -1,5 +1,8 @@
 """GET /characters/<id>/mod-settings answers the settings of the installed pack's interaction/mod-settings.json."""
+import contextlib
 import copy
+import io
+import json
 from unittest.mock import patch
 
 import support
@@ -10,6 +13,7 @@ from character_library import Library, read_json, write_json
 from test_character_binding import BindingCase
 from mod_settings_fixture import TABLE, modded
 from support import fetch
+from tools import agentic_complex
 
 SETTINGS = [{"id": "coat", "name": "外套", "category": "clothing", "default": 0, "values": [{"value": 0, "name": "穿"}, {"value": 1, "name": "脱"}]},
             {"id": "color", "name": "配色", "default": 0,
@@ -46,3 +50,19 @@ class ModSettingsRouteTest(BindingCase):
         self.server.character = "fixture"
         with patch.object(self.server.shell, "ask", return_value=None):
             self.assertEqual(Looks(self.server).outfits()["mod_settings"], listed)
+
+    def test_a_program_changes_a_mod_s_switches_from_the_command_line(self):
+        self.install(TABLE)
+        self.server.character, self.server.avatar["visible"], self.server.integration_token = "fixture", True, "it"
+        support.enable_plugins(self, "external_access")
+        client = lambda _, method, path, body=None, query=None: fetch(self.server, method, path, body, token="it")  # noqa: E731
+        worn = {"appearance": "mod_a", "values": {"coat": 1}}
+
+        def run(mods):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), patch.object(self.server.shell, "ask", return_value={"ok": True, "result": worn}) as ask, \
+                    patch.object(agentic_complex.Client, "call", client):
+                agentic_complex.main(["--state-dir", str(self.state_dir), "character-outfit", "--mods", json.dumps(mods)])
+            return json.loads(out.getvalue()), [call.args[1] for call in ask.call_args_list]
+        self.assertEqual(run(worn), ({"ok": True, **worn}, [{"character": "fixture", "mod_settings": worn}]))
+        self.assertEqual(run({"appearance": "mod_a", "values": {"coat": 7}}), ({"ok": False, "reason": "invalid_mod_value"}, []))

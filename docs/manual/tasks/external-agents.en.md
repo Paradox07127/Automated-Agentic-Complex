@@ -21,6 +21,7 @@ For example, when Claude Code finishes a long task, it can have her come over an
 | Have her do a motion | Only from the motions she knows | No |
 | Have her walk somewhere else | Left, right, center, closer, farther or all the way back | No |
 | Have her change her expression or look at you | At most 10 seconds | No |
+| Change what she wears | Her appearance and the switches of its mods; it stays that way | No |
 | Stop | Only what programs had her say and do; her answers to you go on | No |
 | Suggest a reminder | A card appears, and the reminder is saved only if you allow it. If nobody answers within 10 minutes, it is dropped | Yes |
 | Check whether a reminder was accepted | Only for reminders it suggested itself | No |
@@ -134,6 +135,8 @@ make && "$AC" --source build character-notify "Build finished with no errors"
 | `character-motion` | Does a motion | A phrase, a name or an id; `--seconds` 1–6, default 3, picks the closest in length when a phrase fits several |
 | `character-move` | Walks somewhere else | `left`, `right`, `center`, `closer`, `farther` or `back`; left and right as you see the screen |
 | `character-face` | Changes her expression or where she looks; give at least one | `--expression` can be `happy`, `laugh`, `sad`, `surprised`, `think`, `puzzled`, `confident`, `smug` or `relaxed`; `--look-at` can be `user` or `own_hand`; `--seconds` 0.2–10, default 3 |
+| `character-outfits` | Lists the appearances, the mod switches and what she wears now | None |
+| `character-outfit` | Changes what she wears; give at least one | `--appearance` with an appearance id; `--mods` with JSON such as `{"appearance":"id","values":{"switch id":1}}` |
 | `character-stop` | Stops what programs had her say and do | None |
 | `reminder-propose` | Suggests a reminder | The content, at most 200 characters; the time, written as `2026-12-24T09:00` in this computer’s time, within 366 days |
 | `reminder-status` | Checks what happened to a reminder | The number returned when it was suggested |

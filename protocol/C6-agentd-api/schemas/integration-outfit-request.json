@@ -1,0 +1,62 @@
+{
+  "type": "object",
+  "properties": {
+    "appearance": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "An appearance id to wear"
+    },
+    "mods": {
+      "type": "object",
+      "description": "Switch values of one appearance's mod settings; the switches left out keep their value",
+      "properties": {
+        "appearance": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "values": {
+          "type": "object",
+          "maxProperties": 64,
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          }
+        }
+      },
+      "required": [
+        "appearance",
+        "values"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "anyOf": [
+    {
+      "required": [
+        "appearance"
+      ]
+    },
+    {
+      "required": [
+        "mods"
+      ]
+    }
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "appearance": "mod_a"
+    },
+    {
+      "mods": {
+        "appearance": "mod_a",
+        "values": {
+          "coat": 1
+        }
+      }
+    }
+  ]
+}

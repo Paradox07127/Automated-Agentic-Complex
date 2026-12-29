@@ -106,6 +106,8 @@
   {"method": "POST", "path": "/integration/motion", "surfaces": [], "plugin": "external_access"},
   {"method": "POST", "path": "/integration/move", "surfaces": [], "plugin": "external_access"},
   {"method": "POST", "path": "/integration/face", "surfaces": [], "plugin": "external_access"},
+  {"method": "GET", "path": "/integration/outfits", "surfaces": [], "plugin": "external_access"},
+  {"method": "POST", "path": "/integration/outfit", "surfaces": [], "plugin": "external_access"},
   {"method": "POST", "path": "/integration/stop", "surfaces": [], "plugin": "external_access"},
   {"method": "GET", "path": "/integration/motions", "surfaces": [], "plugin": "external_access"},
   {"method": "POST", "path": "/integration/reminders", "surfaces": [], "plugin": "external_access"},
