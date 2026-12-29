@@ -59,7 +59,8 @@ def _conversation(server, ident):
 
 def _reload(server):
     server.cancel_turn('client_cancel')
-    server.reload_conversation()
+    server.retire_foreground()
+    if server.character_agent.on_configured: server.character_agent.on_configured()
 
 
 def _own_session(h, ident, delete):

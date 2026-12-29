@@ -24,7 +24,7 @@ def wall(t=None):
 
 def midnight(t=None):
     day = datetime.datetime.now() if t is None else datetime.datetime.fromtimestamp(t)
-    return day.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    return day.replace(hour=0, minute=0, second=0, microsecond=0, fold=0).timestamp()
 
 
 def day_span(date):

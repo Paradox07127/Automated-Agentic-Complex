@@ -8,7 +8,6 @@ import {
   MINUTE,
   NOW,
   WIRE_ATTENTION_APP,
-  WIRE_ATTENTION_DOMAIN,
   WIRE_EPISODES,
   WIRE_FACTS,
   WIRE_MEMORY_RUNS,
@@ -187,7 +186,7 @@ export const routes: MockRoute[] = [
   {
     method: 'GET',
     path: '/attention/summary',
-    handler: ({ query }) => ok(query.get('by') === 'domain' ? WIRE_ATTENTION_DOMAIN : WIRE_ATTENTION_APP),
+    handler: () => ok(WIRE_ATTENTION_APP),
   },
   {
     method: 'GET',

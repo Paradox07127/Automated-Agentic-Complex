@@ -14,15 +14,14 @@ FOCUS_ENDS = {"done": "session_done", "error": "session_error"}
 
 
 class IngestMixin:
-    def ingest(self, event, retire=None, hidden=False, down=False):
+    def ingest(self, event, hidden=False, down=False):
         """down: a stop_failure came of a service that did not take the work."""
         registry = self.registry
         with registry.cv:
             if registry.superseded(event):
                 return
-            if retire is not None:
-                for request_id in retire(event):
-                    registry.approval_resolved(event.key, request_id, "retired")
+            for request_id in self.retire_cards(event):
+                registry.approval_resolved(event.key, request_id, "retired")
             last = registry.outcomes[-1] if registry.outcomes else None
             before = registry.sessions.get(event.key)
             was, front = before and before.state, registry.session_focus.view
@@ -99,7 +98,7 @@ class IngestMixin:
         hidden = logged and self._log_hidden(event, prompt)
         if not hidden:
             self.record_agent_event(event, body)
-        self.ingest(event, retire=self.retire_cards, hidden=hidden,
+        self.ingest(event, hidden=hidden,
                     down=event.kind == "stop_failure" and unserved(body.get("error_type") or body.get("error"), body.get("error_details")))
         if logged and not hidden:
             self._log_title(event, named, prompt, titled)

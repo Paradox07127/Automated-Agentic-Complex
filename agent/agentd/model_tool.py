@@ -24,7 +24,7 @@ import zlib
 
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
-from character_library import ID, OTHER_VERSION, SUFFIX, VERSION, Library, Package, PackageError, _plain_entry, own_model, package_failure, read_json, version_key, write_json
+from character_library import OTHER_VERSION, SUFFIX, Library, Package, PackageError, _plain_entry, own_model, package_failure, read_json, version_key, write_json
 from character_tool import BAD_PACKAGE, MAX_PICTURE
 from infra.platform import long_path, machine_memory, own_memory, plain_path
 from motion.zip_import import AUDIO, Failure, fail
@@ -310,12 +310,10 @@ def convert(library, args, folder, source, member, name, base, character, versio
 def run_build(args):
     library = Library(args.library); name = args.name.strip()
     if not name: fail("missing_display_name", "--name is empty")
-    if args.id is not None and (not ID.fullmatch(args.id) or args.id in taken(library)): fail("invalid_character_id", args.id)
-    if not VERSION.fullmatch(args.version): fail("invalid_character_version", args.version)
     with working(args.scratch) as folder:
         held = holds(args.source, args.member)
         if held.kind != "model": fail("unsupported_model:member", args.member or args.source.name)
-        return convert(library, args, folder, args.source, held.member, name, args.base, args.id or new_id(library, name), args.version, args.worn, args.copy, args.materials, args.physics)
+        return convert(library, args, folder, args.source, held.member, name, args.base, new_id(library, name), "1.0.0", args.worn, args.copy, args.materials, args.physics)
 
 
 def run_rebuild(args):
@@ -346,7 +344,7 @@ def main(argv=None):
             sub.add_argument("--physics", action=argparse.BooleanOptionalAction, default=False if command == "build" else None,
                              help="hair, cloth and body swing by the file's own rigid bodies and joints; a rebuild without either stays as it was")
         if command == "build":
-            sub.add_argument("--name", required=True); sub.add_argument("--id"); sub.add_argument("--version", default="1.0.0")
+            sub.add_argument("--name", required=True)
             sub.add_argument("--worn", action="store_true", help="a look of the base, not a character of its own")
             sub.add_argument("--copy", action="append", default=[], choices=COPIES, help="take the base's persona and lore, or its voice, too")
             sub.add_argument("--materials", action="store_true", help="draw cloth painted with the base's textures with the base's materials")

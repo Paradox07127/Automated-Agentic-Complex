@@ -82,11 +82,6 @@ class SpeechControlMixin:
             if runtime is not None:
                 runtime.close()
 
-    def reload_conversation(self):
-        self.retire_foreground()
-        if self.character_agent.on_configured:
-            self.character_agent.on_configured()
-
     def window(self):
         """[(turn_id, [user, assistant])] of the last turns she remembers, oldest first."""
         if self.mouth is None:

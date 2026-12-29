@@ -55,8 +55,7 @@ class ContextMixin:
             self._presence = (presence, now)
         since = user["absence"]["since"] if presence == "afk" else self._presence[1]
         jobs = self.character_agent.jobs
-        return {"hour": datetime.datetime.now().hour, "focus_state": focus["state"],
-                "pending": len(self.broker.pending()), "presence": presence,
+        return {"focus_state": focus["state"], "pending": len(self.broker.pending()), "presence": presence,
                 "presence_s": now - since, "focus": self.focus.running(), "busy_since": focus["busy_since"], "tool_since": focus["tool_since"],
                 "own_job": bool(jobs and jobs.store.list(states=("queued", "running"), limit=1, coding=False)),
                 "doing": user["doing"], "meeting": user["doing"] in ("meeting", "sharing"),
@@ -337,7 +336,7 @@ class ContextMixin:
             if where or actions:
                 text += "\nNow: " + "; ".join(p for p in (where, actions and f"latest actions: {actions}") if p)
         today, clock_now = midnight(), datetime.datetime.now().timestamp()
-        summary, first_active, last_break = self.attention.summary_with_break(today, clock_now, "app")
+        summary, first_active, last_break = self.attention.summary_with_break(today, clock_now)
         top = ", ".join(f"{i['key']} {round(i['seconds'] / 60)} min" for i in summary["items"][:5])
         text += f"\nActive today: {round(summary['active_s'] / 60)} min; most used: {top}" if summary["items"] else ""
         # a user who muted breaks is not told how long they have sat there

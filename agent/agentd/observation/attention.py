@@ -21,8 +21,6 @@ HER_GAP = 120.0  # seconds between two samples of her stance past which the time
 PRUNE_EVERY = 3600
 FLUSH_EVERY = 15.0  # seconds between batch flushes of open-span duration extensions to SQLite
 TOP = 20
-BUCKETS = {"app": "window", "title": "window", "domain": "window"}
-KEYS = {"app": "app", "title": "title", "domain": "url_host"}
 # Spans of a bucket never overlap: of those that start before :since only the last can reach it.
 REACHES = "AND start >= COALESCE((SELECT MAX(start) FROM events WHERE bucket = :bucket AND start < :since), :since)"
 
@@ -301,10 +299,10 @@ class AttentionStore:
             rows = self.db.execute(sql + " ORDER BY start", args).fetchall()
         return [{"start": s, "duration": d, "data": json.loads(data)} for s, d, data in rows]
 
-    def summary_with_break(self, since, until, by):
+    def summary_with_break(self, since, until):
         with self.lock:
             afk = self._range("afk", since, until)
-            spans = self._range(BUCKETS[by], since, until)
+            spans = self._range("window", since, until)
         hides, _ = judges(self.blacklist)
         active = _union([(a, b) for a, b, data in afk if data["status"] == "not-afk"])
         active_ends = [end for _, end in active]
@@ -312,7 +310,7 @@ class AttentionStore:
         for a, b, data in spans:
             if data.get("app") != HIDDEN["app"] and hides(data):
                 continue
-            key = data.get(KEYS[by]) or (None if by == "domain" else data.get("app"))
+            key = data.get("app")
             if key is None:
                 continue
             for index in range(bisect_right(active_ends, a), len(active)):

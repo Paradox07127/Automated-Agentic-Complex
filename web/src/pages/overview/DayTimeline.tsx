@@ -82,7 +82,7 @@ export function EpisodeSheet({ ep, onClose }: { ep: string; onClose: () => void 
   const eps = useEpisodes(date, { select: (r) => r.episodes.map(fromEpisode) });
   const rank = useQuery({
     queryKey: ['observe', 'attention', 'app'],
-    queryFn: async () => fromAttention(await get<WireAttention>('/attention/summary?by=app')),
+    queryFn: async () => fromAttention(await get<WireAttention>('/attention/summary')),
     enabled: plugins.screen_awareness,
     select: topApps,
   });

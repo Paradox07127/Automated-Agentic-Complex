@@ -123,7 +123,7 @@ class IntegrationTests(IntegrationFixture):
         [prompts] = self.held()
         self.assertEqual(len(prompts), 3)
         self.assertIn('换个做法', prompts[2])
-        [cut] = trace.turns(result='interrupted')
+        [cut] = [turn for turn in trace.turns() if turn['result'] == 'interrupted']
         self.assertIsNone(cut['error_code'], 'stopping a working model must not report a provider failure')
         self.assertEqual([e['status'] for e in trace.turn(cut['trace_id'])['events'] if e['kind'] == 'model.finished'], ['cancelled'])
 

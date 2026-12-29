@@ -15,7 +15,7 @@ from voice.providers.gsv_cpp import package_profile, voice_clip
 from voice.providers.openai_speech import OpenAiSpeechEngine, voices
 from voice.reasons_generated import UNSUPPORTED_NO_API_VOICE, UNSUPPORTED_NO_OPENAI_VOICE
 from voice.references import USER_ID, References
-from voice.speech import TEXT_LANGUAGES, endpoint
+from voice.speech import TEXT_LANGUAGES, Endpoint, endpoint
 from api.views import _incomplete
 from voice.tuning import EMOTION_STRENGTH, request_fields, wav_reply
 from voice.voice_provider import ENGINE_INFO, SERVICES, EngineVoice, NoVoice, base_wire, unsupported
@@ -37,14 +37,6 @@ def clause(relay, *said, text_language=None, emotion=None):
     text_language: the one (zh, en, ja) the text is written in, None the voice's."""
     ids = {"session_epoch": relay.epoch, "turn_id": secrets.token_hex(6), "speech_id": secrets.token_hex(6)}
     return relay.request_for(*said, text_language=text_language, ids=ids, emotion=emotion)
-
-
-class WithToken:
-    def __init__(self, relay, token):
-        self.relay, self.token = relay, token
-
-    def __getattr__(self, name):
-        return getattr(self.relay, name)
 
 
 class SpeechMixin:
@@ -249,7 +241,7 @@ class SpeechMixin:
             if not header_token(body["token"]):  # http.client's refusal would quote the whole header
                 return self.json(200, failed("invalid_token"))
             engine = copy.copy(engine)
-            engine.endpoint = WithToken(relay, body["token"])
+            engine.endpoint = Endpoint(relay.scheme, relay.host, relay.port, relay.base, body["token"])
         if engine.health()[1] == "base_not_ready":
             return self.json(200, failed("base_not_ready"))
         speaker, language, package = relay.voice()

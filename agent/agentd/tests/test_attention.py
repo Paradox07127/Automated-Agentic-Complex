@@ -55,8 +55,8 @@ class AttentionTest(unittest.TestCase):
             self.store.ingest(beat(t, front, **kw), absent=False)
             t += step
 
-    def items(self, by="app", since=T0 - 1, until=None):
-        return {i["key"]: i["seconds"] for i in self.store.summary_with_break(since, until or self.now + 1, by)[0]["items"]}
+    def items(self, since=T0 - 1, until=None):
+        return {i["key"]: i["seconds"] for i in self.store.summary_with_break(since, until or self.now + 1)[0]["items"]}
 
     def test_afk_time_is_not_active_and_is_backdated_to_last_input(self):
         self.feed(T0, 20, SAFARI)
@@ -66,7 +66,7 @@ class AttentionTest(unittest.TestCase):
             self.now = t
             self.store.ingest(beat(t, SAFARI, idle=t - (T0 + 20)), absent=t - (T0 + 20) >= AWAY_AFTER)
             t += 1
-        summary = self.store.summary_with_break(T0 - 1, self.now + 1, "app")[0]
+        summary = self.store.summary_with_break(T0 - 1, self.now + 1)[0]
         self.assertAlmostEqual(summary["active_s"], 20.0, delta=1.0)
         self.assertGreater(summary["afk_s"], AWAY_AFTER)
         # Once AFK is seen, the time since the last input counts as AFK too.
@@ -371,9 +371,7 @@ class BlacklistChangeTest(unittest.TestCase):
         attention, timeline, capture = server.attention, server.timeline, server.capture
         dump = lambda value: json.dumps(value, ensure_ascii=False, default=str)  # noqa: E731
         places = {f"GET {route}": dump(world.request("GET", route)[1]) for route in LISTS_READS}
-        for by in ("app", "title", "domain"):
-            route = f"/attention/summary?by={by}&since={world.now - 3600}&until={world.now + 1}"
-            places[f"GET {route}"] = dump(world.request("GET", route)[1])
+        places["GET /attention/summary"] = dump(world.request("GET", "/attention/summary")[1])
         places["GET /integration/timeline"] = dump(world.request("GET", "/integration/timeline", token=INTEGRATION)[1])
         knowledge = world.controller.knowledge()
         remembered = ["episodes", "days"]

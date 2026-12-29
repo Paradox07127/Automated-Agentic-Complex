@@ -1,5 +1,4 @@
 from contextlib import contextmanager
-import datetime
 from functools import partial
 import hashlib
 import hmac
@@ -37,7 +36,7 @@ from infra.request_schemas_generated import REQUEST_SCHEMAS
 from infra.schema import first_problem
 from infra.secrets import ModelError
 from tools import install_hooks
-from api.views import _fact_text, _query_date
+from api.views import _fact_text
 from daemon.error_record import SLUG
 
 MAX_BODY = 32 * 1024 * 1024
@@ -227,9 +226,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         if stage != "ready" and self.route.path == "/health":
             return self.json(200, {"status": "starting", "stage": stage, "degraded": self.server.degraded,
                                     "c6_contract": C6_CONTRACT})
-        if stage not in ("publishing", "ready"):
-            self._error_recorded = True
-            return self.json(503, {"error": "starting"})
         try:
             self._dispatch()
         except RequestReadTimeout:
@@ -311,12 +307,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         """?voice_speed=1 lists the devices for voice_slow if no ask did yet, which can take seconds."""
         return self.json(200, capabilities.collect(self.server, list_devices=self.arg("voice_speed") == "1"))
 
-    def _day_get(self):
-        day = self.arg("date", datetime.date.today().isoformat())
-        if _query_date(day) is None:
-            return self.json(400, {"error": "invalid_date"})
-        return self._episodes_day(day)
-
     def _desktop_presence(self):
         if self.server.closing:
             return self.json(503, {"error": "presence_unavailable"})
@@ -350,7 +340,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
 
     def _diag_state(self):
         try:
-            state = self.server.diag_state(self.arg("with_text") == "1", self.arg("block"))
+            state = self.server.diag_state(self.arg("block"))
         except KeyError:
             return self.json(400, {"error": "invalid_block"})
         return self.json(200, state)

@@ -98,7 +98,7 @@ class CharacterSwitchMixin:
                 with self._switch_lock:
                     if cid == self.character:
                         return False
-                    mouth = self._new_mouth(cid)
+                    mouth = None if self.mouth_factory is None else self.mouth_factory(cid)
                     self._switch_cut()
                 with self._mouth_cv:
                     if not self._mouth_cv.wait_for(lambda: self._streaming_lines == 0, LAST_WORDS):
@@ -126,9 +126,6 @@ class CharacterSwitchMixin:
         with self._switched:
             self._switched.wait_for(lambda: not self._switching)
             yield
-
-    def _new_mouth(self, cid):
-        return None if self.mouth_factory is None else self.mouth_factory(cid)
 
     def _leave_table(self, reason):
         if self.card_table is not None:

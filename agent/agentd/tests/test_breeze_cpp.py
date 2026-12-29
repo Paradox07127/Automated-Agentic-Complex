@@ -26,11 +26,11 @@ from brain.characters import Repository  # noqa: E402
 from character_library import Library  # noqa: E402
 from voice.references import References  # noqa: E402
 from voice.providers.base import AudioChunk, ClauseRequest, EngineError  # noqa: E402
-from api.speech import WithToken  # noqa: E402
 from voice.providers.breeze_cpp import BreezeApiEngine, BreezeCppEngine, as_loud  # noqa: E402
 from voice.providers.gsv_cpp_proc import GsvCppStatus  # noqa: E402
 from voice.providers.local_engine import STREAM_S  # noqa: E402
 from voice.providers.local_proc import READY, STOPPED, Supervisor  # noqa: E402
+from voice.speech import endpoint  # noqa: E402
 from voice.tuning import EMPTY_BREEZE, VoiceTuning  # noqa: E402
 from voice.voice_provider import EngineVoice  # noqa: E402
 
@@ -352,7 +352,7 @@ class BreezeEngineTest(unittest.TestCase):
         self.addCleanup(engine._drop)
         self.speak(engine)
         tried = copy.copy(engine)
-        tried.endpoint = WithToken(engine.endpoint, "typed")
+        tried.endpoint = endpoint(server.url, "typed")
         with self.assertRaises(EngineError):
             self.speak(tried)
         self.assertEqual(server.requests[-1][2], "Bearer typed")

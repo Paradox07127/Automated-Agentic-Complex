@@ -23,7 +23,7 @@ class DiagMixin:
             if not 1 <= limit <= PAGE_MAX:
                 raise ValueError(limit)
             ids = {key: self.query[key] for key in ("turn_id", "trace_id") if key in self.query}
-            turns = store.turns(self.arg("since"), limit, self.arg("source"), self.arg("result"), **ids)
+            turns = store.turns(self.arg("since"), limit, **ids)
         except (ValueError, TypeError):  # TypeError: a since without a time zone
             return self.json(400, {"error": "invalid_query"})
         owners = self.server.history.conversations.owners_of_turns(t["turn_id"] for t in turns)

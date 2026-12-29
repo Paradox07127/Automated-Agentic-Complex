@@ -8,31 +8,32 @@ from character.thoughts import Thoughts
 from character_agent.services.worklog_digest import project
 from daemon.named_sessions import named_sessions
 from infra import plugins
+from infra.localtime import midnight
 from personal.rituals import Rituals
 
 CHAT_TURNS = 2  # of the chat with the user, that a line of her own is worded with
 
 
-def thought_work(server, allowed, cwds):
-    projects = {project(cwd) for cwd in cwds} - {None}
-    today = server.worklog.day(datetime.date.fromtimestamp(server.clock()).isoformat())
-    if today is None or not today["headline"] or not allowed(today):
-        return ""
-    body = today["body"]
-    lines = [f"- {p['project']}: {p['summary']}" for p in body.get("projects", []) if p["project"] in projects][:2]
-    lines.append(f"Today so far: {today['headline']}")
-    lines += [f"Still open: {loop}" for loop in body.get("open_loops", [])[:2]]
-    return "\n".join(lines)[:400]
-
-
 def start_thoughts(server):
     """What she says on her own, and what gives her a reason to."""
+    def work_allowed(row):
+        return not server.observation_paused() and server.kept_allowed(row["requires"])
+
     def work(cwds):
-        return thought_work(server, lambda row: not server.observation_paused() and server.kept_allowed(row['requires']), cwds) if plugins.on("daily_brief") else ""
+        if not plugins.on("daily_brief"):
+            return ""
+        projects = {project(cwd) for cwd in cwds} - {None}
+        today = server.worklog.day(datetime.date.fromtimestamp(server.clock()).isoformat())
+        if today is None or not today["headline"] or not work_allowed(today):
+            return ""
+        body = today["body"]
+        lines = [f"- {p['project']}: {p['summary']}" for p in body.get("projects", []) if p["project"] in projects][:2]
+        lines.append(f"Today so far: {today['headline']}")
+        lines += [f"Still open: {loop}" for loop in body.get("open_loops", [])[:2]]
+        return "\n".join(lines)[:400]
 
     def said_today(group):
-        midnight = datetime.datetime.combine(datetime.date.fromtimestamp(server.clock()), datetime.time()).timestamp()
-        return server.proactive_log.count([kind for kind, of in GROUPS.items() if of == group] or [group], midnight)
+        return server.proactive_log.count([kind for kind, of in GROUPS.items() if of == group] or [group], midnight(server.clock()))
 
     def greeting():
         scripted = server._scripted_line("greeting_back")
@@ -61,7 +62,7 @@ def start_thoughts(server):
                              worklog=server.worklog if plugins.on("daily_brief") else None,
                              semantic=server.character_agent.semantic, language=server.word_language,
                              egress=server.egress,
-                             work_allowed=lambda row: not server.observation_paused() and server.kept_allowed(row['requires']),
+                             work_allowed=work_allowed,
                              look=lambda app: server.spatial.computer_use(
                                  app, server.attention.front_window(app) if server.attention else None))
 

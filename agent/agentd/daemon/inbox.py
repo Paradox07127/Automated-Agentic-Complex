@@ -23,9 +23,8 @@ def _unread_item(item, topic):
 
 
 class Inbox:
-    def __init__(self, publish, clock=time.time):
+    def __init__(self, publish):
         self._publish = publish
-        self._clock = clock
         self._lock = threading.Lock()
         self._path = None
         self._held = False  # the file did not open and stays: it is not written over this run
@@ -178,7 +177,7 @@ class Inbox:
             self._changed()
 
     def _add(self, ident, text, session_id):
-        entry = {"id": ident, "text": text, "at": self._clock(), "session_id": session_id, "unread": True}
+        entry = {"id": ident, "text": text, "at": time.time(), "session_id": session_id, "unread": True}
         self._recent = [entry, *(x for x in self._recent if x["id"] != ident)][:RECENT_LIMIT]
 
     def _view(self):

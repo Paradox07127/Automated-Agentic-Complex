@@ -6,7 +6,6 @@ import sqlite3
 
 from infra import plugins
 from character.behavior import category
-from observation.attention import BUCKETS
 from observation.blacklist import bare_host
 from observation.capture import TEXT_FAILURES, image_size
 from observation.privacy import saved_switch
@@ -235,11 +234,4 @@ class ContextInputMixin:
     def _attention_summary(self):
         if self.server.attention is None:
             return self.json(503, {"error": "no_attention"})
-        by = self.arg("by", "app")
-        if by not in BUCKETS:
-            return self.json(400, {"error": "invalid_by"})
-        try:
-            since = float(self.arg("since") or midnight())
-        except ValueError:
-            return self.json(400, {"error": "invalid_since"})
-        self.json(200, self.server.attention.summary_with_break(since, datetime.datetime.now().timestamp(), by)[0])
+        self.json(200, self.server.attention.summary_with_break(midnight(), datetime.datetime.now().timestamp())[0])

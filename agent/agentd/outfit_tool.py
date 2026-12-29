@@ -35,11 +35,10 @@ ZIP_REASONS = {**dict.fromkeys(("path_drive", "path_absolute", "path_parent", "l
                **dict.fromkeys(("archive_names", "duplicate_name"), "bad_names"), "encrypted": "encrypted"}
 # Each has its own text in web/src/pages/character/labels.ts.
 IMPORT_REASONS = (
-    "unsupported_mod", "merged_skeleton", "unsafe_path", "unmapped_component", "missing_channel", "texture_mismatch",
+    "unsupported_mod", "unsafe_path", "unmapped_component", "texture_mismatch",
     "nothing_to_import", "not_this_character", "unsupported_texture_format", "unsupported_geometry",
     "geometry_invalid", "channel_unresolved", "geometry_too_large", "ambiguous_ini", "absent_template_mesh",
-    "absent_template_submesh", "index_format", "unknown_bone", "duplicate_bone", "duplicate_submesh",
-    "skin_matrices_layout", "channel_size", "texture_size", "buffer_size", "mod_too_large", "encrypted", "bad_zip", "bad_names",
+    "unknown_bone", "duplicate_submesh", "skin_matrices_layout", "texture_size", "mod_too_large", "encrypted", "bad_zip", "bad_names",
 )
 STAGES = (("read", .2), ("compose", .25), ("write", .25), ("publish", .3))
 
@@ -309,7 +308,7 @@ def run_import(args):
         same = next((entry for a, entry in records.items() if a != args.appearance and (args.appearance or a in present)
                      and (same_files(mod.root, folders[a]) if a in folders else entry["folder"] == folder)), None)
         if same is not None: fail("duplicate_appearance", same["name"])
-        name, names = args.name or getattr(mod, "name", None) or getattr(mod, "id", None) or folder, {entry["name"] for entry in records.values()}
+        name, names = getattr(mod, "name", None) or getattr(mod, "id", None) or folder, {entry["name"] for entry in records.values()}
         record = records.get(args.appearance) or dict(
             appearance=new_id(library, package, folder, imports["imports"]), created_at=now(), removed_at=None,
             name=content_module("package_copy").unique(name, lambda name: name in names, " "))
@@ -360,7 +359,7 @@ def main():
     sub = commands.add_parser("import")
     for name in ("library", "source"): sub.add_argument("--" + name, type=Path, required=True)
     sub.add_argument("--character", required=True)
-    sub.add_argument("--name"); sub.add_argument("--appearance", help="the outfit of the user this is the folder of")
+    sub.add_argument("--appearance", help="the outfit of the user this is the folder of")
     sub = commands.add_parser("remove")
     sub.add_argument("--library", type=Path, required=True)
     sub.add_argument("--character", required=True); sub.add_argument("--appearance", required=True)

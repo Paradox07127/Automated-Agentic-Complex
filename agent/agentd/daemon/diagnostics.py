@@ -1,4 +1,3 @@
-import datetime
 from functools import cache
 import json
 import os
@@ -10,7 +9,7 @@ from observation.capture import WINDOW_TEXT_FRESH
 from daemon.constants import VIEW_FRESH
 from sessions import approval_hooks
 from tools import install_hooks
-from infra.localtime import ms_between, wall
+from infra.localtime import midnight, ms_between, wall
 from traces.trace_format import HEAD_MAX
 from voice.voice_provider import SERVICES
 
@@ -28,13 +27,6 @@ MOOD_CHANGES = 20
 # how behavior.dispatched tells of an activity of her routine; behavior.ticked names the others
 ROUTINE_BODY = {("sit" if act.kind == WINDOW_TOP else act.kind, act.seat): name for name, act in ACTS.items() if act.kind != "idle"}
 NO_PERMISSION = {"secure_input", "blacklisted", "incognito", "permission_denied"}
-
-
-def _shown(value, with_text):
-    if value is None:
-        return None
-    shown = {"len": len(value), "head": value[:HEAD_MAX]}
-    return {**shown, "text": value} if with_text else shown
 
 
 def _stable(value):
@@ -61,14 +53,13 @@ def _why(state, detail):
 
 class DiagnosticsMixin:
     def _diag_gate(self):
-        midnight = datetime.datetime.combine(datetime.datetime.fromtimestamp(self.clock()), datetime.time()).timestamp()
         gate = self.gate.diag()
         if self.usage and (cap := self.usage.refusal("thought")) is not None:
             gate["why"].append("thoughts_spent" if cap == "day_cap" else cap)
         return {**gate, "waiting": self.thoughts.waiting() if self.thoughts is not None else {},
-                "today": self.proactive_log.count_since(midnight)}
+                "today": self.proactive_log.count_since(midnight(self.clock()))}
 
-    def diag_state(self, with_text=False, block=None):
+    def diag_state(self, block=None):
         """Every block, or only the one named `block`; KeyError when there is none of that name."""
         observation, scene = cache(self._diag_observation), cache(self.activity)
         readers = {"hooks": self._diag_hooks, "turn": self._diag_turn, "mouth_voice": self._diag_voice, "gate": self._diag_gate,
@@ -80,13 +71,11 @@ class DiagnosticsMixin:
                                                       "stale": s["effective_state"] == "stale"}
                                                      for s in self.registry.snapshot()["sessions"] if not self._session_hidden(s)]},
                    "budget": self._diag_budget, "connections": self._diag_connections,
-                   "context": lambda: self._diag_context(False, scene(), observation()[1]), "behavior": self._diag_behavior,
+                   "context": lambda: self._diag_context(scene(), observation()[1]), "behavior": self._diag_behavior,
                    "interaction": self.interaction.describe,
                    "rituals": self._diag_rituals, "stages": self.stage_times.diag}
         blocks = {name: readers[name]() for name in (readers if block is None else (block,))}
         shown = dict(blocks)
-        if with_text and "context" in blocks:
-            shown["context"] = self._diag_context(True, scene(), observation()[1])
         now = wall(time.time())
         with self._diag_lock:
             for name, block in blocks.items():
@@ -240,7 +229,7 @@ class DiagnosticsMixin:
                 "capability_character": state["capability_character"], "capabilities": state["capabilities"],
                 "unsupported": state["unsupported"], "body_state": self.body_state.diag()}
 
-    def _diag_context(self, with_text, scene, records):
+    def _diag_context(self, scene, records):
         attention, capture, now = self.attention, self.capture, time.time()
         assembled_at, items = self._assembled or (None, [])
         shown = []
@@ -250,13 +239,13 @@ class DiagnosticsMixin:
             expires = ((seen or {}).get("observed_at") or assembled_at) + FRESH[item["type"]] \
                 if item["type"] in FRESH else None
             shown.append({**item, "expires_at": expires and wall(expires), "expired": bool(expires) and now > expires})
-        text = lambda value: _shown(value, with_text)  # noqa: E731
         window = attention.focus() if attention is not None else None
+        title = window and window.get("title")
         doing, why, _ = self.user_now.shown()
         corrected, correction = why == "user", self.user_now.correction
         connected = lambda ok: "connected" if ok else "not_connected"  # noqa: E731
         return {"items": shown,
-                "window": window and {"app": window.get("app"), "title": text(window.get("title"))},
+                "window": window and {"app": window.get("app"), "title": None if title is None else {"len": len(title), "head": title[:HEAD_MAX]}},
                 "activity": scene and {"activity": doing, "why": why, "corrected": corrected,
                                        "until": wall(correction["until"]) if corrected and correction else None},
                 "rejected": self._rejected(records),

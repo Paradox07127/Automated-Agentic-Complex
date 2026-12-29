@@ -111,7 +111,7 @@ export const WIRE_EPISODES: WireEpisode[] = [
 const since = at(8, 40) / 1000;
 const until = NOW / 1000;
 
-/** `GET /attention/summary?by=app`: items only count overlap with active spans, so they sum to ≤ active_s. */
+/** `GET /attention/summary`: items only count overlap with active spans, so they sum to ≤ active_s. */
 export const WIRE_ATTENTION_APP: WireAttention = {
   since,
   until,
@@ -127,12 +127,3 @@ export const WIRE_ATTENTION_APP: WireAttention = {
   ],
 };
 
-/** `GET /attention/summary?by=domain`: browser hosts, a subset of Safari's time. */
-export const WIRE_ATTENTION_DOMAIN: WireAttention = {
-  ...WIRE_ATTENTION_APP,
-  items: [
-    { key: 'developer.apple.com', seconds: 32 * 60 },
-    { key: 'github.com', seconds: 9 * 60 },
-    { key: 'docs.swift.org', seconds: 4 * 60 },
-  ],
-};

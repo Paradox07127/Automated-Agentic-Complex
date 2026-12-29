@@ -258,7 +258,7 @@ class TraceStore:
         return {"trace_id": trace_id, "events": events,
                 "skew_ms": {f"{p}/{epoch}": round(s / timedelta(milliseconds=1)) for (p, epoch), s in skew.items()}}
 
-    def turns(self, since=None, limit=50, source=None, result=None, *, turn_id=(), trace_id=()):
+    def turns(self, since=None, limit=50, *, turn_id=(), trace_id=()):
         where, args = [], []
         for name, values in (('turn_id', turn_id), ('trace_id', trace_id)):
             if values:
@@ -267,35 +267,21 @@ class TraceStore:
         if since is not None:
             where.append('julianday(t_wall)>=julianday(?)')
             args.append(_parse(since).isoformat())
-        if source is not None:
-            where.append("json_extract(event,'$.attrs.source')=?")
-            args.append(source)
         sql = (f"SELECT {EVENT} FROM trace_events AS i WHERE kind='input.received' AND NOT EXISTS "
                "(SELECT 1 FROM trace_events AS older WHERE older.trace_id=i.trace_id "
                "AND older.kind='input.received' AND older.id<i.id)")
         if where: sql += ' AND ' + ' AND '.join(where)
-        sql += ' ORDER BY julianday(t_wall) DESC,id ASC'
-        if result is None:
-            sql += ' LIMIT ?'; args.append(limit)
+        sql += ' ORDER BY julianday(t_wall) DESC,id ASC LIMIT ?'
         self.flush()
         with self.lock:
-            selected = []
-            cursor = self.db.execute(sql, args)
-            while len(selected) < limit and (batch := [_event(row) for row in cursor.fetchmany(limit)]):
-                found = {}
-                ids = [event["trace_id"] for event in batch]
-                for row in self.db.execute(f"SELECT {EVENT} FROM trace_events WHERE trace_id IN ({', '.join('?' * len(ids))})"
-                                           " ORDER BY id", ids):
-                    found.setdefault(row[1], []).append(row)
-                for event in batch:
-                    events = [_event(row) for row in found.get(event["trace_id"], ())]
-                    if result is not None and self._result(events) != result:
-                        continue
-                    selected.append((event, events))
-                    if len(selected) == limit:
-                        break
+            received = [_event(row) for row in self.db.execute(sql, (*args, limit))]
+            found = {event["trace_id"]: [] for event in received}
+            for row in self.db.execute(f"SELECT {EVENT} FROM trace_events WHERE trace_id IN ({', '.join('?' * len(found))})"
+                                       " ORDER BY id", (*found,)):
+                found[row[1]].append(_event(row))
         rows = []
-        for event, events in selected:
+        for event in received:
+            events = found[event["trace_id"]]
             walls = [_parse(e['t_wall']) for e in events]
             text = event["attrs"]["text"]
             finished = next((e for e in reversed(events) if e["kind"] == "model.finished"), None)

@@ -2,6 +2,7 @@ import datetime
 import json
 import re
 
+from api.views import _query_date
 from infra.store import checkpoint
 from infra.localtime import wall
 
@@ -15,8 +16,11 @@ def _episode_json(episode):
 
 
 class EpisodesMixin:
-    def _episodes_day(self, day):
-        date = datetime.date.fromisoformat(day)
+    def _day_get(self):
+        day = self.arg("date", datetime.date.today().isoformat())
+        date = _query_date(day)
+        if date is None:
+            return self.json(400, {"error": "invalid_date"})
         shown = self.server.character_agent.episode_shown
         self.json(200, {"date": day, "episodes": [_episode_json(e) for e in self.server.episodes.day(date) if shown(e)]})
 

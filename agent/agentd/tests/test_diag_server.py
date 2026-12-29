@@ -1,4 +1,4 @@
-"""/diag/state gives the user's texts only when asked to, and its stream sends what changed."""
+"""/diag/state gives only the length and head of the user's texts, and its stream sends what changed."""
 import json
 from pathlib import Path
 import sys
@@ -42,7 +42,7 @@ class DiagStateTest(TraceServerCase):
         self.assertEqual(status, 200)
         return body
 
-    def test_texts_show_only_length_and_head_unless_asked(self):
+    def test_texts_show_only_length_and_head(self):
         self.server.share_screen_text = True  # Text diagnostics require permitted capture.
         self.use_attention()
         now = time.time()
@@ -52,7 +52,6 @@ class DiagStateTest(TraceServerCase):
         plain = json.dumps(self.state(), ensure_ascii=False)
         self.assertNotIn(TITLE, plain)
         self.assertEqual(self.state()["context"]["window"]["title"], {"len": len(TITLE), "head": TITLE[:8]})
-        self.assertIn(TITLE, json.dumps(self.state("?with_text=1")["context"], ensure_ascii=False))
 
     def test_her_mood_its_last_changes_and_what_did_not_show_for_a_week(self):
         server, now = self.server, time.time()

@@ -40,7 +40,7 @@ export interface Episode {
   description?: string;
 }
 
-/** Foreground time per app (attention summary by=app); sums to ≤ active_s. */
+/** Foreground time per app (attention summary); sums to ≤ active_s. */
 export interface AppTime {
   app: string;
   seconds: number;
