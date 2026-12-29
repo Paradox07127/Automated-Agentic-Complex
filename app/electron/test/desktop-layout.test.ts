@@ -2,14 +2,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DesktopFollow, type FollowPanel, type OffsetStore } from '../src/common/desktop-follow.ts';
-import { type AnchorPayload, anchorPayload, cardIn, fallbackInsets, inside, inset, overlaps,
+import { type AnchorPayload, anchorPayload, cardIn, type CardInsets, fallbackInsets, inside, inset, insetsOf, overlaps,
   type PanelKind, type PanelRequest, place, placementToCss, type SideMemory, type UserOffset } from '../src/common/desktop-layout.ts';
 import type { Rect, ScreenInfo } from '../src/common/placement.ts';
 
 /** A 1512 × 982 main display with a 25 pt menu bar. */
 const main: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1512, h: 982 }, visibleFrame: { x: 0, y: 0, w: 1512, h: 957 } };
 const request = (kind: PanelKind, w: number, h: number, cardInsets = fallbackInsets(kind)): PanelRequest =>
-  ({ kind, size: { w, h }, cardInsets, userOffset: null, pin: null, pixelsPerCss: 1 });
+  ({ kind, size: { w, h }, cardInsets, userOffset: null, pin: null, pixelsPerCss: 1, clicks: [], stays: null, side: null });
 const bubble = request('bubble', 380, 200, { left: 0, right: 0, top: 0, bottom: 0 });
 const r = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
 
@@ -112,6 +112,44 @@ test('the dock never covers her torso or face and stays on screen', () => {
   }
 });
 
+/** 1920 × 1080 with a 31 pt menu bar, the bubble's page with the talk window alone and with the card of a dropped file under it, and her
+ *  hover buttons: the sizes and boxes the pages report. */
+const wide: ScreenInfo = { id: 6, frame: r(0, 0, 1920, 1080), visibleFrame: r(0, 0, 1920, 1049) };
+const talkSize = { w: 452, h: 502 }, dropSize = { w: 452, h: 824 }, dockSize = { w: 288, h: 178 };
+const talkClicks = [insetsOf(r(52, 16, 384, 460), talkSize)];
+const dropClicks = [insetsOf(r(52, 16, 384, 460), dropSize), insetsOf(r(106, 498, 330, 116), dropSize)];
+const talkOnly = { ...request('bubble', talkSize.w, talkSize.h), clicks: talkClicks };
+const withDrop = { ...request('bubble', dropSize.w, dropSize.h), clicks: dropClicks };
+const buttons = request('dock', dockSize.w, dockSize.h);
+const standing = (x: number) => r(x - 150, 0, 300, 695), seated = (x: number) => r(x - 150, 30, 300, 475);
+
+/** The columns of her buttons that lie on something to click in the bubble. */
+function covering(p: ReturnType<typeof layout>, page: PanelRequest): Rect[] {
+  const { frame, side } = p.dock!, card = cardIn(buttons.cardInsets, frame), w = 256;
+  const columns = side === 'split' ? [{ ...card, w }, { ...card, x: card.x + card.w - w, w }] : [card];
+  return columns.filter((c) => page.clicks.some((k) => overlaps(c, cardIn(k, p.bubble!.frame))));
+}
+
+test('her hover buttons never lie on what the user can click beside her: they take her other side, and without room there they do not open', () => {
+  const at = (body: Rect, page: PanelRequest) => layout(body, [page, buttons], wide), alone = (body: Rect) => layout(body, [buttons], wide).dock;
+  // By the screen's right edge the buttons have only her left, where the talk window and the card are.
+  assert.equal(alone(standing(1554))?.side, 'left');
+  const stood = at(standing(1554), withDrop);
+  assert.equal(stood.dock, undefined, `on the card: ${JSON.stringify(stood)}`);
+  assert.deepEqual(stood.bubble, layout(standing(1554), [withDrop], wide).bubble, 'the bubble is not lifted for buttons that do not open');
+  const sat = at(seated(1584), withDrop);
+  assert.deepEqual([sat.dock, covering(sat, withDrop)], [alone(seated(1584)), []]);
+  // The talk window alone goes up over the buttons.
+  for (const body of [standing(1554), seated(1584)]) {
+    const p = at(body, talkOnly);
+    assert.deepEqual([p.dock, covering(p, talkOnly)], [alone(body), []]);
+  }
+  // In the middle of the screen they flank her; beside the card they are all on the other side.
+  assert.equal(alone(standing(960))?.side, 'split');
+  const middle = at(standing(960), withDrop);
+  assert.deepEqual([middle.bubble?.side, middle.dock?.side, covering(middle, withDrop)], ['right', 'left', []]);
+});
+
 class Panel implements FollowPanel {
   isShown = true;
   isFrozen = false;
@@ -119,11 +157,13 @@ class Panel implements FollowPanel {
   isDragging = false;
   contentSize: { w: number; h: number } | null;
   cardInsets = null;
+  clicks: CardInsets[] = [];
   moves: { frame: Rect; animated: boolean }[] = [];
   anchors: AnchorPayload[] = [];
   tookKey = 0;
   released = 0;
   constructor(size: { w: number; h: number }) { this.contentSize = size; }
+  get frame() { return this.moves.at(-1)?.frame ?? null; }
   move(frame: Rect, animated: boolean) { this.moves.push({ frame, animated }); }
   pushAnchor(anchor: AnchorPayload) { this.anchors.push(anchor); }
   takeKey() { this.tookKey += 1; }
@@ -201,6 +241,51 @@ test('the bubble goes at her frame rate while she is dragged, walks or her camer
   assert.equal(run(1, () => at, { moving: true }), 0, 'held still under the pointer');
   panel.isFrozen = panel.isShown = false;
   assert.equal(run(1, () => at, { moving: true }), 0, 'no panel shows');
+});
+
+test('her hover buttons have no room while the bubble they would lie on is held still, nor on a card that comes while they are', () => {
+  const b = new Panel(talkSize), d = new Panel(dockSize);
+  const f = new DesktopFollow({ bubble: b, dock: d }, () => {}, () => {}, () => {}, memoryStore(), () => 1);
+  let now = 0;
+  const run = (body: Rect) => {
+    for (const end = now + 1; now < end; now += 1 / 30) f.tick({ ...sample(body, now), screens: [wide] }, { x: 0, y: 0 });
+    return f.dockHasRoom();
+  };
+  d.isShown = false;
+  b.clicks = talkClicks;
+  assert.equal(run(seated(1584)), true);
+  // The user types in the talk window: it does not go up.
+  b.isKey = true;
+  assert.equal(run(seated(1584)), false);
+  b.isKey = false;
+  assert.equal(run(seated(1584)), true);
+
+  d.isShown = true;
+  assert.equal(run(standing(960)), true);
+  assert.equal(f.placedCard('dock')?.side, 'split');
+  d.isFrozen = true;
+  b.contentSize = dropSize;
+  b.clicks = dropClicks;
+  assert.equal(run(standing(960)), false);
+  d.isFrozen = false;
+  d.isShown = false;
+  assert.equal(run(standing(960)), true, 'they open again on her other side');
+  // Held to talk, only that row is left, low enough for both sides: it stays under the pointer.
+  const body = r(810, 0, 300, 600);
+  d.isShown = true;
+  run(body);
+  assert.equal(f.placedCard('dock')?.side, 'right');
+  d.contentSize = { w: 288, h: 78 };
+  d.isFrozen = true;
+  run(body);
+  assert.equal(f.placedCard('dock')?.side, 'right');
+  d.contentSize = dockSize;
+  d.isFrozen = false;
+  run(body);
+  d.isShown = false;
+  // Their page is gone after a while unused; the size it had still counts.
+  d.contentSize = null;
+  assert.equal(run(standing(1554)), false);
 });
 
 test('while she walks the bubble comes along; the buttons wait until she has stopped', () => {

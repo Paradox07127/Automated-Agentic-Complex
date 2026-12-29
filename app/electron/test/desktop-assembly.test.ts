@@ -358,6 +358,32 @@ test('her buttons close as the card table opens, stay away while it is up and op
   h.done();
 });
 
+test('with a card on her only free side her buttons close and stay away, and open again as it goes', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  let now = 0;
+  const h = setup({ body: () => ({ x: 1260, y: 0, w: 200, h: 650 }), hover: () => ({ present: true, within: () => true }) });
+  t.mock.method(performance, 'now', () => now);
+  const shown = () => {
+    for (let i = 0; i < 60; i++) {
+      now += 34;
+      t.mock.timers.tick(34);
+    }
+    return h.desktop.dockShown;
+  };
+  h.desktop.start();
+  h.desktop.notice('开始');
+  assert.equal(shown(), true);
+  h.call('/dock', 'window.setContentSize', [{ width: 288, height: 178 }]);
+  h.call('/dock', 'window.setInteractiveRegions', [[{ x: 16, y: 16, width: 256, height: 146 }]]);
+  assert.equal(shown(), true);
+  h.call('/bubble', 'window.setContentSize', [{ width: 452, height: 824 }]);
+  h.call('/bubble', 'window.setInteractiveRegions', [[{ x: 52, y: 16, width: 384, height: 460 }, { x: 106, y: 498, width: 330, height: 116 }]]);
+  assert.equal(shown(), false);
+  h.call('/bubble', 'window.setInteractiveRegions', [[]]);
+  assert.equal(shown(), true);
+  h.done();
+});
+
 test('her buttons close as she walks off and stay closed when she stops under a pointer that has not moved', (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   let now = 0, moving = false;

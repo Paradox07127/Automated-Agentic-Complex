@@ -56,6 +56,10 @@ export function userOffset(f: Rect, k: Rect, head: Rect): UserOffset {
 export interface PanelRequest {
   kind: PanelKind; size: { w: number; h: number }; cardInsets: CardInsets; statusItem?: Rect | null;
   userOffset: UserOffset | null; /** The top-left corner. */ pin: Point | null; pixelsPerCss: number;
+  /** What the user can click in it. */
+  clicks: readonly CardInsets[];
+  /** While the pointer or the keyboard holds it: where it stays, unless its size changed, and its side. */
+  stays: Rect | null; side: PanelSide | null;
 }
 
 /** The side the bubble and chip share, and since when neither is shown. */
@@ -162,6 +166,7 @@ export function wheelFrame(at: Point, size: number, screens: ScreenInfo[], unit:
   return { x: clamp(at.x - size / 2, v.x, maxX(v) - size), y: clamp(at.y - size / 2, v.y, maxY(v) - size), w: size, h: size };
 }
 
+/** No placement for a requested dock: it would lie on what the user can click in the bubble. */
 export function place(input: LayoutInput): { placements: Partial<Record<PanelKind, PanelPlacement>>; memory: SideMemory | null } {
   const { requests, now } = input;
   const screen = layoutScreen(input);
@@ -177,7 +182,7 @@ export function place(input: LayoutInput): { placements: Partial<Record<PanelKin
     const request = requests.find((r) => r.kind === kind);
     if (!request) continue;
     pass.out[kind] = pass.place(request);
-    if (kind === 'dock') pass.liftBubble();
+    if (kind === 'dock') pass.clearBubble(request);
   }
   return { placements: pass.out, memory: pass.memory };
 }
@@ -318,13 +323,31 @@ class Pass {
   overDock(r: PanelRequest, f: Rect, side: PanelSide): Rect {
     const d = this.out.dock, dr = this.request('dock');
     if (!d || !dr || d.docked !== null || (side !== 'left' && side !== 'right') || (d.side !== side && d.side !== 'split')) return f;
-    let dock = cardIn(dr.cardInsets, d.frame);
-    if (d.side === 'split') {
-      const w = dr.size.w - dr.cardInsets.left - dr.cardInsets.right;
-      dock = side === 'left' ? { ...dock, w } : { ...dock, x: maxX(dock) - w, w };
-    }
+    const dock = cardIn(dr.cardInsets, this.columns(dr, d).find((c) => c.side === side)!.frame);
     if (!overlaps(cardIn(r.cardInsets, f), dock)) return f;
     return { ...f, y: Math.min(maxY(dock) + GAP * this.u - r.cardInsets.bottom, maxY(this.v) - f.h) };
+  }
+
+  /** The page's frame at each of the dock's columns. */
+  private columns(r: PanelRequest, { side, frame }: PanelPlacement): { side: PanelSide; frame: Rect }[] {
+    const { w } = r.size;
+    return side === 'split' ? [{ side: 'left', frame: { ...frame, w } }, { side: 'right', frame: { ...frame, x: maxX(frame) - w, w } }] : [{ side, frame }];
+  }
+
+  /** The bubble goes up over the dock `r`; where that is not enough, the dock takes the column clear of it, or none. Held, it stays on
+   *  its side when fewer rows would clear both: a pressed row that changes columns loses its release. */
+  clearBubble(r: PanelRequest): void {
+    const b = this.request('bubble'), by = this.out.bubble, dock = this.out.dock!;
+    if (!b || !by || dock.docked !== null) return;
+    const columns = this.columns(r, dock), on = columns.find((c) => c.side === r.side);
+    if (on) this.out.dock = this.placed(on.frame, on.side, r);
+    this.liftBubble();
+    const clears = (c: { frame: Rect }, bubble: Rect) => !b.clicks.some((k) => overlaps(cardIn(k, bubble), cardIn(r.cardInsets, c.frame)));
+    if ((on ? [on] : columns).every((c) => clears(c, b.stays ?? this.out.bubble!.frame))) return;
+    this.out.bubble = by;
+    const free = columns.find((c) => clears(c, b.stays ?? by.frame));
+    if (free) this.out.dock = this.placed(free.frame, free.side, r);
+    else delete this.out.dock;
   }
 
   liftBubble(): void {

@@ -89,7 +89,7 @@ export class DesktopPanel implements FollowPanel {
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private commandRequested = false;
   private keyOnShow = false;
-  private frame: Rect | null = null;
+  frame: Rect | null = null;
   private drag: { pointer: Point; from: Rect } | null = null;
   private press: { x: number; y: number; pointer: Point } | null = null;
   private replaying = false;
@@ -127,6 +127,11 @@ export class DesktopPanel implements FollowPanel {
     const size = this.preferredSize, first = this.glass[0];
     if (!size || !first) return null;
     return insetsOf(this.glass.slice(1).reduce(boxUnion, first), size);
+  }
+
+  get clicks(): CardInsets[] {
+    const size = this.preferredSize;
+    return size ? this.regions.map((r) => insetsOf({ x: r.x, y: r.y, w: r.width, h: r.height }, size)) : [];
   }
 
   start(): void {

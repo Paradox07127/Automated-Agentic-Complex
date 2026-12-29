@@ -645,7 +645,7 @@ export class DesktopAssembly {
     const blocked = !h.present || !this.hoverHints || this.o.clickThroughAll() || this.o.performing() || this.o.tableOpen() || s.dragging || s.moving || this.follow.wheelOpen;
     const was = dockOpen(this.dock);
     this.dock = dockStep(this.dock, { p, enter: h.within(ENTER_GROW * unit), keep: h.within(KEEP_GROW * unit), body: s.body,
-      dock: placed?.card ?? null, blocked, held: this.talking, unit }, performance.now() / 1000);
+      dock: placed?.card ?? null, blocked: blocked || (!this.talking && !this.follow.dockHasRoom()), held: this.talking, unit }, performance.now() / 1000);
     if (!was && dockOpen(this.dock)) this.panels.dock.start();
     const view = this.dockView(s.body);
     if (JSON.stringify(view) !== this.dockSent) this.pushState(view);

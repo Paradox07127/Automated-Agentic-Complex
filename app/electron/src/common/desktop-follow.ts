@@ -19,6 +19,10 @@ export interface FollowPanel {
   readonly isDragging: boolean;
   readonly contentSize: { w: number; h: number } | null;
   readonly cardInsets: CardInsets | null;
+  /** What the user can click in it, as insets. */
+  readonly clicks: readonly CardInsets[];
+  /** Where it is now, on its way too. */
+  readonly frame: Rect | null;
   move(frame: Rect, animated: boolean): void;
   pushAnchor(anchor: AnchorPayload): void;
   takeKey(): void;
@@ -62,9 +66,11 @@ const sameAnchor = (a: AnchorPayload | undefined, b: AnchorPayload) => !!a && JS
 const samePoint = (a: Point | null | undefined, b: Point | null | undefined) => a === b || (!!a && !!b && a.x === b.x && a.y === b.y);
 const sameScreens = (a: readonly ScreenInfo[], b: readonly ScreenInfo[]) =>
   sameList(a, b, (x, y) => x.id === y.id && sameRect(x.frame, y.frame) && sameRect(x.visibleFrame, y.visibleFrame));
+const sameInsets = (a: CardInsets, b: CardInsets) => a.left === b.left && a.right === b.right && a.top === b.top && a.bottom === b.bottom;
+const scaled = (i: CardInsets, r: number): CardInsets => ({ left: i.left * r, right: i.right * r, top: i.top * r, bottom: i.bottom * r });
 const sameRequest = (a: PanelRequest, b: PanelRequest) => a.kind === b.kind && a.size.w === b.size.w && a.size.h === b.size.h
-  && a.cardInsets.left === b.cardInsets.left && a.cardInsets.right === b.cardInsets.right && a.cardInsets.top === b.cardInsets.top
-  && a.cardInsets.bottom === b.cardInsets.bottom && sameRect(a.statusItem ?? null, b.statusItem ?? null)
+  && sameInsets(a.cardInsets, b.cardInsets) && sameList(a.clicks, b.clicks, sameInsets) && sameRect(a.stays, b.stays) && a.side === b.side
+  && sameRect(a.statusItem ?? null, b.statusItem ?? null)
   && (a.userOffset === b.userOffset || (!!a.userOffset && !!b.userOffset && a.userOffset.side === b.userOffset.side
     && a.userOffset.gap === b.userOffset.gap && a.userOffset.along === b.userOffset.along))
   && samePoint(a.pin, b.pin) && a.pixelsPerCss === b.pixelsPerCss;
@@ -147,6 +153,8 @@ export class DesktopFollow {
   private made: Partial<Record<PanelKind, { from: unknown[]; screens: ScreenInfo[]; anchor: AnchorPayload }>> = {};
   private live: Rect | null = null;
   private going = false;
+  /** The size her hover buttons had last: their page goes while they are closed. */
+  private dockSize: { w: number; h: number } | null = null;
   /** The chip page draws nothing without room, so its panel hides; it stays in the layout, which tells it of room again. */
   private chipWaits = false;
   /** Her gesture for the bubble; `side` is null until she got it. */
@@ -270,7 +278,7 @@ export class DesktopFollow {
       this.loggedPhase = phase;
       this.log(`desk: anchor ${phase}`);
     }
-    const frozen = KINDS.some((k) => this.panels[k]?.isShown && (this.panels[k]!.isFrozen || this.panels[k]!.isKey));
+    const { frozen } = this;
     const old = this.consoleOldSize;
     if (this.consoleOpen && old && console?.isShown) {
       const from = this.consoleWaitFrom ?? now, size = console.contentSize;
@@ -356,10 +364,7 @@ export class DesktopFollow {
       reserved: this.reserved, body: this.followed, head: this.followed && this.head(this.followed), screen: snapshot.screen?.id ?? null,
       lastScreen: snapshot.lastScreen?.id ?? null, screens, docked, mouse, now, scale: this.scale, bust: this.bust, memory: this.memory,
       face: this.face, holdSides: this.face !== null && input.moving, pixelsPerDip: this.pixelsPerDip,
-      requests: laid.map((kind) => ({ kind, size: this.size(kind), cardInsets: this.insets(kind),
-        pixelsPerCss: this.ratios[kind]!,
-        userOffset: this.offsets.get(kind), pin: kind === 'cmd' && this.wheel ? { x: this.wheel.x, y: maxY(this.wheel) } : this.pins[kind]?.topLeft ?? null,
-        ...(kind === 'console' ? { statusItem: this.statusItem } : {}) })),
+      requests: laid.map((kind) => this.request(kind)),
     };
     this.lastInput = layout;
     const dockEnded = this.chipWaits && this.anchors.chip!.docked !== 'noroom';
@@ -499,6 +504,16 @@ export class DesktopFollow {
     this.onPresent(p.token, p.side, false);
   }
 
+  /** Whether her hover buttons have a place, one they can go to now, off what the user can click in the bubble. */
+  dockHasRoom(): boolean {
+    const input = this.lastInput, { dock, bubble } = this.panels;
+    if (dock?.contentSize) this.dockSize = this.size('dock');
+    if (!input || !this.dockSize || !bubble?.isShown) return true;
+    const requests = [...input.requests.filter((r) => r.kind !== 'dock'), { ...this.request('dock'), size: this.dockSize }];
+    const to = place({ ...input, requests }).placements.dock, side = this.sides.dock;
+    return !!to && !(this.frozen && side && side !== to.side);
+  }
+
   placedCard(kind: PanelKind): { card: Rect; side: PanelSide } | null {
     const f = this.applied[kind], side = this.sides[kind];
     return f && side ? { card: cardIn(this.insets(kind), f), side } : null;
@@ -520,9 +535,22 @@ export class DesktopFollow {
 
   private head(box: Rect): Rect { return { x: midX(box) + this.headDX, y: maxY(box), w: 0, h: 0 }; }
 
+  private get frozen(): boolean {
+    return KINDS.some((k) => this.panels[k]?.isShown && (this.panels[k]!.isFrozen || this.panels[k]!.isKey));
+  }
+
+  private request(kind: PanelKind): PanelRequest {
+    const panel = this.panels[kind], size = this.size(kind), ratio = this.ratios[kind] ?? 1, at = panel?.frame;
+    const held = !!panel && (panel.isFrozen || panel.isKey);
+    const stays = held && at && Math.abs(at.w - size.w) < SIZE_STEP * ratio && Math.abs(at.h - size.h) < SIZE_STEP * ratio ? at : null;
+    return { kind, size, cardInsets: this.insets(kind), clicks: (panel?.clicks ?? []).map((i) => scaled(i, ratio)), stays,
+      side: (held && this.sides[kind]) || null, pixelsPerCss: ratio,
+      userOffset: this.offsets.get(kind), pin: kind === 'cmd' && this.wheel ? { x: this.wheel.x, y: maxY(this.wheel) } : this.pins[kind]?.topLeft ?? null,
+      ...(kind === 'console' ? { statusItem: this.statusItem } : {}) };
+  }
+
   private insets(kind: PanelKind): CardInsets {
-    const i = this.panels[kind]?.cardInsets ?? fallbackInsets(kind), r = this.ratios[kind] ?? 1;
-    return { left: i.left * r, right: i.right * r, top: i.top * r, bottom: i.bottom * r };
+    return scaled(this.panels[kind]?.cardInsets ?? fallbackInsets(kind), this.ratios[kind] ?? 1);
   }
 
   private size(kind: PanelKind): { w: number; h: number } {

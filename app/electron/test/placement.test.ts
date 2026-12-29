@@ -261,7 +261,7 @@ test('in the half-body view the bubble and the buttons stand by her head, whatev
   const beside = (kind: 'bubble' | 'dock', width: number, reach: number) => {
     const at: number[] = [];
     const follow = new DesktopFollow({ [kind]: { isShown: true, isFrozen: false, isKey: false, isDragging: false, contentSize: { w: width, h: 200 },
-      cardInsets: { left: 0, right: 0, top: 0, bottom: 0 }, move: (f: { x: number }) => { at.push(f.x); }, pushAnchor() {}, takeKey() {}, releaseKey() {} } },
+      cardInsets: { left: 0, right: 0, top: 0, bottom: 0 }, clicks: [], frame: null, move: (f: { x: number }) => { at.push(f.x); }, pushAnchor() {}, takeKey() {}, releaseKey() {} } },
     () => {}, () => {}, () => {}, { get: () => null, set() {}, clear() {} }, () => 1);
     for (let i = 0; i < 60; i++) {
       // Her head comes up into the view, whose first reports have no share for her face.

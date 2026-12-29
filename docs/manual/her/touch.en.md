@@ -16,7 +16,7 @@ When you click the Operator or pat her head, she moves and also says something.
 | Double-click | Opens your [Chat](app:chat) with her |
 | Hold her cheek and drag | Pinches her cheek. Needs **Cheek Pinch Interaction** turned on first |
 | Right-click | Opens the [Quick Wheel](wheel.en.md) |
-| Rest the mouse on her | Buttons such as **Say something to the Operator** appear beside her |
+| Rest the mouse on her | Buttons such as **Say something to the Operator** appear beside her, unless they would cover the chat panel or a card there |
 
 The exact motions and lines come from the Operator Pack. Some Operators have many reactions, some have few.
 
@@ -46,4 +46,4 @@ All in [Settings › Operator](app:settings/behavior/beh.touch), except Shortcut
 
 **Nothing happens when I click her**: Look for a small down arrow to the right of the app icon in the menu bar (on Windows, at the bottom right of the taskbar). If it is there, [click-through](click-through.en.md) is on. Press {key:hk_pass} to turn it off.
 
-**No buttons appear when I rest the mouse on her**: They do not appear while she walks; wait until she stops. If they still do not appear, check whether **Shortcut Hints on Hover** is on.
+**No buttons appear when I rest the mouse on her**: They do not appear while she walks; wait until she stops. They also stay away when a [chat panel or card](bubble.en.md) beside her leaves no room for them on either side: close it, or drag her away from the edge of the screen. If they still do not appear, check whether **Shortcut Hints on Hover** is on.
