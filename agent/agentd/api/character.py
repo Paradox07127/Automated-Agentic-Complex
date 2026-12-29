@@ -144,6 +144,7 @@ class CharacterMixin:
             return self.json(400, {"error": "invalid_receipt"})
         applied, why = self.server.spatial.receipt(body)
         if applied:
+            self.server.presence_feed.poke()
             from daemon.tracing import trace_error
             with self.server._write_lock:
                 link = self.server.spatial.trace_link(body["behavior_id"], self.server._trace_epoch())

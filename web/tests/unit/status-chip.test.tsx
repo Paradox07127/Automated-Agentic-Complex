@@ -57,22 +57,109 @@ it('opens what waits: a folded approval in her bubble, else a question, a sessio
   expect(action).toHaveBeenCalledOnce();
 });
 
-it('shows while she records and while she watches the desktop', async () => {
+it('shows while she records', async () => {
   const h = mount();
-  await h.push.presence({ observation: { active: true } });
+  await h.push.presence({});
   await h.push.cards({ id: 'voice-hint', kind: 'notice', variant: 'voice', at: 1, phase: 'listening', title: '正在录音' });
   screen.getByRole('img', { name: '录音中' });
-  screen.getByRole('img', { name: '观察桌面' });
 });
 
-it('leaves what she does and her other states to her face, whose tip tells them all', async () => {
+type Role = NonNullable<DesktopPresence['role']>;
+const role = (extra: Partial<Role> = {}): Role =>
+  ({ state: 'idle', tool: null, run_id: extra.state ? 'r1' : null, since: null, background: [], failed: [], body: { activity: null, mood: null }, ...extra });
+const body = (activity: Role['body']['activity'], run = 'idle', tool: Role['tool'] = null): DesktopPresence =>
+  ({ role: role({ state: run, tool, run_id: run === 'idle' ? null : 'r1', body: { activity, mood: null } }) });
+/** The names of the marks under her face, top down. */
+const marks = () => [...document.querySelectorAll('[data-item]:not([data-item="mood"]) > [aria-label]')].map((el) => el.getAttribute('aria-label'));
+const tipOf = (item: string) => {
+  fireEvent.mouseEnter(document.querySelector(`[data-item="${item}"]`)!);
+  return Array.from(screen.getByRole('tooltip').children, (line) => line.textContent);
+};
+
+it('gives each tool, feature and act of hers a mark of its own', async () => {
+  const h = mount();
+  const shapes = new Map<string, string>();
+  const tools = ['command', 'read', 'write', 'search', 'web', 'recall', 'control', 'guide', 'move', 'outfit', 'remember', 'schedule', 'dispatch', 'manual', 'settings', 'mcp', 'other'] as const;
+  const cases: DesktopPresence[] = [
+    body(null, 'thinking'), body(null, 'compacting'), ...tools.map((tool) => body(null, 'running_tool', tool)),
+    ...(['cards', 'tea', 'read', 'sit', 'short_walk', 'accompany'] as const).map((activity) => body(activity)),
+    ...(['motion', 'capture', 'check', 'thought', 'brief', 'memory', 'screen_log', 'habits'] as const).map((task) => ({ role: role(), tasks: [task] })),
+    { role: role({ background: [{ run_id: 'b', title: '查资料', tool: null }] }) },
+    { role: role(), agents: [{ agent: 'claude', sessions: 1, titles: [] }] }, { role: role(), agents: [{ agent: 'codex', sessions: 1, titles: [] }] },
+    // Last: a glance stays for a moment.
+    body('observe'),
+  ];
+  for (const presence of cases) {
+    await h.push.presence({ agents: [], tasks: [], ...presence });
+    const [mark, ...more] = marks();
+    expect([mark, more]).toEqual([expect.any(String), []]);
+    expect(mark).not.toMatch(/presence|undefined/);
+    shapes.set(mark!, document.querySelector('[data-item]:not([data-item="mood"]) svg')!.innerHTML);
+  }
+  expect([shapes.size, new Set(shapes.values()).size]).toEqual([cases.length, cases.length]);
+});
+
+it('of all that goes on shows what matters most to the user first, and folds the rest into the last mark', async () => {
   const h = mount();
   const t = Date.now() / 1000;
-  await h.push.presence({ sampled_at: t, role: { state: 'running_tool', tool: 'read', run_id: 'r1', since: t, background: [{ run_id: 'b', title: null }], failed: [], body: { activity: null, mood: null } },
+  const busy: DesktopPresence = {
+    sampled_at: t, role: role({ state: 'running_tool', tool: 'web', background: [{ run_id: 'b', title: '写周报', tool: 'write' }], body: { activity: 'sit', mood: null } }),
+    agents: [{ agent: 'claude', sessions: 2, titles: ['修登录'] }, { agent: 'codex', sessions: 1, titles: [] }], tasks: ['memory', 'motion'], focus: { until: t + 90 },
+  };
+  await h.push.presence(busy);
+  expect(marks()).toEqual(['上网查资料中', '后台任务 1 个', 'Claude Code 工作中 │ 会话 2 个']);
+  screen.getByText('+4');
+  expect(tipOf('agent:claude')).toEqual(['Claude Code 工作中 │ 会话 2 个', '修登录', 'Codex 工作中 │ 会话 1 个', '生成动作中', '专注 剩余 2 分钟', '整理记忆中']);
+  // What waits for the user keeps its place, and the column its height.
+  await h.push.state(state({ waiting: 1, unread: { count: 1, text: '在吗' } }));
+  await h.push.presence({ ...busy, pending: pendingOf({ reminders: [{ id: 'r', at: 1, state: 'due' }] }) });
+  expect(marks()).toEqual(['上网查资料中', '后台任务 1 个', '待处理 1 项', '提醒 1 条', '未读 1 条']);
+  await h.push.state(state({ downloads: 2 }));
+  await h.push.presence({ role: role({ body: { activity: 'accompany', mood: null } }), agents: [{ agent: 'codex', sessions: 1, titles: [] }], tasks: [], focus: null, pending: pendingOf({}) });
+  expect(marks()).toEqual(['Codex 工作中 │ 会话 1 个', '下载中 2 项']);
+});
+
+it('tells that she speaks while her voice plays, but for her work', async () => {
+  const h = mount();
+  await h.push.state(state({ playback: { u1: 'playing' } }));
+  await h.push.presence(body('sit'));
+  expect(marks()).toEqual(['说话中']);
+  await h.push.presence(body('sit', 'running_tool', 'read'));
+  expect(marks()).toEqual(['读取文件中']);
+});
+
+it('wears the thinking and the busy face over her mood while she works', async () => {
+  const h = mount();
+  for (const [presence, face] of [
+    [body(null, 'thinking'), '思考中'], [body(null, 'running_tool', 'read'), '在处理任务：读取文件中'],
+    [{ role: role({ state: 'background', background: [{ run_id: 'b', title: null, tool: null }] }) }, '在处理任务：后台执行中'], [body('tea'), '平静'], [body('sleep'), '睡眠中'],
+  ] as const) {
+    await h.push.presence(presence);
+    expect(tipOf('mood')[0]).toBe(face);
+  }
+});
+
+it('keeps the eye for a moment after a short glance, but not over work that starts', async () => {
+  vi.useFakeTimers();
+  const h = mount();
+  await h.push.presence(body('observe'));
+  await h.push.presence(body(null));
+  expect(marks()).toEqual(['观察屏幕']);
+  await h.push.presence(body(null, 'thinking'));
+  expect(marks()).toEqual(['思考中']);
+  await h.push.presence(body(null));
+  await act(async () => vi.advanceTimersByTime(2000));
+  expect(marks()).toEqual([]);
+});
+
+it('tells in the tip of her face her states that hold no icon', async () => {
+  const h = mount();
+  const t = Date.now() / 1000;
+  await h.push.presence({ sampled_at: t, role: { state: 'running_tool', tool: 'read', run_id: 'r1', since: t, background: [{ run_id: 'b', title: null, tool: null }], failed: [], body: { activity: null, mood: null } },
     sessions: [{ id: 's1', status: 'done', own_app: false, updated_at: t }], focus: { until: t + 90 }, voice: { muted: true } });
   await h.push.state(state({ quiet: true, gpuLoad: 'background' }));
-  expect(screen.getAllByRole('img')).toHaveLength(1);
-  fireEvent.mouseEnter(screen.getByRole('img').closest('[data-item]')!);
+  expect(marks()).toEqual(['读取文件中', '后台任务 1 个', '专注 剩余 2 分钟']);
+  fireEvent.mouseEnter(document.querySelector('[data-item="mood"]')!);
   expect(Array.from(screen.getByRole('tooltip').children, (line) => line.textContent)).toEqual(
     ['在处理任务：读取文件中', '免打扰中', '已静音', '专注 剩余 2 分钟', '后台任务 1 个', '其他程序显卡占用较高，画面可能卡顿']);
 });
@@ -80,7 +167,7 @@ it('leaves what she does and her other states to her face, whose tip tells them 
 it('with 有事才显示 draws nothing until something needs the user, then only its mark', async () => {
   const h = mount();
   await h.push.state(state({ showPresence: 'auto' }));
-  await h.push.presence({ observation: { active: true } });
+  await h.push.presence(body('observe'));
   expect([screen.queryByRole('button'), screen.queryByRole('img')]).toEqual([null, null]);
   await h.push.state(state({ showPresence: 'auto', waiting: 1 }));
   screen.getByRole('button', { name: '待处理 1 项' });
@@ -89,10 +176,10 @@ it('with 有事才显示 draws nothing until something needs the user, then only
 
 it('keeps the marks, and only them, while her hover buttons are open', async () => {
   const h = mount();
-  await h.push.presence({ observation: { active: true } });
+  await h.push.presence(body('tea'));
   await h.push.state(state({ waiting: 1, dock: { open: true, side: 'right', compact: false } }));
   screen.getByRole('button', { name: '待处理 1 项' });
-  screen.getByRole('img', { name: '观察桌面' });
+  screen.getByRole('img', { name: '喝茶' });
   expect(screen.queryByRole('img', { name: '平静' })).toBeNull();
 });
 
@@ -111,7 +198,7 @@ it('names each of her moods by its own word and face', async () => {
   const faces = new Set<string>();
   for (const [mood, says] of [['low', '低落'], ['down', '有点低落'], ['normal', '平静'], ['pleased', '心情不错'], ['happy', '开心'],
     ['delighted', '很开心'], ['lively', '来劲'], ['lazy', '懒洋洋']] as const) {
-    await h.push.presence({ role: { state: 'idle', tool: null, run_id: null, since: null, background: [], failed: [], body: { activity: 'relax', mood } } });
+    await h.push.presence({ role: { state: 'idle', tool: null, run_id: null, since: null, background: [], failed: [], body: { activity: null, mood } } });
     faces.add(screen.getByRole('img', { name: says }).querySelector('svg')!.innerHTML);
   }
   expect(faces.size).toBe(8);
@@ -155,7 +242,7 @@ it('lights the eye for a moment when she reads the screen once', async () => {
   const h = mount();
   await h.push.presence({});
   await h.push.cards({ id: 'look-1', kind: 'notice', variant: 'look', at: 1, title: '看了一眼屏幕' } as never);
-  screen.getByRole('img', { name: '观察桌面' });
+  screen.getByRole('img', { name: '观察屏幕' });
 });
 
 it('shows while the screen is shared with her, and when that waits for the user', async () => {
@@ -219,7 +306,7 @@ describe('an error', () => {
 it('shows no mark while she dances, and what still waits after it', async () => {
   const h = mount();
   await h.push.state(state({ waiting: 1 }));
-  await h.push.presence({ observation: { active: true } });
+  await h.push.presence(body('tea'));
   await h.push.state(state({ waiting: 1, performing: true }));
   expect([screen.queryByRole('button'), screen.queryByRole('img')]).toEqual([null, null]);
   await h.push.state(state({ waiting: 1 }));

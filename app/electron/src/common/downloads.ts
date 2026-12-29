@@ -69,6 +69,11 @@ export class Downloads {
     this.drop(DOWNLOAD_ID.base);
   }
 
+  /** How many run, with those the user put away. */
+  get running(): number {
+    return [...this.items.values()].filter((k) => RUNNING.has(k.item.state)).length;
+  }
+
   close(): void {
     for (const [id, kept] of this.items) {
       if (RUNNING.has(kept.item.state)) kept.closed = true;

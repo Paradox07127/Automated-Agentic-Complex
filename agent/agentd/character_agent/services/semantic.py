@@ -213,6 +213,7 @@ class SemanticService:
             self.scheduler.release(purpose)
             if code in CAPS: paused()
             raise ValueError(code)
+        s.presence_feed.poke()
         ident = 'semantic-' + uuid.uuid4().hex
         session = None
         state, output, sdk_result, error_code = 'failed', '', {}, None
@@ -370,6 +371,7 @@ class SemanticService:
                         with self.lock: self.sessions.pop(ident, None)
                         if meter: meter.done(purpose)
                         self.scheduler.release(purpose)
+                        s.presence_feed.poke()
 
 
 class SemanticVision:

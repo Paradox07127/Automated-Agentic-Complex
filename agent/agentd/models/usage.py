@@ -235,6 +235,10 @@ class UsageMeter:
         with self.lock:
             self._running[call] -= 1
 
+    def running(self):
+        with self.lock:
+            return {call for call, count in self._running.items() if count > 0}
+
     def today(self):
         with self.lock:
             total, by_call, by_channel = self._total()

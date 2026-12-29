@@ -113,7 +113,7 @@ def _read_projection(store, character_id, cards, now):
     if not candidates:
         return None, deadline
     chosen = min(candidates, key=lambda r: (RANK.get(r['state'], 4), -r['since'], r['run_id']))
-    chosen['background'] = [{'run_id': r['run_id']} for r in candidates if r['state'] == 'background']
+    chosen['background'] = [{'run_id': r['run_id'], 'tool_name': r['tool_name']} for r in candidates if r['state'] == 'background']
     return chosen, deadline
 
 

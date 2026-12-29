@@ -7,7 +7,6 @@
     "sendFailed": "发送失败：{{reason}}"
   },
   "agentd": {
-    "unreachable": "无法连接后台服务",
     "kernelNotReady": "AI 引擎未就绪"
   },
   "bubble": {
@@ -72,16 +71,15 @@
     "waiting_other": "待处理 {{count}} 项",
     "reminders_other": "提醒 {{count}} 条",
     "unread_other": "未读 {{count}} 条",
-    "watching": "观察桌面",
     "focus": "专注 剩余 {{minutes}} 分钟",
     "background_other": "后台任务 {{count}} 个",
     "quiet": "免打扰中",
     "muted": "已静音",
     "loadBackground": "其他程序显卡占用较高，画面可能卡顿",
     "loadSettings": "当前画质超出显卡的处理能力，可在「设置 › 画面」调低",
-    "moodDoing": "{{mood}}：{{doing}}",
     "sessionFailed": "一个智能体会话出错了，点击查看",
-    "actionFailed": "操作失败：{{reason}}"
+    "actionFailed": "操作失败：{{reason}}",
+    "moodDoing": "{{mood}}：{{doing}}"
   },
   "dock": {
     "talkHold": "录音中…松开发送",
@@ -296,17 +294,36 @@
       "command": "执行命令中",
       "read": "读取文件中",
       "write": "编辑文件中",
-      "search": "检索资料中"
+      "search": "检索资料中",
+      "web": "上网查资料中",
+      "recall": "翻看记忆和资料中",
+      "look": "查看屏幕中",
+      "control": "操作电脑中",
+      "guide": "在屏幕上指给你看",
+      "move": "做动作中",
+      "outfit": "换装中",
+      "remember": "记下这件事",
+      "schedule": "安排提醒中",
+      "focus": "设置专注计时中",
+      "dispatch": "派发任务中",
+      "manual": "查阅使用说明中",
+      "settings": "调整设置中",
+      "mcp": "使用扩展工具中"
     },
-    "activity": {
-      "wait": "等待回应",
-      "sleep": "休息中",
-      "read": "阅读中",
-      "sit": "伴随待机",
-      "observe": "观察周围",
-      "walk": "短距移动",
-      "lean": "倚靠窗口边缘"
-    }
+    "task": {
+      "motion": "生成动作中",
+      "capture": "识别视频动作中",
+      "check": "检查操作是否安全",
+      "look": "识读屏幕中",
+      "memory": "整理记忆中",
+      "brief": "整理每日简报中",
+      "screen_log": "整理屏幕记录中",
+      "thought": "在想要对你说的话",
+      "habits": "寻找可以省事的重复操作"
+    },
+    "speaking": "说话中",
+    "agent_other": "{{agent}} 工作中 │ 会话 {{count}} 个",
+    "downloads_other": "下载中 {{count}} 项"
   },
   "quickInput": {
     "source": {

@@ -89,12 +89,14 @@ Ended = namedtuple("Ended", "off hidden")  # switch-offs and hides since launch;
 class Performer:
     def __init__(self, settings, publish, package, cache_dir, *, offer, trace=lambda kind, trace_id, **fields: None,
                  client=None, retarget=live_retarget, clock=time.monotonic, service_url=None, stage=lambda: None,
-                 installed=None, generation=None, titles=lambda: {}, off=set, durations=lambda: {}, tabled=lambda character: {}):
+                 installed=None, generation=None, titles=lambda: {}, off=set, durations=lambda: {}, tabled=lambda character: {},
+                 changed=lambda: None):
         """service_url: None when the service is off; installed: the motion.installed.Server that runs it, None for one that
         runs elsewhere; stage() None keeps her motions in place; titles(): the names the user
         gave her motions, by action id; off(): the ids of those the user switched off, which no marker of hers plays;
-        durations(): the seconds of those whose chain the user changed; tabled(id): CharacterLibrary.tabled_motions."""
-        self.titles, self.off, self.durations, self.tabled = titles, off, durations, tabled
+        durations(): the seconds of those whose chain the user changed; tabled(id): CharacterLibrary.tabled_motions;
+        changed(): generating() may have changed."""
+        self.titles, self.off, self.durations, self.tabled, self._changed = titles, off, durations, tabled, changed
         self.stage, self.generation = stage, generation
         self.settings, self.publish, self.package, self.cache_dir = settings, publish, package, cache_dir
         self.installed = installed
@@ -200,6 +202,7 @@ class Performer:
         if replaced is not None:
             self.trace("motion.fallback", replaced[2], attrs={"reason": "replaced"}, texts=replaced[4])
         if not busy:
+            self._changed()
             threading.Thread(target=self._work, name="motion", daemon=True).start()
 
     def gesture(self, parts, generation, trace_id, remember=True, asked=False):
@@ -336,6 +339,7 @@ class Performer:
             if self._busy or self._varying:
                 return
             self._varying = True
+        self._changed()
         threading.Thread(target=self._variant, args=(draft, generation, ended, owed), name="motion-variant", daemon=True).start()
 
     def _variant(self, draft, generation, ended, owed):
@@ -366,6 +370,7 @@ class Performer:
                 self._varying = False
                 if owed is not None and reason != "busy" and self._owed.get(owed) is draft:
                     del self._owed[owed]
+            self._changed()
 
     def _made(self, parts, retarget, model, generate, left):
         sent, seed, constraints = asked(parts), secrets.randbelow(2**31 - 1), None
@@ -445,7 +450,7 @@ class Performer:
 
     def generating(self):
         with self._lock:
-            return self._busy or self._varying
+            return self._busy or self._varying or self._requesting
 
     def _current(self):
         """The current character's Package, or None without one or when hers does not load."""
@@ -583,16 +588,18 @@ class Performer:
             self.trace("motion.fallback", request_trace(replaced[0]["request_id"]), attrs={"reason": "replaced"})
             self._answer(replaced[0], {"ok": False, "reason": "busy"})
         if not busy:
+            self._changed()
             threading.Thread(target=self._work_requests, name="motion-requests", daemon=True).start()
 
     def _work_requests(self):
         while True:
             with self._lock:
-                if not self._requests:
+                job = self._requests.pop(next(iter(self._requests))) if self._requests else None
+                if job is None:
                     self._requesting = False
                     self._service.notify_all()
-                    return
-                job = self._requests.pop(next(iter(self._requests)))
+            if job is None:
+                return self._changed()
             try:
                 self._generate(*job)
             except Exception:
@@ -617,7 +624,8 @@ class Performer:
                 if job is None:
                     self._busy = False
                     self._service.notify_all()
-                    return
+            if job is None:
+                return self._changed()
             try:
                 self._perform(*job)
             except Exception:

@@ -24,11 +24,11 @@ import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
 import { reasonOrOff } from './reason';
 import { MoodMark, moodWord } from './tags/MoodMark';
-import { ACTIVE, columnOf, count, doingOf, type PrimaryMark, uncarded } from './tags/presence';
+import { ACTIVE, columnOf, count, type Doing, doingOf, type PrimaryMark, toolWord, uncarded } from './tags/presence';
 import { taskLines, usePlans } from './tags/usePlans';
 import styles from './ChipRoot.module.css';
 
-/** A screen read lights the eye this long. */
+/** A screen read lights the eye this long, and a glance shows it at least so long. */
 const LOOK_MS = 2000;
 
 /** Up to the first 。！？!? or the line's end: the tip of 未读. */
@@ -45,6 +45,7 @@ const chipState = (s: DesktopState | null) =>
   s && {
     dockOpen: s.dock.open, hidden: s.hidden, gpuLoad: s.gpuLoad, live: s.live, unread: s.unread, bubbleOpacity: s.bubbleOpacity,
     quiet: s.quiet, waiting: s.waiting, performing: s.performing, showPresence: s.showPresence,
+    downloads: s.downloads ?? 0, speaking: Object.values(s.playback ?? {}).includes('playing'),
   };
 
 /** Her main line, as the bubble picks it; an error line counts once the bubble has put it away, and stays until it is seen or a later line of hers works. */
@@ -60,14 +61,24 @@ function useLine(still: boolean): Bar | null {
   return failed;
 }
 
+/** Moves a tip up as far as it would end below the panel, which draws nothing outside itself. */
+const keepIn = (tip: HTMLElement | null) => {
+  if (!tip) return;
+  tip.style.marginTop = '';
+  const over = tip.getBoundingClientRect().bottom - tip.closest('[data-surface-root]')!.getBoundingClientRect().bottom;
+  if (over > 0) tip.style.marginTop = `${-over}px`;
+};
+
 interface Item {
   key: string;
   shape: MarkShape;
   label: string;
-  tip: string;
+  /** A line each. */
+  tip: string[];
   cap?: string;
   count?: number;
   flash?: boolean;
+  work?: boolean;
   onClick?: () => void;
 }
 
@@ -89,6 +100,11 @@ export function ChipRoot() {
   const [cards, setCards] = useState<StackPayload['cards']>([]);
   const [listening, setListening] = useState(false);
   const [looked, setLooked] = useBrief<{ id: string; title: string }>(LOOK_MS);
+  const [glanced, setGlanced] = useBrief<true>(LOOK_MS);
+  const observing = presence?.role?.body.activity === 'observe';
+  useEffect(() => {
+    if (observing) setGlanced(true);
+  }, [observing]);
   const lookIds = useRef(new Set<string>());
   useEffect(
     () =>
@@ -116,7 +132,10 @@ export function ChipRoot() {
   const now = Date.now() + (presence?.sampled_at != null ? presence.sampled_at * 1000 - received : 0);
   const live = state?.live;
   const collaboration = live?.on && !state?.hidden ? (live.pending ? 'review' : 'active') : undefined;
-  const column = columnOf(presence, bar, now, { collaboration, seen, unread: state?.unread?.count ?? 0, waiting: state?.waiting ?? 0, asking, told, listening, looked: looked != null });
+  // 有事才显示 leaves out what asks nothing of the user: her face and what goes on, but for a screen read.
+  const auto = state?.showPresence === 'auto';
+  const column = columnOf(presence, bar, now, { collaboration, seen, unread: state?.unread?.count ?? 0, waiting: state?.waiting ?? 0, asking, told, listening,
+    eye: looked ? 'read' : glanced && 'glance', speaking: state?.speaking === true, downloads: state?.downloads ?? 0, auto });
   const rootRef = useRef<HTMLDivElement>(null);
   useRegions(rootRef);
   useMountedLog('chip');
@@ -156,17 +175,17 @@ export function ChipRoot() {
     switch (m.kind) {
       case 'offline':
         return {
-          key: m.kind, shape: 'plug', label: t('common:status.notConnected'), cap: t('chip.offlineCap'), tip: t(recovering ? 'common:status.backendRecovering' : 'chip.offlineTip'),
+          key: m.kind, shape: 'plug', label: t('common:status.notConnected'), cap: t('chip.offlineCap'), tip: [t(recovering ? 'common:status.backendRecovering' : 'chip.offlineTip')],
           ...(!recovering && { onClick: () => bridge.window.openMain(navRoute({ page: 'diag', item: 'agentd' })) }),
         };
       case 'waiting':
         // The collaboration's step first: it holds up the user's own work.
-        if (collaboration === 'review') return { key: m.kind, shape: 'waiting', label: liveTip, tip: liveTip, cap: t('live.review'), count: m.count, onClick: openPanel };
-        return { key: m.kind, shape: 'waiting', label: t('chip.waiting', { count: m.count }), tip: t('chip.waiting', { count: m.count }), count: m.count, onClick: openWaiting };
+        if (collaboration === 'review') return { key: m.kind, shape: 'waiting', label: liveTip, tip: [liveTip], cap: t('live.review'), count: m.count, onClick: openPanel };
+        return { key: m.kind, shape: 'waiting', label: t('chip.waiting', { count: m.count }), tip: [t('chip.waiting', { count: m.count })], count: m.count, onClick: openWaiting };
       case 'error': {
         const { why, to } = m.errors[0]!;
         return {
-          key: m.kind, shape: 'error', label: t('common:status.error'), tip: why, cap: t('common:status.error'),
+          key: m.kind, shape: 'error', label: t('common:status.error'), tip: [why], cap: t('common:status.error'),
           onClick: () => {
             setSeen((s) => new Set([...s, ...m.errors.map((e) => e.key)]));
             bridge.window.openMain(navRoute(to));
@@ -174,10 +193,10 @@ export function ChipRoot() {
         };
       }
       case 'reminder':
-        return { key: m.kind, shape: 'reminder', label: t('chip.reminders', { count: m.count }), tip: t('chip.reminders', { count: m.count }), count: m.count, onClick: () => openWork('reminders') };
+        return { key: m.kind, shape: 'reminder', label: t('chip.reminders', { count: m.count }), tip: [t('chip.reminders', { count: m.count })], count: m.count, onClick: () => openWork('reminders') };
       case 'unread':
         return {
-          key: m.kind, shape: 'unread', label: t('chip.unread', { count: m.count }), tip: state?.unread ? firstSentence(state.unread.text) : t('chip.unread', { count: m.count }),
+          key: m.kind, shape: 'unread', label: t('chip.unread', { count: m.count }), tip: [state?.unread ? firstSentence(state.unread.text) : t('chip.unread', { count: m.count })],
           count: m.count, onClick: () => void bridge.desktop.action('openUnread').catch(failNotice),
         };
     }
@@ -187,34 +206,46 @@ export function ChipRoot() {
       case 'collaboration': {
         const shape = !live?.receiving ? 'working' : live.phase === 'listening' ? 'listening'
           : live.phase === 'sharing' ? 'watching' : 'working';
-        return { key: kind, shape, label: liveTip, tip: liveTip, onClick: openPanel };
+        return { key: kind, shape, label: liveTip, tip: [liveTip], onClick: openPanel };
       }
       case 'listening':
-        return { key: kind, shape: 'listening', label: t('common:status.recording'), tip: t('common:status.recording') };
-      case 'watching':
-        return { key: kind, shape: 'watching', label: t('chip.watching'), tip: looked?.title ?? t('chip.watching'), flash: looked != null };
+        return { key: kind, shape: 'listening', label: t('common:status.recording'), tip: [t('common:status.recording')] };
     }
   };
 
   const tipSide = anchor.tipSide;
   const mirror = tipSide === 'left';
   const primaries = column.primary.map(primary);
-  // 有事才显示 leaves out what stands there with nothing to tell: her face, and the eye between two screen reads.
-  const auto = state?.showPresence === 'auto';
-  const signs = column.signs.filter((kind) => !auto || kind !== 'watching' || looked != null).map(sign);
   const mood = auto ? null : column.mood;
-  // A mark clicked away under the mouse gets no mouseleave: a key no longer drawn is no hover.
-  const drawn = [...(mood && !near ? ['mood'] : []), ...primaries.map((i) => i.key), ...signs.map((i) => i.key)];
-  const hovered = (mouse != null && drawn.includes(mouse) ? mouse : null) ?? pointer;
   const focusLeft = presence?.focus ? Math.ceil((presence.focus.until * 1000 - now) / 60_000) : 0;
   const role = presence?.role, background = role?.background ?? [];
   const agent = plugins.personal_agent;
   // Her own run's plan, else the first background task.
   const own = agent && role?.run_id && ACTIVE.has(role.state) ? plans[role.run_id] : undefined;
   const behind = agent && !own ? background[0] : undefined;
-  // Her face tells what she does, and her states that hold no icon.
+  const openTasks = own || behind ? () => bridge.window.openMain(navRoute({ page: 'tasks' })) : undefined;
+  const isLine = (line: string | false | null | undefined) => typeof line === 'string';
+  const going = (d: Doing): Item => {
+    const lines = d.key === 'run' && own ? taskLines(null, own)
+      : d.key === 'jobs' && agent ? background.map((b) => [...taskLines(b.title, plans[b.run_id]), b.tool && toolWord(b.tool)].filter(isLine).join(' │ ')).filter((line) => line !== '')
+      : d.more ?? [];
+    return {
+      key: d.key, shape: d.shape!, label: d.label, tip: [d.key === 'look' ? looked!.title : d.label, ...lines.filter(isLine)], work: d.work,
+      flash: d.key === 'look', onClick: d.key === 'run' && own || d.key === 'jobs' && agent ? openTasks : undefined,
+    };
+  };
+  const doing = column.doing.map(going), last = doing.at(-1);
+  if (last && column.folded.length > 0) {
+    last.cap = `+${column.folded.length}`;
+    last.tip = [...last.tip, ...column.folded.map((d) => d.label)];
+  }
+  const items = [...doing, ...primaries, ...column.signs.map(sign)];
+  // A mark clicked away under the mouse gets no mouseleave: a key no longer drawn is no hover.
+  const drawn = [...(mood && !near ? ['mood'] : []), ...items.map((i) => i.key)];
+  const hovered = (mouse != null && drawn.includes(mouse) ? mouse : null) ?? pointer;
+  // Her face tells her mood or that she works, and her states that hold no icon.
   const moodTip = mood ? [
-    mood === 'busy' ? t('chip.moodDoing', { mood: moodWord(mood), doing: doingOf(presence) }) : moodWord(mood),
+    mood === 'busy' ? t('chip.moodDoing', { mood: moodWord(mood), doing: doingOf(presence).label }) : moodWord(mood),
     ...(own ? taskLines(null, own) : []),
     state?.quiet && t('chip.quiet'),
     presence?.voice?.muted && t('chip.muted'),
@@ -222,7 +253,7 @@ export function ChipRoot() {
     background.length > 0 && t('chip.background', { count: background.length }),
     ...(behind ? taskLines(behind.title, plans[behind.run_id]) : []),
     gpuLoad && t(gpuLoad === 'settings' ? 'chip.loadSettings' : 'chip.loadBackground'),
-  ].filter((line) => typeof line === 'string') : [];
+  ].filter(isLine) : [];
 
   return (
     <div
@@ -238,19 +269,19 @@ export function ChipRoot() {
           {mood && !near && (
             <div className={styles.slot}>
               <span className={styles.face} data-region="" {...hover('mood')}>
-                <MoodMark mood={mood} label={moodTip.join('\n')} onClick={own || behind ? () => bridge.window.openMain(navRoute({ page: 'tasks' })) : undefined} />
+                <MoodMark mood={mood} label={moodTip.join('\n')} onClick={openTasks} />
               </span>
               {hovered === 'mood' && <div className={styles.tip} data-down="" role="tooltip">{moodTip.map((line, i) => <div key={i}>{line}</div>)}</div>}
             </div>
           )}
-          {[...primaries, ...signs].map((it) => (
+          {items.map((it) => (
             <div key={it.key} className={styles.slot}>
               <span className={styles.hit} data-region="" {...hover(it.key)}>
-                <StatusMark shape={it.shape} label={it.label} cap={it.cap} count={it.count} flash={it.flash} mirror={mirror} onClick={it.onClick} />
+                <StatusMark shape={it.shape} label={it.label} cap={it.cap} count={it.count} flash={it.flash} work={it.work} mirror={mirror} onClick={it.onClick} />
               </span>
               {hovered === it.key && (
-                <div className={styles.tip} data-down={it.shape === 'error' ? '' : undefined} role="tooltip">
-                  <div data-whole={it.shape === 'error' ? '' : undefined}>{it.tip}</div>
+                <div ref={keepIn} className={styles.tip} data-down={it.tip.length > 1 || it.shape === 'error' ? '' : undefined} role="tooltip">
+                  {it.tip.map((line, i) => <div key={i} data-whole={it.shape === 'error' ? '' : undefined}>{line}</div>)}
                 </div>
               )}
             </div>

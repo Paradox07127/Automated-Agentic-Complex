@@ -44,11 +44,11 @@ for (const [path, params] of [['/bubble', { demo: 'thought' }], ['/dock', {}], [
   });
 }
 
-test('chip: the tip of her face shows whole within the panel, a line for each thing she does', async ({ page }) => {
+test('chip: the tip of all that goes on shows whole within the panel, a line for each thing it tells', async ({ page }) => {
   await open(page, '/chip', { demo: 'chip-run', dock: 'closed', plugins: 'all' });
-  await page.locator('[data-item="mood"]').hover();
+  await page.locator('[data-item="agent:claude"]').hover();
   const tip = page.getByRole('tooltip');
-  await expect(tip.locator('> *')).toHaveCount(3);
+  await expect(tip.locator('> *')).toHaveCount(11);
   await settle(page);
   const [root, box] = [(await page.locator('[data-surface-root="chip"]').boundingBox())!, (await tip.boundingBox())!];
   expect(box.y).toBeGreaterThanOrEqual(root.y);

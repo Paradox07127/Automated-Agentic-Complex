@@ -1,12 +1,20 @@
 """Desktop contract through the authenticated API and both hook providers."""
 import json
+from pathlib import Path
 import threading
 import time
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 import support
 import test_server
+from infra.schema import load
+from observation.desktop_presence import TASKS, tool_kind
 from sessions.events import normalize_codex
+from tool_gateway.registry import BUILTIN
+
+SCHEMA = load(Path(__file__).resolve().parents[3] / 'protocol/C6-agentd-api/schemas/desktop-presence.json')
 
 
 class DesktopPresenceTests(unittest.TestCase):
@@ -65,6 +73,48 @@ class DesktopPresenceTests(unittest.TestCase):
         while moods() != ['down'] and time.monotonic() < until:
             time.sleep(0.05)
         self.assertEqual(moods(), ['down'])
+
+    def test_her_activity_is_what_her_body_does_and_the_pose_of_a_busy_session_is_no_thinking(self):
+        registry, spatial = self.server.registry, self.server.spatial
+        activity = lambda: self.request('GET', '/desktop/presence')[1]['role']['body']['activity']  # noqa: E731
+        for chosen, doing, shown in (('relax', None, None), ('think', None, 'accompany'), ('think', 'sit', 'accompany'),
+                                     ('think', 'observe', 'observe'), ('relax', 'sit', 'sit'), ('sleep', 'sit', 'sleep')):
+            with self.subTest(chosen=chosen, doing=doing):
+                registry.set_activity(chosen, 'normal', 'normal')
+                spatial.doing = lambda doing=doing: doing
+                self.assertEqual(activity(), shown)
+
+    def test_every_tool_of_hers_has_a_kind_the_desktop_knows(self):
+        role = SCHEMA['properties']['role']['properties']
+        known = set(role['tool']['enum'])
+        # What asks the user is marked as waiting, not as work.
+        self.assertEqual({name for name in BUILTIN if tool_kind(name) in ('other', None)}, {'ask_user'})
+        for name in (*BUILTIN, 'Bash', 'commandExecution', 'mcp__files__open', 'unheard_of', None):
+            self.assertIn(tool_kind(name), known, name)
+        self.assertLessEqual(set(TASKS.values()), set(SCHEMA['properties']['tasks']['items']['enum']))
+
+    def test_the_agents_at_work_are_told_by_name_and_number_and_one_that_waits_is_not(self):
+        agents = lambda: self.request('GET', '/desktop/presence')[1]['agents']  # noqa: E731
+        self.assertEqual(agents(), [])
+        for session in ('a', 'b', 'c'):
+            self.log('UserPromptSubmit', session=session, prompt='private prompt')
+        self.log('PreToolUse', session='c', tool_name='AskUserQuestion', tool_input={})
+        self.codex_log('UserPromptSubmit', 'd', prompt='private prompt')
+        self.assertEqual(agents(), [{'agent': 'claude', 'sessions': 2, 'titles': []}, {'agent': 'codex', 'sessions': 1, 'titles': []}])
+
+    def test_the_features_at_work_are_told_while_they_run(self):
+        tasks = lambda: self.request('GET', '/desktop/presence')[1]['tasks']  # noqa: E731
+        self.assertEqual(tasks(), [])
+        with patch.multiple(self.server, usage=SimpleNamespace(running=lambda: {'worklog_fast', 'worklog_deep', 'memory_extract'}),
+                            motion=SimpleNamespace(generating=lambda: True), mocap=SimpleNamespace(analyzing=lambda: True)):
+            self.assertEqual(tasks(), ['brief', 'capture', 'memory', 'motion'])
+
+    def test_a_game_and_a_dance_are_what_her_body_does(self):
+        spatial = self.server.spatial
+        activity = lambda: self.request('GET', '/desktop/presence')[1]['role']['body']['activity']  # noqa: E731
+        for held in ('at_table', 'dancing', 'following'):
+            with self.subTest(held), patch.object(type(spatial), held, lambda self: True):
+                self.assertEqual(activity(), {'at_table': 'cards', 'dancing': 'dance', 'following': 'mimic'}[held])
 
     def test_what_is_stuck_until_the_user_answers_is_counted_once(self):
         waiting = lambda: self.request('GET', '/desktop/presence')[1]['pending']['waiting']  # noqa: E731

@@ -105,7 +105,7 @@ def start(server, args, motion_settings, mocap_settings):
                               off=lambda: {} if server.spatial.chooser is None
                               else {key for key, on in server.spatial.chooser.switches.items() if not on},
                               durations=lambda: server.spatial.chooser.pack.durations if server.spatial.chooser else {},
-                              tabled=server.characters.tabled_motions, installed=installed,
+                              tabled=server.characters.tabled_motions, installed=installed, changed=server.presence_feed.poke,
                               client=vram_handoff(server, args, HttpMotionProvider() if installed is None
                                                   else InstalledProvider(installed)))
     server.spatial.asked_acting = server.motion.acting
@@ -126,13 +126,17 @@ def start(server, args, motion_settings, mocap_settings):
         hf_source=lambda: saved_value(args.privacy_config, "voice_model_source"))
     for old in paths.OLD_MOTION_CACHES:  # an earlier version's, the second with clips of the user's videos
         shutil.rmtree(state_dir / old, ignore_errors=True)
+
+    def follow_video(on):
+        server.spatial.follow(on)
+        server.presence_feed.poke()
     server.mocap = MocapService(mocap_settings,
                                 lambda: server.characters.body(server.character), server.motion,
                                 paths.rig_cache(state_dir),
                                 service_url=args.mocap_url,
                                 installed=InstalledMocap(state_dir / paths.MOCAP_RUN, lambda: server.component_store.payload(MOCAP))
                                 if args.mocap_app else None,
-                                hold=lambda on: server.spatial.follow(on))
+                                hold=follow_video, changed=server.presence_feed.poke)
 
     def follow(on):
         if server.mocap.installed is not None:

@@ -7,7 +7,6 @@
     "sendFailed": "Couldn't send: {{reason}}"
   },
   "agentd": {
-    "unreachable": "Can't reach the background service",
     "kernelNotReady": "The AI engine isn't ready"
   },
   "bubble": {
@@ -76,7 +75,6 @@
     "reminders_other": "{{count}} reminders",
     "unread_one": "{{count}} unread",
     "unread_other": "{{count}} unread",
-    "watching": "Watching Desktop",
     "focus": "Focus: {{minutes}} min left",
     "background_one": "{{count}} background task",
     "background_other": "{{count}} background tasks",
@@ -84,9 +82,9 @@
     "muted": "Muted",
     "loadBackground": "Other apps are using the GPU heavily; motion may stutter",
     "loadSettings": "Picture quality exceeds GPU capacity; lower it in Settings › Graphics",
-    "moodDoing": "{{mood}}: {{doing}}",
     "sessionFailed": "An agent session failed. Click to view it.",
-    "actionFailed": "Action failed: {{reason}}"
+    "actionFailed": "Action failed: {{reason}}",
+    "moodDoing": "{{mood}}: {{doing}}"
   },
   "dock": {
     "talkHold": "Recording… release to send",
@@ -302,17 +300,38 @@
       "command": "Running a Command",
       "read": "Reading a File",
       "write": "Editing a File",
-      "search": "Looking Things Up"
+      "search": "Looking Things Up",
+      "web": "Searching the Web",
+      "recall": "Checking Memory and Notes",
+      "look": "Looking at the Screen",
+      "control": "Using the Computer",
+      "guide": "Pointing It Out on Screen",
+      "move": "Making a Gesture",
+      "outfit": "Changing Outfits",
+      "remember": "Noting This Down",
+      "schedule": "Setting a Reminder",
+      "focus": "Setting the Focus Timer",
+      "dispatch": "Handing Out a Task",
+      "manual": "Checking the Manual",
+      "settings": "Changing a Setting",
+      "mcp": "Using an Add-on Tool"
     },
-    "activity": {
-      "wait": "Waiting for a Reply",
-      "sleep": "Resting",
-      "read": "Reading",
-      "sit": "Sitting with You",
-      "observe": "Looking Around",
-      "walk": "Taking a Walk",
-      "lean": "Leaning on the Window"
-    }
+    "task": {
+      "motion": "Creating a Motion",
+      "capture": "Reading Motion from a Video",
+      "check": "Checking That an Action Is Safe",
+      "look": "Reading the Screen",
+      "memory": "Sorting Memories",
+      "brief": "Preparing the Daily Brief",
+      "screen_log": "Sorting Screen Notes",
+      "thought": "Thinking of Something to Tell You",
+      "habits": "Looking for Repeated Steps to Save You"
+    },
+    "speaking": "Speaking",
+    "agent_one": "{{agent}} is working │ {{count}} session",
+    "agent_other": "{{agent}} is working │ {{count}} sessions",
+    "downloads_one": "{{count}} download running",
+    "downloads_other": "{{count}} downloads running"
   },
   "quickInput": {
     "source": {

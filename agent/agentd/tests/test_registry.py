@@ -168,7 +168,9 @@ class MultiSessionTest(unittest.TestCase):
         self.ask(reg, 1.0, "r1")
         self.assertEqual(agent_state(reg.snapshot(2.0), [1.0], [], 2.0)["count"], 1)
         reg.approval_resolved(A, "r1", None, now=56.0)
-        server = SimpleNamespace(registry=reg, sessions=None, _session_hidden=lambda row: False,
+        still = SimpleNamespace(doing=lambda: None, at_table=lambda: False, dancing=lambda: False, following=lambda: False)
+        server = SimpleNamespace(spatial=still, usage=None, motion=None, mocap=None,
+                                 registry=reg, sessions=None, _session_hidden=lambda row: False,
                                  broker=SimpleNamespace(cv=threading.Condition(), pending=lambda: []),
                                  character=None, character_agent=None, _mouth_lock=threading.Lock(), _streaming_lines=0,
                                  timed=None, focus=SimpleNamespace(presence=lambda: None), muted=False, attention=None)

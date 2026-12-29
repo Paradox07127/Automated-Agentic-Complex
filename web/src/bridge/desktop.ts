@@ -125,6 +125,8 @@ export interface DesktopState {
   /** Her voice in the latest utterances, by the utterance_id the `/feed` line carries: `playing` from a clause's started,
    *  `ended` at its ended, `stopped` at interrupted or failed. */
   playback?: Record<string, 'playing' | 'ended' | 'stopped'>;
+  /** How many downloads run: updates, components and speech models. */
+  downloads?: number;
   /** agentd's `/desktop/inbox` `unread`: her lines and thoughts the bubble put away unseen, how many and the newest one's text. */
   unread?: { count: number; text: string } | null;
   /** The user gave no input for a minute, or the screen is locked or asleep. */

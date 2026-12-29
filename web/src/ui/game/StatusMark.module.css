@@ -106,7 +106,8 @@
 }
 
 .mark[data-shape='reminder'] .disc,
-.mark[data-shape='working'] .disc {
+.mark[data-shape='working'] .disc,
+.mark[data-work] .disc {
   color: var(--ef-mission-accent);
 }
 

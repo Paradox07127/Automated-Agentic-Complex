@@ -3,16 +3,41 @@ import logging
 import time
 
 from sessions.events import tool_category
-from sessions.registry import DESKTOP_DONE_SECONDS, agent_state, own_app_wait
+from sessions.registry import BUSY, DESKTOP_DONE_SECONDS, agent_state, own_app_wait
 from infra.loop_failures import LoopFailures
 
 LOG = logging.getLogger(__name__)
-# character tools TOOL_CATEGORIES does not know
-CHARACTER_TOOLS = {'knowledge_read': 'read', 'knowledge_search': 'search'}
+# What a tool does, for the user to read; tool_category names the rest.
+_KINDS = {
+    'web': ('web_search', 'web_fetch', 'websearch', 'webfetch', 'fetch'),
+    'recall': ('knowledge_search', 'knowledge_read', 'observation_changes', 'lore_read'),
+    'look': ('observation_image', 'desktop_status', 'desktop_observe'),
+    'control': ('desktop_act', 'desktop_live'),
+    'guide': ('desktop_show', 'desktop_wait_user'),
+    'move': ('avatar_face', 'avatar_move'),
+    'outfit': ('avatar_outfit', 'avatar_outfits_list'),
+    'remember': ('memory_propose',),
+    'schedule': ('timed',),
+    'focus': ('focus_start', 'focus_stop', 'focus_status'),
+    'dispatch': ('work_start', 'work_manage'),
+    'read': ('artifact_read', 'artifact_read_previous', 'document_read'),
+    'write': ('artifact_write',),
+    'manual': ('app_capabilities_read', 'app_docs_search', 'app_docs_read', 'app_diagnostics_read'),
+    'settings': ('app_guide_action', 'app_config_change'),
+    'command': ('commandexecution',),
+}
+TOOL_KIND = {name: kind for kind, names in _KINDS.items() for name in names}
+# models/usage.py PURPOSES -> the feature that works
+TASKS = {'memory_extract': 'memory', 'worklog_fast': 'brief', 'worklog_deep': 'brief', 'observation_summary': 'screen_log',
+         'thought': 'thought', 'repeat': 'habits', 'approval_check': 'check', 'user_vision': 'look'}
 # what waits on the user or is unseen; the desktop shows no other session
 STATUSES = ('needs_you', 'error', 'done')
 SESSIONS_SHOWN = 8
 REMINDERS_SHOWN = 5
+
+
+def tool_kind(name):
+    return TOOL_KIND.get(name and name.lower()) or tool_category(name)
 
 
 def _reminders(timed, now):
@@ -50,15 +75,51 @@ def _session_rows(server):
         elif state == 'stale':
             updated = row['observed_at']
         sessions.append({'id': row['display_session'], 'state': state, 'updated_at': updated,
-                         'own_app': own_app_wait(row) is not None})
+                         'own_app': own_app_wait(row) is not None, 'agent': row['source'], 'title': None})
     if manager:
         for session in list(manager.sessions.values()):
             row = session.to_dict()
             hook = hooks.get(row['session_id'], {})
             sessions.append({'id': row['session_id'],
                              'state': 'awaiting_approval' if hook.get('effective_state') == 'awaiting_approval' else row['state'],
-                             'updated_at': row['updated_at'], 'own_app': False})
+                             'updated_at': row['updated_at'], 'own_app': False, 'agent': row['target'], 'title': row['title']})
     return sessions
+
+
+def _activity(server):
+    """What her body does, for the user to read; null when that is nothing to tell."""
+    spatial = server.spatial
+    if spatial.at_table():
+        return 'cards'
+    if spatial.dancing():
+        return 'dance'
+    if spatial.following():
+        return 'mimic'
+    chosen, doing = server.registry.activity, spatial.doing()
+    if chosen == 'sleep':
+        return 'sleep'
+    # The behavior tick's "think" is her pose beside work that runs, not a thought of hers.
+    return 'accompany' if chosen == 'think' and doing in (None, 'sit', 'window_top') else doing
+
+
+def _agents(sessions):
+    """The coding agents at work, by name. Not what each does: that changes with every tool."""
+    found = {}
+    for row in sorted(sessions, key=lambda row: -row['updated_at']):
+        if row['state'] in BUSY or row['state'] == 'running':
+            found.setdefault(row['agent'], []).append(row['title'])
+    return [{'agent': agent, 'sessions': len(titles), 'titles': sorted(' '.join(t.split())[:80] for t in titles if t)[:3]}
+            for agent, titles in sorted(found.items())]
+
+
+def _tasks(server):
+    """Her features that work now and have no run of hers."""
+    running = {TASKS[purpose] for purpose in server.usage.running()} if server.usage else set()
+    if server.motion and server.motion.generating():
+        running.add('motion')
+    if server.mocap and server.mocap.analyzing():
+        running.add('capture')
+    return sorted(running)
 
 
 def acknowledge(server, session_id, updated_at=None):
@@ -79,7 +140,7 @@ def snapshot(server, now=None):
     work = [{'effective_state': s['state'], 'since': s['updated_at']} for s in sessions]
     character_id = server.character
     role = {'state': 'idle', 'tool': None, 'run_id': None, 'since': None, 'background': [], 'failed': [],
-            'body': {'activity': server.registry.activity, 'mood': server.registry.mood}}
+            'body': {'activity': _activity(server), 'mood': server.registry.mood}}
     controller = server.character_agent
     from character_agent.services.embodiment import failures, project
     run = project(controller.store, character_id, server.broker.pending(), now) if controller else None
@@ -90,8 +151,9 @@ def snapshot(server, now=None):
     if run:
         titles = {job['run_id']: job['title'] for job in jobs.store.list(states=('running',), limit=None)} if jobs else {}
         tool = run['tool_name'] if run['state'] == 'running_tool' else None
-        role.update(state=run['state'], tool=CHARACTER_TOOLS.get(tool) or tool_category(tool), run_id=run['run_id'], since=run['since'],
-                    background=[{'run_id': r['run_id'], 'title': ' '.join(titles.get(r['run_id'], '').split())[:80] or None}
+        role.update(state=run['state'], tool=tool_kind(tool), run_id=run['run_id'], since=run['since'],
+                    background=[{'run_id': r['run_id'], 'title': ' '.join(titles.get(r['run_id'], '').split())[:80] or None,
+                                 'tool': tool_kind(r['tool_name'])}
                                 for r in run['background']])
         ended_at = controller.store.get(run['run_id'])['ended_at'] if run['state'] in ('done', 'error') else None
         work.append({'effective_state': run['state'], 'since': ended_at or run['since']})
@@ -126,11 +188,11 @@ def snapshot(server, now=None):
     ended = [(row['effective_state'], row['since']) for row in work if row['effective_state'] in ('done', 'error')]
     agent = agent_state({'sessions': work}, waiting, ended, now)
     focus = server.focus.presence()
-    return {'sampled_at': now, 'role': role, 'sessions': shown[:SESSIONS_SHOWN], 'pending': pending,
+    return {'sampled_at': now, 'role': role, 'agents': _agents(sessions), 'tasks': _tasks(server),
+            'sessions': shown[:SESSIONS_SHOWN], 'pending': pending,
             # The page tells one failure or end from the next by its time; another state's moves with every tool.
             'agent': {'state': agent['state'], 'since': agent['since'] if agent['state'] in ('failed', 'done') else None},
-            'focus': focus and {'until': focus['until']}, 'voice': {'muted': server.muted},
-            'observation': {'active': server.attention is not None and not server.observation_paused()}}
+            'focus': focus and {'until': focus['until']}, 'voice': {'muted': server.muted}}
 
 
 class PresenceFeed:

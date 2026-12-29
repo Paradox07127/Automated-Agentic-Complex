@@ -93,7 +93,7 @@ export function createFakeDesktop(
   };
   // The shape of agentd's `/desktop/presence` (desktop_presence.py `snapshot`): epoch seconds, at most 3 rows per list.
   const presence = (): DesktopPresenceResponse => {
-    // `demo=chip-run`: the status chip (`#/chip`) over her run and a background task, with nothing pending.
+    // `demo=chip-run`: the status chip (`#/chip`) over all that can go on at once, with nothing pending.
     const running = query().get('demo') === 'chip-run';
     // `mood=low`: she is idle, in that mood.
     const mood = query().get('mood');
@@ -112,13 +112,14 @@ export function createFakeDesktop(
     };
     return {
       sampled_at: NOW / 1000,
-      role: { ...PRESENCE_ROLE, ...(mood && { state: 'idle' }), since: PRESENCE_ROLE.since / 1000, background: running ? [{ run_id: 'demo-background', title: '整理本周提交，写成给老板看的周报，再附上各项目的进度' }] : [], failed: [], body: { activity: 'think', mood: mood ?? 'normal' } },
+      role: { ...PRESENCE_ROLE, ...(mood && { state: 'idle' }), since: PRESENCE_ROLE.since / 1000, background: running ? [{ run_id: 'demo-background', title: '整理本周提交，写成给老板看的周报，再附上各项目的进度', tool: null }] : [], failed: [], body: { activity: null, mood: mood ?? 'normal' } },
+      agents: running ? [{ agent: 'claude', sessions: 2, titles: ['修复登录页的跳转'] }, { agent: 'codex', sessions: 1, titles: [] }] : [],
+      tasks: running ? ['brief', 'capture', 'check', 'habits', 'memory', 'motion', 'screen_log', 'thought'] : [],
       sessions: [],
       pending,
       agent: { state: 'working', since: null },
       focus: null,
       voice: { muted: false },
-      observation: { active: false },
     };
   };
   const listeners = new Set<(s: DesktopState) => void>();

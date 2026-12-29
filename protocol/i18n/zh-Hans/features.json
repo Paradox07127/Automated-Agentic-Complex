@@ -149,7 +149,13 @@
       "guard": "戒备",
       "fidget": "小动作",
       "react": "反应",
-      "yawn": "打哈欠"
+      "yawn": "打哈欠",
+      "tea": "喝茶",
+      "read": "看书",
+      "accompany": "陪你忙",
+      "cards": "和你打牌",
+      "dance": "跳舞",
+      "mimic": "跟着视频动"
     },
     "section": {
       "talk": {

@@ -151,7 +151,13 @@
       "guard": "On guard",
       "fidget": "Fidgeting",
       "react": "Reacting",
-      "yawn": "Yawning"
+      "yawn": "Yawning",
+      "tea": "Having tea",
+      "read": "Reading a book",
+      "accompany": "Keeping you company",
+      "cards": "Playing cards with you",
+      "dance": "Dancing",
+      "mimic": "Following a video"
     },
     "section": {
       "talk": {

@@ -35,6 +35,12 @@ class EmbodimentTests(unittest.TestCase):
         self.assertEqual(told(), [('job', 'network', 'agent_run_failed')])
         self.assertEqual(failures(self.store, 'aster', time.time() + 1), [])
 
+    def test_a_background_run_tells_the_tool_it_uses(self):
+        self.store.begin('job', 'conversation', 'aster', 7, purpose='background_job')
+        self.store.event('job', 'running', {'backend': 'codex', 'work_kind': 'background'})
+        self.store.event('job', 'tool_started', {'tool': 'web_search', 'tool_call_id': 't1'})
+        self.assertEqual(project(self.store, 'aster', [], self.now)['background'], [{'run_id': 'job', 'tool_name': 'web_search'}])
+
     def test_an_approval_card_names_its_tool_but_not_its_command(self):
         self.store.begin('work', 'conversation', 'aster', 7)
         self.store.event('work', 'running', {'backend': 'codex'})

@@ -27,7 +27,7 @@ export function usePlans(on: boolean): Record<string, Steps> {
   return plans;
 }
 
-/** The task she works on as her face's tip tells it: its title, then the step she is on of how many. */
+/** The task she works on as the column's tip tells it: its title, then the step she is on of how many. */
 export function taskLines(title: string | null, plan: Steps | undefined) {
   const steps = plan?.steps ?? [];
   // The step as 任务 marks it; a plan may skip ahead of a step still pending.

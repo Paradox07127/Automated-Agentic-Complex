@@ -40,8 +40,9 @@ test('the window put away stays away while the download goes on, and tells only 
   d.installs(job('service.mocap', 'downloading'));
   d.close();
   d.speech({ kind: 'downloading', fraction: 0.5, receivedMB: 120, totalMB: 239 });
+  assert.equal(d.running, 2, 'her status column still counts them');
   d.speech({ kind: 'downloaded' });
-  assert.deepEqual(shown(), []);
+  assert.deepEqual([shown(), d.running], [[], 1]);
   d.installs(job('service.mocap', 'failed', 'sha256'));
   assert.deepEqual(shown(), ['service.mocap failed']);
   d.installs(job('service.mocap', 'downloading'));

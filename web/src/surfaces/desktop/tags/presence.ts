@@ -2,60 +2,123 @@
 import type { DesktopPresenceResponse } from '../../../bridge/agentd-routes.generated';
 import type { StackPayload } from '../../../bridge/protocol';
 import i18next from '../../../i18n';
+import type { MarkShape } from '../../../ui/game/StatusMark';
 import type { MoodKey } from './MoodMark';
 import type { NavTarget } from '../../../shell/nav';
+import { AGENT_NAME } from '../../../domain';
 import { failureReason } from '../../../domain/adapt/runs';
 import { failOf, type Bar } from '../comm/commReducer';
 
 /** Her run's states that count as in progress. */
 export const ACTIVE: ReadonlySet<string> = new Set(['thinking', 'running_tool', 'awaiting_approval', 'awaiting_input', 'compacting', 'subagent']);
 
-const STATE_LABEL = {
-  thinking: 'common:status.thinking',
-  running_tool: 'surfaces:presence.state.runningTool',
-  awaiting_approval: 'common:status.awaitingApproval',
-  awaiting_input: 'common:status.awaitingAnswer',
-  compacting: 'surfaces:presence.state.compacting',
-  subagent: 'surfaces:presence.state.subagent',
-  done: 'common:status.completed',
-  background: 'surfaces:presence.state.background',
-  error: 'common:status.error',
-  idle: 'common:status.idle',
-} as const;
-
-/** The running tool's category (events.py `tool_category`). */
-const TOOL_LABEL = {
-  command: 'surfaces:presence.tool.command',
-  read: 'surfaces:presence.tool.read',
-  write: 'surfaces:presence.tool.write',
-  search: 'surfaces:presence.tool.search',
-} as const;
-
-/** What her body does while she has no run. */
-const ACTIVITY_LABEL = {
-  think: 'common:status.thinking',
-  wait: 'surfaces:presence.activity.wait',
-  sleep: 'surfaces:presence.activity.sleep',
-  read: 'surfaces:presence.activity.read',
-  reading: 'surfaces:presence.activity.read',
-  sit: 'surfaces:presence.activity.sit',
-  observe: 'surfaces:presence.activity.observe',
-  short_walk: 'surfaces:presence.activity.walk',
-  lean: 'surfaces:presence.activity.lean',
-} as const;
-
-const word = <K extends string>(labels: Readonly<Record<string, K>>, key: string | null): K | undefined =>
-  key !== null && Object.hasOwn(labels, key) ? labels[key] : undefined;
-
-/** The 正在做 line of the status column and 控制台's card. */
-export function doingOf(p: DesktopPresence | null): string {
-  if (p?.offline) return i18next.t('surfaces:agentd.unreachable');
-  const { state, tool, body } = p?.role ?? { state: 'idle', tool: null, body: { activity: null } };
-  return i18next.t(
-    (state === 'running_tool' && word(TOOL_LABEL, tool)) || (state === 'idle' && word(ACTIVITY_LABEL, body.activity))
-      || word(STATE_LABEL, state) || 'surfaces:presence.state.unknown',
-  );
+/** One thing that goes on now: her run, a feature of the app or what her body does. */
+export interface Doing {
+  key: 'look' | 'run' | 'speaking' | 'cards' | 'jobs' | `agent:${string}` | Task | 'downloads' | 'body' | 'focus';
+  label: string;
+  /** Null: the column has no mark for it, as her face or another mark shows it. */
+  shape: MarkShape | null;
+  /** Work, not only what her body does. */
+  work: boolean;
+  /** Its tip's lines after the label. */
+  more?: string[];
 }
+
+type Role = DesktopPresenceResponse['role'];
+type Tool = Exclude<Role['tool'], null>;
+type Activity = Exclude<Role['body']['activity'], null>;
+type Task = DesktopPresenceResponse['tasks'][number];
+type Word = readonly [string, MarkShape | null];
+
+/** Her run's states. */
+const STATE = {
+  thinking: ['common:status.thinking', 'thinking'],
+  running_tool: ['surfaces:presence.state.runningTool', 'working'],
+  awaiting_approval: ['common:status.awaitingApproval', null],
+  awaiting_input: ['common:status.awaitingAnswer', null],
+  compacting: ['surfaces:presence.state.compacting', 'tidying'],
+  subagent: ['surfaces:presence.state.subagent', 'assigning'],
+  done: ['common:status.completed', null],
+  // The mark of her background tasks tells it.
+  background: ['surfaces:presence.state.background', null],
+  error: ['common:status.error', null],
+  idle: ['common:status.idle', null],
+} as const satisfies Record<string, Word>;
+
+/** The running tool's kind (desktop_presence.py `tool_kind`). */
+const TOOL = {
+  command: ['surfaces:presence.tool.command', 'command'],
+  read: ['surfaces:presence.tool.read', 'file'],
+  write: ['surfaces:presence.tool.write', 'editing'],
+  search: ['surfaces:presence.tool.search', 'searching'],
+  web: ['surfaces:presence.tool.web', 'web'],
+  recall: ['surfaces:presence.tool.recall', 'recall'],
+  look: ['surfaces:presence.tool.look', 'watching'],
+  control: ['surfaces:presence.tool.control', 'hand'],
+  guide: ['surfaces:presence.tool.guide', 'pointer'],
+  move: ['surfaces:presence.tool.move', 'gesture'],
+  outfit: ['surfaces:presence.tool.outfit', 'outfit'],
+  remember: ['surfaces:presence.tool.remember', 'bookmark'],
+  schedule: ['surfaces:presence.tool.schedule', 'clock'],
+  focus: ['surfaces:presence.tool.focus', 'timer'],
+  dispatch: ['surfaces:presence.tool.dispatch', 'assigning'],
+  manual: ['surfaces:presence.tool.manual', 'help'],
+  settings: ['surfaces:presence.tool.settings', 'settings'],
+  mcp: ['surfaces:presence.tool.mcp', 'addon'],
+  other: STATE.running_tool,
+} as const satisfies Record<Tool, Word>;
+
+/** What her body does while she has no run (desktop_presence.py `_activity`). */
+const ACTIVITY = {
+  cards: ['features:character.doing.cards', 'cards'],
+  // The column is away while she dances or follows a video.
+  dance: ['features:character.doing.dance', null],
+  mimic: ['features:character.doing.mimic', null],
+  observe: ['features:character.doing.observe', 'watching'],
+  tea: ['features:character.doing.tea', 'tea'],
+  read: ['features:character.doing.read', 'book'],
+  accompany: ['features:character.doing.accompany', 'company'],
+  sit: ['features:character.doing.sit', 'seat'],
+  window_top: ['features:character.doing.window_top', 'seat'],
+  short_walk: ['features:character.doing.short_walk', 'walking'],
+  sleep: ['features:character.doing.sleep', null],
+} as const satisfies Record<Activity, Word>;
+
+/** The app's features at work (desktop_presence.py `TASKS`): first what the user started or waits for, then her own upkeep. */
+const ASKED = {
+  look: ['surfaces:presence.task.look', 'watching'],
+  motion: ['surfaces:presence.task.motion', 'motion'],
+  capture: ['surfaces:presence.task.capture', 'film'],
+  check: ['surfaces:presence.task.check', 'shield'],
+} as const satisfies Partial<Record<Task, Word>>;
+const UPKEEP = {
+  thought: ['surfaces:presence.task.thought', 'idea'],
+  brief: ['surfaces:presence.task.brief', 'brief'],
+  memory: ['surfaces:presence.task.memory', 'memory'],
+  screen_log: ['surfaces:presence.task.screen_log', 'screen'],
+  habits: ['surfaces:presence.task.habits', 'repeat'],
+} as const satisfies Record<Exclude<Task, keyof typeof ASKED>, Word>;
+
+/** The coding agents with a logo of their own. */
+const AGENT: Readonly<Record<string, MarkShape>> = { claude: 'claude', codex: 'codex' };
+
+const runOf = (state: string, tool: Tool | null): Doing => {
+  const [label, shape] = (state === 'running_tool' && tool && TOOL[tool]) || (Object.hasOwn(STATE, state) ? STATE[state as keyof typeof STATE] : (['surfaces:presence.state.unknown', null] as const));
+  return { key: 'run', label: i18next.t(label), shape, work: shape !== null };
+};
+const bodyOf = (activity: Activity): Doing => {
+  const [label, shape] = ACTIVITY[activity];
+  return { key: activity === 'cards' ? 'cards' : 'body', label: i18next.t(label), shape, work: false };
+};
+
+/** What a tool of hers does. */
+export const toolWord = (tool: Tool): string => runOf('running_tool', tool).label;
+
+/** What she does now, for 控制台's card and her face's tip. */
+export const doingOf = (p: DesktopPresence | null): Doing => {
+  const role = p?.role;
+  return role && (role.state !== 'idle' || role.body.activity === null) ? runOf(role.state, role.tool) : role?.body.activity ? bodyOf(role.body.activity) : runOf('idle', null);
+};
 
 /** agentd's snapshot as native pushes it; `offline`: native could not reach agentd for a while, and the rest is the last it had,
  *  nothing before the first. */
@@ -98,12 +161,16 @@ export interface PrimaryMark {
   errors: UnseenError[];
 }
 
-/** What reads the user now, which always shows: a collaboration, a recording microphone, the screen being watched. */
-type SignKind = 'collaboration' | 'listening' | 'watching';
+/** What reads the user now, which always shows: a collaboration, a recording microphone. */
+type SignKind = 'collaboration' | 'listening';
 
 interface StatusColumn {
   /** Null while offline. */
   mood: MoodKey | null;
+  /** What goes on now, first what matters most to the user; at most as many as the column has room for. */
+  doing: Doing[];
+  /** What goes on too and has no room: the last of `doing` tells it. */
+  folded: Doing[];
   /** At most `PRIMARY_MAX`. */
   primary: PrimaryMark[];
   signs: SignKind[];
@@ -123,19 +190,24 @@ interface ColumnInput {
   told: ReadonlySet<string>;
   /** A voice card is listening. */
   listening: boolean;
-  /** A screen read just came back: the eye shows. */
-  looked: boolean;
+  /** The eye still shows for a glance or a screen read just over; a glance gives way to work. */
+  eye: 'glance' | 'read' | null;
+  /** Her voice plays. */
+  speaking: boolean;
+  downloads: number;
+  /** 有事才显示: of what goes on, only a screen read shows. */
+  auto: boolean;
 }
 
 const PRIMARY_MAX = 3;
-/** Role states that count as her working. */
-const RUNNING: ReadonlySet<string> = new Set(['thinking', 'running_tool', 'subagent', 'compacting', 'background']);
+const DOING_MAX = 3;
+/** The marks under her face that CHIP_COLUMN has room for. */
+const MARKS_MAX = 5;
 
-/** Her face, what waits on the user (`primary`) and what reads the user (`signs`). `bar` is her main line, `now` agentd's clock in epoch ms. */
-export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number, { collaboration, seen, unread, waiting, asking, told, listening, looked }: ColumnInput): StatusColumn {
+/** Her face, what she does, what waits on the user (`primary`) and what reads the user (`signs`). `bar` is her main line, `now` agentd's clock in epoch ms. */
+export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number, { collaboration, seen, unread, waiting, asking, told, listening, eye, speaking, downloads, auto }: ColumnInput): StatusColumn {
   const mark = (kind: PrimaryKind, rest: Partial<PrimaryMark> = {}): PrimaryMark => ({ kind, count: 0, errors: [], ...rest });
-  if (p?.offline) return { mood: null, primary: [mark('offline')], signs: [] };
-  const role = p?.role?.state ?? 'idle';
+  if (p?.offline) return { mood: null, doing: [], folded: [], primary: [mark('offline')], signs: [] };
   const sessions = p?.sessions ?? [];
   const t = i18next.t;
   // 错误记录 has every failed turn; the chat has only those that answer the user.
@@ -162,20 +234,50 @@ export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number
     unread > 0 ? mark('unread', { count: unread }) : null,
   ].filter((m): m is PrimaryMark => m != null);
 
-  const thinking = bar?.phase === 'thinking' || role === 'thinking';
-  const working = thinking || RUNNING.has(role);
-  const signs: (SignKind | false)[] = [
+  const role = p?.role, activity = role?.body.activity ?? null, background = role?.background ?? [];
+  // Her line says that she thinks before agentd's next presence does.
+  const thinking = bar?.phase === 'thinking' || role?.state === 'thinking';
+  const work = runOf(role?.state ?? 'idle', role?.tool ?? null), run = thinking && !work.work ? runOf('thinking', null) : work;
+  const agents = (p?.agents ?? []).map((a): Doing => ({
+    key: `agent:${a.agent}`, label: t('surfaces:presence.agent', { agent: AGENT_NAME[a.agent] ?? a.agent, count: a.sessions }), shape: AGENT[a.agent] ?? 'command', work: true, more: a.titles,
+  }));
+  const tasks = p?.tasks ?? [];
+  const feature = (words: Partial<Record<Task, Word>>) => tasks.flatMap((key): Doing[] => {
+    const word = words[key];
+    return word ? [{ key, label: t(word[0] as 'surfaces:presence.task.look'), shape: word[1], work: true }] : [];
+  });
+  const minutes = p?.focus ? Math.ceil((p.focus.until * 1000 - now) / 60_000) : 0;
+  const shows = eye === 'glance' ? 'observe' : activity;
+  // Beside work of hers her pose tells nothing, and her company nothing beside what she keeps company to.
+  const body = shows !== null && shows !== 'cards' && !run.work && !speaking && !(shows === 'accompany' && (agents.length > 0 || minutes > 0));
+  // The order is the priority: what she does for the user now, what works for them behind, what she does by herself.
+  const going = [
+    eye === 'read' && { ...bodyOf('observe'), key: 'look' as const },
+    // A collaboration's own mark tells what she does in it.
+    !collaboration && run.work && run,
+    !collaboration && !run.work && speaking && { key: 'speaking' as const, label: t('surfaces:presence.speaking'), shape: 'speaking' as const, work: false },
+    activity === 'cards' && bodyOf('cards'),
+    background.length > 0 && { key: 'jobs' as const, label: t('surfaces:chip.background', { count: background.length }), shape: 'job' as const, work: true },
+    ...agents,
+    ...feature(eye === 'read' ? { ...ASKED, look: undefined } : ASKED),
+    downloads > 0 && { key: 'downloads' as const, label: t('surfaces:presence.downloads', { count: downloads }), shape: 'download' as const, work: true },
+    !collaboration && body && bodyOf(shows),
+    minutes > 0 && { key: 'focus' as const, label: t('surfaces:chip.focus', { minutes }), shape: 'timer' as const, work: false },
+    ...feature(UPKEEP),
+  ].filter((d) => d !== false && d.shape !== null && (!auto || d.key === 'look')) as Doing[];
+  const signs = ([
     collaboration === 'active' && 'collaboration',
     listening && 'listening',
-    !collaboration && (p?.observation?.active || looked) && 'watching',
-  ];
+  ] as const).filter((k) => k !== false);
+  const marks = primary.slice(0, PRIMARY_MAX);
+  const room = Math.min(DOING_MAX, MARKS_MAX - marks.length - signs.length);
 
-  const bodyMood = p?.role?.body.mood ?? 'normal';
+  const bodyMood = role?.body.mood ?? 'normal';
   const mood: MoodKey =
     thinking ? 'thinking'
-    : working ? 'busy'
-    : p?.role?.body.activity === 'sleep' ? 'asleep'
+    : run.work || role?.state === 'background' ? 'busy'
+    : activity === 'sleep' ? 'asleep'
     : BODY_MOODS.has(bodyMood) ? (bodyMood as MoodKey)
     : 'normal';
-  return { mood, primary: primary.slice(0, PRIMARY_MAX), signs: signs.filter((k): k is SignKind => k !== false) };
+  return { mood, doing: going.slice(0, room), folded: going.slice(room), primary: marks, signs };
 }

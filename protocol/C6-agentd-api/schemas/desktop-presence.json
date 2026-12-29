@@ -11,9 +11,27 @@
           "type": "string"
         },
         "tool": {
-          "type": [
-            "string",
-            "null"
+          "enum": [
+            "web",
+            "recall",
+            "look",
+            "control",
+            "guide",
+            "move",
+            "outfit",
+            "remember",
+            "schedule",
+            "focus",
+            "dispatch",
+            "read",
+            "write",
+            "search",
+            "manual",
+            "settings",
+            "command",
+            "mcp",
+            "other",
+            null
           ]
         },
         "run_id": {
@@ -41,11 +59,36 @@
                   "string",
                   "null"
                 ]
+              },
+              "tool": {
+                "enum": [
+                  "web",
+                  "recall",
+                  "look",
+                  "control",
+                  "guide",
+                  "move",
+                  "outfit",
+                  "remember",
+                  "schedule",
+                  "focus",
+                  "dispatch",
+                  "read",
+                  "write",
+                  "search",
+                  "manual",
+                  "settings",
+                  "command",
+                  "mcp",
+                  "other",
+                  null
+                ]
               }
             },
             "required": [
               "run_id",
-              "title"
+              "title",
+              "tool"
             ],
             "additionalProperties": false
           }
@@ -94,9 +137,19 @@
           "type": "object",
           "properties": {
             "activity": {
-              "type": [
-                "string",
-                "null"
+              "enum": [
+                "cards",
+                "dance",
+                "mimic",
+                "observe",
+                "tea",
+                "read",
+                "accompany",
+                "sit",
+                "window_top",
+                "short_walk",
+                "sleep",
+                null
               ]
             },
             "mood": {
@@ -123,6 +176,48 @@
         "body"
       ],
       "additionalProperties": false
+    },
+    "agents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "sessions": {
+            "type": "integer"
+          },
+          "titles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "agent",
+          "sessions",
+          "titles"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "brief",
+          "capture",
+          "check",
+          "habits",
+          "look",
+          "memory",
+          "motion",
+          "screen_log",
+          "thought"
+        ]
+      }
     },
     "sessions": {
       "type": "array",
@@ -279,29 +374,18 @@
         "muted"
       ],
       "additionalProperties": false
-    },
-    "observation": {
-      "type": "object",
-      "properties": {
-        "active": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "active"
-      ],
-      "additionalProperties": false
     }
   },
   "required": [
     "sampled_at",
     "role",
+    "agents",
+    "tasks",
     "sessions",
     "pending",
     "agent",
     "focus",
-    "voice",
-    "observation"
+    "voice"
   ],
   "additionalProperties": false
 }

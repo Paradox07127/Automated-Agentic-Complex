@@ -108,9 +108,11 @@ def _is_finite_number(v):
 
 class MocapService:
     def __init__(self, settings, package, library, fit_dir, *, service_url=None, installed=None,
-                 retarget=default_retarget, hold=lambda on: None):
-        """library: the Performer, whose motions a captured one joins. hold: told whether a live follow moves her body."""
-        self._hold = hold
+                 retarget=default_retarget, hold=lambda on: None, changed=lambda: None):
+        """library: the Performer, whose motions a captured one joins. hold: told whether a live follow moves her body.
+        changed(): analyzing() may have changed."""
+        self._hold, self._changed = hold, changed
+        self._analyzing = 0
         self.settings = settings
         self.package, self.library = package, library
         self.fit_dir = fit_dir
@@ -123,6 +125,21 @@ class MocapService:
 
     def available(self):
         return self.service_url is not None if self.installed is None else self.installed.payload() is not None
+
+    @contextmanager
+    def _at_work(self):
+        with self._fit_lock:
+            self._analyzing += 1
+        self._changed()
+        try:
+            yield
+        finally:
+            with self._fit_lock:
+                self._analyzing -= 1
+            self._changed()
+
+    def analyzing(self):
+        return self._analyzing > 0
 
     def close(self):
         if self.installed is not None:
@@ -181,7 +198,8 @@ class MocapService:
         video_bytes = path.read_bytes()
         with self._service() as url:
             self.library.tried.check(draft)
-            npz_bytes = self.client.analyze(url, self.settings.token(), video_bytes, max_seconds=f"{max_seconds:.2f}", ext=ext)
+            with self._at_work():
+                npz_bytes = self.client.analyze(url, self.settings.token(), video_bytes, max_seconds=f"{max_seconds:.2f}", ext=ext)
         motion_id = "gm-" + secrets.token_hex(8)
         try:
             meta, keys = self._retarget_for(draft.package).retarget_npz(npz_bytes, motion_id, include_hands=self.settings.include_hands)

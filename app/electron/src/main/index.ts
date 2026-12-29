@@ -615,7 +615,13 @@ const agentdRestart = coalescedRestart((full) => {
   // What the user is saying is lost with agentd too.
   return [...new Set(pushToTalk?.speaking ? [...found, 'reply' as const] : found)].filter((what) => what !== 'live' || pluginsNow().screen_live);
 }, (restarting, restartWaits) => runtime.set({ restarting, restartWaits }));
-const downloads = new Downloads((listed) => overlays.downloads?.list(listed));
+let downloading = 0;
+const downloads: Downloads = new Downloads((listed) => {
+  overlays.downloads?.list(listed);
+  if (downloading === downloads.running) return;
+  downloading = downloads.running;
+  desktop?.pushState();
+});
 const installs = startInstalls({
   agentd: agentdClient, used: () => composition?.inUse ?? null, saved: () => settingValues(readObject()), wait: sleep, log: companionLog,
   save: (values) => { saveSettings(configPath, values); settingsChanges.changed(Object.keys(values)); }, wishes: wishFile(supportDir, companionLog),
@@ -1517,7 +1523,7 @@ function desktopState(): Record<string, unknown> {
     pips: { voice: pushToTalk?.voice ?? 'off' },
     ...(live && { live: live.status() }),
     plugins: PLUGIN_IDS.filter((id) => on[id]),
-    playing: play.id, poses: desktopPoses(camera.poses), playback: reports.playback(),
+    playing: play.id, poses: desktopPoses(camera.poses), playback: reports.playback(), downloads: downloads.running,
     capture: hostLink.capabilities.includes('capture') === true,
     blur: blurs,
   };

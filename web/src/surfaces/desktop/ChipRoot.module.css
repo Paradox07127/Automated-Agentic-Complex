@@ -1,4 +1,4 @@
-/* The fixed-size chip panel: transparent, clicks pass through all but the marks. Her face, the primary marks and the state
+/* The fixed-size chip panel: transparent, clicks pass through all but the marks. Her face, what she does, the primary marks and the state
    marks stack in a 34 px column at the panel's centre, aligned to her side; capsules and the tips run away from her. */
 .root {
   /* The bubble's fill, its alpha 气泡透明度 (ChipRoot's --bubble-a), and its soft top light: the marks' plates and the tips. */
@@ -91,7 +91,7 @@
   animation: chip-tip 120ms var(--ef-ease-g-fade) both;
 }
 
-/* Her face's, a line for each state, and an error's: down from the mark's top, where the panel has the room. */
+/* A tip of several lines and an error's: down from the mark's top. */
 .tip[data-down] {
   top: 2px;
   translate: none;

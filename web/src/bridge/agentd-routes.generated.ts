@@ -1135,13 +1135,22 @@ export interface DesktopPresenceResponse {
   sampled_at: number;
   role: {
     state: string;
-    tool: string | null;
+    tool: 'web' | 'recall' | 'look' | 'control' | 'guide' | 'move' | 'outfit' | 'remember' | 'schedule' | 'focus' | 'dispatch' | 'read' | 'write' | 'search' | 'manual' | 'settings' | 'command' | 'mcp' | 'other' | null;
     run_id: string | null;
     since: number | null;
-    background: Array<{ run_id: string; title: string | null }>;
+    background: Array<{
+      run_id: string;
+      title: string | null;
+      tool: 'web' | 'recall' | 'look' | 'control' | 'guide' | 'move' | 'outfit' | 'remember' | 'schedule' | 'focus' | 'dispatch' | 'read' | 'write' | 'search' | 'manual' | 'settings' | 'command' | 'mcp' | 'other' | null;
+    }>;
     failed: Array<{ run_id: string; job_id: string | null; at: number; code: string | null; error: string | null }>;
-    body: { activity: string | null; mood: string | null };
+    body: {
+      activity: 'cards' | 'dance' | 'mimic' | 'observe' | 'tea' | 'read' | 'accompany' | 'sit' | 'window_top' | 'short_walk' | 'sleep' | null;
+      mood: string | null;
+    };
   };
+  agents: Array<{ agent: string; sessions: number; titles: string[] }>;
+  tasks: Array<'brief' | 'capture' | 'check' | 'habits' | 'look' | 'memory' | 'motion' | 'screen_log' | 'thought'>;
   sessions: Array<{ id: string; status: 'needs_you' | 'error' | 'done'; own_app: boolean; updated_at: number }>;
   pending: {
     questions: Array<{ title: string }>;
@@ -1154,7 +1163,6 @@ export interface DesktopPresenceResponse {
   agent: { state: string; since: number | null };
   focus: { until: number } | null;
   voice: { muted: boolean };
-  observation: { active: boolean };
 }
 
 /** protocol/C6-agentd-api/schemas/desktop-inbox.json */

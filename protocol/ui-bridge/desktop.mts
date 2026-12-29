@@ -56,7 +56,7 @@ const REACH = 78;
 /** The tip's widest line and its gap from what it tells. */
 const TIP_W = 240;
 const TIP_GAP = 6;
-/** The chip's column: her face, up to three marks that wait for the user and two of what reads the user, top down. */
+/** The chip's column: her face and five marks: up to three that wait for the user, the collaboration and the microphone, and in the room left what goes on now. */
 export const CHIP_COLUMN = { width: MARK, height: 6 * MARK + 5 * GAP };
 /** The column at the chip panel's centre, with room for the capsules and the tips on either side, for the top mark's ring above
  *  it, and for a two-line tip by the last mark. */

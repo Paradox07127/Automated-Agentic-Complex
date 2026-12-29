@@ -347,6 +347,20 @@ class Spatial:
                                                       and not self.active[sit].get("exiting"))
             return [dict(record["behavior"]) for record in self.active.values() if shown(record)]
 
+    def doing(self):
+        """What the renderer plays of her now: observe, short_walk, or her seat (tea, read, window_top or sit); None for none of them."""
+        with self._lock:
+            specs = {r["spec"]["type"]: r["spec"] for r in self.active.values() if r["phase"] == "running" and not r.get("exiting")}
+        for kind in ("observe", "short_walk"):
+            if kind in specs:
+                return kind
+        seat = specs.get("sit")
+        if seat is None:
+            return None
+        if seat.get("seat_act") in ("tea", "read"):
+            return seat["seat_act"]
+        return "window_top" if seat["target"] is not None else "sit"
+
     def facing_available(self):
         with self._lock:
             return self.capabilities is not None and self.capabilities.get('face', False)
@@ -1063,6 +1077,9 @@ class Spatial:
 
     def at_table(self):
         return self._table is not None
+
+    def following(self):
+        return self._follows
 
     def table(self, actions):
         """The card table's seat holds her body (play/seat.py). actions: its performs' action ids, None at its close."""

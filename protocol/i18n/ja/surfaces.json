@@ -7,7 +7,6 @@
     "sendFailed": "送信失敗：{{reason}}"
   },
   "agentd": {
-    "unreachable": "バックグラウンドサービスに接続できません",
     "kernelNotReady": "AIエンジンの準備ができていません"
   },
   "bubble": {
@@ -72,16 +71,15 @@
     "waiting_other": "未対応 {{count}} 件",
     "reminders_other": "リマインダー {{count}} 件",
     "unread_other": "未読 {{count}} 件",
-    "watching": "デスクトップを観察中",
     "focus": "集中 残り {{minutes}} 分",
     "background_other": "バックグラウンドタスク {{count}} 件",
     "quiet": "サイレント中",
     "muted": "ミュート中",
     "loadBackground": "ほかのアプリがGPUを多く使っていて、動きがカクつくことがあります",
     "loadSettings": "現在の画質はGPUの処理能力を超えています。「設定 › グラフィック」で下げられます",
-    "moodDoing": "{{mood}}：{{doing}}",
     "sessionFailed": "コーディングセッションでエラーが起きました。クリックで確認できます",
-    "actionFailed": "操作に失敗しました：{{reason}}"
+    "actionFailed": "操作に失敗しました：{{reason}}",
+    "moodDoing": "{{mood}}：{{doing}}"
   },
   "dock": {
     "talkHold": "録音中…離すと送信",
@@ -296,17 +294,36 @@
       "command": "コマンド実行中",
       "read": "ファイルを読み取り中",
       "write": "ファイルを編集中",
-      "search": "調べ物中"
+      "search": "調べ物中",
+      "web": "ウェブで調べ中",
+      "recall": "記憶と資料を確認中",
+      "look": "画面を確認中",
+      "control": "パソコンを操作中",
+      "guide": "画面上で案内中",
+      "move": "動作中",
+      "outfit": "着替え中",
+      "remember": "メモしています",
+      "schedule": "リマインダーを設定中",
+      "focus": "集中タイマーを設定中",
+      "dispatch": "タスクを依頼中",
+      "manual": "使い方を確認中",
+      "settings": "設定を変更中",
+      "mcp": "拡張ツールを使用中"
     },
-    "activity": {
-      "wait": "返事待ち",
-      "sleep": "休憩中",
-      "read": "読書中",
-      "sit": "そばに座っている",
-      "observe": "周りを見ている",
-      "walk": "散歩中",
-      "lean": "ウィンドウにもたれている"
-    }
+    "task": {
+      "motion": "モーションを生成中",
+      "capture": "動画の動きを解析中",
+      "check": "操作の安全を確認中",
+      "look": "画面を読み取り中",
+      "memory": "記憶を整理中",
+      "brief": "デイリーブリーフを作成中",
+      "screen_log": "画面の記録を整理中",
+      "thought": "話したいことを考え中",
+      "habits": "省ける繰り返し作業を探し中"
+    },
+    "speaking": "話しています",
+    "agent_other": "{{agent}} が作業中 │ セッション {{count}} 件",
+    "downloads_other": "ダウンロード中 {{count}} 件"
   },
   "quickInput": {
     "source": {

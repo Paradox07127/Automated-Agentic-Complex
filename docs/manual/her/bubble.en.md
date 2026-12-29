@@ -7,7 +7,7 @@ target: {"page":"settings","group":"desktop","item":"beh.bubble"}
 related: quick-input, notifications, reminders, dispatch-tasks, hide
 ---
 
-What the Operator says, reminders and things waiting for your approval all appear in a bubble beside her. Next to it are her face, which tells what she is doing, and a column of small icons for what is waiting for you. Both are on by default.
+What the Operator says, reminders and things waiting for your approval all appear in a bubble beside her. Next to it are her face, which tells her mood or that she is thinking or busy, and a column of small icons for what is going on and what is waiting for you. Both are on by default.
 
 ## Bubbles
 
@@ -68,9 +68,29 @@ The Mood Bubble is only for you to see: it takes no clicks and never blocks the 
 
 ## The icons beside her
 
-At the top is her face: her mood, or what she is doing. Hold the mouse over it to read what she is doing, whether Do Not Disturb or mute is on, the minutes left in a focus session, the step her task has reached, the background tasks and the GPU load. When there is a task, click her face to open Tasks. The icons below it are of two kinds: what waits for you, and what she is listening to or watching.
+At the top is her face: her mood, or that she is thinking or busy. Hold the mouse over it to read what she is doing, whether Do Not Disturb or mute is on, the minutes left in a focus session, the step her task has reached, the background tasks and the GPU load. When there is a task, click her face to open Tasks. Below it come, in this order, what is going on, what waits for you, and the microphone or a collaboration.
 
 She has eight moods: low, a bit low, calm, pleased, happy, delighted, lively and lazy. Each has a face of its own; hold the mouse over it to read which one it is. When she is low, she herself looks sad for only about a minute; after that this icon tells you that she is not over it yet. The disc on Home says it too.
+
+### What is going on
+
+There are at most three icons, the most important on top. The rest are counted beside the last icon as “+” and a number; hold the mouse over it to read them all. There is no icon when nothing in particular goes on, and there are fewer when many things wait for you.
+
+The order from top to bottom:
+
+| Icon | Meaning |
+| --- | --- |
+| In blue: three dots, a file, a pencil, a globe, a hand, a gear and others | She is answering you: thinking, reading or editing files, searching the web, using the computer, changing a setting and so on. With a plan, the text names the task and its step, and a click opens Tasks |
+| Speaker | She is speaking |
+| Playing cards | She is playing cards with you |
+| Task board | Her background tasks. The text names each task and what it does now; click it to open Tasks |
+| The Claude Code or Codex logo | That agent has sessions at work; the text tells how many |
+| Figure with a plus, film, shield, download arrow | Creating a motion, reading the motion in a video, checking that an action is safe, downloading components |
+| In white: eye, cup, book, chair, walking figure, two people | What she does by herself: looking at your window, having tea, reading, sitting, walking, keeping you company while you work |
+| White stopwatch | The focus timer, with the minutes left |
+| Bulb, newspaper, box, monitor, circling arrows | Thinking of something to tell you, preparing the Daily Brief, sorting memories, sorting screen notes, looking for repeated steps to save you |
+
+When you ask her to look at the screen, the eye comes first and flashes. During Live Desktop Collaboration, its own icon tells what she does. While she dances or follows a video, the whole column is away. The eye does not tell whether [Screen Awareness](../sense/screen-awareness.en.md) is on; see the top of the home page for that.
 
 ### Waiting for you
 
@@ -83,14 +103,13 @@ She has eight moods: low, a bit low, calm, pleased, happy, delighted, lively and
 | Bell | A reminder is due and the bubble is not showing it | Open the reminders |
 | Speech box | There are lines she said that you did not see | Show them again |
 
-### Listening or watching
+### Listening or collaborating
 
 These always stay visible.
 
 | Icon | Meaning | Click it to |
 | --- | --- | --- |
 | Microphone | Recording what you say | |
-| Eye | Observing the desktop. It flashes once right after she reads the screen | |
 | Spinner, microphone or eye (while collaborating) | [Live Desktop Collaboration](../sense/screen-live.en.md) is on: a spinner while she answers, a microphone while she listens to you, an eye while she watches your screen | Open the collaboration bar |
 
 ## Buttons on hover

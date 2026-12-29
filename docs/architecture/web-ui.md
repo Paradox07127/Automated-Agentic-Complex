@@ -372,9 +372,9 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 #### `chip`
 
-- 作用：她身边的状态列。最上面是她的脸，悬停提示写免打扰、静音、专注、后台任务、手上任务的名字和第几步、显卡负载，有任务时点它打开任务页；下面是等用户处理的图标，和录音、看屏、协作三种一直显示的标记。断开时显示插头，点它打开「诊断」页（正在恢复时不可点）。
+- 作用：她身边的状态列。最上面是她的脸，表示心情、思考、忙和睡着，悬停提示写她在做什么、免打扰、静音、专注、后台任务、手上任务的名字和第几步、显卡负载，有任务时点它打开任务页；下面是正在进行的事，最多三个标记，按 `tags/presence.ts` 的 `columnOf` 里 `going` 的先后排，放不下的写成最后一个标记旁的「+N」；再是等用户处理的图标，和录音、协作两种一直显示的标记。正在进行的事取自 agentd 快照的 `role`（她的任务、工具种类 `tool_kind`、后台任务、真实动作）、`agents`（在工作的编程智能体）、`tasks`（没有任务记录的功能）、`focus`，和外壳状态的 `playback`、`downloads`。加一个工具或功能时，在 `desktop_presence.py` 给它一个种类，再在 `presence.ts` 给它图形和文字；种类列在 `desktop-presence.json`，少一个就编译不过。断开时显示插头，点它打开「诊断」页（正在恢复时不可点）。
 - 入口：`stack.html#/chip`，`ChipRoot.tsx`。
-- 数据：桥 `window.onPointer`、`window.setContentSize`、`window.openMain`、`desktop.action`、`desktop.notice`、`desktop.onState`（`useDesktopState`）；`watchStack`（`bridge/stackWatch.ts`）读 agentd `/stack` 和桥 `stack.onCards`、`feed.subscribe`，给出录音和看屏标记；`useComm`、`usePlans` 也用 `feed.subscribe`；共用钩子 `usePresence` 收桥 `desktop.onPresence`；插件开关来自 `shell/plugins` 的 `usePlugins`。
+- 数据：桥 `window.onPointer`、`window.setContentSize`、`window.openMain`、`desktop.action`、`desktop.notice`、`desktop.onState`（`useDesktopState`）；`watchStack`（`bridge/stackWatch.ts`）读 agentd `/stack` 和桥 `stack.onCards`、`feed.subscribe`，给出录音标记和读屏时的眼睛；`useComm`、`usePlans` 也用 `feed.subscribe`；共用钩子 `usePresence` 收桥 `desktop.onPresence`；插件开关来自 `shell/plugins` 的 `usePlugins`。
 - 测试：单测 `status-chip`、`mood-plan`；e2e `desktop-panels`。
 
 #### `cmd`

@@ -826,6 +826,19 @@ class HandoverTest(SpatialCase):
         self.assertIn("think1_end", [clip for _, clip in self.figure.shown])
         self.assertValid()
 
+    def test_what_she_does_is_told_only_while_the_renderer_plays_it(self):
+        answer, held = self.receipt, []
+        self.receipt = lambda i, phase, *why, **more: held.append(i) if phase == "running" and self.unity[i]["type"] == "sit" \
+            else answer(i, phase, *why, **more)
+        self.do("tea")
+        self.assertIsNone(self.spatial.doing(), "she is not seated yet")
+        answer(held[0], "running")
+        self.assertEqual(self.spatial.doing(), "tea")
+        self.step(activity="watching", window_id=101)
+        self.assertEqual(self.spatial.doing(), "observe", "a look at the window shows over her tea")
+        self.step(activity="other")
+        self.assertEqual(self.spatial.doing(), "tea")
+
     def test_what_happens_while_she_sits_down_plays_once_she_sits(self):
         root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, root)
