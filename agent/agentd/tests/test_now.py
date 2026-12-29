@@ -159,7 +159,7 @@ class NowContextTest(unittest.TestCase):
         s = self.server
         editor = {"app": "Code", "bundle_id": "com.microsoft.VSCode", "window_id": 3}
         s.attention.ingest({"ts": time.time(), "front": editor, "idle_s": 0}, absent=False)
-        front = {"app": "Code", "title": "build", "text": "BUILD FAILED"}
+        front = {"app": "Code", "title": "build", "text": "0 window build\n\t1 text BUILD FAILED", "source": "ax"}
         for first, second in ((front, None), (None, front)):
             with self.subTest(first=first), patch.object(s.capture, "window_text", side_effect=[first, second]) as read:
                 quoted = []
@@ -185,7 +185,8 @@ class NowContextTest(unittest.TestCase):
         self.server.attention.ingest({"ts": t, "idle_s": 0, "front": {
             "app": "Chrome", "bundle_id": "com.google.Chrome", "window_id": 5, "title": title, "url_host": "docs.example.com"}}, absent=False)
         self.server.capture = MagicMock(
-            window_text=lambda: {"app": "Chrome", "title": title, "text": "Back Reload\nRent 900. Food 300.\n"},
+            window_text=lambda: {"app": "Chrome", "title": title, "text": "0 window Chrome\n\t1 button Reload\n\t2 text Rent 900. Food 300.",
+                                 "source": "ax"},
             view=lambda: None, observations_snapshot=lambda: [])
         text = self.server._attention_context()
         self.assertEqual((text.count("Budget"), text.count("Rent 900."), text.count("Food 300.")), (2, 1, 2), text)

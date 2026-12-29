@@ -336,7 +336,7 @@ def text(value, apps):
     return "\n".join(lines)
 
 
-CAP = 8000  # characters of a digest
+CAP = 5000  # characters of a digest
 LINE = 300  # characters a tree line keeps
 VALUE = 500  # characters a typed value or a selection keeps
 GAP_S = 120
@@ -348,7 +348,28 @@ BARE = frozenset(("container", "group", "unknown", "layout area", "layout item",
                   "row", "column", "image", "splitter", "toolbar", "list", "outline", "table", "content", "text",
                   "static text", "menu bar", "tab group", "generic", "section", "standard window", "web area",
                   "content list", "html content", "browser", "landmark", "region"))
-PLAIN = ("container ", "group ", "static text ", "text ")
+PLAIN = ("static text, Value: ", "container ", "group ", "static text ", "text ")
+CONTROLS = ("button ", "pop up button ", "menu button ", "menu item ", "radio button ", "check box ")
+COLLAPSED = " (collapsed)"  # Chromium says it of every element
+
+
+def tree_lines(text, diff=False):
+    """What a window's elements say, a line each: without their numbers, the elements that only hold others, and a text its neighbour already has."""
+    out, kept = [], False
+    for raw in text.split("\n"):
+        node = NODE.match(raw)
+        if node is None:
+            if kept and raw.strip():
+                out[-1] += " " + raw.strip()
+            continue
+        op, body = node.groups()
+        body = SHOWING.sub("", body).replace(COLLAPSED, "").strip()
+        line = next((body[len(p):] for p in PLAIN if body.startswith(p)), body)
+        kept = (op in ("+", "~") if diff else True) and STATES.sub("", body).strip().lower() not in BARE \
+            and any(c.isalnum() for c in line) and not (out and line in out[-1])
+        if kept:
+            out.append(line)
+    return [line[:LINE] for line in out]
 
 
 def _tree_lines(tree):
@@ -357,21 +378,8 @@ def _tree_lines(tree):
     if tree["mode"] in MODES:
         lines = (" ".join(line.split()) for line in tree["text"].split("\n"))
         return list(dict.fromkeys(line[:LINE] for line in lines if any(c.isalnum() for c in line)))
-    out, kept = [], False
-    for raw in tree["text"].split("\n"):
-        node = NODE.match(raw)
-        if node is None:
-            if kept and raw.strip():
-                out[-1] += " " + raw.strip()
-            continue
-        op, body = node.groups()
-        body = SHOWING.sub("", body).strip()
-        line = next((body[len(p):] for p in PLAIN if body.startswith(p)), body)
-        kept = (op in ("+", "~") if tree["mode"] == "diff" else True) and STATES.sub("", body).strip().lower() not in BARE \
-            and any(c.isalnum() for c in line) and not (out and out[-1].endswith(line))
-        if kept:
-            out.append(line)
-    return [line[:LINE] for line in out]
+    # What the user clicked is told by the action itself.
+    return [line for line in tree_lines(tree["text"], tree["mode"] == "diff") if not line.startswith(CONTROLS)]
 
 
 def _app(r):

@@ -23,7 +23,7 @@ OCR_REPEAT = 300.0  # seconds before the same AX text of a window may ask again
 IMAGE_TTL = 60.0  # seconds
 WINDOW_TEXT_FRESH = 300.0  # seconds
 RESULTS_MAX = 32
-TEXT_KEYS = ("text", "text_ts", "text_epoch", "record")
+TEXT_KEYS = ("text", "source", "text_ts", "text_epoch", "record")
 META = ("window_id", "app", "bundle_id", "title", "url_host")
 # permission_denied: the system's; blocked: the shell's own no, by the switches, the lists, a private window or a pause
 FAILURES = {"capture_failed": "failed", "permission_denied": "declined", "blocked": "declined", "window_gone": "unavailable"}
@@ -222,7 +222,7 @@ class CaptureManager:
             preserve_ocr = body["source"] == "ax" and digest == state.get("ax_hash") and state["ocr_chars"] > 0
             preserve_ax = body["source"] == "ocr" and not chars
             if self._allowed("window_text") and not preserve_ocr and not preserve_ax:
-                state.update(text=content, text_ts=self.clock(), text_epoch=self.policy_epoch, record=None)
+                state.update(text=content, source=body["source"], text_ts=self.clock(), text_epoch=self.policy_epoch, record=None)
             first_empty = state["hash"] is None and not chars
             focus = self.focus()
             # focus() is None before the gaze dwell and may be another window
@@ -467,14 +467,15 @@ class CaptureManager:
             self._secure = bool(on)
 
     def window_text(self):
-        """{"app", "title", "text", "record"} of the focus window while fresh and shared, else None. record: as in recorded()."""
+        """{"app", "title", "text", "source", "record"} of the focus window while fresh and shared, else None. source: "ax", whose text
+        is a tree of elements, or "ocr"; record: as in recorded()."""
         with self._lock:
             self._sync_policy()
             if not self._allowed("window_text"):
                 return None
             state = self._focus_text()
             return state and {"app": state["meta"]["app"], "title": state["meta"]["title"], "text": state["text"],
-                              "record": state["record"]}
+                              "source": state["source"], "record": state["record"]}
 
     def recorded(self, window_id, text, record):
         """record: the timeline's row that has text, which the window shows, or None."""

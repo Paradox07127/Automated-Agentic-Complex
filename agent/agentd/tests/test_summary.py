@@ -59,6 +59,13 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(self.summaries.search("bankMarker"), [])
         self.assertEqual(self.timeline.summaries.summarized(), set())  # the later one read it as the summary before
 
+    def test_a_page_of_named_controls_leaves_room_for_what_it_says(self):
+        controls = "\n".join(f"\t{i} button Tool {i} (collapsed)\n\t{i} static text, Value: Tool {i} (collapsed)" for i in range(1, 400))
+        tree = f"0 window Chat (collapsed)\n{controls}\n\t400 group (collapsed)\n\t\t401 static text, Value: ship it on Friday (collapsed)"
+        self.summarize(T0, "chat", tree={"mode": "full", "text": tree})
+        record = self.asked[-1]["record"]
+        self.assertEqual((record.count("ship it on Friday"), "Tool 7" in record, "collapsed" in record), (1, False, False))
+
     def test_unplaced_text_goes_with_every_summary_that_read_it(self):
         for i, (field, value) in enumerate((("domains", "bank.example"), ("titles", "Payroll"))):
             with self.subTest(field=field):

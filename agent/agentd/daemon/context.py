@@ -12,7 +12,7 @@ from daemon.constants import VIEW_FRESH
 from daemon.named_sessions import session_judge
 from observation import user_state
 from observation.privacy import saved_value
-from observation.summary import digest
+from observation.summary import digest, tree_lines
 from observation.timeline import SEGMENT_S
 from api.views import _window_id
 
@@ -300,9 +300,10 @@ class ContextMixin:
                     read.append(LOOKED + told)
                     note(("view", view["request_id"]))
         if front:
-            shown, cut = front["text"][:FRONT_WINDOW_CHARS], ""
-            if len(front["text"]) > len(shown):
-                cut = f"; the first {len(shown)} of {len(front['text'])} characters"
+            whole = "\n".join(tree_lines(front["text"])) if front["source"] == "ax" else front["text"]
+            shown, cut = whole[:FRONT_WINDOW_CHARS], ""
+            if len(whole) > len(shown):
+                cut = f"; the first {len(shown)} of {len(whole)} characters"
                 record = f"rec-{front['record']}"
                 if front["record"] and "knowledge_read" in offered and self.character_agent.observations.get(record):
                     cut += f", knowledge_read of observation {record} has all of it"

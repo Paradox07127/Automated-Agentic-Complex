@@ -299,7 +299,9 @@ class TurnContextTests(unittest.TestCase):
 
     def test_the_front_windows_text_is_told_once_and_a_cut_one_names_the_record_that_has_the_rest(self):
         self.capture()
-        timeline, long, short = self.timeline(), '预算第一段。' + '数' * 3500, '预算第一段。'
+        timeline, short = self.timeline(), '0 window Board\n\t1 group (collapsed)\n\t\t2 static text, Value: 预算第一段。 (collapsed)'
+        long = short + ''.join(f'\n\t{i} static text, Value: 第 {i} 行 (collapsed)' for i in range(100, 700))
+        told = '\n'.join(('window Board', '预算第一段。', *(f'第 {i} 行' for i in range(100, 700))))
         def front(text, sent=True):
             self.server.capture.text({**self.WINDOW, 'text': text, 'source': 'ax', 'secure_input': False, 'request_id': None})
             if sent:
@@ -310,15 +312,15 @@ class TurnContextTests(unittest.TestCase):
             self.prepare('帮我看看')
             return self.sessions[-1].calls[-1]['prompt']
         whole = front(short)
-        self.assertEqual((whole.count(short), 'knowledge_read' in whole.split('front window')[1].split(short)[0]), (1, False))
+        self.assertEqual((whole.count('window Board\n预算第一段。'), 'knowledge_read' in whole.split('front window')[1].split('预算第一段。')[0]), (1, False))
         for _ in range(2):  # the second time the same text is not stored again
             cut = front(long)
-            self.assertIn(long[:3000], cut)
-            self.assertNotIn(long[:3001], cut)
-            self.assertIn('the first 3000 of 3506 characters, knowledge_read of observation rec-2 has all of it', cut)
+            self.assertIn(told[:3000], cut)
+            self.assertNotIn(told[:3001], cut)
+            self.assertIn(f'the first 3000 of {len(told)} characters, knowledge_read of observation rec-2 has all of it', cut)
         self.assertEqual(self.c.observations.get('rec-2')['text'], long)
-        other = front(long + '又一段', sent=False)
-        self.assertIn('the first 3000 of 3509 characters): ', other)
+        other = front(long + '\n\t700 static text, Value: 又一段', sent=False)
+        self.assertIn(f'the first 3000 of {len(told) + 4} characters): ', other)
         with patch.object(self.server, 'observation_paused', lambda: True):
             self.assertNotIn('rec-2', front(long))
 

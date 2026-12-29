@@ -1353,7 +1353,7 @@ class ContextEditTest(ObservedCase):
             with self.subTest(path=path):
                 self.now += 1
                 self.assertEqual(self.request("POST", "/context/text", {"window_id": 2, "app": "Code", "bundle_id": "x.Code",
-                                                                        "text": f"正文 {path}", "source": "ax"})[0], 202)
+                                                                        "text": f"0 window Code\n\t1 text 正文 {path}", "source": "ax"})[0], 202)
                 self.server.mouth = FakeMouth(["[intent:explain]一"] + ["二"] * 50, delay=0.05)
                 conn, response = self.open_feed()
                 self.start_line("说个长的")
