@@ -469,6 +469,9 @@ class MoodChangeTest(DirectedCase):
                 self.run_clock(1)
             shown[case] = [(m["type"], m["clip"]["id"], m["expires_at_ms"]) for m in self.sent if "clip" in m]
             self.assertEqual(self.registry.current_intent["mood"], "low" if events else "normal")
+            self.run_clock(60)
+            self.step(0)
+            self.assertEqual((self.registry.mood, self.registry.current_intent["mood"]), ("low" if events else "normal", "normal"))
         self.assertIn("nod", [clip for _, clip, _ in shown["usual"]])
         self.assertEqual(shown["sad"], shown["usual"])
 

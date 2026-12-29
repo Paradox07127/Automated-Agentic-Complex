@@ -171,12 +171,16 @@ class Behavior:
     def mood(self):
         return self._mood.word()
 
+    def face(self):
+        return self._mood.face()
+
     def likes(self):
         return self._mood.temper().likes
 
-    def show(self, activity, mood, reason, cause, previous):
+    def show(self, activity, mood, face, reason, cause, previous):
+        """face: the mood her face shows."""
         with self._lock:
-            self.emit(activity, mood)
+            self.emit(activity, mood, face)
             attrs = {"chosen": activity, "mood": mood, "reason": reason, "cause": cause, "previous": previous}
             now = self.clock()
             if attrs == self._recorded and now - self._recorded_at < RECORD_AGAIN:

@@ -60,7 +60,7 @@ class DesktopPresenceTests(unittest.TestCase):
         self.addCleanup(self.server.presence_feed.poke)
         self.addCleanup(stopped.set)
         time.sleep(0.5)  # past the first look: the feed waits
-        self.server.show_body('relax', 'down')
+        self.server.show_body('relax', 'down', 'normal')
         until = time.monotonic() + 3
         while moods() != ['down'] and time.monotonic() < until:
             time.sleep(0.05)

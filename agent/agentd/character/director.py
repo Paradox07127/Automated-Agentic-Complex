@@ -603,7 +603,7 @@ class Director:
             act = plan and ACTS.get(plan["name"])
             name = act.activity if act and act.activity else "relax" if facts["presence"] == "active" else "idle"
             cause = "routine:" + plan["name"] if act and act.activity else "default"
-        mood = self.behavior.mood()
+        mood, face = self.behavior.mood(), self.behavior.face()
         shot = self._one_shot
         if shot is not None and (self.level not in SHOTS or not self.port.acting(shot["name"])):
             if shot["name"] == "yawn" and self.level in SHOTS:
@@ -613,17 +613,17 @@ class Director:
             shot = self._trigger(s, now, name, hard is None)
         given = (name, mood)
         if shot is not None:
-            name, mood, cause = shot["name"], shot["mood"] or mood, shot["cause"]
+            name, mood, face, cause = shot["name"], shot["mood"] or mood, shot["mood"] or face, shot["cause"]
             if not shot["detour"]:
                 given = (name, shot["clip"])
-        label = (name, mood)
+        label = (name, mood, face)
         if given != self._given and self.level in MOVES:
             self._given = given
             self.port.set_activity(*given)
         if label != self._shown:
             previous, self._shown = self._shown and self._shown[0], label
             reason = "hard_rule" if hard is not None and shot is None else "rules"
-            self.behavior.show(name, mood, reason, cause, previous)
+            self.behavior.show(name, mood, face, reason, cause, previous)
         self.activity = name
 
     def _trigger(self, s, now, sustained, free):

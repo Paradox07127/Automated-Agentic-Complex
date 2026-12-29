@@ -45,10 +45,10 @@ class MoodTest(unittest.TestCase):
             self.now += 60
         return (self.now - start) / 60
 
-    def test_one_failure_is_down_for_three_quarters_of_an_hour_and_a_second_within_minutes_is_low(self):
+    def test_one_failure_is_down_for_less_than_half_an_hour_and_a_second_within_minutes_is_low(self):
         self.feel((0, "failed"))
         self.assertEqual(self.mood.word(), "down")
-        self.assertAlmostEqual(self.sad_for(), 48, delta=2)
+        self.assertAlmostEqual(self.sad_for(), 23, delta=2)
         self.assertEqual(self.mood.word(), "normal")
         self.start()
         self.feel((0, "failed"), (5, "failed"))
@@ -56,6 +56,21 @@ class MoodTest(unittest.TestCase):
         self.start()
         self.feel((0, "insult", 3))
         self.assertEqual(self.mood.word(), "down", "one event alone reaches no strong word")
+
+    def test_her_face_is_sad_for_a_minute_after_what_hurt_and_glad_for_as_long_as_she_is(self):
+        def face(minute):
+            self.now = minute * 60.0
+            return self.mood.word(), self.mood.face()
+        self.feel((0, "failed"))
+        self.assertEqual([face(.9), face(1.1)], [("down", "down"), ("down", "normal")])
+        self.feel((5, "failed"))
+        self.assertEqual([face(5.9), face(6.1)], [("low", "low"), ("low", "normal")])
+        while self.mood.word() == "low":
+            self.now += 60
+        self.assertEqual((self.mood.word(), self.mood.face()), ("down", "normal"), "no second time as it wears off")
+        self.start()
+        self.feel((0, "gift"))
+        self.assertEqual(face(5), ("pleased", "pleased"))
 
     def test_a_pat_and_kind_words_bring_her_back_far_sooner(self):
         failures = (0, "failed"), (5, "failed"), (9, "failed")
@@ -132,9 +147,11 @@ class MoodTest(unittest.TestCase):
         self.assertEqual(self.mood.feeling(), ("down", "You feel a little low right now. " + WHY_ASKED.format("a task just failed")))
         self.feel(*[(1, "failed")] * 3, (1, "pinch_annoyed"), (1, "pat"))
         self.assertEqual(self.mood.feeling()[1], "You feel low right now. " + WHY_ASKED.format("a task just failed"), "a pat is no reason to be low")
+        self.start()
+        self.feel(*[(0, "gift")] * 3)
         self.now += FRESH + 1
         word, told = self.mood.feeling()
-        self.assertEqual((word in ("low", "down"), told), (True, FEELS[word] + "."))
+        self.assertEqual((word in ("pleased", "happy"), told), (True, FEELS[word] + "."))
         self.shown = None
         self.assertEqual(self.mood.feeling()[1], "")
         for kind in EVENTS:

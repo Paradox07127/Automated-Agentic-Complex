@@ -25,8 +25,9 @@ STAY = .7  # of its entry, the pleasure down to which a word stays
 AWAKE = .12  # activity from which she is lively, and lazy below its negative
 HABIT, HABIT_LEAST, HABIT_MOST = .7, .25, 6  # each repeat of a kind counts this share of the one before, at least HABIT_LEAST
 CROWD = .5  # what each recent event the same way takes off the next
-HALF_UP, HALF_DOWN, HALF_ACTIVITY, HALF_HABIT, HALF_CROWD = 40 * 60.0, 32 * 60.0, 20 * 60.0, 30 * 60.0, 60 * 60.0  # half-lives, seconds
+HALF_UP, HALF_DOWN, HALF_ACTIVITY, HALF_HABIT, HALF_CROWD = 40 * 60.0, 15 * 60.0, 20 * 60.0, 30 * 60.0, 60 * 60.0  # half-lives, seconds
 WAVE, WAVE_PERIOD = .08, (150 * 60.0, 240 * 60.0)  # the slow swing of her activity, and its period in seconds
+SAD_FACE = 60.0  # seconds after what hurt her in which a low mood is on her face
 SAME_TOUCH = 2.0  # seconds in which the renderer's word of a touch and the shell's click tell of one
 TOUCHES = {"pat", "pinch"}
 MUTED, OPEN = .8, 1.2  # outward below and above which another word shows
@@ -71,6 +72,7 @@ class _State:
     habits: dict = field(default_factory=dict)  # kind -> how many of late
     crowd: list = field(default_factory=lambda: [0.0, 0.0])  # how many good and bad ones of late
     touched: dict = field(default_factory=dict)  # kind -> when it last counted
+    hurt_at: float = -math.inf  # when a bad one last counted
     cause: tuple = (None, 0.0)  # the last kind of WHY that led to the mood it left her in, and when
     pleasure: str = "normal"  # the word of her pleasure alone
     word: str = "normal"
@@ -92,6 +94,8 @@ class _State:
         self.habits[kind] = min(HABIT_MOST, count + 1)
         share, bad = STRENGTH[strength] * max(HABIT_LEAST, HABIT ** count), pleasure < 0
         moved = pleasure * share * (self.temper.hurt if bad else self.temper.joy) / (1 + CROWD * self.crowd[bad])
+        if bad:
+            self.hurt_at = self.at
         if abs(pleasure) > .01:
             self.crowd[bad] += 1
         room = (DOWN + self.x) / DOWN if bad else (UP - self.x) / UP
@@ -184,6 +188,13 @@ class Mood:
             word = self._shown
         self._tell([change])
         return word
+
+    def face(self):
+        """The word her face shows: hers, but normal once a low one is SAD_FACE old."""
+        word = self.word()
+        with self._lock:
+            state = self._now()
+            return "normal" if state is not None and word in ("low", "down") and state.at - state.hurt_at >= SAD_FACE else word
 
     def feeling(self):
         """(her word, what a model is told of it): "" while she is as usual or not shown."""

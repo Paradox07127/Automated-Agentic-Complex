@@ -123,7 +123,7 @@ class Registry:
         self.intents = deque(maxlen=256)
         self.current_intent = None
         self.intent_seq = 0
-        self.activity = self.mood = None  # behavior tick; None until it first picks
+        self.activity = self.mood = self.face = None  # behavior tick; None until it first picks
         self.role_focus = None
         self.consumed = None
         # called under cv
@@ -252,10 +252,11 @@ class Registry:
                     "sessions": [s.to_dict() for s in self.sessions.values()],
                     "outcomes": list(self.outcomes)}
 
-    def set_activity(self, activity, mood):
+    def set_activity(self, activity, mood, face):
+        """face: the mood the intent takes to her face; mood: the one she is in."""
         with self.cv:
-            if (activity, mood) != (self.activity, self.mood):
-                self.activity, self.mood = activity, mood
+            if (activity, mood, face) != (self.activity, self.mood, self.face):
+                self.activity, self.mood, self.face = activity, mood, face
                 self._refocus(self.clock())
 
     def set_role_focus(self, focus, *, generation):
@@ -491,7 +492,7 @@ class Registry:
             else:  # she shows the end a little longer than the session is in it
                 ends, occurrence = last["expires_at_ms"], last["occurrence_id"]
         return {"epoch": self.epoch, "display_session": front, "state": state, "intent": name, "expires_at_ms": ends,
-                "activity": self.activity, "mood": self.mood, "turn_generation": self.turn_generation,
+                "activity": self.activity, "mood": self.face, "turn_generation": self.turn_generation,
                 **({} if occurrence is None else {"occurrence_id": occurrence})}
 
     def feed_again(self):
