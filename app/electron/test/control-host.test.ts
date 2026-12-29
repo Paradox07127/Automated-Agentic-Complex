@@ -980,6 +980,10 @@ test('desktop_input clicks beside a bar that has the keyboard, and types once th
     h.helper['control.input'] = () => { assert.equal(h.state.panel, false); return INPUT; };
     assert.ok((await h.ask('desktop_input', { step: { kind: 'text', text: 'hi' } })).result);
     assert.deepEqual(h.inputs, ['sending', 'sent', 'typing', 'sent', 'typing', 'sent']);
+    // What they send her there meanwhile may change what she types.
+    h.state.panel = true;
+    h.hooks.onSleep = () => { h.host.event('input.activity', { kind: 'key', own: true }); h.state.panel = false; };
+    assert.equal((await h.ask('desktop_input', { step: { kind: 'key', key: 'return' } })).error?.code, 'user_paused');
   } finally { await h.host.stop(); }
 });
 

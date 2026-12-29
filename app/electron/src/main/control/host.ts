@@ -147,6 +147,8 @@ export class ControlHost {
   private quietUntil = -Infinity;
   /** Unix milliseconds until a typed act may go after the user's keys in this app's own windows. */
   private ownKeyQuietUntil = -Infinity;
+  /** Counts the user's keys and presses in this app's own windows. */
+  private ownInputs = 0;
   private inputMonitorAvailable = false;
   private inputAsk = 0;
   /** The watch being turned on: whoever needs it meanwhile waits for the same answer. */
@@ -250,6 +252,7 @@ export class ControlHost {
     if (this.closed) return;
     if (name === 'input.activity') {
       if (data.kind === 'mouse_up') return;
+      if (data.own === true && (data.kind === 'key' || data.kind === 'mouse_down')) this.ownInputs += 1;
       if (data.own !== true) {
         // Escape twice is a stop.
         this.userWorks(data.key === 'escape' || data.motion === 'nudge' && this.acting === null);
@@ -817,7 +820,7 @@ export class ControlHost {
     run.holding = null;
     if (!this.inputMonitorAvailable) await this.watchInput(true);
     if (!this.inputMonitorAvailable) throw new ControlError('input_monitor_unavailable', 'inputMonitor');
-    const typed = step.kind === 'key' || step.kind === 'text', deadline = this.ports.now() + BAR_WAIT_MS;
+    const typed = step.kind === 'key' || step.kind === 'text', deadline = this.ports.now() + BAR_WAIT_MS, ownInputs = this.ownInputs;
     let windows: HelperResults['windows.list']['windows'], locked: boolean, held = false;
     do {
       while (held || typed && this.ports.panelFocused()) {
@@ -835,7 +838,8 @@ export class ControlHost {
     // The waits and reads above end here.
     throwIfAborted(signal);
     this.allowed('act', run);
-    if (run.aside !== null) throw new ControlError('user_paused', 'userTookInput');
+    // What the user has just told her in the bar may change what she types.
+    if (run.aside !== null || typed && this.ownInputs !== ownInputs) throw new ControlError('user_paused', 'userTookInput');
     this.target = null;
     this.publish('executing', i18n.t('appMain:control.executing', { action: step.kind }));
     const acting = this.acting = { run, abort: new AbortController() };
