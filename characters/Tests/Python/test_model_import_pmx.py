@@ -13,7 +13,7 @@ import zipfile
 
 import numpy as np
 
-from test_model_import import BODY, CLOTH, base_rig, png
+from test_model_import import BODY, CLOTH, base_rig, painted, png
 from test_model_import_cloth import Work
 from agentic_complex_build.mmd.rotation import as_matrix
 from agentic_complex_build.model_import import cloth, kit, parts, pmx, rigid, skeleton, source
@@ -265,14 +265,14 @@ class PmxImport(unittest.TestCase):
         self.assertEqual((model.left_out, model.materials[1].color is None), (['image_format:her/other/T_actor_box_hair_01_HN.png'], False))
         for found in (alone, self.opened('box.zip', whole)):
             model = pmx.read(found, found.models[0]); self.assertEqual((model.left_out, len(found.used)), ([], 6)); decisions = parts.decide(model); self.assertEqual([{parts.KINDS[k] for k in d.kinds} for d in decisions], [{'cloth', 'eyes'}, {'hair'}])
-            first = {(p.kind, slot): tuple(np.frombuffer(t.data, np.uint8)[:3]) for p in kit.parts(model, decisions) for slot, t in p.textures.items()}
+            first = {(p.kind, slot): tuple(np.frombuffer(t.data, np.uint8)[:3]) for p in painted(model, decisions) for slot, t in p.textures.items()}
             self.assertEqual([first[k] for k in (('cloth', '_MetallicGlossMap'), ('cloth', '_BumpMap'), ('hair', '_SplitNormalMap'))], [P, N, HN])
 
     def test_a_game_characters_colours_are_not_toned_again(self):
         """Her face tells that the whole model wears the game's textures."""
         def shown(face):
             figure = Figure(); figure.textures = [face]; (self.folder/face).write_bytes(png(CLOTH)); model = pmx.read(self.opened('box.pmx', figure.bytes()), 'box.pmx')
-            part = next(p for p in kit.parts(model, parts.decide(model)) if p.kind == 'cloth'); return tuple(np.frombuffer(part.textures['_BaseMap'].data, np.uint8)[:3])
+            part = next(p for p in painted(model, parts.decide(model)) if p.kind == 'cloth'); return tuple(np.frombuffer(part.textures['_BaseMap'].data, np.uint8)[:3])
         self.assertEqual(shown('T_actor_box_face_01_D.png'), CLOTH); self.assertNotEqual(shown('face.png'), CLOTH)
 
     def test_cloth_of_the_base_is_lent_by_the_texture_it_is_painted_with(self):
@@ -292,7 +292,7 @@ class PmxImport(unittest.TestCase):
         def cloth(*args):
             model = pmx.read(self.opened('box.pmx', figure.bytes()), 'box.pmx'); decisions = parts.decide(model)
             self.assertTrue(kit.lends(source, model, decisions)); self.assertFalse(kit.lends(dict(draws=source['draws'][:1]), model, decisions))
-            part = next(p for p in kit.parts(model, decisions, **dict(args)) if p.kind == 'cloth'); return part.lent, {slot: tuple(np.frombuffer(t.data, np.uint8)[[0, 1, 2, 3, -1]].tolist()) for slot, t in part.textures.items()}
+            part = next(p for p in painted(model, decisions, **dict(args)) if p.kind == 'cloth'); return part.lent, {slot: tuple(np.frombuffer(t.data, np.uint8)[[0, 1, 2, 3, -1]].tolist()) for slot, t in part.textures.items()}
         def read(r):return bytes((9, 9, 9, 40, 9, 9, 9, 200))
         self.assertEqual(cloth(('source', source), ('read', read)), (('S_actor_box_cloth_03', False), {'_BaseMap': (*CLOTH, 40, 120), '_MetallicGlossMap': (*P, 255, 255)}))
         mesh, slots = cloth(); self.assertIsNone(mesh); self.assertIn('_EmissionMap', slots)

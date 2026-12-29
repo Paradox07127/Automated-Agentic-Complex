@@ -275,18 +275,25 @@ def painted_hair():
     return {'_LineMap': solid((36, 36, 36, 255)), '_MetallicGlossMap': solid((0, 53, 248, SECOND_HIGHLIGHT))}
 
 
-def parts(model, decisions, shade=lambda part: None, source=None, read=None):
-    """The model's Parts in the order they are drawn; lifts the see-through layers off the face. source: the base's manifest, to take its cloth's
-    materials for what is painted with their textures; read: the bytes of a resource of it."""
-    materials = settled(model); measured = levels(model, materials, decisions); out, made = {}, {}
+def parts(model, decisions):
+    """(the model's Parts in the order they are drawn, what paint() gives them their textures by); lifts the see-through layers off the face."""
+    materials = settled(model); measured = levels(model, materials, decisions); out = {}
     model.decisions = model.settled = None
-    # A game character's face is on a model that wears the game's textures, renamed as those of its clothes may be.
-    toned = any(m.game and m.game.part == 'face' for m in model.materials)
     for d in decisions:
         material = model.meshes[d.mesh].material
         for k in np.unique(d.kinds):
             kind = 'cut' if KINDS[k] == 'cloth' and cutout.alpha(materials[material]) is not None else KINDS[k]
             part = out.setdefault((kind, material), Part(f'{kind}{material}', kind, material)); part.pieces.append((d.mesh, d.kinds == k, d.sheet))
+    layers = sorted((p for p in out.values() if p.kind == 'overlay'), key=lambda p: materials[p.material].order); cutout.lift(model, layers)
+    return layers+[p for p in out.values() if p.kind != 'overlay'], (materials, measured, [*out.values()])
+
+
+def paint(model, told, shade=lambda part: None, source=None, read=None):
+    """Give the Parts of parts() their textures. source: the base's manifest, to take its cloth's materials for what is painted with
+    their textures; read: the bytes of a resource of it."""
+    materials, measured, out = told; made = {}
+    # A game character's face is on a model that wears the game's textures, renamed as those of its clothes may be.
+    toned = any(m.game and m.game.part == 'face' for m in model.materials)
     # Prepare the next picture while the previous one is being mipmapped and compressed. Keep only one in flight.
     pending = None; masks = functools.cache(lambda name: mask(source, name, read))
     def bake(pixels, color, holes=None):
@@ -294,12 +301,10 @@ def parts(model, decisions, shade=lambda part: None, source=None, read=None):
         if pending is not None:pending.result()
         pending = encoder.submit(texture, pixels, color, holes); return pending
     with ThreadPoolExecutor(1) as encoder:
-        for part in out.values():
+        for part in out:
             game = model.materials[part.material].game
             if source is not None and game:part.lent = painted(source, part.kind, game.name)
             lent = part.lent is not None; part.textures = textures(materials[part.material], part.kind, *measured, None if lent else shade(part), made, bake, toned or lent, lent, masks(game.name) if lent and part.kind in ('cloth', 'emit') else None)
-    for part in out.values():
+    for part in out:
         for slot, blob in part.textures.items():
             if isinstance(blob, Future):part.textures[slot] = blob.result()
-    layers = sorted((p for p in out.values() if p.kind == 'overlay'), key=lambda p: materials[p.material].order); cutout.lift(model, layers)
-    return layers+[p for p in out.values() if p.kind != 'overlay']

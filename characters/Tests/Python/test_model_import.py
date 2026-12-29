@@ -76,6 +76,11 @@ def write_vrm(path, legacy=False, edit=lambda doc: None):
     return path
 
 
+def painted(model, decisions, **more):
+    """kit's Parts with their textures."""
+    made, told = kit.parts(model, decisions); kit.paint(model, told, **more); return made
+
+
 def base_rig():
     """(nodes, slots) of a base rig twice BODY's size with its arms hanging, in rig axes (her left at -X), a strand on its head."""
     nodes, slots = [dict(index=0, parent=-1, path='c/Root', source_id='0', position=[0., 0, 0], rotation=[0., 0, 0, 1], scale=[1., 1, 1])], {}
@@ -210,7 +215,7 @@ class ModelImport(unittest.TestCase):
     def test_pieces_split_by_colour_and_gaze(self):
         model = self.model(); face, body = parts.decide(model); kinds = [parts.KINDS[k] for k in face.kinds]
         self.assertEqual(kinds, ['face']*12+['eyes']*24); self.assertEqual({parts.KINDS[k] for k in body.kinds}, {'cloth'})
-        made = {p.kind: p for p in kit.parts(model, [face, body])}
+        made = {p.kind: p for p in painted(model, [face, body])}
         skin = np.frombuffer(made['face'].textures['_BaseMap'].data, np.uint8)[:3]
         np.testing.assert_allclose(skin, kit.SKIN, atol=2)
 

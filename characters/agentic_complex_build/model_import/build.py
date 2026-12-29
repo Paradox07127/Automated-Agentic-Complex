@@ -1,5 +1,6 @@
 """Write a model as a character package of its own, from an installed game character whose shaders, light and motions it takes."""
 from array import array
+from concurrent.futures import ThreadPoolExecutor
 import copy
 import dataclasses
 from pathlib import Path
@@ -312,14 +313,16 @@ def write(base, model, character, name, card, out, version='1.0.0', lore=None, v
         index = {n['path']: n['index'] for n in work.rig['nodes']}
         need(not any('/model_' in p for p in index), 'unsupported_base:imported')
         ids = {n['source_id']: n['index'] for n in work.rig['nodes'] if n.get('source_id')}; face_nodes = [ids[b['source_transform_id']] for b in work.palette['face_base']]
-        fit = skeleton.Fit(work.rig['nodes'], {s: index[p] for s, p in slots.items()}, model, face_nodes); chosen = kit.parts(model, decisions, shade.Shade(model, fit, decisions), work.source if materials else None, work.read_blob)
+        fit = skeleton.Fit(work.rig['nodes'], {s: index[p] for s, p in slots.items()}, model, face_nodes); shades = shade.Shade(model, fit, decisions); chosen, told = kit.parts(model, decisions)
         own = fit.rest[len(fit.nodes):]; work.rig = dict(work.rig, nodes=fit.nodes+own); work.rig_ids.update(n['source_id'] for n in own)
         # The face pose the player starts every frame from; face.fit has the last word on it.
         by_id = {n['source_id']: n['index'] for n in fit.nodes if n.get('source_id')}
         for b in work.palette['face_base']:
             i = by_id[b['source_transform_id']]; new, old = fit.rest[i]['position'], fit.nodes[i]['position']
             b['position'] = {k: new[c]+float(fit.scale)*(b['position'][k]-old[c]) for c, k in enumerate('xyz')}
-        faces = face.fit(work, model, fit); offered(work); settings, conditions = switches.read(model)
+        # The pictures and her face have nothing of each other's.
+        with ThreadPoolExecutor(1) as beside:painting = beside.submit(kit.paint, model, told, shades, work.source if materials else None, work.read_blob); faces = face.fit(work, model, fit)
+        painting.result(); offered(work); settings, conditions = switches.read(model)
         clones, drawn, fronts, segments = add_meshes(work, model, fit, chosen, faces, conditions); cutout.write(work, model, drawn); outline(work, model, drawn, fronts, segments)
         gone = lambda mesh: not mesh.startswith('outfit:'+APPEARANCE+'/') and not mesh.startswith(KEPT)
         outfit_compose.remove_meshes(work.source, work.graph, work.palette, gone)
