@@ -591,7 +591,17 @@ test('a cold bubble page that subscribes late still hears the command that woke 
   h.done();
 });
 
-test('tray clicks leave a loading console open and a blur at the icon cannot invert the click', () => {
+test('a notice that comes while a cold bubble loads for 快速输入 leaves the input to its page', () => {
+  const h = setup();
+  h.desktop.start();
+  const inputId = h.desktop.openQuickInput({ kind: 'scope', path: '/work' } as never);
+  h.desktop.notice('开始');
+  assert.deepEqual(h.watch('/bubble', 'desktop.onCommand'), [{ kind: 'scope', path: '/work' }, { kind: 'open', mode: 'input', inputId }, { kind: 'notice', text: '开始' }]);
+  h.done();
+});
+
+test('tray clicks leave a loading console open and a blur at the icon cannot invert the click', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const icon = { x: 100, y: 950, w: 30, h: 30 };
   let cursor = { x: 110, y: 960 };
   const h = setup({ mouse: () => cursor });
@@ -610,13 +620,22 @@ test('tray clicks leave a loading console open and a blur at the icon cannot inv
   h.call('/console', 'character.switchTo', ['birch']);
   assert.equal(h.calls.at(-1), 'switch birch');
   win.emit('blur');
+  t.mock.timers.tick(100);
   click();
   assert.ok(!h.desktop.consoleOpen);
+  t.mock.timers.tick(1000);
   assert.throws(() => h.call('/console', 'character.switchTo', ['birch']), /unavailable/);
   click();
   regions();
   h.call('/console', 'window.close', [first]);
   assert.ok(h.desktop.consoleOpen);
+  h.call('/console', 'window.setContentSize', [{ width: 310, height: 240 }]);
+  win.emit('blur');
+  t.mock.timers.tick(1000);
+  assert.ok(!h.desktop.consoleOpen, 'no click followed: another app took the keyboard');
+  click();
+  regions();
+  h.call('/console', 'window.setContentSize', [{ width: 310, height: 240 }]);
   cursor = { x: 10, y: 10 };
   win.emit('blur');
   assert.ok(!h.desktop.consoleOpen);
@@ -725,10 +744,13 @@ test('The wheel a held right press opened gets its moves and release in its page
   h.done();
 });
 
-test('the wheel switches her only while it is open', () => {
+test('the wheel switches her only while it shows', () => {
   const h = setup();
   h.desktop.start();
   h.desktop.openWheel({ x: 700, y: 500 });
+  assert.throws(() => h.call('/cmd', 'character.switchTo', ['birch']), /unavailable/);
+  h.call('/cmd', 'window.setInteractiveRegions', [[{ x: 0, y: 0, width: 300, height: 300 }]]);
+  h.call('/cmd', 'window.setContentSize', [{ width: 300, height: 300 }]);
   h.call('/cmd', 'character.switchTo', ['birch']);
   assert.equal(h.calls.at(-1), 'switch birch');
   h.call('/cmd', 'window.close', []);

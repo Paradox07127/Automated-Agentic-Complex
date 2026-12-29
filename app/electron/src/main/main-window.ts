@@ -143,13 +143,15 @@ export function fitArea(size: WindowSize, area: { width: number; height: number 
 }
 
 /** Where the main window opens on a display whose work area is `area`: at `last`, its bounds before, when its title bar is
- *  there, else in the middle, as large as `last` or `size`. */
+ *  there, else in the middle, as large as `last` or `size`; never larger than `area`. */
 export function openBounds(last: Rectangle | null, size: { width: number; height: number }, area: Rectangle): Rectangle {
+  const width = Math.min((last ?? size).width, area.width), height = Math.min((last ?? size).height, area.height);
   if (last) {
     const x = last.x + last.width / 2;
-    if (x >= area.x && x < area.x + area.width && last.y >= area.y && last.y < area.y + area.height) return last;
+    if (x >= area.x && x < area.x + area.width && last.y >= area.y && last.y < area.y + area.height) {
+      return { x: width < last.width ? area.x : last.x, y: height < last.height ? area.y : last.y, width, height };
+    }
   }
-  const width = Math.min((last ?? size).width, area.width), height = Math.min((last ?? size).height, area.height);
   return { x: Math.round(area.x + (area.width - width) / 2), y: Math.round(area.y + (area.height - height) / 2), width, height };
 }
 

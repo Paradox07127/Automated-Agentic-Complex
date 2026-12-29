@@ -137,6 +137,8 @@ test('the main window opens on the display it is asked for on: at its last place
   assert.deepEqual(openBounds(null, size, area), { x: -1652, y: 168, width: 1385, height: 770 });
   const there = { x: -1800, y: 80, width: 1000, height: 700 };
   assert.deepEqual(openBounds(there, size, area), there);
+  assert.deepEqual(openBounds({ x: -1900, y: 80, width: 1400, height: 900 }, size, { ...area, width: 1024, height: 700 }), { x: -1920, y: 25, width: 1024, height: 700 },
+    'a display that is smaller now');
   assert.deepEqual(openBounds({ x: 200, y: 80, width: 1000, height: 700 }, size, area), { x: -1460, y: 203, width: 1000, height: 700 });
   assert.deepEqual(openBounds({ x: 200, y: 80, width: 2400, height: 1300 }, size, area), area);
 });

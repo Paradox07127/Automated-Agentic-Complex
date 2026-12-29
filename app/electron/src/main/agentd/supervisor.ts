@@ -283,7 +283,7 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
 
   /** During a restart the old process is still running, but cannot take the next character's state. */
   get ready(): boolean {
-    return this.state.kind === 'running' && !this.stopping;
+    return this.state.kind === 'running' && !this.stopping && !this.unresponsive;
   }
 
   get plugins(): Plugins {
@@ -408,7 +408,7 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
       const patience = TIMING.watchInterval * this.scale, longest = watch.ready ? WATCH_GAP : PROBE_GAP;
       const reply = watch.ready ? await health(port, patience, patience) : await health(port);
       if (launchGen !== this.generation) return;
-      const now = seconds(), gap = now - read;
+      const now = seconds(), gap = Math.max(0, now - read);
       awake += Math.min(gap, longest);
       read = now;
       const step = watch.observe(reply, awake, gap > longest);

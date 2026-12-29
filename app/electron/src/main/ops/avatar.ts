@@ -106,17 +106,16 @@ function followCharacter(ctx: OpsContext, h: PlaylistHost): PlaylistHost {
 /** Which dances of the setlist are beside the one it plays; none for a dance played alone. */
 export const playlistSides = (ctx: OpsContext): { previous: boolean; next: boolean } => playlistOf(ctx).player.sides;
 
-/** 舞蹈 turned off: stops the setlist and a dance (an `mmd_` action) the user played; other motions keep playing. */
+/** Stops the setlist and a dance (an `mmd_` action) the user played; other motions keep playing. */
 export function stopDances(ctx: OpsContext): void {
   const link = ctx.avatar, h = playlistHosts.get(link);
   if (h) h.starts += 1;
-  ctx.dances?.stop();
   try {
     // The setlist's stop stops the play it sent; a dance the user played, shown or under a newer motion, is stopped apart.
     if (h?.player.state.kind === 'playing') h.player.stop();
     for (const p of link.livePlays) if (isDance(p.id)) link.stopAction(p.playId);
   } catch (e) {
-    ctx.log(`dance off: stop_action not sent: ${errorText(e)}`);
+    ctx.log(`dances: stop_action not sent: ${errorText(e)}`);
   }
 }
 

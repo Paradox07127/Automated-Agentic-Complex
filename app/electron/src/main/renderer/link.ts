@@ -996,12 +996,13 @@ export class HostLink {
     return new Promise((resolve, reject) => {
       this.command(c, { v: 1, type: 'control_action', play_id: shown.playId, ...controlFields(control) }, (r) => {
         if (r.ok) {
-          const now = this.shown;
-          if (now?.playId === shown.playId) {
+          // A newer play may have been sent meanwhile.
+          const now = this.live?.playId === shown.playId ? this.live : this.sent.get(shown.playId);
+          if (now) {
             if (control.op === 'rate') now.rate = control.rate;
             if (control.op === 'shift') now.shift += control.by;
             // While she is paused no progress of hers follows.
-            if (this.actionProgress !== null && (control.op === 'rate' || control.op === 'shift')) this.setProgress({ ...this.actionProgress, rate: now.rate, shift: now.shift });
+            if (this.actionProgress?.playId === now.playId && (control.op === 'rate' || control.op === 'shift')) this.setProgress({ ...this.actionProgress, rate: now.rate, shift: now.shift });
           }
           return resolve();
         }
@@ -1038,8 +1039,8 @@ export class HostLink {
       const waiter = {
         sent: () => {
           timer = setTimeout(() => {
-            play!.waiter = null;
-            reject(timedOut());
+            this.giveUp(play!, timedOut());
+            this.settlePlay();
           }, LINK_TIMING.playStart * 1000);
         },
         resolve: () => { clearTimeout(timer); resolve(); },
@@ -1103,6 +1104,7 @@ export class HostLink {
     play.until = Date.now() + LINK_TIMING.playBusy * 1000 * (this.options.timeScale ?? 1);
     const sent = play.send();
     if (sent) play.waiter?.sent();
+    queueMicrotask(() => this.settlePerforming());
     return sent;
   }
 
@@ -1158,10 +1160,11 @@ export class HostLink {
     const hidden = model ? null : this.options.remembered?.hiddenLayers(id);
     if (hidden) m.hidden_layers = hidden;
     // Every remembered appearance of the new character, left out when the line would not fit.
-    const mods = packageSettings(this.options.remembered?.modSettings(id) ?? {}, id, shown);
+    const mods = packageSettings(this.options.remembered?.modSettings(id) ?? {}, id, shown, (look) => this.options.worn?.by(look) === id);
     if (Object.keys(mods).length > 0) {
       m.mod_settings = mods;
-      if (Buffer.byteLength(JSON.stringify(m)) >= MAX_LINE) {
+      // `command` adds the req, encodeLine the newline.
+      if (Buffer.byteLength(JSON.stringify({ ...m, req: c.nextReq })) >= MAX_LINE) {
         this.options.log(`set_character id=${id} mod_settings left out: over ${MAX_LINE} bytes`);
         delete m.mod_settings;
       }

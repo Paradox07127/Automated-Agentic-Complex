@@ -41,7 +41,7 @@ async function withTable(body: (t: {
     toDip: (r) => ({ x: r.x / 2, y: (900 - (r.y + r.h)) / 2, width: r.w / 2, height: r.h / 2 }),
     fromC3: (b) => b, cursor: () => ({ x: -1, y: -1 }),
     register: (_c, _p, m) => { ops = m; }, unregister: () => {}, baseOps: new Map(),
-    screens: () => [{ id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } }], figure: () => null,
+    screens: () => [{ id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } }], figure: () => null, desktopState: () => ({ subscribe: () => () => {} }),
   });
   let game: unknown = { phase: 'player_turn' };
   const seats: unknown[] = [];

@@ -84,7 +84,8 @@ export class DesktopPanel implements FollowPanel {
   private thawFrom: number | null = null;
   private pointerOutside = false;
   private pressedInRegion = false;
-  private ignoring = true;
+  /** Whether clicks pass through; null when something else may have changed it. */
+  private ignoring: boolean | null = true;
   private hideTimer: ReturnType<typeof setTimeout> | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private commandRequested = false;
@@ -166,6 +167,8 @@ export class DesktopPanel implements FollowPanel {
     contents.on('did-fail-load', (_event, code, _message, _url, mainFrame) => {
       if (mainFrame && code !== -3) failed(`load failed (${code})`);
     });
+    // Its load given up for another one, as after a crash, is no failure of the page.
+    const load = (reason: string) => void win.loadURL(this.o.url).catch((e: { code?: string }) => { if (e.code !== 'ERR_ABORTED') failed(reason); });
     contents.on('preload-error', () => failed('preload failed'));
     contents.on('render-process-gone', () => {
       failed('page gone');
@@ -180,7 +183,7 @@ export class DesktopPanel implements FollowPanel {
       if (group) win.destroy();
       if (crashes.length > CRASH_RELOADS) return this.desk(`page gone ${crashes.length} times in ${CRASH_WINDOW_MS / 1000} s, not loaded again`);
       if (group) this.start();
-      else if (!win.isDestroyed()) void win.loadURL(this.o.url).catch(() => failed('reload failed'));
+      else if (!win.isDestroyed()) load('reload failed');
     });
     // A left press in a drag region drags past DRAG_SLOP; released before, it reaches the page as a click.
     contents.on('before-mouse-event', (e, mouse) => {
@@ -230,7 +233,7 @@ export class DesktopPanel implements FollowPanel {
       this.win = null;
       this.resetWindow();
     });
-    if (!loading) void win.loadURL(this.o.url).catch(() => failed('load failed'));
+    if (!loading) load('load failed');
   }
 
   stop(): void {
@@ -404,6 +407,14 @@ export class DesktopPanel implements FollowPanel {
     if (this.isShown) this.poll(cursor);
   }
 
+  /** The helper changed the click-through of windows for a step of hers: it is set again. */
+  setClicksAgain(): void {
+    if (!this.isShown) return;
+    this.ignoring = null;
+    this.lastPollKey = null;
+    this.poll();
+  }
+
   private poll(cursor?: Point): void {
     const win = this.win;
     if (!win || win.isDestroyed()) return;
@@ -416,7 +427,7 @@ export class DesktopPanel implements FollowPanel {
     const x = m.x - b.x, y = m.y - b.y;
     const inside = this.regions.some((r) => within(r, x, y)) && !holes.some((h) => within(h, x, y));
     const interactive = !passAll && (inside || this.pressedInRegion);
-    if (this.ignoring === interactive) {
+    if (this.ignoring !== !interactive) {
       this.ignoring = !interactive;
       win.setIgnoreMouseEvents(!interactive, { forward: true });
     }

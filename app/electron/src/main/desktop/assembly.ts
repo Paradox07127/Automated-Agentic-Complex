@@ -103,6 +103,8 @@ const TOLD_IDS: unknown[] = [VOICE_HINT_ID, VOICE_CHANGED_ID, VOICE_UNSPOKEN_ID,
 const COMPACT_HEIGHT = 200;
 /** Longer than a cold load: a console page that shows nothing by then crashed or hangs. */
 const CONSOLE_LOAD_MS = 10_000;
+/** Longer than a click takes. */
+const TRAY_CLICK_MS = 500;
 const SHARED = new Set<PanelKind>(['bubble', 'chip', 'dock', 'mood']);
 /** The panels whose pages read the feed. */
 const FED = ['bubble', 'chip', 'mood'] as const;
@@ -210,9 +212,11 @@ export class DesktopAssembly {
       this.kick();
     };
     this.panels.console.onBlur = () => {
-      // The OS can take focus at mouse-down, before the tray click is delivered.
-      if (!this.panels.console.presented || this.follow.wheelOpen || this.overTray(this.o.mouse())) return;
-      this.closeConsole('blur');
+      if (!this.panels.console.presented || this.follow.wheelOpen) return;
+      if (!this.overTray(this.o.mouse())) return this.closeConsole('blur');
+      // The OS can take focus at mouse-down, before the tray click is delivered; without one the user went to another app.
+      const id = this.follow.consoleId;
+      setTimeout(() => { if (this.follow.consoleId === id && !this.panels.console.isKey) this.closeConsole('blur'); }, TRAY_CLICK_MS);
     };
     this.follow.onPresent = (token, side, open) => options.present(token, side, open ? 'open' : 'close');
     this.source.onPush = (ids) => this.pushed(ids);
@@ -396,6 +400,10 @@ export class DesktopAssembly {
     this.openingFeed = {};
   }
 
+  setClicksAgain(): void {
+    for (const p of Object.values(this.panels)) p.setClicksAgain();
+  }
+
   resetOffsets(): void {
     this.follow.resetOffsets();
     this.kick();
@@ -545,7 +553,8 @@ export class DesktopAssembly {
   private wakeBubble(commands: DesktopCommand[] = []): void {
     if (!this.panels.bubble.loaded) this.bubbleStartup = [];
     if (commands.length > 0 && !this.panels.bubble.isShown) {
-      this.bubbleStartup = commands;
+      // What opened an input that no page has taken yet stays before it.
+      this.bubbleStartup = [...(this.bubbleStartupPage === null && this.quickInputOpen ? this.bubbleStartup : []), ...commands];
       this.bubbleStartupPage = null;
     }
     if (!this.panels.bubble.loaded) this.startPanel('bubble');
@@ -884,7 +893,7 @@ export class DesktopAssembly {
       }],
     ];
     if (kind === 'console' || kind === 'cmd') own.push(['character.switchTo', (args, page) => {
-      if (kind === 'console' ? !this.consoleOpen || !p.presented : !this.wheelOpen) throw new BridgeFailure('unavailable', kind);
+      if (!(kind === 'console' ? this.consoleOpen : this.wheelOpen) || !p.presented) throw new BridgeFailure('unavailable', kind);
       return this.o.switchTo(args, page);
     }]);
     return new Map([...this.o.baseOps, ...own]);

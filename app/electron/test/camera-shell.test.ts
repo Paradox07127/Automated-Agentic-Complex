@@ -15,7 +15,7 @@ import { sleep, until } from './wait.ts';
 
 /** Her at half her size and 40 points up on a visible frame 900 points high; what she is told goes to `placed`. */
 const standingAt = (placed: string[]) => () => ({
-  resizeStart: () => ({ frame: { x: 700, y: 40, w: 60, h: 100 }, scale: 0.5, visible: { x: 0, y: 0, w: 1440, h: 900 }, ground: 40, height: 900 }),
+  resizeStart: () => ({ frame: { x: 700, y: 40, w: 60, h: 100 }, scale: 0.5, visible: { x: 0, y: 0, w: 1440, h: 900 }, screen: { x: 0, y: 0, w: 1440, h: 1000 }, ground: 40, height: 900 }),
   resizePreview: (scale: number, ground: number) => { placed.push(`${scale.toFixed(3)} ${ground}`); },
   followResize: () => {},
   resizeCommit: (scale: number, ground: number) => { placed.push(`commit ${scale} ${ground}`); },
@@ -101,7 +101,11 @@ async function closeupRig(saved: Record<string, unknown>, own: string[] = []) {
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }),
     onCameraGesture: (g) => camera!.camera.gesture(g), log: () => {}, ...reports.options });
   link.on(reports.linkEvent);
-  camera = shellCamera({ link, configPath, save: (v) => saveSettings(configPath, v), notice: () => {},
+  const disk = { full: false };
+  camera = shellCamera({ link, configPath, save: (v) => {
+    if (disk.full) throw Object.assign(new Error('full'), { code: 'ENOSPC' });
+    saveSettings(configPath, v);
+  }, notice: () => {},
     restartAvatar: () => {}, figure: () => link.avatarFrame, standing: standingAt(placed), overlay: null, log: () => {} });
   await link.start();
   link.rendererStarted();
@@ -114,7 +118,7 @@ async function closeupRig(saved: Record<string, unknown>, own: string[] = []) {
     return a;
   };
   return {
-    camera, link, save, connect, configPath, placed,
+    camera, link, save, connect, configPath, placed, disk,
     /** Each `closeup` this avatar was sent. */
     asked: (a: FakeAvatar) => a.got.flatMap((m) => (m.type === 'set_render' && (m.camera as { closeup?: boolean }).closeup !== undefined ? [(m.camera as { closeup: boolean }).closeup] : [])),
     touch: (a: FakeAvatar, trigger: 'pat' | 'pinch', phase: 'began' | 'ended') => a.send({ type: 'reaction', trigger, phase }),
@@ -177,10 +181,23 @@ test('the wheel changes her size and a Shift drag her height, saved at the end; 
     const saved = () => JSON.parse(readFileSync(rig.configPath, 'utf8'));
     assert.ok(await until(2, () => saved().render_camera_yaw === 2));
     assert.equal(rig.placed.length, 4);
+    // A camera that is not written takes her size back too.
+    rig.disk.full = true;
+    gesture('began');
+    gesture('changed', { size: 1.5, dx: 5 });
+    gesture('ended');
+    assert.ok(await until(2, () => rig.placed.length === 6));
+    assert.deepEqual(rig.placed.splice(4), ['0.750 40', '0.500 40']);
+    rig.disk.full = false;
     rig.save({ framing: 'bust', bust_size: 0.8 });
     both();
     assert.ok(await until(2, () => saved().bust_rise > 0), JSON.stringify(saved()));
     assert.deepEqual([saved().bust_size.toFixed(3), saved().bust_rise.toFixed(3), rig.placed.length], ['1.200', '0.100', 4]);
+    // Over the taskbar her box may go up all of the screen.
+    rig.save({ framing: 'bust', bust_cover_taskbar: true });
+    both();
+    assert.ok(await until(2, () => saved().bust_rise > 0), JSON.stringify(saved()));
+    assert.equal(saved().bust_rise.toFixed(3), '0.090');
   } finally {
     rig.close();
   }

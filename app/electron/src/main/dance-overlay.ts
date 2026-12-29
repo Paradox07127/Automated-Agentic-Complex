@@ -87,6 +87,9 @@ export class DanceOverlayWindow extends InteractiveOverlay<DanceOverlayOptions> 
     return this.visible;
   }
 
+  /** The displays changed: it stands on hers as they are now. */
+  screensChanged(): void { if (this.state && this.dance) this.plays(this.dance); }
+
   /** 舞蹈播放条 or the volume, whoever changed it. */
   settingChanged(): void {
     if (this.state?.lyrics === null && !this.o.bar()) this.end();
@@ -103,7 +106,7 @@ export class DanceOverlayWindow extends InteractiveOverlay<DanceOverlayOptions> 
   override tick(): void {
     super.tick();
     const win = this.win;
-    if (!this.state || !win || win.isDestroyed()) return;
+    if (!this.state?.bar || !win || win.isDestroyed()) return;
     const m = this.o.cursor(), b = win.getBounds(), now = performance.now();
     const on = within({ x: b.x + (b.width - STRIP.w) / 2, y: b.y + b.height - STRIP.h, width: STRIP.w, height: STRIP.h }, m.x, m.y)
       || this.regions.some((r) => within(r, m.x - b.x, m.y - b.y)) || this.o.onHer();

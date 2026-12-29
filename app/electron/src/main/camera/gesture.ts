@@ -111,19 +111,19 @@ export class AvatarCamera {
     edit.gesture(g.dx, g.dy, g.zoom);
     if (g.size !== 1 || g.rise !== 0) this.stand(edit, g.size, g.rise);
     if (g.phase !== 'ended') return;
-    if (this.resize) {
-      this.resize.set(Math.round(this.resize.scale * 100) / 100);
-      this.resize.setGround(Math.round(this.resize.ground));
-      this.resize.done();
-      this.resize = null;
-    }
+    const { resize } = this;
+    this.resize = null;
     try {
       edit.commit();
     } catch (e) {
       if (!(e instanceof BridgeFailure)) throw e;
       edit.cancel();
-      this.ports.notice(failureReason(e.code));
+      resize?.cancel();
+      return this.ports.notice(failureReason(e.code));
     }
+    resize?.set(Math.round(resize.scale * 100) / 100);
+    resize?.setGround(Math.round(resize.ground));
+    resize?.done();
   }
 
   /** 半身 has its own size and height among its camera's values. */
@@ -131,7 +131,9 @@ export class AvatarCamera {
     const standing = this.ports.standing(), start = standing.resizeStart();
     if (!start) return;
     if (edit.framing === 'bust') {
-      edit.set({ size: edit.value.size! * size, rise: edit.value.rise! + rise / start.height });
+      // The box rises by a share of what it may cover.
+      const height = edit.value.cover ? start.height * start.screen.h / start.visible.h : start.height;
+      edit.set({ size: edit.value.size! * size, rise: edit.value.rise! + rise / height });
       return;
     }
     if (!this.resize) {

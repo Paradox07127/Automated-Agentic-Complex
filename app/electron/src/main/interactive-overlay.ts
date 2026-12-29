@@ -56,7 +56,8 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
   /** A press that began in a region is not let go yet. */
   private readonly held = new Set<Electron.MouseInputEvent['button']>();
   protected get pressing(): boolean { return this.held.size > 0; }
-  private ignoring = true;
+  /** Whether clicks pass through; null when something else may have changed it. */
+  private ignoring: boolean | null = true;
   private timer: ReturnType<typeof setInterval> | null = null;
   private unpress: (() => void) | null = null;
 
@@ -101,9 +102,15 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
     if (!win || win.isDestroyed() || this.dragging) return;
     const b = win.getBounds(), m = this.o.cursor();
     const interactive = this.open && this.regions.some((r) => within(r, m.x - b.x, m.y - b.y));
-    if (this.ignoring !== interactive) return;
+    if (this.ignoring === !interactive) return;
     this.ignoring = !interactive;
     win.setIgnoreMouseEvents(!interactive, { forward: true });
+  }
+
+  /** The helper changed the click-through of windows for a step of hers: it is set again. */
+  setClicksAgain(): void {
+    this.ignoring = null;
+    this.tick();
   }
 
   /** Page-measured cards stay noninteractive. Only explicit click regions take mouse input. */
@@ -144,7 +151,7 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
       this.win = null;
       this.end();
     });
-    void win.loadURL(this.o.url);
+    win.loadURL(this.o.url).catch(() => { if (this.win === win) this.cancel(); });
     return win;
   }
 

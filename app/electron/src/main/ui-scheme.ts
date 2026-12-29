@@ -93,8 +93,8 @@ export function uiServer(root: string, art: string | null = null, characters: ((
       // Gone or unreadable since it was found.
       return missing();
     }
-    const st = await file.stat();
-    if (!st.isFile()) {
+    const st = await file.stat().catch(() => null);
+    if (!st?.isFile()) {
       await file.close();
       return missing();
     }

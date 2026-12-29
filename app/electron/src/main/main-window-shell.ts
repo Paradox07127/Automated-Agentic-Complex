@@ -90,7 +90,11 @@ export function shellMainWindow(o: MainWindowOptions): MainWindow {
     if (!activate && current?.win.isFocused()) return;
     const win = current?.win;
     // A closed one is only hidden for a while. setBounds() would end a maximized window's state on Windows.
-    if (win && !win.isVisible() && !win.isMinimized() && !win.isMaximized()) win.setBounds(openBounds(win.getBounds(), win.getBounds(), pointerArea()));
+    if (win && !win.isVisible() && !win.isMinimized() && !win.isMaximized()) {
+      const area = pointerArea(), { minWidth, minHeight } = mainWindowSize(area);
+      win.setMinimumSize(minWidth, minHeight);
+      win.setBounds(openBounds(win.getBounds(), win.getBounds(), area));
+    }
     opener.open(activate, route?.replace(/^#/, ''));
   }
   return { get window() { return current?.win ?? null; }, open };

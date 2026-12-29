@@ -309,8 +309,10 @@ async function withSilentAgentd(replies: string, run: (a: Agentd & { states: Chi
 }
 
 test('an agentd that ran and then answers nothing for a minute while its process lives is ended and started again as after a crash', async () => {
-  await withSilentAgentd('as', async ({ dir, supervisor, states, launches, running, ended }) => {
+  await withSilentAgentd('as', async ({ dir, supervisor, states, launches, running, silence, ended }) => {
     const pid = supervisor.pid!;
+    // A clock set back takes no silence away.
+    await silence(-600);
     await ended();
     await running(2);
     assert.ok(gone(pid));
@@ -347,7 +349,7 @@ test('a stop while a silent agentd is being ended leaves it stopped', async () =
     const pid = supervisor.pid!;
     Object.assign(supervisor, { grace: 50 });
     await ended();
-    assert.deepEqual([supervisor.state.kind, gone(pid)], ['running', false]);
+    assert.deepEqual([supervisor.state.kind, supervisor.ready, gone(pid)], ['running', false, false]);
     await supervisor.stop();
     assert.ok(gone(pid));
     await sleep(300);

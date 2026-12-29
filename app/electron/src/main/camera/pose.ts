@@ -46,6 +46,8 @@ export class AvatarPoses {
       if (e.kind === 'layers' && this.current !== null && this.current === this.weapon()?.id && this.weaponHidden) {
         void this.set(null).catch((x: unknown) => o.log(`pose: her weapon is not put away: ${errorText(x)}`));
       }
+      // The next renderer starts automatic and tells only of a change.
+      if (e.kind === 'lost') this.current = null;
       if (e.kind !== 'message' || e.message.type !== 'actions' || e.message.error !== undefined) return;
       const { character, actions } = e.message;
       if (typeof character === 'string' && Array.isArray(actions)) this.listed(character, actions as ActionRow[]);

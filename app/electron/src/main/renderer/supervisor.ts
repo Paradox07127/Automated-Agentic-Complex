@@ -65,7 +65,7 @@ export function rendererArguments(o: LaunchInput): string[] {
     const hidden = savedHiddenLayers(state, character);
     if (hidden !== null && hidden.length > 0) args.push('--agentic-complex-hidden-layers', hidden.join(','));
   }
-  const mods = modArgument(packageSettings(storedModSettings(settings, character), character, shown));
+  const mods = modArgument(packageSettings(storedModSettings(settings, character), character, shown, (id) => config.worn.some((w) => w.id === id)));
   if (mods !== null) args.push('--agentic-complex-mod-settings', mods);
   // She starts on the character's last screen.
   if (o.placement) args.push('--agentic-complex-placement', o.placement);

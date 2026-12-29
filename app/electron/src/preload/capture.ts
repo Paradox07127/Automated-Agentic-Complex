@@ -104,21 +104,30 @@ function follow(id: string, stream: MediaStream) {
   const [track] = stream.getVideoTracks();
   const reader = new MediaStreamTrackProcessor({ track, maxBufferSize: 1 }).readable.getReader();
   let last: VideoFrame | null = null, fresh = false, arrived = Promise.withResolvers<void>();
+  const wake = () => {
+    arrived.resolve();
+    arrived = Promise.withResolvers();
+  };
   // Read all the time: a frame left waiting in the stream would be older than the newest one.
   void (async () => {
     for (let read = await reader.read(); !read.done; read = await reader.read()) {
       last?.close();
       last = read.value;
       fresh = true;
-      arrived.resolve();
-      arrived = Promise.withResolvers();
+      wake();
     }
-    arrived.resolve();
-  })();
+  })().catch(() => {
+    last?.close();
+    last = null;
+  }).then(() => arrived.resolve());
   return { id, open: () => stream.active,
     /** The frame after the one given last, which a still window gives again after STILL_MS. */
     async frame(): Promise<VideoFrame> {
-      if (!fresh) await (last ? Promise.race([arrived.promise, new Promise(resolve => setTimeout(resolve, STILL_MS))]) : arrived.promise);
+      if (!fresh) {
+        const still = last ? setTimeout(wake, STILL_MS) : undefined;
+        await arrived.promise;
+        clearTimeout(still);
+      }
       fresh = false;
       if (!last || !stream.active || track.muted) throw new Error('no_frames');
       return last;
@@ -251,14 +260,15 @@ async function nextMotion(request: MotionRequest): Promise<MotionPicture> {
   let picture;
   do picture = await drawMotion(request);
   while (sent && equal(picture.jpeg, sent.jpeg) && performance.now() - start < STILL_MS);
-  return sent = picture;
+  const { preview, ...motion } = picture;
+  return sent = { ...motion, ...(preview && { whole: await preview() }) };
 }
 
 function equal(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((v, i) => v === b[i]);
 }
 
-async function drawMotion({ motion, masks, bounds, side, whole: shown }: MotionRequest): Promise<MotionPicture> {
+async function drawMotion({ motion, masks, bounds, side, whole: shown }: MotionRequest) {
   if (!followed) throw new Error('no_frames');
   const frame = await followed.frame(), at = Date.now(), time = frame.timestamp / 1000;
   const whole = { x: 0, y: 0, width: frame.displayWidth, height: frame.displayHeight };
@@ -277,9 +287,8 @@ async function drawMotion({ motion, masks, bounds, side, whole: shown }: MotionR
     return async () => new Uint8Array(await (await surface.convertToBlob({ type: 'image/jpeg', quality: .85 })).arrayBuffer());
   };
   // Both are painted before anything is awaited: the next frame to arrive closes this one.
-  const encode = [paint('motion', motion), ...(shown ? [paint('preview', [0, 0, 1, 1])] : [])];
-  const [jpeg, all] = await Promise.all(encode.map(f => f()));
-  return { jpeg, at, time, ...(all && { whole: all }) };
+  const encode = paint('motion', motion), preview = shown ? paint('preview', [0, 0, 1, 1]) : null;
+  return { jpeg: await encode(), at, time, preview };
 }
 
 async function encodeImage(surface: OffscreenCanvas, purpose: RenderRequest['purpose']) {

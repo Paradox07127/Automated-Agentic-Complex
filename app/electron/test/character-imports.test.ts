@@ -1118,6 +1118,17 @@ over('only a file picked as a video is sent to motion capture', async (f) => {
   assert.equal((sent[0] as { video_path: string }).video_path, '/mocap_video');
 });
 
+over('following a video ends the dance she dances, not another motion of hers; one that cannot start leaves it', async (f) => {
+  const stopped: string[] = [];
+  f.ctx.mocapLive = { start: async (_stream: string, source: string) => { if (source === 'gone') throw new Error('no such window'); }, stop: () => {}, setActive: () => {},
+    sendLivePose: () => true } as unknown as OpsContext['mocapLive'];
+  f.ctx.avatar = { livePlays: [{ playId: '1', id: 'mmd_waltz' }, { playId: '2', id: 'wave' }], stopAction: (id: string) => { stopped.push(id); } } as unknown as OpsContext['avatar'];
+  await f.call('mocap.startLive', { streamId: 'a', sourceId: 'gone' });
+  assert.deepEqual(stopped, []);
+  await f.call('mocap.startLive', { streamId: 'b', sourceId: 'screen' });
+  assert.deepEqual(stopped, ['1']);
+});
+
 over('a new live capture ends the one before, and one that cannot start gives the screen back', async (f) => {
   const open = new Set<string>();
   let active = false;

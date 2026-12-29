@@ -248,7 +248,9 @@ export class CallMic {
     const others = clients?.filter((a) => a.running_input && !ownPids.includes(a.pid)) ?? [];
     this.others = others.length > 0;
     const call = callAppRecords(clients) === true;
-    if (micActive === false || !others.some((a) => a.running_output)) {
+    // A browser may record in one process and play in another.
+    const plays = (a: C12AudioClient) => clients!.some((c) => c.running_output && (c.pid === a.pid || (a.app_id !== null && c.app_id === a.app_id)));
+    if (micActive === false || !others.some(plays)) {
       this.since = null;
       return call || (micActive === null ? null : false);
     }
@@ -349,11 +351,12 @@ export function browserState(app: WindowApp, reply: HelperAnswer<'browser.front_
 }
 
 /** The index of the window whose page `windows[i]` shows, in a list from front to back: itself, but for a window without a title that
- *  a browser puts over its page (a drop-down list, a zoom bubble, suggestions) the next titled one of that browser behind it. */
-export function pageOwner(windows: readonly { pid: number; title: string | null; appId: string | null; exe?: string | null }[], i: number): number {
+ *  a browser puts over its page (a drop-down list, a zoom bubble, suggestions) the next titled one of that browser behind it that it touches. */
+export function pageOwner(windows: readonly { pid: number; bounds: Rect; title: string | null; appId: string | null; exe?: string | null }[], i: number): number {
   const w = windows[i];
   if (w.title || browserOf({ appId: w.appId, exe: w.exe ?? null }) == null) return i;
-  const owner = windows.findIndex((v, j) => j > i && v.pid === w.pid && !!v.title);
+  const touches = ({ x, y, width, height }: Rect) => x <= w.bounds.x + w.bounds.width && w.bounds.x <= x + width && y <= w.bounds.y + w.bounds.height && w.bounds.y <= y + height;
+  const owner = windows.findIndex((v, j) => j > i && v.pid === w.pid && !!v.title && touches(v.bounds));
   return owner < 0 ? i : owner;
 }
 

@@ -33,10 +33,12 @@ export class TableGuests {
   private readonly closing = new Set<Promise<void>>();
   private serial = 0;
   private sharing = false;
+  private paused = false;
 
   constructor(options: Options) { this.options = options; }
 
   setSystemPaused(paused: boolean): void {
+    this.paused = paused;
     for (const g of this.seats.values()) g.link.setSystemPaused(paused);
   }
 
@@ -94,6 +96,7 @@ export class TableGuests {
       lost: (_character, look, failure) => fail(`${look} ${failure.code}`),
     } });
     link.clickThroughAll = true;
+    link.setSystemPaused(this.paused);
     const fail = (why: string) => {
       if (g.stopped) return;
       host.log(`table guest=${id} failed: ${why}`);

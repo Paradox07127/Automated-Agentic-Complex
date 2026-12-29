@@ -82,6 +82,8 @@ export interface ResizeStart {
   scale: number;
   /** The visible frame of the screen under her foot, which the overlay covers. */
   visible: Rect;
+  /** All of that screen. */
+  screen: Rect;
 }
 
 /** Below the bottom edge the anchor has no screen or DPI of its own. Use the display reported with it. */
@@ -92,5 +94,5 @@ export function resizeStart(placement: AvatarPlacement | null, windowFrame: Rect
     : windowFrame && screenUnderFoot(windowFrame, screens);
   if (!screen) return null;
   const frame = placement ? placementBox(placement.x, placement.y, placement.scale * unitAt(screen.frame)) : windowFrame!;
-  return { frame, scale: placement?.scale ?? 1, visible: screen.visibleFrame };
+  return { frame, scale: placement?.scale ?? 1, visible: screen.visibleFrame, screen: screen.frame };
 }

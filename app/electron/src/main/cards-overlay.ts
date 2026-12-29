@@ -4,6 +4,7 @@
 // leaves the window up. `seat()` tells the page where she sits. Frames are in the placement space (y up) unless named page.
 import type { CardsSeat } from '../../../../protocol/ui-bridge/desktop.mts';
 import type { Box } from '../common/c3.ts';
+import type { EventSource } from '../common/page.ts';
 import { sameRect, type ScreenInfo } from '../common/placement.ts';
 import { PushSource } from '../common/push.ts';
 import { InteractiveOverlay, type OverlayOptions } from './interactive-overlay.ts';
@@ -16,6 +17,8 @@ interface CardsOverlayOptions extends Omit<OverlayOptions, 'presses'> {
   screens(): ScreenInfo[];
   /** Her figure in C3 global points; null while she has none (the main display is used then). */
   figure(): Box | null;
+  /** `desktop.onState`'s, by which the page knows that she is hidden. */
+  desktopState(): EventSource;
 }
 
 export class CardsOverlayWindow extends InteractiveOverlay<CardsOverlayOptions> {
@@ -62,7 +65,7 @@ export class CardsOverlayWindow extends InteractiveOverlay<CardsOverlayOptions> 
   }
 
   protected ops(): PageOps {
-    return { 'cards.onSeat': watch('cards.onSeat', this.seats) };
+    return { 'cards.onSeat': watch('cards.onSeat', this.seats), 'desktop.onState': watch('desktop.onState', this.o.desktopState()) };
   }
 
   override stop(): void {

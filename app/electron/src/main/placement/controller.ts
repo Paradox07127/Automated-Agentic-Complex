@@ -66,6 +66,8 @@ export class AvatarPlacer {
   private ground: number | null = null;
   private resizeFoot: ((foot: { x: number; y: number }) => void) | null = null;
   private finishGround: ((result: GroundResult) => void) | null = null;
+  /** What the open request sends, again after a `busy`. */
+  private line: { scale?: number; ground: number } | null = null;
   private linked = false;
   private placeAtHello = false;
   private readonly key: DisplayKey = (id) => this.o.space.displayKey(id);
@@ -121,6 +123,7 @@ export class AvatarPlacer {
 
   /** Whether she took the size. */
   setScale(scale: number): Promise<boolean> {
+    if (this.finishGround) delete this.line!.scale;
     return new Promise((resolve) => {
       if (!this.o.link.sendSetPlacement({ scale }, (r) => resolve(r.ok))) resolve(false);
     });
@@ -188,6 +191,7 @@ export class AvatarPlacer {
       done?.(result);
     };
     this.finishGround = finish;
+    this.line = line;
     const send = () => {
       const sent = this.o.link.sendSetPlacement(line, (r) => {
         if (this.finishGround !== finish) return;

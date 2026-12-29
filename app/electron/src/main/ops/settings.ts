@@ -163,7 +163,10 @@ export function settingsOps(ctx: OpsContext, tells = true): PageOps {
     // The save does not wait for the system's prompt.
     const turnedOn = Object.keys(plan.write).filter((k) => k.startsWith('plugins.') && plan.write[k] === true);
     if (turnedOn.length > 0) void askForPluginGrants(ctx, turnedOn.map((k) => k.slice('plugins.'.length)));
-    if (danced && plan.write['plugins.dance'] === false) stopDances(ctx);
+    if (danced && plan.write['plugins.dance'] === false) {
+      ctx.dances?.stop();
+      stopDances(ctx);
+    }
     const failed = (await Promise.all(plan.effects.map(run))).flat();
     ctx.settingsChanged(Object.keys(plan.write));
     return { restart: plan.restart, values: valuesById(plan.values), notApplied: idsOfKeys(failed) };

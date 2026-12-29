@@ -2,15 +2,23 @@ import { existsSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { decodePlaces, olderPlaces, type SavedPlace, type SavedPlaces } from '../../common/placement.ts';
 import { isObject } from '../../common/json.ts';
-import { readJson, writeJson } from '../files.ts';
+import { readForChange, readJson, writeJson } from '../files.ts';
 import { appendLog } from '../log.ts';
 import type { DisplayKey } from '../platform/screens.ts';
-import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
+import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 const placementLog = (supportDir: string) => (line: string) => appendLog(supportDir, 'placement', `PLACEMENT ${line}`);
 
-function writeState(supportDir: string, state: Record<string, unknown>): void {
-  writeJson(join(supportDir, 'state.json'), state, placementLog(supportDir));
+/** Writes what `change` makes of state.json, which stays as it is while it cannot be read. */
+function updateState(supportDir: string, change: (state: Record<string, unknown>) => Record<string, unknown>): void {
+  const path = join(supportDir, 'state.json'), log = placementLog(supportDir);
+  let state: Record<string, unknown>;
+  try {
+    state = readForChange(path, asObject, log) ?? {};
+  } catch (e) {
+    return log(`not written, unreadable ${path}: ${errorText(e)}`);
+  }
+  writeJson(path, change(state), log);
 }
 
 export function readState(supportDir: string): Record<string, unknown> {
@@ -18,12 +26,8 @@ export function readState(supportDir: string): Record<string, unknown> {
 }
 
 function savePerCharacter(supportDir: string, character: string, values: Record<string, unknown>): void {
-  const state = readState(supportDir);
-  for (const [key, value] of Object.entries(values)) {
-    const per = state[key];
-    state[key] = { ...(isObject(per) ? per : {}), [character]: value };
-  }
-  writeState(supportDir, state);
+  updateState(supportDir, (state) => ({ ...state,
+    ...Object.fromEntries(Object.entries(values).map(([key, value]) => [key, { ...asObject(state[key]), [character]: value }])) }));
 }
 
 export const saveLastAppearance = (supportDir: string, character: string, appearance: string) =>
@@ -46,14 +50,14 @@ export function readGround(supportDir: string, character: string): number | null
 export function savedDisplayKeys(supportDir: string): { read(): DisplayKey[]; write(keys: DisplayKey[]): void } {
   return {
     read: () => (readState(supportDir).display_keys as DisplayKey[] | undefined) ?? [],
-    write: (keys) => writeState(supportDir, { ...readState(supportDir), display_keys: keys }),
+    write: (keys) => updateState(supportDir, (state) => ({ ...state, display_keys: keys })),
   };
 }
 
 /** The newest version 最近消息 told of. */
 export const updateTold = (supportDir: string) => readState(supportDir).update_told as string | undefined;
 export const saveUpdateTold = (supportDir: string, version: string) =>
-  writeState(supportDir, { ...readState(supportDir), update_told: version });
+  updateState(supportDir, (state) => ({ ...state, update_told: version }));
 
 export function lastCharacter(supportDir: string): string | undefined {
   const last = readState(supportDir).last_character;
@@ -61,17 +65,18 @@ export function lastCharacter(supportDir: string): string | undefined {
 }
 
 export function saveLastCharacter(supportDir: string, character: string): void {
-  const state = readState(supportDir), before = (state.recent_characters as string[] | undefined) ?? [];
-  const recent = new Set([character, lastCharacter(supportDir) ?? character, ...before]);
-  writeState(supportDir, { ...state, last_character: character, recent_characters: [...recent] });
+  updateState(supportDir, (state) => {
+    const { last_character: last, recent_characters: before } = state as { last_character?: unknown; recent_characters?: string[] };
+    const recent = new Set([character, typeof last === 'string' ? last : character, ...before ?? []]);
+    return { ...state, last_character: character, recent_characters: [...recent] };
+  });
 }
 
 /** An uninstalled package must not take over when imported again. Leave a damaged but installed choice alone. */
 export function forgetRemovedCharacter(supportDir: string, installed: readonly string[]): void {
-  const state = readState(supportDir);
-  if (typeof state.last_character !== 'string' || installed.includes(state.last_character)) return;
-  delete state.last_character;
-  writeState(supportDir, state);
+  updateState(supportDir, ({ last_character: last, recent_characters: recent, ...state }) => ({ ...state,
+    ...(typeof last === 'string' && installed.includes(last) && { last_character: last }),
+    ...(Array.isArray(recent) && { recent_characters: recent.filter((id) => installed.includes(id)) }) }));
 }
 
 /** What a window that picks files is for; each kind opens where its last one picked. */
@@ -86,8 +91,7 @@ export function pickFolder(supportDir: string, kind: PickKind): string | undefin
 /** Keeps the folder that holds the first of `picked`. */
 export function savePickFolder(supportDir: string, kind: PickKind, picked: string[]): void {
   if (picked.length === 0) return;
-  const state = readState(supportDir);
-  writeState(supportDir, { ...state, pick_folders: { ...asObject(state.pick_folders), [kind]: dirname(picked[0]!) } });
+  updateState(supportDir, (state) => ({ ...state, pick_folders: { ...asObject(state.pick_folders), [kind]: dirname(picked[0]!) } }));
 }
 
 /** The saved places; those an older version kept elsewhere move into state.json once. */
@@ -97,7 +101,7 @@ export function readPlaces(supportDir: string): SavedPlaces {
   const older = join(supportDir, 'placements.json');
   const places = olderPlaces(readJson(older, asObject, placementLog(supportDir)) ?? {}, { last_display, fullscreen_scale });
   if (Object.keys(places).length === 0) return places;
-  writeState(supportDir, { ...state, placement: places });
+  updateState(supportDir, () => ({ ...state, placement: places }));
   // Only once they are on disk: a failed write leaves the older files for the next launch.
   if (readState(supportDir).placement !== undefined) rmSync(older, { force: true });
   return places;

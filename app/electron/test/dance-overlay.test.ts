@@ -103,6 +103,25 @@ test('the next dance in the list shows on the display she has moved to, within i
   }
 });
 
+test('on a display that changes under her dance the strip stands where she is then; with the strip off the pointer on her tells the page nothing', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const s = strip();
+  try {
+    s.kept.bar = false;
+    s.overlay.plays({ ...DANCE, lyrics: LYRICS });
+    s.follow();
+    s.kept.x = 2000;
+    s.overlay.screensChanged();
+    assert.ok(s.made[0]!.at(-1)!.startsWith('bounds 14'), s.made[0]!.join());
+    const told = s.states.length;
+    s.kept.onHer = true;
+    t.mock.timers.tick(1000);
+    assert.equal(s.states.length, told);
+  } finally {
+    s.overlay.stop();
+  }
+});
+
 test('a drag that leaves the bar keeps the pointer until it is let go', () => {
   const s = strip();
   try {

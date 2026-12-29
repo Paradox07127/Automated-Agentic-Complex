@@ -34,9 +34,9 @@ export function modArgument(all: Record<string, ModValues>): string | null {
 /** The one look the package of a model of the user's has. */
 export const MODEL_LOOK = 'default';
 
-/** `character`'s sets as the package `shown` she is drawn from takes them: a model she wears keeps its set under the model's id. */
-export function packageSettings(all: Record<string, ModValues>, character: string, shown: string): Record<string, ModValues> {
-  if (shown === character) return all;
+/** `character`'s sets as the package `shown` she is drawn from takes them: a model she wears, which `worn` tells, keeps its set under the model's id. */
+export function packageSettings(all: Record<string, ModValues>, character: string, shown: string, worn: (id: string) => boolean): Record<string, ModValues> {
+  if (shown === character) return Object.fromEntries(Object.entries(all).filter(([id]) => !worn(id)));
   const own = all[shown];
   return own === undefined ? {} : { [MODEL_LOOK]: own };
 }

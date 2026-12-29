@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { BlacklistFile, forgetOnlyListed, leftFromBefore, stopAwarenessOfOnlyListed } from '../src/main/attention/blacklist.ts';
-import { appKitY, type AttentionSample, type BlacklistRules, browserAsks, browserState, coarseBeat, composeSample, HIDE_ALL, hides,
-  parseBlacklist, type RawAttention, Reflex, windowPart } from '../src/common/attention.ts';
+import { appKitY, type AttentionSample, type BlacklistRules, browserAsks, browserState, CallMic, coarseBeat, composeSample, HIDE_ALL, hides,
+  pageOwner, parseBlacklist, type RawAttention, Reflex, windowPart } from '../src/common/attention.ts';
 
 const OWN = [4000];
 
@@ -58,6 +58,18 @@ test('a call app that records is a call at once; voice input by another app, a c
   assert.deepEqual(['com.microsoft.teams2.modulehost', 'com.electron.lark.helper', 'com.apple.avconferenced', 'com.electron.lark-notifier'].map((id) => callApp(id, true)),
     [true, true, true, false], 'the process of a call app that records for it');
   assert.equal(sample(reply({ audio_clients: null })).callApp, null);
+});
+
+test('a browser that records in one process and plays in another is in a call after 5 minutes', () => {
+  const mic = new CallMic(), client = (pid: number, app_id: string, running_input: boolean) => ({ pid, app_id, name: '', running_input, running_output: !running_input });
+  const read = (ts: number, other: string) => mic.update(ts, true, [client(8, 'com.example.browser', true), client(9, other, false)], OWN);
+  assert.deepEqual([read(0, 'com.example.browser'), read(300, 'com.example.browser'), read(301, 'com.example.player')], [false, true, false]);
+});
+
+test('a list or bubble without a title shows the page of the browser window it touches, not of one elsewhere', () => {
+  const at = (x: number, title: string | null) => ({ pid: 5, title, appId: 'com.google.Chrome', bounds: { x, y: 0, width: 400, height: 300 } });
+  assert.equal(pageOwner([at(100, null), at(2000, 'Allowed'), at(0, 'Bank')], 0), 2);
+  assert.equal(pageOwner([at(100, null), at(2000, 'Allowed')], 0), 0);
 });
 
 // ---- The front title

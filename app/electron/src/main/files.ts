@@ -38,15 +38,25 @@ function renameRetrying(from: string, to: string): void {
   }
 }
 
-/** `path`'s JSON as `decode` reads it, null for none. A file it does not take moves to `<path>.unreadable`, so the next save does
- *  not write over it. */
+/** `path`'s JSON as `decode` reads it, null for none and while it cannot be read. */
 export function readJson<T>(path: string, decode: (v: unknown) => T | null, log: (line: string) => void): T | null {
+  try {
+    return readForChange(path, decode, log);
+  } catch (e) {
+    log(`unreadable not read ${path}: ${errorText(e)}`);
+    return null;
+  }
+}
+
+/** `path`'s JSON as `decode` reads it, null for none; throws while it cannot be read. A file `decode` does not take moves to
+ *  `<path>.unreadable`, so the next save does not write over it. */
+export function readForChange<T>(path: string, decode: (v: unknown) => T | null, log: (line: string) => void): T | null {
   let text: string;
   try {
     text = readFileSync(path, 'utf8');
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') log(`unreadable not read ${path}: ${errorText(e)}`);
-    return null;
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw e;
   }
   try {
     const v = decode(JSON.parse(text));

@@ -41,7 +41,7 @@ test('a start in a model she wears names that package, with its own switches and
   const of = (args: string[]) => [args[args.indexOf('--agentic-complex-character') + 1], ...['appearance', 'hidden-layers'].map((n) => args.includes(`--agentic-complex-${n}`)),
     JSON.parse(args[args.indexOf('--agentic-complex-mod-settings') + 1]!)];
   assert.deepEqual([of(start('robe')), of(start('summer'))],
-    [['robe', false, false, { default: { hat: 1 } }], ['aster', true, true, { default: { coat: 1 }, robe: { hat: 1 } }]]);
+    [['robe', false, false, { default: { hat: 1 } }], ['aster', true, true, { default: { coat: 1 } }]]);
 });
 
 test('every setting of how she is drawn reaches her at a start with the value a save sends her, and the ones the preview shows reach it', () => {

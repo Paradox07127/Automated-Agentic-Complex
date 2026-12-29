@@ -153,6 +153,25 @@ test('a rate and a music shift set while she is paused are told at once', async 
   });
 });
 
+test('a rate she takes while a newer play waits for its answer is of the play it was for', async () => {
+  await withLink({}, async (link) => {
+    const a = await attach(link, { capabilities: ['actions'] });
+    const first = link.playListed('aster', 'wave', 1, false)!;
+    a.send({ type: 'action_played', play_id: first, id: 'wave', phase: 'started', reason: null });
+    assert.ok(await until(1, () => link.livePlays.length === 1));
+    const changed = link.controlAction({ op: 'rate', rate: 0.5 });
+    const second = link.playListed('aster', 'nod', 1, false)!;
+    assert.ok(await until(1, () => a.last('control_action') !== undefined));
+    a.send({ type: 'ack', req: a.last('control_action')!.req, ok: true });
+    await changed;
+    a.send({ type: 'action_played', play_id: second, id: 'nod', phase: 'rejected', reason: 'unknown_action' });
+    a.send({ type: 'action_progress', play_id: first, id: 'wave', t_s: 3, duration_s: 9, paused: false });
+    assert.ok(await until(1, () => link.actionProgress !== null));
+    assert.equal(link.actionProgress!.rate, 0.5);
+    a.close();
+  });
+});
+
 test('the chosen sound output goes to each renderer, and again when it is changed', async () => {
   let device = 'usb';
   await withLink({ soundOutput: () => device }, async (link) => {
@@ -429,7 +448,11 @@ test('she performs from a dance or a live follow until its end, through the gap 
     state(2, false, 'user');
     await reads(2, 'user', false);
     wave('completed');
+    assert.ok(await until(2, () => link.livePlays.length === 0));
+    await sleep(0);
     const first = play('mmd_a');
+    await sleep(0);
+    assert.ok(link.performing, 'from the ask on, before her answer');
     first('started');
     state(3, true, 'user');
     await reads(3, 'user', true);

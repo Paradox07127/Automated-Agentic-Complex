@@ -143,7 +143,8 @@ export class StackSource implements EventSource {
       else if (PRESENTS.includes(card.kind) && (this.options.appHidden() || this.options.performing()) && this.options.systemNotes()) this.postAsk(card, p.mode === 'sound');
       else if (p.mode === 'sound' && !(firings.length > 0 && firings.every((f) => this.known.has(f)))) sound = true;
     }
-    this.known = new Set(view.cards.flatMap((c) => [c.id, ...firingsOf(c)]));
+    const firings = new Set(view.cards.flatMap(firingsOf));
+    this.known = new Set([...view.cards.map((c) => c.id), ...firings]);
     for (const [id, receipt] of this.receipts) {
       clearTimeout(receipt.timer);
       if (this.known.has(id)) receipt.retry();
@@ -153,6 +154,7 @@ export class StackSource implements EventSource {
       .flatMap((c) => [c.id, ...firingsOf(c).map((f) => this.fired.get(f)?.id ?? c.id)]);
     const gone = [...open, ...this.notes.filter((id) => !view.notes.includes(id))].filter((id) => this.notified.delete(id));
     if (gone.length > 0) this.options.notifier.withdraw(gone);
+    for (const [firing, { id }] of this.fired) if (!firings.has(firing) && !view.notes.includes(id)) this.fired.delete(firing);
     this.notes = view.notes;
     this.agentd = view.cards;
     if (sound) this.options.playSound();
@@ -192,6 +194,9 @@ export class StackSource implements EventSource {
     else if (note.task_id !== undefined) this.awayPaths.set(id, sessionsRoute(note.task_id));
     const posted = this.options.notifier.post({ id, kind: note.kind, text: note.text, sound, sessionId: note.session_id }).catch(() => false);
     for (const f of firings) this.fired.set(f, { id, posted });
+    // The new one tells the firings of these too.
+    const old = told.map((t) => t.id).filter((x) => x !== id && this.notified.delete(x));
+    if (old.length > 0) this.options.notifier.withdraw(old);
     return posted;
   }
 

@@ -55,7 +55,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
   const posts: Record<string, unknown>[] = [];
   const coarse: Record<string, unknown>[] = [];
   const logs: string[] = [];
-  const samples: AttentionSample[] = [];
+  const samples: AttentionSample[] = [], fresh: boolean[] = [];
   const pauses: boolean[] = [];
   const intakes: boolean[] = [];
   const helper: Record<string, Answer> = {
@@ -91,13 +91,13 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     every: (_ms, fn) => { fire = fn; return () => { fire = null; }; },
     after: (_ms, fn) => { timers.add(fn); return () => { timers.delete(fn); }; },
     log: (line) => logs.push(line),
-    onSample: (s) => samples.push(s),
+    onSample: (s, news) => { samples.push(s); fresh.push(news); },
     onIntake: (on) => intakes.push(on),
     onSystemPaused: (p) => pauses.push(p),
   };
   const sampler = new AttentionSampler(ports);
   return {
-    sampler, helper, requests, posts, coarse, logs, samples, pauses, intakes, axWatch: ports.axWatch,
+    sampler, helper, requests, posts, coarse, logs, samples, fresh, pauses, intakes, axWatch: ports.axWatch,
     async second() { clock += 1000; fire?.(); await settle(20); },
     /** The window-event debounce runs out. */
     async debounce() {
@@ -122,6 +122,9 @@ test('an app that comes to the front before its window opens has the window by t
   await t.second();
   await t.debounce();
   assert.equal(t.sampler.lastSample?.front?.windowId, null);
+  t.fresh.length = 0;
+  await t.second();
+  assert.deepEqual(t.fresh, [false], 'still none: nothing new to read by');
   front = sampleResult().front as Record<string, unknown>;
   await t.second();
   assert.equal(t.sampler.lastSample?.front?.windowId, 640);

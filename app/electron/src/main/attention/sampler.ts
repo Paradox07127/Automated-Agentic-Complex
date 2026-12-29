@@ -461,7 +461,8 @@ export class AttentionSampler {
     const sensesInput = this.ports.sensesInput();
     const known = this.workspaceSample;
     // An app can come to the front before its window opens, and nothing tells when it does.
-    const full = this.workspaceDirty || known === null || (known.front !== null && !known.front.window) || (aware && !this.workspaceTitled);
+    const changed = this.workspaceDirty || known === null || (aware && !this.workspaceTitled);
+    const full = changed || (known!.front !== null && !known!.front.window);
     if (full) this.workspaceDirty = false;
     const mediaNeeded = this.ports.media() && !this.paused;
     if (!mediaNeeded) this.mediaSample = null;
@@ -554,6 +555,7 @@ export class AttentionSampler {
       const video = await this.ports.helper.request('ax.video_rect', { pid: front.pid });
       this.videoRect = video.ok ? video.result.rect : null;
     }
-    return { sample, callMic, mainHeight, videoRect: this.videoRect, full };
+    // An app that still has no window is no news.
+    return { sample, callMic, mainHeight, videoRect: this.videoRect, full: changed || (full && !!front?.window) };
   }
 }

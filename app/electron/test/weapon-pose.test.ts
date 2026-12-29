@@ -37,6 +37,12 @@ test('she is offered to draw her weapon and, holding it, to put it away; hiding 
     a.send({ type: 'layers_changed', req: 1, hidden: ['weapon'] });
     assert.ok(await until(2, () => a.last('set_pose')?.id === null), logs.join('\n'));
     assert.deepEqual(weapon(), []);
+
+    a.send({ type: 'pose_state', character: 'aster', id: 'stand', locked: false });
+    assert.ok(await until(2, () => poses!.current === 'stand'));
+    a.close();
+    assert.ok(await until(2, () => !link.connected));
+    assert.equal(poses.current, null, 'the next renderer starts automatic');
   } finally {
     a.close();
     link.stop();

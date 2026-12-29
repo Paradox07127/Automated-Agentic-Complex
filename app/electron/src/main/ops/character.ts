@@ -35,7 +35,7 @@ import { LiveFollow } from '../stream/follow.ts';
 import { readCatalogDocument } from '../catalog.ts';
 import { drawn } from '../config.ts';
 import { type Character, type Listed, ownLooks, type Roster } from '../roster.ts';
-import { type AvatarHost, LIBRARY, libraryMotion, MOTION_EDITS } from './avatar.ts';
+import { type AvatarHost, LIBRARY, libraryMotion, MOTION_EDITS, stopDances } from './avatar.ts';
 import type { OpsContext, PageOps } from './context.ts';
 import type { OpAnswer } from '../../common/op-types.ts';
 import type { ImportedMotion, MmdDetail, ModelOrigin, MotionFileResult } from '../../../../../web/src/bridge/protocol.ts';
@@ -1048,8 +1048,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         if (readCatalogDocument(ctx.library.catalog!).entries.some((e) => e.id === appearance && e.worn_by === character)) {
           if (link.currentAppearance === appearance) await takeOffModel(ctx, character);
           await run(ctx, 'character_tool', ['remove', appearance, '--library', library]);
-          forget();
-          rosterChanged();
+          try {
+            forget();
+          } finally {
+            rosterChanged();
+          }
           return { ok: true, appearance: { id: appearance } };
         }
         await run(ctx, 'outfit_tool', ['remove', ...forHer(library, character), '--appearance', appearance]);
@@ -1058,8 +1061,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         if (original !== undefined && lastAppearance(supportDir, character) === appearance) {
           saveLastAppearance(supportDir, character, original);
         }
-        forget();
-        await reloadAvatar(ctx);
+        try {
+          forget();
+        } finally {
+          await reloadAvatar(ctx);
+        }
         return { ok: true, appearance: { id: appearance } };
       }));
     },
@@ -1179,6 +1185,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       live.setActive(true);
       try {
         await live.start(streamId, sourceId);
+        // The renderers follow nothing while she dances.
+        if (following === ticket) stopDances(ctx);
         return { ok: true, streamId };
       } catch (e) {
         if (following === ticket) endFollowing();
@@ -1276,9 +1284,15 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
     if (typeof folder !== 'boolean') throw new BridgeFailure('bad_args', 'folder');
     const [source] = await picker.filesOrFolder({ kind: 'stage', title: i18n.t('appMain:character.chooseStage'), message: i18n.t('appMain:character.chooseStageMessage'),
       extensions: ['pmx', 'zip'], folder });
-    if (!danceOn(ctx)) await drop();
-    needDance(ctx);
-    return source === undefined ? [] : (await run(ctx, 'dance_tool', ['stages', '--source', source], undefined, quitting.signal)).stages as MmdSong['stages'];
+    const allowed = async () => {
+      if (!danceOn(ctx)) await drop();
+      needDance(ctx);
+    };
+    await allowed();
+    if (source === undefined) return [];
+    const { stages } = await run(ctx, 'dance_tool', ['stages', '--source', source], undefined, quitting.signal);
+    await allowed();
+    return stages as MmdSong['stages'];
   };
 
   return {

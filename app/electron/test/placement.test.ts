@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -15,7 +15,7 @@ import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { opsContext } from './ops-context.ts';
 import type { GroundLine } from '../src/common/avatar-resize.ts';
 import { AvatarPlacer, type PlacementLink } from '../src/main/placement/controller.ts';
-import { readPlaces, readState, saveLastCharacter } from '../src/main/placement/store.ts';
+import { forgetRemovedCharacter, readPlaces, readState, saveGround, saveLastCharacter } from '../src/main/placement/store.ts';
 import type { FakeAnswer } from './fake-helper.ts';
 import { until } from './wait.ts';
 import { DisplayKeys, dipRect, placementSpace, type PlacementSpace } from '../src/main/platform/screens.ts';
@@ -52,6 +52,23 @@ test('state.json keeps who was out, newest first and each once', () => {
   try {
     for (const id of ['aster', 'birch', 'cedar', 'aster']) saveLastCharacter(t.dir, id);
     assert.deepEqual(readState(t.dir).recent_characters, ['aster', 'cedar', 'birch']);
+    forgetRemovedCharacter(t.dir, ['aster', 'birch']);
+    assert.deepEqual(readState(t.dir), { last_character: 'aster', recent_characters: ['aster', 'birch'] });
+    forgetRemovedCharacter(t.dir, ['birch']);
+    assert.deepEqual(readState(t.dir), { recent_characters: ['birch'] });
+  } finally {
+    t.done();
+  }
+});
+
+test('a state.json that cannot be read now is not written over', { skip: process.platform === 'win32' && 'no file modes' }, () => {
+  const t = tempDir(), path = join(t.dir, 'state.json');
+  try {
+    saveLastCharacter(t.dir, 'aster');
+    chmodSync(path, 0);
+    saveGround(t.dir, 'aster', 5);
+    chmodSync(path, 0o600);
+    assert.equal(readState(t.dir).last_character, 'aster');
   } finally {
     t.done();
   }
@@ -108,6 +125,13 @@ test('地面高度: saved per character on 完成, told to every new renderer an
     assert.deepEqual(grounds(), [80]);
     await until(2, () => s.link.sent.length > 0);
     assert.deepEqual(grounds(), [80]);
+    // A size chosen while a size and a line wait to be sent again is not undone by them.
+    s.link.answers.push({ ok: false, reason: 'busy' });
+    s.p.resizeCommit(1.4, 80);
+    await s.p.setScale(0.8);
+    s.link.take();
+    await until(2, () => s.link.sent.length > 0);
+    assert.deepEqual(s.link.take(), [{ v: 1, type: 'set_placement', ground: 80 }]);
     for (const [character, ground] of [['birch', 0], ['aster', 80]] as const) {
       s.link.currentCharacter = character;
       s.link.message({ type: 'character_changed', id: character });

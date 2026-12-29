@@ -23,7 +23,7 @@ const SCREENS: ScreenInfo[] = [{ id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, 
 
 /** Her with her foot at (200, 100) DIP on the main screen of a display with `k` units a DIP, 40 points up. */
 const standingAt = (k: number, placed: string[] = []): StandingTarget => ({
-  resizeStart: () => ({ frame: { x: 100 * k, y: 100 * k, w: 200 * k, h: 300 * k }, scale: 1, visible: { x: 0, y: 0, w: 1440 * k, h: 875 * k }, ground: 40, height: 875 }),
+  resizeStart: () => ({ frame: { x: 100 * k, y: 100 * k, w: 200 * k, h: 300 * k }, scale: 1, visible: { x: 0, y: 0, w: 1440 * k, h: 875 * k }, screen: { x: 0, y: 0, w: 1440 * k, h: 900 * k }, ground: 40, height: 875 }),
   resizePreview: (scale, ground) => { placed.push(`${scale} ${ground}`); },
   resizeCommit: (scale, ground) => { placed.push(`commit ${scale} ${ground}`); },
   followResize: () => {},

@@ -96,6 +96,7 @@ import { dropImportFiles, endLiveFollows, importMotion, stopTools as stopCharact
 import { Dances, isDance } from './dances.ts';
 import { reloadAvatar } from './ops/holding.ts';
 import { watch } from './ops/events.ts';
+import { silentSource } from '../common/push.ts';
 import { markSeen, seenIn } from './ops/guide.ts';
 import { type OpsContext, registry, unloadedRegistry } from './ops/index.ts';
 import { ObservationControl } from './ops/observation.ts';
@@ -610,7 +611,12 @@ function leftService(): boolean {
   }
 }
 const agentdRestart = coalescedRestart((full) => {
-  void supervisor.restart().then((began) => { if (!began) agentdRestart.over('failed'); });
+  void supervisor.restart().then((began) => {
+    if (began) return;
+    agentdRestart.over('failed');
+    // It was told that this one stops.
+    void roster.agentdIs(agentdState.kind);
+  });
   restartServices('backend', full ? undefined : 'changed');
 }, async () => {
   if (agentdState.kind !== 'running' || readsOn(supervisor.plugins, pluginsNow()) || leftService()) return [];
@@ -618,8 +624,10 @@ const agentdRestart = coalescedRestart((full) => {
   // What the user is saying is lost with agentd too.
   return [...new Set(pushToTalk?.speaking ? [...found, 'reply' as const] : found)].filter((what) => what !== 'live' || pluginsNow().screen_live);
 }, (restarting, restartWaits) => runtime.set({ restarting, restartWaits }));
-let downloading = 0;
+let downloading = 0, downloadsListed = false;
 const downloads: Downloads = new Downloads((listed) => {
+  downloadsListed = listed.length > 0;
+  syncAttentionDemand();
   overlays.downloads?.list(listed);
   if (downloading === downloads.running) return;
   downloading = downloads.running;
@@ -678,7 +686,7 @@ const preview = previewTransport ? new PreviewController({
   library: (id) => loadMotionLibrary(roster, id, shellPlatform()),
   modSettings: (id) => {
     const character = config.worn.find((w) => w.id === id)?.by ?? id;
-    return packageSettings(looks.modSettings(character), character, id);
+    return packageSettings(looks.modSettings(character), character, id, (look) => config.worn.some((w) => w.id === look));
   },
   look: () => previewLook(renderSettings(readObject(), shellPlatform())),
   dance: (character, id, signal) => danceFolder(character, id, signal),
@@ -1016,8 +1024,9 @@ function attentionMediaNeeded(): boolean {
 
 function syncAttentionDemand(): void {
   const recovering = hideReason === 'capture';
-  // Collaboration and live mocap need the lock and focus signals even during renderer startup. It never puts a window in a beat.
-  const needed = mocap.active || attentionMediaNeeded() || recovering || plan().has('context');
+  // Collaboration and live mocap need the lock and focus signals even during renderer startup, the downloads' window whether an app is
+  // full-screen. It never puts a window in a beat.
+  const needed = mocap.active || downloadsListed || attentionMediaNeeded() || recovering || plan().has('context');
   attention?.agentd(agentdState.kind === 'running' && needed);
 }
 
@@ -1176,6 +1185,10 @@ const control = sharedBlacklist ? shellControl({
   input: phase => {
     collaboration.pressing(phase === 'sending');
     live?.controlInput(phase);
+    if (phase === 'sent' || phase === 'refused') {
+      overlays.setClicksAgain();
+      desktop?.setClicksAgain();
+    }
   },
   log: companionLog,
   onState: () => desktop?.pushState(),
@@ -1884,7 +1897,7 @@ void app.whenReady().then(async () => {
     helper.start();
     placer.start();
     overlays.start({ avatar: hostLink, captureDir: CAPTURE_DIR, live: () => live, helper, agentd: agentdClient, log: companionLog,
-      acting: targets => collaboration.makeWay(targets),
+      acting: targets => collaboration.makeWay(targets), desktopState: () => desktop?.stateSource ?? silentSource,
       dance: { enabled: () => !stopping && !hostLink.hidden, bar: () => readObject().desktop_dance_bar !== false, onHer: () => hovered(0), volume: danceVolume, setVolume: (volume) => {
         saveSettings(configPath, { dance_volume: volume });
         sendLiveRender(hostLink, readObject(), ['dance_volume'], () => { void renderer.restart(); }, companionLog);
@@ -1908,6 +1921,7 @@ void app.whenReady().then(async () => {
         endLiveFollows();
       }
       cardTable?.screensChanged();
+      overlays.dance?.screensChanged();
     };
     screen.on('display-added', () => screensChanged());
     screen.on('display-removed', () => screensChanged());

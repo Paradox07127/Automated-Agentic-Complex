@@ -38,10 +38,11 @@ export class BlacklistFile {
     try {
       const file = read(this.path);
       this.current = { rules: parseBlacklist(file), user: parseUserEntries(file) };
+      this.stamp = stamp;
     } catch {
+      this.stamp = null;
       this.current = UNREADABLE;
     }
-    this.stamp = stamp;
     return this.current;
   }
 }

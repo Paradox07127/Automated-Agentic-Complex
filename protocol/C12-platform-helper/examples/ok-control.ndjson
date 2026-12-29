@@ -28,4 +28,4 @@
 {"v":1,"id":15,"op":"control.input","params":{"step":{"kind":"drag","points":[[300,400],[640.5,420]]}}}
 {"v":1,"id":15,"ok":true,"result":{"at":1763530013.5,"snapped":null}}
 {"v":1,"id":16,"op":"control.input","params":{"step":{"kind":"text","text":"买牛奶\nmilk"}}}
-{"v":1,"id":16,"ok":false,"error":{"code":"secure_input","message":"secure event input is on","retryable":false}}
+{"v":1,"id":16,"ok":true,"result":{"at":1763530015.0,"snapped":null}}

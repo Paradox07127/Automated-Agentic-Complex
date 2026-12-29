@@ -37,11 +37,15 @@ test('a guest who wears an imported model takes the seat in it',
     let failed = 0;
     const guests = new TableGuests({ host: { transport: 'unix', pid: 1, build: { git: 't', version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => log.push(l) },
       launch: () => launch, window: () => 7, changed: () => {}, failed: () => { failed += 1; } });
+    // Locked before the seat is made.
+    guests.setSystemPaused(true);
     try {
       guests.sync({ phase: 'player', guests: ['birch'] });
       const seated = () => existsSync(got) && readFileSync(got, 'utf8').includes('"type":"room"');
       await until(10, () => failed > 0 || seated());
       assert.deepEqual([failed, seated()], [0, true], log.join('\n'));
+      const tiers = readFileSync(got, 'utf8').split('\n').flatMap((l) => (l.includes('"fps_tier"') ? [JSON.parse(l)] : []));
+      assert.ok(tiers.length > 0 && tiers.every((m) => m.tier === 'paused'), JSON.stringify(tiers));
     } finally {
       await guests.stop();
       rmSync(dir, { recursive: true, force: true });
