@@ -87,7 +87,7 @@ class SemanticTests(unittest.TestCase):
         with patch.object(self.pipeline,'clock',lambda:time.time()-quiet()+28*3600):
             return self.pipeline.run_day()
 
-    def test_k03_semantic_records_turn_cost_for_both_harnesses(self):
+    def test_semantic_records_turn_cost_for_both_harnesses(self):
         def factory(definitions):
             def script(session, prompt, options):
                 yield {'type': 'result', 'success': True, 'text': '{}', 'model': 'sdk-model',

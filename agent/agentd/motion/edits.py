@@ -17,6 +17,10 @@ def _object(value):
     return value if isinstance(value, dict) else {}
 
 
+def default_enabled(action):
+    return action.get("default_enabled") is not False
+
+
 def in_effect(links, names):
     """links without those of or to a clip that is not among names, her package's: they wait for it."""
     kept = {clip: {f: v for f, v in fields.items() if v is None or f == "hold_seconds" or v in names}
@@ -148,7 +152,7 @@ class MotionEdits:
     def _switches(saved, changes, pack):
         """Changes over saved, without the package's own defaults. A saved id the package lacks stays: Library.install publishes a
         new package before it imports the user's motions into it again."""
-        default = {r["id"]: r.get("default_enabled") is not False for r in pack.actions}
+        default = {r["id"]: default_enabled(r) for r in pack.actions}
         return {i: on for i, on in {**saved, **changes}.items() if on != default.get(i, True if i in changes else None)}
 
     def put_overrides(self, character, spatial, overrides):

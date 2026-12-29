@@ -11,56 +11,52 @@ SESSION = "11111111-2222-3333-4444-555555555555"
 T0_EPOCH = 1767323045.0  # 2026-01-02T03:04:05Z, the first fixture record's time
 
 
-def record(kind, version, n=0, **extra):
-    base = {"type": kind, "sessionId": SESSION, "cwd": "/work/demo", "version": version,
+def record(kind, n, **extra):
+    base = {"type": kind, "sessionId": SESSION, "cwd": "/work/demo", "version": "2.1.332",
             "uuid": f"u{n}", "parentUuid": f"u{n - 1}" if n else None, "isSidechain": False,
             "timestamp": f"2026-01-02T03:04:{5 + n:02d}.000Z", "userType": "external"}
     return {**base, **extra}
 
 
-def transcript(version):
+def transcript():
     """One synthetic turn: a prompt, a Bash call and its result, a failing Read, then the closing text."""
     pid = {"promptId": "p-1"}
     bash = {"command": "make test", "description": "Run the tests", "timeout": 60000}
     return [
-        record("file-history-snapshot", version, 0, snapshot={"trackedFileBackups": {}}),
-        record("user", version, 1, message={"role": "user", "content": "please run the tests"}, **pid),
-        record("assistant", version, 2, requestId="req-1", message={
+        record("file-history-snapshot", 0, snapshot={"trackedFileBackups": {}}),
+        record("user", 1, message={"role": "user", "content": "please run the tests"}, **pid),
+        record("assistant", 2, requestId="req-1", message={
             "id": "msg-1", "role": "assistant", "stop_reason": None,
             "content": [{"type": "thinking", "thinking": "plan", "signature": "sig"}]}),
-        record("assistant", version, 3, requestId="req-1", message={
+        record("assistant", 3, requestId="req-1", message={
             "id": "msg-1", "role": "assistant", "stop_reason": "tool_use",
             "content": [{"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": bash}]}),
-        record("user", version, 4, toolUseResult={"stdout": "secret structured", "stderr": ""}, message={
+        record("user", 4, toolUseResult={"stdout": "secret structured", "stderr": ""}, message={
             "role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_1",
                                          "content": "3 passed", "is_error": False}]}, **pid),
-        record("assistant", version, 5, requestId="req-2", message={
+        record("assistant", 5, requestId="req-2", message={
             "id": "msg-2", "role": "assistant", "stop_reason": "tool_use",
             "content": [{"type": "tool_use", "id": "toolu_2", "name": "Read",
                          "input": {"file_path": "/work/demo/missing.txt"}}]}),
-        record("user", version, 6, toolUseResult="Error: no such file", message={
+        record("user", 6, toolUseResult="Error: no such file", message={
             "role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_2", "is_error": True,
                                          "content": [{"type": "text", "text": "File does not exist."}]}]}, **pid),
-        record("attachment", version, 7, attachment={"type": "hook_additional_context", "content": ["x"]}),
-        record("assistant", version, 8, requestId="req-3", message={
+        record("attachment", 7, attachment={"type": "hook_additional_context", "content": ["x"]}),
+        record("assistant", 8, requestId="req-3", message={
             "id": "msg-3", "role": "assistant", "stop_reason": "end_turn",
             "content": [{"type": "thinking", "thinking": "hidden", "signature": "sig"},
                         {"type": "text", "text": "Tests pass."}]}),
-        record("system", version, 9, subtype="compact_boundary", compactMetadata={"trigger": "auto"}),
-        record("user", version, 10, isCompactSummary=True, isMeta=False,
+        record("system", 9, subtype="compact_boundary", compactMetadata={"trigger": "auto"}),
+        record("user", 10, isCompactSummary=True, isMeta=False,
                message={"role": "user", "content": "This session is being continued..."}),
-        record("user", version, 11, isMeta=True, message={"role": "user", "content": "<local-command-caveat>"}),
+        record("user", 11, isMeta=True, message={"role": "user", "content": "<local-command-caveat>"}),
     ]
-
-
-def run(records, log=None):
-    log = log or ClaudeLog()
-    return [p for r in records for p in log.payloads(r)]
 
 
 class ClaudeLogTest(unittest.TestCase):
     def test_turn_maps_to_hook_events(self):
-        payloads = run(transcript("2.1.332"))
+        log = ClaudeLog()
+        payloads = [p for r in transcript() for p in log.payloads(r)]
         self.assertEqual([p["hook_event_name"] for p in payloads],
                          ["UserPromptSubmit", "PreToolUse", "PostToolUse", "PreToolUse",
                           "PostToolUseFailure", "Stop", "PostCompact"])
@@ -82,9 +78,9 @@ class ClaudeLogTest(unittest.TestCase):
     def test_image_blocks_never_reach_a_payload(self):
         image = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "QUJD"}}
         log = ClaudeLog()
-        prompt, = log.payloads(record("user", "2.1.332", 1, message={"content": [
+        prompt, = log.payloads(record("user", 1, message={"content": [
             {"type": "text", "text": "look"}, image]}))
-        post, = log.payloads(record("user", "2.1.332", 2, message={"content": [
+        post, = log.payloads(record("user", 2, message={"content": [
             {"type": "tool_result", "tool_use_id": "t", "content": [image]}]}))
         self.assertEqual(prompt["prompt"], "look")
         self.assertEqual(post["tool_response"], "")

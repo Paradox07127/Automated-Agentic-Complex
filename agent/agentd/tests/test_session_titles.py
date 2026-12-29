@@ -1,7 +1,6 @@
 """What a coding session's log may give: its title, and nothing once sharing is off, hidden or being reset."""
 from datetime import datetime, timezone
 import itertools
-import json
 import os
 from pathlib import Path
 import sys
@@ -17,6 +16,7 @@ from sessions import tail  # noqa: E402
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from sessions.logs import SessionLogs  # noqa: E402
 from support import enable_plugins, give_stores, serve_in_thread  # noqa: E402
+from test_external_history_isolation import lines  # noqa: E402
 
 
 TURNS = itertools.count()
@@ -53,10 +53,6 @@ def codex_prompt(turn, *texts):
             {"type": "response_item", "timestamp": stamp(),
              "payload": {"type": "message", "role": "user",
                          "content": [{"type": "input_text", "text": t} for t in texts]}}]
-
-
-def lines(*records):
-    return b"".join(json.dumps(r).encode() + b"\n" for r in records)
 
 
 class SessionLogTitleTest(unittest.TestCase):

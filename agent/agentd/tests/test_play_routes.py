@@ -1,4 +1,5 @@
 """The twenty-one table at the HTTP boundary: a step that a leave overtakes, and the plug-in off."""
+from functools import partial
 import random
 from types import SimpleNamespace
 import unittest
@@ -12,8 +13,7 @@ from play import blackjack as bj
 from play.landlord import Landlord
 from play.table import Table
 from test_blackjack import Rigged
-from test_play_director import Timers, end_reveal, start
-from support import fetch
+from test_play_director import Timers, end_reveal, seated, start
 
 ROUTES = (("POST", "/play/table"), ("POST", "/play/landlord/start"), ("POST", "/play/landlord/act"),
           ("GET", "/play/blackjack"), ("POST", "/play/blackjack/start"), ("POST", "/play/blackjack/act"),
@@ -28,11 +28,9 @@ class PlayRoutesTest(unittest.TestCase):
         self.turns = Timers()  # the table's turn timers
         server.card_table = Table(random.Random(7), timer=self.turns)
         self.server = server
+        self.call = partial(support.fetch, server)
         self.addCleanup(server.server_close)
         play_api.director(server, timer=Timers())
-
-    def call(self, method, path, body=None):
-        return fetch(self.server, method, path, body)
 
     def feed(self):
         """(cause, whether a game is on) of each step sent."""
@@ -159,10 +157,7 @@ class PlayRoutesTest(unittest.TestCase):
         self.assertEqual(self.call("POST", "/play/table")[1]["game"]["phase"], "lobby")
         status, deal = self.call("POST", "/play/landlord/start", {"level": "hard"})
         self.assertEqual((status, deal["game"]["level"]), (200, "hard"))
-        requests = [e["data"] for e in self.server.feed.since(0) if e["event"] == "room" and e["data"].get("open")]
-        if requests:
-            request = requests[-1]
-            self.call("POST", "/play/blackjack/receipts", dict(request_id=request["request_id"], seq=request["seq"], ok=True))
+        seated(self.server)
         self.assertEqual(self.call("GET", "/play/blackjack")[1], deal)
         self.assertEqual(self.call("POST", "/play/blackjack/act", {"action": "hit"})[0], 409)
         for _ in range(150):

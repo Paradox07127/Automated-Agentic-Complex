@@ -126,7 +126,12 @@ class Game:
     def current(self):
         """The run under way, or None."""
         run = self.run
-        return run if run is not None and self._thread is not None else None
+        return run if self._thread is not None else None
+
+    def _running(self):
+        if (run := self.current()) is None:
+            raise ValueError("not_running")
+        return run
 
     def start(self):
         with self._lock:

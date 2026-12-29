@@ -5,12 +5,12 @@ import time
 
 from observation.blacklist import judges
 from sessions.check_result import COUNT, TEST_CMD
-from sessions.events import command_text, tool_category
+from sessions.events import command_output, command_text, tool_category
 
 TEXT_KEEP_S = 24 * 3600
 KEEP_S = 50 * 3600  # the work record cuts yesterday's sessions from their first entry on, as it cut them then
-FIELDS = ("prompt", "tool_input", "tool_response", "tool_output", "result", "last_assistant_message")
 OUTPUTS = ("tool_response", "tool_output", "result")
+FIELDS = ("prompt", "tool_input", *OUTPUTS, "last_assistant_message")
 OUTPUT_EDGE = 2048  # characters kept of each end of a tool's output before it is read
 PROMPT_HEAD, PROMPT_TAIL = 1500, 500
 AGENT_TEXT = 1500
@@ -146,14 +146,6 @@ def clip(value):
     return value
 
 
-def _output(value):
-    if isinstance(value, str):
-        return value
-    if isinstance(value, dict) and any(isinstance(value.get(k), str) for k in ("stdout", "stderr")):
-        return "\n".join(value[k] for k in ("stdout", "stderr") if isinstance(value.get(k), str))
-    return "" if value is None else json.dumps(value, ensure_ascii=False)
-
-
 def _paths(inputs, command):
     if isinstance(inputs, dict):
         path = next((inputs[k] for k in ("file_path", "notebook_path", "path") if isinstance(inputs.get(k), str)), None)
@@ -184,7 +176,10 @@ def line(role, tool, content):
         return None
     inputs = content.get("tool_input")
     command = command_text(inputs)
-    output = _output(content.get("tool_response", content.get("tool_output")))
+    value = content.get("tool_response", content.get("tool_output"))
+    output = command_output(value) if isinstance(value, dict) else value
+    if not isinstance(output, str):
+        output = "" if value is None else json.dumps(value, ensure_ascii=False)
     if command and (cd := CD.match(command)) and not CD_FAILED.search(output):
         command = command[cd.end():]
     code = EXIT.match(output.lstrip())

@@ -319,7 +319,13 @@ class Registry:
         if event.kind in ("tool_end", "tool_failure") and self._turn_ended(event):
             return
         if event.kind in TOOL_KINDS:
-            return self._apply_tool_event(session, event)
+            if event.kind == "tool_failure":
+                self._record(session, "tool_failure", now, tool_name=event.tool_name, tool_category=event.tool_category)
+            if now < session.tool_window_until:
+                session.pending_tool = event
+            else:
+                self._apply_tool(session, event, now)
+            return
         if event.kind in ("notification", "other", "subagent_stop"):
             return
         session.pending_tool = None
@@ -371,22 +377,7 @@ class Registry:
             if session.subagents.pop(event.agent_id, None) is not None:
                 self._record(session, "subagent_done", now, event.agent_id)
             return
-        child = session.subagents.setdefault(
-            event.agent_id, {"state": "thinking", "tool_name": None, "since": now})
-        child["last_event"] = now
-        if event.kind == "tool_start":
-            child.update(state="running_tool", tool_name=event.tool_name, since=now)
-        elif event.kind in ("tool_end", "tool_failure"):
-            child.update(state="thinking", tool_name=None, since=now)
-
-    def _apply_tool_event(self, session, event):
-        if event.kind == "tool_failure":
-            self._record(session, "tool_failure", event.ts, tool_name=event.tool_name,
-                         tool_category=event.tool_category)
-        if event.ts < session.tool_window_until:
-            session.pending_tool = event
-            return
-        self._apply_tool(session, event, event.ts)
+        session.subagents[event.agent_id] = now
 
     def _apply_tool(self, session, event, now):
         session.pending_tool = None
@@ -445,8 +436,8 @@ class Registry:
                     session.inputs.clear()
                 if not self._show_wait(session):
                     self._set(session, "stale" if session.state in LOST_WHEN_EXPIRED else "idle", now)
-            for agent_id, child in list(session.subagents.items()):
-                if now - child["last_event"] >= SUBAGENT_TTL:
+            for agent_id, last_event in list(session.subagents.items()):
+                if now - last_event >= SUBAGENT_TTL:
                     del session.subagents[agent_id]
             # Its own app may be closed with the question still in it; a card here stands until it is answered.
             asked = session.state == "awaiting_approval" and not session.approvals

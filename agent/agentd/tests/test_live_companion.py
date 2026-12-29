@@ -5,7 +5,7 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
-from live_support import SCREEN, Collaboration, ProviderError, Talk, Voice, until
+from live_support import Collaboration, ProviderError, Talk, Voice, until
 from character.guide import MARKS
 from infra import plugins
 from live.intent import no_view

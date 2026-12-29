@@ -17,10 +17,6 @@ class Effects:
         self.effects, self.saved = [], False
 
     @property
-    def owned(self):
-        return self.deck + self.hand + self.seat.discards
-
-    @property
     def unheld(self):
         return self.deck + self.seat.discards
 
@@ -76,14 +72,10 @@ class Effects:
         self._log("points", n - before)
 
     def gold(self, n):
-        applied = self.game._gold(self.name, n, self.reason)
-        if applied:
-            self._log("gold", applied)
+        self._log("gold", self.game._gold(self.name, n, self.reason))
 
     def hp(self, n):
-        applied = self.game._heal(self.name, n)
-        if applied:
-            self._log("hp", applied)
+        self._log("hp", self.game._heal(self.name, n))
 
     def gain(self, rank, enh=RANDOM, temp=False, shuffle=False):
         """A card of rank into the deck: at its bottom, or at a random place when shuffled in."""
@@ -114,7 +106,10 @@ class Effects:
 
     def delete(self, c):
         self._log("delete", shop.shown(c))
-        self.game._delete(self.name, c)
+        if c in self.hand:
+            self.seat.doomed.append(c)
+        else:
+            (self.deck if c in self.deck else self.seat.discards).remove(c)
 
     def discard(self, c):
         self._log("discard", shop.shown(c))
@@ -181,12 +176,6 @@ def _r22_draw(fx, card):
             fx.game._seats[other].round_cap += 2
 
 
-def _r23_settle(fx):
-    if n := PAYS["R23"](fx.seat):
-        fx.extra(n, this_round=True)
-        fx.gold(n)
-
-
 def _r25_draw(fx, card):
     if any(other["rank"] == card["rank"] for other in fx.hand if other is not card):
         fx.extra(1, this_round=True)
@@ -195,8 +184,9 @@ def _r25_draw(fx, card):
 
 
 def _pays(fx):
-    if n := PAYS[fx.relic](fx.seat):
-        fx.extra(n, this_round=True)
+    n = PAYS[fx.relic](fx.seat)
+    fx.extra(n, this_round=True)
+    return n
 
 
 def _r27_draw(fx, card):
@@ -235,28 +225,22 @@ def _r37_bust(fx):
 
 
 def _r41_settle(fx):
-    if n := PAYS["R41"](fx.seat):
-        fx.extra(n, this_round=True)
-        fx.gold(3)
+    if n := _pays(fx):
+        fx.gold(n)
     else:
         for card in fx.pick(fx.unheld):
             fx.rank(card, fx.rng.choice(FACES))
 
 
 def _r42_round_start(fx):
-    if fx.owned and all(face(card) for card in fx.owned):
-        fx.extra(len(fx.owned), this_round=True)
+    owned = fx.seat.owned
+    if all(face(card) for card in owned):
+        fx.extra(len(owned), this_round=True)
 
 
 def _r42_gain(fx):
     for card in fx.pick([card for card in fx.unheld if not face(card)], 2):
         fx.delete(card)
-
-
-def _r43_settle(fx):
-    n = sum(face(card) for card in fx.hand)
-    if n:
-        fx.gold(2 * n)
 
 
 def _r43_gain(fx):
@@ -309,7 +293,7 @@ def _r52_settle(fx):
 
 
 def _r53(fx):
-    for card in fx.owned:
+    for card in fx.seat.owned:
         if number_card(card) and card["rank"] != 7:
             fx.rank(card, card["rank"] + (1 if card["rank"] < 7 else -1))
 
@@ -353,17 +337,11 @@ def _r62_card_gained(fx, card):
 
 
 def _r64_gain(fx):
-    if len(fx.owned) >= 12:
+    if len(fx.seat.owned) >= 12:
         for card in fx.pick(fx.unheld, 3):
             fx.delete(card)
         for _ in range(3):
             fx.gain(1)
-
-
-def _r65_round_start(fx):
-    n = len(fx.owned) // 5
-    if n:
-        fx.cap(2 * n, this_round=True)
 
 
 def _r71(fx):
@@ -380,8 +358,7 @@ def _r72_card_gained(fx, card):
 
 
 def _r73_settle(fx):
-    if n := PAYS["R73"](fx.seat):
-        fx.extra(n, this_round=True)
+    if _pays(fx):
         fx.gold(4)
 
 
@@ -392,12 +369,12 @@ def _r74_draw(fx, card):
 
 
 def _r75_round_start(fx):
-    if fx.owned and one_suit(fx.owned):
+    if (owned := fx.seat.owned) and one_suit(owned):
         fx.extra(8, this_round=True)
 
 
 def _r76_round_start(fx):
-    n = sum(suited(card, fx.suit_chosen) for card in fx.owned) // 2 if fx.suit_chosen is not None else 0
+    n = sum(suited(card, fx.suit_chosen) for card in fx.seat.owned) // 2 if fx.suit_chosen is not None else 0
     if n:
         fx.cap(n, this_round=True)
         fx.extra(n, this_round=True)
@@ -457,7 +434,7 @@ def _r99(fx):
 HANDLERS = {
     "R21": {"settle": _r21_settle},
     "R22": {"gain": _cap(-5), "draw": _r22_draw},
-    "R23": {"gain": lambda fx: fx.extra(2), "settle": _r23_settle},
+    "R23": {"gain": lambda fx: fx.extra(2), "settle": lambda fx: fx.gold(_pays(fx))},
     "R24": {"draw": lambda fx, card: fx.gain(3, temp=True, shuffle=True)},
     "R25": {"draw": _r25_draw},
     "R26": {"settle": _pays},
@@ -471,7 +448,7 @@ HANDLERS = {
     "R37": {"bust": _r37_bust},
     "R41": {"settle": _r41_settle},
     "R42": {"gain": _r42_gain, "round_start": _r42_round_start},
-    "R43": {"gain": _r43_gain, "settle": _r43_settle},
+    "R43": {"gain": _r43_gain, "settle": lambda fx: fx.gold(2 * sum(map(face, fx.hand)))},
     "R44": {"bust": _r44_bust},
     "R45": {"draw": _r45_draw},
     "R46": {"settle": _r46_settle},
@@ -486,7 +463,7 @@ HANDLERS = {
     "R62": {"gain": _cap(-4), "card_gained": _r62_card_gained},
     PEEK: {},
     "R64": {"gain": _r64_gain},
-    "R65": {"round_start": _r65_round_start},
+    "R65": {"round_start": lambda fx: fx.cap(2 * (len(fx.seat.owned) // 5), this_round=True)},
     "R66": {"settle": _pays},
     "R71": {"gain": _r71, "shop_enter": _r71},
     "R72": {"card_gained": _r72_card_gained},
@@ -513,4 +490,3 @@ HANDLERS = {
     "R98": {"purchase": _r98_purchase},
     "R99": {"gain": _r99},
 }
-POOL = tuple(HANDLERS)

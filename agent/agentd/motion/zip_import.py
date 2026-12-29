@@ -32,7 +32,7 @@ TRACKS = dict(song=r"(?<![a-z])(?:(?:on|with)(?: *|[_-])vocals?|vocals?[\W_]*ver
 TRACK_WORDS = re.compile("|".join("(?P<%s>%s)" % kind for kind in TRACKS.items()))
 
 # What a file's name says of its kind, not of its song.
-KIND_WORDS = re.compile(r"motion|dance|camera|cam|audio|music|bgm|lyrics?|subtitles?|lipsync|lip|full|モーション|カメラワーク|カメラ|かめら|リップシンク|リップ|表情|配布用|配布|音源|歌詞|歌词|字幕|动作|镜头|音乐|表情|口型|\W|_")
+KIND_WORDS = re.compile(r"motion|dance|camera|cam|audio|music|bgm|lyrics?|subtitles?|lipsync|lip|full|モーション|カメラワーク|カメラ|かめら|リップシンク|リップ|表情|配布用|配布|音源|歌詞|歌词|字幕|动作|镜头|音乐|口型|\W|_")
 
 
 class Failure(Exception):
@@ -116,7 +116,7 @@ def stem(item): return Path(item["name"]).stem
 
 def track(item):
     """The key of TRACKS the audio file item is; one that says nothing is a whole song."""
-    said = [match.lastgroup for match in TRACK_WORDS.finditer(spelled(Path(item["name"]).stem))]
+    said = [match.lastgroup for match in TRACK_WORDS.finditer(spelled(stem(item)))]
     return said[-1] if said else "song"
 
 
@@ -155,9 +155,9 @@ def shared_folders(a, b):
 
 def part_of(face, body, bodies):
     """Whether the name of the file face says it is the dancer body's: it has her label, or a word of her name that not every dancer has."""
-    if body["label"] in Path(face["name"]).stem: return True
-    names = [Path(b["name"]).stem for b in bodies]
-    return any(word in Path(body["name"]).stem and not all(word in name for name in names) for word in WORDS.findall(Path(face["name"]).stem))
+    if body["label"] in stem(face): return True
+    names = [stem(b) for b in bodies]
+    return any(word in stem(body) and not all(word in name for name in names) for word in WORDS.findall(stem(face)))
 
 
 def named(vocal, bodies):
@@ -166,24 +166,25 @@ def named(vocal, bodies):
     stems = [placed(Path(b["path"]))[0] for b in bodies]
     whole, names = [unicodedata.normalize("NFKC", s).casefold() for s in stems], [words(spelled(s)) for s in stems]
     shared = reduce(and_, names) if len(names) > 1 else Counter()
-    said = words(TRACK_WORDS.sub(" ", spelled(Path(vocal["name"]).stem))) - shared
+    said = words(TRACK_WORDS.sub(" ", spelled(stem(vocal)))) - shared
     # A long word may also lie within her name, where nothing parts it from the title.
     telling = lambda word: WORDS.fullmatch(word) and not all(word in text for text in whole)
     return [sum(len(word) for word in said if word in name - shared or word in text and telling(word)) for text, name in zip(whole, names)]
 
 
-def song(items, offered=(), preferred=()):
+def song(items, offered, preferred):
     """The sorted items of one song by kind, the body suggested, and the media that go with each body. offered: items it shares with
     other songs, chosen for it when their path is in preferred."""
-    bodies, faces, cameras, audio, stages, texts = ([dict(item) for item in sorted([*items, *offered], key=lambda x: x["name"]) if item["kind"] == kind]
+    items = sorted([*items, *offered], key=lambda x: x["name"])
+    bodies, faces, cameras, audio, stages, texts = ([dict(item) for item in items if item["kind"] == kind]
                                      for kind in ("body", "face", "camera", "audio", "stage", "lyrics"))
     for body, label in zip(bodies, labels([body["label"] for body in bodies])): body["label"] = label
     longest = max(body["duration_s"] for body in bodies)
     # A prop's or a correction's motion lasts as long as the dance and has far fewer keys.
     body = max(range(len(bodies)), key=lambda i: (bodies[i]["duration_s"] >= longest - 1, bodies[i]["keys"]))
-    others = {item["path"] for item in offered} - set(preferred)
+    others = {item["path"] for item in offered} - preferred
     mine = lambda item: item["path"] not in others
-    def best(of, found, fits=mine):
+    def best(of, found, fits):
         chosen = [i for i, item in enumerate(found) if fits(item)]
         return max(chosen, key=lambda i: (found[i]["path"] in preferred, shared_folders(found[i], of), -i), default=None)
     # After the camera files: a dancer's own is chosen when none of them fits.
@@ -222,10 +223,3 @@ def song(items, offered=(), preferred=()):
     for item in (*bodies, *faces, *cameras, *audio, *stages, *texts):
         for key in ("kind", "keys", "camera_s", "room"): item.pop(key, None)
     return dict(bodies=bodies, faces=faces, cameras=cameras, audio=audio, stages=stages, lyrics=texts, suggested=suggested)
-
-
-def classify(paths, read) -> dict:
-    items = [sort(path, read) for path in paths]
-    if not any(item.get("kind") == "body" for item in items): fail("no_body", "no body motion")
-    ignored = sorted((item for item in items if "reason" in item), key=lambda x: x["name"])
-    return dict(song([item for item in items if "kind" in item]), ignored=ignored)

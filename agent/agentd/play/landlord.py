@@ -29,6 +29,13 @@ def moves(hand):
     groups = {}
     for card in sorted(hand):
         groups.setdefault(rank(card), []).append(card)
+
+    def wings(kind, start, end, body, n):
+        for size, wing in ((1, "single"), (2, "pair")):
+            options = [g[:size] for k, g in groups.items() if not start <= k <= end and len(g) >= size]
+            for parts in combinations(options, n):
+                yield Move(kind + "_" + wing, end, body + tuple(c for part in parts for c in part))
+
     if 13 in groups and 14 in groups:
         yield Move("rocket", 14, (52, 53))
     for r, group in groups.items():
@@ -38,10 +45,7 @@ def moves(hand):
             body = tuple(group[:n])
             yield Move(kind, r, body)
             if n >= 3:
-                for size, wing in ((1, "single"), (2, "pair")):
-                    options = [g[:size] for k, g in groups.items() if k != r and len(g) >= size]
-                    for parts in combinations(options, n - 2):
-                        yield Move(kind + "_" + wing, r, body + tuple(c for part in parts for c in part))
+                yield from wings(kind, r, r, body, n - 2)
     for copies, minimum, kind in ((1, 5, "straight"), (2, 3, "pairs"), (3, 2, "plane")):
         for start in groups:
             body = ()
@@ -53,12 +57,8 @@ def moves(hand):
                 if span < minimum:
                     continue
                 yield Move(kind, end, body)
-                if copies != 3:
-                    continue
-                for size, wing in ((1, "single"), (2, "pair")):
-                    options = [g[:size] for k, g in groups.items() if not start <= k <= end and len(g) >= size]
-                    for parts in combinations(options, span):
-                        yield Move("plane_" + wing, end, body + tuple(c for part in parts for c in part))
+                if copies == 3:
+                    yield from wings(kind, start, end, body, span)
 
 
 # The game's order of what its hint offers to lead with.
@@ -250,8 +250,6 @@ class Landlord:
             self.target = self.lead = None
 
     def step(self, action, cards=()):
-        if self.phase == "game_over" or len(set(cards)) != len(cards):
-            raise IllegalAction()
         row = {"seat": self.turn, "action": action, "cards": list(cards)}
         if self.phase == "bid" and action in ("call", "decline") and not cards:
             self.history.append(row)
@@ -262,7 +260,7 @@ class Landlord:
         move = None
         if action == "play":
             hand = self.hands[self.turn]
-            if not cards or not set(cards).issubset(hand):
+            if not cards or len(set(cards)) != len(cards) or not set(cards).issubset(hand):
                 raise IllegalAction()
             readings = [m for m in moves(cards) if len(m.cards) == len(cards)]
             if not readings:
@@ -306,7 +304,7 @@ class Landlord:
         threat = landlord_next and self.target and len(self.hands[self.landlord]) == len(self.target.cards)
         if wins:
             self.step("play", wins[0].cards)
-        elif not options or teammate and not threat and len(options[0].cards) < len(hand):
+        elif not options or teammate and not threat:
             self.step("pass")
         else:
             self.step("play", options[0].cards)

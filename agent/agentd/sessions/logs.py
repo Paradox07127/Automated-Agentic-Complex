@@ -27,19 +27,9 @@ def codex_home():
 
 
 class _FileTailer(Tailer):
-    def _scan(self, directory, fresh, found, listed, failed):
+    def _list(self, directory):
         path = os.path.join(directory, self._pattern)
-        try:
-            mode = os.lstat(path).st_mode
-        except FileNotFoundError:
-            listed.add(directory)
-            return
-        except OSError:
-            failed.add(directory)
-            return
-        listed.add(directory)
-        if S_ISREG(mode):
-            found[path] = fresh or self._appeared(directory, path)
+        return [], [path] if S_ISREG(os.lstat(path).st_mode) else []
 
 
 def _thread(target):
@@ -59,7 +49,6 @@ class SessionLogs:
         self._titles = {}
         self._hidden = set()
         self._found = []
-        self._generation = 0
         self._threaded = False
         self._thread = None
         self._stopped = threading.Event()
@@ -89,7 +78,6 @@ class SessionLogs:
             self._tailers = [Tailer([claude], "*.jsonl", ACTIVE_S, self._claude_line, self._clock, self._stat),
                              Tailer([codex], "rollout-*.jsonl", ACTIVE_S, self._codex_line, self._clock, self._stat),
                              _FileTailer([codex_home()], INDEX, ACTIVE_S, self._index_line, self._clock, self._stat)]
-            self._generation += 1
             self._stopped.clear()
             if not self._threaded:
                 self._threaded = True
@@ -102,7 +90,6 @@ class SessionLogs:
             self._tailers, self._claude, self._codex, self._titles, self._hidden = [], OrderedDict(), OrderedDict(), {}, set()
             self._new_codex.clear()
             self._found.clear()
-            self._generation += 1
             self._stopped.set()
 
     def join(self, timeout):
@@ -124,8 +111,8 @@ class SessionLogs:
 
     def poll_once(self):
         with self._lock:
-            generation, self._found = self._generation, []
-            for tailer in self._tailers:
+            tailers, self._found = self._tailers, []
+            for tailer in tailers:
                 try:
                     tailer.poll_once()
                 finally:
@@ -141,7 +128,7 @@ class SessionLogs:
         found.sort(key=lambda item: item[0].ts)
         for event, payload in found:
             with self._lock:
-                if generation != self._generation:
+                if tailers is not self._tailers:
                     return
             self._on_event(event, payload)
 

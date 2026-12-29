@@ -21,7 +21,7 @@ from fsutil import atomic_write_json  # noqa: E402
 from infra.paths import AGENTD_PORT, CLAUDE_SETTINGS, app_state_dir, hook_token  # noqa: E402
 from sessions import approval_hooks  # noqa: E402
 
-FORWARDER = str(Path(__file__).resolve().parents[1] / "codex_hook_forward.py")
+FORWARDER = str(Path(__file__).resolve().parents[1] / approval_hooks.FORWARDER_NAME)
 HTTP_TIMEOUT = "62"  # seconds the forwarder waits for agentd, which answers within its 60 s approval wait
 HOOK_TIMEOUT = 65  # seconds Claude Code gives the hook, above HTTP_TIMEOUT
 
@@ -38,7 +38,7 @@ def hook_entry(args):
     """On Windows the entry pins PowerShell: in Git Bash, MSYS path conversion rewrites /hook/claude."""
     quote = powershell_quote if approval_hooks.WINDOWS else shlex.quote
     program = [args.hook_script] if args.hook_script else [args.python, args.forwarder]
-    words = [*map(quote, program), "--endpoint", "/hook/claude", "--timeout", HTTP_TIMEOUT,
+    words = [*map(quote, program), "--endpoint", approval_hooks.ENDPOINT, "--timeout", HTTP_TIMEOUT,
              "--url", quote(args.url), "--token-file", quote(args.token_file)]
     if approval_hooks.WINDOWS:
         words.insert(0, "&")
@@ -65,28 +65,25 @@ def install(data, hook, url, path):
     groups = data.setdefault("hooks", {}).setdefault(approval_hooks.APPROVAL_EVENT, [])
     if not isinstance(groups, list):
         raise Refused(f"{path}: hooks.{approval_hooks.APPROVAL_EVENT} is not a list")
-    mine = [i for i, g in enumerate(groups) if approval_hooks.is_approval(approval_hooks.APPROVAL_EVENT, g, url)]
+    mine = [i for i, g in enumerate(groups) if approval_hooks.is_approval(g, url)]
     for i in reversed(mine):
         del groups[i]
     groups.insert(mine[0] if mine else len(groups), {"hooks": [hook]})
 
 
 def owned(data, url):
-    hooks = (data or {}).get("hooks") or {}
-    return {event: mine for event, groups in hooks.items() if isinstance(groups, list)
-            and (mine := [g for g in groups if approval_hooks.is_approval(event, g, url)])}
+    mine = [g for g in approval_hooks.groups(data) if approval_hooks.is_approval(g, url)]
+    return {approval_hooks.APPROVAL_EVENT: mine} if mine else {}
 
 
 def report(path, before, after, url):
     old, new = owned(before, url), owned(after, url)
     lines = list(difflib.unified_diff(json.dumps(old, indent=2).splitlines(), json.dumps(new, indent=2).splitlines(),
                                       str(path), str(path), lineterm=""))
-    added = removed = 0
-    for event in [*old, *(e for e in new if e not in old)]:
-        was, now = old.get(event, []), new.get(event, [])
-        gone, came = [g for g in was if g not in now], [g for g in now if g not in was]
-        lines += [f"- {event}"] * len(gone) + [f"+ {event}"] * len(came)
-        removed, added = removed + len(gone), added + len(came)
+    event = approval_hooks.APPROVAL_EVENT
+    was, now = old.get(event, []), new.get(event, [])
+    removed, added = sum(g not in now for g in was), sum(g not in was for g in now)
+    lines += [f"- {event}"] * removed + [f"+ {event}"] * added
     print("\n".join([*lines, f"{path}: {added} added, {removed} removed"]) if lines else f"{path}: no change")
 
 
@@ -100,7 +97,7 @@ def disconnect(path, url):
     original = path.read_bytes() if path.exists() else None
     before = load(path)
     after = copy.deepcopy(before or {})
-    approval_hooks.remove_groups(after, lambda event, group: approval_hooks.is_approval(event, group, url))
+    approval_hooks.remove_groups(after, url)
     if after == (before or {}):
         return
     # Refuse to overwrite settings another application edited during preparation.
@@ -124,8 +121,8 @@ def main(argv=None):
     # Hooks run in the agent's working directory.
     args.token_file = os.path.abspath(os.path.expanduser(args.token_file))
     args.forwarder = os.path.abspath(os.path.expanduser(args.forwarder))
-    if Path(args.forwarder).name != "codex_hook_forward.py":
-        parser.error("--forwarder must be a codex_hook_forward.py; ownership is recognised by that name")
+    if Path(args.forwarder).name != approval_hooks.FORWARDER_NAME:
+        parser.error(f"--forwarder must be a {approval_hooks.FORWARDER_NAME}; ownership is recognised by that name")
     if args.hook_script:
         args.hook_script = os.path.abspath(os.path.expanduser(args.hook_script))
         name = Path(args.hook_script).name
@@ -141,7 +138,7 @@ def main(argv=None):
         before = load(path)
         after = copy.deepcopy(before or {})
         if args.uninstall:
-            approval_hooks.remove_groups(after, lambda event, group: approval_hooks.is_approval(event, group, args.url))
+            approval_hooks.remove_groups(after, args.url)
         else:
             install(after, hook_entry(args), args.url, path)
     except Refused as e:

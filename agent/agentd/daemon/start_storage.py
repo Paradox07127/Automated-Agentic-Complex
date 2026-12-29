@@ -39,21 +39,19 @@ def settle_copy(db):
     Timed(db).skip_due()
 
 
-def remember_goals(memory):
-    """Goals an earlier version kept apart become agreements in her memory, each once."""
-    with memory.lock:
+def remember_goals_and_candidates(memory):
+    """Once per store, remember open goals as agreements and activate candidate memories."""
+    if memory.setting("goals_and_candidates_remembered"):
+        return
+    with memory.lock, memory.db:
         for goal_id, objective in memory.db.execute(
                 "SELECT goal_id, objective FROM personal_goals WHERE state IN ('active','paused')").fetchall():
             if not memory._suppressed(objective) and memory.known(objective, "agreement", "asserted_by_user", None) is None:
                 memory.add(objective, "asserted_by_user", kind="agreement")
             memory.db.execute("DELETE FROM personal_goals WHERE goal_id=?", (goal_id,))
             memory.db.commit()
-
-
-def remember_candidates(memory):
-    """The memories an earlier version kept waiting for the user's word count as remembered."""
-    with memory.lock, memory.db:
         memory.db.execute("UPDATE facts SET state = 'active' WHERE state = 'candidate'")
+        memory.set_setting("goals_and_candidates_remembered", "1")
 
 
 def follow_work_records(memory):
@@ -200,8 +198,7 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
         errors.record(RESTARTED, f"{source} turn failed: {RESTARTED}", turn_id=turn_id)
     server.proactive_log.prune()
     server.episodes.reindex()
-    remember_goals(memory)
-    remember_candidates(memory)
+    remember_goals_and_candidates(memory)
     follow_work_records(memory)
     make_coding_tasks_jobs(store_db)
     if not args.settings_unread and not memory.setting("text_consents_merged"):

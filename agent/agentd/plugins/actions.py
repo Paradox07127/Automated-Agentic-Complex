@@ -1,8 +1,6 @@
-import re
-
 from daemon.constants import MAX_MESSAGE, say_text
 from daemon.line import Message
-from plugins.manifest import text as pick
+from plugins.manifest import PLACEHOLDER, text as pick
 
 
 def _quote(value):
@@ -31,7 +29,7 @@ def run(server, plugin_id, action_id, typed=None, quote=None, look_window=None):
         return 400, {"error": "input_missing", "input": "screenshot"}
     prompt = pick(action["prompt"], server.reply_language_now())
     values = store.values(plugin_id)
-    prompt = re.sub(r"\{(\w+)\}", lambda m: str(values[m[1]]) if m[1] in values else m[0], prompt)
+    prompt = PLACEHOLDER.sub(lambda m: str(values[m[1]]) if m[1] in values else m[0], prompt)
     if "typed" in inputs:
         prompt += "\n\n" + typed
     name = f"{plugin_id}.{action_id}"

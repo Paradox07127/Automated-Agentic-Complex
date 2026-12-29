@@ -15,10 +15,10 @@ def entry(id="engine.gsv", version="1.0.0", platform=HERE, **fields):
             "publisher": "test", **fields}
 
 
-def listing(entries, url=INDEX_URL):
+def listing(entries):
     """{url: index bytes} for FakeOpener."""
-    return {url: json.dumps({"schema": "endfield-component-index/v1", "generated_at": "2026-12-01T00:00:00Z",
-                             "components": entries}).encode()}
+    return {INDEX_URL: json.dumps({"schema": "endfield-component-index/v1", "generated_at": "2026-12-01T00:00:00Z",
+                                   "components": entries}).encode()}
 
 
 class Response(io.BytesIO):

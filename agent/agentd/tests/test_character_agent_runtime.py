@@ -164,7 +164,7 @@ class RuntimeTests(unittest.TestCase):
         values.update(kwargs)
         return self.runtime.run(**values)
 
-    def test_k10_question_fences_late_tools_even_if_kernel_catches_the_wait(self):
+    def test_question_fences_late_tools_even_if_kernel_catches_the_wait(self):
         from character_agent.services.interactions import InteractionService
         service = InteractionService(self.runtime.store)
         self.addCleanup(service.close)

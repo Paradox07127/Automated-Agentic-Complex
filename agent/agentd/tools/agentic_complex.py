@@ -136,12 +136,11 @@ class Client:
     def events(self, hold):
         """Each event until the stream ends, or the one refusal."""
         with self._answer("GET", "/integration/events", query={"hold": "1"} if hold else None) as (status, response):
-            if status is None:
-                yield response
-            elif status != 200:
-                yield self._read(response)
+            if status != 200:
+                yield response if status is None else self._read(response)
+                return
             event = None
-            for raw in response if status == 200 else ():
+            for raw in response:
                 name, _, value = raw.decode(errors="replace").rstrip("\n").partition(": ")
                 if name == "event":
                     event = value
@@ -240,14 +239,6 @@ def run_tool(client, name, arguments, source):
         return 400, {"error": "invalid_arguments", "detail": str(error)}
 
 
-def tool_result(client, name, arguments, source):
-    status, body = run_tool(client, name, arguments, source)
-    text = json.dumps(body, ensure_ascii=False)
-    if status >= 400:
-        return {"isError": True, "content": [{"type": "text", "text": text}]}
-    return {"content": [{"type": "text", "text": (UNTRUSTED if TOOLS[name][2] else "") + text}]}
-
-
 def serve(client, stream=sys.stdin.buffer, output=sys.stdout):
     caller = "mcp"
     tools = [{"name": name, "description": description, "inputSchema": schema,
@@ -261,7 +252,11 @@ def serve(client, stream=sys.stdin.buffer, output=sys.stdout):
     def call(name, arguments):
         if name not in TOOLS:
             raise RpcError(-32602, f"Unknown tool: {name}")
-        return tool_result(client, name, arguments, caller)
+        status, body = run_tool(client, name, arguments, caller)
+        text = json.dumps(body, ensure_ascii=False)
+        if status >= 400:
+            return {"isError": True, "content": [{"type": "text", "text": text}]}
+        return {"content": [{"type": "text", "text": (UNTRUSTED if TOOLS[name][2] else "") + text}]}
 
     serve_stdio(stream, output, "agentic-complex", tools, call, MAX_REQUEST, initialized)
 

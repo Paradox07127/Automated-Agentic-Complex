@@ -7,7 +7,7 @@ import pickle
 import random
 from statistics import fmean, pstdev
 
-from play import character_policy, relics
+from play import character_policy
 from play.shop import HIT, STAND, Visit
 
 DRAW_GAMES = 64
@@ -29,7 +29,7 @@ def _copies(game, name, n):
             if new.phase == "play":
                 rng.shuffle(seat.deck)
             elif other != name and not seat.visit.ready:
-                seat.visit = Visit(rng, new.round == 1, seat.relics, relics.POOL)
+                seat.visit = Visit(rng, new.round == 1, seat.relics)
         return new
     return make
 

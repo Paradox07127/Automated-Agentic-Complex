@@ -67,12 +67,7 @@ def _raw(usage, name):
         value = getattr(usage, "cache_creation", None)
     if isinstance(value, dict) and name == "cache_creation_input_tokens":
         value = sum(value.values()) if all(type(v) is int and v >= 0 for v in value.values()) else None
-    return value
-
-
-def _count(usage, name):
-    value = _raw(usage, name)
-    return value if type(value) is int and value >= 0 else 0
+    return value if type(value) is int and value >= 0 else None
 
 
 def _tokens(n):
@@ -80,28 +75,21 @@ def _tokens(n):
     return f"{value:.1f}".rstrip("0").rstrip(".") + unit
 
 
-def cost(model, usage, at=None):
+def cost(model, tokens, breakdown, at=None):
     """USD for one call, or None when the model has no price."""
+    inputs, written, read, output = tokens
     if model in ("deepseek-flash", "deepseek-v4-pro"):
-        utc = time.gmtime(time.time() if at is None else at)
+        utc = time.gmtime(at)
         peak = utc.tm_wday < 5 and (1 <= utc.tm_hour < 4 or 6 <= utc.tm_hour < 10)
         base, hit, out = (.15, .003, .60) if model == "deepseek-flash" else (.66, .022, 1.98)
-        return (_count(usage, "input_tokens") * base + _count(usage, "cache_read_input_tokens") * hit
-                + _count(usage, "output_tokens") * out) * (2 if peak else 1) / 1e6
+        return (inputs * base + read * hit + output * out) * (2 if peak else 1) / 1e6
     prices = PRICES.get(model)
     if prices is None:
         return None
-    read, written = _count(usage, "cache_read_input_tokens"), _count(usage, "cache_creation_input_tokens")
-    breakdown = getattr(usage, "cache_creation", None)
-    if breakdown is not None:
-        short_ttl = _count(breakdown, "ephemeral_5m_input_tokens")
-        long_ttl = _count(breakdown, "ephemeral_1h_input_tokens")
-    else:
-        short_ttl, long_ttl = written, 0
-    prompt = _count(usage, "input_tokens") + written + read
+    short_ttl, long_ttl = breakdown
+    prompt = inputs + written + read
     base, write_5m, write_1h, hit, out = prices["long" if prompt > LONG_PROMPT else "short"]
-    return (_count(usage, "input_tokens") * base + short_ttl * write_5m + long_ttl * write_1h + read * hit
-            + _count(usage, "output_tokens") * out) / 1e6
+    return (inputs * base + short_ttl * write_5m + long_ttl * write_1h + read * hit + output * out) / 1e6
 
 
 NEAR_CAP = {'zh-Hans': {'cost': '今日费用 {used} / {cap}，已到上限的 {percent}%', 'tokens': '今日 Token {used} / {cap}，已到上限的 {percent}%'},
@@ -127,22 +115,23 @@ class UsageMeter:
                               "chatgpt": "chatgpt_subscription",
                               "deepseek": "deepseek_api", "compatible": "compatible_api"}.get(provider, "unknown")
         values = [_raw(usage, name) for name in TOKENS]
-        tokens = [_count(usage, name) for name in TOKENS]
-        missing = any(type(value) is not int or value < 0 for value in values)
-        # Cache writes are charged by TTL, so an inconsistent breakdown is no price.
-        if not missing and provider == "anthropic" and channel == "anthropic_api" and tokens[1] > 0:
-            breakdown = getattr(usage, "cache_creation", None)
-            short, long = _raw(breakdown, "ephemeral_5m_input_tokens"), _raw(breakdown, "ephemeral_1h_input_tokens")
-            missing = type(short) is not int or type(long) is not int or short < 0 or long < 0 or short + long != tokens[1]
+        tokens = [value or 0 for value in values]
+        missing = None in values
+        breakdown = getattr(usage, "cache_creation", None)
+        short, long = _raw(breakdown, "ephemeral_5m_input_tokens"), _raw(breakdown, "ephemeral_1h_input_tokens")
         direct_pricing = not local and provider == "anthropic" and channel == "anthropic_api" and model in PRICES
+        # Cache writes are charged by TTL, so an inconsistent breakdown is no price.
+        if direct_pricing and not missing and tokens[1] > 0:
+            missing = short is None or long is None or short + long != tokens[1]
+        split = (short or 0, long or 0) if breakdown is not None else (tokens[1], 0)
         tier = getattr(usage, "service_tier", None)
         geo = getattr(usage, "inference_geo", None)
         speed = getattr(usage, "speed", None)
         # Priority, batch and fast calls have other rates.
         factors_known = tier == "standard" and speed == "standard" and geo in ("global", "us")
-        price = cost(model, usage) if direct_pricing and not missing and factors_known else None
+        price = cost(model, tokens, split) if direct_pricing and not missing and factors_known else None
         if not local and provider == "deepseek" and channel == "deepseek_api" and not missing:
-            price = cost(model, usage, self.clock())
+            price = cost(model, tokens, split, self.clock())
         if price is not None and direct_pricing and geo == "us":
             price *= 1.1
         if cost_usd is not None:

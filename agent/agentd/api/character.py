@@ -5,7 +5,7 @@ import os
 
 import c1
 from character.binding import given_names
-from character.looks import APPEARANCE_FIELDS
+from character.looks import package_appearances
 from character.pack_rows import listed
 from character_library import DAMAGE, PackageError, package_failure, read_json
 from infra.platform import plain_path
@@ -80,7 +80,7 @@ def _listed(library, row, package, refusal):
         except UNREAD as error:
             LOG.warning("%s: %s not read: %r", package.id, name, error)
             return otherwise
-    entry["appearances"] = part("appearances", lambda: [{key: a[key] for key in APPEARANCE_FIELDS if key in a} for a in _presentation(package).get("appearances", [])], [])
+    entry["appearances"] = part("appearances", lambda: package_appearances(_presentation(package)), [])
     entry["stage"] = part("stage", lambda: listed(_presentation(package), "interaction", "stage.json"), False)
     entry["expressions"] = part("expressions", lambda: _expressions(package), [])
     entry["imports"] = part("imports", lambda: dict(zip(("outfits", "motions"), library.import_counts(package))), None)

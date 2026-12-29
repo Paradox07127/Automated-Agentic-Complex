@@ -1,7 +1,7 @@
 """Sorts picked files, folders and ZIPs of MMD dances into songs, each with its own bodies, faces, cameras, music, lyrics and stages."""
 from dataclasses import dataclass, field
+from itertools import count
 import os
-from pathlib import Path
 
 from motion import lyrics
 from motion.zip_import import Failure, alike, extract, fail, near, song, sort, stem, track, walk
@@ -60,7 +60,7 @@ def cluster(items, title):
     songs = [Song(stem(min(g, key=lambda b: b["name"])), g) for g in groups]
     give(songs, media)
     # A folder is one song unless its files say otherwise: each with music of its own name, or too many for one.
-    scored = len({i["path"] for s in songs for i in media if i["path"] in tunes and i["path"] in s.preferred})
+    scored = len({path for s in songs for path in s.preferred & tunes})
     if len(songs) == 1 or title is not None and scored < 2 and len(songs) <= DANCERS:
         return [Song(title or songs[0].title, items)]
     return songs
@@ -74,8 +74,7 @@ def split(folder, title):
     bodies = [item for item in own if item["kind"] == "body"]
     if bodies:
         # The dance again for other models, or its props, each in a folder below it.
-        versions = [f for f in kids if all(any(near(b, o) for o in bodies) for b in f.bodies())]
-        if len(kids) == 1: versions = kids
+        versions = kids if len(kids) == 1 else [f for f in kids if all(any(near(b, o) for o in bodies) for b in f.bodies())]
         if len(versions) * 2 >= len(kids):
             own += [item for f in versions for item in f.all()]
             kids = [f for f in kids if f not in versions]
@@ -103,12 +102,11 @@ def scan(paths, unpack, read, look):
     """The songs of paths; a ZIP, also one in a picked folder, is unpacked under unpack and read as a folder. look(source, model):
     whether the PMX file model of the picked folder or file source is a character, whether it has room to dance in, and the paths of its pictures."""
     if unpack.exists(): fail("bad_source", "--unpack-to already exists: " + str(unpack))
-    root, ignored, zips, used = Folder(""), [], [], set()
+    root, ignored, zips, used = Folder(""), [], count(1), set()
 
     def add(folder, path, source):
         if path.suffix.lower() == ".zip":
-            zips.append(path)
-            inside = unpack / str(len(zips))
+            inside = unpack / str(next(zips))
             try: files = extract(path, inside)
             except Failure as error:
                 if paths == [path]: raise

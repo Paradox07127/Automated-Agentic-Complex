@@ -17,10 +17,10 @@ SHELL_ARGS = {"cmd": "ls -la", "workdir": "/work", "yield_time_ms": 1000}
 PATCH = "*** Begin Patch\n*** Add File: a.txt\n+x\n*** End Patch\n"
 
 
-def meta(mode, originator="codex_cli_rs", source="cli"):
+def meta(mode):
     return {"type": "session_meta", "payload": {
-        "id": "thr-1", "session_id": "thr-1", "cwd": "/work", "cli_version": "0.173.0", "source": source,
-        "originator": originator, "history_mode": mode, "base_instructions": {"text": "secret"}, "git": {"branch": "b"}}}
+        "id": "thr-1", "session_id": "thr-1", "cwd": "/work", "cli_version": "0.173.0", "source": "cli",
+        "originator": "codex_cli_rs", "history_mode": mode, "base_instructions": {"text": "secret"}, "git": {"branch": "b"}}}
 
 
 def turn(mode):
@@ -82,9 +82,6 @@ class CodexLogTest(unittest.TestCase):
         self.assertEqual([(event.turn_id, event.kind, event.cwd) for event, _ in pairs], [("new", "prompt_submit", "/fork")])
 
     def test_the_code_tool_counts_as_the_tool_its_code_calls(self):
-        def call(name, code, output):
-            return [{"type": "response_item", "payload": {"type": "custom_tool_call", "name": name, "input": code, "call_id": "c"}},
-                    {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "c", "output": output}}]
         for code, category, command in (
                 ('await tools.exec_command({cmd: "pytest -q \\"a b\\"", max_output_tokens: 9})', "command", 'pytest -q "a b"'),
                 ("text(await tools.exec_command({workdir:'/w',cmd:`pytest\n-q`}))", "command", "pytest\n-q"),
@@ -95,7 +92,10 @@ class CodexLogTest(unittest.TestCase):
             with self.subTest(code):
                 output = [{"type": "input_text", "text": "Script completed"},
                           {"type": "input_text", "text": "FAILED tests/test_a.py::test_x - assert 0\n1 failed, 2 passed in 0.10s"}]
-                _, [(start, _), (end, body)] = run([meta("paginated"), *call("exec", code, output)])
+                lines = [meta("paginated"),
+                         {"type": "response_item", "payload": {"type": "custom_tool_call", "name": "exec", "input": code, "call_id": "c"}},
+                         {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "c", "output": output}}]
+                _, [(start, _), (end, body)] = run(lines)
                 self.assertEqual([start.tool_category, end.tool_category, end.tool_name], [category, category, start.tool_name])
                 check = parse(end.tool_name, body["tool_input"], body)
                 if command is None:

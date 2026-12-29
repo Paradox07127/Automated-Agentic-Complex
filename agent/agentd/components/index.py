@@ -110,10 +110,6 @@ def meets(requires, provides):
     return all(name in provides and f"{provides[name]}.".startswith(f"{version}.") for name, version in requires.items())
 
 
-def _now():
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 class Index:
     """url: None when absent; platform: this machine's platform, None when nothing is installable; provides: what
     this app meets the entries' `requires` with; own: entries the app itself lists, there without the index too."""
@@ -160,7 +156,7 @@ class Index:
         with self._lock:
             self._set("loading", None)
             try:
-                raw = self._get(self.url)
+                raw = self._get()
             except urllib.error.HTTPError as error:
                 return self._set("failed", "unpublished" if error.code == 404 else "fetch")
             except (OSError, http.client.HTTPException):
@@ -170,11 +166,12 @@ class Index:
             except BadIndex:
                 return self._set("failed", "document")
             with self._state_lock:
-                self._state, self._reason, self._entries, self._at = "ready", None, entries, _now()
+                self._state, self._reason, self._entries = "ready", None, entries
+                self._at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-    def _get(self, url):
+    def _get(self):
         # An opener reads the proxy variables when it is built.
-        with (self._opener or urllib.request.build_opener()).open(urllib.request.Request(url), timeout=TIMEOUT_S) as response:
+        with (self._opener or urllib.request.build_opener()).open(urllib.request.Request(self.url), timeout=TIMEOUT_S) as response:
             raw = response.read(MAX_INDEX_BYTES + 1)
             if len(raw) > MAX_INDEX_BYTES:
                 raise http.client.HTTPException("index_too_large")

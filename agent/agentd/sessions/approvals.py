@@ -1,4 +1,3 @@
-from collections import OrderedDict
 from dataclasses import dataclass, field
 import itertools
 import secrets
@@ -21,7 +20,6 @@ class ApprovalRequest:
     session_id: str
     tool_name: str | None
     agent_id: str | None
-    created: float  # broker clock, as deadline and ended
     deadline: float
     tool_fp: str | None = None
     tool_summary: str | None = None
@@ -72,7 +70,7 @@ class ApprovalRequest:
                 "content_preview_length": self.content_preview_length,
                 "cwd": self.cwd,
                 "dangerous": self.verdict.dangerous, "danger_rule": self.verdict.rule,
-                "trace_id": self.trace_id, "options": ["allow", "allow_session", "deny"] if scope else ["allow", "deny"],
+                "trace_id": self.trace_id, "options": list(DECISIONS) if scope else ["allow", "deny"],
                 "session_scope": {"kind": scope["kind"], "detail": scope["detail"]} if scope else None,
                 "status": self.status, "created_at": self.created_at,
                 "seconds_left": None if self.deadline == UNTIL_ANSWERED else max(0.0, round(self.deadline - now, 3))}
@@ -86,15 +84,14 @@ class ApprovalBroker:
         self.clock = clock
         self.cv = threading.Condition()
         self._generation = itertools.count(1)
-        self._requests = OrderedDict()
+        self._requests = {}
         self.granted = set()  # (source, session id, key of api.hooks.session_grant): what the user allowed for a whole session
         self.on_decision = None
 
     def open(self, source, session_id, tool_name=None, agent_id=None, *, window=None, **card):
         with self.cv:
-            now = self.clock()
             request = ApprovalRequest(next(self._generation), source, session_id, tool_name, agent_id,
-                                      now, now + (window or self.window), **card)
+                                      self.clock() + (window or self.window), **card)
             self._requests[request.request_id] = request
             if len(self._requests) > HISTORY:
                 for ident, old in list(self._requests.items()):

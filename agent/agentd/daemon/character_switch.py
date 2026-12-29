@@ -144,8 +144,7 @@ class CharacterSwitchMixin:
         package = self.characters.body(cid)
         key, chooser = package.key, self.motion_chooser(cid, package)
         reactions = self.spatial.prepare_motion(chooser)
-        bindings = getattr(self, "bindings", None)
-        voice = self.characters.voice(cid) if bindings is None else bindings.voice(cid)
+        voice = self.bindings.voice(cid)
         self.mood.take_temper(cid, temper(self, cid))
         with self._write_lock:
             if plugins.on("light_ai"):

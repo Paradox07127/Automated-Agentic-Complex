@@ -33,13 +33,10 @@ class FakeClient:
         return self.answers.pop(0)
 
 
-def frames(*messages):
-    return io.BytesIO(b"".join(json.dumps(m).encode() + b"\n" for m in messages))
-
-
 def serve(client, *messages):
+    stream = io.BytesIO(b"".join(json.dumps(m).encode() + b"\n" for m in messages))
     output = io.StringIO()
-    agentic_complex.serve(client, frames(*messages), output)
+    agentic_complex.serve(client, stream, output)
     return [json.loads(line) for line in output.getvalue().splitlines()]
 
 

@@ -48,12 +48,12 @@ class DanceToolTests(unittest.TestCase):
         self.songs, self.cache = self.library.root / "mmd-library", self.library.root / "mmd-library/cache"
         return self.library
 
-    def vmd(self, name, seconds=1, turn=.2, **more):
+    def vmd(self, name, seconds=1, turn=.2):
         from agentic_complex_build.mmd.io import Vmd, BoneKey
         from mmd_fixtures import write_vmd
         path = self.root / (name + ".vmd")
         write_vmd(Vmd(bones=[BoneKey("上半身", 0, (0, 0, 0), (0, 0, 0, 1)),
-                             BoneKey("上半身", 30 * seconds, (0, 0, 0), (0, math.sin(turn), 0, math.cos(turn)))], **more), path)
+                             BoneKey("上半身", 30 * seconds, (0, 0, 0), (0, math.sin(turn), 0, math.cos(turn)))]), path)
         return path
 
     def run_tool(self, command, *args): return tool_command("dance_tool.py", command, "--library", self.library.root, *args)
@@ -321,7 +321,6 @@ class DanceToolTests(unittest.TestCase):
 
     def test_the_stages_of_what_the_user_picks_are_told_from_its_characters(self):
         from test_model_import_pmx import Figure
-        self.installed()
         folder = self.root / "MMD"; hall = self.hall("MMD/Hall"); (folder / "girl.pmx").write_bytes(Figure().bytes()); (folder / "broken.pmx").write_bytes(b"PMX nothing")
         from stage_fixtures import WHITE, box, pmx
         (folder / "Chair.pmx").write_bytes(pmx([("椅子", box((0, 0, 0), (6, 10, 6)), *WHITE, -1, False)], []))

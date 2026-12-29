@@ -226,17 +226,14 @@ class Performer:
 
     def _hers(self, package):
         off, titles = self.off(), self.titles()
-        return [({**row, "name": titles.get(row["id"], row.get("name"))}, length) for row, length in self._rows(package)
-                if row["id"] not in off]
-
-    def _rows(self, package):
         if package is None:
             return []
         with self._lock:
             if self._playable[0] != package.key:
                 self._playable = package.key, catalog.playable(package.root)
-            now = self.durations()
-            return [(action, now.get(action["id"], length)) for action, length in self._playable[1]]
+            rows, now = self._playable[1], self.durations()
+        return [({**row, "name": titles.get(row["id"], row.get("name"))}, now.get(row["id"], length))
+                for row, length in rows if row["id"] not in off]
 
     def play_action(self, action_id, *, generation, trace_id, group):
         package = self._current()
@@ -251,7 +248,7 @@ class Performer:
         made = next((motion_id for motion_id, entry in (self.tabled(package.id) if package else {}).items()
                      if entry["action"] == action_id), None)
         row = self._row(made)[1] if made else None
-        walks = row is not None and row.get("path") is not None
+        walks = row is not None and row["path"] is not None
         behavior_id = "b-ga-" + secrets.token_hex(8)
         if group == "sit":
             spec = _spec("sit", None, "agent", None, PRIORITY, POSTURE, ("user_drag",), length_s)
@@ -287,7 +284,7 @@ class Performer:
                              asked=asked)
         if "prompt" in texts:
             spec["receipt"] = self._count(package, row["id"])
-        spec["fits"] = lambda: self.fits(row.get("path"))
+        spec["fits"] = lambda: self.fits(row["path"])
         self.tried.offered(row["id"])
         admitted, refused = self.offer(spec)
         attrs = {"cached": True, "total_ms": ms_between(began, self.clock())}
@@ -477,14 +474,14 @@ class Performer:
         def walk(motion_id, path):
             return lambda: self.fits(path), \
                 lambda offer: self.play_kept(motion_id, self.generation(), source="tick", offer=offer)
-        rows = {row["id"]: row for row in self.tried.rows(package) if row["playable"] and row.get("path") is not None}
+        rows = {row["id"]: row for row in self.tried.rows(package) if row["playable"] and row["path"] is not None}
         return {entry["clip"]: walk(motion_id, rows[motion_id]["path"])
                 for motion_id, entry in self.tabled(package.id).items() if motion_id in rows}
 
     def _listed(self, row, tabled):
         entry = tabled.get(row["id"])
         return {**{key: row[key] for key in LIBRARY_FIELDS}, "title": row.get("title") or row["prompt"],
-                "travels": row.get("path") is not None, "action": entry and entry["action"]}
+                "travels": row["path"] is not None, "action": entry and entry["action"]}
 
     def library(self):
         package = self._current()
@@ -550,7 +547,7 @@ class Performer:
         package, row = self._row(motion_id)
         if row is None:
             return None
-        if not self.fits(row.get("path")):
+        if not self.fits(row["path"]):
             return {"accepted": False, "reason": "no_room"}
         spec = _perform_spec("b-ml-" + secrets.token_hex(8), "motion", _library_motion(package, row), generation,
                              new_trace_id(), source=source)
@@ -573,7 +570,7 @@ class Performer:
         """Her idle moment: FAVOURITE_SHARE of them do the motion the user kept that she did longest ago, through offer."""
         if not (plugins.on("motion_generation") or plugins.on("motion_capture")) or random.random() >= FAVOURITE_SHARE:
             return False
-        rows = [row for row in self.library_rows() if row["kept"] and row["checks"] == [] and self.fits(row.get("path"))]
+        rows = [row for row in self.library_rows() if row["kept"] and row["checks"] == [] and self.fits(row["path"])]
         played = rows and self.play_kept(min(rows, key=longest_ago)["id"], self.generation(), source="tick", offer=offer)
         return bool(played and played["accepted"])
 
@@ -594,7 +591,7 @@ class Performer:
             busy, self._requesting = self._requesting, True
         if replaced is not None:
             self.trace("motion.fallback", request_trace(replaced[0]["request_id"]), attrs={"reason": "replaced"})
-            self._answer(replaced[0], {"ok": False, "reason": "busy"})
+            self.refuse(replaced[0], "busy")
         if not busy:
             self._changed()
             threading.Thread(target=self._work_requests, name="motion-requests", daemon=True).start()
@@ -881,7 +878,7 @@ class Performer:
             self._answer(body, {"ok": True, "motion": _motion(clip.id, retarget.rig_package, clip.length_s, False)})
         except Exception as error:
             reason = _reason(error, f"{stage}_failed")
-            self._answer(body, {"ok": False, "reason": EVENT_REASONS.get(reason, "failed")})
+            self.refuse(body, EVENT_REASONS.get(reason, "failed"))
             self.trace("motion.fallback", trace_id,
                        attrs={"reason": reason, **checked, "total_ms": ms_between(began, self.clock())})
             return
@@ -1004,7 +1001,7 @@ class TriedStore:
                 self._owners = {**self._owners, cid: object()}
 
     def hold(self, draft, clip):
-        data = clip.meta, clip.keys, _document(clip.tracks), time.time()
+        data = clip.meta, clip.keys, _document(clip.tracks)
         with self._lock:
             self.check(draft)
             self._temporary[clip.id] = draft.package.id, data
@@ -1129,7 +1126,7 @@ class TriedStore:
             shutil.rmtree(folder / motion, ignore_errors=True)
 
     def get(self, package, motion_id):
-        """(meta_bytes, keys_bytes, tracks_bytes, created) or None."""
+        """(meta_bytes, keys_bytes, tracks_bytes) or None."""
         if package is None:
             return None
         folder = self._dir(package)
@@ -1138,9 +1135,9 @@ class TriedStore:
                 row = next((r for r in self._index(package) if r["id"] == motion_id), None)
                 if row is None:
                     return None
-                tracks = None if row.get("path") is None else (folder / motion_id / "tracks.json").read_bytes()
-                return (folder / motion_id / "meta.json").read_bytes(), (folder / motion_id / "keys.bin").read_bytes(), \
-                    tracks, row["created"]
+                clip = folder / motion_id
+                tracks = None if row.get("path") is None else (clip / "tracks.json").read_bytes()
+                return (clip / "meta.json").read_bytes(), (clip / "keys.bin").read_bytes(), tracks
             except OSError:
                 return None
 
@@ -1235,10 +1232,10 @@ def _document(tracks):
     return None if tracks is None else json.dumps(tracks).encode()
 
 
-def _retargeted(retarget, npz, model, *args, **kwargs):
+def _retargeted(retarget, npz, model, *args):
     motion_id = "gm-" + secrets.token_hex(8)
     try:
-        meta, keys, tracks = retarget.clip(npz, motion_id, *args, model=model, **kwargs)
+        meta, keys, tracks = retarget.clip(npz, motion_id, *args, model=model)
     except Exception as error:
         raise ServiceError("retarget_failed") from error
     if not catalog.MIN_LENGTH <= meta["length"] <= catalog.MAX_LENGTH:
@@ -1274,7 +1271,7 @@ def move_spec(where, stage, generation, trace_id, linkage, asked):
 
 
 def _library_motion(package, row):
-    return _motion(row["id"], f"{package.id}@{package.version}", row["length_s"], row.get("path") is not None)
+    return _motion(row["id"], f"{package.id}@{package.version}", row["length_s"], row["path"] is not None)
 
 
 def _motion(motion_id, package, length_s, travels):
@@ -1305,10 +1302,6 @@ def _side(value):
 def _norm_deg(deg):
     d = ((deg + 180) % 360) - 180
     return 180.0 if d == -180.0 and deg > 0 else d
-
-
-def _angle_diff(a, b):
-    return ((a - b + 180) % 360) - 180
 
 
 def build(kind, seconds, geometry, to_soma):
@@ -1351,12 +1344,12 @@ def heading_problems(kind, seconds, constraints, heading):
         for t, yaw in plan:
             at = heading[min(round(t * 30), len(heading) - 1)]
             # Only the key at T/2: the thresholds were measured with that inner key alone.
-            if abs(t - seconds / 2) <= 1e-6 and abs(_angle_diff(at, yaw)) > 60:
+            if abs(t - seconds / 2) <= 1e-6 and abs(_norm_deg(at - yaw)) > 60:
                 problems.append(f"heading {at:.0f}° at {t:g} s is over 60° from {yaw:.0f}°")
         end_limit, peak_limit = 90, max(abs(yaw) for _, yaw in plan) + 110
     else:
         end_limit, peak_limit = 15, abs(end_yaw) + 45
-    if abs(_angle_diff(heading[-1], end_yaw)) > end_limit:
+    if abs(_norm_deg(heading[-1] - end_yaw)) > end_limit:
         problems.append(f"the last heading {heading[-1]:.0f}° is over {end_limit}° from {end_yaw:.0f}°")
     if peak > peak_limit:
         problems.append(f"the heading reaches {peak:.0f}°, over {peak_limit:.0f}°")

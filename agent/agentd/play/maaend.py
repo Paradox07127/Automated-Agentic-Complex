@@ -64,7 +64,6 @@ class MaaEnd(Game):
     def __init__(self, *args, launch=open_program):
         super().__init__(*args)
         self.launch = launch
-        self._unsent = False  # a stop MaaEnd has not taken yet
 
     def _shown(self, row):
         configs, chosen, problem = [], row["config"], None
@@ -96,13 +95,11 @@ class MaaEnd(Game):
             self.launch(program, ["--autostart", "--instance", run.config, "--quit-after-run"])
         except (OSError, subprocess.SubprocessError) as error:
             raise ValueError("open_failed") from error
-        self._unsent = False
+        self._unsent = False  # a stop MaaEnd has not taken yet
         return run, lambda: self._watch(run, ident, base, history, seen, instance["tasks"])
 
     def stop(self):
-        run = self.current()
-        if run is None:
-            raise ValueError("not_running")
+        run = self._running()
         run.stop = self._unsent = True
         self.changed()
         return run
@@ -193,9 +190,9 @@ class MaaEnd(Game):
                 running = instance is not None and instance["is_running"]
                 if running or run.state == "running":
                     statuses = instance["task_run_state"]["statuses"] if instance else {}
-                    items = [{"name": name, "state": statuses[key]} for key, name in names.items() if key in statuses]
-                    if (run.state, run.items) != ("running", items or run.items):
-                        run.state, run.items = "running", items or run.items
+                    items = [{"name": name, "state": statuses[key]} for key, name in names.items() if key in statuses] or run.items
+                    if (run.state, run.items) != ("running", items):
+                        run.state, run.items = "running", items
                         self.changed()
                 if running:
                     idle = None

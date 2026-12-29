@@ -2,18 +2,15 @@
 alone."""
 from contextlib import contextmanager
 from pathlib import Path
-import socket
 import sys
 from types import SimpleNamespace as NS
 import unittest
 from unittest.mock import patch
 
-import httpx
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra import plugins
 from models.plugin_state import collect
-from test_capabilities import no_network, voice
+from test_capabilities import guard_network, voice
 
 
 def server(**overrides):
@@ -34,11 +31,7 @@ def running(*ids):
 
 class PluginStateTest(unittest.TestCase):
     def setUp(self):
-        guards = [patch.object(httpx.Client, "send", no_network), patch.object(httpx.AsyncClient, "send", no_network),
-                  patch.object(socket.socket, "connect", no_network)]
-        for guard in guards:
-            guard.start()
-            self.addCleanup(guard.stop)
+        guard_network(self)
 
     def test_a_missing_prerequisite(self):
         with running("external_access"):

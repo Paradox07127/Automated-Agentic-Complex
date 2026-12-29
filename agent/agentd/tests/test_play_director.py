@@ -17,18 +17,18 @@ def end_reveal(server):
     timer.fn(*timer.args)
 
 
-def start(server):
-    """POST /play/blackjack/start, the shell's ok receipt of the table's open it sent, on which the game begins, and the
-    end of the opening reveal; the start's status and the game as GET /play/blackjack then has it."""
-    status, body = fetch(server, "POST", "/play/blackjack/start", {"players": 2, "level": "easy"})
-    if status != 200:
-        return status, body
+def seated(server):
     opens = [item["data"] for item in server.feed.since(0) if item["event"] == "room" and "open" in item["data"]]
     if opens:
         fetch(server, "POST", "/play/blackjack/receipts", {"request_id": opens[-1]["request_id"], "seq": opens[-1]["seq"],
                                                              "ok": True})
+
+
+def start(server):
+    """Start twenty-one, acknowledge the table and finish the opening reveal."""
+    fetch(server, "POST", "/play/blackjack/start", {"players": 2, "level": "easy"})
+    seated(server)
     end_reveal(server)
-    return status, fetch(server, "GET", "/play/blackjack")[1]
 
 
 class Timers:
@@ -61,13 +61,11 @@ class _Timer:
 
 class TableTest(unittest.TestCase):
     def test_landlord_shows_only_public_faces_and_reacts_to_her_play(self):
-        events, actions = [], []
-        director = Director(lambda name, data: events.append((name, data)), lambda *a, **k: None,
-                            lambda action, trace: actions.append(action), lambda: 1, lambda: "t", lambda: False)
+        director, shown, actions = self._director(Timers())
         game = dict(mode="landlord", counts=[17, 18, 17], target=[40, 41], winner=None, turn=2,
                     history=[{"seat": 1, "action": "play"}])
         director.step(game, lambda: True)
-        rows = dict(events)["cards"]["cards"]
+        rows = shown[0]["cards"]
         self.assertEqual([c["id"] for c in rows if c["face"] == "up"], ["s13", "h13"])
         self.assertEqual(Counter(c["place"] for c in rows), {"held_left": 17, "held_right": 18, "hand_her": 2})
         self.assertEqual(len({c["id"] for c in rows}), 37)
@@ -176,8 +174,7 @@ class TableTest(unittest.TestCase):
         timers = Timers()
         director, shown, _ = self._director(timers)
         director.step(opening, lambda: True)
-        for timer in sorted(timers.made, key=lambda t: t.interval):
-            timer.fn(*timer.args)
+        timers.run()
         piles, faces, gathered = (item["cards"] for item in shown)
         self.assertEqual({r["place"] for r in piles}, {"deck_her", "deck_user"})
         self.assertEqual(Counter(r["place"] for r in faces), {"hand_her": 10, "hand_user": 10})

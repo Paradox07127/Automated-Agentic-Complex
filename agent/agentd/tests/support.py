@@ -73,6 +73,11 @@ def budget_store(case):
     return db
 
 
+def give_bindings(server, root):
+    from character.binding import Bindings
+    server.bindings = Bindings(root, server.characters, lambda: "game" if server.motion is None else server.motion.settings.backend)
+
+
 def give_stores(case, server, root=None):
     """What agentd always has: its stores, in root (None: the server's state directory, else one gone with the case), the desk log and
     a capture manager that may read nothing; returns the user store."""
@@ -88,6 +93,7 @@ def give_stores(case, server, root=None):
         case.addCleanup(tmp.cleanup)
         root = tmp.name
     server.state_dir = Path(root)
+    give_bindings(server, server.state_dir)
     db = open_store(server.state_dir / "agentd.sqlite")
     server._read_blacklist = None  # a case may name another state directory later
     open_stores(server, db, Memory(db), server.stored_blacklist())

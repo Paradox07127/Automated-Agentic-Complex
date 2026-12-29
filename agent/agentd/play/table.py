@@ -85,7 +85,11 @@ class Table:
 
     def _step(self, step):
         with self._lock:
-            game = self._game()  # before the wait for a step under way: another game may begin meanwhile
+            game = self.game  # before the wait for a step under way: another game may begin meanwhile
+            if game is None:
+                raise NoGame()
+            if not isinstance(game, Game):
+                raise IllegalAction()
         with self._steps:
             with self._lock:
                 if self.game is not game:
@@ -113,13 +117,6 @@ class Table:
                 self.game = None
                 self._arm()
             return self._body(), self._armed
-
-    def _game(self):
-        if self.game is None:
-            raise NoGame()
-        if not isinstance(self.game, Game):
-            raise IllegalAction()
-        return self.game
 
     def _arm(self, theirs=False, begin=False):
         """theirs: after a computer's shop step, which leaves the user's away wait running."""

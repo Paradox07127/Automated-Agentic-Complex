@@ -19,18 +19,12 @@ INTERFACE_FIELDS = {"gsv_api": {"gpt_weights": str, "sovits_weights": str, "ref_
 
 
 def effective(server, cid=None):
-    cid = server.character if cid is None else cid
-    bindings = getattr(server, "bindings", None)
-    if bindings is not None:
-        return bindings.effective(cid)
-    motion = getattr(server, "motion", None)
-    return {"motion": {"driver": "game" if motion is None else motion.settings.backend}, "persona": {"overrides": {}}}
+    return server.bindings.effective(server.character if cid is None else cid)
 
 
 def given_names(server):
     """{character: the name the user gave her}."""
-    bindings = getattr(server, "bindings", None)
-    return {} if bindings is None else bindings.names()
+    return server.bindings.names()
 
 
 def motion_service_available(server):

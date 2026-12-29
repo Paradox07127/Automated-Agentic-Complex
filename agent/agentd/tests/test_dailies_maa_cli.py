@@ -65,8 +65,8 @@ class MaaCliTests(unittest.TestCase):
     def go(self):
         (self.folder / "go").touch()
 
-    def at(self, done, state="running"):
-        return support.until(self, lambda: self.game.run.state == state and self.game.run.public()["done"] == done and self.game.run.public(), 15)
+    def at(self, done):
+        return support.until(self, lambda: self.game.run.state == "running" and (p := self.game.run.public())["done"] == done and p, 15)
 
     def end(self):
         support.until(self, lambda: self.ended, 15, "the run did not end")

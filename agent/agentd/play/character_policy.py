@@ -22,16 +22,13 @@ def drawn(card, side):
             4 * (number and card["rank"] >= 8 and "R36" in owned) + KINGDOM_CAP * (card["enh"] == "kingdom"))
 
 
-def bust_p(now, cap_after, pile, side):
+def bust_p(room, pile, side):
     if not pile:
         return 1.0
-    tens, raises, room, busts = "R32" in side["relics"], "R36" in side["relics"], cap_after - now, 0
-    for card in pile:  # drawn, spelt out: the look-ahead spends most of its time here
-        rank = card["rank"]
-        over = (rank if rank < 10 else 10) - room - KINGDOM_CAP * (card["enh"] == "kingdom")
-        if 2 <= rank <= 10:
-            over += 10 * tens - 4 * (raises and rank >= 8)
-        busts += over > 0
+    busts = 0
+    for card in pile:
+        gain, raised = drawn(card, side)
+        busts += gain > room + raised
     return busts / len(pile)
 
 
@@ -41,7 +38,7 @@ def next_cap(cap, owned):
 
 def draw_or_stand(view):
     side = view["side"]
-    if side["points"] >= side["score_cap"] or len(side["hand"]) >= view["hand_cap"] or not view["pile"]:
+    if side["points"] >= side["score_cap"]:
         return STAND
     score, top = view["score"], view["top"]
     if score > top and not view["playing"]:
@@ -52,7 +49,7 @@ def draw_or_stand(view):
         return HIT
     # Below top a bust costs no more than to stand, so R37's 2 more on the cap count: it raises that after the bust.
     raised = 2 * (score < top and "R37" in side["relics"] and "R37" not in view["used"])
-    risk = bust_p(view["minimum"], next_cap(side["score_cap"], side["relics"]) + raised, view["pile"], side)
+    risk = bust_p(next_cap(side["score_cap"], side["relics"]) + raised - view["minimum"], view["pile"], side)
     return STAND if risk >= (1 if score < top else STAND_BUST_P) else HIT  # to stand below top loses the round
 
 
@@ -139,20 +136,18 @@ def answer(view, pending):
         return max(SUITS, key=pending["counts"].get)
     if kind == "pack":
         return _pack_pick(view, pending["offer"])
-    plain = [k for k in pending["cards"] if side["deck"][k]["enh"] is None]
+    plain = [k for k in pending["cards"] if view["pile"][k]["enh"] is None]
     for enh in CHANGE_PICKS:
         if {"type": "enh", "value": enh} in pending["options"] and plain:
-            return {"card": max(plain, key=lambda k: card_points(side["deck"][k]["rank"])),
+            return {"card": max(plain, key=lambda k: card_points(view["pile"][k]["rank"])),
                     "option": pending["options"].index({"type": "enh", "value": enh})}
     return None
 
 
 def _pack_pick(view, offer):
-    """The offered card that lowers her bust chance at PACK_GAP most; none when every one raises it."""
+    """All safe cards lower a nonzero bust chance equally, so take the lowest one."""
     side = view["side"]
-    cap = side["base_cap"]
-    now = bust_p(cap - PACK_GAP, cap, side["deck"], side)
-    after = [(bust_p(cap - PACK_GAP, cap, side["deck"] + [card], side), card_points(card["rank"]), k)
-             for k, card in enumerate(offer)]
-    risk, _, k = min(after)
-    return k if risk < now else None
+    if not bust_p(PACK_GAP, view["pile"], side):
+        return None
+    safe = (k for k, card in enumerate(offer) if not bust_p(PACK_GAP, (card,), side))
+    return min(safe, key=lambda k: card_points(offer[k]["rank"]), default=None)

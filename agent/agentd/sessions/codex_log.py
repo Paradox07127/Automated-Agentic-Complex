@@ -5,7 +5,7 @@ from character_agent.harness.codex_client import CLIENT_INFO
 from infra.numbers import finite_number
 from sessions.coding_log import clip
 from sessions.claude_log import epoch
-from sessions.events import _text, normalize_codex
+from sessions.events import _blocks, _text, normalize_codex
 
 OWN_ORIGINATORS = ("agentd", CLIENT_INFO["name"])
 
@@ -38,22 +38,9 @@ def _output(output):
 
 
 def thread_name(record):
-    if isinstance(record, dict) and all(isinstance(record.get(k), str) and record[k] for k in ("id", "thread_name")):
+    if isinstance(record, dict) and _text(record, "id") and _text(record, "thread_name"):
         return record["id"], record["thread_name"]
     return None
-
-
-def _prompt(content):
-    texts = [c.get("text") for c in content if isinstance(c, dict) and c.get("type") == "input_text"] \
-        if isinstance(content, list) else []
-    texts = [t for t in texts if isinstance(t, str)]
-    if not texts or texts[0].startswith(_CONTEXT_PREFIXES):
-        return None
-    return "\n".join(texts)
-
-
-def _image(content):
-    return isinstance(content, list) and any(isinstance(c, dict) and c.get("type") == "input_image" for c in content)
 
 
 class CodexLog:
@@ -112,12 +99,13 @@ class CodexLog:
         base = {"session_id": self.session_id, "cwd": self.cwd, "agentd_started_at": epoch(line.get("timestamp"))}
         if self.agent_id is not None:
             base["agent_id"] = self.agent_id
-        if kind == "response_item" and item == "message" and payload.get("role") == "user":
-            prompt = _prompt(payload.get("content")) if self.awaiting_prompt else None
-            if prompt is None:
-                return self._start(base) if self.awaiting_prompt and _image(payload.get("content")) else []
+        if kind == "response_item" and item == "message" and payload.get("role") == "user" and self.awaiting_prompt:
+            blocks = _blocks(payload.get("content"))
+            texts = [c["text"] for c in blocks if c.get("type") == "input_text" and isinstance(c.get("text"), str)]
+            if not texts or texts[0].startswith(_CONTEXT_PREFIXES):
+                return self._start(base) if any(c.get("type") == "input_image" for c in blocks) else []
             self.awaiting_prompt = False
-            return [{**base, "hook_event_name": "UserPromptSubmit", "turn_id": self.turn_id, "prompt": prompt}]
+            return [{**base, "hook_event_name": "UserPromptSubmit", "turn_id": self.turn_id, "prompt": "\n".join(texts)}]
         if kind == "response_item" and item in ("function_call", "custom_tool_call"):
             tool_input = payload.get("input") if item == "custom_tool_call" else payload.get("arguments")
             if item == "function_call":

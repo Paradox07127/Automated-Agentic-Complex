@@ -2,7 +2,6 @@ from character.routes import looks_settings_of
 from character_library import PackageError
 
 WAIT_S = 10.0  # s agentd waits for a set_appearance reply
-APPEARANCE_FIELDS = ("id", "name", "kind", "desc")
 
 OUTFITS_LIST_TOOL = {"name": "avatar_outfits_list", "description":
     "List what your current character can wear with avatar_outfit: appearances [{id, name, kind, desc}], "
@@ -23,6 +22,10 @@ OUTFIT_TOOL = {"name": "avatar_outfit", "description":
                                 "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 255}}},
                  "required": ["appearance", "values"], "additionalProperties": False}},
         "additionalProperties": False}}
+
+
+def package_appearances(pack):
+    return [{k: a[k] for k in ("id", "name", "kind", "desc") if k in a} for a in pack.get("appearances", [])]
 
 
 def _refusal(change, listed):
@@ -63,7 +66,7 @@ class Looks:
         except ValueError:
             return {"error": {"code": "unknown_character"}}
         return {"character": package.id,
-                "appearances": [{k: a[k] for k in APPEARANCE_FIELDS if k in a} for a in (pack or {}).get("appearances", [])]
+                "appearances": package_appearances(pack or {})
                 + [{"id": worn.id, "name": worn.name, "kind": "imported"} for worn in server.characters.worn(package.id)],
                 "mod_settings": table["appearances"]}
 

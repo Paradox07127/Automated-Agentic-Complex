@@ -107,13 +107,15 @@ class Store:
                     continue
                 doc = json.loads((directory / "component.json").read_bytes())
             except (OSError, ValueError):
+                doc = None
+            if not isinstance(doc, dict):
                 item["broken"] = "manifest"
+            elif doc.get("platform") not in PLATFORMS:
+                item["broken"] = "manifest:platform"
+            elif type(doc.get("bytes")) is not int or doc["bytes"] < 0:
+                item["broken"] = "manifest:bytes"
             else:
-                problem = _manifest_problem(doc)
-                if problem is not None:
-                    item["broken"] = problem
-                else:
-                    item.update(bytes=doc["bytes"], platform=doc["platform"])
+                item.update(bytes=doc["bytes"], platform=doc["platform"])
         return out
 
     def payload(self, id, oldest="0"):
@@ -262,13 +264,12 @@ class Store:
             if destination.exists():  # installed.json may name it: replaced only once the new copy is in place
                 left = Path(tempfile.mkdtemp(prefix=ASIDE, dir=self.root))
                 destination.rename(left / "component")
-                try:
-                    unpacked.rename(destination)
-                except OSError:
-                    (left / "component").rename(destination)
-                    raise
-            else:
+            try:
                 unpacked.rename(destination)
+            except OSError:
+                if left is not None:
+                    (left / "component").rename(destination)
+                raise
             installed = self._read()
             installed[id] = version
             self._write(installed)
@@ -279,14 +280,3 @@ class Store:
         for other in destination.parent.iterdir():
             if other.name != version:
                 _remove(other)
-
-
-def _manifest_problem(doc):
-    """Why installed() cannot list doc, or None."""
-    if not isinstance(doc, dict):
-        return "manifest"
-    if doc.get("platform") not in PLATFORMS:
-        return "manifest:platform"
-    if type(doc.get("bytes")) is not int or doc["bytes"] < 0:
-        return "manifest:bytes"
-    return None

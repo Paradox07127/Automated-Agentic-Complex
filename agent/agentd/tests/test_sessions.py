@@ -178,9 +178,9 @@ class SessionsTest(unittest.TestCase):
     def idle(self, session_id):
         return self.wait(lambda: self.own(session_id)["state"] in ("done", "idle", "error") and self.own(session_id))
 
-    def stored_manager(self, path, argv=fake_argv):
+    def stored_manager(self, path):
         manager = SessionManager(self.server.broker, self.server.announce, Path(self.tmp.name),
-                                 f"http://127.0.0.1:{self.server.server_port}", HOOK, argv=argv,
+                                 f"http://127.0.0.1:{self.server.server_port}", HOOK, argv=fake_argv,
                                  store=open_store(path))
         self.stored.append(manager)
         return manager
@@ -251,7 +251,7 @@ class SessionsTest(unittest.TestCase):
         log, go = self.scripted("fileChange")
         broker = self.server.broker
         session = self.server.sessions.create("codex", self.tmp.name, "写文件")
-        [card] = self.wait(lambda: broker.pending(), timeout=3.0)
+        [card] = self.wait(broker.pending, timeout=3.0)
         self.assertEqual(card["tool_summary"], "add /repo/a.txt\n+alpha\n\nupdate /repo/b.txt\n-old\n+new")
         go.touch()
         self.wait(lambda: not broker.pending(), timeout=3.0)
@@ -334,7 +334,7 @@ class SessionsTest(unittest.TestCase):
         log, go = self.scripted("fileChangeRc")
         broker = self.server.broker
         self.server.sessions.create("codex", self.tmp.name, "写文件")
-        [card] = self.wait(lambda: broker.pending(), timeout=3.0)
+        [card] = self.wait(broker.pending, timeout=3.0)
         self.assertEqual((card["dangerous"], card["danger_rule"], card["options"]),
                          (True, "sensitive_path", ["allow", "deny"]))
         self.assertEqual(broker.decide(card["request_id"], card["generation"], "deny"), (True, None))
@@ -344,7 +344,7 @@ class SessionsTest(unittest.TestCase):
         log, go = self.scripted("commandArray")
         broker = self.server.broker
         self.server.sessions.create("codex", self.tmp.name, "删目录")
-        [card] = self.wait(lambda: broker.pending(), timeout=3.0)
+        [card] = self.wait(broker.pending, timeout=3.0)
         self.assertEqual((card["dangerous"], card["danger_rule"]), (True, "rm_recursive"))
         self.assertEqual(broker.decide(card["request_id"], card["generation"], "deny"), (True, None))
         go.touch()

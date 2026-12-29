@@ -30,6 +30,7 @@ class CatalogSwitchTest(helpers.FeedServerCase):
         for cid in ("aster", "birch", "third"):
             source = root / cid; fixture(source, cid, voice=cid != "third"); library.install(support.pack(source))
         self.server.characters = Repository(library.root / "current.json"); self.library = library
+        self.server.bindings.repository = self.server.characters
 
     def test_catalog_silent_switch_keeps_text_and_uses_no_voice(self):
         self.server.set_character("third")

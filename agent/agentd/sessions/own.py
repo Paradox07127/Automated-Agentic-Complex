@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 
+from sessions.approval_hooks import APPROVAL_EVENT, ENDPOINT
 from sessions.danger import grave_command, private
 from sessions.events import approval_targets, command_text, fingerprint, tool_summary
 from sessions.registry import APPS
@@ -36,7 +37,7 @@ LINES_KEPT = 500
 LINES_DROP = 100  # those past LINES_KEPT go so many at a time: each deletion takes the store's daily copy with it
 IDLE_AFTER = 600.0  # seconds a process outlives its last turn
 HOOK_EVENTS = ("UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure",
-               "PermissionRequest", "Notification", "SubagentStop", "Stop", "StopFailure", "SessionEnd")
+               APPROVAL_EVENT, "Notification", "SubagentStop", "Stop", "StopFailure", "SessionEnd")
 COLUMNS = ("session_id", "origin", "target", "cwd", "title", "native_id", "state", "last_line", "started_at",
            "updated_at", "mode", "seq")
 MODES = ("read_only", "workspace_write")
@@ -87,7 +88,7 @@ class SessionRun:
 
     def __init__(self, job=None, cancelled=None, *, first=False, sends=lambda: True, heard=lambda: None, asks=lambda questions: False):
         self.job, self.first, self.sends, self.heard, self.asks = job, first, sends, heard, asks
-        self.prompt, self.replayed = None, 0  # the exact message and how many unread additions it carries
+        self.replayed = None  # number of unread additions in the first message, None when no echo is due
         self.phase = "starting"
         self.cancelled = cancelled or threading.Event()
         self.asked = set()  # the calls its engine's own check refused and the user was asked about
@@ -134,7 +135,6 @@ class OwnSession:
 class Backend:
     """A session's CLI. What it says is handled in order on a thread of its own, as a line's store may wait and the engines'
     loop may not."""
-    at_work = False  # whether a sub-agent of its works on after the turn
 
     def __init__(self, manager, session):
         self.manager, self.session, run = manager, session, session.run
@@ -531,9 +531,8 @@ class CodexBackend(Backend):
                     return
                 if policy and self.manager.run_current(self.session, run):
                     self.approval = asked_now
-                    run.prompt = "\n\n".join([ASKED_NOW, *(words for words, _ in self.session.unread)])
                     run.replayed = len(self.session.unread)
-                    return self.send(run.prompt, policy)
+                    return self.send("\n\n".join([ASKED_NOW, *(words for words, _ in self.session.unread)]), policy)
                 if status == "failed" and text:
                     text = self.manager.egress.observed(text)
                     self.manager.error_line(self.session, text)
@@ -671,9 +670,9 @@ class SessionManager:
         # Absolute: claude runs with the project as cwd, where a relative --settings would not resolve.
         self.state_dir = state_dir.resolve()
         self.settings_path = self.state_dir / "own-claude-settings.json"
-        hook = {"type": "http", "url": hook_url.rstrip("/") + "/hook/claude", "timeout": 3,
+        hook = {"type": "http", "url": hook_url.rstrip("/") + ENDPOINT, "timeout": 3,
                 "headers": {"Authorization": f"Bearer {hook_token}"}}
-        hooks = {name: [{"hooks": [{**hook, "timeout": PERMISSION_TIMEOUT} if name == "PermissionRequest" else hook]}]
+        hooks = {name: [{"hooks": [{**hook, "timeout": PERMISSION_TIMEOUT} if name == APPROVAL_EVENT else hook]}]
                  for name in HOOK_EVENTS}
         write_secret(self.settings_path, json.dumps({"hooks": hooks}, indent=2))
         with store.lock:
@@ -839,13 +838,11 @@ class SessionManager:
         """The engine has given its model this message of the user's: words that joined, or a turn's first with the unread before them."""
         with self.lock:
             run, heard = session.run, []
-            if run.prompt is not None:  # a turn's first message comes back first
-                heard = [run.heard]
-                read = session.unread[:run.replayed]
-                del session.unread[:run.replayed]
-                run.prompt, run.replayed = None, 0
-            elif session.target == "codex":
-                count = read_count(text, (words for words, _ in session.unread))
+            if run.replayed is not None or session.target == "codex":
+                if run.replayed is not None:  # a turn's first message comes back first
+                    count, run.replayed, heard = run.replayed, None, [run.heard]
+                else:
+                    count = read_count(text, (words for words, _ in session.unread))
                 read = session.unread[:count]
                 del session.unread[:count]
             else:
@@ -920,13 +917,13 @@ class SessionManager:
                 # Claude Code takes a command such as /compact only as the whole message: the words wait for the next one.
                 alone = session.target == "claude" and re.fullmatch(r"/[a-z][\w:-]*(\s.*)?", told, re.S)
                 waiting = [] if alone else session.unread
-                run.prompt = "\n\n".join([*(words for words, _ in waiting), told])
+                prompt = "\n\n".join([*(words for words, _ in waiting), told])
                 run.replayed = len(waiting)
                 if policy:
                     backend.approval = mode
-                    backend.send(run.prompt, policy)
+                    backend.send(prompt, policy)
                 else:
-                    backend.send(run.prompt)
+                    backend.send(prompt)
             if created and backend.approval != (mode := self.approval(session)):  # chosen while it started
                 backend.set_approval_mode(mode)
             return "started"
@@ -1002,13 +999,13 @@ class SessionManager:
             if self.closed or not session.busy or session.run is not run: return
         backend.stop()
 
-    def ask(self, session, tool, summary, session_scope=None, targets=None, run=None, agent_id=None, agent_turn=None):
+    def ask(self, session, tool, summary, *, run, session_scope=None, targets=None, agent_id=None, agent_turn=None):
         """The decision on a card for summary, clipped to DETAIL_MAX; None, and no card, once run is not current."""
         def valid():
             return self.run_current(session, run) and (agent_id is None or run.helpers.get(agent_id) == agent_turn)
 
         with self.lock:  # the turn's end cannot slip between the check and the card
-            if run is not None and not valid():
+            if not valid():
                 return None
             if self.approval(session) == "all" and tool not in ("desktop_control", QUESTION):
                 return "allow"
@@ -1018,7 +1015,7 @@ class SessionManager:
                                        cwd=session.cwd, summary_truncated=len(summary) > DETAIL_MAX,
                                        summary_length=len(summary))
         self.verdict(session, tool, request.verdict)
-        return self.broker.wait(request.request_id, valid=run and valid)
+        return self.broker.wait(request.request_id, valid=valid)
 
     def verdict(self, session, tool, verdict):
         self.broker.report("tool.verdict", verdict.attrs(tool), session.session_id)

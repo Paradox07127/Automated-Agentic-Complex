@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support
 from character_agent.services.jobs import JobStore
 from character_agent.services.memory_pipeline import MemoryPipeline
-from daemon.start_storage import remember_candidates
+from daemon.start_storage import remember_goals_and_candidates
 from infra.store import open_store
 from observation.blacklist import Blacklist
 from personal.episodes import Episodes
@@ -235,7 +235,7 @@ class DailyPassTests(unittest.TestCase):
         self.db.execute("UPDATE facts SET state='candidate'")
         self.db.commit()
         self.assertEqual(self.memory.active(), [])
-        remember_candidates(self.memory)
+        remember_goals_and_candidates(self.memory)
         self.assertEqual([(f['fact_id'], f['source']) for f in self.memory.active()], [(ident, 'inferred_hypothesis')])
 
     def test_a_day_whose_reply_stays_malformed_is_not_asked_again(self):

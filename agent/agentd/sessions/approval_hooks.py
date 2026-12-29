@@ -7,6 +7,8 @@ from infra.platform import HOOK_SHELL
 WINDOWS = HOOK_SHELL == "powershell"
 PS_QUOTES = "'‘’‚‛"  # PowerShell ends a single-quoted string at any of these
 APPROVAL_EVENT = "PermissionRequest"
+ENDPOINT = "/hook/claude"
+FORWARDER_NAME = "codex_hook_forward.py"
 
 
 def hook_script_name():
@@ -23,13 +25,13 @@ def windows_words(command):
     return words
 
 
-def _words(group, url):
+def is_approval(group, url):
     hooks = group.get("hooks") if isinstance(group, dict) else None
     if not isinstance(hooks, list) or len(hooks) != 1 or not isinstance(hooks[0], dict):
-        return None
+        return False
     command = hooks[0].get("command")
     if hooks[0].get("type") != "command" or not isinstance(command, str):
-        return None
+        return False
     if WINDOWS:
         words = windows_words(command)
         paths = [word.replace("\\", "/").casefold() for word in words]
@@ -38,40 +40,32 @@ def _words(group, url):
         try:
             words = shlex.split(command)
         except ValueError:
-            return None
+            return False
         paths, program = words, words[:1]
-    forwards = any(path.endswith("/codex_hook_forward.py") for path in paths) or (
+    forwards = any(path.endswith("/" + FORWARDER_NAME) for path in paths) or (
         bool(program) and program[0].endswith("/" + hook_script_name()))
     pairs = [words[i:i + 2] for i in range(len(words) - 1)]
-    return words if forwards and ["--url", url] in pairs else None
+    return forwards and ["--url", url] in pairs and ["--endpoint", ENDPOINT] in pairs
 
 
-def is_approval(event, group, url):
-    words = _words(group, url)
-    return (event == APPROVAL_EVENT and words is not None
-            and ["--endpoint", "/hook/claude"] in [words[i:i + 2] for i in range(len(words) - 1)])
+def groups(data):
+    value = (data or {}).get("hooks", {}).get(APPROVAL_EVENT)
+    return value if isinstance(value, list) else []
 
 
-def remove_groups(data, which):
-    hooks, removed = data.get("hooks") or {}, 0
-    for event, groups in list(hooks.items()):
-        if not isinstance(groups, list):
-            continue
-        kept = [g for g in groups if not which(event, g)]
-        if len(kept) == len(groups):
-            continue
-        removed += len(groups) - len(kept)
-        if kept:
-            hooks[event] = kept
-        else:
-            del hooks[event]
-    if removed and not hooks:
-        del data["hooks"]
-    return removed
+def remove_groups(data, url):
+    before = groups(data)
+    kept = [g for g in before if not is_approval(g, url)]
+    if len(kept) == len(before):
+        return
+    if kept:
+        data["hooks"][APPROVAL_EVENT] = kept
+    else:
+        del data["hooks"][APPROVAL_EVENT]
+        if not data["hooks"]:
+            del data["hooks"]
 
 
 def approval_installed(data, url):
-    hooks = (data or {}).get("hooks") or {}
-    return any(is_approval(event, g, url) for event, groups in hooks.items() if isinstance(groups, list)
-               for g in groups)
+    return any(is_approval(g, url) for g in groups(data))
 

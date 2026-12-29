@@ -27,6 +27,7 @@ PLACES = {CHARACTER: ("deck_her", "hand_her"), "guest1": ("deck_left", "hand_lef
           "guest2": ("deck_right", "hand_right"), USER: ("deck_user", "hand_user")}
 # The table's light strips by the seat they are beside.
 LIGHTS = (("her", CHARACTER), ("user", USER), ("left", "guest1"), ("right", "guest2"))
+NORMAL = {name: "normal" for name, _ in LIGHTS}
 
 
 def _at(point):
@@ -84,7 +85,7 @@ def table(game, dealt=True):
     rows += [{"id": f"u{backs[uid] if backs[uid] < ROWS else next(spare)}", "face": "down", "place": place, "order": k, "enh": enh}
              for uid, enh, place, k in down]
     return {"cards": rows,
-            "lights": {name: _light(game, side) if dealt else "normal" for name, side in LIGHTS}}
+            "lights": {name: _light(game, side) for name, side in LIGHTS} if dealt else NORMAL.copy()}
 
 
 def opening(game):
@@ -130,7 +131,7 @@ def _landlord_step(game):
     if len(target) <= 15 and all(c < 52 for c in target):
         rows.extend({"id": "shcd"[c % 4] + str((c // 4 + 2) % 13 + 1), "face": "up", "place": "hand_her",
                      "order": i, "enh": None} for i, c in enumerate(target))
-    cards = {"cards": rows, "lights": dict.fromkeys(("her", "user", "left", "right"), "normal")}
+    cards = {"cards": rows, "lights": NORMAL.copy()}
     last = game["history"][-1] if game["history"] else None
     if game["winner"] is not None:
         won = (game["winner"] == game["landlord"]) == (game["landlord"] == 1)
@@ -200,7 +201,7 @@ class Director:
             self._later(step, *_landlord_step(game), self._new_trace(), body)
             return
         if game and game.get("mode") == "lobby":
-            self._later(step, {"type": "lobby"}, (None, None, None), {"cards": [], "lights": dict.fromkeys(("her", "user", "left", "right"), "normal")},
+            self._later(step, {"type": "lobby"}, (None, None, None), {"cards": [], "lights": NORMAL.copy()},
                         self._new_trace(), body)
             return
         events = game["events"] if game else []
@@ -210,7 +211,7 @@ class Director:
             shown, gathered = opening(game)
             planned = [(0.0, laid, quiet, table(game, dealt=False)), (INTRO_S, laid, quiet, shown),
                        (game["reveal_left_s"] - GATHER_S, laid, quiet, gathered)]
-        elif game and "sides" in game:
+        elif game:
             # The numbers on the page change at once, so the cards do too: no later step can cut one short.
             if waiting:  # a hand dealt from a cut deck would jump: the last step's cards are laid first
                 now = self._clock()
@@ -221,7 +222,7 @@ class Director:
                 planned += [(at + start, laid, quiet, rows)
                             for start, rows in ((0.0, piles), (CUT_S, cut(piles)), (JOIN_S, piles))]
                 at += DEAL_S
-            at = max(at, game.get("decide_s", 0))
+            at = max(at, game["decide_s"])
             acts = any(e.get("side") == CHARACTER and e["type"] in ("draw", "stand") for e in events)
             planned.append((at, laid, (None, None, RAISE_HAND if acts else None), table(game)))
         for event in events:

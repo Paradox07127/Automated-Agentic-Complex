@@ -1,5 +1,5 @@
 from play import character_policy, lookahead, relics
-from play.shop import (ENHANCES, HAND_CAP, HIT, KINGDOM_CAP, RELIC_SLOTS, SLOTLESS, STAND, SUITS, Visit, card,
+from play.shop import (ENHANCES, HAND_CAP, HIT, KINGDOM_CAP, RELIC_SLOTS, SLOTLESS, STAND, SUITS, Visit, card, card_points,
                        change_offer, changed, full, option_view, pack_offer, shown, slots_used)
 
 USER, CHARACTER = "user", "character"
@@ -15,8 +15,6 @@ TURN_LIMIT = 15  # turns in a round before it settles as it stands; the game's c
 SETTLE_IN_S, SETTLE_COUNT_S = 3.0, 3.9
 LAID_S = 1.6  # the settled cards lie open this long before the panel covers the table
 GOLD_CARD = 5
-_HANDLERS = {trigger: {relic: on[trigger] for relic, on in relics.HANDLERS.items() if trigger in on}
-             for trigger in {trigger for on in relics.HANDLERS.values() for trigger in on}}
 # CardGameBlackjackRoundSettleTable for two seats, as _settle_row names its columns
 SETTLE = ((1, 1, 6, 5, 3), (2, 2, 6, 5, 3), (4, 3, 6, 5, 3), (6, 3, 8, 7, 5), (7, 3, 9, 8, 6), (8, 3, 10, 9, 7))
 
@@ -31,7 +29,7 @@ def hand_points(hand, cap=SCORE_CAP):
     points = aces = 0
     for c in hand:
         rank = c["rank"]
-        points += rank if rank < 10 else 10
+        points += card_points(rank)
         aces += rank == 1
     return points + 10 * max(0, min(aces, (cap - points) // 10))
 
@@ -66,7 +64,11 @@ class _Seat:
 
     @property
     def points(self):
-        return hand_points(self._open(), self.base_cap + self.round_cap - self.bonus) + self.bonus
+        return hand_points(self._open(), self.cap - self.bonus) + self.bonus
+
+    @property
+    def owned(self):
+        return self.deck + self.hand + self.discards
 
     def _open(self):
         return [c for c in self.hand if c not in self.counted] if self.counted else self.hand
@@ -76,21 +78,14 @@ class _Seat:
 
     @property
     def minimum(self):
-        points = self.bonus
-        for c in self._open():
-            rank = c["rank"]
-            points += rank if rank < 10 else 10
-        return points
+        return self.bonus + sum(card_points(c["rank"]) for c in self._open())
 
     def bust_pct(self):
         """The game's 爆牌概率: the share of the pile one draw would bust with, ace 1, before what the draw itself fires."""
         if not self.deck:
             return 0
         room = self.cap - self.minimum
-        busts = 0
-        for c in self.deck:
-            rank = c["rank"]
-            busts += (rank if rank < 10 else 10) > room
+        busts = sum(card_points(c["rank"]) > room for c in self.deck)
         return int(busts * 100 / len(self.deck) + 0.5)
 
     def pick_tip(self):
@@ -114,14 +109,9 @@ class Game:
         for k in range(DECK_SIZE * len(self.names)):
             self._seats[dealt[k % len(dealt)]].deck.append(shared[k])
         self.round = 0
-        self.turn = 0
-        self.phase = "play"
         self.summary = False
-        self.round_winner = None
         self.winner = None
         self.bought = []
-        self._queue = []
-        self._plan = []
         self._events = [{"type": "game_start", "dealer": self.dealer}]
         self._start_round()
 
@@ -151,11 +141,11 @@ class Game:
             raise IllegalAction("no summary is up")
         self._step()
         self.summary = False
+        for seat in self._seats.values():
+            seat.deck = [c for c in seat.owned if not c["temp"] and c not in seat.doomed]
+            seat.hand, seat.discards, seat.doomed = [], [], []
         if self.phase == "round_over":
             self._open_shop()
-        else:
-            for seat in self._seats.values():
-                self._fold(seat)
 
     def shop(self, action, slot=None, choice=None):
         user = self._seats[USER]
@@ -164,9 +154,8 @@ class Game:
                 raise IllegalAction("nothing waits for a pick")
             self._check_choice(choice)
             self._step()
-            in_play = self.phase == "play"
             self._resolve(USER, choice)
-            if in_play:
+            if self.phase == "play":
                 self._drain()
         else:
             if self.phase != "shop" or user.visit.ready or user.pending is not None:
@@ -181,11 +170,11 @@ class Game:
         if not shopping:
             raise IllegalAction("no computer is shopping")
         self._step()
-        if shopping[0] == CHARACTER:
+        if shopping == CHARACTER:
             self._character_step()
         else:
-            for step in self._shop_steps(shopping[0]):
-                self._purchase(shopping[0], step)
+            for step in self._shop_steps(shopping):
+                self._purchase(shopping, step)
         self._tidy()
 
     def next_step_s(self):
@@ -194,14 +183,14 @@ class Game:
         shopping = self._shopping()
         if not shopping:
             return None
-        return self._plan[0]["after_s"] if shopping[0] == CHARACTER and not self._seats[USER].visit.ready else 0.0
+        return self._plan[0]["after_s"] if shopping == CHARACTER and not self._seats[USER].visit.ready else 0.0
 
     def _shopping(self):
-        """The computers still shopping, she last."""
+        """The next computer still shopping, she last."""
         if self.phase != "shop":
-            return []
-        return [name for name in self.names if name not in SEATS and not self._seats[name].visit.ready] \
-            + [CHARACTER] * (not self._seats[CHARACTER].visit.ready)
+            return None
+        return next((name for name in self.names if name not in SEATS and not self._seats[name].visit.ready),
+                    None if self._seats[CHARACTER].visit.ready else CHARACTER)
 
     def snapshot(self):
         choosing = self.choosing()
@@ -210,7 +199,6 @@ class Game:
             legal = [] if user.pending is not None else [HIT, STAND] if user.can_draw() else [STAND]
         else:
             legal = [ADVANCE] if choosing else []
-        pending = self._pending_view(user.pending)
         return {
             "level": self.level,
             "round": self.round,
@@ -226,7 +214,7 @@ class Game:
             "user_place": self.places.get(USER),
             "places": dict(self.places),
             "shop": user.visit.view(user.relics) if self.phase == "shop" else None,
-            "pending": pending,
+            "pending": self._pending_view(user.pending),
             "round_winner": self.round_winner,
             "winner": self.winner,
             "decide_s": DECIDE_S if any(e["type"] in ("draw", "stand") and not e.get("forced") for e in self._events) else 0,
@@ -253,9 +241,6 @@ class Game:
         self.turn = 1
         self.phase = "play"
         self.round_winner = None
-        for seat in self._seats.values():
-            self._fold(seat)
-            seat.new_round()
         self._emit({"type": "round_start", "round": self.round, "dealer": self.dealer,
                     "hp_at_stake": _settle_row(self.round)[1]})
         for name in self._order():
@@ -265,11 +250,6 @@ class Game:
         self._queue = [("draw", name, True) for _draw in range(FORCED_DRAWS) for name in self._order()]
         self._queue.append(("dealt", None, None))
         self._drain()
-
-    def _fold(self, seat):
-        seat.deck = [c for c in seat.deck + seat.hand + seat.discards
-                     if not c["temp"] and c not in seat.doomed]
-        seat.hand, seat.discards, seat.doomed = [], [], []
 
     def _play_turn(self, choices):
         for name in self.choosing():
@@ -291,12 +271,11 @@ class Game:
                 self._emit({"type": "stand", "side": name})
             elif kind == "draw":
                 self._draw(name, forced=flag)
-            elif kind == "end":
-                self.turn += 1
+            else:
+                if kind == "end":
+                    self.turn += 1
                 if self.turn > TURN_LIMIT or not self.choosing():
                     self._settle()
-            elif not self.choosing():
-                self._settle()
 
     def _draw(self, name, forced):
         seat = self._seats[name]
@@ -406,13 +385,6 @@ class Game:
         deck.insert(len(deck) if at is None else at, c)
         self._fire(name, "card_gained", card=c)
 
-    def _delete(self, name, c):
-        seat = self._seats[name]
-        if c in seat.hand:
-            seat.doomed.append(c)
-        else:
-            (seat.deck if c in seat.deck else seat.discards).remove(c)
-
     def _gain_relic(self, name, relic):
         seat = self._seats[name]
         seat.relics.append(relic)
@@ -425,13 +397,13 @@ class Game:
 
     def _fire(self, name, trigger, only=None, **kw):
         saved = False
-        handlers = _HANDLERS[trigger]
-        for relic in [relic for relic in self._seats[name].relics if relic in handlers]:
-            if only is not None and relic != only:
+        for relic in self._seats[name].relics if only is None else (only,):
+            handler = relics.HANDLERS[relic].get(trigger)
+            if handler is None:
                 continue
             fx = relics.Effects(self, name, relic, "settle" if trigger == "settle" else "relic")
             at = len(self._events)
-            handlers[relic](fx, **kw)
+            handler(fx, **kw)
             saved = saved or fx.saved
             if fx.effects:
                 # Told before what it sets off, which its handler has already told.
@@ -497,13 +469,12 @@ class Game:
     def _open_shop(self):
         self.phase = "shop"
         for seat in self._seats.values():
-            self._fold(seat)
             seat.new_round()
         self._emit({"type": "shop_start", "round": self.round})
         for name in self._order():
             self._fire(name, "shop_enter")
         for seat in self._seats.values():
-            seat.visit = Visit(self._rng, self.round == 1, seat.relics, relics.POOL)
+            seat.visit = Visit(self._rng, self.round == 1, seat.relics)
             seat.visit.ready = seat.hp == 0
         self._tidy()
         if self.level == "easy":  # a hard computer's step takes long: computer_step takes them one at a time
@@ -515,9 +486,8 @@ class Game:
                 self._her_rest()
 
     def _shop_steps(self, name):
-        if self.level == "hard":
-            return character_policy.timed([lookahead.shop_step(self, name)], self._rng)
-        return character_policy.timed(character_policy.shop_plan(self._view(name)), self._rng)
+        steps = [lookahead.shop_step(self, name)] if self.level == "hard" else character_policy.shop_plan(self._view(name))
+        return character_policy.timed(steps, self._rng)
 
     def _shop_out(self, name):
         while self.phase == "shop" and not self._seats[name].visit.ready:
@@ -595,10 +565,8 @@ class Game:
             self._shop_action(name, step["action"], step.get("slot"))
 
     def _character_step(self):
-        step = self._plan.pop(0)
-        self._purchase(CHARACTER, step)
-        if self.phase == "shop" and not self._seats[CHARACTER].visit.ready \
-                and (step["action"] == REFRESH or not self._plan):
+        self._purchase(CHARACTER, self._plan.pop(0))
+        if self.phase == "shop" and not self._seats[CHARACTER].visit.ready and not self._plan:
             self._tidy()
             self._plan = self._shop_steps(CHARACTER)
 
@@ -629,7 +597,7 @@ class Game:
             "deck_backs": [c["enh"] for c in reversed(seat.deck)],
             "deck_uids": [c["uid"] for c in reversed(seat.deck)],
             "discards": [shown(c) for c in seat.discards],
-            "deck": [shown(c) for c in sorted(seat.deck + seat.hand + seat.discards, key=_deck_order)],
+            "deck": [shown(c) for c in sorted(seat.owned, key=_deck_order)],
             "bust_pct": seat.bust_pct(),
             "pick_tip": seat.pick_tip(),
             "remaining": [shown(c) for c in sorted(seat.deck, key=_deck_order)],
@@ -645,8 +613,7 @@ class Game:
         """What character_policy reads, which must not change the cards in it. top: the best score of another who stands,
         or who leads and more likely busts than not with one more card; playing: whether another may still draw."""
         seat = self._seats[name]
-        side = {"hand": seat.hand, "open": seat._open(), "points": seat.points, "score_cap": seat.cap, "base_cap": seat.base_cap,
-                "gold": seat.gold, "relics": seat.relics, "deck": seat.deck + seat.hand + seat.discards}
+        side = {"open": seat._open(), "points": seat.points, "score_cap": seat.cap, "gold": seat.gold, "relics": seat.relics}
         score, top, playing = self._settled(name), -1, False
         for other in self._order() if self.phase == "play" else ():
             if other == name:
@@ -657,7 +624,7 @@ class Game:
             if not rival.bust and theirs > top and (rival.stood or theirs > score and rival.bust_pct() >= 50):
                 top = theirs
         return {"side": side, "careful": self.careful, "score": score, "top": top, "playing": playing,
-                "minimum": seat.minimum, "pile": seat.deck, "hand_cap": HAND_CAP,
+                "minimum": seat.minimum, "pile": seat.deck,
                 "used": [relic for relic, state in seat.state.items() if state["used"] == self.round],
                 "shop": seat.visit.view(seat.relics) if seat.visit is not None else None}
 

@@ -23,7 +23,7 @@ class DailiesTurnTests(integration.IntegrationFixture):
         run.state, run.items = state, [{'name': name, 'state': how} for name, how in tasks]
         return run
 
-    def asks(self, *calls, text='帮我清日常'):
+    def asks(self, *calls):
         results = []
 
         def script(session, prompt, options):
@@ -31,7 +31,7 @@ class DailiesTurnTests(integration.IntegrationFixture):
                 results.append((yield from session.use(options, 'game_dailies', {'action': action, **({'game': game[0]} if game else {})})))
             yield from chat(session, prompt, options)
         self.script = script
-        self.line(text)
+        self.line('帮我清日常')
         return results
 
     def game(self, name, **methods):

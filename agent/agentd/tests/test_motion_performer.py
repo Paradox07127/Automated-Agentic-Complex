@@ -47,10 +47,8 @@ class Clock:
 
 
 class FakeClient:
-    """The motion service: generate takes `delay` seconds of the fake clock, or raises `error`."""
-
-    def __init__(self, clock, delay=0.4, error=None, gate=None):
-        self.clock, self.delay, self.error, self.gate, self.calls = clock, delay, error, gate, []
+    def __init__(self, clock, error=None, gate=None):
+        self.clock, self.error, self.gate, self.calls = clock, error, gate, []
 
     def capabilities(self, url):
         return {}
@@ -67,7 +65,7 @@ class FakeClient:
             self.gate.wait(5)
         if self.error is not None:
             raise self.error
-        self.clock.t += self.delay
+        self.clock.t += 0.4
         return b"NPZ " + parts[0][0].encode()
 
     def health(self, url, token):
@@ -116,6 +114,7 @@ class MotionCase(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.state = Path(tmp.name)
         self.server = AgentdServer(("127.0.0.1", 0), support.HOOK, UI, events_token=EVENTS)
+        support.give_bindings(self.server, self.state)
         self.server.character_agent = support.KernelLines(self.server)
         self.thread = support.serve_in_thread(self.server)
         self.addCleanup(self.thread.join, 2)
@@ -146,12 +145,6 @@ class MotionCase(unittest.TestCase):
 
     def behaviors(self):
         return [e for e in self.server.registry.intents if e.get("event") == "behavior"]
-
-    def receipt(self, behavior, phase, reason=None):
-        """The renderer's receipt of behavior, as POST /behavior/receipts hands it to Spatial."""
-        return self.server.spatial.receipt({"behavior_id": behavior["behavior_id"], "phase": phase, "reason": reason,
-                                            "at_ms": int(time.time() * 1000),
-                                            "turn_generation": behavior["turn_generation"]})
 
     def fetch(self, path, token=EVENTS):
         conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)

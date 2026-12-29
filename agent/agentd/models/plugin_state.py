@@ -25,37 +25,23 @@ def _live_account(server):
     return {"ready": ready, "error": None if ready else "missing_api_key"}
 
 
-def _voice(server, service):
-    if server.voice_kind is None:
-        return capabilities.item("off", server.voice.state().reason)
-    return capabilities.voice(server) if SERVICES.get(server.voice_kind) == service else capabilities.item("unused")
-
-
 def _engine_down(server):
     return (server.voice_kind is not None and server.voice_kind not in SERVICES
             and capabilities.voice(server)["state"] in UNAVAILABLE)
 
 
-def _motion(server):
-    if not plugins.on("motion_generation"):
-        return capabilities.item("off")
-    return capabilities.item("configured") if motion_service_available(server) else capabilities.item("unavailable", "no_service")
-
-
-def _mocap(server):
-    if not plugins.on("motion_capture"):
-        return capabilities.item("off")
-    if not server.mocap.available():
-        return capabilities.item("unavailable", "no_service")
-    return capabilities.item("unknown")  # MocapService.health() would start and reach the service
-
-
 def service(server, name):
-    if name == "motion":
-        return _motion(server)
-    if name == "mocap":
-        return _mocap(server)
-    return _voice(server, name)
+    if name in ("motion", "mocap"):
+        if not plugins.on("motion_generation" if name == "motion" else "motion_capture"):
+            return capabilities.item("off")
+        available = motion_service_available(server) if name == "motion" else server.mocap.available()
+        if not available:
+            return capabilities.item("unavailable", "no_service")
+        # MocapService.health() would start and reach the service.
+        return capabilities.item("configured" if name == "motion" else "unknown")
+    if server.voice_kind is None:
+        return capabilities.item("off", server.voice.state().reason)
+    return capabilities.voice(server) if SERVICES.get(server.voice_kind) == name else capabilities.item("unused")
 
 
 def plugin(server, entry):

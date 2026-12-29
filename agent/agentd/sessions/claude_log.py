@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import PurePath
 
 from sessions.coding_log import clip
-from sessions.events import _text
+from sessions.events import _blocks, _text
 from sessions.registry import remember
 from sessions.titles import INTERRUPTED
 
@@ -70,7 +70,7 @@ class ClaudeLog:
         return []
 
     def _user(self, record, content, base):
-        blocks = [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
+        blocks = _blocks(content)
         results = [b for b in blocks if b.get("type") == "tool_result" and _text(b, "tool_use_id")]
         if results:
             out = []
@@ -102,8 +102,7 @@ class ClaudeLog:
         return [payload]
 
     def _assistant(self, record, message, base):
-        blocks = [b for b in message.get("content") or [] if isinstance(b, dict)] \
-            if isinstance(message.get("content"), list) else []
+        blocks = _blocks(message.get("content"))
         turn = (message.get("id"), record.get("requestId"))
         out = []
         for block in blocks:

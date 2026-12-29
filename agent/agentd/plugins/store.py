@@ -13,7 +13,7 @@ from character_library import PackageError, extract_zip
 from fsutil import atomic_write_json, read_json
 from infra import plugins
 from infra.set_aside import set_aside
-from plugins.manifest import ICON_TYPES, MAX_BYTES, MAX_FILES, Manifest, PluginError, files, load, valid
+from plugins.manifest import ICON_TYPES, Manifest, PluginError, check_size, files, load, valid
 
 STATE = "state.json"
 STAGING = ".staging"
@@ -39,11 +39,8 @@ def _unzip(source, stage):
     try:
         with zipfile.ZipFile(source) as archive:
             infos = [info for info in archive.infolist() if not info.is_dir() and not _skipped(info.filename)]
-        if len(infos) > MAX_FILES:
-            raise PluginError("invalid_package: files")
         # zipfile stops each entry at its declared size, so the declared sizes bound what is written.
-        if sum(info.file_size for info in infos) > MAX_BYTES:
-            raise PluginError("invalid_package: bytes")
+        check_size(len(infos), sum(info.file_size for info in infos))
         extract_zip(source, stage, skip=_skipped)
     except (PackageError, zipfile.BadZipFile, zlib.error, EOFError, OSError):
         raise PluginError("invalid_package: archive") from None
@@ -145,6 +142,10 @@ class UserPlugins:
             self._load_state()
             raise
 
+    def _import_record(self, manifest):
+        settings = self._state.get(manifest.id, {}).get("settings", {})
+        return {"on": True, "settings": _values(manifest.settings, settings)}
+
     def stage(self, path):
         with self._lock:
             self._writable(change=False)
@@ -170,7 +171,7 @@ class UserPlugins:
         with self._lock:
             self._staged[token] = (folder, found)
             old = self._installed.get(manifest.id)
-            record = {"on": True, "settings": _values(manifest.settings, self._state.get(manifest.id, {}).get("settings", {}))}
+            record = self._import_record(manifest)
         replaces = None
         if old is not None:
             before = old.manifest
@@ -201,8 +202,7 @@ class UserPlugins:
             shutil.rmtree(self.root / STAGING / token, ignore_errors=True)
             shutil.rmtree(aside, ignore_errors=True)
             self._installed[plugin_id] = found
-            self._state[plugin_id] = {"on": True, "settings": _values(
-                found.manifest.settings, self._state.get(plugin_id, {}).get("settings", {}))}
+            self._state[plugin_id] = self._import_record(found.manifest)
             self._write()
         return plugin_id
 
@@ -253,7 +253,7 @@ class UserPlugins:
                     raise PluginError("invalid_setting: " + key)
             self._writable()
             record = self._state[plugin_id]
-            self._state[plugin_id] = {**record, "on": record["on"] if on is None else on,
+            self._state[plugin_id] = {"on": record["on"] if on is None else on,
                                       "settings": {**record["settings"], **(settings or {})}}
             self._write()
         return self.entry(plugin_id)
@@ -293,7 +293,7 @@ class UserPlugins:
         state = "off" if not record["on"] else "missing_prerequisite" if unmet \
             else "missing_account" if not self.account()["ready"] else "usable"
         return {**entry, "requires": manifest.requires, "permissions": manifest.permissions,
-                "outbound": manifest.outbound, "cost": manifest.cost, "name": manifest.name,
+                "outbound": manifest.outbound, "name": manifest.name,
                 "description": manifest.description, "author": manifest.author, "version": manifest.version,
                 "prompt": manifest.actions[0]["prompt"] if MADE.fullmatch(plugin_id) else None,
                 "settings": [{**row, "value": record["settings"][row["key"]]} for row in manifest.settings],

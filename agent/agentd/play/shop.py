@@ -4,14 +4,14 @@ import itertools
 HIT, STAND = "hit", "stand"
 HAND_CAP = 15
 SUITS = ("spades", "hearts", "diamonds", "clubs")
-ENHANCES = ("colorful", "gold", "rewind", "kingdom")
+_ENH_IDS = {"colorful": "Colorful", "gold": "Mining", "rewind": "TransBack", "kingdom": "Royal"}
+ENHANCES = tuple(_ENH_IDS)
 KINGDOM_CAP = 3
 RELIC_SLOTS = 4
 SLOTLESS = frozenset({"R95", "R96", "R98", "R99"})
 RELIC_PRICE, FIRST_RELIC_PRICE = 6, 3
-PRICES = {"pack": 1, "change": 2}
+PRICES = {"relic": RELIC_PRICE, "pack": 1, "change": 2}
 RELIC_SLOT_TYPES = ("recommended", "common", "random")
-SHELF_RELICS = len(RELIC_SLOT_TYPES)
 GENRE_POOLS = {2: "SmallCardRelic", 3: "BigCardRelic", 4: "FaceCardRelic", 5: "SevenRelic", 6: "ManyCardRelic",
                7: "FlushRelic", 8: "ColorRelic", 9: "GeneralRelic"}
 SPECIAL_POOL = "SpecialRelic"
@@ -27,12 +27,9 @@ PACKS = {
     **{f"{suit.capitalize()}CardPack": [(rank, suit) for rank in range(1, 14)] for suit in SUITS},
 }
 PACK_CARDS = 3
-_ENH_IDS = {"colorful": "Colorful", "gold": "Mining", "rewind": "TransBack", "kingdom": "Royal"}
 OPTIONS = {
-    **{f"EnhanceChange_{_ENH_IDS[enh]}": ("enh", enh) for enh in ENHANCES},
-    **{f"SuitChange_{suit.capitalize()}": ("suit", suit) for suit in SUITS},
-    **{f"FreeChange_{_ENH_IDS[enh]}": ("enh", enh) for enh in ENHANCES},
-    **{f"FreeChange_{suit.capitalize()}": ("suit", suit) for suit in SUITS},
+    **{f"{kind}Change_{name}": ("enh", enh) for kind in ("Enhance", "Free") for enh, name in _ENH_IDS.items()},
+    **{f"{kind}Change_{suit.capitalize()}": ("suit", suit) for kind in ("Suit", "Free") for suit in SUITS},
     "FreeChange_Ace": ("rank", 1), "FreeChange_Rank7": ("rank", 7), "FreeChange_Delete": ("delete", None),
 }
 CHANGES = {name: [option for option in OPTIONS if option.startswith(prefix)]
@@ -45,7 +42,7 @@ _UIDS = itertools.count()
 
 
 def card_points(rank):
-    return min(rank, 10)
+    return rank if rank < 10 else 10
 
 
 def card(rank, suit, enh=None, temp=False):
@@ -69,26 +66,24 @@ def relic_pool(relic):
 
 
 class Visit:
-    def __init__(self, rng, first, owned, pool):
-        self.pool = pool
-        if first:
-            self.kinds = ["relic"] * SHELF_RELICS
-        elif slots_used(owned) >= RELIC_SLOTS:
-            self.kinds = list(GOODS)
-        else:
-            self.kinds = ["relic"] * SHELF_RELICS + list(GOODS[:2])
-        self.slots = [{"locked": False}] * len(self.kinds)
+    def __init__(self, rng, first, owned):
+        kinds = ("relic",) * len(RELIC_SLOT_TYPES)
+        if not first:
+            kinds = GOODS if slots_used(owned) >= RELIC_SLOTS else kinds + GOODS[:2]
+        self.slots = [{"kind": kind, "locked": False} for kind in kinds]
         self.refreshes = 0
         self.relic_bought = False
         self.ready = False
         self.roll(rng, owned)
 
     def roll(self, rng, owned):
+        from play.relics import HANDLERS
         shown = {slot["id"] for slot in self.slots if slot["locked"]}
-        pool = [relic for relic in self.pool if relic not in owned and relic not in shown]
-        for k, kind in enumerate(self.kinds):
-            if self.slots[k]["locked"]:
+        pool = [relic for relic in HANDLERS if relic not in owned and relic not in shown]
+        for k, slot in enumerate(self.slots):
+            if slot["locked"]:
                 continue
+            kind = slot["kind"]
             slot_type, relics, discount = kind, None, 0
             if kind == "relic":
                 slot_type = RELIC_SLOT_TYPES[k]
@@ -118,17 +113,14 @@ class Visit:
             pool = [relic for relic in pool if relic_pool(relic) in COMMON_POOLS] or pool
         return rng.choice(pool) if pool else None
 
-    def full_price(self, k):
-        kind = self.slots[k]["kind"]
-        return RELIC_PRICE if kind == "relic" else PRICES[kind]
-
     def price(self, k):
-        if self.slots[k]["kind"] == "relic" and not self.relic_bought:
+        slot = self.slots[k]
+        if slot["kind"] == "relic" and not self.relic_bought:
             return FIRST_RELIC_PRICE
-        return self.full_price(k) - self.slots[k]["discount"]
+        return PRICES[slot["kind"]] - slot["discount"]
 
     def view(self, owned):
-        return {"slots": [dict(slot, price=self.price(k), full_price=self.full_price(k),
+        return {"slots": [dict(slot, price=self.price(k), full_price=PRICES[slot["kind"]],
                                full=slot["kind"] == "relic" and slot["id"] is not None and full(owned, slot["id"]))
                           for k, slot in enumerate(self.slots)],
                 "refresh_cost": self.refreshes}

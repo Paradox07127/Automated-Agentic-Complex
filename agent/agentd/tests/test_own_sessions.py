@@ -6,7 +6,6 @@ import sqlite3
 import sys
 import tempfile
 import threading
-import time
 import unittest
 from unittest.mock import patch
 
@@ -18,7 +17,7 @@ from sessions.events import fingerprint  # noqa: E402
 from sessions.own import LOOK_ONLY, ClaudeBackend, CodexBackend, OwnSession, SessionManager, SessionRun, real_argv  # noqa: E402
 from character_agent.harness.stdio import on_loop  # noqa: E402
 from infra.store import open_store  # noqa: E402
-from support import FakeProcess, exists, kill, program  # noqa: E402
+from support import FakeProcess, exists, kill, program, wait_for  # noqa: E402
 from tool_gateway.computer_use import ComputerControlConfig, SERVER_NAME  # noqa: E402
 
 HOOK = "hook-token"
@@ -45,12 +44,8 @@ class OwnSessionTestCase(unittest.TestCase):
         return manager
 
     def wait(self, predicate, timeout=5.0):
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            if predicate():
-                return
-            time.sleep(0.02)
-        self.fail("timed out")
+        if not wait_for(predicate, timeout):
+            self.fail("timed out")
 
 
 class ReadOnlyTest(OwnSessionTestCase):
@@ -426,9 +421,9 @@ class ApprovalModeTest(OwnSessionTestCase):
     def decide(self, card, decision):
         self.assertTrue(self.broker.decide(card["request_id"], card["generation"], decision)[0])
 
-    def start(self, target, script, mode="workspace_write"):
+    def start(self, target, script):
         manager = self.manager(script_argv(script))
-        return manager, manager.create(target, self.folder, "go", mode=mode)
+        return manager, manager.create(target, self.folder, "go", mode="workspace_write")
 
     def test_the_setting_picks_claudes_mode_and_a_session_that_only_reads_asks_whatever_it_is(self):
         for approval, flag in ((None, "default"), ("ask", "default"), ("auto", "auto"), ("all", "bypassPermissions")):
@@ -472,7 +467,6 @@ class ApprovalModeTest(OwnSessionTestCase):
                 manager.store.close()
 
     def test_a_call_the_user_refused_on_its_hooks_card_is_not_asked_again(self):
-        self.broker.on_decision = None
         manager = self.manager(script_argv(REFUSING_CLAUDE))
         request = self.broker.open("claude", "native-1", "Bash", tool_fp=fingerprint({"command": "git push -f"}))
         self.broker.decide(request.request_id, request.generation, "deny")

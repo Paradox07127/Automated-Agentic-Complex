@@ -21,11 +21,10 @@ class Seat:
         self._deadline = None
         self.on_open = None
 
-    def open_table(self, on_open=None):
+    def open_table(self, on_open):
         with self._lock:
             if self._opened is None and plugins.on(PLUGIN) and self.visible():
                 self._opened = self._send({"open": True}, "start")
-                self._confirmed = False
                 if self._closing is None:  # else she still leaves the table and is held for it
                     self.hold(True)
                 self._wait(self._expire, self._opened)
@@ -96,8 +95,6 @@ class Seat:
 
     def _heard(self):
         """on_open while the open waits for its receipt, taken so it is called once; else None."""
-        if self._confirmed:
-            return None
         heard, self.on_open = self.on_open, None
         return heard
 

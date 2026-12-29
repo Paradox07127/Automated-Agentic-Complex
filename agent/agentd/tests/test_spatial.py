@@ -608,6 +608,7 @@ class MotionReloadTest(unittest.TestCase):
     def test_a_failed_reload_retries_the_same_package(self):
         with mock.patch('daemon.agentd_server.LocalServer.__init__', return_value=None):
             server = AgentdServer(("127.0.0.1", 0), HOOK, UI, tick_interval=1000)
+        support.give_bindings(server, self.enterContext(tempfile.TemporaryDirectory()))
         self.addCleanup(server.shutdown_cleanly)
         package = SimpleNamespace(root=PACK, key="updated", key_text="demo@2")
         with mock.patch.object(server.characters, "body", return_value=package):

@@ -221,7 +221,6 @@ def read_capabilities(server):
     model = items["generation"] if agent is None else agent.engine.capability()
     ready = model["state"] == "configured" or agent is None and model["state"] == "ready"
     voice = items["voice"]
-    bindings = getattr(server, "bindings", None)
     return {
         "plugins": plugin_rows,
         "runtime": {
@@ -232,7 +231,7 @@ def read_capabilities(server):
             "error_code": None if ready else model.get("reason"),
         },
         "voice": {
-            "provider": getattr(bindings, "voice_provider", None) or getattr(server, "voice_kind", None),
+            "provider": server.bindings.voice_provider,
             "state": voice["state"],
             "ready": voice["state"] == "ready",
             "reason": voice.get("reason"),

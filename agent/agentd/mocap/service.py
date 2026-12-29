@@ -22,7 +22,6 @@ MAX_FRAME_BYTES = 1024 * 1024
 MAX_LIVE_MESSAGE = 2 * 1024 * 1024
 MAX_VIDEO_BYTES = 256 * 1024 * 1024
 ALLOWED_VIDEO_EXTS = {".mp4", ".mov", ".webm", ".mkv", ".avi"}
-MAX_SECONDS = 30.0
 
 
 def default_retarget(package, cache_dir):
@@ -71,9 +70,9 @@ class MocapClient:
         return _json_object(call(url.rstrip("/") + "/v1/health", token, HEALTH_TIMEOUT, limit=MAX_HEALTH_BYTES,
                                  too_large="mocap_response_too_large")[0])
 
-    def analyze(self, url, token, video_bytes, *, timeout=ANALYZE_TIMEOUT, **query):
+    def analyze(self, url, token, video_bytes, **query):
         try:
-            return call(f"{url.rstrip('/')}/v1/analyze?{urlencode(query)}", token, timeout, video_bytes, limit=MAX_CLIP_BYTES,
+            return call(f"{url.rstrip('/')}/v1/analyze?{urlencode(query)}", token, ANALYZE_TIMEOUT, video_bytes, limit=MAX_CLIP_BYTES,
                         too_large="mocap_response_too_large", content_type="application/octet-stream")[0]
         except ServiceError as err:
             if err.reason == "http_400" and _json_object(err.__cause__.read(MAX_HEALTH_BYTES)).get("error") == "no_person":
@@ -183,7 +182,7 @@ class MocapService:
             **pub,
         }
 
-    def capture_video(self, video_path, max_seconds=15.0):
+    def capture_video(self, video_path, max_seconds):
         """The motion {id, package, length_s} made of a video, among her motions under the video's name."""
         path = Path(video_path).expanduser()
         if not path.is_file():
@@ -210,10 +209,9 @@ class MocapService:
         return self.library.add_captured(draft, motion_id, meta, keys, path.stem)
 
     def live_stream(self, ws):
-        s = self.settings
         try:
             with self._service() as url:
-                return self._follow(ws, self.client.stream(url, s.token()))
+                return self._follow(ws, self.client.stream(url, self.settings.token()))
         except ServiceError as err:
             _end(ws, err.reason)
             return err.reason
@@ -221,7 +219,6 @@ class MocapService:
     def _follow(self, ws, upstream):
         from websockets.exceptions import ConnectionClosed
         from websockets.protocol import State
-        s = self.settings
         reason = []
         sent = deque()
         poses = threading.Thread(target=self._send_poses, args=(ws, upstream, sent, reason), name="mocap-live",
@@ -234,7 +231,7 @@ class MocapService:
                 for picture in ws:
                     if ws.state is not State.OPEN:
                         break
-                    live = {"include_hands": s.include_hands, "include_face": s.include_face}
+                    live = self.settings._fields()
                     if face != live["include_face"]:
                         face = live["include_face"]
                         upstream.send(json.dumps({"face": face}))

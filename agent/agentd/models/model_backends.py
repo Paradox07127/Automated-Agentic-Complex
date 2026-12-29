@@ -1,6 +1,5 @@
 import copy
 import json
-from pathlib import Path
 import re
 import threading
 
@@ -29,6 +28,7 @@ DEFAULTS = {
 }
 # What a compatible API's server can say of its model; "chosen" in the saved settings names the ones the user set.
 ABILITIES = ("supports_images", "context_window", "reasoning")
+PRIVATE = ("key_refs", "key_url", "chosen", "abilities_url")
 MIN_WINDOW = 16384  # tokens: her persona and the descriptions of her tools fit
 LIMITS = {"subscription_sharing_usage_limit_exceeded", "subscription_sharing_usage_unavailable"}
 
@@ -129,8 +129,7 @@ class ModelSettings:
         """llm_url: the compatible API's address, None when off."""
         self.secrets = secrets
         self.llm_url = llm_url
-        self.directory = Path(directory)
-        self.path = model_settings(self.directory)
+        self.path = model_settings(directory)
         self.lock = threading.RLock()
         self.data, self.error, self.broken = self._load()
         self.auth = ChatGPTAuth(directory, secrets)
@@ -141,15 +140,14 @@ class ModelSettings:
             stored = _read(self.path)
         except (ModelError, ValueError) as failure:
             error = str(failure) if isinstance(failure, ModelError) else "settings_unreadable"
-        defaults = {"provider": "chatgpt", "backends": copy.deepcopy(DEFAULTS)}
+        defaults = {"provider": "chatgpt", "backends": DEFAULTS}
         data = copy.deepcopy(defaults)
-        if isinstance(stored, dict):
+        if stored is not None:
             data["provider"] = stored.get("provider", defaults["provider"])
-            backends = stored.get("backends")
-            if isinstance(backends, dict):
+            if "backends" in stored:
                 for provider, config in data["backends"].items():
-                    fields = (*config, "key_refs", "key_url", "chosen", "abilities_url")
-                    saved = backends.get(provider, {})
+                    fields = (*config, *PRIVATE)
+                    saved = stored["backends"].get(provider, {})
                     if not isinstance(saved, dict) or not isinstance(saved.get("key_refs", {}), dict) or any(
                             field in saved and type(saved[field]) is not type(config[field]) for field in config) or not isinstance(
                             saved.get("key_url"), (str, type(None))):
@@ -168,7 +166,7 @@ class ModelSettings:
                         if provider == "compatible" and config["key_refs"]:
                             config.setdefault("key_url", "")  # a key that names no address goes to none
             if not isinstance(data["provider"], str) or data["provider"] not in DEFAULTS:
-                data["provider"], error = defaults["provider"], error or "settings_unreadable"
+                data["provider"], error = defaults["provider"], "settings_unreadable"
         # A key for these services only ever goes to the service's own address.
         data["backends"]["chatgpt"]["base_url"] = RESOURCE
         data["backends"]["deepseek"]["base_url"] = DEEPSEEK_BASE_URL
@@ -187,7 +185,7 @@ class ModelSettings:
 
     @staticmethod
     def _with_broken(data, broken):
-        return {**data, "backends": {**data["backends"], **copy.deepcopy(broken)}}
+        return {**data, "backends": {**data["backends"], **broken}}
 
     def _unreadable(self):
         return self.error or ("settings_unreadable" if self.data["provider"] in self.broken else None)
@@ -240,7 +238,7 @@ class ModelSettings:
             data = copy.deepcopy(self.data)
             for provider, config in data["backends"].items():
                 key = self._key(provider, config)
-                for private in ("key_refs", "key_url", "chosen", "abilities_url"):
+                for private in PRIVATE:
                     config.pop(private, None)
                 if key:
                     config["api_key"] = key
@@ -265,7 +263,7 @@ class ModelSettings:
     def save(self, body):
         provider = body["provider"]
         key_only = ("api_key" in body or body.get("clear_key") is True) and not any(key in body for key in (
-            "model", "base_url", "reasoning_effort", "supports_images", "context_window", "reasoning"))
+            "model", "base_url", "reasoning_effort", *ABILITIES))
         self._recover()
         with self.lock:
             damaged = False
@@ -293,8 +291,8 @@ class ModelSettings:
                 config["chosen"] = [field for field in ABILITIES if field in config.get("chosen", ()) or field in body]
                 if body.get("model", config["model"]).strip() != config["model"]:  # another model's are not known yet
                     _forget_abilities(config)
-            if provider == "compatible" and "base_url" in body:
-                raise ModelError("invalid_base_url")
+                if "base_url" in body:
+                    raise ModelError("invalid_base_url")
             for key in ("model", "base_url", "api_key"):
                 if key in body:
                     if len(body[key]) > (8192 if key == "api_key" else 1024):
@@ -307,18 +305,14 @@ class ModelSettings:
                         config[key] = body[key].strip()
             if "reasoning_effort" in body:
                 config["reasoning_effort"] = body["reasoning_effort"]
-            if provider == "compatible" and "supports_images" in body:
-                if type(body["supports_images"]) is not bool:
-                    raise ModelError("invalid_supports_images")
-                config["supports_images"] = body["supports_images"]
-            if provider == "compatible" and "context_window" in body:
-                if type(body["context_window"]) is not int or not MIN_WINDOW <= body["context_window"] <= 10_000_000:
-                    raise ModelError("invalid_context_window")
-                config["context_window"] = body["context_window"]
-            if provider == "compatible" and "reasoning" in body:
-                if type(body["reasoning"]) is not bool:
-                    raise ModelError("invalid_reasoning")
-                config["reasoning"] = body["reasoning"]
+            if provider == "compatible":
+                for field in ABILITIES:
+                    if field in body:
+                        value = body[field]
+                        if type(value) is not type(DEFAULTS[provider][field]) or (
+                                field == "context_window" and not MIN_WINDOW <= value <= 10_000_000):
+                            raise ModelError("invalid_" + field)
+                        config[field] = value
             if body.get("clear_key") is True:
                 key_value = ""
             if provider == "chatgpt":
@@ -380,18 +374,21 @@ class ModelSettings:
             self.data = updated
         return changed
 
-    def connection(self):
-        """(provider, its settings, its key); for ChatGPT the saved token, which may be expired."""
+    def _selected(self):
         self._recover()
         with self.lock:
-            if self._unreadable():
-                raise ModelError(self._unreadable())
+            if error := self._unreadable():
+                raise ModelError(error)
             provider = self.data["provider"]
             config = self.data["backends"][provider].copy()
             key = self._key(provider, config)
-            config.pop("key_refs", None)
-            config.pop("key_url", None)
-            config.pop("abilities_url", None)
+            for private in ("key_refs", "key_url", "abilities_url"):
+                config.pop(private, None)
+            return provider, config, key
+
+    def connection(self):
+        """(provider, its settings, its key); for ChatGPT the saved token, which may be expired."""
+        provider, config, key = self._selected()
         if provider == "chatgpt":
             key = self.auth.saved_token()
         if provider == "pi_catalog":
@@ -437,13 +434,7 @@ class ModelSettings:
     def catalog(self, pi_models, refresh=False):
         """pi_models(Pi provider id or None): the SDK's offline catalog. refresh: a service with a key is asked as well, for
         the models which that catalog lacks."""
-        self._recover()
-        with self.lock:
-            if self._unreadable():
-                raise ModelError(self._unreadable())
-            provider = self.data["provider"]
-            config = self.data["backends"][provider]
-            key = self._key(provider, config)
+        provider, config, key = self._selected()
         bearer = lambda key: {"Authorization": "Bearer " + key} if key else {}  # noqa: E731
         fact = lambda row, known: {"id": row["id"], "name": row["name"], **dict.fromkeys(  # noqa: E731
             ("context_window", "max_tokens", "input", "reasoning", "thinking_levels", "priced")), **known}

@@ -1,6 +1,5 @@
 from dataclasses import asdict, dataclass
 import hashlib
-import itertools
 import json
 import re
 from pathlib import PurePath, PureWindowsPath
@@ -21,19 +20,15 @@ TOOL_CATEGORIES = {
                "grep_files", "list_dir", "file_search", "search", "fetch"},
 }
 
-_CLAUDE_KINDS = {
-    "SessionEnd": "session_end",
-    "UserPromptSubmit": "prompt_submit", "PreToolUse": "tool_start",
-    "PostToolUse": "tool_end", "PostToolUseFailure": "tool_failure",
-    "PermissionRequest": "permission_request", "SubagentStop": "subagent_stop",
-    "Stop": "stop", "StopFailure": "stop_failure",
-    "PostCompact": "compact_end", "Notification": "notification", "Interrupt": "interrupt",
-}
-
 _CODEX_KINDS = {
     "UserPromptSubmit": "prompt_submit", "PreToolUse": "tool_start",
     "PostToolUse": "tool_end", "PermissionRequest": "permission_request",
     "Stop": "stop", "SubagentStop": "subagent_stop", "PostCompact": "compact_end", "Interrupt": "interrupt",
+}
+
+_CLAUDE_KINDS = {
+    **_CODEX_KINDS, "SessionEnd": "session_end", "PostToolUseFailure": "tool_failure",
+    "StopFailure": "stop_failure", "Notification": "notification",
 }
 
 _INPUT_NOTIFICATIONS = ("idle_prompt", "elicitation", "agent_needs_input")
@@ -43,8 +38,6 @@ JSON_MAX = 200
 TARGET_MAX = 40
 _FILE_TOOLS = {"edit", "write", "multiedit", "notebookedit", "read"}
 _CONTENT_FIELDS = {"Write": "content", "Edit": "new_string", "NotebookEdit": "new_source"}
-
-_seq = itertools.count(1)
 
 
 @dataclass
@@ -57,7 +50,6 @@ class AgentEvent:
     tool_name: str | None
     tool_category: str | None
     ts: float
-    seq: int
     request_id: str | None = None
     turn_id: str | None = None
     tool_fp: str | None = None
@@ -95,10 +87,14 @@ def _clip(text, limit):
     return text if len(text) <= limit else text[:limit - 1] + "…"
 
 
+def _file_path(tool_input):
+    return _text(tool_input, "file_path") or _text(tool_input, "notebook_path")
+
+
 def approval_targets(tool_name, tool_input):
     target = command_text(tool_input, tool_name)
     if target is None and isinstance(tool_input, dict) and tool_name and tool_name.lower() in _FILE_TOOLS:
-        target = _text(tool_input, "file_path") or _text(tool_input, "notebook_path")
+        target = _file_path(tool_input)
     return [target] if target is not None else None
 
 
@@ -108,30 +104,32 @@ def command_text(tool_input, tool_name=None):
     if tool_name and tool_name.lower() in _FILE_TOOLS:
         return None
     value = _command_field(tool_input) if isinstance(tool_input, dict) else None
-    if isinstance(value, str) and value:
-        return value
-    if isinstance(value, list) and value and all(isinstance(v, str) for v in value):
-        return shlex.join(value)
-    return None
+    return shlex.join(value) if isinstance(value, list) else value
 
 
 def _command_field(tool_input):
-    return tool_input.get("command", tool_input.get("cmd"))
+    value = tool_input.get("command", tool_input.get("cmd"))
+    if isinstance(value, str) and value:
+        return value
+    if isinstance(value, list) and value and all(isinstance(v, str) for v in value):
+        return value
+    return None
+
+
+def command_output(response):
+    streams = [response[k] for k in ("stdout", "stderr") if isinstance(response.get(k), str)]
+    return "\n".join(streams) if streams else None
 
 
 def tool_summary(tool_input, tool_name=None):
     return _clip(*_summary(tool_input, tool_name))
 
 
-def _summary(tool_input, tool_name=None):
+def _summary(tool_input, tool_name):
     if isinstance(tool_input, dict):
-        command = command_text(tool_input, tool_name)
-        if command is not None:
-            return command, TEXT_MAX
-        for field in ("file_path", "notebook_path"):
-            value = tool_input.get(field)
-            if isinstance(value, str) and value:
-                return value, TEXT_MAX
+        value = command_text(tool_input, tool_name) or _file_path(tool_input)
+        if value:
+            return value, TEXT_MAX
     return json.dumps(tool_input, ensure_ascii=False), JSON_MAX
 
 
@@ -161,15 +159,15 @@ def tool_target(tool_name, tool_input):
     if lowered in TOOL_CATEGORIES["command"]:
         if description:
             return _clip(description, TARGET_MAX)
-        command = _command_field(tool_input) if command_text(tool_input) else None
+        command = _command_field(tool_input)
         # An argv list runs its first item as is; a string goes through a shell, Claude Code's Bash a POSIX one.
         posix = lowered == "bash" or CODEX_SHELL_POSIX
         program = (PurePath(command[0]).name if isinstance(command, list)
                    else _program(command, posix=posix) if command else None)
         return _clip(program, TARGET_MAX) if program else None
     if lowered in _FILE_TOOLS:
-        path = _text(tool_input, "file_path") or _text(tool_input, "notebook_path")
-        return _clip(PurePath(path).name, TARGET_MAX) if path and PurePath(path).name else None
+        path = _file_path(tool_input)
+        return (_clip(PurePath(path).name, TARGET_MAX) or None) if path else None
     if lowered == "webfetch":
         url = _text(tool_input, "url")
         try:
@@ -195,6 +193,10 @@ def computer_use_app(tool_name, tool_input):
 def _text(payload, field):
     value = payload.get(field)
     return value if isinstance(value, str) and value else None
+
+
+def _blocks(content):
+    return [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
 
 
 def fingerprint(value):
@@ -232,7 +234,7 @@ def _build(source, payload, kind, now):
         source=source, session_id=session_id, agent_id=agent_id,
         cwd=_text(payload, "cwd"), kind=kind, tool_name=tool_name,
         tool_category=tool_category(tool_name),
-        ts=min(started, arrived) if finite_number(started) else arrived, seq=next(_seq),
+        ts=min(started, arrived) if finite_number(started) else arrived,
         turn_id=_text(payload, "turn_id") or _text(payload, "prompt_id"),
         tool_fp=fingerprint(payload["tool_input"]) if "tool_input" in payload else None,
         digest=fingerprint(payload),

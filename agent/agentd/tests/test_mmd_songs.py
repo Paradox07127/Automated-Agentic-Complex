@@ -110,8 +110,8 @@ class MmdSongsTests(unittest.TestCase):
                               (("Song (Instrumental with backing vocals).wav", "Song vocal.wav"), ("Song (Instrumental with backing vocals).wav", "Song vocal.wav")),
                               (("Song_伴奏(去除人声).wav", "Song_人声.wav"), ("Song_伴奏(去除人声).wav", "Song_人声.wav")),
                               (("Song (off  vocal).wav", "Song vocal.wav"), ("Song (off  vocal).wav", "Song vocal.wav"))):
-            with self.subTest(files), tempfile.TemporaryDirectory() as root:
-                self.root = Path(root) / "picked"
+            with self.subTest(files):
+                self.root = Path(tempfile.mkdtemp(dir=self.temp.name))
                 self.put({"Song/dance.vmd": "body 200", **{"Song/" + name: "" for name in files}})
                 self.assertEqual(self.music("Song"), [chosen])
 
@@ -130,8 +130,8 @@ class MmdSongsTests(unittest.TestCase):
                                        (("Song_Miku", "Song_Rin", "Song_Luka"), ("Song_miku_vocal", "Song_rin_vocal"), (None, 0, 1)),
                                        (("Song_Miku", "Song_Rin"), ("Song_vocal", "Song_vocal_2"), (0, 0)),
                                        (("Song_Rin",), ("Song_miku_vocal", "Song_rin_vocal"), (1,))):
-            with self.subTest(bodies=bodies, vocals=vocals), tempfile.TemporaryDirectory() as root:
-                self.root = Path(root) / "picked"
+            with self.subTest(bodies=bodies, vocals=vocals):
+                self.root = Path(tempfile.mkdtemp(dir=self.temp.name))
                 self.put({**{f"Duo/{name}.vmd": "body 200" for name in bodies}, **{f"Duo/{name}.wav": "" for name in (*vocals, "inst")}})
                 self.assertEqual(self.music("Duo"), [("inst.wav", None if i is None else vocals[i] + ".wav") for i in chosen])
         self.put({"Alone/Song_Miku.vmd": "body 200", "Alone/Song_Rin.vmd": "body 200", "Alone/Song (vocal Miku).wav": ""})

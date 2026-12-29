@@ -15,16 +15,14 @@ USER, CHARACTER, HIT, STAND = bj.USER, bj.CHARACTER, bj.HIT, bj.STAND
 
 class Rigged(random.Random):
     """Shuffles the 52-card deck so that the deal, one card at a time round the seats from the dealer, gives each seat the
-    given ranks first (in that order), and leaves each round's shuffle of a seat's own deck as it is; picks the given
-    dealer."""
+    given ranks first (in that order), and leaves each round's shuffle of a seat's own deck as it is."""
 
-    def __init__(self, user=(), her=(), dealer=USER, seed=0):
-        super().__init__(seed)
+    def __init__(self, user=(), her=()):
+        super().__init__(0)
         self.decks = {USER: list(user), CHARACTER: list(her)}
-        self.dealer = dealer
 
     def choice(self, seq):
-        return self.dealer if self.dealer in seq else super().choice(seq)
+        return USER if USER in seq else super().choice(seq)
 
     def shuffle(self, deck):
         if len(deck) != 52:
@@ -39,8 +37,7 @@ class Rigged(random.Random):
         for seat in (USER, CHARACTER):
             while len(picks[seat]) < 10:
                 picks[seat].append(rest.pop())
-        dealt = (USER, CHARACTER) if self.dealer == USER else (CHARACTER, USER)
-        deck[:] = [picks[seat][k] for k in range(10) for seat in dealt] + rest
+        deck[:] = [picks[seat][k] for k in range(10) for seat in (USER, CHARACTER)] + rest
 
 
 def h(*pairs):
@@ -76,7 +73,7 @@ class EventTest(unittest.TestCase):
         game = bj.Game(Rigged([2, 3], [2, 3]))
         game.phase, seat = 'shop', game._seats[USER]
         for each in game._seats.values():
-            each.visit = bj.Visit(game._rng, False, [], bj.relics.POOL)
+            each.visit = bj.Visit(game._rng, False, [])
         at = next(k for k, slot in enumerate(seat.visit.slots) if slot['kind'] == 'pack')
         seat.gold = 5
         game.shop('buy', slot=at)
@@ -103,15 +100,6 @@ class EventTest(unittest.TestCase):
         game._ask(USER, {'kind': 'pack', 'offer': h((9, 'clubs'))})
         game._resolve(USER, 0)
         self.assertIn(('card_gain', 9), [(e['type'], e.get('card', {}).get('rank')) for e in game._events])
-
-
-class PlaceTest(unittest.TestCase):
-    def test_every_side_is_placed_when_the_game_ends(self):
-        game = bj.Game(random.Random(4), 2)
-        snap = play_out(game)
-        self.assertEqual(sorted(snap["places"]), sorted(game.names))
-        self.assertEqual(snap["places"].get(snap["winner"], 1), 1)
-        self.assertEqual(snap["places"][USER], snap["user_place"])
 
 
 class PointsTest(unittest.TestCase):
@@ -143,14 +131,12 @@ class RoundTest(unittest.TestCase):
 
 
 class CarryOverTest(unittest.TestCase):
-    def settled(self, hand, relics=()):
+    def settled(self, hand, relic):
         game = bj.Game(Rigged([2, 3], [10, 7]))
-        seat = game._seats[USER]
-        for relic in relics:
-            game._gain_relic(USER, relic)
-        seat.hand = h(*hand)
+        game._gain_relic(USER, relic)
+        game._seats[USER].hand = h(*hand)
         game._settle()
-        return game, seat
+        return game
 
     def test_a_card_the_bust_saver_already_counted_takes_no_points_with_it(self):
         game = bj.Game(Rigged([10, 10, 5, 2], [10, 7]))
@@ -163,7 +149,7 @@ class CarryOverTest(unittest.TestCase):
         self.assertEqual((points, seat.points, len(seat.hand)), (1, 3, 3))
 
     def test_the_shop_starts_with_no_points_of_the_last_round(self):
-        game, _ = self.settled([(7, 'spades'), (7, 'hearts'), (7, 'clubs')], ['R54'])
+        game = self.settled([(7, 'spades'), (7, 'hearts'), (7, 'clubs')], 'R54')
         game.end_summary()
         self.assertEqual(game.snapshot()['sides'][USER]['points'], 0)
 
@@ -176,7 +162,7 @@ class CarryOverTest(unittest.TestCase):
         self.assertEqual((seat.points, seat.hp), (66, 7))
 
     def test_the_gold_a_blessing_pays_at_the_settle_counts_as_the_settle_s(self):
-        game, _ = self.settled([(10, 'spades')], ['R93'])
+        game = self.settled([(10, 'spades')], 'R93')
         self.assertIn((3, 'settle'), [(e['delta'], e['reason']) for e in game._events if e['type'] == 'gold' and e['side'] == USER])
 
     def test_the_final_deck_holds_no_card_that_left_it(self):
@@ -198,8 +184,8 @@ class CarryOverTest(unittest.TestCase):
         self.assertEqual(bj.character_policy.answer(game._view(CHARACTER), {'kind': 'peek', 'offer': offer}), 1)
 
 
-def play_out(game, limit=2000, buys=False):
-    for _ in range(limit):
+def play_out(game, buys=False):
+    for _ in range(2000):
         snap = game.snapshot()
         if snap['phase'] == 'game_over':
             return snap
@@ -226,6 +212,9 @@ class WholeGameTest(unittest.TestCase):
             game = bj.Game(random.Random(seed), seed % 3)
             snap = play_out(game)
             left = [s for s, side in snap['sides'].items() if side['hp'] > 0]
+            self.assertEqual(sorted(snap["places"]), sorted(game.names))
+            self.assertEqual(snap["places"].get(snap["winner"], 1), 1)
+            self.assertEqual(snap["places"][USER], snap["user_place"])
             self.assertIn(snap["user_place"], range(1, len(game.names) + 1))
             self.assertLessEqual(len(left), 1)
             self.assertEqual(snap['winner'], left[0] if left else None)
@@ -267,7 +256,7 @@ class HardTest(unittest.TestCase):
         game.phase, game.round = "shop", 4
         for seat in game._seats.values():  # as R56 can leave them: nobody can lose any more
             seat.deck, seat.hand = [], []
-            seat.visit = bj.Visit(game._rng, False, seat.relics, bj.relics.POOL)
+            seat.visit = bj.Visit(game._rng, False, seat.relics)
         game._seats[USER].visit.ready = True
         rounds, start = {}, bj.Game._start_round
 
@@ -325,7 +314,7 @@ class HardTest(unittest.TestCase):
         game = bj.Game(Rigged([2], [3]), level="hard")
         her = game._seats[CHARACTER]
         game.phase, her.gold, her.relics = "shop", 1, ["R25", "R31", "R36", "R37"]
-        her.visit = bj.Visit(game._rng, False, her.relics, bj.relics.POOL)
+        her.visit = bj.Visit(game._rng, False, her.relics)
         for slot in her.visit.slots:
             if slot["kind"] == "pack":
                 slot.update(id="FaceCardPack")

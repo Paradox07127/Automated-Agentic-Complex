@@ -1,5 +1,6 @@
 """Her seat at the card table: a game opens the table room and sends each step's cards; only a leave closes it, and her body is
 free once she has stood up, also when the shell never answers."""
+from functools import partial
 import random
 import unittest
 from unittest.mock import patch
@@ -11,7 +12,7 @@ from daemon.agentd_server import AgentdServer
 from infra import plugins
 from play.table import Table
 from test_play_director import Timers, end_reveal
-from support import KernelLines, fetch
+from support import KernelLines
 
 OPEN = {"open": True}
 
@@ -36,6 +37,7 @@ class SeatRouteTest(unittest.TestCase):
         self.turns = Timers()  # the table's turn timers
         server.card_table = Table(random.Random(7), timer=self.turns)
         self.server = server
+        self.call = partial(support.fetch, server)
         support.give_stores(self, server)
         server.character_agent = KernelLines(server)
         self.addCleanup(server.server_close)
@@ -43,9 +45,6 @@ class SeatRouteTest(unittest.TestCase):
         play_api.director(server, timer=self.timers)
         self.opens = Timers()  # the deadlines of the table's opens
         play_api.seat(server, timer=self.opens)
-
-    def call(self, method, path, body=None):
-        return fetch(self.server, method, path, body)
 
     def rooms(self):
         return [item["data"] for item in self.server.feed.since(0) if item["event"] == "room"]
@@ -79,7 +78,7 @@ class SeatRouteTest(unittest.TestCase):
         self.assertEqual(len(self.rooms()), 1)
         self.assertEqual({k: v for k, v in self.rooms()[0].items() if k not in ("seq", "request_id")}, OPEN)
         opened = self.rooms()[0]  # the shell's receipt of the open starts the game
-        self.call("POST", "/play/blackjack/receipts", {"request_id": opened["request_id"], "seq": opened["seq"], "ok": True})
+        self.receipt(opened)
         self.timers.run()
         self.timers.made.clear()
         reveal = len(self.cards())

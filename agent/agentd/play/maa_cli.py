@@ -161,19 +161,14 @@ class MaaCli(Game):
         return str(path)
 
     def stop(self):
-        run = self.current()
-        if run is None:
-            raise ValueError("not_running")
+        run = self._running()
         if not run.stop:
             run.stop = True
             self.changed()
-            threading.Thread(target=self._end, args=(STOP_GRACE,), name="dailies-stop", daemon=True).start()
+            threading.Thread(target=self._leave, args=(STOP_GRACE,), name="dailies-stop", daemon=True).start()
         return run
 
-    def _leave(self):
-        self._end(CLOSE_GRACE)
-
-    def _end(self, grace):
+    def _leave(self, grace=CLOSE_GRACE):
         with suppress(ProcessLookupError):  # it ended by itself
             end_group(self._proc, grace)
 
@@ -190,7 +185,7 @@ class MaaCli(Game):
                 elif line.startswith(NO_GAME) and not refused:
                     # It would go on for minutes, failing each task in turn.
                     refused = True
-                    self._end(CLOSE_GRACE)
+                    self._leave()
                 elif step := STEP.fullmatch(line):
                     self._step(run, step[1])
         release_group(proc)

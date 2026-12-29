@@ -1,6 +1,6 @@
 import re
 
-from sessions.events import command_text, tool_category
+from sessions.events import command_output, command_text, tool_category
 
 # A runner's name counts where a command starts, not in what another command looks for.
 TEST_CMD = re.compile(r"(?:^|[;&|\n(]|\s-\w*c\s+['\"]?)\s*"
@@ -31,7 +31,7 @@ def parse(tool_name, tool_input, body):
         if response.get('is_error') is True:
             return label, True
         exit_code = response.get('exit_code', response.get('exit', exit_code))
-        response = '\n'.join(response[k] for k in ('stdout', 'stderr') if isinstance(response.get(k), str))
+        response = command_output(response)
     if not isinstance(text, str):
         text = response if isinstance(response, str) else ''
     text = ANSI.sub('', text)

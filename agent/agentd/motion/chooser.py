@@ -7,7 +7,7 @@ from character import pack_rows
 from character.routine import BUSY
 from c1 import CHAIN_MAX
 from character_library import CHAIN_LINKS
-from motion.edits import laid
+from motion.edits import _object, default_enabled, laid
 
 POSTURES = frozenset(["stand", "sit", "floor", "lie", "air", "boss"])
 LIFTED = frozenset(["air", "boss"])
@@ -118,7 +118,7 @@ class PoseFamilies:
         self.bases = doc["bases"]
         self.hub = doc["hub"]
         self.bridges = doc["bridges"]
-        self.base_clips, self.bridge_clips = set(self.bases.values()), set(self.bridges.values())
+        self.base_clips = set(self.bases.values())
         self.clips = {c: (r["start"], r["end"]) for c, r in doc["clips"].items()}
         self.clips.update({clip: (family, family) for family, clip in self.bases.items()})
 
@@ -129,8 +129,9 @@ class PoseFamilies:
         return self.clips[clip][0] if clip in self.clips else None
 
 
-def _object(value):
-    return value if isinstance(value, dict) else {}
+def _hold_length(seconds, length):
+    # The clip list's tolerance: a whole number of cycles goes on at its last cycle end.
+    return math.ceil((seconds - 1e-4) / length) * length
 
 
 def _optional(find):
@@ -158,8 +159,7 @@ class Pack:
         self.links = {clip: {f: m["clips"][clip][f] for f in CHAIN_LINKS if m["clips"][clip].get(f) is not None}
                       for clip in links or () if clip in self.lengths}
         kept = lambda clips: [c for c in clips if c in self.lengths]  # noqa: E731
-        self.ordered = kept(m["clips"])
-        self.entries = {c: Entry.load(m["clips"][c]) for c in self.ordered}
+        self.entries = {c: Entry.load(row) for c, row in m["clips"].items() if c in self.lengths}
         for entry in self.entries.values():
             entry.next, entry.exit = (c if c in self.lengths else None for c in (entry.next, entry.exit))
         # The loops with a weapon in her hands (an event's 1: shown, 4: also outside fights): she holds them until asked.
@@ -194,7 +194,7 @@ class Pack:
                 self.moves[source, dest] = via
                 self.landings[via] = dest
         bindings = table("animation/motion-bindings.json")
-        self.overview, self.relax, self.from_overview = bindings["overview"], bindings["relax"], bindings["from_overview"]
+        self.overview, self.relax = bindings["overview"], bindings["relax"]
         roles = bindings.get("roles") or {}
         # The pick-up's start and end clips; None: the drag.lift and drag.land pools.
         self.lift = (roles["lift_start"], roles["lift_end"]) if "lift_start" in roles and "lift_end" in roles else None
@@ -205,8 +205,7 @@ class Pack:
         # The stance most of her speaking gestures begin and end in.
         self.talk = self.families.bases.get("dialog", self.normal)
         self.idle_bases = {self.normal, self.relax, self.talk}
-        self.fixed_clips = self.idle_bases | {self.overview, self.from_overview} | self.families.bridge_clips \
-            | self.families.base_clips
+        self.fixed_clips = self.idle_bases | self.families.base_clips | {self.overview, bindings["from_overview"], *self.families.bridges.values()}
         if self.normal in self.entries:  # a package under construction reads this before its entries are written
             self.entries[self.normal] = Entry(self.entries[self.normal].intents, interruptible=True)
         self.library = m["motion_library"]
@@ -375,7 +374,7 @@ class Pack:
         activities["fidget_held"] = {c: w for loop in loops for c, w in zip(*self.activity_pool("fidget", "normal", self.detours(loop))[:2])
                                      if c not in activities["fidget"]}
         pools += [dict(kind="activity", key=name, posture="stand", clips=may(rows.items())) for name, rows in activities.items()]
-        for name in dict.fromkeys([i for c in self.ordered for i in self.entries[c].intents]
+        for name in dict.fromkeys([i for entry in self.entries.values() for i in entry.intents]
                                   + [c.removeprefix("intent.") for c in self.contexts if c.startswith("intent.")]):
             pools.append(dict(kind="intent", key=name, posture="stand", clips=may(own("intent." + name) or [(self.primary(name), 1)])))
         pools.append(dict(kind="speech", key="speech.gesture", posture="stand", clips=may(own("speech.gesture")),
@@ -383,16 +382,14 @@ class Pack:
         return [p for p in pools if p["clips"] or p["kind"] == "event"]
 
     def primary(self, intent):
-        return next((c for c in self.ordered if intent in self.entries[c].intents), None)
+        return next((c for c, entry in self.entries.items() if intent in entry.intents), None)
 
     def goes_on_at(self, clip):
         """Seconds into clip at which a chain goes on from it, as the renderers' chain perform plays it; None for a loop
         without hold_seconds."""
         length, e = self.lengths[clip], self.entries.get(clip)
         if self.loop(clip):
-            # the clip list's tolerance: a whole number of cycles goes on at its last cycle end
-            return None if e is None or e.hold_seconds is None \
-                else math.ceil((e.hold_seconds - 1e-4) / length) * length
+            return None if e is None or e.hold_seconds is None else _hold_length(e.hold_seconds, length)
         r = self.rules.get(clip)
         return r.return_at * length if r and r.return_at is not None else length
 
@@ -568,7 +565,7 @@ class MotionChooser:
         p = self.pack
         table, adjusted = {}, []
         for r in p.actions:
-            want = requested[r["id"]] if r["id"] in requested else r.get("default_enabled") is not False
+            want = requested.get(r["id"], default_enabled(r))
             on = r["id"] not in p.missing and (r.get("required_reason") is not None or want)
             table[r["id"]] = on
             if r["id"] in requested and on != want:
@@ -739,7 +736,7 @@ class MotionChooser:
             length = self.pack.lengths[clip]
             # said within the last cycle, the renderer leaves at that cycle's end; a fade begins before it
             early = SEAT_FADE if play.seated and clip == play.steps[-1] else 0.5 * length
-            play.until = now + math.ceil((play.timed[clip] - 1e-4) / length) * length - early
+            play.until = now + _hold_length(play.timed[clip], length) - early
         if clip == play.hold:
             play.detour = None
             interval = self.pack.entries[clip].idle_interval_s if clip in self.pack.entries else ()
@@ -863,11 +860,10 @@ class MotionChooser:
 
     def offers(self, name):
         p = self.pack
-        loops = {p.requested_loop(c) for clips in p.activities.get(name, {}).values() for c in clips
-                 if self._drawable(c) and self._in_reach(c)}
+        loops = {p.requested_loop(c) for clips in p.activities.get(name, {}).values() for c in clips if self._in_reach(c)}
         held = [loop for loop in loops if loop and (p.posture(loop) in LIFTED or loop in p.armed)]
         return bool(held) and all(
-            p.posture(p.chain(e.exit)[-1]) == "stand" if (e := p.entries.get(loop)) is not None and e.exit
+            p.posture(p.chain(e.exit)[-1]) == "stand" if (e := p.entries[loop]).exit
             else self.path(loop, p.normal) is not None for loop in held)
 
     def pool(self, event, posture=None):
@@ -990,7 +986,7 @@ class MotionChooser:
     def _own(self):
         """The motion of her activity or of her intent."""
         activity = self._held_activity() if self.hold_due else None
-        if activity is not None and (play := self._pick(activity, self._held_pool(activity, self.directed_mood))):
+        if activity is not None and (play := self._pick(*activity)):
             return play
         if self.shot is not None:
             name, mood = self.shot
@@ -1022,22 +1018,26 @@ class MotionChooser:
         return max(self.rested, self.last_attention) + self.pack.lengths[self.pack.normal]
 
     def _held_activity(self):
-        """The activity she keeps a loop for as long as it lasts, None while something else shows."""
+        """The activity and pool she keeps a loop for, None while something else shows."""
         p, (_, key, name) = self.pack, self._situation()
-        if self.speaking or name not in p.activities or not self._held_pool(name, self.directed_mood)[0]:
+        if self.speaking or name not in p.activities:
+            return None
+        pool = p.held_pool(name, self.directed_mood, self._in_reach)
+        if not pool[0]:
             return None
         lifted = self._lifted_posture(name)
         if key is None or name == "wait" and self._aside(name, self.last_input[1]) \
                 or (lifted is not None and p.event_key(key, lifted) is not None
                     or (lifted is not None or self._armed(name)) and key not in URGENT_EVENTS):
-            return name
+            return name, pool
         return None
 
     def _keeps(self, play):
         """Whether what play was drawn for still lasts."""
         (kind, name), key = play.kind, self._situation()[1]
         if kind == "activity":
-            return name == self._held_activity()
+            activity = self._held_activity()
+            return activity is not None and name == activity[0]
         if kind == "session":
             return not self.speaking and self._held_activity() is None and key is not None and (key == name or {key, name} <= BUSY_EVENTS)
         return play.stamp == self._situation()
@@ -1170,9 +1170,6 @@ class MotionChooser:
         why = "activity." + name
         return self._back(clip, back, why, name) if back else self._play(clip, why, ("activity", name))
 
-    def _held_pool(self, name, mood):
-        return self.pack.held_pool(name, mood, lambda c: self._drawable(c) and self._in_reach(c))
-
     def _play(self, clip, pool, kind, **fields):
         """The way from what she shows into clip, clip's own chain with the loop it holds and the way out of it, and the way to
         the base loop after it. None without a way in. A gesture or an idle motion holds no loop, for nothing asks for its end."""
@@ -1290,7 +1287,7 @@ class MotionChooser:
         return self._back(drawn[0], back, pool, pool, tier=(i, drawn[1])) if back \
             else self._play(drawn[0], pool, ("tier", i), tier=(i, drawn[1]))
 
-    def _draw_tier(self, i, allowed=None):
+    def _draw_tier(self, i, allowed):
         """(a clip of tier i, seconds to the tier's next one), or None and that wait begins now."""
         p, t = self.pack, self.pack.tiers[i]
         interval, self.mood_drawn = self._range(t.interval_s, "tier"), None
@@ -1393,7 +1390,7 @@ class MotionChooser:
             return False
         return posture is not None or not self._crosses(self.clip, clip) or self.path(self.clip, clip) is not None
 
-    def _seated_blocks(self, clip, posture=None):
+    def _seated_blocks(self, clip, posture):
         p, posture = self.pack, posture or self.posture
         return posture != "stand" and clip in p.stances and p.stances[clip][0] == "stand" and not (
             posture in LIFTED and clip == p.normal)
@@ -1414,7 +1411,7 @@ class MotionChooser:
 
     def _in_reach(self, clip):
         normal = self.pack.normal
-        return not self._crosses(normal, clip) or self.path(normal, clip) is not None
+        return self._drawable(clip) and (not self._crosses(normal, clip) or self.path(normal, clip) is not None)
 
     def _detours(self, loop):
         fits = self.pack.detours(loop)
@@ -1469,27 +1466,20 @@ class MotionChooser:
                 if p.start_posture(to) != stance:
                     if source == frm and AUTHORED.intersection(kinds):
                         out.append(to)
-                elif "bridge" in kinds or self._edge_gap(e) is None or self._edge_gap(e) <= SEAMLESS_CM:
-                    out.append(to)
+                else:
+                    gap = e["runtime_gap_cm"] if e.get("runtime_gap_cm") is not None else e.get("gap")
+                    if "bridge" in kinds or gap is None or gap <= SEAMLESS_CM:
+                        out.append(to)
         return [c for c in dict.fromkeys(out) if c != frm and c in p.rules and self._enabled(c)
                 and (self._place(c) != at or self._start_place(c) != at)]
 
-    @staticmethod
-    def _edge_gap(e):
-        return e["runtime_gap_cm"] if e.get("runtime_gap_cm") is not None else e.get("gap")
-
     def _place(self, clip):
-        return self._family(clip), self.pack.posture(clip)
+        posture = self.pack.posture(clip)
+        return self.pack.families.family(clip) or posture, posture
 
     def _start_place(self, clip):
-        family = self._start_family(clip)
-        return None if family == OTHER_FAMILY else (family, self.pack.start_posture(clip))
-
-    def _family(self, clip):
-        return self.pack.families.family(clip) or self.pack.posture(clip)
-
-    def _start_family(self, clip):
-        return self.pack.families.start_family(clip) or self.pack.start_posture(clip)
+        family, posture = self.pack.families.start_family(clip), self.pack.start_posture(clip)
+        return None if family == OTHER_FAMILY else (family or posture, posture)
 
     def _crosses(self, frm, clip):
         p, e = self.pack, self.pack.entries.get(frm)

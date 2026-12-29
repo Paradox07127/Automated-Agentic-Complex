@@ -54,7 +54,6 @@ from voice.credential import TtsCredential  # noqa: E402
 from voice.tuning import VoiceTuning  # noqa: E402
 from voice.voice_provider import SERVICES, gsv_base  # noqa: E402
 from live.credential import LiveCredential  # noqa: E402
-from character.binding import Bindings  # noqa: E402
 from components.index import Index as ComponentIndex  # noqa: E402
 from components.store import Store as ComponentStore  # noqa: E402
 from infra.platform import COMPONENT_PLATFORM  # noqa: E402
@@ -444,7 +443,6 @@ class C6SchemaTest(unittest.TestCase):
         server.mocap = MocapService(MocapSettings(state, MemorySecrets()), lambda: server.characters.package(server.character),
                                     None, state / "rig-cache")
         server.component_index = ComponentIndex("http://127.0.0.1:9/index.json", COMPONENT_PLATFORM)
-        server.bindings = Bindings(state, server.characters, lambda: "game")
         server.voice_tuning = VoiceTuning(state)
         server.breeze_models = BreezeModels(state / "support", lambda: None)
         server.recognizer_model = recognizer_model(None, state / "recognizer")

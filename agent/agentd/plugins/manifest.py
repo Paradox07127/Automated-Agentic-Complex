@@ -9,6 +9,7 @@ from infra.plugins import DEFAULTS
 ID = re.compile(r"[a-z0-9-]{1,32}\.[a-z0-9-]{1,48}")
 KEY = re.compile(r"[a-z0-9_]{1,32}")
 ACTION_ID = re.compile(r"[a-z0-9-]{1,32}")
+PLACEHOLDER = re.compile(r"\{(\w+)\}")
 INPUTS = ("screenshot", "selection", "typed")
 KINDS = ("switch", "select", "slider", "text")
 MAX_FILES = 64
@@ -40,7 +41,6 @@ class Manifest:
     icon: str | None
     requires: list
     outbound: list
-    cost: str
     permissions: list
     settings: list
     actions: list
@@ -108,7 +108,7 @@ def _action(data, lost):
     _need(isinstance(inputs, list) and all(i in INPUTS for i in inputs) and len(set(inputs)) == len(inputs),
           "invalid_manifest: actions.inputs")
     prompt = _text(data.get("prompt"), "actions.prompt", MAX_PROMPT)
-    _need(not lost & set(re.findall(r"\{(\w+)\}", json.dumps(prompt))), "invalid_manifest: settings")
+    _need(not lost & set(PLACEHOLDER.findall(json.dumps(prompt))), "invalid_manifest: settings")
     return {"id": data["id"], "title": _text(data.get("title"), "actions.title"), "inputs": inputs, "prompt": prompt}
 
 
@@ -135,7 +135,7 @@ def _requires(value):
     # harness_bridge: the other engines' own switch, which plug-ins made before may name.
     value = ["|".join(dict.fromkeys(KERNEL if part == "harness_bridge" else part for part in item.split("|"))) for item in value]
     _need(all(part in DEFAULTS for item in value for part in item.split("|")), "invalid_manifest: requires")
-    return list(dict.fromkeys(value))
+    return value
 
 
 def _icon(folder, value):
@@ -148,19 +148,22 @@ def _icon(folder, value):
     return value
 
 
+def check_size(count, total):
+    _need(count <= MAX_FILES, "invalid_package: files")
+    _need(total <= MAX_BYTES, "invalid_package: bytes")
+
+
 def files(folder):
-    found, total = [], 0
+    count = total = 0
     for top, dirs, names in os.walk(folder):
         for name in dirs + names:
             path = Path(top) / name
             # A Windows junction is no symlink to islink.
             _need(not (os.path.islink(path) or os.path.isjunction(path)), "invalid_package: link")
         for name in names:
-            found.append(Path(top) / name)
-            total += found[-1].stat().st_size
-            _need(len(found) <= MAX_FILES, "invalid_package: files")
-            _need(total <= MAX_BYTES, "invalid_package: bytes")
-    return found
+            count += 1
+            total += (Path(top) / name).stat().st_size
+            check_size(count, total)
 
 
 def load(folder):
@@ -168,7 +171,7 @@ def load(folder):
     files(folder)
     try:
         data = json.loads((folder / "plugin.json").read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, ValueError):
+    except (OSError, ValueError):
         raise PluginError("invalid_manifest: plugin.json") from None
     _need(isinstance(data, dict), "invalid_manifest: plugin.json")
     _need(isinstance(data.get("id"), str) and ID.fullmatch(data["id"]), "invalid_manifest: id")
@@ -191,5 +194,5 @@ def load(folder):
         id=data["id"], name=_text(data.get("name"), "name"),
         description=_optional(data, "description", lambda v: _text(v, "description")),
         author=data.get("author"), version=data.get("version"), icon=_optional(data, "icon", lambda v: _icon(folder, v)),
-        requires=list(dict.fromkeys(requires)), outbound=outbound, cost="model",
+        requires=list(dict.fromkeys(requires)), outbound=outbound,
         permissions=["screenRecording"] if "screenshot" in inputs else [], settings=settings, actions=actions, skipped=skipped)
