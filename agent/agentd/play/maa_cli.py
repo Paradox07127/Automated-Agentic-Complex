@@ -3,7 +3,6 @@
 Of the output only the names of the tasks, how each ended and that there was no connection are kept: the other lines can hold
 the user's phone number or the address of the game."""
 from contextlib import suppress
-import json
 import os
 from pathlib import Path
 import re
@@ -12,6 +11,7 @@ import subprocess
 import threading
 
 from brain.language import localized
+from fsutil import atomic_write_json
 from infra.platform import agent_cli_dirs, end_group, release_group, run_tree, start_group, track_group
 from infra.platform.launch import MAA_NAMES, MAA_PRESETS
 from play.dailies import Game, Run
@@ -157,7 +157,7 @@ class MaaCli(Game):
         """The file's path as maa-cli takes it: without the .json."""
         self.folder.mkdir(exist_ok=True)
         path = self.folder / f"arknights-{name}"
-        path.with_suffix(".json").write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
+        atomic_write_json(path.with_suffix(".json"), value, ensure_ascii=False)
         return str(path)
 
     def stop(self):

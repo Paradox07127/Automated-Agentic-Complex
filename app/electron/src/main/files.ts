@@ -1,7 +1,7 @@
 // Whole-file writes the shell's readers never see half done.
 import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { errorText } from '../../../../protocol/ui-bridge/values.mts';
+import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
 
 /** Writes `text` to a new temporary file beside `path`, syncs it to disk and renames it over `path`; `mode` is the new file's. */
 export function writeAtomic(path: string, text: string, mode?: number): void {
@@ -38,43 +38,35 @@ function renameRetrying(from: string, to: string): void {
   }
 }
 
-/** `path`'s JSON as `decode` reads it, null for none and while it cannot be read. */
-export function readJson<T>(path: string, decode: (v: unknown) => T | null, log: (line: string) => void): T | null {
-  try {
-    return readForChange(path, decode, log);
-  } catch (e) {
-    log(`unreadable not read ${path}: ${errorText(e)}`);
-    return null;
-  }
-}
-
-/** `path`'s JSON as `decode` reads it, null for none; throws while it cannot be read. A file `decode` does not take moves to
- *  `<path>.unreadable`, so the next save does not write over it. */
-export function readForChange<T>(path: string, decode: (v: unknown) => T | null, log: (line: string) => void): T | null {
+/** An empty object for a missing file or one moved aside. Only null means the original is still there
+ *  unread, so the caller must leave it in place. */
+export function readJson(path: string, log: (line: string) => void): Record<string, unknown> | null {
   let text: string;
   try {
     text = readFileSync(path, 'utf8');
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
-    throw e;
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return {};
+    log(`unreadable not read ${path}: ${errorText(e)}`);
+    return null;
   }
   try {
-    const v = decode(JSON.parse(text));
+    const v = asObject(JSON.parse(text));
     if (v !== null) return v;
   } catch { /* moved below */ }
   try {
     renameSync(path, `${path}.unreadable`);
     log(`unreadable moved ${path} to ${path}.unreadable`);
+    return {};
   } catch (e) {
     log(`unreadable not moved ${path}: ${errorText(e)}`);
+    return null;
   }
-  return null;
 }
 
 export function writeJson(path: string, value: unknown, log: (line: string) => void): void {
   try {
     mkdirSync(dirname(path), { recursive: true });
-    writeAtomic(path, JSON.stringify(value));
+    writeAtomic(path, JSON.stringify(value), 0o600);
   } catch (e) {
     log(`write_failed ${path} ${errorText(e)}`);
   }

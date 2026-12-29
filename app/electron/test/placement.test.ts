@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -15,6 +15,8 @@ import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { opsContext } from './ops-context.ts';
 import type { GroundLine } from '../src/common/avatar-resize.ts';
 import { AvatarPlacer, type PlacementLink } from '../src/main/placement/controller.ts';
+import { OffsetFile } from '../src/main/desktop/offsets.ts';
+import { wishFile } from '../src/main/component-wishes.ts';
 import { forgetRemovedCharacter, readPlaces, readState, saveGround, saveLastCharacter } from '../src/main/placement/store.ts';
 import type { FakeAnswer } from './fake-helper.ts';
 import { until } from './wait.ts';
@@ -43,6 +45,21 @@ test('one malformed place drops only itself; a file that is no JSON is set aside
   } finally {
     t.done();
   }
+});
+
+test('a save preserves an unreadable original when moving it aside failed', (t) => {
+  const { dir, done } = tempDir();
+  t.after(done);
+  const files = ['state.json', 'offsets.json', 'component-wishes.json'].map((name) => join(dir, name));
+  for (const file of files) {
+    writeFileSync(file, '{"unfinished":');
+    mkdirSync(`${file}.unreadable`);
+  }
+  saveLastCharacter(dir, 'aster');
+  new OffsetFile(files[1]!, () => {}).set('bubble', { side: 'above', gap: 1, along: 2 });
+  const wishes = wishFile(dir, () => {});
+  wishes.write(wishes.read());
+  for (const file of files) assert.equal(readFileSync(file, 'utf8'), '{"unfinished":');
 });
 
 test('state.json keeps who was out, newest first and each once', () => {

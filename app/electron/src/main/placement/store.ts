@@ -2,27 +2,22 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { decodePlaces, type SavedPlace, type SavedPlaces } from '../../common/placement.ts';
 import { isObject } from '../../common/json.ts';
-import { readForChange, readJson, writeJson } from '../files.ts';
+import { readJson, writeJson } from '../files.ts';
 import { appendLog } from '../log.ts';
 import type { DisplayKey } from '../platform/screens.ts';
-import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
+import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 
 const placementLog = (supportDir: string) => (line: string) => appendLog(supportDir, 'placement', `PLACEMENT ${line}`);
 
 /** Writes what `change` makes of state.json, which stays as it is while it cannot be read. */
 function updateState(supportDir: string, change: (state: Record<string, unknown>) => Record<string, unknown>): void {
   const path = join(supportDir, 'state.json'), log = placementLog(supportDir);
-  let state: Record<string, unknown>;
-  try {
-    state = readForChange(path, asObject, log) ?? {};
-  } catch (e) {
-    return log(`not written, unreadable ${path}: ${errorText(e)}`);
-  }
-  writeJson(path, change(state), log);
+  const state = readJson(path, log);
+  if (state !== null) writeJson(path, change(state), log);
 }
 
 export function readState(supportDir: string): Record<string, unknown> {
-  return readJson(join(supportDir, 'state.json'), asObject, placementLog(supportDir)) ?? {};
+  return readJson(join(supportDir, 'state.json'), placementLog(supportDir)) ?? {};
 }
 
 function savePerCharacter(supportDir: string, character: string, values: Record<string, unknown>): void {

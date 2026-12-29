@@ -1,7 +1,6 @@
 import type { OffsetStore } from '../../common/desktop-follow.ts';
 import type { PanelKind, UserOffset } from '../../common/desktop-layout.ts';
 import { readJson, writeJson } from '../files.ts';
-import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 
 const PREFIX = 'desktopPanelOffset.v3.';
 const SIDES = new Set(['left', 'right', 'above', 'below']);
@@ -10,6 +9,7 @@ export class OffsetFile implements OffsetStore {
   private readonly path: string;
   private readonly log: (line: string) => void;
   private cache: Record<string, unknown> | null = null;
+  private writable = false;
 
   constructor(path: string, log: (line: string) => void) {
     this.path = path;
@@ -36,11 +36,14 @@ export class OffsetFile implements OffsetStore {
   }
 
   private read(): Record<string, unknown> {
-    return this.cache ??= readJson(this.path, asObject, this.log) ?? {};
+    if (this.cache !== null) return this.cache;
+    const saved = readJson(this.path, this.log);
+    this.writable = saved !== null;
+    return this.cache = saved ?? {};
   }
 
   private write(value: Record<string, unknown>): void {
     this.cache = value;
-    writeJson(this.path, value, this.log);
+    if (this.writable) writeJson(this.path, value, this.log);
   }
 }
