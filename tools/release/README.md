@@ -194,7 +194,7 @@ macOS 上熔丝在 `Contents/Frameworks/Electron Framework.framework/Electron Fr
 | `ac-helper.plist` | `MacOS/ac-helper` | 平台 helper 自己录音、发 Apple Events，它和 app 都带这两个键 |
 | `renderer.plist` | `MacOS/AgenticComplexMetalAvatar` | 空 |
 
-osx-sign 的文件取自提交 `ca7726ffb7da556a20ba95ab9c013049afdda6fb`（[entitlements](https://github.com/electron/osx-sign/tree/ca7726ffb7da556a20ba95ab9c013049afdda6fb/entitlements)），它的 `src/sign.ts` 按路径选：`(Plugin).app`、`(GPU).app`、`(Renderer).app`，其余（app 和普通的 `Helper.app`）用 `default.darwin.plist`。Node 的文件取自标签 `v24.22.1`（`app/packaging/node-runtime.lock.json` 锁定的版本，[osx-entitlements.plist](https://github.com/nodejs/node/blob/v24.22.1/tools/osx-entitlements.plist)），Node 自己的 `tools/osx-codesign.sh` 用它加 `--options runtime` 和 `--timestamp` 签 `bin/node`。
+osx-sign 的文件取自提交 `ca7726ffb7da556a20ba95ab9c013049afdda6fb`（[entitlements](https://github.com/electron/osx-sign/tree/ca7726ffb7da556a20ba95ab9c013049afdda6fb/entitlements)），它的 `src/sign.ts` 按路径选：`(Plugin).app`、`(GPU).app`、`(Renderer).app`，其余（app 和普通的 `Helper.app`）用 `default.darwin.plist`。Node 的文件取自标签 `v24.24.0`（`app/packaging/node-runtime.lock.json` 锁定的版本，[osx-entitlements.plist](https://github.com/nodejs/node/blob/v24.24.0/tools/osx-entitlements.plist)），Node 自己的 `tools/osx-codesign.sh` 用它加 `--options runtime` 和 `--timestamp` 签 `bin/node`。
 
 | 键 | 文件 | 含义 |
 |---|---|---|

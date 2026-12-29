@@ -1,15 +1,15 @@
 {
   "schema": "endfield-node-runtime/v1",
-  "version": "24.22.1",
+  "version": "24.24.0",
   "platform": "darwin-arm64",
-  "archive": "node-v24.22.1-darwin-arm64.tar.gz",
-  "url": "https://nodejs.org/dist/v24.22.1/node-v24.22.1-darwin-arm64.tar.gz",
-  "sha256": "89c682593d76cd44233fa53b1563264e7de9cbb189cad169135c5b4fadfbc0a7",
+  "archive": "node-v24.24.0-darwin-arm64.tar.gz",
+  "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-darwin-arm64.tar.gz",
+  "sha256": "a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14",
   "platforms": {
     "win32-x64": {
-      "archive": "node-v24.22.1-win-x64.zip",
-      "url": "https://nodejs.org/dist/v24.22.1/node-v24.22.1-win-x64.zip",
-      "sha256": "d2046d28c2c3dcd211ac5145c0bf30e2047ef9dfb306693c8c6e2eccd8b95fa5"
+      "archive": "node-v24.24.0-win-x64.zip",
+      "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip",
+      "sha256": "97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc"
     }
   }
 }

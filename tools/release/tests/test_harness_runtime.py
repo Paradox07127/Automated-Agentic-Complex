@@ -34,7 +34,7 @@ def prepared_fixture(directory, platform=HOST):
     for tool in ('rg', 'fd'):
         path = directory / 'pi-runtime/bin' / (tool + exe); path.write_bytes(b'synthetic executable'); path.chmod(0o755)
     (directory / 'licenses').mkdir(); (directory / 'licenses/fd-LICENSE-MIT').write_text('synthetic fd notice', encoding='utf-8')
-    (directory / 'manifest.json').write_text(json.dumps({'locks': lock_hashes(), 'node_version': '24.22.1',
+    (directory / 'manifest.json').write_text(json.dumps({'locks': lock_hashes(), 'node_version': '24.24.0',
                                                          'pi_version': pi_version()}), encoding='utf-8')
     return directory
 
@@ -60,7 +60,7 @@ class HarnessPackagingTests(unittest.TestCase):
             return prepare(cache, sys.executable, root, wheels)
 
     def test_a_runtime_is_made_once_per_content_of_the_locks_and_never_half_made(self):
-        node = {'platform': HOST, 'version': '24.22.1', 'archive': 'node-v24.zip', 'url': 'https://nodejs.org/dist/node-v24.zip', 'sha256': '0' * 64}
+        node = {'platform': HOST, 'version': '24.24.0', 'archive': 'node-v24.zip', 'url': 'https://nodejs.org/dist/node-v24.zip', 'sha256': '0' * 64}
         tools = {'tools': {name: {'program': program, 'licenses': ['LICENSE'], 'platform': HOST, 'archive': f'{name}-1.zip',
                                   'url': f'https://example.test/{name}-1.zip', 'sha256': '0' * 64}
                            for name, program in (('ripgrep', 'rg'), ('fd', 'fd'))}}
@@ -106,8 +106,8 @@ class HarnessPackagingTests(unittest.TestCase):
 
     def test_homebrew_linkage_is_rejected_even_for_matching_node_version(self):
         with patch('harness_runtime.subprocess.check_output', side_effect=[
-            'v24.22.1\n', 'node:\n\t/opt/homebrew/lib/libnode.dylib (compatibility version 0)\n']):
+            'v24.24.0\n', 'node:\n\t/opt/homebrew/lib/libnode.dylib (compatibility version 0)\n']):
             with self.assertRaisesRegex(ValueError, 'node_external_library'):
-                verify_node('/fixture/node', '24.22.1', platform='darwin-arm64')
+                verify_node('/fixture/node', '24.24.0', platform='darwin-arm64')
 
 if __name__ == '__main__': unittest.main()

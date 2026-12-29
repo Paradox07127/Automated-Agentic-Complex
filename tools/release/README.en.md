@@ -192,7 +192,7 @@ On macOS the fuse wire is in `Contents/Frameworks/Electron Framework.framework/E
 | `ac-helper.plist` | `MacOS/ac-helper` | the platform helper records audio and sends Apple events itself; it and the app both carry those keys |
 | `renderer.plist` | `MacOS/AgenticComplexMetalAvatar` | empty |
 
-The osx-sign files are taken at commit `ca7726ffb7da556a20ba95ab9c013049afdda6fb` ([entitlements](https://github.com/electron/osx-sign/tree/ca7726ffb7da556a20ba95ab9c013049afdda6fb/entitlements)); its `src/sign.ts` picks them by path: `(Plugin).app`, `(GPU).app`, `(Renderer).app`, else `default.darwin.plist` for the app and a plain `Helper.app` alike. Node's file is taken at tag `v24.22.1` (the runtime locked in `app/packaging/node-runtime.lock.json`, [osx-entitlements.plist](https://github.com/nodejs/node/blob/v24.22.1/tools/osx-entitlements.plist)); Node's own `tools/osx-codesign.sh` signs `bin/node` with it, `--options runtime` and `--timestamp`.
+The osx-sign files are taken at commit `ca7726ffb7da556a20ba95ab9c013049afdda6fb` ([entitlements](https://github.com/electron/osx-sign/tree/ca7726ffb7da556a20ba95ab9c013049afdda6fb/entitlements)); its `src/sign.ts` picks them by path: `(Plugin).app`, `(GPU).app`, `(Renderer).app`, else `default.darwin.plist` for the app and a plain `Helper.app` alike. Node's file is taken at tag `v24.24.0` (the runtime locked in `app/packaging/node-runtime.lock.json`, [osx-entitlements.plist](https://github.com/nodejs/node/blob/v24.24.0/tools/osx-entitlements.plist)); Node's own `tools/osx-codesign.sh` signs `bin/node` with it, `--options runtime` and `--timestamp`.
 
 | Key | Files | Meaning |
 |---|---|---|
