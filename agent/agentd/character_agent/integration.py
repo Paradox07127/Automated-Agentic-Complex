@@ -1236,7 +1236,7 @@ class CharacterAgentController:
             if runtime:
                 runtime.close()
             # An actor of its own: a replaced runtime whose line still runs keeps its actor's lock until it ends.
-            runtime = self._line_runtime(config, 'embodied-' + uuid.uuid4().hex, native)
+            runtime = self._line_runtime({**config, '_warms': True}, 'embodied-' + uuid.uuid4().hex, native)
             self._embodied, self._embodied_config, self._embodied_conversation = runtime, built, conversation
             self._embodied_heard = HeardTurns()
         return runtime

@@ -43,16 +43,17 @@ class Purpose(NamedTuple):
     priority: int = 4  # lower runs first
     day: int | None = None  # calls a day; None: the user asked for it, so no cap holds it
     caches: bool = True  # False: hardly any of its prompt comes again within the hour, and a cache write costs twice the input
+    warms: bool = False  # Codex: its next call mostly comes within half an hour, so one call has the provider keep its instructions
 
 
 PURPOSES = {
-    "thought": Purpose("low", seconds=30, priority=1, day=120),
+    "thought": Purpose("low", seconds=30, priority=1, day=120, warms=True),
     "repeat": Purpose("low", seconds=30, day=1),
     "user_vision": Purpose("low", priority=0),
     "approval_check": Purpose("low", priority=0),
-    "observation_summary": Purpose("low", tools=("observation_image",), day=144, caches=False),
+    "observation_summary": Purpose("low", tools=("observation_image",), day=144, caches=False, warms=True),
     "memory_extract": Purpose("medium", priority=2, day=40),
-    "worklog_fast": Purpose("low", day=120, caches=False),
+    "worklog_fast": Purpose("low", day=120, caches=False, warms=True),
     "worklog_deep": Purpose("medium", day=41, caches=False),
 }
 BACKGROUND = frozenset(name for name, row in PURPOSES.items() if row.day is not None)

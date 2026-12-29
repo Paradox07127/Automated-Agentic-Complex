@@ -260,10 +260,12 @@ class SemanticService:
             c.store.begin(ident, c.store.conversation_id, cid, 0, purpose=purpose, backend=config['backend'],
                           model=c.engine._model(config))
             c._event({'run_id':ident, 'phase':'semantic_started','purpose':purpose,'queue_ms':timing['queue_ms']})
-            session_config = {**config, 'effort':row.effort, **({'_output_schema':schema} if enforced else {}), '_caches':row.caches}
+            session_config = {**config, 'effort':row.effort, **({'_output_schema':schema} if enforced else {}), '_caches':row.caches, '_warms':row.warms}
 
             def opened(actor):
                 made = c.engine._session_factory(tools, session_config, actor_id=actor, native_tools=False)
+                made.on_own_turn = lambda turn: meter and c.engine.meter(purpose, session_config, turn['model'], 'completed', turn['usage'],
+                                                                         turn['cost_usd'], 0, counted=False)
                 with self.lock: self.sessions[ident] = made
                 return made
             session = opened(ident)

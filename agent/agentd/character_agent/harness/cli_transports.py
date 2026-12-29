@@ -64,6 +64,8 @@ class CodexConfig(LocalConfig):
     model_provider: str | None = None
     # What every run's app-server shares; None: state_dir.
     shared_dir: str | None = None
+    # Whether its instructions mostly come again within half an hour, so that a call that has the provider keep them pays off.
+    warms: bool = False
     # As in ClaudeConfig.
     output_schema: dict | None = None
     awaits_agents: bool = False

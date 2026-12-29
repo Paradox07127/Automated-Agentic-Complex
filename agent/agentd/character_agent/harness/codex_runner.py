@@ -1,6 +1,7 @@
 import asyncio
 from contextlib import closing
 import json
+import logging
 from pathlib import Path
 import re
 import shutil
@@ -9,11 +10,14 @@ import sqlite3
 from fsutil import atomic_write_json, read_json
 from infra.platform import lock_file
 
+from . import codex_prefix
 from .codex_client import DECLINED, POLICIES, AppServer, app_server_argv, granted, handshake, matches_turn, read_count, refused, turn_policy
 from .runner import ASKED_NOW, PERMISSION_OPTIONS, Runner, form_declined
 from .stdio import RpcError, RunnerFailure, refuse
 from .transport import STARTUP_TIMEOUT, classify_failure
 
+LOG = logging.getLogger(__name__)
+KEEP_TIMEOUT = 20  # seconds; at a shutdown agentd waits for it
 DISABLED_FEATURES = ("shell_tool", "view_image", "apps", "plugins", "memories", "multi_agent",
                      "multi_agent_v2", "browser_use", "browser_use_external", "computer_use",
                      "request_permissions_tool", "code_mode", "code_mode_host", "shell_snapshot",
@@ -68,6 +72,17 @@ def api_provider_settings(base_url):
     return {"model_provider": "agentic_complex_api", "model_providers.agentic_complex_api": {
         "name": "Agentic Complex API", "base_url": base_url, "wire_api": "responses", "env_key": "AAC_CODEX_API_KEY",
         "supports_websockets": False}}
+
+
+def turn_usage(tokens):
+    """Codex input includes cache hits; the meter counts fresh input and cache reads separately."""
+    return {"input_tokens": tokens.get("inputTokens", 0) - tokens.get("cachedInputTokens", 0),
+            "output_tokens": tokens.get("outputTokens", 0),
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": tokens.get("cachedInputTokens", 0),
+            "cached_input_tokens": tokens.get("cachedInputTokens", 0),
+            "reasoning_output_tokens": tokens.get("reasoningOutputTokens", 0),
+            "total_tokens": tokens.get("totalTokens", 0)}
 
 
 def discard_log_db(root):
@@ -129,6 +144,9 @@ class CodexRunner(Runner):
         self.helpers = {}  # thread -> (owning run, turn id or None while it rests)
         self.last_run = None
         self.helper_cards = {}  # task waiting for an answer -> thread
+        # Of a session whose instructions come again: what makes them the same, how it began, and the kept thread it goes on from.
+        self.prefix = self.opening = self.kept = None
+        self.keeps = False  # they are to be kept once it has ended
         # What start_client found for self.config: the CLI's version (None when unknown), its -c settings and the
         # config app-server read back.
         self.cli_version, self.settings, self.effective = None, {}, {}
@@ -220,6 +238,13 @@ class CodexRunner(Runner):
                 if not backfill_complete(self.settings["sqlite_home"]):
                     await preseed_backfill(cli, env, self.settings, root / "codex-preseed-home")
 
+        if config.get("warms"):
+            # Codex writes what a thread it goes on with holds to its databases: they go with this session's folder.
+            seed = await self.seed(cli, env, shared)
+            self.settings["sqlite_home"] = str(root / "sqlite")
+            shutil.copytree(seed, root / "sqlite", dirs_exist_ok=True)
+
+        self.cli = cli
         self.client = AppServer(app_server_argv(cli, self.settings), env, str(root / "workspace"), self.server_request,
                                 self.exited)
         await self.client.start()
@@ -240,6 +265,20 @@ class CodexRunner(Runner):
             self.model = selected.get("model", selected.get("id"))
         if known is not None and self.model not in known:
             raise RunnerFailure("model_catalog_not_verified")
+
+    async def seed(self, cli, env, shared):
+        """The databases of this version of Codex from an empty home, which no app-server writes to."""
+        seed = shared / "isolated-state-v1" / f"seed-{self.cli_version}"
+        with open(shared / "codex-seed.lock", "a", encoding="utf-8") as held:
+            await asyncio.to_thread(lock_file, held)
+            if not seed.exists():
+                for old in seed.parent.glob("seed-*"):
+                    shutil.rmtree(old)
+                made = seed.with_name("seed-new")
+                made.mkdir(mode=0o700, parents=True)
+                await preseed_backfill(cli, env, {**self.settings, "sqlite_home": str(made)}, shared / "codex-seed-home")
+                made.rename(seed)
+        return seed
 
     def dynamic_tools(self, definitions, listed):
         """Codex loads a deferred tool of a namespace through its tool search, which only the models it lists have."""
@@ -270,7 +309,18 @@ class CodexRunner(Runner):
                          baseInstructions=message["system_prompt"],
                          developerInstructions="", sandbox="read-only", approvalPolicy="on-request",
                          approvalsReviewer="user", environments=[], runtimeWorkspaceRoots=[])
-        thread = await self.client.request("thread/start", start, timeout=STARTUP_TIMEOUT)
+        # A provider the user's own configuration names is unknown in the home keep_prefix() begins the thread in.
+        provider = start["modelProvider"] or self.effective.get("model_provider")
+        if config.get("warms") and len(message["system_prompt"]) >= codex_prefix.SHORTEST \
+                and (config["auth_mode"] == "api_key" or provider in (None, "openai")):
+            self.opening = start
+            self.prefix = codex_prefix.key(message["system_prompt"], start["dynamicTools"], self.model, config.get("effort"),
+                                           config.get("service_tier"), config.get("output_schema"), config["auth_mode"], self.cli_version)
+            self.kept = codex_prefix.find(self.prefix)
+        thread = await self.go_on(self.client, self.kept) if self.kept else None
+        if thread is None:
+            self.kept = None
+            thread = await self.client.request("thread/start", start, timeout=STARTUP_TIMEOUT)
         self.thread_id = thread["thread"]["id"]
         model = thread.get("model") or self.model
         effort = thread.get("reasoningEffort", self.effective.get("model_reasoning_effort"))
@@ -286,7 +336,67 @@ class CodexRunner(Runner):
                 (mode for mode, policy in POLICIES.items() if all(thread.get(key) == policy[key] for key in
                                                                   ("approvalPolicy", "approvalsReviewer"))), "ask")})
 
+    async def go_on(self, client, kept):
+        """Codex's reply to going on from a copy of the thread, or None when it refuses."""
+        path = codex_prefix.copy(kept, Path(self.config["state_dir"]).resolve() / "threads")
+        start = {key: value for key, value in self.opening.items() if key not in ("ephemeral", "dynamicTools", "environments")}
+        try:
+            return await client.request("thread/resume", {**start, "threadId": kept.ident, "path": path, "excludeTurns": True},
+                                        timeout=STARTUP_TIMEOUT)
+        except RpcError as error:
+            LOG.warning("Codex does not go on from a kept thread: %s", error.detail)
+            codex_prefix.note(self.prefix, None)
+            return None
+
+    async def keep_prefix(self):
+        """Has the provider keep the instructions of this session, which has ended, for those after it."""
+        codex_prefix.note(self.prefix, None)  # a failure is not paid for again with each session
+        root = Path(self.config["state_dir"]).resolve()
+        home = root / "opening"
+        home.mkdir(mode=0o700)
+
+        async def server(settings, env):
+            made = AppServer(app_server_argv(self.cli, settings), env, str(root / "workspace"), refuse)
+            await made.start()
+            await handshake(made, timeout=STARTUP_TIMEOUT)
+            return made
+
+        # A home without a sign-in or sessions: this one asks no model. Codex does not start on settings for servers that home does not have.
+        settings = {name: value for name, value in self.settings.items() if name != "mcp_servers"}
+        client = await server({**settings, "sqlite_home": str(home)}, {**self.env, "CODEX_HOME": str(home)})
+        try:
+            thread = (await client.request("thread/start", {**self.opening, "ephemeral": False, "historyMode": "legacy"}))["thread"]
+            await client.request("thread/inject_items", {"threadId": thread["id"], "items": [
+                {"type": "message", "role": "user", "content": [{"type": "input_text", "text": codex_prefix.OPENING}]}]})
+        finally:
+            await client.disconnect()
+        file = Path(thread["path"])
+        kept = codex_prefix.Thread(thread["id"], file.name, file.read_bytes())
+        client = await server(self.settings, self.env)
+        try:
+            if await self.go_on(client, kept) is None:
+                return
+            usage, status = {}, None
+            await client.begin_turn({"threadId": kept.ident, "input": [], "environments": [], **self.answer_form()})
+            while status is None:
+                method, params = await client.next_event()
+                if method == "thread/tokenUsage/updated":
+                    usage = turn_usage(params["tokenUsage"]["total"])
+                elif method == "turn/completed":
+                    status = params["turn"]["status"]
+        finally:
+            await client.disconnect()
+        self.emit({"type": "own_turn", "run_id": None, "text": "", "model": self.model, "usage": usage, "cost_usd": None})
+        if status == "completed":
+            codex_prefix.note(self.prefix, kept)
+
     async def clean_up(self):
+        if self.keeps and not codex_prefix.tried(self.prefix):
+            try:
+                async with asyncio.timeout(KEEP_TIMEOUT):
+                    await self.keep_prefix()
+            except (RunnerFailure, TimeoutError) as error:  # the next session asks as this one did
+                LOG.warning("the instructions were not kept: %s", getattr(error, "detail", None) or error or "timeout")
         discard_log_db(Path(self.config["state_dir"]).resolve())
 
     @property
@@ -522,14 +632,7 @@ class CodexRunner(Runner):
                     self.token_usage = usage_info.get("total", {})
                     tokens = {name: value - previous_usage.get(name, 0) for name, value in self.token_usage.items()}
                     context_tokens = usage_info.get("last", {}).get("inputTokens", context_tokens)
-                    # Codex input includes cache hits; the meter counts fresh input and cache reads separately.
-                    usage = {"input_tokens": tokens.get("inputTokens", 0) - tokens.get("cachedInputTokens", 0),
-                             "output_tokens": tokens.get("outputTokens", 0),
-                             "cache_creation_input_tokens": 0,
-                             "cache_read_input_tokens": tokens.get("cachedInputTokens", 0),
-                             "cached_input_tokens": tokens.get("cachedInputTokens", 0),
-                             "reasoning_output_tokens": tokens.get("reasoningOutputTokens", 0),
-                             "total_tokens": tokens.get("totalTokens", 0)}
+                    usage = turn_usage(tokens)
                 elif method == "turn/completed" and params.get("turn", {}).get("id") == self.turn_id:
                     turn = params["turn"]
                     error = turn.get("error") or {}
@@ -561,6 +664,10 @@ class CodexRunner(Runner):
                             await self.start_turn(run, prompt)
                             continue
                         success = not run["cancelled"]
+                    if success and self.prefix:
+                        self.keeps = not self.kept
+                        if self.kept:
+                            codex_prefix.note(self.prefix, self.kept)
                     self.emit({"type": "result", "run_id": run["id"], "session_id": self.thread_id,
                                "model": self.model,
                                "success": success, "subtype": "success" if success else "cancelled" if run["cancelled"] else "failed",
@@ -591,6 +698,9 @@ class CodexRunner(Runner):
             if self.active is run:
                 self.active = None
 
+    def answer_form(self):
+        return {"outputSchema": self.config["output_schema"]} if self.config.get("output_schema") else {}
+
     async def start_turn(self, run, text, images=()):
         native = {}
         if self.config.get("native_tools"):
@@ -601,7 +711,7 @@ class CodexRunner(Runner):
                 self.approval_mode = asked
         pictures = [{"type": "image", "url": f"data:{image['mimeType']};base64,{image['data']}"} for image in images]
         self.turn_id = await self.client.begin_turn({"threadId": self.thread_id, "input": [*pictures, {"type": "text", "text": text}], **native,
-            **({"outputSchema": self.config["output_schema"]} if self.config.get("output_schema") else {})})
+            **({"environments": []} if self.kept else {}), **self.answer_form()})
         if run["cancelled"]:
             # The cancel came while the turn started, when interrupt() had no turn id to send.
             try:

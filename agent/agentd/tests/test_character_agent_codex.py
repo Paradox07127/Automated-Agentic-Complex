@@ -16,11 +16,12 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 from support import HANG, PICTURE, exists, program, serve_in_thread, until
-from character_agent.harness import codex_runner, model_list
+from character_agent.harness import codex_prefix, codex_runner, model_list
 from character_agent.harness.stdio import RunnerFailure, on_loop
 from character_agent.harness.cli_transports import CodexConfig, ManagedCodexSession
 from character_agent.harness.discovery import native_status, runtime_version
 from character_agent.harness.transport import join_reapers
+from infra import paths
 
 # Every bridged harness config names the directory its own tools work in.
 WORK = {"workspace_dir": tempfile.gettempdir(), "native_tools": False}
@@ -60,6 +61,14 @@ class ResponsesFixture:
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *_):
                 pass
+
+            def do_GET(self):  # no WebSocket: Codex then asks over HTTP at once
+                self.protocol_version = "HTTP/1.1"
+                self.send_response(426)
+                self.send_header("Content-Length", "0")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.close_connection = True
 
             def do_POST(self):
                 payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -512,10 +521,13 @@ class CodexLocalProtocolTests(unittest.TestCase):
                     with patch.dict(os.environ, {'CODEX_HOME': str(home)}):
                         self.assertEqual(native_status(binary, 'codex'), {'authenticated': True, 'auth_mode': 'existing_login',
                                                                          'auth_method': 'own_provider'})
-                        config = CodexConfig(Path(tmp) / 'state', 'default', cli_path=binary, auth_mode='existing_login',
+                        config = CodexConfig(Path(tmp) / 'state', 'default', cli_path=binary, auth_mode='existing_login', warms=not native,
                                              **{**WORK, 'workspace_dir': tmp, 'native_tools': native})
-                        with closing(ManagedCodexSession(config, [])) as session:
-                            events = list(session.stream('Hello.', system_prompt='Synthetic.'))
+                        with patch.object(codex_runner.CodexRunner, 'keep_prefix', AsyncMock()) as keep:
+                            with closing(ManagedCodexSession(config, [])) as session:
+                                events = list(session.stream('Hello.', system_prompt='Synthetic. ' * 500))
+                            join_reapers()
+                        keep.assert_not_awaited()
                     self.assertTrue(events[-1]['success'], events)
                     self.assertEqual([request['model'] for request in fixture.requests], ['their-model'])
                     if not native:
@@ -589,6 +601,45 @@ class CodexLocalProtocolTests(unittest.TestCase):
                     self.assertTrue(list(session.stream("Title it.", system_prompt="Synthetic."))[-1]["success"])
                 self.assertEqual((fixture.requests[0]["text"]["format"]["type"], fixture.requests[0]["text"]["format"]["schema"]),
                                  ("json_schema", schema))
+
+    def test_instructions_that_come_again_begin_each_prompt_as_the_one_the_provider_keeps(self):
+        schema = {"type": "object", "properties": {"title": {"type": "string"}}, "required": ["title"], "additionalProperties": False}
+        for binary in binaries():
+            with self.subTest(binary=binary), tempfile.TemporaryDirectory() as tmp, ResponsesFixture() as fixture:
+                turns, home = [], Path(tmp) / "home"
+                home.mkdir()
+                (home / "config.toml").write_text(f'openai_base_url="{fixture.url}"\n[mcp_servers.theirs]\ncommand="unused"\n', encoding="utf-8")
+                (home / "auth.json").write_text('{"OPENAI_API_KEY": "synthetic-fixture-key"}', encoding="utf-8")
+                self.enterContext(patch.dict(os.environ, {"CODEX_HOME": str(home)}))
+                def ask(words, instructions="Synthetic rule. " * 400, **options):
+                    codex = Path(tmp).resolve() / paths.CHARACTER_AGENT / paths.RUNNER / "codex"
+                    with closing(ManagedCodexSession(CodexConfig(
+                            codex / "jobs" / f"job-{len(fixture.requests)}", "gpt-6.1-sol", cli_path=binary,
+                            auth_mode="existing_login", output_schema=schema, shared_dir=str(codex), warms=True, **WORK), [])) as session:
+                        session.on_own_turn = turns.append
+                        self.assertTrue(list(session.stream(words, system_prompt=instructions, **options))[-1]["success"])
+                    join_reapers()
+                ask("MATERIAL-ONE")
+                first, kept = fixture.requests
+                self.assertNotIn("MATERIAL", json.dumps(kept))
+                [end] = [n for n, item in enumerate(kept["input"], 1) if codex_prefix.OPENING in json.dumps(item)]  # the provider keeps it to there
+                self.assertEqual([(turn["text"], turn["usage"]["output_tokens"]) for turn in turns], [("", 3)])
+                ask("MATERIAL-TWO", history=[[{"role": "user", "content": "Earlier words"}, {"role": "assistant", "content": "Earlier reply"}]])
+                ask("MATERIAL-THREE")
+                self.assertEqual(len(fixture.requests), 4)
+                for request, words in zip(fixture.requests[2:], ("MATERIAL-TWO", "MATERIAL-THREE")):
+                    self.assertEqual(request["input"][:end], kept["input"][:end])
+                    self.assertEqual([request[key] for key in ("prompt_cache_key", "text", "reasoning", "model")],
+                                     [kept[key] for key in ("prompt_cache_key", "text", "reasoning", "model")])
+                    said = json.dumps(request["input"][end:])
+                    self.assertEqual((said.count("MATERIAL"), words in said, "Earlier words" in said), (1, True, words == "MATERIAL-TWO"))
+                self.assertEqual([path for path in Path(tmp).rglob("*") if path.is_file() and b"MATERIAL" in path.read_bytes()], [])
+                ask("MATERIAL-SHORT", instructions="Synthetic.")
+                self.assertEqual(len(fixture.requests), 5)  # too short for the provider to keep
+                with patch.object(codex_runner.CodexRunner, "go_on", AsyncMock(return_value=None)) as refused:
+                    for words in ("MATERIAL-FOUR", "MATERIAL-FIVE"):
+                        ask(words, instructions="Another rule. " * 400)
+                self.assertEqual((len(fixture.requests), refused.await_count), (7, 1))  # what fails is not tried with each session
 
     def test_interrupt_does_not_wait_for_domain_tool_callback(self):
         for binary in binaries():
