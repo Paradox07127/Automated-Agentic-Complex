@@ -53,3 +53,19 @@ it('lets every click through but the one on the close button, which shows over a
   expect(await at(900, 50)).toEqual([]);
   expect(screen.queryByRole('button')).toBeNull();
 });
+
+it('writes serif text in one font, on a card of its own and in the page\'s column', () => {
+  const bridge = createFakeBridge({ surface: 'stack', still: true });
+  const rect = { x: 100, y: 100, width: 200, height: 40 };
+  const typography = { family: 'serif', size: 16, lineHeight: 20, weight: 400, ink: '#202020', paper: '#ffffff' } as const;
+  vi.spyOn(bridge.annotate, 'onState').mockImplementation((cb) => {
+    cb({ annotations: [
+      { id: 'own', kind: 'label', rect, text: 'own', drawMs: 0, typography: { ...typography, layout: 'card' } },
+      { id: 'column', kind: 'label', rect, text: 'column', drawMs: 0, typography: { ...typography, layout: 'inline' }, space: { x: 0, y: 0, width: 200, height: 40, above: 0, size: 16, lineHeight: 20 } },
+    ] });
+    return () => {};
+  });
+  window.agenticComplex = bridge;
+  render(<AnnotateRoot />);
+  expect(['own', 'column'].map((text) => screen.getByText(text).style.fontFamily)).toEqual(Array(2).fill('Georgia, ui-serif, serif'));
+});

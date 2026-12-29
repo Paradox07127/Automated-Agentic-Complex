@@ -8,7 +8,7 @@ import {
 import { memoryGibText } from '../../../bridge/platformText';
 import { PLUGIN_TABLE_KEY } from '../../../shell/pluginTable';
 import type { VisualStateKey } from '../../../domain/states';
-import { downloadSize } from '../../../domain/voiceState';
+import { sizeText } from '../../../domain/components';
 import type { WireVoiceBase, WireVoiceBaseModel, WireVoiceModel, WireVoiceModelJob, WireVoiceModels } from '../../../domain/wire';
 import i18next from '../../../i18n';
 import { Btn, Fold, Menu, ReadIssue, SecHead, StatusTag } from '../../../ui';
@@ -103,7 +103,7 @@ export function useVoiceBase(on: boolean) {
       title: t('services.baseModel.deleteTitle', { version: x.version }),
       danger: true,
       alarm: x.in_use ? t('services.baseModel.deleteInUse') : undefined,
-      note: t('breeze.deleteNote', { size: downloadSize(x.bytes_total) }),
+      note: t('breeze.deleteNote', { size: sizeText(x.bytes_total) }),
       confirmLabel: t('common:actions.delete'),
       onConfirm: () => del<WireVoiceBaseModel>('/voice/base').then(took, failed('services.baseModel.deleteFailed')),
     });
@@ -124,7 +124,7 @@ export type VoiceBase = ReturnType<typeof useVoiceBase>;
 function BaseRows({ v, base: x, estimate, disabled }: { v: VoiceBase; base: WireVoiceBaseModel; estimate: string | null; disabled: boolean }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const off = t('shared.cantOperate');
-  const meta = [x.version, downloadSize(x.bytes_total), estimate].filter(Boolean).join(t('breeze.sep'));
+  const meta = [x.version, sizeText(x.bytes_total), estimate].filter(Boolean).join(t('breeze.sep'));
   const [tone, label]: [VisualStateKey, string] = x.state === 'verifying' ? ['waiting', t('services.baseModel.verifying')]
     : x.state === 'ready' ? ['ok', x.in_use ? t('breeze.inUse') : t('breeze.installed')]
     : x.state === 'absent' ? ['stopped', t('breeze.notInstalled')]
@@ -208,7 +208,7 @@ export function BreezeRows({ b, v, breeze, local, sounds, voiceOn, gsvEstimate, 
       danger: true,
       alarm: x.current ? t('breeze.deleteCurrent') : undefined,
       // An imported model has no catalog entry to download it from again.
-      note: t(x.precision ? 'breeze.deleteNote' : 'breeze.deleteNoteImported', { size: downloadSize(x.bytes) }),
+      note: t(x.precision ? 'breeze.deleteNote' : 'breeze.deleteNoteImported', { size: sizeText(x.bytes) }),
       confirmLabel: t('common:actions.delete'),
       onConfirm: () => b.act(() => del<WireVoiceModels>(`/voice/models/${seg(x.id)}`), t('common:actions.delete')),
     });
@@ -240,7 +240,7 @@ export function BreezeRows({ b, v, breeze, local, sounds, voiceOn, gsvEstimate, 
       </Btn>
     ) : (
       <Btn disabled={disabled} disabledReason={off} onClick={() => download(fallback)}>
-        {t('breeze.downloadSize', { size: downloadSize(fallback.bytes) })}
+        {t('breeze.downloadSize', { size: sizeText(fallback.bytes) })}
       </Btn>
     )
   );
@@ -263,7 +263,7 @@ export function BreezeRows({ b, v, breeze, local, sounds, voiceOn, gsvEstimate, 
             <SecHead title={t('services.baseModel.groupBreeze')} />
             {!m && unread('voiceModelUnread', t('breeze.model'))}
             {m?.models.map((x) => {
-              const meta = [x.precision ? x.name : t('breeze.imported'), downloadSize(x.bytes), memoryGibText(x.estimate_gib)].join(t('breeze.sep'));
+              const meta = [x.precision ? x.name : t('breeze.imported'), sizeText(x.bytes), memoryGibText(x.estimate_gib)].join(t('breeze.sep'));
               return (
                 <SetRow
                   key={x.id}

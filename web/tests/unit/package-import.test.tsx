@@ -218,9 +218,9 @@ describe('the character page', () => {
     // 同时删除…的记忆 is off by default; on, the uninstall asks agentd to delete them too.
     await click(screen.getByRole('button', { name: `卸载 ${other.name}` }));
     const again = screen.getByRole('alertdialog', { name: `卸载 ${other.name}？` });
-    const forget = within(again).getByRole('switch', { name: `同时删除 ${other.name} 的记忆，以及你导入的外观和动作（记忆无法撤销）` });
-    expect(forget.getAttribute('aria-checked')).toBe('false');
-    await click(forget);
+    const forget = within(within(again).getByRole('radiogroup', { name: `同时删除 ${other.name} 的记忆，以及你导入的外观和动作（记忆无法撤销）` }));
+    expect(forget.getByRole('radio', { name: '保留' }).getAttribute('aria-checked')).toBe('true');
+    await click(forget.getByRole('radio', { name: '删除' }));
     await click(within(again).getByRole('button', { name: '卸载' }));
     expect(remove).toHaveBeenLastCalledWith(other.id, true, false);
   });
@@ -233,8 +233,8 @@ describe('the character page', () => {
     await click(pane.getByRole('button', { name: '卸载所选' }));
     const ask = within(screen.getByRole('alertdialog', { name: '卸载 2 个角色？' }));
     expect(screen.getByRole('alertdialog', { name: '卸载 2 个角色？' }).querySelector('[data-part="alarm"]')?.textContent).toBe('角色包将从本机删除；7 天内、下次改动前可以撤销');
-    expect(ask.getByText(/^不能再撤销时释放 422 MB。所选角色的记忆将统一保留或一并删除。$/)).toBeTruthy();
-    expect(ask.getByRole('list', { name: '要卸载的角色' }).textContent).toBe('佩丽卡276 MB陈千语146 MB');
+    expect(ask.getByText(/^不能再撤销时释放 442 MB。所选角色的记忆将统一保留或一并删除。$/)).toBeTruthy();
+    expect(ask.getByRole('list', { name: '要卸载的角色' }).textContent).toBe('佩丽卡289 MB陈千语153 MB');
     const keep = ask.getByRole('radio', { name: '保留' });
     expect(keep.getAttribute('aria-checked')).toBe('true');
     await click(ask.getByRole('radio', { name: '删除' }));
@@ -324,7 +324,7 @@ describe('the character page', () => {
     const uninstall = async () => {
       await click(pane.getByRole('button', { name: `卸载 ${name}` }));
       const confirm = within(screen.getByRole('alertdialog', { name: `卸载 ${name}？` }));
-      await click(confirm.getByRole('switch'));
+      await click(confirm.getByRole('radio', { name: '删除' }));
       await click(confirm.getByRole('button', { name: '卸载' }));
     };
     await uninstall();

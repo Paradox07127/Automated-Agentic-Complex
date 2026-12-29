@@ -125,7 +125,7 @@ it('offers in the ··· to take the last change back, with the disk space it ta
   const undo = vi.spyOn(bridge.character, 'undo').mockImplementation(async () => (change.mockResolvedValue(null), { ok: true }));
   await mount();
   await click(await screen.findByRole('button', { name: '角色包操作' }));
-  await click(await screen.findByRole('menuitem', { name: /^撤销更新：佩丽卡（占用 313 MB，保留到 / }));
+  await click(await screen.findByRole('menuitem', { name: /^撤销更新：佩丽卡（占用 328 MB，保留到 / }));
   expect(await screen.findByText('已撤销上次改动')).toBeTruthy();
   expect(undo.mock.calls).toEqual([['x']]);
   await click(await screen.findByRole('button', { name: '角色包操作' }));

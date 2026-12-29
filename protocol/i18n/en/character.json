@@ -643,12 +643,7 @@
       "ja": "Japanese"
     },
     "failure": {
-      "badToken": "Invalid token",
       "badKey": "Invalid API Key",
-      "status": "The service returned status {{status}}",
-      "unreachable": "Can’t connect",
-      "bad_stream": "The response isn’t a valid audio stream",
-      "timeout": "The request timed out",
       "no_voice": "The current Operator has no voice style",
       "no_tts": "Voice Synthesis is off",
       "base_not_ready": "Voice base model isn’t ready; download or import it in Features › Voice",

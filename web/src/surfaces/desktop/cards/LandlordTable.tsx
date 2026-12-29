@@ -65,7 +65,7 @@ function Player({ side, name, head, count, landlord, said, waits, onInfo }: {
 }
 
 /** The game announces only these plays. */
-const ANNOUNCED = new Set(['straight', 'pairs', 'plane', 'bomb', 'rocket']);
+const ANNOUNCED = new Set(['straight', 'pairs', 'plane', 'plane_single', 'plane_pair', 'bomb', 'rocket']);
 
 const CHECKS = [[18, 'yellow'], [54, 'soft'], [-54, 'yellow'], [-18, 'soft']] as const;
 

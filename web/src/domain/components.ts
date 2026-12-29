@@ -2,8 +2,7 @@
 import { CARD_TABLE, MOTION_WEIGHTS, SERVICE_COMPONENT, VOICE_ENGINE } from '../../../protocol/ui-bridge/components.mts';
 import i18next, { tKey } from '../i18n';
 
-const MB = 1024 ** 2;
-export const sizeText = (bytes: number) => (bytes < 1000 * MB ? `${bytes && Math.max(1, Math.round(bytes / MB))} MB` : `${(bytes / 1024 ** 3).toFixed(1)} GB`);
+export const sizeText = (bytes: number) => (bytes < 1e9 ? `${bytes && Math.max(1, Math.round(bytes / 1e6))} MB` : `${(bytes / 1e9).toFixed(1)} GB`);
 
 /** A reason's words; `info`, for the row's ⓘ, keeps what the words leave out. */
 export interface Reason { text: string; info?: string }

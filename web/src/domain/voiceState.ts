@@ -220,6 +220,3 @@ export function voiceShort(state: VoiceState, reason?: string | null): string {
   return state === 'off' && reason && reason !== 'not_configured' ? i18next.t('domain:voice.short.startFailed') : i18next.t(SHORT[state]);
 }
 
-/** 2.6 GB, or whole MB under 1 GB. */
-export const downloadSize = (bytes: number): string => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`);
-

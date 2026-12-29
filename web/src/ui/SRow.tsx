@@ -144,6 +144,7 @@ export function SRow({ id, title, lead, subtitle, desc, descTone, tip, marks, co
       title={disabled ? disabledReason : undefined}
       className={className ? `${styles.row} ${className}` : styles.row}
       data-stub="SRow"
+      data-nav-target={`set-${id}`}
       {...data}
       data-sub={indent || undefined}
       data-tall={tall || undefined}

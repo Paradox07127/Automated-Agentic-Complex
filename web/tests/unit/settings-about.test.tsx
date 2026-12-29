@@ -42,7 +42,7 @@ it('offers a found version for download, shows how far it is, then installs on a
   vi.spyOn(app, 'onRuntime').mockImplementation((cb) => ((push = cb), () => {}));
   const action = vi.spyOn(app, 'action');
   render(<SettingsHost><AboutGroup /></SettingsHost>);
-  const offer = (state: UpdateOffer['state'], fraction = 0) => act(async () => push({ ...snap, update: { version: '0.3.0', state, fraction, bytes: 200 * 1024 ** 2 } }));
+  const offer = (state: UpdateOffer['state'], fraction = 0) => act(async () => push({ ...snap, update: { version: '0.3.0', state, fraction, bytes: 200e6 } }));
   await offer('found');
   fireEvent.click(screen.getByRole('button', { name: '下载 0.3.0' }));
   expect(action).toHaveBeenLastCalledWith('download_update');
@@ -57,6 +57,14 @@ it('offers a found version for download, shows how far it is, then installs on a
   screen.getByText('0.3.0 下次打开时更新');
   fireEvent.click(screen.getByRole('button', { name: '立即重启更新' }));
   expect(action).toHaveBeenLastCalledWith('install_update');
+});
+
+it.each([['not_implemented', '仅正式安装的应用支持检查更新'], ['offline', /后台服务未运行/]])('says why a check for updates failed with %s', async (code, said) => {
+  const { app } = (window.agenticComplex = createFakeBridge({ surface: 'main', still: true }));
+  vi.spyOn(app, 'action').mockRejectedValue(Object.assign(new Error(code), { code }));
+  render(<SettingsHost><AboutGroup /></SettingsHost>);
+  fireEvent.click(screen.getByRole('button', { name: '立即检查' }));
+  expect(await screen.findByText(said)).toBeTruthy();
 });
 
 it('keeps 更新渠道 while updates are not checked by themselves, since 检查更新 follows it', async () => {

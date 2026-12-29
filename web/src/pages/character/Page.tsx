@@ -8,7 +8,7 @@ import { bridgeFailure, failureLine, shellReason } from '../../domain/errorText'
 import i18next from '../../i18n';
 import { EdgeDeco } from '../../shell/EdgeDeco';
 import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
-import { Btn, CharacterArt, Icon, PageEmpty, ReadIssue, Spinner, Switch } from '../../ui';
+import { Btn, CharacterArt, Icon, PageEmpty, ReadIssue, Spinner } from '../../ui';
 import { GameSeg, Ground, TrainingRoom } from '../../ui/game';
 import { readRunningTasks } from './api';
 import { sizeText } from '../../domain/components';
@@ -36,34 +36,26 @@ const opFailure = (e: unknown) => {
   return failureLine({ code: code ?? '', detail: detail ?? undefined });
 };
 
-function ForgetRow({ name, onChange }: { name: string; onChange: (on: boolean) => void }) {
-  const { t } = useTranslation('character');
-  const [on, setOn] = useState(false);
-  const label = t('page.forget', { name });
-  return (
-    <div className={styles.forget}>
-      <span aria-hidden="true">{label}</span>
-      <Switch checked={on} label={label} onChange={(v) => (setOn(v), onChange(v))} />
-    </div>
-  );
-}
-/** The batch uninstall confirm: the chosen characters as chips, then one 删除 | 保留 for all their memories (保留 unless switched). */
-function BatchRows({ chosen, onChange }: { chosen: CharacterProfile[]; onChange: (forget: boolean) => void }) {
+/** The uninstall confirm: several characters as chips, then one 删除 | 保留 for all their memories (保留 unless switched). */
+function RemovalRows({ chosen, onChange }: { chosen: CharacterProfile[]; onChange: (forget: boolean) => void }) {
   const { t } = useTranslation(['character', 'common']);
   const [forget, setForget] = useState(false);
-  const label = t('page.forgetAll', { count: chosen.length });
+  const many = chosen.length > 1;
+  const label = many ? t('page.forgetAll', { count: chosen.length }) : t('page.forget', { name: chosen[0]!.name });
   return (
     <>
-      <ul className={styles.chips} aria-label={t('page.chosen')}>
-        {chosen.map((c) => (
-          <li key={c.id}>
-            <CharacterArt src={c.head} name={c.name} kind="head" w={22} h={22} />
-            <b>{c.name}</b>
-            <span>{c.outdated ? t('manage.tag.outdated') : c.damaged ? t('page.damaged') : c.bytes !== undefined ? sizeText(c.bytes) : ''}</span>
-          </li>
-        ))}
-      </ul>
-      <div className={styles.forget} data-batch="">
+      {many && (
+        <ul className={styles.chips} aria-label={t('page.chosen')}>
+          {chosen.map((c) => (
+            <li key={c.id}>
+              <CharacterArt src={c.head} name={c.name} kind="head" w={22} h={22} />
+              <b>{c.name}</b>
+              <span>{c.outdated ? t('manage.tag.outdated') : c.damaged ? t('page.damaged') : c.bytes !== undefined ? sizeText(c.bytes) : ''}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className={styles.forget}>
         <span aria-hidden="true">{label}</span>
         <GameSeg
           size="sm"
@@ -186,30 +178,12 @@ export function CharacterPage() {
       },
       (e: unknown) => ({ removed: false, reason: shellReason(e) }),
     );
-  const removePackage = (c: CharacterProfile) => {
-    const remove = (forget = false) =>
-      void removeOne(c, forget).then((o) => {
-        refreshCharacters();
-        if (o.reason !== undefined) return fb.toast(t('page.removeFailed', { reason: o.reason }), { severity: 'danger' });
-        if (o.removed) fb.toast(t('page.removed', { name: c.name }));
-      });
-    const last = roster?.length === 1;
-    let forget = false;
-    fb.ask({
-      title: t('page.remove.title', { name: c.name }),
-      alarm: t('page.remove.alarm', { count: 1 }),
-      note: `${c.damaged && !c.outdated ? t('page.remove.damaged') : ''}${last ? t('page.remove.last') : c.id === cur ? t('page.remove.current') : ''}` || undefined,
-      children: <ForgetRow name={c.name} onChange={(on) => (forget = on)} />,
-      danger: true,
-      confirmLabel: t('page.remove.confirm'),
-      onConfirm: () => remove(forget),
-    });
-  };
   const removePackages = (cs: CharacterProfile[]) => {
-    if (cs.length === 1) return removePackage(cs[0]!);
+    const one = cs.length === 1 ? cs[0]! : null;
     const freed = freedOf(cs);
     const all = roster?.length === cs.length;
-    const withCur = cs.some((c) => c.id === cur);
+    const damaged = cs.some((c) => c.damaged && !c.outdated);
+    const switches = !all && cs.some((c) => c.id === cur) ? t('page.remove.current') : '';
     let forget = false;
     // One after another, hers last: the shell switches away from her once, to one who stays.
     const run = async () => {
@@ -217,6 +191,12 @@ export function CharacterPage() {
       const outcomes: Outcome[] = [];
       for (const c of order) outcomes.push(await removeOne(c, forget, outcomes.some((o) => o.removed)));
       refreshCharacters();
+      if (one) {
+        const { removed, reason } = outcomes[0]!;
+        if (reason !== undefined) fb.toast(t('page.removeFailed', { reason }), { severity: 'danger' });
+        else if (removed) fb.toast(t('page.removed', { name: one.name }));
+        return;
+      }
       const lines = outcomes.flatMap((o, i) => {
         return o.reason === undefined ? [] : [t('page.batch.sep', { line: t('page.batch.line', { name: order[i]!.name, reason: o.reason }) })];
       });
@@ -224,15 +204,15 @@ export function CharacterPage() {
       fb.toast(sum, lines.length > 0 ? { severity: 'danger' } : undefined);
     };
     fb.ask({
-      title: t('page.batch.title', { count: cs.length }),
+      title: one ? t('page.remove.title', { name: one.name }) : t('page.batch.title', { count: cs.length }),
       alarm: t('page.remove.alarm', { count: cs.length }),
-      note: t('page.batch.note', {
+      note: one ? `${damaged ? t('page.remove.damaged') : ''}${all ? t('page.remove.last') : switches}` || undefined : t('page.batch.note', {
         freed: freed !== null ? t('page.batch.freed', { size: sizeText(freed) }) : '',
-        more: `${cs.some((c) => c.damaged && !c.outdated) ? t('page.batch.damaged') : ''}${all ? t('page.batch.all') : withCur ? t('page.remove.current') : ''}`,
+        more: `${damaged ? t('page.batch.damaged') : ''}${all ? t('page.batch.all') : switches}`,
       }),
-      children: <BatchRows chosen={cs} onChange={(on) => (forget = on)} />,
+      children: <RemovalRows chosen={cs} onChange={(on) => (forget = on)} />,
       danger: true,
-      confirmLabel: t('page.batch.confirm', { count: cs.length }),
+      confirmLabel: one ? t('page.remove.confirm') : t('page.batch.confirm', { count: cs.length }),
       onConfirm: () => void run(),
     });
   };

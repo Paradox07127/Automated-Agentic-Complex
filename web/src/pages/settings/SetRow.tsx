@@ -88,7 +88,6 @@ function Row({ id, title, lead, subtitle, desc, descTone, keepDesc, info, state,
       disabledReason={ro ? undefined : disabledReason}
       selected={sel === id}
       data-row={id}
-      data-nav-target={`set-${id}`}
       data-keep-description={keepDesc || undefined}
     >
       {children}

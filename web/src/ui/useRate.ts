@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 
-const MB = 1024 ** 2;
-
 /** The changes of `done` a rate is taken over: the updater reports only every 5%. */
 const RATE_CHANGES = 5;
 
@@ -24,4 +22,4 @@ export function useRate(done: number | null): number | null {
   return (done - first.done) / ((at - first.at) / 1000);
 }
 
-export const rateText = (rate: number) => (rate < MB ? `${Math.round(rate / 1024)} KB/s` : `${(rate / MB).toFixed(1)} MB/s`);
+export const rateText = (rate: number) => (rate < 1e6 ? `${Math.round(rate / 1e3)} KB/s` : `${(rate / 1e6).toFixed(1)} MB/s`);

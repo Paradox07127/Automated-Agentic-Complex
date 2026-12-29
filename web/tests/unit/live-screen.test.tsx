@@ -53,6 +53,11 @@ it('keeps its own key: never shown, sent only to /live/key, and removed only aft
   await waitFor(() => expect(isDisabled(button('开始协作'))).toBe(true));
 });
 
+it('a jump from the settings search finds each of its rows', () => {
+  draw();
+  for (const id of ['liveModel', 'liveAppearance', 'liveScope', 'liveOpenMic']) expect(document.querySelector(`[data-nav-target="set-${id}"]`)?.id).toBe(`set-${id}`);
+});
+
 it('starts on the AI engine\'s OpenAI key, says so, and still takes a key of its own', async () => {
   request.mockImplementation(async (_, path) => ({ status: 200, body: path === '/live/key' ? { has_key: false, shared: true, payer: 'key', model: 'gpt-6.1-terra' } : { on: false, receiving: false, ended: null } }));
   draw();

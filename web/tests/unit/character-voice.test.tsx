@@ -91,6 +91,17 @@ describe('试听', () => {
   });
 });
 
+describe('试听 that fails', () => {
+  it.each([['bad_stream', '音频流损坏'], ['http_401', '语音服务拒绝了令牌，请在「功能 › 语音」检查令牌'], ['no_voice', '当前角色没有声线']])('says why as the other surfaces do (%s)', async (reason, why) => {
+    const toast = vi.fn();
+    const failed: MockRoute = { method: 'POST', path: '/voice/preview', handler: () => ({ status: 200, body: { ok: false, reason, first_audio_ms: null, total_ms: null, audio_ms: null, rtf: null, sample_rate: null, pcm_base64: null } }) };
+    await open({ provider: 'gsv_api', toast, routes: [failed] });
+    await screen.findByRole('list', { name: '语音记录' });
+    await click(line('早安'));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(`试听失败：${why}`, { severity: 'danger' }));
+  });
+});
+
 describe('Breeze without its model', () => {
   it('says the model is not downloaded where it would say 可用, and in a preview that fails', async () => {
     const toast = vi.fn();

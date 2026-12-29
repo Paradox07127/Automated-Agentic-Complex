@@ -55,8 +55,8 @@ describe('settings › 服务 › 组件', () => {
   });
 
   it.each([
-    ['动捕组件', 'service.mocap', ['228 MB', '546 MB', '非商业']],
-    ['动作组件', 'service.motion', ['1.2 GB', '2.0 GB', '本应用的文件夹', 'Apple 芯片', 'ARDY', '仅限非商业用途']],
+    ['动捕组件', 'service.mocap', ['239 MB', '573 MB', '非商业']],
+    ['动作组件', 'service.motion', ['1.3 GB', '2.2 GB', '本应用的文件夹', 'Apple 芯片', 'ARDY', '仅限非商业用途']],
   ])('安装%s downloads only after its size, needs, place and licence were shown and agreed to', async (title, id, told) => {
     const { install } = await draw();
     const ask = async () => {
@@ -76,10 +76,10 @@ describe('settings › 服务 › 组件', () => {
     await act(async () => void fireEvent.click(within(row('动作组件')).getByRole('button', { name: '安装动作组件' })));
     const dialog = screen.getByRole('dialog', { name: '安装动作组件？' }), models = () => within(dialog).getAllByRole('radio');
     expect(models().map((m) => [m.getAttribute('aria-label'), m.getAttribute('aria-checked')])).toEqual([
-      ['ARDY 约 0.2 秒 2.3 GB 1.2 GB', 'true'], ['混元动作 1.0 Lite 约 1.6 秒 6.3 GB 7.6 GB', 'false'], ['混元动作 1.0 约 2.3 秒 7.2 GB 9.8 GB', 'false']]);
+      ['ARDY 约 0.2 秒 2.3 GB 1.3 GB', 'true'], ['混元动作 1.0 Lite 约 1.6 秒 6.3 GB 8.2 GB', 'false'], ['混元动作 1.0 约 2.3 秒 7.2 GB 10.5 GB', 'false']]);
     expect(dialog.textContent).not.toContain('欧盟');
     await act(async () => void fireEvent.click(models()[2]!));
-    for (const text of ['欧盟、英国和韩国', '约 9.8 GB', 'Apple M5 Max']) expect(dialog.textContent).toContain(text);
+    for (const text of ['欧盟、英国和韩国', '约 10.5 GB', 'Apple M5 Max']) expect(dialog.textContent).toContain(text);
     expect(dialog.textContent).not.toContain('ARDY 来自 NVIDIA');
     await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: '下载并安装' })));
     expect(install.mock.calls).toEqual([['service.motion', {}], ['motion.hymotion', { motionModel: 'hymotion' }]]);

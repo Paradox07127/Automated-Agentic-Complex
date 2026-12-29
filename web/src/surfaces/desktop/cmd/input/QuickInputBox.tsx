@@ -67,7 +67,6 @@ export function sayText(text: string, prefix: string | undefined, blank: string 
 export function QuickInputBox(p: QuickInputBoxProps) {
   const { t } = useTranslation(['surfaces', 'chat', 'common', 'plugins', 'shell']);
   const onAttach = p.onAttach;
-  const rows = Math.min(4, p.text.split('\n').length);
   const said = sayText(p.text, p.prefix, p.blank);
   const tooLong = [...p.text.trim()].length > MAX_MESSAGE;
   const send = () => {
@@ -120,7 +119,6 @@ export function QuickInputBox(p: QuickInputBoxProps) {
           <InputCapsule
             size={inRow ? 'sm' : 'lg'}
             textareaRef={p.field}
-            rows={rows}
             value={p.text}
             readOnly={p.sending}
             placeholder={inRow ? t('quickInput.replyPlaceholder') : t('quickInput.placeholder')}

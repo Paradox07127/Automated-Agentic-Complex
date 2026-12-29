@@ -6,7 +6,7 @@ import { DownloadsRoot } from '../../src/surfaces/desktop/DownloadsRoot';
 import { stubMatchMedia } from './mediaStub';
 
 stubMatchMedia();
-const MB = 1024 ** 2;
+const MB = 1e6;
 const ITEM: DownloadItem = { id: 'service.mocap', of: 'component', state: 'downloading', fraction: 0, bytes: 200 * MB, version: null, reason: null, why: null };
 let push: (...items: Partial<DownloadItem>[]) => Promise<void>;
 let bridge: ReturnType<typeof createFakeBridge>;

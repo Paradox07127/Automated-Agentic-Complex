@@ -77,7 +77,6 @@ export function SettingRows({ n, tab, set, setMany, pending, lead }: SettingRows
           disabled={held}
           disabledReason={typeof by === 'string' ? t('rows.offWhy', { name: n.rows[by]!.label }) : undefined}
           data-row={id}
-          data-nav-target={`set-${id}`}
           marks={
             <>
               {waits && (
@@ -118,7 +117,6 @@ export function SettingRows({ n, tab, set, setMany, pending, lead }: SettingRows
         data-pad=""
         marks={<SavedMark id={p.yaw} />}
         data-row={p.yaw}
-        data-nav-target={`set-${p.yaw}`}
         desc={t(`rows.${p.text}.desc`)}
         control={
           <OrbitPad

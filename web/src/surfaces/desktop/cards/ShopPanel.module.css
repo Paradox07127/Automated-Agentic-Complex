@@ -483,14 +483,12 @@
   margin-bottom: calc(var(--u) * 32);
 }
 
+/* The bar under the tick takes the place of the arrival sweep's own box. */
 .good[data-picked] > button:first-child::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  top: auto;
   height: calc(var(--u) * 32);
   background: var(--ef-g-card-yellow);
+  translate: none;
 }
 
 .good[data-picked] .tick {

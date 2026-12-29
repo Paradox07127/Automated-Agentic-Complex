@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AudioDevice } from '../../../bridge';
 import { activateVoiceModel, downloadVoiceModel, resetVoice, retryVoiceBase } from '../../../bridge/agentd';
-import { downloadSize, voiceLamp, voiceSource, voiceState, VOICE_PROVIDERS, type Voice } from '../../../domain/voiceState';
+import { sizeText } from '../../../domain/components';
+import { voiceLamp, voiceSource, voiceState, VOICE_PROVIDERS, type Voice } from '../../../domain/voiceState';
 import { failure } from '../api';
 import type { VisualStateKey } from '../../../domain/states';
 import { useControls } from '../controls';
@@ -194,7 +195,7 @@ export function VoiceRows({ talk, children }: { talk: ReactNode; children: React
                 disabledReason={t('shared.agentdOff')}
                 onClick={() => void (offer.installed ? library.act(() => activateVoiceModel(offer.id), t('breeze.activate')) : library.act(() => downloadVoiceModel(offer.id), t('breeze.download')))}
               >
-                {offer.installed ? t('breeze.activate') : t('breeze.downloadSize', { size: downloadSize(offer.bytes) })}
+                {offer.installed ? t('breeze.activate') : t('breeze.downloadSize', { size: sizeText(offer.bytes) })}
               </Btn>
             )}
             {fix && (

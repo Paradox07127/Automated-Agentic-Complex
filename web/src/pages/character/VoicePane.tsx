@@ -57,11 +57,8 @@ const langName = (id: string) => (LANGS.some((l) => l === id) ? i18next.t(`chara
 const diffs = <T extends object>(a: T, b: T) => (Object.keys(a) as Array<keyof T>).filter((k) => a[k] !== b[k]).length;
 
 function voiceFailure(reason: string | null, apiKey = false): string {
-  const status = /^http_(\d+)$/.exec(reason ?? '')?.[1];
-  if (reason === 'http_401') return i18next.t(apiKey ? 'character:voice.failure.badKey' : 'character:voice.failure.badToken');
-  if (status) return i18next.t('character:voice.failure.status', { status });
-  const known = ['unreachable', 'bad_stream', 'timeout', 'no_voice', 'no_tts', 'base_not_ready'] as const;
-  const code = known.find((k) => k === reason);
+  if (apiKey && reason === 'http_401') return i18next.t('character:voice.failure.badKey');
+  const code = (['no_voice', 'no_tts', 'base_not_ready'] as const).find((k) => k === reason);
   if (code) return i18next.t(`character:voice.failure.${code}`);
   return reason ? (voiceUnsupported(reason) ?? ttsText(reason)) : i18next.t('character:voice.failure.other');
 }
@@ -396,7 +393,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast }: VoiceBody
   // The tuning is per character, so a reference saved under another voice is not one of these, and speech does not use it.
   const ref = refs.find((r) => r.id === cur.reference_id)?.id ?? prof?.default_reference_id ?? refs[0]?.id ?? '';
   const row = (id: string, title: string, desc: string, control: ReactNode) => (
-    <SRow tone="dark" id={id} title={title} desc={desc} className={rowStyles.row} control={control} data-nav-target={`set-${id}`} />
+    <SRow tone="dark" id={id} title={title} desc={desc} className={rowStyles.row} control={control} />
   );
   const textRow = (id: string, title: string, desc: string, value: string, onChange: (v: string) => void, placeholder?: string) =>
     row(

@@ -87,13 +87,16 @@
   gap: var(--ef-sp-8);
 }
 
-/* The uninstall confirm's switch row. */
+/* The uninstall confirm's 删除 | 保留, one for all the characters chosen. */
 .forget {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--ef-sp-12);
   margin-top: var(--ef-sp-12);
+  padding: var(--ef-sp-8) var(--ef-sp-12);
+  background: var(--ef-rowplate-ic);
+  font-weight: var(--ef-fw-semibold);
 }
 
 /* The export confirm's additions, by kind. */
@@ -132,13 +135,6 @@
 
 .chips span {
   color: var(--ef-text-3);
-}
-
-/* One 删除 | 保留 for the whole batch. */
-.forget[data-batch] {
-  padding: var(--ef-sp-8) var(--ef-sp-12);
-  background: var(--ef-rowplate-ic);
-  font-weight: var(--ef-fw-semibold);
 }
 
 /* The dance page's ground (Ground's stage tone), where the room would stand: under the preview layer and the body. */

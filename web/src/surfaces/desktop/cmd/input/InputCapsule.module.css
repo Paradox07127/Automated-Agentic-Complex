@@ -91,15 +91,16 @@
   font: inherit;
   resize: none;
   outline: none;
+  field-sizing: content;
 }
 
 .cap:is([data-size='lg'], [data-size='row']) .ta {
   max-height: calc(4lh + 8px);
   padding: var(--ef-sp-4) 0;
-  field-sizing: content;
 }
 
 .cap[data-size='sm'] .ta {
+  max-height: calc(4lh + 6px);
   padding: var(--ef-sp-3) 0;
 }
 

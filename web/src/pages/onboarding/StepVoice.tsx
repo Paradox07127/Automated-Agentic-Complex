@@ -2,7 +2,8 @@ import { useTranslation } from 'react-i18next';
 import type { CharacterEntry } from '../../bridge';
 import { hotkeyText, micOnlyText } from '../../bridge/platformText';
 import type { VisualStateKey } from '../../domain/states';
-import { downloadSize, ttsText, voiceCauseUnknown, voiceLamp, voiceSource, voiceVerdict } from '../../domain/voiceState';
+import { sizeText } from '../../domain/components';
+import { ttsText, voiceCauseUnknown, voiceLamp, voiceSource, voiceVerdict } from '../../domain/voiceState';
 import type { WireVoiceBase } from '../../domain/wire';
 import { FixActions } from '../../features/fix';
 import i18next from '../../i18n';
@@ -39,14 +40,14 @@ function ModelRow({ v, her }: { v: GuideVoice; her: CharacterEntry | null }) {
   const breeze = model.value('voiceProvider') === 'breeze_cpp';
   const b = v.base!;
   const loading = b.state === 'downloading' || b.state === 'verifying';
-  const size = downloadSize(b.bytes_total);
+  const size = sizeText(b.bytes_total);
   const name = breeze ? t('settingsGroups:breeze.model') : t('voice.model');
   return (
     <SetRow
       id="voiceModel"
       title={name}
       desc={
-        loading ? t('voice.progress', { done: downloadSize(b.bytes_done ?? 0), total: size })
+        loading ? t('voice.progress', { done: sizeText(b.bytes_done ?? 0), total: size })
           : b.state === 'absent' ? t('voice.baseOffer', { size })
           : b.state === 'failed' ? baseText(b, breeze)[1]
           : v.test.state === 'bad' ? v.test.text

@@ -11,7 +11,6 @@ interface InputCapsuleProps {
   onChange: (text: string) => void;
   placeholder: string;
   label: string;
-  rows?: number;
   readOnly?: boolean;
   maxLength?: number;
   onKeyDown?: KeyboardEventHandler<HTMLTextAreaElement>;
@@ -24,7 +23,7 @@ interface InputCapsuleProps {
   failed?: boolean;
 }
 
-export function InputCapsule({ id, size, value, onChange, placeholder, label, rows = 1, readOnly, maxLength, onKeyDown, textareaRef, lead, keys, send, failed }: InputCapsuleProps) {
+export function InputCapsule({ id, size, value, onChange, placeholder, label, readOnly, maxLength, onKeyDown, textareaRef, lead, keys, send, failed }: InputCapsuleProps) {
   return (
     <div className={size === 'lg' ? styles.own : styles.cap} data-stub="InputCapsule" data-size={size} data-failed={failed || undefined} data-theme="light">
       {lead}
@@ -33,7 +32,6 @@ export function InputCapsule({ id, size, value, onChange, placeholder, label, ro
           ref={textareaRef}
           id={id}
           className={styles.ta}
-          rows={rows}
           value={value}
           readOnly={readOnly}
           maxLength={maxLength}

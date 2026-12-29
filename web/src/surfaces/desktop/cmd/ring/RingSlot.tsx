@@ -84,12 +84,12 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
   }, [bridge, rendered]);
 
   const dance = state?.plugins.includes('dance') === true;
-  const [songs, setSongs] = useState<MmdEntry[]>();
-  const [setlist, setSetlist] = useState<string[]>();
+  const [songs, setSongs] = useState<MmdEntry[] | 'unread'>([]);
+  const [setlist, setSetlist] = useState<string[] | 'unread'>([]);
   const [resume, setResume] = useState<string | null>(null);
   useEffect(() => {
-    setSongs(undefined);
-    setSetlist(undefined);
+    setSongs([]);
+    setSetlist([]);
     setResume(null);
     if (!dance) {
       setLevel((l) => l === 'dances' ? 'actions' : l);
@@ -97,9 +97,20 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
     }
     if (!bridge.capabilities.avatar) return;
     let live = true;
-    void bridge.mmd.list().then((r) => live && r.ok && setSongs(who === null ? r.entries : r.entries.filter((e) => e.failed[who] === undefined)), () => {});
-    if (who !== null) void bridge.character.getPlaylist(who).then((list) => live && setSetlist(list.items), () => {});
-    bridge.avatar.playlistState().then((s) => live && setResume(s.resume), () => {});
+    const unread = (set: (v: 'unread') => void) => (e: unknown) => {
+      if (!live) return;
+      console.error('reading the dances failed', e);
+      set('unread');
+    };
+    void bridge.mmd.list().then((r) => {
+      if (!r.ok) throw r;
+      if (live) setSongs(who === null ? r.entries : r.entries.filter((e) => e.failed[who] === undefined));
+    }).catch(unread(setSongs));
+    if (who !== null) void Promise.all([bridge.character.getPlaylist(who), bridge.avatar.playlistState()]).then(([list, s]) => {
+      if (!live) return;
+      setSetlist(list.items);
+      setResume(s.resume);
+    }, unread(setSetlist));
     return () => { live = false; };
   }, [bridge, who, dance]);
 
@@ -145,16 +156,17 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
   // A forwarded pointer move renders this again; the levels change only with what they are built from.
   const { items, center } = useMemo(() => {
     const names = Array.isArray(actions) ? actions : [];
+    const dances = songs === 'unread' ? [] : songs;
     if (level === null)
       return {
-        items: wheelItems(state, names, songs ?? []),
+        items: wheelItems(state, names, dances),
         center: { name: state?.character?.name ?? t('common:nav.operator'), desc: sharing ? liveLabel(sharing) : currentFraming(state) },
       };
     const levels = {
       play: playItems, quiet: quietItems, view: viewItems, poses: poseItems, framing: framingItems,
       switch: () => switchItems(state, people),
-      dances: () => danceItems(state, setlist ?? [], songs ?? []),
-      actions: () => actionItems(state, setlist ?? [], resume, songs ?? [], away || actions === 'unread' ? t('ring.actionsUnread') : actions && giftOff(actions)),
+      dances: () => danceItems(state, setlist === 'unread' ? [] : setlist, dances),
+      actions: () => actionItems(state, setlist, resume, songs, away || actions === 'unread' ? t('ring.actionsUnread') : actions && giftOff(actions)),
     };
     const [en, name] = OPENED_BY[level];
     return { items: levels[level](state), center: { en: en ?? `0${actionItems(state, [], null, [], null).findIndex((i) => i.id === 'poses') + 1}`, name: t(name), desc: '' } };

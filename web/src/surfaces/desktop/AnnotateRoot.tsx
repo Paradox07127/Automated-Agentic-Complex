@@ -481,7 +481,7 @@ function readableInk(ink: string, paper: string) {
   return bg / 0.05 >= 1.05 / bg ? 'black' : 'white';
 }
 
-const pageFonts = { sans: 'system-ui, sans-serif', serif: 'ui-serif, serif', mono: 'ui-monospace, monospace' };
+const pageFonts = { sans: 'system-ui, sans-serif', serif: 'Georgia, ui-serif, serif', mono: 'ui-monospace, monospace' };
 
 /** A text in the page's own measured column. */
 function ColumnText({ a, pointer }: { a: PageAnnotation; pointer: Point | null }) {
@@ -493,7 +493,7 @@ function ColumnText({ a, pointer }: { a: PageAnnotation; pointer: Point | null }
   const below = Math.min(height, window.innerHeight - top);
   const maxHeight = Math.max(1, below + Math.min(top, above));
   const [box, setBox] = useState({ width: 0, height: 0 });
-  const font = family === 'serif' ? 'Georgia, ui-serif, serif' : pageFonts[family];
+  const font = pageFonts[family];
   useLayoutEffect(() => {
     const el = ref.current!;
     const preferred = clamp(Math.round(size), 12, 28);

@@ -76,7 +76,7 @@ export function AboutGroup() {
                 </Btn>
               </>
             )}
-            {!update && <Btn size="sm" onClick={() => void bridge.app.action('check_updates').catch(() => model.notify({ message: t('about.update.unsupported'), severity: 'warning' }))}>
+            {!update && <Btn size="sm" onClick={act('check_updates', 'update', null, t('about.update.unsupported'))}>
               {t('about.update.check')}
             </Btn>}
           </>

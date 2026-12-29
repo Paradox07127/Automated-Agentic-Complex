@@ -161,19 +161,23 @@ export function viewItems(s: DesktopState | null): CmdItem[] {
   ];
 }
 
-/** `giftWhy` is why 送礼物 cannot play. */
-export function actionItems(s: DesktopState | null, setlist: readonly string[], resume: string | null, songs: readonly Song[], giftWhy: string | null): CmdItem[] {
+/** `giftWhy` is why 送礼物 cannot play; `unread` is a list whose read failed. */
+export function actionItems(s: DesktopState | null, setlist: readonly string[] | 'unread', resume: string | null, songs: readonly Song[] | 'unread', giftWhy: string | null): CmdItem[] {
   const t = i18next.t;
   const gift: CmdItem = { id: 'gift', label: t('surfaces:ring.gift'), icon: 'redeem', desc: t('surfaces:ring.giftDesc'), ...(giftWhy != null && { off: giftWhy }) };
   const poses: CmdItem = { id: 'poses', label: t('surfaces:ring.poses'), icon: 'pin', ...(s?.poses ? { deeper: true } : { off: t('surfaces:ring.noPoses') }) };
   if (s && !s.plugins.includes('dance')) return [poses, gift];
+  const unread = { off: t('surfaces:ring.actionsUnread') };
+  const dances: CmdItem = { id: 'dances', label: t('surfaces:ring.dances'), icon: 'play', ...(songs === 'unread' ? unread : { deeper: true }) };
+  const playlist = { id: 'playlist', label: t('surfaces:ring.playlist'), icon: 'radio', desc: t('surfaces:ring.playlistDesc') } satisfies CmdItem;
+  if (songs === 'unread' || setlist === 'unread') return [dances, { ...playlist, ...unread }, poses, gift];
   const available = new Set(songs.map((e) => e.id));
   const listed = setlist.filter((id) => available.has(id));
   const left = resume === null ? -1 : listed.indexOf(resume);
   return [
-    { id: 'dances', label: t('surfaces:ring.dances'), icon: 'play', deeper: true },
+    dances,
     left < 0
-      ? { id: 'playlist', label: t('surfaces:ring.playlist'), icon: 'radio', desc: t('surfaces:ring.playlistDesc'), ...(listed.length === 0 && { off: t('surfaces:ring.emptySetlist') }) }
+      ? { ...playlist, ...(listed.length === 0 && { off: t('surfaces:ring.emptySetlist') }) }
       : { id: 'playlist', label: t('surfaces:ring.playlistGoOn'), icon: 'radio', desc: t('surfaces:ring.playlistGoOnDesc', { n: left + 1 }), resume: true },
     poses,
     gift,

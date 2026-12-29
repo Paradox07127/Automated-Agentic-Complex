@@ -288,6 +288,11 @@ describe('CardsRoot', () => {
     expect(held()).toEqual(['黑桃 3']);
   });
 
+  it.each([['plane_single', '飞机带单'], ['plane_pair', '飞机带对'], ['triple_single', null]] as const)('announces the plays the game does (%s)', async (kind, name) => {
+    await mount(trick({ lead: 2, target: [0, 1, 2], history: [{ seat: 2, action: 'play', cards: [0, 1, 2], kind }] }));
+    expect(screen.queryByText('飞机带单') ?? screen.queryByText('飞机带对')).toEqual(name && screen.getByText(name));
+  });
+
   it('lets the user break up a bomb that no hint offers, and says when nothing can be played', async () => {
     const { answer, feed } = await mount(trick({ hints: [], playable: true, lead: 1, target: [4] }));
     expect(screen.queryByRole('button', { name: '提示' })).toBeNull();

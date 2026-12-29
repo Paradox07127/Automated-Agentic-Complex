@@ -625,12 +625,7 @@
       "ja": "日文"
     },
     "failure": {
-      "badToken": "令牌无效",
       "badKey": "API Key 无效",
-      "status": "服务返回状态码 {{status}}",
-      "unreachable": "无法连接",
-      "bad_stream": "返回值非有效语音流",
-      "timeout": "请求超时",
       "no_voice": "当前角色没有声线",
       "no_tts": "语音合成未启用",
       "base_not_ready": "语音底模未就绪，请在「功能 › 语音」中下载或导入",

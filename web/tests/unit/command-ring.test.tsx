@@ -262,6 +262,23 @@ describe('her wheel', () => {
     expect(play.mock.calls).toEqual([asks ? [asks] : []]);
   });
 
+  it('greys what it could not read of the dances and says so, not that her setlist is empty', async () => {
+    const { bridge, open, press, wheel } = await wheelOn();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(bridge.mmd, 'list').mockResolvedValue({ ok: true, entries: [dance('mmd_jile')] });
+    vi.spyOn(bridge.character, 'getPlaylist').mockRejectedValue(new Error('config_unreadable'));
+    await open();
+    await press('1', 'ArrowRight', 'ArrowRight');
+    const off = (name: string) => isDisabled(screen.getByRole('menuitem', { name }));
+    expect([off('1 舞蹈'), off('2 播放演出列表')]).toEqual([false, true]);
+    expect(wheel().textContent).toContain('没读到动作列表');
+    expect(log).toHaveBeenCalled();
+    vi.spyOn(bridge.mmd, 'list').mockResolvedValue({ ok: false, reason: 'failed', detail: '' });
+    await open();
+    await press('1');
+    expect([off('1 舞蹈'), off('2 播放演出列表')]).toEqual([true, true]);
+  });
+
   it('the held right button back on 舞蹈 over an empty slot opens it', async () => {
     const { command, press } = await wheelOn();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
