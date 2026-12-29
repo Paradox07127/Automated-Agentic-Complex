@@ -210,6 +210,36 @@ describe('the stage', () => {
     expect(container.querySelector('[data-live]')).not.toBeNull();
   });
 
+  it('asks again when agentd came back before the answer that it was away', async () => {
+    const agentd = await withAgentd();
+    agentd('running', 'offline');
+    let refuse = () => {};
+    show.mockImplementationOnce(() => new Promise((_, reject) => { refuse = () => reject(unreachable()); }));
+    fakeFrames();
+    const { container } = mount('detail', 'elm');
+    await frames(3);
+    agentd('running', 'connected');
+    refuse();
+    await frames(3);
+    expect(show).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('[data-live]')).not.toBeNull();
+  });
+
+  it('asks the shell for any character it showed before, agentd down or not', async () => {
+    const agentd = await withAgentd();
+    agentd('running', 'connected');
+    fakeFrames();
+    for (const id of ['oak', 'pine']) {
+      const { unmount } = mount('detail', id);
+      await frames(3);
+      unmount();
+    }
+    agentd('backoff', 'offline');
+    mount('detail', 'oak');
+    await frames(3);
+    expect(show).toHaveBeenCalledTimes(3);
+  });
+
   it('says under it why the preview failed, whose 重试预览 shows again', async () => {
     show.mockRejectedValue({ code: 'preview_first_frame_timeout', detail: 'no frame in 8000 ms' });
     mount('detail');

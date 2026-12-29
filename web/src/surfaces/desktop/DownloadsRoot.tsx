@@ -21,7 +21,8 @@ const FEATURE: Readonly<Record<string, string>> = {
   [DOWNLOAD_ID.breeze]: 'tts', [VOICE_ENGINE]: 'tts', [CARD_TABLE]: 'plugins.card_game', [SERVICE_COMPONENT.mocap]: 'plugins.motion_capture',
   ...Object.fromEntries([SERVICE_COMPONENT.motion, ...Object.values(MOTION_WEIGHTS)].map((id) => [id, 'plugins.motion_generation'])),
 };
-const pageOf = ({ id }: DownloadItem): NavTarget => (Object.hasOwn(FEATURE, id) ? { page: 'features', item: FEATURE[id] } : { page: 'settings', group: 'about', item: 'update' });
+const pageOf = ({ id, of }: DownloadItem): NavTarget => (Object.hasOwn(FEATURE, id) ? { page: 'features', item: FEATURE[id] }
+  : { page: 'settings', group: 'about', item: of === 'component' ? `comp_${id}` : 'update' });
 
 /** `stack.html#/downloads`: what downloads now, in one card at the bottom right of the screen. */
 export function DownloadsRoot() {

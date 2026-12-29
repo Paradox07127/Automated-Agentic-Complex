@@ -12,8 +12,8 @@ let lookRevision = 0;
 const lookListeners = new Set<() => void>();
 /** The stage whose show the shell's one preview answers now: a stage that leaves after another showed hides nothing. */
 let owner: object | null = null;
-/** The character shown last: the shell keeps her motion library and shows her again without agentd. */
-let known = '';
+/** The characters shown so far: the shell keeps their motion libraries and shows them again without agentd. */
+const known = new Set<string>();
 /** The states of agentd's process in which the shell answers `offline` at once; in the others it waits for agentd. */
 const AGENTD_DOWN: ReadonlySet<string> = new Set(['backoff', 'port_in_use', 'failed']);
 
@@ -58,7 +58,7 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
   const [drawn, setDrawn] = useState(false);
   const runtime = useRuntimeSnapshot();
   const linked = runtime?.agentd_connection === 'connected';
-  const next = { ...want, loop, stage: asStage, agentdDown: runtime !== null && AGENTD_DOWN.has(runtime.processes.agentd.state) };
+  const next = { ...want, loop, stage: asStage, linked, agentdDown: runtime !== null && AGENTD_DOWN.has(runtime.processes.agentd.state) };
   const latest = useRef(next);
   latest.current = next;
   const schedule = useRef<() => void>(() => {});
@@ -102,7 +102,7 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
     };
     const report = () => {
       frame = 0;
-      const { character, action, appearance, request, loop, stage: asStage, blocked, agentdDown } = latest.current;
+      const { character, action, appearance, request, loop, stage: asStage, blocked, linked, agentdDown } = latest.current;
       const what = `${character}|${action ?? ''}|${loop ? 'loop' : ''}|${asStage ? 'stage' : ''}|${appearance ?? ''}|${request ?? ''}`;
       const s = stage.getBoundingClientRect();
       const layer = document.querySelector(PREVIEW_LAYER);
@@ -115,7 +115,7 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
         return;
       }
       // Her stance is the page's own ask, an action one the user picked.
-      if (agentdDown && !sent && !action && !pressed && character !== known) {
+      if (agentdDown && !sent && !action && !pressed && !known.has(character)) {
         failed = drawing;
         hide({ code: 'offline' });
         return;
@@ -147,12 +147,14 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
         failed = drawing;
         const { code, detail } = bridgeFailure(e);
         hide({ code: code ?? '', detail: detail || undefined });
+        // agentd came back while the answer was on its way.
+        if (code === 'offline' && !linked && latest.current.linked) retry.current();
       };
       preview.show(at).then(
         (on) => {
           if (n !== seq) return;
           if (!on) return reject();
-          known = character;
+          known.add(character);
           setStatus({ phase: 'live' });
           setDrawn(true);
         },

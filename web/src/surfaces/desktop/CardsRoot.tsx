@@ -39,8 +39,10 @@ function useTable() {
   const asked = useRef(0);
   // The failure on screen is a read's, which the next read that succeeds clears; a step's stays.
   const readFailed = useRef(false);
+  /** The last read sent. */
+  const reading = useRef<Promise<void> | null>(null);
 
-  const reread = useCallback(async () => {
+  const reread = useCallback(() => (reading.current = (async () => {
     const mine = ++asked.current;
     try {
       const table = await readTable();
@@ -55,7 +57,7 @@ function useTable() {
       setFailure(t('error.read', { reason: reasonText(e) }));
       setHelps(canReadAgain(e));
     }
-  }, [t]);
+  })()), [t]);
   useEffect(() => {
     void reread();
     return getBridge().feed.subscribe((e) => e.event === TABLE_EVENT && void reread(), () => void reread());
@@ -70,6 +72,8 @@ function useTable() {
     try {
       const table = await call();
       if (mine === asked.current) setGame(table.game);
+      // A newer read brings what the step led to: the keys wait for it.
+      else for (let last = null; last !== reading.current;) await (last = reading.current);
       setRead(true);
     } catch (e) {
       readFailed.current = false;
@@ -152,18 +156,24 @@ function useLaying(game: WireGame | null): boolean {
 function useDecided(game: WireGame | null): { shown: WireGame | null; before: WireGame | null; deciding: boolean } {
   const [state, setState] = useState({ shown: game, before: null as WireGame | null, deciding: false });
   const shown = useRef(game);
+  /** The step that waits, and when its cards move. */
+  const waiting = useRef<{ step: string; until: number } | null>(null);
   useLayoutEffect(() => {
     const last = shown.current;
-    const show = (game: WireGame | null) => {
+    const show = (next: WireGame | null) => {
       // A second read of one step keeps what the table showed before the step.
-      const same = !!last && !!game && stepOf(last) === stepOf(game);
-      shown.current = game;
-      setState((s) => ({ shown: game, before: same ? s.before : last, deciding: false }));
+      const same = !!last && !!next && stepOf(last) === stepOf(next);
+      shown.current = next;
+      waiting.current = null;
+      setState((s) => ({ shown: next, before: same ? s.before : last, deciding: false }));
     };
     if (!game?.decide_s || !last || stepOf(last) === stepOf(game)) return show(game);
+    const step = stepOf(game);
+    if (waiting.current?.step !== step) waiting.current = { step, until: Date.now() + game.decide_s * 1000 };
+    const wait = Math.max(0, waiting.current.until - Date.now());
     setState((s) => ({ ...s, deciding: true }));
-    const left = game.settle_left_s == null ? null : Math.max(0, game.settle_left_s - game.decide_s);
-    const timer = setTimeout(() => show({ ...game, settle_left_s: left }), game.decide_s * 1000);
+    // The summary's time runs during the wait too.
+    const timer = setTimeout(() => show(game.settle_left_s == null ? game : { ...game, settle_left_s: Math.max(0, game.settle_left_s - wait / 1000) }), wait);
     return () => clearTimeout(timer);
   }, [game]);
   return state;
@@ -196,8 +206,11 @@ function TwentyOne({ faces, missing, position, game: latest, read, failure, help
   const final = v.phase === 'over' && game?.settle_left_s == null;
   // The summary has the table to itself, as in the game, once the round's last cards have lain open.
   const settling = !laying && (v.phase === 'round' || (v.phase === 'over' && !final));
-  // The details must not cover a new phase or choice.
-  useEffect(() => setInfo(null), [v.phase, v.pending != null, final]);
+  // The details and the tutorial must not cover a new phase, a choice or the summary.
+  useEffect(() => {
+    setInfo(null);
+    setHelping(false);
+  }, [v.phase, v.pending != null, final, settling]);
   const count = game?.settle_count_s ?? null;
   const infoSide = info && v.sides?.[info.who];
   // Under an open dialog the table and the shop take no focus and no clicks.
@@ -219,7 +232,7 @@ function TwentyOne({ faces, missing, position, game: latest, read, failure, help
           busy={busy != null || stale} onLobby={() => void run('lobby', openTable)} onAgain={() => press('again')} />
       )}
       {shelf && v.sides && (
-        <ShopPanel shop={shelf} events={game?.events ?? []} round={v.round} maxHp={v.maxHp} sides={v.sides} faces={faces} seats={seats} busy={busy ?? (stale ? 'stale' : null)} onShop={shop} onLeave={() => setAsking(true)} onInfo={(who, tab) => setInfo({ who, tab })} onHelp={() => setHelping(true)} inert={covered} />
+        <ShopPanel shop={shelf} events={game?.events ?? []} round={v.round} maxHp={v.maxHp} sides={v.sides} faces={faces} seats={seats} busy={busy ?? (stale || deciding ? 'stale' : null)} onShop={shop} onLeave={() => setAsking(true)} onInfo={(who, tab) => setInfo({ who, tab })} onHelp={() => setHelping(true)} inert={covered} />
       )}
       {!final && <EffectReport game={game} faces={faces} held={v.pending != null} names={seats} />}
       {v.pending && user && (
@@ -227,7 +240,7 @@ function TwentyOne({ faces, missing, position, game: latest, read, failure, help
           pending={v.pending}
           deck={user.deck}
           faces={faces}
-          busy={busy != null || stale}
+          busy={busy != null || stale || deciding}
           onPick={(choice) => shop({ action: 'pick', choice }, 'pick')}
         />
       )}

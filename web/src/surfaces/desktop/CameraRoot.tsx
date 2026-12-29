@@ -43,8 +43,8 @@ export function CameraRoot() {
   const [guide, setGuide] = useState({ hover: false, focus: false });
   // The last input on the 角色大小 slider was a key or the wheel: they step by 1 % and do not snap.
   const keyed = useRef(false);
-  // Where the panel went once it had its size: the area changes under a drag of 角色大小, and a panel that followed it would move
-  // the slider away from the pointer.
+  // Where the panel went once it had its size, until it grows out of the page: the area changes under a drag of 角色大小, and a
+  // panel that followed it would move the slider away from the pointer.
   const placed = useRef<ReturnType<typeof panelBeside> | null>(null);
   const fail = (e: unknown) => setNote({ kind: 'err', text: t('camera.actionFailed', { reason: reasonText(e) }) });
   const act = (a: CameraAction) => {
@@ -80,10 +80,9 @@ export function CameraRoot() {
   const { area, editing, closeup, value, framing, standing } = state;
   const range = RANGE[framing];
   const page = { width: window.innerWidth, height: window.innerHeight };
-  const beside = () => panelBeside(area, page, { width: size.w, height: size.h });
-  const anchor = placed.current ?? beside();
-  if (size.w > 0 && !placed.current) placed.current = anchor;
-  const at = note?.kind === 'err' && (anchor.x + size.w > page.width || anchor.y + size.h > page.height) ? beside() : anchor;
+  const kept = placed.current;
+  const at = kept && kept.x + size.w <= page.width && kept.y + size.h <= page.height ? kept : panelBeside(area, page, { width: size.w, height: size.h });
+  if (size.w > 0) placed.current = at;
   const set = (v: Partial<CameraValue>) => {
     setNote(null);
     void camera.set(v).catch(fail);

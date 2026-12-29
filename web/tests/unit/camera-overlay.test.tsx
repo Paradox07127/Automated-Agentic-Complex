@@ -111,6 +111,20 @@ it('a typed size is kept in 50–200 and says when it took the limit, a typed he
   expect(calls.act).not.toHaveBeenCalled();
 });
 
+it('the panel moves back into the page when a note makes it taller than its place', () => {
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(260);
+  const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(300);
+  mount({ ...FULL, area: { x: 76, y: window.innerHeight - 200, width: 248, height: 200 } });
+  const bottom = () => parseFloat(screen.getByRole('region', { name: '调整全身' }).style.top) + height();
+  height.mockReturnValue(340);
+  const box = screen.getByRole('spinbutton', { name: '角色大小' });
+  act(() => box.focus());
+  fireEvent.change(box, { target: { value: '250' } });
+  fireEvent.keyDown(box, { key: 'Enter' });
+  expect(screen.getByRole('status')).toBeTruthy();
+  expect(bottom()).toBeLessThanOrEqual(window.innerHeight);
+});
+
 it('the panel stays where it is while the area over her grows under a drag of 角色大小', () => {
   let push: (s: CameraOverlayState) => void = () => {};
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(260);

@@ -99,8 +99,8 @@ export function LandlordTable({ game: g, busy, leaving, run, faces, names, heads
   const { t } = useTranslation('play');
   const [pick, select] = useState({ revision: -1, cards: [] as number[] });
   const chosen = pick.revision === g.revision ? pick.cards : [];
-  // Held down, the pointer gives every card it crosses what it gave the first one.
-  const drag = useRef(false);
+  // Held down, the pointer gives every card it crosses what it gave the first one; null for a press that began elsewhere.
+  const drag = useRef<boolean | null>(null);
   const mark = (id: number, on: boolean) => {
     if (on !== chosen.includes(id)) cue('choose');
     select(last => {
@@ -158,7 +158,8 @@ export function LandlordTable({ game: g, busy, leaving, run, faces, names, heads
       : bidding && g.deal > 1 && <Toast kind={null}>{t('ddz.redeal')}</Toast>}
     {plays.map(row => <Group key={`${row.seat}-${row.cards.join()}`} at={[[0, 300, -300][row.seat]!, 252]}>
       <Cards cards={row.cards} faces={faces} width={104} step={row.cards.length > 8 ? 26 : 40} /></Group>)}
-    {g.phase === 'trick' && g.history.filter(row => row.action === 'play').length <= 1 && <Banner tone="state" title={t('banner.start')}
+    {/* The bids leave `history`, the last three actions, once the game is under way. */}
+    {g.phase === 'trick' && g.history.some(row => row.action === 'call' || row.action === 'decline') && <Banner tone="state" title={t('banner.start')}
       sub={`${t('banner.landlord', { name: names[g.landlord!]! })} · ${t('banner.goal')}`} />}
     {bidding && g.history.length === 0 && <Banner tone="state" key={g.deal} late={g.deal === 1} title={t('ddz.call')} sub={t('banner.seize')} />}
     {bidding && g.deal === 1 && !g.history.length && <Intro seats={[2, 0, 1].map(i => ({ key: `${i}`, name: names[i]!, head: heads[i], first: g.turn === i }))} />}
@@ -190,8 +191,13 @@ export function LandlordTable({ game: g, busy, leaving, run, faces, names, heads
       {g.hand.map((id, i) => <li key={id} className={h.slot} data-fresh={faces && bidding || undefined}
         style={{ position: 'relative', left: 'auto', '--a': '0deg', '--n': i / 5 } as CSSProperties}>
         <button type="button" data-region aria-pressed={chosen.includes(id)} disabled={!mine || busy || bidding}
-          onPointerDown={e => { if (e.button === 0) { drag.current = !chosen.includes(id); mark(id, drag.current); } }}
-          onPointerEnter={e => { if (e.buttons === 1) mark(id, drag.current); }}
+          onPointerDown={e => {
+            if (e.button !== 0) return;
+            drag.current = !chosen.includes(id);
+            mark(id, drag.current);
+            window.addEventListener('pointerup', () => { drag.current = null; }, { once: true });
+          }}
+          onPointerEnter={e => { if (e.buttons === 1 && drag.current !== null) mark(id, drag.current); }}
           // A click from the keys has no pointer before it.
           onClick={e => { if (e.detail === 0) mark(id, !chosen.includes(id)); }}>
           <span className={h.flip}>

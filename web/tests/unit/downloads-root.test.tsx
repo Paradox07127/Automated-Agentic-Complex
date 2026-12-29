@@ -50,6 +50,8 @@ it('shows how far a download is and how fast, and cancels it', async () => {
   screen.getByText('20 MB / 200 MB');
   await push({ fraction: 0.2 });
   screen.getByText('40 MB / 200 MB');
+  await push({ fraction: 0 });
+  screen.getByText(/0 MB \/ 200 MB$/);
   await press('取消下载 动捕组件');
   expect(cancel).toHaveBeenCalledWith('service.mocap');
 });
@@ -64,4 +66,7 @@ it('offers what each end leaves to do: the restart, the page that downloads agai
   screen.getByText('未完成：磁盘空间不足');
   await press('查看');
   expect(open.mock.calls[0]![0]).toContain('/features?item=tts');
+  await push({ id: 'harness.pi', state: 'failed', reason: 'disk_space', why: 'job' });
+  await press('查看');
+  expect(open.mock.calls[1]![0]).toContain('/settings?group=about&item=comp_harness.pi');
 });

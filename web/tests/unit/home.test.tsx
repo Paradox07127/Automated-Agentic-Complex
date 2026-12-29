@@ -199,13 +199,14 @@ it('names the app in front and what she does within seconds of a change, and say
   vi.spyOn(app, 'onRuntime').mockImplementation((cb) => ((push = cb), cb(snap), () => {}));
   const real = agentd.request;
   let front = 'Figma', role: Partial<DesktopPresenceResponse['role']> = { body: { activity: 'accompany', mood: null, mood_why: null } };
-  vi.spyOn(agentd, 'request').mockImplementation(async (method, path, body) => {
+  const reading = async (method: Parameters<typeof real>[0], path: string, body?: unknown): Promise<never> => {
     const res = await real(method, path, body);
-    if (path === '/desktop/presence') return { ...res, body: { ...(res.body as DesktopPresenceResponse), role: { ...(res.body as DesktopPresenceResponse).role, ...role } } };
-    if (path !== '/diag/state') return res;
+    if (path === '/desktop/presence') return { ...res, body: { ...(res.body as DesktopPresenceResponse), role: { ...(res.body as DesktopPresenceResponse).role, ...role } } } as never;
+    if (path !== '/diag/state') return res as never;
     const state = res.body as DiagStateResponse;
-    return { ...res, body: { ...state, context: { ...state.context, window: { ...state.context.window!, app: front } }, body: { ...state.body, activity: 'think' } } };
-  });
+    return { ...res, body: { ...state, context: { ...state.context, window: { ...state.context.window!, app: front } }, body: { ...state.body, activity: 'think' } } } as never;
+  };
+  vi.spyOn(agentd, 'request').mockImplementation(reading);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
   mount();
   await act(() => vi.advanceTimersByTimeAsync(100));
@@ -215,6 +216,23 @@ it('names the app in front and what she does within seconds of a change, and say
   role = { state: 'running_tool', tool: 'web' };
   await act(() => vi.advanceTimersByTimeAsync(5_000));
   expect(card()).toContain('Blender│上网查资料中');
+  // Another character's activity is not hers, nor is the last one read hers once agentd stops answering.
+  const waiting: Array<(r: never) => void> = [];
+  vi.mocked(agentd.request).mockImplementation(async (method, path, body) => (path === '/desktop/presence' ? new Promise((r) => waiting.push(r)) : real(method, path, body)));
+  act(() => push({ ...snap, character: { ...snap.character, current: 'another' } }));
+  expect(card()).not.toContain('上网查资料中');
+  act(() => push(snap));
+  expect(card()).toContain('上网查资料中');
+  waiting.forEach((r) => r({ status: 0, body: null, error: { code: 'offline' } } as never));
+  await act(() => vi.advanceTimersByTimeAsync(100));
+  expect(card()).not.toContain('上网查资料中');
+  const asked = () => vi.mocked(agentd.request).mock.calls.filter(([, path]) => path === '/desktop/presence').length;
+  act(() => push({ ...snap, visibility: { hidden: true } }));
+  const before = asked();
+  await act(() => vi.advanceTimersByTimeAsync(11_000));
+  expect(asked()).toBe(before);
+  act(() => push(snap));
+  vi.mocked(agentd.request).mockImplementation(reading);
   role = { state: 'idle', body: { activity: null, mood: null, mood_why: null } };
   await act(() => vi.advanceTimersByTimeAsync(5_000));
   expect(card()).toContain('Blender');

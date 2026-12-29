@@ -26,12 +26,15 @@ export function EffectReport({ game, faces, held, names }: { game: WireGame | nu
   const [queue, setQueue] = useState<Report[]>([]);
   const seen = useRef('');
   const next = useRef(0);
+  /** When the round's summary ends and takes the reports with it; Infinity outside one. */
+  const ends = useRef(Infinity);
   useEffect(() => {
     if (!game) return;
     // A read of the same step brings the same events: they were reported already.
     const stamp = JSON.stringify([game.round, game.turn, game.phase, game.events]);
     if (stamp === seen.current) return;
     seen.current = stamp;
+    ends.current = game.settle_left_s == null ? Infinity : Date.now() + game.settle_left_s * 1000;
     const mine = game.events.filter((e) => REPORTED.has(e.type) && (e.side === 'user' || game.phase !== 'shop'));
     // The shop opening leaves what the round still had to tell behind.
     const stale = game.events.some((e) => e.type === 'shop_start');
@@ -42,7 +45,7 @@ export function EffectReport({ game, faces, held, names }: { game: WireGame | nu
   waiting.current = queue.length;
   useEffect(() => {
     if (!head) return;
-    const timer = setTimeout(() => setQueue((q) => q.slice(1)), Math.max(REPORT_MIN_MS, Math.min(REPORT_MS, QUEUE_MS / waiting.current)));
+    const timer = setTimeout(() => setQueue((q) => q.slice(1)), Math.max(REPORT_MIN_MS, Math.min(REPORT_MS, Math.min(QUEUE_MS, ends.current - Date.now()) / waiting.current)));
     return () => clearTimeout(timer);
   }, [head]);
   if (!head) return null;

@@ -1,5 +1,5 @@
 // The choice agentd waits for, laid out as the game's choice panels. Each answers with one `pick`.
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useOverlayFocus } from '../../../ui/Dialog';
 import type { CardFaces, CardSuit } from '../../../bridge';
@@ -56,14 +56,31 @@ function Key({ k, busy }: { k: KeySpec; busy: boolean }) {
   );
 }
 
-function Frame({ kind, title, line, busy, children, keys }: {
-  kind: string; title: string; line: string; busy: boolean; children: ReactNode; keys: KeySpec[];
-}) {
+interface FrameProps {
+  kind: string;
+  title: string;
+  line: string;
+  busy: boolean;
+  children: ReactNode;
+  keys: KeySpec[];
+}
+
+function Frame(p: FrameProps) {
+  const { t } = useTranslation('play');
+  const [folded, setFolded] = useState(false);
+  const unfold = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (folded) unfold.current!.focus({ preventScroll: true });
+  }, [folded]);
+  if (folded) return <button ref={unfold} type="button" className={styles.unfold} data-region onClick={() => setFolded(false)}>{t('pick.unfold')}</button>;
+  return <Panel {...p} onFold={() => setFolded(true)} />;
+}
+
+/** Apart from Frame, so that it lets the keyboard go while it is folded. */
+function Panel({ kind, title, line, busy, children, keys, onFold }: FrameProps & { onFold: () => void }) {
   const ref = useRef<HTMLElement>(null);
   const trap = useOverlayFocus(ref, undefined);
   const { t } = useTranslation('play');
-  const [folded, setFolded] = useState(false);
-  if (folded) return <button type="button" className={styles.unfold} data-region onClick={() => setFolded(false)}>{t('pick.unfold')}</button>;
   return (
     <div className={styles.scrim} data-region>
       <section ref={ref} onKeyDown={trap} className={styles.pop} role="dialog" aria-modal="true" aria-label={title} data-kind={kind}>
@@ -71,7 +88,7 @@ function Frame({ kind, title, line, busy, children, keys }: {
           <h2>{title}</h2>
           <p>{line}</p>
         </header>
-        <button type="button" className={styles.fold} onClick={() => setFolded(true)}>{t('pick.fold')}</button>
+        <button type="button" className={styles.fold} onClick={onFold}>{t('pick.fold')}</button>
         <div className={styles.body}>{children}</div>
         <footer className={styles.keys}>
           {keys
@@ -103,7 +120,8 @@ function PickCard({ offer, kind, faces, busy, onPick }: PendingProps & { offer: 
       <ol className={styles.cards} data-unwrapped={kind === 'pack' || undefined}>
         {offer.map((c, i) => (
           <li key={i} data-picked={at === i || undefined}>
-            <button type="button" aria-pressed={at === i} onClick={() => setAt(i)}>
+            {/* The cards of a pack are there, unseen, while it still opens. */}
+            <button type="button" aria-pressed={at === i} onClick={(e) => getComputedStyle(e.currentTarget.closest('ol')!).opacity !== '0' && setAt(i)}>
               <TableCard card={c} faces={faces} />
             </button>
           </li>

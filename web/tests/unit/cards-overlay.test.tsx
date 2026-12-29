@@ -94,6 +94,71 @@ describe('CardsRoot', () => {
     expect(screen.getByText('+2')).toBeTruthy();
   });
 
+  const later = (ms: number) => act(async () => new Promise((r) => setTimeout(r, ms)));
+
+  it('waits for the choices of a step once, whatever is read meanwhile, takes nothing until then, and keeps its time out of the summary', async () => {
+    const { answer, feed, posted } = await mount(game({ pending: { kind: 'peek', offer: [card(2), card(3), card(4)] } }));
+    await press('黑桃 2');
+    const round = (left: number) => game({ phase: 'round_over', legal_actions: [], round_winner: 'user', decide_s: 0.4, events: [{ type: 'stand', side: 'user' }], settle_shown_s: 6.9, settle_left_s: left });
+    const summary = () => screen.queryByRole('region', { name: '2轮点数小结' });
+    answer.table = round(7.4);
+    await feed();
+    await press('确认选择');
+    expect(posted()).toEqual([]);
+    await later(200);
+    answer.table = round(7.15);
+    await feed();
+    await later(220);
+    expect(screen.queryByRole('button', { name: '确认选择' }), 'the step shows 0.4 s after it came').toBeNull();
+    expect(summary()).toBeNull();
+    await later(170);
+    expect(summary(), 'and its summary 0.5 s after it came').not.toBeNull();
+  });
+
+  it('keeps the keys of a step off until the table it led to is there, when a newer read has taken the place of its answer', async () => {
+    const { feed, request } = await mount(game());
+    const late: Array<() => void> = [];
+    const reply = (table: WireGame) => () => new Promise((r) => late.push(() => r({ status: 200, body: { game: table } } as never)));
+    request.mockImplementationOnce(reply(game({ legal_actions: ['advance'] })) as never).mockImplementationOnce(reply(game({ legal_actions: ['advance'] })) as never);
+    await press('停牌');
+    await feed();
+    late[0]!();
+    await settle();
+    expect(screen.getByRole('button', { name: '抽牌' }).getAttribute('aria-disabled')).toBe('true');
+    late[1]!();
+    await settle();
+    expect(screen.queryByRole('button', { name: '抽牌' })).toBeNull();
+  });
+
+  it('closes the tutorial and the details once the summary comes', async () => {
+    const { answer, feed } = await mount(game());
+    await press('玩法说明');
+    const over: Partial<WireGame> = { phase: 'round_over', legal_actions: [], round_winner: 'user' };
+    answer.table = game({ ...over, settle_left_s: 7.1 });
+    await feed();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await press('祀的玩家信息');
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    await later(200);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('tells every report before the summary that ends the round goes', async () => {
+    vi.useFakeTimers();
+    try {
+      const bridge = createFakeBridge({ surface: 'stack', still: true });
+      vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }));
+      const events = [1, 2, 3, 4, 5].map((n) => ({ type: 'relic' as const, side: 'user' as const, relic: `R${n}`, effects: [{ type: 'gold', value: n }] }));
+      vi.spyOn(bridge.agentd, 'request').mockResolvedValue({ status: 200, body: { game: game({ phase: 'round_over', legal_actions: [], settle_left_s: 8.5, events: events as WireGame['events'] }) } } as never);
+      window.agenticComplex = bridge;
+      render(<CardsRoot />);
+      for (let ms = 0; ms < 8000; ms += 100) await act(() => vi.advanceTimersByTimeAsync(100));
+      expect(screen.getByRole('status', { name: '巫术祝福效果触发' }).textContent).toContain('+5');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("opens a side's deck from the count on it, and drags a selection across the hand", async () => {
     await mount(game());
     await press('祀的牌库，2 张');
@@ -105,6 +170,21 @@ describe('CardsRoot', () => {
     fireEvent.pointerEnter(cards()[1]!, { buttons: 1 });
     fireEvent.pointerEnter(cards()[2]!, { buttons: 1 });
     expect(cards().map((c) => c.getAttribute('aria-pressed'))).toEqual(['true', 'true', 'true']);
+    fireEvent.pointerUp(window);
+    fireEvent.pointerDown(cards()[0]!, { button: 0, buttons: 1 });
+    fireEvent.pointerUp(window);
+    // A press begun beside the hand.
+    fireEvent.pointerEnter(cards()[1]!, { buttons: 1 });
+    expect(cards().map((c) => c.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'true']);
+  });
+
+  it('names the start of a Dou Dizhu deal once, not again after two passes', async () => {
+    const row = (seat: number, action: 'call' | 'decline' | 'play' | 'pass') => ({ seat, action, cards: action === 'play' ? [4] : [] });
+    const { answer, feed } = await mount(trick({ history: [row(0, 'call'), row(1, 'decline'), row(2, 'decline')] }));
+    expect(screen.queryByText('对局开始')).not.toBeNull();
+    answer.table = trick({ revision: 12, lead: 0, target: [4], history: [row(0, 'play'), row(1, 'pass'), row(2, 'pass')] });
+    await feed();
+    expect(screen.queryByText('对局开始')).toBeNull();
   });
 
   it("shows a Dou Dizhu seat's side and its way to win from its plate", async () => {
@@ -120,8 +200,11 @@ describe('CardsRoot', () => {
     await mount(game({ pending, events: [{ type: 'relic', side: 'character', relic: 'R1', effects: [] }] }));
     await press('收起');
     expect(screen.queryByRole('dialog', { name: /选择卡牌/ })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '展开' }));
+    act(() => (document.activeElement as HTMLElement).blur());
+    expect(fireEvent.keyDown(document.body, { key: 'Tab' }), 'Tab is free').toBe(true);
     await press('展开');
-    expect(screen.getByRole('dialog', { name: /选择卡牌/ })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: /选择卡牌/ }).contains(document.activeElement)).toBe(true);
     cleanup();
     await mount(game({ events: [{ type: 'relic', side: 'character', relic: 'R1', effects: [] }] }));
     expect(screen.getByRole('status', { name: '巫术祝福效果触发' }).textContent).toContain('祀');

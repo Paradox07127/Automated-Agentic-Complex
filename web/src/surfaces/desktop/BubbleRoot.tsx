@@ -266,11 +266,15 @@ export function BubbleRoot() {
       if (speaking) void bridge.avatar.stopSpeech().catch(stopFailed);
     };
   };
+  const openId = useRef<string | undefined>(undefined);
+  openId.current = input.open?.id;
   const sent = (text: string, since: number, line?: SentLine) => {
     // The POST can finish after its topic was deleted while the panel was open.
     if (forgotten.current.slice(deleted.length).some((d) => deletedSend(line, d))) return;
     // Her answer shows in the chat page alone.
     if (performing || line?.quiet) {
+      // The talk is that of the input open now, which may be a later one.
+      if (openId.current && openId.current !== input.open?.id) return;
       input.close();
       return talk.clear();
     }
@@ -318,6 +322,10 @@ export function BubbleRoot() {
   });
   /** Her own line or thought put away unseen goes to agentd's 未读, which the status chip counts. */
   const putUnread = (item: UnreadItem) => post('/desktop/inbox/unread', item).then(() => void reported.current.add(item.id));
+  /** The same for a line that is not drawn: agentd is asked until it keeps it, or the line's conversation is deleted. */
+  const keepUnseen = (b: Bar, since = deleted.length) => void putUnread(itemOf(b)).catch(() => setTimeout(() => {
+    if (!forgotten.current.slice(since).some((d) => d.conversation === null || d.conversation === b.conversation)) keepUnseen(b, since);
+  }, lingerMs(b.text)));
   const unseen = (id: string) => !seen.current.has(id) && !reported.current.has(id)
     && state?.playback?.[voiceOf.current.get(id) ?? ''] !== 'ended';
   const docked = anchor.docked && SUBTITLE.includes(anchor.docked) ? anchor.docked : null;
@@ -330,7 +338,10 @@ export function BubbleRoot() {
   const hideCard = (id: string) => setPutAway((s) => new Set([...s, `card:${id}`]));
   const putCard = (id: string) => {
     hideCard(id);
-    void collapseCard(id).catch(logError);
+    void collapseCard(id).catch((e: unknown) => {
+      logError(e);
+      setPutAway((s) => new Set([...s].filter((key) => key !== `card:${id}`)));
+    });
   };
 
   const thinks = bar && isThought(bar) ? bar : null;
@@ -349,9 +360,13 @@ export function BubbleRoot() {
     [hint && `card:${hint.id}`, 7],
     [cards.fault && `card:${cards.fault.id}`, 8],
   ];
+  // A card that left the stack is forgotten: agentd and the shell may give its id to another.
+  const listed = ranked.map(([key]) => key);
+  if ([...putAway].some((key) => !listed.includes(key))) setPutAway(new Set([...putAway].filter((key) => listed.includes(key))));
+  // While she performs only the shell's answers to what the user does by voice show.
   // Docked, only her line draws (in the subtitle bar), so nothing else may take its place and stop its time.
   const queue = ranked
-    .filter((e): e is [string, number] => !performing && typeof e[0] === 'string' && !putAway.has(e[0]) && (!docked || (e[0].startsWith('line:') && !thinks)))
+    .filter((e): e is [string, number] => typeof e[0] === 'string' && (!performing || e[0] === 'card:voice-hint') && !putAway.has(e[0]) && (!docked || (e[0].startsWith('line:') && !thinks)))
     .sort((a, b) => a[1] - b[1]);
   const showing = useRef<Shown>({ pick: null, waited: new Map() });
   showing.current = pickShown(queue, showing.current.pick, showing.current.waited);
@@ -541,10 +556,11 @@ export function BubbleRoot() {
   }, [collapsed, awayKey]);
 
   // With `quiet`, a finished line of hers leaves at once; one of her own goes unread.
-  const quietLine = quiet && !typing && (bar?.phase === 'linger' || (performing && bar?.phase === 'error')) ? bar : null;
+  // A dance hides it from the open input too.
+  const quietLine = quiet && (!typing || performing) && (bar?.phase === 'linger' || (performing && bar?.phase === 'error')) ? bar : null;
   useEffect(() => {
     if (!quietLine) return;
-    if (quietLine.phase !== 'error' && asksFeedback(quietLine.reason)) void putUnread(itemOf(quietLine)).catch(logError);
+    if (quietLine.phase !== 'error' && asksFeedback(quietLine.reason) && unseen(quietLine.id)) keepUnseen(quietLine);
     dispatch({ type: 'close', id: quietLine.id });
   }, [quietLine?.id, dispatch]);
 

@@ -52,10 +52,12 @@ const untilChange = (lines: LyricLine[], t: number) => {
 
 /** The lines of a dance's lyrics that are sung now, the latest at the foot, with the words so far filled where the lyrics have their times. The clock goes on between the reports. */
 export function Lyrics({ lines, ...clock }: LyricsClock & { lines: LyricLine[] }) {
-  const [now, setNow] = useState(0);
-  useLyricsClock(clock, (t) => (setNow(t), untilChange(lines, t)), [lines]);
+  // `told`: `now` is of this dance; false until its clock has told one, while `now` is still of the dance before.
+  const [{ now, told }, setNow] = useState({ now: 0, told: false });
+  if (told && !clock.at) setNow({ now, told: false });
+  useLyricsClock(clock, (t) => (setNow({ now: t, told: true }), untilChange(lines, t)), [lines]);
 
-  const shown = clock.at ? linesAt(lines, now) : [], starts = shown.map((l) => l.from).join();
+  const shown = clock.at && told ? linesAt(lines, now) : [], starts = shown.map((l) => l.from).join();
   const [turn, setTurn] = useState<{ starts: string; shown: LyricLine[]; before: LyricLine[] }>({ starts: '', shown: [], before: [] });
   if (starts !== turn.starts) setTurn({ starts, shown, before: turn.shown });
   const calm = fxCalm();

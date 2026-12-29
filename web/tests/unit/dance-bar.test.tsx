@@ -53,6 +53,17 @@ it('shows as a dance begins, near the pointer and while paused, and hides otherw
   expect(on()).toBe(true);
 });
 
+it('hides after a press on it that was let go outside the window', async () => {
+  await run(3100);
+  await push({ near: true });
+  fireEvent.pointerDown(screen.getByRole('slider', { name: '播放进度' }), { buttons: 1 });
+  await push({});
+  await act(async () => void fireEvent.pointerMove(window, { buttons: 1 }));
+  expect(on()).toBe(true);
+  await act(async () => void fireEvent.pointerMove(window, { buttons: 0 }));
+  expect(on()).toBe(false);
+});
+
 it('stays while a control of it is held or the slider is open, which closes a moment after the pointer left it or at a press elsewhere', async () => {
   await push({ near: true });
   await run(3100);
@@ -108,6 +119,18 @@ it('shows each line of the lyrics when it is sung, between the reports and at th
   expect([line(), sung()]).toEqual([['あい', 'love'], [100, 50]]);
   await plays(true, { tS: 4.7, shiftS: 1.5 });
   expect(line()).toEqual(['つぎ']);
+});
+
+it('follows a small shift of the music at once, and shows nothing of a second of the song before', async () => {
+  await push({ lyrics: LYRICS });
+  await plays(false, { tS: 4.2 });
+  expect(sung()[0]).toBe(50);
+  await plays(false, { tS: 4.2, shiftS: -0.05 });
+  expect(sung()[0]).toBe(38);
+  // The next song, which has a line at the second the last one ended at.
+  await push({ id: 'mmd_b', lyrics: { offsetS: 0, lines: [{ from: 4, to: 9, rows: [{ text: 'wrong' }] }] } });
+  await plays(false, { id: 'mmd_b', tS: 0 });
+  expect(document.querySelector('[data-lyrics]')!.textContent).not.toContain('wrong');
 });
 
 it('keeps a line that is still sung over the next one that is already there', async () => {
@@ -174,9 +197,9 @@ it('moves the level by the arrow keys and says when it is off; near the top of t
   expect(slider()!.closest('[data-side]')!.getAttribute('data-side')).toBe('below');
 });
 
-const drawn = vi.hoisted(() => ({ made: [] as { subContent: string; fonts: Uint8Array[] }[], at: [] as number[], gone: 0 }));
+const drawn = vi.hoisted(() => ({ made: [] as { subContent: string; fonts: Uint8Array[] }[], at: [] as number[], gone: 0, fails: false }));
 vi.mock('jassub', () => ({ default: class {
-  ready = Promise.resolve();
+  ready = drawn.fails ? Promise.reject(new Error('unreadable')) : Promise.resolve();
   constructor(options: { subContent: string; fonts: Uint8Array[] }) { drawn.made.push(options); }
   manualRender({ mediaTime }: { mediaTime: number }) { drawn.at.push(mediaTime); return Promise.resolve(); }
   destroy() { drawn.gone += 1; return Promise.resolve(); }
@@ -184,11 +207,12 @@ vi.mock('jassub', () => ({ default: class {
 
 it('draws an effect file with its fonts at the second that is heard, each frame while she dances, and lets it go with the dance', async () => {
   const asked: string[] = [];
+  // The chunk with the drawer, which loads in real time.
+  await import('../../src/features/character/EffectLyrics');
   vi.stubGlobal('fetch', async (address: string) => (asked.push(address), new Response(address.endsWith('.ass') ? 'PlayResX: 1920\nPlayResY: 1080' : 'font')));
   const words = () => ({ script: 'a.ass', fonts: ['b.ttf'], offsetS: 1 });
-  await push({ lyrics: words() });
   await plays(true, { tS: 4 });
-  // The chunk with the drawer loads in real time.
+  await push({ lyrics: words() });
   await vi.waitFor(async () => { await run(20); expect(drawn.at.length).toBeGreaterThan(0); });
   expect(asked.slice(0, 2)).toEqual(['/dance-lyrics/a.ass', '/dance-lyrics/b.ttf']);
   expect([drawn.made.length, drawn.made[0]!.subContent, drawn.made[0]!.fonts.length]).toEqual([1, 'PlayResX: 1920\nPlayResY: 1080', 2]);
@@ -202,5 +226,27 @@ it('draws an effect file with its fonts at the second that is heard, each frame 
   expect(drawn.made.length, 'a push of the bar makes nothing again').toBe(1);
   await push({ lyrics: null });
   expect(drawn.gone).toBe(1);
+  vi.unstubAllGlobals();
+});
+
+it('draws an effect file without a font that is not there, and lets the drawer go at once when the file is not there or it cannot read it', async () => {
+  const told = vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.stubGlobal('fetch', async (address: string) => new Response('x', { status: address.includes('gone') ? 404 : 200 }));
+  Object.assign(drawn, { made: [], at: [], gone: 0 });
+  await push({ lyrics: { script: 'a.ass', fonts: ['gone.ttf'], offsetS: 0 } });
+  await plays(false, { tS: 1 });
+  await vi.waitFor(async () => { await run(20); expect(drawn.at.length).toBeGreaterThan(0); });
+  expect([drawn.made.length, drawn.made[0]!.fonts.length, told.mock.calls.length]).toEqual([1, 1, 1]);
+  await push({ lyrics: null });
+  Object.assign(drawn, { made: [], at: [], gone: 0 });
+  told.mockClear();
+  await push({ lyrics: { script: 'gone.ass', fonts: [], offsetS: 0 } });
+  await vi.waitFor(async () => { await run(20); expect(told).toHaveBeenCalledTimes(1); });
+  expect([drawn.made.length, drawn.at]).toEqual([0, []]);
+  drawn.fails = true;
+  await push({ lyrics: { script: 'b.ass', fonts: [], offsetS: 0 } });
+  await vi.waitFor(async () => { await run(20); expect(told).toHaveBeenCalledTimes(2); });
+  expect([drawn.gone, document.querySelector('canvas'), drawn.at]).toEqual([1, null, []]);
+  drawn.fails = false;
   vi.unstubAllGlobals();
 });

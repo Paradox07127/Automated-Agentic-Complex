@@ -968,9 +968,55 @@ describe('while she dances', () => {
     none();
   });
 
+  it('puts in the unread only what the user has not seen, holds a line back from the open input too, and asks agentd until it keeps it', async () => {
+    vi.useFakeTimers();
+    const answers: AgentdResponse<unknown>[] = [{ status: 0, body: null, error: { code: 'offline' } }];
+    const h = mount({ 'POST /desktop/inbox/unread': async () => answers.shift() ?? { status: 200, body: {} } });
+    const posted = () => h.posted('/desktop/inbox/unread').map((item) => (item as { id: string }).id);
+    await h.push.state(state());
+    await h.push.line('d1', '要不要我整理一下？', { final: true, reason: OWN });
+    await act(async () => void fireEvent.mouseEnter(talk('bubble')!));
+    await act(async () => void fireEvent.mouseLeave(talk('bubble')!));
+    await h.push.state(state({ performing: true }));
+    expect(posted()).toEqual([]);
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
+    await h.push.line('d2', '要不要歇一下？', { final: true, reason: OWN });
+    expect(posted()).toEqual(['d2']);
+    await h.push.state(state());
+    expect(said('要不要歇一下？')).toBeNull();
+    await run(8000);
+    expect(posted()).toEqual(['d2', 'd2']);
+    await run(20_000);
+    expect(posted()).toEqual(['d2', 'd2']);
+  });
+
+  it('a late answer to a closed input leaves the talk of the one open now', async () => {
+    const h = mount();
+    let answered = (_: SayResult) => {};
+    vi.spyOn(h.bridge.desktop, 'say').mockReturnValueOnce(new Promise((resolve) => { answered = resolve; }));
+    const open = () => h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
+    await h.push.state(state({ performing: true }));
+    await open();
+    await send('几点了');
+    await act(async () => pressKey(box(), 'Escape'));
+    await h.push.state(state());
+    await open();
+    await h.push.line('c1', '早。', { final: true });
+    await h.push.line('c2', '构建过了。', { final: true });
+    expect(said('早。')).not.toBeNull();
+    await act(async () => answered({ ok: true, line: 'l1', quiet: true }));
+    expect(said('早。')).not.toBeNull();
+  });
+
   it('answers what the user does at her', async () => {
     const h = mount();
     await h.push.state(state({ performing: true }));
+    const voice = (id: string, title: string): Card => ({ id, kind: 'notice', variant: 'voice', at: 1, phase: 'mic_denied', title });
+    await h.push.cards(voice('voice-base', '要下载语音模型'));
+    none();
+    await h.push.cards(voice('voice-hint', '没有麦克风权限'));
+    expect(said('没有麦克风权限')).not.toBeNull();
+    await h.push.cards();
     await h.push.command({ kind: 'notice', text: '按住 ⌘ 拖动转角度' });
     expect(screen.queryByText('按住 ⌘ 拖动转角度')).not.toBeNull();
   });
@@ -1053,6 +1099,21 @@ describe('the shell\'s own notices', () => {
     await click('关闭');
     await run(1000);
     expect(shown()).toBe('');
+  });
+
+  it('put away comes back when that failed, and a new one of the same id shows', async () => {
+    const h = mount();
+    const brief: Card = { id: 'brief-1', kind: 'notice', variant: 'brief', at: 1, title: '早报' };
+    const collapse = vi.spyOn(h.bridge.stack, 'collapse').mockRejectedValueOnce({ code: 'failed' }).mockResolvedValue();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await h.push.cards(brief);
+    await click('关闭');
+    expect([collapse.mock.calls.length, said('早报') !== null]).toEqual([1, true]);
+    await click('关闭');
+    expect(said('早报')).toBeNull();
+    await h.push.cards();
+    await h.push.cards(brief);
+    expect(said('早报')).not.toBeNull();
   });
 
   it.each([['voice-base', 1, 0], ['voice-hint', 0, 1]])('%s is downloaded only once the user says so', async (id, agentd, shell) => {

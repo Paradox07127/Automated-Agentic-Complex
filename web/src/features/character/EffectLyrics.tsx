@@ -10,7 +10,14 @@ const OWN = 'harmonyos sans sc';
 /** The pictures a second: a fast display would have it draw several times as many. */
 const FPS = 60;
 
-const bytes = async (address: string) => new Uint8Array(await (await fetch(address)).arrayBuffer());
+const bytes = async (address: string) => {
+  const answer = await fetch(address);
+  if (!answer.ok) throw new Error(`${address}: ${answer.status}`);
+  return new Uint8Array(await answer.arrayBuffer());
+};
+
+/** A font that is not there: another one stands in for it. */
+const unread = (e: unknown) => (console.error('effect lyrics', e), null);
 
 /** The shape of the picture a script is made for; null where it does not say, which fits any. */
 const shapeOf = (script: string) => {
@@ -31,22 +38,27 @@ export default function EffectLyrics({ script, fonts, ...clock }: LyricsClock & 
     let by: JASSUB | undefined, gone = false;
     const make = async () => {
       // It does not draw again once a font has come, so they are all there first.
-      const [words, ...faces] = await Promise.all([...files.split('\n'), plain].map(bytes));
+      const [words, ...faces] = await Promise.all([...files.split('\n'), plain].map((file, i) => (i === 0 ? bytes(file) : bytes(file).catch(unread))));
       if (gone) return;
-      const text = new TextDecoder().decode(words), shape = shapeOf(text);
+      const text = new TextDecoder().decode(words!), shape = shapeOf(text);
       if (shape) Object.assign(canvas.style, { aspectRatio: shape, width: `min(100cqw, ${shape} * 100cqh)`, height: 'auto' });
       box.current!.append(canvas);
-      by = new JASSUB({ canvas, subContent: text, fonts: faces, availableFonts: {}, defaultFont: OWN, queryFonts: false });
+      by = new JASSUB({ canvas, subContent: text, fonts: faces.filter((face) => face !== null), availableFonts: {}, defaultFont: OWN, queryFonts: false });
       await by.ready;
       if (!gone) setDrawn({ by, canvas });
     };
-    make().catch((e: unknown) => console.error('effect lyrics', e));
-    return () => {
+    const end = () => {
       gone = true;
       setDrawn(null);
       canvas.remove();
-      void by?.destroy();
+      // It rejects as `ready` did, which make() has told.
+      void by?.destroy().catch(() => {});
     };
+    make().catch((e: unknown) => {
+      console.error('effect lyrics', e);
+      end();
+    });
+    return end;
   }, [files]);
   useLyricsClock(clock, (t) => {
     if (drawn === null) return Infinity;

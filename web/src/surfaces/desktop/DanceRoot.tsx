@@ -39,8 +39,9 @@ export function DanceRoot() {
   }, [id]);
   useEffect(() => {
     if (!held) return;
-    const drop = () => setHeld(false);
-    const ends = ['pointerup', 'pointercancel'] as const;
+    // Let go outside the window, it is told by the pointer that comes back without a button.
+    const drop = (e: PointerEvent) => (e.type !== 'pointermove' || e.buttons === 0) && setHeld(false);
+    const ends = ['pointerup', 'pointercancel', 'pointermove'] as const;
     ends.forEach((type) => window.addEventListener(type, drop));
     return () => ends.forEach((type) => window.removeEventListener(type, drop));
   }, [held]);
@@ -49,11 +50,11 @@ export function DanceRoot() {
   const last = useRef<ActionProgress | null>(null);
   if (progress !== null) last.current = progress;
   const shown = progress ?? last.current;
-  const at = useMemo(() => progress && progress.id === id ? { t: progress.tS + progress.shiftS, paused: progress.paused } : null, [progress, id]);
+  const at = useMemo(() => progress && progress.id === id ? { t: progress.tS, paused: progress.paused } : null, [progress, id]);
   const on = state !== null && shown !== null && (state.near || fresh || held || level || shown.paused || note !== null);
   return (
     <div ref={ref} className={panel.cover} data-theme="dark">
-      {state?.lyrics && <DanceLyrics className={styles.lyrics} words={state.lyrics} offsetS={state.lyrics.offsetS} rate={progress?.rate ?? 1} at={at} />}
+      {state?.lyrics && <DanceLyrics className={styles.lyrics} words={state.lyrics} offsetS={state.lyrics.offsetS + (progress?.shiftS ?? 0)} rate={progress?.rate ?? 1} at={at} />}
       {state?.bar && shown && (
         <section className={styles.bar} data-region={on || undefined} data-on={on || undefined} onPointerDown={() => setHeld(true)} aria-label={t('dance.title')}>
           <b className={styles.name} title={state.title}>
