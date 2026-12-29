@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { getBridge, type SayReplyTo, type SayRequest, type SayResult } from '../../../bridge';
-import { reasonOrOff } from '../reason';
 import { useAttachment, type Attachment } from '../cmd/input/selection';
 
 /** One unfolding of 快速输入; `id` identifies it, so each open starts its box afresh. */
@@ -33,7 +32,6 @@ export function useQuickInput() {
   const attachment = useAttachment();
   const [dropped, setDropped] = useState<Attachment | null>(null);
   const [open, setOpen] = useState<OpenInput | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const active = useRef<string | null>(null);
   /** A card's field has the panel's key, with no input. */
   const lent = useRef(false);
@@ -44,12 +42,10 @@ export function useQuickInput() {
         if (c.kind === 'closeInput' && c.inputId === active.current) {
           active.current = null;
           setOpen(null);
-          setError(null);
         }
         if (c.kind !== 'open' || c.mode !== 'input' || active.current === c.inputId) return;
         active.current = c.inputId;
         lent.current = false;
-        setError(null);
         setOpen({ id: c.inputId, prefill: c.prefill });
       }),
     [],
@@ -67,7 +63,6 @@ export function useQuickInput() {
       if (lent.current) getBridge().window.releaseKey();
       lent.current = false;
     },
-    error,
     attachment: attachment === dropped ? null : attachment,
     drop: () => setDropped(attachment),
     /** Unfolds it here at once and asks native for the key; the next line sent answers `replyTo`, whose words are `quote`. */
@@ -75,20 +70,14 @@ export function useQuickInput() {
       const id = crypto.randomUUID();
       active.current = id;
       lent.current = false;
-      setError(null);
       setDropped(attachment);
       setOpen({ id, ...o });
-      try {
-        getBridge().window.takeKey(id);
-      } catch (failure) {
-        setError(reasonOrOff(failure));
-      }
+      getBridge().window.takeKey(id);
     },
     close: () => {
       if (!open || active.current !== open.id) return;
       active.current = null;
       getBridge().window.releaseKey(open.id);
-      setError(null);
       setOpen(null);
     },
   };

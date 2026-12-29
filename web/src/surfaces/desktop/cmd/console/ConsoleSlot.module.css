@@ -29,14 +29,8 @@
 }
 
 .ttl {
-  display: flex;
   flex: 1;
-  flex-direction: column;
-  gap: 3px;
   min-width: 0;
-}
-
-.ttl b {
   font: var(--ef-fw-semibold) 16px / 1 var(--ef-font-ui);
   letter-spacing: 0.03em;
 }
@@ -82,12 +76,7 @@
   white-space: nowrap;
 }
 
-/* Desktop panels draw text at full opacity; the shared row and card fade their second line with opacity. */
-.status b {
-  opacity: 1;
-  color: var(--ef-text-2);
-}
-
+/* Desktop panels draw text at full opacity; the shared card fades its line with opacity. */
 .body [data-stub='CharCard'] span[title] {
   opacity: 1;
 }

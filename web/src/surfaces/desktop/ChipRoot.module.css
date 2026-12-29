@@ -1,8 +1,7 @@
 /* The fixed-size chip panel: transparent, clicks pass through all but the marks. Her face, what she does, the primary marks and the state
    marks stack in a 34 px column at the panel's centre, aligned to her side; capsules and the tips run away from her. */
 .root {
-  /* The bubble's fill, its alpha 气泡透明度 (ChipRoot's --bubble-a), and its soft top light: the marks' plates and the tips. */
-  --chip-fill: rgb(from var(--ef-hud-bubble) r g b / var(--bubble-a, 0.9));
+  /* The tips' soft top light, as the bubble's. */
   --chip-light: linear-gradient(color-mix(in srgb, #fff 6%, transparent), transparent 40%);
   position: relative;
   overflow: hidden;
@@ -12,14 +11,13 @@
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .root,
   .root .col {
     --chip-fill: var(--ef-hud-solid);
   }
 }
 
-/* Dark in both themes: the fill is read again here, under the column's data-theme. */
 .col {
+  /* The tips' fill: the bubble's, its alpha 气泡透明度 (ChipRoot's --bubble-a), read under the column's dark data-theme. */
   --chip-fill: rgb(from var(--ef-hud-bubble) r g b / var(--bubble-a, 0.9));
   position: absolute;
   /* The shell's chip insets (fallbackInsets): 4 above the column, the rest of CHIP_PANEL's 12 below it. */

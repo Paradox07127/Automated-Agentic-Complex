@@ -259,6 +259,6 @@
   border-bottom-color: #222;
   background:
     repeating-conic-gradient(color-mix(in srgb, #000 9%, transparent) 0 25%, transparent 0 50%) 0 0 / calc(24 * var(--t)) calc(24 * var(--t)),
-    var(--ef-g-card-green, #98de65);
+    #98de65;
   color: #222;
 }

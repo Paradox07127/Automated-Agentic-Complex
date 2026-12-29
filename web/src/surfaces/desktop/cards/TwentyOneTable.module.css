@@ -106,7 +106,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.gold > img,
 .gold > span:first-child {
   font-size: calc(36 * var(--t));
 }
@@ -158,11 +157,7 @@
   filter: grayscale(1) brightness(0.75);
 }
 
-.centre {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-}
+.centre { composes: centre from './parts.module.css'; }
 
 .head {
   --av: calc(92 * var(--t));
@@ -522,11 +517,7 @@
   --br: var(--ef-g-card-blue);
 }
 
-.bubble[data-state='ready'] {
-  --br: var(--ef-g-card-teal);
-}
-
-.bubble[data-state='decided'] {
+.bubble:is([data-state='ready'], [data-state='decided']) {
   --br: var(--ef-g-card-teal);
 }
 

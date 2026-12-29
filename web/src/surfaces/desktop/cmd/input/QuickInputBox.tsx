@@ -112,7 +112,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
     </span>
   );
   return (
-    <div className={styles.box} role="dialog" aria-label={t('shared.quickInput')} data-err={err ? err.reason : undefined} data-kind={p.kind} data-region="">
+    <div className={styles.box} role="dialog" aria-label={t('shared.quickInput')} data-kind={p.kind} data-region="">
       {p.attachment}
       {p.menu && <div className={styles.menu}>{p.menu.node}</div>}
       <div className={styles.row}>

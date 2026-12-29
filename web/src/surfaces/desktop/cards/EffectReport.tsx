@@ -57,9 +57,7 @@ export function EffectReport({ game, faces, held, names }: { game: WireGame | nu
       <span className={styles.reportIcon}>
         <ItemIcon entry={icon} kind={kind} />
       </span>
-      <div className={styles.reportHead}>
-        <b>{head.side === 'user' ? '' : `${names[head.side]?.name} · `}{title}</b>
-      </div>
+      <b className={styles.reportHead}>{head.side === 'user' ? '' : `${names[head.side]?.name} · `}{title}</b>
       <ul className={styles.effects}>
         {lines.map((line, i) => (
           <li key={i}>

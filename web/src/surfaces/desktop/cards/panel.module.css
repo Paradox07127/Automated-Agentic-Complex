@@ -36,6 +36,19 @@
   opacity: 1;
 }
 
+/* ⊗: the game's round close, a white ring with its cross. */
+.roundClose {
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: url('/game-ui/kit/close_btn_bg.png') center / 100% 100% no-repeat;
+}
+
+.roundClose:hover {
+  filter: brightness(1.15);
+}
+
 /* A key's colours: the red that gives up or ends, the dark block beside the yellow one. [type] outweighs the panel's own key rule. */
 .quit button[type] {
   background: color-mix(in srgb, var(--ef-danger-vivid) 55%, var(--ef-hud-shade));

@@ -32,9 +32,7 @@ export function InfoPanel({ side, seat, maxHp, faces, initialTab = 'relics', onC
     <div className={styles.scrim} data-region onClick={(e) => (e.target === e.currentTarget || e.target === ref.current) && onClose()}>
       <section ref={ref} onKeyDown={trap} className={styles.info} role="dialog" aria-modal="true" aria-label={t('info.label', { name: seat.name })}>
         <p className={styles.heading}>{t('info.title')}</p>
-        <span className={styles.close}>
-          <button type="button" aria-label={t('info.close')} onClick={onClose} />
-        </span>
+        <button type="button" className={styles.close} aria-label={t('info.close')} onClick={onClose} />
         <aside className={styles.side}>
           <header className={styles.card}>
             {seat.theme && <span className={styles.theme} style={{ backgroundImage: `url("${seat.theme}")` }} aria-hidden="true" />}
@@ -44,7 +42,7 @@ export function InfoPanel({ side, seat, maxHp, faces, initialTab = 'relics', onC
           </header>
           <div className={styles.block}>
             <dl>
-              <div data-cell="hp">
+              <div>
                 <dt>{t('info.hp')}</dt>
                 <dd>
                   <b>{side.hp}</b>/{maxHp}
@@ -53,21 +51,21 @@ export function InfoPanel({ side, seat, maxHp, faces, initialTab = 'relics', onC
                   <Carrots max={maxHp} cell={(i) => (i < side.hp ? 'on' : 'off')} />
                 </dd>
               </div>
-              <div data-cell="gold">
+              <div>
                 <dt>{t('info.gold')}</dt>
                 <dd>
                   <b>{side.gold}</b>
                   <Coin />
                 </dd>
               </div>
-              <div data-cell="points">
+              <div>
                 <dt>{t('info.points')}</dt>
                 <dd className={styles.ring} style={{ '--ring': `${Math.min(1, side.points / side.cap) * 360}deg` } as CSSProperties}>
                   <b>{side.points}</b>
                   <small>{t('cap', { n: side.cap })}</small>
                 </dd>
               </div>
-              <div data-cell="extra">
+              <div>
                 <dt>{t('info.extra')}</dt>
                 <dd>
                   <b>+{side.extra}</b>

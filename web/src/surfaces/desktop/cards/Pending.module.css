@@ -332,10 +332,6 @@
   transition: transform var(--ef-dur-g-select) var(--ef-ease-g-enter);
 }
 
-.suits button > i {
-  font-size: calc(var(--u) * 56);
-}
-
 .suits button small {
   color: var(--ef-paper-text-2);
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 14));

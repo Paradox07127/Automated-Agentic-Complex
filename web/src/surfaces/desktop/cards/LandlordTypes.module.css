@@ -47,20 +47,12 @@
 }
 
 .close {
+  composes: roundClose from './panel.module.css';
   position: absolute;
   top: calc(14.5 * var(--u));
   right: calc(50 * var(--u));
   width: max(32px, calc(78 * var(--u)));
-  aspect-ratio: 1;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: url('/game-ui/kit/close_btn_bg.png') center / 100% 100% no-repeat;
   transition: transform var(--ef-dur-g-btn) var(--ef-ease-g-enter);
-}
-
-.close:hover {
-  filter: brightness(1.15);
 }
 
 .close:active {

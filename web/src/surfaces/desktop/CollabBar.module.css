@@ -217,14 +217,8 @@
   border: 2px solid transparent;
   border-top-color: var(--ef-accent-press);
   border-radius: 50%;
-  animation: turn 1s linear infinite;
+  animation: var(--spin) 1s linear infinite;
   pointer-events: none;
-}
-
-@keyframes turn {
-  to {
-    rotate: 1turn;
-  }
 }
 
 .wave {

@@ -497,8 +497,7 @@
   z-index: 1;
 }
 
-/* Sold, or no relic slot left: the card goes grey. */
-.good[data-state='sold'] > button:first-child,
+/* No relic slot left: the card goes grey. */
 .good[data-state='full'] > button:first-child {
   filter: grayscale(1) brightness(0.55);
 }

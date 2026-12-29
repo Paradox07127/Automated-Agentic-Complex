@@ -178,11 +178,6 @@
   background: linear-gradient(90deg, var(--ef-g-card-pink), color-mix(in srgb, var(--ef-g-card-pink) 30%, transparent) 30%, transparent 60%);
 }
 
-.row[data-state='bust'] .points,
-.row[data-state='bustOut'] .points {
-  color: var(--ef-hud-ink);
-}
-
 /* The points count from the hand's to the settled ones while the extra points' bubble shows. */
 .points[data-extra] .from {
   animation: countOut 1ms linear both;
@@ -298,6 +293,7 @@
 }
 
 .carrots {
+  composes: carrots from './panel.module.css';
   display: flex;
   align-self: center;
   margin-right: calc(var(--u) * 6);
@@ -306,16 +302,10 @@
   background: color-mix(in srgb, var(--ef-hud-shade) 45%, transparent);
 }
 
-.carrots i {
+/* .hp outweighs the shared size, whichever stylesheet loads last. */
+.hp .carrots i {
   width: calc(var(--u) * 17);
   height: calc(var(--u) * 21);
-  background: var(--icon_info_04_1) center / 200% no-repeat;
-  opacity: 0.8;
-}
-
-.carrots i[data-cell='on'] {
-  background-image: var(--icon_info_04);
-  opacity: 1;
 }
 
 /* A carrot this round took: it goes from whole to spent. */

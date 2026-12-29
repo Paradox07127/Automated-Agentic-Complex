@@ -1,4 +1,4 @@
-/* 巫术祝福效果触发：在左上角从左滑入，大图标、名字、包里的副标题，下面一行一个效果（小图标加数值），左边一道青边。尺寸按
+/* 巫术祝福效果触发：在左上角从左滑入，大图标、名字，下面一行一个效果（小图标加数值），左边一道青边。尺寸按
    1280×720 画，--u 随窗口等比缩放。 */
 .report {
   composes: panel slide from './panel.module.css';
@@ -32,12 +32,6 @@
 
 .reportHead {
   grid-area: head;
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--u) * 2);
-}
-
-.reportHead b {
   font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 17)) / 1.3 var(--ef-font-sans);
   overflow-wrap: anywhere;
 }

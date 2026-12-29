@@ -435,7 +435,7 @@ export function BubbleRoot() {
   const leavingTalk = useRef(false);
   const talking = typing || resting || current != null || heard.length > 0 || leavingTalk.current;
   const windowed = typing
-    ? rows.length > 0 || input.error != null
+    ? rows.length > 0
     : resting || (current != null && (held.current || lately >= 2 || over === current || herRows.some((r) => r.bar.id === current && isLong(r.bar.text))));
   held.current = windowed || (held.current && talking);
   useEffect(() => {
@@ -628,7 +628,6 @@ export function BubbleRoot() {
       {alert(actionError)}
       {stopNote}
       {!ask && !cards.drop && decideLine}
-      {alert(input.error)}
     </>
   );
   if (cards.drop) {

@@ -211,9 +211,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
           />
         ) : (
           <>
-            <span className={styles.ttl}>
-              <b>Agentic Complex</b>
-            </span>
+            <b className={styles.ttl}>Agentic Complex</b>
             <CloseKey box={{ width: 26, height: 26 }} icon="settings" label={t('common:nav.settings')} onClick={() => go({ page: 'settings' })} />
             <CloseKey box={{ width: 26, height: 26 }} icon="power" danger label={t('common:actions.quitAgenticComplex')} onClick={() => { setChoosing(false); setAsking(true); }} />
             <CloseKey box={{ width: 26, height: 26 }} label={t('console.closeMenu')} onClick={close} />

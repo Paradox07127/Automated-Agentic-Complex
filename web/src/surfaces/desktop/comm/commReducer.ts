@@ -4,12 +4,12 @@ import i18next from '../../../i18n';
 import { canRetry, nextOf } from '../../../domain/replyFailure';
 import type { NavTarget } from '../../../shell/nav';
 
-/** `reason` of a proactive, tap or thought `line` (proactive.py `line_reason`, rituals_glue.py `greet_day`, `tap`, `_proactive_publish`). */
+/** `reason` of a proactive, tap or thought `line` (rituals_glue.py `greet_day`, `tap`, `_proactive_publish`). */
 interface LineReason {
   code: string;
 }
 
-/** One `/feed` `line` event, as agentd's daemon/turns.py `_line` publishes it; the end of a cleared line (lifecycle.py
+/** One `/feed` `line` event, as agentd's daemon/line.py `_tell` publishes it; the end of a cleared line (lifecycle.py
  *  `LINE_END`) lacks `error`, `reason` and `speak`. */
 interface LineEvent {
   line_id: string;
@@ -23,7 +23,7 @@ interface LineEvent {
    * `character` otherwise. */
   lane: 'agent' | 'side' | 'character';
   reason?: LineReason | null;
-  /** agentd voices the line (turns.py `speak`: a voice, the character's voice profile, not muted). */
+  /** agentd voices the line (line.py `_aloud`: a voice, the character's voice profile, not muted). */
   speak?: boolean;
   /** Only written into its conversation: the moment is not for it (do not disturb, a meeting, she is hidden, a dance as the user sent it). */
   quiet?: boolean;

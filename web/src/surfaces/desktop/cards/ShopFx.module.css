@@ -10,7 +10,7 @@
   height: calc(var(--u) * 40);
   padding: 0 calc(var(--u) * 10) calc(var(--u) * 6);
   border-radius: calc(var(--u) * 8);
-  background: var(--ef-g-yellow, #fff100) var(--bubble) center / 100% 100% no-repeat;
+  background: var(--ef-g-yellow) var(--bubble) center / 100% 100% no-repeat;
   background-blend-mode: multiply;
   color: var(--ef-paper-text);
   font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 22)) / 1 var(--ef-font-num);

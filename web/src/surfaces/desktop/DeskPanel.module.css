@@ -1,4 +1,4 @@
-/* What the desktop's 拍照, 调整全身 / 调整半身 and grant overlays share. */
+/* The dark frame, rows and cover that the desktop's overlays and small cards share. */
 
 /* An overlay's page over the whole screen; only its parts with data-region take the pointer. */
 .cover {
