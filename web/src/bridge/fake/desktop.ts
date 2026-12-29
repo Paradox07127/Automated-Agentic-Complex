@@ -165,6 +165,7 @@ export function createFakeDesktop(
         heard('明天下午三点开会');
         return '';
       },
+      drop: async (_, opens) => opens,
       notice: () => {},
       // `quickInput` sends 快速输入's opening to the subscribed pages, with the drop scope its `arg` names first, as native does.
       action: async (name, arg) => {

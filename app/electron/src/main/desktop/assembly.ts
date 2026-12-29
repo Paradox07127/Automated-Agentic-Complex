@@ -73,6 +73,8 @@ export interface DesktopOptions {
   present(token: string, side: 'left' | 'right', phase: 'open' | 'close'): boolean;
   playSound(): void;
   openMain(route: string): void;
+  /** Files let go on the bubble; false when some were left because her engine `opens` none. */
+  drop(paths: string[], opens: boolean): boolean;
   guard: WebGuardPorts;
   unread(): { count: number; text: string } | null;
   dockChanged(): void;
@@ -869,6 +871,13 @@ export class DesktopAssembly {
         if (typeof message !== 'string') throw new BridgeFailure('invalid_args', 'a message');
         this.o.log(`ui: ${message}`);
         return null;
+      }],
+      ['desktop.drop', ([paths, opens]) => {
+        if (!Array.isArray(paths) || !paths.every((p) => typeof p === 'string') || typeof opens !== 'boolean') throw new BridgeFailure('invalid_args', 'dropped files');
+        // A picture dragged out of a web page has no path.
+        const files = paths.filter((p) => p !== '');
+        if (files.length === 0) throw new BridgeFailure('failed', i18n.t('appMain:drop.noFile'));
+        return this.o.drop(files, opens);
       }],
       ['desktop.notice', ([text, receipt]) => {
         if (typeof text !== 'string' || text.trim() === '' || [...text].length > 200) throw new BridgeFailure('invalid_args', 'a line of at most 200 characters');

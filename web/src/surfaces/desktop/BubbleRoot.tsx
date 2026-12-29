@@ -5,6 +5,7 @@ import { AgentdCallError, get, post, seg } from '../../bridge/agentd';
 import type { CharacterRuntimeResponse, TurnCancelResponse } from '../../bridge/agentd-routes.generated';
 import { collapseCard } from '../../bridge/stackWatch';
 import { completeReminder } from '../../data/reminders';
+import { opensFiles } from '../../data/runtime';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { versionOf, type CardAction } from '../../domain';
 import { canRetry } from '../../domain/replyFailure';
@@ -14,6 +15,7 @@ import { unmasked } from '../../i18n/unmask';
 import { navRoute, type NavTarget } from '../../shell/nav';
 import { useMedia } from '../../shell/pageHooks';
 import { usePlugins } from '../../shell/plugins';
+import { offReason } from '../../shell/switches';
 import { type Drafts } from '../../features/approval';
 import { Btn } from '../../ui/Btn';
 import type { IconName } from '../../ui/Icon';
@@ -33,6 +35,7 @@ import { CARD_W, useCardWidth } from './bubble/useCardWidth';
 import { useCollapse } from './bubble/useCollapse';
 import { useHover } from './bubble/useHover';
 import { useQuickInput, type SentLine } from './bubble/useQuickInput';
+import { useSelected } from './bubble/useSelected';
 import { useHold, useSpeech } from './bubble/useSpeech';
 import { useStackActions } from './bubble/useStackActions';
 import { deletedSend, rowId, saidBar, useTalkLog, type Heard, type HerRow } from './bubble/useTalkLog';
@@ -136,10 +139,10 @@ interface Say {
   wide?: boolean;
 }
 
-/** `stack.html#/bubble`, beside her head: one line, thought or system event at a time by rank, which an approval or a question of hers takes
- *  the place of. The open input holds all back but those two, which show under it. */
+/** `stack.html#/bubble`, beside her head: one line, thought or system event at a time by rank, which an approval, a question of hers or a
+ *  drop takes the place of. The open input holds all back but those three, which show under it. */
 export function BubbleRoot() {
-  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
+  const { t } = useTranslation(['surfaces', 'common', 'plugins', 'chat']);
   const still = useDeskPage();
 
   const anchor = useAnchor(placeOf);
@@ -168,7 +171,10 @@ export function BubbleRoot() {
   const [stopped, setStopped] = useBrief<string>(NOTICE_MS);
   const [feedbackError, setFeedbackError] = useState<{ id: string; reason: string } | null>(null);
   const [actionError, setActionError] = useBrief<string>(NOTICE_MS);
-  const { ref: hoverRef, hovered, handlers } = useHover<HTMLDivElement>();
+  const { ref: hoverRef, hovered: pointed, handlers } = useHover<HTMLDivElement>();
+  // Words being selected keep the window as the pointer on it does, wherever the pointer went.
+  const selected = useSelected(input.lend, input.takeBack);
+  const hovered = pointed || selected;
   const subHover = useHover<HTMLDivElement>();
   // agentd's `speak` already leaves out a character without a voice profile and 静音.
   const voiceOn = state?.tts !== 'off' && state?.tts !== 'unreachable';
@@ -208,6 +214,14 @@ export function BubbleRoot() {
   // card that asked, the drop card, the talk or the subtitle bar, whichever shows, for NOTICE_MS.
   const [decideNote, setDecideNote] = useBrief<{ text: string; danger: boolean }>(NOTICE_MS);
   const { act } = useStackActions({ toast: setDecideNote });
+  /** Files let go on the talk go where a drop on her does; of those left because her engine opens none it says so as the chat's does. */
+  const takeFiles = (files: File[]) => {
+    const refused = (reason: string, danger: boolean) => setDecideNote({ text: t('chat:composer.noAttach', { reason }), danger });
+    void getBridge().desktop.drop(files, !state || opensFiles(state.plugins.includes('personal_agent'), engine)).then(
+      (taken) => taken || refused(offReason('personal_agent'), false),
+      (e: unknown) => refused(reasonOrOff(e), true),
+    );
+  };
 
   // 去处理 from the status mark unfolds the card ✕ put away, until the next one is folded.
   const [unfolded, setUnfolded] = useState(false);
@@ -431,6 +445,10 @@ export function BubbleRoot() {
     const kept = new Set(talk.rows().map(rowId));
     for (const ids of [seen, reported, voiceOf, stops]) for (const id of ids.current.keys()) if (!kept.has(id)) ids.current.delete(id);
   }, [talking, talk]);
+  // Gone, the window gives back the keyboard it had for selected words, unless a card's field has it now.
+  useEffect(() => {
+    if (!windowed && !(document.activeElement instanceof HTMLTextAreaElement)) input.takeBack();
+  }, [windowed]);
 
   /** A result, failure or notice of the stack in the strip, until ✕ or its time puts it away. */
   const event = (id: string, text: string, ms: number | undefined, strip: Say['strip'], one?: ReactNode): Say => ({ text, ms, strip, one, onClose: () => putCard(id) });
@@ -609,15 +627,15 @@ export function BubbleRoot() {
       {replyTo && voteFailed(replyTo.id)}
       {alert(actionError)}
       {stopNote}
-      {!ask && decideLine}
+      {!ask && !cards.drop && decideLine}
       {alert(input.error)}
     </>
   );
-  if (!typing && cards.drop) {
-    // The user's own drop of a moment ago comes before an approval waiting on them; it has the approval's room.
+  if (cards.drop) {
+    // The user's own drop of a moment ago comes before an approval waiting on them; it has the approval's room and its place under the open input.
     const { offer, act: dropAct, close: closeDrop } = cards.drop;
     asked = (
-      <DropCard key={offer.card.id} kind={offer.kind} items={offer.card.items} truncated={offer.card.truncated} acts={offer.acts} tail={tail === 'top' ? null : tail}
+      <DropCard key={offer.card.id} kind={offer.kind} items={offer.card.items} truncated={offer.card.truncated} acts={offer.acts} tail={typing || tail === 'top' ? null : tail}
         busy={offer.busy} waiting={offer.waiting} note={offer.note ?? decideNote?.text ?? null} onAct={dropAct} onClose={closeDrop} />
     );
   } else if (ask) {
@@ -679,8 +697,9 @@ export function BubbleRoot() {
         vote={vote}
         onStop={saysNow ? stop : null}
         onClose={windowed || typing || (said && say.onClose) ? closeTalk : null}
+        onFiles={takeFiles}
         input={input.open && (
-          <BubbleInput open={input.open} inWindow={windowed} state={state} engine={engine} attachment={input.attachment} onDrop={input.drop} onClose={closeInput} onNote={(text) => setDecideNote({ text, danger: false })} onEnd={() => {
+          <BubbleInput open={input.open} inWindow={windowed} state={state} attachment={input.attachment} onDrop={input.drop} onClose={closeInput} onEnd={() => {
             stop?.();
             input.close();
             putRows(herRows);
@@ -746,9 +765,9 @@ export function BubbleRoot() {
         <div ref={hoverRef} {...handlers} className={leaving ? styles.leaving : shown.card && shown.asked ? styles.both : undefined} inert={leaving} aria-hidden={leaving || undefined}>
           {leaving && <StripOut root={hoverRef} leaveMs={LEAVE_MS} />}
           {shown.card}
-          {/* Beside the input an approval's press leaves the keyboard there. */}
+          {/* Beside the input a press on an approval or a drop's card leaves the keyboard there. */}
           {shown.asked && (
-            <div style={{ '--card-max': `${shown.askH}px` } as CSSProperties} onMouseDown={(e) => typing && ask && ask.kind === 'approval' && e.preventDefault()}>
+            <div style={{ '--card-max': `${shown.askH}px` } as CSSProperties} onMouseDown={(e) => typing && (cards.drop || ask?.kind === 'approval') && e.preventDefault()}>
               {shown.asked}
             </div>
           )}

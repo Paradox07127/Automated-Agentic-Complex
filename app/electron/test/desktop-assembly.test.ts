@@ -108,6 +108,10 @@ function setup(o: { mouseDowns?: DesktopOptions['mouseDowns']; request?: AgentdA
     },
     playSound() {},
     openMain: (route) => calls.push(`openMain ${route}`),
+    drop: (paths, opens) => {
+      calls.push(`drop ${paths.join()} ${opens}`);
+      return opens;
+    },
     log: () => {},
   });
   const heard = new Map<number, unknown[]>();
@@ -376,6 +380,16 @@ test('a card\'s field gets the keyboard and gives it back without 快速输入 o
   assert.deepEqual([h.calls, h.desktop.quickInputOpen, h.desktop.holdsWalks], [['focus /bubble'], false, false]);
   await h.call('/bubble', 'window.releaseKey', []);
   assert.deepEqual(h.calls.slice(1), ['hide /bubble', 'show /bubble']);
+  h.done();
+});
+
+test('files dropped on the bubble reach the shell by path; a drop with none on this computer is refused', async () => {
+  const h = setup();
+  h.desktop.start();
+  h.desktop.notice('开始');
+  assert.equal(await h.call('/bubble', 'desktop.drop', [['/a/a.pdf', ''], false]), false);
+  assert.deepEqual(h.calls.filter((c) => c.startsWith('drop')), ['drop /a/a.pdf false']);
+  assert.throws(() => h.call('/bubble', 'desktop.drop', [[''], true]), { code: 'failed' });
   h.done();
 });
 

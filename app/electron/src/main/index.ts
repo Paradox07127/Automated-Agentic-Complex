@@ -1732,6 +1732,7 @@ function startDesktop(): void {
     },
     playSound: () => playAlert(() => shell.beep()),
     openMain: openMainAt,
+    drop: (paths, opens) => drops.files(paths, opens),
     present: (token, side, phase) => hostLink.sendPresent(token, side, phase) ?? false,
     guard: webGuard,
     unread: () => inbox.unread(),

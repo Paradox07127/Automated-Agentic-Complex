@@ -1060,7 +1060,7 @@ over('a file dropped on her imports every motion in it as one change, and the no
   f.tool = (_script, args) => (args[0] === 'inspect' ? done({ kind: 'motion', takes }) : args.includes('--take=1') ? refused('{"reason": "too_long", "detail": ""}\n') : done({ ok: true, action: { id: 'm' } }));
   const said: string[] = [];
   const drops = new DropHandover({ desktop: () => ({ notice: (text: string) => said.push(text) }) as never, dance: () => false, importMotion: (files) => importMotion(f.ctx, async () => files) });
-  drops.drop({ items: [{ kind: 'file', path: '/moves.vrma' }], x: 0, y: 0, truncated: false });
+  drops.drop({ items: [{ kind: 'file', path: '/moves.vrma' }], truncated: false });
   assert.ok(await until(2, () => said.length === 1));
   assert.deepEqual(f.ran('import').map((a) => a.filter((x) => x.startsWith('--take') || x === '--same-change')), [['--take=0'], ['--take=1', '--same-change'], ['--take=2', '--same-change']]);
   assert.match(said[0]!, /2.*moves · Wave/);

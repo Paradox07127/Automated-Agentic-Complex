@@ -35,6 +35,24 @@ test('a line longer than the bubble holds opens the window and fills it between 
   expect(await talk.getByRole('log').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
+test('her words in the talk window are selected by a drag over them, its title and keys are not', async ({ page }) => {
+  await open(page, { demo: 'passage' });
+  const talk = page.locator('[data-talk="window"]');
+  await expect(talk).toBeVisible();
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
+  const said = talk.locator('[data-who="her"] [role="status"] > div').first();
+  expect(await said.evaluate((el) => getComputedStyle(el).userSelect)).toBe('text');
+  const b = (await said.boundingBox())!;
+  await page.mouse.move(b.x + 2, b.y + 6);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 90, b.y + 6, { steps: 4 });
+  await page.mouse.up();
+  const words = await page.evaluate(() => getSelection()!.toString());
+  expect(words.length).toBeGreaterThan(2);
+  expect(await said.textContent()).toContain(words);
+  for (const el of [talk.locator('[data-drag]'), talk.getByRole('button').first()]) expect(await el.evaluate((e) => getComputedStyle(e).userSelect)).toBe('none');
+});
+
 test('a question card shows its keys and a long option whole', async ({ page }) => {
   await open(page, { demo: 'question', plugins: 'all' });
   const option = page.locator('[data-stub="RadioPill"]').last();

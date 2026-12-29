@@ -30,7 +30,7 @@ test('drop: a package, a model or an archive opens the character page\'s import 
     const opened: string[] = [];
     const drops = new DropHandover({ desktop: () => desktop, importMotion: async () => ({ ok: true, actions: [{}], failed: [] }),
       dance: opsDance(h.ctx, (route) => opened.push(route)) });
-    const drop = (...paths: string[]) => drops.drop({ items: paths.map((path) => ({ kind: 'file', path })), x: 0, y: 0, truncated: false });
+    const drop = (...paths: string[]) => drops.drop({ items: paths.map((path) => ({ kind: 'file', path })), truncated: false });
     for (const name of ['a.acchar', 'a.VRM', 'a.pmx', 'a.zip', 'a.glb', 'a.gltf', 'a.fbx']) drop(`/m/${name}`);
     drop('/m/her.pmx', '/m/dance.vmd', '/m/notes.md');
     await settle(20);
@@ -48,6 +48,28 @@ test('drop: a package, a model or an archive opens the character page\'s import 
   } finally {
     h.done();
   }
+});
+
+test('files let go on the talk window become the card a drop on her does, 16 at most', () => {
+  const desktop = fakeDesktop();
+  const drops = new DropHandover({ desktop: () => desktop, importMotion: async () => ({}), dance: () => false });
+  const paths = Array.from({ length: 17 }, (_, i) => `/a/${i}.pdf`);
+  assert.equal(drops.files(paths.slice(0, 1), true), true);
+  drops.files(paths, true);
+  const cards = desktop.calls.map((c) => c.match(/\/a\/\d+\.pdf/g)!);
+  assert.deepEqual(cards, [['/a/0.pdf'], paths.slice(0, 16)]);
+  assert.deepEqual(desktop.calls.map((c) => c.match(/truncated=\w+/)![0]), ['truncated=false', 'truncated=true']);
+  assert.equal([...drops.dropped.values()].length, 17);
+});
+
+test('where her engine opens no files, the talk window still takes what is imported and leaves the rest', () => {
+  const desktop = fakeDesktop(), imported: string[][] = [];
+  const drops = new DropHandover({ desktop: () => desktop, importMotion: async ({ source }) => { imported.push([source]); return { ok: false, reason: 'cancelled' }; },
+    dance: (paths) => { imported.push(paths); return true; } });
+  for (const name of ['/m/her.vrm', '/m/a.acchar', '/m/dance.vmd', '/m/wave.vrma']) assert.equal(drops.files([name], false), true, name);
+  assert.equal(drops.files(['/m/her.pmx', '/m/notes.md'], false), false);
+  assert.deepEqual(imported, [['/m/her.vrm'], ['/m/a.acchar'], ['/m/dance.vmd'], ['/m/wave.vrma'], ['/m/her.pmx']]);
+  assert.deepEqual(desktop.calls, []);
 });
 
 /** An OpsContext with a fake library and link, enough for `character.import`. */

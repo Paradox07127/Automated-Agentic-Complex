@@ -199,6 +199,9 @@ export interface DesktopOps {
    * 快速输入 in the bubble; its optional `arg`, `{"scopeId", "files"}` as JSON, opens it with that drop scope.
    */
   action(name: DesktopActionName, arg?: string): Promise<void>;
+  /** Files dropped on the page, handed over as a drop on her. Where her engine `opens` no files, only a character, dance or motion is taken:
+   *  false when others were left. Rejects when none of them is on this computer. */
+  drop(files: File[], opens: boolean): Promise<boolean>;
   /** One line, at most 200 characters, that her bubble shows for a few seconds as a `notice` command. A failure (no `receipt`)
    *  while she is hidden or an app is full screen goes to a system notification instead. */
   notice(text: string, receipt?: boolean): void;

@@ -442,6 +442,40 @@ describe('a drop on her', () => {
     expect(h.posted('/agent/scopes')).toHaveLength(times);
   });
 
+  it('on the talk window goes to the shell as one on her does, wherever in it, and its card shows under the open input', async () => {
+    const h = mount({ 'POST /agent/scopes': scope([]) });
+    await agentOn(h);
+    const dropped = vi.spyOn(h.bridge.desktop, 'drop').mockResolvedValue(true);
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
+    await send('你好');
+    const file = new File(['x'], 'a.pdf'), dataTransfer = { types: ['Files'], files: [file] };
+    for (const at of [win()!.querySelector('[data-drag]')!, screen.getByRole('log'), box()]) {
+      expect(fireEvent.dragOver(at, { dataTransfer })).toBe(false);
+      await act(async () => void fireEvent.drop(at, { dataTransfer }));
+    }
+    expect(dropped.mock.calls).toEqual([[[file], true], [[file], true], [[file], true]]);
+    await h.push.cards(drop(PDF));
+    within(card()!).getByRole('button', { name: '读取文件' });
+    expect(box()).not.toBeNull();
+  });
+
+  it('on the talk window says so where her engine opens no files and the shell left some, and why when it takes none of them', async () => {
+    const h = mount({ 'GET /character/runtime': { status: 200, body: { mended_at: 0, routes: { chat: { backend: 'pi' } } } } });
+    await h.push.state(state());
+    const dropped = vi.spyOn(h.bridge.desktop, 'drop').mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+      .mockRejectedValue(Object.assign(new Error('failed'), { code: 'failed', detail: '这不是本机文件' }));
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
+    const letGo = () => act(async () => void fireEvent.drop(talk('capsule')!, { dataTransfer: { types: ['Files'], files: [new File(['x'], 'a.pdf')] } }));
+    await letGo();
+    expect(dropped.mock.lastCall![1]).toBe(false);
+    expect(screen.queryByText(/^无法附带文件/)).toBeNull();
+    await letGo();
+    screen.getByText(/^无法附带文件/);
+    await agentOn(h);
+    await letGo();
+    expect(screen.getByRole('alert').textContent).toBe('无法附带文件。这不是本机文件');
+  });
+
   it('that did not go out keeps its card and says why', async () => {
     const h = mount({ 'POST /agent/scopes': scope([]) });
     await agentOn(h);
@@ -544,6 +578,40 @@ describe('what the user writes', () => {
     await click('语音输入');
     await run(31_000);
     expect(talk('capsule')).not.toBeNull();
+  });
+});
+
+describe('her words selected in the talk window', () => {
+  const select = (on: boolean) => act(async () => {
+    const s = getSelection()!;
+    if (on) s.selectAllChildren(win()!.querySelector('[data-who="her"] [data-selectable]')!);
+    else s.removeAllRanges();
+    fireEvent(document, new Event('selectionchange'));
+    fireEvent.pointerUp(document.body);
+  });
+
+  it('keep it open and have the keyboard until they are copied; it goes in its time once they are not selected', async () => {
+    vi.useFakeTimers();
+    const h = mount();
+    const taken = vi.spyOn(h.bridge.window, 'takeKey'), released = vi.spyOn(h.bridge.window, 'releaseKey');
+    await h.push.lines(['a', '第一句。'], ['b', '第二句。']);
+    await select(true);
+    expect(taken.mock.calls).toEqual([[]]);
+    await run(60_000);
+    expect(win()).not.toBeNull();
+    expect(released).not.toHaveBeenCalled();
+    fireEvent.copy(document.body);
+    expect(released.mock.calls).toEqual([[]]);
+    // Native took the keyboard back.
+    fireEvent.blur(window);
+    expect(getSelection()!.isCollapsed).toBe(true);
+    await select(false);
+    await run(60_000);
+    expect(win()).toBeNull();
+    await h.push.lines(['c', '第三句。'], ['d', '第四句。']);
+    await select(true);
+    await click('关闭', win()!);
+    expect(released).toHaveBeenCalledTimes(2);
   });
 });
 

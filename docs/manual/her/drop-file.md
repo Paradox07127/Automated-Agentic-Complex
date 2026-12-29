@@ -8,7 +8,7 @@ related: quick-input, dispatch-tasks, import-pack, filters
 
 想让她看一个文件、一段文字或一个网页，拖到她身上松手就行。
 
-1. 把东西拖到她的身体上，松手。
+1. 把东西拖到她的身体上，松手。文件和文件夹也可以拖到她的[对话窗](bubble.md)上。
 2. 旁边出现「拖给她」卡片，选一个。
 
 | 拖什么 | 可以选 |
@@ -20,7 +20,7 @@ related: quick-input, dispatch-tasks, import-pack, filters
 > [!WARNING]
 > 只有「问她…」会打开输入框，让你先写一句再发。其他几个点了就发出去。不想发，点右上角的 ✕。
 
-「读取网页」要先[允许她联网](app:settings/kernel/webAccess)。AI 引擎选的是 Pi 时，读取、分析和「读取网页」还要先打开[派发任务与定时任务](app:features/plugins.personal_agent)，它默认关着；没打开时，文件和链接只有「问她…」，文字仍有「翻译」和「解释」。几种东西一起拖，会直接打开输入框。
+「读取网页」要先[允许她联网](app:settings/kernel/webAccess)。AI 引擎选的是 Pi 时，读取、分析和「读取网页」还要先打开[派发任务与定时任务](app:features/plugins.personal_agent)，它默认关着；没打开时，文件和链接只有「问她…」，文字仍有「翻译」和「解释」；这时文件拖到对话窗上，窗里会写明无法附带，角色、舞蹈和动作文件照样导入。几种东西一起拖，会直接打开输入框。
 
 ## 能读哪些文件
 

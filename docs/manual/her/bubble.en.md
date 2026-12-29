@@ -52,6 +52,8 @@ One short line shows in the small bubble. When her text does not fit there, or s
 
 To go on, click **Reply** or press {key:hk_quick}: an input box takes the button's place. Press Esc and the button comes back; the panel closes by itself a few seconds later. Click **End** and it closes at once; this also stops what she is saying, and the next chat panel starts empty.
 
+You can select what she said and copy it with ⌘C (Ctrl+C on Windows); while words are selected the panel does not close by itself. A file dropped on the panel does the same as one [dropped on her](drop-file.en.md).
+
 Click ✕ to close it at once. While the input box is open and you are not typing or speaking, the mouse is not over it and she has finished answering, it closes by itself after 30 seconds. Closing it loses nothing: the whole conversation is on the [Chat](app:chat) page.
 
 ## The Mood Bubble

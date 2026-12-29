@@ -8,6 +8,9 @@ import { handDroppedDance, handDroppedImport } from '../ops/character.ts';
 import type { OpsContext } from '../ops/context.ts';
 import type { DropEvent } from '../renderer/link.ts';
 
+/** Items a drop on her holds at most (`HC_DROP_MAX_ITEMS`). */
+const MAX_ITEMS = 16;
+
 interface DropDesktop { addDrop(items: HandedItem[], truncated: boolean): void; notice(text: string, receipt?: boolean): void }
 
 type DroppedMotion = Pick<DropSplit, 'bgm'> & { source: string };
@@ -29,12 +32,20 @@ export class DropHandover {
     this.o = o;
   }
 
-  drop(e: DropEvent): void {
+  /** Files let go on the talk window; `opens` is whether her engine opens files. */
+  files(paths: string[], opens: boolean): boolean {
+    return this.drop({ items: paths.slice(0, MAX_ITEMS).map((path) => ({ kind: 'file', path })), truncated: paths.length > MAX_ITEMS }, opens);
+  }
+
+  /** False when it left items that are for her to read, without `opens`. */
+  drop(e: Pick<DropEvent, 'items' | 'truncated'>, opens = true): boolean {
     const split = splitMotion(dropEventItems(e.items));
     if (split.character.length > 0) this.o.dance(split.character);
     if (split.dance.length > 0 && !this.o.dance(split.dance)) this.o.desktop()?.notice(i18n.t('appMain:shared.danceOff'));
     if (split.source !== null) void this.importMotion({ source: split.source, bgm: split.bgm });
-    if (split.rest.length > 0) this.add(split.rest, e.truncated);
+    if (split.rest.length === 0) return true;
+    if (opens) this.add(split.rest, e.truncated);
+    return opens;
   }
 
   private add(items: DropItem[], truncated: boolean): void {

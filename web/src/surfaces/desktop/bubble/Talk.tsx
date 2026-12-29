@@ -66,6 +66,8 @@ export interface TalkProps {
   vote: ActsProps['vote'];
   onStop: (() => void) | null;
   onClose: (() => void) | null;
+  /** Files let go anywhere on it. */
+  onFiles: (files: File[]) => void;
   /** The input row, in place of 回复 and the votes. */
   input: ReactNode;
   timer: CollapseTimer | null;
@@ -109,7 +111,7 @@ function Line({ row, size, first, live, name, head, children }: { row: TalkRow; 
   return (
     <div ref={ref} className={styles.row} data-who={row.kind} data-first={first || undefined} data-live={live || undefined} data-g="cell">
       {win && first && (her ? <CommFace head={head} name={name} /> : <CommFace />)}
-      <div className={styles.say} data-say="" data-g="cellBody">
+      <div className={styles.say} data-say="" data-selectable={win && her ? '' : undefined} data-g="cellBody">
         {!her && <span className={bubble.sr}>{t('bubble.you')}</span>}
         {children}
       </div>
@@ -232,6 +234,12 @@ export function Talk(p: TalkProps) {
       onFocus={() => setFocused(true)}
       onBlur={(e) => setFocused(e.currentTarget.contains(e.relatedTarget))}
       onChange={() => restart.current()}
+      onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
+      onDrop={(e) => {
+        if (e.dataTransfer.files.length === 0) return;
+        e.preventDefault();
+        p.onFiles([...e.dataTransfer.files]);
+      }}
     >
       {d && (
         <svg className={styles.shape} aria-hidden="true">

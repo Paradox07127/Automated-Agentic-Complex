@@ -128,6 +128,7 @@
     }
   },
   "drop": {
+    "noFile": "Only files on this computer can be dropped here; save a picture from a web page first",
     "motionImported": "Motion imported: {{title}}",
     "motionsImported_one": "{{count}} motion imported",
     "motionsImported_other": "{{count}} motions imported",

@@ -128,6 +128,7 @@
     }
   },
   "drop": {
+    "noFile": "只能接收这台电脑上的文件；网页里的图片请先存下来",
     "motionImported": "已导入动作：{{title}}",
     "motionsImported_other": "已导入 {{count}} 个动作",
     "someFailed": "{{done}}；没有导入：{{names}}",

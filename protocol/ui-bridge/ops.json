@@ -174,6 +174,7 @@
     "desktop.say": {"on": ["stack"]},
     "desktop.dictate": {"on": ["main", "stack"]},
     "desktop.action": {"on": ["main", "stack"]},
+    "desktop.drop": {"on": ["stack"]},
     "desktop.notice": {"on": ["stack"], "kind": "sync"},
     "onboarding.finish": {"on": ["onboarding"]},
     "feed.unsubscribe": {"on": ["main", "stack"], "kind": "internal"},
