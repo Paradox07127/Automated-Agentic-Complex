@@ -489,6 +489,14 @@ class MoodTalkTest(IntegrationFixture):
                 self.settled()
                 self.assertEqual(self.habits(), habits)
 
+    def test_a_message_her_model_never_answered_leaves_her_as_she_was(self):
+        def script(session, prompt, options):
+            yield {"type": "result", "success": False, "subtype": "error"}
+        self.script = script
+        self.server.say(Message("在吗"))
+        self.settled()
+        self.assertEqual(self.habits(), {})
+
     def test_a_chat_that_leaves_no_trace_moves_her_and_is_not_told_of(self):
         self.replies("[felt:praise|1]谢谢。")
         self.assertEqual(self.server.say(Message("你真好", remember=False))[0], 202)

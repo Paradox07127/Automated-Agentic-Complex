@@ -109,6 +109,23 @@ class SignalsTest(unittest.TestCase):
         self.ticks(30)
         self.assertEqual(len(self.posts), 2, self.posts)
 
+    def test_what_waited_for_the_end_of_the_game_is_no_news_long_after_it(self):
+        for away, told in ((False, []), (True, ['check_failed'])):  # away: it waits for the return as ever
+            with self.subTest(away=away):
+                self.setUp()
+                self.gate.at_table = lambda: True
+                self.failed()
+                self.ticks(1000)
+                self.gate.at_table, self.gate.dnd = lambda: False, True
+                self.away(away)
+                self.ticks(int(HOLD) + 5)
+                self.gate.dnd = False
+                self.away(False)
+                if away:
+                    self.thoughts.back(HOLD + 7)
+                self.ticks(5)
+                self.assertEqual(self.reasons(), told)
+
     def test_after_a_dozen_finished_turns_an_approval_that_waits_is_still_told(self):
         for n in range(12):
             self.hook('UserPromptSubmit', str(n))

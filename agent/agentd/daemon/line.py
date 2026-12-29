@@ -198,7 +198,7 @@ class Line(threading.Event):
         daemon, trace = self.daemon, self.trace
         window, since = image_later or (None, None)
         if not self.stale():
-            if self.written is None and motion_service_available(daemon):
+            if self.written is None and motion_service_available(daemon) and not daemon.spatial.dancing() and not daemon.spatial.at_table():
                 daemon.motion.prewarm(effective(daemon)["motion"]["driver"])
             if controls is not None and plugins.on("screen_reading"):
                 read, trace["controls_read"] = daemon.guide.observe(controls)
@@ -647,7 +647,7 @@ class Line(threading.Event):
         daemon, trace = self.daemon, self.trace
         try:
             self.end_glance("line_ended")
-            if trace.get("begun") or self.spoken:  # else her model never had the words
+            if trace.get("begun") or any(self.spoken):  # else her model never had the words
                 self._feel(CHAT)
             state = self.state or ("cancelled" if self.is_set() else "failed")
             if state == "completed" and self.waiting_user:

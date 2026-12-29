@@ -142,6 +142,24 @@ class StackViewTest(unittest.TestCase):
         self.view.refresh()
         self.assertEqual(list(self.cards()), [])
 
+    def test_a_new_game_before_the_last_table_has_closed_goes_on_with_the_same_hold(self):
+        self.view.announce(announce(1))
+        self.view.hold(True)
+        self.now += 5
+        self.view.announce(announce(2, kind="session_failed", level="P1"))
+        self.now += 100
+        self.view.hold(True)
+        self.now += 100
+        self.view.hold(False)
+        self.view.hold(False)
+        self.assertEqual({c["id"]: c["presentation"]["mode"] for c in self.view.view()["cards"]}, {"announce-1": "card", "announce-2": "sound"})
+        self.now += 29
+        self.view.sweep()
+        self.assertEqual(set(self.cards()), {"announce-1", "announce-2"})
+        self.now += 2
+        self.view.sweep()
+        self.assertEqual(set(self.cards()), {"announce-2"})
+
     def test_after_the_card_table_a_card_that_was_up_makes_no_second_sound_and_a_new_one_sounds_as_the_settings_now_say(self):
         def modes():
             return {c["id"]: c["presentation"]["mode"] for c in self.view.view()["cards"]}

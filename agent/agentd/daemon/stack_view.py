@@ -239,6 +239,8 @@ class StackView:
     def hold(self, on):
         """While she plays cards only what waits for the user's word shows; the rest comes after them for the time it had left."""
         with self._lock:
+            if on == (self._held is not None):
+                return
             now = self._clock()
             if on:
                 self._held = now

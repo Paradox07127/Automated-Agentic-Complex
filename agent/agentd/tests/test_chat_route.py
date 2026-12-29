@@ -57,9 +57,15 @@ class ChatRouteTests(unittest.TestCase):
         s.motion = SimpleNamespace(settings=SimpleNamespace(backend='generated'), service_url='http://127.0.0.1:1', installed=None,
                                    prewarm=lambda driver: loading.append((driver, len(self.sessions))))
         with patch.dict(plugins.resolved, motion_generation=True):
+            for busy in ('at_table', 'dancing'):  # no motion of a reply plays then
+                with patch.object(s.spatial, busy, return_value=True):
+                    self.assertEqual(s.say(Message('hello'))[0], 202)
+                    self.wait_settled()
+                self.assertEqual(loading, [], busy)
+            asked = len(self.sessions)
             self.assertEqual(s.say(Message('hello'))[0], 202)
             self.wait_settled()
-        self.assertEqual(loading, [('generated', 0)])
+        self.assertEqual(loading, [('generated', asked)])
 
     def test_a_side_reply_can_be_shown_immediately_during_a_pause(self):
         s = self.server

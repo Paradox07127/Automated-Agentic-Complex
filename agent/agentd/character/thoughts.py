@@ -20,6 +20,7 @@ from infra.localtime import wall
 from infra.schema import TEXT, closed, nullable
 from observation.blacklist import HIDDEN
 from observation.timeline import SEGMENT_S
+from observation.user_now import ABSENT
 from observation.user_state import DOING_NAMES
 from sessions.git_state import project_root
 from sessions.registry import WAITING, own_app_wait, remember
@@ -189,6 +190,7 @@ class Thoughts:
         self._generation = 0
         self._doing = None
         self._returns = 0
+        self._at_table = False  # at the last tick
 
     def tell(self, trigger):
         """True when she says it now or keeps it for a better moment; the same event is told only once."""
@@ -219,10 +221,14 @@ class Thoughts:
         """Once a second: says one line of what waited, when its moment has come."""
         if not self.loaded():
             return
+        before, self._at_table = self._at_table, self.gate.at_table()
         with self._lock:
             if not self._held:
                 return
             now, generation = self.clock(), self._generation
+            if before and not self._at_table and self.gate.user()["presence"] not in ABSENT:  # else back() sets it
+                self._held = {subject: replace(held, expires=min(held.expires, now + HOLD)) if held.group == "session" else held
+                              for subject, held in self._held.items()}
             self._held = {subject: held for subject, held in self._held.items() if held.expires > now}
             newest = {held.slot: held for held in self._held.values()}
         for trigger in sorted(newest.values(), key=lambda held: ORDER.index(held.group)):
