@@ -158,6 +158,21 @@ class BlacklistTest(unittest.TestCase):
                 Blacklist(self.path)
                 self.assertNotIn("lastpass.exe", json.loads(self.path.read_text(encoding="utf-8"))["bundle_ids"])
 
+    def test_the_file_says_which_built_in_entries_the_user_added_themself(self):
+        bl = Blacklist(self.path)
+        bl.remove("app_names", "WeChat")
+        bl.remove("domains", "paypal.com")
+        bl.restore_defaults()
+        added = lambda: {field: values for field, values in json.loads(self.path.read_text(encoding="utf-8")).get("user_added", {}).items() if values}  # noqa: E731
+        self.assertEqual(added(), {}, "a restored entry is built in")
+        bl.remove("app_names", "WeChat")
+        self.assertTrue(bl.add("app_names", "WeChat"))
+        self.assertFalse(bl.add("domains", "paypal.com"), "it was there")
+        self.assertEqual(added(), {"app_names": ["WeChat"], "domains": ["paypal.com"]})
+        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8"))["domains"].count("paypal.com"), 1)
+        Blacklist(self.path).remove("app_names", "WeChat")
+        self.assertEqual(added(), {"domains": ["paypal.com"]})
+
     def test_a_rule_that_names_a_folder_hides_a_windows_path_however_its_slashes_are_written(self):
         bl = Blacklist(self.path)
         for rule in ("work/secret-garden", "work\\secret-garden"):

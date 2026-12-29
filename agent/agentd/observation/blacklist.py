@@ -111,6 +111,7 @@ class Blacklist:
             return rules
 
     def add(self, field, value):
+        """Whether it was not there. Either way the file has it as the user's own from now on."""
         return self._edit(field, lambda values: values if value in values else values + [value])
 
     def remove(self, field, value):
@@ -133,12 +134,12 @@ class Blacklist:
     def _edit(self, field, change):
         with self._lock:
             self.rules()
-            values = self.data.get(field, [])
-            changed = change(values)
-            if changed == values:
+            values, added = self.data.get(field, []), self.data.get("user_added", {})
+            changed, own = change(values), change(added.get(field, []))
+            if changed == values and own == added.get(field, []):
                 return False
-            self._write({**self.data, field: changed})
-            return True
+            self._write({**self.data, field: changed, "user_added": {**added, field: own}})
+            return changed != values
 
     def restore_defaults(self):
         with self._lock:

@@ -143,15 +143,15 @@ export function parseBlacklist(json: unknown): BlacklistRules {
 
 export const NO_ENTRIES: BlacklistRules = { all: false, bundles: new Set(), names: new Set(), domains: [], titles: [] };
 
-/** Only the user's own entries of the file, without the built-in ones agentd names in `defaults_offered`: what a collaboration hides.
+/** Only the user's own entries of the file, without the built-in ones agentd names in `defaults_offered` unless `user_added` has them too: what a collaboration hides.
  *  A file that cannot be read has none. */
 export function parseUserEntries(json: unknown): BlacklistRules {
-  const file = asObject(json), offered = asObject(file?.defaults_offered);
-  const added = (['bundle_ids', 'app_names', 'domains'] as const).map((field) => {
-    const all = file?.[field], builtIn = [offered?.[field]].flat();
-    return [field, Array.isArray(all) ? all.filter((entry) => !builtIn.includes(entry)) : all];
+  const file = asObject(json), offered = asObject(file?.defaults_offered), own = asObject(file?.user_added);
+  const entries = (['bundle_ids', 'app_names', 'domains'] as const).map((field) => {
+    const all = file?.[field], builtIn = [offered?.[field]].flat(), added = [own?.[field]].flat();
+    return [field, Array.isArray(all) ? all.filter((entry) => !builtIn.includes(entry) || added.includes(entry)) : all];
   });
-  const rules = parseBlacklist({ ...Object.fromEntries(added), titles: file?.titles });
+  const rules = parseBlacklist({ ...Object.fromEntries(entries), titles: file?.titles });
   return rules.all ? NO_ENTRIES : rules;
 }
 

@@ -597,6 +597,8 @@ test('BlacklistFile: a saved change applies at the next read; no file, invalid J
   try {
     const file = new BlacklistFile(path);
     for (const [json, expected, own] of [[null, HIDE_ALL, NO_RULES], [JSON.stringify({ ...mixed, defaults_offered: built }), parseBlacklist(mixed), users],
+      [JSON.stringify({ ...mixed, defaults_offered: built, user_added: { app_names: ['微信'], domains: ['paypal.com'] } }), parseBlacklist(mixed),
+        parseBlacklist({ ...mixed, bundle_ids: ['a'] })],
       [JSON.stringify({ ...mixed, defaults_offered: built, mode: 'allow', title_patterns: ['\\d'] }), HIDE_ALL, users],
       ['{"mode": de', HIDE_ALL, NO_RULES], ['{"mode":"deny"}', NO_RULES, NO_RULES], ['["not an object"]', HIDE_ALL, NO_RULES],
       ['{"bundle_ids":["a",5]}', HIDE_ALL, NO_RULES]] as const) {
