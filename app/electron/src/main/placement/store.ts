@@ -1,6 +1,6 @@
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { decodePlaces, olderPlaces, type SavedPlace, type SavedPlaces } from '../../common/placement.ts';
+import { decodePlaces, type SavedPlace, type SavedPlaces } from '../../common/placement.ts';
 import { isObject } from '../../common/json.ts';
 import { readForChange, readJson, writeJson } from '../files.ts';
 import { appendLog } from '../log.ts';
@@ -94,18 +94,7 @@ export function savePickFolder(supportDir: string, kind: PickKind, picked: strin
   updateState(supportDir, (state) => ({ ...state, pick_folders: { ...asObject(state.pick_folders), [kind]: dirname(picked[0]!) } }));
 }
 
-/** The saved places; those an older version kept elsewhere move into state.json once. */
-export function readPlaces(supportDir: string): SavedPlaces {
-  const { last_display, fullscreen_scale, ...state } = readState(supportDir);
-  if (state.placement !== undefined) return decodePlaces(state.placement);
-  const older = join(supportDir, 'placements.json');
-  const places = olderPlaces(readJson(older, asObject, placementLog(supportDir)) ?? {}, { last_display, fullscreen_scale });
-  if (Object.keys(places).length === 0) return places;
-  updateState(supportDir, () => ({ ...state, placement: places }));
-  // Only once they are on disk: a failed write leaves the older files for the next launch.
-  if (readState(supportDir).placement !== undefined) rmSync(older, { force: true });
-  return places;
-}
+export const readPlaces = (supportDir: string): SavedPlaces => decodePlaces(readState(supportDir).placement);
 
 export const savePlace = (supportDir: string, character: string, place: SavedPlace) =>
   savePerCharacter(supportDir, character, { placement: place });

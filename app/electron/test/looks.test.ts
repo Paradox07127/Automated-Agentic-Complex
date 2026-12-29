@@ -8,7 +8,7 @@ import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json'
 import { handle } from '../src/common/bridge.ts';
 import type { C3Message } from '../src/common/c3.ts';
 import type { WornModel } from '../src/common/config.ts';
-import { foldSettingRows, storedModSettings } from '../src/common/looks.ts';
+import { storedModSettings } from '../src/common/looks.ts';
 import { PageSession } from '../src/common/page.ts';
 import { CharacterSwitch, type SwitchPorts } from '../src/common/switch.ts';
 import { ORIGIN } from '../src/common/ui.ts';
@@ -341,11 +341,4 @@ test('鼠标视线跟随 and 拖动惯性 are in the settings only: her motions 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('跟随鼠标 switched off for a character before is off in the settings, and her motions keep their switches', () => {
-  const config = { look_at_cursor: true, action_switches: { aster: { wave: false, look_cursor: false, drag_sway: true }, birch: { look_cursor: true } } };
-  const next = foldSettingRows(config);
-  assert.deepEqual(next, { look_at_cursor: false, action_switches: { aster: { wave: false } } });
-  assert.equal(foldSettingRows(next!), null);
 });

@@ -66,21 +66,3 @@ export const SETTING_ROWS: Readonly<Record<string, string>> = { look_cursor: 'lo
 
 export const settingRows = (config: Record<string, unknown>): Record<string, boolean> =>
   Object.fromEntries(Object.entries(SETTING_ROWS).map(([id, key]) => [id, config[key] !== false]));
-
-/** Config.json without the setting rows it kept per character: one that is off for a character turns the setting off. Null when it keeps none. */
-export function foldSettingRows(config: Record<string, unknown>): Record<string, unknown> | null {
-  if (!isObject(config.action_switches)) return null;
-  const next: Record<string, unknown> = { ...config }, tables: Record<string, unknown> = {};
-  let found = false;
-  for (const [character, table] of Object.entries(config.action_switches)) {
-    const rest = isObject(table) ? { ...table } : {};
-    for (const [id, key] of Object.entries(SETTING_ROWS)) {
-      if (!(id in rest)) continue;
-      found = true;
-      if (rest[id] === false) next[key] = false;
-      delete rest[id];
-    }
-    if (Object.keys(rest).length > 0) tables[character] = rest;
-  }
-  return found ? { ...next, action_switches: tables } : null;
-}

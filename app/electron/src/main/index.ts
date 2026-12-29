@@ -19,7 +19,7 @@ import { type ActionPlayed, type Box, boxContains, type UserFps } from '../commo
 import { DesktopPlay, dictation, mainDesktopAction } from '../common/desktop-action.ts';
 import { avatarHovered } from '../common/desktop-hover.ts';
 import type { KeepClearRect } from '../common/keepclear.ts';
-import { foldSettingRows, packageSettings } from '../common/looks.ts';
+import { packageSettings } from '../common/looks.ts';
 import { type Point, WEAPON } from '../common/placement.ts';
 import {
   componentStoreDir, type Config, IDS, isVoice, launchCharacter, leavesService, statusTitle,
@@ -311,11 +311,6 @@ const config = ((): Config => {
     if (bootstrapError !== null) throw bootstrapError;
     const moved = oneChatSwitch(peekObject());
     if (moved) configStore.update(configPath, () => moved);
-    try {
-      configStore.update(configPath, foldSettingRows);
-    } catch (e) {
-      companionLog(`WARN config: her two settings stay with her motions: ${errorText(e)}`);
-    }
     const loaded = readConfig();
     return stopAwarenessOfOnlyListed(configPath, join(loaded.agentdStateDir, 'blacklist.json')) ? readConfig() : loaded;
   } catch (e) {

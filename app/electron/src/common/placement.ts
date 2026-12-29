@@ -72,18 +72,6 @@ export function decodePlaces(v: unknown): SavedPlaces {
   return out;
 }
 
-/** The places of the older placements.json (character → display → x, y, scale) and state.json's `fullscreen_scale` and `last_display`. */
-export function olderPlaces(file: Record<string, unknown>, state: Record<string, unknown>): SavedPlaces {
-  const out: SavedPlaces = {};
-  for (const character of new Set([...Object.keys(file), ...Object.keys(asObject(state.fullscreen_scale) ?? {})])) {
-    const last = perCharacter(state, 'last_display', character), at = asObject(file[character]) ?? {};
-    const scale = [perCharacter(state, 'fullscreen_scale', character), ...[at[String(last)], ...Object.values(at)].map((e) => asObject(e)?.scale)]
-      .map(finiteNumber).find((s) => s !== null);
-    if (scale != null) out[character] = { display: typeof last === 'number' || typeof last === 'string' ? String(last) : null, scale, at: points(at) };
-  }
-  return out;
-}
-
 /** `place` with the displays an older version named by number under their keys, once every connected display has one; the
  *  number of a display that is not connected goes. */
 export function keyedPlace(place: SavedPlace, screens: ScreenInfo[], key: DisplayKey): SavedPlace {

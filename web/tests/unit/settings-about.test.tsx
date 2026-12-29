@@ -19,9 +19,8 @@ it('reports a failed developer mode change and keeps a successful retry after re
   window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
   const { settings } = window.agenticComplex;
   await settings.save({ dev: true });
-  localStorage.setItem('ef.devMode', '1');
   const refused = { error: 'write_failed', restart: 'none' as const, values: {}, notApplied: [] };
-  vi.spyOn(settings, 'save').mockResolvedValueOnce(refused).mockResolvedValueOnce(refused);
+  vi.spyOn(settings, 'save').mockResolvedValueOnce(refused);
   await followDevMode();
   render(<SettingsHost native={{ ...await demoNative(), ...await settings.read() }}><AboutGroup /></SettingsHost>);
   const toggle = screen.getByRole('switch', { name: '开发者模式' });

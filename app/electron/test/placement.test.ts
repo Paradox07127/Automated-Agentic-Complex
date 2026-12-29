@@ -32,9 +32,7 @@ test('one malformed place drops only itself; a file that is no JSON is set aside
   const t = tempDir();
   try {
     writeFileSync(join(t.dir, 'state.json'), '{"last_character":');
-    writeFileSync(join(t.dir, 'placements.json'), '[');
     assert.deepEqual(readPlaces(t.dir), {});
-    assert.equal(readFileSync(join(t.dir, 'placements.json.unreadable'), 'utf8'), '[');
     saveLastCharacter(t.dir, 'aster');
     assert.equal(readFileSync(join(t.dir, 'state.json.unreadable'), 'utf8'), '{"last_character":');
     const si = { display: MONITOR_A, scale: 1, at: { [MONITOR_A]: { x: 5, y: 6 } } };
@@ -369,14 +367,13 @@ async function boot(dir: string, ids: [number, number], platform: 'mac' | 'windo
   return { p, link, play };
 }
 
-test('macOS: places kept by display number in the older files move to the displays\' own keys, and stay when the numbers change', async () => {
+test('macOS: places state.json keeps by display number move to the displays\' own keys, and stay when the numbers change', async () => {
   const t = tempDir();
   const boots: AvatarPlacer[] = [];
   try {
-    writeFileSync(join(t.dir, 'placements.json'), JSON.stringify({ aster: { 1: { x: 900, y: 40, scale: 1 }, 2: { x: 2500, y: 100, scale: 1 },
-      26: { x: 7, y: 7, scale: 1 } }, birch: { 1: { x: 'left', y: 2, scale: 1 }, 2: { x: 3000, y: 5, scale: 1.5 } } }));
-    writeFileSync(join(t.dir, 'state.json'), JSON.stringify({ last_character: 'aster', ground: { aster: 80 },
-      last_display: { aster: 2, birch: 2 }, fullscreen_scale: { aster: 1.25 } }));
+    writeFileSync(join(t.dir, 'state.json'), JSON.stringify({ last_character: 'aster', ground: { aster: 80 }, placement: {
+      aster: { display: '2', scale: 1.25, at: { 1: { x: 900, y: 40 }, 2: { x: 2500, y: 100 }, 26: { x: 7, y: 7 } } },
+      birch: { display: '2', scale: 1.5, at: { 2: { x: 3000, y: 5 } } } } }));
     const first = await boot(t.dir, [1, 2], 'mac');
     boots.push(first.p);
     assert.equal(first.p.launchPlacement('aster'), '2500.0,100.0,1.250');
