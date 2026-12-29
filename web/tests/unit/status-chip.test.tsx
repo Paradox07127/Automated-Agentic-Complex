@@ -66,9 +66,9 @@ it('shows while she records', async () => {
 
 type Role = NonNullable<DesktopPresence['role']>;
 const role = (extra: Partial<Role> = {}): Role =>
-  ({ state: 'idle', tool: null, run_id: extra.state ? 'r1' : null, since: null, background: [], failed: [], body: { activity: null, mood: null }, ...extra });
+  ({ state: 'idle', tool: null, run_id: extra.state ? 'r1' : null, since: null, background: [], failed: [], body: { activity: null, mood: null, mood_why: null }, ...extra });
 const body = (activity: Role['body']['activity'], run = 'idle', tool: Role['tool'] = null): DesktopPresence =>
-  ({ role: role({ state: run, tool, run_id: run === 'idle' ? null : 'r1', body: { activity, mood: null } }) });
+  ({ role: role({ state: run, tool, run_id: run === 'idle' ? null : 'r1', body: { activity, mood: null, mood_why: null } }) });
 /** The names of the marks under her face, top down. */
 const marks = () => [...document.querySelectorAll('[data-item]:not([data-item="mood"]) > [aria-label]')].map((el) => el.getAttribute('aria-label'));
 const tipOf = (item: string) => {
@@ -103,7 +103,7 @@ it('of all that goes on shows what matters most to the user first, and folds the
   const h = mount();
   const t = Date.now() / 1000;
   const busy: DesktopPresence = {
-    sampled_at: t, role: role({ state: 'running_tool', tool: 'web', background: [{ run_id: 'b', title: '写周报', tool: 'write' }], body: { activity: 'sit', mood: null } }),
+    sampled_at: t, role: role({ state: 'running_tool', tool: 'web', background: [{ run_id: 'b', title: '写周报', tool: 'write' }], body: { activity: 'sit', mood: null, mood_why: null } }),
     agents: [{ agent: 'claude', sessions: 2, titles: ['修登录'] }, { agent: 'codex', sessions: 1, titles: [] }], tasks: ['memory', 'motion'], focus: { until: t + 90 },
   };
   await h.push.presence(busy);
@@ -115,7 +115,7 @@ it('of all that goes on shows what matters most to the user first, and folds the
   await h.push.presence({ ...busy, pending: pendingOf({ reminders: [{ id: 'r', at: 1, state: 'due' }] }) });
   expect(marks()).toEqual(['上网查资料中', '后台任务 1 个', '待处理 1 项', '提醒 1 条', '未读 1 条']);
   await h.push.state(state({ downloads: 2 }));
-  await h.push.presence({ role: role({ body: { activity: 'accompany', mood: null } }), agents: [{ agent: 'codex', sessions: 1, titles: [] }], tasks: [], focus: null, pending: pendingOf({}) });
+  await h.push.presence({ role: role({ body: { activity: 'accompany', mood: null, mood_why: null } }), agents: [{ agent: 'codex', sessions: 1, titles: [] }], tasks: [], focus: null, pending: pendingOf({}) });
   expect(marks()).toEqual(['Codex 工作中 │ 会话 1 个', '下载中 2 项']);
 });
 
@@ -155,7 +155,7 @@ it('keeps the eye for a moment after a short glance, but not over work that star
 it('tells in the tip of her face her states that hold no icon', async () => {
   const h = mount();
   const t = Date.now() / 1000;
-  await h.push.presence({ sampled_at: t, role: { state: 'running_tool', tool: 'read', run_id: 'r1', since: t, background: [{ run_id: 'b', title: null, tool: null }], failed: [], body: { activity: null, mood: null } },
+  await h.push.presence({ sampled_at: t, role: { state: 'running_tool', tool: 'read', run_id: 'r1', since: t, background: [{ run_id: 'b', title: null, tool: null }], failed: [], body: { activity: null, mood: null, mood_why: null } },
     sessions: [{ id: 's1', status: 'done', own_app: false, updated_at: t }], focus: { until: t + 90 }, voice: { muted: true } });
   await h.push.state(state({ quiet: true, gpuLoad: 'background' }));
   expect(marks()).toEqual(['读取文件中', '后台任务 1 个', '专注 剩余 2 分钟']);
@@ -193,18 +193,29 @@ it('marks nothing while her bubble shows all that waits, else the whole count, a
   screen.getByRole('button', { name: '待处理 2 项' });
 });
 
+it('says what brought her mood about, but not while she shows what she does instead', async () => {
+  const h = mount();
+  const says = async (activity: Role['body']['activity'], mood_why: Role['body']['mood_why']) => {
+    await h.push.presence({ role: role({ body: { activity, mood: 'down', mood_why } }) });
+    return tipOf('mood')[0];
+  };
+  expect(await says(null, 'failed')).toBe('有点低落：刚才有个任务失败了');
+  expect(await says(null, null)).toBe('有点低落');
+  expect(await says('sleep', 'failed')).toBe('睡眠中');
+});
+
 it('names each of her moods by its own word and face', async () => {
   const h = mount();
   const faces = new Set<string>();
   for (const [mood, says] of [['low', '低落'], ['down', '有点低落'], ['normal', '平静'], ['pleased', '心情不错'], ['happy', '开心'],
     ['delighted', '很开心'], ['lively', '来劲'], ['lazy', '懒洋洋']] as const) {
-    await h.push.presence({ role: { state: 'idle', tool: null, run_id: null, since: null, background: [], failed: [], body: { activity: null, mood } } });
+    await h.push.presence({ role: { state: 'idle', tool: null, run_id: null, since: null, background: [], failed: [], body: { activity: null, mood, mood_why: null } } });
     faces.add(screen.getByRole('img', { name: says }).querySelector('svg')!.innerHTML);
   }
   expect(faces.size).toBe(8);
 });
 
-const doing = (state: string) => ({ state, tool: null, run_id: 'r1', since: 1, background: [], failed: [], body: { activity: null, mood: null } });
+const doing = (state: string) => ({ state, tool: null, run_id: 'r1', since: 1, background: [], failed: [], body: { activity: null, mood: null, mood_why: null } });
 it.each<[string, DesktopPresence, number, string]>([
   ['an error', { role: { ...doing('error'), failed: [{ run_id: 'r1', job_id: null, at: 1, code: 'network', error: 'network' }] } }, 0, '出错'],
   ['an approval', { role: doing('awaiting_approval') }, 1, '待处理 1 项'],
@@ -263,7 +274,7 @@ describe('an error', () => {
   /** Past the bubble's own time for an error line. */
   const fade = () => act(async () => vi.advanceTimersByTime(10_000));
 
-  const role = (failed: NonNullable<DesktopPresence['role']>['failed']): DesktopPresence => ({ role: { state: 'idle', tool: null, run_id: null, since: null, background: [], failed, body: { activity: null, mood: null } } });
+  const role = (failed: NonNullable<DesktopPresence['role']>['failed']): DesktopPresence => ({ role: { state: 'idle', tool: null, run_id: null, since: null, background: [], failed, body: { activity: null, mood: null, mood_why: null } } });
   const run = { run_id: 'r1', job_id: null, at: 1, code: 'quota_exhausted', error: 'agent_run_failed' };
 
   it.each([

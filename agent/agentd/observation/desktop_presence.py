@@ -140,7 +140,7 @@ def snapshot(server, now=None):
     work = [{'effective_state': s['state'], 'since': s['updated_at']} for s in sessions]
     character_id = server.character
     role = {'state': 'idle', 'tool': None, 'run_id': None, 'since': None, 'background': [], 'failed': [],
-            'body': {'activity': _activity(server), 'mood': server.registry.mood}}
+            'body': {'activity': _activity(server), 'mood': server.registry.mood, 'mood_why': server.mood.why()}}
     controller = server.character_agent
     from character_agent.services.embodiment import failures, project
     run = project(controller.store, character_id, server.broker.pending(), now) if controller else None

@@ -198,14 +198,17 @@ class Mood:
 
     def feeling(self):
         """(her word, what a model is told of it): "" while she is as usual or not shown."""
-        word = self.word()
+        word, why = self.word(), self.why()
+        if word not in FEELS or self.numbers() is None:
+            return word, ""
+        return word, FEELS[word] + "." + (" " + WHY_ASKED.format(WHY[why]) if why else "")
+
+    def why(self):
+        """The kind of WHY that brought about the mood she is in, None for none, an old one or something said in a talk."""
         with self._lock:
-            state = self._now()
-            if state is None or word not in FEELS:
-                return word, ""
-            kind, at = state.cause
-            why = WHY[kind] if kind and state.at - at <= FRESH and state.leads(kind) else None
-        return word, FEELS[word] + "." + (" " + WHY_ASKED.format(why) if why else "")
+            state = self._now() if self.on else None
+            kind, at = state.cause if state is not None else (None, 0.0)
+            return kind if kind and state.at - at <= FRESH and state.leads(kind) else None
 
     def numbers(self):
         """(pleasure, activity); None while switched off or not shown."""

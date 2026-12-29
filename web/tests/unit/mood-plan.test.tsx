@@ -20,7 +20,7 @@ afterEach(() => {
 const SAMPLED = 1_800_000_000;
 const presenceOf = (state: string, background: { run_id: string; title: string | null; tool: 'web' | null }[] = []): DesktopPresence => ({
   sampled_at: SAMPLED,
-  role: { state, tool: 'read', run_id: 'r1', since: SAMPLED - 300, background, failed: [], body: { activity: null, mood: null } },
+  role: { state, tool: 'read', run_id: 'r1', since: SAMPLED - 300, background, failed: [], body: { activity: null, mood: null, mood_why: null } },
 });
 const steps = ['读', '分组', '汇总', '统计', '写'].map((text, i) => ({ text, status: i < 3 ? 'completed' : i === 3 ? 'in_progress' : 'pending' }));
 const column = () => document.querySelector('[data-surface-root]')!.textContent;

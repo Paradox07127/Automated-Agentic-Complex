@@ -95,8 +95,9 @@ export function createFakeDesktop(
   const presence = (): DesktopPresenceResponse => {
     // `demo=chip-run`: the status chip (`#/chip`) over all that can go on at once, with nothing pending.
     const running = query().get('demo') === 'chip-run';
-    // `mood=low`: she is idle, in that mood.
+    // `mood=low&why=failed`: she is idle, in that mood, which that brought about.
     const mood = query().get('mood');
+    const why = query().get('why') as DesktopPresenceResponse['role']['body']['mood_why'];
     const of = <K extends PendingItem['kind']>(kind: K) =>
       (running ? [] : PENDING.filter((p): p is Extract<PendingItem, { kind: K }> => p.kind === kind)).sort((a, b) => b.since - a.since);
     const row = ({ title }: { title: string }) => ({ title });
@@ -112,7 +113,7 @@ export function createFakeDesktop(
     };
     return {
       sampled_at: NOW / 1000,
-      role: { ...PRESENCE_ROLE, ...(mood && { state: 'idle' }), since: PRESENCE_ROLE.since / 1000, background: running ? [{ run_id: 'demo-background', title: '整理本周提交，写成给老板看的周报，再附上各项目的进度', tool: null }] : [], failed: [], body: { activity: null, mood: mood ?? 'normal' } },
+      role: { ...PRESENCE_ROLE, ...(mood && { state: 'idle' }), since: PRESENCE_ROLE.since / 1000, background: running ? [{ run_id: 'demo-background', title: '整理本周提交，写成给老板看的周报，再附上各项目的进度', tool: null }] : [], failed: [], body: { activity: null, mood: mood ?? 'normal', mood_why: why } },
       agents: running ? [{ agent: 'claude', sessions: 2, titles: ['修复登录页的跳转'] }, { agent: 'codex', sessions: 1, titles: [] }] : [],
       tasks: running ? ['brief', 'capture', 'check', 'habits', 'memory', 'motion', 'screen_log', 'thought'] : [],
       sessions: [],

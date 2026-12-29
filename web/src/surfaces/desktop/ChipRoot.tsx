@@ -243,9 +243,11 @@ export function ChipRoot() {
   // A mark clicked away under the mouse gets no mouseleave: a key no longer drawn is no hover.
   const drawn = [...(mood && !near ? ['mood'] : []), ...items.map((i) => i.key)];
   const hovered = (mouse != null && drawn.includes(mouse) ? mouse : null) ?? pointer;
-  // Her face tells her mood or that she works, and her states that hold no icon.
+  const why = mood && mood === presence?.role?.body.mood ? presence.role.body.mood_why : null;
+  const about = mood === 'busy' ? doingOf(presence).label : why && t(`chip.moodWhy.${why}`);
+  // Her face tells her mood and what brought it about, or that she works, and her states that hold no icon.
   const moodTip = mood ? [
-    mood === 'busy' ? t('chip.moodDoing', { mood: moodWord(mood), doing: doingOf(presence).label }) : moodWord(mood),
+    about ? t('chip.moodDoing', { mood: moodWord(mood), doing: about }) : moodWord(mood),
     ...(own ? taskLines(null, own) : []),
     state?.quiet && t('chip.quiet'),
     presence?.voice?.muted && t('chip.muted'),

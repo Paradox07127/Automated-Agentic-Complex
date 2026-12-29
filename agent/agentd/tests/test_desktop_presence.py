@@ -57,6 +57,15 @@ class DesktopPresenceTests(unittest.TestCase):
         self.assertEqual([r['title'] for r in events[-1]['pending']['approvals']], ['Bash: Bash titled', 'Edit: Edit titled'])
         self.assertNotIn('titled', json.dumps(events[:-1]))
 
+    def test_what_brought_her_mood_about_is_told_but_nothing_the_user_said(self):
+        why = lambda: self.request('GET', '/desktop/presence')[1]['role']['body']['mood_why']  # noqa: E731
+        self.assertIsNone(why())
+        self.server.mood.felt('failed')
+        self.assertEqual(why(), 'failed')
+        self.server.mood.reset()
+        self.server.mood.felt('insult', 3)
+        self.assertEqual((self.server.mood.word(), why()), ('down', None))
+
     def test_a_change_of_her_mood_is_sent_at_once(self):
         """The feed looks by itself only every 10 s."""
         moods = lambda: [item['data']['role']['body']['mood'] for item in self.server.feed.since(0)  # noqa: E731

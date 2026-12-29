@@ -1147,6 +1147,7 @@ export interface DesktopPresenceResponse {
     body: {
       activity: 'cards' | 'dance' | 'mimic' | 'observe' | 'tea' | 'read' | 'accompany' | 'sit' | 'window_top' | 'short_walk' | 'sleep' | null;
       mood: string | null;
+      mood_why: 'pat' | 'pinch' | 'drag' | 'gift' | 'back' | 'done' | 'failed' | 'game' | null;
     };
   };
   agents: Array<{ agent: string; sessions: number; titles: string[] }>;

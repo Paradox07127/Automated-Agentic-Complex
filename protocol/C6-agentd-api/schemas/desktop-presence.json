@@ -157,11 +157,25 @@
                 "string",
                 "null"
               ]
+            },
+            "mood_why": {
+              "enum": [
+                "pat",
+                "pinch",
+                "drag",
+                "gift",
+                "back",
+                "done",
+                "failed",
+                "game",
+                null
+              ]
             }
           },
           "required": [
             "activity",
-            "mood"
+            "mood",
+            "mood_why"
           ],
           "additionalProperties": false
         }

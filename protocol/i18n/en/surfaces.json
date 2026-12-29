@@ -82,6 +82,16 @@
     "muted": "Muted",
     "loadBackground": "Other apps are using the GPU heavily; motion may stutter",
     "loadSettings": "Picture quality exceeds GPU capacity; lower it in Settings › Graphics",
+    "moodWhy": {
+      "pat": "a head pat from you",
+      "pinch": "a cheek pinch from you",
+      "drag": "a lift from you",
+      "gift": "a gift from you",
+      "back": "you came back",
+      "done": "a task just finished",
+      "failed": "a task just failed",
+      "game": "a card game with you"
+    },
     "sessionFailed": "An agent session failed. Click to view it.",
     "actionFailed": "Action failed: {{reason}}",
     "moodDoing": "{{mood}}: {{doing}}"

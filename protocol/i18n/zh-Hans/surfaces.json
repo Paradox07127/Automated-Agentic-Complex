@@ -77,6 +77,16 @@
     "muted": "已静音",
     "loadBackground": "其他程序显卡占用较高，画面可能卡顿",
     "loadSettings": "当前画质超出显卡的处理能力，可在「设置 › 画面」调低",
+    "moodWhy": {
+      "pat": "刚才你摸了{{ta}}的头",
+      "pinch": "刚才你捏了{{ta}}的脸",
+      "drag": "刚才你把{{ta}}拎了起来",
+      "gift": "刚才收到了你的礼物",
+      "back": "你回来了",
+      "done": "刚才有个任务完成了",
+      "failed": "刚才有个任务失败了",
+      "game": "刚才和你打了牌"
+    },
     "sessionFailed": "一个智能体会话出错了，点击查看",
     "actionFailed": "操作失败：{{reason}}",
     "moodDoing": "{{mood}}：{{doing}}"
