@@ -332,6 +332,8 @@ inline bool taskbar_window(HWND hwnd, LONG_PTR ex) {
     return (ex & WS_EX_APPWINDOW) || (!GetWindow(hwnd, GW_OWNER) && !(ex & WS_EX_TOOLWINDOW));
 }
 
+constexpr int kMenuLayer = 101;  // as macOS has its menus
+
 // Front to back, without the desktop and minimized, cloaked and click-through windows.
 inline std::vector<Window> screen_windows() {
     std::vector<Window> found;
@@ -355,6 +357,8 @@ inline std::vector<Window> screen_windows() {
             const bool frame = (ex & WS_EX_APPWINDOW) || (GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_CAPTION) == WS_CAPTION;
             layer = topmost_layer(taskbar_window(hwnd, ex), passive, frame);
         }
+        wchar_t type[8] = {};
+        if (GetClassNameW(hwnd, type, 8) && std::wcscmp(type, L"#32768") == 0) layer = kMenuLayer;
         reinterpret_cast<std::vector<Window>*>(into)->push_back({hwnd, pid, r, layer, alpha});
         return TRUE;
     }, reinterpret_cast<LPARAM>(&found));

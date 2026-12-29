@@ -534,7 +534,7 @@ Outcome ax_overlays(const json::Value&) {
         }
         const bool input_host = exe->second == L"textinputhost.exe";
         // An input method keeps its candidates above every window.
-        if (w.layer != 1 && !input_host) continue;
+        if (w.layer == 0 && !input_host) continue;
         DWORD thread = GetWindowThreadProcessId(w.hwnd, nullptr);
         auto known = answering.find(thread);
         if (known == answering.end()) {

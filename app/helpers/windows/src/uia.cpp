@@ -638,6 +638,8 @@ Focus read_focus(DWORD front, bool guard, bool roles) {
     const bool done = !(front && skipped(front)) && call(kSampleMs, 0, work, On::focus);
     Focus focus{found->blocked, found->clear, done ? found->roles : std::vector<json::Value>()};
     focus.roles.resize(3);
+    // Without its role the caller takes an unread focus for none.
+    if (guard && roles && focus.blocked == false && focus.clear != true && focus.roles[0].type != json::Type::Str) focus.blocked.reset();
     return focus;
 }
 

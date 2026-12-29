@@ -116,8 +116,8 @@ void activity(const char* kind, uint64_t* sent, uint64_t now, const char* motion
         data.set("x", json::integer(point.x));
         data.set("y", json::integer(point.y));
         // WM_INPUT may have waited in the queue. Extend its 32-bit message time across tick rollover.
-        const DWORD age = static_cast<DWORD>(now) - static_cast<DWORD>(GetMessageTime());
-        data.set("at", json::number(static_cast<double>(now - age) / 1000.0));
+        const LONG age = static_cast<LONG>(static_cast<DWORD>(now) - static_cast<DWORD>(GetMessageTime()));
+        data.set("at", json::number(static_cast<double>(static_cast<int64_t>(now) - age) / 1000.0));
     }
     if (escape) {
         data.set("key", json::str("escape"));

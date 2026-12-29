@@ -57,9 +57,9 @@ constexpr double kLinePixels = 100.0 / 3.0;
 constexpr DWORD kDragMs = limits::control_act_drag_ms;  // from a drag's down to its up
 constexpr int kDragSteps = limits::control_act_drag_steps;
 // control.input's: the hit test before a click, the rests after the pointer came, between a click's down and up (menus and
-// the taskbar ignore a press of no length), at a drag's start and end and between its moves, and before a window of this
-// app's own takes the mouse again.
-constexpr DWORD kAimMs = 60, kHoverMs = 12, kPressMs = 35, kHoldMs = 80, kDragGapMs = 8, kBeneathMs = 50;
+// the taskbar ignore a press of no length), at a drag's start and end and between its moves, before a window of this app's
+// own takes the mouse again, and for one that follows the pointer (30 times a second) to let go of it by itself.
+constexpr DWORD kAimMs = 60, kHoverMs = 12, kPressMs = 35, kHoldMs = 80, kDragGapMs = 8, kBeneathMs = 50, kOwnMs = 80;
 
 Outcome stale() { return failure("stale_snapshot", "no live snapshot has that id; observe again"); }
 Outcome target_changed() { return failure("target_changed", "the window moved, changed or closed since the snapshot"); }
@@ -1232,8 +1232,11 @@ public:
     }
 
     bool cancelled() const { return request_.stop || !request_.open; }
+    bool cut() const { return cut_; }  // a cancel left events out
     bool refused() const { return refused_; }
     double at() const { return at_; }
+
+    void move(POINT p) { post(move_to(p, desk_)); }
 
     void step(const win32::InputStep& step) {
         if (step.kind == "text") {
@@ -1280,7 +1283,11 @@ private:
         send(one);
     }
     bool post(std::vector<INPUT>& records, DWORD rest = 0) {
-        if (cancelled() || refused_) return false;
+        if (refused_) return false;
+        if (cancelled()) {
+            cut_ = true;
+            return false;
+        }
         send(records, rest);
         return !refused_;
     }
@@ -1316,19 +1323,27 @@ private:
     const Request& request_;
     RECT desk_{};
     double at_ = 0;
-    bool refused_ = false;
+    bool refused_ = false, cut_ = false;
 };
 
 // While it lives, this app's own windows over points let the mouse through to the window beneath: Windows sends mouse input
 // to no window by its process, and what is posted to one is not taken by every app.
 class Beneath {
 public:
-    Beneath(const std::vector<POINT>& points, const std::vector<int64_t>& own) {
+    Beneath(const std::vector<POINT>& points, const std::vector<int64_t>& own, Hand& hand) {
         constexpr LONG_PTR through = WS_EX_LAYERED | WS_EX_TRANSPARENT;
+        auto ours = [&](HWND top) {
+            return top && std::find(own.begin(), own.end(), static_cast<int64_t>(win32::owner_pid(top))) != own.end();
+        };
+        // The shell sets the same bits by where the pointer is: set by it during the step, they would be taken off here.
+        if (!points.empty() && ours(win32::root_at(points[0]))) {
+            hand.move(points[0]);
+            for (const ULONGLONG until = GetTickCount64() + kOwnMs; ours(win32::root_at(points[0])) && GetTickCount64() < until;) Sleep(10);
+        }
         for (POINT p : points) {
             for (;;) {
                 const HWND top = win32::root_at(p);
-                if (!top || std::find(own.begin(), own.end(), static_cast<int64_t>(win32::owner_pid(top))) == own.end()) break;
+                if (!ours(top)) break;
                 const LONG_PTR was = GetWindowLongPtrW(top, GWL_EXSTYLE);
                 if ((was & through) == through) break;
                 SetWindowLongPtrW(top, GWL_EXSTYLE, was | through);
@@ -1360,17 +1375,18 @@ struct Snapped {
 
 // The middle of the small control at p a click presses; nullopt when there is none or the app does not say in kAimMs.
 std::optional<Snapped> aim(POINT p) {
-    // No Hyperlink: one that breaks over two lines has its middle off its text.
+    // No Hyperlink: one that breaks over two lines has its middle off its text. No SplitButton: its middle is not its arrow.
     static const std::set<CONTROLTYPEID> kPressable = {UIA_ButtonControlTypeId, UIA_CheckBoxControlTypeId, UIA_RadioButtonControlTypeId,
-                                                       UIA_MenuItemControlTypeId, UIA_SplitButtonControlTypeId, UIA_TabItemControlTypeId};
+                                                       UIA_MenuItemControlTypeId, UIA_TabItemControlTypeId};
     const HWND root = win32::root_at(p);
     const DWORD pid = root ? win32::owner_pid(root) : 0;
     if (!pid || uia::skipped(pid)) return std::nullopt;
     const LONG dpi = static_cast<LONG>(GetDpiForWindow(root));
     auto found = std::make_shared<std::optional<Snapped>>();
-    const bool answered = uia::call(kAimMs, pid, [=](IUIAutomation* automation) {
+    // Without the pid: an app slower than this short look is not backed off from.
+    const bool answered = uia::call(kAimMs, 0, [=](IUIAutomation* automation) {
         uia::Patience brief(automation, kAimMs);
-        Reads reads{pid};
+        Reads reads;
         ComPtr<IUIAutomationElement> element;
         if (!reads.ok(automation->ElementFromPointBuildCache(p, control_cache(automation), &element)) || !element) return;
         const Info i = uia::info(element.Get());
@@ -1662,15 +1678,14 @@ Outcome control_input(const json::Value& params) {
     const bool typed = step.points.empty();
     Hand hand(*request);
     {
-        Beneath beneath(step.kind == "move" ? std::vector<POINT>() : step.points, own);
+        Beneath beneath(step.kind == "move" ? std::vector<POINT>() : step.points, own, hand);
         const HWND taker = typed ? GetForegroundWindow() : win32::root_at(step.points[0]);
         if (taker && elevated(win32::owner_pid(taker))) return elevated_target();
         // After a press or a key the field it opens takes the keyboard a little later.
-        while (step.kind == "text" && taker) {
+        while (step.kind == "text" && taker && GetTickCount64() - g_opened < kFieldMs && request->open) {
             const uia::Focus focus = uia::read_focus(win32::owner_pid(taker), false, true);
             static const std::set<std::string> kFields = {"AXTextField", "AXTextArea", "AXComboBox", "AXWebArea"};
-            const bool field = focus.roles[0].type != json::Type::Str || kFields.count(focus.roles[0].s);
-            if (field || GetTickCount64() - g_opened >= kFieldMs || !request->open) break;
+            if (focus.roles[0].type != json::Type::Str || kFields.count(focus.roles[0].s)) break;
             Sleep(20);
         }
         if (step.kind == "click") snapped = aim(step.points[0]);
@@ -1682,7 +1697,7 @@ Outcome control_input(const json::Value& params) {
         hand.step(step);
         if (step.kind != "text") g_opened = GetTickCount64();
     }
-    if (hand.cancelled()) return failure("cancelled", "the step was cancelled; what it held down was let go");
+    if (hand.cut()) return failure("cancelled", "the step was cancelled; what it held down was let go");
     if (hand.refused()) return failure("action_refused", "Windows did not take all of the input");
     return success(json::object({
         {"at", json::number(hand.at())},
