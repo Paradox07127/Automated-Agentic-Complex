@@ -1,15 +1,15 @@
 {
   "schema": "endfield-electron-runtime/v1",
-  "version": "45.4.1",
+  "version": "45.8.2",
   "platform": "darwin-arm64",
-  "archive": "electron-v45.4.1-darwin-arm64.zip",
-  "url": "https://github.com/electron/electron/releases/download/v45.4.1/electron-v45.4.1-darwin-arm64.zip",
-  "sha256": "d080c3b05a01bd16137f2c12ab9ebf083c577757fe846844ba325bafa8e8bdf4",
+  "archive": "electron-v45.8.2-darwin-arm64.zip",
+  "url": "https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-darwin-arm64.zip",
+  "sha256": "4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e",
   "platforms": {
     "win32-x64": {
-      "archive": "electron-v45.4.1-win32-x64.zip",
-      "url": "https://github.com/electron/electron/releases/download/v45.4.1/electron-v45.4.1-win32-x64.zip",
-      "sha256": "2ba6223afa9121f42831fefe92c434334907540165294fc56697449d12e7cfe9"
+      "archive": "electron-v45.8.2-win32-x64.zip",
+      "url": "https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-win32-x64.zip",
+      "sha256": "995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3"
     }
   }
 }
