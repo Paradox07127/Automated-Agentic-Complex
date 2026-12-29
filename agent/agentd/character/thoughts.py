@@ -340,7 +340,8 @@ class Thoughts:
         news = self._news(snapshot, since, returned)
         facts = [f"{user} was away and just came back to the computer."]
         if news:
-            names = session_names(snapshot["sessions"] + [o for o in snapshot["outcomes"] if o["display_session"] in news])
+            names = session_names(snapshot["sessions"] + [o for o in snapshot["outcomes"] if o["display_session"] in news],
+                                  snapshot.get("titles"))
             facts.append("While away: " + "; ".join(f"{json.dumps(names[session][:NAME_MAX], ensure_ascii=False)} {state}"
                                                     for session, (state, _) in news.items()) + ".")
         before = scene and scene["before_away"]
@@ -459,10 +460,11 @@ class Thoughts:
         return words, failed
 
     def _prompt(self, trigger):
-        rows, recent = self.sessions()["sessions"], []
+        snapshot, recent = self.sessions(), []
+        rows = snapshot["sessions"]
         reason, material = trigger.read() if trigger.read else (trigger.facts.replace(USER_SLOT, self.user()), "")
         if self.consent():
-            observed, names = self.context()[:OBSERVED_CHARS], session_names(rows)
+            observed, names = self.context()[:OBSERVED_CHARS], session_names(rows, snapshot.get("titles"))
             listed = "; ".join(f"{names[s['display_session']]} ({s['effective_state']})" for s in rows[:8])
             recent = self.log.recent(RECENT, self.clock() - RECENT_FOR)
             if trigger.session in names:

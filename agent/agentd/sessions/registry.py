@@ -76,7 +76,8 @@ class Session:
         self.tool_window_until = 0.0
         self.origin = None
         self.unserved = False  # its last turn failed because a service did not take the work; not in to_dict
-        self.title = None  # its /rename name or first prompt; not in to_dict: not in /state
+        self.title = None  # its name or first prompt; not in to_dict: not in /state
+        self.named = False  # whether title is a name
 
     @property
     def display_id(self):
@@ -178,17 +179,18 @@ class Registry:
             if generation is not None and generation != self.title_generation:
                 return
             if session is not None and (named or session.title is None):
-                session.title = title
+                session.title, session.named = title, named
 
     def forget_titles(self):
         with self.cv:
             self.title_generation += 1
             for session in self.sessions.values():
-                session.title = None
+                session.title, session.named = None, False
 
-    def titles(self):
+    def titles(self, named=False):
+        """named: only the names, not what the user wrote first."""
         with self.cv:
-            return {s.display_id: s.title for s in self.sessions.values() if s.title is not None}
+            return {s.display_id: s.title for s in self.sessions.values() if s.title is not None and (s.named or not named)}
 
     def approval_resolved(self, key, request_id, decision, now=None):
         now = self.clock() if now is None else now

@@ -19,4 +19,4 @@ def session_judge(server):
 
 
 def named_sessions(server):
-    return session_judge(server)[0]
+    return {**session_judge(server)[0], "titles": server.registry.titles(named=True)}

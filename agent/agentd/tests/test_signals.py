@@ -80,6 +80,17 @@ class SignalsTest(unittest.TestCase):
         self.ticks(1)
         self.assertEqual(self.reasons(), ['approval_wait'])
 
+    def test_her_words_and_the_reply_name_a_session_by_its_title(self):
+        self.hook('UserPromptSubmit', 'B')
+        self.hook('UserPromptSubmit')
+        self.registry.set_title(('claude', 'A'), '修上传断线', named=True)
+        self.registry.set_title(('claude', 'B'), '继续')
+        self.ticks(1600)
+        post, other = (next(post for post in self.posts if post['session_id'] == 'claude:' + sid) for sid in 'AB')
+        self.assertIn('修上传断线', post['text'])
+        self.assertIn('修上传断线', post['reply'])
+        self.assertIn('Endfield', other['text'])  # what the user wrote is no name
+
     def test_a_held_reminder_does_not_follow_a_replacement_approval(self):
         self.gate.focus = True
         self.hook('UserPromptSubmit')

@@ -129,6 +129,15 @@ class SessionLogTitleTest(unittest.TestCase):
         self.assertEqual((self.rows("x"), self.rows("y")), ([], []))
         self.assertEqual(self.titles(), {})
 
+    def test_a_name_claude_code_gave_stands_until_the_user_gives_one(self):
+        path = self.claude_dir / "n.jsonl"
+        given = lambda name: {"type": "ai-title", "aiTitle": name, "sessionId": "n"}  # noqa: E731
+        self.write(path, claude("n", "why is it red"), given("Upload test failure"), stop("n"))
+        self.write(path, claude("n", "go on"))
+        self.assertEqual(self.titles(), {"claude:n": "Upload test failure"})
+        self.write(path, renamed("n", "Upload work"), given("Upload retries"), claude("n", "go on"))
+        self.assertEqual(self.titles(), {"claude:n": "Upload work"})
+
     def test_turning_coding_sessions_off_forgets_the_names_and_typed_text_off_does_not(self):
         path = self.claude_dir / "f.jsonl"
         self.write(path, renamed("f", "Upload work"), claude("f", "Fix the flaky upload test"))

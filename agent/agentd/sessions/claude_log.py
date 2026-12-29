@@ -19,12 +19,16 @@ def agent_id_of(path):
     return None
 
 
-def custom_title(record):
-    """(session id, name) of the record of a name /rename gave the session; None for any other record."""
-    if isinstance(record, dict) and record.get("type") == "custom-title" \
-            and _text(record, "sessionId") and _text(record, "customTitle"):
-        return record["sessionId"], record["customTitle"]
-    return None
+TITLES = {"custom-title": "customTitle", "ai-title": "aiTitle"}  # a record's type -> its field
+
+
+def named(record):
+    """(session id, the record's type, name) of the record of a name the user (custom-title) or Claude Code (ai-title)
+    gave the session; None for any other record."""
+    if not isinstance(record, dict) or record.get("type") not in TITLES:
+        return None
+    ident, name = _text(record, "sessionId"), _text(record, TITLES[record["type"]])
+    return (ident, record["type"], name) if ident and name else None
 
 
 def epoch(stamp):

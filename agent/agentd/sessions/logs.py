@@ -8,7 +8,7 @@ import threading
 import time
 
 from infra.platform import open_private_file
-from sessions.claude_log import ClaudeLog, agent_id_of, custom_title
+from sessions.claude_log import ClaudeLog, agent_id_of, named
 from sessions.codex_log import CodexLog, thread_name
 from sessions.events import normalize_claude
 from sessions.registry import remember
@@ -24,6 +24,10 @@ INDEX = "session_index.jsonl"
 
 def codex_home():
     return os.environ.get("CODEX_HOME") or "~/.codex"
+
+
+def claude_projects():
+    return os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude", "projects")
 
 
 class _FileTailer(Tailer):
@@ -47,6 +51,7 @@ class SessionLogs:
         self._claude, self._codex = OrderedDict(), OrderedDict()
         self._new_codex = set()
         self._titles = {}
+        self._own_names = {}  # Claude session id -> the name Claude Code gave it; one the user gave goes before it
         self._hidden = set()
         self._found = []
         self._threaded = False
@@ -59,7 +64,7 @@ class SessionLogs:
 
     def title(self, source, session_id):
         with self._lock:
-            return self._titles.get((source, session_id))
+            return self._titles.get((source, session_id)) or (self._own_names.get(session_id) if source == "claude" else None)
 
     def hide(self, source, session_id):
         with self._lock:
@@ -73,9 +78,8 @@ class SessionLogs:
         with self._lock:
             if self._tailers:
                 return
-            claude = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude", "projects")
             codex = os.path.join(codex_home(), "sessions")
-            self._tailers = [Tailer([claude], "*.jsonl", ACTIVE_S, self._claude_line, self._clock, self._stat),
+            self._tailers = [Tailer([claude_projects()], "*.jsonl", ACTIVE_S, self._claude_line, self._clock, self._stat),
                              Tailer([codex], "rollout-*.jsonl", ACTIVE_S, self._codex_line, self._clock, self._stat),
                              _FileTailer([codex_home()], INDEX, ACTIVE_S, self._index_line, self._clock, self._stat)]
             self._stopped.clear()
@@ -88,6 +92,7 @@ class SessionLogs:
             for tailer in self._tailers:
                 tailer.stop()
             self._tailers, self._claude, self._codex, self._titles, self._hidden = [], OrderedDict(), OrderedDict(), {}, set()
+            self._own_names.clear()
             self._new_codex.clear()
             self._found.clear()
             self._stopped.set()
@@ -120,7 +125,7 @@ class SessionLogs:
                     if self._new_codex:
                         opened, self._new_codex = self._new_codex, set()
                         index = os.path.join(os.path.expanduser(codex_home()), INDEX)
-                        for ident, title in _names(index, b'"thread_name"', thread_name):
+                        for ident, title in _names(index, (b'"thread_name"',), thread_name):
                             if ident in opened:
                                 self._titles["codex", ident] = title
             found, self._found = self._found, []
@@ -141,12 +146,18 @@ class SessionLogs:
             mapper = ClaudeLog(agent_id_of(path))
             remember(self._claude, path, mapper, MAPPERS)
             if mapper.agent_id is None:
-                for ident, title in _names(path, b'"custom-title"', custom_title):
-                    self._titles["claude", ident] = title
-        named = custom_title(record)
-        if named is not None and mapper.agent_id is None:
-            self._titles["claude", named[0]] = named[1]
+                for found in _names(path, (b'"custom-title"', b'"ai-title"'), named):
+                    self._name(*found)
+        found = named(record)
+        if found is not None and mapper.agent_id is None:
+            self._name(*found)
         self._found += [(normalize_claude(payload), payload) for payload in mapper.payloads(record)]
+
+    def _name(self, ident, kind, name):
+        if kind == "ai-title":
+            self._own_names[ident] = name
+        else:
+            self._titles["claude", ident] = name
 
     def _codex_line(self, path, line):
         record = _parse(line)
@@ -186,12 +197,12 @@ def _parse(line):
     return record if isinstance(record, dict) else None
 
 
-def _names(path, marker, parse):
+def _names(path, markers, parse):
     try:
         with os.fdopen(open_private_file(path, os.O_RDONLY), "rb") as stream:
             for line in stream:
-                if marker in line and (named := parse(_parse(line))) is not None:
-                    yield named
+                if any(marker in line for marker in markers) and (found := parse(_parse(line))) is not None:
+                    yield found
     except OSError:
         pass
 

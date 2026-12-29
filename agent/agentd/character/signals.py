@@ -226,10 +226,12 @@ class Signals:
                                still=lambda row=row: self._state(row, since=row['since']) == 'awaiting_approval')
                 elif row['effective_state'] == 'stale' and turn['work'] in ('running_tool', 'thinking') \
                         and now - row['observed_at'] >= 900:
-                    text = lines['quiet'].format(agent=APPS.get(row['source'], row['source']), target=self._target(row),
+                    name = self._session_name(row, now)
+                    text = lines['quiet'].format(agent=APPS.get(row['source'], row['source']),
+                                                 target=row.get('tool_target') or row.get('last_tool_target') or name,
                                                  minutes=int((now - row['observed_at']) / 60))
                     self._tell('run_quiet', row, turn, text, lines['quiet_offer'],
-                               lines['quiet_reply'].format(project=session_names(rows)[row['display_session']]),
+                               lines['quiet_reply'].format(project=name),
                                subject=('quiet', row['display_session'], turn['start']),
                                still=lambda row=row: self._state(row) == 'stale')
             self._repeat(now)
@@ -255,7 +257,8 @@ class Signals:
                                           expires=math.inf if away or self.gate.at_table() else self.clock() + HOLD, published=published))
 
     def _session_name(self, row, now):
-        return session_names(self.registry.snapshot(now)['sessions'])[row['display_session']]
+        names = session_names(self.registry.snapshot(now)['sessions'], self.registry.titles(named=True))
+        return self.egress.without_keys(names[row['display_session']])
 
     def _approval_text(self, row, now):
         return self._lines()['approval'].format(agent=APPS.get(row['source'], row['source']), target=self._target(row),
