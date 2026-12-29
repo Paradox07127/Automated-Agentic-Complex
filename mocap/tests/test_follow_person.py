@@ -132,6 +132,15 @@ class FollowPersonTests(unittest.TestCase):
         self.assertEqual(fits[89], fits[79] + 10)
         self.assertEqual(sum(new), 1)
 
+    def test_a_still_picture_without_the_person_is_not_taken_for_one_with_them(self):
+        del self.be._unchanged
+        self.be._patches = lambda bgr: bgr[::8, ::8, 1].astype(np.float32)
+        self.show((DANCER, 0.9), seconds=0.5)
+        self.be.scene = []
+        empty = np.full((SIZE, SIZE, 3), 10, np.uint8)
+        self.step(empty, dt=0.03)
+        self.assertFalse(any(self.step(empty, dt=dt)['detected_person'] for dt in (0.11, 0.03, 0.11, 0.11)))
+
     def test_somebody_who_walks_off_is_not_taken_for_an_onlooker_where_they_stood(self):
         at = [100 + 15 * max(0, n - 4) for n in range(22)]
         found = []
@@ -188,9 +197,15 @@ class FollowPersonTests(unittest.TestCase):
         here, away = ((DANCER, 0.9), (MIRROR, 0.6)), ((MIRROR, 0.6),)
         npz = self.clip((), *[here] * 5, *[away] * 5, *[here] * 5)
         self.assertEqual(len(npz['joints3d']), 16)  # one pose for each frame, also for the first, which shows nobody
-        self.assertEqual(len(self.be.fitted), 15)
+        self.assertEqual(len(self.be.fitted), 10)  # what the box holds without them is nobody's pose
         for box in self.be.fitted:
             self.assertLess(abs((box[0] + box[2]) / 2 - DANCER[0]), 20)
+
+    def test_a_clip_keeps_up_with_somebody_quick(self):
+        at = [100 + 15 * n for n in range(16)]
+        self.clip(*[(((x, 100, 60, 140), 0.9),) for x in at])
+        middles = [(box[0] + box[2]) / 2 for box in self.be.fitted]
+        self.assertLess(np.abs(np.subtract(middles, at)).max(), 25)
 
     def test_the_smoothing_and_the_answer_go_by_the_seconds_since_the_pose_before(self):
         picture, seconds = np.zeros((SIZE, SIZE, 3), np.uint8), []

@@ -11,6 +11,7 @@ import sys
 import tempfile
 import threading
 import time
+import tracemalloc
 import types
 import unittest
 from unittest import mock
@@ -131,7 +132,7 @@ class MocapServerTests(unittest.TestCase):
             give_up.cancel()
             self.assertEqual(gave_up, [])
             self.assertEqual(len(seen), 1)
-            self.assertEqual(seen[0].parent.parent, Path(tmp))
+            self.assertEqual(seen[0].parents[2], Path(tmp))
             self.assertEqual(os.listdir(tmp), [])
             done.set()
             client.join(10)
@@ -154,6 +155,20 @@ class MocapServerTests(unittest.TestCase):
             ws.send(FRAME)
             self.assertEqual(json.loads(ws.recv(timeout=5)), {'region': [0.0, 0.0, 1.0, 1.0]})
             self.assertTrue(json.loads(ws.recv(timeout=5))['ok'])
+
+    def test_an_upload_goes_to_a_file_as_it_comes(self):
+        """Several at once would fill the memory."""
+        body, largest, analyze = b'v' * (8 << 20), [], MockBackend.analyze
+
+        def seen(backend, video_path, **options):
+            largest.append(tracemalloc.get_traced_memory()[1])
+            self.assertEqual(video_path.stat().st_size, len(body))
+            return analyze(backend, video_path, **options)
+        tracemalloc.start()
+        self.addCleanup(tracemalloc.stop)
+        with mock.patch.object(MockBackend, 'analyze', seen):
+            self.assertEqual(self._req('POST', '/v1/analyze', body=body)[0], 200)
+        self.assertLess(largest[0], len(body) / 2)
 
     def test_a_refused_request_closes_the_connection_so_its_body_is_never_read_as_a_request(self):
         inner = f'GET /v1/health HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {self.token}\r\n\r\n'.encode()
@@ -299,6 +314,20 @@ class MocapServerTests(unittest.TestCase):
                 self.assertIn('region', json.loads(ws.recv(timeout=5)))
                 self.assertIn('joints3d', json.loads(ws.recv(timeout=5)))
 
+    def test_a_pose_comes_within_one_wait_of_its_region(self):
+        """agentd waits a little longer than that for it."""
+        def slow(work):
+            def run(backend, stream, frame, **options):
+                time.sleep(0.6 if frame['step'] == 1 else 0)
+                return work(backend, stream, frame, **options)
+            return run
+        with mock.patch.object(server, 'FRAME_TIMEOUT_S', 0.9), mock.patch.object(MockBackend, 'fit', slow(MockBackend.fit)), \
+                mock.patch.object(MockBackend, 'pose', slow(MockBackend.pose)), self._stream() as ws:
+            ws.send(FRAME)
+            ws.recv(timeout=5), ws.recv(timeout=5)
+            ws.send(FRAME)
+            self.assertEqual(self._answers(ws)[-1], {'status': 504, 'error': 'timeout'})
+
     def test_a_stopped_stream_works_on_no_more_pictures_and_every_step_counts_as_busy(self):
         for held in ('find', 'fit', 'pose'):
             begun, going, calls = threading.Event(), threading.Event(), []
@@ -357,6 +386,15 @@ class WorkerTests(unittest.TestCase):
         worker = server.Worker()
         seen = attempt()
         gc.collect()
+        self.assertIsNone(seen())
+
+    def test_a_job_given_up_lets_go_of_its_picture_while_another_still_runs(self):
+        going, worker, picture = threading.Event(), server.Worker(), np.zeros(1)
+        self.addCleanup(going.set)
+        self.assertEqual(worker.run(going.wait, 0.01)[0], 504)
+        seen = weakref.ref(picture)
+        self.assertEqual(worker.run(lambda held=picture: held, 0.01)[0], 504)
+        del picture
         self.assertIsNone(seen())
 
 

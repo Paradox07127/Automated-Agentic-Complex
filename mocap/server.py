@@ -49,7 +49,7 @@ CAPACITY = 2  # 1 running + 1 waiting
 FRAME_TIMEOUT_S = 8.0
 ANALYZE_TIMEOUT_S = 110.0
 ALLOWED_EXTS = {'.mp4', '.mov', '.webm', '.mkv', '.avi'}
-MAX_PIXELS = 3840 * 2160
+os.environ['OPENCV_IO_MAX_IMAGE_PIXELS'] = str(3840 * 2160)  # cv2 refuses a larger picture before it decodes it
 
 
 def _loopback(host):
@@ -67,7 +67,7 @@ class Worker:
     def __init__(self):
         self.lock = threading.Lock()
         self.pool = ThreadPoolExecutor(1, 'mocap-worker')
-        self.jobs = set()  # emptied as each ends: a failed one holds the video it was given
+        self.jobs = set()  # emptied as each ends: a failed one holds what it was given
 
     @property
     def busy(self):
@@ -75,14 +75,16 @@ class Worker:
 
     def run(self, fn, timeout):
         """(200, fn's result), else (503, 504, 400 or 500, {'error': reason})."""
+        work = [fn]  # emptied when given up: the pool keeps a cancelled job until its turn
         with self.lock:
             if sum(not job.done() for job in tuple(self.jobs)) >= CAPACITY:
                 return 503, {'error': 'busy'}
-            job = self.pool.submit(fn)
+            job = self.pool.submit(lambda: work.pop()())
             self.jobs.add(job)
         job.add_done_callback(self.jobs.discard)
         if not wait([job], timeout).done:
-            job.cancel()
+            if job.cancel():
+                work.clear()
             return 504, {'error': 'timeout'}
         try:
             return 200, job.result()
@@ -119,8 +121,6 @@ def _decode(jpeg):
     img = cv2.imdecode(np.frombuffer(jpeg, dtype=np.uint8), cv2.IMREAD_COLOR)
     if img is None:
         raise ValueError('invalid_image')
-    if img.shape[0] * img.shape[1] > MAX_PIXELS:
-        raise ValueError('image_too_large')
     return img
 
 
@@ -148,21 +148,22 @@ def _answer_frames(ws, workers, backend):
         if ws.state is not State.OPEN:
             return False
         status, result = found
+        until = time.perf_counter() + timeout  # for both steps: agentd waits for the pose since the region
         if status == 200:
             status, result = fitter.run(lambda: timed(spent, 'fit', lambda: backend.fit(stream, found[1], include_face=face)), timeout)
         if answered is not None and not answered.result():
             return False
-        answered = answers.submit(answer, status, result, spent, begun, timeout)
+        answered = answers.submit(answer, status, result, spent, begun, until)
         return status == 200
 
-    def answer(status, frame, spent, begun, timeout):
+    def answer(status, frame, spent, begun, until):
         """Sends the pose of `frame`, else the error; whether it was a pose."""
         nonlocal posed
         if ws.state is not State.OPEN:
             return False
         result = frame
         if status == 200:
-            status, result = poser.run(lambda: timed(spent, 'pose', lambda: backend.pose(stream, frame)), timeout)
+            status, result = poser.run(lambda: timed(spent, 'pose', lambda: backend.pose(stream, frame)), until - time.perf_counter())
         if status == 200:
             spent['wait'] = (time.perf_counter() - begun) * 1000.0 - sum(spent.values())
             result['timing_ms'] = {step: round(ms, 2) for step, ms in spent.items()}
@@ -207,6 +208,7 @@ def _answer_frames(ws, workers, backend):
             fitted = fits.submit(fit, face, found, spent, begun, timeout)
             if found[0] != 200:
                 return
+            del found  # it holds the picture, and the next may be long in coming
 
 
 def make_handler(backend, token, uploads=None):
@@ -290,9 +292,6 @@ def make_handler(backend, token, uploads=None):
                 if length > MAX_BODY:
                     self._json(413, {'error': 'invalid_body_size'})
                     return
-                raw = self.rfile.read(max(length, 0))
-                if not raw or len(raw) != length:
-                    raise ValueError('invalid_body_size')
                 seconds, ext = float(query.get('max_seconds', 15)), '.' + query.get('ext', 'mp4').lstrip('.').lower()
                 if not 0.5 <= seconds <= MAX_SECONDS or ext not in ALLOWED_EXTS:
                     raise ValueError(f'max_seconds must be in [0.5, {MAX_SECONDS}] and ext one of {sorted(ALLOWED_EXTS)}')
@@ -300,14 +299,15 @@ def make_handler(backend, token, uploads=None):
                 self._json(400, {'error': str(exc)})
                 return
 
-            def run():
-                # Closed before the backend opens it by name: Windows refuses a second open of an open temporary file.
-                with tempfile.NamedTemporaryFile(suffix=ext, dir=uploads, delete_on_close=False) as copy:
-                    copy.write(raw)
-                    copy.close()
-                    return backend.analyze(Path(copy.name), max_seconds=seconds)
-
-            status, result = worker.run(run, ANALYZE_TIMEOUT_S)
+            # An analysis that takes too long still has it open, and Windows refuses to delete it then: `uploads` goes with the service.
+            with tempfile.TemporaryDirectory(dir=uploads, ignore_cleanup_errors=True) as folder:
+                video = Path(folder) / f'video{ext}'
+                with video.open('wb') as copy:
+                    while copy.tell() < length and (chunk := self.rfile.read(min(length - copy.tell(), 1 << 20))):
+                        copy.write(chunk)
+                    whole = copy.tell() == length > 0
+                status, result = worker.run(lambda: backend.analyze(video, max_seconds=seconds), ANALYZE_TIMEOUT_S) if whole \
+                    else (400, {'error': 'invalid_body_size'})
             if status == 200:
                 self._send(200, result, 'application/x-npz')
             else:

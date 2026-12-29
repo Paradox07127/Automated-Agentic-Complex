@@ -15,6 +15,7 @@ from unittest.mock import patch
 import urllib.request
 
 from websockets.exceptions import ConnectionClosed
+from websockets.protocol import State
 from websockets.sync.client import connect
 
 AGENTD = Path(__file__).resolve().parents[1]
@@ -190,26 +191,54 @@ class MocapRoutesTests(unittest.TestCase):
             ws.close()
             support.until(self, lambda: self.held == [True, False])
 
-    def _poses(self, *answers):
-        """(reason, the timeout of each wait) of a live stream whose service answers so and then nothing."""
-        answers, waits, reason = iter(answers), [], []
+    def _poses(self, *answers, ws=None):
+        """(reason, the seconds waited after the last answer) of a live stream whose service answers so and then nothing."""
+        answers, silent, reason = iter(answers), [], []
 
         def recv(timeout):
-            waits.append(timeout)
             answer = next(answers, None)
             if answer is None:
+                silent.append(timeout)
                 raise TimeoutError
             return json.dumps(answer() if callable(answer) else answer)
-        ws = SimpleNamespace(send=lambda message: None, close=lambda: None)
+        ws = ws or SimpleNamespace(send=lambda message: None, close=lambda: None, state=State.OPEN)
         live = {"include_hands": False, "include_face": False}
         self.server.mocap._send_poses(ws, SimpleNamespace(recv=recv), deque([(0.0, live)] * 9), reason)
-        return reason, waits
+        return reason, sum(silent)
 
-    def test_the_first_pose_may_take_as_long_as_the_model_loads_and_a_failed_last_fit_is_told(self):
+    def test_a_failed_last_fit_is_told_at_once(self):
         pose = {"detected_person": True, "detected_face": False, "new_person": True, "dt": 0.04}
         with patch.object(MocapRetarget, "step_live", side_effect=ValueError):
-            self.assertEqual(self._poses({"region": [0, 0, 1, 1]}, pose),
-                             (["retarget_failed"], [ANALYZE_TIMEOUT, ANALYZE_TIMEOUT, LIVE_TIMEOUT]))
+            self.assertEqual(self._poses({"region": [0, 0, 1, 1]}, pose), (["retarget_failed"], 1))
+
+    def test_she_is_herself_again_soon_after_the_poses_stop_coming(self):
+        now, seen = [100.0], []
+        pose = {"detected_person": True, "detected_face": False, "new_person": True, "dt": 0.04}
+
+        def recv(timeout):
+            if not seen:
+                seen.append(pose)
+                return json.dumps(pose)
+            now[0] += timeout
+            seen.append(list(self.held))
+            raise TimeoutError
+        ws, reason = SimpleNamespace(send=lambda message: None, close=lambda: None, state=State.OPEN), []
+        with patch.object(MocapRetarget, "step_live", return_value={"active": True}), \
+                patch("mocap.service.time", SimpleNamespace(monotonic=lambda: now[0], perf_counter=lambda: 0.0)):
+            self.server.mocap._send_poses(ws, SimpleNamespace(recv=recv), deque([(0.0, {})]), reason)
+        self.assertEqual(reason, ["timeout"])
+        self.assertEqual(seen[3], [True, False])
+
+    def test_a_first_fit_that_ends_after_the_stream_does_not_take_her(self):
+        pose = {"detected_person": True, "detected_face": False, "new_person": True, "dt": 0.04}
+        ws = SimpleNamespace(send=lambda message: None, close=lambda: None, state=State.OPEN)
+
+        def late(*args, **kwargs):
+            ws.state = State.CLOSED
+            return {"active": True}
+        with patch.object(MocapRetarget, "step_live", late):
+            self._poses(pose, ws=ws)
+        self.assertEqual(self.held, [])
 
     def test_an_old_stream_that_ends_late_leaves_her_to_the_new_one(self):
         pose = {"detected_person": True, "detected_face": False, "new_person": True, "dt": 0.04}
@@ -272,7 +301,9 @@ class MocapRoutesTests(unittest.TestCase):
     def test_the_service_may_load_its_models_until_the_first_pose(self):
         region, nobody = {"region": [0, 0, 1, 1]}, {"detected_person": False, "detected_face": False}
         somebody = nobody | {"detected_person": True, "new_person": True, "dt": 0.04}
-        answers, waits, taken = [region, nobody, region, somebody, region], [], threading.Semaphore(0)
+        silence = [None] * int(ANALYZE_TIMEOUT - 1)
+        answers, taken = [*silence, region, *silence, nobody, *silence, region, *silence, somebody, region], threading.Semaphore(0)
+        waits = []  # after the last answer
 
         class Upstream(contextlib.nullcontext):
             def send(self, message):
@@ -280,10 +311,11 @@ class MocapRoutesTests(unittest.TestCase):
                     taken.release()
 
             def recv(self, timeout):
-                waits.append(timeout)
                 if not answers:
-                    raise ConnectionClosed(None, None)
-                answer = answers.pop(0)
+                    waits.append(timeout)
+                answer = answers.pop(0) if answers else None
+                if answer is None:
+                    raise TimeoutError
                 if "region" not in answer:
                     taken.acquire(timeout=5)
                 return json.dumps(answer)
@@ -296,7 +328,7 @@ class MocapRoutesTests(unittest.TestCase):
             with contextlib.suppress(ConnectionClosed):
                 while "error" not in self._take(ws):
                     pass
-        self.assertEqual(waits, [ANALYZE_TIMEOUT] * 4 + [LIVE_TIMEOUT] * 2)
+        self.assertEqual(sum(waits), LIVE_TIMEOUT)
 
 
 class HealthTests(unittest.TestCase):

@@ -258,8 +258,15 @@ class MocapService:
         key = state = None
         held, seen = False, 0.0
 
-        def fit(frame, t0, live):
-            nonlocal key, state, held, seen
+        def settle():
+            """Takes her body, or gives it back."""
+            nonlocal held
+            if held != (time.monotonic() - seen < GONE_SECONDS):
+                held = not held
+                self._count_hold(held)
+
+        def fit(frame, came, t0, live):
+            nonlocal key, state, seen
             t_retarget0, pose = time.perf_counter(), None
             try:
                 if frame["detected_person"]:
@@ -272,26 +279,37 @@ class MocapService:
                         pose = None
             except Exception as err:
                 raise ServiceError("retarget_failed") from err
+            if ws.state is not State.OPEN:
+                return
             seen = time.monotonic() if pose is not None else seen
-            if held != (time.monotonic() - seen < GONE_SECONDS):
-                held = not held
-                self._count_hold(held)
+            settle()
             ws.send(json.dumps({
                 "pose": pose,
                 "has_hands": pose is not None and state.has_hands,
                 "detected_person": frame["detected_person"],
                 "detected_face": frame["detected_face"],
                 **{field: frame[field] for field in ("joints2d", "legs") if field in frame},
-                "timing_ms": _timing_ms(frame.get("timing_ms", {}), t0, (t_retarget0 - t0) * 1000.0,
+                "timing_ms": _timing_ms(frame.get("timing_ms", {}), t0, (came - t0) * 1000.0,
                                         (time.perf_counter() - t_retarget0) * 1000.0),
             }))
+
+        def answer():
+            """The service's next one; a fit that failed and a body nobody moves do not wait for it."""
+            for _ in range(int(timeout / GONE_SECONDS)):
+                try:
+                    return _live_answer(upstream.recv(timeout=GONE_SECONDS))
+                except TimeoutError:
+                    if before is not None:
+                        before.result()
+                    settle()
+            raise TimeoutError
 
         timeout, before = ANALYZE_TIMEOUT, None
         try:
             with ThreadPoolExecutor(1, "mocap-fit") as fits:
                 try:
                     while True:
-                        frame = _live_answer(upstream.recv(timeout=timeout))
+                        frame, came = answer(), time.perf_counter()
                         if "error" in frame:
                             raise ServiceError(f"http_{frame.get('status')}")
                         if "region" in frame:
@@ -303,7 +321,7 @@ class MocapService:
                             timeout = LIVE_TIMEOUT
                         if before is not None:
                             before.result()
-                        before = fits.submit(fit, frame, *sent.popleft())
+                        before = fits.submit(fit, frame, came, *sent.popleft())
                 finally:
                     if before is not None:
                         before.result()  # a fit that failed is why the stream ended

@@ -258,8 +258,8 @@ class InstantHmrBackend:
                     x0, y0, x1, y1 = (box * to_moved).astype(int)
                     return moved[y0:y1 + 1, x0:x1 + 1].mean()
                 near, at = self._near(st, video)
-                # Somebody quick has left their last box.
-                if same and not person['missed'] and t - person['seen'] < LOOK_EVERY and self._bbox_iou(person['raw'], near[None])[0] >= SAME_IOU:
+                # Somebody quick has left their last box, which only joints tell.
+                if st['track'] and same and not person['missed'] and t - person['seen'] < LOOK_EVERY and self._bbox_iou(person['raw'], near[None])[0] >= SAME_IOU:
                     person.update(raw=near, bbox=self._smoothed(person, near, t), smoothed=t, at=at)
                     return True
                 raw = self._detect_person(bgr, near * size - origin, video * size - origin, weigh)
@@ -377,7 +377,7 @@ class InstantHmrBackend:
 
         with closing(_decode_video_frames(video_path, max_seconds)) as frames:
             for i, bgr in enumerate(frames):
-                self._find_person(bgr, st, i * dt)
+                found = self._find_person(bgr, st, i * dt)
                 person = st['person']
                 filled.append(bool(person))
                 if not person:
@@ -385,8 +385,10 @@ class InstantHmrBackend:
                 if 'known' not in person:
                     person['known'] = True
                     parts.append([])
-                pose, flat, seen = self._frame_pose(bgr, person['bbox'])
-                parts[-1].append((pose, flat * [bgr.shape[1] / bgr.shape[0], 1], seen, backdrop(bgr, WHOLE, person['bbox'])))
+                if found:  # else the pose before stays
+                    pose, flat, seen = self._frame_pose(bgr, person['bbox'])
+                    flat = flat * [bgr.shape[1] / bgr.shape[0], 1]
+                parts[-1].append((pose, flat, seen, backdrop(bgr, WHOLE, person['bbox']) if found else None))
         if not parts:
             raise ValueError('no_person')
 
@@ -494,7 +496,8 @@ class InstantHmrBackend:
             st.update(looks={}, looked=t)
         st['looks'].setdefault(tuple(region), patches)
         # The network answers one picture otherwise with every encoding and every cut of it, so a still one keeps its fit.
-        st['still'] = still = t - st['looked'] >= STILL_SECONDS
+        # The detector has to have seen them in it: what changed last may be that they left.
+        st['still'] = still = t - st['looked'] >= STILL_SECONDS and person['seen'] >= st['looked']
         if still:
             person.update(smoothed=t, seen=t)
         found = still or self._find_person(bgr, st, t, region, video)
