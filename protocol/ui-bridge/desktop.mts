@@ -204,5 +204,6 @@ export interface DownloadItem {
 }
 
 /** `dance.onState`: the dance she plays on the desktop, which of the setlist's are beside it, whether its strip may show, the music's level 0–1
- *  and whether the pointer rests over the strip. `lyrics` start `offsetS` seconds before the dance does. */
-export interface DanceBarState { id: string; title: string; previous: boolean; next: boolean; lyrics: (DanceLyrics & { offsetS: number }) | null; bar: boolean; volume: number; near: boolean }
+ *  and whether the pointer rests over the strip. `lyrics` start `offsetS` seconds before the dance does. `open`: the lists show over the strip, in
+ *  the room that `window.setContentSize` asked for. */
+export interface DanceBarState { id: string; title: string; previous: boolean; next: boolean; lyrics: (DanceLyrics & { offsetS: number }) | null; bar: boolean; volume: number; near: boolean; open?: boolean }

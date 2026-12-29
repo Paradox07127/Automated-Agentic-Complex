@@ -1,20 +1,21 @@
-// The player's strip and, over it, the lyrics at the foot of the screen a dance plays on: `stack.html#/dance`, there while she dances on the
+// The player's strip and, over it, the user's lists or the lyrics at the foot of the screen a dance plays on: `stack.html#/dance`, there while she dances on the
 // desktop. The page shows the strip for the first seconds, once the pointer rests on its place or on her,
-// and while she is paused.
+// and while she is paused. Its lists are open until a press elsewhere.
 import type { DanceBarState } from '../../../../protocol/ui-bridge/desktop.mts';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import { BridgeFailure } from '../common/bridge.ts';
 import type { Box } from '../common/c3.ts';
 import type { Rect, ScreenInfo } from '../common/placement.ts';
 import { PushSource } from '../common/push.ts';
-import { InteractiveOverlay, type OverlayOptions, within } from './interactive-overlay.ts';
+import { finite, InteractiveOverlay, type OverlayOptions, within } from './interactive-overlay.ts';
 import { watch } from './ops/events.ts';
 import type { PageOps } from './ops/context.ts';
+import { releaseKeyWindow } from './platform/index.ts';
 
 /** The window, less wide on a narrow display and over all of the visible frame for lyrics that are an ASS file, which may stand anywhere, the strip's place in the middle of its foot, and its distance from the bottom of the visible
  *  frame, in DIP. */
 const SIZE = { w: 1200, h: 520 };
-const STRIP = { w: 480, h: 72 };
+const STRIP = { w: 530, h: 72 };
 const FOOT = 12;
 /** The pointer on its way across does not bring it up. */
 const DWELL_MS = 300;
@@ -23,8 +24,9 @@ const LINGER_MS = 2000;
 /** The next dance of a list starts within it. */
 const GAP_MS = 1500;
 
-/** No `presses`: a press elsewhere leaves it. */
+/** No `presses`: a press elsewhere leaves the strip and only closes its lists. */
 interface DanceOverlayOptions extends Omit<OverlayOptions, 'presses'> {
+  mouseDowns: NonNullable<OverlayOptions['presses']>;
   /** The connected displays, the main one first. */
   screens(): ScreenInfo[];
   /** Her figure in C3 global points; null while she has none. */
@@ -51,9 +53,15 @@ export class DanceOverlayWindow extends InteractiveOverlay<DanceOverlayOptions> 
   /** Since when the pointer is on the strip or on her, or on neither. */
   private there: { on: boolean; at: number } = { on: false, at: -Infinity };
   private closing: ReturnType<typeof setTimeout> | null = null;
+  /** The window's height in DIP, more than SIZE's while the lists are open. */
+  private height = SIZE.h;
+  /** Ends the watch for a press elsewhere, which runs while the lists are open. */
+  private unwatch: (() => void) | null = null;
+  /** The search field has the keyboard. */
+  private typing = false;
 
   get open(): boolean { return this.state !== null; }
-  /** The user's typing stays with the app in front. */
+  /** The user's typing stays with the app in front, but for the search field's. */
   protected override get keyed(): boolean { return false; }
   /** The volume's thumb is let go over the bar's window even where the pointer has left it. */
   protected override get dragging(): boolean { return this.pressing; }
@@ -75,16 +83,47 @@ export class DanceOverlayWindow extends InteractiveOverlay<DanceOverlayOptions> 
       return this.push(dance);
     }
     const win = this.window(), place = this.place(dance);
+    win.on('blur', () => {
+      this.typing = false;
+      if (!win.isDestroyed()) win.setFocusable(false);
+    });
     this.push({ ...dance, near: false });
     this.show(win, place);
   }
 
   private place({ lyrics }: Pick<DanceBarState, 'lyrics'>): Rect {
     const v = this.frame!, k = this.scale(v), whole = lyrics !== null && 'script' in lyrics;
-    const room = v.h - FOOT * k, w = whole ? v.w : Math.min(SIZE.w * k, v.w), h = whole ? room : Math.min(SIZE.h * k, room);
+    const room = v.h - FOOT * k, w = whole ? v.w : Math.min(SIZE.w * k, v.w), h = whole ? room : Math.min(this.height * k, room);
     this.visible = { x: v.x + (v.w - w) / 2, y: v.y + FOOT * k, w, h };
     if (this.state) this.win?.setBounds(this.o.toDip(this.visible));
     return this.visible;
+  }
+
+  /** The lists have room from `height` on; without it they close. */
+  private setLists(height: number | null): void {
+    const open = height !== null;
+    if (this.state === null || open === (this.unwatch !== null)) return;
+    this.closeLists();
+    if (open) {
+      this.height = height;
+      this.unwatch = this.o.mouseDowns((at) => {
+        const p = this.toPage(this.o.fromC3({ x: at.x, y: at.y, w: 0, h: 0 }));
+        if (!p || !this.regions.some((r) => within(r, p.x, p.y))) this.setLists(null);
+      });
+    }
+    this.place(this.state);
+    this.push({ open });
+  }
+
+  private closeLists(): void {
+    this.unwatch?.();
+    this.unwatch = null;
+    this.height = SIZE.h;
+    const typing = this.typing;
+    this.typing = false;
+    if (!typing || !this.win) return;
+    releaseKeyWindow(this.win);
+    this.win.setFocusable(false);
   }
 
   /** The displays changed: it stands on hers as they are now. */
@@ -122,6 +161,20 @@ export class DanceOverlayWindow extends InteractiveOverlay<DanceOverlayOptions> 
         this.o.setVolume(clamp(volume, 0, 1));
         return null;
       },
+      // The strip's own, or more for the lists over it.
+      'window.setContentSize': ([size]) => {
+        const { height, failed } = (size ?? {}) as Record<string, unknown>;
+        if (!finite(height)) throw new BridgeFailure('invalid_args', '{width, height}');
+        if (failed !== true) this.setLists((height as number) > STRIP.h ? height as number : null);
+        return null;
+      },
+      'window.takeKey': () => {
+        if (!this.unwatch || !this.win) return null;
+        this.typing = true;
+        this.win.setFocusable(true);
+        this.win.focus();
+        return null;
+      },
     };
   }
 
@@ -130,6 +183,7 @@ export class DanceOverlayWindow extends InteractiveOverlay<DanceOverlayOptions> 
   protected end(): void {
     if (this.closing) clearTimeout(this.closing);
     this.closing = null;
+    this.closeLists();
     this.state = null;
     this.there = { on: false, at: -Infinity };
     this.release();

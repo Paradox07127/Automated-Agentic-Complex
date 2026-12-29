@@ -85,11 +85,11 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
 
   const dance = state?.plugins.includes('dance') === true;
   const [songs, setSongs] = useState<MmdEntry[] | 'unread'>([]);
-  const [setlist, setSetlist] = useState<string[] | 'unread'>([]);
+  const [queue, setQueue] = useState<string[] | 'unread'>([]);
   const [resume, setResume] = useState<string | null>(null);
   useEffect(() => {
     setSongs([]);
-    setSetlist([]);
+    setQueue([]);
     setResume(null);
     if (!dance) {
       setLevel((l) => l === 'dances' ? 'actions' : l);
@@ -106,11 +106,11 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
       if (!r.ok) throw r;
       if (live) setSongs(who === null ? r.entries : r.entries.filter((e) => e.failed[who] === undefined));
     }).catch(unread(setSongs));
-    if (who !== null) void Promise.all([bridge.character.getPlaylist(who), bridge.avatar.playlistState()]).then(([list, s]) => {
+    void bridge.dances.get().then((s) => {
       if (!live) return;
-      setSetlist(list.items);
+      setQueue(s.queue);
       setResume(s.resume);
-    }, unread(setSetlist));
+    }, unread(setQueue));
     return () => { live = false; };
   }, [bridge, who, dance]);
 
@@ -165,12 +165,12 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
     const levels = {
       play: playItems, quiet: quietItems, view: viewItems, poses: poseItems, framing: framingItems,
       switch: () => switchItems(state, people),
-      dances: () => danceItems(state, setlist === 'unread' ? [] : setlist, dances),
-      actions: () => actionItems(state, setlist, resume, songs, away || actions === 'unread' ? t('ring.actionsUnread') : actions && giftOff(actions)),
+      dances: () => danceItems(state, queue === 'unread' ? [] : queue, dances),
+      actions: () => actionItems(state, queue, resume, songs, away || actions === 'unread' ? t('ring.actionsUnread') : actions && giftOff(actions)),
     };
     const [en, name] = OPENED_BY[level];
     return { items: levels[level](state), center: { en: en ?? `0${actionItems(state, [], null, [], null).findIndex((i) => i.id === 'poses') + 1}`, name: t(name), desc: '' } };
-  }, [level, state, setlist, resume, songs, actions, away, sharing, people, t]);
+  }, [level, state, queue, resume, songs, actions, away, sharing, people, t]);
   return (
     <div data-theme="dark" data-keys={keys || undefined} data-region={custom ? undefined : ''} className={styles.box} style={{ width: WHEEL_BOX, height: WHEEL_BOX }}>
       {custom ? (

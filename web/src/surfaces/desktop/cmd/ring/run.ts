@@ -20,7 +20,7 @@ const MINUTE = 60_000;
 /** Runs `item` and tells her bubble what came of it, where there is something to tell. `switching`: another character is on her way. */
 export async function runCmdAction(item: RunItem, state: RunState, switching: boolean): Promise<void> {
   const t = i18next.t;
-  const { desktop, avatar, window } = getBridge();
+  const { desktop, avatar, dances, window } = getBridge();
   try {
     switch (item.id) {
       case 'collaborate':
@@ -84,8 +84,8 @@ export async function runCmdAction(item: RunItem, state: RunState, switching: bo
           await avatar.playAction(item.play, 1);
           return;
         }
-        // The list plays on from this dance with its own loop setting.
-        const r = await avatar.playPlaylist(...(item.resume ? [{ resume: item.resume }] : item.start !== undefined ? [{ start: item.start }] : []));
+        // The queue plays on from this dance with its own loop setting.
+        const r = await dances.play(...(item.resume ? [{ resume: item.resume }] : item.start !== undefined ? [{ start: item.start }] : []));
         if (!r.ok) desktop.notice(t('surfaces:ring.receipt.danceFailed', { name: item.label, reason: t(r.reason === 'empty' ? 'surfaces:ring.receipt.notInSetlist' : 'surfaces:ring.receipt.noResponse') }));
         return;
       }

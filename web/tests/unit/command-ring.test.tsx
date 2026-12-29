@@ -8,6 +8,7 @@ import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { createQueryClient } from '../../src/data/queryClient';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { CmdRoot } from '../../src/surfaces/desktop/CmdRoot';
+import { EMPTY_SHELF } from '../../../protocol/ui-bridge/dances.mts';
 import { WHEEL_BOX } from '../../../protocol/ui-bridge/desktop.mts';
 import { isDisabled } from './dom';
 import { stubMatchMedia } from './mediaStub';
@@ -59,6 +60,8 @@ describe('her wheel', () => {
   const marked = () => screen.getAllByRole('menuitem').filter((s) => s.dataset.on).map((s) => s.getAttribute('aria-label'));
   const writes = (request: { mock: { calls: unknown[][] } }) => request.mock.calls.filter(([method]) => method !== 'GET').map(([, path, body]) => [path, body]);
   const dance = (id: string, title = id): MmdEntry => ({ id, title, durationS: 252, bgm: { name: 'a.wav', offsetS: null }, vocal: null, stage: null, lyrics: null, hasCamera: true, useCamera: true, ikOff: false, footIk: 'file' as const, importedAt: 0, hasFace: true, project: null, role: null, failed: {} });
+
+  const shelf = (queue: string[], resume: string | null = null) => ({ ...EMPTY_SHELF, queue, resume, now: null, played: {} });
 
   it('a greyed slot says why and runs nothing; a number runs its slot and closes the wheel', async () => {
     const { action, close, press, wheel } = await wheelOn({ capture: false });
@@ -210,8 +213,8 @@ describe('her wheel', () => {
   it('the held right button opens 动作, then 舞蹈, by resting on them, and its release on a dance plays it', async () => {
     const { bridge, command, open } = await wheelOn();
     vi.spyOn(bridge.mmd, 'list').mockResolvedValue({ ok: true, entries: [dance('mmd_love', '恋爱循环'), dance('mmd_jile', '极乐净土')] });
-    vi.spyOn(bridge.character, 'getPlaylist').mockResolvedValue({ items: ['mmd_gone', 'mmd_jile', 'mmd_jile'], loop: 'off', speed: 1 });
-    const play = vi.spyOn(bridge.avatar, 'playPlaylist').mockResolvedValue({ ok: true });
+    vi.spyOn(bridge.dances, 'get').mockResolvedValue(shelf(['mmd_gone', 'mmd_jile']));
+    const play = vi.spyOn(bridge.dances, 'play').mockResolvedValue({ ok: true });
     await open();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const move = async (x: number, y: number) => {
@@ -226,7 +229,7 @@ describe('her wheel', () => {
     await command({ kind: 'ringPointer', phase: 'move', x: 71, y: -71 });
     await command({ kind: 'ringPointer', phase: 'move', x: 0, y: -100 });
     await command({ kind: 'ringPointer', phase: 'up', x: 0, y: -100, ms: 900 });
-    expect(play).toHaveBeenCalledExactlyOnceWith({ start: 1 });
+    expect(play).toHaveBeenCalledExactlyOnceWith({ start: 'mmd_jile' });
   });
 
   it('turning dance off closes its level and a late library read cannot replace the songs after it is on again', async () => {
@@ -247,12 +250,11 @@ describe('her wheel', () => {
     expect(screen.getByRole('menuitem', { name: '1 新曲' })).toBeTruthy();
   });
 
-  it.each([[null, '播放演出列表', undefined], ['mmd_love', '继续演出列表', { resume: true }]])('plays her setlist from its start, or goes on where the last show stopped (%s)', async (resume, name, asks) => {
+  it.each([[null, '播放队列', undefined], ['mmd_love', '继续播放队列', { resume: true }]])('plays the queue from its start, or goes on where the last show stopped (%s)', async (resume, name, asks) => {
     const { bridge, open, press, wheel } = await wheelOn();
     vi.spyOn(bridge.mmd, 'list').mockResolvedValue({ ok: true, entries: [dance('mmd_jile'), dance('mmd_love')] });
-    vi.spyOn(bridge.character, 'getPlaylist').mockResolvedValue({ items: ['mmd_gone', 'mmd_jile', 'mmd_love'], loop: 'off', speed: 1 });
-    vi.spyOn(bridge.avatar, 'playlistState').mockResolvedValue({ playing: false, index: null, id: null, resume });
-    const play = vi.spyOn(bridge.avatar, 'playPlaylist').mockResolvedValue({ ok: true });
+    vi.spyOn(bridge.dances, 'get').mockResolvedValue(shelf(['mmd_gone', 'mmd_jile', 'mmd_love'], resume));
+    const play = vi.spyOn(bridge.dances, 'play').mockResolvedValue({ ok: true });
     await open();
     await press('1');
     expect(screen.getByRole('menuitem', { name: `2 ${name}` })).toBeTruthy();
@@ -262,21 +264,21 @@ describe('her wheel', () => {
     expect(play.mock.calls).toEqual([asks ? [asks] : []]);
   });
 
-  it('greys what it could not read of the dances and says so, not that her setlist is empty', async () => {
+  it('greys what it could not read of the dances and says so, not that the queue is empty', async () => {
     const { bridge, open, press, wheel } = await wheelOn();
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(bridge.mmd, 'list').mockResolvedValue({ ok: true, entries: [dance('mmd_jile')] });
-    vi.spyOn(bridge.character, 'getPlaylist').mockRejectedValue(new Error('config_unreadable'));
+    vi.spyOn(bridge.dances, 'get').mockRejectedValue(new Error('config_unreadable'));
     await open();
     await press('1', 'ArrowRight', 'ArrowRight');
     const off = (name: string) => isDisabled(screen.getByRole('menuitem', { name }));
-    expect([off('1 舞蹈'), off('2 播放演出列表')]).toEqual([false, true]);
+    expect([off('1 舞蹈'), off('2 播放队列')]).toEqual([false, true]);
     expect(wheel().textContent).toContain('没读到动作列表');
     expect(log).toHaveBeenCalled();
     vi.spyOn(bridge.mmd, 'list').mockResolvedValue({ ok: false, reason: 'failed', detail: '' });
     await open();
     await press('1');
-    expect([off('1 舞蹈'), off('2 播放演出列表')]).toEqual([true, true]);
+    expect([off('1 舞蹈'), off('2 播放队列')]).toEqual([true, true]);
   });
 
   it('the held right button back on 舞蹈 over an empty slot opens it', async () => {

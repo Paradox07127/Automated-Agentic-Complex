@@ -1,12 +1,12 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { ActionProgress } from '../../src/bridge';
+import type { ActionProgress, MmdEntry } from '../../src/bridge';
 import type { DanceBarState } from '../../src/bridge/overlays';
 import { DanceRoot } from '../../src/surfaces/desktop/DanceRoot';
 import { stubMatchMedia } from './mediaStub';
 
-// The dance's bar on the desktop, the level's slider it opens, and the lyrics over it.
+// The dance's bar on the desktop, the level's slider and the lists it opens, and the lyrics over it.
 
 stubMatchMedia();
 const STATE: DanceBarState = { id: 'mmd_a', title: '甲', previous: false, next: true, lyrics: null, bar: true, volume: 0.8, near: false };
@@ -255,4 +255,117 @@ it('draws an effect file without a font that is not there, and lets the drawer g
   expect([drawn.gone, document.querySelector('canvas'), drawn.at]).toEqual([1, null, []]);
   drawn.fails = false;
   vi.unstubAllGlobals();
+});
+
+const SONG: MmdEntry = { id: 'mmd_a', title: '甲', durationS: 60, bgm: null, vocal: null, stage: null, lyrics: null, hasCamera: false, useCamera: true, ikOff: false, footIk: 'file', importedAt: 0, hasFace: false, project: null, role: null, failed: {} };
+const LIBRARY = ['甲', '乙', '丙', '丁'].map((title, i): MmdEntry => ({ ...SONG, id: `mmd_${'abcd'[i]}`, title }));
+
+/** The lists over the strip as the shell opens and closes them; `mmd_a` plays from a queue of 甲 and 乙, and 上班 has 丙. */
+async function lists(entries: MmdEntry[] = LIBRARY, state: Partial<DanceBarState> = {}) {
+  const { dances, mmd, window: win } = window.agenticComplex!;
+  // Chromium's answers with a promise.
+  HTMLElement.prototype.scrollIntoView = vi.fn(async () => {}) as never;
+  vi.spyOn(mmd, 'list').mockResolvedValue({ ok: true, entries });
+  await dances.play({ ids: ['mmd_a', 'mmd_b'], from: 'all', start: 'mmd_a' });
+  await dances.change({ op: 'create', id: 'work', name: '上班', ids: ['mmd_c'] });
+  vi.spyOn(win, 'setContentSize').mockImplementation(({ height }) => void push({ ...state, open: height > 72 }));
+  const change = vi.spyOn(dances, 'change'), play = vi.spyOn(dances, 'play'), takeKey = vi.spyOn(win, 'takeKey');
+  await click('展开列表');
+  return { change, play, takeKey, win };
+}
+const click = (name: string, role = 'button') => act(async () => void fireEvent.click(screen.getByRole(role, { name })));
+/** The key of a dance's row, which plays it. */
+const dance = (title: string) => within(screen.getByRole('list')).getByTitle(title).closest('button')!;
+const press = (title: string) => act(async () => void fireEvent.click(dance(title)));
+const rows = () => [...screen.getByRole('list').children].map((li) => li.querySelector('[title]')!.getAttribute('title'));
+const more = async (name: string, item: string) => {
+  await click(`${name}：更多操作`);
+  await click(item, 'menuitem');
+};
+const note = () => screen.getByRole('status').textContent;
+
+it('opens the queue over the strip, which stays; a press on a dance plays the queue from it, and one of another list plays that list', async () => {
+  const { play } = await lists();
+  await run(3100);
+  expect([on(), rows(), screen.getByRole('button', { current: true })]).toEqual([true, ['甲', '乙'], dance('甲')]);
+  await press('乙');
+  await click('上班 1', 'tab');
+  await press('丙');
+  await click('全部 4', 'tab');
+  await act(async () => void fireEvent.change(screen.getByRole('textbox', { name: '搜索舞蹈' }), { target: { value: '丁' } }));
+  await press('丁');
+  expect(play.mock.calls).toEqual([[{ start: 'mmd_b' }], [{ ids: ['mmd_c'], from: 'work', start: 'mmd_c' }], [{ ids: ['mmd_d'], from: 'all', start: 'mmd_d' }]]);
+  await click('收起列表');
+  expect(screen.queryByRole('list')).toBeNull();
+});
+
+it('shows a dance imported while the lists are open, and queues none she cannot play', async () => {
+  const { play } = await lists([LIBRARY[0]!, LIBRARY[1]!]);
+  vi.mocked(window.agenticComplex!.mmd.list).mockResolvedValue({ ok: true, entries: [...LIBRARY.slice(0, 3), { ...LIBRARY[3]!, failed: { si: 'missing_bones' } }] });
+  await act(async () => void (await window.agenticComplex!.dances.change({ op: 'add', to: 'work', ids: ['mmd_d'] })));
+  await click('上班 2', 'tab');
+  expect(rows()).toEqual(['丙', '丁']);
+  await press('丙');
+  expect(play).toHaveBeenLastCalledWith({ ids: ['mmd_c'], from: 'work', start: 'mmd_c' });
+});
+
+it('a dance is queued, kept in a list and taken out of one from its menu, each with a way back', async () => {
+  await lists();
+  const state = () => window.agenticComplex!.dances.get();
+  await click('全部 4', 'tab');
+  await more('丙', '下一支播放');
+  expect([note(), (await state()).queue]).toEqual(['下一支播放「丙」撤销', ['mmd_a', 'mmd_c', 'mmd_b']]);
+  await click('撤销');
+  expect((await state()).queue).toEqual(['mmd_a', 'mmd_b']);
+  await more('丁', '加到队列末尾');
+  await more('丁', '加到队列末尾');
+  expect([note(), (await state()).queue]).toEqual(['「丁」已经在「播放队列」里', ['mmd_a', 'mmd_b', 'mmd_d']]);
+  await more('丁', '加入列表…');
+  await click('上班', 'menuitem');
+  expect([note(), (await state()).lists[0]!.items]).toEqual(['「丁」已加入「上班」撤销', ['mmd_c', 'mmd_d']]);
+  await click('上班 2', 'tab');
+  await more('丁', '移出「上班」');
+  expect(rows()).toEqual(['丙']);
+  await click('收藏', 'button');
+  expect((await state()).favorites).toEqual(['mmd_c']);
+});
+
+it('says why a dance does not play, that a list is empty and that the dances were not read', async () => {
+  const her = await new Promise<string>((resolve) => void window.agenticComplex!.app.onRuntime((s) => resolve(s.character.current!)));
+  const { play } = await lists(LIBRARY.map((e) => (e.id === 'mmd_b' ? { ...e, failed: { [her]: 'too_long' } } : e)));
+  await press('乙');
+  expect([note()?.startsWith('乙 未能播放：'), play.mock.calls]).toEqual([true, []]);
+  play.mockResolvedValue({ ok: false, reason: 'not_started' });
+  await press('甲');
+  expect(note()).toContain('未响应播放请求');
+  await click('收藏 0', 'tab');
+  expect(screen.getByText('「收藏」里还没有舞蹈')).toBeTruthy();
+  await click('收起列表');
+  vi.spyOn(window.agenticComplex!.mmd, 'list').mockResolvedValue({ ok: false, reason: 'busy', detail: '' });
+  await click('展开列表');
+  expect(screen.getByText(/^没读到舞蹈，收起再展开试试/)).toBeTruthy();
+});
+
+it('asks for the keyboard at the search field alone; Escape clears it, then closes the lists', async () => {
+  const { takeKey } = await lists();
+  await act(async () => void fireEvent.pointerDown(dance('乙')));
+  expect(takeKey).not.toHaveBeenCalled();
+  const field = screen.getByRole('textbox', { name: '搜索舞蹈' });
+  await act(async () => void fireEvent.pointerDown(field));
+  expect(takeKey).toHaveBeenCalledOnce();
+  await act(async () => void fireEvent.change(field, { target: { value: '乙' } }));
+  await act(async () => void fireEvent.keyDown(field, { key: 'Escape' }));
+  expect(rows()).toEqual(['甲', '乙']);
+  await act(async () => void fireEvent.keyDown(field, { key: 'Escape' }));
+  expect(screen.queryByRole('list')).toBeNull();
+});
+
+it('hides the lyrics while the lists stand in their place', async () => {
+  await push({ lyrics: LYRICS });
+  await plays(false, { tS: 4.2 });
+  await lists(LIBRARY, { lyrics: LYRICS });
+  const words = document.querySelector('[data-lyrics]')!;
+  expect(words.closest('[data-behind]')).not.toBeNull();
+  await click('收起列表');
+  expect([words.isConnected, words.closest('[data-behind]')]).toEqual([true, null]);
 });

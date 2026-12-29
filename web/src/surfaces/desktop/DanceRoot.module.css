@@ -8,7 +8,8 @@
   flex-direction: column;
   justify-content: center;
   gap: 2px;
-  width: 460px;
+  box-sizing: border-box;
+  width: 510px;
   height: 58px;
   padding: 0 14px;
   transform: translateX(-50%);
@@ -23,6 +24,11 @@
   opacity: 1;
   visibility: visible;
   transition: opacity 120ms linear;
+}
+
+/* The lists take their place, an effect file's too, which goes on being drawn. */
+.words[data-behind] {
+  visibility: hidden;
 }
 
 /* Over the strip's place, whether it shows or not. */

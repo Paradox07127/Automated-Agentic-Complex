@@ -7,6 +7,7 @@ import { Transport, useActionTransport } from '../../features/character/Transpor
 import { Volume } from '../../features/character/Volume';
 import { useBrief } from '../../ui/useBrief';
 import { IconBtn } from '../../ui';
+import { DancePanel } from './DancePanel';
 import panel from './DeskPanel.module.css';
 import { useRegions } from './hooks/useRegions';
 import { reasonText } from './reason';
@@ -14,10 +15,14 @@ import styles from './DanceRoot.module.css';
 
 /** A dance's strip shows this long when it begins. */
 const FRESH_MS = 3000;
+/** The strip with the room under it, and with the lists over it where the screen has the height, in CSS px. */
+const STRIP = { width: 510, height: 68 };
+const LISTS = { width: 510, height: 640 };
 
-/** `stack.html#/dance`: the player of the dance on the desktop, in one bar at the foot of her screen, and its lyrics over the bar's place.
+/** `stack.html#/dance`: the player of the dance on the desktop, in one bar at the foot of her screen, and over the bar's place its
+ *  lyrics or, once opened, the user's lists.
  *  Native keeps the window while she dances; the bar comes up when a dance begins, with the
- *  pointer on its place or on her, and while she is paused or the user has hold of it. */
+ *  pointer on its place or on her, and while she is paused, the lists are open or the user has hold of it. */
 export function DanceRoot() {
   const { t } = useTranslation('surfaces');
   const ref = useRef<HTMLDivElement>(null);
@@ -28,7 +33,7 @@ export function DanceRoot() {
   const [held, setHeld] = useState(false);
   const [level, setLevel] = useState(false);
   const { progress, seeking, control } = useActionTransport((text) => tell(typeof text === 'string' ? text : null));
-  const { avatar, dance } = getBridge();
+  const { avatar, dance, dances, window: shell } = getBridge();
   useEffect(() => dance.onState(setState), []);
   useRegions(ref);
   const id = state?.id;
@@ -45,16 +50,30 @@ export function DanceRoot() {
     ends.forEach((type) => window.addEventListener(type, drop));
     return () => ends.forEach((type) => window.removeEventListener(type, drop));
   }, [held]);
+  const open = state?.open === true;
+  // The shell makes the room, answers with `open`, and closes them at a press elsewhere.
+  const setOpen = (on: boolean) => shell.setContentSize(on ? LISTS : STRIP);
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && setOpen(false);
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [open]);
   const run = (act: Promise<unknown>) => void act.catch((e: unknown) => tell(t('dance.failed', { reason: reasonText(e) })));
   // Between two dances of a list the last one's bar stays.
   const last = useRef<ActionProgress | null>(null);
   if (progress !== null) last.current = progress;
   const shown = progress ?? last.current;
   const at = useMemo(() => progress && progress.id === id ? { t: progress.tS, paused: progress.paused } : null, [progress, id]);
-  const on = state !== null && shown !== null && (state.near || fresh || held || level || shown.paused || note !== null);
+  const on = state !== null && shown !== null && (state.near || fresh || held || level || open || shown.paused || note !== null);
   return (
     <div ref={ref} className={panel.cover} data-theme="dark">
-      {state?.lyrics && <DanceLyrics key={id} className={styles.lyrics} words={state.lyrics} offsetS={state.lyrics.offsetS + (progress?.shiftS ?? 0)} rate={progress?.rate ?? 1} at={at} />}
+      {state?.lyrics && (
+        <div className={styles.words} data-behind={open || undefined}>
+          <DanceLyrics key={id} className={styles.lyrics} words={state.lyrics} offsetS={state.lyrics.offsetS + (progress?.shiftS ?? 0)} rate={progress?.rate ?? 1} at={at} />
+        </div>
+      )}
+      {open && state.bar && shown && <DancePanel now={state.id} paused={shown.paused} />}
       {state?.bar && shown && (
         <section className={styles.bar} data-region={on || undefined} data-on={on || undefined} onPointerDown={() => setHeld(true)} aria-label={t('dance.title')}>
           <b className={styles.name} title={state.title}>
@@ -65,11 +84,12 @@ export function DanceRoot() {
               progress={shown}
               seeking={seeking}
               onControl={control}
-              previous={(state.previous || state.next) && <IconBtn icon="prev" label={t('dance.previous')} disabled={!state.previous} onClick={() => run(avatar.skipPlaylist(-1))} />}
-              next={(state.previous || state.next) && <IconBtn icon="next" label={t('dance.next')} disabled={!state.next} onClick={() => run(avatar.skipPlaylist(1))} />}
+              previous={(state.previous || state.next) && <IconBtn icon="prev" label={t('dance.previous')} disabled={!state.previous} onClick={() => run(dances.skip(-1))} />}
+              next={(state.previous || state.next) && <IconBtn icon="next" label={t('dance.next')} disabled={!state.next} onClick={() => run(dances.skip(1))} />}
             />
             <Volume value={state.volume} onOpen={setLevel} onChange={(v) => dance.setVolume(v).catch((e: unknown) => tell(t('dance.failed', { reason: reasonText(e) })))} />
             <IconBtn icon="stop" label={t('dance.stop')} onClick={() => run(avatar.stopAction())} />
+            <IconBtn icon={open ? 'fold' : 'expand'} label={t(open ? 'dance.close' : 'dance.open')} expanded={open} onClick={() => setOpen(!open)} />
           </div>
         </section>
       )}

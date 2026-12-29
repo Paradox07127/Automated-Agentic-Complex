@@ -1,0 +1,396 @@
+/* Over the strip, as high as its window has room. */
+.panel {
+  composes: frame from './DeskPanel.module.css';
+  position: absolute;
+  inset: 2px 0 74px;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 510px;
+  margin: 0 auto;
+  padding: 10px 0 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+}
+
+.loop {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px 0 13px;
+  border: 0;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.11);
+  color: inherit;
+  font: 500 13px / 1 var(--ef-font-sans);
+}
+
+.loop:hover {
+  background: rgb(255 255 255 / 0.2);
+}
+
+.loop[aria-expanded='true'] {
+  background: var(--ef-paper);
+  color: var(--ef-paper-text);
+}
+
+.search {
+  --ef-kit-input: rgb(255 255 255 / 0.11);
+  --ef-kit-input-ink: var(--ef-hud-ink);
+  --ef-kit-input-hint: rgb(255 255 255 / 0.55);
+  --ef-kit-input-icon: rgb(255 255 255 / 0.7);
+  --ef-shadow-kit-drop: 0 0 transparent;
+
+  flex: 1;
+}
+
+/* The names in one line that scrolls sideways, over the white rule. */
+.tabs {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  height: 38px;
+  margin: 4px 16px 0;
+  overflow: auto hidden;
+  border-bottom: 1.5px solid rgb(255 255 255 / 0.5);
+  scrollbar-width: none;
+}
+
+.tabs button {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  max-width: 180px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: rgb(255 255 255 / 0.63);
+  font: 500 14px / 1.4 var(--ef-font-sans);
+  white-space: nowrap;
+}
+
+.tabs button:hover,
+.tabs button[aria-selected='true'] {
+  color: var(--ef-hud-ink);
+}
+
+.tabs button[aria-selected='true'] {
+  font-weight: 600;
+}
+
+.tabs button[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 12px 0;
+  height: 3px;
+  background: var(--ef-accent);
+}
+
+.tabs button:focus-visible {
+  outline-offset: -2px;
+}
+
+.tabs span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tabs small {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+.nothing {
+  margin: 0;
+  padding: 22px 20px;
+  color: rgb(255 255 255 / 0.63);
+  font: 14px / 1.5 var(--ef-font-sans);
+}
+
+/* The room at the left is the light's of the dance that plays. */
+.rows {
+  isolation: isolate;
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 8px 16px 10px;
+  overflow: hidden auto;
+  list-style: none;
+  scrollbar-color: rgb(255 255 255 / 0.4) transparent;
+  scrollbar-width: thin;
+}
+
+.rows li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 38px;
+  margin-bottom: 4px;
+  padding-right: 6px;
+  border: 1px solid rgb(244 244 244 / 0.2);
+  border-radius: 4px;
+}
+
+.rows li:not(:has([aria-current])) {
+  content-visibility: auto;
+}
+
+.rows li:hover {
+  background: rgb(255 255 255 / 0.08);
+}
+
+.play {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  align-self: stretch;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+
+.play[aria-disabled] {
+  opacity: 0.45;
+}
+
+.no {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  color: rgb(255 255 255 / 0.55);
+  font: 12px / 1 var(--ef-font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.name {
+  flex: 1;
+  overflow: hidden;
+  font: 500 14px / 1.5 var(--ef-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.length {
+  flex: none;
+  margin: 0 8px 0 12px;
+  font: 13px / 1 var(--ef-font-num);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+.key {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  opacity: 0.75;
+}
+
+.key:is(:hover, [aria-expanded='true']) {
+  background: rgb(136 136 136 / 0.45);
+  opacity: 1;
+}
+
+/* Only its outline until it is kept. */
+.key[data-star]:not([aria-pressed='true']) {
+  opacity: 0.4;
+}
+
+.key[data-star]:not([aria-pressed='true']) path {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.8;
+}
+
+.key[data-star][aria-pressed='true'] {
+  color: var(--ef-accent);
+  opacity: 1;
+}
+
+/* Over the wave of the dance that plays. */
+.rows li:has([aria-current]) > * {
+  z-index: 1;
+}
+
+/* The dance on the desktop: white, with the yellow light at its left. */
+.rows li:has([aria-current]),
+.rows li:has([aria-current]):hover {
+  border-color: #fff;
+  background: #fff;
+  color: #0d0d0e;
+}
+
+.rows li:has([aria-current]) .no,
+.rows li:has([aria-current]) .key[data-star][aria-pressed='true'] {
+  color: inherit;
+}
+
+.rows li:has([aria-current])::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  border-radius: 4px 0 0 4px;
+  background: var(--ef-accent);
+}
+
+:global(html[data-kit]) .rows li:has([aria-current])::before {
+  z-index: -1;
+  inset: -29px auto auto -26px;
+  width: 68px;
+  height: 96px;
+  background: var(--ef-accent);
+  mask: url('/game-ui/dance/glow.webp') center / 100% 100% no-repeat;
+}
+
+:global(html[data-kit]) .rows li:has([aria-current])::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 250px;
+  background: url('/game-ui/dance/wave.webp') left / auto 100% no-repeat;
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.bars {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+}
+
+.bars i {
+  width: 3px;
+  background: currentcolor;
+  animation: beat 900ms infinite alternate ease-in-out;
+}
+
+.bars i:nth-child(2) {
+  animation-delay: -500ms;
+}
+
+.bars i:nth-child(3) {
+  animation-delay: -250ms;
+}
+
+.bars[data-paused] i {
+  animation-play-state: paused;
+}
+
+@keyframes beat {
+  from {
+    transform: scaleY(0.3);
+  }
+}
+
+.note {
+  position: absolute;
+  inset: auto 16px 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: fit-content;
+  min-height: 38px;
+  margin: 0 auto;
+  padding: 4px 6px 4px 18px;
+  border-radius: 19px;
+  background: #2b2c2d;
+  box-shadow: inset 0 0 0 1px var(--ef-hud-rim);
+  font: 14px / 1.4 var(--ef-font-sans);
+}
+
+.note:not(:has(button)) {
+  padding-right: 18px;
+}
+
+.note span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.note button {
+  flex: none;
+  height: 28px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--ef-accent);
+  color: var(--ef-on-accent);
+  font: 600 13px / 1 var(--ef-font-sans);
+}
+
+.menu {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 170px;
+  max-width: 280px;
+  max-height: calc(100% - 16px);
+  padding: 5px;
+  overflow: hidden auto;
+  border-radius: var(--ef-r-10);
+  background: #2b2c2d;
+  box-shadow: inset 0 0 0 1px var(--ef-hud-rim);
+}
+
+.menu button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  width: 100%;
+  padding: 7px 11px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: 500 14px / 1.4 var(--ef-font-sans);
+  text-align: left;
+}
+
+.menu button:is(:hover, :focus-visible) {
+  background: rgb(255 255 255 / 0.14);
+}
+
+.menu button[aria-disabled] {
+  background: none;
+  color: var(--ef-text-3);
+}
+
+.menu span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu small {
+  flex-basis: 100%;
+  font-size: 12px;
+}

@@ -13,20 +13,21 @@ const LOW: ScreenInfo = { id: 2, frame: { x: 1440, y: 0, w: 1280, h: 480 }, visi
 
 function strip() {
   let emit: ReturnType<typeof fakeWindow>['emit'];
-  const made: string[][] = [], cursor = { x: 0, y: 0 }, kept = { on: true, bar: true, volume: 0.8, onHer: false, x: 700 };
+  const made: string[][] = [], presses = new Set<(at: { x: number; y: number }) => void>(), cursor = { x: 0, y: 0 }, kept = { on: true, bar: true, volume: 0.8, onHer: false, x: 700 };
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
   const overlay = new DanceOverlayWindow({
     url: 'agentic-complex-ui://app/stack.html#/dance', cursor: () => cursor,
-    makeWindow: () => { const w = fakeWindow(50 + made.length); made.push(w.calls); emit = w.emit; return w.win; },
+    makeWindow: () => { const w = fakeWindow(50 + made.length); made.push(w.calls); emit = w.emit; return Object.assign(w.win, { blur: () => { w.calls.push('blur'); } }); },
     // Main screen 900 high, y down.
     toDip: (r) => ({ x: r.x, y: 900 - (r.y + r.h), width: r.w, height: r.h }), fromC3: (b) => b, screens: () => [MAIN, LOW],
     register: (_c, _p, m) => { ops = m; }, unregister: () => {}, baseOps: new Map(),
     figure: () => ({ x: kept.x, y: 300, w: 180, h: 100 }), enabled: () => kept.on, bar: () => kept.bar, volume: () => kept.volume, onHer: () => kept.onHer,
+    mouseDowns: (listener) => (presses.add(listener), () => void presses.delete(listener)),
     setVolume: (v) => { kept.volume = v; overlay.settingChanged(); },
   });
   const states: DanceBarState[] = [];
   const follow = () => (overlay as unknown as { states: EventSource }).states.subscribe((e) => { states.push(JSON.parse(e.data) as DanceBarState); }, () => {});
-  return { overlay, emit: (name: string, ...args: unknown[]) => emit(name, ...args), made, cursor, kept, states, follow, call: (op: string, ...args: unknown[]) => ops.get(op)!(args, new PageSession(() => {})) };
+  return { overlay, emit: (name: string, ...args: unknown[]) => emit(name, ...args), made, cursor, kept, states, follow, presses, press: (x: number, y: number) => [...presses].forEach((p) => p({ x, y })), call: (op: string, ...args: unknown[]) => ops.get(op)!(args, new PageSession(() => {})) };
 }
 const DANCE = { id: 'mmd_a', title: '甲', previous: false, next: true, lyrics: null };
 const LYRICS = { lines: [{ from: 1, to: 2, rows: [{ text: 'あ' }] }], offsetS: -0.5 };
@@ -190,6 +191,70 @@ test('one strip stays through the dances of a list and goes after the last; swit
     s.kept.on = false;
     s.overlay.plays(DANCE);
     assert.deepEqual([s.overlay.open, s.made.length], [false, 1]);
+  } finally {
+    s.overlay.stop();
+  }
+});
+
+/** What the page asks for with its lists open, and without. */
+const LISTS = { width: 510, height: 760 }, STRIP = { width: 510, height: 68 };
+
+test('the lists over the strip get their room within her screen until a press elsewhere, which one on them is not', () => {
+  const s = strip();
+  const at = () => s.made[0]!.filter((line) => line.startsWith('bounds')).at(-1);
+  try {
+    s.overlay.plays(DANCE);
+    s.follow();
+    assert.equal(s.presses.size, 0, 'no watch of the mouse for the strip alone');
+    s.call('window.setContentSize', LISTS);
+    assert.deepEqual([at(), s.states.at(-1)!.open], ['bounds 120,58 1200x760', true]);
+    s.call('window.setInteractiveRegions', [{ x: 345, y: 100, width: 510, height: 590 }]);
+    // C3 points are the placement space's here, y up.
+    s.press(700, 500);
+    assert.equal(s.states.at(-1)!.open, true);
+    s.overlay.plays({ ...DANCE, id: 'mmd_b' });
+    assert.deepEqual([at(), s.states.at(-1)!.open], ['bounds 120,58 1200x760', true], 'the next dance leaves them open');
+    s.press(200, 500);
+    assert.deepEqual([at(), s.states.at(-1)!.open, s.presses.size], ['bounds 120,298 1200x520', false, 0]);
+    s.call('window.setContentSize', LISTS);
+    s.call('window.setContentSize', STRIP);
+    assert.deepEqual([at(), s.states.at(-1)!.open], ['bounds 120,298 1200x520', false], 'its own key');
+
+    s.kept.x = 2000;
+    s.overlay.plays({ ...DANCE, id: 'mmd_c' });
+    s.call('window.setContentSize', LISTS);
+    assert.equal(at(), 'bounds 1480,420 1200x468', 'a low screen');
+    s.kept.x = 700;
+    s.overlay.plays({ ...DANCE, lyrics: { script: 'a.ass', fonts: [], offsetS: 0 } });
+    assert.equal(at(), 'bounds 0,25 1440x793', 'an effect file has the whole screen already');
+    s.overlay.stop();
+    assert.equal(s.presses.size, 0);
+    s.overlay.plays(DANCE);
+    assert.notEqual(s.states.at(-1)!.open, true, 'closed for the next show');
+  } finally {
+    s.overlay.stop();
+  }
+});
+
+test('the window takes the keyboard for the search field alone, and gives it back as the lists close or the dance ends', () => {
+  const s = strip();
+  const keys = () => s.made.at(-1)!.filter((line) => /^(focus|blur)/.test(line)).slice(1);
+  try {
+    s.overlay.plays(DANCE);
+    s.call('window.takeKey');
+    assert.deepEqual(keys(), [], 'the strip has nothing to type in');
+    s.call('window.setContentSize', LISTS);
+    s.call('window.setInteractiveRegions', [{ x: 345, y: 100, width: 510, height: 590 }]);
+    s.emit('before-mouse-event', {}, { type: 'mouseDown', button: 'left', x: 500, y: 400 });
+    assert.deepEqual(keys(), [], 'a press on a row');
+    s.call('window.takeKey');
+    assert.deepEqual(keys(), ['focusable true', 'focus']);
+    s.call('window.setContentSize', STRIP);
+    assert.deepEqual(keys().slice(2), ['blur', 'focusable false']);
+    s.call('window.setContentSize', LISTS);
+    s.call('window.takeKey');
+    s.overlay.stop();
+    assert.ok(keys().slice(6).includes('blur'));
   } finally {
     s.overlay.stop();
   }

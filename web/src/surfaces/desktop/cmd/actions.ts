@@ -21,11 +21,11 @@ export interface CmdItem extends GameWheelItem {
   id: CmdActionId;
   /** The main window page the item opens. */
   to?: NavTarget;
-  /** A dance in her saved setlist: the index from which the list plays. */
-  start?: number;
-  /** 继续演出列表: the list goes on where its last show stopped. */
+  /** A dance in 播放队列, from which the queue plays: its id. */
+  start?: string;
+  /** 继续播放队列: the queue goes on where its last show stopped. */
   resume?: true;
-  /** A dance outside her setlist: its action id, played on its own. */
+  /** A dance outside the queue: its action id, played on its own. */
   play?: string;
   /** A pose: its row's action id, null for 自动. */
   pose?: string | null;
@@ -162,7 +162,7 @@ export function viewItems(s: DesktopState | null): CmdItem[] {
 }
 
 /** `giftWhy` is why 送礼物 cannot play; `unread` is a list whose read failed. */
-export function actionItems(s: DesktopState | null, setlist: readonly string[] | 'unread', resume: string | null, songs: readonly Song[] | 'unread', giftWhy: string | null): CmdItem[] {
+export function actionItems(s: DesktopState | null, queue: readonly string[] | 'unread', resume: string | null, songs: readonly Song[] | 'unread', giftWhy: string | null): CmdItem[] {
   const t = i18next.t;
   const gift: CmdItem = { id: 'gift', label: t('surfaces:ring.gift'), icon: 'redeem', desc: t('surfaces:ring.giftDesc'), ...(giftWhy != null && { off: giftWhy }) };
   const poses: CmdItem = { id: 'poses', label: t('surfaces:ring.poses'), icon: 'pin', ...(s?.poses ? { deeper: true } : { off: t('surfaces:ring.noPoses') }) };
@@ -170,9 +170,9 @@ export function actionItems(s: DesktopState | null, setlist: readonly string[] |
   const unread = { off: t('surfaces:ring.actionsUnread') };
   const dances: CmdItem = { id: 'dances', label: t('surfaces:ring.dances'), icon: 'play', ...(songs === 'unread' ? unread : { deeper: true }) };
   const playlist = { id: 'playlist', label: t('surfaces:ring.playlist'), icon: 'radio', desc: t('surfaces:ring.playlistDesc') } satisfies CmdItem;
-  if (songs === 'unread' || setlist === 'unread') return [dances, { ...playlist, ...unread }, poses, gift];
+  if (songs === 'unread' || queue === 'unread') return [dances, { ...playlist, ...unread }, poses, gift];
   const available = new Set(songs.map((e) => e.id));
-  const listed = setlist.filter((id) => available.has(id));
+  const listed = queue.filter((id) => available.has(id));
   const left = resume === null ? -1 : listed.indexOf(resume);
   return [
     dances,
@@ -184,28 +184,16 @@ export function actionItems(s: DesktopState | null, setlist: readonly string[] |
   ];
 }
 
-/** The first occurrence in the saved list gives the play index. Unlisted dances follow in library order. */
-export function danceItems(s: DesktopState | null, setlist: readonly string[], songs: readonly Song[]): (CmdItem | null)[] {
+/** The queue's dances, then the others in library order. */
+export function danceItems(s: DesktopState | null, queue: readonly string[], songs: readonly Song[]): (CmdItem | null)[] {
   const t = i18next.t;
   const byId = new Map(songs.map((song) => [song.id, song]));
-  const picks: { song: Song; start?: number }[] = [];
-  for (const [start, id] of setlist.entries()) {
-    const song = byId.get(id);
-    if (!song) continue;
-    picks.push({ song, start });
-    byId.delete(id);
-    if (picks.length === DANCES) break;
-  }
-  for (const song of songs) {
-    if (picks.length === DANCES) break;
-    if (byId.has(song.id)) picks.push({ song });
-  }
+  const queued = queue.flatMap((id) => byId.get(id) ?? []), picks = [...queued, ...songs.filter((song) => !queue.includes(song.id))];
   return [
     ...Array.from({ length: DANCES }, (_, i): CmdItem | null => {
-      const pick = picks[i];
-      if (!pick) return null;
-      const { song, start } = pick;
-      return { id: 'dance', target: song.id, label: song.title, icon: 'play', desc: formatElapsed(song.durationS * 1000), on: s?.playing === song.id, ...(start === undefined ? { play: song.id } : { start }) };
+      const song = picks[i];
+      if (!song) return null;
+      return { id: 'dance', target: song.id, label: song.title, icon: 'play', desc: formatElapsed(song.durationS * 1000), on: s?.playing === song.id, ...(i < queued.length ? { start: song.id } : { play: song.id }) };
     }),
     { id: 'goMmd', label: t('surfaces:ring.goMmd'), icon: 'ext', desc: t('surfaces:ring.goMmdDesc'), to: { page: 'character', pane: 'mmd' } },
   ];
