@@ -39,6 +39,7 @@ interface KeySpec {
   tone: 'skip' | 'go' | 'alt';
   label: string;
   need?: string | null;
+  icon?: string;
   onPress: () => void;
 }
 
@@ -49,7 +50,7 @@ function Key({ k, busy }: { k: KeySpec; busy: boolean }) {
     <span className={`${styles.key} ${{ skip: panel.quit, go: shop.buy, alt: `${shop.buy} ${panel.dark}` }[k.tone]}`} data-tone={k.tone} data-ready={(k.tone === 'go' && !off) || undefined}>
       <GameKey label={k.label} busy={busy} off={off} onPress={k.onPress}>
         {k.tone === 'skip' && <i className={styles.arrow} aria-hidden="true" />}
-        {k.tone === 'go' && <img src={hud('icon_shopmain_8_1')} alt="" draggable={false} />}
+        {(k.icon || k.tone === 'go') && <img src={hud(k.icon ?? 'hud_checkmark')} alt="" draggable={false} />}
       </GameKey>
     </span>
   );
@@ -60,6 +61,9 @@ function Frame({ kind, title, line, busy, children, keys }: {
 }) {
   const ref = useRef<HTMLElement>(null);
   const trap = useOverlayFocus(ref, undefined);
+  const { t } = useTranslation('play');
+  const [folded, setFolded] = useState(false);
+  if (folded) return <button type="button" className={styles.unfold} data-region onClick={() => setFolded(false)}>{t('pick.unfold')}</button>;
   return (
     <div className={styles.scrim} data-region>
       <section ref={ref} onKeyDown={trap} className={styles.pop} role="dialog" aria-modal="true" aria-label={title} data-kind={kind}>
@@ -67,6 +71,7 @@ function Frame({ kind, title, line, busy, children, keys }: {
           <h2>{title}</h2>
           <p>{line}</p>
         </header>
+        <button type="button" className={styles.fold} onClick={() => setFolded(true)}>{t('pick.fold')}</button>
         <div className={styles.body}>{children}</div>
         <footer className={styles.keys}>
           {keys
@@ -225,7 +230,7 @@ function PickSuit({ pending, faces, busy, onPick }: PendingProps & { pending: Ex
       <div className={styles.suits} role="radiogroup" aria-label={t('pick.suit.title')}>
         {SUITS.map((s) => (
           <button key={s} type="button" role="radio" aria-checked={suit === s} data-last={pending.last === s || undefined} onClick={() => setSuit(s)}>
-            <SuitFigure suit={s} />
+            <TableCard card={{ rank: 1, suit: s, uid: 0, face_up: true, temp: false, enh: null }} faces={faces} />
             <span>{t(`suit.${s}`)}</span>
             <small>{t('pick.suit.count', { n: pending.counts[s] ?? 0 })}</small>
           </button>
@@ -240,8 +245,8 @@ function PickSuit({ pending, faces, busy, onPick }: PendingProps & { pending: Ex
 function Rewind({ card, faces, busy, onPick }: PendingProps & { card: WireCard }) {
   const { t } = useTranslation('play');
   const keys: KeySpec[] = [
-    { tone: 'alt', label: t('pick.rewind.keep'), onPress: () => onPick('keep') },
-    { tone: 'go', label: t('pick.rewind.discard'), onPress: () => onPick('discard') },
+    { tone: 'alt', label: t('pick.rewind.discard'), icon: 'icon_card_game_hud_delete', onPress: () => onPick('discard') },
+    { tone: 'go', label: t('pick.rewind.keep'), onPress: () => onPick('keep') },
   ];
   return (
     <Frame kind="rewind" title={t('pick.rewind.title')} line={t('pick.rewind.line')} busy={busy} keys={keys}>

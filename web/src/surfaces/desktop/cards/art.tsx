@@ -61,6 +61,12 @@ export function cardLabel(card: WireCard, faces: CardFaces | null): string {
   return card.temp ? tKey('play:aria.cardTemp', { card: named }) : named;
 }
 
+/** What pointing at a card in a hand says: its name, what it counts and what its enhancement does. */
+export function cardTip(card: WireCard, faces: CardFaces | null): string {
+  const points = card.rank === 1 ? tKey('play:cardTip.ace') : tKey('play:cardTip.points', { n: Math.min(card.rank, 10) });
+  return [cardLabel(card, faces), points, card.enh && faces?.shop.enhances[card.enh]?.desc].filter(Boolean).join(' · ');
+}
+
 /** A card face up: the game's 2D card, or without the app's card art its name in words on a blank card. */
 export function TableCard({ card, faces }: { card: WireCard; faces: CardFaces | null }) {
   const label = cardLabel(card, faces);

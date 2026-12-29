@@ -88,6 +88,39 @@ describe('CardsRoot', () => {
     expect(screen.getByText('+2')).toBeTruthy();
   });
 
+  it("opens a side's deck from the count on it, and drags a selection across the hand", async () => {
+    await mount(game());
+    await press('祀的牌库，2 张');
+    expect(screen.getByRole('tab', { name: '牌库' }).getAttribute('aria-selected')).toBe('true');
+    cleanup();
+    await mount(trick({ turn: 0, hints: [] }));
+    const cards = () => within(screen.getByRole('list', { name: '你的手牌' })).getAllByRole('button');
+    fireEvent.pointerDown(cards()[0]!, { button: 0, buttons: 1 });
+    fireEvent.pointerEnter(cards()[1]!, { buttons: 1 });
+    fireEvent.pointerEnter(cards()[2]!, { buttons: 1 });
+    expect(cards().map((c) => c.getAttribute('aria-pressed'))).toEqual(['true', 'true', 'true']);
+  });
+
+  it("shows a Dou Dizhu seat's side and its way to win from its plate", async () => {
+    await mount(trick());
+    await press('祀的玩家信息');
+    const info = screen.getByRole('dialog', { name: '祀' });
+    expect(within(info).getByText('拓荒者')).toBeTruthy();
+    expect(within(info).getByText('手牌 2 张')).toBeTruthy();
+  });
+
+  it("folds a choice away to look at the table, and reports another's relic", async () => {
+    const pending = { kind: 'peek' as const, offer: [card(2), card(3), card(4)] };
+    await mount(game({ pending, events: [{ type: 'relic', side: 'character', relic: 'R1', effects: [] }] }));
+    await press('收起');
+    expect(screen.queryByRole('dialog', { name: /选择卡牌/ })).toBeNull();
+    await press('展开');
+    expect(screen.getByRole('dialog', { name: /选择卡牌/ })).toBeTruthy();
+    cleanup();
+    await mount(game({ events: [{ type: 'relic', side: 'character', relic: 'R1', effects: [] }] }));
+    expect(screen.getByRole('status', { name: '巫术祝福效果触发' }).textContent).toContain('祀');
+  });
+
   it('asks for the players and the difficulty of twenty-one, and plays the next game with the same', async () => {
     const { posted, answer, feed } = await mount({ mode: 'lobby', phase: 'lobby', revision: 1, seated: true });
     await press('21 点');
@@ -170,7 +203,8 @@ describe('CardsRoot', () => {
     expect(screen.queryByText('无牌可出')).toBeNull();
     answer.table = trick({ hints: [], playable: false, lead: 1, target: [4], revision: 10 });
     await feed();
-    expect(screen.queryByRole('button', { name: '出牌' })).toBeNull();
+    expect(screen.getByRole('button', { name: '出牌' }).getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('button', { name: '放弃' })).toBeTruthy();
     expect(screen.getByText('无牌可出')).toBeTruthy();
     answer.table = trick({ turn: 1, revision: 11 });
     await feed();
@@ -219,7 +253,7 @@ describe('CardsRoot', () => {
     answer.table = game({ legal_actions: ['advance'] });
     await press('抽牌');
     expect(screen.getByRole('status').textContent).toBe('当前无法执行此操作，已重新同步牌桌状态。');
-    expect(screen.getByRole('button', { name: '继续' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '抽牌' })).toBeNull();
   });
 
   it.each(['read', 'step'])('a %s answered after a newer read does not bring the old table back', async (kind) => {
@@ -231,7 +265,6 @@ describe('CardsRoot', () => {
     await feed();
     late();
     await settle();
-    expect(screen.getByRole('button', { name: '继续' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '抽牌' })).toBeNull();
   });
 
@@ -246,7 +279,7 @@ describe('CardsRoot', () => {
 
   it('asks before 离场 drops a game still being played, and forgets the question once the game is over', async () => {
     const { posted, answer, feed } = await mount(game());
-    const ask = () => screen.queryByRole('dialog', { name: '这一局还没打完，确定离场？' });
+    const ask = () => screen.queryByRole('dialog', { name: '本局游戏还未结束，离场后无法再次回到该对局，是否确认离场？' });
     await press('离场');
     fireEvent.click(within(ask()!).getByRole('button', { name: /继续打牌/ }));
     expect(ask()).toBeNull();

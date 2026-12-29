@@ -5,10 +5,11 @@ import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
 import { GameCardBack, GameCardFace } from '../GameCard';
 import type { WireGame, Who } from './api';
-import { cardLabel, Carrots, Coin } from './art';
+import { cardLabel, Carrots, Coin, cardTip } from './art';
 import { Avatar } from './Avatar';
 import { hud } from './gameUi';
 import type { Key, KeyView, Mark, SideView, TableView } from './model';
+import type { Tab } from './InfoPanel';
 import { Bar, Group, Key as GameButton, Leave, Part, px, Tints, Words } from './parts';
 import { Banner, Intro } from './Stage';
 import type { Seat } from './Settle';
@@ -22,7 +23,7 @@ export function TwentyOneTable({ view: v, game, seats, faces, missing, busy, dec
   deciding: boolean;
   /** Set while the table on screen is out of date: null when a retry cannot help. */
   retry: (() => void) | null | undefined;
-  onKey: (key: Key) => void; onLeave: () => void; onInfo: (who: Who) => void; onHelp: () => void;
+  onKey: (key: Key) => void; onLeave: () => void; onInfo: (who: Who, tab?: Tab) => void; onHelp: () => void;
 }) {
   const { t } = useTranslation(['play', 'common']);
   const user = v.sides?.user;
@@ -30,8 +31,10 @@ export function TwentyOneTable({ view: v, game, seats, faces, missing, busy, dec
   const off = (k: KeyView) => waits ?? (k.enabled ? null : t('reason.notNow'));
   const main = v.main, stale = retry !== undefined;
   const opening = game?.reveal_left_s != null;
+  const round = !!game && game.round > 1 && game.events.some((e) => e.type === 'round_start');
   const banner = !game || v.phase === 'none' || opening ? null
     : deciding ? t('banner.decided')
+    : v.phase === 'round' ? t('banner.settle')
     : v.phase !== 'turn' && v.phase !== 'wait' ? null
     : game.events.some((e) => e.type === 'round_start') ? t('banner.deal')
     : game.events.some((e) => e.type === 'draw' || e.type === 'stand') ? t('turn', { n: game.turn }) : null;
@@ -50,18 +53,17 @@ export function TwentyOneTable({ view: v, game, seats, faces, missing, busy, dec
     {v.leave && <Leave off={busy != null ? t('reason.busy') : null} onPress={onLeave} />}
     <Group at={[v.leave ? -708 : -937, 662]}><Status v={v} turn={game?.turn ?? 0} failure={v.pending ? null : failure} missing={missing} /></Group>
     {user && <Gold gold={user.gold} delta={user.goldDelta} />}
-    <Group at={[660, 662]}><GameButton box={[0, 0, 70, 70]} label={t('help.title')} onPress={onHelp}>
-      <Part art="bg_common_r8_shadown_p2" box={[0, -3, 72, 72]} tint="plate" />
-      <Words box={[0, 0, 60, 50]} size={40}>?</Words>
+    <Group at={[902, 662]}><GameButton box={[0, 0, 70, 70]} label={t('help.title')} onPress={onHelp}>
+      <Part art="btn_common_settlement_icon_new" box={[0, 0, 56, 56]} />
     </GameButton></Group>
-    {banner && <Banner key={`${step}-${banner}`} title={banner} />}
+    {banner && <Banner key={`${step}-${banner}`} title={round && v.phase === 'turn' && !deciding ? t('banner.round', { n: game!.round }) : banner} sub={round && v.phase === 'turn' && !deciding ? banner : undefined} />}
     {opening && <Intro firstLabel={t('dealer')} seats={(['guest1', 'character', 'guest2', 'user'] as const).filter((who) => v.sides?.[who])
       .map((who) => ({ ...seats[who], key: who, first: game.dealer === who }))} />}
-    {(['guest1', 'character', 'guest2', 'user'] as const).map((who) => !opening && v.sides?.[who] && <DeckCount key={who} who={who} n={v.sides[who].deck_uids.length} />)}
+    {(['guest1', 'character', 'guest2', 'user'] as const).map((who) => !opening && v.sides?.[who] && <DeckCount key={who} who={who} n={v.sides[who].deck_uids.length} name={seats[who].name} onOpen={() => onInfo(who, 'deck')} />)}
 
     {([['guest1', -530], ['character', 0], ['guest2', 530]] as const).map(([who, x]) => {
       const side = v.sides?.[who];
-      return side && <Rival key={who} x={x} side={side} view={v} step={step} deciding={deciding} seat={seats[who]} first={game?.dealer === who} onInfo={() => onInfo(who)} />;
+      return side && <Rival key={who} x={x} side={side} view={v} step={step} deciding={deciding} seat={seats[who]} first={game?.dealer === who} onInfo={() => onInfo(who, 'hand')} />;
     })}
 
     {user && <Group at={[0, 0]} bottom who="user" label={t('aria.side', { name: t('side.user'), points: user.points })}>
@@ -114,9 +116,10 @@ function StateBubble({ side, deciding, mine }: { side: SideView; deciding: boole
   return state && <span className={s.mark} data-mine={mine || undefined} data-passing={state === 'draw' || undefined}><Bubble state={state} cap={side.cap} /></span>;
 }
 
-/** The cards left on a side's deck, on the deck. */
-function DeckCount({ who, n }: { who: Who; n: number }) {
-  return <span className={s.deckCount} data-who={who} aria-hidden="true">{n}</span>;
+/** The cards left on a side's deck, on the deck; pressed, that side's deck. */
+function DeckCount({ who, n, name, onOpen }: { who: Who; n: number; name: string; onOpen: () => void }) {
+  const { t } = useTranslation('play');
+  return <button type="button" className={s.deckCount} data-who={who} data-region aria-label={t('info.deckOf', { name, n })} onClick={onOpen}>{n}</button>;
 }
 
 /** Over 抽牌: the chance the next card busts, relics not counted, or why there is none to draw. */
@@ -205,7 +208,7 @@ function Points({ side }: { side: SideView }) {
 /** The user's gold in the game's wallet bar, with what the last step changed; only theirs moves, as in the game. */
 function Gold({ gold, delta }: { gold: number; delta: number }) {
   const { t } = useTranslation('play');
-  return <Group at={[937, 662]}><span className={s.gold} role="img" aria-label={t('shop.goldHave', { n: gold })}>
+  return <Group at={[850, 662]}><span className={s.gold} role="img" aria-label={t('shop.goldHave', { n: gold })}>
     <Coin />
     {delta !== 0 && <span className={s.delta} data-down={delta < 0 || undefined} aria-hidden="true">{delta > 0 ? `+${delta}` : delta}</span>}
     <b aria-hidden="true">{gold}</b>
@@ -223,7 +226,7 @@ function Fan({ side, round, faces, missing }: { side: SideView; round: number; f
   return <ol className={s.fan} aria-label={t('aria.handUser')}>
     {side.hand.map((c, i) => {
       const label = cardLabel(c, faces);
-      return <li key={`${round}-${i}-${c.suit}${c.rank}${c.enh ?? ''}`} className={h.slot} data-fresh={(faces && i >= first) || undefined}
+      return <li key={`${round}-${i}-${c.suit}${c.rank}${c.enh ?? ''}`} className={h.slot} data-fresh={(faces && i >= first) || undefined} title={cardTip(c, faces)}
         style={{ '--a': `${(i - (n - 1) / 2) * step}deg`, '--n': i - first } as CSSProperties}>
         {faces ? <span className={h.flip}>
           <span className={h.front}><GameCardFace card={c} faces={faces} label={label} /></span>

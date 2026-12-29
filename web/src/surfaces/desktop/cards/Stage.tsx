@@ -3,8 +3,9 @@
 import { Avatar } from './Avatar';
 import s from './Stage.module.css';
 
-export function Banner({ title, sub }: { title: string; sub?: string }) {
-  return <p className={s.banner} aria-live="polite"><b>{title}</b>{sub && <span>{sub}</span>}</p>;
+/** `late`: after the seats have been named. */
+export function Banner({ title, sub, late }: { title: string; sub?: string | undefined; late?: boolean }) {
+  return <p className={s.banner} data-late={late || undefined} aria-live="polite"><b>{title}</b>{sub && <span>{sub}</span>}</p>;
 }
 
 export function Intro({ seats, firstLabel }: { seats: { key: string; name: string; head?: string | undefined; first: boolean }[]; firstLabel?: string }) {

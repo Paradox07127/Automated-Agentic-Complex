@@ -57,7 +57,7 @@ export interface TableView {
 
 const PHASE = { game_over: 'over', round_over: 'round', shop: 'shop' } as const;
 /** The key in 抽牌's place, by phase. */
-const MAIN: Partial<Record<Phase, Key>> = { none: 'start', turn: 'hit', wait: 'advance', over: 'again' };
+const MAIN: Partial<Record<Phase, Key>> = { none: 'start', turn: 'hit', over: 'again' };
 
 function side(game: WireGame, who: Who, phase: Phase, before: WireGame | null): SideView {
   const s = game.sides[who]!, shop = phase === 'shop';

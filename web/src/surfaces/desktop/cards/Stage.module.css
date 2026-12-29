@@ -77,3 +77,7 @@
     visibility: hidden;
   }
 }
+
+.banner[data-late] {
+  animation-delay: 2s;
+}

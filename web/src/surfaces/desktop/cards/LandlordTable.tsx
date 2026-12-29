@@ -1,5 +1,5 @@
 // A round of Dou Dizhu in the game's own HUD.
-import { useState, type CSSProperties } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
 import { GameCardBack } from '../GameCard';
@@ -46,9 +46,10 @@ function Bubble({ x, down, children }: { x: number; down?: boolean; children: st
     <Words box={[x + 16, 0, width - 48, 34]} size={26} color={TINTS.yellow}>{children}</Words></span>;
 }
 
-function Player({ side, name, head, count, landlord, said, waits }: {
-  side: -1 | 1; name: string; head: string | undefined; count: number; landlord: boolean | null; said: string | null; waits: boolean;
+function Player({ side, name, head, count, landlord, said, waits, onInfo }: {
+  side: -1 | 1; name: string; head: string | undefined; count: number; landlord: boolean | null; said: string | null; waits: boolean; onInfo: () => void;
 }) {
+  const { t } = useTranslation('play');
   const end = side < 0 ? 'right' as const : 'left' as const;
   return <Group at={[side * 790, 553]} label={name}>
     <Part art="bg_common_r8_shadown_p2" box={[0, -9, 318, 104]} tint="plate" alpha={0.86} />
@@ -58,8 +59,12 @@ function Player({ side, name, head, count, landlord, said, waits }: {
     <Count n={count} x={side < 0 ? 0 : -35} y={-18} size={30} />
     {landlord !== null && <Role landlord={landlord} x={-side * 189} />}
     {waits ? <Part art="252" box={[-side * 285, 0, 100, 80]} /> : said && <Bubble x={-side * 325}>{said}</Bubble>}
+    <Key box={[0, -9, 318, 104]} label={t('aria.plate', { name })} onPress={onInfo}>{null}</Key>
   </Group>;
 }
+
+/** The game announces only these plays. */
+const ANNOUNCED = new Set(['straight', 'pairs', 'plane', 'bomb', 'rocket']);
 
 const CHECKS = [[18, 'yellow'], [54, 'soft'], [-54, 'yellow'], [-18, 'soft']] as const;
 
@@ -86,13 +91,19 @@ function Toast({ kind, children }: { kind: string | null; children: string }) {
   </Group>;
 }
 
-export function LandlordTable({ game: g, busy, leaving, run, faces, names, heads, onLeave, onTypes }: {
+export function LandlordTable({ game: g, busy, leaving, run, faces, names, heads, onLeave, onTypes, onInfo }: {
   game: Match; busy: boolean; leaving: boolean; faces: CardFaces | null; names: string[]; heads: (string | undefined)[];
-  run: (key: string, request: () => Promise<WireTable>) => Promise<void>; onLeave: () => void; onTypes: () => void;
+  run: (key: string, request: () => Promise<WireTable>) => Promise<void>; onLeave: () => void; onTypes: () => void; onInfo: (seat: number) => void;
 }) {
   const { t } = useTranslation('play');
   const [pick, select] = useState({ revision: -1, cards: [] as number[] });
   const chosen = pick.revision === g.revision ? pick.cards : [];
+  // Held down, the pointer gives every card it crosses what it gave the first one.
+  const drag = useRef(false);
+  const mark = (id: number, on: boolean) => select(last => {
+    const cards = last.revision === g.revision ? last.cards : [];
+    return { revision: g.revision, cards: on ? [...cards.filter(c => c !== id), id] : cards.filter(c => c !== id) };
+  });
   const mine = g.turn === 0, bidding = g.phase === 'bid', follows = g.lead !== null;
   const act = (action: 'call' | 'decline' | 'pass' | 'play') => void run(action, () =>
     playLandlord({ action, revision: g.revision, ...(action === 'play' ? { cards: chosen } : {}) }));
@@ -111,7 +122,8 @@ export function LandlordTable({ game: g, busy, leaving, run, faces, names, heads
   const plays = target ? g.history.slice(-2).filter(row => row.action === 'play') : [];
   const turn = bidding ? 'bid' : follows ? 'follow' : 'lead';
   const role = g.landlord === null ? '' : `${t(g.landlord === g.turn ? 'ddz.landlord' : 'ddz.farmer')} · `;
-  const stop = bidding ? 'decline' as const : 'pass' as const, go = bidding ? 'call' as const : 'play' as const;
+  const stuck = !bidding && !g.playable;
+  const stop = bidding || stuck ? 'decline' as const : 'pass' as const, go = bidding ? 'call' as const : 'play' as const;
   const own = said(0);
   return <>
     <Tints />
@@ -133,13 +145,15 @@ export function LandlordTable({ game: g, busy, leaving, run, faces, names, heads
     </Group>
 
     {([[2, -1], [1, 1]] as const).map(([i, side]) => <Player key={i} side={side} name={names[i]!} head={heads[i]} count={g.counts[i]!}
-      landlord={landlord(i)} said={said(i)} waits={g.turn === i} />)}
+      landlord={landlord(i)} said={said(i)} waits={g.turn === i} onInfo={() => onInfo(i)} />)}
 
-    {target?.kind ? <Toast key={`${target.seat}-${g.target.join()}`} kind={target.kind}>{t(`ddz.kinds.${target.kind}`)}</Toast>
+    {target?.kind && ANNOUNCED.has(target.kind) ? <Toast key={`${target.seat}-${g.target.join()}`} kind={target.kind}>{t(`ddz.kinds.${target.kind}`)}</Toast>
       : bidding && g.deal > 1 && <Toast kind={null}>{t('ddz.redeal')}</Toast>}
     {plays.map(row => <Group key={`${row.seat}-${row.cards.join()}`} at={[[0, 300, -300][row.seat]!, 252]}>
       <Cards cards={row.cards} faces={faces} width={104} step={row.cards.length > 8 ? 26 : 40} /></Group>)}
-    {g.phase === 'trick' && g.history.filter(row => row.action === 'play').length <= 1 && <Banner title={t('banner.start')} sub={t('banner.goal')} />}
+    {g.phase === 'trick' && g.history.filter(row => row.action === 'play').length <= 1 && <Banner title={t('banner.start')}
+      sub={`${t('banner.landlord', { name: names[g.landlord!]! })} · ${t('banner.goal')}`} />}
+    {bidding && g.history.length === 0 && <Banner key={g.deal} late={g.deal === 1} title={t('ddz.call')} sub={t('banner.seize')} />}
     {bidding && g.deal === 1 && !g.history.length && <Intro seats={[2, 0, 1].map(i => ({ key: `${i}`, name: names[i]!, head: heads[i], first: g.turn === i }))} />}
 
     <Group at={[-782, 219]} bottom>
@@ -147,14 +161,15 @@ export function LandlordTable({ game: g, busy, leaving, run, faces, names, heads
       <Part art="bg_common_r8_shadown_p2" box={[84, -9, 152, 104]} tint="plate" alpha={0.86} />
       <Count n={g.counts[0]!} x={52} y={0} size={34} />
       {own && !mine && <Bubble x={250}>{own}</Bubble>}
+      <Key box={[84, -9, 152, 104]} label={t('aria.plate', { name: names[0]! })} onPress={() => onInfo(0)}>{null}</Key>
     </Group>
     {mine && !bidding && !g.playable && <Group at={[0, 226]} bottom className={s.toast}>
       <Part box={[0, 0, 400, 54]} tint="dark" alpha={0.94} /><Part box={[0, -25, 400, 4]} tint="yellow" />
       <Words box={[0, 0, 360, 40]} size={30}>{t('ddz.none')}</Words></Group>}
 
-    <Bar side="left" tint="dark" label={mine && (bidding || follows) ? t(`ddz.${stop}`) : undefined} off={off} onPress={() => act(stop)}
+    <Bar side="left" tint="dark" label={mine && (bidding || follows) ? t(`ddz.${stop}`) : undefined} off={off} onPress={() => act(bidding ? 'decline' : 'pass')}
       icon={<Part art={!bidding && !g.playable ? '125' : '101'} box={[0, 0, 144, 88]} />} />
-    <Bar side="right" label={mine && (bidding || g.playable) ? t(`ddz.${go}`) : undefined} off={off ?? (!bidding && !chosen.length ? t('reason.notNow') : null)}
+    <Bar side="right" label={mine ? t(`ddz.${go}`) : undefined} off={off ?? (stuck ? t('ddz.none') : !bidding && !chosen.length ? t('reason.notNow') : null)}
       onPress={() => act(go)} icon={bidding ? <Part art="100" box={[0, 0, 144, 88]} tint="black" /> : <>
         <Part art="99_1" box={[-44, -0.6, 52, 73]} tint="black" />
         {([[16.2, 0.8, 15], [24.1, 0.6, 30], [30.4, 0.4, 45]] as const).map(([x, y, turn]) => <Part key={turn} art="02_3" box={[x, y, 50, 72]} tint="black" turn={turn} />)}
@@ -168,7 +183,10 @@ export function LandlordTable({ game: g, busy, leaving, run, faces, names, heads
       {g.hand.map((id, i) => <li key={id} className={h.slot} data-fresh={faces && bidding || undefined}
         style={{ position: 'relative', left: 'auto', '--a': '0deg', '--n': i / 5 } as CSSProperties}>
         <button type="button" data-region aria-pressed={chosen.includes(id)} disabled={!mine || busy || bidding}
-          onClick={() => select({ revision: g.revision, cards: chosen.includes(id) ? chosen.filter(c => c !== id) : [...chosen, id] })}>
+          onPointerDown={e => { if (e.button === 0) { drag.current = !chosen.includes(id); mark(id, drag.current); } }}
+          onPointerEnter={e => { if (e.buttons === 1) mark(id, drag.current); }}
+          // A click from the keys has no pointer before it.
+          onClick={e => { if (e.detail === 0) mark(id, !chosen.includes(id)); }}>
           <span className={h.flip}>
             <span className={h.front}><Face id={id} faces={faces} /></span>
             {faces && <span className={h.rear}><GameCardBack faces={faces} /></span>}

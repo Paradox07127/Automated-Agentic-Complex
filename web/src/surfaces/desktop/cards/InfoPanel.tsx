@@ -33,9 +33,7 @@ export function InfoPanel({ side, seat, maxHp, faces, initialTab = 'relics', onC
       <section ref={ref} onKeyDown={trap} className={styles.info} role="dialog" aria-modal="true" aria-label={t('info.label', { name: seat.name })}>
         <p className={styles.heading}>{t('info.title')}</p>
         <span className={styles.close}>
-          <button type="button" aria-label={t('info.close')} onClick={onClose}>
-            <img src={hud('bg_shopmain_add_2')} alt="" draggable={false} />
-          </button>
+          <button type="button" aria-label={t('info.close')} onClick={onClose} />
         </span>
         <aside className={styles.side}>
           <header className={styles.card}>

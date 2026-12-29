@@ -62,8 +62,8 @@ export function FinalSettle({ sides, faces, seats, winner, rank, busy, onLobby, 
 }
 
 /** `players`: everyone at the table, each with how the game left them. */
-export function FinalResult({ title, place, label, result, children, players, busy, onLobby, onAgain }: {
-  title: string; place: 'first' | 'second' | 'tie'; label: string; result: string; children?: ReactNode;
+export function FinalResult({ title, sub, place, label, result, children, players, busy, onLobby, onAgain }: {
+  title: string; sub?: string; place: 'first' | 'second' | 'tie'; label: string; result: string; children?: ReactNode;
   players: readonly (Seat & { key: string; won: boolean; note: ReactNode })[];
   busy: boolean; onLobby: () => void; onAgain: () => void;
 }) {
@@ -78,7 +78,7 @@ export function FinalResult({ title, place, label, result, children, players, bu
           <img src={hud('deco_card_game_hud_115')} alt="" draggable={false} />
           <h2>
             <span>{title}</span>
-            <small>{t('final.title')}</small>
+            <small>{sub ?? t('final.title')}</small>
           </h2>
         </header>
         <div className={styles.rank} data-place={place}>
@@ -96,7 +96,7 @@ export function FinalResult({ title, place, label, result, children, players, bu
         {children}
       </section>
       <div className={styles.keys}>
-        {([['lobby', onLobby, 'icon_settlement_5'], ['again', onAgain, 'dwr_entrust_refreshicon']] as const).map(([key, press, icon]) => (
+        {([['lobby', onLobby, 'icon_settlement_5'], ['again', onAgain, 'bg_multiplayer_54']] as const).map(([key, press, icon]) => (
           <span key={key} className={`${styles[key]} ${key === 'lobby' ? panel.dark : ''}`}>
             <GameKey label={t(`final.${key}`)} busy={busy} off={busy ? t('reason.busy') : null} onPress={press}>
               <img src={hud(icon)} alt="" draggable={false} />

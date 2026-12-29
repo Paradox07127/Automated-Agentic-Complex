@@ -38,7 +38,6 @@
     "invalid": "Selection does not satisfy any combos",
     "weaker": "The selected combo is weaker than the previous one",
     "finished": "{{name}} went out",
-    "quit": "Leave and end this game?",
     "back": "Back",
     "goal": "Three players share a 54-card deck and get 17 cards each. A random player decides first whether to start a Coup, then the next player, for up to two rounds. Forfeit and you are out of the Coup. The player with two Coups, or the only one left, becomes the Warlord (landlord). The others are Pioneers (farmers). If all forfeit, the cards are dealt again and the next player starts. The Warlord takes the 3 Warlord Cards and leads. Either Pioneer going out wins for both.",
     "kinds": {
@@ -75,7 +74,14 @@
       "pairs": "Three or more Pairs in sequence, 3 through A.",
       "bomb": "Four of one rank. Beats all but a Fiendish Blast.",
       "rocket": "Both Jokers. Beats everything."
-    }
+    },
+    "info": {
+      "hand": "{{n}} cards in hand",
+      "unknown": "Side not decided yet",
+      "goalLandlord": "Wins by playing out the hand first",
+      "goalFarmer": "Wins when either pioneer plays out first"
+    },
+    "settle": "Results"
   },
   "side": {
     "user": "You",
@@ -134,8 +140,7 @@
     "leave": "Leave"
   },
   "leaving": {
-    "title": "Leave before the match ends?",
-    "body": "If you leave, this match is void: no progress is kept and nobody wins or loses.",
+    "title": "This game is not over. Once you leave you cannot come back to it. Leave?",
     "stay": "Keep Playing"
   },
   "reason": {
@@ -168,7 +173,6 @@
     "buy": "Buy",
     "pick": "Select an item",
     "lock": "Lock",
-    "unlock": "Unlock",
     "lockLabel": "Lock {{name}}",
     "sold": "Sold",
     "poor": "Not enough witch gold",
@@ -191,7 +195,8 @@
       "relic": "Witch blessing",
       "pack": "Card pack",
       "change": "Card change"
-    }
+    },
+    "locked": "Locked"
   },
   "pick": {
     "skip": "Skip",
@@ -232,7 +237,9 @@
       "line": "Keep the card you just drew, or discard it",
       "keep": "Keep",
       "discard": "Discard"
-    }
+    },
+    "fold": "Hide",
+    "unfold": "Show"
   },
   "effect": {
     "title": "Witch blessing triggered",
@@ -260,7 +267,8 @@
     "gold": "+{{n}}",
     "out": "Eliminated",
     "toShop": "Entering shop…",
-    "over": "Match decided…"
+    "over": "Match decided…",
+    "watch": "You will watch from here…"
   },
   "final": {
     "title": "Final results",
@@ -301,13 +309,18 @@
     "deckCount": "Total {{n}}",
     "temp": "Temporary {{n}}",
     "drawn": "Drawn this round",
-    "thrown": "Discarded this round"
+    "thrown": "Discarded this round",
+    "deckOf": "{{name}}'s deck, {{n}} cards"
   },
   "banner": {
     "decided": "Everyone has chosen. Dealing…",
     "deal": "Opening deal",
     "start": "The game begins",
-    "goal": "The side that plays out its hand first wins"
+    "goal": "The side that plays out its hand first wins",
+    "round": "Round {{n}}",
+    "settle": "Settling",
+    "seize": "The warlord takes three extra cards",
+    "landlord": "{{name}} is the warlord"
   },
   "help": {
     "title": "How to play",
@@ -320,6 +333,12 @@
     "settle": "Settling",
     "settleText": "Tied highest scores lose nothing. Everyone gets gold by their place.",
     "shop": "Shop",
-    "shopText": "After each round, spend gold on blessings, card packs and card changes. You can hold 4 blessings, and cannot discard them."
+    "shopText": "After each round, spend gold on blessings, card packs and card changes. You can hold 4 blessings, and cannot discard them.",
+    "enh": "Enchanted cards and the first seat",
+    "enhText": "Enchanted cards carry an extra effect; point at a card in hand to read it. The starting player settles first each round and is marked on their plate."
+  },
+  "cardTip": {
+    "points": "Counts {{n}}",
+    "ace": "Counts 1 or 11"
   }
 }

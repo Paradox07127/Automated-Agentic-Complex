@@ -63,7 +63,7 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
 export function TwentyRules({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation('play');
   return <Sheet title={t('help.title')} onClose={onClose}>
-    {(['goal', 'cards', 'turn', 'settle', 'shop'] as const).map((key) => <div key={key}>
+    {(['goal', 'cards', 'turn', 'settle', 'shop', 'enh'] as const).map((key) => <div key={key}>
       <Heading>{t(`help.${key}`)}</Heading>
       <div className={s.words}><p>{t(`help.${key}Text`)}</p></div>
     </div>)}
@@ -80,5 +80,20 @@ export function LandlordTypes({ faces, onClose }: { faces: CardFaces | null; onC
     <ul>{TYPES.map((type) => <Type key={type.kind} type={type} faces={faces} />)}</ul>
     <Heading>{t('ddz.rules')}</Heading>
     <div className={s.words}>{(['goal', 'follow', 'picking'] as const).map((key) => <p key={key}>{t(`ddz.${key}`)}</p>)}</div>
+  </Sheet>;
+}
+
+/** A Dou Dizhu seat: its cards, its side and how that side wins. */
+export function LandlordSeat({ name, count, landlord, onClose }: { name: string; count: number; landlord: boolean | null; onClose: () => void }) {
+  const { t } = useTranslation('play');
+  return <Sheet title={name} onClose={onClose}>
+    <div className={s.words}>
+      <p>{t('ddz.info.hand', { n: count })}</p>
+      {landlord === null ? <p>{t('ddz.info.unknown')}</p> : <>
+        <p>{t(landlord ? 'ddz.landlord' : 'ddz.farmer')}</p>
+        <p>{t(landlord ? 'ddz.info.goalLandlord' : 'ddz.info.goalFarmer')}</p>
+      </>}
+      <p>{t('banner.seize')}</p>
+    </div>
   </Sheet>;
 }

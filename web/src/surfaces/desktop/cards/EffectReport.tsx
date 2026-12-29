@@ -1,4 +1,4 @@
-// What one of the user's relics just did, at the top left. Her relics act without a report, as in the game. Several from one step
+// What a relic just did, at the top left: anyone's at the table, only the user's in the shop, as in the game. Several from one step
 // follow one another.
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -13,11 +13,12 @@ const REPORT_MS = 2600;
 interface Report {
   key: number;
   relic: string;
+  side: string;
   effects: WireEffect[];
 }
 
 /** `held`: a choice panel covers the report's place; the queue waits until it closes. */
-export function EffectReport({ game, art, held }: { game: WireGame | null; art: ShopArt | null; held: boolean }) {
+export function EffectReport({ game, art, held, names }: { game: WireGame | null; art: ShopArt | null; held: boolean; names: Record<string, { name: string }> }) {
   const { t } = useTranslation('play');
   const [queue, setQueue] = useState<Report[]>([]);
   const seen = useRef('');
@@ -28,8 +29,8 @@ export function EffectReport({ game, art, held }: { game: WireGame | null; art: 
     const stamp = JSON.stringify([game.round, game.turn, game.phase, game.events]);
     if (stamp === seen.current) return;
     seen.current = stamp;
-    const mine = game.events.filter((e) => e.type === 'relic' && e.side === 'user' && e.relic);
-    if (mine.length) setQueue((q) => [...q, ...mine.map((e) => ({ key: next.current++, relic: e.relic!, effects: e.effects ?? [] }))]);
+    const mine = game.events.filter((e) => e.type === 'relic' && e.relic && (e.side === 'user' || game.phase !== 'shop'));
+    if (mine.length) setQueue((q) => [...q, ...mine.map((e) => ({ key: next.current++, relic: e.relic!, side: e.side!, effects: e.effects ?? [] }))]);
   }, [game]);
   const head = held ? undefined : queue[0];
   useEffect(() => {
@@ -45,7 +46,7 @@ export function EffectReport({ game, art, held }: { game: WireGame | null; art: 
         <ItemIcon entry={relic} kind="relic" />
       </span>
       <div className={styles.reportHead}>
-        <b>{relic?.name ?? t('shop.kind.relic')}</b>
+        <b>{head.side === 'user' ? '' : `${names[head.side]?.name} · `}{relic?.name ?? t('shop.kind.relic')}</b>
       </div>
       <ul className={styles.effects}>
         {head.effects.map((e, i) => (

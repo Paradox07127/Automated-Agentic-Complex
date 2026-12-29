@@ -202,7 +202,7 @@ function TwentyOne({ faces, missing, position, game: latest, read, failure, help
       {!shelf && !final && !settling && (
         <section className={styles.hud} aria-label={t('aria.table')} style={position} inert={covered || undefined}>
           <TwentyOneTable view={laying ? { ...v, main: null } : v} game={game} seats={seats} faces={faces} missing={missing} busy={busy ?? (deciding ? 'decide' : null)} deciding={deciding} read={read} failure={failure}
-            retry={failure && stale ? (helps ? retry : null) : undefined} onKey={press} onLeave={() => setAsking(true)} onInfo={(who) => setInfo({ who })} onHelp={() => setHelping(true)} />
+            retry={failure && stale ? (helps ? retry : null) : undefined} onKey={press} onLeave={() => setAsking(true)} onInfo={(who, tab) => setInfo({ who, tab })} onHelp={() => setHelping(true)} />
         </section>
       )}
       {helping && <TwentyRules onClose={() => setHelping(false)} />}
@@ -214,9 +214,9 @@ function TwentyOne({ faces, missing, position, game: latest, read, failure, help
           busy={busy != null || stale} onLobby={() => void run('lobby', openTable)} onAgain={() => press('again')} />
       )}
       {shelf && v.sides && (
-        <ShopPanel shop={shelf} round={v.round} maxHp={v.maxHp} sides={v.sides} faces={faces} seats={seats} busy={busy ?? (stale ? 'stale' : null)} onShop={shop} onLeave={() => setAsking(true)} onInfo={(who, tab) => setInfo({ who, tab })} inert={covered} />
+        <ShopPanel shop={shelf} round={v.round} maxHp={v.maxHp} sides={v.sides} faces={faces} seats={seats} busy={busy ?? (stale ? 'stale' : null)} onShop={shop} onLeave={() => setAsking(true)} onInfo={(who, tab) => setInfo({ who, tab })} onHelp={() => setHelping(true)} inert={covered} />
       )}
-      {!final && <EffectReport game={game} art={faces?.shop ?? null} held={v.pending != null} />}
+      {!final && <EffectReport game={game} art={faces?.shop ?? null} held={v.pending != null} names={seats} />}
       {v.pending && user && (
         <Pending
           pending={v.pending}
@@ -234,7 +234,6 @@ function TwentyOne({ faces, missing, position, game: latest, read, failure, help
           <Confirm
             danger
             title={t('leaving.title')}
-            note={t('leaving.body')}
             cancelLabel={t('leaving.stay')}
             confirmLabel={t('key.leave')}
             onCancel={() => setAsking(false)}

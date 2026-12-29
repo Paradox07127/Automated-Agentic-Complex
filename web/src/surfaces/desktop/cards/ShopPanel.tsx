@@ -24,6 +24,7 @@ interface ShopPanelProps {
   busy: string | null;
   onShop: (body: ShopAction, key: string) => void;
   onLeave: () => void;
+  onHelp: () => void;
   onInfo: (who: Who, tab?: Tab) => void;
   /** Under a dialog: no focus and no clicks. */
   inert: boolean;
@@ -38,7 +39,7 @@ interface SlotView {
   off: number;
 }
 
-export function ShopPanel({ shop, round, maxHp, sides, faces, seats, busy, onShop, onLeave, onInfo, inert }: ShopPanelProps) {
+export function ShopPanel({ shop, round, maxHp, sides, faces, seats, busy, onShop, onLeave, onInfo, onHelp, inert }: ShopPanelProps) {
   const me = sides.user;
   const { t } = useTranslation('play');
   const art = faces?.shop ?? null;
@@ -68,6 +69,9 @@ export function ShopPanel({ shop, round, maxHp, sides, faces, seats, busy, onSho
           <Coin />
           <b aria-hidden="true">{me.gold}</b>
         </span>
+        <button type="button" className={styles.help} aria-label={t('help.title')} title={t('help.title')} onClick={onHelp}>
+          <img src={hud('btn_common_settlement_icon_new')} alt="" draggable={false} />
+        </button>
       </header>
 
       <h2 className={styles.title}>
@@ -276,7 +280,7 @@ function Good({ s, art, slotless, picked, busy, onPick, onLock }: {
       {s.state !== 'sold' && (
         <button type="button" data-lock aria-label={t('shop.lockLabel', { name })} aria-pressed={s.slot.locked} aria-busy={busy || undefined} disabled={busy} title={busy ? t('reason.busy') : undefined} onClick={onLock}>
           <img src={hud('icon_shopmain_lock_2')} alt="" draggable={false} />
-          {s.slot.locked ? t('shop.unlock') : t('shop.lock')}
+          {s.slot.locked ? t('shop.locked') : t('shop.lock')}
         </button>
       )}
       {s.off > 0 && s.state !== 'sold' && <span className={styles.off}>{t('shop.off', { n: s.off })}</span>}

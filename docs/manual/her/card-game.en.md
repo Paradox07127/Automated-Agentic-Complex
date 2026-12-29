@@ -22,7 +22,7 @@ You and the current Operator always play. The game randomly invites other instal
 
 You, the Operator and a third player each get 17 cards. A random player chooses **Coup** or **Forfeit** first, then the next player, for up to two rounds. Forfeit and you are out of the Coup. The player with two Coups, or the only one left, becomes the Warlord, which is the landlord. If all three forfeit, the cards are dealt again and the next player starts. The Warlord takes the three Warlord Cards and leads. The other two are Pioneers, the farmers, and win together if either goes out first.
 
-Click cards to select or deselect them. Cycle through plays from low to high with **Tip** and confirm with **Play**. Tip never breaks up a Bomb. To do that, pick the cards yourself. You can **Stand** when following. When two players stand, the lead returns to the player who last played cards. Open **Combos** for the combinations.
+Click cards to select or deselect them, or hold the button and drag across several. Click any seat's plate, yours included, to see its card count, side and way to win. Cycle through plays from low to high with **Tip** and confirm with **Play**. Tip never breaks up a Bomb. To do that, pick the cards yourself. You can **Stand** when following. When two players stand, the lead returns to the player who last played cards. Open **Combos** for the combinations.
 
 The difficulty sets how well the Operator and the third player play. On **Easy** they lead low and empty their combinations first. On **Hard** a model that has practised many games picks every play, and it is hard to beat. Both run on your computer. Either way, each player sees only its own cards, public plays and the number of cards left in each hand, never your cards.
 
@@ -52,9 +52,9 @@ Each of you has 10 Carrot points. Each round, whoever gets closest to the cap wi
 - No step has a countdown. If you do nothing for 10 minutes, she leaves the table and the game is gone.
 - If you hit the point cap exactly, you stand automatically.
 - At most 15 cards in hand, and at most 15 turns per round.
-- When you have stood and others are still drawing, click **Continue** to speed up. It also moves on by itself if you do not.
+- When you have stood and others are still drawing, the game moves on by itself.
 
-Click any name plate to see that player’s blessings, hand and deck. All of it is public.
+Click another player's plate to see their hand, your own HP bar for your blessings, and the count on a deck for that deck. All of it is public. Point at a card in your hand to see what it counts and what enchants it. When a choice is open, **Hide** shows the table and **Show** brings the choice back.
 
 ## Scoring
 

@@ -82,3 +82,11 @@
   justify-content: flex-start;
   transform: none;
 }
+
+/* A side's badge before its line in the result, inked. */
+.badge {
+  height: 1.3em;
+  margin-right: 0.3em;
+  vertical-align: middle;
+  filter: brightness(0.35) invert(0.4);
+}

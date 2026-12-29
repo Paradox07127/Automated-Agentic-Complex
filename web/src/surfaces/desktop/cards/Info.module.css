@@ -42,23 +42,16 @@
 }
 
 .close button {
-  display: grid;
-  place-items: center;
-  width: max(32px, calc(var(--u) * 34));
-  height: max(32px, calc(var(--u) * 34));
+  width: max(32px, calc(var(--u) * 52));
+  aspect-ratio: 1;
   padding: 0;
-  border: calc(var(--u) * 3) solid var(--ef-hud-ink);
+  border: 0;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--ef-hud-solid) 60%, transparent);
+  background: url('/game-ui/kit/close_btn_bg.png') center / 100% 100% no-repeat;
 }
 
 .close button:hover {
-  background: var(--ef-g-btn-dark-hover);
-}
-
-.close img {
-  width: 60%;
-  transform: rotate(45deg);
+  filter: brightness(1.15);
 }
 
 /* ---- The left: the player card over the cyan block ---- */

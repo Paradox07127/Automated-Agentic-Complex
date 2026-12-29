@@ -61,6 +61,21 @@
   font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 22)) / 1 var(--ef-font-num);
 }
 
+.help {
+  display: grid;
+  place-items: center;
+  width: max(32px, calc(var(--u) * 32));
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+}
+
+.help img {
+  width: 80%;
+}
+
 /* The user's gold at the top right: the icon and the count on a dark bar. */
 .gold {
   display: inline-flex;

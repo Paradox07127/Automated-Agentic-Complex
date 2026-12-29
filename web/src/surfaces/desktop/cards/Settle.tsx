@@ -62,7 +62,7 @@ export function Settle({ view, faces, seats, next, left, count }: {
         <footer className={styles.phase} data-next={next}>
           {/* The game shows the whole seconds under the time left: 3 to 0. */}
           <b className={styles.phaseCount}>{Math.max(0, left - 1)}</b>
-          <span>{t(next === 'shop' ? 'settle.toShop' : 'settle.over')}</span>
+          <span>{t(next !== 'shop' ? 'settle.over' : view.sides?.user?.hp ? 'settle.toShop' : 'settle.watch')}</span>
         </footer>
       )}
     </section>

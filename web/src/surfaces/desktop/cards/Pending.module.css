@@ -427,3 +427,27 @@
   outline: calc(var(--u) * 3) solid var(--ef-hud-ink);
   outline-offset: calc(var(--u) * 2);
 }
+
+/* 收起 a choice to look at the table, 展开 to go on with it. */
+.fold,
+.unfold {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  min-width: max(88px, calc(var(--u) * 180));
+  height: max(32px, calc(var(--u) * 48));
+  border: 0;
+  border-radius: calc(var(--u) * 24);
+  background: var(--ef-g-btn-hover);
+  color: var(--ef-paper-text);
+  font: var(--ef-fw-semibold) max(12px, calc(var(--u) * 22)) / 1 var(--ef-font-sans);
+}
+
+.fold {
+  bottom: calc(var(--u) * 24);
+}
+
+.unfold {
+  top: 50%;
+  z-index: 8;
+}
