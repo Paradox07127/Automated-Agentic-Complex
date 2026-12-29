@@ -26,7 +26,7 @@
     {"id": "u18", "face": "down", "place": "deck_user", "order": 8, "enh": null},
     {"id": "u19", "face": "down", "place": "deck_user", "order": 9, "enh": null}
    ],
-   "busted": {"her": false, "user": false},
+   "lights": {"her": "normal", "user": "normal", "left": "normal", "right": "normal"},
    "turn_generation": 3,
    "trace_id": "t-50"
   },
@@ -55,7 +55,7 @@
     {"id": "u18", "face": "down", "place": "deck_user", "order": 8, "enh": null},
     {"id": "u19", "face": "down", "place": "deck_user", "order": 9, "enh": null}
    ],
-   "busted": {"her": false, "user": false},
+   "lights": {"her": "normal", "user": "normal", "left": "normal", "right": "normal"},
    "turn_generation": 3,
    "trace_id": "t-51"
   },
@@ -84,7 +84,7 @@
     {"id": "u17", "face": "down", "place": "deck_user", "order": 7, "enh": null},
     {"id": "u18", "face": "down", "place": "deck_user", "order": 8, "enh": null}
    ],
-   "busted": {"her": false, "user": false},
+   "lights": {"her": "normal", "user": "normal", "left": "normal", "right": "normal"},
    "turn_generation": 3,
    "trace_id": "t-51"
   },
@@ -113,7 +113,7 @@
     {"id": "u17", "face": "down", "place": "deck_user", "order": 7, "enh": null},
     {"id": "u18", "face": "down", "place": "deck_user", "order": 8, "enh": null}
    ],
-   "busted": {"her": false, "user": true},
+   "lights": {"her": "normal", "user": "bust", "left": "normal", "right": "normal"},
    "turn_generation": 3,
    "trace_id": "t-52"
   },
@@ -142,7 +142,7 @@
     {"id": "u18", "face": "down", "place": "deck_user", "order": 8, "enh": null},
     {"id": "u19", "face": "down", "place": "deck_user", "order": 9, "enh": null}
    ],
-   "busted": {"her": false, "user": false},
+   "lights": {"her": "normal", "user": "normal", "left": "normal", "right": "normal"},
    "turn_generation": 3,
    "trace_id": "t-54"
   },
@@ -160,7 +160,7 @@
     {"id": "u3", "face": "down", "place": "deck_user", "order": 0, "enh": null},
     {"id": "u4", "face": "down", "place": "hand_user", "order": 0, "enh": null}
    ],
-   "busted": {"her": false, "user": false},
+   "lights": {"her": "normal", "user": "normal", "left": "normal", "right": "normal"},
    "turn_generation": 3,
    "trace_id": "t-50"
   }

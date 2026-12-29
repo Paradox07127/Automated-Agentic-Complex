@@ -69,20 +69,16 @@
         "additionalProperties": false
       }
     },
-    "busted": {
+    "lights": {
       "type": "object",
+      "description": "What each seat's light strip on the table says.",
       "properties": {
-        "her": {
-          "type": "boolean"
-        },
-        "user": {
-          "type": "boolean"
-        }
+        "her": {"enum": ["normal", "draw", "stand", "bust"]},
+        "user": {"enum": ["normal", "draw", "stand", "bust"]},
+        "left": {"enum": ["normal", "draw", "stand", "bust"]},
+        "right": {"enum": ["normal", "draw", "stand", "bust"]}
       },
-      "required": [
-        "her",
-        "user"
-      ],
+      "required": ["her", "user", "left", "right"],
       "additionalProperties": false
     },
     "trace_id": {
@@ -93,7 +89,7 @@
     "seq",
     "turn_generation",
     "cards",
-    "busted",
+    "lights",
     "trace_id"
   ],
   "examples": [
@@ -241,10 +237,7 @@
           "enh": null
         }
       ],
-      "busted": {
-        "her": false,
-        "user": false
-      },
+      "lights": {"her": "normal", "user": "normal", "left": "normal", "right": "normal"},
       "turn_generation": 3,
       "trace_id": "t-50"
     }

@@ -100,7 +100,8 @@ class SeatRouteTest(unittest.TestCase):
             for side, place in (("user", "hand_user"), ("character", "hand_her")):
                 hand = game["sides"][side]["hand"]
                 self.assertEqual([row["order"] for row in shown if row["place"] == place], list(range(len(hand))))
-            self.assertEqual(sent[-1]["busted"], {"her": game["sides"]["character"]["busted"], "user": game["sides"]["user"]["busted"]})
+            for name, side in (("her", "character"), ("user", "user")):
+                self.assertEqual(sent[-1]["lights"][name] == "bust", game["sides"][side]["busted"])
         for item in sent:
             self.assertEqual(c1_files.check_message(item), [], item)
             self.assertLessEqual(len(item["cards"]), 64)

@@ -23,10 +23,24 @@ ROWS = 64  # the cards one message holds, and the back cards there are
 # Each side's deck and hand on the table. The opponents' cards lie face up; the user's are with the user.
 PLACES = {CHARACTER: ("deck_her", "hand_her"), "guest1": ("deck_left", "hand_left"),
           "guest2": ("deck_right", "hand_right"), USER: ("deck_user", "hand_user")}
+# The table's light strips by the seat they are beside.
+LIGHTS = (("her", CHARACTER), ("user", USER), ("left", "guest1"), ("right", "guest2"))
 
 
 def _at(point):
     return {"kind": "room_point", "point": list(point)}
+
+
+def _light(game, side):
+    """A seat's strip: pink once it has busted, blue once it stands, yellow as it draws."""
+    state = game["sides"].get(side)
+    if state is None:
+        return "normal"
+    if state["busted"]:
+        return "bust"
+    if state["stood"]:
+        return "stand"
+    return "draw" if any(e["type"] == "draw" and e["side"] == side and not e["forced"] for e in game["events"]) else "normal"
 
 
 def table(game, dealt=True):
@@ -57,12 +71,12 @@ def table(game, dealt=True):
     rows += [{"id": f"u{backs[uid]}", "face": "down", "place": place, "order": k, "enh": enh}
              for uid, enh, place, k in mine + piles if backs[uid] < ROWS]
     return {"cards": rows[:ROWS],
-            "busted": {name: dealt and game["sides"][side]["busted"] for name, side in (("her", CHARACTER), ("user", USER))}}
+            "lights": {name: _light(game, side) if dealt else "normal" for name, side in LIGHTS}}
 
 
 def opening(game):
     """Every seat's whole deck dealt out open, then the same cards back on the decks."""
-    open_decks = {name: {**side, "hand": side["deck"], "deck_uids": [], "deck_backs": [], "discards": [], "busted": False}
+    open_decks = {name: {**side, "hand": side["deck"], "deck_uids": [], "deck_backs": [], "discards": [], "busted": False, "stood": False}
                   for name, side in game["sides"].items()}
     shown = table({**game, "sides": open_decks})
     return shown, {**shown, "cards": [{**row, "face": "down", "place": row["place"].replace("hand_", "deck_")}
@@ -103,7 +117,7 @@ def _landlord_step(game):
     if len(target) <= 15 and all(c < 52 for c in target):
         rows.extend({"id": "shcd"[c % 4] + str((c // 4 + 2) % 13 + 1), "face": "up", "place": "hand_her",
                      "order": i, "enh": None} for i, c in enumerate(target))
-    cards = {"cards": rows, "busted": {"her": False, "user": False}}
+    cards = {"cards": rows, "lights": dict.fromkeys(("her", "user", "left", "right"), "normal")}
     last = game["history"][-1] if game["history"] else None
     if game["winner"] is not None:
         won = (game["winner"] == game["landlord"]) == (game["landlord"] == 1)
@@ -170,7 +184,7 @@ class Director:
             self._later(step, *_landlord_step(game), self._new_trace(), body)
             return
         if game and game.get("mode") == "lobby":
-            self._later(step, {"type": "lobby"}, (None, None, None), {"cards": [], "busted": {"her": False, "user": False}},
+            self._later(step, {"type": "lobby"}, (None, None, None), {"cards": [], "lights": dict.fromkeys(("her", "user", "left", "right"), "normal")},
                         self._new_trace(), body)
             return
         events = game["events"] if game else []
