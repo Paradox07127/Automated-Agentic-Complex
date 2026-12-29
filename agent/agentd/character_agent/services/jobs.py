@@ -325,10 +325,10 @@ class JobStore:
             self.db.execute(f"UPDATE {'personal_jobs' if kind == 'job' else 'tasks'} SET title=? WHERE {kind}_id=?", (title, ident))
             self.db.execute('UPDATE personal_deliveries SET title=? WHERE canonical_task_id=?', (title, f'{kind}:{ident}'))
 
-    def resume(self, ident, *, text='', meant='', said_in=None, shown=None, files=None, config=None, consent_epoch=None, start_fresh=False):
+    def resume(self, ident, *, text='', meant='', said_in=None, shown=None, files=None, config=None, consent_epoch=None):
         if len(text) > 8000: raise ValueError('invalid_job_revision')
         with self.lock, self.db:
-            row = self.db.execute('SELECT state,run_id,payload FROM personal_jobs WHERE job_id=?', (ident,)).fetchone()
+            row = self.db.execute('SELECT state,run_id,payload,previous_run_id FROM personal_jobs WHERE job_id=?', (ident,)).fetchone()
             if row is None: raise ValueError('unknown_job')
             if row[0] not in ('interrupted', 'failed', 'cancelled', 'waiting_user', 'succeeded', *DONE_BEFORE) or row[2] is None: raise ValueError('job_not_resumable')
             payload = json.loads(row[2])
@@ -337,10 +337,15 @@ class JobStore:
             if text.strip(): _add(payload, text, meant, said_in, shown, files, self.clock())
             if config is not None: payload['config'] = config
             if consent_epoch is not None: payload['consent_epoch'] = consent_epoch
-            payload['start_fresh'] = start_fresh
+            previous = row[1]
+            if row[0] in ('cancelled', 'interrupted') and not payload.get('engine'):
+                # A revision stopped before claim() has no work of its own.
+                last = self.db.execute("SELECT state FROM personal_job_events WHERE job_id=? AND state IN ('queued','running') "
+                                       "ORDER BY seq DESC LIMIT 1", (ident,)).fetchone()
+                if last == ('queued',): previous = row[3]
             payload['end_handled'] = bool(text.strip())  # without words of its own it is the end's own event that resumes it
-            self.db.execute("UPDATE personal_jobs SET state='queued',previous_run_id=run_id,run_id=?,generation=generation+1,result=IIF(?,result,NULL),updated_at=? WHERE job_id=?",
-                            ('bg-' + uuid.uuid4().hex, row[0] in ('succeeded', *DONE_BEFORE), self.clock(), ident))
+            self.db.execute("UPDATE personal_jobs SET state='queued',previous_run_id=?,run_id=?,generation=generation+1,result=IIF(?,result,NULL),updated_at=? WHERE job_id=?",
+                            (previous, 'bg-' + uuid.uuid4().hex, row[0] in ('succeeded', *DONE_BEFORE), self.clock(), ident))
             self.db.execute('UPDATE personal_jobs SET payload=? WHERE job_id=?', (encode(payload), ident))
             current = self.db.execute('SELECT run_id,generation,conversation_id FROM personal_jobs WHERE job_id=?', (ident,)).fetchone()
             self._remember_run(ident, current[0], current[1], current[2], payload, self.clock())

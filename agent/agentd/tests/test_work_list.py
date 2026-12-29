@@ -667,7 +667,13 @@ class WorkWordsTest(WorkListCase):
         self.assertEqual(prompts[1].count('标题改成蓝色'), 1)
 
     def test_each_assignment_and_revision_reaches_the_model_once(self):
-        self.script = self.write_report
+        def revise(session, prompt, options):
+            if '加摘要' in prompt:
+                yield from session.use(options, 'artifact_read_previous', {'path': 'report.md'})
+            yield {'type': 'text_delta', 'item_id': 'reply', 'kind': 'assistant_text', 'status': 'delta', 'text': '写好了。'}
+            yield {'type': 'item', 'item_id': 'reply', 'status': 'completed'}
+            yield from self.write_report(session, prompt, options)
+        self.script = revise
         for instruction in ('写周报', '先核对日期'):
             with self.subTest(instruction):
                 ident = self.controller.submit_job('周报', '写周报', instruction, conversation_id=None)['job_id']
@@ -675,9 +681,15 @@ class WorkWordsTest(WorkListCase):
                 prompts = [self.sessions[-1].calls[0]['prompt']]
                 self.controller.job_runner.resume_job(ident, text='换标题', meant='用日期做标题')
                 until(self, lambda: self.work(ident)['state'] == 'done', HANG)
-                self.send(ident, '加摘要')
+                with patch.object(self.controller.jobs.store, 'claim', return_value=None):
+                    self.send(ident, '加摘要')
+                    self.assertTrue(self.stop(ident))
+                self.send(ident, '接着做')
                 until(self, lambda: self.work(ident)['state'] == 'done', HANG)
                 prompts.extend(session.calls[0]['prompt'] for session in self.sessions[-2:])
+                previous = self.sessions[-1].responses[0][2]
+                self.assertEqual(previous.get('text'), '周报', previous)
+                self.assertIn('写好了。', prompts[-1])
                 for word in {'写周报', instruction}:
                     with self.subTest(word): self.assertEqual([p.count(word) for p in prompts], [1, 1, 1])
                 for word in ('换标题', '用日期做标题', '加摘要'):

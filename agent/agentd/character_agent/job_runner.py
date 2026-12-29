@@ -320,8 +320,7 @@ class JobRunner:
             checkpoint = resume_id and self.store.load_checkpoint(run_id=resume_id)
             if not checkpoint:
                 resume_id = p.get('resume_run_id')
-            if p.get('start_fresh'): resume_id = None
-            if resume_id and checkpoint and checkpoint['goal'] == request:
+            if checkpoint and checkpoint['goal'] == request:
                 request = "Continue the user's request in the checkpoint goal."
             request += revisions(p.get('added', ()))
             answer = runtime.run(run_id=job['run_id'], text=request, system_prompt=system,
@@ -399,13 +398,12 @@ class JobRunner:
         missing_checkpoint = self.store.load_checkpoint(run_id=job['run_id']) is None
         if missing_checkpoint and (self.tools.ledger.effects(job['run_id']) or self.controller.workspace.run_artifacts(job['run_id'])):
             raise ValueError('checkpoint_missing')
-        start_fresh = missing_checkpoint and not job['payload'].get('resume_run_id')
         if job['payload']['scope_id']: self.controller.workspace.validate_scope(job['payload']['scope_id'])
         self.engine._auto_select()
         config = self.settings.snapshot()
         epoch = self.server.consent.snapshot()[1]  # sync_privacy would wait for the turn lock, whose holder can wait for publish()
         value = jobs.store.resume(ident, text=text, meant=meant, said_in=said_in, shown=shown, files=files,
-                                  config=config, consent_epoch=epoch, start_fresh=start_fresh)
+                                  config=config, consent_epoch=epoch)
         # The job goes on without the answers its earlier runs still wait for; a worker may have started its new run already.
         self.interactions.retire_questions(ident, keep_run=value['run_id'])
         jobs.start(); return value
