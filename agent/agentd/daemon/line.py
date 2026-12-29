@@ -460,11 +460,13 @@ class Line(threading.Event):
                 daemon._last_delivered = self
             self.quiet = self.quiet or self.only_written()
             if self._aloud():
+                voiced = daemon._voiced
+                before = voiced and daemon._voiced_lines.get(voiced[0])
                 if not daemon.voice.voiced():
                     self.held = True
-                elif self.side:
+                elif self.side or before and before.side and before.generation == generation:
                     self._wait_while(lambda: self._aloud() and daemon.speech.busy(),
-                                     time.monotonic() + SIDE_SPEECH_WAIT)
+                                     time.monotonic() + SIDE_SPEECH_WAIT if self.side else float("inf"))
             if scripted is None:
                 stream = prepared.stream()
             else:
@@ -533,7 +535,9 @@ class Line(threading.Event):
                     state = "cancelled"
             utterance = self.utterance_id
             if utterance is not None:
-                relay.end_utterance(utterance)
+                stream_failed = relay.end_utterance(utterance)
+                if stream_failed and relay.was_cut(utterance):
+                    daemon._settle(line_id, utterance)
             if state == "cancelled" and self.context_cut:
                 error = "context_cleared"
             user_cut = state == "cancelled" and not error and self.user_cut
@@ -623,7 +627,7 @@ class Line(threading.Event):
         with self.daemon._write_lock:
             for part in self.parts:
                 part.cut = part.cut or part.utterance_id == utterance_id
-            if self.recorded:
+            if self.recorded or self.history_event is not None:
                 self._keep()
 
     def read_on(self):
@@ -719,6 +723,8 @@ class Line(threading.Event):
         with self.daemon._write_lock:
             try:
                 if self.line_id not in self.daemon._erased and self.daemon._current(self.trace):
+                    if any(part.cut for part in self.parts):
+                        raw_reply = self.told()
                     self.daemon.history.progress(self.history_event, reply, raw_reply)
             except sqlite3.Error:
                 LOG.exception("history_write_failed")

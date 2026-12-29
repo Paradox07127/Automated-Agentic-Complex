@@ -62,7 +62,7 @@ class SpeechControlMixin:
                 self.spatial.wake()
         utterance_id = relay.utterance_of(speech_id)
         if applied and (state == "interrupted" and reason not in PLAYER_GONE
-                        or state in ("ended", "interrupted") and relay.was_cut(utterance_id)):
+                        or state in ("ended", "interrupted", "failed") and relay.was_cut(utterance_id)):
             self._settle(relay.turn_of(speech_id), utterance_id)
         return applied, why
 

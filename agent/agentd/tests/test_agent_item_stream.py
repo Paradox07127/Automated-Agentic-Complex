@@ -416,6 +416,81 @@ class AgentItemStreamTests(unittest.TestCase):
         relay.on_event = self.server.on_speech_event
         return relay
 
+    def test_the_main_reply_waits_for_a_side_answer_still_awaiting_audio(self):
+        def synthesize(request):
+            yield AudioChunk(bytes(9600), 48000)
+
+        relay = self.speech(synthesize)
+        relay.hold(60)
+        self.side_reply()
+        self.frames = [{'type': 'result', 'success': True, 'text': 'Report ready.'}]
+        worker = threading.Thread(target=self.deliver, kwargs={'run': 'report'}, daemon=True)
+        worker.start()
+        self.addCleanup(worker.join, 5)
+        self.addCleanup(relay.release)
+        support.until(self, lambda: self.server._delivering.line_id == 'report')
+        worker.join(0.2)
+        relay.release()
+        worker.join(5)
+        self.assertFalse(worker.is_alive())
+        self.assertTrue(relay._utterance.finished.wait(5))
+        self.assertEqual([e['data']['turn_id'] for e in relay.lines.since(0) if e['data']['event'] == 'audio'], ['run', 'report'])
+
+    def test_terminal_playback_failures_keep_only_the_samples_heard(self):
+        words = '下午不用来。'
+        for state, sample, reason, heard in [('failed', 0, 'playback_failed', ''),
+                                             ('failed', 24000, 'playback_failed', '下午不'),
+                                             ('interrupted', 12000, 'speech_stream_cancelled', '下')]:
+            with self.subTest(state=state, sample=sample):
+                def synthesize(request):
+                    yield AudioChunk(bytes(96000), 48000)
+                    if state == 'interrupted':
+                        raise EngineError('unreachable')
+
+                relay = self.speech(synthesize)
+                if state == 'interrupted':
+                    run = 'run'
+                    release, worker = self.held_answer(words, [], words)
+                    support.until(self, lambda: relay._utterance and relay._utterance.clauses)
+                else:
+                    run = str(sample)
+                    self.frames = [{'type': 'result', 'success': True, 'text': words}]
+                    self.deliver(run=run)
+                clause, = relay._utterance.clauses
+                self.assertTrue(clause.done.wait(5))
+                self.assertTrue(self.server.playback(clause.speech_id, state, sample, 48000, reason)[0])
+                if state == 'interrupted':
+                    release.set()
+                    worker.join(5)
+                    self.assertFalse(worker.is_alive())
+                self.assertEqual(''.join(turn[1]['content'] for key, turn in self.server.window() if key == run), heard)
+
+    def test_restart_during_a_talk_key_interruption_keeps_only_the_heard_prefix(self):
+        def synthesize(request):
+            yield AudioChunk(bytes(96000), 48000)
+
+        s = self.server
+        s.speech_readers = 1
+        relay = self.speech(synthesize)
+        words = '明天上午开会。下午不用来。'
+        release, worker = self.held_answer(words, [], words)
+        restarted = History(self.db, character_id=s.character)
+        support.until(self, lambda: restarted.window(s.character, 1, {}))
+        first, second = relay._utterance.clauses
+        self.assertTrue(second.done.wait(5))
+        s.playback(first.speech_id, 'ended', 48000, 48000, None)
+        s.playback(second.speech_id, 'started', 0, 48000, None)
+        s.cancel_turn('barge_in_keep')
+        s.playback(second.speech_id, 'interrupted', 8000, 48000, 'client_cancel')
+        self.assertEqual(restarted.recover(), [('run', 'text')])
+        for progress in (False, True):
+            with self.subTest(progress=progress):
+                if progress:
+                    s._line._record_progress(words, words)
+                self.assertEqual(restarted.window(s.character, 1, {})[0][1][1]['content'], '明天上午开会。下')
+        release.set()
+        worker.join(5)
+
     def test_a_clause_that_failed_before_audio_is_shown_but_never_heard(self):
         first, last = '我先说第一句。', '然后再说第二句。'
 

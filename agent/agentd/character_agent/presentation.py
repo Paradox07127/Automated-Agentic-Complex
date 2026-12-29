@@ -23,7 +23,7 @@ class PreparedReply:
 
 
 def _rest(said, final, leads=()):
-    if final.startswith(said):
+    if final.startswith(said) or said.startswith(final):
         return final[len(said):]
     if said and final.endswith(said):
         return "\n\n" + final[:-len(said)].strip()

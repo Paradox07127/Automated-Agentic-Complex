@@ -349,11 +349,12 @@ class SpeechRelay:
             return speech.speech_id
 
     def end_utterance(self, utterance_id):
-        """No more clauses come; the utterance is over once the queued ones have gone out."""
+        """No more clauses come. Whether playback reported a failed stream before closure."""
         with self._lock:
             if utterance := self._utterances.get(utterance_id):
                 utterance.closed = True
                 self._wake.notify_all()
+                return utterance.stream_failed
 
     def hold(self, seconds):
         """Sends no clause for the next seconds or until release(). What the latest utterance has left, from the clause
@@ -439,7 +440,7 @@ class SpeechRelay:
                     for later in clauses[n + 1:])
                 if over or clause.played == "ended":
                     parts.append(unsounded(clause.text))
-                elif clause.interrupted or clause.played in ("unknown", "interrupted") or clause.replaces is not None:
+                elif clause.interrupted or clause.played in ("unknown", "interrupted", "failed") or clause.replaces is not None:
                     heard = self._heard_locked(clause)
                     earlier = clause.replaces
                     while earlier is not None:
@@ -636,7 +637,7 @@ class SpeechRelay:
                 return False, "already_ended"
             if state == "interrupted" and reason == CONNECTION_LOST:
                 state = "unknown"
-            elif state == "interrupted" and reason in STREAM_FAILURES:
+            elif state == "failed" or state == "interrupted" and reason in STREAM_FAILURES:
                 self._utterances[speech.v2["utterance_id"]].stream_failed = True
             elif state == "interrupted":
                 speech.interrupted = True

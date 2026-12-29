@@ -782,6 +782,14 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(delivered, report)
         self.assertEqual(recovered, report)
 
+    def test_a_shorter_retry_does_not_repeat_a_sentence_already_streamed(self):
+        from character_agent.presentation import StreamedReply
+        sentence = 'The train leaves at noon.'
+        answer = StreamedReply()
+        answer.delta(sentence + ' Bring')
+        answer.prepared(PreparedReply(sentence))
+        self.assertEqual(''.join(answer.stream()).count(sentence), 1)
+
     def test_a_retried_preamble_does_not_repeat_the_answer_after_a_tool(self):
         from character_agent.presentation import StreamedReply
         def script(session, prompt, options):
