@@ -4,6 +4,7 @@ import subprocess
 import threading
 
 from character_agent.harness.transport import without_own_env
+from character_agent.services.coding_sessions import coding_sessions
 from infra import platform
 from sessions.events import _origin
 from sessions.logs import SessionLogs
@@ -53,6 +54,7 @@ class ClientLogs(SessionLogs):
 
     def stop(self):
         super().stop()
+        self.knows_open = False
         if self.server.registry.observe_claude({}, {}):
             self.server.presence_feed.poke()
 
@@ -67,16 +69,18 @@ class ClientLogs(SessionLogs):
         def active():
             return self._tailers is tailers and not server.closing
 
+        # Those she kept may be open since before agentd started, with nothing new in their logs.
+        kept = {row["session"]: row for row in coding_sessions(server).values() if row["agent"] == "claude" and row["live"] is None}
         while active():
             manager = server.sessions
             asked = server.registry.claude_sessions(manager.native_ids() if manager else {})
             answers = {}
-            if asked:
+            if asked or kept:
                 try:
                     program = server.character_agent.engine.program("claude")
                     if not active():
                         return
-                    answers = _statuses(program, asked)
+                    answers = _statuses(program, asked.keys() | kept.keys())
                 except (OSError, subprocess.SubprocessError, ValueError) as error:
                     if not active():
                         return
@@ -85,7 +89,12 @@ class ClientLogs(SessionLogs):
             with server.registry.cv:
                 if not active():
                     return
+                self.knows_open = answers is not None
+                for ident in kept.keys() & (answers or {}).keys():
+                    if session := server.registry.reopen(("claude", ident), kept[ident]["cwd"], kept[ident]["at"]):
+                        asked[ident] = session, session.revision
                 changed = server.registry.observe_claude(asked, answers or {})
+                kept = {}
             if changed:
                 server.presence_feed.poke()
             if answers is None or self._stopped.wait(POLL_S):

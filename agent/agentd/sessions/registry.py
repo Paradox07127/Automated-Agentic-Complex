@@ -195,6 +195,16 @@ class Registry:
             return {s.session_id: (s, s.revision) for s in self.sessions.values()
                     if s.source == "claude" and s.session_id not in own}
 
+    def reopen(self, key, cwd, at):
+        """Under cv, before observe_claude(): a session whose app has it open though no event came; None when it is known or forgotten."""
+        if key in self.sessions or key in self._removed_sessions:
+            return None
+        self.desktop_retired.pop(key, None)
+        session = self.sessions[key] = Session(*key, at)
+        session.cwd = cwd
+        session.shown = None  # its state is told as new
+        return session
+
     def observe_claude(self, asked, answers):
         """An event or card decision during the query wins, even if its log time is earlier."""
         with self.cv:

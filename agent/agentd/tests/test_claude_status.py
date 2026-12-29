@@ -19,6 +19,8 @@ class ClaudeStatusTest(unittest.TestCase):
         self.program = Mock(return_value="chosen-claude")
         self.run = self.enterContext(patch("infra.platform.run_tree"))
         self.enterContext(patch.object(SessionLogs, "poll_once"))
+        self.kept = {}
+        self.enterContext(patch("sessions.claude_status.coding_sessions", side_effect=lambda server: self.kept))
         server = SimpleNamespace(registry=self.registry, closing=False, sync_session_logs=lambda: None,
                                  character_agent=SimpleNamespace(engine=SimpleNamespace(program=self.program)),
                                  sessions=SimpleNamespace(native_ids=lambda: {"mine": None}),
@@ -73,6 +75,33 @@ class ClaudeStatusTest(unittest.TestCase):
         self.prompt("a")
         self.assertTrue(self.poked.wait(1))
 
+    def test_a_session_open_since_before_agentd_started_comes_back_and_is_asked_after_until_it_closes(self):
+        self.enterContext(patch("sessions.claude_status.POLL_S", 0.02))
+        row = {"cwd": "/work", "at": 5, "live": None}
+        self.kept = {f"{agent}:{ident}": {**row, "agent": agent, "session": ident}
+                     for agent, ident in (("claude", "open"), ("claude", "works"), ("claude", "closed"), ("claude", "dropped"), ("codex", "x"))}
+        self.registry.forget_session("claude", "dropped")
+        reply = lambda *rows: subprocess.CompletedProcess([], 0, json.dumps(rows))  # noqa: E731
+        idle = {"sessionId": "open", "status": "idle", "kind": "interactive", "pid": 11}
+        self.run.return_value = reply(idle, {"sessionId": "works", "status": "busy", "pid": 12}, {"sessionId": "dropped", "status": "idle"},
+                                      {"sessionId": "other", "status": "idle"})
+        changes = []
+        self.registry.on_session = lambda event: changes.append((event["session_id"], event["state"]))
+        self.assertFalse(self.logs.knows_open)
+        self.logs.start(lambda key: None, lambda: None)
+        self.assertTrue(self.poked.wait(2))
+        self.assertTrue(self.logs.knows_open)
+        rows = {s["session_id"]: s for s in self.registry.snapshot()["sessions"]}
+        self.assertEqual({key: (s["effective_state"], s["cwd"], s["observed_at"], s["origin"]["pid"]) for key, s in rows.items()},
+                         {"open": ("idle", "/work", 5, 11), "works": ("thinking", "/work", 5, 12)})
+        self.assertEqual(sorted(changes), [("open", "idle"), ("works", "thinking")])
+        self.registry.clock = lambda: 5 + 1800
+        self.run.return_value = reply(idle)
+        until(self, lambda: list(self.registry.snapshot()["sessions"]) and len(self.registry.sessions) == 1, 1)
+        self.assertEqual(list(self.registry.sessions), [("claude", "open")])
+        self.run.return_value = reply()
+        until(self, lambda: not self.registry.snapshot()["sessions"], 1)
+
     def test_stopping_during_program_discovery_prevents_the_query(self):
         self.prompt("a")
         self.run.return_value = subprocess.CompletedProcess([], 0, "[]")
@@ -114,6 +143,7 @@ class ClaudeStatusTest(unittest.TestCase):
                 self.run.return_value = subprocess.CompletedProcess([], rc, text)
                 self.logs.start(lambda key: None, lambda: None)
                 until(self, lambda: len(logged.output) == n, 1)
+                self.assertFalse(self.logs.knows_open)
                 self.assertFalse(self.poked.wait(0.05))
                 self.logs.stop()
         self.assertEqual(self.run.call_count, 3)

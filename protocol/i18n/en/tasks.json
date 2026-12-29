@@ -357,6 +357,7 @@
     "recent": "Recent",
     "stale": "No News for a While",
     "exited": "Closed",
+    "quiet": "No Recent News",
     "search": {
       "label": "Search sessions",
       "placeholder": "Search sessions"

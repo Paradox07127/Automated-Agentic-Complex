@@ -354,6 +354,7 @@
     "recent": "最近",
     "stale": "しばらく動きなし",
     "exited": "終了済み",
+    "quiet": "最近の動きなし",
     "search": {
       "label": "セッションを検索",
       "placeholder": "名前で検索"

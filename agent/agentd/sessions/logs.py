@@ -45,6 +45,7 @@ def _thread(target):
 class SessionLogs:
     def __init__(self, on_event, clock=time.monotonic, stat=os.stat, spawn=_thread):
         self._on_event = on_event
+        self.knows_open = False  # whether Claude Code tells which of its sessions are open
         self._clock, self._stat, self._spawn = clock, stat, spawn
         self._lock = threading.Lock()
         self._tailers = []

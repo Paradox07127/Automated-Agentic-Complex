@@ -44,7 +44,8 @@
               "background",
               "stale",
               "idle",
-              "gone"
+              "gone",
+              "quiet"
             ]
           },
           "waiting_in": {

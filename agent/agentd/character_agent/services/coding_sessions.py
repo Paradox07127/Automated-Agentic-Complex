@@ -45,7 +45,8 @@ def coding_sessions(server):
             continue
         if saved and hidden({"source": agent, "session_id": session, "cwd": saved["cwd"], "title": saved["title"]}):
             continue
-        state, since = session_state(row) if row else ("gone", saved["at"])
+        closed = agent == "claude" and server.session_logs is not None and server.session_logs.knows_open
+        state, since = session_state(row) if row else ("gone" if closed else "quiet", saved["at"])
         cwd = row and row["cwd"] or saved.get("cwd")
         title = names.get(ident) or saved.get("title") or titles.get(ident)
         found[ident] = {"agent": agent, "session": session, "cwd": cwd, "since": saved.get("since"), "live": row,
@@ -59,7 +60,7 @@ def work_source(server, ident):
     row = coding_sessions(server).get(ident)
     if row is None:
         raise ValueError("unknown_session")
-    if row["state"] not in ("done", "error", "idle", "gone"):
+    if row["state"] not in ("done", "error", "idle", "gone", "quiet"):
         raise ValueError("session_busy")
     return row
 

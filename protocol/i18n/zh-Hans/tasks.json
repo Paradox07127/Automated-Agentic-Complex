@@ -354,6 +354,7 @@
     "recent": "最近",
     "stale": "很久没有动静",
     "exited": "已退出",
+    "quiet": "没有动静",
     "search": {
       "label": "搜索会话",
       "placeholder": "标题或文件夹"

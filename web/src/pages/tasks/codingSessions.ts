@@ -46,6 +46,7 @@ const STATE = {
   done: ['recent', 'ok', 'common:status.completed'],
   idle: ['recent', 'hatch', 'common:status.idle'],
   gone: ['recent', 'hatch', 'tasks:coding.exited'],
+  quiet: ['recent', 'hatch', 'tasks:coding.quiet'],
 } as const satisfies Record<CodingSession['state'], readonly [(typeof GROUPS)[number]['key'], Shape, string]>;
 
 const ENGINE_ICON: Readonly<Record<string, IconName>> = { claude: 'claudecode', codex: 'codex' };

@@ -24,7 +24,7 @@ const SESSIONS: Session[] = [
   session(S_D0C2, atS(14, 25), { title: '上传重试', folder: 'orbit', state: 'done', work_id: T7 }),
   session(S_BROKE, atS(13, 40), { title: '修复登录页的跳转', folder: 'orbit-web', state: 'error' }),
   session(S_FRESH, atS(11, 20), { title: '整理接口文档', folder: 'docs', state: 'idle' }),
-  session(S_UNNAMED, atS(10, 5), { title: null, folder: null, state: 'gone', can_jump: false }),
+  session(S_UNNAMED, atS(10, 5), { title: null, folder: null, state: 'quiet', can_jump: false }),
 ];
 
 const turn = (started_at: number, t: Partial<Turn>): Turn => ({ asked: null, said: null, files: [], checks: [], left: [], started_at, ended_at: null, end: null, ...t });

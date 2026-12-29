@@ -302,6 +302,8 @@ class SessionLogTitleTest(unittest.TestCase):
         self.write(self.claude_dir / "a.jsonl", claude("a", "Start"))
         self.write(self.claude_dir / "b.jsonl", claude("b", "Fix"))
         self.server.registry.forget_session("claude", "b")
+        self.assertEqual(self.detail("claude:b")["session"]["state"], "quiet")
+        self.logs.knows_open = True
         self.assertEqual(self.detail("claude:b")["session"]["state"], "gone")
         for ident, change in (("claude:a", lambda: self.logs.hide("claude", "a")),
                               ("claude:b", lambda: self.server.coding.expire(self.server.clock() + 51 * 3600))):

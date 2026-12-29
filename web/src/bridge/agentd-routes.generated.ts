@@ -901,7 +901,7 @@ export interface CodingSessionsResponse {
     agent: string;
     title: string | null;
     folder: string | null;
-    state: 'awaiting_approval' | 'awaiting_input' | 'error' | 'running_tool' | 'thinking' | 'compacting' | 'subagent' | 'done' | 'background' | 'stale' | 'idle' | 'gone';
+    state: 'awaiting_approval' | 'awaiting_input' | 'error' | 'running_tool' | 'thinking' | 'compacting' | 'subagent' | 'done' | 'background' | 'stale' | 'idle' | 'gone' | 'quiet';
     waiting_in: 'desktop' | 'app' | null;
     state_since: number;
     last_activity_at: number;
@@ -1772,7 +1772,7 @@ export interface CodingSessionResponse {
     agent: string;
     title: string | null;
     folder: string | null;
-    state: 'awaiting_approval' | 'awaiting_input' | 'error' | 'running_tool' | 'thinking' | 'compacting' | 'subagent' | 'done' | 'background' | 'stale' | 'idle' | 'gone';
+    state: 'awaiting_approval' | 'awaiting_input' | 'error' | 'running_tool' | 'thinking' | 'compacting' | 'subagent' | 'done' | 'background' | 'stale' | 'idle' | 'gone' | 'quiet';
     waiting_in: 'desktop' | 'app' | null;
     state_since: number;
     last_activity_at: number;
