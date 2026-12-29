@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import time
 from types import SimpleNamespace
 import unittest
@@ -12,9 +13,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from api.integration import KIND, SESSION, _speakable  # noqa: E402
 from character.gate import Gate  # noqa: E402
+from character.outside import Outside  # noqa: E402
 from character.proactive_log import ProactiveLog  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
+from infra import plugins  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from motion.performer import Performer  # noqa: E402
@@ -28,6 +31,8 @@ import support  # noqa: E402
 from api import integration  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 
+BODY = {"rev": 1, "at_ms": 1, "holder": None, "user_dances": False, "blocks": [],
+        "places": {"floor_seat": False, "window_tops": [], "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 100, "free_right": 100}}}
 HOOK, UI, INTEGRATION = "hook-token", support.UI, "integration-token"
 
 
@@ -184,6 +189,135 @@ class IntegrationRoutesTest(unittest.TestCase):
         asked.clear()
         self.assertEqual(self.call("POST", "/integration/stop"), (200, {"stopped": True}))  # agentd started again meanwhile and knows of no dance
         self.assertEqual(asked, ["stop"])
+        for plugin in ("dance", "external_access"):  # turned off as it is made
+            asked.clear()
+            server.outside.feed.items.clear()
+            meanwhile = lambda: plugins.resolved.update({plugin: False})  # noqa: E731
+            with unittest.mock.patch.dict(plugins.resolved):
+                self.call("POST", "/integration/dance", {"dance": "mmd_waltz"})
+                support.until(self, danced)
+            self.assertEqual((asked, danced()), (["make"], [("rejected", "stopped")]))
+
+    def dancing(self):
+        """She is free, the user has one dance, and the shell does what it is asked."""
+        support.enable_plugins(self, "external_access", "dance")
+        self.server.avatar["visible"] = True
+        self.server.spatial.set_capabilities(self.server.character, {"short_walk@stage": True, "perform": True})
+        self.server.spatial.body_report(BODY)
+        self.enterContext(unittest.mock.patch.object(self.server.characters, "motion_titles", lambda cid: {"mmd_waltz": "蜜月"}))
+        asked = []
+        self.server.shell.ask = lambda event, body, wait_s: (asked.append(body["op"]), {"ok": True})[1]
+        return asked
+
+    def test_a_dance_whose_end_was_never_told_makes_room_once_her_body_no_longer_dances(self):
+        asked = self.dancing()
+        dance = lambda: self.call("POST", "/integration/dance", {"dance": "mmd_waltz"})[1]  # noqa: E731
+        self.assertTrue(dance()["accepted"])
+        support.until(self, lambda: asked == ["make", "play"])
+        self.server.spatial.body_report({**BODY, "rev": 2, "user_dances": True, "holder": "user"})
+        self.assertFalse(dance()["accepted"])
+        self.server.spatial.body_report({**BODY, "rev": 1})  # another shell's first
+        self.assertTrue(dance()["accepted"])
+
+    def test_of_two_programs_that_ask_at_once_one_has_her_dance(self):
+        self.dancing()
+        self.server.shell.ask = lambda *_: {"ok": False, "reason": "failed"}
+        answers = []
+        with unittest.mock.patch("secrets.token_hex", lambda n: (time.sleep(.2), "0" * 2 * n)[1]), \
+                unittest.mock.patch.object(integration, "_dance", lambda *_: None):
+            programs = [threading.Thread(target=lambda: answers.append(self.call("POST", "/integration/dance", {"dance": "mmd_waltz"})[1]["accepted"]))
+                        for _ in range(2)]
+            for program in programs:
+                program.start()
+            for program in programs:
+                program.join(10)
+        self.assertEqual(sorted(answers), [False, True])
+
+    def test_a_program_moves_her_neither_while_her_answer_is_made_nor_while_it_is_heard(self):
+        self.dancing()
+        self.performer()
+        self.server.spatial.motion_stage = lambda: {"x": 0, "depth": 1, "near": 0, "far": 4, "width": 4, "z0": 2, "least": .2}
+        answers = lambda: [self.call("POST", f"/integration/{path}", body)[1].get("reason") for path, body in (  # noqa: E731
+            ("dance", {"dance": "mmd_waltz"}), ("move", {"where": "left"}), ("motion", {"phrase": "nods her head"}))]
+        line = unittest.mock.Mock(line_id="a-user-s")
+        with unittest.mock.patch.object(self.server, "_at_work", lambda line: True), \
+                unittest.mock.patch.object(self.server, "_live_lines", {line}):  # only her engine works
+            self.assertEqual(answers(), ["busy"] * 3)
+        self.server._proactive_lines.append("integration-1")
+        with unittest.mock.patch.object(self.server, "speech", SimpleNamespace(busy=lambda: True)):
+            for spoken, refused in (("a-user-s", ["busy"] * 3), ("integration-1", ["busy", None, None])):
+                self.server.spatial.cancel_all("expired")
+                with unittest.mock.patch.object(self.server, "_voiced", (spoken, "u1", "immediate")):
+                    self.assertEqual(answers(), refused)
+
+    def followed(self, *polls):
+        """What programs hear of a line of theirs. polls: (who speaks, how its one clause plays) at each look."""
+        server, polls, played = self.server, list(polls), [None]
+        server.outside.feed.items.clear()
+
+        def look(_):
+            speaker, played[0] = polls.pop(0)
+            server._voiced = speaker, "u" + speaker, "clause_end"
+        playing = lambda *_: played[0] in (None, "started")  # noqa: E731
+        server.speech = SimpleNamespace(busy=lambda: server._voiced[0] == "another" or playing(), goes_on=playing,
+                                        utterance=lambda utterance: [{"speech_id": "s", "played": played[0]}])
+        self.addCleanup(setattr, server, "speech", None)
+        with unittest.mock.patch.object(integration, "time", SimpleNamespace(sleep=look)):
+            integration._follow_line(server, "integration-1")
+        return [item["data"]["phase"] for item in server.outside.feed.items if item["event"] == "said"]
+
+    def test_a_line_is_told_as_heard_only_when_it_was_and_followed_to_its_own_end(self):
+        for never in ("failed", "interrupted", "unknown"):
+            self.assertEqual(self.followed(("integration-1", None), ("integration-1", never)), ["cancelled"], never)
+        self.assertEqual(self.followed(("integration-1", "started"), ("another", "started"), ("another", "ended")), ["running", "completed"])
+
+    def test_stop_ends_her_face_and_waits_for_no_shell_where_no_dance_is_known(self):
+        self.dancing()
+        sent, answered, stopped = [], threading.Event(), []
+        self.addCleanup(answered.set)
+        self.server.registry.publish_event = lambda event, data: sent.append((event, data.get("tag"), data.get("hold_s", data.get("duration_s"))))
+        self.server.shell.ask = lambda event, body, wait_s: (answered.wait(5), stopped.append(body["op"]), {"ok": True})[2]
+        self.call("POST", "/integration/face", {"expression": "happy", "look_at": "own_hand", "seconds": 10})
+        self.assertEqual(self.call("POST", "/integration/stop"), (200, {"stopped": True}))
+        self.assertEqual(stopped, [], "it was asked, and answers later")
+        self.assertEqual(sent, [("expression", "happy", 10), ("gaze", None, 10), ("expression", "happy", .2), ("gaze", None, .2)])
+        answered.set()
+        support.until(self, lambda: stopped == ["stop"])
+
+    def test_a_hold_ends_as_she_is_hidden_and_the_next_one_is_told_after_it(self):
+        outside, threads = Outside(), []
+
+        def meanwhile(does):
+            threads.append(threading.Thread(target=does))
+            threads[-1].start()
+            threads[-1].join(.2)
+
+        def take():
+            with outside.listening(True, lambda: True):
+                pass
+        with outside.listening(True, lambda: False) as (refused, *_):
+            self.assertEqual((refused, outside.held()), ("hidden", False))
+        with outside.listening(True, lambda: (meanwhile(outside.release), True)[1]):
+            threads[-1].join(5)
+            self.assertFalse(outside.held(), "she was hidden as it began")
+        outside.feed.items.clear()
+        publish = outside.publish
+
+        def published(event, **data):
+            if data.get("on") is False and len(threads) == 1:
+                meanwhile(take)
+            publish(event, **data)
+        outside.publish = published
+        take()
+        threads[-1].join(5)
+        self.assertEqual([item["data"]["on"] for item in outside.feed.items], [True, False, True, False])
+
+    def test_what_needs_her_is_refused_without_a_character_and_dances_without_their_plugin(self):
+        with unittest.mock.patch.dict(plugins.resolved, dance=False):
+            self.assertEqual(self.call("GET", "/integration/dances"), (409, {"error": "plugin_off", "plugin": "dance"}))
+        self.server.no_character = True
+        for path, body in (("motion", {"phrase": "nods her head"}), ("move", {"where": "left"}), ("face", {"look_at": "user"})):
+            self.assertEqual(self.call("POST", f"/integration/{path}", body), (409, {"error": "no_character"}), path)
 
     def test_without_a_character_there_is_no_motion_to_name(self):
         self.server.motion = Performer(MotionSettings(self.dir, MemorySecrets()), self.server.registry.publish_event,

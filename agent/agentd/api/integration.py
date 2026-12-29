@@ -22,6 +22,9 @@ SAY_KIND = "integration_say"
 LINE = f"{OUTSIDE}-"  # the line_id of what another program has her say begins with it
 GESTURE_SECONDS = 3
 FACE_SECONDS, FACE_FADE = 3, .3
+FACE_LASTS = {"expression": "hold_s", "gaze": "duration_s"}
+FACE_LEAST = .2  # seconds, the shortest C1 takes: one sent again for so long ends
+HEARD = ("started", "resumed", "degraded", "ended")  # what a player says of a clause that sounds or has
 LINE_POLL = .1
 DANCE_MADE, DANCE_ANSWER = 600, 10  # seconds the shell has to make a dance for her, and to answer
 REMINDER_AHEAD = 366 * 86400
@@ -76,17 +79,19 @@ def _have_her_say(server, text, kind, source, **line):
 def _follow_line(server, line_id):
     """Tells programs when the line is heard and when it is over. It looks at the line itself: one that is cut, or loses its voice,
     ends without a receipt."""
-    utterance, played = None, []
+    relay, utterance, played = None, None, []
     began, goes_on = False, True
     while goes_on and not server.closing:
         time.sleep(LINE_POLL)
-        relay, voiced = server.speech, server._voiced
+        speech, voiced = server.speech, server._voiced
         goes_on = any(line.line_id == line_id for line in tuple(server._live_lines))
-        if voiced is not None and voiced[0] == line_id:
-            utterance = voiced[1]
-            goes_on = goes_on or relay is not None and relay.busy()
-        played = [clause["played"] for clause in relay.utterance(utterance)] if relay is not None and utterance is not None else []
-        if any(played) and not began:
+        if speech is not None and voiced is not None and voiced[0] == line_id:
+            relay, utterance = speech, voiced[1]
+        if relay is not None:
+            clauses = relay.utterance(utterance)
+            goes_on = goes_on or bool(clauses) and relay.goes_on(clauses[-1]["speech_id"])
+            played = [clause["played"] for clause in relay.utterance(utterance)]
+        if not began and any(state in HEARD for state in played):
             began = True
             server.outside.publish("said", line_id=line_id, phase="running")
     whole = bool(played) and all(state == "ended" for state in played)
@@ -97,7 +102,7 @@ def _offer(server):
     """Spatial.offer for what a program asks."""
     def tell(behavior_id, phase, reason):
         server.outside.publish("moved", behavior_id=behavior_id, phase=phase, reason=reason)
-    return lambda spec: server.spatial.offer_outside(spec, tell)
+    return lambda spec: server.spatial.offer_outside(spec, tell, lambda: _still(server) or ("busy" if _with_user(server) else None))
 
 
 def notify(h, body):
@@ -150,6 +155,13 @@ def _still(server):
     return "hidden" if not server.avatar["visible"] else server.gate.moment().still
 
 
+def _with_user(server):
+    """Whether she talks with the user: a turn of theirs is under way, also while only her engine works, or her answer is still heard."""
+    voiced, relay = server._voiced, server.speech
+    return server.live.active() or any(not server.of_her_own(line.line_id) for line in tuple(server._live_lines)) \
+        or voiced is not None and not server.of_her_own(voiced[0]) and relay is not None and relay.busy()
+
+
 def move(h, body):
     server = h.server
     stage = server.spatial.motion_stage()
@@ -164,24 +176,39 @@ def face(h, body):
     server, seconds = h.server, body.get("seconds", FACE_SECONDS)
     if (refused := _still(server)) is not None:
         return h.json(200, {"accepted": False, "reason": refused})
-    sent = {"turn_generation": server.turn_generation, "trace_id": new_trace_id()}
+    shown = {}
     if "expression" in body:
-        server.registry.publish_event("expression", {"tag": body["expression"], "hold_s": seconds, "fade_s": FACE_FADE, **sent})
+        shown["expression"] = {"tag": body["expression"], "fade_s": FACE_FADE}
     if "look_at" in body:
-        server.registry.publish_event("gaze", {"target": {"kind": body["look_at"]}, "duration_s": seconds, **sent})
+        shown["gaze"] = {"target": {"kind": body["look_at"]}}
+    with server.outside.lock:
+        server.outside.face.update({event: (data, time.monotonic() + seconds) for event, data in shown.items()})
+        _show_face(server, shown, seconds)
     h.json(200, {"accepted": True})
+
+
+def _show_face(server, shown, seconds):
+    sent = {"turn_generation": server.turn_generation, "trace_id": new_trace_id()}
+    for event, data in shown.items():
+        server.registry.publish_event(event, {**data, FACE_LASTS[event]: seconds, **sent})
+
+
+def _end_face(server):
+    """Whether there was any."""
+    with server.outside.lock:
+        shown = {event: data for event, (data, until) in server.outside.face.items() if time.monotonic() < until}
+        server.outside.face.clear()
+        _show_face(server, shown, FACE_LEAST)
+    return bool(shown)
 
 
 def events(h):
     """hold=1: until the client leaves she does nothing of her own."""
     server, outside, hold = h.server, h.server.outside, h.arg("hold") == "1"
-    if hold and not server.avatar["visible"]:
-        return h.json(409, {"error": "hidden"})
-    with outside.listening(hold) as stream:
-        if stream is None:
-            return h.json(409, {"error": "held_by_other"})
+    with outside.listening(hold, lambda: server.avatar["visible"]) as (refused, seq, over):
+        if refused is not None:
+            return h.json(409, {"error": refused})
         server.spatial.wake()
-        seq, over = stream
         state = {"visible": server.avatar["visible"], "character": server.character, "held": outside.held()}
         try:
             h._stream_head("text/event-stream; charset=utf-8")
@@ -205,6 +232,8 @@ def _dances(server):
 
 
 def dances(h):
+    if not plugins.on("dance"):
+        return h.json(409, {"error": "plugin_off", "plugin": "dance"})
     h.json(200, {"dances": [{"id": action, "name": title} for action, title in _dances(h.server).items()]})
 
 
@@ -214,10 +243,11 @@ def dance(h, body):
         return h.json(409, {"error": "plugin_off", "plugin": "dance"})
     if action not in _dances(server):
         return h.json(404, {"error": "unknown_dance"})
-    refused = _not_free(server) or ("busy" if server.outside.dance is not None else None)
-    if refused is not None:
-        return h.json(200, {"accepted": False, "reason": refused})
-    dance_id = server.outside.dance = "d-" + secrets.token_hex(6)
+    dance_id, refused = None, _not_free(server)
+    if refused is None:
+        dance_id = server.outside.begin_dance(server.spatial.body_state)
+    if dance_id is None:
+        return h.json(200, {"accepted": False, "reason": refused or "busy"})
     threading.Thread(target=_dance, args=(server, dance_id, action, server.character), daemon=True).start()
     h.json(200, {"accepted": True, "dance_id": dance_id})
 
@@ -225,7 +255,7 @@ def dance(h, body):
 def _not_free(server):
     """Why a dance of a program's does not begin: it silences her and ends all she does, so it waits for no answer to the user."""
     spatial = server.spatial
-    return _still(server) or ("busy" if spatial.body_taken() or spatial.user_asked() or server._talking() else None)
+    return _still(server) or ("busy" if spatial.body_taken() or spatial.user_asked() or server._talking() or _with_user(server) else None)
 
 
 def _dance(server, dance_id, action, character):
@@ -234,7 +264,10 @@ def _dance(server, dance_id, action, character):
         return _ask_dance(server, op, dance_id, action, character, wait_s)
     refused = ask("make", DANCE_MADE)
     if refused is None:
-        refused = "stopped" if server.outside.dance != dance_id else _not_free(server) or ask("play", DANCE_ANSWER)
+        on = plugins.on("dance") and plugins.on("external_access")
+        refused = _not_free(server) if on and server.outside.send_dance(dance_id, server.spatial.body_state) else "stopped"
+    if refused is None:
+        refused = ask("play", DANCE_ANSWER)
     if refused is not None:
         server.outside.dance_told(dance_id, "rejected", refused)
 
@@ -255,11 +288,16 @@ def stop(h, body):
 
 def stop_all(server):
     """Ends what programs had her say and do; whether there was any."""
-    said, moved = server.end_lines_from(LINE), server.spatial.stop_outside()
-    dance_id, server.outside.dance = server.outside.dance, None
-    # The shell knows of a dance that an agentd before this one began. Dance turned off ends every dance by itself.
-    danced = plugins.on("dance") and _ask_dance(server, "stop", dance_id or "", "", server.character, DANCE_ANSWER) is None
-    return said or moved or danced
+    ended = [server.end_lines_from(LINE), server.spatial.stop_outside(), _end_face(server)]
+    dance_id = server.outside.drop_dance()
+    if not plugins.on("dance"):  # turned off, it ends every dance by itself
+        return any(ended)
+    # The shell knows of a dance that an agentd before this one began.
+    ask = lambda: _ask_dance(server, "stop", dance_id or "", "", server.character, DANCE_ANSWER) is None  # noqa: E731
+    if dance_id is None and any(ended):
+        threading.Thread(target=ask, daemon=True).start()
+        return True
+    return ask() or any(ended)
 
 
 def motions(h):

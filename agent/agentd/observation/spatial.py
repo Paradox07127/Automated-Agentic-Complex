@@ -27,7 +27,7 @@ RETURN_LOOK = 5.0  # seconds she looks up at the user on a return she does not s
 GAVE_WAY_REST = 9.0  # seconds after a cover in which she starts no walk or window seat of her own
 TAKEN = ("drag", "user", "local", "pose")
 SEATS = ("seat", "window_seat")
-LEAVING = ("drag", "local")  # holders after a seat on a window was cancelled: she falls and lands
+LEAVING = ("drag", "local", "walk")  # holders after a seat on a window or a walk was cancelled: she falls and lands, or takes her last step
 KEPT = 64
 CLIPS_OPEN = 32
 OUTSIDE = "integration"  # the trigger event of what another program asks
@@ -63,6 +63,15 @@ def _waits(spec):
 
 def _model_walk(spec):
     return spec["type"] == "short_walk" and spec["trigger"]["source"] == "agent"
+
+
+def _outside(spec):
+    return spec["trigger"]["event"] == OUTSIDE
+
+
+def _of_user(spec):
+    """Whether the user asked for it, in words or from their library."""
+    return not _outside(spec) and bool(spec.get("asked")) or spec["trigger"]["source"] == "user" and "motion" in spec
 
 
 def _autonomous(spec):
@@ -293,6 +302,9 @@ class Spatial:
                 continue
             if "fits" in deferred and not deferred["fits"]():
                 self._reject_deferred(deferred, "stage")
+                continue
+            if _outside(deferred) and (why := self._refused_outside(deferred)) is not None:
+                self._reject_deferred(deferred, why)
                 continue
             deferred["expires_at_ms"] += round((now - since) * 1000)
             admitted, reason, _ = self._send(deferred, s, now)
@@ -638,14 +650,16 @@ class Spatial:
         return any(c1.contends(r["behavior"], spec) and channels & set(r["behavior"]["channels"])
                    and (r.get("exiting") or r not in lapsed and (r["behavior"]["priority"] > spec["priority"]
                                                                  or spec.get("chosen") and not r["spec"].get("chosen")
-                                                                 or spec["priority"] <= 1 and self._committed(r)
+                                                                 or spec["priority"] <= 1 and self._committed(r, spec)
                                                                  and not (_waits(spec) and "play" in r)))
                    for r in self.active.values())
 
-    def _committed(self, record):
+    def _committed(self, record, by=None):
         """Under the lock: whether record plays what priority 1 or less never cuts: a walk (the renderer would skip its
-        stop step) or a clip the chooser drew, but for a loop."""
+        stop step) or a clip the chooser drew, but for a loop. by: the spec that would; the user's cuts what another program asked."""
         spec = record["spec"]
+        if by is not None and _of_user(by) and _outside(spec):
+            return False
         if spec["type"] == "short_walk":
             return record["phase"] == "running" or _model_walk(spec)
         if _waits(spec) and "running_at" not in record:
@@ -662,8 +676,8 @@ class Spatial:
         s = self.observe()
         with self._lock:
             now = self.clock()
-            if self._deferred and spec["trigger"]["event"] == OUTSIDE:  # it takes the place of nothing that waits
-                return False, "busy"
+            if _outside(spec) and (why := "busy" if self._deferred else self._refused_outside(spec)) is not None:
+                return False, why
             if self.chooser is not None and "action" in spec and spec["trigger"]["source"] == "agent" and self._table is None:
                 chain = self.chooser.action_chain(spec["action"]["id"])
                 if chain:
@@ -674,6 +688,9 @@ class Spatial:
                             "expires_at_ms": int((now + length + ONE_SHOT_WAIT) * 1000)}
                     del spec["action"]
             refused = self.admit(spec, s, now)[1]
+            if _of_user(spec) and refused in (None, "posture", "busy") and (left := self._take_from_outside()) is not None:
+                self._defer(spec, now, left)
+                return True, None
             if spec.get("asked") and (refused in (None, "posture") or refused == "busy" and self._held_off(spec)):
                 seat = self._deferred[0][2] if self._rising() else self.director.leavable(later=True)
                 if seat is not None:
@@ -689,35 +706,47 @@ class Spatial:
                 return True, None
             return self._send(spec, s, now)[:2]
 
-    def offer_outside(self, spec, tell):
+    def offer_outside(self, spec, tell, refused=lambda: None):
         """offer() of what another program asks, each phase of it told by tell(behavior_id, phase, reason): she gets up for it as she
-        does for the user, and a line that begins meanwhile does not end it."""
+        does for the user, and a line that begins meanwhile does not end it. refused() -> why it may not go out now, or None; it runs
+        under the lock."""
         counts = spec.get("receipt", lambda phase, reason: None)
 
         def receipt(phase, reason):
             counts(phase, reason)
             tell(spec["behavior_id"], phase, reason)
         spec = {key: value for key, value in spec.items() if key != "turn_generation"}
-        return self.offer({**spec, "asked": True, "receipt": receipt, "trigger": {"source": "agent", "event": OUTSIDE}})
+        return self.offer({**spec, "asked": True, "receipt": receipt, "refused": refused, "trigger": {"source": "agent", "event": OUTSIDE}})
+
+    def _refused_outside(self, spec):
+        return spec["refused"]() or ("busy" if self.user_asked() else None)
 
     def user_asked(self):
         """Whether she does, or gets ready for, what the user asked her to do."""
         with self._lock:
-            return self.asked_acting() or any(spec.get("asked") and spec["trigger"]["event"] != OUTSIDE
-                       for spec in (*(d[0] for d in self._deferred), *(r["spec"] for r in self.active.values())))
+            return self.asked_acting() or any(_of_user(spec) for spec in (*(d[0] for d in self._deferred), *(r["spec"] for r in self.active.values())))
+
+    def _take_from_outside(self):
+        """Under the lock: what another program asked and still waits, or walks, ends for the user; the seat or walk she leaves for it, or None."""
+        left = None
+        for waiting in [d for d in self._deferred if _outside(d[0])]:
+            self._deferred.remove(waiting)
+            self._reject_deferred(waiting[0], "replaced")
+            left = waiting[2]
+        for record in list(self.active.values()):
+            if _outside(record["spec"]) and record["spec"]["type"] == "short_walk" and record["phase"] == "running":
+                self.cancel(record, "replaced", "offer")
+                record["leaving"], left = True, record
+        return left
 
     def stop_outside(self):
         """Ends what other programs had her do; whether there was any."""
         with self._lock:
-            mine = [d for d in self._deferred if d[0]["trigger"]["event"] == OUTSIDE]
-            seat = self._deferred[0][2] if self._deferred else None  # only the first keeps the seat she gets up from
+            mine = [d for d in self._deferred if _outside(d[0])]
             self._deferred = [d for d in self._deferred if d not in mine]
-            if self._deferred and self._deferred[0][2] is None:
-                deferred, since, _, until = self._deferred[0]
-                self._deferred[0] = deferred, since, seat, until
             for spec, *_ in mine:
                 self._reject_deferred(spec, "expired")
-            runs = [r for r in self.active.values() if r["spec"]["trigger"]["event"] == OUTSIDE and not r.get("exiting")]
+            runs = [r for r in self.active.values() if _outside(r["spec"]) and not r.get("exiting")]
             for record in runs:
                 self.cancel(record, "expired", "stop_outside")
             return bool(mine or runs)
@@ -742,7 +771,7 @@ class Spatial:
     def _held_off(self, spec):
         if self._waiting_for_pose(spec):
             return True
-        return spec["priority"] <= 1 and any(self._committed(r) and c1.contends(r["behavior"], spec)
+        return spec["priority"] <= 1 and any(self._committed(r, spec) and c1.contends(r["behavior"], spec)
                                              and set(spec["channels"]) & set(r["behavior"]["channels"])
                                              for r in self.active.values())
 
@@ -1089,10 +1118,11 @@ class Spatial:
                 self._user_play_over()
             if before == "drag" and state["holder"] != "drag":
                 self.director.dropped(self.clock())
-            if taken and not self._taken_from_chooser():
+            freed = taken and not self._taken_from_chooser()
+            if freed:
                 self._came_free()
-                if before == "pose" and self._deferred and self._seen is not None:
-                    self._flush_deferred(self._seen, self.clock())
+            if (freed and before == "pose" or before == "walk") and self._deferred and self._seen is not None:
+                self._flush_deferred(self._seen, self.clock())
             if self._blocked("dragging") and self._rising():  # holder "drag" is also her fall off a window's top
                 self._drop_deferred("user_drag")
             self._motion_wake.set()

@@ -672,7 +672,7 @@ class Director:
 
     def _edge_walk(self, s, now):
         edge = self._edge
-        if edge is None or not edge["pending"]:
+        if edge is None or not edge["pending"] or self.port.held():
             return
         spec = _spec("short_walk", dict(EDGE), "decision", "stage_quiet", 0, ("full_body",), ("user_drag",), 60.0)
         parked = "seated" if self.port.posture() in SEATED_POSTURES \
@@ -942,6 +942,8 @@ class Director:
     def _watch(self, s, now):
         """The renderers read the event "watching": her eyes move in the window and turn back to the user now and then."""
         if s.get("activity") == "watching" and s["window_id"] is not None and self.level in WATCH_LEVELS:
+            if self.port.held():
+                return
             admitted, _, behavior_id = self._offer(_spec("observe", _window(s["window_id"]), "user", "watching", 0, *TICKED["observe"],
                                                          WATCH_LOOK), s, now)
             if admitted:
@@ -953,17 +955,17 @@ class Director:
         return self._asleep and not _speech(s) and not s["typing"]
 
     def typing(self, s, now):
-        if s["window_id"] is None or self.level == "guide":
+        if s["window_id"] is None or self.level == "guide" or self.port.held():
             return
         self._look(s, now, s["window_id"], "user", "typing", TYPING_GLANCE)
 
     def focus_change(self, s, now, window_id):
-        if self.level != "guide":
+        if self.level != "guide" and not self.port.held():
             # s may still name the window left: its own focus_change would end the look at once
             self._look(s, now, window_id, "user", "focus_change", FOCUS_GLANCE, ("target_gone",))
 
     def computer_use(self, s, now, app, window_id):
-        if self._computer_use.get(app.casefold()) == window_id or self.level == "guide":
+        if self._computer_use.get(app.casefold()) == window_id or self.level == "guide" or self.port.held():
             return
         if self._look(s, now, window_id, "session", "computer_use", COMPUTER_USE_GLANCE)[0]:
             self._computer_use[app.casefold()] = window_id
@@ -1014,7 +1016,7 @@ class Director:
             if trace := s.get("turn_trace"):
                 spec.update(zip(("trace_id", "trace_turn_id", "trace_epoch"), trace))
             return spec
-        if s["typing"]:
+        if s["typing"] and not self.port.held():
             return _spec("accompany", None, "user", "typing", 2, EYES, ("focus_change",), 600.0)
         session, state = s["session"], s["state"]
         if session is not None and state in ATTEND:

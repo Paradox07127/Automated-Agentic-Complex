@@ -370,16 +370,75 @@ class AskedRiseTest(DirectedCase):
         self.receipt("b-out", "cancelled")
         self.assertEqual(self.told[-1], ("b-out", "cancelled", None))
 
-    def test_a_program_s_motion_ends_and_the_user_s_behind_it_still_waits_until_she_stands(self):
+    def test_what_a_program_asks_is_refused_while_she_does_what_the_user_asked(self):
+        library = {**{k: v for k, v in perform(self.generation).items() if k != "action"}, "trigger": {"source": "user", "event": None},
+                   "motion": {"id": "gm-0123456789abcdef", "package": "demo@1", "length_s": 2.0}}
+        for name, users in (("asked", self.asked()), ("from their library", library)):
+            with self.subTest(name):
+                self.setUp()
+                self.assertEqual(self.spatial.offer(users), (True, None))
+                self.flush()
+                self.assertEqual(self.outside("b-out"), (False, "busy"))
+                self.assertEqual(self.cancels(), [])
+
+    def walk(self, behavior_id):
+        return {**{k: v for k, v in perform(self.generation).items() if k != "action"}, "type": "short_walk",
+                "target": {"kind": "stage", "across": -0.6}, "exit": ["user_drag"], "behavior_id": behavior_id}
+
+    def test_what_the_user_asks_takes_her_from_a_program_s_motion_at_once_and_from_its_walk_once_she_stopped(self):
+        chain = {**{k: v for k, v in perform(self.generation).items() if k != "action"}, "clip": {"id": "wave", "chain": ["cheer"]},
+                 "layer": "base", "behavior_id": "b-out"}
+        self.assertEqual(self.spatial.offer_outside(chain, lambda *phase: None), (True, None))
+        self.assertEqual(self.spatial.offer(self.asked()), (True, None))
+        self.flush()
+        self.assertEqual([m["replaces"] for m in self.performs()], ["b-out"])
+        self.setUp()
+        self.connect("demo", {"short_walk@stage": True, "perform": True})
+        self.step(0)
+        told = []
+        self.assertEqual(self.spatial.offer_outside(self.walk("b-out"), lambda *phase: told.append(phase)), (True, None))
+        self.flush()
+        self.spatial.body_report(body("walk", rev=2))
+        self.assertEqual(self.spatial.offer(self.asked()), (True, None))
+        self.flush()
+        self.assertEqual((self.cancels(), told[-1][:2]), ([("b-out", "replaced", None)], ("b-out", "cancelled")))
+        self.assertEqual(self.performs(), [], "she takes her last step")
+        self.spatial.body_report(body(rev=3))
+        self.flush()
+        self.assertEqual(len(self.performs()), 1)
+        self.assertValid()
+
+    def test_a_program_s_motion_that_waited_is_not_done_once_she_talks_with_the_user_or_does_what_they_asked(self):
+        for name in ("talks", "does"):
+            with self.subTest(name):
+                self.setUp()
+                sit, told, talks = self.seat(), [], []
+                del self.unity[sit]
+                self.spatial.body_report(body("seat", rev=2))
+                self.assertEqual(self.spatial.offer_outside({**perform(self.generation), "behavior_id": "b-out"},
+                                                            lambda *phase: told.append(phase), lambda: "busy" if talks else None), (True, None))
+                if name == "talks":
+                    talks.append(True)
+                else:
+                    self.spatial.asked_acting = lambda: True
+                self.receipt(sit, "cancelled")
+                self.run_clock(0.5)
+                self.spatial.body_report(body(rev=3))
+                self.run_clock(0.5)
+                for _ in range(3):
+                    self.step()
+                self.assertEqual((self.performs(), told), ([], [("b-out", "rejected", "busy")]))
+
+    def test_the_user_s_request_takes_the_place_of_a_program_s_that_waits_until_she_stands(self):
         sit = self.seat()
         del self.unity[sit]
         self.connect("demo", {"short_walk@stage": True, "perform": True})
         self.spatial.body_report(body("seat", rev=2))
-        walk = {**{k: v for k, v in perform(self.generation).items() if k != "action"}, "type": "short_walk",
-                "target": {"kind": "stage", "across": -0.6}, "exit": ["user_drag"], "behavior_id": "b-mv-0123456789abcdef"}
-        self.assertEqual(self.spatial.offer_outside(walk, lambda *phase: None), (True, None))
+        told = []
+        self.assertEqual(self.spatial.offer_outside(self.walk("b-out"), lambda *phase: told.append(phase)), (True, None))
         self.assertEqual(self.spatial.offer(self.asked()), (True, None))
-        self.assertTrue(self.spatial.stop_outside())
+        self.assertEqual(told, [("b-out", "rejected", "replaced")])
+        self.assertFalse(self.spatial.stop_outside())
         self.step(0.2)
         self.assertEqual(self.heard, [])
 
@@ -457,6 +516,31 @@ class AskedRiseTest(DirectedCase):
             with self.subTest(name):
                 held, free = self.held(begin)
                 self.assertEqual((event in held, event in free), (False, True))
+
+    def test_while_a_program_holds_her_no_meeting_video_or_typing_moves_her_or_her_eyes(self):
+        def meeting():
+            self.spatial.stage = lambda: "quiet"
+            self.spatial.stage_event("stage.quiet")
+            self.step(1)
+
+        def types():
+            self.spatial.user_typing()
+            self.flush()
+            self.step(1, typing=True)
+        look = lambda: self.spatial.director.computer_use(self.s, self.now, "notes", 101)  # noqa: E731
+        for name, begin, event in (("meeting", meeting, "stage_quiet"), ("typing", types, "typing"),
+                                   ("video", lambda: self.step(1, activity="watching"), "watching"),
+                                   ("window", lambda: self.spatial.user_focus(202), "focus_change"), ("computer use", look, "computer_use")):
+            with self.subTest(name):
+                held, free = self.held(begin)
+                self.assertEqual((event in held, event in free), (False, True))
+        self.setUp()
+        self.spatial.held = lambda: True
+        meeting()
+        self.assertEqual(self.sent, [])
+        self.spatial.held = lambda: False
+        self.step(1)
+        self.assertEqual([m["target"] for m in self.sent], [{"kind": "edge", "side": "nearest"}], "it waited for the end of the hold")
 
     def standing(self):
         self.connect("demo", {"perform": True, "face": True})
