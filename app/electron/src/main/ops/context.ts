@@ -93,6 +93,8 @@ export interface OpsContext {
     Partial<Pick<CharacterSwitch, 'emptied'>>;
   /** The songs every character shares; null without a library. */
   dances?: Pick<Dances, keyof Dances> | null;
+  /** Refresh the desktop strip's previous and next buttons. */
+  queueChanged?(): void;
   /** Where she stands on the desktop. */
   placement: Pick<AvatarPlacer, 'setScale' | 'setGround' | 'keepClearOfMain'>;
   /** The character page's live preview. */

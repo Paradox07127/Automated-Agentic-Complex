@@ -451,25 +451,10 @@ over('an edit or a list meant for a character no longer current is refused and r
   for (const [op, ...args] of [['removeMotion', 'm'], ['renameMotion', 'm', '慢舞'], ['listImportedMotions'], ['addHerMotion', 'gm-0123456789abcdef', 'a bow']]) {
     assert.equal((await f.call(`character.${op}`, 'cedar', ...args) as Imported).reason, 'character_changed', op);
   }
-  for (const [op, ...args] of [['removeOutfit', 'mod_1'], ['getPlaylist'], ['setPlaylist', { items: ['b'], loop: 'off', speed: 1 }]]) {
-    assert.deepEqual(await f.call(`character.${op}`, 'cedar', ...args), { error: 'character_changed' }, op as string);
-  }
+  assert.deepEqual(await f.call('character.removeOutfit', 'cedar', 'mod_1'), { error: 'character_changed' });
   assert.deepEqual(f.tools, []);
   assert.equal(readFileSync(join(f.dir, 'config.json'), 'utf8'), '{}');
 }, { agentd: { json: async () => ({ status: 200, body: { character: 'si' } }) } as unknown as OpsContext['agentd'] });
-
-over('the playlist is one for every character; saving it keeps the other config keys, a bad one saves nothing', async (f) => {
-  const config = join(f.dir, 'config.json'), list = { items: ['b', 'c'], loop: 'shuffle', speed: 0.5 };
-  writeFileSync(config, '{"python":"/py"}');
-  assert.deepEqual(await f.call('character.getPlaylist', 'si'), { items: [], loop: 'off', speed: 1 });
-  for (const bad of [{ ...list, speed: 3 }, { ...list, items: [''] }]) {
-    assert.deepEqual(await f.call('character.setPlaylist', 'si', bad), { error: 'invalid_args' });
-  }
-  assert.deepEqual(await f.call('character.setPlaylist', 'si', list), { ok: true });
-  assert.deepEqual(JSON.parse(readFileSync(config, 'utf8')), { python: '/py', motion_playlist: list });
-  f.switcher.current = 'cedar';
-  assert.deepEqual(await f.call('character.getPlaylist', 'cedar'), list);
-});
 
 type Listed = { id: string; name: string; damaged?: boolean; loadFailure?: { code: string } }[];
 

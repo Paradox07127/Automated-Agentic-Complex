@@ -3,13 +3,15 @@ import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { ActionPlayed, ActionRow } from '../../common/c3.ts';
 import { playControlArg } from '../../common/play-control.ts';
-import { decodePlaylist, isSpeed, motionID } from '../../common/character.ts';
+import { isSpeed, motionID } from '../../common/character.ts';
+import { danceChangeArg, dancePlayArg, savedDances, type SavedDances } from '../../common/dances.ts';
 import { isKey, isObject } from '../../common/json.ts';
 import { modValues, SETTING_ROWS } from '../../common/looks.ts';
 import { chainRefused, chainRejected } from '../../common/motion-chain.ts';
 import type { OpAnswer } from '../../common/op-types.ts';
 import type { EventSource } from '../../common/page.ts';
 import { PlaylistPlayer } from '../../common/playlist.ts';
+import { PushSource } from '../../common/push.ts';
 import { configStore } from '../config-store.ts';
 import {
   ActionFailure, type ActionProgress, type HostLink, type MotionEdits,
@@ -19,6 +21,7 @@ import { playChain } from '../renderer/play-chain.ts';
 import { currentCharacterOf } from '../wiring.ts';
 import type { PageOps, OpsContext } from './context.ts';
 import { watch } from './events.ts';
+import { changedShelf, type DancesChange, type DancesState, type DancesPlayResult } from '../../../../../protocol/ui-bridge/dances.mts';
 import { agentdError } from '../../../../../protocol/ui-bridge/shell.mts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
@@ -70,66 +73,151 @@ const OFFLINE = () => new BridgeFailure('offline', 'agentd is unreachable');
 /** Said when the character a page meant is no longer the current one. */
 const CHANGED = () => i18n.t('appMain:shared.changed');
 
-/** One per renderer link so every window's pages see and stop the one list: made on first use, when it starts taking the link's
- *  `action_played`. `character` is the avatar's when the list was started; `starts` counts the starts, stops and lost links, so a
- *  start that loaded her list meanwhile does not start. */
-interface PlaylistHost { player: PlaylistPlayer; character: string | null; starts: number }
+class PlaylistHost {
+  readonly player: PlaylistPlayer;
+  readonly events = new PushSource('dances', { replay: false });
+  private readonly ctx: OpsContext;
+  private character: string | null;
+  /** A newer start, stop, play of its own or lost character wins while the library loads. */
+  starts = 0;
+  /** Reads of the changed library: the latest counts. */
+  reads = 0;
+
+  constructor(ctx: OpsContext) {
+    this.ctx = ctx;
+    const link = ctx.avatar;
+    this.character = link.currentCharacter;
+    const player = this.player = new PlaylistPlayer({
+      send: (id, speed, loop) => link.playListed(this.character!, id, speed, loop),
+      stop: (playId) => link.stopAction(playId),
+      yields: (playId) => link.livePlays.some((p) => p.playId !== playId),
+      ahead: (id) => void ctx.dances!.ahead(link.dressed(this.character!), id),
+      started: (id) => this.played(id),
+      ended: () => this.tell(),
+    });
+    link.on((e) => {
+      if (e.kind === 'lost' || e.kind === 'character') this.follow(e.kind === 'lost');
+      if (e.kind === 'actionProgress' && e.progress) player.progress(e.progress.playId, e.progress.t, e.progress.duration);
+      if (e.kind !== 'message' || e.message.type !== 'action_played') return;
+      this.follow();
+      player.received(e.message as ActionPlayed);
+    });
+  }
+
+  follow(lost = false): void {
+    const current = this.ctx.avatar.currentCharacter;
+    if (!lost && current === this.character) return;
+    this.starts += 1;
+    this.character = current;
+    this.player.end();
+  }
+
+  state({ shelf, played } = savedDances(configStore.readStrict(this.ctx.config.path))): DancesState {
+    const { now, resume } = this.player;
+    return { ...shelf, played, now, resume: resume && shelf.queue.includes(resume) ? resume : null };
+  }
+
+  /** A renderer receipt cannot reject a page call. Keep the show going if its history cannot be written. */
+  played(id: string): void {
+    try {
+      configStore.update(this.ctx.config.path, (config) => {
+        const { played } = savedDances(config);
+        return { ...config, dance_lists: { ...asObject(config.dance_lists), played: { ...played, [id]: Date.now() } } };
+      });
+    } catch (e) {
+      this.ctx.log(`dances: play time not saved: ${errorText(e)}`);
+    }
+    this.tell();
+  }
+
+  private tell(): void {
+    this.events.send(this.state(savedDances(configStore.peek(this.ctx.config.path) ?? {})));
+  }
+
+  change(change: DancesChange): DancesState {
+    let saved: SavedDances, queueChanged = false;
+    configStore.update(this.ctx.config.path, (config) => {
+      const { shelf, played } = savedDances(config);
+      const result = changedShelf(shelf, change, this.player.current, change.op === 'next' ? this.player.following(change.ids) : null);
+      saved = { shelf: result, played };
+      if (result === shelf) return null;
+      queueChanged = result.queue !== shelf.queue || result.loop !== shelf.loop;
+      const { queue: items, from, loop, speed, favorites, lists } = result;
+      return { ...config, motion_playlist: { items, from, loop, speed }, dance_lists: { favorites, lists, played } };
+    });
+    if (change.op === 'speed') this.player.setSpeed(change.speed);
+    if (queueChanged || change.op === 'next') {
+      this.player.edit(saved!.shelf, change.op === 'next' ? change.ids : undefined);
+      this.ctx.queueChanged?.();
+    }
+    const state = this.state(saved!);
+    this.events.send(state);
+    return state;
+  }
+
+  async songs(character: string): Promise<Set<string>> {
+    const { entries } = await this.ctx.dances!.list() as { entries: { id: string; failed: Record<string, string> }[] };
+    const body = this.ctx.avatar.dressed(character);
+    return new Set(entries.filter((e) => e.failed[body] === undefined).map((e) => e.id));
+  }
+
+  stop(): void {
+    this.starts += 1;
+    this.player.stop();
+  }
+}
+
 const playlistHosts = new WeakMap<AvatarHost, PlaylistHost>();
 
 function playlistOf(ctx: OpsContext): PlaylistHost {
-  const link = ctx.avatar;
-  let h = playlistHosts.get(link);
-  if (!h) {
-    const made: PlaylistHost = h = { character: null, starts: 0, player: new PlaylistPlayer({
-      send: (id, speed, loop) => (link.currentCharacter === null ? null : link.playListed(link.currentCharacter, id, speed, loop)),
-      stop: (playId) => link.stopAction(playId),
-    }) };
-    link.on((e) => {
-      // Nothing she played lives through a lost link.
-      if (e.kind === 'lost') {
-        made.starts += 1;
-        made.player.characterChanged();
-      }
-      if (e.kind !== 'message' || e.message.type !== 'action_played') return;
-      const m = e.message as ActionPlayed;
-      const { player } = followCharacter(ctx, made);
-      player.received(m.play_id, m.phase);
-      const next = m.phase === 'started' ? player.next : null;
-      if (next !== null && made.character !== null) void ctx.dances?.ahead(link.dressed(made.character), next);
-    });
-    playlistHosts.set(link, made);
+  const host = playlistHosts.get(ctx.avatar);
+  if (host) {
+    host.follow();
+    return host;
   }
-  return followCharacter(ctx, h);
+  const made = new PlaylistHost(ctx);
+  playlistHosts.set(ctx.avatar, made);
+  return made;
 }
 
-/** A character other than the one the list started on ends it. */
-function followCharacter(ctx: OpsContext, h: PlaylistHost): PlaylistHost {
-  const current = ctx.avatar.currentCharacter;
-  if (h.character !== current) {
-    h.player.characterChanged();
-    h.character = current;
-  }
-  return h;
+/** Imports, removals and failed bakes can change which songs of a running queue she can play. */
+export async function danceLibraryChanged(ctx: OpsContext): Promise<void> {
+  const host = playlistHosts.get(ctx.avatar), character = ctx.avatar.currentCharacter;
+  if (!host || host.player.current === null || character === null) return;
+  const ticket = host.starts, read = ++host.reads;
+  const songs = await host.songs(character);
+  if (ticket !== host.starts || read !== host.reads || host.player.current === null) return;
+  host.player.edit(host.state(), undefined, songs);
 }
 
 /** Which dances of the setlist are beside the one it plays; none for a dance played alone. */
 export const playlistSides = (ctx: OpsContext): { previous: boolean; next: boolean } => playlistOf(ctx).player.sides;
 
-/** Stops the setlist and a dance (an `mmd_` action) the user played; other motions keep playing. */
+/** A stop while the queue's next dance is still being made ends the queue and the dance on stage: true then. */
+export function stopMaking(ctx: OpsContext): boolean {
+  const host = playlistHosts.get(ctx.avatar);
+  if (!host) return false;
+  host.starts += 1;
+  if (host.player.current === null || host.player.now !== null) return false;
+  endDances(ctx);
+  return true;
+}
+
+/** Stops the queue and a dance the user played, shown or under a newer motion; other motions keep playing. */
+function endDances(ctx: OpsContext): void {
+  const link = ctx.avatar;
+  playlistHosts.get(link)?.stop();
+  for (const p of link.livePlays) if (isDance(p.id)) link.stopAction(p.playId);
+}
+
+/** endDances, where no one waits for its failure. */
 export function stopDances(ctx: OpsContext): void {
-  const link = ctx.avatar, h = playlistHosts.get(link);
-  if (h) h.starts += 1;
   try {
-    // The setlist's stop stops the play it sent; a dance the user played, shown or under a newer motion, is stopped apart.
-    if (h?.player.state.kind === 'playing') h.player.stop();
-    for (const p of link.livePlays) if (isDance(p.id)) link.stopAction(p.playId);
+    endDances(ctx);
   } catch (e) {
     ctx.log(`dances: stop_action not sent: ${errorText(e)}`);
   }
 }
-
-/** Empty when config.json cannot be read. */
-const savedPlaylist = (ctx: OpsContext): OpAnswer<'character.getPlaylist'> => decodePlaylist(configStore.read(ctx.config.path)?.motion_playlist);
 
 /** The desktop play panel's rule: move motions and ones lacking assets do not play alone. */
 const playsAlone = (a: ActionRow): boolean => a.missing === null && a.section !== 'move';
@@ -269,20 +357,23 @@ export function avatarOps(ctx: OpsContext): PageOps {
       }
       return bridged(async () => {
         if (isDance(id)) needDance(ctx);
-        else if (!loop && speed === 1 && await walked(id)) return null;
+        const host = playlistHosts.get(link);
+        if (host) host.starts += 1;
+        if (!isDance(id) && !loop && speed === 1 && await walked(id)) return null;
         await link.playAction(current(), id, speed, loop);
+        if (isDance(id)) playlistOf(ctx).played(id);
         return null;
       }, id);
     },
     'avatar.stopAction': () => bridged(async () => {
-      link.stopAction();
+      if (!stopMaking(ctx)) link.stopAction();
       return null;
     }),
     'avatar.controlAction': ([value]) => {
       const control = playControlArg(value);
       return bridged(async () => {
         await link.controlAction(control);
-        if (control.op === 'rate') playlistOf(ctx).player.setSpeed(control.rate);
+        if (control.op === 'seek') playlistHosts.get(link)?.player.sought();
         return null;
       });
     },
@@ -362,51 +453,41 @@ export function avatarOps(ctx: OpsContext): PageOps {
       const character = sameCharacter(characterArg(p.character), characterOrFail());
       return (await motionEdits(character, { chain: { package_key: p.package_key, links: p.links, edits: p.edits } })).chain_links;
     },
-    'avatar.playPlaylist': async ([value]) => {
-      const { start = null, resume = false } = asObject(value) ?? {};
-      if ((start !== null && (typeof start !== 'number' || !Number.isInteger(start) || start < 0)) || typeof resume !== 'boolean') {
-        throw new BridgeFailure('invalid_args', '{start?: item index, resume?: boolean}');
-      }
+    'dances.get': () => playlistOf(ctx).state(),
+    'dances.onChange': watch('dances.onChange', {
+      subscribe: (onEvent) => {
+        const host = playlistOf(ctx);
+        onEvent({ event: 'dances', id: null, data: JSON.stringify(host.state()) });
+        return host.events.subscribe(onEvent);
+      },
+    }),
+    'dances.change': ([value]) => playlistOf(ctx).change(danceChangeArg(value)),
+    'dances.play': async ([value]): Promise<DancesPlayResult> => {
+      const o = dancePlayArg(value);
       needDance(ctx);
-      const h = playlistOf(ctx);
-      const notStarted = { ok: false, reason: 'not_started' };
-      if (h.character === null || link.hello === null) return notStarted;
-      const character = h.character, ticket = ++h.starts;
+      const host = playlistOf(ctx), ticket = ++host.starts;
+      if ('ids' in o && o.ids) host.change({ op: 'restore', shelf: { queue: o.ids, from: o.from ?? null } });
+      const character = link.currentCharacter, notStarted = { ok: false, reason: 'not_started' } as const;
+      if (character === null || link.hello === null || !ctx.dances) return notStarted;
       let songs: Set<string>;
       try {
-        songs = new Set(((await ctx.dances!.list()).entries as { id: string; failed: Record<string, string> }[])
-          .filter((e) => e.failed[character] === undefined).map((e) => e.id));
-      } catch {
+        songs = await host.songs(character);
+      } catch (e) {
+        ctx.log(`dances: library not read: ${errorText(e)}`);
         return notStarted;
       }
-      // A stop, 舞蹈 off, a lost link, a newer start or another character while the list loaded.
-      if (h.starts !== ticket || followCharacter(ctx, h).character !== character) return notStarted;
-      // Dances no longer in the library, and those that cannot be made for her, are skipped; `start` counts in the whole list.
-      const saved = savedPlaylist(ctx);
-      const items = saved.items.filter((id) => songs.has(id));
-      const at = resume ? saved.items.indexOf(h.player.resume ?? '') : start ?? 0;
-      const from = saved.items.slice(0, at).filter((id) => songs.has(id)).length;
-      if (at < 0 || from >= items.length) return { ok: false, reason: 'empty' };
-      if (resume) h.player.goOn({ ...saved, items }, from);
-      else h.player.start({ ...saved, items }, start === null ? null : from);
-      return h.player.state.kind === 'playing' ? { ok: true } : notStarted;
+      host.follow();
+      if (host.starts !== ticket) return notStarted;
+      const state = host.state(), resume = 'resume' in o;
+      const start = resume ? state.resume : o.start;
+      if (start === null) return { ok: false, reason: 'empty' };
+      return host.player.start(state, songs, start, resume);
     },
-    'avatar.stopPlaylist': () => {
-      const h = playlistOf(ctx);
-      h.starts += 1;
-      h.player.stop();
-      return { ok: true };
-    },
-    'avatar.skipPlaylist': ([by]) => {
+    'dances.stop': () => endDances(ctx),
+    'dances.skip': ([by]) => {
       if (by !== 1 && by !== -1) throw new BridgeFailure('invalid_args', '1 or -1');
       needDance(ctx);
       return playlistOf(ctx).player.skip(by);
-    },
-    'avatar.playlistState': () => {
-      const h = playlistOf(ctx), character = characterId(), { items } = savedPlaylist(ctx);
-      const now = character === null ? null : h.player.position(items);
-      const { resume } = h.player;
-      return { playing: now !== null, index: now?.index ?? null, id: now?.id ?? null, resume: resume !== null && items.includes(resume) ? resume : null };
     },
     'avatar.onStats': watch('avatar.onStats', statsSource),
   };

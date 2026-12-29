@@ -63,8 +63,11 @@ export const EMPTY_SHELF: DanceShelf = { queue: [], from: null, loop: 'all', spe
 
 const placed = <T,>(all: readonly T[], moved: readonly T[], at: number): T[] => [...all.slice(0, at), ...moved, ...all.slice(at)];
 
-/** The shelf after `change`; the same object when it changes nothing. `now` is the dance of the queue that plays. */
-export function changedShelf(shelf: DanceShelf, change: DancesChange, now: string | null): DanceShelf {
+const sameItems = (a: string[], b: string[]) => a === b || (a.length === b.length && a.every((id, i) => id === b[i]));
+
+/** The shelf after `change`; the same object when it changes nothing. `now` is the dance of the queue that plays, `following` the one after its
+ *  place when it was taken out of the queue. */
+export function changedShelf(shelf: DanceShelf, change: DancesChange, now: string | null, following: string | null = null): DanceShelf {
   const itemsOf = (place: string) => place === 'queue' ? shelf.queue : place === 'favorites' ? shelf.favorites : shelf.lists.find((l) => l.id === place)?.items;
   const put = (place: string, items: string[]): DanceShelf => place === 'queue' ? { ...shelf, queue: items } : place === 'favorites' ? { ...shelf, favorites: items }
     : { ...shelf, lists: shelf.lists.map((l) => (l.id === place ? { ...l, items } : l)) };
@@ -83,27 +86,42 @@ export function changedShelf(shelf: DanceShelf, change: DancesChange, now: strin
       const items = itemsOf(change.in);
       if (!items || (change.before !== null && change.ids.includes(change.before))) return shelf;
       const rest = items.filter((id) => !change.ids.includes(id));
-      return put(change.in, before(rest, items.filter((id) => change.ids.includes(id)), change.before === null ? -1 : rest.indexOf(change.before)));
+      const moved = before(rest, items.filter((id) => change.ids.includes(id)), change.before === null ? -1 : rest.indexOf(change.before));
+      return sameItems(items, moved) ? shelf : put(change.in, moved);
     }
     case 'next': {
       const ids = [...new Set(change.ids)].filter((id) => id !== now), rest = shelf.queue.filter((id) => !ids.includes(id));
-      return ids.length ? { ...shelf, queue: placed(rest, ids, now === null ? 0 : rest.indexOf(now) + 1) } : shelf;
+      const queue = now === null ? [...ids, ...rest] : rest.includes(now) ? placed(rest, ids, rest.indexOf(now) + 1)
+        : before(rest, ids, following === null ? -1 : rest.indexOf(following));
+      return sameItems(shelf.queue, queue) ? shelf : { ...shelf, queue };
     }
     case 'create': {
       if (shelf.lists.some((l) => l.id === change.id)) return shelf;
       const at = change.before == null ? -1 : shelf.lists.findIndex((l) => l.id === change.before);
       return { ...shelf, lists: before(shelf.lists, [{ id: change.id, name: change.name, items: [...new Set(change.ids)] }], at) };
     }
-    case 'rename': return { ...shelf, lists: shelf.lists.map((l) => (l.id === change.list ? { ...l, name: change.name } : l)) };
-    case 'delete': return { ...shelf, lists: shelf.lists.filter((l) => l.id !== change.list), from: shelf.from === change.list ? null : shelf.from };
+    case 'rename': return !shelf.lists.some((l) => l.id === change.list && l.name !== change.name) ? shelf
+      : { ...shelf, lists: shelf.lists.map((l) => (l.id === change.list ? { ...l, name: change.name } : l)) };
+    case 'delete': return shelf.from !== change.list && !shelf.lists.some((l) => l.id === change.list) ? shelf
+      : { ...shelf, lists: shelf.lists.filter((l) => l.id !== change.list), from: shelf.from === change.list ? null : shelf.from };
     case 'order': {
       const list = shelf.lists.find((l) => l.id === change.list);
       if (!list || change.before === change.list) return shelf;
       const rest = shelf.lists.filter((l) => l !== list);
-      return { ...shelf, lists: before(rest, [list], change.before === null ? -1 : rest.findIndex((l) => l.id === change.before)) };
+      const lists = before(rest, [list], change.before === null ? -1 : rest.findIndex((l) => l.id === change.before));
+      return lists.every((l, i) => l === shelf.lists[i]) ? shelf : { ...shelf, lists };
     }
-    case 'loop': return { ...shelf, loop: change.loop };
-    case 'speed': return { ...shelf, speed: change.speed };
-    case 'restore': return { ...shelf, ...change.shelf };
+    case 'loop': return change.loop === shelf.loop ? shelf : { ...shelf, loop: change.loop };
+    case 'speed': return change.speed === shelf.speed ? shelf : { ...shelf, speed: change.speed };
+    case 'restore': {
+      const restored = { ...shelf, ...change.shelf };
+      if (restored.from !== 'all' && restored.from !== 'favorites' && !restored.lists.some((l) => l.id === restored.from)) restored.from = null;
+      if (restored.from !== shelf.from || !sameItems(restored.queue, shelf.queue) || !sameItems(restored.favorites, shelf.favorites)) return restored;
+      const { lists } = restored;
+      return lists.length === shelf.lists.length && lists.every((l, i) => {
+        const old = shelf.lists[i]!;
+        return l.id === old.id && l.name === old.name && sameItems(l.items, old.items);
+      }) ? shelf : restored;
+    }
   }
 }

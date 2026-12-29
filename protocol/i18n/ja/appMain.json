@@ -204,7 +204,7 @@
   },
   "character": {
     "danceMaking": "「{{name}}」は初回再生のため準備中です",
-    "danceNotMade": "「{{name}}」を準備できなかったため、セットリストを停止しました",
+    "danceNotMade": "「{{name}}」を準備できませんでした",
     "noLibrary": "オペレーターライブラリのフォルダが未設定です",
     "chooseBgm": "BGMを選択",
     "chooseBgmMessage": "モーションと一緒に再生する音声",

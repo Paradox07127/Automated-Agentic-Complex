@@ -10,8 +10,8 @@ import { BridgeFailure } from '../../common/bridge.ts';
 import { detailOf, MAX_DETAIL } from '../../common/c3.ts';
 import { recordError } from '../log.ts';
 import {
-  ART_TYPES, type ArtKind, decodePlaylist, importedMotions, mmdEntries, type MotionFailure,
-  MotionFailureError, motionID, motionTitle, playlistArg, resultLine, toolFailure,
+  ART_TYPES, type ArtKind, importedMotions, mmdEntries, type MotionFailure,
+  MotionFailureError, motionID, motionTitle, resultLine, toolFailure,
 } from '../../common/character.ts';
 import { type ImportProgress, RELOADING } from '../../common/import-state.ts';
 import { isObject } from '../../common/json.ts';
@@ -1103,20 +1103,6 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     'character.importState': () => imports(ctx).state,
     'character.onImport': watch('character.onImport', imports(ctx).events),
     'character.onLooks': watch('character.onLooks', ctx.lookThumbs.events),
-    'character.getPlaylist': async ([of]) => {
-      const expected = motionID(of);
-      if (expected === null) throw new BridgeFailure('invalid_args', 'character id');
-      await expectCurrent(ctx, expected);
-      return decodePlaylist(configStore.readStrict(ctx.config.path).motion_playlist);
-    },
-    'character.setPlaylist': async ([of, value]) => {
-      const expected = motionID(of);
-      if (expected === null) throw new BridgeFailure('invalid_args', 'character id');
-      const list = playlistArg(value);
-      await expectCurrent(ctx, expected);
-      configStore.update(ctx.config.path, (config) => ({ ...config, motion_playlist: list }));
-      return { ok: true };
-    },
     'character.expressions': async () => {
       if (!ctx.library.catalog) throw new BridgeFailure('failed', NO_LIBRARY());
       const { character = ctx.switcher.current, characters } = await ctx.library.roster.read();

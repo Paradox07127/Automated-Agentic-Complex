@@ -205,7 +205,7 @@
   },
   "character": {
     "danceMaking": "First time playing “{{name}}”: getting it ready",
-    "danceNotMade": "Couldn’t get “{{name}}” ready, so the setlist stopped",
+    "danceNotMade": "Couldn’t get “{{name}}” ready",
     "noLibrary": "No Operator library folder set up",
     "chooseBgm": "Choose Background Music",
     "chooseBgmMessage": "Audio to play with the motion",

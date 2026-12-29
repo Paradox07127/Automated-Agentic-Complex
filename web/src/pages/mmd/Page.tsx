@@ -268,6 +268,15 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
         if (!playStopped(code)) toast(PLAY_REFUSED[code] ?? t('page.playFailed'), { severity: playRefusedSeverity(code) });
       },
     );
+  const stop = () => void getBridge().dances.stop().catch(failed('page.stopFailed'));
+  const option = async (id: string, o: Pick<MmdMedia, 'useCamera' | 'footIk'>) => {
+    setSaving(true);
+    await sound.saved();
+    const reason = await refused(getBridge().mmd.setMedia(id, o));
+    if (reason !== null) toast(t('inspector.offsetFailed', { reason }), { severity: 'danger' });
+    else if (staged.current === id) replay();
+    setSaving(false);
+    await refresh();
   };
   const stop = () =>
     void getBridge().avatar.stopAction().then(

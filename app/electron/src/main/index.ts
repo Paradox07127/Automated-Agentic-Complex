@@ -106,7 +106,7 @@ import { coalescedRestart, cutOff, ProcessHistory } from './ops/supervisor.ts';
 import { runAgentdTool, stopTools as stopRunningTools } from './ops/tools.ts';
 import { HelperSupervisor } from './helper/supervisor.ts';
 import { WorkspaceWatch } from './helper/workspace.ts';
-import { playlistSides } from './ops/avatar.ts';
+import { danceLibraryChanged, playlistSides, stopMaking } from './ops/avatar.ts';
 import { Overlays } from './overlays.ts';
 import {
   nodePorts, type PackagedLaunch, packagedConfigPath, packagedContents, preparePackaged, type PreparingView, webRoot,
@@ -729,7 +729,10 @@ const dances = config.characterCatalog ? new Dances({
   runTool: (script, args, progress, signal) => runAgentdTool(config.python, PYTHON_FLAGS, config.agentdDir, script, args, progress, signal),
   limitBytes: () => danceCacheBytes(readObject()),
   playing: () => hostLink.livePlays.map((p) => p.id),
-  onChange: () => { if (dancing) void tellDance(); },
+  onChange: async () => {
+    if (mainCtx) await danceLibraryChanged(mainCtx).catch((e: unknown) => companionLog(`AVATAR queue not refreshed: ${errorText(e)}`));
+    if (dancing) void tellDance();
+  },
   log: (line) => companionLog(`AVATAR ${line}`),
 }) : null;
 /** `mmd_…` of the user's plays: a song of the library, made for `character` when it is not. */
@@ -1385,6 +1388,7 @@ function opsContext(surface: Surface): OpsContext {
     // agentd sends no voice_state when its voice engine restarts: each read asks it for the pids again.
     processHistory, voicePids: async () => (agentdState.kind === 'running' ? diagVoicePids(await readConnections()) : null),
     looks, switcher, dances,
+    queueChanged: () => { if (dancing) void tellDance(); },
     placement: placer,
     preview,
     mocapLive: mocap,
@@ -1718,7 +1722,10 @@ function startDesktop(): void {
       photo: () => { overlays.photo?.begin(); },
       adjustCamera: () => { camera.camera.begin(); },
       quit: () => app.quit(),
-      stopPlay: () => play.stop((m) => hostLink.send(m) ?? false, hostLink.capabilities ?? []),
+      stopPlay: () => {
+        const onStage = play.id;
+        if (!stopMaking(mainCtx!) || !onStage || !isDance(onStage)) play.stop((m) => hostLink.send(m) ?? false, hostLink.capabilities ?? []);
+      },
       pose: (id: string | null) => camera.poses.set(id),
     },
     playSound: () => playAlert(() => shell.beep()),

@@ -183,7 +183,7 @@ test('after any run of plays, stops, setlist steps, 舞蹈 off and renderer answ
     await call('settings.save', { 'plugins.dance': false });
     assert.ok(pending.signal.aborted);
     const single = ring('avatar.playAction', 'mmd_b', 1);
-    const late = await ring('avatar.playPlaylist');
+    const late = await ring('dances.play');
     await sync();
     assert.deepEqual([bakes.length, stage.plays.length, reported], [0, 0, []]);
     for (const reply of [await making, await single, late]) assert.equal((reply as { error: { code: string } }).error.code, 'plugin_off');
@@ -205,9 +205,9 @@ test('after any run of plays, stops, setlist steps, 舞蹈 off and renderer answ
         assert.deepEqual(stage.stale, [], `a play is not sent again once a newer one was; ${why}`);
         assert.equal(link.playingAction, plays?.id ?? null, `the page shows what she plays; ${why}`);
         assert.equal(userPlays.at(-1) ?? false, plays !== null, `agentd keeps her body given up exactly while a user play plays; ${why}`);
-        const list = await call('avatar.playlistState') as { playing: boolean; id: string | null };
-        if (list.playing) assert.equal(plays?.id, list.id, `a setlist shown playing plays; ${why}`);
-        if (listStopped) assert.equal(list.playing, false, `a stopped setlist stays stopped; ${why}`);
+        const { now } = await call('dances.get') as { now: string | null };
+        if (now !== null) assert.equal(plays?.id, now, `a setlist shown playing plays; ${why}`);
+        if (listStopped) assert.equal(now, null, `a stopped setlist stays stopped; ${why}`);
         if (danceOff) assert.ok(!plays?.id.startsWith('mmd_'), `no dance plays after 舞蹈 off; ${why}`);
         return why;
       };
@@ -219,18 +219,18 @@ test('after any run of plays, stops, setlist steps, 舞蹈 off and renderer answ
           if (id.startsWith('mmd_')) danceOff = false;
           void (rng() < 0.5 ? call : ring)('avatar.playAction', id, 1, { loop });
         } else if (r < 0.29 && dance) {
-          const from = pick([{ start: 0 }, { start: 1 }, { resume: true }, undefined]);
+          const from = pick([{ start: 'mmd_a' }, { start: 'mmd_b' }, { resume: true }, undefined]);
           trace.push(`setlist from ${JSON.stringify(from)}`);
           danceOff = false;
           listStopped = false;
-          void (rng() < 0.5 ? call : ring)('avatar.playPlaylist', ...(from ? [from] : []));
+          void (rng() < 0.5 ? call : ring)('dances.play', ...(from ? [from] : []));
         } else if (r < 0.37) {
           trace.push('stop');
           await call('avatar.stopAction');
         } else if (r < 0.41) {
           trace.push('stop setlist');
           listStopped = true;
-          await call('avatar.stopPlaylist');
+          await call('dances.stop');
         } else if (r < 0.47) {
           dance = !dance;
           trace.push(`dance ${dance ? 'on' : 'off'}`);
@@ -271,7 +271,7 @@ test('after any run of plays, stops, setlist steps, 舞蹈 off and renderer answ
         assert.equal(link.playingAction, null, why);
         assert.equal(userPlays.at(-1), false, why);
       }
-      await call('avatar.stopPlaylist');
+      await call('dances.stop');
       await call('settings.save', { 'plugins.dance': true });
       await drain(rng);
     }
