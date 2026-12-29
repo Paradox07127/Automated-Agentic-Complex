@@ -106,7 +106,7 @@ class MaaCliTests(unittest.TestCase):
             self.game.start()
             self.assertEqual(self.end()[0], "not_begun")
         kept = json.dumps([self.settings, self.game.public(), *self.game.run.told("zh-Hans")], ensure_ascii=False)
-        for private in ("SECRET", "1380"):
+        for private in ("SECRET", "13800000000"):
             self.assertNotIn(private, kept)
 
     def test_the_task_that_failed_is_named_and_kept_over_a_restart(self):

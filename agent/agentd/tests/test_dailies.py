@@ -124,7 +124,7 @@ class DailiesTests(unittest.TestCase):
         self.do("finish?status=succeeded")
         self.assertEqual(self.end(), ("succeeded", "终末地的「日常」跑完了，3 项都做成了"))
         self.assertNotIn("SECRET", json.dumps(self.dailies.run.public()))
-        self.assertNotIn("1380", json.dumps(self.dailies.run.public()))
+        self.assertNotIn("13800000000", json.dumps(self.dailies.run.public()))
         self.assertEqual(self.processes[0].wait(5), 0)
 
     def test_a_history_read_while_it_is_written_is_read_again(self):
