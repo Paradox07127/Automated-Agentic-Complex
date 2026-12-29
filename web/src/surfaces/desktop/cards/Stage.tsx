@@ -6,8 +6,8 @@ import { hud } from './gameUi';
 import s from './Stage.module.css';
 
 /** `late`: after the seats have been named. */
-export function Banner({ title, sub, late }: { title: string; sub?: string | undefined; late?: boolean }) {
-  return <p className={s.banner} data-late={late || undefined} aria-live="polite"><b>{title}</b>{sub && <span>{sub}</span>}</p>;
+export function Banner({ title, sub, late, tone }: { title: string; sub?: string | undefined; late?: boolean; tone?: 'round' | 'state' }) {
+  return <p className={s.banner} data-tone={tone} data-late={late || undefined} aria-live="polite"><b>{title}</b>{sub && <span>{sub}</span>}</p>;
 }
 
 export function Intro({ seats, firstLabel }: { seats: { key: string; name: string; head?: string | undefined; first: boolean }[]; firstLabel?: string }) {

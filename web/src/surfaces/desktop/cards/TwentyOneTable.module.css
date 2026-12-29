@@ -752,3 +752,65 @@
   margin-right: 0.4em;
   vertical-align: middle;
 }
+
+/* A lost carrot is cut in two and each half drops away, over the stub left behind. */
+.hp i[data-cell='lost'] {
+  position: relative;
+}
+
+.hp i[data-cell='lost']::before,
+.hp i[data-cell='lost']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--icon_info_04) center / contain no-repeat;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  animation: cut-up 1.25s ease-in both;
+}
+
+.hp i[data-cell='lost']::after {
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  animation-name: cut-down;
+}
+
+@keyframes cut-up {
+  30% { translate: -12% -12%; opacity: 1; }
+  100% { translate: -40% -30%; scale: 0.4; opacity: 0; }
+}
+
+@keyframes cut-down {
+  30% { translate: 12% 12%; opacity: 1; }
+  100% { translate: 30% 60%; scale: 0.4; opacity: 0; }
+}
+
+.tip {
+  position: absolute;
+  bottom: calc(100% + 8 * var(--t));
+  left: 50%;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: calc(4 * var(--t));
+  width: max-content;
+  max-width: calc(260 * var(--t));
+  padding: calc(10 * var(--t)) calc(14 * var(--t));
+  border-top: calc(3 * var(--t)) solid var(--ef-g-card-yellow);
+  background: color-mix(in srgb, #222 94%, transparent);
+  color: var(--ef-hud-ink);
+  font: max(12px, calc(18 * var(--t))) / 1.35 var(--ef-font-sans);
+  translate: -50% 0;
+  white-space: pre-line;
+  pointer-events: none;
+}
+
+.tip b {
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--t));
+  font-size: max(14px, calc(26 * var(--t)));
+}
+
+.tip b i {
+  width: 1em;
+  height: 1em;
+}

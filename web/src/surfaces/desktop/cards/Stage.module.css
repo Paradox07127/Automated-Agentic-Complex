@@ -215,3 +215,50 @@
 .spinHead {
   --av: calc(90 * var(--t));
 }
+
+/* The game's RoundReport: a fan of cards stands behind the round's number. */
+.banner[data-tone='round'] {
+  position: absolute;
+  isolation: isolate;
+  padding-block: calc(24 * var(--t));
+  font-size: max(18px, calc(52 * var(--t)));
+}
+
+.banner[data-tone='round']::before,
+.banner[data-tone='round']::after {
+  content: '';
+  position: absolute;
+  bottom: calc(100% - 20 * var(--t));
+  left: 50%;
+  z-index: -1;
+  width: calc(66 * var(--t));
+  height: calc(92 * var(--t));
+  margin-left: calc(-33 * var(--t));
+  border-radius: calc(8 * var(--t));
+  background: var(--ef-g-card-yellow);
+  transform-origin: 50% 100%;
+  animation: fan-card 0.5s var(--ef-ease-g-enter) both;
+}
+
+.banner[data-tone='round']::before {
+  --lean: -18deg;
+  background: var(--ef-hud-ink);
+}
+
+.banner[data-tone='round']::after {
+  --lean: 18deg;
+}
+
+@keyframes fan-card {
+  from { rotate: 0deg; }
+  to { rotate: var(--lean); }
+}
+
+/* The game's StateToast: a green band over a checkerboard. */
+.banner[data-tone='state'] {
+  border-bottom-color: #222;
+  background:
+    repeating-conic-gradient(color-mix(in srgb, #000 9%, transparent) 0 25%, transparent 0 50%) 0 0 / calc(24 * var(--t)) calc(24 * var(--t)),
+    var(--ef-g-card-green, #98de65);
+  color: #222;
+}

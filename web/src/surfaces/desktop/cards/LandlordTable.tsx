@@ -154,9 +154,9 @@ export function LandlordTable({ game: g, busy, leaving, run, faces, names, heads
       : bidding && g.deal > 1 && <Toast kind={null}>{t('ddz.redeal')}</Toast>}
     {plays.map(row => <Group key={`${row.seat}-${row.cards.join()}`} at={[[0, 300, -300][row.seat]!, 252]}>
       <Cards cards={row.cards} faces={faces} width={104} step={row.cards.length > 8 ? 26 : 40} /></Group>)}
-    {g.phase === 'trick' && g.history.filter(row => row.action === 'play').length <= 1 && <Banner title={t('banner.start')}
+    {g.phase === 'trick' && g.history.filter(row => row.action === 'play').length <= 1 && <Banner tone="state" title={t('banner.start')}
       sub={`${t('banner.landlord', { name: names[g.landlord!]! })} · ${t('banner.goal')}`} />}
-    {bidding && g.history.length === 0 && <Banner key={g.deal} late={g.deal === 1} title={t('ddz.call')} sub={t('banner.seize')} />}
+    {bidding && g.history.length === 0 && <Banner tone="state" key={g.deal} late={g.deal === 1} title={t('ddz.call')} sub={t('banner.seize')} />}
     {bidding && g.deal === 1 && !g.history.length && <Intro seats={[2, 0, 1].map(i => ({ key: `${i}`, name: names[i]!, head: heads[i], first: g.turn === i }))} />}
 
     <Group at={[-782, 219]} bottom>

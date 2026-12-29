@@ -70,3 +70,22 @@
   height: calc(var(--u) * 20);
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 16));
 }
+
+/* The game brings the report in as three parts, one after another. */
+.reportIcon,
+.reportHead,
+.effects {
+  animation: part 0.3s cubic-bezier(0.33, 0, 0, 1) both;
+}
+
+.reportHead {
+  animation-delay: 0.08s;
+}
+
+.effects {
+  animation-delay: 0.16s;
+}
+
+@keyframes part {
+  from { translate: -24px 0; opacity: 0; }
+}

@@ -758,3 +758,34 @@
   top: 100%;
   bottom: auto;
 }
+
+.good > button:first-child {
+  animation: arrive 0.78s cubic-bezier(0.33, 0, 0, 1) both;
+}
+
+.good > button:first-child::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 35%, color-mix(in srgb, var(--ef-hud-ink) 75%, transparent) 50%, transparent 65%);
+  translate: 130% 0;
+  pointer-events: none;
+  animation: sweep 0.78s linear;
+}
+
+.good[data-state='sold'] > button:first-child {
+  animation: spent 0.83s ease-in both;
+}
+
+@keyframes arrive {
+  from, 30% { opacity: 0; }
+}
+
+@keyframes sweep {
+  from { translate: -130% 0; }
+}
+
+@keyframes spent {
+  from { opacity: 1; filter: none; }
+  to { opacity: 0.55; filter: grayscale(1) blur(0.6px); }
+}
