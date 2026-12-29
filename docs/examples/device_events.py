@@ -25,6 +25,8 @@ def notify(launcher, text):
     if isinstance(answer, dict):
         if answer.get("error") == "external_access_off":
             return {"status": "disabled"}
+        if answer.get("error") == "agentd_unavailable":
+            return {"status": "unavailable"}
         if result.returncode == 0 and answer.get("delivered") in ("card", "voice"):
             return {"status": "accepted", "channel": answer["delivered"]}
     return {"status": "unknown"}

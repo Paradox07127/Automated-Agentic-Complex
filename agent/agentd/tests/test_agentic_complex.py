@@ -140,8 +140,17 @@ class CliTest(unittest.TestCase):
                 broken.read = unittest.mock.Mock(return_value=b"<html>")
             with self.subTest(status), unittest.mock.patch.object(agentic_complex.Client, "_answer", return_value=contextlib.nullcontext((status, broken))):
                 self.assertEqual(self.run_cli("events")[1]["error"], "agentd_unavailable")
-        with unittest.mock.patch.object(agentic_complex.http.client.HTTPConnection, "getresponse", side_effect=http.client.BadStatusLine("")):
-            self.assertEqual(self.run_cli("timeline-query")[1]["error"], "agentd_unavailable")
+
+    def test_a_request_that_never_left_is_told_from_one_without_an_answer(self):
+        notify = ("character-notify", "构建完成")
+        connection = agentic_complex.http.client.HTTPConnection
+        for method, fault in (("getresponse", TimeoutError()), ("getresponse", http.client.BadStatusLine(""))):
+            with self.subTest(fault), unittest.mock.patch.object(connection, method, side_effect=fault):
+                self.assertEqual(self.run_cli(*notify)[1]["error"], "agentd_no_answer")
+        with unittest.mock.patch.object(connection, "connect", side_effect=ConnectionRefusedError()):
+            self.assertEqual(self.run_cli(*notify)[1]["error"], "agentd_unavailable")
+        (self.state / "integration-runtime.json").unlink()
+        self.assertEqual(self.run_cli(*notify)[1]["error"], "agentd_unavailable")
 
     def test_hiding_her_ends_the_hold_and_the_switch_every_stream(self):
         self.server.avatar["visible"] = True

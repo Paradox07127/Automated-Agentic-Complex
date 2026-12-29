@@ -111,7 +111,11 @@ PLAIN = {"character_notify": ("POST", "/integration/notify", True), "character_s
 
 
 class AgentdError(Exception):
-    pass
+    code = "agentd_unavailable"  # nothing was asked of agentd
+
+
+class NoAnswer(AgentdError):
+    code = "agentd_no_answer"  # agentd may have done what was asked
 
 
 class Client:
@@ -127,7 +131,7 @@ class Client:
         try:
             return json.loads(response.read() or b"null")
         except ValueError:
-            raise AgentdError("Agentic Complex answered without JSON") from None
+            raise NoAnswer("Agentic Complex answered without JSON") from None
 
     def events(self, hold):
         """Each event until the stream ends, or the one refusal."""
@@ -172,11 +176,15 @@ class Client:
         # http.client, not urllib: a proxy from the environment must never see this loopback request.
         connection = http.client.HTTPConnection(url.hostname, url.port, timeout=15)
         try:
+            try:
+                connection.connect()
+            except OSError as error:
+                raise AgentdError(f"Agentic Complex is not answering at {runtime['base_url']}: {error}") from None
             connection.request(method, target, body=raw, headers=headers)
             response = connection.getresponse()
             yield response.status, response
         except (OSError, http.client.HTTPException) as error:
-            raise AgentdError(f"Agentic Complex is not answering at {runtime['base_url']}: {error}") from None
+            raise NoAnswer(f"Agentic Complex gave no answer at {runtime['base_url']}, and may have done this: {error}") from None
         finally:
             connection.close()
 
@@ -227,7 +235,7 @@ def run_tool(client, name, arguments, source):
             raise ValueError("missing arguments")
         return invoke(client, name, arguments, source)
     except AgentdError as error:
-        return 503, {"error": "agentd_unavailable", "detail": str(error)}
+        return 503, {"error": error.code, "detail": str(error)}
     except (ValueError, TypeError, AttributeError) as error:
         return 400, {"error": "invalid_arguments", "detail": str(error)}
 
