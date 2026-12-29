@@ -1,10 +1,12 @@
 """Role execution, product interactions and C1 use the same bounded state view."""
+import itertools
 import json
 from pathlib import Path
 import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.services.embodiment import failures, project
@@ -23,6 +25,10 @@ class EmbodimentTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_a_failed_turn_tells_why_until_a_later_one_works(self):
+        # Windows' clock stands for 15 ms: no two runs may end at one time.
+        clock = mock.patch('time.time', side_effect=itertools.count(self.now, 0.01))
+        clock.start()
+        self.addCleanup(clock.stop)
         def turn(run_id, state, result=None, purpose='conversation'):
             self.store.begin(run_id, 'conversation', 'aster', 7, purpose=purpose)
             self.store.finish(run_id, state, result=result)
