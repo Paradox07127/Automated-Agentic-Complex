@@ -1,6 +1,7 @@
 from datetime import datetime
 import json
 from pathlib import Path
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -79,6 +80,45 @@ class TraceStoreTest(unittest.TestCase):
         self.assertIn("你好", str(kept))
         held("再见")  # agentd still ends its turns after the store's close
         self.assertEqual(self.rows(), 3)
+
+    def test_a_same_millisecond_reply_follows_its_cause_and_forgetting_drops_the_error_text(self):
+        ident = new_trace_id()
+        cause = self.trace.emit("speech.finished", ident, producer="tts", turn_id="t1")
+        self.trace.emit("turn.settled", ident, turn_id="t1", causation_id=cause, status="failed",
+                        attrs={"state": "failed", "error_code": "unavailable", "error_message": "private detail"})
+        self.trace.forget(["t1"])
+        first, last = self.trace.turn(ident, with_text=True)["events"]
+        self.assertEqual(first["event_id"], last["causation_id"])
+        self.assertEqual(last["attrs"], {"state": "failed", "error_code": "unavailable"})
+
+    def test_a_failed_batch_neither_leaks_a_partial_write_nor_loses_the_retry(self):
+        trace_id = new_trace_id()
+        self.trace.emit("model.started", trace_id)
+        self.trace.emit("model.finished", trace_id)
+        self.db.execute("""CREATE TEMP TRIGGER fail_last BEFORE INSERT ON trace_events WHEN NEW.kind='model.finished'
+                           BEGIN SELECT RAISE(ABORT, 'write refused'); END""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.trace.flush()
+        self.db.commit()  # another writer uses the same activity store
+        self.assertEqual(self.rows(), 0)
+        self.db.execute("DROP TRIGGER fail_last")
+        self.trace.flush()
+        self.assertEqual(self.kinds(), ["model.started", "model.finished"])
+
+    @mock.patch("traces.trace_store.DAILY_CAP", 1)
+    def test_a_restart_does_not_charge_failures_and_reports_only_drops_since_clear(self):
+        def emit(status="ok"):
+            return self.trace.emit("motion.started", new_trace_id(), status=status)
+        emit("failed")
+        self.trace.flush()
+        self.trace = self.make()
+        self.assertIsNotNone(emit())
+        self.assertIsNone(emit())
+        self.trace.clear()
+        self.assertIsNotNone(emit())
+        self.assertIsNone(emit())
+        self.trace.store_at_once()
+        self.assertEqual([attrs["count"] for _, _, attrs in self.trace.attrs(["trace.dropped"], 0)], [1])
 
     def test_a_turn_read_drops_text_and_heads_unless_asked(self):
         self.input()

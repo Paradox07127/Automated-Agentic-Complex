@@ -1,4 +1,5 @@
 import contextvars
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 import json
 import secrets
@@ -73,6 +74,7 @@ def _event(row):
 def _forgotten(raw):
     rest = json.loads(raw)
     rest["attrs"] = _heads(rest["attrs"], lambda length: {"len": length, "head": ""})
+    rest["attrs"].pop("error_message", None)
     return json.dumps(rest, ensure_ascii=False)
 
 
@@ -89,29 +91,38 @@ class TraceStore:
         self.cleared = 0
         self.capped = {}
 
-    def _insert_held(self):
-        """The caller holds the store's lock and commits."""
-        rows, self.held = self.held, {}
-        self.db.executemany(f"INSERT INTO trace_events ({', '.join(COLUMNS)}) VALUES ({', '.join('?' * len(COLUMNS))})",
-                            rows.values())
+    @contextmanager
+    def _writing(self):
+        """Commit the batch and any erasure together. A failed write leaves the batch available for retry."""
+        with self.lock:
+            with self.db:
+                if self.held:
+                    self.db.executemany(f"INSERT INTO trace_events ({', '.join(COLUMNS)}) VALUES ({', '.join('?' * len(COLUMNS))})",
+                                        self.held.values())
+                yield
+            self.held.clear()
 
     def flush(self):
         with self.lock:
             if self.held:
-                self._insert_held()
-                self.db.commit()
+                with self._writing():
+                    pass
 
     def store_at_once(self):
-        self.hold_rows = 1
-        self.flush()
+        with self.lock:
+            self.hold_rows = 1
+            if self.dropped:
+                self._report_dropped()
+            self.flush()
 
     def emit(self, kind, trace_id, **fields):
         with self.lock:
+            if len(self.held) >= self.hold_rows:
+                self.flush()  # retry a failed full batch before accepting more
             event_id = self._emit(kind, trace_id, **fields)
-            full = len(self.held) >= self.hold_rows
-        if full:
-            self.flush()
-        return event_id
+            if len(self.held) >= self.hold_rows:
+                self.flush()
+            return event_id
 
     def _emit(self, kind, trace_id, *, turn_id=None, turn_generation=None, span_id=None, parent_span_id=None,
               causation_id=None, status="ok", attrs=None, texts=None, duration_ms=None, producer="agentd"):
@@ -156,7 +167,7 @@ class TraceStore:
                     self.capped.clear()
                 self.capped[key] = self.db.execute(
                     "SELECT COUNT(*) FROM trace_events WHERE day = ? AND (kind >= 'motion.' AND kind < 'motion/') = ?"
-                    f" AND NOT ({_UNCAPPED})", (day, key[1], *_UNCAPPED_ARGS)).fetchone()[0]
+                    f" AND NOT ({_UNCAPPED}) AND status='ok'", (day, key[1], *_UNCAPPED_ARGS)).fetchone()[0]
             if self.capped[key] >= DAILY_CAP:
                 if not self.dropped:
                     self.dropped_since, self.dropped_day = wall(now), day
@@ -181,8 +192,10 @@ class TraceStore:
 
     def clear(self):
         with self.lock:
-            deleted, self.held = len(self.held) + self.db.execute("DELETE FROM trace_events").rowcount, {}
-            self.db.commit()
+            with self.db:
+                deleted = len(self.held) + self.db.execute("DELETE FROM trace_events").rowcount
+            self.held.clear()
+            self.dropped, self.dropped_since, self.dropped_day = 0, None, None
             self.capped.clear()
             self.cleared += 1
         self.db.truncate_wal()
@@ -191,8 +204,7 @@ class TraceStore:
     def forget(self, turn_ids):
         """What these turns said goes from their events."""
         turn_ids, changed = list(turn_ids), 0
-        with self.lock, self.db:
-            self._insert_held()  # else these turns' words would be stored after this
+        with self._writing():  # else these turns' words would be stored after this
             for start in range(0, len(turn_ids), FORGET_CHUNK):
                 chunk = turn_ids[start:start + FORGET_CHUNK]
                 rows = self.db.execute(f"SELECT id, event FROM trace_events WHERE turn_id IN ({', '.join('?' * len(chunk))})",
@@ -236,7 +248,8 @@ class TraceStore:
             elif row[-1] is not None:
                 event["text"] = json.loads(row[-1])
             events.append(event)
-        events.sort(key=lambda e: (_parse(e["t_wall"]), e["producer"], e["producer_epoch"], e["seq"]))
+        # Equal millisecond timestamps keep insertion order, including a response to another producer.
+        events.sort(key=lambda e: _parse(e["t_wall"]))
         return {"trace_id": trace_id, "events": events}
 
     def turns(self, since=None, limit=50, *, turn_id=(), trace_id=()):

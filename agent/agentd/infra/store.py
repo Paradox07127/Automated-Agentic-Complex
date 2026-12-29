@@ -163,6 +163,8 @@ ACTIVITY = (
     "CREATE INDEX IF NOT EXISTS trace_events_day_kind ON trace_events (day, kind)",
     "CREATE INDEX IF NOT EXISTS trace_events_inputs ON trace_events (kind, julianday(t_wall) DESC, id) WHERE kind='input.received'",
     "CREATE INDEX IF NOT EXISTS trace_events_input_turn ON trace_events (turn_id, id) WHERE kind='input.received'",
+    # Forgetting a turn visits all of its events, but not the much larger stream of independent activity.
+    "CREATE INDEX IF NOT EXISTS trace_events_turn ON trace_events (turn_id) WHERE turn_id IS NOT NULL",
     # one step of a coding agent's session as sessions.coding_log keeps it; tag: the kind of line the work record
     # makes of it, NULL for none
     "CREATE TABLE IF NOT EXISTS coding_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, character_id TEXT NOT NULL,"
