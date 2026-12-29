@@ -254,7 +254,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
         if entries:
             lore_parts.append(header + ":" + "".join(entries))
     if side:
-        context += controller._foreground_brief()
+        context += controller._foreground_brief(trace.get('foreground_id'))
         directives.append(PASSED_ON[trace.get('passed_on')])
     dynamic_context = egress.observed(context).lstrip("\n")
     lore_block = egress.observed("\n".join(lore_parts)) if lore_parts else ""

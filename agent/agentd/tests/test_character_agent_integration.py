@@ -2213,6 +2213,42 @@ class ScopedCancelTests(unittest.TestCase):
         self.assertEqual(self.c.store.get(job['run_id'])['state'], 'cancelled')
         self.assertTrue(cancelled())
 
+    def pending_window_read(self):
+        s = self.server
+        s.share_screen_text = True
+        main = s.say(Message('Format the flyer'))[1]['run_id']
+        self.wait(lambda: main in self.sessions)
+        window = dict(window_id=2, pid=42)
+        side = s.say(Message('Use this color', source='voice', look_window=window))[1]
+        self.assertTrue(side['side'])
+        [request] = [item['data'] for item in s.feed.since(0) if item['event'] == 'request']
+        return side['line_id'], dict(window, source='ax', request_id=request['request_id'], text='Blue', app='Editor', title='Notes')
+
+    def test_a_late_window_read_does_not_steer_the_next_task_or_describe_its_progress(self):
+        side, reply = self.pending_window_read()
+        self.release.set()
+        self.wait(lambda: self.server._line not in self.server._live_lines)
+        self.release.clear()
+        next_run = self.server.say(Message('Format the invoice'))[1]['run_id']
+        self.wait(lambda: next_run in self.sessions)
+        self.assertTrue(self.server.capture.text(reply)['accepted'])
+        self.wait(lambda: side in self.sessions)
+        self.release.set()
+        self.wait(lambda: not self.server._live_lines)
+        self.assertEqual(self.sessions[next_run].steers, [])
+        self.assertNotIn('Format the invoice', self.sessions[side].calls[0]['prompt'])
+
+    def test_stop_withdraws_a_side_window_read_after_another_message(self):
+        _, reply = self.pending_window_read()
+        self.c.engine.session_factory_override = lambda definitions: FakeSession(chat)
+        self.assertTrue(self.server.say(Message('Just the heading'))[1]['side'])
+        self.wait(lambda: len(self.server._sides()) == 1)
+        self.assertEqual(self.server.say(Message('Stop'))[0], 200)
+        self.wait(lambda: not self.server._sides())
+        self.assertFalse(self.server.capture.text(reply)['accepted'])
+        self.release.set()
+        self.wait(lambda: not self.server._live_lines)
+
     def test_a_side_reminder_survives_a_new_turn_while_the_foreground_line_settles(self):
         self.server.timed = Timed(self.fixture.db)
         main = self.server.say(Message('整理资料'))[1]

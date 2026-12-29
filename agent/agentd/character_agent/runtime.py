@@ -859,13 +859,13 @@ class PersonalAgentRuntime:
         for session in filter(None, sessions):
             session.set_approval_mode(mode)
 
-    def steer(self, text, settled, *, turn_id=None, scope_id=None):
+    def steer(self, text, settled, *, run_id=None, turn_id=None, scope_id=None):
         """Sends text into the run under way. settled(accepted, code) hears each answer of the engine. turn_id: the user's turn it comes
         from; what the engine does not take then stays with the run, which ends only once the model has read it. None: the caller keeps
         it. scope_id: the files that came with it, which the run may read. Returns whether the engine took it, None without a run."""
         with self._lock:
             run = self.active
-            working = run is not None and not run.over and not run.cancel.is_set()
+            working = run is not None and run_id in (None, run.run_id) and not run.over and not run.cancel.is_set()
             if working:
                 word = {"text": text, "turn_id": turn_id, "settled": settled, "state": "pending", "code": None, "lock": threading.Lock()}
                 run.words.append(word)

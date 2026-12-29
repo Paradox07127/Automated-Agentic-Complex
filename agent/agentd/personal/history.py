@@ -169,12 +169,12 @@ class History:
             before = joined(before, text) if before else text
         return before
 
-    def window(self, character_id, max_turns, names):
+    def window(self, character_id, max_turns, names, *, conversation_id=None):
         """The user's last max_turns turns with the newest WINDOW_EVENT_CHARS of events among them, oldest first; quote is what the user had
         selected for a message."""
         turns, chars, asked = [], 0, 0
         with self.lock:
-            topic = self.conversations._selected(character_id)
+            topic = conversation_id or self.conversations._selected(character_id)
             # The API refuses an empty assistant turn before the last message.
             for event_id, turn_id, source, cid, user_text, reply, quote in self.db.execute(
                     f"SELECT event_id, turn_id, source, character_id, user_text, COALESCE(raw_reply, reply), {QUOTED}"

@@ -12,7 +12,7 @@ import time
 import uuid
 
 from brain.persona import called, localized
-from character.binding import bound, effective, motion_service_available
+from character.binding import bound, effective, given_names, motion_service_available
 from character_library import own_model
 from character_agent.services.knowledge import DERIVED, KnowledgeService
 from character_agent.services.approvals import QUESTION, Call, WorkApprovals, harness_call, refusal
@@ -191,7 +191,6 @@ class CharacterAgentController:
         self.on_configured = None
         self._embodied, self._embodied_config, self._embodied_conversation = None, None, None
         self._embodied_heard, self._main_heard = HeardTurns(), HeardTurns()
-        self._foreground_request = ''
         self.jobs = None
         self.job_runner = JobRunner(self)
         if plugins.on("personal_agent"):
@@ -469,10 +468,10 @@ class CharacterAgentController:
         return bool(runtime and runtime.busy())
 
     def working(self):
-        """Whether a run is under way that the user has not stopped: what they say now is said beside it."""
+        """The id of the run the user is speaking beside, or None once they stop it."""
         runtime = self.runtime
         active = runtime and runtime.active
-        return bool(active and not active.cancel.is_set())
+        return active.run_id if active and not active.cancel.is_set() else None
 
     def cancel_sides(self, events, reason):
         with self._lock:
@@ -484,10 +483,10 @@ class CharacterAgentController:
         with self._lock:
             return self._side_runtimes.get(run_id, (None, None))[1]
 
-    def _foreground_brief(self):
+    def _foreground_brief(self, run_id):
         runtime = self.runtime  # read once: another thread sets it to None
         active = runtime and runtime.active
-        if active is None:
+        if active is None or active.run_id != run_id:
             return ''
         task = active.task_id and self.store.load_checkpoint(run_id=active.run_id)
         items = self.store.items(active.run_id)
@@ -501,7 +500,7 @@ class CharacterAgentController:
                 calls[ident]['state'] = 'failed' if event['failed'] else 'done'
         steps = list(calls.values())
         return '\nWork under way for the user (state at query time): ' + json.dumps({
-            'request': self._foreground_request,
+            'request': active.text[:300] if active.remember else '',
             'task': {'title': task['goal'][:200], 'state': self.store.get(active.run_id)['state']} if task else None, 'plan': plan,
             'latest_step': steps[-1] if steps else None, 'steps_done': sum(step['state'] == 'done' for step in steps),
             'waiting_for_approval': [{'title': card['title'], 'waited_s': card['waited_s']}
@@ -1187,35 +1186,36 @@ class CharacterAgentController:
         stop_keeping()  # a session that ends may have begun one
 
     def prepare(self, line_id, text, cancel, generation, source, trace, *, side=False, **options):
+        if not trace.get('conversation_id'):
+            trace['conversation_id'] = self.server.history.conversations.active
         one_off = source not in ('text', 'voice') and not side
         if not side and not one_off:
-            self._foreground_request = text[:300] if trace.get('remember', True) else ''
             self._preparing.add(line_id)
             try:
                 return self._prepare(line_id, text, cancel, generation, source, trace, **options)
             finally:
                 self._preparing.discard(line_id)
                 self._close_side_spare()
-        foreground = self.runtime
-        if side and source in ('text', 'voice') and trace.get('remember', True) and foreground is not None:
+        foreground, foreground_id = self.runtime, trace.get('foreground_id')
+        if foreground_id and trace.get('remember', True) and foreground is not None:
             run, scope_id = foreground.active, options.get('scope_id')
             # The work has it already, or it is the default folder, which did not come with these words.
             if run and scope_id in (run.scope_id, *run.given, self.settings.snapshot().get('scope_id')): scope_id = None
 
             def settled(accepted, code):  # again when the run offers its engine the words once more, or drops them
                 self.server._step(trace, "steer.settled", new_span_id(), attrs={"accepted": accepted, "code": code})
-                self.tools.desktop.heard(run and run.run_id)
+                self.tools.desktop.heard(foreground_id)
             trace['passed_on'] = foreground.steer(
                 STEER_NOTE + text + (self.server.egress.observed(quoted_selection(trace['quote'])) if trace.get('quote') else '')
-                + (selected_material(self, scope_id, self.server.egress) if scope_id else ''), settled, turn_id=line_id, scope_id=scope_id)
+                + (selected_material(self, scope_id, self.server.egress) if scope_id else ''), settled,
+                run_id=foreground_id, turn_id=line_id, scope_id=scope_id)
         self.engine._auto_select()
         config = self.engine.config()
         native = self._native_tools() if one_off else {}
         if one_off and config['effort'] is None:
             config['effort'] = 'low'
-        conversation = self.server.history.conversations.active
         with self._lock:
-            runtime = self._embodied_runtime(config, native, conversation) if one_off else None
+            runtime = self._embodied_runtime(config, native, trace['conversation_id']) if one_off else None
             if side:
                 runtime, self._side_spare = self._side_spare, None
             if runtime is None:
@@ -1335,7 +1335,8 @@ class CharacterAgentController:
             if source in ("text", "voice"):
                 self.reply_language.observe(setting, text, typed=source == "text")
             turn_ids, history = [], []
-            for turn_id, turn in server.window():
+            names = {**{cid: card["name"] for cid, card in server.characters.named_cards().items()}, **given_names(server)}
+            for turn_id, turn in server.history.window(server.character, mouth.max_turns, names, conversation_id=trace['conversation_id']):
                 turn_ids.append(turn_id)
                 history.append(turn)
             # The heard turns of a line's session that outlives it; None: a session of its own.
@@ -1391,7 +1392,7 @@ class CharacterAgentController:
                     cancelled=cancel, is_current=current, resume_run_id=resume_run_id,
                     allow_actions=native, remember=trace.get("remember", True),
                     knowledge=knowledge, offer=offer, memory=memory, harness_tools=native,
-                    conversation_id=trace.get("conversation_id") or server.history.conversations.active,
+                    conversation_id=trace['conversation_id'],
                     on_first_token=first_token,
                     on_tool=on_tool,
                     setup_ms={"context_build_ms": round((time.monotonic() - building) * 1000),

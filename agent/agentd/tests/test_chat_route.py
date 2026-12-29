@@ -26,6 +26,9 @@ class ChatRouteTests(unittest.TestCase):
 
     def test_a_follow_up_with_a_window_or_quote_still_answers_the_unread_request(self):
         s, prepare = self.server, self.c._prepare
+        file = self.root.resolve() / 'timetable.txt'
+        file.write_text('Paris 15:00', encoding='utf-8')
+        scope = self.c.workspace.create_scope(files=[str(file)])['scope_id']
         for attachment in (dict(source='voice', look_window={'window_id': 42}),
                            dict(quote={'text': 'train times', 'app': 'Notes'})):
             with self.subTest(attachment):
@@ -36,13 +39,14 @@ class ChatRouteTests(unittest.TestCase):
                     return prepare(*args, **options)
                 with patch.object(self.c, '_prepare', slow):
                     try:
-                        self.assertEqual(s.say(Message('Find a train'))[0], 202)
+                        self.assertEqual(s.say(Message('Find a train', scope_id=scope))[0], 202)
                         self.assertTrue(entered.wait(HANG))
                         self.assertEqual(s.say(Message('After noon', **attachment))[0], 202)
                     finally:
                         release.set()
                 self.wait_settled()
                 self.assertTrue(self.sessions[-1].calls[-1]['prompt'].endswith('Find a train\nAfter noon'))
+                self.assertEqual(self.sessions[-1].calls[-1]['material'], [str(file)])
                 self.assertEqual(s.window()[-1][1][0]['content'], 'Find a train\nAfter noon')
 
     def test_a_plugin_prompt_that_names_a_command_goes_to_the_model(self):

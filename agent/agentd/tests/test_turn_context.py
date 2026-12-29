@@ -448,9 +448,16 @@ class TurnContextTests(unittest.TestCase):
         self.tap('tap-1')
         self.tap('tap-2')
         self.assertEqual(len(self.sessions), 1)
+        topic = self.server.history.conversations.active
+        self.fixture.source('Summarize the slides')
         self.server.history.conversations.create()
+        self.fixture.source('Private journal entry', ident='journal')
         self.tap('tap-3')
         self.assertEqual([len(session.calls) for session in self.sessions], [2, 1])
+        self.prepare('Report on the slides', source='proactive', conversation_id=topic)
+        history = self.sessions[-1].calls[-1]['history']
+        self.assertEqual([user['content'] for user, _ in history], ['Summarize the slides'])
+        self.assertEqual(self.c._embodied_conversation, topic)
 
     def said(self, user, reply):
         self.server.history.record(turn_id='earlier', source='text', character_id=self.server.character, persona_revision='1',

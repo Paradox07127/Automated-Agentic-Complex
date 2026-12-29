@@ -101,11 +101,13 @@ class TurnsMixin:
                 return 409, {"error": "conversation_not_active"}
             if self.closing:
                 return 503, {"error": "shutting_down"}
+            attachment = said.scope_id
             if said.remember and self._opens_files(chat):
-                scope_id = said.scope_id or self.character_agent.asked_scope()
+                scope_id = attachment or self.character_agent.asked_scope()
                 if not scope_id and plugins.on("personal_agent"):
                     scope_id = self.character_agent.settings.snapshot().get("scope_id")
-            side = said.resume_run_id is None and self.character_agent.working()
+            foreground_id = self.character_agent.working() if said.resume_run_id is None else None
+            side = bool(foreground_id)
             if scope_id:
                 try:
                     self.character_agent.workspace.validate_scope(scope_id)
@@ -129,6 +131,9 @@ class TurnsMixin:
                 else:
                     if said.remember and not said.question:
                         words, shown, took_up = self._with_unread(said)
+                        if took_up and not attachment and self._opens_files(chat):
+                            attachment = self._user_line.trace.get("attachment")
+                            scope_id = attachment or scope_id
                     generation = self._cut("supersede")[1]
                 line = Line(self, secrets.token_hex(6), generation, said.source, said.text, side=side)
                 line.quiet = self.spatial.dancing()
@@ -142,6 +147,10 @@ class TurnsMixin:
                 self._live_lines.discard(line)
                 raise
             trace = line.trace
+            if attachment:
+                trace["attachment"] = attachment
+            if side:
+                trace["foreground_id"] = foreground_id
             body.update(side=side, run_id=line.line_id, runtime=chat["backend"])
             accepted = {"line_id": line.line_id, "conversation_id": line.conversation_id, "source": said.source,
                         "trace_id": trace["trace_id"], "side": side}
@@ -196,9 +205,9 @@ class TurnsMixin:
                 with self._turn_lock:  # a stop comes before the request, or finds it in self._look
                     if not line.is_set():
                         wait, refused = self._ask_look(trace, window, look)
-                    self._look = wait
-        if wait is None:
-            self._look = wait
+                        if self._look is not None and self.capture.result(self._look) == "pending":
+                            self._looks.add(self._look)
+                        self._look = wait
         line.conversation_id = trace["conversation_id"] = self._active_conversation()
         if said.remember:
             # seq: the feed's number when `reply` was last added to
