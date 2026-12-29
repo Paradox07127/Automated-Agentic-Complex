@@ -5,6 +5,7 @@ import email
 import email.policy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
+import itertools
 import json
 from pathlib import Path
 import shutil
@@ -29,8 +30,9 @@ from api.speech import WithToken  # noqa: E402
 from voice.providers.breeze_cpp import BreezeApiEngine, BreezeCppEngine, as_loud  # noqa: E402
 from voice.providers.gsv_cpp_proc import GsvCppStatus  # noqa: E402
 from voice.providers.local_engine import STREAM_S  # noqa: E402
-from voice.providers.local_proc import READY  # noqa: E402
+from voice.providers.local_proc import READY, STOPPED, Supervisor  # noqa: E402
 from voice.tuning import EMPTY_BREEZE, VoiceTuning  # noqa: E402
+from voice.voice_provider import EngineVoice  # noqa: E402
 
 FIXTURE = TESTS.parents[2] / "protocol" / "character-library" / "fixtures" / "voice-model-package"
 TOKEN = "fake-token"
@@ -40,7 +42,8 @@ class BreezeServer:
     """A breeze-server double on a loopback port, its routes under prefix. With a token every route answers 401 without
     it; GET /health answers health; POST /v1/voices registers its clip as voice v<n>; POST /v1/audio/speech answers 404
     for a voice_id it does not know, else streams pcm in HTTP chunks of the sizes in splits,
-    then its last chunk. While hold is set the stream waits after each chunk until go. forget() drops every voice, as a
+    then its last chunk. While hold is set the stream waits after each chunk until go; a registration is answered once
+    register is set. forget() drops every voice, as a
     restart does. requests lists each (method, path, Authorization header); voices each registration's (ref_text,
     clip bytes); speeches each speech request's fields."""
 
@@ -49,7 +52,8 @@ class BreezeServer:
         self.direct = None  # (type, declared length, body) instead of chunks
         self.health = {"status": "ok", "sample_rate": 24000, "loaded": True}
         self.requests, self.voices, self.speeches, self.known = [], [], [], set()
-        self.hold, self.go = threading.Event(), threading.Event()
+        self.hold, self.go, self.register = threading.Event(), threading.Event(), threading.Event()
+        self.register.set()
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -100,6 +104,7 @@ class BreezeServer:
                 if route == "/v1/voices":
                     owner.voices.append((fields["ref_text"], files["ref_audio"]))
                     owner.known.add(f"v{len(owner.voices)}")
+                    owner.register.wait(10)
                     return self.answer(200, {"id": f"v{len(owner.voices)}"})
                 if route != "/v1/audio/speech":
                     return self.answer(404, {"error": "not found"})
@@ -141,6 +146,7 @@ class BreezeServer:
         test.addCleanup(self.httpd.server_close)
         test.addCleanup(self.httpd.shutdown)
         test.addCleanup(self.go.set)
+        test.addCleanup(self.register.set)
 
     def forget(self):
         self.known.clear()
@@ -160,6 +166,19 @@ class Ready:
 
     def wait_for(self, predicate, timeout):
         return self.status() if predicate(self.status()) else None
+
+
+class Starting(Supervisor):
+    """A supervised engine that is ready at url once load is set."""
+
+    def __init__(self, root, url):
+        super().__init__(root, GsvCppStatus(STOPPED, None, None, None, None, None, None), lambda: None)
+        self.url, self.load, self.pids = url, threading.Event(), itertools.count(1)
+
+    def _run(self, procs, ready_at):
+        self.load.wait(10)
+        self._set(server_pid=next(self.pids))
+        self._watch(procs, ready_at, self.url, TOKEN)
 
 
 def wav(path):
@@ -209,6 +228,66 @@ class BreezeEngineTest(unittest.TestCase):
             stream.close()
         self.assertTrue(all(chunk.sample_rate == 24000 for chunk in chunks))
         return b"".join(chunk.pcm for chunk in chunks)
+
+    def starting(self, server):
+        """(EngineVoice, engine) of an engine that is ready once engine.processes.load is set, for a character with three clips."""
+        clips = {None: "平时。", "sad": "难过。", "hurt": "难过。", "happy": "高兴。"}
+
+        def reference(character, package, language, emotion):
+            self.assertEqual((character, package, language), ("voiced", "voiced", "zh"))
+            return self.clip, clips.get(emotion, clips[None]), self.clip
+        engine = BreezeCppEngine(Starting(self.dir / "run", server.url), self.tuning, reference)
+        relay = support.speech_relay(None, 1, engine=lambda _: engine, voice=("voiced", "zh", "voiced"))
+        relay.on_screen = lambda: "voiced"
+        voice = EngineVoice(relay, processes=engine.processes)
+        self.addCleanup(engine._drop)
+        self.addCleanup(voice.close)
+        return voice, engine
+
+    def test_her_clips_are_sent_as_the_engine_starts_but_never_ahead_of_a_line(self):
+        server = BreezeServer(self, TOKEN)
+        voice, engine = self.starting(server)
+        thinking = threading.Event()
+        engine.processes.awaited = thinking.is_set
+        sent = lambda: [text for text, _ in server.voices]  # noqa: E731
+        server.hold.set()
+        voice.wake()
+        line = engine.synthesize_clause(self.request())
+        speaking = threading.Thread(target=lambda: list(line), daemon=True)
+        speaking.start()
+        support.until(self, lambda: engine.processes._streams == 1)
+        engine.processes.load.set()
+        support.until(self, lambda: server.speeches)
+        time.sleep(0.1)
+        self.assertEqual(sent(), ["平时。"], "the line's own")
+        server.hold.clear()
+        server.go.set()
+        speaking.join(5)
+        support.until(self, lambda: len(sent()) == 3)
+        engine.processes.let_go()  # five idle minutes
+        server.voices.clear()
+        thinking.set()
+        voice.wake()
+        support.until(self, lambda: sent(), message="no line was said")
+        time.sleep(0.3)
+        self.assertEqual(sent(), ["平时。"], "a mood's would hold up the line that is on its way")
+        thinking.clear()
+        support.until(self, lambda: len(sent()) == 3)
+        self.assertEqual((sorted(sent()), len(server.speeches)), (["平时。", "难过。", "高兴。"], 1))
+
+    def test_a_second_line_on_its_way_waits_asleep_for_the_clip_being_sent(self):
+        server = BreezeServer(self, TOKEN)
+        voice, engine = self.starting(server)
+        engine.processes.load.set()
+        server.register.clear()
+        voice.wake()
+        support.until(self, lambda: server.voices)
+        with mock.patch.object(engine.processes, "wait_free", wraps=engine.processes.wait_free) as asked:
+            voice.wake()
+            time.sleep(0.2)
+            self.assertLess(asked.call_count, 5)
+            server.register.set()
+            support.until(self, lambda: len(server.voices) == 3)
 
     def test_close_ends_a_blocked_read(self):
         server = BreezeServer(self, TOKEN, splits=[64, 64])

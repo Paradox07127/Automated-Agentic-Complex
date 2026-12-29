@@ -1,12 +1,16 @@
 """The Breeze engines: a breeze-server asked by a multipart POST /v1/audio/speech for each clause or group of clauses in
-the voice of a reference clip that POST /v1/voices registered once per server run. breeze-server drops the connection
-without the last HTTP chunk when generation fails, so a stream that ends without it fails the clause."""
+the voice of a reference clip that POST /v1/voices registered once per server run, ahead of the clause when there was time.
+breeze-server drops the connection without the last HTTP chunk when generation fails, so a stream that ends without it fails
+the clause."""
+from dataclasses import replace
 import http.client
 import io
 import json
+import logging
 import os
 from pathlib import Path
 import secrets
+import threading
 import time
 import wave
 
@@ -16,13 +20,14 @@ from voice.providers.breeze_cpp_proc import _loaded
 from voice.providers.gsv_cpp_proc import GsvCppStatus
 from voice.providers.local_engine import HEALTH_S, REASON_CHARS, LocalEngine, LocalStream, refused
 from voice.providers.local_proc import READY
-from voice.reasons_generated import BAD_STREAM, UNREACHABLE, UNSUPPORTED_NO_REFERENCE
+from voice.reasons_generated import BAD_STREAM, ENGINE_NOT_READY, UNREACHABLE, UNSUPPORTED_NO_REFERENCE
 from voice.speech import auth_headers, connect, endpoint, get, read_capped
 from voice.tuning import BREEZE_INSTRUCTIONS, breeze_clause_cfg
 
 SAMPLE_RATE = 24000  # the stream's PCM is 24 kHz mono s16le
 CONFLICT_S = 1.5  # seconds a request breeze-server answers 409 is sent again
 CONFLICT_POLL = 0.1  # seconds between those
+SPEAKING_POLL = 0.1  # seconds between looks whether a line is still on its way or spoken
 
 
 def speech_fields(tuning, request):
@@ -92,6 +97,8 @@ class BreezeCppEngine(LocalEngine):
         wav path of the clip to be as loud as) of the clip to clone, None without one."""
         super().__init__(processes)
         self.tuning, self.reference = tuning, reference
+        self._preparing = None  # what the last prepare() goes by
+        self._ahead = threading.Lock()  # held by the thread of a prepare(): one registers at a time
         self._voices = {}  # (clip path, its mtime, text, path it is as loud as, that one's mtime) -> the voice id the server gave it
 
     def _forget(self):
@@ -103,6 +110,24 @@ class BreezeCppEngine(LocalEngine):
 
     def synthesize_clause(self, request):
         return _Stream(self, request)
+
+    def prepare(self, speaker, speaking):
+        """Registers, on a thread, the clip of a line without an emotion and, once speaking() is false, those of the emotions.
+        A clause that is under way goes first."""
+        self._preparing = mine = object()
+        threading.Thread(target=self._prepare, args=(speaker, speaking, mine), name="breeze-voices", daemon=True).start()
+
+    def _prepare(self, speaker, speaking, mine):
+        with self._ahead:
+            try:
+                for emotion in (None, *BREEZE_INSTRUCTIONS["zh"]):
+                    while emotion is not None and self._preparing is mine and speaking():
+                        time.sleep(SPEAKING_POLL)
+                    if self._preparing is not mine:
+                        return
+                    list(_Registration(self, replace(speaker(), emotion=emotion)))
+            except EngineError as error:  # the clause spoken in the clip sends it again and tells what fails
+                logging.getLogger(__name__).info("reference clips not sent ahead: %s", error.code)
 
     def voicing(self, request):
         """What besides request decides how its clause sounds: the character's Breeze tuning and her reference clip as
@@ -215,14 +240,19 @@ class _Stream(LocalStream):
         with self.engine._lock:
             self.engine._kept = conn  # taken by this stream's request, so none is there
 
-    def _open(self):
-        request, engine = self.request, self.engine
+    def _found(self):
+        """The engine's reference for the request."""
+        request = self.request
         try:
-            found = engine.reference(request.character, request.package, request.language, request.emotion)
+            found = self.engine.reference(request.character, request.package, request.language, request.emotion)
         except OSError:  # her package could not be read
             found = None
         if found is None:
             raise EngineError(UNSUPPORTED_NO_REFERENCE)
+        return found
+
+    def _open(self):
+        engine, found = self.engine, self._found()
         self._enter_activity()
         status = self._ready()
         if status is None:
@@ -296,6 +326,22 @@ class _Stream(LocalStream):
             if response.status != 409 or time.monotonic() + CONFLICT_POLL > conflicted:
                 raise refused("breeze-server", "POST", path, response.status, reason)
             time.sleep(CONFLICT_POLL)
+
+
+class _Registration(_Stream):
+    """Registers the clip request is spoken in, and speaks nothing."""
+
+    def _open(self):
+        engine, found = self.engine, self._found()
+        while True:
+            status = engine.processes.wait_free()
+            if status.state != READY:
+                raise EngineError(ENGINE_NOT_READY)
+            if engine._serial.acquire(blocking=False):  # else a clause began meanwhile, and wait_free() waits for it
+                break
+        self._serialized = True
+        engine._attach(status)
+        self._voice(endpoint(status.url, status.token), *found)
 
 
 class _ApiStream(_Stream):

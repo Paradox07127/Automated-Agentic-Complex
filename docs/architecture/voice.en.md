@@ -51,7 +51,7 @@ The local gsv.cpp (`gsv_cpp`) runs on the shared base model; its download and ch
 
 ### Reference clips
 
-Breeze clones a voice from a reference clip (24 kHz mono WAV plus the exact words it says). Each clip is registered with `breeze-server` once per process run (`POST /v1/voices`, keyed by path, modification time and text).
+Breeze clones a voice from a reference clip (24 kHz mono WAV plus the exact words it says). Each clip is registered with `breeze-server` once per process run (`POST /v1/voices`, keyed by path, modification time and text). Whenever a line is on its way, the usual clip is registered as soon as the engine is ready, before a clause needs it, and those of the emotions once she has finished and no other line is on its way. No registration begins while a clause is synthesized or waits for the engine.
 
 - The package's: `components.voice.model.languages.<language>.references` of the character package, read only. A clip may carry `default_for`, the providers that take it as their default (see the [character package contract](../../protocol/character-library/README.md)).
 - The user's: `<library>/user/<character>/imports/voice-refs/<user-xxxxxxxx>/` holds `audio.wav` (24 kHz 16-bit mono) and `ref.json` (words, language, duration). `imports/` outlives a package update, and an exported package leaves it out. The page decodes the chosen file (WAV, MP3, M4A, OGG or FLAC) itself and posts its samples, 24 kHz 16-bit mono, as base64. An upload must be 2 to 30 seconds long and have non-empty words; its failure reasons are `too_short`, `too_long` and `no_text`.

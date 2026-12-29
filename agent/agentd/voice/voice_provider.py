@@ -118,6 +118,7 @@ class EngineVoice:
         """A line is coming: a local engine starts, unless its base model is missing."""
         if self.processes is not None and self.voiced():
             self.processes.start()
+            self.speech.engine.prepare(lambda: self.speech.request(""), lambda: self.processes.awaited() or self.speech.busy())
 
     def close(self):
         """Ends the provider for good: what SpeechRelay.close cut, and its processes never start again."""

@@ -47,6 +47,10 @@ class LocalEngine:
         if kept is not None:
             kept.close()
 
+    def prepare(self, speaker, speaking):
+        """Has the server that starts or runs do ahead what the first clause of speaker(), a ClauseRequest, would wait for, and
+        while speaking() is false what later ones would."""
+
     def health(self):
         """(True, None) once the processes are ready; else engine_<their state>. After a request to the ready server
         timed out, engine_unresponsive until its /health answers ready again."""

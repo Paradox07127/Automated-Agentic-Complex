@@ -114,6 +114,12 @@ class Supervisor:
                 return self._status
             return None
 
+    def wait_free(self):
+        """The status once no clause is under way and the processes do not start."""
+        with self._cond:
+            self._cond.wait_for(lambda: not self._streams and self._status.state != STARTING)
+            return self._status
+
     def start(self):
         """A line is coming; returns at once."""
         self.stream(0)
@@ -123,6 +129,7 @@ class Supervisor:
         with self._cond:
             self._streams += change
             self._used = time.monotonic()
+            self._cond.notify_all()
             if change >= 0:
                 self._wanted = True
                 self._follow()

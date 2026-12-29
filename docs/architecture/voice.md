@@ -51,7 +51,7 @@ Breeze 也可以跑在用户自己运行的 Breeze 服务上（官方 Breeze-TTS
 
 ### 参考音
 
-Breeze 按一段参考音（24 kHz 单声道 WAV 加它说的原话）克隆声音，每个进程运行期内每段只向 `breeze-server` 登记一次（`POST /v1/voices`，按路径、修改时间和原文记）。
+Breeze 按一段参考音（24 kHz 单声道 WAV 加它说的原话）克隆声音，每个进程运行期内每段只向 `breeze-server` 登记一次（`POST /v1/voices`，按路径、修改时间和原文记）。每次有话要说时，引擎一就绪就先登记「平时」那段，不等分句用到；各情绪的等这句话说完、没有别的话要说时再登记。有分句在合成或在等引擎时不开始登记。
 
 - 包里的：角色包 `components.voice.model.languages.<语言>.references`，只读。可选 `default_for` 列出把这段当默认的 provider（见[角色包合同](../../protocol/character-library/README.md)）。
 - 用户的：`<角色库>/user/<角色>/imports/voice-refs/<user-xxxxxxxx>/`，里面是 24 kHz 16 bit 单声道的 `audio.wav` 和 `ref.json`（原话、语言、时长）。`imports/` 在包更新后保留，导出角色包时不带。页面自己解码选中的文件（WAV、MP3、M4A、OGG、FLAC），把 24 kHz 单声道 16 bit 采样以 base64 发来。上传要求 2 到 30 秒、原话非空，失败原因 `too_short`、`too_long`、`no_text`。
