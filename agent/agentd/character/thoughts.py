@@ -45,7 +45,7 @@ OBSERVED_CHARS = 1500  # of the observed summary sent; window text can run to 12
 ORDER = ("back", "session", "stuck", "repeat", "thought", "comment")  # of two groups that waited, the first is said first
 GLANCES = ("back", "stuck", "result", "comment")  # she looks at the front window while she words these
 ENDED = {"done": "finished", "error": "hit an error"}
-NO_ANSWER = {None: " (no answer yet)", "ignored": " (no answer)", "dismissed": " (they closed it)", "less": " (they asked for less of this)"}
+FEEDBACK = {"dismissed": " (they closed it)", "less": " (they asked for less of this)"}
 # _prompt fills {user_title} in with user(); left in, the semantic run would fill in the card's Chinese default.
 ASK = ("evidence.observed is the desktop scene right now, the sessions being tracked, your own recent lines and the end of your "
        "chat with {user_title}; "
@@ -476,7 +476,7 @@ class Thoughts:
         observed += f"\nTracked sessions: {listed or 'none'}"
         if recent:
             observed += "\nYour recent lines, newest first; say something new:" \
-                + "".join(f"\n- {text}{NO_ANSWER.get(outcome, '')}" for text, outcome in recent)
+                + "".join(f"\n- {text}{FEEDBACK.get(outcome, '')}" for text, outcome in recent)
         if chat := self.chat():
             masked = lambda text: self.egress.observed(text)[:OBSERVED_CHARS]  # a secret cut in two is not known as one  # noqa: E731
             observed += f"\nThe end of your chat with {self.user()}, oldest first; what it settled is settled:" + "".join(

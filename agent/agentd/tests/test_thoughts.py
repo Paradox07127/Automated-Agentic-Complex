@@ -350,6 +350,14 @@ class ThoughtsTest(unittest.TestCase):
         self.assertEqual(len(self.thoughts()), 11)
         self.assertIn(f"- {chr(0x4e00 + 9) * 9} (they closed it)", self.client.calls[-1]["evidence"]["observed"])
 
+    def test_the_model_hears_its_unanswered_lines_without_being_told_so(self):
+        lines = ["甲" * 9, "乙" * 9]
+        self.client.replies = [json.dumps({**json.loads(REPLY), "thought": line}) for line in lines] + [SILENT]
+        for n in range(3):
+            self.tell(subject=n)
+        self.assertEqual(self.log.recent(2), [(lines[1], None), (lines[0], "ignored")])
+        self.assertIn(f"say something new:\n- {lines[1]}\n- {lines[0]}\n", self.client.calls[-1]["evidence"]["observed"] + "\n")
+
     def test_balanced_says_half_of_what_frequent_says_in_a_day_and_sessions_are_not_counted(self):
         said = {}
         for name in ("balanced", "active"):
