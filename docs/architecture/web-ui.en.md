@@ -291,10 +291,12 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `pages/mmd/`
 
-- Does: the MMD pane of the Operator page: stage preview, timeline, desktop play bar and dance library.
+- Does: the dance page of the Operator page, a player that is dark in either theme: the stage preview at the left (`Page.tsx`), the list beside it (`Shelf.tsx`: the library, favorites, the user's lists and the queue) and the player along the foot (`Deck.tsx`).
+- Ground: `Backdrop.tsx` draws the band of light and the rings. It goes into the `ground` that `pages/character/Page.tsx` gives, under the preview layer; `dark` of `PageHeaderSlot` turns the top bar dark with it. `Wave.tsx` draws the bars on the progress bar by `MmdDetail.lanes.loudness`; around the playhead they move with the music.
+- Playing: the desktop plays the queue (`dances.play`) and the page follows the dance it is at. While it does not play, the previous and next keys and what follows a dance that ends go through the queue in the preview, or through the library while the queue is empty.
 - Entry: no `route.ts`. `pages/character/Page.tsx` mounts `MmdPage`; the URL is `main.html#/character?pane=mmd`.
-- Data: bridge `mmd.list`, `mmd.detail`, `mmd.dropScan`, `mmd.scan`, `mmd.importScan`, `mmd.stopImport`, `mmd.pickMedia`, `mmd.pickStage`, `mmd.setMedia`, `mmd.rename`, `mmd.remove`, `mmd.restore`, `mmd.onBake`, `mmd.pickScanFile`, `mmd.pickScanStage`, `avatar.playAction`, `avatar.stopAction`, `avatar.playPlaylist`, `avatar.stopPlaylist`, `avatar.playlistState`, `avatar.onActionProgress`, `avatar.preview`, `avatar.details`, `character.getPlaylist`, `character.setPlaylist`, `files.pickFile`; `data/roster`.
-- Tests: unit `mmd-page`, `mmd-import`, `character-playlist`, `action-transport`; e2e that open it with `character?pane=mmd`: `light-text`, `overflow-guard`.
+- Data: bridge `mmd.list`, `mmd.detail`, `mmd.dropScan`, `mmd.scan`, `mmd.importScan`, `mmd.stopImport`, `mmd.pickMedia`, `mmd.pickStage`, `mmd.setMedia`, `mmd.rename`, `mmd.remove`, `mmd.restore`, `mmd.onBake`, `mmd.pickScanFile`, `mmd.pickScanStage`, `dances.*`, `avatar.stopAction`, `avatar.controlAction`, `avatar.onActionProgress`, `avatar.preview`; `data/roster`.
+- Tests: unit `mmd-page`, `mmd-import`, `action-transport`; e2e that open it with `character?pane=mmd`: `light-text`, `overflow-guard`, `small-window`, `keyboard`.
 
 ### `pages/onboarding/` (First-Time Setup)
 

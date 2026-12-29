@@ -1,0 +1,469 @@
+/* The player along the page's foot: the bar with the music's bars on its top edge, under it the dance and how it plays, the keys, and the desktop. */
+.deck {
+  /* The level's and the speed's sliders stand over the bar. */
+  --volume-gap: 12px;
+  /* The room of the music's bars, over the line. */
+  --wave: 26px;
+
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ef-sp-20);
+  height: var(--foot);
+  padding: calc(var(--wave) + var(--ef-sp-4)) 29px 0 41px;
+  background: linear-gradient(transparent var(--wave), color-mix(in srgb, var(--ef-popup-text) 62%, transparent) 0);
+  color: var(--ef-hud-ink);
+}
+
+/* The bar over the whole width: a 2 px line, the music's bars standing on it; all of it takes the pointer. */
+.track {
+  --f: 0;
+
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 2;
+  height: calc(var(--wave) + 8px);
+  outline: none;
+  background: linear-gradient(90deg, var(--ef-accent) calc(var(--f) * 100%), var(--ef-k-w35) 0) 0 var(--wave) / 100% 2px no-repeat;
+  touch-action: none;
+}
+
+.track[data-seek] {
+  cursor: pointer;
+}
+
+.wave {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: var(--wave);
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.head {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: clamp(0px, calc(var(--f) * 100% - 2px), calc(100% - 4px));
+  width: 4px;
+  border-radius: var(--ef-r-g3);
+  background: var(--ef-hud-ink);
+}
+
+.track:not([data-seek]) .head {
+  background: var(--ef-ink-s2);
+}
+
+.track:focus-visible .head {
+  box-shadow: 0 0 0 2px var(--ef-focus);
+}
+
+/* The shots of the dance's own camera. */
+.cuts i {
+  position: absolute;
+  top: calc(var(--wave) + 3px);
+  width: 1.5px;
+  height: 5px;
+  background: var(--ef-k-w40);
+}
+
+/* The part that repeats, and at each end a line with its letter to drag. */
+.part {
+  position: absolute;
+  top: 0;
+  height: calc(var(--wave) + 2px);
+  background: color-mix(in srgb, var(--ef-accent) 34%, transparent);
+  pointer-events: none;
+}
+
+.handle {
+  position: absolute;
+  z-index: 1;
+  top: -8px;
+  bottom: 6px;
+  left: calc(var(--f) * 100%);
+  width: 16px;
+  border-radius: var(--ef-r-g4) var(--ef-r-g4) 0;
+  color: var(--ef-on-accent);
+  background: var(--ef-accent);
+  font: var(--ef-fw-bold) var(--ef-fs-micro) / 16px var(--ef-font-num);
+  text-align: center;
+  cursor: ew-resize;
+}
+
+.handle[data-end='a'] {
+  translate: -100% 0;
+}
+
+.handle[data-end='b'] {
+  border-radius: var(--ef-r-g4) var(--ef-r-g4) var(--ef-r-g4) 0;
+}
+
+.about {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.line {
+  display: flex;
+  gap: var(--ef-sp-13);
+  align-items: baseline;
+  max-width: 100%;
+}
+
+.clock {
+  flex: none;
+  color: var(--ef-k-w82);
+  font: var(--ef-fw-regular) var(--ef-fs-text) / 24px var(--ef-font-num);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.name {
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: var(--ef-fw-semibold) var(--ef-fs-22) / 30px var(--ef-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+}
+
+.modes {
+  display: flex;
+  gap: var(--ef-sp-8);
+  align-items: center;
+  margin-top: var(--ef-sp-5);
+}
+
+.chip,
+.level {
+  display: inline-flex;
+  gap: var(--ef-sp-7);
+  align-items: center;
+  height: 30px;
+  padding: 0 var(--ef-sp-13);
+  border: 0;
+  border-radius: var(--ef-r-cap);
+  background: var(--ef-k-w10);
+  color: inherit;
+  font: var(--ef-fw-regular) var(--ef-fs-text) / 1 var(--ef-font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.chip:hover {
+  background: var(--ef-k-w20);
+}
+
+.chip[aria-expanded='true'] {
+  background: var(--ef-btn-light);
+  color: var(--ef-on-accent);
+}
+
+/* The loop's mark lies in its key's left end. */
+.loop {
+  position: relative;
+  display: inline-flex;
+}
+
+.loop .chip {
+  padding-left: 34px;
+}
+
+.loop [data-icon] {
+  display: none;
+}
+
+.glyph {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  left: 13px;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+  pointer-events: none;
+}
+
+.loop:has([aria-expanded='true']) .glyph {
+  color: var(--ef-on-accent);
+}
+
+.level [data-stub='Slider'] {
+  --track-w: 84px;
+  --knob-w: 12px;
+  --knob-h: 12px;
+  --knob-r: 50%;
+}
+
+.level [data-stub='Slider'] > :not(:first-child) {
+  display: none;
+}
+
+.levelKey {
+  display: none;
+}
+
+.levelKey button[data-size]:not([aria-expanded='true']) {
+  --plate: var(--ef-k-w10);
+}
+
+.levelKey button[data-size] {
+  width: 42px;
+  height: 30px;
+}
+
+.keys {
+  display: flex;
+  gap: var(--ef-sp-8);
+  align-items: center;
+}
+
+.key {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ef-k-w10);
+  color: inherit;
+}
+
+.key[data-small] {
+  width: 36px;
+  height: 36px;
+  background: none;
+}
+
+.key:hover:not(:disabled) {
+  background: var(--ef-k-w22);
+}
+
+:is(.key, .ab):disabled {
+  opacity: 0.4;
+}
+
+.go > button {
+  width: 52px;
+  height: 52px;
+  background: var(--ef-btn-light);
+  color: var(--ef-on-accent);
+}
+
+.go > button:hover:not(:disabled) {
+  background: var(--ef-hud-ink);
+}
+
+.go svg {
+  width: 26px;
+  height: 26px;
+}
+
+.go i {
+  scale: 1.5;
+}
+
+/* The key that marks the part: A lights once it has a start, B with its end. */
+.ab {
+  height: 36px;
+  padding: 0 var(--ef-sp-8);
+  border: 0;
+  border-radius: var(--ef-r-cap);
+  background: none;
+  color: inherit;
+  font: var(--ef-fw-medium) var(--ef-fs-title-2) / 1 var(--ef-font-num);
+}
+
+.ab:hover:not(:disabled) {
+  background: var(--ef-k-w22);
+}
+
+.ab[data-set] span:first-child,
+.ab[data-set='ab'] span {
+  color: var(--ef-accent);
+}
+
+.desk {
+  display: flex;
+  gap: var(--ef-sp-16);
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+/* The two places one over the other. */
+.place [role='radiogroup'] {
+  grid-auto-flow: row;
+  grid-auto-rows: 26px;
+  height: auto;
+  padding: var(--ef-sp-3);
+  border-radius: var(--ef-r-cap);
+  border-radius: 18px;
+  background: var(--ef-k-w10);
+  box-shadow: none;
+}
+
+.place [role='radio'] {
+  font-size: var(--ef-fs-text);
+}
+
+.place [role='radio']::before {
+  animation: none;
+}
+
+.desk > [data-stub='Btn'] {
+  justify-content: center;
+  min-width: 236px;
+  height: 48px;
+  border-radius: var(--ef-r-cap);
+  box-shadow:
+    0 0 0 3px var(--ef-base),
+    0 0 0 4.5px var(--ring);
+  font: var(--ef-fw-semibold) var(--ef-fs-20) / 1 var(--ef-font-sans);
+}
+
+.desk > [data-variant='primary'] {
+  --ring: color-mix(in srgb, var(--ef-accent) 55%, transparent);
+}
+
+.desk > [data-variant='secondary'] {
+  --ring: var(--ef-k-w40);
+}
+
+/* The list has less room beside the stage: smaller words, the level behind its key. */
+@container op (max-width: 1400px) {
+  .level {
+    display: none;
+  }
+
+  .levelKey {
+    display: inline-flex;
+  }
+
+  .name {
+    font-size: var(--ef-fs-20);
+  }
+
+  .desk > [data-stub='Btn'] {
+    min-width: 168px;
+    height: 46px;
+    font-size: var(--ef-fs-17);
+  }
+}
+
+@container op (max-width: 1100px) or (max-height: 640px) {
+  .deck {
+    --wave: 20px;
+
+    gap: var(--ef-sp-12);
+    padding: calc(var(--wave) + var(--ef-sp-4)) var(--ef-sp-14) 0 var(--ef-sp-20);
+  }
+
+  .line {
+    gap: var(--ef-sp-8);
+  }
+
+  .clock {
+    font-size: var(--ef-fs-body);
+  }
+
+  .name {
+    font-size: var(--ef-fs-title-1);
+    line-height: 24px;
+  }
+
+  .modes {
+    gap: var(--ef-sp-5);
+    margin-top: var(--ef-sp-4);
+  }
+
+  .levelKey button[data-size] {
+    height: 28px;
+  }
+
+  .chip {
+    height: 28px;
+    padding: 0 var(--ef-sp-10);
+    font-size: var(--ef-fs-body);
+  }
+
+  .loop .chip {
+    padding-left: 29px;
+  }
+
+  .glyph {
+    top: 7px;
+    left: 10px;
+  }
+
+  .keys {
+    gap: 0;
+  }
+
+  .key {
+    width: 36px;
+    height: 36px;
+  }
+
+  .key[data-small] {
+    width: 28px;
+  }
+
+  .go > button {
+    width: 44px;
+    height: 44px;
+    margin: 0 var(--ef-sp-2);
+  }
+
+  .ab {
+    padding: 0 var(--ef-sp-6);
+    font-size: var(--ef-fs-body);
+  }
+
+  .desk {
+    gap: var(--ef-sp-8);
+  }
+
+  .place [role='radiogroup'] {
+    grid-auto-rows: 24px;
+    padding: var(--ef-sp-2);
+  }
+
+  .place [role='radio'] {
+    padding-inline: var(--ef-sp-8);
+    font-size: var(--ef-fs-caption);
+  }
+
+  .desk > [data-stub='Btn'] {
+    min-width: 0;
+    height: 40px;
+    padding-inline: var(--ef-sp-14);
+    font-size: var(--ef-fs-title-2);
+  }
+}

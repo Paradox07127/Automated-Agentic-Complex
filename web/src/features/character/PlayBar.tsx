@@ -14,8 +14,6 @@ interface PlayBarProps {
   onModes?: ((m: PlayModes) => void) | undefined;
   /** The repeat cannot change either; it follows `off` when absent. */
   modesOff?: boolean;
-  /** It plays a list, which can also repeat as a whole. */
-  list?: boolean;
   label: string;
   stopLabel?: string;
   playing: boolean;
@@ -28,8 +26,8 @@ interface PlayBarProps {
 }
 
 /** Speed, repeat and the one key that plays on the desktop and stops it; the caller's bar lays them out. */
-export function PlayBar({ modes, onModes, list, label, stopLabel, playing, off, modesOff = off != null || playing, variant = 'ghost', size = 'deck', onPlay, onStop }: PlayBarProps) {
-  const { t } = useTranslation(['character', 'mmd', 'common']);
+export function PlayBar({ modes, onModes, label, stopLabel, playing, off, modesOff = off != null || playing, variant = 'ghost', size = 'deck', onPlay, onStop }: PlayBarProps) {
+  const { t } = useTranslation(['character', 'common']);
   const seg = size === 'sm' ? 'sm' : 'md';
   return (
     <>
@@ -41,21 +39,12 @@ export function PlayBar({ modes, onModes, list, label, stopLabel, playing, off, 
           <GameSeg
             size={seg}
             label={t('character:commit.mode')}
-            width={list ? 'auto' : 96}
+            width={96}
             value={modes.loop}
-            options={
-              list
-                ? [
-                    { value: 'off', label: t('mmd:setlist.noLoop') },
-                    { value: 'one', label: t('mmd:setlist.one') },
-                    { value: 'all', label: t('mmd:setlist.all') },
-                    { value: 'shuffle', label: t('mmd:setlist.shuffle') },
-                  ]
-                : [
-                    { value: 'off', label: t('character:commit.once') },
-                    { value: 'one', label: t('character:commit.loop') },
-                  ]
-            }
+            options={[
+              { value: 'off', label: t('character:commit.once') },
+              { value: 'one', label: t('character:commit.loop') },
+            ]}
             disabled={modesOff}
             onChange={(v) => onModes({ ...modes, loop: v as PlayModes['loop'] })}
           />

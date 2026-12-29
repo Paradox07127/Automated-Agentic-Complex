@@ -14,22 +14,22 @@ const SAVE_MS = 400;
 interface Placed { bgm: { offsetS: number } | null; vocal: { offsetS: number; volume: number } | null; lyrics: { offsetS: number; shown: boolean } | null }
 
 export interface DanceSound {
-  /** Null without a dance. */
-  value: Placed | null;
-  set: (to: Placed) => void;
+  of: (entry: MmdEntry) => Placed;
+  set: (entry: MmdEntry, to: Placed) => void;
   /** Ends once every change so far is saved: a play begun after it has the music where it was heard. */
   saved: () => Promise<unknown>;
 }
 
-const placedOf = (entry: MmdEntry | undefined): Placed | null =>
-  entry ? { bgm: entry.bgm && { offsetS: entry.bgm.offsetS ?? 0 }, vocal: entry.vocal && { offsetS: entry.vocal.offsetS ?? 0, volume: entry.vocal.volume },
-    lyrics: entry.lyrics && { offsetS: entry.lyrics.offsetS ?? 0, shown: entry.lyrics.shown } } : null;
+const placedOf = (entry: MmdEntry): Placed => ({
+  bgm: entry.bgm && { offsetS: entry.bgm.offsetS ?? 0 }, vocal: entry.vocal && { offsetS: entry.vocal.offsetS ?? 0, volume: entry.vocal.volume },
+  lyrics: entry.lyrics && { offsetS: entry.lyrics.offsetS ?? 0, shown: entry.lyrics.shown },
+});
 
-/** Where the music, the vocal and the lyrics of `entry` are. What plays has them mixed: music alone moves at once in it (`shift`), beside a vocal it is mixed
- *  again and `onSaved` told to `replay`. */
-export function useSound(entry: MmdEntry | undefined, shift: (c: PlayControl) => void, onSaved: (replay: boolean) => Promise<unknown>): DanceSound {
-  const id = entry?.id;
-  const [own, setOwn] = useState<{ id: string; at: Placed } | null>(null);
+/** Where the music, the vocal and the lyrics of each dance are. The one that plays, `id`, has them mixed: music alone moves at once in it (`shift`), beside a
+ *  vocal it is mixed again and `onSaved` told to `replay`. */
+export function useSound(id: string | undefined, shift: (c: PlayControl) => void, onSaved: (replay: boolean) => Promise<unknown>): DanceSound {
+  /** What the user gave each dance, until the library has it. */
+  const [own, setOwn] = useState<Record<string, Placed>>({});
   const pending = useRef<{ id: string; at: Placed; mixed: boolean; timer: ReturnType<typeof setTimeout> } | null>(null);
   const saves = useRef<Promise<unknown>>(Promise.resolve());
   const shown = useRef(id);
@@ -41,25 +41,25 @@ export function useSound(entry: MmdEntry | undefined, shift: (c: PlayControl) =>
     clearTimeout(p.timer);
     const { bgm, vocal, lyrics } = p.at;
     const failed = (reason: string) => toast(i18next.t('mmd:inspector.offsetFailed', { reason }), { severity: 'danger' });
-    const mine: Promise<unknown> = (saves.current = saves.current
+    saves.current = saves.current
       .then(() => getBridge().mmd.setMedia(p.id, { ...(bgm && { bgm }), ...(vocal && { vocal }), ...(lyrics && { lyrics }) }))
       .then((r) => r.ok || failed(motionImportReason(r.reason, r.detail)), (e: unknown) => failed(shellReason(e)))
       .then(() => onSaved(p.mixed && shown.current === p.id))
-      .then(() => pending.current === null && saves.current === mine && setOwn(null)));
-    return mine;
+      .then(() => setOwn(({ [p.id]: at, ...rest }) => (at === undefined || at === p.at ? rest : { ...rest, [p.id]: at })));
+    return saves.current;
   };
   // Another dance, or leaving the page.
   useEffect(() => () => void save(), [id]);
-  const value = own !== null && own.id === id ? own.at : placedOf(entry);
+  const of = (entry: MmdEntry) => own[entry.id] ?? placedOf(entry);
   return {
-    value,
-    set: (at) => {
-      if (id === undefined || value === null) return;
-      const heard = at.bgm !== value.bgm || at.vocal !== value.vocal;
-      if (heard && at.bgm && value.bgm && at.vocal === null) shift({ op: 'shift', by: at.bgm.offsetS - value.bgm.offsetS });
-      setOwn({ id, at });
+    of,
+    set: (entry, at) => {
+      const value = of(entry), heard = at.bgm !== value.bgm || at.vocal !== value.vocal;
+      if (pending.current && pending.current.id !== entry.id) void save();
+      if (heard && entry.id === id && at.bgm && value.bgm && at.vocal === null) shift({ op: 'shift', by: at.bgm.offsetS - value.bgm.offsetS });
+      setOwn((all) => ({ ...all, [entry.id]: at }));
       if (pending.current) clearTimeout(pending.current.timer);
-      pending.current = { id, at, mixed: (heard && at.vocal !== null) || pending.current?.mixed === true, timer: setTimeout(save, SAVE_MS) };
+      pending.current = { id: entry.id, at, mixed: (heard && at.vocal !== null) || pending.current?.mixed === true, timer: setTimeout(save, SAVE_MS) };
     },
     saved: save,
   };

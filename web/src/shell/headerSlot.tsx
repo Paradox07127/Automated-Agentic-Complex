@@ -31,12 +31,15 @@ export interface PageTop {
   /** `'none'`: the page has no level above it and 主页 is not one either: no back key, and Esc stays. */
   up: UpLevel | 'none' | null;
   title: readonly string[] | null;
+  /** The ground under the top is dark in either theme. */
+  dark: boolean;
 }
 
 const ups: (UpLevel | 'none')[] = [];
 const titles: (readonly string[])[] = [];
-export const usePageTop = create<PageTop>(() => ({ up: null, title: null }));
-const publish = () => usePageTop.setState({ up: ups.at(-1) ?? null, title: titles.at(-1) ?? null });
+const darks: true[] = [];
+export const usePageTop = create<PageTop>(() => ({ up: null, title: null, dark: false }));
+const publish = () => usePageTop.setState({ up: ups.at(-1) ?? null, title: titles.at(-1) ?? null, dark: darks.length > 0 });
 
 function enter<T>(list: T[], item: T) {
   list.push(item);
@@ -58,6 +61,8 @@ export interface PageHeaderSlotProps {
   up?: UpLevel | 'none';
   /** The title's levels, first to last, in place of the page's name. */
   title?: readonly string[];
+  /** The page's ground under the top is dark in either theme. */
+  dark?: boolean;
 }
 
 /** Outside the shell (unit tests) a slot renders in place. */
@@ -70,7 +75,7 @@ export function Slot({ name, children }: { name: 'tabs' | 'right' | 'action' | '
 }
 
 /** Lets a page fill the shell's PageHeader. */
-export function PageHeaderSlot({ tabs, right, action, up, title }: PageHeaderSlotProps) {
+export function PageHeaderSlot({ tabs, right, action, up, title, dark }: PageHeaderSlotProps) {
   const inShell = useContext(HeaderSlotContext) !== null;
   // A page passes a new closure on each render: the entry keeps its name and calls the latest one.
   const level = up === 'none' ? undefined : up;
@@ -86,6 +91,7 @@ export function PageHeaderSlot({ tabs, right, action, up, title }: PageHeaderSlo
     if (!inShell || titleKey == null) return;
     return enter(titles, JSON.parse(titleKey) as string[]);
   }, [inShell, titleKey]);
+  useLayoutEffect(() => (inShell && dark ? enter(darks, true) : undefined), [inShell, dark]);
   return (
     <>
       <Slot name="tabs">{tabs}</Slot>

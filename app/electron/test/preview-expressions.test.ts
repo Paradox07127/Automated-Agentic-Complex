@@ -82,17 +82,17 @@ test('avatar.preview.playGenerated plays the files agentd holds of the clip', as
   }
 });
 
-test('the dance page has her without her own room, before a dance is picked as well', async () => {
+test('the dance page has her without her own room, before a dance is picked as well, and a dance repeats when asked to', async () => {
   const sent: Record<string, unknown>[] = [];
   const session = new PreviewSession<string>({ transport: { start() {}, stop() {}, send: (m: Record<string, unknown>) => sent.push(m) > 0 }, presenter: { active: true, clear() {}, present() {} }, log() {} });
   const view = new FakeView();
   view.load = async (s) => { await session.load(s); return true; };
   const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), modSettings: () => ({}), look: () => ({}), library: async () => library, dance: () => '/cache' });
   for (const [action, stage] of [[null, false], [null, true], ['mmd_a', true]] as const) {
-    void c.show(rect, action, false, 0, stage).catch(() => {});
+    void c.show(rect, action, true, 0, stage).catch(() => {});
     await settle();
   }
-  assert.deepEqual(sent.filter((m) => m.op === 'load').map((m) => [m.dance, m.scene_stage]), [[undefined, 'charinfo'], [undefined, undefined], ['/cache', undefined]]);
+  assert.deepEqual(sent.filter((m) => m.op === 'load').map((m) => [m.dance, m.scene_stage, m.loop]), [[undefined, 'charinfo', undefined], [undefined, undefined, undefined], ['/cache', undefined, true]]);
   session.disconnect();
 });
 

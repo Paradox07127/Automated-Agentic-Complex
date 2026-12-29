@@ -1,0 +1,95 @@
+/* The dance page's ground, over the whole window: near black, a grey light from the lower left. */
+.ground {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(90% 80% at 0 100%, var(--ef-rule), transparent 70%),
+    linear-gradient(var(--ef-base), var(--ef-raised));
+}
+
+/* Where the page's own box lies: under the shell's top and the bars it may have. */
+.scene {
+  position: absolute;
+  inset: calc(var(--shell-top-h, 0px) + var(--bars-h, 0px)) 0 0;
+  height: auto;
+  overflow: visible;
+}
+
+.stage {
+  position: absolute;
+  inset: calc(-1 * var(--shell-top-h, 0px)) var(--beside) var(--foot) 0;
+}
+
+.stage > * {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+/* Four rings about one point of the stage, each turned its own way. */
+.ring {
+  position: absolute;
+  top: 40%;
+  left: 21%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, transparent calc(100% - 2px), var(--ef-g-ring-1) calc(100% - 1px), transparent);
+  opacity: 0.5;
+  transform: translate(-50%, -50%) rotate(-164deg);
+}
+
+.ring[data-i='1'] {
+  transform: translate(-50%, -50%) rotate(-253deg);
+}
+
+.ring[data-i='2'] {
+  transform: translate(-50%, -50%) rotate(60deg);
+}
+
+.ring[data-i='3'] {
+  transform: translate(-50%, -50%) rotate(40deg);
+}
+
+:global(html[data-kit]) .ring {
+  background: url('/game-ui/dance/rings.webp') 0 0 / 100% 100% no-repeat;
+  opacity: 0.11;
+}
+
+/* A flat band of light behind her, gone before the list. */
+.beam {
+  left: -24px;
+  width: 108%;
+  height: min(300px, 46%);
+  background: var(--ef-btn-light);
+  opacity: 0.86;
+  mask: linear-gradient(90deg, #000 30%, transparent 92%);
+}
+
+:global(html[data-kit]) .beam {
+  mask: url('/game-ui/dance/beam.webp') 0 0 / 100% 100% no-repeat;
+}
+
+:global(html[data-kit]) .halo {
+  left: 18%;
+  width: 86%;
+  height: min(470px, 72%);
+  background: url('/game-ui/dance/halo.webp') 0 0 / 100% 100% no-repeat;
+  filter: grayscale(1) brightness(0.75);
+}
+
+:global(html[data-kit]) .dust {
+  left: 20%;
+  width: 130%;
+  height: min(400px, 61%);
+  background: url('/game-ui/dance/dust.webp') 0 0 / 100% 100% no-repeat;
+  opacity: 0.13;
+}
+
+:global(html[data-kit]) .arrow {
+  height: 108px;
+  background: url('/game-ui/dance/chevron-1.webp') 0 0 / 100% 100% no-repeat;
+}
+
+:global(html[data-kit]) .arrow[data-wide] {
+  background-image: url('/game-ui/dance/chevron-2.webp');
+}

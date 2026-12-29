@@ -1,6 +1,6 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
-import { IconBtn, Slider } from '../../ui';
+import { IconBtn, Slider, type SliderProps } from '../../ui';
 import { useAway } from '../../ui/popup';
 import styles from './Volume.module.css';
 
@@ -9,10 +9,10 @@ const ROOM = 180;
 /** The slider stays this long once the pointer left it and its key. */
 const LEAVE_MS = 600;
 
-/** The music's level: the key opens an upright slider over it, under it where the page has no room above. `onChange` runs one save
- *  at a time; the last value wins. */
-export function Volume({ value, onChange, onOpen }: { value: number; onChange: (v: number) => Promise<unknown>; onOpen?: (open: boolean) => void }) {
-  const { t } = useTranslation('features');
+export interface Level { value: number; onChange: (v: number) => Promise<unknown> }
+
+/** The level as the user moves it: `onChange` runs one save at a time; the last value wins. */
+export function useLevel({ value, onChange }: Level) {
   // What the user has set and is not saved yet.
   const [own, setOwn] = useState<number | null>(null);
   const wanted = useRef<number | null>(null);
@@ -31,7 +31,30 @@ export function Volume({ value, onChange, onOpen }: { value: number; onChange: (
     saving.current = false;
     setOwn(null);
   };
+  return { shown, set };
+}
 
+/** The music's level behind its key. */
+export function Volume({ onOpen, ...level }: Level & { onOpen?: (open: boolean) => void }) {
+  const { t } = useTranslation('features');
+  const { shown, set } = useLevel(level);
+  const off = shown === 0;
+  return (
+    <SliderKey onOpen={onOpen} slider={{ label: t('character.transport.volume'), min: 0, max: 100, unit: '%', value: Math.round(shown * 100), onChange: (v) => void set(v / 100) }}>
+      {(key) => <IconBtn {...key} size="sm" icon={off ? 'muted' : 'sound'} label={t(off ? 'character.transport.muted' : 'character.transport.volume')} />}
+    </SliderKey>
+  );
+}
+
+interface SliderKeyProps {
+  slider: Omit<SliderProps, 'vertical'>;
+  onOpen?: ((open: boolean) => void) | undefined;
+  /** The key itself. */
+  children: (key: { ref: Ref<HTMLButtonElement>; expanded: boolean; 'aria-controls'?: string; onClick: () => void }) => ReactNode;
+}
+
+/** A key that opens an upright slider over it, under it where the page has no room above. */
+export function SliderKey({ slider, onOpen, children }: SliderKeyProps) {
   const [side, setSide] = useState<'above' | 'below' | null>(null);
   const open = side !== null;
   const root = useRef<HTMLSpanElement>(null);
@@ -64,7 +87,6 @@ export function Volume({ value, onChange, onOpen }: { value: number; onChange: (
     onOpen?.(open);
   }, [open]);
   useEffect(() => stay, []);
-  const off = shown === 0;
   return (
     <span
       ref={root}
@@ -72,11 +94,10 @@ export function Volume({ value, onChange, onOpen }: { value: number; onChange: (
       onPointerEnter={stay}
       onPointerLeave={(e) => open && (e.buttons === 0 ? leave() : leaveAfterDrag())}
     >
-      <IconBtn ref={key} size="sm" icon={off ? 'muted' : 'sound'} expanded={open} aria-controls={open ? id : undefined} label={t(off ? 'character.transport.muted' : 'character.transport.volume')}
-        onClick={() => (open ? close() : setSide(key.current!.getBoundingClientRect().top < ROOM ? 'below' : 'above'))} />
+      {children({ ref: key, expanded: open, ...(open && { 'aria-controls': id }), onClick: () => (open ? close() : setSide(key.current!.getBoundingClientRect().top < ROOM ? 'below' : 'above')) })}
       {side && (
         <span ref={pop} id={id} className={styles.pop} data-side={side} data-region="" data-theme="dark">
-          <Slider vertical label={t('character.transport.volume')} min={0} max={100} unit="%" value={Math.round(shown * 100)} onChange={(v) => void set(v / 100)} />
+          <Slider vertical {...slider} />
         </span>
       )}
     </span>

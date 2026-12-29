@@ -149,7 +149,7 @@ export class PreviewController {
     const expression = this.expression?.character === id ? this.expression.id : null;
     return this.options.view.load({ package: library.package, overlay: library.overlay, character: library.character, clip, expression,
       appearance: avatar.appearance, request: revision, modSettings: Object.keys(mods).length > 0 ? mods : null,
-      loop: loop && clip !== null, stage, look: this.options.look(),
+      loop: loop && (clip !== null || folder !== null), stage, look: this.options.look(),
       ...(avatar.hiddenLayers?.length ? { hiddenLayers: avatar.hiddenLayers } : {}),
       ...(folder !== null ? { dance: { id: action!, folder } } : {}),
       ...(generated ? { generated } : {}) });

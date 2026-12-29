@@ -1,47 +1,47 @@
-/* 角色 › MMD over the stage ground (Ground tone="stage"): the stage, the timeline and the play bar left, the panel (Panel.module.css) and the rail right. */
+/* 角色 › 舞蹈, dark in either theme: the stage left, the list beside it, the rail right, the player along the foot (Deck.module.css); the ground under
+   the preview is Backdrop.tsx, laid out by the same sizes. */
+.sized {
+  --list: clamp(min(420px, 52cqw), 44cqw, 760px);
+  --foot: 0px;
+}
+
+/* From the stage's right edge to the page's. */
+.sized > * {
+  --beside: calc(var(--rail) + var(--gap) * 2 + var(--list));
+}
+
+.sized[data-foot] {
+  --foot: 114px;
+}
+
 .page {
-  --edge: 31px;
+  --page-ground: var(--ef-base);
+
+  color: var(--ef-text-1);
 }
 
-/* As wide as the room left of the panel: the stage (.cr-mst, 372 high), the timeline 10 under it and the play bar 38 under that. */
-.left {
-  position: absolute;
-  top: 14px;
-  right: calc(var(--rail) + var(--gap) * 2 + var(--panel-room));
-  bottom: 14px;
-  left: var(--edge);
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  gap: var(--ef-sp-10);
-  min-width: 0;
-}
-
-/* What stands behind her fills the window: the page's own ground covers it under the header, the panel and the rail, whose words would not read on it. */
+/* What stands behind her fills the window: the page's own ground covers it under the header, the list, the rail and the player, whose words would not
+   read on it. */
 .top {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: var(--ef-k-gs);
+  background: var(--ef-base);
 }
 
 .frame {
   position: absolute;
-  inset: 0 calc(var(--rail) + var(--gap) + min(var(--gap), var(--panel-room)) + var(--panel-room)) 0 0;
-  box-shadow: 0 0 0 100vmax var(--ef-k-gs);
+  inset: 0 var(--beside) var(--foot) 0;
+  background: linear-gradient(270deg, var(--page-ground), transparent 72px);
+  box-shadow: 0 0 0 100vmax var(--page-ground);
   pointer-events: none;
-}
-
-.frame + .left .src {
-  border-radius: 999px;
-  background: var(--ef-k-gs);
 }
 
 /* The stage: the shell draws the live preview in this rect, so nothing here is a control while she is drawn. */
 .stage {
-  position: relative;
-  flex: 0 1 372px;
-  min-height: 120px;
+  position: absolute;
+  inset: 0 var(--beside) var(--foot) 0;
+  z-index: 1;
   overflow: hidden;
 }
 
@@ -68,7 +68,7 @@
 /* At the foot of the picture, clear of the key in its corner. */
 .lyrics {
   position: absolute;
-  inset: auto 56px 14px;
+  inset: auto 56px 18px;
   font-size: 18px;
   pointer-events: none;
 }
@@ -76,180 +76,95 @@
 .reset {
   position: absolute;
   right: 12px;
-  bottom: 12px;
+  bottom: 18px;
   display: flex;
 }
 
-/* The desktop plays the selected dance: the preview has stopped. */
+/* The desktop plays the dance: the preview has stopped. */
 .desk {
   position: absolute;
   top: 50%;
   left: 50%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 18px 28px;
-  background: color-mix(in srgb, var(--ef-hud-row-head) 86%, transparent);
-  color: var(--ef-text-1);
+  padding: var(--ef-sp-14) var(--ef-sp-26);
+  border-radius: var(--ef-r-cap);
+  background: color-mix(in srgb, var(--ef-canvas) 88%, transparent);
   transform: translate(-50%, -50%);
-  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
 }
 
 .desk b {
-  font: 700 16px / 1.2 var(--ef-font-sans);
+  font: var(--ef-fw-medium) var(--ef-fs-16) / 1.2 var(--ef-font-sans);
+  white-space: nowrap;
 }
 
-/* Whose play the stage shows: a grey tag at the top left. */
-.src {
-  position: absolute;
-  top: 10px;
-  left: 12px;
-}
-
-/* Why there is no preview: under the source tag. */
+/* Why there is no preview. */
 .tag {
   position: absolute;
-  top: 36px;
-  left: 0;
+  top: var(--ef-sp-14);
+  left: var(--ef-sp-24);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 10px;
-  max-width: 100%;
-  padding: 5px 16px 5px 12px;
-  background: color-mix(in srgb, var(--ef-hud-row-head) 80%, transparent);
-  color: var(--ef-text-1);
+  max-width: calc(100% - 2 * var(--ef-sp-24));
+  padding: var(--ef-sp-6) var(--ef-sp-16);
+  border-radius: var(--ef-r-15);
+  background: color-mix(in srgb, var(--ef-canvas) 80%, transparent);
   font-size: var(--ef-fs-caption);
   backdrop-filter: blur(6px);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
 }
 
 .tag[data-at='switch'] {
-  top: 70px;
+  top: 54px;
 }
 
-/* The timeline under the stage (Timeline.module.css draws it). */
-.tlAt {
-  flex: none;
-}
-
-/* The library in the panel. */
-.lib {
+/* The library, 收藏, the lists and the queue (Shelf.tsx), over the player. */
+.list {
+  position: absolute;
+  top: var(--ef-sp-20);
+  right: calc(var(--rail) + var(--gap));
+  bottom: calc(var(--foot) + var(--ef-sp-24));
+  z-index: 2;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-  color: var(--ef-text-1);
-}
-
-.find {
-  display: flex;
-  align-items: center;
-  gap: var(--ef-sp-8);
-  min-width: 0;
-}
-
-.find > [data-stub='SearchField'] {
-  flex: 1;
-  width: auto;
-}
-
-/* The panel cuts what leaves it: room for the key's rim. */
-.find > [data-stub='Btn'] {
-  margin-right: 2px;
-}
-
-/* The library's list and the setlist share the panel's height: each scrolls by itself, and once even their least heights do not fit,
-   all of it scrolls. */
-.shelf {
-  display: flex;
-  flex: 0 1 auto;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
+  width: var(--list);
   min-height: 0;
-  /* Room for the search field's shadow and focus ring; the margin keeps the rows where the panel puts them. */
-  margin: 0 -4px;
-  padding: 0 4px;
-  overflow: hidden auto;
-}
-
-.shelf > .lib {
-  display: contents;
-}
-
-.set {
-  flex: none;
-  max-height: 45%;
-  overflow: hidden auto;
 }
 
 .why {
   margin: 0;
-  padding: 14px 16px;
-  background: color-mix(in srgb, var(--ef-hud-row-head) 86%, transparent);
-  color: var(--ef-track-text);
+  padding: var(--ef-sp-14) var(--ef-sp-16);
+  color: var(--ef-text-2);
   font-size: var(--ef-fs-body);
 }
 
-/* The play bar (FootBar desk, .cr-desk) under the timeline. */
-.deskAt {
-  flex: none;
-  margin-top: calc(var(--ef-sp-24) + var(--ef-sp-4));
+/* The rail stops over the player; its cells give way before it scrolls. */
+.page > [data-g='menu'] {
+  bottom: calc(var(--foot) + var(--ef-sp-10));
 }
 
-.cap {
-  flex: none;
-  color: var(--ef-k-w72);
-  white-space: nowrap;
+.page > [data-g='menu'] > button {
+  min-height: 44px;
 }
 
-.note {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--ef-k-w72);
-  font-size: var(--ef-fs-caption);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* 925 × 515: closer edges, a shorter timeline and bar. */
-@container op (max-width: 1100px) or (max-height: 560px) {
-  .page > * {
-    --edge: 10px;
+/* 900 × 600: a lower player, and the list closer to it. */
+@container op (max-width: 1100px) or (max-height: 640px) {
+  .sized[data-foot] > * {
+    --foot: 92px;
   }
 
-  .left {
-    top: 8px;
-    gap: var(--ef-sp-6);
+  .list {
+    top: var(--ef-sp-8);
+    bottom: calc(var(--foot) + var(--ef-sp-12));
   }
 
-  .deskAt {
-    margin-top: 0;
-  }
-}
-
-/* While the panel lies over the stage as a drawer (Operator.module.css), the timeline, the play bar and the lyrics stop at its left edge:
-   the drawer's row gaps would show their keys under it. */
-@container op (max-width: 1040px) {
-  .page:not([data-drawer='closed']) :is(.tlAt, .deskAt) {
-    margin-right: var(--panel-w);
+  .page > [data-g='menu'] {
+    top: var(--ef-sp-6);
+    bottom: calc(var(--foot) + var(--ef-sp-5));
+    gap: var(--ef-sp-2);
   }
 
-  .page:not([data-drawer='closed']) .lyrics {
-    right: calc(var(--panel-w) + 14px);
-    left: 14px;
-  }
-
-  /* In the narrower bar the track switch takes a line under its caption, its options as tight as GameSeg's sm ones, rather
-     than losing its end. */
-  .page:not([data-drawer='closed']) .deskAt [data-stub='FootBar'] > :first-child {
-    flex-wrap: wrap;
-  }
-
-  .page:not([data-drawer='closed']) .deskAt [data-stub='GameSeg'] [role='radio'] {
-    padding: 0 var(--ef-sp-6);
+  .page > [data-g='menu'] > button {
+    gap: 0;
+    padding-block: var(--ef-sp-4) var(--ef-sp-2);
   }
 }

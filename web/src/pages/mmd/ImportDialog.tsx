@@ -2,9 +2,9 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Btn, Field, Fold, Select } from '../../ui';
 import { Pop } from '../../ui/game';
+import { minSec } from '../../domain/time';
 import i18next from '../../i18n';
 import { TITLE, titleOk } from '../../features/character/MotionEditDialog';
-import { length } from './Library';
 import { MMD_IGNORED_REASON } from './labels';
 import { hasVocal, NONE, offsetOf, soundFault, StagePick, Tracks, type Sound, type Track } from './Tracks';
 import type { MmdImportPlan, MmdScan, MmdSong } from '../../../../protocol/ui-bridge/motion.mts';
@@ -180,7 +180,7 @@ export function ImportDialog({ token, scan, folder, onImport, onCancel, onPickFi
                       <button type="button" className={styles.open} aria-pressed={shown === i} onClick={() => setShown(i)}>
                         <span className={styles.songName} title={d.title}>{d.title}</span>
                         <span className={styles.has}>{off ? t('import.tooLong', { max: MAX_SECONDS }) : has.join(' · ')}</span>
-                        <span className={styles.dur}>{minSec(body.durationS)}</span>
+                        <span className={styles.dur}>{minSec(Math.round(body.durationS))}</span>
                       </button>
                     </li>
                   );

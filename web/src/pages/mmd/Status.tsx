@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Btn, Fold } from '../../ui';
 import { LoadBar, StatusLamp } from '../../ui/game';
@@ -11,19 +10,15 @@ export type StatusLine =
 
 interface StatusProps {
   line: StatusLine;
-  /** At the end of an import's result: 加入演出列表. */
-  end?: ReactNode;
 }
 
-export function Status({ line, end }: StatusProps) {
+export function Status({ line }: StatusProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   if (line.kind === 'note')
     return (
       <div className={styles.status} data-theme="dark">
         <span className={styles.l1} data-motion-import="" role="status">
           <StatusLamp onDark wrap state={line.ok ? 'done' : 'failed'} label={line.text} />
-          {end && <span className={styles.sp} />}
-          {end}
         </span>
         {line.missed && line.missed.length > 0 && (
           line.missed.length === 1 && line.missed[0]!.text === '' ? <code className={styles.raw}>{line.missed[0]!.raw}</code> : (

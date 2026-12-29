@@ -1,7 +1,4 @@
 import { expect, test, type Page } from '@playwright/test';
-import en from '../../../protocol/i18n/en/mmd.json' with { type: 'json' };
-import ja from '../../../protocol/i18n/ja/mmd.json' with { type: 'json' };
-import zh from '../../../protocol/i18n/zh-Hans/mmd.json' with { type: 'json' };
 
 test.use({ viewport: { width: 900, height: 600 } });
 
@@ -73,39 +70,32 @@ test('诊断\'s 总览 scrolls in its own area, and fits 1280 × 800 with the fe
   }
 });
 
-for (const [lang, t] of Object.entries({ 'zh-Hans': zh, en, ja }))
-  test(`adding dances with long names and going on with the setlist fit beside their neighbours (${lang})`, async ({ page }) => {
-    await open(page, 'character?pane=mmd', lang);
-    const key = (name: string) => page.getByRole('button', { name, exact: true });
-    await key(t.page.importMmd).first().click();
+for (const lang of ['zh-Hans', 'en', 'ja'])
+  test(`the dance page has its stage, list, rail and player beside each other, a long name and all (${lang})`, async ({ page }) => {
+    await open(page, 'character?pane=mmd&songs=3&drop=demo', lang);
     const sheet = page.getByRole('dialog');
     await sheet.getByRole('checkbox').nth(1).click();
     await sheet.getByRole('textbox').first().fill('とても長い曲名のサンプルソング feat. ながいなまえ');
     await sheet.locator('[data-stub="Btn"][data-variant="primary"]').click();
-    const result = page.locator('[data-motion-import]');
-    await expect(result.getByRole('button')).toBeVisible();
+    const deck = page.locator('[data-page="mmd"] > section[data-source]');
+    await expect(deck).toContainText('とても長い');
     expect(await sideways(page)).toEqual([]);
-    const inside = () => page.locator('[data-pane="mmd"]').evaluate((panel) => {
-      const right = panel.getBoundingClientRect().right;
-      return [...panel.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().right > right).map((b) => b.textContent);
+    /** Pairs of these boxes that lie over each other, and those past the window. */
+    const crossed = (selector: string) => page.locator(selector).evaluateAll((all) => {
+      const boxes = all.map((e) => ({ name: e.getAttribute('aria-label') ?? e.textContent!, r: e.getBoundingClientRect() })).filter(({ r }) => r.width > 0);
+      const over = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+      return [
+        ...boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => over(a.r, b.r)).map((b) => `${a.name} × ${b.name}`)),
+        ...boxes.filter(({ r }) => r.left < 0 || r.right > innerWidth || r.bottom > innerHeight).map(({ name }) => `${name} is past the window`),
+      ];
     });
-    expect(await inside()).toEqual([]);
-    const under = await page.locator('[data-pane="mmd"] ul').first().evaluate((list) => {
-      const { bottom } = list.parentElement!.getBoundingClientRect();
-      return document.querySelector('[data-playlist]')!.getBoundingClientRect().top - bottom;
-    });
-    expect(under, 'the setlist lies over the library').toBeGreaterThanOrEqual(0);
-    const chips = page.locator('[data-mmd][data-selected] [data-kind="dance"] i').locator('..').last();
-    expect(await chips.evaluate((e) => e.scrollWidth - e.clientWidth), 'the chips run over the length').toBeLessThanOrEqual(0);
-    // Another dance picked folds the result away, and the search has the key.
-    await page.locator('[data-mmd] button[aria-pressed="false"]').first().click();
-    await expect(key(t.library.addAll)).toBeVisible();
-    expect(await inside()).toEqual([]);
-    await key(t.library.addAll).click();
-    await key(t.setlist.playAll).click();
-    await page.locator('[data-playlist] [data-stub="GameSeg"] + [data-stub="Btn"]').click();
-    await expect(key(t.setlist.playFromStart)).toBeVisible();
-    expect(await inside()).toEqual([]);
+    expect(await crossed('[data-preview-stage], [data-pane="mmd"], [data-page="mmd"] > nav, [data-page="mmd"] > section[data-source]')).toEqual([]);
+    expect(await crossed('[data-page="mmd"] > section[data-source] :is(button, [data-stub="Slider"])')).toEqual([]);
+    const cut = await page.locator('[data-page="mmd"] :is(nav, section[data-source]) :is(button, [data-label])').evaluateAll((all) =>
+      all.filter((e) => e.scrollWidth > e.clientWidth + 1 && !/とても長い/.test(e.textContent!)).map((e) => e.textContent));
+    expect(cut, 'words cut').toEqual([]);
+    const rail = page.locator('[data-page="mmd"] > nav');
+    expect(await rail.evaluate((e) => e.scrollHeight - e.clientHeight), 'the rail scrolls').toBeLessThanOrEqual(0);
   });
 
 test('an open list shows its longest option whole', async ({ page }) => {

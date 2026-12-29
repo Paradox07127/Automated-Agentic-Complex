@@ -137,7 +137,7 @@
   color: var(--ef-text-3);
 }
 
-/* The dance page's ground (Ground's stage tone), where the room would stand: under the preview layer and the body. */
+/* The dance page draws its ground in here (mmd/Backdrop.tsx), where the room would stand: under the preview layer and the body. */
 .ground {
   position: absolute;
   inset: 0;

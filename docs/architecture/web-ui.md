@@ -291,10 +291,12 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 ### `pages/mmd/`
 
-- 作用：角色页的 MMD 面板：舞台预览、时间线、桌面播放条、舞蹈库。
+- 作用：角色页的舞蹈页，做成播放器，两种主题下都是深色：左边是舞台预览（`Page.tsx`），中间是列表（`Shelf.tsx`：舞蹈库、收藏、自建列表和播放队列），底部是播放条（`Deck.tsx`）。
+- 底：`Backdrop.tsx` 画光带和圆环。它挂进 `pages/character/Page.tsx` 给的 `ground`，在预览层下面；页面用 `PageHeaderSlot` 的 `dark` 让顶栏跟着变深。进度条上的波形由 `Wave.tsx` 按 `MmdDetail.lanes.loudness` 画，播放位置附近随音乐起伏。
+- 播放：桌面放的是播放队列（`dances.play`），页面跟着桌面放到的那支走；桌面没在放时，上一支、下一支和一支放完后的接续在预览里按队列走，队列为空就按舞蹈库走。
 - 入口：没有 `route.ts`。`pages/character/Page.tsx` 挂 `MmdPage`，URL 是 `main.html#/character?pane=mmd`。
-- 数据：桥 `mmd.list`、`mmd.detail`、`mmd.dropScan`、`mmd.scan`、`mmd.importScan`、`mmd.stopImport`、`mmd.pickMedia`、`mmd.pickStage`、`mmd.setMedia`、`mmd.rename`、`mmd.remove`、`mmd.restore`、`mmd.onBake`、`mmd.pickScanFile`、`mmd.pickScanStage`、`avatar.playAction`、`avatar.stopAction`、`avatar.playPlaylist`、`avatar.stopPlaylist`、`avatar.playlistState`、`avatar.onActionProgress`、`avatar.preview`、`avatar.details`、`character.getPlaylist`、`character.setPlaylist`、`files.pickFile`；`data/roster`。
-- 测试：单测 `mmd-page`、`mmd-import`、`character-playlist`、`action-transport`；e2e 用 `character?pane=mmd` 打开它：`light-text`、`overflow-guard`。
+- 数据：桥 `mmd.list`、`mmd.detail`、`mmd.dropScan`、`mmd.scan`、`mmd.importScan`、`mmd.stopImport`、`mmd.pickMedia`、`mmd.pickStage`、`mmd.setMedia`、`mmd.rename`、`mmd.remove`、`mmd.restore`、`mmd.onBake`、`mmd.pickScanFile`、`mmd.pickScanStage`、`dances.*`、`avatar.stopAction`、`avatar.controlAction`、`avatar.onActionProgress`、`avatar.preview`；`data/roster`。
+- 测试：单测 `mmd-page`、`mmd-import`、`action-transport`；e2e 用 `character?pane=mmd` 打开它：`light-text`、`overflow-guard`、`small-window`、`keyboard`。
 
 ### `pages/onboarding/`（首次设置）
 

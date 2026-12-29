@@ -9,7 +9,7 @@ import i18next from '../../i18n';
 import { EdgeDeco } from '../../shell/EdgeDeco';
 import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
 import { Btn, CharacterArt, Icon, PageEmpty, ReadIssue, Spinner } from '../../ui';
-import { GameSeg, Ground, TrainingRoom } from '../../ui/game';
+import { GameSeg, TrainingRoom } from '../../ui/game';
 import { readRunningTasks } from './api';
 import { sizeText } from '../../domain/components';
 import { useFeedback, usePageParams } from '../../shell/feedback';
@@ -121,6 +121,7 @@ export function CharacterPage() {
   const offline = canRender && avatarState != null && RUNTIME_DOWN.has(avatarState);
   const backoff = host.avatar?.backoff ?? null;
   const switching = host.switching || sw.state.phase === 'running';
+  const [ground, setGround] = useState<HTMLElement | null>(null);
   const [scene, setScene] = useState<SceneReport>({ deck: false, compact: false });
   // The same report again keeps the state, so the page and the operator under it do not draw again.
   const onScene = useCallback((s: SceneReport) => setScene((o) => (o.deck === s.deck && o.compact === s.compact ? o : s)), []);
@@ -301,6 +302,7 @@ export function CharacterPage() {
             onRetry: sw.retry,
             onDismiss: sw.dismiss,
             onScene,
+            ground,
           }}
         />
       </div>
@@ -362,21 +364,19 @@ export function CharacterPage() {
       onDrop={onDrop}
     >
       {mmd ? (
-        <span className={styles.ground}>
-          <Ground tone="stage" />
-        </span>
+        <div ref={setGround} className={styles.ground} />
       ) : (
         <TrainingRoom stage={her?.stage} silhouette={her?.silhouette} />
       )}
       <ReadIssue shell q={list} what={t('reads.list')} />
       <ReadIssue shell q={motions} what={t('reads.motions')} />
       <ReadIssue shell q={library.list} what={t('reads.imported')} />
-      {!her?.stage && <EdgeDeco />}
+      {!mmd && !her?.stage && <EdgeDeco />}
       {/* The shell draws the live preview in here: over the room, under every part of the page (usePreview.ts). 动作编排 covers
           the page and gives its timeline's stage cell instead. */}
       {pane !== 'chain' && <div className={styles.layer} data-preview-layer="" aria-hidden="true" />}
       {/* Her 3D stage is opaque: the ornaments lie on it. */}
-      {her?.stage && <EdgeDeco />}
+      {!mmd && her?.stage && <EdgeDeco />}
       {fb.node}
       {packages.node}
       {over && (

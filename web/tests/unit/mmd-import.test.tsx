@@ -6,6 +6,8 @@ import { MmdPage, type MmdShell } from '../../src/pages/mmd/Page';
 import { useMmdImport } from '../../src/pages/mmd/useMmdImport';
 import { mountPage } from './mountPage';
 
+vi.mock('../../src/pages/mmd/Shelf', () => import('./shelfStandIn'));
+
 let bridge: AgenticComplexBridge;
 const SHELL: MmdShell = { pending: null, onPick: vi.fn(), onImport: vi.fn(), sw: { phase: 'idle' }, onRetry: vi.fn(), onDismiss: vi.fn() };
 const click = (el: Element) => act(async () => void fireEvent.click(el));
@@ -46,7 +48,7 @@ it('imports the bodies ticked with the names, camera, music and vocal chosen, th
     token: 'scan_1', songs: [{ song: 0, project: 'サンプル', items: ['A', 'B'].map((dancer, body) => ({ body, title: `サンプル · SampleDancer${dancer}`,
       faces: [], camera: null, stage: 0, audio: 0, bgmStartS: 1.25, vocal: { audio: 1, offsetS: -0.633, volume: 0.95 }, lyrics: { file: 0, offsetS: null } })) }],
   });
-  await waitFor(() => expect(document.querySelector('[data-mmd="mmd_dance_2"]')).not.toBeNull());
+  await waitFor(() => expect(document.querySelector('[data-dance="mmd_dance_2"]')).not.toBeNull());
 
   const set = vi.spyOn(bridge.mmd, 'setMedia');
   await click(await screen.findByRole('button', { name: '更换配套文件' }));

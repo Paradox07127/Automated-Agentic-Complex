@@ -148,6 +148,10 @@
   pointer-events: none;
 }
 
+.top[data-look='stage'][data-theme='dark'] .title {
+  color: var(--ef-g-watch-ink);
+}
+
 .level {
   white-space: pre;
   opacity: 0.6;
