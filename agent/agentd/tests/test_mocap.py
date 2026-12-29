@@ -269,6 +269,35 @@ class MocapRoutesTests(unittest.TestCase):
             self.assertTrue(ended.wait(10))
         self.assertEqual([m for m in sent if isinstance(m, bytes)], [])
 
+    def test_the_service_may_load_its_models_until_the_first_pose(self):
+        region, nobody = {"region": [0, 0, 1, 1]}, {"detected_person": False, "detected_face": False}
+        somebody = nobody | {"detected_person": True, "new_person": True, "dt": 0.04}
+        answers, waits, taken = [region, nobody, region, somebody, region], [], threading.Semaphore(0)
+
+        class Upstream(contextlib.nullcontext):
+            def send(self, message):
+                if isinstance(message, bytes):
+                    taken.release()
+
+            def recv(self, timeout):
+                waits.append(timeout)
+                if not answers:
+                    raise ConnectionClosed(None, None)
+                answer = answers.pop(0)
+                if "region" not in answer:
+                    taken.acquire(timeout=5)
+                return json.dumps(answer)
+        mocap = self.server.mocap
+        with patch.dict(plugins.resolved, motion_capture=True), patch.object(mocap.client, "stream", lambda *args: Upstream()), \
+                patch.object(MocapRetarget, "step_live", return_value=None):
+            ws = self._live()
+            ws.send(FRAME)
+            ws.send(FRAME)
+            with contextlib.suppress(ConnectionClosed):
+                while "error" not in self._take(ws):
+                    pass
+        self.assertEqual(waits, [ANALYZE_TIMEOUT] * 4 + [LIVE_TIMEOUT] * 2)
+
 
 class HealthTests(unittest.TestCase):
     def test_body_capture_stays_available_without_the_face_model(self):

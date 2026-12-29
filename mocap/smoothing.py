@@ -12,7 +12,7 @@ SPEED_CUTOFF = 1.0
 # picture shows it, and its cutoff while none is.
 LIMBS = ((9, [11, 13, 15, 16, 17], [11, 13], UNSEEN_LEG), (10, [12, 14, 18, 19, 20], [12, 14], UNSEEN_LEG),
          (5, [7], [7, 62], UNSEEN_ARM), (6, [8], [8, 41], UNSEEN_ARM),
-         (7, [*range(42, 63)], [62], UNSEEN_ARM), (8, [*range(21, 42)], [41], UNSEEN_ARM))
+         (7, [62, *range(42, 62)], [62], UNSEEN_ARM), (8, [41, *range(21, 41)], [41], UNSEEN_ARM))
 SUDDEN = 0.8, 12.0  # radians and radians a second: a turn beyond their sum is front taken for back, not a turn
 BELIEVED = 0.12  # seconds after which such a turn is taken for true
 
@@ -137,11 +137,36 @@ class PoseSmoother:
         return self._params.astype(np.float32), self._shape(shape, dt).astype(np.float32)
 
 
+def _between(a, b):
+    """The smallest turn, as _matrix takes it, from the way of `a` to that of `b`."""
+    axis = np.cross(a, b)
+    sine = np.linalg.norm(axis)
+    if sine < 1e-9:
+        if a @ b >= 0:
+            return np.zeros(3)
+        axis = np.cross(a, np.eye(3)[np.abs(a).argmin()])
+    return axis / np.linalg.norm(axis) * np.arctan2(sine, a @ b)
+
+
+class _Limb:
+    """Of the joints of a limb, from the one it hangs from. It turns with its first joint: a straight way there would shorten it."""
+
+    def __init__(self):
+        self.cutoff, self.x = SEEN, None
+
+    def __call__(self, x, dt):
+        if self.x is None:
+            self.x = x
+        share, turn = _share(self.cutoff, dt), _between(self.x[0], x[0])
+        self.x = (self.x + share * (x @ _matrix(turn) - self.x)) @ _matrix(share * turn).T
+        return self.x
+
+
 class LimbSmoother:
     """Keeps a leg, arm or hand that is outside the picture from thrashing about."""
 
     def __init__(self):
-        self._limbs = [_OneEuro((SEEN, 0.0)) for _ in LIMBS]
+        self._limbs = [_Limb() for _ in LIMBS]
 
     def __call__(self, joints, seen, dt, still=False):
         """The 70 joints in metres; `seen` says which of them are in the picture, and `still` that it is the one before."""

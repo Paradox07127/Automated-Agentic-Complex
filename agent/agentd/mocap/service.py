@@ -297,9 +297,10 @@ class MocapService:
                         if "region" in frame:
                             ws.send(json.dumps({"next": frame["region"]}))
                             continue
-                        timeout = LIVE_TIMEOUT
                         if not sent:
                             raise ServiceError("invalid_response")
+                        if frame["detected_person"]:  # until then the service may still load its models
+                            timeout = LIVE_TIMEOUT
                         if before is not None:
                             before.result()
                         before = fits.submit(fit, frame, *sent.popleft())

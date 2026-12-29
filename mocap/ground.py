@@ -4,20 +4,22 @@ from collections import deque
 
 import numpy as np
 
-HIPS, SHOULDERS, NECK = [9, 10], [5, 6], 69
+HIPS, KNEES, SHOULDERS, NECK = [9, 10], [11, 12], [5, 6], 69
 LEFT, RIGHT = (13, [15, 16, 17]), (14, [18, 19, 20])  # each ankle, then its big toe, small toe and heel
 HANDS = [41, 62]
 BODY = [5, 6, 9, 10, 11, 12, 13, 14, 69]
 LEGS = slice(9, 21)
 # The body model's hips, knees, ankles, toes and heels as it stands at rest, from between its hips, in metres, x to its left.
-STAND = np.array([[.082, 0, .005], [-.082, 0, .005], [.132, -.416, -.019], [-.132, -.416, -.019], [.181, -.830, -.061], [-.181, -.829, -.061],
-                  [.178, -.888, .123], [.241, -.894, .079], [.185, -.879, -.094], [-.179, -.888, .124], [-.242, -.894, .079], [-.185, -.879, -.093]])
+STAND = np.array([[.082, 0, 0], [-.082, 0, 0], [.132, -.416, -.024], [-.132, -.416, -.024], [.181, -.830, -.066], [-.181, -.829, -.066],
+                  [.178, -.888, .118], [.241, -.894, .074], [.185, -.879, -.099], [-.179, -.888, .119], [-.242, -.894, .074], [-.185, -.879, -.098]])
 UP_SECONDS = 2.0  # over which the body's balance shows where up is
 UPRIGHT, STRAIGHT = 0.6, 0.9  # least cosine of a tilt taken for the camera's, and least stretch of a leg that somebody stands on
 UNSEEN_AFTER, SEEN_AFTER, LEGS_FADE = 0.15, 0.3, 0.35  # seconds
 APART_SECONDS = 0.03  # over which, at least, the speed between the feet is taken
 STEP_SECONDS = 0.08  # over which a foot's speed in the picture is averaged
 DOWN, OFF = (0.04, 0.35), (0.08, 0.60)  # metres over the lowest point and m/s between the feet: a foot comes down within the first pair, lifts past the second
+RAISED = 0.15  # least sine of the slope, to the trunk, from a foot that stands to one held up
+JUMP, TOP_SECONDS = 0.10, 0.12  # metres that both feet rise in a jump, and more than the time it hangs at its top
 
 
 def _turn_up(up):
@@ -28,23 +30,24 @@ def _turn_up(up):
 
 
 class Steps:
-    """How fast each foot moves over the background, in m/s across the picture."""
+    """How each foot moves over the background, in m/s to the right and down the picture."""
 
     def __init__(self):
         self._before = self._speed = None
 
     def __call__(self, flat, joints, camera, dt):
-        """[left, right], or None while the background does not tell. `flat` is where the joints are in the picture and `camera` the
+        """[left, right], or None while the background or the body does not tell. `flat` is where the joints are in the picture and `camera` the
         Backdrop's matrix since the frame before, both in heights of the whole picture; `joints` are theirs in metres."""
         feet = np.array([flat[[ankle, *sole]].mean(0) for ankle, sole in (LEFT, RIGHT)])
-        before, self._before = self._before, feet
-        if before is None or camera is None:
+        shown, real = flat[BODY].std(axis=0).sum(), joints[BODY, :2].std(axis=0).sum()
+        whole = min(shown, real) > 1e-3
+        before, self._before = self._before, feet if whole else None
+        if before is None or camera is None or not whole:
             self._speed = None
             return None
-        size = flat[BODY].std(axis=0).sum() / joints[BODY, :2].std(axis=0).sum()
-        speed = (feet - before @ camera[:, :2].T - camera[:, 2]) / (size * dt)
+        speed = (feet - before @ camera[:, :2].T - camera[:, 2]) * real / (shown * dt)
         self._speed = speed if self._speed is None else self._speed + min(1, dt / STEP_SECONDS) * (speed - self._speed)
-        return np.linalg.norm(self._speed, axis=1).tolist()
+        return self._speed
 
 
 class Ground:
@@ -53,6 +56,8 @@ class Ground:
         self.legs = None  # how much of the picture's own legs is used, 0 to 1
         self._doubt = 0.0
         self._down = [True, True]
+        # Of each foot: the metres it rose since it last stood, the seconds since it last rose or fell, and whether a jump has it in the air.
+        self._high, self._rest, self._air = np.zeros(2), np.zeros(2), np.zeros(2, bool)
         self._apart = deque()  # (seconds ago, from the right foot to the left one), the oldest first
 
     def __call__(self, joints, seen, dt, steps=None):
@@ -72,7 +77,9 @@ class Ground:
             self._balance(joints, dt)
         joints = joints @ _turn_up(self.up).T
         if self.legs < 1:
-            across = joints[SHOULDERS[0]] - joints[SHOULDERS[1]] + joints[HIPS[0]] - joints[HIPS[1]]
+            across, trunk = (v / max(np.linalg.norm(v), 1e-6) for v in
+                             (joints[SHOULDERS[0]] - joints[SHOULDERS[1]] + joints[HIPS[0]] - joints[HIPS[1]], joints[NECK]))
+            across = across - across[1] * trunk  # on the side the shoulders are one above the other, and the trunk tells
             c, s = across[[0, 2]] / max(np.hypot(*across[[0, 2]]), 1e-6)
             stand = STAND @ np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
             share = self.legs * self.legs * (3 - 2 * self.legs)
@@ -80,17 +87,24 @@ class Ground:
         return joints, self._carrying(joints, dt, steps)
 
     def _balance(self, joints, dt):
-        """Whoever stands has their weight over their feet, on average: that line is up."""
+        """Whoever stands has their weight over the feet that carry them, on average: that line is up."""
         feet = np.array([joints[[ankle, *sole]].mean(0) for ankle, sole in (LEFT, RIGHT)])
+        over = feet - feet[::-1]
+        # Held up as the trunk shows it too: with a camera that tilts, one foot is over the other but not along the trunk.
+        held = (over @ self.up > OFF[0]) & (over @ joints[NECK] > RAISED * np.linalg.norm(over[0]) * np.linalg.norm(joints[NECK]))
+        feet = feet[~held & ~self._air]
+        if not len(feet):
+            return
         for hip, knee, ankle in ((9, 11, 13), (10, 12, 14)):
             length = np.linalg.norm(joints[knee] - joints[hip]) + np.linalg.norm(joints[ankle] - joints[knee])
             if np.linalg.norm(joints[ankle] - joints[hip]) < STRAIGHT * length:
                 return
-        weight = 0.45 * joints[NECK] + 0.10 * joints[[11, 12]].mean(0)  # the hips are at 0
+        weight = 0.45 * joints[NECK] + 0.10 * joints[KNEES].mean(0)  # the hips are at 0
         line = weight - feet.mean(0)
-        line /= np.linalg.norm(line)
-        if line[1] < UPRIGHT:
+        length = np.linalg.norm(line)
+        if not line[1] > UPRIGHT * length:
             return
+        line /= length
         self._known = min(self._known + dt, UP_SECONDS)
         self.up = self.up + dt / self._known * (line - self.up)
         self.up /= np.linalg.norm(self.up)
@@ -104,10 +118,18 @@ class Ground:
             self._apart.popleft()
         speed = np.linalg.norm(apart - self._apart[0][1]) / max(self._apart[0][0], APART_SECONDS) if self._apart else 0.0
         self._apart.append((0.0, apart))
-        over = height - min(height.min(), joints[HANDS, 1].min() + 0.05)
+        over = height - min(height.min(), joints[HANDS, 1].min() + 0.05, joints[HIPS + KNEES, 1].min() - 0.05)
         # A foot lifted a little looks like one further back on the floor: which of them moves tells better than which is lower.
-        still = height if steps is None else steps
+        still = height if steps is None else np.linalg.norm(steps, axis=1)
+        self._jump(steps if self._there else None, dt)
         for k in (0, 1):
             most, fastest = OFF if self._down[k] else DOWN
-            self._down[k] = bool(over[k] < most and (speed < fastest or still[k] <= still[1 - k]))
+            self._down[k] = bool(not self._air[k] and over[k] < most and (speed < fastest or still[k] <= still[1 - k]))
         return list(self._down)
+
+    def _jump(self, steps, dt):
+        """Between the feet nothing tells a jump: both rise over the background."""
+        rise = np.zeros(2) if steps is None else steps @ (self.up[:2] * [1, -1])
+        self._rest = np.where(np.abs(rise) < DOWN[1], self._rest + dt, 0)
+        self._high = np.where(self._rest > TOP_SECONDS, 0, np.maximum(self._high + dt * rise, 0))
+        self._air = (self._high > DOWN[0]) & (self._air | (self._high.min() > JUMP))

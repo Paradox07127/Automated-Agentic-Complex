@@ -239,6 +239,96 @@ class MocapServerTests(unittest.TestCase):
             self.assertEqual(answers[-1], {'status': 400, 'error': 'broken'})
 
 
+    def _answers(self, ws):
+        """What comes until the stream closes."""
+        answers = []
+        with contextlib.suppress(ConnectionClosed):
+            while True:
+                answers.append(json.loads(ws.recv(timeout=5)))
+        return answers
+
+    def test_a_broken_message_ends_the_stream_after_the_poses_before_it(self):
+        pose = MockBackend.pose
+
+        def slow(*args):
+            time.sleep(0.1)
+            return pose(*args)
+        with mock.patch.object(MockBackend, 'pose', slow), self._stream() as ws:
+            ws.send(FRAME)
+            ws.send(FRAME)
+            ws.send(b'broken')
+            answers = self._answers(ws)
+        self.assertEqual(['joints3d' in a for a in answers].count(True), 2)
+        self.assertEqual(ws.close_code, 1007)
+
+    def test_nothing_follows_an_error(self):
+        failed, send = threading.Event(), server.ServerConnection.send
+
+        def sent(ws, message):
+            send(ws, message)
+            if 'error' in message:
+                failed.set()
+                time.sleep(0.2)  # between the error and the end of the stream
+        find = MockBackend.find
+
+        def late(backend, stream, *args, **kwargs):
+            frame = find(backend, stream, *args, **kwargs)
+            if frame['step'] == 1:
+                failed.wait(5)
+            return frame
+        with mock.patch.object(server.ServerConnection, 'send', sent), mock.patch.object(MockBackend, 'find', late), \
+                mock.patch.object(MockBackend, 'pose', side_effect=ValueError('broken')), self._stream() as ws:
+            ws.send(FRAME)
+            ws.send(FRAME)
+            answers = self._answers(ws)
+        self.assertEqual(['error' in a for a in answers], [False, True])
+
+    def test_models_may_load_until_the_first_pose(self):
+        pose, fit = MockBackend.pose, MockBackend.fit
+
+        def nobody_at_first(backend, stream, frame):
+            return pose(backend, stream, frame) | ({'detected_person': False} if frame['step'] == 0 else {})
+
+        def slow(backend, stream, frame, **options):
+            time.sleep(0.2 if frame['step'] == 1 else 0)
+            return fit(backend, stream, frame, **options)
+        with mock.patch.object(server, 'FRAME_TIMEOUT_S', 0.05), mock.patch.object(MockBackend, 'pose', nobody_at_first), \
+                mock.patch.object(MockBackend, 'fit', slow), self._stream() as ws:
+            for _ in range(3):
+                ws.send(FRAME)
+                self.assertIn('region', json.loads(ws.recv(timeout=5)))
+                self.assertIn('joints3d', json.loads(ws.recv(timeout=5)))
+
+    def test_a_stopped_stream_works_on_no_more_pictures_and_every_step_counts_as_busy(self):
+        for held in ('find', 'fit', 'pose'):
+            begun, going, calls = threading.Event(), threading.Event(), []
+
+            def watched(step, work):
+                def run(*args, **kwargs):
+                    calls.append(step)
+                    if step == held:
+                        begun.set()
+                        going.wait(5)
+                    return work(*args, **kwargs)
+                return run
+            steps = {step: watched(step, getattr(MockBackend, step)) for step in ('find', 'fit', 'pose')}
+            with self.subTest(held=held), mock.patch.multiple(MockBackend, **steps):
+                with self._stream() as ws:
+                    ws.send(FRAME)
+                    ws.send(FRAME)
+                    self.assertTrue(begun.wait(5))
+                    self.assertTrue(json.loads(self._req('GET', '/v1/health')[2])['busy'])
+                    if held != 'find':
+                        while calls.count('find') < 2:
+                            time.sleep(0.01)
+                before = list(calls)
+                going.set()
+                while json.loads(self._req('GET', '/v1/health')[2])['busy']:
+                    time.sleep(0.01)
+                time.sleep(0.1)
+                self.assertEqual(calls, before)
+
+
 class FaceTests(unittest.TestCase):
     def test_a_picture_without_a_face_gives_no_face_and_the_next_one_starts_from_none(self):
         tracker = HeadRoiFaceTracker(Path('no-such-file'))

@@ -33,6 +33,7 @@ from socketserver import TCPServer
 from urllib.parse import parse_qsl, urlsplit
 
 from websockets.exceptions import ConnectionClosed, InvalidHandshake
+from websockets.protocol import State
 from websockets.server import ServerProtocol
 from websockets.sync.server import ServerConnection
 
@@ -126,8 +127,9 @@ def _decode(jpeg):
 def _answer_frames(ws, workers, backend):
     """Three pictures are worked on at once: the person of one is looked for while the body network fits the one before and the
     pose of the one before that is worked out."""
-    stream, face = backend.new_stream(), True
+    stream, face, posed = backend.new_stream(), True, False
     finder, fitter, poser = workers
+    sending = threading.Lock()  # held from an error to the end of the stream
 
     def timed(spent, step, fn):
         t0 = time.perf_counter()
@@ -143,6 +145,8 @@ def _answer_frames(ws, workers, backend):
     def fit(face, found, spent, begun, timeout):
         """Hands the frame on for its pose once the pose before is sent; whether that one was a pose."""
         nonlocal answered
+        if ws.state is not State.OPEN:
+            return False
         status, result = found
         if status == 200:
             status, result = fitter.run(lambda: timed(spent, 'fit', lambda: backend.fit(stream, found[1], include_face=face)), timeout)
@@ -153,13 +157,17 @@ def _answer_frames(ws, workers, backend):
 
     def answer(status, frame, spent, begun, timeout):
         """Sends the pose of `frame`, else the error; whether it was a pose."""
+        nonlocal posed
+        if ws.state is not State.OPEN:
+            return False
         result = frame
         if status == 200:
             status, result = poser.run(lambda: timed(spent, 'pose', lambda: backend.pose(stream, frame)), timeout)
         if status == 200:
             spent['wait'] = (time.perf_counter() - begun) * 1000.0 - sum(spent.values())
             result['timing_ms'] = {step: round(ms, 2) for step, ms in spent.items()}
-        with contextlib.suppress(ConnectionClosed):
+            posed = posed or result['detected_person']
+        with contextlib.suppress(ConnectionClosed), sending:
             ws.send(json.dumps(result if status == 200 else {'status': status, **result}))
             if status != 200:
                 ws.close()
@@ -167,8 +175,11 @@ def _answer_frames(ws, workers, backend):
 
     with ThreadPoolExecutor(1, 'mocap-answers') as answers, ThreadPoolExecutor(1, 'mocap-fits') as fits:
         fitted = answered = None
-        timeout = ANALYZE_TIMEOUT_S  # of the first frame, which may find the models not loaded: over a minute once on a Mac
         for message in ws:
+            if ws.state is not State.OPEN:
+                return
+            # Until the first pose the models may still load: over a minute once on a Mac.
+            timeout = FRAME_TIMEOUT_S if posed else ANALYZE_TIMEOUT_S
             begun, spent = time.perf_counter(), {}
             try:
                 if isinstance(message, str):
@@ -182,6 +193,8 @@ def _answer_frames(ws, workers, backend):
                 if not (math.isfinite(dt) and 0 <= left < right <= 1 and 0 <= top < bottom <= 1):
                     raise ValueError('dt or region')
             except (ValueError, KeyError, TypeError, struct.error) as exc:
+                if fitted is not None and fitted.result():
+                    answered.result()
                 ws.close(1007, type(exc).__name__)
                 return
             found = finder.run(lambda: find(spent, message[HEAD.size:], min(max(dt, 1.0 / 120.0), 0.25), (left, top, right, bottom)), timeout)
@@ -189,9 +202,9 @@ def _answer_frames(ws, workers, backend):
             if fitted is not None and not fitted.result():
                 return
             if found[0] == 200:
-                ws.send(json.dumps({'region': found[1]['region']}))
+                with sending:
+                    ws.send(json.dumps({'region': found[1]['region']}))
             fitted = fits.submit(fit, face, found, spent, begun, timeout)
-            timeout = FRAME_TIMEOUT_S
             if found[0] != 200:
                 return
 
@@ -249,7 +262,7 @@ def make_handler(backend, token, uploads=None):
                     'schema': SCHEMA,
                     'device': backend.device,
                     'face_ready': backend.face_ready,
-                    'busy': worker.busy,
+                    'busy': any(step.busy for step in (finder, worker, poser)),
                 })
             elif url.path == '/v1/stream':
                 self._handle_stream()

@@ -86,6 +86,63 @@ class GroundTests(unittest.TestCase):
         self.assertEqual(down, [False, True])
         self.assertIsNone(steps(flat, joints, None, DT))
 
+    def test_both_feet_let_go_in_a_jump_and_carry_again_after_it(self):
+        for rate in (30, 60):
+            stand, steps, down = ground.Ground(), ground.Steps(), []
+            for k in range(rate):
+                t = k / rate - 0.3
+                high = max(0, 2 * t - 4.9 * t * t)  # in the air for 0.41 s
+                joints = _pose(0).astype(float)
+                flat = joints[:, :2] * [0.4, -0.4] + [0.8, 0.5 - 0.4 * high]
+                down.append(stand(joints, SEEN, 1 / rate, steps(flat, joints, np.eye(2, 3), 1 / rate))[1])
+            at = np.arange(rate) / rate - 0.3
+            self.assertTrue(np.all(np.array(down)[(at < 0) | (at > 0.6)]), rate)
+            self.assertFalse(np.any(np.array(down)[(at > 0.15) & (at < 0.4)]), rate)
+
+    def test_feet_held_up_behind_somebody_on_their_knees_carry_nobody(self):
+        joints = _pose(0).astype(float)
+        for knee, foot in ((11, [13, 15, 16, 17]), (12, [14, 18, 19, 20])):
+            joints[foot] += joints[knee] + [0, 0.15, -0.4] - joints[foot[0]]
+        self.assertEqual(ground.Ground()(joints, SEEN, DT)[1], [False, False])
+
+    def test_a_straight_leg_held_out_is_no_tilt_of_the_camera(self):
+        stand, out = ground.Ground(), _pose(0).astype(float)
+        leg = [11, 13, 15, 16, 17]
+        out[leg] = out[9] + tilted(out[leg] - out[9], 50, 'z')
+        out[[12, 14, 18, 19, 20], 0] += [0.045, 0.09, 0.09, 0.09, 0.09]  # the other foot under the body
+        for _ in range(30):
+            stand(_pose(0).astype(float), SEEN, DT)
+        for _ in range(90):
+            down = stand(out, SEEN, DT)[1]
+        self.assertGreater(stand.up[1], np.cos(np.radians(3)))
+        self.assertEqual(down, [False, True])
+
+    def test_a_camera_that_rolls_leaves_both_feet_on_the_floor(self):
+        stand, wide = ground.Ground(), _pose(0).astype(float)
+        for side, leg in ((0.08, [11, 13, 15, 16, 17]), (-0.08, [12, 14, 18, 19, 20])):
+            wide[leg, 0] += side
+        for k in range(150):
+            joints, down = stand(tilted(wide, min(k, 25), 'z'), SEEN, DT)
+        self.assertEqual(down, [True, True])
+        self.assertLess(abs(joints[13, 1] - joints[14, 1]), 0.02)
+
+    def test_a_picture_with_collapsed_joints_is_passed_over(self):
+        stand, steps, joints = ground.Ground(), ground.Steps(), _pose(0).astype(float)
+        still = np.eye(2, 3)
+        for body in (joints, joints * 0, joints, joints, joints):
+            speed = steps(body[:, :2] * [0.4, -0.4], body, still, DT)
+            stand(body, SEEN, DT, speed)
+        np.testing.assert_allclose(speed, 0)
+        self.assertGreater(stand.up[1], 0.99)
+
+    def test_made_up_legs_hang_from_the_hips_whichever_way_the_body_lies(self):
+        seen = SEEN.copy()
+        seen[11:21] = False
+        for degrees in (0, 80, 90, 100):  # upright, then on the side
+            joints = ground.Ground()(tilted(_pose(0).astype(float), degrees, 'z'), seen, DT)[0]
+            np.testing.assert_allclose(joints[[9, 10]].mean(0), 0, atol=1e-9)
+            self.assertGreater((joints[9] - joints[10])[0], 0.16, degrees)
+
 
 if __name__ == '__main__':
     unittest.main()

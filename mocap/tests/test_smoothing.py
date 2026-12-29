@@ -87,6 +87,18 @@ class SmoothingTests(unittest.TestCase):
         self.assertLess(max(places), .9)
         self.assertAlmostEqual(*places, delta=.08)
 
+    def test_a_hidden_forearm_that_comes_back_turned_round_keeps_its_length(self):
+        limbs, seen, joints, out = smoothing.LimbSmoother(), np.ones(70, bool), np.zeros((70, 3)), []
+        for k in range(45):
+            seen[62] = k >= 15
+            joints[range(42, 63)] = [0.01, -0.25 if k < 10 else 0.25, 0]
+            out.append(limbs(joints, seen, DT)[62])
+        lengths = np.linalg.norm(out, axis=1)
+        self.assertGreater(lengths.min(), 0.24)
+        ways = np.array(out) / lengths[:, None]
+        self.assertLess(max(map(degrees, ways[1:], ways)), 40)
+        self.assertLess(degrees(ways[-1], np.array([0.04, 1, 0])), 2)
+
     def test_a_finished_clip_has_no_lag(self):
         bend = np.linspace(0, 1.5, 60)
         steady = smoothing.steady_whole([(np.full(204, b), np.zeros(45)) for b in bend], DT)
