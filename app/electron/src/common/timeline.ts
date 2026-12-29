@@ -1,4 +1,4 @@
-import type { AttentionWindow, BlacklistRules } from './attention.ts';
+import { type AttentionWindow, type BlacklistRules, observationAppId } from './attention.ts';
 import { type CaptureWindow, captureBlockReason, isSecureNode } from './capture-rules.ts';
 import { str } from './json.ts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
@@ -75,7 +75,8 @@ export function filterRecord(record: TimelineRecord, window: CaptureWindow, rule
   const reason = captureBlockReason(window, rules, ownPids);
   if (reason !== null && reason !== 'secure_input') return null;
   const target = record.target && { ...record.target };
-  const out: TimelineRecord = { ...record, url_host: window.window.urlHost, target, tree: record.tree && { ...record.tree } };
+  const out: TimelineRecord = { ...record, bundle_id: observationAppId(window.window), url_host: window.window.urlHost,
+    target, tree: record.tree && { ...record.tree } };
   if (reason === 'secure_input' || (target !== null && isSecureNode(target.role ?? '', target.subrole, target.title, target.description))) {
     out.text = null;
     out.tree = null;

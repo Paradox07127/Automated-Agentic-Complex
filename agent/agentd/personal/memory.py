@@ -227,18 +227,22 @@ class Memory:
 
     def delete_since(self, cutoff, sources):
         with self.forgetting(), self.lock:
-            fact_ids = [row[0] for row in self.db.execute(
-                f"SELECT fact_id FROM facts WHERE state = 'active' AND recorded_at >= ?"
-                f" AND source IN ({', '.join('?' * len(sources))})", (cutoff, *sources))]
-            return self._retire_all(fact_ids)
+            rows = self.db.execute(
+                f"SELECT id, fact_id, state FROM facts WHERE state IN ('active', 'corrected') AND recorded_at >= ?"
+                f" AND source IN ({', '.join('?' * len(sources))})", (cutoff, *sources)).fetchall()
+            return self._retire_all(rows)
 
-    def _retire_all(self, fact_ids):
-        if fact_ids:
+    def _retire_all(self, rows):
+        fact_ids = [fact_id for _, fact_id, state in rows if state == "active"]
+        if rows:
             with self.db:
                 for fact_id in fact_ids:
                     readers = [line for line, facts in self.reading.items() if fact_id in facts]
                     self.db.execute("INSERT INTO memory_settings VALUES (?, ?)", (PENDING_ERASURE + fact_id, json.dumps(readers)))
                     self._retire(fact_id)
+                # A correction can have a different source. Erase only the old version that matched.
+                self.db.executemany("UPDATE facts SET state = 'deleted', text = NULL, evidence = '[]' WHERE id = ?",
+                                    [(ident,) for ident, _, state in rows if state == "corrected"])
                 self._forget_prompts()
             self.revision += 1
         return fact_ids
@@ -260,15 +264,16 @@ class Memory:
     def _derived(self, episode_ids, revoked=(), hides=None):
         ids = None if episode_ids is None else set(map(str, episode_ids))
         marks = {f"requires:{kind}" for kind in revoked}
-        rows = self.db.execute("SELECT fact_id, evidence FROM facts WHERE state = 'active' AND source IN (?, ?)", OBSERVED).fetchall()
-        return [fact_id for fact_id, evidence in rows
+        rows = self.db.execute("SELECT id, fact_id, state, evidence FROM facts WHERE state IN ('active', 'corrected')"
+                               " AND source IN (?, ?)", OBSERVED).fetchall()
+        return [(ident, fact_id, state) for ident, fact_id, state, evidence in rows
                 if (any(ref.startswith(("episode:", "requires:", WINDOWS)) for ref in json.loads(evidence)) if ids is None
                     else not ids.isdisjoint(_cited(evidence)))
                 or not marks.isdisjoint(json.loads(evidence)) or hides is not None and _seen_hidden(hides, evidence)]
 
     def derived_count(self, episode_ids, revoked):
         with self.lock:
-            return len(self._derived(episode_ids, revoked))
+            return sum(state == "active" for _, _, state in self._derived(episode_ids, revoked))
 
     def _judge(self, facts):
         if self.blacklist is None:

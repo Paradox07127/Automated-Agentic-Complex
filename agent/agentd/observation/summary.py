@@ -10,7 +10,7 @@ from models.usage import DEFERRED
 from observation.blacklist import judges
 from observation.now import CLICKS, target_label
 from observation.privacy import saved_switch
-from observation.timeline import KEEP_S, MODES, READ, SEGMENT_S, made_from, made_hidden, summary_requires
+from observation.timeline import FROM_PICTURE, FROM_SCREEN, KEEP_S, MODES, READ, SEGMENT_S, made_from, made_hidden, summary_requires
 from personal.history import match_query, terms
 
 TASK_STATES = ("working", "blocked", "waiting", "result")
@@ -211,17 +211,32 @@ def summarize(timeline, segment, run, recording=lambda: True, tasks=None, pictur
     def still_current():
         return can_store() and inserted == timeline.inserted.get(segment) and same_presence()
 
-    current = lambda: recording() and unchanged() is not None and same_presence()  # noqa: E731
+    def current():
+        return recording() and unchanged() is not None and same_presence() and (not pictured or timeline.summaries.allowed(["window_text"]))
+
     evidence = {"record": digest(records, chars(CAP)), "previous": [row["text"] for row in previous]}
     if tasks is not None:
         evidence["tasks"] = {key: tasks[key] for key in ("current", "rejected")}
+    pictured, unplaced = [], set()
     if pictures:
-        evidence["pictures"] = [{"observation_id": p["id"], "time": _when(p["at"]), "app": p["metadata"].get("app"),
-                                 "title": p["metadata"].get("title")} for p in pictures]
+        screen = timeline.summaries.allowed(["window_text"])
+        evidence["pictures"] = []
+        for p in pictures:
+            meta = p["metadata"]
+            app, bundle = meta.get("app"), meta.get("bundle_id")
+            host, title = (meta.get("url_host"), meta.get("title")) if screen else (None, None)
+            evidence["pictures"].append({"observation_id": p["id"], "time": _when(p["at"]), "app": app, "title": title})
+            if host or title:
+                pictured.append((app, bundle, host, title))
+            else:
+                unplaced.add((app, bundle, None, None, True))
     value = run(INSTRUCTIONS, evidence, current)
     body = text(value, list(dict.fromkeys(app for app in (*map(_app, records), *(p["metadata"].get("app") for p in pictures)) if app and app != "?")))
     at, sources = unchanged(), {*(row["segment"] for row in previous), *(() if tasks is None else tasks["segments"])}
-    pictured = [tuple(p["metadata"].get(key) for key in ("app", "bundle_id", "url_host", "title")) for p in pictures]
+    if unplaced:
+        made = {**made, "screen": made["screen"] | FROM_PICTURE, "windows": made["windows"] | unplaced}
+    if pictured:
+        made = {**made, "screen": made["screen"] | FROM_SCREEN}
     return value if at is not None and recording() and timeline.add_summary(segment, body, at, made, sources, pictured, still_current) else False
 
 

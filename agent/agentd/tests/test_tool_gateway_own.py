@@ -34,7 +34,7 @@ class OwnApprovalPolicyTest(unittest.TestCase):
         self.session.run.started.set()  # close() waits for a start that no message() makes here
         self.backend = object.__new__(CodexBackend)
         self.backend.manager, self.backend.session, self.backend.changes = self.manager, self.session, {}
-        self.backend.turn_id, self.backend.helpers = "turn-1", {}
+        self.backend.turn_id, self.backend.helpers, self.backend.early = "turn-1", {}, None
 
     def tearDown(self):
         self.manager.close()

@@ -135,6 +135,23 @@ class SummaryTest(unittest.TestCase):
         self.timeline.expire(T0 + KEEP_S + 2 * SEGMENT_S)
         self.assertEqual(self.summaries.delete_hidden(lambda w: w["url_host"] == "bank.com"), [T0])
 
+    def test_a_picture_title_needs_screen_text_even_without_a_text_record(self):
+        picture = {"id": "obs-1", "at": T0, "metadata": {"app": "Preview", "title": "Payroll"}}
+        self.summaries.allowed = lambda requires: "window_text" not in requires
+        summary.summarize(self.timeline, T0, self.run_model("blank"), pictures=[picture])
+        [sent] = self.asked[-1]["pictures"]
+        self.assertEqual(sent["observation_id"], picture["id"])
+        self.assertNotIn("Payroll", str(sent))
+        [stored] = self.summaries.between(T0, T0 + 1)
+        self.assertNotIn("Payroll", str(stored["windows"]))
+        self.assertEqual(stored["requires"], ["background_screenshots"])
+        self.assertEqual(self.summaries.delete_hidden(lambda w: entry_deletes("titles", "Payroll", w)), [T0])
+        self.summaries.allowed = lambda requires: True
+        summary.summarize(self.timeline, T0, self.run_model("document"), pictures=[picture])
+        self.assertEqual(self.asked[-1]["pictures"][0]["title"], "Payroll")
+        self.summaries.delete_permissions(["window_text"])
+        self.assertIsNone(self.summaries.get(T0))
+
     def test_a_revoke_drops_the_summaries_made_from_what_it_covers(self):
         label, typed, plain = T0 - 21 * SEGMENT_S, T0 - 14 * SEGMENT_S, T0 - 7 * SEGMENT_S  # none reads another
         self.summarize(label, "label", tree=None, target={"role": "AXStaticText", "title": "Deploy"})

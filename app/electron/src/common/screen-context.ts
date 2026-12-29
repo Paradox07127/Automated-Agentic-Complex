@@ -1,6 +1,6 @@
 import { MAX_MESSAGE } from '../../../../protocol/ui-bridge/desktop.mts';
 import type { C12ClipItem, C12Window } from './ops.generated.ts';
-import { type AttentionSample, type BlacklistRules, mayBePrivate, type RawWindow, type Rect } from './attention.ts';
+import { type AttentionSample, type BlacklistRules, mayBePrivate, observationAppId, type RawWindow, type Rect } from './attention.ts';
 import { type CaptureWindow, captureBlockReason } from './capture-rules.ts';
 import { i18n } from './i18n.ts';
 import { cut, int, parseJson, str } from './json.ts';
@@ -168,7 +168,7 @@ export function contextTextBody(w: CaptureWindow, source: 'ax' | 'ocr', requestI
   if (windowId === null || captureBlockReason(w, rules, ownPids) !== null) return null;
   const title = w.window.title;
   const body: Obj = {
-    window_id: windowId, app: w.window.app ?? '', bundle_id: w.window.bundleId, title, text, source,
+    window_id: windowId, app: w.window.app ?? '', bundle_id: observationAppId(w.window), title, text, source,
     secure_input: w.secureInput, incognito: w.incognito ?? true, url_host: w.window.urlHost, request_id: requestId,
   };
   if (w.window.pid !== null) body.pid = w.window.pid;

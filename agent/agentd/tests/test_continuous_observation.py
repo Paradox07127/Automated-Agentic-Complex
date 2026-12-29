@@ -218,6 +218,25 @@ class ObservationTests(unittest.TestCase):
         self.switches();self.server.sync_privacy()
         self.assertIsNone(self.o.get(ident))
 
+    def test_rebuilding_a_segment_does_not_restore_a_rejected_task_from_a_deleted_app(self):
+        observations = self.ready()
+        summaries = self.server.summaries
+        first = int(time.time() // SEGMENT_S - 2) * SEGMENT_S
+        later = first + SEGMENT_S
+        task = {'key': 'mail', 'title': 'Review offer', 'state': 'working', 'progress': '', 'next_step': ''}
+        notes = ('Notes', None, None, None, False)
+        summaries.add(first, 'Draft', 1, 0, {notes, ('Mail', None, None, None, False)}, lambda: True)
+        observations.update_tasks(first, observations.tasks_before(first), [task])
+        self.assertTrue(observations.reject_task(observations.tasks()[0]['id']))
+        self.server.attention.blacklist.add('app_names', 'Mail')
+        summaries.add(later, 'Notes', 1, 0, {notes}, lambda: True)
+        observations.update_tasks(later, observations.tasks_before(later), [{**task, 'key': 'notes', 'title': 'Slides'}])
+        hides = lambda window: window['app'] == 'Mail'  # noqa: E731
+        self.server.frames.delete_hidden(hides, [f'tl-{s}' for s in summaries.delete_hidden(hides)])
+        summaries.add(first, 'Notes', 1, 0, {notes}, lambda: True)
+        self.assertEqual(observations.tasks_before(later + SEGMENT_S)['rejected'], [])
+        self.assertEqual([t['title'] for t in observations.tasks()], ['Slides'])
+
     def test_a_backfill_neither_reads_nor_reopens_a_later_result(self):
         observations = self.ready()
         recent = int(time.time() // SEGMENT_S - 2) * SEGMENT_S

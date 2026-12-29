@@ -4,6 +4,7 @@ import os
 import re
 import threading
 
+from brain.egress import redact
 from fsutil import atomic_write_json
 from infra.paths import COMPANION_BUNDLE, COMPANION_WINDOWS_APP_ID
 
@@ -162,7 +163,8 @@ class Blacklist:
     def hides(self, window, rules=None):
         rules = self.rules() if rules is None else rules
         app = window.get("app")
-        if rules.get("all") or window.get("bundle_id") in CONTROL_PANEL_BUNDLES or window.get("bundle_id") in rules["bundles"] \
+        ids = app_ids(window)
+        if rules.get("all") or not CONTROL_PANEL_BUNDLES.isdisjoint(ids) or not rules["bundles"].isdisjoint(ids) \
                 or isinstance(app, str) and app and app.casefold() in rules["names"]:
             return True
         host = window.get("url_host")
@@ -196,9 +198,15 @@ def judges(blacklist):
     return (lambda window: blacklist.hides(window, rules)), (lambda text: blacklist.hides_text(text, rules))
 
 
+def app_ids(window):
+    """Electron keeps a packaged app's AUMID and executable together in observation records."""
+    bundle = window.get("bundle_id")
+    return bundle.split("|", 1) if bundle and "!" in bundle else (bundle,)
+
+
 def entry_hides(field, value, window):
     if field == "bundle_ids":
-        return window.get("bundle_id") == value
+        return value in app_ids(window)
     if field == "app_names":
         app = window.get("app")
         return isinstance(app, str) and bool(app) and app.casefold() == value.casefold()
@@ -210,7 +218,8 @@ def entry_hides(field, value, window):
 
 def entry_deletes(field, value, window):
     """Whether an entry whose kept records go takes window's: nobody can say that a text without its title and site is of another one."""
-    return entry_hides(field, value, window) or field in ("domains", "titles") and window.get("unplaced", False)
+    return entry_hides(field, value, window) or field in ("domains", "titles") and window.get("unplaced", False) \
+        or field == "titles" and entry_hides(field, redact(value)[0], window)  # a kept title is masked
 
 
 def _folded(text):

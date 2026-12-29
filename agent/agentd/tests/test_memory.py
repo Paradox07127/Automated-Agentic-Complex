@@ -74,7 +74,8 @@ class MemoryTest(unittest.TestCase):
         memory.blacklist = lists
         secret = add_episode(Episodes(self.db), self.now - 600, self.now - 60, "在写东西", apps=["Secret"])
         memory.add("周末在写长篇小说", "observed_context", evidence=[f"episode:{secret}@2026-10-22"])
-        fixed = memory.add("小说是科幻题材", "observed_context", evidence=[f"episode:{secret}@2026-10-22"])
+        fixed = memory.add("小说是科幻题材", "observed_context", evidence=[
+            f"episode:{secret}@2026-10-22", "requires:window_text", 'windows:[["Secret",null,null,"Draft",false]]'])
         memory.correct(fixed, "小说是悬疑题材")
 
         server = SimpleNamespace(memory=memory, ui_token=UI, startup_stage="ready", no_character=False)
@@ -92,6 +93,10 @@ class MemoryTest(unittest.TestCase):
         self.assertEqual(texts(), ["小说是悬疑题材"])
         path.write_text(raw, encoding="utf-8")
         self.assertEqual(texts(), shown)
+        memory.delete_derived([], revoked={"window_text"})
+        self.assertEqual(texts(), shown)
+        versions = self.db.execute("SELECT text, evidence FROM facts WHERE fact_id = ?", (fixed,)).fetchall()
+        self.assertNotRegex(str(versions), "科幻|Draft")
 
     def test_a_pause_keeps_what_the_user_adds_and_outlives_a_clear_and_a_restart(self):
         self.memory.set_paused(True)

@@ -8,7 +8,7 @@ import time
 
 from character.behavior import category as category_of, overlay
 from infra.store import open_derived
-from observation.blacklist import HIDDEN, judges
+from observation.blacklist import HIDDEN, app_ids, judges
 
 SCHEMA_VERSION = 5
 PULSE = 5.0  # C6: beats further apart leave an unknown gap
@@ -350,7 +350,7 @@ class AttentionStore:
     def front_window(self, app):
         """None unless app, a display name or bundle id in any case, is the front app of a live beat and not hidden."""
         data = self._live_front()
-        names = {v.casefold() for v in (data.get("app"), data.get("bundle_id")) if isinstance(v, str)}
+        names = {v.casefold() for v in (data.get("app"), *app_ids(data)) if isinstance(v, str)}
         return data.get("window_id") if app.casefold() in names else None
 
     def _gaze(self):

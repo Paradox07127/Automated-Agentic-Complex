@@ -40,4 +40,11 @@ class Frames:
                         if any(d["id"] in sources for d in json.loads(raw))]
             for table, gone in zip(TABLES, (analyses, frames)):
                 self.db.execute(f"DELETE FROM {table} WHERE id IN (SELECT value FROM json_each(?))", (dump(gone),))
+            # Surviving tasks can still carry rejections from a hidden summary.
+            for ident, raw in self.db.execute("SELECT id, body FROM observation_analyses").fetchall():
+                body = json.loads(raw)
+                rejected = body["corrections"]
+                kept = {key: c for key, c in rejected.items() if not any(f"tl-{s}" in sources for s in c.get("segments", ()))}
+                if len(kept) != len(rejected):
+                    self.db.execute("UPDATE observation_analyses SET body=? WHERE id=?", (dump({**body, "corrections": kept}), ident))
         self.db.truncate_wal()

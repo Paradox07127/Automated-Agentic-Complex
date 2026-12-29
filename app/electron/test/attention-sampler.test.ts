@@ -322,7 +322,7 @@ test('a packaged app excluded by its program file name, or whose program file is
     await t.second();
     const at = `${JSON.stringify(bundles)} ${exe}`;
     assert.ok(t.posts.length >= 2, at);
-    assert.deepEqual(t.posts.map((b) => b.front), t.posts.map(() => (hidden ? { app: '<hidden>' } : { app: 'Notepad', bundle_id: appId, pid: 31, window_id: 5, title: 'secret.txt', url_host: null })), at);
+    assert.deepEqual(t.posts.map((b) => b.front), t.posts.map(() => (hidden ? { app: '<hidden>' } : { app: 'Notepad', bundle_id: `${appId}|notepad.exe`, pid: 31, window_id: 5, title: 'secret.txt', url_host: null })), at);
     t.sampler.agentd(false);
   }
 });

@@ -7,9 +7,10 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from brain.egress import EgressPolicy  # noqa: E402
 from daemon.error_record import ErrorLog  # noqa: E402
 from infra.platform import make_private_dir  # noqa: E402
-from observation.blacklist import DEFAULTS, HIDDEN, Blacklist, entry_hides  # noqa: E402
+from observation.blacklist import DEFAULTS, HIDDEN, Blacklist, entry_deletes, entry_hides  # noqa: E402
 from support import assert_private  # noqa: E402
 
 
@@ -73,6 +74,16 @@ class BlacklistTest(unittest.TestCase):
         stat = self.path.stat()
         os.utime(self.path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10**9))
         self.assertTrue(bl.hides(window))
+
+    def test_a_deleted_mailbox_rule_takes_the_titles_kept_with_a_masked_address(self):
+        bl, mask = Blacklist(self.path), EgressPolicy().kept
+        address = "orchid@example.org"
+        for rule, other in ((address, "Inbox - other@example.org"), ("Inbox - " + address, mask("Sent - " + address))):
+            bl.add("titles", rule)
+            for title, hidden in ((mask("Inbox - " + address), True), (other, False), (mask("Inbox - 13812345678"), False)):
+                window = {"title": title, "url_host": "mail.example.org"}
+                self.assertEqual((bl.hides(window), entry_deletes("titles", rule, window)), (False, hidden), title)
+            bl.remove("titles", rule)
 
     def recording(self):
         """A Blacklist on self.path; self.codes: the errors it tells the user of."""

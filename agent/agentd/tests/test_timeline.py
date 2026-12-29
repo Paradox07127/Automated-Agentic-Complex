@@ -1,6 +1,7 @@
 """observation.timeline.Timeline and POST /context/timeline."""
 import json
 import sqlite3
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -12,7 +13,7 @@ import support
 from support import UI, KernelLines, typed
 from infra.store import truncate_owed  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
-from observation.blacklist import Blacklist  # noqa: E402
+from observation.blacklist import Blacklist, entry_deletes  # noqa: E402
 from observation.timeline import KEEP_S, SCHEMA_VERSION, SEGMENT_S, Timeline  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 
@@ -85,6 +86,26 @@ class TimelineTest(unittest.TestCase):
     def test_a_cleared_span_takes_no_late_record(self):
         self.timeline.clear(since=T0)
         self.assertEqual(self.timeline.ingest([row(self.now - 1), row(self.now + 1)]), 1)
+
+    def test_a_packaged_apps_draft_goes_with_either_app_id(self):
+        package = "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"
+        draft = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", """
+            import { NO_ENTRIES } from './attention.ts';
+            import { filterRecord, timelineRecord } from './timeline.ts';
+            const window = {app: 'Notepad', bundleId: process.argv[1], pid: 7, windowId: 3, title: 'notes', urlHost: null};
+            const input = {...timelineRecord('text_input', Number(process.argv[2]), window), text: 'private draft'};
+            const capture = {window: {...window, exe: 'Notepad.exe'}, incognito: false, secureInput: false};
+            console.log(JSON.stringify(filterRecord(input, capture, NO_ENTRIES, [],
+              {allowText: true, allowTypedText: true, senseCounts: true})));
+        """, package, str(T0)], cwd=Path(__file__).resolve().parents[3] / "app/electron/src/common"))
+        timeline = self.timeline
+        self.assertEqual(timeline.ingest([draft, typed(T0, "keep", app="Notepad", bundle_id="other.exe")]), 2)
+        for value in (package, "notepad.exe"):
+            timeline.blacklist.add("bundle_ids", value)
+            self.assertEqual([r["text"] for r in timeline.records(T0)], ["keep"], value)
+            timeline.blacklist.remove("bundle_ids", value)
+        timeline.delete_hidden(lambda w: entry_deletes("bundle_ids", "notepad.exe", w))
+        self.assertEqual([r["text"] for r in timeline.records(T0)], ["keep"])
 
     def test_excluding_an_app_that_was_only_in_front_leaves_the_summary_made_from_a_page(self):
         page = row(T0 + 2, kind="page", app=None, bundle_id=None, window_title="Spec", url_host="docs.test", target=None,

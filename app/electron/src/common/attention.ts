@@ -422,6 +422,11 @@ export function composeSample(raw: RawAttention, c: SampleContext): AttentionSam
   };
 }
 
+/** Observation stores have one app id. Neither an AUMID nor a Windows file name can contain "|". */
+export function observationAppId(w: AttentionWindow): string | null {
+  return w.bundleId?.includes('!') && w.exe ? `${w.bundleId}|${w.exe.toLowerCase()}` : w.bundleId;
+}
+
 /** The `window` part of a beat, sent only while screen awareness is on. agentd rejects a non-object `front`, so a missing front
  *  window is sent with every field null. Her own front window is hidden like a blacklisted one, with `own: true` so agentd can tell them apart. agentd masks
  *  the title, and what every other body of the shell reads from the screen, before it keeps any. */
@@ -436,10 +441,10 @@ export function windowPart(s: AttentionSample, rules: BlacklistRules, ownPids: r
     focusWindow = null;
   } else if (s.front && s.frontIncognito === null && mayBePrivate(s.front.bundleId, s.front.exe)) {
     // Incognito state unknown: only the app, as content capture blocks it as browser_unknown.
-    front = { app: s.front.app, bundle_id: s.front.bundleId };
+    front = { app: s.front.app, bundle_id: observationAppId(s.front) };
   } else {
     const w = s.front ?? { app: null, bundleId: null, pid: null, windowId: null, title: null, urlHost: null };
-    front = { app: w.app, bundle_id: w.bundleId, pid: w.pid, window_id: w.windowId, title: w.title, url_host: w.urlHost };
+    front = { app: w.app, bundle_id: observationAppId(w), pid: w.pid, window_id: w.windowId, title: w.title, url_host: w.urlHost };
     if (w.category != null) front.category = w.category;
     if (s.secureInput) delete front.title;
   }
@@ -447,7 +452,7 @@ export function windowPart(s: AttentionSample, rules: BlacklistRules, ownPids: r
   if (s.mouse) {
     const w = s.mouse;
     const hide = hides(rules, w, ownPids) || (hiddenFrontId !== null && w.windowId === hiddenFrontId);
-    mouse = hide ? hidden : { app: w.app, bundle_id: w.bundleId, pid: w.pid, window_id: w.windowId };
+    mouse = hide ? hidden : { app: w.app, bundle_id: observationAppId(w), pid: w.pid, window_id: w.windowId };
   }
   return { front, mouse, secure_input: s.secureInput, focus_window: focusWindow };
 }

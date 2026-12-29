@@ -8,6 +8,7 @@ import threading
 import time
 import uuid
 
+from observation.blacklist import app_ids
 from observation.capture import image_size
 from observation.summary import FIELD, MAX_TASKS
 from observation.frames import REJECT_KEEP
@@ -132,7 +133,7 @@ class ObservationService:
         if not own_page and not self.consented(('window_text',)):
             record = typed_only(record)
             target = record['target'] or {}
-        shown = {**{k:record[k] for k in ('app','bundle_id','pid','window_id','url_host','doc')},'title':record['window_title'],
+        shown = {**{k:record[k] for k in ('app','pid','window_id','url_host','doc')},'bundle_id':app_ids(record)[0],'title':record['window_title'],
                  'role':target.get('role'),'label':target.get('title')}
         return self._row(ident,record['ts'],origin,[requires],self._masked({k:v for k,v in shown.items() if v is not None}),
             self._masked(tree['text'] if tree else record['text']))
