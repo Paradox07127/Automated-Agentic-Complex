@@ -91,7 +91,7 @@ REGISTRY = (
     Route("GET", "/speech", UI_EVENTS, (), plugins=("voice",), action="_speech"),
     Route("GET", "/characters/:character_id/binding", UI, ("main",), plugins=(), owner=CHARACTER, action="binding",
           response="character-binding.json"),
-    Route("GET", "/characters/:character_id/voice", UI, ("main",), plugins=(), action="_character_voice_get",
+    Route("GET", "/characters/:character_id/voice", UI, ("main", "stack"), plugins=(), action="_character_voice_get",
           response="character-voice.json"),
     Route("GET", "/characters/:character_id/voice/breeze", UI, ("main",), plugins=(), action="_character_voice_breeze_get",
           response="character-voice-breeze.json"),

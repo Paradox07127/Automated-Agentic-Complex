@@ -4,7 +4,7 @@
   {"method": "GET", "path": "/events", "surfaces": []},
   {"method": "GET", "path": "/speech", "surfaces": [], "plugin": "voice"},
   {"method": "GET", "path": "^/characters/([a-z0-9_-]{1,64})/binding$", "surfaces": ["main"], "templates": ["/characters/:character_id/binding"], "response": "character-binding.json"},
-  {"method": "GET", "path": "^/characters/([a-z0-9_-]{1,64})/voice$", "surfaces": ["main"], "templates": ["/characters/:character_id/voice"], "response": "character-voice.json"},
+  {"method": "GET", "path": "^/characters/([a-z0-9_-]{1,64})/voice$", "surfaces": ["main", "stack"], "templates": ["/characters/:character_id/voice"], "response": "character-voice.json"},
   {"method": "GET", "path": "^/characters/([a-z0-9_-]{1,64})/voice/breeze$", "surfaces": ["main"], "templates": ["/characters/:character_id/voice/breeze"], "response": "character-voice-breeze.json"},
   {"method": "GET", "path": "^/characters/([a-z0-9_-]{1,64})/voice/references$", "surfaces": ["main"], "templates": ["/characters/:character_id/voice/references"], "response": "voice-references.json"},
   {"method": "GET", "path": "/voice/reference", "surfaces": ["main"], "plugin": "voice"},
