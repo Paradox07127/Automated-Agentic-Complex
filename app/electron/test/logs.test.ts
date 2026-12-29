@@ -1,6 +1,6 @@
 // `logs.read` over files in a scratch support dir.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -13,6 +13,24 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 mkdirSync(join(dir, 'logs'));
 const read = (req: unknown) => logsOps(opsContext(dir))['logs.read']!([req as never], null as never) as
   { lines: LogLine[]; cursor: Record<string, number>; truncated: string[] };
+
+test('a log replaced or refilled between polls starts at its first new line even past the old offset', () => {
+  const path = join(dir, 'logs/helper.log'), ops = logsOps(opsContext(dir));
+  const next = (after = {}) => ops['logs.read']!([{ sources: ['helper'], after }], null as never) as ReturnType<typeof read>;
+  writeFileSync(path, 'first\n');
+  const start = next();
+  renameSync(path, path + '.1');
+  writeFileSync(path, 'other\n');
+  const replaced = next(start.cursor);
+  assert.deepEqual(replaced.lines.map((l) => l.text), ['other']);
+  writeFileSync(path, 'third\n一条\n部分');
+  const refilled = next(replaced.cursor);
+  assert.deepEqual(refilled.lines.map((l) => l.text), ['third', '一条']);
+  appendFileSync(path, '内容\n');
+  const continued = next(refilled.cursor);
+  assert.deepEqual(continued.lines.map((l) => l.text), ['部分内容']);
+  assert.deepEqual(next(continued.cursor).lines, []);
+});
 
 test('logs.read over MAX_LINES new lines in two sources returns the rest at the next read, none lost', () => {
   const write = (file: string, parity: number, count: number) => writeFileSync(join(dir, 'logs', file),

@@ -1,6 +1,7 @@
 // `logs.*`: 诊断's 日志 tab and 错误 panel over the fixed files of common/log-line.ts.
 import { closeSync, openSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { crc32 } from 'node:zlib';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { parseJson } from '../../common/json.ts';
 import { ERROR_FILES, isLogSource, LOG_SOURCES, parseLog, type RawLine } from '../../common/log-line.ts';
@@ -27,17 +28,33 @@ function statFile(path: string) {
 const logInfo = (source: (typeof LOG_SOURCES)[number], file: ReturnType<typeof statFile>) =>
   ({ id: source.id, file: source.file, bytes: file?.size ?? 0, mtime: file?.mtimeMs ?? null, exists: file !== undefined });
 
-/** `start`..`end` of the file as lines that end in a line break; `skipFirst` drops the partial line a mid-file start lands in. */
-function readLines(path: string, start: number, end: number, skipFirst: boolean): { rows: RawLine[]; next: number } {
-  // Include the byte before a cut. It may itself be the newline before a complete first line.
-  if (skipFirst) start -= 1;
-  let buf = Buffer.alloc(end - start);
+function readBytes(path: string, start: number, end: number): Buffer {
+  const buf = Buffer.alloc(end - start);
   const fd = openSync(path, 'r');
   try {
-    buf = buf.subarray(0, readSync(fd, buf, 0, buf.length, start));
+    return buf.subarray(0, readSync(fd, buf, 0, buf.length, start));
   } finally {
     closeSync(fd);
   }
+}
+
+// In-place rotation keeps the inode. Compare a short overlap at the previous end when a
+// changed file has already grown back. Keep no log text between polls.
+const OVERLAP = 64;
+type Seen = { file: NonNullable<ReturnType<typeof statFile>>; overlap: number };
+
+function continued(path: string, st: Seen['file'], last: Seen): boolean {
+  const prev = last.file;
+  if (st.dev !== prev.dev || st.ino !== prev.ino || st.birthtimeMs !== prev.birthtimeMs || st.size < prev.size) return false;
+  if (st.size === prev.size && st.mtimeMs === prev.mtimeMs) return true;
+  return crc32(readBytes(path, Math.max(0, prev.size - OVERLAP), prev.size)) === last.overlap;
+}
+
+/** Whole lines of this range. At a byte limit, the preceding byte may be the newline before a complete first line. */
+function readLines(path: string, start: number, end: number, skipFirst: boolean) {
+  if (skipFirst) start -= 1;
+  const base = Math.max(0, Math.min(start, end - OVERLAP));
+  const bytes = readBytes(path, base, end), buf = bytes.subarray(start - base);
   const rows: RawLine[] = [];
   let from = skipFirst ? buf.indexOf(0x0a) + 1 || buf.length : 0;
   for (let nl = buf.indexOf(0x0a, from); nl >= 0; nl = buf.indexOf(0x0a, from)) {
@@ -46,7 +63,7 @@ function readLines(path: string, start: number, end: number, skipFirst: boolean)
     from = nl + 1;
   }
   // An unfinished last line waits for the next read.
-  return { rows, next: start + from };
+  return { rows, next: start + from, tail: bytes.subarray(-OVERLAP) };
 }
 
 /** The whole lines in the file's last `bytes`; '' without the file. */
@@ -63,6 +80,7 @@ export function sourcePath({ supportDir, agentdStateDir }: OpsContext['config'],
 
 export function logsOps(ctx: OpsContext): PageOps {
   const { supportDir } = ctx.config;
+  let ends = new Map<LogSourceId, Seen>();
   return {
     'logs.sources': () => ({
       dirs: { support: join(supportDir, 'logs'), web: webLogs(supportDir) },
@@ -79,18 +97,21 @@ export function logsOps(ctx: OpsContext): PageOps {
       const cursor: Partial<Record<LogSourceId, number>> = {}, truncated: LogSourceId[] = [];
       const lines: LogLine[] = [], read: { id: LogSourceId; lines: LogLine[]; pos: number; next: number }[] = [];
       const sources = r.includeSources === true ? [] as ReturnType<typeof logInfo>[] : null;
+      const observed = new Map(ends); // publish only if the entire multi-source read succeeds
       for (const id of ids) {
         const source = LOG_SOURCES.find((s) => s.id === id)!, path = sourcePath(ctx.config, source), st = statFile(path);
         sources?.push(logInfo(source, st));
         const size = st?.size ?? 0, asked = after[id] as number | undefined, tail = asked === undefined;
-        // A file shorter than the cursor was rotated or emptied: read the new one from its start.
-        const from = tail || asked > size ? 0 : asked;
+        const last = ends.get(id);
+        const from = tail || asked > size || (asked > 0 && st && last && !continued(path, st, last)) ? 0 : asked;
         const start = Math.max(from, size - budget);
-        if (start >= size) {
+        if (!st || start >= size) {
+          if (!size) observed.delete(id);
           cursor[id] = size;
           continue;
         }
         const got = readLines(path, start, size, start > from), parsed = parseLog(id, got.rows, tail ? null : Date.now());
+        observed.set(id, { file: st, overlap: crc32(got.tail) });
         if (start > from || (tail && parsed.length > share)) truncated.push(id);
         read.push({ id, lines: tail ? parsed.slice(-share) : parsed, pos: 0, next: got.next });
       }
@@ -108,6 +129,7 @@ export function logsOps(ctx: OpsContext): PageOps {
       }
       for (const r of read) cursor[r.id] = r.lines[r.pos]?.off ?? r.next;
       lines.sort((a, b) => time(a) - time(b));
+      ends = observed;
       return { lines, cursor, truncated, ...(sources && { sources }) };
     },
     // 诊断's 错误: the last records of the shell's and agentd's error files (common/error-record.ts), newest first.
