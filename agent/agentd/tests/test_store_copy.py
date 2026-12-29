@@ -277,6 +277,7 @@ class DeletionTest(StoreCopyCase):
                 w.worklog.put_day("day", "2026-11-20", {"headline": "旧", "body": {}, "inject": "旧", "partial": False, "sources": [], "requires": []})
                 w.item = w.timed.add("喝水", at=w.now + 600)["id"]
                 self.tick(w.copies)
+                os.utime(self.copy, (time.time() - 60,) * 2)  # within one clock tick on Windows, rounding can put a new file ahead of time.time()
                 made = self.copy.stat().st_mtime
                 w.db.truncate_wal()
                 damage(self.path, w.db.execute("SELECT rootpage FROM sqlite_master WHERE name = 'episodes'").fetchone()[0])
@@ -368,6 +369,7 @@ class CopyTest(StoreCopyCase):
         os.utime(self.copy, (time.time() - store_copy.EVERY,) * 2)
         db.truncate_wal()
         damage(self.path)
+        db.execute("PRAGMA shrink_memory")  # on Windows the open connection still has the page as it was
         with self.assertLogs("infra.store_copy", "WARNING"):
             self.tick(copies)
         self.assertEqual((self.facts(self.copy), self.recorded, list(self.state.glob("*.new*"))), (["好的"], ["store_copy_failed"], []))
