@@ -87,13 +87,90 @@ class WorkTest(unittest.TestCase):
         c.say("做", '["click",10,10]\n["press",1,2]\n["type","x"]\n', DONE)
         c.over()
         self.assertEqual(self.kinds(), ["click"])
-        self.assertIn("The first 1 steps were carried out. Not carried out: line 2 (press)", c.talk.asked[1])
+        self.assertIn("Carried out: click. Not carried out: line 2 (press)", c.talk.asked[1])
 
     def test_replies_that_carry_nothing_out_three_times_in_a_row_end_the_request(self):
         c = self.c
         c.say("做", *['["press",1,2]\n'] * 5)
         c.over()
         self.assertEqual(len(c.talk.asked), 3)
+
+    def test_replies_cut_off_three_times_in_a_row_end_the_request_though_their_steps_went_out(self):
+        def cut(text, cancelled):
+            yield '["click",10,10]\n'
+            raise ProviderError("response_incomplete")
+        self.c.say("做", *[cut] * 5)
+        self.c.over()
+        self.assertEqual(len(self.c.talk.asked), 3)
+        self.assertIn("截断", "".join(self.c.lines))
+
+    def test_a_system_prompt_that_takes_no_input_from_her_is_named_to_the_user(self):
+        c = self.c
+        c.desktop.call = lambda run, name, args, **o: {"error": {"code": "secure_input"}} if name == "desktop_input" else {}
+        c.say("做", *['["click",10,10]\n'] * 5)
+        c.over()
+        self.assertIn("Not carried out: click, as a system prompt is open", c.talk.asked[1])
+        self.assertIn("系统", "".join(c.lines))
+
+    def test_a_step_whose_answer_was_lost_is_told_as_one_that_may_have_been_done(self):
+        for how in ("alone", "words"):
+            with self.subTest(how):
+                c = self.c = Collaboration(self)
+                c.desktop.refuse["click"] = {"error": {"code": "native_error"}}
+                c.desktop.gate = threading.Event()
+                c.say("发出去", '["click",10,10,"发送"]\n["key","return"]\n')
+                until(lambda: c.turn.acts and c.desktop.watches)
+                if how == "words":
+                    c.say("快点")
+                c.talk.replies.append(DONE)
+                c.desktop.gate.set()
+                c.over()
+                self.assertIn('Whether this was carried out is not known: click "发送"', c.talk.asked[1])
+                self.assertNotIn("Nothing of your last reply", c.talk.asked[1])
+                self.assertNotIn("Not carried out", c.talk.asked[1])
+                self.assertEqual(c.desktop.inputs, [])
+
+    def test_a_lost_shell_ends_the_request_also_when_the_user_just_spoke(self):
+        c = self.c
+        c.desktop.refuse["click"] = {"error": {"code": "bridge_timeout"}}
+        c.desktop.gate = threading.Event()
+        c.say("发出去", '["click",10,10,"发送"]\n')
+        until(lambda: any(a and a.get("op") == "click" for _, a in c.trace))
+        c.say("快点")
+        c.desktop.gate.set()
+        c.over()
+        self.assertEqual(len(c.talk.asked), 1)
+        self.assertIn("等待电脑回应超时", "".join(c.lines))
+
+    def test_nothing_is_opened_once_the_shell_says_stop(self):
+        c = self.c
+
+        def reply(text, cancelled):
+            yield '["click",10,10]\n'
+            until(lambda: c.desktop.inputs)
+            c.desktop.refuse["watch"] = {"error": {"code": "stopped"}}
+            yield '["open","备忘录"]\n'
+        with patch("live.turn.launch_target", return_value=("/n.app", False)), patch("live.turn.launch") as launch:
+            c.say("记一下", reply)
+            c.over()
+        launch.assert_not_called()
+        self.assertIn("停止操作电脑", "".join(c.lines))
+
+    def test_the_stop_key_works_for_as_long_as_she_has_the_mouse(self):
+        # app/electron/src/main/stream/live.ts takes it for these alone.
+        c = self.c
+
+        def reply(text, cancelled):
+            yield '["click",10,10]\n'
+            until(lambda: c.desktop.inputs)
+            c.live.invalidate(c.session_id)
+        with patch("live.turn.FRESH_WAIT", .05), patch("live.sites.results", return_value=[]):
+            c.say("查一下再填", reply, '["search","汇率"]\n', DONE)
+            until(lambda: "readingView" in c.notices())
+            c.over()
+        told = [data for event, data in c.events if event == "live.notice"]
+        acting = told[[data["code"] for data in told].index("acting"):-1]
+        self.assertEqual([data for data in acting if data["code"] not in ("acting", "yielding") and not data.get("monitor")], [])
 
     def test_what_the_user_says_meanwhile_reaches_the_same_conversation_and_drops_the_steps_not_yet_done(self):
         c = self.c
@@ -156,7 +233,7 @@ class WorkTest(unittest.TestCase):
         c.desktop.call = second_refused
         c.say("写长一点", '["type","' + "好" * 750 + '"]\n', DONE)
         c.over()
-        self.assertIn("The first 1 steps were carried out. Not carried out: type, as that window runs as administrator", c.talk.asked[1])
+        self.assertIn("Carried out: type, only its first 500 characters. Not carried out: type, as that window runs as administrator", c.talk.asked[1])
 
     def test_she_waits_for_the_users_own_hands_and_goes_on_from_what_they_left(self):
         c = self.c
@@ -167,6 +244,24 @@ class WorkTest(unittest.TestCase):
         self.assertIn({"aside": True}, c.desktop.watches)
         self.assertIn("used the mouse or the keyboard themselves", c.talk.asked[1])
         self.assertIn("yielding", c.notices())
+
+    def test_a_touch_just_as_she_goes_on_is_waited_out_too(self):
+        c = self.c
+        c.desktop.gate = threading.Event()
+        c.desktop.refuse["click"] = "user_paused"
+        c.say("点", '["click",10,10]\n', '["click",30,30]\n', DONE)
+        turn, step = c.turn, c.turn.journal.step
+
+        def touched(stage, *args, **attrs):
+            step(stage, *args, **attrs)
+            if stage == "resume":
+                turn.journal.step = step
+                turn.step_aside()
+        turn.journal.step = touched
+        c.desktop.gate.set()
+        c.over()
+        self.assertEqual(c.desktop.watches.count({"aside": True}), 2)
+        self.assertEqual([step["x"] for step in c.desktop.inputs], [60])
 
     def test_work_the_user_goes_on_with_for_long_is_theirs(self):
         c = self.c
@@ -219,6 +314,19 @@ class WorkTest(unittest.TestCase):
                 for prompt in c.talk.asked[1:3]:
                     self.assertIn('The user stopped you before this: "付 76 元". Do not do it unless they ask for it again. ', prompt)
 
+    def test_a_touch_at_the_very_end_of_a_hold_stops_the_act_too(self):
+        c = self.c
+        c.desktop.refuse["click"] = "user_paused"
+        with patch("live.turn.HOLD", .05):
+            c.say("付款", '["hold",100,50,"付 76 元"]\n["click",100,50,"付款"]\n', DONE)
+            c.over()
+        self.assertIn('The user stopped you before this: "付 76 元".', c.talk.asked[1])
+
+    def test_the_ring_of_a_hold_stands_around_its_point_also_at_the_edge(self):
+        self.c.say("付款", '["hold",3,448,"付 76 元"]\n')
+        rect = until(self.held)["rect"]
+        self.assertEqual((rect["x"] + rect["width"] / 2, rect["y"] + rect["height"] / 2), (6, 896))
+
     def test_a_hold_that_runs_out_while_the_user_speaks_waits_for_what_they_say(self):
         for phase, sent in (("text", ["move"]), ("draft_discard", ["move", "click"])):
             with self.subTest(phase), patch("live.turn.HOLD", .1):
@@ -264,6 +372,16 @@ class WorkTest(unittest.TestCase):
         c.say("这是什么", '["say","一张报名表。"]\n', request_id="q1")
         c.over()
         self.assertEqual((c.desktop.inputs, c.desktop.watches, c.panel()["label"]), ([], [], "一张报名表。"))
+
+    def test_an_earlier_answer_does_not_stand_for_a_later_request(self):
+        c = self.c
+        c.say("多少钱", '["click",10,10]\n', '["say","七十六元"]\n', request_id="a")
+        c.asks(3)
+        c.say("加进购物车", request_id="b")
+        c.asks(4)
+        c.talk.replies.append('["done"]\n')
+        c.over()
+        self.assertEqual(c.panel(), {"code": "ready"})
 
     def test_no_picture_goes_out_when_the_user_does_not_want_the_screen_looked_at(self):
         c = self.c

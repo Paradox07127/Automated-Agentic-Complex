@@ -35,6 +35,7 @@ class Reactor:
         self._pending = {}
         self._cued = {}
         self._drawn = set()  # the ids of this request's own marks
+        self._screen = None  # the display her marks are on
         self._listening = self._prepared = None
 
     def bind(self, journal):
@@ -95,6 +96,7 @@ class Reactor:
             self._spoken = (relay, self._utterance)
 
     def say(self, text, *, final=True):
+        """text: a whole utterance, spoken without waiting for the next. final: the line ends with it."""
         if self._line is None:
             if not text.strip():
                 return
@@ -104,7 +106,7 @@ class Reactor:
             self._send(shown, False)
             self._said += shown
         self._fed += len(text)
-        self._add(self._splitter.feed(text))
+        self._add(self._splitter.feed(text) + self._splitter.close())
         if final:
             self.end()
 
@@ -135,9 +137,10 @@ class Reactor:
         self._act("hold", "hold", frame, x, y, int(seconds * 1000))
 
     def _act(self, name, kind, frame, x, y, duration):
-        placed = self._place(Mark("@" + name, kind, _around(frame, x, y, 28)), frame)
+        placed = self._place(Mark("@" + name, kind, {"x": x - 14, "y": y - 14, "width": 28, "height": 28}), frame, {"x": x, "y": y})
         if placed:
             window_id, _, rect, _ = placed
+            self._turn_to(frame, x, y)
             self._guide.mark(self, ("action", name), kind, window_id, rect, duration=duration, gesture="live",
                              target=_window(frame) if window_id else None, pressed=True)
 
@@ -231,16 +234,25 @@ class Reactor:
         if self._journal and mark.id == "@target":
             self._journal.elapsed("submit_to_point")
         revision = self._revision()
+        self._turn_to(frame, r["x"], r["y"], mark.id)
         self._guide.mark(self, mark.id, mark.shape, window_id, rect, mark.text, start,
                          closed=lambda: self._dismissed(revision), target=target,
                          points=points, angles=mark.angles, duration=duration, gesture=gesture or "live", breaks=mark.breaks,
                          typography=typography)
         return True
 
-    def _place(self, mark, frame):
-        """(window_id, its bounds, the rect in them, (origin x, y, scale x, y)); None when the mark falls outside."""
+    def _turn_to(self, frame, x, y, key=None):
+        """The shell shows the marks of one display only: before one at x, y those on another go."""
+        screen = next(screen for view, screen in zip(frame["views"], frame["screens"]) if contains(view, x, y))
+        if self._screen not in (None, screen):
+            self._guide.unmark(self)
+            self._drawn &= {key}
+        self._screen = screen
+
+    def _place(self, mark, frame, at=None):
+        """(window_id, its bounds, the rect in them, (origin x, y, scale x, y)); None when the mark, or at in place of it, falls outside."""
         r = mark.rect
-        transform = projection(frame, **r)
+        transform = projection(frame, **(at or r))
         if not transform or mark.shape == "arrow" and projection(frame, **mark.start) != transform:
             return None
         ox, oy, sx, sy = transform

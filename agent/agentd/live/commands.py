@@ -10,6 +10,8 @@ HANDS = frozenset(("click", "double", "right", "move", "drag", "scroll", "type",
 SHAPES = frozenset(("box", "ring", "arrow", "line", "arc", "path", "ink", "highlight", "label", "hand", "note", "sketch"))
 PAGE_LAYOUTS = ("inline", "aside", "card")
 MARKED = SHAPES | {*PAGE_LAYOUTS, "point", "look", "walk", "unit"}
+OPS = HANDS | MARKED | {"say", "hold", "done", "wait", "open", "search", "display", "handoff", "erase"}
+_COMMAND = re.compile(r'\[\s*(?:\[\s*)?"(?:' + "|".join(sorted(OPS)) + ')"')
 MAX_LINES = 64
 MAX_LINE = 8192
 MAX_SCROLL = 5000  # picture pixels
@@ -42,7 +44,7 @@ Mouse and keyboard, in pixels of the newest picture's large view, origin top lef
 To the user:
 ["say","one short sentence"] is spoken at once
 ["hold",x,y,"what you do there"] moves the mouse onto that control and counts down 5 seconds there. The lines after it are carried out unless the user stops you
-["done","one short sentence"] ends the request: the result, or why it cannot be had. ["done"] when there is nothing to say
+["done","one short sentence"] ends the request: the result, why it cannot be had, or a question they have to answer first. ["done"] when there is nothing to say
 
 How to work:
 - Do what the user wants to have in the end, also when they only hint at it ("too small to read" means make it larger). Choose the way yourself.
@@ -52,8 +54,9 @@ How to work:
 - Look at that picture. If a step had no effect, do something else instead of the same again. If something is in the way, clear it.
 - Aim at the middle of a control. To replace a field's text, click it, press {shortcut}+a, then type.
 - Return sends a form or a message. Do not press it there unless sending is what they want, and pick from an open list by clicking.
-- Write done only when the newest picture shows the result. Never claim what you do not see.
-- Ask with say only when you cannot tell what they mean and a wrong guess would cost them something. Otherwise take the likely meaning.
+- Write done with a result only when the newest picture shows it. Never claim what you do not see.
+- Ask only when you cannot tell what they mean and a wrong guess would cost them something. Otherwise take the likely meaning. Ask with done:
+  after a say you go on at once, after done you hear their answer.
 - Put a hold before an act the user may want to stop: paying or ordering, entering a password, card number or code; and sending, posting,
   deleting for good or giving access when they did not ask for exactly that. One hold for the whole act, on the control it starts with,
   then all its steps. Nothing else needs a hold, unless the user wants to be asked before each step, and never ask for permission in words.
@@ -216,25 +219,33 @@ class Lines:
             raw = raw.strip()
             if not raw or raw.startswith("```") or raw in ("[", "]"):
                 continue
-            if not raw.startswith("["):
-                self.prose.append(raw)
+            if raw.startswith("{"):
+                yield self._command("invalid", failure="shape")
                 continue
+            if not raw.startswith("["):
+                found = _COMMAND.search(raw)
+                if not found:
+                    self.prose.append(raw)
+                    continue
+                raw = raw[found.start():]
             if self.count >= MAX_LINES or len(raw) > MAX_LINE:
                 yield self._command("invalid", failure="too_long")
-                return
+                continue
             try:
-                for value in self._read(raw):
-                    if not isinstance(value, list) or not value or not isinstance(value[0], str):
-                        yield self._command("invalid", failure="shape")
-                        continue
-                    op, *args = value
-                    known = op in HANDS or op in MARKED or op in ("say", "hold", "done", "wait", "open", "search", "display", "handoff", "erase")
-                    if not known or not _valid(op, args, self.size):
-                        what = f"no key {args[0][:30]}" if op == "key" and args and isinstance(args[0], str) and not key_of(args[0]) else op[:20]
-                        yield self._command("invalid", (what,), "arguments" if known else "unknown_command")
-                    else:
-                        yield self._command(op, args)
+                values = list(self._read(raw))
             except (ValueError, RecursionError):
                 yield self._command("invalid", failure="syntax")
+                continue
+            for value in values:
+                if not isinstance(value, list) or not value or not isinstance(value[0], str):
+                    yield self._command("invalid", failure="shape")
+                    continue
+                op, *args = value
+                known = op in OPS
+                if not known or not _valid(op, args, self.size):
+                    what = f"no key {args[0][:30]}" if op == "key" and args and isinstance(args[0], str) and not key_of(args[0]) else op[:20]
+                    yield self._command("invalid", (what,), "arguments" if known else "unknown_command")
+                else:
+                    yield self._command(op, args)
         if final and not self.count and self.prose:
             yield self._command("say", ("\n".join(self.prose)[:2000],))

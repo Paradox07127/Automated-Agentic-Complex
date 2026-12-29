@@ -107,7 +107,8 @@ STEP = _step_schema()
 
 
 class Desktop:
-    """The shell: takes every input unless `refuse` holds an answer for it. One that the helper would not read fails the test."""
+    """The shell: takes every input unless `refuse` holds an answer for it, a code for one it refuses before anything goes out. One that
+    the helper would not read fails the test."""
 
     def __init__(self):
         self.inputs, self.holds, self.watches, self.refuse, self.open = [], [], [], {}, set()
@@ -131,7 +132,7 @@ class Desktop:
         assert not (wrong := list(problems(STEP, step))), wrong
         answer = self.refuse.pop(step["kind"], None)
         if answer:
-            return {"error": {"code": answer}} if isinstance(answer, str) else answer
+            return {"error": {"code": answer, "dispatched": False}} if isinstance(answer, str) else answer
         self.inputs.append(step)
         self.holds.append(args["hold"])
         return {"input_at": time.time(), "menu": self.menu}

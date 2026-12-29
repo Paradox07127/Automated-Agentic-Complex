@@ -70,6 +70,17 @@ class VoiceAndMarksTest(Companion):
         c.over()
         self.assertEqual(len(c.desktop.inputs), 1)
 
+    def test_a_sentence_without_an_end_is_said_before_the_step_after_it_and_not_with_the_next_answer(self):
+        c = self.c
+        c.desktop.gate = threading.Event()
+        c.desktop.refuse["click"] = "user_paused"
+        c.say("发出去", '["say","我来按发送"]\n["click",10,10]\n', '["say","你来吧"]\n', '["done"]\n')
+        until(lambda: c.turn.acts)
+        self.assertEqual(self.relay.clauses, ["我来按发送"])
+        c.desktop.gate.set()
+        c.over()
+        self.assertEqual((self.relay.clauses, self.relay.begun), (["我来按发送", "你来吧"], 2))
+
     def test_the_model_learns_how_much_of_its_last_answer_the_user_heard(self):
         c = self.c
         c.say("讲讲这张表", '["say","第一列是日期。第二列是金额。"]\n')
@@ -194,11 +205,29 @@ class DisplaysTest(Companion):
         c.frame = shell
         shell()
 
-    def test_a_mark_lands_on_the_display_it_was_drawn_on_and_none_between_two(self):
+    def test_a_mark_lands_on_the_display_it_was_drawn_on_and_takes_those_on_another_away(self):
+        # The shell shows the marks of one display, the first one's (app/electron/src/main/annotation-overlay.ts).
         c = self.c
-        c.say("框出它们", held('["box","here",100,50,20,10]\n["box","there",980,20,10,10]\n["box","gap",1000,400,5,5]\n["label","end",10,10,40,20,"完"]\n'))
+        c.say("框出它们", held('["box","here",100,50,20,10]\n["box","there",980,20,10,10]\n["box","gap",1000,400,5,5]\n["label","end",990,40,40,20,"完"]\n'))
         until(lambda: any(a.get("text") == "完" for a in self.shown(c)))
-        self.assertEqual([a["rect"] for a in self.shown(c)][:-1], [dict(x=200, y=100, width=40, height=20), dict(x=-1200, y=180, width=40, height=40)])
+        self.assertIn(dict(x=200, y=100, width=40, height=20), [a["rect"] for event, data in c.events if event == "annotations" for a in data["annotations"]])
+        self.assertEqual([a["rect"] for a in self.shown(c)][:-1], [dict(x=-1200, y=180, width=40, height=40)])
+
+    def test_asking_for_the_display_that_is_large_already_changes_nothing(self):
+        c = self.c
+        epoch = c.live._live.view_epoch
+        c.say("点确定", '["display",1]\n["click",480,300,"确定"]\n', DONE)
+        c.over()
+        self.assertEqual((len(c.desktop.inputs), c.live._live.view_epoch), (1, epoch))
+        self.assertIn("large view already", c.talk.asked[1])
+
+    def test_a_display_of_which_no_picture_came_is_not_told_as_shown(self):
+        c = self.c
+        with patch("live.turn.VIEW_WAIT", .1):
+            c.say("看看那边", '["display",2]\n', DONE)
+            until(lambda: len(c.talk.asked) == 2)
+        self.assertIn("There is no picture of the screen now", c.talk.asked[1])
+        self.assertNotRegex(c.talk.asked[1], "This is the (screen|display)")
 
     def test_she_turns_to_another_display_to_act_there_and_the_next_request_begins_at_the_users(self):
         c = self.c
@@ -325,9 +354,23 @@ class PicturesTest(Companion):
         c = Collaboration(self)
         c.say("点保存", held('["click",10,10]\n'))
         until(lambda: c.desktop.inputs)
-        c.say("别看我的屏幕了", '["click",20,20]\n', '["done","好，不看了。"]\n')
+        c.say("别看我的屏幕了", '["display",1]\n', '["key","return"]\n', held())
+        until(lambda: len(c.talk.asked) == 4)
+        c.say("那二加二呢", '["done","四。"]\n', activity=dict(events=[dict(kind="click", label="客户发票", ago=1.2)], pointer=dict(x=400, y=300)))
         c.over()
-        self.assertEqual((c.talk.pictures[1:], len(c.desktop.inputs)), ([None, None], 1))
+        self.assertEqual((c.talk.pictures[1:], len(c.desktop.inputs)), ([None] * 4, 1))
+        self.assertEqual([asked.count("so you have no picture") for asked in c.talk.asked], [0, 1, 0, 0, 0])
+        for asked in c.talk.asked[2:4]:
+            self.assertIn("does not want you to look at the screen", asked)
+        self.assertNotRegex(c.talk.asked[4], "客户发票|pointer")
+
+    def test_what_the_user_did_is_not_told_once_they_forbid_looking_before_the_first_question(self):
+        c = Collaboration(self)
+        c.live.invalidate(c.session_id)
+        c.say("这个呢", activity=dict(events=[dict(kind="click", label="客户发票", ago=1.2)]))
+        c.say("别看我的屏幕", '["done","好。"]\n')
+        c.over()
+        self.assertNotIn("客户发票", "".join(c.talk.asked))
 
     def test_words_against_looking_are_told_from_words_about_what_is_shown(self):
         for text in ("Please don't look at what is shown on my screen", "Ignore whatever's on my screen", "请不要截取或读取我屏幕上的任何内容", "画面を見たり、使ったりしないで",
@@ -457,6 +500,28 @@ class RequestsTest(Companion):
                 self.assertEqual("".join(c.lines).count("有结果了"), 1)
                 self.assertNotIn("没完成", "".join(c.lines))
                 self.assertEqual(len(c.talk.asked), 2)
+
+
+    @patch.dict(plugins.resolved, personal_agent=True)
+    def test_work_already_begun_is_handed_over_as_such_and_not_once_the_user_said_more(self):
+        c = Collaboration(self)
+        c.controller.jobs = Mock()
+        c.controller.jobs.store.get.return_value = {"state": "queued"}
+
+        def submit(*args, valid, **options):
+            if len(c.talk.asked) == 2:
+                c.say("先别交给后台")
+            if not valid():
+                raise ValueError("run_cancelled")
+            return {"job_id": "task", "title": "发票"}
+        c.controller.submit_job = Mock(side_effect=submit)
+        c.say("把发票都填好", '["click",10,10]\n', '["handoff"]\n', '["handoff"]\n')
+        c.over()
+        self.assertIn("\nUser: 先别交给后台", c.talk.asked[2])
+        self.assertEqual("".join(c.lines).count("已交给后台"), 1)
+        title, request, task = c.controller.submit_job.call_args.args
+        self.assertEqual((title, task.startswith(request)), (request, True))
+        self.assertIn("already done", task)
 
 
 class ConnectionTest(Companion):

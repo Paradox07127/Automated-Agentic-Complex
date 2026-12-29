@@ -16,7 +16,7 @@ _ALIASES = {
     "edge": ("Microsoft Edge",), "vscode": ("Visual Studio Code",), "火狐": ("Firefox",),
 }
 _HOST = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", re.I)
-_FILE = re.compile(r"\.(?:json|csv|md|txt|pdf|docx?|xlsx?|pptx?|zip|png|jpe?g|py|js|ts|log|ya?ml|toml|ini|cfg)$", re.I)
+_FILE = re.compile(r"\.(?:json|csv|md|txt|pdf|docx?|xlsx?|pptx?|zip|png|jpe?g|py|js|ts|log|ya?ml|toml|ini|cfg|exe)$", re.I)
 
 
 def app_names(name):
@@ -30,21 +30,27 @@ def _address(value):
     given = re.match(r"https?://", value, re.I)
     url = value if given else "https://" + value
     try:
-        host = urlsplit(url).hostname
+        parts = urlsplit(url)
     except ValueError:
         return None
-    return url if host and (given or _HOST.fullmatch(host) and not _FILE.search(value)) else None
+    host = parts.hostname
+    return url if host and (given or parts.username is None and _HOST.fullmatch(host) and ("/" in value or not _FILE.search(value))) else None
 
 
 def launch_target(name):
     """(what the system opens for it, whether that is a web address); None when no installed app has the name."""
     name = name.strip()
+    bare = re.sub(r"\.(?:app|exe)$", "", name, flags=re.I)
+    if not bare:
+        return None
     url = _address(name)
-    if url:
+    if url and "/" in name:
         return url, True
-    installed, wanted = list(applications()), app_names(name)
-    found = {target for shown, target, _ in installed if shown.casefold() in wanted} or \
-        {target for shown, target, _ in installed if name.casefold() in shown.casefold()}
+    installed, wanted = list(applications()), app_names(name) | app_names(bare)
+    found = {target for shown, target, _ in installed if shown.casefold() in wanted}
+    if url and not found:
+        return url, True
+    found = found or {target for shown, target, _ in installed if bare.casefold() in shown.casefold()}
     return (found.pop(), False) if len(found) == 1 else None
 
 

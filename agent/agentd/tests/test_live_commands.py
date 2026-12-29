@@ -29,9 +29,20 @@ class LinesTest(unittest.TestCase):
     def test_words_with_no_command_at_all_are_said_and_those_around_commands_are_not(self):
         self.assertEqual(read("这是计算器。"), [("say", "这是计算器。")])
         self.assertEqual(read('好的：\n["key","cmd+s"]'), [("key", "cmd+s")])
+        self.assertEqual(read('按 [确定] 就行'), [("say", "按 [确定] 就行")])
+
+    def test_a_command_behind_a_number_or_a_word_is_read_too(self):
+        self.assertEqual(read('1. ["hold",1,2,"付款"]\nNext: ["click",1,2]\n- [["key","tab"],["type","a"]]'),
+                         [("hold", 1, 2, "付款"), ("click", 1, 2), ("key", "tab"), ("type", "a")])
 
     def test_a_line_that_cannot_be_carried_out_does_not_hide_the_ones_after_it(self):
         self.assertEqual([c[0] for c in read('["click",900,20]\n["hug"]\n["click",1\n["say","好"]')], ["invalid", "invalid", "invalid", "say"])
+        self.assertEqual([c[0] for c in read('["type","' + "a" * 9000 + '"]\n["say","好"]')], ["invalid", "say"])
+
+    def test_nothing_of_a_line_with_a_broken_end_goes_out_and_an_object_is_not_said(self):
+        for text in ('["key","return"]oops', '1. ["key","return"] ["click",1', '{"op":"click","x":1}'):
+            with self.subTest(text):
+                self.assertEqual(read(text), [("invalid",)])
 
     def test_a_hold_needs_its_place_and_what_is_done_there(self):
         self.assertEqual([c[0] for c in read('["hold",10,20,"付款"]\n["hold",10,20,""]\n["hold",900,20,"付款"]\n["hold","付款"]')], ["hold"] + ["invalid"] * 3)
@@ -52,21 +63,25 @@ class LinesTest(unittest.TestCase):
 
 class LaunchTest(unittest.TestCase):
     APPS = [("Notes", "/n.app", "com.apple.Notes"), ("备忘录", "/n.app", "com.apple.Notes"), ("语音备忘录", "/v.app", "com.apple.VoiceMemos"),
-            ("Google Chrome", "/c.app", "com.google.Chrome"), ("WPS Office", "/w.app", "com.wps")]
+            ("Google Chrome", "/c.app", "com.google.Chrome"), ("WPS Office", "/w.app", "com.wps"), ("zoom.us", "/z.app", "us.zoom.xos")]
 
     def opened(self, name):
         with patch("live.intent.applications", return_value=iter(self.APPS)):
             return launch_target(name)
 
     def test_an_app_is_found_by_any_of_its_names_or_the_only_one_that_holds_the_words(self):
-        for name, target in {"备忘录": "/n.app", "chrome": "/c.app", "WPS": "/w.app"}.items():
+        for name, target in {"备忘录": "/n.app", "chrome": "/c.app", "WPS": "/w.app", "Notes.app": "/n.app", "chrome.exe": "/c.app", "Zoom.us": "/z.app"}.items():
             self.assertEqual(self.opened(name), (target, False))
         self.assertIsNone(self.opened("没有这个"))
+        with patch.object(self, "APPS", self.APPS[:1]):
+            self.assertIsNone(self.opened(" "))
 
     def test_an_address_is_opened_and_a_file_name_or_another_scheme_is_not(self):
         self.assertEqual(self.opened("bilibili.com"), ("https://bilibili.com", True))
         self.assertEqual(self.opened("http://localhost:8080/a"), ("http://localhost:8080/a", True))
-        for name in ("报告.pdf", "file:///etc/passwd", "notes.txt", "javascript:alert(1)"):
+        for name in ("github.com/x/README.md", "www.x.com/a.pdf", "medium.com/@x", "cash.app"):
+            self.assertEqual(self.opened(name), ("https://" + name, True))
+        for name in ("报告.pdf", "file:///etc/passwd", "notes.txt", "javascript:alert(1)", "mailto:a@b.co", "a@b.co", "missing.exe"):
             self.assertIsNone(self.opened(name))
 
 

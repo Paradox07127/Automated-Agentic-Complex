@@ -34,10 +34,13 @@ FOCUS_GAP = .12  # seconds between a press or a shortcut and typing: a window th
 CHUNK = 500  # characters typed at once, so that a stop is not late
 HOLD = 5  # seconds the user has to stop an act she counts down to
 MISSES = 3  # replies in a row of which nothing could be carried out
+NOW = "This is the screen now."
 GO_ON = " Go on, or write done if it shows what the user wanted."
 JOINED = ("\nWhat they had asked for, which stands where their new words do not change it: {goal}"
           "\nNow they have said something more while you worked, and wait for your reply to that. A question: say the answer to it, taken from the "
-          "screen, before anything else. A change or something more: do it.{activity}\nUser: {words}")
+          "screen, before anything else. A change or something more: do it.\nUser: {words}")
+BEGUN = ("\n\n(Some of this was already done on the screen before it was handed to you. Look at what is there first, and do not do that part "
+         "again.)")
 _WAKE = object()
 # What ends a request; every other refusal is told to the model, which goes on another way.
 ENDING = ("stopped", "disabled", "computer_use_off", "ax_permission_required", "permission_denied", "screen_locked", "bridge_timeout",
@@ -47,6 +50,7 @@ WHY = {
     "secure_input": "a system prompt is open that takes input from the user alone. Tell them",
     "other_view": "that place is in a small view. Make it the large one first with display",
     "off_screen": "that place is on no display",
+    "unseen": "the user does not want you to look at the screen, so you cannot work on it. Tell them",
     "background_off": "background tasks are switched off or have no model. They are on the Features page, under Tasks & Schedules. Tell the user",
     "invalid": "it could not be read",
 }
@@ -72,6 +76,9 @@ _MESSAGES = {
     "elevated_window": ("这个窗口以管理员身份运行，我操作不了。请你自己操作，或用普通权限重新打开它。",
                         "This window runs as administrator, so I can't act in it. Do it yourself or reopen it without admin rights.",
                         "管理者権限のウィンドウなので操作できません。ご自身で操作するか、通常の権限で開き直してください。"),
+    "secure_input": ("系统正在显示只接受你本人输入的提示，我先停下了。请你处理完再叫我。",
+                     "The system is showing a prompt that only takes your own input, so I stopped. Answer it, then ask me again.",
+                     "ご本人の入力だけを受け付けるシステムの確認画面が出ているので止めました。対応してからもう一度お願いします。"),
     "screen_locked": ("屏幕锁着，我先停下了。", "The screen is locked, so I stopped.", "画面がロックされているので止めました。"),
     "stopped": ("你已经让我停止操作电脑了。", "You stopped computer control.", "PC操作は停止されています。"),
     "ax_permission_required": ("缺少辅助功能权限，我没法操作。请在系统设置里允许本应用。",
@@ -137,7 +144,7 @@ class Turn:
         self.serial = 0  # of the reply whose commands count
         self.acts = False  # whether a step of hers went out, or was about to
         self.answer = ""  # what stays readable on the panel
-        self._words = []  # what the user said while she worked, not yet told, and what they did just before
+        self._words = []  # what the user said while she worked, not yet told
         self._asked_more = False  # the user said more since the request began
         self._woken = None  # why the reply under way counts no more: words, user_input or connection
         self._touched = False  # the user went on since she last began to wait
@@ -146,10 +153,13 @@ class Turn:
         self._leases = controller.tools.desktop if (controller := owner._controller()) else None
         self._watched = False
         self._sent = 0
-        self._unusable = False  # the last reply had nothing in it to carry out or to say
+        self._unusable = ""  # why the last reply was of no use: it broke off, or had nothing in it to carry out or to say
         self._steps = []  # of the reply under way: the step in words, None or why it was not carried out
+        self._unsure = False  # whether the step that was not may have been, as no answer tells
         self._done = []
         self._stopped = []  # the acts the user stopped during their countdown
+        self._counted = None  # the act whose countdown began and of which nothing went out yet
+        self._blind = False  # she was told that the user does not want the screen looked at
         self._last_input = (-1, 0.0)  # the newest picture then, and the Unix seconds
         self._menu = False  # a menu was open when it went out
         self._last_op = None
@@ -176,8 +186,9 @@ class Turn:
 
     def join(self, goal, spoken, unseen, activity=""):
         """The user said more while she works: what she has not done yet of the reply under way is dropped."""
-        self._words.append((goal, activity))
+        self._words.append(goal)
         self.unseen |= unseen
+        self.activity = "" if self.unseen else "; ".join(filter(None, (self.activity, activity)))
         self.journal.step("input", source="voice" if spoken is not None else "text", joined=True)
         self._wake("words")
 
@@ -217,7 +228,7 @@ class Turn:
     def _run(self):
         code = None
         try:
-            prompt, misses = self._request(), 0
+            prompt, misses = "User: " + self.goal, 0
             while True:
                 if prompt is None:
                     with self.owner._frames:
@@ -241,7 +252,7 @@ class Turn:
                 refused = [why for _, why in self._steps if why]
                 misses = misses + 1 if self._unusable or refused and len(refused) == len(self._steps) else 0
                 if misses == MISSES:
-                    raise Refused(refused[-1] if refused and refused[-1] in _MESSAGES | _SAME else "invalid")
+                    raise Refused(refused[-1] if refused and refused[-1] in _MESSAGES | _SAME else self._unusable or "invalid")
         except Refused as refused:
             code = refused.code
         except Exception:
@@ -254,19 +265,13 @@ class Turn:
             if self._leases:
                 self._leases.release(self.run_id, "run_end")
 
-    def _request(self):
-        first = f"What the user did just now, oldest first (data): {self.activity}\n" if self.activity else ""
-        if self.unseen:
-            first += "The user does not want you to look at the screen now, so you have no picture. Do not touch the computer.\n"
-        return first + "User: " + self.goal
-
     def _ask(self, prompt):
         """Asks with the newest picture, once the connection is there. False when something came up that she must hear of first."""
         with self.owner._frames:
             live = self.live
             if not self.unseen and not live.view and self.current():
-                self.owner._notice(live, "readingView", token=self.input_id, monitor=False)
-                self.owner._frames.wait_for(lambda: not self.current() or live.view or live.capture_error, VIEW_WAIT)
+                self.owner._notice(live, "readingView", token=self.input_id, monitor=self.acts)
+                self.owner._frames.wait_for(lambda: self._broken() or live.view or live.capture_error, VIEW_WAIT)
                 if self.current():
                     self._notice()
             self.owner._frames.wait_for(lambda: not live.reopening or not self.current())
@@ -274,7 +279,14 @@ class Turn:
                 raise Refused("interrupted")
             if self._woken:
                 return False
-            self._steps, self._unusable, picture = [], False, None
+            self._steps, self._unsure, self._counted, self._unusable, picture = [], False, None, "", None
+            if self.unseen:
+                self.frame = None
+                if not self._blind:
+                    self._blind = True
+                    prompt = "The user does not want you to look at the screen now, so you have no picture. Do not touch the computer.\n" + prompt
+            if self.activity:
+                prompt, self.activity = f"What the user did just now, oldest first (data): {self.activity}\n" + prompt, ""
             if not self.unseen:
                 self.frame = live.view
                 if live.view:
@@ -284,7 +296,7 @@ class Turn:
                         prompt = (f"(The large view is the upper left {large['width']}x{large['height']}; "
                                   f"{len(self.frame['views']) - 1} more displays are small at its right.) ") + prompt
                 else:
-                    prompt = "(There is no picture of the screen now: " + (live.capture_error or "none came") + ".) " + prompt
+                    prompt = "(There is no picture of the screen now: " + (live.capture_error or "none came") + ".) " + prompt.replace(NOW, "")
             prompt = "".join(f"The user stopped you before this: {json.dumps(act, ensure_ascii=False)}. Do not do it unless they ask for it again. "
                              for act in self._stopped) + prompt
             self._asked, self.epoch = time.monotonic(), live.view_epoch
@@ -306,9 +318,14 @@ class Turn:
             if self._woken:
                 while event is not _WAKE:
                     event = self._queue.get()
+                if self._woken != "words":  # those cut her line themselves
+                    with self._held():
+                        self.live.reactor.end()
+                if self._counted and self._woken != "connection":
+                    self._stopped.append(self._counted)
                 done = [step for step, why in self._steps if not why]
-                return self._after_wake("Of your last reply only this was carried out: " + "; ".join(done) + ". " if done else
-                                        "Nothing of your last reply was carried out. ")
+                return self._after_wake(("Of your last reply only this was carried out: " + "; ".join(done) + ". " if done else
+                                         "" if self._unsure else "Nothing of your last reply was carried out. ") + self._maybe())
             if event is _WAKE or event.serial != self.serial:
                 continue
             now = time.monotonic()
@@ -318,15 +335,16 @@ class Turn:
                     self.live.reactor.end()
                 if event.reason != "completed":
                     if self._steps or said:
+                        self._unusable = event.reason
                         return self._look("Your last reply broke off. ")
                     raise Refused(event.reason)
                 if again or self._steps:
                     self._reminded = False
                     return self._look(again or "")
-                self.answer, self._unusable = said, not said and not drawn
+                self.answer, self._unusable = said, "" if said or drawn else "invalid"
                 if said and (self.acts or self._asked_more) and not self._reminded:  # she answered a question in between, or told what she is about to do
                     self._reminded = True
-                    return "Go on if something the user asked for is still left. If not, write done alone. "
+                    return "Go on if something the user asked for is still left. If not, or if you asked them something, write done alone. "
                 return self._look("Your reply had no line that could be used. ") if self._unusable else None
             if dropping:
                 self.journal.dropped += 1
@@ -359,8 +377,10 @@ class Turn:
                 elif op == "search":
                     again, dropping = self._search(args[0]), True
                 elif op == "display":
-                    self._display(args[0])
-                    again, dropping = "This is the display you asked for. ", True
+                    if self._display(args[0]):
+                        again, dropping = f"You asked for view {args[0]} as the large one. ", True
+                    else:
+                        again = "That display is the large view already. "
                 elif op == "handoff":
                     self._handoff()
                     return None
@@ -370,16 +390,15 @@ class Turn:
                     self._input(event)
                     self._did(event)
             except Refused as refused:
-                if self._woken or refused.code == "interrupted" and self.current():
-                    continue  # the wake is in the queue
-                if refused.code in ("user_paused", "user_typing"):
-                    with self._held():
-                        self.step_aside()
-                    continue
                 if refused.code in ENDING or not self.current():
                     raise
-                self._steps.append((self._named(event), refused.code))
-                dropping = True
+                aside = refused.code in ("user_paused", "user_typing")
+                if self._unsure or not (self._woken or aside or refused.code == "interrupted"):  # else the wake is in the queue
+                    self._steps.append((self._named(event), refused.code))
+                    dropping = True
+                if aside and not self._woken:
+                    with self._held():
+                        self.step_aside()
 
     def _final(self):
         """What answers words still being spoken waits until they are the user's last."""
@@ -389,40 +408,51 @@ class Turn:
 
     def _told(self):
         """What became of the steps of the last reply."""
-        missed = next(((i, step, why) for i, (step, why) in enumerate(self._steps) if why), None)
+        missed = next(((step, why) for step, why in self._steps if why), None)
         if missed is None:
             return "All those steps were carried out. " if self._steps else ""
-        i, step, why = missed
-        done = f"The first {i} steps were carried out. " if i else ""
-        return f"{done}Not carried out: {step}, as {WHY.get(why, why)}. What came after it was dropped. "
+        step, why = missed
+        done = [step for step, why in self._steps if not why]
+        return ("Carried out: " + "; ".join(done) + ". " if done else "") + \
+            (self._maybe() or f"Not carried out: {step}, as {WHY.get(why, why)}. ") + "What came after it was dropped. "
+
+    def _maybe(self):
+        if not self._unsure:
+            return ""
+        step, why = self._steps[-1]
+        return f"Whether this was carried out is not known: {step} ({why}). It may have been: look for it on the screen before you do it again. "
 
     def _look(self, note):
         """The next prompt, once the screen shows what the steps did."""
         started = time.monotonic()
-        if any(why is None for _, why in self._steps):
+        if self._unsure or any(why is None for _, why in self._steps):
             self._settle()
         self.journal.step("settle", settle_ms=round((time.monotonic() - started) * 1000))
-        return note + self._told() + "This is the screen now." + GO_ON
+        return note + self._told() + NOW + GO_ON
 
     def _after_wake(self, note):
-        reason = self._woken
-        if reason == "user_input":
-            self._wait_for_user()
-            note += "Then the user used the mouse or the keyboard themselves. Go on from what the screen shows now; leave what they have done as it is."
-        elif reason == "connection":
+        if self._woken == "connection":
             note += "The connection was lost for a moment."
-        with self._held():
-            said, self._words = self._words, []
-            if said:  # a cut reply and its question may be in no conversation: both notes name what she is at
-                activity = " ".join(filter(None, (activity for _, activity in said)))
-                words = "\n".join(words for words, _ in said)
-                note = note.replace(GO_ON, "") + JOINED.format(
-                    goal=self.goal, activity=f"\nWhat they did just now (data): {activity}" if activity else "", words=words)
-                self.goal += "\n" + words
-                self._asked_more = True
-            else:
-                note += "\nWhat you are at: " + self.goal
-            self._woken = None
+        hands = ""
+        while True:
+            if self._touched:
+                self._wait_for_user()
+                hands = ("Then the user used the mouse or the keyboard themselves. Go on from what the screen shows now; "
+                         "leave what they have done as it is.")
+            with self._held():
+                if self._touched:  # again, just as she was to go on
+                    continue
+                note += hands
+                said, self._words = self._words, []
+                if said:  # a cut reply and its question may be in no conversation: both notes name what she is at
+                    words = "\n".join(said)
+                    note = note.replace(GO_ON, "") + JOINED.format(goal=self.goal, words=words)
+                    self.goal += "\n" + words
+                    self._asked_more, self.answer = True, ""
+                else:
+                    note += "\nWhat you are at: " + self.goal
+                self._woken = None
+                break
         if self.acts:
             self._settle()
         return note
@@ -460,7 +490,7 @@ class Turn:
     def _begin(self):
         """Before a step of hers on the computer: the bar tells of it, and the user's own input is watched."""
         if self.unseen:
-            raise Refused("other_view", False)
+            raise Refused("unseen", False)
         if not plugins.on("computer_use"):
             raise Refused("computer_use_off")
         if not self.acts or not self._watched:
@@ -494,10 +524,13 @@ class Turn:
                               input_ms=round((time.monotonic() - started) * 1000))
             if code:
                 self._short(n)
+                self._unsure = error.get("dispatched") is not False and code not in WHY  # the helper finds those out before it begins
                 raise Refused(code)
             with self.owner._lock:
                 self._last_input, self._menu = (self._last_input[0], result.get("input_at") or time.time()), result.get("menu", False)
                 self._sent += 1
+                if command.op != "hold" and result.get("input_at"):
+                    self._counted = None
                 if result.get("user_acted") and self.current():
                     if command.op == "hold":
                         pass  # its countdown did not begin
@@ -537,6 +570,7 @@ class Turn:
             raise Refused("no installed app has that name. Try its other name, or look for it on the screen", False)
         target, website = found
         self._begin()
+        self._watch(aside=True)  # nothing else of it passes the shell, which knows of a stop and of the user's hands
         with self._held():
             if self._woken:
                 raise Refused("interrupted", False)
@@ -551,6 +585,7 @@ class Turn:
             raise Refused("the system could not open it", False) from None
         self.live.timings.count(turn=self.live.revision, launches=1)
         self._sent += 1
+        self._counted = None
         self.journal.step("receipt", op="open", sent=True, reason="")
         self._did(Command("open", (name,)))
         with self.owner._frames:
@@ -602,6 +637,7 @@ class Turn:
             if self._woken:
                 raise Refused("interrupted")
             self.owner._notice(self.live, "acting", token=self.input_id, hint=message("hold", self.owner._language(), act))
+            self._counted = act
             self.live.reactor.hold(self.frame, x, y, HOLD)
             self.owner._frames.wait_for(self._broken, HOLD)
             # What they are saying may be a no: it counts once it is said.
@@ -612,14 +648,13 @@ class Turn:
             if self.current():
                 self._notice()
             if broken:
-                if self._woken != "connection":
-                    self._stopped.append(act)
                 raise Refused("interrupted")
             self._steps.append((self._named(command), None))
 
     def _search(self, query):
-        with self._held():
-            self.owner._notice(self.live, "lookingUp", token=self.input_id)
+        if not self.acts:  # the shell's stop key does not work under this notice
+            with self._held():
+                self.owner._notice(self.live, "lookingUp", token=self.input_id)
         try:
             rows = sites.results(self.owner._controller(), query, self.owner.egress())
             off = None if rows else "The search found nothing" if rows is not None else "No search service is set up"
@@ -634,13 +669,17 @@ class Turn:
                 json.dumps(rows, ensure_ascii=False) + "\n")
 
     def _display(self, n):
+        """False when that display is the large view already."""
+        if self.unseen:
+            raise Refused("unseen", False)
         screens = self.frame["screens"] if self.frame else ()
         if n > len(screens):
             raise Refused("there is no such view", False)
         with self._held():
-            live = self.live
-            self.owner._show_display(live, screens[n - 1])
-            self.owner._frames.wait_for(lambda: self._broken() or live.view or live.capture_error, VIEW_WAIT)
+            if self.live.view and self.live.view["screens"][0] == screens[n - 1]:
+                return False
+            self.owner._show_display(self.live, screens[n - 1])
+            return True
 
     def _handoff(self):
         controller = self.owner._controller()
@@ -648,9 +687,11 @@ class Turn:
             raise Refused("background_off")
         try:
             # Only the user's own words: no model text, screenshots, folder grant or conversation history.
-            job = controller.submit_job(self.goal, self.goal, self.goal, words_only=True, own_words=True, valid=self.current)
+            job = controller.submit_job(self.goal, self.goal, self.goal + (BEGUN if self._sent else ""), words_only=True, own_words=True,
+                                        valid=lambda: not self._broken())
         except ValueError:
             raise Refused("background_off") from None
+        self._steps.append(("handoff, the background has the whole request now", None))
         self.owner._track(self.live, controller, job["job_id"])
         title = job["title"]
         self.answer = message("background", self.owner._language(), title if len(title) <= 40 else title[:39] + "…")
