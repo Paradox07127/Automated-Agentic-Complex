@@ -1,14 +1,12 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { DesktopState } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { SettingsChange } from '../../src/bridge/settings';
 import type { CardRoom, WireGame } from '../../src/surfaces/desktop/cards/api';
 import { useLandlordSound, useSoundSettings, useTwentyOneSound } from '../../src/surfaces/desktop/cards/sound';
-import { state } from './desktopHarness';
 import { FakeAudio, played } from './fakeAudio';
 
-const CUES = ['shuffle21', 'shuffle3', 'deal3', 'draw', 'play', 'turn', 'round', 'bid', 'settle3'];
+const CUES = ['shuffle21', 'shuffle3', 'deal3', 'draw', 'play', 'bomb', 'turn', 'round', 'bid', 'settle3'];
 const AUDIO = {
   cues: Object.fromEntries(CUES.map((c) => [c, [[c]]])), music: { hall: 'hall', blackjack_normal: 'normal', landlord_normal: 'normal', landlord_score: 'score' },
   voices: { si: { zh: { start: 'hello', victory: 'won' } } },
@@ -21,7 +19,6 @@ const reads = vi.fn<(path: string) => Promise<void>>();
 let bridge: ReturnType<typeof createFakeBridge>;
 let saved: Record<string, unknown>;
 let changed: (c: SettingsChange) => void;
-let desktop: (s: DesktopState) => void;
 beforeEach(() => {
   bridge = createFakeBridge({ surface: 'stack', still: true });
   window.agenticComplex = bridge;
@@ -37,7 +34,6 @@ beforeEach(() => {
   });
   vi.spyOn(bridge.settings, 'read').mockImplementation(async () => ({ saved }) as never);
   vi.spyOn(bridge.settings, 'onChange').mockImplementation((cb) => ((changed = cb), () => {}));
-  vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => ((desktop = cb), () => {}));
   vi.spyOn(bridge.agentd, 'request').mockResolvedValue({ status: 200, body: { language: 'zh' } } as never);
 });
 afterEach(() => {
@@ -86,19 +82,23 @@ it('deals the next landlord game with the sounds of the first', async () => {
   const { step } = await table(useLandlordSound, { room: deal({ phase: 'game_over', winner: 0, landlord: 0, counts: [0, 3, 3] }), who: 'si' });
   await step(deal());
   expect(heard().toSorted()).toEqual(['deal3', 'hello', 'shuffle3']);
+  // Four of a rank sound as a bomb as the last cards too.
+  await step(deal({ phase: 'trick', landlord: 0, counts: [4, 3, 3] }));
+  await step(deal({ phase: 'game_over', winner: 0, landlord: 0, counts: [0, 3, 3], history: [{ seat: 0, action: 'play', cards: [0, 1, 2, 3] }] }));
+  expect(heard().slice(3).toSorted()).toEqual(['bomb', 'settle3']);
 });
 
-it('starts nothing that is still read when she is hidden, silences what plays, and reads a failed sound again', async () => {
+it('starts nothing that is still read when the sounds are turned off, silences what plays, and reads a failed sound again', async () => {
   const { step } = await table(useTwentyOneSound, { room: null, who: 'si' });
   let read!: () => void;
   reads.mockImplementationOnce(() => new Promise((r) => (read = r)));
   await step(game({ events: [{ type: 'draw' }] }));
   await step(game({ events: [{ type: 'draw' }], turn: 2 }));
-  desktop(state({ hidden: true }));
+  await change(['cardSounds'], { cardSounds: false });
   read();
   await settle();
   expect(heard()).toEqual([]);
-  desktop(state());
+  await change(['cardSounds'], { cardSounds: true });
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   reads.mockRejectedValueOnce(new Error('busy'));
   await step(game({ events: [round], turn: 3 }));

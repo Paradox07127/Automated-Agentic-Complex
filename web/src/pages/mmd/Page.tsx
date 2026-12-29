@@ -555,7 +555,7 @@ function Stage(p: StageProps) {
           <LoadBar fraction={p.making ?? preview.progress!} />
         </div>
       )}
-      {p.action && p.lyrics && !p.why && <StageLyrics action={p.action} {...p.lyrics} />}
+      {p.action && p.lyrics && !p.why && <StageLyrics key={p.action} action={p.action} {...p.lyrics} />}
       {on && !p.desk && inspect.moved && (
         <span className={styles.reset}>
           <IconBtn icon="look" label={t('character:stage.resetView')} onClick={inspect.reset} />

@@ -17,6 +17,9 @@ export const reasonText = (of: 'jobReason' | 'brokenReason' | 'indexReason', rea
   return { text, info: i18next.t('settingsGroups:components.reasonInfo', { detail: reason.replace(/^error:/, '') }) };
 };
 
+/** The downloads window's row of the Breeze engine, whose component has the id of its voice model. */
+export const BREEZE_ENGINE = 'voice.breeze-engine';
+
 /** The components named in the page's language; the index's title names the rest. */
-const NAMES: Readonly<Record<string, 'harnessPi' | 'voiceGsv' | 'serviceMotion' | 'motionHymotion' | 'motionHymotionLite' | 'serviceMocap' | 'cardTable'>> = { 'harness.pi': 'harnessPi', [VOICE_ENGINE]: 'voiceGsv', [SERVICE_COMPONENT.motion]: 'serviceMotion', [MOTION_WEIGHTS.hymotion]: 'motionHymotion', [MOTION_WEIGHTS['hymotion-lite']]: 'motionHymotionLite', [SERVICE_COMPONENT.mocap]: 'serviceMocap', [CARD_TABLE]: 'cardTable' };
+const NAMES: Readonly<Record<string, 'harnessPi' | 'voiceBreeze' | 'voiceGsv' | 'serviceMotion' | 'motionHymotion' | 'motionHymotionLite' | 'serviceMocap' | 'cardTable'>> = { 'harness.pi': 'harnessPi', [BREEZE_ENGINE]: 'voiceBreeze', [VOICE_ENGINE]: 'voiceGsv', [SERVICE_COMPONENT.motion]: 'serviceMotion', [MOTION_WEIGHTS.hymotion]: 'motionHymotion', [MOTION_WEIGHTS['hymotion-lite']]: 'motionHymotionLite', [SERVICE_COMPONENT.mocap]: 'serviceMocap', [CARD_TABLE]: 'cardTable' };
 export const nameOf = (id: string) => (Object.hasOwn(NAMES, id) ? i18next.t(`settingsGroups:components.names.${NAMES[id]!}`) : undefined);

@@ -14,6 +14,8 @@ interface PendingProps {
   pending: WirePending;
   /** The user's deck: a card change names its cards by index into it. */
   deck: WireCard[];
+  /** The pack the user bought; null when this page did not see it. */
+  pack: string | null;
   faces: CardFaces | null;
   busy: boolean;
   onPick: (choice: Choice) => void;
@@ -109,19 +111,20 @@ function Panel({ kind, title, line, busy, children, keys, onFold }: FrameProps &
 }
 
 /** A card pack's 3 cards (one goes into the deck, or none) or a look at 3 cards (one is this draw). */
-function PickCard({ offer, kind, faces, busy, onPick }: PendingProps & { offer: WireCard[]; kind: 'pack' | 'peek' }) {
+function PickCard({ offer, kind, pack, faces, busy, onPick }: PendingProps & { offer: WireCard[]; kind: 'pack' | 'peek' }) {
   const { t } = useTranslation('play');
   const [at, setAt] = useState<number | null>(null);
+  const [opened, setOpened] = useState(kind !== 'pack');
+  const icon = opened ? null : entryOf(faces?.shop, 'pack', pack ?? 'EnhancedCardPack')?.icon;
   const confirm: KeySpec = { tone: 'go', label: t('pick.confirm'), need: at == null ? t('pick.chooseCard') : null, onPress: () => onPick(at) };
   const skip: KeySpec = { tone: 'skip', label: t('pick.skip'), onPress: () => onPick(null) };
   return (
     <Frame kind={kind} title={t(`pick.${kind}.title`)} line={t(`pick.${kind}.line`, { n: 1 })} busy={busy} keys={kind === 'pack' ? [skip, confirm] : [confirm]}>
-      {kind === 'pack' && <Unwrap icon={entryOf(faces?.shop, 'pack', 'EnhancedCardPack')?.icon ?? null} />}
-      <ol className={styles.cards} data-unwrapped={kind === 'pack' || undefined}>
+      {icon && <Unwrap icon={icon} />}
+      <ol className={styles.cards} data-unwrapped={icon ? '' : undefined} onAnimationEnd={() => setOpened(true)}>
         {offer.map((c, i) => (
           <li key={i} data-picked={at === i || undefined}>
-            {/* The cards of a pack are there, unseen, while it still opens. */}
-            <button type="button" aria-pressed={at === i} onClick={(e) => getComputedStyle(e.currentTarget.closest('ol')!).opacity !== '0' && setAt(i)}>
+            <button type="button" aria-pressed={at === i} onClick={() => setAt(i)}>
               <TableCard card={c} faces={faces} />
             </button>
           </li>
@@ -132,8 +135,7 @@ function PickCard({ offer, kind, faces, busy, onPick }: PendingProps & { offer: 
 }
 
 /** A bought pack tears open before its cards show, as the game opens it. */
-function Unwrap({ icon }: { icon: string | null }) {
-  if (!icon) return null;
+function Unwrap({ icon }: { icon: string }) {
   return (
     <span className={styles.unwrap} aria-hidden="true">
       <img src={icon} alt="" draggable={false} />

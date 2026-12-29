@@ -264,6 +264,7 @@
     "outdated": "インストール済みのバージョンは現在のアプリでは使えないため、更新が必要です",
     "names": {
       "harnessPi": "Pi ランタイム",
+      "voiceBreeze": "Breeze エンジン",
       "voiceGsv": "GPT-SoVITS エンジン",
       "serviceMotion": "モーション生成用コンポーネント",
       "motionHymotionLite": "HY-Motion 1.0 Lite",

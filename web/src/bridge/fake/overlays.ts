@@ -1,5 +1,6 @@
 // What the fake bridge shows on the 调整全身, 拍照, annotation, 拖进系统设置 and 桌面打牌 pages, which native fills with its own state.
 import type { CameraOps, CameraOverlayState, CameraValue, DanceBarState, DanceOps, DownloadItem, DownloadsOps, GrantOps, PhotoOverlayState } from '../overlays';
+import type { AvatarOps } from '../avatar';
 import type { CardsOps, CardsSeat } from '../cards';
 import type { AnnotateOps, AnnotateOverlayState, Region } from '../desktop';
 import type { GrantGuideState } from '../../../../protocol/ui-bridge/shell.mts';
@@ -37,6 +38,11 @@ const done = async (): Promise<void> => {};
 
 const DANCE_DEMO: DanceBarState = { id: 'mmd_honeymoon', title: '蜜月アン・ドゥ・トロワ', previous: true, next: true, lyrics: { lines: SONG, offsetS: 0 }, bar: true, volume: 0.8, near: true };
 export const fakeDance: DanceOps = { onState: (cb) => (cb(DANCE_DEMO), () => {}), setVolume: done };
+/** On its own page alone, where it stands paused: a browser has no renderer to move it. */
+export const danceProgress: AvatarOps['onActionProgress'] = (cb) => {
+  if (window.location.hash.startsWith('#/dance')) cb({ id: DANCE_DEMO.id, tS: 13, durationS: 200, paused: true, rate: 1, shiftS: 0 });
+  return () => {};
+};
 
 const DOWNLOAD: DownloadItem = { id: 'service.motion', of: 'component', state: 'downloading', fraction: 0.42, bytes: 640_000_000, version: null, reason: null, why: null };
 const DOWNLOADS_DEMO: DownloadItem[] = [
@@ -78,11 +84,16 @@ function frameAt(scale: number, ground: number): Region {
   return { x: page.width * 0.4 - width / 2, y: page.height - ground - height, width, height };
 }
 
+/** The highest she stands. */
+const third = () => Math.floor((window.innerHeight || 640) / 3);
+/** The lowest at `scale`, as native's groundLimits. */
+const lowest = (scale: number) => -Math.min(third(), 320 * scale);
+
 /** 调整全身 on the page: `set` and `stand` change the values and push the state, as native does. */
 export function fakeCamera(): CameraOps {
   let value: CameraValue = CAMERA_DEMO.value, standing = CAMERA_DEMO.standing!;
   const listeners = new Set<(s: CameraOverlayState) => void>();
-  const state = (): CameraOverlayState => ({ ...CAMERA_DEMO, area: frameAt(standing.scale, standing.ground), value, standing });
+  const state = (): CameraOverlayState => ({ ...CAMERA_DEMO, area: frameAt(standing.scale, standing.ground), value, standing: { ...standing, minGround: lowest(standing.scale) } });
   const push = () => listeners.forEach((l) => l(state()));
   return {
     onState: (cb) => {
@@ -104,8 +115,8 @@ export function fakeCamera(): CameraOps {
       push();
     },
     stand: async ({ scale = standing.scale, ground = standing.ground }) => {
-      // As native: from the lowest ground up to a third of the screen.
-      standing = { ...standing, scale: clamp(scale, 0.5, 2), ground: clamp(ground, standing.minGround, Math.floor((window.innerHeight || 640) / 3)) };
+      const size = clamp(scale, 0.5, 2);
+      standing = { ...standing, scale: size, ground: clamp(ground, lowest(size), third()) };
       push();
     },
     act: done,

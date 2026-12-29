@@ -190,14 +190,16 @@ export function BubbleRoot() {
   // When her engine was last mended, epoch s: a line that failed before it can be sent again.
   const [mendedAt, setMendedAt] = useState<number | null>(null);
   useEffect(() => {
-    const read = () => void get<CharacterRuntimeResponse>('/character/runtime').then((r) => {
+    let newest = 0;
+    const read = (mine = ++newest) => void get<CharacterRuntimeResponse>('/character/runtime').then((r) => {
+      if (mine !== newest) return;
       setMendedAt(r.mended_at);
       setEngine(r.routes.chat.backend);
     }, logError);
     read();
     return getBridge().feed.subscribe((e) => {
       if (e.event === 'runtime') read();
-    }, read);
+    }, () => read());
   }, []);
   const typing = input.open != null;
   // 对话气泡 off, or so: her lines and thoughts draw nothing here, and her own go unread once finished.
@@ -383,7 +385,7 @@ export function BubbleRoot() {
   const ranOut = bar?.phase === 'fading' && !lineShown ? bar : null;
   useEffect(() => {
     if (!ranOut) return;
-    if (ranOut.id === lingered.current && asksFeedback(ranOut.reason) && unseen(ranOut.id)) void putUnread(itemOf(ranOut)).catch(logError);
+    if (ranOut.id === lingered.current && asksFeedback(ranOut.reason) && unseen(ranOut.id)) keepUnseen(ranOut);
   }, [ranOut?.id]);
   const head = useActiveCharacter()?.head ?? null;
   const beforeSeen = useRef<readonly Bar[]>([]);
@@ -423,7 +425,10 @@ export function BubbleRoot() {
     : resting || (current != null && (held.current || lately >= 2 || over === current || herRows.some((r) => r.bar.id === current && isLong(r.bar.text))));
   held.current = windowed || (held.current && talking);
   useEffect(() => {
-    if (!talking) talk.hide();
+    if (talking) return;
+    talk.hide();
+    // No line is left that these are about.
+    for (const ids of [seen, reported, voiceOf, stops]) ids.current.clear();
   }, [talking, talk]);
 
   /** A result, failure or notice of the stack in the strip, until ✕ or its time puts it away. */

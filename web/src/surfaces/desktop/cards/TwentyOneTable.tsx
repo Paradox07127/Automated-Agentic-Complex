@@ -31,13 +31,13 @@ export function TwentyOneTable({ view: v, game, seats, faces, missing, busy, dec
   const off = (k: KeyView) => waits ?? (k.enabled ? null : t('reason.notNow'));
   const main = v.main, stale = retry !== undefined;
   const opening = game?.reveal_left_s != null;
-  const round = !!game && game.round > 1 && game.events.some((e) => e.type === 'round_start');
   const banner = !game || v.phase === 'none' || opening ? null
     : deciding ? t('banner.decided')
-    : v.phase === 'round' ? t('banner.settle')
-    : v.phase !== 'turn' && v.phase !== 'wait' ? null
+    : v.phase === 'round' || v.phase === 'over' ? t('banner.settle')
+    : v.phase === 'shop' ? null
     : game.events.some((e) => e.type === 'round_start') ? t('banner.deal')
     : game.events.some((e) => e.type === 'draw' || e.type === 'stand') ? t('turn', { n: game.turn }) : null;
+  const round = !!game && game.round > 1 && banner === t('banner.deal');
   const step = `${game?.round}-${game?.turn}`;
   const deckCount = (who: Who) => !opening && v.sides?.[who] && <DeckCount key={who} who={who} n={v.sides[who].deck_uids.length} name={seats[who].name} onOpen={() => onInfo(who, 'deck')} />;
   return <>
@@ -57,7 +57,7 @@ export function TwentyOneTable({ view: v, game, seats, faces, missing, busy, dec
     <Group at={[902, 662]}><GameButton box={[0, 0, 70, 70]} label={t('help.title')} onPress={onHelp}>
       <Part art="btn_common_settlement_icon_new" box={[0, 0, 56, 56]} />
     </GameButton></Group>
-    {banner && <Banner key={`${step}-${banner}`} tone={round && v.phase === 'turn' && !deciding ? 'round' : undefined} title={round && v.phase === 'turn' && !deciding ? t('banner.round', { n: game!.round }) : banner} sub={round && v.phase === 'turn' && !deciding ? banner : undefined} />}
+    {banner && <Banner key={`${step}-${banner}`} tone={round ? 'round' : undefined} title={round ? t('banner.round', { n: game.round }) : banner} sub={round ? banner : undefined} />}
     {opening && <Spin firstLabel={t('dealer')} seats={([['user', 'below'], ['guest1', 'left'], ['character', 'above'], ['guest2', 'right']] as const).filter(([who]) => v.sides?.[who])
       .map(([who, side]) => ({ ...seats[who], key: who, first: game.dealer === who, side }))} />}
     {(['guest1', 'character', 'guest2'] as const).map(deckCount)}
@@ -234,7 +234,7 @@ function Fan({ side, round, faces, missing }: { side: SideView; round: number; f
         style={{ '--a': `${(i - (n - 1) / 2) * step}deg`, '--n': i - first } as CSSProperties}>
         {faces ? <span className={h.flip}>
           <span className={h.front}><GameCardFace card={c} faces={faces} label={label} /></span>
-          <span className={h.rear} aria-hidden="true"><GameCardBack faces={faces} enh={c.enh} /></span>
+          {i >= first && <span className={h.rear} aria-hidden="true"><GameCardBack faces={faces} enh={c.enh} /></span>}
         </span> : missing && <span className={h.named}>{label}</span>}
         <span className={s.cardTip} role="tooltip">
             <b><SuitFigure suit={c.suit} />{rankText(c.rank)}</b>

@@ -497,5 +497,6 @@
 }
 
 @keyframes rise {
-  from { opacity: 0; transform: translateY(calc(var(--u) * 48)); }
+  /* Unseen, they take no click and no focus. */
+  from { visibility: hidden; opacity: 0; transform: translateY(calc(var(--u) * 48)); }
 }

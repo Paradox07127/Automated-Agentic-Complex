@@ -48,9 +48,9 @@ export function ShopPanel({ shop, events, round, maxHp, sides, faces, seats, bus
   const shelf = shop.slots.map((slot, index): SlotView => ({
     index, slot, state: slot.sold ? 'sold' : slot.full ? 'full' : slot.price > me.gold ? 'poor' : 'open', off: Math.round((1 - slot.price / slot.full_price) * 100),
   }));
-  // A refresh puts another good at an unlocked slot: the pick holds the good it was made on.
-  const [picked, setPicked] = useState<{ index: number; id: string | null } | null>(null);
-  const isPicked = (s: SlotView) => s.index === picked?.index && s.slot.id === picked.id;
+  // A refresh puts another good, or the same one at another price, at an unlocked slot: the pick holds the good it was made on.
+  const [picked, setPicked] = useState<{ index: number; id: string | null; price: number } | null>(null);
+  const isPicked = (s: SlotView) => s.index === picked?.index && s.slot.id === picked.id && s.slot.price === picked.price;
   const pick = shelf.find(isPicked);
   const chosen = pick?.state === 'open' ? pick : null;
   // A poor or full good can be picked: the key says why it cannot be bought.
@@ -123,7 +123,7 @@ export function ShopPanel({ shop, events, round, maxHp, sides, faces, seats, bus
             slotless={me.slotless_relics}
             picked={isPicked(s)}
             busy={waiting}
-            onPick={() => setPicked(isPicked(s) ? null : { index: s.index, id: s.slot.id })}
+            onPick={() => setPicked(isPicked(s) ? null : { index: s.index, id: s.slot.id, price: s.slot.price })}
             onLock={() => onShop({ action: 'lock', slot: s.index }, `lock-${s.index}`)}
           />
         ))}

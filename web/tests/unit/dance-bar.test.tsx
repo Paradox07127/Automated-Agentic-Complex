@@ -156,6 +156,12 @@ it('shows a line whole at once under reduced motion', async () => {
   document.body.removeAttribute('data-reduce-motion');
 });
 
+it('shows the lines of a file of any length', async () => {
+  await push({ lyrics: { offsetS: 0, lines: Array.from({ length: 100_000 }, (_, i) => ({ from: i, to: i + 1, rows: [{ text: `${i}` }] })) } });
+  await plays(true, { tS: 4.1 });
+  expect(line()).toEqual(['4']);
+});
+
 it('takes no click while it is hidden, also under reduced motion, where no transition tells of it', async () => {
   // As DanceRoot.module.css hides it.
   document.head.innerHTML = '<style>section:not([data-on]) { visibility: hidden }</style>';

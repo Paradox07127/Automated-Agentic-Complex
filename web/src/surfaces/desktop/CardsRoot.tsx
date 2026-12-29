@@ -192,6 +192,8 @@ function TwentyOne({ faces, missing, position, game: latest, read, failure, help
   const settleLeft = useCountdown(game?.settle_left_s == null ? null : Math.ceil(game.settle_left_s));
   const [info, setInfo] = useState<{ who: Who; tab?: Tab | undefined } | null>(null);
   const [asking, setAsking] = useState(false);
+  /** The good last bought: a pack's offer does not tell which pack it is. */
+  const bought = useRef<string | null>(null);
   const laying = useLaying(game);
   const v = tableView(game, before);
   // A game still being played is lost by leaving, so 离场 asks first.
@@ -232,13 +234,17 @@ function TwentyOne({ faces, missing, position, game: latest, read, failure, help
           busy={busy != null || stale} onLobby={() => void run('lobby', openTable)} onAgain={() => press('again')} />
       )}
       {shelf && v.sides && (
-        <ShopPanel shop={shelf} events={game?.events ?? []} round={v.round} maxHp={v.maxHp} sides={v.sides} faces={faces} seats={seats} busy={busy ?? (stale || deciding ? 'stale' : null)} onShop={shop} onLeave={() => setAsking(true)} onInfo={(who, tab) => setInfo({ who, tab })} onHelp={() => setHelping(true)} inert={covered} />
+        <ShopPanel shop={shelf} events={game?.events ?? []} round={v.round} maxHp={v.maxHp} sides={v.sides} faces={faces} seats={seats} busy={busy ?? (stale || deciding ? 'stale' : null)} onShop={(body, key) => {
+          if (body.action === 'buy') bought.current = shelf.slots[body.slot]!.id;
+          shop(body, key);
+        }} onLeave={() => setAsking(true)} onInfo={(who, tab) => setInfo({ who, tab })} onHelp={() => setHelping(true)} inert={covered} />
       )}
       {!final && <EffectReport game={game} faces={faces} held={v.pending != null} names={seats} />}
       {v.pending && user && (
         <Pending
           pending={v.pending}
           deck={user.deck}
+          pack={bought.current}
           faces={faces}
           busy={busy != null || stale || deciding}
           onPick={(choice) => shop({ action: 'pick', choice }, 'pick')}

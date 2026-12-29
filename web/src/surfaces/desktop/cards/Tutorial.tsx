@@ -54,7 +54,8 @@ export function Tutorial({ mode, onClose }: { mode: GuideMode; onClose: () => vo
                 data-side={step < 0 ? 'back' : 'next'}
                 style={{ '--arrow': `url("${hud('btn_racingdungeonentry_arrow')}")` } as CSSProperties}
                 aria-label={t(step < 0 ? 'help.back' : 'help.next')}
-                disabled={step < 0 ? at === 0 : at === pages!.length - 1}
+                // Not disabled: that would drop the keyboard's focus, and the arrow keys with it.
+                aria-disabled={step < 0 ? at === 0 : at === pages!.length - 1}
                 onClick={() => turn(at + step)}
               />
             ))}

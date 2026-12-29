@@ -54,7 +54,7 @@ export function DanceRoot() {
   const on = state !== null && shown !== null && (state.near || fresh || held || level || shown.paused || note !== null);
   return (
     <div ref={ref} className={panel.cover} data-theme="dark">
-      {state?.lyrics && <DanceLyrics className={styles.lyrics} words={state.lyrics} offsetS={state.lyrics.offsetS + (progress?.shiftS ?? 0)} rate={progress?.rate ?? 1} at={at} />}
+      {state?.lyrics && <DanceLyrics key={id} className={styles.lyrics} words={state.lyrics} offsetS={state.lyrics.offsetS + (progress?.shiftS ?? 0)} rate={progress?.rate ?? 1} at={at} />}
       {state?.bar && shown && (
         <section className={styles.bar} data-region={on || undefined} data-on={on || undefined} onPointerDown={() => setHeld(true)} aria-label={t('dance.title')}>
           <b className={styles.name} title={state.title}>

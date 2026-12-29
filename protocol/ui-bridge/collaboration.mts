@@ -40,10 +40,12 @@ export interface BarFields {
   height?: number;
   solid?: { x: number; y: number; width: number; height: number }[];
   on?: boolean;
+  /** `confirm` and `decline`: the card that was on screen. */
+  token?: string;
 }
 
 /** `window.collaboration`, all that the bar's page can reach of the shell. */
 export interface BarBridge {
-  onView(show: (view: BarView) => void): void;
+  onView(show: (view: BarView) => void): () => void;
   act(act: BarAct, fields?: BarFields): void;
 }

@@ -265,6 +265,7 @@
     "outdated": "The installed version doesn’t work with this version of the app and needs an update",
     "names": {
       "harnessPi": "Pi Runtime",
+      "voiceBreeze": "Breeze Engine",
       "voiceGsv": "GPT-SoVITS Engine",
       "serviceMotion": "Motion Generation Component",
       "motionHymotionLite": "HY-Motion 1.0 Lite",

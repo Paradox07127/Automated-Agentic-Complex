@@ -20,7 +20,7 @@ import { componentsBody, componentsInUse } from '../../mock/components';
 import { offerOf } from '../../../../protocol/ui-bridge/components.mts';
 import { withQuality } from '../../../../protocol/settings/quality.mts';
 import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
-import { fakeAnnotate, fakeCamera, fakeCards, fakeDance, fakeDownloads, fakeGrant, PHOTO_DEMO } from './overlays';
+import { danceProgress, fakeAnnotate, fakeCamera, fakeCards, fakeDance, fakeDownloads, fakeGrant, PHOTO_DEMO } from './overlays';
 import { mockRoutes } from '../../mock';
 import { MOTIONS } from '../../mock/character';
 import { CHARACTER_LOOKS, CHARACTERS, GENDERS, NO_VOICE, NOW, PACKAGE_FACTS, RENDER_STATS, SWITCH_REJECT } from '../../mock/fixtures';
@@ -233,7 +233,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   // `agentd=failed`: the shell could not bring agentd back.
   const agentd = hashQuery().get('agentd') === 'failed' ? { ...running, state: 'failed' as const, pid: null, code: 'crash_loop' } : { ...running, pid: 4242 };
   const processes = { agentd, avatar: { ...running, pid: 4343 } };
-  const desktop = createFakeDesktop(hashQuery, () => runtimeNow());
+  const desktop = createFakeDesktop(hashQuery, () => runtimeNow(), () => [...CHARACTERS, ...importing.roster(character)].filter((c) => !removed.has(c.id)));
   let character = CHARACTERS.find((c) => c.active)!.id;
   const removed = new Set<string>();
   const mine = guardCharacter(() => character);
@@ -386,6 +386,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       setVisible: async (v) => {
         hidden = !v;
         publish();
+        desktop.publish();
       },
       setScale: async (s) => void (avatar.scale = s),
       setGround: async (at) => {
@@ -395,7 +396,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       keepClearOfMain: async () => {},
       stopSpeech: async () => void (avatar.speaking = false),
       actions: async () => [...MOTIONS, ...imports.actions()].map((a) => ({ ...a, enabled: motionSwitches[character]?.[a.id] ?? a.enabled })),
-      playAction: done, stopAction: done, controlAction: done, onActionProgress: () => none, ...fakeMotion(() => character),
+      playAction: done, stopAction: done, controlAction: done, onActionProgress: danceProgress, ...fakeMotion(() => character),
       setActionSwitches: async (c, changes) => {
         mine(c);
         const switches = motionSwitches[c] = { ...motionSwitches[c], ...changes };
@@ -459,6 +460,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
           character = avatar.character = CHARACTERS.find((c) => !removed.has(c.id))?.id ?? '';
           publish();
         }
+        desktop.publish();
         return { ok: true };
       },
       lastChange: async () => null,

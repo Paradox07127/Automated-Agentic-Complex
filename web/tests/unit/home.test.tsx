@@ -343,30 +343,27 @@ describe('home status row', () => {
   it('says whether she watches the screen, until when 免打扰 pauses it, and that 屏幕感知 is off; its tab opens that switch', async () => {
     const desktop = getBridge().desktop;
     const real = desktop.onState.bind(desktop);
-    const onState = vi.spyOn(desktop, 'onState');
-    const as = (patch: Partial<DesktopState>) => onState.mockImplementation((cb) => real((s) => cb({ ...s, ...patch })));
-    const cell = () => within(screen.getByRole('group', { name: '组件状态' })).getByRole('button', { name: /^屏幕感知/ });
+    const pushes = new Set<(patch: Partial<DesktopState>) => void>();
     const until = Date.now() + 30 * 60_000;
-    as({ quiet: true, quietUntil: until });
+    vi.spyOn(desktop, 'onState').mockImplementation((cb) => real((s) => {
+      pushes.add((patch) => cb({ ...s, ...patch }));
+      cb({ ...s, quiet: true, quietUntil: until });
+    }));
+    const as = (patch: Partial<DesktopState>) => act(() => pushes.forEach((push) => push(patch)));
     await mountRead();
+    // Its row alone: a search of the whole page by role is slow.
+    const row = within(document.querySelector<HTMLElement>('[role="group"][aria-label="组件状态"]')!);
+    const cell = () => row.getByRole('button', { name: /^屏幕感知/ });
     expect(cell().textContent).toBe(`屏幕感知暂停到 ${formatClock(until)}`);
     fireEvent.click(cell());
     expect(window.location.hash).toBe('#/features?item=plugins.screen_awareness&focus=set-plugins.screen_awareness');
-    cleanup();
     as({ quiet: true, quietUntil: null });
-    await mountRead();
     expect(cell().textContent).toBe('屏幕感知已暂停');
-    cleanup();
     as({ quiet: false, quietUntil: null, hidden: true });
-    await mountRead();
     expect(cell().textContent).toBe('屏幕感知已暂停');
-    cleanup();
     as({ quiet: false, quietUntil: null });
-    await mountRead();
     expect(cell().title).toBe('在看');
-    cleanup();
-    setPlugins({ 'plugins.screen_awareness': false });
-    await mountRead();
+    act(() => setPlugins({ 'plugins.screen_awareness': false }));
     expect(cell().textContent).toBe('屏幕感知已关闭');
   });
 });

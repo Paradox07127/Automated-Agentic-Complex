@@ -124,6 +124,8 @@ async function tune() {
   }
   playing?.source.stop();
   playing = null;
+  // Minutes of music are large once decoded: only the track that plays stays.
+  for (const [name, path] of Object.entries(all?.music ?? {})) if (name !== track) buffers.delete(path);
   if (!track) return;
   const next = await start(all!.music[track], prefs.volume * MUSIC_GAIN, () => mine === turning, true);
   if (next) playing = { track, ...next };
@@ -134,15 +136,14 @@ function music(track: Track | null) {
   void tune().catch(failed);
 }
 
-/** Follows 牌局音效, 牌局音乐, 牌局音量 and 静音 while the table is up, and silences everything with it or while she is hidden. */
+/** Follows 牌局音效, 牌局音乐, 牌局音量 and 静音 while the table is up, and silences everything with it. */
 export function useSoundSettings() {
   useEffect(() => {
-    const { settings, desktop } = getBridge();
+    const { settings } = getBridge();
     let live = true;
-    let hidden = false;
     let saved = prefs;
     const apply = () => {
-      prefs = hidden || !live ? { ...saved, effects: false, music: false } : saved;
+      prefs = !live ? { ...saved, effects: false, music: false } : saved;
       sounding.forEach((allowed, source) => allowed() || source.stop());
       void tune().catch(failed);
     };
@@ -160,14 +161,9 @@ export function useSoundSettings() {
     });
     // Absent outside a secure page.
     navigator.mediaDevices?.addEventListener('devicechange', route);
-    const offDesktop = desktop.onState((s) => {
-      hidden = s.hidden;
-      apply();
-    });
     return () => {
       live = false;
       offSettings();
-      offDesktop();
       navigator.mediaDevices?.removeEventListener('devicechange', route);
       apply();
       unread();
@@ -236,14 +232,14 @@ export function useLandlordSound(room: CardRoom, character: string | undefined) 
       return;
     }
     if (!before) return;
+    const said = room.history.at(-1);
     if (room.phase === 'game_over' && before.phase !== 'game_over') {
-      cue('play');
+      cue(said && bomb(said.cards) ? 'bomb' : 'play');
       cue('settle3');
       // She sits at seat 1.
       if ((room.winner === room.landlord) === (room.landlord === 1)) say(character, 'victory');
       return;
     }
-    const said = room.history.at(-1);
     if (now.history === before.history || !said) return;
     if (said.action === 'call') cue('bid');
     else if (said.action === 'play') cue(bomb(said.cards) ? 'bomb' : 'play');

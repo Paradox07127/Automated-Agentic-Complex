@@ -467,7 +467,11 @@ test('a typed question and a yes go out also when the app in front does not tell
   const sent = s.posts.find((p) => p.phase === 'text')!;
   assert.deepEqual([sent?.text, s.view!.text], ['这是什么', '']);
   s.bar.notice('review', { token: 'r', label: '发送给小明' });
-  s.bar.act('confirm', {});
+  // A click that was on the card before this one decides nothing.
+  s.bar.act('confirm', { token: 'q' });
+  await settle(10);
+  assert.deepEqual([s.posts.at(-1)!.phase, s.view!.card?.token], ['text', 'r']);
+  s.bar.act('confirm', { token: 'r' });
   await settle(10);
   assert.deepEqual(s.posts.at(-1), { phase: 'confirm', token: 'r' });
 });
@@ -559,7 +563,7 @@ test('a mute, a rest, a pause, a call or lock, the setting, a card, the end and 
     paused: [(s) => s.bar.state({ ...ON, phase: 'paused' }), (s) => s.bar.state(ON)],
     outside: [(s) => { s.may = false; s.bar.draw(); }, (s) => { s.may = true; s.bar.draw(); }],
     setting: [(s) => { s.always = false; s.bar.draw(); }, (s) => { s.always = true; s.bar.draw(); }],
-    card: [(s) => s.bar.notice('review', { token: 'r', label: '打开？' }), (s) => s.bar.act('decline', {})],
+    card: [(s) => s.bar.notice('review', { token: 'r', label: '打开？' }), (s) => s.bar.act('decline', { token: 'r' })],
     standby: [(s) => s.bar.standby(), null],
     closed: [(s) => s.bar.close(), null],
   };
@@ -668,7 +672,7 @@ test('a sentence cut short from outside closes the microphone at once and stays 
     s.may = true;
     stop.resolve(answer);
     await settle(5);
-    if (s.view!.card) s.bar.act('decline', {});
+    if (s.view!.card) s.bar.act('decline', { token: s.view!.card.token });
     await s.advance(5000);
     assert.deepEqual([s.view!.text, s.phases().includes('text'), s.phases().includes('draft_discard'), s.open()], [text, false, false, 0], name);
     s.bar.act('send', {});

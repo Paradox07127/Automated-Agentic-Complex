@@ -113,11 +113,12 @@ function Card({ view }: { view: BarView }) {
     <section className={styles.card} data-solid="" data-pill={small ? 'works' : view.ended ? 'ended' : undefined} title={view.ended ? undefined : view.dot}
       onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)}>
       {card && (
-        <div id="review" className={styles.above}>
+        // Fresh buttons for each card: a press begun on one never decides the next.
+        <div key={card.token} id="review" className={styles.above}>
           <div id="summary" ref={summary} className={styles.words} role="alert" tabIndex={0}>{unmasked(card.text)}</div>
           <div className={styles.keys}>
-            <Btn id="decline" size="sm" variant="secondary" onClick={() => act('decline')}>{t('decline')}</Btn>
-            <Btn id="approve" size="sm" variant="primary" onClick={() => act('confirm')}>{t('confirm')}</Btn>
+            <Btn id="decline" size="sm" variant="secondary" onClick={() => act('decline', { token: card.token })}>{t('decline')}</Btn>
+            <Btn id="approve" size="sm" variant="primary" onClick={() => act('confirm', { token: card.token })}>{t('confirm')}</Btn>
           </div>
         </div>
       )}
@@ -187,7 +188,7 @@ function Mic({ view, connects }: { view: BarView; connects: boolean }) {
     const up = () => tell('up');
     document.addEventListener('pointerup', up);
     return () => document.removeEventListener('pointerup', up);
-  });
+  }, []);
   const { mic, take } = view, opening = !!take && take.since === null;
   const label = t(mic === 'muted' ? 'micUnmute' : mic !== 'press' ? 'micMute' : opening ? 'opening' : take ? 'finish' : 'mic');
   return (

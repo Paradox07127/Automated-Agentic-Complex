@@ -11,7 +11,7 @@ import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
 import { Btn, CharacterArt, Icon, PageEmpty, ReadIssue, Spinner, Switch } from '../../ui';
 import { GameSeg, Ground, TrainingRoom } from '../../ui/game';
 import { readRunningTasks } from './api';
-import { sizeText } from './labels';
+import { sizeText } from '../../domain/components';
 import { useFeedback, usePageParams } from '../../shell/feedback';
 import { navigate } from '../../shell/nav';
 import { MmdPage } from '../mmd/Page';

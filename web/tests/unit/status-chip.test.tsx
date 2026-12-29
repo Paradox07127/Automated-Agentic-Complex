@@ -148,7 +148,13 @@ it('keeps the eye for a moment after a short glance, but not over work that star
   await h.push.presence(body(null, 'thinking'));
   expect(marks()).toEqual(['思考中']);
   await h.push.presence(body(null));
-  await act(async () => vi.advanceTimersByTime(2000));
+  await act(async () => vi.advanceTimersByTime(1500));
+  // A second glance has its own moment.
+  await h.push.presence(body('observe'));
+  await h.push.presence(body(null));
+  await act(async () => vi.advanceTimersByTime(1500));
+  expect(marks()).toEqual(['观察屏幕']);
+  await act(async () => vi.advanceTimersByTime(500));
   expect(marks()).toEqual([]);
 });
 

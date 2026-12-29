@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import type { DownloadItem } from '../../bridge/overlays';
-import { nameOf, reasonText as whyFailed, sizeText } from '../../domain/components';
+import { BREEZE_ENGINE, nameOf, reasonText as whyFailed, sizeText } from '../../domain/components';
 import { navRoute, type NavTarget } from '../../shell/nav';
 import { Btn } from '../../ui';
 import { LoadBar } from '../../ui/game';
@@ -18,7 +18,7 @@ import styles from './DownloadsRoot.module.css';
 
 /** The card on 功能 that downloads it again. */
 const FEATURE: Readonly<Record<string, string>> = {
-  [DOWNLOAD_ID.breeze]: 'tts', [VOICE_ENGINE]: 'tts', [CARD_TABLE]: 'plugins.card_game', [SERVICE_COMPONENT.mocap]: 'plugins.motion_capture',
+  [DOWNLOAD_ID.breeze]: 'tts', [BREEZE_ENGINE]: 'tts', [VOICE_ENGINE]: 'tts', [CARD_TABLE]: 'plugins.card_game', [SERVICE_COMPONENT.mocap]: 'plugins.motion_capture',
   ...Object.fromEntries([SERVICE_COMPONENT.motion, ...Object.values(MOTION_WEIGHTS)].map((id) => [id, 'plugins.motion_generation'])),
 };
 const pageOf = ({ id, of }: DownloadItem): NavTarget => (Object.hasOwn(FEATURE, id) ? { page: 'features', item: FEATURE[id] }

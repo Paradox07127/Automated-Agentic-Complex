@@ -323,7 +323,7 @@ export class Bar {
 
   // What the user does.
 
-  act(act: BarAct, d: { text?: string; press?: string }): void {
+  act(act: BarAct, d: { text?: string; press?: string; token?: string }): void {
     if (this.ended) {
       if (act !== 'restart' || this.ended === 'starting') return;
       this.ended = 'starting';
@@ -346,7 +346,8 @@ export class Bar {
     else if (act === 'undo') this.undo();
     else if (act === 'stop') this.stop();
     else if (act === 'escape') this.escape();
-    else if (this.card) this.decide(act as 'confirm' | 'decline');
+    // The click may have been on the card before this one.
+    else if (this.card && this.card.token === d.token) this.decide(act as 'confirm' | 'decline');
     this.draw();
   }
 

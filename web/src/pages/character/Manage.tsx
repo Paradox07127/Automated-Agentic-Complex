@@ -7,7 +7,7 @@ import { ImportRun } from '../../features/character/ImportRun';
 import { Btn, CharacterArt, Fraction, Pill } from '../../ui';
 import { FormationMark, headState, PickBar, RoundKey } from '../../ui/game';
 import { packBusy } from './HeadStrip';
-import { sizeText } from './labels';
+import { sizeText } from '../../domain/components';
 import styles from './Manage.module.css';
 import { PkgHead, PkgRow } from './PkgRow';
 import { OfflineRow, UnloadableRow } from './NameBlock';

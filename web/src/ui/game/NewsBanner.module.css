@@ -149,8 +149,14 @@
   align-items: center;
 }
 
+/* The dots of many pages give way to 查看全部. */
+.all ~ .pages {
+  max-width: calc(100% - 100px);
+}
+
 .dots {
   display: flex;
+  min-width: 0;
   gap: var(--ef-sp-4);
   align-items: center;
 }
@@ -170,6 +176,7 @@
   composes: hit from '../Parts.module.css';
   position: relative;
   display: grid;
+  flex: none;
   place-items: center;
   width: 18px;
   height: 18px;

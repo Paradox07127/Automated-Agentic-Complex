@@ -100,10 +100,10 @@ export function ChipRoot() {
   const [cards, setCards] = useState<StackPayload['cards']>([]);
   const [listening, setListening] = useState(false);
   const [looked, setLooked] = useBrief<{ id: string; title: string }>(LOOK_MS);
-  const [glanced, setGlanced] = useBrief<true>(LOOK_MS);
+  const [glanced, setGlanced] = useBrief<object>(LOOK_MS);
   const observing = presence?.role?.body.activity === 'observe';
   useEffect(() => {
-    if (observing) setGlanced(true);
+    if (observing) setGlanced({});
   }, [observing]);
   const lookIds = useRef(new Set<string>());
   useEffect(
@@ -111,11 +111,10 @@ export function ChipRoot() {
       watchStack((p) => {
         setCards(p.cards);
         setListening(p.cards.some((c) => c.kind === 'notice' && c.variant === 'voice' && c.phase === 'listening'));
-        const look = p.cards.flatMap((c) => (c.kind === 'notice' && c.variant === 'look' && !lookIds.current.has(c.id) ? [{ id: c.id, title: c.title }] : []))[0];
-        if (look) {
-          lookIds.current.add(look.id);
-          setLooked(look);
-        }
+        const looks = p.cards.flatMap((c) => (c.kind === 'notice' && c.variant === 'look' ? [{ id: c.id, title: c.title }] : []));
+        const look = looks.find((l) => !lookIds.current.has(l.id));
+        lookIds.current = new Set(looks.map((l) => l.id));
+        if (look) setLooked(look);
       }),
     [],
   );
@@ -284,7 +283,8 @@ export function ChipRoot() {
                 <StatusMark shape={it.shape} label={it.label} cap={it.cap} count={it.count} flash={it.flash} work={it.work} mirror={mirror} onClick={it.onClick} />
               </span>
               {hovered === it.key && (
-                <div ref={keepIn} className={styles.tip} data-down={it.tip.length > 1 || it.shape === 'error' ? '' : undefined} role="tooltip">
+                // Not `ref={keepIn}`: a new function has each draw place it again.
+                <div ref={(tip) => keepIn(tip)} className={styles.tip} data-down={it.tip.length > 1 || it.shape === 'error' ? '' : undefined} role="tooltip">
                   {it.tip.map((line, i) => <div key={i} data-whole={it.shape === 'error' ? '' : undefined}>{line}</div>)}
                 </div>
               )}

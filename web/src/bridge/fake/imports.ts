@@ -158,6 +158,7 @@ export function fakeImports(character: () => string) {
     },
   };
   let scans = 0;
+  let stopped = false;
   let pending: { token: string; scan: MmdScan } | null = null;
   let made = 0;
   const picked = new Map<string, string>();
@@ -176,16 +177,18 @@ export function fakeImports(character: () => string) {
       pending = { token: `scan_${++scans}`, scan: sampleScan(folder) };
       return { ok: true, token: pending.token, scan: sampleScan(folder) };
     },
-    stopImport: async () => {},
+    stopImport: async () => void (stopped = true),
     importScan: async (plan) => {
       const taken = pending;
       if (taken === null || taken.token !== plan.token) return { ok: false, reason: 'scan_gone', detail: '识别结果已失效，请重新导入' };
       pending = null;
+      stopped = false;
       const actions: ImportedMotion[] = [];
+      const total = plan.songs.reduce((n, s) => n + s.items.length, 0);
       try {
-        const total = plan.songs.reduce((n, s) => n + s.items.length, 0);
         for (const of of plan.songs) {
           for (const item of of.items) {
+            if (stopped) continue;
             const song = taken.scan.songs[of.song]!, body = song.bodies[item.body]!;
             actions.push(await progressed('mmd', item.title, 300 / plan.songs.length, () => add({
               title: item.title, durationS: body.durationS, bgm: item.audio === null ? null : { name: song.audio[item.audio]!.name, offsetS: item.bgmStartS },
@@ -199,7 +202,7 @@ export function fakeImports(character: () => string) {
       } catch (e) {
         return busyReply(e);
       }
-      return { ok: true, actions, failed: [], left: 0 };
+      return { ok: true, actions, failed: [], left: total - actions.length };
     },
     dropScan: async (token) => {
       if (pending?.token === token) pending = null;
@@ -216,7 +219,9 @@ export function fakeImports(character: () => string) {
     // As if the user picked a folder of one stage outside the project.
     pickScanStage: async (token, song) => {
       if (pending === null || pending.token !== token) return { ok: false, reason: 'scan_gone', detail: '识别结果已失效，请重新导入' };
-      const stage = pending.scan.songs[song]!.stages.push({ path: '/elsewhere/hall', model: 'hall.pmx', name: 'hall.pmx' }) - 1;
+      const picked = { path: '/elsewhere/hall', model: 'hall.pmx', name: 'hall.pmx' }, list = pending.scan.songs[song]!.stages;
+      let stage = list.findIndex((s) => s.path === picked.path && s.model === picked.model);
+      if (stage < 0) stage = list.push(picked) - 1;
       return { ok: true, scan: structuredClone(pending.scan), stage };
     },
     pickStage: async () => {
@@ -238,7 +243,7 @@ export function fakeImports(character: () => string) {
       if (vocal) e.vocal = { name: '', offsetS: null, volume: 1, ...e.vocal, ...named(vocal) };
       if (bgm === null) e.bgm = null;
       if (vocal === null || bgm === null) e.vocal = null;
-      if (lyrics) e.lyrics = { name: '', offsetS: null, ...e.lyrics, shown: true, ...named(lyrics) };
+      if (lyrics) e.lyrics = { name: '', offsetS: null, shown: true, ...e.lyrics, ...(lyrics.file !== undefined && { shown: true }), ...named(lyrics) };
       if (lyrics === null) e.lyrics = null;
       if (stage !== undefined) e.stage = stage && { name: picked.get(stage.file)! };
       return { ok: true, action: { id, title: e.title, durationS: e.durationS, hasBgm: e.bgm !== null, format: 'vmd', warnings: [] } };

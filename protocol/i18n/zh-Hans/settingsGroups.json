@@ -264,6 +264,7 @@
     "outdated": "已装的版本和现在的应用不合用，需要更新",
     "names": {
       "harnessPi": "Pi 运行时",
+      "voiceBreeze": "Breeze 引擎",
       "voiceGsv": "GPT-SoVITS 引擎",
       "serviceMotion": "动作组件",
       "motionHymotionLite": "混元动作 1.0 Lite",

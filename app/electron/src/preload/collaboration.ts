@@ -6,8 +6,10 @@ import type { BarBridge, BarView } from '../../../../protocol/ui-bridge/collabor
 export function installCollaboration() {
   const bridge: BarBridge = {
     onView(show) {
-      ipcRenderer.on(PANEL_STATE, (_event, view: BarView) => show(view));
+      const told = (_event: unknown, view: BarView) => show(view);
+      ipcRenderer.on(PANEL_STATE, told);
       ipcRenderer.send(PANEL_ACTION, 'ready', {});
+      return () => void ipcRenderer.off(PANEL_STATE, told);
     },
     act(act, fields = {}) { ipcRenderer.send(PANEL_ACTION, act, fields); },
   };

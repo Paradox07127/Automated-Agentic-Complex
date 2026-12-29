@@ -107,7 +107,7 @@
   scale: -1 1;
 }
 
-.arrow:disabled {
+.arrow[aria-disabled='true'] {
   opacity: 0.25;
 }
 

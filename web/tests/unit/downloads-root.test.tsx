@@ -66,7 +66,11 @@ it('offers what each end leaves to do: the restart, the page that downloads agai
   screen.getByText('未完成：磁盘空间不足');
   await press('查看');
   expect(open.mock.calls[0]![0]).toContain('/features?item=tts');
+  await push({ id: 'voice.breeze-engine', state: 'failed', reason: 'disk_space', why: 'job' });
+  screen.getByText('Breeze 引擎');
+  await press('查看');
+  expect(open.mock.calls[1]![0]).toContain('/features?item=tts');
   await push({ id: 'harness.pi', state: 'failed', reason: 'disk_space', why: 'job' });
   await press('查看');
-  expect(open.mock.calls[1]![0]).toContain('/settings?group=about&item=comp_harness.pi');
+  expect(open.mock.calls[2]![0]).toContain('/settings?group=about&item=comp_harness.pi');
 });

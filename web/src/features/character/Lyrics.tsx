@@ -47,7 +47,10 @@ const linesAt = (lines: LyricLine[], t: number) => lines.filter((l) => l.from <=
 /** Seconds until what shows at `t` changes: 0 while words are sung, Infinity for the rest of the dance. */
 const untilChange = (lines: LyricLine[], t: number) => {
   const sung = !fxCalm() && linesAt(lines, t).some((l) => l.rows.some((r) => r.words && t < r.words.at(-1)![1]));
-  return sung ? 0 : Math.min(...lines.flatMap((l) => [l.from, l.to ?? Infinity]).filter((s) => s > t)) - t;
+  if (sung) return 0;
+  let next = Infinity;
+  for (const l of lines) for (const s of [l.from, l.to ?? Infinity]) if (s > t && s < next) next = s;
+  return next - t;
 };
 
 /** The lines of a dance's lyrics that are sung now, the latest at the foot, with the words so far filled where the lyrics have their times. The clock goes on between the reports. */

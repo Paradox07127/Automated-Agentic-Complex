@@ -471,6 +471,16 @@ describe('CardsRoot', () => {
     expect(posted().map(([, body]) => body)).toEqual([{ action: 'buy', slot: 0 }, { action: 'refresh' }, { action: 'lock', slot: 0 }, { action: 'finish' }]);
   });
 
+  it('drops the picked good when a refresh brings it again at another price', async () => {
+    const { answer, feed } = await mount(shopGame());
+    await press('巫术祝福，3 巫术金块');
+    const table = shopGame();
+    table.shop!.slots[0]!.price = 5;
+    answer.table = table;
+    await feed();
+    expect(screen.getByRole('button', { name: '巫术祝福，5 巫术金块' }).getAttribute('aria-pressed')).toBe('false');
+  });
+
   it('answers a card pack with the picked card, or none', async () => {
     const { posted } = await mount(shopGame({ pending: { kind: 'pack', pack: 'EnhancedCardPack', offer: [card(2), card(7, 'hearts'), card(12, 'clubs')] } }));
     for (const name of ['红桃 7', '确认选择', '放弃']) await press(name);
