@@ -4,6 +4,7 @@
     "app.action": {"on": ["main", "stack"]},
     "app.look": {"on": ["main"]},
     "app.lookTarget": {"on": ["main", "stack"]},
+    "app.watchWindows": {"on": ["main"]},
     "app.openQuickInput": {"on": ["main"]},
     "app.runtime": {"on": ["main", "stack"]},
     "app.onRuntime": {"on": ["main", "stack", "onboarding"], "kind": "watch"},

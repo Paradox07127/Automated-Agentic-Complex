@@ -12,6 +12,7 @@ import type { Dances } from '../dances.ts';
 import type { Route } from '../../common/routes.ts';
 import type { ServiceView, VoicePids } from '../../common/runtime.ts';
 import type { LookResult, LookTarget } from '../../common/screen-context.ts';
+import type { WatchWindow } from '../../../../../protocol/ui-bridge/desktop.mts';
 import type { AgentdClient } from '../agentd/client.ts';
 import type { ConfigPaths } from '../../common/config.ts';
 import type { ComponentInUse } from '../components.ts';
@@ -162,6 +163,7 @@ export interface OpsContext {
   runtime: { snapshot(): OpAnswer<'app.runtime'>; events: EventSource };
   look?: (() => Promise<LookResult>) | null;
   lookTarget?: (() => Promise<LookTarget>) | null;
+  watchWindows?: (() => Promise<WatchWindow[] | null>) | null;
   computerUse?: ComputerUseHost | null;
   /** 拖进系统设置 (src/main/grant/guide.ts). */
   grantGuide?: Pick<GrantGuide, 'begin' | 'drops'> | null;

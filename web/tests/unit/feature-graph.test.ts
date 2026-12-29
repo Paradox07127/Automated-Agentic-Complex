@@ -30,8 +30,8 @@ it('draws no wire that another one already implies', () => {
   expect(g.wires.map((w) => `${w.from}>${w.to}`)).toEqual(['a>b', 'b>c']);
 });
 
-it.each([[1280, 740], [900, 540], [1000, 640], [1183, 700], [1184, 700], [1720, 940]])('no two cards meet in a %d x %d page, with the details open or not, however many plug-ins there are', (w, h) => {
-  const items = [...PLUGINS, ...Array.from({ length: 7 }, (_, i) => plugin(`mine${i}`, 'light_ai', ...(i % 2 ? ['screen_reading'] : [])))];
+it.each([[1280, 740], [900, 540], [1000, 640], [1183, 700], [1184, 700], [1720, 940]].flatMap(([w, h]) => [[w!, h!, 1], [w!, h!, 7]] as const))('no two cards meet in a %d x %d page, with the details open or not, with %d plug-ins', (w, h, mine) => {
+  const items = [...PLUGINS, ...Array.from({ length: mine }, (_, i) => plugin(`mine${i}`, 'light_ai', ...(i % 2 ? [] : ['screen_reading'])))];
   for (const side of covers(w) ? [0] : [0, sideWidth(w)]) {
     for (const brief of [false, true]) {
       const at = Object.entries(treeLayout(items, { w, h }, side, brief).at);

@@ -22,6 +22,7 @@ import { LiveScreen } from './LiveScreen';
 import { ServiceCards, type Services } from './ServicesData';
 import { VoiceRows } from './Speak';
 import { ProactiveRows } from './SpeakWhen';
+import { WatchRow } from './Watch';
 import type { PluginId } from '../../../../../protocol/plugins/plugins.generated.mts';
 import styles from '../groups.module.css';
 
@@ -152,6 +153,8 @@ export function FeatureSettings({ plugin, services, components }: FeatureSetting
       return scopes;
     case 'screen_live':
       return <><LiveScreen />{marks}</>;
+    case 'watch_together':
+      return <WatchRow />;
     case 'motion_generation':
       return <ServiceCards s={services} ids={['motion']} components={components} />;
     case 'motion_capture':

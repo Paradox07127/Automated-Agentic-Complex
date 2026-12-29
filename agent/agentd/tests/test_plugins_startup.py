@@ -102,7 +102,7 @@ def probe():
             config = Path(sys.argv[sys.argv.index("--privacy-config") + 1])
             ways = {"card_game": "/play/blackjack", "screen_live": "/live/state", "motion_capture": "/mocap/settings",
                     "motion_generation": "/motion/settings", "personal_agent": "/agent/runs", "coding_sessions": "/sessions",
-                    "daily_brief": "/observation/briefs", "game_dailies": "/dailies"}
+                    "daily_brief": "/observation/briefs", "game_dailies": "/dailies", "watch_together": "/watch/state"}
 
             def now():
                 return {"runs": [i for i in plugins.LIVE if plugins.on(i)],

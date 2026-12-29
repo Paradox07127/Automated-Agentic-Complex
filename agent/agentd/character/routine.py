@@ -21,6 +21,7 @@ ACTS = {"tea": Act("sit", "tea", None, (180.0, 480.0), "unrest", True),
         "walk": Act("short_walk", None, None, (30.0, 120.0), "boredom", False),
         "observe": Act("observe", None, None, (90.0, 240.0), "social", False),
         "guard": Act("idle", None, None, (30.0, 90.0), "boredom", False)}
+OWN_EYES = ("tea", "read")  # their clips move her eyes themselves, so she can look at no window
 FILLER = "idle"
 FILLER_ACT = Act("idle", None, None, (60.0, 150.0), None, False)
 FILLER_SCORE = 0.2
@@ -306,7 +307,8 @@ class Routine:
         lean, likes = LEAN.get(context["mood"], {}), context["likes"]
         scores = {}
         for name, act in ACTS.items():
-            if act.kind not in kinds or not self.wants(name) or name == "guard" and not guard:
+            if act.kind not in kinds or not self.wants(name) or name == "guard" and not guard \
+                    or name in OWN_EYES and context["watch"]:
                 continue
             score = BASE + sum(weight * values[need] for need, weight in DRIVES[name].items())
             score *= _hour_factor(name, hour) * match.get(name, 1.0)

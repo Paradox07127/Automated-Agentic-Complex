@@ -65,7 +65,7 @@ class MoodTest(unittest.TestCase):
             r._recent.clear()
             r._recent.extend(rng.choices(list(routine.ACTS), k=rng.randrange(routine.RECENT + 1)))
             context = {"activity": rng.choice((None, "other", *routine.MATCH)),
-                       **{name: rng.random() < .5 for name in ("working", "seated", "present", "failed", "guard", "music")}, "likes": {}}
+                       **{name: rng.random() < .5 for name in ("working", "seated", "present", "watch", "failed", "guard", "music")}, "likes": {}}
             usual = r._scores(now, kinds, {**context, "mood": "normal"})
             for mood in MOODS:
                 scores = r._scores(now, kinds, {**context, "mood": mood})
@@ -75,7 +75,7 @@ class MoodTest(unittest.TestCase):
 
     def test_what_she_likes_joins_her_mood_within_the_same_bounds(self):
         r, now = Routine(), support.local(19, 15)
-        context = {"activity": "other", **dict.fromkeys(("working", "seated", "failed", "guard", "music"), False), "present": True, "likes": {}}
+        context = {"activity": "other", **dict.fromkeys(("working", "seated", "watch", "failed", "guard", "music"), False), "present": True, "likes": {}}
         kinds = {act.kind for act in routine.ACTS.values()}
         usual = r._scores(now, kinds, {**context, "mood": "normal"})
         for mood, likes, name, factor in (("normal", {"tea": 1.2}, "tea", 1.2), ("low", {"tea": .8}, "tea", 1.35 * .8),
@@ -84,6 +84,17 @@ class MoodTest(unittest.TestCase):
             with self.subTest(mood=mood, likes=likes, name=name):
                 scores = r._scores(now, kinds, {**context, "mood": mood, "likes": likes})
                 self.assertAlmostEqual(scores[name], usual[name] * factor)
+
+    def test_she_takes_up_neither_book_nor_tea_while_she_watches_a_window_with_the_user(self):
+        kinds = {act.kind for act in routine.ACTS.values()}
+        context = {"activity": "watching", **dict.fromkeys(("working", "seated", "failed", "guard", "music"), False), "present": True,
+                   "likes": {}, "mood": "normal"}
+        picked = {}
+        for watch in (None, {"window_id": 202}):
+            r = Routine(rng=random.Random(2))
+            r.needs = dict.fromkeys(r.needs, .5)
+            picked[watch is not None] = set(r._scores(support.local(19, 15), kinds, {**context, "watch": watch}))
+        self.assertEqual(picked[False] - picked[True], {"tea", "read"})
 
 
 class DayTest(unittest.TestCase):

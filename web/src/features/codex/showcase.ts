@@ -31,6 +31,9 @@ const SHOWCASE_META: Record<PluginId, ShowcaseMeta> = {
   screen_live: {
     docId: 'screen-live',
   },
+  watch_together: {
+    docId: 'watch-together',
+  },
   screen_awareness: {
     docId: 'screen-awareness',
   },

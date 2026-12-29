@@ -454,6 +454,33 @@ export const PLUGINS = [
     }
   },
   {
+    "id": "watch_together",
+    "default": false,
+    "restart": "none",
+    "icon": "g-window",
+    "section": "screen",
+    "entries": [
+      "ring.ring"
+    ],
+    "permissions": [],
+    "asks_permissions": [
+      "screenRecording"
+    ],
+    "required_services": [],
+    "requires": [
+      "light_ai"
+    ],
+    "works_with": [],
+    "cost": "local",
+    "outbound": [],
+    "shell": {
+      "subsystems": []
+    },
+    "web": {
+      "settings": []
+    }
+  },
+  {
     "id": "screen_awareness",
     "default": false,
     "restart": "backend",

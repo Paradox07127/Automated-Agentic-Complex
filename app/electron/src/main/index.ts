@@ -60,6 +60,7 @@ import { compose, type Composition } from './components.ts';
 import {
   configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, drawn, loadConfig, quitAfterFromArgs, supportDirOf, unloadedConfig, watchConfig,
 } from './config.ts';
+import { CompanionWatch } from './context/companion-watch.ts';
 import { agentdPost, lookReceipt, shellContext } from './context/shell.ts';
 import { FrameHub, focusClear } from './stream/frames.ts';
 import { HelperDisplays } from './stream/helper-displays.ts';
@@ -115,7 +116,7 @@ import { AvatarPlacer } from './placement/controller.ts';
 import { forgetAppearance, lastCharacter, pickFolder, type PickKind, savedDisplayKeys, savePickFolder, saveUpdateTold, updateTold } from './placement/store.ts';
 import {
   c3Space, captureBounds, fileFilter, filesOrFolderProperties, forgetLoginItem, helperExecutable, makeOverlay, openAtLogin, type Overlay,
-  overlayOptions, picturesFolder, playAlert, previewAddon, protectOverlays, pythonFlags, raiseOverlays, setNotificationId, shellPlatform, singletonLockHeld, usesSenseVoice,
+  overlayOptions, picturesFolder, playAlert, previewAddon, processAlive, protectOverlays, pythonFlags, raiseOverlays, setNotificationId, shellPlatform, singletonLockHeld, usesSenseVoice,
   traits, watchForeground,
 } from './platform/index.ts';
 import { dipRect, displayCache, DisplayKeys, placementScale } from './platform/screens.ts';
@@ -591,6 +592,7 @@ function syncPlugins(): void {
   desktop?.pushState();
   syncAttentionDemand();
   context?.agentd(running && plan().has('context'));
+  companion?.agentd(running && pluginsNow().watch_together);
   if (!running || !pluginsNow().screen_live) collaborate.cancelStart();
   live?.agentd(running);
   const capture = pluginsNow().motion_capture;
@@ -1059,6 +1061,14 @@ const context = axWatch && sharedBlacklist ? shellContext({
   onLook: lookReceipt(() => desktop),
 }) : null;
 store.subscribe((e) => context?.feed(e));
+const companion = sharedBlacklist && attention ? new CompanionWatch({
+  helper, blacklist: () => sharedBlacklist.rules(), ownPids, alive: processAlive,
+  front: () => attention.lastSample?.front ?? null,
+  agentd: (method, path, body) => agentdClient.json(method, path, body).catch(() => ({ status: 0, body: null })),
+  now: Date.now, after,
+  changed: () => desktop?.pushState(),
+}) : null;
+store.subscribe((e) => companion?.receive(e));
 /** The user hid the whole app, its panels too. */
 const appHidden = () => shellPlatform() === 'mac' && app.isHidden();
 const collaboration: CollaborationPanel = new CollaborationPanel({
@@ -1481,6 +1491,7 @@ function opsContext(surface: Surface): OpsContext {
     runtime,
     look: context && (() => context.look(true)),
     lookTarget: context && (() => context.lookTarget()),
+    watchWindows: companion && (() => companion.windows()),
     computerUse: control,
     grantGuide: overlays.grant,
     log,
@@ -1542,6 +1553,7 @@ function desktopState(): Record<string, unknown> {
     recent: configStore.read(join(supportDir, 'state.json'))?.recent_characters ?? [], hotkeys: desktopHotkeys(s, shellPlatform()),
     pips: { voice: pushToTalk?.voice ?? 'off' },
     ...(live && { live: live.status() }),
+    ...(companion && { watch: companion.state }),
     plugins: PLUGIN_IDS.filter((id) => on[id]),
     playing: play.id, poses: desktopPoses(camera.poses), playback: reports.playback(), downloads: downloads.running,
     capture: hostLink.capabilities.includes('capture') === true,

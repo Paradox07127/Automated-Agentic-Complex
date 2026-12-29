@@ -26,7 +26,7 @@ Counting clockwise from the top:
 | 5 | Camera & Spot › | In full-body view, choose Adjust Full Body, Reset Spot, Free Roam or Take Photo. In upper-body view, choose Adjust Upper Body, Reset Spot or Take Photo. In the 3D Window there is also **3D Settings** |
 | 6 | Open Chat | Opens the Chat page in the main window. This slot is missing when **AI Chat** is off |
 | 7 | Switch › | The 7 Operators you used last, the one on the desktop first. Pick one to switch. The last slot opens the Operator page, which has them all |
-| 8 | Features › | Generate, Mocap, Cards and Collaborate, each only when on, then **More Features**. While you collaborate this slot is **Stop collaborating** |
+| 8 | Features › | Generate, Mocap, Cards, Collaborate and Watch Together, each only when on, then **More Features**. While she watches with you, its entry there is **Stop Watching**. While you collaborate this slot is **Stop collaborating** |
 
 She performs a pose from "Motions › Poses" once. For example, if you ask her to sit, she sits for a while and then gets up. A motion you request in chat can follow the pose.
 

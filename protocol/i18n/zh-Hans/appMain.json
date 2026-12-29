@@ -194,6 +194,7 @@
   },
   "app": {
     "lookUnavailable": "这次启动时桌面端没有准备好屏幕识读，请退出并重新打开应用",
+    "windowsUnread": "没有读到窗口列表，请再试一次",
     "hookPreview": "预览将修改的项",
     "hookInstall": "确认并执行安装"
   },

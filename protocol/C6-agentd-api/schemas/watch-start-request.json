@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "window": {
+      "$ref": "watch-window.json"
+    }
+  },
+  "required": [
+    "window"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "window": {
+        "window_id": 640,
+        "pid": 702,
+        "app": "IINA",
+        "bundle_id": "com.colliderli.iina",
+        "title": "film.mkv"
+      }
+    }
+  ]
+}

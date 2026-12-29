@@ -57,6 +57,7 @@ const SPRITE: Readonly<Record<string, [KitGlyphName, number]>> = {
   grid: ['game_tool_icon', 24],
   sun: ['adventurebook_icon', 24],
   eye: ['icon_common_live', 24],
+  'g-window': ['icon_sns_chat_06', 28],
 };
 
 /** A user plug-in's picture is no game sprite: FeatureIcon draws it from `src`, and the magnifier stands for one without. */

@@ -130,6 +130,26 @@
       "addressHint": "Automatic"
     }
   },
+  "watch": {
+    "pick": "Choose Window",
+    "start": "Start Watching",
+    "now": "Watching together · {{window}}",
+    "paused": "Paused until the window is back · {{window}}",
+    "desc": "The game or video window the Operator looks at",
+    "idle": "Choose a window to start. You can stop any time",
+    "ended": {
+      "window_gone": "Ended because the window was closed",
+      "locked": "Ended because the screen was locked",
+      "quiet": "Ended because DND was turned on",
+      "hidden": "Ended because the Operator was hidden",
+      "character_switch": "Ended because the Operator was switched"
+    },
+    "why": {
+      "hidden": "Show the Operator first",
+      "quiet": "End DND first"
+    },
+    "empty": "There is no window to choose. Open a game or video first; browsers, apps on the exclusion list and minimized windows aren’t listed."
+  },
   "liveScreen": {
     "appearanceDesc": "Choose how notes and labels look on your desktop.",
     "appearanceTip": "Match page uses the screen to estimate fonts, sizes and colors. You can dismiss notes without changing the file. Choose before starting a session.",

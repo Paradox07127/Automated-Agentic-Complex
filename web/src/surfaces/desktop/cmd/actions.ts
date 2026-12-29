@@ -1,5 +1,5 @@
 // Her wheel's action table: 8 slots a level.
-import { giftAction, type DesktopFraming } from '../../../../../protocol/ui-bridge/desktop.mts';
+import { giftAction, watchedName, type DesktopFraming } from '../../../../../protocol/ui-bridge/desktop.mts';
 import type { AvatarAction, CharacterEntry, DesktopState, MmdEntry } from '../../../bridge';
 import { formatElapsed, nextMorning } from '../../../domain';
 import { formatClock } from '../../../../../protocol/ui-bridge/time.mts';
@@ -12,7 +12,7 @@ export type CmdActionId =
   | 'goChat' | 'quiet' | 'quietEnd' | 'hide' | 'show' | 'photo' | 'home' | 'view' | 'roam' | 'actions' | 'stop'
   | 'dances' | 'dance' | 'playlist' | 'goMmd' | 'goGenerate' | 'goMocap' | 'playCards' | 'goFeatures' | 'play' | 'poses' | 'gift' | 'pose'
   | 'framing' | 'frame' | 'switch' | 'who' | 'goCharacter' | 'goWindow' | 'adjustCamera' | 'quietFor' | 'quietCustom'
-  | 'collaborate' | 'stopShare';
+  | 'collaborate' | 'stopShare' | 'goWatch' | 'stopWatch';
 
 /** The levels under the first, named as the slot that opens each. */
 export type CmdLevel = Extract<CmdActionId, 'quiet' | 'view' | 'actions' | 'dances' | 'poses' | 'play' | 'framing' | 'switch'>;
@@ -115,6 +115,9 @@ export function playItems(s: DesktopState | null): CmdItem[] {
     on('motion_capture') && { id: 'goMocap', label: t('surfaces:ring.goMocap'), icon: 'eye', desc: t('surfaces:ring.goMocapDesc'), to: { page: 'character', pane: 'mocap' } },
     on('card_game') && { id: 'playCards', label: t('surfaces:ring.goPlay'), icon: 'star', desc: t('surfaces:ring.goPlayDesc') },
     on('screen_live') && { id: 'collaborate', label: t('surfaces:ring.collaborate'), icon: 'look', desc: t('surfaces:ring.shareHint'), ...(off && { off }) },
+    on('watch_together') && (s?.watch?.watch
+      ? { id: 'stopWatch', label: t('surfaces:ring.stopWatch'), icon: 'stop', desc: watchedName(s.watch.watch.window), on: true }
+      : { id: 'goWatch', label: t('plugins:watch_together'), icon: 'g-window', desc: t('surfaces:ring.goWatchDesc'), to: { page: 'features', item: 'watchWindow' } }),
     { id: 'goFeatures', label: t('surfaces:ring.moreFeatures'), icon: 'hand', desc: t('surfaces:ring.moreFeaturesDesc'), to: { page: 'features' } },
   ];
   return items.filter((i) => i !== false);

@@ -1,7 +1,7 @@
 // Desktop panel types and the `desktop` ops of the bridge, re-exported by protocol.ts.
 import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import type { AnnotationStyle, PageAnnotation } from '../../../protocol/ui-bridge/annotations.mts';
-import type { CollaborationState, DesktopActionName, DesktopFraming, DockReason, PanelSide, PressPhase, UnreadItem } from '../../../protocol/ui-bridge/desktop.mts';
+import type { CollaborationState, DesktopActionName, DesktopFraming, DockReason, PanelSide, PressPhase, UnreadItem, WatchState } from '../../../protocol/ui-bridge/desktop.mts';
 import type { SayRequestRequest } from './agentd-routes.generated';
 import type { RuntimeSnapshot } from './runtimeSnapshot';
 import type { AnchorState, Rect, Unsubscribe } from './protocol';
@@ -81,6 +81,8 @@ export type DesktopCommand =
 
 export interface DesktopState {
   live?: CollaborationState;
+  /** 一起看. */
+  watch?: WatchState;
   hidden: boolean;
   gpuLoad: RuntimeSnapshot['avatar']['gpu_load'];
   /** Her voice's state. */

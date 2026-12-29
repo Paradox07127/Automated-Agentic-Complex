@@ -504,6 +504,7 @@
     "maaServer": "Server",
     "maaConnection": "Where the Game Runs",
     "maaAddress": "Connection Address",
+    "watchWindow": "Window to Watch",
     "svc_llm": "Self-Hosted Model API (OpenAI-Compatible)",
     "datadir": "Data Folder",
     "delrecent": "Clear Recent Observations",
@@ -539,6 +540,7 @@
       "screen_awareness": "observe screen activity attention window text timeline browser",
       "screen_reading": "read screenshot clipboard selected text",
       "screen_live": "live watch screen window mark voice OpenAI API Key Responses collaboration",
+      "watch_together": "watch movie video game play company window film stream together",
       "coding_sessions": "Claude Code Codex session log approval tool input output result",
       "daily_brief": "report today weekly report work record report daily report",
       "light_ai": "chat talk light AI memory proactive model account"
@@ -638,6 +640,7 @@
     "maaServer": "Arknights server CN Bilibili TW global JP KR",
     "maaConnection": "Arknights connection PlayCover MuMu emulator adb Androws",
     "maaAddress": "Arknights connection address port adb PlayCover",
+    "watchWindow": "choose window start watching end video game",
     "svc_llm": "Ollama vLLM compatible API openai model service URL local command advanced log key",
     "hk_ptt": "voice shortcut",
     "hk_talk": "voice shortcut talk",
@@ -827,6 +830,11 @@
       "desc": "Start sharing from Features › Collaborate on the Quick Wheel, then ask the Operator by voice or text to explain, guide or act live.",
       "tip": "Shared views and text go to the model in use: your signed-in Claude or ChatGPT account, counted toward its plan; without one, an OpenAI key, billed by usage; without either, the chat model. Speech is transcribed locally. Text usually sends when you finish, and what is recognized so far may go while you speak. To review it first, click the text box before you speak. Images are unmasked: everything visible is sent, chats, password managers and private windows included. Only what you added to the exclusion list yourself is blacked out. Actions also need Computer Control."
     },
+    "watch_together": {
+      "desc": "Pick a game or video window, and the Operator keeps you company.",
+      "tip": "The Operator quietly looks at the window you pick and glances back at you now and then, without walking over or commenting. No screenshots are taken, no model is used and nothing is sent anywhere; the app only checks on this computer that the window is still there. You pick the window again each time you start. Browser windows can’t be picked yet, and apps on the exclusion list aren’t shown. It pauses while the window is minimized or on another desktop, and goes on once it is back. It ends when you close that window, hide the Operator, switch Operators, lock the screen or turn on DND. Window titles need Screen Recording permission; without it only app names are listed.",
+      "tipWindows": "The Operator quietly looks at the window you pick and glances back at you now and then, without walking over or commenting. No screenshots are taken, no model is used and nothing is sent anywhere; the app only checks on this computer that the window is still there. You pick the window again each time you start. Browser windows can’t be picked yet, and apps on the exclusion list aren’t shown. It pauses while the window is minimized or on another desktop, and goes on once it is back. It ends when you close that window, hide the Operator, switch Operators, lock the screen or turn on DND."
+    },
     "motion_capture": {
       "desc": "Import a video in Operator › Mocap to apply its body, hand, and face motion; Features › Mocap on the Quick Wheel opens it.",
       "tip": "Reads body pose, 3D fingers and facial gaze from a video and, after anime-style retargeting, drives the current Operator directly. The motion capture service is called only when you extract a video or start a live follow. A live follow reads the window or screen you pick, excluded apps and private windows included; with a remote service, those pictures go to that computer. In Features › Video Motion Capture, connect a fast local or a remote high-precision GPU motion capture service.",
@@ -963,7 +971,8 @@
       "card_game": "Play twenty-one or Dou Dizhu",
       "game_dailies": "Does your Endfield and Arknights dailies",
       "dance": "Drop MMD files or play from Dance",
-      "screen_live": "Share your screen"
+      "screen_live": "Share your screen",
+      "watch_together": "Watches your game or video with you"
     },
     "needs": "Needs",
     "or": "or",
@@ -1066,6 +1075,9 @@
       "screen_live": {
         "home": "The $t(surfaces:ring.collaborate) button",
         "ring": "$t(surfaces:ring.play) › $t(surfaces:ring.collaborate) (start sharing); “$t(surfaces:ring.stopShare)” while it is on"
+      },
+      "watch_together": {
+        "ring": "$t(common:nav.features) › $t(plugins:watch_together) (to pick a window); while watching, $t(surfaces:ring.stopWatch)"
       }
     },
     "perm": "Permissions",
@@ -1227,6 +1239,16 @@
         "b": {
           "k": "Acts for you",
           "v": "With Computer Control on, the Operator can act directly"
+        }
+      },
+      "watch_together": {
+        "a": {
+          "k": "Keeps you company",
+          "v": "Looks at the window you picked and glances back at you"
+        },
+        "b": {
+          "k": "Stops any time",
+          "v": "End it here or in the Quick Wheel, or close that window"
         }
       },
       "screen_awareness": {

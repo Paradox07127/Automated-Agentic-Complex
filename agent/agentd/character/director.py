@@ -5,7 +5,7 @@ import math
 
 import c1
 from character.behavior import POINTS
-from character.routine import ACTS, WINDOW_TOP
+from character.routine import ACTS, OWN_EYES, WINDOW_TOP
 from observation.body_state import settled
 from observation.facing_decisions import GLANCE_LEASE
 from observation.session_focus import ACCOMPANY, ATTEND
@@ -36,6 +36,8 @@ REST_EXITS = ("speech_start", "session_state", "user_typing", "user_drag")
 TYPING_GLANCE = 3.0  # seconds
 COMPUTER_USE_GLANCE = 3.0  # seconds
 WATCH_LOOK = 600.0  # seconds one look at the user's video lasts; one that ran out goes again while they watch
+TOGETHER_LOOK = 30.0  # seconds she looks at the window picked for 一起看 before her eyes are back on the user
+LOOK_BACK = 2.0  # seconds they stay there
 WATCH_LEVELS = ("quiet", "hard", "routine", "idle")
 FOCUS_GLANCE = 1.0  # seconds
 EDGE = {"kind": "edge", "side": "nearest"}
@@ -213,6 +215,7 @@ class Director:
         self._stand_until = -math.inf  # clock time until which no seated behavior starts (GUIDE_STAND)
         self._computer_use = {}
         self._watching = None  # the behavior id of her look at the user's video
+        self._look_back = -math.inf  # clock time her last look at the window picked for 一起看 ends
         self._glance = None  # {eyes, turn: their behavior ids or None, yaw, until}
 
     def guided(self, place):
@@ -403,7 +406,7 @@ class Director:
         self._meeting = facts is not None and facts["meeting"]
         rest = self._rest(s, now)
         event = self._event(s, seated)
-        if not s["typing"]:  # her eyes are free again for a video in the same window
+        if not self._typing(s):  # her eyes are free again for a video in the same window
             for record in self._row_records():
                 if record["behavior"]["trigger"]["event"] == "typing":
                     self.port.cancel(record, "expired", "typing_over")
@@ -942,14 +945,20 @@ class Director:
         return self._offer(_spec("observe", _window(window_id), source, event, 1, EYES, exits, seconds), s, now)
 
     def _watch(self, s, now):
-        """The renderers read the event "watching": her eyes move in the window and turn back to the user now and then."""
-        if s.get("activity") == "watching" and s["window_id"] is not None and self.level in WATCH_LEVELS:
-            if self.port.held():
+        """The renderers read the event "watching": her eyes move in the window and turn back to the user now and then,
+        while it is the front one. Elsewhere they stay on it, so a look at the window of 一起看 is over after a while."""
+        together = s.get("watch")
+        window_id = together["window_id"] if together else s["window_id"] if s.get("activity") == "watching" else None
+        if window_id is not None and self.level in WATCH_LEVELS:
+            if self.port.held() or together and 0 <= now - self._look_back < LOOK_BACK:
                 return
-            admitted, _, behavior_id = self._offer(_spec("observe", _window(s["window_id"]), "user", "watching", 0, *TICKED["observe"],
-                                                         WATCH_LOOK), s, now)
+            channels, exits = TICKED["observe"]
+            admitted, _, behavior_id = self._offer(_spec("observe", _window(window_id), "user", "watching", 0, channels,
+                                                         ("target_gone",) if together else exits,
+                                                         TOGETHER_LOOK if together else WATCH_LOOK), s, now)
             if admitted:
                 self._watching = behavior_id
+                self._look_back = now + TOGETHER_LOOK
         elif (record := self._running(self._watching)) is not None:
             self.port.cancel(record, "expired", "watch_over")
 
@@ -998,6 +1007,10 @@ class Director:
                 and s.get("may_turn") and self.level in GLANCE_LEVELS:
             glance["turn"] = self.port.glance_turn(s, glance["yaw"])
 
+    def _typing(self, s):
+        """Not the keys pressed in the window of 一起看: they play the game in it."""
+        return s["typing"] and not (s.get("watch") or {}).get("front")
+
     def _typing_nod(self):
         if not self._meeting and not self.port.held() and self._one_shot is None and not self.port.performing() and self.routine.urge_nod():
             self.port.gesture("acknowledge")
@@ -1018,7 +1031,7 @@ class Director:
             if trace := s.get("turn_trace"):
                 spec.update(zip(("trace_id", "trace_turn_id", "trace_epoch"), trace))
             return spec
-        if s["typing"] and not self.port.held():
+        if self._typing(s) and not self.port.held():
             return _spec("accompany", None, "user", "typing", 2, EYES, ("focus_change",), 600.0)
         session, state = s["session"], s["state"]
         if session is not None and state in ATTEND:
@@ -1132,6 +1145,8 @@ class Director:
         if plan is not None:
             record = self._playing()
             if record is not None:
+                if s.get("watch") and plan["name"] in OWN_EYES:
+                    plan["over"], keep_seat = True, False
                 if self.routine.doing(now) or keep_seat and record["behavior"]["type"] == "sit":
                     plan["end"] = None
                     return
@@ -1152,7 +1167,7 @@ class Director:
         choices = self._choices(s, now)
         picked = self.routine.choose(now, [kind for kind, found in choices.items() if found],
                                      {"activity": s.get("activity"), "working": working, "seated": seated,
-                                      "present": present, "failed": s["failed"], "guard": self.port.offers("guard"), "music": s.get("music"),
+                                      "present": present, "watch": s.get("watch"), "failed": s["failed"], "guard": self.port.offers("guard"), "music": s.get("music"),
                                       "mood": self.behavior.mood() if self.behavior else "normal",
                                       "likes": self.behavior.likes() if self.behavior else {}})
         if picked is None:

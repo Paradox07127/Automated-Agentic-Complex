@@ -19,7 +19,7 @@ Not sure what she can do? Ask her: "What else can you do?", "Turn on Read My Scr
 The [manual](manual/README.en.md) explains what each feature does, where it is and how to turn it on.
 
 - [Getting started](manual/start/first-steps.en.md) and [the main window](manual/start/main-window.en.md)
-- [Features](features.en.md): what each of the 14 features does and needs
+- [Features](features.en.md): what each of the 16 features does and needs
 - [AI Chat](manual/talk/ai-chat.en.md) and [voice](manual/talk/voice.en.md)
 - [Quick Wheel](manual/her/wheel.en.md): right-click her
 - [Read My Screen](manual/sense/screen-reading.en.md): she reads the frontmost window, then answers

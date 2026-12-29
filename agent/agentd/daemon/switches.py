@@ -330,6 +330,7 @@ class SwitchesMixin:
         """What reads the screen by itself; a collaboration the user started goes on until she is hidden."""
         if reason == "hidden":
             self.live.stop(reason)
+        self.watch.stop(reason)
         self.guide.clear(reason)
         if self.capture is not None:
             self.capture.withdraw("paused" if reason == "hidden" else reason)
@@ -375,6 +376,8 @@ class SwitchesMixin:
                 self._set_quiet(end, by_hours=end is not None)
 
     def user_event(self, event):
+        if event["name"] in ("user.enter.locked", "user.enter.asleep"):
+            self.watch.stop("locked")
         if event["name"].startswith("stage."):
             if event["name"] == "stage.normal":
                 self.registry.feed_again()  # a quiet cleared her body's session

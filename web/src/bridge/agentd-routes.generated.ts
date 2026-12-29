@@ -1444,6 +1444,7 @@ export interface CapabilitiesResponse {
     card_game: boolean;
     game_dailies: boolean;
     screen_live: boolean;
+    watch_together: boolean;
   };
   items: {
     generation: { state: string; reason: string | null };
@@ -2346,6 +2347,16 @@ export interface LiveStateResponse {
   usage?: Record<string, unknown>;
 }
 
+/** protocol/C6-agentd-api/schemas/watch-state.json */
+export interface WatchStateResponse {
+  watch: {
+    id: string;
+    window: { window_id: number; pid: number; app: string; bundle_id: string; title: string | null };
+    paused: boolean;
+  } | null;
+  ended: string | null;
+}
+
 /** protocol/C6-agentd-api/schemas/session-started.json */
 export interface SessionStartedResponse { session_id: string; state: 'accepted' }
 
@@ -2637,6 +2648,10 @@ export interface AgentdResponses {
   'POST /live/test': LiveTestResponse;
   'POST /live/start': LiveStateResponse;
   'GET /live/state': LiveStateResponse;
+  'GET /watch/state': WatchStateResponse;
+  'POST /watch/start': WatchStateResponse;
+  'POST /watch/stop': WatchStateResponse;
+  'POST /watch/seen': WatchStateResponse;
   'POST /sessions': SessionStartedResponse;
   'POST /memory/facts': MemoryFactAddedResponse;
   'POST /blacklist': BlacklistAddResponse;
@@ -3004,6 +3019,12 @@ export interface LiveFrameRequestRequest {
   views: Array<{ x: number; y: number; width: number; height: number }>;
   chosen?: true;
 }
+
+/** protocol/C6-agentd-api/schemas/watch-start-request.json */
+export interface WatchStartRequestRequest { window: { window_id: number; pid: number; app: string; bundle_id: string; title: string | null } }
+
+/** protocol/C6-agentd-api/schemas/watch-seen-request.json */
+export interface WatchSeenRequestRequest { id: string; state: 'front' | 'shown' | 'away' | 'gone' }
 
 /** protocol/C6-agentd-api/schemas/context-timeline-request.json */
 export interface ContextTimelineRequestRequest { records: unknown[] }
@@ -3521,6 +3542,8 @@ export interface AgentdRequests {
   'POST /live/input': LiveInputRequestRequest;
   'POST /live/invalidate': LiveInvalidateRequestRequest;
   'POST /live/frame': LiveFrameRequestRequest;
+  'POST /watch/start': WatchStartRequestRequest;
+  'POST /watch/seen': WatchSeenRequestRequest;
   'POST /context/timeline': ContextTimelineRequestRequest;
   'POST /sessions': SessionStartRequestRequest;
   'POST /context/text': ContextTextRequestRequest;

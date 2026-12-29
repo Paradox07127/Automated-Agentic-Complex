@@ -75,6 +75,8 @@
     "dailies": "{{game}}日常 {{done}}/{{total}}",
     "dailiesOpening": "准备{{game}}日常中",
     "dailiesStopping": "正在停下{{game}}日常",
+    "watch": "一起看 · {{window}}",
+    "watchPaused": "一起看已暂停 · {{window}}",
     "dailiesGame": {
       "endfield": "终末地",
       "arknights": "明日方舟"
@@ -326,6 +328,8 @@
     "stopShare": "结束协作",
     "shareHint": "按已设范围开始 │ 单独按量计费",
     "shareHidden": "请先显示{{ta}}",
+    "stopWatch": "结束一起看",
+    "goWatchDesc": "选一个窗口让{{ta}}陪你看",
     "actionsUnread": "没读到动作列表，重新打开轮盘再试",
     "current": {
       "full": "当前为全身",

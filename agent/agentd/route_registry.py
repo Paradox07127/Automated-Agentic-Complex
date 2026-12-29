@@ -51,6 +51,7 @@ PLAY = "api.play"
 DAILIES = "api.dailies"
 LIVE = "live.routes"
 INBOX = "api.inbox"
+WATCH = "api.watch"
 STACK = "api.stack"
 
 
@@ -395,6 +396,13 @@ REGISTRY = (
           request="live-frame-request.json", neutral=True),
     Route("GET", "/live/state", UI, ("main",), plugins=("screen_live",), owner=LIVE, action="state",
           response="live-state.json"),
+    Route("GET", "/watch/state", UI, (), plugins=("watch_together",), owner=WATCH, action="state", response="watch-state.json"),
+    Route("POST", "/watch/start", UI, ("main",), plugins=("watch_together",), owner=WATCH, action="start",
+          request="watch-start-request.json", response="watch-state.json"),
+    Route("POST", "/watch/stop", UI, ("main", "stack"), plugins=("watch_together",), owner=WATCH, action="stop",
+          response="watch-state.json"),
+    Route("POST", "/watch/seen", UI, (), plugins=("watch_together",), owner=WATCH, action="seen",
+          request="watch-seen-request.json", response="watch-state.json", neutral=True),
     Route("POST", "/context/timeline", UI, (), plugins=("screen_awareness",), action="_timeline_post",
           request="context-timeline-request.json", observes=True),
     Route("POST", "/sessions", UI, ("main",), plugins=("coding_sessions",), action="_sessions_post",

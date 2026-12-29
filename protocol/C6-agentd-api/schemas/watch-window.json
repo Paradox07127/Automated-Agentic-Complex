@@ -1,0 +1,42 @@
+{
+  "type": "object",
+  "properties": {
+    "window_id": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "pid": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "app": {
+      "type": "string"
+    },
+    "bundle_id": {
+      "type": "string"
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "window_id",
+    "pid",
+    "app",
+    "bundle_id",
+    "title"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "window_id": 640,
+      "pid": 702,
+      "app": "IINA",
+      "bundle_id": "com.colliderli.iina",
+      "title": "film.mkv"
+    }
+  ]
+}

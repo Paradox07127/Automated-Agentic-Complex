@@ -38,6 +38,7 @@ export const ROWS = {
   computer_use: { group: 'feature', icon: 'hand', name: plugin('computer_use') },
   screen_reading: { group: 'feature', icon: 'search', name: plugin('screen_reading') },
   screen_awareness: { group: 'feature', icon: 'look', name: plugin('screen_awareness') },
+  watch_together: { group: 'feature', icon: 'g-window', name: plugin('watch_together') },
   screen_live: { group: 'feature', icon: 'eye', name: plugin('screen_live') },
   daily_brief: { group: 'feature', icon: 'history', name: plugin('daily_brief') },
   coding_sessions: { group: 'feature', icon: 'file', name: plugin('coding_sessions') },
@@ -96,6 +97,7 @@ export const PLUGIN_ROW: Readonly<Record<PluginId, RowId>> = {
   external_access: 'external_access',
   screen_reading: 'screen_reading',
   screen_live: 'screen_live',
+  watch_together: 'watch_together',
   screen_awareness: 'screen_awareness',
   daily_brief: 'daily_brief',
 };
@@ -129,6 +131,7 @@ const CALL_ROW: Readonly<Record<string, RowId>> = {
   play: 'card_game',
   dailies: 'game_dailies',
   live: 'screen_live',
+  watch: 'watch_together',
   attention: 'screen_awareness',
   'task-understanding': 'screen_awareness',
   episodes: 'daily_brief',

@@ -44,6 +44,7 @@ from sessions.registry import Registry
 from observation.spatial import Spatial
 from observation.user_now import UserNow
 from observation.user_state import BeforeAway
+from observation.watch import WatchTogether
 from traces.motion_lane import MotionLane
 from traces.stage_times import StageTimes
 from infra.localtime import wall
@@ -119,6 +120,11 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
                             language=lambda: self.word_language(), reply_language=lambda: self.reply_language_fixed(),
                             voice=lambda: self.speech if self.speech is not None and self.voice.voiced()
                             and not self._text_only("text") else None)
+
+    def _watch_changed(self):
+        # without the window: the feed keeps its events for a replay
+        self.feed.publish("watch_state", {})
+        self.spatial.wake()
 
     @property
     def tally(self):
@@ -225,6 +231,8 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.clock = time.time
         self.motion_lane = MotionLane(self._trace, cleared=lambda: self.trace.cleared if self.trace is not None else 0)
         self.user_now = UserNow(clock=lambda: self.clock(), lane=self.motion_lane)
+        self.watch = WatchTogether(lambda: "hidden" if self.hidden() else "quiet" if self.observation_paused() else None,
+                                   self._watch_changed)
         self.coarse_logged = None
         self.quiet_until = None  # clock time do not disturb ends, math.inf until it is ended, or None while it is off
         self._quiets = []  # [start, end] of each in the last RAW_PAST seconds, for events sent after it
@@ -332,7 +340,8 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.live = self._live_sessions()
         self.on_switch = {"card_game": lambda on: on or self._leave_table("plugin_off"),
                           "game_dailies": lambda on: [game.switch(on) for game in self.dailies.values()],
-                          "screen_live": lambda on: on or self.live.stop("plugin_off")}
+                          "screen_live": lambda on: on or self.live.stop("plugin_off"),
+                          "watch_together": lambda on: on or self.watch.stop("plugin_off")}
         """Plug-in id -> what else its switch does while agentd runs, called with whether it runs now."""
         self.session_logs = None
         self.spatial_thread = None

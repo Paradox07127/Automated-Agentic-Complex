@@ -48,6 +48,9 @@
         },
         "screen_live": {
           "type": "boolean"
+        },
+        "watch_together": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -65,7 +68,8 @@
         "dance",
         "card_game",
         "game_dailies",
-        "screen_live"
+        "screen_live",
+        "watch_together"
       ],
       "additionalProperties": false
     },
@@ -147,7 +151,8 @@
         "dance": true,
         "card_game": false,
         "game_dailies": false,
-        "screen_live": false
+        "screen_live": false,
+        "watch_together": false
       },
       "items": {
         "generation": {

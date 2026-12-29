@@ -17,6 +17,7 @@ import type { MockRoute } from '../../mock/types';
 import { chatRoutes } from '../../mock/chat';
 import { componentsBody, componentsInUse } from '../../mock/components';
 import { offerOf } from '../../../../protocol/ui-bridge/components.mts';
+import type { WatchState, WatchWindow } from '../../../../protocol/ui-bridge/desktop.mts';
 import { withQuality } from '../../../../protocol/settings/quality.mts';
 import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import { danceProgress, fakeAnnotate, fakeCamera, fakeCards, fakeDance, fakeDownloads, fakeGrant, PHOTO_DEMO } from './overlays';
@@ -168,6 +169,12 @@ const thumb = (id: string, look: string) => (DEMO_ART ? { thumb: `characters/${i
 
 export { guideDemo } from './guideDemo';
 
+const WATCH_WINDOWS: WatchWindow[] = [
+  { window_id: 11, pid: 110, app: 'IINA', bundle_id: 'com.colliderli.iina', title: '星际穿越.mkv' },
+  { window_id: 12, pid: 120, app: 'VLC', bundle_id: 'org.videolan.vlc', title: `${'Season 01 Episode 12 - The Longest Title of the Whole Collection '.repeat(3)}[2160p].mkv` },
+  { window_id: 13, pid: 130, app: 'Endfield', bundle_id: 'com.hypergryph.endfield', title: null },
+];
+
 const EXPORT_SAMPLE: ExportItem[] = [
   { kind: 'motion', id: 'generated_wave', name: '挥手致意' }, { kind: 'motion', id: 'bvh_bow', name: '鞠躬' }, { kind: 'music', id: 'bvh_bow', name: '鞠躬' },
 ];
@@ -206,6 +213,20 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       return { status: 200, body: { stopped } };
     } },
   ];
+  // `watch=on|paused|long`: 一起看 goes on, `long` with the window of the longest title.
+  const asked = hashQuery().get('watch');
+  let watch: WatchState = asked === null ? { watch: null, ended: null }
+    : { watch: { id: 'demo', window: WATCH_WINDOWS[asked === 'long' ? 1 : 0]!, paused: asked === 'paused' }, ended: null };
+  const watching = (next: WatchState) => {
+    watch = next;
+    desktop.publish();
+    return { status: 200, body: watch };
+  };
+  const watchRoutes: MockRoute[] = [
+    { method: 'GET', path: '/watch/state', handler: () => ({ status: 200, body: watch }) },
+    { method: 'POST', path: '/watch/start', handler: ({ body }) => watching({ watch: { id: 'demo', window: (body as { window: WatchWindow }).window, paused: false }, ended: null }) },
+    { method: 'POST', path: '/watch/stop', handler: () => watching({ watch: null, ended: 'user' }) },
+  ];
   const users = userPluginStore([USER_PLUGIN]);
   const pluginRoutes: MockRoute[] = [
     { method: 'GET', path: '/plugins', handler: () => ({ status: 200, body: pluginsBody(pluginState({ ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }), hashQuery().get('feature'), liveKey, users.list()) }) },
@@ -233,7 +254,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   // `agentd=failed`: the shell could not bring agentd back.
   const agentd = hashQuery().get('agentd') === 'failed' ? { ...running, state: 'failed' as const, pid: null, code: 'crash_loop' } : { ...running, pid: 4242 };
   const processes = { agentd, avatar: { ...running, pid: 4343 } };
-  const desktop = createFakeDesktop(hashQuery, () => runtimeNow(), () => [...CHARACTERS, ...importing.roster(character)].filter((c) => !removed.has(c.id)));
+  const desktop = createFakeDesktop(hashQuery, () => runtimeNow(), () => [...CHARACTERS, ...importing.roster(character)].filter((c) => !removed.has(c.id)), () => watch);
   let character = CHARACTERS.find((c) => c.active)!.id;
   const removed = new Set<string>();
   const mine = guardCharacter(() => character);
@@ -243,7 +264,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   const switchRoute: MockRoute = { method: 'GET', path: '/behavior/motion_edits', handler: () => ({ status: 200, body: { character_id: character, switches: motionSwitches[character] ?? {}, adjusted: [], links: {}, chain_links: {}, durations: {},
     motion_overrides: { pools: {}, blend_in: {} }, clips: Object.fromEntries(MOTIONS.map((a) => [a.id, a.clips ?? []])), titles: {} } }) };
   const importing = fakeCharacterImport(imports, outfit, still, hashQuery);
-  const request = createDispatcher([...mockRoutes, ...chat, ...releaseMailRoutes(), ...voiceRoutes(), capabilities, ...pluginRoutes, ...liveRoutes, ...inboxRoutes((inbox) => listeners.forEach((l) => l({ event: 'inbox', id: null, data: JSON.stringify(inbox) }))), switchRoute, ...importing.routes, ...(opts.routes ?? [])], () => character);
+  const request = createDispatcher([...mockRoutes, ...chat, ...releaseMailRoutes(), ...voiceRoutes(), capabilities, ...pluginRoutes, ...liveRoutes, ...watchRoutes, ...inboxRoutes((inbox) => listeners.forEach((l) => l({ event: 'inbox', id: null, data: JSON.stringify(inbox) }))), switchRoute, ...importing.routes, ...(opts.routes ?? [])], () => character);
   // The characters whose weapon `avatar.setWeapon` hid.
   const weaponHidden = new Set<string>();
   let tries = 0;
@@ -275,6 +296,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       action: done,
       look: async () => ({ line_id: 'fake-look', title: 'TextEdit' }),
       lookTarget: async () => ({ window_id: 7, pid: 70, app: 'TextEdit', bundle_id: 'com.apple.TextEdit', title: 'notes.txt' }),
+      watchWindows: async () => WATCH_WINDOWS,
       openQuickInput: done,
       runtime: async () => runtimeNow(),
       onRuntime: (cb) => {

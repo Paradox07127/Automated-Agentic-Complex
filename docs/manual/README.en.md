@@ -63,6 +63,7 @@ This manual explains what each feature of the app does, where it is, how to turn
 - [Screen Awareness](sense/screen-awareness.en.md)
 - [Read My Screen](sense/screen-reading.en.md)
 - [Live Desktop Collaboration](sense/screen-live.en.md)
+- [Watch Together](sense/watch-together.en.md)
 - [Daily Report](sense/daily-brief.en.md)
 - [Agent Sessions](sense/coding-sessions.en.md)
 - [Recap and Projects: Her Record of Your Day](sense/review.en.md)

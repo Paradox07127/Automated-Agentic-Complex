@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "front",
+        "shown",
+        "away",
+        "gone"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "state"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "id": "5f0c2f6d1c3e4a97",
+      "state": "away"
+    }
+  ]
+}

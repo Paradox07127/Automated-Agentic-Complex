@@ -168,8 +168,8 @@ export interface PrimaryMark {
   errors: UnseenError[];
 }
 
-/** What reads the user now, which always shows: a collaboration, a recording microphone. */
-type SignKind = 'collaboration' | 'listening';
+/** What the user started that has her attention or reads the user, which always shows: a collaboration, 一起看, a recording microphone. */
+type SignKind = 'collaboration' | 'watch' | 'listening';
 
 interface StatusColumn {
   /** Null while offline. */
@@ -185,6 +185,8 @@ interface StatusColumn {
 
 interface ColumnInput {
   collaboration: 'review' | 'active' | undefined;
+  /** 一起看 goes on. */
+  watch: boolean;
   /** Errors the user has opened. */
   seen: ReadonlySet<string>;
   /** Her lines and thoughts the bubble put away unseen. */
@@ -212,7 +214,7 @@ const DOING_MAX = 3;
 const MARKS_MAX = 5;
 
 /** Her face, what she does, what waits on the user (`primary`) and what reads the user (`signs`). `bar` is her main line, `now` agentd's clock in epoch ms. */
-export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number, { collaboration, seen, unread, waiting, asking, told, listening, eye, speaking, downloads, auto }: ColumnInput): StatusColumn {
+export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number, { collaboration, watch, seen, unread, waiting, asking, told, listening, eye, speaking, downloads, auto }: ColumnInput): StatusColumn {
   const mark = (kind: PrimaryKind, rest: Partial<PrimaryMark> = {}): PrimaryMark => ({ kind, count: 0, errors: [], ...rest });
   if (p?.offline) return { mood: null, doing: [], folded: [], primary: [mark('offline')], signs: [] };
   const sessions = p?.sessions ?? [];
@@ -263,7 +265,8 @@ export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number
   });
   const shows = eye === 'glance' ? 'observe' : activity;
   // Beside work of hers her pose tells nothing, and her company nothing beside what she keeps company to.
-  const body = shows !== null && shows !== 'cards' && !run.work && !speaking && !(shows === 'accompany' && (agents.length > 0 || minutes > 0));
+  // 一起看's own mark tells what she looks at.
+  const body = shows !== null && shows !== 'cards' && !(shows === 'observe' && watch) && !run.work && !speaking && !(shows === 'accompany' && (agents.length > 0 || minutes > 0));
   // The order is the priority: what she does for the user now, what works for them behind, what she does by herself.
   const going = [
     eye === 'read' && { ...bodyOf('observe'), key: 'look' as const },
@@ -282,6 +285,7 @@ export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number
   ].filter((d) => d !== false && d.shape !== null && (!auto || d.key === 'look')) as Doing[];
   const signs = ([
     collaboration === 'active' && 'collaboration',
+    watch && 'watch',
     listening && 'listening',
   ] as const).filter((k) => k !== false);
   const marks = primary.slice(0, PRIMARY_MAX);

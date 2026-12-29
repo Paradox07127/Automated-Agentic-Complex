@@ -195,6 +195,7 @@
   },
   "app": {
     "lookUnavailable": "The desktop app didn’t set up Read My Screen when it started; quit and reopen the app",
+    "windowsUnread": "The list of windows couldn’t be read; try again",
     "hookPreview": "Preview Changes",
     "hookInstall": "Confirm and Install"
   },

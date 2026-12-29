@@ -1,6 +1,6 @@
 // Carries out one wheel item through the bridge.
 import { getBridge, type DesktopState } from '../../../../bridge';
-import { setQuiet } from '../../../../bridge/agentd';
+import { setQuiet, stopWatch } from '../../../../bridge/agentd';
 import { nextMorning } from '../../../../domain';
 import { formatClock } from '../../../../../../protocol/ui-bridge/time.mts';
 import i18next from '../../../../i18n';
@@ -36,9 +36,13 @@ export async function runCmdAction(item: RunItem, state: RunState, switching: bo
       case 'goGenerate':
       case 'goMocap':
       case 'goFeatures':
+      case 'goWatch':
       case 'goCharacter':
       case 'goWindow':
         window.openMain(navRoute(item.to!));
+        return;
+      case 'stopWatch':
+        await stopWatch();
         return;
       case 'playCards':
         await dealCards();

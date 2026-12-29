@@ -15,7 +15,7 @@ When a feature needs a system permission, the system asks you when you turn that
 | --- | --- | --- |
 | Microphone & Speech Recognition | Voice, Live Desktop Collaboration | Recording what you say and turning it into text on this computer |
 | Input Monitoring | Voice | Needed only when you talk with the right Option key on its own |
-| Screen Recording | Read My Screen, Screen Awareness, Computer Control, Live Desktop Collaboration, Live Follow in Video Motion Capture | Seeing what a window shows |
+| Screen Recording | Read My Screen, Screen Awareness, Computer Control, Live Desktop Collaboration, Live Follow in Video Motion Capture, Watch Together (window titles only) | Seeing what a window shows |
 | Accessibility | Read My Screen, Screen Awareness, Computer Control, Live Desktop Collaboration | Reading the text in a window, clicking and typing for you |
 | Automation (Browser) | Screen Awareness | Knowing which website Chrome is showing |
 | Automation (Terminal) | Agent Sessions, AI Chat | Running commands you confirmed in Terminal |

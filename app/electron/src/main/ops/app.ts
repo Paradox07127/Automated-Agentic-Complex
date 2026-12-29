@@ -55,6 +55,11 @@ export function appOps(ctx: OpsContext): PageOps {
       if ('why' in target) throw new BridgeFailure('blocked', target.why);
       return target.window;
     },
+    'app.watchWindows': async () => {
+      const windows = await ctx.watchWindows?.();
+      if (!windows) throw new BridgeFailure('failed', i18n.t('appMain:app.windowsUnread'));
+      return windows;
+    },
     'app.info': () => {
       const hook = ctx.library.hookCommand;
       return {

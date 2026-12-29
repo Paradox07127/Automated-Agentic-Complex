@@ -105,7 +105,7 @@ When you ask her to look at the screen, the eye comes first and flashes. During 
 | Bell | A reminder is due and the bubble is not showing it | Open the reminders |
 | Speech box | There are lines she said that you did not see | Show them again |
 
-### Listening or collaborating
+### Listening, collaborating or watching together
 
 These always stay visible.
 
@@ -113,6 +113,7 @@ These always stay visible.
 | --- | --- | --- |
 | Microphone | Recording what you say | |
 | Spinner, microphone or eye (while collaborating) | [Live Desktop Collaboration](../sense/screen-live.en.md) is on: a spinner while she answers, a microphone while she listens to you, an eye while she watches your screen | Open the collaboration bar |
+| Film | She is [watching together](../sense/watch-together.en.md) the window you picked, or it is paused because the window is away | Open the Watch Together card, where you can end it |
 
 ## Buttons on hover
 

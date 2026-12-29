@@ -5,7 +5,7 @@ import type { CanvasFramePad, CanvasPoint, CanvasRect, CanvasTone, CanvasWireSta
 export const FRAMES: ReadonlyArray<{ id: 'create' | 'chat' | 'sense'; members: readonly string[]; tone: CanvasTone }> = [
   { id: 'create', members: ['motion_generation', 'motion_capture', 'dance', 'card_game'], tone: 'orange' },
   { id: 'chat', members: ['voice'], tone: 'accent' },
-  { id: 'sense', members: ['screen_awareness', 'coding_sessions'], tone: 'green' },
+  { id: 'sense', members: ['watch_together', 'screen_awareness', 'coding_sessions'], tone: 'green' },
 ];
 
 export interface FeatureItem {
@@ -90,9 +90,10 @@ const PLACE: Readonly<Record<string, readonly [col: number, row: number]>> = {
   personal_agent: [1, 0],
   external_access: [1, 1],
   screen_reading: [1, 2],
-  daily_brief: [1, 3],
-  computer_use: [1, 4],
+  computer_use: [1, 3],
+  watch_together: [1, 4],
   game_dailies: [2, 0],
+  daily_brief: [2, 3],
   motion_generation: [3, 0],
   motion_capture: [3, 1],
   dance: [3, 2],
@@ -161,8 +162,8 @@ export function treeLayout(items: readonly FeatureItem[], box: { w: number; h: n
   const middle = Math.round((rowY(1) + trunk / 2 + rowY(LAST) - h / 2) / 2 + (HEAD - z.pad) / 2);
   const at: Record<string, CanvasRect> = {};
   const put = (id: string, col: number, y: number, height: number) => (at[id] = { x: xs[col]!, y: y - height / 2, w: card, h: height });
-  // Several plug-ins may stand one under another.
-  const plugH = items.filter((it) => !PLACE[it.id]).length > 1 ? Math.min(plug, pitch - ROW_MIN) : plug;
+  // Another card may stand right over or under it.
+  const plugH = Math.min(plug, pitch - ROW_MIN);
   const taken = new Set<number>();
   for (const it of items) {
     const place = PLACE[it.id];

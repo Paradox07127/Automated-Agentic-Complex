@@ -18,6 +18,7 @@ const PLAIN = {
   icon_setting_voicemanage: 'mic',
   ui_main_menu_option_btn: 'tune',
   icon_sns_chat_emoticon: 'user',
+  icon_sns_chat_06: 'g-window',
   icon_explore: 'bolt',
   icon_settings_video: 'sun',
   icon_settings_account: 'privacy',

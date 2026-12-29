@@ -167,6 +167,37 @@ class WatchingTest(DirectedCase):
         self.assertEqual(self.looks(), [(101, "watching")])
         self.assertNotIn(typing["behavior_id"], self.unity)
 
+    def test_the_window_picked_for_both_has_her_eyes_and_the_user_a_look_now_and_then(self):
+        picked = {"window_id": 202, "front": False}
+        self.step(1, watch=picked, window_id=101)
+        self.step(1, watch=picked, window_id=303)
+        self.assertEqual(self.looks(), [(202, "watching")], "another front window does not end it")
+        self.assertEqual([m["type"] for m in self.sent if "full_body" in m["channels"]], [])
+        self.step(director.TOGETHER_LOOK - 1, watch=picked)
+        self.assertEqual(self.unity_looks(), [], "her eyes are back on the user")
+        self.step(director.LOOK_BACK, watch=picked)
+        self.assertEqual(self.unity_looks(), [202])
+        self.step(1, watch=None)
+        self.assertEqual(self.unity_looks(), [])
+        self.assertValid()
+
+    def test_keys_pressed_in_the_window_picked_for_both_play_the_game_in_it(self):
+        self.step(1, watch={"window_id": 202, "front": True}, typing=True)
+        self.assertEqual(self.unity_looks(), [202])
+        self.step(1, watch={"window_id": 202, "front": False}, typing=True)
+        self.assertEqual(self.unity_looks(), [])
+
+    def test_she_puts_her_book_away_to_watch_with_the_user(self):
+        self.use(Prefer())
+        self.do("read")
+        sit = self.sent[-1]
+        self.assertEqual((sit["type"], sit["trigger"]["event"]), ("sit", "routine:read"))
+        self.step(1, watch={"window_id": 202, "front": True})
+        self.assertIn((sit["behavior_id"], "expired", None), self.cancels())
+
+    def unity_looks(self):
+        return [r["behavior"]["target"]["window_id"] for r in self.spatial.active.values() if r["behavior"]["type"] == "observe"]
+
 
 class DrowsyTest(DirectedCase):
     def test_a_drowsy_character_makes_the_motions_her_package_has_for_being_sleepy(self):

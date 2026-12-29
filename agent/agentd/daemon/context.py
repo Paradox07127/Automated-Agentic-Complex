@@ -86,7 +86,8 @@ class ContextMixin:
                 "typing": user["typing"], "music": user["flags"]["music"], "absence": user["absence"] and dict(user["absence"]),
                 "session": focus["session"], "needs_user": focus["needs_user"],
                 "state": focus["state"], "related": scene["related_session_ids"] if scene is not None else [],
-                "window_id": window_id if _window_id(window_id) else None, "activity": user["doing"], "failed": scene is not None and scene["failed"]}
+                "window_id": window_id if _window_id(window_id) else None, "activity": user["doing"], "watch": self.watch.target(),
+                "failed": scene is not None and scene["failed"]}
         if trace is not None and not trace["done"] and self._traced(trace):
             situation["turn_trace"] = (trace["trace_id"], trace["turn_id"], self.trace_generation)
         situation["may_turn"] = not self.closing and self.gate.moment().look \

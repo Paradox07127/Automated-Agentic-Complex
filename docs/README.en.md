@@ -7,7 +7,7 @@ This directory holds public, current-state documentation organized into end-user
 ## Using the App
 
 - [User manual](manual/README.en.md): grouped by what you want to do; what each feature does, where it is, how to turn it on, what happens then, and the first steps for common problems.
-- [Features](features.en.md): what each of the 14 features does, what it needs, and whether it is on by default.
+- [Features](features.en.md): what each of the 16 features does, what it needs, and whether it is on by default.
 - [Product guide](product.en.md): control panel pages, all 14 modular plug-ins, desktop interaction, AI Engines, memory, voice, privacy, and troubleshooting.
 - [Components and installation](components.en.md): bundle components, installation and upgrades, missing-component behavior, and downloadable components.
 - [Local models and external AI Engines](guides/local-models.en.md): connect a local model with Ollama or LM Studio, or reuse Claude Code, Codex, or ACP on your computer, with hardware guidance.

@@ -1,0 +1,59 @@
+{
+  "type": "object",
+  "properties": {
+    "watch": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "window": {
+          "$ref": "watch-window.json"
+        },
+        "paused": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "window",
+        "paused"
+      ],
+      "additionalProperties": false
+    },
+    "ended": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "watch",
+    "ended"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "watch": {
+        "id": "5f0c2f6d1c3e4a97",
+        "window": {
+          "window_id": 640,
+          "pid": 702,
+          "app": "IINA",
+          "bundle_id": "com.colliderli.iina",
+          "title": "film.mkv"
+        },
+        "paused": false
+      },
+      "ended": null
+    },
+    {
+      "watch": null,
+      "ended": "window_gone"
+    }
+  ]
+}

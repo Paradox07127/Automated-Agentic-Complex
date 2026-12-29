@@ -1,5 +1,6 @@
 // Bridge contract between the web UI and the shell.
 // Single source of truth for bridge types; the web layer degrades by capability bits, never by platform name (`platform` only words text).
+import type { WatchWindow } from '../../../protocol/ui-bridge/desktop.mts';
 import type { Surface } from '../../../protocol/ui-bridge/ops.mts';
 import type { AppActionName, DragGrantKind, PermissionKind, ServiceId, ShellPlatform } from '../../../protocol/ui-bridge/shell.mts';
 import type { FileAdopt } from './adopt';
@@ -193,6 +194,8 @@ export interface AgenticComplexBridge {
     /** The window 屏幕识读 reads now, as agentd's `look_window`: the one in front, or the nearest behind a window of the app's.
      *  Rejects as `look`. */
     lookTarget(): Promise<LookWindow>;
+    /** The windows 一起看 can be of, front to back; rejects `failed` when they could not be read. */
+    watchWindows(): Promise<WatchWindow[]>;
     /** 打开就地输入: the native quick input panel. */
     openQuickInput(): Promise<void>;
     runtime(): Promise<RuntimeSnapshot>;

@@ -1,5 +1,6 @@
 // Shared agentd request helper: body defaults and the thrown error shape every page uses.
-import type { CharacterBindingResponse, ObservationQuietResponse, WorkCreatedResponse, WorkCreateRequestRequest, WorkStopResponse } from './agentd-routes.generated';
+import type { WatchWindow } from '../../../protocol/ui-bridge/desktop.mts';
+import type { CharacterBindingResponse, ObservationQuietResponse, WatchStateResponse, WorkCreatedResponse, WorkCreateRequestRequest, WorkStopResponse } from './agentd-routes.generated';
 import { getBridge } from './index';
 import type { AgentdHeaders, AgentdResponse, HttpMethod, PickedHandle } from './protocol';
 import { quiet } from '../domain/bodies';
@@ -83,6 +84,10 @@ export const del = <T>(path: string, body?: unknown) => call<T>('DELETE', path, 
 
 /** 免打扰 until `untilMs`, Infinity for until it is ended; null ends it (main and stack). */
 export const setQuiet = (untilMs: number | null) => put<ObservationQuietResponse>('/observation/quiet', quiet(untilMs));
+
+/** 一起看 of `window`, in place of the one before; refused 409 `hidden` or `quiet`. */
+export const startWatch = (window: WatchWindow) => post<WatchStateResponse>('/watch/start', { window });
+export const stopWatch = () => post<WatchStateResponse>('/watch/stop');
 
 /** Clears the TTS negative cache and probes the voice again (main surface only). */
 export const resetVoice = () => post<{ tts: WireVoice }>('/voice/reset');

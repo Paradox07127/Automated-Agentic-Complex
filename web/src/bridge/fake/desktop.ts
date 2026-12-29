@@ -1,5 +1,6 @@
 import type { PendingItem } from '../../domain';
 import type { DesktopInboxResponse, DesktopPresenceResponse } from '../agentd-routes.generated';
+import type { WatchState } from '../../../../protocol/ui-bridge/desktop.mts';
 import type { CmdMode, DesktopAnchor, DesktopCommand, DesktopPanel, DesktopState, AgenticComplexBridge, RuntimeSnapshot, StreamEvent, Unsubscribe } from '../protocol';
 import { PENDING, PRESENCE_ROLE } from '../../mock/fixtures';
 import { demoPlugins } from '../../mock/settings';
@@ -75,6 +76,7 @@ export function createFakeDesktop(
   query: () => URLSearchParams,
   runtime: () => RuntimeSnapshot,
   roster: () => NonNullable<DesktopState['character']>[],
+  watch: () => WatchState,
 ): { publish(): void; onAnchor: AgenticComplexBridge['window']['onAnchor']; desktop: AgenticComplexBridge['desktop'] } {
   const state = (): DesktopState => {
     const r = runtime(), id = r.character.current;
@@ -93,6 +95,7 @@ export function createFakeDesktop(
       capture: true,
       waiting: presence().pending.waiting,
       unread: null,
+      watch: watch(),
     };
   };
   // The shape of agentd's `/desktop/presence` (desktop_presence.py `snapshot`): epoch seconds, at most 3 rows per list.

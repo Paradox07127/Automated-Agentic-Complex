@@ -96,6 +96,7 @@ class CharacterSwitchMixin:
 
     def _switch_cut(self):
         self.live.stop("character_switch")
+        self.watch.stop("character_switch")
         self._leave_table("leave")
         self._cut("switch")
         self.spatial.cancel_all("character_switch")

@@ -90,6 +90,15 @@ export interface CollaborationState {
   capture_error?: string;
 }
 
+/** A window she can look at with the user; `title` is null when the system does not give it. */
+export interface WatchWindow { window_id: number; pid: number; app: string; bundle_id: string; title: string | null }
+
+/** What a picked window is called: its title, else its program. */
+export const watchedName = (w: WatchWindow): string => w.title || w.app;
+
+/** agentd's `/watch/state`: the 一起看 that goes on, `paused` while its window does not show, else how the last one ended. */
+export interface WatchState { watch: { id: string; window: WatchWindow; paused: boolean } | null; ended: string | null }
+
 /** The camera of the framing config.json holds: degrees and a zoom of 1 to 4. */
 export interface CameraValue {
   yaw: number;

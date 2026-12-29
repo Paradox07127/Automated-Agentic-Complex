@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CHIP_COLUMN, CHIP_PANEL } from '../../../../protocol/ui-bridge/desktop.mts';
+import { CHIP_COLUMN, CHIP_PANEL, watchedName } from '../../../../protocol/ui-bridge/desktop.mts';
 import { getBridge, type DesktopAnchor, type DesktopState } from '../../bridge';
 import type { StackPayload } from '../../bridge/protocol';
 import { watchStack } from '../../bridge/stackWatch';
@@ -43,7 +43,7 @@ const placeOf = (a: DesktopAnchor | null) => ({ docked: a?.docked ?? null, tipSi
 /** What the column reads of the desktop state. */
 const chipState = (s: DesktopState | null) =>
   s && {
-    dockOpen: s.dock.open, hidden: s.hidden, gpuLoad: s.gpuLoad, live: s.live, unread: s.unread, bubbleOpacity: s.bubbleOpacity,
+    dockOpen: s.dock.open, hidden: s.hidden, gpuLoad: s.gpuLoad, live: s.live, watch: s.watch?.watch, unread: s.unread, bubbleOpacity: s.bubbleOpacity,
     quiet: s.quiet, waiting: s.waiting, performing: s.performing, showPresence: s.showPresence,
     downloads: s.downloads ?? 0, speaking: Object.values(s.playback ?? {}).includes('playing'),
   };
@@ -133,7 +133,7 @@ export function ChipRoot() {
   const collaboration = live?.on && !state?.hidden ? (live.pending ? 'review' : 'active') : undefined;
   // 有事才显示 leaves out what asks nothing of the user: her face and what goes on, but for a screen read.
   const auto = state?.showPresence === 'auto';
-  const column = columnOf(presence, bar, now, { collaboration, seen, unread: state?.unread?.count ?? 0, waiting: state?.waiting ?? 0, asking, told, listening,
+  const column = columnOf(presence, bar, now, { collaboration, watch: !!state?.watch, seen, unread: state?.unread?.count ?? 0, waiting: state?.waiting ?? 0, asking, told, listening,
     eye: looked ? 'read' : glanced && 'glance', speaking: state?.speaking === true, downloads: state?.downloads ?? 0, auto });
   const rootRef = useRef<HTMLDivElement>(null);
   useRegions(rootRef);
@@ -206,6 +206,11 @@ export function ChipRoot() {
         const shape = !live?.receiving ? 'working' : live.phase === 'listening' ? 'listening'
           : live.phase === 'sharing' ? 'watching' : 'working';
         return { key: kind, shape, label: liveTip, tip: [liveTip], onClick: openPanel };
+      }
+      case 'watch': {
+        const { window, paused } = state!.watch!;
+        const label = t(paused ? 'chip.watchPaused' : 'chip.watch', { window: watchedName(window) });
+        return { key: kind, shape: 'film', label, tip: [label], onClick: () => bridge.window.openMain(navRoute({ page: 'features', item: 'watchWindow' })) };
       }
       case 'listening':
         return { key: kind, shape: 'listening', label: t('common:status.recording'), tip: [t('common:status.recording')] };

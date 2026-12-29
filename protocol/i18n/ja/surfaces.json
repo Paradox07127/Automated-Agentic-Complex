@@ -75,6 +75,8 @@
     "dailies": "{{game}}のデイリー {{done}}/{{total}}",
     "dailiesOpening": "{{game}}のデイリーを準備中",
     "dailiesStopping": "{{game}}のデイリーを停止中",
+    "watch": "一緒に見ています · {{window}}",
+    "watchPaused": "一時停止中 · {{window}}",
     "dailiesGame": {
       "endfield": "エンドフィールド",
       "arknights": "アークナイツ"
@@ -326,6 +328,8 @@
     "stopShare": "協力を終了",
     "shareHint": "設定範囲で開始 │ 別途従量課金",
     "shareHidden": "先にデスクトップのオペレーターを表示してください",
+    "stopWatch": "一緒に見るのを終了",
+    "goWatchDesc": "オペレーターと見るウィンドウを選択",
     "actionsUnread": "モーションを読めません。開き直してください",
     "current": {
       "full": "現在は全身表示",

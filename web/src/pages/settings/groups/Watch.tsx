@@ -1,0 +1,76 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { watchedName, type WatchState, type WatchWindow } from '../../../../../protocol/ui-bridge/desktop.mts';
+import { getBridge, type DesktopState } from '../../../bridge';
+import { AgentdCallError, startWatch, stopWatch } from '../../../bridge/agentd';
+import { usePlugins } from '../../../shell/plugins';
+import { Btn, Select, SRow, useCompact } from '../../../ui';
+import { failure } from '../api';
+import { useSettings } from '../ctx';
+import { labelOf } from '../registry';
+import { SetRow } from '../SetRow';
+
+/** Why the last one ended, where the user did not end it here. */
+const ENDS = ['window_gone', 'locked', 'quiet', 'hidden', 'character_switch'] as const;
+const LIST_MS = 2000;
+const NONE: WatchState = { watch: null, ended: null };
+/** Characters of a title in the list, which is as wide as its longest name. */
+const TITLE_MAX = 32;
+const nameOf = ({ app, title }: WatchWindow) => (title ? `${app} · ${title.length > TITLE_MAX ? `${title.slice(0, TITLE_MAX)}…` : title}` : app);
+
+/** 一起看: the window to pick, and the key that starts and ends it. */
+export function WatchRow() {
+  const { t } = useTranslation(['settingsGroups', 'settings', 'plugins', 'surfaces']);
+  const { agentdOff } = useSettings();
+  const compact = useCompact();
+  const running = usePlugins().watch_together;
+  const [desk, setDesk] = useState<DesktopState | null>(null);
+  useEffect(() => getBridge().desktop.onState(setDesk), []);
+  const [picked, setPicked] = useState('');
+  const { watch, ended } = desk?.watch ?? NONE;
+  const off = agentdOff ? t('shared.agentdOff') : !running ? t('settings:featureBoard.settingsOff')
+    : desk?.hidden ? t('watch.why.hidden') : desk?.quiet ? t('watch.why.quiet') : null;
+  const list = useQuery({ queryKey: ['settings', 'watch-windows'], queryFn: () => getBridge().app.watchWindows(), enabled: off === null && !watch, refetchInterval: LIST_MS, gcTime: 0 });
+  const start = useMutation({ mutationFn: startWatch, onSuccess: () => setPicked('') });
+  const stop = useMutation({ mutationFn: stopWatch, onMutate: () => start.reset() });
+  const windows = watch ? [watch.window] : list.data ?? [];
+  const chosen = windows.find((w) => String(w.window_id) === picked);
+  const why = ENDS.find((e) => e === ended);
+  const code = start.error instanceof AgentdCallError ? start.error.code : null;
+  const failed = code === 'hidden' || code === 'quiet' ? t(`watch.why.${code}`) : start.error || stop.error ? failure(start.error ?? stop.error).text : null;
+  const status = failed ?? (watch ? t(watch.paused ? 'watch.paused' : 'watch.now', { window: watchedName(watch.window) }) : off ?? t(why ? `watch.ended.${why}` : 'watch.idle'));
+  return (
+    <>
+      <SetRow
+        id="watchWindow"
+        title={labelOf('watchWindow')}
+        desc={list.error ? failure(list.error).text : t(list.data?.length === 0 && !watch ? 'watch.empty' : 'watch.desc')}
+        {...(list.error && { descTone: 'bad' as const })}
+        keepDesc
+        indent
+        control={
+          <Select
+            label={labelOf('watchWindow')}
+            value={watch ? String(watch.window.window_id) : chosen ? picked : ''}
+            options={[...(watch ? [] : [{ value: '', label: t('watch.pick') }]), ...windows.map((w) => ({ value: String(w.window_id), label: nameOf(w) }))]}
+            disabled={off !== null || watch !== null}
+            {...(!compact && { width: 220 })}
+            onChange={setPicked}
+          />
+        }
+      />
+      <SRow
+        data-keep-description
+        id="watch-session"
+        indent
+        title={t('plugins:watch_together')}
+        desc={status}
+        descTone={failed ? 'bad' : watch && !watch.paused ? 'ok' : undefined}
+        control={watch
+          ? <Btn loading={stop.isPending} onClick={() => stop.mutate()}>{t('surfaces:ring.stopWatch')}</Btn>
+          : <Btn loading={start.isPending} disabled={off !== null || !chosen} disabledReason={off ?? t('watch.pick')} onClick={() => chosen && start.mutate(chosen)}>{t('watch.start')}</Btn>}
+      />
+    </>
+  );
+}

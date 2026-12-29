@@ -79,6 +79,8 @@
     "dailies": "{{game}} dailies {{done}}/{{total}}",
     "dailiesOpening": "Getting the {{game}} dailies ready",
     "dailiesStopping": "Stopping the {{game}} dailies",
+    "watch": "Watching together · {{window}}",
+    "watchPaused": "Watching paused · {{window}}",
     "dailiesGame": {
       "endfield": "Endfield",
       "arknights": "Arknights"
@@ -332,6 +334,8 @@
     "stopShare": "Stop Collaborating",
     "shareHint": "Uses saved scope │ Billed separately",
     "shareHidden": "Show the desktop Operator first",
+    "stopWatch": "Stop Watching",
+    "goWatchDesc": "Pick a window to watch with the Operator",
     "actionsUnread": "Couldn't read motions. Reopen the wheel",
     "current": {
       "full": "Now in full body",

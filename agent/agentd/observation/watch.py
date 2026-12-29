@@ -1,0 +1,55 @@
+"""一起看: the window the user picked for her to look at with them, in memory alone."""
+import secrets
+import threading
+
+
+class WatchTogether:
+    """refused() -> why she may not begin now, or None. changed() is called under the lock at every change."""
+
+    def __init__(self, refused, changed):
+        self._refused, self._changed = refused, changed
+        self._lock = threading.Lock()
+        self._now = None  # {id, window, paused, front}, replaced whole: target() reads it without the lock
+        self._ended = None
+
+    def start(self, window):
+        """Why not, or None once she looks at `window`, in place of the one before."""
+        with self._lock:
+            why = self._refused()
+            if why is None:
+                self._now = {"id": secrets.token_hex(8), "window": window, "paused": False, "front": False}
+                self._ended = None
+                self._changed()
+            return why
+
+    def seen(self, watch_id, state):
+        """What the shell finds of the window: "front", "shown", "away" while it is off the screen, or "gone" for good."""
+        with self._lock:
+            now = self._now
+            if now is None or now["id"] != watch_id:
+                return
+            if state == "gone":
+                return self._end("window_gone")
+            found = {**now, "paused": state == "away", "front": state == "front"}
+            if found != now:
+                self._now = found
+                self._changed()
+
+    def stop(self, reason):
+        with self._lock:
+            if self._now is not None:
+                self._end(reason)
+
+    def _end(self, reason):
+        self._now, self._ended = None, reason
+        self._changed()
+
+    def target(self):
+        """What she looks at now, or None."""
+        now = self._now
+        return None if now is None or now["paused"] else {"window_id": now["window"]["window_id"], "front": now["front"]}
+
+    def state(self):
+        with self._lock:
+            now = self._now
+            return {"watch": now and {key: now[key] for key in ("id", "window", "paused")}, "ended": self._ended}
