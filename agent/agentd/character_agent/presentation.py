@@ -1,34 +1,25 @@
 import threading
-from types import SimpleNamespace
 from character_agent.harness.transport import HarnessError
 
 
 class PreparedReply:
     opening = False  # whether what stream() gave last is of the run's first step, before the model can read what the user said since
 
-    def __init__(self, text, model, usage=None, facts=None, error=None, *, failure=None, final_item_id=None,
-                 guide_actions=None):
-        self.model, self.usage = model, None
-        self._take(text, error, failure, usage, facts, final_item_id, guide_actions)
+    def __init__(self, text, facts=None, error=None, *, failure=None, final_item_id=None, guide_actions=None):
+        self._take(text, error, failure, facts, final_item_id, guide_actions)
         self.dispatch_allowed = lambda: True
 
-    def _take(self, text, error, failure, usage, facts, final_item_id, guide_actions):
+    def _take(self, text, error, failure, facts, final_item_id, guide_actions):
         self.text, self.error, self.run_failure, self.final_item_id = text, error, failure, final_item_id
-        self.result_usage = SimpleNamespace(**(usage or {}))
         self.facts = facts or []
         self.guide_actions = guide_actions or []
 
-    def stream(self, text, _context):
+    def stream(self):
         if not self.dispatch_allowed():
             return
         if self.error:
             raise HarnessError(self.error, failure=self.run_failure)
         yield self.text
-        self._keep()
-
-    def _keep(self):
-        if self.dispatch_allowed():
-            self.usage = self.result_usage
 
 
 def _rest(said, final, leads=()):
@@ -45,11 +36,9 @@ class StreamedReply(PreparedReply):
     """The run calls delta() and ended(); the thread running prepare calls prepared()."""
 
     def __init__(self):
-        self.model, self.usage = None, None
-        self._take("", None, None, None, None, None, None)
+        self._take("", None, None, None, None, None)
         self.dispatch_allowed = lambda: True
         self.settled = lambda: None
-        self.memory_changed = False  # the run changed memory: prepare needs the mouth lock its line holds
         self.reply = self.failure = None
         self._parts = []
         self._first = None  # how many of the parts are of the first step; None: it goes on
@@ -80,21 +69,17 @@ class StreamedReply(PreparedReply):
                 self._parts.append((None, None, False))
                 self._cv.notify_all()
 
-    def ended(self, reply, memory_changed):
+    def ended(self, reply):
         with self._cv:
             if reply is not None:
-                self._take(reply.text, reply.error, reply.failure, reply.usage, reply.facts, reply.final_item_id,
-                           reply.guide_actions)
-            self._ended, self.memory_changed = reply is not None, memory_changed
+                self._take(reply.text, reply.error, reply.failure, reply.facts, reply.final_item_id, reply.guide_actions)
+            self._ended = reply is not None
             self._cv.notify_all()
 
     def prepared(self, reply=None, failure=None):
         with self._cv:
-            if reply is not None and self._parts:
-                if not self._ended:
-                    self._take(reply.text, reply.error, reply.run_failure, vars(reply.result_usage), reply.facts,
-                               reply.final_item_id, reply.guide_actions)
-                self.model = reply.model
+            if reply is not None and self._parts and not self._ended:
+                self._take(reply.text, reply.error, reply.run_failure, reply.facts, reply.final_item_id, reply.guide_actions)
             self.reply, self.failure, self._done = reply, failure, True
             self._cv.notify_all()
 
@@ -103,7 +88,7 @@ class StreamedReply(PreparedReply):
             self._cv.wait_for(lambda: self._parts or self._done)
             return bool(self._parts)
 
-    def stream(self, text, _context):
+    def stream(self):
         said, final_said, final_parts, leads, taken, item = [], [], [], [], 0, None
         while True:
             with self._cv:
@@ -155,4 +140,3 @@ class StreamedReply(PreparedReply):
             self.opening = self._first is None
             said.append(rest)
             yield rest
-        self._keep()

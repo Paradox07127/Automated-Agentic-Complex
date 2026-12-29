@@ -91,6 +91,7 @@ ROWS = (
     ("greet_day", 1.0, lambda s: s.greet_day()),
     ("thoughts.tick", 1.0, lambda s: s.thoughts and s.thoughts.tick()),
     ("expire", EXPIRE_EVERY, lambda s: s._expire()),
+    ("runs.expire", 3600.0, lambda s: s.runs and s.runs.expire()),
     ("store_copy", EXPIRE_EVERY, lambda s: s.store_copy and s.store_copy.tick()),  # after "expire", whose deletions take the copy
     ("errors.flush", WINDOW_S, lambda s: s.errors.flush()),
     ("summaries.tick", 1.0, lambda s: s.summarizer and not s.spatial.at_table() and s.summarizer.tick()),

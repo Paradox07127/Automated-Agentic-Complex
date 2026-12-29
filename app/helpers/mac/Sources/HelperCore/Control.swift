@@ -92,10 +92,8 @@ enum AccessibilitySwitch {
     /// Until when the first tree of each process just told may still be building.
     private static var building: [Int32: Date] = [:]
 
-    /// The end of the wait for the first tree of `pid`; nil when there is none or `settled` said that it is there.
+    /// The end of the wait for the first tree of `pid`; nil when there is none.
     static func settling(_ pid: Int32) -> Date? { lock.withLock { building[pid].flatMap { $0 > Date() ? $0 : nil } } }
-
-    static func settled(_ pid: Int32) { lock.withLock { building[pid] = nil } }
 
     static func kind(_ app: NSRunningApplication?) -> Kind {
         if let id = app?.bundleIdentifier, browserIds.contains(id) { return .browser }
@@ -359,59 +357,6 @@ enum Control {
                              launchedAt: app?.launchDate?.timeIntervalSince1970 ?? 0)
     }
 
-    /// The structure of the requested window while its app builds its first tree, without field values or selection. It can
-    /// only end a wait: it never becomes a snapshot or grants an input.
-    private struct Page: Equatable {
-        let window: AXUIElement
-        let focus: AXUIElement?
-        let frontmost: Bool
-        let document: AXUIElement
-        let content: [String]
-    }
-
-    private static func page(_ target: ControlTarget, until deadline: Date, cancelled: () -> Bool) -> Page? {
-        let reader = AXReader(pid: target.pid, limit: AX.probe, deadline: deadline)
-        guard let window = reader.window(matching: target.bounds),
-              let active = reader.value(reader.app(), kAXFrontmostAttribute) as? Bool else { return nil }
-        let focus = reader.focus()
-        guard !active || focus != nil else { return nil }
-        var pending = [window], seen: Set<AXUIElement> = []
-        var document: AXUIElement?
-        var content: [String] = [], readable = false
-        // Bound the probe even on a giant or cyclic tree. The final read has its own normal budget.
-        while let item = pending.popLast(), seen.count < 64, content.count < 16, !reader.expired, !cancelled() {
-            guard seen.insert(item).inserted else { continue }
-            let values = reader.attributes(item, [kAXRoleAttribute, kAXChildrenAttribute, kAXHiddenAttribute, "AXBusy", "AXLoaded"])
-            guard let role = values[0] as? String, values[2] as? Bool != true else { continue }
-            if role == "AXWebArea" {
-                guard values[3] as? Bool != true, values[4] as? Bool != false else { return nil }
-                document = item
-                pending.removeAll()
-            }
-            let children = (values[1] as? [AXUIElement]) ?? []
-            if document != nil {
-                content.append(role + ":" + String(children.count))
-                readable = readable || ["AXStaticText", "AXButton", "AXTextField", "AXTextArea", "AXLink"].contains(role)
-            }
-            pending.append(contentsOf: children.prefix(64).reversed())
-        }
-        guard !reader.expired, readable, let document else { return nil }
-        return Page(window: window, focus: focus, frontmost: active, document: document, content: content)
-    }
-
-    /// Waits for the first tree of an app just told to build one: until `end`, or with `streaming` until two probes in a
-    /// row give the same page.
-    private static func settle(_ target: ControlTarget, until end: Date, streaming: Bool, cancelled: () -> Bool) {
-        var previous: Page?, pause = 0.05
-        while Date() < end, !cancelled() {
-            let current = streaming && !AX.skipped(target.pid) ? page(target, until: end, cancelled: cancelled) : nil
-            if let current, current == previous { return AccessibilitySwitch.settled(target.pid) }
-            previous = current
-            Thread.sleep(forTimeInterval: min(pause, max(0, end.timeIntervalSinceNow)))
-            pause = current != nil ? 0.05 : min(0.125, pause * 2)
-        }
-    }
-
     static func observe(_ params: [String: Any], cancelled: @escaping () -> Bool) throws(Outcome) -> Outcome {
         let least = C12Ops.Limits.controlObserveMinLifetimeMs, most = C12Ops.Limits.controlObserveMaxLifetimeMs
         let lifetimeMs = JSON.int(params["lifetime_ms"])!
@@ -419,18 +364,16 @@ enum Control {
             throw .failure(code: "bad_request", message: "lifetime_ms must be \(least) to \(most)")
         }
         guard AX.trusted else { throw AX.denied }
-        let text = flag(params, "include_text"), image = flag(params, "include_image"), selectionRange = flag(params, "selection_range")
+        let text = flag(params, "include_text"), image = flag(params, "include_image")
         if image && !ScreenGrant.granted { throw ScreenGrant.denied }
         guard let pid = Int32(exactly: JSON.int(params["pid"])!), var target = target(pid: pid, windowId: JSON.int(params["window_id"])!) else {
             throw .failure(code: "window_gone", message: "that process has no such window on screen")
         }
         try checkSecureInput()
-        let begin = Date()
         _ = AccessibilitySwitch.turnOn(pid, browsers: true)
         // The read of a window's page may have told it just before.
-        let building = AccessibilitySwitch.settling(pid)
-        if let building {
-            settle(target, until: building, streaming: text && selectionRange, cancelled: cancelled)
+        if let building = AccessibilitySwitch.settling(pid) {
+            while Date() < building, !cancelled() { Thread.sleep(forTimeInterval: min(0.125, max(0, building.timeIntervalSinceNow))) }
             if cancelled() { throw .cancelled }
             try checkSecureInput()
             guard let current = self.target(pid: pid, windowId: target.windowId), current.appId == target.appId,
@@ -440,7 +383,6 @@ enum Control {
             // A new window may finish its opening animation while AX starts.
             target = current
         }
-        let treeStart = Date()
         let young = self.young(target.launchedAt)
         let deadline = walkDeadline(young: young)
         let first = AXReader(pid: pid, limit: young ? youngWait : AX.probe, deadline: deadline)
@@ -465,27 +407,17 @@ enum Control {
         let after = AXReader(pid: pid, limit: AX.probe, deadline: Date().addingTimeInterval(afterSeconds))
         let ids = walked.ids
         let focused = line(of: focus, in: ids, parent: after.parent), pointer = line(of: hit, in: ids, parent: after.parent)
-        var selected: String?, selection: CFRange?
+        var selected: String?
         // The focus is read again for the picture too, also when no text was asked for.
         if text || image, focused != nil, let focus, read.readsSelection(after.identity(focus).id), text {
             if let chosen = after.string(focus, kAXSelectedTextAttribute), !chosen.isEmpty {
                 selected = WindowTree.cut(chosen, C12Ops.Limits.controlObserveSelectedTextScalars)
             }
-            if selectionRange, let range = after.range(focus, kAXSelectedTextRangeAttribute), range.location >= 0,
-               range.location != NSNotFound, range.length >= 0 { selection = range }
         }
         let previous = (params["previous"] as? String).flatMap { snapshots.lines($0, of: target, text: text, now: now) }
         var result = answer(walked, skipped: read.skipped || read.uncertain, target: target, previous: previous, focused: focused, pointer: pointer)
         result["selected_text"] = JSON.optional(selected)
         result["image_sensitive"] = read.imageSensitive
-        if selectionRange {
-            if building != nil { result["ax_startup_ms"] = treeStart.timeIntervalSince(begin) * 1000 }
-            result["ax_tree_ms"] = -treeStart.timeIntervalSinceNow * 1000
-        }
-        if let selection {
-            result["selection_start"] = selection.location
-            result["selection_length"] = selection.length
-        }
         // The main process drops an image the walk cannot vouch for, so none is taken.
         if image && !read.imageSensitive {
             let picture: CGImage
@@ -688,24 +620,12 @@ enum Control {
         guard AX.trusted else { throw AX.denied }
         acting.lock()
         defer { acting.unlock() }
-        let streaming = flag(params, "streaming")
         guard let snapshot = snapshots.find(params["snapshot_id"] as! String, now: now) else { throw stale }
         try checkSecureInput()
         let target = snapshot.target
         let reader = AXReader(pid: target.pid, limit: AX.text)
         let (window, element) = try find(snapshot, params["element_id"] as? String, reader)
         let action = params["action"] as! String
-        if streaming {
-            guard Foreground.inFront(target, window) else {
-                throw .failure(code: "target_changed", message: "the shared window is no longer in front")
-            }
-            // macOS does not expose an arbitrary other process's NSTextInputClient. Respect visible candidates,
-            // including those above our own layer. This read asks for neither titles nor composition text.
-            let windows = Windows.onScreen(titles: false), inputMethods = AXOps.inputMethodPids(windows)
-            if windows.contains(where: { inputMethods.contains($0.pid) && $0.alpha > 0 && !$0.bounds.isEmpty && $0.bounds.intersects(target.bounds) }) {
-                throw .failure(code: "composition_active", message: "finish choosing text in the input method first")
-            }
-        }
         switch action {
         case "press":
             let element = element!
@@ -715,7 +635,7 @@ enum Control {
             AXUIElementCopyActionNames(element, &names)
             let name = (names as? [String])?.first(where: pressActions.contains) ?? kAXPressAction
             // A control that sends its action to the keyboard focus (a format bar's) does nothing in an app that is not active.
-            try front(target, window, request, raise: !streaming)
+            try front(target, window, request)
             return try perform(request) { () throws(Outcome) in
                 guard AXUIElementPerformAction(element, name as CFString) == .success else {
                     throw .failure(code: "action_refused", message: "the element did not take \(name)")
@@ -731,7 +651,7 @@ enum Control {
             // A combo box takes a value only once confirmed, as by return, and only while it has the keyboard focus; a text
             // field is never confirmed, since its confirmation may submit a form.
             let confirm = reader.string(element, kAXRoleAttribute) == kAXComboBoxRole && actionNames(element, reader).contains(kAXConfirmAction)
-            if confirm { try front(target, window, request, raise: !streaming) }
+            if confirm { try front(target, window, request) }
             return try perform(request) { () throws(Outcome) in
                 let focused = { line(of: reader.focus(), in: [element: 0], parent: reader.parent) != nil }
                 if confirm && !focused() {
@@ -762,7 +682,7 @@ enum Control {
                 }
                 points.append(CGPoint(x: target.bounds.minX + local.x, y: target.bounds.minY + local.y))
             }
-            try front(target, window, request, raise: !streaming, clear: { points.allSatisfy { hits($0, target, window, reader) } })
+            try front(target, window, request, clear: { points.allSatisfy { hits($0, target, window, reader) } })
             let windowId = target.windowId, origin = target.bounds.origin
             let events = drag ? ControlInput.drag(from: points[0], to: points[1], window: windowId, origin: origin)
                 : ControlInput.events(action, at: points[0], deltaY: JSON.int(params["delta_y"]) ?? 0, window: windowId, origin: origin)
@@ -832,7 +752,7 @@ enum Control {
                     && !AXRules.isTerminal([id.title, id.description].compactMap(\.self) + (more[0] as? [String] ?? []))
             },
             insert: { element throws(Outcome) in try insert(text, into: element, reader, request) },
-            forward: { () throws(Outcome) in try front(target, window, request, raise: !flag(params, "streaming")) },
+            forward: { () throws(Outcome) in try front(target, window, request) },
             moveFocus: { AXUIElementSetAttributeValue($0, kAXFocusedAttribute as CFString, kCFBooleanTrue) },
             focused: reader.focus, parent: reader.parent, secure: { reader.identity($0).id.maybeSecure },
             post: { () throws(Outcome) in
@@ -936,11 +856,11 @@ enum Control {
         throw .failure(code: "action_refused", message: "the element did not take the keyboard focus")
     }
 
-    /// The target's AX window `window` is the key window of the app in front, brought there if need be and `raise` allows,
+    /// The target's AX window `window` is the key window of the app in front, brought there if need be,
     /// and `clear` (that nothing covers the action's points) holds; throws why the action does not go.
-    static func front(_ target: ControlTarget, _ window: AXUIElement, _ request: Request, raise: Bool, clear: (() -> Bool)? = nil) throws(Outcome) {
+    static func front(_ target: ControlTarget, _ window: AXUIElement, _ request: Request, clear: (() -> Bool)? = nil) throws(Outcome) {
         guard !request.cancelled() else { throw .cancelled }
-        if raise ? Foreground.bring(target, window, request, clear: clear ?? { true }) : Foreground.inFront(target, window) && (clear?() ?? true) { return }
+        if Foreground.bring(target, window, request, clear: clear ?? { true }) { return }
         if request.cancelled() { throw .cancelled }
         throw clear != nil && Foreground.inFront(target, window) ? .failure(code: "occluded_target", message: "another window or element is at that point")
             : .failure(code: "foreground_required", message: "the target window did not come to the front")

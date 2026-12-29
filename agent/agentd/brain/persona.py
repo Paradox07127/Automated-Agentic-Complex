@@ -82,9 +82,8 @@ def check_card(card):
     missing = [key for key in ("name", *SECTIONS, "post_history_instructions") if key not in card]
     if missing:
         raise ValueError(f"persona card lacks {', '.join(missing)}")
-    invalid = [key for key in ("user_title", "pronoun") if key in card and not (isinstance(card[key], str) and card[key])]
-    if invalid:
-        raise ValueError(f"persona card {', '.join(invalid)} must be a non-empty string")
+    if "user_title" in card and not (isinstance(card["user_title"], str) and card["user_title"]):
+        raise ValueError("persona card user_title must be a non-empty string")
     for path, problem in schema.problems(TEMPER, card.get("temper", {}), "temper"):
         raise ValueError(f"persona card {path}: {problem}")
     i18n = card.get("i18n", {})

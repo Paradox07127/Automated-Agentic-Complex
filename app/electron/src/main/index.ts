@@ -1186,7 +1186,6 @@ const control = sharedBlacklist ? shellControl({
   helper, blacklist: sharedBlacklist, supportDir, configPath,
   saved: readConfig,
   sharedCrop: target => frames?.control(target) ?? Promise.resolve(null),
-  behind: target => frames?.behind(target) ?? false,
   ownPids,
   panelFocused: () => collaboration.holdingFocus(),
   aside: run => live?.aside(run),

@@ -284,7 +284,7 @@ class WorkLogService:
                 "windows": body.get("windows", [])}
 
     def _call(self, purpose, system, material, schema, generation, item, automatic=True):
-        """(None or an error code, model, value, reply language); generation: the log's, read before material was, so a
+        """(None or an error code, model, value); generation: the log's, read before material was, so a
         deletion or character switch since cancels the run."""
         reply = self.controller.semantic.reply()
         system = system.format(title=f"{TITLE[0]}-{room(TITLE[1], reply)}", headline=room(HEADLINE, reply), suggestions=SUGGESTIONS)
@@ -293,18 +293,18 @@ class WorkLogService:
                                                   valid=lambda: self.log.generation == generation and not self.stopped.is_set() and not
                                                   (self.server.screen_paused() if automatic else self.server.observation_paused()))
         except ValueError as error:
-            return str(error), None, None, reply
-        return None, result["model"], result["value"], reply
+            return str(error), None, None
+        return None, result["model"], result["value"]
 
     def _alone(self, code):
         """Whether a call that failed with code waits by itself while the engine takes the others."""
         return code in UNSURE and self.controller.semantic.away() is None
 
     def _ask(self, ident, segment, material, generation):
-        code, model, value, reply = self._call(FAST, INSTRUCTIONS, material, SCHEMA, generation, SEGMENT_KEY(segment))
+        code, model, value = self._call(FAST, INSTRUCTIONS, material, SCHEMA, generation, SEGMENT_KEY(segment))
         if code in DEFERRED:
             return code if code in CAPS else "pending" if self._alone(code) else "unavailable"  # "pending": the round goes on
-        result = None if value is None else self.validate_session(value, material, reply)
+        result = None if value is None else self.validate_session(value, material)
         if result is not None:
             result["windows"] = segment["windows"]
             if segment["cut"] == "length":
@@ -313,10 +313,10 @@ class WorkLogService:
         self.log.complete_segment(ident, result, state, model=model, generation=generation)
         return state
 
-    def validate_session(self, value, material, reply):
+    def validate_session(self, value, material):
         """The summary to store of value, the model's reply to material; None without a usable title. A bad item goes alone."""
         title = _clean(value.get("title"))
-        if not TITLE[0] <= len(title) <= room(TITLE[1], reply):
+        if len(title) < TITLE[0]:
             return None
         did = [{"text": _clean(item.get("text")), "verified": item.get("verified") is True}
                for item in _items(value.get("did"))]
@@ -463,9 +463,9 @@ class WorkLogService:
             self.writing = period, date
             self._tell(period, date, "running")
         try:
-            code, model, value, reply = self._call(DEEP, DAY_INSTRUCTIONS if period == "day" else WEEK_INSTRUCTIONS,
-                                                   built["material"], DAY_SCHEMA, generation, (period, date), automatic)
-            result = None if code else self.validate_day(value, reply)
+            code, model, value = self._call(DEEP, DAY_INSTRUCTIONS if period == "day" else WEEK_INSTRUCTIONS,
+                                            built["material"], DAY_SCHEMA, generation, (period, date), automatic)
+            result = None if code else self.validate_day(value)
             if code is None and result is None:
                 code = "invalid_brief_shape"
             if code is None:
@@ -564,10 +564,10 @@ class WorkLogService:
         self.failed.pop((period, date, False), None)
         self._tell(period, date, "dismissed")
 
-    def validate_day(self, value, reply):
+    def validate_day(self, value):
         """The day or week report of value, the model's reply; None without a usable headline."""
         headline = _clean(value.get("headline"))
-        if not TITLE[0] <= len(headline) <= room(HEADLINE, reply):
+        if len(headline) < TITLE[0]:
             return None
 
         def texts(key, most):

@@ -234,9 +234,7 @@ struct Observed {
     json::Value elements = json::array();
     std::map<std::string, ComPtr<IUIAutomationElement>> refs;  // by element_id
     json::Value focused, pointer, selected;
-    uia::Selection selection;
-    bool truncated = false;
-    bool sensitive = false, populated_document = false;
+    bool truncated = false, sensitive = false;
 };
 
 json::Value line_id(size_t item, const tree::Items& items, const tree::Walked& walked) {
@@ -247,8 +245,7 @@ json::Value line_id(size_t item, const tree::Items& items, const tree::Walked& w
 }
 
 // A cancel of request ends it early.
-Outcome look(IUIAutomation* automation, const Target& target, bool text, const Request& request, Observed& out,
-             bool selection_range) {
+Outcome look(IUIAutomation* automation, const Target& target, bool text, const Request& request, Observed& out) {
     tree::Read read;
     Outcome walked = tree::walk(automation, target.hwnd, target.pid, target.bounds, text, true, request, read);
     if (!walked.ok) return walked;
@@ -282,19 +279,13 @@ Outcome look(IUIAutomation* automation, const Target& target, bool text, const R
     out.pointer = line_id(read.pointed, items, lines);
     if (text && read.focus && out.focused.type == json::Type::Str) {
         Reads after{target.pid};
-        json::Value chosen = uia::selected_text(automation, read.focus.Get(), uia::info(read.focus.Get()), after,
-                                                selection_range ? &out.selection : nullptr);
+        json::Value chosen = uia::selected_text(automation, read.focus.Get(), uia::info(read.focus.Get()), after);
         if (chosen.type == json::Type::Str) out.selected = json::str(uia::first_scalars(chosen.s, kSelectedScalars));
     }
     out.lines = std::move(lines.lines);
     out.truncated = lines.truncated || read.skipped;
     // Every element is checked for a password control before the line budget cuts the lines.
     out.sensitive = items.secure || read.skipped;
-    out.populated_document = !out.sensitive && text && read.focused != tree::kNone &&
-                             std::any_of(items.items.begin(), items.items.end(), [](const tree::Item& item) {
-                                 return item.type == UIA_DocumentControlTypeId && item.has_bounds &&
-                                        !item.children.empty();
-                             });
     return success(json::object());
 }
 
@@ -312,20 +303,10 @@ bool first_chromium_look(const Target& target) {
     return true;
 }
 
-// A partial tree or a missing focus can never shorten the startup wait.
-bool stable_document(const Observed& a, const Observed& b) {
-    return a.populated_document && b.populated_document &&
-           a.focused.type == json::Type::Str && b.focused.type == json::Type::Str && a.focused.s == b.focused.s &&
-           !a.lines.empty() && a.lines.size() == b.lines.size() &&
-           std::equal(a.lines.begin(), a.lines.end(), b.lines.begin(),
-                      [](const tree::Line& x, const tree::Line& y) { return x.key() == y.key(); });
-}
-
-Outcome look_in_time(const Target& target, bool text, const std::shared_ptr<Request>& request, Observed& out,
-                     bool selection_range = false) {
+Outcome look_in_time(const Target& target, bool text, const std::shared_ptr<Request>& request, Observed& out) {
     auto observed = std::make_shared<Observed>();
     Outcome looked = uia::on_uia(kObserveMs, target.pid, [=](IUIAutomation* automation) {
-        return look(automation, target, text, *request, *observed, selection_range);
+        return look(automation, target, text, *request, *observed);
     });
     if (looked.ok) out = std::move(*observed);
     return looked;
@@ -1452,25 +1433,11 @@ Outcome control_observe(const json::Value& params) {
     std::shared_ptr<Request> request = this_request();
     const uint64_t actions = g_actions;
     Observed observed;
-    const auto begin = std::chrono::steady_clock::now();
-    const bool starting = first_chromium_look(target);
-    const bool selection_range = win32::flag(params, "selection_range");
-    auto tree_start = begin;
-    bool ready = false;
-    if (starting) {
-        Observed initial;
-        Outcome first = look_in_time(target, text, request, initial);
+    if (first_chromium_look(target)) {
+        Outcome first = look_in_time(target, text, request, observed);
         if (!first.ok) return first;
         const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(kSettleMs);
-        if (selection_range && initial.populated_document && request->open) {
-            Sleep(50);
-            if (!request->open) return failure("cancelled", "the request ended during startup");
-            tree_start = std::chrono::steady_clock::now();
-            Outcome sample = look_in_time(target, text, request, observed, true);
-            if (!sample.ok) return sample;
-            ready = stable_document(initial, observed);
-        }
-        while (!ready && request->open && std::chrono::steady_clock::now() < end) {
+        while (request->open && std::chrono::steady_clock::now() < end) {
             std::this_thread::sleep_until(std::min(end, std::chrono::steady_clock::now() + std::chrono::milliseconds(50)));
         }
         if (!request->open) return failure("cancelled", "the request was answered before the window was read again");
@@ -1481,15 +1448,10 @@ Outcome control_observe(const json::Value& params) {
             return target_changed();
         }
         // A new window may finish its opening animation meanwhile: its bounds now, and a read made within them.
-        if (!EqualRect(&current.bounds, &target.bounds)) ready = false;
         target = current;
     }
-    if (!ready) {
-        tree_start = std::chrono::steady_clock::now();
-        Outcome looked = look_in_time(target, text, request, observed, selection_range);
-        if (!looked.ok) return looked;
-    }
-    const auto tree_end = std::chrono::steady_clock::now();
+    Outcome looked = look_in_time(target, text, request, observed);
+    if (!looked.ok) return looked;
     std::optional<std::vector<tree::Line>> old;
     if (const json::Value* previous = params.get("previous")) old = snapshots().lines(previous->s, target, text);
     // A truncated walk is answered whole: a diff would give its unread lines as removed.
@@ -1510,18 +1472,9 @@ Outcome control_observe(const json::Value& params) {
         {"truncated", json::boolean(observed.truncated)},
         {"image_sensitive", json::boolean(observed.sensitive)},
     });
-    if (selection_range) {
-        using Millis = std::chrono::duration<double, std::milli>;
-        if (starting) result.set("ax_startup_ms", json::number(Millis(tree_start - begin).count()));
-        result.set("ax_tree_ms", json::number(Millis(tree_end - tree_start).count()));
-    }
     result.set("elements", std::move(observed.elements));
     result.set("focused", std::move(observed.focused));
     result.set("selected_text", std::move(observed.selected));
-    if (observed.selection.start >= 0) {
-        result.set("selection_start", json::integer(observed.selection.start));
-        result.set("selection_length", json::integer(observed.selection.length));
-    }
     result.set("pointer", std::move(observed.pointer));
     // The main process drops an image the walk cannot vouch for.
     if (image && !observed.sensitive && !win32::capture_protected(hwnd)) {
@@ -1603,7 +1556,6 @@ Outcome control_act(const json::Value& params) {
         }
     }
     std::lock_guard<std::mutex> hold(g_acting);
-    const bool streaming = win32::flag(params, "streaming");
     std::shared_ptr<Snapshot> snapshot = snapshots().find(params.get("snapshot_id")->s);
     if (!snapshot) return stale();
     if (!uia::available()) return failure("internal", "UI Automation could not start");
@@ -1638,26 +1590,13 @@ Outcome control_act(const json::Value& params) {
         std::wstring value = press ? std::wstring() : win32::wide(text->s);
         work = [=](IUIAutomation* automation) { *out = act_on(automation, *snapshot, id, press, value, *request); };
     }
-    if (streaming) {
-        work = [=](IUIAutomation* automation) {
-            if (!in_front(snapshot->target)) { *out = target_changed(); return; }
-            Reads reads{snapshot->target.pid};
-            auto focus = uia::focused(automation, reads.pid, reads);
-            if (focus && !uia::info(focus.Get()).secure && composing(focus.Get(), reads)) {
-                *out = failure("composition_active", "finish choosing text in the input method first");
-                return;
-            }
-            if (reads.timed_out) { *out = late(true); return; }
-            work(automation);
-        };
-    }
     // No action of any kind while a secure desktop takes input, as macOS refuses every act under secure input.
     if (!input_desktop()) return no_desktop();
     ULONGLONG started = GetTickCount64();
     *until = started + kActMs - kTypeMarginMs;
     if (!uia::call(kActMs, snapshot->target.pid, work)) return late(false);
     // Refused before anything went out: again with the window in front. On this thread the wait holds up no UIA call.
-    if (!out->ok && !streaming && (out->code == "foreground_required" || out->code == "occluded_target")) {
+    if (!out->ok && (out->code == "foreground_required" || out->code == "occluded_target")) {
         std::vector<POINT> at;
         for (const auto& point : points) {
             POINT p{};

@@ -10,7 +10,6 @@ globalThis.console = new console.Console(process.stderr);
 // Equals transport.py's MAX_FRAME.
 const MAX_FRAME = 40 * 1024 * 1024;
 let seq = 0, session, config, modelRuntime, piPaths, active, closing = false, acceptsImages = false, priced = false;
-// The transcript entry the latest run started after.
 // Lowercase words of the failures no retry fixes and of a lost network, from init.
 let noRetry = [], offlineWords = [];
 // Calls of these that the model makes at once run side by side.
@@ -348,7 +347,7 @@ async function loadSdk(runtimeDir, modelsPath = null) {
     // Pi would keep this cache beside models.json.
     modelsStorePath: path.join(process.env.PI_CODING_AGENT_DIR, "models-store.json"),
     allowModelNetwork: false, refreshOnCreate: false });
-  return { sdk, pkg, credentials, runtime };
+  return { sdk, pkg, runtime };
 }
 // A runner started with its runtime directory (argv[2]) imports the SDK while it waits for init.
 const preload = process.argv[2] ? { dir: process.argv[2], sdk: loadSdk(process.argv[2]) } : null;
@@ -377,7 +376,7 @@ async function init(message) {
   config = message.config;
   noRetry = message.no_retry;
   offlineWords = message.offline;
-  const { sdk, pkg, credentials, runtime } =
+  const { sdk, pkg, runtime } =
     await (preload?.dir === config.runtime_dir && !config.models_path ? preload.sdk : loadSdk(config.runtime_dir, config.models_path));
   modelRuntime = runtime; piPaths = sdk;
   const key = config.auth_source === "none" ? "no-key" : config.api_key;
@@ -402,7 +401,7 @@ async function init(message) {
   if (!model) throw new Error(config.models_path && modelRuntime.getError() ? "pi_models_unreadable" : "pi_model_unavailable");
   acceptsImages = model.input?.includes("image") === true;
   priced = config.plan || !!listed && Object.values(model.cost ?? {}).some(value => typeof value === "number" && value > 0);
-  const definitions = message.tools.filter(tool => acceptsImages || tool.name !== "screenshot");
+  const definitions = message.tools;
   const observe = !acceptsImages && definitions.find(tool => tool.name === "desktop_observe");
   if (observe) {
     delete observe.input_schema.properties.include_image;
@@ -579,13 +578,12 @@ async function init(message) {
       spend(run, msg.usage);
     }
   });
-  emit("ready", { backend: "pi", sdk_version: pkg.version, session_id: session.sessionId, tool_names: actual, tool_inventory_verified: true,
+  emit("ready", { sdk_version: pkg.version, session_id: session.sessionId, tool_names: actual, tool_inventory_verified: true,
     builtin_tools: builtin.names, builtin_tools_unavailable: builtin.unavailable, shell: builtin.shell,
     workspace_dir: config.native_tools ? cwd : null,
-    provider: config.provider, model: config.model,
+    model: config.model,
     ...(Number.isInteger(model.contextWindow) && model.contextWindow > 0 ? { context_window: model.contextWindow } : {}),
-    prompt_images: acceptsImages,
-    auth_source: config.auth_source, authenticated: !!key || (await credentials.list()).some(x => x.providerId === config.provider) });
+    prompt_images: acceptsImages });
 }
 function assistantMessage(content, stopReason, timestamp) {
   return { role: "assistant", content, api: modelRuntime.getModel(config.provider, config.model).api,

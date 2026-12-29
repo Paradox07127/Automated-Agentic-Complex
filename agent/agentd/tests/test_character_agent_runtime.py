@@ -800,8 +800,8 @@ class RuntimeTests(unittest.TestCase):
         cancel = threading.Event()
         cancel.answer = StreamedReply()
         reply = self.run_agent(cancelled=cancel)
-        cancel.answer.prepared(PreparedReply(reply.text, 'test'))
-        spoken = ''.join(cancel.answer.stream('Question', ''))
+        cancel.answer.prepared(PreparedReply(reply.text))
+        spoken = ''.join(cancel.answer.stream())
         self.assertEqual(spoken.count('Found it.'), 1, spoken)
         self.assertIn('Checking.', spoken)
 
@@ -816,8 +816,8 @@ class RuntimeTests(unittest.TestCase):
         streamed = StreamedReply()
         cancel = threading.Event(); cancel.answer = streamed
         reply = self.run_agent(scope_id=None, cancelled=cancel)
-        streamed.prepared(PreparedReply(reply.text, 'test'))
-        spoken = ''.join(streamed.stream('Question', ''))
+        streamed.prepared(PreparedReply(reply.text))
+        spoken = ''.join(streamed.stream())
         clean = 'Saved it.\nUse `std::vector`.\n::before{content:""}'
         self.assertEqual((reply.text, spoken), (clean, clean))
         self.assertNotIn('browser-complete', json.dumps(self.events))

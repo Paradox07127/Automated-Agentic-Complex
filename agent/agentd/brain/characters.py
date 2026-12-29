@@ -150,9 +150,6 @@ class Repository:
         self._refresh(cid)
         return (check := self._checks.get(cid)) is not None and check.package is not None
 
-    def default(self):
-        self._refresh(); return self._default
-
     def registered(self, cid):
         self._refresh(cid)
         return cid in self._checks

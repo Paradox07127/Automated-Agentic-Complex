@@ -199,7 +199,7 @@ final class ControlTests: XCTestCase {
     }
 
     func testActParamsAreCheckedBeforeAnyAXCall() {
-        let long = String(repeating: "é", count: 2049)
+        let long = String(repeating: "é", count: 8001)
         for (params, wanted) in [
             (["action": "press"], "element_required"), (["action": "press", "element_id": "1"], nil),
             (["action": "set_value", "element_id": "1"], "invalid_text"), (["action": "set_value", "element_id": "1", "text": long], "invalid_text"),
@@ -324,22 +324,20 @@ final class ControlTests: XCTestCase {
         foreground(front: { raised in
             cancelled = raised > 0
             return false
-        }) { _ in XCTAssertEqual(code { try Control.front(target, element, request, raise: true) }, "cancelled") }
+        }) { _ in XCTAssertEqual(code { try Control.front(target, element, request) }, "cancelled") }
         var acted = false
         XCTAssertEqual(code { () throws(Outcome) in try Control.perform(request) { acted = true; return false } }, "cancelled")
         XCTAssertFalse(acted, "the action went after a cancel that came past the raise's commit")
     }
 
     func testAnActionOnAWindowBehindOrACoveredPointIsRefused() {
-        for raise in [true, false] {
-            foreground(front: { _ in false }) { raised in
-                XCTAssertEqual(code { try Control.front(target, element, liveRequest, raise: raise) }, "foreground_required")
-                XCTAssertEqual(raised(), raise ? 1 : 0, "a streaming act must not raise the window")
-            }
-            foreground(front: { _ in true }) { _ in
-                XCTAssertEqual(code { try Control.front(target, element, liveRequest, raise: raise, clear: { false }) }, "occluded_target")
-                XCTAssertNil(code { try Control.front(target, element, liveRequest, raise: raise, clear: { true }) })
-            }
+        foreground(front: { _ in false }) { raised in
+            XCTAssertEqual(code { try Control.front(target, element, liveRequest) }, "foreground_required")
+            XCTAssertEqual(raised(), 1)
+        }
+        foreground(front: { _ in true }) { _ in
+            XCTAssertEqual(code { try Control.front(target, element, liveRequest, clear: { false }) }, "occluded_target")
+            XCTAssertNil(code { try Control.front(target, element, liveRequest, clear: { true }) })
         }
     }
 

@@ -469,12 +469,11 @@ class PiSDKTests(unittest.TestCase):
         for model, known in (('gpt-5.5', True), ('gpt-newer-than-the-catalog', False)):
             with self.subTest(model=model):
                 engine.server.models.save({'provider': 'chatgpt', 'model': model, 'reasoning_effort': 'high'})
-                session = engine._session_factory(tool('screenshot'), engine.settings.snapshot(), native_tools=False)
+                session = engine._session_factory([], engine.settings.snapshot(), native_tools=False)
                 session.RUNNER = runner
                 self.resources.append(session)
                 ready = self.run_session(session)[0]
-                self.assertEqual((ready['context_window'] > 128000, ready['prompt_images'], ready['tool_names']),
-                                 (known, known, ['screenshot'] if known else []))
+                self.assertEqual((ready['context_window'] > 128000, ready['prompt_images']), (known, known))
                 sent = service.requests[-1]
                 self.assertEqual((service.paths[-1], service.authorization[-1]), ('/api.openai.com/v1/responses', 'Bearer plan-token'))
                 self.assertEqual((sent.get('reasoning') or {}).get('effort'), 'high' if known else None)
@@ -1092,5 +1091,8 @@ class PiSDKTests(unittest.TestCase):
         for directory in (self.root / 'private' / 'home' / '.pi' / 'agent', self.root / 'private' / 'agent'):
             directory.mkdir(parents=True)
             (directory / 'auth.json').write_text(json.dumps({'anthropic': {'type': 'api_key', 'key': 'foreign-key'}}), encoding='utf-8')
-        session = self.session(auth_source='existing_login', base_url=None, provider='anthropic', model='claude-haiku-5-5')
-        self.assertFalse(session._ensure('You are a personal assistant.')['authenticated'])
+        service = self.model()
+        session = self.session(auth_source='existing_login', base_url=None, provider='anthropic', model='claude-haiku-5-5',
+                               runner_path=self.services_here(service))
+        self.assertFalse(self.run_session(session)[-1]['success'])
+        self.assertEqual(service.paths, [])

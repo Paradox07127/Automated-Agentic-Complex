@@ -187,10 +187,6 @@ export interface HelperResults {
     selected_text: string | null;
     pointer: string | null;
     image?: C12Image;
-    selection_start?: number;
-    selection_length?: number;
-    ax_startup_ms?: number;
-    ax_tree_ms?: number;
     image_sensitive?: boolean;
   };
   'control.act': { effect: 'confirmed' | 'unverifiable' };

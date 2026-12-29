@@ -43,7 +43,7 @@ class OrchestrationTurn(ToolSource):
 
     def call(self, name, args, tool_call_id=None):
         value = self._start_once(name, args) if _starts(name, args) else self._dispatch(name, args)
-        return self.controller.knowledge().sanitize(value, part='orchestration')
+        return self.controller.knowledge().sanitize(value, keep_work_id=True)
 
     def _dispatch(self, name, args):
         part = next((part for part in self.parts if name in [t['name'] for t in part.tool_definitions()]), None)

@@ -43,7 +43,7 @@ from infra.secrets import MemorySecrets
 from live.desktop import EFFECTS, Refused, evidence, settled, unsettled
 from motion.performer import MOVE_TOOL, move_spec
 from observation.facing_decisions import FACING_TOOL
-from tool_gateway.desktop import ANSWERED, card, recent_input
+from tool_gateway.desktop import ANSWERED, card
 from tool_gateway.gateway import ToolGateway
 from tool_gateway.registry import BUILTIN, native_definitions
 from tool_gateway.web import WebSearchSettings, WebTurn, offered, page_host
@@ -156,7 +156,9 @@ class CharacterAgentController:
         self.store = server.runs
         self.tools = ToolGateway(self.store, computer_control=lambda: server.computer_control,
                                  egress=lambda: server.egress, report=server.broker.report,
-                                 user_input=lambda: recent_input(server.user_now.snapshot()))
+                                 # None when no beat came lately.
+                                 user_input=lambda: None if (now := server.user_now.snapshot())["presence"] == "unknown"
+                                 else now["input_active"])
         self.looks = Looks(server)
         self._presentation_lock = threading.RLock()
         self.interactions = InteractionService(self.store, self._interaction_event, waiting=self._waiting_interaction)
@@ -1322,13 +1324,13 @@ class CharacterAgentController:
         resident = not main and runtime is self._embodied
         runtime = runtime or self._ensure_runtime(current)
         if runtime is None:
-            return PreparedReply("", "", error="cancelled")
+            return PreparedReply("", error="cancelled")
         waited = time.monotonic()
         with server._mouth_lock:
             lock_wait_ms = round((time.monotonic() - waited) * 1000)
             mouth = server.mouth
             if not current():
-                return PreparedReply("", runtime.model, error="cancelled")
+                return PreparedReply("", error="cancelled")
             before = self.reply_language.current(setting)
             if source in ("text", "voice"):
                 self.reply_language.observe(setting, text, typed=source == "text")
@@ -1345,7 +1347,7 @@ class CharacterAgentController:
             server.wake_voice(source)  # the turn began in a language her voice may not speak
         building = time.monotonic()
         if not current():
-            return PreparedReply("", runtime.model, error="cancelled")
+            return PreparedReply("", error="cancelled")
         egress = server.egress
         if source not in ("text", "voice"):
             text = egress.without_keys(text)  # an event, which may quote a window
@@ -1355,7 +1357,7 @@ class CharacterAgentController:
                                                     scope_id=scope_id, resume_run_id=resume_run_id, read_url=read_url)
         system, fixed, manner, before_input, history, unheard, context, quoted, directives = turn_context.build_turn_prompts(
             self, server, trace, text, wait, refused, turn_started, cancel, line_id,
-            source, side, resume_run_id, scope_id, setting, card, own_card, motion, package.render_enabled, own_model(package.document), mouth,
+            source, side, scope_id, setting, card, own_card, motion, package.render_enabled, own_model(package.document), mouth,
             history, lore, unheard, egress, offer, knowledge, self._rules(runtime, snapshot))
         span, started = new_span_id(), time.monotonic()
         server._step(trace, "model.started", span, attrs={"model": runtime.model or DEFAULT_MODEL, "call": "character_agent", "kernel": runtime.backend})
@@ -1421,7 +1423,7 @@ class CharacterAgentController:
                 turn_id=trace.get("turn_id"), trace_id=trace.get("trace_id"), component="provider")
         server._step(trace, "model.usage", span, attrs=self.engine.meter("character_agent", config, answer.model, status,
                                                                          answer.usage, answer.cost_usd, duration_ms))
-        reply = PreparedReply(answer.text, answer.model, answer.usage, answer.facts, answer.error,
+        reply = PreparedReply(answer.text, answer.facts, answer.error,
                               failure=answer.failure, final_item_id=answer.final_item_id,
                               guide_actions=answer.guide_actions)
         return reply

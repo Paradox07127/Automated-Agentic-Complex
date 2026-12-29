@@ -51,7 +51,7 @@ class NoticedLines(KernelLines):
     def prepare(self, line_id, text, cancel, *args, **options):
         for index, part in enumerate(self.PARTS):
             cancel.answer.delta(part, f"item-{index}")
-        return PreparedReply(self.NOTICE + "\n\n" + "".join(self.PARTS), "test")
+        return PreparedReply(self.NOTICE + "\n\n" + "".join(self.PARTS))
 
 
 class NoticedAnswerTest(PlaybackCase):

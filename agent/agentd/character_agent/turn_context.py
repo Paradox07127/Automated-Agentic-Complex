@@ -80,11 +80,6 @@ _OPENING = re.compile(r"[^，。！？、；：…,.!?;:~\s]{1,8}")
 CONTROLS_NOTE = "\nThe user's window, just read as its controls (the number that starts a line is that line's number):\n"
 GUIDE_NOTE = ("\nHow you explain a window and point at it, from your examples (your voice and length only: their windows and "
               "numbers are not this one):\n")
-def controls_material(card, controls):
-    guide = render_guide_examples(card)
-    return CONTROLS_NOTE + controls + (GUIDE_NOTE + guide if guide else "")
-
-
 SURFACE_NAMES = {
     'quick_input': 'desktop quick input',
     'bubble_reply': 'a reply to your bubble',
@@ -187,7 +182,7 @@ def her_work(controller, server, now):
 
 
 def assemble_turn_context(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
-                          source, side, resume_run_id, lore, egress, card, offered, knowledge):
+                          source, side, lore, egress, card, offered, knowledge):
     used = []
     directives = []
     quoted = []
@@ -195,7 +190,8 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     local_time_line, context = _extract_local_time(
         server.context(wait, refused, used, now=turn_started, directives=directives, quoted=quoted, offered=offered))
     if trace.get('controls'):
-        context += controls_material(card, trace['controls'])
+        guide = render_guide_examples(card)
+        context += CONTROLS_NOTE + trace['controls'] + (GUIDE_NOTE + guide if guide else "")
     if trace.get('window_in_front'):
         context += ('\nThe window in front when the user spoke, not read: pid {pid}, window_id {window_id}. If the message is '
                     'about what is on the screen after all, call desktop_observe on it first.').format(**trace['window_in_front'])
@@ -326,7 +322,7 @@ def instructions(controller, server, trace, source, side, setting, card, own_car
 
 
 def build_turn_prompts(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
-                       source, side, resume_run_id, scope_id, setting, card, own_card, motion, embodied, own_model, mouth,
+                       source, side, scope_id, setting, card, own_card, motion, embodied, own_model, mouth,
                        history, lore, unheard, egress, offer, knowledge, rules):
     server.sync_privacy()  # a consent revoked in the saved config holds for the facts and observation context too
     system, fixed, manner = instructions(controller, server, trace, source, side, setting, card, own_card, motion, embodied, own_model,
@@ -357,7 +353,7 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
         json.dumps(missed, ensure_ascii=False) if missed else None
     context, quoted, directives = assemble_turn_context(
         controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
-        source, side, resume_run_id, lore, egress, card, offered, knowledge)
+        source, side, lore, egress, card, offered, knowledge)
     if scope_id:
         context += selected_material(controller, scope_id, egress, side)
     return system, fixed, manner, before_input, history, unheard_text, context, quoted, directives

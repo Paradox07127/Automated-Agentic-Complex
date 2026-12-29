@@ -7,8 +7,7 @@ from sessions.registry import PRIORITY
 ACTIVE = ('running', 'waiting_user')
 PHASES = {'tool_started': 'running_tool', 'waiting_user': 'awaiting_input'}
 OUTCOMES = {'answered': ('done', 'acknowledge'), 'succeeded': ('done', 'celebrate'),
-            'failed': ('error', 'apologize'),
-            'background_pending': ('thinking', 'think')}
+            'failed': ('error', 'apologize')}
 RANK = {'awaiting_approval': 0, 'awaiting_input': 1, 'thinking': 2, 'running_tool': 2, 'error': 3, 'background': 5}
 
 
@@ -96,7 +95,7 @@ def _read_projection(store, character_id, cards, now):
                 state, intent = 'error', 'apologize'
             else:
                 outcome = meta.get('outcome')
-                if outcome not in OUTCOMES or outcome == 'background_pending':
+                if outcome not in OUTCOMES:
                     continue
                 state, intent = OUTCOMES[outcome]
         started = json.loads(row['started'] or '{}')

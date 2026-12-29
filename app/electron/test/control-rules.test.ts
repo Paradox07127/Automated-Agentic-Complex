@@ -76,7 +76,7 @@ async function shell() {
     assert.ok(r, `${method} was not answered`);
     return r;
   };
-  const look = (run: string) => ask(run, 'desktop_observe', { target: TARGET, streaming: true });
+  const look = (run: string) => ask(run, 'desktop_observe', { target: TARGET });
   const press = (run: string, seen: Reply) => ask(run, 'desktop_act', { snapshot_id: seen.result?.snapshot_id, action: 'press', element_id: 'e1' });
   return { host, ask, wait, look, press, answers, sent,
     /** Looks and presses; the refusal's code, undefined when it went out. */

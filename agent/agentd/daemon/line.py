@@ -176,7 +176,7 @@ class Line(threading.Event):
         if self.stale():
             self.deliver()
             return
-        prepared, worker = self.generate(lambda: PreparedReply(self.written, "") if self.written is not None else daemon.character_agent.prepare(
+        prepared, worker = self.generate(lambda: PreparedReply(self.written) if self.written is not None else daemon.character_agent.prepare(
             self.line_id, trace.get("words", self.text), self, self.generation, self.source, trace, wait=wait, refused=refused,
             side=self.side and self.plain is None, look_wait_ms=ms_since(looked), **asked))
         try:
@@ -463,7 +463,7 @@ class Line(threading.Event):
                     self._wait_while(lambda: self._aloud() and daemon.speech.busy(),
                                      time.monotonic() + SIDE_SPEECH_WAIT)
             if scripted is None:
-                stream = prepared.stream(self.text, "")
+                stream = prepared.stream()
             else:
                 stream = (scripted,)
             progressed = -PROGRESS_GAP

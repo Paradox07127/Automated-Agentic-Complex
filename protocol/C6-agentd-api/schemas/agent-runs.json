@@ -33,12 +33,6 @@
               "null"
             ]
           },
-          "sdk_session_id": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "dependencies": {
             "type": [
               "array",
@@ -59,9 +53,6 @@
             "type": "number"
           },
           "delivery_revoked": {
-            "type": "number"
-          },
-          "state_since": {
             "type": "number"
           },
           "purpose": {
@@ -97,14 +88,12 @@
           "state",
           "scope_id",
           "task_id",
-          "sdk_session_id",
           "dependencies",
           "result",
           "started_at",
           "ended_at",
           "delivery_eligible",
           "delivery_revoked",
-          "state_since",
           "purpose",
           "backend",
           "model",
@@ -129,7 +118,6 @@
           "state": "completed",
           "scope_id": null,
           "task_id": null,
-          "sdk_session_id": null,
           "dependencies": [],
           "result": {
             "duration_ms": 1,
@@ -144,7 +132,6 @@
           "ended_at": 1797803963.2898188,
           "delivery_eligible": 0,
           "delivery_revoked": 0,
-          "state_since": 1797803963.2898188,
           "purpose": "worklog_deep",
           "backend": "codex",
           "model": "gpt-5-mini",
@@ -161,7 +148,6 @@
           "state": "completed",
           "scope_id": null,
           "task_id": null,
-          "sdk_session_id": null,
           "dependencies": [],
           "result": {
             "duration_ms": 1,
@@ -176,7 +162,6 @@
           "ended_at": 1797803963.287602,
           "delivery_eligible": 0,
           "delivery_revoked": 0,
-          "state_since": 1797803963.287602,
           "purpose": "observation_summary",
           "backend": "codex",
           "model": "gpt-5-mini",
@@ -193,7 +178,6 @@
           "state": "completed",
           "scope_id": null,
           "task_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "sdk_session_id": null,
           "dependencies": [],
           "result": {
             "artifacts": [
@@ -209,7 +193,6 @@
           "ended_at": 1797803963.283627,
           "delivery_eligible": 1,
           "delivery_revoked": 0,
-          "state_since": 1797803963.283627,
           "purpose": "conversation",
           "backend": "codex",
           "model": "gpt-5-mini",

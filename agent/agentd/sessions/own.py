@@ -16,7 +16,7 @@ from sessions.danger import grave_command, private
 from sessions.events import approval_targets, command_text, fingerprint, tool_summary
 from sessions.registry import APPS
 from infra.tokens import write_secret
-from tool_gateway.computer_use import ComputerUseError, SERVER_NAME, validate as validate_desktop
+from tool_gateway.computer_use import ComputerControlClient, ComputerUseError, SERVER_NAME, validate as validate_desktop
 from tool_gateway import desktop
 from tool_gateway.policy import POLICY, UNTIL_ANSWERED
 from brain.egress import EgressPolicy
@@ -617,7 +617,7 @@ class CodexBackend(Backend):
         if self.session.mode == "workspace_write" and isinstance(tool_params, dict):
             try:
                 validate_desktop("desktop_act", tool_params, internal=True)
-                status = desktop.status(control, self.session.session_id)
+                status = ComputerControlClient(control, self.session.session_id, timeout=3).call("desktop_status", {})
             except (ComputerUseError, ValueError, TypeError):
                 pass
         # With computer use on, the shell's executor decides: no second card for a well-formed desktop action.

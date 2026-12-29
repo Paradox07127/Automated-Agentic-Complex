@@ -2035,14 +2035,12 @@ export interface AgentRunsResponse {
     state: string;
     scope_id: string | null;
     task_id: string | null;
-    sdk_session_id: string | null;
     dependencies: unknown[] | null;
     result: unknown;
     started_at: number;
     ended_at: number | null;
     delivery_eligible: number;
     delivery_revoked: number;
-    state_since: number;
     purpose: string | null;
     backend: string | null;
     model: string | null;

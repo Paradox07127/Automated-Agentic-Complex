@@ -34,7 +34,6 @@ CALL_SECONDS = 195  # one desktop call; desktop_wait_user waits up to WAIT_MAX w
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 MAX_ID = 256  # characters of a snapshot, element or bundle id
 MAX_TEXT = 4000  # characters of a field value
-MAX_TEXT_BYTES = 4096  # UTF-8 bytes of a field value
 MAX_PID = 2147483647
 MAX_WINDOW_ID = 4294967295
 MAX_SCROLL = 600  # |delta_y|
@@ -52,7 +51,7 @@ KEY_HELP = ("Modifiers held with key. Shortcuts use cmd on a Mac and ctrl on Win
             "refused. Combinations that act outside the window (quit or switch apps, system search, task manager) are refused.")
 TOOL_NAMES = ("desktop_status", "desktop_observe", "desktop_act")
 GUIDE_TOOL_NAMES = ("desktop_show", "desktop_wait_user")
-OWN_OBSERVE_FLAGS = ("fresh", "watch_input", "streaming")
+OWN_OBSERVE_FLAGS = ("fresh", "watch_input")
 WINDOW_GONE = frozenset({"target_ambiguous", "target_changed"})
 USER_ACTED = ("The user just used their own mouse or keyboard. The tree is the window now. "
               "Check it against the goal before the next step.")
@@ -151,8 +150,6 @@ class ComputerUseError(Exception):
 def validate(method, params, *, internal=False):
     """internal: agentd built params itself, so desktop_observe may carry OWN_OBSERVE_FLAGS, as a model's never may, and an
     act carries no consequence: live collaboration judges it before, and an agent the user's work was handed to judges its own."""
-    if method == "desktop_status" and isinstance(params, dict) and set(params) == {"switches_only"} and params["switches_only"] is True:
-        return
     if method in ("desktop_release", "desktop_cancel") and params == {} or \
             method == "desktop_watch" and internal and params in ({}, {"aside": True}) or \
             method == "desktop_input" and internal:  # a collaboration's step, made by turn.step_of
@@ -171,8 +168,6 @@ def validate(method, params, *, internal=False):
         raise ComputerUseError("invalid_arguments", "; ".join(said + [f"{method} takes no {key}" for key in extra]))
     for path, what in problems(spec, params):
         raise ComputerUseError("invalid_arguments", f"{method} {path}: {what}")
-    if len(params.get("text", "").encode("utf-8")) > MAX_TEXT_BYTES:
-        raise ComputerUseError("invalid_arguments", "Text exceeds the bounded action limit")
     if "target" in params and not {"bundle_id", "pid"} & set(params["target"]):
         raise ComputerUseError("invalid_arguments", "Specify one running app by bundle_id or pid")
     if method == "desktop_act":
@@ -368,7 +363,7 @@ class ComputerControlClient:
             request_id = secrets.token_hex(12)
             payload = json.dumps({"id": request_id, "method": method, "params": params, "session_id": self.session_id,
                                   **({"started_at": self.started_at} if self.started_at is not None else {})},
-                                 allow_nan=False).encode() + b"\n"
+                                 ensure_ascii=False, allow_nan=False).encode() + b"\n"
             if len(payload) > MAX_REQUEST:
                 raise ComputerUseError("invalid_arguments", "Desktop request exceeds the bounded request limit")
             deadline = time.monotonic() + timeout

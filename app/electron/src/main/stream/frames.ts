@@ -577,13 +577,6 @@ export class FrameHub {
     return { stop, refresh: () => next?.(), beforeInput: () => { input = { at: Infinity }; }, afterInput: () => { input = { at: Date.now() }; } };
   }
 
-  /** `target` is the window on the display the model chose or behind one of ours, and not in front yet. */
-  behind(target: { pid: number; windowId: number }): boolean {
-    const front = this.p.front()?.front;
-    return (!!this.aside || front?.pid != null && this.p.ownPids().includes(front.pid)) && this.focus?.windowId === target.windowId && this.focus.pid === target.pid &&
-      !(front?.pid === target.pid && front.windowId === target.windowId);
-  }
-
   /** The live-mocap sources offered: all but our own windows (source ids in `own`, or of one of our processes), and none
    *  while observation is paused or the screen locked. */
   async filterMotionSources<T extends { id: string }>(sources: readonly T[], own: readonly string[]): Promise<T[]> {

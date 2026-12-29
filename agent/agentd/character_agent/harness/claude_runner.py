@@ -207,7 +207,6 @@ class ClaudeRunner(McpRunner):
         super().__init__(*args)
         self.native = bool(self.config.get("native_tools"))
         self.tools = []
-        self.inventory_verified = False
         self.extra_tools = []
         self.permission_mode = None  # what the CLI says it runs in
         self.bypasses = self.config.get("approval_mode") == "all"  # only a CLI started so can run in that mode
@@ -248,8 +247,8 @@ class ClaudeRunner(McpRunner):
             raise RunnerFailure("claude_mcp_unavailable")
         extra = {"effort_applied": True} if config.get("effort") else {}
         self.emit({"type": "ready", "session_id": self.session_id, "model": self.model, "effort": config.get("effort"),
-                   "tool_names": sorted(self.allowed_names), "tool_inventory_verified": self.inventory_verified,
-                   "native_tools": self.native, "cli_version": info.get("claude_code_version"), **extra})
+                   "tool_names": sorted(self.allowed_names), "tool_inventory_verified": False,
+                   "cli_version": info.get("claude_code_version"), **extra})
 
     async def cli_request(self, request):
         if request["subtype"] == "can_use_tool":
@@ -389,7 +388,6 @@ class ClaudeRunner(McpRunner):
         expected = {TOOL_PREFIX + name for name in self.allowed_names}
         if self.config.get("output_schema"):
             expected.add(OUTPUT_TOOL)
-        self.inventory_verified = set(tools) == expected
         extra = sorted({*tools, *(message.get("slash_commands") or ()), *(message.get("skills") or ())} - expected)
         if extra != self.extra_tools:
             self.extra_tools = extra

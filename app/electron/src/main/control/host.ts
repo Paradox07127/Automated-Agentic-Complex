@@ -29,8 +29,6 @@ export interface ControlPorts {
   /** `control.listen`'s endpoint (common/agentd.ts `controlEndpoint`). */
   endpoint: string;
   sharedCrop?(target: ControlTarget): Promise<string | null>;
-  /** The collaboration works on this window of another display, which is not in front yet: its first action brings it there. */
-  behind?(target: ControlTarget): boolean;
   /** The user's own input came in on the collaboration's request `run`: it waits, or ends, until `desktop_watch` answers. */
   aside?(run: string): void;
   /** `typing`: a step that needs the keyboard alone begins. */
@@ -117,8 +115,6 @@ interface Look {
   text: boolean;
   /** The `inputRevision` its read began at; null when no input was watched since. */
   input: number | null;
-  takeover: number;
-  streaming: boolean;
   focused: string | null;
 }
 
@@ -141,8 +137,6 @@ export class ControlHost {
   private writer: Run | null = null;
   /** Bumped by the user's own input, whether or not a session acted: an act on a snapshot read before it is not sent. */
   private inputRevision = 0;
-  // A pointer nudge invalidates the old snapshot, but a live turn may obtain a fresh one after quiet.
-  private takeoverRevision = 0;
   /** Unix milliseconds until new snapshots may be acted on. */
   private quietUntil = -Infinity;
   /** Unix milliseconds until a typed act may go after the user's keys in this app's own windows. */
@@ -287,7 +281,6 @@ export class ControlHost {
   private userIntervened(slight: boolean): void {
     const nudge = slight && !this.acting;
     this.inputRevision += 1;
-    if (!nudge) this.takeoverRevision += 1;
     this.quietUntil = this.ports.now() + USER_QUIET_MS;
     const acted = [...this.runs.values()].filter((run) => run.acted);
     if (acted.length === 0) return;
@@ -359,12 +352,6 @@ export class ControlHost {
   }
 
   private handle({ id, method, sessionId, startedAt, params }: ControlRequest): Promise<ControlResponse> {
-    // Frequent tool discovery needs only two local switches. It must not start a
-    // control run, inspect permissions or wait behind an ongoing action.
-    if (method === 'desktop_status' && params.switches_only === true) {
-      const on = this.ports.enabled();
-      return Promise.resolve(okResponse(id, { enabled: on.act, reading: on.read }));
-    }
     let run = this.runs.get(sessionId);
     if (method === 'desktop_cancel') {
       // The interruption is at once; the cleanup waits for the request in flight.
@@ -409,7 +396,7 @@ export class ControlHost {
       return okResponse(id, done);
     } catch (e) {
       if (e instanceof ControlError) {
-        if (!['user_paused', 'pointer_moved', 'user_typing'].includes(e.code)) this.publish('failed', e.shown());
+        if (!['user_paused', 'user_typing'].includes(e.code)) this.publish('failed', e.shown());
         if (e.code === 'user_typing') yields(run.typingSince ??= this.ports.now());
         if (e.code === 'user_paused') yields();
         // Only this host's own refusal before control.act, or the helper's before a press, proves that no input began.
@@ -559,14 +546,6 @@ export class ControlHost {
     }
   }
 
-  private async waitForQuiet(takeover: number, signal: AbortSignal) {
-    while (this.ports.now() < this.quietUntil) {
-      await this.ports.sleep(Math.max(0, this.quietUntil - this.ports.now()), signal);
-      throwIfAborted(signal);
-      if (takeover !== this.takeoverRevision) throw new ControlError('user_paused', 'userTookInput');
-    }
-  }
-
   private async observe(run: Run, params: Record<string, unknown>, signal: AbortSignal): Promise<Record<string, unknown>> {
     const asked = params.target as Record<string, unknown>, named = asked.window_id !== undefined;
     const { target, app } = await this.resolve(asked, signal);
@@ -579,33 +558,16 @@ export class ControlHost {
     await this.require('read', run, target, params.watch_input === true);
     const text = params.include_text === true, image = params.include_image === true;
     // The user's inputs counted before the read, so that one during it shows at the next.
-    const inputs = this.inputMonitorAvailable ? (params.streaming === true ? this.takeoverRevision : this.inputRevision) : null;
-    if (params.streaming === true && inputs !== null && this.ports.now() < this.quietUntil) {
-      // Opening an approved turn just after the panel click can otherwise reject the approval itself.
-      // Wait before obtaining a snapshot, never delay and then reuse an old one.
-      await this.waitForQuiet(inputs, signal);
-    }
+    const inputs = this.inputMonitorAvailable ? this.inputRevision : null;
     this.publish('observing', i18n.t('appMain:control.observing'));
     const previous = params.fresh === true ? undefined : this.previousSnapshot(run, target, text);
     // An app just launched may not answer AX yet (the helper's `ax_timeout`): it is read once more.
-    const begin = this.inputRevision;
-    let retryWait: number | undefined;
-    let result = await this.read(run, target, text, image, previous, signal, params.streaming === true).catch(async (e: unknown) => {
+    const result = await this.read(run, target, text, image, previous, signal).catch(async (e: unknown) => {
       if (!(e instanceof ControlError && e.helperCode === 'ax_timeout')) throw e;
-      const retry = performance.now();
       await this.ports.sleep(AX_RETRY_MS, signal);
-      retryWait = performance.now() - retry;
-      return this.read(run, target, text, image, previous, signal, params.streaming === true);
+      return this.read(run, target, text, image, previous, signal);
     });
-    if (params.streaming === true && inputs !== null) {
-      if (begin !== this.inputRevision && inputs === this.takeoverRevision) {
-        await this.waitForQuiet(inputs, signal);
-        result = await this.read(run, target, text, image, undefined, signal, true);
-      }
-      if (inputs !== this.takeoverRevision) throw new ControlError('user_paused', 'userTookInput');
-    }
     this.publish('ready', i18n.t('appMain:control.observed', { count: result.elements.length }));
-    if (params.streaming === true && retryWait !== undefined) result.ax_retry_wait_ms = retryWait;
     // agentd checks a bundle_id it asked for against these as chooseApp matches it.
     return { ...result, user_inputs: inputs, app_names: [app.exe, app.name].filter((n) => n !== null) };
   }
@@ -613,15 +575,14 @@ export class ControlHost {
   /** One `control.observe` of `target`, a diff against `previous` when the helper still has it; it is the run's live
    *  observation of that window after. */
   private async read(run: Run, target: ControlTarget, text: boolean, image: boolean, previous: string | undefined,
-    signal: AbortSignal, streaming = false): Promise<Read> {
-    const input = this.inputMonitorAvailable ? this.inputRevision : null, takeover = this.takeoverRevision;
+    signal: AbortSignal): Promise<Read> {
+    const input = this.inputMonitorAvailable ? this.inputRevision : null;
     let crop = image ? await this.ports.sharedCrop?.(target) : null;
     // A window the user is sharing now needs no other consent for its picture.
     const pictured = () => image && (!!crop || this.ports.enabled().images);
     throwIfAborted(signal);
     const r = await this.call('control.observe', { pid: target.pid, window_id: target.windowId, lifetime_ms: SNAPSHOT_MS,
-      include_text: text, include_image: pictured() && !crop, ...(previous !== undefined && { previous }),
-      ...(text && streaming && { selection_range: true }) }, signal);
+      include_text: text, include_image: pictured() && !crop, ...(previous !== undefined && { previous }) }, signal);
     // A share stopped or paused during the walk no longer vouches for the window's picture: cut it again from the share now.
     const cropped = !!crop, first = crop;
     // A partial or unknown tree cannot vouch for a picture, a shared crop's included.
@@ -634,7 +595,7 @@ export class ControlHost {
       sensitive ||= again.image_sensitive !== false;
     }
     const current = await this.current(target, signal);
-    if ((crop || streaming) && !sameFrame(current, target)) throw new ControlError('target_changed', 'targetChangedGeometry');
+    if (crop && !sameFrame(current, target)) throw new ControlError('target_changed', 'targetChangedGeometry');
     await this.require('read', run, target);
     // Nothing is awaited after this: a share stopped until here gives no picture.
     if (crop && !await this.ports.sharedCrop?.(target)) crop = null;
@@ -642,13 +603,9 @@ export class ControlHost {
     const shown = pictured();
     this.dropObservations((o) => o.run === run && sameTarget(o.target, target));
     this.observed.set(r.snapshot_id, { run, target, checked: current, at: this.ports.now(), elements: new Set(r.elements.map((e) => e.element_id)), text, input,
-      takeover, streaming, focused: r.focused });
+      focused: r.focused });
     const result: Read = { snapshot_id: r.snapshot_id, target: targetJSON(target), ...observedTree(r, text), elements: observedElements(r),
       expires_in_s: SNAPSHOT_MS / 1000 };
-    if (streaming) {
-      const { ax_startup_ms, ax_tree_ms, selection_start, selection_length } = r;
-      Object.assign(result, { ax_startup_ms, ax_tree_ms }, text && { selection_start, selection_length });
-    }
     const picture = crop ? { format: 'png', data: crop } : r.image;
     // The helper took no picture of its own when the first cut held.
     if (image && (!shown || (cropped && !crop))) result.image_withheld = 'screenshots_off';
@@ -684,11 +641,9 @@ export class ControlHost {
       run.intervened = false;
       throw new ControlError('user_paused', 'userTookInput');
     }
-    const { id, target, elements, text, input, takeover, freshTarget, streaming, focused } = await this.valid(run, params, signal);
+    const { id, target, elements, text, input, freshTarget, focused } = await this.valid(run, params, signal);
     const action = params.action as string, atPoint = POINT_ACTIONS.includes(action);
-    if ((streaming || atPoint) && !sameFrame(freshTarget, target)) {
-      throw new ControlError('target_changed', 'targetMoved');
-    }
+    if (atPoint && !sameFrame(freshTarget, target)) throw new ControlError('target_changed', 'targetMoved');
     this.publish('executing', i18n.t('appMain:control.executing', { action }));
     const helperParams = actParams(id, action, params, target.frame, elements.has(params.element_id as string));
     // Input while nobody watched was never counted: such a look cannot show that the user did nothing since.
@@ -705,29 +660,16 @@ export class ControlHost {
       // A position read before a wait may no longer hold what it held: a pointer step does not wait.
       if (atPoint) throw new ControlError('user_typing', 'userTookInput');
       const deadline = this.ports.now() + USER_TYPING_WAIT_MS;
-      await this.whileUserTypes(streaming, deadline, signal);
+      await this.whileUserTypes(deadline, signal);
       before = undefined;
       try {
-        helperParams.snapshot_id = await this.afterOwnTyping(run, target, text, streaming, id, helperParams.element_id, focused,
-          deadline, signal);
+        helperParams.snapshot_id = await this.afterOwnTyping(run, target, text, id, helperParams.element_id, focused, deadline, signal);
       } catch (e) {
         dropOwnRead();
         throw e;
       }
     }
-    if (streaming) {
-      // Held keys can turn a plain click or Save into another operation. Inspect them only at
-      // the native input boundary. No key state is retained or attached to the shared picture.
-      if (await this.modifiersHeld(signal)) throw new ControlError('user_paused', 'userTookInput');
-    }
     if (this.inputRevision !== input || this.ports.now() < this.quietUntil) {
-      if (streaming && this.inputRevision !== input && this.takeoverRevision === takeover) {
-        // This code is exclusively a pre-dispatch rejection. Never translate an in-flight interruption to it.
-        this.dropObservations(o => o.run === run);
-        // The nudge was this act's: it is answered here, not again at the retry.
-        run.intervened = false;
-        throw new ControlError('pointer_moved', 'userTookInput');
-      }
       run.intervened = false;
       this.ports.log(`computer control: user input pauses this act run=${run.id}`);
       throw new ControlError('user_paused', 'userTookInput');
@@ -745,13 +687,6 @@ export class ControlHost {
       throw e;
     }
     const actionId = this.ports.newId();
-    if (streaming) {
-      this.writer = run;
-      // With it the helper refuses a window that is not in front.
-      if (!this.ports.behind?.(target)) helperParams.streaming = true;
-    }
-    // Retire the grant before entering native code. A reply lost in transit never makes it reusable.
-    if (streaming) this.dropObservations(o => o.run === run);
     const acting = this.acting = { run, abort: new AbortController() };
     const stop = AbortSignal.any([signal, acting.abort.signal]);
     // A desktop mutation invalidates every old reference of the acting run and every run's to this window; the
@@ -760,7 +695,7 @@ export class ControlHost {
     try {
       this.actSent = true;
       run.typingSince = null;
-      const notifyInput = streaming || run.live ? this.ports.input : undefined;
+      const notifyInput = run.live ? this.ports.input : undefined;
       notifyInput?.('sending');
       const r = await this.call('control.act', helperParams, stop).catch((e: unknown) => {
         notifyInput?.('refused');
@@ -781,7 +716,6 @@ export class ControlHost {
         throw e;
       });
       notifyInput?.('sent');
-      const inputAt = Date.now() / 1000;
       run.windows.add(target.windowId);
       this.dropObservations(mutated);
       // A diff can be a blinking caret or a clock. Only the helper's readback can confirm an effect.
@@ -789,22 +723,12 @@ export class ControlHost {
       this.publish('verifying', said);
       const done = { action_id: actionId, target: targetJSON(target), effect: r.effect, verified };
       try {
-        // Live input consumes a new whole snapshot immediately. The engine waits for another frame
-        // only if a requested effect is still pending, outside the native input queue.
-        const settled = streaming ? await this.read(run, target, text, false, undefined, stop, true)
-          : await this.settle(run, freshTarget, text, before, stop);
+        const settled = await this.settle(run, freshTarget, text, before, stop);
         this.publish(verified ? 'completed' : 'ready', said);
-        return { ...done, ...settled,
-          ...(streaming && { input_at: inputAt, user_inputs: this.takeoverRevision, user_acted: input !== this.inputRevision }) };
+        return { ...done, ...settled };
       } catch (e) {
         // The action ran; the user's own input only cut the wait short, and its interruption drops the reads.
         if (e instanceof ControlError && e.code === 'user_paused') return { ...done, user_acted: true };
-        if (streaming && e instanceof ControlError && !stop.aborted) {
-          // The helper accepted the input. Losing the subsequent observation, or the window it reads (an OK that closed its
-          // dialog), must not erase that fact or yield another actionable snapshot. The caller can only report what it already knows.
-          this.publish('ready', said);
-          return { ...done, readback_pending: true };
-        }
         throw e;
       }
     } finally {
@@ -872,14 +796,11 @@ export class ControlHost {
     }
   }
 
-  /** Until the collaboration bar gives the focus back, `USER_QUIET_MS` passed without an own key and, for a live act, no
-   *  modifier is held; `user_typing` after `USER_TYPING_WAIT_MS`. */
-  private async whileUserTypes(streaming: boolean, deadline: number, signal: AbortSignal): Promise<void> {
+  /** Until the collaboration bar gives the focus back and `USER_QUIET_MS` passed without an own key; `user_typing` after
+   *  `USER_TYPING_WAIT_MS`. */
+  private async whileUserTypes(deadline: number, signal: AbortSignal): Promise<void> {
     for (;;) {
-      if (!this.ports.panelFocused() && this.ports.now() >= this.ownKeyQuietUntil) {
-        if (!streaming) return;
-        if (!await this.modifiersHeld(signal)) return;
-      }
+      if (!this.ports.panelFocused() && this.ports.now() >= this.ownKeyQuietUntil) return;
       const left = deadline - this.ports.now();
       if (left <= 0) throw new ControlError('user_typing', 'userTookInput');
       await this.ports.sleep(Math.min(SETTLE_STEP_MS, left), signal);
@@ -891,14 +812,14 @@ export class ControlHost {
    *  read again against the act's snapshot (`acted`), and the act goes on that read only while the window is unchanged since
    *  (element ids are line numbers), it still has `element`, the control focused when the act was read (`focused`) is still
    *  the focused one, and the keyboard focus is in the controlled app. The fresh snapshot id. */
-  private async afterOwnTyping(run: Run, target: ControlTarget, text: boolean, streaming: boolean, acted: string,
-    element: unknown, focused: unknown, deadline: number, signal: AbortSignal): Promise<string> {
+  private async afterOwnTyping(run: Run, target: ControlTarget, text: boolean, acted: string, element: unknown,
+    focused: unknown, deadline: number, signal: AbortSignal): Promise<string> {
     while (this.ports.now() < this.ownKeyQuietUntil) {
       if (this.ownKeyQuietUntil > deadline) throw new ControlError('user_typing', 'userTookInput');
       await this.ports.sleep(Math.max(0, this.ownKeyQuietUntil - this.ports.now()), signal);
       throwIfAborted(signal);
     }
-    const fresh = await this.read(run, target, text, false, acted, signal, streaming);
+    const fresh = await this.read(run, target, text, false, acted, signal);
     if (fresh.mode !== 'diff' || fresh.tree !== '') throw new ControlError('stale_snapshot', 'windowStale');
     if (element !== undefined && !fresh.elements.some((e) => e.element_id === element)) {
       throw new ControlError('element_required', 'elementGone');

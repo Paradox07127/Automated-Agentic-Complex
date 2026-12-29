@@ -11,7 +11,7 @@ RUN_STORE_SCHEMA = """
     CREATE TABLE IF NOT EXISTS character_runs (
       run_id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, character_id TEXT NOT NULL,
       generation INTEGER NOT NULL, state TEXT NOT NULL, scope_id TEXT, task_id TEXT,
-      sdk_session_id TEXT, dependencies TEXT NOT NULL DEFAULT '[]', result TEXT,
+      dependencies TEXT NOT NULL DEFAULT '[]', result TEXT,
       started_at REAL NOT NULL, ended_at REAL, delivery_eligible INTEGER NOT NULL DEFAULT 0,
       delivery_revoked INTEGER NOT NULL DEFAULT 0, purpose TEXT, backend TEXT, model TEXT, usage TEXT,
       detail TEXT, redacted_reason TEXT);
@@ -56,7 +56,7 @@ def _run(row):
     for key in ("dependencies", "result", "usage"):
         value[key] = json.loads(value[key]) if value[key] else None
     del value["detail"], value["redacted_reason"]
-    value["state_since"] = value["ended_at"] if value["ended_at"] is not None else value["started_at"]
+    value.pop("sdk_session_id", None)  # a column of older files
     return value
 
 
@@ -82,7 +82,7 @@ class RunStore:
         self._role_projection = None
         self._web_addresses = {}  # run id -> {page as the model reads it: its real address}; only in memory
         self._redacted_runs = {row[0] for row in self.db.execute('SELECT run_id FROM character_runs WHERE delivery_revoked=1')}
-        self._expire_items()
+        self.expire()
 
     def expire(self):
         with self.lock:
@@ -109,16 +109,6 @@ class RunStore:
                 self._drop_web_addresses(expired)
             self.db.commit()
             self.db.truncate_wal()
-
-    def _expire_items(self):
-        try:
-            self.expire()
-        finally:
-            with self.lock:
-                if not self._closed:
-                    self._item_expiry = threading.Timer(3600, self._expire_items)
-                    self._item_expiry.daemon = True
-                    self._item_expiry.start()
 
     def item(self, value):
         with self.lock:
@@ -313,8 +303,7 @@ class RunStore:
             self.db.commit()
             return seq
 
-    def finish(self, run_id, state, *, task_id=None, sdk_session_id=None, dependencies=(), result=None,
-               model=None, usage=None):
+    def finish(self, run_id, state, *, task_id=None, dependencies=(), result=None, model=None, usage=None):
         if state not in TERMINAL | {"waiting_user"}:
             raise ValueError("invalid_run_state")
         with self.lock:
@@ -326,9 +315,9 @@ class RunStore:
                 result = {"guide_actions": json.loads(old[1]), **(result or {})}
             if old[2]:
                 result = {**(result or {}), "own_turns": json.loads(old[2])}
-            self.db.execute("UPDATE character_runs SET state=?,task_id=?,sdk_session_id=?,dependencies=?,"
+            self.db.execute("UPDATE character_runs SET state=?,task_id=?,dependencies=?,"
                             "result=?,ended_at=?,model=COALESCE(?,model),usage=? WHERE run_id=?",
-                            (state, task_id, sdk_session_id, json.dumps(list(dependencies)),
+                            (state, task_id, json.dumps(list(dependencies)),
                              json.dumps(result, ensure_ascii=False), time.time(), model,
                              json.dumps(usage) if usage else None, run_id))
             self.db.commit()
@@ -484,5 +473,4 @@ class RunStore:
                 return
             self._closed = True
             self._role_projection = None
-            self._item_expiry.cancel()
             self.db.close()

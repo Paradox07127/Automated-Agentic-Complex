@@ -416,6 +416,12 @@ class WorkLogL3Test(worklog_case.WorkLogCase):
         self.assertTrue(wait_for(lambda: self.reports() == [("daily", DAY, "交了周报")]))
         self.assertEqual(self.service.reports()[1], [])
 
+    def test_a_report_with_a_longer_headline_than_asked_for_is_kept(self):
+        self.seen(T0, "写周报")
+        self.now = T0 + 24 * HOUR
+        self.write(reply("交了周报" * 40))
+        self.assertEqual(self.reports(), [("daily", DAY, "交了周报" * 40)])
+
     def test_no_week_is_written_with_the_weekly_report_off(self):
         self.now = datetime.datetime(2026, 12, 7, 12).timestamp()
         self.log.put_day("day", "2026-12-04", {"headline": "周五", "body": reply(), "inject": "", "partial": False,

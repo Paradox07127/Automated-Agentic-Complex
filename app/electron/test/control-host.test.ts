@@ -36,7 +36,7 @@ after(() => rmSync(support, { recursive: true, force: true }));
 let serial = 0;
 
 async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boolean; act: boolean; images: boolean }; blacklist?: BlacklistRules;
-  sharedCrop?: (target: ControlTarget) => Promise<string | null>; behind?: () => boolean } = {}) {
+  sharedCrop?: (target: ControlTarget) => Promise<string | null>; } = {}) {
   const endpoint = join(support, `${++serial}.sock`);
   let clock = 1_763_539_200_000;
   const state = { plugins: o.plugins ?? { read: true, act: true, images: true }, blacklist: o.blacklist ?? NO_RULES, panel: false };
@@ -106,7 +106,7 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
       hooks.onSleep(ms);
     },
     newId: () => `id-${++ids}`,
-    log: () => {}, onState: () => {}, sharedCrop: o.sharedCrop, behind: o.behind,
+    log: () => {}, onState: () => {}, sharedCrop: o.sharedCrop,
   });
   host.helper(true);
   await settle(40);
@@ -345,75 +345,27 @@ test('a shared window moved or resized during the read is target_changed: its cr
   } finally { await h.host.stop(); }
 });
 
-test('a held Shift cannot change live Save into Save As, and no key state crosses the control bridge', async () => {
-  const h = await setup({ helper: { 'input.modifiers': ok({ shift: true, control: false, meta: false, alt: false }) } });
+test('a collaboration\'s step excludes another session\'s acts until release, without blocking its new reads', async () => {
+  const h = await setup({ helper: { 'control.input': INPUT } }), other = { session_id: 'second' };
   try {
-    const id = await h.observe({ ...TARGET, streaming: true });
-    const r = await h.ask('desktop_act', { snapshot_id: id, action: 'key', key: 's', modifiers: ['cmd'] });
-    assert.equal(r.error?.code, 'user_paused');
-    assert.equal(JSON.stringify(r).includes('shift'), false);
-    assert.deepEqual(h.sent('control.act'), []);
-  } finally { await h.host.stop(); }
-});
-
-test('a live act goes only to the window in front, but may bring forward the one she works on at another display', async () => {
-  for (const behind of [false, true]) {
-    const h = await setup({ behind: () => behind });
-    try {
-      await h.ask('desktop_act', { snapshot_id: await h.observe({ ...TARGET, streaming: true }), ...PRESS });
-      assert.deepEqual(h.sent('control.act').map(([, params]) => params.streaming), [behind ? undefined : true]);
-    } finally { await h.host.stop(); }
-  }
-});
-
-test('a live writer excludes another session until release, without blocking its new reads', async () => {
-  const h = await setup(), other = { session_id: 'second' };
-  try {
-    const first = await h.observe({ ...TARGET, streaming: true });
-    const sent = await h.ask('desktop_act', { snapshot_id: first, ...PRESS });
-    assert.ok(sent.result?.action_id);
-    const second = await h.observe({ ...TARGET, streaming: true }, other);
+    assert.ok((await h.ask('desktop_input', { step: CLICK })).result);
+    const second = await h.observe(TARGET, other);
     assert.equal((await h.ask('desktop_act', { snapshot_id: second, ...PRESS }, other)).error?.code, 'desktop_busy');
-    assert.equal(h.sent('control.act').length, 1);
+    assert.equal(h.sent('control.act').length, 0);
     await h.ask('desktop_release');
-    const fresh = await h.observe({ ...TARGET, streaming: true }, other);
-    assert.ok((await h.ask('desktop_act', { snapshot_id: fresh, ...PRESS }, other)).result?.action_id);
-    assert.equal(h.sent('control.act').length, 2);
-  } finally { await h.host.stop(); }
-});
-
-test('streaming: an AX timeout during save readback preserves the dispatch but never allows replay', async () => {
-  const h = await setup();
-  try {
-    const id = await h.observe({ ...TARGET, include_text: true, fresh: true, streaming: true });
-    h.helper['control.observe'] = () => {
-      assert.deepEqual(h.inputs, ['sending', 'sent']);
-      return err('ax_timeout');
-    };
-    const save = { snapshot_id: id, action: 'key', key: 's', modifiers: ['cmd'] };
-    const r = await h.ask('desktop_act', save);
-    assert.deepEqual(h.inputs, ['sending', 'sent']);
-    assert.equal(r.result?.readback_pending, true);
-    assert.ok(r.result?.action_id);
-    assert.equal(r.result?.verified, false);
-    assert.equal(r.result?.snapshot_id, undefined);
-    assert.deepEqual(h.sleeps, []);
-    assert.equal((await h.ask('desktop_act', save)).error?.code, 'stale_snapshot');
+    assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe(TARGET, other), ...PRESS }, other)).result?.action_id);
     assert.equal(h.sent('control.act').length, 1);
   } finally { await h.host.stop(); }
 });
 
-test('only a confirmed pre-dispatch nudge permits re-observation, never a drag or fast first movement', async () => {
+test('a pointer move after the look pauses the act, a nudge too', async () => {
   for (const motion of ['nudge', 'continuous', 'drag', undefined]) {
     const h = await setup();
     try {
-      const id = await h.observe({ ...TARGET, streaming: true });
+      const id = await h.observe();
       h.host.event('input.activity', { kind: 'move', motion });
       const attempt = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
-      assert.equal(attempt.error?.code, motion === 'nudge' ? 'pointer_moved' : 'user_paused');
-      if (motion === 'nudge') {
-        assert.equal((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).error?.code, 'stale_snapshot');
-      }
+      assert.equal(attempt.error?.code, 'user_paused');
       assert.equal(h.sent('control.act').length, 0);
     } finally { await h.host.stop(); }
   }
@@ -493,10 +445,10 @@ test('the user goes back to the bar while the target is read again: user_typing,
   } finally { await h.host.stop(); }
 });
 
-test('a click on the bar takes the front from a live act on its way: user_typing, nothing sent', async () => {
+test('a click on the bar takes the front from an act on its way: user_typing, nothing sent', async () => {
   const { h } = await timed();
   try {
-    const id = await h.observe({ ...TARGET, streaming: true });
+    const id = await h.observe();
     h.helper['control.act'] = () => { h.state.panel = true; return err('foreground_required'); };
     const r = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
     assert.deepEqual([r.error?.code, r.error?.dispatched], ['user_typing', false], JSON.stringify(r));
@@ -716,11 +668,11 @@ test('a collaboration request waits 400 ms after the user\'s mouse or keys, and 
     try {
       assert.deepEqual((await h.ask('desktop_watch')).result, {});
       h.host.event('input.activity', { ...data });
-      assert.equal((await h.ask('desktop_observe', { ...TARGET, streaming: true })).error?.code, 'user_paused');
+      assert.equal((await h.ask('desktop_observe', TARGET)).error?.code, 'user_paused');
       const from = h.clock;
       assert.deepEqual((await h.ask('desktop_watch', { aside: true })).result, {});
       assert.equal(h.clock - from, 400, JSON.stringify(data));
-      assert.ok(await h.observe({ ...TARGET, streaming: true }));
+      assert.ok(await h.observe());
     } finally { await h.host.stop(); }
   }
   for (const [seconds, code] of [[3, undefined], [25, 'user_paused']] as const) {
@@ -1200,16 +1152,16 @@ test('an act ends every look of its session and every session\'s look at that wi
 });
 
 test('agentd gone: its writer and sessions end, the input watch stops, and the next agentd\'s session acts', async () => {
-  const h = await setup(), other = { session_id: 'second' };
+  const h = await setup({ helper: { 'control.input': INPUT } }), other = { session_id: 'second' };
   try {
-    assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe({ ...TARGET, streaming: true }), ...PRESS })).result?.action_id);
+    assert.ok((await h.ask('desktop_input', { step: CLICK })).result);
     h.host.agentd(false);
     await settle(40);
     assert.deepEqual(h.sent('input.watch').at(-1)![1], { enabled: false });
     h.host.agentd(true);
-    const r = await h.ask('desktop_act', { snapshot_id: await h.observe({ ...TARGET, streaming: true }, other), ...PRESS }, other);
+    const r = await h.ask('desktop_act', { snapshot_id: await h.observe(TARGET, other), ...PRESS }, other);
     assert.ok(r.result?.action_id, JSON.stringify(r));
-    assert.equal(h.sent('control.act').length, 2);
+    assert.equal(h.sent('control.act').length, 1);
   } finally { await h.host.stop(); }
 });
 

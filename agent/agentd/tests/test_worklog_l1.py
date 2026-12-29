@@ -56,6 +56,13 @@ class WorkLogL1Test(worklog_case.WorkLogCase):
         self.assertIn("请修好 HostLink 断线重连", self.service.client.calls[0]["messages"][0]["content"])
         self.assertEqual([r["state"] for r in self.rows()], ["completed"])
 
+    def test_a_summary_with_a_longer_title_than_asked_for_is_kept(self):
+        self.session()
+        self.service.client = Client([summary(title="修重连" * 40)])
+        self.now = T0 + 30 * MIN
+        self.service.tick(self.now)
+        self.assertEqual([(r["state"], r["body"]["title"]) for r in self.rows()], [("completed", "修重连" * 40)])
+
     def test_a_segment_that_waits_alone_holds_no_other_one(self):
         self.session()
         self.session(session="s2")

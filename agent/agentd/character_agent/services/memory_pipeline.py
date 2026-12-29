@@ -156,7 +156,7 @@ class MemoryPipeline:
                 if row['started_at'] < cutoff or row['source'] not in ('text','voice') or row['state'] not in ('completed','interrupted','cancelled') or not row['user_text']: continue
                 page.append((row, knowledge.sanitize({'source_id':'history:'+str(row['turn_id'] or row['id']), 'user':row['user_text'],
                     'character_id':row['character_id'], 'assistant':row['reply'] if row['state'] != 'cancelled' else '',
-                    'at':row['started_at'], 'verified':False, 'kind':'conversation', 'requires':[], '_history_id':row['id']}, part='memory_source', complete=True)))
+                    'at':row['started_at'], 'verified':False, 'kind':'conversation', 'requires':[], '_history_id':row['id']}, complete=True)))
             ids = [item['source_id'] for _, item in page]
             with s.memory.lock:
                 processed = dict(s.memory.db.execute('SELECT source_id,version FROM agent_memory_processed WHERE source_id IN (' + ','.join('?' for _ in ids) + ')', ids)) if ids else {}
@@ -182,7 +182,7 @@ class MemoryPipeline:
                     except ValueError: continue
                 left_out = {'told_at', 'opened', *(('reply',) if job['run_id'] in job['payload'].get('unsaid', ()) else ())}
                 result.append(knowledge.sanitize({'source_id':'job:'+job['job_id'], 'user':job['payload']['user_request'],
-                    'character_id':job['payload'].get('character_id'), 'content':{key: value for key, value in (job['result'] or {}).items() if key not in left_out}, 'at':job['updated_at'], 'verified':job['state']=='succeeded', 'kind':'role_task', 'requires':[], 'scope_id':scope}, part='memory_source', complete=True))
+                    'character_id':job['payload'].get('character_id'), 'content':{key: value for key, value in (job['result'] or {}).items() if key not in left_out}, 'at':job['updated_at'], 'verified':job['state']=='succeeded', 'kind':'role_task', 'requires':[], 'scope_id':scope}, complete=True))
         return result, held
 
     def sources(self):
@@ -291,7 +291,7 @@ class MemoryPipeline:
         for item in sorted(result, key=lambda item: (item['kind'] == 'summary', item['at'])):
             if item['source_id'] in forgotten: continue
             seen = {k:item.pop(k) for k in ('requires','windows') if k in item}
-            item = knowledge.sanitize({**item, 'character_id':s.character}, part='memory_source', complete=True)
+            item = knowledge.sanitize({**item, 'character_id':s.character}, complete=True)
             length = len(json.dumps(item, ensure_ascii=False))
             if size + length > most: continue
             size += length

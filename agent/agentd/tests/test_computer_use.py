@@ -23,7 +23,7 @@ from test_tool_gateway_desktop import TREE, observed
 from infra.store import open_store
 from sessions.approvals import ApprovalBroker
 from tools.computer_use_mcp import serve
-from tool_gateway.computer_use import ComputerControlConfig, ComputerControlClient, ComputerUseError, SERVER_NAME, wait_user
+from tool_gateway.computer_use import ComputerControlConfig, ComputerControlClient, ComputerUseError, MAX_TEXT, SERVER_NAME, wait_user
 from sessions.own import OwnSession, SessionManager, SessionRun, real_argv
 
 if sys.platform == "win32":
@@ -232,6 +232,12 @@ class ComputerUseTest(unittest.TestCase):
             self.assertEqual(error.exception.code, code)
         self.assertEqual(self.native.requests, [])
 
+    def test_a_text_of_the_length_the_tool_states_reaches_native_in_any_script(self):
+        for text in ("a" * MAX_TEXT, "中" * MAX_TEXT, "😀" * MAX_TEXT):
+            seen = self.client.call("desktop_observe", OBSERVE)["snapshot_id"]
+            self.client.call("desktop_act", {"snapshot_id": seen, "action": "insert_text", "text": text, "consequence": "none"})
+            self.assertEqual(self.native.requests[-1]["params"]["text"], text)
+
     def test_timeout_and_wrong_response_identity_fail_closed(self):
         self.native.reply = lambda r: {"id": "other", "result": {}}
         with self.assertRaises(ComputerUseError) as error:
@@ -245,8 +251,8 @@ class ComputerUseTest(unittest.TestCase):
 
     def test_mcp_stdio_refuses_agentd_own_methods_and_flags(self):
         server = self.native.config.server("own:stdio", "workspace_write")
-        calls = [("desktop_release", {}), ("desktop_observe", {**OBSERVE, "streaming": True}),
-                 ("desktop_observe", {**OBSERVE, "fresh": True, "watch_input": True}), ("desktop_status", {"switches_only": True}),
+        calls = [("desktop_release", {}),
+                 ("desktop_observe", {**OBSERVE, "fresh": True, "watch_input": True}),
                  ("desktop_cancel", {}), ("desktop_status", {})]
         requests = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}},
                     *({"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": name, "arguments": arguments}}
@@ -256,7 +262,7 @@ class ComputerUseTest(unittest.TestCase):
         self.assertEqual(process.returncode, 0, process.stderr)
         replies = [json.loads(line) for line in process.stdout.splitlines()][1:]
         self.assertEqual([json.loads(r["result"]["content"][0]["text"])["error"]["code"] for r in replies[:-1]],
-                         ["invalid_arguments"] * 5)
+                         ["invalid_arguments"] * 3)
         self.assertIs(replies[-1]["result"]["isError"], False)
         self.assertEqual([(r["method"], r["params"]) for r in self.native.requests], [("desktop_status", {})])
 

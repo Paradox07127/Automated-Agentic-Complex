@@ -15,14 +15,12 @@ export const run = (run_id: string, task: boolean, generation: number, state: st
   state,
   scope_id: null,
   task_id: task ? `character-${run_id}` : null,
-  sdk_session_id: null,
   dependencies: [],
   result: null,
   started_at,
   ended_at,
   delivery_eligible: 1,
   delivery_revoked: 0,
-  state_since: ended_at ?? started_at,
 });
 
 /** Runs of role tasks; their times match the task, delivery, error and character-cause fixtures. */

@@ -117,7 +117,6 @@ class GatedMouth(support.ScriptedMouth):
             if chunk is None:
                 break
             yield chunk
-        self.usage = self.script.usage
 
 
 FOREGROUND = "把这周的资料整理成一份报告"

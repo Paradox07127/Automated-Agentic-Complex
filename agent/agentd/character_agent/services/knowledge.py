@@ -51,10 +51,6 @@ def _json(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
 
-def _digest(value):
-    return hashlib.sha256(_json(value).encode()).hexdigest()
-
-
 def _local(at):
     return time.strftime("%Y-%m-%d %H:%M", time.localtime(at))
 
@@ -64,14 +60,6 @@ def _content(term):
         return len(term) >= MIN_WORD_CHARS and term not in _LATIN_STOP
     return len(term) == 2 and not _CJK_FUNCTION_CHARS & set(term) and term not in _CJK_STOP_BIGRAMS \
         and not _HIRAGANA.fullmatch(term)
-
-
-def _relevant(query, text):
-    return any(_content(term) for term in set(terms(query)) & set(terms(text)))
-
-
-def _related(words, row):
-    return len(words & set(terms(f"{row['text']} {row['shown'].get('window', '')}"))) / max(1, len(words))
 
 
 def _definitions():
@@ -119,7 +107,6 @@ class KnowledgeService(ToolSource):
         self.observations = observations
         self.worklog = worklog
         self.lore = None
-        self.observation_images = set()
         self._dependencies, self._overflow, self.saw = {}, False, False
         self._pictured = []
         self._known = set()  # the ids of the facts in the instructions
@@ -141,23 +128,22 @@ class KnowledgeService(ToolSource):
             return self.permitted(source, row) is True
         return source not in DERIVED
 
-    def sanitize(self, value, part="knowledge", depth=0, *, complete=False):
+    def sanitize(self, value, depth=0, *, keep_work_id=False, complete=False):
         if isinstance(value,dict) and value.get('source')=='observations': complete=True
         if depth > 12 and not complete:
             return "[nested content omitted]"
         if isinstance(value, str):
             return self.egress.observed(value)
         if isinstance(value, list):
-            return [self.sanitize(item,part,depth+1,complete=complete) for item in (value if complete else value[:100])]
+            return [self.sanitize(item,depth+1,keep_work_id=keep_work_id,complete=complete) for item in (value if complete else value[:100])]
         if isinstance(value, dict):
             identifiers={'id','source_id','observation_id','previous_id','version','revision','hash','source_sha256','image_sha256','content_hash'}
             def clean(key,item):
-                if part == 'orchestration' and isinstance(item, str):
-                    if key == 'work_id' and re.fullmatch(r'(?:character-)?[a-f0-9-]{12,36}', item): return item
+                if keep_work_id and key == 'work_id' and isinstance(item, str) and re.fullmatch(r'(?:character-)?[a-f0-9-]{12,36}', item): return item
                 if key in identifiers and isinstance(item,str) and re.fullmatch(r'(?:[a-z_]+:)?(?:(?:obs|analysis|semantic|seg)-)?(?:[a-f0-9]{32}|[a-f0-9]{64}|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})',item): return item
-                return self.sanitize(item,part,depth+1,complete=complete)
+                return self.sanitize(item,depth+1,keep_work_id=keep_work_id,complete=complete)
             items=list(value.items())
-            return {self.sanitize(str(key),part,depth+1,complete=complete):clean(key,item)
+            return {self.sanitize(str(key),depth+1,complete=complete):clean(key,item)
                     for key,item in (items if complete else items[:100])}
         return value if value is None or isinstance(value, (bool, int, float)) else str(type(value).__name__)
 
@@ -426,12 +412,10 @@ class KnowledgeService(ToolSource):
             source_id=args.get('observation_id')
             if source_id and not self._use_observation(source_id): return tool_error('source_unavailable')
             if name=='observation_image':
-                result=self.observations.image(source_id)
-                if 'content' in result: self.observation_images.add(source_id)
-                return result
+                return self.observations.image(source_id)
             result=self.observations.changes(**args)
             if result.get('previous_available') and not self._use_observation(result['previous_id']): return tool_error('source_changed')
-            return self.sanitize(result,part='observations')
+            return self.sanitize(result)
         if name == "lore_read":
             entries = self.lore.entries if self.lore is not None else []
             entry = next((e for e in entries if e["keys"][0] == args["topic"]), None)
@@ -454,7 +438,8 @@ class KnowledgeService(ToolSource):
                 item["next_offset"] = offset + len(item["text"])
             return item
         query, sources = args.get("query", ""), list(dict.fromkeys(args.get("sources", REMEMBERED)))
-        return self._page([row for _, row in self._scored(query, sources)], args, _digest([query, sources]))
+        return self._page([row for _, row in self._scored(query, sources)], args,
+                          hashlib.sha256(_json([query, sources]).encode()).hexdigest())
 
     def known(self):
         """The part of the instructions that lists what she knows about the user, the newest first; "" for nothing."""
@@ -492,7 +477,7 @@ class KnowledgeService(ToolSource):
                     remembered.update(((source, row["id"]), row) for row in self._raw_rows(source, asked))
                 continue
             for row in self._raw_rows(source, query):
-                score = _related(words, row)
+                score = len(words & set(terms(f"{row['text']} {row['shown'].get('window', '')}"))) / max(1, len(words))
                 if source == "memory" and row["id"] in bm25:
                     score += bm25[row["id"]] / (1.0 + bm25[row["id"]])
                 if query.strip() and score == 0 and source not in CURRENT:
@@ -512,7 +497,8 @@ class KnowledgeService(ToolSource):
         words = RECALL.sub(" ", query)
         asked = words != query
         if meaning.encoder() is None:
-            rows = [row for _, row in self._scored(words, ["episodes"]) if _relevant(words, row["text"])] if asked else []
+            rows = [row for _, row in self._scored(words, ["episodes"])
+                    if any(_content(term) for term in set(terms(words)) & set(terms(row["text"])))] if asked else []
         else:
             rows = [row for score, row in self._scored(words, ["episodes"])[:1]
                     if (score >= ASKED_SCORE if asked else meaning.closeness(words, [row["text"]])[0] >= RECALLED_CLOSE)]

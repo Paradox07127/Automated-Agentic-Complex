@@ -44,7 +44,8 @@ class JobRunner:
             started = self.controller.jobs.store.clock()
             if memory.setting('results_told_from') is None:  # an earlier version kept no mark of what it had told
                 memory.set_setting('results_told_from', repr(started))
-            self._recover_jobs()
+            for job in self.controller.jobs.store.list(states=('running',), limit=None):
+                self._recover_job(job)
             memory.set_setting('personal_agent_started_at', repr(started))
         else:
             store = JobStore(memory)
@@ -89,10 +90,6 @@ class JobRunner:
                          expected_run_id=job['run_id'])
         else:
             store.settle(job['job_id'], 'interrupted', {'reason': reason}, expected_run_id=job['run_id'])
-
-    def _recover_jobs(self):
-        for job in self.controller.jobs.store.list(states=('running',), limit=None):
-            self._recover_job(job)
 
     def start(self):
         """agentd is up: what waited when it ended goes on."""

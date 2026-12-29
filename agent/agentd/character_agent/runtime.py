@@ -707,8 +707,7 @@ class _Run:
             kept.ended(self.run_id, self.knowledge, self.late_failure)
             if kept.window is not None and self.window is not None and kept.window < self.window:
                 kept.key = None  # Pi sums a conversation up in time only when it knows the real window
-            self.store.finish(self.run_id, "completed", task_id=self.task_id, sdk_session_id=ended.get("session_id"),
-                              model=self.model, usage=usage, dependencies=dependencies, result=result)
+            self.store.finish(self.run_id, "completed", task_id=self.task_id, model=self.model, usage=usage, dependencies=dependencies, result=result)
         self.save_checkpoint()
         reasoning = usage.get("reasoning_output_tokens")
         self.emit("completed", task_id=self.task_id, outcome=outcome,
@@ -1092,5 +1091,5 @@ class PersonalAgentRuntime:
                     spent.close()
                 self._serial.release()
                 if (answer := getattr(cancel, 'answer', None)) is not None:
-                    answer.ended(reply, bool(memory is not None and memory.changed))
+                    answer.ended(reply)
         return reply

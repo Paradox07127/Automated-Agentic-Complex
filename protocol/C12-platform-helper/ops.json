@@ -943,8 +943,7 @@
           "lifetime_ms": {"type": "integer", "minimum": 1},
           "include_text": {"type": "boolean"},
           "include_image": {"type": "boolean"},
-          "previous": {"type": "string", "minLength": 1},
-          "selection_range": {"type": "boolean"}
+          "previous": {"type": "string", "minLength": 1}
         },
         "required": ["pid", "window_id", "lifetime_ms"]
       },
@@ -974,10 +973,6 @@
           "selected_text": {"type": ["string", "null"]},
           "pointer": {"type": ["string", "null"]},
           "image": {"$ref": "#/types/image"},
-          "selection_start": {"type": "integer", "minimum": 0},
-          "selection_length": {"type": "integer", "minimum": 0},
-          "ax_startup_ms": {"type": "number"},
-          "ax_tree_ms": {"type": "number"},
           "image_sensitive": {"type": "boolean"}
         },
         "required": ["snapshot_id", "target", "tree", "mode", "lines", "truncated", "elements", "focused", "selected_text", "pointer"]
@@ -1015,13 +1010,12 @@
           "to_y": {"type": "number"},
           "key": {"$ref": "#/types/control_key"},
           "modifiers": {"$ref": "#/types/control_modifiers"},
-          "streaming": {"type": "boolean"},
           "start": {"type": "integer", "minimum": 0},
           "length": {"type": "integer", "minimum": 0}
         },
         "required": ["snapshot_id", "action"]
       },
-      "limits": {"text_bytes": 4096, "drag_ms": 200, "drag_steps": 8},
+      "limits": {"text_bytes": 16000, "drag_ms": 200, "drag_steps": 8},
       "result": {
         "type": "object",
         "properties": {"effect": {"type": "string", "enum": ["confirmed", "unverifiable"]}},

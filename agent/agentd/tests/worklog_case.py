@@ -99,7 +99,7 @@ class WorkLogCase(unittest.TestCase):
             controller.semantic.answers += 1
             return answer
         controller = NS(semantic=NS(run=run, answers=0, reply=lambda: "zh-Hans", chars=lambda most: min(most, self.fits), away=lambda: self.away, failed=lambda purpose, item: item in self.tried), server=self.server, observations=None,
-                        knowledge=lambda: NS(sanitize=lambda value, part="knowledge", observed=None: value),
+                        knowledge=lambda: NS(sanitize=lambda value: value),
                         store=NS(get=self.runs.get), retention=lambda: None, _permitted=lambda source, row=None: True)
         self.service = WorkLogService(controller, clock=lambda: self.now)
         self.service.client, self.service.deep = Client([]), None

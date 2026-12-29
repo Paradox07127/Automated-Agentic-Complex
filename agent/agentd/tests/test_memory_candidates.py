@@ -45,7 +45,7 @@ class DailyPassTests(unittest.TestCase):
             return {'run_id': f'day-run-{len(self.calls)}', 'value': self.reply,
                     'evidence': []}
         controller = SimpleNamespace(server=self.server, semantic=SimpleNamespace(run=run, chars=lambda most: most), _permitted=lambda source, row=None: True,
-                                     knowledge=lambda **_: SimpleNamespace(sanitize=lambda item, part, complete: item), jobs=None, observations=None,
+                                     knowledge=lambda **_: SimpleNamespace(sanitize=lambda item, complete: item), jobs=None, observations=None,
                                      store=SimpleNamespace(keep_detail=Mock()))
         self.pipeline = MemoryPipeline(controller, clock=lambda: self.now)
         self.day = datetime.datetime(2026, 12, 16, 10, 0).timestamp()

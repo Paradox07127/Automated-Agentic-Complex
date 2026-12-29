@@ -189,7 +189,7 @@ class SemanticService:
         with self.scheduler.condition: self.scheduler.condition.notify_all()
         for session in sessions: session.interrupt()
 
-    def run(self, purpose, instructions, evidence, *, schema=None, valid=lambda: True, image=None, validate_output=None, knowledge_service=None, character_id=None, asked=False, item=None):
+    def run(self, purpose, instructions, evidence, *, schema=None, valid=lambda: True, image=None, validate_output=None, character_id=None, asked=False, item=None):
         """asked: the user waits for it, so it does not wait for an engine that was away. item: which piece of the purpose's work this is.
         image: bytes the work is about, sent with the prompt; an engine that takes no pictures gets a tool that returns it."""
         c, s = self.controller, self.controller.server
@@ -233,7 +233,7 @@ class SemanticService:
             current = lambda: queued_current() \
                 and s.character == selected_character and s.consent.snapshot()[1] == consent
             if not current(): raise ValueError('semantic_cancelled')
-            knowledge = knowledge_service or c.knowledge(character_id=cid)
+            knowledge = c.knowledge(character_id=cid)
             card, _ = bound(s.characters.load_card(cid), effective(s, cid))
             reply = c.reply_language.current(config['reply_language'])
             title = s.memory.title()
@@ -254,7 +254,7 @@ class SemanticService:
             if reply:
                 system += (f'\nWrite the free-text values in {language.SUPPORTED[reply]}; keep JSON keys, enum values, ids, '
                            'names and verbatim quotes as they are.')
-            context = knowledge.sanitize({'evidence': evidence},part='semantic_context',complete=True)
+            context = knowledge.sanitize({'evidence': evidence},complete=True)
             tools = [DEFINITIONS[name] for name in row.tools]
             images = [] if image is None else [picture(image)]
             c.store.begin(ident, c.store.conversation_id, cid, 0, purpose=purpose, backend=config['backend'],

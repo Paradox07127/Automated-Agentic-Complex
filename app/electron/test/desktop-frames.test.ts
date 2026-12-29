@@ -345,7 +345,7 @@ test('a window that may not be shared is reported once and the share goes on wit
 });
 
 test('the display the model chose becomes the large view at once with its topmost window as the target, until it is let go', async () => {
-  const { hub, h, share } = fixture();
+  const { h, share } = fixture();
   const mail = { ...foreground, pid: 13, window_id: 52, app_id: 'mail', app_name: 'Mail', bounds: { x: -1200, y: 200, width: 600, height: 400 } };
   h.windows = [{ ...menuBar, bounds: left }, foreground, mail];
   let chosen: typeof left | null = null;
@@ -354,9 +354,7 @@ test('the display the model chose becomes the large view at once with its topmos
     events.push([frame.screens, frame.target?.windowId, frame.chosen]);
     if (events.length === 1) chosen = left;
     else if (events.length === 2) {
-      assert.equal(hub.behind({ pid: 13, windowId: 52 }), true);
       h.front = { front: { windowId: 52, pid: 13, bundleId: 'mail' } } as AttentionSample;
-      assert.equal(hub.behind({ pid: 13, windowId: 52 }), false);
       h.frame++;
     } else if (events.length === 3) chosen = null;
     else done.resolve();
@@ -429,23 +427,18 @@ test('sharing that begins with the bar in front sends no picture before the wind
   } finally { stop(); }
 });
 
-test('with a window of hers in front the target is the window worked on, else the topmost one behind, and may be brought forward', { timeout: 5000 }, async t => {
+test('with a window of hers in front the target is the window worked on, else the topmost one behind', { timeout: 5000 }, async t => {
   const main = { ...foreground, pid: process.pid, window_id: 8, app_id: 'local.agenticcomplex.companion', app_name: 'Agentic Complex' };
   const other = { ...foreground, pid: 14, window_id: 60, app_id: 'notes', app_name: 'Notes' };
   for (const only of [false, true]) {
-    const { hub, h, share } = fixture();
-    const editor = h.front, own = { front: { windowId: 8, pid: process.pid, bundleId: main.app_id } } as AttentionSample;
+    const { h, share } = fixture();
+    const own = { front: { windowId: 8, pid: process.pid, bundleId: main.app_id } } as AttentionSample;
     h.windows = [menuBar, main, foreground, other];
     h.front = own;
     const targets: unknown[] = [], done = Promise.withResolvers<void>();
     const stop = share(async frame => {
       targets.push(frame.target?.windowId);
       if (targets.length === 1) {
-        assert.equal(hub.behind({ pid: 10, windowId: 42 }), true);
-        assert.equal(hub.behind({ pid: 14, windowId: 60 }), false);
-        h.front = editor;
-        assert.equal(hub.behind({ pid: 10, windowId: 42 }), false);
-        h.front = own;
         h.windows = [menuBar, main, other, foreground];
         h.frame++;
       } else done.resolve();

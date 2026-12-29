@@ -203,7 +203,7 @@ def dev_character(character=None):
     """Mouth's lore= for character in the development library (None: its default character)."""
     from brain.characters import Repository
     repository = Repository()
-    character = repository.default() if character is None else character
+    character = repository.startup() if character is None else character
     return dict(lore=repository.lore_file(character))
 
 
@@ -587,8 +587,8 @@ class MouthReply:
     on its reply (dispatch_allowed) reaches the mouth. Its stream gets the context prepare assembled."""
     final_item_id, guide_actions = None, ()
 
-    def __init__(self, mouth, material):
-        self.__dict__.update(_mouth=mouth, _material=material)
+    def __init__(self, mouth, text, material):
+        self.__dict__.update(_mouth=mouth, _text=text, _material=material)
 
     def __getattr__(self, name):
         return getattr(self._mouth, name)
@@ -596,8 +596,8 @@ class MouthReply:
     def __setattr__(self, name, value):
         setattr(self._mouth, name, value)
 
-    def stream(self, text, _context):
-        return self._mouth.stream(text, self._material)
+    def stream(self):
+        return self._mouth.stream(self._text, self._material)
 
 
 class KernelLines:
@@ -685,7 +685,7 @@ class KernelLines:
             context += self.server.looked(wait, lambda: False, lambda: not cancel.is_set(), cancel.look_deadline)[1]
         self.server.mouth.window = [turn for _, turn in self.server.window()]
         cancel.kinds = {kind for kind, _ in used}
-        return MouthReply(self.server.mouth, cancel.material or context)
+        return MouthReply(self.server.mouth, text, cancel.material or context)
 
     def delivered(self, line_id):
         pass
@@ -702,10 +702,9 @@ class KernelLines:
 
 
 class Script:
-    """What a ScriptedMouth streams: chunks, delay seconds before each, then stop_reason and usage. calls: per
+    """What a ScriptedMouth streams: chunks, delay seconds before each, then stop_reason. calls: per
     stream, (text, context, the window it was sent). hold: an Event the chunks after the first wait for while the
     line is not cut, or None."""
-    usage = SimpleNamespace(input_tokens=50, output_tokens=20)
     hold = None
 
     def __init__(self, chunks=(), delay=0.0, stop_reason="end_turn"):
@@ -720,11 +719,9 @@ class Script:
 class ScriptedMouth(Mouth):
     """A Mouth (lore) whose stream plays a Script; window: the turns the line was prepared with.
     memory: a memory.Memory whose shared facts the line is given."""
-    model = "scripted-model"
-
     def __init__(self, script, memory=None, character=None, **options):
         super().__init__(**{**dev_character(character), **options})
-        self.script, self.dispatch_allowed, self.usage = script, lambda: True, None
+        self.script, self.dispatch_allowed = script, lambda: True
         self.memory = memory
 
     @property
@@ -745,7 +742,6 @@ class ScriptedMouth(Mouth):
             yield chunk
         if self.script.stop_reason != "end_turn":
             raise RuntimeError(f"stop_reason={self.script.stop_reason}")
-        self.usage = self.script.usage
 
 
 def speech_relay(*args, voice=("voice", "zh", None), **kwargs):

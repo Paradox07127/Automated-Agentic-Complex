@@ -57,16 +57,6 @@ def release_session(config, session_id, reason):
     threading.Thread(target=revoke_session, args=(config, session_id, reason, 2), daemon=True).start()
 
 
-def status(config, session_id, *, switches_only=False):
-    params = {"switches_only": True} if switches_only else {}
-    return ComputerControlClient(config, session_id, timeout=3).call("desktop_status", params)
-
-
-def recent_input(now):
-    """None when no beat came lately."""
-    return None if now["presence"] == "unknown" else now["input_active"]
-
-
 def card(step, words, past, numbers, language, app):
     """(title, lines) of the card for a step, an Action. words, past, numbers: as live.desktop.evidence takes them; numbers grows by the masks
     shown. What the screen says stands in quotes, and no word is the model's but the key, the consequence and the text it types."""
