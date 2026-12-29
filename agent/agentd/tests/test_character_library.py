@@ -19,7 +19,7 @@ from support import pack
 PROTOCOL = Path(__file__).resolve().parents[3] / "protocol/character-library/fixtures"
 
 
-def fixture(root, cid="fixture", voice=False, weapon=False, portrait=False, scene=None):
+def fixture(root, cid="fixture", voice=False, weapon=False):
     """The source tree of a package; pack makes it a package file."""
     root.mkdir(parents=True)
     def blob(path, value):
@@ -35,7 +35,6 @@ def fixture(root, cid="fixture", voice=False, weapon=False, portrait=False, scen
         "name": cid, "fields": [{"key": "faction", "label": "阵营", "value": None,
                                    "source": "fixture-table/row"}]})
     head = blob("ui/head.png", {"fixture": "image bytes are opaque to the library"})
-    art = blob("ui/portrait.png", {"fixture": "portrait bytes are opaque to the library"}) if portrait else None
     source = blob("source/manifest.json", {"schema": "endfield-native-character-manifest-v1", "draws": []})
     graph = blob("graph/frame-graph.json", {"schema": "metal-frame-graph-v1"})
     appearances = [{"id": "default"}] + ([{"id": "armed"}] if weapon else [])
@@ -48,18 +47,14 @@ def fixture(root, cid="fixture", voice=False, weapon=False, portrait=False, scen
     archive = blob("actor/manifest.json", {"schema": "metal-actor-source-export-v1", "clips": [{"name": "idle"}]})
     library = blob("programs/manifest.json", {"schema": "metal-program-library-v1", "programs": []})
     lighting = blob("lighting/lighting.json", {"schema": "metal-product-lighting/v1"})
-    shared_scene = {} if scene is None else {"scene": {"objects": blob("scene/objects.json", scene)}}
     native = blob("bundle.json", dict(format=package_format.VERSION, default_clip="idle", presentation=pack, actor_archive=archive,
-        source=source, library=library, graph=graph, lighting=lighting, **shared_scene))
+        source=source, library=library, graph=graph, lighting=lighting))
     doc = dict(schema="endfield-character-definition", schema_version=1, game="arknights_endfield",
         id=cid, version="1.0.0", source_identity=dict(character_id="chr_9999_" + cid, snapshot="fixture-v1"),
         display=dict(name={"zh-Hans": cid}), aliases=[], components=dict(
             render=dict(native_bundle=native), persona=dict(card=card, lore=lore), game_data=game, ui=dict(head=head)),
         capabilities=["render.default", "motion.idle", "motion.preview", "persona.dialogue", "game_data.basic", "ui.assets"])
     if voice: doc["components"]["voice"] = dict(character=cid, language="zh")
-    if portrait:
-        doc['components']['ui']['portrait'] = art
-        doc['capabilities'].append('ui.portrait')
     if weapon:
         doc['components']['render']['weapon_visibility'] = dict(shown_appearance='armed', hidden_appearance='default', meshes=['weapon'])
         doc['capabilities'].append('render.weapon_toggle')

@@ -43,9 +43,7 @@ for raw in sys.stdin:
  elif m['type']=='query':
   queries+=1
   rid=m['run_id']
-  if m['prompt']=='wait':
-   pending=rid
-  elif m['prompt']=='steer':
+  if m['prompt']=='steer':
    pending=rid
    send(dict(type='text_delta',run_id=rid,text='Working'))
   elif m['prompt']=='tool':
@@ -82,12 +80,6 @@ for raw in sys.stdin:
    send(dict(type='text_delta',run_id=pending,text=json.dumps(m)))
    send(dict(type='result',run_id=pending,success=True,subtype='success',session_id='session'))
    pending=None
- elif m['type']=='interrupt':
-  # Like the real runners: an interrupt for a run it does not have stops nothing.
-  if pending!=m['run_id']:
-   continue
-  send(dict(type='result',run_id=m['run_id'],success=False,subtype='cancelled',session_id='session'))
-  pending=None
  elif m['type']=='close':
   break
 '''

@@ -75,11 +75,9 @@ class IntegrationRoutesTest(unittest.TestCase):
         (animation / "actions.json").write_text(json.dumps({"actions": actions}), encoding="utf-8")
         (animation / "clip-catalog.json").write_text(json.dumps({"clips": [{"name": "a", "length": 2.0}]}),
                                                      encoding="utf-8")
-        offered = []
         self.server.motion = Performer(MotionSettings(self.dir, MemorySecrets()), self.server.registry.publish_event,
                                        lambda: package, self.dir / "cache",
-                                       offer=lambda spec: (offered.append(spec), (True, None))[1])
-        return offered
+                                       offer=lambda spec: (True, None))
 
     def test_what_a_program_has_her_say_is_spoken_while_the_user_types(self):
         self.server.gate.user = lambda: support.user(typing=True)
@@ -455,7 +453,7 @@ class IntegrationRoutesTest(unittest.TestCase):
     def test_a_memory_made_from_the_screen_is_found_only_while_the_screen_may_be_read(self):
         for text, source, evidence in (("用户在看季度预算", "inferred_hypothesis", ["requires:window_text"]),
                                        ("用户在聊季度预算", "inferred_hypothesis", []),
-                                       ("用户在改季度预算", "observed_context", []),  # as an earlier version kept what it saw
+                                       ("用户在改季度预算", "observed_context", []),
                                        ("用户要交季度预算", "asserted_by_user", ["requires:window_text"])):
             self.server.memory.add(text, source, evidence=evidence)
         found = lambda: {f["text"] for f in self.call("GET", "/integration/memory?q=" + quote("季度预算"))[1]["facts"]}  # noqa: E731

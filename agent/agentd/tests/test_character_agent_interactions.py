@@ -150,14 +150,6 @@ class PermissionCase(InteractionCase):
         agreed = evidence['user_words'][-1].startswith('agreed: ') and self.goes_on(evidence)
         return {'value': {part: self.stated or agreed if part == 'stated' else self.effect(evidence) for part in schema['properties']}}
 
-    def unasked(self):
-        """Refuses the card that opens next, so that a request which needs none returns."""
-        threading.Thread(target=self.refuse_next, daemon=True).start()
-
-    def refuse_next(self):
-        card = self.asked.get()
-        self.broker.decide(card.request_id, card.generation, 'deny')
-
     def begin(self, run_id, scope_id=None):
         self.store.begin(run_id, 'c' * 32, 'aster', 1, scope_id)
 

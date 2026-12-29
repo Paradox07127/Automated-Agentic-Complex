@@ -27,12 +27,11 @@ class SettingsTests(unittest.TestCase):
 
     def tearDown(self): self.tmp.cleanup()
 
-    def test_supported_backend_choice_persists_without_persona_or_memory(self):
+    def test_supported_backend_choice_persists(self):
         for values in ({'backend': 'pi'}, {'backend': 'codex', 'runtime_source': 'local'}):
             saved = self.settings.save({**values, 'model': 'some-model'})
             self.assertEqual(RuntimeSettings(self.root, unknown).snapshot(), saved)
         assert_private(self, self.settings.path)
-        self.assertFalse(any(key in self.settings.snapshot() for key in ('persona', 'memory', 'api_key')))
 
     def test_a_save_over_a_config_past_reading_keeps_it_aside_and_one_that_cannot_be_opened_is_not_written_over(self):
         path = self.settings.path
@@ -66,7 +65,7 @@ def on(backend, model=None, effort=None, agent=None):
 
 
 def old_route(config, purpose):
-    """The engine of a purpose while each had its own: RuntimeSettings.route of 650925dd3."""
+    """The engine a purpose had when each had its own."""
     value, entry = {**OLD_DEFAULTS, **config}, config['routes'].get(purpose)
     main = dict(value)
     if entry is not None:

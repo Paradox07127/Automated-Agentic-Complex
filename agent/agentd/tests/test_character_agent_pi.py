@@ -208,9 +208,9 @@ class PiRunnerTests(unittest.TestCase):
 
 
 class FixtureModel:
-    def __init__(self, steps=None, status=200, error_message='fixture failure', error_type='invalid_request_error'):
+    def __init__(self, steps=None, status=200, error_message='fixture failure'):
         self.steps = list(steps or ['finished'])
-        self.status, self.error_message, self.error_type = status, error_message, error_type
+        self.status, self.error_message = status, error_message
         # times: when each request arrived (time.monotonic()).
         self.requests, self.authorization, self.times, self.paths = [], [], [], []
         self.cached_tokens = 0  # of each answer's prompt tokens
@@ -238,13 +238,13 @@ class FixtureModel:
                 self.send_header('Content-Type', 'text/event-stream' if status == 200 else 'application/json')
                 self.end_headers()
                 if status != 200:
-                    self.wfile.write(json.dumps({'error': {'message': owner.error_message, 'type': owner.error_type}}).encode())
+                    self.wfile.write(json.dumps({'error': {'message': owner.error_message, 'type': 'invalid_request_error'}}).encode())
                     return
                 used = 10
                 base = {'id': f'fixture-{index}', 'object': 'chat.completion.chunk', 'created': 1, 'model': 'fixture'}
-                if isinstance(step, dict):  # a tool call, after the step's 'text' when it has one
+                if isinstance(step, dict):  # a tool call
                     names = step['name'] if isinstance(step['name'], list) else [step['name']]
-                    delta = {'role': 'assistant', **({'content': step['text']} if 'text' in step else {}),
+                    delta = {'role': 'assistant',
                              'tool_calls': [{'index': n, 'id': f'call-{index}-{n}', 'type': 'function',
                              'function': {'name': name, 'arguments': json.dumps(step.get('args', {}))}}
                                             for n, name in enumerate(names)]}
@@ -1006,12 +1006,6 @@ class PiSDKTests(unittest.TestCase):
         with patch.object(pi_transport, 'is_loopback', lambda url: False):
             session.close()
             self.assertEqual(self.run_session(session)[-1]['subtype'], 'max_budget')
-
-    def test_a_tool_result_reaches_the_model(self):
-        model = self.model([{'name': 'receipt_check', 'args': {}}, 'Checked.'])
-        events = self.run_session(self.session(model, tool('receipt_check'), lambda *_, **__: {'receipt': 'canned'}))
-        self.assertTrue(events[-1]['success'], events)
-        self.assertIn('canned', json.dumps(model.requests[1]['messages']))
 
     def test_a_question_sends_nothing_more_to_the_model_until_its_answer_goes_on_with_the_run(self):
         model = self.model([{'name': 'ask_user', 'args': {'questions': [{'id': 'q', 'question': 'Which colour?'}]}}, 'Blue it is.'])

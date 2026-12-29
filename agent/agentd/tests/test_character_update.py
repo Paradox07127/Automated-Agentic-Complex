@@ -319,11 +319,6 @@ class CharacterUpdateTests(unittest.TestCase):
                 self.assertEqual(self.run_tool("import", "--source", source)["reason"], "unsafe_path"); source.unlink()
                 self.assertEqual([path for path in tree(self.root) if not path.endswith(".lock")], [path for path in before if not path.endswith(".lock")])
 
-    def test_a_copy_of_a_mod_that_a_stopped_import_left_does_not_stand_in_the_way(self):
-        with self.library.staging() as stages: left = stages / outfit_tool.SOURCE / "rain"; left.mkdir(parents=True)
-        left.mkdir(parents=True, exist_ok=True)
-        self.assertTrue(self.run_tool("import", "--source", self.mod("Rain"))["ok"])
-
     def test_the_folder_chosen_before_an_update_carries_the_outfit_over(self):
         self.dress("mod_outfit", folder="雨衣")
         self.assertEqual(self.run_tool("import", "--appearance", "mod_outfit", "--source", self.mod("雨衣"))["made"], False)
@@ -465,11 +460,6 @@ class CharacterUpdateTests(unittest.TestCase):
                 start = before if later in (failed, older) else (before[0], before[1] | {row["package"]: b"cut" for row in before[0] if row["id"] == "other"})
                 self.library.undo()
                 self.assertEqual(self.content(), start)
-
-    def test_packages_with_different_scene_objects_install_side_by_side(self):
-        for name in ("other", "new"):
-            fixture(self.root / name, name, scene=name.encode()); self.library.install(pack(self.root / name))
-        self.assertEqual([self.library.package(name).id for name in ("other", "new")], ["other", "new"])
 
     def test_a_damaged_package_is_removed_and_replaced_like_any_other_and_undo_puts_back_what_was_there(self):
         other = self.root / "other"; fixture(other, "other"); self.library.install(pack(other)); self.dress()

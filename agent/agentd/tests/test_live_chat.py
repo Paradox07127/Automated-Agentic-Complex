@@ -85,17 +85,11 @@ class Conversation(unittest.TestCase):
         self.engine, self.got = Engine(*answers), []
         made = Stream(Config("You help.", chat=chat.ChatModel(self.engine, "claude", "sonnet")), "sonnet")
         self.addCleanup(made.close)
-        threading.Thread(target=lambda: self.got.extend(iter_into(made, self.got)), daemon=True).start()
+        threading.Thread(target=lambda: self.got.extend(made.events()), daemon=True).start()
         return made
 
     def ended(self, serial):
         return until(lambda: next((e for e in self.got if isinstance(e, ReplyEnd) and e.serial == serial), None))
-
-
-def iter_into(made, got):
-    for event in made.events():
-        got.append(event)
-    return ()
 
 
 class AccountTest(Conversation):

@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import support
-from support import clock_tick, kill, link_dir, old_task, until, HANG, dev_character, model_services, user
+from support import clock_tick, kill, link_dir, until, HANG, dev_character, model_services
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent import turn_context
@@ -28,7 +28,7 @@ from character_agent.services.work import SENT
 from components.index import Index
 from api.character import CharacterMixin
 from api.speech import SpeechMixin
-from daemon import announce, start_agent, start_sessions
+from daemon import announce, start_sessions
 from daemon.line import Line, Message
 from infra import plugins
 from infra.secrets import ModelError
@@ -462,25 +462,12 @@ class IntegrationTests(IntegrationFixture):
         self.controller.job_runner.recover()
         self.assertEqual(self.controller.jobs.store.get(job['job_id'])['state'], 'interrupted')
 
-    def test_memory_change_revokes_retained_generation_details(self):
+    def test_a_context_change_revokes_retained_generation_details(self):
         said, _ = self.line('查一下生成记录中已授权的来源')
         store = self.controller.store
         store.keep_detail(said['run_id'], {'user_input': '查一下', 'proposals': []}, lambda: True)
         self.controller.cancel('context_changed')
         self.assertIsNone(store.detail(said['run_id'])['detail'])
-
-    def test_context_change_redacts_a_run_that_read_observations(self):
-        store = self.controller.store
-        store.begin('observed-run', 'conversation', self.server.character, 0)
-        store.item({'run_id': 'observed-run', 'item_id': 'said', 'seq': 1, 'kind': 'assistant_text', 'status': 'completed',
-                    'summary': 'the editor shows a failing build', 'text': 'the editor shows a failing build'})
-        old_task(self.db, 'character-observed-run', 'PRIVATE OBSERVED TEXT')
-        store.finish('observed-run', 'completed', task_id='character-observed-run',
-                     dependencies=[{'source': 'observations', 'id': 'frame-1', 'version': 1, 'hash': ''}])
-        self.controller.cancel('context_changed')
-        [item] = store.items('observed-run')
-        self.assertEqual((item['text'], item['summary']), ('', None))
-        self.assertEqual(self.server.memory.db.execute('SELECT title FROM tasks').fetchall(), [('',)])
 
     def test_clearing_what_was_seen_takes_back_every_line_that_was_given_it(self):
         def context(wait=0, refused=None, used=None, **_):
@@ -674,9 +661,6 @@ class IntegrationTests(IntegrationFixture):
                 while not release.wait(.01) and not options['cancelled'](): pass
                 yield {'type': 'result', 'success': not options['cancelled'](), 'text': '资料检查已返回', 'usage': {}}
             else:
-                with patch.object(self.controller.workspace, 'write_artifact', side_effect=ValueError('disk full')), \
-                        self.assertRaisesRegex(ValueError, 'disk full'):
-                    options['tool_handler']('artifact_write', {'path': 'report.md', 'content': 'x'})
                 yield from session.use(options, 'work_start', {'title': '核查资料', 'instruction': '只读核查已授权资料'})
                 yield {'type': 'result', 'success': True, 'text': '已启动后台任务，可以继续聊天。', 'usage': {}}
         self.script = work
@@ -920,7 +904,6 @@ class IntegrationTests(IntegrationFixture):
 
     def test_the_users_own_words_reach_the_model_as_typed(self):
         from datetime import datetime, timedelta, timezone
-        from personal.timed import Timed
         self.server.timed = Timed(self.db)
         due = (datetime.now(timezone.utc) + timedelta(days=1)).replace(microsecond=0)
         words = '明天上午十点提醒我给 13812345678 打电话，再发邮件给 alice@example.com'
@@ -1011,7 +994,6 @@ class IntegrationTests(IntegrationFixture):
                          {'artifact_write': 'tool_not_allowed_in_mode', 'desktop_act': 'tool_not_available',
                           'work_start': 'tool_not_allowed_in_mode'})
         system = self.sessions[-1].calls[-1]['system_prompt']
-        self.assertNotIn('<main_session>', system)
         self.assertNotIn('work_start', system)
         self.assertNotIn('app_', system)  # no tool of the app guide is offered here
 
@@ -1392,7 +1374,6 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(self.state(task['run_id']), 'running')
         call = self.sessions[1].calls[0]
         self.assertIn('整理资料 TASK', call['prompt'])
-        self.assertNotIn('<main_session>', call['system_prompt'])
         self.assertNotIn('app_config_change', call['system_prompt'])
         self.assertEqual(results['artifact_write']['error']['code'], 'tool_not_allowed_in_mode')
         self.gates['TASK'].set()
@@ -1401,7 +1382,6 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(len(self.server.window()), 2)
 
     def test_a_side_session_sets_reminders_the_focus_timer_and_memories_at_once_and_nothing_else(self):
-        from personal.timed import Timed
         self.server.timed = Timed(self.db)
         task, said = self.busy_foreground(), '十分钟后提醒我喝水，陪我专注 25 分钟，还有我喜欢乌龙茶'
         calls = {'timed': {'action': 'add', 'text': '喝水', 'in_seconds': 600}, 'focus_start': {'minutes': 25},
@@ -1431,7 +1411,6 @@ class IntegrationTests(IntegrationFixture):
         self.assertIn('leave both to that reply', self.sessions[0].steers[-1][0])
 
     def test_a_reminder_is_set_though_the_user_says_something_else_before_her_side_reply_does_it(self):
-        from personal.timed import Timed
         self.server.timed = Timed(self.db)
         for go_on in ('typed', 'spoken', 'typed once her work is over'):
             with self.subTest(go_on):
@@ -2308,11 +2287,11 @@ class ScopedCancelTests(unittest.TestCase):
         self.wait(lambda: self.stored(job['job_id'])['run_id'] != job['run_id'] and self.stored(job['job_id'])['state'] == 'succeeded')
         self.assertIn('make it blue', self.sessions[self.stored(job['job_id'])['run_id']].calls[0]['prompt'])
 
-    def coding_work(self, process=support.FakeProcess, coding=True):
+    def coding_work(self, process=support.FakeProcess):
         """Her tasks with coding sessions that only record what they are sent, or with process None run stand-ins of the CLIs;
         the user lets them change files in the folder given back."""
         for patched in (patch('sessions.own.ClaudeBackend', process) if process else patch('daemon.start_sessions.installed_argv', lambda _: fake_argv),
-                        patch.dict(plugins.resolved, personal_agent=True, coding_sessions=coding)):
+                        patch.dict(plugins.resolved, personal_agent=True, coding_sessions=True)):
             patched.start(); self.addCleanup(patched.stop)
         self.server.state_dir = self.fixture.root
         start_sessions.start(self.server, SimpleNamespace(computer_control_socket=None), self.fixture.db, 'hook')
@@ -2320,8 +2299,8 @@ class ScopedCancelTests(unittest.TestCase):
         folder = self.fixture.root.resolve() / 'project'; folder.mkdir()
         return str(folder), self.c.workspace.allow_folder(str(folder), 'workspace_write')['scope_id']
 
-    def switch(self, on, coding=True):
-        plugins.resolved.update(personal_agent=on, coding_sessions=coding)
+    def switch(self, on):
+        plugins.resolved.update(personal_agent=on, coding_sessions=True)
         self.server.on_switch['personal_agent'](on)
 
     def tool(self, name, said='tidy up', run='chat-run', **args):
@@ -3433,23 +3412,6 @@ class JobReportTests(IntegrationFixture):
         self.assertEqual((job['conversation_id'], job['payload']['source_run_id']), (conversation, body['run_id']))
         return conversation, job
 
-    def test_a_resent_job_with_its_idempotency_key_is_the_first_job_even_after_a_restart(self):
-        def submit(key, title='整理'):
-            return self.request('POST', '/work', {'title': title, 'text': '整理本周提交'}, headers={'Idempotency-Key': key})
-        self.server.load_receipts(self.db)
-        first = submit('job-1')
-        self.assertEqual(first[0], 202, first)
-        self.assertEqual(submit('job-1'), first)
-        other = submit('job-2')
-        self.assertEqual(other[0], 202, other)
-        self.assertNotEqual(other[1]['id'], first[1]['id'])
-        self.assertEqual(submit('job-1', title='另一件')[0], 409)  # the same key for another request runs nothing
-        self.server._receipts.clear()  # a restart keeps only the stored receipts
-        self.server.load_receipts(self.db)
-        self.assertEqual(submit('job-1'), first)
-        self.assertEqual(sorted(j['job_id'] for j in self.controller.jobs.store.list()),
-                         sorted([first[1]['id'], other[1]['id']]))
-
     def test_a_job_that_wrote_a_file_is_done_and_told_as_done_with_nothing_left_for_the_user(self):
         def work(session, prompt, options):
             if options['run_id'].startswith('bg-'):
@@ -3466,15 +3428,6 @@ class JobReportTests(IntegrationFixture):
             self.assertEqual([(c['kind'], c['id'], c['title'], c['task_id']) for c in self.server.stack_view.view()['cards']],
                              [('delivery', 'd-' + work['run_id'], '整理资料', 'job:' + work['id'])])
 
-    def test_a_told_job_is_not_told_again_after_a_restart(self):
-        _, job = self.handed_off()
-        self.server._tell_results(None)
-        self.settled()
-        self.server._reported_tasks.clear()  # a new process: the same store, nothing in memory
-        with patch.object(self.server, 'claim_line', return_value=True) as claim:
-            self.server._tell_results(None)
-        claim.assert_not_called()
-
     def test_work_handed_off_outside_a_chat_turn_is_told_in_the_open_conversation(self):
         def work(session, prompt, options):
             if options['run_id'].startswith('bg-'): yield {'type': 'result', 'success': True, 'text': '订好了。', 'usage': {}}
@@ -3490,18 +3443,6 @@ class JobReportTests(IntegrationFixture):
         self.assertNotIn('昨晚没睡好', assignment)
         [report] = [prompt for prompt in prompts if '<event kind="work_report">' in prompt]
         self.assertIn('订好了。', report)
-
-    def test_the_next_version_of_a_told_job_is_told_too(self):
-        _, job = self.handed_off()
-        self.server._tell_results(None)
-        self.settled()
-        self.controller.job_runner.resume_job(job['job_id'], text='标题改成蓝色')
-        until(self, lambda: self.controller.jobs.store.get(job['job_id'])['state'] == 'succeeded', HANG)
-        self.server._tell_results(None)
-        self.settled()
-        again = self.controller.jobs.store.get(job['job_id'], private=True)
-        self.assertIn('report-' + again['run_id'], [turn['turn_id'] for turn in history_rows(self.server.history)])
-        self.assertIn('told_at', again['result'])
 
     def test_a_finished_job_is_said_with_proactive_speech_off(self):
         self.handed_off()

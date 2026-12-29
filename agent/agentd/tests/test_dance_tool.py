@@ -158,7 +158,7 @@ class DanceToolTests(unittest.TestCase):
         self.assertEqual(set(self.listed()), set(songs))
 
     def test_a_song_that_cannot_be_baked_says_why_in_the_list_until_it_can(self):
-        library = self.installed()
+        self.installed()
         [song] = self.add((self.vmd("one"), None)); [file] = self.sources()
         (self.songs / "sources" / file).rename(self.root / file)
         self.assertEqual(self.refused("bake", "--character", "fixture", "--action", song["id"], "--limit", GB), "no_source")
@@ -166,7 +166,6 @@ class DanceToolTests(unittest.TestCase):
         (self.root / file).rename(self.songs / "sources" / file)
         self.bake(song["id"]); self.assertEqual(self.listed()[song["id"]]["failed"], {})
         self.assertEqual(self.refused("bake", "--character", "fixture", "--action", "mmd_none", "--limit", GB), "unknown_action")
-        self.assertIsNotNone(library)
 
     def test_other_music_clears_why_the_song_could_not_be_baked_for_the_others(self):
         self.installed(others=["second"])

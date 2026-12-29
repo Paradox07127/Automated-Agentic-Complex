@@ -355,7 +355,7 @@ class RestrictedStartTests(unittest.IsolatedAsyncioTestCase):
 
 
 # An app server that answers turn/start late ("slow-start"), with the turn's failure on a lost response stream
-# ("stream-lost"), retries without a network and then answers ("offline"), or after the service refused for its rate ("limited"), or exits with code 3 right after ("exit"), or runs a long command that fails ("command"), and ends the turn once
+# ("stream-lost"), retries without a network and then answers ("offline"), or after the service refused for its rate ("limited"), or exits with code 3 right after ("exit"), and ends the turn once
 # turn/interrupt names it. As the real one, "slow-start" refuses that before it has said that the turn started.
 FAKE_APP_SERVER = r'''
 import json, sys, threading, time
@@ -415,15 +415,10 @@ for raw in sys.stdin:
                     ({"type": "collabAgentToolCall", "tool": "spawnAgent", "prompt": "look at the tests"}, "completed"),
                     ({"type": "collabAgentToolCall", "tool": "wait", "prompt": None}, "failed"),
                     ({"type": "subAgentActivity", "kind": "started", "agentPath": "/root/tests"}, None),
-                    ({"type": "reasoning", "summary": ["thinking of it"]}, None)))
+                    ({"type": "reasoning", "summary": ["thinking of it"]}, None),
+                    ({"type": "commandExecution", "command": "make test"}, "failed")))
                 for phase, status in (("started", end and "inProgress"), ("completed", end))) + \
                 line({"method": "item/reasoning/summaryTextDelta", "params": {**scope, "itemId": "7", "delta": "thinking"}}) + \
-                line({"method": "turn/completed", "params": {"threadId": "thread-1", "turn": {"id": "turn-1", "status": "completed"}}})
-        if sys.argv[1] == "command":
-            item = {"id": "cmd", "type": "commandExecution", "command": "make test"}
-            scope = {"threadId": "thread-1", "turnId": "turn-1"}
-            ended = line({"method": "item/started", "params": {**scope, "item": {**item, "status": "inProgress"}}}) + \
-                line({"method": "item/completed", "params": {**scope, "item": {**item, "status": "failed"}}}) + \
                 line({"method": "turn/completed", "params": {"threadId": "thread-1", "turn": {"id": "turn-1", "status": "completed"}}})
         sys.stdout.write(line({"id": m["id"], "result": {"turn": {"id": "turn-1"}}}) + ended); sys.stdout.flush()
         if sys.argv[1] == "exit": sys.exit(3)
@@ -488,12 +483,6 @@ class CodexTurnTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue((await asyncio.wait({subject.run_task}, timeout=30))[0])
         self.assertEqual([f["type"] for f in frames if f["type"] in ("limited", "network")], ["limited"])
 
-    async def test_a_command_that_fails_ends_as_failed(self):
-        subject, frames = await self.start("command")
-        self.assertTrue((await asyncio.wait({subject.run_task}, timeout=30))[0])
-        [ended] = [f for f in frames if f.get("item_id") == "cmd" and f["status"] == "completed"]
-        self.assertEqual((ended["ok"], ended["summary"]), (False, "make test"))
-
     async def test_it_tells_the_files_a_change_that_was_made_left(self):
         subject, frames = await self.start("files")
         self.assertTrue((await asyncio.wait({subject.run_task}, timeout=30))[0])
@@ -506,8 +495,8 @@ class CodexTurnTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([(f["kind"], f["name"], f.get("summary"), f["ok"]) for f in steps if f["status"] == "completed"], [
             ("tool_call", "fileChange", "/work/a.md", True), ("tool_call", "fileChange", "/work/b.md", False), ("tool_call", "webSearch", "weather", True),
             ("tool_call", "imageView", "/work/c.png", True), ("tool_call", "spawnAgent", "look at the tests", True), ("tool_call", "wait", None, False),
-            ("tool_call", "subAgentActivity", "/root/tests", True)])
-        self.assertEqual(len(steps), 14)
+            ("tool_call", "subAgentActivity", "/root/tests", True), ("tool_call", "commandExecution", "make test", False)])
+        self.assertEqual(len(steps), 16)
         self.assertNotIn("thinking", str(frames))
 
     async def test_a_picture_it_made_is_a_step_and_a_file_to_copy_from_its_own_folder(self):

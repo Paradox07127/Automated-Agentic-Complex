@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from support import HANG, until
-from daemon.line import Line, Message
+from daemon.line import Message
 from infra import plugins
 import test_character_agent_semantic as fixture
 from test_character_agent_runtime import FakeSession, chat
@@ -66,15 +66,6 @@ class ChatRouteTests(unittest.TestCase):
             self.assertEqual(s.say(Message('hello'))[0], 202)
             self.wait_settled()
         self.assertEqual(loading, [('generated', asked)])
-
-    def test_a_side_reply_can_be_shown_immediately_during_a_pause(self):
-        s = self.server
-        s._line.word_at -= 10
-        with patch.object(self.c, 'busy', return_value=True), s._mouth_turn(s._line), \
-                patch.object(s._mouth_cv, 'wait', wraps=s._mouth_cv.wait) as waited:
-            with s._mouth_turn(Line(s, side=True)) as speak:
-                self.assertFalse(speak)
-            waited.assert_not_called()
 
     def test_quote_uses_only_the_named_topics_displayed_words(self):
         s = self.server

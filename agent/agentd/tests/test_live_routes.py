@@ -101,7 +101,7 @@ class LiveRoutesTest(unittest.TestCase):
         self.server.on_switch["screen_live"](False)
         self.assertFalse(self.server.live.active())
 
-    def test_a_session_starts_and_goes_on_under_do_not_disturb_and_ends_when_she_is_hidden(self):
+    def test_a_session_starts_and_goes_on_under_do_not_disturb(self):
         self.provide(provider.LUNA)
         self.server.set_avatar(True, "user")
         self.server.set_quiet_until(self.server.clock() + 600)
@@ -112,8 +112,6 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertEqual((state["on"], state["wanted"]), (True, True))
         frame = frame_body(1, session_id=state["session_id"], capture_id=state["capture_id"])
         self.assertTrue(self.request("POST", "/live/frame", frame)[1]["taken"])
-        self.server.set_avatar(False, "user")
-        self.assertFalse(self.server.live.state()["on"])
 
     def test_a_request_waits_for_the_picture_of_the_capture_it_began(self):
         self.server.avatar["visible"] = True

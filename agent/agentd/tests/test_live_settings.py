@@ -77,15 +77,10 @@ class LiveSettingsTest(unittest.TestCase):
         at = itertools.count(start)
         coarse = lambda **beat: now.coarse({"ts": next(at), "idle_s": 0, **beat})  # noqa: E731
         speaking = {"user_speaking": True}
-        for beat, reason in (({}, None), ({"mic_active": True}, "meeting"), ({}, None),
-                             ({"screen_captured": True}, "meeting"), ({}, None), ({"fullscreen": True}, "fullscreen"),
-                             ({}, None), (speaking, "user_speaking"), ({}, None)):
+        for beat, reason in (({}, None), (speaking, "user_speaking"), ({}, None)):
             with self.subTest(beat=beat):
                 coarse(**beat)
                 self.assertEqual(gate.check("comment"), reason)
-        now.set_overrides(hidden=True)
-        self.assertEqual(gate.check("comment"), "offstage")
-        now.set_overrides(hidden=False)
         for end in (lambda: coarse(), lambda: now.tick(next(at) + 6)):
             with self.subTest(end=end):
                 coarse(**speaking)

@@ -83,9 +83,7 @@ class ComputerUseGlanceTest(DirectedCase):
             self.spatial.avatar_visible = lambda: False
 
         def reading_off():
-            support.enable_plugins(self, "screen_reading")
-            unittest.mock.patch.dict("infra.plugins.resolved", screen_reading=False).start()
-            self.addCleanup(unittest.mock.patch.stopall)
+            self.enterContext(unittest.mock.patch.dict("infra.plugins.resolved", screen_reading=False))
 
         for case, arrange, window_id in (("shown", lambda: None, 202), ("hidden", hidden, 202),
                                          ("reading_off", reading_off, 202),

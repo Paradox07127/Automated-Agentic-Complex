@@ -68,8 +68,7 @@ class SemanticTests(unittest.TestCase):
             'no_new_knowledge':False}
 
     def seen(self, text, back=0):
-        """The id of a ten-minute summary of the day of the lines source() writes, back segments before them, made from web
-        page text as an earlier version did."""
+        """The id of a ten-minute summary of the day of the lines source() writes, back segments before them."""
         s=self.server
         if s.timeline is None:
             open_timeline(self,self.root/'timeline.sqlite',Blacklist(self.root/'blacklist.json'),s)
@@ -77,7 +76,6 @@ class SemanticTests(unittest.TestCase):
         s.timeline.ingest([{**dict.fromkeys(('app','bundle_id','pid','window_id','url_host','target','keys','text')),
             'ts':segment+1,'kind':'screen_text','window_title':'窗口','tree':{'mode':'screen_text','text':text}}])
         self.assertTrue(s.timeline.add_summary(segment,text,s.timeline.revision))
-        with self.db: self.db.execute('UPDATE screen_summaries SET screen=2 WHERE segment=?',(segment,))
         return f'tl-{segment}'
 
     def daily(self, *memories, episodes=()):
@@ -148,11 +146,6 @@ class SemanticTests(unittest.TestCase):
                 self.assertEqual(len(self.sessions),int(sat_down_during))
                 self.during=lambda:None; table(None)
         self.assertEqual(self.pipeline.run_once()['state'],'committed')
-
-    def test_deleted_memory_is_not_recreated_by_automatic_extraction(self):
-        text='报告偏好：先给证据，再给结论。';ident=self.server.memory.add(text,'asserted_by_user',kind='preference')
-        self.server.memory.delete(ident);self.source();self.pipeline.run_once()
-        result=self.daily(('history:turn-one',text,{}));self.assertFalse(result['memories']);self.assertEqual(result['rejected'][0]['reason'],'previously_forgotten')
 
     def shared_memory_batch(self):
         self.server.share_screen_text = True

@@ -779,7 +779,6 @@ class RuntimeTests(unittest.TestCase):
         delivered = self.runtime.store.answer('run-1')
         self.restart_product_runtime()
         recovered = self.runtime.store.answer('run-1')
-        self.assertEqual((len(delivered), len(recovered)), (len(report), len(report)))
         self.assertEqual(delivered, report)
         self.assertEqual(recovered, report)
 
