@@ -586,11 +586,15 @@ def save(model, path):
             arrays.update({'%s%d_%s' % (part, k, name): group[name] for name in kept})
     arrays['structure'] = np.array(json.dumps(structure, allow_nan=False))
     fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=path.name+'.', suffix='.tmp')
-    with os.fdopen(fd, 'wb') as stream, zipfile.ZipFile(stream, 'w') as archive:
-        for name, array in arrays.items():
-            with archive.open(zipfile.ZipInfo(name+'.npy', (1980, 1, 1, 0, 0, 0)), 'w') as entry:
-                np.lib.format.write_array(entry, np.asarray(array), allow_pickle=False)
-    os.replace(temporary, path)
+    try:
+        with os.fdopen(fd, 'wb') as stream, zipfile.ZipFile(stream, 'w') as archive:
+            for name, array in arrays.items():
+                with archive.open(zipfile.ZipInfo(name+'.npy', (1980, 1, 1, 0, 0, 0)), 'w') as entry:
+                    np.lib.format.write_array(entry, np.asarray(array), allow_pickle=False)
+        os.replace(temporary, path)
+    except BaseException:
+        os.unlink(temporary)
+        raise
 
 
 def cache_stem(package):

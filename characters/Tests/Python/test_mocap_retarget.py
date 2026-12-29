@@ -267,6 +267,30 @@ class MocapRetargetTests(unittest.TestCase):
         self.assertGreater(np.abs(np.subtract(turns[()], free)).max(), 0.01)
         np.testing.assert_allclose(turns[(62,)], free, atol=1e-4)
 
+    def test_a_foot_whose_contact_blinks_keeps_its_place(self):
+        stand = np.load(io.BytesIO(_synthetic_mhr70()))['joints3d'][0].astype(float)
+        wide = stand.copy()
+        wide[[13, 15, 16, 17], 0] += 0.1  # it slides out while both are down
+        state, ankle = LiveRetargetState(), self.rt.rig.humanoid['leftFoot']
+        for joints in [stand] * 5 + [wide] * 5:
+            before = self._stands(joints, state=state)[0][ankle, :3, 3]
+        for contacts in ((0, 0, 1, 1), (1, 1, 1, 1), (1, 1, 1, 1)):
+            now = self._stands(wide, contacts, state)[0][ankle, :3, 3]
+            self.assertLess(np.linalg.norm(now - before), 0.04)
+        self.assertLess(np.linalg.norm(now - before), 1e-3)
+
+    def test_the_toes_of_a_foot_raised_on_its_ball_lie_flat(self):
+        joints = np.load(io.BytesIO(_synthetic_mhr70()))['joints3d'][0].astype(float)
+        for joint, place in mocap_retarget.REST.items():
+            joints[joint] = place
+        ball, turn = joints[[15, 16]].mean(0), rotation.as_matrix(rotation.from_rotvec([0.6, 0, 0]))
+        joints[[13, 15, 16, 17]] = (joints[[13, 15, 16, 17]] - ball) @ turn.T + ball
+        rig, (world, _) = self.rt.rig, self._stands(joints)
+        turned = {name: np.degrees(np.linalg.norm(rotation.as_rotvec(rotation.from_matrix(
+            (rig.rotations(world[None])[0] @ np.swapaxes(rig.restR, -1, -2))[rig.humanoid[name]])))) for name in ('leftFoot', 'leftToes')}
+        self.assertGreater(turned['leftFoot'], 25)
+        self.assertLess(turned['leftToes'], 3)
+
     def test_only_steps_carry_her_and_no_farther_than_her_room(self):
         stand = np.load(io.BytesIO(_synthetic_mhr70()))['joints3d'][0].astype(float)
         state, ankle = LiveRetargetState(), self.rt.rig.humanoid['leftFoot']

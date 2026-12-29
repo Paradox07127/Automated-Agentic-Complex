@@ -195,7 +195,7 @@ def textures(material, kind, skin, pale, white, shade=None, made=None, bake=text
     # Materials of this model share decoded maps. Only the skin's colour and the cloth's gloss carry the part's shade.
     source = id(material.color), tuple(material.factor), material.alpha, material.cutoff
     shadow = shade.shape, hashlib.sha256(shade).digest()
-    base = ('cloth' if kind == 'emit' else kind, source, shadow if kind == 'skin' else None, mask is not None)
+    base = ('cloth' if kind == 'emit' else kind, source, shadow if kind == 'skin' else None, toned, id(mask))
     out = {'_BumpMap': solid(FLAT_NORMAL), **{k: solid(*v) for k, v in {**PAINTED, **NEUTRAL.get(kind, {})}.items()}}
     def paint():
         # A material split across kinds only needs its holes filled once.
@@ -288,7 +288,7 @@ def parts(model, decisions, shade=lambda part: None, source=None, read=None):
             kind = 'cut' if KINDS[k] == 'cloth' and cutout.alpha(materials[material]) is not None else KINDS[k]
             part = out.setdefault((kind, material), Part(f'{kind}{material}', kind, material)); part.pieces.append((d.mesh, d.kinds == k, d.sheet))
     # Prepare the next picture while the previous one is being mipmapped and compressed. Keep only one in flight.
-    pending = None
+    pending = None; masks = functools.cache(lambda name: mask(source, name, read))
     def bake(pixels, color, holes=None):
         nonlocal pending
         if pending is not None:pending.result()
@@ -297,7 +297,7 @@ def parts(model, decisions, shade=lambda part: None, source=None, read=None):
         for part in out.values():
             game = model.materials[part.material].game
             if source is not None and game:part.lent = painted(source, part.kind, game.name)
-            lent = part.lent is not None; part.textures = textures(materials[part.material], part.kind, *measured, shade(part), made, bake, toned or lent, lent, mask(source, game.name, read) if lent and part.kind in ('cloth', 'emit') else None)
+            lent = part.lent is not None; part.textures = textures(materials[part.material], part.kind, *measured, None if lent else shade(part), made, bake, toned or lent, lent, masks(game.name) if lent and part.kind in ('cloth', 'emit') else None)
     for part in out.values():
         for slot, blob in part.textures.items():
             if isinstance(blob, Future):part.textures[slot] = blob.result()

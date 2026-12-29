@@ -11,7 +11,7 @@ import numpy as np
 from ..motion_import import gltf
 from . import humanoid, images
 from .bone_names import ancestors
-from .gltf_scene import BROKEN, Scene, linked, materials, staged, stored
+from .gltf_scene import BROKEN, Scene, linked, materials, staged, stored, there
 from .model import Info, Model, bad_model, check
 from .pmx import beside
 
@@ -50,8 +50,8 @@ def once(files, held, name):
 def given(pairs):
     """A JSON object without what it gives as null, which some exporters write for a field they leave out."""
     # Half a character of UTF-16 cannot be written again.
-    def whole(v):return v.encode('utf-16', 'surrogatepass').decode('utf-16', 'replace') if isinstance(v, str) and not v.isascii() else v
-    return {k: whole(v) for k, v in pairs if v is not None}
+    def whole(v):return v.encode('utf-16', 'surrogatepass').decode('utf-16', 'replace') if isinstance(v, str) and not v.isascii() else [whole(x) for x in v] if isinstance(v, list) else v
+    return {whole(k): whole(v) for k, v in pairs if v is not None}
 
 
 def document(files, member, data=None):
@@ -84,8 +84,11 @@ def pictures(source, files, member, left_out):
         if image is None:left_out.append('image_format:%d' % texture); return False
         row = doc['images'][image]; uri = row.get('uri') or ''; name = row.get('name') or (uri if not uri.startswith('data:') else '') or str(image); label = posixpath.basename(name.replace('\\', '/')); seen[image] = False
         if 'bufferView' in row:data = bytes(stored(source, row['bufferView']))
-        elif uri.startswith('data:'):data = inline(uri)
-        else:found = files.named(member, uri, unquote(uri)); data = None if found is None else once(files, held, found)
+        else:
+            try:data = inline(uri) if uri.startswith('data:') else None if (found := files.named(member, uri, unquote(uri))) is None else once(files, held, found)
+            except ValueError as e:
+                if 'too_large' in str(e):raise
+                data = b''
         if data is None:left_out.append('missing_texture:'+label)
         elif not images.library().image_info(data, len(data), *map(ctypes.byref, size)):left_out.append('image_format:'+label)
         else:
@@ -100,7 +103,7 @@ def pictures(source, files, member, left_out):
             # The texture says where it glows.
             if slot == 'emissiveTexture':m.pop('emissiveFactor', None)
         for slot in ('metalness', 'roughness'):
-            if type(m.get(slot)) is int and not usable(m[slot]):del m[slot]
+            if there(m.get(slot), doc.get('textures', [])) and not usable(m[slot]):del m[slot]
 
 
 def upright(m):

@@ -6,6 +6,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import zlib
 
 import numpy as np
@@ -13,7 +14,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT/'characters'), str(ROOT/'characters/packaging'), str(ROOT/'agent/agentd')]
 from agentic_complex_build import keys_v2
-from agentic_complex_build.model_import import clips, formats, kit, parts, skeleton
+from agentic_complex_build.model_import import clips, formats, gltf_scene, kit, parts, skeleton
 
 SKIN, CLOTH = (250, 215, 195), (40, 60, 160)
 # Slot -> (parent slot, place) of a small T-posed body in VRM 1.0 axes, her left at +X.
@@ -143,7 +144,8 @@ class ModelImport(unittest.TestCase):
                                          (False, [], 0, modern(lookAt=None, meta=None, firstPerson=None)), (False, [], 0, lambda doc: doc['extensions']['VRMC_vrm']['expressions'].update(custom=None)),
                                          (True, ['collider'], 1, swings(colliderGroups=[dict(node=-1, colliders=[ball]), dict(node=head, colliders=[ball])], boneGroups=[dict(bones=[arm], colliderGroups=[1, 9])])),
                                          (True, ['a'], 1, swings(boneGroups=[dict(comment='a', bones=[gone, arm], gravityDir=None)])), (True, ['neck'], 0, lambda doc: doc['extensions']['VRM']['humanoid']['humanBones'].append(dict(bone='neck', node=-1))),
-                                         (True, [], 0, legacy(materialProperties=None, firstPerson=None, meta=None)), (True, [], 0, lambda doc: doc['nodes'][arm].update(rotation=[0, 0, 0, 0]))):
+                                         (True, [], 0, legacy(materialProperties=None, firstPerson=None, meta=None)), (False, ['gaze'], 0, modern(lookAt=dict(rangeMapVerticalUp=dict(outputScale='wide')))), (False, [], 0, modern(meta=dict(modification=[]))),
+                                         (True, ['a'], 1, swings(boneGroups=[dict(comment='a', bones=[arm], gravityPower='much'), dict(bones=[arm+1], colliderGroups=[0.])])), (True, [], 0, lambda doc: doc['nodes'][arm].update(rotation=[0, 0, 0, 0]))):
             with self.subTest(old=old, told=told):
                 model = self.model(old, edit=edit); self.assertEqual((model.left_out, len(model.springs)), (['damaged:'+t for t in told], springs)); self.assertEqual(len(model.meshes), 2)
                 self.assertTrue(all(len(model.colliders) == 1 and s.colliders == [0] for s in model.springs if model.colliders))
@@ -157,22 +159,35 @@ class ModelImport(unittest.TestCase):
         def physics(**k):return lambda doc: doc['extensions'].update(VRMC_springBone=k)
         def bound(**k):return lambda doc: doc['extensions']['VRMC_vrm']['expressions']['preset'].update(blink=dict(morphTargetBinds=[k]))
         def turns(**k):return lambda doc: doc['nodes'][head].setdefault('extensions', {}).update(VRMC_node_constraint=dict(constraint=k))
+        def beyond(doc):view = doc['bufferViews'][doc['images'][0]['bufferView']]; view['byteLength'] = 10**9
+        def painted(**k):return lambda doc: doc['materials'][0].update(k)
         def empty(doc):n = len(doc['accessors']); doc['accessors'].append(dict(doc['accessors'][face(doc)['indices']], count=0)); doc['meshes'][0]['primitives'].append(dict(face(doc), indices=n))
-        for told, edit in (('damaged:', lambda doc: face(doc)['targets'][0].update(POSITION=gone)), ('damaged:', short), ('damaged:', image), ('damaged:collider', physics(colliders=[dict(node=2)], colliderGroups=[{}], springs=[{}])),
+        for told, edit in (('damaged:', lambda doc: face(doc)['targets'][0].update(POSITION=gone)), ('damaged:', short), ('damaged:', image), ('damaged:', beyond), ('damaged:', painted(normalTexture=3)), ('damaged:', painted(normalTexture=dict(index=0.))), (None, painted(previewTexture='front.png')), ('damaged:', painted(alphaCutoff='0.5')), ('damaged:collider', physics(colliders=[dict(node=2)], colliderGroups=[{}], springs=[{}])),
                            ('damaged:blink', bound(index=0)), ('damaged:blink', bound(node=0, index=0, weight='much')), ('damaged:head', turns(rotation=dict(source=head))), ('damaged:head', turns(roll=dict(source=1, rollAxis='W'))), (None, empty),
                            (None, lambda doc: doc.update(scene=0, scenes=[dict(nodes=[*range(len(doc['nodes']))]), dict(nodes=[gone])])), ('damaged:', lambda doc: doc['materials'][0]['pbrMetallicRoughness'].update(baseColorFactor=[1, 1, 1]))):
             with self.subTest(told, line=edit.__code__.co_firstlineno, name=edit.__name__):
                 model = self.model(edit=edit); self.assertEqual(any(told and l.startswith(told) for l in model.left_out), told is not None, model.left_out); self.assertEqual(len(model.meshes), 2)
+        # A bind that names nothing leaves the others of its expression.
+        def half(doc):binds = doc['extensions']['VRMC_vrm']['expressions']['preset']['lookLeft']['morphTargetBinds']; binds.insert(0, dict(index=0))
+        self.assertEqual(self.model(edit=half).expressions['lookLeft'].binds, self.model().expressions['lookLeft'].binds)
+        # A picture that would say where it glows, but cannot be read, lets nothing glow.
+        def glows(doc):doc['materials'][0].update(emissiveTexture=dict(index=0), emissiveFactor=[1, 1, 1])
+        with mock.patch.object(gltf_scene.images, 'decode', side_effect=ValueError('unsupported_model:image')):self.assertFalse(self.model(edit=glows).materials[0].emission_factor.any())
+        # More pictures than fit are no broken ones.
+        with mock.patch.object(gltf_scene.images, 'MAX_PIXELS', 1), self.assertRaisesRegex(ValueError, 'images_too_large'):self.model()
         # A weight past what the format allows is the most it allows.
         self.assertEqual({b[2] for b in self.model(edit=lambda doc: doc['extensions']['VRMC_vrm']['expressions']['preset']['lookLeft']['morphTargetBinds'][0].update(weight=1e200)).expressions['lookLeft'].binds}, {1.})
         self.assertEqual(self.model(edit=lambda doc: doc['extensions']['VRMC_vrm']['meta'].update(name='a\ud800')).info.name, 'a\ufffd')
+        self.assertEqual(self.model(edit=lambda doc: doc['extensions']['VRMC_vrm']['meta'].update(authors=['a\ud800'])).info.author, 'a\ufffd')
+        for name, may in (('CC_BY', True), ('CC_BY_ND', False), ('CC-BY-ND-4.0', False)):self.assertIs(self.model(True, edit=lambda doc: doc['extensions']['VRM'].update(meta=dict(licenseName=name))).info.may_change, may)
 
     def test_a_strip_is_the_triangles_it_stands_for(self):
         whole = self.model().meshes[0]
         def strip(doc):
             view = doc['bufferViews'][doc['accessors'][(q := doc['meshes'][0]['primitives'][0])['indices']]['bufferView']]; q['mode'] = 5; doc['accessors'][q['indices']]['count'] = 5; self.assertTrue(view)
-        mesh = self.model(edit=strip).meshes[0]; first = whole.positions[whole.triangles[:2].ravel()[:5]]; self.assertEqual(len(mesh.triangles), 3)
-        np.testing.assert_allclose(mesh.positions[mesh.triangles], first[[[0, 1, 2], [3, 2, 1], [2, 3, 4]]])
+        # The third comes back to a corner it has: such a one only leads on to the next strip.
+        mesh = self.model(edit=strip).meshes[0]; first = whole.positions[whole.triangles[:2].ravel()[:5]]; self.assertEqual(len(mesh.triangles), 2)
+        np.testing.assert_allclose(mesh.positions[mesh.triangles], first[[[0, 1, 2], [3, 2, 1]]])
 
     def test_a_finger_without_a_length_is_left_out(self):
         model = self.model(); model.humanoid['leftMiddleProximal'] = len(model.bones); hand = model.bones[model.humanoid['leftHand']]; model.bones.append(type(hand)('finger', model.humanoid['leftHand'], hand.head.copy()))
@@ -212,12 +227,17 @@ class ModelImport(unittest.TestCase):
         for k, parent in enumerate((fore, twists[0])):
             nodes.append(dict(nodes[-1], index=len(nodes), parent=parent, path=nodes[parent]['path']+'/Bip001_L_ForeTwist%d' % k, source_id='twist%d' % k, position=[0., -.18*k, 0]))
         Bone = type(model.bones[0]); elbow, wrist = (model.bones[model.humanoid['left'+s]].head for s in ('LowerArm', 'Hand')); own = len(model.bones)
-        model.bones += [Bone('左手捩', model.humanoid['leftLowerArm'], (elbow+wrist)/2), Bone('cuff', own, elbow*.1+wrist*.9)]
+        model.bones += [Bone('左手捩', model.humanoid['leftLowerArm'], (elbow+wrist)/2), Bone('cuff', own, elbow*.1+wrist*.9), Bone('左手捩1', model.humanoid['leftLowerArm'], elbow*.9+wrist*.1)]
         held = [(0, own, 0), (.25, own, 0), (.5, own, 0), (.9, own, .5), (.9, own+1, 0)]; other = model.humanoid['leftHand']
         mesh = dataclasses.replace(model.meshes[0], positions=np.array([elbow+(wrist-elbow)*t for t, _, _ in held]), joints=np.array([[b, other, 0, 0] for _, b, _ in held]),
                                    weights=np.array([[1-w, w, 0, 0] for _, _, w in held]), gaze=np.zeros(len(held))); model.meshes.append(mesh)
         fit = skeleton.Fit(nodes, slots, model); found = [{int(n): round(float(w), 6) for n, w in zip(*row) if w > 1e-6} for row in zip(*fit.bound(mesh))]
         self.assertEqual(found, [{fore: 1}, {fore: .5, twists[0]: .5}, {twists[0]: 1}, {twists[0]: .1, twists[1]: .4, hand: .5}, {fit.own[own+1]: 1}])
+        # Beside a chain cut finer than the base's too, whichever comes first of the forearm and a twist bone by the elbow.
+        fit.blends = {own+1: (fore, .25)}; limb = model.humanoid['leftLowerArm']
+        for pair in ([own+2, limb], [limb, own+2]):
+            on, weights = fit.bound(dataclasses.replace(mesh, joints=np.tile([*pair, other, other], (len(held), 1)), weights=np.tile((.5, .5, 0, 0), (len(held), 1)))); self.assertEqual({int(n): round(float(w), 6) for n, w in zip(on[1], weights[1]) if w > 1e-6}, {fore: .75, twists[0]: .25})
+        fit.blends = {}
         # What hangs from a twist bone goes with the game's nearest.
         self.assertEqual((fit.rest[fit.own[own+1]]['parent'], own in fit.own), (twists[1], False))
         # Curves that turn the skin the other way round than the hand are left out, or a sleeve winds up.

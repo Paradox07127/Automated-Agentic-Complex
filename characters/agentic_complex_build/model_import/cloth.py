@@ -66,20 +66,19 @@ class Tree:
 def trees(model, fit):
     moves = {}; aside = {s.bones[0] for s in model.springs if s.aside}
     for s in model.springs:
-        if not fit.follows.keys().isdisjoint(s.bones):continue
-        for k, (a, b) in enumerate(zip(s.bones, s.bones[1:])):
+        for k, a, b in fit.loose(s):
             if b in fit.own and (a in fit.own or b in fit.hold):moves.setdefault(b, (s, k))
-    below = dict(moves)
-    for b in sorted(fit.own, reverse=True):
-        if b in below and b not in aside and model.bones[b].parent in fit.own:below.setdefault(model.bones[b].parent, below[b])
-    for b in sorted(fit.own):
+    below = dict(moves); mine = fit.own.keys()-fit.follows.keys()
+    for b in sorted(mine, reverse=True):
+        if b in below and b not in aside and model.bones[b].parent in mine:below.setdefault(model.bones[b].parent, below[b])
+    for b in sorted(mine):
         if b in below and b not in aside and model.bones[b].parent in moves:moves.setdefault(b, below[b])
     slots = {b: s for s, b in model.humanoid.items()}; out = {}; tree_of = {}
     for b in sorted(moves):
         a = model.bones[b].parent
         if a in moves:tree_of[b] = tree_of[a]
         else:
-            top = fit.own[a] if a in fit.own else fit.hold[b]
+            top = fit.hold[b] if b in fit.hold else fit.own[a]
             if top not in out:
                 up = a
                 while up >= 0 and up not in slots:up = model.bones[up].parent
@@ -210,10 +209,10 @@ def limbs(fit, points, nodes):
     return out
 
 
-def the_files(model, fit, points):
+def the_files(model, fit, moves, points):
     """Per collider of the file its Shape, or None: of more than COLLIDERS those stay that each cover the most of the body the ones
     before left bare."""
-    carrier = fit.carriers(); used = {c for s in model.springs for c in s.colliders}; shapes = [Shape(int(carrier[c.bone]), c.start@RIG-fit.origin, c.end@RIG-fit.origin, (c.radius,)*2) if c.radius > 0 and i in used else None for i, c in enumerate(model.colliders)]
+    carrier = fit.carriers(); used = {c for s, _ in moves.values() for c in s.colliders}; shapes = [Shape(int(carrier[c.bone]), c.start@RIG-fit.origin, c.end@RIG-fit.origin, (c.radius,)*2) if c.radius > 0 and i in used else None for i, c in enumerate(model.colliders)]
     if sum(s is not None for s in shapes) <= COLLIDERS:return shapes
     points = points[::max(len(points)//4000, 1)]; covers = np.array([s.depth(points) > -.005 if s else np.zeros(len(points), bool) for s in shapes]); bare = np.ones(len(points), bool); keep = set()
     while len(keep) < COLLIDERS and (gain := (covers & bare).sum(1)).max() > 0:best = int(gain.argmax()); keep.add(best); bare &= ~covers[best]
@@ -323,13 +322,13 @@ def drivers(model, fit, moves, skirts):
         # Her own turn on the spot is in the hips' too.
         if slot == 'hips':share = float(np.clip(c.weight, 0, 1)); turned.append((node, ((fit.rest[node]['parent'], 1-share), (fit.slots[slot], share))))
         # The clips turn no bone above her body, and none turns an eye.
-        elif c.source in fit.own or slot in fit.slots and not slot.endswith('Eye'):left.append(c)
+        elif c.source in fit.own or any(c.source in bones for bones, *_ in fit.twists) or slot in fit.slots and not slot.endswith('Eye'):left.append(c)
     def frame(node):m = fit.bind[node][:3, :3]; return m/np.linalg.norm(m, axis=0)*np.sign(np.linalg.det(m))
     while left:
         # One comes after those that turn its source.
         waiting = {c.bone for c in left}; ready = [c for c in left if c.source not in waiting] or left[:1]; left = [c for c in left if not any(c is r for r in ready)]
         for c in ready:
-            node, source = fit.own[c.bone], fit.own[c.source] if c.source in fit.own else fit.slots[slots[c.source]]; above, beside = (frame(fit.rest[n]['parent']) for n in (node, source))
+            node, source = fit.own[c.bone], int(fit.carriers()[c.source]); above, beside = (frame(fit.rest[n]['parent']) for n in (node, source))
             if c.source in swung:swung.add(c.bone)
             turns.append(dict(bone=node_name(fit, node), source=node_name(fit, source), weight=float(c.weight), afterCloth=c.source in swung and c.bone not in held, sourceRotation=exact(from_matrix(beside.T@frame(source))), between=exact(from_matrix(above.T@beside))))
     for node, by in turned:
@@ -366,10 +365,10 @@ def grouped(model, fit, all_trees, moves):
         while b >= 0 and b not in breasts:b = model.bones[b].parent
         t.lies = b >= 0; ring = moves[t.bones[0]][0].ring
         for one in spread(t, model, fit) if kind in ROUND else [t]:
-            if kind in ROUND or ring is not None:rings.setdefault((kind, ring), []).append(one)
+            if kind in ROUND or ring is not None:rings.setdefault((kind, ring, ring is None and t.lies), []).append(one)
             else:rest.append((kind, one))
     out, alike = [], {}
-    for (kind, ring), group in rings.items():
+    for (kind, ring, _), group in rings.items():
         # A skirt that hangs from the thighs too: they part its tops, and a joined one buckles.
         legs = any(region(t.slot) == 'leg' for t in group)
         if not legs:group, joined = around(group, fit, ring is not None)
@@ -402,7 +401,7 @@ def write(work, model, fit):
     """Write interaction/actor-cloth.json into the package copy `work`; a model without springs and drivers has none, unless it follows the base's."""
     game = games(work, fit)
     all_trees, moves = trees(model, fit)
-    points, nodes = body(model, fit, moves); own = limbs(fit, points, nodes); chair = seats(work, fit); files = the_files(model, fit, points); hem = hems(model, fit); colliders, seen, teams, count, skirts = [], {}, [], {}, []
+    points, nodes = body(model, fit, moves); own = limbs(fit, points, nodes); chair = seats(work, fit); files = the_files(model, fit, moves, points); hem = hems(model, fit); colliders, seen, teams, count, skirts = [], {}, [], {}, []
     def listed(key, made):
         """The number of the collider with this key, made and added when it is new."""
         if key not in seen:seen[key] = len(colliders); colliders.append(dict(made, name='%s_%d' % (made['name'], len(colliders))))

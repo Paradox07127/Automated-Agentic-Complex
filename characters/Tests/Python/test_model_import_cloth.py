@@ -69,6 +69,20 @@ class ModelImportCloth(unittest.TestCase):
         np.testing.assert_allclose((team['collider']['radius']['value'], *doc['colliders'][0]['size'], team['gravity'], team['collider']['radius']['keys'][0]['value']), (.04*scale, .2*scale, .2*scale, .4*scale, 4, 1))
         self.assertTrue(own['collider']['colliders']); self.assertNotIn(0, own['collider']['colliders'])
 
+    def test_a_longer_tie_than_the_bases_swings_on_from_its_end(self):
+        nodes, slots, tie, bones = self.tied(); end = self.model.bones[bones[-1]].head; self.model.springs.clear(); own = self.chain('longer', bones[-1], [end-(0, .1*k, 0) for k in (1, 2)], bones)[-2:]
+        fit = skeleton.Fit(nodes, slots, self.model); self.assertEqual([fit.own[b] for b in bones], tie); work = Work(); work.root = Path(__file__).parent; cloth.write(work, self.model, fit); team, = work.files[cloth.FILE]['teams']; index = {n['path'].rsplit('/', 1)[-1]: n for n in fit.rest}
+        held, *moved = team['bones']; self.assertEqual((held['attribute'], [index[b['bone']]['index'] for b in moved]), ('Fixed', [fit.own[b] for b in own])); self.assertEqual(index[held['bone']]['parent'], tie[-1])
+        # A tip alone is no chain of its own.
+        self.model.springs[0] = Spring('longer', [*bones, own[0]], np.full(4, 2.), np.zeros((4, 3)), np.full(4, .3), np.full(4, .01), []); work.files.clear(); cloth.write(work, self.model, skeleton.Fit(nodes, slots, self.model)); self.assertEqual(work.files, {})
+
+    def test_what_takes_a_share_of_a_forearms_twist_takes_it_from_the_bases(self):
+        nodes, slots = box.base_rig(); fore = slots['leftLowerArm']
+        for k in range(2):nodes.append(dict(nodes[-1], index=len(nodes), parent=nodes[-1]['index'] if k else fore, path=nodes[len(nodes)-1 if k else fore]['path']+'/Bip001_L_ForeTwist%d' % k, source_id='twist%d' % k, position=[0., -.18*k, 0]))
+        elbow, wrist = (self.model.bones[self.model.humanoid['left'+s]].head for s in ('LowerArm', 'Hand')); twist, = self.chain('左手捩', self.model.humanoid['leftLowerArm'], [(elbow+wrist)/2]); cuff, = self.chain('cuff', self.model.humanoid['leftLowerArm'], [wrist]); self.model.springs.clear()
+        self.model.constraints = [Constraint(cuff, twist, .5)]; work = Work(); fit = skeleton.Fit(nodes, slots, self.model); cloth.write(work, self.model, fit); turn, = work.files[cloth.FILE]['boneTurns']
+        self.assertEqual((turn['bone'], turn['source'], turn['weight']), (cloth.node_name(fit, fit.own[cuff]), 'Bip001_L_ForeTwist0', .5))
+
     def test_a_tie_that_only_shares_names_keeps_its_own_bones(self):
         nodes, slots, tie, bones = self.tied(turn=20); fit = skeleton.Fit(nodes, slots, self.model); self.assertTrue(all(fit.own[b] >= len(nodes) for b in bones)); self.assertFalse(fit.kept()[tie].any())
 
@@ -78,6 +92,8 @@ class ModelImportCloth(unittest.TestCase):
         def held(b):return {int(n): round(float(w), 3) for n, w in zip(*(x[at[b]] for x in found)) if w > 1e-6}
         # The middle of a stretch turns with it alone, its end half with the next.
         self.assertEqual([held(bones[k]) for k in (2, 3, 4, 5, 6)], [{tie[0]: 1}, {tie[0]: .75, tie[1]: .25}, {tie[0]: .5, tie[1]: .5}, {tie[0]: .25, tie[1]: .75}, {tie[1]: 1}])
+        # One that ends on the way goes with the next node there, which her clips then move.
+        self.model.springs[-1] = Spring('tie', bones[:4], np.full(4, 2.), np.zeros((4, 3)), np.full(4, .3), np.full(4, .01), []); fit = skeleton.Fit(nodes, slots, self.model); self.assertEqual({fit.own[b] for b in bones[:4]}, {tie[0]}); self.assertEqual(fit.blends[bones[3]][0], tie[1]); self.assertTrue(fit.kept()[tie[1]])
 
     def test_a_skirt_is_joined_round_her_and_touches_nothing_as_it_was_made(self):
         for angles, parents, joined in ((range(0, 360, 45), None, 'SequentialLoopMesh'), (range(60, 301, 40), None, 'SequentialNonLoopMesh'), (range(30, 360, 60), ['leftUpperLeg']*3+['rightUpperLeg']*3, None)):

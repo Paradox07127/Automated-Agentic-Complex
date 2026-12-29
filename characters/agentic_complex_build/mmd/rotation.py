@@ -40,7 +40,7 @@ def from_matrix(matrix):
     """Rotation.from_matrix(matrix).as_quat(); a matrix whose m @ m.T is off identity by more than ORTHOGONAL (1e-12 off
     the diagonal, about 1e-5 on it) is first projected to its orthogonal polar factor."""
     m = np.asarray(matrix, float)
-    if (np.vecdot(m[..., 0, :], cross(m[..., 1, :], m[..., 2, :])) <= 0).any(): raise ValueError('Non-positive determinant in rotation matrix.')
+    if not (np.vecdot(m[..., 0, :], cross(m[..., 1, :], m[..., 2, :])) > 0).all(): raise ValueError('Non-positive determinant in rotation matrix.')
     error = m @ m.swapaxes(-1, -2) - EYE
     if (np.abs(error) > ORTHOGONAL).any():
         skew = (np.abs(error) > ORTHOGONAL).any(axis=(-2, -1))

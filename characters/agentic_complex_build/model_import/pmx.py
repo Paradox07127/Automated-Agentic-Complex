@@ -425,17 +425,12 @@ def displacements(file, left_out):
 def switches(file, left_out):
     """(the Switches of the morphs that show or hide materials, material -> its alpha once one shows it)."""
     out, alphas, before = [], {}, [float(m[1][3]) for m in file.materials]
-    def members(i, seen=()):
-        """The changes of materials of morph i, a group's those of its members."""
-        _, kind, rows = file.morphs[i]
-        return rows if kind == 8 else [r for m in (rows['i'].tolist() if kind == 0 and len(seen) < 8 else ()) if m >= 0 and m not in seen for r in members(m, (*seen, i))]
     # A thing's own switch before those of the groups it is in.
     for k, (name, kind, _) in sorted(enumerate(file.morphs), key=lambda m: m[1][1] != 8):
-        rows = members(k) if kind in (0, 8) else ()
-        if not len(rows) and kind != 8:continue
+        if kind not in (0, 8):continue
         after = list(before)
-        for r in rows:
-            for i in range(len(before)) if r['i'] < 0 else [int(r['i'])]:after[i] = after[i]+float(r['v'][3]) if r['adds'] else after[i]*float(r['v'][3])
+        for r, share in ((r, share) for j, share in spread(file.morphs, k).items() if file.morphs[j][1] == 8 for r in file.morphs[j][2]):
+            for i in range(len(before)) if r['i'] < 0 else [int(r['i'])]:after[i] = after[i]+share*float(r['v'][3]) if r['adds'] else after[i]*(1-share+share*float(r['v'][3]))
         shows, hides = ([i for i, (a, b) in enumerate(zip(before, after)) if (a <= 0 < b if shown else b <= 1e-3 < a)] for shown in (True, False))
         if any((s.shows, s.hides) == (shows, hides) for s in out):continue
         # Two that show one material would each have to show it alone: the first has it.
@@ -504,8 +499,9 @@ def physics(file, skeleton, place, unit):
         if far is None or np.linalg.norm(far-head) < 1e-3:far = 2*middle-head
         return far if np.linalg.norm(far-head) >= 1e-3 else head-(0, .07, 0)
     def swing(bone, turns, axes):
-        """How far a joint with these axes lets the bone swing: a turn about its own length moves it nowhere."""
-        return float(np.delete(turns, np.argmax(abs((reach(bone)-bones[bone].head)*AXES@axes))).max())
+        """How far a joint with these axes lets the bone swing: a turn about its own length moves it nowhere, one about an axis it leans from draws a cone."""
+        way = (reach(bone)-bones[bone].head)*AXES@axes; way = abs(way)/np.linalg.norm(way); near = np.argmax(way); cone = np.sqrt(max(1-way[near]**2, 0))*np.sin(np.radians(min(turns[near], 180))/2)
+        return float(max(np.delete(turns, near).max(), np.degrees(2*np.arcsin(cone))))
     def aside(b, bone):
         """Whether b hangs on the bone nearer its head than its end, where it says nothing of how that one turns."""
         return (far := end(bone)) is not None and np.linalg.norm(bones[b].head-bones[bone].head) < .5*np.linalg.norm(far-bones[bone].head)
@@ -535,6 +531,8 @@ def physics(file, skeleton, place, unit):
         # A joint across a cloth says how far its chains part, not how far one bends.
         x, y = (int(to[file.bodies[i].bone]) if i >= 0 and file.bodies[i].bone >= 0 else -1 for i in (a, b))
         if y in ancestors(parent, x) if x >= 0 else False:x, y, b = y, x, a
+        # One to what stays with her holds the other body, whichever the file names first.
+        elif min(a, b) >= 0 and (y < 0 or x not in ancestors(parent, y)) and not file.bodies[b].mode:b = a
         if b >= 0:springs_of[id(file.bodies[b])] = max(springs_of.get(id(file.bodies[b]), 0), np.inf if locked else k)
         if x < 0 or y < 0 or x not in ancestors(parent, y):continue
         body = file.bodies[b]; held_by.add(id(body))
@@ -544,14 +542,14 @@ def physics(file, skeleton, place, unit):
     for bone, body in body_of.items():
         # No joint ties it to a bone above: it turns as far as the joints between it and the body let it together.
         if id(body) in held_by:continue
-        far, waiting = {numbered[id(body)]: 0.}, [(0., numbered[id(body)])]
+        far, waiting = {numbered[id(body)]: 0.}, [(0., numbered[id(body)], False)]
         while waiting:
-            most, i = heapq.heappop(waiting)
+            most, i, turns = heapq.heappop(waiting)
             if not file.bodies[i].mode:
-                if any(turn[0].max() > 1 for _, turn in near[numbered[id(body)]]):limits[id(body)] = most
+                if turns:limits[id(body)] = most
                 break
             for j, turn in near.get(i, ()):
-                if (both := most+swing(bone, *turn)) < far.get(j, 180.):far[j] = both; heapq.heappush(waiting, (both, j))
+                if (both := most+swing(bone, *turn)) < far.get(j, 180.):far[j] = both; heapq.heappush(waiting, (both, j, turns or turn[0].max() > 1))
     group = {leaf: leaf for leaf in chains}
     def root(leaf):
         while group[leaf] != leaf:leaf = group[leaf]
@@ -593,10 +591,10 @@ def pictures(file, source, member):
     for t, path in needed.items():
         name = file.textures[t] if isinstance(t, int) else path
         if not source.holds(path):errors[t] = 'missing_texture:'+name; continue
-        data = source.file(path)
-        try:cost, read = images.decoder(data, name)
+        try:cost, read = images.decoder(source.file(path), name)
         except ValueError as e:
-            if 'images_too_large' in str(e):raise
+            # The maps the file does not name itself come last.
+            if 'too_large' in str(e) and isinstance(t, int):raise
             errors[t] = 'image_format:'+name; continue
         # Allow up to 192 MiB beyond what the largest picture already needs on its own.
         if size+cost-max(cost, largest) > 192 << 20:finish(); size = largest = 0

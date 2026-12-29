@@ -201,6 +201,11 @@ class Fit:
         """The one of a forearm's nodes whose place on it is nearest to the model's bone."""
         return int(nodes[abs(TWISTS-(self.heads[b]-start)@way).argmin()])
 
+    def loose(self, spring):
+        """[(k, bone k of the spring, the next)] of its own stretch: what lies after the last bone that follows the base, unless that is but the tip."""
+        bones = spring.bones; held = [k for k, b in enumerate(bones) if b in self.follows]; first = held[-1] if held else 0
+        return [] if held and first >= len(bones)-2 else [*zip(range(first, len(bones)), bones[first:], bones[first+1:])]
+
     def append(self):
         """Give a node to each bone that is no body bone, moves vertices, leads to one that does or swings with one, and hangs from the body."""
         model = self.model; body = set(model.humanoid.values()); needed = np.zeros(len(model.bones), bool); above = {b for bones, *_ in self.twists for b in bones}; carrier = self.carriers({}); self.own, self.hold = {}, {}
@@ -216,14 +221,14 @@ class Fit:
             if not short and not sources:break
             for s in short:needed[s.bones] = True
             needed[sources] = True
-        swinging = {pair for s in model.springs if needed[s.bones[:-1]].any() for pair in zip(s.bones, s.bones[1:])}
+        swinging = {(a, b) for s in model.springs if needed[s.bones[:-1]].any() for _, a, b in self.loose(s)}
         for b, bone in enumerate(model.bones):
             if not needed[b] or b in body or b in above:continue
             if b in self.follows:self.own[b] = self.follows[b]; continue
             parent = self.own.get(bone.parent, int(carrier[bone.parent]) if bone.parent >= 0 else self.slots['hips'])
             for bones, *beside, _ in self.twists:
                 if bone.parent in bones:parent = self.beside(b, *beside)
-            if bone.parent not in self.own and (bone.parent, b) in swinging:
+            if (bone.parent not in self.own or bone.parent in self.follows) and (bone.parent, b) in swinging:
                 parent = self.hold[b] = self.node(parent, 'model_hold_%d' % b, OWN_IDS+len(model.bones)+b, self.heads[bone.parent])
             # The cloth solver finds a node by the last part of its path.
             self.own[b] = self.node(parent, 'model_%d_%s' % (b, bone.name.replace('/', '_')), OWN_IDS+b, self.heads[b])
@@ -248,7 +253,7 @@ class Fit:
 
     def bound(self, mesh):
         """(rig nodes, weights) of the mesh's vertices. What a twist bone holds goes to the base's forearm and its twist bones by where the vertex lies."""
-        nodes, weights = self.carriers()[mesh.joints], mesh.weights; blends = {b: v for b, v in self.blends.items() if b in self.own}
+        nodes, weights = self.carriers()[mesh.joints], np.where(np.isin(mesh.joints, [b for bones, *_ in self.twists for b in bones]), 0, mesh.weights); blends = {b: v for b, v in self.blends.items() if b in self.own}
         if blends:
             other, share = np.arange(len(self.model.bones)), np.zeros(len(self.model.bones), np.float32)
             for b, (node, v) in blends.items():other[b], share[b] = node, v
@@ -257,7 +262,6 @@ class Fit:
             mine = np.isin(mesh.joints, bones); total = np.where(mine, mesh.weights, 0).sum(1)
             if not total.any():continue
             along = ((self.placed(mesh)-start)@way).clip(0, 1); k = (along >= TWISTS[1]).astype(int); share = (along-TWISTS[k])/(TWISTS[k+1]-TWISTS[k])
-            weights = np.where(np.pad(mine, ((0, 0), (0, weights.shape[1]-mine.shape[1]))), 0, weights)
             nodes, weights = summed(np.column_stack([nodes, ends[k], ends[k+1]]), np.column_stack([weights, total*(1-share), total*share]))
         if weights.shape[1] > 4:
             most = np.argsort(-weights, axis=1, kind='stable')[:, :4]; nodes, weights = np.take_along_axis(nodes, most, 1), np.take_along_axis(weights, most, 1); weights = weights/weights.sum(1, keepdims=True)
@@ -265,7 +269,7 @@ class Fit:
 
     def kept(self):
         """The nodes whose curves a clip keeps: the body's, those of `follows` and their ancestors."""
-        keep = np.zeros(len(self.nodes), bool); body = {*self.slots.values(), *self.follows.values()}
+        keep = np.zeros(len(self.nodes), bool); body = {*self.slots.values(), *self.follows.values(), *(n for n, _ in self.blends.values())}
         for i, n in enumerate(self.nodes):
             if i in body or HELPERS.fullmatch(n['path'].rsplit('/', 1)[-1]):
                 while i >= 0 and not keep[i]:keep[i] = True; i = self.nodes[i]['parent']

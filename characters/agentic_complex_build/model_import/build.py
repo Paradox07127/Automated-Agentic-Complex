@@ -344,6 +344,9 @@ def write(base, model, character, name, card, out, version='1.0.0', lore=None, v
         if (picture := model.info.thumbnail) is not None:
             shown = 'ui/head'+('.png' if picture.startswith(b'\x89PNG') else '.jpg'); work.place(shown).write_bytes(picture)
             definition['components']['ui'] = dict(head=dict(file=shown), portrait=dict(file=shown))
+        _, frame = package_format.read_table((work.root/entry['vulkan_frame']['file']).read_bytes())
+        programs = {n.rsplit('/', 1)[1][:-4]: n for b in frame['blobs'] if (n := package_format.text(frame['strings'], b['file'])).endswith('.spv')}
+        import_outfit.mark_discarding(work.source, lambda program: (work.root/programs[program]).read_bytes() if program in programs else None)
         for path, doc in ((work.source_name, work.source), (work.graph_name, work.graph), (work.palette_name, work.palette), (work.pack_name, work.pack),
                           ('character.json', definition), ('persona/card.json', card), ('persona/lore.json', lore or dict(budget_tokens=0, entries=[]))):
             work.write(path, doc)

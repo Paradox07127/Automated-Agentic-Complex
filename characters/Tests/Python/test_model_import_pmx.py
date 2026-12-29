@@ -161,16 +161,23 @@ class PmxImport(unittest.TestCase):
             with self.subTest(turn=turn, tilt=tilt):
                 figure = Figure(); figure.body('上半身', 0); figure.swing('左胸', (1, 14, -1), '上半身', 0); figure.box('左胸'); figure.joints[0] = (0, 1, 0, turn, *tilt)
                 self.assertAlmostEqual(self.read(figure).springs[0].limit[0], np.degrees(limit), 3)
+        # It leans 40 degrees from the one axis the joint turns about, and goes round it on a cone.
+        figure.joints[0] = (0, 1, 0, (0, .5, 0), 0, 0, np.radians(40)); self.assertAlmostEqual(self.read(figure).springs[0].limit[0], np.degrees(2*np.arcsin(np.sin(np.radians(40))*np.sin(.25))), 3)
 
     def test_a_breast_another_loose_body_ties_to_her_keeps_its_least_limit(self):
         figure = Figure(); figure.body('上半身', 0); figure.bone('横', (1, 14, -.5), '上半身'); figure.body('横', 1); figure.swing('左胸', (1, 14, -1), '上半身', 0); figure.box('左胸')
         figure.joints = [(0, 1, 0, (0, .5, 0)), (1, 2, 0, (0, .5, 0))]; self.assertLess(self.read(figure).springs[0].limit[0], 1)
+        # Joints that give nowhere on the way to her set no limit, whatever turns below it.
+        figure = Figure(); figure.body('上半身', 0); figure.bone('横', (1, 14, 0), '上半身'); figure.body('横', 0); figure.swing('髪', (1, 14, -1), '上半身', 1, 0, 0); figure.swing('髪先', (1, 13, -1), '髪', 2, 0, .5); figure.box('髪先')
+        self.assertEqual(self.read(figure).springs[0].limit[0], 180)
 
     def test_a_joint_written_from_the_far_end_gives_its_spring_to_what_moves(self):
         held = []
         for ends in ((0, 1), (1, 0)):
             figure = Figure(); figure.body('上半身', 0); figure.swing('左胸', (1, 14, -1), '上半身', 0); figure.box('左胸'); figure.joints = [(*ends, 100, .2)]; held.append(self.read(figure).springs[0].stiffness[0])
-        self.assertAlmostEqual(*held)
+            # So does one to a body beside it that stays with her.
+            figure.bone('留め', (1, 14, 0), '上半身'); figure.body('留め', 0); figure.joints = [(2*ends[0], ends[1], 100, .2) if ends[1] else (1, 2, 100, .2)]; held.append(self.read(figure).springs[0].stiffness[0])
+        for stiffness in held:self.assertAlmostEqual(stiffness, held[0])
 
     def test_a_chain_no_skin_hangs_on_swings_whole_for_what_takes_its_turn(self):
         figure = Figure(); figure.body('上半身', 0); figure.swing('左胸', (1, 14, -1), '上半身', 0); figure.swing('左胸先', (1, 13, -1), '左胸', 1); figure.bone('左胸D', (1, 13, -1), '上半身', ('左胸先', .7)); figure.box('左胸D'); model = self.read(figure)
@@ -228,7 +235,10 @@ class PmxImport(unittest.TestCase):
         with zipfile.ZipFile(blob, 'w') as z:
             z.writestr('her/box.pmx', data)
             for name, rgb in files.items():z.writestr('her/'+name, png(rgb))
-        for found in (alone, self.opened('box.zip', blob.getvalue())):
+        # A map the file does not name may be broken.
+        whole = blob.getvalue(); at = whole.rindex(png(HN))+50; broken = self.opened('broken.zip', whole[:at]+bytes([whole[at] ^ 1])+whole[at+1:]); model = pmx.read(broken, broken.models[0])
+        self.assertEqual((model.left_out, model.materials[1].color is None), (['image_format:her/other/T_actor_box_hair_01_HN.png'], False))
+        for found in (alone, self.opened('box.zip', whole)):
             model = pmx.read(found, found.models[0]); self.assertEqual((model.left_out, len(found.used)), ([], 6)); decisions = parts.decide(model); self.assertEqual([{parts.KINDS[k] for k in d.kinds} for d in decisions], [{'cloth', 'eyes'}, {'hair'}])
             first = {(p.kind, slot): tuple(np.frombuffer(t.data, np.uint8)[:3]) for p in kit.parts(model, decisions) for slot, t in p.textures.items()}
             self.assertEqual([first[k] for k in (('cloth', '_MetallicGlossMap'), ('cloth', '_BumpMap'), ('hair', '_SplitNormalMap'))], [P, N, HN])
@@ -357,6 +367,13 @@ class PmxImport(unittest.TestCase):
     def test_a_group_of_material_changes_is_a_switch(self):
         figure = Figure(); figure.more = [('帽子', 12, 1)]; change = figure.index(1, 2)+struct.pack('<B28f', 0, *[0]*28); figure.morphs = [('帽', 8, [change]), ('全部', 0, [figure.index(0, 4)+struct.pack('<f', 1)])]
         self.assertEqual([(s.name, s.hides) for s in self.read(figure).switches], [('帽', [1])]); figure.morphs[0] = ('帽', 8, [change, figure.index(0, 2)+struct.pack('<B28f', 1, *[0]*28)]); self.assertEqual(self.read(figure).switches[0].hides, [1])
+
+    def test_a_group_hides_by_its_shares(self):
+        figure = Figure(); figure.more = [('帽子', 12, 1), ('手袋', 12, 1)]; hide = lambda m: figure.index(m, 2)+struct.pack('<B28f', 1, *[0]*3, -1, *[0]*24); half = lambda m: figure.index(m, 2)+struct.pack('<B28f', 1, *[0]*3, -.5, *[0]*24)
+        figure.morphs = [('半', 8, [half(1)]), ('消', 8, [half(2)]), ('組', 0, [figure.index(k, 4)+struct.pack('<f', share) for k, share in ((0, 2), (1, 0))])]
+        self.assertEqual([(s.name, s.shows, s.hides) for s in self.read(figure).switches], [('組', [], [1])])
+        # Eight levels of groups that each hold the next ten times.
+        figure.morphs = [('帽', 8, [hide(1)]), *((f'組{k}', 0, [figure.index(k, 4)+struct.pack('<f', 1)]*10) for k in range(8))]; self.assertEqual([s.name for s in self.read(figure).switches], ['帽'])
 
     def test_a_group_does_not_take_a_parts_own_switch(self):
         """The group comes first in the file, shows the hidden hat and hides the clothes."""

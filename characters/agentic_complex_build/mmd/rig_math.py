@@ -90,16 +90,21 @@ def spread_roll(nodes,shares,tau,q):
     prev=0.0
     for (j,axis),share in zip(nodes,shares):
         q[...,j,:]=rotation.compose(rotation.from_rotvec(axis*(share-prev)*tau[...,None]),q[...,j,:]);prev=share
-def spread_twists(rig,twist,q):
+def spread_twists(rig,twist,q,last=None):
     """q (...,N,4) in place: the twist nodes of each twists(rig) entry take their shares of the segment child's roll
-    relative to rest; over frames (q's first axis) the roll is unwrapped, so a roll past 180 degrees does not flip the nodes."""
+    relative to rest; over frames (q's first axis) the roll is unwrapped, so a roll past 180 degrees does not flip the nodes;
+    last: the rolls (1,twist) of the frame before a single one, for the same. Returns the rolls."""
     ends=[E for _,E,_,_ in twist]
     tau=twist_angle(rotation.compose(q[...,ends,:],rotation.inv(rig.q0[ends])),np.array([u for u,*_ in twist]))
     if tau.ndim>1 and len(tau)>1:tau=np.unwrap(tau,axis=0)
+    elif last is not None:
+        near=tau+2*np.pi*np.round((last-tau)/(2*np.pi))
+        # No arm turns farther: what a bad frame wound up does not stay.
+        tau=np.where(abs(near)<1.5*np.pi,near,tau)
     turned=[(i,j,axis*(share-prev)) for i,(_,_,nodes,shares) in enumerate(twist) for (j,axis),share,prev in zip(nodes,shares,(0.0,*shares))]
-    if not turned:return
+    if not turned:return tau
     i,j,axes=map(list,zip(*turned))
-    q[...,j,:]=rotation.compose(rotation.from_rotvec(np.array(axes)*tau[...,i,None]),q[...,j,:])
+    q[...,j,:]=rotation.compose(rotation.from_rotvec(np.array(axes)*tau[...,i,None]),q[...,j,:]);return tau
 LOCK_FRAMES = 3   # shortest contact run that locks an ankle
 def contact_intervals(column):
     """Inclusive (first, last) frames of each contact run at least LOCK_FRAMES long."""

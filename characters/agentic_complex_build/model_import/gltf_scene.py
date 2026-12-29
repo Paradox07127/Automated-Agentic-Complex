@@ -11,6 +11,8 @@ from .model import Bone, Collider, Material, Mesh, Spring, bad_model, finite, kn
 BATCH = 65536
 # glTF's wrap mode of a texture that repeats, the only one a character's textures have.
 REPEAT = 10497
+# The textures of a material that are read.
+MAPS = 'baseColorTexture', 'metallicRoughnessTexture', 'normalTexture', 'emissiveTexture'
 # What reading a broken row of a document runs into.
 BROKEN = ValueError, KeyError, IndexError, TypeError, AttributeError
 
@@ -26,15 +28,14 @@ def title(row, fallback):
     name = row.get('name'); return name if isinstance(name, str) else fallback
 
 
+def there(i, rows):
+    """Whether i, a number from the file, is that of one of the rows."""
+    return type(i) is int and 0 <= i < len(rows)
+
+
 def row(rows, i):
-    """Row i of a list, i a number from the file."""
-    if type(i) is not int or not 0 <= i < len(rows):raise bad_model('index', i)
+    if not there(i, rows):raise bad_model('index', i)
     return rows[i]
-
-
-def sizes(*numbers):
-    """ValueError unless each is a count or an offset."""
-    if any(type(n) is not int or n < 0 for n in numbers):raise bad_model('accessor')
 
 
 def linked(source):
@@ -45,22 +46,22 @@ def linked(source):
             if i is not None:row(doc.get(kind) or [], i)
     def spare(name, row, key, kind):
         """Do without what a row names by a number that names nothing."""
-        if row.get(key) is not None and row[key] not in range(len(doc.get(kind) or [])):left_out(source).append(f'damaged:{name}'); del row[key]
+        if row.get(key) is not None and not there(row[key], doc.get(kind) or []):left_out(source).append(f'damaged:{name}'); del row[key]
     for n in doc.get('nodes', []):named('meshes', n.get('mesh')); named('skins', n.get('skin'))
-    for s in doc.get('scenes') or []:s['nodes'] = [n for n in s.get('nodes', []) if n in range(len(doc.get('nodes', [])))]
+    for s in doc.get('scenes') or []:s['nodes'] = [n for n in s.get('nodes', []) if there(n, doc.get('nodes', []))]
     for s in doc.get('skins', []):named('nodes', *s['joints']); named('accessors', s.get('inverseBindMatrices'))
     for q in (q for m in doc.get('meshes', []) for q in m['primitives']):
         for row_, keys in ((q['attributes'], ('NORMAL', *(k for k in q['attributes'] if k.startswith(('TEXCOORD', 'COLOR', 'TANGENT'))))), *((t, tuple(t)) for t in q.get('targets', []))):
             for k in keys:spare(k, row_, k, 'accessors')
         spare('material', q, 'material', 'materials'); named('accessors', q.get('indices'), *q['attributes'].values())
-    for i in doc.get('images', []):spare(title(i, 'image'), i, 'bufferView', 'bufferViews')
+    views = doc.get('bufferViews') or []
+    def whole(v):start, size = v.get('byteOffset', 0), v.get('byteLength'); return there(v.get('buffer'), source['buffers']) and type(start) is type(size) is int and min(start, size) >= 0 and start+size <= len(source['buffers'][v['buffer']])
+    for i in doc.get('images', []):
+        if i.get('bufferView') is not None and not (there(i['bufferView'], views) and whole(views[i['bufferView']])):left_out(source).append('damaged:'+title(i, 'image')); del i['bufferView']
     for t in doc.get('textures', []):spare('image', t, 'source', 'images'); spare('sampler', t, 'sampler', 'samplers')
     for i, m in enumerate(doc.get('materials', [])):
         for part in (m, m.get('pbrMetallicRoughness', {})):
-            for slot in [k for k, t in part.items() if k.endswith('Texture') and t.get('index') not in range(len(doc.get('textures', [])))]:left_out(source).append('damaged:'+title(m, f'material{i}')); del part[slot]
-    for v in doc.get('bufferViews', []):
-        sizes(v.get('byteOffset', 0), v['byteLength'])
-        if v.get('byteOffset', 0)+v['byteLength'] > len(row(source['buffers'], v['buffer'])):raise bad_model('accessor')
+            for slot in [k for k in MAPS if k in part and not (isinstance(part[k], dict) and there(part[k].get('index'), doc.get('textures', [])))]:left_out(source).append('damaged:'+title(m, f'material{i}')); del part[slot]
 
 
 def staged(doc):
@@ -110,7 +111,9 @@ def materials(source):
             if 'bufferView' not in given:raise bad_model('external_image', given.get('name', image))
             # A header may promise a picture that the rest does not hold.
             try:decoded[image] = images.decode(bytes(stored(source, given['bufferView'])), given.get('name', image))
-            except ValueError:decoded[image] = None; lost.append(f"image_format:{given.get('name', image)}")
+            except ValueError as e:
+                if 'images_too_large' in str(e):raise
+                decoded[image] = None; lost.append(f"image_format:{given.get('name', image)}")
         return decoded[image]
     legacy = {i: p for i, p in enumerate(doc.get('extensions', {}).get('VRM', {}).get('materialProperties', []))}
     out = []
@@ -128,7 +131,8 @@ def materials(source):
                 scaled[key][..., :3] = np.rint((way+1)*127.5)
             normal = scaled[key]
         # Light past what a texture holds keeps its hue.
-        shine = np.maximum(np.multiply(m.get('emissiveFactor', (0, 0, 0)), m.get('extensions', {}).get('KHR_materials_emissive_strength', {}).get('emissiveStrength', 1)), 0)
+        # A picture that says where it glows and cannot be read says nowhere.
+        shine = np.maximum(np.multiply((0, 0, 0) if glow is None and m.get('emissiveTexture') else m.get('emissiveFactor', (0, 0, 0)), m.get('extensions', {}).get('KHR_materials_emissive_strength', {}).get('emissiveStrength', 1)), 0)
         out.append(Material(name, color, np.array(pbr.get('baseColorFactor', (1, 1, 1, 1)), float),
                             'VRMC_materials_mtoon' in m.get('extensions', {}) or legacy.get(i, {}).get('shader') == 'VRM/MToon',
                             pbr.get('metallicFactor', 1), pbr.get('roughnessFactor', 1), metal, normal, glow,
@@ -151,7 +155,10 @@ def primitive(read, doc, node, q, world, order, turn, lost):
     p = read(a['POSITION'], 3).astype(float); n = len(p); material = q.get('material', len(doc.get('materials', []))); number, place, offset = coordinates(doc['materials'][material] if 'material' in q else {})
     triangles = (read(q['indices'], 1, whole=True)[:, 0].astype(int) if 'indices' in q else np.arange(n))
     # A strip's triangles take turns in their order.
-    if q.get('mode') == 5:triangles = np.stack([triangles[:-2], triangles[1:-1], triangles[2:]], 1); triangles[1::2] = triangles[1::2, ::-1]
+    if q.get('mode') == 5:
+        triangles = np.stack([triangles[:-2], triangles[1:-1], triangles[2:]], 1); triangles[1::2] = triangles[1::2, ::-1]
+        # A number given twice only leads on to the next strip.
+        triangles = triangles[(triangles != np.roll(triangles, 1, 1)).all(1)]
     elif q.get('mode') == 6:triangles = np.stack([np.full(len(triangles)-2, triangles[0]), triangles[1:-1], triangles[2:]], 1)
     else:triangles = triangles[:len(triangles)//3*3].reshape(-1, 3)
     if triangles.size and triangles.max() >= n:raise bad_model('index', name)

@@ -28,6 +28,7 @@ SIZE_SECONDS = 0.5  # of a live person's leg lengths, whose median is their size
 SIZE_FIRST, SIZE_LATER = 0.12, 1.65  # seconds in which she covers all but 1/e of the way to it: for the first SIZE_SECONDS, then
 ROOM = 0.45  # metres from her place that steps carry her before they turn into steps on the spot
 CLAVICLE = 0.7  # share of the source's shoulder turn that her collar bone takes; the skin of the rest is her upper arm's
+LOWEST = 0.30  # metres: no foot out of reach brings her hips lower
 TOUCH = (0.16, 0.34)  # metres from a wrist to the middle of the head: within the first the hand keeps its place on her head
 # The body model at rest, RH Y-up metres, x to its left: what the turns of the trunk, head and feet are measured from.
 REST = {0: (0, 1.588, .155), 3: (.075, 1.597, .027), 4: (-.075, 1.597, .027), 5: (.176, 1.419, -.032), 6: (-.176, 1.419, -.032),
@@ -202,7 +203,8 @@ class MocapRetarget:
         idle = {rig.ids[n]: np.array(m, float) for n, m in reference['rotations'].items() if n in rig.ids} if reference else {}
         self.idle_R = {name: idle.get(ids[name], rig.restR[ids[name]]) for name in ('hips', *SPINE) if name in ids}
         # Between the hips and the chest, then the chest and the head: (joint, from, to, share, its turn when they are at rest).
-        trunk = [(name, 0, 1, (k + 1) / len(SPINE), self.idle_R[name]) for k, name in enumerate(SPINE) if name in ids]
+        spine = [name for name in SPINE if name in ids]
+        trunk = [(name, 0, 1, (k + 1) / len(spine), self.idle_R[name]) for k, name in enumerate(spine)]
         trunk += [('neck', 1, 2, 0.5, rig.restR[ids['neck']])] if 'neck' in ids else []
         self.trunk = [[self.body.at[row[0]] for row in trunk], [row[1] for row in trunk], [row[2] for row in trunk],
                       np.array([[row[3]] for row in trunk]), np.array([row[4] for row in trunk]).reshape(-1, 3, 3)]
@@ -261,7 +263,8 @@ class MocapRetarget:
         self.rest_ankle_y = 0.5 * sum(float(rest[leg[2], 1]) for leg in self.legs.values())
         self.rig_forward = unit((self.sole[:, 0] - self.sole[:, 1]).sum(0) * [1, 0, 1])
 
-        self.rig_leg = _leg_length({name: rest[i] for name, i in ids.items()}, 'L')
+        self.rig_legs = np.array([_leg_length({name: rest[i] for name, i in ids.items()}, side) for side in 'LR'])
+        self.rig_leg = self.rig_legs[0]
         self.neck = self.body.at.get('neck', self.body.at['head'])
         self.ends = rig.restR[[ids[limb[2]] for limb in LIMBS]]
         # Per side the hand's turn from the basis of the index's and the little finger's directions; those sides that lack either are left out.
@@ -285,7 +288,7 @@ class MocapRetarget:
         """How high each ankle stands over the floor (F, 2) with the feet turned from rest by turns (F, 2, 3, 3)."""
         return -(turns @ self.sole.swapaxes(-1, -2))[:, :, 1].min(-1)
 
-    def _path(self, p, over, contacts, scale, state):
+    def _path(self, p, over, contacts, weights, scale, state):
         """(where her hips are (F, 3), where each foot's ankle holds, x and z (F, 2, 2)); over is _feet's. The feet that carry her stay
         where they came down and the hips move over them, so neither the camera nor the person's place in the picture moves her; what touches lowest stands on the floor."""
         out, held = np.empty_like(p['hips']), np.zeros((len(p['hips']), 2, 2))
@@ -304,13 +307,15 @@ class MocapRetarget:
             back = np.zeros(2) if away < 1e-6 or len(stands) == 2 else here / away * min(step * min(away / ROOM, 1.5), away)
             state.at = here - back
             for k in (0, 1):
-                if k not in stands:
+                free = state.at - level[k][f]
+                # One that lifts keeps its place until its hold is gone.
+                if k not in stands and not weights[f, k]:
                     state.anchor[k] = None
-                elif state.anchor[k] is None:
-                    state.anchor[k] = state.at - level[k][f]
-                else:
+                elif state.anchor[k] is not None:
                     state.anchor[k] = state.anchor[k] - back
-                held[f, k] = state.anchor[k] if k in stands else state.at - level[k][f]
+                elif k in stands:
+                    state.anchor[k] = free
+                held[f, k] = free if state.anchor[k] is None else state.anchor[k]
             out[f, [0, 2]] = state.at
         return out, held
 
@@ -351,15 +356,22 @@ class MocapRetarget:
             nodes = hands[self.wrists]
             W[:, nodes] = np.where(flat[..., None, None], seen @ self.wrist_turns, W[:, nodes])
 
-        t[:, rig.hips], held = self._path(pts, over, contacts, scale, state)
+        t[:, rig.hips], held = self._path(pts, over, contacts, weights, scale, state)
         X = body.places(W, t[:, rig.hips])
         t[:, rig.hips, 1] -= self._plant_feet(W, X, over, weights, held)
         self._place_hands(W, X, pts, head_turn, touch, scale)
         self._clear_hands(W, X)
         self._bend_on_hinges(W, X)
         q[:, body.nodes] = body.local(W)
+        for k, toes in enumerate(self.toes.values()):
+            if toes is not None:
+                # A held foot raised on its ball leaves its toes flat on the floor.
+                turn = turns[:, 3 + k]
+                ahead = turn @ units(self.sole[k, 0] - self.sole[k, 1])
+                flat = ahead - weights[:, k, None] * np.minimum(ahead, 0.0) * [0, 1, 0]
+                q[:, toes] = rotation.from_matrix((turn @ rig.restR[rig.parent[toes]]).swapaxes(-1, -2) @ swings(ahead, flat) @ turn @ rig.restR[toes])
         # As a generated motion's: the forearm shares the wrist's roll.
-        spread_twists(rig, self.twist, q)
+        state.roll = spread_twists(rig, self.twist, q, state.roll)
         return q, t, self._bend_fingers(q, W[:, hands], joints, include_hands)
 
     def _bend_on_hinges(self, W, X):
@@ -412,8 +424,8 @@ class MocapRetarget:
         goal[..., [0, 2]] += weights[..., None] * (held - goal[..., [0, 2]])
         # How far the hips have to come down for the legs to reach.
         flat = np.linalg.norm((goal - X[:, hip])[..., [0, 2]], axis=-1)
-        reach = np.sqrt(np.maximum((0.999 * self.rig_leg) ** 2 - flat ** 2, 0.0))
-        down = np.where(firm, X[:, hip, 1] - goal[..., 1] - reach, 0.0).max(1).clip(0)
+        reach = np.sqrt(np.maximum((0.999 * self.rig_legs) ** 2 - flat ** 2, 0.0))
+        down = np.where(firm, X[:, hip, 1] - goal[..., 1] - reach, 0.0).max(1).clip(0, np.maximum(X[:, 0, 1] - LOWEST, 0.0))
         X[..., 1] -= down[:, None]
         line = units(X[:, foot] - X[:, hip])
         bend = X[:, knee] - X[:, hip]
@@ -484,10 +496,8 @@ class MocapRetarget:
             intervals = {side: contact_intervals(x) for side, x in zip('LR', contacts.T)}
             lock_ankles(rig, Q, T, rig.fk(Q, T, sum(legs.values(), ())), legs, intervals)
         q, t = rig.unity_pose(Q, T)
-        solved = [*self.finger_nodes, *self.shared]
-        kept = q[:, solved]
-        q, t = secondary_fit.apply(self.secondary, self.rig_doc, q, t)
-        q[:, solved] = kept
+        names = secondary_fit.node_names(self.rig_doc)
+        q, t = secondary_fit.follow(self.secondary, self.rig_doc, q, t, {names[j] for j in self.shared})
         meta, keys = encode_clip(self.rig_doc, motion_id, q, t, FPS, dict(kind=CLIP_KIND, rig_package=self.rig_package))
         return dict(meta, keys=dict(file=motion_id + '.keys')), keys
 
@@ -575,5 +585,6 @@ class LiveRetargetState:
         self.scale = None
         self.hold = None  # how firmly each foot holds its place, 0 to 1
         self.touch = None  # how firmly each hand at her head holds its place there, 0 to 1
+        self.roll = None  # of each of MocapRetarget.twist in the frame before
         self.at = np.zeros(2)  # the hips' x and z
         self.anchor = [None, None]  # where each carrying foot's ankle came down, x and z

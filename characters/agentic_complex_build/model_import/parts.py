@@ -204,7 +204,9 @@ def decide(model):
         faces = [(sampled(materials[m.material], m)[on], areas(m)[on]) for d in out if (on := d.kinds == KINDS.index('face')).any() for m in [model.meshes[d.mesh]]]
         return paleness(*map(np.concatenate, zip(*faces))) if faces else 1.
     # What is split by her face's paleness comes after her face.
-    def split(at):name = lowered(materials[model.meshes[at].material]); on_head = carried(model.meshes[at]); return not on_head, bool(re.search(HERS, name)) and not (re.search(FACE, name) and on_head)
+    def split(at):
+        mesh = model.meshes[at]; material = materials[mesh.material]; name = lowered(material); on_head = carried(mesh); face = on_head and (re.search(FACE, name) or material.game and material.game.part == 'face')
+        return not on_head, bool(re.search(HERS, name) and not face), not (face or expressive(mesh))
     for i in sorted(range(len(model.meshes)), key=split):
         mesh = model.meshes[i]
         # An expression's prop that waits shrunk to a point.
@@ -224,7 +226,8 @@ def decide(model):
         elif layer and re.search(ON_TOP, name):kinds, reason = 'overlay', 'material name'
         elif re.search(WHITES, name):kinds, reason = 'face', 'material name'
         elif re.search(EYES, name) or painted == 'iris':kinds, reason = 'eyes', 'material name'
-        elif re.search(HAIR, name) or painted == 'hair' or layer and re.search(FUR, name):kinds, reason = 'hair', 'material name'
+        # Hair is cut out by its alpha: a veil of one that is thin all over is none.
+        elif (re.search(HAIR, name) or painted == 'hair' or layer and re.search(FUR, name)) and (holes is None or holes.max() >= cutout.HALF):kinds, reason = 'hair', 'material name'
         elif re.search('teeth|歯|牙', name):kinds, reason = 'cloth', 'material name'
         elif re.search(MOUTH, name):kinds, reason = 'overlay' if layer else 'face', 'material name'
         elif layer and on_head and on_face(model, mesh, under_head):kinds, reason = 'overlay', 'see-through layer on the face'

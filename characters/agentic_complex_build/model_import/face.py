@@ -288,7 +288,7 @@ class Face:
         rig = np.concatenate([body.placed(m) for m in model.meshes]); self.p = rig@frame; self.joints, self.weights = (np.concatenate([getattr(m, k) for m in model.meshes]) for k in ('joints', 'weights'))
         # What stays with the head: its own bone and the ones below it that nothing turns.
         carrier = body.carriers(); loose = turning(model); self.head = body.slots['head']; still = carrier == self.head
-        for b, bone in enumerate(model.bones):still[b] |= b in body.own and b not in loose and bone.parent >= 0 and still[bone.parent]
+        for b, bone in enumerate(model.bones):still[b] |= b in body.own and b not in body.follows and b not in loose and bone.parent >= 0 and still[bone.parent]
         self.nodes = carrier[self.joints]; self.on_head = still[self.joints]&(self.weights > 0); self.most = (self.weights*self.on_head).sum(1)
         # Her left's share of each vertex: all or none but across the bridge of the nose.
         left = np.clip(.5+(body.at['head'][0]-rig[:, 0])/8e-3, 0, 1); self.sides = left, 1-left

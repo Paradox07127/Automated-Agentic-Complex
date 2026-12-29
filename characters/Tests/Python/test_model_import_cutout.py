@@ -26,6 +26,8 @@ class ModelCutout(unittest.TestCase):
                                   ('EyeWhite', 'mask', 'face'), ('HairBack', 'blend', 'hair'), ('Glasses', 'blend', 'glass'), ('Glasses', 'mask', 'cloth'), ('Glasses', 'opaque', 'cloth'), ('Veil', 'blend', 'glass'),
                                   ('目影', 'blend', 'overlay'), ('发影', 'blend', 'overlay'), ('EyeWhiteShadow', 'blend', 'overlay'), ('尾', 'blend', 'hair')):
             self.assertEqual(self.named(self.model(), name, alpha, clear), {kind}, (name, alpha))
+        # Hair is cut out by its alpha, which would leave nothing of a tail that is thin all over.
+        self.assertEqual(self.named(self.model(), 'Tail', 'blend', picture(np.full((4, 4), 102))), {'glass'})
 
     def test_names_in_japanese_and_chinese(self):
         """The body's boxes, blue, under the names of MikuMikuDance models."""
@@ -42,6 +44,8 @@ class ModelCutout(unittest.TestCase):
         """Most of the material is plainly skin; an arm of it is as pale as her face."""
         model = self.model(); face, body = model.materials[:2]; face.color = picture(np.full((4, 4), 255), (254, 233, 224)); body.name = 'Body2'; body.color = picture(np.full((4, 4), 255), vrm_box.SKIN); body.color[2, 2, :3] = 254, 238, 232
         at = np.arange(len(model.meshes[1].uvs)); model.meshes[1].uvs = np.repeat(np.where(at < 8, .6, .1)[:, None], 2, 1); self.assertEqual({parts.KINDS[k] for k in parts.decide(model)[1].kinds}, {'skin'})
+        # So it is on her head, before her face in the file.
+        head = model.meshes[1]; head.joints[:] = model.humanoid['head']; head.weights[:] = 1, 0, 0, 0; model.meshes.reverse(); self.assertEqual({parts.KINDS[k] for k in parts.decide(model)[0].kinds}, {'skin'})
         # A white collar on it stays cloth.
         model = self.model(); model.materials[0].color, model.materials[1] = face.color, body; body.color[2, 2, :3] = 250, 250, 252; model.meshes[1].uvs = np.repeat(np.where(at < 8, .6, .1)[:, None], 2, 1)
         self.assertEqual({parts.KINDS[k] for k in parts.decide(model)[1].kinds}, {'skin', 'cloth'})
@@ -57,6 +61,10 @@ class ModelCutout(unittest.TestCase):
         a = np.full((4, 4), 76); a[0, 0] = 255; m = self.model().materials[1]; m.alpha, m.color = 'blend', picture(a); m.color[0, 0, :3] = 255, 0, 0
         for kind, share in (('glass', 1), ('overlay', .9)):
             raw = np.frombuffer(kit.textures(m, kind, None, 1., 255.)['_BaseMap'].data, np.uint8)[:64].reshape(4, 4, 4)[::-1]; np.testing.assert_allclose(raw[1, 1], (*np.multiply((40, 60, 160), share), 76), atol=1)
+
+    def test_plain_cloths_lent_other_masks_keep_their_own(self):
+        m = self.model().materials[1]; m.color, made, masks = None, {}, [np.full((8, 8), a, np.float32) for a in (40, 200)]
+        raw = [kit.textures(m, 'cloth', None, 1., 255., made=made, toned=True, lent=True, mask=a)['_BaseMap'].data[3] for a in masks]; self.assertEqual(raw, [40, 200])
 
     def test_a_see_through_part_shines_as_its_file_says(self):
         """Ink and gauze that a file makes dull reflect nothing, or the lent gauze's sheen would colour them; a lens, and what a file says nothing of, do."""

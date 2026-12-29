@@ -45,13 +45,13 @@ def read(files, member):
 
 def pictures(files, member, file, shown):
     """({the name in `files` of each picture the model `member` shows: its name in the model}, the names in the model of those that are missing)."""
-    named = {pmx.beside(member, name): name for name in (file.textures[t] for t in dict.fromkeys(file.materials[i][4] for i in shown) if t >= 0)}
-    return {files.find(n)[0]: name for n, name in named.items() if files.holds(n)}, [name for n, name in named.items() if not files.holds(n)]
+    named = {name: files.named(member, name) for name in (file.textures[t] for t in dict.fromkeys(file.materials[i][4] for i in shown) if t >= 0)}
+    return {files.find(n)[0]: name for name, n in named.items() if n is not None}, [name for name, n in named.items() if n is None]
 
 
 def look(files, member):
     """(whether the model `member` has a person's bones, whether it has room to dance in, the names of its pictures)."""
-    file, parts, shown = read(files, member); held = file.weights > 0; weight = np.bincount(file.joints[held], file.weights[held], len(file.bones))
+    file, parts, shown = read(files, member); held = (file.weights > 0) & (file.joints >= 0); weight = np.bincount(file.joints[held], file.weights[held], len(file.bones))
     at = file.positions[np.concatenate([parts[i].ravel() for i in shown])]; width, _, depth = np.ptp(at, 0)
     return 2*bone_names.required(pmx.humanoid(file.bones, weight)) > len(REQUIRED), min(width, depth) >= ROOM, list(pictures(files, member, file, shown)[0])
 
@@ -62,10 +62,12 @@ def own_files(files, member, left_out):
     file, _, shown = read(files, member); held, missing = pictures(files, member, file, shown); names = [member, *held]; left_out += ['missing_texture:'+n for n in missing]
     paths = ['/'+n.replace('\\', '/') for n in names]; top = posixpath.commonpath([posixpath.dirname(p) for p in paths])
     for name, path in zip(names, paths):
-        data = files.file(name)
-        if name in held:
-            try:images.decode(data, held[name])
-            except ValueError:left_out.append('image_format:'+held[name])
+        try:
+            data = files.file(name)
+            if name in held:images.decode(data, held[name])
+        except ValueError:
+            if name not in held:raise
+            left_out.append('image_format:'+held[name]); continue
         yield posixpath.relpath(path, top), data
 
 
@@ -87,7 +89,7 @@ def stage(files, member):
                 data, form = images.stored(levels(m.color), color=True); number = len(textures); name = 'textures/%d.bin' % number; entries[name] = data
                 textures.append(dict(file=name, format='bc7' if form['rd_format_name'].startswith('BC7') else 'rgba8', width=form['width'], height=form['height'], mips=form['mip_count']))
             alpha = m.alpha if m.alpha == 'blend' or m.color is None else pmx.seen_through(m, file.uvs, parts[i])
-            materials[i] = dict(first=start, count=parts[i].size, tint=[float(v) for v in m.factor], cutoff=pmx.CUTOFF if alpha == 'mask' else 0, texture=number,
+            materials[i] = dict(first=start, count=parts[i].size, tint=[float(v) for v in np.where(np.isfinite(m.factor), m.factor, 1)], cutoff=pmx.CUTOFF if alpha == 'mask' else 0, texture=number,
                                 blend=alpha == 'blend', two_sided=m.two_sided)
     entries['stage.json'] = json.dumps(dict(schema=SCHEMA, name=file.name, materials=[materials[i] for i in shown], textures=textures), ensure_ascii=False).encode()
     return entries, left_out

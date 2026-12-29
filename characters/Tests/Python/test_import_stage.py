@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 from pathlib import Path
+import struct
 import sys
 import tempfile
 import unittest
@@ -57,6 +58,22 @@ class ImportStage(unittest.TestCase):
         self.assertEqual(sorted(names), ['floor.png', 'hedge.png', 'model/stage.pmx', 'wall.png'])
         entries, left_out = import_stage.write(self.folder/'own.zip', self.folder/'own.acstage')
         self.assertEqual((left_out, sum(n.startswith('textures/') for n in entries)), ([], 3))
+
+    def test_a_picture_that_moved_is_kept_and_a_broken_one_costs_only_itself(self):
+        (self.folder/'tex/floor.png').rename(self.folder/'floor.png'); (self.folder/'all').mkdir(); whole = (self.folder/'tex/hedge.png').read_bytes()
+        with zipfile.ZipFile(self.folder/'all.zip', 'w') as z:
+            for name in ('stage.pmx', 'floor.png', 'tex/wall.png', 'tex/hedge.png'):z.write(self.folder/name, name)
+        data = (self.folder/'all.zip').read_bytes(); at = data.index(whole)+len(whole)//2; (self.folder/'all.zip').write_bytes(data[:at]+bytes([data[at] ^ 1])+data[at+1:])
+        files, [model] = import_stage.opened(self.folder/'all.zip'); left_out = []; self.assertEqual(import_stage.look(files, model)[2], ['floor.png', 'tex/wall.png', 'tex/hedge.png'])
+        self.assertEqual([n for n, _ in import_stage.own_files(files, model, left_out)], ['stage.pmx', 'floor.png', 'tex/wall.png']); self.assertEqual(left_out, ['image_format:tex\\hedge.png'])
+        entries, told = import_stage.stage(files, model); self.assertEqual((told, sum(n.startswith('textures/') for n in entries)), (['image_format:tex\\hedge.png'], 2))
+
+    def test_a_vertex_without_a_bone_and_a_colour_that_is_none_do_not_spoil_a_stage(self):
+        path = self.folder/'stage.pmx'; data = bytearray(path.read_bytes()); at = 17
+        for _ in range(4):at += 4+struct.unpack_from('<i', data, at)[0]
+        data[at+4+33] = 255; name = '柱'.encode('utf-16-le'); struct.pack_into('<f', data, data.index(name)+len(name)+4, float('nan')); path.write_bytes(data)
+        files, [model] = import_stage.opened(path); self.assertEqual(import_stage.look(files, model)[:2], (False, True))
+        document = json.loads(import_stage.stage(files, model)[0]['stage.json'], parse_constant=self.fail); self.assertEqual(document['materials'][3]['tint'][0], 1)
 
     def test_what_is_no_stage_writes_nothing(self):
         (self.folder/'stage.pmx').write_bytes(b'PMX nothing')

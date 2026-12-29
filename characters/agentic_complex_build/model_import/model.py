@@ -246,9 +246,9 @@ def normals(p, given, triangles):
 
 def finite(values, *shape):
     """Whether values are numbers of a size that a file means and single precision holds."""
-    try:values = np.asarray(values, float)
-    except (TypeError, ValueError):return False
-    return values.shape == shape and bool((abs(values) < MOST).all())
+    try:values = np.asarray(values)
+    except ValueError:return False
+    return values.shape == shape and values.dtype.kind in 'biuf' and bool((abs(values) < MOST).all())
 
 
 def sound(model):

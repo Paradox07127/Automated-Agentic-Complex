@@ -37,6 +37,7 @@ class SpreadTwistsTest(unittest.TestCase):
         twist = [(x, 3, [(1, x), (2, x)], (.25, .75))]
         roll = np.radians(np.linspace(170, 190, 21)); Q = np.tile([0.0, 0, 0, 1], (len(roll), 4, 1))
         Q[:, 3] = rotation.from_rotvec(roll[:, None]*x)
+        alone, rolls = Q.copy(), None
         spread_twists(rig, twist, Q)
         self.assertLess(steps_deg(Q[:, 1]).max(), 5)
         self.assertLess(steps_deg(Q[:, 2]).max(), 5)
@@ -44,6 +45,10 @@ class SpreadTwistsTest(unittest.TestCase):
         first, both = Q[[0, -1], 1], rotation.compose(Q[[0, -1], 1], Q[[0, -1], 2])
         self.assertAlmostEqual(steps_deg(first)[0], 5, places=3)
         self.assertAlmostEqual(steps_deg(both)[0], 15, places=3)
+        # Frame by frame, as live, the same.
+        for f in range(len(roll)):
+            rolls = spread_twists(rig, twist, alone[f:f+1], rolls)
+        np.testing.assert_allclose(alone, Q, atol=1e-9)
 
 
 if __name__ == '__main__':
