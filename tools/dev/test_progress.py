@@ -46,6 +46,17 @@ class ProgressTest(unittest.TestCase):
         self.assertIn('约要 2.0 小时', out.getvalue())
         self.assertIn('<li>&lt;b&gt;</li>', (self.tmp / 'progress.html').read_text(encoding='utf-8'))
 
+    def test_a_step_begun_again_after_its_landing_stays_open(self):
+        self.write(dict(id='a', branch='land/a', started='2026-01-01T10:00:00Z'))
+        landed = self.tmp / '.local/gate-daemon/landed.jsonl'
+        landed.parent.mkdir(parents=True)
+        landed.write_text(json.dumps(dict(at='2026-01-01T11:00:00Z', branch='land-a', tip='a' * 40)) + '\n', encoding='utf-8')
+        with contextlib.redirect_stdout(io.StringIO()):
+            progress.page(self.steps, self.tmp)
+            progress.main([str(self.steps), 'set', 'a', 'doing'])
+            progress.page(self.steps, self.tmp)
+        self.assertEqual(self.status(), {'a': 'doing'})
+
 
 if __name__ == '__main__':
     unittest.main()

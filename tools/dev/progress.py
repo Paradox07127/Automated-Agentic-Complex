@@ -55,6 +55,10 @@ def held(path):
 def change(step, status, at):
     step['status'] = status
     if status == 'doing':
+        # A step begun again waits for a new landing.
+        if step.pop('ended', None):
+            step.pop('commit', None)
+            step['started'] = at
         step.setdefault('started', at)
     if status == 'done':
         step['ended'] = at
