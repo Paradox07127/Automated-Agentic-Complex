@@ -8,6 +8,13 @@
       },
       "description": "Its runs, the last first."
     },
+    "opening": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "How the last run said it understood the work, before its first tool; null once the user added words to it."
+    },
     "steps": {
       "type": "array",
       "items": {
@@ -50,6 +57,7 @@
   },
   "required": [
     "run_ids",
+    "opening",
     "steps",
     "failed"
   ],
@@ -60,6 +68,7 @@
         "bg-2",
         "bg-1"
       ],
+      "opening": "按本周日报写一段话，我猜是给组长看的。",
       "steps": [
         {
           "text": "report.md",

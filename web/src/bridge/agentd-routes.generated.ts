@@ -2131,6 +2131,7 @@ export interface WorkResponse {
 /** protocol/C6-agentd-api/schemas/work-steps.json */
 export interface WorkStepsResponse {
   run_ids: string[];
+  opening: string | null;
   steps: Array<{ text: string; status: string }>;
   failed: { error: string | null; failure: unknown } | null;
 }

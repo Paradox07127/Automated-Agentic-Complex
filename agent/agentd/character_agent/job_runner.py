@@ -269,7 +269,11 @@ class JobRunner:
         system = render_brief_persona(card) + '\n' + turn_context.rules(
             config['backend'], self.engine.approval_in_force(config['backend'], config['approval_mode']))
         system += ('\nBackground job: the user handed you this work and reads your result directly, so write one that stands on its own, '
-                   'without speech, intent or motion markers.')
+                   'without speech, intent or motion markers.\nLook before you ask. Before your first tool call tell the user in one or two sentences what you will '
+                   'make and the guess that would change it most if wrong; leave this out when nothing was guessed. Then go on at once. Ask only when '
+                   'different answers give different work and a wrong guess costs more than the wait: then ask for that one thing alone, in one short '
+                   'question, before you make anything. Every other gap you fill with a usual choice and name in the result, and what you can look up is '
+                   'no question. When the work is long, first finish a small part of it that the user can judge, and go on without waiting.')
         scope = self.controller.workspace.get_scope(p['scope_id'])
         # Without a folder of the user's its harness's own tools work in the one its files are handed over from.
         own = self.controller.workspace.output_folder(p['scope_id'], job['run_id'])

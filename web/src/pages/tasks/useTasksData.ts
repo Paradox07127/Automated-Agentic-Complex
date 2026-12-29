@@ -43,6 +43,8 @@ export function useTasksList() {
 /** What the detail adds to a task's row. */
 export interface TaskExtras {
   runIds: string[];
+  /** How she said she understood the work. */
+  opening: string | null;
   /** The newest plan its runs wrote. */
   steps: PlanStep[];
   /** Why the last run failed. */
@@ -54,7 +56,7 @@ const planSteps = (steps: unknown) => (steps as PlanStep[]).map((s) => ({ text: 
 
 export async function loadTaskExtras(taskId: string): Promise<TaskExtras> {
   const d = await get<WorkStepsResponse>(`/work/${seg(taskId)}/steps`);
-  return { runIds: d.run_ids, steps: planSteps(d.steps), failure: runFailure(d.failed) };
+  return { runIds: d.run_ids, opening: d.opening, steps: planSteps(d.steps), failure: runFailure(d.failed) };
 }
 
 /** Only of her own work: a coding engine's has its session's lines instead. */

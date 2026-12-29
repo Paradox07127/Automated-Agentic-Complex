@@ -60,6 +60,8 @@ const onWork = (reply: (w: WireWork, body: Record<string, unknown>) => MockRespo
   return found ? reply(found, obj(body)) : bad('unknown_work', 404);
 };
 
+const OPENING = '我把 10 月的账单按类别汇总成一张表。我猜你只看个人开销，要报销的先不算。';
+
 /** Coding session transcript (own.py lines). */
 const LINES: Record<string, string[]> = {
   [S_C07A]: ['读取 Sources/CompanionCore/HostLink.swift', '运行 swift test --filter HostLinkTests（42 通过，1 失败）', '修改 reconnect()：心跳超时从 1.5 s 放宽到 3 s', '待批准：修改 HostLink.swift、运行 swift test'],
@@ -76,7 +78,7 @@ export const routes: MockRoute[] = [
     const runIds = WIRE_TASK_RUN_IDS[w.id] ?? [];
     const last = RUNS.find((r) => r.run_id === runIds[0]);
     const result = obj(last?.result);
-    return ok({ run_ids: runIds, steps: planOf(w.id), failed: last?.state === 'failed' ? { error: result.error ?? null, failure: result.failure ?? null } : null });
+    return ok({ run_ids: runIds, opening: w.engine === null && w.ended_at === null ? OPENING : null, steps: planOf(w.id), failed: last?.state === 'failed' ? { error: result.error ?? null, failure: result.failure ?? null } : null });
   }) },
   { method: 'POST', path: '/work/:id/send', handler: onWork((w) => ok({ id: w.id, sent: w.ended_at === null ? 'joined' : 'resumed' }, 202)) },
   { method: 'POST', path: '/work/:id/stop', handler: onWork((w) => ok({ id: w.id, stopped: w.ended_at === null }, 202)) },

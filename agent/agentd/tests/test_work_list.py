@@ -303,7 +303,7 @@ class WorkItemTest(WorkListCase):
         self.assertTrue(self.works()[0]['files'][0]['opened'])
         self.assertEqual(self.call('POST', f"/work/{job['job_id']}/opened", {'path': 'other.md'}, status=404), {'error': 'unknown_artifact'})
         steps = self.call('GET', f"/work/{job['job_id']}/steps", reply='work-steps.json')
-        self.assertEqual(steps, {'run_ids': [job['run_id']], 'steps': [], 'failed': None})
+        self.assertEqual(steps, {'run_ids': [job['run_id']], 'opening': None, 'steps': [], 'failed': None})
 
         def words_only(session, prompt, options):
             yield {'type': 'result', 'success': True, 'text': '不用改。', 'usage': {}}
@@ -314,6 +314,26 @@ class WorkItemTest(WorkListCase):
         [file] = row['files']  # of the last run that wrote any, which can still be put back
         self.assertEqual((file['path'], file['opened'], file['run_id'] == row['run_id']), ('report.md', True, False))
         self.assertEqual(self.call('POST', '/agent/artifacts/revert', {'run_id': file['run_id'], 'path': file['path'], 'expected_version': file['version']}, status=400)['error'], 'no_previous_version')
+
+    def test_the_page_shows_how_she_understood_the_work_until_the_user_says_more(self):
+        go = threading.Event()
+
+        def script(session, prompt, options):
+            for ident, text in (('opening', '按本周日报写一段话，我猜是给组长看的。'), ('later', '写到一半。')):
+                item = {'item_id': ident, 'kind': 'assistant_text', 'phase': 'final'}
+                yield {'type': 'text_delta', **item, 'status': 'delta', 'text': text}
+                yield {'type': 'item', **item, 'status': 'completed'}
+                yield {'type': 'item', 'item_id': 'tool-' + ident, 'kind': 'tool_call', 'name': 'Read', 'status': 'completed'}
+            go.wait(HANG)
+            yield {'type': 'result', 'success': True, 'text': '写好了。', 'usage': {}}
+        self.script = script
+        self.addCleanup(go.set)
+        job = self.controller.submit_job('周报', '写周报', '写周报', None)
+        opening = lambda: self.call('GET', f"/work/{job['job_id']}/steps", reply='work-steps.json')['opening']  # noqa: E731
+        until(self, opening, HANG)
+        self.assertEqual(opening(), '按本周日报写一段话，我猜是给组长看的。')
+        self.call('POST', f"/work/{job['job_id']}/send", {'text': '是给客户看的'})
+        self.assertIsNone(opening())
 
     def test_a_chat_turn_s_work_says_what_it_left_undone_and_which_files_were_opened(self):
         run_id = self.written()
