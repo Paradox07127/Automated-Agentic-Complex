@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CharacterSwitchResult, MmdEntry } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { DesktopCommand, DesktopState } from '../../src/bridge/protocol';
+import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { createQueryClient } from '../../src/data/queryClient';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { CmdRoot } from '../../src/surfaces/desktop/CmdRoot';
@@ -113,6 +114,33 @@ describe('her wheel', () => {
     await press('2');
     expect(wheel().textContent).toContain('没有收礼动作');
     expect(action).not.toHaveBeenCalled();
+  });
+
+  it('asks for her motions only while her renderer runs, and again when it is back', async () => {
+    const { bridge, open, press, wheel } = await wheelOn({ plugins: ['light_ai'] });
+    const running = await bridge.app.runtime();
+    const heard = new Set<(s: RuntimeSnapshot) => void>();
+    vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => (heard.add(cb), () => heard.delete(cb)));
+    // The runtime still names the character she showed last once her renderer has ended.
+    const avatar = (state: RuntimeSnapshot['processes']['avatar']['state']) =>
+      flush(async () => heard.forEach((cb) => cb({ ...running, processes: { ...running.processes, avatar: { ...running.processes.avatar, state } } })));
+    const actions = vi.spyOn(bridge.avatar, 'actions').mockRejectedValue(new Error('disconnected'));
+    await press('Escape');
+    await open();
+    await avatar('stopped');
+    actions.mockClear();
+    await press('Escape');
+    await open();
+    await press('1', '2');
+    expect(wheel().textContent).toContain('没读到动作列表');
+    expect(actions).not.toHaveBeenCalled();
+    await avatar('running');
+    expect(actions).toHaveBeenCalledTimes(1);
+    actions.mockResolvedValue([]);
+    await avatar('backoff');
+    await avatar('running');
+    expect(actions).toHaveBeenCalledTimes(2);
+    expect(wheel().textContent).not.toContain('没读到动作列表');
   });
 
   it('opens her size, height and camera from one slot in full body', async () => {

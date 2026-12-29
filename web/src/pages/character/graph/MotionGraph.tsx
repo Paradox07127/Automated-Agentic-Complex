@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge, type AvatarAction, type ChainEdit, type MotionOverrides } from '../../../bridge';
 import { get } from '../../../bridge/agentd';
 import type { BehaviorMotionEditsResponse } from '../../../bridge/agentd-routes.generated';
+import { useAgentdConnection } from '../../../data/runtimeSnapshot';
 import { EdgeDeco } from '../../../shell/EdgeDeco';
 import type { ConfirmSpec, Toast } from '../../../shell/feedback';
 import { Btn, CountBadge, Icon, IconBtn, Pill, ReadIssue, Row, Select, Skel } from '../../../ui';
@@ -12,6 +13,7 @@ import { pageKeysOff } from '../../../ui/overlay';
 import { RoundKey } from '../../../ui/game';
 import { bridgeFailure, shellReason } from '../../../domain/errorText';
 import { PLAY_REFUSED, playRefusedSeverity } from '../../../features/character/labels';
+import { useHostCharacter } from '../../../features/character/useHostCharacter';
 import { go } from '../Side';
 import { indexGraph } from './chainPath';
 import { clipName, readGraph, type MotionGraph as Graph } from './graph';
@@ -49,9 +51,11 @@ export function MotionGraph(p: MotionGraphProps) {
 function Reader(p: MotionGraphProps) {
   const { t } = useTranslation('motions');
   const id = p.character;
+  const linked = useAgentdConnection() === 'connected';
+  const { shown } = useHostCharacter();
   const graph = useQuery({ queryKey: ['character', 'motion-graph', id], queryFn: () => readGraph(id), enabled: id !== '', ...KEPT });
-  const ov = useQuery({ queryKey: ['character', 'motion-overrides', id], queryFn: () => getBridge().avatar.motionOverrides.get(id), enabled: id !== '', ...KEPT });
-  const actions = useQuery({ queryKey: ['character', 'motions', id], queryFn: () => getBridge().avatar.actions(), enabled: id !== '' });
+  const ov = useQuery({ queryKey: ['character', 'motion-overrides', id], queryFn: () => getBridge().avatar.motionOverrides.get(id), enabled: id !== '' && linked, ...KEPT });
+  const actions = useQuery({ queryKey: ['character', 'motions', id], queryFn: () => getBridge().avatar.actions(), enabled: id !== '' && shown === id });
   const switches = useQuery({ queryKey: ['character', 'motions', id, 'switches'], queryFn: () => get<BehaviorMotionEditsResponse>(`/behavior/motion_edits?character_id=${id}`), enabled: id !== '' });
   const back = <RoundKey kind="back" label={t('graph.back')} onClick={() => go({ pane: 'motion' })} />;
   const issues = (

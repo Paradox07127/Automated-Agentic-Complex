@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { getBridge, type CharacterEntry } from '../../bridge';
 import type { RuntimeProcess, RuntimeSnapshot } from '../../bridge/runtimeSnapshot';
-import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
+import { renderedCharacter, useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 
 interface HostCharacter {
   /** The character the shell and agentd agree on; null until known. */
   current: string | null;
-  /** The character the renderer has said hello with; null while it connects. */
+  /** The character her renderer shows; null while none runs or before its hello. */
   shown: string | null;
   known: boolean;
   switching: boolean;
@@ -22,7 +22,7 @@ export function useHostCharacter(): HostCharacter & { confirm: (id: string) => v
   const snapshot = useRuntimeSnapshot();
   // A confirmed switch holds until a snapshot newer than the one it was made over.
   const [confirmed, setConfirmed] = useState<{ id: string; over: RuntimeSnapshot | null } | null>(null);
-  const host: HostCharacter = snapshot ? { current: snapshot.character.current, shown: snapshot.character.shown, known: true, switching: snapshot.character.switching, avatar: snapshot.processes.avatar } : UNKNOWN;
+  const host: HostCharacter = snapshot ? { current: snapshot.character.current, shown: renderedCharacter(snapshot), known: true, switching: snapshot.character.switching, avatar: snapshot.processes.avatar } : UNKNOWN;
   const confirm = (id: string) => setConfirmed({ id, over: snapshot });
   return { ...host, ...(confirmed && confirmed.over === snapshot ? { current: confirmed.id, known: true } : {}), confirm };
 }

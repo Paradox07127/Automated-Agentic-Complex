@@ -39,11 +39,11 @@ const head = async (name: string) => within(await screen.findByRole('group', { n
 const switchRow = (id: string) => document.querySelector<HTMLElement>(`[data-motion-switch="${id}"]`);
 /** Pushes the avatar process's state as the shell does. */
 const avatarPushes = () => {
-  let push: (s: RuntimeSnapshot) => void = () => {};
-  vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => ((push = cb), () => {}));
+  const heard = new Set<(s: RuntimeSnapshot) => void>();
+  vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => (heard.add(cb), () => heard.delete(cb)));
   return async (avatar: Partial<RuntimeSnapshot['processes']['avatar']>) => {
     const s = await bridge.app.runtime();
-    await act(async () => push({ ...s, processes: { ...s.processes, avatar: { ...s.processes.avatar, ...avatar } } }));
+    await act(async () => heard.forEach((cb) => cb({ ...s, processes: { ...s.processes, avatar: { ...s.processes.avatar, ...avatar } } })));
   };
 };
 
@@ -75,6 +75,18 @@ it('a slow first read of her state does not undo a newer one: hidden stays hidde
   await screen.findByRole('button', { name: /显示角色并预览/ });
   await act(async () => late());
   expect(screen.queryByRole('button', { name: /显示角色并预览/ })).not.toBeNull();
+});
+
+it.each(['motion', 'chain'])('reads her motions on %s only while her renderer runs, and once it is back', async (pane) => {
+  const push = avatarPushes();
+  const actions = vi.spyOn(bridge.avatar, 'actions');
+  window.location.hash = `#/character?still=1&pane=${pane}`;
+  mountPage(CharacterPage, `/?still=1&pane=${pane}`);
+  await waitFor(() => expect(document.querySelector(pane === 'chain' ? '[data-motion-graph]' : '[data-view="operator"] nav')).not.toBeNull());
+  await push({ state: 'stopped' });
+  expect(actions).not.toHaveBeenCalled();
+  await push({ state: 'running' });
+  await waitFor(() => expect(actions).toHaveBeenCalled());
 });
 
 it('keeps a damaged package manageable without letting the user activate it', async () => {

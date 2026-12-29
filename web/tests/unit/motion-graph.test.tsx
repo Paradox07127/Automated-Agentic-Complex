@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
+import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { MOTION_GRAPH } from '../../src/mock/motionGraph';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { isDisabled } from './dom';
@@ -259,6 +260,23 @@ describe('动作编排 › 触发和播放参数', () => {
     await refocus();
     await waitFor(() => expect(screen.getByText(/^读取动作编排失败/)).toBeTruthy());
     expect(inspector().querySelector(`[data-entry="${FIDGET}"]`)).not.toBeNull();
+  });
+
+  it('does not read her edits while agentd is away, and reads them once it is back', async () => {
+    const now = await bridge.app.runtime();
+    const heard = new Set<(s: RuntimeSnapshot) => void>();
+    vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => (heard.add(cb), cb(now), () => heard.delete(cb)));
+    const agentd = (agentd_connection: RuntimeSnapshot['agentd_connection']) => act(async () => heard.forEach((cb) => cb({ ...now, agentd_connection })));
+    const read = vi.spyOn(bridge.avatar.motionOverrides, 'get');
+    await mount();
+    read.mockClear();
+    await agentd('offline');
+    await refocus();
+    expect(read).not.toHaveBeenCalled();
+    canvas();
+    await agentd('connected');
+    await refocus();
+    expect(read).toHaveBeenCalled();
   });
 
   it('saves a cleared blend over the stored set, whose other values stay', async () => {

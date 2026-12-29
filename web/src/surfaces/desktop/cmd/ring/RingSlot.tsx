@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AvatarAction, type DesktopState, type MmdEntry } from '../../../../bridge';
 import { commandKey } from '../../../../bridge/platformText';
+import { renderedCharacter, useRuntimeSnapshot } from '../../../../data/runtimeSnapshot';
 import { GameWheel, type WheelPress } from '../../../../ui/game/GameWheel';
 import { useCharacterList } from '../../hooks/useActiveCharacter';
 import { actionItems, currentFraming, danceItems, framingItems, giftOff, liveLabel, playItems, poseItems, quietItems, switchItems, viewItems, wheelItems, type CmdItem, type CmdLevel } from '../actions';
@@ -71,12 +72,15 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
 
   const [actions, setActions] = useState<AvatarAction[] | 'unread' | null>(null);
   const who = state?.character?.id ?? null;
+  const runtime = useRuntimeSnapshot();
+  const rendered = renderedCharacter(runtime);
+  const away = runtime !== null && rendered === null;
   useEffect(() => {
-    if (!bridge.capabilities.avatar) return;
+    if (!bridge.capabilities.avatar || rendered === null) return;
     let live = true;
     bridge.avatar.actions().then((list) => live && setActions(list), () => live && setActions('unread'));
     return () => { live = false; };
-  }, [bridge, who]);
+  }, [bridge, rendered]);
 
   const dance = state?.plugins.includes('dance') === true;
   const [songs, setSongs] = useState<MmdEntry[]>();
@@ -148,11 +152,11 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
       play: playItems, quiet: quietItems, view: viewItems, poses: poseItems, framing: framingItems,
       switch: () => switchItems(state, people),
       dances: () => danceItems(state, setlist ?? [], songs ?? []),
-      actions: () => actionItems(state, setlist ?? [], resume, songs ?? [], actions === 'unread' ? t('ring.actionsUnread') : actions && giftOff(actions)),
+      actions: () => actionItems(state, setlist ?? [], resume, songs ?? [], away || actions === 'unread' ? t('ring.actionsUnread') : actions && giftOff(actions)),
     };
     const [en, name] = OPENED_BY[level];
     return { items: levels[level](state), center: { en: en ?? `0${actionItems(state, [], null, [], null).findIndex((i) => i.id === 'poses') + 1}`, name: t(name), desc: '' } };
-  }, [level, state, setlist, resume, songs, actions, sharing, people, t]);
+  }, [level, state, setlist, resume, songs, actions, away, sharing, people, t]);
   return (
     <div data-theme="dark" data-keys={keys || undefined} data-region={custom ? undefined : ''} className={styles.box} style={{ width: WHEEL_BOX, height: WHEEL_BOX }}>
       {custom ? (
