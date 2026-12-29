@@ -99,6 +99,8 @@ export type FailureCode =
   | 'agentd_unresponsive'
   | 'local_data_newer_version'
   | 'store_damaged'
+  | 'store_restored'
+  | 'store_copy_failed'
   | 'no_disk_space'
   | 'delete_incomplete'
   | 'http_4xx'

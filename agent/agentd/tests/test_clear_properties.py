@@ -31,6 +31,8 @@ from character_agent.services.worklog import WorkLogService  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.start_observation import build_capture  # noqa: E402
 from infra import paths  # noqa: E402
+from infra.store import truncate_owed  # noqa: E402
+from infra.store_copy import StoreCopy  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.summary import Summarizer
 from observation.timeline import Timeline  # noqa: E402
@@ -49,7 +51,8 @@ CLOCK = re.compile(r'\b\d+\.\d+|\b\d{13}\b|"consent_epoch": \d+')
 # The memory runs' record of what each run read: a clear of anything a run may have read blanks every record.
 RUN_RECORDS = ("character-agent/runs.sqlite:character_runs", "GET /memory/runs", "GET /agent/runs")
 # What a cleared chat starts again with: one empty conversation, under a new id.
-FRESH_CONVERSATION = ("agentd.sqlite:conversations", "agentd.sqlite:conversation_settings", "GET /conversations")
+FRESH_CONVERSATION = ("agentd.sqlite:conversations", "agentd.sqlite:conversation_settings", "agentd.backup.sqlite:conversations",
+                      "agentd.backup.sqlite:conversation_settings", "GET /conversations")
 
 
 class World:
@@ -73,6 +76,7 @@ class World:
         support.model_services(server, root, db)
         server.share_screen_text = server.share_typed_text = True
         server.mouth = Mouth(**support.dev_character())
+        self.copies = StoreCopy(db, lambda *args: case.fail(args))
         self.replies, self.hold, self.entered = [], None, threading.Event()
         controller = self.controller = server.character_agent = CharacterAgentController(
             server, root, session_factory=lambda definitions: FakeSession(self.script))
@@ -94,6 +98,12 @@ class World:
         yield {"type": "text_delta", "text": text}
         yield {"type": "result", "success": True, "text": text, "session_id": "sdk-test",
                "usage": {"input_tokens": 2, "output_tokens": 1}}
+
+    def tick(self):
+        """The daily copy of the user's store as the next tick leaves it."""
+        truncate_owed()
+        self.copies.tick()
+        self.copies.thread.join(HANG)
 
     def close(self):
         server = self.server
@@ -454,12 +464,15 @@ class ClearProperties(unittest.TestCase):
         if late:
             getattr(run, late)(*LATE[late])
         target = run.target(*clear)
+        world.tick()
         before = world.dump()
         status, body = run.clear(*clear, target)
         for end in run.late:
             end()
+        world.tick()
         after = world.dump()
         again = run.clear(*clear, target)
+        world.tick()
         twice = world.dump()
         failures = [] if status in (200, 409) else [f"the clear answered {status} {body}"]
         # A refused clear (a conversation still answering) asked again once that work ended is a new clear.

@@ -260,7 +260,7 @@ class WorkLog:
                 self.db.execute("UPDATE day_summaries SET body = ?, sources = ? WHERE id = ?", (_dump(body), _dump(cited), week))
 
     def expire_days(self, before):
-        with self.lock, self.db:
+        with self.db.expiring(), self.db:
             if self.db.execute("SELECT 1 FROM day_summaries WHERE generated_at < ? LIMIT 1", (before,)).fetchone() is None:
                 return
             self._hand_over("generated_at < ?", (before,))

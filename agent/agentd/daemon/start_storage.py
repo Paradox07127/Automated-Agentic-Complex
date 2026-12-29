@@ -11,6 +11,7 @@ from daemon.error_record import RESTARTED
 from daemon.lifecycle import forget_workspace
 from infra import paths, plugins
 from infra.store import open_activity
+from infra.store_copy import StoreCopy
 from observation.attention import AttentionStore
 from observation.frames import Frames
 from observation.privacy import read_consent
@@ -18,9 +19,17 @@ from observation.summary import Summaries
 from observation.timeline import FROM_SCREEN, Timeline
 from personal.episodes import Episodes
 from personal.history import History
+from personal.timed import Timed
 from personal.worklog import WorkLog
 from sessions.coding_log import CodingLog
 from traces.trace_store import TraceStore
+
+
+def settle_copy(db):
+    """Work that waited in line or was due when the copy was made may have been done since: none of it starts by itself."""
+    with db:
+        db.execute("UPDATE personal_jobs SET state='running' WHERE state='queued'")  # the start asks the run records how it ended
+    Timed(db).skip_due()
 
 
 def remember_goals(memory):
@@ -165,6 +174,7 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
     shutil.rmtree(state_dir / "trace-archive", ignore_errors=True)  # an earlier version's copies of expired run records
     lists = server.stored_blacklist()
     open_stores(server, store_db, memory, lists)
+    server.store_copy = StoreCopy(store_db, errors.record)
     timeline = Timeline(paths.timeline_db(state_dir), lists, server.summaries)
     if plugins.on("screen_awareness"):
         server.timeline = timeline

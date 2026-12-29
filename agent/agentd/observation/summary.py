@@ -17,6 +17,7 @@ TASK_STATES = ("working", "blocked", "waiting", "result")
 MAX_TASKS = 6  # a summary may return
 FIELD = 300  # characters a task's text field keeps
 SUMMARY_KEEP_S = 30 * 86400
+EXPIRE_STEP = 6 * 3600  # seconds: old ones go a step at a time, up to this early, as each deletion takes the store's daily copy with it
 MIN_RECORDS = 3
 PREVIOUS = 2
 SETTLE_S = 60
@@ -140,7 +141,9 @@ class Summaries:
             return list(itertools.islice(shown, limit))
 
     def expire(self, now):
-        self._forget("segment < ?", (summary_cutoff(now, self.retention()),))
+        cutoff = summary_cutoff(now, self.retention())
+        with self.db.expiring():
+            self._forget("segment < ?", (cutoff - cutoff % EXPIRE_STEP + EXPIRE_STEP,))
 
     def clear(self, since=None):
         self._forget("segment > ?", (float("-inf") if since is None else since - SEGMENT_S,))

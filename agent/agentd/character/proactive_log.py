@@ -13,7 +13,7 @@ class ProactiveLog:
             self.db.execute("UPDATE proactive_log SET trigger = 'stuck' WHERE channel = 'thought' AND trigger = 'blocked'")
 
     def shown(self, id, channel, trigger, subject, text, offer, reply, at):
-        with self._lock, self.db:
+        with self.db.expiring(), self.db:
             self.db.execute("DELETE FROM proactive_log WHERE shown_at < ?", (at - 30 * 86400,))
             self.db.execute("UPDATE proactive_log SET outcome = 'ignored', outcome_at = ? WHERE outcome IS NULL AND id != ?", (at, id))
             self.db.execute("INSERT INTO proactive_log (id, channel, trigger, subject, text, offer, reply, shown_at)"
@@ -99,5 +99,5 @@ class ProactiveLog:
 
     def prune(self, now=None):
         now = time.time() if now is None else now
-        with self._lock, self.db:
+        with self.db.expiring(), self.db:
             self.db.execute("DELETE FROM proactive_log WHERE shown_at < ?", (now - 30 * 86400,))

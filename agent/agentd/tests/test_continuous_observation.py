@@ -452,9 +452,10 @@ class ObservationTests(unittest.TestCase):
             with self.subTest(offset=offset):
                 s.expire_stored(now+offset)
                 self.assertEqual((kept(),on_disk()),(pictures,texts))
-        copy=paths.before_update(s.state_dir);copy.touch()
+        kept_files=[paths.before_update(s.state_dir),*(s.state_dir/f'agentd.sqlite{end}.unreadable' for end in ('','-wal'))]
+        for file in kept_files:file.touch()
         for days,stays in ((13,True),(15,False)):
-            s.expire_stored(now+days*86400);self.assertEqual(copy.exists(),stays)
+            s.expire_stored(now+days*86400);self.assertEqual([file.exists() for file in kept_files],[stays]*3)
 
     def test_reports_still_expire_when_daily_brief_is_off_and_the_surviving_week_keeps_its_sources(self):
         work, now = self.server.worklog, time.time()

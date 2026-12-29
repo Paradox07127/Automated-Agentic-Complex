@@ -6,8 +6,9 @@ import time
 
 from infra import plugins
 from infra.loop_failures import LoopFailures
-from infra.paths import before_update
-from infra.store import truncate_owed
+from infra.paths import agentd_db, before_update
+from infra.set_aside import asides
+from infra.store import SUFFIXES, truncate_owed
 from brain.language import SUPPORTED, localized
 from brain.markers import unmarked
 from brain.persona import cue
@@ -35,13 +36,14 @@ TERMINAL = frozenset({"session_failed", "task_interrupted", "reminder_due", "rem
 ANSWER_AFTER = 3.0  # seconds she is free before a waiting answer goes on: that the user speaks is reported up to 2 s late
 REPORT_RETRY = 30.0  # seconds
 EXPIRE_EVERY = 60.0  # seconds
-BEFORE_UPDATE_KEEP = 14 * 86400  # seconds the copy of what an update of the user's store replaced stays
+BEFORE_UPDATE_KEEP = 14 * 86400  # seconds the copy of what an update of the user's store replaced stays, and a damaged one set aside
 RESTARTED = ("shutdown", "process_restarted")  # why a job was cut off, which the user did not ask for
 HEADLINES = {
     'zh-Hans': {'task_interrupted': '「{title}」因为应用重启停在了半路，和我说一声就接着做',
                 'work_done': '「{title}」做完了，结果在任务页', 'work_failed': '「{title}」没有做成，原因在任务页',
                 'missed_time': '未触发的提醒：{text}（原定时间：{time}）',
                 'due': '日程提醒：{items}', 'separator': '；',
+                'store_restored': '存放对话和记忆的文件损坏了，已经换成 {time} 的备份。那之后的对话、记忆、提醒和任务都没有了',
                 'missed_approval': '没等到你的批准：{agent} 想做「{what}」。它已在自己的窗口里问你',
                 'missed_reminder': '没等到你的批准：{agent} 想加提醒「{what}」。提醒没有添加',
                 'missed_memory': '没等到你的批准：{agent} 想让我记住「{what}」。这一条没有记下'},
@@ -49,6 +51,8 @@ HEADLINES = {
            'work_done': '"{title}" is done; the result is on the Tasks page', 'work_failed': '"{title}" did not work out; the reason is on the Tasks page',
            'missed_time': 'Missed reminder: {text} (was set for {time})',
            'due': 'Reminder: {items}', 'separator': '; ',
+           'store_restored': 'The file with your conversations and memories was damaged, so the backup from {time} took its place. '
+                             'Conversations, memories, reminders and tasks from after that are gone',
            'missed_approval': 'You did not answer in time: {agent} wants to do "{what}". It now asks in its own window',
            'missed_reminder': 'You did not answer in time: {agent} wanted to add the reminder "{what}". It was not added',
            'missed_memory': 'You did not answer in time: {agent} wanted me to remember "{what}". It was not kept'},
@@ -56,6 +60,8 @@ HEADLINES = {
            'work_done': '「{title}」が終わりました。結果はタスクのページにあります', 'work_failed': '「{title}」はうまくいきませんでした。理由はタスクのページにあります',
            'missed_time': 'リマインダーを逃しました：{text}（予定 {time}）',
            'due': 'リマインダーです：{items}', 'separator': '、',
+           'store_restored': '会話と記憶を保存するファイルが壊れていたため、{time} のバックアップに置き換えました。'
+                             'それより後の会話、記憶、リマインダー、タスクはなくなりました',
            'missed_approval': '承認がないまま時間切れ：{agent} の「{what}」。{agent} 自身の画面で確認しています',
            'missed_reminder': '承認がないまま時間切れ：{agent} のリマインダー「{what}」。追加していません',
            'missed_memory': '承認がないまま時間切れ：{agent} が覚えてほしいと提案した「{what}」。覚えていません'}}
@@ -81,6 +87,7 @@ ROWS = (
     ("greet_day", 1.0, lambda s: s.greet_day()),
     ("thoughts.tick", 1.0, lambda s: s.thoughts and s.thoughts.tick()),
     ("expire", EXPIRE_EVERY, lambda s: s._expire()),
+    ("store_copy", EXPIRE_EVERY, lambda s: s.store_copy and s.store_copy.tick()),  # after "expire", whose deletions take the copy
     ("errors.flush", WINDOW_S, lambda s: s.errors.flush()),
     ("summaries.tick", 1.0, lambda s: s.summarizer and not s.spatial.at_table() and s.summarizer.tick()),
     ("desk.tick", 1.0, lambda s: s.desk and s.desk.tick()),
@@ -106,6 +113,7 @@ def told_id(key):
 
 
 class AnnounceMixin:
+    store_copy = None
     _reports_marker = None
     _reports_retry_at = 0.0  # time.monotonic() when what is still untold is tried again; inf: nothing is
 
@@ -151,14 +159,15 @@ class AnnounceMixin:
                     finally:
                         log.write_lock.release()
         if self.state_dir is not None:
-            old = before_update(self.state_dir)
+            store = agentd_db(self.state_dir)
             with FAILURES("before_update.expire"):
-                if old.exists() and now - old.stat().st_mtime > BEFORE_UPDATE_KEEP:
-                    old.unlink()
+                for old in (before_update(self.state_dir), *(name for end in SUFFIXES for name in asides(store.with_name(store.name + end)))):
+                    if old.exists() and now - old.stat().st_mtime > BEFORE_UPDATE_KEEP:
+                        old.unlink()
 
     def _expire(self):
-        truncate_owed()
         self.expire_stored(self.clock())
+        truncate_owed()
 
     def _tick_loop(self, interval):
         self.summarizer = Summarizer(self) if plugins.on("screen_awareness") else None
@@ -489,6 +498,13 @@ class AnnounceMixin:
                 self.announce({"ts": time.time(), "level": RESULT, "kind": "task_interrupted",
                                "headline": self._headlines()["task_interrupted"].format(title=work["title"]),
                                "project": None, "session_id": None, "detail": None, "origin": work["id"]})
+
+    def tell_restored(self, made):
+        """made: the time of the copy that took the place of a damaged agentd.sqlite."""
+        at = time.strftime("%Y-%m-%d %H:%M", time.localtime(made))
+        self.errors.record("store_restored", f"agentd.sqlite was damaged; the copy of {at} took its place")
+        self.announce({"ts": time.time(), "level": OWN, "kind": "store_restored", "project": None, "session_id": None,
+                       "headline": self._headlines()["store_restored"].format(time=at), "detail": None, "origin": None, "silent": True})
 
     def focus_start(self, minutes):
         started = self.focus.start(minutes)

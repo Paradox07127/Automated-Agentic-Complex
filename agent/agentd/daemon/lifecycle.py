@@ -6,10 +6,10 @@ import sqlite3
 import threading
 import time
 
-from daemon.inbox import forget_set_aside
 from infra import paths
 from infra.platform import lock_file
-from infra.store import SUFFIXES, USER_VERSION, DataLifecycle, checkpoint, compact, sound
+from infra.set_aside import forget_set_aside
+from infra.store import SUFFIXES, USER_VERSION, DataLifecycle, checkpoint, compact, drop_copies, sound
 from motion.performer import TRIED_DIR
 from observation.blacklist import Blacklist
 from voice.speech import redact_speech
@@ -79,6 +79,7 @@ def _reset(state_dir):
                     lifecycle = DataLifecycle([db])
                 except ValueError:
                     return 500, {"error": "reset_schema_unclassified"}
+    copies_left = drop_copies(user_store)  # before the rows, so that an end in between leaves none
     for path in (*corrupt, *rebuilt):
         for suffix in SUFFIXES:
             Path(f"{path}{suffix}").unlink(missing_ok=True)
@@ -89,7 +90,7 @@ def _reset(state_dir):
     forget_workspace(state_dir)
     deleted = lifecycle.counts()
     lifecycle.clear()
-    kept = [path for path in lifecycle.paths if not compact(path)]
+    kept = copies_left + [path for path in lifecycle.paths if not compact(path)]
     for name in ("inbox.json", *paths.OLD_LOGS):
         (state_dir / name).unlink(missing_ok=True)
     for path in (paths.focus(state_dir), paths.before_update(state_dir)):
@@ -143,6 +144,7 @@ class LifecycleMixin:
                 ("waits", lambda: (self._stopped.set(), self.spatial.wake())),
                 ("spatial poll", lambda: self.spatial_thread and self.spatial_thread.join(2.0)),
                 ("tick thread", lambda: self._ticker and self._ticker.join(2.0)),
+                ("store copy", lambda: self.store_copy and self.store_copy.close(2.0)),
                 ("attention", lambda: self.tally and self.tally.close()),
                 # the tick thread expires the timeline and the summary thread writes it: both end before it closes
                 ("summaries", lambda: self.summarizer and self.summarizer.thread and self.summarizer.thread.join(2.0)),

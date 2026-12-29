@@ -70,6 +70,8 @@ Apart from API Keys and sign-ins, the files are not encrypted. Anyone and any pr
 
 When an app update changes how reminders and scheduled tasks are stored, it first saves a copy of the old ones in the same folder as your chats. The copy is deleted after 14 days.
 
+Your chats, memories, reminders and tasks are backed up once a day in the same folder; only the latest backup is kept. When you delete any of them, the backup is deleted at once too, and a new one is made from what is left within a minute. If the file that holds them is damaged, the background service puts this backup in its place at its next start, and a message in the Mailbox says from what time on things are missing. The damaged file is kept for 14 days; if you delete a chat or a memory in that time, it is deleted as well. If you delete something after the file was damaged and before that next start, the backup is deleted too, and there is none left to put back.
+
 ## Where it connects when you are not chatting
 
 - **Updates**: at startup and every 6 hours after that, it connects to GitHub. Turn this off in [Check for Updates Automatically](app:settings/about/update).

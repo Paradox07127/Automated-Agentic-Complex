@@ -316,8 +316,16 @@
     "next": "Use Delete All Local Data in Settings › Privacy & Data, or reinstall the newer version of the app"
   },
   "store_damaged": {
-    "reason": "The file with your conversations, memories and reminders is damaged, so the background service can’t start",
-    "next": "If you have a backup, quit the app and put it in the file’s place; if not, use Delete All Local Data in Settings › Privacy & Data to start over"
+    "reason": "The file with your conversations, memories and reminders is damaged and there is no backup to use, so the background service can’t start",
+    "next": "If you made a backup of this file yourself, quit the app and put it in the damaged file’s place; if not, use Delete All Local Data in Settings › Privacy & Data to start over"
+  },
+  "store_restored": {
+    "reason": "The file with your conversations, memories and reminders was damaged, so the latest backup took its place",
+    "next": "Conversations, memories, reminders and tasks from after the backup are gone; add again what you need"
+  },
+  "store_copy_failed": {
+    "reason": "Today’s backup of your conversations and memories wasn’t made: the disk is nearly full, or the file that holds them is damaged",
+    "next": "Free up some disk space, then restart the background service; if the file is damaged and there is still an earlier backup, the restart puts it in the file’s place"
   },
   "no_disk_space": {
     "reason": "The disk is full, so the background service can’t start",

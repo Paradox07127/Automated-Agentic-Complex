@@ -33,6 +33,7 @@ STDERR_TAIL = 2000  # bytes of stderr kept since the process's last turn ended
 LINE_MAX = 200
 TITLE_MAX = 80
 LINES_KEPT = 500
+LINES_DROP = 100  # those past LINES_KEPT go so many at a time: each deletion takes the store's daily copy with it
 IDLE_AFTER = 600.0  # seconds a process outlives its last turn
 HOOK_EVENTS = ("UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure",
                "PermissionRequest", "Notification", "SubagentStop", "Stop", "StopFailure", "SessionEnd")
@@ -1011,8 +1012,10 @@ class SessionManager:
                     self.store.execute("INSERT INTO own_session_lines (session_id, seq, role, text, ts)"
                                        " VALUES (?, ?, ?, ?, ?)",
                                        (session.session_id, session.seq, role, text, time.time()))
-                    self.store.execute("DELETE FROM own_session_lines WHERE session_id = ? AND seq <= ?",
-                                       (session.session_id, session.seq - LINES_KEPT))
+                    if session.seq % LINES_DROP == 0:
+                        with self.store.expiring():
+                            self.store.execute("DELETE FROM own_session_lines WHERE session_id = ? AND seq <= ?",
+                                               (session.session_id, session.seq - LINES_KEPT))
                     self.save(session)
             seq = session.seq
         self.on_change({"session_id": session.session_id, "kind": "line", "seq": seq})

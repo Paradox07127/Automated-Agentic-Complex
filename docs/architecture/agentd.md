@@ -111,7 +111,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会全部打开；功能关着时不写新的，已有的照样能看、能删。
 
-- `agentd.sqlite`：用户不能丢的东西：对话、记忆、提醒、任务、项目、日报、每十分钟的摘要、每天的用量。更新时原地迁移（`infra/store.py`），不清空；迁移前要改的表另存一份 `agentd.before-update.sqlite`，留 14 天。
+- `agentd.sqlite`：用户不能丢的东西：对话、记忆、提醒、任务、项目、日报、每十分钟的摘要、每天的用量。更新时原地迁移（`infra/store.py`），不清空；迁移前要改的表另存一份 `agentd.before-update.sqlite`，留 14 天。每天另存一份 `agentd.backup.sqlite`（`infra/store_copy.py`），检查完好才替换上一份；启动时主文件损坏，就把它改名留 14 天、换上这份，并告诉用户。`infra.store.FORGETS` 里的触发器在删掉或清空用户的内容时，先在同一个事务里删掉这份和留下的损坏文件，下一次 tick（一分钟内）重新做。到期的内容（`StoreConnection.expiring`）和用户改的设置（`WISHES`）也这样，但主文件已经损坏时不删：下次启动要靠这份恢复。存用户文字的新表要加进 `FORGETS`。
 - `activity.sqlite`：追踪事件和屏幕记录。版本变了就清空重来。删除时先删这里并提交，再删 `agentd.sqlite`。
 - `character-agent/runs.sqlite`：每次模型运行一条 `character_runs`：状态、起止时间、用途、AI 引擎、模型和用量；整理记忆的运行和对话里记下的事实另带读到的原文（`detail`），留 48 小时，它引用的内容一删就清掉。
 - `attention.sqlite` 和 `timeline.sqlite`：应用使用时间，和用户做过、读到、输入过什么的唯一一份记录（留 24 小时）。`AgentdServer.seen_stores` 列出所有存这类内容的库，删除时逐个清。
@@ -356,7 +356,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - `observation.privacy.ConsentPolicy` 是采集缓存和出站共用的实时权限版本。`--privacy-config` 指定的配置可以收窄启动能力；文件缺失、损坏或替换中一律拒绝分享。关闭某项分享或收窄范围时，清掉旧缓存、待处理观察和相关生成，拒收迟到的结果；重新开启不恢复旧缓存。外壳保存设置后发 `POST /settings/changed`，agentd 重读这个文件并比较权限。
 - 角色对话在真正打开模型流前再查一次代际；取消时先断开底层连接。已经发给模型的请求撤不回，但之后的分句、迟到的输出和取消后的历史追加都会被拦下。
 - `sessions.own.SessionRun` 覆盖 CLI 握手前的启动阶段。停止和退出都会锁存取消；迟到建好的进程会被关掉。
-- `infra.store.DataLifecycle` 给 `agentd.sqlite` 的每张表声明重置策略；新表没归类时重置回 500 `reset_schema_unclassified`。agentd 能重建的三个库（`activity`、`attention`、`timeline`）重置时直接删文件。保留 `memory_settings`、`capture_budget` 和 `model_usage`，清空数据不会重置用户的暂停开关或绕过预算。
+- `infra.store.DataLifecycle` 给 `agentd.sqlite` 的每张表声明重置策略；新表没归类时重置回 500 `reset_schema_unclassified`。agentd 能重建的三个库（`activity`、`attention`、`timeline`）重置时直接删文件，`agentd.sqlite` 的每日备份和留下的损坏文件也删。保留 `memory_settings`、`capture_budget` 和 `model_usage`，清空数据不会重置用户的暂停开关或绕过预算。
 
 ## 角色内核
 

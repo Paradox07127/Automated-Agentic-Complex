@@ -17,7 +17,8 @@ AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
 
 from infra.store import open_store  # noqa: E402
-from support import home_env, saved_config  # noqa: E402
+from infra.store_copy import StoreCopy  # noqa: E402
+from support import home_env, saved_config, wait_for  # noqa: E402
 
 # Runs main() with a task recovery that waits for a file, and a memory pipeline and a voice that fail to start, as asked by env.
 MAIN = """
@@ -47,6 +48,10 @@ if os.environ.get("TEST_BREAK_VOICE"):
     def broken(*args, **kwargs):
         raise RuntimeError("voice start fixture")
     daemon.start_voice.make_provider = broken
+if os.environ.get("TEST_LATE_DAMAGE"):  # as when the file is damaged only after the check
+    daemon.main.restore = lambda *_: None
+if os.environ.get("TEST_KILLED"):  # once the store is open
+    daemon.main.start_storage.start = lambda *_: os._exit(9)
 daemon.main.main()
 """
 
@@ -65,12 +70,14 @@ def request(port, method, path, token=None, body=None):
 
 
 class MainStartupTest(unittest.TestCase):
-    def start(self, stale=(), args=(), settings={}, **env):
-        """stale: runtime file names a previous run left in the state directory; settings: more of what config.json holds."""
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        home = Path(self.tmp.name)
-        (home / ".claude").mkdir()
+    def start(self, stale=(), args=(), settings={}, home=None, **env):
+        """stale: runtime file names a previous run left in the state directory; settings: more of what config.json holds; home: of an
+        agentd that ended, to start again."""
+        if home is None:
+            self.tmp = tempfile.TemporaryDirectory()
+            self.addCleanup(self.tmp.cleanup)
+            home = Path(self.tmp.name)
+            (home / ".claude").mkdir()
         self.state = home / "state"
         for name in stale:
             self.state.mkdir(mode=0o700, exist_ok=True)
@@ -209,6 +216,46 @@ class MainStartupTest(unittest.TestCase):
                                            capture_output=True, text=True, encoding="utf-8", timeout=20)
                     self.assertRegex(ended.stderr.splitlines()[-1], "error: store_damaged: .*agentd.sqlite")
                     self.assertEqual((ended.returncode, store.read_bytes()), (2, left))
+
+    def test_a_damaged_main_store_is_replaced_by_its_copy_and_the_user_is_told(self):
+        self.start()
+        self.ready()
+        self.assertEqual(request(self.port, "POST", "/memory/facts", self.ui, json.dumps({"text": "喜欢茶"}))[0], 201)
+        copy, store = self.state / "agentd.backup.sqlite", self.state / "agentd.sqlite"
+        self.stop()
+        with contextlib.closing(open_store(store)) as db:
+            copies = StoreCopy(db, print)
+            copy.unlink(missing_ok=True)
+            copies.tick()
+            copies.thread.join(20)
+            made = time.strftime("%Y-%m-%d %H:%M", time.localtime(copy.stat().st_mtime))
+            page = db.execute("SELECT rootpage FROM sqlite_master WHERE name = 'facts'").fetchone()[0]
+        with store.open("r+b") as file:
+            file.seek((page - 1) * 4096)
+            file.write(b"x" * 4096)
+        # Seen only while it runs: it ends as one the shell starts again.
+        late = subprocess.run([sys.executable, "-I", "-c", MAIN, "--port", "0", "--state-dir", str(self.state)],
+                              env=home_env(self.tmp.name, TEST_AGENTD=str(AGENTD), TEST_LATE_DAMAGE="1"), stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20)
+        self.assertEqual((late.returncode, b"store_damaged" in late.stdout, copy.exists()), (1, False, True), late.stdout)
+        # The start that puts the copy in place ends before the user is told.
+        cut = subprocess.run([sys.executable, "-I", "-c", MAIN, "--port", "0", "--state-dir", str(self.state)],
+                             env=home_env(self.tmp.name, TEST_AGENTD=str(AGENTD), TEST_KILLED="1"), stdin=subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20)
+        self.assertEqual((cut.returncode, copy.exists()), (9, False), cut.stdout)
+        self.start(home=Path(self.tmp.name))
+        self.ready()
+        self.assertEqual([fact["text"] for fact in request(self.port, "GET", "/memory", self.ui)[1]["facts"]], ["喜欢茶"])
+        told = lambda: [m["text"] for m in request(self.port, "GET", "/desktop/inbox", self.ui)[1]["recent"]]  # noqa: E731
+        self.assertTrue(wait_for(told, 5))
+        self.assertEqual(told(), [f"存放对话和记忆的文件损坏了，已经换成 {made} 的备份。那之后的对话、记忆、提醒和任务都没有了"])
+        records = [json.loads(line) for path in Path(self.tmp.name).rglob("agentd-error.jsonl") for line in path.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([record["code"] for record in records], ["store_restored"])
+        self.assertTrue((self.state / "agentd.sqlite.unreadable").exists())
+        self.stop()
+        self.start(home=Path(self.tmp.name))
+        self.ready()
+        self.assertEqual(told(), [])
 
     def test_memory_start_failure_leaves_agentd_running_and_named_in_health(self):
         self.start(TEST_BREAK_MEMORY="1")

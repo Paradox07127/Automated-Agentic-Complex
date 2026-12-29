@@ -28,7 +28,7 @@ config.json 在应用数据目录里；它的 `support_dir`、`agentd_state_dir`
 | `agentd-error.jsonl` | 后台服务 | 后台服务见到的每条错误，格式同上 |
 | `crashes/` | 外壳 | 外壳和它的画面进程崩溃时的转储（`.dmp`），只留最新 3 份，不会上传；里面有崩溃时的部分内存，发出去之前要想清楚 |
 
-页面日志目录里是 `ui.log`（网页面板的日志）。后台服务状态目录里有 `agentd.sqlite`（对话、记忆、提醒）和 `activity.sqlite`（追踪事件、屏幕记录），本机语音引擎的输出在 `gsv_cpp/logs/server.out` 和 `gsv_cpp/logs/sidecar.out`，Breeze 的在 `breeze_cpp/logs/server.out`。`<应用数据目录>/logs/` 里的日志超过 20 MiB 时改名为 `<文件名>.1`（替换上一份），再从新文件记起；`ui.log` 的上限是 1 MiB；语音引擎的输出超过 1 MiB 时，在引擎下次启动时清空。
+页面日志目录里是 `ui.log`（网页面板的日志）。后台服务状态目录里有 `agentd.sqlite`（对话、记忆、提醒）、它的每日备份 `agentd.backup.sqlite` 和 `activity.sqlite`（追踪事件、屏幕记录），本机语音引擎的输出在 `gsv_cpp/logs/server.out` 和 `gsv_cpp/logs/sidecar.out`，Breeze 的在 `breeze_cpp/logs/server.out`。`<应用数据目录>/logs/` 里的日志超过 20 MiB 时改名为 `<文件名>.1`（替换上一份），再从新文件记起；`ui.log` 的上限是 1 MiB；语音引擎的输出超过 1 MiB 时，在引擎下次启动时清空。
 
 打开 **设置 › 关于 › 开发者模式** 后，「诊断」页的「日志」标签能直接看这些文件。
 
@@ -199,7 +199,9 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `agentd_exit` | agentd | 后台服务意外退出 | 查看日志；应用通常会自动重启它，一直起不来时复制诊断信息 | 打开日志目录、复制诊断信息 |
 | `agentd_unresponsive` | agentd | 后台服务卡住了，没有响应 | 应用会自动重启它；反复出现时复制诊断信息 | 打开日志目录、复制诊断信息 |
 | `local_data_newer_version` | agentd | 本地数据来自更新版本的应用，当前版本无法读取 | 在「设置 › 隐私与数据」里「删除所有本地数据」，或装回更新版本的应用 | 打开数据设置 |
-| `store_damaged` | agentd | 存放对话、记忆和提醒的文件损坏了，后台服务启动不了 | 有备份时先退出应用，用备份换掉它；没有备份时，在「设置 › 隐私与数据」里「删除所有本地数据」，重新开始 | 打开数据设置 |
+| `store_damaged` | agentd | 存放对话、记忆和提醒的文件损坏了，也没有能用的备份，后台服务启动不了 | 你自己另外备份过这个文件时，先退出应用，再用它换掉损坏的那份；没有时，在「设置 › 隐私与数据」里「删除所有本地数据」，重新开始 | 打开数据设置 |
+| `store_restored` | agentd | 存放对话、记忆和提醒的文件损坏了，已经换成最近一次的备份 | 备份之后的对话、记忆、提醒和任务没有了，要用的重新添加 | — |
+| `store_copy_failed` | agentd | 今天没能备份对话和记忆：磁盘快满了，或者存放它们的文件损坏了 | 先腾出一些磁盘空间，再重启后台服务；文件损坏而之前的备份还在时，重启会换上那份备份 | — |
 | `no_disk_space` | agentd | 磁盘满了，后台服务启动不了 | 腾出一些空间，再重启后台服务 | 打开诊断 |
 | `delete_incomplete` | agentd | 模型文件没能全部删掉，可能有别的程序正打开着它 | 稍后再删一次；仍删不掉时重启应用后再删 | — |
 | `http_4xx` | agentd | 后台服务没有接受这项请求 | 检查填写的内容后重试；反复出现时复制诊断信息 | 复制诊断信息 |

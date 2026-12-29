@@ -7,7 +7,7 @@ import threading
 import time
 
 from fsutil import atomic_write_json
-from infra.set_aside import load_json, move_aside
+from infra.set_aside import forget_set_aside, load_json, move_aside
 
 LOG = logging.getLogger(__name__)
 UNREAD_LIMIT = 5
@@ -20,25 +20,6 @@ def _unread_item(item, topic):
     if item["kind"] == "line" and isinstance(topic, str) and topic:
         entry["conversation_id"] = topic
     return entry
-
-
-def forget_set_aside(path):
-    if path is None:
-        return []
-    try:
-        names = os.listdir(path.parent)  # glob takes a folder it cannot list for an empty one
-    except FileNotFoundError:
-        return []
-    except OSError:
-        return [path.parent]
-    left = []
-    aside_name = re.compile(re.escape(path.name) + r"\.unreadable(-\d+)?")
-    for aside in (path.parent / name for name in names if aside_name.fullmatch(name)):
-        try:
-            aside.unlink(missing_ok=True)
-        except OSError:
-            left.append(aside)
-    return left
 
 
 class Inbox:

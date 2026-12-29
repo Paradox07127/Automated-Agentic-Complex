@@ -465,6 +465,7 @@ class Memory:
         """The ids of the facts that were active."""
         where, args = _clears(scope, owner)
         with self.forgetting(), self.lock, self.db:
+            self.db.forget_copies()  # a damaged file set aside can hold a fact the store does not
             rows = self.db.execute(f"SELECT fact_id, MAX(state = 'active') FROM facts{where} GROUP BY fact_id", args).fetchall()
             pending = set(self.pending_erasures())
             for fact_id, _ in rows:

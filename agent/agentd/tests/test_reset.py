@@ -290,7 +290,9 @@ class ResetLocalDataTest(unittest.TestCase):
     def test_the_files_set_aside_as_unreadable_go_too_and_one_that_stays_is_said(self):
         settings = self.state / "voice-tuning.json.unreadable"  # a setting's, which stays
         aside = [self.state / name for name in ("inbox.json.unreadable", "inbox.json.unreadable-2", "focus.json.unreadable",
-                                             "agentd.before-update.sqlite", "character-agent/runs.sqlite.unreadable",
+                                             "agentd.before-update.sqlite", "agentd.backup.sqlite", "agentd.backup.sqlite.new",
+                                             "agentd.sqlite.unreadable", "agentd.sqlite-wal.unreadable-2",
+                                             "character-agent/runs.sqlite.unreadable",
                                              "character-agent/runs.sqlite-wal.unreadable",
                                              "character-agent/files/character-workspace.sqlite.unreadable-2")]
         paths.character_files(self.state).mkdir(parents=True)

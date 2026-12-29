@@ -205,6 +205,7 @@ class History:
 
     def retract(self, turn_id):
         with self.lock, self.db:
+            self.db.forget_copies()
             forget_quotes(self.db, {turn_id})
             self.db.executemany("DELETE FROM conversation_settings WHERE key IN"
                                 " (SELECT ? || event_id FROM history_turns WHERE turn_id = ?)", [(key, turn_id) for key in (QUOTE, SHOWED, TOOK_UP)])
@@ -242,6 +243,7 @@ class History:
         """Returns the run ids it forgot and what take_back() found, for stop_readers(). runs, the run store, forgets them first: a failure after that leaves the history to be cleared again."""
         with (runs.lock if runs is not None else nullcontext()), self.lock:
             with self.db:
+                self.db.forget_copies()  # a damaged file set aside can hold a chat the store does not
                 live = "SELECT run_id FROM personal_job_runs WHERE job_id IN (SELECT job_id FROM personal_jobs WHERE state IN ('queued','running'))"
                 run_ids = {row[0] for row in self.db.execute(
                     "SELECT turn_id FROM history_turns UNION SELECT run_id FROM personal_deliveries WHERE conversation_id IS NOT NULL"

@@ -1,4 +1,5 @@
 import os
+import re
 import tempfile
 
 from fsutil import read_json
@@ -29,6 +30,32 @@ def move_aside(path):
     aside = _free_name(path)
     os.replace(path, aside)
     return aside
+
+
+def asides(path):
+    """The files move_aside and set_aside made of path; OSError for a folder that cannot be listed."""
+    aside_name = re.compile(re.escape(path.name) + r"\.unreadable(-\d+)?")
+    try:
+        return [path.parent / name for name in os.listdir(path.parent) if aside_name.fullmatch(name)]  # glob takes a folder it cannot list for an empty one
+    except FileNotFoundError:
+        return []
+
+
+def forget_set_aside(path):
+    """What stays of them."""
+    if path is None:
+        return []
+    try:
+        found = asides(path)
+    except OSError:
+        return [path.parent]
+    left = []
+    for aside in found:
+        try:
+            aside.unlink(missing_ok=True)
+        except OSError:
+            left.append(aside)
+    return left
 
 
 def load_json(path, log, valid=lambda saved: isinstance(saved, dict)):

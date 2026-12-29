@@ -35,6 +35,7 @@ from infra import paths, plugins
 from infra.localtime import wall
 from infra.platform import make_private_tree
 from infra.store import NewerStoreError, check_derived, open_store, path_of, sound
+from infra.store_copy import RESTORED, restore, usable
 from infra.tokens import ensure_state_dir, read_token, write_secret
 
 LOG = logging.getLogger(__name__)
@@ -88,7 +89,7 @@ def main(secret_store=None):
         run(args, secret_store, stages)
     except sqlite3.DatabaseError as error:
         db = paths.agentd_db(Path(args.state_dir))
-        if sound(db):  # another file's damage is no reason to replace this one
+        if sound(db) or usable(paths.daily_copy(Path(args.state_dir))):  # another file's damage, or one the next start repairs
             raise
         refuse("store_damaged", f"{db}: {error}")
 
@@ -126,6 +127,7 @@ def run(args, secret_store, stages):
     integration_token = secrets.token_urlsafe(24)
     repository = args.repository
     db = paths.agentd_db(state_dir)
+    restore(state_dir, start_storage.settle_copy)
     try:
         store_db = open_store(db, move_out, merge)
     except NewerStoreError as error:
@@ -184,6 +186,9 @@ def run(args, secret_store, stages):
     serving.start()
     enter("storage")
     start_storage.start(server, args, store_db, memory, models, factory if light else None, secret_store)
+    if (made := memory.setting(RESTORED)) is not None:
+        server.tell_restored(float(made))
+        memory.set_setting(RESTORED, None)
     start_motion.start(server, args, motion_settings, mocap_settings)
     start_character.start(server, args, mouth)
     server.egress, server.usage = egress, usage

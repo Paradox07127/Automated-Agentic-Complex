@@ -1,14 +1,15 @@
-from contextlib import closing, suppress
+from contextlib import closing, contextmanager, suppress
 import json
 import logging
 import os
 from pathlib import Path
 import sqlite3
 import threading
+import weakref
 
 from infra import paths
 from infra.canonical_json import digest
-from infra.set_aside import move_aside
+from infra.set_aside import forget_set_aside, move_aside
 
 
 LOG = logging.getLogger(__name__)
@@ -176,6 +177,74 @@ ACTIVITY = (
 _owed = set()  # the open connections whose -wal may still hold deleted rows
 
 
+def _emptied(*columns):
+    return " OR ".join(f"(COALESCE(old.{name}, '') != '' AND COALESCE(new.{name}, '') = '')" for name in columns)
+
+
+def _changed(*columns):
+    return " OR ".join(f"(COALESCE(old.{name}, '') != '' AND new.{name} IS NOT old.{name})" for name in columns)
+
+
+def _said(row):
+    """The words of the user's in the payload of a job."""
+    return (f"SELECT atom FROM json_tree(IIF(json_valid({row}.payload), {row}.payload, '{{}}')) WHERE type = 'text' AND atom != ''"
+            " AND (fullkey IN ('$.instruction', '$.\"user_request\"', '$.shown') OR fullkey LIKE '$.added%' OR fullkey LIKE '$.\"named_files\"%')")
+
+
+# What takes words of the user's out of agentd.sqlite: (event, table, when). A REPLACE runs no DELETE trigger.
+FORGETS = (
+    *(("DELETE", table, "1") for table in (
+        "history_turns", "facts", "timed", "episodes", "screen_summaries", "session_summaries", "task_cards",
+        "day_summaries", "proactive_log", "personal_jobs", "personal_deliveries", "personal_goals", "tasks", "own_sessions",
+        "own_session_lines")),
+    ("DELETE", "conversations", "old.title != '新对话'"),
+    ("DELETE", "conversation_settings", "old.value != ''"),  # '' marks a reply under way, which goes with each turn
+    ("UPDATE", "history_turns", _emptied("user_text")),  # her words alone: History.retract, as a reply cut short empties them too
+    ("UPDATE", "facts", f"{_emptied('text')} OR new.state = old.state AND length(new.evidence) < length(old.evidence)"),
+    ("UPDATE", "proactive_log", _emptied("text", "offer", "reply")),
+    ("UPDATE", "personal_jobs", f"{_changed('title')} OR EXISTS ({_said('old')} EXCEPT {_said('new')})"
+                                " OR json_extract(old.result, '$.reply') != '' AND json_extract(new.result, '$.reply') = ''"),
+    ("UPDATE", "personal_deliveries", _changed("title", "payload")),
+    ("UPDATE", "tasks", _changed("title")),
+    ("INSERT", "day_summaries", "new.state = 'dismissed'"),
+)
+# What the user edits or sets, which a restore would undo and not name: the same.
+WISHES = (
+    ("UPDATE", "conversations", f"old.title != '新对话' AND {_changed('title')}"),
+    ("UPDATE", "facts", "new.state = 'corrected' AND length(new.evidence) < length(old.evidence)"),
+    ("UPDATE", "timed", f"new.handled_at IS NOT old.handled_at OR {_changed('text', 'instruction')}"),  # paused, retimed, put off or done
+    ("INSERT", "fact_marks", "new.quiet != COALESCE((SELECT quiet FROM fact_marks WHERE fact_id = new.fact_id), 0)"),
+    ("INSERT", "memory_settings", "new.key IN ('paused', 'lines_withheld_until', 'observations_forgotten_at', 'quiet_until', 'observation_brief_settings')"
+                                  " AND new.value IS NOT (SELECT value FROM memory_settings WHERE key = new.key)"),
+    ("DELETE", "memory_settings", "old.key = 'quiet_until'"),
+    ("INSERT", "proactive_settings", "new.value IS NOT (SELECT value FROM proactive_settings WHERE key = new.key)"),
+    ("DELETE", "proactive_settings", "1"),
+    ("INSERT", "gate_mute", "1"),
+    ("DELETE", "gate_mute", "1"),
+)
+
+
+def drop_copies(path):
+    """The daily copy of the store at path goes, with one not finished and the damaged files set aside. What stays of them."""
+    copy, left = paths.daily_copy(path.parent), []
+    for name in (copy, journal(copy), *unfinished(copy)):
+        try:
+            name.unlink(missing_ok=True)
+        except OSError:
+            left.append(name)
+    return left + [aside for suffix in SUFFIXES for aside in forget_set_aside(Path(f"{path}{suffix}"))]
+
+
+def journal(copy):
+    """Beside a copy whose change for a restore was cut off."""
+    return Path(f"{copy}-journal")
+
+
+def unfinished(copy):
+    """The names a copy has until it is whole, with those SQLite gives the files beside it."""
+    return [Path(f"{copy}.new{suffix}") for suffix in (*SUFFIXES, "-journal")]
+
+
 class StoreConnection(sqlite3.Connection):
     """lock: its users on several threads hold it around a transaction and until a SELECT's rows are
     read, as a checkpoint fails meanwhile; each statement takes it too."""
@@ -183,6 +252,45 @@ class StoreConnection(sqlite3.Connection):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.lock = threading.RLock()
+        self.path = None  # of the user's store
+        self.forgot = 0  # times words left the user's store
+        self.copies_gone = self.copies_owed = False  # what drop_copies takes: gone, and no copy made since; or not all of it could go
+        self.damaged = False  # the user's store was, when last looked at
+        self._expiring = False
+
+    def watch(self, path):
+        """From here on what takes words out of the user's store takes its copies first, before the change is committed."""
+        self.path, me = path, weakref.ref(self)
+        self.create_function("forget_copies", 1, lambda deleted: me().forget_copies(deleted))
+        for deleted, rows in ((1, FORGETS), (0, WISHES)):
+            for n, (event, table, when) in enumerate(rows):  # BEFORE: the row an INSERT replaces is still there
+                self.execute(f"CREATE TEMP TRIGGER forget_{deleted}_{n} BEFORE {event} ON main.{table} WHEN {when}"
+                             f" BEGIN SELECT forget_copies({deleted}); END")
+
+    @contextmanager
+    def expiring(self):
+        """What is deleted within goes by its time limit and not by the user."""
+        with self.lock:
+            self._expiring = True
+            try:
+                yield
+            finally:
+                self._expiring = False
+
+    def forget_copies(self, deleted=True):
+        """deleted: by the user, whose words leave the copy whatever becomes of the store. Anything else leaves the copy of a damaged
+        store, the only good one, to the next start."""
+        self.forgot += 1
+        _owed.add(self)
+        if not self.copies_gone:
+            if self._expiring or not deleted:
+                self.damaged = self.damaged or not sound(self.path)
+                if self.damaged:
+                    return
+            left = drop_copies(self.path)
+            self.copies_gone, self.copies_owed = not left, bool(left)
+            if left:
+                LOG.warning("a copy of agentd.sqlite could not be deleted, tried again within a minute: %s", ", ".join(p.name for p in left))
 
     def execute(self, *args, **kwargs):
         with self.lock:
@@ -327,6 +435,7 @@ def open_store(path, split=None, merge=None):
             db.execute("PRAGMA incremental_vacuum").fetchall()  # gives the lists' pages back to the disk
         if left or 0 < version < 5:
             db.truncate_wal()
+        db.watch(Path(path))
         return db
     except BaseException:
         db.close()

@@ -302,6 +302,14 @@ class Timed:
                             self._set(item["id"], **self._after(item, now))
         return tell, missed, work
 
+    def skip_due(self):
+        """No work that is due by now starts: it may have run after this store's rows were written."""
+        with self.lock:
+            now = self.clock()
+            for item in self._items("state = 'on' AND does = 'work' AND at <= ?", now):
+                with self._writing():
+                    self._lapse(item, now, OVER)
+
     def told(self, item, pending=False):
         """Advance the reminder, keeping its card if the hidden character could not deliver it."""
         with self._writing() as now:
