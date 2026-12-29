@@ -25,12 +25,12 @@ class SitesTest(unittest.TestCase):
             self.assertNotIn(secret[:5], sites.clean_title("x" * 100 + " " + secret, EgressPolicy()))
 
     def test_the_masking_switch_rules_what_a_search_result_sends_and_counts_it(self):
-        row = {"title": "Ask alice@example.com", "url": "https://a.example/", "snippet": "或写信给 bob@example.com"}
+        row = {"title": "Ask alice@example.com", "url": "https://13800138000.example/", "snippet": "或写信给 bob@example.com"}
         for on in (True, False):
             egress = EgressPolicy(redact=on)
             sent = str(results([row], egress=egress))
-            self.assertEqual(["alice@" in sent, "bob@" in sent], [not on] * 2)
-            self.assertEqual(sum(egress.redactions.values()), 2 * on)
+            self.assertEqual(["alice@" in sent, "bob@" in sent, "13800138000" in sent], [not on] * 3)
+            self.assertEqual(sum(egress.redactions.values()), 3 * on)
 
     def test_a_search_that_is_off_or_lacks_its_key_is_told_apart_from_none_set_up(self):
         def controller(access, chosen):

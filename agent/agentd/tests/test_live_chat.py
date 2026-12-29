@@ -28,7 +28,7 @@ class Session:
             raise HarnessError("run_busy")
         if self.engine.restarts:  # its process went away just before
             self.engine.restarts, self.session_id = False, "s2"
-        yield {"type": "ready", "session_id": self.session_id}
+        yield {"type": "ready", "session_id": self.session_id, "prompt_images": self.engine.pictures}
         self.prompts.append(prompt)
         self.images.append([i["data"] for i in images])
         yield from self.engine.answers.pop(0)(cancelled)
@@ -55,7 +55,7 @@ def delta(text, item="m1"):
 class Engine:
     def __init__(self, *answers, accounts=("claude",), models=("gpt-6.1-terra",)):
         self.answers, self.accounts, self.models, self.sessions, self.metered = list(answers), set(accounts), models, [], []
-        self.restarts = False
+        self.restarts, self.pictures = False, True
 
     def plan_config(self, backend, wait=False):
         return {"backend": backend, "auth_source": "existing_login", "model": ""} if backend in self.accounts else None
@@ -146,10 +146,20 @@ class AccountTest(Conversation):
                 yield delta(then)
                 yield {"type": "result", "success": True, "usage": USAGE}
             return answer
+
+        def under_another_id(first, then):  # Codex, whose broken message never ends
+            def answer(cancelled):
+                yield delta(first)
+                yield {"type": "network", "ok": False}
+                yield {"type": "item", "item_id": "m2", "kind": "assistant_text", "status": "started"}
+                yield delta(then, "m2")
+                yield {"type": "result", "success": True, "usage": USAGE}
+            return answer
         picture = Picture("A", 1, 800, 450)
-        for first, reason, x in (('["click",10,10]\n["type","a', "response_incomplete", 10), ('["click",10', "completed", 11)):
-            with self.subTest(reason):
-                s = self.open(again(first, '["click",11,10]\n'), says('["done"]\n'))
+        for how, first, reason, x in ((how, *case) for how in (again, under_another_id) for case in (
+                ('["click",10,10]\n["type","a', "response_incomplete", 10), ('["click",10', "completed", 11))):
+            with self.subTest(reason, how=how.__name__):
+                s = self.open(how(first, '["click",11,10]\n'), says('["done"]\n'))
                 self.assertEqual(self.ended(s.ask("go", picture)).reason, reason)
                 self.assertEqual([e.args for e in self.got if getattr(e, "op", "")], [(x, 10)])
                 self.ended(s.ask("on", picture))
@@ -158,6 +168,7 @@ class AccountTest(Conversation):
     def test_a_comment_before_the_answer_does_not_swallow_its_first_command(self):
         def answer(cancelled):
             yield delta("I click Save.", "comment")
+            yield {"type": "item", "item_id": "comment", "kind": "assistant_text", "status": "completed"}
             yield delta('["click",10,10]\n')
             yield {"type": "result", "success": True, "usage": USAGE}
         s = self.open(answer)
@@ -228,6 +239,45 @@ class AccountTest(Conversation):
                 self.assertIn("记下了", last.prompts[-1])
                 self.assertEqual(last.images[-1], ["A"])
 
+    def test_an_account_signed_out_while_the_engine_starts_is_not_asked(self):
+        s, starting = self.open(says('["done"]\n')), threading.Event()
+        s._talk._warming = threading.Thread(target=starting.wait, args=(3,), daemon=True)
+        s._talk._warming.start()
+        s.ask("go")
+        time.sleep(.05)
+        self.engine.accounts.clear()
+        starting.set()
+        until(lambda: self.got)
+        self.assertEqual((self.got, self.engine.sessions[0].prompts), ([Ended("chat_unavailable")], []))
+
+    def test_every_request_is_counted_with_its_answer(self):
+        def held(cancelled):
+            yield {"type": "limited"}
+        with patch.object(chat, "LIMITED", .01):
+            s = self.open(says('["say","一"]\n'), held, says('["say","二"]\n'))
+            for _ in range(2):
+                self.ended(s.ask("go"))
+        usage = s._timings.usage()
+        self.assertEqual(usage["requests"], usage["responses"])
+
+    def test_a_long_message_is_told_again_with_its_end(self):
+        s = self.open(says('["type","' + "长" * 3000 + '"]\n["key","cmd+s"]\n'))
+        self.ended(s.ask("go"))
+        told = s.history()[1]
+        self.assertTrue(len(told) < 1600 and told.startswith('You: ["type","长') and '["key","cmd+s"]' in told)
+
+    def test_an_engine_that_takes_no_pictures_fails_the_connection_test(self):
+        s = self.open()
+        self.engine.pictures = False
+        with self.assertRaisesRegex(ProviderError, "chat_unavailable"):
+            s.test()
+
+    def test_a_rate_limit_is_named(self):
+        def limited(cancelled):
+            raise HarnessError("sdk_error", failure={"code": "rate_limited"})
+            yield
+        self.assertEqual(self.ended(self.open(limited).ask("go")).reason, "rate_limit")
+
     def test_a_signed_out_account_ends_the_collaboration(self):
         s = self.open()
         self.engine.accounts.clear()
@@ -255,6 +305,7 @@ class AccountTest(Conversation):
 class ServingTest(unittest.TestCase):
     def test_a_model_the_account_no_longer_has_counts_as_no_pick(self):
         for wait, models, picked, served in ((True, ("gpt-6.1-terra",), "gpt-realtime-2.1-mini", ("claude", "sonnet")), (True, ("gpt-6.1-terra",), "gpt-6.1-terra", ("chatgpt", "gpt-6.1-terra")),
+                                             (True, ("sonnet",), "claude/old", ("claude", "sonnet")), (False, ("sonnet",), "claude/old", ("claude", "old")),
                                              (True, None, "gpt-new", ("chatgpt", "gpt-new"))):
             with self.subTest(picked):
                 engine = Engine(accounts=("claude", "codex"), models=models)
@@ -301,6 +352,20 @@ class KeyTest(unittest.TestCase):
         self.assertEqual("".join(talk.reply("c", None, lambda: False, bill)), "three")
         self.assertEqual([r.get("previous_response_id") for r in self.socket.sent], [None, "r1", "r1"])
         self.assertEqual(billed, ["completed"] * 3)
+
+    def test_the_bill_of_a_dropped_reply_goes_to_its_own_request(self):
+        talk, bills = self.talk(), []
+        self.assertEqual(list(talk.reply("a", None, lambda: True, lambda usage, status: bills.append("a"))), [])
+        self.socket.events += [json.dumps(e) for e in (*self.answer("live-0", "r1", "late"), *self.answer("live-1", "r2", "new"))]
+        list(talk.reply("b", None, lambda: False, lambda usage, status: bills.append("b")))
+        self.assertEqual(bills, ["a", "b"])
+
+    def test_a_reply_cut_as_it_ends_is_not_gone_on_from(self):
+        talk, bill, cut = self.talk(*self.answer("live-0", "r1", "one"), *self.answer("live-0", "r2", "two")), lambda *_: None, []
+        for _ in talk.reply("a", None, lambda: bool(cut), lambda *_: cut.append(1)):
+            pass
+        list(talk.reply("b", None, lambda: False, bill))
+        self.assertNotIn("previous_response_id", self.socket.sent[1])
 
     def test_a_late_event_that_names_only_its_reply_is_not_taken_for_the_one_under_way(self):
         talk, bill = self.talk({"type": "response.created", "stream_id": "live-0", "response": {"id": "r1"}}), lambda *_: None

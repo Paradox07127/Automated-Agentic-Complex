@@ -58,6 +58,17 @@ class WorkTest(unittest.TestCase):
         c.over()
         self.assertNotEqual(c.talk.pictures[1], b"the menu, still fading")
 
+    def test_a_picture_from_before_the_step_is_not_told_as_the_screen_now(self):
+        c = self.c
+        for newer in (False, True):
+            with self.subTest(newer=newer), patch("live.turn.FRESH_WAIT", 1 if newer else .05):
+                c.talk.asked.clear()
+                c.say("点保存", '["click",10,10]\n', DONE)
+                if newer:
+                    c.over()
+                until(lambda: not c.turn)
+                self.assertEqual("This is the screen now" in c.talk.asked[1], newer)
+
     def test_a_change_of_the_window_in_front_does_not_end_the_work(self):
         c = self.c
         c.say("切到浏览器再点搜索", '["click",10,440,"浏览器"]\n', '["click",300,40,"搜索"]\n', DONE)
@@ -141,6 +152,9 @@ class WorkTest(unittest.TestCase):
         c.over()
         self.assertEqual(len(c.talk.asked), 1)
         self.assertIn("等待电脑回应超时", "".join(c.lines))
+        c.say("发出去了吗", '["say","我看看。"]\n')
+        c.over()
+        self.assertIn('is not known: click "发送"', c.talk.asked[1])
 
     def test_nothing_is_opened_once_the_shell_says_stop(self):
         c = self.c
@@ -398,6 +412,24 @@ class WorkTest(unittest.TestCase):
         self.assertIn("Web search is switched off", c.talk.asked[1])
         self.assertIn("我打开浏览器看看。", c.lines)
 
+    def test_what_a_search_found_is_told_though_the_reply_broke_off_after_it(self):
+        def cut(text, cancelled):
+            yield '["search","汇率"]\n'
+            raise ProviderError("response_incomplete")
+        c = self.c
+        with patch("live.sites.results", return_value=[{"title": "今日汇率", "host": "a.example", "excerpt": "7.1"}]):
+            c.say("汇率多少", cut, '["say","七点一。"]\n')
+            c.over()
+        self.assertIn("今日汇率", c.talk.asked[1])
+
+    def test_a_wait_the_user_cut_short_is_not_told_as_done(self):
+        c = self.c
+        c.say("等它加载", '["wait",10]\n')
+        until(lambda: any(a and a.get("op") == "wait" for _, a in c.trace))
+        c.say("别等了，点刷新", DONE)
+        c.over()
+        self.assertIn("Nothing of your last reply was carried out", c.talk.asked[1])
+
     def test_a_connection_lost_in_the_middle_goes_on_with_the_same_request(self):
         c = self.c
         c.say("两步", '["click",10,10]\n', ProviderError("connection_lost"), '["click",20,20]\n', DONE)
@@ -425,6 +457,12 @@ class WorkTest(unittest.TestCase):
         rounds = [a for _, a in c.trace if a["stage"] == "round"]
         self.assertEqual(len(rounds), 2)
         self.assertIn("first_ms", rounds[0])
+
+    def test_the_time_of_a_reply_leaves_out_what_its_steps_took(self):
+        c = self.c
+        c.say("等一下再点", '["wait",0.6]\n["click",10,10]\n', DONE)
+        c.over()
+        self.assertLess(next(a["reply_ms"] for _, a in c.trace if a["stage"] == "round"), 500)
 
 
 class VoiceTest(unittest.TestCase):

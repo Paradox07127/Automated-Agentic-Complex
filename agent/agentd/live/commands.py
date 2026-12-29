@@ -12,7 +12,6 @@ PAGE_LAYOUTS = ("inline", "aside", "card")
 MARKED = SHAPES | {*PAGE_LAYOUTS, "point", "look", "walk", "unit"}
 OPS = HANDS | MARKED | {"say", "hold", "done", "wait", "open", "search", "display", "handoff", "erase"}
 _COMMAND = re.compile(r'\[\s*(?:\[\s*)?"(?:' + "|".join(sorted(OPS)) + ')"')
-MAX_LINES = 64
 MAX_LINE = 8192
 MAX_SCROLL = 5000  # picture pixels
 MAX_WAIT = 10  # seconds
@@ -228,11 +227,12 @@ class Lines:
                     self.prose.append(raw)
                     continue
                 raw = raw[found.start():]
-            if self.count >= MAX_LINES or len(raw) > MAX_LINE:
+            if len(raw) > MAX_LINE:
                 yield self._command("invalid", failure="too_long")
                 continue
             try:
                 values = list(self._read(raw))
+                json.dumps(values, ensure_ascii=False).encode()  # half an emoji can be sent to no window and no page
             except (ValueError, RecursionError):
                 yield self._command("invalid", failure="syntax")
                 continue

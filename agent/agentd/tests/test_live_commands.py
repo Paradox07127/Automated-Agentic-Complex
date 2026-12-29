@@ -40,7 +40,7 @@ class LinesTest(unittest.TestCase):
         self.assertEqual([c[0] for c in read('["type","' + "a" * 9000 + '"]\n["say","好"]')], ["invalid", "say"])
 
     def test_nothing_of_a_line_with_a_broken_end_goes_out_and_an_object_is_not_said(self):
-        for text in ('["key","return"]oops', '1. ["key","return"] ["click",1', '{"op":"click","x":1}'):
+        for text in ('["say","\\ud83d"]', '["key","return"]oops', '1. ["key","return"] ["click",1', '{"op":"click","x":1}'):
             with self.subTest(text):
                 self.assertEqual(read(text), [("invalid",)])
 
@@ -73,6 +73,8 @@ class LaunchTest(unittest.TestCase):
         for name, target in {"备忘录": "/n.app", "chrome": "/c.app", "WPS": "/w.app", "Notes.app": "/n.app", "chrome.exe": "/c.app", "Zoom.us": "/z.app"}.items():
             self.assertEqual(self.opened(name), (target, False))
         self.assertIsNone(self.opened("没有这个"))
+        with patch.object(self, "APPS", [("WordPad", "/p.exe", ""), ("Notepad++", "/n.exe", "")]):
+            self.assertEqual([self.opened(name) for name in ("Word", "Notepad")], [None, None])
         with patch.object(self, "APPS", self.APPS[:1]):
             self.assertIsNone(self.opened(" "))
 

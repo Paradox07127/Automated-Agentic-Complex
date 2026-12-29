@@ -115,9 +115,22 @@ class VoiceAndMarksTest(Companion):
         self.draft(c, "draft_ready")
         c.say("再点确认", '["done"]\n', draft_id="d")
         c.over()
+        self.assertIn('cut your last answer off after hearing "我来"', c.talk.asked[1])
         c.say("这是什么", '["say","一张表。"]\n')
         c.over()
         self.assertNotIn("cut your last answer off", c.talk.asked[2])
+
+    def test_the_end_of_a_background_task_waits_until_she_has_spoken(self):
+        c, speaking = self.c, [True]
+        self.relay.busy = lambda: speaking[0]
+        c.live._live.jobs.update(a=None, b=None)
+        for ident in ("a", "b"):
+            c.live.job_updated(ident, "succeeded")
+        self.assertEqual(self.relay.clauses, [])
+        speaking.clear()
+        speaking.append(False)
+        c.live.expire()
+        self.assertEqual("".join(self.relay.clauses).count("有结果了"), 1)
 
     def test_nothing_is_spoken_into_the_users_open_microphone_and_the_recording_goes_on(self):
         for end in (DONE, ProviderError("response_failed")):
@@ -166,8 +179,30 @@ class MarksTest(Companion):
                 c.say("怎么保存", held(*['["click",10,10]\n'] * works, '["ring","save",100,50,40,20]\n'))
                 until(lambda: any(a["kind"] == "ring" and a["rect"]["width"] == 80 for a in self.shown(c)))
                 mark = next(a for a in self.shown(c) if a["rect"]["width"] == 80)
+                c.live._live.jobs["task"] = "succeeded"
                 self.assertTrue(c.guide.gone(mark["id"], "user"))
-                self.assertEqual(c.turn is not None, works)
+                self.assertEqual((c.turn is not None, "有结果了" in "".join(c.lines)), (works, not works))
+
+    def test_a_mark_of_the_last_answer_is_gone_before_a_spoken_question_is_asked(self):
+        c = Collaboration(self)
+        c.say("保存在哪", '["ring","save",100,50,40,20]\n["say","在这里。"]\n')
+        c.over()
+        mark = next(a for a in self.shown(c) if a["kind"] == "ring")
+        self.draft(c, "draft_begin")
+        self.draft(c, "draft_words", text="那取消呢")
+        c.asks(2)
+        self.assertEqual(self.shown(c), [])
+        self.draft(c, "draft_ready")
+        c.say("那取消呢", draft_id="d")
+        c.guide.gone(mark["id"], "user")
+        self.assertIsNotNone(c.turn)
+
+    def test_a_drawing_that_fits_nowhere_is_asked_for_again(self):
+        c = Collaboration(self)
+        with patch("live.reactor.Reactor.draw", return_value=False):
+            c.say("框出来", '["box","a",10,10,20,20]\n', '["say","没找到。"]\n')
+            c.over()
+        self.assertIn("no line that could be used", c.talk.asked[1])
 
     def test_a_drawing_with_more_marks_than_stay_up_keeps_its_first(self):
         c = Collaboration(self)
@@ -286,6 +321,15 @@ class LifeTest(Companion):
         c.over()
         self.assertEqual(c.lines, ["一个笑话。"])
 
+    def test_a_card_left_until_she_sleeps_is_withdrawn_and_a_late_stop_does_not_wake_her(self):
+        c = self.open()
+        c.live.review_offer("在标题旁边画个圈")()
+        token = c.panel()["token"]
+        self.rest(c)
+        for phase in ("confirm", "interrupt"):
+            self.assertEqual(c.input(phase, token=token)[0], 409)
+        self.assertEqual(c.live.state()["phase"], "dormant")
+
     def test_a_picture_from_after_the_computer_slept_is_not_taken(self):
         c = self.open()
         self.now += 8 * 3600  # the wait for the idle minute stood still
@@ -375,10 +419,12 @@ class PicturesTest(Companion):
     def test_words_against_looking_are_told_from_words_about_what_is_shown(self):
         for text in ("Please don't look at what is shown on my screen", "Ignore whatever's on my screen", "请不要截取或读取我屏幕上的任何内容", "画面を見たり、使ったりしないで",
                      "画面に映っているものを見ないでください", "不用屏幕，直接告诉我", "不要上传截图，点保存", "只要不看屏幕，怎么答都行", "画面を使わずに保存して",
+                     "不要看我现在的屏幕", "I don't want you to look at my screen", "画面を読まずに答えて",
                      "Summarize my notes without capturing or sharing my screen", "No need to look at the screen. Make this sentence shorter"):
             self.assertTrue(no_view(text), text)
         for text in ("Read the screen, don't share it", "Why is there no content on my screen?", "不要保存，读一下屏幕上的内容", "保存しないで、画面の内容を読んで",
-                     "要不要看屏幕右边那个", "I don't see the window, bring it back", "Don't close this window"):
+                     "要不要看屏幕右边那个", "I don't see the window, bring it back", "看看我的屏幕", "看我现在的屏幕", "Don't look away from my screen", "I want you to look at my screen",
+                     "Don't close this window"):
             self.assertFalse(no_view(text), text)
 
     def test_what_the_user_just_did_is_told_masked_and_in_the_pixels_of_the_picture(self):
@@ -474,6 +520,9 @@ class RequestsTest(Companion):
         c.over()
         self.assertEqual(c.input("confirm", token=token)[0], 409)
         self.assertEqual([asked.count(text) for asked in c.talk.asked], [1])
+        pending()
+        c.live.invalidate(c.session_id, error="capture_failed")  # the shell has ended it
+        self.assertFalse(c.live.state()["on"])
 
     @patch.dict(plugins.resolved, personal_agent=True)
     def test_a_background_task_gets_the_users_words_alone_and_its_end_is_told_once_between_requests(self):
@@ -613,7 +662,7 @@ class ConnectionTest(Companion):
         self.fresh = None
         self.go.set()
         until(lambda: not c.live.state()["on"])
-        self.assertEqual(c.live.state()["ended"], "connection_failed")
+        self.assertEqual(c.live.state()["ended"], "chat_unavailable")
 
 
 if __name__ == "__main__":

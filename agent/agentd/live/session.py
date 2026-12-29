@@ -51,7 +51,7 @@ class _Live:
         self.voice_cut = False
         self.unsaid = False  # her last reply was to words the user had not finished, and she was not told
         self.heard = None  # what the user took in of an answer they cut, until the model is told
-        self.stopped = None  # the turn the user stopped, until the model is told how far it got
+        self.stopped = None  # the turn that ended in the middle of a reply, until the model is told how far it got
         self.drafts = 0  # counts the words of all drafts as they change
         self.started = self.active = now
         self.dormant = self.reopening = False
@@ -135,9 +135,11 @@ class LiveSessions:
                 live.jobs[ident] = None
 
     def _report_jobs(self, live):
-        """jobs: None while a job runs, its state until reported, "reported" for one waiting on the user."""
-        if live.turn or live.draft_id or not live.jobs or self._paused():
+        """jobs: None while a job runs, its state until reported, "reported" for one waiting on the user. A new line of hers would cut the
+        one she speaks: expire asks again."""
+        if live.turn or live.draft_id or not live.jobs or self._paused() or self._speaking():
             return
+        codes = {}
         for ident, state in list(live.jobs.items()):
             if state is None or state == "reported":
                 continue
@@ -147,8 +149,9 @@ class LiveSessions:
                 del live.jobs[ident]
             if state == "cancelled":
                 continue
-            code = {"succeeded": "job_done", "waiting_user": "job_waiting"}.get(state, "job_failed")
-            live.reactor.say(message(code, self._language()))
+            codes[{"succeeded": "job_done", "waiting_user": "job_waiting"}.get(state, "job_failed")] = None
+        if codes:
+            live.reactor.say("\n".join(message(code, self._language()) for code in codes))
 
     def test_connection(self):
         """Sends no character prompt, user words or capture."""
@@ -287,7 +290,7 @@ class LiveSessions:
                 if seq <= live.high_water:
                     return False
                 live.high_water = seq
-            if error == "permission_denied" or error == "capture_failed" and live.turn:
+            if error == "permission_denied" or error == "capture_failed" and live.notice:  # as the shell, which ends it whenever it waits for her
                 return self._end(live, error)
             live.capture_error = error
             live.drop_view()
@@ -375,6 +378,7 @@ class LiveSessions:
             if live is self._live and not live.draft_id and revision == live.revision and not (live.turn and live.turn.acts):
                 self._interrupt(live)
                 self._notice(live, "ready")
+                self._report_jobs(live)
 
     def _preview(self, live, text, heard, recent, count):
         """Asks for words still being spoken once they rest; nothing of the reply is carried out before they are the user's last."""
@@ -383,8 +387,7 @@ class LiveSessions:
                 return self._live is not live or count != live.drafts or not live.draft_id or live.dormant or self._paused()
             if self._frames.wait_for(stale, STABLE) or live.turn and not live.provisional():
                 return
-            if live.turn:
-                self._interrupt(live, reason="words")
+            self._interrupt(live, reason="words")
             try:
                 self._request(live, text, spoken=heard, recent=recent, provisional=True)
             except ProviderError as error:
@@ -418,12 +421,15 @@ class LiveSessions:
                 if live.notice:
                     return 200, {k: v for k, v in live.notice.items() if k != "transfer"}
                 return 200, {"code": "answer", "token": live.request_id, "label": live.answer} if live.answer else {"code": "ready"}
-            live.active = self._clock()
-            if live.dormant and phase != "end":
-                live.dormant = False
-                self._acquire_view(live)
-                self._announce()
+
+            def awake():
+                live.active = self._clock()
+                if live.dormant and phase != "end":
+                    live.dormant = False
+                    self._acquire_view(live)
+                    self._announce()
             if phase == "presence":
+                awake()
                 return 200, {"ok": True}
             turn = live.turn
             if phase == "aside":
@@ -440,8 +446,6 @@ class LiveSessions:
                 self._notice(live, "interrupted")
                 self._report_jobs(live)
                 return 200, {"ok": True}
-            if phase in ("text", "draft_begin") and self._voice() is not None:
-                self._wake_voice()
             if phase in ("confirm", "decline"):
                 if not live.notice or "transfer" not in live.notice or live.notice["token"] != data.get("token") or turn or live.drafting:
                     return 409, {"error": "stale_review"}
@@ -464,6 +468,9 @@ class LiveSessions:
             draft = data.get("draft_id")
             if draft and phase != "draft_begin" and draft != live.draft_id:
                 return 409, {"error": "stale_draft"}
+            awake()
+            if phase in ("text", "draft_begin") and self._voice() is not None:
+                self._wake_voice()
             if phase == "draft_words":
                 text = data["text"].strip()
                 if text == live.draft_words:
@@ -519,9 +526,9 @@ class LiveSessions:
                         self._interrupt(live, reason="words")
                     if live.turn:
                         live.request_id = request
-                        live.reactor.interrupt()
-                        live.turn.join(text, spoken, no_view(text), "" if no_view(text) else self._activity(live, data.get("activity")))
-                        live.heard = None  # her next prompt tells what she got done
+                        self._cut_answer(live)
+                        recent = "" if no_view(text) else self._activity(live, data.get("activity"))
+                        live.turn.join(text, spoken, no_view(text), "; ".join(filter(None, (recent, self._unheard(live)))))
                         live.drop_draft()
                         return accepted()
                     cue = live.reactor.cue() if draft else None
@@ -580,6 +587,15 @@ class LiveSessions:
         if heard is not None:
             live.heard = heard
 
+    @staticmethod
+    def _unheard(live):
+        """What the model is told, once, of an answer the user cut."""
+        heard, live.heard = live.heard, None
+        if heard is None:
+            return ""
+        return "cut your last answer off after hearing " + json.dumps(heard[-200:], ensure_ascii=False) if heard.strip() else \
+            "cut your last answer off before hearing any of it"
+
     def _speaking(self):
         relay = self._voice()
         return relay is not None and relay.busy()
@@ -618,20 +634,19 @@ class LiveSessions:
         journal.step("input", source="voice" if spoken is not None else "text", model=live.model)
         self._acquire_view(live)
         unseen = no_view(text)
-        told, heard = "" if unseen else self._activity(live, recent), live.heard
+        told = "" if unseen else self._activity(live, recent)
         if live.unsaid:
             live.unsaid = False
             told = "; ".join(filter(None, (told, "had not finished speaking when you last replied: nothing of that reply was carried out")))
         if live.stopped:
             done = ", ".join(step for step, why in live.stopped._steps if not why)
-            told = "; ".join(filter(None, (told, "stopped you at your reply to the last message: " +
-                                           ("of its steps only these were carried out: " + done if done else "none of its steps was carried out"))))
+            how = "stopped you at" if live.stopped._cancelled.is_set() else "saw you break off in"
+            told = "; ".join(filter(None, (told, how + " your reply to the last message: " +
+                                           ("of its steps only these were carried out: " + done if done else "none of its steps is known to be carried out"),
+                                           live.stopped._maybe())))
             if not provisional:
                 live.stopped = None
-        if heard is not None:
-            live.heard = None
-            told = "; ".join(filter(None, (told, "cut your last answer off after hearing " + json.dumps(heard[-200:], ensure_ascii=False)
-                                           if heard.strip() else "cut your last answer off before hearing any of it")))
+        told = "; ".join(filter(None, (told, self._unheard(live))))
         live.task += 1
         live.turn = Turn(self, live, text, journal, activity=told, unseen=unseen)
         self._notice(live, "responding", token=live.turn.input_id, monitor=False)
@@ -659,6 +674,7 @@ class LiveSessions:
             if live is None:
                 return None
             now = self._clock()
+            self._report_jobs(live)
             if live.dormant or live.reopening:
                 return IDLE_SECONDS
             if live.drafting or live.turn and not live.provisional():
@@ -666,12 +682,14 @@ class LiveSessions:
                 return 1
             left = live.active + IDLE_SECONDS - now
             if left > 0:
-                return left
+                return min(left, 1) if live.jobs else left
             # Decided and done under one lock hold: an action arriving meanwhile wakes it again.
             live.dormant = True
             live.dormancies += 1
             if live.provisional():
                 self._interrupt(live, reason="idle")
+            if live.notice and "transfer" in live.notice:
+                self._notice(live, "ready")
             self._release_view(live)
             self._announce()
         LOG.info("live session dormant")
@@ -683,7 +701,7 @@ class LiveSessions:
             session = open_session(live.model, live.config)
         except ProviderError as error:
             LOG.info("live session not reopened: %s", error.code)
-            self._end(live, "connection_failed")
+            self._end(live, error.code if error.code in FATAL else "connection_failed")
             return
         with self._lock:
             if self._live is not live:

@@ -15,6 +15,7 @@ URL = "wss://api.openai.com/v1/responses"
 _WIRE_LOG = logging.Logger("live.socket", level=logging.WARNING)
 CONTEXT_LIMIT = 60_000  # input tokens, about 25 pictures: then the conversation starts anew from what was said and done
 RECAP = 6000  # characters of that
+PART = 1500  # characters of one message in it: its beginning and its end
 LANES = tuple(f"live-{n}" for n in range(32))  # names per connection
 TERMINAL = ("response.completed", "response.incomplete", "response.failed", "response.cancelled")
 RESPONSE_LIMIT = 35  # seconds one reply may take
@@ -60,7 +61,7 @@ class KeyTalk:
     def __init__(self, key, model, rules):
         self._model, self._rules = model, rules
         self._head = None
-        self._draining = {}  # lanes of replies nobody waits for any more, in the order they were asked
+        self._draining = {}  # lane of a reply nobody waits for any more: its billed, in the order they were asked
         self._lanes = {}  # response id: its lane, for the events that name only the response
         self._ws = connect(key)
 
@@ -87,7 +88,7 @@ class KeyTalk:
             self._ws.send(json.dumps(request, ensure_ascii=False, separators=(",", ":")))
             while True:
                 if cancelled() or time.monotonic() > until:
-                    self._draining[lane] = None
+                    self._draining[lane] = billed
                     if not cancelled():
                         raise ProviderError("response_timeout")
                     return
@@ -105,16 +106,17 @@ class KeyTalk:
                 ended = kind in TERMINAL or kind == "error"
                 if ended:
                     self._lanes.pop(ident, None)
-                    billed(result.get("usage") or {}, "failed" if kind == "error" else kind.split(".")[1])
+                    bill = billed if of == lane else self._draining.pop(of, billed)
+                    bill(result.get("usage") or {}, "failed" if kind == "error" else kind.split(".")[1])
                 if of != lane:
-                    if ended:
-                        self._draining.pop(of, None)
-                elif kind == "response.output_text.delta":
+                    continue
+                if kind == "response.output_text.delta":
                     yield event["delta"]
                 elif ended:
                     if kind != "response.completed":
                         raise ProviderError("response_incomplete" if kind == "response.incomplete" else error_code(event if kind == "error" else result))
-                    self._head = result["id"]
+                    if not cancelled():
+                        self._head = result["id"]
                     return
         except (ConnectionClosed, OSError):
             raise ProviderError("connection_lost") from None
@@ -161,17 +163,13 @@ class Stream:
         self._recap = bool(self._said)
 
     def note(self, text):
-        self._said.append(text)
+        self._said.append(text if len(text) <= PART else text[:PART // 2] + " … " + text[-PART // 2:])
         while sum(map(len, self._said)) > RECAP and len(self._said) > 1:
             self._said.popleft()
 
     def test(self):
-        try:
-            for _ in self._talk.reply("Say OK", None, lambda: False, lambda *_: None):
-                pass
-        except ProviderError as error:
-            if error.code != "response_incomplete":
-                raise
+        for _ in self._talk.reply("Say OK", None, lambda: False, lambda *_: None):
+            pass
 
     def close(self):
         with self._ready:
@@ -208,7 +206,7 @@ class Stream:
                 if failures == FAILURES:
                     yield Ended("response_failed")
                     return
-                reason = error.code if error.code.startswith("response_") else "response_failed"
+                reason = error.code if error.code.startswith("response_") or error.code == "rate_limit" else "response_failed"
             if serial == self._wanted:
                 yield ReplyEnd(serial, reason)
 
@@ -258,8 +256,8 @@ class Stream:
             if answer and not whole and (over or not self._talk.keeps_cut):
                 self._recap = True  # nor this exchange, of which steps may have been carried out
             if answer:
-                self.note(text[:1500])
-                self.note("You: " + "".join(answer)[:1500] + ("" if whole else " (cut off)"))
+                self.note(text)
+                self.note("You: " + "".join(answer) + ("" if whole else " (cut off)"))
         if whole:
             yield from lines.feed("", final=True)
         elif over and serial == self._wanted:

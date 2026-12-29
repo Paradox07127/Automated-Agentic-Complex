@@ -58,4 +58,4 @@ def results(controller, query, egress):
     except (WebError, OSError, ValueError, ModelError):
         raise Refused("search_failed") from None
     rows = [(result_row(row, egress), row["snippet"].strip()) for row in found]
-    return [{"title": row[1], "host": row[0].hostname, "excerpt": egress.observed(excerpt)} for row, excerpt in rows if row and excerpt]
+    return [{"title": row[1], "host": egress.observed(row[0].hostname), "excerpt": egress.observed(excerpt)} for row, excerpt in rows if row and excerpt]

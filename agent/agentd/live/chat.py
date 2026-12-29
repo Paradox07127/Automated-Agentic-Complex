@@ -43,14 +43,13 @@ def serving(engine, key, picked, wait=False):
     if picked.startswith(KEY):
         name = picked.removeprefix(KEY)
         return ("key", name) if name in CLOUD and key() else None
-    if picked.startswith(CLAUDE):
-        return ("claude", picked.removeprefix(CLAUDE)) if account("claude") else None
     if picked:
-        config = account("codex")
+        payer = "claude" if picked.startswith(CLAUDE) else "chatgpt"
+        config, name = account(ACCOUNTS[payer]), picked.removeprefix(CLAUDE)
         if config is None:
             return None
-        if not wait or _offered(engine, config, picked):
-            return "chatgpt", picked
+        if not wait or _offered(engine, config, name):
+            return payer, name
     if account("claude"):
         return "claude", SONNET
     if account("codex"):
@@ -176,17 +175,18 @@ class ChatTalk:
             if fresh:
                 raise ProviderError("forgotten")
             if cancelled():
+                billed({}, "cancelled")
                 return
 
     def _run(self, text, jpeg, cancelled, billed, until):
         """None once the rate limit holds the reply back before its first words, while there is time to ask anew."""
-        started, result, code, config, said, ran, item = time.monotonic(), {}, None, None, False, False, None
+        started, result, code, said, ran, held, item, whole = time.monotonic(), {}, None, False, False, False, None, False
         try:
-            config = self._config()
             while self._warming.is_alive() and not cancelled() and time.monotonic() < until:  # one at a time may use the session
                 self._warming.join(stream.POLL)
             if cancelled():
                 return
+            config = self._config()
             session = self._session or self._open()
             if self._warming.is_alive():
                 raise HarnessError("run_timeout")
@@ -198,20 +198,23 @@ class ChatTalk:
             for event in session.stream(text, system_prompt=self._rules, cancelled=cancelled, run_id="live-" + secrets.token_hex(8),
                                         images=[{"mimeType": "image/jpeg", "data": jpeg}] if jpeg else (), timeout=max(1, until - time.monotonic())):
                 kind = event["type"]
-                if kind == "ready" and jpeg and not event.get("prompt_images", True):
+                if kind == "ready" and not event.get("prompt_images", True):
                     raise ValueError("model_images_unavailable")
                 if kind == "ready" and used and event["session_id"] != began:  # a new engine, not yet asked
                     ran = False
                     raise ProviderError("forgotten")
                 if kind == "text_delta" and event["text"]:
-                    if said and event["item_id"] != item:  # a comment and the answer after it
-                        yield "\n"
-                    said, item = True, event["item_id"]
+                    if said and event["item_id"] != item:
+                        # After a comment the answer follows. A message that broke off is written again under another id; ACP tells no message's end.
+                        yield "\n" if whole or config["backend"] == "acp" else stream.RESTART
+                    said, item, whole = True, event["item_id"], False
                     yield event["text"]
-                elif kind == "item" and said and event["item_id"] == item and event["status"] == "started":  # Pi asked again after a failure
-                    yield stream.RESTART
+                elif kind == "item" and said and event["item_id"] == item:
+                    whole = event["status"] == "completed"
+                    if event["status"] == "started":  # Pi asked again after a failure
+                        yield stream.RESTART
                 elif kind == "limited" and not said and until - time.monotonic() > 2 * LIMITED:
-                    self._used, ran = used, False
+                    self._used, ran, held = used, False, not used
                     yield None
                     return
                 elif kind == "result":
@@ -228,10 +231,10 @@ class ChatTalk:
             code = str(error) if str(error) in CODES else type(error).__name__
         finally:
             status = "cancelled" if cancelled() else "failed" if code else "completed"
-            if config is not None and result:
+            if ran:
                 self._engine.meter("live_voice", config, result.get("model") or self._engine._model(config), status,
                                    result.get("usage"), result.get("cost_usd"), round((time.monotonic() - started) * 1000))
-            if ran:
+            if not held:  # else the same request goes out once more
                 billed(_usage(result.get("usage")), status)
         if code and not self._closed and not cancelled():
             if code == "auth_expired":

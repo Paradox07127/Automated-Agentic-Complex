@@ -48,8 +48,7 @@ ENDING = ("stopped", "disabled", "computer_use_off", "ax_permission_required", "
 WHY = {
     "elevated_window": "that window runs as administrator and takes no input from you. Tell the user",
     "secure_input": "a system prompt is open that takes input from the user alone. Tell them",
-    "other_view": "that place is in a small view. Make it the large one first with display",
-    "off_screen": "that place is on no display",
+    "other_view": "that place is not in the large view. If it is in a small view, make that the large one first with display",
     "unseen": "the user does not want you to look at the screen, so you cannot work on it. Tell them",
     "background_off": "background tasks are switched off or have no model. They are on the Features page, under Tasks & Schedules. Tell the user",
     "invalid": "it could not be read",
@@ -60,6 +59,8 @@ _MESSAGES = {
     "response_timeout": ("这次回复超时了，我已停下。你可以继续提问。", "I stopped after the reply timed out. You can ask again.", "応答が遅れたため停止しました。もう一度質問できます。"),
     "response_incomplete": ("这次回复没说完就被截断了。请换个更简短的说法再问一次。", "This reply was cut off before it finished. Please ask again more briefly.", "返答が途中で切れました。もっと短く言い直してください。"),
     "response_failed": ("这次没能回答，请再说一遍。", "I couldn't answer this time. Please ask again.", "今回は答えられませんでした。もう一度お願いします。"),
+    "rate_limit": ("现在请求太多，服务暂时不接新的了。请过一会儿再问。", "The service is limiting requests right now. Please ask again in a moment.",
+                   "リクエストが多く、いまは受け付けてもらえません。少し待ってからもう一度お願いします。"),
     "desktop_busy": ("另一项任务正在操作电脑，我先停下了。", "Another task is using the desktop. I've paused.", "別のタスクが操作中なので止めました。"),
     "background": ("「{what}」已交给后台，进度可以在任务页查看。", "I queued “{what}”. Follow progress in Tasks.",
                    "「{what}」をバックグラウンドで受け付けました。進捗はタスクで確認できます。"),
@@ -212,6 +213,8 @@ class Turn:
 
     def submit(self, event):
         if event.serial == self.serial:
+            now = time.monotonic()
+            self._heard = self._heard[0] if self._heard else now, now, getattr(event, "reason", "completed")
             self._queue.put(event)
         else:
             self.journal.dropped += isinstance(event, Command)
@@ -241,7 +244,6 @@ class Turn:
                     prompt = self._after_wake("")  # the user said more just as she ended
                 while not self._ask(prompt):
                     prompt = self._after_wake(prompt)
-                self._heard = None
                 try:
                     prompt = self._round()
                 finally:
@@ -279,9 +281,9 @@ class Turn:
                 raise Refused("interrupted")
             if self._woken:
                 return False
-            self._steps, self._unsure, self._counted, self._unusable, picture = [], False, None, "", None
+            self._steps, self._unsure, self._counted, self._unusable, self._heard, picture = [], False, None, "", None, None
             if self.unseen:
-                self.frame = None
+                self.frame, prompt = None, prompt.replace(NOW, "")
                 if not self._blind:
                     self._blind = True
                     prompt = "The user does not want you to look at the screen now, so you have no picture. Do not touch the computer.\n" + prompt
@@ -290,6 +292,8 @@ class Turn:
             if not self.unseen:
                 self.frame = live.view
                 if live.view:
+                    if live.view["seq"] <= self._last_input[0]:
+                        prompt = prompt.replace(NOW, "The picture is from before that: no newer one has come yet.")
                     picture = Picture(self.frame["jpeg"], self.frame["seq"], self.frame["width"], self.frame["height"])
                     if len(self.frame["views"]) > 1:
                         large = self.frame["views"][0]
@@ -328,15 +332,13 @@ class Turn:
                                          "" if self._unsure else "Nothing of your last reply was carried out. ") + self._maybe())
             if event is _WAKE or event.serial != self.serial:
                 continue
-            now = time.monotonic()
-            self._heard = self._heard[0] if self._heard else now, now, getattr(event, "reason", "completed")
             if isinstance(event, ReplyEnd):
                 with self._held():
                     self.live.reactor.end()
                 if event.reason != "completed":
-                    if self._steps or said:
+                    if self._steps or said or again:
                         self._unusable = event.reason
-                        return self._look("Your last reply broke off. ")
+                        return self._look((again or "") + "Your last reply broke off. ")
                     raise Refused(event.reason)
                 if again or self._steps:
                     self._reminded = False
@@ -359,19 +361,18 @@ class Turn:
                     if self._steps or again:
                         dropping = True  # she has not seen yet what her steps did
                     else:
-                        self.answer = args[0] if args and args[0] else said or self.answer
                         if args and args[0]:
                             self._say(args[0])
+                        self.answer = args[0] if args and args[0] else said or self.answer
                         return None
                 elif op == "invalid":
                     self._steps.append((f"line {event.line}" + (f" ({args[0]})" if args else ""), "invalid"))
                     dropping = True
                 elif op == "erase" or op in MARKED:
-                    drawn = True
-                    self._draw(event)
+                    drawn = self._draw(event) or drawn
                 elif op == "wait":
-                    self._steps.append((f"wait {args[0]} s", None))
                     self._pause(args[0])
+                    self._steps.append((f"wait {args[0]} s", None))
                 elif op == "hold":
                     self._hold(event)
                 elif op == "search":
@@ -390,12 +391,12 @@ class Turn:
                     self._input(event)
                     self._did(event)
             except Refused as refused:
-                if refused.code in ENDING or not self.current():
-                    raise
                 aside = refused.code in ("user_paused", "user_typing")
                 if self._unsure or not (self._woken or aside or refused.code == "interrupted"):  # else the wake is in the queue
                     self._steps.append((self._named(event), refused.code))
                     dropping = True
+                if refused.code in ENDING or not self.current():
+                    raise
                 if aside and not self._woken:
                     with self._held():
                         self.step_aside()
@@ -608,6 +609,7 @@ class Turn:
                 return now and now["seq"] > seq and now["captured_at"] >= at
             self.owner._frames.wait_for(lambda: self._broken() or fresh(), FRESH_WAIT)
             if self._menu:
+                self._menu = False
                 self.owner._frames.wait_for(self._broken, max(0, at + MENU - time.time()))
             until = time.monotonic() + SETTLE
             while not self._broken() and (left := until - time.monotonic()) > 0:
@@ -623,11 +625,14 @@ class Turn:
             self.live.reactor.say(text, final=False)
 
     def _draw(self, command):
+        """Whether it changed what is drawn."""
         with self._held():
             if command.op == "erase":
                 self.live.reactor.unmark(command.args[0])
             elif not self.live.reactor.draw(command, self.frame, with_speech=not self.acts):
                 self.journal.step("ignored", reason="mark", op=command.op)
+                return False
+            return True
 
     def _hold(self, command):
         """The mouse waits on the control where her next steps begin, so that the user can stop them."""
@@ -643,9 +648,9 @@ class Turn:
             # What they are saying may be a no: it counts once it is said.
             self.owner._frames.wait_for(lambda: self._broken() or not self.live.draft_id)
             broken = self._broken()
-            self.live.reactor.unmark(("action", "hold"))
             self.journal.step("hold", ran_out=not broken)
             if self.current():
+                self.live.reactor.unmark(("action", "hold"))
                 self._notice()
             if broken:
                 raise Refused("interrupted")
@@ -703,6 +708,7 @@ class Turn:
         if code:
             self.answer = message(code, self.owner._language())
             live.reactor.say(self.answer, final=False)
+            live.stopped = self if self._steps else None
         live.reactor.end()
         if self.acts:
             live.reactor.fade_actions()
