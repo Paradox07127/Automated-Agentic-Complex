@@ -1,0 +1,244 @@
+/* The dance page's playlist, on dark ground in either theme. */
+.shelf {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  container: shelf / inline-size;
+  color: var(--ef-hud-ink);
+  user-select: none;
+}
+
+.shelf[data-dragging] {
+  cursor: grabbing;
+}
+
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  min-width: 0;
+}
+
+/* The shared search field, as a grey glass capsule. */
+.find {
+  --ef-kit-input: var(--ef-kit-wrow);
+  --ef-kit-input-ink: var(--ef-hud-ink);
+  --ef-kit-input-hint: var(--ef-k-w50);
+  --ef-kit-input-icon: var(--ef-k-w50);
+  --ef-shadow-kit-drop: 0 0 0 0 transparent;
+
+  flex: 1;
+  min-width: 96px;
+}
+
+.find > [data-stub='SearchField'] {
+  height: var(--ef-sp-34);
+  border-radius: var(--ef-r-cap);
+}
+
+.find input {
+  font-size: var(--ef-fs-text);
+}
+
+.cap {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ef-sp-7);
+  height: var(--ef-sp-34);
+  padding: 0 var(--ef-sp-13);
+  border: 0;
+  border-radius: var(--ef-r-cap);
+  background: var(--ef-kit-wrow);
+  color: var(--ef-hud-ink);
+  font: var(--ef-fw-regular) var(--ef-fs-text) / 1 var(--ef-font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cap:hover {
+  background: var(--ef-k-w20);
+}
+
+.cap:is([aria-pressed='true'], [aria-expanded='true']) {
+  background: var(--ef-paper);
+  color: var(--ef-kit-tag-ink);
+}
+
+.cap[data-over] {
+  background: var(--ef-accent);
+  color: var(--ef-on-accent);
+}
+
+/* Gives way before a key beside it would leave the shelf. */
+.sort {
+  display: flex;
+}
+
+.sort,
+.sort > [data-stub='Menu'],
+.sort .cap {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.sort .cap {
+  overflow: hidden;
+}
+
+/* The menu's own trigger has no slot for an icon. */
+.sort .cap::before {
+  flex: none;
+  width: 1em;
+  height: 1em;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 4h8M2 8h6M2 12h4M12 4v8M10 10l2 2 2-2'/%3E%3C/svg%3E") center / contain no-repeat;
+  content: '';
+}
+
+/* In the place of the tabs, as high as they are. */
+.bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ef-sp-6);
+  height: 42px;
+  margin-top: var(--ef-sp-8);
+  min-width: 0;
+}
+
+.bar > b {
+  flex: 1;
+  min-width: 0;
+  padding-left: var(--ef-sp-4);
+  overflow: hidden;
+  font-size: var(--ef-fs-16);
+  font-weight: var(--ef-fw-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar small {
+  color: var(--ef-k-w60);
+  font-size: var(--ef-fs-body);
+  font-weight: var(--ef-fw-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.bar small > span {
+  margin-left: var(--ef-sp-12);
+}
+
+.bar .cap {
+  height: 30px;
+  padding: 0 var(--ef-sp-11);
+}
+
+.rule {
+  position: relative;
+  flex: none;
+  height: 1.5px;
+  margin-top: var(--ef-sp-4);
+  background: var(--ef-k-w50);
+}
+
+.rule::after {
+  position: absolute;
+  top: -2px;
+  right: 0;
+  width: 38px;
+  height: 5px;
+  background: var(--ef-hud-ink);
+  content: '';
+}
+
+.unread {
+  margin: var(--ef-sp-10) 0 0;
+  color: var(--ef-danger-text);
+  font-size: var(--ef-fs-body);
+}
+
+/* Wider than the shelf: the light of the dance playing reaches past its row. */
+.scroll {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -16px 0 -40px;
+  padding: var(--ef-sp-10) 16px var(--ef-sp-10) 40px;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.none {
+  display: grid;
+  justify-items: start;
+  gap: var(--ef-sp-12);
+  padding: var(--ef-sp-24) 0;
+  color: var(--ef-k-w62);
+  font-size: var(--ef-fs-text);
+}
+
+/* The offsets and foot IK of one dance, under its row. */
+.adjust {
+  display: grid;
+  gap: var(--ef-sp-10);
+  margin-left: var(--ef-sp-24);
+  padding: var(--ef-sp-13) var(--ef-sp-16);
+  border-left: 3px solid var(--ef-accent);
+  background: var(--ef-tips-bg);
+  font-size: var(--ef-fs-text);
+}
+
+.ik {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-18);
+}
+
+.ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--ef-z-tooltip);
+  max-width: 300px;
+  padding: 9px var(--ef-sp-16);
+  overflow: hidden;
+  border-radius: var(--ef-r-g4);
+  background: var(--ef-hud-ink);
+  box-shadow: 0 8px 24px var(--ef-k-b60);
+  color: var(--ef-on-accent);
+  font-size: var(--ef-fs-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* What is done with several dances: the icon alone where the words of every key do not fit. */
+@container shelf (max-width: 680px) {
+  .bar .cap[data-short] > span {
+    display: none;
+  }
+}
+
+@container shelf (max-width: 560px) {
+  .bar .cap:not([data-short]) > svg:not(:only-child),
+  .sort .cap > svg {
+    display: none;
+  }
+
+  .find {
+    min-width: 60px;
+  }
+}

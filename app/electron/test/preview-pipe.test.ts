@@ -152,4 +152,4 @@ test('under the session, a frame of an older ring is acked and not drawn', async
 });
 
 const selection = (): PreviewSelection => ({ package: 'C:\\lib\\packages\\si\\1.0.0.acchar', overlay: null, character: 'si', clip: null, expression: null,
-  appearance: null, request: 0, modSettings: null, loop: false });
+  appearance: null, request: 0, modSettings: null, loop: false, stage: false });

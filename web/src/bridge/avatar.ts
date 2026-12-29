@@ -19,7 +19,7 @@ export interface ActionProgress {
 
 /**
  * A rect of the page's viewport in CSS px, and the action to play there (`loop`: over and over); absent plays the current
- * character's idle; `stage` (with `action`) plays its camera and music, silent at 0 s until `control` resumes it.
+ * character's idle; `stage` leaves her own room out, and plays the camera and music of the dance `action`, silent at 0 s until `control` resumes it.
  */
 export type PreviewPlacement = {
   x: number; y: number; w: number; h: number; action?: string; loop?: boolean; request?: number; stage?: boolean;

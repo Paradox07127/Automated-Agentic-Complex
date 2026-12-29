@@ -80,8 +80,8 @@ export class PreviewController {
     options.view.onReload(() => { void this.again().catch(() => { /* the load reported the failure */ }); });
   }
 
-  /** Shows `action`, null for none; another `revision` plays the same action again. With `stage` it is a dance, played as the stage: its
-   *  camera and music, standing at 0 s until resumed.
+  /** Shows `action`, null for none; another `revision` plays the same action again. With `stage` it is the dance page's: without her
+   *  own room, and `action` a dance with its camera and music, standing at 0 s until resumed.
    *  A show a newer one superseded (the page's, or an expression's or generated clip's) answers with the newer one's outcome. */
   show(rect: PreviewRect, action: string | null, loop: boolean, revision: number, stage = false): Promise<boolean> {
     const newer = (): Promise<boolean> | false | null => (this.latest === answer ? null : this.latest ?? false);
@@ -149,7 +149,7 @@ export class PreviewController {
     const expression = this.expression?.character === id ? this.expression.id : null;
     return this.options.view.load({ package: library.package, overlay: library.overlay, character: library.character, clip, expression,
       appearance: avatar.appearance, request: revision, modSettings: Object.keys(mods).length > 0 ? mods : null,
-      loop: loop && clip !== null, look: this.options.look(),
+      loop: loop && clip !== null, stage, look: this.options.look(),
       ...(avatar.hiddenLayers?.length ? { hiddenLayers: avatar.hiddenLayers } : {}),
       ...(folder !== null ? { dance: { id: action!, folder } } : {}),
       ...(generated ? { generated } : {}) });

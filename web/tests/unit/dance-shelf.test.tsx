@@ -1,0 +1,294 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { DancesChange, DancesState } from '../../../protocol/ui-bridge/dances.mts';
+import { createFakeBridge } from '../../src/bridge/fake';
+import type { AgenticComplexBridge, MmdEntry } from '../../src/bridge/protocol';
+import { useDances } from '../../src/features/character/useDances';
+import { Shelf, type ShelfProps } from '../../src/pages/mmd/Shelf';
+import { dropBefore } from '../../src/pages/mmd/shelfRows';
+import { ToastHost } from '../../src/shell/toast';
+
+const dance = (id: string, title: string, more: Partial<MmdEntry> = {}): MmdEntry => ({
+  id, title, durationS: 100, bgm: null, vocal: null, stage: null, lyrics: null, hasCamera: false, useCamera: true, ikOff: false, footIk: 'file', importedAt: 0, hasFace: false, project: null, role: null, failed: {}, ...more,
+});
+// 丙 cannot be played by the character on the page.
+const LIBRARY = [
+  dance('a', '甲', { importedAt: 1, durationS: 300, hasCamera: true }),
+  dance('b', '乙', { importedAt: 4, durationS: 100 }),
+  dance('c', '丙', { importedAt: 3, durationS: 200, failed: { her: 'bad_bones' } }),
+  dance('d', '丁', { importedAt: 2, durationS: 400 }),
+];
+
+let bridge: AgenticComplexBridge;
+const calls = { onPreview: vi.fn(), onPlay: vi.fn(), onToggle: vi.fn(), onSeek: vi.fn(), onOption: vi.fn(), onRename: vi.fn(), onMedia: vi.fn(), onRemove: vi.fn() };
+
+function Host(props: Partial<ShelfProps>) {
+  const dances = useDances(true);
+  return (
+    <>
+      <Shelf entries={LIBRARY} current="her" dances={dances} shown={undefined} playing={false} desk={false} playOff={null} editOff={null} importKey={null} importFirst={null} status={null} offsets={() => null} {...calls} {...props} />
+      <ToastHost />
+    </>
+  );
+}
+
+const save = (change: DancesChange) => bridge.dances.change(change);
+const state = (): Promise<DancesState> => bridge.dances.get();
+const items = async (list: string) => (await state()).lists.find((l) => l.id === list)?.items;
+const row = (title: string) => screen.getByRole('option', { name: title });
+const shown = () => screen.queryAllByRole('option').map((o) => o.getAttribute('aria-label'));
+const key = (k: string, more = {}) => fireEvent.keyDown(document.activeElement ?? document.body, { key: k, ...more });
+const tab = (name: RegExp) => screen.getByRole('tab', { name });
+
+async function mount(props: Partial<ShelfProps> = {}) {
+  await save({ op: 'create', id: 'work', name: '工作', ids: ['a', 'b', 'gone', 'c', 'd'] });
+  await save({ op: 'create', id: 'girls', name: '女团', ids: ['d'] });
+  render(<Host {...props} />);
+  await screen.findByRole('tab', { name: /工作/ });
+}
+const openList = async () => {
+  fireEvent.click(tab(/工作/));
+  await waitFor(() => expect(shown()).toEqual(['甲', '乙', '丙', '丁']));
+};
+
+/** Presses on a row, moves over what `under` finds at `y` and lets go there. */
+function drag(from: Element, under: Element, y = 0, end: () => void = () => fireEvent.pointerUp(window)) {
+  document.elementFromPoint = () => under;
+  fireEvent.pointerDown(from, { button: 0, buttons: 1, clientX: 0, clientY: 0 });
+  fireEvent.pointerMove(window, { buttons: 1, clientX: 20, clientY: y });
+  end();
+}
+
+beforeEach(() => {
+  bridge = createFakeBridge({ surface: 'main', still: true });
+  window.agenticComplex = bridge;
+});
+afterEach(() => {
+  cleanup();
+  delete window.agenticComplex;
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+  Reflect.deleteProperty(document, 'elementFromPoint');
+});
+
+it('plays from the row in the order shown, without the dances she cannot play', async () => {
+  await mount();
+  expect(shown()).toEqual(['乙', '丙', '丁', '甲']);
+  fireEvent.doubleClick(row('丁'));
+  expect(calls.onPlay).toHaveBeenLastCalledWith({ ids: ['b', 'd', 'a'], from: 'all', start: 'd' });
+  fireEvent.doubleClick(row('丙'));
+  expect(calls.onPlay).toHaveBeenCalledTimes(1);
+
+  await openList();
+  fireEvent.click(row('乙'));
+  expect(calls.onPreview).toHaveBeenLastCalledWith('b');
+  key('Enter');
+  expect(calls.onPlay).toHaveBeenLastCalledWith({ ids: ['a', 'b', 'd'], from: 'work', start: 'b' });
+
+  await act(async () => void (await save({ op: 'add', to: 'queue', ids: ['d', 'a'] })));
+  fireEvent.click(screen.getByRole('button', { name: '播放队列' }));
+  await waitFor(() => expect(shown()).toEqual(['丁', '甲']));
+  fireEvent.click(within(row('甲')).getByRole('button', { name: '在桌面播放' }));
+  expect(calls.onPlay).toHaveBeenLastCalledWith({ start: 'a' });
+});
+
+it('only selects while the desktop plays', async () => {
+  await mount({ desk: true });
+  fireEvent.click(row('乙'));
+  expect(row('乙').getAttribute('aria-selected')).toBe('true');
+  expect(calls.onPreview).not.toHaveBeenCalled();
+});
+
+it('puts the picked dances in a list and takes that back from the notice and by the key', async () => {
+  await mount();
+  fireEvent.click(row('乙'));
+  fireEvent.click(row('丁'), { shiftKey: true });
+  fireEvent.click(row('甲'), { metaKey: true });
+  expect(screen.getByText('已选 4 支')).toBeTruthy();
+  const toGirls = async () => {
+    fireEvent.click(screen.getByRole('button', { name: '加入列表' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: '女团' }));
+    await waitFor(async () => expect(await items('girls')).toEqual(['d', 'b', 'c', 'a']));
+  };
+  await toGirls();
+  await screen.findByText('3 支已加入「女团」');
+  fireEvent.click(screen.getByRole('button', { name: '撤销' }));
+  await waitFor(async () => expect(await items('girls')).toEqual(['d']));
+  await toGirls();
+  key('z', { metaKey: true });
+  await waitFor(async () => expect(await items('girls')).toEqual(['d']));
+});
+
+it('drags a dance to another place in its list, onto a list, onto ＋ and gives up on Esc', async () => {
+  await mount();
+  await openList();
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 40));
+  drag(row('甲'), row('丙'), 30);
+  // The dance no longer in the library keeps its place.
+  await waitFor(async () => expect(await items('work')).toEqual(['b', 'gone', 'c', 'a', 'd']));
+  await waitFor(() => expect(shown()).toEqual(['乙', '丙', '甲', '丁']));
+
+  drag(row('丁'), row('乙'), 5, () => {
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.pointerUp(window);
+  });
+  drag(row('乙'), tab(/女团/));
+  await waitFor(async () => expect(await items('girls')).toEqual(['d', 'b']));
+  expect(await items('work')).toEqual(['b', 'gone', 'c', 'a', 'd']);
+
+  drag(row('丙'), screen.getByRole('button', { name: '新建列表' }));
+  const field = await screen.findByRole('textbox', { name: '列表名称' });
+  fireEvent.change(field, { target: { value: '睡前' } });
+  fireEvent.keyDown(field, { key: 'Enter' });
+  await waitFor(async () => expect((await state()).lists.at(-1)).toMatchObject({ name: '睡前', items: ['c'] }));
+});
+
+it('moves nothing while the list is sorted or searched', async () => {
+  await mount();
+  await openList();
+  fireEvent.change(screen.getByRole('textbox', { name: '搜索舞蹈' }), { target: { value: '乙' } });
+  await waitFor(() => expect(shown()).toEqual(['乙']));
+  const change = vi.spyOn(bridge.dances, 'change');
+  drag(row('乙'), row('乙'), 30);
+  row('乙').focus();
+  key('ArrowDown', { altKey: true });
+  expect(change).not.toHaveBeenCalled();
+});
+
+it('finds where dropped dances go', () => {
+  const order = ['a', 'b', 'c', 'd'];
+  expect(dropBefore(order, ['a'], 'c', false)).toBe('c');
+  expect(dropBefore(order, ['a'], 'd', true)).toBeNull();
+  expect(dropBefore(order, ['a', 'c'], 'b', true)).toBe('d');
+  expect(dropBefore(order, ['b'], 'a', true)).toBeUndefined();
+  expect(dropBefore(order, ['b'], 'b', false)).toBeUndefined();
+});
+
+it('Delete takes a dance out of a list, and asks to delete it from the library in 全部', async () => {
+  await mount();
+  fireEvent.click(row('丁'));
+  key('Delete');
+  expect(calls.onRemove).toHaveBeenCalledWith([LIBRARY[3]]);
+  expect(await items('work')).toHaveLength(5);
+
+  await openList();
+  fireEvent.click(row('乙'));
+  key('Delete');
+  await waitFor(() => expect(shown()).toEqual(['甲', '丙', '丁']));
+  expect(await items('work')).toEqual(['a', 'gone', 'c', 'd']);
+  expect(row('丙').getAttribute('aria-selected')).toBe('true');
+  expect(calls.onRemove).toHaveBeenCalledTimes(1);
+});
+
+it('sorts and filters 全部 and a list each in its own way', async () => {
+  await mount();
+  await act(async () => void (await bridge.dances.play({ ids: ['d'], from: 'all' })));
+  const choose = async (key: string, to: string) => {
+    fireEvent.click(screen.getByRole('button', { name: '排序和筛选' }));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: to }));
+    expect(screen.getByRole('button', { name: '排序和筛选' }).textContent).toBe(key);
+  };
+  await choose('时长', '时长');
+  expect(shown()).toEqual(['乙', '丙', '甲', '丁']);
+  await choose('最近跳过', '最近跳过');
+  expect(shown()[0]).toBe('丁');
+  await openList();
+  await choose('有镜头', '有镜头');
+  expect(shown()).toEqual(['甲']);
+});
+
+it('leaves its keys to a field being typed in', async () => {
+  await mount();
+  const field = screen.getByRole('textbox', { name: '搜索舞蹈' });
+  field.focus();
+  key(' ');
+  key('Delete');
+  field.blur();
+  expect(calls.onToggle).not.toHaveBeenCalled();
+  key(' ');
+  key('ArrowRight');
+  expect(calls.onToggle).toHaveBeenCalledTimes(1);
+  expect(calls.onSeek).toHaveBeenCalledWith(5);
+  // Nor does a tab pressed with the pointer hold them.
+  tab(/工作/).focus();
+  fireEvent.click(tab(/工作/), { detail: 1 });
+  key(' ');
+  expect(calls.onToggle).toHaveBeenCalledTimes(2);
+});
+
+it('says why a change was not saved', async () => {
+  await mount();
+  vi.spyOn(bridge.dances, 'change').mockRejectedValue(Object.assign(new Error(), { code: 'failed', detail: '磁盘已满' }));
+  fireEvent.click(within(row('乙')).getByRole('button', { name: '收藏' }));
+  await screen.findByText('保存失败：磁盘已满');
+});
+
+it('finds the dance shown: in the list open, else in the whole library with the search cleared', async () => {
+  const ref = { current: null as ShelfHandle | null };
+  await mount({ ref, shown: 'a' });
+  await openList();
+  act(() => ref.current!.find());
+  expect(tab(/工作/).getAttribute('aria-selected')).toBe('true');
+  expect(document.activeElement).toBe(row('甲'));
+  expect(ref.current!.playOf()).toEqual({ ids: ['a', 'b', 'd'], from: 'work', start: 'a' });
+  fireEvent.click(tab(/女团/));
+  fireEvent.change(screen.getByRole('textbox', { name: '搜索舞蹈' }), { target: { value: '丁' } });
+  act(() => ref.current!.find());
+  expect(tab(/全部/).getAttribute('aria-selected')).toBe('true');
+  expect(shown()).toHaveLength(4);
+  expect(document.activeElement).toBe(row('甲'));
+});
+
+it('takes back its own change alone: what was changed after it, here or in another window, stays', async () => {
+  await mount();
+  fireEvent.click(within(row('甲')).getByRole('button', { name: '收藏' }));
+  await screen.findByText('「甲」已加入「收藏」');
+  await act(async () => {
+    await save({ op: 'add', to: 'favorites', ids: ['b'] });
+    await save({ op: 'create', id: 'new', name: '新的', ids: [] });
+  });
+  key('z', { metaKey: true });
+  await waitFor(async () => expect((await state()).favorites).toEqual(['b']));
+  expect((await state()).lists.map((l) => l.id)).toEqual(['work', 'girls', 'new']);
+  // Taken out, a dance comes back to its place among those that are there now.
+  await openList();
+  fireEvent.click(row('乙'));
+  key('Delete');
+  await waitFor(async () => expect(await items('work')).toEqual(['a', 'gone', 'c', 'd']));
+  await act(async () => void (await save({ op: 'remove', from: 'work', ids: ['gone'] })));
+  key('z', { metaKey: true });
+  await waitFor(async () => expect(await items('work')).toEqual(['a', 'b', 'c', 'd']));
+});
+
+it('of two changes made at once each has its own way back', async () => {
+  await mount();
+  fireEvent.click(within(row('甲')).getByRole('button', { name: '收藏' }));
+  fireEvent.click(within(row('乙')).getByRole('button', { name: '收藏' }));
+  await waitFor(async () => expect((await state()).favorites).toEqual(['a', 'b']));
+  await screen.findByText('「乙」已加入「收藏」');
+  key('z', { metaKey: true });
+  await waitFor(async () => expect((await state()).favorites).toEqual(['a']));
+});
+
+it('from the search field ↓ goes to a dance found, which Enter plays', async () => {
+  await mount({ shown: 'a' });
+  const field = screen.getByRole('textbox', { name: '搜索舞蹈' });
+  field.focus();
+  fireEvent.change(field, { target: { value: '乙' } });
+  key('ArrowDown');
+  expect(document.activeElement).toBe(row('乙'));
+  key('Enter');
+  expect(calls.onPlay).toHaveBeenCalledWith({ ids: ['b'], from: 'all', start: 'b' });
+});
+
+it('Delete takes nothing out once the selection was cleared and no row has the focus', async () => {
+  await mount();
+  await openList();
+  fireEvent.click(row('乙'));
+  fireEvent.click(row('丙'), { shiftKey: true });
+  fireEvent.click(screen.getByRole('button', { name: '取消选择' }));
+  (document.activeElement as HTMLElement | null)?.blur();
+  key('Delete');
+  await act(async () => {});
+  expect(await items('work')).toHaveLength(5);
+});

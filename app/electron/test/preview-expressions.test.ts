@@ -14,9 +14,10 @@ import type { OpsContext } from '../src/main/ops/context.ts';
 import { previewOps } from '../src/main/ops/preview.ts';
 import { type GeneratedFiles, PreviewController, type PreviewView } from '../src/main/preview/controller.ts';
 import type { MotionLibrary } from '../src/main/preview/library.ts';
-import type { PreviewSelection } from '../src/main/preview/session.ts';
+import { type PreviewSelection, PreviewSession } from '../src/main/preview/session.ts';
 import { FakeLiveSocket } from './fake-live-socket.ts';
 import { opsContext } from './ops-context.ts';
+import { settle } from './wait.ts';
 
 class FakeView implements PreviewView {
   loads: PreviewSelection[] = [];
@@ -79,6 +80,20 @@ test('avatar.preview.playGenerated plays the files agentd holds of the clip', as
     const r = await call(ctx, 'avatar.preview.playGenerated', [bad]) as { ok: boolean; error?: { code: string } };
     assert.equal(r.error?.code, 'invalid_args', JSON.stringify(bad));
   }
+});
+
+test('the dance page has her without her own room, before a dance is picked as well', async () => {
+  const sent: Record<string, unknown>[] = [];
+  const session = new PreviewSession<string>({ transport: { start() {}, stop() {}, send: (m: Record<string, unknown>) => sent.push(m) > 0 }, presenter: { active: true, clear() {}, present() {} }, log() {} });
+  const view = new FakeView();
+  view.load = async (s) => { await session.load(s); return true; };
+  const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), modSettings: () => ({}), look: () => ({}), library: async () => library, dance: () => '/cache' });
+  for (const [action, stage] of [[null, false], [null, true], ['mmd_a', true]] as const) {
+    void c.show(rect, action, false, 0, stage).catch(() => {});
+    await settle();
+  }
+  assert.deepEqual(sent.filter((m) => m.op === 'load').map((m) => [m.dance, m.scene_stage]), [[undefined, 'charinfo'], [undefined, undefined], ['/cache', undefined]]);
+  session.disconnect();
 });
 
 test('hiding her during the first frame cancels the preview without reporting a lost service', async () => {

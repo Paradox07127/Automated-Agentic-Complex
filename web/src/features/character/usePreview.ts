@@ -52,13 +52,12 @@ type PreviewPhase = { phase: 'idle' | 'loading' | 'live' } | { phase: 'failed'; 
 
 export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant): PreviewPhase & { progress: number | null; retry: () => void } {
   const loop = !!want.loop && !!want.action;
-  const asStage = !!want.stage && !!want.action;
   const [status, setStatus] = useState<PreviewPhase>({ phase: 'idle' });
   const [report, setReport] = useState<{ fraction: number | null; seen: boolean }>({ fraction: null, seen: false });
   const [drawn, setDrawn] = useState(false);
   const runtime = useRuntimeSnapshot();
   const linked = runtime?.agentd_connection === 'connected';
-  const next = { ...want, loop, stage: asStage, linked, agentdDown: runtime !== null && AGENTD_DOWN.has(runtime.processes.agentd.state) };
+  const next = { ...want, loop, linked, agentdDown: runtime !== null && AGENTD_DOWN.has(runtime.processes.agentd.state) };
   const latest = useRef(next);
   latest.current = next;
   const schedule = useRef<() => void>(() => {});
@@ -200,7 +199,7 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
     };
   }, [stage]);
 
-  useEffect(() => schedule.current(), [want.blocked, want.character, want.action, loop, asStage, want.appearance, want.request]);
+  useEffect(() => schedule.current(), [want.blocked, want.character, want.action, loop, want.stage, want.appearance, want.request]);
   // A show agentd was away for is asked again once it is back.
   useEffect(() => {
     if (linked && status.phase === 'failed' && status.failure.code === 'offline') retry.current();

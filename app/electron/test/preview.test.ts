@@ -45,7 +45,7 @@ class FakePresenter {
 }
 
 const selection = (o: Partial<PreviewSelection> = {}): PreviewSelection => ({ package: '/lib/packages/si/1.0.0.acchar', overlay: null,
-  character: 'si', clip: null, expression: null, appearance: null, request: 0, modSettings: null, loop: false, ...o });
+  character: 'si', clip: null, expression: null, appearance: null, request: 0, modSettings: null, loop: false, stage: false, ...o });
 
 function session() {
   const transport = new FakeTransport(), presenter = new FakePresenter();

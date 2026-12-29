@@ -50,6 +50,8 @@ export interface PreviewSelection {
   output?: [number, number];
   /** Layer ids the desktop hides; absent shows every layer. */
   hiddenLayers?: string[];
+  /** The dance page's: her own room stays out of the picture. */
+  stage: boolean;
   /** A dance's id and baked folder, played as the stage: its camera and music, in place of `clip`. */
   dance?: { id: string; folder: string };
 }
@@ -192,7 +194,7 @@ export class PreviewSession<S> {
       this.phase = { kind: 'loading' };
       const expected = this.nextLoad();
       const message: Record<string, unknown> = { op: 'load', package: value.package, overlay: value.overlay, character: value.character,
-        load_id: expected, scene_stage: 'charinfo' };
+        load_id: expected, ...(!value.stage && { scene_stage: 'charinfo' }) };
       if (value.clip !== null && !idle) message.clip = value.clip;
       if (value.generated !== undefined && !idle) message.generated = { meta: value.generated.meta, keys: value.generated.keys };
       if (value.expression !== null) message.expression = value.expression;

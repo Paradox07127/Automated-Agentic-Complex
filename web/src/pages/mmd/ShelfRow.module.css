@@ -1,0 +1,273 @@
+.item {
+  position: relative;
+  min-width: 0;
+}
+
+/* Where a dragged dance would land. */
+.item[data-mark]::before {
+  position: absolute;
+  top: -4px;
+  right: 0;
+  left: 0;
+  z-index: 3;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--ef-accent);
+  content: '';
+}
+
+.item[data-mark='after']::before {
+  top: auto;
+  bottom: -4px;
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  height: 46px;
+  padding-right: var(--ef-sp-8);
+  border: 1.5px solid var(--ef-k-w20);
+  border-radius: var(--ef-r-g4);
+  color: var(--ef-hud-ink);
+}
+
+.row > * {
+  position: relative;
+}
+
+.row:hover {
+  background: var(--ef-k-w08);
+}
+
+.row[aria-selected='true'] {
+  border-color: var(--ef-k-w72);
+  background: var(--ef-k-w18);
+}
+
+.row[aria-current] {
+  border-color: var(--ef-hud-ink);
+  background: var(--ef-hud-ink);
+  color: var(--ef-on-accent);
+}
+
+:global([data-many]) .row[aria-current][aria-selected='true'] {
+  box-shadow:
+    0 0 0 2px var(--ef-canvas),
+    0 0 0 4px var(--ef-k-w72);
+}
+
+.row[data-dim] :is(.title, .length) {
+  opacity: 0.45;
+}
+
+/* The light at the left edge of the dance playing, and the plate it lies on. */
+.row > .glow {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1.5px;
+  width: 24px;
+  border-radius: var(--ef-r-g4);
+  box-shadow: -7px 0 20px 1px color-mix(in srgb, var(--ef-accent) 65%, transparent);
+  pointer-events: none;
+}
+
+:global(html[data-kit]) .row > .glow {
+  top: -35px;
+  bottom: auto;
+  left: -30px;
+  width: 80px;
+  height: 116px;
+  border-radius: 0;
+  background: var(--ef-accent);
+  box-shadow: none;
+  mask: url('/game-ui/dance/glow.webp') center / 100% 100% no-repeat;
+}
+
+.row > .plate {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--ef-hud-ink);
+  pointer-events: none;
+}
+
+:global(html[data-kit]) .wave {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 330px;
+  height: 100%;
+  background: var(--ef-k-grey88);
+  opacity: 0.34;
+  mask: url('/game-ui/dance/wave.webp') center / 100% 100% no-repeat;
+}
+
+:global(html[data-kit]) .disc {
+  position: absolute;
+  top: -22px;
+  right: 4px;
+  width: 86px;
+  height: 91px;
+  background: var(--ef-hud-shade);
+  opacity: 0.05;
+  mask: url('/game-ui/dance/disc.webp') center / 100% 100% no-repeat;
+}
+
+.no {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ef-k-w55);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1 var(--ef-font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.row[aria-current] .no {
+  color: inherit;
+}
+
+.no em {
+  font-style: normal;
+}
+
+.no > svg {
+  display: none;
+  font-size: 15px;
+}
+
+.row:hover .no > svg {
+  display: block;
+}
+
+.row:hover .no > :not(svg) {
+  display: none;
+}
+
+.no[aria-disabled='true'] > svg {
+  opacity: 0.35;
+}
+
+.bars {
+  display: flex;
+  align-items: center;
+  gap: 2.5px;
+  height: 16px;
+}
+
+.bars i {
+  width: 3px;
+  height: 100%;
+  background: currentColor;
+  animation: shelf-bar 0.9s infinite alternate ease-in-out;
+}
+
+.bars i:nth-child(2) {
+  animation-delay: -0.5s;
+}
+
+.bars i:nth-child(3) {
+  animation-delay: -0.25s;
+}
+
+@keyframes shelf-bar {
+  from {
+    transform: scaleY(0.3);
+  }
+}
+
+:global([data-reduce-motion]) .bars i {
+  transform: scaleY(0.5);
+  animation: none;
+}
+
+:global([data-reduce-motion]) .bars i:nth-child(2) {
+  transform: none;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--ef-fs-16);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ik {
+  flex: none;
+  padding: 0 var(--ef-sp-7);
+  border-radius: var(--ef-r-9);
+  box-shadow: inset 0 0 0 1px currentColor;
+  font-size: var(--ef-fs-caption);
+  line-height: 18px;
+  opacity: 0.62;
+}
+
+.length {
+  flex: none;
+  min-width: 38px;
+  font-size: var(--ef-fs-text);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  opacity: 0.8;
+}
+
+.key,
+.none {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
+.key {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  font-size: var(--ef-fs-17);
+  opacity: 0.72;
+}
+
+.key:hover {
+  background: color-mix(in srgb, var(--ef-k-grey88) 45%, transparent);
+  opacity: 1;
+}
+
+.camera[aria-pressed='false'] {
+  opacity: 0.26;
+}
+
+.star {
+  opacity: 0.32;
+}
+
+.star[aria-pressed='true'] {
+  color: var(--ef-accent);
+  opacity: 1;
+}
+
+.star[aria-pressed='true'] path {
+  fill: currentColor;
+}
+
+.row[aria-current] .star[aria-pressed='true'] {
+  color: inherit;
+}
+
+@container shelf (max-width: 560px) {
+  .ik {
+    display: none;
+  }
+}

@@ -31,8 +31,8 @@ export function previewOps(ctx: OpsContext): PageOps {
         || !(r.action === undefined || r.action === null || (typeof r.action === 'string' && r.action !== ''))
         || !(r.loop === undefined || r.loop === null || typeof r.loop === 'boolean')
         || !(r.request === undefined || (typeof r.request === 'number' && Number.isSafeInteger(r.request) && r.request >= 0))
-        || !(r.stage === undefined || r.stage === null || r.stage === false || (r.stage === true && typeof r.action === 'string'))) {
-        throw new BridgeFailure('invalid_args', '{x, y, w, h, action?, loop?, request?, stage?: with an action}');
+        || !(r.stage === undefined || r.stage === null || typeof r.stage === 'boolean')) {
+        throw new BridgeFailure('invalid_args', '{x, y, w, h, action?, loop?, request?, stage?}');
       }
       return preview.show({ x: r.x as number, y: r.y as number, w: r.w as number, h: r.h as number },
         typeof r.action === 'string' ? r.action : null, r.loop === true, typeof r.request === 'number' ? r.request : 0, r.stage === true);
