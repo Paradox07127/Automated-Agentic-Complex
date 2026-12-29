@@ -30,6 +30,7 @@ SEATS = ("seat", "window_seat")
 LEAVING = ("drag", "local")  # holders after a seat on a window was cancelled: she falls and lands
 KEPT = 64
 CLIPS_OPEN = 32
+OUTSIDE = "integration"  # the trigger event of what another program asks
 ASKED_WAIT_MAX = 60  # seconds past its lifetime an asked offer waits for a walk or a clip over her seat
 STAY_WITHIN = 0.5  # metres to each side a motion may take her while stay_in_place holds
 DEFAULT_SWITCHES = {"stay_in_place": False, "sit_window_top": True, "lean_on_edges": True, "bust_framing": False,
@@ -684,6 +685,26 @@ class Spatial:
                 self._defer(spec, now)
                 return True, None
             return self._send(spec, s, now)[:2]
+
+    def offer_outside(self, spec):
+        """offer() of what another program asks: she gets up for it as she does for the user, but nothing that already waits gives
+        way to it."""
+        with self._lock:
+            if self._deferred:
+                return False, "busy"
+        return self.offer({**spec, "asked": True, "trigger": {"source": "agent", "event": OUTSIDE}})
+
+    def stop_outside(self):
+        """Ends what other programs had her do; whether there was any."""
+        with self._lock:
+            mine = [d for d in self._deferred if d[0]["trigger"]["event"] == OUTSIDE]
+            self._deferred = [d for d in self._deferred if d not in mine]
+            for spec, *_ in mine:
+                self._reject_deferred(spec, "expired")
+            runs = [r for r in self.active.values() if r["spec"]["trigger"]["event"] == OUTSIDE and not r.get("exiting")]
+            for record in runs:
+                self.cancel(record, "expired", "stop_outside")
+            return bool(mine or runs)
 
     def can_rise(self):
         with self._lock:

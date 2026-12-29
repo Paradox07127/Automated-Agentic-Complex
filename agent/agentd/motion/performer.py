@@ -206,11 +206,12 @@ class Performer:
             self._changed()
             threading.Thread(target=self._work, name="motion", daemon=True).start()
 
-    def gesture(self, parts, generation, trace_id, remember=True, asked=False):
+    def gesture(self, parts, generation, trace_id, remember=True, asked=False, offer=None):
+        """offer: Spatial.offer_outside for a gesture of another program's."""
         prompt, seconds = parts[0]
         hit = catalog.named(prompt, seconds, self._hers(self._current()))
         if hit is not None:
-            return self._play(*hit, seconds, generation, trace_id, {"prompt": prompt} if remember else {}, asked=asked)
+            return self._play(*hit, seconds, generation, trace_id, {"prompt": prompt} if remember else {}, asked=asked, offer=offer)
 
     def phrases(self):
         """What a marker may name: the phrases her motions fit, then the names of those no phrase fits or the user named."""
@@ -218,6 +219,9 @@ class Performer:
         return catalog.phrases(rows) + list(dict.fromkeys(
             row["name"] for row, _ in rows if (row["id"] in titles or not catalog.phrased(row))
             and MOTION_TEXT.fullmatch(row["name"] or "")))
+
+    def actions(self):
+        return [{"id": row["id"], "name": row["name"], "seconds": length} for row, length in self._hers(self._current())]
 
     def _hers(self, package):
         off, titles = self.off(), self.titles()
@@ -243,7 +247,7 @@ class Performer:
             length_s = self.durations().get(action_id, found[1])
             self._play(action_id, group, length_s, length_s, generation, trace_id, {})
 
-    def _play(self, action_id, group, length_s, seconds, generation, trace_id, texts, asked=False):
+    def _play(self, action_id, group, length_s, seconds, generation, trace_id, texts, asked=False, offer=None):
         """(behavior_id, None) of the perform Spatial admitted, else (None, its reason)."""
         package = self._current()
         made = next((motion_id for motion_id, entry in (self.tabled(package.id) if package else {}).items()
@@ -263,7 +267,7 @@ class Performer:
             if phase == "rejected":
                 self.trace("motion.fallback", trace_id, attrs={"reason": reason}, texts=texts)
         spec["receipt"] = receipt
-        admitted, reason = self.offer(spec) if not walks or self.fits(row["path"]) else (False, "no_room")
+        admitted, reason = (offer or self.offer)(spec) if not walks or self.fits(row["path"]) else (False, "no_room")
         if not admitted:
             receipt("rejected", reason)
             return None, reason

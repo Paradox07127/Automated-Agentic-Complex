@@ -83,7 +83,7 @@ The four callers use separate files in `--state-dir` (`hook.token`, `ui-runtime.
 - The hook token is for hooks; it cannot submit approval decisions.
 - The ui token is for the shell and reaches the UI routes.
 - The events token is for the character process and reads only `GET /events`, `GET /speech`, and a generated motion's `GET /motions/<id>/meta`, `/keys` and `/tracks`.
-- The MCP server and CLI for external agents use the integration token only for `/integration/*`. While agentd is ready and External Agent Access is inactive, `integration-runtime.json` contains `null` for `integration_token`. This also applies when AI Chat is off. The tools return `external_access_off` without sending a request. On a clean shutdown, agentd removes the three runtime JSON files.
+- The MCP server and CLI for external agents use the integration token only for `/integration/*`. While agentd is ready and External Agent Access is inactive, `integration-runtime.json` contains `null` for `integration_token`. This also applies when AI Chat is off. The tools return `external_access_off` without sending a request. What a program has her do goes through `Spatial.offer_outside`: she gets up for it from a seat she chose herself, but it never takes the place of a behavior that already waits. `POST /integration/stop` ends only what programs had her say and do. On a clean shutdown, agentd removes the three runtime JSON files.
 
 Any process of the same user can read these files; this is not a sandbox.
 

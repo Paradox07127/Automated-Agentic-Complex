@@ -2675,10 +2675,24 @@ export interface ObservationBriefsSettingsRequestRequest { weekly?: boolean; min
 export interface IntegrationLineRequestRequest { text: string; source?: string }
 
 /** protocol/C6-agentd-api/schemas/integration-say-request.json */
-export interface IntegrationSayRequestRequest { text: string; source?: string }
+export interface IntegrationSayRequestRequest {
+  text: string;
+  emotion?: 'happy' | 'sad' | 'angry' | 'surprised' | 'afraid' | 'shy' | 'worried' | 'puzzled' | 'serious' | 'confident' | 'sulky' | 'disdain' | 'hurt' | 'sleepy' | 'calm';
+  source?: string;
+}
 
 /** protocol/C6-agentd-api/schemas/integration-motion-request.json */
 export interface IntegrationMotionRequestRequest { phrase: string; seconds?: number }
+
+/** protocol/C6-agentd-api/schemas/integration-move-request.json */
+export interface IntegrationMoveRequestRequest { where: 'left' | 'right' | 'center' | 'closer' | 'farther' | 'back' }
+
+/** protocol/C6-agentd-api/schemas/integration-face-request.json */
+export type IntegrationFaceRequestRequest = {
+  expression?: 'happy' | 'laugh' | 'sad' | 'surprised' | 'think' | 'puzzled' | 'confident' | 'smug' | 'relaxed';
+  look_at?: 'user' | 'own_hand';
+  seconds?: number;
+};
 
 /** protocol/C6-agentd-api/schemas/integration-reminders-request.json */
 export interface IntegrationRemindersRequestRequest { text: string; due_at: number; source?: string }
@@ -3355,6 +3369,8 @@ export interface AgentdRequests {
   'POST /integration/notify': IntegrationLineRequestRequest;
   'POST /integration/say': IntegrationSayRequestRequest;
   'POST /integration/motion': IntegrationMotionRequestRequest;
+  'POST /integration/move': IntegrationMoveRequestRequest;
+  'POST /integration/face': IntegrationFaceRequestRequest;
   'POST /integration/reminders': IntegrationRemindersRequestRequest;
   'POST /integration/memory': IntegrationMemoryRequestRequest;
   'POST /integrations/hooks/disconnect': HooksDisconnectRequestRequest;

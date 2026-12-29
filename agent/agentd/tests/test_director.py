@@ -350,6 +350,23 @@ class AskedRiseTest(DirectedCase):
         self.assertEqual(self.heard, [("running", None)])
         self.assertValid()
 
+    def outside(self, behavior_id):
+        return self.spatial.offer_outside({**perform(self.generation), "behavior_id": behavior_id})
+
+    def test_what_a_program_asks_never_takes_the_place_of_what_the_user_asked(self):
+        self.rising()
+        self.assertEqual(self.outside("b-out"), (False, "busy"))
+        self.assertFalse(self.spatial.stop_outside())
+        self.assertEqual(self.heard, [], "the user's still waits")
+
+    def test_stop_ends_what_a_program_had_her_do(self):
+        self.assertEqual(self.outside("b-out"), (True, None))
+        self.flush()
+        self.assertTrue(self.spatial.stop_outside())
+        self.flush()
+        self.assertIn(("b-out", "expired"), [c[:2] for c in self.cancels()])
+        self.assertFalse(self.spatial.stop_outside())
+
 
 class AskedLeaveTest(DirectedCase):
     """On a window's top she went to by herself, what the user asked for brings her down first."""

@@ -8,7 +8,7 @@ target: {"page":"features","item":"plugins.external_access"}
 related: other-kernels, screen-awareness, memory, reminders
 ---
 
-让你电脑上的其他智能体，比如 Claude Code 和 Codex，能找她说话、请她提醒你。默认关着。
+让你电脑上的其他智能体和脚本，比如 Claude Code 和 Codex，能让她说话、做动作、请她提醒你。默认关着。
 
 比如 Claude Code 跑完一个很长的任务，可以让她过来告诉你一声。这和[外部 AI 引擎接入](other-kernels.md)相反：那边是用 Claude Code 来当她的大脑，这边是别的程序来找她。
 
@@ -17,8 +17,11 @@ related: other-kernels, screen-awareness, memory, reminders
 | 能做的 | 说明 | 要你同意吗 |
 | --- | --- | --- |
 | 让她转告一件事 | 她用自己的话说，用你的模型额度 | 不用 |
-| 让她照着念一句 | 一字不改，最多 200 字 | 不用 |
-| 让她做一个动作 | 只能从她会的动作里选，最长 6 秒 | 不用 |
+| 让她照着念 | 一字不改，最多 2000 字，可以指定情绪 | 不用 |
+| 让她做一个动作 | 只能从她会的动作里选 | 不用 |
+| 让她走到别处 | 左、右、中间、近一点、远一点、最后面 | 不用 |
+| 让她做表情、看向你 | 最长 10 秒 | 不用 |
+| 停下 | 只停程序让她说的和做的，不打断她回答你 | 不用 |
 | 提议一条提醒 | 出一张卡片，你允许才会保存。10 分钟没人理就作废 | 要 |
 | 查提醒有没有被接受 | 只能查它自己提的 | 不用 |
 | 搜索她对你的记忆 | 一次最多 10 条 | 不用 |
@@ -26,6 +29,8 @@ related: other-kernels, screen-awareness, memory, reminders
 | 查你最近用了什么应用 | 见下面 | 不用 |
 
 它们不能读你和她的对话，不能操作你的电脑，也不能改设置。
+
+你自己做的事总是优先：你拖她、放舞、开牌局时，程序让她做的动作会停下或被拒绝；你让她做的动作还在等时，程序的动作也排不进来。
 
 她在免打扰、静音、专注计时，或被你隐藏时，你在开会或看全屏时，以及「主动交互」选了「仅响应对话」或没有可用的语音时，转告的话不念出来，改成一张卡片。
 
@@ -65,7 +70,7 @@ related: other-kernels, screen-awareness, memory, reminders
 
 **它说连不上**：应用要开着，这个开关也要开着。刚打开时等几秒，再重新启动那个智能体。
 
-**它说动作没有做**：她被隐藏、专注计时进行中，或者你在开会、看全屏时，不做动作。
+**它说动作没有做**：她被隐藏、专注计时进行中，或者你在开会、看全屏时，不做动作。她坐在你放的地方时，也不会自己起来。
 
 **它说查不到应用使用情况**：「屏幕感知」或「读取屏幕文字」没有打开，或者正在免打扰。
 
@@ -124,9 +129,12 @@ make && "$AC" --source build character-notify "编译完成，没有报错"
 | 子命令 | 作用 | 参数 |
 | --- | --- | --- |
 | `character-notify` | 用她自己的话转告 | 内容，最多 2000 字 |
-| `character-say` | 照着念 | 内容，最多 200 字 |
-| `character-motions` | 列出能做的动作 | 无 |
-| `character-motion` | 做一个动作 | 动作名；`--seconds` 1–6，默认 3 |
+| `character-say` | 照着念 | 内容，最多 2000 字；`--emotion` 可选 `happy`、`sad`、`angry`、`surprised`、`afraid`、`shy`、`worried`、`puzzled`、`serious`、`confident`、`sulky`、`disdain`、`hurt`、`sleepy`、`calm` |
+| `character-motions` | 列出能做的动作：`phrases` 是通用的说法，每个角色都差不多；`actions` 是当前角色自己的动作，带编号、名字和时长 | 无 |
+| `character-motion` | 做一个动作 | 一个说法、名字或编号；`--seconds` 1–6，默认 3，同一个说法有几个动作时挑时长最接近的 |
+| `character-move` | 走到别处 | `left`、`right`、`center`、`closer`、`farther`、`back`；左右以你看屏幕的方向算 |
+| `character-face` | 做表情、看向哪里，至少给一项 | `--expression` 可选 `happy`、`laugh`、`sad`、`surprised`、`think`、`puzzled`、`confident`、`smug`、`relaxed`；`--look-at` 可选 `user`、`own_hand`；`--seconds` 0.2–10，默认 3 |
+| `character-stop` | 停下程序让她说的和做的 | 无 |
 | `reminder-propose` | 提议提醒 | 内容，最多 200 字；时间，写成 `2026-12-24T09:00`，按这台电脑的时间算，366 天以内 |
 | `reminder-status` | 查提醒的处理结果 | 提议时返回的编号 |
 | `memory-search` | 搜索记忆 | 关键词；`--limit` 最多 10，默认 5 |

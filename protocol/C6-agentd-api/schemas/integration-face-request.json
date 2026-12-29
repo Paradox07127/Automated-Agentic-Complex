@@ -1,0 +1,49 @@
+{
+  "type": "object",
+  "properties": {
+    "expression": {
+      "enum": [
+        "happy",
+        "laugh",
+        "sad",
+        "surprised",
+        "think",
+        "puzzled",
+        "confident",
+        "smug",
+        "relaxed"
+      ]
+    },
+    "look_at": {
+      "enum": [
+        "user",
+        "own_hand"
+      ]
+    },
+    "seconds": {
+      "type": "number",
+      "minimum": 0.2,
+      "maximum": 10
+    }
+  },
+  "anyOf": [
+    {
+      "required": [
+        "expression"
+      ]
+    },
+    {
+      "required": [
+        "look_at"
+      ]
+    }
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "expression": "happy",
+      "look_at": "user",
+      "seconds": 3
+    }
+  ]
+}

@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from api.integration import KIND, SESSION, _speakable  # noqa: E402
 from character.gate import Gate  # noqa: E402
+from character.proactive_log import ProactiveLog  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
@@ -19,6 +20,7 @@ from infra.store import open_store  # noqa: E402
 from motion.performer import Performer  # noqa: E402
 from motion.settings import MotionSettings  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
+from personal.history import History  # noqa: E402
 from personal.timed import Timed  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from tools import agentic_complex  # noqa: E402
@@ -80,11 +82,49 @@ class IntegrationRoutesTest(unittest.TestCase):
         with unittest.mock.patch.object(self.server, "_speaks", return_value=False):  # her voice lacks the reply's language
             self.assertEqual(_speakable(self.server, KIND), (False, "no_voice"))
 
+    def voiced(self):
+        self.server.avatar["visible"] = True
+        relay = self.server.speech = support.FakeRelay()
+        self.server.character_voice_enabled = True
+        self.server.voice = SimpleNamespace(voiced=lambda: True, wake=lambda: None, stop=lambda: None, close=lambda: None)
+        return relay
+
+    def test_a_long_line_is_said_whole_with_its_emotion(self):
+        relay = self.voiced()
+        self.server.proactive_log = ProactiveLog(self.server.memory.db)
+        self.server.history, self.server.character_agent = History(self.server.memory.db, character_id=self.server.character), support.KernelLines(self.server)
+        text = "今天的部署全部完成了，没有一个报错。" * 20
+        self.assertEqual(self.call("POST", "/integration/say", {"text": text, "emotion": "happy"}), (200, {"delivered": "spoken"}))
+        said = support.until(self, lambda: (c := [c[2] for c in relay.calls if c[0] == "speak"]) and "".join(c) == text and c)
+        self.assertEqual(relay.emotions, ["happy"] * len(said))
+
+    def test_stop_ends_what_programs_had_her_say_and_not_her_answer_to_the_user(self):
+        cancelled = []
+        self.voiced()
+        self.server.cancel_run_speech = cancelled.append
+        for line_id, stopped in (("the-user-s", False), ("integration-1", True)):
+            self.server._voiced = (line_id, None)
+            self.assertEqual(self.call("POST", "/integration/stop"), (200, {"stopped": stopped}))
+        self.assertEqual(cancelled, ["integration-1"])
+
+    def test_she_walks_and_looks_as_told_only_while_she_is_shown(self):
+        sent, offered = [], []
+        self.server.registry.publish_event = lambda event, data: sent.append((event, data.get("tag") or data["target"]["kind"]))
+        self.server.spatial.offer = lambda spec: (offered.append(spec), (True, None))[1]
+        self.server.spatial.motion_stage = lambda: {"x": 0, "depth": 1, "near": 0, "far": 4, "width": 4, "z0": 2, "least": .2}
+        both = {"expression": "happy", "look_at": "user"}
+        for visible, answer in ((False, {"accepted": False, "reason": "hidden"}), (True, {"accepted": True})):
+            self.server.avatar["visible"] = visible
+            self.assertEqual(self.call("POST", "/integration/face", both), (200, answer))
+            self.assertEqual(self.call("POST", "/integration/move", {"where": "left"})[1]["accepted"], visible)
+        self.assertEqual((sent, [s["target"]["across"] for s in offered]), ([("expression", "happy"), ("gaze", "user")], [-0.6]))
+        self.assertEqual(self.call("POST", "/integration/face", {"seconds": 2})[0], 400)
+
     def test_without_a_character_there_is_no_motion_to_name(self):
         self.server.motion = Performer(MotionSettings(self.dir, MemorySecrets()), self.server.registry.publish_event,
                                        unittest.mock.Mock(side_effect=KeyError(None)), self.dir / "cache", offer=None)
         self.server.character = None
-        self.assertEqual(self.call("GET", "/integration/motions"), (200, {"phrases": []}))
+        self.assertEqual(self.call("GET", "/integration/motions"), (200, {"phrases": [], "actions": []}))
 
     # reminders
 

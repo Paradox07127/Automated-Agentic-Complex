@@ -106,6 +106,10 @@ class CliTest(unittest.TestCase):
         self.assertEqual(self.run_cli("character-say", "构建完成"), (0, {"delivered": "card", "reason": "disabled"}))
         self.assertEqual(self.run_cli("character-motions"), (1, {"error": "no_motion"}))
         self.assertEqual(self.run_cli("character-motion", "nods her head", "--seconds", "2.5"), (1, {"error": "no_motion"}))
+        self.server.avatar["visible"] = False
+        self.assertEqual(self.run_cli("character-face", "--expression", "happy"), (0, {"accepted": False, "reason": "hidden"}))
+        self.assertEqual(self.run_cli("character-move", "left"), (0, {"accepted": False, "reason": "hidden"}))
+        self.assertEqual(self.run_cli("character-stop"), (0, {"stopped": False}))
         self.connect(None)  # 外部智能体接入 is off
         code, answer = self.run_cli("timeline-query")
         self.assertEqual((code, answer["error"]), (1, "external_access_off"))

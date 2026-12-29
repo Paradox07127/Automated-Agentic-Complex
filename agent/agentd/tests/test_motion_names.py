@@ -54,6 +54,14 @@ class MotionNamesTest(integration.IntegrationFixture):
                 self.server.motion.gesture([(name, length)], 0, "trace-1")
                 self.assertEqual(self.offered, [played] if played else [])
 
+    def test_a_program_names_each_motion_it_is_listed_by_its_id(self):
+        listed = self.server.motion.actions()
+        self.assertIn({"id": "wave_long", "name": "招手", "seconds": 5.0}, listed)
+        self.assertEqual({row["id"] for row in listed}, {"chair", "wave", "wave_long", "ready"}, "none that is off, incomplete or too long")
+        for ident in ("wave", "wave_long", "ready"):
+            self.server.motion.gesture([(ident, 3)], 0, "trace-1")
+        self.assertEqual(self.offered, ["wave", "wave_long", "ready"])
+
     def test_a_plain_sit_marker_uses_the_seat_instead_of_a_seated_gesture(self):
         sent = []
         self.server.motion.offer = lambda spec: (sent.append(spec) or True, None)

@@ -83,15 +83,15 @@ class Line(threading.Event):
     """One line she says, from what asks for it to its end. Set: it was cut."""
 
     def __init__(self, daemon, line_id=None, generation=0, source="text", text="", *, side=False, scripted=None, plain=None, written=None,
-                 material=None, recheck=None, why=None, on_voiced=None):
-        """scripted: its whole words, which no model writes. plain: the line tells a result, and says this where no model can.
+                 material=None, recheck=None, why=None, on_voiced=None, emotion=None):
+        """scripted: its whole words, which no model writes, said with emotion. plain: the line tells a result, and says this where no model can.
         written: what her model has written for a plain line already, markers and all.
         material: observed text for its live context only; history never keeps it. recheck() -> whether it may still be said.
         why: what a line of her own comes from, for the log and the pages."""
         super().__init__()
         self.daemon, self.line_id, self.generation, self.source, self.text = daemon, line_id, generation, source, text
         self.side, self.scripted, self.plain, self.written, self.material = side, scripted, plain, written, material
-        self.recheck, self.why, self.on_voiced = recheck, why, on_voiced
+        self.recheck, self.why, self.on_voiced, self.emotion = recheck, why, on_voiced, emotion
         self.trace = {}
         self.conversation_id = None
         self.shown = None  # of text, as in Message
@@ -476,7 +476,8 @@ class Line(threading.Event):
                         break
                     self.word_at = time.monotonic()
                     raw.append(delta)
-                    piece, at, at_felt = _marked(markers, delta) if scripted is None else ((delta, [], []), [], [])
+                    piece, at, at_felt = _marked(markers, delta) if scripted is None \
+                        else ((delta, [], []), [], [] if self.emotion is None else [(0, self.emotion)])
                     if markers.felt and (not self.said_beside or prepared.opening):
                         self._feel(markers.felt)
                     if self.quiet:

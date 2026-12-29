@@ -8,7 +8,7 @@ target: {"page":"features","item":"plugins.external_access"}
 related: other-kernels, screen-awareness, memory, reminders
 ---
 
-Let other agents on your computer, such as Claude Code and Codex, talk to the Operator and ask her to remind you. It is off by default.
+Let other agents and scripts on your computer, such as Claude Code and Codex, have the Operator speak, move and remind you. It is off by default.
 
 For example, when Claude Code finishes a long task, it can have her come over and tell you. This is the reverse of [External AI Engines](other-kernels.en.md): there, Claude Code is her brain; here, other programs come to her.
 
@@ -17,8 +17,11 @@ For example, when Claude Code finishes a long task, it can have her come over an
 | What | Details | Needs your OK? |
 | --- | --- | --- |
 | Have her pass on a message | She says it in her own words, using your model quota | No |
-| Have her read a line as written | Word for word, at most 200 characters | No |
-| Have her do a motion | Only from the motions she knows, at most 6 seconds | No |
+| Have her read a line as written | Word for word, at most 2000 characters, with an emotion if you like | No |
+| Have her do a motion | Only from the motions she knows | No |
+| Have her walk somewhere else | Left, right, center, closer, farther or all the way back | No |
+| Have her change her expression or look at you | At most 10 seconds | No |
+| Stop | Only what programs had her say and do; her answers to you go on | No |
 | Suggest a reminder | A card appears, and the reminder is saved only if you allow it. If nobody answers within 10 minutes, it is dropped | Yes |
 | Check whether a reminder was accepted | Only for reminders it suggested itself | No |
 | Search what she remembers about you | At most 10 results at a time | No |
@@ -26,6 +29,8 @@ For example, when Claude Code finishes a long task, it can have her come over an
 | Look up which apps you used recently | See below | No |
 
 They cannot read your chats with her, control your computer, or change settings.
+
+What you do yourself always comes first: while you drag her, play a dance or play cards with her, a motion from a program stops or is refused, and it cannot take the place of a motion you asked for that still waits.
 
 When she is in DND, muted, hidden by you or keeping you company in a focus session, while you are in a meeting or use an app in full screen, and when Proactive Interaction is set to “Only When Asked” or no voice is available, messages passed on are not spoken. They become a card instead.
 
@@ -65,7 +70,7 @@ Delete it yourself from any other program, or when a settings file cannot be rea
 
 **It says it cannot connect**: the app must be running, and this switch must be on. Right after you turn it on, wait a few seconds, then restart that agent.
 
-**It says the motion was not done**: she does no motions while she is hidden or a focus session is running, or while you are in a meeting or watching something full screen.
+**It says the motion was not done**: she does no motions while she is hidden or a focus session is running, or while you are in a meeting or watching something full screen. She does not get up from a place you put her either.
 
 **It says app usage cannot be found**: “Screen Awareness” or “Read Text on Screen” is not on, or DND is on.
 
@@ -124,9 +129,12 @@ make && "$AC" --source build character-notify "Build finished with no errors"
 | Subcommand | What it does | Arguments |
 | --- | --- | --- |
 | `character-notify` | Passes on a message in her own words | The content, at most 2000 characters |
-| `character-say` | Reads a line as written | The content, at most 200 characters |
-| `character-motions` | Lists the motions she can do | None |
-| `character-motion` | Does a motion | The motion name; `--seconds` 1–6, default 3 |
+| `character-say` | Reads a line as written | The content, at most 2000 characters; `--emotion` can be `happy`, `sad`, `angry`, `surprised`, `afraid`, `shy`, `worried`, `puzzled`, `serious`, `confident`, `sulky`, `disdain`, `hurt`, `sleepy` or `calm` |
+| `character-motions` | Lists the motions she can do: `phrases` are common ways to say it, much the same for every Operator; `actions` are the current Operator’s own, each with an id, a name and its length | None |
+| `character-motion` | Does a motion | A phrase, a name or an id; `--seconds` 1–6, default 3, picks the closest in length when a phrase fits several |
+| `character-move` | Walks somewhere else | `left`, `right`, `center`, `closer`, `farther` or `back`; left and right as you see the screen |
+| `character-face` | Changes her expression or where she looks; give at least one | `--expression` can be `happy`, `laugh`, `sad`, `surprised`, `think`, `puzzled`, `confident`, `smug` or `relaxed`; `--look-at` can be `user` or `own_hand`; `--seconds` 0.2–10, default 3 |
+| `character-stop` | Stops what programs had her say and do | None |
 | `reminder-propose` | Suggests a reminder | The content, at most 200 characters; the time, written as `2026-12-24T09:00` in this computer’s time, within 366 days |
 | `reminder-status` | Checks what happened to a reminder | The number returned when it was suggested |
 | `memory-search` | Searches memories | Keywords; `--limit` at most 10, default 5 |

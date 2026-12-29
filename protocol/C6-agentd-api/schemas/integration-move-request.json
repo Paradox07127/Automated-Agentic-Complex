@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "properties": {
+    "where": {
+      "enum": [
+        "left",
+        "right",
+        "center",
+        "closer",
+        "farther",
+        "back"
+      ]
+    }
+  },
+  "required": [
+    "where"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "where": "center"
+    }
+  ]
+}
