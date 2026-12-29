@@ -78,7 +78,7 @@ class WorkLogDigestTest(unittest.TestCase):
         [cut] = segments(rows, [], T0 + 120 * MIN)
         told = [each["text"] for each in digest(cut, None)["lines"] if each["tag"] == "cmd"]
         self.assertLessEqual(sum(map(len, told)), 3000)
-        self.assertTrue(told and all(text.startswith(("git status && git commit", "cat > ")) for text in told), told)
+        self.assertEqual({text.split(" f")[0].strip() for text in told}, {"git status && git commit -m", "cat >"}, told)
         self.assertIn("f59", told[-1])
 
     def test_every_prompt_is_told_and_what_does_not_fit_goes_the_least_useful_first(self):

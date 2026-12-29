@@ -304,7 +304,13 @@ class IntegrationRoutesTest(unittest.TestCase):
         support.enable_plugins(self, "external_access", "dance")
         with unittest.mock.patch.object(integration, "_not_free", lambda server: None):
             integration._dance(self.server, first, "mmd_waltz", "aster")
-        self.assertEqual((asked, [i["data"]["phase"] for i in outside.feed.items if i["event"] == "danced"]), (["make", "play"], ["completed"]))
+        told = lambda: [i["data"]["phase"] for i in outside.feed.items if i["event"] == "danced"]  # noqa: E731
+        self.assertEqual((asked, told()), (["make", "play"], ["completed"]))
+        second = outside.dance
+        self.server.shell.ask = lambda event, body, wait_s: outside.drop_dance() and None if body["op"] == "play" else {"ok": True}
+        with unittest.mock.patch.object(integration, "_not_free", lambda server: None):
+            integration._dance(self.server, second, "mmd_waltz", "aster")  # stopped, and nobody told its end
+        self.assertEqual(told(), ["completed", "rejected"])
 
     def test_stop_ends_her_face_and_waits_for_no_shell_where_no_dance_is_known(self):
         self.dancing()

@@ -275,9 +275,7 @@ def _dance(server, dance_id, action, character):
         refused = _not_free(server) if on and server.outside.send_dance(dance_id, server.spatial.body_state) else "stopped"
     if refused is None:
         refused = ask("play", DANCE_ANSWER)
-        if refused == "no_answer":  # it may play all the same
-            if server.outside.dance != dance_id:  # it did, and is over: another may play now
-                return
+        if refused == "no_answer" and server.outside.dance == dance_id:  # it may play all the same; once it is over, another may
             ask("stop", DANCE_ANSWER)
     if refused is not None:
         server.outside.dance_told(dance_id, "rejected", refused)

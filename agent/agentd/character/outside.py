@@ -1,4 +1,5 @@
 """What programs that control her hear of her, and the one that holds her: she does nothing of her own while it stays connected."""
+from collections import deque
 from contextlib import contextmanager
 import secrets
 import threading
@@ -12,6 +13,7 @@ class Outside:
         self._streams, self._holder = set(), None  # under feed.cv
         self.lock = threading.Lock()  # of the dance and the face
         self.dance = None  # the id of the dance a program asked for, until it is over
+        self._over = deque(maxlen=8)  # the last dances whose end was told
         self._sent_at = None  # (her body_state as the dance was sent to play,), None before
         self.face = {}  # "expression" or "gaze" -> (what a program set, the time.monotonic() it is over)
 
@@ -81,9 +83,14 @@ class Outside:
             return dance_id
 
     def dance_told(self, dance_id, phase, reason=None):
+        """An end is told once."""
         with self.lock:
-            if phase != "running" and self.dance == dance_id:
-                self.dance = None
+            if phase != "running":
+                if dance_id in self._over:
+                    return
+                self._over.append(dance_id)
+                if self.dance == dance_id:
+                    self.dance = None
         self.publish("danced", dance_id=dance_id, phase=phase, reason=reason)
 
     def publish(self, event, **data):

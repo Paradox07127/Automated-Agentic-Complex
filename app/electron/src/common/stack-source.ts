@@ -68,8 +68,9 @@ export class StackSource implements EventSource {
   /** The ids of agentd's cards, and their firings. */
   private known = new Set<string>();
   private notified = new Set<string>();
-  /** The one notification of each firing: the card it was posted for, and whether the system took it. */
-  private readonly fired = new Map<string, { id: string; posted: Promise<boolean> }>();
+  /** The one notification of each firing: the card it was posted for, and whether the system took it. back: the one that
+   *  was to take its place was refused. */
+  private readonly fired = new Map<string, { id: string; posted: Promise<boolean>; back?: boolean }>();
   /** Reminder ids include the firing revision. Only the receipt is retried. */
   private readonly receipts = new Map<string, { timer: ReturnType<typeof setTimeout>; retry(): void }>();
   private notes: string[] = [];
@@ -154,7 +155,12 @@ export class StackSource implements EventSource {
       .flatMap((c) => [c.id, ...firingsOf(c).map((f) => this.fired.get(f)?.id ?? c.id)]);
     const gone = [...open, ...this.notes.filter((id) => !view.notes.includes(id))].filter((id) => this.notified.delete(id));
     if (gone.length > 0) this.options.notifier.withdraw(gone);
-    for (const [firing, { id }] of this.fired) if (!firings.has(firing) && !view.notes.includes(id)) this.fired.delete(firing);
+    for (const [firing, { id, back }] of this.fired) {
+      if (firings.has(firing) || view.notes.includes(id)) continue;
+      this.fired.delete(firing);
+      // No card tells of this one any more.
+      if (back && ![...this.fired.values()].some((t) => t.id === id) && this.notified.delete(id)) this.options.notifier.withdraw([id]);
+    }
     this.notes = view.notes;
     this.agentd = view.cards;
     if (sound) this.options.playSound();
@@ -196,7 +202,7 @@ export class StackSource implements EventSource {
     for (const f of firings) this.fired.set(f, { id, posted });
     void posted.then((ok) => {
       if (!ok) {
-        for (const [f, t] of before) if (this.fired.get(f)?.posted === posted) this.fired.set(f, t);
+        for (const [f, t] of before) if (this.fired.get(f)?.posted === posted) this.fired.set(f, { ...t, back: true });
         return;
       }
       // The new one tells the firings of these too.
