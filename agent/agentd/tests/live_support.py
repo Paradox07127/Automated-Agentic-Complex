@@ -186,11 +186,11 @@ class Collaboration:
     def notices(self):
         return [data["code"] for event, data in self.events if event == "live.notice"]
 
-    def over(self):
+    def over(self, **frame):
         """Pictures keep coming, as from a screen in use, until the request is over."""
         def step():
             if self.turn:
-                self.frame()
+                self.frame(**frame)
             return not self.turn
         until(step, 6)
 

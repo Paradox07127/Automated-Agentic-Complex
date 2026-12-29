@@ -3274,7 +3274,7 @@ class ScopedCancelTests(unittest.TestCase):
                         ended.append((session_id, method))
                         stopped.set()
                     return {}
-                return SimpleNamespace(config=config, session_id=session_id, call=call)
+                return SimpleNamespace(config=config, session_id=session_id, call=call, stop=lambda: None)
             desktop = self.c.tools.desktop
             with patch('tool_gateway.desktop.ComputerControlClient', side_effect=client), \
                     patch.object(desktop, '_config', object), self.c.tools.session(ident), self.c.tools.session('other'):

@@ -49,6 +49,7 @@ WHY = {
     "elevated_window": "that window runs as administrator and takes no input from you. Tell the user",
     "secure_input": "a system prompt is open that takes input from the user alone. Tell them",
     "other_view": "that place is not in the large view. If it is in a small view, make that the large one first with display",
+    "view_changed": "another window came to the front after your picture was taken. Look at the new picture",
     "unseen": "the user does not want you to look at the screen, so you cannot work on it. Tell them",
     "background_off": "background tasks are switched off or have no model. They are on the Features page, under Tasks & Schedules. Tell the user",
     "invalid": "it could not be read",
@@ -156,6 +157,7 @@ class Turn:
         self._sent = 0
         self._unusable = ""  # why the last reply was of no use: it broke off, or had nothing in it to carry out or to say
         self._steps = []  # of the reply under way: the step in words, None or why it was not carried out
+        self._report = ""  # what became of the last reply, until she has begun to answer it
         self._unsure = False  # whether the step that was not may have been, as no answer tells
         self._done = []
         self._stopped = []  # the acts the user stopped during their countdown
@@ -329,8 +331,10 @@ class Turn:
                 if self._counted and self._woken != "connection":
                     self._stopped.append(self._counted)
                 done = [step for step, why in self._steps if not why]
-                return self._after_wake(("Of your last reply only this was carried out: " + "; ".join(done) + ". " if done else
-                                         "" if self._unsure else "Nothing of your last reply was carried out. ") + self._maybe())
+                if self._heard or not self._report:
+                    self._report = ("Of your last reply only this was carried out: " + "; ".join(done) + ". " if done else
+                                    "" if self._unsure else "Nothing of your last reply was carried out. ") + self._maybe()
+                return self._after_wake(self._report)
             if event is _WAKE or event.serial != self.serial:
                 continue
             if isinstance(event, ReplyEnd):
@@ -430,7 +434,8 @@ class Turn:
             started = time.monotonic()
             waits = self._settle()
             self.journal.step("settle", "cancelled" if self._broken() else "ok", settle_ms=round((time.monotonic() - started) * 1000), **waits)
-        return note + self._told() + NOW + GO_ON
+        self._report = note + self._told()
+        return self._report + NOW + GO_ON
 
     def _after_wake(self, note):
         if self._woken == "connection":
@@ -513,6 +518,9 @@ class Turn:
                 if self._woken:
                     self._short(n)
                     raise Refused("interrupted", False)
+                # The shell watches the user's hands from the first input on; what they did before it only the picture shows.
+                if not self._sent and self.live.view_epoch != self.epoch:
+                    raise Refused("view_changed", False)
                 if command.op not in ("type", "key", "hold"):
                     self.live.reactor.press(self.frame, *command.args[:2])
                 self._last_input, self._last_op = (self.live.high_water, time.time()), command.op

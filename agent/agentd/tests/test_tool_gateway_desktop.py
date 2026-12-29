@@ -1,4 +1,5 @@
 """A run's hold on the desktop ends when it is cancelled, stopped or over."""
+import json
 import time
 from types import SimpleNamespace
 import unittest
@@ -7,7 +8,7 @@ from unittest.mock import Mock, patch
 from support import until
 from character.guide import Guide  # noqa: E402
 from tool_gateway.computer_use import ComputerControlClient, ComputerUseError, snapshot_elements
-from tool_gateway import desktop
+from tool_gateway import computer_use, desktop
 from tool_gateway.gateway import ToolGateway
 from tool_gateway.registry import tool_error
 
@@ -55,7 +56,7 @@ def fake_bridge(test, *, refuse=None):
             if refuse and name in refuse:
                 raise ComputerUseError(refuse[name], 'synthetic')
             return {'ready': True}
-        return SimpleNamespace(config=config, session_id=session_id, call=call)
+        return SimpleNamespace(config=config, session_id=session_id, call=call, stop=lambda: None)
     test.enterContext(patch('tool_gateway.desktop.ComputerControlClient', side_effect=make))
     return calls, starts
 
@@ -79,6 +80,33 @@ class LeaseTests(unittest.TestCase):
         self.assertEqual(waited.get('outcome'), 'target', waited)
         again = dict(step, snapshot_id=waited['snapshot_id'], text='Check name')
         self.assertEqual(self.leases.call('read', 'desktop_show', again, guide=guide), {'shown': True})
+
+    def test_a_stop_holds_back_what_is_still_connecting(self):
+        sent = []
+
+        class Connection:
+            def send(self, data):
+                self.request = json.loads(data)
+                sent.append(self.request["method"])
+
+            def recv(self, size):
+                return json.dumps({"id": self.request["id"], "result": {}}).encode() + b"\n"
+
+            def close(self):
+                pass
+
+        def connect(address, deadline):
+            if not sent:
+                sent.append("connecting")
+                self.leases.release("run", "user_spoke")
+            return Connection()
+        self.config = SimpleNamespace(socket_path="in-memory")
+        self.leases.enter("run")
+        with patch.object(computer_use, "private_ipc_endpoint", return_value=True), patch.object(computer_use, "connect_ipc_until", connect):
+            result = self.leases.call("run", "desktop_watch", {}, timeout=5)
+            until(self, lambda: "desktop_cancel" in sent)
+        self.assertEqual(result.get("error", {}).get("code"), "stopped")
+        self.assertEqual(sent, ["connecting", "desktop_cancel"])
 
     def test_busy_desktop_never_cancels_other_session(self):
         calls, _ = fake_bridge(self, refuse={'desktop_status': 'desktop_busy'})

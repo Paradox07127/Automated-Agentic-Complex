@@ -438,6 +438,25 @@ class WorkTest(unittest.TestCase):
         self.assertIn("两步", c.talk.asked[2])
         self.assertEqual([a["stage"] for _, a in c.trace if a["stage"] in ("receipt", "reconnected")], ["receipt", "reconnected", "receipt"])
 
+    def test_a_connection_lost_before_she_answers_still_tells_her_what_her_steps_did(self):
+        c = self.c
+        c.say("发出去", '["click",10,10,"发送"]\n', ProviderError("connection_lost"), DONE)
+        c.over()
+        self.assertEqual(len(c.desktop.inputs), 1)
+        self.assertIn("All those steps were carried out.", c.talk.asked[2])
+        self.assertNotIn("Nothing of your last reply", c.talk.asked[2])
+
+    def test_her_first_input_is_held_back_when_another_window_came_to_the_front_after_her_picture(self):
+        def late(text, cancelled):
+            c.frame("chat", window=9, pid=90)
+            yield '["type","会议记录"]\n'
+        c = self.c
+        c.say("写进这个编辑器", late, DONE)
+        until(lambda: len(c.talk.asked) >= 2 or c.desktop.inputs)
+        self.assertEqual(c.desktop.inputs, [])
+        self.assertIn("Not carried out: type, as another window came to the front", c.talk.asked[1])
+        self.assertEqual(c.talk.pictures[1], "chat")
+
     def test_connections_that_each_fail_before_a_whole_reply_are_not_opened_for_ever(self):
         c = self.c
 
@@ -507,7 +526,7 @@ class VoiceTest(unittest.TestCase):
         c.frame(window=8, pid=80)
         c.input("draft_ready", draft_id="d")
         c.input("text", draft_id="d", text="点确定")
-        c.over()
+        c.over(window=8, pid=80)
         self.assertEqual([step["x"] for step in c.desktop.inputs], [60])
         self.assertIn("nothing of that reply was carried out", c.talk.asked[1])
 

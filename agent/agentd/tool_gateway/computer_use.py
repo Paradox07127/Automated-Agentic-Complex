@@ -13,6 +13,7 @@ import secrets
 import socket
 import struct
 import sys
+import threading
 import time
 import zlib
 
@@ -259,6 +260,12 @@ class ComputerControlClient:
         self.snapshots = OrderedDict()
         self.trees = {}  # (pid, window_id): its whole tree at the last read, its masks tagged
         self.last_read = None
+        self._sending, self._stopped = threading.Lock(), False
+
+    def stop(self):
+        """From now on only a cancel or a release goes to the shell; a request on its way out is out when this returns."""
+        with self._sending:
+            self._stopped = True
 
     def snapshot(self, snapshot_id):
         snapshot = self.snapshots.get(snapshot_id)
@@ -368,7 +375,10 @@ class ComputerControlClient:
                 raise ComputerUseError("invalid_arguments", "Desktop request exceeds the bounded request limit")
             deadline = time.monotonic() + timeout
             with closing(connect_ipc_until(socket_path, deadline)) as connection:
-                connection.send(payload)
+                with self._sending:
+                    if self._stopped and method not in ("desktop_cancel", "desktop_release"):
+                        raise ComputerUseError("stopped", "The task was stopped before this went out", False)
+                    connection.send(payload)
                 data = bytearray()
                 while True:
                     chunk = connection.recv(min(65536, MAX_REPLY + 1 - len(data)))
