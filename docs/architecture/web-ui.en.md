@@ -272,7 +272,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: the game-style watch menu: her status, the first approval, pending counts, big keys to the main pages, action and page keys, the clock strip and the banner.
 - Entry: `main.html#/home`; `order` 5, hotkey `⌘0`.
-- Data: the first approval and the pending counts come from `data/overview` (`/agent/snapshot`), and `features/approval/useOverviewActions` decides the approval; the app in front, what she does and her mood come from `/diag/state` (`data/diag`), read once a minute; bridge `desktop.onState`, `capabilities.avatar`; `data/diag`, `data/memory`, `data/releaseMail`, `data/roster`, `data/runtimeSnapshot`, `data/settings`.
+- Data: the first approval and the pending counts come from `data/overview` (`/agent/snapshot`), and `features/approval/useOverviewActions` decides the approval; the app in front and her mood come from `/diag/state` (`data/diag`), and what she does from `/desktop/presence` (`features/character/useDoing`, the data and words of the status column, which the character page uses too), each read every 5 seconds; bridge `desktop.onState`, `capabilities.avatar`; `data/diag`, `data/memory`, `data/releaseMail`, `data/roster`, `data/runtimeSnapshot`, `data/settings`.
 - Tests: unit `home`, `home-list`, `home-onboarding-fixes`, `fx-idle`; e2e `home`, `today`, `inbox`; `e2e:smoke`.
 
 ### `pages/inbox/` (Mailbox)

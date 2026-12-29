@@ -34,7 +34,7 @@
   {"method": "GET", "path": "/diag/mood", "surfaces": ["main"], "response": "diag-mood.json"},
   {"method": "GET", "path": "/diag/stream", "surfaces": []},
   {"method": "GET", "path": "/blacklist", "surfaces": ["main"], "response": "blacklist.json"},
-  {"method": "GET", "path": "/desktop/presence", "surfaces": [], "response": "desktop-presence.json"},
+  {"method": "GET", "path": "/desktop/presence", "surfaces": ["main"], "response": "desktop-presence.json"},
   {"method": "POST", "path": "/desktop/sessions/seen", "surfaces": ["main", "stack"], "plugin": "coding_sessions"},
   {"method": "GET", "path": "/desktop/inbox", "surfaces": ["main", "stack"], "response": "desktop-inbox.json"},
   {"method": "POST", "path": "/desktop/inbox/unread", "surfaces": ["stack"], "response": "desktop-inbox.json"},

@@ -8,9 +8,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character.mood_bubble import MoodBubble  # noqa: E402
 
 
-def presence(state="idle", run_id=None, mood="normal", waiting=0, reminders=(), activity="relax"):
-    return {"role": {"state": state, "run_id": run_id, "body": {"activity": activity, "mood": mood}}, "pending": {
-        "waiting": waiting, "reminders": [{"id": name, "state": at} for name, at in reminders]}}
+def presence(state="idle", run_id=None, mood="normal", waiting=0, reminders=(), chosen="relax"):
+    return {"role": {"state": state, "run_id": run_id, "body": {"mood": mood}}, "pending": {
+        "waiting": waiting, "reminders": [{"id": name, "state": at} for name, at in reminders]}}, chosen
 
 
 class MoodBubbleTests(unittest.TestCase):
@@ -20,7 +20,7 @@ class MoodBubbleTests(unittest.TestCase):
 
     def faces(self, *values):
         for value in values:
-            self.bubble.presence(value)
+            self.bubble.presence(*value)
         shown, self.shown[:] = list(self.shown), []
         return shown
 
@@ -58,8 +58,8 @@ class MoodBubbleTests(unittest.TestCase):
     def test_a_yawn_or_a_fidget_does_not_show_her_mood_again(self):
         self.faces(presence(), presence(mood="low"))
         for activity, mood in (("fidget", "normal"), ("yawn", "sleepy"), ("react", "sad")):
-            self.assertEqual(self.faces(presence(activity=activity, mood=mood), presence(mood="low")), [], activity)
-        self.assertEqual(self.faces(presence(activity="react", mood="happy"), presence(mood="pleased")), [("proud", False)])
+            self.assertEqual(self.faces(presence(chosen=activity, mood=mood), presence(mood="low")), [], activity)
+        self.assertEqual(self.faces(presence(chosen="react", mood="happy"), presence(mood="pleased")), [("proud", False)])
 
     def test_a_mood_that_a_touch_brings_does_not_take_the_place_of_her_first_face(self):
         now = [0.0]
@@ -84,9 +84,9 @@ class MoodBubbleTests(unittest.TestCase):
             shown.append((data["face"], data["held"]))
         bubble = MoodBubble(publish, lambda: True, lambda: 0.0)
         for state in ("idle", "thinking"):
-            bubble.presence(presence(state, "r1"))
+            bubble.presence(*presence(state, "r1"))
         saying[0].join(5)
-        bubble.presence(presence("done", "r1"))
+        bubble.presence(*presence("done", "r1"))
         self.assertNotEqual(shown[-1], ("think", True))
 
     def test_hidden_or_dancing_she_shows_nothing(self):
@@ -99,9 +99,9 @@ class MoodBubbleTests(unittest.TestCase):
     def test_at_the_card_table_only_the_game_and_her_answers_give_her_a_face(self):
         shown = []
         bubble = MoodBubble(lambda event, data: shown.append(data["face"]), lambda: True, at_table=lambda: True)
-        bubble.presence(presence())
+        bubble.presence(*presence())
         for state in ("thinking", "running_tool", "done"):
-            bubble.presence(presence(state, "r1"))
+            bubble.presence(*presence(state, "r1"))
         self.assertEqual(shown, [])
         bubble.played("smug")
         bubble.said("greet", None)

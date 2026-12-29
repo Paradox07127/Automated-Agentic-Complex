@@ -47,11 +47,11 @@ class MoodBubble:
     def played(self, tag):
         self.show(TABLE.get(tag))
 
-    def presence(self, value):
-        """value: desktop_presence.snapshot's, each time it changed."""
+    def presence(self, value, chosen):
+        """value: desktop_presence.snapshot's, each time it changed; chosen: Registry.activity."""
         role = value["role"]
         state, mood, waiting = role["state"], role["body"]["mood"], value["pending"]["waiting"]
-        if self._seen is not None and role["body"]["activity"] in SHOTS:
+        if self._seen is not None and chosen in SHOTS:
             mood = self._seen[1]
         due = {row["id"] for row in value["pending"]["reminders"] if row["state"] == "due"}
         before, self._seen = self._seen, (state, mood, waiting, due)

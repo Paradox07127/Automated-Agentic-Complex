@@ -26,8 +26,8 @@ const PATHS: Record<string, string> = {
   '/agent/runs/:run_id/items': `/agent/runs/${WIRE_TASK_RUNS[0]!.run_id}/items`,
   '/character/models': '/character/models?kernel=codex',
 };
-/** Not in the fake: no page reads them over agentd. The shell pushes /desktop/presence and lists /characters. */
-const UNSERVED = ['/desktop/presence', '/characters', '/characters/:character_id/preview'];
+/** Not in the fake: no page reads them over agentd. The shell lists /characters. */
+const UNSERVED = ['/characters', '/characters/:character_id/preview'];
 
 afterEach(() => vi.unstubAllGlobals());
 

@@ -4,7 +4,7 @@ import { isoToMs, isoWithOffset } from '../domain/units';
 import type { WireDiagState } from '../domain/wire';
 import { C1, C2, C3, CHARACTER, S_5E10, S_9A41, S_D0C2 } from './fixtures/ids';
 import { C1_TURNS } from './fixtures/chatDemo';
-import type { CapabilitiesResponse, DiagMoodResponse, TraceTurnResponse } from '../bridge/agentd-routes.generated';
+import type { CapabilitiesResponse, DesktopPresenceResponse, DiagMoodResponse, TraceTurnResponse } from '../bridge/agentd-routes.generated';
 import { DEFAULT_PLUGINS } from '../shell/plugins';
 import {
   at,
@@ -300,7 +300,16 @@ const MOOD: DiagMoodResponse = {
 
 const OFFLINE = { status: 0, body: null, error: { code: 'offline' } };
 
+const PRESENCE: DesktopPresenceResponse = {
+  sampled_at: NOW / 1000,
+  role: { state: 'idle', tool: null, run_id: null, since: null, background: [], failed: [], body: { activity: 'sit', mood: 'normal', mood_why: null } },
+  agents: [], tasks: [], sessions: [],
+  pending: { questions: [], approvals: [], questions_more: 0, approvals_more: 0, reminders: [], waiting: 0 },
+  agent: { state: 'idle', since: null }, focus: null, voice: { muted: false },
+};
+
 export const routes: MockRoute[] = [
+  { method: 'GET', path: '/desktop/presence', handler: () => (hashQuery().get('state') === 'error' ? OFFLINE : ok(PRESENCE)) },
   {
     method: 'GET',
     path: '/diag/state',

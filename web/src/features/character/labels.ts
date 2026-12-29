@@ -1,23 +1,6 @@
 import { failureLine, parseFailure, shellReason } from '../../domain/errorText';
-import type { WireDiagState } from '../../domain/wire';
 import i18next from '../../i18n';
 import { labelTable } from '../labelTable';
-
-/** What she does in words: a behavior's type, `window_top` for a seat on a window, or her activity (motion/chooser.py). */
-const DOING: Record<string, string> = labelTable(
-  ['sit', 'observe', 'idle', 'short_walk', 'window_top', 'relax', 'think', 'wait', 'sleep', 'fly', 'guard', 'fidget', 'react', 'yawn'] as const,
-  (id) => i18next.t(`features:character.doing.${id}`),
-);
-
-const doingWord = (key: string | null): string | null => (key == null ? null : (DOING[key] ?? null));
-
-/** What her body does now, in words; null where there is no word for it, as for a dance or motion the user plays. */
-export function bodyDoing({ behavior, body }: WireDiagState): string | null {
-  if (behavior.body_state?.holder === 'user') return null;
-  const run = behavior.running[0];
-  const onWindow = run?.type === 'sit' && (run.target as { kind: string } | null)?.kind === 'window';
-  return doingWord(onWindow ? 'window_top' : run?.type ?? body.activity);
-}
 
 export const hostReason = (reason: string | undefined): string => failureLine(parseFailure(reason), 'renderer');
 

@@ -14,7 +14,7 @@ import { gameClips } from '../../design/gameClips.generated';
 import { localMidnight, sortPending, unhidden, versionOf, type WireDiagState } from '../../domain';
 import { DAY, isoToMs } from '../../domain/units';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { bodyDoing } from '../../features/character/labels';
+import { useDoing } from '../../features/character/useDoing';
 import { moodWord, type MoodKey } from '../../surfaces/desktop/tags/MoodMark';
 import { noticeText, openHelp } from '../../features/help';
 import i18next, { language } from '../../i18n';
@@ -102,8 +102,8 @@ function reminderTime(due: number, now: number): string {
 const nextReminder = (rs: OverviewSnapshot['reminders'], now: number): OverviewSnapshot['reminders'][number] | null =>
   rs.filter((r) => r.at > now).sort((a, b) => a.at - b.at)[0] ?? null;
 
-/** The foreground app she reads, what her body does, and her mood. */
-const doingOf = (s: WireDiagState) => ({ app: s.context?.window?.app ?? null, acting: bodyDoing(s), mood: s.body.mood });
+/** The foreground app she reads, and her mood. */
+const nowOf = (s: WireDiagState) => ({ app: s.context?.window?.app ?? null, mood: s.body.mood });
 
 export function HomePage() {
   const { t } = useTranslation(['home', 'common', 'character', 'surfaces']);
@@ -132,7 +132,8 @@ export function HomePage() {
   const snapshotOn = pendingOn || remindersOn;
   const { q, data: snap } = useOverview(snapshotOn);
   // The shell reads it again when quiet, 开会 or the pause changes.
-  const nowQ = useDiagState({ refetchInterval: 5_000, select: doingOf });
+  const nowQ = useDiagState({ refetchInterval: 5_000, select: nowOf });
+  const herDoing = useDoing();
   const now = useNow();
   const act = useOverviewActions(() => void q.refetch());
   const [quitting, setQuitting] = useState(false);
@@ -279,8 +280,8 @@ export function HomePage() {
   }, [lookForUpdates, sync, syncNotices]);
   // agentd keeps her body's state while the shell hides her.
   const hidden = canRender && shell?.visibility.hidden === true;
-  const { app, acting: body, mood } = nowQ.data ?? {};
-  const acting = !canRender ? null : hidden ? t('status.process.hidden') : body;
+  const { app, mood } = nowQ.data ?? {};
+  const acting = !canRender ? null : hidden ? t('status.process.hidden') : herDoing;
   const doing = [app ? t('page.currentApp', { app: unhidden(app) }) : null, acting].filter(Boolean).join(' │ ');
   const herNow = [acting, mood ? (mood === 'pleased' ? t('page.moodPleased') : t('page.mood', { mood: moodWord(mood as MoodKey) })) : null].filter((x) => x != null);
   const card = useMemo(

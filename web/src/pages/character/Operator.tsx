@@ -9,7 +9,6 @@ import { bridgeFailure, type Failure } from '../../domain/errorText';
 import type { CharacterProfile } from '../../domain';
 import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate } from '../../shell/nav';
-import { useDiagState } from '../../data/diag';
 import { Skel } from '../../ui';
 import { KitGlyph, type GameTab } from '../../ui/game';
 import { useCharEntrance, useDrawer, useSwitchFade } from './charMotion';
@@ -17,7 +16,8 @@ import { Commit } from './Commit';
 import type { ConfirmSpec, Toast } from '../../shell/feedback';
 import { settled } from '../../shell/toast';
 import { CharKeys, HeadStrip, packBusy } from './HeadStrip';
-import { bodyDoing, motionImportReason } from '../../features/character/labels';
+import { motionImportReason } from '../../features/character/labels';
+import { useDoing } from '../../features/character/useDoing';
 import { ExpressionList } from './ExpressionList';
 import { GenerateTry } from './GenerateTry';
 import { LookPane, useModTable, type LookTab } from './LookPane';
@@ -201,7 +201,7 @@ export function Operator(p: OperatorProps) {
   const overview = at === 'overview';
   const mode: StageMode = overview ? 'overview' : 'detail';
   const isBare = canRender && bare && pane === 'overview';
-  const { data: doing } = useDiagState({ enabled: overview && canRender && !p.offline, refetchInterval: 5_000, select: bodyDoing });
+  const doing = useDoing(overview && canRender && !p.offline);
   const plate = pane === 'persona' || pane === 'voice';
   // The binding key is the 声线 pane's: its import and save read it again.
   const voice = useQuery({ queryKey: ['character', 'voice', p.current, 'binding'], queryFn: () => readVoiceBinding(p.current), enabled: (overview || plate) && p.current !== '' }).data ?? null;
@@ -459,7 +459,7 @@ export function Operator(p: OperatorProps) {
             onManage: () => go({ pane: 'manage' }),
             busy: packBusy(who, t),
           }}
-          activity={canRender && overview ? (doing ?? null) : null}
+          activity={canRender && overview ? doing : null}
           offline={p.offline}
           backoff={p.backoff}
           hidden={hidden}

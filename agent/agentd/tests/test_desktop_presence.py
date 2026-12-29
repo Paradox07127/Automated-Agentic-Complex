@@ -93,6 +93,16 @@ class DesktopPresenceTests(unittest.TestCase):
                 spatial.doing = lambda doing=doing: doing
                 self.assertEqual(activity(), shown)
 
+    def test_a_passing_reaction_does_not_show_her_mood_over_her_head_again(self):
+        faces = lambda: [item['data']['face'] for item in self.server.feed.since(0) if item['event'] == 'mood']  # noqa: E731
+        for chosen, mood in (('relax', 'low'), ('react', 'happy'), ('relax', 'low')):
+            self.server.registry.set_activity(chosen, mood, mood)
+            self.server.presence_feed.check()
+        self.assertEqual(faces(), [])
+        self.server.registry.set_activity('relax', 'normal', 'normal')
+        self.server.presence_feed.check()
+        self.assertEqual(len(faces()), 1, 'a real change still shows')
+
     def test_every_tool_of_hers_has_a_kind_the_desktop_knows(self):
         role = SCHEMA['properties']['role']['properties']
         known = set(role['tool']['enum'])

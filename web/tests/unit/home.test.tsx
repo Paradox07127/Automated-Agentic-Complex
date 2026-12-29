@@ -3,7 +3,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge, type DesktopState } from '../../src/bridge';
-import type { DiagStateResponse } from '../../src/bridge/agentd-routes.generated';
+import type { DesktopPresenceResponse, DiagStateResponse } from '../../src/bridge/agentd-routes.generated';
 import { createQueryClient } from '../../src/data/queryClient';
 import i18n from '../../src/i18n';
 import { APPROVALS, pick, QUESTIONS } from '../../src/mock/fixtures';
@@ -198,24 +198,27 @@ it('names the app in front and what she does within seconds of a change, and say
   let push = (_: typeof snap) => {};
   vi.spyOn(app, 'onRuntime').mockImplementation((cb) => ((push = cb), cb(snap), () => {}));
   const real = agentd.request;
-  let front = 'Figma', holder: 'seat' | 'user' = 'seat';
+  let front = 'Figma', role: Partial<DesktopPresenceResponse['role']> = { body: { activity: 'accompany', mood: null, mood_why: null } };
   vi.spyOn(agentd, 'request').mockImplementation(async (method, path, body) => {
     const res = await real(method, path, body);
+    if (path === '/desktop/presence') return { ...res, body: { ...(res.body as DesktopPresenceResponse), role: { ...(res.body as DesktopPresenceResponse).role, ...role } } };
     if (path !== '/diag/state') return res;
     const state = res.body as DiagStateResponse;
-    return { ...res, body: { ...state, context: { ...state.context, window: { ...state.context.window!, app: front } },
-      behavior: { ...state.behavior, running: [], body_state: { ...state.behavior.body_state!, holder } }, body: { ...state.body, activity: 'sit' } } };
+    return { ...res, body: { ...state, context: { ...state.context, window: { ...state.context.window!, app: front } }, body: { ...state.body, activity: 'think' } } };
   });
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
   mount();
   await act(() => vi.advanceTimersByTimeAsync(100));
   const card = () => document.querySelector('[data-stub="CharCard"]')!.textContent;
-  expect(card()).toContain('Figma│坐着待机');
+  expect(card()).toContain('Figma│陪你忙');
   front = 'Blender';
-  holder = 'user';  // a dance the user plays
+  role = { state: 'running_tool', tool: 'web' };
+  await act(() => vi.advanceTimersByTimeAsync(5_000));
+  expect(card()).toContain('Blender│上网查资料中');
+  role = { state: 'idle', body: { activity: null, mood: null, mood_why: null } };
   await act(() => vi.advanceTimersByTimeAsync(5_000));
   expect(card()).toContain('Blender');
-  expect(card()).not.toContain('坐着待机');
+  expect(card()).not.toMatch(/Blender│|空闲/);
   act(() => push({ ...snap, agentd_connection: 'offline' }));
   expect(screen.getByRole('group', { name: '组件状态' }).textContent).toContain(i18n.t('home:status.conn.lost'));
   vi.useRealTimers();

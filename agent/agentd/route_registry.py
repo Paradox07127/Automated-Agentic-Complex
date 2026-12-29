@@ -140,7 +140,7 @@ REGISTRY = (
     Route("GET", "/diag/mood", UI, ("main",), plugins=(), action="_diag_mood", response="diag-mood.json"),
     Route("GET", "/diag/stream", UI, (), plugins=(), action="_diag_stream"),
     Route("GET", "/blacklist", UI, ("main",), plugins=(), action="_blacklist_get", response="blacklist.json"),
-    Route("GET", "/desktop/presence", UI, (), plugins=(), action="_desktop_presence",
+    Route("GET", "/desktop/presence", UI, ("main",), plugins=(), action="_desktop_presence",
           response="desktop-presence.json"),
     Route("POST", "/desktop/sessions/seen", UI, ("main", "stack"), plugins=("coding_sessions",),
           action="_desktop_session_seen", request="desktop-sessions-seen-request.json"),

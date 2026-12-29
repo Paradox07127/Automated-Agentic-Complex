@@ -219,7 +219,7 @@ class PresenceFeed:
         # A reader needs only the newest: the replay keeps no older titles or thoughts, which a deletion may have taken.
         server.feed.redact(lambda item: {**item, 'data': {'seq': item['seq']}} if item.get('event') == 'presence' else item)
         item = server.feed.publish('presence', value)
-        server.mood_bubble.presence(value)
+        server.mood_bubble.presence(value, server.registry.activity)
         return item
 
     def run(self, stopped):
