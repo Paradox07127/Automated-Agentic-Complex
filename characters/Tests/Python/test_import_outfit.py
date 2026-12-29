@@ -14,7 +14,7 @@ import numpy as np
 
 CHARACTERS = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(CHARACTERS)]
-from agentic_complex_build import eff_mod, efmi_geometry, efmi_mod, import_outfit, material_look, mod_settings, outfit_cloth, outfit_compose, texture_mips
+from agentic_complex_build import eff_mod, efmi_geometry, efmi_mod, import_outfit, material_look, mesh_codec, mod_settings, outfit_cloth, outfit_compose, texture_mips
 
 # Component 0 drawing its list CommandList_Draw0.
 COMPONENT = '''
@@ -111,10 +111,32 @@ class ImportOutfitTests(unittest.TestCase):
                 (root/(mesh+'.ini')).write_text(ini, encoding='utf-8')
             mod = efmi_mod.load_mod(root)
             rows, _, _, meshes = import_outfit.match_components(mod, source, palette, read_blob, {})
-            bones = import_outfit.bone_sources(mod.components, meshes, {})
+            bones = import_outfit.bone_sources(mod.components, meshes, rows, {})
             results = import_outfit.geometries(mod, rows, mod.components, source, palette, read_blob, {1, 4}, bones)
         self.assertEqual({r.replacement.mesh: (r.replacement.groups[0].indices, r.replacement.extra_bones) for r in results.values()},
                          {'Body': (blobs['Hat'], []), 'Hat': (blobs['Body'], [])})
+
+    def test_a_part_hangs_on_the_bones_of_a_component_that_a_switch_leaves_as_it_is(self):
+        blobs = {'Body': struct.pack('<3H', 0, 1, 2), 'Coat': struct.pack('<3H', 2, 1, 0), 'positions': bytes(36)}
+        source = dict(draws=[dict(mesh=mesh, pass_name='ForwardLit', index_component_bytes=2, index_count=3, indices=dict(file=mesh),
+                                  attributes=[dict(source_channel=0, file='positions', stride=12, format='R32G32B32_SFLOAT'), dict(source_channel=13, stride=16, format='R32G32B32A32_UINT')])
+                             for mesh in ('Body', 'Coat')])
+        palette = dict(meshes=[dict(mesh='Body', bones=[dict(source_transform_id=10)]), dict(mesh='Coat', bones=[dict(source_transform_id=11)])])
+        ini = '[Pool_MergedSkeleton]\n'
+        for cid, (mesh, run) in enumerate([('Body', 'if $bare == 1\nrun = CommandListDraw\nendif'), ('Coat', 'run = CommandListDraw')]):
+            ini += (f'[TextureOverride_Component{cid}]\nhash = {efmi_geometry.crc32c(blobs[mesh]):08x}\n$\\EFMIv1\\component_id = {cid}\n{run}\n[CommandListBones{cid}]\n'
+                    f'$pool_mergedskeleton_component_vertexgroupoffsets[{cid}] = {cid}\n$pool_mergedskeleton_component_vertexgroupcounts[{cid}] = 1\n')
+        ini += ('[Constants]\nglobal $bare = 0\n[CommandListDraw]\nif $\\EFMIv1\\component_id == 1\nib = ResourceIB\nvb0 = ResourceVB\nvb2 = ResourceSkin\ndrawindexed = 3, 0, 0\nendif\n'
+                '[ResourceIB]\nformat = R16_UINT\nfilename = coat.ib\n[ResourceVB]\nstride = 12\nfilename = coat.vb\n[ResourceSkin]\nstride = 16\nfilename = coat.sk\n')
+        # The coat's vertices are the body bone's, 0.
+        files = {'mod.ini': ini.encode(), 'coat.ib': blobs['Coat'], 'coat.vb': struct.pack('<9f', *range(9)), 'coat.sk': struct.pack('<4H4H', 65535, 0, 0, 0, 0, 0, 0, 0)*3}
+        with tempfile.TemporaryDirectory() as folder:
+            for name, data in files.items():(Path(folder)/name).write_bytes(data)
+            mod = efmi_mod.load_mod(folder); read_blob = lambda r: blobs[r['file']]
+            rows, _, hidden, meshes = import_outfit.match_components(mod, source, palette, read_blob, mod.defaults)
+            bones = import_outfit.bone_sources(mod.components, meshes, rows, {})
+            coat = import_outfit.geometries(mod, rows, mod.components, source, palette, read_blob, {10, 11}, bones)[1].replacement
+        self.assertEqual((hidden, meshes, [b['source_transform_id'] for b in coat.extra_bones]), (set(), {1: 'Coat'}, [10]))
 
     def test_a_bone_the_mod_s_compute_shader_makes_follows_the_bones_of_the_body_under_its_vertices(self):
         def vertices(*rows):return b''.join(struct.pack('<4H4H', *w, *ids) for w, ids in rows)
@@ -141,7 +163,7 @@ class ImportOutfitTests(unittest.TestCase):
             for name, data in {'mod.ini': ini.encode(), **files}.items():(Path(folder)/name).write_bytes(data)
             mod = efmi_mod.load_mod(folder); mod.worn = efmi_geometry.own_meshes(mod, mod.components)
             rows, _, _, meshes = import_outfit.match_components(mod, source, palette, lambda r: blobs[r['file']], {})
-            bones = import_outfit.bone_sources(mod.components, meshes, {})
+            bones = import_outfit.bone_sources(mod.components, meshes, rows, {})
             def held(mod):
                 skirt = import_outfit.geometries(mod, rows, mod.components, source, palette, lambda r: blobs[r['file']], {10, 11, 12, 20, 21}, bones)[1].replacement
                 names = [12, *(b['source_transform_id'] for b in skirt.extra_bones)]
@@ -418,6 +440,22 @@ class ImportOutfitTests(unittest.TestCase):
                 result = efmi_geometry.component_geometry(mod, component, 'Body', source, dict(meshes=[dict(mesh='Body', bones=[])]), lambda r: blobs[r['file']], set(), {})
                 self.assertEqual(result and (result.group_textures, result.replacement.channels[4]), ([{'rabbitfx:glow:1': 'glow.dds'}], blobs['uvs']) if glow else None)
 
+    def test_an_effect_on_both_sides_of_a_shell_leaves_each_its_normals(self):
+        def words(z):return mesh_codec.encode_tbn(np.outer([0., 0., z], np.ones(3)), np.outer([1., 0., 0.], np.ones(3)), np.ones(3))
+        blobs = {'indices': struct.pack('<6H', 0, 1, 2, 3, 5, 4), 'positions': struct.pack('<9f', 0, 0, 0, 1, 0, 0, 0, 1, 0)*2, 'uvs': struct.pack('<6f', 0, 0, 1, 0, 0, 1)*2,
+                 'words': np.concatenate([words(1), words(-1)]).tobytes()}
+        self.assertNotEqual(blobs['words'][:12], blobs['words'][12:])
+        source = dict(draws=[dict(mesh='Body', material='M', pass_name='CharacterOutline', index_component_bytes=2, index_count=6, vertex_count=6, indices=dict(file='indices'), resources=[], attributes=[
+            dict(source_channel=c, file=f, stride=s, format=fmt) for c, f, s, fmt in ((0, 'positions', 12, 'R32G32B32_SFLOAT'), (1, 'words', 4, 'R32_SFLOAT'), (4, 'uvs', 8, 'R32G32_SFLOAT'))])])
+        ini = (f'[TextureOverrideBody]\nhash = {efmi_geometry.crc32c(blobs["indices"]):08x}\nhandling = skip\nib = ResourceIB\nvb0 = ResourceVB\nvb1 = ResourceUV\n'
+               'Resource\\RabbitFX\\GlowMap = ref ResourceGlow\nrun = CommandList\\RabbitFX\\Run\ndrawindexed = 6, 0, 0\n[ResourceIB]\nformat = R16_UINT\nfilename = body.ib\n'
+               '[ResourceVB]\nstride = 12\nfilename = body.vb\n[ResourceUV]\nstride = 8\nfilename = body.uv\n[ResourceGlow]\nfilename = glow.dds\n')
+        with tempfile.TemporaryDirectory() as folder:
+            for name, data in (('mod.ini', ini.encode()), ('body.ib', blobs['indices']), ('body.vb', blobs['positions']), ('body.uv', blobs['uvs']), ('glow.dds', b'')):(Path(folder)/name).write_bytes(data)
+            mod = efmi_mod.load_mod(folder); [component] = mod.components.values()
+            result = efmi_geometry.component_geometry(mod, component, 'Body', source, dict(meshes=[dict(mesh='Body', bones=[])]), lambda r: blobs[r['file']], set(), {})
+        self.assertEqual(result.replacement.channels[1], blobs['words'])
+
 
 FEATURES = {'Plain': [], 'Coat': ['_ANISOTROPY_SPECULAR_ON'], 'Veil': ['_ALPHABLEND_ON', '_CLEARCOAT'], 'Gem': ['_EMISSION'], 'Glass': ['_ALPHABLEND_ON']}
 GAME = dict(shaders=dict(Cloth=dict(srgb=[], defaults={'_Cull': [2.], '_SrcBlend': [1.], '_DstBlend': [0.], '_AlphaSrcBlend': [1.], '_AlphaDstBlend': [0.],
@@ -600,6 +638,20 @@ class ModSettingsTests(unittest.TestCase):
         plan = self.plan(self.mod(ini, {'a.dds': b'', 'b.dds': b''}))
         self.assertEqual(plan.partial, {(0, 'ps-t0'): [('c', 1, 'b.dds', 'a.dds', [(3, 3)]), ('c', 2, 'a.dds', 'b.dds', [(0, 3)]), ('c', 2, 'b.dds', 'a.dds', [(3, 3)])]})
         self.assertEqual((plan.used(), plan.warnings), (['c'], []))
+
+    def test_parts_of_one_texture_that_a_value_gives_different_ones_are_drawn_apart(self):
+        ini = '[Constants]\nglobal persist $c = 0\n\n[KeyC]\nkey = c\ntype = cycle\n$c = 0,1\n'+COMPONENT+'\n[CommandList_Draw0]\n'
+        for k, (before, after) in enumerate(('AB', 'AC', 'BB', 'CC')):
+            ini += f'if $c == 1\n    ps-t0 = Resource{after}\nelse\n    ps-t0 = Resource{before}\nendif\ndrawindexed = 3, {3*k}, 0\n'
+        plan = self.plan(self.mod(ini+''.join(f'\n[Resource{n}]\nfilename = {n}.dds\n' for n in 'ABC'), {n+'.dds': b'' for n in 'ABC'}))
+        self.assertEqual(plan.partial, {(0, 'ps-t0'): [('c', 1, 'A.dds', 'B.dds', [(0, 3)]), ('c', 1, 'A.dds', 'C.dds', [(3, 3)])]})
+        self.assertNotEqual(plan.split[0, (0, 3)], plan.split[0, (3, 3)])
+
+    def test_a_switch_that_also_sets_an_effect_by_the_time_keeps_its_parts(self):
+        ini = ('[Constants]\nglobal persist $lit = 0\n\n[KeyLit]\nkey = g\nrun = CommandListLit\n\n[CommandListLit]\n$lit = 1 - $lit\n$\\RabbitFX\\Brightness = 3 + time % 2\n'+COMPONENT+
+               '\n[CommandList_Draw0]\ndrawindexed = 3, 0, 0\nif $lit == 1\n    drawindexed = 3, 3, 0\nendif\n')
+        plan = self.plan(self.mod(ini))
+        self.assertEqual({k: e[0] for k, e in plan.extras.items()}, {(0, (3, 3)): {'lit': [1]}})
 
     def test_a_variable_computed_from_two_switches_draws_under_both_of_their_values(self):
         ini = ('[Constants]\nglobal persist $a = 0\nglobal persist $b = 0\nglobal $both = 0\nglobal $differ = 0\n'+key('A', '$a')+key('B', '$b')+

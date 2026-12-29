@@ -272,8 +272,9 @@ def read_component(mod, component, mesh, source, read_blob):
 def match(parts, template_words):
     """The template vertex with the same POSITION and UV0 of each mod vertex, or -1; of several, such as the two sides of a
     double-sided shell, the one with the mod's packed normal bits."""
+    if parts.unmodified:return [*range(parts.vertex_count)]
     uvs = parts.elements.get('TEXCOORD0', (None,))[0]
-    if uvs is None or parts.template_uvs is None:return [*range(parts.vertex_count)] if parts.unmodified else [-1]*parts.vertex_count
+    if uvs is None or parts.template_uvs is None:return [-1]*parts.vertex_count
     uvs, p, tu = uvs.tolist(), parts.template_positions.tolist(), parts.template_uvs.tolist()
     table = {}
     for i, key in enumerate(zip(p[0::3], p[1::3], p[2::3])):table.setdefault(key, []).append(i)

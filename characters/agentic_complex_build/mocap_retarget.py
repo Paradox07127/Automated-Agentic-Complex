@@ -297,10 +297,19 @@ class MocapRetarget:
         lowest += [(p['hips'] - p[bone(side, part)])[:, 1] * scale + high for side in 'LR' for part, high in (('Hand', 0.02), ('LowerLeg', 0.05))]
         out[:, 1] = np.maximum(np.max(lowest, axis=0), 0.12)
         level = [((p['hips'] - p[bone(side, 'Foot')]) * scale)[:, [0, 2]] for side in 'LR']
+        between = (p[bone('L', 'Foot')] - p[bone('R', 'Foot')])[:, [0, 2]]
         for f in range(len(out)):
             stands = [k for k in (0, 1) if contacts[f, k]]
-            old = [state.anchor[k] + level[k][f] for k in stands if state.anchor[k] is not None]
-            here = np.mean(old, axis=0) if old else state.at
+            carried = lambda feet: np.mean([state.anchor[k] + level[k][f] for k in feet], axis=0) if feet else state.at
+            kept = [k for k in stands if state.anchor[k] is not None]
+            here = carried([k for k in kept if state.stood[k]])
+            for k in kept:
+                if not state.stood[k]:
+                    # It comes down where the person's does, but no more than twice as far off as that one went in the air:
+                    # a contact that only blinked moves nothing, and a step's first part looks like a slide.
+                    way = here - level[k][f] - state.anchor[k]
+                    state.anchor[k] = state.anchor[k] + way * min(1.0, 2 * scale * np.linalg.norm(between[f] - state.apart[k]) / max(np.linalg.norm(way), 1e-9))
+            here = carried(kept)
             # Steps that lead out of her room move the floor under her back.
             away = np.linalg.norm(here)
             step = np.linalg.norm(here - state.at)
@@ -316,6 +325,9 @@ class MocapRetarget:
                 elif k in stands:
                     state.anchor[k] = free
                 held[f, k] = free if state.anchor[k] is None else state.anchor[k]
+                if k in stands:
+                    state.apart[k] = between[f]
+            state.stood = contacts[f]
             out[f, [0, 2]] = state.at
         return out, held
 
@@ -588,3 +600,5 @@ class LiveRetargetState:
         self.roll = None  # of each of MocapRetarget.twist in the frame before
         self.at = np.zeros(2)  # the hips' x and z
         self.anchor = [None, None]  # where each carrying foot's ankle came down, x and z
+        self.stood = [False, False]  # whether each foot carried her in the frame before
+        self.apart = [None, None]  # from the source's right ankle to its left when each foot last carried it, x and z

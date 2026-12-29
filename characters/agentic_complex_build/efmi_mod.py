@@ -157,7 +157,7 @@ class Segment:
     # `hash:<h>` is the file a texture override puts in place of the original texture of hash h wherever the game binds it.
     textures: dict
     custom_shader: str | None = None
-    # (slot, setting id, value) of the keys that draw the call in a group of its own (mod_settings.Plan.split).
+    # (slot, setting id, value, file) of the keys that draw the call in a group of its own (mod_settings.Plan.split).
     split: tuple = ()
     state: str | None = None
     base: int = 0
@@ -857,7 +857,7 @@ def with_values(base, values):
     out = dict(base)
     for k, v in values.items():
         name = k.lower()
-        for n in [name]+[n for n in out if n.endswith('\\'+name[1:])]:out[n] = float(v)
+        for n in [name]+[n for n in out if n.endswith('\\'+name[1:])]:out[n] = None if v is None else float(v)
     return out
 
 

@@ -231,7 +231,7 @@ class Scene:
                 held = {k for q in primitives for k in (q.get('indices'), *q['attributes'].values(), *(k for t in q.get('targets', []) for k in t.values())) if k is not None}
                 accessors.left -= sum(doc['accessors'][k]['count']*gltf.WIDTHS[doc['accessors'][k]['type']]*8 for k in held)
             shown.add(node['mesh']); primitives = [q for q in primitives if doc['accessors'][q.get('indices', q['attributes']['POSITION'])]['count'] >= 3]
-            new = [primitive(read, doc, i, q, self.world, self.order, turn, self.left_out) for q in primitives]
+            new = [m for q in primitives if len((m := primitive(read, doc, i, q, self.world, self.order, turn, self.left_out)).triangles)]
             self.drawn[i] = range(len(self.meshes), len(self.meshes)+len(new)); self.meshes += new
 
     def bone(self, node):

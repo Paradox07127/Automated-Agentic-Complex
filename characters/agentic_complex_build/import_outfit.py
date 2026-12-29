@@ -183,7 +183,11 @@ def match_components(mod, source, palette, read_blob, values, components=None, s
         switch_only = streams_only and o.component in switched() and has_geometry(mod, component)
         if streams_only and not switch_only:raise ValueError('unsupported_geometry:stream_only:'+o.section)
         if component is not None and component.segments and not real:row['action'] = 'skipped_cpu_posed'; continue
-        if not real and not switch_only and not skips and not reaches:row['action'] = 'ignored'; continue
+        if not real and not switch_only and not skips and not reaches:
+            row['action'] = 'ignored'
+            # Another component's geometry may still hang on its bones.
+            if mesh := choose(candidates, {}):row['mesh'] = mesh
+            continue
         found = mod_positions(mod, component) if real or switch_only else None
         equal = {m: sum(a == b for a, b in zip(found, points(m))) for m in candidates} if found and len(candidates) > 1 else {}
         mesh = choose(candidates, equal)
@@ -271,9 +275,9 @@ def pass_segments(component, passes, plain):
     return dataclasses.replace(component, segments=segments)
 
 
-def bone_sources(components, by_component, lod1):
+def bone_sources(components, by_component, rows, lod1):
     """Component id -> its template mesh, or (lod0 mesh, bone order) for a LOD1 component `lod1` knows."""
-    out = dict(by_component)
+    out = {**{r['component']: r['mesh'] for r in rows if r['action'] == 'ignored' and 'mesh' in r}, **by_component}
     for cid, c in components.items():
         if cid not in out and c.hash in lod1:out[cid] = (lod1[c.hash]['lod0_mesh'], lod1[c.hash]['bones'])
     return out
@@ -1109,7 +1113,7 @@ def import_outfit(package, mod_dir, name=None, progress=None):
     components = evaluate(mod, source, by_component, hints, base, LOD0, programs)
     if any(base[c].pass_dependent for c in by_component):
         rows, drawn, hidden, by_component = match_components(mod, source, palette, read_blob, values, components, switched)
-    bones = bone_sources(components, by_component, config_table(LOD1_FILE, *tables)['characters'].get(package.id, {}))
+    bones = bone_sources(components, by_component, rows, config_table(LOD1_FILE, *tables)['characters'].get(package.id, {}))
     shown = {r['component']: r['mesh'] for r in rows if (r['action'] == 'kept' or r.get('reason') == 'switch_only') and r.get('component') is not None}
     templates = {cid: by_component[cid] for cid in shown}
     plan = switches.plan(LOD0, components, shown, lambda v: evaluate(mod, source, templates, hints, efmi_mod.components(mod, v, cids=shown), v, programs))

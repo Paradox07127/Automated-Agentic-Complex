@@ -548,8 +548,8 @@ class Switches:
             if sid not in plan.used():plan.fixed.append(sid); plan.warn('setting_fixed:'+sid)
         split = {}
         for (cid, slot), found in plan.partial.items():
-            for sid, v, _, _, spans in found:
-                for span in spans:split.setdefault((cid, span), []).append((slot, sid, v))
+            for sid, v, _, f, spans in found:
+                for span in spans:split.setdefault((cid, span), []).append((slot, sid, v, f))
         plan.split = {k: tuple(sorted(x)) for k, x in split.items()}
         return plan
 

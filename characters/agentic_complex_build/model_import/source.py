@@ -100,7 +100,7 @@ class Source:
         if self.holds(name):return name
         folder, own = posixpath.split(posixpath.normpath(name)); up = posixpath.dirname(folder); top = plain(up)+'/' if up else ''
         if self.beside is None:beside = {k[len(top):].split('/')[0] for k in self.files if k.startswith(top)}
-        else:beside = {p.name for p in (self.beside/up).iterdir() if os.path.isfile(p/own)}
+        else:beside = {p.name for p in (self.beside/up).iterdir() if plain(own) in map(plain, next(os.walk(p), ((), (), ()))[2])}
         return next((path for b in sorted(beside) if self.holds(path := posixpath.join(up, b, own))), None)
 
     def named(self, member, *names):

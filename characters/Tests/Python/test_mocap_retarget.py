@@ -279,6 +279,29 @@ class MocapRetargetTests(unittest.TestCase):
             self.assertLess(np.linalg.norm(now - before), 0.04)
         self.assertLess(np.linalg.norm(now - before), 1e-3)
 
+    def test_a_short_step_ends_where_it_lands_and_leaves_her_hips(self):
+        stand = np.load(io.BytesIO(_synthetic_mhr70()))['joints3d'][0].astype(float)
+        rig, foot = self.rt.rig, [13, 15, 16, 17]
+        for slid in (0.0, 0.05):  # before it, while both feet are down
+            for air in (3, 4):
+                with self.subTest(slid=slid, air=air):
+                    state, joints = LiveRetargetState(), stand.copy()
+                    for _ in range(5):
+                        before = self._stands(joints, state=state)[0]
+                    joints[foot, 0] += slid
+                    for _ in range(5):
+                        self._stands(joints, state=state)
+                    for k in range(air):
+                        joints[foot, 0] += 0.12 / air
+                        joints[foot, 1] = stand[foot, 1] + 0.03
+                        self._stands(joints, (0, 0, 1, 1), state)
+                    joints[foot, 1] = stand[foot, 1]
+                    for _ in range(5):
+                        after = self._stands(joints, state=state)[0]
+                    moved = after[:, [0, 2], 3] - before[:, [0, 2], 3]
+                    np.testing.assert_allclose(moved[rig.humanoid['leftFoot']], [(slid + 0.12) * state.scale, 0], atol=1e-3)
+                    np.testing.assert_allclose(moved[rig.hips], 0, atol=1e-3)
+
     def test_the_toes_of_a_foot_raised_on_its_ball_lie_flat(self):
         joints = np.load(io.BytesIO(_synthetic_mhr70()))['joints3d'][0].astype(float)
         for joint, place in mocap_retarget.REST.items():

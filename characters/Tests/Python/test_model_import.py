@@ -181,6 +181,12 @@ class ModelImport(unittest.TestCase):
         self.assertEqual(self.model(edit=lambda doc: doc['extensions']['VRMC_vrm']['meta'].update(authors=['a\ud800'])).info.author, 'a\ufffd')
         for name, may in (('CC_BY', True), ('CC_BY_ND', False), ('CC-BY-ND-4.0', False)):self.assertIs(self.model(True, edit=lambda doc: doc['extensions']['VRM'].update(meta=dict(licenseName=name))).info.may_change, may)
 
+    def test_a_strip_of_no_triangles_leaves_the_rest_of_the_model(self):
+        def nothing(doc):
+            # An accessor without a buffer view holds zeros.
+            doc['accessors'].append(dict(componentType=5125, count=3, type='SCALAR')); rows = doc['meshes'][1]['primitives']; rows.insert(0, dict(rows[0], mode=5, indices=len(doc['accessors'])-1))
+        self.assertEqual([m.name for m in self.model(edit=nothing).meshes], ['face', 'body'])
+
     def test_a_strip_is_the_triangles_it_stands_for(self):
         whole = self.model().meshes[0]
         def strip(doc):
