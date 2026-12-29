@@ -11,7 +11,7 @@ export type MarkShape =
   | 'listening' | 'working' | 'watching'
   | 'thinking' | 'tidying' | 'assigning' | 'command' | 'file' | 'editing' | 'searching'
   | 'web' | 'recall' | 'hand' | 'pointer' | 'gesture' | 'outfit' | 'bookmark' | 'clock' | 'timer' | 'help' | 'settings' | 'addon'
-  | 'job' | 'claude' | 'codex' | 'motion' | 'film' | 'shield' | 'download' | 'idea' | 'brief' | 'memory' | 'screen' | 'repeat'
+  | 'job' | 'claude' | 'codex' | 'motion' | 'film' | 'shield' | 'download' | 'idea' | 'brief' | 'memory' | 'screen' | 'repeat' | 'dailies'
   | 'speaking' | 'cards' | 'tea' | 'book' | 'company' | 'seat' | 'walking';
 
 /** A shape the pages draw too. */
@@ -70,6 +70,7 @@ const SHAPE: Record<Exclude<MarkShape, keyof typeof SPRITE>, ReactNode> = {
   memory: <path d="M3.5 4.5h17v4.5h-17zM5 9v10.5h14V9M9.5 12.8h5" />,
   screen: icon('monitor'),
   repeat: icon('sync'),
+  dailies: <path d="M4 6h16v14.5H4zM4 10.5h16M8.5 3.5V8M15.5 3.5V8M8.6 15.3l2.4 2.4 4.4-4.6" />,
   speaking: icon('sound'),
   cards: <path d="M4 7.6l8.2-2.8 4.4 12.6-8.2 2.8zM14.5 5.2l5.6 1.4-2.6 10.6" />,
   tea: <path d="M4.5 9.5h12v5a4.5 4.5 0 0 1-4.5 4.5H9a4.5 4.5 0 0 1-4.5-4.5zM16.5 11h1.3a2.3 2.3 0 0 1 0 4.6h-1.4M8.3 3.5v2.8M12.7 3.5v2.8" />,

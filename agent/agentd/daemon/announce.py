@@ -22,6 +22,7 @@ from daemon.line import TEXT_HOLD_MAX_MS, TEXT_HOLD_MS
 from observation.privacy import saved_value
 from observation.summary import Summarizer, summary_cutoff
 from observation.user_now import ABSENT
+from play.dailies import FAILED
 from sessions.registry import APPS
 from traces.trace_store import new_trace_id
 from voice.providers.base import ENGINE_INFO
@@ -33,6 +34,9 @@ FAILURES = LoopFailures(LOG)
 ANNOUNCE_TTL = 15.0  # seconds what she wants to say waits in its slot for speech to end; a result waits on
 CARD_TELLS = ("dnd", "meeting", "fullscreen")  # the user is there and sees the card
 TERMINAL = frozenset({"session_failed", "task_interrupted", "reminder_due", "reminder_missed", "timed_failed"})
+# A line of hers in the conversation, by what its history says of it.
+TOLD = {"focus_done": "The focus session ended; its recap was told.", **dict.fromkeys(
+    ("dailies_done", "dailies_failed"), "The run of the game's dailies ended; how it ended was told.")}
 ANSWER_AFTER = 3.0  # seconds she is free before a waiting answer goes on: that the user speaks is reported up to 2 s late
 REPORT_RETRY = 30.0  # seconds
 EXPIRE_EVERY = 60.0  # seconds
@@ -427,11 +431,11 @@ class AnnounceMixin:
             session_id = announcement["session_id"]
             turn = self.turn_of(self.sessions and self.sessions.sessions.get(session_id))
             self.behavior.event(announcement["kind"], turn or (session_id, announcement["ts"]), not unserved(None, announcement["detail"]))
-        if speak and announcement["kind"] == "focus_done":
+        if speak and kind in TOLD:
             with self._switch_lock:
                 if not self._occupied() \
-                        and self.start_line(f"announce-{item['seq']}", "The focus session ended; its recap was told.",
-                                            source="announce", scripted=("focus_done", announcement["headline"])) is not False:
+                        and self.start_line(f"announce-{item['seq']}", TOLD[kind],
+                                            source="announce", scripted=(kind, announcement["headline"])) is not False:
                     return True
         waits = reason in ("user_speaking", "card_table") and level == RESULT
         if not (speak or waits) or not self._announces_aloud():
@@ -527,6 +531,11 @@ class AnnounceMixin:
         self.gate.focus = False
         self.announce({"ts": time.time(), "level": RESULT, "kind": "focus_done", "headline": self.focus.recap(session),
                        "project": None, "session_id": None, "detail": None, "origin": None})
+
+    def tell_dailies(self, run):
+        headline, detail = run.told(self.word_language())
+        self.announce({"ts": time.time(), "level": RESULT, "kind": "dailies_failed" if run.state in FAILED else "dailies_done",
+                       "headline": headline, "project": None, "session_id": None, "detail": detail, "origin": None})
 
     def _reminders_off(self):
         return saved_value(self.privacy_config, "notify_reminder") == "silent"

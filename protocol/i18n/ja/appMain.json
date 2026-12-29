@@ -165,13 +165,15 @@
       "scope_output": "オペレーターが成果物を書き込むフォルダを選択してください",
       "session_cwd": "セッションの作業フォルダを選択してください",
       "voice_base": "音声ベースモデルのファイルがあるフォルダを選択してください",
-      "plugin_folder": "プラグインフォルダを選択"
+      "plugin_folder": "プラグインフォルダを選択",
+      "dailies_folder": "MaaEnd があるフォルダを選択してください"
     },
     "scopeFile": "オペレーターが読み取れるファイルを選択してください（テキスト、コード、PDF、Office 文書、画像）",
     "files": "ファイル",
     "mocapVideo": "モーションキャプチャに使う動画ファイルを選択してください",
     "video": "動画",
     "runtime": "AIエンジンの実行ファイルを選択してください",
+    "maaProgram": "maa-cli のプログラムファイル（maa）を選択してください",
     "voiceModel": "Breeze モデルファイル（.gguf）を選択",
     "voiceModelType": "モデルファイル",
     "plugin": "プラグインパッケージ（.acplugin）またはプラグインフォルダを選択",

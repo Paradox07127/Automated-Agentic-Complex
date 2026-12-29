@@ -213,6 +213,7 @@ def run(args, secret_store, stages):
     enter("recovery")
     if plugins.on("personal_agent"):
         start_optional(server, "tell_cut_off", server.tell_cut_off)  # once the voice is set up, so its announcements can be spoken
+    start_optional(server, "dailies", lambda: [game.resume(plugins.on("game_dailies")) for game in server.dailies.values()])
     enter("memory")
     start_optional(server, "finish_erasures", server._finish_erasures)
     server.timed_held = False

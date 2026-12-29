@@ -46,6 +46,7 @@ export const ROWS = {
   motion_capture: { group: 'feature', icon: 'play', name: plugin('motion_capture') },
   dance: { group: 'feature', icon: 'radio', name: plugin('dance') },
   card_game: { group: 'feature', icon: 'grid', name: plugin('card_game') },
+  game_dailies: { group: 'feature', icon: 'sun', name: plugin('game_dailies') },
 } satisfies Record<string, RowSpec>;
 
 export type RowId = keyof typeof ROWS;
@@ -90,6 +91,7 @@ export const PLUGIN_ROW: Readonly<Record<PluginId, RowId>> = {
   motion_capture: 'motion_capture',
   dance: 'dance',
   card_game: 'card_game',
+  game_dailies: 'game_dailies',
   coding_sessions: 'coding_sessions',
   external_access: 'external_access',
   screen_reading: 'screen_reading',
@@ -125,6 +127,7 @@ const CALL_ROW: Readonly<Record<string, RowId>> = {
   voice: 'voice',
   speech: 'voice',
   play: 'card_game',
+  dailies: 'game_dailies',
   live: 'screen_live',
   attention: 'screen_awareness',
   'task-understanding': 'screen_awareness',

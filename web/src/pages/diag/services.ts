@@ -118,6 +118,7 @@ const REPORT: Readonly<Record<Feature, ((r: Reads, d: DiagStateResponse) => Read
   external_access: null,
   dance: null,
   card_game: null,
+  game_dailies: null,
   screen_reading: (_, { observation: { recent } }) => {
     const last = recent.find((x) => x.state === 'ready' || x.state === 'failed');
     if (!last) return null;

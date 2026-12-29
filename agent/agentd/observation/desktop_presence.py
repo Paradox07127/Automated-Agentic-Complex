@@ -19,6 +19,7 @@ _KINDS = {
     'remember': ('memory_propose',),
     'schedule': ('timed',),
     'focus': ('focus_start', 'focus_stop', 'focus_status'),
+    'dailies': ('game_dailies',),
     'dispatch': ('work_start', 'work_manage'),
     'read': ('artifact_read', 'artifact_read_previous', 'document_read'),
     'write': ('artifact_write',),
@@ -123,6 +124,13 @@ def _tasks(server):
     return sorted(running)
 
 
+def _dailies(server):
+    """How far the dailies under way are, by game."""
+    runs = [(name, run.public()) for name, game in server.dailies.items() if (run := game.current())]
+    return [{'game': name, 'task': next((task['name'] for task in run['tasks'] if task['state'] == 'running'), None),
+             'done': run['done'], 'total': run['total'], 'stopping': run['stop_asked']} for name, run in runs]
+
+
 def acknowledge(server, session_id, updated_at=None):
     with server.registry.cv:
         sessions = _session_rows(server)
@@ -193,7 +201,7 @@ def snapshot(server, now=None):
             'sessions': shown[:SESSIONS_SHOWN], 'pending': pending,
             # The page tells one failure or end from the next by its time; another state's moves with every tool.
             'agent': {'state': agent['state'], 'since': agent['since'] if agent['state'] in ('failed', 'done') else None},
-            'focus': focus and {'until': focus['until']}, 'voice': {'muted': server.muted}}
+            'focus': focus and {'until': focus['until']}, 'dailies': _dailies(server), 'voice': {'muted': server.muted}}
 
 
 class PresenceFeed:

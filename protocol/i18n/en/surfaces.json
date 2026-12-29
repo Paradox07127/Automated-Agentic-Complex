@@ -76,6 +76,13 @@
     "unread_one": "{{count}} unread",
     "unread_other": "{{count}} unread",
     "focus": "Focus: {{minutes}} min left",
+    "dailies": "{{game}} dailies {{done}}/{{total}}",
+    "dailiesOpening": "Getting the {{game}} dailies ready",
+    "dailiesStopping": "Stopping the {{game}} dailies",
+    "dailiesGame": {
+      "endfield": "Endfield",
+      "arknights": "Arknights"
+    },
     "background_one": "{{count}} background task",
     "background_other": "{{count}} background tasks",
     "quiet": "Do Not Disturb",
@@ -333,6 +340,7 @@
       "remember": "Noting This Down",
       "schedule": "Setting a Reminder",
       "focus": "Setting the Focus Timer",
+      "dailies": "Handling the game dailies",
       "dispatch": "Handing Out a Task",
       "manual": "Checking the Manual",
       "settings": "Changing a Setting",

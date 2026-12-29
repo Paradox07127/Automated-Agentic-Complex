@@ -1,0 +1,122 @@
+{
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "game": {
+          "const": "endfield"
+        },
+        "folder": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The folder that holds MaaEnd; the shell puts it in for the page's handle."
+        },
+        "config": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The name of one of its configurations."
+        }
+      },
+      "required": [
+        "game"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "game": {
+          "const": "arknights"
+        },
+        "program": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "description": "The maa-cli file, which the shell puts in for the page's handle; null: the one found."
+        },
+        "config": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "description": "One of the user's own lists; null: the standard list."
+        },
+        "tasks": {
+          "description": "The tasks the standard list does, by MAA's names; starting the game always comes first.",
+          "type": "array",
+          "items": {
+            "enum": [
+              "Recruit",
+              "Infrast",
+              "Mall",
+              "Fight",
+              "Award"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "stage": {
+          "description": "The stage the standard list spends sanity on; empty: the last one played.",
+          "type": "string"
+        },
+        "server": {
+          "enum": [
+            "Official",
+            "Bilibili",
+            "txwy",
+            "YoStarEN",
+            "YoStarJP",
+            "YoStarKR"
+          ]
+        },
+        "connection": {
+          "enum": [
+            "maa_cli",
+            "PlayCover",
+            "MuMuPro",
+            "ADB",
+            "Androws"
+          ]
+        },
+        "address": {
+          "description": "Where PlayCover or adb finds the game; empty: what maa-cli finds.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "game"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "examples": [
+    {
+      "game": "endfield",
+      "folder": "/Applications"
+    },
+    {
+      "game": "endfield",
+      "config": "日常"
+    },
+    {
+      "game": "arknights",
+      "tasks": [
+        "Infrast",
+        "Award"
+      ],
+      "stage": "CE-6"
+    },
+    {
+      "game": "arknights",
+      "connection": "ADB",
+      "address": "127.0.0.1:16384"
+    },
+    {
+      "game": "arknights",
+      "config": null
+    }
+  ]
+}

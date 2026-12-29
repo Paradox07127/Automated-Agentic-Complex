@@ -72,6 +72,13 @@
     "reminders_other": "提醒 {{count}} 条",
     "unread_other": "未读 {{count}} 条",
     "focus": "专注 剩余 {{minutes}} 分钟",
+    "dailies": "{{game}}日常 {{done}}/{{total}}",
+    "dailiesOpening": "准备{{game}}日常中",
+    "dailiesStopping": "正在停下{{game}}日常",
+    "dailiesGame": {
+      "endfield": "终末地",
+      "arknights": "明日方舟"
+    },
     "background_other": "后台任务 {{count}} 个",
     "quiet": "免打扰中",
     "muted": "已静音",
@@ -327,6 +334,7 @@
       "remember": "记下这件事",
       "schedule": "安排提醒中",
       "focus": "设置专注计时中",
+      "dailies": "处理游戏日常中",
       "dispatch": "派发任务中",
       "manual": "查阅使用说明中",
       "settings": "调整设置中",

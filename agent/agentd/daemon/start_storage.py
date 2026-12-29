@@ -22,6 +22,8 @@ from personal.episodes import Episodes
 from personal.history import History
 from personal.timed import Timed
 from personal.worklog import WorkLog
+from play.maa_cli import MaaCli
+from play.maaend import MaaEnd
 from sessions.coding_log import CodingLog
 from traces.trace_store import TraceStore
 
@@ -160,6 +162,8 @@ def open_stores(server, store_db, memory, lists):
     server.coding = CodingLog(server.activity_db, server.stored_blacklist, lambda: server.clock(), server.session_titles)
     server.trace = TraceStore(server.activity_db, producer_epoch=server.registry.epoch, retention=server.history_retention)
     server.memory, memory.blacklist = memory, lists
+    followed = memory, server.word_language, server.presence_feed.poke, server.tell_dailies
+    server.dailies = {game.name: game for game in (MaaEnd(*followed), MaaCli(*followed, folder=paths.dailies(state_dir)))}
     server.history = History(store_db, character_id=server.character if plugins.on("light_ai") else None)
     server.inbox.finish_deletes(server.history.conversations)
     server.runs = memory.runs = RunStore(paths.runs_db(state_dir), retention=server.history_retention,

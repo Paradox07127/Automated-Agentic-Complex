@@ -507,6 +507,11 @@ h4.sec:first-child {
   max-width: 280px;
 }
 
+/* The user's own names of lists are shown whole; one too wide drops under its row's title. */
+.rows :is([data-row='dailiesConfig'], [data-row='maaConfig']) [data-stub='Select'] {
+  max-width: 100%;
+}
+
 .rows[data-off] {
   opacity: 0.45;
 }

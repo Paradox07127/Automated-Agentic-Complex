@@ -154,7 +154,7 @@ Pi 会在有待载入工具时提供 `tool_search`。关闭任务功能后，它
 | `task` | `artifact_read_previous` | `run_actions`, `scope` | `actions`, `background` |
 | `memory` | `memory_propose` | `run_actions` | `actions`, `side` |
 | `orchestration` | `desktop_live`, `work_start`, `work_manage` | `none`, `card`, `run_actions` | `actions` |
-| `orchestration` | `timed`, `focus_start`, `focus_stop` | `none`, `run_actions` | `actions`, `side` |
+| `orchestration` | `timed`, `focus_start`, `focus_stop`, `game_dailies` | `none`, `run_actions` | `actions`, `side` |
 | `orchestration` | `focus_status` | `none` | `actions`, `side` |
 | `interaction` | `ask_user` | `none` | `actions`, `background` |
 | `web` | `web_search`, `web_fetch` | `none`, `card` | `actions`, `read_only`, `side`, `background` |

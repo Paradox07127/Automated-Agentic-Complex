@@ -1,0 +1,544 @@
+{
+  "type": "object",
+  "properties": {
+    "game": {
+      "enum": [
+        "endfield",
+        "arknights"
+      ],
+      "description": "The one the user picked: the page shows it, and she does it when they name none."
+    },
+    "endfield": {
+      "description": "Arknights: Endfield, by MaaEnd.",
+      "type": "object",
+      "properties": {
+        "problem": {
+          "description": "Why it cannot start.",
+          "enum": [
+            "no_folder",
+            "not_found",
+            "no_configs",
+            "unreadable",
+            "no_config",
+            "config_gone",
+            "web_off",
+            null
+          ]
+        },
+        "folder": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The folder that holds MaaEnd."
+        },
+        "configs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The names of its configurations."
+        },
+        "config": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The picked one, or the only one."
+        },
+        "run": {
+          "description": "The run under way.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "config": {
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "opening",
+                "preparing",
+                "running"
+              ]
+            },
+            "stop_asked": {
+              "type": "boolean"
+            },
+            "done": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "enum": [
+                      "pending",
+                      "running",
+                      "succeeded",
+                      "failed",
+                      "cancelled"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "state"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "config",
+            "state",
+            "stop_asked",
+            "done",
+            "total",
+            "tasks"
+          ],
+          "additionalProperties": false
+        },
+        "last": {
+          "description": "How the last run ended. unknown, not_opened: contact with the program was lost, or never made. not_begun: no task began, as a rule because it found no game. lost, closed: agentd ended during the run, which goes on in MaaEnd, or ended with it in maa-cli.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "config": {
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "succeeded",
+                "failed",
+                "stopped",
+                "unknown",
+                "not_begun",
+                "not_opened",
+                "lost",
+                "closed"
+              ]
+            },
+            "done": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "enum": [
+                      "pending",
+                      "running",
+                      "succeeded",
+                      "failed",
+                      "cancelled"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "state"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "at": {
+              "description": "When it ended, in seconds since 1970.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "config",
+            "state",
+            "done",
+            "total",
+            "tasks",
+            "at"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "problem",
+        "folder",
+        "configs",
+        "config",
+        "run",
+        "last"
+      ],
+      "additionalProperties": false
+    },
+    "arknights": {
+      "description": "Arknights, by maa-cli.",
+      "type": "object",
+      "properties": {
+        "problem": {
+          "description": "Why it cannot start.",
+          "enum": [
+            "no_program",
+            "not_found",
+            "not_maa",
+            "no_core",
+            "config_gone",
+            "no_playcover",
+            null
+          ]
+        },
+        "program": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The maa-cli in use: the picked file, or the one found."
+        },
+        "picked": {
+          "type": "boolean",
+          "description": "The user picked the program; else it was found."
+        },
+        "configs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The names of the user's own task lists."
+        },
+        "config": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The picked one; null: the standard list, which alone uses tasks, stage and server."
+        },
+        "tasks": {
+          "description": "The tasks the standard list does, by MAA's names; starting the game always comes first.",
+          "type": "array",
+          "items": {
+            "enum": [
+              "Recruit",
+              "Infrast",
+              "Mall",
+              "Fight",
+              "Award"
+            ]
+          }
+        },
+        "stage": {
+          "description": "The stage the standard list spends sanity on; empty: the last one played.",
+          "type": "string"
+        },
+        "server": {
+          "enum": [
+            "Official",
+            "Bilibili",
+            "txwy",
+            "YoStarEN",
+            "YoStarJP",
+            "YoStarKR"
+          ]
+        },
+        "connections": {
+          "description": "Those this system has.",
+          "type": "array",
+          "items": {
+            "enum": [
+              "maa_cli",
+              "PlayCover",
+              "MuMuPro",
+              "ADB",
+              "Androws"
+            ]
+          }
+        },
+        "connection": {
+          "description": "Where the game runs; maa_cli: as the user's own profile of maa-cli says.",
+          "enum": [
+            "maa_cli",
+            "PlayCover",
+            "MuMuPro",
+            "ADB",
+            "Androws"
+          ]
+        },
+        "address": {
+          "description": "Where PlayCover or adb finds the game; empty: what maa-cli finds.",
+          "type": "string"
+        },
+        "run": {
+          "description": "The run under way.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "config": {
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "opening",
+                "preparing",
+                "running"
+              ]
+            },
+            "stop_asked": {
+              "type": "boolean"
+            },
+            "done": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "enum": [
+                      "pending",
+                      "running",
+                      "succeeded",
+                      "failed",
+                      "cancelled"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "state"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "config",
+            "state",
+            "stop_asked",
+            "done",
+            "total",
+            "tasks"
+          ],
+          "additionalProperties": false
+        },
+        "last": {
+          "description": "How the last run ended. unknown, not_opened: contact with the program was lost, or never made. not_begun: no task began, as a rule because it found no game. lost, closed: agentd ended during the run, which goes on in MaaEnd, or ended with it in maa-cli.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "config": {
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "succeeded",
+                "failed",
+                "stopped",
+                "unknown",
+                "not_begun",
+                "not_opened",
+                "lost",
+                "closed"
+              ]
+            },
+            "done": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "enum": [
+                      "pending",
+                      "running",
+                      "succeeded",
+                      "failed",
+                      "cancelled"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "state"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "at": {
+              "description": "When it ended, in seconds since 1970.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "config",
+            "state",
+            "done",
+            "total",
+            "tasks",
+            "at"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "problem",
+        "program",
+        "picked",
+        "configs",
+        "config",
+        "tasks",
+        "stage",
+        "server",
+        "connections",
+        "connection",
+        "address",
+        "run",
+        "last"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "game",
+    "endfield",
+    "arknights"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "game": "arknights",
+      "endfield": {
+        "problem": null,
+        "folder": "/Applications",
+        "configs": [
+          "日常",
+          "周本"
+        ],
+        "config": "日常",
+        "run": {
+          "config": "日常",
+          "state": "running",
+          "stop_asked": false,
+          "done": 1,
+          "total": 3,
+          "tasks": [
+            {
+              "name": "收取邮件",
+              "state": "succeeded"
+            },
+            {
+              "name": "信用商店",
+              "state": "running"
+            },
+            {
+              "name": "送礼",
+              "state": "pending"
+            }
+          ]
+        },
+        "last": null
+      },
+      "arknights": {
+        "problem": null,
+        "program": "/opt/homebrew/bin/maa",
+        "configs": [
+          "我的日常"
+        ],
+        "config": null,
+        "tasks": [
+          "Recruit",
+          "Infrast",
+          "Mall",
+          "Fight",
+          "Award"
+        ],
+        "stage": "",
+        "server": "Official",
+        "connections": [
+          "maa_cli",
+          "PlayCover",
+          "MuMuPro",
+          "ADB"
+        ],
+        "connection": "PlayCover",
+        "address": "",
+        "run": null,
+        "last": {
+          "config": "标准日常",
+          "state": "failed",
+          "done": 6,
+          "total": 6,
+          "at": 1798520400.5,
+          "tasks": [
+            {
+              "name": "开始游戏",
+              "state": "succeeded"
+            },
+            {
+              "name": "公开招募",
+              "state": "succeeded"
+            },
+            {
+              "name": "基建换班",
+              "state": "failed"
+            },
+            {
+              "name": "信用商店",
+              "state": "succeeded"
+            },
+            {
+              "name": "刷理智",
+              "state": "succeeded"
+            },
+            {
+              "name": "领取奖励",
+              "state": "succeeded"
+            }
+          ]
+        },
+        "picked": false
+      }
+    }
+  ]
+}

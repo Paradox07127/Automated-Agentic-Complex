@@ -328,8 +328,10 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.voice_speed = None
         self.mocap = None
         self.card_table = None
+        self.dailies = {}  # game -> its play.dailies.Game
         self.live = self._live_sessions()
         self.on_switch = {"card_game": lambda on: on or self._leave_table("plugin_off"),
+                          "game_dailies": lambda on: [game.switch(on) for game in self.dailies.values()],
                           "screen_live": lambda on: on or self.live.stop("plugin_off")}
         """Plug-in id -> what else its switch does while agentd runs, called with whether it runs now."""
         self.session_logs = None

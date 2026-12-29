@@ -1160,13 +1160,13 @@ export interface DesktopPresenceResponse {
   sampled_at: number;
   role: {
     state: string;
-    tool: 'web' | 'recall' | 'look' | 'control' | 'guide' | 'move' | 'outfit' | 'remember' | 'schedule' | 'focus' | 'dispatch' | 'read' | 'write' | 'search' | 'manual' | 'settings' | 'command' | 'mcp' | 'other' | null;
+    tool: 'web' | 'recall' | 'look' | 'control' | 'guide' | 'move' | 'outfit' | 'remember' | 'schedule' | 'focus' | 'dailies' | 'dispatch' | 'read' | 'write' | 'search' | 'manual' | 'settings' | 'command' | 'mcp' | 'other' | null;
     run_id: string | null;
     since: number | null;
     background: Array<{
       run_id: string;
       title: string | null;
-      tool: 'web' | 'recall' | 'look' | 'control' | 'guide' | 'move' | 'outfit' | 'remember' | 'schedule' | 'focus' | 'dispatch' | 'read' | 'write' | 'search' | 'manual' | 'settings' | 'command' | 'mcp' | 'other' | null;
+      tool: 'web' | 'recall' | 'look' | 'control' | 'guide' | 'move' | 'outfit' | 'remember' | 'schedule' | 'focus' | 'dailies' | 'dispatch' | 'read' | 'write' | 'search' | 'manual' | 'settings' | 'command' | 'mcp' | 'other' | null;
     }>;
     failed: Array<{ run_id: string; job_id: string | null; at: number; code: string | null; error: string | null }>;
     body: {
@@ -1188,6 +1188,7 @@ export interface DesktopPresenceResponse {
   };
   agent: { state: string; since: number | null };
   focus: { until: number } | null;
+  dailies: Array<{ game: 'endfield' | 'arknights'; task: string | null; done: number; total: number; stopping: boolean }>;
   voice: { muted: boolean };
 }
 
@@ -1374,6 +1375,62 @@ export interface MocapHealthResponse {
   busy?: boolean;
 }
 
+/** protocol/C6-agentd-api/schemas/dailies.json */
+export interface DailiesResponse {
+  game: 'endfield' | 'arknights';
+  endfield: {
+    problem: 'no_folder' | 'not_found' | 'no_configs' | 'unreadable' | 'no_config' | 'config_gone' | 'web_off' | null;
+    folder: string | null;
+    configs: string[];
+    config: string | null;
+    run: {
+      config: string;
+      state: 'opening' | 'preparing' | 'running';
+      stop_asked: boolean;
+      done: number;
+      total: number;
+      tasks: Array<{ name: string; state: 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelled' }>;
+    } | null;
+    last: {
+      config: string;
+      state: 'succeeded' | 'failed' | 'stopped' | 'unknown' | 'not_begun' | 'not_opened' | 'lost' | 'closed';
+      done: number;
+      total: number;
+      tasks: Array<{ name: string; state: 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelled' }>;
+      at: number;
+    } | null;
+  };
+  arknights: {
+    problem: 'no_program' | 'not_found' | 'not_maa' | 'no_core' | 'config_gone' | 'no_playcover' | null;
+    program: string | null;
+    picked: boolean;
+    configs: string[];
+    config: string | null;
+    tasks: Array<'Recruit' | 'Infrast' | 'Mall' | 'Fight' | 'Award'>;
+    stage: string;
+    server: 'Official' | 'Bilibili' | 'txwy' | 'YoStarEN' | 'YoStarJP' | 'YoStarKR';
+    connections: Array<'maa_cli' | 'PlayCover' | 'MuMuPro' | 'ADB' | 'Androws'>;
+    connection: 'maa_cli' | 'PlayCover' | 'MuMuPro' | 'ADB' | 'Androws';
+    address: string;
+    run: {
+      config: string;
+      state: 'opening' | 'preparing' | 'running';
+      stop_asked: boolean;
+      done: number;
+      total: number;
+      tasks: Array<{ name: string; state: 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelled' }>;
+    } | null;
+    last: {
+      config: string;
+      state: 'succeeded' | 'failed' | 'stopped' | 'unknown' | 'not_begun' | 'not_opened' | 'lost' | 'closed';
+      done: number;
+      total: number;
+      tasks: Array<{ name: string; state: 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelled' }>;
+      at: number;
+    } | null;
+  };
+}
+
 /** protocol/C6-agentd-api/schemas/capabilities.json */
 export interface CapabilitiesResponse {
   plugins: {
@@ -1390,6 +1447,7 @@ export interface CapabilitiesResponse {
     motion_capture: boolean;
     dance: boolean;
     card_game: boolean;
+    game_dailies: boolean;
     screen_live: boolean;
   };
   items: {
@@ -2486,6 +2544,7 @@ export interface AgentdResponses {
   'GET /motions/library': MotionsLibraryResponse;
   'GET /mocap/settings': MocapSettingsResponse;
   'GET /mocap/health': MocapHealthResponse;
+  'GET /dailies': DailiesResponse;
   'GET /capabilities': CapabilitiesResponse;
   'GET /plugins': PluginsTableResponse;
   'POST /plugins': PluginUserResponse;
@@ -2544,6 +2603,7 @@ export interface AgentdResponses {
   'POST /play/blackjack/act': PlayBlackjackResponse;
   'POST /play/blackjack/shop': PlayBlackjackResponse;
   'POST /play/blackjack/leave': PlayBlackjackResponse;
+  'POST /dailies/run': DailiesResponse;
   'POST /voice/test': VoiceTestResultResponse;
   'POST /characters/:character_id/voice/references': VoiceReferenceResponse;
   'POST /voice/token': OkResponse;
@@ -2584,6 +2644,7 @@ export interface AgentdResponses {
   'PUT /motion/settings': MotionSettingsResponse;
   'PUT /motions/library/:motion_id': MotionsLibraryItemResponse;
   'PUT /mocap/settings': MocapSettingsResponse;
+  'PUT /dailies': DailiesResponse;
   'PUT /behavior/motion_edits': BehaviorMotionEditsResponse;
   'GET /settings/reset': SettingsResetResponse;
   'POST /settings/reset': SettingsResetResponse;
@@ -2783,6 +2844,9 @@ export interface PlayBlackjackActRequestRequest { action: 'hit' | 'stand' | 'adv
 
 /** protocol/C6-agentd-api/schemas/play-blackjack-shop-request.json */
 export type PlayBlackjackShopRequestRequest = { action: 'buy' | 'lock'; slot: number } | { action: 'refresh' | 'finish' } | { action: 'pick'; choice: unknown };
+
+/** protocol/C6-agentd-api/schemas/dailies-run-request.json */
+export interface DailiesRunRequestRequest { game: 'endfield' | 'arknights'; action: 'start' | 'stop' }
 
 /** protocol/C6-agentd-api/schemas/voice-test.json */
 export interface VoiceTestRequest { token?: string }
@@ -3192,6 +3256,18 @@ export interface MotionsLibraryItemRequestRequest { kept?: boolean; title?: stri
 /** protocol/C6-agentd-api/schemas/mocap-settings-request.json */
 export interface MocapSettingsRequestRequest { include_hands?: boolean; include_face?: boolean; token?: string }
 
+/** protocol/C6-agentd-api/schemas/dailies-request.json */
+export type DailiesRequestRequest = { game: 'endfield'; folder?: string; config?: string } | {
+  game: 'arknights';
+  program?: string | null;
+  config?: string | null;
+  tasks?: Array<'Recruit' | 'Infrast' | 'Mall' | 'Fight' | 'Award'>;
+  stage?: string;
+  server?: 'Official' | 'Bilibili' | 'txwy' | 'YoStarEN' | 'YoStarJP' | 'YoStarKR';
+  connection?: 'maa_cli' | 'PlayCover' | 'MuMuPro' | 'ADB' | 'Androws';
+  address?: string;
+};
+
 /** protocol/C6-agentd-api/schemas/context-activity-request.json */
 export type ContextActivityRequestRequest = { activity: null } | {
   activity: 'sharing' | 'meeting' | 'gaming' | 'watching' | 'coding' | 'typing' | 'reading' | 'other';
@@ -3406,6 +3482,7 @@ export interface AgentdRequests {
   'POST /play/blackjack/start': PlayBlackjackStartRequestRequest;
   'POST /play/blackjack/act': PlayBlackjackActRequestRequest;
   'POST /play/blackjack/shop': PlayBlackjackShopRequestRequest;
+  'POST /dailies/run': DailiesRunRequestRequest;
   'POST /voice/test': VoiceTestRequest;
   'POST /voice/preview': VoicePreviewRequestRequest;
   'POST /characters/:character_id/voice/references': VoiceReferenceRequestRequest;
@@ -3477,6 +3554,7 @@ export interface AgentdRequests {
   'PUT /motion/settings': MotionSettingsRequestRequest;
   'PUT /motions/library/:motion_id': MotionsLibraryItemRequestRequest;
   'PUT /mocap/settings': MocapSettingsRequestRequest;
+  'PUT /dailies': DailiesRequestRequest;
   'PUT /context/activity': ContextActivityRequestRequest;
   'PUT /behavior/capabilities': BehaviorCapabilitiesRequestRequest;
   'PUT /behavior/motion_edits': BehaviorMotionEditsRequestRequest;

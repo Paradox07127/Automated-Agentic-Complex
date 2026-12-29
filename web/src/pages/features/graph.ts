@@ -92,6 +92,7 @@ const PLACE: Readonly<Record<string, readonly [col: number, row: number]>> = {
   screen_reading: [1, 2],
   daily_brief: [1, 3],
   computer_use: [1, 4],
+  game_dailies: [2, 0],
   motion_generation: [3, 0],
   motion_capture: [3, 1],
   dance: [3, 2],

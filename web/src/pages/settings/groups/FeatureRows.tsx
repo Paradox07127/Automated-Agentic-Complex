@@ -14,6 +14,7 @@ import { RowSource } from '../RowSource';
 import { ScopeList } from '../ScopeList';
 import { SetRow } from '../SetRow';
 import type { Components } from './Components';
+import { DailiesRows } from './Dailies';
 import { ForgetRows } from './Data';
 import { HookRows } from './Hooks';
 import { HotkeyRow, useHotkeyRecorder } from './Keys';
@@ -157,6 +158,8 @@ export function FeatureSettings({ plugin, services, components }: FeatureSetting
       return <ServiceCards s={services} ids={['mocap']} components={components} />;
     case 'dance':
       return <SetRow id="danceCache" title={labelOf('danceCache')} desc={t('danceCacheDesc')} indent control={c.slider('danceCache')} />;
+    case 'game_dailies':
+      return <RowSource of="agentd"><DailiesRows /></RowSource>;
     case 'external_access':
     case 'card_game':
       return null;

@@ -31,7 +31,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 | `mocap/` | 视频动捕：服务客户端与捕捉编排（`service`）、本机组件 `service.mocap` 的启停（`installed`）、设置和 `/mocap/*` 路由，见[视频动捕服务](characters.md#视频动捕服务可选扩展) |
 | `live/` | 用户发起的桌面或窗口实时协作：会话（`session`）、一个请求从提出到做完（`turn`）、模型写的指令（`commands`）、和模型的常驻对话（`stream`，用 OpenAI 密钥时是 Responses WebSocket；`chat` 用登录的 Claude 或 ChatGPT 账号，都没有时用对话的引擎，用量记在 `live_voice`）、桌面租约和输入（`desktop`）、她的口头回答和标记（`reactor`）和 `/live/*` 路由；普通对话和后台观察不经这里 |
 | `traces/` | T1 trace 的格式常量（`trace_format`）和存储（`trace_store`）；事件都由 agentd 自己记，`playback.*` 来自渲染器的播放回执（`SpeechControlMixin.playback`） |
-| `play/` | 用户和角色一起玩的小游戏：21 点规则、对局状态机和她的出牌（`blackjack`），纯逻辑；当前唯一一局对局，只在内存里（`table`），`card_game` 插件开着时由 `api/play.py` 在 `/play/blackjack` 上提供 |
+| `play/` | 用户和角色一起玩的小游戏：21 点规则、对局状态机和她的出牌（`blackjack`），纯逻辑；当前唯一一局对局，只在内存里（`table`），`card_game` 插件开着时由 `api/play.py` 在 `/play/blackjack` 上提供。`dailies` 用用户自己装的程序做两个游戏的每日任务（`maaend` 做终末地，`maa_cli` 做明日方舟），属于 `game_dailies` 插件 |
 | `tool_gateway/` | 工具网关，见[工具网关](tool-gateway.md) |
 | `brain/` | 「嘴」：按 id 读角色卡、设定和默认角色（`characters`）、角色卡排版（`persona`）、关键词设定（`lorebook`）、交给角色内核写台词（`provider`）、行内标记的清单和解析（`markers`）、确定性命令（`parser`）、出站遮蔽（`egress`） |
 | `character_agent/` | 角色主会话与可替换内核，见「角色内核」 |
@@ -409,6 +409,9 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 主动问候走所选内核，开放知识读取；礼物轮另外可以请求朝向和读回执，没有文件、桌面、记忆或后台工作权限。临时对话不开放写文件和桌面动作，不写长期历史。
 - 以后的事是一张表（`agentd.sqlite` 的 `timed`，`personal/timed.py`）：每一项到时提醒用户（`does` 为 `tell`）或由她去做（`work`，要「派发任务与定时任务」开着），时间是一个时刻、一个钟点加星期几，或一件事（会话结束、审批等了几分钟）。角色用 `timed` 一个工具新建、列出、修改、推迟、完成、暂停、继续、立即运行和删除，马上生效，不出卡；删除时返回原来的内容，可以再建。`daemon/timed_work.py` 每秒看一次有没有到时的：提醒晚于 10 分钟算错过，她做的事晚于 6 小时或功能关着时这次不做，原因记在 `last_error`；开始做和改表在同一次提交里，不会做两遍。钟点跟着系统时区走。只在应用运行时生效。
 - `focus_start`、`focus_status`、`focus_stop` 按用户原话开始、查看、结束专注（「陪我专注 25 分钟」）：期间只放行紧急通知，结束时她建议休息并给出只含计数的小结。只在 `light_ai` 开着时提供，她自己开口的轮次不提供。
+- `game_dailies` 开始、查看、停下两个游戏的每日任务，只在同名插件开着时提供。`server.dailies` 按游戏各放一个 `play/dailies.py` 的 `Game`，各有自己的设置、运行和线程，互不等待；`/dailies` 读和改设置，`/dailies/run` 开始和停下。每个游戏在 `agentd.sqlite` 的设置里占一行 JSON：用户的选择、正在跟的那一次、上次的结果。进度只在内存里。插件关着时没有线程、进程，也没有请求。两个游戏都没有在真实游戏里验证过，测试用的是 `tests/fakes/` 里的 `fake_maaend.py` 和 `fake_maa_cli.py`。
+  - 终末地（`play/maaend.py`）：用用户选的配置名打开 MaaEnd（`--autostart --instance <名字> --quit-after-run`），在它的本机端口（默认 12701，被占时往后最多 9 个）上按 `/api/interface` 认出它，每秒读一次 `/api/maa/state`。它不看进程号和退出码：Windows 上 MaaEnd 提权时会换一个进程，退出码总是 0。结果取自 MaaEnd 的历史文件里开始前没有的那一条，因为它跑完就退出，接口也随之消失；断开 30 秒又没有新的一条，就说不知道。停止只发给这一份配置，它确认后才算停下。只留下配置名、任务名和每项的结果，手机号和日志不读出。MaaEnd 是用户自己的窗口，agentd 退出后它继续跑；agentd 重启后只说「跟丢了」，不会重新开始。
+  - 明日方舟（`play/maa_cli.py`）：`maa dir config`、`maa list`、`maa dir library` 问出配置文件夹、用户的清单和有没有 MaaCore。开始前把标准清单和连接配置写到状态目录的 `dailies/`，用 `maa run <清单> --batch --dry-run` 按顺序取每项的名字，它失败就不开始；再去掉 `--dry-run` 运行。MaaCore 对每一项都按顺序报 `<类型> Start` 和怎么结束，agentd 照顺序推进；结束时的 `Summary` 有就以它为准，被停或崩溃时没有。有以 `Failed to connect` 开头的一行，就是没连上游戏：agentd 马上结束它，因为 maa-cli 这时仍会开始第一项，然后崩溃（Windows）或一项一项失败好几分钟（macOS）。其他行可能有手机号和地址，不存、不记日志。停是结束整个进程组，进程没了才算停下；关掉插件、agentd 退出或崩溃时它也一起结束，下次启动时说明。
 
 ### 后台任务
 

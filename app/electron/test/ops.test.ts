@@ -70,7 +70,7 @@ test('a page reaches only its own routes, and names a file only by the handle th
   for (const [method, route, field, purpose] of [
     ['POST', '/sessions', 'cwd', 'session_cwd'], ['PUT', '/character/runtime', 'executable', 'runtime_executable'],
     ['PUT', '/character/runtime', 'workspace_dir', 'session_cwd'], ['POST', '/agent/scopes', 'output_root', 'scope_output'],
-    ['POST', '/voice/base/import', 'folder', 'voice_base'], ['POST', '/voice/models/import', 'path', 'voice_model'],
+    ['POST', '/voice/base/import', 'folder', 'voice_base'], ['PUT', '/dailies', 'folder', 'dailies_folder'], ['PUT', '/dailies', 'program', 'maa_program'], ['POST', '/voice/models/import', 'path', 'voice_model'],
     ['POST', '/plugins/install', 'path', 'plugin_package'], ['POST', '/plugins/install', 'path', 'plugin_folder'],
   ] as const) {
     const picked = new Map([['H', { purpose, path: '/picked' }], ['OTHER', { purpose: 'mocap_video', path: '/other' }]]);

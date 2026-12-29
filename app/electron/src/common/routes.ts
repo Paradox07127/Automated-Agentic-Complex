@@ -120,6 +120,9 @@ export function swapHandles(method: string, route: string, json: Record<string, 
   } else if (key === 'POST /plugins/install') {
     const handle = isObject(body.path) ? body.path.handle : undefined;
     body.path = path(body.path, typeof handle === 'string' && picked.get(handle)?.purpose === 'plugin_folder' ? 'plugin_folder' : 'plugin_package', 'path');
+  } else if (key === 'PUT /dailies') {
+    if ('folder' in body) body.folder = path(body.folder, 'dailies_folder', 'folder');
+    if (body.program != null) body.program = path(body.program, 'maa_program', 'program');
   } else if (key === 'POST /voice/models/import') {
     body.path = path(body.path, 'voice_model', 'path');
   } else if (key === 'POST /say') {

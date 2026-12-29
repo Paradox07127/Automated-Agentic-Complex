@@ -72,6 +72,13 @@
     "reminders_other": "リマインダー {{count}} 件",
     "unread_other": "未読 {{count}} 件",
     "focus": "集中 残り {{minutes}} 分",
+    "dailies": "{{game}}のデイリー {{done}}/{{total}}",
+    "dailiesOpening": "{{game}}のデイリーを準備中",
+    "dailiesStopping": "{{game}}のデイリーを停止中",
+    "dailiesGame": {
+      "endfield": "エンドフィールド",
+      "arknights": "アークナイツ"
+    },
     "background_other": "バックグラウンドタスク {{count}} 件",
     "quiet": "サイレント中",
     "muted": "ミュート中",
@@ -327,6 +334,7 @@
       "remember": "メモしています",
       "schedule": "リマインダーを設定中",
       "focus": "集中タイマーを設定中",
+      "dailies": "ゲームのデイリーを処理中",
       "dispatch": "タスクを依頼中",
       "manual": "使い方を確認中",
       "settings": "設定を変更中",

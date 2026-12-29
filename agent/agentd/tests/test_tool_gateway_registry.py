@@ -11,7 +11,7 @@ from tool_gateway.computer_use import ComputerControlConfig
 
 DESKTOP = ['desktop_status', 'desktop_observe', 'desktop_act']
 EMBODIED = ['avatar_face', 'avatar_move', 'avatar_outfits_list', 'avatar_outfit']
-ORCHESTRATION = ['timed', 'work_start', 'work_manage', 'focus_start', 'focus_status', 'focus_stop']
+ORCHESTRATION = ['timed', 'work_start', 'work_manage', 'focus_start', 'focus_status', 'focus_stop', 'game_dailies']
 
 
 class RegistryOfferTests(integration.IntegrationFixture):
@@ -25,7 +25,7 @@ class RegistryOfferTests(integration.IntegrationFixture):
         self.assertLessEqual({*DESKTOP, *EMBODIED, *ORCHESTRATION}, names())
         self.controller.prepare('side-1', 'hello', Line(self.server), self.server.turn_generation, 'text',
                                 {'remember': True, 'history': None}, side=True)
-        self.assertEqual(acting & names(), {'timed', 'focus_start', 'focus_status', 'focus_stop', 'memory_propose'})
+        self.assertEqual(acting & names(), {'timed', 'focus_start', 'focus_status', 'focus_stop', 'game_dailies', 'memory_propose'})
         job = self.controller.submit_job('核对', '核对资料', '只核对资料', scope)
         until(self, lambda: self.controller.jobs.store.get(job['job_id'])['state'] not in ('queued', 'running'), 3)
         self.assertEqual(acting & names(), set())
@@ -66,7 +66,7 @@ class RegistryOfferTests(integration.IntegrationFixture):
         start = lambda: {d['name'] for d in self.definitions[-1] if not d.get('deferred')}  # noqa: E731
         self.server.computer_control = ComputerControlConfig('/absent.sock')
         self.line('整理资料', scope_id=self.scope_id())
-        self.assertEqual(start(), {'knowledge_search', 'knowledge_read', 'memory_propose', 'timed', 'app_docs_search',
+        self.assertEqual(start(), {'knowledge_search', 'knowledge_read', 'memory_propose', 'timed', 'game_dailies', 'app_docs_search',
                                    'app_config_change', 'avatar_move', 'ask_user', 'artifact_write', 'work_start', 'work_manage'})
         self.assertGreater(len(self.definitions[-1]), 25)
         self.controller.prepare('side-1', 'hello', Line(self.server), self.server.turn_generation, 'text',

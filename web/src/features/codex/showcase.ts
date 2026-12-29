@@ -19,6 +19,9 @@ const SHOWCASE_META: Record<PluginId, ShowcaseMeta> = {
     docId: 'mmd',
     guideId: 'motion-import',
   },
+  game_dailies: {
+    docId: 'game-dailies',
+  },
   card_game: {
     docId: 'card-game',
   },

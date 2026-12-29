@@ -55,6 +55,7 @@ const SPRITE: Readonly<Record<string, [KitGlyphName, number]>> = {
   play: ['icon_settings_video', 24],
   radio: ['icon_jump_btn_character', 24],
   grid: ['game_tool_icon', 24],
+  sun: ['adventurebook_icon', 24],
   eye: ['icon_common_live', 24],
 };
 

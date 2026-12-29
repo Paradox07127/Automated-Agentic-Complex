@@ -14,7 +14,7 @@ export const ACTIVE: ReadonlySet<string> = new Set(['thinking', 'running_tool', 
 
 /** One thing that goes on now: her run, a feature of the app or what her body does. */
 export interface Doing {
-  key: 'look' | 'run' | 'speaking' | 'cards' | 'jobs' | `agent:${string}` | Task | 'downloads' | 'body' | 'focus';
+  key: 'look' | 'run' | 'speaking' | 'cards' | 'jobs' | `agent:${string}` | Task | 'downloads' | 'body' | 'focus' | `dailies:${'endfield' | 'arknights'}`;
   label: string;
   /** Null: the column has no mark for it, as her face or another mark shows it. */
   shape: MarkShape | null;
@@ -61,6 +61,7 @@ const TOOL = {
   remember: ['surfaces:presence.tool.remember', 'bookmark'],
   schedule: ['surfaces:presence.tool.schedule', 'clock'],
   focus: ['surfaces:presence.tool.focus', 'timer'],
+  dailies: ['surfaces:presence.tool.dailies', 'dailies'],
   dispatch: ['surfaces:presence.tool.dispatch', 'assigning'],
   manual: ['surfaces:presence.tool.manual', 'help'],
   settings: ['surfaces:presence.tool.settings', 'settings'],
@@ -248,6 +249,13 @@ export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number
     return word ? [{ key, label: t(word[0] as 'surfaces:presence.task.look'), shape: word[1], work: true }] : [];
   });
   const minutes = p?.focus ? Math.ceil((p.focus.until * 1000 - now) / 60_000) : 0;
+  const dailies = (p?.dailies ?? []).map(({ game: id, task, done, total, stopping }): Doing => {
+    const game = t(`surfaces:chip.dailiesGame.${id}`);
+    return {
+      key: `dailies:${id}`, shape: 'dailies', work: true, ...(task !== null && { more: [task] }),
+      label: stopping ? t('surfaces:chip.dailiesStopping', { game }) : total > 0 ? t('surfaces:chip.dailies', { game, done, total }) : t('surfaces:chip.dailiesOpening', { game }),
+    };
+  });
   const shows = eye === 'glance' ? 'observe' : activity;
   // Beside work of hers her pose tells nothing, and her company nothing beside what she keeps company to.
   const body = shows !== null && shows !== 'cards' && !run.work && !speaking && !(shows === 'accompany' && (agents.length > 0 || minutes > 0));
@@ -258,6 +266,7 @@ export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number
     !collaboration && run.work && run,
     !collaboration && !run.work && speaking && { key: 'speaking' as const, label: t('surfaces:presence.speaking'), shape: 'speaking' as const, work: false },
     activity === 'cards' && bodyOf('cards'),
+    ...dailies,
     background.length > 0 && { key: 'jobs' as const, label: t('surfaces:chip.background', { count: background.length }), shape: 'job' as const, work: true },
     ...agents,
     ...feature(eye === 'read' ? { ...ASKED, look: undefined } : ASKED),

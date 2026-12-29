@@ -43,6 +43,9 @@
         "card_game": {
           "type": "boolean"
         },
+        "game_dailies": {
+          "type": "boolean"
+        },
         "screen_live": {
           "type": "boolean"
         }
@@ -61,6 +64,7 @@
         "motion_capture",
         "dance",
         "card_game",
+        "game_dailies",
         "screen_live"
       ],
       "additionalProperties": false
@@ -142,6 +146,7 @@
         "motion_capture": false,
         "dance": true,
         "card_game": false,
+        "game_dailies": false,
         "screen_live": false
       },
       "items": {

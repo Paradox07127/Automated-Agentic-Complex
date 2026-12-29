@@ -1,6 +1,132 @@
 {
   "actMarksDesc": "{{ta}}操作时，用笔触或鼠标指针指出正在操作的位置",
   "danceCacheDesc": "放过的舞蹈留在硬盘上，再放不用等；超过上限时先删最久没放的",
+  "dailies": {
+    "gameDesc": "先选游戏，下面是它的设置；没说哪个游戏时，{{ta}}也刷这个",
+    "folderDesc": "还没选；先从官网下载 MaaEnd，解压后选它所在的文件夹",
+    "site": "去官网下载",
+    "choose": "选择文件夹",
+    "pick": "请选择",
+    "configDesc": "在 MaaEnd 里配好的任务清单，{{ta}}只运行这一份",
+    "problem": {
+      "not_found": "这个文件夹里没有找到 MaaEnd：{{folder}}",
+      "no_configs": "MaaEnd 里还没有配置，请先打开它配好一份",
+      "unreadable": "读不了 MaaEnd 的配置文件，请打开 MaaEnd 检查",
+      "no_config": "MaaEnd 里有几份配置，请选一份",
+      "config_gone": "MaaEnd 里已经没有这份配置，请重新选一份",
+      "web_off": "MaaEnd 的 Web 服务关着，请在 MaaEnd 的设置里启用"
+    },
+    "start": "开始",
+    "stop": "停下",
+    "stopping": "正在停下",
+    "ready": "可以开始",
+    "starting": "正在准备，可能要等一两分钟",
+    "opening": "正在打开 {{program}}",
+    "preparing": "正在连接游戏",
+    "doing": "正在做：{{name}}（第 {{at}} 项，共 {{total}} 项）",
+    "between": "做完 {{done}} 项，共 {{total}} 项",
+    "blocked": "还不能开始：{{why}}，见下面的「{{row}}」",
+    "refused": "没能开始：{{why}}",
+    "notStopped": "没能停下：{{why}}",
+    "result": {
+      "succeeded_other": "{{when}}，{{count}} 项都做成了",
+      "failed_other": "{{when}}，{{count}} 项里有 {{missed}} 项没做成",
+      "failedEmpty": "{{when}}，没有跑成，原因写在 {{program}} 的日志里",
+      "stopped_other": "{{when}}停下了，{{count}} 项里做成了 {{done}} 项",
+      "stoppedEmpty": "{{when}}停下了，一项都还没开始做",
+      "unknown": "{{when}}，和 {{program}} 断了联系，不知道做到哪了",
+      "not_begun": "{{when}}，一项都没有开始，多半是没连上游戏",
+      "not_opened": "{{when}}，一直没连上 {{program}}，不知道开始没有",
+      "lost": "{{when}}，应用重启过，跟丢了，请看一眼 {{program}}",
+      "closed": "上次退出应用时还没跑完，已经停下"
+    },
+    "progress": "每一项的进度",
+    "results": "上次每一项的结果",
+    "task": {
+      "succeeded": "做成了",
+      "failed": "没做成",
+      "running": "正在做",
+      "pending": "没开始",
+      "cancelled": "中途停了",
+      "unknown": "不确定"
+    },
+    "cannot": {
+      "endfield": {
+        "no_folder": "还没选 MaaEnd 的文件夹",
+        "not_found": "选的文件夹里没有 MaaEnd",
+        "no_configs": "MaaEnd 里还没有配置",
+        "unreadable": "读不了 MaaEnd 的配置文件",
+        "no_config": "还没选要运行的配置",
+        "config_gone": "选的配置已经不在了",
+        "web_off": "MaaEnd 的 Web 服务关着",
+        "already_open": "MaaEnd 已经开着，请先关掉它",
+        "open_failed": "打不开 MaaEnd"
+      },
+      "arknights": {
+        "no_program": "没找到 maa-cli",
+        "not_found": "选的程序文件不在了",
+        "not_maa": "这个程序不是能用的 maa-cli",
+        "no_core": "还没装 MaaCore",
+        "config_gone": "选的清单已经不在了",
+        "no_playcover": "B 服不能用 PlayCover",
+        "list_refused": "maa-cli 不肯运行，清单或连接设置有错",
+        "nothing_today": "这份清单里现在没有要做的",
+        "open_failed": "打不开 maa-cli"
+      }
+    },
+    "maa": {
+      "install": "怎么安装",
+      "file": "选择文件",
+      "auto": "自动找",
+      "problem": {
+        "no_program": "没找到。先按「怎么安装」装好；已经装了，就选它的程序文件",
+        "not_found": "选的文件不在了：{{program}}。请重新选，或点「自动找」",
+        "not_maa": "这个文件不是能用的 maa-cli：{{program}}。请换一个",
+        "no_core": "找到了，但还没装 MaaCore。请在命令行里运行一次 maa install"
+      },
+      "standard": "标准日常",
+      "standardDesc": "应用内置的清单，做哪些在下面选",
+      "ownDesc": "你给 maa-cli 写的清单，做哪些、关卡和服务器都以它为准",
+      "configGone": "maa-cli 里已经没有这份清单，请重新选一份",
+      "tasksDesc": "先开始游戏，再按这个顺序做；都关掉就只开始游戏",
+      "tasks": {
+        "Recruit": "公开招募",
+        "Infrast": "基建换班",
+        "Mall": "信用商店",
+        "Fight": "刷理智",
+        "Award": "领取奖励"
+      },
+      "stageDesc": "填关卡名，如 CE-6；空着就打上次打的那关",
+      "stageHint": "上次打的那关",
+      "serverDesc": "你玩的是哪个服",
+      "server": {
+        "Official": "官服",
+        "Bilibili": "B 服",
+        "txwy": "繁中服",
+        "YoStarEN": "国际服",
+        "YoStarJP": "日服",
+        "YoStarKR": "韩服"
+      },
+      "connection": {
+        "maa_cli": "用 maa-cli 里的设置",
+        "PlayCover": "PlayCover",
+        "MuMuPro": "MuMu 模拟器",
+        "ADB": "其他模拟器",
+        "Androws": "应用宝"
+      },
+      "connectionDesc": {
+        "maa_cli": "按你给 maa-cli 写的连接配置找游戏",
+        "PlayCover": "先在 PlayCover 里给游戏打开 MaaTools",
+        "MuMuPro": "开始前先打开 MuMu 模拟器",
+        "ADB": "开始前先打开模拟器；电脑上要装好 adb",
+        "Androws": "开始前先打开应用宝"
+      },
+      "playCoverOff": "PlayCover（B 服不能用）",
+      "noPlayCover": "B 服不能用 PlayCover，maa-cli 不支持，请换一个",
+      "addressDesc": "空着就用 maa-cli 自己找到的地址",
+      "addressHint": "自动"
+    }
+  },
   "liveScreen": {
     "appearanceDesc": "选择{{ta}}在桌面上显示便签和文字的样式。",
     "appearanceTip": "融入页面时，{{ta}}会参考画面选择字体、字号和颜色。说明可关闭，不会写进原文件。请在开始协作前选择。",

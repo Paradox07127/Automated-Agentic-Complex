@@ -154,7 +154,7 @@ The table lists the modes each tool permits. A session only gets a tool if one o
 | `task` | `artifact_read_previous` | `run_actions`, `scope` | `actions`, `background` |
 | `memory` | `memory_propose` | `run_actions` | `actions`, `side` |
 | `orchestration` | `desktop_live`, `work_start`, `work_manage` | `none`, `card`, `run_actions` | `actions` |
-| `orchestration` | `timed`, `focus_start`, `focus_stop` | `none`, `run_actions` | `actions`, `side` |
+| `orchestration` | `timed`, `focus_start`, `focus_stop`, `game_dailies` | `none`, `run_actions` | `actions`, `side` |
 | `orchestration` | `focus_status` | `none` | `actions`, `side` |
 | `interaction` | `ask_user` | `none` | `actions`, `background` |
 | `web` | `web_search`, `web_fetch` | `none`, `card` | `actions`, `read_only`, `side`, `background` |

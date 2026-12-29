@@ -73,6 +73,7 @@ This manual explains what each feature of the app does, where it is, how to turn
 - [Computer Control](tasks/computer-use.en.md)
 - [External Agent Access](tasks/external-agents.en.md)
 - [External AI Engines](tasks/other-kernels.en.md)
+- [Game Dailies](tasks/game-dailies.en.md)
 - [Custom Plug-ins](tasks/plugins.en.md)
 
 ## Visuals & Behavior

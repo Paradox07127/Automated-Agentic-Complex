@@ -48,6 +48,7 @@ INTEGRATION_HTTP = "api.integration"
 COMPONENTS = "api.components"
 RELEASE_MAIL = "api.release_mail"
 PLAY = "api.play"
+DAILIES = "api.dailies"
 LIVE = "live.routes"
 INBOX = "api.inbox"
 STACK = "api.stack"
@@ -173,6 +174,7 @@ REGISTRY = (
           response="mocap-settings.json"),
     Route("GET", "/mocap/health", UI, ("main",), plugins=("motion_capture",), owner=MOCAP, action="health",
           response="mocap-health.json"),
+    Route("GET", "/dailies", UI, ("main",), plugins=("game_dailies",), owner=DAILIES, action="show", response="dailies.json"),
     Route("GET", "/mocap/live/stream", UI, (), plugins=("motion_capture",), owner=MOCAP, action="live_stream"),
     Route("GET", "/capabilities", UI, ("main", "onboarding"), plugins=(), action="_capabilities",
           response="capabilities.json"),
@@ -350,6 +352,8 @@ REGISTRY = (
           request="play-blackjack-shop-request.json", response="play-blackjack.json"),
     Route("POST", "/play/blackjack/leave", UI, ("main", "stack"), plugins=("card_game",), owner=PLAY, action="leave",
           response="play-blackjack.json"),
+    Route("POST", "/dailies/run", UI, ("main",), plugins=("game_dailies",), owner=DAILIES, action="run",
+          request="dailies-run-request.json", response="dailies.json"),
     Route("POST", "/voice/test", UI, ("main", "onboarding"), plugins=("voice",), action="_voice_test",
           request="voice-test.json", response="voice-test-result.json", needs_character=True),
     Route("POST", "/voice/preview", UI, ("main",), plugins=("voice",), action="_voice_preview",
@@ -506,6 +510,8 @@ REGISTRY = (
           request="motions-library-item-request.json", response="motions-library-item.json", user_data=True),
     Route("PUT", "/mocap/settings", UI, ("main",), plugins=("motion_capture",), owner=MOCAP, action="change_settings",
           request="mocap-settings-request.json", response="mocap-settings.json"),
+    Route("PUT", "/dailies", UI, ("main",), plugins=("game_dailies",), owner=DAILIES, action="choose",
+          request="dailies-request.json", response="dailies.json"),
     Route("PUT", "/context/activity", UI, ("main",), plugins=("screen_awareness",), action="_activity_put",
           request="context-activity-request.json"),
     Route("PUT", "/behavior/capabilities", UI, (), plugins=(), action="_capabilities_put",

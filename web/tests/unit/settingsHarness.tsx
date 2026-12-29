@@ -52,7 +52,7 @@ export function FeatureRows() {
   const shown = useRowShown();
   const services = useServices();
   const components = useComponents();
-  const ids: PluginId[] = ['light_ai', 'voice', 'screen_awareness', 'screen_reading', 'coding_sessions', 'daily_brief', 'personal_agent', 'computer_use', 'screen_live', 'motion_generation', 'motion_capture'];
+  const ids: PluginId[] = ['light_ai', 'voice', 'screen_awareness', 'screen_reading', 'coding_sessions', 'daily_brief', 'personal_agent', 'computer_use', 'game_dailies', 'screen_live', 'motion_generation', 'motion_capture'];
   return (
     <FeatureServices.Provider value={services.runtimes}>
       {ids

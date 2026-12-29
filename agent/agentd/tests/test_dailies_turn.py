@@ -1,0 +1,139 @@
+"""The games' dailies as the user meets them: asked for in chat, on the status column, on a card and in the settings page."""
+from unittest.mock import Mock, patch
+
+from support import enable_plugins, until
+from daemon.line import Line
+from infra import plugins
+from observation import desktop_presence
+from play import maa_cli
+from play.dailies import Run
+import test_character_agent_integration as integration
+from test_character_agent_runtime import chat
+
+
+class DailiesTurnTests(integration.IntegrationFixture):
+    def setUp(self):
+        super().setUp()
+        none = patch.object(maa_cli, 'MAA_NAMES', ())  # the one this computer may have
+        none.start()
+        self.addCleanup(none.stop)
+
+    def ran(self, state, *tasks, game='endfield'):
+        run = Run(self.server.dailies[game], '日常')
+        run.state, run.items = state, [{'name': name, 'state': how} for name, how in tasks]
+        return run
+
+    def asks(self, *calls, text='帮我清日常'):
+        results = []
+
+        def script(session, prompt, options):
+            for action, *game in calls:
+                results.append((yield from session.use(options, 'game_dailies', {'action': action, **({'game': game[0]} if game else {})})))
+            yield from chat(session, prompt, options)
+        self.script = script
+        self.line(text)
+        return results
+
+    def game(self, name, **methods):
+        change = patch.multiple(self.server.dailies[name], **methods)
+        change.start()
+        self.addCleanup(change.stop)
+
+    def test_she_starts_the_named_game_when_asked_and_says_what_keeps_it_from_starting(self):
+        [endfield, arknights] = self.asks(('start', 'endfield'), ('start', 'arknights'))
+        self.assertEqual([r['error']['code'] for r in (endfield, arknights)], ['no_folder', 'no_program'])
+        self.assertIn('Game Dailies', endfield['error']['message'])
+        self.assertIn('maa-cli', arknights['error']['message'])
+        start = Mock()
+        self.game('arknights', start=start, newest=self.ran('opening').public)
+        [started, again] = self.asks(('start', 'arknights'), ('start', 'arknights'))
+        start.assert_called_once_with()
+        self.assertEqual((started['runs']['arknights']['state'], again), ('opening', started))
+
+    def test_without_a_game_named_she_starts_the_one_picked_on_the_page(self):
+        [first] = self.asks(('start',))
+        self.assertEqual((first['error']['game'], first['error']['code']), ('endfield', 'no_folder'))
+        enable_plugins(self, 'game_dailies')
+        self.assertEqual(self.request('PUT', '/dailies', {'game': 'arknights'})[1]['game'], 'arknights')
+        start = Mock()
+        self.game('arknights', start=start, newest=self.ran('opening').public)
+        [picked] = self.asks(('start',))
+        start.assert_called_once_with()
+        self.assertEqual(list(picked['runs']), ['arknights'])
+
+    def test_a_stop_without_a_game_named_stops_what_runs(self):
+        [refused] = self.asks(('stop',))
+        self.assertEqual(refused['error']['code'], 'not_running')
+        run, stop = self.ran('running', game='arknights'), Mock()
+        self.game('arknights', current=lambda: run, stop=stop)
+        [stopped] = self.asks(('stop',))
+        stop.assert_called_once_with()
+        self.assertEqual(list(stopped['runs']), ['arknights'])
+
+    def test_the_configurations_are_named_when_the_picked_one_is_gone(self):
+        self.game('endfield', start=Mock(side_effect=ValueError('config_gone')), public=lambda: {'configs': ['周本', '月卡']})
+        [refused] = self.asks(('start', 'endfield'))
+        self.assertEqual(refused['error']['configurations'], ['周本', '月卡'])
+
+    def test_her_own_lines_do_not_start_it(self):
+        results = []
+
+        def script(session, prompt, options):
+            results.append((yield from session.use(options, 'game_dailies', {'action': 'start'})))
+            yield from chat(session, prompt, options)
+        self.script = script
+        self.controller.prepare('gift-1', 'hello', Line(self.server), self.server.turn_generation, 'gift', {'remember': True, 'history': None})
+        self.assertEqual(results[0]['error']['code'], 'tool_not_allowed_in_mode')
+
+    def test_switched_off_there_is_no_tool_and_no_page(self):
+        with patch.dict(plugins.resolved, game_dailies=False):
+            self.line('帮我清日常')
+            self.assertNotIn('game_dailies', {d['name'] for d in self.definitions[-1]})
+            self.assertEqual(self.request('GET', '/dailies'), (409, {'error': 'plugin_off', 'plugin': 'game_dailies'}))
+
+    def test_a_run_is_on_the_status_column_until_it_ends(self):
+        self.assertEqual(desktop_presence.snapshot(self.server)['dailies'], [])
+        run = self.ran('running', ('收取邮件', 'succeeded'), ('信用商店', 'running'), ('送礼', 'pending'))
+        begins = self.ran('preparing', game='arknights')
+        self.game('endfield', current=lambda: run)
+        self.assertEqual(desktop_presence.snapshot(self.server)['dailies'],
+                         [{'game': 'endfield', 'task': '信用商店', 'done': 1, 'total': 3, 'stopping': False}])
+        self.assertEqual(self.request('GET', '/running'), (200, {'running': ['dailies']}))  # a restart waits for it
+        self.game('arknights', current=lambda: begins)
+        self.assertEqual([row['game'] for row in desktop_presence.snapshot(self.server)['dailies']], ['endfield', 'arknights'])
+
+    def test_a_task_that_failed_is_on_a_card_that_stays_and_in_her_words(self):
+        self.server.gate.enabled = True
+        before = self.server.feed.seq
+        said = '终末地的「日常」跑完了，2 项里有 1 项没做成：信用商店。原因写在 MaaEnd 的日志里'
+        self.server.tell_dailies(self.ran('failed', ('收取邮件', 'succeeded'), ('信用商店', 'failed')))
+        until(self, lambda: any(i['event'] == 'line' and i['data']['final'] for i in self.server.feed.since(before)), message='no line beside her')
+        self.assertEqual(''.join(i['data']['text_delta'] for i in self.server.feed.since(before) if i['event'] == 'line'), said)
+        [told] = [i['data'] for i in self.server.feed.since(before) if i['event'] == 'announce']
+        self.assertEqual((told['kind'], told['headline']), ('dailies_failed', said))
+        self.assertEqual(self.card(told)['kind'], 'error')
+        self.assertEqual(integration.history_rows(self.server.history)[-1]['reply'], said)
+
+    def test_a_run_that_worked_is_on_a_card_of_its_own(self):
+        self.server.announce = Mock()
+        self.server.tell_dailies(self.ran('succeeded', ('收取邮件', 'succeeded')))
+        [[told]] = [call.args for call in self.server.announce.call_args_list]
+        self.assertEqual(self.card({**told, 'seq': 1, 'state': 'progress'})['variant'], 'done')
+
+    def card(self, told):
+        self.server.stack_view.announce(told)
+        self.server.stack_view.refresh()
+        [card] = [c for c in self.server.stack_view.view()['cards'] if c.get('title') == told['headline']]
+        return card
+
+    def test_the_page_sets_up_each_game_by_itself_and_hears_why_one_cannot_start(self):
+        enable_plugins(self, 'game_dailies')
+        status, shown = self.request('GET', '/dailies')
+        self.assertEqual((status, shown['endfield']), (200, {'problem': 'no_folder', 'folder': None, 'configs': [], 'config': None, 'run': None, 'last': None}))
+        folder = str(self.inputs)
+        self.assertEqual(self.request('PUT', '/dailies', {'game': 'endfield', 'folder': folder}),
+                         (200, {**shown, 'game': 'endfield', 'endfield': {**shown['endfield'], 'folder': folder, 'problem': 'not_found'}}))
+        saved = self.request('PUT', '/dailies', {'game': 'arknights', 'tasks': ['Award'], 'stage': 'CE-6'})[1]
+        self.assertEqual((saved['arknights']['tasks'], saved['arknights']['stage'], saved['endfield']['folder']), (['Award'], 'CE-6', folder))
+        self.assertEqual(self.request('POST', '/dailies/run', {'game': 'arknights', 'action': 'start'}), (409, {'error': 'no_program'}))
+        self.assertEqual(self.request('POST', '/dailies/run', {'game': 'endfield', 'action': 'stop'}), (409, {'error': 'not_running'}))

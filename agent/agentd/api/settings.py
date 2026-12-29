@@ -155,6 +155,7 @@ class SettingsMixin:
             "live": server.live.active(),
             "task": agent.jobs is not None and bool(agent.jobs.store.list(states=("running",), limit=1, coding=False)),
             "coding": sessions is not None and any(session.busy for session in list(sessions.sessions.values())),
+            "dailies": any(game.current() for game in server.dailies.values()),
         }
         self.json(200, {"running": [name for name, on in running.items() if on]})
 

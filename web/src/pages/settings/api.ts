@@ -1,9 +1,10 @@
 import { AgentdCallError, agentdDetail, del, get, post, put, seg } from '../../bridge/agentd';
 import { bridgeFailure, explain } from '../../domain/errorText';
 import { getBridge } from '../../bridge';
+import type { PickedHandle } from '../../bridge/protocol';
 import type {
   AgentScopeRevokedResponse, AgentScopesResponse, AttentionDeleteResponse, BlacklistAddResponse, BlacklistDefaultsResponse, BlacklistRemoveResponse,
-  ChatgptLogoutResponse, HooksDisconnectResponse, LiveKeyResponse, LiveModelsResponse, LiveStateResponse, LiveTestResponse, MocapHealthResponse, MocapSettingsResponse,
+  ChatgptLogoutResponse, DailiesResponse, HooksDisconnectResponse, LiveKeyResponse, LiveModelsResponse, LiveStateResponse, LiveTestResponse, MocapHealthResponse, MocapSettingsResponse,
   MotionSettingsResponse, ObservationBriefsSettingsResponse, ProactiveSettingsResponse, ProactiveStatsResponse,
   SettingsResetResponse,
 } from '../../bridge/agentd-routes.generated';
@@ -61,6 +62,14 @@ export type MocapSource = MocapSettingsResponse;
 export const readMocap = () => get<MocapSource>('/mocap/settings');
 export const saveMocap = (body: Partial<Omit<MocapSource, 'token_set' | 'token_elsewhere'>> & { token?: string }) => put<MocapSource>('/mocap/settings', body);
 export const testMocap = () => get<MocapHealthResponse>('/mocap/health');
+export const DAILIES_QUERY = queryOptions({ queryKey: ['settings', 'dailies'], queryFn: () => get<DailiesResponse>('/dailies') });
+type Arknights = DailiesResponse['arknights'];
+/** Picks the game, with any of its settings; `program` null: the one agentd finds. */
+export type DailiesChange =
+  | { game: 'endfield'; folder?: PickedHandle; config?: string }
+  | { game: 'arknights'; program?: PickedHandle | null } & Partial<Pick<Arknights, 'config' | 'tasks' | 'stage' | 'server' | 'connection' | 'address'>>;
+export const saveDailies = (body: DailiesChange) => put<DailiesResponse>('/dailies', body);
+export const runDailies = (game: DailiesResponse['game'], action: 'start' | 'stop') => post<DailiesResponse>('/dailies/run', { game, action });
 /** `refresh` asks the service as well, for the models Pi's catalog lacks. */
 export const readCatalog = (refresh = false) => post<WireCatalog>('/model/catalog', refresh ? { refresh } : {});
 /** The providers of Pi's catalog, whichever service is saved. */

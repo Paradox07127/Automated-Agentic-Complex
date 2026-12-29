@@ -255,6 +255,7 @@
       "live": "实时桌面协作",
       "task": "任务",
       "coding": "编程会话",
+      "dailies": "游戏日常",
       "service": "后台服务手上的事"
     },
     "note": "开关本功能时后台服务会重启，约几秒；正在进行的对话、任务和编程会话会先做完。读取或发送内容的功能在关闭后立即停止。",
@@ -484,6 +485,18 @@
     "motionToken": "动作生成服务令牌",
     "svc_mocap": "动捕服务",
     "mocapToken": "动捕服务令牌",
+    "dailiesGame": "刷哪个游戏",
+    "dailiesEndfield": "$t(surfaces:chip.dailiesGame.endfield)",
+    "dailiesFolder": "MaaEnd 所在文件夹",
+    "dailiesConfig": "运行的配置",
+    "dailiesArknights": "$t(surfaces:chip.dailiesGame.arknights)",
+    "maaProgram": "maa-cli 程序",
+    "maaConfig": "任务清单",
+    "maaTasks": "做哪些",
+    "maaStage": "刷理智的关卡",
+    "maaServer": "服务器",
+    "maaConnection": "游戏在哪里",
+    "maaAddress": "连接地址",
     "svc_llm": "自建模型接口（OpenAI 兼容 API）",
     "datadir": "数据文件夹",
     "delrecent": "清除最近观察记录",
@@ -514,6 +527,7 @@
       "motion_generation": "Kimodo 动作 生成 GPU",
       "motion_capture": "视频 动捕 动作 捕捉 手部 表情 眼神",
       "card_game": "打牌 21 点 二十一点 斗地主 扑克 小游戏",
+      "game_dailies": "终末地 明日方舟 方舟 日常 清日常 每日任务 挂机 MaaEnd MAA maa-cli",
       "dance": "舞蹈 跳舞 MMD VMD 导入 音乐 镜头",
       "screen_awareness": "观察 屏幕 活动 注意力 窗口文本 时间线 浏览器",
       "screen_reading": "识读 截图 剪贴板 选中文本",
@@ -605,6 +619,18 @@
     "motionToken": "Kimodo 动作 令牌 token",
     "svc_mocap": "视频 动捕 地址 本机 命令 高级 日志 内置 安装 下载 移除",
     "mocapToken": "视频 动捕 令牌 token",
+    "dailiesGame": "选游戏 终末地 明日方舟 方舟 日常",
+    "dailiesEndfield": "终末地 日常 开始 停下 MaaEnd",
+    "dailiesFolder": "MaaEnd 文件夹 安装位置",
+    "dailiesConfig": "MaaEnd 配置 日常",
+    "dailiesArknights": "明日方舟 方舟 日常 开始 停下 maa-cli MAA",
+    "maaProgram": "明日方舟 maa-cli MAA 程序 安装 位置",
+    "maaConfig": "明日方舟 maa-cli 清单 标准日常 日常",
+    "maaTasks": "明日方舟 公开招募 基建换班 信用商店 刷理智 领取奖励",
+    "maaStage": "明日方舟 关卡 刷理智 上次",
+    "maaServer": "明日方舟 官服 B 服 繁中服 国际服 日服 韩服",
+    "maaConnection": "明日方舟 连接 PlayCover MuMu 模拟器 adb 应用宝",
+    "maaAddress": "明日方舟 连接 地址 端口 adb PlayCover",
     "svc_llm": "Ollama vLLM 兼容 API openai 模型服务 地址 本机 命令 高级 日志 key 密钥",
     "hk_ptt": "语音 快捷键",
     "hk_talk": "语音 快捷键 说话",
@@ -786,6 +812,10 @@
       "desc": "开启后可在快捷轮盘选择「功能 › 打牌」，与{{ta}}玩 21 点或斗地主。",
       "tip": "牌局全程在本机计算，无需配置模型账号即可游玩，且不外发牌局内容；若已配置模型，{{ta}}在商店购得特定祝福时会调用模型说一句台词（按模型实际用量计费）。关闭后结束当前对局。"
     },
+    "game_dailies": {
+      "desc": "按「开始」或说一声「帮我清日常」，{{ta}}就用你自己装的工具代你做每日任务：《明日方舟：终末地》用 MaaEnd，《明日方舟》用 maa-cli。终末地的用户协议禁止这类第三方工具，明日方舟的我们没有核对过，同样可能禁止；账号可能被永久封禁，请自行决定要不要用。",
+      "tip": "封号风险：终末地官方 2026 年 7 月 1 日公示过，正在封停使用第三方工具的账号；明日方舟同样有风险。外部程序：MaaEnd 和 maa-cli 由你自己安装，MaaEnd 要的系统权限给 MaaEnd。谁来操作：开始后由这两个工具操作游戏；MaaEnd 会不会占用你的鼠标键盘，看你在 MaaEnd 里选的操作方式。本应用只读取配置名、任务名和每项结果。关闭此功能会停下正在跑的 maa-cli，MaaEnd 会继续跑。两项都还没有在真实游戏里验证过。"
+    },
     "screen_live": {
       "desc": "从快捷轮盘「功能 › 协作」发起共享，用语音或文字请{{ta}}实时讲解、指引或代为操作。",
       "tip": "所选画面和文字会发给协作使用的模型：登录的 Claude 或 ChatGPT 账号，用量算在订阅里；没有登录时用 OpenAI 密钥，按用量计费；都没有时用对话的模型。语音在本机转写，说完通常自动发送文字，你还在说时也可能先发出已识别的部分。想先检查，说话前先点一下输入框。画面不打码，屏幕上看得见的都会发出，包括聊天、密码管理器和无痕窗口；只有你自己加进排除名单的会涂黑。代操作还要开启「电脑操作」。"
@@ -924,6 +954,7 @@
       "motion_generation": "用一句话为{{ta}}生成新动作",
       "motion_capture": "提取视频动作并应用到{{ta}}",
       "card_game": "玩 21 点或斗地主",
+      "game_dailies": "代你清终末地和明日方舟的日常",
       "dance": "拖入 MMD 或在舞蹈页播放舞蹈",
       "screen_live": "实时共享屏幕，讲解或代操作"
     },
@@ -1021,6 +1052,9 @@
       "card_game": {
         "home": "「$t(surfaces:ring.goPlay)」键",
         "ring": "「$t(surfaces:ring.play) › $t(surfaces:ring.goPlay)」（摆出桌面牌桌）"
+      },
+      "game_dailies": {
+        "none": "在本页「设置」里按「开始」，或在对话里说「帮我清日常」"
       },
       "screen_live": {
         "home": "「$t(surfaces:ring.collaborate)」键",
@@ -1264,6 +1298,16 @@
         "c": {
           "k": "商店",
           "v": "21 点的两轮之间可以买祝福和卡牌，把牌库越改越强"
+        }
+      },
+      "game_dailies": {
+        "a": {
+          "k": "开始和停下",
+          "v": "按「开始」或说一声，就用你选的配置开始；随时能停下"
+        },
+        "b": {
+          "k": "如实报告",
+          "v": "跑完告诉你哪几项成了、哪几项没成；断了联系也会直说"
         }
       }
     }

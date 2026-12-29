@@ -77,3 +77,31 @@ def launch(target, *, website):
     else:
         subprocess.run(["/usr/bin/open", target] if website else ["/usr/bin/open", "-a", target],
                        check=True, timeout=5, capture_output=True)
+
+
+# maa-cli: the names its packages give the program (winget: maa-cli), and its connections to a game on this system, the usual one first.
+MAA_NAMES = ("maa", "maa-cli") if sys.platform == "win32" else ("maa",)
+MAA_PRESETS = ("ADB", "Androws") if sys.platform == "win32" else ("PlayCover", "MuMuPro", "ADB")
+
+
+def program_in(folder, name):
+    """The program `name` in folder, or None."""
+    if sys.platform == "win32":
+        program = inner = Path(folder) / f"{name}.exe"
+    else:
+        program = Path(folder) / f"{name}.app"
+        inner = program / "Contents/MacOS" / name
+    return program if inner.is_file() else None
+
+
+def open_program(program, arguments):
+    """As if the user had opened it: it outlives agentd, and on macOS the system asks for its permissions in its own name."""
+    if sys.platform == "win32":
+        os.startfile(program, "open", subprocess.list2cmdline(arguments), str(program.parent))
+    else:
+        subprocess.run(["/usr/bin/open", "-g", "-a", str(program), "--args", *arguments], check=True, timeout=30, capture_output=True)
+
+
+def mxu_data(folder):
+    """Where MXU, which MaaEnd in folder is built on, keeps its settings and its history."""
+    return Path(folder) if sys.platform == "win32" else Path.home() / "Library/Application Support/MXU"

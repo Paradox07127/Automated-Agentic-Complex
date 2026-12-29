@@ -119,6 +119,19 @@ it('of all that goes on shows what matters most to the user first, and folds the
   expect(marks()).toEqual(['Codex 工作中 │ 会话 1 个', '下载中 2 项']);
 });
 
+it('tells how far the game dailies are, and the task under way in the tip', async () => {
+  const h = mount();
+  const told = async (dailies: DesktopPresence['dailies']) => {
+    await h.push.presence({ ...body(null), dailies });
+    return marks();
+  };
+  const endfield = { game: 'endfield', task: '信用商店', done: 1, total: 3, stopping: false } as const;
+  expect(await told([{ ...endfield, task: null, done: 0, total: 0 }])).toEqual(['准备终末地日常中']);
+  expect(await told([endfield, { game: 'arknights', task: '刷理智', done: 4, total: 6, stopping: true }])).toEqual(['终末地日常 1/3', '正在停下明日方舟日常']);
+  expect(tipOf('dailies:endfield')).toEqual(['终末地日常 1/3', '信用商店']);
+  expect(await told([])).toEqual([]);
+});
+
 it('tells that she speaks while her voice plays, but for her work', async () => {
   const h = mount();
   await h.push.state(state({ playback: { u1: 'playing' } }));

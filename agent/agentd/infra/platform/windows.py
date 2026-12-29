@@ -228,6 +228,8 @@ def new_group_options():
 
 
 def track_group(proc):
+    if proc in _jobs:  # by start_group
+        return
     job = _kernel32.CreateJobObjectW(None, None)
     _check(job)
     try:

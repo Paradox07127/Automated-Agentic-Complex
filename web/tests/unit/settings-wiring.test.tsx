@@ -359,8 +359,8 @@ it.each([
   for (const v of picks) await act(async () => void (await model.save({ [id]: v }, id)));
   act(() => push({ ...snap, restarting: [id] }));
   expect(status().textContent).toContain(line);
-  act(() => push({ ...snap, restarting: [id], restart_waits: ['task', 'coding'] }));
-  expect(status().textContent).toContain('等任务、编程会话结束后重启');
+  act(() => push({ ...snap, restarting: [id], restart_waits: ['task', 'coding', 'dailies'] }));
+  expect(status().textContent).toContain('等任务、编程会话、游戏日常结束后重启');
   const restart = vi.spyOn(window.agenticComplex!.supervisor, 'restart').mockResolvedValue();
   fireEvent.click(screen.getByRole('button', { name: '现在就重启' }));
   expect(restart).toHaveBeenCalledWith('agentd');

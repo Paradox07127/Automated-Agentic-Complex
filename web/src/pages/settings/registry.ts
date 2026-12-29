@@ -109,6 +109,19 @@ const RAW: (string | Raw)[] = [
   ['plugins.personal_agent', 'features', 'act', 'plugins:personal_agent'],
   ['scope', 'features', 'act'],
   ['plugins.external_access', 'features', 'act', 'plugins:external_access'],
+  ['plugins.game_dailies', 'features', 'act', 'plugins:game_dailies'],
+  ['dailiesGame', 'features', 'act'],
+  ['dailiesEndfield', 'features', 'act'],
+  ['dailiesFolder', 'features', 'act'],
+  ['dailiesConfig', 'features', 'act'],
+  ['dailiesArknights', 'features', 'act'],
+  ['maaProgram', 'features', 'act'],
+  ['maaConfig', 'features', 'act'],
+  ['maaTasks', 'features', 'act'],
+  ['maaStage', 'features', 'act'],
+  ['maaServer', 'features', 'act'],
+  ['maaConnection', 'features', 'act'],
+  ['maaAddress', 'features', 'act'],
   ['plugins.card_game', 'features', 'act', 'plugins:card_game'],
   ['plugins.motion_generation', 'features', 'create', 'plugins:motion_generation'],
   ['plugins.motion_capture', 'features', 'create', 'plugins:motion_capture'],
@@ -292,6 +305,7 @@ const CARD_ROWS: Readonly<Partial<Record<PluginId, readonly string[]>>> = {
   motion_generation: ['svc_motion', 'motionModel', 'motionBackend', 'motionSteps', 'motionTextWeight', 'motionPathWeight', 'motionToken'],
   motion_capture: ['svc_mocap', 'mocapToken'],
   dance: ['danceCache'],
+  game_dailies: ['dailiesGame', 'dailiesEndfield', 'dailiesFolder', 'dailiesConfig', 'dailiesArknights', 'maaProgram', 'maaConfig', 'maaTasks', 'maaStage', 'maaServer', 'maaConnection', 'maaAddress'],
 };
 
 /** A plug-in's own rows without its switch: those under its card, then the rest plugins.json gives it. */

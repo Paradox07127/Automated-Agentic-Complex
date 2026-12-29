@@ -1,6 +1,132 @@
 {
   "actMarksDesc": "操作している場所を、筆の線かマウスポインタで示します",
   "danceCacheDesc": "一度再生したダンスは保存され、次はすぐ始まります。上限を超えると、長く再生していないものから削除します",
+  "dailies": {
+    "gameDesc": "選んだゲームの設定が下に出ます。ゲーム名を言わないときも、オペレーターはこれを進めます",
+    "folderDesc": "未選択。公式サイトから MaaEnd をダウンロードして展開し、そのフォルダを選びます",
+    "site": "公式サイト",
+    "choose": "フォルダを選択",
+    "pick": "選択してください",
+    "configDesc": "MaaEnd で作ったタスクの一覧。オペレーターはこれだけを実行します",
+    "problem": {
+      "not_found": "このフォルダに MaaEnd がありません：{{folder}}",
+      "no_configs": "MaaEnd にまだ設定がありません。開いて 1 つ作ってください",
+      "unreadable": "MaaEnd の設定ファイルを読めません。MaaEnd を開いて確認してください",
+      "no_config": "MaaEnd に設定が複数あります。1 つ選んでください",
+      "config_gone": "MaaEnd にこの設定はもうありません。選び直してください",
+      "web_off": "MaaEnd の Web サービスがオフです。MaaEnd の設定でオンにしてください"
+    },
+    "start": "開始",
+    "stop": "停止",
+    "stopping": "停止中",
+    "ready": "開始できます",
+    "starting": "準備中です。1〜2 分かかることがあります",
+    "opening": "{{program}} を開いています",
+    "preparing": "ゲームに接続しています",
+    "doing": "実行中：{{name}}（{{total}} 件中 {{at}} 件目）",
+    "between": "{{total}} 件中 {{done}} 件が終わりました",
+    "blocked": "まだ開始できません：{{why}}。下の「{{row}}」を確認してください",
+    "refused": "開始できませんでした：{{why}}",
+    "notStopped": "停止できませんでした：{{why}}",
+    "result": {
+      "succeeded_other": "{{when}}、{{count}} 件すべて成功しました",
+      "failed_other": "{{when}}、{{count}} 件のうち {{missed}} 件はうまくいきませんでした",
+      "failedEmpty": "{{when}}、うまくいきませんでした。理由は {{program}} のログにあります",
+      "stopped_other": "{{when}}に停止、{{count}} 件のうち {{done}} 件が終わっています",
+      "stoppedEmpty": "{{when}}に停止、まだ何も始まっていませんでした",
+      "unknown": "{{when}}、{{program}} と通信できなくなり、どこまで進んだか分かりません",
+      "not_begun": "{{when}}、1 件も始まりませんでした。ゲームに接続できなかったようです",
+      "not_opened": "{{when}}、{{program}} に接続できず、始まったか分かりません",
+      "lost": "{{when}}、アプリの再起動で見失いました。{{program}} を確認してください",
+      "closed": "前回アプリを終了したとき途中だったため、停止しました"
+    },
+    "progress": "各タスクの進み具合",
+    "results": "前回の各タスクの結果",
+    "task": {
+      "succeeded": "成功",
+      "failed": "失敗",
+      "running": "実行中",
+      "pending": "未開始",
+      "cancelled": "途中で停止",
+      "unknown": "不明"
+    },
+    "cannot": {
+      "endfield": {
+        "no_folder": "MaaEnd のフォルダが未選択です",
+        "not_found": "選んだフォルダに MaaEnd がありません",
+        "no_configs": "MaaEnd にまだ設定がありません",
+        "unreadable": "MaaEnd の設定ファイルを読めません",
+        "no_config": "実行する設定が未選択です",
+        "config_gone": "選んだ設定はもうありません",
+        "web_off": "MaaEnd の Web サービスがオフです",
+        "already_open": "MaaEnd がすでに開いています。先に閉じてください",
+        "open_failed": "MaaEnd を開けません"
+      },
+      "arknights": {
+        "no_program": "maa-cli が見つかりません",
+        "not_found": "選んだプログラムファイルはもうありません",
+        "not_maa": "このプログラムは使える maa-cli ではありません",
+        "no_core": "MaaCore が未インストールです",
+        "config_gone": "選んだリストはもうありません",
+        "no_playcover": "Bilibili 版では PlayCover を使えません",
+        "list_refused": "maa-cli が実行を受け付けません。リストか接続の設定に誤りがあります",
+        "nothing_today": "このリストには今行うタスクがありません",
+        "open_failed": "maa-cli を開けません"
+      }
+    },
+    "maa": {
+      "install": "インストール方法",
+      "file": "ファイルを選択",
+      "auto": "自動で探す",
+      "problem": {
+        "no_program": "見つかりません。「インストール方法」のとおりに入れるか、すでにあればプログラムファイルを選んでください",
+        "not_found": "選んだファイルはもうありません：{{program}}。選び直すか「自動で探す」を押してください",
+        "not_maa": "使える maa-cli ではありません：{{program}}。別のファイルを選んでください",
+        "no_core": "見つかりましたが MaaCore が未インストールです。コマンドラインで maa install を一度実行してください"
+      },
+      "standard": "標準デイリー",
+      "standardDesc": "アプリ内蔵のリスト。行うタスクは下で選びます",
+      "ownDesc": "自分で maa-cli 用に書いたリスト。タスク、ステージ、サーバーはこのリストに従います",
+      "configGone": "maa-cli にこのリストはもうありません。選び直してください",
+      "tasksDesc": "ゲームを起動し、この順に行います。すべてオフなら起動だけです",
+      "tasks": {
+        "Recruit": "公開求人",
+        "Infrast": "基地の配置換え",
+        "Mall": "FP 交換所",
+        "Fight": "理性を消費",
+        "Award": "報酬を受け取る"
+      },
+      "stageDesc": "CE-6 のようなステージ名。空欄なら前回のステージです",
+      "stageHint": "前回のステージ",
+      "serverDesc": "プレイしているサーバー",
+      "server": {
+        "Official": "中国版（公式）",
+        "Bilibili": "中国版（Bilibili）",
+        "txwy": "台湾版",
+        "YoStarEN": "グローバル版",
+        "YoStarJP": "日本版",
+        "YoStarKR": "韓国版"
+      },
+      "connection": {
+        "maa_cli": "maa-cli の設定を使う",
+        "PlayCover": "PlayCover",
+        "MuMuPro": "MuMu エミュレーター",
+        "ADB": "その他のエミュレーター",
+        "Androws": "Androws"
+      },
+      "connectionDesc": {
+        "maa_cli": "自分で maa-cli 用に書いた接続設定でゲームを探します",
+        "PlayCover": "先に PlayCover でこのゲームの MaaTools をオンにします",
+        "MuMuPro": "開始前に MuMu エミュレーターを開いておきます",
+        "ADB": "開始前にエミュレーターを開いておきます。adb も必要です",
+        "Androws": "開始前に Androws を開いておきます"
+      },
+      "playCoverOff": "PlayCover（Bilibili 版は不可）",
+      "noPlayCover": "maa-cli は Bilibili 版の PlayCover に対応していません。別の場所を選んでください",
+      "addressDesc": "空欄なら maa-cli が見つけたアドレスを使います",
+      "addressHint": "自動"
+    }
+  },
   "liveScreen": {
     "appearanceDesc": "デスクトップに表示するメモや説明の見た目を選びます。",
     "appearanceTip": "ページに合わせると、画面から書体や文字サイズ、色を推定します。注釈は閉じることができ、元のファイルには書き込まれません。協力開始前に選んでください。",

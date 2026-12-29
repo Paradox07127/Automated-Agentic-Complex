@@ -163,6 +163,17 @@ describe('an approval', () => {
     expect(said('codex 的会话出错了')).toBeTruthy();
   });
 
+  it.each([['error', { kind: 'error', title: '「日常」没有跑成', reason: '' }], ['done', { kind: 'notice', variant: 'done', title: '「日常」跑完了' }]] as const)(
+    'the %s card of something with no page of its own has no button to one', async (_, card) => {
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+      const h = mount();
+      await h.push.cards({ id: 'announce-2', at: 1, task_id: '', ...card });
+      expect(said(card.title)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /^(查看详情|打开)$/ })).toBeNull();
+      await h.push.cards({ id: 'announce-3', at: 2, task_id: 's1', ...card });
+      screen.getByRole('button', { name: /^(查看详情|打开)$/ });
+    });
+
   it('does not carry what another card could not send', async () => {
     const h = mount();
     vi.spyOn(h.bridge.stack, 'decide').mockRejectedValue(new Error('外壳没有响应'));

@@ -122,7 +122,7 @@ export function createFakeDesktop(
       sessions: [],
       pending,
       agent: { state: 'working', since: null },
-      focus: null,
+      focus: null, dailies: [],
       voice: { muted: false },
     };
   };

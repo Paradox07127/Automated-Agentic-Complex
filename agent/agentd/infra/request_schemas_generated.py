@@ -1118,6 +1118,67 @@ REQUEST_SCHEMAS = {'agent-artifact-revert-request.json': {'type': 'object',
                                                      'archived': {'type': 'boolean'}},
                                       'required': ['expected_version'],
                                       'additionalProperties': False},
+ 'dailies-request.json': {'anyOf': [{'type': 'object',
+                                     'properties': {'game': {'const': 'endfield'},
+                                                    'folder': {'type': 'string',
+                                                               'minLength': 1,
+                                                               'description': 'The folder that holds MaaEnd; '
+                                                                              'the shell puts it in for the '
+                                                                              "page's handle."},
+                                                    'config': {'type': 'string',
+                                                               'minLength': 1,
+                                                               'description': 'The name of one of its '
+                                                                              'configurations.'}},
+                                     'required': ['game'],
+                                     'additionalProperties': False},
+                                    {'type': 'object',
+                                     'properties': {'game': {'const': 'arknights'},
+                                                    'program': {'type': ['string', 'null'],
+                                                                'minLength': 1,
+                                                                'description': 'The maa-cli file, which the '
+                                                                               "shell puts in for the page's "
+                                                                               'handle; null: the one '
+                                                                               'found.'},
+                                                    'config': {'type': ['string', 'null'],
+                                                               'minLength': 1,
+                                                               'description': "One of the user's own lists; "
+                                                                              'null: the standard list.'},
+                                                    'tasks': {'description': 'The tasks the standard list '
+                                                                             "does, by MAA's names; starting "
+                                                                             'the game always comes first.',
+                                                              'type': 'array',
+                                                              'items': {'enum': ['Recruit',
+                                                                                 'Infrast',
+                                                                                 'Mall',
+                                                                                 'Fight',
+                                                                                 'Award']},
+                                                              'uniqueItems': True},
+                                                    'stage': {'description': 'The stage the standard list '
+                                                                             'spends sanity on; empty: the '
+                                                                             'last one played.',
+                                                              'type': 'string'},
+                                                    'server': {'enum': ['Official',
+                                                                        'Bilibili',
+                                                                        'txwy',
+                                                                        'YoStarEN',
+                                                                        'YoStarJP',
+                                                                        'YoStarKR']},
+                                                    'connection': {'enum': ['maa_cli',
+                                                                            'PlayCover',
+                                                                            'MuMuPro',
+                                                                            'ADB',
+                                                                            'Androws']},
+                                                    'address': {'description': 'Where PlayCover or adb finds '
+                                                                               'the game; empty: what '
+                                                                               'maa-cli finds.',
+                                                                'type': 'string'}},
+                                     'required': ['game'],
+                                     'additionalProperties': False}]},
+ 'dailies-run-request.json': {'type': 'object',
+                              'properties': {'game': {'enum': ['endfield', 'arknights']},
+                                             'action': {'enum': ['start', 'stop']}},
+                              'required': ['game', 'action'],
+                              'additionalProperties': False},
  'desktop-inbox-notice-request.json': {'type': 'object',
                                        'properties': {'id': {'type': 'string'}, 'text': {'type': 'string'}},
                                        'required': ['id', 'text'],

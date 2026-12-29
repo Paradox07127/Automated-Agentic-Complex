@@ -151,7 +151,7 @@ class StackView:
 
     def _place(self, a, now):
         ident, terminal, reminder = f"announce-{a['seq']}", a.get("state") == "terminal", a["kind"].startswith("reminder_")
-        kind = "reminder" if reminder else "done" if a["kind"] == "focus_done" else "error" if a["level"] == "P1" \
+        kind = "reminder" if reminder else "done" if a["kind"] in ("focus_done", "dailies_done") else "error" if a["level"] == "P1" \
             else "done" if terminal else "external" if a["kind"].startswith("integration_") else "brief"
         settings = self._notify()
         mode = "card" if kind == "external" else settings["modes"].get(kind, "silent")
@@ -169,6 +169,8 @@ class StackView:
             card = {"id": ident, "kind": "notice", "variant": "done", "title": a["headline"]}
             if a.get("origin") is not None:
                 card["task_id"] = f"task:{a['origin']}"
+            elif a["kind"] == "dailies_done":
+                card["task_id"] = ""  # no page tells more
             until = now + DONE_LIFE
         elif kind == "reminder":
             card = {"id": ident, "kind": "notice", "variant": "reminder", "title": a["headline"],

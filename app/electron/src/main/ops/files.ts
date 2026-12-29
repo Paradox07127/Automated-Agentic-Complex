@@ -12,8 +12,8 @@ import type { PageOps, OpsContext } from './context.ts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 import { agentdError } from '../../../../../protocol/ui-bridge/shell.mts';
 
-const FILE_PURPOSES = ['runtime_executable', 'scope_file', 'mocap_video', 'voice_model', 'plugin_package'] as const;
-const FOLDER_PURPOSES = ['scope_root', 'scope_output', 'session_cwd', 'voice_base', 'plugin_folder'] as const;
+const FILE_PURPOSES = ['runtime_executable', 'scope_file', 'mocap_video', 'voice_model', 'plugin_package', 'maa_program'] as const;
+const FOLDER_PURPOSES = ['scope_root', 'scope_output', 'session_cwd', 'voice_base', 'plugin_folder', 'dailies_folder'] as const;
 export type FilePurpose = (typeof FILE_PURPOSES)[number];
 export type FolderPurpose = (typeof FOLDER_PURPOSES)[number];
 

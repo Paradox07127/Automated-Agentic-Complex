@@ -477,10 +477,10 @@ export function BubbleRoot() {
     const { failed, done, usage, brief, fault } = cards;
     if (failed && pick === `card:${failed.id}`)
       return event(failed.id, failed.reason ? t('bubble.failed', { title: failed.title, reason: failed.reason }) : failed.title, ERROR_MS, { tone: 'error', icon: 'warn', word: t('common:status.error') },
-        link(t('common:actions.viewDetails'), () => go({ page: 'tasks', sel: failed.task_id })));
+        failed.task_id !== '' && link(t('common:actions.viewDetails'), () => go({ page: 'tasks', sel: failed.task_id })));
     if (done && pick === `card:${done.id}`)
       return event(done.id, done.title, DONE_MS, { tone: 'done', icon: 'check', word: t('common:status.completed'), sub: done.body, tag: t('bubble.new'), time: t('bubble.justNow') },
-        link(t('common:actions.open'), () => go(done.task_id ? { page: 'tasks', sel: done.task_id } : { page: 'tasks' })));
+        done.task_id !== '' && link(t('common:actions.open'), () => go(done.task_id ? { page: 'tasks', sel: done.task_id } : { page: 'tasks' })));
     if (usage && pick === `card:${usage.id}`)
       return event(usage.id, usage.title, lingerMs(usage.title), { tone: 'warn', icon: 'info', word: t('bubble.kind.usage'), time: formatClock(usage.at) },
         link(t('bubble.adjustLimit'), () => go({ page: 'settings', group: 'kernel', item: 'capUsd' })));

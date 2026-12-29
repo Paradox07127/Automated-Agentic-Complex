@@ -1,6 +1,135 @@
 {
   "actMarksDesc": "Points out what is being operated with a brush stroke or a mouse pointer",
   "danceCacheDesc": "Played dances stay on disk so they start at once next time; over the limit, those not played for longest go first",
+  "dailies": {
+    "gameDesc": "Its settings are below. The Operator also does this game when you name none",
+    "folderDesc": "Not chosen yet; download MaaEnd from its site, unpack it and choose its folder",
+    "site": "Get MaaEnd",
+    "choose": "Choose Folder",
+    "pick": "Choose one",
+    "configDesc": "A task list you set up in MaaEnd; the Operator runs only this one",
+    "problem": {
+      "not_found": "No MaaEnd in this folder: {{folder}}",
+      "no_configs": "MaaEnd has no configuration yet; open it and set one up",
+      "unreadable": "The settings file of MaaEnd cannot be read; open MaaEnd and check it",
+      "no_config": "MaaEnd has several configurations; choose one",
+      "config_gone": "MaaEnd no longer has this configuration; choose another",
+      "web_off": "The web service of MaaEnd is off; turn it on in the settings of MaaEnd"
+    },
+    "start": "Start",
+    "stop": "Stop",
+    "stopping": "Stopping",
+    "ready": "Ready to start",
+    "starting": "Getting ready; this can take a minute or two",
+    "opening": "Opening {{program}}",
+    "preparing": "Connecting to the game",
+    "doing": "Now: {{name}} ({{at}} of {{total}})",
+    "between": "{{done}} of {{total}} done",
+    "blocked": "Cannot start yet: {{why}}. See “{{row}}” below",
+    "refused": "Did not start: {{why}}",
+    "notStopped": "Did not stop: {{why}}",
+    "result": {
+      "succeeded_one": "{{when}}: the {{count}} task worked",
+      "succeeded_other": "{{when}}: all {{count}} tasks worked",
+      "failed_one": "{{when}}: {{missed}} of {{count}} task did not work",
+      "failed_other": "{{when}}: {{missed}} of {{count}} tasks did not work",
+      "failedEmpty": "{{when}}: it did not work; the log of {{program}} says why",
+      "stopped_one": "{{when}}: stopped, {{done}} of {{count}} task done",
+      "stopped_other": "{{when}}: stopped, {{done}} of {{count}} tasks done",
+      "stoppedEmpty": "{{when}}: stopped before the first task",
+      "unknown": "{{when}}: lost touch with {{program}}, so how far it got is not known",
+      "not_begun": "{{when}}: no task began; it probably did not find the game",
+      "not_opened": "{{when}}: {{program}} could not be reached, so whether it began is not known",
+      "lost": "{{when}}: the app restarted and lost track; have a look at {{program}}",
+      "closed": "It was not finished when the app closed last time, so it was stopped"
+    },
+    "progress": "Progress of each task",
+    "results": "Last result of each task",
+    "task": {
+      "succeeded": "Worked",
+      "failed": "Did not work",
+      "running": "Under way",
+      "pending": "Not begun",
+      "cancelled": "Cut short",
+      "unknown": "Not known"
+    },
+    "cannot": {
+      "endfield": {
+        "no_folder": "the folder of MaaEnd is not chosen",
+        "not_found": "the chosen folder has no MaaEnd",
+        "no_configs": "MaaEnd has no configuration yet",
+        "unreadable": "the settings file of MaaEnd cannot be read",
+        "no_config": "no configuration is chosen",
+        "config_gone": "the chosen configuration is gone",
+        "web_off": "the web service of MaaEnd is off",
+        "already_open": "MaaEnd is already open; close it first",
+        "open_failed": "MaaEnd could not be opened"
+      },
+      "arknights": {
+        "no_program": "maa-cli was not found",
+        "not_found": "the chosen program file is gone",
+        "not_maa": "this program is not a working maa-cli",
+        "no_core": "MaaCore is not installed",
+        "config_gone": "the chosen list is gone",
+        "no_playcover": "the Bilibili server does not work with PlayCover",
+        "list_refused": "maa-cli refuses to run; the list or the connection has a mistake",
+        "nothing_today": "this list has nothing to do now",
+        "open_failed": "maa-cli could not be opened"
+      }
+    },
+    "maa": {
+      "install": "How to Install",
+      "file": "Choose File",
+      "auto": "Find It",
+      "problem": {
+        "no_program": "Not found. Install it as “How to Install” says; if you have it, choose its program file",
+        "not_found": "The chosen file is gone: {{program}}. Choose again, or click “Find It”",
+        "not_maa": "This file is not a working maa-cli: {{program}}. Choose another",
+        "no_core": "Found, but MaaCore is not installed. Run maa install once on the command line"
+      },
+      "standard": "Standard dailies",
+      "standardDesc": "The list that comes with this app; choose its tasks below",
+      "ownDesc": "A list you wrote for maa-cli; it decides the tasks, the stage and the server",
+      "configGone": "maa-cli no longer has this list; choose another",
+      "tasksDesc": "Starts the game, then does these in order; with all off it only starts the game",
+      "tasks": {
+        "Recruit": "Recruitment",
+        "Infrast": "Base shifts",
+        "Mall": "Credit store",
+        "Fight": "Spend sanity",
+        "Award": "Collect rewards"
+      },
+      "stageDesc": "The name of a stage, such as CE-6; empty for the last one played",
+      "stageHint": "Last one played",
+      "serverDesc": "The server you play on",
+      "server": {
+        "Official": "China (official)",
+        "Bilibili": "China (Bilibili)",
+        "txwy": "Taiwan",
+        "YoStarEN": "Global",
+        "YoStarJP": "Japan",
+        "YoStarKR": "Korea"
+      },
+      "connection": {
+        "maa_cli": "Use the settings of maa-cli",
+        "PlayCover": "PlayCover",
+        "MuMuPro": "MuMu emulator",
+        "ADB": "Another emulator",
+        "Androws": "Androws"
+      },
+      "connectionDesc": {
+        "maa_cli": "Finds the game as your own connection profile of maa-cli says",
+        "PlayCover": "Turn on MaaTools for the game in PlayCover first",
+        "MuMuPro": "Open the MuMu emulator before you start",
+        "ADB": "Open the emulator before you start; the computer needs adb",
+        "Androws": "Open Androws before you start"
+      },
+      "playCoverOff": "PlayCover (not for Bilibili)",
+      "noPlayCover": "maa-cli does not support PlayCover on the Bilibili server; choose another",
+      "addressDesc": "Empty for the address maa-cli finds by itself",
+      "addressHint": "Automatic"
+    }
+  },
   "liveScreen": {
     "appearanceDesc": "Choose how notes and labels look on your desktop.",
     "appearanceTip": "Match page uses the screen to estimate fonts, sizes and colors. You can dismiss notes without changing the file. Choose before starting a session.",

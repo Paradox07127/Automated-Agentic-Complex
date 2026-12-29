@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "properties": {
+    "game": {
+      "enum": [
+        "endfield",
+        "arknights"
+      ]
+    },
+    "action": {
+      "enum": [
+        "start",
+        "stop"
+      ]
+    }
+  },
+  "required": [
+    "game",
+    "action"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "game": "arknights",
+      "action": "start"
+    },
+    {
+      "game": "endfield",
+      "action": "stop"
+    }
+  ]
+}

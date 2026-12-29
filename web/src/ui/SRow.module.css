@@ -162,6 +162,8 @@
   margin-top: calc(-1 * var(--ef-sp-2));
   color: var(--sr-ink-2);
   font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.45 var(--ef-font-sans);
+  /* A path has no space to break at. */
+  overflow-wrap: anywhere;
 }
 
 .row[data-sel],

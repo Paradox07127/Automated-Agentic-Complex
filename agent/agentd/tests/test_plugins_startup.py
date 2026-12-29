@@ -21,7 +21,7 @@ from test_user_store_migrations import V2_MOVED  # noqa: E402
 
 IDS = ("light_ai", "voice", "screen_awareness", "screen_reading", "daily_brief", "coding_sessions", "personal_agent",
        "computer_use", "external_access", "motion_generation", "motion_capture",
-       "dance", "card_game", "screen_live")
+       "dance", "card_game", "game_dailies", "screen_live")
 
 
 def probe():
@@ -105,7 +105,7 @@ def probe():
             config = Path(sys.argv[sys.argv.index("--privacy-config") + 1])
             ways = {"card_game": "/play/blackjack", "screen_live": "/live/state", "motion_capture": "/mocap/settings",
                     "motion_generation": "/motion/settings", "personal_agent": "/agent/runs", "coding_sessions": "/sessions",
-                    "daily_brief": "/observation/briefs"}
+                    "daily_brief": "/observation/briefs", "game_dailies": "/dailies"}
 
             def now():
                 return {"runs": [i for i in plugins.LIVE if plugins.on(i)],

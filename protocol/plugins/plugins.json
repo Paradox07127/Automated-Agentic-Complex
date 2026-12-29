@@ -275,6 +275,46 @@
     }
   },
   {
+    "id": "game_dailies",
+    "default": false,
+    "restart": "none",
+    "icon": "sun",
+    "section": "tasks",
+    "entries": [
+      "elsewhere.none"
+    ],
+    "permissions": [],
+    "asks_permissions": [],
+    "required_services": [],
+    "requires": [
+      "light_ai"
+    ],
+    "works_with": [],
+    "cost": "model_partial",
+    "outbound": [
+      "kernel"
+    ],
+    "shell": {
+      "subsystems": []
+    },
+    "web": {
+      "settings": [
+        "features.dailiesGame",
+        "features.dailiesEndfield",
+        "features.dailiesFolder",
+        "features.dailiesConfig",
+        "features.dailiesArknights",
+        "features.maaProgram",
+        "features.maaConfig",
+        "features.maaTasks",
+        "features.maaStage",
+        "features.maaServer",
+        "features.maaConnection",
+        "features.maaAddress"
+      ]
+    }
+  },
+  {
     "id": "coding_sessions",
     "default": false,
     "restart": "none",

@@ -165,13 +165,15 @@
       "scope_output": "选择{{ta}}写入产物的文件夹",
       "session_cwd": "选择会话的工作目录",
       "voice_base": "选择存放语音底模文件的文件夹",
-      "plugin_folder": "选择插件文件夹"
+      "plugin_folder": "选择插件文件夹",
+      "dailies_folder": "选择 MaaEnd 所在的文件夹"
     },
     "scopeFile": "选择{{ta}}可以读取的文件（文本、代码、PDF、Office 文档、图片）",
     "files": "文件",
     "mocapVideo": "选择用于动作捕捉的视频文件",
     "video": "视频",
     "runtime": "选择 AI 引擎的可执行文件",
+    "maaProgram": "选择 maa-cli 的程序文件（maa）",
     "voiceModel": "选择 Breeze 模型文件（.gguf）",
     "voiceModelType": "模型文件",
     "plugin": "选择插件包（.acplugin）或插件文件夹",

@@ -173,7 +173,7 @@ class MultiSessionTest(unittest.TestCase):
                                  registry=reg, sessions=None, _session_hidden=lambda row: False,
                                  broker=SimpleNamespace(cv=threading.Condition(), pending=lambda: []),
                                  character=None, character_agent=None, _mouth_lock=threading.Lock(), _streaming_lines=0,
-                                 timed=None, focus=SimpleNamespace(presence=lambda: None), muted=False, attention=None,
+                                 timed=None, focus=SimpleNamespace(presence=lambda: None), dailies={}, muted=False, attention=None,
                                  mood=SimpleNamespace(why=lambda: None))
         desktop = snapshot(server, now=56.0)
         self.assertEqual((desktop["sessions"][0]["status"], desktop["pending"]["waiting"]), ("needs_you", 1))

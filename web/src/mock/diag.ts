@@ -305,7 +305,7 @@ const PRESENCE: DesktopPresenceResponse = {
   role: { state: 'idle', tool: null, run_id: null, since: null, background: [], failed: [], body: { activity: 'sit', mood: 'normal', mood_why: null } },
   agents: [], tasks: [], sessions: [],
   pending: { questions: [], approvals: [], questions_more: 0, approvals_more: 0, reminders: [], waiting: 0 },
-  agent: { state: 'idle', since: null }, focus: null, voice: { muted: false },
+  agent: { state: 'idle', since: null }, focus: null, dailies: [], voice: { muted: false },
 };
 
 export const routes: MockRoute[] = [

@@ -166,13 +166,15 @@
       "scope_output": "Choose a folder the Operator writes its output to",
       "session_cwd": "Choose the session’s working folder",
       "voice_base": "Choose the folder that holds the voice base model files",
-      "plugin_folder": "Choose a plug-in folder"
+      "plugin_folder": "Choose a plug-in folder",
+      "dailies_folder": "Choose the folder that holds MaaEnd"
     },
     "scopeFile": "Choose a file the Operator can read (text, code, PDF, Office documents, images)",
     "files": "Files",
     "mocapVideo": "Choose a video file for motion capture",
     "video": "Video",
     "runtime": "Choose the AI engine’s executable",
+    "maaProgram": "Choose the program file of maa-cli (maa)",
     "voiceModel": "Choose a Breeze model file (.gguf)",
     "voiceModelType": "Model files",
     "plugin": "Choose a plug-in package (.acplugin) or plug-in folder",

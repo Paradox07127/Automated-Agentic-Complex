@@ -152,6 +152,7 @@ class LifecycleMixin:
                 ("run records", lambda: self.activity_db and self.activity_db.truncate_wal()),
                 ("voice", lambda: self.voice.close()),
                 ("motion generation", lambda: self.motion and self.motion.installed and self.motion.installed.close()),
+                ("dailies", lambda: [game.close() for game in self.dailies.values()]),
                 ("motion capture", lambda: self.mocap and self.mocap.close()),
                 ("error log", lambda: self.errors.flush(everything=True)),
                 # last: its lock can be held for a token refresh over the network, longer than the shell waits
