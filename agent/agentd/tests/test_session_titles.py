@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import time
 from types import SimpleNamespace
 import unittest
 from unittest import mock
@@ -409,10 +410,11 @@ class SessionLogTitleTest(unittest.TestCase):
         self.write(path, stop("n"))
         self.assertEqual(self.read(id="claude:n")["turn"]["end"], "done")
 
-    def test_a_line_stamped_just_before_the_prompt_it_follows_does_not_hide_the_turn(self):
-        note = {"type": "attachment", "sessionId": "w", "timestamp": stamp(), "attachment": {"type": "date"}}
+    def test_a_result_stamped_when_its_long_run_began_does_not_hide_what_came_before(self):
+        began = datetime.fromtimestamp(time.time() - 7200, timezone.utc).isoformat()
+        late = {**claude("w", [result("1", "Built")]), "timestamp": began}
         clock_tick()
-        self.write(self.claude_dir / "w.jsonl", claude("w", "Fix it"), note, stop("w"))
+        self.write(self.claude_dir / "w.jsonl", claude("w", "Fix it"), late, stop("w"))
         answer = self.read(id="claude:w")
         self.assertEqual(answer["turn"]["asked"], "Fix it")
         self.assertIn('from_session "claude:w"', answer["to_go_on"])

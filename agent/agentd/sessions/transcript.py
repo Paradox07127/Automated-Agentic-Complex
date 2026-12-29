@@ -168,8 +168,7 @@ def records(path, source, spans):
             when = record and epoch(record.get("timestamp"))
             if when is None:
                 continue
-            if when < spans[0][0] - 60:  # the lines of one moment are not written in the order of their times
-                break
+            # Lines are not in the order of their times: a tool's result can carry the time its run began, hours before.
             if any(first <= when < last for first, last in spans) and (parts := STEPS[source](record)):
                 yield at + len(line), when, parts
 
