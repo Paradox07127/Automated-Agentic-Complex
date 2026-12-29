@@ -1,16 +1,12 @@
 """What the ARDY and Kimodo backends share. Imports neither ardy nor kimodo: the Windows venv has only ardy."""
-import math
 import sys
 import time
 import types
 
-import numpy as np
 import torch
 
 TEXT_DIM = 4096
-# (upper, middle, end) joints the effector IK bends; a Hips effector moves the whole reference pose.
-LIMBS = {'LeftHand': ('LeftArm', 'LeftForeArm', 'LeftHand'), 'RightHand': ('RightArm', 'RightForeArm', 'RightHand'),
-         'LeftFoot': ('LeftLeg', 'LeftShin', 'LeftFoot'), 'RightFoot': ('RightLeg', 'RightShin', 'RightFoot')}
+LIMBS = ('LeftHand', 'RightHand', 'LeftFoot', 'RightFoot')
 STOPPING_S = 0.4  # how long she would go on at her last speed in the way she needs to stop
 STOPPED = 30  # frames from an act's start by which she stands
 JOINED = 5  # frames a part shares with the one before, Kimodo's own num_transition_frames
@@ -26,23 +22,6 @@ class NoText:
         raise RuntimeError('text vectors are injected; the model loads no text encoder')
 
 
-def swing(a, b):
-    """Shortest rotation taking direction a to direction b, as sin and 1 - cos about a unit axis across a, which keeps it
-    exact near opposite directions; exactly opposite ones turn about any axis across a."""
-    a = a/torch.linalg.norm(a); b = b/torch.linalg.norm(b); v = torch.linalg.cross(a, b); c = torch.dot(a, b)
-    u = v - a*torch.dot(a, v)  # a's part of the rounded cross product would tilt a half turn's axis
-    if torch.linalg.norm(u) <= 1e-12:
-        u = across(a)
-    u = u/torch.linalg.norm(u); z = u[0]*0
-    K = torch.stack([torch.stack([z, -u[2], u[1]]), torch.stack([u[2], z, -u[0]]), torch.stack([-u[1], u[0], z])])
-    return torch.eye(3, device=a.device, dtype=a.dtype) + torch.linalg.norm(v)*K + (1-c)*K @ K
-
-
-def across(d):
-    """A direction across the unit vector d."""
-    return torch.linalg.cross(d, d.new_tensor([0.0, 1.0, 0.0] if torch.abs(d[1]) < 0.9 else [1.0, 0.0, 0.0]))
-
-
 def load_on(device, load):
     """load(device); MPS has no float64, which some of the models' buffers are."""
     if device != 'mps':
@@ -52,22 +31,9 @@ def load_on(device, load):
     return model
 
 
-def placement(root, frame):
-    """Root (x, z, heading) at frame, linear between the root keys, a heading the short way round; the origin facing heading 0 without keys."""
-    keys = sorted(root, key=lambda k: k['frame'])
-
-    def at(key):
-        known = [k for k in keys if k[key] is not None]
-        if not known:
-            return 0.
-        values = [k[key] for k in known]
-        return float(np.interp(frame, [k['frame'] for k in known], np.unwrap(values) if key == 'yaw' else values))
-    return at('x'), at('z'), at('yaw')
-
-
 class SomaBackend:
     """A model that generates SOMA-30 motions with KimodoMotionRep features. A subclass sets cs (its package's constraints
-    module), device, model, sk and text (a LazyTextEncoder), calls _set_reference, and has _headings(yaws) -> what cs takes for
+    module), device, model, sk and text (a LazyTextEncoder), calls _set_skeleton, and has _headings(yaws) -> what cs takes for
     them, and _part."""
     default_weights = (2.0, 2.0)  # text, path
     join_weight = None  # in place of the path's for a part without constraints, which is held to the part before alone
@@ -79,18 +45,14 @@ class SomaBackend:
         """[1, TEXT_DIM] on device."""
         return torch.from_numpy(self.text.encode(prompt)).to(self.device)[None]
 
-    def _set_reference(self, pos, rot):
-        """Takes the pose [1, 30, ...] effectors are reached from, moved over the origin, and makes the skeleton document."""
+    def _set_skeleton(self):
+        """Makes the skeleton document from sk."""
         sk = self.sk
-        over = pos[:, sk.root_idx].clone(); over[:, 1] = 0
-        self.ref_pos, self.ref_rot = pos-over[:, None], rot
-        hv = self.cs.compute_global_heading(self.ref_pos, sk)[0]
-        self.ref_heading = float(torch.atan2(hv[1], hv[0]))
         self.skeleton = {'name': sk.name, 'names': list(sk.bone_order_names), 'parents': sk.joint_parents.cpu().tolist(),
                          'neutral_joints': sk.neutral_joints.cpu().tolist(), 'root_idx': sk.root_idx,
                          'foot_indices': list(sk.foot_joint_idx), 'hand_index': sk.bone_index[sk.right_hand_joint_names[0]]}
 
-    def generate(self, segments, seed, steps, weights, root, effectors):
+    def generate(self, segments, seed, steps, weights, root):
         """(native SOMA-30 arrays with B=1, encode ms, generate ms) of the segments (prompt, frames) as one motion.
         Constraint frames count from the first segment's start."""
         def clock():
@@ -102,7 +64,7 @@ class SomaBackend:
             feats = [self._encode(text)[:, None] if text else None for text in (prompt.strip() for prompt, _ in segments)]
             t1 = clock()
             torch.manual_seed(seed)
-            out = self.model.motion_rep.inverse(self._parts(segments, feats, steps, weights, root, effectors),
+            out = self.model.motion_rep.inverse(self._parts(segments, feats, steps, weights, root),
                                                 is_normalized=False)
             t2 = clock()
         arrays = {k: (v.float() if v.is_floating_point() else v).cpu().numpy() for k, v in out.items() if torch.is_tensor(v)}
@@ -122,36 +84,7 @@ class SomaBackend:
                     torch.tensor([[k['x'], k['z']] for k in keys], device=self.device), global_root_heading=heading)))
         return sets
 
-    def _effector(self, effector, root):
-        """The end-effector constraint of the reference pose placed at the root and bent to reach the effector's target."""
-        sk, device, joint, frame = self.sk, self.device, effector['joint'], effector['frame']
-        x, z, yaw = placement(root, frame)
-        c, s = math.cos(yaw-self.ref_heading), math.sin(yaw-self.ref_heading)
-        R = torch.tensor([[c, 0, s], [0, 1, 0], [-s, 0, c]], device=device)
-        pos = self.ref_pos @ R.T+torch.tensor([x, 0.0, z], device=device); rot = R @ self.ref_rot
-        target = torch.tensor(effector['pos'], device=device)
-        if joint == 'Hips':
-            pos = pos-pos[:, sk.root_idx:sk.root_idx+1]+target
-        else:
-            a, b, c = (sk.bone_index[n] for n in LIMBS[joint])
-            a0, b0, c0 = pos[0, a], pos[0, b], pos[0, c]; l1 = torch.linalg.norm(b0-a0); l2 = torch.linalg.norm(c0-b0)
-            d = target-a0; dist = torch.linalg.norm(d)
-            if not abs(float(l1-l2)) < float(dist) <= float(l1+l2):
-                raise ValueError(f'{joint} target at frame {frame} is out of reach: {float(dist):.3f} m from {LIMBS[joint][0]}, limb {float(l1+l2):.3f} m')
-            d = d/dist
-            along = (l1*l1-l2*l2+dist*dist)/(2*dist); height = torch.sqrt((l1*l1-along*along).clamp_min(0))
-            # Bend in the reference limb's own plane: the middle joint's offset from the upper-to-end line.
-            line = (c0-a0)/torch.linalg.norm(c0-a0)
-            bend = b0-a0-line*torch.dot(b0-a0, line)
-            hint = bend-d*torch.dot(bend, d)
-            if torch.linalg.norm(hint) <= 1e-8:
-                hint = across(d)
-            middle = a0+d*along+hint/torch.linalg.norm(hint)*height
-            trot = rot.clone(); trot[0, a] = swing(b0-a0, middle-a0) @ rot[0, a]; trot[0, b] = swing(c0-b0, target-middle) @ rot[0, b]
-            rot, pos, _ = sk.fk(sk.global_rots_to_local_rots(trot), pos[:, sk.root_idx])
-        return self._placed(self.cs.EndEffectorConstraintSet(sk, torch.tensor([frame]), pos, rot, None, joint_names=[joint]))
-
-    def _parts(self, segments, feats, steps, weights, root, effectors):
+    def _parts(self, segments, feats, steps, weights, root):
         """The unnormalized features [1, frames, D] of the segments (prompt, frames) as one motion, joined as Kimodo's own
         _multiprompt does: each part is made anew, held to the last JOINED frames of the one before, and blended into them.
         Going on from a longer history instead, ARDY keeps standing as that history does."""
@@ -159,20 +92,17 @@ class SomaBackend:
         parts, start = [], 0
         for (text, frames), feat in zip(segments, feats):
             before, total = (JOINED, JOINED+frames) if parts else (0, frames)
-            # Every root key counts from this part's start too: an effector is placed on the whole route.
-            route, own_effectors = ([dict(k, frame=k['frame']-start+before) for k in keys] for keys in (root, effectors))
-            own_root, own_effectors = ([k for k in keys if before <= k['frame'] < before+frames] for keys in (route, own_effectors))
-            held_by = self.join_weight if parts and not own_root and not own_effectors and self.join_weight is not None else weights[1]
+            own_root = [dict(k, frame=k['frame']-start+before) for k in root if start <= k['frame'] < start+frames]
+            held_by = self.join_weight if parts and not own_root and self.join_weight is not None else weights[1]
             if parts:
                 last = rep.inverse(parts[-1][:, -JOINED:], is_normalized=False)
                 pos, rot, ground = last['posed_joints'][0], last['global_rot_mats'][0], last['smooth_root_pos'][0][..., [0, 2]]
-                # An act on the spot after a walk would be done walking on, unless a root or Hips key places her.
-                if not (own_root or any(e['joint'] == 'Hips' for e in own_effectors)
-                        or (text.strip() and self.text.travels(text))):
+                # An act on the spot after a walk would be done walking on, unless a root key places her.
+                if not (own_root or (text.strip() and self.text.travels(text))):
                     x, z = (ground[-1]+(ground[-1]-ground[0])/(JOINED-1)*30*STOPPING_S).tolist()
                     own_root = [{'frame': before+f, 'x': x, 'z': z, 'yaw': None}
                                 for f in sorted({min(STOPPED, frames-1), *range(STOPPED, frames, 30), frames-1})]
-            held = self._root(own_root)+[self._effector(e, route or own_root) for e in own_effectors]
+            held = self._root(own_root)
             heading = torch.zeros(1, device=dev)
             if parts:
                 shared = torch.arange(JOINED)

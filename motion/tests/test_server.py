@@ -41,8 +41,8 @@ class FakeBackend:
         self.requests = []
         self.text = LazyTextEncoder('', 'cpu')
 
-    def generate(self, segments, seed, steps, weights, root, effectors):
-        self.requests.append(dict(segments=segments, seed=seed, steps=steps, weights=weights, root=root, effectors=effectors))
+    def generate(self, segments, seed, steps, weights, root):
+        self.requests.append(dict(segments=segments, seed=seed, steps=steps, weights=weights, root=root))
         frames = sum(n for _, n in segments)
         motion = {'posed_joints': np.zeros((1, frames, J, 3), 'f4'), 'global_rot_mats': np.tile(np.eye(3, dtype='f4'), (1, frames, J, 1, 1)),
                   'foot_contacts': np.zeros((1, frames, 4), 'f4')}
@@ -77,7 +77,7 @@ class ServerTest(unittest.TestCase):
     def test_a_model_without_constraints_says_so_and_refuses_them(self):
         self.backend.constraints, self.backend.default_weights = False, (5.0, None)
         health = json.loads(self.call('/v1/health')[2])
-        self.assertEqual((health['capabilities']['root'], health['capabilities']['effectors'], sorted(health['parameters'])), (False, [], ['steps', 'text_weight']))
+        self.assertEqual((health['capabilities']['root'], sorted(health['parameters'])), (False, ['steps', 'text_weight']))
         body = {'prompt': 'walks', 'seconds': 2}
         self.assertEqual(self.call('/v1/generate', {**body, 'constraints': {'root': [{'t': 0, 'x': 0, 'z': 0}]}})[0], 400)
         self.assertEqual(self.call('/v1/generate', body)[0], 200)
@@ -113,8 +113,7 @@ class ServerTest(unittest.TestCase):
 
     def test_a_request_reaches_the_model_in_frames_and_the_motion_comes_back_whole(self):
         body = {'prompt': 'a person waves their right hand', 'seconds': 4, 'seed': 7, 'steps': 6,
-                'constraints': {'root': [{'t': 0, 'x': 0, 'z': 0, 'yaw': 0}, {'t': 4, 'x': 0.5, 'z': 1}],
-                                'effectors': [{'joint': 'RightHand', 't': 2, 'pos': [0.2, 1.3, 0.4]}]}}
+                'constraints': {'root': [{'t': 0, 'x': 0, 'z': 0, 'yaw': 0}, {'t': 4, 'x': 0.5, 'z': 1}]}}
         status, headers, reply = self.call('/v1/generate', body)
         self.assertEqual(status, 200)
         self.assertEqual(headers['Content-Type'], 'application/octet-stream')
@@ -126,8 +125,7 @@ class ServerTest(unittest.TestCase):
         first, asked = self.backend.requests
         self.assertEqual(first['segments'], [('', 30)])  # the card is ready before the first request
         self.assertEqual(asked, {'segments': [('a person waves their right hand', 120)], 'seed': 7, 'steps': 6, 'weights': (2.0, 2.0),
-            'root': [{'frame': 0, 'x': 0.0, 'z': 0.0, 'yaw': 0.0}, {'frame': 119, 'x': 0.5, 'z': 1.0, 'yaw': None}],
-            'effectors': [{'joint': 'RightHand', 'frame': 60, 'pos': [0.2, 1.3, 0.4]}]})
+            'root': [{'frame': 0, 'x': 0.0, 'z': 0.0, 'yaw': 0.0}, {'frame': 119, 'x': 0.5, 'z': 1.0, 'yaw': None}]})
 
 
 # Starts motion/server.py, over a backend that loads nothing, as agentd does, and ends once that names its port.

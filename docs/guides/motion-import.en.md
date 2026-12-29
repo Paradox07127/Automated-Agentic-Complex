@@ -26,7 +26,7 @@ For a peek, establish which side of the window is exposed and how much of the bo
 
 For holding an edge and pushing, block the rhythm on a reference humanoid, then retarget to each Operator. Mark which hand touches the rim, which foot bears weight and when each contact releases. Check a short-armed Operator and Operators with long sleeves or weapons against the same rim. External clips can supply reference for weight transfer and exertion. Check their terms before distributing them in a product.
 
-The existing Kimodo service accepts timed ground-plane root paths and end-effector targets. It can generate offline variants for reaching, exertion and release. Precise palm and finger contact requires authored grips, wrist constraints and a check on each Operator. [Kimodo motion constraints](https://research.nvidia.com/labs/sil/projects/kimodo/docs/key_concepts/constraints.html)
+The existing Kimodo service accepts a prompt and timed ground-plane root paths. It can generate offline variants for reaching, exertion and release, but takes no target for a hand or a foot. Precise palm and finger contact requires authored grips, wrist constraints and a check on each Operator. [Kimodo motion constraints](https://research.nvidia.com/labs/sil/projects/kimodo/docs/key_concepts/constraints.html)
 
 ## MMD project import in the app
 

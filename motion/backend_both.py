@@ -14,15 +14,15 @@ class BothBackend(ArdyBackend):
         self.kimodo = KimodoBackend(device, text)
         self.model_name = f'{self.model_name} + {self.kimodo.model_name}'
 
-    def generate(self, segments, seed, steps, weights, root, effectors):
+    def generate(self, segments, seed, steps, weights, root):
         texts = [text.strip() for text, _ in segments]
         t0 = time.perf_counter()
         # goes loads the text encoder and reads a new prompt: encode time, as in the models.
-        spot = all(texts) and not effectors and not any(k['frame'] for k in root) \
+        spot = all(texts) and not any(k['frame'] for k in root) \
             and (len(texts) > 1 or not self.text.goes(texts[0]))
         goes_ms = (time.perf_counter() - t0) * 1000
         if spot:
             steps = min(max(round(steps * KIMODO_STEPS), self.kimodo.min_steps), self.kimodo.max_steps)
         motion, encode_ms, generate_ms = (self.kimodo.generate if spot else super().generate)(
-            segments, seed, steps, weights, root, effectors)
+            segments, seed, steps, weights, root)
         return motion, goes_ms + encode_ms, generate_ms

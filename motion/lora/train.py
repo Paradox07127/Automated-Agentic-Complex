@@ -56,6 +56,7 @@ EVAL_PROMPTS = ('a person jumps up in place', 'a person waves with their right h
 EVAL_SEEDS = (0, 1)
 # Constraint patterns of tech report p. 11: none 10% of the time, two patterns 25%, 1..20 keyframes biased low.
 PATTERNS = ('root_path', 'root_keys', 'fullbody', 'effectors')
+EFFECTOR_JOINTS = ('LeftHand', 'RightHand', 'LeftFoot', 'RightFoot', 'Hips')
 NO_CONSTRAINTS, TWO_PATTERNS, MAX_KEYS = 0.1, 0.25, 20
 
 
@@ -115,7 +116,7 @@ def make_batch(mr, feats, aug):
 def sample_constraints(mr, x, lens):
     """(observed motion, float motion mask) of constraints read off each clip's canonical features x and built with the
     constraint sets the service uses: dense root path or sparse root keys (with heading half the time), full-body
-    keyframes, keyframes of one or two of the service's effector joints."""
+    keyframes, keyframes of one or two of EFFECTOR_JOINTS."""
     sk, device = mr.skeleton, x.device
     with torch.no_grad():
         m = mr.inverse(x, is_normalized=False, need_local_rots=False)
@@ -134,7 +135,7 @@ def sample_constraints(mr, x, lens):
                     c = cs.FullBodyConstraintSet(sk, fr, m['posed_joints'][b, fr], m['global_rot_mats'][b, fr])
                 else:
                     c = cs.EndEffectorConstraintSet(sk, fr, m['posed_joints'][b, fr], m['global_rot_mats'][b, fr], None,
-                                                    joint_names=random.sample(sv.EFFECTOR_JOINTS, random.randint(1, 2)))
+                                                    joint_names=random.sample(EFFECTOR_JOINTS, random.randint(1, 2)))
                 sets.append(bk.to_device(c, device))
         per_clip.append(sets)
     obs, mask = mr.create_conditions_from_constraints_batched(per_clip, torch.tensor(lens, device=device), to_normalize=True, device=device)
@@ -293,7 +294,6 @@ def service(model, vecs):
     b = object.__new__(bk.KimodoBackend)
     b.model, b.device, b.sk = model, DEV, model.skeleton
     b._encode = lambda prompt: vecs[prompt][None]
-    b._reference()
     return b
 
 

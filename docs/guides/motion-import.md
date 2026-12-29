@@ -26,7 +26,7 @@ App 用 `agent/agentd/motion_tool.py import` 把 BVH、glTF/GLB、VRMA、FBX 动
 
 制作扶窗和推窗片段时，可先用人形参考骨架定节奏，再把动作重定向到每个角色。在支撑帧标明哪只手接触窗沿、哪只脚承重、何时松开，把短臂、长袖和携带武器的角色放到同一条窗沿上检查。外部片段适合提供发力和重心转移的参考，随产品分发前需核对素材的许可。
 
-已有的 Kimodo 服务接受带时间的地面根轨迹和末端约束，适合离线制作几种伸手、发力、收手节奏。精确到掌心或手指的接触还需要角色专属的握姿、手腕约束和逐角色验收。[Kimodo 动作约束](https://research.nvidia.com/labs/sil/projects/kimodo/docs/key_concepts/constraints.html)
+已有的 Kimodo 服务接受提示词和带时间的地面根轨迹，适合离线制作几种伸手、发力、收手节奏；手和脚的位置不能指定。精确到掌心或手指的接触还需要角色专属的握姿、手腕约束和逐角色验收。[Kimodo 动作约束](https://research.nvidia.com/labs/sil/projects/kimodo/docs/key_concepts/constraints.html)
 
 ## App 里的 MMD 工程导入
 

@@ -36,7 +36,6 @@ MAX_BODY = 1 << 16
 CAPACITY = 2  # one running, one waiting
 TEXT_FILES = ('config.json', 'encoder.json', 'tokenizer.json', 'model.safetensors')
 HYMOTION_FILES = ('motion.ckpt', 'joints.bin', *(f'{part}/{name}' for part in ('qwen', 'clip') for name in ('tokenizer.json', 'model.safetensors')))
-EFFECTOR_JOINTS = ('LeftHand', 'RightHand', 'LeftFoot', 'RightFoot', 'Hips')
 
 
 class BadRequest(ValueError):
@@ -99,31 +98,20 @@ def parse_generate(body, backend, default_steps):
     frames, seconds = ends[-1], sum(s for _, s in asked)
     if seconds > SECONDS[1] + 1e-6:
         raise BadRequest(f'segments must last at most {SECONDS[1]} seconds together')
-    constraints = _object(body.get('constraints', {}), 'constraints', (), ('root', 'effectors'))
-
-    def keys(kind, required, optional=()):
-        """(name, the constraint, its frame) of each constraint of kind."""
-        for i, key in enumerate(_list(constraints.get(kind, []), kind)):
-            name = f'{kind}[{i}]'
-            t = _number(_object(key, name, ('t', *required), optional)['t'], f'{name}.t', 0, seconds + 1e-6)
-            yield name, key, min(round(t*FPS), frames-1)
-
-    root = [{'frame': frame, 'x': _number(key['x'], f'{name}.x'), 'z': _number(key['z'], f'{name}.z'),
-             'yaw': _number(key['yaw'], f'{name}.yaw') if 'yaw' in key else None} for name, key, frame in keys('root', ('x', 'z'), ('yaw',))]
-    effectors = []
-    for name, key, frame in keys('effectors', ('joint', 'pos')):
-        if key['joint'] not in EFFECTOR_JOINTS:
-            raise BadRequest(f'unknown joint in {name}: {key["joint"]!r}')
-        if len(_list(key['pos'], f'{name}.pos')) != 3:
-            raise BadRequest(f'{name}.pos must have 3 entries')
-        effectors.append({'joint': key['joint'], 'frame': frame, 'pos': [_number(v, f'{name}.pos') for v in key['pos']]})
-    if (root or effectors) and not backend.constraints:
+    constraints = _object(body.get('constraints', {}), 'constraints', (), ('root',))
+    root = []
+    for i, key in enumerate(_list(constraints.get('root', []), 'root')):
+        name = f'root[{i}]'
+        t = _number(_object(key, name, ('t', 'x', 'z'), ('yaw',))['t'], f'{name}.t', 0, seconds + 1e-6)
+        root.append({'frame': min(round(t*FPS), frames-1), 'x': _number(key['x'], f'{name}.x'), 'z': _number(key['z'], f'{name}.z'),
+                     'yaw': _number(key['yaw'], f'{name}.yaw') if 'yaw' in key else None})
+    if root and not backend.constraints:
         raise BadRequest(f'{backend.model_name} takes no constraints')
     return {'segments': [(prompt, ends[i+1]-ends[i]) for i, (prompt, _) in enumerate(asked)],
             'seed': _int(body['seed'], 'seed', 0, 2**32-1) if 'seed' in body else random.randrange(2**32),
             'steps': _int(body.get('steps', default_steps), 'steps', backend.min_steps, backend.max_steps),
             'weights': tuple(None if d is None else _number(body.get(k, d), k, *WEIGHT) for k, d in zip(('text_weight', 'path_weight'), backend.default_weights)),
-            'root': root, 'effectors': effectors}
+            'root': root}
 
 
 class Worker:
@@ -161,7 +149,7 @@ def serve(backend, token, host, port, default_steps):
     # The graphics card loads its code in its first run, which the first request would wait for. Without words, so the text
     # encoder stays closed, and not through submit, where it would take a request's place.
     worker.pool.submit(backend.generate, segments=[('', FPS)], seed=0, steps=backend.min_steps, weights=backend.default_weights,
-                       root=[], effectors=[])
+                       root=[])
 
     class Handler(BaseHTTPRequestHandler):
         timeout = TIMEOUT_S
@@ -191,7 +179,7 @@ def serve(backend, token, host, port, default_steps):
             if path == '/v1/health':
                 health = {'ok': True, 'model': b.model_name, 'device': b.device, 'busy': worker.busy, 'lora': b.lora,
                           'format': 'endfield-soma30-npz/v1',
-                          'capabilities': {'effectors': list(EFFECTOR_JOINTS) if b.constraints else [], 'root': b.constraints, 'max_seconds': SECONDS[1], 'fps': FPS, 'segments': b.max_segments},
+                          'capabilities': {'root': b.constraints, 'max_seconds': SECONDS[1], 'fps': FPS, 'segments': b.max_segments},
                           'parameters': {'steps': {'min': b.min_steps, 'max': b.max_steps, 'default': default_steps},
                                          **{k: {'min': WEIGHT[0], 'max': WEIGHT[1], 'default': d}
                                             for k, d in zip(('text_weight', 'path_weight'), b.default_weights) if d is not None}}}

@@ -23,10 +23,7 @@ class ArdyBackend(SomaBackend):
         self.model = load_on(device, lambda d: load_model(self.model_name, device=d, text_encoder=NoText()))
         self.max_steps = int(self.model.diffusion.num_base_steps)
         self.sk = self.model.skeleton
-        # The neutral pose, its feet on the ground.
-        neutral = self.sk.neutral_joints.to(device).float().clone()
-        neutral[:, 1] -= neutral[list(self.sk.foot_joint_idx), 1].min()
-        self._set_reference(neutral[None], torch.eye(3, device=device).expand(1, len(neutral), 3, 3).clone())
+        self._set_skeleton()
 
     def _headings(self, yaws):
         return yaws

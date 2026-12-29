@@ -88,7 +88,7 @@ class HyMotionBackend:
         leg = lambda at, *joints: sum(np.linalg.norm(at[b]-at[a]) for a, b in zip(joints, joints[1:]))  # noqa: E731
         self.scale = leg(self.rest, *(self.index[f'Left{part}'] for part in ('Leg', 'Shin', 'Foot')))/leg(self.joints, 1, 4, 7)
 
-    def generate(self, segments, seed, steps, weights, root, effectors):
+    def generate(self, segments, seed, steps, weights, root):
         """As SomaBackend's, without constraints."""
         with torch.inference_mode():
             t0 = time.perf_counter()

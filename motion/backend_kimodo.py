@@ -13,13 +13,10 @@ import torch
 from backend_common import TEXT_DIM, NoText, SomaBackend, load_on, skip_llm2vec
 
 skip_llm2vec('kimodo')
-import kimodo  # noqa: E402
 from kimodo import constraints as cs, load_model  # noqa: E402
 from kimodo.model.backbone import pad_x_and_mask_to_fixed_size  # noqa: E402
 
 MODEL = 'Kimodo-SOMA-RP-v1.2'
-# kimodo is an editable install of its checkout, so the demo assets sit next to the package.
-EXAMPLE = Path(kimodo.__file__).parent / 'assets/demo/examples/kimodo-soma-rp/04_ee_constraint/constraints.json'
 # The parts of each transformer stage that run in fp16 on a GPU; the skeleton and motion_rep stay fp32.
 HALF_PARTS = ('embed_text', 'sequence_pos_encoder', 'embed_timestep', 'input_linear', 'output_linear', 'linear_first_heading_angle', 'seqTransEncoder')
 
@@ -130,12 +127,7 @@ class KimodoBackend(SomaBackend):
             block.forward = functools.partial(_forward_unmasked if device == 'cpu' else _forward_half, block)
         self.model._generate = functools.partial(_generate_fast, self.model, {})
         self.sk = self.model.skeleton
-        self._reference()
-
-    def _reference(self):
-        """Effectors are reached from the public right-hand example's first frame."""
-        ref = next(c for c in cs.load_constraints_lst(str(EXAMPLE), self.sk) if c.name == 'right-hand')
-        self._set_reference(ref.global_joints_positions[:1].to(self.device).float(), ref.global_joints_rots[:1].to(self.device).float())
+        self._set_skeleton()
 
     def _headings(self, yaws):
         return [[math.cos(yaw), math.sin(yaw)] for yaw in yaws]
