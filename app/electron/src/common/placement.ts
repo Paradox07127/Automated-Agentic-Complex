@@ -16,8 +16,6 @@ export const midX = (r: Rect): number => r.x + r.w / 2;
 export const midY = (r: Rect): number => r.y + r.h / 2;
 export const offset = (r: Rect, dx: number, dy: number): Rect => ({ x: r.x + dx, y: r.y + dy, w: r.w, h: r.h });
 export const sameRect = (a: Rect | null, b: Rect | null): boolean => a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h);
-/** Half-open like `boxContains`. */
-export const contains = (r: Rect, x: number, y: number): boolean => x >= r.x && x < maxX(r) && y >= r.y && y < maxY(r);
 
 /** A C3 `placement`: the anchor, the scale and the display it is on. */
 export interface AvatarPlacement { x: number; y: number; scale: number; displayId: number }

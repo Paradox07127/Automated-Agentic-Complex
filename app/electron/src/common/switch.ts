@@ -96,7 +96,7 @@ const reasonFrom = ({ code, detail }: Failure) => ({ reason: code, ...(detail !=
 const AGENTD_RETRY = { first: 1000, max: 30_000 };
 
 export class CharacterSwitch {
-  /** Seconds a renderer started for a switch from a text-only character has to say hello. */
+  /** Seconds a renderer restarted by a switch or reload has to say hello. */
   helloTimeout = 60;
   /** The import under way in any window. */
   readonly imports = new ImportTracker();

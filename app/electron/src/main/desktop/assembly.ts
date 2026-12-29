@@ -21,7 +21,7 @@ import type { Point, Rect, ScreenInfo } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
 import { VOICE_HINT_ID } from '../../common/stack-cards.ts';
 import { StackSource } from '../../common/stack-source.ts';
-import { forgetOnlyListed, leftFromBefore } from '../attention/blacklist.ts';
+import { leftFromBefore } from '../attention/blacklist.ts';
 import { configStore } from '../config-store.ts';
 import { supportDirOf } from '../config.ts';
 import { subscriptionId, watch } from '../ops/events.ts';
@@ -267,14 +267,19 @@ export class DesktopAssembly {
   /** Her bubble puts a card away once its time is over or the user closed it. */
   private told(id: string): void {
     if (id !== VOICE_CHANGED_ID && id !== VOICE_UNSPOKEN_ID && id !== ONLY_LISTED_ID || this.userAway()) return;
+    const failed = (e: unknown) => this.o.log(`desk: ${id} not kept as told: ${errorText(e)}`);
+    if (id === ONLY_LISTED_ID) {
+      this.o.request('DELETE', '/blacklist', { field: 'mode', value: 'allow' })
+        .then(({ status }) => { if (status !== 200) failed(`status=${status}`); }, failed);
+      return;
+    }
     try {
-      if (id === ONLY_LISTED_ID) return forgetOnlyListed(this.o.blacklistPath);
       configStore.update(this.o.configPath, (saved) => {
         if (id === VOICE_UNSPOKEN_ID) return { ...saved, voice_unspoken_told: true };
         return saved.voice_provider === REMOVED_VOICE ? { ...saved, voice_provider: 'breeze_cpp' } : null;
       });
     } catch (e) {
-      this.o.log(`desk: ${id} not kept as told: ${errorText(e)}`);
+      failed(e);
     }
   }
 

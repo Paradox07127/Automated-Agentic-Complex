@@ -180,7 +180,7 @@ export class CollaborationPanel {
   press(): SharedVoicePress | null { return this.ready && !this.standby && this.o.dictation && this.open() ? this.bar!.press() : null; }
 
   /** A frame can be dropped during a focus transition. It never gets an exception to the privacy checks. */
-  holdingFocus() { return this.focused() || this.handoff !== null; }
+  holdingFocus() { return this.win?.isFocused() === true || this.handoff !== null; }
 
   private returning(win: BrowserWindow) {
     const probe = this.o.verifyFocus;
@@ -198,7 +198,6 @@ export class CollaborationPanel {
     void pending.then(() => { if (this.handoff === pending) this.handoff = null; });
   }
 
-  focused() { return this.win?.isFocused() === true; }
   /** Protected panels can be absent from the system window list. Also mask their known bounds.
    *  The mask is the tallest the panel grows to: it must not move when a review card opens, or the grant being checked is lost. */
   bounds() {

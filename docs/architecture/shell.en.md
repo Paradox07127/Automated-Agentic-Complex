@@ -204,7 +204,7 @@ TTS (`tts_api` the GPT-SoVITS interface, `tts_openai` the OpenAI-compatible inte
 ## Logs and error records
 
 - A `.log` under `<support dir>/logs/` past 20 MiB moves to `.log.1` (one generation): at shell start, then at most once a minute while running; those that children hold open (`avatar.log`, `agentd.log` and the rest) are copied to `.1` and emptied in place, so the child writes on from the start.
-- Error records go to `logs/error.jsonl` (`src/common/error-record.ts`), one JSON object a line: `{t, component, code, message, detail?, turn_id?, trace_id?, req?, count}`. `t` is ISO time; `component` is one of `shell`, `renderer-link`, `bridge`, `page`, `agentd`, `host`, `helper`, `tts`; `message` is cut to 300 characters, `detail` to 500. No prompt text, tool input, op arguments or secrets.
+- Error records go to `logs/error.jsonl` (`src/common/error-record.ts`), one JSON object a line: `{t, component, code, message, detail?, turn_id?, trace_id?, req?, count}`. `t` is ISO time; `component` is one of `shell`, `renderer-link`, `bridge`, `page`, `agentd`, `host`, `helper`; `message` is cut to 300 characters, `detail` to 500. No prompt text, tool input, op arguments or secrets.
 - The first occurrence of a (`component`, `code`, `message`) is written at once with `count` 1; its repeats within 60 s become one line when that minute is over, `count` being the repeats, and one line a minute while they go on. The total of an error is the sum of its lines' `count`. At quit the counts not yet written are written.
 - `code` is one of these only (`ERROR_CODES`):
 

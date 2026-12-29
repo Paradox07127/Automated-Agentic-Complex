@@ -2,7 +2,6 @@
   "collaboration": {
     "dismiss": "閉じる",
     "computer_use_off": "「機能」でPC操作をオンに",
-    "frame_timeout": "画面が途切れました。再表示を",
     "transcription_failed": "聞き取れません。もう一度",
     "response_timeout": "応答が遅れました。再質問を",
     "short_audio": "録音が短すぎます。もう一度",
@@ -53,7 +52,6 @@
     "notSharing": "協力は終了しました",
     "standbyHint": "協力は自動で終了しました",
     "dormant": "待機中",
-    "waking": "再開中…",
     "reconnecting": "再接続中…",
     "restart": "再開",
     "sending": "送信中…",
@@ -202,8 +200,6 @@
   "avatar": {
     "groundFailed": "オペレーターを設定した高さに移動できませんでした。もう一度お試しください。",
     "bustNotSaved": "上半身表示の高さを保存できませんでした。もう一度位置をリセットしてください。",
-    "linkLost": "オペレーターとの接続が切れました",
-    "notConnectedNow": "オペレーターがまだ接続されていません",
     "motionsNotStored": "モーション設定ファイルに書き込めませんでした"
   },
   "character": {

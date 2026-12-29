@@ -3,7 +3,6 @@ import { readFileSync, statSync } from 'node:fs';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 import { type BlacklistRules, HIDE_ALL, NO_ENTRIES, parseBlacklist, parseUserEntries } from '../../common/attention.ts';
 import { configStore } from '../config-store.ts';
-import { writeAtomic } from '../files.ts';
 
 const read = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'));
 
@@ -48,7 +47,7 @@ export class BlacklistFile {
 }
 
 /** What an earlier version left in the file `path` for the user to hear about: `onlyListed`, a list of the only windows to
- *  read, which hides every window until `forgetOnlyListed`; `patterns`, title rules to write again as plain text. */
+ *  read, which hides every window until agentd forgets it; `patterns`, title rules to write again as plain text. */
 export function leftFromBefore(path: string): { onlyListed: boolean; patterns: boolean } {
   let file: Record<string, unknown> | null = null;
   try {
@@ -64,10 +63,4 @@ export function stopAwarenessOfOnlyListed(configPath: string, path: string): boo
   if (!leftFromBefore(path).onlyListed) return false;
   configStore.update(configPath, (saved) => ({ ...saved, plugins: { ...asObject(saved.plugins), screen_awareness: false } }));
   return true;
-}
-
-/** From now on the exclusion list decides alone. The old list stays in the file. */
-export function forgetOnlyListed(path: string): void {
-  const { mode: _mode, ...file } = read(path) as Record<string, unknown>;
-  writeAtomic(path, `${JSON.stringify(file, null, 2)}\n`, 0o600);
 }

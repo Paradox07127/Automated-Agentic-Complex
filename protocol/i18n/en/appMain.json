@@ -2,7 +2,6 @@
   "collaboration": {
     "dismiss": "Close",
     "computer_use_off": "Turn on Computer Control in Features",
-    "frame_timeout": "No picture. Show the window.",
     "transcription_failed": "Missed that. Say it again.",
     "response_timeout": "Reply timed out. Ask again.",
     "short_audio": "Too short. Say it again.",
@@ -53,7 +52,6 @@
     "notSharing": "Collaboration ended",
     "standbyHint": "Ended automatically",
     "dormant": "Standing by",
-    "waking": "Waking…",
     "reconnecting": "Reconnecting…",
     "restart": "Start again",
     "sending": "Sending…",
@@ -203,8 +201,6 @@
   "avatar": {
     "groundFailed": "The Operator couldn’t move to the selected height. Please try again.",
     "bustNotSaved": "Couldn’t save the height in Upper Body view. Please try resetting the position again.",
-    "linkLost": "Lost the connection to the Operator",
-    "notConnectedNow": "The Operator isn’t connected yet",
     "motionsNotStored": "Couldn’t write the motion settings file"
   },
   "character": {

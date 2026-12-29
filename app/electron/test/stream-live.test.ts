@@ -562,13 +562,13 @@ test('with the plug-in off nothing subscribes, calls the helper or agentd, or lo
   assert.equal(stream.ownCaptureRecent(), false);
 });
 
-test('late frame acceptance cannot restore a timed-out or revoked view and a policy edit requires fresh consent', async () => {
+test('late frame acceptance cannot restore a view of the display before or a revoked one and a policy edit requires fresh consent', async () => {
   const { h, stream } = await streaming({ state: { ...ON, page_text: true } });
   const gate = Promise.withResolvers<void>();
   h.pending = gate.promise;
   void h.push(frame(640));
   await settle();
-  h.feed!({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'frame_timeout' }) });
+  h.live({ ...ON, display: { x: -1280, y: 100, width: 1280, height: 800 } });
   gate.resolve();
   await settle();
   assert.equal(stream.pageSurface(), null);

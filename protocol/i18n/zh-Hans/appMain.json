@@ -2,7 +2,6 @@
   "collaboration": {
     "dismiss": "关闭",
     "computer_use_off": "请在「功能」页开启电脑操作",
-    "frame_timeout": "画面超时，请重新显示",
     "transcription_failed": "未能识别，请重新说明",
     "response_timeout": "回复超时，请再问",
     "short_audio": "录音过短，请重试",
@@ -53,7 +52,6 @@
     "notSharing": "协作已结束",
     "standbyHint": "协作已自动结束",
     "dormant": "待命",
-    "waking": "唤醒中…",
     "reconnecting": "正在重新连接…",
     "restart": "重新开始",
     "sending": "发送中…",
@@ -202,8 +200,6 @@
   "avatar": {
     "groundFailed": "角色未能站到设置的高度，请重试",
     "bustNotSaved": "半身模式的离底高度未能保存，请重试",
-    "linkLost": "与{{ta}}的连接已断开",
-    "notConnectedNow": "{{ta}}尚未连接",
     "motionsNotStored": "无法写入动作设置文件"
   },
   "character": {

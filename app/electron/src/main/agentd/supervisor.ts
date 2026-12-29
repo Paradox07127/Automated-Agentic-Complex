@@ -14,6 +14,7 @@ import { errorLineFailure, exitCause, running, spawnWithLog, stopChild } from '.
 import { appendLog, logPath, recordError } from '../log.ts';
 import { cliScript, hookScript } from '../../common/onboarding.ts';
 import { writeAtomic } from '../files.ts';
+import type { ToolResult } from '../ops/context.ts';
 import { settingsDefaulted } from '../packaged.ts';
 import { portListeners, shellPlatform, traits } from '../platform/index.ts';
 import { health } from './client.ts';
@@ -27,11 +28,7 @@ const PROBE_GAP = 5;
 /** The same once agentd was ready: a probe and its reply each wait up to TIMING.watchInterval. */
 const WATCH_GAP = 2 * TIMING.watchInterval + 5;
 
-/** A finished command: its exit status (-1 when a signal ended it), its last stdout line and, when the status is not 0, the
- *  end of its stderr. */
-interface CommandResult { status: number; last: string; stderr: string }
-
-function runToEnd(file: string, args: string[], env: Record<string, string | undefined>): Promise<CommandResult> {
+function runToEnd(file: string, args: string[], env: Record<string, string | undefined>): Promise<ToolResult> {
   return new Promise((resolve, reject) => {
     // stdin stays open: on Windows the launcher stops agentd once it ends.
     const child = spawn(file, args, { env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -329,7 +326,7 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
 
   /** agentd's `--reset-local-data` (daemon/lifecycle.py reset_local_data) with the launcher and arguments agentd starts
    *  with; it does not stop agentd, `whileStopped` does. */
-  async resetLocalData(): Promise<CommandResult> {
+  async resetLocalData(): Promise<ToolResult> {
     return runToEnd(this.config.python, [...this.arguments(), '--reset-local-data'], await this.env());
   }
 

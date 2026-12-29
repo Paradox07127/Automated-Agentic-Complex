@@ -7,7 +7,6 @@ export interface AppearanceOption { id: string; name: string; kind?: string; des
 export interface LayerOption { id: string; name: string; appearances?: string[] }
 /** One appearance's mod switches: switch id → 0–255. */
 export type ModValues = Record<string, number>;
-export interface Adjusted { id: string; reason: string }
 /** C3 `mod_settings`; `req` null for her own report. */
 export interface ModReceipt { req: number | null; character: string; appearance: string; values: ModValues; adjusted: { id: string; reason: 'defaulted' | 'unsupported' }[] }
 

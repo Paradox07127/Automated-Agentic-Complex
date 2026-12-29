@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { afterEach, test } from 'node:test';
 import type { BrowserWindow, BrowserWindowConstructorOptions, Rectangle, WindowOpenHandlerResponse } from 'electron';
 import type { Handler } from '../src/common/bridge.ts';
@@ -717,11 +717,14 @@ test('a saved voice interface that is gone is told on a card and becomes the bui
   assert.deepEqual(saved(), { voice_provider: 'breeze_cpp', services: { tts: { url: 'http://gpu-box:9888' } } }, 'nothing else she saved is touched');
 });
 
-test('a list of the only windows to read and title patterns of an earlier version are told on cards; the list stops counting once the user had its card before them', () => {
-  const allow = { app_names: ['Code'] };
-  const opened: string[] = [];
-  const h = setup({ blacklist: { mode: 'allow', allow, title_patterns: ['^工资'] }, makeWindow: kind => opened.push(kind) });
-  const saved = () => JSON.parse(readFileSync(join(dirname(h.configPath), 'blacklist.json'), 'utf8')) as Record<string, unknown>;
+test('a list of the only windows to read and title patterns of an earlier version are told on cards; agentd is asked to forget the list once the user had its card before them', () => {
+  const opened: string[] = [], forgets: unknown[] = [];
+  const h = setup({ blacklist: { mode: 'allow', allow: { app_names: ['Code'] }, title_patterns: ['^工资'] }, makeWindow: kind => opened.push(kind),
+    request: async (method, path, body) => {
+      if (method !== 'DELETE') return { status: 503, body: '{}' };
+      forgets.push([path, body]);
+      return { status: 200, body: '{"removed":true}' };
+    } });
   h.desktop.start();
   const cards = (h.watch('/bubble', 'stack.onCards') as { cards: { id: string }[] }[]).at(-1)!.cards.map((c) => c.id);
   assert.deepEqual(cards.sort(), ['old-titles', 'only-listed']);
@@ -731,9 +734,9 @@ test('a list of the only windows to read and title patterns of an earlier versio
   assert.deepEqual(opened, [], 'stopping agentd during quit cannot reopen a window for an unread notice');
   h.desktop.start();
   h.call('/bubble', 'stack.collapse', ['old-titles']);
-  assert.equal(saved().mode, 'allow');
+  assert.deepEqual(forgets, []);
   h.call('/bubble', 'stack.collapse', ['only-listed']);
-  assert.deepEqual(saved(), { allow, title_patterns: ['^工资'] });
+  assert.deepEqual(forgets, [['/blacklist', { field: 'mode', value: 'allow' }]]);
 });
 
 test('a cold bubble page that subscribes late still hears the command that woke it, and a later page does not', (t) => {

@@ -72,8 +72,7 @@ static void SetUint(napi_env env, napi_value object, const char *name, double va
   napi_set_named_property(env, object, name, n);
 }
 
-/** `{handle: Buffer(8) holding this process's IOSurfaceRef, width, height, pixelFormat, bytesPerRow, id}`; the ref lives as long as
- *  the object. */
+/** `{handle: Buffer(8) holding this process's IOSurfaceRef, width, height}`; the ref lives as long as the object. */
 static napi_value SurfaceObject(napi_env env, IOSurfaceRef surface) {
   napi_value result, buffer;
   napi_create_object(env, &result);
@@ -81,9 +80,6 @@ static napi_value SurfaceObject(napi_env env, IOSurfaceRef surface) {
   napi_set_named_property(env, result, "handle", buffer);
   SetUint(env, result, "width", IOSurfaceGetWidth(surface));
   SetUint(env, result, "height", IOSurfaceGetHeight(surface));
-  SetUint(env, result, "pixelFormat", IOSurfaceGetPixelFormat(surface));
-  SetUint(env, result, "bytesPerRow", IOSurfaceGetBytesPerRow(surface));
-  SetUint(env, result, "id", IOSurfaceGetID(surface));
   CFRetain(surface);
   napi_add_finalizer(env, result, (void *)surface, ReleaseSurface, NULL, NULL);
   return result;

@@ -82,8 +82,8 @@ export type PanelSide = 'left' | 'right' | 'above' | 'below' | 'corner' | 'menub
 export interface CollaborationState {
   on: boolean;
   scope: 'display' | 'window';
-  phase: 'idle' | 'starting' | 'waiting' | 'sharing' | 'listening' | 'transcribing' | 'responding' | 'acting'
-    | 'review' | 'paused' | 'stopped' | 'failed' | 'dormant' | 'waking' | 'reconnecting';
+  phase: 'idle' | 'starting' | 'waiting' | 'sharing' | 'listening' | 'responding' | 'acting'
+    | 'review' | 'paused' | 'stopped' | 'failed' | 'dormant' | 'reconnecting';
   receiving: boolean;
   pending: 0 | 1;
   ended: string | null;

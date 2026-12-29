@@ -1,5 +1,6 @@
 import { UNHEARD } from './c3.ts';
-import { type AvatarPlacement, contains, maxY, midX, type Rect, type ScreenInfo } from './placement.ts';
+import { boxContains } from './c3.ts';
+import { type AvatarPlacement, maxY, midX, type Rect, type ScreenInfo } from './placement.ts';
 
 /** What her renderer said last. */
 export interface AnchorSample {
@@ -61,7 +62,7 @@ export class AnchorTracker {
       this.box = seen;
       this.face = input.head;
     }
-    const { box } = this, on = (x: number, y: number) => screens.find((s) => contains(s.frame, x, y)) ?? null;
+    const { box } = this, on = (x: number, y: number) => screens.find((s) => boxContains(s.frame, { x, y })) ?? null;
     // Her feet count when her head is off screen.
     const herScreen = (box && on(midX(box), maxY(box))) ?? (p && on(midX(p), p.y));
     if (herScreen) this.lastScreenId = herScreen.id;

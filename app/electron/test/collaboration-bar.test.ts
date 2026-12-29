@@ -581,7 +581,7 @@ test('a mute, a rest, a pause, a call or lock, the setting, a card, the end and 
 });
 
 test('when listening stops, automatic dictation stays editable until the user sends it', async () => {
-  const interruptions = ['mute', 'meeting', 'setting', 'dormant', 'reconnecting', 'waking'] as const;
+  const interruptions = ['mute', 'meeting', 'setting', 'dormant', 'reconnecting'] as const;
   for (const when of ['recognising', 'unchecked', 'queued']) for (const why of interruptions) {
     const stop = Promise.withResolvers<FakeAnswer>(), ready = Promise.withResolvers<AgentdReply>();
     const s = setup({ always: true, helper: { 'mic.stop': () => stop.promise } });

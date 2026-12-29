@@ -25,31 +25,25 @@ const SLEEP_EDGES = new Map<unknown, { system: boolean } | { display: boolean }>
   ['display_sleep', { display: true }], ['display_wake', { display: false }]]);
 const WATCHED = ['focus', 'window', 'title', 'geometry'];
 
-/** C6 `POST /user/coarse`'s answer: agentd's judgment of the user and her stage after the beat. */
+/** C6 `POST /user/coarse`'s answer: agentd's judgment of the user after the beat. */
 export interface UserAnswer {
   presence: string;
-  stage: string;
   /** user_now's `doing`: sharing, meeting, gaming, watching, coding, typing, reading, away or other. */
   doing: string;
   absence: { id: string; since: number } | null;
-  revision: number;
-  typing: boolean;
   /** agentd's screen intake is off: 免打扰 is on, or it knows that she is hidden. */
   paused: boolean;
 }
 
 /** What every consumer reads while there is no answer (agentd not up, or the last POST failed, which keeps `paused`). */
-export const NO_ANSWER: UserAnswer = Object.freeze({ presence: 'present', stage: 'normal', doing: 'other', absence: null, revision: 0, typing: false,
-  paused: false });
+export const NO_ANSWER: UserAnswer = Object.freeze({ presence: 'present', doing: 'other', absence: null, paused: false });
 
 /** The answer, or null when a field is missing or of another type. */
 function decodeAnswer(v: unknown): UserAnswer | null {
   const o = asObject(v), a = asObject(o?.absence);
-  if (!o || typeof o.presence !== 'string' || typeof o.stage !== 'string' || typeof o.doing !== 'string' || typeof o.revision !== 'number'
-    || typeof o.typing !== 'boolean' || typeof o.paused !== 'boolean'
+  if (!o || typeof o.presence !== 'string' || typeof o.doing !== 'string' || typeof o.paused !== 'boolean'
     || (o.absence !== null && (typeof a?.id !== 'string' || typeof a.since !== 'number'))) return null;
-  return { presence: o.presence, stage: o.stage, doing: o.doing, absence: a as UserAnswer['absence'], revision: o.revision, typing: o.typing,
-    paused: o.paused };
+  return { presence: o.presence, doing: o.doing, absence: a as UserAnswer['absence'], paused: o.paused };
 }
 
 export interface AttentionPorts {

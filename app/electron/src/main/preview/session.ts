@@ -10,9 +10,6 @@ export interface PreviewSurface {
   handle: Buffer;
   width: number;
   height: number;
-  pixelFormat: number;
-  bytesPerRow: number;
-  id: number;
 }
 
 /** The way to the renderer (pipe.ts on Windows, window.ts's macTransport on macOS); a connection that fails or ends reports
@@ -89,7 +86,6 @@ export function previewOutput(rect: { w: number; h: number }, scale: number): [n
 
 interface SessionOptions<S> {
   transport: PreviewTransport<S>;
-  /** `<bundle id>.preview`. */
   presenter: PreviewPresenter<S>;
   log(line: string): void;
   /** The service went away under a preview on screen: ask for the page's last show again, so it loads with the settings as they are now. */

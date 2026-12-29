@@ -2,7 +2,6 @@
 import { i18n } from '../../common/i18n.ts';
 import type { ActionRow } from '../../common/c3.ts';
 import { WEAPON } from '../../common/placement.ts';
-import { afterSeconds } from '../../common/sleep.ts';
 import type { CommandResult, HostLink, PoseState } from '../renderer/link.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
@@ -17,8 +16,6 @@ interface PoseSlot {
   reason: string | null;
 }
 
-/** Seconds to wait for the `ack`. */
-const REPLY_TIMEOUT = 2;
 const failureText = (reason: string): string => {
   switch (reason) {
     case 'unsupported': return i18n.t('appMain:pose.unsupported');
@@ -34,7 +31,7 @@ interface PoseOptions { link: Pick<HostLink, 'on' | 'sendSetPose' | 'hiddenLayer
 
 export class AvatarPoses {
   private readonly o: PoseOptions;
-  /** The character of the last list; `set` sends for it. */
+  /** The character of the last list; a `pose_state` of another is dropped. */
   private character: string | null = null;
   slots: PoseSlot[] = [];
   /** From the last `pose_state`: the held row's id, null when she is automatic. */
@@ -71,11 +68,8 @@ export class AvatarPoses {
   }
 
   async set(id: string | null): Promise<void> {
-    const character = this.character;
     const reply = await new Promise<CommandResult>((resolve) => {
-      const cancel = afterSeconds(REPLY_TIMEOUT, () => resolve({ ok: false, reason: 'timeout' }));
-      const answer = (r: CommandResult) => { cancel(); resolve(r); };
-      if (character === null || !this.o.link.sendSetPose(id, answer)) answer({ ok: false, reason: 'unsupported' });
+      if (this.character === null || !this.o.link.sendSetPose(id, resolve)) resolve({ ok: false, reason: 'unsupported' });
     });
     if (!reply.ok) throw new Error(failureText(reply.reason));
   }

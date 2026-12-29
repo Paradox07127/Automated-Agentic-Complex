@@ -2,7 +2,7 @@
 // 「错误记录」), and repeats within a minute folded into a count. No prompt text, tool input, op arguments or secrets.
 import { cut } from './json.ts';
 
-type ErrorComponent = 'shell' | 'renderer-link' | 'bridge' | 'page' | 'agentd' | 'host' | 'helper' | 'tts';
+type ErrorComponent = 'shell' | 'renderer-link' | 'bridge' | 'page' | 'agentd' | 'host' | 'helper';
 
 /** Every `code` a record may carry, and what its `message` is; a writer uses only these. */
 export const ERROR_CODES = {

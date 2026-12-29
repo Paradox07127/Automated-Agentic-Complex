@@ -2,7 +2,7 @@
 import type { ChildProcess } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type ChildState, failedState, failureReason, sameState, rendererExit } from '../../common/agentd.ts';
+import { type ChildState, failedState, failureReason, rendererExit, stateText } from '../../common/agentd.ts';
 import { detailOf, type Failure } from '../../common/c3.ts';
 import { launchLook, renderSettings } from '../../common/camera-model.ts';
 import type { Config } from '../../common/config.ts';
@@ -195,7 +195,7 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
   }
 
   protected override setState(state: ChildState): void {
-    if (sameState(this.current, state)) return;
+    if (stateText(this.current) === stateText(state)) return;
     if (state.kind === 'failed') this.options.onFailed?.(state.reason);
     super.setState(state);
   }

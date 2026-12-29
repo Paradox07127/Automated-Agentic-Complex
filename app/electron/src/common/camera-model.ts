@@ -31,9 +31,8 @@ export const ZOOM = RANGES.full.zoom!;
 const DEGREES_PER_POINT = 0.4;
 
 const clamp = (x: number, [low, high]: [number, number]) => Math.min(Math.max(x, low), high);
-/** Halves away from zero. */
-const round = (x: number) => Math.sign(x) * Math.round(Math.abs(x));
-const toHalf = (x: number) => round(x * 2) / 2;
+/** Ties up. */
+const toHalf = (x: number) => Math.round(x * 2) / 2;
 
 /** `framing`'s fields only, each in its row's range; one left out is the row's default. */
 function clampCamera(v: CameraValue, framing: Framing): CameraValue {
@@ -151,9 +150,9 @@ export function cameraArea(visual: { x: number; y: number; w: number; h: number 
   return { x: x - visible.x, y: visible.y + visible.h - top, width: visual.w + 2 * AREA_OUTSET, height: visual.h + 2 * AREA_OUTSET };
 }
 
-/** config.json's values as `current` resolves them, with yaw and pitch first taken to the nearest 0.5, ties up. */
+/** config.json's values as `current` resolves them, with yaw and pitch first taken to the nearest 0.5. */
 export function renderSettings(s: Record<string, unknown>, platform: ShellPlatform): Record<string, SettingValue> {
-  const half = (x: unknown) => (typeof x === 'number' ? Math.round(x * 2) / 2 : x);
+  const half = (x: unknown) => (typeof x === 'number' ? toHalf(x) : x);
   const halves = Object.fromEntries(Object.values(KEYS).flatMap((k) => [k.yaw!, k.pitch!]).map((key) => [key, half(s[key])]));
   return current(settingValues({ ...s, ...halves }), null, platform).values;
 }

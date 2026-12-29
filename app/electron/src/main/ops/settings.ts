@@ -15,7 +15,7 @@ import { ERROR_FILES, LOG_SOURCES } from '../../common/log-line.ts';
 import { flushErrors, flushLogs } from '../log.ts';
 import { sourcePath } from './logs.ts';
 import { DEFAULTS_MARK } from '../packaged.ts';
-import { stopDances } from './avatar.ts';
+import { inTurn, stopDances } from './avatar.ts';
 import { danceOn } from '../dances.ts';
 import type { PageOps, OpsContext } from './context.ts';
 import { watch } from './events.ts';
@@ -129,7 +129,7 @@ export function settingsOps(ctx: OpsContext, tells = true): PageOps {
     }
     return [];
   };
-  let saving: Promise<unknown> = Promise.resolve();
+  const saveTurn = inTurn();
   const write = async (changes: Record<string, SettingValue>): Promise<OpAnswer<'settings.save'>> => {
     let saved: Record<string, SettingValue>;
     try {
@@ -198,13 +198,11 @@ export function settingsOps(ctx: OpsContext, tells = true): PageOps {
         if (!(e instanceof Rejection)) throw e;
         return refusal('refused', e.message);
       }
-      const task = saving.then(() => write(parsed)).then((r) => {
+      return saveTurn(async () => {
+        const r = await write(parsed);
         if (r.restart === 'backend') ctx.supervisor.restartSoon(Object.keys(asked).filter((id) => rowById(id)?.restart === 'backend'), ctx.surface === 'onboarding');
         return r;
       });
-      // The page gets this save's failure from `task`; the next save waits for it but not on it.
-      saving = task.catch(() => {});
-      return task;
     },
     /** protocol.ts `DeletionPreview`: what agentd would delete now if the data kind behind `id` were revoked. */
     'settings.previewDestructive': async ([id]) => {

@@ -37,7 +37,7 @@ function mount() {
   return { ...h, mood: (face: string | null, extra = {}) => h.push.event('mood', { face, held: false, at: Date.now() / 1000, ...extra }) };
 }
 const anchorAt = (docked: DesktopAnchor['docked']): DesktopAnchor =>
-  ({ panel: 'mood', state: 'settled', side: 'above', docked, far: false, toHead: null, room: { width: 100, height: 80 } });
+  ({ panel: 'mood', state: 'settled', side: 'above', docked, toHead: null, room: { width: 100, height: 80 } });
 const face = () => document.querySelector<HTMLElement>('[data-face]')?.dataset.face ?? null;
 
 it('shows a face until its time is over, and none that the feed only replays', async () => {

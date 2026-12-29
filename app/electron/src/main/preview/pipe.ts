@@ -41,7 +41,6 @@ export type GpuDevice = Pick<Adapter, 'vendorId' | 'deviceId' | 'subSysId' | 're
 /** Sends kept before a usable hello: the efw takes seconds to start, and the page sends `view` and `load` at once. */
 const MAX_PENDING = 16;
 const SLOTS = 3;
-const DXGI_FORMAT_B8G8R8A8_UNORM = 87;
 
 type Json = Record<string, unknown>;
 const isSize = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 240 && (v as number) <= 4096;
@@ -231,6 +230,5 @@ export class PipeTransport implements PreviewTransport<PreviewSurface> {
 function surfaceOf(ring: Ring, slot: number): PreviewSurface {
   const handle = Buffer.alloc(8);
   handle.writeBigUInt64LE(BigInt(ring.handles[slot]!));
-  return { handle, width: ring.width, height: ring.height, pixelFormat: DXGI_FORMAT_B8G8R8A8_UNORM, bytesPerRow: ring.width * 4,
-    id: ring.id * SLOTS + slot };
+  return { handle, width: ring.width, height: ring.height };
 }

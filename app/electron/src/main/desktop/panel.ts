@@ -190,7 +190,7 @@ export class DesktopPanel implements FollowPanel {
     contents.on('before-mouse-event', (e, mouse) => {
       if (this.replaying) return;
       if (mouse.type === 'mouseDown' && mouse.button === 'left') {
-        this.mouseDown(mouse.x, mouse.y);
+        if (this.regions.some((r) => within(r, mouse.x, mouse.y))) this.pressedInRegion = true;
         if (this.regions.some((r) => r.drag && within(r, mouse.x, mouse.y))) {
           e.preventDefault();
           if (mouse.clickCount === 2) this.onResetOffset();
@@ -314,12 +314,9 @@ export class DesktopPanel implements FollowPanel {
 
   /** The others are ordered out and back in, which gives up key without activating another window. */
   releaseKey(): void {
+    if (this.isCommand) return this.close();
     this.keyOnShow = false;
-    if (this.isCommand) {
-      this.commandRequested = false;
-      this.clearRegions();
-      this.hide('releaseKey');
-    } else if (this.isShown && !this.awaitingFrame && this.win && !this.win.isDestroyed() && !this.o.appHidden()) {
+    if (this.isShown && !this.awaitingFrame && this.win && !this.win.isDestroyed() && !this.o.appHidden()) {
       // Hidden during a press, the page may never get its release.
       this.pressedInRegion = false;
       this.win.hide();
@@ -514,11 +511,6 @@ export class DesktopPanel implements FollowPanel {
     const d = this.drag, f = this.frame;
     this.drag = null;
     if (d && f && (f.x !== d.from.x || f.y !== d.from.y)) this.onUserMoved(f);
-  }
-
-  private mouseDown(x: number, y: number): void {
-    if (!this.regions.some((r) => within(r, x, y))) return;
-    this.pressedInRegion = true;
   }
 
   private updateShown(): void {

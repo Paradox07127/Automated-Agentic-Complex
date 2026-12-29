@@ -483,9 +483,8 @@ export const fromHelper = (r: Rect, mainHeight: number, y: HelperY): Box => ({ x
 export interface ReflexState { kind: 'video' | 'game'; rect: Box }
 
 /** "video" while the front app plays one, "game" for a games-category app or a fullscreen window with the GPU busy in 3 of
- *  the last 5 beats, as user_now.py's GPU_MIN of GPU_BEATS; null otherwise. Rects in C3 global points. */
+ *  the last 5 beats, as user_now.py's GPU_BUSY and GPU_MIN of GPU_BEATS; null otherwise. Rects in C3 global points. */
 export class Reflex {
-  /** A saturating Metal loop reads about 0.4 of wall time on the Mac it was measured on. */
   static readonly GAME_GPU = 0.2;
   private busy: boolean[] = [];
   private readonly y: HelperY;

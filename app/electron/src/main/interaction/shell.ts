@@ -21,7 +21,7 @@ interface InteractionOptions {
     readonly performing: boolean;
     actions(character: string): Promise<Actions>;
     playAction(character: string, id: string, speed: number, loop: boolean): Promise<void>;
-  } | null;
+  };
   desktop(): { readonly quickInputOpen: boolean; openQuickInput(): string; closeQuickInput(inputId: string): void; notice(text: string): void; pushState(): void } | null;
   openChat(): void;
   onContextMenu(at: { x: number; y: number }, held: boolean): void;
@@ -55,7 +55,7 @@ export function interactionShell(o: InteractionOptions): Interaction {
       opened = desktop.quickInputOpen ? null : desktop.openQuickInput();
       return;
     }
-    const character = o.link?.currentCharacter;
+    const character = o.link.currentCharacter;
     if (!character) return;
     if (taps?.character !== character) taps = { character, count: 0, asking: false };
     const group = taps;
@@ -64,11 +64,11 @@ export function interactionShell(o: InteractionOptions): Interaction {
     run = setTimeout(() => {
       const count = Math.min(group.count, MAX_COUNT);
       group.count = 0;
-      if (!count || group.asking || o.link?.performing || o.link?.currentCharacter !== character) return;
+      if (!count || group.asking || o.link.performing || o.link.currentCharacter !== character) return;
       group.asking = true;
       void tap(character, count, count === 1 ? region : null).then((failure) => {
         group.asking = false;
-        if (failure !== null && group === taps && o.link?.currentCharacter === character) o.desktop()?.notice(failure);
+        if (failure !== null && group === taps && o.link.currentCharacter === character) o.desktop()?.notice(failure);
       });
     }, RUN_END_MS);
   };
@@ -84,7 +84,7 @@ export function interactionShell(o: InteractionOptions): Interaction {
   return {
     click: (e) => {
       if (e.kind === 'right') return o.onContextMenu(e.at, false);
-      if (o.link?.performing) return;
+      if (o.link.performing) return;
       if (e.kind === 'left') leftClicked(e.region);
       else {
         if (taps?.count) taps.count -= 1;
@@ -96,9 +96,7 @@ export function interactionShell(o: InteractionOptions): Interaction {
     rightDrag: (e) => (e.phase === 'down' ? o.onContextMenu(e.at, true) : o.onRingPointer(e.phase, e.at)),
     actions: {
       gift: async () => {
-        const link = o.link;
-        if (!link) throw new BridgeFailure('failed', i18n.t('appMain:shared.noLink'));
-        const character = link.currentCharacter;
+        const { link } = o, character = link.currentCharacter;
         if (character === null) throw changed();
         const list = await link.actions(character);
         if (link.currentCharacter !== character || list.character !== character) throw changed();

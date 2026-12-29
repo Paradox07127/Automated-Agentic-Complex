@@ -63,7 +63,7 @@ export function demoThought(demo: string | null): StreamEvent | null {
 function fakeAnchor(panel: DesktopPanel): DesktopAnchor {
   const room = { width: 456, height: 820 };
   const side = panel === 'console' ? 'status' : panel === 'cmd' ? 'below' : 'left';
-  return { panel, state: 'settled', side, docked: null, far: false, toHead: { dx: 220, dy: -36 }, room };
+  return { panel, state: 'settled', side, docked: null, toHead: { dx: 220, dy: -36 }, room };
 }
 
 /**

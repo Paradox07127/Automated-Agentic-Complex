@@ -9,7 +9,7 @@ import {
   headTop, inset, keepOutOf, type LayoutInput, layoutScreen, overlaps, place, type PanelKind, type PanelPlacement, type PanelRequest, type SideMemory,
   type UserOffset, userOffset, wheelFrame,
 } from './desktop-layout.ts';
-import { contains, maxX, maxY, midX, midY, type Point, type Rect, sameRect, type ScreenInfo } from './placement.ts';
+import { maxX, maxY, midX, midY, type Point, type Rect, sameRect, type ScreenInfo } from './placement.ts';
 import { sameList } from './surfaces.ts';
 
 export interface FollowPanel {
@@ -189,7 +189,7 @@ export class DesktopFollow {
     this.log('desk: open ring');
     this.cmdShown = false;
     delete this.applied.cmd;
-    const screen = screens.find((x) => contains(x.frame, centre.x, centre.y)) ?? screens[0];
+    const screen = screens.find((x) => boxContains(x.frame, centre)) ?? screens[0];
     const ratio = screen ? this.pixelsPerDip(screen) : 1;
     const f = this.wheel = wheelFrame(centre, WHEEL_BOX * ratio, screens, ratio);
     this.openCommand = { kind: 'open', mode: 'ring', id: ++this.nextOpen,
@@ -304,7 +304,7 @@ export class DesktopFollow {
     this.unit = home ? this.pixelsPerDip(home) : 1;
     for (const kind of KINDS) {
       const pin = this.pins[kind], f = this.applied[kind] ?? pin?.card, ratio = this.ratios[kind];
-      const on = (f && screens.find((s) => contains(s.frame, midX(f), midY(f)))) || home;
+      const on = (f && screens.find((s) => boxContains(s.frame, { x: midX(f), y: midY(f) }))) || home;
       this.ratios[kind] = on ? this.pixelsPerDip(on) : 1;
       if (!pin || !snapshot.screen) continue;
       if (pin.screen !== null && pin.screen !== snapshot.screen.id) delete this.pins[kind];
@@ -329,7 +329,7 @@ export class DesktopFollow {
     const { box } = snapshot;
     if (!docked && box) this.live = box;
     const face = box && keepOutOf('bubble', box, this.face ? headTop(this.face) : this.head(box), this.scale, this.bust, this.face, this.unit);
-    const onFace = !!face && this.attached(shown).some((p) => p.kind === 'bubble' && depth(p.card, face) > FACE_SLACK * this.unit);
+    const bubble = this.attachedBubble(shown), onFace = !!face && !!bubble && depth(bubble.card, face) > FACE_SLACK * this.unit;
     this.faceSince = onFace ? this.faceSince ?? now : null;
     if (!box || !this.anchorBox || shift(box, this.anchorBox) > headRadius(box.h, this.unit)) {
       this.anchorBox = box;
@@ -560,12 +560,10 @@ export class DesktopFollow {
     return a && Math.abs(a.w - size.w) < SIZE_STEP * r && Math.abs(a.h - size.h) < SIZE_STEP * r ? a : size;
   }
 
-  private attached(shown: PanelKind[]): { kind: PanelKind; frame: Rect; card: Rect; side: PanelSide }[] {
-    return shown.filter((kind) => kind !== 'cmd').flatMap((kind) => {
-      const f = this.applied[kind], s = this.sides[kind];
-      if (this.pins[kind] || !f || !s || !['left', 'right', 'above', 'below', 'split'].includes(s)) return [];
-      return [{ kind, frame: f, card: cardIn(this.insets(kind), f), side: s }];
-    });
+  private attachedBubble(shown: PanelKind[]): { frame: Rect; card: Rect; side: PanelSide } | null {
+    const frame = this.applied.bubble, side = this.sides.bubble;
+    if (!shown.includes('bubble') || this.pins.bubble || !frame || !side || !['left', 'right', 'above', 'below'].includes(side)) return null;
+    return { frame, card: cardIn(this.insets('bubble'), frame), side };
   }
 
   private leavesDeadZone(box: Rect, shown: PanelKind[], screens: ScreenInfo[], now: number): boolean {
@@ -574,19 +572,15 @@ export class DesktopFollow {
     const head = this.head(box);
     if (this.faceSince !== null && now - this.faceSince >= FACE_HOLD) return true;
     const screen = screens.find((s) => boxContains(s.frame, head));
-    if (!screen) return false;
+    const p = this.attachedBubble(shown);
+    if (!screen || !p) return false;
     const u = this.unit, v = inset(screen.visibleFrame, EDGE * u);
-    for (const p of this.attached(shown)) {
-      if (p.kind !== 'bubble') continue;
-      const k = keepOutOf(p.kind, box, head, this.scale, this.bust, null, u);
-      const i = this.insets(p.kind);
-      const reachIn = GAP * u - facingInset(i, p.side);
-      const w = reachIn + p.frame.w + GAP * u, h = reachIn + p.frame.h;
-      if (p.side === 'right' && maxX(v) - maxX(k) < w) return true;
-      if (p.side === 'left' && k.x - v.x < w) return true;
-      if (p.side === 'above' && maxY(v) - maxY(k) < h) return true;
-      if (p.side === 'below' && k.y - v.y < h) return true;
-    }
-    return false;
+    const k = keepOutOf('bubble', box, head, this.scale, this.bust, null, u);
+    const reachIn = GAP * u - facingInset(this.insets('bubble'), p.side);
+    const w = reachIn + p.frame.w + GAP * u, h = reachIn + p.frame.h;
+    return p.side === 'right' && maxX(v) - maxX(k) < w
+      || p.side === 'left' && k.x - v.x < w
+      || p.side === 'above' && maxY(v) - maxY(k) < h
+      || p.side === 'below' && k.y - v.y < h;
   }
 }

@@ -22,6 +22,16 @@ import { watch } from './events.ts';
 import { agentdError } from '../../../../../protocol/ui-bridge/shell.mts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
+/** Runs each call it gets after the one before it ended; a failure reaches only its own caller. */
+export const inTurn = () => {
+  let last: Promise<unknown> = Promise.resolve();
+  return <T>(run: () => Promise<T>): Promise<T> => {
+    const task = last.then(run);
+    last = task.catch(() => {});
+    return task;
+  };
+};
+
 /** What the ops need of the host link. */
 export type AvatarHost = Pick<HostLink, 'hello' | 'hidden' | 'currentCharacter' | 'currentAppearance' | 'appearances'
   | 'dressed' | 'layers' | 'hiddenLayers' | 'lastStats' | 'lastPipeline' | 'stopSpeech' | 'actions' | 'playAction' | 'stopAction' | 'playListed'
@@ -29,7 +39,6 @@ export type AvatarHost = Pick<HostLink, 'hello' | 'hidden' | 'currentCharacter' 
 
 /** protocol.ts `ActionProgress`. */
 const progressJson = (p: ActionProgress | null) => (p === null ? null : { id: p.id, tS: p.t, durationS: p.duration, paused: p.paused, rate: p.rate, shiftS: p.shift });
-/** Metrics.avatarScale. */
 const SCALES = { min: 0.5, max: 2 };
 /** A renderer without `actions`. */
 const UNLISTED = () => i18n.t('appMain:shared.motionsUnsupported');
@@ -141,15 +150,6 @@ export function avatarOps(ctx: OpsContext): PageOps {
       throw new BridgeFailure(e.code, e.message);
     }
   };
-  /** Runs each call it gets after the one before it ended. */
-  const inTurn = () => {
-    let last: Promise<unknown> = Promise.resolve();
-    return <T>(run: () => Promise<T>): Promise<T> => {
-      const task = last.then(run);
-      last = task.catch(() => {});
-      return task;
-    };
-  };
   const switchTurn = inTurn(), weaponTurn = inTurn();
   const statsSource: EventSource = {
     subscribe: (onEvent) => {
@@ -225,13 +225,13 @@ export function avatarOps(ctx: OpsContext): PageOps {
       if (typeof scale !== 'number' || !Number.isFinite(scale) || scale < SCALES.min || scale > SCALES.max) {
         throw new BridgeFailure('invalid_args', 'scale 0.5...2.0');
       }
-      if (!await placement.setScale(scale)) throw new BridgeFailure('failed', i18n.t('appMain:avatar.notConnectedNow'));
+      if (!await placement.setScale(scale)) throw new BridgeFailure('failed', i18n.t('appMain:shared.notConnected'));
       return null;
     },
     'avatar.setGround': async ([ground]) => {
       if (typeof ground !== 'number' || !Number.isFinite(ground)) throw new BridgeFailure('invalid_args', 'ground: finite points, kept within her line\'s limits');
       const result = await placement.setGround(ground);
-      if (result === null) throw new BridgeFailure('failed', i18n.t('appMain:avatar.notConnectedNow'));
+      if (result === null) throw new BridgeFailure('failed', i18n.t('appMain:shared.notConnected'));
       if (result === 'failed') throw new BridgeFailure('failed', i18n.t('appMain:avatar.groundFailed'));
       return null;
     },
@@ -241,7 +241,7 @@ export function avatarOps(ctx: OpsContext): PageOps {
       return null;
     },
     'avatar.stopSpeech': () => {
-      if (!link.stopSpeech()) throw new BridgeFailure('failed', i18n.t('appMain:avatar.notConnectedNow'));
+      if (!link.stopSpeech()) throw new BridgeFailure('failed', i18n.t('appMain:shared.notConnected'));
       return null;
     },
     'avatar.actions': () => bridged(async () => {
@@ -344,10 +344,10 @@ export function avatarOps(ctx: OpsContext): PageOps {
       const character = sameCharacter(expected, characterOrFail());
       // motion_import/generated.py names the clip of the action `generated_…` `imported_generated_…`.
       if (speed === 1 && start.startsWith('imported_') && await walked(start.slice('imported_'.length))) return null;
-      await link.linked().catch(() => { throw new BridgeFailure('failed', i18n.t('appMain:avatar.linkLost')); });
+      await link.linked().catch(() => { throw new BridgeFailure('failed', i18n.t('appMain:shared.disconnected')); });
       if (link.hello?.capabilities.includes('actions') !== true) throw new BridgeFailure('not_implemented', UNLISTED());
       // Answers once she reports the play started; an `ack` error ends it at once.
-      const end = await playChain(link, character, start, speed, () => true);
+      const end = await playChain(link, character, start, speed);
       switch (end.kind) {
         case 'unsent': throw new BridgeFailure('not_implemented', UNLISTED());
         case 'timeout': throw new BridgeFailure('failed', i18n.t('appMain:shared.timeout'));

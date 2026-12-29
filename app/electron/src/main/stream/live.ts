@@ -190,12 +190,6 @@ export class LiveStream {
       !this.sample.asleep && !!this.share;
   }
 
-  /** `t` is the front window, and may be shared. */
-  private inFront(t: { pid: number; windowId: number }, page?: Tab & { title: string | null }) {
-    const front = this.front(page);
-    return front?.pid === t.pid && front.windowId === t.windowId;
-  }
-
   /** agentd runs (true) or stopped (false); the stream works only while the plug-in is on too. */
   agentd(running: boolean): void {
     const on = this.ports.enabled(), active = running && on;
@@ -241,11 +235,12 @@ export class LiveStream {
     if (old?.windowId !== sample.front?.windowId || old?.title !== sample.front?.title) this.share?.refresh();
   }
 
-  /** Background observation can omit titles and tabs. Use the checked picture for what it omitted. */
-  private sharedFront(front: NonNullable<DesktopFrame['front']>) {
+  /** `shown` is the front window, and may be shared. Background observation can omit titles and tabs: the checked picture gives those. */
+  private sharedFront(shown: NonNullable<DesktopFrame['front']>) {
     const sample = this.sample!;
-    return this.inFront(front, { title: sample.front?.title ?? front.title, host: sample.front?.urlHost ?? front.host,
-      incognito: sample.frontIncognito ?? front.incognito });
+    const front = this.front({ title: sample.front?.title ?? shown.title, host: sample.front?.urlHost ?? shown.host,
+      incognito: sample.frontIncognito ?? shown.incognito });
+    return front?.pid === shown.pid && front.windowId === shown.windowId;
   }
 
   event(name: string, data: Record<string, unknown>): void {
@@ -374,11 +369,6 @@ export class LiveStream {
     const stoppable = code === 'acting' || code === 'yielding' || (code === 'readingView' && data.monitor === true);
     this.inputToken = stoppable && typeof token === 'string' ? token : null;
     this.syncWatch();
-    if (code === 'frame_timeout') {
-      this.clearActivity();
-      this.surface = null;
-      this.seq++; // A late HTTP acknowledgement must not repopulate the local page sampler.
-    }
     if (code === 'ready' && data.answer === true) {
       void this.refreshPanel();
       return;
@@ -585,12 +575,12 @@ export class LiveStream {
   }
 
   /** The front window when readGate lets it be shared; `page` is what was read of it since the sample. */
-  private front(page?: Tab & { title: string | null }): { pid: number; windowId: number } | null {
+  private front(page: Tab & { title: string | null }): { pid: number; windowId: number } | null {
     const s = this.sample, front = s?.front ?? null;
     if (s === null) return null;
     const refusal = front === null || front.pid === null || front.windowId === null ? 'no_window'
-      : readGate({ window: page ? { ...front, title: page.title, urlHost: page.host } : front,
-        incognito: page ? page.incognito : s.frontIncognito, secureInput: s.secureInput }, { purpose: 'live',
+      : readGate({ window: { ...front, title: page.title, urlHost: page.host },
+        incognito: page.incognito, secureInput: s.secureInput }, { purpose: 'live',
         rules: this.ports.blacklist(), ownPids: this.ports.ownPids(), screenOff: s.locked || s.asleep, paused: this.ports.paused() });
     return refusal === null ? { pid: front!.pid!, windowId: front!.windowId! } : null;
   }

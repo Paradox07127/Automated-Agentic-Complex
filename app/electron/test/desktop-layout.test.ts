@@ -347,7 +347,7 @@ test('hidden, the bubble is the subtitle bar under the menu bar; a bubble page w
 
 test('the mood bubble stands on her head; without the room, or with a card there, it is not shown and its page hears of it', () => {
   const mood = request('mood', 100, 80);
-  assert.deepEqual(layout(r(600, 100, 200, 400), [mood]).mood, { frame: r(650, 500, 100, 80), side: 'above', docked: null, far: false });
+  assert.deepEqual(layout(r(600, 100, 200, 400), [mood]).mood, { frame: r(650, 500, 100, 80), side: 'above', docked: null });
   assert.equal(layout(r(600, 480, 200, 400), [mood]).mood!.docked, 'noroom', 'under the menu bar');
   const above = { ...request('bubble', 1400, 200, { left: 0, right: 0, top: 0, bottom: 0 }) };
   assert.equal(layout(r(600, 100, 200, 400), [above, mood]).mood!.docked, 'noroom', 'under her words');

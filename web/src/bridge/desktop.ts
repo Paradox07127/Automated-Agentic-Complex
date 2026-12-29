@@ -16,8 +16,6 @@ export interface DesktopAnchor {
   state: AnchorState;
   side: PanelSide;
   docked: DockReason | null;
-  /** More than 240pt from her head: the page draws an edge caret toward her. */
-  far: boolean;
   toHead: { dx: number; dy: number } | null;
   room: { width: number; height: number };
 }

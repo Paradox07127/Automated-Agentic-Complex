@@ -1,5 +1,6 @@
-// This isolated document has no product bridge. Only a requested crop or a masked, downsampled
-// desktop leaves it. Streams stay resident and consumers draw the current video surface on demand.
+// This isolated document has no product bridge. Only a requested crop, a masked, downsampled desktop, and motion
+// pictures of the followed window or display, with a preview of all of it, leave it. Streams stay resident
+// and consumers draw the current video surface on demand.
 import { ipcRenderer } from 'electron';
 import { VideoTrack } from './video.ts';
 import { coverFor, desktopLayout, extent, MEDIA_REPLY, MEDIA_REQUEST, noteCover, project, PUSHED_FEED, pushTo, withinView, type Cover, type MediaMessage, type MotionPicture, type MotionRequest, type Picture, type RenderRequest, type VideoPicture } from '../common/capture.ts';

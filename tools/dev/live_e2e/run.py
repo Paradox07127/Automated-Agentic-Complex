@@ -861,7 +861,7 @@ class Harness:
 
         def awake():
             state = self.live_state() or {}
-            return state.get('on') and not state.get('dormant') and state.get('phase') != 'waking'
+            return state.get('on') and not state.get('dormant')
         woke = wait(awake, 10, 0.05)
         by_key = bool(woke)
         if not woke:

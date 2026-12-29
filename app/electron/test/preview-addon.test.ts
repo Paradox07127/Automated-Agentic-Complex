@@ -59,12 +59,11 @@ async function connectedTo(got: Got[]): Promise<void> {
   await until(3, () => got.length >= 3);
   assert.deepEqual(events(got), ['echo', 'greeting', 'frame'], JSON.stringify(got.map((g) => g.json)));
   assert.equal(got[0]!.json, '{"event":"echo","length":21,"of":{"event":"connected"}}');
-  const id = (JSON.parse(got[1]!.json) as { surface: number }).surface;
   const frame = got[2]!;
   assert.equal(frame.json, '{"event":"frame","load_id":1}');
   assert.equal(frame.sequence, 7);
   assert.ok(frame.surface);
-  assert.deepEqual([frame.surface.width, frame.surface.height, frame.surface.id], [64, 32, id]);
+  assert.deepEqual([frame.surface.width, frame.surface.height], [64, 32]);
   assert.equal(frame.surface.handle.length, 8);
   assert.equal(got[0]!.surface, null);
 }

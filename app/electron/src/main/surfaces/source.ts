@@ -32,7 +32,7 @@ export interface SurfacePorts {
   systemPaused(): boolean;
   pointerDown(): boolean;
   press(): { x: number; y: number } | null;
-  windowScene?(seq: number, scene: WindowScene | null): Promise<{ status: number; body: unknown }>;
+  windowScene(seq: number, scene: WindowScene | null): Promise<{ status: number; body: unknown }>;
   helperY: HelperY;
   now(): number;
   every(ms: number, fn: () => void): () => void;
@@ -406,13 +406,12 @@ export class SurfaceSource {
     const last = this.waiting.at(-1);
     if (last && (last.scene !== null || scene === null)) this.waiting.pop();
     this.waiting.push({ conn: c, scene, at: now });
-    if (this.ports.windowScene) this.unansweredSince ??= now;
+    this.unansweredSince ??= now;
     this.postScene();
   }
 
   private postScene(): void {
-    const post = this.ports.windowScene;
-    if (!post || this.posting) return;
+    if (this.posting) return;
     const next = this.waiting.shift();
     if (!next) return;
     this.posting = true;
@@ -422,7 +421,7 @@ export class SurfaceSource {
       if (scene.her === 'dropped') c.dropped = false;
     }
     this.sceneSeq += 1;
-    void post(this.sceneSeq, scene).then((r) => {
+    void this.ports.windowScene(this.sceneSeq, scene).then((r) => {
       this.posting = false;
       this.unansweredSince = this.waiting[0]?.at ?? null;
       this.sceneAnswered(c, r);

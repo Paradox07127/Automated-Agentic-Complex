@@ -114,11 +114,11 @@ import {
 import { AvatarPlacer } from './placement/controller.ts';
 import { forgetAppearance, lastCharacter, pickFolder, type PickKind, savedDisplayKeys, savePickFolder, saveUpdateTold, updateTold } from './placement/store.ts';
 import {
-  c3Dip, c3Space, captureBounds, fileFilter, filesOrFolderProperties, forgetLoginItem, helperExecutable, makeOverlay, openAtLogin, type Overlay,
+  c3Space, captureBounds, fileFilter, filesOrFolderProperties, forgetLoginItem, helperExecutable, makeOverlay, openAtLogin, type Overlay,
   overlayOptions, picturesFolder, playAlert, previewAddon, protectOverlays, pythonFlags, raiseOverlays, setNotificationId, shellPlatform, singletonLockHeld, usesSenseVoice,
   traits, watchForeground,
 } from './platform/index.ts';
-import { displayCache, DisplayKeys, placementScale } from './platform/screens.ts';
+import { dipRect, displayCache, DisplayKeys, placementScale } from './platform/screens.ts';
 import { previewLook, renderSettings } from '../common/camera-model.ts';
 import { PreviewController, opFailureRecord } from './preview/controller.ts';
 import { loadMotionLibrary } from './preview/library.ts';
@@ -365,7 +365,7 @@ const agentdRunning = (): boolean => supervisor.ready;
 const forwarding = agentdForwarding({
   post: agentdPost(agentdClient), log: hostlinkLog, agentdRunning,
 });
-const space = c3Space(screen), toDip = c3Dip(screen);
+const space = c3Space(screen), toDip = dipRect(screen, shellPlatform());
 /** The pointer, in the placement space and in C3. */
 const pointer = (): Point => {
   const p = screen.getCursorScreenPoint(), { x, y } = space.fromDip({ x: p.x, y: p.y, width: 0, height: 0 });
@@ -1663,7 +1663,7 @@ function tellAvatarFailed(reason: string): void {
   lastFailed = { at, character };
   if (again) return;
   failureNote = new Notification({ title: i18n.t('appMain:renderer.failed'), body: reason });
-  failureNote.on('click', () => openMainAt('#/character'));
+  failureNote.on('click', () => openMainAt('/character'));
   failureNote.show();
 }
 
@@ -1801,7 +1801,7 @@ function syncHotkeys(): void {
     kept: hotkeyRefused, settings: readObject, context: reading === 'on' ? context : null,
     ...(reading === 'unanswered' && { unanswered: () => {
       const said = new Notification({ title: i18n.t('appMain:look.unanswered'), body: i18n.t('appMain:look.unansweredWhy') });
-      said.on('click', () => openMainAt('#/features'));
+      said.on('click', () => openMainAt('/features'));
       said.show();
     } }),
     avatarHidden: () => hostLink.hidden, setHidden: (hidden, reason) => { setAvatarHidden(hidden, reason); },
@@ -1964,7 +1964,7 @@ void app.whenReady().then(async () => {
   const table = cardTable = new CardTable({ link: hostLink, guests: tableGuests, overlay: () => overlays.cards,
     character: () => shownCharacter(),
     props: propsFile,
-    needProps: () => openMainAt(`#/features?item=use_${CARD_TABLE}`),
+    needProps: () => openMainAt(`/features?item=use_${CARD_TABLE}`),
     fromC3: (b) => space.rectFromC3(b),
     post: (path, body) => agentdClient.request('POST', path, body), get: (path) => agentdClient.json('GET', path),
     log: companionLog, notify: (text) => desktop?.notice(text), ended: () => desktop?.syncClock() });

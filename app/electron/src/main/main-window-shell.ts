@@ -95,7 +95,7 @@ export function shellMainWindow(o: MainWindowOptions): MainWindow {
       win.setMinimumSize(minWidth, minHeight);
       win.setBounds(openBounds(win.getBounds(), win.getBounds(), area));
     }
-    opener.open(activate, route?.replace(/^#/, ''));
+    opener.open(activate, route);
   }
   return { get window() { return current?.win ?? null; }, open };
 }

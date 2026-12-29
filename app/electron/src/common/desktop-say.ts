@@ -1,8 +1,7 @@
+import type { SayResult } from '../../../../web/src/bridge/desktop.ts';
 import type { AgentdApi } from './c6.ts';
 import { parseJson } from './json.ts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
-
-type SayResult = { ok: true; line?: string; conversation?: string; cursor?: string; quiet?: boolean } | { ok: false; reason: 'agentd' } | { ok: false; reason: 'rejected'; detail: string } | { ok: false; reason: 'kernel' | 'rejected'; status: number; code?: string };
 
 /** Resent once with the same Idempotency-Key, so agentd takes the line at most once; status 0 when it was not reached. */
 export async function postSay(request: AgentdApi['text'], body: Record<string, unknown>):

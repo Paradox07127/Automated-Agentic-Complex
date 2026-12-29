@@ -23,7 +23,7 @@ export const sameFrame = ({ frame: a }: ControlTarget, { frame: b }: ControlTarg
   a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 
 /** A desktop tool's refusal: `message` is the Chinese text the agent reads, with the helper's own reason after it when it
- *  gave one; `shown()` the Chinese text alone in the display language. */
+ *  gave one; `shown()` the sentence without that reason, in the display language. */
 export class ControlError extends Error {
   readonly code: string;
   /** The helper's own code, when the helper refused (`helperFailure`). */

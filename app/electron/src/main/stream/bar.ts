@@ -116,7 +116,7 @@ export class Bar {
   /** The newest listening take records without what the speakers play. */
   private hearsOverHer = false;
   private tail: (() => void) | null = null;
-  private session: Pick<CollaborationState, 'scope' | 'receiving'> & { rest: 'awake' | 'dormant' | 'waking' | 'reconnecting'; paused: boolean };
+  private session: Pick<CollaborationState, 'scope' | 'receiving'> & { rest: 'awake' | 'dormant' | 'reconnecting'; paused: boolean };
   /** Times sharing was paused; a text or an approval queued before a pause is never sent. */
   private pauses = 0;
   private ended: BarView['ended'] = null;
@@ -202,7 +202,7 @@ export class Bar {
 
   state(s: CollaborationState): void {
     const paused = s.phase === 'paused', was = this.session;
-    const rest = s.on && (s.phase === 'dormant' || s.phase === 'waking' || s.phase === 'reconnecting') ? s.phase : 'awake';
+    const rest = s.on && (s.phase === 'dormant' || s.phase === 'reconnecting') ? s.phase : 'awake';
     this.session = { scope: s.on ? s.scope : was.scope, receiving: s.receiving, rest, paused };
     if (paused && !was.paused) {
       this.pauses++;

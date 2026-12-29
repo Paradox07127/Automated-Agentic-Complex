@@ -11,10 +11,9 @@ import { appKitY, type HelperY, helperY } from '../../common/attention.ts';
 import { IDS } from '../../common/config.ts';
 import type { PanelKind } from '../../common/desktop-layout.ts';
 import { i18n, wordForWindows } from '../../common/i18n.ts';
-import type { Rect } from '../../common/placement.ts';
 import type { WinAddon } from '../preview/pipe.ts';
 import type { MacAddon } from '../preview/window.ts';
-import { dipRect, DisplayKeys, type ElectronScreen, type PlacementSpace, placementSpace } from './screens.ts';
+import { DisplayKeys, type ElectronScreen, type PlacementSpace, placementSpace } from './screens.ts';
 import helper from '../../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
@@ -332,11 +331,6 @@ export function windowsTerminalLaunch(command: string, cwd: string, wt: string |
 /** The placement space and C3's coordinates over Electron's `screen` (screens.ts), naming displays by `keys`. */
 export function c3Space(screen: ElectronScreen, keys?: DisplayKeys): PlacementSpace {
   return placementSpace(screen, shellPlatform(), keys);
-}
-
-/** `dipRect` for this platform: a placement space rect as an Electron DIP rect. */
-export function c3Dip(screen: ElectronScreen): (r: Rect) => Rectangle {
-  return dipRect(screen, shellPlatform());
 }
 
 /**

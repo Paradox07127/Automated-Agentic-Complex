@@ -105,9 +105,9 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
   };
 }
 
-export function mainDesktopAction(collaborate?: (op: 'start' | 'stop') => Promise<void>): Handler {
+export function mainDesktopAction(collaborate: (op: 'start' | 'stop') => Promise<void>): Handler {
   return async ([name, phase]) => {
-    if (name !== 'collaborate' || !collaborate) throw new BridgeFailure('not_implemented', `desktop.action ${String(name)}`);
+    if (name !== 'collaborate') throw new BridgeFailure('not_implemented', `desktop.action ${String(name)}`);
     if (phase !== 'start' && phase !== 'stop') throw new BridgeFailure('invalid_args', 'start | stop');
     await collaborate(phase);
     return null;

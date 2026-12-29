@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { BlacklistFile, forgetOnlyListed, leftFromBefore, stopAwarenessOfOnlyListed } from '../src/main/attention/blacklist.ts';
+import { BlacklistFile, leftFromBefore, stopAwarenessOfOnlyListed } from '../src/main/attention/blacklist.ts';
 import { appKitY, type AttentionSample, type BlacklistRules, browserAsks, browserState, CallMic, coarseBeat, composeSample, HIDE_ALL, hides,
   pageOwner, parseBlacklist, type RawAttention, Reflex, windowPart } from '../src/common/attention.ts';
 
@@ -103,7 +103,7 @@ test('blacklist: no file, or one whose lists cannot be read, hides every window;
   assert.deepEqual([{ pid: 4000 }, { bundleId: 'local.agenticcomplex.companion' }, {}].map((o) => hides(rules({}), { ...NOTES, ...o }, OWN)), [true, true, false]);
 });
 
-test('what an earlier version left: a list of the only windows to read hides every window until it is forgotten, turns Screen Awareness off and stays in the file; a title pattern is told', () => {
+test('what an earlier version left: a list of the only windows to read hides every window until agentd forgets it and turns Screen Awareness off; a title pattern is told', () => {
   const dir = mkdtempSync(join(tmpdir(), 'blacklist-')), path = join(dir, 'blacklist.json'), config = join(dir, 'config.json');
   const plugins = () => (JSON.parse(readFileSync(config, 'utf8')) as Record<string, unknown>).plugins;
   try {
@@ -117,9 +117,8 @@ test('what an earlier version left: a list of the only windows to read hides eve
     assert.equal(hides(file.rules(), NOTES, OWN), true);
     assert.equal(stopAwarenessOfOnlyListed(config, path), true);
     assert.deepEqual(plugins(), { screen_awareness: false, tasks: true });
-    forgetOnlyListed(path);
+    writeFileSync(path, JSON.stringify({ allow, app_names: ['WeChat'], title_patterns: ['工资'] }));
     assert.equal(stopAwarenessOfOnlyListed(config, path), false, 'once: switched on again it stays on');
-    assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), { allow, app_names: ['WeChat'], title_patterns: ['工资'] });
     assert.equal(hides(file.rules(), NOTES, OWN), true, 'until agentd has kept that rule as plain text');
     writeFileSync(path, JSON.stringify({ allow, app_names: ['WeChat'], titles: ['工资'] }));
     assert.deepEqual([NOTES, { ...NOTES, app: 'WeChat' }].map((w) => hides(file.rules(), w, OWN)), [false, true]);

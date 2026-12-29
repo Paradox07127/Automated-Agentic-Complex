@@ -1,6 +1,7 @@
 // Her size and the height of her standing line while 调整全身 or a gesture edits them. Rects are in the placement space (y up).
 import { placementBox } from './desktop-anchor.ts';
-import { type AvatarPlacement, contains, type Point, type Rect, type ScreenInfo, screenUnderFoot } from './placement.ts';
+import { boxContains } from './c3.ts';
+import { type AvatarPlacement, type Point, type Rect, type ScreenInfo, screenUnderFoot } from './placement.ts';
 
 const SCALE_MIN = 0.5;
 export const SCALE_MAX = 2;
@@ -90,7 +91,7 @@ export interface ResizeStart {
 export function resizeStart(placement: AvatarPlacement | null, windowFrame: Rect | null,
   screens: ScreenInfo[], unitAt: (p: Point) => number): ResizeStart | null {
   const screen = placement
-    ? screens.find((s) => contains(s.frame, placement.x, placement.y)) ?? screens.find((s) => s.id === placement.displayId) ?? screens[0]
+    ? screens.find((s) => boxContains(s.frame, placement)) ?? screens.find((s) => s.id === placement.displayId) ?? screens[0]
     : windowFrame && screenUnderFoot(windowFrame, screens);
   if (!screen) return null;
   const frame = placement ? placementBox(placement.x, placement.y, placement.scale * unitAt(screen.frame)) : windowFrame!;

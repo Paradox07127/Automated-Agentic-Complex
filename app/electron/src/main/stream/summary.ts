@@ -7,8 +7,7 @@ export function interruptDone(r: AgentdReply): boolean {
   return r.status === 200 || r.status === 409 && r.body?.error === 'stale_turn';
 }
 
-const phases: CollaborationState['phase'][] = ['review', 'acting', 'listening', 'transcribing', 'responding',
-  'dormant', 'waking', 'reconnecting'];
+const phases: CollaborationState['phase'][] = ['review', 'acting', 'listening', 'responding', 'dormant', 'reconnecting'];
 const reasons = new Set(['stopped', 'paused','permission_denied', 'capture_failed', 'connection_failed',
   'missing_api_key', 'chat_unavailable', 'invalid_key', 'rate_limit', 'quota', 'model_denied', 'plugin_off', 'secret_store_unavailable']);
 

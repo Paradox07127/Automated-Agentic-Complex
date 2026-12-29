@@ -4,12 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { Display, Rectangle } from 'electron';
-import type { C3Message } from '../src/common/c3.ts';
+import { boxContains, type C3Message } from '../src/common/c3.ts';
 import type { A2cMessage } from '../src/common/c3.generated.ts';
 import { AnchorTracker } from '../src/common/desktop-anchor.ts';
 import { DesktopFollow } from '../src/common/desktop-follow.ts';
 import { avatarHovered } from '../src/common/desktop-hover.ts';
-import { contains, defaultAnchor, type Point, type ScreenInfo } from '../src/common/placement.ts';
+import { defaultAnchor, type Point, type ScreenInfo } from '../src/common/placement.ts';
 import { PageSession } from '../src/common/page.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { opsContext } from './ops-context.ts';
@@ -146,7 +146,7 @@ test('地面高度 from 设置: refused without her figure, else kept within her
   const screens = [main, side];
   const s = placer({ fromDip: () => ({ x: 0, y: 0, w: 0, h: 0 }), rectFromC3: (r) => r, rectToC3: (r) => r, pointFromC3: (p) => p,
     pointToC3: (p) => p, displayFromC3: (id) => id, displayKey: String, rectToHelper: (r) => r, screens: () => screens },
-  (p) => contains(side.frame, p.x, p.y) ? 2 : 1);
+  (p) => boxContains(side.frame, p) ? 2 : 1);
   const set = registry(opsContext(s.dir, { avatar: {} as OpsContext['avatar'], placement: s.p })).get('avatar.setGround')!;
   const page = {} as PageSession;
   const max = main.visibleFrame.h / 3;

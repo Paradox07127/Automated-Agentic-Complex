@@ -45,10 +45,6 @@ export function stateText(s: ChildState): string {
   }
 }
 
-export function sameState(a: ChildState, b: ChildState): boolean {
-  return stateText(a) === stateText(b);
-}
-
 /** Seconds. */
 export const TIMING = {
   /** agentd is killed after this long without any /health answer while it starts. */

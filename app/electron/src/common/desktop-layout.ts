@@ -1,7 +1,6 @@
 import { CHIP_COLUMN, CHIP_PANEL, CONSOLE_LIFT, type DockReason, type PanelSide } from '../../../../protocol/ui-bridge/desktop.mts';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import { boxContains, boxGrow, boxUnion } from './c3.ts';
-import { gap } from './keepclear.ts';
 import { maxX, maxY, midX, midY, type Point, type Rect, type ScreenInfo } from './placement.ts';
 
 export type PanelKind = 'bubble' | 'chip' | 'dock' | 'mood' | 'cmd' | 'console';
@@ -90,14 +89,13 @@ export interface LayoutInput {
 /** Shares of her box's height from its bottom; null until her renderer has measured them. */
 export interface Bust { face: [number, number] | null }
 
-export interface PanelPlacement { frame: Rect; side: PanelSide; docked: DockReason | null; far: boolean }
+export interface PanelPlacement { frame: Rect; side: PanelSide; docked: DockReason | null }
 
 export const EDGE = 8;
 export const GAP = 8;
 /** CSS px: Talk `.acts` is 8 off the card, Bubble `.act` 24 high. */
 const ACTS_ROW = 32;
 const SIDE_MEMORY = 600;
-const FAR_DISTANCE = 240;
 const KEEP_OUT_MARGIN = 8;
 const FACE_HALF_WIDTH = 60;
 /** Share of her box's height from its bottom. */
@@ -222,20 +220,20 @@ class Pass {
   }
 
   place(r: PanelRequest): PanelPlacement {
-    if (r.kind === 'console') return this.placed(this.consoleFrame(r), 'status', r);
+    if (r.kind === 'console') return this.placed(this.consoleFrame(r), 'status');
     const { body, docked, scale, bust } = this.input, head = this.headOf(r.kind);
     if (docked !== null || !head || !body) return this.dockedPlacement(r, docked ?? 'hidden');
     if (r.kind === 'mood') return this.mood(r, head);
     const k = keepOutOf(r.kind, body, head, scale, bust, this.faceOf(r.kind), this.u);
     if (r.pin) {
       const f = { x: r.pin.x, y: r.pin.y - r.size.h, w: r.size.w, h: r.size.h };
-      return { frame: f, side: Pass.sideOf(cardIn(r.cardInsets, f), k), docked: null, far: true };
+      return { frame: f, side: Pass.sideOf(cardIn(r.cardInsets, f), k), docked: null };
     }
     const dragged = r.userOffset && this.dragged(r, r.userOffset, k, head);
     if (dragged && !this.blocked(r, dragged)) {
       const side = Pass.sideOf(cardIn(r.cardInsets, dragged), k);
       if (r.kind === 'bubble') this.memory = { side, hiddenAt: null };
-      return this.placed(dragged, side, r);
+      return this.placed(dragged, side);
     }
     if (r.kind === 'dock') return this.dock(r, k, body, head);
     return r.kind === 'chip' ? this.chip(r, k, head) : this.column(r, k, head);
@@ -254,7 +252,7 @@ class Pass {
       const f = this.beside(side, r, k, maxY(head), midX(head));
       if (!f || this.blocked(r, f)) continue;
       this.memory = { side, hiddenAt };
-      return this.placed(f, side, r);
+      return this.placed(f, side);
     }
     this.memory = { side: 'corner', hiddenAt };
     return this.noRoom(r);
@@ -268,7 +266,7 @@ class Pass {
     const left = at('left'), right = at('right');
     const side: PanelSide = left && right ? 'split' : left ? 'left' : right ? 'right' : 'above';
     const f = left && right ? { ...left, w: maxX(right) - left.x } : left ?? right ?? at('above');
-    return f ? this.placed(f, side, r) : this.noRoom(r);
+    return f ? this.placed(f, side) : this.noRoom(r);
   }
 
   /** `k` as wide as all of her: a card below her face would lie on her arms and body else. Her body comes along with her face. */
@@ -285,14 +283,14 @@ class Pass {
     if (!by || by.docked !== null) {
       const p = this.column(r, k, head), f = this.overDock(r, p.frame, p.side);
       return (p.side === 'left' || p.side === 'right') && this.overDock(r, f, p.side) === f && !this.blocked(r, f)
-        ? this.placed(f, p.side, r) : this.above(r, k, head);
+        ? this.placed(f, p.side) : this.above(r, k, head);
     }
     if (by.side === 'left' || by.side === 'right') {
       const f = this.beside(by.side, r, this.wholeOf(k), maxY(head), midX(head)), b = this.request('bubble')!;
       const y = cardIn(b.cardInsets, by.frame).y - (ACTS_ROW + GAP) * b.pixelsPerCss + r.cardInsets.top - r.size.h;
-      if (f && y >= this.v.y && !this.blocked(r, { ...f, y }) && this.overDock(r, { ...f, y }, by.side).y === y) return this.placed({ ...f, y }, by.side, r);
+      if (f && y >= this.v.y && !this.blocked(r, { ...f, y }) && this.overDock(r, { ...f, y }, by.side).y === y) return this.placed({ ...f, y }, by.side);
       const over = maxY(cardIn(b.cardInsets, by.frame)) + GAP * this.u - r.cardInsets.bottom;
-      if (f && this.out.dock && over + r.size.h <= maxY(this.v) && !this.blocked(r, { ...f, y: over })) return this.placed({ ...f, y: over }, by.side, r);
+      if (f && this.out.dock && over + r.size.h <= maxY(this.v) && !this.blocked(r, { ...f, y: over })) return this.placed({ ...f, y: over }, by.side);
     }
     return this.above(r, k, head);
   }
@@ -304,9 +302,9 @@ class Pass {
     if (bubbleCard && by!.side === 'above') y = Math.max(y, maxY(bubbleCard) + (ACTS_ROW + GAP) * b!.pixelsPerCss - i.bottom);
     const covers = (f: Rect) => this.blocked(r, f) || overlaps(cardIn(i, f), k) || (bubbleCard !== null && overlaps(cardIn(i, f), bubbleCard));
     const f = { x: clamp(midX(head) - (w - i.left - i.right) / 2 - i.left, v.x, maxX(v) - w), y: clamp(y, v.y, maxY(v) - h), w, h };
-    if (!covers(f)) return this.placed(f, 'above', r);
+    if (!covers(f)) return this.placed(f, 'above');
     const under = this.beside('below', r, k, 0, midX(head));
-    return under && !covers(under) ? this.placed(under, 'below', r) : this.noRoom(r);
+    return under && !covers(under) ? this.placed(under, 'below') : this.noRoom(r);
   }
 
   /** On her head top, never moved aside: its tail points at her. */
@@ -316,7 +314,7 @@ class Pass {
       const by = this.out[kind];
       return by?.docked === null && overlaps(f, cardIn(this.request(kind)!.cardInsets, by.frame));
     });
-    return covers || !inside(f, this.v) || this.blocked(r, f) ? this.noRoom(r) : this.placed(f, 'above', r);
+    return covers || !inside(f, this.v) || this.blocked(r, f) ? this.noRoom(r) : this.placed(f, 'above');
   }
 
   /** `f` moved up over the dock's column on `side` when its card meets it. */
@@ -340,13 +338,13 @@ class Pass {
     const b = this.request('bubble'), by = this.out.bubble, dock = this.out.dock!;
     if (!b || !by || dock.docked !== null) return;
     const columns = this.columns(r, dock), on = columns.find((c) => c.side === r.side);
-    if (on) this.out.dock = this.placed(on.frame, on.side, r);
+    if (on) this.out.dock = this.placed(on.frame, on.side);
     this.liftBubble();
     const clears = (c: { frame: Rect }, bubble: Rect) => !b.clicks.some((k) => overlaps(cardIn(k, bubble), cardIn(r.cardInsets, c.frame)));
     if ((on ? [on] : columns).every((c) => clears(c, b.stays ?? this.out.bubble!.frame))) return;
     this.out.bubble = by;
     const free = columns.find((c) => clears(c, b.stays ?? by.frame));
-    if (free) this.out.dock = this.placed(free.frame, free.side, r);
+    if (free) this.out.dock = this.placed(free.frame, free.side);
     else delete this.out.dock;
   }
 
@@ -354,7 +352,7 @@ class Pass {
     const b = this.out.bubble, r = this.request('bubble');
     if (!b || !r || r.pin) return;
     const f = this.overDock(r, b.frame, b.side);
-    if (f !== b.frame) this.out.bubble = this.blocked(r, f) ? this.noRoom(r) : this.placed(f, b.side, r);
+    if (f !== b.frame) this.out.bubble = this.blocked(r, f) ? this.noRoom(r) : this.placed(f, b.side);
   }
 
   dragged(r: PanelRequest, o: UserOffset, k: Rect, head: Rect): Rect | null {
@@ -383,17 +381,17 @@ class Pass {
   dockedPlacement(r: PanelRequest, reason: DockReason): PanelPlacement {
     const { w, h } = r.size, v = this.v;
     if (r.kind === 'bubble' || r.kind === 'chip') {
-      return { frame: { x: midX(v) - w / 2, y: maxY(v) - h, w, h }, side: 'menubar', docked: reason, far: false };
+      return { frame: { x: midX(v) - w / 2, y: maxY(v) - h, w, h }, side: 'menubar', docked: reason };
     }
     if (r.kind === 'cmd') {
       const s = (this.input.screens.find((x) => boxContains(x.frame, this.input.mouse)) ?? this.input.screens[0]!).visibleFrame;
-      return { frame: { x: midX(s) - w / 2, y: midY(s) - h / 2, w, h }, side: 'mouse', docked: reason, far: false };
+      return { frame: { x: midX(s) - w / 2, y: midY(s) - h / 2, w, h }, side: 'mouse', docked: reason };
     }
-    return { frame: this.corner(r.size), side: 'corner', docked: reason, far: false };
+    return { frame: this.corner(r.size), side: 'corner', docked: reason };
   }
 
   noRoom(r: PanelRequest): PanelPlacement {
-    return { frame: this.corner(r.size), side: 'corner', docked: 'noroom', far: false };
+    return { frame: this.corner(r.size), side: 'corner', docked: 'noroom' };
   }
 
   corner(size: { w: number; h: number }): Rect {
@@ -407,9 +405,8 @@ class Pass {
     return clear ?? [tr, tl].find((f) => free(f, avoid)) ?? br;
   }
 
-  placed(f: Rect, side: PanelSide, r: PanelRequest): PanelPlacement {
-    const head = this.headOf(r.kind);
-    return { frame: f, side, docked: null, far: !!head && gap(head, cardIn(r.cardInsets, f)) > FAR_DISTANCE * this.u };
+  placed(f: Rect, side: PanelSide): PanelPlacement {
+    return { frame: f, side, docked: null };
   }
 
   /** `r`'s card `GAP` out from `side` of the keep-out `k`: beside it with its top at `top`, above or below it centred on `mx`,
@@ -445,7 +442,7 @@ class Pass {
 export type FollowState = 'settled' | 'moving' | 'glide' | 'frozen' | 'dragging' | 'docked';
 
 export interface AnchorPayload {
-  panel: PanelKind; state: FollowState; side: PanelSide; docked: DockReason | null; far: boolean;
+  panel: PanelKind; state: FollowState; side: PanelSide; docked: DockReason | null;
   toHead: { dx: number; dy: number } | null; room: { width: number; height: number };
 }
 
@@ -461,6 +458,6 @@ export function anchorPayload(kind: PanelKind, p: PanelPlacement, state: FollowS
   const k = screen ? pixelsPerDip(screen) : 1;
   const v = screen ? placementToCss(inset(screen.visibleFrame, EDGE * k), k) : null;
   const toHead = head ? { dx: Math.round((midX(head) - midX(f)) / k), dy: Math.round((midY(f) - midY(head)) / k) } : null;
-  return { panel: kind, state, side: p.side, docked: p.docked, far: p.far, toHead,
+  return { panel: kind, state, side: p.side, docked: p.docked, toHead,
     room: { width: v ? Math.round(v.w) : 0, height: v ? Math.round(v.h) : 0 } };
 }

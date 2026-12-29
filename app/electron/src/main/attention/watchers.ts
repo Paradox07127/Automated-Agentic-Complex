@@ -12,7 +12,6 @@ import type { AxWatchMux } from './ax-watch.ts';
 import { GiveWay } from '../give-way/loop.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
 import { shellPlatform, traits } from '../platform/index.ts';
-import { AvatarBody } from '../renderer/body.ts';
 import type { HostLink, SurfaceTrackEvent } from '../renderer/link.ts';
 import { type SurfaceLink, type SurfacePorts, SurfaceSource } from '../surfaces/source.ts';
 import { TimelineRecorder } from '../timeline/recorder.ts';
@@ -34,7 +33,7 @@ interface WatcherOptions {
   ownPids(): readonly number[];
   /** The attention sampler; null without one. */
   attention(): { readonly reflex: ReflexState | null; readonly systemPaused: boolean } | null;
-  windowScene?: SurfacePorts['windowScene'];
+  windowScene: SurfacePorts['windowScene'];
   avatarHidden(): boolean;
   collaborating(): boolean;
   /** setAvatarHidden with the capture rule's reason. */
@@ -92,7 +91,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     helper: o.helper, workspace: o.workspace, link, cursor: readCursor, ownPids: o.ownPids,
     systemPaused: () => o.attention()?.systemPaused ?? false, helperY: y,
     pointerDown: () => mouse.press !== null, press: () => mouse.press,
-    ...(o.windowScene && { windowScene: o.windowScene }), now: () => performance.now(), every: sharedEvery, log: o.linkLog,
+    windowScene: o.windowScene, now: () => performance.now(), every: sharedEvery, log: o.linkLog,
   });
   let rects: KeepClearRect[] = [];
   const giveWay = new GiveWay({
@@ -107,22 +106,12 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     },
     log: (line) => o.linkLog(`HOSTLINK ${line}`), helperY: y, mainHeight: o.mainHeight, unitAt: o.unitAt,
   });
-  let avatar: AvatarBody | null = null;
   const unlisten = link.on((e) => {
-    if (e.kind === 'hello') {
-      avatar = new AvatarBody();
+    if (e.kind === 'hello' || e.kind === 'lost') {
       pausedFlushed = false;
       syncClock();
       syncMouseDemand();
-    } else if (e.kind === 'lost') {
-      avatar = null;
-      pausedFlushed = false;
-      syncClock();
-      syncMouseDemand();
-    } else if (e.kind === 'message' && avatar && (e.message.type === 'hit_capsules' || e.message.type === 'window_frame')) {
-      avatar.message(e.message);
-      syncClock();
-    }
+    } else if (e.kind === 'message' && (e.message.type === 'hit_capsules' || e.message.type === 'window_frame')) syncClock();
   });
   const unwatchWorkspace = o.workspace.subscribe(() => syncClock());
   const mouse = new MouseDowns({ helper: o.helper, inputTime: o.inputTime, log: o.log,
