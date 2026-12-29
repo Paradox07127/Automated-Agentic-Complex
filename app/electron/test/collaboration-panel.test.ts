@@ -277,8 +277,8 @@ test('Esc twice in the bar stops her step while she acts and ends the collaborat
   await esc();
   assert.ok(await until(3, async () => await status() === '再按 Esc 结束'), await status());
   await esc();
-  assert.ok(await until(3, async () => (await since()).length > 0));
-  assert.deepEqual(await since(), ['end']);
+  assert.ok(await until(3, async () => (await since()).includes('withdraw:stopped')));
+  assert.deepEqual(await since(), ['end', 'withdraw:stopped']);
 });
 
 test('a draft agentd takes after collaboration paused opens no microphone; one asked for after it resumes does', options, async () => {
@@ -374,7 +374,7 @@ test('ending stops the local share after acknowledgement or one retry, leaving a
   await open();
   before = (await phases()).length;
   await end();
-  await posted('withdraw:stopped');
+  assert.ok(await until(3, async () => (await ends(before)).includes('withdraw:stopped')));
   assert.deepEqual(await ends(before), ['end', 'withdraw:stopped']);
 });
 
