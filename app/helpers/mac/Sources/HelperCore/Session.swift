@@ -1,3 +1,4 @@
+import AppKit
 import Darwin
 import Foundation
 
@@ -35,16 +36,16 @@ public final class Session: @unchecked Sendable {
         self.handlers = handlers
     }
 
-    /// Reads stdin on its own thread and runs the main run loop, which AppKit's ops and the watches need; never returns.
+    /// Reads stdin on its own thread and runs NSApplication's event loop, which the ops of AppKit and the watches need:
+    /// without it NSScreen keeps the displays of the start and no display change is told. Never returns.
     public func run() -> Never {
         signal(SIGPIPE, SIG_IGN)
         Events.connect { [self] name, data, live in emit(name, data, live) }
         let reader = Thread { [self] in readLoop() }
         reader.name = "ac-helper.stdin"
         reader.start()
-        // A port keeps the main run loop running while nothing else is scheduled on it.
-        RunLoop.main.add(NSMachPort(), forMode: .default)
-        while true { RunLoop.main.run() }
+        MainActor.assumeIsolated { _ = NSApplication.shared.setActivationPolicy(.prohibited) }
+        while true { MainActor.assumeIsolated { NSApp.run() } }
     }
 
     private func readLoop() -> Never {

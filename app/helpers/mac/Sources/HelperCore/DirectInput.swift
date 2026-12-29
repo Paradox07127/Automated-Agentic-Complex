@@ -122,7 +122,7 @@ enum DirectInput {
     // MARK: Where it goes
 
     /// The window server's own hit test: the window at a point, or with order -1 the one there under another. AppKit's
-    /// (NSWindow.windowNumber(at:belowWindowWithWindowNumber:)) finds nothing without an NSApplication, which the helper has not.
+    /// (NSWindow.windowNumber(at:belowWindowWithWindowNumber:)) finds nothing without an NSApplication, which the unit tests have not.
     private typealias FindWindow = @convention(c) (_ connection: Int32, _ other: UInt32, _ order: Int32, _ options: Int32, UnsafePointer<CGPoint>,
                                                    UnsafeMutablePointer<CGPoint>, UnsafeMutablePointer<UInt32>, UnsafeMutablePointer<Int32>) -> Int32
     private static let windowServer: (find: FindWindow, connection: Int32)? = {

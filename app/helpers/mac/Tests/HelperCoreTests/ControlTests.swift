@@ -511,7 +511,7 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(board.string(forType: .string), "the user's")
     }
 
-    /// AppKit's own hit test finds no window in a process without an NSApplication, as the helper is.
+    /// AppKit's own hit test finds no window in a process without an NSApplication, as this one is.
     func testTheWindowUnderAPointIsFoundPastTheAppsOwn() throws {
         let corner = CGPoint(x: 2, y: 2), top = DirectInput.taker(corner, own: [])
         let window = try XCTUnwrap(top.window)

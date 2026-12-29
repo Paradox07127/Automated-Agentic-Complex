@@ -38,7 +38,6 @@ enum Workspace {
             observers.add(center, NSWorkspace.activeSpaceDidChangeNotification) { _ in
                 send("space", NSWorkspace.shared.frontmostApplication)
             }
-            // NSApplication's screen notification needs an NSApplication; the display callback needs only the run loop.
             CGDisplayRegisterReconfigurationCallback(displayChanged, nil)
         } else {
             state.stop()

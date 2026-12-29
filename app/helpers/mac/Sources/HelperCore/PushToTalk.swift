@@ -37,7 +37,7 @@ enum PushToTalk {
     private static var combo: Combo?
     private static var hotKey: EventHotKeyRef?
     private static var handler: EventHandlerRef?
-    /// right_option's key state poll, or the Carbon event pump: without NSApplication nothing dispatches the hot key events.
+    /// right_option's key state poll.
     private static var timer: Timer?
     private static var down = false
     private static var started = 0
@@ -75,10 +75,12 @@ enum PushToTalk {
         combo = wanted
         hotKey = registered
         started = state.start()
-        let pumped = Timer(timeInterval: 0.05, repeats: true) { _ in wanted == .rightOption ? poll() : pump() }
-        pumped.tolerance = 0.0025
-        RunLoop.main.add(pumped, forMode: .common)
-        timer = pumped
+        if wanted == .rightOption {
+            let polled = Timer(timeInterval: 0.05, repeats: true) { _ in poll() }
+            polled.tolerance = 0.0025
+            RunLoop.main.add(polled, forMode: .common)
+            timer = polled
+        }
         return .success(["registered": true])
     }
 
@@ -113,16 +115,6 @@ enum PushToTalk {
             PushToTalk.changed(GetEventKind(event) == UInt32(kEventHotKeyPressed))
             return noErr
         }, types.count, &types, nil, &handler)
-    }
-
-    /// Dispatches the queued Carbon events, the hot key's among them, as NSApplication's event loop would.
-    private static func pump() {
-        var event: EventRef?
-        while ReceiveNextEvent(0, nil, kEventDurationNoWait, true, &event) == noErr, let next = event {
-            SendEventToEventTarget(next, GetEventDispatcherTarget())
-            ReleaseEvent(next)
-            event = nil
-        }
     }
 
     private static func poll() {
