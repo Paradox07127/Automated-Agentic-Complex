@@ -50,7 +50,9 @@ class SwitchesMixin:
             if wanted == logs.running:
                 return
             if wanted:
-                logs.start()
+                with self._closing_lock:
+                    if not self.closing:
+                        logs.start()
             else:
                 logs.stop()
 

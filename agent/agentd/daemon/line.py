@@ -340,9 +340,9 @@ class Line(threading.Event):
             framed = 0
             performed = 0
             policy = "clause_end" if source == "proactive" else "immediate"
-            language = daemon.reply_language_now() \
-                or getattr(daemon.speech, "language", None)
-            breeze = daemon.speech is not None and ENGINE_INFO[daemon.speech.engine.provider].breeze
+            voice_now = daemon.speech  # a change of voice can take it away meanwhile
+            language = daemon.reply_language_now() or getattr(voice_now, "language", None)
+            breeze = voice_now is not None and ENGINE_INFO[voice_now.engine.provider].breeze
             splitter = ClauseSplitter(language if language in MIN_CLAUSE else "zh",
                                       breeze, breeze and saved_switch(daemon.privacy_config, "voice_inline_sounds"))
             shown_text = Unsounded()

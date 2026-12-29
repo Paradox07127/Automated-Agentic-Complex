@@ -229,10 +229,9 @@ class WorkLog:
         """Its text goes; the row stays, so it is not written again."""
         with self.lock:
             self.generation += 1
-            self._hand_over("period = ? AND date = ?", (period, date))
-            self.db.commit()
-        self.put_day(period, date, {"headline": "", "body": {}, "inject": "", "partial": False,
-                                    "sources": [], "requires": []}, state="dismissed")
+            self._hand_over("character_id = ? AND period = ? AND date = ?", (self.character(), period, date))
+            self.put_day(period, date, {"headline": "", "body": {}, "inject": "", "partial": False,
+                                        "sources": [], "requires": []}, state="dismissed")
 
     def _hand_over(self, where, args):
         """Before the days of where go: their weeks take over the sources and windows the lists judge a week by."""

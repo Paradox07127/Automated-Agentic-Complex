@@ -1,16 +1,20 @@
 """Playback receipts in the server: POST /speech/playback, and an interrupted line keeps only what was heard."""
 from pathlib import Path
 import sys
-from unittest.mock import patch
+import threading
+import unittest
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from api.speech import SpeechMixin  # noqa: E402
 from character_agent.presentation import PreparedReply  # noqa: E402
+from daemon.speech_control import SpeechControlMixin  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from test_history_server import REPLY, HistoryServerCase  # noqa: E402
-from support import KernelLines, ScriptedMouth  # noqa: E402
+from support import KernelLines, ScriptedMouth, say_line, speech_relay  # noqa: E402
 import test_speech  # noqa: E402
 from test_turn import relay_for, wait_for  # noqa: E402
 from voice.reasons_generated import CONNECTION_LOST  # noqa: E402
@@ -22,6 +26,28 @@ def shown(server, line_id):
     """The text the page was sent of a line: its feed line events' deltas."""
     return "".join(item["data"]["text_delta"] for item in server.feed.since(0)
                    if item["event"] == "line" and item["data"].get("line_id") == line_id)
+
+
+class PlaybackSwitchTest(unittest.TestCase):
+    def test_an_end_receipt_finishes_the_clause_even_when_voice_switches_to_text_only(self):
+        handler = SpeechMixin()
+        server, handler.json = SpeechControlMixin(), Mock()
+        handler.server = server
+        server.spatial, server._speech_trace_lock, server._speech_traces = Mock(), threading.Lock(), {}
+        relay = server.speech = speech_relay(None, 1, engine=lambda _: test_speech.FakeBreeze(["你好。"]))
+        speech = say_line(relay, "announce-1", "你好。")
+        self.assertTrue(relay._utterance.finished.wait(5))
+        receipt = relay.receipt
+
+        def switch(*args):
+            result = receipt(*args)
+            server.speech = None
+            return result
+
+        relay.receipt = switch
+        handler._speech_playback({"speech_id": speech, "state": "ended", "sample": 4800, "rate": 48000})
+        handler.json.assert_called_once_with(200, {"applied": True, "why": None, "own": False})
+        server.spatial.motion_clause_end.assert_called_once_with((relay.utterance_of(speech), relay.clause_of(speech)))
 
 
 class PlaybackCase(HistoryServerCase):

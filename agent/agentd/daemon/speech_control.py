@@ -41,28 +41,29 @@ class SpeechControlMixin:
         """Whether she says it unasked: an announcement or a proactive line."""
         return turn_id.startswith("announce-") or turn_id in self._proactive_lines
 
-    def playback(self, speech_id, state, sample, rate, reason):
-        applied, why = self.speech.receipt(speech_id, state, sample, rate, reason)
-        self._playback_traced(speech_id, state, reason)
+    def playback(self, speech_id, state, sample, rate, reason, relay=None):
+        relay = relay or self.speech
+        applied, why = relay.receipt(speech_id, state, sample, rate, reason)
+        asked = relay.added_as(speech_id)
+        self._playback_traced(asked, speech_id, state, reason)
         if applied:
-            clause = self.speech.clause_ref(speech_id) if state == "ended" else None
+            clause = relay.clause_ref(speech_id) if state == "ended" else None
             if clause is not None:
                 self.spatial.motion_clause_end((clause["utterance_id"], clause["clause_id"]))
-            self.spatial.motion({"kind": "voice", "on": self.speech.busy()})
+            self.spatial.motion({"kind": "voice", "on": relay.busy()})
             if state in ("started", "failed"):
-                asked = self.speech.added_as(speech_id)
                 self.live.reached(asked, started=state == "started")
                 self.guide.reached(asked)
             if state == "started":
-                self._played_turn = self.speech.turn_of(speech_id)
-                said = self._clause_intents.get((self.speech.clause_ref(speech_id) or {}).get("clause_id"))
+                self._played_turn = relay.turn_of(speech_id)
+                said = self._clause_intents.get((relay.clause_ref(speech_id) or {}).get("clause_id"))
                 if said is not None:
                     self.mood_bubble.said(said["intent"], said["emotion"])
                 self.spatial.wake()
-        utterance_id = self.speech.utterance_of(speech_id)
+        utterance_id = relay.utterance_of(speech_id)
         if applied and (state == "interrupted" and reason not in PLAYER_GONE
-                        or state in ("ended", "interrupted") and self.speech.was_cut(utterance_id)):
-            self._settle(self.speech.turn_of(speech_id), utterance_id)
+                        or state in ("ended", "interrupted") and relay.was_cut(utterance_id)):
+            self._settle(relay.turn_of(speech_id), utterance_id)
         return applied, why
 
     def _settle(self, line_id, utterance_id):
@@ -133,11 +134,12 @@ class SpeechControlMixin:
     def hold_speech(self, on):
         """on: the user may be about to speak, so she stays silent for HOLD_S while her turn goes on. Without on, or once
         that time is over, she says the clause it cut again and goes on."""
-        if self.speech is None:
+        relay = self.speech
+        if relay is None:
             return
         if not on:
-            return self.speech.release()
-        again = self.speech.hold(HOLD_S)
+            return relay.release()
+        again = relay.hold(HOLD_S)
         for ref in again:
             if ref["clause_id"] in self._clause_intents:
                 self.registry.publish_event("clause_intent", {**self._clause_intents[ref["clause_id"]], **ref})
@@ -370,7 +372,8 @@ class SpeechControlMixin:
 
     def on_speech_event(self, kind, speech_id, attrs):
         at, now = time.monotonic(), wall(time.time())
-        asked = speech_id if self.speech is None else self.speech.added_as(speech_id)
+        relay = self.speech
+        asked = speech_id if relay is None else relay.added_as(speech_id)
         self.voice.on_speech(kind, attrs)
         if kind == "speech.first_audio":
             self._audible.append(asked)
@@ -381,7 +384,6 @@ class SpeechControlMixin:
         if kind == "speech.finished" and attrs.get("failed"):
             self._speech_failed = {"speech_id": speech_id, "reason": attrs.get("reason"), "at": now}
             self._tts_last = {"result": attrs.get("reason"), "at": now}
-            relay = self.speech
             turn = relay and relay.turn_of(speech_id)  # None: a relay agentd does not speak through
             if turn is not None and not attrs["total_samples"]:
                 if attrs["reason"] in TTS_GONE and (line := self._voiced_lines.get(turn)):
@@ -403,10 +405,10 @@ class SpeechControlMixin:
         if attrs.get("failed"):
             self.guide.reached(asked)
 
-    def _playback_traced(self, speech_id, state, reason):
+    def _playback_traced(self, asked, speech_id, state, reason):
         """The receipt's playback.* event: one span from started to the end of each speech."""
         with self._speech_trace_lock:
-            speech = self._speech_traces.get(self.speech.added_as(speech_id))
+            speech = self._speech_traces.get(asked)
             if speech is None:
                 return
             plays, now = speech.setdefault("plays", {}), time.monotonic()

@@ -111,6 +111,20 @@ class NowContextTest(unittest.TestCase):
         s.share_agent_sessions = False
         self.assertNotIn("orchard", s.context())
 
+    def test_clearing_activity_during_a_scene_read_keeps_the_window_out_of_the_next_return(self):
+        s, now = self.server, time.time()
+        s.attention.ingest({"ts": now, "front": {"app": "Editor", "title": "Private draft"}, "idle_s": 0}, absent=False)
+
+        def clear():
+            s.attention.clear()
+            s.forget_user_state()
+            return []
+
+        with patch.object(s.capture, "observations_snapshot", clear):
+            s.activity()
+        s.user_now.coarse({"ts": now + 1, "idle_s": 0, "edge": "lock"})
+        self.assertIsNone(s.activity()["before_away"])
+
     def test_character_switch_leaves_prompts_drafts_actions_and_before_away_behind(self):
         support.enable_plugins(self, "coding_sessions")
         s, now = self.server, time.time()

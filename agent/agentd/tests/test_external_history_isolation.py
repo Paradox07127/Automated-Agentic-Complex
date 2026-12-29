@@ -65,6 +65,13 @@ class SessionPollingTest(unittest.TestCase):
                 with self.logs._lock:
                     worker.submit(self.server.sync_privacy).result(timeout=1)
 
+    def test_a_privacy_sync_during_shutdown_cannot_restart_the_reader(self):
+        self.server.sync_privacy()
+        self.assertTrue(self.logs.running)
+        with mock.patch.object(self.logs, "join", side_effect=lambda timeout: self.server.sync_privacy()):
+            self.server.shutdown_cleanly()
+        self.assertFalse(self.logs.running)
+
 
 class SessionLogIsolationTest(unittest.TestCase):
     request = request

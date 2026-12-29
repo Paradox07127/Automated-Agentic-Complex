@@ -1,4 +1,5 @@
 """Work-memory store: session summaries, day summaries and the chat injection text."""
+from concurrent.futures import ThreadPoolExecutor
 import datetime
 import json
 from pathlib import Path
@@ -78,6 +79,32 @@ class WorkLogStoreTest(unittest.TestCase):
         self.assertTrue(all(lifecycle.counts()[t] == 1 for t in TABLES))
         lifecycle.clear()
         self.assertEqual([self.count(t) for t in TABLES], [0, 0])
+
+    def test_a_switch_during_dismissal_leaves_the_other_characters_report_intact(self):
+        self.log.character = lambda: character
+        for character in ("birch", "aster"):
+            self.log.put_day("day", TODAY, {"headline": character, "body": {}, "inject": "", "partial": False,
+                                            "sources": [], "requires": []})
+
+        def switch_if_free():
+            nonlocal character
+            if self.log.lock.acquire(blocking=False):
+                try:
+                    with self.log.changing_character():
+                        character = "birch"
+                finally:
+                    self.log.lock.release()
+
+        put = self.log.put_day
+        with ThreadPoolExecutor(1) as worker:
+            def put_during_switch(*args, **kwargs):
+                worker.submit(switch_if_free).result()
+                return put(*args, **kwargs)
+
+            self.log.put_day = put_during_switch
+            self.log.dismiss_day(TODAY)
+        self.assertEqual(dict(self.db.execute("SELECT character_id, state FROM day_summaries")),
+                         {"aster": "dismissed", "birch": "completed"})
 
     def test_a_result_asked_for_before_a_delete_is_not_stored(self):
         ident = self.segment()

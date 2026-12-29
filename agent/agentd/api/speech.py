@@ -135,7 +135,7 @@ class SpeechMixin:
             return self.json(503, {"error": "no_speech"})
         if body["state"] in ("interrupted", "failed", "degraded") and not 0 < len((body.get("reason") or "").encode()) <= 64:
             return self.json(400, {"error": "invalid_payload"})
-        applied, why = self.server.playback(speech_id, body["state"], body["sample"], body["rate"], body.get("reason"))
+        applied, why = self.server.playback(speech_id, body["state"], body["sample"], body["rate"], body.get("reason"), relay)
         turn = relay.turn_of(speech_id)
         self.json(200, {"applied": applied, "why": why,
                         "own": turn is not None and self.server.of_her_own(turn) and relay.goes_on(speech_id)})

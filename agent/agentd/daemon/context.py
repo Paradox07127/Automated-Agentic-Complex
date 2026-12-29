@@ -154,6 +154,7 @@ class ContextMixin:
         return self._activity(turn, front)
 
     def _activity(self, turn, front, judged=None):
+        before_away = self.before_away
         character = self.character, self.character_since
         shared = self.external_session_activity_allowed()
         user, now = self.user_now.snapshot(), self.attention.clock()
@@ -161,13 +162,15 @@ class ContextMixin:
         judged = (judged or session_judge(self)) if shared else None
         inputs = activity.snapshot(stored, now, judged, front, self.capture, self.sessions)
         scene = activity.assemble(inputs, user)
-        with self._state_lock:  # a forget_user_state() meanwhile would be undone by update()
-            if self._before_character != character:
-                self.before_away.clear()
-                self._before_character = character
-            state = {"activity": user["doing"],
-                     **user_state.derive(stored["inputs"], stored["prompts"], inputs["focus"], scene["subject"], now)}
-            before = self.before_away.update(state, now, user["absence"])
+        state = {"activity": user["doing"],
+                 **user_state.derive(stored["inputs"], stored["prompts"], inputs["focus"], scene["subject"], now)}
+        before = None
+        with self._state_lock:
+            if before_away is self.before_away:  # no clear since the scene read began
+                if self._before_character != character:
+                    before_away.clear()
+                    self._before_character = character
+                before = before_away.update(state, now, user["absence"])
         left = stored["before_own"] if turn else None
         if left is not None:
             doing, _, window = self.user_now.shown()
@@ -232,7 +235,7 @@ class ContextMixin:
 
     def forget_user_state(self):
         with self._state_lock:
-            self.before_away.clear()
+            self.before_away = user_state.BeforeAway()
 
     def _consented_state(self, current):
         screen, typed = self.screen_text_allowed(), self.consent.snapshot()[0]["typed_text"]
