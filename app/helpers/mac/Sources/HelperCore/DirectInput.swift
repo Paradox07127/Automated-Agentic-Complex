@@ -162,7 +162,7 @@ enum DirectInput {
         // The menu bar is the window server's, its items the front app's.
         let pid = NSRunningApplication(processIdentifier: owner) == nil ? NSWorkspace.shared.frontmostApplication?.processIdentifier ?? owner : owner
         guard !AX.skipped(pid) else { return nil }
-        let reader = AXReader(pid: pid, limit: 0.06, deadline: Date().addingTimeInterval(0.06))
+        let reader = AXReader(pid: pid, limit: 0.06, brief: true, deadline: Date().addingTimeInterval(0.06))
         guard let hit = reader.hit(point) else { return nil }
         let v = reader.attributes(hit, [kAXRoleAttribute, kAXPositionAttribute, kAXSizeAttribute, kAXTitleAttribute, kAXDescriptionAttribute])
         return snap(point, role: v[0] as? String, frame: AXReader.rect(v[1], v[2]), label: AXRules.label([v[3] as? String, v[4] as? String]))
@@ -281,7 +281,7 @@ enum DirectInput {
         /// A press sent through its process leaves the app behind, where a person's brings it to the front with the window.
         private func follow(_ window: Windows.Window) {
             guard !ControlInput.record, NSWorkspace.shared.frontmostApplication?.processIdentifier != window.pid else { return }
-            let reader = AXReader(pid: window.pid, limit: AX.probe)
+            let reader = AXReader(pid: window.pid, limit: AX.probe, brief: true)
             let pressed = reader.window(matching: window.bounds)
             // The user may have gone on elsewhere meanwhile.
             if request.cancelled() { return }

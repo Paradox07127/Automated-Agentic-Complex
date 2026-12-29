@@ -70,6 +70,7 @@ public final class Session: @unchecked Sendable {
         if !Self.blank(pending[...]) { protocolError("the last line has no newline") }
         // stdin closed: a shutdown without an answer.
         lock.lock()
+        rest()
         stopAll()
     }
 
@@ -204,9 +205,19 @@ public final class Session: @unchecked Sendable {
 
     /// Callers hold the lock. Every request in flight gets its one answer before the shutdown answer.
     private func shutdown(_ id: Int) -> Never {
+        rest()
         for target in running.keys.sorted() { answer(target, .failure(code: "cancelled", message: "the helper is shutting down")) }
         answer(id, .success([:]))
         stopAll()
+    }
+
+    /// Callers hold the lock, which is free meanwhile. The act at hand stops, lets go what it holds down and gives the clipboard
+    /// back, within the second the shell gives a shutdown; none begins after it.
+    private func rest() {
+        stopped.formUnion(running.keys)
+        lock.unlock()
+        _ = Control.acting.lock(before: Date().addingTimeInterval(0.9))
+        lock.lock()
     }
 
     private func stopAll() -> Never {

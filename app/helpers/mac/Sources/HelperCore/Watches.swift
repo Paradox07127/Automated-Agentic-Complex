@@ -201,13 +201,19 @@ enum InputWatch {
         escape = enabled && (JSON.bool(params["escape"]) ?? (state.on && escape))
         let presses = flag(params, "presses_only")
         guard enabled != state.on || enabled && presses != pressesOnly else { return .success(["watching": enabled]) }
-        state.stop()
         tap.stop()
-        guard enabled else { return .success(["watching": false]) }
+        guard enabled else {
+            state.stop()
+            return .success(["watching": false])
+        }
         pressesOnly = presses
         // Annotated: only there does a mouse event name the window that takes it; before, that field is 0.
-        try tap.start(.cgAnnotatedSessionEventTap, presses ? buttons : buttons + others, tapped)
-        started = state.start()
+        do throws(Outcome) { try tap.start(.cgAnnotatedSessionEventTap, presses ? buttons : buttons + others, tapped) } catch {
+            state.stop()
+            throw error
+        }
+        // A watch that only changes its kinds goes on: a release still on `reads` must follow its press.
+        if !state.on { started = state.start() }
         throttle = ActivityThrottle()
         pointer = PointerMotion()
         return .success(["watching": true])

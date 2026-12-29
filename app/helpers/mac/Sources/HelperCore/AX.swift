@@ -78,20 +78,23 @@ extension Identity {
     }
 }
 
-/// One request's AX reads of one app. The first timeout puts the app on the skip list and ends the reads: every later
-/// call answers nil at once.
+/// One request's AX reads of one app. The first timeout puts the app on the skip list, unless `brief`, and ends the reads:
+/// every later call answers nil at once.
 final class AXReader {
     let pid: Int32
     private let limit: Float
+    /// A look shorter than other reads allow: that it timed out says nothing for them.
+    private let brief: Bool
     /// Ends the reads too, and shortens each message to the time left.
     var deadline: Date?
     private(set) var timedOut = false
     /// The failures other than a timeout or a missing value.
     private(set) var failures = 0
 
-    init(pid: Int32, limit: Float, deadline: Date? = nil) {
+    init(pid: Int32, limit: Float, brief: Bool = false, deadline: Date? = nil) {
         self.pid = pid
         self.limit = limit
+        self.brief = brief
         self.deadline = deadline
     }
 
@@ -127,7 +130,7 @@ final class AXReader {
         case .success: return true
         case .cannotComplete:
             timedOut = true
-            AX.timedOut(pid)
+            if !brief { AX.timedOut(pid) }
         case .noValue, .attributeUnsupported, .parameterizedAttributeUnsupported: break
         default: failures += 1
         }

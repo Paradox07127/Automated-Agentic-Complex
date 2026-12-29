@@ -35,6 +35,15 @@ final class AXOpsTests: XCTestCase {
         for hidden in ["AXSecureTextField" as NSString, axError(.failure), axError(.cannotComplete)] { XCTAssertTrue(maybeSecure(hidden)) }
     }
 
+    func testABriefLookThatTimedOutKeepsNoOtherReadFromTheApp() {
+        for brief in [true, false] {
+            let pid: Int32 = brief ? 999_997 : 999_998, reader = AXReader(pid: pid, limit: AX.probe, brief: brief)
+            reader.note(.cannotComplete)
+            XCTAssertTrue(reader.timedOut)
+            XCTAssertEqual(AX.skipped(pid), !brief)
+        }
+    }
+
     /// AppKit answers `.failure` for the description of a text area nobody named, as in TextEdit.
     func testATextAreaWithoutADescriptionIsNoPasswordControl() {
         func maybeSecure(_ role: String, _ subrole: AnyObject, _ description: AnyObject) -> Bool {
