@@ -129,7 +129,7 @@ The **Operator** page (`⌘4` / `Ctrl+4`) shows a top head strip for rapid switc
 - **Generate** (requires the **Motion Generation** plug-in): test text-to-motion synthesis live. See [External motion generation service](architecture/motion-provider.en.md).
 - **Voice**: play her fixed lines or any line you type; on the **Voice Style** tab, check voice status and adjust per-Operator loudness compensation.
 - **Dance** (shown when the Operator view is available):
-  - **Dance Library**: shared across all Operators; supports multi-file MMD project import (body, facial/lip-sync, camera VMD, and audio with `[fN]` offset alignment), audio swapping, renaming, deletion, per-Operator setlists, and in-place or centered fullscreen playback.
+  - **Dance Library**: shared across all Operators; supports multi-file MMD project import (body, facial/lip-sync, camera VMD, and audio with `[fN]` offset alignment), audio swapping, renaming, deletion, a play queue, favorites and lists of your own, and in-place or centered fullscreen playback.
   - **Video Motion Capture** (requires the **Video Motion Capture** plug-in): extract body, 3D finger, facial, and gaze motion from video via a local or remote motion capture service.
 
 Renderable packs supply 3D models and motion assets; text-only packs still work for conversations.

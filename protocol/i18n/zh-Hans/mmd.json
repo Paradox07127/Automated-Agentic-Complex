@@ -15,8 +15,6 @@
     "pickFolder": "选择文件夹",
     "switchFailed": "切换至 {{name}} 未完成：{{reason}}",
     "libraryAria": "舞蹈库",
-    "searchLabel": "搜索舞蹈",
-    "searchPlaceholder": "搜索舞蹈",
     "stopDesk": "停止桌面播放",
     "playDesk": "桌面播放",
     "danceOnly": "跳舞期间将暂停视线跟随、转头、点击互动及日常动作，舞蹈结束后自动恢复",

@@ -28,7 +28,7 @@ You can choose files, a whole folder, or a ZIP. `.pmx` models of people aren't u
 
 ## Import a dance
 
-1. Open [Operator › Dance](app:character/mmd), click "Import MMD…" in the "Dance Library", and choose the files.
+1. Open [Operator › Dance](app:character/mmd), click "Import MMD…", and choose the files.
 2. In the window that opens, check the "Dance Name" and tick "Body Motion". A dance for two lists two lines; each one you tick is imported as one dance.
 3. Check that "Lip Sync", "Camera" and "Audio" are right. The app picks them for you first. When the music isn't among the files, click the folder icon next to it to choose one. With several dancers ticked, use "Dancer" to look at each one's own; when there are several lip-sync files you may tick more than one.
 4. When the music doesn't match the motion, fill in "Music Offset": a positive number skips that many seconds at the start of the music, a negative number starts the music that many seconds later.
@@ -43,6 +43,8 @@ You can also drag the `.vmd` files, along with the music, onto her on the deskto
 
 When you choose a folder, choose the one that holds many songs (ZIPs inside are opened too), or select several ZIPs together. The app matches each song's motion, lip sync, camera, stage and music by folder and lists the songs on the left of the window. Untick the ones you don't want, click a song to change its name and files on the right, then click "Import N".
 
+When you choose a folder with more than one dance, the window has the box "Add to the list “folder name”", ticked for you: the dances go into a list of that name, or into the one you already have. Untick it to leave that out.
+
 You can click "Stop importing" during the import; the dances already imported stay. When some dances can't be imported, the others still are, and the app says which ones were left out and why.
 
 The file window opens in the folder you last chose dances from.
@@ -51,9 +53,11 @@ When it says "Imported" and the dance is in the list, it worked. She carries on 
 
 ## Make her dance
 
-1. Click a dance in the "Dance Library".
-2. Under "On Desktop" at the bottom left, choose where she dances.
-3. Click "Play on Desktop". Drag the slider for the speed, from 0.25× to 2×, or click the number to type one; it changes at once, also halfway through a dance. Change "Once" to "Loop" to have her keep dancing.
+1. Click a dance in the list on the right to see it on the stage at the left first.
+2. At the bottom right, choose where she dances: "Centered on Full Screen" or "In Place".
+3. Click "Play on Desktop". A double click on a dance in the list plays it on the desktop too.
+
+The three small buttons at the bottom left are the play mode, the speed and the dance volume. The speed goes from 0.25× to 2× and changes at once, also halfway through a dance.
 
 After an import, the new dances get ready in the background for your current Operator. One that is not ready yet takes a few seconds, up to about 20, the first time she dances it; the stage shows the progress. A dance that is ready is kept, so it starts at once the next time.
 
@@ -66,11 +70,11 @@ In Upper Body view, she dances full screen even if you chose "In Place", then re
 
 A dance with a stage shows it behind her in the preview and on the full screen, not in place.
 
-A dance with lyrics shows them at the bottom of the preview and, on the desktop, at the bottom of the screen she dances on, where clicks pass through them. When the file has a time for each word, the words change colour as they are sung. To hide them, open the dance and turn off "Show Lyrics".
+A dance with lyrics shows them at the bottom of the preview and, on the desktop, at the bottom of the screen she dances on, where clicks pass through them. When the file has a time for each word, the words change colour as they are sung. To hide them, click "···" at the right of the dance, choose "Offsets and Foot IK…", and turn off "Show Lyrics".
 
 Effect lyrics in an `.ass` or `.ssa` file show the way the file says, with its fonts, colours, positions, movement and glow, anywhere on the picture. Put the fonts it uses in the same folder as the lyrics, or in a folder named `Fonts` next to it, and the import keeps them too; fonts installed on the computer also work. For a font that can't be found the app uses its own and names it after the import. Once you have the font, choose the lyrics again in "Change Files".
 
-She can dance without this page open too: right-click her, choose "Motions › Dances", and pick one; or choose "Play Setlist" ("Continue Setlist" when the last show stopped partway). Up to 7 dances are listed there, with the ones in the setlist first.
+She can dance without this page open too: right-click her, choose "Motions › Dances", and pick one; or choose "Play Queue" ("Continue Queue" when she stopped partway last time). Up to 7 dances are listed there, with the ones in the queue first.
 
 ### Move the camera while she dances
 
@@ -87,58 +91,81 @@ This works on a dance's own camera too, whose moves go on as usual. It lasts unt
 
 ### The player bar on the desktop
 
-While she dances on the desktop, a player bar sits at the bottom of the screen: pause, jump, change the volume or stop, and with several dances in a row, go to the previous or the next one. It shows for a few seconds at the start and then fades. Rest the pointer on her or on the bar's place to bring it back; it fades 2 seconds after the pointer leaves, and stays while the dance is paused. Click the speaker for an upright volume slider, and click elsewhere to close it. To do without it, turn off "Dance Player Bar" in [Settings › Desktop](app:settings/desktop/beh.danceBar); the lyrics stay.
+While she dances on the desktop, a player bar sits at the bottom of the screen: pause, jump, change the volume or stop, and with several dances in a row, go to the previous or the next one. It shows for a few seconds at the start and then fades. Rest the pointer on her or on the bar's place to bring it back; it fades 2 seconds after the pointer leaves, and stays while the dance is paused. Click the speaker for an upright volume slider, and click elsewhere to close it. Click "Show Lists" at its right end to open the dance lists above the bar: change the list, search, click a dance to play it at once, or use "···" to choose "Play Next", "Add to End of Queue" or "Add to List…", or to keep it in Favorites. The play mode can be changed there too. The lyrics are hidden while the lists are open.
+
+To do without the bar, turn off "Dance Player Bar" in [Settings › Desktop](app:settings/desktop/beh.danceBar); the lyrics stay.
 
 **To stop**: click "Stop Dancing" at the right of the player bar, click "Stop on Desktop" on this page, or click "Stop Motion" in the [Quick Wheel](../her/wheel.en.md).
 
 ## What's in the Dance Library
 
-![Dance page: on the right, the Dance Library and her setlist, with Change Files, Rename and Delete open under the selected dance; on the left, the preview, the timeline and Play on Desktop](../../images/dance-page.webp)
+![Dance page: her stage at the left, the list of dances at the right, and at the bottom the playback position, the playback buttons and Play on Desktop](../../images/dance-page.webp)
 
-Dances are shared by all Operators, and you can keep as many as you like. When there are many, use the search box. A dance she can't do says why on its line.
+Dances are shared by all Operators, and you can keep as many as you like. When there are many, use the search box, or "Sort and filter" next to it: by recently imported, name, length or recently played, or only those with or without a camera. Dances she can't do are grey; rest the pointer on one to see why.
 
-Open a dance to see how she blinks, a music offset you can change (with a separate vocal, also the vocal's offset and volume), and three buttons ([Developer Mode](app:settings/about/dev) adds the number of expressions, the camera cuts and the field of view):
+Each line has three buttons at its right. The camera chooses whether the dance's own camera is used, from the next time it plays; the star keeps the dance in Favorites; "···" holds the rest, as does a right-click on the line.
 
-| Button | Effect |
+| In "···" | Effect |
 | --- | --- |
-| Change Files | Use another piece of music, or add, change or take off a separate vocal, a stage or lyrics, then click "Save". Set "Audio", "Stage" or "Lyrics" to "None" for none |
-| Rename | 1 to 64 characters |
-| Delete… | Deletes it from all Operators |
+| Offsets and Foot IK… | Opens the offsets of the music, the vocal and the lyrics, and "Foot IK", under the line |
+| Change Files… | Use another piece of music, or add, change or take off a separate vocal, a stage or lyrics, then click "Save". Set "Audio", "Stage" or "Lyrics" to "None" for none |
+| Rename… | 1 to 64 characters |
+| Delete from Library… | Deletes it from all Operators |
 
-**Music and moves don't match**: while she dances, click − and ＋ of "Music Offset", 0.05 seconds at a time, and hear it at once; or type a number. The larger the number, the earlier the music. It is saved by itself, without choosing the music again.
+**Music and moves don't match**: open "Offsets and Foot IK…" and, while she dances, click − and ＋ of "Music Offset", 0.05 seconds at a time, and hear it at once; or type a number. The larger the number, the earlier the music. It is saved by itself, without choosing the music again.
 
 **The vocal doesn't match the backing track, or is too loud or too quiet**: change "Vocal Offset" and "Vocal Volume". With a separate vocal, a change to any of the three mixes the sound again: the preview stops for a moment and goes on from the same place; a dance on the desktop has the change the next time it plays. When the two are too loud together, both are turned down, so the sound does not distort.
+
+**A line says "IK off"**: the file of this dance keeps the foot IK off all the way through, as most dances made by motion capture do. Leave it as it is. **When the feet jerk or slide**, change "Foot IK" from "As in File" to "Off" and see; it applies from the next time the dance plays.
 
 > [!WARNING]
 > After a delete, you can click "Undo" while the notice is shown. After that, to dance it again, import it again from the original files.
 
-## The timeline
+## The player at the bottom
 
-The timeline under the stage has three tracks: "Body", "Camera" and "Music". The yellow line is the current position.
+The bar along the top of it is the playback position. When she is dancing this dance on the desktop, it follows the desktop, and dragging moves her on the desktop; otherwise it is the in-page preview. The bars on it show how loud the music is all along, and where it plays they move with it.
 
-- Drag it to jump elsewhere. After clicking the timeline, press ← or → to jump 5 seconds at a time (1 second with Shift), and Space to play or pause.
-- The four small buttons under the dance's name are the previous shot, one frame back, one frame forward and the next shot; on the keyboard, ↑ , . ↓.
+- Drag it to jump elsewhere. Press ← or → to jump 5 seconds at a time, and Space to play or pause.
+- On either side of the play button are the previous and the next dance, and one frame back and forward (, and . on the keyboard). Hold Shift and click one frame back or forward for the previous or the next shot.
 - To go over one part: at its start click "AB", at its end click it again, and she repeats what lies between. Drag the yellow A and B to change it. Click "AB" once more to stop repeating. On the keyboard, [ and ] set the start and the end.
-- The speaker at the right is the dance volume, for the desktop and the preview alike: click it for an upright slider, and drag that to the bottom to mute.
-- When she is dancing this dance on the desktop, the timeline follows the desktop, and dragging moves her on the desktop; otherwise it is the in-page preview.
-- After you select a dance, the in-page preview waits at the start. Click the timeline and press Space to make it move.
+- Click the dance's name at the left to bring the list back to it.
 
-## Setlist
-
-Put several dances in a row and dance them one after another.
-
-1. Click "＋" to the right of a dance to add it. To add many at once, narrow the library down with the search box, then click "Add All to Setlist" next to the search box; right after importing several dances, click "Add to Setlist" on the "Imported" line. Dances already in the list and ones she can't dance are left out.
-2. Drag, or click ◀ ▶, to change the order. Click "Remove" for ones you don't want.
-3. Choose the speed and how it repeats, then click "Play All".
-
-| Setting | Choices |
+| Play mode | After this dance |
 | --- | --- |
-| Repeat | No Repeat, Repeat One, Repeat All, Shuffle |
-| Speed | 0.25× to 2× |
+| This Dance Only | She stops |
+| In Order | The next one, until the last |
+| Repeat List | The next one, and the first again after the last |
+| Repeat One | This one again and again |
+| Shuffle | Every dance once, then again in a new order |
 
-"Shuffle" plays every dance once, then goes on in a new order, until you stop her.
+## Lists and Favorites
 
-If another motion interrupts the show, or you click "Stop", it ends. Click "Continue from No. N" to go on from the beginning of the dance it stopped at, or "Play from Start" to start over. You can also right-click her on the desktop and choose "Motions › Continue Setlist". After you quit the app, it no longer remembers where the show stopped.
+"All" is the whole Dance Library, "Favorites" holds the ones with a star, and after them come the lists you make. Like the queue, they are shared by all Operators.
+
+- **Make one**: click "＋" at the right and type a name. Double-click a list's name to change it; right-click it to play, duplicate or delete the list. Deleting a list keeps the dances in it.
+- **Add dances**: drag them onto the list's name, or choose "Add to List…" in "···". Drop them on "＋" to make a new list.
+- **Select several**: hold ⌘ (Ctrl on Windows) and click them one by one, hold Shift to select a range, or press ⌘A for all. With two or more selected, what you can do with them shows above the list.
+- **Change the order**: in a list of your own, drag up or down, or press ⌥ (Alt on Windows) with ↑ or ↓. Drag a list's name to move the list.
+- **Undo**: after each change the notice has "Undo", or press ⌘Z.
+
+| Key | Effect |
+| --- | --- |
+| ↑ ↓ | The dance above or below |
+| Enter | Play this one on the desktop |
+| F | Add to or remove from Favorites |
+| F2 | Rename |
+| Delete | Remove from this list; in "All", delete from the library, which asks you first |
+| Esc | Clear the selection |
+
+## The queue
+
+When you play from a list, the dances of that list she can do go into the queue in the order you see. The queue is kept apart: changing it leaves the list as it was.
+
+Click the queue button next to the search box to see it; the button says which dance is playing and how many there are. You can reorder, remove and add dances while she dances, and the one she is doing goes on. "Save as List" keeps the queue as a new list; "Clear" empties it.
+
+To have a dance come next, choose "Play Next" in its "···"; to have it come last, choose "Add to End of Queue".
+
+If another motion interrupts her, or you stop her, the queue stops. Right-click her on the desktop and choose "Motions › Continue Queue" to go on from the beginning of the dance she stopped at. After you quit the app, it no longer remembers where she stopped.
 
 ## While she dances
 

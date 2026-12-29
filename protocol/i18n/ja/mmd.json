@@ -15,8 +15,6 @@
     "pickFolder": "フォルダを選択",
     "switchFailed": "{{name}}への切り替えが完了しませんでした：{{reason}}",
     "libraryAria": "ダンスライブラリ",
-    "searchLabel": "ダンスを検索",
-    "searchPlaceholder": "ダンスを検索",
     "stopDesk": "デスクトップ再生を停止",
     "playDesk": "デスクトップで再生",
     "danceOnly": "ダンス中は視線追従、振り向き、クリック反応、その他の通常動作が一時停止し、終了後に自動で再開します",

@@ -158,11 +158,11 @@
     "open": "Show Lists",
     "close": "Hide Lists",
     "lists": "Dance Lists",
-    "loop": "Play order: {{loop}}",
+    "loop": "Play mode: {{loop}}",
     "loops": {
-      "single": "Just This One",
+      "single": "This Dance Only",
       "off": "In Order",
-      "all": "Repeat All",
+      "all": "Repeat List",
       "one": "Repeat One",
       "shuffle": "Shuffle"
     },

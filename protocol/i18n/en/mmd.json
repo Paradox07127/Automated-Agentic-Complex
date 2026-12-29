@@ -15,8 +15,6 @@
     "pickFolder": "Choose Folder",
     "switchFailed": "Switching to {{name}} didn’t finish: {{reason}}",
     "libraryAria": "Dance Library",
-    "searchLabel": "Search dances",
-    "searchPlaceholder": "Search dances",
     "stopDesk": "Stop on Desktop",
     "playDesk": "Play on Desktop",
     "danceOnly": "While dancing, gaze tracking, head turns, click reactions, and other idle actions pause and resume automatically once the dance ends",
