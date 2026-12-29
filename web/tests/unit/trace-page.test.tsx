@@ -11,6 +11,7 @@ import { DiagPage } from '../../src/pages/diag/Page';
 import { DEFAULT_LEVELS, LogView } from '../../src/pages/trace/LogView';
 import { buildTurn } from '../../src/pages/trace/steps';
 import { TurnDetail } from '../../src/pages/trace/TurnDetail';
+import { visibleTurns } from '../../src/pages/trace/TurnList';
 import type { Seq } from '../../src/pages/trace/useLogs';
 import { stubMatchMedia } from './mediaStub';
 import { mountPage } from './mountPage';
@@ -61,6 +62,16 @@ it('/trace?turn=<trace_id> outside the recent list reads that turn by its trace 
 
 const ROW: WireTraceTurn = { trace_id: 't1', turn_id: 'u1', source: 'text', head: null, len: 4, producers: ['agentd'], started_at: '2026-11-24T10:00:00.000Z',
   result: 'failed', duration_ms: 900, provider: null, account_label: null, model: null, error_code: null, turn_state: null, turn_outcome: null, conversation_id: null };
+
+it('finds a trace, model or error without interpreting embedded digits as a turn number', () => {
+  const target = { ...ROW, turn_id: 'run-1', trace_id: 'abcd123f-cde', model: 'example-1', error_code: 'exit_1' };
+  const numbers = new Map([[ROW.turn_id, 1], [target.turn_id, 2]]);
+  const search = (q: string) => visibleTurns([target, ROW], numbers, q, 'all', 'all');
+  for (const q of ['run-1', 'trace_id=abcd123f-cde', 'ABCD123F', ' exit_1 ', 'example-1']) expect(search(q)).toEqual([target]);
+  expect(search('#0001')).toEqual([ROW]);
+  expect(search('missing-1')).toEqual([]);
+});
+
 const event = (seq: number, kind: string, attrs: Record<string, unknown>) => ({ v: 1, event_id: `e${seq}`, trace_id: 't1', turn_id: 'u1', turn_generation: null, span_id: `s${seq}`, parent_span_id: null,
   causation_id: null, producer: 'agentd', producer_epoch: 1, seq, t_mono_ms: seq, kind, status: 'ok', t_wall: `2026-11-24T10:00:00.${seq}00Z`, attrs });
 

@@ -193,7 +193,7 @@
     },
     "reportHead_other": "ログ {{count}} 行",
     "view": {
-      "noMatch": "「{{q}}」を含むログ行はありません",
+      "noMatch": "読み込んだログに「{{q}}」は見つかりません",
       "noneFiltered": "現在の絞り込み条件に合うログはありません",
       "clearFilters": "絞り込みを解除",
       "turnLink": "ターン {{no}} ›",
@@ -265,7 +265,7 @@
     "more_other": "さらに前の {{count}} ターン │ 全 {{total}}",
     "label": "ターン一覧",
     "search": "ターンを検索",
-    "searchHint": "テキストか番号",
+    "searchHint": "冒頭・番号・ID",
     "bySource": "ソース別",
     "byResult": "結果で絞り込み",
     "res": {

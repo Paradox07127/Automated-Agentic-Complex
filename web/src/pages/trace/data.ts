@@ -24,7 +24,10 @@ export function useTraceRows() {
     queryKey: ['chat-trace-rows'],
     queryFn: async (): Promise<Map<string, WireTraceTurn>> => {
       const { turns } = await get<{ turns: WireTraceTurn[] }>(`/trace/turns?since=${encodeURIComponent(isoWithOffset(appNow() - DAY))}&limit=${ROW_LIMIT}`);
-      return new Map(turns.map((r) => [r.turn_id, r]));
+      // The API lists newest first. Keep the same row that an exact turn_id lookup returns.
+      const rows = new Map<string, WireTraceTurn>();
+      for (const r of turns) if (!rows.has(r.turn_id)) rows.set(r.turn_id, r);
+      return rows;
     },
     staleTime: 30_000,
   });

@@ -30,9 +30,19 @@ export interface TurnListProps {
 }
 
 export function visibleTurns(rows: readonly WireTraceTurn[], noOf: ReadonlyMap<string, number>, q: string, group: SrcGroup, res: ResFilter): WireTraceTurn[] {
-  const digits = q.replace(/\D/g, '');
-  const low = q.toLocaleLowerCase();
-  return rows.filter((r) => (group === 'all' || groupOf(r.source) === group) && inFilter(res, shapeOf(r)) && (!q || (r.head ?? '').toLocaleLowerCase().includes(low) || (digits !== '' && String(noOf.get(r.turn_id)) === String(Number(digits)))));
+  const low = q.trim().toLowerCase();
+  const number = Number(/^#?(\d+)$/.exec(low)?.[1]);
+  const named = /^(trace_id|turn_id)=(.+)$/.exec(low);
+  return rows.filter((r) => {
+    if ((group !== 'all' && groupOf(r.source) !== group) || !inFilter(res, shapeOf(r))) return false;
+    if (!low) return true;
+    if (named) return (named[1] === 'turn_id' ? r.turn_id : r.trace_id).toLowerCase().startsWith(named[2]!);
+    if (r.head?.toLowerCase().includes(low) || noOf.get(r.turn_id) === number) return true;
+    if (r.turn_id.toLowerCase() === low || r.trace_id.toLowerCase() === low) return true;
+    if (Number.isFinite(number) && low.length < 8) return false;
+    return r.trace_id.toLowerCase().startsWith(low) || r.turn_id.toLowerCase().startsWith(low)
+      || !!r.error_code?.toLowerCase().includes(low) || !!r.model?.toLowerCase().includes(low);
+  });
 }
 
 export function TurnList({ rows, noOf, sel, st, q, group, res, searchRef, onQ, onGroup, onRes, onPick, onChat }: TurnListProps) {

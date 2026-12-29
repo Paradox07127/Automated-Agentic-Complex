@@ -201,7 +201,7 @@
     "reportHead_one": "{{count}} log line",
     "reportHead_other": "{{count}} log lines",
     "view": {
-      "noMatch": "No log lines contain “{{q}}”",
+      "noMatch": "No matches for “{{q}}” in the loaded logs",
       "noneFiltered": "No logs match the current filters",
       "clearFilters": "Clear Filters",
       "turnLink": "Turn {{no}} ›",
@@ -282,7 +282,7 @@
     "more_other": "{{count}} Earlier Turns │ {{total}} Total",
     "label": "Turn List",
     "search": "Search turns",
-    "searchHint": "Text or turn no.",
+    "searchHint": "Text, no. or ID",
     "bySource": "By Source",
     "byResult": "Filter by Result",
     "res": {

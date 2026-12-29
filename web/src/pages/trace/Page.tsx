@@ -134,7 +134,11 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const recordOf = useMemo(() => {
     const found = new Map<string, WireTraceTurn | undefined>();
     return (id: string) => {
-      if (!found.has(id)) found.set(id, turnById.get(id) ?? all.find((x) => x.trace_id.startsWith(id)));
+      if (!found.has(id)) {
+        const exact = turnById.get(id) ?? all.find((x) => x.trace_id === id);
+        const matches = exact ? [exact] : all.filter((x) => x.trace_id.startsWith(id));
+        found.set(id, matches.length === 1 ? matches[0] : undefined);
+      }
       return found.get(id);
     };
   }, [all, turnById]);

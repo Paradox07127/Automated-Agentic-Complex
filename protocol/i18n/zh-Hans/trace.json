@@ -193,7 +193,7 @@
     },
     "reportHead_other": "日志 {{count}} 条",
     "view": {
-      "noMatch": "无包含「{{q}}」的日志行",
+      "noMatch": "已载入的日志中未找到「{{q}}」",
       "noneFiltered": "当前筛选条件下无日志",
       "clearFilters": "清除筛选",
       "turnLink": "第 {{no}} 轮 ›",
@@ -265,7 +265,7 @@
     "more_other": "再往前 {{count}} 轮 │ 共 {{total}}",
     "label": "轮次列表",
     "search": "搜索轮次",
-    "searchHint": "起始文本或轮次号",
+    "searchHint": "开头、编号或 ID",
     "bySource": "按来源",
     "byResult": "按结果筛选",
     "res": {
