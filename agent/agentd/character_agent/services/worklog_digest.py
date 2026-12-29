@@ -12,6 +12,8 @@ AGENT_WORKTREE = re.compile(r"/\.claude/worktrees/agent-[0-9a-f]+(?:/|$)")
 LIMIT = 24000  # most characters of a digest as JSON
 PREVIOUS_TEXT = 200
 TOOLS_KEPT = 20
+CMD_CHARS = 3000  # of the plain commands together; checks, failures and edits have lines of their own
+LOOK = re.compile(r"(?:cat|sed -n|r?grep|rg|git (?:grep|show|log|diff|status|blame)|ls|head|tail|nl|find|wc|pwd|sleep|wait-for)\b(?!.*[^&\d]>)")  # a command that only reads
 DROP_ORDER = ("cmd", "edit", "fail", "check", "agent", "orchestrator", "user")
 PROMPT_TAGS = ("user", "orchestrator")
 
@@ -103,6 +105,12 @@ def segments(entries, attention_runs, now, offstage=lambda at: False):
         rows = sorted((e for _, _, entries in members for e in entries), key=lambda e: (e["at"], e["id"]))
         agents = {agent for agent, *_ in members}
         closed = now >= (hour + datetime.timedelta(hours=1)).timestamp()
+        if closed and len(members) == 1:
+            # As its own session: going on later, it keeps this segment and is not told twice.
+            [(agent, cwd, entries)] = members
+            result += [_segment("agent_session", agent, entries[0]["session"], cwd, p["entries"], p["closed"], p["cut"], attention_runs)
+                       for p in _pieces(entries, now, offstage)]
+            continue
         result.append(_segment("worker_batch", agents.pop() if len(agents) == 1 else None,
                                f"{repo}@{hour:%Y-%m-%dT%H}", members[0][1], rows, closed, "end" if closed else None,
                                attention_runs, sessions=len(members)))
@@ -119,6 +127,18 @@ def _kept(lines):
             edited.add(line["text"])
         kept.append(line)
     return kept[::-1]
+
+
+def _commands(lines):
+    """lines with at most CMD_CHARS of plain commands: those that only read go first, then the oldest."""
+    commands = [line for line in lines if line["tag"] == "cmd"]
+    size, dropped = sum(len(line["text"]) for line in commands), set()
+    for line in sorted(commands, key=lambda line: LOOK.match(line["text"]) is None):
+        if size <= CMD_CHARS:
+            break
+        size -= len(line["text"])
+        dropped.add(id(line))
+    return [line for line in lines if id(line) not in dropped]
 
 
 def _fit(made, limit):
@@ -156,4 +176,4 @@ def digest(segment, previous, limit=LIMIT):
                  "start": iso(segment["start"]), "end": iso(segment["end"]), "away": segment["away"],
                  "sessions": segment["sessions"], "subagents": subagents,
                  "tools": dict(sorted(tools.items(), key=lambda kv: -kv[1])[:TOOLS_KEPT]),
-                 "lines": _kept(lines), "previous": previous}, limit)
+                 "lines": _commands(_kept(lines)), "previous": previous}, limit)

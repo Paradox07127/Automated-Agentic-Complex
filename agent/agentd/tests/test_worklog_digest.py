@@ -48,10 +48,31 @@ class WorkLogDigestTest(unittest.TestCase):
         self.assertEqual(cut[0]["project"], "Endfield")
         self.assertEqual([line["tag"] for line in digest(cut[0], None)["lines"] if line["text"] == "修重连"],
                          ["orchestrator"])
-        short = [self.entry(T0, "prompt_submit", {"prompt": "修重连"}, cwd=cwd),
-                 self.entry(T0 + 8 * MIN, "stop", {"last_assistant_message": "改好了"}, cwd=cwd)]
-        cut = segments(short, [], T0 + 120 * MIN)
+        cut = segments(self.short("s1", cwd=cwd) + self.short("s2", cwd=cwd), [], T0 + 120 * MIN)
         self.assertEqual([(s["kind"], s["project"]) for s in cut], [("worker_batch", "Endfield")])
+
+    def short(self, session, **where):
+        return [self.entry(T0, "prompt_submit", {"prompt": "修重连"}, session=session, **where),
+                self.entry(T0 + 8 * MIN, "stop", {"last_assistant_message": "改好了"}, session=session, **where)]
+
+    def test_a_short_session_that_goes_on_later_keeps_its_first_segment(self):
+        rows = self.short("s1")
+        [before] = segments(rows, [], T0 + 120 * MIN)
+        rows += [self.entry(T0 + 130 * MIN, "prompt_submit", {"prompt": "再改一处"}), self.entry(T0 + 133 * MIN, "stop", {"last_assistant_message": "好了"})]
+        first, later = segments(rows, [], T0 + 240 * MIN)
+        told = lambda s: (s["kind"], s["session_key"], s["start"], s["sources"])  # noqa: E731
+        self.assertEqual((told(first), later["sources"]), (told(before), [3, 4]))
+
+    def test_plain_commands_take_a_bounded_part_and_those_that_only_read_go_first(self):
+        rows = [self.entry(T0, "prompt_submit", {"prompt": "修重连"})]
+        for i in range(60):
+            rows += [self.entry(T0 + i, "tool_end", bash(f"cd /w && {command} f{i}" + "x" * 90, "ok"), tool="Bash")
+                     for command in ("sed -n 1,9p", "cat > ")]
+        [cut] = segments(rows, [], T0 + 120 * MIN)
+        told = [each["text"] for each in digest(cut, None)["lines"] if each["tag"] == "cmd"]
+        self.assertLessEqual(sum(map(len, told)), 3000)
+        self.assertTrue(told and all(text.startswith("cat > ") for text in told), told)
+        self.assertIn("f59", told[-1])
 
     def test_every_prompt_is_told_and_what_does_not_fit_goes_the_least_useful_first(self):
         rows = [self.entry(T0 + i * MIN, "prompt_submit", {"prompt": f"第 {i} 件事"}) for i in range(30)]
@@ -73,6 +94,8 @@ class WorkLogDigestTest(unittest.TestCase):
                  ("tool_end", "apply_patch", {"tool_input": {"input": "*** Update File: a.py\n" + long + "\n*** Add File: b.py"}}, ("edit", "a.py, b.py")),
                  ("tool_end", "Bash", bash("ls " + long, long), ("cmd", ("ls " + long)[:160])),
                  ("tool_end", "Read", {"tool_input": {"file_path": "/w/a.py"}, "tool_response": long}, None),
+                 ("tool_end", "Bash", bash("cd '/w/a b' && cd x; make all", "ok"), ("cmd", "make all")),
+                 ("subagent_stop", None, {"last_assistant_message": '{"risk_level":"low","outcome":"allow"}'}, None),
                  ("subagent_stop", None, {}, None))
         for role, tool, content, told in steps:
             with self.subTest(role=role, tool=tool):

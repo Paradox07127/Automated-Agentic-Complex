@@ -17,7 +17,9 @@ AGENT_TEXT = 1500
 COMMAND_TEXT = 160
 LINE_TEXT = 300
 COUNT_TEXT = 200
+VERDICT = '{"risk_level":'  # what Codex's own reviewer answers on a command: no step of the work
 EXIT = re.compile(r"(?:Error: )?Exit code:? (\d+)")
+CD = re.compile(r"(?:cd (?:'[^']*'|\"[^\"]*\"|[^\s;&|]+)\s*(?:&&|;|\n)\s*)+")  # the folder a command goes to says less than the command
 PATCH_FILE = re.compile(r"^\*\*\* (?:Add|Update|Delete) File: (.+)$", re.M)
 COLUMNS = ("id", "at", "agent", "session", "role", "tool", "cwd", "title", "bundle_id", "tag", "text")
 
@@ -168,11 +170,15 @@ def line(role, tool, content):
             prompt[:PROMPT_HEAD] + "…" + prompt[-PROMPT_TAIL:])
     if role in ("stop", "subagent_stop"):
         message = content.get("last_assistant_message") or content.get("result")
+        if role == "subagent_stop" and isinstance(message, str) and message.startswith(VERDICT):
+            return None
         return ("agent", message[:AGENT_TEXT]) if isinstance(message, str) and message else None
     if not tool:
         return None
     inputs = content.get("tool_input")
     command = command_text(inputs)
+    if command and (cd := CD.match(command)):
+        command = command[cd.end():]
     output = _output(content.get("tool_response", content.get("tool_output")))
     code = EXIT.match(output.lstrip())
     failed = code is not None and code[1] != "0" or (
