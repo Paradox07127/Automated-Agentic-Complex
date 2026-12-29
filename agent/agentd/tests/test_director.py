@@ -792,8 +792,53 @@ class FullscreenTest(DirectedCase):
         self.assertValid()
 
 
+class OwnWalkEndTest(DirectedCase):
+    """A walk she takes for something the user does ends once that is over, and none cuts a seat she just took."""
+
+    def walks(self):
+        return [m for m in self.sent if m["type"] == "short_walk"]
+
+    def test_her_walk_to_a_window_ends_when_the_user_leaves_it(self):
+        self.use(Prefer(fraction=.4))
+        for window_id in (101, 202):
+            self.step(window_id=window_id)
+            self.step(director.FOCUS_SETTLE)
+        [walk] = self.walks()
+        self.assertEqual(walk["target"]["window_id"], 202)
+        self.step()
+        self.assertEqual(self.cancels(), [])
+        self.step(window_id=101)
+        self.assertEqual(self.cancels(), [(walk["behavior_id"], "exit", "focus_change")])
+        self.assertValid()
+
+    def test_she_walks_to_a_new_window_only_once_her_seat_lasted_its_least_time(self):
+        self.use(Prefer(fraction=.4))
+        self.step(window_id=101)
+        self.step(director.FOCUS_SETTLE)
+        self.do("tea", window_id=202)
+        self.assertEqual(self.sent[-1]["type"], "sit")
+        least = self.routine.plan["act"].duration[0]
+        self.step(director.FOCUS_SETTLE)
+        self.step(least - director.FOCUS_SETTLE - 1)
+        self.assertEqual(self.walks(), [])
+        self.step(1)
+        self.assertEqual([m["target"]["window_id"] for m in self.walks()], [202])
+
+    def test_her_walk_to_the_edge_ends_with_the_quiet_it_was_for(self):
+        self.spatial.stage = lambda: "quiet"
+        self.spatial.stage_event("stage.quiet")
+        self.step()
+        [walk] = self.walks()
+        self.assertEqual(walk["target"], director.EDGE)
+        self.spatial.stage = lambda: "normal"
+        self.spatial.stage_event("stage.normal")
+        self.flush()
+        self.assertEqual(self.cancels(), [(walk["behavior_id"], "expired", None)])
+        self.assertValid()
+
+
 class TypingWalkTest(DirectedCase):
-    """The user types in the front window, 400 to 900 points across, and she stands at 100: free on her left only."""
+    """The user is in the front window, 400 to 900 points across, and she stands at 100: free on her left only."""
 
     def setUp(self):
         super().setUp()
@@ -819,8 +864,20 @@ class TypingWalkTest(DirectedCase):
                 self.assertEqual(not self.spatial.typing_bars(own, situation(typing=True)), walks)
                 asked = {**own, "trigger": {"source": "agent", "event": "avatar_move"}}
                 self.assertFalse(self.spatial.typing_bars(asked, situation(typing=True)), "a walk she was asked for")
-        self.do("walk", typing=True)
-        self.assertEqual({m["target"]["side"] for m in self.sent if m["type"] == "short_walk"}, {"left"})
+
+    def test_on_her_own_she_walks_beside_the_front_window_or_not_at_all(self):
+        shut = body(rev=2)
+        shut["places"]["walk"]["free_left"] = 0
+        shut["places"]["stage"] = {"width_m": 2, "z0_m": 3, "far_m": 2, "x_m": -.8, "depth_m": 0}
+        for typing in (True, False):
+            for name, state, walks in (("room on her left", None, ["left"]), ("only a spot across the window", shut, [])):
+                with self.subTest(name, typing=typing):
+                    self.setUp()
+                    self.connect("demo", {"short_walk": True, "short_walk@stage": True})
+                    self.spatial.body_report(state or body(rev=2))
+                    self.use(Prefer("right"))
+                    self.do("walk", typing=typing)
+                    self.assertEqual([m["target"].get("side", "stage") for m in self.sent if m["type"] == "short_walk"], walks)
 
     def test_typing_leaves_her_on_a_window_top_and_starts_no_new_seat_there(self):
         self.spatial.body_report({**BODY, "rev": 2})

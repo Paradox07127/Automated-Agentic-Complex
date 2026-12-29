@@ -270,6 +270,8 @@ class Director:
     def stage_event(self, name):
         self._latched = {scope: latch for scope, latch in self._latched.items()
                          if scope[0] != "target" or _window_of(latch[2][0]) is not None}
+        if self._edge is not None and (to_edge := self._running(self._edge["walk"])) is not None:
+            self.port.cancel(to_edge, "expired", "stage_event")
         walk = name == "stage.quiet" and not self.port.body_taken()
         self._edge = {"pending": True, "walk": None, "parked": False} if walk else None
 
@@ -1085,10 +1087,12 @@ class Director:
     def _choices(self, s, now):
         window_id = s["window_id"]
         places = self.port.body_state.places
+        scene_known = s["typing"] or self.port.window_scene.last is not None
+        crosses = lambda target: scene_known and self.port.crosses_front(target)  # noqa: E731
         roomy = [side for side in ("left", "right") if (places is None or places["walk"][f"free_{side}"] > 0)
-                 and not (s["typing"] and self.port.crosses_front({"kind": "step", "side": side}))]
+                 and not crosses({"kind": "step", "side": side})]
         stage = self._stage()
-        if not self._step or (stage is None or s["typing"] and self.port.crosses_front(self._step)
+        if not self._step or (stage is None or crosses(self._step)
                               if self._step["kind"] == "stage" else self._step["side"] not in roomy):
             returns = (self._steps + 1) % RETURN_EVERY == 0
             if stage is not None and (returns or not roomy or self.rng.random() < STAGE_SHARE):
@@ -1098,7 +1102,7 @@ class Director:
             else:
                 self._step = roomy and {"kind": "step", "side": self.rng.choice(roomy),
                                         "strides": round(self.rng.uniform(*STRIDES), 2), "returns": returns}
-        targets = {"idle": [None], "observe": [], "short_walk": [dict(self._step)] if self._step else [],
+        targets = {"idle": [None], "observe": [], "short_walk": [dict(self._step)] if self._step and not crosses(self._step) else [],
                    "sit": [None]}
         if window_id is not None:
             targets["observe"].append(_window(window_id))
@@ -1207,11 +1211,14 @@ class Director:
         if not run["moved"] or s["fullscreen"] or self._meeting or self.port.held() or s.get("activity") in STILL \
                 or not self._free(s, now, "short_walk", target) or self.port.performing():
             return
+        plan = self.routine.plan
+        if plan is not None and plan["act"].sitting and now < plan["since"] + plan["act"].duration[0]:
+            return
         run["moved"] = False
         if self.rng.random() < self.interaction.focus_walk_probability:
             channels, exits = TICKED["short_walk"]
             admitted, _, behavior_id = self._offer(
-                _spec("short_walk", target, "user", "focus_change", 0, channels, exits,
+                _spec("short_walk", target, "user", "focus_change", 0, channels, (*exits, "focus_change"),
                       self.rng.uniform(60.0, 180.0)), s, now)
             if admitted:
                 self.routine.take(now, "walk", behavior_id)

@@ -29,7 +29,7 @@ Open [Settings › Desktop › Movement Mode](app:settings/desktop/beh.stay):
 | Free Roam (default) | Walks around by herself, keeping away from where you are typing and from pop-ups |
 | Stay in Place | Stays only where you put her, and does not move out of the way |
 
-When you right-click her, **Free Roam** under **Camera & Spot** is the same switch. While you type, she does not walk across the window you type in.
+When you right-click her, **Free Roam** under **Camera & Spot** is the same switch. When she walks around by herself, she does not step in front of the window you are using; if that window fills the screen, she does not walk around.
 
 ## Walking sounds
 
