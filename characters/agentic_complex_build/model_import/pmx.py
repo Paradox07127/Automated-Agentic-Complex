@@ -509,13 +509,20 @@ def physics(file, skeleton, place, unit):
     def aside(b, bone):
         """Whether b hangs on the bone nearer its head than its end, where it says nothing of how that one turns."""
         return (far := end(bone)) is not None and np.linalg.norm(bones[b].head-bones[bone].head) < .5*np.linalg.norm(far-bones[bone].head)
+    ties = {}
+    for i, j, *_ in file.joined:
+        for one, other in ((i, j), (j, i)):
+            if min(i, j) >= 0 and file.bodies[one].bone >= 0:ties.setdefault(int(to[file.bodies[one].bone]), []).append(file.bodies[other])
+    def apart(b, bone):
+        """Whether joints tie b to what stays with her and not to the bone it hangs on, which then carries it but does not swing with it."""
+        mine = ties.get(b, ()); return any(not t.mode for t in mine) and not any(t.bone >= 0 and to[t.bone] == bone for t in mine)
     above, hung = {}, set()
     for b in body_of:
         path = [b]
         while (p := parent[path[-1]]) >= 0 and p not in body_of and p not in held and p not in skeleton.body and p not in skeleton.above:path.append(p)
         above[b] = None
         if p in body_of:
-            if aside(path[-1], p):hung.add(b)
+            if aside(path[-1], p) or apart(b, p):hung.add(b)
             else:above[b] = path[:0:-1]
     chains = {}
     for leaf in sorted(set(body_of)-{parent[(above[b] or [b])[0]] for b in body_of if above[b] is not None}):

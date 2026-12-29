@@ -186,6 +186,13 @@ class PmxImport(unittest.TestCase):
         work = Work(); model = self.read(figure); cloth.write(work, model, skeleton.Fit(*base_rig(), model))
         self.assertEqual([(t['name'], [b['bone'].split('_', 2)[2] for b in t['bones']]) for t in work.files[cloth.FILE]['teams']], [('VRM_Bust_1', ['左胸', '左胸先', '左胸先_tip']), ('VRM_Belt_1', ['紐', '紐_tip'])])
 
+    def test_a_strand_swings_with_the_bone_it_hangs_on_only_where_a_joint_ties_them(self):
+        # The strand goes on from the breast's end; body 0 is the torso's, 1 the breast's.
+        for ties, chains in (((0,), [['左胸', '左胸_tip'], ['髪', '髪_tip']]), ((0, 1), [['左胸', '髪', '髪_tip']])):
+            with self.subTest(ties=ties):
+                figure = Figure(); figure.body('上半身', 0); figure.swing('左胸', (1, 14, -2), '上半身', 0); figure.box('左胸'); figure.swing('髪', (1, 13, -2), '左胸', ties[0]); figure.box('髪'); figure.joints += [(i, 2, 0, .5) for i in ties[1:]]
+                model = self.read(figure); self.assertEqual(sorted([model.bones[b].name for b in s.bones] for s in model.springs), chains); self.assertEqual(model.bones[next(i for i, b in enumerate(model.bones) if b.name == '髪')].parent, next(i for i, b in enumerate(model.bones) if b.name == '左胸'))
+
     def test_a_ball_swings_by_its_middle(self):
         figure = Figure(); figure.body('上半身', 0); figure.swing('左胸', (1, 14, -1), '上半身', 0); figure.box('左胸'); figure.bodies[-1] = (*figure.bodies[-1][:5], (1, 14, -2), *figure.bodies[-1][6:])
         model = self.read(figure); np.testing.assert_allclose(model.bones[model.springs[0].bones[-1]].head, np.array((1, 14, -2))*pmx.AXES*.08, atol=1e-6)
