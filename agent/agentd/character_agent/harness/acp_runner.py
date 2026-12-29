@@ -245,7 +245,7 @@ class AcpRunner(McpRunner):
                        "failure": None if success or subtype == "cancelled" else classify_failure(subtype),
                        "error": None if success else subtype})
         except asyncio.CancelledError:
-            self.emit({"type": "result", "run_id": run["id"], "success": False, "subtype": "cancelled"})
+            self.emit({"type": "error", "run_id": run["id"], "code": "cancelled"})
         except Exception as error:
             code = str(error) if isinstance(error, RunnerFailure) else type(error).__name__
             if code == AcpAgent.REJECTED:  # the agent answered, so its session goes on

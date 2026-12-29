@@ -3,6 +3,8 @@ import asyncio
 import json
 import os
 from pathlib import Path
+import select
+import signal
 import sys
 import tempfile
 import threading
@@ -12,6 +14,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from support import HANG, PICTURE, assert_private, link_dir, until
+from character_agent.harness.acp_runner import AcpAgent
 from character_agent.harness.cli_transports import CodexConfig
 from character_agent.harness.codex_client import AppServer
 from character_agent.harness.pi_transport import PiProcess
@@ -97,6 +100,22 @@ class FakeSession(ManagedRunnerSession):
 
 
 class StdioTests(unittest.IsolatedAsyncioTestCase):
+    async def test_a_prompt_fails_when_the_agent_exits_and_a_helper_holds_stdout(self):
+        agent = """
+import os, subprocess, sys
+sys.stdin.readline()
+subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(30)"])
+os._exit(7)
+"""
+        client = AcpAgent([sys.executable, "-I", "-c", agent], {}, ".", None, None)
+        await client.start()
+        self.addAsyncCleanup(client.disconnect, 0, 0)
+        prompt = asyncio.create_task(client.request("session/prompt", {}, timeout=None))
+        self.assertTrue(await client.exited(3))
+        self.assertEqual(client.proc.returncode, 7)
+        with self.assertRaisesRegex(RunnerFailure, client.EXITED):
+            await asyncio.wait_for(prompt, 1)
+
     async def test_the_request_timeout_includes_a_stalled_write_and_the_queue_behind_it(self):
         client = AppServer([], {}, ".", None)
         client.proc = SimpleNamespace(stdin=SimpleNamespace(write=Mock(), drain=asyncio.Event().wait))
@@ -240,6 +259,27 @@ class ManagedTransportTests(unittest.TestCase):
         rest = list(events)
         self.assertEqual([e["text"] for e in (first, *rest[:-1])], [str(i) for i in range(600)])
         self.assertTrue(rest[-1]["success"] and session.running)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX process groups")
+    def test_close_ends_a_tool_that_ignores_sigterm_after_the_runner_exits(self):
+        runner = """
+import os, signal, sys, time
+if os.fork():
+    sys.stdin.readline()
+else:
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    print("ready", flush=True)
+    time.sleep(30)
+"""
+        link = PiProcess([sys.executable, "-I", "-c", runner], {}, self.root)
+        with os.fdopen(os.dup(link.proc.stdout.fileno()), "rb") as pipe:
+            try:
+                self.assertEqual(pipe.readline(), b"ready\n")
+                link.close()
+                self.assertTrue(select.select([pipe], [], [], 1)[0], "the tool still holds stdout after close")
+            finally:
+                if not select.select([pipe], [], [], 0)[0]:
+                    os.killpg(link.proc.pid, signal.SIGKILL)
 
     def test_a_reply_closed_early_leaves_no_reader(self):
         events = self.session().stream("burst", system_prompt="persona")

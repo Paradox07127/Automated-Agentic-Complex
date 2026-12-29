@@ -633,7 +633,7 @@ class ClaudeRunner(McpRunner):
                            " ".join(filter(None, (terminal, stop, subtype))), errors, status),
                        "error": None if success else outcome})
         except asyncio.CancelledError:
-            self.emit({"type": "result", "run_id": run["id"], "success": False, "subtype": "cancelled"})
+            self.emit({"type": "error", "run_id": run["id"], "code": "cancelled"})
         except Exception as error:
             code = str(error) if isinstance(error, RunnerFailure) else type(error).__name__
             self.emit({"type": "error", "run_id": run["id"], "code": code, "failure": classify_failure(code),

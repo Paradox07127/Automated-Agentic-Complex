@@ -39,6 +39,13 @@ class RpcError(RunnerFailure):
         self.error, self.detail = error, error.get("message") or ""
 
 
+class ChildProtocol(asyncio.subprocess.SubprocessStreamProtocol):
+    def process_exited(self):
+        # Let queued reads deliver the last frames, then stop waiting for stdout inherited by a helper.
+        asyncio.get_running_loop().call_soon(self._transport.get_pipe_transport(1).close)
+        super().process_exited()
+
+
 class StdioChild:
     UNAVAILABLE = EXITED = INVALID = TOO_LARGE = TIMEOUT = None
 
@@ -59,7 +66,7 @@ class StdioChild:
 
     async def start(self):
         pipe, loop = asyncio.subprocess.PIPE, asyncio.get_running_loop()
-        protocol = asyncio.subprocess.SubprocessStreamProtocol(limit=self.line_limit, loop=loop)
+        protocol = ChildProtocol(limit=self.line_limit, loop=loop)
         try:
             # create_subprocess_exec would quote again the finished line cli_command gives for a .cmd program on Windows.
             transport = await loop._make_subprocess_transport(protocol, cli_command(self.argv), False, pipe, pipe,

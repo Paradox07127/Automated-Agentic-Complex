@@ -4,16 +4,17 @@ import json
 import os
 from pathlib import Path
 import tempfile
-from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-from runner_fixture import TOOLS, Link
+from runner_fixture import TOOLS, Link, fake_claude
 import support
 from support import PICTURE
 from character_agent.harness import claude_runner
 from character_agent.harness.claude_runner import TOOL_PREFIX, ClaudeCli, ClaudeRunner, cli_argv
+from character_agent.harness.cli_transports import ClaudeConfig, ManagedClaudeCodeSession
 from character_agent.harness.stdio import RunnerFailure
+from character_agent.harness.transport import join_reapers
 
 
 class ClaudeRunnerTest(unittest.TestCase):
@@ -448,56 +449,25 @@ class OwnTurnsTest(unittest.TestCase):
         self.assertEqual([e for e in seen if e["type"] == "item"], [])
 
 
-class UnansweredInterruptTest(unittest.IsolatedAsyncioTestCase):
-    async def test_a_turn_the_cli_goes_on_with_after_a_cancel_stays_out_of_the_next_run(self):
+class UnansweredInterruptTest(unittest.TestCase):
+    def test_a_stop_the_cli_never_answers_ends_its_process(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cli, _ = fake_claude(folder, "shell")
+            session = ManagedClaudeCodeSession(ClaudeConfig(folder, "", cli_path=cli, workspace_dir=folder, native_tools=True))
+            try:
+                events = session.stream("Start", system_prompt="", timeout=7)
+                self.assertEqual(next(events)["type"], "ready")
+                self.assertEqual(next(events)["type"], "item")
+                client = session._link.client
+                with mock.patch.object(client, "control", side_effect=RunnerFailure(client.TIMEOUT)):
+                    session.interrupt()
+                    self.assertEqual(list(events)[-1]["subtype"], "cancelled")
+                join_reapers()
+                self.assertIsNotNone(client.proc.returncode, "the CLI still runs after Stop")
+            finally:
+                session.close()
+                join_reapers()
 
-        async def write(_):
-            pass
-
-        async def control(request, timeout=30):
-            raise RunnerFailure("claude_control_timeout")
-        runner = ClaudeRunner({}, {})
-        runner.client = SimpleNamespace(write=write, control=control, closed=None)
-        runner.allowed_names = {"fixture_read"}
-        frames = []
-        runner.emit = frames.append
-
-        async def start(run_id):
-            runner.active = {"id": run_id, "cancelled": False}
-            runner.run_task = asyncio.create_task(runner.run({"prompt": "Hi", "folders": []}))
-            await asyncio.sleep(0)
-            return runner.run_task
-
-        def say(message_id, text):
-            for event in ({"type": "message_start", "message": {"id": message_id}},
-                          {"type": "content_block_delta", "delta": {"type": "text_delta", "text": text}},
-                          {"type": "message_stop"}):
-                runner.cli_message({"type": "stream_event", "event": event, "parent_tool_use_id": None})
-
-        def result(text):
-            runner.cli_message({"type": "result", "subtype": "success", "is_error": False, "result": text})
-
-        def init():
-            runner.cli_message({"type": "system", "subtype": "init", "tools": [TOOL_PREFIX + "fixture_read"]})
-        first = await start("run-1")
-        init()
-        say("msg_1", "Old ")
-        await runner.interrupt("run-1")
-        await asyncio.wait({first}, timeout=2)
-        second = await start("run-2")
-        say("msg_2", "answer")
-        tool = await asyncio.wait_for(runner.mcp_call("fixture_read", {"path": "notes.txt"}), 2)
-        result("Old answer")
-        init()
-        say("msg_3", "New answer")
-        result("New answer")
-        await asyncio.wait({second}, timeout=2)
-        self.assertEqual([f["text"] for f in frames if f["type"] == "text_delta" and f["run_id"] == "run-2"],
-                         ["New answer"])
-        self.assertEqual([(f["run_id"], f["subtype"], f.get("text")) for f in frames if f["type"] == "result"],
-                         [("run-1", "cancelled", None), ("run-2", "success", "New answer")])
-        self.assertEqual(tool, {"isError": True, "content": [{"type": "text", "text": "run_cancelled"}]})
-        self.assertFalse([f for f in frames if f["type"] == "tool_request"])
 
 class RestrictedToolInventoryTest(unittest.IsolatedAsyncioTestCase):
     # (what the init lists beside the given tool, the error code or None)

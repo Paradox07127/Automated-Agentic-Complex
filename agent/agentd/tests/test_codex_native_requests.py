@@ -342,7 +342,7 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((frame['beside'], reply['result']), (True, {'decision': 'accept'}))
 
     async def test_a_job_waits_for_its_helpers_and_keeps_the_main_answer(self):
-        task = await self.start_with_helper(awaits_agents=True)
+        task = await self.start_with_helper(approval_mode='auto', awaits_agents=True)
         self.client.dispatch({'method': 'turn/started', 'params': {'threadId': 'second', 'turn': {'id': 'other'}}})
         for method, params in (
                 ('item/started', {'item': {'type': 'commandExecution', 'id': 'server', 'command': 'serve'}}),
@@ -355,7 +355,15 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
         self.client.dispatch({'method': 'turn/completed', 'params': {'threadId': 'second', 'turn': {'id': 'other', 'status': 'completed'}}})
         await asyncio.sleep(0)
         self.assertEqual(self.events[-1]['waiting_for_agents'], ['helper'])
+        for turn, command in (('old', 'stale'), ('sub', 'make report')):
+            method, review = self.reviewed('denied', {'type': 'command', 'command': command})
+            self.client.dispatch({'method': method, 'params': {**review, 'threadId': 'helper', 'turnId': turn}})
         self.client.dispatch({'method': 'turn/completed', 'params': {'threadId': 'helper', 'turn': {'id': 'sub', 'status': 'completed'}}})
+        await asyncio.sleep(0)
+        card = self.events[-1]
+        self.assertEqual(card['type'], 'permission_request')
+        self.assertEqual((card['title'], card['refused']), ('make report', True))
+        self.runner.permissions[card['request_id']][1].set_result(('reject_once', None))
         await asyncio.wait_for(task, 5)
         self.assertEqual((self.events[-1]['subtype'], self.events[-1]['text']), ('success', 'Written'))
 

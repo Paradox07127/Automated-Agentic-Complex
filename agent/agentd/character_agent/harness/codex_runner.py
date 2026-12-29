@@ -450,13 +450,21 @@ class CodexRunner(Runner):
             for task, asker in self.helper_cards.items():
                 if asker == thread:
                     task.cancel()
-        elif method == "item/completed" and helper and helper[0] is run and helper[1] and helper[1] == params.get("turnId"):
-            self.file_change(run, params["item"])
+        elif helper and helper[0] is run and helper[1] and helper[1] == params.get("turnId"):
+            if method == "item/completed":
+                self.file_change(run, params["item"])
+            elif self.config.get("awaits_agents"):
+                self.collect_refusal(run, method, params)
             return
         else:
             return
         if run and run.get("waiting"):
             self.client.events.put_nowait((method, params))
+
+    def collect_refusal(self, run, method, params):
+        if (action := refused(method, params)) and self.config.get("native_tools"):
+            kind, text, files = action
+            run["turned_down"][text] = {"title": text[:500], "kind": kind, "locations": files or None, "raw_input": {"command": text}}
 
     def file_change(self, run, item):
         if item.get("type") == "fileChange" and item["status"] == "completed":
@@ -550,6 +558,7 @@ class CodexRunner(Runner):
         final_text, usage, context_tokens = "", {}, None
         previous_usage = self.token_usage
         items, streamed_items, turned_down = {}, set(), {}
+        run["turned_down"] = turned_down
         unread, steering = {}, {}  # steer id -> submitted message, and its task while the request is pending
         prompt, replayed = message["prompt"], []
         try:
@@ -559,7 +568,8 @@ class CodexRunner(Runner):
             if injected:
                 await self.client.request('thread/inject_items', {'threadId': self.thread_id, 'items': injected})
             if run["cancelled"]:
-                raise asyncio.CancelledError
+                self.emit({"type": "result", "run_id": run["id"], "success": False, "subtype": "cancelled"})
+                return
             run.update(folders=message["folders"], unread=unread, steering=steering)
             await self.start_turn(run, prompt, message.get("images", ()))
             while True:
@@ -579,9 +589,7 @@ class CodexRunner(Runner):
                     continue
                 if method.startswith("item/"):
                     self.network(run, True)
-                if (action := refused(method, params)) and self.config.get("native_tools"):
-                    kind, text, files = action
-                    turned_down[text] = {"title": text[:500], "kind": kind, "locations": files or None, "raw_input": {"command": text}}
+                self.collect_refusal(run, method, params)
                 if method == "turn/plan/updated":
                     if not run["cancelled"]:
                         self.emit({"type": "plan", "run_id": run["id"], "title": params.get("explanation"),
@@ -703,7 +711,7 @@ class CodexRunner(Runner):
                                "error": None if success else turn.get("status", "failed")})
                     break
         except asyncio.CancelledError:
-            self.emit({"type": "result", "run_id": run["id"], "success": False, "subtype": "cancelled"})
+            self.emit({"type": "error", "run_id": run["id"], "code": "cancelled"})
         except Exception as error:
             code = str(error) if isinstance(error, RunnerFailure) else type(error).__name__
             exited = None

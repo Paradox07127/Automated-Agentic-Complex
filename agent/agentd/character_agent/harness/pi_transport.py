@@ -146,7 +146,8 @@ class PiProcess:
                 pass
             try:
                 self.proc.wait(timeout=2)
-                return
+                if force:
+                    return
             except subprocess.TimeoutExpired:
                 pass
         logging.getLogger(__name__).warning("Runner %s outlived SIGKILL", self.proc.pid)

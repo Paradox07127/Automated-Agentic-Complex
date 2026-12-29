@@ -522,9 +522,12 @@ class ManagedRunnerSession:
             while time.monotonic() < deadline:
                 if cancelled_now(cancelled):
                     raise HarnessError("cancelled")
+                gone = not link.running  # read first: its last words may still be on their way
                 try:
                     event = self._events.get(timeout=0.1)
                 except queue.Empty:
+                    if gone:
+                        raise HarnessError(self.UNAVAILABLE)
                     continue
                 if event["type"] == "ready":
                     with self._state_lock:
@@ -616,16 +619,17 @@ class ManagedRunnerSession:
                         interrupted_at = time.monotonic()
                         self.interrupt()
                     elif time.monotonic() - interrupted_at > STOP_WAIT:
-                        self.close()
-                        yield stopped
-                        return
+                        break
                 if deadline is not None and time.monotonic() > deadline:
                     self.interrupt()
                     self.close()
                     raise HarnessError("run_timeout")
+                gone = not link.running  # read first: its last words may still be on their way
                 try:
                     event = self._events.get(timeout=0.05)
                 except queue.Empty:
+                    if gone:
+                        raise HarnessError("runner_disconnected")
                     continue
                 if event.get("run_id") not in (None, run_id):
                     continue
@@ -633,6 +637,8 @@ class ManagedRunnerSession:
                 if kind == "eof":
                     raise HarnessError("runner_disconnected")
                 if kind == "error":
+                    if event.get("code") == "cancelled":
+                        break
                     raise HarnessError(event.get("code", "sdk_error"), event.get("message"), event.get("failure"))
                 if kind == "result":
                     self.session_id = event.get("session_id", self.session_id)
@@ -643,6 +649,10 @@ class ManagedRunnerSession:
                     return
                 if not active["cancelled"]:
                     yield event
+            # Only the engine's own result confirms a stop. Otherwise end it before reporting cancellation.
+            self.close()
+            join_reapers(self._folder)
+            yield stopped
         finally:
             with self._state_lock:
                 if self._active and self._active["id"] == run_id:
