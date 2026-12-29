@@ -41,7 +41,7 @@ WORDLESS = {"fact_uses", "fact_sightings", "fact_marks", "character_state", "cha
             "personal_job_events", "personal_job_leases", "personal_job_runs", "personal_delivery_events", "agent_memory_processed",
             "memory_tombstones", "conversation_turns", "session_management", "task_events",
             "idempotency_receipts"}  # its entries go with their row of timed
-OTHER_FILES = {"trace_events", "observation_frames", "observation_analyses", "commitments", "schedules", "schedule_runs"}
+OTHER_FILES = {"trace_events", "observation_frames", "observation_analyses", "commitments", "schedules", "schedule_runs", "task_cards"}
 
 
 def damage(path, page=3):

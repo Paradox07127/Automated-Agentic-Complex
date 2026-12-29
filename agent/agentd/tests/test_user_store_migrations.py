@@ -88,6 +88,13 @@ V3_TIMED = (
     " started_at REAL, job_id TEXT, state TEXT NOT NULL CHECK (state IN ('started','skipped','missed','failed')), error TEXT)",
     V1_COMMITMENTS.replace(" series_at REAL)", " series_at REAL, handled_at REAL)"))
 MARKER = "MOVED-WORDS-" + "7d1c02" * 6
+# Version 5 had it.
+V5_TASK_CARDS = ("CREATE TABLE task_cards (id TEXT PRIMARY KEY, character_id TEXT NOT NULL, project TEXT, title TEXT NOT NULL,"
+                 " goal TEXT NOT NULL, goal_authority TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('active','done','parked','uncertain')),"
+                 " status_authority TEXT NOT NULL, progress TEXT NOT NULL, next_step TEXT, blockers TEXT NOT NULL DEFAULT '[]',"
+                 " first_at REAL NOT NULL, last_at REAL NOT NULL, revision INTEGER NOT NULL DEFAULT 1, edited INTEGER NOT NULL DEFAULT 0,"
+                 " requires TEXT NOT NULL, run_id TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL)",
+                 "CREATE INDEX task_cards_status ON task_cards(character_id, status, last_at)")
 STATE_CURVES = ("character_state", "character_state_log")
 NOON = 1793800800.0  # the start of a ten-minute segment
 
@@ -175,6 +182,14 @@ def entries(db):
             for item in Timed(db, clock=lambda: local(5, 12)).list()}
 
 
+def old_cards(db):
+    for statement in V5_TASK_CARDS:
+        db.execute(statement)
+    db.execute("INSERT INTO task_cards (id, character_id, title, goal, goal_authority, status, status_authority, progress, first_at,"
+               " last_at, requires, created_at, updated_at) VALUES ('t', 'aster', ?, '', 'inferred', 'active', 'inferred', '', 0, 0, '[]', 0, 0)",
+               (MARKER,))
+
+
 def version_2(state, moved=2000):
     """The files version 2 left in state: a row in every user table, moved run records, two ten-minute summaries, and
     runs with their second record. Returns the user rows."""
@@ -184,6 +199,7 @@ def version_2(state, moved=2000):
     with closing(sqlite3.connect(path)) as db:
         db.execute("DROP TABLE timed")
         old_entries(db)
+        old_cards(db)
         for table in ("screen_summaries", "screen_summaries_fts"):
             db.execute(f"DROP TABLE {table}")
         for table in ("day_summaries", *STATE_CURVES):
@@ -478,6 +494,25 @@ class UserStoreMigrationsTest(unittest.TestCase):
                 lists.remove(field, value)
             self.assertIsNotNone(log.day("2026-11-04"))
 
+    def test_the_task_cards_go_with_their_words_and_every_other_row_stays(self):
+        open_store(self.path).close()
+        kept = support.fill_tables(self.path) - {*STATE_CURVES}
+        with closing(sqlite3.connect(self.path)) as db, db:
+            old_cards(db)
+            db.execute("PRAGMA user_version = 5")
+        before = rows(self.path)
+        copy = paths.daily_copy(self.path.parent)
+        copy.write_bytes(self.path.read_bytes())
+        with closing(open_store(self.path)):
+            self.assertFalse(copy.exists())
+            for suffix in ("", "-wal"):
+                self.assertNotIn(MARKER.encode(), Path(f"{self.path}{suffix}").read_bytes(), suffix)
+        after = rows(self.path)
+        self.assertEqual({name: after[name] for name in kept}, {name: before[name] for name in kept})
+        self.assertEqual(set(before) - set(after), {"task_cards"})
+        with closing(open_store(self.path)):  # nor does the next start make it again
+            self.assertNotIn("task_cards", rows(self.path))
+
     def test_the_sources_of_a_session_become_the_digest_that_keeps_it_from_being_summarised_again(self):
         sources = [f"rec-{n}" for n in range(3)]
         with closing(open_store(self.path)) as db:
@@ -519,7 +554,6 @@ class UserStoreMigrationsTest(unittest.TestCase):
         tasks = {"target": "claude", "state": "succeeded"}
         for n, (act, table, values) in enumerate((
                 (follow, "session_summaries", {"requires": '["typed_text"'}),
-                (follow, "task_cards", {"status": "active", "requires": '["typed_text"'}),
                 (follow, "day_summaries", {**week, "requires": typed}),
                 (start_storage.make_coding_tasks_jobs, "tasks", {**tasks, "result_json": "{bad"}),
                 (start_storage.make_coding_tasks_jobs, "tasks", {**tasks, "requested_by": "{bad"}),

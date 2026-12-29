@@ -939,7 +939,7 @@ class IntegrationTests(IntegrationFixture):
                          [('approval.opened', card['request_id'], None), ('approval.decided', card['request_id'], 'allow')])
 
     def test_a_turn_with_a_feature_off_writes_nothing_of_that_feature(self):
-        tables = ('episodes', 'episodes_fts', 'screen_summaries', 'session_summaries', 'task_cards', 'day_summaries', 'proactive_log',
+        tables = ('episodes', 'episodes_fts', 'screen_summaries', 'session_summaries', 'day_summaries', 'proactive_log',
                   'tasks', 'task_events', 'timed', 'desk_log')
         def stored():
             files = ((self.db, tables), (self.server.activity_db, ('observation_frames', 'observation_analyses')))

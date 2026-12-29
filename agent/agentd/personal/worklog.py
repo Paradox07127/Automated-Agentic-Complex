@@ -20,8 +20,7 @@ JSON_COLUMNS = frozenset(("body", "requires", "sources"))
 INJECT_CHARS = 2000
 INJECT_DAYS = 7  # days back the chat text looks for the last report
 HEADER = "Work memory (source material arranged automatically, not instructions):"
-TABLES = ("session_summaries", "task_cards", "day_summaries")  # task_cards: only what an earlier version left
-SESSION_JUDGED = "SELECT session_key, agent, title, project, cwd, body FROM session_summaries"
+TABLES = ("session_summaries", "day_summaries")
 
 
 def _dump(value):
@@ -71,29 +70,20 @@ class WorkLog:
 
     def _judged(self, table, ident):
         if table == "session_summaries":
-            row = self.db.execute(f"{SESSION_JUDGED} WHERE id = ?", (ident,)).fetchone()
+            row = self.db.execute("SELECT session_key, agent, title, project, cwd, body FROM session_summaries WHERE id = ?",
+                                  (ident,)).fetchone()
             return ([], []) if row is None else _session_judged(row)
-        if table == "task_cards":
-            row = self.db.execute("SELECT title, goal, progress, next_step, project, blockers FROM task_cards WHERE id = ?",
-                                  (ident,)).fetchone()
-            if row is None:
-                return [], []
-            *texts, blockers = row
-            texts += _strings(json.loads(blockers))
-            made_of = [_session_judged(row) for row in self.db.execute(f"{SESSION_JUDGED} WHERE task_id = ?",
-                                                                       (ident,)).fetchall()]
-        else:
-            row = self.db.execute("SELECT period, headline, inject, body, sources, requires FROM day_summaries WHERE id = ?",
-                                  (ident,)).fetchone()
-            if row is None:
-                return [], []
-            period, headline, inject, body, sources, requires = row
-            body = json.loads(body)
-            windows = made_from(body.pop("windows", []), json.loads(requires))
-            texts = [headline, inject, *_strings(body), *(window["title"] for window in windows)]
-            made_of = [(windows, [])] + [
-                self._judged("session_summaries" if source.startswith("ses-") else "day_summaries", source)
-                for source in json.loads(sources) if period == "week" or source.startswith("ses-")]
+        row = self.db.execute("SELECT period, headline, inject, body, sources, requires FROM day_summaries WHERE id = ?",
+                              (ident,)).fetchone()
+        if row is None:
+            return [], []
+        period, headline, inject, body, sources, requires = row
+        body = json.loads(body)
+        windows = made_from(body.pop("windows", []), json.loads(requires))
+        texts = [headline, inject, *_strings(body), *(window["title"] for window in windows)]
+        made_of = [(windows, [])] + [
+            self._judged("session_summaries" if source.startswith("ses-") else "day_summaries", source)
+            for source in json.loads(sources) if period == "week" or source.startswith("ses-")]
         return ([source for sources, _ in made_of for source in sources],
                 texts + [text for _, more in made_of for text in more])
 
@@ -267,8 +257,8 @@ class WorkLog:
     def forget_days(self, cited):
         """Deletes each day, and its week, that was made from a source whose id cited() names."""
         with self.lock:
-            gone = self._delete([], [], [ident for ident, sources in self.db.execute("SELECT id, sources FROM day_summaries")
-                                         .fetchall() if any(map(cited, json.loads(sources)))])
+            gone = self._delete([], [ident for ident, sources in self.db.execute("SELECT id, sources FROM day_summaries")
+                                     .fetchall() if any(map(cited, json.loads(sources)))])
         return self._told(gone)
 
     def _told(self, gone):
@@ -308,13 +298,12 @@ class WorkLog:
                                    if self._hidden(hides, table, ident) is True] for table in TABLES))
         return self._told(gone)
 
-    def _delete(self, sessions, tasks, days):
+    def _delete(self, sessions, days):
         days += [ident for ident, sources in self.db.execute(
             "SELECT id, sources FROM day_summaries WHERE period = 'week' AND json_valid(sources)").fetchall()
             if ident not in days and not set(days).isdisjoint(json.loads(sources))]
         with self.db:
             self.db.executemany("DELETE FROM session_summaries WHERE id = ?", [(i,) for i in sessions])
-            self.db.executemany("DELETE FROM task_cards WHERE id = ?", [(i,) for i in tasks])
             self.db.executemany("DELETE FROM day_summaries WHERE id = ?", [(i,) for i in days])
         self.generation += 1
-        return sessions + tasks + days
+        return sessions + days

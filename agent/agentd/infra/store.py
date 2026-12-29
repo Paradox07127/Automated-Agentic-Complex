@@ -35,8 +35,6 @@ SCHEMA = (
     'CREATE INDEX IF NOT EXISTS session_summaries_day ON session_summaries(character_id, day, start)',
     'CREATE INDEX IF NOT EXISTS session_summaries_task ON session_summaries(task_id)',
     'CREATE INDEX IF NOT EXISTS session_summaries_key ON session_summaries(session_key, start)',
-    "CREATE TABLE IF NOT EXISTS task_cards (id TEXT PRIMARY KEY, character_id TEXT NOT NULL, project TEXT, title TEXT NOT NULL, goal TEXT NOT NULL, goal_authority TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('active','done','parked','uncertain')), status_authority TEXT NOT NULL, progress TEXT NOT NULL, next_step TEXT, blockers TEXT NOT NULL DEFAULT '[]', first_at REAL NOT NULL, last_at REAL NOT NULL, revision INTEGER NOT NULL DEFAULT 1, edited INTEGER NOT NULL DEFAULT 0, requires TEXT NOT NULL, run_id TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL)",
-    'CREATE INDEX IF NOT EXISTS task_cards_status ON task_cards(character_id, status, last_at)',
     "CREATE TABLE IF NOT EXISTS day_summaries (id TEXT PRIMARY KEY, character_id TEXT NOT NULL, period TEXT NOT NULL CHECK (period IN ('day','week')), date TEXT NOT NULL, timezone TEXT NOT NULL, headline TEXT NOT NULL, body TEXT NOT NULL, inject TEXT NOT NULL, partial INTEGER NOT NULL, sources TEXT NOT NULL, requires TEXT NOT NULL, state TEXT NOT NULL, run_id TEXT, model TEXT, generated_at REAL NOT NULL)",
     'CREATE UNIQUE INDEX IF NOT EXISTS day_summaries_unique ON day_summaries(character_id, period, date)',
     "CREATE TABLE IF NOT EXISTS conversations (id TEXT PRIMARY KEY, title TEXT NOT NULL, pinned INTEGER NOT NULL DEFAULT 0,"
@@ -194,7 +192,7 @@ def _said(row):
 # What takes words of the user's out of agentd.sqlite: (event, table, when). A REPLACE runs no DELETE trigger.
 FORGETS = (
     *(("DELETE", table, "1") for table in (
-        "history_turns", "facts", "timed", "episodes", "screen_summaries", "session_summaries", "task_cards",
+        "history_turns", "facts", "timed", "episodes", "screen_summaries", "session_summaries",
         "day_summaries", "proactive_log", "personal_jobs", "personal_deliveries", "personal_goals", "tasks", "own_sessions",
         "own_session_lines")),
     ("DELETE", "conversations", "old.title != '新对话'"),
@@ -349,7 +347,7 @@ def truncate_owed():
 
 PRIVATE_PRAGMAS = ("journal_mode=WAL", "busy_timeout=5000", "journal_size_limit=4194304", "secure_delete=ON")
 
-USER_VERSION = 5
+USER_VERSION = 6
 MIGRATIONS = {2: ("ALTER TABLE commitments ADD COLUMN handled_at REAL",
                   *(f"ALTER TABLE model_usage DROP COLUMN {name}" for name in ("incomplete", "failed", "cancelled", "local")))}
 
@@ -436,12 +434,16 @@ def open_store(path, split=None, merge=None):
                 merge(db)
             if 0 < version < 5:
                 _digest_sources(db)
+            if 0 < version < 6:
+                db.execute("DROP TABLE IF EXISTS task_cards")
             db.execute(f"PRAGMA user_version = {USER_VERSION}")
-        if 0 < version < 5:
-            db.execute("PRAGMA incremental_vacuum").fetchall()  # gives the lists' pages back to the disk
-        if left or 0 < version < 5:
+        if 0 < version < 6:
+            db.execute("PRAGMA incremental_vacuum").fetchall()  # gives the dropped pages back to the disk
+        if left or 0 < version < 6:
             db.truncate_wal()
         db.watch(Path(path))
+        if 0 < version < 6:
+            db.forget_copies(deleted=False)  # they hold the dropped table's words
         return db
     except BaseException:
         db.close()
@@ -589,8 +591,8 @@ USER_DATA = frozenset(("history_turns", "own_sessions", "trace_events", "facts",
                        "agent_memory_processed", "memory_tombstones", "conversations", "conversation_turns",
                        "conversation_settings", "session_management", "personal_job_runs", "personal_deliveries",
                        "personal_delivery_events", "observation_frames", "observation_analyses",
-                       "session_summaries", "task_cards", "day_summaries", "proactive_log",
-                       "commitments", "schedules", "schedule_runs"))  # the last three: before version 4
+                       "session_summaries", "day_summaries", "proactive_log",
+                       "commitments", "schedules", "schedule_runs", "task_cards"))  # the last four: before this version
 FTS = frozenset(("history_fts", "episodes_fts", "facts_fts", "screen_summaries_fts"))
 # Settings and spent budgets survive reset: deletion must not reset a user's opt-out or evade a cap.
 RETAINED = frozenset(("memory_settings", "capture_budget", "model_usage", "gate_day", "gate_mute", "proactive_settings"))

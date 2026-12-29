@@ -58,12 +58,10 @@ def remember_candidates(memory):
 
 
 def follow_work_records(memory):
-    """Drop duplicate tasks and remove typed_text where it came only from a coding prompt."""
+    """Remove typed_text where it came only from a coding prompt."""
     without = "requires = (SELECT json_group_array(value) FROM json_each(requires) WHERE value != 'typed_text')"
     typed = "requires LIKE '%\"typed_text\"%' AND json_valid(requires)"
     with memory.lock, memory.db as db:
-        db.execute("DELETE FROM task_cards WHERE id LIKE 'task-role-%'")
-        db.execute(f"UPDATE task_cards SET {without} WHERE {typed}")
         corrected = {row[0] for row in db.execute(f"UPDATE session_summaries SET {without} WHERE {typed} RETURNING id")}
         if not corrected:
             return
@@ -129,7 +127,7 @@ def merge_text_consents(memory, activity, path):
     """Once per store: what an earlier version kept under page_text needs window_text now, and so does all it made of the
     ten-minute summaries, which did not say when actions were in them. With the switch off nothing is marked: the start
     deletes what needs it."""
-    for db, table, column, mark in ((memory.db, "session_summaries", "requires", ""), (memory.db, "task_cards", "requires", ""),
+    for db, table, column, mark in ((memory.db, "session_summaries", "requires", ""),
                                     (memory.db, "day_summaries", "requires", ""), (memory.db, "episodes", "threads", ""),
                                     (memory.db, "facts", "evidence", "requires:"), (activity, "observation_frames", "requires", "")):
         with db.lock, db:
