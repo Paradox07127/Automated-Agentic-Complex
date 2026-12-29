@@ -58,7 +58,7 @@ All in [Settings › Operator](app:settings/behavior/beh.mouse). They apply to e
 | [Hair and Clothing Physics](app:settings/behavior/beh.physics) | Hair and clothes swing with her movements | On |
 | [Enhanced Physics for Dances and Motion Capture](app:settings/behavior/beh.importedPhysics) | When she plays an imported dance, a generated motion or a video motion capture, her clothes and hair are less likely to pass through her body. Her own built-in motions are not affected | On |
 | [Clothing Lightness](app:settings/behavior/beh.clothLightness) | How easily her clothes lift in the motions above | 0% |
-| [Swing of a Model’s Own Physics](app:settings/behavior/beh.mmdSwing) | How far hair, clothes and body sway on an Operator [imported](../character/import-pack.md) with **Use the Model’s Own Physics**. The two rows above do not affect her. 0% is still, 100% is as the model's author made it | 100% |
+| [Swing of a Model’s Own Physics](app:settings/behavior/beh.mmdSwing) | How far hair, clothes and body sway on an Operator [imported](../character/import-pack.md) with **Use the Model’s Own Physics**. The two rows above have no effect while the model's own physics is moving. 0% is still, 100% is as the model's author made it | 100% |
 
 **Enhanced Physics** and **Swing of a Model’s Own Physics** need **Hair and Clothing Physics** turned on first, and **Clothing Lightness** needs **Enhanced Physics**. When you change **Expressions Synced with Voice** or **Hair and Clothing Physics**, the Operator loads again once. It is normal for her to disappear for a few seconds.
 

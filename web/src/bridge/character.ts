@@ -151,7 +151,7 @@ export interface ModelBase {
   lacks: string[];
   /** She has a voice of her own, which a new character can take. */
   voice: boolean;
-  /** She has materials for clothes painted with the model's textures. */
+  /** She has materials for parts painted with the model's textures. */
   materials: boolean;
 }
 
@@ -221,7 +221,7 @@ export type CharacterOps = ImportStateOps & {
   /** Installs the packages `items` of an inspection, in turn, an installed one replaced only where `replace`; the import events
    *  title each `第 i/N 个：名字`. */
   import(request: { step: 'start'; task: string; items: { index: number; replace: boolean }[] }): Promise<PackageInstallResult>;
-  /** Makes a character of the model `index`, with what of `base` is in `copy`, or with `look` a look that `base` wears; with `materials` its clothes take hers, with `physics` it swings by its file's own rigid bodies; outside the switch.
+  /** Makes a character of the model `index`, with what of `base` is in `copy`, or with `look` a look that `base` wears; with `materials` it takes hers, with `physics` its file's own rigid bodies swing it; outside the switch.
    *  A rebuild keeps its name and what it is, but for `physics`. */
   import(request: { step: 'start'; task: string; index: number; as: 'model'; name: string; base: string; look?: boolean; copy?: ('persona' | 'voice')[]; materials?: boolean; physics?: boolean }): Promise<ModelImportResult>;
   /** Asks for the music of the motion `index` and answers its name. */

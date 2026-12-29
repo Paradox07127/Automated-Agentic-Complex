@@ -58,7 +58,7 @@ related: move, touch, sleep, window-play, focus
 | [头发与衣物物理模拟](app:settings/behavior/beh.physics) | 头发和衣服跟着动作飘 | 开 |
 | [舞蹈与动作复刻的增强物理](app:settings/behavior/beh.importedPhysics) | 播放导入的舞蹈、生成的动作和视频动捕时，衣服和头发不容易穿进身体。不影响她自带的动作 | 开 |
 | [衣物轻盈度](app:settings/behavior/beh.clothLightness) | 上面那些动作里，衣服多容易飘起来 | 0% |
-| [自带物理的晃动幅度](app:settings/behavior/beh.mmdSwing) | [导入模型](../character/import-pack.md)时选了「使用模型自带的物理」的角色，头发、衣服和身体晃多大。她们不用上面两行。0% 不晃，100% 和模型作者做的一样 | 100% |
+| [自带物理的晃动幅度](app:settings/behavior/beh.mmdSwing) | [导入模型](../character/import-pack.md)时选了「使用模型自带的物理」的角色，头发、衣服和身体晃多大。自带的物理在动的时候，上面两行不起作用。0% 不晃，100% 和模型作者做的一样 | 100% |
 
 「增强物理」和「自带物理的晃动幅度」要先打开「头发与衣物物理模拟」，「衣物轻盈度」要先打开「增强物理」。改「语音同步表情」或「头发与衣物物理模拟」，角色会重新载入一次，消失几秒是正常的。
 

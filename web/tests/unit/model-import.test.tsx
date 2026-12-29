@@ -103,7 +103,7 @@ it('asks whether a model is a new character or a look, then whose; a new one sta
 it('takes the clothes\' materials from her only when ticked, for a new character and a look, and only from one that has them', async () => {
   const { calls } = await open(held());
   const start = { step: 'start', task: 't1', index: 0, as: 'model', name: '方块' };
-  const mine = (name: string) => screen.getByRole('switch', { name: `使用${name}的衣服材质` });
+  const mine = (name: string) => screen.getByRole('switch', { name: `使用${name}的原版材质` });
   const choose = async (field: string, name: string) => {
     await press(screen.getByRole('button', { name: field }));
     await press(screen.getByRole('option', { name }));
@@ -129,7 +129,7 @@ it('starts a PMX that has physics of its own with them unless the user turns the
 
 it('drops the choice of her materials with a change to one that has none', async () => {
   const { calls } = await open(held({ model: { ...MODEL, base: 'birch' } }));
-  await press(screen.getByRole('switch', { name: '使用佩丽卡的衣服材质' }));
+  await press(screen.getByRole('switch', { name: '使用佩丽卡的原版材质' }));
   await press(screen.getByRole('button', { name: '动作和光照取自' }));
   await press(screen.getByRole('option', { name: '陈千语' }));
   await press(key('导入'));

@@ -131,7 +131,7 @@
   },
   "rowTip": {
     "beh": {
-      "importedPhysics": "Affects only imported dances and motions, generated motions, and video mocap; the Operator’s own motions stay the same. Uses a little more CPU. Models that use their own physics are not affected"
+      "importedPhysics": "Affects only imported dances and motions, generated motions, and video mocap; the Operator’s own motions stay the same. Uses a little more CPU. Models are not affected while their own physics moves them"
     },
     "rnd": {
       "quality": "Render scale is 50% on Light, 85% on Low and Medium and 100% on High and Very High. Presets adjust model and texture detail, anti-aliasing, shadows, bloom, particles and sharpening. FPS, weather and texture filtering stay unchanged.",
@@ -923,8 +923,8 @@
     "asNew": "New Operator",
     "asLook": "Appearance",
     "copy": {
-      "materials": "Use {{name}}’s Clothing Materials",
-      "noMaterials": "This model’s clothing textures do not match {{name}}’s",
+      "materials": "Use {{name}}’s Original Materials",
+      "noMaterials": "This model’s textures do not match {{name}}’s",
       "persona": "Copy {{name}}’s Persona",
       "voice": "Copy {{name}}’s Voice",
       "noVoice": "{{name}} has no voice"

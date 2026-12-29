@@ -23,7 +23,7 @@ export type Held = Pick<Extract<ImportInspection, { ok: true }>, 'task' | 'files
 export type Readable = Exclude<PackageCandidate, { error: string }>;
 
 /** What the user set for one file: `as` the kind it is imported as; for a model its name, whether it is a look
- *  of the character `base` or a new one with her motions and light, what else of hers that one starts with, whether its clothes take her materials, whether it swings by its file's own physics, and whether they said they may use one whose author forbids changes; for a motion its music and, of a file with several, the ticked ones. */
+ *  of the character `base` or a new one with her motions and light, what else of hers that one starts with, whether it takes her materials, whether it swings by its file's own physics, and whether they said they may use one whose author forbids changes; for a motion its music and, of a file with several, the ticked ones. */
 export interface FileChoice { as: HeldKind | null; name: string; look: boolean; base: string; persona: boolean; voice: boolean; materials: boolean; physics: boolean; mine: boolean; bgm: string | null; takes: number[] }
 export interface Choices { replace: Record<number, boolean>; files: Record<number, FileChoice> }
 

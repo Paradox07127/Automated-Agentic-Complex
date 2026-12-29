@@ -704,7 +704,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   }
 
   /** Converts the model while the page may still switch her, then holds her and installs the package made of it. `more`: whether
-   *  `base` wears it as a look, what of hers a new character starts with, whether its clothes take her materials, and whether it swings by its own physics. */
+   *  `base` wears it as a look, what of hers a new character starts with, whether it takes her materials, and whether it swings by its own physics. */
   async function importModel(library: string, conversion: Conversion, name: string, base: string,
     from: { source: string; member: string; more: string[] } | { rebuild: string; more: string[] }): Promise<Json> {
     const signal = AbortSignal.any([conversion.stop.signal, quitting.signal]);

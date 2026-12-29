@@ -23,7 +23,7 @@ export function previewLookChanged(): void {
 }
 
 const renderSettings = (saved: Record<string, unknown> = {}) =>
-  JSON.stringify(Object.keys(saved).filter((k) => k.startsWith('rnd.') || k === 'beh.physics' || k === 'beh.importedPhysics' || k === 'beh.clothLightness').sort().map((k) => [k, saved[k]]));
+  JSON.stringify(Object.keys(saved).filter((k) => k.startsWith('rnd.') || k === 'beh.physics' || k === 'beh.importedPhysics' || k === 'beh.clothLightness' || k === 'beh.mmdSwing').sort().map((k) => [k, saved[k]]));
 
 function clipped(el: Element, r: DOMRect): boolean {
   // innerWidth and innerHeight are whole CSS px; at a fractional scale (175 %) the viewport they stand for is up to 1 px wider or narrower.
