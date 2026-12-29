@@ -252,8 +252,7 @@ class WorkLogService:
             full["kind"], full["session_key"], full["start"], full["end"],
             input_sha256=canonical_json.digest(material),
             requires=full["requires"], sources=full["sources"], agent=full["agent"], project=full["project"],
-            cwd=full["cwd"], yours=full["yours"], agent_events=full["agent_events"], away=full["away"],
-            generation=generation)
+            cwd=full["cwd"], generation=generation)
         # A new row is judged only once stored: its project and folder may be what the lists hide.
         if self.log.session_hidden(*key):
             return "skipped"

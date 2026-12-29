@@ -23,8 +23,7 @@ FULL_RECHECK = 0.1  # seconds between observations while a full cover is pending
 WALK_RECHECK = 0.3  # seconds between observations while a window waits for her walk to end
 FAR_WALK = 2.0  # her widths' walk to the nearest spot clear of a full cover past which she comes in front instead
 GAP = 16  # points; the renderer's give-way kGap
-# share of her behind a window past which she turns back; walking out stays under the shortest walk, 1.37 m
-DEEP = 0.6  # 0.6 x 0.4 m wide + kGap 0.05 m
+DEEP = 0.6  # share of her behind a window past which she turns back, so walking out stays a short walk
 FAR_WINDOW = 300  # points between her middle and a new front window's from which she glances at it
 PARTIAL_ENTER, PARTIAL_LEAVE, PARTIAL_DWELL = 0.15, 0.05, 0.3  # the front app's window over her: share, share, seconds
 SEATED_ENTER, SEATED_LEAVE = 0.6, 0.5  # the same shares while she sits on the ground

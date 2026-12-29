@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from daemon.line import Line, Message, Part  # noqa: E402
 from brain.characters import Repository  # noqa: E402
 from brain.persona import cue  # noqa: E402
-from personal.history import History  # noqa: E402
+from personal.history import COLUMNS, History  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from voice.providers.base import AudioChunk, EngineError  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
@@ -64,7 +64,7 @@ class HistoryServerCase(test_server.FeedServerCase):
         return db
 
     def rows(self):
-        return History(self.store(), character_id="birch").page()[0][::-1]
+        return [dict(zip(COLUMNS, row)) for row in self.store().execute(f"SELECT {', '.join(COLUMNS)} FROM history_turns ORDER BY id")]
 
 
 class RestartTest(HistoryServerCase):

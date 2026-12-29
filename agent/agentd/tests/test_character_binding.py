@@ -114,7 +114,7 @@ class BindingsTest(BindingCase):
                 self.addCleanup(store.close)
                 memory = Memory(store)
                 if known:
-                    memory.add(known, "confirmed_by_user", kind="name", manual=True)
+                    memory.add(known, "confirmed_by_user", kind="name")
                 self.server.bindings, self.server.memory = self.load(), memory
                 self.assertEqual(effective(self.server)["persona"], {"overrides": {}, "source": "package"})
                 move_user_title(self.server)
@@ -242,5 +242,5 @@ class BindingRoutesTest(BindingCase):
         self.assertEqual(title(), ({"text": packaged, "fact_id": None}, packaged))
         self.assertEqual(fetch(self.server, "PUT", path, {"persona": {"overrides": {"user_title": "前辈"}}})[0], 400)
         self.assertEqual(title(), ({"text": packaged, "fact_id": None}, packaged))
-        fact = memory.add("小林", "confirmed_by_user", kind="name", manual=True)
+        fact = memory.add("小林", "confirmed_by_user", kind="name")
         self.assertEqual(title(), ({"text": "小林", "fact_id": fact}, "小林"))

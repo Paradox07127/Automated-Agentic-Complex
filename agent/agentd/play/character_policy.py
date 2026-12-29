@@ -60,10 +60,6 @@ def wants(relic, owned):
     return relic in WANTED and (relic != "R99" or slots_used(owned) >= R99_FROM)
 
 
-def shop_steps(view, rng):
-    return timed(shop_plan(view), rng)
-
-
 def easy_plan(view):
     """One relic a visit: the first she wants, else the first that is not a poor one."""
     side, owned = view["side"], view["side"]["relics"]

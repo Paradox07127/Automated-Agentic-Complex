@@ -13,7 +13,7 @@ function listing() {
   const downloads = new Downloads((listed) => { items = listed; });
   return { downloads, shown: () => items.map((i) => `${i.id} ${i.state}`), items: () => items };
 }
-const job = (id: string, state: WireComponentJob['state'], reason: string | null = null) => ({ [id]: { id, version: '1', op: 'install' as const, state, fraction: 0.4, bytes: 100, reason } });
+const job = (id: string, state: WireComponentJob['state'], reason: string | null = null) => ({ [id]: { id, version: '1', state, fraction: 0.4, bytes: 100, reason } });
 const voice = (id: string, state: string | null, reason: string | null = null) => JSON.stringify({ id, job: state && { state, fraction: 0.5, bytes_total: 200, reason } });
 
 test('a download is listed until it has come, been canceled or failed', (t) => {

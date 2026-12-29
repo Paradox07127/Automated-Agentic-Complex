@@ -128,7 +128,7 @@ class PrivacyRevocationTest(unittest.TestCase):
         for text,source,evidence in (('seen','observed_context',['agent_run:r']),('inferred and seen','inferred_hypothesis',['agent_run:r',windows]),
                                      ('inferred','inferred_hypothesis',['agent_run:r']),('said and seen','asserted_by_user',['agent_run:r',windows])):
             s.memory.add(text,source,evidence=evidence)
-        s.memory.add('added by hand','asserted_by_user',manual=True);db.commit()
+        s.memory.add('added by hand','asserted_by_user');db.commit()
         return lambda:[[row for row,in db.execute(sql)] for sql in ('SELECT text FROM screen_summaries ORDER BY segment','SELECT headline FROM day_summaries ORDER BY date',
             'SELECT title FROM episodes ORDER BY id',"SELECT text FROM facts WHERE state='active' ORDER BY id")]
 

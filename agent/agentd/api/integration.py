@@ -394,7 +394,7 @@ def propose_fact(h, body):
 
     def settled(_request_id, decision):
         if decision == "allow":
-            fact_id = memory.add(text, "confirmed_by_user", kind=body.get("kind", "fact"), manual=True,
+            fact_id = memory.add(text, "confirmed_by_user", kind=body.get("kind", "fact"),
                                  evidence=[f"integration:{body.get('source', 'external')}"], by="integration")
             h.server.feed.publish("memory", {"action": "added", "fact_id": fact_id})
     _ask(h, body, "memory", text, settled)

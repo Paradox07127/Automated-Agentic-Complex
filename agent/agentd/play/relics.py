@@ -85,10 +85,9 @@ class Effects:
         if applied:
             self._log("hp", applied)
 
-    def gain(self, rank, enh=RANDOM, suit=None, temp=False, shuffle=False):
-        """A card of rank into the deck: at its bottom, or at a random place when shuffled in; suit None: a random
-        one."""
-        suit = suit or self.rng.choice(shop.SUITS)
+    def gain(self, rank, enh=RANDOM, temp=False, shuffle=False):
+        """A card of rank into the deck: at its bottom, or at a random place when shuffled in."""
+        suit = self.rng.choice(shop.SUITS)
         if enh == RANDOM:
             enh = self.rng.choice(shop.ENHANCES)
         new = shop.card(rank, suit, enh, temp)

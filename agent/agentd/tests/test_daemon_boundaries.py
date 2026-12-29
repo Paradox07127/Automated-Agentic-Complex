@@ -87,7 +87,7 @@ class DaemonBoundariesTest(unittest.TestCase):
         h = self.handler(scope='history')
         h._memory_delete()
         h.json.assert_called_once_with(200, {'facts_deleted': 0})
-        self.assertEqual(self.server.history.page(model=True)[0], [])
+        self.assertEqual(self.server.history.page()[0], [])
         self.assertEqual([run for run in self.c.store.list() if run['run_id'] != 'done'], [])
         self.assertEqual(jobs.get(job['job_id']), job)
         self.assertIsNotNone(self.c.workspace.get_scope(scope))

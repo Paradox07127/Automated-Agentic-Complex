@@ -1,7 +1,6 @@
 from contextlib import contextmanager
 import datetime
 import hashlib
-import itertools
 import json
 import threading
 import time
@@ -12,7 +11,7 @@ from observation.timeline import made_from
 from personal.episodes import NO_WINDOW, hides_any
 
 SESSION_COLUMNS = ("id", "character_id", "kind", "agent", "session_key", "project", "cwd", "day", "start", "end",
-                   "status", "title", "body", "yours", "agent_events", "away", "requires", "sources_sha256",
+                   "status", "title", "body", "requires", "sources_sha256",
                    "input_sha256", "run_id", "model", "state", "attempts", "created_at", "updated_at")
 SELECT_SESSION = f"SELECT {', '.join(SESSION_COLUMNS)} FROM session_summaries WHERE character_id = ?"
 DAY_COLUMNS = ("id", "character_id", "period", "date", "timezone", "headline", "body", "inject", "partial", "sources",
@@ -106,11 +105,11 @@ class WorkLog:
             return None
         return hides_any(hides, sources, texts, hides_text)
 
-    def _shown(self, table, rows, limit=None):
+    def _shown(self, table, rows):
         if self.blacklist is not None:
             hides, hides_text = judges(self.blacklist)
             rows = (row for row in rows if self._hidden(hides, table, row[0], hides_text) is False)
-        return list(itertools.islice(rows, limit))
+        return list(rows)
 
     def _stale(self, generation):
         return generation is not None and generation != self.generation
@@ -123,15 +122,14 @@ class WorkLog:
             self.generation += 1
 
     def add_segment(self, kind, session_key, start, end, *, input_sha256, requires, sources, agent=None, project=None,
-                    cwd=None, yours=0, agent_events=0, away=False, generation=None):
+                    cwd=None, generation=None):
         """One row per kind, session_key and start; a changed input makes it pending again. None after a deletion or switch."""
         character_id = self.character()
         ident = "ses-" + hashlib.sha256(_dump([character_id, kind, session_key, start]).encode()).hexdigest()[:32]
         now = self.clock()
         row = {"id": ident, "character_id": character_id, "kind": kind, "agent": agent, "session_key": session_key,
                "project": project, "cwd": cwd, "day": datetime.date.fromtimestamp(start).isoformat(), "start": start,
-               "end": end, "status": "unknown", "title": "", "body": "{}", "yours": yours,
-               "agent_events": agent_events, "away": int(away), "requires": _dump(sorted(set(requires))),
+               "end": end, "status": "unknown", "title": "", "body": "{}", "requires": _dump(sorted(set(requires))),
                "sources_sha256": digest(list(sources)), "input_sha256": input_sha256, "state": "pending", "created_at": now,
                "updated_at": now}
         with self.lock:
@@ -140,7 +138,6 @@ class WorkLog:
             self.db.execute(
                 f"INSERT INTO session_summaries ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})"
                 " ON CONFLICT(id) DO UPDATE SET end = excluded.end, project = excluded.project, cwd = excluded.cwd,"
-                " yours = excluded.yours, agent_events = excluded.agent_events, away = excluded.away,"
                 " requires = excluded.requires, sources_sha256 = excluded.sources_sha256,"
                 " state = CASE WHEN input_sha256 = excluded.input_sha256 THEN state ELSE 'pending' END,"
                 " input_sha256 = excluded.input_sha256, updated_at = excluded.updated_at", tuple(row.values()))
@@ -176,10 +173,10 @@ class WorkLog:
             self.db.commit()
         return cursor.rowcount == 1
 
-    def _sessions(self, where, *args, limit=None):
+    def _sessions(self, where, *args):
         with self.lock:
             rows = self._shown("session_summaries", self.db.execute(
-                f"{SELECT_SESSION} AND {where} ORDER BY start, id", (self.character(), *args)).fetchall(), limit)
+                f"{SELECT_SESSION} AND {where} ORDER BY start, id", (self.character(), *args)).fetchall())
         return [_row(SESSION_COLUMNS, row) for row in rows]
 
     def sessions_on(self, day):

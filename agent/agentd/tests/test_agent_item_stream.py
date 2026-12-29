@@ -27,7 +27,7 @@ from test_run_items import item
 
 def history_rows(history):
     """Every history row as stored, oldest first."""
-    return history.page(limit=PAGE_MAX, model=True)[0][::-1]
+    return history.page(limit=PAGE_MAX)[0][::-1]
 
 
 class AgentItemStreamTests(unittest.TestCase):
@@ -161,7 +161,7 @@ class AgentItemStreamTests(unittest.TestCase):
                     self.server._finish_erasures()
                 else:
                     self.assertEqual(fetch(s, 'DELETE', path)[0], 200)
-                self.assertIsNone(self.server.memory.text(fact))
+                self.assertRaises(KeyError, self.server.memory.check, fact)
                 self.assertFalse(self.server.worklog.reports())
                 self.assertEqual(fetch(self.server, 'DELETE', path)[0], 404)
 
@@ -298,7 +298,7 @@ class AgentItemStreamTests(unittest.TestCase):
             yield {'type': 'result', 'success': True, 'text': 'Private itinerary'}
         self.controller.engine.session_factory_override = lambda _: FakeSession(script)
         self.deliver()
-        self.assertIsNone(self.server.memory.text(other))
+        self.assertRaises(KeyError, self.server.memory.check, other)
         self.assertEqual(history_rows(self.server.history)[0]['state'], 'completed')
         self.assertEqual(self.server.memory.lines(fact), ['run'])
         self.server._forget_derived([7])

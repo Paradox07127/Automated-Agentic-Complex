@@ -160,9 +160,6 @@
           "version": {
             "type": "string"
           },
-          "op": {
-            "const": "install"
-          },
           "state": {
             "type": "string"
           },
@@ -185,7 +182,6 @@
         "required": [
           "id",
           "version",
-          "op",
           "state",
           "fraction",
           "bytes",
@@ -278,7 +274,6 @@
         {
           "id": "voice.gsv",
           "version": "1.1.0",
-          "op": "install",
           "state": "done",
           "fraction": 1.0,
           "bytes": 4115,

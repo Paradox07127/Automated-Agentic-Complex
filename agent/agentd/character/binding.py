@@ -39,8 +39,6 @@ def motion_service_available(server):
 
 
 def bound(card, binding, *, service_available=True):
-    if binding is None:
-        return card, False
     overrides = binding["persona"]["overrides"]
     if "name" in overrides:
         card = named(card, overrides["name"])

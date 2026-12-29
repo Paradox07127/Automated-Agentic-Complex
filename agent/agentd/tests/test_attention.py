@@ -83,8 +83,6 @@ class AttentionTest(unittest.TestCase):
                                   [(start, length, json.dumps(data)) for start, length, data in spans])
         edges = [edge for start, length, _ in spans for edge in (start, start + length, start + length / 2)]
         for since in edges + [T0 - 10, at + 10]:
-            self.assertEqual([(e["start"], e["duration"], e["data"]) for e in self.store.events("window", since)],
-                             [span for span in spans if span[0] + span[1] >= since])
             until = since + rng.uniform(0, 40 * 3600)
             self.assertEqual(self.store._range("window", since, until),
                              [(max(s, since), min(s + d, until), data) for s, d, data in spans
@@ -122,13 +120,13 @@ class AttentionTest(unittest.TestCase):
 
     def test_secure_input_drops_the_title(self):
         self.feed(T0, 3, SAFARI, secure_input=True)
-        [event] = self.store.events("window")
-        self.assertNotIn("title", event["data"])
-        self.assertEqual(event["data"]["app"], "Safari")
+        [(_, _, data)] = self.store._range("window", T0, self.now)
+        self.assertNotIn("title", data)
+        self.assertEqual(data["app"], "Safari")
 
     def test_url_host_never_keeps_a_path(self):
         self.feed(T0, 3, {**SAFARI, "url_host": "github.com/me/secret"})
-        self.assertIsNone(self.store.events("window")[0]["data"]["url_host"])
+        self.assertIsNone(self.store._range("window", T0, self.now)[0][2]["url_host"])
 
     def test_beats_from_before_a_clear_are_not_stored(self):
         for delete in (lambda: self.store.clear(T0), self.store.clear):
@@ -136,7 +134,7 @@ class AttentionTest(unittest.TestCase):
                 self.now = T0 + 10
                 delete()
                 self.store.ingest(beat(T0 + 9, SAFARI), absent=False)
-                self.assertEqual(self.store.events("window"), [])
+                self.assertEqual(self.store.db.execute("SELECT * FROM events").fetchall(), [])
 
     def test_input_never_reaches_sqlite(self):
         sensed = {"input": {"keys_10s": 31, "key_idle_s": 0.4, "moves_10s": 7}, "front_audio_out": True}

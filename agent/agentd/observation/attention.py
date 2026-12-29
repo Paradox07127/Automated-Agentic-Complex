@@ -31,7 +31,6 @@ class AttentionStore:
         self.retention = lambda: None  # seconds the rollup is kept (history_retention); None keeps ROLLUP_RETENTION
         self.lock = threading.Lock()
         self.db = open_derived(path, SCHEMA_VERSION)
-        self.db.execute("PRAGMA secure_delete=ON")  # deleted rows are zeroed, so free pages keep no copy of them
         self.db.execute("CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, bucket TEXT NOT NULL,"
                         " start REAL NOT NULL, duration REAL NOT NULL, data TEXT NOT NULL)")
         self.db.execute("CREATE INDEX IF NOT EXISTS events_bucket_start ON events (bucket, start)")
@@ -88,7 +87,6 @@ class AttentionStore:
             self._open_flush_ts = self.clock() if now is None else now
         if commit and self.db.in_transaction:
             self.db.commit()
-        return flushed
 
     def secure_input(self):
         return self._secure
@@ -228,13 +226,13 @@ class AttentionStore:
         self._open[bucket] = [row[0], row[1], row[2], data, False]
         return row[0], row[1], row[2], data
 
-    def _heartbeat(self, bucket, ts, data, pulse=PULSE):
+    def _heartbeat(self, bucket, ts, data):
         last = self._last(bucket)
         if last is not None:
             rowid, start, duration, previous = last
             if ts < start + duration:
                 return
-            if ts <= start + duration + pulse:
+            if ts <= start + duration + PULSE:
                 self._open[bucket] = [rowid, start, ts - start, previous, True]
                 if previous == data:
                     return

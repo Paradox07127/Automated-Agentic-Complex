@@ -36,7 +36,7 @@ let app: { used: ComponentInUse[]; body: WireComponents };
 let sent: unknown[][];
 /** The shell says how its downloads are. */
 let tell: (installs: StartInstalls) => Promise<void>;
-const at = (id: string, state: WireComponentJob['state'], reason: string | null = null): WireComponentJob => ({ id, version: '1.0.0', op: 'install', state, fraction: 0.42, bytes: null, reason });
+const at = (id: string, state: WireComponentJob['state'], reason: string | null = null): WireComponentJob => ({ id, version: '1.0.0', state, fraction: 0.42, bytes: null, reason });
 
 function bridge() {
   const reply = () => ({ status: 200, body: app.body });

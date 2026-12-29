@@ -29,7 +29,7 @@ class FailedWrite(sqlite3.OperationalError):
 
 def history_rows(history):
     """Every history row as stored, oldest first."""
-    return history.page(limit=PAGE_MAX, model=True)[0][::-1]
+    return history.page(limit=PAGE_MAX)[0][::-1]
 
 
 def tables(db, indexes=True):

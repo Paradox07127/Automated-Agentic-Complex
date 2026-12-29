@@ -42,7 +42,6 @@ EVENT_RULES = {
 SEAMLESS_CM = 8  # a pose gap one clip may follow the other over without a clip between
 EXCLUDED_FAMILIES = frozenset(["boss"])
 ANNOTATE_STROKES = frozenset(["ink"])
-# One step of a random stream is the 32-bit LCG x = 1664525 x + 1013904223.
 SEEDS = {"activity": 1018, "event": 2110, "tier": 1021, "gesture": 2026}
 HISTORY = 16
 SETTING_ROWS = frozenset(["look_cursor", "drag_sway"])  # the settings look_at_cursor and drag_inertia, which the shell keeps
@@ -146,7 +145,6 @@ def _optional(find):
 class Pack:
     def __init__(self, root, links=None, graph=None):
         """links: the user's chain edits (motion.edits), and graph her motion graph under them, when there are any."""
-        self.root = root
         table = lambda name: _read(root / name)  # noqa: E731
         pack = table("presentation.json")
         self.id = pack["id"]

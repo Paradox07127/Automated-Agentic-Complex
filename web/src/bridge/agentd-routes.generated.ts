@@ -214,7 +214,6 @@ export interface ComponentsResponse {
   jobs: Array<{
     id: string;
     version: string;
-    op: 'install';
     state: string;
     fraction: number | null;
     bytes: number;

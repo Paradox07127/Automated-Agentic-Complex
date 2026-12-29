@@ -288,7 +288,7 @@ class PluginStartupTest(unittest.TestCase):
             self.snapshot(*flags, directory=directory)
             with contextlib.closing(open_store(state / "agentd.sqlite")) as db:
                 memory = Memory(db)
-                self.assertIsNone(memory.text(hers))
+                self.assertIsNone(db.execute("SELECT 1 FROM facts WHERE fact_id = ?", (hers,)).fetchone())
                 self.assertFalse(JobStore(memory).list(states=("queued",)))
 
     def test_a_busy_trace_store_does_not_hold_queued_work(self):
@@ -330,7 +330,7 @@ class PluginStartupTest(unittest.TestCase):
                               "--character-catalog", str(catalog), directory=directory)
                 with contextlib.closing(open_store(state / "agentd.sqlite")) as db:
                     memory = Memory(db)
-                    self.assertEqual(memory.text(fact), "private")
+                    self.assertEqual([(f["fact_id"], f["text"]) for f in memory.active()], [(fact, "private")])
                     self.assertTrue(record.exists())
                     self.assertFalse(JobStore(memory).list(states=("queued",)))
 

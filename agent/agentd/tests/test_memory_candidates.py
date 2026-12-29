@@ -107,7 +107,7 @@ class DailyPassTests(unittest.TestCase):
         self.turn('forgotten', '我住在杭州', self.day)
         self.turn('kept', '我平时用 Blender', self.day + 60)
         self.caught_up()
-        self.memory.delete(self.memory.add('住在杭州', 'asserted_by_user', manual=True))
+        self.memory.delete(self.memory.add('住在杭州', 'asserted_by_user'))
         self.run_previous_day()
         self.assertEqual(self.sent(), ['history:kept'])
 
@@ -211,7 +211,7 @@ class DailyPassTests(unittest.TestCase):
         self.assertEqual([ref for ref in fact['evidence'] if ref.startswith('quote:')], ['quote:2026-12-16:'])
 
     def test_an_edit_while_the_day_is_read_does_not_stop_it(self):
-        other = self.memory.add('喜欢绿茶', 'asserted_by_user', manual=True)
+        other = self.memory.add('喜欢绿茶', 'asserted_by_user')
         self.turn('said', '我平时用 Blender', self.day)
         self.caught_up()
         self.reply = {'no_new_knowledge': False, 'memories': [
@@ -223,7 +223,7 @@ class DailyPassTests(unittest.TestCase):
     def test_words_the_user_takes_back_while_the_day_is_read_are_not_kept(self):
         self.turn('said', '我住在杭州', self.day)
         self.caught_up()
-        told = self.memory.add('住在杭州', 'asserted_by_user', manual=True)
+        told = self.memory.add('住在杭州', 'asserted_by_user')
         self.reply = {'no_new_knowledge': False, 'memories': [
             {'scope': 'shared', 'kind': 'fact', 'text': '家在杭州', 'evidence': [{'source_id': 'history:said', 'quote': '我住在杭州'}]}]}
         self.during_run = lambda: self.memory.delete(told)
@@ -252,7 +252,7 @@ class DailyPassTests(unittest.TestCase):
         self.assertEqual(len(self.calls), 2)
 
     def test_a_day_does_not_replace_a_fact_stated_after_it(self):
-        newer = self.memory.add('喜欢深色主题', 'asserted_by_user', kind='preference', manual=True)
+        newer = self.memory.add('喜欢深色主题', 'asserted_by_user', kind='preference')
         self.turn('old', '我喜欢浅色主题', self.day)
         self.caught_up()
         self.reply = {'no_new_knowledge': False, 'memories': [
@@ -277,7 +277,7 @@ class DailyPassTests(unittest.TestCase):
 
     def test_a_deleted_memory_is_not_kept_in_another_spelling_and_a_confirmed_fact_outlives_the_summary_that_repeated_it(self):
         self.memory.delete(self.memory.add('喜欢 Markdown 简洁报告', 'inferred_hypothesis', kind='preference'))
-        confirmed = self.memory.add('喜欢简洁的报告', 'confirmed_by_user', kind='preference', manual=True)
+        confirmed = self.memory.add('喜欢简洁的报告', 'confirmed_by_user', kind='preference')
         source = self.summary(self.day, '报告格式', '报告写简洁一些，周五前交初稿')
         self.db.commit()
         self.reply = {'no_new_knowledge': False, 'memories': [

@@ -47,7 +47,7 @@ from test_turn import relay_for
 
 def history_rows(history):
     """Every history row as stored, oldest first."""
-    return history.page(limit=PAGE_MAX, model=True)[0][::-1]
+    return history.page(limit=PAGE_MAX)[0][::-1]
 
 
 class IntegrationFixture(test_server.FeedServerCase):

@@ -192,12 +192,12 @@ class History:
                 (self.conversations._selected(character_id), count)).fetchall()
             return [(at, text and self._asked(event_id, text), reply) for at, event_id, text, reply in reversed(rows)]
 
-    def page(self, before=None, limit=50, model=False):
+    def page(self, before=None, limit=50):
         if not 1 <= limit <= PAGE_MAX:
             raise ValueError(f"limit must be 1-{PAGE_MAX}")
         where, args = ("", ()) if before is None else (" AND h.id < ?", (before,))
         with self.lock:
-            rows = self.db.execute(f"SELECT {MODEL_COLUMNS if model else SHOWN}, t.conversation_id FROM history_turns h"
+            rows = self.db.execute(f"SELECT {MODEL_COLUMNS}, t.conversation_id FROM history_turns h"
                                    f" LEFT JOIN conversation_turns t ON t.event_id = h.event_id WHERE h.{FINISHED}{where}"
                                    " ORDER BY h.id DESC LIMIT ?", (self._running(), *args, limit + 1)).fetchall()
         rows = [dict(zip((*COLUMNS, "conversation_id"), row)) for row in rows]

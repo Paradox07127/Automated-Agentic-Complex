@@ -33,7 +33,7 @@ CAT = "我养了一只橘猫，记得吗"  # selects the fact 我养了一只橘
 
 def history_rows(history):
     """Every history row as stored, oldest first."""
-    return history.page(limit=PAGE_MAX, model=True)[0][::-1]
+    return history.page(limit=PAGE_MAX)[0][::-1]
 
 
 class MemoryServerCase(test_server.FeedServerCase):

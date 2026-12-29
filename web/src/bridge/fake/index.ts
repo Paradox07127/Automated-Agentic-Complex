@@ -358,7 +358,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       list: async () => componentsInUse(),
       // The download stays where it began: no preview shows its end.
       install: async (id) => {
-        installs[id] = { id, version: offerOf(componentsBody(), id)?.version ?? '', op: 'install', state: 'downloading', fraction: 0, bytes: null, reason: null };
+        installs[id] = { id, version: offerOf(componentsBody(), id)?.version ?? '', state: 'downloading', fraction: 0, bytes: null, reason: null };
         publish();
         return null;
       },

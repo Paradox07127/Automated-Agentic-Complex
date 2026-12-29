@@ -110,11 +110,11 @@ class Gate:
             return None
         return "enough" if self.said_today(group) >= self.interaction.day.get(group, math.inf) else None
 
-    def admit(self, kind, level=OWN, key=None):
+    def admit(self, kind, level=OWN):
         """(True, None), or (False, why)."""
         reason = self.check(kind, level)
         if reason is None:
-            self.report(kind, level, None, key)
+            self.report(kind, level, None)
         else:
             self.refuse(kind, reason, level)
         return reason is None, reason

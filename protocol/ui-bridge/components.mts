@@ -57,7 +57,6 @@ export interface WireComponentEntry {
 export interface WireComponentJob {
   id: string;
   version: string;
-  op: 'install';
   state: 'downloading' | 'verifying' | 'installing' | 'done' | 'failed';
   fraction: number | null;
   /** What `fraction` is of; null before agentd has the job. */

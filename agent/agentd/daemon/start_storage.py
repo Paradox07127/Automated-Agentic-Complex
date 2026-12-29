@@ -46,7 +46,7 @@ def remember_goals(memory):
         for goal_id, objective in memory.db.execute(
                 "SELECT goal_id, objective FROM personal_goals WHERE state IN ('active','paused')").fetchall():
             if not memory._suppressed(objective) and memory.known(objective, "agreement", "asserted_by_user", None) is None:
-                memory.add(objective, "asserted_by_user", kind="agreement", manual=True)
+                memory.add(objective, "asserted_by_user", kind="agreement")
             memory.db.execute("DELETE FROM personal_goals WHERE goal_id=?", (goal_id,))
             memory.db.commit()
 

@@ -58,7 +58,7 @@ class OwnershipTest(unittest.TestCase):
             self.c.store.begin(role, topic['id'], role, 1)
             self.c.store.finish(role, 'completed')
             self.c.store.keep_detail(role, {'user_input': marker, 'sources': []}, lambda: True)
-        server.memory.add('independent fact', 'asserted_by_user', manual=True)
+        server.memory.add('independent fact', 'asserted_by_user')
         target, retained = topics['aster'], topics['birch']
         path, body = '/conversations/' + target['id'], {'expected_version': target['revision']}
         server.memory.character_came('aster')  # as the start of agentd notes it

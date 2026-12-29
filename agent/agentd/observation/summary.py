@@ -56,7 +56,7 @@ def summary_cutoff(now, retention):
 
 
 class Summaries:
-    """The ten-minute summaries in agentd.sqlite. A method whose name starts with _ runs under self.lock."""
+    """The ten-minute summaries in agentd.sqlite."""
 
     def __init__(self, db, blacklist, allowed):
         """allowed(requires): whether a model may be given what was made under these consents."""

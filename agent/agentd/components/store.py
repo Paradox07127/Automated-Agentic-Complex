@@ -126,7 +126,7 @@ class Store:
     def jobs(self):
         with self._lock:
             jobs = [(version, worker.job) for version, worker in self._jobs.values() if not worker.stop.is_set()]
-        return [{"id": job.id, "version": version, "op": "install", "state": job.state, "fraction": job.fraction,
+        return [{"id": job.id, "version": version, "state": job.state, "fraction": job.fraction,
                  "bytes": job.total, "reason": job.reason} for version, job in jobs if job is not None]
 
     def install(self, entry, release=None):

@@ -79,11 +79,9 @@ def _away(start, end, runs):
 
 def _segment(kind, agent, key, cwd, entries, closed, cut, runs, sessions=1):
     start, end = entries[0]["at"], entries[-1]["at"]
-    prompts = sum(e["role"] == "prompt_submit" for e in entries)
     return {"kind": kind, "agent": agent, "session_key": key, "project": project(cwd), "cwd": cwd, "start": start,
-            "end": end, "closed": closed, "cut": cut, "sessions": sessions, "entries": entries, "yours": prompts,
-            "agent_events": len(entries) - prompts, "away": _away(start, end, runs),
-            "sources": [e["id"] for e in entries]}
+            "end": end, "closed": closed, "cut": cut, "sessions": sessions, "entries": entries,
+            "away": _away(start, end, runs), "sources": [e["id"] for e in entries]}
 
 
 def segments(entries, attention_runs, now, offstage=lambda at: False):

@@ -1257,6 +1257,9 @@ class ObservationControlTest(ObservedCase):
                                              lambda: {"window_id": 2, "app": "Code", "bundle_id": "x.Code"}, support.budget_store(self),
                                              clock=self.server.clock, vision=SimpleNamespace(describe=lambda png, user: "代码"))
 
+    def windows(self):
+        return self.server.attention.db.execute("SELECT * FROM events WHERE bucket = 'window'").fetchall()
+
     def test_pause_stores_nothing_refuses_looks_and_ends_by_itself(self):
         self.assertFalse(self.beat(self.now, "Code", "x"))
         status, body = self.request("PUT", "/observation/quiet", {"on": True, "until": self.now + 3600})
@@ -1265,18 +1268,18 @@ class ObservationControlTest(ObservedCase):
                          {"quiet": True, "quiet_until": body["quiet_until"], "off": False})
         self.assertEqual([i["data"]["quiet_until"] for i in self.server.feed.since(0) if i["event"] == "observation_state"],
                          [body["quiet_until"]])
-        stored = len(self.server.attention.events("window"))
+        stored = len(self.windows())
         self.now += 1
         self.assertTrue(self.beat(self.now, "Safari", "新闻"))
         self.assertEqual(self.request("POST", "/context/text", {"window_id": 2, "app": "Code", "text": "x",
                                                                 "source": "ax"}), (200, {"paused": True}))
-        self.assertEqual(len(self.server.attention.events("window")), stored)
+        self.assertEqual(len(self.windows()), stored)
         self.assertEqual(self.server.look(),
                          (409, {"error": "paused", "reason": "paused", "status": "unavailable"}))
         self.assertEqual(self.server.capture.observations, {})
         self.now += 3600
         self.assertFalse(self.beat(self.now, "Safari", "新闻"))
-        self.assertEqual(len(self.server.attention.events("window")), stored + 1)
+        self.assertEqual(len(self.windows()), stored + 1)
         self.assertEqual(self.server.look()[0], 202)
         self.assertEqual(self.request("GET", "/state")[1]["observation"],
                          {"quiet": False, "quiet_until": None, "off": False})
@@ -1285,7 +1288,7 @@ class ObservationControlTest(ObservedCase):
         window = {"front": {"app": "Safari", "window_id": 3, "title": "x", "url_host": "https://bank.example/private"}}
         status, answer = self.request("POST", "/user/coarse", {"ts": self.now, "idle_s": 0, "edge": "lock", "locked": True, "window": window})
         self.assertEqual((status, answer["presence"]), (200, "locked"))
-        self.assertEqual(self.server.attention.events("window"), [])
+        self.assertEqual(self.windows(), [])
 
     def test_hidden_stores_nothing_and_leaves_do_not_disturb_as_it_is(self):
         shown = lambda visible: self.request("PUT", "/avatar/visibility", {"visible": visible, "reason": "user"})[0]  # noqa: E731
@@ -1296,7 +1299,7 @@ class ObservationControlTest(ObservedCase):
                                                                 "source": "ax"}), (200, {"paused": True}))
         self.assertEqual(self.server.look(),
                          (409, {"error": "paused", "reason": "paused", "status": "unavailable"}))
-        self.assertEqual((self.server.attention.events("window"), self.server.capture.observations), ([], {}))
+        self.assertEqual((self.windows(), self.server.capture.observations), ([], {}))
         self.assertEqual(self.request("GET", "/state")[1]["observation"], observation)
         # Do not disturb outlives her showing again, and its end does not resume observation while she is hidden.
         self.assertEqual(self.request("PUT", "/observation/quiet", {"on": True})[0], 200)
@@ -1308,7 +1311,7 @@ class ObservationControlTest(ObservedCase):
         self.assertTrue(self.beat(self.now, "Code", "x"))
         self.assertEqual(shown(True), 200)
         self.assertFalse(self.beat(self.now, "Code", "x"))
-        self.assertEqual(len(self.server.attention.events("window")), 1)
+        self.assertEqual(len(self.windows()), 1)
         self.assertEqual(self.request("GET", "/state")[1]["observation"], observation)
 
     def test_blacklist_delete_takes_every_stored_spelling_of_the_host(self):

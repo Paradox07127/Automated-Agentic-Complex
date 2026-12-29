@@ -517,7 +517,7 @@ class Game:
     def _shop_steps(self, name):
         if self.level == "hard":
             return character_policy.timed([lookahead.shop_step(self, name)], self._rng)
-        return character_policy.shop_steps(self._view(name), self._rng)
+        return character_policy.timed(character_policy.shop_plan(self._view(name)), self._rng)
 
     def _shop_out(self, name):
         while self.phase == "shop" and not self._seats[name].visit.ready:

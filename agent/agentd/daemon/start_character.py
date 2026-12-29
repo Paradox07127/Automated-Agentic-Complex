@@ -13,7 +13,7 @@ def move_user_title(server):
     if not titles:
         return
     if server.memory.title() is None:
-        server.memory.add(titles.get(server.character) or next(iter(titles.values())), "confirmed_by_user", kind="name", manual=True)
+        server.memory.add(titles.get(server.character) or next(iter(titles.values())), "confirmed_by_user", kind="name")
     server.bindings.drop_user_titles()
 
 

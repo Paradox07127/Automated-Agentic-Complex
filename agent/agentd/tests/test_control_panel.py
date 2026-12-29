@@ -68,7 +68,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         for text in ('one', 'two'): self.record(text)
 
         def take(text, turns, owner=None, by='pipeline'):
-            fact = memory.add(text, 'asserted_by_user', manual=True, by=by, owner=owner)
+            fact = memory.add(text, 'asserted_by_user', by=by, owner=owner)
             with memory.db:
                 memory.db.executemany("INSERT INTO fact_sightings VALUES(?,?,'2026-12-16',1)",
                                       [(fact, 'history:turn-' + turn) for turn in turns])
@@ -99,7 +99,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         code, restored = self.request('PUT', path, {'expected_version': archived['revision'], 'archived': False})
         self.assertEqual(code, 200)
         self.assertEqual(self.request('DELETE', path, {'expected_version': restored['revision']})[0], 200)
-        self.assertEqual(self.history.page(model=True)[0], [])
+        self.assertEqual(self.history.page()[0], [])
         self.assertEqual(self.history.search('original', self.server.character, 5), [])
         self.assertEqual(self.request('GET', path + '/turns')[0], 404)
 

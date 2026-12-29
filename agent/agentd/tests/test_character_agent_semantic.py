@@ -237,7 +237,7 @@ class SemanticTests(unittest.TestCase):
         self.assertFalse(worker.is_alive())
         self.assertEqual((replies[0].error, replies[0].text, replies[0].facts), (None, private, []))
         self.assertEqual(self.c.store.get(run_id)['state'], 'completed')
-        row = next(row for row in self.server.history.page(limit=PAGE_MAX, model=True)[0] if row['turn_id'] == line_id)
+        row = next(row for row in self.server.history.page(limit=PAGE_MAX)[0] if row['turn_id'] == line_id)
         self.assertEqual((row['state'], row['user_text'], row['reply']), ('completed', '复述约定', private))
 
     def test_what_was_said_in_chat_is_read_with_the_screen_permissions_off_and_what_was_seen_is_not(self):

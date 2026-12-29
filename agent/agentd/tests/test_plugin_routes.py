@@ -63,12 +63,12 @@ class PluginRoutesTest(unittest.TestCase):
                 if route.user_data:
                     # One stored fact and one chat turn before each request: a clearing route took them.
                     if not server.memory.active():
-                        server.memory.add("喜欢乌龙茶", "asserted_by_user", manual=True)
+                        server.memory.add("喜欢乌龙茶", "asserted_by_user")
                     if not history.page()[0]:
                         history.record(turn_id="turn-oolong", source="text", character_id="aster", persona_revision="1",
                                        user_text="我喜欢乌龙茶", reply="记下了", state="completed", started_at=1)
                     if name == "DELETE /memory/facts/:fact_id":
-                        fact_id = server.memory.add("养了一只橘猫", "asserted_by_user", manual=True)
+                        fact_id = server.memory.add("养了一只橘猫", "asserted_by_user")
                         path = f"/memory/facts/{fact_id}"
                     status, body = support.fetch(server, route.method, path + QUERIES.get(name, ""), BODIES.get(name))
                     # Answered by its own handler: done, or the item it names is not stored.

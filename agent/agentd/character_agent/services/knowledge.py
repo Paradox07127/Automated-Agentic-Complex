@@ -219,7 +219,7 @@ class KnowledgeService(ToolSource):
                 return
             before, seen = None, 0
             while seen < MAX_SCAN:
-                rows, before = self.history.page(before=before, limit=min(200, MAX_SCAN - seen), model=True)
+                rows, before = self.history.page(before=before, limit=min(200, MAX_SCAN - seen))
                 seen += len(rows)
                 for row in rows:
                     if self._allowed(source, row):

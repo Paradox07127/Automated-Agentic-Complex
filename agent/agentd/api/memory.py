@@ -56,7 +56,7 @@ class MemoryMixin:
             fact_id = memory.known(text, kind, source, owner)
             if fact_id is not None:
                 return self.json(200, {"fact_id": fact_id, "known": True})
-            self.json(201, {"fact_id": memory.add(text, source, kind=kind, manual=True, owner=owner)})
+            self.json(201, {"fact_id": memory.add(text, source, kind=kind, owner=owner)})
 
     def _fact_quiet_put(self, fact_id):
         memory, body = self.server.memory, self.body()

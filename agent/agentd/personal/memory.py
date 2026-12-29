@@ -190,11 +190,9 @@ class Memory:
         self._unindex(fact_id)
         self.db.execute("UPDATE facts SET state = 'deleted', text = NULL, evidence = '[]' WHERE fact_id = ?", (fact_id,))
 
-    def add(self, text, source, kind="fact", evidence=(), manual=False, by="user", owner=None):
+    def add(self, text, source, kind="fact", evidence=(), by="user", owner=None):
         fact_id = str(uuid.uuid4())
         with self.lock:
-            if self._paused() and not manual:
-                return None
             self._insert(fact_id, 1, kind, text, source, json.dumps(list(evidence), ensure_ascii=False), None, owner=owner, by=by)
             self.db.commit()
             self.revision += 1
@@ -288,9 +286,6 @@ class Memory:
         return lambda source, evidence: source in OBSERVED and (any(ident in hidden for ident in cited(evidence))
                                                                 or _seen_hidden(hides, evidence))
 
-    def active(self, *, owner=None):
-        return self._records(owner)
-
     def learned(self, source_ids, character_id):
         """source id -> [{id, text}] of the facts character_id may see that were first taken from it."""
         with self.lock:
@@ -348,9 +343,9 @@ class Memory:
     def visible(self, character_id, fact_ids=None):
         """fact_ids: only those of them."""
         if fact_ids is None:
-            return self._records(where=" AND (owner IS NULL OR owner=?)", args=(character_id,))
-        return self._records(where=" AND (owner IS NULL OR owner=?) AND f.fact_id IN (SELECT value FROM json_each(?))",
-                             args=(character_id, json.dumps(list(fact_ids))))
+            return self.active(where=" AND (owner IS NULL OR owner=?)", args=(character_id,))
+        return self.active(where=" AND (owner IS NULL OR owner=?) AND f.fact_id IN (SELECT value FROM json_each(?))",
+                           args=(character_id, json.dumps(list(fact_ids))))
 
     def search(self, query, *, character_id=None, k=200):
         fts = match_query(query)
@@ -371,7 +366,7 @@ class Memory:
         # bm25() is negative and lower is better.
         return [(fact_id, max(1e-6, -float(score))) for fact_id, score in rows]
 
-    def _records(self, owner=None, where="", args=()):
+    def active(self, *, owner=None, where="", args=()):
         if owner is not None:
             where, args = " AND owner IS ?", (_fact_owner(owner),)
         with self.lock:
@@ -385,12 +380,6 @@ class Memory:
             fact["quiet"] = bool(fact["quiet"])
             fact["evidence"] = [ref for ref in json.loads(fact["evidence"]) if not ref.startswith(WINDOWS)]
         return facts
-
-    def text(self, fact_id):
-        with self.lock:
-            row = self.db.execute("SELECT text FROM facts WHERE fact_id = ? AND state = 'active'",
-                                  (fact_id,)).fetchone()
-        return None if row is None else row[0]
 
     def record_uses(self, uses, line_id, mode):
         at = self.clock()
@@ -483,15 +472,11 @@ class Memory:
 
     def set_quiet(self, fact_id, on):
         with self.lock:
-            if not self._live(fact_id):
+            if self.db.execute("SELECT 1 FROM facts WHERE fact_id = ? AND state = 'active'", (fact_id,)).fetchone() is None:
                 raise KeyError(fact_id)
             self.db.execute("INSERT INTO fact_marks (fact_id, quiet) VALUES (?, ?)"
                             " ON CONFLICT (fact_id) DO UPDATE SET quiet = excluded.quiet", (fact_id, int(on)))
             self.db.commit()
-
-    def _live(self, fact_id):
-        return self.db.execute("SELECT 1 FROM facts WHERE fact_id = ? AND state = 'active'",
-                               (fact_id,)).fetchone() is not None
 
     def _locked(self, fact_id):
         """The user locked it in an earlier version: only the user changes or deletes it."""

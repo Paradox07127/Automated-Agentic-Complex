@@ -1,4 +1,3 @@
-"""codex_hook_forward.py runs inside user hooks on its own and keeps its own copies of these names."""
 import os
 from pathlib import Path
 
@@ -8,7 +7,7 @@ STATE_DIR_DEFAULT = "agentd-state"
 APP_STATE_DIR = "~/Library/Application Support/AgenticComplex/agentd"
 COMPANION_BUNDLE = "local.agenticcomplex.companion"
 COMPANION_WINDOWS_APP_ID = "agentic complex.exe"
-AGENTD_PORT = 48800
+AGENTD_PORT = 48800  # codex_hook_forward.py, which runs on its own, repeats it
 COMPANION_SUPPORT_DIR = Path.home() / "Library/Application Support/local.agenticcomplex.companion"
 
 # Files earlier versions wrote window titles into; nothing reads them.

@@ -93,12 +93,10 @@ class MemoryTest(unittest.TestCase):
         path.write_text(raw, encoding="utf-8")
         self.assertEqual(texts(), shown)
 
-    def test_pause_skips_new_facts_but_not_manual_ones(self):
+    def test_a_pause_keeps_what_the_user_adds_and_outlives_a_clear_and_a_restart(self):
         self.memory.set_paused(True)
         self.assertTrue(self.memory.paused())
-        self.assertIsNone(self.memory.add("我在上海", "asserted_by_user"))
-        self.assertEqual(self.memory.active(), [])
-        manual = self.memory.add("我在北京", "asserted_by_user", manual=True)
+        manual = self.memory.add("我在北京", "asserted_by_user")
         self.assertEqual([f["fact_id"] for f in self.memory.active()], [manual])
         self.assertEqual(self.memory.clear(), [manual])
         self.assertTrue(self.memory.paused())
