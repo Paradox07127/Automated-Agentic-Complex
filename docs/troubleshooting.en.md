@@ -51,17 +51,24 @@ Each line of `error.jsonl` and `agentd-error.jsonl` is one JSON object:
 | `req` | Optional: the op or route (`<METHOD> <path>`) that failed |
 | `count` | How many occurrences the line stands for. Repeats of the same `component`, `code` and `message` within a minute fold into one line with a count; agentd's records that carry a `turn_id` are not folded |
 
-Records hold no prompts, conversation text, tool input, file contents, query values or secrets. The shell and agentd each write their own file.
+The shell and the backend write separate error records. Exception and exit details may contain user content. Review those details before sharing them, or start with Copy Diagnostics.
 
 ## Looking into one turn
 
-When the Operator answers off the point, moves or speaks wrongly, or a turn never ends, read the `trace_events` table of `activity.sqlite` in the backend state directory. **Open it read-only**; a running agentd is not disturbed:
+In developer mode, open **Diagnostics › Chat Turns**. The list loads up to 200 turns from the past 24 hours. Search by the opening words, turn number, model or error code, or paste a `turn_id` or `trace_id`. An error linked to a turn opens its details directly. View Logs shows a time window that may also contain unrelated work.
+
+For older records and independent actions, run these commands from the source root. Substitute the backend state directory listed above and the actual turn ID. The tool opens existing databases read-only and reads events from the `trace_events` table in `activity.sqlite`.
 
 ```sh
-python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mode=ro', uri=True); [print(*r, sep=' | ') for r in db.execute(\"SELECT t_wall, producer, kind, status, turn_id FROM trace_events ORDER BY id DESC LIMIT 50\")]" "<backend state directory>/activity.sqlite"
+python3 -I tools/dev/inspect_activity.py summary "<backend state directory>" --check
+python3 -I tools/dev/inspect_activity.py events "<backend state directory>" --turn "<turn_id>"
+python3 -I tools/dev/inspect_activity.py events "<backend state directory>" --kind motion.chosen --kind motion.state --kind behavior.refused --behavior
 ```
 
-Each row is one event of a turn: `kind` such as `input.received`, `tool.started`, `tool.settled`, `turn.settled`; `status` such as `ok`, `failed`, `cancelled`. The whole event is the `event` column (JSON); the `event` of `turn.settled` holds the turn's `error_code`. Add `WHERE turn_id = '<turn_id>'` with the `turn_id` of an error record to see that turn alone. The event format is `agent/agentd/tests/trace_checks.py`. In developer mode the Chat Turns tab of the Diagnostics page shows the same table.
+- `summary` reports database, write-ahead log and top-level JSON file sizes. Add `--check` for a SQLite quick check of each store. This cannot tell you whether a turn was recorded in full.
+- `events` shows the last 50 matching events in insertion order. Pass the returned `before` number to `--before` for older events. A `--turn` lookup includes events on the same trace without their own turn ID. Use `--trace` for a single trace or pass a record’s `causation_id` to `--event` to look up its cause.
+- `input.received` marks the input. `turn.settled` gives the final state and error code. Independent actions may have no chat turn at all. Use `--epoch` with a `producer_epoch` to focus on one launch. Compare `motion.chosen`, `behavior.dispatched`, `behavior.refused`, `behavior.receipt` and `motion.state` to see what was selected, sent, refused, acknowledged and actually played.
+- Default output omits chat text, tool arguments and exception messages. The `--behavior` option includes local action names, phases and reasons. Check these before sharing. Run `events --help` for all options.
 
 ## Copying diagnostics
 

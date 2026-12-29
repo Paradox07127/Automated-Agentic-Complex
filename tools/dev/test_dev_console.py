@@ -1,8 +1,11 @@
+from contextlib import closing, redirect_stdout
+import io
 import json
 import os
 from pathlib import Path
 import shutil
 import socket
+import sqlite3
 import sys
 import tempfile
 import time
@@ -11,9 +14,39 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dev_console as dc
+import inspect_activity
 from test_ui_review import free_port, PLAYWRIGHT_STUB, PRELOAD
 
 FIXTURE_LIBRARY = Path(__file__).resolve().parents[2] / 'protocol/character-library/fixtures/library'
+
+
+class ActivityTest(unittest.TestCase):
+    def test_a_turn_in_the_live_wal_includes_its_motion_without_disclosing_text(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory())) / "local #1"
+        folder.mkdir()
+        path = folder / "activity.sqlite"
+        db = self.enterContext(closing(sqlite3.connect(path)))
+        db.execute("PRAGMA journal_mode=WAL")
+        with db:
+            db.execute("CREATE TABLE trace_events(id INTEGER PRIMARY KEY, t_wall, producer, producer_epoch, seq,"
+                       " event_id, trace_id, turn_id, kind, status, event, text)")
+            db.executemany("INSERT INTO trace_events VALUES(NULL, 'now', 'agentd', 1, ?, ?, ?, ?, ?, 'ok', ?, 'private')", [
+                (1, "a", "t", "first", "input.received", '{"attrs":{"text":{"len":7,"head":"private"}}}'),
+                (2, "b", "other", None, "motion.state", '{}'),
+                (3, "c", "t", None, "motion.state", '{"causation_id":"a","attrs":{"phase":"started","detail":"private"}}')])
+        with closing(dc.read_only(path)) as reader, self.assertRaises(sqlite3.OperationalError):
+            reader.execute("DELETE FROM trace_events")
+
+        def read(*args):
+            with redirect_stdout(io.StringIO()) as output:
+                inspect_activity.main(["events", str(folder), "--turn", "first", "--limit", "1", *args])
+            self.assertNotIn("private", output.getvalue())
+            return json.loads(output.getvalue())
+        latest = read("--behavior")
+        self.assertEqual(latest["events"][0]["phase"], "started")
+        previous = read("--before", str(latest["before"]))
+        self.assertEqual([row["event_id"] for row in previous["events"]], [latest["events"][0]["causation_id"]])
+        self.assertIsNone(previous["before"])
 
 
 class DevCatalogTest(unittest.TestCase):

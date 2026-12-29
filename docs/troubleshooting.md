@@ -51,17 +51,24 @@ config.json 在应用数据目录里；它的 `support_dir`、`agentd_state_dir`
 | `req` | 可选，出错的 op 或路由（`<方法> <路径>`） |
 | `count` | 这一行代表几次。同一 `component`、`code`、`message` 在一分钟内重复时合成一行并计数；后台服务带 `turn_id` 的记录不合并 |
 
-记录里不放提示词、对话正文、工具输入、文件内容、查询参数和密钥。外壳和后台服务各写各的文件。
+外壳和后台服务各写一份错误记录。异常和退出详情可能包含用户内容，分享前请检查原文。求助时优先用「复制诊断信息」。
 
 ## 查角色的一轮对话
 
-角色答非所问、动作或语音不对、一轮没有结束时，查后台服务状态目录里 `activity.sqlite` 的 `trace_events` 表。**只读打开**，后台服务在运行时也不会被打扰：
+在开发者模式里打开「诊断 › 对话轮次」。列表最多载入近 24 小时的 200 轮。可以搜开头几个字、轮次号、模型、错误码，也可以粘贴 `turn_id` 或 `trace_id`。错误面板中带轮次的记录可以直接打开对应详情。「查看日志」列出这一轮前后的日志，同一时段也可能有别的任务。
+
+需要查更早的记录或独立动作时，在源码根目录运行以下命令。把目录换成上表的后台服务状态目录，把占位符换成实际的标识。工具只读已有的数据库，事件来自 `activity.sqlite` 的 `trace_events` 表。
 
 ```sh
-python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mode=ro', uri=True); [print(*r, sep=' | ') for r in db.execute(\"SELECT t_wall, producer, kind, status, turn_id FROM trace_events ORDER BY id DESC LIMIT 50\")]" "<后台服务状态目录>/activity.sqlite"
+python3 -I tools/dev/inspect_activity.py summary "<后台服务状态目录>" --check
+python3 -I tools/dev/inspect_activity.py events "<后台服务状态目录>" --turn "<turn_id>"
+python3 -I tools/dev/inspect_activity.py events "<后台服务状态目录>" --kind motion.chosen --kind motion.state --kind behavior.refused --behavior
 ```
 
-每行是一轮里的一个事件：`kind` 如 `input.received`、`tool.started`、`tool.settled`、`turn.settled`，`status` 是 `ok`、`failed`、`cancelled` 等，完整事件在 `event` 列（JSON），`turn.settled` 的 `event` 里有这一轮的 `error_code`。拿错误记录里的 `turn_id` 加 `WHERE turn_id = '<turn_id>'` 就能只看那一轮。事件格式见 `agent/agentd/tests/trace_checks.py`。开发者模式下「诊断」页的「对话轮次」标签显示的也是这张表。
+- `summary` 给出数据库、写前日志和目录顶层 JSON 文件的大小。加 `--check` 对每个在用的库执行 SQLite 快速检查。它不能判断一轮对话是否记录完整。
+- `events` 默认显示最近 50 条匹配事件，按写入顺序排列。把返回的 `before` 数字传给 `--before` 查看更早的记录。`--turn` 会带出同一轨迹里没有轮次号的事件。用 `--trace` 查一条轨迹，用 `--event` 加上一条记录的 `causation_id` 回查它的起因。
+- `input.received` 是输入，`turn.settled` 记录结束状态和错误码。独立动作可以没有任何对话。用 `--epoch` 指定一次运行的 `producer_epoch`。对照动作选择 `motion.chosen`、发出 `behavior.dispatched`、拒绝 `behavior.refused`、回执 `behavior.receipt` 和实际状态 `motion.state`，不要单凭选择记录判断已经播放。
+- 默认输出不含对话正文、工具参数和异常原文。加 `--behavior` 会显示本地动作名、阶段和原因，分享前先看一遍。完整参数见 `events --help`。
 
 ## 复制诊断信息
 

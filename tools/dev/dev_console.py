@@ -41,6 +41,7 @@ sys.path.insert(0, str(ROOT / 'tools/release'))
 sys.path.insert(0, str(ROOT / 'tools/platform'))
 sys.path.insert(0, str(ROOT / 'tools/dev'))
 import fifo_lock  # noqa: E402
+from inspect_activity import read_only  # noqa: E402
 from release import default_profile  # noqa: E402
 import where  # noqa: E402
 MAIN = Path(subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', '--path-format=absolute', '--git-common-dir'],
@@ -414,11 +415,6 @@ class Component:
 COMPONENTS = {name: Component(name) for name in ('web', 'shell', 'review')}
 LOGS = {'web': RUN / 'web.log', 'review': RUN / 'review.log', 'shell': RUN / 'shell.log', 'companion': SUPPORT_DIR / 'logs/companion.log',
         'agentd': SUPPORT_DIR / 'logs/agentd.log', 'renderer': SUPPORT_DIR / 'logs/avatar.log', 'helper': SUPPORT_DIR / 'logs/helper.log'}
-
-
-def read_only(path):
-    """A connection that cannot write: agentd keeps its databases in WAL mode, where a reader blocks no writer."""
-    return sqlite3.connect(f'file:{path}?mode=ro', uri=True, timeout=1)
 
 
 def fields(values):
