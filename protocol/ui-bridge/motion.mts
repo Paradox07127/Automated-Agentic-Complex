@@ -1,5 +1,5 @@
 // The motion side of the pages' bridge that the pages and the shell both spell out: generation's prompt limit, the import
-// formats, the play speeds and the player's keys, the MMD library's scan, plan and bake, and the import running now.
+// formats, the play speeds and the player's keys, the length of a name, the MMD library's scan, plan and bake, and the import running now.
 
 /** `motion.tryGenerate`'s prompt limit in characters: agentd's performer.PROMPT_MAX. */
 export const MOTION_PROMPT_MAX = 300;
@@ -10,6 +10,16 @@ export const MOTION_EXTENSIONS = ['bvh', 'glb', 'gltf', 'vrma', 'fbx'];
 /** How much slower and faster a motion plays. */
 export const SPEED_MIN = 0.25;
 export const SPEED_MAX = 2;
+
+/** The longest title or character name the shell takes, in `letters`. */
+export const NAME_MAX = 64;
+let segmenter: Intl.Segmenter | undefined;
+/** The characters of `s` as a reader counts them. */
+export const letters = (s: string): string[] => [...(segmenter ??= new Intl.Segmenter()).segment(s)].map((x) => x.segment);
+export const nameOk = (name: string): boolean => {
+  const n = letters(name.trim()).length;
+  return n >= 1 && n <= NAME_MAX;
+};
 
 /** What the user does to the motion that plays, on the desktop or on the page's stage; seconds of the motion. `loop` repeats a part of
  *  it until null; `shift` brings the music so much earlier than it was. */

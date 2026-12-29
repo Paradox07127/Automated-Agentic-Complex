@@ -116,7 +116,6 @@ export function HomePage() {
     const r = routeOf(id);
     return r && r.nav !== false ? r : undefined;
   };
-  // The disc's items and the bottom card.
   const today = routeOf('overview');
   const [fit, k] = useFit<HTMLDivElement>(STAGE.w, STAGE.h, FIT_PAD, K_MIN, K_MIN_EDGE);
   const hud = useRef<HTMLDivElement>(null);
@@ -129,8 +128,7 @@ export function HomePage() {
   const pendingOn = plugins.light_ai || plugins.personal_agent || plugins.coding_sessions || plugins.external_access;
   const remindersOn = plugins.light_ai;
   const deliveriesOn = plugins.personal_agent;
-  const snapshotOn = pendingOn || remindersOn;
-  const { q, data: snap } = useOverview(snapshotOn);
+  const { q, data: snap } = useOverview(pendingOn);
   // The shell reads it again when quiet, 开会 or the pause changes.
   const nowQ = useDiagState({ refetchInterval: 5_000, select: nowOf });
   const herDoing = useDoing();
@@ -156,7 +154,7 @@ export function HomePage() {
     [snap, now, act.decided],
   );
   const shell = useRuntimeSnapshot();
-  const conn = connOf(shell?.agentd_connection ?? null, snapshotOn ? q : { data: shell ?? undefined, isError: false });
+  const conn = connOf(shell?.agentd_connection ?? null, pendingOn ? q : { data: shell ?? undefined, isError: false });
 
   useEffect(() => {
     let alive = true;
@@ -290,7 +288,6 @@ export function HomePage() {
         <CharCard
           box={CARD}
           name={who?.name ?? pageTitle(character.id)}
-          en={false}
           head={who?.head ?? null}
           cover={who?.card}
           doing={doing}

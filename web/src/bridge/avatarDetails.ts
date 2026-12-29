@@ -97,7 +97,6 @@ export interface ImportedMotionEntry {
   format: string;
   durationS: number;
   hasBgm: boolean;
-  createdAt: string | null;
   warnings: string[];
 }
 

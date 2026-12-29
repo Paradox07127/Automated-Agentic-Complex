@@ -899,7 +899,7 @@ export class DesktopAssembly {
         }
         return result;
       }],
-      ['stack.decide', ([id, decision]) => { this.source.decide(cardId(id), decision); return null; }],
+      ['stack.decide', ([id]) => { this.source.decide(cardId(id)); return null; }],
       ['stack.collapse', ([id]) => {
         this.source.collapse(cardId(id));
         this.told(cardId(id));

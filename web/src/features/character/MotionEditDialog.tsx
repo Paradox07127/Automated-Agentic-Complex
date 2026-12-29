@@ -4,9 +4,10 @@ import type { MotionLibrary } from './useMotionLibrary';
 import dialog from '../../ui/Dialog.module.css';
 
 /** motion_tool's title rule: 1–64 characters once trimmed. */
-const titleOk = (t: string) => {
+export const TITLE = 64;
+export const titleOk = (t: string) => {
   const n = [...t.trim()].length;
-  return n >= 1 && n <= 64;
+  return n >= 1 && n <= TITLE;
 };
 
 export type MotionEdit = { kind: 'rename'; id: string; title: string } | { kind: 'remove'; id: string };

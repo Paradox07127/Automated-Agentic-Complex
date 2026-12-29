@@ -321,7 +321,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: the tabs “In Progress”, “Scheduled” and “History”. The list is on the left, the detail on the right, and the actions in the bottom bar. The URL holds `tab=` and `sel=`.
 - Entry: `main.html#/tasks`; `order` 40, hotkey `⌘5`. `pluginsAny` is `light_ai`, `coding_sessions`; `TasksGate` in `Gate.tsx` opens it.
-- Data: agentd `/sessions`, `/sessions/:id/lines`, `/desktop/sessions/seen`, `/agent/artifacts/revert`, `/work`, `/timed`, `/agent/scopes`, `/feed`; per task it reads `/work/:id/steps` (`useTasksData.ts`); the actions send `/work/:id/send|stop|opened`, `/agent/interactions/:id/dismiss` (`actions.ts`); `/character/runtime` through `data/runtime`; bridge `feed.subscribe`, `files.pickFolder`, `clipboard.writeText`, `open.artifact`, `open.jumpToSession`, `open.revealInFinder`, `capabilities.nativeFilePicker`, `capabilities.revealInFinder`; `data/conversations`, `data/runTools`, `data/runtime`, `data/tasksBase`.
+- Data: agentd `/sessions`, `/sessions/:id/lines`, `/desktop/sessions/seen`, `/agent/artifacts/revert`, `/work`, `/timed`, `/agent/scopes`, `/feed`; per task it reads `/work/:id/steps` (`useTasksData.ts`); the actions send `/work/:id/send|stop|opened`, `/agent/interactions/:id/dismiss` (`actions.ts`); `/character/runtime` through `data/runtime`; bridge `feed.subscribe`, `files.pickFolder`, `clipboard.writeText`, `open.artifact`, `open.jumpToSession`, `open.revealInFinder`; `data/conversations`, `data/runTools`, `data/runtime`, `data/tasksBase`.
 - Tests: unit `tasks-drafts`, `tasks-load`, `tasks-model`, `tasks-wiring`, `task-detail`, `schedules`, `plugin-off`; e2e `task-detail`, `coding-task-done`; `e2e:smoke`.
 
 ### `pages/trace/`

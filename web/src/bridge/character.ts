@@ -172,7 +172,6 @@ export interface HeldModel {
   /** `<code>:<name>` of each part of the model the conversion does without. */
   leftOut: string[];
   missingTextures: string[];
-  triangles: number;
   bytes: number;
   /** Absent when the model could not be read. */
   bases?: ModelBase[];
@@ -318,8 +317,6 @@ type MocapLiveFrameResult =
       detectedFace: boolean;
       faceControls: number;
       delivered: boolean;
-      /** Milliseconds of each step of `latencyMs`, by name. */
-      timingMs: Record<string, number>;
     }
   | { ok: false; streamId: string; reason: string };
 

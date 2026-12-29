@@ -1,10 +1,8 @@
-import { failureLine, parseFailure, shellReason } from '../../domain/errorText';
+import { failureLine, parseFailure } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { labelTable } from '../labelTable';
 
 export const hostReason = (reason: string | undefined): string => failureLine(parseFailure(reason), 'renderer');
-
-export const hostText = shellReason;
 
 /** motion_tool's reason codes for a VMD it did not import. */
 const MOTION_IMPORT_REASON: Record<string, string> = labelTable(
@@ -28,30 +26,20 @@ export const rawReason = (reason: string, detail: string | undefined, text: stri
 };
 
 const MOTION_WARNING: Record<string, string> = labelTable(
-  ['bones_filled', 'unmapped_bones', 'expressions_not_applied', 'face_budget', 'vmd_tail', 'bone_moves_ignored', 'look_at_ignored', 'fingers_rest', 'other'] as const,
+  ['expressions_not_applied', 'vmd_tail', 'bone_moves_ignored', 'fingers_rest', 'other'] as const,
   (id) => i18next.t(`features:character.motionWarning.${id}`),
 );
-const MOTION_WARNING_AS: Record<string, string> = {
-  synthesized_bones: 'bones_filled', shoulder_synthesized: 'bones_filled', hand_tip_synthesized: 'bones_filled', toe_synthesized: 'bones_filled',
-  scale_ignored: 'bone_moves_ignored', translation_ignored: 'bone_moves_ignored', expression_clamped: 'expressions_not_applied',
-};
+const MOTION_WARNING_AS: Record<string, string> = { scale_ignored: 'bone_moves_ignored', translation_ignored: 'bone_moves_ignored' };
 
 export const quoted = (names: readonly string[]) => i18next.t('features:character.quoted', { names: names.join(i18next.t('features:character.quoteJoin')) });
 
-const UNUSED_FILE = 'ignored_file:';
-
-/** An import report's warnings (motion_import: `code` or `code: names`) in words, each once; the files not used in one sentence. */
-export const motionWarnings = (warnings: readonly string[]): string[] => {
-  const unused = warnings.filter((w) => w.startsWith(UNUSED_FILE)).map((w) => w.slice(UNUSED_FILE.length).trim());
-  const files = quoted(unused.slice(0, 3)) + (unused.length > 3 ? '…' : '');
-  return [
-    ...new Set(warnings.filter((w) => !w.startsWith(UNUSED_FILE)).map((w) => {
-      const code = w.split(':')[0]!;
-      return MOTION_WARNING[MOTION_WARNING_AS[code] ?? code] ?? MOTION_WARNING.other!;
-    })),
-    ...(unused.length > 0 ? [i18next.t('features:character.motionWarning.ignored_file', { count: unused.length, files })] : []),
-  ];
-};
+/** An import report's warnings (motion_import: `code` or `code: names`) in words, each once. */
+export const motionWarnings = (warnings: readonly string[]): string[] => [
+  ...new Set(warnings.map((w) => {
+    const code = w.split(':')[0]!;
+    return MOTION_WARNING[MOTION_WARNING_AS[code] ?? code] ?? MOTION_WARNING.other!;
+  })),
+];
 
 const MOTION_FORMAT: Record<string, string> = { vmd: 'VMD', bvh: 'BVH', gltf: 'glTF', vrma: 'VRMA', fbx: 'FBX' };
 

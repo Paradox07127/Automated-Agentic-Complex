@@ -410,7 +410,7 @@ test('a chain she answers busy, getting up from a sit, is asked again with its i
     const state = (rev: number, holder: string | null) => a.send({ type: 'body_state', rev, at_ms: rev, holder, user_dances: false, blocks: [],
       places: { floor_seat: true, window_tops: [], walk: { left_pt: 0, right_pt: 800, free_left: 200, free_right: 200 } } });
     state(1, 'seat');
-    const playing = playChain(link, 'aster', 'wave', 1);
+    const playing = playChain(link, 'aster', 'wave');
     assert.ok(await until(2, () => answers.length === 1));
     state(2, 'seat');
     await sleep(400);
@@ -422,7 +422,7 @@ test('a chain she answers busy, getting up from a sit, is asked again with its i
     const asked = a.got.filter((m) => m.type === 'play_chain');
     assert.deepEqual([asked.length, new Set(asked.map((m) => m.play_id)).size], [2, 1]);
     assert.deepEqual([link.playingAction, userPlays], ['wave', [true]]);
-    assert.deepEqual(await playChain(link, 'aster', 'gone', 1), { kind: 'refused', reason: 'invalid' });
+    assert.deepEqual(await playChain(link, 'aster', 'gone'), { kind: 'refused', reason: 'invalid' });
     assert.deepEqual([a.got.filter((m) => m.type === 'play_chain').length, link.playingAction], [3, 'wave']);
     a.close();
   });

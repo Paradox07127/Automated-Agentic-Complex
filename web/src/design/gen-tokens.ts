@@ -18,7 +18,7 @@ export interface Tokens {
   shadow: Vars;
   z: Vars;
   motion: { base: Vars; reduceMotion: Vars };
-  /** Overrides for windows under 700 px high: tighter section gap and header. */
+  /** Overrides for windows under 700 px high: a tighter section gap. */
   compactHeight: Vars;
 }
 

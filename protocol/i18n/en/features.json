@@ -177,15 +177,10 @@
       }
     },
     "motionWarning": {
-      "bones_filled": "The motion file lacks some bones; they follow the bones next to them",
-      "unmapped_bones": "Some bones do not match the Operator’s skeleton and were left out",
       "expressions_not_applied": "Some expressions in the motion do not match the Operator’s face and were left out",
-      "face_budget": "The facial data is over the limit, so no expressions or lip sync were imported",
       "bone_moves_ignored": "Bone scaling or shifts in the motion were not applied",
-      "look_at_ignored": "The gaze in the motion was not applied",
       "fingers_rest": "The motion has no finger movement; the fingers keep a natural pose",
       "other": "One part of the motion could not be imported as it was",
-      "ignored_file": "Files not used ({{count}}): {{files}}",
       "vmd_tail": "The end of the file is damaged or holds extra data; it was left out and the motion is not affected"
     },
     "motionImport": {
@@ -304,7 +299,6 @@
       "zero_weights_fixed": "Some vertices in the mod model had no bone weights; they were filled in",
       "file_missing": "File “{{name}}” the mod refers to doesn’t exist; skipped",
       "layout_invalid": "The model data layout description of “{{name}}” in the mod couldn’t be read; the related model changes may not apply correctly. Download the mod again and import it",
-      "bones_appended": "The mod added bones to “{{name}}”",
       "normals_recomputed": "The mod model’s normals were recalculated; lighting may differ slightly from the original mod",
       "outline_normals_recomputed": "The mod model’s outline normals were recalculated; outlines may differ slightly from the original mod",
       "color0_ignored": "The mod model’s vertex colors were not applied",

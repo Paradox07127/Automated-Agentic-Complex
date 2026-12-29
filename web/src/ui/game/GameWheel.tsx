@@ -18,7 +18,6 @@ export interface GameWheelItem {
   /** A character's slot: her head picture in the icon's place, her initial while null. */
   head?: string | null;
   desc?: string;
-  count?: number;
   off?: string;
   on?: boolean;
   deeper?: boolean;
@@ -355,7 +354,7 @@ function WheelSlot({ item: it, index: i, sel, gone }: { item: GameWheelItem; ind
       className={styles.slot}
       role={gone ? undefined : 'menuitem'}
       aria-disabled={!gone && it.off ? true : undefined}
-      aria-label={gone ? undefined : `${i + 1} ${it.label}${it.count ? ` ${it.count}` : ''}`}
+      aria-label={gone ? undefined : `${i + 1} ${it.label}`}
       data-sel={sel || undefined}
       data-off={it.off ? '' : undefined}
       data-on={it.on || undefined}
@@ -373,11 +372,6 @@ function WheelSlot({ item: it, index: i, sel, gone }: { item: GameWheelItem; ind
         {it.label}
       </span>
       <span className={styles.no} aria-hidden="true">{`0${i + 1}`}</span>
-      {it.count ? (
-        <span className={styles.badge} aria-hidden="true">
-          {it.count}
-        </span>
-      ) : null}
     </span>
   );
 }

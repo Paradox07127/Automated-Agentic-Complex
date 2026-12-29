@@ -19,7 +19,7 @@ import { pluginsReset } from './plugins';
 const MODEL: HeldModel = {
   format: 'vrm1', members: ['box.vrm'], member: 'box.vrm',
   info: { name: '方块', author: '示例作者', version: null, comment: null, license: {}, mayChange: true, thumbnail: null },
-  body: { bones: true, missing: [], expressions: 3, eyes: true, swings: false, physics: false }, leftOut: [], missingTextures: [], triangles: 12, bytes: 1024,
+  body: { bones: true, missing: [], expressions: 3, eyes: true, swings: false, physics: false }, leftOut: [], missingTextures: [], bytes: 1024,
   bases: [{ id: 'si', name: '祀', usable: false, reason: 'outdated', lacks: [], voice: true, materials: true }, { id: 'cedar', name: '陈千语', usable: true, reason: null, lacks: [], voice: false, materials: false },
     { id: 'birch', name: '佩丽卡', usable: true, reason: null, lacks: [], voice: true, materials: true }], base: 'cedar',
 };
@@ -247,13 +247,11 @@ it('shows the song that came with a motion, starts with it, without it once remo
   await starts(false);
 });
 
-it('says in words what of a motion it left out or filled in', async () => {
-  const action = { id: 'vrma_wave', title: '挥手', durationS: 2, hasBgm: false, format: 'vrma', warnings: ['expressions_not_applied', 'toe_synthesized', 'ignored_file: readme.txt'] };
+it('says in words what of a motion it left out', async () => {
+  const action = { id: 'vrma_wave', title: '挥手', durationS: 2, hasBgm: false, format: 'vrma', warnings: ['expressions_not_applied', 'translation_ignored'] };
   const { toast } = await open(held({ kind: 'motion', file: 'wave.vrma', model: null }), () => ({ ok: true, actions: [action], failed: [] }));
   await press(key('导入'));
-  await waitFor(() => expect(toast).toHaveBeenCalledWith('已导入「挥手」（VRMA）。部分表情与角色的脸不对应，未应用；动作文件缺少部分骨骼，已按相邻骨骼推算；有 1 个文件没有用上：「readme.txt」'));
-  action.warnings = ['face_budget'];
-  expect(motionDone(action)).toBe('已导入「挥手」（VRMA）。表情数据超出上限，表情和口型没有导入');
+  await waitFor(() => expect(toast).toHaveBeenCalledWith('已导入「挥手」（VRMA）。部分表情与角色的脸不对应，未应用；动作中骨骼的缩放或位移未应用'));
   action.warnings = [];
   expect(motionDone(action)).toBe('已导入「挥手」（VRMA）');
 });

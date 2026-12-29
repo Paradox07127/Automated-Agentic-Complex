@@ -192,20 +192,6 @@
   font: var(--ef-fw-bold) var(--ef-fs-caption) / 1 var(--ef-font-num);
 }
 
-/* The count sits on the icon's left shoulder, opposite the slot number. */
-.badge {
-  position: absolute;
-  top: 0;
-  left: calc(50% - 26px);
-  min-width: 16px;
-  height: 16px;
-  padding: 0 var(--ef-sp-4);
-  border-radius: var(--ef-r-card);
-  background: var(--ef-g-reddot);
-  color: var(--ef-on-accent);
-  font: var(--ef-fw-bold) var(--ef-fs-caption) / 16px var(--ef-font-num);
-}
-
 /* The pointed slot grows, a yellow line grows under its name from the middle and its number turns yellow. */
 .slot[data-sel] {
   scale: 1.08;

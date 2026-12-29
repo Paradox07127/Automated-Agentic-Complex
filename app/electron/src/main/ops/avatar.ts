@@ -4,9 +4,9 @@ import { BridgeFailure } from '../../common/bridge.ts';
 import type { ActionPlayed, ActionRow } from '../../common/c3.ts';
 import { playControlArg } from '../../common/play-control.ts';
 import { decodePlaylist, isSpeed, motionID } from '../../common/character.ts';
-import { isObject } from '../../common/json.ts';
+import { isKey, isObject } from '../../common/json.ts';
 import { modValues, SETTING_ROWS } from '../../common/looks.ts';
-import { chainRefused, chainRejected, playChainArg } from '../../common/motion-chain.ts';
+import { chainRefused, chainRejected } from '../../common/motion-chain.ts';
 import type { OpAnswer } from '../../common/op-types.ts';
 import type { EventSource } from '../../common/page.ts';
 import { PlaylistPlayer } from '../../common/playlist.ts';
@@ -338,16 +338,16 @@ export function avatarOps(ctx: OpsContext): PageOps {
       const { adjusted } = await motionEdits(sameCharacter(characterArg(of), characterOrFail()), { motion_overrides: value });
       return { adjusted: adjusted as OpAnswer<'avatar.motionOverrides.set'>['adjusted'] };
     },
-    'avatar.playChain': async ([of, value]) => {
+    'avatar.playChain': async ([of, start]) => {
       const expected = characterArg(of);
-      const { start, speed } = playChainArg(value);
+      if (!isKey(start)) throw new BridgeFailure('invalid_args', 'start: a chain key of 1–128 bytes');
       const character = sameCharacter(expected, characterOrFail());
       // motion_import/generated.py names the clip of the action `generated_…` `imported_generated_…`.
-      if (speed === 1 && start.startsWith('imported_') && await walked(start.slice('imported_'.length))) return null;
+      if (start.startsWith('imported_') && await walked(start.slice('imported_'.length))) return null;
       await link.linked().catch(() => { throw new BridgeFailure('failed', i18n.t('appMain:shared.disconnected')); });
       if (link.hello?.capabilities.includes('actions') !== true) throw new BridgeFailure('not_implemented', UNLISTED());
       // Answers once she reports the play started; an `ack` error ends it at once.
-      const end = await playChain(link, character, start, speed);
+      const end = await playChain(link, character, start);
       switch (end.kind) {
         case 'unsent': throw new BridgeFailure('not_implemented', UNLISTED());
         case 'timeout': throw new BridgeFailure('failed', i18n.t('appMain:shared.timeout'));

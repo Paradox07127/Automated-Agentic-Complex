@@ -326,7 +326,6 @@
     "new": "新しいオペレーター",
     "version": "インストール済み {{from}} → {{to}}",
     "switch": "{{action}}：{{name}}",
-    "notSupported": "このバージョンではこの機能にまだ対応していません",
     "sum": {
       "text": "成功 {{installed}}、スキップ {{skipped}}、失敗 {{failed}}{{details}}{{lost}}",
       "detail": "；{{name}}：{{reason}}",

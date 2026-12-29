@@ -39,7 +39,7 @@ export function useStackActions(ui: { toast: (t: { text: string; danger: boolean
       case 'archive':
         return void collapseCard(a.id).catch(notSent);
       case 'download':
-        return void getBridge().stack.decide(a.id, { kind: 'download' }).catch(notSent);
+        return void getBridge().stack.decide(a.id).catch(notSent);
       case 'snooze':
         return void Promise.all(a.reminders.map((r) => snoozeReminder(r, a.minutes))).then(
           (due) => {

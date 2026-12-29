@@ -25,7 +25,7 @@ async function mount(search = '', component: RouteComponent = CharacterPage) {
 
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 const ID = 'bvh_walk';
-const BVH: ImportedMotionEntry = { id: ID, clip: `imported_${ID}`, title: '示例舞蹈', format: 'bvh', durationS: 3, hasBgm: false, createdAt: null, warnings: [] };
+const BVH: ImportedMotionEntry = { id: ID, clip: `imported_${ID}`, title: '示例舞蹈', format: 'bvh', durationS: 3, hasBgm: false, warnings: [] };
 const rowOf = () => document.querySelector<HTMLElement>(`[data-motion="${ID}"]`);
 const GROUPS: MotionGroup[] = [{ key: 'idle', name: '待机', rows: [{ a: { id: ID, label: BVH.title, enabled: true, section: 'idle', durationS: 3 }, no: 1 }] }];
 
@@ -121,8 +121,8 @@ describe('motion library', () => {
 
   it('says again on its row what an import left out, and nothing on a clean one', () => {
     const show = (warnings: string[]) => <MotionTable groups={GROUPS} sel="" onSel={() => {}} onImport={() => {}} library={{ ...lib('si'), byId: { [ID]: { ...BVH, warnings } } }} onRemove={() => {}} offline={false} lock={false} />;
-    const { rerender } = render(show(['shoulder_synthesized', 'synthesized_bones: Neck1', 'unmapped_bones']));
-    expect(within(rowOf()!).getByRole('img', { name: /导入提示/ }).getAttribute('title')).toBe('动作文件缺少部分骨骼，已按相邻骨骼推算\n部分骨骼与角色骨架不对应，未应用');
+    const { rerender } = render(show(['scale_ignored', 'translation_ignored: Neck1', 'fingers_rest']));
+    expect(within(rowOf()!).getByRole('img', { name: /导入提示/ }).getAttribute('title')).toBe('动作中骨骼的缩放或位移未应用\n动作不含手指动作，手指保持自然姿势');
     rerender(show([]));
     expect(within(rowOf()!).queryByRole('img', { name: /导入提示/ })).toBeNull();
   });

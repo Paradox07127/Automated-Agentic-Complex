@@ -62,12 +62,10 @@ const lostFonts = (actions: ImportedMotion[]) => {
 
 const importedText = (actions: ImportedMotion[]) => {
   const n = actions.reduce((sum, a) => sum + a.warnings.length, 0);
-  const faceless = actions.filter((a) => a.warnings.includes('face_budget'));
   const bare = actions.filter((a) => a.stageError !== undefined);
   const stageless = bare.length === 0 ? '' : i18next.t('mmd:note.stageUnreadable', { titles: some(bare) });
   if (actions.length > NAMED) return i18next.t('mmd:note.importedCount', { count: actions.length }) + stageless;
-  return (n ? i18next.t('mmd:note.importedHints', { titles: quoted(actions), count: n }) : i18next.t('mmd:note.imported', { titles: quoted(actions) }))
-    + (faceless.length > 0 ? i18next.t('mmd:note.faceTooLarge', { titles: quoted(faceless) }) : '') + stageless;
+  return (n ? i18next.t('mmd:note.importedHints', { titles: quoted(actions), count: n }) : i18next.t('mmd:note.imported', { titles: quoted(actions) })) + stageless;
 };
 
 /** The failures of an import by reason and the tool's text: a full library leaves many dances out for one. */

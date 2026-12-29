@@ -147,7 +147,6 @@
     "quoted": "「{{title}}」",
     "imported": "已导入{{titles}}",
     "importedHints_other": "已导入{{titles}}，有 {{count}} 条提示",
-    "faceTooLarge": "。{{titles}}的表情数据太大，没有导入表情",
     "stageUnreadable": "。{{titles}}的场景读不出来，没有导入场景",
     "stagePictures_other": "。{{titles}}的场景有 {{count}} 张贴图缺少或读不出来，用到的地方显示纯色",
     "importFailed": "导入未完成：{{reason}}",

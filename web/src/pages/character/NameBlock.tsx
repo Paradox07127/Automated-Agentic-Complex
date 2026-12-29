@@ -11,7 +11,7 @@ import { FactName, LoadBar, PanelHead } from '../../ui/game';
 import { useExitFade } from '../../ui/overlay';
 import { sizeText } from '../../domain/components';
 import { voiceLanguage } from './labels';
-import { CODE_NAME, PROFILE_CHIPS, PROFILE_KEYS } from './profileLabels';
+import { chips, PROFILE_KEYS } from './profileLabels';
 import { SWITCH_STAGE_LABELS, SWITCH_STAGES } from './switchStages';
 import type { CharacterProfileResponse } from '../../bridge/agentd-routes.generated';
 import { FixActions, NOTICE_OFFERS } from '../../features/fix';
@@ -42,12 +42,6 @@ export interface PackActions {
   busy: string | null;
 }
 
-const cells = (name: string, fields: CharacterProfileResponse['fields']) =>
-  PROFILE_CHIPS.flatMap((label) => {
-    const f = fields.find((x) => x.label === label);
-    return f?.value && !(label === CODE_NAME && f.value === name) ? [{ label, value: f.value }] : [];
-  });
-
 interface NameBlockProps {
   name: string;
   en?: string | undefined;
@@ -62,7 +56,7 @@ interface NameBlockProps {
 export function NameBlock(p: NameBlockProps) {
   const { t } = useTranslation(['character', 'common']);
   const f = p.facts;
-  const items = cells(p.name, f?.profile?.fields ?? []);
+  const items = chips(p.name, f?.profile?.fields ?? []);
   const tags = [
     ...(p.active ? [{ label: t('manage.tag.desk'), title: t('name.deskTitle') }] : []),
     ...(!p.offline && p.activity ? [{ label: p.activity, title: p.activity }] : []),

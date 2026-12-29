@@ -157,7 +157,6 @@ export function LookPane(p: LookPaneProps) {
   const waiting = p.missing.find((l) => l.id === picked?.id);
   const shown = waiting ? undefined : (p.appearances.find((l) => l.id === picked?.id) ?? worn);
   const shownImported = shown?.kind === 'imported';
-  const picker = getBridge().capabilities.nativeFilePicker;
   // The thumbnails are taken after an import or on first open: the roster is read again on entering and when the shell says hers changed.
   const qc = useContext(QueryClientContext);
   useEffect(() => {
@@ -190,18 +189,16 @@ export function LookPane(p: LookPaneProps) {
               title={t('look.wardrobe')}
               count={t('look.wardrobeCount', { count: p.appearances.length + p.missing.length })}
               right={
-                picker && (
-                  <>
-                    {!getBridge().capabilities.filesOrFolderPicker && (
-                      <Btn size="sm" disabled={keyOff != null} disabledReason={keyOff ?? undefined} onClick={() => p.onImport(true)}>
-                        {t('manage.importFolder')}
-                      </Btn>
-                    )}
-                    <Btn size="sm" icon="plus" disabled={keyOff != null} disabledReason={keyOff ?? undefined} onClick={() => p.onImport()}>
-                      {t('look.importKey')}
+                <>
+                  {!getBridge().capabilities.filesOrFolderPicker && (
+                    <Btn size="sm" disabled={keyOff != null} disabledReason={keyOff ?? undefined} onClick={() => p.onImport(true)}>
+                      {t('manage.importFolder')}
                     </Btn>
-                  </>
-                )
+                  )}
+                  <Btn size="sm" icon="plus" disabled={keyOff != null} disabledReason={keyOff ?? undefined} onClick={() => p.onImport()}>
+                    {t('look.importKey')}
+                  </Btn>
+                </>
               }
             />
             <div className={styles.grid} role="group" aria-label={t('common:nav.appearance')}>
@@ -230,11 +227,9 @@ export function LookPane(p: LookPaneProps) {
                   <FitCell label={l.name} source="imported" mark="MOD" pending pressed={false} i={p.appearances.length + i} onClick={() => setPicked({ id: l.id, over: p.lookId })} />
                 </div>
               ))}
-              {picker && (
-                <FitAdd label={running || outfit.state === 'busy' ? t('importPane.running') : t('look.importMod')} progress={running ? importing.fraction : undefined} disabledReason={keyOff ?? undefined} onClick={() => p.onImport()}>
-                  {running && <MicroLabel>{importStageLabel(importing.stage)}</MicroLabel>}
-                </FitAdd>
-              )}
+              <FitAdd label={running || outfit.state === 'busy' ? t('importPane.running') : t('look.importMod')} progress={running ? importing.fraction : undefined} disabledReason={keyOff ?? undefined} onClick={() => p.onImport()}>
+                {running && <MicroLabel>{importStageLabel(importing.stage)}</MicroLabel>}
+              </FitAdd>
             </div>
             {waiting && (
               <div className={styles.detail} role="region" aria-label={waiting.name} data-look-detail={waiting.id}>
@@ -244,11 +239,9 @@ export function LookPane(p: LookPaneProps) {
                   sub={t(waiting.folder ? 'look.notThisVersion' : 'look.needsFolder')}
                   actions={
                     <>
-                      {picker && (
-                        <Btn size="sm" disabled={keyOff != null} disabledReason={keyOff ?? undefined} onClick={() => outfit.run(waiting.id)}>
-                          {t('look.chooseFolder')}
-                        </Btn>
-                      )}
+                      <Btn size="sm" disabled={keyOff != null} disabledReason={keyOff ?? undefined} onClick={() => outfit.run(waiting.id)}>
+                        {t('look.chooseFolder')}
+                      </Btn>
                       {deleteKey(waiting)}
                     </>
                   }

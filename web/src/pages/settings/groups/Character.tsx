@@ -41,7 +41,6 @@ function SizeRow({ offline }: { offline: boolean }) {
       id="look-scale"
       title={t('character.size')}
       desc={i18next.t('settings:rowDesc.lookScale', { key: figureKey() })}
-      data-size-row=""
       control={<SettleSlider label={t('character.size')} min={50} max={200} step={5} value={look.scale} defaultValue={100} unit="%" disabled={offline} onSettle={setSize} />}
     />
   );

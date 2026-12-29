@@ -1174,7 +1174,6 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         detectedFace: body.detected_face === true,
         faceControls: pose && Array.isArray(pose.face) ? pose.face.length : 0,
         delivered: result.delivered,
-        timingMs: { ...asObject(body.timing_ms), capture: picture.captureMs },
       };
     },
     'mocap.startLive': async ([opts]) => {
@@ -1206,11 +1205,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
 /** dance_tool `detail`'s detail as `mmd.detail` sends it (web `MmdDetail`). */
 function mmdDetail(line: Json): MmdDetail {
   const d = line.detail as { id: string; source: string | null;
-    face: { mapped: string[]; unmapped: string[]; blink_from_dance: boolean } | null; camera: { cuts: number[]; fov_deg: [number, number] } | null;
-    lanes: { bins: number; mouth: number[] | null; loudness: number[] | null }; lyrics: MmdDetail['lyrics'] };
+    face: { mapped: string[]; blink_from_dance: boolean } | null; camera: { cuts: number[]; fov_deg: [number, number] } | null;
+    lanes: { mouth: number[] | null; loudness: number[] | null }; lyrics: MmdDetail['lyrics'] };
   return {
     id: d.id, source: d.source,
-    face: d.face && { mapped: d.face.mapped, unmapped: d.face.unmapped, blinkFromDance: d.face.blink_from_dance },
+    face: d.face && { mapped: d.face.mapped, blinkFromDance: d.face.blink_from_dance },
     camera: d.camera && { cuts: d.camera.cuts, fovDeg: d.camera.fov_deg },
     lanes: d.lanes, lyrics: d.lyrics,
   };

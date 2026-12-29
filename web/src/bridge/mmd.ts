@@ -19,7 +19,6 @@ export interface MmdEntry {
   hasFace: boolean;
   project: string | null;
   role: string | null;
-  createdAt: string;
   failed: Record<string, string>;
 }
 
@@ -45,13 +44,13 @@ export interface MmdDetail {
   id: string;
   /** The body VMD's file name as imported; null when the library entry has none. */
   source: string | null;
-  /** On the current character: the morph names that drove her face and those that did not. */
-  face: { mapped: string[]; unmapped: string[]; blinkFromDance: boolean } | null;
+  /** On the current character: the morph names that drove her face. */
+  face: { mapped: string[]; blinkFromDance: boolean } | null;
   /** Cut times in seconds of the clip, and the narrowest and widest vertical field of view in degrees. */
   camera: { cuts: number[]; fovDeg: [number, number] } | null;
-  /** `bins` equal slices of the dance; each value 0–1. mouth: the largest mouth control weight in the slice; loudness: the RMS
+  /** Equal slices of the dance; each value 0–1. mouth: the largest mouth control weight in the slice; loudness: the RMS
    *  of what is heard in the slice over the loudest slice. null without a face clip / without music. */
-  lanes: { bins: number; mouth: number[] | null; loudness: number[] | null };
+  lanes: { mouth: number[] | null; loudness: number[] | null };
   lyrics: DanceLyrics | null;
 }
 

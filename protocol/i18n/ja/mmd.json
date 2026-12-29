@@ -147,7 +147,6 @@
     "quoted": "「{{title}}」",
     "imported": "{{titles}}をインポートしました",
     "importedHints_other": "{{titles}}をインポートしました。注意が {{count}} 件あります",
-    "faceTooLarge": "。{{titles}}は表情データが大きすぎるため、表情はインポートしていません",
     "stageUnreadable": "。{{titles}}のステージは読み込めず、インポートしていません",
     "stagePictures_other": "。{{titles}}のステージのテクスチャ {{count}} 枚が見つからないか読み込めないため、その部分は単色で表示されます",
     "importFailed": "インポートが完了しませんでした：{{reason}}",

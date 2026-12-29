@@ -160,9 +160,6 @@
       "question": "等你回答"
     }
   },
-  "create": {
-    "noPicker": "当前客户端环境不支持原生目录选择"
-  },
   "draft": {
     "noTitle": "请填写标题",
     "noBrief": "请填写指令",

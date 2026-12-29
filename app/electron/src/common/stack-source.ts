@@ -356,13 +356,11 @@ export class StackSource implements EventSource {
     this.publish();
   }
 
-  decide(id: string, decision: unknown): void {
-    const d = decision as Json | null;
-    if (!d || typeof d !== 'object' || typeof d.kind !== 'string') throw invalid('a StackDecision');
+  decide(id: string): void {
     const r = this.entries.get(id)?.record;
     if (!r) throw invalid(`no card ${id}`);
-    if (d.kind === 'download' && r.kind === 'voiceHint' && (r.hint.kind === 'downloadAsk' || r.hint.kind === 'downloadFailed')) this.onVoiceDownload();
-    else throw invalid(`${d.kind} does not fit card ${id}`);
+    if (r.kind === 'voiceHint' && (r.hint.kind === 'downloadAsk' || r.hint.kind === 'downloadFailed')) this.onVoiceDownload();
+    else throw invalid(`card ${id} asks for no download`);
   }
 
   collapse(id: string): void {

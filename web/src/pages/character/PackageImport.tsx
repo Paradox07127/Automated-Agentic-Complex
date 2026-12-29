@@ -4,9 +4,8 @@ import { get } from '../../bridge/agentd';
 import type { HeldFile, HeldKind, InspectRequest, ModelImportResult } from '../../bridge/character';
 import { renderedCharacter } from '../../data/runtimeSnapshot';
 import type { CharacterProfile, WireRuntimePublic } from '../../domain';
-import { bridgeFailure, parseFailure } from '../../domain/errorText';
+import { bridgeFailure, parseFailure, shellReason } from '../../domain/errorText';
 import { converting, importFlow } from '../../features/character/conversion';
-import { hostText } from '../../features/character/labels';
 import type { Toast } from '../../shell/feedback';
 import { navigate, navRoute } from '../../shell/nav';
 import { getPlugins } from '../../shell/plugins';
@@ -43,7 +42,7 @@ const packageReason = (reason: string | undefined, detail?: string) => {
 };
 const thrown = (e: unknown) => {
   const { code, detail } = bridgeFailure(e);
-  return code === 'not_implemented' ? i18next.t('character:packages.notSupported') : inLine(failed(code ?? '', detail ?? undefined));
+  return inLine(failed(code ?? '', detail ?? undefined));
 };
 const lostText = ({ lost, gone }: Pick<Made, 'lost' | 'gone'>) =>
   lost.map((name) => i18next.t('character:packages.sum.lost', { name })).join('') +
@@ -76,7 +75,7 @@ const wear = async (id: string, character: string): Promise<string | null> => {
     await getBridge().avatar.setAppearance(id);
     return null;
   } catch (e) {
-    return hostText(e);
+    return shellReason(e);
   }
 };
 

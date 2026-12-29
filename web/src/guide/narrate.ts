@@ -24,7 +24,7 @@ function clipOf(character: string, voice: WireCharacterVoice, setting: string, t
   if (!hit) {
     hit = previewVoice({ character, text, tuning: voice.tuning }).then(
       (r) => (r.ok && r.pcm_base64 != null && r.sample_rate != null ? { pcm: r.pcm_base64, rate: r.sample_rate } : null),
-      () => null,
+      (e) => (console.warn('guide narrator failed', e), null),
     );
     clips.set(key, hit);
     void hit.then((c) => c ?? clips.delete(key));

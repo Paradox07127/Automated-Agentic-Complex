@@ -331,7 +331,6 @@
     "new": "New Operator",
     "version": "Installed {{from}} → {{to}}",
     "switch": "{{action}}: {{name}}",
-    "notSupported": "This feature isn’t supported in this version yet",
     "sum": {
       "text": "Installed {{installed}}, skipped {{skipped}}, failed {{failed}}{{details}}{{lost}}",
       "detail": "; {{name}}: {{reason}}",

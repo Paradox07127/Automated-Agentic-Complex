@@ -21,7 +21,6 @@ export interface NewsItem {
 export interface NewsBannerProps {
   box: Box;
   items: readonly NewsItem[];
-  count?: number;
   onReadAll?: () => void;
   /** 「查看全部」 */
   onAll?: () => void;
@@ -33,7 +32,7 @@ const OUTLINE: readonly Pt[] = [[0.062, 0.029], [0.033, 0.058], [0.016, 0.099], 
 /** How long each item stays, as the game's banner turns. */
 const NEWS_MS = 6000;
 
-export function NewsBanner({ box, items, count, onReadAll, onAll }: NewsBannerProps) {
+export function NewsBanner({ box, items, onReadAll, onAll }: NewsBannerProps) {
   const { t } = useTranslation(['game', 'common']);
   const [i, setI] = useState(0);
   // Under the pointer, a press or focus it holds still on the item showing, so a click opens the item it was aimed at; leaving restarts the wait.
@@ -71,7 +70,7 @@ export function NewsBanner({ box, items, count, onReadAll, onAll }: NewsBannerPr
     return () => clearTimeout(next);
   }, [turning, said, at0]);
   const step = (d: 1 | -1) => setI(at0 + d);
-  const unread = count == null ? null : count > 1 ? t('news.unreadOf', { index: at0 + 1, total: count }) : t('common:status.unread');
+  const unread = !onReadAll ? null : items.length > 1 ? t('news.unreadOf', { index: at0 + 1, total: items.length }) : t('common:status.unread');
   return (
     <div
       className={styles.bannerNode}

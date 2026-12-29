@@ -84,7 +84,6 @@ const OUTFIT_IMPORT_WARNING: Record<string, (n: string) => string> = {
       : i18next.t('features:character.outfitWarning.shader_patch_ignored', { name: ini ?? '' });
   },
   shader_textures_ignored: (n) => i18next.t('features:character.outfitWarning.shader_textures_ignored', { files: quoted(n.split(':')) }),
-  bones_appended: (n) => i18next.t('features:character.outfitWarning.bones_appended', { name: n.split(':')[0] ?? '' }),
   // `<how>:<name>`: the name may hold colons of its own.
   custom_shader_approximated: (n) => i18next.t('features:character.outfitWarning.custom_shader_approximated', { name: n.split(':').slice(1).join(':') }),
   setting_ignored: (n) => {

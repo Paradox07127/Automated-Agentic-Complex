@@ -240,7 +240,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
   const play = async () => {
     if (!chainOfSel) return;
     try {
-      await getBridge().avatar.playChain(id, { start: chainOfSel });
+      await getBridge().avatar.playChain(id, chainOfSel);
       toast(t('settings.playing', { name: nameOf(chainOfSel) }));
     } catch (e) {
       const f = bridgeFailure(e);

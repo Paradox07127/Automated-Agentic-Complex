@@ -62,7 +62,7 @@ const EDITS = { character_id: 'si', switches: { wave: false }, adjusted: [{ kind
 test('a chain played while her renderer stays away says that the connection is lost', async () => {
   const link = { hello: null, currentCharacter: 'si', on: () => () => {}, linked: async () => { throw new ActionFailure('failed', 'x'); } } as unknown as AvatarHost;
   const ops = registry(opsContext(tmpdir(), { avatar: link }));
-  assert.deepEqual(await handle('main', { mainFrame: true, origin: ORIGIN }, { op: 'avatar.playChain', args: ['si', { start: 'wave' }] }, ops, new PageSession(() => {})),
+  assert.deepEqual(await handle('main', { mainFrame: true, origin: ORIGIN }, { op: 'avatar.playChain', args: ['si', 'wave'] }, ops, new PageSession(() => {})),
     { ok: false, error: { code: 'failed', detail: '与角色的连接已断开' } });
 });
 
@@ -127,7 +127,7 @@ test('a motion of her table that walks is played by agentd along its way, and sa
     await f.call('avatar.playAction', 'bvh_walk', 1);
     assert.deepEqual(f.played, [['si', 'generated_wave', 1, false], ['si', 'generated_walk', 1, true], ['si', 'bvh_walk', 1, false]]);
     assert.deepEqual(await f.call('avatar.playAction', 'generated_walk', 1), { code: 'no_room', detail: '' });
-    assert.deepEqual(await f.call('avatar.playChain', 'si', { start: 'imported_generated_walk' }), { code: 'no_room', detail: '' });
+    assert.deepEqual(await f.call('avatar.playChain', 'si', 'imported_generated_walk'), { code: 'no_room', detail: '' });
     f.played.length = 0;
     f.answer = { status: 503, body: { error: 'starting' } };
     assert.equal(await f.call('avatar.playAction', 'generated_wave', 1), null);

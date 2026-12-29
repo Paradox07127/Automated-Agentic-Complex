@@ -162,9 +162,6 @@
       "question": "Waiting for your answer"
     }
   },
-  "create": {
-    "noPicker": "Choosing a folder isn’t supported here"
-  },
   "draft": {
     "noTitle": "Enter a title",
     "noBrief": "Enter the instructions",

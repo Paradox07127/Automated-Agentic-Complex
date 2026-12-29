@@ -1,5 +1,5 @@
 // The values of `character.*` and `mmd.*`: motion_tool's lines and failures, config.json `motion_playlist`.
-import { SPEED_MAX, SPEED_MIN } from '../../../../protocol/ui-bridge/motion.mts';
+import { nameOk, SPEED_MAX, SPEED_MIN } from '../../../../protocol/ui-bridge/motion.mts';
 import type { ImportedMotionEntry, MmdEntry, MotionPlaylist } from '../../../../web/src/bridge/protocol.ts';
 import { BridgeFailure } from './bridge.ts';
 import { isKey, isObject, parseJson } from './json.ts';
@@ -14,9 +14,7 @@ export const motionID = (value: unknown): string | null => (isKey(value, 64) ? v
 /** A trimmed title of 1–64 characters, else null. */
 export function motionTitle(value: unknown): string | null {
   if (typeof value !== 'string') return null;
-  const title = value.trim();
-  const count = [...new Intl.Segmenter().segment(title)].length;
-  return count >= 1 && count <= 64 ? title : null;
+  return nameOk(value) ? value.trim() : null;
 }
 
 export interface MotionFailure { reason: string; detail: string }
@@ -49,7 +47,7 @@ export class MotionFailureError extends Error {
 /** motion_tool `list`'s motions as `character.listImportedMotions` sends them. */
 export function importedMotions(line: Json): ImportedMotionEntry[] {
   return (line.motions as Json[]).map((m: Json) => ({ id: m.id, clip: m.clip, title: m.title, format: m.format, durationS: m.duration_s,
-    hasBgm: m.has_bgm, createdAt: m.created_at ?? null, warnings: m.warnings }) as ImportedMotionEntry);
+    hasBgm: m.has_bgm, warnings: m.warnings }) as ImportedMotionEntry);
 }
 
 /** dance_tool `list`'s entries as `mmd.list` sends them. */
@@ -57,7 +55,7 @@ export function mmdEntries(line: Json): MmdEntry[] {
   return (line.entries as (Json & { bgm: Json | null; vocal: Json | null; stage: Json | null; lyrics: Json | null })[]).map(({ bgm, vocal, stage, lyrics, ...e }) => ({ id: e.id, title: e.title, durationS: e.duration_s, hasCamera: e.has_camera,
     bgm: bgm && { name: bgm.name, offsetS: bgm.offset_s }, vocal: vocal && { name: vocal.name, offsetS: vocal.offset_s, volume: vocal.volume }, stage: stage && { name: stage.name },
     lyrics: lyrics && { name: lyrics.name, offsetS: lyrics.offset_s, shown: lyrics.shown },
-    hasFace: e.has_face === true, project: e.project ?? null, role: e.role ?? null, createdAt: e.created_at,
+    hasFace: e.has_face === true, project: e.project ?? null, role: e.role ?? null,
     failed: e.failed }) as MmdEntry);
 }
 

@@ -5,7 +5,7 @@ import { type HostLink, LINK_TIMING } from './link.ts';
 type ChainEnd = { kind: 'unsent' | 'timeout' | 'lost' } | { kind: 'refused'; reason: string } | { kind: 'played'; played: ActionPlayed };
 
 /** Plays the chain and waits for its first report, an ack error or a lost link, at most LINK_TIMING.playStart. */
-export function playChain(link: Pick<HostLink, 'on' | 'playChain'>, character: string, start: string, speed: number): Promise<ChainEnd> {
+export function playChain(link: Pick<HostLink, 'on' | 'playChain'>, character: string, start: string): Promise<ChainEnd> {
   const playId = randomUUID();
   return new Promise((resolve) => {
     const end = (e: ChainEnd) => {
@@ -19,6 +19,6 @@ export function playChain(link: Pick<HostLink, 'on' | 'playChain'>, character: s
       if (e.kind !== 'message' || e.message.type !== 'action_played' || e.message.play_id !== playId) return;
       end({ kind: 'played', played: e.message as ActionPlayed });
     });
-    if (!link.playChain(playId, character, start, speed, (r) => { if (!r.ok) end({ kind: 'refused', reason: r.reason }); })) end({ kind: 'unsent' });
+    if (!link.playChain(playId, character, start, (r) => { if (!r.ok) end({ kind: 'refused', reason: r.reason }); })) end({ kind: 'unsent' });
   });
 }

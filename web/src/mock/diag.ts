@@ -42,7 +42,7 @@ const BY_CHANNEL: Record<string, WireUsage> = {
   deepseek_api: use(42, 30_000, 8000, 4000, 0.02),
 };
 
-/** `GET /diag/state`: the 15 blocks of server.py `diag_state`. */
+/** `GET /diag/state` (daemon/diagnostics.py `diag_state`). */
 export const DIAG_STATE: WireDiagState = {
   hooks: stamp(WIRE_DIAG_HOOKS, isoAt(14, 29)),
   turn: stamp(WIRE_DIAG_TURN, WIRE_DIAG_TURN.updated_at!),
@@ -79,7 +79,7 @@ export const DIAG_STATE: WireDiagState = {
   ),
   budget: stamp({ ...WIRE_DIAG_BUDGET, model: { ...WIRE_DIAG_BUDGET.model!, by_channel: BY_CHANNEL } }, WIRE_DIAG_BUDGET.updated_at!),
   connections: stamp(WIRE_DIAG_CONNECTIONS, isoAt(14, 31)),
-  // server.py `_diag_context`: `sources` is always present.
+  // diagnostics.py `_diag_context`: `sources` is always present.
   context: stamp(
     {
       items: [{ type: 'window_text', observation_id: null, at: isoAt(14, 31, 40), expires_at: isoAt(14, 36, 40), expired: false }],

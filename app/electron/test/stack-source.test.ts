@@ -438,7 +438,7 @@ test('the recognition model ask stays until 下载 or 以后再说; its result l
   t.mock.timers.tick(600_000);
   h.source.setVoiceHint(null);
   assert.equal(phase(), 'download_ask');
-  h.source.decide('voice-hint', { kind: 'download' });
+  h.source.decide('voice-hint');
   h.source.setVoiceHint({ kind: 'downloading', fraction: 0, receivedMB: 0, totalMB: 239 });
   assert.equal(phase(), undefined, 'its progress is in the downloads window');
   assert.equal(downloads, 1);

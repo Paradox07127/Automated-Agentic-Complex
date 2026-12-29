@@ -291,19 +291,15 @@ const WRITTEN_BY: Readonly<Record<string, string>> = {
 
 export const rowOf = (id: string): string => WRITTEN_BY[id] ?? id;
 
-/** The rows each plug-in's card on 功能 holds under 细项 (its switch is the card itself). */
+/** The rows a plug-in's card on 功能 holds under 细项 first, before those plugins.json gives it (its switch is the card itself). */
 const CARD_ROWS: Readonly<Partial<Record<PluginId, readonly string[]>>> = {
   light_ai: ['speakWhen', 'quiet_hours', 'scope'],
   voice: ['mute', 'voice_volume', 'micDevice', 'tts', 'svc_tts', 'voiceProvider', 'voiceModelSource', 'voiceUnload', 'voiceInlineSounds', 'svc_tts_api', 'svc_tts_openai', 'svc_tts_breeze'],
-  screen_awareness: ['wintext', 'typing', 'bgshot'],
   screen_reading: ['shot'],
   computer_use: ['shot', 'actMarks'],
-  coding_sessions: ['hooks'],
-  daily_brief: ['brief_weekly', 'briefHour'],
-  personal_agent: ['scope'],
   screen_live: ['actMarks', 'liveAppearance', 'liveModel', 'liveScope', 'liveOpenMic'],
-  motion_generation: ['svc_motion', 'motionModel', 'motionBackend', 'motionSteps', 'motionTextWeight', 'motionPathWeight', 'motionToken'],
-  motion_capture: ['svc_mocap', 'mocapToken'],
+  motion_generation: ['svc_motion'],
+  motion_capture: ['svc_mocap'],
   dance: ['danceCache'],
   game_dailies: ['dailiesGame', 'dailiesEndfield', 'dailiesFolder', 'dailiesConfig', 'dailiesArknights', 'maaProgram', 'maaConfig', 'maaTasks', 'maaStage', 'maaServer', 'maaConnection', 'maaAddress'],
 };

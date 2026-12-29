@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { IconName } from '../Icon';
 import { ICON_PATHS } from '../iconPaths';
-import { KitGlyph, type KitGlyphName } from './KitGlyph';
+import { KitGlyph } from './KitGlyph';
 import { capCount } from '../CountBadge';
 import styles from './StatusMark.module.css';
 
@@ -17,11 +17,8 @@ export type MarkShape =
 /** A shape the pages draw too. */
 const icon = (name: IconName) => <path d={ICON_PATHS[name]} fill="currentColor" fillRule="evenodd" stroke="none" />;
 
-/** The status column's game sprites (board .d-ico) and their edge in px. */
-const SPRITE = { waiting: ['mission', 18] } as const satisfies Partial<Record<MarkShape, readonly [KitGlyphName, number]>>;
-
-// The other shapes, on a 24 grid.
-const SHAPE: Record<Exclude<MarkShape, keyof typeof SPRITE>, ReactNode> = {
+// Every shape but `waiting`, a game sprite, on a 24 grid.
+const SHAPE: Record<Exclude<MarkShape, 'waiting'>, ReactNode> = {
   error: icon('warn'),
   reminder: icon('bell'),
   unread: <path d="M4.5 4.5h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H12l-4.5 3.5v-3.5h-3a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM7 9.2h10M7 12.6h6" />,
@@ -100,7 +97,7 @@ export function StatusMark({ shape, label, cap, count, mirror, flash, work, onCl
     <>
       <span className={styles.disc}>
         {shape === 'waiting' ? (
-          <KitGlyph name={SPRITE[shape][0]} size={SPRITE[shape][1]} />
+          <KitGlyph name="mission" size={18} />
         ) : (
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-shape={shape} data-spin={shape === 'working' ? '' : undefined}
             fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">

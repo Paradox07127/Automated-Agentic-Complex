@@ -64,7 +64,7 @@ export interface FakeBridgeOptions {
   capabilities?: Partial<Capabilities>;
 }
 
-/** The shell's capability bits for a surface; the fake host always has an avatar, and it loops actions; like a macOS or
+/** The shell's capability bits for a surface; the fake host always has an avatar; like a macOS or
  *  `--config` launch it keeps no desktop shortcut. */
 function nativeCapabilities(surface: Surface): Capabilities {
   const bits = SURFACE_CAPABILITIES[surface];
@@ -511,7 +511,6 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         detectedFace: true,
         faceControls: 18,
         delivered: true,
-        timingMs: { analyze: 36, retarget: 2.1, total: 38.5 },
       }),
       startLive: async (options) => ({ ok: true, streamId: options.streamId }),
       stopLive: async (options) => ({ ok: true, streamId: options.streamId }),

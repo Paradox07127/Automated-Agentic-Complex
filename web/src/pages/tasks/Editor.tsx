@@ -17,8 +17,6 @@ interface EditorProps {
   /** Undefined while still reading; null when the read failed. */
   scopes: Choice[] | null | undefined;
   conversations: Choice[] | null | undefined;
-  /** Reads the scopes and conversations again. */
-  canPick: boolean;
   /** Gives her one more folder to read and picks it. */
   onAddScope: () => void;
   problem: string | null;
@@ -62,7 +60,7 @@ function Pick({ label, value, options, onChange, missing }: { label: string; val
   );
 }
 
-export function Editor({ draft: d, dirty, onChange, scopes, conversations, canPick, onAddScope, problem, canWork, now, kept }: EditorProps) {
+export function Editor({ draft: d, dirty, onChange, scopes, conversations, onAddScope, problem, canWork, now, kept }: EditorProps) {
   const { t } = useTranslation(['tasks', 'settings']);
   const set = (patch: Partial<EditDraft>) => onChange({ ...d, ...patch });
   const work = d.does === 'work';
@@ -146,7 +144,7 @@ export function Editor({ draft: d, dirty, onChange, scopes, conversations, canPi
             <>
               <Row label={t('editor.scope')} note={t('editor.scopeNote.repeat')}>
                 <Pick label={t('editor.scope')} value={d.scopeId} options={scopes} missing={t('editor.noScope')} onChange={(v) => set({ scopeId: v })} />
-                <Btn size="sm" variant="ghost" icon="folder" disabled={!canPick} disabledReason={t('create.noPicker')} onClick={onAddScope}>
+                <Btn size="sm" variant="ghost" icon="folder" onClick={onAddScope}>
                   {t('settings:scope.add')}
                 </Btn>
               </Row>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { getBridge, type CharacterEntry } from '../../bridge';
+import { getBridge } from '../../bridge';
 import type { ExportItem } from '../../bridge/character';
 import type { CharacterProfile } from '../../domain';
 import { bridgeFailure, failureLine, shellReason } from '../../domain/errorText';
@@ -31,9 +31,6 @@ import { pendingHead, useSwitch } from './useSwitch';
 import styles from './Page.module.css';
 import { SAVED_QUERY } from '../../data/settings';
 
-type Roster = CharacterEntry[];
-
-const NO_ROSTER: Roster = [];
 const opFailure = (e: unknown) => {
   const { code, detail } = bridgeFailure(e);
   return failureLine({ code: code ?? '', detail: detail ?? undefined });
@@ -94,9 +91,7 @@ export function CharacterPage() {
   const host = useHostCharacter();
 
   const list = useRoster();
-  // No catalog when the shell does not implement the op.
-  const noCatalog = bridgeFailure(list.error).code === 'not_implemented';
-  const roster = noCatalog ? NO_ROSTER : list.data;
+  const roster = list.data;
   const inactive = host.known && host.current === null && host.avatar?.state === 'stopped' && !roster?.some((c) => c.active);
   const her = inactive ? undefined : currentOf(roster?.filter((c) => !c.damaged), host.current);
   const canRender = her?.renderEnabled !== false;
@@ -137,8 +132,8 @@ export function CharacterPage() {
   const [scene, setScene] = useState<SceneReport>({ deck: false, compact: false });
   // The same report again keeps the state, so the page and the operator under it do not draw again.
   const onScene = useCallback((s: SceneReport) => setScene((o) => (o.deck === s.deck && o.compact === s.compact ? o : s)), []);
-  const empty = !noCatalog && list.data?.length === 0;
-  const loading = !noCatalog && list.isPending;
+  const empty = roster?.length === 0;
+  const loading = list.isPending;
   const restart = () =>
     void getBridge()
       .supervisor.restart('avatar')
@@ -170,7 +165,7 @@ export function CharacterPage() {
     if (handed) packages.take(handed);
   }, [handed]);
   const [over, setOver] = useState(false);
-  const files = (e: DragEvent) => !noCatalog && e.dataTransfer.types.includes('Files');
+  const files = (e: DragEvent) => e.dataTransfer.types.includes('Files');
   const onDrop = (e: DragEvent) => {
     if (!files(e)) return;
     e.preventDefault();
@@ -393,7 +388,7 @@ export function CharacterPage() {
       ) : (
         <TrainingRoom stage={her?.stage} silhouette={her?.silhouette} />
       )}
-      {!noCatalog && <ReadIssue shell q={list} what={t('reads.list')} />}
+      <ReadIssue shell q={list} what={t('reads.list')} />
       <ReadIssue shell q={motions} what={t('reads.motions')} />
       <ReadIssue shell q={library.list} what={t('reads.imported')} />
       {!her?.stage && <EdgeDeco />}

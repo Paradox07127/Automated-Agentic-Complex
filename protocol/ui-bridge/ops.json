@@ -183,22 +183,16 @@
   },
   "capabilities": {
     "main": {
-      "revealInFinder": true,
-      "nativeFilePicker": true,
       "filesOrFolderPicker": true,
       "avatar": true,
       "computerUse": "host:control"
     },
     "stack": {
-      "revealInFinder": true,
-      "nativeFilePicker": false,
       "filesOrFolderPicker": false,
       "avatar": "host:avatar",
       "computerUse": false
     },
     "onboarding": {
-      "revealInFinder": false,
-      "nativeFilePicker": false,
       "filesOrFolderPicker": false,
       "avatar": false,
       "computerUse": false

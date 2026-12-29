@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Btn, Field, Fold, Select } from '../../ui';
 import { Pop } from '../../ui/game';
 import i18next from '../../i18n';
+import { TITLE, titleOk } from '../../features/character/MotionEditDialog';
 import { length } from './Library';
 import { MMD_IGNORED_REASON } from './labels';
 import { hasVocal, NONE, offsetOf, soundFault, StagePick, Tracks, type Sound, type Track } from './Tracks';
@@ -12,12 +13,6 @@ import styles from './ImportDialog.module.css';
 /** motion_tool's longest motion. */
 const MAX_SECONDS = 360;
 
-/** motion_tool's title rule: 1–64 characters once trimmed. */
-const TITLE = 64;
-const titleOk = (t: string) => {
-  const n = [...t.trim()].length;
-  return n >= 1 && n <= TITLE;
-};
 const cut = (t: string, n: number) => [...t.trim()].slice(0, n).join('').trim();
 
 /** Part of the stored title, unlike the page's ` │ `. */

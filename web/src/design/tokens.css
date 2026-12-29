@@ -6,7 +6,6 @@
   --ef-canvas: #161616;
   --ef-base: #191919;
   --ef-raised: #222222;
-  --ef-overlay: #2A2A2A;
   --ef-surface-1: #222222;
   --ef-surface-2: #2E2E2E;
   --ef-surface-3: #353535;
@@ -173,7 +172,6 @@
   --ef-canvas: #ECECE9;
   --ef-base: #F4F4F2;
   --ef-raised: #FFFFFF;
-  --ef-overlay: #FFFFFF;
   --ef-surface-1: #FFFFFF;
   --ef-surface-2: #E4E4E0;
   --ef-surface-3: #D9D9D6;
@@ -422,16 +420,13 @@
   --ef-g-guide-frame: rgba(23,23,23,.502);
   --ef-g-card-blue: #1A87F1;
   --ef-g-card-yellow: #FFF100;
-  --ef-g-card-light: #FFFA58;
   --ef-g-card-mute: #5F5F5F;
   --ef-g-card-teal: #00EFBB;
-  --ef-g-card-teal-ink: #007C61;
   --ef-g-card-pink: #F21779;
   --ef-g-card-pink-rim: #FF6AAD;
   --ef-g-card-bust-glow: #FFABEA;
   --ef-g-card-cyan: #00C2ED;
   --ef-g-card-full-glow: #7DFFFC;
-  --ef-g-card-full-light: #0047FF;
   --ef-g-card-cap: #BDBDBD;
   --ef-kit-cap-white: #F2F1EF;
   --ef-kit-cap-dark: #444444;
@@ -587,8 +582,6 @@
   --ef-k-pop-y: #FFE21F;
   --ef-k-ink-12-33: rgba(18,18,18,.33);
   --ef-k-band: #F4F4F2;
-  --ef-k-b65: rgba(0,0,0,.65);
-  --ef-k-tag-ink: #353535;
   --ef-k-w07: rgba(255,255,255,.07);
   --ef-k-w06: rgba(255,255,255,.063);
   --ef-k-b12: rgba(0,0,0,.12);
@@ -631,7 +624,6 @@
   --ef-fs-16: 16px;
   --ef-fs-17: 17px;
   --ef-fs-9h: 9.5px;
-  --ef-fs-23: 23px;
   --ef-fs-20: 20px;
   --ef-fs-22: 22px;
   --ef-fs-19: 19px;
@@ -708,20 +700,17 @@
   --ef-row-min-2: 52px;
   --ef-row-min-compact: 38px;
   --ef-row-pad-y: 8px;
-  --ef-page-header: 56px;
   --ef-banner: 40px;
   --ef-wide: 112%;
   --ef-wider: 125%;
   --ef-page-pad: 24px;
   --ef-sec-gap: 24px;
   --ef-r-2: 0;
-  --ef-r-3: 0;
   --ef-r-btn: 0;
   --ef-r-panel: 0;
   --ef-r-card: 6px;
   --ef-r-cap: 999px;
   --ef-r-bubble: 14px;
-  --ef-r-window: 12px;
   --ef-r-key-lg: 19px;
   --ef-r-key-sm: 14px;
   --ef-r-seg: 13px;
@@ -760,8 +749,6 @@
   --ef-z-tooltip: 1500;
   --ef-dur-instant: 80ms;
   --ef-dur-base: 160ms;
-  --ef-dur-hud-in: 160ms;
-  --ef-dur-retrigger: 70ms;
   --ef-dur-panel-in: 220ms;
   --ef-ease-standard: cubic-bezier(.33,0,.67,1);
   --ef-ease-snap: cubic-bezier(.16,1,.3,1);
@@ -796,9 +783,7 @@
 }
 
 [data-reduce-motion] {
-  --ef-dur-hud-in: 120ms;
   --ef-dur-panel-in: 120ms;
-  --ef-dur-retrigger: 0ms;
   --ef-dur-g-panel-in: 120ms;
   --ef-dur-g-toast-in: 120ms;
   --ef-dur-g-cell-in: 120ms;
@@ -813,6 +798,5 @@
 @media (max-height: 699px) {
   :root {
     --ef-sec-gap: 18px;
-    --ef-page-header: 48px;
   }
 }

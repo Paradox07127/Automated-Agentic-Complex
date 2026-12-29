@@ -154,7 +154,7 @@ export async function inspectedFile(o: Json, picture: Picture): Promise<HeldFile
   const { may_change: mayChange, thumbnail, ...info } = o.info as Json;
   return { kind, also, error, ...several, model: { format: o.format, members: o.members, member: o.member,
     info: { ...info, mayChange, thumbnail: await picture(thumbnail) }, body: o.body, leftOut: o.left_out,
-    missingTextures: o.missing_textures, triangles: o.triangles, bytes: o.bytes, bases: o.bases, base: o.base } };
+    missingTextures: o.missing_textures, bytes: o.bytes, bases: o.bases, base: o.base } };
 }
 
 /** What character_tool check's `row`, asked with a scratch directory, tells of a package beside its relation to the installed one. The

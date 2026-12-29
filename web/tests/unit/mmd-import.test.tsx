@@ -181,12 +181,12 @@ it.each(['取消', 'leaving the page'])('the files a scan unpacked are discarded
   expect(drop).toHaveBeenCalledWith('scan_1');
 });
 
-it('a dance whose face data was too large to import says so by name', async () => {
-  const dance = { id: 'mmd_dance_1', title: '示例舞蹈', durationS: 8, hasBgm: false, format: 'vmd', warnings: ['face_budget'] };
+it('a dance imported with a warning counts it', async () => {
+  const dance = { id: 'mmd_dance_1', title: '示例舞蹈', durationS: 8, hasBgm: false, format: 'vmd', warnings: ['vmd_tail'] };
   vi.spyOn(bridge.mmd, 'importScan').mockResolvedValue({ ok: true, actions: [dance], failed: [], left: 0 });
   const hook = renderHook(() => useMmdImport(() => {}));
   await act(async () => hook.result.current.confirm(PLAN));
-  expect(hook.result.current.note).toEqual({ ok: true, text: '已导入「示例舞蹈」，有 1 条提示。「示例舞蹈」的表情数据太大，没有导入表情', missed: [] });
+  expect(hook.result.current.note).toEqual({ ok: true, text: '已导入「示例舞蹈」，有 1 条提示', missed: [] });
 });
 
 it('dances whose stage does not read come without it, by name and with the tool\'s own words', async () => {

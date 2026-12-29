@@ -326,7 +326,6 @@
     "new": "新角色",
     "version": "当前 {{from}} → {{to}}",
     "switch": "{{action}}：{{name}}",
-    "notSupported": "当前版本暂不支持该功能",
     "sum": {
       "text": "成功 {{installed}}、跳过 {{skipped}}、失败 {{failed}}{{details}}{{lost}}",
       "detail": "；{{name}}：{{reason}}",

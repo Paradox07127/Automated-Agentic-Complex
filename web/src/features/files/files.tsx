@@ -20,8 +20,8 @@ export function FileGlyph({ name, size }: { name: string; size: 16 | 28 }) {
 interface FileKeys<F> {
   /** On each file's button. */
   bind: (f: F) => { onClick: () => void; onContextMenu: (e: MouseEvent<HTMLElement>) => void; onKeyDown: (e: KeyboardEvent<HTMLElement>) => void };
-  /** Shows it in its folder; null where the shell cannot. */
-  reveal: ((f: F) => void) | null;
+  /** Shows it in its folder. */
+  reveal: (f: F) => void;
   reverting: (f: F) => boolean;
   /** Why the shell could not open or show it the last time. */
   broken: (f: F) => string | null;
@@ -54,7 +54,7 @@ export function useFileKeys<F extends Omit<Artifact, 'opened'>>({ onOpened, relo
   const open = async (f: F) => {
     if (await shell(f, bridge.open.artifact(f.absolute_path))) await onOpened(f).catch(fail);
   };
-  const reveal = bridge.capabilities.revealInFinder ? (f: F) => void shell(f, bridge.open.revealInFinder(f.absolute_path).then(() => 'shown')) : null;
+  const reveal = (f: F) => void shell(f, bridge.open.revealInFinder(f.absolute_path).then(() => 'shown'));
   const copy = (f: F) => bridge.clipboard.writeText(f.absolute_path).then(() => toast(t('actions.copied', { path: f.absolute_path })), (e: unknown) => toast(shellReason(e), { severity: 'danger' }));
   const putBack = async (f: F) => {
     setReverting((r) => [...r, f.absolute_path]);
@@ -75,7 +75,7 @@ export function useFileKeys<F extends Omit<Artifact, 'opened'>>({ onOpened, relo
   const items = (f: F): MenuItem[] => [
     { kind: 'head', label: f.name },
     { kind: 'item', label: t('common:actions.open'), onSelect: () => void open(f) },
-    ...(reveal ? [{ kind: 'item' as const, label: t('artifacts.reveal', { where }), onSelect: () => reveal(f) }] : []),
+    { kind: 'item', label: t('artifacts.reveal', { where }), onSelect: () => reveal(f) },
     { kind: 'item', label: t('artifacts.copyPath'), onSelect: () => void copy(f) },
     ...(f.version > 1
       ? [{ kind: 'item' as const, label: t('artifacts.revertTo', { version: f.version - 1 }), danger: true, ...(reverting.includes(f.absolute_path) ? { disabled: true, reason: t('artifacts.reverting', { version: f.version - 1 }) } : {}), onSelect: () => setRevert(f) }]

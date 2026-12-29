@@ -152,7 +152,6 @@
     "imported": "Imported {{titles}}",
     "importedHints_one": "Imported {{titles}} with {{count}} note",
     "importedHints_other": "Imported {{titles}} with {{count}} notes",
-    "faceTooLarge": ". The facial expressions of {{titles}} were too large and weren’t imported",
     "stageUnreadable": ". The stage of {{titles}} couldn’t be read and wasn’t imported",
     "stagePictures_one": ". {{count}} texture of the stage of {{titles}} is missing or can’t be read, so the parts that use it are a plain color",
     "stagePictures_other": ". {{count}} textures of the stage of {{titles}} are missing or can’t be read, so the parts that use them are a plain color",

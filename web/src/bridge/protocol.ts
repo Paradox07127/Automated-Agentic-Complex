@@ -40,8 +40,6 @@ export type Unsubscribe = () => void;
 
 /** Reported by each platform shell; the UI hides or degrades features whose bit is false. */
 export interface Capabilities {
-  revealInFinder: boolean;
-  nativeFilePicker: boolean;
   /** One open panel takes files and folders together (`mmd.scan`); without it the page asks for files or a folder first. */
   filesOrFolderPicker: boolean;
   avatar: boolean;
@@ -150,10 +148,6 @@ export interface LookWindow {
   bundle_id: string | null;
   title: string | null;
 }
-
-/** What the user decided on one of the shell's own stack cards: 下载 or 重试 on the voice hint's recognition model ask or
- *  failed download, which the native side downloads. agentd's cards are decided at agentd. */
-type StackDecision = { kind: 'download' };
 
 /** One-time opaque handle; never a path string. */
 export interface PickedHandle {
@@ -298,7 +292,8 @@ export interface AgenticComplexBridge {
     /** Pushes the shell's own cards on subscribe and after every change; `onError` when the source is unreachable.
      *  `watchStack` (stackWatch.ts) merges agentd's in. */
     onCards(cb: (p: StackPayload) => void, onError?: (e: BridgeError) => void): Unsubscribe;
-    decide(id: string, decision: StackDecision): Promise<void>;
+    /** 下载 or 重试 on the voice hint's recognition model ask or failed download; agentd's cards are decided at agentd. */
+    decide(id: string): Promise<void>;
     /** Puts away one of the shell's own cards. */
     collapse(id: string): Promise<void>;
   };

@@ -28,12 +28,6 @@ interface MotionOverridesReply {
   adjusted: MotionOverrideAdjusted[];
 }
 
-/** `avatar.playChain`: plays the chain that starts at `start` once on the desktop; resolves once she has started it. */
-interface PlayChainRequest {
-  start: string;
-  speed?: number;
-}
-
 /** `avatar.preview.sequence`: 1–32 clips played in order in the live preview, `blend_s` one shorter, each 0–2 s. */
 export interface PreviewSequence {
   clips: string[];
@@ -67,7 +61,8 @@ export interface MotionAvatarOps {
     /** Keeps the whole set as the user's and plays by it at once. */
     set(character: string, o: MotionOverrides): Promise<MotionOverridesReply>;
   };
-  playChain(character: string, r: PlayChainRequest): Promise<void>;
+  /** Plays the chain that starts at `start` once on the desktop; resolves once she has started it. */
+  playChain(character: string, start: string): Promise<void>;
   /** Changes of what her clips lead on to. */
   motionChain: MotionChainOps;
   /** The current appearance's mod switches. */

@@ -14,7 +14,8 @@ import { GameSeg, LoadBar, PanelHead, Pop } from '../../ui/game';
 import { baseReason, formatText, importReason, leftOutGroups, licenseText, originText, type ImportFailure } from './importText';
 import { sizeText } from '../../domain/components';
 import { voiceLanguage } from './labels';
-import { CODE_NAME, PROFILE_CHIPS, PROFILE_KEYS } from './profileLabels';
+import { chips, PROFILE_KEYS } from './profileLabels';
+import { letters, NAME_MAX, nameOk } from '../../../../protocol/ui-bridge/motion.mts';
 import rows from '../mmd/ImportDialog.module.css';
 import styles from './PackageImport.module.css';
 
@@ -31,14 +32,6 @@ export interface ImportPlan {
   files: { file: HeldFile; choice: FileChoice }[];
 }
 
-const NAME_MAX = 64;
-let segmenter: Intl.Segmenter;
-const letters = (s: string) => [...(segmenter ??= new Intl.Segmenter()).segment(s)].map((x) => x.segment);
-/** The shell's rule for a character's name (motionTitle). */
-const nameOk = (name: string) => {
-  const n = letters(name.trim()).length;
-  return n >= 1 && n <= NAME_MAX;
-};
 const stem = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/(.)\.[^.]*$/, '$1');
 
 /** Whether a package has the 覆盖 switch: one whose id is installed, unless it is the same package, which the install skips. */
@@ -164,7 +157,7 @@ function PackageView({ c, on, reading, onReplace, onFolder }: { c: Readable; on:
   const { t } = useTranslation(['character', 'common']);
   const a = c.about;
   const field = (label: string) => a?.profile.find((f) => f.label === label)?.value ?? '';
-  const cells = PROFILE_CHIPS.filter((label) => field(label) && !(label === CODE_NAME && field(label) === c.name));
+  const cells = chips(c.name, a?.profile ?? []);
   const why = replaceable(c) ? replaceNote(c, on) : c.relation === 'same' ? t('importer.same') : '';
   return (
     <div className={styles.view} data-package={c.index} data-relation={c.relation}>
@@ -195,7 +188,7 @@ function PackageView({ c, on, reading, onReplace, onFolder }: { c: Readable; on:
               {replaceable(c) && <ReplaceRow c={c} on={on} onChange={onReplace} />}
             </div>
           )}
-          {cells.length > 0 && <KV look="cells" items={cells.map((label) => ({ key: t(`profile.${PROFILE_KEYS[label]}`), value: field(label) }))} />}
+          {cells.length > 0 && <KV look="cells" items={cells.map(({ label, value }) => ({ key: t(`profile.${PROFILE_KEYS[label]}`), value }))} />}
           <KV
             items={[
               { key: t('name.version'), value: shown(versions(c)) },

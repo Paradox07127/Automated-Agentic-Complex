@@ -77,7 +77,7 @@ export function fakeImports(character: () => string) {
   // `songs=<n>`: a library of that many dances, for a check at scale.
   let mmd: MmdEntry[] = Array.from({ length: Number(hashQuery().get('songs')) || 0 }, (_, i) => ({
     id: `mmd_song_${i}`, title: `${i % 3 === 0 ? '极乐净土' : i % 3 === 1 ? 'ゴーストダンス' : 'Bad Apple!!'} ${i + 1}`, durationS: 120 + (i % 150), bgm: i % 7 !== 0 ? { name: 'song.wav', offsetS: null } : null, vocal: null, stage: null, lyrics: null, hasCamera: i % 2 === 0,
-    hasFace: i % 4 !== 0, project: null, role: null, createdAt: '2026-12-24T00:00:00Z', failed: {},
+    hasFace: i % 4 !== 0, project: null, role: null, failed: {},
   }));
   let deleted: MmdEntry[] = [];
   let importing = IMPORT_IDLE;
@@ -137,7 +137,7 @@ export function fakeImports(character: () => string) {
       if (character() !== packaged) return { ok: false, reason: 'internal', detail: `unknown_character: ${character()}` };
       const motions = imported().map((a) => ({
         id: a.id, clip: `imported_${a.id}`, title: a.label, format: a.id.startsWith('generated_') ? 'generated' : 'bvh', durationS: a.durationS ?? 0,
-        hasBgm: a.media?.bgm ?? true, createdAt: null, warnings: [],
+        hasBgm: a.media?.bgm ?? true, warnings: [],
       }));
       return { ok: true, motions };
     },
@@ -164,9 +164,9 @@ export function fakeImports(character: () => string) {
   const picked = new Map<string, string>();
   let stagesPicked = 0;
   /** A new dance; `ImportedMotion` of it. */
-  const add = (e: Omit<MmdEntry, 'id' | 'createdAt' | 'failed'>) => {
+  const add = (e: Omit<MmdEntry, 'id' | 'failed'>) => {
     const id = `mmd_dance_${++made}`;
-    mmd.push({ ...e, id, createdAt: new Date().toISOString(), failed: {} });
+    mmd.push({ ...e, id, failed: {} });
     return { id, title: e.title, durationS: e.durationS, hasBgm: e.bgm !== null, format: 'vmd', warnings: [] };
   };
   const ops: AgenticComplexBridge['mmd'] = {
@@ -258,10 +258,9 @@ export function fakeImports(character: () => string) {
         ok: true,
         detail: {
           id, source: `${e.title}.vmd`,
-          face: e.hasFace ? { mapped: ['あ', 'い', 'まばたき'], unmapped: ['てへぺろ'], blinkFromDance: true } : null,
+          face: e.hasFace ? { mapped: ['あ', 'い', 'まばたき'], blinkFromDance: true } : null,
           camera: e.hasCamera ? { cuts: Array.from({ length: Math.floor(e.durationS / 8) }, (_, k) => (k + 1) * 8), fovDeg: [12, 40] } : null,
           lanes: {
-            bins,
             mouth: e.hasFace ? Array.from({ length: bins }, (_, i) => (Math.floor(at(i)) % 2 === 0 ? 0.8 : 0)) : null,
             loudness: e.bgm ? Array.from({ length: bins }, (_, i) => 1 - Math.abs(i / bins - 0.5)) : null,
           },

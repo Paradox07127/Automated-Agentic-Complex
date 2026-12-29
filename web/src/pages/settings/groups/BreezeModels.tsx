@@ -247,7 +247,7 @@ export function BreezeRows({ b, v, breeze, local, sounds, voiceOn, gsvEstimate, 
   const unread = (id: string, title: string) => <SetRow id={id} title={title} desc={t('shared.unread')} indent control={null} />;
 
   return (
-    <div className={styles.library} data-breeze-models="">
+    <div className={styles.library}>
       {voiceOn && <ReadIssue q={b.q} what={t('breeze.model')} />}
       {voiceOn && <ReadIssue q={v.q} what={t('services.baseModel.groupBreeze')} />}
       {/* Each part draws from its own read once both have answered. */}

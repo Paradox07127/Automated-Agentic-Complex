@@ -52,11 +52,9 @@ export function ReplyFiles({ files, conv }: { files: NonNullable<WireTurn['files
                 <FileGlyph name={f.name} size={16} />
                 <FileName name={f.name} />
               </button>
-              {keys.reveal && (
-                <span className={styles.reveal}>
-                  <IconBtn icon="folder" size="sm" label={t('artifacts.reveal', { where: t('shell:fileManager') })} onClick={() => keys.reveal!(f)} />
-                </span>
-              )}
+              <span className={styles.reveal}>
+                <IconBtn icon="folder" size="sm" label={t('artifacts.reveal', { where: t('shell:fileManager') })} onClick={() => keys.reveal(f)} />
+              </span>
             </li>
           );
         })}

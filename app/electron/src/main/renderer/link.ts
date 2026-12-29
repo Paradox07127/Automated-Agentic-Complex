@@ -1370,10 +1370,10 @@ export class HostLink {
   }
 
   /** The chain from `start` once, a user play as playListed's; `action_played` with `chain` follows an ok `ack`. */
-  playChain(playId: string, character: string, start: string, speed?: number, onResult?: (r: CommandResult) => void): boolean {
+  playChain(playId: string, character: string, start: string, onResult?: (r: CommandResult) => void): boolean {
     const c = this.listing('actions');
     if (c === null) return false;
-    return this.sendPlay(playId, start, speed ?? 1, () => this.command(c, { v: 1, type: 'play_chain', play_id: playId, character, start, speed }, (r) => {
+    return this.sendPlay(playId, start, 1, () => this.command(c, { v: 1, type: 'play_chain', play_id: playId, character, start, speed: 1 }, (r) => {
       if (!r.ok && this.sent.delete(playId)) this.settlePlay();
       onResult?.(r);
     }), null) !== null;

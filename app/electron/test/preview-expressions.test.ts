@@ -166,12 +166,9 @@ test('a live follow sends a picture each time agentd asks and every pose to her,
   await turn();
   assert.deepEqual(said(socket).slice(1), [[.04, .25, 0, .75, 1, 2]], 'the second picture, the part asked for, goes out before the pose of the first');
   const pose = (n: number) => ({ active: true, hips_node: 5, hips_pos: [0, n, 0], bones: [[5, 0, 0, 0, 1]], face: [['eye_open_l', 0.2]] });
-  const timing_ms = { analyze: 28.4, retarget: 1.9, total: 30.8 };
-  socket.say({ detected_person: true, detected_face: true, has_hands: false, timing_ms, joints2d: [[.5, .25, 1]], legs: 0, pose: pose(1) });
-  const { latencyMs, timingMs, ...value } = (await first).value;
-  const { capture, ...rest } = timingMs as Record<string, number>;
-  assert.ok(Number(latencyMs) >= capture && capture >= 5);
-  assert.deepEqual(rest, timing_ms);
+  socket.say({ detected_person: true, detected_face: true, has_hands: false, joints2d: [[.5, .25, 1]], legs: 0, pose: pose(1) });
+  const { latencyMs, ...value } = (await first).value;
+  assert.ok(Number(latencyMs) >= 5);
   assert.deepEqual(value, { ok: true, streamId: 'live-1', picture: { jpeg: 'CQ==', joints: [[.5, .25, 1]] }, dt: .04, detected: true, legs: false, detectedFace: true,
     faceControls: 1, delivered: true });
   // Two more poses while the page is busy: she gets both, the page the last.

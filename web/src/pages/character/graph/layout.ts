@@ -72,7 +72,7 @@ const pose = (id: string, stance: string | undefined, y = POSE_Y): CanvasPort =>
 
 const WHEN: Record<string, string> = labelTable(['sit', 'floor', 'lie', 'boss'] as const, (id) => i18next.t(`motions:loop.when.${id}`));
 
-/** The event pools agentd draws from (protocol/C3-host-ipc/event-pools.json), without their posture suffix. */
+/** The event pools agentd draws from (motion/chooser.py), without their posture suffix. */
 const EVENT: Record<string, string> = labelTable(
   [
     'character.enter',

@@ -10,8 +10,6 @@ import styles from './CharCard.module.css';
 export interface CharCardProps {
   box: Box;
   name: string;
-  /** 英文名；没有时写 Operator；false 不画这一行 */
-  en?: string | false;
   head?: string | null;
   /** The card's framed ground, dark under the head and the words. */
   cover?: string | undefined;
@@ -24,7 +22,7 @@ export interface CharCardProps {
 /** What the pages put between the parts of `doing` (the app, then what she does). */
 const DOING_SEP = ' │ ';
 
-export function CharCard({ box, name, en, head, cover, doing, meta, compact, onClick }: CharCardProps) {
+export function CharCard({ box, name, head, cover, doing, meta, compact, onClick }: CharCardProps) {
   const rect = [[0, 0], [box.width, 0], [box.width, box.height], [0, box.height]] as const;
   const size = compact ? 44 : 56;
   const { t } = useTranslation('game');
@@ -41,7 +39,7 @@ export function CharCard({ box, name, en, head, cover, doing, meta, compact, onC
           </span>
           <span className={styles.charText}>
             <b className={styles.charName} title={name}>{name}</b>
-            {en !== false && <span className={styles.charEn}>{en || 'Operator'}</span>}
+            {compact && <span className={styles.charEn}>Operator</span>}
             {doing && (
               <span id={`${id}-doing`} className={styles.charDoing} title={doing}>
                 {doing.split(DOING_SEP).map((part, i) =>
