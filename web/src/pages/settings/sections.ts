@@ -25,7 +25,7 @@ type SectionKey = Dotted<SectionId>;
 
 export const CHAR_SECTIONS: readonly CharSection[] = [
   section('behavior', 'behavior/touch', ['avatar_click', 'beh.touch', 'beh.pinch', 'beh.greet', 'beh.mouse']),
-  section('behavior', 'behavior/show', ['beh.moods', 'beh.watch', 'beh.inertia', 'beh.physics', 'beh.importedPhysics', 'beh.clothLightness', 'beh.face'], 'behavior/expression'),
+  section('behavior', 'behavior/show', ['beh.moods', 'beh.watch', 'beh.inertia', 'beh.physics', 'beh.importedPhysics', 'beh.clothLightness', 'beh.mmdSwing', 'beh.face'], 'behavior/expression'),
   section('behavior', 'behavior/sound', ['soundOutput', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'cardSounds', 'cardMusic', 'cardVolume']),
   section('desktop', 'desktop/common', ['beh.stay', 'beh.framing', 'capHide']),
   section('desktop', 'desktop/window', ['beh.sit', 'beh.lean', 'beh.push'], 'desktop/windowInteraction'),
@@ -87,11 +87,12 @@ export const SHOWN_WHEN: Readonly<Record<string, (saved: Readonly<Record<string,
 const firstOff = (...ids: string[]) => (saved: Readonly<Record<string, unknown>>) => ids.find((id) => saved[id] === false) ?? false;
 
 /** Drawn but taking no change while this holds; a string is the row to turn on first. 半身 always stays in place; the enhanced physics
- *  needs 头发与衣物物理模拟, and 衣物轻盈度 both. */
+ *  and 自带物理的晃动幅度 need 头发与衣物物理模拟, and 衣物轻盈度 both. */
 export const OFF_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, unknown>>) => boolean | string>> = {
   'beh.stay': bust,
   'beh.importedPhysics': firstOff('beh.physics'),
   'beh.clothLightness': firstOff('beh.physics', 'beh.importedPhysics'),
+  'beh.mmdSwing': firstOff('beh.physics'),
   'rnd.bustScene': firstOff('rnd.bustWindow'),
   'rnd.bustDepth': firstOff('rnd.bustWindow'),
   'rnd.bustTurn': firstOff('rnd.bustWindow'),

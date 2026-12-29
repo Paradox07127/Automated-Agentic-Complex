@@ -398,7 +398,8 @@ def games(work, fit):
 
 
 def write(work, model, fit):
-    """Write interaction/actor-cloth.json into the package copy `work`; a model without springs and drivers has none, unless it follows the base's."""
+    """Write interaction/actor-cloth.json into the package copy `work`; a model without springs and drivers has none, unless it follows the
+    base's or has a Rigid, for the player reads that one's beside it."""
     game = games(work, fit)
     all_trees, moves = trees(model, fit)
     points, nodes = body(model, fit, moves); own = limbs(fit, points, nodes); chair = seats(work, fit); files = the_files(model, fit, moves, points); hem = hems(model, fit); colliders, seen, teams, count, skirts = [], {}, [], {}, []
@@ -413,7 +414,7 @@ def write(work, model, fit):
             skirts += lifted(fit, group); at += [listed(('seat', s.node, *exact((*s.start, *s.end, *s.radii)), *clips), dict(s.document(fit), name=s.limb, clips=clips)) for s, clips in chair if not any(t.lies for t in group)]
         count[kind] = count.get(kind, 0)+1; teams.append(record(f'VRM_{kind}_{count[kind]}', group, kind, joined, team, at, fit))
     ribbons, rebinds, turns = drivers(model, fit, moves, skirts)
-    if not teams and not ribbons and not turns and not game:return
+    if not teams and not ribbons and not turns and not game and not model.rigid:return
     for t in teams:t['collider']['colliders'] = [c+len(game.get('colliders', [])) for c in t['collider']['colliders']]
     whole = dict(teams=teams, colliders=colliders, ribbonDrivers=ribbons, attachmentRebinds=rebinds, followDampers=[], **({'sleeveSolvers': []} if 'sleeveSolvers' in game else {}))
     work.write(FILE, dict(schema='actor-cloth/v1', **{k: game.get(k, [])+v for k, v in whole.items()}, boneTurns=turns, extensions=dict(lengthLimit=1.05, **(dict(settleFrames=SETTLE) if teams else {}))))

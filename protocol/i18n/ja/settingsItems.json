@@ -19,6 +19,7 @@
     "render_secondary_motion": "髪と衣服の物理演算",
     "render_imported_physics": "ダンスとモーションキャプチャの物理演算強化",
     "render_cloth_lightness": "衣服の軽さ",
+    "render_mmd_swing": "モデル付属の物理の揺れ幅",
     "step_sounds": "歩行音",
     "card_sounds": "カードの効果音",
     "card_music": "カードの音楽",

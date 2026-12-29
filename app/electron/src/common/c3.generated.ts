@@ -485,7 +485,7 @@ export interface C2a {
     grounding?: { mode?: 'off' | 'contact' | 'cast' };
     steps?: { gain?: number; ground?: 'wood' | 'concrete' };
     music?: { gain?: number };
-    cloth?: { enhanced?: boolean; lightness?: number };
+    cloth?: { enhanced?: boolean; lightness?: number; swing?: number };
     weather?: 'clear' | 'rain' | 'snow';
     build?: {
       ssaa?: 1 | 2;

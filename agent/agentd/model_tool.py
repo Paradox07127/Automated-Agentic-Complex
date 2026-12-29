@@ -222,13 +222,13 @@ def inspected(args, folder):
     out = dict(kind=held.kind, **(dict(also=held.also) if held.also else {}), **several, format=PurePosixPath(member).suffix.lower()[1:],
                members=sorted({member, *held.models[:ITEMS - 1]}), member=member,
                info=dict(name=None, author=None, version=None, comment=None, license={}, may_change=None, thumbnail=None),
-               body=dict(bones=False, missing=[], expressions=0, eyes=False, swings=False), left_out=[], missing_textures=[], triangles=0, bytes=held.bytes)
+               body=dict(bones=False, missing=[], expressions=0, eyes=False, swings=False, physics=False), left_out=[], missing_textures=[], triangles=0, bytes=held.bytes)
     model, info, wanted, decisions, files = None, None, set(), (), opened(path)
     if out["format"] == "vrm":
         try: out["format"], info = about(files, member)
         except BAD_FILE: pass
     try:
-        model = load(files, member); info = model.info
+        model = load(files, member); info = model.info; physics, model.rigid = model.rigid is not None, None
         content_module("model_import.chains").grow(model)
         decisions, wanted = pieces(model)
     except (Failure, ValueError) as error:
@@ -237,7 +237,7 @@ def inspected(args, folder):
     if model is not None:
         gaze = content_module("model_import.model").GAZE
         out["body"].update(bones=True, expressions=sum(bool(e.binds) and name not in gaze for name, e in model.expressions.items()),
-                           eyes=any(float(mesh.gaze.max(initial=0)) > 0 for mesh in model.meshes), swings=bool(model.springs))
+                           eyes=any(float(mesh.gaze.max(initial=0)) > 0 for mesh in model.meshes), swings=bool(model.springs), physics=physics)
         # A reader records a texture it did not find as missing_texture:<name>.
         lost = [code for code in model.left_out if code.startswith("missing_texture:")]
         out.update(left_out=listed(code for code in model.left_out if not code.startswith("missing_texture:")), missing_textures=listed(code.partition(":")[2] for code in lost),
@@ -270,7 +270,7 @@ def named(card, name):
     return dict(card, name=name, **({"i18n": {code: {key: value for key, value in said.items() if key != "name"} for code, said in card["i18n"].items()}} if "i18n" in card else {}))
 
 
-def convert(library, args, folder, source, member, name, base, character, version, worn, copies, materials, replaces=None):
+def convert(library, args, folder, source, member, name, base, character, version, worn, copies, materials, physics, replaces=None):
     progress = Progress().span(STAGES); progress("read", 0)
     if args.out.exists(): fail("output_already_exists", args.out)
     installed = library.package(base)
@@ -279,6 +279,7 @@ def convert(library, args, folder, source, member, name, base, character, versio
     if reason is not None: fail("unsupported_base:" + reason, base)
     keep = folder / "model"; keep.mkdir()
     files = opened(source); model = load(files, member)
+    if not physics: model.rigid = None
     content_module("model_import.chains").grow(model); lacks = pieces(model)[1] - lends
     if lacks: fail("unsupported_base:no_material", ",".join(sorted(lacks)))
     # Every file the model took; its names may be none a directory of this system can hold.
@@ -291,7 +292,7 @@ def convert(library, args, folder, source, member, name, base, character, versio
                                                         tell=lambda stage: progress(stage, 0))
     Package(part)
     write_json(keep / "imports.json", dict(schema=SCHEMA, name=name, member=member, base=dict(id=package.id, version=package.version),
-                                           author=model.info.author, license=model.info.license, may_change=model.info.may_change, version=version, replaces=replaces, worn=worn, copies=copies, materials=materials,
+                                           author=model.info.author, license=model.info.license, may_change=model.info.may_change, version=version, replaces=replaces, worn=worn, copies=copies, materials=materials, physics=physics,
                                            created_at=now()))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     # Another run may have written it since.
@@ -314,7 +315,7 @@ def run_build(args):
     with working(args.scratch) as folder:
         held = holds(args.source, args.member)
         if held.kind != "model": fail("unsupported_model:member", args.member or args.source.name)
-        return convert(library, args, folder, args.source, held.member, name, args.base, args.id or new_id(library, name), args.version, args.worn, args.copy, args.materials)
+        return convert(library, args, folder, args.source, held.member, name, args.base, args.id or new_id(library, name), args.version, args.worn, args.copy, args.materials, args.physics)
 
 
 def run_rebuild(args):
@@ -326,7 +327,7 @@ def run_rebuild(args):
     major, minor, patch = version_key(installed["version"])
     with working(args.scratch) as folder:
         return convert(library, args, folder, index.parent / SOURCE, kept["member"], kept["name"], args.base or kept["base"]["id"],
-                       args.character, "%d.%d.%d" % (major, minor, patch + 1), kept.get("worn", False), kept.get("copies", []), kept.get("materials", False), installed["package"])
+                       args.character, "%d.%d.%d" % (major, minor, patch + 1), kept.get("worn", False), kept.get("copies", []), kept.get("materials", False), kept.get("physics", False) if args.physics is None else args.physics, installed["package"])
 
 
 def main(argv=None):
@@ -342,6 +343,8 @@ def main(argv=None):
         if command in ("build", "rebuild"):
             sub.add_argument("--base", required=command == "build", help="the installed character whose shaders, light and motions it takes")
             sub.add_argument("--out", type=Path, required=True, help="the new package file, on the volume of --scratch")
+            sub.add_argument("--physics", action=argparse.BooleanOptionalAction, default=False if command == "build" else None,
+                             help="hair, cloth and body swing by the file's own rigid bodies and joints; a rebuild without either stays as it was")
         if command == "build":
             sub.add_argument("--name", required=True); sub.add_argument("--id"); sub.add_argument("--version", default="1.0.0")
             sub.add_argument("--worn", action="store_true", help="a look of the base, not a character of its own")

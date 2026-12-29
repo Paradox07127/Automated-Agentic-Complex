@@ -71,7 +71,7 @@ class Fit:
     it, in rig axes. own: model bone -> its own node, after the base's in rest and bind. hold: the first own bone of a spring that starts at a
     body bone -> the node at the body bone's place it hangs from, for the solver turns the node that holds a chain. twists: for each forearm of
     a model with twist bones there, (them, its place, its way over its length squared, the nodes at TWISTS, the hand's). game: model bone -> the
-    base's node it is, for clothes and hair made on the base's own skeleton; they follow its clips and its cloth. follows: `game` and
+    base's node it is, for clothes and hair made on the base's own skeleton; they follow its clips and its cloth, but for a model with a Rigid, whose bodies move them. follows: `game` and
     the chains cut finer than the base's, each bone with the node that turns the stretch it lies on. blends: a bone of a chain cut finer -> the
     neighbour of its node and the share of it that turns with that, for the base's own skin goes half with each at a joint. face: the nodes that move
     the face, which none is."""
@@ -93,7 +93,7 @@ class Fit:
                 if b in REQUIRED:raise bad_model('proportions', a)
                 # A finger without a length has no way to point.
                 del self.at[b]; del model.humanoid[b]; model.left_out.append('damaged:'+b)
-        self.game = self.follows = {}; self.blends = {}; self.eyes(); self.place(); still = self.kept(); still[[*face]] = True; self.game = self.alike(still)
+        self.game = self.follows = {}; self.blends = {}; self.eyes(); self.place(); still = self.kept(); still[[*face]] = True; self.game = {} if model.rigid else self.alike(still)
         if self.game:self.place(); self.follows = {**self.along(still), **self.game}
         self.twists = [*self.twisting()]; self.append()
 

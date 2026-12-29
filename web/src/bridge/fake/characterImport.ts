@@ -43,7 +43,7 @@ const VRM: HeldModel = {
   format: 'vrm1', members: ['clip.vrm'], member: 'clip.vrm',
   info: { name: 'Pink Claw-Clip Girl', author: 'Sample Studio', version: '3.0', comment: null, mayChange: true, thumbnail: picture('Pink', '#f3b6cb', '#a14f74'),
     license: { avatarPermission: 'everyone', modification: 'allowModificationRedistribution', creditNotation: 'unnecessary', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' } },
-  body: { bones: true, missing: [], expressions: 18, eyes: true, swings: true }, leftOut: [], missingTextures: [], triangles: 43000, bytes: 16791024, bases: BASES, base: 'voice_a',
+  body: { bones: true, missing: [], expressions: 18, eyes: true, swings: true, physics: true }, leftOut: [], missingTextures: [], triangles: 43000, bytes: 16791024, bases: BASES, base: 'voice_a',
 };
 const DENIED = { ...VRM, info: { ...VRM.info, name: '大肥鱼', author: 'NeetFan', version: null, mayChange: false, thumbnail: null, license: { avatarPermission: 'onlyAuthor', modification: 'prohibited', creditNotation: 'required' } } };
 /** What 重新转换 reads back of a character made from the user's own model. */
@@ -63,7 +63,7 @@ const BLANK = { identity: '', personality: '', relationship: '', tone_rules: [],
 function dropped(files: File[]): HeldFile[] {
   const names = files.map((f) => f.name), song = names.find((n) => /\.(wav|mp3)$/i.test(n)), rest = names.filter((n) => n !== song);
   return rest.map((file, index): HeldFile => {
-    if (/\.(vrm|pmx)$/i.test(file)) return { index, file, kind: 'model', also: [], model: { ...VRM, members: [file], member: file, base: 'si' }, error: null };
+    if (/\.(vrm|pmx)$/i.test(file)) return { index, file, kind: 'model', also: [], model: { ...VRM, format: /\.pmx$/i.test(file) ? 'pmx' : 'vrm1', members: [file], member: file, base: 'si' }, error: null };
     const motion = /\.(bvh|glb|gltf|vrma|fbx)$/i.test(file);
     return { index, file, kind: motion ? 'motion' : 'outfit', also: [], model: null, error: null, ...(motion && song && rest.length === 1 && { bgm: song }),
       ...(/\.(glb|fbx)$/i.test(file) && { takes: ['Idle', 'Wave', 'Walk'].map((name, i) => ({ index: i, name, durationS: 2.4 + 3 * i })) }) };

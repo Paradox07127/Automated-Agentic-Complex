@@ -233,7 +233,7 @@ test('each saved switch reaches the running agentd and renderer, or the save say
     assert.ok(takesLook(payload), `${platform} ${row.id}: ${JSON.stringify(payload)}`);
     if (row.restart === 'avatar') assert.ok(heard.includes('restart'), `${platform} ${row.id}`);
     else if (live || platform === 'windows') assert.ok(heard.includes(row.id === 'rnd.quality' ? 'restart' : 'render'), `${platform} ${row.id}`);
-    if (['capHide', 'beh.importedPhysics', 'beh.clothLightness'].includes(row.id)) assert.ok(!heard.includes('restart'), `${platform} ${row.id}`);
+    if (['capHide', 'beh.importedPhysics', 'beh.clothLightness', 'beh.mmdSwing'].includes(row.id)) assert.ok(!heard.includes('restart'), `${platform} ${row.id}`);
     assert.equal(settingValues(configOf(dir))[row.key], value, row.id);
     status = 500;
     const { notApplied } = await save(now);

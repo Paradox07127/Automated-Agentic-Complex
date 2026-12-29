@@ -669,6 +669,7 @@
       "physics": "physics hair clothing skirt sway",
       "importedPhysics": "enhanced physics dance MMD motion capture generated motion hair clothing collision inertia sway",
       "clothLightness": "clothing lightness ribbon skirt float flutter physics",
+      "mmdSwing": "own physics MMD PMX import model swing sway hair clothing chest ribbon rigid body",
       "steps": "walk walking footsteps steps shoes clothes accessories sound effects mute",
       "stepsVolume": "footsteps volume loudness louder quieter sound",
       "stepsGround": "footsteps floor ground wood concrete material sound"

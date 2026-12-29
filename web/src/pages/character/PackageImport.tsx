@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { getBridge } from '../../bridge';
 import { get } from '../../bridge/agentd';
-import type { HeldKind, InspectRequest, ModelImportResult } from '../../bridge/character';
+import type { HeldFile, HeldKind, InspectRequest, ModelImportResult } from '../../bridge/character';
 import { renderedCharacter } from '../../data/runtimeSnapshot';
 import type { CharacterProfile, WireRuntimePublic } from '../../domain';
 import { bridgeFailure, parseFailure } from '../../domain/errorText';
@@ -60,14 +60,14 @@ const importedDesk = async (id: string): Promise<Desk> => {
 };
 const openEngine = () => navigate({ page: 'settings', group: 'kernel' });
 
-const copied = (c: FileChoice) => {
-  const materials = c.materials ? { materials: true } : {};
-  if (c.look) return { look: true, ...materials };
+const copied = (c: FileChoice, physics: boolean) => {
+  const more = { ...(c.materials ? { materials: true } : {}), ...(physics ? { physics: c.physics } : {}) };
+  if (c.look) return { look: true, ...more };
   const copy = (['persona', 'voice'] as const).filter((part) => c[part]);
-  return { ...(copy.length > 0 ? { copy } : {}), ...materials };
+  return { ...(copy.length > 0 ? { copy } : {}), ...more };
 };
-const convert = (task: string, index: number, c: FileChoice): Promise<ModelImportResult> =>
-  converting(task, () => getBridge().character.import({ step: 'start', task, index, as: 'model', name: c.name.trim(), base: c.base, ...copied(c) }));
+const convert = (task: string, { index, model }: HeldFile, c: FileChoice): Promise<ModelImportResult> =>
+  converting(task, () => getBridge().character.import({ step: 'start', task, index, as: 'model', name: c.name.trim(), base: c.base, ...copied(c, model?.body.physics === true) }));
 
 /** Puts a new appearance on `character` while she is the current one: null once she wears it, else why she does not. */
 const wear = async (id: string, character: string): Promise<string | null> => {
@@ -310,7 +310,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
       const name = rebuild?.name ?? (choice.as === 'model' ? choice.name.trim() : file.file);
       running(name);
       if (choice.as === 'model') {
-        const r = await convert(held.task, index, choice);
+        const r = await convert(held.task, file, choice);
         if (r.ok) {
           t.done++;
           t.lost.push(...(r.notCarriedOver ?? []));

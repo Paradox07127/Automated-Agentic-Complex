@@ -19,6 +19,7 @@
     "render_secondary_motion": "Hair and Clothing Physics",
     "render_imported_physics": "Enhanced Physics for Dances and Motion Capture",
     "render_cloth_lightness": "Clothing Lightness",
+    "render_mmd_swing": "Swing of a Model’s Own Physics",
     "step_sounds": "Walking Sounds",
     "card_sounds": "Card Game Sounds",
     "card_music": "Card Game Music",

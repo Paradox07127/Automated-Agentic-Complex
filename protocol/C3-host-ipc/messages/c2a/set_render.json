@@ -204,6 +204,11 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1
+        },
+        "swing": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1.5
         }
       },
       "additionalProperties": false

@@ -1198,6 +1198,19 @@ const TABLE = [
     "live": "renderer"
   },
   {
+    "key": "render_mmd_swing",
+    "id": "beh.mmdSwing",
+    "page": "behavior/expression",
+    "kind": "slider",
+    "min": 0,
+    "max": 1.5,
+    "step": 0.05,
+    "format": "percent",
+    "default": 1,
+    "restart": "none",
+    "live": "renderer"
+  },
+  {
     "key": "render_weather",
     "id": "rnd.weather",
     "page": "render/weather",

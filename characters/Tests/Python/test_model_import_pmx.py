@@ -1,5 +1,6 @@
 """PMX files put together here, alone and in ZIPs, through the source and the reader to a Model."""
 import io
+import json
 from pathlib import Path
 import stat
 import struct
@@ -14,7 +15,8 @@ import numpy as np
 
 from test_model_import import BODY, CLOTH, base_rig, png
 from test_model_import_cloth import Work
-from agentic_complex_build.model_import import cloth, kit, parts, pmx, skeleton, source
+from agentic_complex_build.mmd.rotation import as_matrix
+from agentic_complex_build.model_import import cloth, kit, parts, pmx, rigid, skeleton, source
 
 NAMES = dict(hips='下半身', spine='上半身', head='頭', leftEye='左目', rightEye='右目',
              **{side+part: mark+name for side, mark in (('left', '左'), ('right', '右')) for part, name in dict(UpperArm='腕', LowerArm='ひじ', Hand='手首', UpperLeg='足', LowerLeg='ひざ', Foot='足首').items()})
@@ -58,6 +60,7 @@ class Figure:
         """A bone with a body that swings, and the joint from body `joined` to it, which turns up to `turn` either way."""
         self.bone(name, place, parent); self.body(name, 1, **body); self.joints.append((joined, len(self.bodies)-1, spring, turn))
 
+    mass = 1
     def body(self, name, mode, shape=0, size=(1, 1, 1), group=0, mask=0xffff):self.bodies.append((self.names.index(name), group, mask, shape, size, self.bones[self.names.index(name)][1], .5, mode))
 
     def bytes(self):
@@ -75,7 +78,7 @@ class Figure:
         out += struct.pack('<i', len(self.morphs))+b''.join(text(name)+text('')+bytes([1, kind])+struct.pack('<i', len(rows))+b''.join(rows) for name, kind, rows in self.morphs)
         out += struct.pack('<i', 1)+text('Root')+text('')+b'\1'+struct.pack('<i', 1)+b'\0'+self.index(0, 3)+struct.pack('<i', len(self.bodies))
         for bone, group, mask, shape, size, place, damping, mode in self.bodies:
-            out += text('b')+text('')+self.index(bone, 3)+struct.pack('<BHB9f5fB', group, mask, shape, *size, *place, 0, 0, 0, 1, damping, damping, 0, .5, mode)
+            out += text('b')+text('')+self.index(bone, 3)+struct.pack('<BHB9f5fB', group, mask, shape, *size, *place, 0, 0, 0, self.mass, damping, damping, 0, .5, mode)
         out += struct.pack('<i', len(self.joints))+b''.join(text('j')+text('')+b'\0'+self.index(a, 5)+self.index(b, 5)+struct.pack('<24f', *[0]*3, *(tilt or [0]*3), *[0]*6, *(-np.broadcast_to(turn, 3)), *np.broadcast_to(turn, 3), *[0]*3, *np.broadcast_to(k, 3)) for a, b, k, turn, *tilt in self.joints)
         return out
 
@@ -133,6 +136,28 @@ class PmxImport(unittest.TestCase):
         self.assertEqual([s.ring for s in model.springs], [0, 0, None]); self.assertEqual([s.colliders for s in skirt], [[0], [0]])
         box = model.colliders[0]; self.assertAlmostEqual(box.radius, .6*.08); np.testing.assert_allclose(abs(box.end-box.start), (2*1.4*.08, 0, 0), atol=1e-6)
         self.assertGreater(skirt[0].stiffness[0], model.springs[2].stiffness[0]); np.testing.assert_allclose(1-(1-skirt[0].drag)**60, .5, atol=1e-6)
+
+    def test_bodies_and_joints_reach_the_player_as_the_file_has_them(self):
+        """A chain whose bodies the file sets, one of them on a bone no skin hangs on, and a bone that takes a share of one's swing."""
+        figure = Figure(); figure.body('頭', 0, shape=2, size=(1, 2, 0), group=3, mask=0xfff0); figure.swing('髪1', (1, 17, 1), '頭', 0, 40, .25); figure.swing('髪2', (1, 15, 1), '髪1', 1); figure.box('髪2')
+        figure.bone('飾り', (1, 16, 2), '髪1', ('髪2', .5)); figure.box('飾り'); figure.swing('芯', (0, 5, 0), '下半身', 0); m = self.read(figure); fit = skeleton.Fit(*base_rig(), m); work = Work()
+        bar = cloth.Shape(0, (-.2, .4, .1), (.2, .4, .1), (.04, .04), 'seat')
+        with mock.patch.object(rigid, 'seats', return_value=[(bar, ['sit'])]):kept = rigid.write(work, m, fit)
+        doc = work.files[rigid.FILE]; bone = {b.name: i for i, b in enumerate(m.bones)}; head, one, two, core, seat = doc['bodies']; joint = doc['joints'][0]
+        self.assertEqual([b['node'] for b in (head, one, two)], [fit.slots['head'], fit.own[bone['髪1']], fit.own[bone['髪2']]]); self.assertEqual([(b['mode'], b['writes']) for b in doc['bodies']], [(0, False), (1, True), (1, True), (1, False), (0, False)])
+        self.assertEqual((head['shape'], head['size'], head['group'], head['mask'], one['mass'], one['linearDamping'], one['friction']), (2, [1, 2, 0], 3, 0xfff0, 1, .5, .5))
+        # The player reads the same of a seat as of any body, but whom it meets.
+        self.assertEqual({*head}-{*seat}, {'group', 'mask'}); self.assertEqual((seat['node'], seat['clips']), (0, ['sit'])); np.testing.assert_allclose((*seat['size'], *seat['p'], *as_matrix(np.array(seat['q']))[:, 1]), (.5, 5, 0, 0, 5, 1.25, 1, 0, 0), atol=1e-6)
+        # Places are the rig's, in the file's unit: over the bone each hangs on; the joint keeps its limits and springs.
+        for b in (one, two):np.testing.assert_allclose(b['p'], fit.bind[b['node']][:3, 3]/.08, atol=1e-5); np.testing.assert_allclose(doc['nodes'][b['node']]['p'], b['p'], atol=1e-5)
+        self.assertEqual((joint['a'], joint['b'], joint['turnLow'], joint['turnHigh'], joint['moveLow'], joint['turnSpring']), (0, 1, [-.25]*3, [.25]*3, [0]*3, [40]*3))
+        self.assertEqual(doc['appends'], [dict(node=fit.own[bone['飾り']], source=two['node'], above=one['node'], share=.5, turns=True, moves=False)]); self.assertEqual((kept.springs, kept.constraints), ([], []))
+        cloth.write(work, kept, fit); self.assertEqual(work.files[cloth.FILE]['teams'], []); self.assertEqual([r['file'] for r in work.pack['interaction']['data']], [rigid.FILE, cloth.FILE])
+        still = Figure(); still.body('頭', 0); self.assertIsNone(self.read(still).rigid)
+        # Nor does a body that hangs on no bone move her, while one whose numbers are broken leaves the others to.
+        still.bodies.append((-1, *still.bodies[0][1:7], 1)); self.assertIsNone(self.read(still).rigid)
+        light = Figure(); light.body('頭', 0); light.swing('髪', (0, 16, 1), '頭', 0); light.box('髪'); light.mass = 0; m = self.read(light); self.assertIsNone(m.rigid); self.assertTrue(m.springs)
+        figure.bodies.append((*figure.bodies[0][:6], float('nan'), 0)); m = self.read(figure); work = Work(); rigid.write(work, m, skeleton.Fit(*base_rig(), m)); json.dumps(work.files[rigid.FILE], allow_nan=False)
 
     def test_a_locked_joint_holds_harder_than_a_free_one(self):
         figure = Figure(); figure.body('頭', 0)
@@ -245,10 +270,10 @@ class PmxImport(unittest.TestCase):
 
     def test_a_game_characters_colours_are_not_toned_again(self):
         """Her face tells that the whole model wears the game's textures."""
-        def painted(face):
+        def shown(face):
             figure = Figure(); figure.textures = [face]; (self.folder/face).write_bytes(png(CLOTH)); model = pmx.read(self.opened('box.pmx', figure.bytes()), 'box.pmx')
             part = next(p for p in kit.parts(model, parts.decide(model)) if p.kind == 'cloth'); return tuple(np.frombuffer(part.textures['_BaseMap'].data, np.uint8)[:3])
-        self.assertEqual(painted('T_actor_box_face_01_D.png'), CLOTH); self.assertNotEqual(painted('face.png'), CLOTH)
+        self.assertEqual(shown('T_actor_box_face_01_D.png'), CLOTH); self.assertNotEqual(shown('face.png'), CLOTH)
 
     def test_cloth_of_the_base_is_lent_by_the_texture_it_is_painted_with(self):
         """The lent material keeps what the model has no picture of; the colour stays the model's, its alpha is the base's, bottom row first: the

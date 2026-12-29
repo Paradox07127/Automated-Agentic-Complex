@@ -179,7 +179,7 @@ export function previewLook(v: Record<string, SettingValue>): Record<string, unk
     light: { yaw: v.render_light_yaw, pitch: v.render_light_pitch, strength: v.render_light_strength },
     outline: v.render_outline,
     grounding: { mode: v.render_ground_shadow },
-    cloth: { enhanced: v.render_imported_physics, lightness: v.render_cloth_lightness },
+    cloth: { enhanced: v.render_imported_physics, lightness: v.render_cloth_lightness, swing: v.render_mmd_swing },
   };
 }
 

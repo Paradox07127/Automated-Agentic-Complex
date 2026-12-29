@@ -309,7 +309,7 @@ def ring(shape, triangles, at, top, legs):
 
 
 def grow(model):
-    if getattr(model, 'grown', False):return
+    if getattr(model, 'grown', False) or model.rigid:return
     model.grown = True; shape = Shape(model); sprung = bool(model.springs)
     if not sprung:named(shape); shape.tell()
     hair(shape); shape.tell(); skirt(shape, sprung)

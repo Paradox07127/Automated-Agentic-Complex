@@ -164,7 +164,11 @@ export interface HeldModel {
   info: { name: string | null; author: string | null; version: string | null; comment: string | null; license: Record<string, unknown>;
     /** Whether the licence allows changes; null when it does not say. */
     mayChange: boolean | null; thumbnail: string | null };
-  body: { bones: boolean; missing: string[]; expressions: number; eyes: boolean; swings: boolean };
+  body: { bones: boolean; missing: string[]; expressions: number; eyes: boolean; swings: boolean;
+    /** The file has rigid bodies and joints of its own that can move her. */
+    physics: boolean };
+  /** Of the kept source of an installed character: whether she swings by them now. */
+  physics?: boolean;
   /** `<code>:<name>` of each part of the model the conversion does without. */
   leftOut: string[];
   missingTextures: string[];
@@ -218,9 +222,9 @@ export type CharacterOps = ImportStateOps & {
   /** Installs the packages `items` of an inspection, in turn, an installed one replaced only where `replace`; the import events
    *  title each `第 i/N 个：名字`. */
   import(request: { step: 'start'; task: string; items: { index: number; replace: boolean }[] }): Promise<PackageInstallResult>;
-  /** Makes a character of the model `index`, with what of `base` is in `copy`, or with `look` a look that `base` wears; with `materials` its clothes take hers; outside the switch.
-   *  A rebuild keeps its name and what it is. */
-  import(request: { step: 'start'; task: string; index: number; as: 'model'; name: string; base: string; look?: boolean; copy?: ('persona' | 'voice')[]; materials?: boolean }): Promise<ModelImportResult>;
+  /** Makes a character of the model `index`, with what of `base` is in `copy`, or with `look` a look that `base` wears; with `materials` its clothes take hers, with `physics` it swings by its file's own rigid bodies; outside the switch.
+   *  A rebuild keeps its name and what it is, but for `physics`. */
+  import(request: { step: 'start'; task: string; index: number; as: 'model'; name: string; base: string; look?: boolean; copy?: ('persona' | 'voice')[]; materials?: boolean; physics?: boolean }): Promise<ModelImportResult>;
   /** Asks for the music of the motion `index` and answers its name. */
   import(request: { step: 'music'; task: string; index: number }): Promise<{ ok: true; bgm: string } | Refused>;
   /** Adds the motion (of a file with several, those of `takes`), with its music when `music`, or the appearance to the current character; `character_changed` when she is not `character`. */

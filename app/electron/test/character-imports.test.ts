@@ -953,18 +953,18 @@ over('a model comes in as a look of the character it names, or as a new one with
   catalog(f, ['si']);
   f.tool = (_script, args) => done(args[0] === 'inspect' ? modelLine() : args[0] === 'install' ? { revision: 2, ids: ['si'] }
     : { ok: true, character: 'user_box', name: 'Box', package: arg(args, '--out'), model: '/m', left_out: [] });
-  for (const more of [{ look: true }, { copy: ['voice'] }, {}, { materials: true }, { look: true, materials: true }]) {
+  for (const more of [{ look: true }, { copy: ['voice'] }, {}, { materials: true }, { look: true, materials: true }, { physics: true }, { physics: false }]) {
     const { task } = await f.import({ step: 'inspect' }, ['/Box.vrm']);
     assert.equal((await f.import({ step: 'start', task, index: 0, as: 'model', name: 'Box', base: 'si', ...more })).ok, true);
   }
-  assert.deepEqual(f.ran('build').map((t) => t.filter((a) => a === '--worn' || a === '--materials' || a.startsWith('--copy'))),
-    [['--worn'], ['--copy=voice'], [], ['--materials'], ['--worn', '--materials']]);
+  assert.deepEqual(f.ran('build').map((t) => t.filter((a) => a === '--worn' || a === '--materials' || a.endsWith('physics') || a.startsWith('--copy'))),
+    [['--worn'], ['--copy=voice'], [], ['--materials'], ['--worn', '--materials'], ['--physics'], ['--no-physics']]);
 });
 
 over('a rebuilt model installs once no switch is under way, cannot be cancelled then, replaces her and has her load it', async (f) => {
   const kept = join(f.library, 'user', 'si', 'imports', 'model');
   mkdirSync(kept, { recursive: true });
-  writeFileSync(join(kept, 'imports.json'), JSON.stringify({ name: 'Box', member: 'Box.vrm', base: { id: 'cedar' } }));
+  writeFileSync(join(kept, 'imports.json'), JSON.stringify({ name: 'Box', member: 'Box.vrm', base: { id: 'cedar' }, physics: true }));
   const converted = Promise.withResolvers<void>();
   let meanwhile: unknown[] = [];
   f.tool = async (_script, args) => {
@@ -976,16 +976,18 @@ over('a rebuilt model installs once no switch is under way, cannot be cancelled 
     converted.resolve();
     return done({ ok: true, character: 'si', name: 'Box', package: arg(args, '--out'), model: join(arg(args, '--scratch'), 'model'), left_out: [] });
   };
-  const { task } = await f.import({ step: 'inspect', rebuild: 'si' });
+  const { task, files } = await f.import({ step: 'inspect', rebuild: 'si' }) as unknown as { task: string; files: { model: { physics?: boolean } }[] };
+  assert.equal(files[0]!.model.physics, true);
   assert.deepEqual([f.tools[0]![2], f.tools[0]!.includes('--character=cedar')], [join(kept, 'source.zip'), true]);
   f.switcher.busy = true;
-  const start = f.import({ step: 'start', task, index: 0, as: 'model', base: 'cedar' });
+  const start = f.import({ step: 'start', task, index: 0, as: 'model', base: 'cedar', physics: false });
   await converted.promise;
   await sleep(150);
   assert.deepEqual(f.ran('install'), [], 'the install waits for the switch under way');
   f.switcher.busy = false;
   assert.deepEqual(await start, { ok: true, id: 'si', name: 'Box', leftOut: [], notCarriedOver: ['挥手'] });
   const [rebuild] = f.ran('rebuild'), [install] = f.ran('install');
+  assert.ok(rebuild!.includes('--no-physics'));
   assert.deepEqual([rebuild![2], install![2], arg(install!, '--model'), install!.includes('--replace')],
     ['si', arg(rebuild!, '--out'), join(arg(rebuild!, '--scratch'), 'model'), true]);
   assert.deepEqual([meanwhile, f.restarts, f.rosters, f.switcher.held, readdirSync(MODELS(f))], [[true, false], ['reload held=true'], 1, false, []]);

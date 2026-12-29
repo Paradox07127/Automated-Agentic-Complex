@@ -19,7 +19,7 @@ import { pluginsReset } from './plugins';
 const MODEL: HeldModel = {
   format: 'vrm1', members: ['box.vrm'], member: 'box.vrm',
   info: { name: '方块', author: '示例作者', version: null, comment: null, license: {}, mayChange: true, thumbnail: null },
-  body: { bones: true, missing: [], expressions: 3, eyes: true, swings: false }, leftOut: [], missingTextures: [], triangles: 12, bytes: 1024,
+  body: { bones: true, missing: [], expressions: 3, eyes: true, swings: false, physics: false }, leftOut: [], missingTextures: [], triangles: 12, bytes: 1024,
   bases: [{ id: 'si', name: '祀', usable: false, reason: 'outdated', lacks: [], voice: true, materials: true }, { id: 'cedar', name: '陈千语', usable: true, reason: null, lacks: [], voice: false, materials: false },
     { id: 'birch', name: '佩丽卡', usable: true, reason: null, lacks: [], voice: true, materials: true }], base: 'cedar',
 };
@@ -116,6 +116,15 @@ it('takes the clothes\' materials from her only when ticked, for a new character
   expect(mine('佩丽卡').getAttribute('aria-checked')).toBe('true');
   await press(key('导入'));
   expect(calls).toHaveBeenLastCalledWith({ ...start, base: 'birch', look: true, materials: true });
+});
+
+it('starts a PMX that has physics of its own with them unless the user turns them off', async () => {
+  const own = () => screen.getByRole('switch', { name: '使用模型自带的物理' });
+  const { calls } = await open(held({ model: { ...MODEL, format: 'pmx', body: { ...MODEL.body, physics: true } } }));
+  expect(own().getAttribute('aria-checked')).toBe('true');
+  await press(own());
+  await press(key('导入'));
+  expect(calls).toHaveBeenLastCalledWith({ step: 'start', task: 't1', index: 0, as: 'model', name: '方块', base: 'cedar', physics: false });
 });
 
 it('drops the choice of her materials with a change to one that has none', async () => {

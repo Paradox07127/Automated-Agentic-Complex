@@ -94,6 +94,7 @@
       "moods": "When off, the Operator stays at the usual mood; speech and touches still bring an expression on the spot",
       "importedPhysics": "In imported dances and motions, generated motions, and video mocap, prevents clothes and hair from clipping into the body so they drape naturally and sway with motion",
       "clothLightness": "Higher lets clothes and ribbons lift more easily with motion",
+      "mmdSwing": "How far hair, clothes and body sway on models imported with “Use the Model’s Own Physics”",
       "steps": "Plays the sounds of shoes, clothes and accessories when walking and turning",
       "stepsVolume": "100% is the volume in the game",
       "stepsGround": "The kind of floor the shoes sound on",
@@ -130,7 +131,7 @@
   },
   "rowTip": {
     "beh": {
-      "importedPhysics": "Affects only imported dances and motions, generated motions, and video mocap; the Operator’s own motions stay the same. Uses a little more CPU."
+      "importedPhysics": "Affects only imported dances and motions, generated motions, and video mocap; the Operator’s own motions stay the same. Uses a little more CPU. Models that use their own physics are not affected"
     },
     "rnd": {
       "quality": "Render scale is 50% on Light, 85% on Low and Medium and 100% on High and Very High. Presets adjust model and texture detail, anti-aliasing, shadows, bloom, particles and sharpening. FPS, weather and texture filtering stay unchanged.",
@@ -934,6 +935,8 @@
       "voice": "Copy {{name}}’s Voice",
       "noVoice": "{{name}} has no voice"
     },
+    "physics": "Use the Model’s Own Physics",
+    "noPhysics": "This model has no physics data",
     "lookOf": "“{{name}}” imported. Switch to {{who}} to put it on under Appearance",
     "motions_one": "{{count}}",
     "motions_other": "{{count}}",

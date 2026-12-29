@@ -13,7 +13,7 @@ import numpy as np
 from ..mmd.rotation import as_matrix
 from . import images
 from .bone_names import ancestors
-from .model import REQUIRED, Bone, Collider, Constraint, Expression, Info, Material, Mesh, Model, Painted, Spring, Switch, bad_model, check, known, normals
+from .model import REQUIRED, Bone, Collider, Constraint, Expression, Info, Material, Mesh, Model, Painted, Rigid, Spring, Switch, bad_model, check, known, normals
 from .parts import linear
 
 # Metres in the file's unit, and the height in metres of a model that comes out no person's size with it.
@@ -93,6 +93,8 @@ class Body:
     damping: float
     # 0 follows its bone; 1 and 2 move it.
     mode: int
+    # Its mass, the dampings of its way and its turn, its restitution and its friction.
+    traits: np.ndarray
 
 
 class File:
@@ -138,7 +140,7 @@ class File:
     def rest(self):
         d = self.d
         self.materials = [self.read_material() for _ in range(d.count(80))]; self.bones = [self.read_bone() for _ in range(d.count(26))]; self.damaged = []
-        self.morphs, self.bodies, self.joined, self.soft = [], [], [], []
+        self.morphs, self.bodies, self.joined, self.ties, self.soft = [], [], [], [], []
         # Her body is whole here; a file cut short after it goes without the rest.
         try:self.extras()
         except ValueError:self.damaged.append(self.name or 'pmx')
@@ -174,9 +176,10 @@ class File:
             if b.ik:b.ik = within(b.ik[0], n, b.name), [within(i, n, b.name) for i in b.ik[1]]
         broken = set()
         for k, b in enumerate(self.bodies):
-            told = len(self.damaged); b.bone = within(b.bone, n, b.name, b.size, b.place, b.turn, b.damping)
-            if len(self.damaged) > told:broken.add(k); b.size, b.place, b.turn, b.damping, b.mode = np.ones(3), np.zeros(3), np.zeros(3), 0., 0
+            told = len(self.damaged); b.bone = within(b.bone, n, b.name, b.size, b.place, b.turn, b.traits)
+            if len(self.damaged) > told:broken.add(k); b.size, b.place, b.turn, b.damping, b.mode, b.traits = np.ones(3), np.zeros(3), np.zeros(3), 0., 0, np.zeros(5)
         self.joined = [row for name, *row in self.joined if all([within(i, len(self.bodies), name, *row[2:]) == i for i in row[:2]]) and not broken.intersection(row[:2])]
+        self.ties = [(a, b, numbers) for a, b, *_, numbers in self.joined]; self.joined = [row[:-1] for row in self.joined]
         self.materials = [(*m[:4], within(m[4], len(self.textures), m[0]), *m[5:]) for m in self.materials]
         for k, (name, kind, rows) in enumerate(self.morphs):
             # A group may hold none, and a change of a material may be one of all.
@@ -217,16 +220,16 @@ class File:
 
     def read_body(self):
         d = self.d; name = self.text(); self.text(); bone, (group, mask, shape) = self.index(self.bone), d.one('BHB'); size, place, turn = (np.array(d.one('3f')) for _ in range(3))
-        _, slows, turns_less, _, _, mode = d.one('5fB'); return Body(name, bone, group, mask, shape, size, place, turn, max(slows, turns_less), mode)
+        traits = np.array(d.one('5f')); return Body(name, bone, group, mask, shape, size, place, turn, max(traits[1:3]), d.one('B'), traits)
 
     def read_joint(self):
         """(name, body, body, its spring, whether it lets neither move or turn against the other, how far it lets one turn about each of its
-        axes, in degrees, its axes: a matrix's columns)."""
-        d = self.d; name = self.text(); self.text(); kind, a, b = d.one('B'), self.index(self.body), self.index(self.body); numbers = d.one('18f'); ends = numbers[6:]; d.one('3f'); springs = np.array(d.one('3f'))
+        axes, in degrees, its axes: a matrix's columns, its place, its turn, the least and most it moves and turns and the springs of both)."""
+        d = self.d; name = self.text(); self.text(); kind, a, b = d.one('B'), self.index(self.body), self.index(self.body); numbers = np.array(d.one('24f')); ends = numbers[6:18]; springs = numbers[21:]
         # An axis whose least angle is over its most turns freely.
         low, high = np.degrees(ends[6:9]), np.degrees(ends[9:]); turns = np.where(low > high, 180., np.maximum(abs(low), abs(high))) if kind < 2 else np.full(3, 180.)
         # Of the springs of the axes it turns on the one about the bone's own length is often the odd one out.
-        return name, a, b, float(np.median(springs[turns > 0] if turns.any() else springs)), not any(ends) and kind < 2, turns, rotation(numbers[3:6])
+        return name, a, b, float(np.median(springs[turns > 0] if turns.any() else springs)), not any(ends) and kind < 2, turns, rotation(numbers[3:6]), numbers
 
     def read_soft(self):
         d = self.d; name = self.text(); self.text(); d.one('B'); self.index(self.material); d.one('BHB'); d.one('2i2fi'); d.one('18f'); d.one('4i'); d.one('3f')
@@ -338,7 +341,7 @@ class Skeleton:
             if not b.flags & APPEND_TURN or b.append[0] < 0 or i in self.body or i in self.above:continue
             source = int(self.to[b.append[0]])
             if source in (i, -1) or not b.append[1]:continue
-            self.constraints.append(Constraint(i, source, float(b.append[1])))
+            self.constraints.append(Constraint(i, source, float(b.append[1]), moves=bool(b.flags & APPEND_MOVE)))
             # What moves skin only through another bone's share swings too.
             while source >= 0 and not self.carries[source]:self.carries[source] = True; waiting.append(source); source = parents[source]
 
@@ -574,6 +577,19 @@ def physics(file, skeleton, place, unit):
     return colliders, springs
 
 
+def rigid(file, skeleton, place, unit):
+    """The Rigid of the file, None where its bodies move no bone but hers."""
+    hers = skeleton.body | skeleton.above
+    # One without mass never swings.
+    modes = [b.mode if b.traits[0] > 0 else 0 for b in file.bodies]
+    if not any(mode and b.bone >= 0 and (bone := int(skeleton.to[b.bone])) not in hers and skeleton.carries[bone] for mode, b in zip(modes, file.bodies)):return
+    def frame(at, turn):return dict(place=place(at), axes=AXES[:, None]*rotation(turn))
+    bodies = [dict(frame(b.place, b.turn), bone=int(skeleton.to[b.bone]) if b.bone >= 0 else -1, mode=mode, shape=b.shape, size=b.size, group=b.group, mask=b.mask,
+                   **dict(zip(('mass', 'linearDamping', 'angularDamping', 'restitution', 'friction'), b.traits.tolist()))) for mode, b in zip(modes, file.bodies)]
+    joints = [dict(frame(v[:3], v[3:6]), a=a, b=b, **dict(zip(('moveLow', 'moveHigh', 'turnLow', 'turnHigh', 'moveSpring', 'turnSpring'), np.split(v[6:], 6)))) for a, b, v in file.ties if min(a, b) >= 0]
+    return Rigid(unit, bodies, joints)
+
+
 def pictures(file, source, member):
     """Decode independent pictures together, keeping the file reads and pixel budget on the caller's thread."""
     needed = {t: source.named(member, file.textures[t]) or beside(member, file.textures[t]) for _, diffuse, _, _, t, corners, *_ in file.materials if t >= 0 and corners and diffuse[3] > 0}
@@ -653,7 +669,7 @@ def model(source, member, data):
     shown = {n: [(i, n, 1.) for i, m in enumerate(meshes) if n in m.morphs] for n in moves}
     shapes = {n: Expression(binds, blocks(moves, n, len(positions))) for n, binds in shown.items() if binds}
     return Model(Info(name=file.name.strip() or None, comment=file.comment.strip() or None), skeleton.bones, skeleton.humanoid, materials, meshes,
-                 shapes, None, springs, colliders, skeleton.constraints, turned_on, left_out)
+                 shapes, None, springs, colliders, skeleton.constraints, turned_on, left_out, rigid(file, skeleton, place, unit))
 
 
 def read(source, member, data=None):

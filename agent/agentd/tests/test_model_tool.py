@@ -39,7 +39,7 @@ class ModelToolTests(unittest.TestCase):
     def write(self, base, model, character, name, card, out, version, lore, voice, worn, materials, tell):
         """build.write's package in miniature: motion_fixture's body with the card, lore, name, voice and origin it was given."""
         from test_vmd_import import authored_rig
-        self.materials = materials
+        self.materials = materials; self.rigid = model.rigid
         for stage in ("textures", "motions", "package"): tell(stage)
         with tempfile.TemporaryDirectory() as folder:
             tree = Path(folder) / "tree"; motion_fixture(tree, character, rig=authored_rig())
@@ -186,6 +186,16 @@ class ModelToolTests(unittest.TestCase):
             self.assertEqual(self.materials, wanted)
         self.library.install(made["package"], model=made["model"])
         self.built("rebuild", "box", out="again.acchar"); self.assertTrue(self.materials)
+
+    def test_a_rebuild_keeps_or_changes_whether_a_model_swings_by_its_own_physics(self):
+        self.base(); rigid = object(); load = model_tool.load
+        def loaded(files, member): model = load(files, member); model.rigid = rigid; return model
+        with mock.patch.object(model_tool, "load", loaded):
+            self.built("build", self.vrm(), "--base", "base", "--name", "Box", out="without.acchar"); self.assertIsNone(self.rigid)
+            made = self.built("build", self.vrm(), "--base", "base", "--name", "Box", "--physics", out="with.acchar"); self.assertIs(self.rigid, rigid)
+            self.library.install(made["package"], model=made["model"])
+            self.built("rebuild", "box", out="again.acchar"); self.assertIs(self.rigid, rigid)
+            self.built("rebuild", "box", "--no-physics", out="off.acchar"); self.assertIsNone(self.rigid)
 
     def test_an_inspection_tells_whose_materials_fit_the_models_cloth(self):
         self.base(); self.base("other")

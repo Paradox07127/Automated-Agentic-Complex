@@ -144,6 +144,21 @@ class Constraint:
     weight: float
     # The direction, in the rest pose, of the axis it turns about; None for the whole turn.
     axis: np.ndarray | None = None
+    # It takes the same share of how the source moves; only a Rigid's bodies move one.
+    moves: bool = False
+
+
+@dataclass
+class Rigid:
+    """The rigid bodies of a file made for MikuMikuDance and the joints between them, which move her in place of the springs. A row has its
+    `place` in the rest pose and its `axes`, a matrix's columns there; its other lengths are in the file's unit."""
+    # Metres.
+    unit: float
+    # bone: index into Model.bones, -1 for none; mode: 0 follows its bone, 1 moves it, 2 only turns it; shape: 0 sphere, 1 box, 2 capsule along its Y;
+    # size; mass; linearDamping and angularDamping: the share of speed lost in a second; restitution; friction; group: 0 to 15; mask: a bit a group it touches.
+    bodies: list[dict]
+    # a, b: indices into bodies; moveLow, moveHigh, turnLow, turnHigh (radians) about its axes, free where the low is over the high; moveSpring, turnSpring.
+    joints: list[dict]
 
 
 @dataclass
@@ -175,6 +190,8 @@ class Model:
     switches: list[Switch] = field(default_factory=list)
     # What the file has and the import leaves out: codes for the report.
     left_out: list[str] = field(default_factory=list)
+    # None for a file whose bodies move nothing, and where the springs are to move her.
+    rigid: Rigid | None = None
 
 
 def bad_model(code, detail=''):

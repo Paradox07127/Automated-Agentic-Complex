@@ -10,7 +10,7 @@ import numpy as np
 
 from .. import clip_measure, eff_mod, import_outfit, outfit_compose, package_copy
 from ..common import need
-from . import chains, clips, cloth, cutout, face, kit, parts, shade, skeleton, switches
+from . import chains, clips, cloth, cutout, face, kit, parts, rigid, shade, skeleton, switches
 from character_library import container, read_json
 import package_format
 import vulkan_frame
@@ -333,7 +333,7 @@ def write(base, model, character, name, card, out, version='1.0.0', lore=None, v
         work.source.pop('texture_variants', None); work.palette['character'] = character
         work.pack.update(id=character, appearances=[dict(id='default', name=name)]); work.pack.pop('layers', None); work.pack.pop('source', None)
         tell('motions'); contacts = soles(model, fit, fit.carriers()); before = base_soles(read_json(work.root/'interaction/rig-profile.json'), fit)
-        retold(work, character, model, fit, contacts, list(names.values())); switches.write(work, dict(id='default'), settings, segments); cloth.write(work, model, fit); move_clips(work, fit, before, contacts)
+        retold(work, character, model, fit, contacts, list(names.values())); switches.write(work, dict(id='default'), settings, segments); cloth.write(work, rigid.write(work, model, fit) if model.rigid else model, fit); move_clips(work, fit, before, contacts)
         body = clip_measure.Body(work.root); work.write(clip_measure.WALKS, clip_measure.stops(body, body.read(clip_measure.WALKS), anew=True))
         definition = dict(schema='endfield-character-definition', schema_version=1, id=character, version=version, display=dict(name={'zh-Hans': name}), aliases=[],
                           origin=dict(kind='model', base=base.id, author=model.info.author, version=model.info.version, license=model.info.license, **(dict(worn_by=base.id) if worn else {})),

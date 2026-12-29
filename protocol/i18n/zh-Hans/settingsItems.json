@@ -19,6 +19,7 @@
     "render_secondary_motion": "头发与衣物物理模拟",
     "render_imported_physics": "舞蹈与动作复刻的增强物理",
     "render_cloth_lightness": "衣物轻盈度",
+    "render_mmd_swing": "自带物理的晃动幅度",
     "step_sounds": "走动声音",
     "card_sounds": "牌局音效",
     "card_music": "牌局音乐",

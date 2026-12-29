@@ -165,6 +165,7 @@ This project builds on, integrates, or takes inspiration from the following open
 
 - **[Endfield-Poser](https://github.com/OedoSoldier/Endfield-Poser)** inspired the cloth inertia, leg colliders and secondary bone motion for imported animations; the renderer has its own implementation.
 - **[volk](https://github.com/zeux/volk)**, **[meshoptimizer](https://github.com/zeux/meshoptimizer)** & **[SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross)**: Vulkan loading, mesh simplification, and shader conversion.
+- **[Bullet](https://github.com/bulletphysics/bullet3)**: solves the rigid bodies a PMX model brings; how it is driven follows saba.
 
 ### Card Table
 
