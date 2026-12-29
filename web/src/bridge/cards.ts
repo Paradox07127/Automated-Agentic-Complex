@@ -36,6 +36,7 @@ export interface CardStyle {
   back: string;
   tint: [number, number, number, number];
   rainbow?: CardRainbow;
+  parallax?: { front: CardParallax; back: CardParallax };
 }
 
 /** The game's rainbow layer (_PLAYINGCARD_RAINBOW) of a style's 2D material; colours are sRGB, 0 to 1. */
@@ -58,6 +59,26 @@ export interface CardRainbow {
   affectBase: number;
   /** _RainbowAffectEmissive: how much of the rainbow is added over the card. */
   affectEmissive: number;
+}
+
+/** The game's parallax layer (_PLAYINGCARD_PARALLAX) of one side's 2D material; the tint is sRGB, 0 to 1. */
+export interface CardParallax {
+  /** _ParallaxMap: the pattern, a URL; _ParallaxNoiseMap bends where it is read, a URL. */
+  map: string;
+  noise: string;
+  /** Their scale and offset: [sx, sy, ox, oy]. */
+  mapST: [number, number, number, number];
+  noiseST: [number, number, number, number];
+  /** _ParallaxNoiseStrength. */
+  strength: number;
+  tint: [number, number, number];
+  /** _ParallaxSteps, 1 to 5 whole copies. */
+  steps: number;
+  /** _ParallaxUVScale and _ParallaxColorAtten: each step of depth scales the pattern and its strength by these. */
+  uvScale: number;
+  atten: number;
+  /** _ParallaxLoopSpeed: loops per second. */
+  loop: number;
 }
 
 /** The game's name, description and icon (a URL, or null) for one of agentd's ids. */

@@ -2,17 +2,17 @@
 import { useRef, type CSSProperties } from 'react';
 import type { CardEnh, CardFaces, CardStyle } from '../../bridge';
 import type { WireCard } from './cards/api';
-import { useCardRainbow } from './cards/cardRainbow';
+import { useCardLayers } from './cards/cardLayers';
 import styles from './GameCard.module.css';
 
 const cssColour = ([r, g, b, a]: readonly number[]) => `rgb(${Math.round(r! * 255)} ${Math.round(g! * 255)} ${Math.round(b! * 255)} / ${a})`;
 const frame = (faces: CardFaces) => ({ '--w': faces.size[0], '--h': faces.size[1] }) as CSSProperties;
 
-/** The whole card with the rainbow layer, over the DOM layers that stay under it for layout and readers. */
-function Rainbow({ faces, look, card }: { faces: CardFaces; look: CardStyle; card?: WireCard }) {
+/** The whole card with the parallax and rainbow layers, over the DOM layers that stay under it for layout and readers. */
+function Layers({ faces, look, card }: { faces: CardFaces; look: CardStyle; card?: WireCard }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  useCardRainbow(ref, faces, look, card);
-  return <canvas ref={ref} className={styles.rainbow} aria-hidden="true" />;
+  useCardLayers(ref, faces, look, card);
+  return <canvas ref={ref} className={styles.layers} aria-hidden="true" />;
 }
 
 /** A face-up card in the game's proportion; `label` is its name for screen readers. */
@@ -25,7 +25,7 @@ export function GameCardFace({ card, faces, label }: { card: WireCard; faces: Ca
       {look && <span className={styles.tint} style={{ '--tint': cssColour(look.tint) } as CSSProperties} />}
       <img className={styles.layer} src={faces.suit[card.suit][rank]} alt="" draggable={false} />
       <span className={styles.rank} style={{ '--glyph': `url("${faces.rank[rank]}")`, '--ink': cssColour(faces.rankColor[card.suit]) } as CSSProperties} />
-      {look?.rainbow && <Rainbow faces={faces} look={look} card={card} />}
+      {(look?.rainbow || look?.parallax) && <Layers faces={faces} look={look} card={card} />}
     </span>
   );
 }
@@ -46,7 +46,7 @@ export function GameCardBack({ faces, enh }: { faces: CardFaces; enh?: CardEnh |
   return (
     <span className={styles.card} aria-hidden="true" data-enh={look ? enh : undefined} style={frame(faces)}>
       <img className={styles.layer} src={look?.back ?? faces.back} alt="" draggable={false} />
-      {look?.rainbow && <Rainbow faces={faces} look={look} />}
+      {(look?.rainbow || look?.parallax) && <Layers faces={faces} look={look} />}
     </span>
   );
 }

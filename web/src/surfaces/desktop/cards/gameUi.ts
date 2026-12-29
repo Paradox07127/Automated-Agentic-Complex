@@ -3,7 +3,7 @@
 import i18next from 'i18next';
 import { useEffect, useState } from 'react';
 import type { UiLanguage } from '../../../../../protocol/i18n/language.mts';
-import type { CardEnh, CardFaces, CardRainbow, CardStyle, CardSuit, ShopArt, ShopEntry } from '../../../bridge';
+import type { CardEnh, CardFaces, CardParallax, CardRainbow, CardStyle, CardSuit, ShopArt, ShopEntry } from '../../../bridge';
 
 const ROOT = '/game-ui/cardtable/';
 
@@ -36,6 +36,14 @@ interface Side {
     _RainbowLutFlowSpeed: number;
     _RainbowAffectBaseColor: number;
     _RainbowAffectEmissive: number;
+    _ParallaxMap: Texture;
+    _ParallaxNoiseMap: Texture;
+    _ParallaxNoiseStrength: number;
+    _ParallaxTint: Rgba;
+    _ParallaxSteps: number;
+    _ParallaxUVScale: number;
+    _ParallaxColorAtten: number;
+    _ParallaxLoopSpeed: number;
   };
 }
 
@@ -81,6 +89,15 @@ function rainbowOf({ keywords, properties: p }: Side): CardRainbow | undefined {
   };
 }
 
+function parallaxOf({ properties: p }: Side): CardParallax {
+  const [r, g, b] = p._ParallaxTint;
+  return {
+    map: gameUi(p._ParallaxMap.png!), noise: gameUi(p._ParallaxNoiseMap.png!), mapST: st(p._ParallaxMap), noiseST: st(p._ParallaxNoiseMap),
+    strength: p._ParallaxNoiseStrength, tint: [r, g, b], steps: Math.min(5, Math.max(1, Math.trunc(p._ParallaxSteps))), uvScale: p._ParallaxUVScale,
+    atten: p._ParallaxColorAtten, loop: p._ParallaxLoopSpeed,
+  };
+}
+
 function facesOf(f: Face2dFile, shop: ShopArt): CardFaces {
   const ranks = new Set(Object.values(f.rank));
   return {
@@ -88,8 +105,9 @@ function facesOf(f: Face2dFile, shop: ShopArt): CardFaces {
     suit: Object.fromEntries(Object.entries(f.suit).map(([s, images]) => [s, urls(images)])) as CardFaces['suit'],
     enh: Object.fromEntries(Object.entries(f.styles).map(([e, { front, back }]): [string, CardStyle] => {
       const face = front.properties._BaseColorMap.png!, rainbow = rainbowOf(front);
+      const parallax = front.keywords.includes('_PLAYINGCARD_PARALLAX') ? { front: parallaxOf(front), back: parallaxOf(back) } : undefined;
       // A rank image as the base map stands for the plain face.
-      return [e, { face: gameUi(ranks.has(face) ? f.face : face), back: gameUi(back.properties._BaseColorMap.png!), tint: front.properties._BaseColor, ...(rainbow && { rainbow }) }];
+      return [e, { face: gameUi(ranks.has(face) ? f.face : face), back: gameUi(back.properties._BaseColorMap.png!), tint: front.properties._BaseColor, ...(rainbow && { rainbow }), ...(parallax && { parallax }) }];
     })),
   };
 }

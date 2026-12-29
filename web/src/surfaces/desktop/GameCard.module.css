@@ -34,8 +34,8 @@
   mask: var(--glyph) center / 100% 100% no-repeat;
 }
 
-/* The game's rainbow layer: the whole card drawn over the other layers; the card's overflow rounds its corners. */
-.rainbow {
+/* The game's parallax and rainbow layers: the whole card drawn over the other layers; the card's overflow rounds its corners. */
+.layers {
   position: absolute;
   inset: 0;
   width: 100%;
