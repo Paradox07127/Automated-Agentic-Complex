@@ -13,6 +13,7 @@ NOTES_KEEP = 512
 SAFETY_READ = 30.0  # seconds between full reads without an event
 ASKS = ("approvals", "questions")  # what waits for the user's word
 STACK_EVENTS = ("approval", "work", "agent_interaction", "timed")
+INBOX_FIRST = ("reminder_due", "reminder_missed", "store_restored")
 
 
 class Unavailable(Exception):
@@ -140,9 +141,7 @@ class StackView:
 
     def announce(self, data):
         with self._lock:
-            replaced = self._inbox.announced(data)
-            if replaced is None:
-                return
+            replaced = () if data["kind"] in INBOX_FIRST else self._inbox.announced(data)
             for ident in replaced:
                 if ident in self._entries and self._entries[ident]["card"].get("variant") == "brief":
                     del self._entries[ident]

@@ -310,14 +310,16 @@ class RunStore:
         if state not in TERMINAL | {"waiting_user"}:
             raise ValueError("invalid_run_state")
         with self.lock:
-            old = self.db.execute("SELECT state,json_extract(result,'$.guide_actions'),json_extract(result,'$.own_turns') FROM character_runs "
-                                  "WHERE run_id=?", (run_id,)).fetchone()
+            old = self.db.execute("SELECT state,json_extract(result,'$.guide_actions'),json_extract(result,'$.own_turns'),"
+                                  "json_extract(result,'$.own_told') FROM character_runs WHERE run_id=?", (run_id,)).fetchone()
             if old is None or old[0] in TERMINAL:
                 return False
             if old[1]:
                 result = {"guide_actions": json.loads(old[1]), **(result or {})}
             if old[2]:
                 result = {**(result or {}), "own_turns": json.loads(old[2])}
+            if old[3]:
+                result = {**(result or {}), "own_told": old[3]}
             self.db.execute("UPDATE character_runs SET state=?,task_id=?,dependencies=?,"
                             "result=?,ended_at=?,model=COALESCE(?,model),usage=? WHERE run_id=?",
                             (state, task_id, json.dumps(list(dependencies)),

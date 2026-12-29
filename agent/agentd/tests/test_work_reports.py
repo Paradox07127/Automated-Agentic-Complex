@@ -1,4 +1,5 @@
 """Work she handed over that ended is told once, in the work's own conversation; her voice only where the moment allows it."""
+from collections import deque
 import datetime
 import json
 from pathlib import Path
@@ -106,6 +107,28 @@ class ReportRecoveryTests(unittest.TestCase):
         self.tick()
         self.assertEqual(self.told(self.conversation), ['「整理资料」做完了，结果在任务页'])
         self.assertIn('told_at', self.jobs.get(self.job['job_id'])['result'])
+
+    def test_replaying_a_saved_background_reply_keeps_each_turn_once(self):
+        runs = self.server.runs
+        runs.finish('chat-run', 'completed')
+        runs.keep_own_turns('chat-run', [{'run_id': 'chat-run', 'text': '查完了。'} for _ in range(2)])
+        with patch.object(self.server.feed, 'publish', side_effect=SystemExit), self.assertRaises(SystemExit):
+            self.server._tell_own_turns(deque(runs.own_turns()))
+        pending = deque(runs.own_turns())
+        while pending:
+            self.server._tell_own_turns(pending)
+        turns = self.server.history.conversations.turns(self.conversation)['turns']
+        self.assertEqual([turn['reply'] for turn in turns], ['查完了。', '查完了。'])
+        self.assertEqual(runs.own_turns(), [])
+
+    def test_a_reply_after_the_run_ended_is_not_taken_for_the_one_told_before(self):
+        runs = self.server.runs
+        for text in ('先查了天气。', '又查了路况。'):
+            runs.keep_own_turns('chat-run', [{'run_id': 'chat-run', 'text': text}])
+            self.server._tell_own_turns(deque(runs.own_turns()))
+            runs.finish('chat-run', 'completed')
+        self.assertEqual([turn['reply'] for turn in self.server.history.conversations.turns(self.conversation)['turns']],
+                         ['先查了天气。', '又查了路况。'])
 
 
 class WorkReportTests(WorkReportCase):

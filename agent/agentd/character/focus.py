@@ -70,6 +70,10 @@ class Focus:
         self._settle()
         return self.session is not None
 
+    def sync_gate(self, gate):
+        with self.lock:
+            gate.focus = self.session is not None
+
     def start(self, minutes, started_by="user"):
         if type(minutes) is not int or minutes not in MINUTES:
             raise ValueError("invalid_minutes")

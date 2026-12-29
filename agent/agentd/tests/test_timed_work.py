@@ -15,6 +15,7 @@ from brain.egress import EgressPolicy
 from brain.language import ReplyLanguage
 from character_agent.services.orchestration import OrchestrationTurn
 from daemon.agentd_server import AgentdServer
+from daemon.inbox import Inbox
 from daemon.stack_view import StackView
 from infra import plugins
 from infra.store import open_store
@@ -164,6 +165,18 @@ class TimedWorkTests(unittest.TestCase):
         self.server._timed_due()
         self.assertEqual([i['data']['kind'] for i in self.server.feed.since(0) if i['event'] == 'announce'],
                          ['reminder_due', 'reminder_missed'])
+
+    def test_a_quiet_reminder_survives_restart_before_the_stack_reads_it(self):
+        path = Path(self.tmp.name) / 'inbox.json'
+        self.server.inbox.keep(path, 'same-shell')
+        self.server.avatar['visible'] = True
+        self.server.gate.dnd = True
+        self.timed.add('喝水', at=self.now + 60)
+        self.now += 60
+        self.server._timed_due()
+        restored = Inbox(self.server.feed.publish)
+        restored.keep(path, 'same-shell')
+        self.assertEqual([row['text'] for row in restored.view()['recent']], ['日程提醒：喝水'])
 
     def test_an_unseen_daily_reminder_has_a_card_after_restart_without_delaying_tomorrow(self):
         item = self.timed.add('喝水', clock='12:01')

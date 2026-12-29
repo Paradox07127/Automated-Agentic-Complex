@@ -19,6 +19,7 @@ from character_agent.services import work_list
 from character_agent.services.work import coding_session
 from daemon.error_record import WINDOW_S
 from daemon.line import TEXT_HOLD_MAX_MS, TEXT_HOLD_MS
+from daemon.stack_view import INBOX_FIRST
 from observation.privacy import saved_value
 from observation.summary import Summarizer, summary_cutoff
 from observation.user_now import ABSENT
@@ -302,11 +303,17 @@ class AnnounceMixin:
         """What her engine said in a turn that no word of the user's began is a line of hers, told once in the conversation it goes on from."""
         agent, conversations, turn, now = self.character_agent, self.history.conversations, turns[0], time.monotonic()
         run, plain = self.runs.get(turn["run_id"]), unmarked(turn["text"])
+        index = (run and run["result"] or {}).get("own_told", 0)
 
         def told():
-            if turn in turns:
-                turns.remove(turn)
-                self.runs.keep_own_turns(turn["run_id"], turns)
+            with self.runs.lock, self.runs.db:
+                if not turns or turns[0] is not turn:
+                    return
+                # Advance the run's reply number in the same commit that removes this reply.
+                self.runs.db.execute("UPDATE character_runs SET result=json_set(result,'$.own_told',?) WHERE run_id=? AND NOT delivery_revoked",
+                                     (index + 1, turn["run_id"]))
+                self.runs.keep_own_turns(turn["run_id"], list(turns)[1:])
+                turns.popleft()
         if run is None or self.runs.continues_taken_back(run["run_id"]) or not conversations.exists(run["conversation_id"]):
             told()
             return
@@ -320,10 +327,10 @@ class AnnounceMixin:
                 self.runs.checkpoint(run["run_id"], task, {"task_id": task, "goal": source["user_text"], "scope_id": run["scope_id"],
                                                           "dependencies": run["dependencies"]})
             work_list.changed(self, task)
-        if not plain:
+        line_id = f"own-{run['run_id']}-{index}"
+        if not plain or conversations.turn(run["conversation_id"], line_id, states=("completed",)):
             told()
             return
-        line_id = "own-" + secrets.token_hex(6)
         if run["character_id"] != self.character:
             self._write_report(line_id, plain, run)
             told()
@@ -428,6 +435,8 @@ class AnnounceMixin:
             speak, reason = self.gate.admit(kind, level)
         terminal = announcement["kind"] in TERMINAL
         item = self.feed.publish("announce", {**announcement, "speak": speak, "gate": reason, "state": "terminal" if terminal else "progress"})
+        if kind in INBOX_FIRST:  # The caller can clear it before the stack reads the feed.
+            self.inbox.announced(item["data"])
         if self.behavior is not None and announcement["kind"] == "session_failed":
             session_id = announcement["session_id"]
             turn = self.turn_of(self.sessions and self.sessions.sessions.get(session_id))
@@ -514,7 +523,7 @@ class AnnounceMixin:
 
     def focus_start(self, minutes):
         started = self.focus.start(minutes)
-        self.gate.focus = True
+        self.focus.sync_gate(self.gate)
         return started
 
     def focus_stop(self):
@@ -529,7 +538,7 @@ class AnnounceMixin:
             self._focus_ended(session)
 
     def _focus_ended(self, session):
-        self.gate.focus = False
+        self.focus.sync_gate(self.gate)
         self.announce({"ts": time.time(), "level": RESULT, "kind": "focus_done", "headline": self.focus.recap(session),
                        "project": None, "session_id": None, "detail": None, "origin": None})
 

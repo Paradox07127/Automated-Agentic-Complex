@@ -6,9 +6,31 @@ from unittest.mock import patch
 
 import support  # noqa: F401
 from character.focus import Focus
+from character.gate import Gate
+from daemon.announce import AnnounceMixin
 
 
 class FocusTest(unittest.TestCase):
+    def test_a_new_session_stays_quiet_while_the_previous_one_is_recapped(self):
+        now = 1000
+        server = AnnounceMixin()
+        server.focus = Focus(clock=lambda: now)
+        server.gate = Gate(enabled=True)
+        server.announce = lambda recap: None
+        server.focus_start(1)
+        now += 60
+        due = server.focus.due
+
+        def rollover():
+            ended = due()
+            server.focus_start(25)
+            return ended
+
+        with patch.object(server.focus, "due", rollover):
+            server._focus_due()
+        self.assertEqual(server.focus.public()["minutes"], 25)
+        self.assertEqual(server.gate.check("back"), "focus")
+
     def test_a_failed_start_leaves_the_timer_idle(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "focus.json"
