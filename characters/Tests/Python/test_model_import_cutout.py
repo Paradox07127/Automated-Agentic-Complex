@@ -108,6 +108,30 @@ class ModelCutout(unittest.TestCase):
                          [('new/brow', 'brow', stage) for _, stage in both[3:]]+[('new/overlay', 'overlay', 'ForwardLit'), ('new/face', 'face', 'ForwardLit')])
         self.assertEqual([g['material'] for g in graph['passes'][1]['geometry']], ['brow']); self.assertEqual([left[o['draw_index']]['mesh'] for o in graph['frame_inputs']['state_overrides']], ['new/face'])
 
+    def test_a_base_with_only_solid_cloth_draws_what_is_see_through(self):
+        """Its own program does, once told that the surface is not solid: drawn after what is solid, nearer than it, mixed with what is behind."""
+        def draw(mesh, material, stage, queue=2000):
+            state = dict(fields=dict(zTest=3., culling=0.), blend=dict(rtBlend0=dict.fromkeys(('srcBlend', 'srcBlendAlpha'), 1.) | dict.fromkeys(('destBlend', 'destBlendAlpha'), 0.)))
+            return dict(mesh=mesh, indices=dict(file='drawn'), material=material, pass_name=stage, queue=queue, native_state=state, resources=[dict(names=['UnityPerMaterial'], file='block')])
+        cloth = 'S_actor_box_cloth_01'; stages = 'ForwardLit', 'PreGBuffer', 'CharacterOutline'; base = [draw(cloth, 'M_cloth', stage) for stage in stages]
+        self.assertEqual([kit.borrowed(dict(draws=base)).get(k) for k in ('glass', 'overlay', 'emit')], [(cloth, True)]*2+[None])
+        gauze = kit.borrowed(dict(draws=base+[draw('S_actor_box_cloth_02', 'M_gauze', 'ForwardLit', 3000)])); self.assertEqual((gauze['glass'], gauze['cloth']), (('S_actor_box_cloth_02', True), (cloth, True)))
+        for kind, casts in (('glass', 1), ('overlay', 0)):
+            draws = [draw('S_actor_box_face_01', 'M_face', 'ForwardLit'), *(draw('a:new/'+cloth, 'M_cloth', stage) for stage in stages)]; files = dict(block=np.zeros(84, np.float32).tobytes())
+            target = dict(phase='forward', colors=['hdr', 'motion'], depth='depth')
+            graph = dict(passes=[dict(target, draws=[0, 1, 3], reads=['shadow', 'white'], texture_bindings={'draw:1:image': 'shadow', 'draw:0:image': 'white'}, sampler_overrides={}), dict(target, draws=[], reads=['white']),
+                                 dict(target, colors=['hdr'], draws=[], reads=[]), dict(id='shadow', geometry=[draw('a:new/'+cloth, 'M_cloth', 'ShadowCaster')])],
+                         sampler_overrides={}, frame_inputs=dict(visible_draws=[0, 1], state_overrides=[dict(draw_index=n, native_state=draws[n]['native_state']) for n in (0, 1)], overrides=[dict(draw_index=1, resource=dict(names=['UnityPerMaterial'], file='block'))]))
+            def put(raw, entry, like=None):files[entry] = raw; return dict(file=entry)
+            work = SimpleNamespace(source=dict(draws=draws), graph=graph, put=put, read_blob=lambda r: files[r['file']])
+            cutout.write(work, SimpleNamespace(materials=[SimpleNamespace(alpha='blend')]), [(kit.Part('g', kind, 0), 'a:new/'+cloth, 'drawn')])
+            face, layer = work.source['draws']; solid, clear, shadows, casters = graph['passes']; frame = graph['frame_inputs']
+            self.assertEqual((layer['pass_name'], solid['draws'], clear['draws'], shadows['draws'], len(casters['geometry'])), ('ForwardLit', [0], [1], [], casts), kind)
+            self.assertEqual((solid['texture_bindings'], clear['texture_bindings'], sorted(clear['reads'])), ({'draw:0:image': 'white'}, {'draw:1:image': 'shadow'}, ['shadow', 'white']))
+            # A frame's own state and constants win over the draw's.
+            for r in (layer['resources'][0], frame['overrides'][0]['resource']):self.assertEqual(np.flatnonzero(np.frombuffer(files[r['file']], np.float32)).tolist(), [cutout.PREMULTIPLIED//4, cutout.SEE_THROUGH_SURFACE//4])
+            late = frame['state_overrides'][1]['native_state']; self.assertEqual((late['fields']['zTest'], late['blend']['rtBlend0']), (cutout.NEARER, dict(srcBlend=1., srcBlendAlpha=1., destBlend=10., destBlendAlpha=10.)))
+            self.assertEqual((face['native_state']['fields']['zTest'], frame['state_overrides'][0]['native_state']['fields']['zTest'], files['block'].count(b'\0')), (3., 3., 336))
 
 if __name__ == '__main__':
     unittest.main()

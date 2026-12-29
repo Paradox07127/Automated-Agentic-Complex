@@ -18,7 +18,6 @@ from .parts import KINDS, LIGHT, areas, base_color, linear, paleness, sampled, s
 
 BORROWED = {'face': '_face_', 'skin': '_body_', 'eyes': '_iris_', 'brow': 'brow_', 'hair': '_hair_', 'cloth': '_cloth_', 'emit': '_cloth_',
             'glass': '_cloth_', 'overlay': '_cloth_'}
-SEE_THROUGH = 3000
 # The game's lit skin on the face texture, sRGB: the median of the characters' own.
 SKIN = np.array([208., 185, 173])
 # On the body it is painted lighter than on the face, which its shader keeps out of the shade.
@@ -66,13 +65,16 @@ def borrowed(source):
         return (samples(d, '_EmissionMap') != (kind == 'emit'), kind == 'cloth' and not both(d), kind == 'brow' and 'brow' not in d['material'])
     out = {}
     for kind, name in BORROWED.items():
-        found = [d for d in lit if name in d['mesh'] and (d['queue'] >= SEE_THROUGH) == (kind in ('glass', 'overlay')) and (kind != 'emit' or samples(d, '_EmissionMap'))]
+        found = [d for d in lit if name in d['mesh'] and (d['queue'] >= cutout.SEE_THROUGH) == (kind in ('glass', 'overlay')) and (kind != 'emit' or samples(d, '_EmissionMap'))]
         if not found:continue
         best = min(found, key=lambda d: rank(kind, d)); out[kind] = best['mesh'], both(best)
     # Cloth with holes: cloth that cuts itself by its colour's alpha, in its shadow too, else cloth that cutout.write cuts.
     solid = {d['mesh'] for d in lit if d['queue'] != cutout.CLIPPED}; found = [d for d in lit if '_cloth_' in d['mesh'] and d['mesh'] not in solid]
     if found:best = min(found, key=lambda d: rank('cloth', d)); out['cut'] = best['mesh'], both(best)
     elif 'cloth' in out:out['cut'] = out['cloth']
+    # cutout.write lets the light through a cloth that is solid.
+    if 'cloth' in out:
+        for kind in ('glass', 'overlay'):out.setdefault(kind, out['cloth'])
     return out
 
 
@@ -83,7 +85,7 @@ def painted(source, kind, name):
     def fits(d):
         used = {n: r for r in d['resources'] for n in r['names']}
         return '_BaseMap' in used and used['_BaseMap'].get('texture', {}).get('name', '').lower() == name.lower() and (kind != 'emit' or '_EmissionMap' in used)
-    found = [d for d in source['draws'] if d['pass_name'] == 'ForwardLit' and d['mesh'].startswith('S_actor_') and '_cloth_' in d['mesh'] and (d['queue'] >= SEE_THROUGH) == (kind == 'glass') and fits(d)]
+    found = [d for d in source['draws'] if d['pass_name'] == 'ForwardLit' and d['mesh'].startswith('S_actor_') and '_cloth_' in d['mesh'] and (d['queue'] >= cutout.SEE_THROUGH) == (kind == 'glass') and fits(d)]
     if not found:return None
     best = max(found, key=lambda d: (kind == 'cut' and d['queue'] == cutout.CLIPPED, d['index_count'])); return best['mesh'], best['native_state']['fields']['culling'] == 0
 

@@ -1,4 +1,5 @@
 """Materials that are cut out or lie over others."""
+import copy
 import struct
 
 import numpy as np
@@ -11,8 +12,14 @@ from .model import bad_model
 HALF = 128
 # The queue of the game's cloth that drops what its colour's alpha leaves under a threshold.
 CLIPPED = 2450
+# The queue of its see-through cloth.
+SEE_THROUGH = 3000
 # The place of that threshold in the UnityPerMaterial block of the depth and shadow programs.
 THRESHOLD = 36
+# The places in that block of the cloth's colour program that say its light is taken times its alpha and its surface is see-through.
+PREMULTIPLIED, SEE_THROUGH_SURFACE = 24, 32
+# The depth test of a frame's state overrides, whose depth is 1 at the camera.
+NEARER = 7.
 # How far each see-through layer is lifted off the one under it, in metres.
 LIFT = 2e-4
 # Unity's names of stencil tests.
@@ -92,13 +99,38 @@ def strays(work, kind, mesh):
     mine = next((piece for piece, material in rows if kind in material), None); return {m for piece, m in rows if mine is not None and piece != mine}
 
 
+def cleared(work, mine):
+    """Draw the solid cloth `mine` accepts as the game's see-through cloth is: by its own colour program, after all that is solid."""
+    inputs, forward = work.graph['frame_inputs'], [p for p in work.graph['passes'] if p.get('phase') == 'forward']
+    for n, d in enumerate(work.source['draws']):
+        if not mine(d) or d['pass_name'] != 'ForwardLit':continue
+        states = [o for o in inputs['state_overrides'] if o['draw_index'] == n]; blocks = d['resources']+[o['resource'] for o in inputs['overrides'] if o['draw_index'] == n]
+        for r in blocks:
+            if 'UnityPerMaterial' not in r['names'] or not r.get('file'):continue
+            data = bytearray(work.read_blob(r))
+            for at in (PREMULTIPLIED, SEE_THROUGH_SURFACE):struct.pack_into('<f', data, at, 1.)
+            r.update(work.put(bytes(data), outfit_compose.entries(d['mesh'])+'.see-through.UnityPerMaterial.bin'))
+        for row in [d, *states]:
+            state = row['native_state'] = copy.deepcopy(row['native_state']); state['blend']['rtBlend0'].update(srcBlend=1., srcBlendAlpha=1., destBlend=10., destBlendAlpha=10.)
+        for o in states:o['native_state']['fields']['zTest'] = NEARER
+        d['queue'] = SEE_THROUGH; now = next(p for p in forward if n in p['draws']); late = [p for p in forward if (p['colors'], p['depth']) == (now['colors'], now['depth'])][-1]
+        now['draws'].remove(n); outfit_compose.schedule_draw(work.source, late, n)
+        if late is now:continue
+        late['reads'] = [*late['reads'], *(r for r in now['reads'] if r not in late['reads'])]
+        for field in ('texture_bindings', 'sampler_overrides'):
+            for key in [k for k in now.get(field) or {} if k.startswith(f'draw:{n}:')]:late.setdefault(field, {})[key] = now[field].pop(key)
+
+
 def write(work, model, drawn):
     """Add their masks to the draws of the package copy `work`; drawn: (kit part, its mesh, the index file of its draws) each."""
     for part, name, block in drawn:
         packed, stray, layer = {}, strays(work, part.kind, name.split('/', 1)[1]), part.kind == 'overlay'
         def mine(d):return d['mesh'] == name and d['indices']['file'] == block
-        # Only the colour of a layer is drawn: no outline, no depth, no shadow.
-        outfit_compose.remove_draws(work.source, work.graph, lambda d: mine(d) and (layer and d['pass_name'] != 'ForwardLit' or d['material'] in stray))
+        solid = part.kind in ('glass', 'overlay') and any(mine(d) and d['queue'] < SEE_THROUGH for d in work.source['draws'])
+        # Only the colour of a layer is drawn: no outline, no depth, no shadow. Glass casts one.
+        gone = {'ForwardLit': False, 'ShadowCaster': layer}
+        outfit_compose.remove_draws(work.source, work.graph, lambda d: mine(d) and ((layer or solid) and gone.get(d['pass_name'], True) or d['material'] in stray))
+        if solid:cleared(work, mine)
         if layer:continue
         draws = [(i, d) for i, d in enumerate(work.source['draws']) if mine(d)]
         holes = None if part.kind == 'glass' else alpha(model.materials[part.material])
