@@ -46,9 +46,8 @@ def situation(**over):
 
 
 class Prefer:
-    """A scripted RNG: choice() takes the first of `order` among the options (a "window" entry matches any
-    window target), else the first option; uniform() returns the point `fraction` of the way from a to b and
-    random() returns `fraction`."""
+    """A scripted RNG: choice() takes the first of `order` among the options, else the first option;
+    uniform() returns the point `fraction` of the way from a to b and random() returns `fraction`."""
 
     def __init__(self, *order, fraction=0.5):
         self.order, self.fraction = list(order), fraction
@@ -56,8 +55,7 @@ class Prefer:
     def choice(self, options):
         for wanted in self.order:
             for option in options:
-                if option == wanted or wanted == "window" and isinstance(option, dict) \
-                        and option.get("kind") == "window":
+                if option == wanted:
                     return option
         return options[0]
 
@@ -107,8 +105,6 @@ class SpatialCase(unittest.TestCase):
         self.log, self.seen, self.unity, self.sent = [], 0, {}, []
         # types (or "type@target kind") or perform clips the fake renderer answers with rejected / unsupported
         self.unsupported = set()
-        self.busy = set()  # perform clips or types the fake renderer answers with rejected / busy
-        self.busy_detail = None  # the body_state block its busy rejections name
         self.figure = None
 
     def connect(self, character, capabilities):
@@ -168,10 +164,8 @@ class SpatialCase(unittest.TestCase):
             if message["event"] == "behavior":
                 self.sent.append(message)
                 old = self.unity.get(message["replaces"])
-                if old is not None and old["priority"] > message["priority"] \
-                        or (message.get("clip") or {}).get("id") in self.busy \
-                        or message["type"] in self.busy:  # outranked, or a held body
-                    self.receipt(message["behavior_id"], "rejected", "busy", detail=self.busy_detail)
+                if old is not None and old["priority"] > message["priority"]:
+                    self.receipt(message["behavior_id"], "rejected", "busy")
                     continue
                 on = message["target"] and f"{message['type']}@{message['target']['kind']}"
                 if message["type"] in self.unsupported or on in self.unsupported \
@@ -226,11 +220,10 @@ class SpatialCase(unittest.TestCase):
             self.figure.hold(*([use["exit"]] if use.get("exit") else []), self.figure.pack.normal)
         self.figure.stop(behavior_id)
 
-    def receipt(self, behavior_id, phase, reason=None, generation=None, detail=None):
+    def receipt(self, behavior_id, phase, reason=None):
         own = next((m["turn_generation"] for m in self.sent if m["behavior_id"] == behavior_id), self.generation)
         body = {"behavior_id": behavior_id, "phase": phase, "reason": reason, "at_ms": int(self.now * 1000),
-                "turn_generation": own if generation is None else generation,
-                **({"detail": detail} if detail is not None else {})}
+                "turn_generation": own}
         self.log.append({"event": "receipt", **body})
         if phase in c1.ENDED:
             self.unity.pop(behavior_id, None)

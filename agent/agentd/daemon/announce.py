@@ -13,7 +13,7 @@ from brain.language import SUPPORTED, localized
 from brain.markers import unmarked
 from brain.persona import cue
 from character import work_report
-from character.moment import OWN, RESULT, TIMED
+from character.moment import OWN, RESULT, SOON_OVER, TIMED
 from character_agent.harness.transport import unserved
 from character_agent.services import work_list
 from character_agent.services.work import coding_session
@@ -417,7 +417,7 @@ class AnnounceMixin:
         later = None  # why a due reminder waits for _say_later
         if level == TIMED and not announcement.get("silent") and self._announces_aloud():
             refused = self.gate.check(kind, level)
-            if refused in (None, "user_speaking", "card_table"):
+            if refused in (None, *SOON_OVER):
                 later = refused or ("busy" if self._streaming_lines or self.talks() else None)
         if announcement.get("silent"):
             speak, reason = False, None
@@ -438,7 +438,7 @@ class AnnounceMixin:
                         and self.start_line(f"announce-{item['seq']}", TOLD[kind],
                                             source="announce", scripted=(kind, announcement["headline"])) is not False:
                     return True
-        waits = reason in ("user_speaking", "card_table") and level == RESULT
+        waits = reason in SOON_OVER and level == RESULT
         if not (speak or waits) or not self._announces_aloud():
             if speak and not self.closing:
                 self._text_announcement(item["seq"], announcement["headline"], kind)

@@ -61,14 +61,13 @@ def summary(title, status="ongoing"):
 
 class WorkLogCase(unittest.TestCase):
     """A WorkLogService on its own store: no model call is answered until a test sets client (sessions) or deep (reports)."""
-    start = T0
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.db = open_store(Path(self.tmp.name) / "agentd.sqlite")
         self.addCleanup(self.db.close)
-        self.now, self.paused, self.hidden = self.start, False, False
+        self.now, self.paused, self.hidden = T0, False, False
         self.away = None  # the code of an engine that is away
         self.tried = set()  # the items that failed alone before
         self.fits = 60000  # characters a prompt may take

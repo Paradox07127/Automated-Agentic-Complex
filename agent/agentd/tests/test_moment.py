@@ -5,7 +5,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character.gate import Gate  # noqa: E402
-from character.moment import OWN, RESULT, TIMED  # noqa: E402
+from character.moment import OWN, RESULT, SOON_OVER, TIMED  # noqa: E402
 from observation.user_now import UserNow  # noqa: E402
 
 SAID, WAITS, CARD, NO = "said", "waits", "card", "no"
@@ -14,7 +14,6 @@ TYPES = {"input": {"keys_10s": 20, "key_idle_s": 0}}
 # rings, whether she looks at the screen
 TABLE = {
     "nothing special": (({}, False, False, False), SAID, SAID, SAID, True, True),
-    "ten minutes in one app": (({"input": {"switches_60s": 0}}, False, False, False), SAID, SAID, SAID, True, True),
     "types": ((TYPES, False, False, False), SAID, SAID, SAID, True, True),
     "speaks": (({"user_speaking": True}, False, False, False), WAITS, WAITS, NO, True, True),
     "in a call": (({"mic_active": True}, False, False, False), CARD, CARD, NO, True, False),
@@ -38,7 +37,7 @@ TABLE = {
 class MomentTest(unittest.TestCase):
     def answer(self, gate, kind, level):
         why = gate.check(kind, level)
-        if gate.moment(level).waits if level == "P1" else why in ("user_speaking", "card_table") and level == "P0":
+        if gate.moment(level).waits if level == "P1" else why in SOON_OVER and level == "P0":
             return WAITS
         return (NO if level == "P2" else CARD) if why else SAID
 

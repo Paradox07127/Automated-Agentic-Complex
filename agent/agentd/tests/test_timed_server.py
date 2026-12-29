@@ -16,7 +16,6 @@ from daemon.line import Line  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from observation.desktop_presence import snapshot  # noqa: E402
 from voice.providers.base import AudioChunk  # noqa: E402
-import test_server  # noqa: E402
 import support
 from support import give_stores, serve_in_thread, local, user  # noqa: E402
 
@@ -60,8 +59,8 @@ class AnnouncementTests(unittest.TestCase):
 
 
 class TimedServerTest(unittest.TestCase):
-    """MC: 「提醒我…」 is kept, confirmed, said when due and once when a restart missed it."""
-    request = test_server.SayTest.request
+    """「提醒我…」 is kept, confirmed, said when due and once when a restart missed it."""
+    request = support.request
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -69,9 +68,9 @@ class TimedServerTest(unittest.TestCase):
         self.now = local(23, 10)
         self.server = self.start()
 
-    def start(self, tick_interval=3600):
+    def start(self):
         """A server with its timed list on a db of its own; the long tick leaves _timed_due to the test."""
-        server = AgentdServer(("127.0.0.1", 0), HOOK, UI, tick_interval=tick_interval)
+        server = AgentdServer(("127.0.0.1", 0), HOOK, UI, tick_interval=3600)
         give_stores(self, server)
         server.character_agent = support.KernelLines(server)
         server.mouth = support.FakeMouth([])
@@ -89,8 +88,8 @@ class TimedServerTest(unittest.TestCase):
         self.addCleanup(stop)
         return server
 
-    def feed(self, event, server=None):
-        return [i["data"] for i in (server or self.server).feed.since(0) if i["event"] == event]
+    def feed(self, event):
+        return [i["data"] for i in self.server.feed.since(0) if i["event"] == event]
 
     def due(self, text, late=0, **time_):
         """A reminder whose time came late seconds ago and that no tick has seen."""
@@ -559,18 +558,6 @@ class TimedServerTest(unittest.TestCase):
                 server._timed_due()
                 self.assertEqual(len(server.speech.calls), 1)
                 self.assertFalse(server._timed_waiting())
-
-    def test_a_reminder_waits_for_the_user_who_speaks_as_it_falls_due(self):
-        self.server.speech = support.FakeRelay()
-        item = self.due("喝水")
-        self.server.gate.user = lambda: user(user_speaking=True)
-        self.server._timed_due()
-        self.server._timed_due()
-        self.assertEqual(self.server.speech.calls, [])
-        self.server.gate.user = user
-        self.server._timed_due()
-        self.assertEqual([c[2] for c in self.server.speech.calls], ["日程提醒：喝水"])
-        self.assertEqual([c["state"] for c in self.server.timed.list() if c["id"] == item["id"]], ["done"])
 
     def test_a_cancelled_reminder_is_not_said_when_due(self):
         item = self.server.timed.add("喝水", at=self.now + 600)

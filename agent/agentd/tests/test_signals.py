@@ -21,7 +21,7 @@ T0 = datetime.datetime(2026, 11, 2, 12).timestamp()
 class SignalsTest(unittest.TestCase):
     def setUp(self):
         self.now, self.posts, self.presence = T0, [], 'present'
-        self.gate, self.model, self.outcomes = Gate(enabled=True, clock=lambda: self.now), Model(), []
+        self.gate, self.model = Gate(enabled=True, clock=lambda: self.now), Model()
         self.model.replies = [SILENT] * 999
         self.registry = Registry(clock=lambda: self.now)
         self.thoughts = Thoughts(self.gate, lambda event, data: self.posts.append(data), self.model, log=NO_LOG, egress=EgressPolicy(),
@@ -252,28 +252,6 @@ class SignalsTest(unittest.TestCase):
             self.assertEqual(self.posts[-1]['text'], 'Claude Code 在 Endfield 已完成：' + sentence)
 
 
-class FakeSemantic:
-    """SemanticService.run as the finder sees it: waiting runs while the run waits for its slot, before valid is checked."""
-
-    def __init__(self):
-        self.calls, self.waiting, self.waits = [], None, None
-
-    def reply(self):
-        return 'zh-Hans'
-
-    def away(self, purpose):
-        return self.waits
-
-    def run(self, purpose, instructions, evidence, *, valid=lambda: True, **_):
-        self.waiting()
-        if self.waits is not None:
-            raise ValueError(self.waits)
-        if not valid():
-            raise ValueError('semantic_cancelled')
-        self.calls.append(evidence)
-        return {'run_id': 'semantic-1', 'value': {'found': False}, 'backend': 'codex', 'model': 'fake-model'}
-
-
 class WorkSignalsTest(unittest.TestCase):
     def setUp(self):
         self.now, self.posts, self.allowed = T0, [], True
@@ -281,7 +259,8 @@ class WorkSignalsTest(unittest.TestCase):
         self.worklog = NS(sessions_on=lambda day: [s for s in self.summaries if s['day'] == day],
                           generation=0, character=lambda: 'test')
         self.gate = Gate(enabled=True)
-        self.client = FakeSemantic()
+        self.client = Model()
+        self.client.replies = ['{"found": false}'] * 9
         self.signals = Signals(self.gate, NS(tell=self.posts.append, log=NO_LOG), NS(snapshot=lambda now: {'sessions': []}),
                                worklog=self.worklog, semantic=self.client, language=lambda: 'zh-Hans', egress=EgressPolicy(), presence=lambda: 'present',
                                allowed=lambda row: self.allowed, clock=lambda: self.now, spawn=lambda fn: fn())
@@ -304,15 +283,14 @@ class WorkSignalsTest(unittest.TestCase):
 
     def test_the_repeat_check_of_the_day_waits_for_an_engine_that_is_away(self):
         self.repeat_data()
-        asked = []
-        self.client.waiting = lambda: asked.append(self.now) or setattr(self.client, 'waits', 'rate_limited')
+        self.client.queued, self.client.error = lambda: setattr(self.client, 'waits', 'rate_limited'), ValueError('rate_limited')
         self.tick(6 * 3600)
         self.tick(60)
-        self.assertEqual((len(asked), self.client.calls), (1, []))
-        self.client.waits, self.client.waiting = None, lambda: None
-        self.tick(60)
-        self.tick(60)
         self.assertEqual(len(self.client.calls), 1)
+        self.client.waits, self.client.queued = None, lambda: None
+        self.tick(60)
+        self.tick(60)
+        self.assertEqual(len(self.client.calls), 2)
 
     def test_repeat_summaries_are_not_sent_once_consent_changes_while_queued(self):
         def revoke():
@@ -321,16 +299,16 @@ class WorkSignalsTest(unittest.TestCase):
             with self.subTest(change=change):
                 self.setUp()
                 self.repeat_data()
-                self.client.waiting = change
+                self.client.queued = change
                 self.tick(6 * 3600)
                 self.assertEqual((len(self.client.calls), self.posts), (sent, []))
 
     def test_a_repeat_hidden_while_queued_waits_for_the_character_to_return(self):
         self.repeat_data()
-        self.client.waiting = lambda: setattr(self.gate, 'user', lambda: user(stage='offstage', hidden=True))
+        self.client.queued = lambda: setattr(self.gate, 'user', lambda: user(stage='offstage', hidden=True))
         self.tick(6 * 3600)
         self.assertEqual(self.client.calls, [])
-        self.gate.user, self.client.waiting = user, lambda: None
+        self.gate.user, self.client.queued = user, lambda: None
         self.tick(60)
         self.tick(60)
         self.assertEqual(len(self.client.calls), 1)

@@ -156,7 +156,6 @@ class Server:
     def __init__(self, timeline, config, now, store):
         self.timeline, self.summaries, self.privacy_config, self.now = timeline, timeline.summaries, config, now
         self.closing = self.paused = False
-        self.visible = True
         self.consent = SimpleNamespace(epoch=0)
         self.usage = UsageMeter(store, clock=self.clock)
         self.character_agent = SimpleNamespace(semantic=SimpleNamespace(run=self.run, usage=None, chars=lambda most: most,
@@ -173,7 +172,7 @@ class Server:
         return self.paused
 
     def screen_paused(self):
-        return not self.visible or self.paused
+        return self.paused
 
     def run(self, purpose, instructions, evidence, *, schema, validate_output, item, valid=lambda: True):
         self.asked.append(purpose)

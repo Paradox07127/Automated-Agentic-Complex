@@ -1,6 +1,5 @@
 """The daily copy of agentd.sqlite: what is deleted leaves it too, and it takes the place of a damaged file at the start."""
 import contextlib
-import json
 import os
 from pathlib import Path
 import sqlite3
@@ -20,12 +19,12 @@ from character_agent.services.jobs import JobStore  # noqa: E402
 from character_agent.services.taken_back import revoke_deliveries  # noqa: E402
 from daemon.start_storage import settle_copy  # noqa: E402
 from infra import paths, store_copy  # noqa: E402
-from infra.store import FORGETS, SUFFIXES, USER_DATA, open_store, sound, truncate_owed  # noqa: E402
+from infra.store import FORGETS, USER_DATA, open_store, sound, truncate_owed  # noqa: E402
 from infra.store_copy import StoreCopy, restore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from observation.summary import SUMMARY_KEEP_S, Summaries  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
-from personal.history import QUOTE, History  # noqa: E402
+from personal.history import History  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from personal.quotes import quoted  # noqa: E402
 from personal.timed import Timed  # noqa: E402

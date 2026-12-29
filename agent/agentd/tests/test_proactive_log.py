@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from support import NO_LOG, FakeMouth, FakeRelay, KernelLines, budget_store, give_stores
+from support import NO_LOG, FakeRelay, KernelLines, budget_store, give_stores
 
 from brain.egress import EgressPolicy
 from character.proactive_log import ProactiveLog
@@ -25,21 +25,10 @@ class ProactiveLoggingTest(unittest.TestCase):
             self.server = AgentdServer(("127.0.0.1", 48810), "hook", "ui")
             give_stores(self, self.server)
         self.addCleanup(self.server.server_close)
-        self.server.mouth = FakeMouth(["好久", "没动了。"])
         self.server.character_agent = KernelLines(self.server)
         db = open_store(Path(tmp.name) / "agentd.sqlite")
         self.addCleanup(db.close)
         self.server.proactive_log = ProactiveLog(db)
-
-    def test_a_revocation_takes_the_words_of_her_thoughts_and_leaves_her_lines(self):
-        log = self.server.proactive_log
-        log.shown("t1", "thought", "turn_done", "claude:A", "SESSION SUMMARY", "OFFER", "REPLY", 1.0)
-        log.shown("l1", "line", "morning", None, "一句话", None, None, 2.0)
-        self.server.thoughts = Thoughts(Gate(enabled=True), lambda event, data: None, FakeSemantic(), egress=EgressPolicy(), log=log)
-        self.server.consent.revoke(("agent_sessions",)); self.server.sync_privacy()
-        self.assertEqual(log.recent(5), [("一句话", None)])
-        self.assertEqual(log.db.execute("SELECT trigger, text, offer, reply FROM proactive_log WHERE id = 't1'").fetchone(),
-                         ("turn_done", "", None, None))
 
     def test_the_rows_of_an_earlier_version_take_the_names_of_today(self):
         log = self.server.proactive_log
@@ -73,6 +62,7 @@ class ProactiveLoggingTest(unittest.TestCase):
         self.server.consent.revoke(("agent_sessions",)); self.server.sync_privacy()
         rows = log.db.execute("SELECT id, trigger, text, offer, reply FROM proactive_log ORDER BY id").fetchall()
         self.assertEqual(rows, [("l1", "comment", "一句话", "LINE OFFER", "LINE REPLY"), ("t1", "turn_done", "", None, None)])
+        self.assertEqual(log.recent(5), [("一句话", None)])
 
 
     def test_the_state_page_counts_a_shown_thought(self):

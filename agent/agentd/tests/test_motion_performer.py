@@ -83,11 +83,10 @@ class FakeRetarget:
                "skin_offset_ratio": 0.4, "skin_step_deg": 12.0, "skin_node": "Bip001 Ponytail1"}
 
     def __init__(self, package, cache_dir):
-        self.package, self.cache_dir, self.doc = package, cache_dir, None
         self.rig_package = f"{package.id}@{package.version}"
 
     def skeleton(self, doc):
-        self.doc = doc
+        pass
 
     def clip(self, npz_bytes, motion_id, kind="perform", *, model):
         keys = b"EFKEY001" + npz_bytes

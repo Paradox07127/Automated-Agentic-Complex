@@ -67,9 +67,8 @@ class _ServiceStream(HttpStream):
 
 class FakeTTS(ThreadingHTTPServer):
     def __init__(self, segments=2, end="complete", delay=0.0, fail=None, hold=None):
-        """segments: the chunks of 44800 samples in a stream. fail: request number (from 0) -> 500 (refused), "drop"
-        (the stream stops without an end) or "bad" (it sends a count below 0). hold: request number -> an Event
-        that stream waits for after its first line."""
+        """segments: the chunks of 44800 samples in a stream. fail: request number (from 0) -> 500 (refused) or
+        "bad" (it sends a count below 0). hold: request number -> an Event that stream waits for after its first line."""
         self.segments, self.end, self.delay, self.bodies, self.auth = segments, end, delay, [], []
         self.fail, self.hold = fail or {}, hold or {}
         self.lock = threading.Lock()
@@ -107,7 +106,7 @@ class _TTSHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/x-ndjson")
         self.end_headers()
         lines = [0, *([44800] * self.server.segments)] if fail != "bad" else [0, -1]
-        if self.server.end and fail != "drop":
+        if self.server.end:
             lines.append(None)
         try:
             for n, line in enumerate(lines):
@@ -166,7 +165,6 @@ class SpeechRelayTest(unittest.TestCase):
         self.assertEqual(relay.receipt(sid, "resumed", 16000, 48000), (False, "already_ended"))
 
     def test_prepared_local_audio_uses_the_live_utterance_and_never_crosses_a_voice_change(self):
-        from voice.providers.base import AudioChunk
         requests = []
 
         class Local:

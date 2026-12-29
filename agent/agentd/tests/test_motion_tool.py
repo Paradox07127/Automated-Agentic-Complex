@@ -82,21 +82,21 @@ class MotionToolTests(unittest.TestCase):
         return path
 
     def installed(self, others=()):
-        """A library with motion_fixture installed on a rig a motion can drive, and a function running motion_tool on it
-        (as character= names, else fixture); others are installed the same way."""
+        """A library with motion_fixture installed on a rig a motion can drive, and a function running motion_tool on it;
+        others are installed the same way."""
         from character_library import Library
         from support import pack
         from test_vmd_import import authored_rig
         library = Library(self.root / "library")
         for cid in ("fixture", *others):
             motion_fixture(self.root / cid, cid, rig=authored_rig()); library.install(pack(self.root / cid))
-        return library, lambda command, *args, character="fixture": self.success(tool_command(
-            "motion_tool.py", command, "--library", library.root, "--character", character, *args))
+        return library, lambda command, *args: self.success(tool_command(
+            "motion_tool.py", command, "--library", library.root, "--character", "fixture", *args))
 
-    def main(self, library, command, *args, character="fixture"):
+    def main(self, library, command, *args):
         """(exit code, stderr) of motion_tool run in this process, where a test can patch it."""
         import motion_tool
-        argv = ["motion_tool.py", command, "--library", library.root, "--character", character, *args]
+        argv = ["motion_tool.py", command, "--library", library.root, "--character", "fixture", *args]
         with mock.patch.object(sys, "argv", [str(arg) for arg in argv]), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as errors:
             return motion_tool.main(), errors.getvalue()

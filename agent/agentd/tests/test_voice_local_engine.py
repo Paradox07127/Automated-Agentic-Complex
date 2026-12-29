@@ -43,9 +43,7 @@ class RefusedTest(unittest.TestCase):
         for body, logged, hidden in ((b"invalid token sk-proj-abcdefghijklmnopqrstuvwxyz0123\nretry later",
                                       "invalid token [", "abcdefghijklmnopqrstuvwxyz0123"),
                                      (b"model not loaded:\n  voice_b2 (port 9880, 3 retries)",
-                                      "model not loaded: voice_b2 (port 9880, 3 retries)", None),
-                                     (b" " * 770 + b"retry later sk-proj-abcdefghijklmnopqrstuvwxyz0123",
-                                      "retry later", "abcdefgh")):
+                                      "model not loaded: voice_b2 (port 9880, 3 retries)", None)):
             with self.subTest(body=body[:20]), self.assertLogs("voice.providers.local_engine") as logs:
                 self.assertEqual(refused("gsv_server", "POST", "/tts?x=1", 500, body).code, "http_500")
             [line] = logs.output

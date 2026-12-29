@@ -4,7 +4,7 @@ from datetime import datetime
 
 from traces.trace_format import ENDS, HEAD_MAX, TEXT_MAX, VERSION
 
-PRODUCERS = ("agentd", "companion", "avatar", "tts")
+PRODUCERS = ("agentd", "tts")
 STATUSES = ("ok", "blocked", "failed", "cancelled", "expired", "unknown")
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 SPAN = re.compile(r"^[0-9a-f]{16}$")
@@ -80,7 +80,7 @@ KINDS = frozenset({
     "cardtable.room", "motion.chosen", "motion.state", "motion.panel", "motion.returned",
     "window.decided", "proactive.feedback", "approval.opened", "approval.decided", "approval.looked", "approval.retired",
     "desktop.lease_opened",
-    "tool.verdict", "desktop.lease_released", "desktop.task_member", "motion.published", "motion.fallback",
+    "tool.verdict", "desktop.lease_released", "motion.published", "motion.fallback",
     "motion.matched", "face.expression", "gaze.target", "table.cards", "live.step",
 })
 FIELDS = {

@@ -2,6 +2,7 @@
 from typing import NamedTuple
 
 TIMED, RESULT, OWN = "P0", "P1", "P2"  # a reminder at its minute; an end the user waits for; what she wants to say
+SOON_OVER = ("user_speaking", "card_table")  # refusals a reminder or a result waits out to be said after them
 
 
 class Moment(NamedTuple):

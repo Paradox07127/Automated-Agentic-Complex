@@ -17,7 +17,7 @@ from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from observation.timeline import Timeline  # noqa: E402
 import support  # noqa: E402
-from support import NO_LOG, KernelLines, enable_plugins, lock_fact, serve_in_thread  # noqa: E402
+from support import HOOK, NO_LOG, UI, KernelLines, enable_plugins, lock_fact, serve_in_thread  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from personal.timed import Timed, merge  # noqa: E402
@@ -36,7 +36,6 @@ from test_sessions import fake_argv  # noqa: E402
 from motion.performer import TRIED_DIR  # noqa: E402
 import test_user_store_migrations as migrations  # noqa: E402
 
-HOOK, UI = "hook-token", "ui-token"
 KEPT = {"memory_settings", "capture_budget", "model_usage", "gate_day", "gate_mute", "proactive_settings"}
 SERVER = Path(__file__).resolve().parents[1] / "server.py"
 
@@ -56,7 +55,7 @@ class ResetTest(unittest.TestCase):
         self.state = state = Path(self.tmp.name)
         self.db = state / "agentd.sqlite"
         server = self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
-        server.character = "aster"  # these fixtures start as aster and switch to birch
+        server.character = "aster"
         support.give_stores(self, server, state)
         server.character_agent = KernelLines(server)
         server.broker.window = 5.0

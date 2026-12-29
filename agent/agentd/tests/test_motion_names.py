@@ -37,11 +37,10 @@ class MotionNamesTest(integration.IntegrationFixture):
         animation.mkdir(parents=True)
         (animation / "actions.json").write_text(json.dumps({"schema": "x", "actions": ROWS}), encoding="utf-8")
         (animation / "clip-catalog.json").write_text(json.dumps({"schema": "x", "clips": CLIPS}), encoding="utf-8")
-        self.offered, self.traced = [], []
+        self.offered = []
         self.server.motion = Performer(MotionSettings(self.root, MemorySecrets()), self.server.registry.publish_event,
                                        lambda: package, self.root / "cache",
                                        offer=lambda spec: (self.offered.append(spec["action"]["id"]), (True, None))[1],
-                                       trace=lambda kind, trace_id, **fields: self.traced.append((kind, fields["attrs"].get("reason"))),
                                        client=NoGenerator(), service_url=None,
                                        titles=lambda: {"wave_long": "招手", "nod": "点点头"}, off=lambda: {"nod"})
 

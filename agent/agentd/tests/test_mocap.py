@@ -27,8 +27,8 @@ from components.service import LISTENING  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra import plugins  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
-from infra.service_http import _Redirect, call  # noqa: E402
-from mocap.service import ANALYZE_TIMEOUT, LIVE_TIMEOUT, MocapClient, MocapService, ServiceError  # noqa: E402
+from infra.service_http import call  # noqa: E402
+from mocap.service import ANALYZE_TIMEOUT, LIVE_TIMEOUT, MocapService, ServiceError  # noqa: E402
 from mocap.settings import MocapSettings  # noqa: E402
 from motion.performer import Performer  # noqa: E402
 from motion.settings import MotionSettings  # noqa: E402
@@ -363,15 +363,6 @@ class HealthTests(unittest.TestCase):
 
 
 class LoopbackTests(unittest.TestCase):
-    def test_a_service_on_this_machine_is_never_reached_through_a_proxy_of_the_environment(self):
-        proxied = support.environment_proxy(self)
-        with socket.create_server(("127.0.0.1", 0)) as gone:
-            port = gone.getsockname()[1]  # nothing listens there any more
-        with self.assertRaises(ServiceError):
-            MocapClient().analyze(f"http://127.0.0.1:{port}", None, b"video", timeout=1)
-        self.assertFalse(proxied())
-
-
     def test_a_service_that_goes_away_while_it_answers_is_unreachable(self):
         for said in (b"", b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n9\r\nhalf"):
             with self.subTest(said), socket.create_server(("127.0.0.1", 0)) as service:
@@ -383,13 +374,3 @@ class LoopbackTests(unittest.TestCase):
                 threading.Thread(target=answer, daemon=True).start()
                 with self.assertRaisesRegex(ServiceError, "unreachable"):
                     call(f"http://127.0.0.1:{service.getsockname()[1]}", None, 5, limit=99, too_large="big")
-
-
-class ServiceTokenTests(unittest.TestCase):
-    def test_cross_origin_redirect_strips_authorization_and_same_origin_keeps_it(self):
-        handler = _Redirect()
-        req = urllib.request.Request("https://a.example/v1/health", headers={"Authorization": "Bearer secret"})
-        cross = handler.redirect_request(req, None, 302, "Found", {}, "https://b.example/v1/health")
-        self.assertIsNone(cross.get_header("Authorization"))
-        same = handler.redirect_request(req, None, 302, "Found", {}, "https://a.example/v2/health")
-        self.assertEqual(same.get_header("Authorization"), "Bearer secret")

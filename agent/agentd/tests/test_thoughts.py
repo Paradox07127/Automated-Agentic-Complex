@@ -31,7 +31,7 @@ class FakeSemantic:
     in turn."""
 
     def __init__(self):
-        self.calls, self.replies, self.error, self.outcomes = [], [], None, []
+        self.calls, self.replies, self.error = [], [], None
         self.language = "zh-Hans"
         self.queued = lambda: None  # what happens while a request waits for its turn
         self._defaults = 0
@@ -50,7 +50,6 @@ class FakeSemantic:
         self.calls.append({"purpose": purpose, "instructions": instructions, "evidence": evidence})
         if self.error is not None:
             error, self.error = self.error, None
-            self.outcomes.append(str(error))
             raise error
         if self.replies:
             text = self.replies.pop(0)
@@ -64,9 +63,7 @@ class FakeSemantic:
             if validate_output is not None:
                 validate_output(value)
         except ValueError as error:
-            self.outcomes.append("invalid")
             raise ValueError("invalid_semantic_json" if not str(error).isidentifier() else str(error)) from None
-        self.outcomes.append("completed")
         return {"run_id": "semantic-1", "value": value, "backend": "codex", "model": "fake-model"}
 
 

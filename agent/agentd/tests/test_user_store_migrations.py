@@ -481,6 +481,7 @@ class UserStoreMigrationsTest(unittest.TestCase):
                            (date, period, date, NOON, report, body, json.dumps([{"kind": kind, "id": ident} for kind, ident in sources])))
         lists = Blacklist(state / "blacklist.json")
         with closing(open_store(self.path, move_out, merge)) as db:
+            self.assertIsNone(db.execute("SELECT 1 FROM sqlite_master WHERE name = 'observation_briefs'").fetchone())
             log = WorkLog(db, lambda: "aster", blacklist=lists)
             self.assertEqual([(r["period"], r["date"], r["headline"]) for r in log.reports()],
                              [("day", "2026-11-04", "交了周报"), ("day", "2026-11-02", "已有的一份"), ("week", "2026-10-26", "交了周报")])

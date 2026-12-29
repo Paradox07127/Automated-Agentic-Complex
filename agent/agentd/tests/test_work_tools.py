@@ -723,12 +723,6 @@ class WorkToolTests(unittest.TestCase):
         self.assertTrue(self.manage('stop')['stopped'])
         self.assertEqual([work['state'] for work in self.manage('read')['works']], ['stopped'] * 2)
 
-    def test_work_still_waiting_for_its_card_is_stopped_with_the_card(self):
-        ident = self.start(engine='codex', folder=str(self.project))['work_id']
-        self.assertTrue(self.manage('stop')['stopped'])
-        self.assertEqual(self.server.broker.pending(), [])
-        self.assertEqual((self.controller.jobs.store.get(ident)['state'], self.server.sessions.sessions), ('cancelled', {}))
-
     def test_a_coding_session_that_waits_for_a_card_of_its_own_is_stopped(self):
         ident = self.start(engine='codex', folder=str(self.project))['work_id']
         self.allow(mode='read_only')

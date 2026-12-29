@@ -87,8 +87,6 @@ class MoodTest(unittest.TestCase):
 
 
 class DayTest(unittest.TestCase):
-    """A day with an injected clock: Spatial plays her routine; the host is a no-op that lets behaviors run out."""
-
     def spatial(self, rng):
         self.registry, self.now = Registry(epoch=7), support.local(19, 9)
         self.s = test_spatial.situation(activity="coding", idle_s=1.0)

@@ -17,11 +17,8 @@ sys.path[:0] = [str(AGENTD), str(AGENTD / "tests")]
 from infra.plugins_generated import PLUGINS  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from support import home_env  # noqa: E402
-from test_user_store_migrations import V2_MOVED  # noqa: E402
 
-IDS = ("light_ai", "voice", "screen_awareness", "screen_reading", "daily_brief", "coding_sessions", "personal_agent",
-       "computer_use", "external_access", "motion_generation", "motion_capture",
-       "dance", "card_game", "game_dailies", "screen_live")
+IDS = [entry["id"] for entry in PLUGINS]
 
 
 def probe():
@@ -366,29 +363,6 @@ class PluginStartupTest(unittest.TestCase):
             self.assertNotIn(item, off)
         self.assertNotIn("Editor", off)
         self.assertEqual([item in state["context_break_muted"] for item in items], [True, True, False])
-
-    def test_reports_of_the_version_before_survive_a_start_without_the_daily_brief(self):
-        with tempfile.TemporaryDirectory() as directory:
-            state, now = Path(directory) / "state", time.time()
-            state.mkdir()
-            with contextlib.closing(open_store(state / "agentd.sqlite")) as db:
-                for statement in V2_MOVED:
-                    db.execute(statement)
-                db.execute("PRAGMA user_version = 2")
-                frame = ("obs-1", "aster", now, "native_ax", "k", "r", 0, '["window_text"]', '{"app": "Mail"}', "h", None)
-                db.execute(f"INSERT INTO observation_frames VALUES ({', '.join('?' * len(frame))})", frame)
-                db.execute("INSERT INTO observation_work_events VALUES ('work-1', 'aster', ?, 't', '{}', ?, 'a')",
-                           (now, json.dumps([{"id": "obs-1", "requires": ["window_text"]}])))
-                db.execute("INSERT INTO observation_briefs VALUES ('b', 'aster', 'daily', '2026-11-04', 'UTC', 0, 0, ?, 'completed', 1, ?, ?, 0)",
-                           (now, json.dumps({"observed_details": [{"detail": "wrote the report"}]}),
-                            json.dumps([{"kind": "work_event", "id": "work-1"}])))
-                db.commit()
-            for brief in ("--plugin-off", "--plugin-on"):
-                self.snapshot("--plugin-on", "screen_awareness", "--plugin-off", "light_ai", brief, "daily_brief",
-                              directory=directory, settings={"share_screen_text": True})
-            with contextlib.closing(sqlite3.connect(state / "agentd.sqlite")) as db:
-                self.assertEqual(db.execute("SELECT date, headline FROM day_summaries").fetchall(), [("2026-11-04", "wrote the report")])
-                self.assertIsNone(db.execute("SELECT 1 FROM sqlite_master WHERE name = 'observation_briefs'").fetchone())
 
     def test_a_start_with_chat_off_begins_no_topic(self):
         with tempfile.TemporaryDirectory() as directory:

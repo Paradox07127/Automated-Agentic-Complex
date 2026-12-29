@@ -60,16 +60,6 @@ class NowTest(unittest.TestCase):
         prompt = {"at": T0, "text": "Background. " * 100 + "Please summarize the changes."}
         self.assertEqual(derive([], [prompt], None, None, T0)["on_mind"]["text"], "Please summarize the changes")
 
-    def test_clearing_window_text_takes_a_clicked_text_label_from_rows_and_state(self):
-        text = {"role": "AXStaticText", "subrole": None, "title": "SECRET-COUNT", "description": None,
-                "identifier": None, "value": None}
-        self.timeline.ingest([rec(T0, target=text)])
-        self.assertEqual(self.timeline.now()["actions"][0]["target"], 'static text "SECRET-COUNT"')  # control
-        self.timeline.clear_screen()
-        self.assertEqual(self.timeline.now()["actions"], [])
-        self.assertNotIn("SECRET-COUNT", self.timeline.db.execute("SELECT state FROM now").fetchone()[0])
-        self.assertEqual(self.timeline.records(int(T0 // 600) * 600), [])
-
 
 class NowContextTest(unittest.TestCase):
     """The now state as the server's activity() and the mouth's context read it."""

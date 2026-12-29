@@ -4,7 +4,7 @@ import time
 
 from infra import plugins
 from infra.loop_failures import LoopFailures
-from character.moment import RESULT, TIMED
+from character.moment import RESULT, SOON_OVER, TIMED
 from daemon.tracing import trace_error
 from personal.timed import reminder_revision, repeats
 
@@ -64,7 +64,7 @@ class TimedMixin:
         if self.spatial.dancing():
             self._later = ()  # their cards tell them
             return
-        if self.gate.check("reminder_due", TIMED) in ("user_speaking", "card_table") or self._streaming_lines or self.talks():
+        if self.gate.check("reminder_due", TIMED) in SOON_OVER or self._streaming_lines or self.talks():
             return
         later, self._later = self._later, ()
         revisions = {ident: revision for _, due in later for ident, revision in due.items()}

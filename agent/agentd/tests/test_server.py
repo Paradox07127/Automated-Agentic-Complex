@@ -264,10 +264,7 @@ class ServerTest(unittest.TestCase):
         sock.sendall(head + body)
         self.wait_for_approval()
         sock.close()
-        start = time.monotonic()
-        while self.request("GET", "/approvals")[1]["approvals"] and time.monotonic() - start < 1.0:
-            time.sleep(0.02)
-        self.assertEqual(self.request("GET", "/approvals")[1], {"approvals": []})
+        support.until(self, lambda: self.request("GET", "/approvals")[1] == {"approvals": []}, timeout=1.0)
         # Claude closes the hook when the user denies natively, then waits for input.
         self.assertEqual(self.server.registry.snapshot()["sessions"][0]["state"], "awaiting_input")
 
@@ -297,8 +294,7 @@ class ServerTest(unittest.TestCase):
             waiting = threading.Thread(target=lambda: answer.update(reply=run(ask)))
             waiting.start()
             card = self.wait_for_approval()
-            self.assertEqual(self.request("POST", f"/approvals/{card['request_id']}/decision",
-                                          {"decision": "allow", "generation": card["generation"]})[0], 200)
+            self.assertEqual(self.decide(card, "allow")[0], 200)
             waiting.join(support.HANG)
             code, out = answer["reply"]
             self.assertEqual((code, json.loads(out)), (0, {"hookSpecificOutput": {
@@ -530,10 +526,7 @@ class SayTest(FeedServerCase):
         hook = threading.Thread(target=lambda: result.update(
             body=self.request("POST", "/hook/claude", payload, token=HOOK)[1]))
         hook.start()
-        for _ in range(100):
-            if self.request("GET", "/approvals")[1]["approvals"]:
-                break
-            time.sleep(0.01)
+        support.until(self, lambda: self.request("GET", "/approvals")[1]["approvals"])
         status, body = self.say("不批准")
         hook.join(5)
         self.assertEqual((status, body["command"]), (200, "deny"))
@@ -586,10 +579,7 @@ class ReceiptStoreTest(unittest.TestCase):
         text = "我的银行卡密码是多少来着"
         first = self.say(text)
         self.assertEqual(first[0], 202)
-        for _ in range(200):
-            if not first_server._live_lines:
-                break
-            time.sleep(0.01)
+        support.until(self, lambda: not first_server._live_lines)
         self.assertEqual(len(first_server.mouth.calls), 1)
         again = self.start()
         self.assertEqual(self.say(text), first)

@@ -270,7 +270,6 @@ class StartupPrivacyTest(unittest.TestCase):
     """A kind's stored data goes only when its switch is known to be off: at a start, and while config.json goes absent
     or unreadable and comes back as it was."""
     def setUp(self):
-        from infra import plugins
         switches=patch.dict(plugins.resolved,{'screen_reading':True,'coding_sessions':True});switches.start()
         self.addCleanup(switches.stop)
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
