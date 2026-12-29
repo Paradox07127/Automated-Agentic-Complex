@@ -29,6 +29,8 @@ const logInfo = (source: (typeof LOG_SOURCES)[number], file: ReturnType<typeof s
 
 /** `start`..`end` of the file as lines that end in a line break; `skipFirst` drops the partial line a mid-file start lands in. */
 function readLines(path: string, start: number, end: number, skipFirst: boolean): { rows: RawLine[]; next: number } {
+  // Include the byte before a cut. It may itself be the newline before a complete first line.
+  if (skipFirst) start -= 1;
   let buf = Buffer.alloc(end - start);
   const fd = openSync(path, 'r');
   try {
@@ -75,7 +77,7 @@ export function logsOps(ctx: OpsContext): PageOps {
       const ids = [...new Set(r.sources as LogSourceId[])];
       const budget = Math.floor(MAX_BYTES / ids.length), share = Math.floor(MAX_LINES / ids.length);
       const cursor: Partial<Record<LogSourceId, number>> = {}, truncated: LogSourceId[] = [];
-      const lines: LogLine[] = [], read: { id: LogSourceId; lines: LogLine[]; next: number }[] = [];
+      const lines: LogLine[] = [], read: { id: LogSourceId; lines: LogLine[]; pos: number; next: number }[] = [];
       const sources = r.includeSources === true ? [] as ReturnType<typeof logInfo>[] : null;
       for (const id of ids) {
         const source = LOG_SOURCES.find((s) => s.id === id)!, path = sourcePath(ctx.config, source), st = statFile(path);
@@ -84,30 +86,35 @@ export function logsOps(ctx: OpsContext): PageOps {
         // A file shorter than the cursor was rotated or emptied: read the new one from its start.
         const from = tail || asked > size ? 0 : asked;
         const start = Math.max(from, size - budget);
-        if (start > from) truncated.push(id);
         if (start >= size) {
           cursor[id] = size;
           continue;
         }
         const got = readLines(path, start, size, start > from), parsed = parseLog(id, got.rows, tail ? null : Date.now());
-        read.push({ id, lines: tail ? parsed.slice(-share) : parsed, next: got.next });
-        lines.push(...read.at(-1)!.lines);
+        if (start > from || (tail && parsed.length > share)) truncated.push(id);
+        read.push({ id, lines: tail ? parsed.slice(-share) : parsed, pos: 0, next: got.next });
       }
-      lines.sort((a, b) => (a.at ?? -Infinity) - (b.at ?? -Infinity));
-      // The oldest MAX_LINES go out; each cursor ends at its source's last line sent, so the next read returns the rest.
-      const out = lines.slice(0, MAX_LINES), sent = new Set(out);
-      for (const r of read) {
-        const last = r.lines.findLastIndex((l) => sent.has(l));
-        cursor[r.id] = last + 1 < r.lines.length ? r.lines[last + 1]!.off : r.next;
-        if (last > 0 && r.lines.slice(0, last).some((l) => !sent.has(l)) && !truncated.includes(r.id)) truncated.push(r.id);
+      // Take a contiguous prefix from each file. Clocks can go backwards, so sorting before pagination
+      // would advance a byte cursor past lines that were never sent.
+      const time = (line: LogLine) => line.at ?? -Infinity;
+      while (lines.length < MAX_LINES) {
+        let first: (typeof read)[number] | undefined;
+        for (const r of read) {
+          const head = r.lines[r.pos];
+          if (head && (!first || time(head) < time(first.lines[first.pos]!))) first = r;
+        }
+        if (!first) break;
+        lines.push(first.lines[first.pos++]!);
       }
-      return { lines: out, cursor, truncated, ...(sources && { sources }) };
+      for (const r of read) cursor[r.id] = r.lines[r.pos]?.off ?? r.next;
+      lines.sort((a, b) => time(a) - time(b));
+      return { lines, cursor, truncated, ...(sources && { sources }) };
     },
     // 诊断's 错误: the last records of the shell's and agentd's error files (common/error-record.ts), newest first.
     'logs.errors': () => {
       const dir = join(supportDir, 'logs');
       const records = (Object.entries(ERROR_FILES) as [ErrorRow['source'], string][]).flatMap(([source, file]) =>
-        readTail(join(dir, file), MAX_BYTES / 2).split('\n').slice(-MAX_ERROR_RECORDS).reverse().flatMap((line) => {
+        readTail(join(dir, file), MAX_BYTES / 2).split('\n').slice(-MAX_ERROR_RECORDS - 1, -1).reverse().flatMap((line) => {
           const r = asObject(parseJson(line)), at = Date.parse(String(r?.t));
           if (r === null || Number.isNaN(at)) return [];
           const { component, code, message, detail = null, turn_id = null, trace_id = null, req = null, count = 1 } = r as unknown as ErrorRow;

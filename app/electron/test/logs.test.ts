@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { logsOps, MAX_LINES } from '../src/main/ops/logs.ts';
+import { logsOps, MAX_LINES, readTail } from '../src/main/ops/logs.ts';
 import type { LogLine } from '../../../protocol/ui-bridge/shell.mts';
 import { opsContext } from './ops-context.ts';
 
@@ -27,6 +27,33 @@ test('logs.read over MAX_LINES new lines in two sources returns the rest at the 
   assert.equal(new Set([...first.lines, ...second.lines].map((l) => `${l.source} ${l.off}`)).size, 2 * MAX_LINES);
   assert.deepEqual([first.truncated, second.truncated], [[], []]);
   assert.deepEqual(read({ sources, after: second.cursor }).lines, []);
+});
+
+test('an earlier timestamp appended late cannot move the cursor past unsent lines', () => {
+  const sources = ['agentd'];
+  const batch = Array.from({ length: MAX_LINES + 1 }, (_, i) => `${new Date(Date.UTC(2026, 10, 22) - i).toISOString()} pid=1 n${i}\n`);
+  writeFileSync(join(dir, 'logs/agentd.log'), batch.join(''));
+  const first = read({ sources, after: { agentd: 0 } });
+  const second = read({ sources, after: first.cursor });
+  assert.equal(new Set([...first.lines, ...second.lines].map((l) => l.off)).size, batch.length);
+  assert.equal(second.lines.length, 1);
+  assert.deepEqual([first.truncated, second.truncated], [[], []]);
+  assert.deepEqual(read({ sources }).truncated, sources);
+});
+
+test('the tail keeps a whole line at the byte boundary, and a partial last line waits', () => {
+  const file = join(dir, 'logs/services.log');
+  writeFileSync(file, 'first\r\n完整\npart');
+  const size = Buffer.byteLength('完整\npart');
+  assert.equal(readTail(file, size), '完整\n');
+  assert.equal(readTail(file, size - 1), '');
+});
+
+test('the final newline of the error log does not count as a record', () => {
+  const row = JSON.stringify({ t: '2026-11-22T00:00:00Z', code: 'op_failed', component: 'shell', message: 'failed' });
+  writeFileSync(join(dir, 'logs/error.jsonl'), (row + '\n').repeat(500));
+  const got = logsOps(opsContext(dir))['logs.errors']!([], null as never) as { records: unknown[] };
+  assert.equal(got.records.length, 500);
 });
 
 test('a renderer line that starts with a bracket after its time is an entry of its own', () => {
