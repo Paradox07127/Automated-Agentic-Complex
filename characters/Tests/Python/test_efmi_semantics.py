@@ -199,6 +199,21 @@ endif
         self.assertEqual(first, {'ps-t70': ((files[0], ()),), 'ps-t71': ((files[1], ()),)})
         self.assertEqual(second, {'ps-t72': ((files[2], ()),)})
 
+    def test_rabbitfx_run_hands_its_cutout_and_glow_maps_to_the_draws_up_to_its_next_run(self):
+        text, files = resources('A', 'B')
+        run, draw = 'run = CommandList\\RabbitFX\\Run\n', 'drawindexed = 3, {}, 0\n'
+        glow = '$\\RabbitFX\\Brightness = 5\nResource\\RabbitFX\\GlowMap = ref ResourceB\n'
+        ini = component('Resource\\RabbitFX\\FXMap = ref ResourceA\n'+glow+run+draw.format(0)+draw.format(3)+glow+run+draw.format(6)+
+                        glow+'$\\RabbitFX\\H = 40\n'+run+draw.format(9))
+        both, still, lit, hued = self.textures(self.mod(ini+text, files))
+        self.assertEqual(both, {'rabbitfx:cutout': ((files[0], ()),), 'rabbitfx:glow:5': ((files[1], ()),)})
+        # A shifted hue is left out, for its colour would be wrong.
+        self.assertEqual((still, lit, hued), (both, {'rabbitfx:glow:5': ((files[1], ()),)}, {}))
+        # So is one, or a brightness, that changes with the time.
+        for moving in ('H = (time * 50) % 360', 'Brightness = 3 + time % 2'):
+            with self.subTest(moving):
+                self.assertEqual(self.textures(self.mod(component('$\\RabbitFX\\'+moving+'\nResource\\RabbitFX\\GlowMap = ref ResourceB\n'+run+draw.format(0))+text, files)), [{}])
+
     def test_command_lists_that_double_at_each_step_are_refused_and_one_that_runs_itself_ends(self):
         twice = ''.join(f'\n[CommandList{n}]\nrun = CommandList{n+1}\nrun = CommandList{n+1}\n' for n in range(40))
         with self.assertRaisesRegex(ValueError, '^mod_too_large$'):self.mod(component('run = CommandList0')+twice)

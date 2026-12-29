@@ -244,6 +244,35 @@ class ImportOutfitTests(unittest.TestCase):
         for role, warnings in (('Diffuse', []), ('FXMap', ['external_namespace:hat.dds'])):
             with self.subTest(role):self.assertEqual(self.matched({'Hat': {'_BaseMap': 1}}, ini.replace('{role}', role)), ({}, warnings))
 
+    def test_a_map_handed_to_an_effect_is_no_texture_of_the_template(self):
+        ini = ('[CommandListDraw]\nResource\\RabbitFX\\GlowMap = ref ResourceHat\nrun = CommandList\\RabbitFX\\Run\ndrawindexed = 3, 0, 0\n[ResourceHat]\nfilename = hat.dds\n')
+        self.assertEqual(self.matched({'Hat': {'_BaseMap': 1}}, ini), ({}, ['external_namespace:hat.dds']))
+
+    def test_an_effect_draws_the_mod_s_part_cut_out_and_glowing_and_no_other(self):
+        def state(comp):return dict(fields=dict(stencilRef=16., stencilReadMask=16.), stencil=dict(stencilOp=dict(comp=comp, **{'pass': 0., 'fail': 0., 'zFail': 0.})))
+        draws = [dict(mesh='outfit:mod/New', pass_name=p, indices=dict(file=b), native_state=state(6.)) for p, b in (('PreGBuffer', 'lace'), ('ForwardLit', 'lace'), ('ForwardLit', 'coat'))]
+        source, graph = dict(draws=draws), dict(frame_inputs=dict(state_overrides=[dict(draw_index=1, native_state=state(6.))]))
+        blob = outfit_compose.TextureBlob(bytes(range(80)), 4, 4, 'R8G8B8A8_UNORM', [dict(level=0, width=4, height=4, offset=0, size=64), dict(level=1, width=2, height=2, offset=64, size=16)])
+        files = {}
+        def put(raw, name):files[name] = raw; return dict(file=name)
+        def texture(f):
+            if f == 'odd.dds':raise ValueError('unsupported_texture_format:odd.dds')
+            return blob
+        parts = [('outfit:mod/New', 'lace', {'rabbitfx:cutout': 'fx.dds', 'rabbitfx:glow:5': 'glow.dds', 'ps-t3': 'coat.dds'}), ('outfit:mod/New', 'coat', {'rabbitfx:glow:2': 'odd.dds'})]
+        # A map in a format without a reader is left out, and the rest is imported.
+        self.assertEqual(import_outfit.draw_effects(source, graph, parts, texture, put), {'fx.dds', 'glow.dds'})
+        self.assertEqual([('cutout' in d, 'glow' in d) for d in draws], [(True, False), (True, True), (False, False)])
+        cut, glow = draws[1]['cutout'], draws[1]['glow']
+        self.assertEqual((cut['channel'], len(files[cut['file']]), glow['scale'], len(files[glow['file']]), glow['texture']['mip_count']), (3, 64, 5., 80, 2))
+        self.assertTrue(0 < cut['threshold'] < 1/255)
+        for row in (draws[0], draws[1], graph['frame_inputs']['state_overrides'][0]):self.assertEqual(row['native_state']['stencil']['stencilOp']['comp'], 3.)
+
+    def test_a_cutout_of_a_shader_that_drops_pixels_itself_is_marked(self):
+        def code(op):return struct.pack('<9I', 0x07230203, 0x10000, 0, 9, 0, 3 << 16 | 71, 252, 252, 1 << 16 | op)
+        source = dict(draws=[dict(cutout=dict(file='m'), stages=[dict(stage=0, program='v'), dict(stage=1, program=p)]) for p in ('plain', 'kills', 'absent')]+[dict(stages=[])])
+        import_outfit.mark_discarding(source, {'plain': code(253), 'kills': code(252)}.get)
+        self.assertEqual([d.get('cutout') for d in source['draws']], [dict(file='m'), dict(file='m', marked=True), dict(file='m', marked=True), None])
+
     def test_a_group_that_blends_takes_the_translucent_draw_of_its_shader_among_draws_of_the_package_s_own_programs(self):
         def draw(mesh, stage, blend=1):
             return dict(mesh=mesh, pass_name='ForwardLit', stages=[stage], attributes=[], resources=[], native_state=dict(blend=dict(rtBlend0=dict(destBlend=blend))))
@@ -417,6 +446,13 @@ class ModSettingsTests(unittest.TestCase):
         self.assertEqual(plan.controlled, {(0, (3, 3)): {'pants': [0]}})
         self.assertEqual({k: e[0] for k, e in plan.extras.items()}, {(0, (6, 3)): {'pants': [1]}})
         self.assertEqual((plan.used(), plan.fixed, plan.warnings), (['pants'], [], []))
+
+    def test_a_switch_of_an_effect_s_map_is_no_variant_of_a_texture(self):
+        ini = ('[Constants]\nglobal persist $lit = 1\n\n[KeyLit]\nkey = g\ntype = cycle\n$lit = 0,1\n'+COMPONENT+'\n[CommandList_Draw0]\nResource\\RabbitFX\\Diffuse = ref ResourceCoat\n'
+               'run = CommandList\\RabbitFX\\SetTextures\nif $lit == 1\n    Resource\\RabbitFX\\GlowMap = ref ResourceCoat\nendif\nrun = CommandList\\RabbitFX\\Run\n'
+               'drawindexed = 3, 0, 0\n\n[ResourceCoat]\nfilename = coat.dds\n')
+        plan = self.plan(self.mod(ini, {'coat.dds': b''}))
+        self.assertEqual((plan.slots, plan.partial, plan.warnings), ({}, {}, ['variant_unplaced:coat.dds']))
 
     def test_a_variable_computed_from_two_switches_draws_under_both_of_their_values(self):
         ini = ('[Constants]\nglobal persist $a = 0\nglobal persist $b = 0\nglobal $both = 0\nglobal $differ = 0\n'+key('A', '$a')+key('B', '$b')+

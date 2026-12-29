@@ -21,6 +21,7 @@ import package_format
 import vulkan_frame
 from . import eff_mod, efmi_geometry, efmi_mod, material_look, mesh_codec, mod_settings, outfit_cloth, outfit_compose, texture_dhash, texture_mips
 from .model_import import images
+from .model_import.cutout import testable
 from .package_copy import Entries, slug, unique
 
 # EFMI-Tools texture file names: `Components-<ids> t=<original texture hash> <format tag>.dds`.
@@ -311,8 +312,8 @@ def texture_targets(mod, drawn, hidden, by_component, components=None, groups=No
     masks = {f'ps-t{register}' for register, _, _ in [*mod.cutouts.values(), *mod.clip_masks.values()]}
     def bind(filename, place, slot):
         program, _, own = slot.rpartition('|')
-        # A cutout patch's or clipping custom shader's mask is its own resource, no texture of the template.
-        if own in masks:return
+        # A cutout patch's or clipping custom shader's mask or an effect's map is its own resource, no texture of the template.
+        if own in masks or own.startswith('rabbitfx:'):return
         place = (*place, program) if program else place
         targets.setdefault(filename, set()).add(place); slots.setdefault((filename, place[0]), set()).add(slot)
         if slot in RABBITFX_SLOTS:slots[filename, place[0]].add(RABBITFX_SLOTS[slot])
@@ -732,6 +733,56 @@ def bind_programs(source, graph, clone, textures, put):
             for schedule in graph['passes']:schedule.get('texture_bindings', {}).pop(f"draw:{n}:separate_images:{r['set']}:{r['binding']}", None)
 
 
+def cut_draws(source, graph, mesh, block, blob, channel, threshold, put):
+    """Drop the pixels of the draws of `block` whose `channel` of the texture is under the threshold."""
+    record = material_look.mask(blob, mesh, channel, threshold, put)
+    for n, d in enumerate(source['draws']):
+        if d['mesh'] != mesh or d['indices']['file'] != block:continue
+        d['cutout'] = record
+        for row in [d, *(o for o in graph['frame_inputs']['state_overrides'] if o['draw_index'] == n)]:row['native_state'] = testable(row['native_state'])
+
+
+def glow_draws(source, mesh, block, blob, scale, put):
+    """Add the texture's colour times its alpha and `scale` to what the draws of `block` colour."""
+    record = dict(**put(blob.data, outfit_compose.entries(mesh)+'.glow.tex'), scale=scale,
+                  texture=dict(width=blob.width, height=blob.height, rd_format_name=blob.rd_format_name, mip_count=len(blob.mips), mips=deepcopy(blob.mips)))
+    for d in source['draws']:
+        if d['mesh'] == mesh and d['indices']['file'] == block and d['pass_name'] == 'ForwardLit':d['glow'] = record
+
+
+def draw_effects(source, graph, parts, texture, put):
+    """Cut out and light the (mesh, block, slot -> file) `parts` as RabbitFX does; the files drawn: not one in a format without a reader."""
+    drawn = set()
+    for mesh, block, files in parts:
+        for slot, f in files.items():
+            if not slot.startswith('rabbitfx:'):continue
+            try:blob = texture(f)
+            except ValueError:continue
+            # Half a step over 0, the one alpha that is cut out.
+            if slot == efmi_mod.CUTOUT_SLOT:cut_draws(source, graph, mesh, block, blob, 3, .5/255, put)
+            else:glow_draws(source, mesh, block, blob, float(slot[len(efmi_mod.GLOW_SLOT):]), put)
+            drawn.add(f)
+    return drawn
+
+
+def discards(code):
+    """Whether a SPIR-V program can drop a pixel: OpKill, OpTerminateInvocation or OpDemoteToHelperInvocation."""
+    words, at = struct.unpack(f'<{len(code)//4}I', code), 5
+    while at < len(words):
+        if words[at] & 0xffff in (252, 4416, 5380):return True
+        at += max(words[at] >> 16, 1)
+    return False
+
+
+def mark_discarding(source, code):
+    """Mark the cutouts of the draws whose shader may drop pixels itself: the depth of those must not be laid before the draw.
+    code(program): its SPIR-V, None for one not known."""
+    for d in source['draws']:
+        if 'cutout' not in d:continue
+        spirv = code(next(s['program'] for s in d['stages'] if s['stage'] == 1))
+        if spirv is None or discards(spirv):d['cutout'] = dict(d['cutout'], marked=True)
+
+
 def variant_blocks(source, graph, mesh, new, resource, block):
     """The index blocks of clone `new` of `mesh` where a variant takes the place of the mod's own texture, None for every one: a pass of theirs that kept the
     template's takes the mod's too, for a variant has to fit every slot it covers."""
@@ -981,9 +1032,13 @@ def write_package(package, copy, appearance, cloned, hidden, warnings, progress)
             if m.get('appearances') is None:m['appearances'] = others
         elif others[0] in (m.get('appearances') or ()):m['appearances'] = m['appearances']+[appearance['id']]
     progress('compose', 1); progress('write', 0)
+    frame_ref = copy.entry.get(package_format.VULKAN[0])
+    if frame_ref:
+        _, t = package_format.read_table((copy.root/frame_ref['file']).read_bytes())
+        programs = {n.rsplit('/', 1)[1][:-4]: n for b in t['blobs'] if (n := package_format.text(t['strings'], b['file'])).endswith('.spv')}
+        mark_discarding(copy.source, lambda program: (copy.root/programs[program]).read_bytes() if program in programs else None)
     for name, document in ((copy.source_name, copy.source), (copy.graph_name, copy.graph), (copy.palette_name, palette), (copy.pack_name, pack)):
         copy.write(name, document)
-    frame_ref = copy.entry.get(package_format.VULKAN[0])
     if frame_ref:
         table = vulkan_frame.rebuild(copy.root, copy.entry, copy.put)
         (copy.stage/frame_ref['file']).parent.mkdir(parents=True, exist_ok=True); (copy.stage/frame_ref['file']).write_bytes(table)
@@ -1101,6 +1156,7 @@ def import_outfit(package, mod_dir, name=None, progress=None):
         out, files = {}, {}
         def placed(filename):return filename in row_of and mesh in row_of[filename]['meshes']
         for slot, filename in results[c].group_textures[k].items():
+            if slot.startswith('rabbitfx:'):continue
             if resource := resource_of(filename, mesh):
                 if placed(filename):out[resource] = texture(filename); files[resource] = filename
                 continue
@@ -1178,25 +1234,21 @@ def import_outfit(package, mod_dir, name=None, progress=None):
                 if program else {}
         bind_programs(source, graph, clones[-1], by_program, put)
     segments = [s for c in clones for s in c['segments']]
-    def cut_out(c, k, block, register, channel, threshold):
-        if not (mask := next((f for s, f in results[c].group_textures[k].items() if s.rpartition('|')[2] == f'ps-t{register}'), None)):return False
-        blob = texture(mask); level = blob.mips[0]
-        new = 'outfit:'+appearance['id']+'/'+results[c].replacement.mesh
-        record = dict(**put(blob.data[level['offset']:level['offset']+level['size']], outfit_compose.entries(new)+'.cutout.tex'),
-                      channel=channel, threshold=threshold,
-                      texture=dict(width=level['width'], height=level['height'], rd_format_name=blob.rd_format_name, mip_count=1,
-                                   mips=[dict(level, offset=0)]))
-        for d in source['draws']:
-            if d['mesh'] == new and d['indices']['file'] == block:d['cutout'] = record
+    def clone_of(c):return 'outfit:'+appearance['id']+'/'+results[c].replacement.mesh
+    def cut_out(c, k, block, slot, channel, threshold):
+        if not (mask := next((f for s, f in results[c].group_textures[k].items() if s.rpartition('|')[2] == slot), None)):return False
+        cut_draws(source, graph, clone_of(c), block, texture(mask), channel, threshold, put)
         return True
     cut = set()
-    for patch, mask in mod.cutouts.items():
+    for patch, (register, *mask) in mod.cutouts.items():
         for (c, k), block in group_blocks.items():
-            if cut_out(c, k, block, *mask):cut.add(patch)
+            if cut_out(c, k, block, f'ps-t{register}', *mask):cut.add(patch)
+    effects = draw_effects(source, graph, [(clone_of(c), block, results[c].group_textures[k]) for (c, k), block in group_blocks.items()], texture, put)
     for (c, k), block in group_blocks.items():
         if mod.shader_states.get(name := results[c].group_states[k]) == 'clip':
-            approximated.append(('clip' if name in mod.clip_masks and cut_out(c, k, block, *mod.clip_masks[name]) else 'none', name))
-    warnings = [w for w in warnings if not (w.startswith('shader_patch_ignored:') and w.split(':')[1] in cut)]
+            register, *mask = mod.clip_masks.get(name, (None,))
+            approximated.append(('clip' if mask and cut_out(c, k, block, f'ps-t{register}', *mask) else 'none', name))
+    warnings = [w for w in warnings if not (w.startswith('shader_patch_ignored:') and w.split(':')[1] in cut) and w.removeprefix('external_namespace:') not in effects]
     warnings += [f'custom_shader_approximated:{how}:{name}' for how, name in dict.fromkeys(approximated)]
     blocks = {(d['mesh'], d['indices']['file']) for d in source['draws']}
     for cid, (block, runs) in sorted(template_runs.items()):

@@ -539,7 +539,7 @@ def table(root, record, spirv, read, blob_name):
     need(not reflection['bindings'] and not reflection['inputs'], 'product VS must bind nothing')
     builder = VulkanBuilder(graph, manifest, spirv, read, product_vs, drawn_meshes(root, pack), blob_name); pkg = builder.build()
     # Rows no draw binds: the renderer binds a mod's textures in place of a draw's own.
-    for r in [*(manifest.get('texture_variants') or []), *(d['cutout'] for d in manifest['draws'] if 'cutout' in d)]:builder.texture(r)
+    for r in [*(manifest.get('texture_variants') or []), *(d[k] for d in manifest['draws'] for k in ('cutout', 'glow') if k in d)]:builder.texture(r)
     bins = {a['byte_count'] for a in pkg.tables['dynamic_addresses'] if '_GlobalBinningBuffer' in pkg.text(a['name']).split(',')}
     need(len(bins) == 1, '_GlobalBinningBuffer needs one buffer size, has %s' % sorted(bins))
     for r in producers.producer_records(pkg, producers.load_config(root, record, pack, graph, bins.pop())):pkg.add('producers', r)

@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 import functools
 import itertools
 import json
+import math
 import operator
 import os
 from pathlib import Path
@@ -54,6 +55,9 @@ SHAPEKEY_SETTER = 'customshader\\efmiv1\\shapekeysetter'
 # RabbitFX's SetTextures binds the maps a mod handed it to the slots its character shaders read, then forgets them.
 RABBITFX_SETTER = 'commandlist\\rabbitfx\\settextures'
 RABBITFX_MAPS = {'resource\\rabbitfx\\diffuse': 'ps-t70', 'resource\\rabbitfx\\lightmap': 'ps-t71', 'resource\\rabbitfx\\normalmap': 'ps-t72'}
+# RabbitFX's Run cuts the next draws out where FXMap's alpha is 0 and adds GlowMap's colour times its alpha and `Brightness` to them.
+RABBITFX_RUN = 'commandlist\\rabbitfx\\run'
+CUTOUT_SLOT, GLOW_SLOT = 'rabbitfx:cutout', 'rabbitfx:glow:'
 STREAM = re.compile(r'ib|vb\d+')
 SLOT = re.compile(r'ps-t\d+')
 FILTER_SLOT = re.compile(r'ps-t\[\s*([^\]]*?)\s*\]')
@@ -702,7 +706,10 @@ class Run:
             if '[' in words[-1]:return
             if 'local' in words and self.frames and words[-1] not in self.frames[-1]:self.frames[-1][words[-1]] = self.values.get(words[-1], MISSING)
             number = calculate(value, self.lookup)[0] if value else 0.0
-            if number is None or words[-1] in self.scene.routed:self.values.pop(words[-1], None)
+            if number is None or words[-1] in self.scene.routed:
+                # An effect told a value that is not known is another than one told none.
+                if words[-1].startswith('$\\rabbitfx\\'):self.values[words[-1]] = math.nan
+                else:self.values.pop(words[-1], None)
             else:self.values[words[-1]] = number
         elif key.startswith('commandlist'):self.lists[key] = None if value.strip().lower() == 'null' else target(value)
         elif key.startswith('resource'):
@@ -721,6 +728,16 @@ class Run:
             for resource, slot in RABBITFX_MAPS.items():
                 if resource in self.saved:self.bind(slot, resource, fork, self.slots); del self.saved[resource]
                 else:self.slots.pop(slot, None)
+            return
+        if name == RABBITFX_RUN:
+            for slot in [s for s in self.slots if s.startswith('rabbitfx:')]:del self.slots[slot]
+            slots = {'resource\\rabbitfx\\fxmap': CUTOUT_SLOT}
+            brightness = self.values.get('$\\rabbitfx\\brightness', 1.)
+            if not math.isnan(brightness) and not any(self.values.get('$\\rabbitfx\\'+k) for k in 'hsv'):
+                slots['resource\\rabbitfx\\glowmap'] = GLOW_SLOT+'%g' % brightness
+            for resource, slot in slots.items():
+                if resource in self.saved:self.bind(slot, resource, fork, self.slots)
+            for resource in ('resource\\rabbitfx\\fxmap', 'resource\\rabbitfx\\glowmap'):self.saved.pop(resource, None)
             return
         if name == SHAPEKEY_SETTER:
             cid, sid = self.values.get('$component_id'), self.values.get('$shapekey_id')

@@ -520,7 +520,9 @@ class Switches:
             before = files.get(key, set())
             for sid, v, fs, parts in changes:
                 pairs = set(parts.values())
-                if len(before) == 1 and len(fs) == 1:plan.slots.setdefault(key, (next(iter(before)), []))[1].append((sid, v, next(iter(fs))))
+                # An effect's map is drawn as the defaults have it.
+                if key[1].startswith('rabbitfx:'):plan.warn('variant_unplaced:'+', '.join(sorted(f for f in fs ^ before if f)))
+                elif len(before) == 1 and len(fs) == 1:plan.slots.setdefault(key, (next(iter(before)), []))[1].append((sid, v, next(iter(fs))))
                 elif len(pairs) == 1 and next(iter(pairs))[0] is not None and (next(iter(pairs))[1] is not None or fs == {None}):
                     [(d, f)] = pairs; plan.partial.setdefault(key, []).append((sid, v, d, f, sorted(parts)))
                 else:plan.warn('variant_unplaced:'+', '.join(sorted(f or 'template' for f in fs - before)))
