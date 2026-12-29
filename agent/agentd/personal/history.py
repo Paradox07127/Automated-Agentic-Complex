@@ -400,11 +400,16 @@ class Conversations:
         return {(ident, text): owner for ident, text in copies if (owner := owners.get((ident, text.strip())))}
 
     def _from_topic(self, ident):
-        """Caller holds the lock. Read a small topic through its index. For longer ones, walk history
-        newest first so page and context reads can stop without sorting the entire topic."""
-        large = self.db.execute("SELECT 1 FROM conversation_turns WHERE conversation_id=? LIMIT 1 OFFSET ?",
-                                (ident, PAGE_MAX)).fetchone()
-        join = "CROSS JOIN" if large else "JOIN"
+        """Caller holds the lock. Walk history backwards only when a page of this topic is likely
+        closer than the cost of reading the topic through its index. The link insertion order is a
+        hint for the plan alone. The result and its cursor always use history_turns.id."""
+        span = self.db.execute(
+            "SELECT (SELECT MAX(id) FROM history_turns) - id FROM history_turns WHERE event_id="
+            "(SELECT event_id FROM conversation_turns WHERE conversation_id=? ORDER BY rowid DESC LIMIT 1 OFFSET ?)",
+            (ident, PAGE_MAX)).fetchone()
+        dense = span and self.db.execute("SELECT 1 FROM conversation_turns WHERE conversation_id=? LIMIT 1 OFFSET ?",
+                                         (ident, span[0])).fetchone()
+        join = "CROSS JOIN" if dense else "JOIN"
         return f"FROM history_turns h {join} conversation_turns t USING(event_id) WHERE t.conversation_id=?"
 
     def turns(self, ident, before=None, limit=100, model=False):
