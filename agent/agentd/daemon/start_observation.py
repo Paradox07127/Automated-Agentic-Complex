@@ -45,7 +45,7 @@ def start_capture(server, args, store_db):
         # the screenshot grants must hold before startup_privacy reads them; its service comes after
         from character_agent.services.semantic import SemanticVision
         capture.vision = SemanticVision(None)
-    server.capture, server.live.blacklist = capture, capture.blacklist
+    server.capture = capture
     startup_privacy(server)
 
 

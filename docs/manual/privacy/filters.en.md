@@ -11,7 +11,7 @@ Decide which apps and sites she may not look at, and what is covered before anyt
 
 ## Keep her away from an app or site
 
-The list covers [Screen Awareness](../sense/screen-awareness.en.md), Read My Screen, Live Desktop Collaboration and Computer Control. You can change it while Screen Awareness is off.
+The list covers [Screen Awareness](../sense/screen-awareness.en.md), Read My Screen and Computer Control in background tasks. You can change it while Screen Awareness is off. [Live Desktop Collaboration](../sense/screen-live.en.md) follows only what you added yourself, not the preset entries.
 
 1. Open [Features › Screen Awareness](app:features/exclude) and find **Excluded Apps and Sites**.
 2. Choose a type, fill it in, and click **Add**.
@@ -35,11 +35,11 @@ A window title marked "old form, write it again" was kept from an earlier versio
 
 | | Does she look? |
 | --- | --- |
-| Private windows | She does not read the content. In browsers where she cannot tell whether a window is private (e.g. Safari, Firefox), she does not read the content on her own either, but she notes that you used that browser and for how long. When you start [Live Desktop Collaboration](../sense/screen-live.en.md) or ask her to act, only a window she can tell is private is left out: in Safari, Firefox and other browsers, a private window she does not recognize may be seen and its picture sent to the model |
+| Private windows | She does not read the content. In browsers where she cannot tell whether a window is private (e.g. Safari, Firefox), she does not read the content on her own either, but she notes that you used that browser and for how long. When she acts in a background task, only a window she can tell is private is left out: in Safari, Firefox and other browsers, a private window she does not recognize may be seen and its picture sent to the model |
 | Password fields | Not read |
 
 > [!WARNING]
-> **Live Follow** in [Video Motion Capture](../character/motion-capture.en.md) is the exception: it watches whichever window or screen you picked, and ignores the lists, private windows and password fields. Do not open private content while she follows along.
+> There are two exceptions. In [Live Desktop Collaboration](../sense/screen-live.en.md) everything visible on the screen is sent to the model, private windows and password fields included; only what you added to the list yourself is blacked out. **Live Follow** in [Video Motion Capture](../character/motion-capture.en.md) watches whichever window or screen you picked, and ignores the lists, private windows and password fields. Do not open private content during either.
 
 ## What is covered before sending
 

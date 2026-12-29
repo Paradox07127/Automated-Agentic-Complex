@@ -4,7 +4,6 @@ from unittest.mock import patch
 
 import support  # noqa: F401
 from live.commands import Lines, key_of
-from live.desktop import Refused
 from live.intent import launch_target
 
 
@@ -34,6 +33,9 @@ class LinesTest(unittest.TestCase):
     def test_a_line_that_cannot_be_carried_out_does_not_hide_the_ones_after_it(self):
         self.assertEqual([c[0] for c in read('["click",900,20]\n["hug"]\n["click",1\n["say","好"]')], ["invalid", "invalid", "invalid", "say"])
 
+    def test_a_hold_needs_its_place_and_what_is_done_there(self):
+        self.assertEqual([c[0] for c in read('["hold",10,20,"付款"]\n["hold",10,20,""]\n["hold",900,20,"付款"]\n["hold","付款"]')], ["hold"] + ["invalid"] * 3)
+
     def test_without_a_picture_no_place_is_a_place(self):
         self.assertEqual([c[0] for c in read('["click",0,0]\n["say","好"]', size=(0, 0))], ["invalid", "say"])
 
@@ -52,9 +54,9 @@ class LaunchTest(unittest.TestCase):
     APPS = [("Notes", "/n.app", "com.apple.Notes"), ("备忘录", "/n.app", "com.apple.Notes"), ("语音备忘录", "/v.app", "com.apple.VoiceMemos"),
             ("Google Chrome", "/c.app", "com.google.Chrome"), ("WPS Office", "/w.app", "com.wps")]
 
-    def opened(self, name, blacklist=None):
+    def opened(self, name):
         with patch("live.intent.applications", return_value=iter(self.APPS)):
-            return launch_target(name, blacklist)
+            return launch_target(name)
 
     def test_an_app_is_found_by_any_of_its_names_or_the_only_one_that_holds_the_words(self):
         for name, target in {"备忘录": "/n.app", "chrome": "/c.app", "WPS": "/w.app"}.items():
@@ -66,14 +68,6 @@ class LaunchTest(unittest.TestCase):
         self.assertEqual(self.opened("http://localhost:8080/a"), ("http://localhost:8080/a", True))
         for name in ("报告.pdf", "file:///etc/passwd", "notes.txt", "javascript:alert(1)"):
             self.assertIsNone(self.opened(name))
-
-    def test_an_app_excluded_by_one_of_its_names_is_not_opened_by_another(self):
-        class Rules:
-            def hides(self, window):
-                return window.get("app") == "Notes" or window.get("url_host") == "bank.com"
-        for name in ("备忘录", "https://bank.com/x"):
-            with self.assertRaisesRegex(Refused, "blacklisted"):
-                self.opened(name, Rules())
 
 
 if __name__ == "__main__":

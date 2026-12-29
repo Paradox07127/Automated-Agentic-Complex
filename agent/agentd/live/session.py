@@ -21,7 +21,7 @@ LOG = logging.getLogger(__name__)
 IDLE_SECONDS = 60
 FRAME_SIDE = 2560  # long side, in pixels, of the frames the shell sends at most
 PROMPT = ("The user has started a session to work with you on {scope}. Answer briefly in {language}. "
-          "Black areas are private windows or gaps between displays: never guess what is in them.")
+          "Black areas are what the user keeps from you or gaps between displays: never guess what is in them.")
 STABLE = .25  # seconds the recognizer leaves a draft unchanged
 ENDING = "。！？!?.,，、…；;：: \t\r\n"
 
@@ -78,7 +78,7 @@ class LiveSessions:
 
     def __init__(self, guide, publish, paused, serves, language, voice, clock=clock,
                  character=lambda: "", controller=lambda: None, wake_voice=lambda: None,
-                 appearance=lambda: "game", trace=None, user_turn=lambda active: None, secure_input=lambda: False, window_blocked=lambda window_id: None,
+                 appearance=lambda: "game", trace=None, user_turn=lambda active: None,
                  egress=EgressPolicy, speech_cancelled=lambda speech_id, reason: None, reply_language=lambda: None):
         self._reply_language = reply_language
         self._speech_cancelled = speech_cancelled
@@ -87,9 +87,6 @@ class LiveSessions:
         self.trace = trace
         self._appearance = appearance
         self._wake_voice = wake_voice
-        self.blacklist = None
-        self._secure_input = secure_input
-        self._window_blocked = window_blocked
         self._character = character
         self._controller = controller
         self._opening = None
@@ -306,7 +303,7 @@ class LiveSessions:
             if live.dormant or capture_id is not None and capture_id != live.capture_id or \
                     (screens[0] if chosen else None) != live.display:
                 return 200, {"taken": False, "reason": "stale_capture"}
-            reason = self._refused(live, seq, window_id)
+            reason = self._refused(live, seq)
             if reason is not None:
                 if reason != "out_of_order":
                     self.invalidate(session_id, error=reason)
@@ -439,17 +436,11 @@ class LiveSessions:
             if phase in ("text", "draft_begin") and self._voice() is not None:
                 self._wake_voice()
             if phase in ("confirm", "decline"):
-                if live.notice and "transfer" in live.notice:
-                    if live.notice["token"] != data.get("token") or turn or live.drafting:
-                        return 409, {"error": "stale_review"}
-                    text = live.notice["transfer"]
-                    self._notice(live, "ready")
-                    return self._input({"session_id": live.session_id, "phase": "text", "text": text}) if phase == "confirm" else (200, {"ok": True})
-                if not turn or not turn.review_id or data.get("token") != turn.review_id:
+                if not live.notice or "transfer" not in live.notice or live.notice["token"] != data.get("token") or turn or live.drafting:
                     return 409, {"error": "stale_review"}
-                turn.review_id, turn.approved = None, phase == "confirm"
-                turn.reviewed.set()
-                return 200, {"ok": True}
+                text = live.notice["transfer"]
+                self._notice(live, "ready")
+                return self._input({"session_id": live.session_id, "phase": "text", "text": text}) if phase == "confirm" else (200, {"ok": True})
             request = data.get("request_id")
             if request and request in live.requests:
                 if live.answer and live.request_id == request and not live.notice:
@@ -490,6 +481,7 @@ class LiveSessions:
                         self._notice(live, "ready")
                     live.reactor.rest()
                     live.drop_draft()
+                    self._frames.notify_all()
                 self._report_jobs(live)
                 return accepted()
             if phase == "text":
@@ -679,18 +671,10 @@ class LiveSessions:
         threading.Thread(target=self._read, args=(live,), name="live-events", daemon=True).start()
         LOG.info("live connection reopened")
 
-    def _refused(self, live, seq, window_id):
+    def _refused(self, live, seq):
         """Under _lock: why a frame is not sent on, None when it is."""
         if self._paused():
             return "paused"
-        if self._secure_input():
-            return "secure_input"
-        if self.blacklist is not None and self.blacklist.rules().get("all"):
-            return "blacklisted"
-        if window_id:
-            blocked = self._window_blocked(window_id)
-            if blocked:
-                return blocked
         if seq <= live.high_water:
             return "out_of_order"
         return None

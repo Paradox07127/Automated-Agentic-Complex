@@ -589,17 +589,23 @@ test('a pause after the helper restarted stops the watch the supervisor gave the
   t.sampler.agentd(false);
 });
 
-test('BlacklistFile: a saved change applies at the next read; no file, invalid JSON or no object reads no window', () => {
+test('BlacklistFile: a saved change applies at the next read; no file, invalid JSON or no object reads no window and has no entry of the user\'s', () => {
   const dir = mkdtempSync(join(tmpdir(), 'attention-blacklist-')), path = join(dir, 'blacklist.json');
+  const built = { bundle_ids: ['com.tencent.xinWeChat'], app_names: ['微信'], domains: ['paypal.com'] };
+  const mixed = { bundle_ids: ['com.tencent.xinWeChat', 'a'], app_names: ['微信', 'Notes'], domains: ['paypal.com', 'b.com'], titles: ['工资'] };
+  const users = parseBlacklist({ bundle_ids: ['a'], app_names: ['Notes'], domains: ['b.com'], titles: ['工资'] });
   try {
     const file = new BlacklistFile(path);
-    for (const [json, expected] of [[null, HIDE_ALL], ['{"mode":"deny","bundle_ids":["a"]}', parseBlacklist({ bundle_ids: ['a'] })],
-      ['{"mode": de', HIDE_ALL], ['{"mode":"deny"}', NO_RULES], ['["not an object"]', HIDE_ALL]] as const) {
+    for (const [json, expected, own] of [[null, HIDE_ALL, NO_RULES], [JSON.stringify({ ...mixed, defaults_offered: built }), parseBlacklist(mixed), users],
+      [JSON.stringify({ ...mixed, defaults_offered: built, mode: 'allow', title_patterns: ['\\d'] }), HIDE_ALL, users],
+      ['{"mode": de', HIDE_ALL, NO_RULES], ['{"mode":"deny"}', NO_RULES, NO_RULES], ['["not an object"]', HIDE_ALL, NO_RULES],
+      ['{"bundle_ids":["a",5]}', HIDE_ALL, NO_RULES]] as const) {
       if (json !== null) writeFileSync(path, json);
-      assert.deepEqual(file.rules(), expected, String(json));
+      assert.deepEqual([file.rules(), file.userEntries()], [expected, own], String(json));
+      assert.equal(file.userEntries(), file.userEntries(), 'an unchanged file keeps the share\'s grant');
     }
     rmSync(path);
-    assert.deepEqual(file.rules(), HIDE_ALL);
+    assert.deepEqual([file.rules(), file.userEntries()], [HIDE_ALL, NO_RULES]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

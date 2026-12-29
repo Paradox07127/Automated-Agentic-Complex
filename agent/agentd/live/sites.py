@@ -18,16 +18,15 @@ def clean_title(value, egress):
     return title[:start] if start >= 0 and "]" not in title[start:] else title
 
 
-def result_row(row, blacklist, egress):
-    """(URL parts, clean title); None for a row without https or a title, or hidden by the blacklist."""
+def result_row(row, egress):
+    """(URL parts, clean title); None for a row without https or a title."""
     try:
         parts = urlsplit(row["url"])
         host = parts.hostname
     except ValueError:
         return None
     title = clean_title(row.get("title"), egress)
-    if parts.scheme != "https" or not host or not title or blacklist and any(
-            blacklist.hides({"url_host": host, "title": shown}) for shown in (title, row["title"])):
+    if parts.scheme != "https" or not host or not title:
         return None
     return parts, title
 
@@ -49,7 +48,7 @@ def search_backend(controller):
     return backend
 
 
-def results(controller, query, blacklist, egress):
+def results(controller, query, egress):
     """[{title, host, excerpt}] of a web search, as masked as a chat's; None when no search service was chosen."""
     backend = search_backend(controller)
     if backend is None:
@@ -58,5 +57,5 @@ def results(controller, query, blacklist, egress):
         found = search(backend, egress.observed(query), count=5)
     except (WebError, OSError, ValueError, ModelError):
         raise Refused("search_failed") from None
-    rows = [(result_row(row, blacklist, egress), row["snippet"].strip()) for row in found]
+    rows = [(result_row(row, egress), row["snippet"].strip()) for row in found]
     return [{"title": row[1], "host": row[0].hostname, "excerpt": egress.observed(excerpt)} for row, excerpt in rows if row and excerpt]

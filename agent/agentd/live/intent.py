@@ -1,12 +1,10 @@
 """What is read of the user's own words on this computer, and what the system opens by name."""
-from pathlib import PureWindowsPath
 import re
 from urllib.parse import urlsplit
 
 from brain.parser import parse_command
 from infra.platform.launch import applications
 from brain.request_bounds import outside
-from live.desktop import Refused
 
 _ALIASES = {
     "天气": ("Weather", "MSN Weather"), "天気": ("Weather", "MSN Weather"),
@@ -38,26 +36,16 @@ def _address(value):
     return url if host and (given or _HOST.fullmatch(host) and not _FILE.search(value)) else None
 
 
-def launch_target(name, blacklist):
+def launch_target(name):
     """(what the system opens for it, whether that is a web address); None when no installed app has the name."""
     name = name.strip()
     url = _address(name)
     if url:
-        if blacklist and blacklist.hides({"url_host": urlsplit(url).hostname}):
-            raise Refused("blacklisted", False)
         return url, True
     installed, wanted = list(applications()), app_names(name)
     found = {target for shown, target, _ in installed if shown.casefold() in wanted} or \
         {target for shown, target, _ in installed if name.casefold() in shown.casefold()}
-    if len(found) != 1:
-        return None
-    target = found.pop()
-    # An app excluded by any of its names (Calculator) stays excluded under another (计算器).
-    for shown, path, bundle in installed:
-        if path == target and blacklist and any(blacklist.hides({"app": shown, "bundle_id": ident}) for ident in
-                                                {bundle, PureWindowsPath(bundle).name.lower() if bundle and bundle.lower().endswith(".exe") else bundle}):
-            raise Refused("blacklisted", False)
-    return target, False
+    return (found.pop(), False) if len(found) == 1 else None
 
 
 # Screen text, a generated answer or a recent picture must never acquire another view.

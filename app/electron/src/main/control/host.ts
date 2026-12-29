@@ -4,7 +4,7 @@
 import { rmSync } from 'node:fs';
 import { win32 } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
-import { type BlacklistRules, pageOwner, type RawWindow, sampleKnown, type Tab, windowTab } from '../../common/attention.ts';
+import { type BlacklistRules, type RawWindow, sampleKnown, windowTab } from '../../common/attention.ts';
 import {
   ACTIONS, actParams, ASIDE_MS, chooseApp, type ComputerUseActivity, type ComputerUsePhase, type RunningApp,
   computerUseState, type ControlEnabled, ControlError, type ControlReadState, controlRefusal, type ControlRequest, type ControlResponse,
@@ -34,8 +34,6 @@ export interface ControlPorts {
   /** The user's own input came in on the collaboration's request `run`: it waits, or ends, until `desktop_watch` answers. */
   aside?(run: string): void;
   input?(phase: 'sending' | 'sent' | 'refused'): void;
-  /** False while a password field or a system prompt has the focus beside a picture the collaboration shares. */
-  focusSafe?(): Promise<boolean>;
   /** config.json's `screen_reading` and `computer_use` plug-ins now; both off while config.json fails to load. */
   enabled(): ControlEnabled;
   /** `<agentd_state_dir>/blacklist.json`'s rules now. */
@@ -64,8 +62,6 @@ const SNAPSHOT_MS = 60_000;
 const USER_TYPING_WAIT_MS = 2500;
 /** How long a direct key or text waits for the collaboration bar to give the keyboard back. */
 const BAR_WAIT_MS = 1500, BAR_STEP_MS = 50;
-/** The page of a window whose title is the same is read again after this, for a direct step. */
-const TAB_MS = 300;
 /** macOS: kCGPopUpMenuWindowLevel. */
 const MENU_LAYER = 101;
 /** Past this since the act came in, agentd's 5 s wait may have ended without it: it is not sent. */
@@ -97,6 +93,8 @@ interface Run {
   readonly windows: Set<number>;
   /** It is a collaboration's request: it steps aside for the user's input and asks with `desktop_watch` when it may go on. */
   live: boolean;
+  /** She counts down to her next act, and tells the user that any move of the mouse stops it: no input of theirs is too slight. */
+  holding: boolean;
   /** The user works since `since` and she waits until `until`, or for good once it is `taken`: nothing is read or acted on. */
   aside: { since: number; until: number; taken: boolean } | null;
   /** When the first of its acts in a row was refused because the user types in this app. */
@@ -149,8 +147,6 @@ export class ControlHost {
   private inputAsk = 0;
   /** The watch being turned on: whoever needs it meanwhile waits for the same answer. */
   private inputStarting: Promise<void> | null = null;
-  /** What `inputBlocked` read last: the windows front to back, and the pages of the browsers among them it asked. */
-  private tabs = new Map<string, { at: number; tab: Tab }>();
   private names = new Map<number, string | null>();
   private target: ControlTarget | null = null;
   private active = false;
@@ -246,10 +242,8 @@ export class ControlHost {
     if (name === 'input.activity') {
       if (data.kind === 'mouse_up') return;
       if (data.own !== true) {
-        // Escape twice is a stop, and once is none of the user's work.
-        if (data.key !== 'escape') {
-          this.userWorks(data.motion === 'nudge' && this.acting === null);
-        }
+        // Escape twice is a stop.
+        this.userWorks(data.key === 'escape' || data.motion === 'nudge' && this.acting === null);
         this.userIntervened(data.motion === 'nudge');
       }
       else if (data.kind === 'key') this.ownKeyQuietUntil = this.ports.now() + USER_QUIET_MS;
@@ -295,10 +289,11 @@ export class ControlHost {
     void this.interruptAll(new ControlError('user_paused', 'userTookInput'), i18n.t('appCommon:computerControl.messages.intervened'));
   }
 
-  /** The user's own input: each collaboration request waits after it. A nudge only prolongs a wait. */
-  private userWorks(nudge: boolean): void {
+  /** The user's own input: each collaboration request waits after it. A slight one, a nudge or a single Escape, only prolongs a
+   *  wait or ends a countdown. */
+  private userWorks(slight: boolean): void {
     for (const run of this.runs.values()) {
-      if (run.live && !(nudge && run.aside === null) && this.stepAside(run)) this.ports.aside?.(run.id);
+      if (run.live && (!slight || run.aside !== null || run.holding) && this.stepAside(run)) this.ports.aside?.(run.id);
     }
   }
 
@@ -318,7 +313,6 @@ export class ControlHost {
     if (params.aside !== true) run.aside = run.typingSince = null;
     run.live = run.watched = true;
     if (!this.inputMonitorAvailable) await this.watchInput(true);
-    if (params.aside !== true && await this.ports.focusSafe?.() === false) throw new ControlError('secure_input', 'secureInput');
     for (;;) {
       throwIfAborted(signal);
       this.allowed('act', run);
@@ -377,7 +371,7 @@ export class ControlHost {
     }
     if (run === undefined) {
       run = { id: sessionId, cancel: new AbortController(), stopped: startedAt !== null && startedAt <= this.stoppedAt,
-        watched: false, acted: false, intervened: false, windows: new Set(), live: false, aside: null, typingSince: null };
+        watched: false, acted: false, intervened: false, windows: new Set(), live: false, holding: false, aside: null, typingSince: null };
       this.runs.set(sessionId, run);
     }
     const asked = run, { signal } = run.cancel, answer = () => this.answer(id, method, params, asked, signal);
@@ -396,7 +390,7 @@ export class ControlHost {
       this.allowed(method === 'desktop_observe' ? 'read' : 'act', run);
       if (run.aside !== null) throw new ControlError('user_paused', 'userTookInput');
       if (method === 'desktop_observe') return okResponse(id, await this.observe(run, params, signal));
-      const done = await (method === 'desktop_input' ? this.input(run, params.step as C12ControlStep, signal) : this.act(run, params, signal));
+      const done = await (method === 'desktop_input' ? this.input(run, params.step as C12ControlStep, params.hold === true, signal) : this.act(run, params, signal));
       if (done.user_acted === true) yields();
       return okResponse(id, done);
     } catch (e) {
@@ -805,9 +799,11 @@ export class ControlHost {
   }
 
   /** `desktop_input`: one step of a collaboration's hand at global screen points, sent system-wide. No window is chosen, looked
-   *  at or read back; the picture that follows shows what came of it. */
-  private async input(run: Run, step: C12ControlStep, signal: AbortSignal): Promise<Record<string, unknown>> {
+   *  at or read back; the picture that follows shows what came of it. `menu`: a menu or a drop-down list was open.
+   *  `hold`: a countdown to the next step begins there. */
+  private async input(run: Run, step: C12ControlStep, hold: boolean, signal: AbortSignal): Promise<Record<string, unknown>> {
     run.live = run.acted = true;
+    run.holding = hold;
     if (!this.inputMonitorAvailable) await this.watchInput(true);
     if (!this.inputMonitorAvailable) throw new ControlError('input_monitor_unavailable', 'inputMonitor');
     const typed = step.kind === 'key' || step.kind === 'text', deadline = this.ports.now() + BAR_WAIT_MS;
@@ -816,8 +812,10 @@ export class ControlHost {
       await this.ports.sleep(BAR_STEP_MS, signal);
       throwIfAborted(signal);
     }
-    const { refused, menu } = await this.inputBlocked(typed ? null : step.points ?? [[step.x!, step.y!]], signal);
-    if (refused) throw refused;
+    const [{ windows }, sample] = await Promise.all([this.call('windows.list', {}, signal),
+      typed ? this.call('attention.sample', { signals_only: true, include_media: false }, signal) : null]);
+    if (sample?.locked) throw new ControlError('screen_locked', 'screenLocked');
+    const own = this.ports.ownPids(), menu = windows.some((w) => w.layer === MENU_LAYER && w.alpha !== 0 && !own.includes(w.pid));
     // The waits and reads above end here.
     throwIfAborted(signal);
     this.allowed('act', run);
@@ -829,7 +827,7 @@ export class ControlHost {
     run.typingSince = null;
     this.ports.input?.('sending');
     try {
-      const r = await this.ports.helper.request('control.input', { step, own_pids: [...this.ports.ownPids()] }, AbortSignal.any([signal, acting.abort.signal]))
+      const r = await this.ports.helper.request('control.input', { step, own_pids: [...own] }, AbortSignal.any([signal, acting.abort.signal]))
         .catch((e: unknown) => {
           this.ports.input?.('refused');
           throw e;
@@ -847,37 +845,6 @@ export class ControlHost {
     } finally {
       this.acting = null;
     }
-  }
-
-  /** Why she may not touch one of `points`, or type (null): the topmost window there, or of all, that is not this app's is one
-   *  the shared picture hides. `menu`: a menu or a drop-down list was open. */
-  private async inputBlocked(points: readonly number[][] | null, signal: AbortSignal): Promise<{ refused: ControlError | null; menu: boolean }> {
-    // Listed anew for each step: the one before may have opened a window or brought another to the front.
-    const [result, sample] = await Promise.all([this.call('windows.list', { include_titles: true }, signal),
-      points === null ? this.call('attention.sample', { include_media: false, guard_focus: true }, signal) : null]);
-    if (sample?.locked) return { refused: new ControlError('screen_locked', 'screenLocked'), menu: false };
-    if (sample !== null && (sample.secure_input === true || sample.focus_clear === false)) return { refused: new ControlError('secure_input', 'secureInput'), menu: false };
-    const windows = decodeWindows(result).map((w, i) => ({ ...w, alpha: result.windows[i].alpha, layer: result.windows[i].layer }));
-    const own = this.ports.ownPids();
-    const state: ControlReadState = { purpose: 'control', rules: this.ports.blacklist(), ownPids: own, readPlugin: true, screenOff: false };
-    const shown = windows.filter(({ pid, alpha }) => !own.includes(pid) && alpha !== 0);
-    const menu = shown.some(({ layer }) => layer === MENU_LAYER);
-    const touched = points?.map(([x, y]) => shown.find(({ bounds: b }) => x >= b.x && y >= b.y && x < b.x + b.width && y < b.y + b.height))
-      ?? [shown.find(({ windowId }) => windowId === sample?.front?.window?.window_id) ?? shown.find(({ layer = 0 }) => layer === 0)];
-    for (const w of touched) {
-      if (w === undefined) continue;
-      const page = windows[pageOwner(windows, windows.indexOf(w))], key = `${page.windowId} ${page.title}`, now = this.ports.now();
-      let known = this.tabs.get(key);
-      if (known === undefined || now - known.at >= TAB_MS) {
-        known = { at: now, tab: await windowTab(this.ports.helper, page, page.windowId, signal) };
-        this.tabs.clear();
-        this.tabs.set(key, known);
-      }
-      const refused = controlRefusal({ pid: w.pid, name: w.appName, appId: w.appId ?? '', exe: w.exe ?? null, launchedAt: 0, regular: true },
-        { title: page.title, tab: known.tab }, false, state);
-      if (refused) return { refused, menu };
-    }
-    return { refused: null, menu };
   }
 
   /** Until the collaboration bar gives the focus back, `USER_QUIET_MS` passed without an own key and, for a live act, no

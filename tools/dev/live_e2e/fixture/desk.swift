@@ -7,6 +7,7 @@
 //   desk save <pid>                         presses the menu item whose shortcut is Command-S
 //   desk select <pid> <window> <start> <length>  selects characters of the window's text
 //   desk read <pid> <window>                {"title", "texts"}: every text of the window
+//   desk nudge                              moves the mouse as slightly as a hand may
 //   desk front                              {"pid", "bundle", "window"} of the front app and its focused window
 //   desk apps                               {"apps": {pid: bundle}} of the apps with a Dock icon
 import AppKit
@@ -142,6 +143,14 @@ case ("select", 5):
 case ("read", 3):
     let target = window(pid, arguments[2])
     emit(["title": attribute(target, kAXTitleAttribute) as? String ?? "", "texts": texts(target)])
+case ("nudge", 1):
+    let at = CGEvent(source: nil)!.location
+    for i in 1...3 {
+        CGEvent(mouseEventSource: CGEventSource(stateID: .hidSystemState), mouseType: .mouseMoved,
+                mouseCursorPosition: CGPoint(x: at.x + CGFloat(i) * 3, y: at.y + CGFloat(i) * 2), mouseButton: .left)!.post(tap: .cghidEventTap)
+        usleep(16_000)
+    }
+    emit(["from": [at.x, at.y]])
 case ("front", 1):
     let app = NSWorkspace.shared.frontmostApplication
     let focused = app.flatMap { attribute(AXUIElementCreateApplication($0.processIdentifier), kAXFocusedWindowAttribute) }

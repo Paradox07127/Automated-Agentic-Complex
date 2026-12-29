@@ -110,7 +110,7 @@ class Desktop:
     """The shell: takes every input unless `refuse` holds an answer for it. One that the helper would not read fails the test."""
 
     def __init__(self):
-        self.inputs, self.watches, self.refuse, self.open = [], [], {}, set()
+        self.inputs, self.holds, self.watches, self.refuse, self.open = [], [], [], {}, set()
         self.menu = False  # whether a menu was open at each input
         self.gate = None  # an Event the next inputs wait for
 
@@ -133,6 +133,7 @@ class Desktop:
         if answer:
             return {"error": {"code": answer}} if isinstance(answer, str) else answer
         self.inputs.append(step)
+        self.holds.append(args["hold"])
         return {"input_at": time.time(), "menu": self.menu}
 
 

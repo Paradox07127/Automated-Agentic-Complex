@@ -1666,11 +1666,10 @@ Outcome control_input(const json::Value& params) {
         const HWND taker = typed ? GetForegroundWindow() : win32::root_at(step.points[0]);
         if (taker && elevated(win32::owner_pid(taker))) return elevated_target();
         // After a press or a key the field it opens takes the keyboard a little later.
-        while (typed && taker) {
-            const uia::Focus focus = uia::read_focus(win32::owner_pid(taker), true, step.kind == "text");
-            if (focus.blocked == true || focus.clear == false) return failure("secure_input", "the keyboard focus is on a password control");
+        while (step.kind == "text" && taker) {
+            const uia::Focus focus = uia::read_focus(win32::owner_pid(taker), false, true);
             static const std::set<std::string> kFields = {"AXTextField", "AXTextArea", "AXComboBox", "AXWebArea"};
-            const bool field = step.kind != "text" || focus.roles[0].type != json::Type::Str || kFields.count(focus.roles[0].s);
+            const bool field = focus.roles[0].type != json::Type::Str || kFields.count(focus.roles[0].s);
             if (field || GetTickCount64() - g_opened >= kFieldMs || !request->open) break;
             Sleep(20);
         }

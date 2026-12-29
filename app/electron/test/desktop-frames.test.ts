@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
-import { parseBlacklist, type AttentionSample } from '../src/common/attention.ts';
+import { parseBlacklist, parseUserEntries, type AttentionSample } from '../src/common/attention.ts';
 import { PUSHED_FEED, type MotionRequest, type Part, type RenderRequest, type Mask } from '../src/common/capture.ts';
-import { barFocusSafe, focusClear, FrameHub, type DesktopFrame, type ShareOptions } from '../src/main/stream/frames.ts';
+import { focusClear, FrameHub, type DesktopFrame, type ShareOptions } from '../src/main/stream/frames.ts';
 import { settle } from './wait.ts';
 import { type FakeAnswer, SECURE_READINGS, secureAnswers } from './fake-helper.ts';
 
@@ -24,9 +24,9 @@ const places = (masks: Mask[]) => masks.map(({ windowId: _, ...place }) => place
 
 function fixture(panelBounds: () => typeof target | null = () => null) {
   const requests: RenderRequest[] = [], motions: MotionRequest[] = [], tracks: string[][] = [];
-  const h = { cursor: right, panel: false, locked: false, paused: false, hidden: false, frame: 1, focusClear: true as boolean | null, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
-    avatar: null as DesktopFrame['target'], leftOut: [] as number[], maskedWindows: [] as (number | undefined)[][], asked: [] as number[][], onDraw: () => {}, captured: () => Date.now(), steady: 0, still: false, data: '', onList: () => {}, onMotion: () => {}, focused: null as Record<string, unknown> | null,
-    rules: parseBlacklist({ bundle_ids: ['secret'] }), screenReads: 0, secure: (): boolean | null => false,
+  const h = { cursor: right, panel: false, locked: false, paused: false, hidden: false, frame: 1, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
+    avatar: null as DesktopFrame['target'], leftOut: [] as number[], maskedWindows: [] as (number | undefined)[][], asked: [] as number[][], onDraw: () => {}, captured: () => Date.now(), steady: 0, still: false, data: '', onList: () => {}, onMotion: () => {},
+    rules: parseBlacklist({ bundle_ids: ['secret'] }), screenReads: 0,
     displays: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }], ops: [] as string[], avatarExcluded: false, shares: [] as boolean[],
     screens: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }],
     front: { front: { windowId: 42, pid: 10, bundleId: 'editor' } } as AttentionSample, bar: null as number | null,
@@ -59,8 +59,7 @@ function fixture(panelBounds: () => typeof target | null = () => null) {
         return { ok: true, result: { windows } };
       }
       if (op === 'browser.front_tab') return typeof h.browserTab === 'function' ? h.browserTab(params.window_id) : h.browserTab;
-      if (op === 'ax.focused' && h.focused) return { ok: true, result: h.focused };
-      return { ok: true, result: { focus_clear: h.focusClear, secure_input: op === 'attention.sample' ? h.secure() : false, locked: h.locked } };
+      return { ok: true, result: { focus_clear: false, secure_input: true, locked: h.locked } };
     } },
     ownPids: () => [process.pid, 271], drawing: () => h.drawing, avatar: () => h.avatar, uncaptured: ids => { h.asked.push(ids); return ids.filter(id => h.leftOut.includes(id)); }, avatarExcluded: () => h.avatarExcluded, sharing: on => { h.shares.push(on); }, panelBounds, panelWindow: () => h.bar,
     panelFocused: () => h.panel, paused: () => h.paused, hidden: () => h.hidden,
@@ -127,7 +126,7 @@ for (const pushed of [true, false]) test(`a still desktop gives one fresh full p
     assert.ok(sent[1] >= 1310, `with no newer one since, it is the screen as it is now: ${sent}`);
     assert.equal(requests.at(-1)?.force, false);
     share.afterInput();
-    h.onDraw = () => { h.focusClear = false; };
+    h.onDraw = () => { h.locked = true; };
     for (let i = 0; i < 4; i++) await tick();
     assert.equal(sent.length, 2);
     assert.ok(failures.length && failures.every(f => f === 'paused'));
@@ -189,28 +188,12 @@ test('two displays, a track of its own for pose and a native-scale window crop f
   } finally { stop(); hub.stopMotion(); }
 });
 
-test('secure input the helper does not know is asked once more; only a known false lets a desktop or window frame out', async () => {
-  const entries: [string, (h: ReturnType<typeof fixture>) => Promise<boolean>][] = [
-    ['desktop frame', async ({ share }) => {
-      const first = Promise.withResolvers<boolean>();
-      const stop = share(async () => first.resolve(true), () => first.resolve(false));
-      try { return await first.promise; } finally { stop(); }
-    }],
-    ['window frame check', async ({ h }) => focusClear({ request: async (): Promise<FakeAnswer> => ({ ok: true, result: {
-      focus_clear: true, locked: false, secure_input: h.secure() } }) })],
-    ['window frame check from the panel', async ({ h }) => barFocusSafe({ request: async (op: string): Promise<FakeAnswer> => op === 'ax.focused'
-      ? { ok: true, result: { app_pid: 271, focus: { pid: 271 } } }
-      : { ok: true, result: { focus_clear: true, locked: false, secure_input: h.secure() } } }, [271])],
-  ];
-  const wrong: string[] = [];
+test('secure input the helper does not know is asked once more; only a known false makes the focus clear', async () => {
   for (const { answers, known } of SECURE_READINGS) {
-    for (const [entry, leaves] of entries) {
-      const f = fixture();
-      f.h.secure = secureAnswers(answers);
-      if (await leaves(f) !== known) wrong.push(`${entry} ${JSON.stringify(answers)}`);
-    }
+    const secure = secureAnswers(answers);
+    assert.equal(await focusClear({ request: async (): Promise<FakeAnswer> => ({ ok: true, result: { focus_clear: true, locked: false, secure_input: secure() } }) }),
+      known, JSON.stringify(answers));
   }
-  assert.deepEqual(wrong, [], `${wrong.length} of ${SECURE_READINGS.length * entries.length} combinations`);
 });
 
 test('focus returning from the collaboration panel discards the interrupted frame and checks again', async () => {
@@ -219,9 +202,8 @@ test('focus returning from the collaboration panel discards the interrupted fram
   h.onDraw = () => {
     if (requests.length === 1) {
       h.panel = true;
-      h.focusClear = false;
-      setTimeout(() => { h.panel = false; h.focusClear = true; }, 24);
-    } else if (requests.length === 3) h.focusClear = false;
+      setTimeout(() => { h.panel = false; }, 24);
+    } else if (requests.length === 3) h.locked = true;
   };
   const stop = share(async () => { events.push('received-' + requests.length); },
     reason => { events.push(reason); ready.resolve(); });
@@ -414,7 +396,6 @@ test('the window worked on keeps its last picture while the bar holds the focus 
     h.bar = 9;
     const front = h.front = { front: { windowId: worked.window_id, pid: worked.pid, bundleId } } as AttentionSample;
     h.browserTab = { ok: true, result: { url_host: 'example.com', incognito: false, window_id: 55 } };
-    h.focused = { focus: { pid: process.pid }, app_pid: process.pid };
     const events: unknown[] = [], done = Promise.withResolvers<void>();
     let back = false;
     const stop = share(async frame => {
@@ -439,7 +420,6 @@ test('sharing that begins with the bar in front sends no picture before the wind
   h.panel = true;
   h.bar = 9;
   h.front = bar;
-  h.focused = { focus: { pid: process.pid }, app_pid: process.pid };
   setTimeout(() => { h.panel = false; }, 150);
   setTimeout(() => { h.front = editor; }, 350);
   const stop = share(async frame => { events.push(frame.target?.windowId); done.resolve(); }, reason => events.push(reason));
@@ -480,7 +460,6 @@ test('with a window of hers in front the target is the window worked on, else th
 test('the window worked on closing while the bar is in front ends the view at once', async () => {
   const { h, share } = fixture();
   h.bar = 9;
-  h.focused = { focus: { pid: process.pid }, app_pid: process.pid };
   const events: unknown[] = [], done = Promise.withResolvers<void>();
   const stop = share(async frame => {
     events.push(frame.target?.windowId);
@@ -509,19 +488,6 @@ test('a lock or a protected window moving during a read drops the entire composi
       assert.equal(sent, 0);
     } finally { stop(); }
   }
-});
-
-test('a password focus appearing during capture discards the desktop and the control crop and leaves motion alone', async () => {
-  const { h, hub, share } = fixture();
-  await hub.startMotion('pose', 'two');
-  const failed = Promise.withResolvers<string>();
-  h.onDraw = () => { h.focusClear = false; };
-  const stop = share(async () => { failed.reject(new Error('private desktop escaped')); }, failed.resolve);
-  try {
-    assert.equal(await failed.promise, 'paused');
-    assert.equal(await hub.control({ frame: target, pid: 10, windowId: 42, bundleId: 'editor', launchedAt: 1 }), null);
-    assert.equal((await hub.motionFrame('pose', WHOLE)).jpeg, MOTION);
-  } finally { stop(); hub.stopMotion(); }
 });
 
 test('whole-screen motion hides only her own windows and reads nothing while paused or locked', async () => {
@@ -553,65 +519,57 @@ test('whole-screen motion hides only her own windows and reads nothing while pau
   } finally { hub.stopMotion(); }
 });
 
-test('the browser in front shows on the desktop only by a tab answer that names its window: another window, null or none hides it', async () => {
-  const chrome = { pid: 12, window_id: 55, app_id: 'com.google.Chrome', app_name: 'Google Chrome', bounds: target, alpha: 1 };
-  for (const [named, shown] of [[55, true], [56, false], [null, false], [undefined, false]] as const) {
-    const { h, share, requests } = fixture();
-    h.windows = [chrome, privateWindow];
-    h.rules = parseBlacklist({ bundle_ids: ['secret'] });
-    h.front = { front: { windowId: 55, pid: 12, bundleId: 'com.google.Chrome' } } as AttentionSample;
-    h.browserTab = { ok: true, result: { url_host: 'example.com', incognito: false, ...named === undefined ? {} : { window_id: named } } };
-    const first = Promise.withResolvers<DesktopFrame>();
-    const stop = share(async f => first.resolve(f), first.reject);
+test('only what the user excluded is masked: no built-in entry, no private window and no page that cannot be read', async () => {
+  const at = (n: number) => ({ x: n * 200, y: 0, width: 180, height: 200 });
+  const pages = [['docs.com', null], ['docs.com', false], ['', null], ['docs.com', true], ['bank.com', true], [null, null], ['pay.com', false]] as const;
+  const apps = ['com.tencent.xinWeChat', 'secret'].map((app_id, i) => ({ ...foreground, pid: 30 + i, window_id: 80 + i, app_id, bounds: at(7 + i) }));
+  const { h, share, requests } = fixture();
+  h.windows = [...pages.map((_, i) => ({ ...foreground, pid: 12 + i, window_id: 60 + i, app_id: i % 2 ? 'com.google.Chrome' : 'com.apple.Safari', app_name: 'Browser', title: `Page ${i}`,
+    bounds: at(i) })), ...apps];
+  h.rules = parseUserEntries({ bundle_ids: ['com.tencent.xinWeChat', 'secret'], domains: ['pay.com', 'bank.com'],
+    defaults_offered: { bundle_ids: ['com.tencent.xinWeChat'], domains: ['pay.com'] } });
+  h.browserTab = id => ({ ok: true, result: { url_host: pages[Number(id) - 60]![0], incognito: pages[Number(id) - 60]![1], window_id: id } });
+  const first = Promise.withResolvers<void>();
+  const stop = share(async () => first.resolve(), first.reject);
+  try {
+    await first.promise;
+    assert.deepEqual(requests.map(r => r.masks), [[at(4), at(8)]]);
+  } finally { stop(); }
+});
+
+test('a page is asked for only where the user excluded a site, and never one that cannot show', async () => {
+  const chrome = (id: number, bounds: typeof target) => ({ ...foreground, pid: 12, window_id: id, app_id: 'com.google.Chrome', app_name: 'Google Chrome', title: 'Page', bounds });
+  for (const [domains, only, asks] of [[[], false, []], [['bank.com'], true, []], [['bank.com'], false, [56, 56]]] as const) {
+    const { h, share } = fixture(), asked: unknown[] = [];
+    h.windows = [foreground, chrome(55, { x: 20, y: 30, width: 400, height: 300 }), chrome(56, { x: 1100, y: 20, width: 500, height: 400 })];
+    h.rules = parseBlacklist({ domains });
+    h.browserTab = id => { asked.push(id); return { ok: true, result: { url_host: null, incognito: null, window_id: null } }; };
+    const first = Promise.withResolvers<void>();
+    const stop = share(async () => first.resolve(), first.reject, { only });
     try {
-      const d = await first.promise;
-      assert.deepEqual(requests[0].masks, shown ? [left] : [target, left], `window_id ${named}`);
-      assert.deepEqual(d.target, shown ? { pid: 12, windowId: 55, bounds: target } : null, `window_id ${named}`);
+      await first.promise;
+      assert.deepEqual(asked, asks);
     } finally { stop(); }
   }
 });
 
-test('every browser window on the desktop shows by its own page: only a private, an excluded or an unread one stays masked', async () => {
+test('a page shows under a see-through sheet over the whole screen, as another copy of this app has', async () => {
   const { h, share, requests } = fixture();
-  const at = (n: number) => ({ x: n * 300, y: 0, width: 280, height: 200 });
-  const pages = [['docs.com', null], ['docs.com', false], ['', null], ['docs.com', true], ['bank.com', null], [null, null]] as const;
-  h.windows = pages.map((_, i) => ({ pid: 12 + i, window_id: 60 + i, app_id: i % 2 ? 'com.google.Chrome' : 'com.apple.Safari', app_name: 'Browser', title: `Page ${i}`,
-    bounds: at(i), alpha: 1 }));
+  h.windows = [{ ...foreground, pid: 13, window_id: 70, app_id: 'local.agenticcomplex.companion', layer: 25, bounds: right }, foreground,
+    { ...foreground, pid: 12, window_id: 55, app_id: 'com.google.Chrome', app_name: 'Google Chrome', bounds: { x: 1100, y: 20, width: 500, height: 400 } }];
   h.rules = parseBlacklist({ domains: ['bank.com'] });
-  h.browserTab = id => ({ ok: true, result: { url_host: pages[Number(id) - 60]![0], incognito: pages[Number(id) - 60]![1], window_id: id } });
-  const second = Promise.withResolvers<DesktopFrame>(), lost: string[] = [];
-  let sent = 0;
-  const stop = share(async f => { if (++sent === 2) second.resolve(f); }, reason => lost.push(reason));
+  const first = Promise.withResolvers<void>();
+  const stop = share(async () => first.resolve(), first.reject);
   try {
-    await second.promise;
-    assert.deepEqual(requests.map(r => r.masks), [pages.map((_, i) => at(i)), [at(3), at(4), at(5)]]);
-    assert.deepEqual(lost, [], 'a page read behind the window worked on is no other view');
+    await first.promise;
+    assert.deepEqual([requests[0].masks, h.asked.at(-1)], [[], []], 'neither masked nor left out of the capture');
   } finally { stop(); }
 });
 
-test('a picture waits for no browser behind the window worked on, and one that cannot show is not asked', async () => {
-  const chrome = (id: number, bounds: typeof target) => ({ ...foreground, pid: 12, window_id: id, app_id: 'com.google.Chrome', app_name: 'Google Chrome', title: 'Page', bounds });
-  const beside = { x: 1100, y: 20, width: 500, height: 400 };
-  for (const [only, asks] of [[true, []], [false, [56]]] as const) {
-    const { h, share, requests } = fixture(), asked: unknown[] = [];
-    h.windows = [foreground, chrome(55, { x: 20, y: 30, width: 400, height: 300 }), chrome(56, beside)];
-    h.browserTab = id => { asked.push(id); return new Promise(() => {}); };
-    const second = Promise.withResolvers<void>();
-    let sent = 0;
-    const stop = share(async () => { if (++sent === 2) second.resolve(); h.frame++; }, second.reject, { only });
-    const late = setTimeout(() => second.reject(new Error('the picture waits')), 2000);
-    try {
-      await second.promise;
-      assert.deepEqual(asked, asks);
-      if (!only) assert.ok(requests.every(r => r.masks.some(m => m.x === beside.x)), 'masked until it is read');
-    } finally { clearTimeout(late); stop(); }
-  }
-});
-
-test('an unchanged browser page is asked for its tab only for a picture that leaves; a tab turned private or excluded lets none out', async () => {
+test('an unchanged browser page is asked for its tab only for a picture that leaves; a tab turned to an excluded site lets none out', async () => {
   const chrome = { pid: 12, window_id: 55, app_id: 'com.google.Chrome', app_name: 'Google Chrome', title: 'Page', bounds: target, alpha: 1 };
   const page = (host: string, incognito: boolean) => ({ ok: true as const, result: { url_host: host, incognito, window_id: 55 } });
-  for (const next of [null, page('example.com', true), page('blocked.example', false)]) {
+  for (const next of [null, page('blocked.example', false)]) {
     const { h, share, requests } = fixture();
     h.windows = [chrome];
     h.rules = parseBlacklist({ domains: ['blocked.example'] });
@@ -684,17 +642,17 @@ test('a refused window behind an allowed one is masked only where it shows, left
   } finally { stop(); }
 });
 
-test('a window in front that the helper does not give as opaque leaves the refused window behind it masked whole', async () => {
-  for (const alpha of [.85, undefined]) {
+test('a window in front that floats or is not given as opaque may be see-through: the refused window behind it is masked whole', async () => {
+  for (const over of [{ alpha: .85 }, { alpha: undefined }, { alpha: 1, layer: 25 }]) {
     const { h, share, requests } = fixture();
     const behind = { pid: 12, window_id: 44, app_id: 'other', app_name: 'Other', bounds: { x: -2, y: 38, width: 1924, height: 1042 } };
     h.rules = parseBlacklist({ bundle_ids: ['other'] });
-    h.windows = [Object.assign({}, foreground, { alpha }), behind];
+    h.windows = [Object.assign({}, foreground, over), behind];
     const first = Promise.withResolvers<void>();
     const stop = share(async () => first.resolve(), first.reject);
     try {
       await first.promise;
-      assert.deepEqual(requests[0].masks, [behind.bounds], `alpha ${alpha}`);
+      assert.deepEqual(requests[0].masks, [behind.bounds], JSON.stringify(over));
     } finally { stop(); }
   }
 });
@@ -729,29 +687,6 @@ test('she hidden, the screen is not shared and no window title is read; do not d
       assert.equal(h.ops.includes('windows.list'), !hidden);
     } finally { stop(); }
   }
-});
-
-test('a focus nobody could read, as in a browser just opened, stops no picture', async () => {
-  const { h, share } = fixture();
-  h.focusClear = null;
-  const seen = Promise.withResolvers<unknown>();
-  const stop = share(async frame => { seen.resolve(frame.target?.windowId); }, seen.resolve);
-  try { assert.equal(await seen.promise, 42); } finally { stop(); }
-});
-
-test('a field that hides what is typed stops the pictures, not the share: they go on once the focus leaves it', async () => {
-  const { h, share } = fixture();
-  h.focusClear = false;
-  const events: unknown[] = [], done = Promise.withResolvers<void>();
-  const stop = share(async frame => { events.push(frame.target?.windowId); done.resolve(); }, reason => {
-    events.push(reason);
-    setTimeout(() => { h.focusClear = true; }, 250);
-  });
-  try {
-    await done.promise;
-    assert.deepEqual(events, ['paused', 42]);
-    assert.equal(h.stopped, 0);
-  } finally { stop(); }
 });
 
 test('only windows in the latest successful refresh can start a live follow', async (t) => {

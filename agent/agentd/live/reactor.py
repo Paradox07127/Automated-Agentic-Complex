@@ -128,10 +128,17 @@ class Reactor:
 
     def press(self, frame, x, y):
         """Where her next input goes."""
-        placed = self._place(Mark("@press", "ring", _around(frame, x, y, 28)), frame)
+        self._act("press", "ring", frame, x, y, 480)
+
+    def hold(self, frame, x, y, seconds):
+        """The countdown on the control her next steps begin with."""
+        self._act("hold", "hold", frame, x, y, int(seconds * 1000))
+
+    def _act(self, name, kind, frame, x, y, duration):
+        placed = self._place(Mark("@" + name, kind, _around(frame, x, y, 28)), frame)
         if placed:
             window_id, _, rect, _ = placed
-            self._guide.mark(self, ("action", "press"), "ring", window_id, rect, duration=480, gesture="live",
+            self._guide.mark(self, ("action", name), kind, window_id, rect, duration=duration, gesture="live",
                              target=_window(frame) if window_id else None, pressed=True)
 
     def draw(self, command, frame, *, with_speech=False):

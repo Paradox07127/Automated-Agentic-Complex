@@ -930,7 +930,8 @@ def direct(checks, scratch, desktop):
     own. The pointer goes back where it was."""
     was = wintypes.POINT()
     user.GetCursorPos(ctypes.byref(was))
-    controls = {'button': ('BUTTON', 'Press', TABSTOP, 60, 40, 120, 40), 'edit': ('EDIT', 'milk', EDIT, 8, 200, 220, 24)}
+    controls = {'button': ('BUTTON', 'Press', TABSTOP, 60, 40, 120, 40), 'edit': ('EDIT', 'milk', EDIT, 8, 200, 220, 24),
+                'password': ('EDIT', '', PASSWORD, 8, 230, 220, 24)}
     try:
         with Window('C12 replay direct', 880, 460, 300, 300, controls) as window, session(checks, 'direct') as helper:
             window.focus('edit')
@@ -950,6 +951,9 @@ def direct(checks, scratch, desktop):
             step(kind='key', key='a', modifiers=['ctrl'])
             step(kind='text', text='\u4e70\u725b\u5976 milk')
             checks.expect(soon(lambda: window.text('edit') == '\u4e70\u725b\u5976 milk'), 'text arrives as written', ascii(window.text('edit')))
+            window.focus('password')
+            step(kind='text', text='c12 typed')
+            checks.expect(soon(lambda: window.text('password') == 'c12 typed'), 'a password field takes text too', ascii(window.text('password')))
             pressed = window.clicks
             with other_app() as cover:
                 style, own = user.GetWindowLongW(wintypes.HWND(cover), -20), [pid_of(cover)]

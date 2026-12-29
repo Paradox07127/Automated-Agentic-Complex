@@ -1,4 +1,4 @@
-"""What a web search tells the model of a collaboration (live/sites.py): only https results the user has not excluded, masked as a chat's are."""
+"""What a web search tells the model of a collaboration (live/sites.py): only https results, masked as a chat's are."""
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -9,20 +9,16 @@ from live import sites
 from live.desktop import Refused
 
 
-def results(rows, blacklist=None, egress=None):
+def results(rows, egress=None):
     with patch("live.sites.search_backend", return_value="service"), \
             patch("live.sites.search", return_value=[{"snippet": "说明", **row} for row in rows]):
-        return sites.results(None, "写信", blacklist, egress or EgressPolicy())
+        return sites.results(None, "写信", egress or EgressPolicy())
 
 
 class SitesTest(unittest.TestCase):
-    def test_an_excluded_site_or_title_and_a_link_without_https_are_left_out(self):
-        class Rules:
-            def hides(self, entry):
-                return entry["url_host"] == "blocked.example" or "forbidden" in entry["title"]
-        rows = [{"title": "A", "url": "http://plain.example/"}, {"title": "B", "url": "https://blocked.example/"},
-                {"title": "C" * 120 + " forbidden", "url": "https://long.example/"}, {"title": "D", "url": "https://me@good.example/private?q=x"}]
-        self.assertEqual(results(rows, Rules()), [{"title": "D", "host": "good.example", "excerpt": "说明"}])
+    def test_a_link_without_https_is_left_out(self):
+        rows = [{"title": "A", "url": "http://plain.example/"}, {"title": "D", "url": "https://me@good.example/private?q=x"}]
+        self.assertEqual(results(rows), [{"title": "D", "host": "good.example", "excerpt": "说明"}])
 
     def test_a_secret_across_the_title_cut_is_redacted_whole(self):
         for secret in ("sk-ABCDEFGHIJKLMNOPQRSTUV", "alice@example.com"):
@@ -42,8 +38,8 @@ class SitesTest(unittest.TestCase):
                                    web_search=SimpleNamespace(backend=lambda: None, public=lambda: {"provider": chosen}))
         for access, chosen, code in (("off", "brave", "search_disabled"), ("search", "brave", "search_unavailable")):
             with self.assertRaisesRegex(Refused, code):
-                sites.results(controller(access, chosen), "天气", None, EgressPolicy())
-        self.assertIsNone(sites.results(controller("search", None), "天气", None, EgressPolicy()))
+                sites.results(controller(access, chosen), "天气", EgressPolicy())
+        self.assertIsNone(sites.results(controller("search", None), "天气", EgressPolicy()))
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@ related: screen-awareness, screen-reading, local-data, permissions
 
 ## 不让她看某个应用或网站
 
-名单管着[屏幕感知](../sense/screen-awareness.md)、屏幕识读、实时桌面协作和电脑操作。屏幕感知关着时也能改。
+名单管着[屏幕感知](../sense/screen-awareness.md)、屏幕识读和后台任务的电脑操作。屏幕感知关着时也能改。[实时桌面协作](../sense/screen-live.md)只认你自己加的，预设的那些不管。
 
 1. 打开[功能 › 屏幕感知](app:features/exclude)，找到「排除的应用与网站」。
 2. 选类型，填好，点「添加」。
@@ -35,11 +35,11 @@ related: screen-awareness, screen-reading, local-data, permissions
 
 | | 她会不会看 |
 | --- | --- |
-| 无痕窗口 | 不读内容。认不出是不是无痕的浏览器（比如 Safari、Firefox），她平时也不读内容，但会记下用了这个浏览器和时长。你开始[实时桌面协作](../sense/screen-live.md)或让她操作时，只有认得出的无痕窗口才不看：Safari、Firefox 等浏览器里认不出来的无痕窗口，画面可能会发给模型 |
+| 无痕窗口 | 不读内容。认不出是不是无痕的浏览器（比如 Safari、Firefox），她平时也不读内容，但会记下用了这个浏览器和时长。让她在后台任务里操作时，只有认得出的无痕窗口才不看：Safari、Firefox 等浏览器里认不出来的，画面可能会发给模型 |
 | 密码框 | 不读 |
 
 > [!WARNING]
-> [视频动捕](../character/motion-capture.md)的实时跟跳是例外：你选了哪个窗口或屏幕，它就照着看，名单、无痕和密码框都不管。跟跳时不要打开私密的内容。
+> 有两个例外。[实时桌面协作](../sense/screen-live.md)时，屏幕上看得见的都会发给模型，包括无痕窗口和密码框，只有你自己加进名单的会涂黑。[视频动捕](../character/motion-capture.md)的实时跟跳：你选了哪个窗口或屏幕，它就照着看，名单、无痕和密码框都不管。这两种时候不要打开私密的内容。
 
 ## 发送前遮住什么
 

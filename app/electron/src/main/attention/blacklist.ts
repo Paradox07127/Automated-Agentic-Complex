@@ -1,36 +1,45 @@
 // `<agentd_state_dir>/blacklist.json`, which agentd writes.
 import { readFileSync, statSync } from 'node:fs';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
-import { type BlacklistRules, HIDE_ALL, parseBlacklist } from '../../common/attention.ts';
+import { type BlacklistRules, HIDE_ALL, NO_ENTRIES, parseBlacklist, parseUserEntries } from '../../common/attention.ts';
 import { configStore } from '../config-store.ts';
 import { writeAtomic } from '../files.ts';
 
 const read = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'));
 
+const UNREADABLE = { rules: HIDE_ALL, user: NO_ENTRIES };
+
 export class BlacklistFile {
   private readonly path: string;
   private stamp: string | null = null;
-  private current: BlacklistRules = HIDE_ALL;
+  private current = UNREADABLE;
 
   constructor(path: string) {
     this.path = path;
   }
 
-  /** Read again when `(ino, size, mtimeNs)` changes; no file, an unreadable file, or invalid/non-object JSON hides every window. */
-  rules(): BlacklistRules {
+  /** Every entry; no file, an unreadable file, or invalid/non-object JSON hides every window. */
+  rules(): BlacklistRules { return this.read().rules; }
+
+  /** Only what the user added, for a collaboration; the same object while the file is unchanged. */
+  userEntries(): BlacklistRules { return this.read().user; }
+
+  /** Read again when `(ino, size, mtimeNs)` changes. */
+  private read(): typeof UNREADABLE {
     let stamp: string;
     try {
       const st = statSync(this.path, { bigint: true });
       stamp = `${st.ino}:${st.size}:${st.mtimeNs}`;
     } catch {
       this.stamp = null;
-      return this.current = HIDE_ALL;
+      return this.current = UNREADABLE;
     }
     if (stamp === this.stamp) return this.current;
     try {
-      this.current = parseBlacklist(read(this.path));
+      const file = read(this.path);
+      this.current = { rules: parseBlacklist(file), user: parseUserEntries(file) };
     } catch {
-      this.current = HIDE_ALL;
+      this.current = UNREADABLE;
     }
     this.stamp = stamp;
     return this.current;

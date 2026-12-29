@@ -68,13 +68,13 @@ class WorkTest(unittest.TestCase):
 
     def test_a_refused_step_is_told_with_its_reason_and_what_came_after_it_is_dropped(self):
         c = self.c
-        c.desktop.refuse["click"] = "blacklisted"
-        c.say("点那个", '["click",10,10,"银行"]\n["type","不该输入"]\n', '["done","那个应用你设了不让我碰。"]\n')
+        c.desktop.refuse["click"] = "elevated_window"
+        c.say("点那个", '["click",10,10,"银行"]\n["type","不该输入"]\n', '["done","那个窗口我操作不了。"]\n')
         c.over()
         self.assertEqual(c.desktop.inputs, [])
         self.assertIn('click "银行"', c.talk.asked[1])
-        self.assertIn("off limits", c.talk.asked[1])
-        self.assertIn("不让我碰", c.panel().get("label", "") or "".join(c.lines))
+        self.assertIn("runs as administrator", c.talk.asked[1])
+        self.assertIn("操作不了", c.panel().get("label", "") or "".join(c.lines))
 
     def test_a_key_no_keyboard_has_is_named_to_the_model(self):
         self.c.say("静音", '["key","volumemute"]\n', DONE)
@@ -150,12 +150,12 @@ class WorkTest(unittest.TestCase):
 
         def second_refused(run, name, args, **options):
             if name == "desktop_input" and c.desktop.inputs:
-                return {"error": {"code": "secure_input"}}
+                return {"error": {"code": "elevated_window"}}
             return call(run, name, args, **options)
         c.desktop.call = second_refused
         c.say("写长一点", '["type","' + "好" * 750 + '"]\n', DONE)
         c.over()
-        self.assertIn("The first 1 steps were carried out. Not carried out: type, as a password field", c.talk.asked[1])
+        self.assertIn("The first 1 steps were carried out. Not carried out: type, as that window runs as administrator", c.talk.asked[1])
 
     def test_she_waits_for_the_users_own_hands_and_goes_on_from_what_they_left(self):
         c = self.c
@@ -177,20 +177,58 @@ class WorkTest(unittest.TestCase):
         self.assertEqual(c.desktop.inputs, [])
         self.assertIn("交给你", "".join(c.lines))
 
-    def test_a_card_comes_only_when_she_asks_and_only_a_yes_lets_the_next_step_out(self):
-        for phase, sent in (("confirm", 1), ("decline", 0)):
-            with self.subTest(phase):
-                c = Collaboration(self)
-                c.say("回复他", '["confirm","把「好的」发给小明"]\n["click",10,10,"发送"]\n', DONE)
-                until(lambda: "review" in c.notices())
-                panel = c.panel()
-                self.assertEqual(panel["label"], "把「好的」发给小明")
-                self.assertEqual(c.desktop.inputs, [])
-                self.assertEqual(c.input(phase, token=panel["token"])[0], 200)
+    def held(self):
+        """The countdown on the screen, if there is one."""
+        shown = next((data["annotations"] for event, data in reversed(self.c.events) if event == "annotations"), [])
+        return next((mark for mark in shown if mark["kind"] == "hold"), None)
+
+    def test_a_hold_nobody_interrupts_lets_the_next_steps_out_once_it_is_over(self):
+        c = self.c
+        with patch("live.turn.HOLD", .3):
+            c.say("付款", '["hold",100,50,"付 76 元"]\n["click",100,50,"付款"]\n', DONE)
+            mark = until(self.held)
+            self.assertEqual((self.kinds(), mark["draw_ms"], mark["rect"]["x"] + mark["rect"]["width"] / 2), (["move"], 300, 200))
+            self.assertEqual((c.panel()["code"], c.panel()["hint"]), ("acting", "5 秒后付 76 元，动一下鼠标就取消"))
+            time.sleep(.1)
+            self.assertEqual(self.kinds(), ["move"])
+            c.over()
+        self.assertEqual((self.kinds(), c.desktop.holds, self.held()), (["move", "click"], [True, False], None))
+        self.assertIn("All those steps were carried out.", c.talk.asked[1])
+        self.assertNotIn("stopped you", "".join(c.talk.asked))
+        self.assertIn({"ran_out": True}, [{"ran_out": a.get("ran_out")} for _, a in c.trace if a["stage"] == "hold"])
+        self.assertNotIn("76", repr(c.trace))
+
+    def test_the_users_hands_or_words_during_a_hold_stop_the_act_for_the_rest_of_the_request(self):
+        for how, told in (("aside", "used the mouse or the keyboard themselves"), ("words", "\nUser: 先看看运费")):
+            with self.subTest(how):
+                c = self.c = Collaboration(self)
+                c.say("付款", '["hold",100,50,"付 76 元"]\n["click",100,50,"付款"]\n', '["scroll",100,50,30]\n', DONE)
+                until(self.held)
+                if how == "aside":
+                    self.assertEqual(c.input("aside", token="character:" + c.turn.run_id)[0], 200)
+                else:
+                    c.say("先看看运费")
+                until(lambda: not self.held(), 1)
                 c.over()
-                self.assertEqual(len(c.desktop.inputs), sent)
-                if not sent:
-                    self.assertIn("The user said no", c.talk.asked[1])
+                self.assertEqual(self.kinds(), ["move", "scroll"])
+                self.assertIn(told, c.talk.asked[1])
+                self.assertIn("Nothing of your last reply was carried out.", c.talk.asked[1])
+                for prompt in c.talk.asked[1:3]:
+                    self.assertIn('The user stopped you before this: "付 76 元". Do not do it unless they ask for it again. ', prompt)
+
+    def test_a_hold_that_runs_out_while_the_user_speaks_waits_for_what_they_say(self):
+        for phase, sent in (("text", ["move"]), ("draft_discard", ["move", "click"])):
+            with self.subTest(phase), patch("live.turn.HOLD", .1):
+                c = self.c = Collaboration(self)
+                c.say("付款", '["hold",100,50,"付 76 元"]\n["click",100,50,"付款"]\n', DONE)
+                until(self.held)
+                self.assertEqual(c.input("draft_begin", draft_id="d")[0], 200)
+                time.sleep(.3)
+                self.assertEqual(self.kinds(), ["move"])
+                self.assertEqual(c.input("draft_ready", draft_id="d")[0], 200)
+                self.assertEqual(c.input(phase, draft_id="d", **({"text": "先别付"} if phase == "text" else {}))[0], 200)
+                c.over()
+                self.assertEqual(self.kinds(), sent)
 
     def test_a_stop_ends_the_work_at_once_and_the_collaboration_goes_on(self):
         c = self.c

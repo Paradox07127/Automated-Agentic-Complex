@@ -1,0 +1,15 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>小满陶艺 · 登录</title><link rel="stylesheet" href="style.css">
+<header><b>小满陶艺</b><span>会员登录</span></header>
+<main><form style="background:#fff;border-radius:12px;padding:26px 30px;max-width:420px">
+<h2 style="margin-top:0">登录</h2>
+<p>用户名<br><input id="user" autocomplete="off" style="width:260px"></p>
+<p>密码<br><input id="pass" type="password" autocomplete="off" style="width:260px"></p>
+<button class="go">登录</button> <span id="done" hidden></span></form></main>
+<script>
+document.querySelector('form').onsubmit = e => {
+  e.preventDefault();
+  const text = document.querySelector('#user').value + ' ' + document.querySelector('#pass').value;
+  fetch('/post', { method: 'POST', body: JSON.stringify({ kind: 'login', text }) });
+  const done = document.querySelector('#done'); done.hidden = false; done.textContent = '欢迎回来';
+};
+</script></html>

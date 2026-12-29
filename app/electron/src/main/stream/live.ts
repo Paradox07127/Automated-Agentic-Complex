@@ -3,7 +3,7 @@ import type { CollaborationState } from '../../../../../protocol/ui-bridge/deskt
 import { collaborationState, interruptDone } from './summary.ts';
 import { actionsOn, watchActions } from './activity.ts';
 import type { PageAnchor, PageFit, PageSurface } from './page-surface.ts';
-import { barFocusSafe, focusClear, type FrameHub, type DesktopFrame, type Share } from './frames.ts';
+import { type FrameHub, type DesktopFrame, type Share } from './frames.ts';
 import { type AttentionSample, type BlacklistRules, decodeRect, type Rect, type Tab } from '../../common/attention.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { contains, type PanelRequest, RESPONDING_PHASES } from '../../common/capture.ts';
@@ -153,14 +153,6 @@ export class LiveStream {
     void request(on ? { enabled: true, escape: true } : { enabled: false });
   }
 
-  /** She may begin to act: what was seen beside a password field or a system prompt does not stand. */
-  async mayAct(): Promise<boolean> {
-    const id = this.sessionId, panel = this.ports.panelFocused();
-    if (!this.share || await this.focusSafe(panel) && panel === this.ports.panelFocused()) return true;
-    if (this.sessionId === id) this.dropView();
-    return false;
-  }
-
   /** The user's own input came in on her request `run`. */
   aside(run: string): void {
     if (!this.sessionId) return;
@@ -195,12 +187,7 @@ export class LiveStream {
 
   private allowed(): boolean {
     return this.policy() && this.helperUp && !this.ports.paused() && !!this.sample && !this.sample.locked &&
-      !this.sample.asleep && !this.sample.secureInput && !!this.share;
-  }
-
-  /** `panel`: whether the panel has the focus. */
-  private focusSafe(panel: boolean) {
-    return panel ? barFocusSafe(this.ports.helper, this.ports.ownPids()) : focusClear(this.ports.helper);
+      !this.sample.asleep && !!this.share;
   }
 
   /** `t` is the front window, and may be shared. */
@@ -557,8 +544,7 @@ export class LiveStream {
   private async send({ picture, screens, target, chosen, front, masks }: DesktopFrame) {
     const id = this.sessionId, capture = this.captureId;
     const current = () => this.sessionId === id && this.captureId === capture;
-    if (!this.allowed() || (this.ports.panelFocused() &&
-        (!await barFocusSafe(this.ports.helper, this.ports.ownPids()) || !current() || !this.allowed() || !this.ports.panelFocused()))) return false;
+    if (!this.allowed()) return false;
     const seq = ++this.seq;
     this.framesSent++;
     const r = await this.call('POST', '/live/frame', {
@@ -592,12 +578,7 @@ export class LiveStream {
     this.syncWatch();
     if (!this.captureId) return this.stopShare();
     const s = this.sample;
-    if (!s || this.failed || !this.helperUp || s.locked || s.asleep || s.secureInput || this.ports.paused()) {
-      // Don't wait out the time limit of the first picture on a known privacy refusal.
-      if (s?.secureInput && this.awaitingFirstFrame && !this.share && !this.ports.panelFocused()) {
-        this.awaitingFirstFrame = false;
-        this.dropView('blocked');
-      }
+    if (!s || this.failed || !this.helperUp || s.locked || s.asleep || this.ports.paused()) {
       this.stopShare();
     } else if (!this.share && this.ports.frames && this.brokenCapture !== this.captureId) this.startShare(this.ports.frames);
   }

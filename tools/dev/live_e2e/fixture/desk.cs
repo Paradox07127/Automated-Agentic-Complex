@@ -26,6 +26,7 @@ public static class Desk {
     struct Rect { public int left, top, right, bottom; }
     [StructLayout(LayoutKind.Sequential)]
     struct LastInput { public uint size, time; }
+    [DllImport("user32.dll")] static extern void mouse_event(uint flags, int dx, int dy, uint data, UIntPtr extra);
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
     [DllImport("user32.dll")] static extern uint GetDpiForSystem();
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc each, IntPtr data);
@@ -172,6 +173,10 @@ public static class Desk {
                     break;
                 case "close": Emit(new Dictionary<string, object> { { "posted", PostMessageW(window, WM_CLOSE, IntPtr.Zero, IntPtr.Zero) } }); break;
                 case "read": Emit(new Dictionary<string, object> { { "title", Title(window) }, { "texts", Texts(window) } }); break;
+                case "nudge":
+                    for (int i = 0; i < 3; i++) { mouse_event(1, 3, 2, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(16); }  // MOUSEEVENTF_MOVE
+                    Emit(new Dictionary<string, object> { { "nudged", true } });
+                    break;
                 case "front":
                     IntPtr front = GetForegroundWindow();
                     uint pid = Owner(front);

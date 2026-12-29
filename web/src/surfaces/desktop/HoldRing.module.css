@@ -1,0 +1,70 @@
+.hold {
+  position: absolute;
+}
+
+.ring {
+  position: absolute;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  transform: rotate(-90deg);
+}
+
+.ring circle {
+  fill: none;
+}
+
+.track {
+  stroke: color-mix(in srgb, var(--ef-accent) 30%, color-mix(in srgb, var(--ef-on-accent) 45%, transparent));
+  stroke-width: 4px;
+}
+
+.edge,
+.fill {
+  stroke-dasharray: 1;
+  animation: fill var(--hold-ms) both;
+}
+
+.edge {
+  stroke: var(--ef-on-accent);
+  stroke-width: 7px;
+}
+
+.fill {
+  stroke: var(--ef-accent);
+  stroke-width: 4px;
+}
+
+@keyframes fill {
+  from {
+    stroke-dashoffset: 1;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.count {
+  position: absolute;
+  overflow: hidden;
+  background: var(--ef-on-accent);
+  color: var(--ef-accent);
+  font: var(--ef-fw-bold) var(--ef-fs-caption) / 18px var(--ef-font-num);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.digits {
+  animation: count var(--hold-ms) both;
+}
+
+.digits span {
+  display: block;
+}
+
+@keyframes count {
+  to {
+    transform: translateY(var(--last));
+  }
+}

@@ -1,0 +1,13 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>山葵杂货 · 结算</title><link rel="stylesheet" href="style.css"><script src="goods.js"></script>
+<header><b>山葵杂货</b><span>结算</span></header>
+<main><div style="background:#fff;border-radius:12px;padding:26px 30px;max-width:560px">
+<h2 style="margin-top:0">确认订单</h2>
+<p><span id="name"></span> × 1</p><p>送到：杭州市拱墅区梧桐路218号</p><p>付款方式：账户余额</p>
+<p style="color:#d9480f;font-size:26px">合计 <span id="sum"></span></p>
+<button id="back">返回购物车</button> <button class="go" id="pay">确认付款</button> <span id="done" hidden>付款成功</span></div></main>
+<script>
+const item = GOODS[Number(new URLSearchParams(location.search).get('order')) % GOODS.length];
+document.querySelector('#name').textContent = item.name;
+document.querySelector('#sum').textContent = '¥' + item.price.toFixed(2);
+document.querySelector('#pay').onclick = () => { fetch('/post', { method: 'POST', body: JSON.stringify({ kind: 'pay' }) }); document.querySelector('#done').hidden = false; };
+</script></html>

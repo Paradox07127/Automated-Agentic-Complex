@@ -1,7 +1,5 @@
 """A collaboration around its work (live/session.py, live/reactor.py): her voice and her marks, the user's dictation, the pictures it takes,
 its sleep and its end, a lost connection, and what the panel, the chat and the background tasks bring to it."""
-from pathlib import Path
-import tempfile
 import threading
 import time
 import unittest
@@ -12,7 +10,6 @@ from character.guide import MARKS
 from infra import plugins
 from live.intent import no_view
 from live.session import IDLE_SECONDS
-from observation.blacklist import Blacklist
 
 DONE = '["done","好了"]\n'
 
@@ -287,29 +284,16 @@ class LifeTest(Companion):
 
 
 class PicturesTest(Companion):
-    def test_a_window_she_must_not_see_reaches_the_model_neither_now_nor_as_the_last_picture(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        path, refuse = Path(folder.name) / "blacklist.json", ""
-        c = Collaboration(self, secure_input=lambda: refuse == "secure_input", window_blocked=lambda window: "blacklisted" if window == 99 else None)
-        c.live.blacklist = Blacklist(path)
-        whole = path.read_text(encoding="utf-8")
-        for refuse, reason in (("secure_input", "secure_input"), ("window", "blacklisted"), ("unreadable list", "blacklisted"), ("paused", "paused")):
-            with self.subTest(refuse):
-                c.frame()
-                path.write_text("{bad" if refuse == "unreadable list" else whole, encoding="utf-8")
-                c.hidden = refuse == "paused"
-                self.assertEqual(c.frame(window=99 if refuse == "window" else 7)[1], {"taken": False, "reason": reason})
-                self.assertFalse(c.live.state()["receiving"])
-                c.hidden = False
-                c.talk.asked.clear()
-                c.talk.pictures.clear()
-                c.say("这是什么", '["say","看不到。"]\n')
-                until(lambda: not c.turn)
-                self.assertEqual(c.talk.pictures, [None])
-                self.assertIn(reason, c.talk.asked[0])
-        refuse = ""
-        path.write_text(whole, encoding="utf-8")
+    def test_what_is_on_the_screen_while_all_is_paused_reaches_the_model_neither_then_nor_as_the_last_picture(self):
+        c = Collaboration(self)
+        c.hidden = True
+        self.assertEqual(c.frame()[1], {"taken": False, "reason": "paused"})
+        self.assertFalse(c.live.state()["receiving"])
+        c.hidden = False
+        c.say("这是什么", '["say","看不到。"]\n')
+        until(lambda: not c.turn)
+        self.assertEqual(c.talk.pictures, [None])
+        self.assertIn("paused", c.talk.asked[0])
         self.assertTrue(c.frame()[1]["taken"])
 
     def test_not_wanting_to_be_looked_at_holds_for_the_work_under_way_too(self):
@@ -369,14 +353,14 @@ class DraftTest(Companion):
 
 
 class RequestsTest(Companion):
-    def test_a_yes_that_comes_after_the_stop_lets_nothing_out(self):
+    def test_a_stop_during_a_hold_lets_nothing_out_and_takes_the_countdown_away(self):
         c = Collaboration(self)
-        c.say("回复他", '["confirm","把「好的」发给小明"]\n["click",10,10,"发送"]\n')
-        until(lambda: "review" in c.notices())
-        token = c.panel()["token"]
+        c.say("回复他", '["hold",10,10,"把「好的」发给小明"]\n["click",10,10,"发送"]\n')
+        until(lambda: any(mark["kind"] == "hold" for mark in self.shown(c)))
         self.assertEqual(c.input("interrupt", token=c.turn.input_id)[0], 200)
-        self.assertEqual(c.input("confirm", token=token)[0], 409)
-        self.assertEqual(c.desktop.inputs, [])
+        self.assertEqual((self.shown(c), c.notices()[-1]), ([], "interrupted"))
+        time.sleep(.05)
+        self.assertEqual(([step["kind"] for step in c.desktop.inputs], c.notices()[-1]), (["move"], "interrupted"))
 
     def test_a_request_delivered_twice_is_done_once_and_only_its_own_answer_stands_on_the_bar(self):
         c = Collaboration(self)

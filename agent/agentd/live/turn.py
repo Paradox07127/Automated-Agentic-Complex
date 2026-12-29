@@ -32,7 +32,7 @@ WATCH_WAIT = 30  # seconds a wait for the user to be still may take: the shell i
 INPUT_WAIT = 12  # seconds one input may take in the shell
 FOCUS_GAP = .12  # seconds between a press or a shortcut and typing: a window that comes to the front takes the keyboard a little later
 CHUNK = 500  # characters typed at once, so that a stop is not late
-ROUNDS = 60  # replies one request may cost
+HOLD = 5  # seconds the user has to stop an act she counts down to
 MISSES = 3  # replies in a row of which nothing could be carried out
 GO_ON = " Go on, or write done if it shows what the user wanted."
 JOINED = ("\nWhat they had asked for, which stands where their new words do not change it: {goal}"
@@ -43,11 +43,8 @@ _WAKE = object()
 ENDING = ("stopped", "disabled", "computer_use_off", "ax_permission_required", "permission_denied", "screen_locked", "bridge_timeout",
           "bridge_unavailable", "bridge_protocol", "desktop_unavailable", "desktop_busy", "input_monitor_unavailable", "unavailable")
 WHY = {
-    "blacklisted": "it is in an app or site the user keeps off limits. Tell them so, do not look for a way around it",
-    "private_window": "it is in a private browser window, which is off limits. Tell the user so",
-    "page_unreadable": "the browser did not tell which page is open, so it is not known whether it is off limits. Wait and try again once",
-    "secure_input": "a password field or a system prompt has the keyboard. Leave that to the user and tell them",
     "elevated_window": "that window runs as administrator and takes no input from you. Tell the user",
+    "secure_input": "a system prompt is open that takes input from the user alone. Tell them",
     "other_view": "that place is in a small view. Make it the large one first with display",
     "off_screen": "that place is on no display",
     "background_off": "background tasks are switched off or have no model. They are on the Features page, under Tasks & Schedules. Tell the user",
@@ -59,22 +56,19 @@ _MESSAGES = {
     "response_timeout": ("这次回复超时了，我已停下。你可以继续提问。", "I stopped after the reply timed out. You can ask again.", "応答が遅れたため停止しました。もう一度質問できます。"),
     "response_incomplete": ("这次回复没说完就被截断了。请换个更简短的说法再问一次。", "This reply was cut off before it finished. Please ask again more briefly.", "返答が途中で切れました。もっと短く言い直してください。"),
     "response_failed": ("这次没能回答，请再说一遍。", "I couldn't answer this time. Please ask again.", "今回は答えられませんでした。もう一度お願いします。"),
-    "blocked": ("目标在隐私设置的限制范围内。", "Privacy settings block this destination.", "プライバシー設定で制限されています。"),
     "desktop_busy": ("另一项任务正在操作电脑，我先停下了。", "Another task is using the desktop. I've paused.", "別のタスクが操作中なので止めました。"),
     "background": ("「{what}」已交给后台，进度可以在任务页查看。", "I queued “{what}”. Follow progress in Tasks.",
                    "「{what}」をバックグラウンドで受け付けました。進捗はタスクで確認できます。"),
     "background_off": ("请先在「功能」页开启「派发任务与定时任务」，并确认后台任务模型可用。",
                        "Turn on Tasks & Schedules in Features, and check that a background model is ready.",
                        "「機能」で「タスクとスケジュール」をオンにし、バックグラウンド用のモデルが使えることを確認してください。"),
+    "hold": ("5 秒后{what}，动一下鼠标就取消", "In 5 seconds: {what}. Move the mouse to cancel.", "5秒後に{what}。マウスを動かすとキャンセルできます。"),
     "job_done": ("后台任务有结果了，请到任务页查看。", "Your result is ready in Tasks.", "タスクに結果が届きました。"),
     "job_failed": ("后台任务没完成，原因在任务页里。", "The background task didn't finish. See Tasks for details.", "バックグラウンド処理は完了しませんでした。タスクで理由を確認できます。"),
     "job_waiting": ("后台任务需要你确认，请看任务页。", "The background task needs your input in Tasks.", "タスクに確認が必要です。"),
     "input_monitor_unavailable": ("没法察觉你的键盘和鼠标操作，我先停下了。请稍后再试；macOS 上还请检查输入监控权限。",
                                   "I stopped because I couldn't detect your keyboard and mouse input. Try again shortly; on macOS, also check the Input Monitoring permission.",
                                   "キーボードとマウスの操作を検知できないため停止しました。しばらくしてからもう一度お試しください。macOSでは入力監視の権限も確認してください。"),
-    "secure_input": ("这里在输入密码或等系统确认，我不能碰。你处理完再叫我继续。",
-                     "A password or system prompt is open, so I can't act. Finish it, then ask me to continue.",
-                     "パスワード入力かシステムの確認中なので操作できません。終わったら続きを依頼してください。"),
     "elevated_window": ("这个窗口以管理员身份运行，我操作不了。请你自己操作，或用普通权限重新打开它。",
                         "This window runs as administrator, so I can't act in it. Do it yourself or reopen it without admin rights.",
                         "管理者権限のウィンドウなので操作できません。ご自身で操作するか、通常の権限で開き直してください。"),
@@ -84,12 +78,6 @@ _MESSAGES = {
                                "I need the Accessibility permission. Allow this app in System Settings.",
                                "アクセシビリティの権限がありません。システム設定でこのアプリを許可してください。"),
     "computer_use_off": ("请先在「功能」页开启电脑操作。", "Turn on Computer Control in Features first.", "先に「機能」でPC操作をオンにしてください。"),
-    "private_window": ("这是无痕窗口，我不看也不操作。请换到普通窗口再叫我。",
-                       "This is a private window, so I don't read or act in it. Switch to a normal window and ask me again.",
-                       "プライベートウィンドウなので、読み取りも操作もしません。通常のウィンドウで続きを依頼してください。"),
-    "page_unreadable": ("我没读到这个网页的地址，没法核对排除名单。等网页加载完再叫我。",
-                        "I couldn't read this page's address to check your exclusion list. Ask me again once it has loaded.",
-                        "このページのアドレスを読み取れず、除外リストを確認できません。読み込みが終わってから続きを依頼してください。"),
     "invalid": ("我没能解析这一步，已暂停操作。", "I couldn't understand this step, so I stopped.", "この操作を判断できないので止めました。"),
     "bridge_timeout": ("等待电脑回应超时了。再试之前，请先看看刚才的操作有没有生效。",
                        "The computer took too long to respond. Check whether the action worked before trying again.",
@@ -98,10 +86,8 @@ _MESSAGES = {
                            "I lost contact with Computer Control. Check the window, then restart Live Desktop Collaboration.",
                            "PC操作との通信に問題がありました。ウィンドウの状態を確認してから、リアルタイムデスクトップ共同作業を再開してください。"),
     "unavailable": ("现在没法继续操作，请检查目标窗口和权限。", "I stopped. Check the window and permissions.", "これ以上操作できません。対象のウィンドウと権限を確認してください。"),
-    "no_rounds": ("这件事步数太多，我先停在这里。要接着做就再说一声。", "This takes too many steps, so I'm stopping here. Tell me if I should go on.",
-                  "手順が多すぎるので、ここで止めます。続ける場合は言ってください。"),
 }
-_SAME = {"blacklisted": "blocked", "disabled": "computer_use_off", "permission_denied": "ax_permission_required",
+_SAME = {"disabled": "computer_use_off", "permission_denied": "ax_permission_required",
          "bridge_protocol": "bridge_unavailable", "desktop_unavailable": "bridge_unavailable"}
 
 
@@ -130,7 +116,7 @@ def step_of(command, frame):
     if op == "drag":
         return {"kind": "drag", "points": [[p["x"], p["y"]] for p in (place(*a[:2]), place(*a[2:4]))], "modifiers": held(4)}
     at = place(*a[:2])
-    if op == "move":
+    if op in ("move", "hold"):
         return {"kind": "move", **at}
     if op == "scroll":
         _, _, sx, sy = projection(frame, *a[:2], input_point=True)
@@ -150,7 +136,6 @@ class Turn:
         self.epoch = None  # the live's view_epoch then; None before she was asked
         self.serial = 0  # of the reply whose commands count
         self.acts = False  # whether a step of hers went out, or was about to
-        self.review_id, self.approved, self.reviewed = None, False, threading.Event()
         self.answer = ""  # what stays readable on the panel
         self._words = []  # what the user said while she worked, not yet told, and what they did just before
         self._asked_more = False  # the user said more since the request began
@@ -164,6 +149,7 @@ class Turn:
         self._unusable = False  # the last reply had nothing in it to carry out or to say
         self._steps = []  # of the reply under way: the step in words, None or why it was not carried out
         self._done = []
+        self._stopped = []  # the acts the user stopped during their countdown
         self._last_input = (-1, 0.0)  # the newest picture then, and the Unix seconds
         self._menu = False  # a menu was open when it went out
         self._last_op = None
@@ -185,9 +171,6 @@ class Turn:
         self._woken = self._woken or reason
         self.serial = 0
         self.live.session.cut()
-        if self.review_id:
-            self.review_id = None
-            self.reviewed.set()
         self._queue.put(_WAKE)
         self.owner._frames.notify_all()
 
@@ -212,7 +195,6 @@ class Turn:
     def cancel(self, reason):
         self.journal.step("end", "cancelled", reason=reason, dispatched=self._sent)
         self._cancelled.set()
-        self.reviewed.set()
         if self._leases:
             self._leases.release(self.run_id, "user_spoke")
         self._queue.put(_WAKE)
@@ -235,7 +217,7 @@ class Turn:
     def _run(self):
         code = None
         try:
-            prompt, rounds, misses = self._request(), 0, 0
+            prompt, misses = self._request(), 0
             while True:
                 if prompt is None:
                     with self.owner._frames:
@@ -246,9 +228,6 @@ class Turn:
                             return
                         self.live.reactor.end()
                     prompt = self._after_wake("")  # the user said more just as she ended
-                if rounds == ROUNDS:
-                    raise Refused("no_rounds")
-                rounds += 1
                 while not self._ask(prompt):
                     prompt = self._after_wake(prompt)
                 self._heard = None
@@ -306,6 +285,8 @@ class Turn:
                                   f"{len(self.frame['views']) - 1} more displays are small at its right.) ") + prompt
                 else:
                     prompt = "(There is no picture of the screen now: " + (live.capture_error or "none came") + ".) " + prompt
+            prompt = "".join(f"The user stopped you before this: {json.dumps(act, ensure_ascii=False)}. Do not do it unless they ask for it again. "
+                             for act in self._stopped) + prompt
             self._asked, self.epoch = time.monotonic(), live.view_epoch
             self.serial = live.session.ask(prompt, picture, self.live.revision, self.goal)
             return True
@@ -373,9 +354,8 @@ class Turn:
                 elif op == "wait":
                     self._steps.append((f"wait {args[0]} s", None))
                     self._pause(args[0])
-                elif op == "confirm":
-                    if not self._confirm(args[0]):
-                        again, dropping = "The user said no to that. Leave it, and end the request unless something else is left to do. ", True
+                elif op == "hold":
+                    self._hold(event)
                 elif op == "search":
                     again, dropping = self._search(args[0]), True
                 elif op == "display":
@@ -388,6 +368,7 @@ class Turn:
                     self._open(args[0])
                 else:
                     self._input(event)
+                    self._did(event)
             except Refused as refused:
                 if self._woken or refused.code == "interrupted" and self.current():
                     continue  # the wake is in the queue
@@ -500,13 +481,13 @@ class Turn:
                 if self._woken:
                     self._short(n)
                     raise Refused("interrupted", False)
-                if command.op not in ("type", "key"):
+                if command.op not in ("type", "key", "hold"):
                     self.live.reactor.press(self.frame, *command.args[:2])
                 self._last_input, self._last_op = (self.live.high_water, time.time()), command.op
                 self.journal.dispatched(time.monotonic())
                 if not self._sent:
                     self.journal.elapsed("submit_to_first_action")
-            result = self._leases.call(self.run_id, "desktop_input", {"step": part}, timeout=INPUT_WAIT, is_current=self.current)
+            result = self._leases.call(self.run_id, "desktop_input", {"step": part, "hold": command.op == "hold"}, timeout=INPUT_WAIT, is_current=self.current)
             error = result.get("error")
             code = error and error["code"]
             self.journal.step("receipt", "failed" if code else "ok", op=command.op, sent=not code, reason=code or "",
@@ -518,13 +499,14 @@ class Turn:
                 self._last_input, self._menu = (self._last_input[0], result.get("input_at") or time.time()), result.get("menu", False)
                 self._sent += 1
                 if result.get("user_acted") and self.current():
-                    if result.get("input_at") and part is parts[-1]:
+                    if command.op == "hold":
+                        pass  # its countdown did not begin
+                    elif result.get("input_at") and part is parts[-1]:
                         self._did(command)
                     else:
                         self._steps.append((self._named(command) + ", cut short by the user's own input: look how far it got", None))
                     self.step_aside()
                     raise Refused("interrupted")
-        self._did(command)
 
     def _short(self, parts):
         """A long text stops after some of its parts."""
@@ -533,7 +515,7 @@ class Turn:
 
     def _named(self, command):
         op, a = command.op, command.args
-        name = a[2] if op in ("click", "double", "right") and len(a) > 2 else a[0] if op in ("key", "open") else ""
+        name = a[2] if op in ("click", "double", "right", "hold") and len(a) > 2 else a[0] if op in ("key", "open") else ""
         return f"{op} {json.dumps(name, ensure_ascii=False)}" if name else op
 
     def _did(self, command):
@@ -548,7 +530,7 @@ class Turn:
 
     def _open(self, name):
         try:
-            found = launch_target(name, self.owner.blacklist)
+            found = launch_target(name)
         except (OSError, ValueError, subprocess.SubprocessError):
             raise Refused("the list of apps could not be read", False) from None
         if not found:
@@ -612,28 +594,34 @@ class Turn:
             elif not self.live.reactor.draw(command, self.frame, with_speech=not self.acts):
                 self.journal.step("ignored", reason="mark", op=command.op)
 
-    def _confirm(self, text):
+    def _hold(self, command):
+        """The mouse waits on the control where her next steps begin, so that the user can stop them."""
+        self._input(command)
+        x, y, act = command.args
         with self._held():
             if self._woken:
                 raise Refused("interrupted")
-            self.review_id, self.approved = secrets.token_hex(12), False
-            self.reviewed.clear()
-            self.journal.reviewing = time.monotonic()
-            self.owner._notice(self.live, "review", token=self.review_id, label=text)
-        self.reviewed.wait()
-        self.journal.reviewed()
-        with self._held():
-            self._notice()  # the card is gone, also when something else ended it
-            if self._woken:
+            self.owner._notice(self.live, "acting", token=self.input_id, hint=message("hold", self.owner._language(), act))
+            self.live.reactor.hold(self.frame, x, y, HOLD)
+            self.owner._frames.wait_for(self._broken, HOLD)
+            # What they are saying may be a no: it counts once it is said.
+            self.owner._frames.wait_for(lambda: self._broken() or not self.live.draft_id)
+            broken = self._broken()
+            self.live.reactor.unmark(("action", "hold"))
+            self.journal.step("hold", ran_out=not broken)
+            if self.current():
+                self._notice()
+            if broken:
+                if self._woken != "connection":
+                    self._stopped.append(act)
                 raise Refused("interrupted")
-            self.journal.step("confirm", answer=self.approved)
-            return self.approved
+            self._steps.append((self._named(command), None))
 
     def _search(self, query):
         with self._held():
             self.owner._notice(self.live, "lookingUp", token=self.input_id)
         try:
-            rows = sites.results(self.owner._controller(), query, self.owner.blacklist, self.owner.egress())
+            rows = sites.results(self.owner._controller(), query, self.owner.egress())
             off = None if rows else "The search found nothing" if rows is not None else "No search service is set up"
         except Refused as refused:
             off = SEARCH_OFF.get(refused.code, refused.code)

@@ -53,7 +53,6 @@ class AttentionStore:
         self._secure = False
         self._input_at = None
         self._declared = None  # (bundle id, category) the latest beat gave its front app
-        self._hidden_front_wid = None
         self.revision = 0  # +1 at each change of what the reads below give
         self.raw_floor = float("-inf")  # clock time of the last delete; nothing from before it is stored
         self._beat_ts = float("-inf")
@@ -95,10 +94,6 @@ class AttentionStore:
 
     def secure_input(self):
         return self._secure
-
-    def window_hidden(self, window_id):
-        with self.lock:
-            return window_id is not None and self._hidden_front_wid == window_id
 
     def app_category(self, window):
         """None unless window is the latest beat's front app."""
@@ -143,7 +138,6 @@ class AttentionStore:
                 self._input_at = ts - idle
             self._secure = secure
             self._declared = front.get("bundle_id"), category
-            self._hidden_front_wid = beat["front"].get("window_id") if front.get("app") == HIDDEN["app"] else None
             self._prune()
             self._heartbeat("window", ts, front if kind is None else {**front, "app_category": kind})
             self._afk(ts, 0.0 if idle is None else idle, absent)

@@ -45,11 +45,14 @@ She uses the mouse and the keyboard as you do, and can click whatever is visible
 > [!WARNING]
 > Clicks, typing, formatting, saving, drags and shortcuts **do not ask you first**. When you have her change a field, what was in it is replaced.
 
-She shows a card first only for a step that cannot be taken back and that you did not ask for, such as send, publish, pay, delete for good or authorize. If you say “send it”, she sends it. If you only say “answer this email”, she writes the answer and then asks whether to send it. She judges this herself and can be wrong, so say “don’t send it yet” when it matters.
+Before she pays, orders or enters a password, and before she sends, publishes, deletes for good or authorizes something you did not ask for, she counts down 5 seconds: the pointer rests on the button she is about to press, a ring fills beside it, and the collaboration bar says what she is about to do. Leave it alone and she does it when the time is up. To stop her, move the mouse, press any key, say something or click Stop. She then leaves it, and does not try again unless you ask.
 
-The card says what she is about to do. She does it only if you click “Confirm”. Clicking “Cancel” stops it. The card waits until you answer or tell her to stop.
+If you say “send it”, she sends it without a countdown. She judges herself when to count down and can be wrong, so say “don’t send it yet” or “don’t pay yet” when it matters.
 
-To check every step first, say “ask me before each step”.
+> [!NOTE]
+> While the caret is in a password field, the system does not let apps see your keys. To stop her then, move the mouse.
+
+To be able to stop every step, say “count down before each step”.
 
 ## What is on the collaboration bar
 
@@ -84,7 +87,7 @@ Turn on [Keep Listening While Collaborating](app:features/liveOpenMic) and you n
 - **End everything**: click “End”, or right-click her and choose “Stop Collaborating”.
 
 > [!NOTE]
-> While the cursor is in the collaboration bar, Esc first cancels the card or recording in front of you. With nothing to cancel, it takes two presses within 2 seconds. While she is acting, the first shows “Esc again to stop” and the second stops just this step. When she is not, the first shows “Esc again to end” and the second ends the collaboration.
+> While the cursor is in the collaboration bar, Esc first cancels the recording in front of you. With nothing to cancel, it takes two presses within 2 seconds. While she is acting, the first shows “Esc again to stop” and the second stops just this step. When she is not, the first shows “Esc again to end” and the second ends the collaboration.
 
 Hiding her, switching Operators, and connecting or unplugging a display also end the collaboration.
 
@@ -115,16 +118,14 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 - She is not in the picture she sees, so nothing is hidden behind her. On Windows, your own recordings do not show her during this time either; see [Show or hide her](../her/hide.en.md).
 - While sharing, your words can go to the model with the current pointer position and up to six actions from the past minute, including clicks, context menus, shortcuts, submissions, control labels and the titles of windows you switched to.
 - Speech is transcribed on your computer. The recording stays there. The bar can send recognized words as you speak, so that she can think ahead. She acts and answers only once you have finished.
-- Apps and sites on the [Exclusion List](../privacy/filters.en.md) and recognized private windows are blacked out. Capture pauses when the system reports secure input. A browser may supply the site address without identifying a private window. Its contents can then reach the model. Close private windows before sharing.
+- Everything visible on the screen is in the picture, chats, password managers, bank sites and private windows included. Only the apps, sites and titles you added to the [Exclusion List](../privacy/filters.en.md) yourself are blacked out; its preset entries are not. Close what the model should not see before you share.
 - Changing or removing the key in use ends a running collaboration.
 
 ## Common questions
 
 **I clicked start and nothing happened**: read the message. If a permission is missing, grant it in [System Permissions](app:settings/privacy/perms). If she is hidden, show her first.
 
-**If she cannot click a button on a web page**, check whether the site is excluded or the browser marks the window as private. Wait for the page to load and try again in a regular window.
-
-**It says “Blocked by privacy settings”**: this window or site is on the Exclusion List, or the browser marked it as private.
+**Part of the picture is black**: you added that app, site or title to the Exclusion List yourself. To let her see it, remove it from the list.
 
 **Out of credit or invalid key**: check your limit and key with the account in use, OpenAI or the provider of the chat model, then click “Test Connection”.
 
@@ -140,7 +141,7 @@ Say what to change and how, for example “Make the title bold, center it, then 
 
 ### Fill in a form
 
-Say what goes in each field, for example “Name Lin Xiao, phone 555-0142, pick Saturday, don’t submit it yet”. What you say is sent to the model. Do not have her fill in passwords, card numbers or verification codes. She leaves those to you.
+Say what goes in each field, for example “Name Lin Xiao, phone 555-0142, pick Saturday, don’t submit it yet”. What you say is sent to the model. So are passwords, card numbers and verification codes. To keep them from it, fill them in yourself, or have her use the autofill of your browser or password manager.
 
 ### Move content across windows
 
@@ -155,10 +156,9 @@ Set “Collaboration Scope” to “Whole Screen”, keep both windows visible, 
 
 ### Work in a web page
 
-In a normal window of Chrome, Safari, Edge and other browsers she can click, fill in, scroll, go back and reload, as in any other app. For example, “Fill in this form, but don’t submit it yet” or “Go back a page”.
+In Chrome, Safari, Edge and other browsers she can click, fill in, scroll, go back and reload, as in any other app. For example, “Fill in this form, but don’t submit it yet” or “Go back a page”.
 
 - Just say what you want. She does not ask before she types or clicks.
-- She cannot see recognized private windows or sites on the Exclusion List, and does not type into password fields.
 - She steps aside when you move the mouse, and stops when you press Esc twice.
 
 ### Hand work to the background
@@ -173,7 +173,7 @@ She can misread small or covered text. Enlarge the table and show every row that
 
 ## Look up current information
 
-For example, “Check today’s weather in Shanghai”. She uses the same web search as in chat, answers in the collaboration bar with the source, and opens no browser. Sites on the Exclusion List are not used.
+For example, “Check today’s weather in Shanghai”. She uses the same web search as in chat, answers in the collaboration bar with the source, and opens no browser.
 
 If web access is off, or the search service is missing or has no key, she tells you where to change it: turn on web access in [Settings › AI Engine](app:settings/kernel/webAccess), then choose a search service. To see the results yourself, say “search for … in the browser”, and she opens the browser.
 
@@ -193,4 +193,4 @@ If web access is off, or the search service is missing or has no key, she tells 
 
 If you move the pointer to another display while she answers or acts, she stays with the one she was looking at.
 
-When you share the whole screen, the app blacks out recognized private windows, sites on the Exclusion List and browser windows whose address it cannot read.
+When you share the whole screen, the app blacks out only the windows and sites you added to the Exclusion List yourself.

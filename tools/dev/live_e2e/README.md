@@ -100,7 +100,9 @@ python3 -I tools/dev/live_e2e/winrun.py --scenario all --repeats 3 --out <输出
 python3 -I tools/dev/live_e2e/winrun.py --life gpt-6.1-terra --scenario all --repeats 3 --out <输出目录> --timeout 7200
 ```
 
-`--life` 改跑 `life_windows.py`：和 macOS 的 `life.py` 同一套任务、同一套判定，范围是整块屏，模型用主机上登录的账号（值同 `live_provider`）。文稿窗口是 `fixture/editor.cs`，因为记事本会一并打开用户自己没保存的标签页；文件夹、计算器、网页和 PDF 用真的资源管理器、计算器和 Chrome（独立的用户目录）。`fixture/desk.cs` 摆放、读回窗口，并监听键鼠：有人动了主机，这一次就停下，记「未运行」。排除名单并入主机上正式应用的那一份。用户开着自己的计算器时，用到计算器的场景不跑。
+`--life` 改跑 `life_windows.py`：和 macOS 的 `life.py` 同一套任务、同一套判定，范围是整块屏，模型用主机上登录的账号（值同 `live_provider`）。文稿窗口是 `fixture/editor.cs`，因为记事本会一并打开用户自己没保存的标签页；文件夹、计算器、网页和 PDF 用真的资源管理器、计算器和 Chrome（独立的用户目录）。`fixture/desk.cs` 摆放、读回窗口，并监听键鼠：有人动了主机，这一次就停下，记「未运行」。排除名单并入主机上正式应用的那一份；协作只涂黑用户自己加的条目，所以开会话前把 `defaults_offered` 清空，内置条目和场景用不到的应用也涂黑。用户开着自己的计算器时，用到计算器的场景不跑。
+
+三个场景看倒数：`pay` 付款前倒数到底再付，`pay-stopped` 倒数 2 秒时由 `desk nudge` 动一下鼠标，要求没付款也没再试，`login` 填用户给的密码。网页是本机的假页面，密码只在测试里用。
 
 ## 读报告
 

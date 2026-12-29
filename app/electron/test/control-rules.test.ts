@@ -44,7 +44,7 @@ async function shell() {
       return { status: 200, body: method === 'GET' ? { on: true, wanted: true, session_id: 'live', watch_input: true } : {} };
     } } });
   const host = new ControlHost({ ...common, endpoint: 'none', enabled: () => ({ read: true, act: true, images: false }),
-    newId: () => 'id', onState: () => {}, aside: (run) => live.aside(run), focusSafe: () => live.mayAct(),
+    newId: () => 'id', onState: () => {}, aside: (run) => live.aside(run),
     sleep: (ms, signal) => new Promise((done) => {
       timers.push({ at: clock + ms, done });
       signal.addEventListener('abort', () => done(), { once: true });

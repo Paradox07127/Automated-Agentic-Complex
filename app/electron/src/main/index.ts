@@ -1111,7 +1111,7 @@ const captures = traits().rendererExcludesCapture ? new CaptureExclusion(hostLin
 const avatarExcluded = () => captures?.excluded ?? false;
 const frames: FrameHub | null = sharedBlacklist && new FrameHub({
   reader: helperDisplays ?? media, displays: helperDisplays ? () => helperDisplays.displays() : displays, screens: displays, cursorScreen, helper,
-  blacklist: () => sharedBlacklist.rules(),
+  blacklist: () => sharedBlacklist.userEntries(),
   drawing: () => overlays.annotation?.drawingWindow ?? null,
   panelBounds: () => collaboration.bounds(), panelWindow: () => collaboration.windowId(),
   avatar: () => {
@@ -1148,7 +1148,7 @@ const live = sharedBlacklist && attention ? new LiveStream({
   panelFocused: () => collaboration.holdingFocus(),
   feed: (onEvent, onReload) => store.subscribe(onEvent, onReload),
   enabled: () => pluginsNow().screen_live,
-  blacklist: () => sharedBlacklist.rules(),
+  blacklist: () => sharedBlacklist.userEntries(),
   ownPids,
   paused: () => hostLink.hidden,
   now: Date.now,
@@ -1169,7 +1169,6 @@ const control = sharedBlacklist ? shellControl({
     collaboration.pressing(phase === 'sending');
     live?.controlInput(phase);
   },
-  focusSafe: () => live?.mayAct() ?? Promise.resolve(true),
   log: companionLog,
   onState: () => desktop?.pushState(),
 }) : null;

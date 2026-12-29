@@ -67,7 +67,6 @@ function harness(o: { panel?: LiveStreamPorts['panel']; enabled?: boolean; state
       const answer = h.answers[op];
       if (answer) return answer(params, signal);
       if (op === 'input.watch' || op === 'input.actions') return { ok: true, result: { watching: params.enabled === true } };
-      if (op === 'attention.sample') return { ok: true, result: { focus_clear: true, locked: false, secure_input: false } };
       return { ok: true, result: {} };
     } },
     agentd: { json: async (method, path, body) => {
@@ -166,7 +165,7 @@ test('only the window actually shared can contribute labels and pointer position
   stream.sampled(sample(641));
   await h.push(frame(641));
   assert.deepEqual(input('text'), { events: [{ kind: 'window', label: 'notes.txt', ago: 0 }] });
-  stream.sampled(sample(641, { secureInput: true }));
+  stream.sampled(sample(641, { locked: true }));
   click();
   assert.deepEqual(input('text'), {});
   stream.sampled(sample(641));
@@ -175,7 +174,7 @@ test('only the window actually shared can contribute labels and pointer position
   stream.agentd(false);
 });
 
-test('private, excluded and companion inputs do not become user activity', async () => {
+test('excluded and companion inputs do not become user activity', async () => {
   const { stream, h, input } = await streaming();
   await h.push(frame(640));
   const click = (title: string | null = 'notes.txt') => stream.event('input.action', { kind: 'click', pid: 702, target: { window_title: title, label: 'private' } });
@@ -186,8 +185,6 @@ test('private, excluded and companion inputs do not become user activity', async
   stream.sampled(sample(640, { front: { ...front, bundleId: 'com.secret' } }));
   click();
   assert.deepEqual(input('text'), {}, 'nothing goes out while an excluded app is in front');
-  stream.sampled(sample(640, { front: { ...front, bundleId: 'com.apple.Safari' }, frontIncognito: true }));
-  click();
   stream.sampled(sample(640));
   stream.controlInput('sending');
   click();
@@ -208,7 +205,7 @@ test('private, excluded and companion inputs do not become user activity', async
   stream.agentd(false);
 });
 
-test('the checked picture can identify a public browser page even when background observation has no title or tab', async () => {
+test('the checked picture can identify a browser page, a private one too, even when background observation has no title or tab', async () => {
   const { stream, h, input } = await streaming({ rules: parseBlacklist({ titles: ['Private'], domains: ['bank.example'] }) });
   const front = { app: 'Safari', bundleId: 'com.apple.Safari', pid: 702, windowId: 640, title: null, urlHost: null };
   stream.sampled(sample(640, { front, frontIncognito: null }));
@@ -222,7 +219,7 @@ test('the checked picture can identify a public browser page even when backgroun
   stream.sampled(sample(640, { front: { ...front, title: 'Private' } }));
   click();
   stream.sampled(sample(640, { front, frontIncognito: null }));
-  assert.deepEqual(input('text'), { events: [{ kind: 'click', label: 'Open', ago: 0 }], pointer: h.pointer });
+  assert.deepEqual(input('text'), { events: [{ kind: 'click', label: 'Open', ago: 0 }, { kind: 'click', label: 'Open', ago: 0 }], pointer: h.pointer });
   stream.agentd(false);
 });
 
@@ -371,21 +368,15 @@ test('reconnecting during a review never replays approval or revives withdrawn t
   stream.agentd(false);
 });
 
-test('a protected first view rejects this request at once and the share waits for the next one', async () => {
+test('an excluded first view rejects this request at once and the share waits for the next one', async () => {
   const idle = { ...ON, capture_id: undefined, phase: 'waiting' };
   const { h, stream } = await streaming({ state: idle });
-  stream.sampled(sample(640, { secureInput: true }));
-  h.live({ ...ON, phase: 'readingView' });
-  stream.sampled(sample(640, { secureInput: true }));
-  assert.deepEqual(h.invalidated, [{ session_id: 'session', capture_id: 'view', seq: 1, error: 'blocked' }]);
-  assert.equal(h.shares.length, 0);
-  stream.sampled(sample(641));
   h.live({ ...ON, phase: 'readingView', receiving: false });
   h.shares[0].failed('blocked:blacklisted');
-  assert.deepEqual(h.invalidated.slice(1), [{ session_id: 'session', capture_id: 'view', seq: 2, error: 'blocked' }]);
+  assert.deepEqual(h.invalidated, [{ session_id: 'session', capture_id: 'view', seq: 1, error: 'blocked' }]);
   h.live({ ...ON, phase: 'waiting' });
   h.shares[0].failed('blocked:blacklisted');
-  assert.deepEqual(h.invalidated.slice(2), [{ session_id: 'session', capture_id: 'view', seq: 3 }], 'idle, nobody waits for it');
+  assert.deepEqual(h.invalidated.slice(1), [{ session_id: 'session', capture_id: 'view', seq: 2 }], 'idle, nobody waits for it');
   assert.equal(h.shares[0].stopped, false);
   stream.agentd(false);
 });
@@ -483,20 +474,6 @@ test('a changed view, a locked screen and a new session invalidate old work even
   stream.agentd(false);
 });
 
-const barFocus = (pid = OWN, app = pid): FakeAnswer => ({ ok: true, result: { focus: { pid, role: 'AXTextArea' }, app_pid: app } });
-
-/** Whether she may act while the panel is focused (`panel`) and the helper answers `answers`, and whether the view was
- *  invalidated. */
-async function actingWith(panel: boolean, answers: Record<string, (params: Record<string, unknown>) => FakeAnswer>) {
-  const { h, stream } = await streaming({ state: { ...ON, watch_input: true } });
-  const invalidated = h.invalidated.length;
-  h.panel = panel;
-  Object.assign(h.answers, answers);
-  const seen = { may: await stream.mayAct(), invalidated: h.invalidated.length > invalidated };
-  stream.agentd(false);
-  return seen;
-}
-
 test('a fatal desktop track closes the panel and watcher without reviving on a late feed event', async () => {
   const panels: (string | null)[] = [];
   const state = { ...ON, receiving: true, scope: 'display', watch_input: true };
@@ -553,22 +530,6 @@ test('an end of agentd keeps the bar on standby while the plug-in is on, and the
   assert.equal(h.shares.at(-1)?.stopped, true);
   assert.equal(stream.status().on, false);
   stream.agentd(false);
-});
-
-test('she may not act, and the view is dropped, under secure input, an unverified bar focus or an unclear focus', async () => {
-  const signals = (o: Record<string, unknown>) => (): FakeAnswer => ({ ok: true, result: { focus_clear: true, locked: false, secure_input: false, ...o } });
-  const cases: [boolean, Record<string, () => FakeAnswer>][] = [
-    [true, { 'ax.focused': () => barFocus(), 'attention.sample': signals({ secure_input: true }) }],
-    // The app and its focused element are two reads: both must be this app.
-    [true, { 'ax.focused': () => barFocus(702, OWN) }],
-    [true, { 'ax.focused': () => barFocus(OWN, 702) }],
-    [true, { 'ax.focused': () => ({ ok: true, result: { focus: null, app_pid: OWN } }) }],
-    [false, { 'ax.focused': () => barFocus(), 'attention.sample': signals({ focus_clear: false }) }],
-  ];
-  for (const [panel, answers] of cases) {
-    assert.deepEqual(await actingWith(panel, answers), { may: false, invalidated: true }, JSON.stringify(answers));
-  }
-  assert.deepEqual(await actingWith(false, {}), { may: true, invalidated: false });
 });
 
 test('losing the helper retires a grant even if the supervisor restarts immediately', async () => {

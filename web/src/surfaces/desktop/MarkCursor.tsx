@@ -22,7 +22,7 @@ export function MarkCursor({ list, calm }: { list: PageAnnotation[]; calm: boole
   const press = useRef(-Infinity);
   const live = list.filter((a) => !a.fading);
   const drag = live.findLast((a) => a.act && a.kind === 'arrow');
-  const pointer = drag ?? live.findLast((a) => a.kind === 'pointer');
+  const pointer = live.findLast((a) => a.kind === 'hold') ?? drag ?? live.findLast((a) => a.kind === 'pointer');
   const ring = live.findLast((a) => a.act && a.kind === 'ring');
   const to = pointer && middle(pointer.rect), from = pointer?.from;
   const [ripples, setRipples] = useState<{ id: string; p: Point }[]>([]);

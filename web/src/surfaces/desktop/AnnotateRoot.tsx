@@ -11,6 +11,7 @@ import { useOwnSize } from './hooks/useOwnSize';
 import { useRegions } from './hooks/useRegions';
 import { type BrushLine, clocks, ease, inkReach, inkRendererNow, lineLength, normals, type Point, smooth, useInkRenderer } from './inkBrush';
 import type { PageAnnotation } from '../../../../protocol/ui-bridge/annotations.mts';
+import { HoldRing } from './HoldRing';
 import { MarkCursor } from './MarkCursor';
 import { reasonText } from './reason';
 import styles from './AnnotateRoot.module.css';
@@ -620,7 +621,7 @@ export function AnnotateRoot() {
     return getBridge().annotate.onState((s) => {
       const box = s.annotations.find((a) => a.act && a.kind === 'box');
       if (box && box.id !== step.id) step = { id: box.id, at: performance.now(), fast: performance.now() - step.at < FAST_STEP };
-      const annotations = s.annotations.map((a) => (a.act ? { ...a, drawMs: step.fast ? 0 : Math.min(a.drawMs, STEP_MS) } : a));
+      const annotations = s.annotations.map((a) => (a.act && a.kind !== 'hold' ? { ...a, drawMs: step.fast ? 0 : Math.min(a.drawMs, STEP_MS) } : a));
       // Between two steps the list is empty and names no style: the cursor stays for the next one.
       setState((was) => ({ annotations, style: s.style ?? (annotations.length ? undefined : was.style) }));
     });
@@ -640,7 +641,7 @@ export function AnnotateRoot() {
   const brush = useInkRenderer();
   const { style } = state, ink = style?.stroke === 'ink' ? style.color : undefined, cursor = style?.stroke === 'cursor';
   const list = useMemo(() => (ink !== undefined ? inkSteps(state.annotations)
-    : cursor ? state.annotations.filter((a) => !a.act && a.kind !== 'pointer') : state.annotations), [state.annotations, ink, cursor]);
+    : cursor ? state.annotations.filter((a) => !a.act && a.kind !== 'pointer') : state.annotations.filter((a) => a.kind !== 'hold')), [state.annotations, ink, cursor]);
   // Her own click brings the pointer onto a mark: a close button there would take that click from the app.
   const over = state.annotations.some((a) => a.act) ? null : pointer;
   // The one drawn last is on top.
@@ -670,6 +671,7 @@ export function AnnotateRoot() {
   return (
     <div ref={ref} className={styles.root} data-theme="dark">
       {marks}
+      {state.annotations.map((a) => a.kind === 'hold' && !a.fading && <HoldRing key={a.id} a={a} calm={calm} />)}
       {cursor && <MarkCursor list={state.annotations} calm={calm} />}
       {list.map((a) => a.text !== undefined && (a.space && a.typography?.layout === 'inline'
         ? <ColumnText key={a.id} a={a} pointer={over} />

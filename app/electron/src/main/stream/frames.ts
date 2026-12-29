@@ -5,7 +5,6 @@ import { readGate } from '../../common/capture-rules.ts';
 import type { ControlTarget } from '../../common/computer-control.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
 import { decodeWindows } from '../../common/screen-context.ts';
-import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 
 export interface DesktopFrame {
   picture: Picture;
@@ -78,28 +77,12 @@ interface Ports {
   panelFocused(): boolean;
 }
 
-/** The focus probe's answer when the helper answers and there is no lock or secure input; null otherwise. */
-async function guardSample(helper: Ports['helper']): Promise<Record<string, unknown> | null> {
+/** Whether the keyboard has a place that is known to be no password field, with no lock or secure input. A focus that could not
+ *  be read, as in a browser whose accessibility tree is not built, counts. */
+export async function focusClear(helper: Ports['helper']): Promise<boolean> {
   const check = await sampleKnown(() => helper.request('attention.sample', { signals_only: true, include_media: false, guard_focus: true }))
     .catch(() => null);
-  return check?.ok && check.result.locked === false && check.result.secure_input === false ? check.result : null;
-}
-
-/** Whether no password field is known to have the focus. A focus that could not be read, as in a browser whose
- *  accessibility tree is not built, stops no picture. */
-export async function focusClear(helper: Ports['helper']): Promise<boolean> {
-  const sample = await guardSample(helper);
-  return sample !== null && sample.focus_clear !== false;
-}
-
-/** While the panel holds the focus: no lock or secure input, and the focused element is in one of `own`. Never reads a field. */
-export async function barFocusSafe(helper: Ports['helper'], own: readonly number[]): Promise<boolean> {
-  const [check, focused] = await Promise.all([guardSample(helper), helper.request('ax.focused', {}).catch(() => null)]);
-  if (check === null || !focused?.ok) return false;
-  const focus = asObject(focused.result.focus);
-  // The app (macOS only) and its focused element are two reads: the focus can move between them.
-  const pids = [focused.result.app_pid, focus?.pid].filter(pid => pid !== undefined);
-  return focus !== null && pids.length > 0 && pids.every(pid => typeof pid === 'number' && own.includes(pid));
+  return !!check?.ok && check.result.locked === false && check.result.secure_input === false && check.result.focus_clear !== false;
 }
 
 /** The side of the square left masked at each corner of a visible window in front of a refused one, in points. */
@@ -119,7 +102,7 @@ function minus(r: Rect, cut: Rect): Rect[] {
 interface Snapshot {
   /** Why the front window does not show; '' when it does, is ours, or is not the app looked for. */
   refusal: string;
-  /** Taken while the panel held the focus, under `barFocusSafe` in place of `focusClear`. */
+  /** Taken while the panel held the focus. */
   panel: boolean;
   /** The last sample has the panel in front, also for a moment after its focus ended: the window behind it is not known. */
   behindPanel: boolean;
@@ -142,10 +125,14 @@ interface Snapshot {
 }
 type Listed = (ReturnType<typeof decodeWindows>[number] & { opaque: boolean; app: boolean })[];
 
-/** `windows.list`'s windows, each `opaque` only when the helper gives its alpha as 1, and `app` unless it is the system's or floats. */
+/** `windows.list`'s windows, `app` unless it is the system's or floats, and `opaque` only for an app's with an alpha of 1: a
+ *  see-through sheet that floats, as the character's, has that alpha too. */
 function listWindows(result: Parameters<typeof decodeWindows>[0]): Listed {
   const raw = new Map(result.windows.map(w => [w.window_id, w]));
-  return decodeWindows(result).map(w => ({ ...w, opaque: raw.get(w.windowId)?.alpha === 1, app: raw.get(w.windowId)?.layer === 0 }));
+  return decodeWindows(result).map(w => {
+    const { alpha, layer } = raw.get(w.windowId) ?? {}, app = layer === 0;
+    return { ...w, opaque: app && alpha === 1, app };
+  });
 }
 
 /** The listed windows but the canvas `drawing` and her surface, and her surface when the renderer confirms this exact window. */
@@ -199,7 +186,6 @@ function area(a: Rect, b: Rect) {
 class Pages {
   private readonly helper: HelperPort;
   private readonly known = new Map<number, { title: string; tab: Tab }>();
-  private readonly asked = new Map<number, Promise<Tab>>();
 
   constructor(helper: HelperPort) { this.helper = helper; }
 
@@ -210,15 +196,8 @@ class Pages {
 
   async read(w: Listed[number], app: WindowApp): Promise<Tab> {
     const tab = await windowTab(this.helper, app, w.windowId);
-    if (w.title && (tab.host !== null || tab.incognito)) this.known.set(w.windowId, { title: w.title, tab });
-    else this.known.delete(w.windowId);
+    if (w.title) this.known.set(w.windowId, { title: w.title, tab });
     return tab;
-  }
-
-  /** Reads a window no picture waits for, once at a time. */
-  behind(w: Listed[number], app: WindowApp): void {
-    if (this.asked.has(w.windowId)) return;
-    this.asked.set(w.windowId, this.read(w, app).finally(() => this.asked.delete(w.windowId)));
   }
 
   forget(windowId: number): void { this.known.delete(windowId); }
@@ -240,14 +219,14 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
   // Hidden before the titled window list is read; checked again after it.
   if (p.hidden()) throw new Error('paused');
   const canvas = p.drawing(), barFocused = p.panelFocused();
-  const [list, signals] = await Promise.all([
+  const [list, lock] = await Promise.all([
     p.helper.request('windows.list', { include_titles: true }),
-    barFocused ? barFocusSafe(p.helper, p.ownPids()) : focusClear(p.helper),
+    p.helper.request('attention.sample', { signals_only: true, include_media: false }),
   ]);
   const sample = p.front();
-  // The panel took or gave back the focus during the reads: neither check answers for now; the caller reads again.
+  // The panel took or gave back the focus during the reads: which window is in front is not known for now; the caller reads again.
   if (barFocused !== p.panelFocused()) throw Object.assign(new Error('paused'), { refocused: true });
-  if (!sample || p.hidden() || sample.locked || sample.asleep || sample.secureInput || !signals || !list.ok) throw new Error('paused');
+  if (!sample || p.hidden() || sample.locked || sample.asleep || lock.ok && lock.result.locked || !list.ok) throw new Error('paused');
   const listed = listWindows(list.result);
   if (!listed.length || listed.length !== list.result.windows.length) throw new Error('paused');
   const drawing = p.drawing(), own = p.ownPids();
@@ -270,36 +249,31 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
   /** Whether a browser window behind can show at all. */
   const inView = (w: Listed[number], i: number) => only ? i < at && w.pid === front!.pid && overlaps(w.bounds, windows[at].bounds)
     : !windows.slice(0, i).some(v => v.opaque && contains(v.bounds, w.bounds));
-  const unread: Tab = { host: null, incognito: null };
-  const read = await Promise.all(windows.map((w, i) => {
-    const app = apps[i];
-    if (owners[i] !== i) return unread;
-    if (!browsers[i]) return windowTab(p.helper, app, w.windowId);
-    if (taken) return taken.has(w.windowId) ? pages.read(w, app) : unread;
-    if (!waited[i] && !windows.some((v, j) => owners[j] === i && inView(v, j))) return unread;
-    const kept = pages.get(w);
-    if (kept) return kept;
-    if (waited[i]) return pages.read(w, app);
-    pages.behind(w, app);
-    return unread;
+  const rules = p.blacklist(), unasked: Tab = { host: null, incognito: null };
+  // Only the user's excluded sites need a page. Null: a window that does not show, which stays hidden unread.
+  const read = await Promise.all(windows.map((w, i): Tab | null | Promise<Tab> => {
+    if (owners[i] !== i || !browsers[i] || !rules.domains.length) return unasked;
+    if (taken) return taken.has(w.windowId) ? pages.read(w, apps[i]) : null;
+    if (!waited[i] && !windows.some((v, j) => owners[j] === i && inView(v, j))) return null;
+    return pages.get(w) ?? pages.read(w, apps[i]);
   }));
   const tabs = owners.map(i => read[i]);
-  const rules = p.blacklist(), blocked: Rect[] = [], visible: Rect[] = [], refused: number[] = [], shows = new Set<number>();
+  const blocked: Rect[] = [], visible: Rect[] = [], refused: number[] = [], shows = new Set<number>();
   // `page` never leaves the shell. A changed tab must retire the old view even in the same browser window.
   let sharedFront: DesktopFrame['front'] = null;
   let target: DesktopFrame['target'] = null, page: string | null = null, refusal = '';
   for (const [i, w] of windows.entries()) {
     const focused = i === at, tab = tabs[i], settled = !browsers[i] || waited[i];
-    const denied = readGate({ window: { windowId: w.windowId, pid: w.pid, app: w.appName, title: windows[owners[i]].title,
+    const denied = tab === null ? 'browser_unknown' : readGate({ window: { windowId: w.windowId, pid: w.pid, app: w.appName, title: windows[owners[i]].title,
       bundleId: w.appId, exe: w.exe, urlHost: tab.host }, secureInput: false, incognito: tab.incognito },
     { purpose: 'live', rules, ownPids: own, screenOff: false, paused: false });
-    if (denied || (!w.appId && !w.appName)) {
+    if (denied || tab === null) {
       refused.push(i);
       if (own.includes(w.pid)) continue;
       if (settled) blocked.push(w.bounds);
       // The page may change under the same title.
       if (waited[i]) pages.forget(w.windowId);
-      if (focused) refusal = denied ?? 'no_app';
+      if (focused) refusal = denied!;
     } else {
       if (focused) sharedFront = { ...tab, pid: w.pid, windowId: w.windowId, bounds: w.bounds, title: w.title };
       visible.push(w.bounds);

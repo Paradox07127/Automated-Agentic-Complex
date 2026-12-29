@@ -431,14 +431,15 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(flags.map { CGEventFlags(rawValue: $0).intersection([.maskCommand, .maskShift]) }, [], "\(key.events)")
     }
 
-    func testSecureInputHoldsBackDirectKeysAndTextNotTheMouse() {
+    /// A paste would leave a password on the clipboard for whatever reads it: a ⌘V is no part of it, however long it is.
+    func testAPasswordFieldTakesDirectKeysAndTextAsKeysNeverAsAPaste() {
         secureInput({ true }) {
-            for step in [["kind": "key", "key": "a"], ["kind": "text", "text": "买牛奶"], ["kind": "text", "text": "1"]] {
+            for (step, keys) in [(["kind": "key", "key": "a"], 2), (["kind": "text", "text": "买牛奶"], 6), (["kind": "text", "text": String(repeating: "a", count: 30)], 60)] {
                 let went = direct(step)
-                XCTAssertEqual(went.code, "secure_input")
-                XCTAssertEqual(went.events.count, 0)
+                XCTAssertNil(went.code)
+                XCTAssertEqual(went.events.count, keys)
+                XCTAssertFalse(went.events.contains { $0.key == 55 }, "\(went.events)")
             }
-            XCTAssertNil(direct(["kind": "click", "x": -9000, "y": -9000]).code)
         }
     }
 

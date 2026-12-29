@@ -16,7 +16,6 @@ class Journal:
         self.first_input = self.first_answer = self.last_input = None
         self.dropped = 0
         self.playback = False
-        self.reviewing = None
         if timings is not None:
             timings.begin(turn)
 
@@ -35,15 +34,6 @@ class Journal:
     def elapsed(self, name, since=None):
         if self.timings is not None:
             self.timings.elapsed(name, self.started if since is None else since, turn=self.turn)
-
-    def add(self, name, since):
-        if self.timings is not None:
-            self.timings.add(name, since, turn=self.turn)
-
-    def reviewed(self):
-        if self.reviewing is not None:
-            self.add("review_wait", self.reviewing)
-            self.reviewing = None
 
     def heard(self, started):
         if self.playback:
@@ -64,7 +54,6 @@ class Journal:
         if self.timings is not None:
             if self.ended:
                 attrs.setdefault("dispatched", 0)
-                self.reviewed()
                 attrs.update(self.timings.summary(self.turn))
         if self.trace is None:
             return

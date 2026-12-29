@@ -332,7 +332,7 @@
     "restoreFailed": "Couldn’t restore the default exclusions",
     "onlyListed": "Allow List Only",
     "title": "Excluded Apps and Sites",
-    "descIncognito": "Skips listed apps, sites and recognized private windows. Live Follow reads the view you choose. Removing an entry shows its past records again unless you deleted them.",
+    "descIncognito": "Skips listed apps, sites and recognized private windows. Live Desktop Collaboration blacks out only entries you added. Live Follow reads the view you choose. Removing an entry shows its past records again unless you deleted them.",
     "type": "Exclude Type",
     "value": "What to Exclude",
     "purge": "Also delete what’s kept",
@@ -768,7 +768,7 @@
       "tip": "At the set daily or weekly time, your chats, agent sessions and the activity summaries of Screen Awareness are summed up into a report. Each report uses the model, a few more times when it retries after a failure. Without Screen Awareness on, the report covers only chats and agent sessions, and computer and app time stay blank; while memory recording is paused, chats from that time don’t go into the report."
     },
     "computer_use": {
-      "desc": "Ask the Operator to click and type in Chat or Live Desktop Collaboration. Excluded windows and recognized private windows are skipped.",
+      "desc": "Ask the Operator to click and type in Chat or Live Desktop Collaboration. In a collaboration, steps such as paying or entering a password count down 5 seconds first; move the mouse to stop them.",
       "tip": "Computer Control needs Accessibility and Screen Recording. With “Attach Screenshots” on, a screenshot of the window is sent to the model that controls the computer; with it off, only text and buttons are used, so a window without readable controls can’t be operated. Live Desktop Collaboration uses a model of its own and checks controls and selections locally. Turning it off stops actions at once.",
       "tipWindows": "With “Attach Screenshots” on, a screenshot of the window is sent to the model that controls the computer; with it off, only text and buttons are used, so a window without readable controls can’t be operated. Live Desktop Collaboration uses a model of its own and checks controls and selections locally. Turning it off stops actions at once."
     },
@@ -794,7 +794,7 @@
     },
     "screen_live": {
       "desc": "Start sharing from Features › Collaborate on the Quick Wheel, then ask the Operator by voice or text to explain, guide or act live.",
-      "tip": "Shared views and text go to the model in use: your signed-in Claude or ChatGPT account, counted toward its plan; without one, an OpenAI key, billed by usage; without either, the chat model. Speech is transcribed locally. Text usually sends when you finish, and what is recognized so far may go while you speak. To review it first, click the text box before you speak. Images are unmasked and may include undetected private windows. Actions also need Computer Control."
+      "tip": "Shared views and text go to the model in use: your signed-in Claude or ChatGPT account, counted toward its plan; without one, an OpenAI key, billed by usage; without either, the chat model. Speech is transcribed locally. Text usually sends when you finish, and what is recognized so far may go while you speak. To review it first, click the text box before you speak. Images are unmasked: everything visible is sent, chats, password managers and private windows included. Only what you added to the exclusion list yourself is blacked out. Actions also need Computer Control."
     },
     "motion_capture": {
       "desc": "Import a video in Operator › Mocap to apply its body, hand, and face motion; Features › Mocap on the Quick Wheel opens it.",
@@ -1161,7 +1161,7 @@
         },
         "b": {
           "k": "Never touches",
-          "v": "Apps and sites on the exclusion list, and private windows"
+          "v": "In background tasks: apps and sites on the exclusion list, and private windows"
         }
       },
       "external_access": {

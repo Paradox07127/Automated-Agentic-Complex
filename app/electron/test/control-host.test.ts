@@ -46,7 +46,7 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
   const replies = new Map<number, (reply: Reply) => void>();
   let observed = 0, ids = 0;
   /** The host's waits in ms; each moves the fake clock on and then calls `onSleep`. */
-  const sleeps: number[] = [], inputs: string[] = [];
+  const sleeps: number[] = [], inputs: string[] = [], asides: string[] = [];
   const hooks: { onSleep: (ms: number) => void } = { onSleep: () => {} };
   const helper: Record<string, Answer> = {
     'apps.running': ok({ apps: APPS }),
@@ -94,7 +94,7 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
         return typeof a === 'function' ? a(params, signal) : a;
       },
     },
-    endpoint, input: phase => inputs.push(phase),
+    endpoint, input: phase => inputs.push(phase), aside: run => asides.push(run),
     enabled: () => state.plugins,
     blacklist: () => state.blacklist,
     ownPids: () => [OWN],
@@ -133,7 +133,7 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
     return r.result.snapshot_id as string;
   };
   const sent = (op: string) => requests.filter(([o]) => o === op);
-  return { host, ask, inputs, advance, observe, sent, requests, state, endpoint, helper, sleeps, hooks,
+  return { host, ask, inputs, asides, advance, observe, sent, requests, state, endpoint, helper, sleeps, hooks,
     get clock() { return clock; } };
 }
 
@@ -787,6 +787,23 @@ test('Escape alone and a nudge begin no aside, and a Stop ends the wait for the 
   } finally { await h.host.stop(); }
 });
 
+test('while she counts down to an act the slightest move and a single Escape are the user\'s, and with her next step no more', async () => {
+  for (const data of [{ kind: 'key', key: 'escape' }, { kind: 'move', motion: 'nudge' }]) {
+    const h = await setup({ helper: { 'control.input': INPUT } });
+    try {
+      await h.ask('desktop_watch');
+      await h.ask('desktop_input', { step: { kind: 'move', x: 100, y: 100 }, hold: true });
+      await h.ask('desktop_input', { step: CLICK });
+      h.host.event('input.activity', data);
+      assert.deepEqual(h.asides, []);
+      await h.ask('desktop_input', { step: { kind: 'move', x: 100, y: 100 }, hold: true });
+      h.host.event('input.activity', data);
+      assert.equal(h.asides.length, 1);
+      assert.equal((await h.ask('desktop_input', { step: CLICK })).error?.code, 'user_paused');
+    } finally { await h.host.stop(); }
+  }
+});
+
 test('a window of the app whose title cannot be read does not make her ask which one, nor marks the named one as a double', async () => {
   const { h, all } = await sameWindows(), chat = { session_id: 'character:c1' };
   (all.windows[1] as { title: string | null }).title = null;
@@ -871,41 +888,25 @@ test('desktop_input sends its step at once: no app, window or control is read be
   } finally { await h.host.stop(); }
 });
 
-test('keys go by the window in front, not by one that floats over it, and never into a password field', async () => {
-  const floats = { ...WINDOWS[0], pid: 1, window_id: 11, app_id: 'com.example.floats', title: 'floats' }, front = { ...WINDOWS[1], pid: 2, window_id: 22, app_id: 'com.example.secret', title: 'secret' };
-  for (const [code, sample, rules] of [
-    ['blacklisted', { front: { pid: 2, window: front } }, { bundle_ids: ['com.example.secret'] }],
-    [undefined, { front: { pid: 1, window: floats } }, { bundle_ids: ['com.example.secret'] }],
-    ['secure_input', { front: null, focus_clear: false }, {}],
-    [undefined, { front: null, focus_clear: null }, {}],
-  ] as const) {
-    const h = await setup({ helper: { 'control.input': INPUT, 'windows.list': ok({ windows: [floats, front] }),
-      'attention.sample': ok({ ts: 0, locked: false, secure_input: false, ...sample }) } });
-    try {
-      h.state.blacklist = parseBlacklist(rules);
-      const r = await h.ask('desktop_input', { step: { kind: 'text', text: 'hi' } });
-      assert.equal(r.error?.code, code, JSON.stringify(sample));
-    } finally { await h.host.stop(); }
+test('desktop_input goes out whatever the window is and whatever has the keyboard, and tells of an open menu', async () => {
+  const page = { ...WINDOWS[0], pid: 1, window_id: 11, app_id: 'com.google.Chrome', title: 'Private' }, menu = { ...page, window_id: 12, title: '', layer: 101 };
+  const excluded = { ...WINDOWS[0], app_id: 'com.tencent.xinWeChat' };
+  for (const step of [CLICK, { kind: 'key', key: 'return' }, { kind: 'text', text: 'hi' }]) {
+    for (const [windows, open] of [[[page], false], [[menu, page], true], [[excluded], false]] as const) {
+      const h = await setup({ blacklist: parseBlacklist({ bundle_ids: ['com.tencent.xinWeChat'] }), helper: { 'control.input': INPUT, 'windows.list': ok({ windows }),
+        'browser.front_tab': ok({ url_host: null, incognito: true, window_id: 11 }),
+        'attention.sample': ok({ ts: 0, front: null, locked: false, secure_input: true, focus_clear: false }) } });
+      try {
+        await h.ask('desktop_watch');
+        assert.equal((await h.ask('desktop_input', { step })).result?.menu, open, JSON.stringify([step, windows]));
+      } finally { await h.host.stop(); }
+    }
   }
 });
 
-test('a browser\'s drop-down list is clicked as the page it belongs to', async () => {
-  const page = { ...WINDOWS[0], pid: 1, window_id: 11, app_id: 'com.google.Chrome', title: 'Form' }, list = { ...page, window_id: 12, title: '', layer: 101 };
-  for (const [host, code] of [['example.com', undefined], ['blocked.example', 'blacklisted']] as const) {
-    const h = await setup({ helper: { 'control.input': INPUT, 'windows.list': ok({ windows: [list, page] }),
-      'browser.front_tab': (p) => ok({ url_host: p.window_id === 11 ? host : null, incognito: p.window_id === 11 ? false : null, window_id: p.window_id }) } });
-    try {
-      h.state.blacklist = parseBlacklist({ domains: ['blocked.example'] });
-      const r = await h.ask('desktop_input', { step: { kind: 'click', x: page.bounds.x + 5, y: page.bounds.y + 5 } });
-      assert.equal(r.error?.code, code);
-      if (!code) assert.equal((r.result as { menu: boolean }).menu, true);
-    } finally { await h.host.stop(); }
-  }
-});
-
-test('desktop_input is refused before anything goes out: control off, stopped, no input watch, the user at work, their bar, a hidden window', async () => {
+test('desktop_input is refused before anything goes out: control off, stopped, no input watch, the user at work, their bar, a locked screen', async () => {
   type H = Awaited<ReturnType<typeof setup>>;
-  const key = { kind: 'key', key: 'return' }, drag = { kind: 'drag', points: [[2000, 2000], [100, 100]] };
+  const key = { kind: 'key', key: 'return' };
   for (const [code, step, prepare] of [
     ['disabled', CLICK, (h: H) => { h.state.plugins = { read: true, act: false, images: true }; }],
     ['stopped', CLICK, (h: H) => { void h.host.stopControl(); }],
@@ -915,14 +916,9 @@ test('desktop_input is refused before anything goes out: control off, stopped, n
     ['user_paused', CLICK, (h: H) => { const list = h.helper['windows.list'] as FakeAnswer;
       h.helper['windows.list'] = () => { h.host.event('input.activity', { kind: 'key' }); return list; }; }],
     ['user_typing', key, (h: H) => { h.state.panel = true; }],
-    ['blacklisted', CLICK, (h: H) => { h.state.blacklist = parseBlacklist({ bundle_ids: ['com.apple.TextEdit'] }); }],
-    ['blacklisted', drag, (h: H) => { h.state.blacklist = parseBlacklist({ titles: ['notes.txt'] }); }],
-    ['blacklisted', key, (h: H) => { h.state.blacklist = parseBlacklist({ bundle_ids: ['com.apple.TextEdit'] }); }],
-    ['blacklisted', { kind: 'text', text: 'hi' }, (h: H) => { h.state.blacklist = parseBlacklist({ titles: ['notes.txt'] }); }],
+    ['screen_locked', key, (h: H) => { h.helper['attention.sample'] = ok({ ts: 0, front: null, locked: true, secure_input: false }); }],
   ] as const) {
-    const h = await setup({ helper: { 'control.input': INPUT,
-      // Her own window lies over the user's.
-      'windows.list': ok({ windows: [WINDOWS[3], ...WINDOWS.slice(0, 3)].map((w) => ({ ...w, app_id: APPS.find((a) => a.pid === w.pid)!.app_id })) }) } });
+    const h = await setup({ helper: { 'control.input': INPUT, 'windows.list': ok({ windows: WINDOWS }) } });
     try {
       await h.ask('desktop_watch');
       prepare(h);

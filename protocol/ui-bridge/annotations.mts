@@ -17,7 +17,8 @@ export interface PageTypography {
   layout: 'inline' | 'aside' | 'card';
 }
 
-export type AnnotationKind = 'box' | 'ring' | 'arrow' | 'label' | 'pointer' | 'line' | 'arc' | 'path' | 'ink' | 'highlight' | 'hand' | 'note' | 'sketch';
+/** `hold`: she waits `drawMs` over the point in the middle of `rect` before she acts there. */
+export type AnnotationKind = 'box' | 'ring' | 'arrow' | 'label' | 'pointer' | 'line' | 'arc' | 'path' | 'ink' | 'highlight' | 'hand' | 'note' | 'sketch' | 'hold';
 
 /** `ink`: her character's brush in `color`, `#RRGGBB`; `cursor`: a mouse pointer of hers, and plain lines for what she draws;
  *  without a style, plain lines. */

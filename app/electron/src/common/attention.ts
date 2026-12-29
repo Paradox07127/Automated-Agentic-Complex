@@ -141,6 +141,20 @@ export function parseBlacklist(json: unknown): BlacklistRules {
     titles: [...titles.map(foldTitle), ...(patterns.length > 0 ? [''] : [])] };
 }
 
+export const NO_ENTRIES: BlacklistRules = { all: false, bundles: new Set(), names: new Set(), domains: [], titles: [] };
+
+/** Only the user's own entries of the file, without the built-in ones agentd names in `defaults_offered`: what a collaboration hides.
+ *  A file that cannot be read has none. */
+export function parseUserEntries(json: unknown): BlacklistRules {
+  const file = asObject(json), offered = asObject(file?.defaults_offered);
+  const added = (['bundle_ids', 'app_names', 'domains'] as const).map((field) => {
+    const all = file?.[field], builtIn = [offered?.[field]].flat();
+    return [field, Array.isArray(all) ? all.filter((entry) => !builtIn.includes(entry)) : all];
+  });
+  const rules = parseBlacklist({ ...Object.fromEntries(added), titles: file?.titles });
+  return rules.all ? NO_ENTRIES : rules;
+}
+
 /** `host` folded: it is one of `domains` or a subdomain of one. */
 const under = (host: string, domains: readonly string[]) => domains.some((d) => host === d || host.endsWith(`.${d}`));
 
@@ -151,7 +165,11 @@ function own(w: AttentionWindow, ownPids: readonly number[]): boolean {
 
 /** `ownPids`: this shell's processes, which are hidden before any rule. */
 export function hides(rules: BlacklistRules, w: AttentionWindow, ownPids: readonly number[]): boolean {
-  if (rules.all || own(w, ownPids)) return true;
+  return rules.all || own(w, ownPids) || listed(rules, w);
+}
+
+/** Whether an entry of `rules` names the window. */
+export function listed(rules: BlacklistRules, w: AttentionWindow): boolean {
   if (w.bundleId !== null && rules.bundles.has(w.bundleId)) return true;
   if (w.exe != null && rules.bundles.has(w.exe.toLowerCase())) return true;
   if (w.app !== null && rules.names.has(fold(w.app))) return true;

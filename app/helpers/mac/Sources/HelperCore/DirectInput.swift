@@ -28,7 +28,7 @@ enum DirectInput {
     private static let press: TimeInterval = 0.035
     /// How long a drag holds at its start and its end: apps take up a drag, and find what it is over, on their own time.
     private static let hold: TimeInterval = 0.08
-    /// The most typed characters; longer text is pasted.
+    /// The most characters typed into a plain field; longer text is pasted.
     private static let typedMost = 20
     /// How long the app may take to begin reading what is pasted, and to finish then.
     private static let pasteWait: TimeInterval = 1, pasteRest: TimeInterval = 0.05
@@ -112,7 +112,7 @@ enum DirectInput {
                 while focusTakesText() == false, Date().timeIntervalSince(opened) < fieldWait, !request.cancelled() { Thread.sleep(forTimeInterval: 0.02) }
             }
             hand = try Hand(request)
-            if typed { try hand.type(text) } else { try hand.paste(text) }
+            if typed || focusIsSecret() { try hand.type(text) } else { try hand.paste(text) }
         }
         return .success(["at": hand.at, "snapped": snapped.map {
             ["x": Double($0.point.x), "y": Double($0.point.y), "role": $0.role, "label": JSON.optional($0.label)] as [String: Any]
@@ -188,14 +188,19 @@ enum DirectInput {
         }
     }
 
+    private static func focused() -> Identity? {
+        let reader = AXReader(pid: 0, limit: AX.probe)
+        return reader.element(AX.systemWide, kAXFocusedUIElementAttribute).map { reader.identity($0).id }
+    }
+
     /// Nil when what has the focus cannot be read.
     private static func focusTakesText() -> Bool? {
-        let reader = AXReader(pid: 0, limit: AX.probe)
-        guard let focus = reader.element(AX.systemWide, kAXFocusedUIElementAttribute) else { return nil }
-        let id = reader.identity(focus).id
-        guard id.role != nil else { return nil }
+        guard let id = focused(), id.role != nil else { return nil }
         return AXRules.isEditable(role: id.role, subrole: id.subrole)
     }
+
+    /// A password field has the keyboard: its text never passes the pasteboard.
+    private static func focusIsSecret() -> Bool { Control.secureInputOn() || focused()?.secure == true }
 
     /// Text on the pasteboard that tells when an app reads it.
     private final class Pasted: NSObject, NSPasteboardItemDataProvider {
@@ -306,12 +311,10 @@ enum DirectInput {
                 while let modifier = held.popLast() { send(self.key(codes[modifier]!, down: false, flags(held))) }
             }
             for modifier in modifiers {
-                try Control.checkSecureInput()
                 try post(self.key(codes[modifier]!, down: true, flags(held + [modifier])))
                 held.append(modifier)
             }
             for _ in 0..<count {
-                try Control.checkSecureInput()
                 try post(self.key(ControlKeys.codes[key]!, down: true, flags(held)))
                 send(self.key(ControlKeys.codes[key]!, down: false, flags(held)))
             }
@@ -322,9 +325,7 @@ enum DirectInput {
             for (n, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
                 if n > 0 { try key("return", ["shift"], 1) }
                 for (k, event) in (ControlInput.typed(line, 1) ?? []).enumerated() {
-                    guard k % 2 == 0 else { send(event); continue }
-                    try Control.checkSecureInput()
-                    try post(event)
+                    if k % 2 == 0 { try post(event) } else { send(event) }
                 }
             }
         }
@@ -332,7 +333,6 @@ enum DirectInput {
         /// The app pastes `text`, line breaks as they are, so that no Return goes out that may send it; then the pasteboard has
         /// what it had, unless something new was copied meanwhile. What cannot be kept is left there, and `text` typed.
         func paste(_ text: String) throws(Outcome) {
-            try Control.checkSecureInput()
             let pasted = Pasted(text)
             let taken: (board: NSPasteboard, kept: [NSPasteboardItem], count: Int)? = DispatchQueue.main.sync {
                 let board = Clipboard.pasteboardName.map { NSPasteboard(name: NSPasteboard.Name($0)) } ?? .general
