@@ -10,6 +10,7 @@ import { GameKey } from './art';
 import { FinalResult } from './FinalSettle';
 import { Cards, LandlordTable } from './LandlordTable';
 import { LandlordSeat, LandlordTypes } from './LandlordTypes';
+import { Tutorial } from './Tutorial';
 import { Bar, Group, Leave, Part, Tints } from './parts';
 import h from '../CardsRoot.module.css';
 import final from './FinalSettle.module.css';
@@ -35,7 +36,7 @@ export function CardRoomView({ room, faces, missing, position, backdrops, busy, 
   const { t } = useTranslation('play');
   const ref = useRef<HTMLDivElement>(null);
   useRegions(ref);
-  const [modal, setModal] = useState<'types' | 'leave' | number | null>(null);
+  const [modal, setModal] = useState<'types' | 'guide' | 'leave' | number | null>(null);
   // A dialog of the lobby must not lie over the deal, nor one of the deal over its result.
   const over = room.phase === 'game_over';
   useEffect(() => setModal(null), [over, room.mode]);
@@ -59,13 +60,14 @@ export function CardRoomView({ room, faces, missing, position, backdrops, busy, 
       {room.mode === 'lobby' ? <Lobby off={busy ? t('reason.busy') : null} startOff={room.seated ? null : t('reason.sitting')} leaveOff={leaving ? t('reason.busy') : null} onLeave={leave}
         onTwenty={(players, level) => void run('start', () => startGame({ players, level }))} onLandlord={deal} />
         : <LandlordTable key={room.deal} game={room} busy={busy} leaving={leaving} run={run} faces={faces} names={names} heads={heads}
-        onLeave={() => setModal('leave')} onTypes={() => setModal('types')} onInfo={setModal} />}
+        onLeave={() => setModal('leave')} onTypes={() => setModal('types')} onHelp={() => setModal('guide')} onInfo={setModal} />}
       {missing && <p className={h.artMissing}>{t('artMissing')}</p>}
     </section>}
     {failure && <div role="alert" className={h.shopFailure} data-region>{failure}
       {retry && <GameKey label={t('ddz.retry')} busy={false} off={null} onPress={retry} />}</div>}
     {typeof modal === 'number' && room.mode === 'landlord' && <LandlordSeat name={names[modal]!} count={room.counts[modal]!}
       landlord={room.landlord === null ? null : room.landlord === modal} onClose={() => setModal(null)} />}
+    {modal === 'guide' && <Tutorial mode="landlord" onClose={() => setModal(null)} />}
     {modal === 'types' && <LandlordTypes faces={faces} onClose={() => setModal(null)} />}
     {modal === 'leave' && <div className={h.leaving} data-region>
       <Confirm danger title={t('leaving.title')} cancelLabel={t('leaving.stay')} confirmLabel={t('key.leave')}

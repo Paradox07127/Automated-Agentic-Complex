@@ -59,17 +59,6 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
   </section>;
 }
 
-/** 玩法说明 of twenty-one. */
-export function TwentyRules({ onClose }: { onClose: () => void }) {
-  const { t } = useTranslation('play');
-  return <Sheet title={t('help.title')} onClose={onClose}>
-    {(['goal', 'cards', 'turn', 'settle', 'shop', 'enh'] as const).map((key) => <div key={key}>
-      <Heading>{t(`help.${key}`)}</Heading>
-      <div className={s.words}><p>{t(`help.${key}Text`)}</p></div>
-    </div>)}
-  </Sheet>;
-}
-
 export function LandlordTypes({ faces, onClose }: { faces: CardFaces | null; onClose: () => void }) {
   const { t } = useTranslation('play');
   return <Sheet title={t('ddz.types')} onClose={onClose}>

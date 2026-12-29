@@ -18,7 +18,7 @@ import { useTableSeats } from './cards/useTableSeats';
 import { CardRoomView } from './cards/CardRoomView';
 import { GameKey } from './cards/art';
 import { TwentyOneTable } from './cards/TwentyOneTable';
-import { TwentyRules } from './cards/LandlordTypes';
+import { Tutorial } from './cards/Tutorial';
 import { useRegions } from './hooks/useRegions';
 import { reasonText } from './reason';
 import styles from './CardsRoot.module.css';
@@ -205,7 +205,7 @@ function TwentyOne({ faces, missing, position, game: latest, read, failure, help
             retry={failure && stale ? (helps ? retry : null) : undefined} onKey={press} onLeave={() => setAsking(true)} onInfo={(who, tab) => setInfo({ who, tab })} onHelp={() => setHelping(true)} />
         </section>
       )}
-      {helping && <TwentyRules onClose={() => setHelping(false)} />}
+      {helping && <Tutorial mode="blackjack" onClose={() => setHelping(false)} />}
       {settling && (
         <Settle view={v} faces={faces} seats={seats} next={v.phase === 'over' ? 'over' : 'shop'} left={settleLeft} count={count} />
       )}

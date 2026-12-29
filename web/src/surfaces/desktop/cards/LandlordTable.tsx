@@ -91,9 +91,9 @@ function Toast({ kind, children }: { kind: string | null; children: string }) {
   </Group>;
 }
 
-export function LandlordTable({ game: g, busy, leaving, run, faces, names, heads, onLeave, onTypes, onInfo }: {
+export function LandlordTable({ game: g, busy, leaving, run, faces, names, heads, onLeave, onTypes, onHelp, onInfo }: {
   game: Match; busy: boolean; leaving: boolean; faces: CardFaces | null; names: string[]; heads: (string | undefined)[];
-  run: (key: string, request: () => Promise<WireTable>) => Promise<void>; onLeave: () => void; onTypes: () => void; onInfo: (seat: number) => void;
+  run: (key: string, request: () => Promise<WireTable>) => Promise<void>; onLeave: () => void; onTypes: () => void; onHelp: () => void; onInfo: (seat: number) => void;
 }) {
   const { t } = useTranslation('play');
   const [pick, select] = useState({ revision: -1, cards: [] as number[] });
@@ -130,6 +130,9 @@ export function LandlordTable({ game: g, busy, leaving, run, faces, names, heads
     <p className={s.said} role="status">{role}{t(`ddz.${turn}`, { name: names[g.turn]! })}{mine && !bidding && !g.playable && ` · ${t('ddz.none')}`}</p>
 
     <Leave off={leaving ? t('reason.busy') : null} onPress={onLeave} />
+    <Group at={[632, 662]}><Key box={[0, 0, 70, 70]} label={t('help.title')} onPress={onHelp}>
+      <Part art="btn_common_settlement_icon_new" box={[0, 0, 56, 56]} />
+    </Key></Group>
     <Group at={[807, 662]}><Key box={[0, 0, 260, 54]} label={t('ddz.types')} onPress={onTypes}>
       <Part art="111" box={[0, 0, 272, 68]} /><Part art="110" box={[-86.9, -4.3, 104, 104]} />
       <Part art="112" box={[90.7, 0, 28, 28]} alpha={0.3} /><Words box={[9, -1, 130, 34]} size={26}>{t('ddz.types')}</Words>

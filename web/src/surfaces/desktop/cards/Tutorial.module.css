@@ -1,0 +1,129 @@
+/* CommonIntro: a 1550x942 window over a dimmed screen, on a 1920-wide canvas. */
+.scrim {
+  composes: fade from './panel.module.css';
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--ef-hud-shade) 70%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.pop {
+  --w: min(80vw, 128vh, 1550px);
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto auto auto;
+  justify-items: center;
+  gap: calc(var(--w) * 0.008);
+  width: var(--w);
+  padding-bottom: calc(var(--w) * 0.012);
+  background: var(--ef-g-state-ink);
+  color: var(--ef-hud-ink);
+  font-family: var(--ef-font-sans);
+  text-align: center;
+  animation: up 0.667s cubic-bezier(0.33, 0, 0, 1);
+}
+
+@keyframes up {
+  from { translate: 0 40px; opacity: 0; }
+}
+
+.picture {
+  width: 100%;
+  aspect-ratio: 1548 / 690;
+  object-fit: cover;
+  object-position: top;
+  mask-image: linear-gradient(#000 78%, transparent);
+  animation: in 0.333s;
+}
+
+@keyframes in {
+  0%, 50% { opacity: 0; }
+}
+
+.pop h2 {
+  margin: 0;
+  font: var(--ef-fw-semibold) max(var(--ef-fs-body), calc(var(--w) * 0.019)) / 1.3 var(--ef-font-sans);
+}
+
+.desc {
+  margin: 0;
+  min-height: 4.5em;
+  padding: 0 calc(var(--w) * 0.03);
+  font-size: max(var(--ef-fs-caption), calc(var(--w) * 0.012));
+  line-height: 1.5;
+  white-space: pre-line;
+}
+
+.pages {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The mark is 82x9; the key around it is tall enough to hit. */
+.pages button {
+  display: grid;
+  place-items: center;
+  width: calc(var(--w) * 0.04);
+  height: 24px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+}
+
+.pages button::before {
+  content: '';
+  width: 100%;
+  height: 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ef-hud-ink) 30%, transparent);
+}
+
+.pages button[aria-current]::before {
+  background: var(--ef-hud-ink);
+}
+
+.arrow {
+  position: absolute;
+  top: 40%;
+  left: calc(var(--w) * -0.06);
+  width: calc(var(--w) * 0.033);
+  min-width: 28px;
+  aspect-ratio: 51 / 101;
+  padding: 0;
+  border: 0;
+  background: var(--arrow) center / contain no-repeat;
+}
+
+.arrow[data-side='next'] {
+  left: auto;
+  right: calc(var(--w) * -0.06);
+  scale: -1 1;
+}
+
+.arrow:disabled {
+  opacity: 0.25;
+}
+
+.close {
+  position: absolute;
+  top: calc(var(--w) * 0.02);
+  right: calc(var(--w) * 0.02);
+  z-index: 1;
+  width: max(32px, calc(var(--w) * 0.05));
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+}
+
+.close img {
+  width: 100%;
+}

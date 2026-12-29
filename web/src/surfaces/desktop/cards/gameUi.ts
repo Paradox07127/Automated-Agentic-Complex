@@ -110,6 +110,21 @@ function shopOf(c: CatalogueFile): ShopArt {
 
 const json = <T>(path: string) => fetch(gameUi(path)).then((r) => r.json() as Promise<T>);
 
+export type GuideMode = 'blackjack' | 'landlord';
+
+/** A page of the game's picture tutorial, its picture under the card table's art. */
+interface GuidePage {
+  image: string;
+  title: Record<UiLanguage, string>;
+  desc: Record<UiLanguage, string>;
+}
+
+/** The pages of one mode's tutorial, in the user's language; rejects when the app has no card art. */
+export const guidePages = (mode: GuideMode) => json<Record<GuideMode, GuidePage[]>>('guide/intro.json').then((doc) => {
+  const lang = i18next.language as UiLanguage;
+  return doc[mode].map((p) => ({ image: gameUi(p.image), title: p.title[lang], desc: p.desc[lang] }));
+});
+
 /** The game's cards and shop catalogue: `faces` null until they read; `missing` when the app has no card art. */
 export function useCardArt(): { faces: CardFaces | null; missing: boolean } {
   const [art, setArt] = useState<{ faces: CardFaces | null; missing: boolean }>({ faces: null, missing: false });

@@ -326,18 +326,9 @@
   },
   "help": {
     "title": "How to play",
-    "goal": "Winning",
-    "goalText": "Each round, come closest to the cap. Everyone but the highest score loses HP; at none you are out, until one player is left.",
-    "cards": "Points",
-    "cardsText": "Each player has their own deck of 10. 2 to 10 count their number, J, Q and K count 10, an ace counts 11, or 1 where 11 would pass the cap. The cap starts at 21; going over it is a bust.",
-    "turn": "Each turn",
-    "turnText": "A round begins with one card each. Then all players choose at once to draw or stand; after standing you draw no more that round. It ends when everyone has stood or bust.",
-    "settle": "Settling",
-    "settleText": "Tied highest scores lose nothing. Everyone gets gold by their place.",
-    "shop": "Shop",
-    "shopText": "After each round, spend gold on blessings, card packs and card changes. You can hold 4 blessings, and cannot discard them.",
-    "enh": "Enchanted cards and the first seat",
-    "enhText": "Enchanted cards carry an extra effect; point at a card in hand to read it. The starting player settles first each round and is marked on their plate."
+    "back": "Previous page",
+    "next": "Next page",
+    "page": "Page {{n}}"
   },
   "cardTip": {
     "points": "Counts {{n}}",
