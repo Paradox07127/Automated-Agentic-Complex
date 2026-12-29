@@ -695,7 +695,14 @@ def table(report):
             lines.append(f'| {name} | {({"done": "做成", "failed": "没做成"}).get(row["status"], row["status"])} | {row["why"] or ""} | '
                          f'{show(row.get("first_input_s"))} | {show(row.get("total_s"))} | {show(row.get("requests"))} | {tokens} | '
                          f'{"；".join(row.get("refused", [])) or "0"} |')
+    lines += ['', '| 等待 ms | 次数 | 中位 | p90 |', '|---|---|---|---|']
+    lines += [f'| {evidence.WAITS[name]} | {w["n"]} | {show(w["median"])} | {show(w["p90"])} |' for name, w in waits(report).items()]
     return '\n'.join(lines)
+
+
+def waits(report):
+    requests = [t for rows in report['scenarios'].values() for row in rows for t in row.get('live_step', [])]
+    return {name: evidence.spread(values) for name, values in evidence.waits(requests).items()}
 
 
 def named(text):
@@ -761,6 +768,7 @@ def main(args, kind=Life, *rest):
         def write_report():
             h.keep_logs(h.log_slice(start, h.mark()))
             report['finished'] = time.strftime('%Y-%m-%d %H:%M:%S %z')
+            report['waits'] = waits(report)
             (args.out / 'report.json').write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding='utf-8')
             shutil.rmtree(args.work.resolve() / 'desk', ignore_errors=True)
             print(table(report), flush=True)

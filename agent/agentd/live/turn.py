@@ -202,6 +202,7 @@ class Turn:
             self._wake()
 
     def reconnected(self):
+        self.journal.step("reconnected")
         self._wake("connection")
 
     def cancel(self, reason):
@@ -425,10 +426,10 @@ class Turn:
 
     def _look(self, note):
         """The next prompt, once the screen shows what the steps did."""
-        started = time.monotonic()
         if self._unsure or any(why is None for _, why in self._steps):
-            self._settle()
-        self.journal.step("settle", settle_ms=round((time.monotonic() - started) * 1000))
+            started = time.monotonic()
+            waits = self._settle()
+            self.journal.step("settle", "cancelled" if self._broken() else "ok", settle_ms=round((time.monotonic() - started) * 1000), **waits)
         return note + self._told() + NOW + GO_ON
 
     def _after_wake(self, note):
@@ -601,21 +602,26 @@ class Turn:
                 raise Refused("interrupted", False)
 
     def _settle(self):
-        """Until a picture taken after the last input is here and the screen is still, or has moved on for long enough."""
-        live, (seq, at) = self.live, self._last_input
+        """Until a picture taken after the last input is here and the screen is still, or has moved on for long enough. How long each
+        took, and the pictures that came during the second."""
+        live, (seq, at), started, pictures = self.live, self._last_input, time.monotonic(), 0
         with self.owner._frames:
             def fresh():
                 now = live.view
                 return now and now["seq"] > seq and now["captured_at"] >= at
             self.owner._frames.wait_for(lambda: self._broken() or fresh(), FRESH_WAIT)
+            fresh_ms = round((time.monotonic() - started) * 1000)
             if self._menu:
                 self._menu = False
                 self.owner._frames.wait_for(self._broken, max(0, at + MENU - time.time()))
-            until = time.monotonic() + SETTLE
+            began = time.monotonic()
+            until = began + SETTLE
             while not self._broken() and (left := until - time.monotonic()) > 0:
                 seen = live.view
                 if not self.owner._frames.wait_for(lambda: self._broken() or live.view is not seen, min(QUIET, left)):
                     break
+                pictures += live.view is not seen
+            return {"fresh_ms": fresh_ms, "still_ms": round((time.monotonic() - began) * 1000), "pictures": pictures}
 
     def _say(self, text):
         with self._held():

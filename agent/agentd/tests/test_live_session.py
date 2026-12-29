@@ -436,6 +436,7 @@ class WorkTest(unittest.TestCase):
         c.over()
         self.assertEqual(len(c.desktop.inputs), 2)
         self.assertIn("两步", c.talk.asked[2])
+        self.assertEqual([a["stage"] for _, a in c.trace if a["stage"] in ("receipt", "reconnected")], ["receipt", "reconnected", "receipt"])
 
     def test_connections_that_each_fail_before_a_whole_reply_are_not_opened_for_ever(self):
         c = self.c
@@ -463,6 +464,18 @@ class WorkTest(unittest.TestCase):
         c.say("等一下再点", '["wait",0.6]\n["click",10,10]\n', DONE)
         c.over()
         self.assertLess(next(a["reply_ms"] for _, a in c.trace if a["stage"] == "round"), 500)
+
+    def test_the_wait_for_a_new_picture_and_the_wait_for_stillness_are_timed_apart(self):
+        c = self.c
+        c.say("点一下", '["click",10,10]\n', DONE)
+        until(lambda: c.desktop.inputs)
+        time.sleep(.3)
+        c.frame()
+        until(lambda: not c.turn)
+        settle = next(a for _, a in c.trace if a["stage"] == "settle")
+        self.assertGreaterEqual(settle["fresh_ms"], 250)
+        self.assertEqual(settle["pictures"], 0)
+        self.assertLessEqual(settle["fresh_ms"] + settle["still_ms"], settle["settle_ms"] + 1)
 
 
 class VoiceTest(unittest.TestCase):

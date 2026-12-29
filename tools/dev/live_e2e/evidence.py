@@ -80,8 +80,52 @@ def turns(rows):
     return out
 
 
+WAITS = {
+    'fresh_ms': '等新图', 'still_ms': '等静止', 'pictures': '等静止时来的图（张）', 'settle_ms': '每步之后共等',
+    'result_to_step': '上一步有结果 → 下一条指令', 'done_alone': '只写 done 的一轮', 'result_to_end': '最后一步有结果 → 结束',
+}
 # Where a request's time went, by its end step's timings_ms (live/metrics.py).
 TIMING_KEYS = ('send_to_first_token', 'request_to_first_token', 'submit_to_first_action', 'submit_to_playback')
+
+
+def waits(requests):
+    """{wait: its ms, one for each time} over turns(). A wait that the user or a break of the connection cut short is none."""
+    out = {name: [] for name in WAITS}
+    for steps in (t['steps'] for t in requests):
+        acted = asked = None  # ms: the last step's result, None when more than she lies between it and the next; the newest command
+        began = done = False  # whether a step went out; whether this reply says done
+        rounds = 0  # since the last step
+        for s in steps:
+            stage = s['stage']
+            if stage in ('aside', 'input', 'hold', 'reconnected'):
+                acted = None
+            elif stage == 'command':
+                asked = s['ms']
+                done |= s.get('op') == 'done'
+                if s.get('op') == 'wait':
+                    acted = None
+            elif stage == 'receipt':
+                if acted is not None and rounds == 1:
+                    out['result_to_step'].append(asked - acted)
+                acted, rounds = s['ms'] if s['sent'] else None, 0
+                began |= s['sent']
+            elif stage == 'settle' and s['status'] == 'ok' and s['settle_ms']:
+                for name in ('settle_ms', 'fresh_ms', 'still_ms', 'pictures'):
+                    if name in s:
+                        out[name].append(s[name])
+            elif stage == 'round':
+                if s['reason'] == 'completed' and began and done and not s['steps']:
+                    out['done_alone'].append(s['reply_ms'])
+                rounds, done = rounds + 1, False
+            elif stage == 'end' and s.get('reason') == 'done' and acted is not None:
+                out['result_to_end'].append(s['ms'] - acted)
+    return out
+
+
+def spread(values):
+    """How many there are, their median and their 90th percentile."""
+    values = sorted(values)
+    return {'n': len(values), 'median': median(values), 'p90': values[int(len(values) * .9)]} if values else {'n': 0, 'median': None, 'p90': None}
 
 
 def playback_ms(turn):
