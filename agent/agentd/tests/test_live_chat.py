@@ -345,19 +345,18 @@ class KeyTest(unittest.TestCase):
 
     def test_a_reply_continues_the_last_whole_one_and_a_dropped_one_is_only_billed(self):
         talk, billed = self.talk(*self.answer("live-0", "r1", "one")), []
-        bill = lambda usage, status: billed.append(status)  # noqa: E731
-        self.assertEqual("".join(talk.reply("a", "JPEG", lambda: False, bill)), "one")
-        self.assertEqual(list(talk.reply("b", None, lambda: True, bill)), [])
+        self.assertEqual("".join(talk.reply("a", "JPEG", lambda: False, billed.append)), "one")
+        self.assertEqual(list(talk.reply("b", None, lambda: True, billed.append)), [])
         self.socket.events += [json.dumps(e) for e in (*self.answer("live-0", "r2", "late"), *self.answer("live-1", "r3", "three"))]
-        self.assertEqual("".join(talk.reply("c", None, lambda: False, bill)), "three")
+        self.assertEqual("".join(talk.reply("c", None, lambda: False, billed.append)), "three")
         self.assertEqual([r.get("previous_response_id") for r in self.socket.sent], [None, "r1", "r1"])
-        self.assertEqual(billed, ["completed"] * 3)
+        self.assertEqual(billed, [{"input_tokens": 9}] * 3)
 
     def test_the_bill_of_a_dropped_reply_goes_to_its_own_request(self):
         talk, bills = self.talk(), []
-        self.assertEqual(list(talk.reply("a", None, lambda: True, lambda usage, status: bills.append("a"))), [])
+        self.assertEqual(list(talk.reply("a", None, lambda: True, lambda usage: bills.append("a"))), [])
         self.socket.events += [json.dumps(e) for e in (*self.answer("live-0", "r1", "late"), *self.answer("live-1", "r2", "new"))]
-        list(talk.reply("b", None, lambda: False, lambda usage, status: bills.append("b")))
+        list(talk.reply("b", None, lambda: False, lambda usage: bills.append("b")))
         self.assertEqual(bills, ["a", "b"])
 
     def test_a_reply_cut_as_it_ends_is_not_gone_on_from(self):

@@ -65,12 +65,10 @@ class Session:
         self.tool_name = None
         self.tool_category = None
         self.tool_target = None
-        self.last_tool_name = None
         self.last_tool_target = None
         self.last_event = now
         self.event_times = {}  # Keep each log's time even after its sub-agent has stopped.
         self.subagents = {}
-        self.outcomes = deque(maxlen=32)
         self.approvals = {}  # card -> (agent, time, tool), None for the session itself
         self.asked = {}  # agent -> (time, tool) for approvals in the original app
         self.inputs = {}
@@ -101,13 +99,10 @@ class Session:
                 "effective_state": self.effective_state, "started_at": self.started_at,
                 "completed_at": self.completed_at,
                 "failed_at": self.failed_at,
-                "priority": PRIORITY[self.effective_state], "since": self.since,
-                "expires_at": self.expires_at, "tool_name": self.tool_name,
+                "since": self.since, "tool_name": self.tool_name,
                 "tool_category": self.tool_category, "tool_target": self.tool_target,
-                "last_tool_name": self.last_tool_name, "last_tool_target": self.last_tool_target,
-                "subagents": [{"agent_id": aid, **child} for aid, child in self.subagents.items()],
-                "pending_approvals": sorted(self.approvals),
-                "outcomes": list(self.outcomes), "origin": self.origin, "observed_at": self.last_event}
+                "last_tool_target": self.last_tool_target,
+                "pending_approvals": sorted(self.approvals), "origin": self.origin, "observed_at": self.last_event}
 
 
 
@@ -425,7 +420,7 @@ class Registry:
         session.tool_category = tool_category
         session.tool_target = tool_target
         if tool_name:
-            session.last_tool_name, session.last_tool_target = tool_name, tool_target
+            session.last_tool_target = tool_target
 
     def _record(self, session, kind, now, agent_id=None, tool_name=None, tool_category=None):
         entry = {"display_session": session.display_id, "source": session.source,
@@ -436,7 +431,6 @@ class Registry:
             entry["tool_name"] = tool_name
         if tool_category:
             entry["tool_category"] = tool_category
-        session.outcomes.append(entry)
         self.outcomes.append(entry)
 
     def _tick(self, now):

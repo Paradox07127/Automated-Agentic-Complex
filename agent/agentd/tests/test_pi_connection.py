@@ -163,8 +163,8 @@ class SessionTests(PiConnectionCase):
         self.use("deepseek", api_key="another-key", model="other")
         self.engine.meter("character_agent", config, "m", "completed", {"input_tokens": 1000}, None, 10)
         today = meter.today()
-        self.assertEqual((self.engine.account(config), list(today["by_channel"]), today["local"], today["estimated_usd"]),
-                         (("compatible", "pi_none"), ["pi_none"], 1, 0))
+        self.assertEqual((self.engine.account(config), list(today["by_channel"]), today["estimated_usd"]),
+                         (("compatible", "pi_none"), ["pi_none"], 0))
 
     def test_a_provider_from_models_json_still_answers_with_the_key_saved_in_the_app(self):
         entry = {"name": "My relay", "baseUrl": "http://127.0.0.1:8000/v1", "api": "openai-completions",

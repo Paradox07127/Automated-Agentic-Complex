@@ -1007,13 +1007,6 @@ export interface DiagStateResponse {
       cache_read_input_tokens: number;
       output_tokens: number;
       cost_usd: number;
-      unpriced: number;
-      incomplete: number;
-      failed: number;
-      cancelled: number;
-      local: number;
-      usage_missing: number;
-      pricing_unverified: number;
       estimated_usd: number;
       by_call: Record<string, {
         calls: number;
@@ -1022,13 +1015,6 @@ export interface DiagStateResponse {
         cache_read_input_tokens: number;
         output_tokens: number;
         cost_usd: number;
-        unpriced: number;
-        incomplete: number;
-        failed: number;
-        cancelled: number;
-        local: number;
-        usage_missing: number;
-        pricing_unverified: number;
         estimated_usd: number;
       }>;
       by_channel: Record<string, {
@@ -1038,13 +1024,6 @@ export interface DiagStateResponse {
         cache_read_input_tokens: number;
         output_tokens: number;
         cost_usd: number;
-        unpriced: number;
-        incomplete: number;
-        failed: number;
-        cancelled: number;
-        local: number;
-        usage_missing: number;
-        pricing_unverified: number;
         estimated_usd: number;
       }>;
       over_daily_cap: boolean;
@@ -1786,14 +1765,12 @@ export interface TraceTurnResponse {
     seq: number;
     kind: string;
     t_wall: string;
-    t_recv_wall?: string;
     t_mono_ms: number;
     duration_ms?: number;
     status: string;
     attrs: Record<string, unknown>;
     text?: Record<string, unknown>;
   }>;
-  skew_ms: Record<string, number>;
   used: Array<{ id: string; text: string }>;
 }
 

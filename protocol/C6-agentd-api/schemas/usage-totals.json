@@ -19,27 +19,6 @@
     "cost_usd": {
       "type": "number"
     },
-    "unpriced": {
-      "type": "number"
-    },
-    "incomplete": {
-      "type": "number"
-    },
-    "failed": {
-      "type": "number"
-    },
-    "cancelled": {
-      "type": "number"
-    },
-    "local": {
-      "type": "number"
-    },
-    "usage_missing": {
-      "type": "number"
-    },
-    "pricing_unverified": {
-      "type": "number"
-    },
     "estimated_usd": {
       "type": "number"
     }
@@ -51,13 +30,6 @@
     "cache_read_input_tokens",
     "output_tokens",
     "cost_usd",
-    "unpriced",
-    "incomplete",
-    "failed",
-    "cancelled",
-    "local",
-    "usage_missing",
-    "pricing_unverified",
     "estimated_usd"
   ],
   "additionalProperties": false

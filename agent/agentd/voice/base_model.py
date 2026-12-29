@@ -22,7 +22,7 @@ LOG = logging.getLogger(__name__)
 MARKER = ".verified.json"
 LOCK = ".lock"  # held for a whole download: agentd processes of one user share the root
 STAGE = ".voice-base-import-"
-RETIRED = ("gsv-v5dev-*", "voices/v5dev")  # under root: a second GPT-SoVITS model of about 800 MB, no longer offered
+RETIRED = ("gsv-v5dev-*", "voices/v5dev")  # under root: files of an earlier base model, deleted once the current one is ready
 IMPORT_DEPTH = 4  # directory levels below an import's folder that it searches
 
 

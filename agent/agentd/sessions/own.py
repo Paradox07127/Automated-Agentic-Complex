@@ -79,10 +79,6 @@ def installed_argv(program):
     return argv
 
 
-def title_of(prompt):
-    return prompt.strip().splitlines()[0][:TITLE_MAX]
-
-
 class SessionRun:
     """SessionManager's lock protects phase and backend; cancellation stays latched: no late sender revives the turn.
     job: the run of her work the turn is for, whose stop sets cancelled; first: its engine has yet to read the assignment.
@@ -115,7 +111,7 @@ class OwnSession:
     def __init__(self, target, cwd, title, mode="read_only"):
         self.session_id = f"own:{secrets.token_hex(6)}"
         self.target, self.cwd, self.mode = target, cwd, mode
-        self.title = title_of(title)
+        self.title = title.strip().splitlines()[0][:TITLE_MAX]
         self.seq = 0
         self.state, self.last_line, self.text = "idle", None, ""
         self.started_at = self.updated_at = time.time()
@@ -1143,13 +1139,9 @@ class SessionManager:
             return {s.native_id: s for s in self.sessions.values() if s.target == "claude" and s.native_id}
 
     def close(self, timeout=5.0):
-        with self.lock:
-            self.closed = True
-        self._stop(timeout)
-
-    def _stop(self, timeout):
         deadline = time.monotonic() + timeout
         with self.lock:
+            self.closed = True
             sessions = list(self.sessions.values())
         for session in sessions:
             if not session.busy:

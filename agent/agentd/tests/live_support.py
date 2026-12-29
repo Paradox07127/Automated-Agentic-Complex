@@ -47,7 +47,7 @@ class Talk:
         if isinstance(answer, Exception):
             raise answer
         yield from answer(text, cancelled) if callable(answer) else [answer]
-        billed({"input_tokens": 10, "output_tokens": 5}, "completed")
+        billed({"input_tokens": 10, "output_tokens": 5})
 
     def reset(self):
         self.resets += 1
@@ -75,7 +75,7 @@ class Voice:
     def end_utterance(self, utterance):
         pass
 
-    def cancel_utterance(self, utterance, reason, immediate=False):
+    def cancel_utterance(self, utterance):
         self.cut.append(utterance)
         return f"s{len(self.clauses)}"
 

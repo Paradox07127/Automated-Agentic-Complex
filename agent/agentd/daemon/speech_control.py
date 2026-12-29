@@ -253,7 +253,7 @@ class SpeechControlMixin:
         with self._turn_lock:
             going, voiced = self._end_lines(lambda line_id: line_id.startswith(prefix)), self._voiced
             speech = voiced is not None and voiced[0].startswith(prefix) and self.speech is not None \
-                and self.speech.cancel_utterance(voiced[1], immediate=True)
+                and self.speech.cancel_utterance(voiced[1])
             if speech:
                 self._dropped(voiced)
                 self._speech_cancelled(speech, "client_cancel")

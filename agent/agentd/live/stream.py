@@ -66,7 +66,7 @@ class KeyTalk:
         self._ws.close()
 
     def reply(self, text, jpeg, cancelled, billed):
-        """The text of the answer as it comes, in ChatTalk RESTART where it begins anew. billed(usage, status) for this reply, and for a
+        """The text of the answer as it comes, in ChatTalk RESTART where it begins anew. billed(usage) for this reply, and for a
         cancelled one once its bill is here."""
         from websockets.exceptions import ConnectionClosed
         lane = next((name for name in LANES if name not in self._draining), None)
@@ -101,7 +101,7 @@ class KeyTalk:
                 if ended:
                     self._lanes.pop(ident, None)
                     bill = billed if of == lane else self._draining.pop(of, billed)
-                    bill(result.get("usage") or {}, "failed" if kind == "error" else kind.split(".")[1])
+                    bill(result.get("usage") or {})
                 if of != lane:
                     continue
                 if kind == "response.output_text.delta":
@@ -224,8 +224,8 @@ class Stream:
         size = (picture.width, picture.height) if picture else (0, 0)
         started, first, lines, answer, spent = time.monotonic(), True, Lines(serial, *size), [], {}
 
-        def billed(usage, status):
-            self._timings.charge(usage, turn=revision, status=status)
+        def billed(usage):
+            self._timings.charge(usage, turn=revision)
             spent["tokens"] = usage.get("input_tokens", 0)
         self._timings.count(turn=revision, requests=1, images_sent=int(bool(image)), image_pixels=picture.width * picture.height if image else 0)
         whole = carried = over = False

@@ -13,14 +13,13 @@ class Journal:
         self.timings, self.turn = timings, turn
         self.provisional = provisional
         self.spoken = spoken
-        self.first_input = self.first_answer = self.last_input = None
+        self.first_input = self.first_answer = None
         self.dropped = 0
         self.playback = False
         if timings is not None:
             timings.begin(turn)
 
     def dispatched(self, now):
-        self.last_input = now
         if self.first_input is None:
             self.first_input = now
             if self.spoken:
@@ -31,9 +30,9 @@ class Journal:
             self.first_answer = time.monotonic()
             self.step("answer", draft_to_first_answer_ms=round((self.first_answer - self.spoken) * 1000, 2))
 
-    def elapsed(self, name, since=None):
+    def elapsed(self, name):
         if self.timings is not None:
-            self.timings.elapsed(name, self.started if since is None else since, turn=self.turn)
+            self.timings.elapsed(name, self.started, turn=self.turn)
 
     def heard(self, started):
         if self.playback:

@@ -63,7 +63,7 @@ class UsageMeterTest(unittest.TestCase):
         meter = self.meter()
         meter.record("gateway-model", "memory_extract", usage(600_000, 100_000, 300_000, 100_000), provider="compatible")
         today = meter.today()
-        self.assertEqual((today["cost_usd"], today["unpriced"]), (0, 1))
+        self.assertEqual(today["cost_usd"], 0)
         rate = UNPRICED_USD_PER_MTOK  # cached tokens at a tenth of the input rate, cache writes at the full one
         self.assertAlmostEqual(today["estimated_usd"], rate["input"] * .91 + rate["output"] / 10)
         self.assertEqual(today["by_channel"]["compatible_api"]["estimated_usd"], today["estimated_usd"])
@@ -75,7 +75,7 @@ class UsageMeterTest(unittest.TestCase):
 
     def test_a_call_that_a_plan_pays_adds_nothing_toward_the_daily_cost(self):
         meter = self.meter(daily_budget_usd=1)
-        meter.record("gpt-5.5", "character_agent", usage(9_000_000, 9_000_000), provider="unknown", cost_usd=0, cost_source="sdk_estimate")
+        meter.record("gpt-5.5", "character_agent", usage(9_000_000, 9_000_000), provider="unknown", cost_usd=0)
         self.assertEqual((meter.today()["estimated_usd"], meter.refusal("memory_extract")), (0, None))
 
     def test_the_daily_caps_clear_at_local_midnight(self):
@@ -107,8 +107,8 @@ class UsageMeterTest(unittest.TestCase):
 
     def test_a_purpose_stops_when_its_runs_for_the_day_are_used_until_local_midnight(self):
         meter = self.meter()
-        for status in ["completed", "failed", "cancelled"] + ["completed"] * (PURPOSES["worklog_deep"].day - 3):
-            meter.record(MODEL, "worklog_deep", usage(1, 1), status=status)
+        for _ in range(PURPOSES["worklog_deep"].day):
+            meter.record(MODEL, "worklog_deep", usage(1, 1))
         self.assertEqual(meter.refusal("worklog_deep"), "day_cap")
         for call in ("mouth", "thought", "memory_extract"):
             self.assertIsNone(meter.refusal(call))

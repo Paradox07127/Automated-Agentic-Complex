@@ -160,9 +160,8 @@ class Engine:
         usage = usage or {}
         provider, channel = self.account(config)
         local = config["_pi_account"]["local"] if "_pi_account" in config else bool(self.settings.runs_here(config))
-        self.server.usage.record(model, purpose, SimpleNamespace(**usage), status=status, local=local,
-                                 provider=provider, channel=channel, counted=counted,
-                                 cost_usd=cost_usd, cost_source=None if cost_usd is None else "sdk_estimate")
+        self.server.usage.record(model, purpose, SimpleNamespace(**usage), local=local,
+                                 provider=provider, channel=channel, counted=counted, cost_usd=cost_usd)
         return usage_attrs(purpose, config["backend"], model, status, usage, cost_usd, duration_ms)
 
     def account(self, config):

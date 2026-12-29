@@ -53,7 +53,7 @@ class MultiSessionTest(unittest.TestCase):
         reg.ingest(claude("Stop", 4.0))
         self.assertEqual(reg.sessions[A].state, "done")
         self.assertEqual(reg.sessions[B].state, "running_tool")
-        self.assertEqual([o["kind"] for o in reg.sessions[A].outcomes], ["done"])
+        self.assertEqual([o["kind"] for o in reg.outcomes], ["done"])
         self.assertEqual(reg.outcomes[-1]["display_session"], "claude:A")
 
         # B fails on its own; A's earlier completion stays recorded.

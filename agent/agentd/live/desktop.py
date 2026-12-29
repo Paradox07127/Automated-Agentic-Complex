@@ -50,10 +50,7 @@ class Control:
     role: str
     rect: dict
     label: str
-    value: str
-    enabled: bool
     pressable: bool
-    description: str = ""
 
 
 def role_words(role):
@@ -82,10 +79,9 @@ class View(dict):
     @cached_property
     def controls(self):
         lines = {m[1]: m[2] for line in self["tree"].split("\n") if (m := _LINE.match(line))}
-        return tuple(Control(e["element_id"], e["role"], e.get("bounds"), label, value, e.get("enabled", True),
-                             "AXPress" in e.get("actions", []), description)
-                     for e in self["elements"]
-                     for label, description, value in (fields(lines.get(e["element_id"], ""), role_words(e["role"])),))
+        return tuple(Control(e["element_id"], e["role"], e.get("bounds"), fields(lines.get(e["element_id"], ""), role_words(e["role"]))[0],
+                             "AXPress" in e.get("actions", []))
+                     for e in self["elements"])
 
     @cached_property
     def rows(self):
@@ -392,8 +388,9 @@ def described(view, params, effect="none"):
     ends = "" if "to_x" not in params else f"{params['to_x']:.0f}, {params['to_y']:.0f}" if to is None or rows[to].role == "AXWindow" else \
         " · ".join(filter(None, (_cut(rows[to].text, _LINE_LENGTH), _object(view, to)[0])))
     text = params.get("text", "")
+    titles = [c.label for c in view.controls if c.role == "AXWindow" and c.label]
     drawn = "x" in params and not own and (i is None or not _tells(rows[i], True))
-    return Act("press" if presses and not mods and not (strikes and takes is None) else "+".join((action, *mods, key)).rstrip("+"), effect, window_title(view),
+    return Act("press" if presses and not mods and not (strikes and takes is None) else "+".join((action, *mods, key)).rstrip("+"), effect, titles[0] if len(titles) == 1 else "",
                ("" if i is None else _cut(rows[i].text, _LINE_LENGTH)) + (f" at {spot['x']:.0f}, {spot['y']:.0f}" if spot else ""),
                _cut(next(iter(own), ""), _LINE_LENGTH), part, ends, _cut(tagged(text, redact(text)[0]), _LINE_LENGTH), len(text),
                drawn, view["at"], effect == "none" and _harmless(view, params, takes, chosen, inside), twin, around, place,
@@ -449,11 +446,6 @@ def settled(step, known, judge, ask, look):
 class Action:
     params: dict
     act: Act
-
-
-def window_title(view):
-    names = [c.label for c in view.controls if c.role == "AXWindow" and c.label]
-    return names[0] if len(names) == 1 else ""
 
 
 # A page's own place in a sequence, read from its text.

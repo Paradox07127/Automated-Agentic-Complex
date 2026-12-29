@@ -905,15 +905,15 @@ class IntegrationTests(IntegrationFixture):
         def finished(ident, state):
             until(self, lambda: jobs.get(ident)['state'] == state, 3)
             row = meter.today()['by_call']['background_job']
-            return row['calls'], row['failed'], row['input_tokens']
+            return row['calls'], row['input_tokens']
         done = self.controller.submit_job('核对', '核对资料', '核对', None)
-        self.assertEqual(finished(done['job_id'], 'succeeded'), (1, 0, 100))
+        self.assertEqual(finished(done['job_id'], 'succeeded'), (1, 100))
         self.assertEqual(told, [])
         failed = self.controller.submit_job('再核对', '核对资料', '核对', None)
-        self.assertEqual(finished(failed['job_id'], 'failed'), (2, 1, 200))
+        self.assertEqual(finished(failed['job_id'], 'failed'), (2, 200))
         self.assertEqual(len(told), 1)  # 0.90 of 1.00
         self.controller.job_runner.resume_job(failed['job_id'])
-        self.assertEqual(finished(failed['job_id'], 'succeeded'), (3, 1, 300))
+        self.assertEqual(finished(failed['job_id'], 'succeeded'), (3, 300))
         self.assertEqual({run['purpose'] for run in self.controller.store.list()}, {'background_job'})
 
     def test_the_trace_of_a_background_job_shows_the_card_it_opened_and_the_users_answer(self):

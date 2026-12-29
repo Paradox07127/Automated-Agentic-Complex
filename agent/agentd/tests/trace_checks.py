@@ -101,7 +101,7 @@ FIELDS = {
     "status": _enum(*STATUSES),
     "attrs": _dict,
 }
-OPTIONAL_FIELDS = {"t_recv_wall", "duration_ms", "text"}
+OPTIONAL_FIELDS = {"duration_ms", "text"}
 
 
 def validate_event(e):
@@ -117,8 +117,6 @@ def validate_event(e):
         return errors
     if (e["turn_id"] is None) != (e["turn_generation"] is None):
         errors.append("turn_id and turn_generation must both be null or both be set")
-    if "t_recv_wall" in e and not valid_wall(e['t_recv_wall']):
-        errors.append(f"bad t_recv_wall: {e['t_recv_wall']!r}")
     if e["kind"] in ENDS and not _int(e.get("duration_ms")):
         errors.append(f"{e['kind']} ends a span and needs duration_ms")
     if e["kind"] not in ENDS and "duration_ms" in e:

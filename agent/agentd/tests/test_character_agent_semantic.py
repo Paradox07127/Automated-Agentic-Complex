@@ -101,7 +101,7 @@ class SemanticTests(unittest.TestCase):
         for backend, provider in (('pi', 'deepseek'), ('codex', '')):
             self.c.settings.save({'backend': backend, 'runtime_source': 'local', 'provider': provider})
             self.c.semantic.run('worklog_deep', '返回JSON', {})
-        self.assertEqual(meter.today()['usage_missing'], 0)
+        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM model_usage WHERE COALESCE(input_tokens, 0) = 0').fetchone()[0], 0)
         self.assertAlmostEqual(meter.today()['cost_usd'], .30)
         self.assertEqual([run['state'] for run in self.c.store.list()], ['completed'] * 2)
 

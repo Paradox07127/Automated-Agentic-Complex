@@ -79,7 +79,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const ev = useTurnEvents(showsTurnDetail ? selRow : null);
   const items = useTurnItems(selRow, showsTurnDetail && plugins.personal_agent);
   const turn = useMemo(
-    () => (selRow && ev.data ? buildTurn({ row: selRow, events: ev.data.events, skew: ev.data.skew_ms ?? {}, items: items.data ?? [], mems: ev.data.used }) : null),
+    () => (selRow && ev.data ? buildTurn({ row: selRow, events: ev.data.events, items: items.data ?? [], mems: ev.data.used }) : null),
     [selRow, ev.data, items.data],
   );
 

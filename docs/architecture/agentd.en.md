@@ -120,7 +120,7 @@ Locks taken together are taken in the order `runs.sqlite`, `agentd.sqlite`, `act
 
 ## Usage and pricing
 
-Usage is recorded per day, model, and purpose in `model_usage` in `agentd.sqlite`, with a channel breakdown per row; a background task is `background_job`. The daily caps of the background purposes count the day's calls in this table plus the calls under way. `budget.model` in `GET /diag/state` gives totals, `by_call`, `by_channel`, `usage_missing` (calls with missing or incomplete usage), and `pricing_unverified` (calls with complete usage whose pricing conditions cannot be verified).
+Usage is recorded per day, model, and purpose in `model_usage` in `agentd.sqlite`, with a channel breakdown per row; a background task is `background_job`. The daily caps of the background purposes count the day's calls in this table plus the calls under way. `budget.model` in `GET /diag/state` gives totals, `by_call`, and `by_channel`.
 
 - Direct Anthropic API: a call is priced only when the model rate is known, usage and cache writes are complete, and the response confirms the standard service tier, standard speed, and the global or us region; the us region costs 1.1 times as much.
 - Direct DeepSeek API: with complete usage, a call is priced at the Flash or Pro rates for input, cache hits, and output; on weekdays from 01 to 04 and from 06 to 10 UTC the price doubles.

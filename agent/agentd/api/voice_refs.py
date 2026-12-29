@@ -1,7 +1,7 @@
 import base64
 
+from voice.providers.base import ENGINE_INFO
 from voice.references import References, Refused
-from voice.tuning import BREEZE_LANGUAGES
 
 
 class VoiceRefsMixin:
@@ -15,7 +15,7 @@ class VoiceRefsMixin:
 
     def _voice_references(self, cid):
         language = self.arg("language")
-        if language not in BREEZE_LANGUAGES:
+        if language not in ENGINE_INFO["breeze_cpp"].languages:
             return self.json(400, {"error": "invalid_payload"})
         references = self._references(cid)
         if references is None:

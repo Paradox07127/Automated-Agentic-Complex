@@ -3,10 +3,6 @@ def contains(rect, x, y, width=0, height=0):
         and x + width <= rect["x"] + rect["width"] and y + height <= rect["y"] + rect["height"]
 
 
-def overlaps(a, b):
-    return all(a[k] < b[k] + b[d] and b[k] < a[k] + a[d] for k, d in (("x", "width"), ("y", "height")))
-
-
 def projection(frame, x, y, width=0, height=0, *, input_point=False):
     for view, screen in zip(frame["views"], frame["screens"]):
         if contains(view, x, y, width, height):

@@ -120,7 +120,7 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会全部�
 
 ## 用量与计价
 
-用量按天、模型和用途记在 `agentd.sqlite` 的 `model_usage`，每行带渠道明细；后台任务记作 `background_job`。后台用途的每日次数上限按这张表当天的次数加正在进行的调用算。`GET /diag/state` 的 `budget.model` 给合计、`by_call`、`by_channel`、`usage_missing`（用量缺失或不完整的调用数）和 `pricing_unverified`（用量完整但价格条件无法核实的调用数）。
+用量按天、模型和用途记在 `agentd.sqlite` 的 `model_usage`，每行带渠道明细；后台任务记作 `background_job`。后台用途的每日次数上限按这张表当天的次数加正在进行的调用算。`GET /diag/state` 的 `budget.model` 给合计、`by_call` 和 `by_channel`。
 
 - Anthropic 官方直连：模型费率已知、用量与缓存写入完整，且响应确认标准服务层、标准速度和 global 或 us 地域时才计价；us 地域乘 1.1。
 - DeepSeek 官方直连：用量完整时按 Flash、Pro 的输入、缓存命中和输出费率计价；工作日 UTC 01–04 时、06–10 时按两倍算。

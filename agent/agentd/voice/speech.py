@@ -37,7 +37,7 @@ PLAYER_GONE = (CONNECTION_LOST, *STREAM_FAILURES)
 TTS_GONE = (UNREACHABLE, ENGINE_BROKE)  # failures that end the rest of the utterance too
 # Seconds past the rest of its audio a renderer may stay silent, as it sends receipts only on a change.
 RECEIPT_STALE = 10.0
-CUT_POLL = 0.25  # seconds; the longest a cut waits to end a wait on the ensure or on the utterance before
+CUT_POLL = 0.25  # seconds; the longest a cut waits to end a wait on the utterance before
 
 
 def _line(line, last_seq):
@@ -398,11 +398,11 @@ class SpeechRelay:
         """Seconds hold() still keeps every clause back."""
         return max(0.0, self._held_until - self.clock())
 
-    def cancel_utterance(self, utterance_id, reason="client_cancel", immediate=False):
-        """Stop an utterance by its interrupt_policy, or as immediate whatever its policy; what _cut returns."""
+    def cancel_utterance(self, utterance_id):
+        """Stop an utterance at once, whatever its interrupt_policy; what _cut returns."""
         with self._cutting() as stopped:
             utterance = self._utterances.get(utterance_id)
-            return utterance is not None and self._cut(utterance, reason, stopped, immediate)
+            return utterance is not None and self._cut(utterance, "client_cancel", stopped, immediate=True)
 
     def utterance(self, utterance_id):
         """Snapshot of the clauses; state is None until over, played None before any receipt."""
@@ -572,8 +572,8 @@ class SpeechRelay:
             finished.set()
 
     def cancel(self, reason="client_cancel", immediate=False):
-        """Cancel the latest utterance as cancel_utterance does, else the clause an utterance before still plays to its
-        end: the speech_id cut (True when only clauses still to come were), False when none plays."""
+        """Cancel the latest utterance by its interrupt_policy, or as immediate, else the clause an utterance before
+        still plays to its end: the speech_id cut (True when only clauses still to come were), False when none plays."""
         with self._cutting() as stopped:
             if self._utterance is not None:
                 cut = self._cut(self._utterance, reason, stopped, immediate)
@@ -742,8 +742,8 @@ class SpeechRelay:
             speech.done.wait(5)
 
     def _stop(self, speech, reason, stopped):
-        """Marks the speech cut; one that streams goes into stopped. True for one still connecting or ensuring: its
-        worker sees the close when that ends, before any request."""
+        """Marks the speech cut; one that streams goes into stopped. True for one still connecting: its worker sees
+        the close when that ends, before any request."""
         if speech.done.is_set():
             return False
         speech.reason = speech.reason or reason

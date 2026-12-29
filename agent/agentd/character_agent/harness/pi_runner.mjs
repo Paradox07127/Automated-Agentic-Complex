@@ -643,7 +643,6 @@ async function query(message) {
       // The last model call's prompt size; usage(run) sums every call of the run.
       context_tokens: ["input", "cacheRead", "cacheWrite"].reduce((sum, key) => sum + Number(run.last?.usage?.[key] || 0), 0),
       cost_usd: priced ? run.cost : null,
-      cost_source: priced ? "sdk_estimate" : null,
       ...(success ? {} : { stop_reason: stop, error_message: String(run.last?.errorMessage || "").slice(0, 2000) }) });
   } catch (error) {
     endText(run);

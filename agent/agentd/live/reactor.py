@@ -220,12 +220,10 @@ class Reactor:
         r = mark.rect
         points = [{"x": (x - r["x"]) / r["width"], "y": (y - r["y"]) / r["height"]} for x, y in mark.points]
         duration = 540 if mark.shape in ("ring", "box") else None
-        if mark.speed and mark.points:
+        if mark.speed:
             length = sum(math.dist(a, b) for i, (a, b) in enumerate(zip(mark.points, mark.points[1:]), 1)
                          if i not in mark.breaks)
             duration = min(2000, max(1, round(1000 * length / mark.speed)))
-        elif mark.speed:
-            duration = min(2000, max(1, round(100000 / mark.speed)))
         typography = None
         if self.page_text and mark.shape in ("note", "label"):
             family, size, weight, ink, paper, layout = mark.typography or (
@@ -283,7 +281,7 @@ class Reactor:
         if self._spoken is not None:
             relay, utterance = self._spoken
             self._spoken = None
-            if cut := relay.cancel_utterance(utterance, "client_cancel", immediate=True):
+            if cut := relay.cancel_utterance(utterance):
                 # Asked after the cut: only then is the clause playing marked interrupted, with its played share.
                 if heard is None:
                     heard = relay.heard_utterance(utterance)

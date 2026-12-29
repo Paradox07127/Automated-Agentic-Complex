@@ -1,4 +1,4 @@
-"""Native reads stay here and never enter the provider's history."""
+"""The short lines that name her steps."""
 
 
 def localized(language, zh, en, ja):
@@ -7,14 +7,14 @@ def localized(language, zh, en, ja):
 
 _KINDS = {"click": "press", "double": "double", "right": "right", "type": "fill", "key": "key", "drag": "drag", "open": "open"}
 DONE = {
-    "press": ("点了「{}」。", "Clicked “{}”.", "「{}」を押しました。"),
-    "double": ("双击了「{}」。", "Double-clicked “{}”.", "「{}」をダブルクリックしました。"),
-    "right": ("右键点了「{}」。", "Right-clicked “{}”.", "「{}」を右クリックしました。"),
-    "fill": ("输入了文字。", "Typed the text.", "文字を入力しました。"),
-    "open": ("打开了「{}」。", "Opened “{}”.", "「{}」を開きました。"),
-    "key": ("按了{}。", "Pressed {}.", "{}を押しました。"),
-    "drag": ("拖好了。", "Dragged it.", "ドラッグしました。"),
-    None: ("这一步操作过了。", "I did that step.", "この操作をしました。"),
+    "press": ("点了「{}」", "Clicked “{}”", "「{}」を押しました"),
+    "double": ("双击了「{}」", "Double-clicked “{}”", "「{}」をダブルクリックしました"),
+    "right": ("右键点了「{}」", "Right-clicked “{}”", "「{}」を右クリックしました"),
+    "fill": ("输入了文字", "Typed the text", "文字を入力しました"),
+    "open": ("打开了「{}」", "Opened “{}”", "「{}」を開きました"),
+    "key": ("按了{}", "Pressed {}", "{}を押しました"),
+    "drag": ("拖好了", "Dragged it", "ドラッグしました"),
+    None: ("这一步操作过了", "I did that step", "この操作をしました"),
 }
 
 
@@ -29,10 +29,6 @@ def narrated(action, title):
     return kind, title if len(title) <= 24 else title[:23] + "…"
 
 
-def line(table, step, language):
-    kind, title = step
-    return localized(language, *table[kind if title or kind in ("drag", "fill") else None]).format(title)
-
-
 def progress(steps, language):
-    return "✓ " + " · ".join(line(DONE, step, language)[:-1] for step in steps[-3:]) if steps else ""
+    return "✓ " + " · ".join(localized(language, *DONE[kind if title or kind in ("drag", "fill") else None]).format(title)
+                             for kind, title in steps[-3:]) if steps else ""

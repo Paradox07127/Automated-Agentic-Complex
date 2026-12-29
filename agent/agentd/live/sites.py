@@ -11,24 +11,9 @@ SEARCHING = ("search", "search_and_fetch")
 
 
 def clean_title(value, egress):
-    if not isinstance(value, str):
-        return ""
     title = egress.observed(re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip())[:110]
     start = title.rfind("[已遮蔽:")
     return title[:start] if start >= 0 and "]" not in title[start:] else title
-
-
-def result_row(row, egress):
-    """(URL parts, clean title); None for a row without https or a title."""
-    try:
-        parts = urlsplit(row["url"])
-        host = parts.hostname
-    except ValueError:
-        return None
-    title = clean_title(row.get("title"), egress)
-    if parts.scheme != "https" or not host or not title:
-        return None
-    return parts, title
 
 
 def search_backend(controller):
@@ -57,5 +42,14 @@ def results(controller, query, egress):
         found = search(backend, egress.observed(query), count=5)
     except (WebError, OSError, ValueError, ModelError):
         raise Refused("search_failed") from None
-    rows = [(result_row(row, egress), row["snippet"].strip()) for row in found]
-    return [{"title": row[1], "host": egress.observed(row[0].hostname), "excerpt": egress.observed(excerpt)} for row, excerpt in rows if row and excerpt]
+    rows = []
+    for row in found:
+        try:
+            parts = urlsplit(row["url"])
+            host = parts.hostname
+        except ValueError:
+            continue
+        title, excerpt = clean_title(row["title"], egress), row["snippet"].strip()
+        if parts.scheme == "https" and host and title and excerpt:
+            rows.append({"title": title, "host": egress.observed(host), "excerpt": egress.observed(excerpt)})
+    return rows

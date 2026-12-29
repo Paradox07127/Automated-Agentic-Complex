@@ -50,19 +50,8 @@ CLOUD = (TERRA, LUNA)
 FATAL = ("invalid_key", "model_denied", "quota", "chat_unavailable")  # what a new connection or another question cannot get past
 
 
-def _stream(model):
-    def factory(config):
-        from live.stream import Stream
-        return Stream(config, model)
-    return factory
-
-
-PROVIDERS = {name: _stream(name) for name in CLOUD}
-
-
 def open_session(name, config):
-    if config.chat:
-        return _stream(name)(config)
-    if name not in PROVIDERS:
+    from live.stream import Stream
+    if not config.chat and name not in CLOUD:
         raise ProviderError("no_model")
-    return PROVIDERS[name](config)
+    return Stream(config, name)

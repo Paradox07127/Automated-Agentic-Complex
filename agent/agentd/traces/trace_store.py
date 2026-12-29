@@ -1,4 +1,3 @@
-from contextlib import contextmanager
 import contextvars
 from datetime import datetime, timedelta
 import json
@@ -31,7 +30,7 @@ _UNCAPPED = " OR ".join([f"kind IN ({', '.join('?' * len(_UNCAPPED_KINDS))})",
 _UNCAPPED_ARGS = (*_UNCAPPED_KINDS, *(bound for prefix in KEPT_PREFIXES for bound in (prefix, prefix[:-1] + "/")))
 DECISION_KINDS = ("gate.decided", "behavior.ticked", "proactive.feedback")
 DECISION_PREFIXES = ("approval",)
-FIELDS = ("event_id", "trace_id", "turn_id", "producer", "producer_epoch", "seq", "kind", "status", "t_wall", "t_recv_wall")
+FIELDS = ("event_id", "trace_id", "turn_id", "producer", "producer_epoch", "seq", "kind", "status", "t_wall")
 COLUMNS = (*FIELDS, "day", "stored_at", "event", "text")
 EVENT = ", ".join((*FIELDS, "event"))
 
@@ -68,10 +67,7 @@ def _heads(value, leaf):
 
 def _event(row):
     """The whole event of a row of EVENT."""
-    event = {**dict(zip(FIELDS, row)), **json.loads(row[len(FIELDS)])}
-    if event["t_recv_wall"] is None:
-        del event["t_recv_wall"]
-    return event
+    return {**dict(zip(FIELDS, row)), **json.loads(row[len(FIELDS)])}
 
 
 def _forgotten(raw):
@@ -109,22 +105,20 @@ class TraceStore:
         self.hold_rows = 1
         self.flush()
 
-    @contextmanager
-    def _writing(self):
+    def emit(self, kind, trace_id, **fields):
         with self.lock:
-            yield
+            event_id = self._emit(kind, trace_id, **fields)
             full = len(self.held) >= self.hold_rows
         if full:
             self.flush()
-
-    def emit(self, kind, trace_id, **fields):
-        with self._writing():
-            return self._emit(kind, trace_id, **fields)
+        return event_id
 
     def _emit(self, kind, trace_id, *, turn_id=None, turn_generation=None, span_id=None, parent_span_id=None,
               causation_id=None, status="ok", attrs=None, texts=None, duration_ms=None, producer="agentd"):
         now = self.clock()
-        self._roll_day(now)
+        # Before the new event takes its seq, so the report of the previous day comes first.
+        if self.dropped and local(now).date().isoformat() != self.dropped_day:
+            self._report_dropped()
         attrs, text = dict(attrs or {}), {}
         for key, full in (texts or {}).items():
             attrs[key] = {"len": len(full), "head": full[:HEAD_MAX]}
@@ -140,11 +134,6 @@ class TraceStore:
             event["text"] = text
         self.seq[producer] += 1
         return event["event_id"] if self._write(event, now) else None
-
-    def _roll_day(self, now):
-        # Before the new event takes its seq, so the report of the previous day comes first.
-        if self.dropped and local(now).date().isoformat() != self.dropped_day:
-            self._report_dropped()
 
     def _write(self, event, now):
         day = local(now).date().isoformat()
@@ -178,7 +167,7 @@ class TraceStore:
         event = dict(event)
         text = event.pop("text", None)
         row = (event["event_id"], event["trace_id"], event["turn_id"], event["producer"], event["producer_epoch"],
-               event["seq"], event["kind"], event["status"], event["t_wall"], None, day, now,
+               event["seq"], event["kind"], event["status"], event["t_wall"], day, now,
                json.dumps({k: v for k, v in event.items() if k not in FIELDS}, ensure_ascii=False), None if text is None else json.dumps(text, ensure_ascii=False))
         self.held[event["event_id"]] = row
         if capped:
@@ -247,16 +236,8 @@ class TraceStore:
             elif row[-1] is not None:
                 event["text"] = json.loads(row[-1])
             events.append(event)
-        lags = {}
-        for e in events:
-            lag = lags.setdefault((e["producer"], e["producer_epoch"]), [])
-            if "t_recv_wall" in e:
-                lag.append(_parse(e["t_recv_wall"]) - _parse(e["t_wall"]))
-        skew = {group: min(lag) if lag else timedelta(0) for group, lag in lags.items()}
-        events.sort(key=lambda e: (_parse(e["t_wall"]) + skew[(e["producer"], e["producer_epoch"])],
-                                   e["producer"], e["producer_epoch"], e["seq"]))
-        return {"trace_id": trace_id, "events": events,
-                "skew_ms": {f"{p}/{epoch}": round(s / timedelta(milliseconds=1)) for (p, epoch), s in skew.items()}}
+        events.sort(key=lambda e: (_parse(e["t_wall"]), e["producer"], e["producer_epoch"], e["seq"]))
+        return {"trace_id": trace_id, "events": events}
 
     def turns(self, since=None, limit=50, *, turn_id=(), trace_id=()):
         where, args = [], []

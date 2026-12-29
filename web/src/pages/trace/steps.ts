@@ -82,14 +82,13 @@ function receipts(items: readonly WireRunItem[]) {
 export interface TurnInput {
   row: WireTraceTurn;
   events: TextEvent[];
-  skew?: Record<string, number>;
   items?: readonly WireRunItem[];
   mems?: TiMem[];
 }
 
-export function buildTurn({ row, events, skew = {}, items = [], mems = [] }: TurnInput): Turn {
+export function buildTurn({ row, events, items = [], mems = [] }: TurnInput): Turn {
   const start = isoToMs(row.started_at);
-  const evs: At[] = events.map((e) => ({ e, at: isoToMs(e.t_wall) - start + (skew[`${e.producer}/${e.producer_epoch}`] ?? 0) })).sort((a, b) => a.at - b.at);
+  const evs: At[] = events.map((e) => ({ e, at: isoToMs(e.t_wall) - start })).sort((a, b) => a.at - b.at);
   const of = (...kinds: string[]) => evs.filter((x) => kinds.some((k) => (k.endsWith('.') ? x.e.kind.startsWith(k) : x.e.kind === k)));
   const first = (kind: string) => evs.find((x) => x.e.kind === kind);
   const steps: Step[] = [];

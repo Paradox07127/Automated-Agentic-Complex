@@ -786,8 +786,8 @@ class FakeRelay:
     def end_utterance(self, utterance_id):
         pass
 
-    def cancel_utterance(self, utterance_id, reason="client_cancel", immediate=False):
-        self.calls.append(("cancel", reason, immediate))
+    def cancel_utterance(self, utterance_id):
+        self.calls.append(("cancel", "client_cancel", True))
 
     def cancel(self, reason="client_cancel", immediate=False):
         self.calls.append(("cancel", reason, immediate))

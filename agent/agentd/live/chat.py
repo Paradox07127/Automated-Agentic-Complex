@@ -175,7 +175,7 @@ class ChatTalk:
             if fresh:
                 raise ProviderError("forgotten")
             if cancelled():
-                billed({}, "cancelled")
+                billed({})
                 return
 
     def _run(self, text, jpeg, cancelled, billed, until):
@@ -235,7 +235,7 @@ class ChatTalk:
                 self._engine.meter("live_voice", config, result.get("model") or self._engine._model(config), status,
                                    result.get("usage"), result.get("cost_usd"), round((time.monotonic() - started) * 1000))
             if not held:  # else the same request goes out once more
-                billed(_usage(result.get("usage")), status)
+                billed(_usage(result.get("usage")))
         if code and not self._closed and not cancelled():
             if code == "auth_expired":
                 self._engine.check_login()

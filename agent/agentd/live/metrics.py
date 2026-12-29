@@ -38,7 +38,7 @@ class Timings:
                 if turn is not None and turn == self._turn:
                     self._counts[key] += value
 
-    def charge(self, usage, turn=None, status="completed", model=None):
+    def charge(self, usage, turn=None):
         # Provider totals include image and cached tokens: never add the breakdown to them.
         details = usage.get("input_tokens_details") or {}
         spent, said, cached = usage.get("input_tokens", 0), usage.get("output_tokens", 0), details.get("cached_tokens", 0)
@@ -47,15 +47,15 @@ class Timings:
         if self.meter is not None:
             bill = {"input_tokens": spent - cached, "output_tokens": said, "cache_read_input_tokens": cached,
                     "cache_creation_input_tokens": 0} if usage else {}
-            self.meter.record(model or self.model, "live_voice", SimpleNamespace(**bill), status, provider="openai")
+            self.meter.record(self.model, "live_voice", SimpleNamespace(**bill), provider="openai")
 
     def usage(self):
         with self._lock:
             return self._usage.copy()
 
-    def elapsed(self, name, since, now=None, *, turn):
+    def elapsed(self, name, since, *, turn):
         """Keeps the first of a name."""
-        now = time.monotonic() if now is None else now
+        now = time.monotonic()
         with self._lock:
             if turn is None or turn != self._turn:
                 return

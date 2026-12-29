@@ -68,27 +68,20 @@ export const WIRE_RUNTIME: WireRuntimePublic = {
   product_login: { pending: null, error: null, detail: null, accounts: {} },
 } as unknown as WireRuntimePublic;
 
-const usage = (calls: number, input: number, cacheWrite: number, cacheRead: number, output: number, cost: number, unpriced = 0): WireUsage => ({
+const usage = (calls: number, input: number, cacheWrite: number, cacheRead: number, output: number, cost: number): WireUsage => ({
   calls,
   input_tokens: input,
   cache_creation_input_tokens: cacheWrite,
   cache_read_input_tokens: cacheRead,
   output_tokens: output,
   cost_usd: cost,
-  unpriced,
-  incomplete: 0,
-  failed: 0,
-  cancelled: 0,
-  local: 0,
-  usage_missing: 0,
-  pricing_unverified: 0,
   estimated_usd: 0,
 });
 
 const BY_CALL = {
   background_job: usage(12, 96_000, 9_000, 61_000, 8_000, 0.21),
   desktop_task: usage(61, 412_000, 88_000, 300_000, 40_000, 0.29),
-  character_agent: usage(12, 150_000, 30_000, 60_000, 10_000, 0, 12),
+  character_agent: usage(12, 150_000, 30_000, 60_000, 10_000, 0),
   observation_summary: usage(96, 80_000, 2000, 10_000, 8000, 0.08),
   thought: usage(45, 38_000, 3000, 5000, 4000, 0.05),
 };
@@ -102,11 +95,10 @@ const sum = (rows: WireUsage[]): WireUsage =>
       a.cache_read_input_tokens + b.cache_read_input_tokens,
       a.output_tokens + b.output_tokens,
       a.cost_usd + b.cost_usd,
-      a.unpriced + b.unpriced,
     ),
   );
 
-/** `/diag/state` budget block. by_call tokens sum to 1.24 M; character runs (Codex) are unpriced. */
+/** `/diag/state` budget block. by_call tokens sum to 1.24 M. */
 export const WIRE_DIAG_BUDGET: WireDiagBudget = {
   screenshots: { used: 37, reserved: 1, released: 3, limit: 200 },
   model: { ...sum(Object.values(BY_CALL)), cost_usd: 0.42, by_call: BY_CALL, by_channel: {}, over_daily_cap: false },

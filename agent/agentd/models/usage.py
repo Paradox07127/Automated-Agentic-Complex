@@ -7,7 +7,6 @@ from typing import NamedTuple
 from brain.language import localized
 
 TOKENS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
-UNFINISHED = ("incomplete", "failed", "cancelled")
 LONG_PROMPT = 100_000  # prompt tokens (input + cache writes + cache reads) above which the long-prompt rates apply
 # USD per million tokens: https://platform.claude.com/docs/en/about-claude/pricing (read 2026-10-19).
 # (input, 5-minute cache write, 1-hour cache write, cache read, output) for short and long prompts.
@@ -120,8 +119,7 @@ class UsageMeter:
         self.language = lambda: None
         self._running = collections.Counter()
 
-    def record(self, model, call, usage, status="completed", local=False, *, provider=None, channel=None,
-               cost_usd=None, cost_source=None, counted=True):
+    def record(self, model, call, usage, local=False, *, provider=None, channel=None, cost_usd=None, counted=True):
         """counted: whether the call takes one of its purpose's runs for the day."""
         model = getattr(usage, "model", model)
         provider = provider or getattr(usage, "provider", None) or "unknown"
@@ -136,28 +134,25 @@ class UsageMeter:
             breakdown = getattr(usage, "cache_creation", None)
             short, long = _raw(breakdown, "ephemeral_5m_input_tokens"), _raw(breakdown, "ephemeral_1h_input_tokens")
             missing = type(short) is not int or type(long) is not int or short < 0 or long < 0 or short + long != tokens[1]
-        ended = [int(status == name) for name in UNFINISHED]
         direct_pricing = not local and provider == "anthropic" and channel == "anthropic_api" and model in PRICES
         tier = getattr(usage, "service_tier", None)
         geo = getattr(usage, "inference_geo", None)
         speed = getattr(usage, "speed", None)
         # Priority, batch and fast calls have other rates.
         factors_known = tier == "standard" and speed == "standard" and geo in ("global", "us")
-        pricing_unverified = int(direct_pricing and not missing and not factors_known)
         price = cost(model, usage) if direct_pricing and not missing and factors_known else None
         if not local and provider == "deepseek" and channel == "deepseek_api" and not missing:
             price = cost(model, usage, self.clock())
         if price is not None and direct_pricing and geo == "us":
             price *= 1.1
-        if cost_source == "sdk_estimate" and cost_usd is not None:
+        if cost_usd is not None:
             price = cost_usd
-        unpriced = int(not local and price is None)
         limits = self.limits()
         rate = UNPRICED_USD_PER_MTOK
         watch = self.on_near_cap is not None and (limits["daily_budget_usd"] is not None or limits["daily_token_cap"] is not None)
         caps = (limits["daily_budget_usd"], limits["daily_token_cap"])
         estimate = ((tokens[0] + tokens[1]) * rate["input"] + tokens[2] * rate["cache_read"]
-                    + tokens[3] * rate["output"]) / 1e6 if unpriced else 0.0
+                    + tokens[3] * rate["output"]) / 1e6 if not local and price is None else 0.0
         day = self._day()
         with self.lock:
             changed = self._caps not in (None, caps)
@@ -167,17 +162,12 @@ class UsageMeter:
                 existing = self.db.execute("SELECT channel_json FROM model_usage WHERE day = ? AND model = ? AND call = ?",
                                            (day, model, call)).fetchone()
                 details = json.loads(existing[0]) if existing else {}
-                key = json.dumps([provider, channel, bool(local), 2], separators=(",", ":"))
+                key = json.dumps([provider, channel, bool(local)], separators=(",", ":"))
                 item = details.setdefault(key, self._zero())
-                if cost_source == "sdk_estimate" and cost_usd is not None:
-                    item["cost_source"] = cost_source
                 item["calls"] += 1
-                for name, value in zip((*TOKENS, "cost_usd", *UNFINISHED, "usage_missing", "unpriced", "pricing_unverified",
-                                        "estimated_usd"),
-                                       (*tokens, price if price is not None else 0.0, *ended, int(missing), unpriced, pricing_unverified,
-                                        estimate)):
+                for name, value in zip((*TOKENS, "cost_usd", "estimated_usd"),
+                                       (*tokens, price if price is not None else 0.0, estimate)):
                     item[name] += value
-                item["local"] += int(local)
                 self.db.execute(
                     f"INSERT INTO model_usage (day, model, call, calls, {', '.join(TOKENS)}, cost_usd, channel_json)"
                     " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
@@ -274,5 +264,4 @@ class UsageMeter:
 
     @staticmethod
     def _zero():
-        return {"calls": 0, **{name: 0 for name in TOKENS}, "cost_usd": 0, "unpriced": 0,
-                **{name: 0 for name in UNFINISHED}, "local": 0, "usage_missing": 0, "pricing_unverified": 0, "estimated_usd": 0}
+        return {"calls": 0, **{name: 0 for name in TOKENS}, "cost_usd": 0, "estimated_usd": 0}

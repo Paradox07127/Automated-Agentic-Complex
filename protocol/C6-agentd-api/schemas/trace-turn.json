@@ -60,9 +60,6 @@
           "t_wall": {
             "type": "string"
           },
-          "t_recv_wall": {
-            "type": "string"
-          },
           "t_mono_ms": {
             "type": "number"
           },
@@ -102,12 +99,6 @@
         "additionalProperties": false
       }
     },
-    "skew_ms": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "number"
-      }
-    },
     "used": {
       "type": "array",
       "items": {
@@ -131,7 +122,6 @@
   "required": [
     "trace_id",
     "events",
-    "skew_ms",
     "used"
   ],
   "additionalProperties": false,
@@ -183,9 +173,6 @@
           }
         }
       ],
-      "skew_ms": {
-        "agentd/1797803966": 0
-      },
       "used": []
     }
   ]

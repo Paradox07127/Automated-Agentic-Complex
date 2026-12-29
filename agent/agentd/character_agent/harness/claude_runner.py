@@ -628,7 +628,6 @@ class ClaudeRunner(McpRunner):
                        "success": success, "subtype": outcome, "text": text,
                        "usage": usage, "context_tokens": run.get("context_tokens"),
                        "cost_usd": cost,
-                       "cost_source": None if cost is None else "sdk_estimate",
                        "stop_reason": stop,
                        "failure": None if success or run["cancelled"] else classify_failure(
                            " ".join(filter(None, (terminal, stop, subtype))), errors, status),

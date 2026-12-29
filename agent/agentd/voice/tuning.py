@@ -21,7 +21,6 @@ TUNING, BREEZE_TUNING = (REQUEST_SCHEMAS[f"character-voice{engine}-request.json"
                          for engine in ("", "-breeze"))
 EMPTY, EMPTY_BREEZE = dict.fromkeys(TUNING), dict.fromkeys(BREEZE_TUNING)
 INFERENCE = ("temperature", "top_k", "sample_steps", "cfg_rate")
-BREEZE_LANGUAGES = ("zh", "en")  # the languages Breeze speaks
 EMOTION_STRENGTH = 1.5  # the emotion strength of a character with none set
 _EXPRESSIVE = re.compile(SOUND.pattern + r"|\[laugh\]|\[sigh\]", re.IGNORECASE)
 _UNSPOKEN = re.compile(_EXPRESSIVE.pattern + r"|[\s，。！？、；：,.!?;:~～…—\-]+", re.IGNORECASE)

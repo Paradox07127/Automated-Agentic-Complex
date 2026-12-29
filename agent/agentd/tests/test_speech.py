@@ -419,7 +419,7 @@ class UtteranceTest(unittest.TestCase):
                 self.assertTrue(wait_for(lambda: relay.lines.since(0)))
                 self.assertTrue(relay.busy())
                 if how == "by_id":
-                    self.assertTrue(relay.cancel_utterance(utterance_id, "client_cancel"))
+                    self.assertTrue(relay.cancel_utterance(utterance_id))
                 else:
                     self.assertTrue(relay.cancel())
                 lines = self.collect(relay, 1)
@@ -431,24 +431,18 @@ class UtteranceTest(unittest.TestCase):
                 self.assertEqual(len(tts.bodies), 1)
 
     def test_clause_end_cut_lets_the_current_stream_finish_and_drops_the_queue(self):
-        for how in ("by_id", "current"):
-            with self.subTest(how=how):
-                tts, relay, release = self.held(0, segments=10)
-                utterance_id, _ = self.spoken(relay, ["第一个分句，", "第二个分句，", "第三个分句。"],
-                                              interrupt_policy="clause_end")
-                self.assertTrue(wait_for(lambda: relay.lines.since(0)))
-                if how == "by_id":
-                    self.assertTrue(relay.cancel_utterance(utterance_id, "client_cancel"))
-                else:
-                    self.assertTrue(relay.cancel())
-                release.set()
-                lines = self.collect(relay, 1)
-                self.assertEqual(lines[-1]["event"], "complete")
-                self.assertNotIn("cancelled", [l["event"] for l in lines])
-                self.assertIsNone(c2.check([json.dumps(l) for l in lines]))
-                self.assertEqual(self.states(relay, utterance_id, 3), ["ready", "cancelled", "cancelled"])
-                time.sleep(0.2)
-                self.assertEqual(len(tts.bodies), 1)
+        tts, relay, release = self.held(0, segments=10)
+        utterance_id, _ = self.spoken(relay, ["第一个分句，", "第二个分句，", "第三个分句。"], interrupt_policy="clause_end")
+        self.assertTrue(wait_for(lambda: relay.lines.since(0)))
+        self.assertTrue(relay.cancel())
+        release.set()
+        lines = self.collect(relay, 1)
+        self.assertEqual(lines[-1]["event"], "complete")
+        self.assertNotIn("cancelled", [l["event"] for l in lines])
+        self.assertIsNone(c2.check([json.dumps(l) for l in lines]))
+        self.assertEqual(self.states(relay, utterance_id, 3), ["ready", "cancelled", "cancelled"])
+        time.sleep(0.2)
+        self.assertEqual(len(tts.bodies), 1)
 
 
 RATE = 24000  # Breeze PCM

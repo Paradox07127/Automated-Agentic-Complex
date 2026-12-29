@@ -26,26 +26,19 @@ import { hashQuery } from '../ui/pageQuery';
 
 const stamp = <T extends object>(block: T, at: string) => ({ ...block, updated_at: at });
 
-const use = (calls: number, input: number, cache: number, out: number, cost = 0, unpriced = 0): WireUsage => ({
+const use = (calls: number, input: number, cache: number, out: number, cost = 0): WireUsage => ({
   calls,
   input_tokens: input,
   cache_creation_input_tokens: 0,
   cache_read_input_tokens: cache,
   output_tokens: out,
   cost_usd: cost,
-  unpriced,
-  incomplete: 0,
-  failed: 0,
-  cancelled: 0,
-  local: 0,
-  usage_missing: 0,
-  pricing_unverified: 0,
   estimated_usd: 0,
 });
 
 const BY_CHANNEL: Record<string, WireUsage> = {
   anthropic_api: use(160, 92_000, 400_000, 48_000, 0.4),
-  chatgpt_subscription: use(12, 60_000, 90_000, 10_000, 0, 12),
+  chatgpt_subscription: use(12, 60_000, 90_000, 10_000),
   deepseek_api: use(42, 30_000, 8000, 4000, 0.02),
 };
 
@@ -281,7 +274,7 @@ function turnEvents(id: string, withText = false): TraceTurnResponse | null {
   const r = TRACE_TURNS.find((x) => x.trace_id === id);
   const events = [...(r ? eventsOf(r, withText) : []), ...DECISIONS.filter((e) => e.trace_id === id)].sort((a, b) => isoToMs(a.t_wall) - isoToMs(b.t_wall));
   if (events.length === 0) return null;
-  return { trace_id: id, events, skew_ms: { 'agentd/1': 0 }, used: C1_TURNS.find((t) => t.turn_id === r?.turn_id)?.used ?? [] };
+  return { trace_id: id, events, used: C1_TURNS.find((t) => t.turn_id === r?.turn_id)?.used ?? [] };
 }
 
 /** `GET /diag/mood`: a pat and a kind word after a failed task. */
