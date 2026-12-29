@@ -174,6 +174,18 @@ Dev Console: run the same command in a session with a desktop (`py -3 -I tools\d
 
 To run the shell by hand, config.json must have `agentd_dir`, `python` and `agentd_port`; to draw characters it also needs `avatar_app` (the renderer's directory) and `avatar_executable` (`efw.exe`); without `support_dir` and `agentd_state_dir` it uses the folder config.json is in and `agentd/` inside it; to go on with the installed app’s data, name its folders in the two fields. See [Electron shell · Windows differences](architecture/shell.en.md#windows-differences) for the shell's other differences from macOS.
 
+## Example: notices from a device
+
+Run [device_events.py](examples/device_events.py) on the desktop with Python 3.12. It previews one JSON line at a time on standard input, for example:
+
+```json
+{"id":1,"event":"attention"}
+```
+
+To send notices, enable [External Agent Access](manual/tasks/external-agents.en.md) and pass the absolute path of its local command as `--launcher`. Only the three fixed messages for `attention`, `done` and `failed` reach `character-notify`. Use one trusted producer per stream. Keep transport and authentication outside the example; do not share the app's credentials.
+
+Give each event a new positive 31-bit integer ID. The last 128 previews, accepted notices and uncertain attempts are deduplicated until exit. A reused ID with a different event is a conflict. `disabled` and `unavailable` allow retry; check `unknown` before resending. `accepted` names the route the app chose, not proof of display, playback, a read receipt or job success. Keep other delivery channels independent.
+
 ## Verification gates
 
 Run `python3 -I tools/qa/gate.py --profile public` for the public CI checks. They need no private assets or GPU. Run the relevant agentd, Electron and browser tests above when changing those features.
