@@ -273,7 +273,8 @@ class ClaudeBackend(Backend):
         elif kind == "result":
             self.tools.clear()
             held = self.result or {}
-            if held and not event.get("num_turns") and not event.get("result"):  # its turn answers several ends together, and is still to come
+            # Its turn answers several ends together, and is still to come.
+            if held and not event.get("is_error") and not event.get("num_turns") and not event.get("result"):
                 event = {**held, "permission_denials": event.get("permission_denials")}
             self.result = {**event, "permission_denials": [*(held.get("permission_denials") or ()), *(event.get("permission_denials") or ())]}
         elif self.session.run.cancelled.is_set() and self.turns.idle and not self.turns.owed:
@@ -296,8 +297,8 @@ class ClaudeBackend(Backend):
 
 class CodexBackend(Backend):
     def __init__(self, manager, session):
-        self.turn_id = None  # under the manager lock, as ended
-        self.ended = set()  # turns whose run was stopped before Codex named them
+        self.turn_id = None  # of a run: only the turn/start reply names it
+        self.early = None  # messages in transcript order until that reply arrives
         self.changes = {}
         self.helpers = {}  # live thread -> (run, turn) for interrupts and requests before the transcript catches up
         self.threads = set()  # those of all its sub-agents, the ones at rest too
@@ -350,11 +351,16 @@ class CodexBackend(Backend):
     def request(self, method, params):
         return on_loop(self.client.request(method, params)).result()
 
+    def policy(self, mode):
+        config = self.request("config/read", {"includeLayers": False})
+        return turn_policy(mode, config.get("config", {}).get("sandbox_workspace_write") or {})
+
     def send(self, text, policy=None):
-        self.session.text, self.turn_id = "", None
+        self.session.text, self.turn_id, self.early = "", None, []
+        run = self.session.run
         started = on_loop(self.client.begin_turn({"threadId": self.session.native_id,
                                                   "input": [{"type": "text", "text": text}], **(policy or {})}))
-        threading.Thread(target=self._started, args=(started, self.session.run), daemon=True).start()
+        started.add_done_callback(lambda result: self.messages.put(("turn/start", run, result)))
 
     def steer(self, text):
         return on_loop(self.client.request("turn/steer", {"threadId": self.session.native_id, "expectedTurnId": self.turn_id,
@@ -383,13 +389,13 @@ class CodexBackend(Backend):
                 self.stop(0)  # what it may still start would run unseen
             return
         with self.manager.lock:
-            if self.manager.run_current(self.session, run) and not run.waiting_for_agents:
-                self.turn_id = turn_id
-            elif run.cancelled.is_set() and run.phase == "idle":
-                self.ended.add(turn_id)
-                if self.turn_id == turn_id:
-                    self.turn_id = None
+            if not self.manager.run_current(self.session, run):
                 on_loop(self.client.interrupt(self.session.native_id, turn_id))
+                return
+            self.turn_id = turn_id
+            early, self.early = self.early, None
+        for message in early:
+            self.handle(message)
 
     def interrupt(self):
         commands = self.session.run.commands
@@ -411,7 +417,7 @@ class CodexBackend(Backend):
                     await self.client.request("thread/backgroundTerminals/terminate", {"threadId": thread, "processId": terminal["processId"]})
 
     def set_approval_mode(self, mode):
-        """As CodexRunner.apply_approval_mode; a later turn gets a process in the new mode."""
+        """As CodexRunner.apply_approval_mode; a later turn starts in the new mode."""
         with self.manager.lock:
             turn_id = self.turn_id
             stops = self.approval == "all" and mode != "all"
@@ -442,14 +448,21 @@ class CodexBackend(Backend):
 
     def handle(self, message):
         method, params, reply = message
+        if method == "turn/start":
+            return self._started(reply, params)
+        if self.early is not None and self.session.busy:
+            self.early.append(message)
+            return
         thread = params.get("threadId")
         main = thread == self.session.native_id
         if reply is not None:
             # The turn it was asked in: a card or an accept once that turn has ended would answer a stale request.
             threading.Thread(target=self._answer, args=(method, params, reply, self._turn(thread)), daemon=True).start()
+        elif main and params.get("turnId", self.turn_id) != self.turn_id:
+            return
         elif action := refused(method, params):
             run = self.session.run
-            if params["turnId"] != (self.turn_id if main else run.helpers.get(thread)):
+            if not main and params["turnId"] != run.helpers.get(thread):
                 return
             kind, text, files = action
             run.refused[text] = ({"execute": "command", "edit": "fileChange"}.get(kind, "permissions"), text, files or None)
@@ -464,10 +477,10 @@ class CodexBackend(Backend):
             pass
         elif main and method == "turn/started":
             with self.manager.lock:
-                if params["turn"]["id"] not in self.ended:
+                if self.early is None and self.turn_id is None:  # Codex goes on by itself, as after its sub-agents ended
                     self.turn_id = params["turn"]["id"]
-                    if self.asked_now:
-                        on_loop(self.client.interrupt(self.session.native_id, self.turn_id))
+                if params["turn"]["id"] == self.turn_id and self.asked_now:
+                    on_loop(self.client.interrupt(self.session.native_id, self.turn_id))
         elif method == "item/agentMessage/delta":
             self.session.text += params.get("delta", "")
             self.manager.progress(self.session, "thinking", self.session.text)
@@ -510,11 +523,9 @@ class CodexBackend(Backend):
                 text = (turn.get("error") or {}).get("message")
             elif status == "interrupted" and asked_now and not run.cancelled.is_set():
                 try:
-                    config = self.request("config/read", {"includeLayers": False})
+                    policy = self.policy(asked_now)
                 except RunnerFailure as error:
                     status, text = "failed", self.manager.text("config_failed", error=error)
-                else:
-                    policy = turn_policy(asked_now, config.get("config", {}).get("sandbox_workspace_write") or {})
             with self.manager.lock:
                 if self.session.backend is not self or self.session.run is not run or not self.session.busy:
                     return
@@ -878,11 +889,19 @@ class SessionManager:
         run, backend, created = session.run, session.backend, False
         told = text + LOOK_ONLY if session.mode == "read_only" and (run.first or session.native_id is None) else text
         try:
-            if backend is not None and backend.approval != self.approval(session):
-                with self.lock:
-                    session.backend = None
-                backend.stop()
-                backend = None
+            policy = None
+            if backend is not None and backend.approval != (mode := self.approval(session)):
+                if isinstance(backend, CodexBackend) and backend.at_work:
+                    try:
+                        policy = backend.policy(mode)
+                    except RunnerFailure as error:
+                        self.turn_ended(session, "failed", self.text("config_failed", error=error), backend=backend, run=run)
+                        return "failed"
+                else:
+                    with self.lock:
+                        session.backend = None
+                    backend.stop()
+                    backend = None
             if backend is None:
                 if run.first: session.native_id = None  # an engine keeps no session in which it has read nothing
                 backend = (ClaudeBackend if session.target == "claude" else CodexBackend)(self, session)
@@ -903,7 +922,11 @@ class SessionManager:
                 waiting = [] if alone else session.unread
                 run.prompt = "\n\n".join([*(words for words, _ in waiting), told])
                 run.replayed = len(waiting)
-                backend.send(run.prompt)
+                if policy:
+                    backend.approval = mode
+                    backend.send(run.prompt, policy)
+                else:
+                    backend.send(run.prompt)
             if created and backend.approval != (mode := self.approval(session)):  # chosen while it started
                 backend.set_approval_mode(mode)
             return "started"
