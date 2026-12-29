@@ -74,6 +74,20 @@ npm --prefix web ci --ignore-scripts
 npm --prefix web run dev
 ```
 
+## 示例：用 Pi 查阅外部资料
+
+[reference_notes.py](examples/reference_notes.py) 通过 MCP 标准输入输出提供两条虚构的棋盘游戏规则。使用 Pi 并开启原生工具时，把下面这一项加入用户 Pi 配置 `mcp.json` 的 `mcpServers`，将占位符换成本仓库开发环境的绝对路径。删除该项即可断开。
+
+```json
+{"reference":{"command":"<agent 环境的 Python>","args":["-I","<reference_notes.py 的路径>"]}}
+```
+
+先用 `{"query":"tiles"}` 调用 `lookup`。默认没有写入工具。要收集建议，在 `args` 末尾追加 `"--inbox"` 和一个已存在的独立审核目录的绝对路径。这时可以用 `suggest` 提交新条目的文字；如果是纠错，还需附上查询返回的 ID 和版本。每次提交只留一份 JSON 草稿，由人在来源端复核内容和版本后决定是否采纳。示例没有应用草稿的工具。
+
+要改用只读导出文件，在 `args` 末尾追加 `"--snapshot"` 和它的绝对路径。格式为 `{"tiles":{"revision":2,"text":"Use square tiles."}}`。ID 唯一，长 1–64 个字符；版本为正整数，每次修改都要递增；正文长 1–500 个字符。文件上限 256 KiB，每次查询最多返回 5 条。
+
+只导出用户愿意交给当前模型的资料。原生工具不是沙箱，来源端的写权限应独立保管。示例不修改角色记忆，也不需要打开「外部智能体接入」。
+
 ## 构建与测试
 
 agentd 单测（需要先装好 Pi 运行时）：
