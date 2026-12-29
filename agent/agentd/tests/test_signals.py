@@ -10,7 +10,7 @@ from brain.egress import EgressPolicy  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from character.signals import Signals  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
-from sessions.registry import Registry  # noqa: E402
+from sessions.registry import SESSION_TTL, Registry  # noqa: E402
 from support import NO_LOG, NO_SEMANTIC, user  # noqa: E402
 from character.thoughts import HOLD, Thoughts  # noqa: E402
 from test_thoughts import SILENT, FakeSemantic as Model  # noqa: E402
@@ -236,6 +236,16 @@ class SignalsTest(unittest.TestCase):
         self.assertEqual(self.posts, [])
         self.hook('StopFailure', error='rate_limit')
         self.assertEqual(self.reasons(), ['session_error'])
+
+    def test_only_a_known_turn_is_told_as_done_after_a_long_silence(self):
+        self.hook('UserPromptSubmit')
+        self.now += SESSION_TTL + 1
+        self.signals.tick(self.now)
+        self.assertEqual(self.registry.snapshot()['sessions'], [])
+        self.hook('Stop', 'B', last_assistant_message='好了。')
+        self.assertEqual(self.posts, [])
+        self.hook('Stop', last_assistant_message='好了。')
+        self.assertEqual(self.reasons(), ['turn_done'])
 
     def test_a_done_line_never_quotes_a_secret_from_the_assistant_message(self):
         self.hook('UserPromptSubmit')

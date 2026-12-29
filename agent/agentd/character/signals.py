@@ -210,7 +210,8 @@ class Signals:
             rows = self.registry.snapshot(now)['sessions']
             live = {(r['source'], r['session_id']): r for r in rows}
             pending = {r['request_id'] for r in self.pending()}
-            self._turns = {key: turn for key, turn in self._turns.items() if key in live}
+            # A turn may be silent for longer than the registry keeps its session.
+            self._turns = {key: turn for key, turn in self._turns.items() if key in live or not turn['ended']}
             lines = self._lines()
             for row in rows:
                 if self._own(row['session_id']) or not self.allowed(row):
