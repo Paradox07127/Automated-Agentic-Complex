@@ -23,7 +23,7 @@ from route_registry import REGISTRY
 
 
 # A minimal request each user_data route answers with its own handler.
-QUERIES = {"DELETE /memory": "?scope=all", "DELETE /memory/facts/:fact_id": "?expected_version=1",
+QUERIES = {"DELETE /memory": "?scope=facts", "DELETE /memory/facts/:fact_id": "?expected_version=1",
            "DELETE /observation": "?range=15m", "GET /history": "?character=aster&q=" + quote("乌龙茶")}
 BODIES = {"POST /memory/facts": {"text": "喜欢乌龙茶"}, "POST /memory/facts/:fact_id/confirm": {"expected_version": 1},
           "POST /memory/facts/:fact_id/reject": {"expected_version": 1}, "PUT /memory/paused": {"paused": True},
@@ -81,7 +81,7 @@ class PluginRoutesTest(unittest.TestCase):
                         self.assertEqual(status, 200)
                         self.assertNotIn(fact_id, [fact["fact_id"] for fact in server.memory.active()])
                     elif name == "DELETE /memory":
-                        self.assertEqual((server.memory.active(), history.page()[0]), ([], []))
+                        self.assertEqual(server.memory.active(), [])
                 elif route.plugins:
                     status, body = support.fetch(server, route.method, path, token=getattr(server, route.tokens[0]))
                     self.assertEqual((status, body["error"]), (409, "plugin_off"))

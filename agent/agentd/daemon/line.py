@@ -735,7 +735,7 @@ class Line(threading.Event):
             identity = {"line_id": self.line_id, "run_id": run_id, "generation": self.generation,
                         "lane": "agent" if run_id else "side" if self.side else "character",
                         "conversation_id": trace.get("conversation_id")}
-            if self.forgotten or self.line_id in daemon._erased or trace.get("history") != daemon.history_generation:
+            if self.forgotten or self.line_id in daemon._erased:
                 self.running = None
                 if final:
                     daemon.feed.publish("line", line_end({**identity, "final": True, "cancelled": True}))

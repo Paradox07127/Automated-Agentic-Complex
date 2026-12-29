@@ -82,7 +82,7 @@ class DailiesTurnTests(integration.IntegrationFixture):
             results.append((yield from session.use(options, 'game_dailies', {'action': 'start'})))
             yield from chat(session, prompt, options)
         self.script = script
-        self.controller.prepare('gift-1', 'hello', Line(self.server), self.server.turn_generation, 'gift', {'remember': True, 'history': None})
+        self.controller.prepare('gift-1', 'hello', Line(self.server), self.server.turn_generation, 'gift', {'remember': True, 'trace_generation': None})
         self.assertEqual(results[0]['error']['code'], 'tool_not_allowed_in_mode')
 
     def test_switched_off_there_is_no_tool_and_no_page(self):

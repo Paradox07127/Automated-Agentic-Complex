@@ -214,13 +214,13 @@ class MemoryPipeline:
 
     def _fence(self):
         s = self.server
-        epoch, history = s.memory.content_epoch, s.history_generation
-        return lambda: s.memory.content_epoch == epoch and s.history_generation == history \
+        epoch = s.memory.content_epoch
+        return lambda: s.memory.content_epoch == epoch \
             and not s.closing and not self.stopped.is_set() and s.avatar['visible']
 
     def run_once(self):
         s, c = self.server, self.controller
-        valid = self._fence()  # before the read: a forget or chat clear during it voids the batch
+        valid = self._fence()  # before the read: a forget during it voids the batch
         if s.memory.paused() or not valid(): return None
         sources = self.sources()
         if not sources or not self.due(sources): return None

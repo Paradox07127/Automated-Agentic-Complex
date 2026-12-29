@@ -137,7 +137,7 @@ class ProactiveServerTest(test_server.ObservedCase):
         answered.set()
         self.assertTrue(test_turn.wait_for(lambda: not self.server._live_lines))
 
-    def test_what_she_reported_goes_with_its_conversation_and_with_the_history(self):
+    def test_what_she_reported_goes_with_its_conversation(self):
         topics, log = self.server.history.conversations, self.server.proactive_log
         self.server.character_agent.end_waiting = lambda ident: None
 
@@ -146,31 +146,35 @@ class ProactiveServerTest(test_server.ObservedCase):
                                                    plain=words, scripted=("work_report", words)))
             until(self, lambda: not self.server._live_lines)
             return topics.active
+        def delete(ident):
+            self.assertEqual(self.request("DELETE", f"/conversations/{ident}", {"expected_version": topics.get(ident)["revision"]})[0], 200)
         gone = report("one", "SECRET-ONE is done")
         self.stay(STAY + 2)
         thoughts = [text for text, _ in log.recent(9)][:-1]
         self.assertTrue(thoughts)
         topics.create()
-        report("two", "SECRET-TWO is done")
-        self.assertEqual(self.request("DELETE", f"/conversations/{gone}", {"expected_version": topics.get(gone)["revision"]})[0], 200)
+        second = report("two", "SECRET-TWO is done")
+        delete(gone)
         self.assertEqual(log.recent(9), [], "a line of hers may tell of the chat that went")
         words = lambda: [text for text, in log.db.execute("SELECT text FROM proactive_log WHERE text != '' ORDER BY shown_at DESC")]  # noqa: E731
         self.assertEqual(words(), ["SECRET-TWO is done", *thoughts])
-        self.server.clear_history()
+        delete(second)
         self.assertEqual(words(), thoughts, "the user keeps her words")
 
-    def test_a_report_that_outlives_a_clear_of_the_history_leaves_no_words(self):
-        self.server.character_agent.end_waiting = self.server.cancel_turn = lambda reason: None  # the line finishes after the clear
-        asked = []
+    def test_a_report_that_outlives_its_conversation_leaves_no_words(self):
+        topics = self.server.history.conversations
+        self.server.character_agent.end_waiting = self.server.cancel_turn = lambda *_: None  # the line finishes after the deletion
+        asked, gone = [], []
 
         def recheck():
             asked.append(len(asked))
             if len(asked) == 2:  # its words are about to show
-                self.server.clear_history()
+                topics.delete(topics.active, {"expected_version": topics.get(topics.active)["revision"]})
+                gone.append(True)
             return True
         self.assertTrue(self.server.claim_line("one", "SECRET is done", recheck=recheck, plain="SECRET is done", scripted=("work_report", "SECRET is done")))
         until(self, lambda: not self.server._live_lines)
-        self.assertEqual(len(asked), 2)
+        self.assertEqual((len(asked), gone), (2, [True]))
         self.assertEqual(self.server.proactive_log.recent(9), [])
 
     def test_a_line_made_with_a_memory_the_user_deletes_is_never_said_and_is_written_again_without_it(self):
@@ -270,35 +274,30 @@ class ProactiveServerTest(test_server.ObservedCase):
         self.assertEqual(len(self.model.calls), 1)
         self.assertNotIn("SECRET", self.sent())
 
-    def test_a_line_that_waits_is_written_again_after_a_conversation_or_the_history_is_deleted(self):
+    def test_a_line_that_waits_is_written_again_after_a_conversation_is_deleted(self):
         topics = self.server.history.conversations
         self.server.character_agent.end_waiting = lambda ident: None
+        self.chat("said", "SECRET plan", "That SECRET is safe with me.")
+        self.model.replies = [json.dumps({"thought": words, "offer": None, "reply": None})
+                              for words in ("You told me a SECRET.", "The build is quiet.")]
+        said, run = len(self.lines()), self.model.run
 
-        def one():
-            gone = topics.active
-            topics.create()
-            self.assertEqual(self.request("DELETE", f"/conversations/{gone}", {"expected_version": topics.get(gone)["revision"]})[0], 200)
-        for case, delete, again in (("one conversation", one, "The build is quiet."), ("the history", self.server.clear_history, "One more session to watch.")):
-            with self.subTest(case):
-                self.chat(case, "SECRET plan", "That SECRET is safe with me.")
-                self.model.replies = [json.dumps({"thought": words, "offer": None, "reply": None})
-                                      for words in (f"You told me a SECRET in {case}.", again)]
-                said, run = len(self.lines()), self.model.run
-
-                def answers(*args, **kwargs):
-                    value = run(*args, **kwargs)
-                    self.model.run, self.server.gate.user = run, lambda: user(user_speaking=True)  # as the answer comes
-                    return value
-                self.model.run = answers
-                self.server.thoughts.tell(Trigger("started", case, "A session started working."))
-                self.assertEqual(self.lines()[said:], [])
-                self.assertIn("SECRET", json.dumps(self.model.calls[-1]["evidence"]))
-                delete()
-                self.server.gate.user = user
-                self.now += 1
-                self.server.thoughts.tick()
-                self.assertEqual([line["text_delta"] for line in self.lines()[said:]], [again])
-                self.assertNotIn("SECRET", json.dumps(self.model.calls[-1]["evidence"]))
+        def answers(*args, **kwargs):
+            value = run(*args, **kwargs)
+            self.model.run, self.server.gate.user = run, lambda: user(user_speaking=True)  # as the answer comes
+            return value
+        self.model.run = answers
+        self.server.thoughts.tell(Trigger("started", "said", "A session started working."))
+        self.assertEqual(self.lines()[said:], [])
+        self.assertIn("SECRET", json.dumps(self.model.calls[-1]["evidence"]))
+        gone = topics.active
+        topics.create()
+        self.assertEqual(self.request("DELETE", f"/conversations/{gone}", {"expected_version": topics.get(gone)["revision"]})[0], 200)
+        self.server.gate.user = user
+        self.now += 1
+        self.server.thoughts.tick()
+        self.assertEqual([line["text_delta"] for line in self.lines()[said:]], ["The build is quiet."])
+        self.assertNotIn("SECRET", json.dumps(self.model.calls[-1]["evidence"]))
 
     def chat(self, ident, user_text, reply, at=None):
         """A turn of the chat that ended."""

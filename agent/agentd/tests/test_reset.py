@@ -155,27 +155,6 @@ class ResetTest(unittest.TestCase):
         self.assertEqual([d for d in gone if d.exists()], [])
         self.assertTrue(outside.exists())
 
-    def test_a_history_clear_cut_off_between_its_two_stores_is_finished_by_the_next_clear(self):
-        from character_agent.integration import CharacterAgentController
-        controller = self.server.character_agent = CharacterAgentController(self.server, self.state)
-        self.addCleanup(controller.store.close); self.addCleanup(controller.workspace.close)
-        history, runs = self.server.history, controller.store
-        conversation = history.conversations.active
-        self.turn("你好")
-        runs.begin("t", conversation, "aster", 0)
-        job = controller.jobs.store.submit('核查', {'user_request': 'private-job-text'}, conversation_id=conversation)
-        runs.begin(job['run_id'], conversation, 'aster', 0)
-
-        def ledger():
-            return {r[0] for r in runs.db.execute("SELECT run_id FROM character_runs")}
-        with patch("personal.history.forget_index", side_effect=RuntimeError), patch.object(self.server, "handle_error"):
-            self.request("DELETE", "/memory?scope=history")  # as a process that ends between the two stores' commits
-        self.assertEqual((self.count("agentd.sqlite", "history_turns"), ledger()), (1, {job['run_id']}))
-        self.assertFalse(any(i["event"] == "conversation" and i["data"]["action"] == "cleared" for i in self.server.feed.since(0)))
-        self.request("DELETE", "/memory?scope=history")
-        self.assertEqual((self.count("agentd.sqlite", "history_turns"), ledger()), (0, {job['run_id']}))
-        runs.begin('again', conversation, 'aster', 0)  # the kept job may start another run
-
 
 class ResetLocalDataTest(unittest.TestCase):
     """Also when a store will not open."""

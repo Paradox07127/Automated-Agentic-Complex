@@ -203,7 +203,7 @@ class PlayerGoneTest(PlaybackCase):
         whole = "".join(self.CLAUSES)
         for case in ("renderer_gone", "renderer_gone_late_end", "tts_failed"):
             with self.subTest(case=case):
-                self.server.history.clear()
+                self.server.history.conversations.create()
                 now = [100.0]
                 self.relay.clock = lambda: now[0]
                 self.requested()
@@ -250,7 +250,7 @@ class TakenOverTest(PlaybackCase):
 
     def spoken(self):
         """The line 你好 in three clauses, synthesized, its first clause played: its line_id and clause speech_ids."""
-        self.server.history.clear()
+        self.server.history.conversations.create()
         self.requested()
         self.fake.chunks, before = self.CLAUSES, len(self.tts.bodies)
         ended = sum(line["event"] in ("complete", "cancelled") for line in self.collect(self.relay, 0))

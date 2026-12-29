@@ -92,14 +92,14 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
                 timeline.expire(clock());server.coding.expire(clock())
                 self.assertEqual(self.controller.knowledge().valid(waiting),goes_on)
 
-    def test_the_words_of_what_she_did_in_a_window_go_with_what_was_seen_and_with_the_history(self):
+    def test_the_words_of_what_she_did_in_a_window_go_with_what_was_seen(self):
         enable_plugins(self,'screen_awareness');self.share()
         server,store=self.server,self.controller.store
         open_timeline(self,self.root/'timeline.sqlite',server.attention.blacklist,server)
         server.capture=CaptureManager(server.feed,server.attention.blacklist,lambda:None,budget_store(self),vision=object())
         exclude=lambda field,value:('POST','/blacklist',{'field':field,'value':value,'delete_existing':True})  # noqa: E731
         for n,(method,path,*body) in enumerate((exclude('app_names','Mail'),exclude('titles','工资'),('DELETE','/observation?range=today'),('DELETE','/observation?range=15m'),
-                ('DELETE','/attention'),('DELETE','/memory?scope=history'),('DELETE','/memory?scope=all'))):
+                ('DELETE','/attention'))):
             with self.subTest(path,body=body):
                 for state in ('done','lost','refused'):
                     run=f'{state} {n}'

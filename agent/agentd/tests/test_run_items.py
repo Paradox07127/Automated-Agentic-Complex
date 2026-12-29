@@ -46,7 +46,7 @@ class RunItemTests(unittest.TestCase):
         self.store.forget_runs((), conversation_id='conversation')
         self.assertEqual(self.store.items('run'), [])
         self.assertEqual(len(self.store.items('other')), 1)
-        self.store.forget_runs(['other'])
+        self.store.forget_runs(['other'], conversation_id='conversation')
         self.assertEqual(self.store.items('other'), [])
         self.store.begin('last', 'conversation', 'character', 1)
         self.store.item(item(run_id='last'))

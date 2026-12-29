@@ -78,7 +78,7 @@ class TracingMixin:
         trace = {"trace_id": trace_id or new_trace_id(), "turn_id": line_id, "generation": generation,
                  "span": new_span_id(), "observation": new_span_id(), "last": causation, "cancel": None,
                  "began": time.time() * 1000, "done": False, "source": source, "marks": [],
-                 "character_id": self.character, "history": self.history_generation, "trace_generation": self.trace_generation, "remember": remember}
+                 "character_id": self.character, "trace_generation": self.trace_generation, "remember": remember}
         if not detached:
             self._turn_trace = trace
         attrs = {"source": source} if voice_timing is None else {"source": source, "voice_timing": voice_timing}
@@ -88,8 +88,6 @@ class TracingMixin:
         return trace
 
     def _current(self, trace):
-        if trace["history"] != self.history_generation:
-            return False
         topic = trace.get("conversation_id")
         return not topic or self.history.conversations.exists(topic)
 
@@ -99,9 +97,6 @@ class TracingMixin:
         except sqlite3.Error:
             LOG.exception("trace_topic_read_failed")  # must not end the line, as in _trace
             return False
-
-    def _trace_epoch(self):
-        return self.history_generation, self.trace_generation
 
     def _step(self, trace, kind, span, **fields):
         with self._write_lock:

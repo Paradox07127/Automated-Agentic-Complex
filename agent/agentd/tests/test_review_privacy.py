@@ -81,7 +81,7 @@ class AgentSessionsRevocationTest(unittest.TestCase):
 
 
 class PrivacyWipeTest(unittest.TestCase):
-    """Clearing the chat, deleting a fact, a blacklisted app, revoking page or typed text and deleting attention leave no
+    """Deleting a conversation or a fact, a blacklisted app, revoking page or typed text and deleting attention leave no
     bytes of what they remove."""
     setUp = test_reset.ResetTest.setUp
     tearDown = test_reset.ResetTest.tearDown
@@ -94,13 +94,14 @@ class PrivacyWipeTest(unittest.TestCase):
         self.assertNotIn(marker.encode(), wal.read_bytes() if wal.exists() else b"")
         self.assertNotIn(marker.encode(), self.db.read_bytes())
 
-    def test_clearing_the_chat_leaves_no_bytes_in_the_file_or_the_wal(self):
+    def test_deleting_a_conversation_leaves_no_bytes_in_the_file_or_the_wal(self):
         marker = "partial-marker-" + "9d2a71" * 8
         for n in range(20):
             self.turn(marker)
             self.server._open_trace(f"line-{n}", 1, "text", marker)
         self.assertIn(marker.encode(), self.db.read_bytes() + Path(f"{self.db}-wal").read_bytes())
-        self.server.clear_history()
+        topic = self.server.history.conversations.get(self.server.history.conversations.active)
+        self.assertEqual(self.request("DELETE", "/conversations/" + topic["id"], {"expected_version": topic["revision"]})[0], 200)
         self.assert_gone(marker)
 
     def test_deleting_a_fact_leaves_no_bytes_of_it(self):

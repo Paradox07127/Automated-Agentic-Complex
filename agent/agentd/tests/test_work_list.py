@@ -553,12 +553,10 @@ class WorkWordsTest(WorkListCase):
         self.assertEqual((self.server.broker.pending(), self.server.sessions.sessions), ([], {}))
 
     def test_work_that_waits_for_its_yes_goes_with_its_conversation(self):
-        for run, delete in (('chat-run', lambda: self.delete_topic(self.server.history.conversations.active)), ('next', self.server.clear_history)):
-            if run == 'next': self.controller.store.begin(run, self.server.history.conversations.active, self.server.character, 2)
-            self.start(engine='codex', folder=str(self.project), run=run)
-            self.assertEqual(len(self.server.broker.pending()), 1)
-            delete()
-            self.assertEqual((self.server.broker.pending(), self.works()), ([], []))
+        self.start(engine='codex', folder=str(self.project))
+        self.assertEqual(len(self.server.broker.pending()), 1)
+        self.delete_topic(self.server.history.conversations.active)
+        self.assertEqual((self.server.broker.pending(), self.works()), ([], []))
 
     def test_a_coding_session_whose_conversation_is_gone_works_only_where_the_user_still_lets_it(self):
         _, session = self.coding()
@@ -805,17 +803,14 @@ class WorkEventTest(WorkListCase):
 
     def test_work_that_went_with_its_conversation_is_told_gone(self):
         conversations = self.server.history.conversations
-        for name, delete in (('its topic', lambda: self.delete_topic(topic)), ('the history', self.server.clear_history)):
-            with self.subTest(name):
-                conversations.create()
-                topic = conversations.active
-                self.written('写张三的工资'); self.report('张三的工资', conversation_id=topic)
-                self.wrote_with_its_own_tool(self.project / '张三的工资.md')
-                conversations.create()
-                self.assertNotEqual(self.files_with('张三'), [])
-                delete()
-                self.assertEqual((self.works(), self.files_with('张三')), ([], []))
-                self.assertEqual([self.events()[-1][key] for key in ('id', 'state', 'run_id', 'conversation_id')], [None] * 4)
+        topic = conversations.active
+        self.written('写张三的工资'); self.report('张三的工资', conversation_id=topic)
+        self.wrote_with_its_own_tool(self.project / '张三的工资.md')
+        conversations.create()
+        self.assertNotEqual(self.files_with('张三'), [])
+        self.delete_topic(topic)
+        self.assertEqual((self.works(), self.files_with('张三')), ([], []))
+        self.assertEqual([self.events()[-1][key] for key in ('id', 'state', 'run_id', 'conversation_id')], [None] * 4)
 
 
 class TurnFilesTest(WorkListCase):

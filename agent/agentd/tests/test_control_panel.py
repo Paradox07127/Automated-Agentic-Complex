@@ -132,7 +132,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         server.closing = False
         self.assertEqual(self.conversations(), before)
 
-    def test_clear_erases_the_delivery_index_and_character_tasks_as_deleting_a_conversation_does(self):
+    def test_deleting_a_conversation_erases_its_delivery_index_and_character_tasks(self):
         from character_agent.services.jobs import JobStore
         conversation = self.conversations()[0]
         runs = RunStore(Path(self.tmp.name) / 'task-runs.sqlite')
@@ -147,11 +147,11 @@ class ControlPanelTest(test_server.FeedServerCase):
         done = jobs.submit('DONE', {'character_id': 'aster'}, conversation_id=conversation['id'])
         jobs.claim()
         jobs.settle(done['job_id'], 'succeeded', {'task_id': 'chat'}, expected_run_id=done['run_id'])
-        live = jobs.submit('LIVE', {'character_id': 'aster'}, conversation_id=conversation['id'])
-        self.history.clear()
+        kept = jobs.submit('KEPT', {'character_id': 'aster'})
+        self.history.conversations.delete(conversation['id'], {'expected_version': conversation['revision']}, runs=runs)
         count = lambda table: self.history.db.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0]
         self.assertEqual((count('personal_deliveries'), count('personal_delivery_events')), (0, 0))
-        self.assertEqual([r[0] for r in self.history.db.execute('SELECT run_id FROM personal_job_runs')], [live['run_id']])
+        self.assertEqual([r[0] for r in self.history.db.execute('SELECT run_id FROM personal_job_runs')], [kept['run_id']])
         self.assertEqual((count('tasks'), count('task_events')), (0, 0))
 
     def test_owned_session_management_persists_and_prevents_resurrection(self):

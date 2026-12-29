@@ -84,7 +84,7 @@ class MemoryMixin:
 
     def _memory_delete(self):
         query, memory = self.query, self.server.memory
-        scope, owner, whose = query.get("scope", [None])[0], query.get("owner", [None])[0], None
+        scope, owner, whose = query.get("scope", [None])[0], None, None
         if scope in ("character", "character_facts"):
             characters = query.get("character", [])
             if (set(query) != {"scope", "character"} or query["scope"] != [scope]
@@ -92,20 +92,12 @@ class MemoryMixin:
                 return self.json(400, {"error": "invalid_scope"})
             if scope == "character":
                 return self.json(*self.server.forget_character(characters[0]))
-            scope, owner, whose = "facts", CHARACTER_OWNER_PREFIX + characters[0], characters[0]
-        elif (scope not in ("facts", "history", "all") or "character" in query
-              or len(query.get("scope", [])) != 1 or len(query.get("owner", [])) > 1
-              or (owner is not None and (scope != "facts" or not owner or owner.startswith(CHARACTER_OWNER_PREFIX)))):
+            owner, whose = CHARACTER_OWNER_PREFIX + characters[0], characters[0]
+        elif query != {"scope": ["facts"]}:
             return self.json(400, {"error": "invalid_scope"})
-        facts = 0
-        if scope != "history":
-            cleared = memory.ids(scope, owner)
-            facts = len(cleared)
-            self.server.delete_facts(cleared, lambda: memory.clear(scope, owner))
-            if owner is None or whose is not None:  # the facts all characters share say nothing of how one feels
-                self.server.mood.reset(whose)
-                self.server.together.reset(whose)
-        if scope != "facts":
-            self.server.clear_history()
+        cleared = memory.ids("facts", owner)
+        self.server.delete_facts(cleared, lambda: memory.clear("facts", owner))
+        self.server.mood.reset(whose)
+        self.server.together.reset(whose)
         checkpoint(memory)
-        self.json(200, {"facts_deleted": facts})
+        self.json(200, {"facts_deleted": len(cleared)})

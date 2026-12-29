@@ -403,7 +403,7 @@ class RunStore:
             'SELECT scope_id FROM character_runs WHERE scope_id IS NOT NULL GROUP BY scope_id '
             'HAVING SUM(run_id NOT IN (SELECT value FROM json_each(?)))=0', (json.dumps(list(run_ids)),))]
 
-    def forget_runs(self, run_ids, *, conversation_id=None):
+    def forget_runs(self, run_ids, *, conversation_id):
         with self.lock:
             run_ids = set(run_ids)
             # Before the caller deletes the conversation in another database: a crash then leaves no run without one.
@@ -411,10 +411,9 @@ class RunStore:
             self.db.execute("PRAGMA synchronous=FULL")
             try:
                 with self.db:
-                    if conversation_id is not None:
-                        run_ids.update(r[0] for r in self.db.execute(
-                            'SELECT run_id FROM character_runs WHERE conversation_id=?', (conversation_id,)))
-                        self.db.execute('DELETE FROM character_interactions WHERE conversation_id=?', (conversation_id,))
+                    run_ids.update(r[0] for r in self.db.execute(
+                        'SELECT run_id FROM character_runs WHERE conversation_id=?', (conversation_id,)))
+                    self.db.execute('DELETE FROM character_interactions WHERE conversation_id=?', (conversation_id,))
                     self.forget_files(run_ids, scope_ids=self._scopes_of_no_other(run_ids))
                     if run_ids:
                         targets = (json.dumps(list(run_ids)),)

@@ -75,7 +75,7 @@ class WriteBodiesTest(unittest.TestCase):
         for status in (201, 200):  # added, then the same fact again
             self.call("POST", "/memory/facts", {"text": "喜欢咖啡", "kind": "preference"}, status=status)
         self.call("PATCH", f"/memory/facts/{fact}", {"text": "回答先给结论再展开", "expected_version": 1})
-        self.call("DELETE", "/memory?scope=history")
+        self.call("DELETE", "/memory?scope=facts")
         [episode] = [e for e in self.server.episodes.day(datetime.date.today()) if e["run_id"] == "native-extract"]
         self.call("DELETE", f"/episodes/{episode['id']}")
 

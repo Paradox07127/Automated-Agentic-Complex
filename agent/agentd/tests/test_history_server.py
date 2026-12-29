@@ -184,7 +184,7 @@ class UnfinishedTurnTest(HistoryServerCase):
         old, thread = self.server, self.thread
 
         def drop():
-            old.history_generation += 1  # the old line must not finish the recovered turn
+            old._current = lambda trace: False  # the old line must not finish the recovered turn
             release.set()
             wait_for(lambda: not old._live_lines)
             old.shutdown()
@@ -411,23 +411,17 @@ class SpeechHistoryTest(unittest.TestCase):
         self.assertEqual(control_panel.delete(request, topic["id"]), (200, {"deleted": True}))
         self.assertFalse([i["data"]["event"] for i in self.server.speech_lines.since(0)])
 
-    def test_deleted_lines_and_cleared_history_leave_no_speech_to_replay(self):
+    def test_deleted_lines_leave_no_speech_to_replay(self):
         ids = {}
         for turn in ("gone", "kept"):
             ids[turn] = support.say_line(self.relay, turn, turn)
             self.assertTrue(self.relay._utterance.finished.wait(5))
         replay = lambda: {i["data"]["turn_id"] for i in self.server.speech_lines.since(0)}
         self.assertEqual(replay(), {"gone", "kept"})
-        with self.subTest("erased"):
-            self.server._erase_lines({"gone"})
-            self.assertEqual(replay(), {"kept"})
-            self.assertIsNone(self.relay.turn_of(ids["gone"]))
-            self.assertEqual(self.relay.turn_of(ids["kept"]), "kept")
-        with self.subTest("cleared"):
-            self.server.clear_history()
-            self.assertFalse(replay())
-            self.assertIsNone(self.relay.turn_of(ids["kept"]))
-            self.assertFalse(self.relay.busy())
+        self.server._erase_lines({"gone"})
+        self.assertEqual(replay(), {"kept"})
+        self.assertIsNone(self.relay.turn_of(ids["gone"]))
+        self.assertEqual(self.relay.turn_of(ids["kept"]), "kept")
 
     def test_erasing_a_streaming_clause_drops_its_late_audio_and_end(self):
         resume = threading.Event()
@@ -484,6 +478,8 @@ class ClearTest(HistoryServerCase):
                 status, body = self.request("POST", "/say", {"text": "旧话题"})
                 self.assertEqual(status, 202)
                 self.assertTrue(ready.wait(3))
+                [accepted] = [i for i in self.server.feed.since(0) if i["event"] == "turn_accepted"]
+                self.assertEqual(f"{self.server.feed.stream_epoch}-{accepted['seq']}", body["accepted_cursor"])
                 self.assertEqual(self.request("POST", "/turn/cancel", {"reason": "client_cancel", "line_id": body["line_id"]})[0], 202)
                 topic = self.server.history.conversations.get(body["conversation_id"])
                 self.assertEqual(self.request("DELETE", "/conversations/" + topic["id"], {"expected_version": topic["revision"]})[0], 200)
@@ -493,34 +489,8 @@ class ClearTest(HistoryServerCase):
         self.assertEqual([(i["data"]["text_delta"], i["data"]["final"]) for i in self.server.feed.since(0)
                           if i["event"] == "line"], [("", True)])
         self.assertEqual(self.rows(), [])
+        self.server.trace.flush()
+        self.assertNotIn("旧话题", str(self.server.activity_db.execute("SELECT * FROM trace_events").fetchall()))
         fresh, lines = self.line("新话题")
         self.assertNotEqual(fresh["conversation_id"], topic["id"])
         self.assertEqual("".join(line["text_delta"] for line in lines), SHOWN)
-
-    def test_a_line_that_outlives_a_clear_of_the_history_stores_nothing(self):
-        self.server.cancel_turn = lambda reason: None  # the line finishes after the clear
-        first = self.line("第一句")[0]["line_id"]
-        self.fake.chunks, self.fake.delay = ["[intent:explain]一"] + ["二"] * 10, 0.05
-        conn, response = self.open_feed()
-        code, answer = self.request("POST", "/say", {"text": "长句"})
-        self.assertEqual(code, 202)
-        accepted = self.next_event(response)
-        self.assertEqual((accepted["event"], accepted["id"]), ("turn_accepted", answer["accepted_cursor"]))
-        self.assertEqual(answer["conversation_id"], self.server.history.conversations.active)
-        self.next_event(response)
-        # the line's row, begun at its start, is what the clear has to delete
-        self.assertTrue(wait_for(lambda: ("长句", "failed") in [(r["user_text"], r["state"]) for r in self.rows()]))
-        self.assertEqual(self.request("DELETE", "/memory?scope=all")[0], 200)
-        self.assertEqual(self.server.running_turns(answer["conversation_id"]), [])
-        self.lines_until_final(response)
-        conn.close()
-        self.assertTrue(wait_for(lambda: not self.server._live_lines))
-        # Even the line still answering at the time of the clear leaves only an empty end.
-        replay = self.server.feed.since(0)
-        self.assertTrue(any(i["event"] == "conversation" and i["data"]["action"] == "cleared" for i in replay))
-        self.assertEqual([(i["data"]["line_id"], i["data"]["final"], i["data"]["text_delta"]) for i in replay
-                          if i["event"] == "line"], [(first, True, ""), (answer["line_id"], True, "")])
-        self.assertEqual(self.rows(), [])
-        self.assertEqual(self.server.history.unfinished, set())  # a line the clear outlived keeps nothing hidden
-        self.server.trace.flush()
-        self.assertEqual(self.server.activity_db.execute("SELECT COUNT(*) FROM trace_events").fetchone()[0], 0)

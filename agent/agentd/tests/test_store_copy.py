@@ -124,6 +124,9 @@ class DeletionTest(StoreCopyCase):
         def conversation(w):
             return w.history.conversations.get(w.history.conversations.active)
 
+        def delete_topic(w, _=None):
+            w.history.conversations.delete(w.history.conversations.active, {"expected_version": conversation(w)["revision"]})
+
         shown = lambda w, at: w.log.shown("line-1", "thought", "stuck", None, WORD, None, WORD, at)  # noqa: E731
         renamed = lambda w: w.history.conversations.update(  # noqa: E731
             w.history.conversations.active, {"title": WORD, "expected_version": conversation(w)["revision"]})
@@ -132,9 +135,7 @@ class DeletionTest(StoreCopyCase):
         cases = {
             "a message taken back": (said, lambda w, _: w.history.retract("t1")),
             "a message quoted by another": (lambda w: said(w, "别的", quote={"text": WORD}), lambda w, _: w.history.retract("t1")),
-            "all chats": (said, lambda w, _: w.history.clear()),
-            "one conversation": (said, lambda w, _: w.history.conversations.delete(
-                w.history.conversations.active, {"expected_version": conversation(w)["revision"]})),
+            "one conversation": (said, delete_topic),
             "a conversation's title": (renamed, lambda w, _: w.history.conversations.update(
                 w.history.conversations.active, {"title": "别的", "expected_version": conversation(w)["revision"]})),
             "one memory": (fact, lambda w, ident: w.memory.delete(ident)),
@@ -142,7 +143,7 @@ class DeletionTest(StoreCopyCase):
             "memories since": (fact, lambda w, _: w.memory.delete_since(0, ("asserted_by_user",))),
             "the words a memory was taken from": (
                 lambda w: (said(w, "别的"), w.memory.add("喜欢茶", "asserted_by_user", evidence=["role_run:t1", quoted(WORD, w.now)])),
-                lambda w, _: w.history.clear()),
+                delete_topic),
             "what was seen": (lambda w: add_episode(w.episodes, w.now - 60, w.now, WORD, WORD, [{"subject": WORD}]),
                               lambda w, ident: w.episodes.delete([ident])),
             "all that was seen": (lambda w: add_episode(w.episodes, w.now - 60, w.now, WORD), lambda w, _: w.episodes.clear()),
@@ -156,7 +157,7 @@ class DeletionTest(StoreCopyCase):
             "a report past its time": (day, lambda w, _: w.worklog.expire_days(w.now + 1)),
             "a reminder": (lambda w: w.timed.add(WORD, at=w.now + 600), lambda w, item: w.timed.delete(item["id"])),
             "the words of a reminder": (lambda w: w.timed.add(WORD, at=w.now + 600), lambda w, item: w.timed.update(item["id"], {"text": "别的"})),
-            "a job of a conversation": (job, lambda w, ident: (w.jobs.settle(ident, "succeeded", {"reply": WORD}, from_states=("queued",)), w.history.clear())),
+            "a job of a conversation": (job, lambda w, ident: (w.jobs.settle(ident, "succeeded", {"reply": WORD}, from_states=("queued",)), delete_topic(w))),
             "words added to a job": (added, lambda w, _: self.commit(w.db, lambda: w.jobs.take_back({"t9"}))),
             "a report of an earlier version": (lambda w: old_delivery(w.db, "r1", "job:1", WORD, WORD), lambda w, _: revoke_deliveries(w.memory, ["r1"])),
             "a task of an earlier version": (lambda w: old_task(w.db, "k1", WORD), lambda w, _: self.commit(w.db, lambda: w.jobs._rename("task", ["k1"], ""))),
@@ -191,7 +192,7 @@ class DeletionTest(StoreCopyCase):
 
     def test_a_damaged_file_set_aside_goes_with_the_next_deletion_and_with_a_clear_of_an_empty_store(self):
         for name, delete in (("a memory", lambda w: w.memory.delete(w.memory.add("别的", "asserted_by_user"))),
-                             ("all chats", lambda w: w.history.clear()), ("all memories", lambda w: w.memory.clear())):
+                             ("all memories", lambda w: w.memory.clear())):
             with self.subTest(name):
                 self.setUp()
                 w = self.world()

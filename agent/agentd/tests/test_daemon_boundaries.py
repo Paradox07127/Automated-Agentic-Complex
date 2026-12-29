@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import support
+import control_panel
 import test_character_agent_semantic as fixture
 from daemon.line import Message
 from api.handler import Handler
@@ -70,7 +71,7 @@ class DaemonBoundariesTest(unittest.TestCase):
                 'app': 'Editor', 'tree': {'mode': 'full', 'text': 'window marker'}}]})
         self.assertEqual(s.timeline.db.execute('SELECT * FROM timeline').fetchall(), [])
 
-    def test_history_only_preserves_personal_work(self):
+    def test_deleting_a_conversation_preserves_personal_work(self):
         jobs = self.c.jobs.store
         job = jobs.submit('Draft', {})
         scope = self.c.workspace.create_scope([str(self.root)])['scope_id']
@@ -84,9 +85,10 @@ class DaemonBoundariesTest(unittest.TestCase):
         self.assertEqual(status, 202, result)
         self.server._wait_for_closing_turns(time.monotonic() + 5)
         self.assertTrue(self.c.store.list())
-        h = self.handler(scope='history')
-        h._memory_delete()
-        h.json.assert_called_once_with(200, {'facts_deleted': 0})
+        topics, h = self.server.history.conversations, self.handler()
+        h.body = lambda: {'expected_version': topics.get(topics.active)['revision']}
+        control_panel.delete(h, topics.active)
+        h.json.assert_called_once_with(200, {'deleted': True})
         self.assertEqual(self.server.history.page()[0], [])
         self.assertEqual([run for run in self.c.store.list() if run['run_id'] != 'done'], [])
         self.assertEqual(jobs.get(job['job_id']), job)

@@ -121,9 +121,9 @@ class TogetherSourcesTest(test_server.FeedServerCase):
         for phase in phases:
             self.post("/behavior/action_played", {"id": action, "phase": phase})
 
-    def test_touches_a_gift_and_a_dance_reach_her_and_a_clear_of_the_chat_or_her_memory_takes_them(self):
+    def test_touches_a_gift_and_a_dance_reach_her_and_a_clear_of_her_memory_takes_them(self):
         self.enterContext(unittest.mock.patch.object(self.server.characters, "motion_titles", lambda cid: {"mmd_waltz": "蜜月", "wave": "Wave"}))
-        for path in ("/memory?scope=history", "/memory?scope=facts", "/memory?scope=character_facts&character=aster"):
+        for path in ("/memory?scope=facts", "/memory?scope=character_facts&character=aster"):
             with self.subTest(path=path):
                 self.post("/interaction/record", {"kind": "pat"})
                 self.request("POST", "/interaction/tap", {"character_id": "aster", "region": "head"})

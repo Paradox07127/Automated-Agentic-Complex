@@ -7,7 +7,7 @@ import threading
 import time
 
 from fsutil import atomic_write_json
-from infra.set_aside import forget_set_aside, load_json, move_aside
+from infra.set_aside import load_json, move_aside
 
 LOG = logging.getLogger(__name__)
 UNREAD_LIMIT = 5
@@ -153,13 +153,6 @@ class Inbox:
             self.forget_topics({topic for topic in topics if not conversations.exists(topic)})
         except sqlite3.Error as error:
             LOG.warning("could not read the topics of unread lines: %s", type(error).__name__)
-
-    def forget_unread(self):
-        """False when a file may still hold them."""
-        with self._lock:
-            self._unread = []
-            saved = self._changed()
-            return not forget_set_aside(self._path) and saved
 
     def read(self, ident):
         with self._lock:

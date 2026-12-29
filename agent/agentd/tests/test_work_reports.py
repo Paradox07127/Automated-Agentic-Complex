@@ -87,15 +87,15 @@ class ReportRecoveryTests(unittest.TestCase):
         self.tick()
         self.assertEqual(self.told(self.conversation), ['「整理资料」做完了，结果在任务页'])
 
-    def test_a_report_cannot_restore_cleared_history(self):
-        write = self.server._write_report
+    def test_a_report_cannot_restore_a_deleted_conversation(self):
+        write, topics = self.server._write_report, self.server.history.conversations
 
-        def clear_first(*args):
+        def delete_first(*args):
             with self.server._write_lock:
-                self.server.history.clear(self.server.runs)
+                topics.delete(self.conversation, {'expected_version': topics.get(self.conversation)['revision']}, runs=self.server.runs)
             write(*args)
 
-        with patch.object(self.server, '_write_report', clear_first):
+        with patch.object(self.server, '_write_report', delete_first):
             self.tick()
         self.assertEqual(self.db.execute('SELECT reply FROM history_turns').fetchall(), [])
 

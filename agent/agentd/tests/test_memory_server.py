@@ -1,6 +1,5 @@
 """User fact memory in the server: facts are remembered, paused, edited and cleared over HTTP; a turn built on a changed fact
 is cut or taken back."""
-from contextlib import closing
 import datetime
 import json
 import os
@@ -186,14 +185,6 @@ class ChangedSourceTest(MemoryServerCase):
         self.assertEqual([self.in_window(text) for text in self.SAID], [False, False])
         self.assertEqual([path.name for path in Path(self.data.name).rglob("*.sqlite*") if "你养了一只橘猫".encode() in path.read_bytes()], [])
 
-    def test_with_chat_off_the_cleared_history_still_takes_the_stored_turns(self):
-        self.said()
-        self.server.history = History(self.memory.db, character_id=None)  # as agentd starts with chat off
-        self.server.mouth = None
-        self.assertEqual(self.request("DELETE", "/memory?scope=history"), (200, {"facts_deleted": 0}))
-        with closing(open_store(self.db)) as db:
-            self.assertEqual(history_rows(History(db, character_id=None)), [])
-
     def test_correcting_a_fact_leaves_every_turn_that_said_it(self):
         fact_id, lines = self.said()
         self.assertEqual(self.request("PATCH", f"/memory/facts/{fact_id}", {"expected_version": 1, "text": "我养了一只狗"}),
@@ -289,7 +280,8 @@ class ForgetCharacterTest(MemoryServerCase):
             self.assertEqual((status, {f['fact_id'] for f in private['facts']}), (200, {'private', 'nickname'}))
             status, shared = self.request('GET', endpoint + '?owner=shared')
             self.assertEqual((status, {f['fact_id'] for f in shared['facts']}), (200, {'global'}))
-        for query in ("scope=character", "scope=character&character=Shared", "scope=character&character=shared&owner=shared"):
+        for query in ("scope=character", "scope=character&character=Shared", "scope=character&character=shared&owner=shared",
+                      "scope=facts&owner=shared", "scope=history", "scope=all"):
             self.assertEqual(self.request('DELETE', "/memory?" + query)[0], 400, query)
         self.assertEqual(self.left(), self.ALL)
         # The archive's own clearing takes the facts and leaves the rest of her.
@@ -399,7 +391,7 @@ class DerivedFactsTest(MemoryServerCase):
                 self.memory._insert(fact_id, 1, "fact", fact_id + " 的事", "inferred_hypothesis", json.dumps(evidence),
                                     None, owner=owner, by="pipeline")
             self.memory.db.commit()
-        self.assertEqual(self.request("DELETE", f"/memory?scope=facts&owner={mine}"),
+        self.assertEqual(self.request("DELETE", f"/memory?scope=character_facts&character={mine}"),
                          (200, {"facts_deleted": 2}))
         self.assertEqual({f["fact_id"] for f in self.facts()}, {"theirs", "common"})
         self.assertEqual(self.deleted(), set())  # no other fact is retracted along with them

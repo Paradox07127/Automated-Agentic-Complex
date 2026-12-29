@@ -9,7 +9,7 @@ import time
 from infra import paths
 from infra.platform import lock_file
 from infra.set_aside import forget_set_aside
-from infra.store import SUFFIXES, USER_VERSION, DataLifecycle, checkpoint, compact, drop_copies, sound
+from infra.store import SUFFIXES, USER_VERSION, DataLifecycle, compact, drop_copies, sound
 from motion.performer import TRIED_DIR
 from observation.blacklist import Blacklist
 from voice.speech import redact_speech
@@ -190,11 +190,11 @@ class LifecycleMixin:
             self._read_blacklist = Blacklist(paths.blacklist(self.state_dir), self.errors)
         return self._read_blacklist
 
-    def _forget_speech(self, turn_ids=None):
+    def _forget_speech(self, turn_ids):
         """A voice switch leaves earlier relays on the lines that used them, all sharing one replay."""
         relays = {self.speech}
         for turn_id, line in tuple(self._voiced_lines.items()):
-            if turn_ids is None or turn_id in turn_ids:
+            if turn_id in turn_ids:
                 relays.update(part.relay for part in line.parts)
                 self._voiced_lines.pop(turn_id, None)
         relays.discard(None)
@@ -202,57 +202,6 @@ class LifecycleMixin:
             relay.forget(turn_ids)
         if not relays:
             redact_speech(self.speech_lines, turn_ids)
-
-    def clear_history(self):
-        from character_agent.services.taken_back import stop_readers
-        from character_agent.services.work_list import many_changed
-
-        def scrub(item):
-            event, data = item.get("event"), item["data"]
-            if event == "inbox" and data.get("unread") is not None:
-                return None
-            # Even a line that was never saved may still be on a page or in the replay.
-            if event == "line":
-                return {**item, "data": line_end(data)} if data.get("final") else None
-            if event == "turn_accepted" or data.get("line_id") in run_ids or data.get("run_id") in run_ids:
-                return None
-            return item
-
-        # Admit no line between cancelling the old one and retiring its session: invalidation would cut the new one.
-        with self._switch_lock:
-            self.cancel_turn("client_cancel")
-            with self._write_lock:
-                run_ids, found = self.history.clear(self.runs)
-                self.history_generation += 1
-                self._forget_speech()
-                for line in tuple(self._live_lines):
-                    line.running = None
-                unread_gone = self.inbox.forget_unread()
-                self.feed.redact(scrub)
-                self.feed.publish("conversation", {"action": "cleared", "conversation_id": None})
-            for runtime in (self.character_agent.runtime, self.character_agent._embodied):
-                if runtime is not None:
-                    runtime.invalidate("history_cleared")
-            self.forget_said()  # her own lines are worded with the chat
-            self.mood.reset()
-            self.together.reset()
-            self.memory.forget_prompts("context_changed")
-            if self.trace is not None:
-                self.trace.clear()
-                checkpoint(self.trace)
-            # the copies on /diag/stream's replay go too
-            self.diag.redact(lambda item: None if item.get("event") in ("trace", "decision") else item)
-        self.runs.redact_items((), screen=True)  # of a job that goes on, too
-        jobs = self.character_agent.jobs
-        stop_readers(self, found, "context_changed", jobs)
-        if jobs:
-            self.character_agent.job_runner.drop_cards()
-        many_changed(self)
-        self.stack_view.forget_runs(run_ids)
-        self.stack_view.refresh()
-        checkpoint(self.history)
-        if not unread_gone:  # a restart would bring them back: the clear is not done
-            raise OSError("the inbox file still holds her unread lines")
 
     def serve_forever(self, poll_interval=0.5):
         self._served = True  # shutdown() waits for ever on a server that never served

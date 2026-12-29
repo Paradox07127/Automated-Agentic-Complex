@@ -25,7 +25,6 @@ class OwnershipTest(unittest.TestCase):
         code, b = fetch(self.server, 'POST', '/conversations', {'character_id': 'birch', 'title': 'B'})
         self.assertEqual(code, 201)
         fetch(self.server, 'POST', '/conversations', {'character_id': 'birch', 'title': 'B2'})
-        generation = self.server.history_generation
         self.assertEqual(fetch(self.server, 'POST', '/conversations/' + b['id'] + '/activate',
                                  {'expected_version': b['revision']})[0], 200)
         for character, topic, other in [('aster', a, b), ('birch', b, a)]:
@@ -42,7 +41,6 @@ class OwnershipTest(unittest.TestCase):
         self.assertFalse(archived['active'])
         self.assertIn(archived, self.topics('birch')['conversations'])
         self.assertEqual(fetch(self.server, 'DELETE', path, {'expected_version': archived['revision']})[0], 200)
-        self.assertEqual(self.server.history_generation, generation)
         self.assertIs(self.c._ensure_runtime(), before)
 
     def test_deleting_a_role_s_topic_after_a_switch_leaves_the_new_role_s(self):
@@ -92,7 +90,7 @@ class OwnershipTest(unittest.TestCase):
             self.assertEqual({row['id'] for row in knowledge.call('knowledge_search', {'query': 'tea'})['items']}, expected)
             self.server.set_character(cid)
             turn = self.c.prepare('prompt-' + cid, 'tea', Line(self.server), self.server.turn_generation,
-                                  'text', {'remember': True, 'history': -1})
+                                  'text', {'remember': True, 'trace_generation': -1})
             self.assertIsNone(turn.error)
             prompt = self.sessions[-1].calls[-1]['system_prompt']
             self.assertIn(shared['text'], prompt)

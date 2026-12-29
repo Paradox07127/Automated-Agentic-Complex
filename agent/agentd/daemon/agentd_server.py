@@ -263,7 +263,7 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.turn_generation = 0
         self.spatial = Spatial(self.spatial_situation, self.registry.publish_event, lambda: self.turn_generation,
                                self.registry.epoch, shown=lambda: (self.character, self.registry.current_intent), interaction=self.interaction,
-                               trace_epoch=self._trace_epoch, routine=Routine(),
+                               trace_epoch=lambda: self.trace_generation, routine=Routine(),
                                lane=self.motion_lane)
         self.body_state = self.spatial.body_state
         self.guide.on_change(self.spatial.director.guided)
@@ -356,9 +356,8 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.closing = False
         self._closing_lock = threading.Lock()
         self._shut = threading.Event()
-        self.history_generation = 0  # +1 per chat clear: an older turn stores nothing
         self.trace_generation = 0  # +1 per DELETE /attention: an older trace stores nothing
-        self._write_lock = threading.Lock()  # a turn's history_generation check and its write are one step
+        self._write_lock = threading.Lock()  # a turn's check that its topic exists and its write are one step
         self._connections = threading.BoundedSemaphore(self.max_connections)
         self._ticker = None
         self._free_since = None  # time.monotonic() since when nothing keeps a waiting answer; None while something does

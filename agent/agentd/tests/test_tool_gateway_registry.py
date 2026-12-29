@@ -24,7 +24,7 @@ class RegistryOfferTests(integration.IntegrationFixture):
         self.line('整理资料', scope_id=scope)
         self.assertLessEqual({*DESKTOP, *EMBODIED, *ORCHESTRATION}, names())
         self.controller.prepare('side-1', 'hello', Line(self.server), self.server.turn_generation, 'text',
-                                {'remember': True, 'history': None}, side=True)
+                                {'remember': True, 'trace_generation': None}, side=True)
         self.assertEqual(acting & names(), {'timed', 'focus_start', 'focus_status', 'focus_stop', 'game_dailies', 'memory_propose'})
         job = self.controller.submit_job('核对', '核对资料', '只核对资料', scope)
         until(self, lambda: self.controller.jobs.store.get(job['job_id'])['state'] not in ('queued', 'running'), 3)
@@ -70,7 +70,7 @@ class RegistryOfferTests(integration.IntegrationFixture):
                                    'app_config_change', 'avatar_move', 'ask_user', 'artifact_write', 'work_start', 'work_manage'})
         self.assertGreater(len(self.definitions[-1]), 25)
         self.controller.prepare('side-1', 'hello', Line(self.server), self.server.turn_generation, 'text',
-                                {'remember': True, 'reset': None, 'history': None}, side=True)
+                                {'remember': True, 'reset': None, 'trace_generation': None}, side=True)
         self.assertEqual(start(), {d['name'] for d in self.definitions[-1]})
         job = self.controller.submit_job('核对', '核对资料', '只核对资料', self.scope_id())
         until(self, lambda: self.controller.jobs.store.get(job['job_id'])['state'] not in ('queued', 'running'), 3)

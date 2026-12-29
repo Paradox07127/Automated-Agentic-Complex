@@ -323,8 +323,8 @@ class MoodSourcesTest(test_server.FeedServerCase):
             self.record("pat")
         self.assertEqual(self.looks(), ([], ["sulky"]), "her words have her face")
 
-    def test_a_gift_and_a_return_count_and_a_clear_of_the_chat_or_her_memory_takes_her_back_to_usual(self):
-        for path in ("/memory?scope=history", "/memory?scope=facts", "/memory?scope=character_facts&character=aster"):
+    def test_a_gift_and_a_return_count_and_a_clear_of_her_memory_takes_her_back_to_usual(self):
+        for path in ("/memory?scope=facts", "/memory?scope=character_facts&character=aster"):
             with self.subTest(path=path):
                 self.assertEqual(self.request("POST", "/interaction/gift", {"character_id": "aster"})[0], 202)
                 for _ in range(2):
@@ -332,9 +332,6 @@ class MoodSourcesTest(test_server.FeedServerCase):
                 self.assertEqual(self.habits(), {"gift": 1, "back": 1})
                 self.assertEqual(self.request("DELETE", path)[0], 200)
                 self.assertEqual((self.server.mood.word(), self.habits()), ("normal", {}))
-        self.assertEqual(self.request("POST", "/interaction/gift", {"character_id": "aster"})[0], 202)
-        self.assertEqual(self.request("DELETE", "/memory?scope=facts&owner=shared")[0], 200)
-        self.assertEqual(self.habits(), {"gift": 1}, "what they share is no memory of hers")
 
     def hook(self, name, session="native-1", **body):
         # Windows' clock stands for 15 ms: no two turns may begin at one time.

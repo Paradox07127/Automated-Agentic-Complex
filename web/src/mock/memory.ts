@@ -140,10 +140,9 @@ export const routes: MockRoute[] = [
     method: 'DELETE',
     path: '/memory',
     handler: ({ query }) => {
-      const scope = query.get('scope');
-      const owner = scope === 'character_facts' ? `character:${query.get('character')}` : query.get('owner');
+      const owner = query.get('scope') === 'character_facts' ? `character:${query.get('character')}` : null;
       // memory.py `clear`: owner as in GET /memory; the count is facts, not their versions.
-      const gone = scope === 'history' ? [] : ownedBy(owner).filter((f) => scope === 'all' || (f.kind !== 'name' && f.kind !== 'birthday'));
+      const gone = ownedBy(owner).filter((f) => f.kind !== 'name' && f.kind !== 'birthday');
       setFacts(facts().filter((f) => !gone.includes(f)));
       return ok({ facts_deleted: gone.length });
     },

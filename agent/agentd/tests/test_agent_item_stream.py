@@ -263,7 +263,7 @@ class AgentItemStreamTests(unittest.TestCase):
         self.assertTrue(wait_for(lambda: self.db.execute("SELECT reply FROM history_turns").fetchone() == ('Private itinerary',)))
         self.assertEqual(s.memory.lines(fact), [])
         s.memory.delete_derived([7])
-        s.history_generation += 1  # the dying process cannot finish its row
+        s._current = lambda trace: False  # the dying process cannot finish its row
         release.set()
         worker.join(5)
         self.assertFalse(worker.is_alive())

@@ -20,7 +20,7 @@ class MemoryCursorTests(unittest.TestCase):
     factory=semantic_fixture.SemanticTests.factory
     source=semantic_fixture.SemanticTests.source
 
-    def test_new_turn_after_clearing_history_or_deleting_the_newest_topic(self):
+    def test_new_turn_after_deleting_the_newest_topic(self):
         history = self.server.history
         self.source(ident='kept')
         topic = history.conversations.create(character_id='aster')['id']
@@ -28,12 +28,7 @@ class MemoryCursorTests(unittest.TestCase):
         self.pipeline.run_once()
         history.conversations.delete(topic, {'expected_version': history.conversations.get(topic)['revision']})
         self.source(ident='after-delete')
-        with self.subTest('delete'):
-            self.assertEqual([s['source_id'] for s in self.pipeline.sources()], ['history:after-delete'])
-        history.clear()
-        self.source(ident='after-clear')
-        with self.subTest('clear'):
-            self.assertEqual([s['source_id'] for s in self.pipeline.sources()], ['history:after-clear'])
+        self.assertEqual([s['source_id'] for s in self.pipeline.sources()], ['history:after-delete'])
 
     def test_old_history_is_paged_oldest_first_and_cursor_survives_restart(self):
         now=time.time()
@@ -132,16 +127,16 @@ class MemoryCursorTests(unittest.TestCase):
         self.assertIsNone(self.pipeline.run_day())
         self.assertIsNone(self.server.memory.setting('agent_memory_day_cursor'))
 
-    def test_history_cleared_while_sources_are_read_sends_nothing(self):
-        self.source()
+    def test_a_memory_deleted_while_sources_are_read_sends_nothing(self):
+        self.source();memory=self.server.memory
         read=self.pipeline.sources
         def cleared():
-            selected=read();self.server.history_generation+=1;return selected
+            selected=read();memory.delete(memory.add('喜欢茶','asserted_by_user'));return selected
         with patch.object(self.pipeline,'sources',cleared):
             with self.assertRaisesRegex(ValueError,'semantic_cancelled'):self.pipeline.run_once()
         read_day=self.pipeline.day_sources
         def cleared_day(*args):
-            selected=read_day(*args);self.server.history_generation+=1;return selected
+            selected=read_day(*args);memory.delete(memory.add('喜欢茶','asserted_by_user'));return selected
         # The source is 660 s old and a day is due 4 h into the next: this clock makes the source's own day the one read.
         self.pipeline.clock=lambda:time.time()-660+28*3600
         with patch.object(self.pipeline,'sources',lambda:[]),patch.object(self.pipeline,'day_sources',cleared_day):

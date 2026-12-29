@@ -80,7 +80,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 
 | 方法 | 撤销原因 |
 |---|---|
-| `native_panel` | `run_end`, `turn_cancelled`, `user_cancelled_task`, `user_spoke`, `stop_keep`, `plugin_off`, `context_changed`, `scope_revoked`, `memory_changed`, `history_cleared`, `runtime_changed`, `shutdown`, `own_delete`, `own_interrupt`, `own_idle`, `own_stop`, `own_turn_end` |
+| `native_panel` | `run_end`, `turn_cancelled`, `user_cancelled_task`, `user_spoke`, `stop_keep`, `plugin_off`, `context_changed`, `scope_revoked`, `memory_changed`, `runtime_changed`, `shutdown`, `own_delete`, `own_interrupt`, `own_idle`, `own_stop`, `own_turn_end` |
 | `card` | `expired`, `work_ended`, `tool_event`, `agent_stopped`, `session_ended`, `shutdown` |
 
 ### 释放与取消
@@ -98,7 +98,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | `user_spoke` | `desktop_cancel` | 用户的下一句话结束桌面协作里正在做的一项请求 |
 | `stop_keep` | `desktop_cancel` | 旁路回答还在时，用户说停止口令或按停止：旁路回答和所有 run 的桌面操作停下，run 本身继续 |
 | `plugin_off` | `desktop_cancel` | 关掉「电脑操作」：own 会话，以及用过窗口（`desktop_status` 以外的任何桌面工具）的角色 run（`DesktopLeases.stop_working`），两步之间和等确认卡时也算，卡片随之关掉 |
-| `context_changed`, `scope_revoked`, `memory_changed`, `history_cleared`, `runtime_changed` | `desktop_cancel` | 失效角色 run 的变更（`close_all` 或逐个 `close`） |
+| `context_changed`, `scope_revoked`, `memory_changed`, `runtime_changed` | `desktop_cancel` | 失效角色 run 的变更（`close_all` 或逐个 `close`） |
 | `own_delete`, `own_interrupt`, `own_stop` | `desktop_cancel` | 删除、打断、停止 own 会话 |
 
 ### 角色的桌面租约
@@ -112,7 +112,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 - `desktop_live` 仅在用户已开始协作且视图空闲时提供给普通前台对话。工具不接收模型改写的指令，用户在协作面板确认本轮消息后才进入实时请求流程。换窗、结束协作或开始新的协作请求会撤销旧确认。与同轮普通桌面执行互斥。
 - 角色的 `desktop_act` 用 `consequence` 说它认为这一步会留下什么：`none`、`send`、`pay`、`delete` 或 `allow`。这只是证据，不是结论。发出前由 `DesktopLeases._consent` 看一眼。`live/desktop.py` 的 `described` 把动作写成一份 `Act`：落到哪个控件，同一行和最近一层里的文字（`part`），拖到哪里，要输入什么，控件周围的几行。小模型、卡片和点头后的核对都用这一份。代码只认出明显无害的动作（`Act.harmless`，见 `_harmless`）：滚动、选中、移动焦点、在回车不会发送的地方打字、编辑键、选标签页或行，以及全名在短表里的「搜索」「更多」这类按钮；「返回」「关闭窗口」只在工具栏里才算。判断看动作是什么，不看页面上的词。其他动作都问小模型，所以没认出来只是多问一次，不会漏掉。回车、空格和含空白的输入找不到焦点时不发，回 `focus_unknown`。
 - `settled` 走完一个动作的询问，只用于对话；实时桌面协作由看屏幕的模型自己决定要不要问，不经过这里。`CharacterAgentController.judge_act` 请后台小模型（`approval_check`，6 秒）一起答两件事：这一步马上会做成哪件收不回来的事（`effect`），用户自己的话有没有要这一步（`stated`）。用户没有要求这项后果，或都没有给出可用答案，就发审批卡。判为没有后果的动作在这个 run 里记住，同一个动作、同一个控件、周围文字相同时不再问。`evidence` 把屏幕上的文字作为不可信内容单独给它，附上这段对话里做过的动作，和每个动作发生前用户说过几句。被遮蔽的邮箱、电话和卡号在 agentd 里带着原文的哈希（`brain/egress.py` 的 `tagged`，密钥只在本进程里）：核对时比哈希，小模型和卡片只看到编了号的遮蔽字；每个是不是用户说的那个，由代码另外列出，不写进屏幕的文字里。点头或判定之后 agentd 重读窗口（点头的先等 `ANSWERED`，1 秒），行号变了就按控件重新找（`found_again`）。动作、控件、输入的文字、拖动的终点和遮蔽字的哈希由代码比较（`Act.still`），有不同就不发，把新窗口交给模型。只是周围变了，就再问一次小模型，附上用户同意的那张卡（`agreed:`）和卡片之后变了的行（`since_card`）：还是同一件事就发，否则出新卡。钟表这类它放过一次的行可以接着变；没有小模型回答时，只有时间和秒数可以变。窗口没有控件信息时，还比较落点周围 `BESIDE`（32 点）内的画面。
-- 有后果的动作做过、回执丢了或被拒绝，都记在账本里，跟着这段对话：文字是遮蔽过的，输入的内容只留长度和开头几个字。同一次请求里，拒绝过的动作不再发也不再判；回执丢了的回 `unknown_result`。之后的请求里，用户在那之前说的话不再算数，同类动作由新说的话决定；回执丢了的同一个动作一定先发卡，卡上写明可能已经做过。删除看到的内容、排除应用时一起删除、清空历史或全部，都会抹掉这些文字（`redact_items` 的 `screen`），只留下它做成了什么。
+- 有后果的动作做过、回执丢了或被拒绝，都记在账本里，跟着这段对话：文字是遮蔽过的，输入的内容只留长度和开头几个字。同一次请求里，拒绝过的动作不再发也不再判；回执丢了的回 `unknown_result`。之后的请求里，用户在那之前说的话不再算数，同类动作由新说的话决定；回执丢了的同一个动作一定先发卡，卡上写明可能已经做过。删除看到的内容、排除应用时一起删除，都会抹掉这些文字（`redact_items` 的 `screen`），只留下它做成了什么。
 - 用户想每一步都先被问时，由她的模型自己照做：`desktop_act` 的说明要它每一步之前用话问，等到回答再做。实时桌面协作里，模型每一步前写 `hold` 倒数。
 - 动作连续 `USER_ACTED_MAX`（3）次撞上用户自己的键鼠，这个 run 就不再操作桌面。教用户自己做时（`turn_context.TEACHING`）她用 `desktop_show` 和 `desktop_wait_user` 一步步带到做完。
 - 角色的 `desktop_show(snapshot_id, element_id, text)` 和 `desktop_wait_user(snapshot_id, element_id, timeout_s)` 由 agentd 自己执行，不发给外壳：`desktop_show` 在本租约的快照表里查这一行，交给指引服务画框（`text` 截到 40 字），查不到返回 `stale_snapshot`。`desktop_wait_user`（默认 30 秒，1–120）每 0.7 秒经本租约重读一次同一窗口（外壳按 `previous` 给差异），并听指引服务转来的按下（`POST /annotations/pressed`）；按下后等 0.4 秒再读。用户没碰键鼠时窗口自己的变化（例如系统改未命名文稿的标题）不算用户的一步：每次重读都带 `watch_input`，外壳回 `user_inputs`（用户的按键、点击、滚动的累计数，鼠标移动不算），两次读之间它没变大，这期间的变化就是窗口自己的；它变大了，0.4 秒后再读一次，两次读到的变化合起来判定。外壳给不出数（`user_inputs` 为 null，输入监听开不了）时退回 `user_now` 的 `input_active`（外壳每 2 秒一次的 `POST /user/coarse` 里 HID 空闲不超过 2 秒，鼠标移动也算），为 false 时跳过这次读；没有心跳（`presence` 为 `unknown`）或观察暂停时信号不算数，照旧每 0.7 秒读。跳过过读时，超时前再读一次，超时结果带上这次读到的窗口。目标行消失时不论谁引起都结束等待。`target`：按在这条标注里，或目标行在差异里是 `~`（值、选中、展开变了）或 `-`（消失而窗口还在）；`elsewhere`：别的行变了（只在上述读里），或按在本窗口另一条框里；`timeout`；`stopped`：外壳回 `stopped`、本 run 不再是当前的，或本 run 被停止（用户的停止，或等待时用户发起了新一轮）；`window_gone`：外壳回 `target_ambiguous` 或 `target_changed`。行号随差异里上方的 `+`、`-` 平移；外壳给整棵树（窗口被截断）时与上一棵整树逐行比较。返回 `{outcome, element_id, snapshot_id, target, mode, tree, lines, truncated, focused, pointer, selected_text}`，不含 `elements`。等待时不持有租约锁。

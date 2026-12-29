@@ -49,7 +49,7 @@ class TurnContextTests(unittest.TestCase):
         self.index += 1
         self.asked = Line(self.server)
         answer = self.c.prepare('turn-' + str(self.index), text, self.asked,
-                                self.server.turn_generation, source, {'remember': True, 'history': -1, **trace}, wait=look)
+                                self.server.turn_generation, source, {'remember': True, 'trace_generation': -1, **trace}, wait=look)
         self.assertIsNone(answer.error)
         return answer
 
@@ -438,25 +438,19 @@ class TurnContextTests(unittest.TestCase):
 
     def tap(self, line_id):
         answer = self.c.prepare(line_id, '', Line(self.server), self.server.turn_generation, 'tap',
-                                {'remember': True, 'history': -1})
+                                {'remember': True, 'trace_generation': -1})
         self.assertIsNone(answer.error)
         return answer
 
-    def assert_a_new_resident_session_after(self, invalidate):
+    def test_another_conversation_ends_the_resident_session(self):
         # Pi drops an earlier turn's material itself, so her lines keep one session there.
         self.c.configure({'backend': 'pi', 'runtime_source': 'bundled'})
         self.tap('tap-1')
         self.tap('tap-2')
         self.assertEqual(len(self.sessions), 1)
-        invalidate()
+        self.server.history.conversations.create()
         self.tap('tap-3')
         self.assertEqual([len(session.calls) for session in self.sessions], [2, 1])
-
-    def test_cleared_history_ends_the_resident_session(self):
-        self.assert_a_new_resident_session_after(self.server.clear_history)
-
-    def test_another_conversation_ends_the_resident_session(self):
-        self.assert_a_new_resident_session_after(self.server.history.conversations.create)
 
     def said(self, user, reply):
         self.server.history.record(turn_id='earlier', source='text', character_id=self.server.character, persona_revision='1',
@@ -520,7 +514,7 @@ class TurnContextTests(unittest.TestCase):
         from brain.persona import cue
         self.said(cue('back', '管理员 came back.', 'Welcome them back.'), 'token=42，测试还开着。')
         answer = self.c.prepare('opening-1', cue('back', '管理员 came back.', 'Welcome them back.'), Line(self.server),
-                                self.server.turn_generation, 'proactive', {'remember': True, 'history': -1})
+                                self.server.turn_generation, 'proactive', {'remember': True, 'trace_generation': -1})
         self.assertIsNone(answer.error)
         tail = [s for s in self.sessions if s.calls][-1].calls[-1]['prompt'].split('</observed_context>', 1)[1]
         self.assertNotIn('token=42', tail)
@@ -536,7 +530,7 @@ class TurnContextTests(unittest.TestCase):
         self.assertNotIn('Wind0wPw77', str(call))
         # An event of the app's own may quote a window title.
         self.c.prepare('event-1', '<event kind="back">\n' + shown + '\n</event>', Line(self.server), self.server.turn_generation,
-                       'proactive', {'remember': True, 'history': -1})
+                       'proactive', {'remember': True, 'trace_generation': -1})
         self.assertNotIn('Wind0wPw77', str([s.calls for s in self.sessions]))
 
     def test_history_keeps_the_users_own_words_and_masks_her_retelling(self):

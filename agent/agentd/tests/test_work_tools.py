@@ -487,9 +487,6 @@ class WorkToolTests(unittest.TestCase):
         self.assertEqual(self.manage('send', said='接着做', work_id=read['job_id'])['message'], SENT['resumed'])
         until(self, lambda: jobs.get(read['job_id'])['state'] == 'succeeded', HANG)
 
-    def test_work_goes_on_without_a_word_from_a_history_the_user_cleared(self):
-        self.goes_on_without(lambda topic, used: self.server.clear_history())
-
     def test_work_goes_on_without_a_word_from_a_memory_gone_with_what_she_saw(self):
         def forget(topic, used):
             self.server.memory.delete(used[0]['id']); self.server._memories_changed([used[0]['id']])
@@ -623,7 +620,7 @@ class WorkToolTests(unittest.TestCase):
                 until(self, lambda: jobs.get(job['job_id'])['state'] == 'succeeded', HANG)
                 for kept in ('给老板看', '接着做', 'report.md'): self.assertIn(kept, sent[2])
                 self.assertNotIn('张三', sent[2])
-                self.server.clear_history()
+                self.db.execute('DELETE FROM personal_jobs'); self.db.commit()
 
     def test_a_task_that_went_on_in_another_chat_keeps_no_words_of_its_deleted_topic(self):
         def resumes(work_id):

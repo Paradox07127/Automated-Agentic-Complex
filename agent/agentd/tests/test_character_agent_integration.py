@@ -81,6 +81,10 @@ class IntegrationFixture(test_server.FeedServerCase):
         self.assertFalse(events[-1].get('error'), events)
         return body, events
 
+    def delete_topic(self, ident):
+        version = {'expected_version': self.server.history.conversations.get(ident)['revision']}
+        self.assertEqual(self.request('DELETE', '/conversations/' + ident, version), (200, {'deleted': True}))
+
     def scope_id(self):
         return self.controller.workspace.create_scope([str(self.inputs)], str(self.root / 'outputs'))['scope_id']
 
@@ -244,7 +248,7 @@ class IntegrationTests(IntegrationFixture):
             options['tool_handler']('memory_propose', {'operation': 'add', 'kind': 'name', 'scope': 'shared', 'text': said[-1], 'evidence_quote': '叫我' + said[-1]})
             yield from chat(session, prompt, options)
         said, history = [], self.server.history
-        for way in ('conversation', 'turn', 'history'):
+        for way in ('conversation', 'turn'):
             with self.subTest(way):
                 said.append('小林' + way)
                 self.line('叫我' + said[-1])
@@ -259,12 +263,9 @@ class IntegrationTests(IntegrationFixture):
                 if way == 'conversation':
                     ident = history.conversations.active
                     self.request('POST', '/conversations', {})
-                    version = {'expected_version': history.conversations.get(ident)['revision']}
-                    self.assertEqual(self.request('DELETE', '/conversations/' + ident, version), (200, {'deleted': True}))
-                elif way == 'turn':
-                    history.retract(history_rows(history)[-1]['turn_id'])
+                    self.delete_topic(ident)
                 else:
-                    self.server.clear_history()
+                    history.retract(history_rows(history)[-1]['turn_id'])
                 self.assertEqual((kept()['text'], len(kept()['evidence'][1])), (said[-1], len('quote:2026-12-24:')))
                 self.assertNotIn('叫我', json.dumps(self.db.execute('SELECT evidence FROM facts').fetchall(), ensure_ascii=False))
 
@@ -404,48 +405,12 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(outcome.get('outcome'), 'forgotten', outcome)
         self.assertEqual(self.server.memory.active(), [])
 
-    def test_history_clear_removes_generation_inputs_and_reset_classifies_tables(self):
-        self.line('查一下资料，生成记录只在授权范围内保留')
-        self.assertEqual(len(self.request('GET', '/memory/runs')[1]['runs']), 1)
-        self.server.clear_history()
-        self.assertEqual(self.request('GET', '/memory/runs')[1]['runs'], [])
-
-    def test_history_clear_takes_what_was_said_out_of_a_memory_extraction_s_detail_and_keeps_the_run(self):
-        store = self.controller.store
-        store.begin('extract', 'semantic:extract', 'aster', 0, purpose='memory_extract', backend='pi', model='native')
-        store.finish('extract', 'completed')
-        store.keep_detail('extract', {'sources': [{'user': '我住在杭州'}]}, lambda: True, outcome='committed')
-        self.server.clear_history()
-        run = store.detail('extract')
-        self.assertEqual((run['detail'], run['redacted_reason'], run['result']['outcome']), (None, 'context_changed', 'committed'))
-
-    def test_after_history_clear_her_next_turn_starts_a_session_without_the_cleared_lines(self):
-        from character_agent.services.taken_back import stop_readers
-
-        self.line('第一句清掉的话')
-        started, finish = threading.Event(), threading.Event()
-
-        def reply(session, prompt, options):
-            started.set()
-            finish.wait(HANG)
-            yield from chat(session, prompt, options)
-
-        def during_cleanup(*args):
-            stop_readers(*args)
-            # The clear is on the feed. The new line may already be answering before the request returns.
-            self.assertEqual(self.request('POST', '/say', {'text': '清空之后的话'})[0], 202)
-            self.assertTrue(started.wait(HANG))
-
-        self.script = reply
-        try:
-            with patch('character_agent.services.taken_back.stop_readers', during_cleanup):
-                self.server.clear_history()
-        finally:
-            finish.set()
-        until(self, lambda: not self.server._live_lines, HANG)
-        self.assertEqual([row['reply'] for row in history_rows(self.server.history)], ['Hello'])
+    def test_after_her_topic_is_deleted_her_next_turn_starts_a_session_without_its_lines(self):
+        self.line('第一句删掉的话')
+        self.delete_topic(self.server.history.conversations.active)
+        self.line('删掉之后的话')
         self.assertEqual(len(self.sessions), 2)
-        self.assertNotIn('第一句清掉的话', str(self.sessions[-1].calls))
+        self.assertNotIn('第一句删掉的话', str(self.sessions[-1].calls))
 
     def background_question(self):
         def script(session, prompt, options):
@@ -2071,8 +2036,10 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(self.request('DELETE', '/conversations/' + first, {'expected_version': conversations.get(first)['revision']})[0], 200)
         self.line('这个也看看', scope_id=queued)
         with patch.object(jobs.store, 'claim', return_value=None):
-            self.controller.submit_job('整理', '整理资料', '整理', queued)
-            self.server.clear_history()
+            self.controller.submit_job('整理', '整理资料', '整理', queued, conversation_id=None)
+            second = conversations.active
+            self.request('POST', '/conversations', {})
+            self.delete_topic(second)
             self.assertEqual({scope['scope_id'] for scope in self.request('GET', '/agent/scopes')[1]['scopes']}, {scheduled, queued})
         for scope in (scheduled, queued): workspace.validate_scope(scope)
 
@@ -2757,10 +2724,7 @@ class ScopedCancelTests(unittest.TestCase):
             topics = self.server.history.conversations
             topic = topics.create()['id']; said_in(topic, run)
             return lambda: topics.delete(topic, {'expected_version': topics.get(topic)['revision']}, runs=self.c.store)
-        def by_clear(run):
-            said_in(self.a, run)
-            return self.server.clear_history
-        for number, way in enumerate((by_memory, by_conversation, by_clear)):
+        for number, way in enumerate((by_memory, by_conversation)):
             for off in (False, True):
                 with self.subTest(way.__name__, off=off):
                     run = f'say-{number}-{off}'
@@ -3447,7 +3411,7 @@ class JobReportTests(IntegrationFixture):
     def settled(self):
         until(self, lambda: not self.server._live_lines, HANG)
 
-    def handed_off(self, meanwhile=lambda: None):
+    def handed_off(self):
         told = threading.Event()
 
         def work(session, prompt, options):
@@ -3462,7 +3426,6 @@ class JobReportTests(IntegrationFixture):
         self.script = work
         conversation = self.server.history.conversations.active
         body, _ = self.line('帮我在后台整理一下资料')
-        meanwhile()
         told.set()
         [job] = until(self, lambda: [j for j in self.controller.jobs.store.list(private=True)
                                      if j['state'] not in ('queued', 'running')], 3)
@@ -3511,14 +3474,6 @@ class JobReportTests(IntegrationFixture):
         with patch.object(self.server, 'claim_line', return_value=True) as claim:
             self.server._tell_results(None)
         claim.assert_not_called()
-
-    def test_a_job_whose_conversation_was_cleared_meanwhile_starts_no_report(self):
-        self.handed_off(self.server.clear_history)
-        for _ in range(3):
-            self.server._tell_results(None)
-            self.settled()
-        self.assertEqual([item['data'] for item in self.server.feed.since(0)
-                          if item['event'] == 'line' and item['data']['line_id'].startswith('report-')], [])
 
     def test_work_handed_off_outside_a_chat_turn_is_told_in_the_open_conversation(self):
         def work(session, prompt, options):

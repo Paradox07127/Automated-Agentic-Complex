@@ -105,23 +105,6 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual([(t["turn_id"], t["user_text"]) for q in ("摸头", "接着") for t in self.history.find(q, "aster")],
                          [("t-tap", ""), ("t-resumed", "")])
 
-    def test_clear_keeps_the_task_of_a_tasks_page_job_still_open_and_deletes_a_conversations_ended_one(self):
-        from character_agent.services.jobs import JobStore
-        from personal.memory import Memory
-        jobs = JobStore(Memory(self.db))
-        task_of = {}
-        for name, conversation, state in (("talked", self.history.conversations.active, "needs_review"),
-                                          ("review", None, "needs_review"), ("checked", None, "succeeded"),
-                                          ("asking", None, "waiting_user")):
-            job = jobs.submit(name, {}, conversation_id=conversation)
-            self.assertEqual(jobs.claim()["job_id"], job["job_id"])
-            task_of[name] = "character-" + job["run_id"]
-            support.old_task(self.db, task_of[name], name)
-            jobs.settle(job["job_id"], state, {})
-        self.history.clear()
-        kept = {row[0] for row in self.db.execute("SELECT task_id FROM tasks")}
-        self.assertEqual({name for name, task_id in task_of.items() if task_id in kept}, {"review", "checked", "asking"})
-
     def begin(self, turn_id, user_text):
         """A turn's row begun as agentd begins it; its event_id."""
         self.now += 1
@@ -257,7 +240,7 @@ class HistoryTest(unittest.TestCase):
         of rows begun and not yet finished."""
         history, conversations = self.history, self.history.conversations
         ids = sorted(row[0] for row in self.db.execute("SELECT id FROM conversations"))
-        kind = rng.choice(("say", "say", "begin", "progress", "finish", "retract", "interrupt", "clear", "create",
+        kind = rng.choice(("say", "say", "begin", "progress", "finish", "retract", "interrupt", "create",
                            "update", "delete"))
         if kind in ("progress", "finish") and not begun:
             kind = "begin"
@@ -283,8 +266,6 @@ class HistoryTest(unittest.TestCase):
         if kind == "interrupt":
             args = (f"t-{rng.randrange(5)}", rng.choice(WORDS), rng.random() < 0.5)
             return (kind, args), lambda: history.interrupt(*args)
-        if kind == "clear":
-            return (kind,), history.clear
         if kind == "create":
             title = rng.choice(("新对话", "工作", " "))
             return (kind, title), lambda: conversations.create(title)
@@ -325,7 +306,7 @@ class HistoryTest(unittest.TestCase):
             rng, begun, log = random.Random(seed), set(), []
             for _ in range(STEPS):
                 name, call = self.call(rng, begun)
-                span = 40 if name[0] in ("clear", "delete") else 8  # those two run the most statements
+                span = 40 if name[0] == "delete" else 8  # it runs the most statements
                 fault = (rng.randint(1, span), rng.choice(("before", "after", "commit"))) if rng.random() < 0.7 else None
                 log.append((*name, fault))
                 message = f"seed {seed}: {log}"

@@ -52,7 +52,7 @@ def is_conversation_id(ident):
     return isinstance(ident, str) and re.fullmatch(r'[0-9a-f]{32}', ident) is not None
 
 
-def forget_index(db, run_ids=(), *, conversation_id=None):
+def forget_index(db, run_ids, *, conversation_id):
     """What an earlier version kept of the results of these runs, and which job had them. Runs in the caller's transaction."""
     where = 'conversation_id=? OR run_id IN (SELECT value FROM json_each(?))'
     targets = conversation_id, json.dumps(list(run_ids))
@@ -239,38 +239,6 @@ class History:
             return {row[0] for row in self.db.execute("SELECT scope_id FROM timed UNION SELECT json_extract(payload,'$.scope_id') FROM personal_jobs "
                                                       "WHERE state IN ('queued','running')")} - {None}
 
-    def clear(self, runs=None):
-        """Returns the run ids it forgot and what take_back() found, for stop_readers(). runs, the run store, forgets them first: a failure after that leaves the history to be cleared again."""
-        with (runs.lock if runs is not None else nullcontext()), self.lock:
-            with self.db:
-                self.db.forget_copies()  # a damaged file set aside can hold a chat the store does not
-                live = "SELECT run_id FROM personal_job_runs WHERE job_id IN (SELECT job_id FROM personal_jobs WHERE state IN ('queued','running'))"
-                run_ids = {row[0] for row in self.db.execute(
-                    "SELECT turn_id FROM history_turns UNION SELECT run_id FROM personal_deliveries WHERE conversation_id IS NOT NULL"
-                    f" UNION SELECT run_id FROM personal_job_runs WHERE conversation_id IS NOT NULL EXCEPT {live}")} - {None}
-                found = JobStore(self).take_back(run_ids, runs)
-                if runs is not None:
-                    runs.forget_runs(run_ids)
-                open_jobs = ("SELECT run_id FROM personal_job_runs WHERE job_id IN (SELECT job_id FROM personal_jobs WHERE state IN"
-                             " ('queued','running') OR conversation_id IS NULL AND state IN ('waiting_user','needs_review','succeeded'))")
-                settled = f"target='character' AND task_id NOT IN (SELECT 'character-' || run_id FROM ({open_jobs}))"
-                self.db.execute(f"DELETE FROM task_events WHERE task_id IN (SELECT task_id FROM tasks WHERE {settled})")
-                self.db.execute(f"DELETE FROM tasks WHERE {settled}")
-                forget_index(self.db, run_ids)
-                forget_quotes(self.db)
-                self.db.execute("DELETE FROM history_turns")
-                self.db.execute("DELETE FROM memory_settings WHERE key='agent_memory_history_cursor'")
-                self.db.execute("DELETE FROM history_fts")
-                conversations = self.conversations
-                conversations._delete_jobs("conversation_id IS NOT NULL AND state NOT IN ('queued','running')")
-                self.db.execute('DELETE FROM conversation_turns')
-                self.db.execute('DELETE FROM conversations')
-                self.db.execute('DELETE FROM conversation_settings')
-                if conversations.character_id is not None:
-                    conversations._create('新对话', conversations.character_id)
-            self.unfinished.clear()  # once committed: a rolled-back clear leaves running rows running
-        return run_ids, found
-
     def newest(self, turn_ids):
         """turn id -> the newest row of the turn, as a model reads it."""
         with self.lock:
@@ -385,7 +353,7 @@ class Conversations:
             return self.db.execute('SELECT 1 FROM conversations WHERE id=?', (ident,)).fetchone() is not None
 
     def accepts_run(self, ident):
-        """False once the conversation is deleted; a job that a history clear kept still runs."""
+        """False once the conversation is deleted, unless a job of it still runs."""
         with self.lock:
             return not is_conversation_id(ident) or self.has_live_job(ident) or self.exists(ident)
 
@@ -498,7 +466,7 @@ class Conversations:
                 if runs is not None:
                     runs.forget_runs(run_ids, conversation_id=ident)
                 forget_quotes(self.db, run_ids, [row[0] for row in self.db.execute('SELECT job_id FROM personal_jobs WHERE conversation_id=?', (ident,))])
-                self._delete_jobs('conversation_id=?', (ident,))
+                self._delete_jobs(ident)
                 self.db.execute('DELETE FROM history_fts WHERE rowid IN (SELECT h.id FROM history_turns h JOIN conversation_turns t ON h.event_id=t.event_id WHERE t.conversation_id=?)', (ident,))
                 self.db.executemany('DELETE FROM conversation_settings WHERE key IN (SELECT ? || event_id FROM conversation_turns WHERE conversation_id=?)',
                                     [(key, ident) for key in (QUOTE, SHOWED, TOOK_UP)])
@@ -553,7 +521,7 @@ class Conversations:
             (task_ids if owner == ident else other_tasks).add(task_id)
         return character, run_ids, task_ids - other_tasks
 
-    def _delete_jobs(self, where, args=()):
+    def _delete_jobs(self, ident):
         for table in ('personal_job_events', 'personal_job_leases', 'personal_job_runs'):
-            self.db.execute('DELETE FROM ' + table + ' WHERE job_id IN (SELECT job_id FROM personal_jobs WHERE ' + where + ')', args)
-        self.db.execute('DELETE FROM personal_jobs WHERE ' + where, args)
+            self.db.execute('DELETE FROM ' + table + ' WHERE job_id IN (SELECT job_id FROM personal_jobs WHERE conversation_id=?)', (ident,))
+        self.db.execute('DELETE FROM personal_jobs WHERE conversation_id=?', (ident,))

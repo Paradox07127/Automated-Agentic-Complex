@@ -772,7 +772,7 @@ class CharacterAgentController:
         trace_id = trace['trace_id'] if trace else new_trace_id()
         asked = trace is not None and trace['source'] in ('text', 'voice')
         linkage = {'trace_turn_id': run_id,
-                   'trace_epoch': (trace['history'], trace['trace_generation'])} if trace else {}
+                   'trace_epoch': trace['trace_generation']} if trace else {}
         if name == 'avatar_face':
             refused = server.glance(trace, new_span_id())
             return {'accepted': False, 'reason': refused} if refused else {'accepted': True}
@@ -1123,7 +1123,7 @@ class CharacterAgentController:
             side.cancel(reason)
         if self.jobs and reason != 'runtime_changed':
             self.jobs.cancel_all(reason, gone)
-        if reason in ("history_cleared", "context_changed"):
+        if reason == 'context_changed':
             self._drop_cards()
 
     def end_waiting(self, conversation_id):

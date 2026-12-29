@@ -319,7 +319,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - **`mood.changed`**：词变化时记进 `trace_events`，只有前后两个词、两个数和大类（`touch`、`talk`、`task`、`play`、`return`，随时间变回来时为空），不记具体是哪件事。不留记录的临时对话改变心情时不记。`thought.dropped` 带当时的心情词，用来比较各种心情下她选择不说的比例。
 - **「心情变化」开关**（`mood_changes`，`Mood.switch`）关掉后什么都不收，词固定是 `normal`，不记 `mood.changed`；系统文本里没有 `[felt:]` 的规则和 `MOOD_RULE`，材料里没有心情那一句。`reactions` 和 `likes` 照常。关和开都从平时开始。
 - **`GET /diag/mood`** 给诊断页：现在的词和两个数、`trace_events` 里最近 20 次 `mood.changed`，以及近 7 天没出现过的心情词（只列她的 `outward` 能显示的）、例行活动和主动发言的种类。只在页面打开时读。
-- 她隐藏时什么都不收，也不更新；切换角色时各记各的。清除对话或记忆后回到平时。
+- 她隐藏时什么都不收，也不更新；切换角色时各记各的。清空记忆后回到平时。
 
 ## 一起做过的事
 
@@ -328,7 +328,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - **记什么**：摸头、捏脸、拖动和送礼，和心情在同一处收；用户让她跳的舞（`POST /behavior/action_played`，由外壳转来渲染器的 `action_played`；歌名取自 MMD 舞蹈库，只有同一支舞报 `completed` 才写跳到了最后，其余不写怎么结束）；打完的牌局，带谁赢了、剩多少血或几张牌；没打完就离开的牌局，隐藏她也算离开。
 - **留多少**：最近一小时里最新的 6 件。同一种事在 10 分钟内再发生，和前一次合成一件并计次数；牌局每局单独算一件。
 - **给模型的一行**：回答用户的那一轮（`text`、`voice`）的材料里有一行，写每件事和多久以前，经 `EgressPolicy` 遮蔽。她主动说的话没有这一行；没有事时一个字都不加。不为它调用模型，也不写进长期记忆和 `trace_events`。
-- 她隐藏时什么都不收。清除对话或记忆时一起清掉。
+- 她隐藏时什么都不收。清空记忆时一起清掉。
 
 ## 身体动作的抢占
 
@@ -375,7 +375,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - `integration.py` 把当前角色卡、设定、记忆、历史、时段、提醒、行为观察、文件范围和桌面权限接入运行时。`engine.py` 选择 AI 引擎、给出它是否可用和登录状态，并打开它的会话；`job_runner.py` 运行、继续和恢复后台任务；任务和对话一样，每次开始时带上记忆，删掉其中一条会停下还没做完的任务。
 - `runtime.py` 管理角色执行的生命周期、任务与检查点；Codex、Claude Code 和 ACP 智能体的命令行程序由 agentd 直接起，经标准输入输出说各自的协议，都在一个 asyncio 线程上（`harness/stdio.py`；一个引擎出错只结束它自己的会话）：`codex_client.py` 是 Codex 唯一的客户端，对话、编程会话、登录和模型列表共用，`granted` 一处决定 Codex 的哪些请求出批准卡；`claude_runner.py` 的 `ClaudeCli` 同样由对话和编程会话共用，她的工具由 agentd 在同一条管道里提供。对话和任务里，用户自己的 MCP 服务在 Codex 或 Claude Code 的一次调用中请求打开网页或只问一个是否时，出批准卡，允许后在浏览器里打开网页，打不开就回拒绝；要填表的由应用回拒绝，并告诉模型这是应用拒绝的、用户没看到。ACP 智能体经 `tool_bridge.py` 进程调用她的工具；Pi 跑在自己的 Node 进程 `pi_runner.mjs` 里，经 C8 帧（`pi_transport.py`）通信。agentd 无论怎么退出，这些程序连同它们起的进程都会结束：macOS 上由一个 `/bin/sh` 守护进程、Windows 上由作业对象负责。设了环境变量 `AGENTD_FRAME_LOG` 时，`harness/transport.py` 把 agentd 和引擎之间收发的每条消息追加到这个 JSONL 文件（`api_key`、`token` 等键的值和 Codex 回的整份用户配置换成 `[redacted]`，超过 262144 个字符的字符串截断；文件超过 64 MiB 时改名为 `.1` 再记新文件），写失败只丢这一条记录；只有开发控制台设它，安装版不设。
 - `services/knowledge.py` 按来源与权限检索个人档案和历史知识。记忆、经历、聊天记录和定时任务按意思找：每次从存储读出字面命中的和最新的，含有查询里全部实义词的排最前，其余按意思最近的一句排；屏幕记录等其他来源按字面找。用户发来的每句话都和经历比一次，最接近的一段够近（`RECALLED_CLOSE`）就放进这一轮的材料；话里有「上次」「还记得」这类词时，不用那么近也放（`ASKED_SCORE`）。她自己开口时不放。向量由 `personal/meaning.py` 在本机算，只放在内存里。它的词表随应用发布；在检出里由开发控制台生成，也可以运行 `agent/.venv/bin/python3 -I tools/release/meaning_model.py`；没有词表时全部按字面找，话里有这类词才带经历，日志记一行。依赖带版本，读过的内容被删除、撤权或隐藏后，旧上下文失效。
-- `services/workspace.py` 只访问用户在设置里选的输入目录和输出目录；输入目录里只收 `READ_SUFFIXES` 列出的文件（UTF-8 文本、PDF、docx、xlsx、pptx 和图片），由内核用自己的工具读；`artifact_write` 只写 `TEXT_SUFFIXES` 里的 UTF-8 文本格式，拒绝目录逃逸、符号链接和覆盖原文件。run 成功后，内核用自己的工具写进这次 run 目录的文件（格式和大小不限，空文件、隐藏文件和符号链接除外）也记为产物，一次 run 的产物最多 100 个。内核报告用自己的工具写在别处的文件（它的子智能体在这一轮结束前写的也算）当时就按绝对路径记下（`harness/` 的 `files` 事件）：和其他文件一起列出，中途停下也在；没有上一版，不交给续接的 run，命令行生成的文件不在内。任务插件关着时也记。产物归属某次 run，记录校验结果；删掉话题或清空历史时记录一起删，文件留着。
+- `services/workspace.py` 只访问用户在设置里选的输入目录和输出目录；输入目录里只收 `READ_SUFFIXES` 列出的文件（UTF-8 文本、PDF、docx、xlsx、pptx 和图片），由内核用自己的工具读；`artifact_write` 只写 `TEXT_SUFFIXES` 里的 UTF-8 文本格式，拒绝目录逃逸、符号链接和覆盖原文件。run 成功后，内核用自己的工具写进这次 run 目录的文件（格式和大小不限，空文件、隐藏文件和符号链接除外）也记为产物，一次 run 的产物最多 100 个。内核报告用自己的工具写在别处的文件（它的子智能体在这一轮结束前写的也算）当时就按绝对路径记下（`harness/` 的 `files` 事件）：和其他文件一起列出，中途停下也在；没有上一版，不交给续接的 run，命令行生成的文件不在内。任务插件关着时也记。产物归属某次 run，记录校验结果；删掉话题时记录一起删，文件留着。
 - `services/store.py` 保存独立的 Run、Event、Effect、Checkpoint。角色、产品历史、长期记忆和任务 ID 不属于任何厂商 transcript；厂商原生会话不跨内核迁移。
 - 角色的最终回答复用现有文字、意图标记、语音、播放结算和历史管线；前台执行先检查结果，再交付回答。
 
@@ -422,7 +422,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 每件活只存一处：后台任务是 `agentd.sqlite` 的一行 `personal_jobs`，结果、说过的时间（`told_at`）和打开过的文件（`opened`）都在它的 `result` 里；对话里写文件或动桌面的一轮只存在 `runs.sqlite`，标题取自检查点的 `goal`，状态和打开过的文件取自运行的结果，同一件的几轮 `task_id` 相同；Claude Code 和 Codex 做的也是后台任务，`payload` 里多 `engine`、`folder` 和用户允许的 `mode`；做它的会话在 `own_sessions`，`origin` 是 `job_id`。`tasks` 和 `personal_deliveries` 是旧版本留下的对话里的活，只读、清理，不再新增；旧版本记在 `tasks` 里的 Claude Code、Codex 任务在启动时改成后台任务（`make_coding_tasks_jobs`）。由后台任务接着做的一轮，任务的 `job_id` 由那一轮的 `run_id` 算出，列表据此只列任务。
 - 任务页的接口是 `/work`，和这两个工具共用 `services/work_list.py`。`GET /work` 把后台任务（Claude Code 和 Codex 做的也在内）、对话里写文件或动桌面的一轮、用户自己开的会话（和对话已删、只剩会话的 Claude Code 或 Codex 任务）排成一个列表，只有六种状态：`queued`、`running`、`waiting`、`done`、`failed`、`stopped`；没结束的在前，每页只为这一页的行读运行和文件。`GET /work/:id/steps` 给步骤和失败原因；`POST /work` 新建后台任务；`POST /work/:id/send` 送一句话，对话里的任务会由一件新的后台任务接着做，回答里的 `id` 就是它；`POST /work/:id/stop` 停止任何一种；`POST /work/:id/opened` 记下打开过的文件。只开「智能体会话」时，它只有用户自己开的会话，不能新建。
 - 收回原话后，列表不再给标题、结果和文件（`withdrawn`）；撤销文件夹后不再给结果和文件，标题留着。用户隐藏的会话不给文件夹和它说的话。
-- `work` 事件（`id`、`state`、`run_id`、`conversation_id`）在状态变化或删除时发，删除后 `state` 为 null；一次可能动到很多件时（收回原话、删对话、清空历史、撤销文件夹）只发一个，四项都是 null，听的人重读列表；结束那一次在结果存好之后才发。桌面的完成卡（`daemon/stack_view.py`）也听它，从同一个列表取刚结束的活。
+- `work` 事件（`id`、`state`、`run_id`、`conversation_id`）在状态变化或删除时发，删除后 `state` 为 null；一次可能动到很多件时（收回原话、删对话、撤销文件夹）只发一个，四项都是 null，听的人重读列表；结束那一次在结果存好之后才发。桌面的完成卡（`daemon/stack_view.py`）也听它，从同一个列表取刚结束的活。
 - `GET /conversations/:id/turns` 的一轮写过文件时带 `files`；汇报后台任务的那一轮带那件任务写的文件。Claude Code 和 Codex 的任务没有文件清单。
 - 送话：正在做的由 `steer` 并进当前这一轮；引擎不收，或这一轮没读到就结束，做完后带着这句再跑一轮，跑完才算完成。Claude Code、Codex 会话也一样，用户自己开的也在内（`SessionManager.steer`）：Codex 用 `turn/steer`，Claude Code 只在有工具在跑、而且它的版本能在停下时收回排队的话时收；没收的，任务在这一轮之后接着做，用户自己开的会话回 `session_busy`。这一轮被停下时，两个引擎都会丢掉并进去、还没读到的话：任务接着做时再带上；用户自己开的会话一直留着，到引擎说读到了为止（`SessionManager.read`），发用户下一句话时放在前面，agentd 重启后也在；`/compact` 这类 Claude Code 命令单独发，留着的话等再下一句。没送出的话都存在它的任务里，和说它的那一轮一起删；已经做完、只为这句话再跑的任务就仍是做完，结果照旧。等用户回答的，这句就是答案；完成、失败、停下的，带着这句接着做。批准卡只能由用户点。
 - 文件夹第一次用时出一张卡，允许后记在工作区授权里（`WorkspaceService.allow_folder`），连同「只看」还是「可以改」；之后同一文件夹和它里面的文件夹直接开始，直到用户在功能页撤销。撤销时中断在里面做、靠的就是这份授权的 Claude Code、Codex 会话，里层文件夹另有授权的接着做；会话每一轮开始前都再查一次授权，没有就不送（`scope_revoked`）。只批准那一件活的，那件活可以做完。

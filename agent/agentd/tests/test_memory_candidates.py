@@ -28,7 +28,7 @@ class DailyPassTests(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.now = datetime.datetime(2026, 12, 17, 3, 0).timestamp()
         self.memory = Memory(self.db, clock=lambda: self.now)
-        self.server = SimpleNamespace(memory=self.memory, feed=Mock(), character='c1', closing=False, history_generation=0,
+        self.server = SimpleNamespace(memory=self.memory, feed=Mock(), character='c1', closing=False,
                                       avatar={'visible': True}, observation_paused=lambda: False,
                                       consent=SimpleNamespace(snapshot=lambda: ({'window_text': True}, 0)), kept_allowed=lambda requires: True,
                                       episodes=Episodes(self.db),

@@ -1592,7 +1592,7 @@ class Spatial:
                 self._trace_refused(spec, reason, *self._cause(spec, renews))
             return admitted, reason, None
         trace_id, cause = self._cause(spec, renews)
-        trace_epoch = spec.get("trace_epoch") or self.trace_epoch()
+        trace_epoch = spec.get("trace_epoch", self.trace_epoch())
         self._count += 1
         behavior_id = spec.get("behavior_id") or f"b-{self.epoch}-{self._count}"
         gone = [r for r in self.active.values() if c1.contends(r["behavior"], spec) and not r.get("exiting")

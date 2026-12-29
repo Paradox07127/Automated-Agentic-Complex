@@ -196,7 +196,7 @@ class _Out:
 
 def redact_speech(lines, turn_ids):
     """The replay outlives the relay, including when the character no longer has a voice."""
-    lines.redact(lambda item: None if turn_ids is None or item["data"]["turn_id"] in turn_ids else item)
+    lines.redact(lambda item: None if item["data"]["turn_id"] in turn_ids else item)
 
 
 def _remember(table, key, value):
@@ -310,10 +310,10 @@ class SpeechRelay:
                 clause = clause.replaces
 
     def forget(self, turn_ids):
-        """Stop and remove every revision and its replay. None clears all turns."""
+        """Stop and remove every revision and its replay."""
         with self._lock:
             for uid, utterance in tuple(self._utterances.items()):
-                if turn_ids is not None and utterance.turn_id not in turn_ids:
+                if utterance.turn_id not in turn_ids:
                     continue
                 self._end(utterance, "client_cancel", [], immediate=True)
                 self._forget_clauses(utterance)

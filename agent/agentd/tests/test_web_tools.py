@@ -339,7 +339,7 @@ class ConversationWebTests(integration.IntegrationFixture):
             found.clear()
             self.line('打开第一个')
             self.assertEqual((opened, cards), ([first, first], []))
-            self.server.clear_history()
+            self.delete_topic(self.server.history.conversations.active)
             self.line('打开第一个')
         self.assertEqual((opened[2:], cards), ([shown[0][0]], [shown[0][0]]))
 

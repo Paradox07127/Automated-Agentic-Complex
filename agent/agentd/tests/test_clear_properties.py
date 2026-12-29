@@ -50,7 +50,7 @@ READS = ("/memory", "/memory/projects", "/memory/sessions", "/memory/export", "/
 CLOCK = re.compile(r'\b\d+\.\d+|\b\d{13}\b|"consent_epoch": \d+')
 # The memory runs' record of what each run read: a clear of anything a run may have read blanks every record.
 RUN_RECORDS = ("character-agent/runs.sqlite:character_runs", "GET /memory/runs", "GET /agent/runs")
-# What a cleared chat starts again with: one empty conversation, under a new id.
+# What the last conversation's deletion leaves: one empty conversation, under a new id.
 FRESH_CONVERSATION = ("agentd.sqlite:conversations", "agentd.sqlite:conversation_settings", "agentd.backup.sqlite:conversations",
                       "agentd.backup.sqlite:conversation_settings", "GET /conversations")
 
@@ -334,8 +334,8 @@ class Run:
     def clear(self, kind, pick, target):
         """(status, body) of the clear's request; target: the id of the conversation, fact or summary it deletes."""
         world = self.world
-        if kind in ("history", "facts", "all"):
-            return world.request("DELETE", f"/memory?scope={kind}")
+        if kind == "facts":
+            return world.request("DELETE", "/memory?scope=facts")
         if kind == "attention":
             return world.request("DELETE", "/attention")
         if kind == "range":
@@ -374,15 +374,11 @@ def covered(clear, item, status, target):
         return False
     if item.kind == "extract":
         # the line it reads goes with these, and no memory drawn from that line is stored after them
-        return kind in ("history", "all") or (kind == "conversation" and item.conversation == target) or None
-    if item.kind == "chat" and kind not in ("history", "all", "conversation"):
+        return kind == "conversation" and item.conversation == target or None
+    if item.kind == "chat" and kind != "conversation":
         return None  # a reply that read what a memory or observation clear takes is taken back: its words stay
-    if item.kind == "job" and kind not in ("history", "all", "conversation"):
+    if item.kind == "job" and kind != "conversation":
         return None  # a job such a reply dispatched is stopped and blanked with it
-    if kind == "history":
-        return item.kind in ("chat", "unread")  # a queued job stays for its worker to settle
-    if kind == "all":
-        return item.kind in ("chat", "fact", "unread")
     if kind == "conversation":
         return item.kind == "chat" and item.conversation == target
     if kind == "facts":
@@ -423,11 +419,8 @@ def nothing_more(kind, status, body):
 
 # scene: (the clear, what it picks, the Run step right before it: work still running, or Screen Awareness off)
 SCENES = {
-    "history while she answers": ("history", None, "late_chat"),
-    "history while memories are drawn from it": ("history", None, "late_extract"),
     "facts while memories are drawn from the chat": ("facts", None, "late_extract"),
-    "all memory while she answers": ("all", None, "late_chat"),
-    "all memory while memories are drawn from the chat": ("all", None, "late_extract"),
+    "facts while she answers": ("facts", None, "late_chat"),
     "attention while memories are drawn from the chat": ("attention", None, "late_extract"),
     "the last hour while memories are drawn from the chat": ("range", "1h", "late_extract"),
     "a program put on the blacklist": ("blacklist", "Xcode", None),
@@ -439,7 +432,7 @@ SCENES = {
     "a conversation while memories are drawn from it": ("conversation", None, "late_extract"),
     "one fact": ("fact", "zqfactb", None),
     "one summary": ("episode", "zqepisodeb", None),
-    "all memory with Screen Awareness off": ("all", None, "awareness_off"),
+    "facts with Screen Awareness off": ("facts", None, "awareness_off"),
     "attention with Screen Awareness off": ("attention", None, "awareness_off"),
     "the last hour with Screen Awareness off": ("range", "1h", "awareness_off"),
     "a program put on the blacklist with Screen Awareness off": ("blacklist", "Xcode", "awareness_off"),
@@ -487,7 +480,7 @@ class ClearProperties(unittest.TestCase):
                     and where(before, item.marker, False) != where(after, item.marker, False):
                 failures.append(f"{item.kind} {item.marker}, which the clear does not cover, moved from "
                                 f"{where(before, item.marker, False)} to {where(after, item.marker, False)}")
-        fresh = FRESH_CONVERSATION if clear[0] in ("history", "all", "conversation") else ()
+        fresh = FRESH_CONVERSATION if clear[0] == "conversation" else ()
         moved = [place for place in set(after) | set(twice)
                  if kept(place) and place not in fresh and after.get(place) != twice.get(place)
                  and not place.startswith(("GET /trace", "activity.sqlite:trace_events", "feed", "diag"))]
