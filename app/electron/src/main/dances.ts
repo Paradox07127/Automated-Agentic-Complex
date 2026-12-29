@@ -91,9 +91,14 @@ export class Dances {
   async told(id: string): Promise<{ title: string; musicS: number; lyrics: (DanceLyrics & { offsetS: number }) | null }> {
     const { entries } = await this.list() as { entries: { id: string; title: string; bgm: { offset_s: number | null } | null; lyrics: { file: string; fonts: string[]; offset_s: number | null; shown: boolean } | null }[] };
     const song = entries.find((e) => e.id === id), sung = song?.lyrics?.shown ? song.lyrics : null;
-    return { title: song?.title ?? id, musicS: song?.bgm?.offset_s ?? 0,
-      lyrics: sung && { offsetS: sung.offset_s ?? 0, ...(sung.file.endsWith('.ass') ? { script: sung.file, fonts: sung.fonts }
+    const shown = { title: song?.title ?? id, musicS: song?.bgm?.offset_s ?? 0 };
+    try {
+      return { ...shown, lyrics: sung && { offsetS: sung.offset_s ?? 0, ...(sung.file.endsWith('.ass') ? { script: sung.file, fonts: sung.fonts }
         : { lines: JSON.parse(readFileSync(join(this.sources, sung.file), 'utf8')) as LyricLine[] }) } };
+    } catch (e) {
+      this.options.log(`lyrics of ${id} not read: ${errorText(e)}`);
+      return { ...shown, lyrics: null };
+    }
   }
 
   /** dance_tool `command` that changes the song `id`. */

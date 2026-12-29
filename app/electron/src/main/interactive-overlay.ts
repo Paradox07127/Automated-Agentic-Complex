@@ -130,6 +130,9 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
     // The panel never activates the app; a press in a region keys it so its keys reach it.
     contents.on('before-mouse-event', (_e, mouse) => {
       if (mouse.type === 'mouseUp') this.held.delete(mouse.button);
+      // One let go elsewhere sends the page no release.
+      const down = mouse.type === 'mouseMove' ? mouse.modifiers : undefined;
+      if (down) for (const button of this.held) if (button && !down.includes(`${button}buttondown`)) this.held.delete(button);
       if (mouse.type !== 'mouseDown' || !this.regions.some((r) => within(r, mouse.x, mouse.y))) return;
       this.held.add(mouse.button);
       if (!this.keyed) return;

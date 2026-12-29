@@ -8,12 +8,22 @@ import { isObject, parseJson } from './json.ts';
 
 /** How long one that has come stays listed. */
 const DONE_MS = 6000;
+/** The row of the Breeze engine, whose component has the id of its voice model in agentd's events. */
+const BREEZE_ENGINE = 'voice.breeze-engine';
+
+const rowOf = (component: string): string => (component === DOWNLOAD_ID.breeze ? BREEZE_ENGINE : component);
+/** The component a row of one is for. */
+export const componentOf = (row: string): string => (row === BREEZE_ENGINE ? DOWNLOAD_ID.breeze : row);
 
 type Running = Pick<DownloadItem, 'state' | 'fraction' | 'bytes'> & { version?: string };
 
 export class Downloads {
   /** `closed`: the user put the window away while it ran; it is listed again only if it fails. */
   private readonly items = new Map<string, { item: DownloadItem; closed: boolean }>();
+  /** Components in place whose install is still told of: only agentd's restart with them is to come. */
+  private readonly placed = new Set<string>();
+  /** agentd's last `voice_download` of each model. */
+  private readonly heard = new Map<string, object>();
   private readonly changed: (listed: DownloadItem[]) => void;
 
   constructor(changed: (listed: DownloadItem[]) => void) {
@@ -22,18 +32,21 @@ export class Downloads {
 
   /** The components' downloads as runtime.installs has them. */
   installs(list: StartInstalls): void {
+    for (const id of this.placed) if (list[id]?.state !== 'installing') this.placed.delete(id);
     for (const [id, at] of Object.entries(list)) {
       if ('id' in at && RUNNING.has(at.state)) {
-        // Installed: only agentd's restart with it is still to come.
-        if (this.items.get(id)?.item.state !== 'done' || at.state !== 'installing') this.runs(id, { state: at.state as Running['state'], fraction: at.fraction, bytes: at.bytes });
-      } else this.fails(id, at.reason, 'id' in at ? 'job' : 'index');
+        if (!this.placed.has(id)) this.runs(rowOf(id), { state: at.state as Running['state'], fraction: at.fraction, bytes: at.bytes });
+      } else if (at.state !== 'done') this.fails(rowOf(id), at.reason, 'id' in at ? 'job' : 'index');
     }
-    for (const [id, { item }] of this.items) if (item.of === 'component' && !(id in list) && RUNNING.has(item.state)) this.drop(id);
+    for (const [id, { item }] of this.items) if (item.of === 'component' && !(componentOf(id) in list) && RUNNING.has(item.state)) this.drop(id);
   }
 
   /** These components are in place. */
   installed(ids: string[]): void {
-    for (const id of ids) this.ends(id, 'done');
+    for (const id of ids) {
+      this.placed.add(id);
+      this.ends(rowOf(id), 'done');
+    }
   }
 
   update(offer: UpdateOffer | null): void {
@@ -41,7 +54,7 @@ export class Downloads {
     if (offer?.state === 'downloading') this.runs(id, { state: 'downloading', fraction: offer.fraction, bytes: offer.bytes, version: offer.version });
     else if (offer?.state === 'ready') this.ends(id, 'ready');
     // The updater offers it again once its download has failed.
-    else if (offer) this.fails(id, 'download', 'job');
+    else if (offer && offer.version === this.items.get(id)?.item.version) this.fails(id, 'download', 'job');
     else this.drop(id);
   }
 
@@ -49,12 +62,25 @@ export class Downloads {
   voice(data: string): void {
     const e = parseJson(data);
     if (!isObject(e) || (e.id !== DOWNLOAD_ID.breeze && e.id !== DOWNLOAD_ID.base)) return;
-    const job = isObject(e.job) ? e.job : null, state = String(job?.state);
-    if (state === 'downloading' || state === 'verifying') this.runs(e.id, { state, fraction: Number(job!.fraction), bytes: Number(job!.bytes_total) });
-    else if (state === 'done') this.ends(e.id, 'done');
+    this.heard.set(e.id, e);
+    this.voiceJob(e.id, e.job);
+  }
+
+  /** The speech models agentd downloads now, by its answer to a GET: what began or ended while its feed was away told nothing. */
+  async readVoice(get: (path: string) => Promise<{ status: number; body: Record<string, unknown> | null }>): Promise<void> {
+    await Promise.all([[DOWNLOAD_ID.breeze, '/voice/models'], [DOWNLOAD_ID.base, '/voice/base']].map(async ([id, path]) => {
+      const before = this.heard.get(id!), { status, body } = await get(path!);
+      if (status === 200 && this.heard.get(id!) === before) this.voiceJob(id!, id === DOWNLOAD_ID.breeze ? body?.job : body);
+    }));
+  }
+
+  private voiceJob(id: string, wire: unknown): void {
+    const job = isObject(wire) ? wire : null, state = String(job?.state);
+    if (state === 'downloading' || state === 'verifying') this.runs(id, { state, fraction: Number(job!.fraction), bytes: Number(job!.bytes_total) });
+    else if (state === 'done') this.ends(id, 'done');
     // The strip beside her tells why the base model did not come, with its keys.
-    else if (state === 'failed' && e.id === DOWNLOAD_ID.breeze) this.fails(e.id, String(job!.reason), 'job');
-    else this.drop(e.id);
+    else if (state === 'failed' && id === DOWNLOAD_ID.breeze) this.fails(id, String(job!.reason), 'job');
+    else this.drop(id);
   }
 
   /** The recognition model's, whose end the strip beside her tells. */

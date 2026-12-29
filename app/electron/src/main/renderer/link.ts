@@ -1000,6 +1000,8 @@ export class HostLink {
           if (now?.playId === shown.playId) {
             if (control.op === 'rate') now.rate = control.rate;
             if (control.op === 'shift') now.shift += control.by;
+            // While she is paused no progress of hers follows.
+            if (this.actionProgress !== null && (control.op === 'rate' || control.op === 'shift')) this.setProgress({ ...this.actionProgress, rate: now.rate, shift: now.shift });
           }
           return resolve();
         }
@@ -1226,11 +1228,13 @@ export class HostLink {
     });
   }
 
-  /** One appearance's whole set; resolves with what she draws of it. */
+  /** One appearance's whole set; resolves with what she draws of it. One of a package she does not show is as given: she gets it when it loads. */
   async setModSettings(character: string, appearance: string, values: ModValues): Promise<ModReceipt> {
     const c = this.conn;
     if (c === null) throw disconnected();
-    const look = this.options.worn?.by(appearance) === character ? MODEL_LOOK : appearance;
+    const model = this.options.worn?.by(appearance) === character;
+    if (this.dressed(character) !== (model ? appearance : character)) return { req: null, character, appearance, values, adjusted: [] };
+    const look = model ? MODEL_LOOK : appearance;
     const m = await this.request(c, { v: 1, type: 'set_mod_settings', character, appearance: look, values }, 'mod_settings', LINK_TIMING.ack,
       (why) => refusal(why, i18n.t('appMain:link.modBusy'), i18n.t('appMain:link.modRefused')));
     return { ...m, appearance, adjusted: m.adjusted ?? [] };

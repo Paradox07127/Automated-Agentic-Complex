@@ -100,7 +100,9 @@ export function startInstalls(o: {
       ready = ids.filter((id) => !asked.includes(id));
     }
     o.installed(ready);
-    const service = ready.filter(isServiceComponent), keys = service.flatMap((id) => Object.keys(waited[id] ?? {}));
+    const service = ready.filter(isServiceComponent);
+    for (const id of service) delete under[id];
+    const keys = service.flatMap((id) => Object.keys(waited[id] ?? {}));
     if (keys.length > 0) o.recompose(keys);
     ready = ready.filter((id) => !service.includes(id));
     if (ready.includes(CARD_TABLE)) {

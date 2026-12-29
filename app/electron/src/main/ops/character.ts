@@ -873,20 +873,21 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     return answered(ctx.switcher.hold(async (switchTo) => {
       const last = asObject((await run(ctx, 'character_tool', ['last-change', ...library])).change);
       const changed = (last?.characters ?? []) as { id: string; kind: string }[];
-      const gone = changed.filter((c) => c.kind === 'imported').map((c) => c.id), left = await leave(readCatalogDocument(catalog), gone, switchTo);
+      const before = readCatalogDocument(catalog);
+      const gone = changed.filter((c) => c.kind === 'imported').map((c) => c.id), left = await leave(before, gone, switchTo);
       if ('refused' in left) return left.refused;
       if (left.current !== null && gone.includes(ctx.avatar.dressed(left.current))) await takeOffModel(ctx, left.current);
       const had = asObject(readDoc(keptSwitches(dirname(catalog))));
       const { ids, characters } = await run(ctx, 'character_tool', ['undo', ...library, '--change', change]) as { ids: string[]; characters: string[] };
       if (had) {
-        configStore.update(ctx.config.path, (config) => {
-          const all = { ...asObject(config.mod_settings) }, before = asObject(had.mod_settings);
-          for (const id of characters) {
-            if (before?.[id] === undefined) delete all[id];
-            else all[id] = before[id];
-          }
-          return { ...config, mod_settings: all };
-        });
+        const wearers = new Map([...before.entries, ...readCatalogDocument(catalog).entries].map((e) => [e.id, e.worn_by]));
+        configStore.update(ctx.config.path, (config) => characters.reduce((next, id) => {
+          const wearer = wearers.get(id);
+          if (wearer === undefined) return withModSettings(next, id, storedModSettings(had, id));
+          // A model's are kept under who wears it.
+          const { [id]: _now, ...others } = storedModSettings(next, wearer), kept = storedModSettings(had, wearer)[id];
+          return withModSettings(next, wearer, kept === undefined ? others : { ...others, [id]: kept });
+        }, config));
         for (const id of characters) {
           const wore = asObject(had.last_appearance)?.[id];
           if (typeof wore === 'string') saveLastAppearance(ctx.config.supportDir, id, wore);

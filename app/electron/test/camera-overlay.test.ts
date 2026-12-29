@@ -10,11 +10,13 @@ import { PageSession } from '../src/common/page.ts';
 import type { ScreenInfo } from '../src/common/placement.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { CameraOverlayWindow, type CameraTarget, type StandingTarget } from '../src/main/camera/overlay.ts';
+import type { AvatarCamera } from '../src/main/camera/gesture.ts';
 import { shellCamera } from '../src/main/camera/shell.ts';
 import { saveSettings } from '../src/main/ops/settings.ts';
-import { readState } from '../src/main/placement/store.ts';
+import { readState, saveGround } from '../src/main/placement/store.ts';
 import { fakeWindow } from './fake-window.ts';
 import { macFrames } from './mac-frames.ts';
+import { settle } from './wait.ts';
 
 const SCREENS: ScreenInfo[] = [{ id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } },
   { id: 2, frame: { x: 1440, y: 0, w: 1920, h: 1080 }, visibleFrame: { x: 1440, y: 0, w: 1920, h: 1050 } }];
@@ -54,16 +56,17 @@ function overlayWith(target?: CameraTarget, o: { toDip?: (r: { x: number; y: num
 
 const HER = { x: 700, scale: 0.87 }, SAVED = { framing: 'full', render_camera_yaw: 6, render_camera_pitch: -2, render_camera_zoom: 1.5 };
 
-function cameraRig(t: TestContext, saved: Record<string, string | number> = { framing: 'bust', bust_camera_fov: 40, bust_camera_yaw: 6 }) {
+/** `before`: what the user did to her before the panel opens. */
+function cameraRig(t: TestContext, saved: Record<string, string | number> = { framing: 'bust', bust_camera_fov: 40, bust_camera_yaw: 6 }, before = (_camera: AvatarCamera, _frame: () => void) => {}) {
   const dir = mkdtempSync(join(tmpdir(), 'camera-framing-'));
   const configPath = join(dir, 'config.json'), changed: string[] = [];
   const disk = { full: false }, renders: Record<string, unknown>[] = [];
   const mac = macFrames(dir, SCREENS[0]!, HER);
   let o!: ReturnType<typeof overlayWith>;
   const shell = shellCamera({
-    link: { connected: true, lastPipeline: null,
+    link: { connected: true, lastPipeline: null, get currentCharacter() { return mac.link.currentCharacter; },
       sendCameraLive: () => true, sendSetRender: (p) => { renders.push(p.camera as Record<string, unknown>); return true; },
-      sendCloseup: () => true, sendSetPose: () => true, hidden: false, hiddenLayers: [], speaking: false, on: () => () => {} },
+      sendCloseup: () => true, sendSetPose: () => true, hidden: false, hiddenLayers: [], speaking: false, on: mac.link.on },
     configPath, save: (v) => {
       if (disk.full) throw Object.assign(new Error('full'), { code: 'ENOSPC' });
       saveSettings(configPath, v);
@@ -74,17 +77,18 @@ function cameraRig(t: TestContext, saved: Record<string, string | number> = { fr
   });
   t.after(() => { o.overlay.stop(); shell.stop(); mac.placer.stop(); rmSync(dir, { recursive: true, force: true }); });
   saveSettings(configPath, saved);
+  before(shell.camera, mac.frame);
   assert.equal(shell.camera.begin(), true);
-  return { ...o, disk, dir, configPath, changed, renders, her: mac.her, frame: mac.frame };
+  return { ...o, disk, dir, configPath, changed, renders, her: mac.her, frame: mac.frame, switchTo: mac.switchTo, camera: shell.camera };
 }
 
 test('during a dance 调整全身 says how to move its camera, and leaves hers', () => {
   const told: unknown[] = [], opened: unknown[] = [];
   const shell = shellCamera({
-    link: { connected: true, lastPipeline: { render: { camera: { stage: true } } } as never,
+    link: { connected: true, currentCharacter: 'aster', lastPipeline: { render: { camera: { stage: true } } } as never,
       sendCameraLive: () => true, sendSetRender: () => true, sendCloseup: () => true, sendSetPose: () => true, hidden: false, hiddenLayers: [], speaking: false, on: () => () => {} },
     configPath: '/nonexistent', save: () => {}, restartAvatar: () => {}, figure: () => ({ x: 100, y: 100, w: 200, h: 400 }), standing: () => { throw new Error('no size or height gesture here'); }, log: () => {},
-    notice: (_text, receipt) => told.push(receipt), overlay: () => ({ open: false, begin: (...a) => opened.push(a) }),
+    notice: (_text, receipt) => told.push(receipt), overlay: () => ({ open: false, begin: (...a) => opened.push(a), leave: () => {} }),
   });
   assert.equal(shell.camera.begin(), false);
   shell.stop();
@@ -221,6 +225,43 @@ test('调整全身: a 完成 whose camera is not written saves no size or height
   o.call('camera.act', 'cancel');
   o.frame();
   assert.deepEqual(seen(o), { scale: HER.scale, ground: 0, camera: [6, -2, 1.5] });
+});
+
+test('调整全身: another character ends it, with her own line and the size from before', async (t) => {
+  const o = cameraRig(t, SAVED);
+  saveGround(o.dir, 'birch', 30);
+  for (const edit of ['size', 'height', 'camera'] as const) o.call(...EDITS[edit]);
+  o.frame();
+  o.switchTo('birch');
+  await settle();
+  o.frame();
+  assert.equal(o.overlay.open, false);
+  assert.deepEqual(seen(o), { scale: HER.scale, ground: 30, camera: [6, -2, 1.5] });
+  assert.deepEqual(readState(o.dir).ground, { birch: 30 });
+});
+
+test('a gesture the panel interrupts puts her size and height back, and the panel begins there', async (t) => {
+  const o = cameraRig(t, SAVED, (camera, frame) => {
+    camera.gesture({ phase: 'began', dx: 0, dy: 0, zoom: 1, size: 1, rise: 0 });
+    camera.gesture({ phase: 'changed', dx: 0, dy: 0, zoom: 1, size: 1.5, rise: 90 });
+    frame();
+  });
+  o.frame();
+  assert.deepEqual([o.her.scale, o.her.ground], [HER.scale, 0]);
+  o.call('camera.onState', 1);
+  assert.equal((o.pushed.at(-1) as { standing: { scale: number } }).standing.scale, HER.scale);
+});
+
+test('a gesture another character interrupts leaves her neither its size nor its height', async (t) => {
+  const o = cameraRig(t, SAVED);
+  o.call('camera.act', 'cancel');
+  o.camera.gesture({ phase: 'began', dx: 0, dy: 0, zoom: 1, size: 1, rise: 0 });
+  o.camera.gesture({ phase: 'changed', dx: 0, dy: 0, zoom: 1, size: 1.5, rise: 90 });
+  o.frame();
+  o.switchTo('birch');
+  await settle();
+  o.frame();
+  assert.deepEqual([o.her.scale, o.her.ground], [HER.scale, 0]);
 });
 
 test('调整全身: 完成 keeps every change', async (t) => {

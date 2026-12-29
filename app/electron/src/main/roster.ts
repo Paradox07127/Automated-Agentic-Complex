@@ -41,6 +41,8 @@ export class Roster {
   private answered = 0;
   /** Resolves once agentd answers or its start failed; null when neither is awaited. */
   private coming: PromiseWithResolvers<void> | null = Promise.withResolvers();
+  /** Counts the states of agentd's process. */
+  private states = 0;
 
   /** `changed`: agentd answered other than before. */
   constructor(agentd: Pick<AgentdApi, 'json'>, changed: () => void = () => {}) {
@@ -50,11 +52,13 @@ export class Roster {
 
   /** The state of agentd's process; `stopped` also once it was asked to restart, before it ends. */
   async agentdIs(kind: ChildState['kind']): Promise<void> {
+    const state = ++this.states;
     if (kind === 'starting' || kind === 'stopped') {
       this.coming ??= Promise.withResolvers();
       return;
     }
     if (kind === 'running') await this.ask();
+    if (state !== this.states) return;
     this.coming?.resolve();
     this.coming = null;
   }

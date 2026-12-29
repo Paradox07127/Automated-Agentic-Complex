@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DOWNLOAD_ID, type DownloadItem } from '../../../protocol/ui-bridge/desktop.mts';
 import type { WireComponentJob } from '../../../protocol/ui-bridge/components.mts';
-import { Downloads } from '../src/common/downloads.ts';
+import type { UpdateOffer } from '../../../protocol/ui-bridge/shell.mts';
+import { componentOf, Downloads } from '../src/common/downloads.ts';
 import { DownloadsOverlayWindow } from '../src/main/downloads-overlay.ts';
 import { fakeWindow } from './fake-window.ts';
 
@@ -30,8 +31,69 @@ test('a download is listed until it has come, been canceled or failed', (t) => {
   assert.equal(items()[2]!.reason, 'disk_space');
   t.mock.timers.tick(6000);
   assert.deepEqual(shown(), ['app-update ready', 'voice.breeze failed'], 'what asks for the user stays');
+  d.installs(job('voice.gsv', 'installing'));
+  assert.deepEqual(shown(), ['app-update ready', 'voice.breeze failed'], 'nor does the one in place come back once its row is gone');
   d.close();
   assert.deepEqual(shown(), []);
+  d.installs({});
+  d.installs(job('voice.gsv', 'downloading'));
+  d.installs(job('voice.gsv', 'installing'));
+  assert.deepEqual(shown(), ['voice.gsv installing'], 'installed once more');
+});
+
+test('an install that is done in the first answer has not failed', () => {
+  const { downloads: d, shown } = listing();
+  d.installs(job('service.mocap', 'downloading'));
+  d.installs(job('service.mocap', 'done'));
+  d.installed(['service.mocap']);
+  assert.deepEqual(shown(), ['service.mocap done']);
+});
+
+test('the Breeze engine and its voice model, which agentd names alike, have a row each', () => {
+  const { downloads: d, shown, items } = listing();
+  d.installs(job('voice.breeze', 'downloading'));
+  d.voice(voice('voice.breeze', 'verifying'));
+  assert.deepEqual(items().map((i) => [i.of, i.state]), [['component', 'downloading'], ['voice', 'verifying']]);
+  const [engine, model] = items().map((i) => i.id);
+  assert.notEqual(engine, model);
+  assert.equal(componentOf(engine!), 'voice.breeze');
+  d.installs({});
+  assert.deepEqual(shown(), ['voice.breeze verifying'], 'the canceled engine is gone');
+  d.voice(voice('voice.breeze', 'done'));
+  assert.deepEqual(shown(), ['voice.breeze done']);
+});
+
+test('an update that a newer one took the place of is no longer listed, nor as failed', () => {
+  const { downloads: d, shown } = listing(), at = (version: string, state: UpdateOffer['state']) => ({ version, state, fraction: 0, bytes: 300 });
+  for (const before of ['downloading', 'ready'] as const) {
+    d.update(at('2.0', 'downloading'));
+    d.update(at('2.0', before));
+    d.update(at('2.1', 'found'));
+    assert.deepEqual(shown(), [], before);
+  }
+  d.update(at('2.1', 'downloading'));
+  d.update(at('2.1', 'found'));
+  assert.deepEqual(shown(), ['app-update failed']);
+});
+
+test('the speech models that download are read once the feed is there; an event that comes meanwhile is newer', async () => {
+  const { downloads: d, shown } = listing();
+  const wire = (state: string) => ({ state, fraction: 0.5, bytes_total: 200, reason: null });
+  let models: object | null = wire('downloading'), base = wire('absent'), meanwhile = () => {};
+  const read = () => d.readVoice(async (path) => {
+    const body = path === '/voice/models' ? { models: [], job: models } : base;
+    meanwhile();
+    return { status: 200, body };
+  });
+  await read();
+  assert.deepEqual(shown(), ['voice.breeze downloading']);
+  models = null;
+  base = wire('verifying');
+  await read();
+  assert.deepEqual(shown(), ['voice.base verifying'], 'its end was lost');
+  meanwhile = () => d.voice(voice('voice.base', 'done'));
+  await read();
+  assert.deepEqual(shown(), ['voice.base done']);
 });
 
 test('the window put away stays away while the download goes on, and tells only of its failure', () => {

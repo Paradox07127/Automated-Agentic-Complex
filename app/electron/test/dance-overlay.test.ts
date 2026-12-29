@@ -8,18 +8,20 @@ import { fakeWindow } from './fake-window.ts';
 import { until } from './wait.ts';
 
 const MAIN: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 70, w: 1440, h: 805 } };
+/** Beside it, and lower than the window. */
+const LOW: ScreenInfo = { id: 2, frame: { x: 1440, y: 0, w: 1280, h: 480 }, visibleFrame: { x: 1440, y: 0, w: 1280, h: 480 } };
 
 function strip() {
   let emit: ReturnType<typeof fakeWindow>['emit'];
-  const made: string[][] = [], cursor = { x: 0, y: 0 }, kept = { on: true, bar: true, volume: 0.8, onHer: false };
+  const made: string[][] = [], cursor = { x: 0, y: 0 }, kept = { on: true, bar: true, volume: 0.8, onHer: false, x: 700 };
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
   const overlay = new DanceOverlayWindow({
     url: 'agentic-complex-ui://app/stack.html#/dance', cursor: () => cursor,
     makeWindow: () => { const w = fakeWindow(50 + made.length); made.push(w.calls); emit = w.emit; return w.win; },
     // Main screen 900 high, y down.
-    toDip: (r) => ({ x: r.x, y: 900 - (r.y + r.h), width: r.w, height: r.h }), fromC3: (b) => b, screens: () => [MAIN],
+    toDip: (r) => ({ x: r.x, y: 900 - (r.y + r.h), width: r.w, height: r.h }), fromC3: (b) => b, screens: () => [MAIN, LOW],
     register: (_c, _p, m) => { ops = m; }, unregister: () => {}, baseOps: new Map(),
-    figure: () => ({ x: 700, y: 300, w: 180, h: 280 }), enabled: () => kept.on, bar: () => kept.bar, volume: () => kept.volume, onHer: () => kept.onHer,
+    figure: () => ({ x: kept.x, y: 300, w: 180, h: 100 }), enabled: () => kept.on, bar: () => kept.bar, volume: () => kept.volume, onHer: () => kept.onHer,
     setVolume: (v) => { kept.volume = v; overlay.settingChanged(); },
   });
   const states: DanceBarState[] = [];
@@ -89,6 +91,18 @@ test('lyrics that are an effect file have all of her screen, the next dance in t
   }
 });
 
+test('the next dance in the list shows on the display she has moved to, within it', () => {
+  const s = strip();
+  try {
+    s.overlay.plays(DANCE);
+    s.kept.x = 2000;
+    s.overlay.plays({ ...DANCE, id: 'mmd_b' });
+    assert.equal(s.made[0]!.filter((line) => line.startsWith('bounds')).at(-1), 'bounds 1480,420 1200x468');
+  } finally {
+    s.overlay.stop();
+  }
+});
+
 test('a drag that leaves the bar keeps the pointer until it is let go', () => {
   const s = strip();
   try {
@@ -101,6 +115,17 @@ test('a drag that leaves the bar keeps the pointer until it is let go', () => {
     s.overlay.tick();
     assert.equal(s.made[0]!.at(-1), 'ignore false');
     s.emit('before-mouse-event', {}, { type: 'mouseUp', button: 'left', x: 580, y: 2 });
+    s.overlay.tick();
+    assert.equal(s.made[0]!.at(-1), 'ignore true');
+    // Let go where the page does not hear it.
+    Object.assign(s.cursor, { x: 700, y: 780 });
+    s.overlay.tick();
+    s.emit('before-mouse-event', {}, { type: 'mouseDown', button: 'left', x: 580, y: 482 });
+    Object.assign(s.cursor, { x: 700, y: 300 });
+    s.emit('before-mouse-event', {}, { type: 'mouseMove', modifiers: ['leftbuttondown'], x: 580, y: 2 });
+    s.overlay.tick();
+    assert.equal(s.made[0]!.at(-1), 'ignore false');
+    s.emit('before-mouse-event', {}, { type: 'mouseMove', modifiers: [], x: 580, y: 2 });
     s.overlay.tick();
     assert.equal(s.made[0]!.at(-1), 'ignore true');
   } finally {
@@ -125,6 +150,9 @@ test('the lyrics stand there without the strip where it is switched off, and go 
     s.kept.bar = false;
     s.overlay.settingChanged();
     assert.equal(s.overlay.open, false);
+    s.kept.bar = true;
+    s.overlay.settingChanged();
+    assert.equal(s.overlay.open, true, 'on again during the song');
   } finally {
     s.overlay.stop();
   }

@@ -162,8 +162,8 @@ export class Updater {
       this.o.preserveChannel?.(channel);
       this.o.log(`update ${version} downloaded`);
       // velopackStartup applies only a newer version, so an older one is never left for the next launch.
-      if (update.IsDowngrade) this.o.offer(null);
-      else offer('ready', 1);
+      const now = this.found?.channel === this.o.channel() && !this.found.update.IsDowngrade ? this.found : null, ready = now?.version === version;
+      this.o.offer(now && { version: now.version, state: ready ? 'ready' : 'found', fraction: ready ? 1 : 0, bytes: bytesOf(now.update) });
     })().finally(() => { this.fetching = null; }) };
     return this.fetching.done;
   }

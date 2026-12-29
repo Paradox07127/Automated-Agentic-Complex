@@ -39,8 +39,12 @@ interface DanceOverlayOptions extends Omit<OverlayOptions, 'presses'> {
   setVolume(volume: number): void;
 }
 
+type Dance = Pick<DanceBarState, 'id' | 'title' | 'previous' | 'next' | 'lyrics'>;
+
 export class DanceOverlayWindow extends InteractiveOverlay<DanceOverlayOptions> {
   private readonly states = new PushSource('state');
+  /** What `plays` told last, also while nothing of it shows. */
+  private dance: Dance | null = null;
   private state: DanceBarState | null = null;
   /** The visible frame of the display it is on. */
   private frame: Rect | null = null;
@@ -55,7 +59,8 @@ export class DanceOverlayWindow extends InteractiveOverlay<DanceOverlayOptions> 
   protected override get dragging(): boolean { return this.pressing; }
 
   /** The dance that plays now and the ones beside it in the list; null once none does. */
-  plays(dance: Pick<DanceBarState, 'id' | 'title' | 'previous' | 'next' | 'lyrics'> | null): void {
+  plays(dance: Dance | null): void {
+    this.dance = dance;
     if (this.closing) clearTimeout(this.closing);
     this.closing = null;
     if (dance === null) {
@@ -63,12 +68,12 @@ export class DanceOverlayWindow extends InteractiveOverlay<DanceOverlayOptions> 
       return;
     }
     if (!this.o.enabled() || (!this.o.bar() && dance.lyrics === null)) return this.end();
+    this.frame = this.underFoot(this.o.figure(), this.o.screens())?.visibleFrame ?? this.frame;
+    if (!this.frame) return;
     if (this.state) {
       this.place(dance);
       return this.push(dance);
     }
-    this.frame = this.underFoot(this.o.figure(), this.o.screens())?.visibleFrame ?? null;
-    if (!this.frame) return;
     const win = this.window(), place = this.place(dance);
     this.push({ ...dance, near: false });
     this.show(win, place);
@@ -76,7 +81,7 @@ export class DanceOverlayWindow extends InteractiveOverlay<DanceOverlayOptions> 
 
   private place({ lyrics }: Pick<DanceBarState, 'lyrics'>): Rect {
     const v = this.frame!, k = this.scale(v), whole = lyrics !== null && 'script' in lyrics;
-    const w = whole ? v.w : Math.min(SIZE.w * k, v.w), h = whole ? v.h - FOOT * k : SIZE.h * k;
+    const room = v.h - FOOT * k, w = whole ? v.w : Math.min(SIZE.w * k, v.w), h = whole ? room : Math.min(SIZE.h * k, room);
     this.visible = { x: v.x + (v.w - w) / 2, y: v.y + FOOT * k, w, h };
     if (this.state) this.win?.setBounds(this.o.toDip(this.visible));
     return this.visible;
@@ -85,6 +90,7 @@ export class DanceOverlayWindow extends InteractiveOverlay<DanceOverlayOptions> 
   /** 舞蹈播放条 or the volume, whoever changed it. */
   settingChanged(): void {
     if (this.state?.lyrics === null && !this.o.bar()) this.end();
+    else if (this.state === null && this.dance !== null) this.plays(this.dance);
     else this.push({});
   }
 

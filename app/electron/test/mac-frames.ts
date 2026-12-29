@@ -11,7 +11,7 @@ export function macFrames(supportDir: string, screen: ScreenInfo, start: { x: nu
   let waiting: { asked: Asked; done?: (r: CommandResult) => void } | null = null;
   const report = () => listeners.forEach((l) => l({ kind: 'message', message: { v: 1, type: 'placement', x: start.x,
     y: screen.visibleFrame.y + her.ground, scale: her.scale, display_id: screen.id, reason: 'set_placement' } as A2cMessage }));
-  const link: PlacementLink = {
+  const link: PlacementLink & { currentCharacter: string | null } = {
     capabilities: [], currentCharacter: 'aster', hidden: false, send: () => true,
     on: (l) => { listeners.add(l); return () => listeners.delete(l); },
     sendSetPlacement: (asked, done) => {
@@ -26,7 +26,13 @@ export function macFrames(supportDir: string, screen: ScreenInfo, start: { x: nu
     keepClearSources: () => [], groundChanged: () => {}, log: () => {} });
   placer.start();
   report();
-  return { placer, her,
+  return { placer, her, link,
+    /** The renderer shows `character` in her place, at the size and on the line it has. */
+    switchTo: (character: string) => {
+      link.currentCharacter = character;
+      listeners.forEach((l) => l({ kind: 'character', event: { kind: 'changed', id: character } }));
+      listeners.forEach((l) => l({ kind: 'message', message: { v: 1, type: 'character_changed', req: 1, id: character, ms: 1 } as A2cMessage }));
+    },
     /** The renderer's next frame. */
     frame: () => {
       const taken = waiting;

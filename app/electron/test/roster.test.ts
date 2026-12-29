@@ -7,6 +7,7 @@ import { Roster } from '../src/main/roster.ts';
 import { uiServer } from '../src/main/ui-scheme.ts';
 import type { CharactersResponse } from '../../../web/src/bridge/agentd-routes.generated.ts';
 import { listed } from './character-library.ts';
+import { settle } from './wait.ts';
 
 /** `answer`: agentd's, null while it is down. */
 function rosterOf(answer: CharactersResponse | null) {
@@ -51,8 +52,13 @@ test('the first reader waits while agentd starts and hears when it does not come
   await f.roster.agentdIs('failed');
   await assert.rejects(read, { code: 'offline' });
   await assert.rejects(f.roster.read(), { code: 'offline' });
+  // It runs, and is asked to restart before it has answered.
+  const early = f.roster.agentdIs('running');
+  void f.roster.agentdIs('stopped');
   void f.roster.agentdIs('starting');
+  await early;
   read = f.roster.read();
+  await settle();
   f.answer = { character: 'si', characters: [listed('si')] };
   await f.roster.agentdIs('running');
   assert.deepEqual(await read, f.answer);

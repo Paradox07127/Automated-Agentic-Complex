@@ -101,6 +101,8 @@ const OLD_TITLES_ID = 'old-titles';
 const TOLD_IDS: unknown[] = [VOICE_HINT_ID, VOICE_CHANGED_ID, VOICE_UNSPOKEN_ID, ONLY_LISTED_ID, OLD_TITLES_ID];
 /** Points. */
 const COMPACT_HEIGHT = 200;
+/** Longer than a cold load: a console page that shows nothing by then crashed or hangs. */
+const CONSOLE_LOAD_MS = 10_000;
 const SHARED = new Set<PanelKind>(['bubble', 'chip', 'dock', 'mood']);
 /** The panels whose pages read the feed. */
 const FED = ['bubble', 'chip', 'mood'] as const;
@@ -160,6 +162,7 @@ export class DesktopAssembly {
   private offlineTimer: ReturnType<typeof setTimeout> | null = null;
   private offline = false;
   private statusItem: Rect | null = null;
+  private consoleAskedAt = -Infinity;
   private unlisten: Cancel | null = null;
   private stopOutsideClicks: Cancel | null = null;
   private presenceWanted = false;
@@ -441,10 +444,10 @@ export class DesktopAssembly {
     this.kick();
   }
 
-  /** A second click while the page is still loading keeps the first request alive. */
+  /** A second click while the page is still loading keeps the first request alive; one that did not show in CONSOLE_LOAD_MS is loaded again. */
   toggleConsole(statusItem: Rect): void {
     const panel = this.panels.console;
-    if (panel.failed) {
+    if (panel.failed || (this.consoleOpen && !panel.presented && performance.now() - this.consoleAskedAt > CONSOLE_LOAD_MS)) {
       this.closeConsole('retry');
       panel.stop();
     } else if (this.consoleOpen) {
@@ -460,6 +463,7 @@ export class DesktopAssembly {
     this.panels.console.start();
     if (!this.follow.consoleOpen) this.consoleCommand.send({ kind: 'close' });
     this.statusItem = statusItem;
+    this.consoleAskedAt = performance.now();
     this.resetOutsideClicks();
     this.follow.openConsole(statusItem);
     this.kick();

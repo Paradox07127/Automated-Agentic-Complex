@@ -531,6 +531,16 @@ over('a model of the user\'s worn as a look is one of her looks and no character
   wears('robe');
   assert.deepEqual(await f.call('character.undo', 'abc'), { ok: true });
   assert.deepEqual([order.at(-1), f.switcher.current], ['undo in si', 'si']);
+
+  // Undo of her model's removal: its switches are kept under her.
+  const kept = join(f.library, '.undo', '1');
+  mkdirSync(kept, { recursive: true });
+  writeFileSync(join(kept, 'switches.json'), JSON.stringify({ mod_settings: { si: { robe: { hat: 1 }, summer: { hat: 1 } } } }));
+  writeFileSync(join(f.dir, 'config.json'), JSON.stringify({ mod_settings: { si: { summer: { hat: 0 } } } }));
+  f.tool = (_script, [name]) => done(name === 'last-change' ? { change: { id: 'abc', until: 0, bytes: 0, characters: [{ id: 'robe', name: '袍子', kind: 'removed' }] } }
+    : { revision: 2, ids: ['si', 'cedar'], characters: ['robe'], motions: [] });
+  assert.deepEqual(await f.call('character.undo', 'abc'), { ok: true });
+  assert.deepEqual(JSON.parse(readFileSync(join(f.dir, 'config.json'), 'utf8')), { mod_settings: { si: { summer: { hat: 0 }, robe: { hat: 1 } } } });
 });
 
 /** character_tool's check of three packages, of another one it cannot read, and the request that inspected them. */

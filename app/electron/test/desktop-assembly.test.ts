@@ -647,6 +647,32 @@ test('an error card reaches the screen and the next tray click retries a failed 
   h.done();
 });
 
+test('a console that never showed, its page crashed or hung, is loaded again by a later tray click', (t) => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const h = setup();
+  h.desktop.start();
+  const click = () => h.desktop.toggleConsole({ x: 100, y: 950, w: 30, h: 30 });
+  const show = () => {
+    h.call('/console', 'window.setContentSize', [{ width: 340, height: 300 }]);
+    h.call('/console', 'window.setInteractiveRegions', [[{ x: 0, y: 0, width: 340, height: 300 }]]);
+  };
+  click();
+  const gone = h.windows.get('/console');
+  h.contents.get('/console')!.emit('render-process-gone', {}, { reason: 'crashed' });
+  // The page that loads in its place draws nothing on the screen.
+  show();
+  assert.ok(!h.calls.includes('show /console'));
+  now = 20_000;
+  click();
+  assert.notEqual(h.windows.get('/console'), gone);
+  show();
+  assert.ok(h.calls.includes('show /console'));
+  click();
+  assert.ok(!h.desktop.consoleOpen);
+  h.done();
+});
+
 test('a delayed global press cannot dismiss the panel it opened, but the next outside press can', () => {
   let clock = 1;
   const mouse = new MouseDowns({ helper: { request: async () => ok({ watching: true }) },

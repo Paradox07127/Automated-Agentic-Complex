@@ -14,7 +14,7 @@ function app(available: WireComponentEntry[], poll: () => void, disk: { wishes: 
   const body: WireComponents = { store: { installed: [] }, index: { state: 'ready', reason: null, at: null, url_set: true }, available, jobs: [] };
   const tell = (id: string, changed: boolean) =>
     installs.ended(JSON.stringify({ seq: 1, id, changed }));
-  const state = { body, sent, used, live: true, failReads: [] as string[], shown: {} as StartInstalls, installed: [] as string[], tell,
+  const state = { body, sent, used, live: true, failReads: [] as string[], shown: {} as StartInstalls, installed: [] as string[], again: [] as string[], tell,
     job: (id: string, over: Partial<WireComponentJob>) => {
       body.jobs = body.jobs.map((j) => (j.id === id ? { ...j, ...over } : j));
       if (over.state) tell(id, over.state === 'done');
@@ -35,7 +35,7 @@ function app(available: WireComponentEntry[], poll: () => void, disk: { wishes: 
     } } as unknown as AgentdApi,
     used: () => used, saved: () => disk.config, save: (values) => { sent.push(`save ${JSON.stringify(values)}`); Object.assign(disk.config, values); },
     wishes: { read: () => structuredClone(disk.wishes), write: (wishes) => { disk.wishes = structuredClone(wishes); } }, log: () => {},
-    wait: async () => { await new Promise((r) => setImmediate(r)); poll(); }, changed: (list) => { state.shown = list; }, installed: (ids) => { state.installed.push(...ids); }, recompose: (keys) => { sent.push(['recompose', ...keys].join(' ')); }, restart: (what) => { sent.push(`restart ${what.join()}`); },
+    wait: async () => { await new Promise((r) => setImmediate(r)); poll(); }, changed: (list) => { state.shown = list; state.again.push(...state.installed.filter((id) => list[id]?.state === 'downloading')); }, installed: (ids) => { state.installed.push(...ids); }, recompose: (keys) => { sent.push(['recompose', ...keys].join(' ')); }, restart: (what) => { sent.push(`restart ${what.join()}`); },
   });
   return { ...state, state, run: () => installs.run(() => state.live), installs,
     /** Until no download is followed. */
@@ -302,7 +302,7 @@ for (const id of ['service.motion', 'service.mocap']) {
     await t.run();
     t.installs.install(id, {});
     await t.settled();
-    assert.deepEqual([t.sent, t.state.shown], [[`install ${id} 1.2.0`], {}]);
+    assert.deepEqual([t.sent, t.state.shown, t.state.again], [[`install ${id} 1.2.0`], {}, []]);
   });
   test(`the feature that waits for ${id} is turned on once it is installed, also when the app quit in between`, async () => {
     const on = { 'plugins.motion_capture': true };

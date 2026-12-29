@@ -34,7 +34,7 @@ import { DEV_WEB_FLAG, devWebServer } from '../common/dev-web.ts';
 import { type LookWindow, PushToTalk, replyLocale, voiceFrontWindow } from '../common/push-to-talk.ts';
 import { afterSeconds, sleep } from '../common/sleep.ts';
 import { startInstalls } from '../common/start-installs.ts';
-import { Downloads } from '../common/downloads.ts';
+import { componentOf, Downloads } from '../common/downloads.ts';
 import { wishFile } from './component-wishes.ts';
 import { parseJson } from '../common/json.ts';
 import { diagVoicePids, RuntimeState, ttsView, type ServiceView } from '../common/runtime.ts';
@@ -732,13 +732,14 @@ const danceNotice = async (text: 'danceMaking' | 'danceNotMade', id: string): Pr
 };
 /** The dance she plays on the desktop, for the player's strip and the lyrics; `musicS` is the second its music started from, which a later change
  *  of the song leaves as it is. */
-let dancing: { playId: string; id: string; musicS?: number } | null = null;
+let dancing: { playId: string; id: string; musicS?: Promise<number> } | null = null;
+let danceReads = 0;
 const tellDance = async (): Promise<void> => {
-  const now = dancing;
+  const now = dancing, read = ++danceReads;
   if (now === null) return overlays.dance?.plays(null);
-  const { title, musicS, lyrics } = await dances!.told(now.id).catch(() => ({ title: now.id, musicS: 0, lyrics: null }));
-  if (dancing !== now) return;
-  const from = now.musicS ??= musicS;
+  const told = dances!.told(now.id).catch(() => ({ title: now.id, musicS: 0, lyrics: null }));
+  const from = await (now.musicS ??= told.then((t) => t.musicS)), { title, lyrics } = await told;
+  if (read !== danceReads) return;
   overlays.dance?.plays({ id: now.id, title, ...playlistSides(mainCtx!), lyrics: lyrics && { ...lyrics, offsetS: from + lyrics.offsetS } });
 };
 hostLink.on((e) => {
@@ -805,7 +806,11 @@ switcher.onChange = (view) => {
   desktop?.pushState();
   menus.refreshIcon();
 };
-const store = new AgentStore(runtimePath, undefined, companionLog, (connection) => runtime.set({ connection }));
+const store = new AgentStore(runtimePath, undefined, companionLog, (connection) => {
+  runtime.set({ connection });
+  // Also after a gap, which only the start of a connection has.
+  if (connection === 'connected') downloads.readVoice((path) => agentdClient.json('GET', path)).catch((e: unknown) => companionLog(`voice downloads not read: ${errorText(e)}`));
+});
 store.subscribe((e) => {
   if (e.event === 'speech_failed') return desktop?.source.speechFailed(e.data);
   if (e.event === 'voice_download') return downloads.voice(e.data);
@@ -1560,6 +1565,7 @@ function setAvatarHidden(hidden: boolean, reason = 'user'): void {
   if (hidden) {
     annotations.clear();
     titleOverlay.stop();
+    overlays.dance?.stop();
     camera.closeup.end();
     // The service revokes sharing on hide. Drop the window immediately so an outstanding
     // draft_begin reply cannot open the microphone after the character disappears.
@@ -1793,6 +1799,8 @@ function syncHotkeys(): void {
 
 let childrenStopped = false;
 let stopping = false;
+/** The windows close before `stopping`. */
+let quitting = false;
 // The renderer (C3 quit first), then agentd; the platform helper last. A stop that fails holds up neither the others nor the quit.
 app.on('will-quit', (e) => {
   if (childrenStopped) return;
@@ -1855,7 +1863,10 @@ void app.whenReady().then(async () => {
   // signal while the children stop would kill the main process and leave them running.
   for (const signal of ['SIGTERM', 'SIGINT'] as const) process.on(signal, () => app.quit());
   // The quit waits for every window to close; a panel it closed would come back with the next presence and hold it forever.
-  app.once('before-quit', () => desktop?.stop());
+  app.once('before-quit', () => {
+    quitting = true;
+    desktop?.stop();
+  });
   powerMonitor.on('lock-screen', () => attention?.setSystemLock(true));
   powerMonitor.on('unlock-screen', () => attention?.setSystemLock(false));
   powerMonitor.on('suspend', () => {
@@ -1879,11 +1890,11 @@ void app.whenReady().then(async () => {
         sendLiveRender(hostLink, readObject(), ['dance_volume'], () => { void renderer.restart(); }, companionLog);
         settingsKeysChanged(['dance_volume']);
       } },
-      downloads: { quiet: () => (attention?.frontFullscreen ?? false) || guide.window !== null, close: () => downloads.close(), openMain: openMainAt,
+      downloads: { quiet: () => quitting || appHidden() || (attention?.frontFullscreen ?? false) || guide.window !== null, close: () => downloads.close(), openMain: openMainAt,
         cancel: async (id) => {
           const path = id === DOWNLOAD_ID.breeze ? '/voice/models/cancel' : id === DOWNLOAD_ID.base ? '/voice/base/cancel' : null;
-          if (path === null) await installs.cancel(id);
-          else await agentdClient.request('POST', path, {});
+          const canceled = path === null ? await installs.cancel(componentOf(id)) : (await agentdClient.request('POST', path, {})).status === 200;
+          if (!canceled) throw new BridgeFailure('failed', '');
         } },
       captureSaved: (file) => {
         const saved = new Notification({ title: i18n.t('appMain:capture.saved'), body: file });

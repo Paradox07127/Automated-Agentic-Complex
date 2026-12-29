@@ -71,7 +71,7 @@ print(bake_name(SimpleNamespace(id="si", path=path)))
   assert.equal(await made, '/new');
 });
 
-over('the dance she plays is told with its lyrics while they are chosen to show, again after each change', async ({ library, dances, runs, changes }) => {
+over('the dance she plays is told with its lyrics while they are chosen to show, again after each change', async ({ library, dances, runs, logs, changes }) => {
   const lines = [{ from: 1, to: null, rows: [{ text: 'あ' }] }];
   mkdirSync(join(library, 'mmd-library', 'sources'), { recursive: true });
   writeFileSync(join(library, 'mmd-library', 'sources', 'a.json'), JSON.stringify(lines));
@@ -87,7 +87,9 @@ over('the dance she plays is told with its lyrics while they are chosen to show,
   assert.deepEqual(await told({ lyrics: { ...lyrics, file: 'b.ass', fonts: ['c.ttf'] } }), { title: '甲', musicS: -2, lyrics: { script: 'b.ass', fonts: ['c.ttf'], offsetS: 0.5 } });
   assert.deepEqual(await told({ lyrics: { ...lyrics, shown: false } }), { title: '甲', musicS: -2, lyrics: null });
   assert.deepEqual(await told({ lyrics: null, id: 'mmd_2' }), { title: 'mmd_1', musicS: 0, lyrics: null });
-  assert.equal(changes(), 5);
+  assert.deepEqual(await told({ lyrics: { ...lyrics, file: 'gone.json' } }), { title: '甲', musicS: -2, lyrics: null });
+  assert.equal(logs.length, 1);
+  assert.equal(changes(), 6);
 });
 
 over('all who wait for a song share its one bake, which ends once each gave up; one made ahead goes on', async ({ dances, runs, waited }) => {

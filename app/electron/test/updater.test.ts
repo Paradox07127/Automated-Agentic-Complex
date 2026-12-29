@@ -104,6 +104,24 @@ test('a version found on another channel during a download is downloaded too bef
   assert.deepEqual(h.take().filter((c) => !c.startsWith('ask')).slice(-3), ['download 0.3.0', 'apply 0.3.0', 'quit']);
 });
 
+test('a download that ends once a newer version was found, or on a channel left meanwhile, is not offered for the restart', async () => {
+  for (const [meanwhile, offered] of [['newer', { version: '0.4.0', state: 'found', fraction: 0, bytes: 300 }], ['channel', null]] as const) {
+    let channel: 'beta' | 'stable' = 'stable', end = () => {};
+    const h = harness({ channel: () => channel });
+    h.downloads = () => new Promise<void>((r) => { end = r; });
+    await h.updater.check(false);
+    const download = h.updater.download();
+    await settle();
+    if (meanwhile === 'newer') {
+      h.found = '0.4.0';
+      await h.updater.check(false);
+    } else channel = 'beta';
+    end();
+    await download;
+    assert.deepEqual(h.offers.at(-1), offered, meanwhile);
+  }
+});
+
 test('检查更新 asks before it downloads and before it installs', async () => {
   const h = harness();
   await h.updater.check(true);

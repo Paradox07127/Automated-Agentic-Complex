@@ -15,7 +15,7 @@ import type { CameraOverlayWindow, StandingTarget } from './overlay.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 export interface CameraPorts {
-  link: Pick<HostLink, 'lastPipeline' | 'connected' | 'sendCameraLive' | 'sendSetRender'>;
+  link: Pick<HostLink, 'lastPipeline' | 'connected' | 'currentCharacter' | 'sendCameraLive' | 'sendSetRender'>;
   configPath: string;
   /** Merges `values` into config.json as a settings save does; throws when it is not written. */
   save(values: Record<string, string | number | boolean>): void;
@@ -26,7 +26,7 @@ export interface CameraPorts {
   figure(): Box | null;
   standing(): StandingTarget;
   /** Makes the 调整全身 / 调整半身 window on the camera its values go to; null while there is none. */
-  overlay: ((camera: AvatarCamera) => Pick<CameraOverlayWindow, 'open' | 'begin'>) | null;
+  overlay: ((camera: AvatarCamera) => Pick<CameraOverlayWindow, 'open' | 'begin' | 'leave'>) | null;
   notice(text: string, receipt?: boolean): void;
   log(line: string): void;
 }
@@ -34,10 +34,12 @@ export interface CameraPorts {
 export class AvatarCamera {
   private readonly ports: CameraPorts;
   private readonly settings: () => Record<string, unknown> | null;
-  private readonly overlay: Pick<CameraOverlayWindow, 'open' | 'begin'> | null;
+  private readonly overlay: Pick<CameraOverlayWindow, 'open' | 'begin' | 'leave'> | null;
   private active: CameraMode | null = null;
   /** Her size and line in the open gesture; null until it changes one of them. */
   private resize: ResizeMode | null = null;
+  /** Whose size and line the last gesture or panel that takes them edits, and her size before it; null for a panel that does not. */
+  private edited: { character: string | null; scale: number } | null = null;
   /** A reconnect to the same renderer can still show the last live sample. */
   private restoreOnConnect = false;
 
@@ -64,15 +66,30 @@ export class AvatarCamera {
     }
     const initial = this.initial();
     if (!initial) return false;
+    const { resize } = this, standing = this.ports.standing();
     this.interrupt();
+    // The renderer has not told of the size a gesture gives back yet.
+    const start = initial.framing === 'full' ? standing.resizeStart() : null;
+    this.edited = start && { character: link.currentCharacter, scale: resize?.scale ?? start.scale };
     const zoom = (link.lastPipeline?.render as { camera?: { closeup_zoom?: unknown } } | undefined)?.camera?.closeup_zoom;
-    this.overlay.begin(visual, initial.value, typeof zoom === 'number' && zoom >= ZOOM[0] && zoom <= ZOOM[1] ? zoom : null, initial.framing, this.ports.standing());
+    this.overlay.begin(visual, initial.value, typeof zoom === 'number' && zoom >= ZOOM[0] && zoom <= ZOOM[1] ? zoom : null, initial.framing, standing, resize?.scale);
     return true;
   }
 
   interrupt(): void {
+    const { edited, resize } = this, other = edited !== null && edited.character !== this.ports.link.currentCharacter;
     this.active?.cancel();
     this.resize = null;
+    if (!other) resize?.cancel();
+    else if (resize || this.overlay?.open) {
+      this.edited = null;
+      if (!resize) this.overlay!.leave();
+      // She has her own line once the placer heard of her; the renderer keeps the size it has.
+      queueMicrotask(() => {
+        const standing = this.ports.standing(), now = standing.resizeStart();
+        if (now) standing.resizePreview(edited.scale, now.ground);
+      });
+    }
     if (this.restoreOnConnect && this.ports.link.connected) this.cancelled();
   }
 
@@ -117,10 +134,13 @@ export class AvatarCamera {
       edit.set({ size: edit.value.size! * size, rise: edit.value.rise! + rise / start.height });
       return;
     }
-    this.resize ??= new ResizeMode(start.scale, start.ground, start.height, {
-      onChange: (scale, ground) => standing.resizePreview(scale, ground),
-      onCommit: (scale, ground) => standing.resizeCommit(scale, ground),
-    });
+    if (!this.resize) {
+      this.resize = new ResizeMode(start.scale, start.ground, start.height, {
+        onChange: (scale, ground) => standing.resizePreview(scale, ground),
+        onCommit: (scale, ground) => standing.resizeCommit(scale, ground),
+      });
+      this.edited = { character: this.ports.link.currentCharacter, scale: this.resize.scale };
+    }
     this.resize.set(this.resize.scale * size);
     this.resize.setGround(this.resize.ground + rise);
   }

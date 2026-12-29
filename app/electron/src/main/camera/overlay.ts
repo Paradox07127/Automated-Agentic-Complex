@@ -46,8 +46,8 @@ export class CameraOverlayWindow extends InteractiveOverlay<CameraOverlayOptions
 
   protected get dragging(): boolean { return this.mode?.dragging === true; }
 
-  /** `visual`: her box in C3 global points; `closeupZoom`: null until the host reports one. */
-  begin(visual: Box, value: CameraValue, closeupZoom: number | null, framing: Framing, target: StandingTarget): void {
+  /** `visual`: her box in C3 global points; `closeupZoom`: null until the host reports one; `scale`: the size she is on her way to. */
+  begin(visual: Box, value: CameraValue, closeupZoom: number | null, framing: Framing, target: StandingTarget, scale?: number): void {
     if (this.mode) return;
     const start = framing === 'full' ? target.resizeStart() : null;
     if (framing === 'full' && !start) return;
@@ -69,7 +69,7 @@ export class CameraOverlayWindow extends InteractiveOverlay<CameraOverlayOptions
     }, framing);
     if (start) {
       this.target = target;
-      this.standing = new ResizeMode(start.scale, start.ground, start.height, {
+      this.standing = new ResizeMode(scale ?? start.scale, start.ground, start.height, {
         onChange: (scale, ground) => {
           target.resizePreview(scale, ground);
           this.push();
@@ -142,6 +142,12 @@ export class CameraOverlayWindow extends InteractiveOverlay<CameraOverlayOptions
         return null;
       },
     };
+  }
+
+  /** Another character came: the size and the line edited here are not hers. */
+  leave(): void {
+    this.standing = null;
+    this.cancel();
   }
 
   protected cancel(): void {

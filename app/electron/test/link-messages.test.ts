@@ -113,6 +113,46 @@ test('a renderer that could not load the model she wears is not taken, and she i
   });
 });
 
+test('the switches of a look whose package she does not show now are kept, not drawn on the look she has', async () => {
+  const lost = () => {}, by = (id: string) => (id === 'robe' ? 'aster' : null);
+  const remembered = { hiddenLayers: () => null, modSettings: () => ({ robe: { hat: 1 }, summer: { hat: 2 } }), switches: () => ({}) };
+  await withLink({ worn: { by, lost }, remembered }, async (link) => {
+    const drawn = (a: FakeAvatar) => a.got.filter((m) => m.type === 'set_mod_settings').map((m) => [m.appearance, m.values]);
+    // Launched as someone it could not load, with her sets left out.
+    const a = await attach(link, { fallback: { requested: 'birch', code: 'load_failed' } });
+    a.onReceive = (m) => { if (m.type === 'set_mod_settings') a.send({ type: 'mod_settings', req: m.req, character: m.character, appearance: m.appearance, values: m.values, adjusted: [] }); };
+    assert.deepEqual(await link.setModSettings('aster', 'robe', { hat: 3 }), { req: null, character: 'aster', appearance: 'robe', values: { hat: 3 }, adjusted: [] });
+    link.sendSetRender({ facing: 'front' });
+    assert.ok(await until(1, () => a.last('set_render') !== undefined));
+    assert.deepEqual(drawn(a), [['summer', { hat: 2 }]]);
+    a.close();
+    assert.ok(await until(2, () => !link.connected));
+    const worn = await attach(link, { character: 'robe' });
+    assert.deepEqual((await link.setModSettings('aster', 'default', { hat: 4 })).values, { hat: 4 });
+    void link.setModSettings('aster', 'robe', { hat: 5 }).catch(() => {});
+    assert.ok(await until(1, () => drawn(worn).length > 0));
+    assert.deepEqual(drawn(worn), [['default', { hat: 5 }]]);
+    worn.close();
+  });
+});
+
+test('a rate and a music shift set while she is paused are told at once', async () => {
+  await withLink({}, async (link) => {
+    const a = await attach(link, { capabilities: ['actions'] });
+    a.onReceive = (m) => { if (m.type === 'control_action') a.send({ type: 'ack', req: m.req, ok: true }); };
+    const play_id = link.playListed('aster', 'wave', 1, false)!;
+    a.send({ type: 'action_played', play_id, id: 'wave', phase: 'started', reason: null });
+    a.send({ type: 'action_progress', play_id, id: 'wave', t_s: 3, duration_s: 9, paused: true });
+    assert.ok(await until(1, () => link.actionProgress?.paused === true));
+    const told: unknown[] = [];
+    link.on((e) => { if (e.kind === 'actionProgress') told.push([e.progress?.t, e.progress?.rate, e.progress?.shift]); });
+    await link.controlAction({ op: 'rate', rate: 0.5 });
+    await link.controlAction({ op: 'shift', by: 0.25 });
+    assert.deepEqual(told, [[3, 0.5, 0], [3, 0.5, 0.25]]);
+    a.close();
+  });
+});
+
 test('the chosen sound output goes to each renderer, and again when it is changed', async () => {
   let device = 'usb';
   await withLink({ soundOutput: () => device }, async (link) => {
