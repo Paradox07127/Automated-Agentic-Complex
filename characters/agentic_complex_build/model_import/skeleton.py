@@ -34,6 +34,8 @@ ALIKE = 3.
 # A chain of other names is one of the base's cut finer where it starts this near it, in metres of the base, and its middle bone lies this share
 # of its way from the start off it.
 ALONG = .005, .12
+# The share of the bones a file's bodies move that must be the base's, for its cloth to take their place: springs for the rest hang worse than the bodies.
+COPIED = .5
 # The source id of the model's bone 0; the game's own are random 64-bit numbers.
 OWN_IDS = 1000
 
@@ -70,9 +72,10 @@ class Fit:
     it, in rig axes. own: model bone -> its own node, after the base's in rest and bind. hold: the first own bone of a spring that starts at a
     body bone -> the node at the body bone's place it hangs from, for the solver turns the node that holds a chain. twists: for each forearm of
     a model with twist bones there, (them, its place, its way over its length squared, the nodes at TWISTS, the hand's). game: model bone -> the
-    base's node it is, for clothes and hair made on the base's own skeleton; they follow its clips and its cloth, but for a model with a Rigid, whose bodies move them. follows: `game` and
+    base's node it is, for clothes and hair made on the base's own skeleton; they follow its clips and its cloth. follows: `game` and
     the chains cut finer than the base's, each bone with the node that turns the stretch it lies on. blends: a bone of a chain cut finer -> the
-    neighbour of its node and the share of it that turns with that, for the base's own skin goes half with each at a joint. face: the nodes that move
+    neighbour of its node and the share of it that turns with that, for the base's own skin goes half with each at a joint. copies: `follows` of a model with a Rigid, which has none, where it has enough of the base's: its bones keep nodes of their own for
+    its bodies to move, and take these nodes' places where the bodies rest. face: the nodes that move
     the face, which none is."""
 
     def __init__(self, nodes, slots, model, face=()):
@@ -92,8 +95,12 @@ class Fit:
                 if b in REQUIRED:raise bad_model('proportions', a)
                 # A finger without a length has no way to point.
                 del self.at[b]; del model.humanoid[b]; model.left_out.append('damaged:'+b)
-        self.game = self.follows = {}; self.blends = {}; self.eyes(); self.place(); still = self.kept(); still[[*face]] = True; self.game = {} if model.rigid else self.alike(still)
-        if self.game:self.place(); self.follows = {**self.along(still), **self.game}
+        self.game = self.follows = self.copies = {}; self.blends = {}; self.eyes(); self.place(); still = self.kept(); still[[*face]] = True; self.game = self.alike(still)
+        if self.game:
+            self.place(); led = {**self.along(still), **self.game}
+            if not model.rigid:self.follows = led
+            elif np.mean([b in led for b in {r['bone'] for r in model.rigid.bodies if r['mode'] and r['bone'] >= 0}-{*model.humanoid.values()}] or [0]) >= COPIED:self.copies = led
+            else:self.game, self.blends = {}, {}; self.place()
         self.twists = [*self.twisting()]; self.append()
 
     @functools.cached_property
@@ -202,7 +209,7 @@ class Fit:
 
     def loose(self, spring):
         """[(k, bone k of the spring, the next)] of its own stretch: what lies after the last bone that follows the base, unless that is but the tip."""
-        bones = spring.bones; held = [k for k, b in enumerate(bones) if b in self.follows]; first = held[-1] if held else 0
+        bones = spring.bones; held = [k for k, b in enumerate(bones) if b in self.follows or b in self.copies]; first = held[-1] if held else 0
         return [] if held and first >= len(bones)-2 else [*zip(range(first, len(bones)), bones[first:], bones[first+1:])]
 
     def append(self):
@@ -227,7 +234,7 @@ class Fit:
             parent = self.own.get(bone.parent, int(carrier[bone.parent]) if bone.parent >= 0 else self.slots['hips'])
             for bones, *beside, _ in self.twists:
                 if bone.parent in bones:parent = self.beside(b, *beside)
-            if (bone.parent not in self.own or bone.parent in self.follows) and (bone.parent, b) in swinging:
+            if (bone.parent not in self.own or bone.parent in self.follows or bone.parent in self.copies) and (bone.parent, b) in swinging:
                 parent = self.hold[b] = self.node(parent, 'model_hold_%d' % b, OWN_IDS+len(model.bones)+b, self.heads[bone.parent])
             # The cloth solver finds a node by the last part of its path.
             self.own[b] = self.node(parent, 'model_%d_%s' % (b, bone.name.replace('/', '_')), OWN_IDS+b, self.heads[b])
@@ -252,7 +259,7 @@ class Fit:
 
     def bound(self, mesh):
         """(rig nodes, weights) of the mesh's vertices. What a twist bone holds goes to the base's forearm and its twist bones by where the vertex lies."""
-        nodes, weights = self.carriers()[mesh.joints], np.where(np.isin(mesh.joints, [b for bones, *_ in self.twists for b in bones]), 0, mesh.weights); blends = {b: v for b, v in self.blends.items() if b in self.own}
+        nodes, weights = self.carriers()[mesh.joints], np.where(np.isin(mesh.joints, [b for bones, *_ in self.twists for b in bones]), 0, mesh.weights); blends = {b: v for b, v in self.blends.items() if b in self.own and b in self.follows}
         if blends:
             other, share = np.arange(len(self.model.bones)), np.zeros(len(self.model.bones), np.float32)
             for b, (node, v) in blends.items():other[b], share[b] = node, v
@@ -266,9 +273,9 @@ class Fit:
             most = np.argsort(-weights, axis=1, kind='stable')[:, :4]; nodes, weights = np.take_along_axis(nodes, most, 1), np.take_along_axis(weights, most, 1); weights = weights/weights.sum(1, keepdims=True)
         return nodes, weights
 
-    def kept(self):
-        """The nodes whose curves a clip keeps: the body's, those of `follows` and their ancestors."""
-        keep = np.zeros(len(self.nodes), bool); body = {*self.slots.values(), *self.follows.values(), *(n for n, _ in self.blends.values())}
+    def kept(self, copied=True):
+        """The nodes whose curves a clip keeps: the body's, those of `follows` and, but where `copied` is false, `copies`, and their ancestors."""
+        led = {**self.follows, **(self.copies if copied else {})}; keep = np.zeros(len(self.nodes), bool); body = {*self.slots.values(), *led.values(), *(n for b, (n, _) in self.blends.items() if b in led)}
         for i, n in enumerate(self.nodes):
             if i in body or HELPERS.fullmatch(n['path'].rsplit('/', 1)[-1]):
                 while i >= 0 and not keep[i]:keep[i] = True; i = self.nodes[i]['parent']

@@ -68,7 +68,7 @@ def trees(model, fit):
     for s in model.springs:
         for k, a, b in fit.loose(s):
             if b in fit.own and (a in fit.own or b in fit.hold):moves.setdefault(b, (s, k))
-    below = dict(moves); mine = fit.own.keys()-fit.follows.keys()
+    below = dict(moves); mine = fit.own.keys()-fit.follows.keys()-fit.copies.keys()
     for b in sorted(mine, reverse=True):
         if b in below and b not in aside and model.bones[b].parent in mine:below.setdefault(model.bones[b].parent, below[b])
     for b in sorted(mine):
@@ -172,7 +172,7 @@ def node_name(fit, node):return fit.rest[node]['path'].rsplit('/', 1)[-1]
 def body(model, fit, moves):
     """(the vertices that move with the body in rig axes, the body node each follows)."""
     carrier = fit.carriers({}); swings = np.zeros(len(model.bones), bool)
-    for b, bone in enumerate(model.bones):swings[b] = b in moves or b in fit.follows or bone.parent >= 0 and swings[bone.parent] and b in fit.own
+    for b, bone in enumerate(model.bones):swings[b] = b in moves or b in fit.follows or b in fit.copies or bone.parent >= 0 and swings[bone.parent] and b in fit.own
     points, nodes = [], []
     for m in model.meshes:
         most = np.take_along_axis(m.joints, m.weights.argmax(1)[:, None], 1)[:, 0]; on = (m.weights.max(1) > .5) & ~swings[most]; points.append(fit.placed(m)[on]); nodes.append(carrier[most[on]])
@@ -397,10 +397,10 @@ def games(work, fit):
     return doc
 
 
-def write(work, model, fit):
+def write(work, model, fit, file=FILE):
     """Write interaction/actor-cloth.json into the package copy `work`; a model without springs and drivers has none, unless it follows the
-    base's or has a Rigid, for the player reads that one's beside it."""
-    game = games(work, fit)
+    base's or has a Rigid, for the player reads that one's beside it. file: another name for one that has nothing of the base's."""
+    game = games(work, fit) if file == FILE else {}
     all_trees, moves = trees(model, fit)
     points, nodes = body(model, fit, moves); own = limbs(fit, points, nodes); chair = seats(work, fit); files = the_files(model, fit, moves, points); hem = hems(model, fit); colliders, seen, teams, count, skirts = [], {}, [], {}, []
     def listed(key, made):
@@ -417,5 +417,5 @@ def write(work, model, fit):
     if not teams and not ribbons and not turns and not game and not model.rigid:return
     for t in teams:t['collider']['colliders'] = [c+len(game.get('colliders', [])) for c in t['collider']['colliders']]
     whole = dict(teams=teams, colliders=colliders, ribbonDrivers=ribbons, attachmentRebinds=rebinds, followDampers=[], **({'sleeveSolvers': []} if 'sleeveSolvers' in game else {}))
-    work.write(FILE, dict(schema='actor-cloth/v1', **{k: game.get(k, [])+v for k, v in whole.items()}, boneTurns=turns, extensions=dict(lengthLimit=1.05, **(dict(settleFrames=SETTLE) if teams else {}))))
-    work.pack['interaction']['data'].append(dict(file=FILE))
+    work.write(file, dict(schema='actor-cloth/v1', **{k: game.get(k, [])+v for k, v in whole.items()}, boneTurns=turns, extensions=dict(lengthLimit=1.05, **(dict(settleFrames=SETTLE) if teams else {}))))
+    work.pack['interaction']['data'].append(dict(file=file))

@@ -221,7 +221,7 @@ def profile(doc, character, fit, contacts):
 
 def shadow_spheres(doc, model, fit):
     """The sphere records that bound her shadow and touch the ground: the base's on her body, then the largest of the model's own."""
-    keep = fit.kept(); node = {n['source_id']: n['index'] for n in fit.nodes if n.get('source_id')}; out = []; factor = float(fit.scale)
+    keep = fit.kept(copied=False); node = {n['source_id']: n['index'] for n in fit.nodes if n.get('source_id')}; out = []; factor = float(fit.scale)
     for s in doc['spheres']:
         if keep[node[s['source_transform_id']]]:out.append(dict(s, radius=s['radius']*factor, local_offset={k: v*factor for k, v in s['local_offset'].items()}))
     held = {}
@@ -339,7 +339,7 @@ def write(base, model, character, name, card, out, version='1.0.0', lore=None, v
         tell('motions'); contacts = soles(model, fit, fit.carriers()); before = base_soles(read_json(work.root/'interaction/rig-profile.json'), fit)
         retold(work, character, model, fit, contacts, list(names.values()))
         if model.morphs:face.shapes(work, model, fit, {names[c]: v for c, v in vertices.items()}, MESH.T)
-        switches.write(work, dict(id='default'), settings, segments); cloth.write(work, rigid.write(work, model, fit) if model.rigid else model, fit); move_clips(work, fit, before, contacts)
+        switches.write(work, dict(id='default'), settings, segments); rigid.write(work, model, fit) if model.rigid else cloth.write(work, model, fit); move_clips(work, fit, before, contacts)
         body = clip_measure.Body(work.root); work.write(clip_measure.WALKS, clip_measure.stops(body, body.read(clip_measure.WALKS), anew=True))
         definition = dict(schema='endfield-character-definition', schema_version=1, id=character, version=version, display=dict(name={'zh-Hans': name}), aliases=[],
                           origin=dict(kind='model', base=base.id, author=model.info.author, version=model.info.version, license=model.info.license, **(dict(worn_by=base.id) if worn else {})),

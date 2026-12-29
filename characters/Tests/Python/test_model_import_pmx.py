@@ -144,7 +144,7 @@ class PmxImport(unittest.TestCase):
         figure = Figure(); figure.body('頭', 0, shape=2, size=(1, 2, 0), group=3, mask=0xfff0); figure.swing('髪1', (1, 17, 1), '頭', 0, 40, .25); figure.swing('髪2', (1, 15, 1), '髪1', 1); figure.box('髪2')
         figure.bone('飾り', (1, 16, 2), '髪1', ('髪2', .5)); figure.box('飾り'); figure.swing('芯', (0, 5, 0), '下半身', 0); m = self.read(figure); fit = skeleton.Fit(*base_rig(), m); work = Work()
         bar = cloth.Shape(0, (-.2, .4, .1), (.2, .4, .1), (.04, .04), 'seat')
-        with mock.patch.object(rigid, 'seats', return_value=[(bar, ['sit'])]):kept = rigid.write(work, m, fit)
+        with mock.patch.object(rigid, 'seats', return_value=[(bar, ['sit'])]):rigid.write(work, m, fit)
         doc = work.files[rigid.FILE]; bone = {b.name: i for i, b in enumerate(m.bones)}; head, one, two, core, seat = doc['bodies']; joint = doc['joints'][0]
         self.assertEqual([b['node'] for b in (head, one, two)], [fit.slots['head'], fit.own[bone['髪1']], fit.own[bone['髪2']]]); self.assertEqual([(b['mode'], b['writes']) for b in doc['bodies']], [(0, False), (1, True), (1, True), (1, False), (0, False)])
         self.assertEqual((head['shape'], head['size'], head['group'], head['mask'], one['mass'], one['linearDamping'], one['friction']), (2, [1, 2, 0], 3, 0xfff0, 1, .5, .5))
@@ -153,13 +153,42 @@ class PmxImport(unittest.TestCase):
         # Places are the rig's, in the file's unit: over the bone each hangs on; the joint keeps its limits and springs.
         for b in (one, two):np.testing.assert_allclose(b['p'], fit.bind[b['node']][:3, 3]/.08, atol=1e-5); np.testing.assert_allclose(doc['nodes'][b['node']]['p'], b['p'], atol=1e-5)
         self.assertEqual((joint['a'], joint['b'], joint['turnLow'], joint['turnHigh'], joint['moveLow'], joint['turnSpring']), (0, 1, [-.25]*3, [.25]*3, [0]*3, [40]*3))
-        self.assertEqual(doc['appends'], [dict(node=fit.own[bone['飾り']], source=two['node'], above=one['node'], share=.5, turns=True, moves=False)]); self.assertEqual((kept.springs, kept.constraints), ([], []))
-        cloth.write(work, kept, fit); self.assertEqual(work.files[cloth.FILE]['teams'], []); self.assertEqual([r['file'] for r in work.pack['interaction']['data']], [rigid.FILE, cloth.FILE])
+        self.assertEqual(doc['appends'], [dict(node=fit.own[bone['飾り']], source=two['node'], above=one['node'], share=.5, turns=True, moves=False)]); self.assertNotIn('copies', doc)
+        self.assertEqual((work.files[cloth.FILE]['teams'], work.files[cloth.FILE]['boneTurns']), ([], [])); self.assertEqual([r['file'] for r in work.pack['interaction']['data']], [rigid.FILE, cloth.FILE])
         still = Figure(); still.body('頭', 0); self.assertIsNone(self.read(still).rigid)
         # Nor does a body that hangs on no bone move her, while one whose numbers are broken leaves the others to.
         still.bodies.append((-1, *still.bodies[0][1:7], 1)); self.assertIsNone(self.read(still).rigid)
         light = Figure(); light.body('頭', 0); light.swing('髪', (0, 16, 1), '頭', 0); light.box('髪'); light.mass = 0; m = self.read(light); self.assertIsNone(m.rigid); self.assertTrue(m.springs)
         figure.bodies.append((*figure.bodies[0][:6], float('nan'), 0)); m = self.read(figure); work = Work(); rigid.write(work, m, skeleton.Fit(*base_rig(), m)); json.dumps(work.files[rigid.FILE], allow_nan=False)
+
+    def test_a_model_on_the_base_s_skeleton_rests_on_its_cloth(self):
+        """The bodies keep nodes of their own, which copy the base's where the bodies rest; what the base has not swings there by springs."""
+        nodes, slots = base_rig(); nodes.append(dict(nodes[-1], index=len(nodes), parent=len(nodes)-1, path=nodes[-1]['path']+'/tail_jnt', source_id='tail', position=[0., .2, 0]))
+        figure = Figure(); figure.body('頭', 0); top = np.array(BODY['head'][1])/.08
+        for name, up, parent, joined in (('hair_jnt', .1, '頭', 0), ('tail_jnt', .2, 'hair_jnt', 1)):figure.swing(name, top+(0, up/.08, 0), parent, joined); figure.box(name)
+        figure.swing('帯1', top+(2, 0, 0), '頭', 0); figure.swing('帯2', top+(2, -2, 0), '帯1', 3); figure.box('帯1'); figure.box('帯2'); m = self.read(figure); bone = {b.name: i for i, b in enumerate(m.bones)}
+        plain = Work(); rigid.write(plain, m, skeleton.Fit(*base_rig(), m)); fit = skeleton.Fit(nodes, slots, m); work = Work()
+        with mock.patch.object(cloth, 'games', lambda work, fit: dict(teams=[dict(name='game')])):rigid.write(work, m, fit)
+        doc = work.files[rigid.FILE]; self.assertEqual([(r['node'], r['source']) for r in doc['copies']][:2], [(fit.own[bone[n]], len(nodes)-2+k) for k, n in enumerate(('hair_jnt', 'tail_jnt'))]); self.assertEqual(doc['own'], len(nodes))
+        # The bodies are where they are without the base's bones, and those stand at the model's.
+        for a, b in zip(doc['bodies'], plain.files[rigid.FILE]['bodies']):np.testing.assert_allclose(a['p'], b['p'])
+        for r in doc['copies'][:2]:np.testing.assert_allclose(fit.bind[r['node']][:3, 3], fit.bind[r['source']][:3, 3], atol=1e-6)
+        rest, turns = (work.files[f]['teams'] for f in (cloth.FILE, rigid.TURNS)); self.assertEqual((turns, rest[0]['name']), ([], 'game')); self.assertEqual([[b['bone'].split('_', 2)[2] for b in t['bones'] if b['attribute'] == 'Move'][0] for t in rest[1:]], ['帯2'])
+        self.assertFalse(fit.kept(copied=False)[-1]); self.assertTrue(fit.kept()[-1])
+        # A bone counts once and one of her body not at all; where most of what swings is none of the base's, the bodies have it always.
+        figure.body('帯1', 1); figure.body('帯2', 1); figure.body('下半身', 1); m = self.read(figure); self.assertTrue(skeleton.Fit(nodes, slots, m).copies)
+        figure.swing('帯3', top+(2, -4, 0), '帯2', 4); figure.box('帯3'); m = self.read(figure); fit = skeleton.Fit(nodes, slots, m); work = Work(); rigid.write(work, m, fit)
+        self.assertEqual((fit.copies, fit.game), ({}, {})); self.assertNotIn(rigid.TURNS, work.files); self.assertNotIn('copies', work.files[rigid.FILE])
+
+    def test_what_a_chain_adds_to_the_base_s_swings_on_by_springs(self):
+        """A chain that starts as the base's and goes on as the model's own, and a bone that turns with a copied one the bodies leave."""
+        nodes, slots = base_rig(); nodes.append(dict(nodes[-1], index=len(nodes), parent=len(nodes)-1, path=nodes[-1]['path']+'/tail_jnt', source_id='tail', position=[0., .2, 0]))
+        figure = Figure(); figure.body('頭', 0); top = np.array(BODY['head'][1])/.08
+        for k, (name, at, parent) in enumerate((('hair_jnt', (0, .1, 0), '頭'), ('tail_jnt', (0, .2, 0), 'hair_jnt'), ('房1', (.3, .2, 0), 'tail_jnt'), ('房2', (.6, .2, 0), '房1'))):figure.swing(name, top+np.array(at)/.08, parent, k); figure.box(name)
+        m = self.read(figure); fit = skeleton.Fit(nodes, slots, m); work = Work(); bone = {b.name: i for i, b in enumerate(m.bones)}
+        with mock.patch.object(cloth, 'games', lambda work, fit: dict(teams=[])):rigid.write(work, m, fit)
+        self.assertEqual({*fit.copies} & {*bone.values()}, {bone['hair_jnt'], bone['tail_jnt']}); moves = [b['bone'].split('_', 2)[2] for t in work.files[cloth.FILE]['teams'] for b in t['bones'] if b['attribute'] == 'Move']
+        self.assertIn('房2', moves); self.assertNotIn('tail_jnt', moves); self.assertEqual(work.files[rigid.TURNS]['teams'], [])
 
     def test_a_locked_joint_holds_harder_than_a_free_one(self):
         figure = Figure(); figure.body('頭', 0)
