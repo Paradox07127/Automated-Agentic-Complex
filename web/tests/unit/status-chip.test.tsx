@@ -57,6 +57,26 @@ it('opens what waits: a folded approval in her bubble, else a question, a sessio
   expect(action).toHaveBeenCalledOnce();
 });
 
+it('a session that waits opens on its page when its terminal cannot come forward', async () => {
+  const h = mount();
+  vi.spyOn(h.bridge.open, 'jumpToSession').mockRejectedValue(new Error('no terminal'));
+  await h.push.state(state({ waiting: 1 }));
+  await h.push.presence({ sessions: [{ id: 'claude:a', status: 'needs_you', own_app: false, updated_at: 1 }] });
+  await press('待处理 1 项');
+  expect(h.openMain.mock.lastCall![0]).toMatch(/^\/tasks\?tab=sessions&sel=claude%3Aa/);
+});
+
+it.each([
+  ['claude:a', /^\/tasks\?tab=sessions&sel=claude%3Aa/],
+  ['own:a', /^\/tasks\?sel=own%3Aa/],
+  [null, /^\/tasks\?tab=sessions$/],
+])('an engine at work opens its session (%s)', async (session_id, route) => {
+  const h = mount();
+  await h.push.presence({ role: role(), agents: [{ agent: 'claude', sessions: 1, titles: [], session_id }] });
+  await press('Claude Code 工作中 │ 会话 1 个');
+  expect(h.openMain.mock.lastCall![0]).toMatch(route);
+});
+
 it('shows while she records', async () => {
   const h = mount();
   await h.push.presence({});
@@ -85,7 +105,7 @@ it('gives each tool, feature and act of hers a mark of its own', async () => {
     ...(['cards', 'tea', 'read', 'sit', 'short_walk', 'accompany'] as const).map((activity) => body(activity)),
     ...(['motion', 'capture', 'check', 'thought', 'brief', 'memory', 'screen_log', 'habits'] as const).map((task) => ({ role: role(), tasks: [task] })),
     { role: role({ background: [{ run_id: 'b', title: '查资料', tool: null }] }) },
-    { role: role(), agents: [{ agent: 'claude', sessions: 1, titles: [] }] }, { role: role(), agents: [{ agent: 'codex', sessions: 1, titles: [] }] },
+    { role: role(), agents: [{ agent: 'claude', sessions: 1, titles: [], session_id: null }] }, { role: role(), agents: [{ agent: 'codex', sessions: 1, titles: [], session_id: null }] },
     // Last: a glance stays for a moment.
     body('observe'),
   ];
@@ -104,7 +124,7 @@ it('of all that goes on shows what matters most to the user first, and folds the
   const t = Date.now() / 1000;
   const busy: DesktopPresence = {
     sampled_at: t, role: role({ state: 'running_tool', tool: 'web', background: [{ run_id: 'b', title: '写周报', tool: 'write' }], body: { activity: 'sit', mood: null, mood_why: null } }),
-    agents: [{ agent: 'claude', sessions: 2, titles: ['修登录'] }, { agent: 'codex', sessions: 1, titles: [] }], tasks: ['memory', 'motion'], focus: { until: t + 90 },
+    agents: [{ agent: 'claude', sessions: 2, titles: ['修登录'], session_id: null }, { agent: 'codex', sessions: 1, titles: [], session_id: null }], tasks: ['memory', 'motion'], focus: { until: t + 90 },
   };
   await h.push.presence(busy);
   expect(marks()).toEqual(['上网查资料中', '后台任务 1 个', 'Claude Code 工作中 │ 会话 2 个']);
@@ -115,7 +135,7 @@ it('of all that goes on shows what matters most to the user first, and folds the
   await h.push.presence({ ...busy, pending: pendingOf({ reminders: [{ id: 'r', at: 1, state: 'due' }] }) });
   expect(marks()).toEqual(['上网查资料中', '后台任务 1 个', '待处理 1 项', '提醒 1 条', '未读 1 条']);
   await h.push.state(state({ downloads: 2 }));
-  await h.push.presence({ role: role({ body: { activity: 'accompany', mood: null, mood_why: null } }), agents: [{ agent: 'codex', sessions: 1, titles: [] }], tasks: [], focus: null, pending: pendingOf({}) });
+  await h.push.presence({ role: role({ body: { activity: 'accompany', mood: null, mood_why: null } }), agents: [{ agent: 'codex', sessions: 1, titles: [], session_id: null }], tasks: [], focus: null, pending: pendingOf({}) });
   expect(marks()).toEqual(['Codex 工作中 │ 会话 1 个', '下载中 2 项']);
 });
 
@@ -304,7 +324,8 @@ describe('an error', () => {
   const run = { run_id: 'r1', job_id: null, at: 1, code: 'quota_exhausted', error: 'agent_run_failed' };
 
   it.each([
-    ['a session', { sessions: [{ id: 's1', status: 'error', own_app: false, updated_at: 1 }], agent: { state: 'failed', since: 1 } }, /会话/, /^\/tasks\?.*sel=s1/],
+    ['a session', { sessions: [{ id: 'claude:s1', status: 'error', own_app: false, updated_at: 1 }], agent: { state: 'failed', since: 1 } }, /会话/, /^\/tasks\?tab=sessions&sel=claude%3As1/],
+    ['a session of hers', { sessions: [{ id: 'own:s1', status: 'error', own_app: true, updated_at: 1 }], agent: { state: 'failed', since: 1 } }, /会话/, /^\/tasks\?sel=own%3As1/],
     ['a turn of hers', role([run]), /额度|用量/, /^\/diag\?.*turn=r1/],
     ['a background job', role([{ ...run, job_id: 'j1' }]), /额度|用量/, /^\/tasks\?.*sel=j1/],
     ['a turn whose cause no table knows', role([{ ...run, code: 'unknown', error: 'odd' }]), /没有回复完/, /^\/diag\?.*turn=r1/],

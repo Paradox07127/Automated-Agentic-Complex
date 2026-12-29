@@ -158,7 +158,7 @@ export function createTasksActions(d: ActionDeps) {
     opened: (task: Task, a: Artifact) => post(`/work/${seg(task.id)}/opened`, { path: a.path }).then(() => void d.reload()),
     reload: d.reload,
     /** An external session's 会话 ↗: its terminal comes forward, and agentd marks the session seen. */
-    jumpTo: (s: Session) =>
+    jumpTo: (s: Pick<Session, 'id' | 'agent' | 'title'>) =>
       getBridge()
         .open.jumpToSession(s.id)
         .then(() => {

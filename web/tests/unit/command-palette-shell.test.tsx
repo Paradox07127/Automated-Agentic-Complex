@@ -473,14 +473,14 @@ it('a memory deleted on the memory page is gone from search at once', async () =
   await waitFor(() => expect(rows()).toHaveLength(0));
 });
 
-it('舞蹈 lists the place she dances once, beside its switch, and a feature\'s name finds its page', async () => {
+it('舞蹈 lists the place she dances once, beside its switch, and a feature\'s name finds its place', async () => {
   mount('舞蹈');
   await screen.findByRole('option', { name: /^(开启|关闭) 舞蹈/ });
   const labels = () => screen.getAllByRole('option').map((o) => o.textContent!);
   expect(labels().filter((l) => /^(打开 舞蹈|舞蹈角色(↩|$))/.test(l))).toHaveLength(1);
   cleanup();
   mount('智能体会话');
-  expect(labels().filter((l) => /^任务/.test(l))).toHaveLength(1);
+  expect(labels()).toContain('智能体会话任务');
 });
 
 it('while 免打扰 is on, its row ends it', async () => {

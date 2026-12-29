@@ -54,8 +54,8 @@ export type NavTarget =
   | { page: 'features'; item?: string; focus?: string }
   | {
       page: 'tasks';
-      tab?: 'run' | 'sched' | 'done';
-      /** Work, open item or schedule id. */
+      tab?: 'run' | 'sessions' | 'sched' | 'done';
+      /** Work, open item, coding session or schedule id. */
       sel?: string;
       focus?: string;
     };

@@ -22,6 +22,8 @@ export interface Doing {
   work: boolean;
   /** Its tip's lines after the label. */
   more?: string[];
+  /** Where a click on it leads. */
+  to?: NavTarget;
 }
 
 type Role = DesktopPresenceResponse['role'];
@@ -136,6 +138,9 @@ export const count = (p: DesktopPresence | null, kind: Kind): number =>
 export const uncarded = (p: DesktopPresence | null, cards: StackPayload['cards']) =>
   (p?.sessions ?? []).filter((s) => s.status === 'needs_you' && !cards.some((c) => c.kind === 'approval' && c.item.display_session === s.id));
 
+/** Where a coding session is shown: one she dispatched with her work, the user's own on 会话, and that tab alone without one. */
+export const sessionTarget = (id: string | null): NavTarget => ({ page: 'tasks', ...(!id?.startsWith('own:') && { tab: 'sessions' }), ...(id !== null && { sel: id }) });
+
 /** The presence after native's push: its `{offline: true}` keeps the last presence, marked offline. */
 export const nextPresence = (last: DesktopPresence | null, pushed: DesktopPresence): DesktopPresence =>
   pushed.offline ? { ...last, offline: true } : pushed;
@@ -219,7 +224,7 @@ export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number
     bar?.phase === 'error' && { key: `run:${bar.id}`, why: failOf(bar).reason, to: bar.reason ? recordOf(bar.id) : { page: 'chat', turn: bar.id } },
     // agentd sends them newest first. A session's next failure moves its updated_at: a new error to see.
     ...sessions.filter((s) => s.status === 'error').map((s) => ({
-      key: `session:${s.id}:${s.updated_at}`, why: t('surfaces:chip.sessionFailed'), to: { page: 'tasks' as const, sel: s.id },
+      key: `session:${s.id}:${s.updated_at}`, why: t('surfaces:chip.sessionFailed'), to: sessionTarget(s.id),
     })),
     ...(p?.role?.failed ?? []).map((r) => ({
       key: `run:${r.run_id}`, why: failureReason({ code: r.code }, r.error, t('chat:turn.failedUnknown')).reason,
@@ -241,7 +246,7 @@ export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number
   const thinking = bar?.phase === 'thinking' || role?.state === 'thinking';
   const work = runOf(role?.state ?? 'idle', role?.tool ?? null), run = thinking && !work.work ? runOf('thinking', null) : work;
   const agents = (p?.agents ?? []).map((a): Doing => ({
-    key: `agent:${a.agent}`, label: t('surfaces:presence.agent', { agent: AGENT_NAME[a.agent] ?? a.agent, count: a.sessions }), shape: AGENT[a.agent] ?? 'command', work: true, more: a.titles,
+    key: `agent:${a.agent}`, label: t('surfaces:presence.agent', { agent: AGENT_NAME[a.agent] ?? a.agent, count: a.sessions }), shape: AGENT[a.agent] ?? 'command', work: true, more: a.titles, to: sessionTarget(a.session_id),
   }));
   const tasks = p?.tasks ?? [];
   const feature = (words: Partial<Record<Task, Word>>) => tasks.flatMap((key): Doing[] => {

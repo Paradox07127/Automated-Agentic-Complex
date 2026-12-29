@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { C1, S_C07A, T1 } from '../../src/mock/fixtures/ids';
+import { C1, S_C07A, S_D0C2, T1 } from '../../src/mock/fixtures/ids';
 import { WIRE_EPISODES } from '../../src/mock/fixtures/wire/memory';
 import { WIRE_TASK_RUNS } from '../../src/mock/fixtures/wire/runs';
 import { problems, type Schema } from './schema';
@@ -24,6 +24,7 @@ const PARAMS: Record<string, string> = { conversation_id: C1, work_id: T1, sessi
 /** A path whose `:run_id` names something else than above, or that needs a query. */
 const PATHS: Record<string, string> = {
   '/agent/runs/:run_id/items': `/agent/runs/${WIRE_TASK_RUNS[0]!.run_id}/items`,
+  '/coding-sessions/:session_id': `/coding-sessions/${S_D0C2}`,
   '/character/models': '/character/models?kernel=codex',
 };
 /** Not in the fake: no page reads them over agentd. The shell lists /characters. */

@@ -3,7 +3,7 @@ import { minSec } from '../../domain/time';
 import { memo, useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
-import { Btn, Pill, Row as Cell, SecHead, useCountdown, useGameClip } from '../../ui';
+import { Btn, Icon, Pill, Row as Cell, SecHead, useCountdown, useGameClip } from '../../ui';
 import { KitGlyph } from '../../ui/game';
 import { useRowIn } from './motion';
 import type { Timed } from '../../domain/timed';
@@ -103,7 +103,7 @@ const Row = memo(function Row({ row, index, selected, onSelect }: RowProps) {
         data-nav-target={`task-${row.id}`}
         category={row.category}
         selected={selected}
-        icon={<KitGlyph name="mission" size={34} />}
+        icon={row.icon ? <Icon name={row.icon} size={28} /> : <KitGlyph name="mission" size={34} />}
         title={row.title}
         sub={sub}
         tip={`${row.title} │ ${sub}`}

@@ -1,0 +1,23 @@
+/* A session's turn: its parts as far apart as the detail's own. */
+.body,
+.turn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ef-sp-12);
+}
+
+/* What the user said, on one line. */
+.asked {
+  margin: 0;
+  overflow: hidden;
+  color: var(--ef-text-2);
+  font: var(--ef-t-text);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* A command or a path has no place to break of its own. */
+.text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

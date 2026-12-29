@@ -2,9 +2,10 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentdResponse } from '../../src/bridge/protocol';
+import { useChatInput } from '../../src/shell/chatInput';
 import { settled } from './settled';
 import { APPROVALS, NOW, pick, QUESTIONS, WIRE_INTERACTIONS, WIRE_SESSIONS, WIRE_WORK, work } from '../../src/mock/fixtures';
-import { A1, Q1, S_C07A, T1, T2, T3, T4, T6, T8 } from '../../src/mock/fixtures/ids';
+import { A1, Q1, S_5E10, S_9A41, S_BROKE, S_C07A, S_D0C2, T1, T2, T3, T4, T6, T8 } from '../../src/mock/fixtures/ids';
 import { WIRE_WORK_APPROVAL } from './workApproval';
 import { pluginsOn, pluginsReset } from './plugins';
 import { installBridge, mountTasksPage, row } from './tasksPageMount';
@@ -558,5 +559,86 @@ describe('deleting a coding session', () => {
     expect(writes()).toEqual([]);
     fireEvent.click((await ask()).getByRole('button', { name: '删除' }));
     await waitFor(() => expect(writes()).toEqual([{ method: 'DELETE', path: `/sessions/${S_C07A}`, body: { expected_version: 1 } }]));
+  });
+});
+
+describe('the user’s own coding sessions, with only 智能体会话 on', () => {
+  beforeEach(() => {
+    pluginsReset();
+    pluginsOn('coding_sessions');
+  });
+  const picked = (id: string) => waitFor(() => expect(row(id)?.getAttribute('aria-pressed')).toBe('true'));
+
+  it.each(['&tab=sessions', ''])('a link to one opens it in its tab (%s)', async (tab) => {
+    installBridge();
+    mountTasksPage(`${tab}&sel=${S_BROKE}`);
+    await picked(S_BROKE);
+    expect(screen.getByRole('tab', { name: '会话' }).getAttribute('aria-selected')).toBe('true');
+    expect(await screen.findByText('改了跳转参数，运行测试时连接中断。')).toBeTruthy();
+    await key('前往终端');
+    fireEvent.click(await key('交给角色接着做'));
+    await waitFor(() => expect(toasts().at(-1)).toMatch(/派发任务与定时任务/));
+    expect(useChatInput.getState().words).toBeNull();
+  });
+
+  it('one that leaves the list takes its words with it, and no other takes its place', async () => {
+    let listedNow = true;
+    const { emit } = installBridge((m, p) => (m !== 'GET' || p !== '/coding-sessions' || listedNow ? null
+      : { status: 200, body: { reading: 'on', sessions: [{ id: S_9A41, agent: 'codex', title: null, folder: 'pipeline', state: 'thinking', waiting_in: null, state_since: 1, last_activity_at: 1, can_jump: true, work_id: null }] } }));
+    const { client } = mountTasksPage(`&tab=sessions&sel=${S_D0C2}`);
+    await screen.findByText(/^重试加好了/);
+    listedNow = false;
+    act(() => emit('session', { kind: 'state' }));
+    expect(await screen.findByText('这个会话已不可见')).toBeTruthy();
+    expect(screen.queryByText('上传重试')).toBeNull();
+    expect(screen.queryByText(/重试加好了/)).toBeNull();
+    await waitFor(() => expect(JSON.stringify(client.getQueryCache().getAll().map((q) => q.state.data))).not.toContain('重试加好了'));
+  });
+
+  it('the first one stays picked while others move above it', async () => {
+    const at = (id: string, state: string) => ({ id, agent: 'claude', title: id, folder: null, state, waiting_in: null, state_since: 1, last_activity_at: 1, can_jump: true, work_id: null });
+    let sessions = [at('claude:a', 'done'), at('claude:b', 'done')];
+    const { emit } = installBridge((_, p) => (p === '/coding-sessions' ? { status: 200, body: { reading: 'on', sessions } } : null));
+    mountTasksPage('&tab=sessions');
+    await picked('claude:a');
+    sessions = [at('claude:a', 'done'), at('claude:b', 'thinking')];
+    act(() => emit('session', { kind: 'state' }));
+    await waitFor(() => expect(row('claude:b')?.textContent).toContain('思考中'));
+    await picked('claude:a');
+  });
+
+  it('an approval decided on one leaves it open', async () => {
+    const { writes } = installBridge();
+    const { router } = mountTasksPage(`&tab=sessions&sel=${S_5E10}`);
+    fireEvent.click(await screen.findByRole('button', { name: /^批准/ }));
+    await settled();
+    fireEvent.click(screen.getByRole('button', { name: /^确认批准/ }));
+    await waitFor(() => expect(writes()).toMatchObject([{ path: `/approvals/${A1}/decision`, body: { decision: 'allow' } }]));
+    await waitFor(() => expect(toasts().at(-1)).toMatch(/^已批准/));
+    expect(sel(router)).toBe(S_5E10);
+    await picked(S_5E10);
+    expect(document.querySelector('[data-stub="ApprovalCard"]')).toBeNull();
+  });
+
+  it('she tells when the turn under way is done, and that can be taken back', async () => {
+    const { writes } = installBridge();
+    mountTasksPage(`&tab=sessions&sel=${S_9A41}`);
+    fireEvent.click(await key('做完叫我'));
+    fireEvent.click(await key('已设好'));
+    await key('做完叫我');
+    expect(writes()).toMatchObject([
+      { method: 'POST', path: '/timed', body: { does: 'tell', event: { kind: 'session_done', agent: 'codex', session_id: S_9A41.slice('codex:'.length) } } },
+      { method: 'DELETE' },
+    ]);
+  });
+
+  it('更早 puts what came before above, read from where the last part began', async () => {
+    const { calls } = installBridge();
+    mountTasksPage(`&tab=sessions&sel=${S_D0C2}`);
+    fireEvent.click(await screen.findByRole('button', { name: /^经过/ }));
+    fireEvent.click(await screen.findByRole('button', { name: '更早' }));
+    expect(await screen.findByText(/src\/upload\/queue\.ts.*npm test -- upload/, { selector: 'pre' })).toBeTruthy();
+    expect(calls.map((c) => c.path)).toContain(`/coding-sessions/${S_D0C2}?before=48213`);
+    expect(screen.queryByRole('button', { name: '更早' })).toBeNull();
   });
 });

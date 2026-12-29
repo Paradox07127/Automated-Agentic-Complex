@@ -25,7 +25,7 @@ export function appTarget(href: string): NavTarget {
 const PLACES: ReadonlySet<string> = new Set([
   ...(['motion', 'generate', 'mocap', 'look', 'voice', 'manage', 'mmd', 'persona'] as const).map((pane) => ({ page: 'character', pane }) satisfies NavTarget),
   ...(['about', 'projects', 'activity'] as const).map((view) => ({ page: 'memory', view }) satisfies NavTarget),
-  ...(['run', 'sched', 'done'] as const).map((tab) => ({ page: 'tasks', tab }) satisfies NavTarget),
+  ...(['run', 'sessions', 'sched', 'done'] as const).map((tab) => ({ page: 'tasks', tab }) satisfies NavTarget),
 ].map((x) => JSON.stringify(x)));
 
 /** Whether this build has the place; a notice from the website can name one that only another version has. */

@@ -1018,7 +1018,7 @@
       "coding_sessions": {
         "group": "「$t(plugins:coding_sessions)」列表",
         "brief": "进行中的会话进度",
-        "palette": "「$t(common:nav.tasks)」"
+        "palette": "「$t(plugins:coding_sessions)」"
       },
       "personal_agent": {
         "tasks": "「$t(tasks:page.newSchedule)」",

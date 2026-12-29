@@ -1,9 +1,10 @@
-// List rows of the three tabs: what each row says, its end shape and its corner tag, from the task view and the schedules.
+// List rows of the tabs over work and schedules: what each row says, its end shape and its corner tag, from the task view and the schedules.
 import { AGENT_NAME, formatDuration, isEnded, type Approval, type Question, type Task } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import type { Timed } from '../../domain/timed';
 import { toolName } from '../../data/runTools';
 import i18next from '../../i18n';
+import type { IconName } from '../../ui';
 import { pendingOf, type TasksView } from './model';
 import { dayName, dayText, timeText } from './timed';
 
@@ -21,6 +22,8 @@ export interface ListRow {
   /** The row's category strip: waiting on you, she is doing it, a schedule; none once it ended. */
   category: 'yours' | 'doing' | 'timed' | 'none';
   src: 'role' | 'code' | 'sched';
+  /** The engine's own mark, in place of the mission one. */
+  icon?: IconName | undefined;
   /** Corner tag: an approval's seconds left. */
   tag?: number | null;
   /** A file the user asked for by name was not found. */

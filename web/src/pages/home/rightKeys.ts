@@ -61,6 +61,7 @@ export const RIGHT: readonly RightSpec[] = [
 /** The places inside pages that have no key: ⌘K alone opens them. */
 export const INNER: readonly RightSpec[] = [
   named(() => i18next.t('common:nav.profile'), { id: 'facts', icon: 'file', to: { page: 'memory', view: 'about' } }),
+  named(() => i18next.t('plugins:coding_sessions'), { id: 'sessions', icon: 'monitor', plugin: 'coding_sessions', to: { page: 'tasks', tab: 'sessions' } }),
   named(() => i18next.t('plugins:motion_generation'), { id: 'generate', icon: 'bolt', plugin: 'motion_generation', to: { page: 'character', pane: 'generate' } }),
   named(() => i18next.t('surfaces:ring.goMocap'), { id: 'mocap', icon: 'eye', plugin: 'motion_capture', to: { page: 'character', pane: 'mocap' } }),
   named(() => i18next.t('home:right.her'), { id: 'her', icon: 'user', to: { page: 'overview', tab: 'char' } }),

@@ -4,6 +4,7 @@ import type { CmdMode, DesktopAnchor, DesktopCommand, DesktopPanel, DesktopState
 import { PENDING, PRESENCE_ROLE } from '../../mock/fixtures';
 import { demoPlugins } from '../../mock/settings';
 import { atS, NOW } from '../../mock/fixtures/clock';
+import { S_5E10 } from '../../mock/fixtures/ids';
 import type { MockRoute } from '../../mock/types';
 import { pluginState } from '../../shell/plugins';
 import { pageAsks } from '../../ui/pageQuery';
@@ -117,7 +118,7 @@ export function createFakeDesktop(
     return {
       sampled_at: NOW / 1000,
       role: { ...PRESENCE_ROLE, ...(mood && { state: 'idle' }), since: PRESENCE_ROLE.since / 1000, background: running ? [{ run_id: 'demo-background', title: '整理本周提交，写成给老板看的周报，再附上各项目的进度', tool: null }] : [], failed: [], body: { activity: null, mood: mood ?? 'normal', mood_why: why } },
-      agents: running ? [{ agent: 'claude', sessions: 2, titles: ['修复登录页的跳转'] }, { agent: 'codex', sessions: 1, titles: [] }] : [],
+      agents: running ? [{ agent: 'claude', sessions: 2, titles: ['修复登录页的跳转'], session_id: S_5E10 }, { agent: 'codex', sessions: 1, titles: [], session_id: null }] : [],
       tasks: running ? ['brief', 'capture', 'check', 'habits', 'memory', 'motion', 'screen_log', 'thought'] : [],
       sessions: [],
       pending,

@@ -151,6 +151,11 @@
   background: var(--ef-step-bg);
 }
 
+/* A log opened to be read scrolls with the detail. */
+.logs[data-whole] {
+  max-height: none;
+}
+
 .send {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

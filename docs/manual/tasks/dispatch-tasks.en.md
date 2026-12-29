@@ -36,10 +36,11 @@ Once assigned, the task appears under “In Progress”. At most four run at the
 | Tab | What is in it |
 | --- | --- |
 | [In Progress](app:tasks/run) | “Waiting on you” at the top, then “The Operator is on it” |
+| [Sessions](app:tasks/sessions) | Claude Code and Codex sessions you start yourself in a terminal. It appears once [Agent Sessions](../sense/coding-sessions.en.md) is on |
 | [Scheduled](app:tasks/sched) | [Reminders](../talk/reminders.en.md) first, then scheduled tasks under “On” and “Paused” |
 | [History](app:tasks/done) | Past tasks by day. You can search by title or result |
 
-A yellow mark on a tab means something is waiting for you. Click a task, and the right side shows which step it is on, the result and the delivered files. Claude Code and Codex sessions you start yourself in a terminal are not listed here. See [Agent Sessions](../sense/coding-sessions.en.md).
+A yellow mark on a tab means something is waiting for you. Click a task, and the right side shows which step it is on, the result and the delivered files.
 
 ![The Tasks page: “Waiting on you” and “The Operator is on it” on the left; the steps, questions for you and delivered files of the selected task on the right](../../images/tasks-running.webp)
 

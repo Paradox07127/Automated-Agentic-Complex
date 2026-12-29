@@ -12,7 +12,7 @@ const PAGE_READS: Record<string, Record<string, object | null>> = {
   overview: { ...SNAPSHOT, ...CONVERSATIONS, '/brief/day': null, '/brief/range': null, '/memory/sessions': null },
   chat: CONVERSATIONS,
   tasks: {
-    '/work': { work: [], next_cursor: null }, '/sessions': { sessions: [] },
+    '/work': { work: [], next_cursor: null }, '/sessions': { sessions: [] }, '/coding-sessions': { reading: 'on', sessions: [] },
     '/approvals': { approvals: [] }, '/agent/interactions': { requests: [] }, '/timed': { timed: [] },
   },
   diag: { ...SNAPSHOT, '/diag/state': null, '/trace/turns': { turns: [] } },

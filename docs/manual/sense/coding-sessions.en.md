@@ -23,13 +23,25 @@ You do not need to change the settings of these two tools. She reads the session
 
 | Where | What you see |
 | --- | --- |
-| The mark next to her | A session is waiting for your approval, or hit an error |
+| [Tasks › Sessions](app:tasks/sessions) | Every session you started in a terminal: how it stands, and what this turn did |
+| The mark next to her | A session is at work, is waiting for your approval, or hit an error. Click it to open that session |
 | “In Progress” on the [Tasks](app:tasks) page | Claude Code requests waiting for your approval |
 | [Daily Report](app:overview) | Sessions that hit an error or waited for you that day |
 | [Memory › Projects](app:memory/projects) | Sessions organized into projects. See [Recap and Projects](review.en.md) |
 | [Tasks › Scheduled](app:tasks/sched) | When you create a scheduled task, you can choose “After Agent Session” as its start |
 
 The last three need their own features turned on.
+
+Under “Sessions”, those waiting on you come first. Click a session, and the right side shows what you said, its last reply, the files it changed, whether the tests passed and what is left; “What Happened” has every step. The keys at the bottom:
+
+| Key | What it does |
+| --- | --- |
+| Go to Terminal | Brings the program the session runs in to the front |
+| Tell Me When Done | Reminds you once when this turn is done. Click “Reminder Set” to cancel it |
+| Ask the Operator | Opens Chat with the session already named in the input. Add what you want to ask |
+| Have the Operator Continue | Opens Chat. Add what to do and send it, and she takes over. Needs Tasks & Schedules turned on |
+
+You can also just ask her: “Where did the upload session stop?” or “Why did the Codex tests fail?” She reads that session and tells you. When she brings up a session herself, click the button on her bubble and she reads that same one. She knows sessions by title: the name you gave comes first, then the one Claude Code made; without either, she goes by the first thing you said in it when you ask, and by the project folder when she brings it up. She can only read, not reply in it for you.
 
 Tasks you have her send to Claude Code or Codex are also on the Tasks page. See [Tasks & Schedules](../tasks/dispatch-tasks.en.md).
 
@@ -76,6 +88,7 @@ In [Features › Agent Sessions](app:features/plugins.coding_sessions), turn off
 ## Privacy
 
 - What she reads is stored on your computer. Each step is one short line: at most 2,000 characters of what you send, the first 1,500 of a reply, and a tool call’s command or file path, with one more sentence for a test or a failure. This text stays 24 hours. Session titles, project folders and the names of tools used stay 50 hours. Projects organized from them stay until you delete them.
+- When you ask about a session, or accept her offer to look, she reads Claude Code’s or Codex’s own record of it on the spot. It is fuller than the lines above and includes command output. She reads only what came after she began to follow the session, at most 50 hours back. Keys are masked, and what she reads is sent to the model you chose.
 - The feature itself uses no model usage. But when you chat with her, or when she writes reports or organizes projects, session content is sent to the model you chose.
 - Agent Sessions controls what the app records from your conversations with coding tools. Turning off [Read What I Type](app:features/typing) clears raw screen records and deletes summaries, memories and reports that used that option. Session records stay, including any that she has yet to organize.
 - Exclude by window title in the [Exclusion List](../privacy/filters.en.md), and sessions whose title or project folder matches are not recorded.
@@ -83,7 +96,11 @@ In [Features › Agent Sessions](app:features/plugins.coding_sessions), turn off
 
 ## Common questions
 
-**A session is running but is not on the Tasks page**: sessions you start yourself in a terminal are not listed on the Tasks page. Only requests waiting for your approval appear there.
+**A session is running but is not under “Sessions”**: while DND is on, she does not read sessions; they come back when it ends. Sessions on the [Exclusion List](../privacy/filters.en.md) are not listed either.
+
+**It says “Couldn’t find the record of this session”**: Claude Code’s or Codex’s own record was deleted or moved.
+
+**It says “Nothing new since you turned the feature on”**: she reads only what was written after you turned the feature on. Say something more in that session and it appears.
 
 **Approval is installed but no card appears**: first click “Check Again” and see whether it says “Installed”. Then restart any Claude Code that is running. Actions Claude Code already allows do not ask you.
 

@@ -1,16 +1,16 @@
 import { bareWorkId } from '../../domain/ids';
 
-/** 进行中 / 定时 / 已完成. */
-export type TasksTab = 'run' | 'sched' | 'done';
+/** 进行中 / 会话 / 定时 / 已完成. */
+export type TasksTab = 'run' | 'sessions' | 'sched' | 'done';
 
 /** Page URL state. */
 export interface TasksParams {
   tab: TasksTab | null;
-  /** Work, open item or schedule id; picks its tab when `tab` is absent. */
+  /** Work, open item, coding session or schedule id; picks its tab when `tab` is absent. */
   sel: string | null;
 }
 
-const TABS: readonly string[] = ['run', 'sched', 'done'];
+const TABS: readonly string[] = ['run', 'sessions', 'sched', 'done'];
 
 export function parseTasksParams(search: string): TasksParams {
   const q = new URLSearchParams(search);

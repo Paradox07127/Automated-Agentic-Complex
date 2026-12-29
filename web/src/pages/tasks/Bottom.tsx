@@ -28,6 +28,8 @@ interface BottomBarProps {
   desk: TaskDesk;
   dev: boolean;
   schedule: Timed | null;
+  /** The keys of the coding session in the detail. */
+  sessionKeys: ReactNode;
   onStop: () => void;
   onNote: () => void;
   onGoChat: (conversationId: string) => void;
@@ -96,6 +98,8 @@ export function BottomBar(p: BottomBarProps) {
     }
     const shown = keys.filter(Boolean);
     right = shown.length ? <>{shown}</> : null;
+  } else if (p.sessionKeys) {
+    right = p.sessionKeys;
   } else if (schedule) {
     right = (
       <>

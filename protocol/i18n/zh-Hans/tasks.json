@@ -2,6 +2,7 @@
   "page": {
     "tabs": {
       "label": "任务页签",
+      "sessions": "会话",
       "sched": "定时",
       "waiting": "存在待处理任务"
     },
@@ -17,7 +18,7 @@
       "run": "请先在「功能」中开启「{{name}}」，即可在对话中向{{who}}交代任务",
       "sched": "请先在「功能」中开启「{{name}}」，即可在对话中向{{who}}提出定时需求，或点击下方「新建定时任务」直接创建"
     },
-    "emptyCode": "尚无运行中的智能体会话。启动 Claude Code 或 Codex 会话后将自动显示于此",
+    "emptyCode": "没有进行中的任务。你在终端里开的 Claude Code 与 Codex 会话在「会话」页签",
     "emptyReminders": "在对话中告诉{{who}}何时提醒（如「十分钟后提醒我喝水」）。也可点击下方「新建提醒」。尚未到点的提醒将列于此处",
     "openChat": "打开对话",
     "codeOff": "智能体会话尚未开启。请在「功能 › 智能体会话」中开启，开启后将在此显示 Claude Code 与 Codex 会话。",
@@ -345,6 +346,56 @@
     "rest": "较早的任务",
     "reminders": "提醒",
     "options": "可选的文件夹与对话",
-    "lines": "会话输出"
+    "lines": "会话输出",
+    "sessions": "会话列表",
+    "session": "会话内容"
+  },
+  "coding": {
+    "recent": "最近",
+    "stale": "很久没有动静",
+    "exited": "已退出",
+    "search": {
+      "label": "搜索会话",
+      "placeholder": "标题或文件夹"
+    },
+    "noMatch": "未找到匹配「{{q}}」的会话",
+    "empty": "还没有会话",
+    "emptyHow": "在终端里启动 Claude Code 或 Codex，给它一件事做，会话就会出现在这里",
+    "gone": "这个会话已不可见",
+    "reading": {
+      "not_allowed": "还没有允许读取会话",
+      "paused": "免打扰期间暂停读取"
+    },
+    "unread": {
+      "no_log": "找不到这段记录",
+      "nothing_shared": "打开功能以后还没有新内容"
+    },
+    "answerThere": "请在 {{agent}} 里回答",
+    "turn": "这一轮",
+    "files_other": "改了 {{count}} 个文件",
+    "checks": "测试",
+    "check": {
+      "passed": "通过",
+      "failed": "没通过",
+      "unknown": "结果未知"
+    },
+    "left_other": "还剩 {{count}} 项",
+    "steps": "经过",
+    "earlier": "更早",
+    "step": {
+      "user": "你：{{text}}",
+      "agent": "{{agent}}：{{text}}",
+      "tool": "工具：{{text}}",
+      "result": "结果：{{text}}"
+    },
+    "jump": "前往终端",
+    "remind": "做完叫我",
+    "reminded": "已设好",
+    "doneText": "{{title}}：做完了",
+    "viewTask": "查看任务",
+    "ask": "问问{{ta}}",
+    "askWords": "看看 {{agent}} 的会话「{{title}}」：",
+    "hand": "交给{{ta}}接着做",
+    "handWords": "接着做 {{agent}} 的会话「{{title}}」："
   }
 }

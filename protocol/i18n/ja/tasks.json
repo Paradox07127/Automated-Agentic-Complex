@@ -2,6 +2,7 @@
   "page": {
     "tabs": {
       "label": "タスクのタブ",
+      "sessions": "セッション",
       "sched": "定期",
       "waiting": "対応が必要なタスクがあります"
     },
@@ -17,7 +18,7 @@
       "run": "先に「機能」で「{{name}}」をONにすると、会話で{{who}}にタスクを依頼できます。",
       "sched": "先に「機能」で「{{name}}」をONにすると、会話で{{who}}に定期タスクを提案してもらえます。下の「定期タスクを作成」から直接作成することもできます。"
     },
-    "emptyCode": "実行中のエージェントセッションはありません。Claude Code や Codex のセッションを開始するとここに表示されます。",
+    "emptyCode": "進行中のタスクはありません。ターミナルで始めた Claude Code と Codex のセッションは「セッション」にあります",
     "emptyReminders": "会話で{{who}}にいつ知らせてほしいか伝えてください（例：「10分後に水を飲むよう知らせて」）。下の「リマインダーを作成」からも追加できます。これからのリマインダーがここに表示されます。",
     "openChat": "会話を開く",
     "codeOff": "エージェントセッションはまだ有効になっていません。「機能 › エージェントセッション」でONにすると、Claude Code と Codex のセッションがここに表示されます。",
@@ -345,6 +346,56 @@
     "rest": "以前のタスク",
     "reminders": "リマインダー",
     "options": "選べるフォルダーと会話",
-    "lines": "セッションの出力"
+    "lines": "セッションの出力",
+    "sessions": "セッション一覧",
+    "session": "セッションの内容"
+  },
+  "coding": {
+    "recent": "最近",
+    "stale": "しばらく動きなし",
+    "exited": "終了済み",
+    "search": {
+      "label": "セッションを検索",
+      "placeholder": "名前で検索"
+    },
+    "noMatch": "「{{q}}」に一致するセッションはありません",
+    "empty": "セッションはまだありません",
+    "emptyHow": "ターミナルで Claude Code か Codex を起動して作業を頼むと、ここに表示されます",
+    "gone": "このセッションは表示できなくなりました",
+    "reading": {
+      "not_allowed": "セッションの読み取りがまだ許可されていません",
+      "paused": "サイレント中は読み取りを休止しています"
+    },
+    "unread": {
+      "no_log": "このセッションの記録が見つかりません",
+      "nothing_shared": "機能をONにしてから新しい内容はありません"
+    },
+    "answerThere": "{{agent}} で回答してください",
+    "turn": "このターン",
+    "files_other": "{{count}} 件のファイルを変更",
+    "checks": "テスト",
+    "check": {
+      "passed": "合格",
+      "failed": "不合格",
+      "unknown": "結果不明"
+    },
+    "left_other": "残り {{count}} 件",
+    "steps": "経過",
+    "earlier": "以前の内容",
+    "step": {
+      "user": "あなた：{{text}}",
+      "agent": "{{agent}}：{{text}}",
+      "tool": "ツール：{{text}}",
+      "result": "結果：{{text}}"
+    },
+    "jump": "ターミナルへ移動",
+    "remind": "終わったら知らせる",
+    "reminded": "設定済み",
+    "doneText": "{{title}}：完了",
+    "viewTask": "タスクを見る",
+    "ask": "オペレーターに聞く",
+    "askWords": "{{agent}} のセッション「{{title}}」を見て：",
+    "hand": "オペレーターに続きを頼む",
+    "handWords": "{{agent}} のセッション「{{title}}」の続きをして："
   }
 }

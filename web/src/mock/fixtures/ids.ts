@@ -17,6 +17,14 @@ export const S_5E10 = 'claude:5e10c3a2-7b9d-4f1e-8a6c-2d4e6f8a0b1c';
 export const S_9A41 = 'codex:9a41b7e2-3c5d-4e6f-9a0b-1c2d3e4f5a6b';
 export const S_D0C2 = 'claude:d0c24f6a-8b1c-4d3e-9f5a-7b9c1d3e5f70';
 
+/** More of the user's own, listed only on 会话. */
+export const S_ASKS = 'claude:7a20e4b1-0c3d-4a5b-8c6d-9e0f1a2b3c4d';
+export const S_WRITES = 'codex:0b8d2f4e-6a1c-4e7b-9d3f-5a7c9e1b3d50';
+export const S_QUIET = 'codex:4c6e8a0b-2d4f-4b6d-8f0a-1c3e5a7b9d20';
+export const S_BROKE = 'claude:b3d5f7a9-1c2e-4f6a-8b0d-3e5a7c9f1b40';
+export const S_UNNAMED = 'codex:e1f3a5b7-9d0c-4b2e-a4f6-8c0e2a4b6d70';
+export const S_FRESH = 'claude:c9e1b3d5-7f0a-4c2e-b4d6-0f2a4c6e8b90';
+
 /** Own coding session of T2 (`own:<12hex>`); its approval cards carry this id as session_id and display_session. */
 export const S_C07A = 'own:c07a1b2c3d4e';
 

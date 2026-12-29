@@ -1025,7 +1025,7 @@
       "coding_sessions": {
         "group": "The $t(plugins:coding_sessions) list",
         "brief": "Sessions in progress",
-        "palette": "$t(common:nav.tasks)"
+        "palette": "$t(plugins:coding_sessions)"
       },
       "personal_agent": {
         "tasks": "$t(tasks:page.newSchedule)",

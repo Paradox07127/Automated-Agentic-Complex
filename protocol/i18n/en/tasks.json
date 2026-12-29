@@ -2,6 +2,7 @@
   "page": {
     "tabs": {
       "label": "Task tabs",
+      "sessions": "Sessions",
       "sched": "Scheduled",
       "waiting": "Some tasks need you"
     },
@@ -17,7 +18,7 @@
       "run": "Turn on “{{name}}” in Features first to assign tasks in Chat with {{who}}.",
       "sched": "Turn on “{{name}}” in Features first to propose schedules in Chat with {{who}}, or click “New Scheduled Task” below."
     },
-    "emptyCode": "No active agent sessions yet. Claude Code and Codex sessions will appear here once started.",
+    "emptyCode": "Nothing in progress. The Claude Code and Codex sessions you start in a terminal are under “Sessions”",
     "emptyReminders": "Tell {{who}} in Chat when to remind you (for example, “Remind me to drink water in ten minutes”). You can also click “New Reminder” below. Reminders still to come will appear here.",
     "openChat": "Open Chat",
     "codeOff": "Agent Sessions isn’t on yet. Turn it on in Features › Agent Sessions to view Claude Code and Codex sessions here.",
@@ -348,6 +349,58 @@
     "rest": "older tasks",
     "reminders": "reminders",
     "options": "the folders and chats to pick from",
-    "lines": "the session output"
+    "lines": "the session output",
+    "sessions": "the session list",
+    "session": "the session"
+  },
+  "coding": {
+    "recent": "Recent",
+    "stale": "No News for a While",
+    "exited": "Closed",
+    "search": {
+      "label": "Search sessions",
+      "placeholder": "Search sessions"
+    },
+    "noMatch": "No sessions match “{{q}}”",
+    "empty": "No sessions yet",
+    "emptyHow": "Start Claude Code or Codex in a terminal and give it something to do. The session will appear here.",
+    "gone": "This session can no longer be seen",
+    "reading": {
+      "not_allowed": "Reading sessions isn’t allowed yet",
+      "paused": "Reading is paused during Do Not Disturb"
+    },
+    "unread": {
+      "no_log": "Couldn’t find the record of this session",
+      "nothing_shared": "Nothing new since you turned the feature on"
+    },
+    "answerThere": "Answer it in {{agent}}",
+    "turn": "This Turn",
+    "files_one": "Changed {{count}} File",
+    "files_other": "Changed {{count}} Files",
+    "checks": "Tests",
+    "check": {
+      "passed": "Passed",
+      "failed": "Failed",
+      "unknown": "Result Unknown"
+    },
+    "left_one": "{{count}} Item Left",
+    "left_other": "{{count}} Items Left",
+    "steps": "What Happened",
+    "earlier": "Earlier",
+    "step": {
+      "user": "You: {{text}}",
+      "agent": "{{agent}}: {{text}}",
+      "tool": "Tool: {{text}}",
+      "result": "Result: {{text}}"
+    },
+    "jump": "Go to Terminal",
+    "remind": "Tell Me When Done",
+    "reminded": "Reminder Set",
+    "doneText": "{{title}}: done",
+    "viewTask": "View Task",
+    "ask": "Ask the Operator",
+    "askWords": "Look at the {{agent}} session “{{title}}”: ",
+    "hand": "Have the Operator Continue",
+    "handWords": "Go on with the {{agent}} session “{{title}}”: "
   }
 }

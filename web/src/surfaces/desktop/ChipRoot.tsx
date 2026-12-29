@@ -24,7 +24,7 @@ import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
 import { reasonOrOff } from './reason';
 import { MoodMark, moodWord } from './tags/MoodMark';
-import { ACTIVE, columnOf, count, type Doing, doingOf, type PrimaryMark, toolWord, uncarded } from './tags/presence';
+import { ACTIVE, columnOf, count, type Doing, doingOf, type PrimaryMark, sessionTarget, toolWord, uncarded } from './tags/presence';
 import { taskLines, usePlans } from './tags/usePlans';
 import styles from './ChipRoot.module.css';
 
@@ -167,7 +167,7 @@ export function ChipRoot() {
   const openWaiting = () => {
     const session = uncarded(presence, cards)[0];
     if (asking < asks.length) void bridge.desktop.action('openStack').catch(failNotice);
-    else if (session && count(presence, 'questions') === 0) void bridge.open.jumpToSession(session.id).catch(failNotice);
+    else if (session && count(presence, 'questions') === 0) void bridge.open.jumpToSession(session.id).catch(() => bridge.window.openMain(navRoute(sessionTarget(session.id))));
     else openWork('pending');
   };
   const primary = (m: PrimaryMark): Item => {
@@ -232,7 +232,7 @@ export function ChipRoot() {
     const receipt = d.key === 'look' ? looked : null;
     return {
       key: d.key, shape: d.shape!, label: d.label, tip: [receipt?.title ?? d.label, ...lines.filter(isLine)], work: d.work,
-      flash: receipt !== null, onClick: d.key === 'run' && own || d.key === 'jobs' && agent ? openTasks : undefined,
+      flash: receipt !== null, onClick: d.to ? () => bridge.window.openMain(navRoute(d.to!)) : d.key === 'run' && own || d.key === 'jobs' && agent ? openTasks : undefined,
     };
   };
   const doing = column.doing.map(going), last = doing.at(-1);
