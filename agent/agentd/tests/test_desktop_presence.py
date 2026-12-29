@@ -134,6 +134,9 @@ class DesktopPresenceTests(unittest.TestCase):
         for held in ('at_table', 'dancing', 'following'):
             with self.subTest(held), patch.object(type(spatial), held, lambda self: True):
                 self.assertEqual(activity(), {'at_table': 'cards', 'dancing': 'dance', 'following': 'mimic'}[held])
+        # The shell calls following a dance too.
+        with patch.object(type(spatial), 'dancing', lambda self: True), patch.object(type(spatial), 'following', lambda self: True):
+            self.assertEqual(activity(), 'mimic')
 
     def test_what_is_stuck_until_the_user_answers_is_counted_once(self):
         waiting = lambda: self.request('GET', '/desktop/presence')[1]['pending']['waiting']  # noqa: E731

@@ -109,6 +109,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
     setTarget(id);
     const failure = await switchCharacter(id);
     setTarget(null);
+    if (failure?.failure.code === 'superseded') return;
     if (failure) setNote({ message: t('character:name.switchFailed', { name }), detail: failure.reason });
     else dismiss();
   };

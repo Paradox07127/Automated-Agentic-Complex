@@ -91,10 +91,11 @@ def _activity(server):
     spatial = server.spatial
     if spatial.at_table():
         return 'cards'
-    if spatial.dancing():
-        return 'dance'
+    # The shell tells of a dance too while she follows.
     if spatial.following():
         return 'mimic'
+    if spatial.dancing():
+        return 'dance'
     chosen, doing = server.registry.activity, spatial.doing()
     if chosen == 'sleep':
         return 'sleep'
