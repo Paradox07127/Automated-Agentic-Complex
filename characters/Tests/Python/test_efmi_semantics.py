@@ -204,11 +204,13 @@ endif
         run, draw = 'run = CommandList\\RabbitFX\\Run\n', 'drawindexed = 3, {}, 0\n'
         glow = '$\\RabbitFX\\Brightness = 5\nResource\\RabbitFX\\GlowMap = ref ResourceB\n'
         ini = component('Resource\\RabbitFX\\FXMap = ref ResourceA\n'+glow+run+draw.format(0)+draw.format(3)+glow+run+draw.format(6)+
-                        glow+'$\\RabbitFX\\H = 40\n'+run+draw.format(9))
-        both, still, lit, hued = self.textures(self.mod(ini+text, files))
+                        glow+'$\\RabbitFX\\H = 40\n'+run+draw.format(9)+'Resource\\RabbitFX\\GlowMap = ref ResourceB\n'+run+draw.format(12))
+        both, still, lit, hued, plain = self.textures(self.mod(ini+text, files))
         self.assertEqual(both, {'rabbitfx:cutout': ((files[0], ()),), 'rabbitfx:glow:5': ((files[1], ()),)})
         # A shifted hue is left out, for its colour would be wrong.
         self.assertEqual((still, lit, hued), (both, {'rabbitfx:glow:5': ((files[1], ()),)}, {}))
+        # Each run sets them back.
+        self.assertEqual(plain, {'rabbitfx:glow:1': ((files[1], ()),)})
         # So is one, or a brightness, that changes with the time.
         for moving in ('H = (time * 50) % 360', 'Brightness = 3 + time % 2'):
             with self.subTest(moving):

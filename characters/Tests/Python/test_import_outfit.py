@@ -249,7 +249,7 @@ class ImportOutfitTests(unittest.TestCase):
         self.assertEqual(self.matched({'Hat': {'_BaseMap': 1}}, ini), ({}, ['external_namespace:hat.dds']))
 
     def test_an_effect_draws_the_mod_s_part_cut_out_and_glowing_and_no_other(self):
-        def state(comp):return dict(fields=dict(stencilRef=16., stencilReadMask=16.), stencil=dict(stencilOp=dict(comp=comp, **{'pass': 0., 'fail': 0., 'zFail': 0.})))
+        def state(comp, under=0.):return dict(fields=dict(stencilRef=16., stencilReadMask=16.), blend=dict(rtBlend0=dict(destBlend=under)), stencil=dict(stencilOp=dict(comp=comp, **{'pass': 0., 'fail': 0., 'zFail': 0.})))
         draws = [dict(mesh='outfit:mod/New', pass_name=p, indices=dict(file=b), native_state=state(6.)) for p, b in (('PreGBuffer', 'lace'), ('ForwardLit', 'lace'), ('ForwardLit', 'coat'))]
         source, graph = dict(draws=draws), dict(frame_inputs=dict(state_overrides=[dict(draw_index=1, native_state=state(6.))]))
         blob = outfit_compose.TextureBlob(bytes(range(80)), 4, 4, 'R8G8B8A8_UNORM', [dict(level=0, width=4, height=4, offset=0, size=64), dict(level=1, width=2, height=2, offset=64, size=16)])
@@ -264,7 +264,13 @@ class ImportOutfitTests(unittest.TestCase):
         self.assertEqual([('cutout' in d, 'glow' in d) for d in draws], [(True, False), (True, True), (False, False)])
         cut, glow = draws[1]['cutout'], draws[1]['glow']
         self.assertEqual((cut['channel'], len(files[cut['file']]), glow['scale'], len(files[glow['file']]), glow['texture']['mip_count']), (3, 64, 5., 80, 2))
-        self.assertTrue(0 < cut['threshold'] < 1/255)
+        # Whatever is not wholly kept is cut out.
+        self.assertEqual(cut['threshold'], 1.)
+        # What lies behind a blended draw shows through its glow too; a frame may give a draw another state.
+        self.assertTrue(glow['replaces'])
+        graph['frame_inputs']['state_overrides'][0]['native_state'] = state(3., 10.)
+        import_outfit.draw_effects(source, graph, parts, texture, put)
+        self.assertFalse(draws[1]['glow']['replaces'])
         for row in (draws[0], draws[1], graph['frame_inputs']['state_overrides'][0]):self.assertEqual(row['native_state']['stencil']['stencilOp']['comp'], 3.)
 
     def test_a_cutout_of_a_shader_that_drops_pixels_itself_is_marked(self):

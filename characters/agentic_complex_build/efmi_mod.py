@@ -55,7 +55,8 @@ SHAPEKEY_SETTER = 'customshader\\efmiv1\\shapekeysetter'
 # RabbitFX's SetTextures binds the maps a mod handed it to the slots its character shaders read, then forgets them.
 RABBITFX_SETTER = 'commandlist\\rabbitfx\\settextures'
 RABBITFX_MAPS = {'resource\\rabbitfx\\diffuse': 'ps-t70', 'resource\\rabbitfx\\lightmap': 'ps-t71', 'resource\\rabbitfx\\normalmap': 'ps-t72'}
-# RabbitFX's Run cuts the next draws out where FXMap's alpha is 0 and adds GlowMap's colour times its alpha and `Brightness` to them.
+# RabbitFX's Run cuts the next draws out where FXMap's alpha is under 1 and gives them GlowMap's colour times its alpha and `Brightness`
+# where that alpha is over 0. It sets its variables back.
 RABBITFX_RUN = 'commandlist\\rabbitfx\\run'
 CUTOUT_SLOT, GLOW_SLOT = 'rabbitfx:cutout', 'rabbitfx:glow:'
 STREAM = re.compile(r'ib|vb\d+')
@@ -738,6 +739,7 @@ class Run:
             for resource, slot in slots.items():
                 if resource in self.saved:self.bind(slot, resource, fork, self.slots)
             for resource in ('resource\\rabbitfx\\fxmap', 'resource\\rabbitfx\\glowmap'):self.saved.pop(resource, None)
+            for name in ('h', 's', 'v', 'brightness'):self.values.pop('$\\rabbitfx\\'+name, None)
             return
         if name == SHAPEKEY_SETTER:
             cid, sid = self.values.get('$component_id'), self.values.get('$shapekey_id')

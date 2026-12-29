@@ -742,12 +742,15 @@ def cut_draws(source, graph, mesh, block, blob, channel, threshold, put):
         for row in [d, *(o for o in graph['frame_inputs']['state_overrides'] if o['draw_index'] == n)]:row['native_state'] = testable(row['native_state'])
 
 
-def glow_draws(source, mesh, block, blob, scale, put):
-    """Add the texture's colour times its alpha and `scale` to what the draws of `block` colour."""
+def glow_draws(source, graph, mesh, block, blob, scale, put):
+    """Light the draws of `block` with the texture's colour times its alpha and `scale`: in place of the colour of an opaque draw, over that of a
+    blended one, whose own part of what it left there is not known."""
     record = dict(**put(blob.data, outfit_compose.entries(mesh)+'.glow.tex'), scale=scale,
                   texture=dict(width=blob.width, height=blob.height, rd_format_name=blob.rd_format_name, mip_count=len(blob.mips), mips=deepcopy(blob.mips)))
-    for d in source['draws']:
-        if d['mesh'] == mesh and d['indices']['file'] == block and d['pass_name'] == 'ForwardLit':d['glow'] = record
+    for n, d in enumerate(source['draws']):
+        if d['mesh'] != mesh or d['indices']['file'] != block or d['pass_name'] != 'ForwardLit':continue
+        state = next((o['native_state'] for o in graph['frame_inputs']['state_overrides'] if o['draw_index'] == n), d['native_state'])
+        d['glow'] = dict(record, replaces=state['blend']['rtBlend0']['destBlend'] == 0)
 
 
 def draw_effects(source, graph, parts, texture, put):
@@ -758,9 +761,8 @@ def draw_effects(source, graph, parts, texture, put):
             if not slot.startswith('rabbitfx:'):continue
             try:blob = texture(f)
             except ValueError:continue
-            # Half a step over 0, the one alpha that is cut out.
-            if slot == efmi_mod.CUTOUT_SLOT:cut_draws(source, graph, mesh, block, blob, 3, .5/255, put)
-            else:glow_draws(source, mesh, block, blob, float(slot[len(efmi_mod.GLOW_SLOT):]), put)
+            if slot == efmi_mod.CUTOUT_SLOT:cut_draws(source, graph, mesh, block, blob, 3, 1., put)
+            else:glow_draws(source, graph, mesh, block, blob, float(slot[len(efmi_mod.GLOW_SLOT):]), put)
             drawn.add(f)
     return drawn
 
