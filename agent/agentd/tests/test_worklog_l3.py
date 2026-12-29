@@ -227,20 +227,29 @@ class WorkLogL3Test(worklog_case.WorkLogCase):
         self.seen(T0, "写周报")
         self.seen(T0 + 20 * MIN, "看私人网页", app="Secret")
         chat = add_episode(self.server.episodes, T0 + HOUR, T0 + 2 * HOUR, "周报", "周报交了", run_id="r1")
-        self.now = T0 + 24 * HOUR
-        for take in (lambda: self.log.forget_days(f"episode:{chat}".__eq__),
+        self.seen(T0 + 24 * HOUR, "核对预算", app="Notes")
+        self.now = T0 + 48 * HOUR
+        for take in (lambda: self.log.delete_matching(lambda window: window["app"] == "Secret"),
                      lambda: self.log.delete_permissions({"window_text"}),
-                     lambda: self.log.delete_matching(lambda window: window["app"] == "Secret")):
-            self.write(reply("交了周报"))
+                     lambda: self.log.forget_days(f"episode:{chat}".__eq__)):
+            _, later = self.write(reply("交了周报"), reply("交了周报，核对了预算"))
+            self.assertIn("交了周报", later)
             self.db.execute("UPDATE episodes SET description='改过的描述' WHERE id=?", (chat,))
-            self.assertEqual(self.reports(), [("daily", DAY, "交了周报")])
+            self.assertEqual(self.reports(), [("daily", "2026-11-05", "交了周报，核对了预算"), ("daily", DAY, "交了周报")])
             take()
+            self.assertEqual(self.log.inject(self.now, lambda row: True), "")
             self.assertEqual(self.reports(), [])
-        self.write(reply("交了周报"))
+        self.write(reply("交了周报"), reply("交了周报，核对了预算"))
+        self.seen(T0 + 7 * 24 * HOUR, "订票")
+        self.now = T0 + 8 * 24 * HOUR
+        self.write(reply("订了票"), reply("交了周报"))
+        self.now += 7 * 24 * HOUR
+        [later] = self.write(reply("交了周报，又订了票"))
+        self.assertIn("交了周报", later)
         self.lists.add("app_names", "secret")
-        self.assertEqual(self.reports(), [])
+        self.assertEqual(self.reports(), [("daily", "2026-11-11", "订了票")])
         self.lists.remove("app_names", "secret")
-        self.assertEqual(self.reports(), [("daily", DAY, "交了周报")])
+        self.assertEqual(len(self.reports()), 5)
 
     def test_a_dismissed_report_stays_away_and_all_go_after_thirty_days(self):
         self.seen(T0, "写周报")

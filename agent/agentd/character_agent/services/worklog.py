@@ -381,8 +381,7 @@ class WorkLogService:
         return [row for row in rows if row is not None and self.server.kept_allowed(row["requires"])]
 
     def _day_material(self, day, so_far=None):
-        """{material, sources, requires, windows} of one local day, or None when nothing was kept of it. so_far: the day's
-        partial report, whose sources the material leaves out."""
+        """One local day's material, or None when nothing was kept. Only today's own sources count toward a refresh."""
         server, date, (begin, end) = self.server, day.isoformat(), day_span(day)
         so_far = next(iter(self._kept([so_far])), None)
         sessions = self._kept(s for s in self.log.sessions_on(date) if s["state"] == "completed")
@@ -398,12 +397,11 @@ class WorkLogService:
         if not sources:
             return None
         before = self._kept([self.log.day((day - datetime.timedelta(days=1)).isoformat())])
-        rows = sessions + summaries + before + ([so_far] if so_far else [])
-        built = {"sources": sources, "requires": {r for row in rows for r in row["requires"]},
-                 "windows": sorted({tuple(w) for s in summaries for w in s["windows"]}, key=str)}
+        built = {"sources": sources, "earlier": before + ([so_far] if so_far else []),
+                 "requires": {r for row in sessions + summaries for r in row["requires"]},
+                 "windows": {tuple(w) for s in summaries for w in s["windows"]}}
         if so_far is not None:
             read = set(so_far["sources"])
-            built["sources"] = [*so_far["sources"], *(source for source in sources if source not in read)]
             sessions = [s for s in sessions if s["id"] not in read]
             summaries = [s for s in summaries if f"tl-{s['segment']}" not in read]
             chats = [e for e in chats if f"episode:{e['id']}" not in read]
@@ -441,8 +439,8 @@ class WorkLogService:
         material = {"week": monday.isoformat(),
                     "days": [{"date": d["date"], **self._report(d)} for d in days],
                     "previous": before[0]["headline"] if before else ""}
-        return {"material": material, "sources": [d["id"] for d in days], "windows": [],
-                "requires": {r for row in days + before for r in row["requires"]}}
+        return {"material": material, "sources": [d["id"] for d in days], "earlier": before, "windows": set(),
+                "requires": {r for row in days for r in row["requires"]}}
 
     @staticmethod
     def _report(row):
@@ -470,11 +468,16 @@ class WorkLogService:
             if code is None:
                 inject = "; ".join([result["headline"]] + [f"{p['project']}: {p['summary']}" if p["project"] else p["summary"]
                                                            for p in result["projects"]])
+                sources = []
+                for report in built["earlier"]:
+                    sources.extend(report["sources"])
+                    built["requires"].update(report["requires"])
+                    built["windows"].update(map(tuple, report["body"].get("windows", [])))
                 row = {"headline": result["headline"],
                        "body": {**{key: result[key] for key in ("projects", "open_loops", "suggestions")},
-                                "windows": built["windows"]},
+                                "windows": sorted(built["windows"], key=str)},
                        "inject": inject.encode()[:INJECT_BYTES].decode(errors="ignore"), "partial": partial,
-                       "sources": built["sources"], "requires": built["requires"]}
+                       "sources": list(dict.fromkeys(sources + built["sources"])), "requires": built["requires"]}
                 if self.log.put_day(period, date, row, model=model, generation=generation) is None:
                     code = "semantic_cancelled"
         finally:
