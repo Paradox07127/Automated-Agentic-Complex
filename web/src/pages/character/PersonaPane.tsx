@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { get, put, seg } from '../../bridge/agentd';
 import type { CharacterBindingResponse } from '../../bridge/agentd-routes.generated';
+import { ROSTER_KEY } from '../../data/roster';
 import type { Toast } from '../../shell/feedback';
 import { changedRows, settled } from '../../shell/toast';
 import { navigate } from '../../shell/nav';
@@ -20,6 +21,7 @@ interface Catchphrase {
 
 /** The card fields agentd lets a character's binding override (character/binding.py), in the order the pane draws them. */
 interface Persona {
+  name: string;
   identity: string;
   personality: string;
   relationship: string;
@@ -27,7 +29,7 @@ interface Persona {
   catchphrases: Catchphrase[];
 }
 type Key = keyof Persona;
-const TEXT_KEYS = ['identity', 'personality', 'relationship', 'tone_rules'] as const;
+const TEXT_KEYS = ['name', 'identity', 'personality', 'relationship', 'tone_rules'] as const;
 type TextKey = (typeof TEXT_KEYS)[number];
 
 type Overrides = Partial<Persona> & { temper?: Temper };
@@ -38,7 +40,7 @@ interface WirePersona {
   /** What she calls the user now; `fact_id` the memory that says so, null while only her persona does. */
   user_title: { text: string; fact_id: string | null };
 }
-const BLANK: Persona = { identity: '', personality: '', relationship: '', tone_rules: [], catchphrases: [] };
+const BLANK: Persona = { name: '', identity: '', personality: '', relationship: '', tone_rules: [], catchphrases: [] };
 
 /** What her card leaves out of her temper (character/mood.py `Temper`). */
 const USUAL: Required<Temper> = { energy: 0, joy: 1, hurt: 1, recover: 1, outward: 1, reactions: {}, likes: {} };
@@ -70,6 +72,7 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
         (b) => {
           qc.setQueryData(key, b.persona);
           settled(about);
+          if (saved.name !== overrides.name) void qc.invalidateQueries({ queryKey: ROSTER_KEY });
           if (!quiet) toast(t('persona.saved'));
           return true;
         },
@@ -122,18 +125,6 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
 
   return panel(
     <section className={styles.doc} aria-label={t('persona.title')} key={character}>
-      <div data-row="persona.user_title">
-        <DocRow
-          id="user_title"
-          label={t('persona.fields.user_title')}
-          value={
-            <button type="button" className={`${styles.v} ${styles.go}`} data-value="line" aria-label={t('persona.inMemory', { label: t('persona.fields.user_title') })} onClick={() => navigate(name.fact_id ? { page: 'memory', sel: name.fact_id } : { page: 'memory', view: 'about' })}>
-              {name.text || <span className={styles.blank}>{t('memory:plate.noName')}</span>}
-              <Icon name="chev" size={12} />
-            </button>
-          }
-        />
-      </div>
       {TEXT_KEYS.map((k) => {
         const title = t(`persona.fields.${k}`);
         const rules = k === 'tone_rules';
@@ -153,6 +144,7 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
                   on ? (
                     <TextEdit
                       label={title}
+                      line={k === 'name'}
                       value={value}
                       onSave={(v) => (rules ? set('tone_rules', v.split('\n').map((l) => l.trim()).filter(Boolean)) : set(k, v))}
                       onDone={() => setOpen((o) => (o === k ? null : o))}
@@ -165,6 +157,20 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
                 }
               />
             </div>
+            {k === 'name' && (
+              <div data-row="persona.user_title">
+                <DocRow
+                  id="user_title"
+                  label={t('persona.fields.user_title')}
+                  value={
+                    <button type="button" className={`${styles.v} ${styles.go}`} data-value="line" aria-label={t('persona.inMemory', { label: t('persona.fields.user_title') })} onClick={() => navigate(name.fact_id ? { page: 'memory', sel: name.fact_id } : { page: 'memory', view: 'about' })}>
+                      {name.text || <span className={styles.blank}>{t('memory:plate.noName')}</span>}
+                      <Icon name="chev" size={12} />
+                    </button>
+                  }
+                />
+              </div>
+            )}
             {k === 'personality' && <TemperFold own={p.overrides.temper ?? {}} base={{ ...USUAL, ...p.defaults.temper }} save={saveTemper} />}
           </Fragment>
         );
@@ -174,7 +180,8 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
   );
 }
 
-function TextEdit({ label, value, onSave, onDone }: { label: string; value: string; onSave: (v: string) => Promise<boolean>; onDone: () => void }) {
+/** `line`: one line, which Enter saves. */
+function TextEdit({ label, line, value, onSave, onDone }: { label: string; line: boolean; value: string; onSave: (v: string) => Promise<boolean>; onDone: () => void }) {
   const { t } = useTranslation('character');
   const [draft, setDraft] = useState(value);
   const [saving, setSaving] = useState(false);
@@ -189,7 +196,8 @@ function TextEdit({ label, value, onSave, onDone }: { label: string; value: stri
       if (ok) onDone();
     });
   };
-  const onKeyDown = (e: KeyboardEvent) => {
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    if (line && e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur();
     if (e.key === 'Escape' && !saving) {
       e.preventDefault();
       onDone();
@@ -198,7 +206,11 @@ function TextEdit({ label, value, onSave, onDone }: { label: string; value: stri
   const common = { 'aria-label': label, 'aria-invalid': empty || undefined, 'aria-busy': saving || undefined, disabled: saving, value: draft, autoFocus: true, onBlur: leave, onKeyDown };
   return (
     <>
-      <textarea {...common} className={styles.input} rows={1} onChange={(e) => setDraft(e.target.value)} />
+      {line ? (
+        <input {...common} className={styles.input} maxLength={16} autoComplete="off" spellCheck={false} onChange={(e) => setDraft(e.target.value)} />
+      ) : (
+        <textarea {...common} className={styles.input} rows={1} onChange={(e) => setDraft(e.target.value)} />
+      )}
       {empty && <span className={styles.err}>{t('persona.empty')}</span>}
     </>
   );

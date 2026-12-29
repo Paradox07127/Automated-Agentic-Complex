@@ -27,7 +27,7 @@ const OVERRIDES: Record<string, Record<string, unknown>> = {
 };
 const persona = (id: string) => {
   const overrides = OVERRIDES[id] ?? {};
-  return { overrides, defaults: DEFAULTS, source: Object.keys(overrides).length ? 'user' : 'package', user_title: { text: '小林', fact_id: v31Id('a1') } };
+  return { overrides, defaults: { name: CHARACTERS.find((c) => c.id === id)?.name, ...DEFAULTS }, source: Object.keys(overrides).length ? 'user' : 'package', user_title: { text: '小林', fact_id: v31Id('a1') } };
 };
 
 const binding = (id: string, revision: number) => ({ character_id: id, revision, voice: VOICES[id] ?? null, motion: { driver: 'game', source: 'global' }, persona: persona(id) });

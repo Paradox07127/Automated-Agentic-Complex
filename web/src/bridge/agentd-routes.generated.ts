@@ -21,6 +21,7 @@ export interface CharacterBindingResponse {
   motion: { driver: string; source: 'global' | 'user' };
   persona: {
     overrides: {
+      name?: string;
       identity?: string;
       personality?: string;
       relationship?: string;
@@ -53,6 +54,7 @@ export interface CharacterBindingResponse {
     };
     source: 'package' | 'user';
     defaults: {
+      name?: string;
       identity?: string;
       personality?: string;
       relationship?: string;
@@ -3262,6 +3264,7 @@ export interface CharacterBindingRequestRequest {
   motion?: { driver: 'game' | 'generated' } | null;
   persona?: {
     overrides: {
+      name?: string;
       identity?: string;
       personality?: string;
       relationship?: string;

@@ -7,6 +7,7 @@ from contextlib import contextmanager
 
 from brain.parser import parse_command
 from brain.request_bounds import about_screen
+from character.binding import given_names
 from daemon.constants import MAX_MESSAGE
 from daemon.line import OBSERVED, Line
 from infra import plugins
@@ -38,7 +39,7 @@ class TurnsMixin:
         if self.closing:
             return 503, {"error": "shutting_down"}
         to_turn = said.reply_to and said.reply_to["kind"] == "turn"
-        command = None if said.plugin or said.resume_run_id or to_turn else parse_command(said.text, names=self.characters.names())
+        command = None if said.plugin or said.resume_run_id or to_turn else parse_command(said.text, names=(*self.characters.names(), *given_names(self).values()))
         if command is not None:
             if command["action"] == "deny" and not self.broker.pending():
                 command = None

@@ -4,7 +4,7 @@ from pathlib import Path
 import threading
 
 from brain.language import SUPPORTED
-from brain.persona import BASE_LANGUAGE, LOCALIZED
+from brain.persona import BASE_LANGUAGE, LOCALIZED, named
 from character.mood import Temper
 from fsutil import atomic_write_json
 from infra import plugins
@@ -27,6 +27,12 @@ def effective(server, cid=None):
     return {"motion": {"driver": "game" if motion is None else motion.settings.backend}, "persona": {"overrides": {}}}
 
 
+def given_names(server):
+    """{character: the name the user gave her}."""
+    bindings = getattr(server, "bindings", None)
+    return {} if bindings is None else bindings.names()
+
+
 def motion_service_available(server):
     motion = getattr(server, "motion", None)
     return plugins.on("motion_generation") and motion is not None and motion.service_url is not None
@@ -36,6 +42,8 @@ def bound(card, binding, *, service_available=True):
     if binding is None:
         return card, False
     overrides = binding["persona"]["overrides"]
+    if "name" in overrides:
+        card = named(card, overrides["name"])
     own, changed = card.get("temper", {}), overrides.get("temper", {})
     card = {**card, **overrides, "temper": {**own, **changed, **{part: {**own.get(part, {}), **changed.get(part, {})}
                                                                  for part in ("reactions", "likes")}}}
@@ -163,6 +171,11 @@ class Bindings:
                               else {**motion, "source": "user"},
                     "persona": {"overrides": {}, "source": "package"} if persona is None
                                else {"overrides": deepcopy(persona["overrides"]), "source": "user"}}
+
+    def names(self):
+        with self._lock:
+            return {cid: name for cid, record in self._characters.items()
+                    if (name := (record.get("persona") or {"overrides": {}})["overrides"].get("name"))}
 
     def voice(self, cid):
         voice = self.effective(cid)["voice"]

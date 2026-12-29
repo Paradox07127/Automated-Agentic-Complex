@@ -17,6 +17,7 @@
   .plate {
     bottom: var(--ef-sp-16);
     left: var(--ef-sp-16);
+    max-width: calc(100cqw - var(--panel-w) - var(--rail) - var(--ef-sp-24));
   }
 }
 

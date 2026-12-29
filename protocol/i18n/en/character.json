@@ -726,6 +726,7 @@
   "persona": {
     "title": "Persona",
     "fields": {
+      "name": "Name",
       "user_title": "Addresses you as",
       "identity": "Identity",
       "personality": "Traits",

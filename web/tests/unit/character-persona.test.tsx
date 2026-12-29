@@ -3,12 +3,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
+import { useRoster } from '../../src/data/roster';
 import type { MockRoute } from '../../src/mock/types';
 import { PersonaPane } from '../../src/pages/character/PersonaPane';
 import type { Toast } from '../../src/shell/feedback';
 import { toast as pushToast, ToastHost } from '../../src/shell/toast';
 
 const DEFAULTS = {
+  name: '祀',
   identity: '示例工业公司的外勤人员。',
   personality: '温和、认真。',
   relationship: '把你当作可靠的同事。',
@@ -40,11 +42,15 @@ function binding(overrides: Record<string, unknown>, defaults: object = DEFAULTS
   ];
 }
 
+let client: ReturnType<typeof createQueryClient>;
+const Roster = () => (useRoster(), null);
+
 async function show(routes: MockRoute[], toast: Toast = () => {}) {
   window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes });
   vi.spyOn(window.agenticComplex.agentd, 'request');
+  client = createQueryClient();
   render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={client}>
       <PersonaPane character="si" toast={toast} />
     </QueryClientProvider>,
   );
@@ -124,6 +130,26 @@ describe('角色 › 设定', () => {
     await waitFor(() => expect(row('personality').querySelector('[data-value]')?.textContent).toBe('温和、认真。'));
     await restore('identity');
     await waitFor(() => expect(puts().at(-1)).toEqual({ persona: null }));
+  });
+
+  it('saves her new name on Enter and reads the character list again, as a change of another field does not', async () => {
+    await open();
+    const list = vi.spyOn(window.agenticComplex!.character, 'list');
+    render(<QueryClientProvider client={client}><Roster /></QueryClientProvider>);
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+    await edit(await opened('性格'), '急躁。');
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    const box = await opened('名字');
+    box.focus();
+    await act(async () => {
+      fireEvent.change(box, { target: { value: ' 小祀 ' } });
+      fireEvent.keyDown(box, { key: 'Enter' });
+    });
+    await waitFor(() => expect(puts().at(-1)).toEqual({ persona: { overrides: { personality: '急躁。', name: '小祀' } } }));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    await restore('name');
+    await waitFor(() => expect(row('name').querySelector('[data-value]')?.textContent).toBe('祀'));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(3));
   });
 
   it('lists 口头禅 under the fields and saves the whole list after a phrase changes, is added or is removed', async () => {

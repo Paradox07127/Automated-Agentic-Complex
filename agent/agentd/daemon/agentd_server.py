@@ -9,6 +9,7 @@ from sessions.approvals import ApprovalBroker
 from brain import characters
 from daemon.announce import AnnounceMixin
 from daemon.character_switch import CharacterSwitchMixin
+from character.binding import given_names
 from daemon.constants import SPEECH_TRACES
 from daemon.context import ContextMixin
 from daemon.diagnostics import DiagnosticsMixin
@@ -116,7 +117,7 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
                             serves=self._live_serves,
                             appearance=lambda: saved_value(self.privacy_config, "live_appearance"),
                             controller=lambda: self.character_agent, wake_voice=lambda: self.voice.wake(),
-                            character=lambda: self.characters.load_card(self.character).get("name", "") if self.character else "",
+                            character=lambda: (given_names(self).get(self.character) or self.characters.load_card(self.character)["name"]) if self.character else "",
                             language=lambda: self.word_language(), reply_language=lambda: self.reply_language_fixed(),
                             voice=lambda: self.speech if self.speech is not None and self.voice.voiced()
                             and not self._text_only("text") else None)

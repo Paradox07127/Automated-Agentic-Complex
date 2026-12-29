@@ -10,7 +10,7 @@ from motion.chooser import Pack
 from motion.edits import motion_graph
 from motion.editor import shown
 
-EDITABLE = ("identity", "personality", "relationship", "tone_rules", "catchphrases")
+EDITABLE = ("name", "identity", "personality", "relationship", "tone_rules", "catchphrases")
 MOD_SCHEMA = "endfield-mod-settings/v1"
 MOD_FIELDS = ("id", "name", "category", "values", "default", "icon")
 

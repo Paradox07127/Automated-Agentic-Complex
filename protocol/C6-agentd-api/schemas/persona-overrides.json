@@ -1,6 +1,9 @@
 {
   "type": "object",
   "properties": {
+    "name": {
+      "type": "string"
+    },
     "identity": {
       "type": "string"
     },

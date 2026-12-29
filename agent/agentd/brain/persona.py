@@ -37,6 +37,22 @@ LOCALIZED = ("name", "user_title", "examples", "catchphrases", "tone_rules", "fa
 CALLED_RULE = ("The user wants to be called \"{title}\": address and refer to them only as \"{title}\", also where your "
                "character text calls them otherwise. A title that names a role in your own story stays as it is.")
 
+NAMED_RULE = ("The user gave you the name \"{name}\": it is your name now, so answer to it and call yourself only \"{name}\". "
+              "Where your character text, your lore or the user says {before}, that is you too.")
+
+
+def names_of(card):
+    """Her names in the package's languages."""
+    return list(dict.fromkeys([card["name"], *(entry["name"] for entry in card.get("i18n", {}).values() if "name" in entry)]))
+
+
+def named(card, name):
+    """card with the name the user gave her in every reply language; before localized."""
+    rule = "\n" + NAMED_RULE.format(name=name, before=" or ".join(f'"{n}"' for n in names_of(card)))
+    given = lambda entry: {**entry, "name": name, **({"post_history_instructions": entry["post_history_instructions"] + rule}  # noqa: E731
+                                                     if "post_history_instructions" in entry else {})}
+    return {**given(card), "i18n": {code: given(entry) for code, entry in card.get("i18n", {}).items()}}
+
 
 def localized(card, language):
     """card with its i18n entry for language applied; None (harness) keeps the card."""

@@ -707,6 +707,7 @@
   "persona": {
     "title": "设定",
     "fields": {
+      "name": "名字",
       "user_title": "对你的称呼",
       "identity": "身份",
       "personality": "性格",

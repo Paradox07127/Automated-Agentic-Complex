@@ -36,6 +36,7 @@ In [Persona](app:character/persona), click an item to change it:
 
 | Item | What it affects |
 | --- | --- |
+| Name | What she is called, shown everywhere in the app. Up to 16 characters; press Enter to save |
 | Identity | Who she thinks she is |
 | Traits | Her temper |
 | Relationship | Who you are to her |
@@ -48,12 +49,14 @@ In [Persona](app:character/persona), click an item to change it:
 
 Changed items are marked "Changed". To undo one, click its "···" and choose "Restore Operator Pack text".
 
+**Name**: call her by the new name and she answers to it. Her identity, traits and background story still say the original name, and she knows that is her too; the code name in the Dossier stays. An exported pack keeps the original name.
+
 **Catchphrases**: click "Add a catchphrase". Write the line in the first box, and when to say it in the second. To change or delete one, click that line's "···". She says them only on the occasions you wrote, and most replies won't use them. Catchphrases can only be restored as a whole: "Restore Operator Pack text" removes all the ones you added and changed.
 
 > [!NOTE]
 > The persona is sent, along with your messages, to the model you chose in [AI Chat](../talk/ai-chat.en.md). Don't write passwords or the like in it.
 
-"Addresses you as" at the top only shows what she calls you now. Click it to go to [Memory](app:memory) and change it there; when no name is kept yet, click "Add" and write one.
+"Addresses you as" only shows what she calls you now. Click it to go to [Memory](app:memory) and change it there; when no name is kept yet, click "Add" and write one.
 
 ### Adjust her feelings
 

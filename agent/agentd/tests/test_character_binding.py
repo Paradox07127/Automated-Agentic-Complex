@@ -151,6 +151,27 @@ class BindingRoutesTest(BindingCase):
                          (200, {}, "package", "user"))
         self.assertEqual(bound_prompt(self.server), persona.render_persona(self.server.characters.load_card("aster"), "game"))
 
+    def test_a_name_the_user_gave_her_is_hers_in_every_language_until_taken_back(self):
+        listed = lambda: {row["id"]: (row["name"], row["en"]) for row in fetch(self.server, "GET", "/characters")[1]["characters"]}  # noqa: E731
+        card = {**self.server.characters.load_card("aster"), "i18n": {"en": {"name": "Sample A", "post_history_instructions": "Short lines."}}}
+        packaged = listed()
+        with mock.patch.object(self.server.characters, "load_card", lambda cid: json.loads(json.dumps(card))):
+            status, reply = fetch(self.server, "PUT", self.PATH, {"persona": {"overrides": {"name": "小甲"}}})
+            self.assertEqual((status, reply["persona"]["overrides"], reply["persona"]["defaults"]["name"]), (200, {"name": "小甲"}, "示例甲"))
+            for language in ("zh-Hans", "en"):
+                with self.subTest(language=language):
+                    hers = persona.localized(bound(self.server.characters.load_card("aster"), effective(self.server))[0], language)
+                    self.assertIn("You are 小甲,", persona.render_persona(hers))
+                    self.assertRegex(hers["post_history_instructions"], "小甲.*示例甲.*Sample A")
+            self.assertEqual(self.server.live._character(), "小甲")
+        self.assertEqual(listed(), {**packaged, "aster": ("小甲", "")})
+        with mock.patch.object(self.server.history, "window", return_value=[]) as window:
+            self.server.window()
+        self.assertEqual({cid: window.call_args.args[2][cid] for cid in ("aster", "birch")}, {"aster": "小甲", "birch": packaged["birch"][0]})
+        self.assertEqual(fetch(self.server, "POST", "/say", {"text": "小甲，静音"})[1].get("command"), "mute")
+        fetch(self.server, "PUT", self.PATH, {"persona": None})
+        self.assertEqual(listed(), packaged)
+
     PATH = "/characters/aster/binding"
 
     def temper(self, card):

@@ -2,6 +2,7 @@ import logging
 import sqlite3
 import time
 
+from character.binding import given_names
 from daemon.constants import SPEECH_TRACES
 from voice.speech import PLAYER_GONE, TTS_GONE
 from sessions.registry import remember
@@ -90,7 +91,7 @@ class SpeechControlMixin:
         """[(turn_id, [user, assistant])] of the last turns she remembers, oldest first."""
         if self.mouth is None:
             return []
-        names = {cid: card["name"] for cid, card in self.characters.named_cards().items()}
+        names = {**{cid: card["name"] for cid, card in self.characters.named_cards().items()}, **given_names(self)}
         return self.history.window(self.character, self.mouth.max_turns, names)
 
     def _dropped(self, voiced):

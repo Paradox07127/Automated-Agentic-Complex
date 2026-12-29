@@ -9,6 +9,7 @@ from pathlib import Path
 import threading
 
 from brain.language import SUPPORTED
+from brain.persona import names_of
 from infra.platform import long_path
 
 DEV_CATALOG = os.environ.get("AGENTD_DEV_CATALOG") or None
@@ -229,8 +230,7 @@ class Repository:
         return {cid: check.card for cid, check in sorted(self._checks.items()) if check.package and cid not in self._worn}
 
     def names(self):
-        return list(dict.fromkeys(name for card in self.named_cards().values() for name in
-                                  [card["name"], *(entry["name"] for entry in card.get("i18n", {}).values() if "name" in entry)]))
+        return list(dict.fromkeys(name for card in self.named_cards().values() for name in names_of(card)))
 
     def revision(self, cid):
         return self._loaded(cid).revision

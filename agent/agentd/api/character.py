@@ -4,6 +4,7 @@ import logging
 import os
 
 import c1
+from character.binding import given_names
 from character.looks import APPEARANCE_FIELDS
 from character.pack_rows import listed
 from character_library import DAMAGE, PackageError, package_failure, read_json
@@ -108,9 +109,10 @@ def _preview(package):
 class CharacterMixin:
     def _characters_get(self):
         characters = self.server.characters
-        rows = characters.entries()
-        self.json(200, {"character": self.server.character,
-                        "characters": [_listed(characters.library(), *entry) for entry in rows]})
+        given = given_names(self.server)
+        rows = [_listed(characters.library(), *entry) for entry in characters.entries()]
+        self.json(200, {"character": self.server.character, "characters": [
+            {**row, "name": given[row["id"]], **({"en": ""} if "en" in row else {})} if row["id"] in given else row for row in rows]})
 
     def _character_preview_get(self, cid):
         if not self.server.characters.registered(cid): return self.json(404, {"error": "unknown_character"})
