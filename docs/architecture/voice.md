@@ -61,7 +61,7 @@ Breeze 按一段参考音（24 kHz 单声道 WAV 加它说的原话）克隆声�
 
 ### 情绪、参数和种子
 
-每个请求（一个分句，或一组分句，见下文“分句和行内声音”）一次 `POST /v1/audio/speech`，表单带 `text`、`instruction`、`cfg_scale`、`seed`、`voice_id`，可选 `temperature`、`top_k`。
+每个请求（一个分句，或一组分句，见下文“分句和行内声音”）一次 `POST /v1/audio/speech`，表单带 `text`、`instruction`、`cfg_scale`、`seed`、`voice_id`，可选 `temperature`、`top_k`。`text` 末尾总带一个换行：没有它时，模型常在最后一个音还没收住时就停。
 
 - 分句没有情绪或是 `calm` 时是纯克隆：`instruction` 为空，`cfg_scale` 为 1。其他情绪取指令：文本语言以 `zh` 开头的用中文表，否则用英文表，都在 `breeze_instructions.json`。`cfg_scale` 是角色的情绪强度，没设置时 1.5，范围 1 到 3、步长 0.1；带行内声音、其余字数不超过 12（不含标点和空格）的短分句最多用 1。
 - `seed` 用角色设的，没设则每个请求随机取一个，免得 `breeze-server` 默认的固定种子让每句都说得一样。

@@ -35,7 +35,8 @@ def speech_fields(tuning, request):
     cfg = breeze_clause_cfg(tuning, request.text, request.emotion)
     # breeze-server's own seed is a fixed 42, which would say each line alike.
     seed = secrets.randbelow(2**31) if tuning["seed"] is None else tuning["seed"]
-    fields = {"text": request.text, "instruction": instruction, "cfg_scale": str(cfg), "seed": str(seed)}
+    # Without the line break the model often stops while the last sound is still going.
+    fields = {"text": request.text + "\n", "instruction": instruction, "cfg_scale": str(cfg), "seed": str(seed)}
     fields.update({name: str(tuning[name]) for name in ("temperature", "top_k") if tuning[name] is not None})
     return fields
 

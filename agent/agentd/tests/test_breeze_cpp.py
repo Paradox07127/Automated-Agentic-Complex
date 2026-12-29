@@ -281,6 +281,11 @@ class BreezeEngineTest(unittest.TestCase):
         self.assertEqual(stream._conn.sock.gettimeout(), STREAM_S, "her next line waits as long as any other")
         stream.close()
 
+    def test_the_text_ends_in_a_line_break_that_lets_the_last_sound_finish(self):
+        server = BreezeServer(self, TOKEN)
+        self.speak(self.engine(server, self.resolver))
+        self.assertEqual(server.speeches[0]["text"].replace("\r\n", "\n"), "你好。\n")
+
     def test_a_new_choice_or_clip_is_spoken_from_the_next_clause_on(self):
         library = Library(self.dir / "library")
         library.install(support.pack(FIXTURE, self.dir / "voiced.acchar"))
