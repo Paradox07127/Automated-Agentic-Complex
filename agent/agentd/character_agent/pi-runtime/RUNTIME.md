@@ -60,9 +60,10 @@ failures are retried at most three times. Product history and checkpoints rebuil
 conversation after invalidation; raw Pi transcripts are not migrated. A context
 that still overflows after compaction is reported as a failure, not silently truncated.
 
-The budget limit is enforced; there is no turn limit. Background tasks also have a deadline, while
-conversation turns end at their result or a cancel. Provider catalog cost is an estimate
-checked after each response. A model without catalog prices returns `cost_usd: null`;
+The budget limit is enforced; there is no turn limit. Conversation turns and background tasks
+have no deadline: they end at their result or a cancel. Only a run whose caller passes a
+`timeout`, such as a purpose with `seconds` in `models/usage.py`, also ends at that time.
+Provider catalog cost is an estimate checked after each response. A model without catalog prices returns `cost_usd: null`;
 the USD limit counts its tokens at the estimated rates of `models/usage.py`, where a token
 read from the cache costs a tenth of an input token, and a model on a loopback address
 counts as free. A connection that is a plan (`PiConfig.plan`) costs 0 whatever the catalog
