@@ -264,6 +264,7 @@ def main():
     p.add_argument('--device', choices=('cuda', 'mps', 'cpu'), default='cuda')
     p.add_argument('--default-steps', type=int)
     p.add_argument('--text-model', type=Path, help="the text encoder's directory; HY-Motion has its own")
+    p.add_argument('--warm', action='store_true', help="the text encoder loads beside the motion model, not at the first prompt; not HY-Motion's")
     p.add_argument('--text-idle-s', type=float, default=IDLE_S, help='the encoder is released after so long unused; 0: never')
     kimodo = p.add_argument_group('kimodo')
     kimodo.add_argument('--lora', help='lora.pt from lora/train.py')
@@ -274,7 +275,7 @@ def main():
         sys.exit(f'empty token file: {args.token_file}')
     if args.parent_pid is not None:
         threading.Thread(target=exit_with, args=(args.parent_pid,), daemon=True).start()
-    # It loads on the first prompt, long after the service reports healthy.
+    # Without --warm it loads long after the service reports healthy.
     hymotion = args.backend.startswith('hymotion')
     folder, needed = (args.hymotion, HYMOTION_FILES) if hymotion else (args.text_model, TEXT_FILES)
     if folder is None:
@@ -283,6 +284,8 @@ def main():
     if missing:
         sys.exit(f'model files missing: {", ".join(missing)}; run the motion setup (setup_mac.py or setup_windows.py) again')
     text = LazyTextEncoder(folder, args.device, args.text_idle_s)
+    if args.warm and not hymotion:
+        threading.Thread(target=text.warm, name='text-warm', daemon=True).start()
     if hymotion:
         from backend_hymotion import HyMotionBackend
         backend = HyMotionBackend(args.backend, folder, args.device, text)

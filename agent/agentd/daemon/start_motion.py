@@ -68,8 +68,11 @@ class HandedOff:
             self._card_gib = 0 if card is None else card.total_gib
         return 0 < self._card_gib <= HANDOFF_GIB[self.model()]
 
+    def warms(self):
+        return self.server.bindings.voice_provider != "breeze_cpp"
+
     def warm(self, *args, **kwargs):
-        return None if self.server.bindings.voice_provider == "breeze_cpp" else self.client.warm(*args, **kwargs)
+        return self.client.warm(*args, **kwargs) if self.warms() else None
 
     def __getattr__(self, name):
         return getattr(self.client, name)
@@ -94,7 +97,8 @@ def start(server, args, motion_settings, mocap_settings):
     state_dir = server.state_dir
     motion_settings.follow(vars(args))
     installed = InstalledMotion(state_dir / paths.MOTION_RUN, lambda: server.component_store.payload(MOTION, OLDEST_MOTION),
-                                model=lambda: motion_settings.model, weights=lambda id: server.component_store.payload(id)) \
+                                model=lambda: motion_settings.model, weights=lambda id: server.component_store.payload(id),
+                                warms=lambda: server.motion.client.warms()) \
         if args.motion_app else None
     server.motion = Performer(motion_settings, server.registry.publish_event,
                               lambda: server.characters.body(server.character), paths.rig_cache(state_dir),

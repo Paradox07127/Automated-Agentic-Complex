@@ -178,6 +178,7 @@ If the answer has `"ok": true`, it's ready. Then paste the line in the token fil
 
 | Option | What it does | Default |
 | --- | --- | --- |
+| `--warm` | Load the text model together with the motion model at the start, so the first motion comes sooner; not for HY-Motion | Loaded when first needed |
 | `--text-idle-s <seconds>` | How long without a new description before the text model is released from memory; 0 keeps it loaded | 900 |
 
 After the text model is released, the next new description has to load it again and takes a little longer.

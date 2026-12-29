@@ -17,12 +17,13 @@ WEIGHTS = {"hymotion": "motion.hymotion", "hymotion-lite": "motion.hymotion-lite
 
 class Server(InstalledService):
     NAME, PLUGIN = "motion", "motion_generation"
-    READY_S = 120.0  # it listens once the motion model is loaded; the text encoder loads at the first prompt
+    READY_S = 120.0  # it listens once the motion model is loaded
 
-    def __init__(self, root, payload, script=None, model=lambda: "ardy", weights=lambda id: None):
-        """model(): the motion model it runs; weights(id): the payload directory of an installed component of WEIGHTS."""
+    def __init__(self, root, payload, script=None, model=lambda: "ardy", weights=lambda id: None, warms=lambda: True):
+        """model(): the motion model it runs; weights(id): the payload directory of an installed component of WEIGHTS;
+        warms(): whether its text encoder may load before there is a prompt."""
         super().__init__(root, lambda: payload() if self.model() not in WEIGHTS or self._weights() else None, script)
-        self.model, self.weights = model, weights
+        self.model, self.weights, self.warms = model, weights, warms
 
     def _weights(self):
         return self.weights(WEIGHTS[self.model()])
@@ -41,8 +42,10 @@ class Server(InstalledService):
         env.update(CHECKPOINTS_DIR=plain_path(models), HF_HUB_OFFLINE="1", PYTORCH_ENABLE_MPS_FALLBACK="1")
         model = self.model()
         files = ["--hymotion", plain_path(self._weights())] if model in WEIGHTS else ["--text-model", plain_path(models / "Multilingual-kimodo")]
-        return ["--backend", model, "--device", "cuda" if COMPONENT_PLATFORM == "windows-x64" else "mps",
-                "--token-file", plain_path(token_file), *files], token
+        cuda = COMPONENT_PLATFORM == "windows-x64"
+        # On a Mac the encoder loads almost at once, and beside the motion model it leaves far more memory in use.
+        warm = ["--warm"] if cuda and self.warms() else []
+        return ["--backend", model, "--device", "cuda" if cuda else "mps", "--token-file", plain_path(token_file), *files, *warm], token
 
 
 class InstalledProvider(HttpMotionProvider):

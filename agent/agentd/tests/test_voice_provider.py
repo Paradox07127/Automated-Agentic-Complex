@@ -109,8 +109,10 @@ class HandedOffTest(unittest.TestCase):
         loaded = []
         server = SimpleNamespace(bindings=SimpleNamespace(voice_provider="breeze_cpp"))
         handed = HandedOff(SimpleNamespace(warm=loaded.append), server, list)
+        self.assertFalse(handed.warms())
         handed.warm("while Breeze speaks")
         server.bindings.voice_provider = "openai_speech"
+        self.assertTrue(handed.warms())
         handed.warm("after another engine took over")
         self.assertEqual(loaded, ["after another engine took over"])
 

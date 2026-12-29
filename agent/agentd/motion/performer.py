@@ -106,7 +106,8 @@ class Performer:
         self.client = client or HttpMotionProvider()
         self.tried = TriedStore(Path(cache_dir).parent / TRIED_DIR, clock, tabled)
         self._retarget = retarget
-        self._retargets = {}
+        self._retargets = {}  # {build key: LiveRetarget} of the last package one was built for
+        self._models = {}  # {build key: the model the service's health names or None} once its retarget has the service's skeleton
         self._playable = (None, [])
         self._pending = None
         self._busy = False
@@ -119,7 +120,7 @@ class Performer:
         self._requests = {}
         self._requesting = False
         self._lock = threading.Lock()
-        self._fit_lock = threading.Lock()  # the worker and prewarm both build LiveRetargets
+        self._fit_lock = threading.Lock()  # over _retargets and _models
         self._sending = 0
         self._background = False
         self._service = threading.Condition(self._lock)
@@ -142,7 +143,7 @@ class Performer:
         """The installed service, another motion model chosen, starts again with it at the next request."""
         self.installed.let_go()
         with self._fit_lock:
-            self._retargets = {}
+            self._retargets, self._models = {}, {}
             self.client.forget(self._service_url)
 
     def show(self, visible):
@@ -662,34 +663,48 @@ class Performer:
             with self.installed.ready(seconds):
                 self._still_asked(ended)
 
+    def _fit(self, package):
+        """package's LiveRetarget, which takes seconds to build the first time she moves; called under _fit_lock."""
+        if package.build_key not in self._retargets:
+            self._retargets, self._models = {package.build_key: self._retarget(package, self.cache_dir)}, {}
+        return self._retargets[package.build_key]
+
     def _retarget_for(self, package, token, ended):
         """(package's LiveRetarget fed the service's skeleton, the model its health names or None)."""
         with self._fit_lock:
             url = self._url(ended)
-            if package.build_key not in self._retargets:
+            if package.build_key not in self._models:
                 model = self.client.health(url, token).get("model")
                 self._still_asked(ended)
-                retarget = self._retarget(package, self.cache_dir)
+                retarget = self._fit(package)
                 retarget.skeleton(self.client.skeleton(self._url(ended), token))
                 self._still_asked(ended)
-                self._retargets = {package.build_key: (retarget, model)}
-            return self._retargets[package.build_key]
+                self._models = {package.build_key: model}
+            return self._retargets[package.build_key], self._models[package.build_key]
 
     def prewarm(self, driver):
         ended = self._ended
         if driver != "generated" or not self._active(ended) or self.service_url is None:
             return
 
-        def run():
+        def fit():
+            with self._fit_lock:
+                self._fit(self.package())
+
+        def warm():
+            self._start_service(ended)
+            token = self.settings.token()
+            self.client.warm(self._url(ended), token, WARM_TIMEOUT)
+            self._retarget_for(self.package(), token, ended)
+
+        def run(step):
             try:
-                self._start_service(ended)
-                token = self.settings.token()
-                self._retarget_for(self.package(), token, ended)
-                self.client.warm(self._url(ended), token, WARM_TIMEOUT)
+                step()
             except Exception as error:
                 if self._active(ended):
                     LOG.warning("motion prewarm failed: %s", _reason(error, repr(error)))
-        threading.Thread(target=run, name="motion-prewarm", daemon=True).start()
+        for step in (fit, warm):
+            threading.Thread(target=run, args=(step,), name="motion-prewarm", daemon=True).start()
 
     def test_service(self, token=None):
         """POST /motion/test, on the caller's thread, within TRY_BUDGET once an installed service runs: the service's

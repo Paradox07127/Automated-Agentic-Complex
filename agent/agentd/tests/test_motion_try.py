@@ -42,7 +42,7 @@ class TryRouteTest(base.MotionCase):
         self.assertEqual(performer.library_prompts(), [])
         with patch("motion.performer.random.random", return_value=0.0):
             self.assertFalse(performer.play_favourite(performer.offer))
-        performer._retarget, performer._retargets = base.FakeRetarget, {}
+        performer._retarget, performer._retargets, performer._models = base.FakeRetarget, {}, {}
         self.client.calls.clear()
         performer.start([("waves", 3.0)], 4, "trace-1")
         self.assertTrue(base.wait_for(lambda: self.behaviors()))

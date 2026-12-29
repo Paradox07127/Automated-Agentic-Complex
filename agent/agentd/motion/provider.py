@@ -76,6 +76,10 @@ class HttpMotionProvider:
             raise ServiceError("invalid_motion_format") from error
         return raw
 
+    def warms(self):
+        """Whether the text encoder may load before there is a prompt."""
+        return True
+
     def warm(self, url, token, timeout):
         """timeout: s."""
         self._call(url, "/v1/warm", token, timeout, b"")

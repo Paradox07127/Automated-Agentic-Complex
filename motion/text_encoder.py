@@ -1,10 +1,11 @@
-"""The text encoder as the service holds it: loaded on the first prompt it has not read lately and closed again when idle."""
+"""The text encoder as the service holds it: loaded by warm() or the first prompt it has not read lately, closed again when idle."""
 import re
 import threading
 
 import acts
 
 IDLE_S = 900.0
+FIRST = 'A person stands.'
 KEPT = 256  # prompts
 KANA_OR_HAN = re.compile('[\u3040-\u30ff\u3400-\u9fff]')
 
@@ -40,8 +41,12 @@ class LazyTextEncoder:
         return any(self._read([prompt.strip()])[0][1]) if KANA_OR_HAN.search(prompt) else acts.goes(prompt)
 
     def warm(self):
+        """Loads a closed encoder and has it read FIRST: what it reads first takes several times as long on CUDA."""
         with self._lock:
-            self._used()
+            closed = self._encoder is None
+            encoder = self._used()
+            if closed:
+                encoder.embed_all([FIRST])
 
     def _read(self, prompts):
         said = {prompt: self._kept.pop(prompt) for prompt in dict.fromkeys(prompts) if prompt in self._kept}

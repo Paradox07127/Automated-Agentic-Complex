@@ -74,11 +74,7 @@ class HyMotionBackend:
         self.model_name, self.device, self.text = NAMES[name], device, text
         self.dtype = torch.float32 if device == 'cpu' else torch.bfloat16
 
-        def load():
-            encoder = PromptEncoder(directory, device, self.dtype)
-            encoder.embed_all(['A person stands.'])  # the first prompt takes twice as long as those after it
-            return encoder
-        text.load = load
+        text.load = lambda: PromptEncoder(directory, device, self.dtype)
         self.model = MotionTransformer(Path(directory) / 'motion.ckpt', device, self.dtype)
         self.joints = np.fromfile(Path(directory) / 'joints.bin', '<f4').reshape(-1, 3)[:len(PARENTS)].astype(float)
         self.sk = sk = SOMASkeleton30()

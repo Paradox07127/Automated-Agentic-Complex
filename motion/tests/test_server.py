@@ -7,6 +7,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
 import urllib.error
 import urllib.request
@@ -220,6 +221,34 @@ class SegmentFramesTest(unittest.TestCase):
         parts = [{'prompt': 'A person walks.', 'seconds': 2.1}, {'prompt': 'A person bows.', 'seconds': 2.2}]
         got = server.parse_generate({'segments': parts, 'constraints': {'root': [{'t': 4.3, 'x': 1, 'z': 0}]}}, FakeBackend(), 8)
         self.assertEqual(got['root'][0]['frame'], 128)
+
+
+class WarmTest(unittest.TestCase):
+    def test_an_encoder_loaded_ahead_has_read_a_prompt_and_reads_none_again_while_it_stays(self):
+        read = []
+        encoder = types.SimpleNamespace(embed_all=lambda texts: read.append(texts) or [(text, None) for text in texts])
+        text = LazyTextEncoder('', 'cpu', idle_s=0, load=lambda: encoder)
+        text.warm()
+        self.assertEqual(len(read), 1)
+        text.warm()
+        self.assertEqual((text.encode('A person bows.'), len(read)), ('A person bows.', 2))
+
+    def test_told_to_warm_it_loads_the_encoder_while_the_motion_model_still_loads(self):
+        loading, listening = threading.Event(), []
+
+        class Backend(FakeBackend):
+            def __init__(self, device, text):
+                super().__init__()
+                listening.append(loading.wait(5))
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.dict(sys.modules, backend_ardy=types.SimpleNamespace(ArdyBackend=Backend)), \
+                mock.patch.object(server.LazyTextEncoder, 'warm', lambda text: loading.set()), \
+                mock.patch.object(server.Server, 'serve_forever', server.Server.server_close), mock.patch('builtins.print'):
+            for name in ('token', *server.TEXT_FILES):
+                (Path(tmp) / name).write_text(TOKEN, encoding='utf-8')
+            with mock.patch.object(sys, 'argv', ['server.py', '--token-file', f'{tmp}/token', '--port', '0', '--text-model', tmp, '--warm']):
+                server.main()
+        self.assertEqual(listening, [True])
 
 
 class ActsTest(unittest.TestCase):

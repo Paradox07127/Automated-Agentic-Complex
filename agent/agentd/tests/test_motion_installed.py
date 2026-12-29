@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import threading
 from types import SimpleNamespace
 from unittest import mock
 
@@ -109,6 +110,29 @@ class InstalledMotionTest(base.MotionCase):
         support.until(self, ready)
         self.server.set_avatar(False, "user")
         support.until(self, lambda: not running())
+
+    def test_its_text_encoder_loads_as_it_starts_unless_it_is_to_leave_the_card_free(self):
+        self.installed.root.mkdir()
+        for platform, warms, told in (("windows-x64", True, True), ("windows-x64", False, False), ("macos-arm64", True, False)):
+            self.installed.warms = lambda: warms
+            with mock.patch("motion.installed.COMPONENT_PLATFORM", platform):
+                self.assertEqual("--warm" in self.installed._options(self.state, {})[0], told)
+
+    def test_her_body_is_read_while_the_service_still_starts(self):
+        self.install()
+        read, before = threading.Event(), []
+
+        def retarget(package, cache_dir):
+            read.set()
+            return base.FakeRetarget(package, cache_dir)
+        motion = self.server.motion = Performer(self.settings, lambda *args: None, lambda: base.fixture_package(self.state / "pkg"),
+                                                self.state / "cache", offer=lambda spec: (True, None), client=self.provider,
+                                                retarget=retarget, installed=self.installed, service_url=COMPONENT)
+        motion.show(True)
+        with mock.patch.object(motion, "_start_service", lambda ended: before.append(read.wait(5))):
+            motion.prewarm("generated")
+            support.until(self, lambda: before)
+        self.assertEqual(before, [True])
 
     def test_an_update_ends_the_service_that_runs_from_the_old_files_and_the_next_request_runs_the_new_ones(self):
         self.install()
