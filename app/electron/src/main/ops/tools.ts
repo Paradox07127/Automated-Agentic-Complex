@@ -113,7 +113,7 @@ export function runAgentdTool(python: string, pythonFlags: string[], agentdDir: 
     child.on('close', (code) => {
       cleanup();
       read(partial.replace(/\r$/, ''));
-      resolve({ last, status: code ?? -1, stderr: code === 0 ? '' : stderr });
+      resolve({ last, status: code ?? -1, stderr });
     });
   });
 }

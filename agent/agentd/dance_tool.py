@@ -27,6 +27,7 @@ import sys
 import tempfile
 import time
 import zipfile
+import zlib
 
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
@@ -259,13 +260,15 @@ def bake_name(package): return "%s@%d.%d" % (package.id, package.path.stat().st_
 
 
 def learn_ik_off(library):
-    """Gives each song of a library from before ik_off its own; one whose file is lost has False."""
+    """Gives each song of a library from before ik_off its own; one whose file is lost or damaged has False, one whose file cannot be read now none yet."""
     with locked(library), tempfile.TemporaryDirectory(prefix="agentic-complex-dances-") as scratch:
         doc = load(library)
         for entry in doc["entries"]:
             if "ik_off" in entry: continue
             try: entry["ik_off"] = content_module("import_vmd").foot_ik_off(unpacked(library, entry, "source", Path(scratch)))
-            except Failure: entry["ik_off"] = False
+            except (Failure, ValueError, OSError, EOFError, zlib.error) as error:
+                print("mmd-library: the motion of %s cannot be read: %s" % (entry["id"], error), file=sys.stderr)
+                if not isinstance(error, OSError) or isinstance(error, gzip.BadGzipFile): entry["ik_off"] = False
         save(library, doc)
     return doc
 
@@ -287,7 +290,7 @@ def list_songs(args):
         project = entry["project"] or dict(title=None, role=None)
         track = lambda key: entry[key] and {k: v for k, v in entry[key].items() if k != "file"}
         entries.append(dict(id=entry["id"], title=entry["title"], duration_s=entry["duration_s"], bgm=track("bgm"), vocal=track("vocal"), stage=track("stage"), lyrics=entry["lyrics"],
-                            has_camera=entry["camera"] is not None, use_camera=entry["use_camera"], ik_off=entry["ik_off"],
+                            has_camera=entry["camera"] is not None, use_camera=entry["use_camera"], ik_off=entry.get("ik_off", False),
                             foot_ik="file" if entry["foot_lock"] else "off", has_face=entry["has_face"], project=project["title"], role=project["role"],
                             trim=entry["trim"], face_weight=entry["face_weight"], marks=entry["marks"],
                             created_at=entry["created_at"], failed=failed.get(entry["id"], {})))

@@ -460,6 +460,29 @@ class DanceToolTests(unittest.TestCase):
         self.assertEqual(told(), after)
         self.assertEqual([e["ik_off"] for e in json.loads(index.read_bytes())["entries"]], [True, False, False])
 
+    def test_a_song_of_an_older_library_whose_file_is_damaged_leaves_the_others_in_the_list(self):
+        self.installed()
+        songs = [r["id"] for r in self.add(*((self.vmd(name, seconds), None) for seconds, name in enumerate(("cut", "noise", "whole"), 1)))]
+        index = self.songs / "index.json"; doc = json.loads(index.read_bytes())
+        for entry in doc["entries"]: del entry["ik_off"]
+        index.write_text(json.dumps(doc), encoding="utf-8")
+        packed = [self.songs / "sources" / next(e for e in doc["entries"] if e["id"] == song)["source"]["file"] for song in songs]
+        packed[0].write_bytes(packed[0].read_bytes()[:-20]); packed[1].write_bytes(dance_tool.gzip.compress(b"no dance"))
+        result = self.run_tool("list")
+        self.assertEqual({e["id"]: e["ik_off"] for e in self.success(result)["entries"]}, dict(zip(songs, (False, False, True))))
+        self.assertEqual([song in result.stderr for song in songs], [True, True, False])
+
+    def test_a_song_of_an_older_library_whose_file_cannot_be_opened_now_is_read_at_the_next_list(self):
+        library = self.installed()
+        [song] = self.add((self.vmd("held", iks=[(0, 1, [(name, False) for name in ("左足ＩＫ", "右足ＩＫ")])]), None))
+        index = self.songs / "index.json"; doc = json.loads(index.read_bytes()); del doc["entries"][0]["ik_off"]
+        index.write_text(json.dumps(doc), encoding="utf-8")
+        told = lambda: [e["ik_off"] for e in dance_tool.list_songs(mock.Mock(library=library.root))["entries"]]
+        with mock.patch.object(dance_tool, "unpacked", side_effect=PermissionError(13, "in use")), contextlib.redirect_stderr(io.StringIO()) as said:
+            self.assertEqual(told(), [False])
+        self.assertIn(song["id"], said.getvalue())
+        self.assertEqual(told(), [True])
+
     def test_music_changed_while_a_song_is_being_made_is_in_the_song(self):
         library = self.installed()
         for name, before, after in (("none before", None, "new.wav"), ("other music before", "old.wav", "new.wav"), ("none after", "old.wav", None)):

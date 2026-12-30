@@ -71,6 +71,8 @@ export class Dances {
       const { reason, detail } = toolFailure(stderr);
       throw new BridgeFailure(reason, detail);
     }
+    const warning = stderr.trim();
+    if (warning !== '') this.options.log(`dance_tool ${args[0]} warning: ${warning}`);
     return resultLine(last, 'dance_tool');
   }
 

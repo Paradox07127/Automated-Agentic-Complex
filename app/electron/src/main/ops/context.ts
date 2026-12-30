@@ -35,7 +35,7 @@ import type { Reports } from '../reports.ts';
 import type { UiLanguage } from '../../../../../protocol/i18n/language.mts';
 import type { ServiceId, ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
-/** A tool's last stdout line that is not progress, its exit status (-1 when a signal ended it) and, when that is not 0, the end of its stderr. */
+/** A tool's last stdout line that is not progress, its exit status (-1 when a signal ended it) and the end of its stderr (of a reset only when that is not 0). */
 export interface ToolResult { last: string; status: number; stderr: string }
 /** Handlers by op name, each given and answering what the page's bridge type says. The arguments still come from a page: what names a
  *  file, a path or a setting is checked where it is used. */

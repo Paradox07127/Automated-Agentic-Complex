@@ -9,6 +9,7 @@ import { mmdEntries } from '../src/common/character.ts';
 import type { ImportProgress } from '../src/common/import-state.ts';
 import { PageSession } from '../src/common/page.ts';
 import { Dances } from '../src/main/dances.ts';
+import { runAgentdTool } from '../src/main/ops/tools.ts';
 import { settingsOps } from '../src/main/ops/settings.ts';
 import { PreviewController, type PreviewView } from '../src/main/preview/controller.ts';
 import type { PreviewSelection } from '../src/main/preview/session.ts';
@@ -91,6 +92,18 @@ over('the dance she plays is told with its lyrics while they are chosen to show,
   assert.deepEqual(await told({ lyrics: { ...lyrics, file: 'gone.json' } }), { title: '甲', musicS: -2, lyrics: null });
   assert.equal(logs.length, 1);
   assert.equal(changes(), 6);
+});
+
+test('a song the tool names as damaged is in the log, and the others are listed', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'dances-')), logs: string[] = [];
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'dance_tool.mjs'), `console.error('mmd-library: the motion of mmd_cut cannot be read');
+    console.log('{"ok":true,"entries":[{"id":"mmd_whole"}]}');`);
+  const dances = new Dances({ config: { path: join(dir, 'config.json') }, catalog: join(dir, 'current.json'),
+    limitBytes: () => 0, playing: () => [], onChange: () => {}, log: (line) => logs.push(line),
+    runTool: (script, args, progress, signal) => runAgentdTool(process.execPath, [], dir, script.replace('.py', '.mjs'), args, progress, signal) });
+  assert.deepEqual((await dances.list()).entries, [{ id: 'mmd_whole' }]);
+  assert.deepEqual(logs, ['dance_tool list warning: mmd-library: the motion of mmd_cut cannot be read']);
 });
 
 test('the page is told of each dance whether its own camera is used, how its feet are set and when it was imported', () => {
