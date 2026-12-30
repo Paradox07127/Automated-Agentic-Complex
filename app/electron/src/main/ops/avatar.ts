@@ -38,7 +38,7 @@ export const inTurn = () => {
 /** What the ops need of the host link. */
 export type AvatarHost = Pick<HostLink, 'hello' | 'hidden' | 'currentCharacter' | 'currentAppearance' | 'appearances'
   | 'dressed' | 'layers' | 'hiddenLayers' | 'lastStats' | 'lastPipeline' | 'stopSpeech' | 'actions' | 'playAction' | 'stopAction' | 'playListed'
-  | 'saveMotionEdits' | 'saveSwitches' | 'playChain' | 'on' | 'controlAction' | 'actionProgress' | 'livePlays' | 'linked'>;
+  | 'saveMotionEdits' | 'saveSwitches' | 'playChain' | 'on' | 'controlAction' | 'actionProgress' | 'livePlays' | 'playWaits' | 'linked'>;
 
 /** protocol.ts `ActionProgress`. */
 const progressJson = (p: ActionProgress | null) => (p === null ? null : { id: p.id, tS: p.t, durationS: p.duration, paused: p.paused, rate: p.rate, shiftS: p.shift });
@@ -90,7 +90,7 @@ class PlaylistHost {
     const player = this.player = new PlaylistPlayer({
       send: (id, speed, loop) => link.playListed(this.character!, id, speed, loop),
       stop: (playId) => link.stopAction(playId),
-      yields: (playId) => link.livePlays.some((p) => p.playId !== playId),
+      yields: (playId) => link.playWaits(playId),
       ahead: (id) => void ctx.dances!.ahead(link.dressed(this.character!), id),
       started: (id) => this.played(id),
       ended: () => this.tell(),

@@ -1005,6 +1005,11 @@ export class HostLink {
     return this.live === null ? sent : [this.live, ...sent];
   }
 
+  /** A play other than `playId` was sent and has not started. */
+  playWaits(playId: string): boolean {
+    return [...this.sent.keys()].some((id) => id !== playId);
+  }
+
   /** The newest play sent until her answer to it, else the one she plays, else one whose dance is being made. */
   private get shown(): Pick<SentPlay, 'playId' | 'id' | 'rate' | 'shift'> | null {
     const newest = this.newest;

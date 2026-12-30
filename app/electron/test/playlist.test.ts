@@ -27,7 +27,7 @@ function show(list: Saved) {
   const states: DancesState[] = [], stops: string[] = [], speeds: number[] = [], loops: boolean[] = [];
   let hear: (e: unknown) => void = () => {};
   const link = {
-    hello: {}, currentCharacter: 'si', dressed: (c: string) => c, livePlays: [] as { playId: string; id: string }[], stopAction: (id: string) => stops.push(id),
+    hello: {}, currentCharacter: 'si', dressed: (c: string) => c, livePlays: [] as { playId: string; id: string }[], waits: false, playWaits: () => link.waits, stopAction: (id: string) => stops.push(id),
     on: (cb: typeof hear) => { hear = cb; return () => {}; },
     playAction: async (_: string, id: string) => hear({ kind: 'message', message: { type: 'action_played', play_id: 'solo', id, phase: 'started' } }),
     playListed: (_: string, id: string, speed: number, loop: boolean) => {
@@ -238,6 +238,7 @@ test('changedShelf move keeps queue order, next keeps the player in place and re
   assert.deepEqual(queued.queue, ['mmd_e', 'mmd_b', 'mmd_c', 'mmd_a', 'mmd_d']);
   await s.call('dances.change', next, 'stack');
   assert.deepEqual((await s.get()).queue, queued.queue);
+  assert.equal(changedShelf({ ...shelf, from: 'favorites' }, { op: 'remove', from: 'queue', ids: IDS }, null).from, null, 'an emptied queue comes from no list');
   const restore = { op: 'restore' as const, shelf: { queue: shelf.queue } };
   assert.deepEqual(changedShelf(queued, restore, 'mmd_b'), shelf);
   await s.call('dances.change', restore);
@@ -319,6 +320,13 @@ test('adding to the end after removing the last dance on stage still extends the
   assert.deepEqual(s.played, ['mmd_b', 'mmd_c']);
 });
 
+test('a change of the queue keeps a saved list whose name is longer than the page allows', async () => {
+  const s = show({}), name = 'n'.repeat(65);
+  writeFileSync(s.path, JSON.stringify({ motion_playlist: { items: IDS }, dance_lists: { lists: [{ id: 'l', name, items: ['mmd_a'] }] } }));
+  await s.call('dances.change', { op: 'speed', speed: 1.5 });
+  assert.deepEqual((JSON.parse(readFileSync(s.path, 'utf8')) as { dance_lists: { lists: unknown[] } }).dance_lists.lists, [{ id: 'l', name, items: ['mmd_a'] }]);
+});
+
 test('a malformed play request cannot start or replace the saved queue', async () => {
   const s = show({});
   for (const bad of [null, { queue: [] }, { ids: [''] }, { ids: IDS, from: 1 }, { start: 0 }, { resume: false }, { ids: [], resume: true }]) {
@@ -336,6 +344,19 @@ test('a dance that cannot be made for her gives way to the one after it; a queue
   for (const _ of IDS.slice(1)) s.hears('rejected', 'dance_not_made');
   assert.deepEqual(s.played, IDS);
   assert.equal((await s.get()).now, null);
+});
+
+test('a dance that cannot be made gives way to the next also while the one before it still plays, not to a play of the user', async () => {
+  for (const own of [false, true]) {
+    const s = show({});
+    await s.call('dances.play');
+    s.hears('started');
+    s.link.livePlays = [{ playId: 'play-1', id: 'mmd_a' }];
+    await s.call('dances.skip', 1);
+    s.link.waits = own;
+    s.hears('rejected', 'dance_not_made');
+    assert.deepEqual(s.played, own ? ['mmd_a', 'mmd_b'] : ['mmd_a', 'mmd_b', 'mmd_c']);
+  }
 });
 
 test('the library read again does not bring back a dance that could not be made; the show ends once each has failed', async () => {
@@ -410,7 +431,7 @@ test('the queue leaves the stage to a dance the user picked on its own that is s
   const s = show({});
   await s.call('dances.play');
   s.hears('started');
-  s.link.livePlays = [{ playId: 'solo', id: 'mmd_x' }];
+  s.link.waits = true;
   s.hears('completed');
   assert.deepEqual(s.played, ['mmd_a']);
   assert.equal(await s.resume(), 'mmd_b');

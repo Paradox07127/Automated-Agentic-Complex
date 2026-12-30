@@ -6,7 +6,7 @@ interface PlaylistPorts {
   send(id: string, speed: number, loop: boolean): string | null;
   stop(playId: string): void;
   ahead(id: string): void;
-  /** The user picked something of its own that waits to follow the play `playId`. */
+  /** A play the user picked after the play `playId` waits to follow it. */
   yields(playId: string): boolean;
   started(id: string): void;
   ended(): void;

@@ -69,7 +69,7 @@ const sameItems = (a: string[], b: string[]) => a === b || (a.length === b.lengt
  *  place when it was taken out of the queue. */
 export function changedShelf(shelf: DanceShelf, change: DancesChange, now: string | null, following: string | null = null): DanceShelf {
   const itemsOf = (place: string) => place === 'queue' ? shelf.queue : place === 'favorites' ? shelf.favorites : shelf.lists.find((l) => l.id === place)?.items;
-  const put = (place: string, items: string[]): DanceShelf => place === 'queue' ? { ...shelf, queue: items } : place === 'favorites' ? { ...shelf, favorites: items }
+  const put = (place: string, items: string[]): DanceShelf => place === 'queue' ? { ...shelf, queue: items, from: items.length > 0 ? shelf.from : null } : place === 'favorites' ? { ...shelf, favorites: items }
     : { ...shelf, lists: shelf.lists.map((l) => (l.id === place ? { ...l, items } : l)) };
   /** `moved` before `before`, which is not one of them, or at the end. */
   const before = <T,>(rest: readonly T[], moved: readonly T[], at: number) => placed(rest, moved, at < 0 ? rest.length : at);

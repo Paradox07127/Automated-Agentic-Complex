@@ -15,8 +15,8 @@ export function savedDances(config: Record<string, unknown>): SavedDances {
   const lists: DanceList[] = [];
   if (Array.isArray(own.lists)) for (const list of own.lists) {
     if (!isObject(list)) continue;
-    const id = motionID(list.id), name = motionTitle(list.name);
-    if (id && name) lists.push({ id, name, items: savedIds(list.items) });
+    const id = motionID(list.id), { name } = list;
+    if (id && typeof name === 'string') lists.push({ id, name, items: savedIds(list.items) });
   }
   const played: Record<string, number> = {};
   if (isObject(own.played)) for (const [id, at] of Object.entries(own.played)) {

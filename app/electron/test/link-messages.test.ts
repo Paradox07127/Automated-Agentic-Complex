@@ -164,10 +164,12 @@ test('a rate she takes while a newer play waits for its answer is of the play it
     assert.ok(await until(1, () => a.last('control_action') !== undefined));
     a.send({ type: 'ack', req: a.last('control_action')!.req, ok: true });
     await changed;
+    assert.equal(link.playWaits(first), true);
     a.send({ type: 'action_played', play_id: second, id: 'nod', phase: 'rejected', reason: 'unknown_action' });
     a.send({ type: 'action_progress', play_id: first, id: 'wave', t_s: 3, duration_s: 9, paused: false });
     assert.ok(await until(1, () => link.actionProgress !== null));
     assert.equal(link.actionProgress!.rate, 0.5);
+    assert.equal(link.playWaits(second), false, 'the older one on stage waits for nothing');
     a.close();
   });
 });

@@ -1288,7 +1288,14 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
   return {
     'mmd.list': () => replying(async () => {
       needDance(ctx);
-      return { ok: true as const, entries: mmdEntries(await dances().list()) };
+      const entries = mmdEntries(await dances().list()), character = ctx.avatar.currentCharacter;
+      if (character === null || ctx.avatar.dressed(character) === character) return { ok: true as const, entries };
+      // The pages ask for the character by its id; the body it wears is what dances.
+      const body = ctx.avatar.dressed(character);
+      return { ok: true as const, entries: entries.map((e) => {
+        const { [character]: _, ...failed } = e.failed;
+        return { ...e, failed: { ...failed, ...(failed[body] !== undefined && { [character]: failed[body] }) } };
+      }) };
     }),
     /** Read-only: no switch hold, so it answers while another import runs. */
     'mmd.detail': ([value]) => {
