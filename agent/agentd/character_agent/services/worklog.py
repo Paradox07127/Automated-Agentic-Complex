@@ -349,6 +349,8 @@ class WorkLogService:
 
         def waits(*key):
             failed = self.failed.get(key)
+            if failed is not None and failed["code"] in CAPS:  # the user may have raised the limit
+                return self.server.usage.refusal(DEEP) is not None
             return failed is not None and (failed["retry_at"] is None or now < failed["retry_at"])
         for back in range(BACKFILL_DAYS, 0 if ripe else 1, -1):
             day = today - datetime.timedelta(days=back)
