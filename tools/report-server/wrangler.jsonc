@@ -9,6 +9,6 @@
   "preview_urls": false,
   // Reports a minute from one address.
   "ratelimits": [{ "name": "LIMIT", "namespace_id": "1", "simple": { "limit": 30, "period": 60 } }],
-  "d1_databases": [{ "binding": "DB", "database_name": "reports", "database_id": "00000000-0000-0000-0000-000000000000" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "reports", "database_id": "d0c220a9-8911-4b8c-afcb-e4f1dcee1731" }],
   "triggers": { "crons": ["17 3 * * *"] }
 }

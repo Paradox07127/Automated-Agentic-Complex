@@ -8,13 +8,13 @@
 
 ## 第一次部署
 
-在本目录运行。需要一个 Cloudflare 账号，域名的 DNS 由它管理。
+在本目录运行。需要一个 Cloudflare 账号，不用自己的域名：对外地址是它送的 `<项目名>.pages.dev`，由 `pages/` 转给接收程序。不用 `workers.dev`，它在中国大陆连不上。
 
 1. `npm ci`，再 `npx wrangler login`，在浏览器里登录并授权。
 2. `npx wrangler d1 create reports`，把输出的 `database_id` 填进 `wrangler.jsonc`。
-3. 在 `wrangler.jsonc` 加上接收用的子域名：`"routes": [{ "pattern": "<子域名>", "custom_domain": true }]`。
-4. `npm run deploy`。它先建表，再发布。
-5. 把 `https://<子域名>/v1/report` 填进 `protocol/ids.json` 的 `urls.error_reports`。这一项为空时，应用不发送。
+3. `npx wrangler pages project create <项目名> --production-branch main --force`，把项目名填进 `pages/wrangler.jsonc` 的 `name`。不加 `--force` 会建成 Workers 项目，没有 `pages.dev` 地址。
+4. `npm run deploy`。它先建表，再发布接收程序和对外地址。
+5. 把 `https://<项目名>.pages.dev/v1/report` 填进 `protocol/ids.json` 的 `urls.error_reports`。这一项为空时，应用不发送。
 
 以后改了代码，只跑第 4 步。
 

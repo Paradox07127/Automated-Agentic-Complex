@@ -8,13 +8,13 @@ Takes the error reports the app sends (`app/electron/src/main/reports.ts`) and t
 
 ## First deployment
 
-Run these in this directory. You need a Cloudflare account that manages the DNS of the domain.
+Run these in this directory. You need a Cloudflare account but no domain: the public address is the `<project>.pages.dev` it gives, and `pages/` hands its requests to the receiver. `workers.dev` is not used, as it cannot be reached from mainland China.
 
 1. `npm ci`, then `npx wrangler login`, and sign in and authorize in the browser.
 2. `npx wrangler d1 create reports`, and put the `database_id` it prints into `wrangler.jsonc`.
-3. Add the receiver's subdomain to `wrangler.jsonc`: `"routes": [{ "pattern": "<subdomain>", "custom_domain": true }]`.
-4. `npm run deploy`. It creates the tables, then publishes.
-5. Put `https://<subdomain>/v1/report` into `urls.error_reports` of `protocol/ids.json`. While it is empty the app sends nothing.
+3. `npx wrangler pages project create <project> --production-branch main --force`, and put the project's name into `name` of `pages/wrangler.jsonc`. Without `--force` it becomes a Workers project, which has no `pages.dev` address.
+4. `npm run deploy`. It creates the tables, then publishes the receiver and the public address.
+5. Put `https://<project>.pages.dev/v1/report` into `urls.error_reports` of `protocol/ids.json`. While it is empty the app sends nothing.
 
 After a later change, run step 4 only.
 
