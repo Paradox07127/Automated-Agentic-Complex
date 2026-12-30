@@ -92,10 +92,11 @@ def _reset(state_dir):
     lifecycle.clear()
     if user_store.is_file():
         with closing(sqlite3.connect(user_store)) as db, db:
-            # The turns are counted from 1 again. A game's row keeps what the user picked, not how its runs went.
-            db.execute("DELETE FROM memory_settings WHERE key = 'agent_memory_history_cursor'")
-            db.execute("UPDATE memory_settings SET value = json_remove(value, '$.last', '$.running')"
-                       " WHERE key LIKE 'dailies!_%' ESCAPE '!' AND json_valid(value) AND json_type(value) = 'object'")
+            if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'memory_settings'").fetchone():  # else the first start was cut off
+                # The turns are counted from 1 again. A game's row keeps what the user picked, not how its runs went.
+                db.execute("DELETE FROM memory_settings WHERE key = 'agent_memory_history_cursor'")
+                db.execute("UPDATE memory_settings SET value = json_remove(value, '$.last', '$.running')"
+                           " WHERE key LIKE 'dailies!_%' ESCAPE '!' AND json_valid(value) AND json_type(value) = 'object'")
     stores = (*lifecycle.paths, *(path for path in (runs, workspace) if path.is_file()))
     kept = copies_left + [path for path in stores if not compact(path)]
     for name in ("inbox.json", *paths.OLD_LOGS):

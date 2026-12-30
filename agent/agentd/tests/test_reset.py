@@ -253,6 +253,12 @@ class ResetLocalDataTest(unittest.TestCase):
         self.assertEqual((code, line["removed_corrupt"]), (0, ["agentd.sqlite"]))
         open_store(self.state / "agentd.sqlite").close()  # agentd starts over on an empty store
 
+    def test_a_user_store_whose_first_start_was_cut_off_before_its_tables_is_no_error(self):
+        paths.agentd_db(self.state).touch()
+        code, line = reset_local_data(self.state)
+        self.assertEqual((code, line), (0, {"deleted": {}, "rows": {}, "removed_corrupt": []}))
+        open_store(self.state / "agentd.sqlite").close()
+
     def test_a_user_store_whose_move_to_this_version_never_ended_is_cleared(self):
         migrations.version_2(self.state, moved=20)
         code, line = reset_local_data(self.state)
