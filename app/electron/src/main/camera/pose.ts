@@ -3,10 +3,11 @@ import { i18n } from '../../common/i18n.ts';
 import type { ActionRow } from '../../common/c3.ts';
 import { WEAPON } from '../../common/placement.ts';
 import type { CommandResult, HostLink, PoseState } from '../renderer/link.ts';
+import type { PhotoPose } from '../../../../../protocol/ui-bridge/desktop.mts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 /** `actions[].pose`, in menu order. */
-const POSE_SLOTS = ['stand', 'akimbo', 'sit', 'floor', 'lie', WEAPON] as const;
+const POSE_SLOTS = ['stand', 'akimbo', 'sit', 'floor', 'lie', 'photo', WEAPON] as const;
 
 interface PoseSlot {
   slot: (typeof POSE_SLOTS)[number];
@@ -80,6 +81,11 @@ export class AvatarPoses {
     this.current = s.id;
   }
 }
+
+/** The poses 拍照 offers: those she can take now. */
+export const photoPoses = (poses: AvatarPoses): PhotoPose[] => poses.slots
+  .filter((s) => s.id !== null && s.reason === null && (s.slot !== WEAPON || !poses.weaponHidden))
+  .map((s) => ({ id: s.id!, title: i18n.t(`appMain:pose.titles.${s.slot}`) }));
 
 /** `desktop.onState` `poses` for the desktop wheel; null when no slot has a row, as the avatar then did not list `poses`. */
 export function desktopPoses(poses: AvatarPoses): { slots: { title: string; id: string | null; reason: string | null }[]; current: string | null } | null {

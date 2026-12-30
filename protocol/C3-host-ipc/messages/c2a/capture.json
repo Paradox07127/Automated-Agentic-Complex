@@ -10,24 +10,25 @@
     "req": {
       "$ref": "../req.json"
     },
-    "background": {
-      "enum": [
-        "transparent"
-      ]
+    "scale": {
+      "description": "Percent of the pixels she has on the screen. A picture too large for the graphics card comes out smaller.",
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 200
     }
   },
   "required": [
     "v",
     "type",
     "req",
-    "background"
+    "scale"
   ],
   "examples": [
     {
       "v": 1,
       "type": "capture",
       "req": 2,
-      "background": "transparent"
+      "scale": 200
     }
   ]
 }

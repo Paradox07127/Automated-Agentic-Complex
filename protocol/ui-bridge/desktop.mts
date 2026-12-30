@@ -57,6 +57,25 @@ export interface Gift {
 /** In game-ui/; an app without the game's art has none, and a gift there has no name. */
 export const GIFTS_FILE = 'gifts/gifts.json';
 
+/** A pose of 拍照: its row's action id and its name. */
+export interface PhotoPose { id: string; title: string }
+
+/** `photo.onState`. */
+export interface PhotoOverlayState {
+  /** Her figure in page points. */
+  anchor: { x: number; y: number; width: number; height: number };
+  /** Both her renderer and this app list C3 `capture` (the shutter). */
+  capture: boolean;
+  /** The poses she can take now, in menu order. */
+  poses: PhotoPose[];
+  /** The pose she holds; null while she moves by herself. */
+  pose: string | null;
+  /** A `PhotoFilter` id, '' for none. It is on her until the page closes, then the saved one is back. */
+  filter: string;
+  /** Where the pictures go. */
+  folder: string;
+}
+
 /** One of `PICTURE_FILE`'s `filters`, in the order they show; `id` is render_photo_filter's value. */
 export interface PhotoFilter { id: string; name: Record<UiLanguage, string> }
 

@@ -1,44 +1,59 @@
-// 拍照's window over the screen under her foot; Esc and a press outside its bar close it.
-import { mkdirSync } from 'node:fs';
+// 拍照's window over the screen under her foot; Esc and a press outside its panel close it.
+import { constants, copyFileSync, mkdirSync, rmSync } from 'node:fs';
+import { basename, join, parse } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { Box } from '../../common/c3.ts';
 import type { ScreenInfo } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
-import { InteractiveOverlay, type OverlayOptions, type Region } from '../interactive-overlay.ts';
+import { InteractiveOverlay, type OverlayOptions } from '../interactive-overlay.ts';
 import { watch } from '../ops/events.ts';
 import type { HostLink } from '../renderer/link.ts';
 import type { PageOps } from '../ops/context.ts';
+import type { PhotoOverlayState, PhotoPose } from '../../../../../protocol/ui-bridge/desktop.mts';
+import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
-export type PhotoTarget = Pick<HostLink, 'capabilities' | 'capture' | 'on'>;
+export type PhotoTarget = Pick<HostLink, 'capabilities' | 'capture' | 'on' | 'sendSetRender'>;
 
-interface PhotoOverlayOptions extends OverlayOptions {
+export interface PhotoPorts {
+  link: PhotoTarget;
+  poses: { list(): PhotoPose[]; current(): string | null; set(id: string | null): Promise<void> };
+  /** The saved 拍照滤镜. */
+  filter(): string;
+  /** The renderer's `--agentic-complex-capture-dir`. */
+  captureDir: string;
+  /** Where the pictures go. */
+  folder(): string;
+  /** Asks for another folder; whether one was picked. */
+  pickFolder(): Promise<boolean>;
+  captureSaved(path: string): void;
+  log(line: string): void;
+}
+
+interface PhotoOverlayOptions extends OverlayOptions, PhotoPorts {
   /** The connected displays, the main one first. */
   screens(): ScreenInfo[];
   /** Her figure in C3 global points; null while she has none. */
   figure(): Box | null;
-  link: PhotoTarget;
-  /** The renderer's `--agentic-complex-capture-dir`. */
-  captureDir: string;
-  captureSaved(file: string): void;
-  /** 拷贝: the capture `file`, a name in the capture folder, onto the clipboard as an image; false when it does not read. */
-  copyCapture(file: string): Promise<boolean>;
-  revealCapture(file: string): void;
+  /** 拷贝: the picture at `path` onto the clipboard as an image; false when it does not read. */
+  copyCapture(path: string): Promise<boolean>;
+  revealCapture(path: string): void;
 }
-
-/** `photo.onState`: her figure in the page and whether both sides list C3 `capture`. */
-interface PhotoOverlayState { anchor: Region; capture: boolean }
 
 export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> {
   readonly states = new PushSource('state');
   private state: PhotoOverlayState | null = null;
-  /** This opening's last capture. */
+  /** Her pose and the filter before this opening changed them; undefined while it has not. */
+  private before: { pose?: string | null; filter?: string } = {};
+  /** This opening's last picture. */
   private shot: string | null = null;
+  /** The folder's window is open over this one, which waits. */
+  private picking = false;
   private unlink: (() => void) | null = null;
 
   get open(): boolean { return this.state !== null; }
 
-  /** False when she has no figure to stand the bar under. */
+  /** False when she has no figure to stand the panel beside. */
   begin(): boolean {
     if (this.state) return true;
     const visual = this.o.figure();
@@ -47,18 +62,50 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
     if (!screen) return false;
     const win = this.window();
     const v = this.visible = screen.visibleFrame;
-    this.state = { anchor: this.toPage(this.o.fromC3(visual))!,
-      capture: this.o.link.capabilities.includes('capture') };
+    this.before = {};
+    this.state = { anchor: this.toPage(this.o.fromC3(visual))!, capture: this.o.link.capabilities.includes('capture'),
+      poses: this.o.poses.list(), pose: this.o.poses.current(), filter: this.o.filter(), folder: this.o.folder() };
     this.shot = null;
     this.states.send(this.state);
-    this.unlink = this.o.link.on((e) => { if (e.kind === 'lost') this.end(); });
+    this.unlink = this.o.link.on((e) => {
+      if (e.kind === 'lost') this.end();
+      else if (e.kind === 'message' && (e.message.type === 'pose_state' || e.message.type === 'actions')) this.push({ poses: this.o.poses.list(), pose: this.o.poses.current() });
+    });
     this.show(win, v);
     return true;
   }
 
+  private push(change: Partial<PhotoOverlayState>): void {
+    if (this.state) this.states.send(this.state = { ...this.state, ...change });
+  }
+
+  private setFilter(id: string): void {
+    this.o.link.sendSetRender({ filter: id }, (r) => { if (!r.ok) this.o.log(`photo: filter ${id} refused: ${r.reason}`); });
+  }
+
+  /** Puts the capture `file`, a name in the capture folder, where the pictures go, under the next free name when that one is
+   *  taken; it stays where it is when that fails. */
+  private store(file: string): string {
+    const from = join(this.o.captureDir, file), folder = this.o.folder(), { name, ext } = parse(file);
+    if (folder === this.o.captureDir) return from;
+    for (let n = 1; ; n++) {
+      const to = join(folder, n === 1 ? file : `${name}-${n}${ext}`);
+      try {
+        copyFileSync(from, to, constants.COPYFILE_EXCL);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === 'EEXIST') continue;
+        this.o.log(`photo: ${from} not moved: ${errorText(e)}`);
+        throw new BridgeFailure('failed', i18n.t('appMain:photo.notMoved', { folder: this.o.captureDir }));
+      }
+      rmSync(from);
+      return to;
+    }
+  }
+
   protected ops(): PageOps {
-    const opened = () => {
+    const opened = (): PhotoOverlayState => {
       if (!this.state) throw new BridgeFailure('failed', i18n.t('appMain:photo.ended'));
+      return this.state;
     };
     const shot = (): string => {
       opened();
@@ -67,13 +114,44 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
     };
     return {
       'photo.onState': watch('photo.onState', this.states),
-      'photo.capture': async () => {
+      'photo.pose': async ([id]) => {
+        const { poses, pose } = opened();
+        if (id !== null && !poses.some((p) => p.id === id)) throw new BridgeFailure('invalid_args', 'pose');
+        if (this.before.pose === undefined) this.before.pose = pose;
+        await this.o.poses.set(id as string | null).catch((e: unknown) => { throw new BridgeFailure('failed', errorText(e)); });
+        return null;
+      },
+      'photo.filter': ([id]) => {
+        const { filter } = opened();
+        if (typeof id !== 'string') throw new BridgeFailure('invalid_args', 'filter');
+        this.before.filter ??= filter;
+        this.setFilter(id);
+        this.push({ filter: id });
+        return null;
+      },
+      'photo.folder': async () => {
         opened();
+        const win = this.win!;
+        this.picking = true;
+        // The folder's window is under this one's level.
+        win.hide();
+        try {
+          if (await this.o.pickFolder()) this.push({ folder: this.o.folder() });
+        } finally {
+          this.picking = false;
+          if (this.state && this.win === win) win.showInactive();
+        }
+        return null;
+      },
+      'photo.capture': async ([scale]) => {
+        opened();
+        if (!Number.isInteger(scale) || (scale as number) < 100 || (scale as number) > 200) throw new BridgeFailure('invalid_args', 'scale');
         mkdirSync(this.o.captureDir, { recursive: true });
-        const { file } = await this.o.link.capture();
-        this.o.captureSaved(file);
-        if (this.state) this.shot = file;
-        return { file };
+        const { file, width, height } = await this.o.link.capture(scale as number);
+        const path = this.store(file);
+        this.o.captureSaved(path);
+        if (this.state) this.shot = path;
+        return { file: basename(path), width, height };
       },
       'photo.copy': async () => {
         if (!await this.o.copyCapture(shot())) throw new BridgeFailure('failed', i18n.t('appMain:photo.readFailed'));
@@ -90,11 +168,18 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
     };
   }
 
-  protected cancel(): void { this.end(); }
+  protected cancel(): void {
+    if (!this.picking) this.end();
+  }
 
   protected end(): void {
     this.unlink?.();
     this.unlink = null;
+    if (this.before.filter !== undefined && this.before.filter !== this.state?.filter) this.setFilter(this.before.filter);
+    if (this.before.pose !== undefined && this.before.pose !== this.o.poses.current()) {
+      void this.o.poses.set(this.before.pose).catch((e: unknown) => this.o.log(`photo: her pose is not back: ${errorText(e)}`));
+    }
+    this.before = {};
     this.state = null;
     this.shot = null;
     this.release();

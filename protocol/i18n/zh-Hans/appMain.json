@@ -84,7 +84,8 @@
   "photo": {
     "ended": "拍照已结束",
     "noShot": "尚未拍摄照片",
-    "readFailed": "照片读取失败"
+    "readFailed": "照片读取失败",
+    "notMoved": "所选文件夹无法写入，照片留在 {{folder}}"
   },
   "pose": {
     "titles": {
@@ -93,6 +94,7 @@
       "sit": "坐",
       "floor": "坐地",
       "lie": "躺",
+      "photo": "拍照姿势",
       "weapon": "拿出武器"
     },
     "stow": "收起武器",
@@ -166,7 +168,8 @@
       "session_cwd": "选择会话的工作目录",
       "voice_base": "选择存放语音底模文件的文件夹",
       "plugin_folder": "选择插件文件夹",
-      "dailies_folder": "选择 MaaEnd 所在的文件夹"
+      "dailies_folder": "选择 MaaEnd 所在的文件夹",
+      "photo": "选择照片存放的文件夹"
     },
     "scopeFile": "选择{{ta}}可以读取的文件（文本、代码、PDF、Office 文档、图片）",
     "files": "文件",

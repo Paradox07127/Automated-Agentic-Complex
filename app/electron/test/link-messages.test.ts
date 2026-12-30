@@ -216,17 +216,17 @@ test('a capture ends with her reply, her refusal or the lost link', async () => 
       seen += of() + 1;
       return a.got[seen - 1]!.req;
     };
-    const shot = link.capture(), shotReq = await next('capture');
+    const shot = link.capture(100), shotReq = await next('capture');
     a.send({ type: 'ack', req: shotReq, ok: true });
     a.send({ type: 'captured', req: shotReq, file: 'a.png', width: 1080, height: 1920 });
     assert.deepEqual(await shot, { file: 'a.png', width: 1080, height: 1920 });
-    const busy = link.capture();
+    const busy = link.capture(100);
     a.send({ type: 'ack', req: await next('capture'), ok: false, error: 'busy' });
     await assert.rejects(busy, { code: 'busy' });
 
     const lost: unknown[] = [];
     link.sendSetRender({ facing: 'front' }, (r) => lost.push(r));
-    const shotLost = link.capture();
+    const shotLost = link.capture(100);
     a.close();
     await assert.rejects(shotLost, { code: 'failed' });
     assert.deepEqual(lost, [{ ok: false, reason: 'disconnected' }]);
@@ -344,7 +344,7 @@ test('a list she sent before her package loaded again neither answers a question
 test('requests she never answers end as timeouts, a character switch too', async () => {
   await withLink({ timeScale: WAIT_OUT_SCALE }, async (link) => {
     const a = await attach(link, { capabilities: CAPABILITIES }, 'ack, capture, motion_overrides and set_character');
-    await assert.rejects(link.capture(), { code: 'timeout' });
+    await assert.rejects(link.capture(100), { code: 'timeout' });
     assert.deepEqual(await new Promise((r) => link.sendSetRender({ outline: 'subtle' }, r)), { ok: false, reason: 'timeout' });
     const failed = new Promise((resolve) => link.on((e) => { if (e.kind === 'character') resolve(e.event); }));
     link.sendSetCharacter('birch', null);

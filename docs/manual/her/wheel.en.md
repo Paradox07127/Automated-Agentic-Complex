@@ -41,7 +41,7 @@ For **Custom**, enter 1 to 1440 minutes. To have it turn on by itself every day,
 
 ## Take a photo
 
-**Camera & Spot › Take Photo** saves a PNG image with a transparent background in `Agentic Complex` inside your Pictures folder. Right after, you can **Copy** it, or open the folder it is in. For how to set the camera, see [Full body, upper body and photos](../look/camera.en.md).
+**Camera & Spot › Take Photo** opens a panel beside her. Pick a pose, a filter and a size, then take a PNG image with a transparent background. It is saved in `Agentic Complex` inside your Pictures folder, or in another folder you choose. Right after, you can **Copy** it, or open the folder it is in. For the camera and photos, see [Full body, upper body and photos](../look/camera.en.md).
 
 ## Tips
 

@@ -75,7 +75,7 @@ export function forgetRemovedCharacter(supportDir: string, installed: readonly s
 }
 
 /** What a window that picks files is for; each kind opens where its last one picked. */
-export type PickKind = 'character' | 'dance' | 'music' | 'stage' | 'lyrics' | 'mod' | 'video' | 'model' | 'program' | 'scope' | 'plugin' | 'workspace';
+export type PickKind = 'character' | 'dance' | 'music' | 'stage' | 'lyrics' | 'mod' | 'video' | 'model' | 'program' | 'scope' | 'plugin' | 'workspace' | 'photo';
 
 /** Where the window of `kind` opens: its last folder, for music, stages and lyrics the dances' before their first; undefined when it is gone. */
 export function pickFolder(supportDir: string, kind: PickKind): string | undefined {
@@ -88,6 +88,14 @@ export function savePickFolder(supportDir: string, kind: PickKind, picked: strin
   if (picked.length === 0) return;
   updateState(supportDir, (state) => ({ ...state, pick_folders: { ...asObject(state.pick_folders), [kind]: dirname(picked[0]!) } }));
 }
+
+/** Where 拍照 keeps its pictures; undefined for the standard folder, also while the chosen one is gone. */
+export function photoFolder(supportDir: string): string | undefined {
+  const folder = readState(supportDir).photo_folder;
+  return typeof folder === 'string' && existsSync(folder) ? folder : undefined;
+}
+export const savePhotoFolder = (supportDir: string, folder: string) =>
+  updateState(supportDir, (state) => ({ ...state, photo_folder: folder }));
 
 export const readPlaces = (supportDir: string): SavedPlaces => decodePlaces(readState(supportDir).placement);
 

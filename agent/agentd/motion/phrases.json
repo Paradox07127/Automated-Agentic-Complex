@@ -26,6 +26,7 @@
  {"group": "cast_spell", "en": "casts a spell with her hand"},
  {"group": "levitate", "en": "floats up into the air"},
  {"group": "pose", "en": "strikes a pose"},
+ {"group": "photo", "en": "poses for a photo"},
  {"group": "sit", "en": "sits down"},
  {"group": "scroll", "en": "sits on the floor and unrolls a scroll"},
  {"group": "thumbs_up", "en": "gives a thumbs up"},

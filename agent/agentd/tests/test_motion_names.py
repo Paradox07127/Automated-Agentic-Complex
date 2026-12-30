@@ -20,6 +20,8 @@ ROWS = [
     {"id": "lost", "name": "Lost", "section": "idle", "clips": ["a", "missing"]},
     {"id": "dance", "name": "Dance", "section": "idle", "clips": ["long"]},
     {"id": "ready", "name": "备战", "section": "idle", "clips": ["b"]},
+    # A held loop of any length plays for its row's duration.
+    {"id": "photo", "name": "拍照姿势", "section": "idle", "clips": ["long"], "pose": "photo", "duration": 8, "gestures": ["photo"]},
 ]
 CLIPS = [{"name": "a", "length": 2.0}, {"name": "b", "length": 5.0}, {"name": "long", "length": 30.0}]
 
@@ -46,6 +48,7 @@ class MotionNamesTest(integration.IntegrationFixture):
 
     def test_a_marker_plays_the_motion_it_names_and_never_one_switched_off(self):
         for text, seconds, played in (("招手", 2.0, "wave_long"), ("Wave", 5.0, "wave"), ("waves her hand", 2.0, "wave"), ("备战", 3.0, "ready"),
+                                      ("poses for a photo", 8.0, "photo"), ("拍照姿势", 2.0, "photo"),
                                       ("点点头", 2.0, None), ("nods her head", 2.0, None), ("Lost", 2.0, None), ("Dance", 2.0, None)):
             with self.subTest(text):
                 self.offered.clear()
@@ -56,7 +59,7 @@ class MotionNamesTest(integration.IntegrationFixture):
     def test_a_program_names_each_motion_it_is_listed_by_its_id(self):
         listed = self.server.motion.actions()
         self.assertIn({"id": "wave_long", "name": "招手", "seconds": 5.0}, listed)
-        self.assertEqual({row["id"] for row in listed}, {"chair", "wave", "wave_long", "ready"}, "none that is off, incomplete or too long")
+        self.assertEqual({row["id"] for row in listed}, {"chair", "wave", "wave_long", "ready", "photo"}, "none that is off, incomplete or too long")
         for ident in ("wave", "wave_long", "ready"):
             self.server.motion.gesture([(ident, 3)], 0, "trace-1")
         self.assertEqual(self.offered, ["wave", "wave_long", "ready"])

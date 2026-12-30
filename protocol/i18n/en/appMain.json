@@ -84,7 +84,8 @@
   "photo": {
     "ended": "Take Photo has ended",
     "noShot": "No photo taken yet",
-    "readFailed": "Couldn't read the photo"
+    "readFailed": "Couldn't read the photo",
+    "notMoved": "The chosen folder cannot be written to. The photo is in {{folder}}"
   },
   "pose": {
     "titles": {
@@ -93,6 +94,7 @@
       "sit": "Sit",
       "floor": "Sit on Floor",
       "lie": "Lie Down",
+      "photo": "Photo Pose",
       "weapon": "Draw Weapon"
     },
     "stow": "Put Weapon Away",
@@ -167,7 +169,8 @@
       "session_cwd": "Choose the session’s working folder",
       "voice_base": "Choose the folder that holds the voice base model files",
       "plugin_folder": "Choose a plug-in folder",
-      "dailies_folder": "Choose the folder that holds MaaEnd"
+      "dailies_folder": "Choose the folder that holds MaaEnd",
+      "photo": "Choose a folder for photos"
     },
     "scopeFile": "Choose a file the Operator can read (text, code, PDF, Office documents, images)",
     "files": "Files",

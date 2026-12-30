@@ -101,6 +101,7 @@
               "sit",
               "floor",
               "lie",
+              "photo",
               "weapon"
             ],
             "x-capability": "poses"

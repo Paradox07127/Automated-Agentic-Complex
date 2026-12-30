@@ -167,7 +167,7 @@
   color: var(--ef-danger-vivid);
 }
 
-/* The shutter: a round yellow key in a paper ring, its word under it. */
+/* The shutter: a round yellow key in a paper ring. */
 .shut {
   position: relative;
   flex: none;
@@ -213,13 +213,4 @@
 
 .shut[aria-disabled='true']::before {
   background: var(--ef-text-3);
-}
-
-.lbl {
-  position: absolute;
-  bottom: -20px;
-  left: 50%;
-  font: 700 12px / 1 var(--ef-font-sans);
-  color: var(--ef-text-1);
-  translate: -50% 0;
 }

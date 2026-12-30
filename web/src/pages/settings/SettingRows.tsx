@@ -1,9 +1,9 @@
-import { useContext, useEffect, useState, type ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { PICTURE_FILE, type PhotoFilter } from '../../../../protocol/ui-bridge/desktop.mts';
 import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
 import type { SettingValue } from '../../bridge';
 import { capHideText } from '../../bridge/platformText';
+import { usePhotoFilters } from '../../data/photoFilters';
 import i18next from '../../i18n';
 import { Btn, DevMark, Fold, OrbitPad, Pill, SRow, type OrbitAxis } from '../../ui';
 import type { Native, SchemaRow } from './native';
@@ -44,19 +44,6 @@ function onOff(r: SchemaRow): { on: string; off: string } | null {
 
 function asSwitch(r: SchemaRow, sw: { on: string; off: string }): SchemaRow {
   return { ...r, kind: 'toggle', default: r.default === sw.on };
-}
-
-/** The photo filters the app has; undefined until they are read, null in an app without the game's art. */
-function usePhotoFilters(): PhotoFilter[] | null | undefined {
-  const [filters, setFilters] = useState<PhotoFilter[] | null>();
-  useEffect(() => {
-    let live = true;
-    const read = document.documentElement.dataset.kit === undefined ? Promise.resolve(null)
-      : fetch(`/game-ui/${PICTURE_FILE}`).then((r) => (r.ok ? r.json() as Promise<{ filters: PhotoFilter[] }> : null));
-    void read.then((file) => live && setFilters(file?.filters ?? null));
-    return () => { live = false; };
-  }, []);
-  return filters;
 }
 
 export function tabRows(n: Native, tab: CharTab): string[] {

@@ -1,40 +1,43 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
 import { getBridge } from '../../bridge';
 import type { PhotoOverlayState } from '../../bridge/overlays';
+import { usePhotoFilters } from '../../data/photoFilters';
 import { bridgeFailure } from '../../domain/errorText';
-import { Btn, Icon } from '../../ui';
+import { Btn, Chips, Icon } from '../../ui';
+import { GameSeg } from '../../ui/game/GameSeg';
+import { DeskRow, NoteLine } from './DeskPanel';
 import panel from './DeskPanel.module.css';
 import { useOverlay } from './hooks/useOverlay';
 import { reasonText } from './reason';
-import { placeUnder } from './resizeLayout';
+import { panelBeside } from './resizeLayout';
 import styles from './PhotoRoot.module.css';
 
-/** The bar's distance from her figure. */
-const BAR_GAP = 12;
+/** The picture's sizes, in percent of the pixels she has on the screen. */
+const SIZES = [100, 150, 200];
+/** The chip of 自动 (she moves by herself) and of no filter: neither a pose nor a filter has an empty id. */
+const NONE = '';
 
-/** The last capture: under way, the saved file's name, or why it failed. */
-type Shot = { busy: true } | { file: string } | { error: string } | null;
+/** The last capture: under way, its size, or why it failed. */
+type Shot = { busy: true } | { width: number; height: number; file: string } | { error: string } | null;
 
-/** `stack.html#/photo`: 拍照 in one small dark bar under her: the round shutter, the last result and 关闭. Native covers her
- *  screen with the page while it is open; Esc, 关闭 and a press outside the bar close it. */
+/** `stack.html#/photo`: 拍照 in one panel beside her: her pose, the filter, the picture's size and place, and the round shutter with the last
+ *  result. Native covers her screen with the page while it is open; Esc, 关闭 and a press outside the panel close it. */
 export function PhotoRoot() {
-  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
+  const { t, i18n } = useTranslation(['surfaces', 'common', 'plugins']);
   const [shot, setShot] = useState<Shot>(null);
-  const [closeFailed, setCloseFailed] = useState<string | null>(null);
+  const [scale, setScale] = useState(100);
   const photo = getBridge().photo;
-  // Each opening pushes a state and starts without a result.
-  const { ref, box, state, size, note, setNote } = useOverlay<PhotoOverlayState>((cb) =>
-    photo.onState((s) => {
-      cb(s);
-      setNote(null);
-      setCloseFailed(null);
-      setShot(null);
-    }));
-  const close = () => {
-    setCloseFailed(null);
-    void photo.close().catch((e: unknown) => setCloseFailed(t('photo.closeFailed', { reason: reasonText(e) })));
+  const filters = usePhotoFilters();
+  const { ref, box, state, size, note, setNote } = useOverlay<PhotoOverlayState>(photo.onState);
+  const fail = (key: 'changeFailed' | 'closeFailed' | 'copyFailed' | 'revealFailed') => (e: unknown) =>
+    setNote({ kind: 'err', text: t(`photo.${key}`, { reason: reasonText(e) }) });
+  const act = (done: Promise<void>, key: Parameters<typeof fail>[0]) => {
+    setNote(null);
+    void done.catch(fail(key));
   };
+  const close = () => act(photo.close(), 'closeFailed');
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -50,10 +53,9 @@ export function PhotoRoot() {
   const busy = shot !== null && 'busy' in shot;
   const shoot = () => {
     setNote(null);
-    setCloseFailed(null);
     if (off || busy) return;
     setShot({ busy: true });
-    void photo.capture().then(setShot, (e: unknown) => {
+    void photo.capture(scale).then(setShot, (e: unknown) => {
       // The renderer's refusal comes as the detail of a `failed`.
       const { code, detail } = bridgeFailure(e);
       const reason = code === 'not_implemented' || detail === 'unsupported' ? t('photo.unsupported')
@@ -63,51 +65,64 @@ export function PhotoRoot() {
   };
   const copy = () => {
     setNote(null);
-    void photo.copy().then(
-      () => setNote({ kind: 'ok', text: t('photo.copied') }),
-      (e: unknown) => setNote({ kind: 'err', text: t('photo.copyFailed', { reason: reasonText(e) }) }),
-    );
+    void photo.copy().then(() => setNote({ kind: 'ok', text: t('photo.copied') }), fail('copyFailed'));
   };
-  const reveal = () => {
-    setNote(null);
-    void photo.reveal().catch((e: unknown) => setNote({ kind: 'err', text: t('photo.revealFailed', { reason: reasonText(e) }) }));
-  };
-  const place = placeUnder(state.anchor, size.w, size.h, { gap: BAR_GAP, edge: 0, flipTop: state.anchor.y - BAR_GAP - size.h });
+  const at = panelBeside(state.anchor, { width: window.innerWidth, height: window.innerHeight }, { width: size.w, height: size.h });
   return (
     <div ref={ref} className={panel.cover} data-theme="dark">
-      <section ref={box} className={`${panel.panel} ${styles.bar}`} data-region aria-label={t('photo.title')} style={place}>
-        <button type="button" className={panel.shut} aria-label={t('photo.title')} aria-disabled={off || undefined} aria-busy={busy || undefined}
-          title={off ? t('shared.noCapture') : undefined} onClick={shoot}>
-          <Icon name="camera" size={26} />
-          <span className={panel.lbl} aria-hidden="true">
-            {t('photo.title')}
+      <section ref={box} className={`${panel.panel} ${styles.panel}`} data-region aria-label={t('photo.title')} style={{ left: at.x, top: at.y }}>
+        <h1 className={styles.title}>{t('photo.title')}</h1>
+        {state.poses.length > 0 && (
+          <DeskRow label={t('photo.pose')} below={
+            <Chips label={t('photo.pose')} value={state.pose ?? NONE}
+              options={[{ value: NONE, label: t('shared.auto') }, ...state.poses.map((p) => ({ value: p.id, label: p.title }))]}
+              onPick={(id) => act(photo.pose(id === NONE ? null : id), 'changeFailed')} />
+          } />
+        )}
+        {filters && (
+          <DeskRow label={t('photo.filter')} below={
+            <Chips label={t('photo.filter')} value={state.filter}
+              options={[{ value: NONE, label: t('photo.noFilter') }, ...filters.map((f) => ({ value: f.id, label: f.name[i18n.language as UiLanguage] }))]}
+              onPick={(id) => act(photo.filter(id), 'changeFailed')} />
+          } />
+        )}
+        <DeskRow label={t('photo.size')} value={
+          <GameSeg size="sm" width="auto" label={t('photo.size')} value={String(scale)} onChange={(v) => setScale(Number(v))}
+            options={SIZES.map((s) => ({ value: String(s), label: t('photo.times', { n: s / 100 }) }))} />
+        } />
+        <DeskRow label={t('photo.folder')} value={
+          <button type="button" className={styles.folder} title={state.folder} onClick={() => act(photo.folder(), 'changeFailed')}>
+            <span>{state.folder.split(/[\\/]/).pop()}</span>
+            <Icon name="chev" size={12} />
+          </button>
+        } />
+        <NoteLine note={note} />
+        <div className={styles.shoot}>
+          <div className={styles.result} role="status">
+            {busy ? t('photo.capturing') : shot && 'file' in shot ? (
+              <>
+                <b title={shot.file}>{t('photo.saved')}</b>
+                <span className={styles.pixels}>{Math.round(shot.width)} × {Math.round(shot.height)}</span>
+                <span className={styles.acts}>
+                  <Btn size="sm" variant="secondary" onClick={copy}>
+                    {t('photo.copy')}
+                  </Btn>
+                  <Btn size="sm" variant="secondary" onClick={() => act(photo.reveal(), 'revealFailed')}>
+                    {t('photo.reveal')}
+                  </Btn>
+                </span>
+              </>
+            ) : shot && 'error' in shot ? shot.error : off ? t('shared.noCapture') : null}
+          </div>
+          <span className={styles.close}>
+            <Btn size="sm" variant="secondary" onClick={close}>
+              {t('common:actions.close')}
+            </Btn>
           </span>
-        </button>
-        <div className={styles.result} role="status">
-          {closeFailed ?? (busy ? (
-            t('photo.capturing')
-          ) : shot && 'file' in shot ? (
-            <>
-              <b title={shot.file}>{t('photo.saved')}</b>
-              <span className={styles.acts}>
-                <Btn size="sm" variant="secondary" onClick={copy}>
-                  {t('photo.copy')}
-                </Btn>
-                <Btn size="sm" variant="secondary" onClick={reveal}>
-                  {t('photo.reveal')}
-                </Btn>
-              </span>
-              {note && (
-                <p className={note.kind === 'err' ? panel.err : panel.note} role={note.kind === 'err' ? 'alert' : undefined}>
-                  {note.text}
-                </p>
-              )}
-            </>
-          ) : shot && 'error' in shot ? shot.error : off ? t('shared.noCapture') : null)}
+          <button type="button" className={`${panel.shut} ${styles.shutter}`} aria-label={t('photo.title')} aria-disabled={off || undefined} aria-busy={busy || undefined} onClick={shoot}>
+            <Icon name="camera" size={26} />
+          </button>
         </div>
-        <Btn size="sm" variant="secondary" onClick={close}>
-          {t('common:actions.close')}
-        </Btn>
       </section>
     </div>
   );

@@ -8,7 +8,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { constants, cpus, homedir, release, totalmem } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import routes from '../../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { appearanceOf, applyAppearance, glassSupported, mainWindowGround } from '../common/appearance.ts';
 import { type ChildState, firstVoiceLaunch } from '../common/agentd.ts';
@@ -50,7 +50,7 @@ import { AxWatchMux } from './attention/ax-watch.ts';
 import { BlacklistFile, stopAwarenessOfOnlyListed } from './attention/blacklist.ts';
 import { shellAttention } from './attention/shell.ts';
 import { shellRecorders, shellWatchers } from './attention/watchers.ts';
-import { desktopPoses } from './camera/pose.ts';
+import { desktopPoses, photoPoses } from './camera/pose.ts';
 import { shellCamera } from './camera/shell.ts';
 import { type DanceCommands, danceCommands } from './commands/dance.ts';
 import { looksCommands } from './commands/looks.ts';
@@ -113,7 +113,7 @@ import {
   nodePorts, type PackagedLaunch, packagedConfigPath, packagedContents, preparePackaged, type PreparingView, webRoot,
 } from './packaged.ts';
 import { AvatarPlacer } from './placement/controller.ts';
-import { forgetAppearance, lastCharacter, pickFolder, type PickKind, savedDisplayKeys, savePickFolder, saveUpdateTold, updateTold } from './placement/store.ts';
+import { forgetAppearance, lastCharacter, photoFolder, pickFolder, type PickKind, savedDisplayKeys, savePhotoFolder, savePickFolder, saveUpdateTold, updateTold } from './placement/store.ts';
 import {
   c3Space, captureBounds, fileFilter, filesOrFolderProperties, forgetLoginItem, helperExecutable, makeOverlay, openAtLogin, type Overlay,
   overlayOptions, picturesFolder, playAlert, previewAddon, processAlive, protectOverlays, pythonFlags, raiseOverlays, setNotificationId, shellPlatform, singletonLockHeld, usesSenseVoice,
@@ -2009,7 +2009,7 @@ void app.whenReady().then(async () => {
     supervisor.start();
     helper.start();
     placer.start();
-    overlays.start({ avatar: hostLink, captureDir: CAPTURE_DIR, live: () => live, helper, agentd: agentdClient, log: companionLog,
+    overlays.start({ live: () => live, helper, agentd: agentdClient, log: companionLog,
       acting: targets => collaboration.makeWay(targets),
       dance: { enabled: () => !stopping && !hostLink.hidden, bar: () => readObject().desktop_dance_bar !== false, onHer: () => hovered(0), volume: danceVolume, setVolume: (volume) => {
         saveSettings(configPath, { dance_volume: volume });
@@ -2023,10 +2023,19 @@ void app.whenReady().then(async () => {
           const canceled = path === null ? await installs.cancel(componentOf(id)) : (await agentdClient.request('POST', path, {})).status === 200;
           if (!canceled) throw new BridgeFailure('failed', '');
         } },
-      captureSaved: (file) => {
-        const saved = new Notification({ title: i18n.t('appMain:capture.saved'), body: file });
-        saved.on('click', () => shell.showItemInFolder(join(CAPTURE_DIR, file)));
-        saved.show();
+      photo: { link: hostLink, captureDir: CAPTURE_DIR, folder: () => photoFolder(config.supportDir) ?? CAPTURE_DIR, log: companionLog,
+        poses: { list: () => photoPoses(camera.poses), current: () => camera.poses.current, set: (id) => camera.poses.set(id) },
+        filter: () => settingsNow().render_photo_filter as string,
+        pickFolder: async () => {
+          const folder = await pick('photo', ['openDirectory'], i18n.t('appMain:picker.folders.photo'));
+          if (folder !== null) savePhotoFolder(config.supportDir, folder);
+          return folder !== null;
+        },
+        captureSaved: (path) => {
+          const saved = new Notification({ title: i18n.t('appMain:capture.saved'), body: basename(path) });
+          saved.on('click', () => shell.showItemInFolder(path));
+          saved.show();
+        },
       } });
     const screensChanged = (layout = true) => {
       void screenKeys.read();

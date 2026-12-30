@@ -1,7 +1,7 @@
 // The overlay windows over the desktop: 调整全身 / 调整半身, 拍照, her annotations, 桌面打牌, the dance player's strip and lyrics, the downloads, the dragon that looks in and 拖进系统设置.
 import { app, type BrowserWindow, clipboard, ClipboardItem, nativeImage, type Rectangle, screen, shell } from 'electron';
 import { readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename } from 'node:path';
 import type { Annotation } from '../common/annotations.ts';
 import type { Handler } from '../common/bridge.ts';
 import type { Box } from '../common/c3.ts';
@@ -13,7 +13,7 @@ import type { HelperPort } from '../common/push-to-talk.ts';
 import { ORIGIN } from '../common/ui.ts';
 import { AnnotationOverlayWindow, type GoneReason } from './annotation-overlay.ts';
 import { type CameraTarget, CameraOverlayWindow } from './camera/overlay.ts';
-import { PhotoOverlayWindow, type PhotoTarget } from './camera/photo-overlay.ts';
+import { PhotoOverlayWindow, type PhotoPorts } from './camera/photo-overlay.ts';
 import { CardsOverlayWindow } from './cards-overlay.ts';
 import { DanceOverlayWindow } from './dance-overlay.ts';
 import { DownloadsOverlayWindow } from './downloads-overlay.ts';
@@ -65,22 +65,22 @@ export class Overlays {
     return this.camera = new CameraOverlayWindow(this.ports('camera', 'camera', { presses: this.o.mouseDowns, camera }));
   }
 
-  start(p: { avatar: PhotoTarget; captureDir: string; captureSaved(file: string): void; live(): LiveStream | null; helper: HelperPort;
+  start(p: { photo: PhotoPorts; live(): LiveStream | null; helper: HelperPort;
     acting(targets: Rectangle[]): void; dance: { enabled(): boolean; bar(): boolean; onHer(): boolean; volume(): number; setVolume(volume: number): void }; downloads: { quiet(): boolean; cancel(id: string): Promise<void>; close(): void; openMain(route: string): void }; visitor: { welcome(): boolean }; agentd: Pick<AgentdApi, 'request'>; log(line: string): void }): void {
     const presses = this.o.mouseDowns;
     this.photo = new PhotoOverlayWindow(this.ports('photo', 'camera', {
-      presses, link: p.avatar, captureDir: p.captureDir, captureSaved: p.captureSaved,
-      copyCapture: async (file: string) => {
+      ...p.photo, presses,
+      copyCapture: async (path: string) => {
         let png: Buffer;
         try {
-          png = readFileSync(join(p.captureDir, file));
+          png = readFileSync(path);
         } catch {
           return false;
         }
         await clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(png)], { type: 'image/png' }) })]);
         return true;
       },
-      revealCapture: (file: string) => shell.showItemInFolder(join(p.captureDir, file)),
+      revealCapture: (path: string) => shell.showItemInFolder(path),
     }));
     // A press outside the close buttons belongs to the app under them; one inside a box is also told to agentd.
     const tell = (event: 'gone' | 'pressed', body: object, text: string) => {

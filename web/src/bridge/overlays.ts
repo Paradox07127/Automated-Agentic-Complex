@@ -1,5 +1,5 @@
 // The overlay pages' own state and input; each page is served only its ops.
-import type { CameraValue, DanceBarState, DownloadItem, VisitorState } from '../../../protocol/ui-bridge/desktop.mts';
+import type { CameraValue, DanceBarState, DownloadItem, PhotoOverlayState, VisitorState } from '../../../protocol/ui-bridge/desktop.mts';
 import type { GrantGuideState } from '../../../protocol/ui-bridge/shell.mts';
 import type { Region } from './desktop';
 import type { Unsubscribe } from './protocol';
@@ -52,18 +52,20 @@ export interface CameraOps {
 }
 
 // `photo.*`: the 拍照 overlay.
-export interface PhotoOverlayState {
-  /** Her figure in page points. */
-  anchor: Region;
-  /** Both her renderer and this app list C3 `capture` (the shutter). */
-  capture: boolean;
-}
+export type { PhotoOverlayState };
 
 export interface PhotoOps {
-  /** The state of this opening first; the next opening sends another. */
+  /** The state of this opening and each change; the next opening sends another. */
   onState(cb: (s: PhotoOverlayState) => void): Unsubscribe;
-  /** Saves a PNG of her on a transparent background (C3 `capture`) and resolves with its file name. */
-  capture(): Promise<{ file: string }>;
+  /** She takes one of the state's poses until the page closes; null: she moves by herself. */
+  pose(id: string | null): Promise<void>;
+  /** Puts a filter on her until the page closes, '' none. */
+  filter(id: string): Promise<void>;
+  /** Asks for the folder the pictures go to. */
+  folder(): Promise<void>;
+  /** Saves a PNG of her, with the stage behind her while one is shown, else on a transparent background. `scale`: percent of the pixels she
+   *  has on the screen, 100–200; a picture too large for the graphics card comes out smaller. */
+  capture(scale: number): Promise<{ file: string; width: number; height: number }>;
   /** Puts the image of this opening's last capture on the clipboard. */
   copy(): Promise<void>;
   /** Shows this opening's last capture in the file manager. */

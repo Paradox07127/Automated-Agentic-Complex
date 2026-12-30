@@ -1,5 +1,5 @@
 // What the fake bridge shows on the 调整全身, 拍照, annotation, 拖进系统设置 and 桌面打牌 pages, which native fills with its own state.
-import type { CameraOps, CameraOverlayState, CameraValue, DanceBarState, DanceOps, DownloadItem, DownloadsOps, GrantOps, PhotoOverlayState } from '../overlays';
+import type { CameraOps, CameraOverlayState, CameraValue, DanceBarState, DanceOps, DownloadItem, DownloadsOps, GrantOps, PhotoOps, PhotoOverlayState } from '../overlays';
 import type { AvatarOps } from '../avatar';
 import type { CardsOps, CardsSeat } from '../cards';
 import type { AnnotateOps, AnnotateOverlayState, Region } from '../desktop';
@@ -22,7 +22,27 @@ const CAMERA_DEMO: CameraOverlayState = {
   standing: { scale: 1.2, ground: GROUND, minGround: -300, maxPercent: 200 },
 };
 
-export const PHOTO_DEMO: PhotoOverlayState = { anchor: FRAME, capture: true };
+const PHOTO_DEMO: PhotoOverlayState = {
+  anchor: FRAME, capture: true, pose: 'pose_photo', filter: '', folder: '/Users/demo/Pictures/Agentic Complex',
+  poses: [['stand', '站'], ['akimbo', '叉腰'], ['sit', '坐'], ['photo', '拍照姿势'], ['weapon', '拿出武器']].map(([id, title]) => ({ id: `pose_${id}`, title: title! })),
+};
+
+export function fakePhoto(character: string): PhotoOps {
+  let state = PHOTO_DEMO, listener: ((s: PhotoOverlayState) => void) | null = null;
+  const push = (change: Partial<PhotoOverlayState>) => listener?.(state = { ...state, ...change });
+  const done = async () => {};
+  return {
+    onState: (cb) => {
+      (listener = cb)(state);
+      return () => { listener = null; };
+    },
+    pose: async (pose) => push({ pose }),
+    filter: async (filter) => push({ filter }),
+    folder: done,
+    capture: async (scale) => ({ file: `Agentic Complex-${character}-20261116-120000.png`, width: 10.8 * scale, height: 19.2 * scale }),
+    copy: done, reveal: done, close: done,
+  };
+}
 
 const ANNOTATE_DEMO: AnnotateOverlayState = {
   annotations: [

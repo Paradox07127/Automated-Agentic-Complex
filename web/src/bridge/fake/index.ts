@@ -21,7 +21,7 @@ import { offerOf } from '../../../../protocol/ui-bridge/components.mts';
 import type { WatchState, WatchWindow } from '../../../../protocol/ui-bridge/desktop.mts';
 import { withQuality } from '../../../../protocol/settings/quality.mts';
 import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
-import { danceProgress, fakeAnnotate, fakeCamera, fakeCards, fakeDance, fakeDownloads, fakeGrant, PHOTO_DEMO } from './overlays';
+import { danceProgress, fakeAnnotate, fakeCamera, fakeCards, fakeDance, fakeDownloads, fakeGrant, fakePhoto } from './overlays';
 import { mockRoutes } from '../../mock';
 import { MOTIONS } from '../../mock/character';
 import { CHARACTER_LOOKS, CHARACTERS, GENDERS, NO_VOICE, NOW, PACKAGE_FACTS, RENDER_STATS, SWITCH_REJECT } from '../../mock/fixtures';
@@ -545,7 +545,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     dance: fakeDance,
     downloads: fakeDownloads,
     visitor: { onState: (cb) => (cb({ who: Number(hashQuery().get('who') ?? 1), side: 'right' }), none), gone: done },
-    photo: { onState: (cb) => (cb(PHOTO_DEMO), none), capture: async () => ({ file: `Agentic Complex-${character}-20261116-120000.png` }), copy: done, reveal: done, close: done },
+    photo: fakePhoto(character),
     annotate: fakeAnnotate,
     window: {
       setInteractiveRegions: (r, glass) => sent('window.setInteractiveRegions', r, glass),

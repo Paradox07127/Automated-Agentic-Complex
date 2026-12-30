@@ -437,9 +437,9 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 #### `photo`
 
-- 作用：拍照。她下方一条深色栏：快门、上次的结果（已保存，可复制或在文件管理器里显示；或失败原因）和「关闭」。
+- 作用：拍照。她旁边一张深色面板：姿势（自动和她此刻能摆的）、滤镜、大小（1、1.5、2 倍）、存到哪个文件夹、快门、上次的结果（已保存和像素数，可复制或在文件管理器里显示；或失败原因）和「关闭」。关闭时外壳把姿势和滤镜还原。
 - 入口：`stack.html#/photo`，`PhotoRoot.tsx`。
-- 数据：桥 `photo.onState`、`photo.capture`、`photo.copy`、`photo.reveal`、`photo.close`。不调 agentd。
+- 数据：桥 `photo.onState`、`photo.pose`、`photo.filter`、`photo.folder`、`photo.capture`、`photo.copy`、`photo.reveal`、`photo.close`。不调 agentd。
 - 测试：单测 `photo-overlay`。
 
 #### `title`

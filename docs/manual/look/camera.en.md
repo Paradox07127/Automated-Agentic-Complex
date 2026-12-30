@@ -7,7 +7,7 @@ target: {"page":"settings","group":"desktop","item":"beh.framing"}
 related: move, wheel, picture, window-play
 ---
 
-Choose whether she shows her full body or only her upper body, turn the camera to change the angle, and take a photo with a transparent background. The default is full body, from the front.
+Choose whether she shows her full body or only her upper body, turn the camera to change the angle, and take a photo of her. The default is full body, from the front.
 
 ## Full body or upper body
 
@@ -94,10 +94,13 @@ Both Settings and the **Adjust Upper Body** panel have a **Camera Distance** sli
 ## Take a photo
 
 1. Right-click her, choose **Camera & Spot**, then **Take Photo**.
-2. When she is posed, click **Take Photo** at her feet.
-3. When **Saved** appears, you are done. You can click **Copy** and paste it straight into the chat, or open the folder it is in.
+2. In the panel beside her, pick a pose and a filter. **Photo Pose** is her own pose for the camera. She holds it until you pick another or close the panel. An Operator who has none does not show it.
+3. Pick a size. 1× is as sharp as on your screen; 2× is twice as wide and twice as high. If the graphics card cannot hold that, the photo comes out smaller, and the panel shows its real size.
+4. Click the yellow shutter. When **Saved** appears, you are done. You can click **Copy** and paste it straight into the chat, or open the folder it is in.
 
-The photo is a PNG with a transparent background: only her, no desktop. It is saved in `Agentic Complex` inside your Pictures folder. You can take another one right after. Press Esc to close.
+The photo is a PNG with a transparent background: only her, no desktop. When she is on a stage, the stage is in the photo too. Photos stay on your computer, in `Agentic Complex` inside your Pictures folder. Click **Save To** to choose another folder. You can take another one right after. Press Esc to close; her pose and filter then go back to what they were.
+
+You can also say "strike a pose" or "let me take a photo" in the chat, and she takes her photo pose for a while.
 
 ## Common questions
 

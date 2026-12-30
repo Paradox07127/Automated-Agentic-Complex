@@ -437,9 +437,9 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 #### `photo`
 
-- Does: photo. One dark bar below her with the shutter, the last result (saved, with copy and show in the file manager; or why it failed) and “Close”.
+- Does: photo. One dark panel beside her: the pose (automatic and those she can take now), the filter, the size (1, 1.5 or 2 times), the folder, the shutter, the last result (saved and its pixels, with copy and show in the file manager; or why it failed) and “Close”. When it closes, the shell puts her pose and filter back.
 - Entry: `stack.html#/photo`, `PhotoRoot.tsx`.
-- Data: bridge `photo.onState`, `photo.capture`, `photo.copy`, `photo.reveal`, `photo.close`. It does not call agentd.
+- Data: bridge `photo.onState`, `photo.pose`, `photo.filter`, `photo.folder`, `photo.capture`, `photo.copy`, `photo.reveal`, `photo.close`. It does not call agentd.
 - Tests: unit `photo-overlay`.
 
 #### `title`

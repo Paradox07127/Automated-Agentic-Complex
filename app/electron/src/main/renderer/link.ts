@@ -1405,11 +1405,11 @@ export class HostLink {
     }), null) !== null;
   }
 
-  /** Her `captured` file name and pixel size. Fails with code `unsupported`, `busy`, `failed` or `timeout`. */
-  async capture(): Promise<{ file: string; width: number; height: number }> {
+  /** Her `captured` file name and pixel size; `scale`: percent of the pixels she has on the screen. Fails with code `unsupported`, `busy`, `failed` or `timeout`. */
+  async capture(scale: number): Promise<{ file: string; width: number; height: number }> {
     const c = this.listing('capture');
     if (c === null) throw captureFailure('unsupported');
-    const { file, width, height } = await this.request(c, { v: 1, type: 'capture', background: 'transparent' }, 'captured', LINK_TIMING.capture, captureFailure);
+    const { file, width, height } = await this.request(c, { v: 1, type: 'capture', scale }, 'captured', LINK_TIMING.capture, captureFailure);
     return { file, width, height };
   }
 
