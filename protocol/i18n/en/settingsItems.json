@@ -118,6 +118,8 @@
     "window_background": "Window Background",
     "window_glass_alpha": "Frosted Glass Strength",
     "reduce_motion": "Reduce Motion",
+    "user_avatar": "Your Picture",
+    "user_avatar_frame": "Picture Frame",
     "ui_sounds": "Interface Sounds",
     "ui_zoom": "Interface Scale",
     "ui_language": "Display Language",

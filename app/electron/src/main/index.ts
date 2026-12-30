@@ -102,7 +102,7 @@ import { markSeen, seenIn } from './ops/guide.ts';
 import { type OpsContext, registry, unloadedRegistry } from './ops/index.ts';
 import { ObservationControl } from './ops/observation.ts';
 import { helperStatus } from './ops/permissions.ts';
-import { saveSettings, tellAgentd } from './ops/settings.ts';
+import { avatarDir, saveSettings, tellAgentd } from './ops/settings.ts';
 import { coalescedRestart, cutOff, ProcessHistory } from './ops/supervisor.ts';
 import { runAgentdTool, stopTools as stopRunningTools } from './ops/tools.ts';
 import { HelperSupervisor } from './helper/supervisor.ts';
@@ -1558,7 +1558,7 @@ function makeServe(): UiServe | null {
     const catalog = config.characterCatalog;
     const gameUi = packagedPages === null ? GAME_UI : null;
     return uiServer(root, art, catalog === null ? null : (id, kind) => roster.art(id, kind), gameUi,
-      (id, look) => lookThumbs.bytes(id, look), dances?.sources ?? null);
+      (id, look) => lookThumbs.bytes(id, look), dances?.sources ?? null, avatarDir(config.supportDir));
   } catch (e) {
     log(`no web UI (${errorText(e)}); showing the error page`);
     return null;

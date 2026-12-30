@@ -2,7 +2,7 @@
 // a wipe or a failed request leaves behind.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir, userInfo } from 'node:os';
@@ -162,6 +162,23 @@ test('复制诊断信息 holds states and error codes, no title, path or message
     avatar: () => ({ kind: 'failed', reason: '打开 秘密.txt 失败', code: 'host_exit', detail: '秘密' }) }) }))('app.action', 'copy_diagnostics');
   assert.match(copied, /failed\(host_exit\)[^]*host host_exit ×2[^]*memory store_failed ×1[^]*\n7f3a\.dmp$/);
   assert.doesNotMatch(copied, /秘密|Uncaught|\/Users/);
+});
+
+test('the copy of the user\'s own avatar goes once another is chosen, and only a small WebP is taken', async (t) => {
+  const dir = scratch(t, {}), copies = join(dir, 'user-avatar'), call = caller(opsContext(dir));
+  const webp = (fill: string) => Buffer.concat([Buffer.from('RIFF\0\0\0\0WEBP'), Buffer.from(fill)]).toString('base64');
+  const own = async (fill: string) => ((await call('settings.saveOwnAvatar', webp(fill))) as { values: { userAvatar: string } }).values.userAvatar;
+  const saved = async () => ((await call('settings.read')) as { saved: Record<string, unknown> }).saved.userAvatar;
+  const first = await own('one');
+  await new Promise((resolve) => { setTimeout(resolve, 2); });
+  const second = await own('two');
+  assert.notEqual(first, second);
+  assert.deepEqual([await saved(), readdirSync(copies)], [second, [`${second}.webp`]]);
+  assert.match(readFileSync(join(copies, `${second}.webp`), 'latin1'), /two$/);
+  for (const bad of ['', 7, Buffer.from('<svg/>').toString('base64'), webp('x'.repeat(1 << 20))]) assert.equal(await call('settings.saveOwnAvatar', bad), 'invalid_args');
+  assert.deepEqual([await saved(), readdirSync(copies)], [second, [`${second}.webp`]]);
+  await call('settings.save', { userAvatar: '3' });
+  assert.deepEqual([await saved(), readdirSync(copies)], ['3', []]);
 });
 
 test('settings.save writes only what changed, says what was not applied, and a failed save blocks no later one', async (t) => {

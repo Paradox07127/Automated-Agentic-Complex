@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { navigate } from '../../shell/nav';
 import { Btn } from '../../ui';
-import { Bubble } from '../../ui/game';
+import { frameUrl, pictureUrl, useUserAvatar } from '../../data/userAvatar';
+import { Bubble, UserHead } from '../../ui/game';
 import { MessageText } from '../../features/message';
 import type { WireGuideAction, WireTurn } from '../../domain/wire/context';
 import { GuideActions } from '../../features/message/GuideActions';
@@ -75,6 +76,11 @@ const sameRow = (a: TextMessageProps, b: TextMessageProps) => {
   return Object.keys(a).length === keys.length && keys.every((k) => a[k] === b[k] || (k === 'failure' && failureKey(a) === failureKey(b)));
 };
 
+function MyHead() {
+  const { picture, own, frame } = useUserAvatar();
+  return <UserHead src={picture ? pictureUrl(picture) : undefined} soft={!own} frame={frame ? frameUrl(frame) : undefined} />;
+}
+
 /** User line (his bubble on the right) or her reply (her bubble beside her head on the left), with 「新增记忆 n 条」 below; the memories it used open from its menu. */
 export const TextMessage = memo(function TextMessage({ mine, at, text, roleName, state, failure, source, streaming, selected, mems, learned = [], files, conv, guideActions = [], sticker, headUrl, first = true, fresh, turnId, textOnly, onQuote, onOpenTrace }: TextMessageProps) {
   const { t } = useTranslation(['chat', 'common', 'domain']);
@@ -85,7 +91,7 @@ export const TextMessage = memo(function TextMessage({ mine, at, text, roleName,
   return (
     <div ref={row} className={styles.msg} data-g="cell" data-kind={mine ? 'me' : 'ai'} data-first={first || undefined} data-sel={selected || undefined} data-new={fresh || undefined}>
       <Who name={mine ? t('message.user') : roleName} at={at} via={via} />
-      <Bubble kind={mine ? 'me' : 'her'} head={mine ? undefined : headUrl} name={roleName} first={first} tabIndex={-1} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
+      <Bubble kind={mine ? 'me' : 'her'} head={mine ? undefined : headUrl} own={mine && <MyHead />} name={roleName} first={first} tabIndex={-1} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
         {(text || streaming) && <MessageText text={text} streaming={streaming} />}
         {!mine && !streaming && guideActions.length > 0 && <GuideActions turnId={turnId} actions={guideActions} />}
         {ended && <p className={styles.ended}>{failure ? <ReplyFailure {...failure} /> : `■ ${ended}`}</p>}

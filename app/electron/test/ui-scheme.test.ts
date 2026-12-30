@@ -65,6 +65,15 @@ test('the files of a dance\'s lyrics are its effect file and fonts, from the fir
   for (const name of ['c.wav', 'd.json', 'e.png', '..%2Fsources%2Fa.ass', '']) assert.equal((await ask(name))[0], 404, name);
 });
 
+test('the user\'s own avatar is served from the first one on, and nothing else in its folder', async () => {
+  const avatars = join(tmp, 'user-avatar'), serve = uiServer(root, art, null, null, null, null, avatars);
+  const status = async (name: string) => (await serve(`agentic-complex-ui://app/user-avatar/${name}`)).status;
+  assert.equal(await status('own-1.webp'), 404);
+  mkdirSync(avatars, { recursive: true });
+  for (const name of ['own-1.webp', 'own-2.html']) writeFileSync(join(avatars, name), 'x');
+  assert.deepEqual([await status('own-1.webp'), await status('own-2.html'), await status('..%2Fsecret.js')], [200, 404, 404]);
+});
+
 test('a picture of a character is served under its own type only', async () => {
   const serve = uiServer(root, null, async () => Buffer.from('x')), url = 'agentic-complex-ui://app/characters/si/card';
   const reply = await serve(`${url}.webp`);

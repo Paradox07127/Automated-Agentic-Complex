@@ -20,6 +20,7 @@
     "settings.read": {"on": ["main", "stack", "onboarding"]},
     "settings.desktopShortcut": {"on": ["main"]},
     "settings.save": {"on": ["main", "onboarding"]},
+    "settings.saveOwnAvatar": {"on": ["main"]},
     "settings.previewDestructive": {"on": ["main"]},
     "settings.validateHotkey": {"on": ["main", "onboarding"]},
     "settings.microphones": {"on": ["main"]},

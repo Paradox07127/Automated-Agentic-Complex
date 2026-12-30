@@ -97,6 +97,19 @@
     "invalid_text": "The content is empty or longer than 500 characters",
     "unknown_character": "This Operator is no longer in the Operator list. Open memories again from the Operator list, or add it as a shared memory"
   },
+  "avatar": {
+    "title": "Your Picture",
+    "edit": "Change Your Picture",
+    "upload": "Upload",
+    "own": "Uploaded Picture",
+    "none": "Default Picture",
+    "picture": "Picture {{n}}",
+    "frames": "Frame",
+    "noFrame": "No Frame",
+    "frame": "Frame {{n}}",
+    "unreadable": "Couldn’t read this picture. Choose a PNG, JPG or WebP file",
+    "failed": "Couldn’t change your picture: {{reason}}"
+  },
   "plate": {
     "label": "Profile: {{name}}",
     "noName": "Your name isn’t recorded yet",

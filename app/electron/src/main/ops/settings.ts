@@ -1,5 +1,5 @@
 // `settings.*` over config.json, and what a save has the running parts do.
-import { lstatSync, rmSync, truncateSync } from 'node:fs';
+import { lstatSync, mkdirSync, readdirSync, rmSync, truncateSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
@@ -10,6 +10,7 @@ import {
   type SettingValue, settingValues, snapshot, validateHotkey, valuesById, withSettings,
 } from '../../common/settings.ts';
 import { configStore } from '../config-store.ts';
+import { writeAtomic } from '../files.ts';
 import { crashDumps } from '../crash.ts';
 import { ERROR_FILES, LOG_SOURCES } from '../../common/log-line.ts';
 import { flushErrors, flushLogs } from '../log.ts';
@@ -24,6 +25,10 @@ import { askForPluginGrants } from './permissions.ts';
 import { parseJson } from '../../common/json.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 import { agentdError } from '../../../../../protocol/ui-bridge/shell.mts';
+
+/** The copy of the user's own avatar, a square WebP the page made; served as `user-avatar/`. */
+export const avatarDir = (supportDir: string) => join(supportDir, 'user-avatar');
+const MAX_AVATAR_BYTES = 1 << 20;
 
 /** Merges `values` into the file. */
 export function saveSettings(path: string, values: Record<string, SettingValue>): void {
@@ -129,6 +134,15 @@ export function settingsOps(ctx: OpsContext, tells = true): PageOps {
     }
     return [];
   };
+  /** Deletes the copies of the user's own pictures, but for the one named `kept`. */
+  const dropAvatars = (kept: string) => {
+    const dir = avatarDir(ctx.config.supportDir);
+    try {
+      for (const name of readdirSync(dir)) if (name !== `${kept}.webp`) rmSync(join(dir, name), { force: true });
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') ctx.log(`old avatar not deleted: ${errorText(e)}`);
+    }
+  };
   const saveTurn = inTurn();
   const write = async (changes: Record<string, SettingValue>): Promise<OpAnswer<'settings.save'>> => {
     let saved: Record<string, SettingValue>;
@@ -160,6 +174,7 @@ export function settingsOps(ctx: OpsContext, tells = true): PageOps {
       return refusal(code);
     }
     chosen();
+    if (Object.hasOwn(plan.write, 'user_avatar')) dropAvatars(String(plan.write.user_avatar));
     // The save does not wait for the system's prompt.
     const turnedOn = Object.keys(plan.write).filter((k) => k.startsWith('plugins.') && plan.write[k] === true);
     if (turnedOn.length > 0) void askForPluginGrants(ctx, turnedOn.map((k) => k.slice('plugins.'.length)));
@@ -202,6 +217,25 @@ export function settingsOps(ctx: OpsContext, tells = true): PageOps {
         const r = await write(parsed);
         if (r.restart === 'backend') ctx.supervisor.restartSoon(Object.keys(asked).filter((id) => rowById(id)?.restart === 'backend'), ctx.surface === 'onboarding');
         return r;
+      });
+    },
+    'settings.saveOwnAvatar': ([picture]) => {
+      const bytes = Buffer.from(typeof picture === 'string' ? picture : '', 'base64');
+      if (bytes.length > MAX_AVATAR_BYTES || bytes.toString('latin1', 0, 4) !== 'RIFF' || bytes.toString('latin1', 8, 12) !== 'WEBP') {
+        throw new BridgeFailure('invalid_args', 'picture must be a WebP');
+      }
+      return saveTurn(async () => {
+        const dir = avatarDir(ctx.config.supportDir), name = `own-${Date.now()}`, file = join(dir, `${name}.webp`);
+        try {
+          mkdirSync(dir, { recursive: true });
+          writeAtomic(file, bytes, 0o600);
+        } catch (e) {
+          ctx.log(`avatar not saved: ${errorText(e)}`);
+          return refusal((e as NodeJS.ErrnoException).code === 'ENOSPC' ? 'disk_full' : 'write_failed');
+        }
+        const saved = await write({ user_avatar: name });
+        if (saved.error !== undefined) rmSync(file, { force: true });
+        return saved;
       });
     },
     /** protocol.ts `DeletionPreview`: what agentd would delete now if the data kind behind `id` were revoked. */

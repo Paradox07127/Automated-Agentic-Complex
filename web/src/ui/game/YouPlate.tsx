@@ -10,9 +10,13 @@ export interface YouPlateProps {
   label: string;
   pressed: boolean;
   onClick: () => void;
+  /** 圆里的头像，点它换头像 */
+  avatar: ReactNode;
+  avatarLabel: string;
+  onAvatar: () => void;
 }
 
-export function YouPlate({ name, note, empty, label, pressed, onClick }: YouPlateProps) {
+export function YouPlate({ name, note, empty, label, pressed, onClick, avatar, avatarLabel, onAvatar }: YouPlateProps) {
   return (
     <span className={styles.plate} data-stub="YouPlate" data-none={name == null || undefined}>
       <button type="button" aria-pressed={pressed} aria-label={label} onClick={onClick}>
@@ -20,6 +24,9 @@ export function YouPlate({ name, note, empty, label, pressed, onClick }: YouPlat
           <b title={name ?? undefined}>{name ?? empty}</b>
           {note != null && <span title={typeof note === 'string' ? note : undefined}>{note}</span>}
         </span>
+      </button>
+      <button type="button" className={styles.ring} aria-label={avatarLabel} title={avatarLabel} onClick={onAvatar}>
+        {avatar}
       </button>
     </span>
   );

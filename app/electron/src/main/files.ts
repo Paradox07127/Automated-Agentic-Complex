@@ -3,15 +3,15 @@ import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rm
 import { dirname } from 'node:path';
 import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
 
-/** Writes `text` to a new temporary file beside `path`, syncs it to disk and renames it over `path`; `mode` is the new file's. */
-export function writeAtomic(path: string, text: string, mode?: number): void {
+/** Writes `content` to a new temporary file beside `path`, syncs it to disk and renames it over `path`; `mode` is the new file's. */
+export function writeAtomic(path: string, content: string | Uint8Array, mode?: number): void {
   const temp = `${path}.${process.pid}.tmp`;
   // Whatever an earlier process left at this name goes first; `wx` then refuses anything put back in between.
   rmSync(temp, { force: true });
   const fd = openSync(temp, 'wx', mode);
   try {
     try {
-      writeFileSync(fd, text);
+      writeFileSync(fd, content);
       fsyncSync(fd);
     } finally {
       closeSync(fd);

@@ -350,6 +350,10 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         if (isUiLanguage(lng)) void i18next.changeLanguage(lng);
         return { restart: 'none', values, notApplied: [] };
       },
+      saveOwnAvatar: async () => {
+        saved.userAvatar = `own-${Date.now()}`;
+        return { restart: 'none', values: { userAvatar: saved.userAvatar }, notApplied: [] };
+      },
       previewDestructive: async () => ({
         total: 188,
         counts: { task_understanding: 12, typed_values: 0, episodes: 71, facts: 9 },

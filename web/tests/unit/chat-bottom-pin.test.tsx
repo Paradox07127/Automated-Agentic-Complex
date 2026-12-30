@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Message, WireTurn } from '../../src/domain';
@@ -72,7 +73,10 @@ it('a day skipped off screen is measured again when an older page adds rows to i
   const at = new Date(2026, 0, 5, 12).getTime();
   const line = (text: string): Message => ({ kind: 'me', text, at });
   const props = { roleName: '祀', headUrl: null, requests: [], roleId: null, names: {}, now: at, failureOf: () => null, selectedTurn: null, onQuote: () => {}, onOpenTrace: () => {} } as unknown as MessageListProps;
-  const { container, rerender } = render(<MessageList {...props} messages={[line('b')]} />);
+  const client = new QueryClient();
+  const { container, rerender } = render(<MessageList {...props} messages={[line('b')]} />, {
+    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  });
   const day = container.firstElementChild as HTMLElement;
   leave();
   expect(day.style.contentVisibility).toBe('auto');

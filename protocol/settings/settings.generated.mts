@@ -540,6 +540,20 @@ const TABLE = [
     "live": "appearance"
   },
   {
+    "key": "user_avatar",
+    "id": "userAvatar",
+    "kind": "text",
+    "default": "",
+    "restart": "none"
+  },
+  {
+    "key": "user_avatar_frame",
+    "id": "userAvatarFrame",
+    "kind": "text",
+    "default": "",
+    "restart": "none"
+  },
+  {
     "key": "ui_sounds",
     "id": "uiSounds",
     "page": "general/appearance",

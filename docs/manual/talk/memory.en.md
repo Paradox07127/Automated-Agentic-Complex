@@ -19,6 +19,12 @@ There are two ways:
 
 To have her call you by another name, tell her “Call me Kobayashi”. She uses that name from her next reply.
 
+## Change your picture
+
+On the [Memory](app:memory) page, click the circle beside your name at the top left. Upload a picture of your own (PNG, JPG or WebP) or pick one that is there. It takes effect at once, and it stands beside each of your messages in chat.
+
+An uploaded picture stays on this computer, cut to the square in its middle. When you change to another, that copy is deleted; your original file is not touched.
+
 ## When she remembers by herself
 
 | When | What she looks at | What is kept |

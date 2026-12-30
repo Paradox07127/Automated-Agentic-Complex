@@ -16,17 +16,9 @@
   height: 42px;
 }
 
-/* The chat page (.c-body .g-msg): a 42 px square head with a 1 px rim, the user's the friend icon at 60 %. */
+/* The chat page (.c-body .g-msg): a 42 px square head with a 1 px rim; the user's is UserHead. */
 .face {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  border-radius: var(--ef-r-2);
-  background: var(--ef-k-grey88);
-  box-shadow: 0 0 0 var(--ef-lw-hair) var(--ef-k-w85);
-  color: var(--ef-hud-ink);
+  composes: face from './UserHead.module.css';
 }
 
 .face > [data-stub='CharacterArt'] {

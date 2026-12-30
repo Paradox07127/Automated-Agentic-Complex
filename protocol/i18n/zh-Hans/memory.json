@@ -95,6 +95,19 @@
     "invalid_text": "内容为空或超过 500 个字符",
     "unknown_character": "该角色已不在角色列表中。请从角色列表重新打开记忆，或改记为共享记忆"
   },
+  "avatar": {
+    "title": "头像",
+    "edit": "更换头像",
+    "upload": "上传图片",
+    "own": "上传的图片",
+    "none": "默认头像",
+    "picture": "头像 {{n}}",
+    "frames": "头像框",
+    "noFrame": "不用头像框",
+    "frame": "头像框 {{n}}",
+    "unreadable": "未能读取这张图片，请换一张 PNG、JPG 或 WebP 图片",
+    "failed": "未能更换头像：{{reason}}"
+  },
   "plate": {
     "label": "档案：{{name}}",
     "noName": "尚未记录你的称呼",

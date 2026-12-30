@@ -66,6 +66,8 @@ export interface SettingsOps {
   read(): Promise<SettingsSnapshot>;
   desktopShortcut(enabled?: boolean): Promise<boolean | null>;
   save(changes: Record<SettingId, SettingValue>): Promise<SettingsSaveResult>;
+  /** Keeps a copy of the user's own picture, a WebP in base64, and makes it their avatar: `userAvatar` becomes the name it is served by, `/user-avatar/<name>.webp`. */
+  saveOwnAvatar(picture: string): Promise<SettingsSaveResult>;
   /** Counts for the danger dialog of a destructive setting; deletes nothing. */
   previewDestructive(id: SettingId): Promise<DeletionPreview>;
   validateHotkey(id: SettingId, combo: string): Promise<HotkeyCheck>;

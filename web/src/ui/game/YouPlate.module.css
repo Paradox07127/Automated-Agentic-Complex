@@ -1,10 +1,11 @@
-/* The user's nameplate (.w-you): a 62 px dark plate, the shadow straight below, a dashed ring at the top right. */
+/* The user's nameplate (.w-you): a 62 px dark plate, the shadow straight below, the user's avatar in a ring at the right. */
 .plate {
+  position: relative;
   display: flex;
   min-width: 0;
 }
 
-.plate > button {
+.plate > button:first-child {
   position: relative;
   display: grid;
   align-content: center;
@@ -20,29 +21,50 @@
   transition: translate var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
-.plate > button:hover {
+.plate > button:first-child:hover {
   background-image: linear-gradient(var(--ef-btn-hover), var(--ef-btn-hover));
 }
 
-.plate > button:active {
+.plate > button:first-child:active {
   translate: 0 1px;
 }
 
-.plate > button::after {
-  content: '';
+.ring {
   position: absolute;
   top: var(--ef-sp-8);
   right: var(--ef-sp-10);
   width: 46px;
   height: 46px;
-  border: 1px dashed var(--ef-k-w28);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+}
+
+.ring::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--ef-k-w28);
   border-radius: 50%;
   pointer-events: none;
-  box-sizing: border-box;
+}
+
+.ring:has([data-empty])::after {
+  border-style: dashed;
+}
+
+.ring [data-empty] > span {
+  background: none;
+  box-shadow: none;
+}
+
+.ring:hover::after {
+  border-color: var(--ef-hud-ink);
 }
 
 /* Picked: the wiki's yellow bar at the left edge. */
-.plate > button[aria-pressed='true'] {
+.plate > button:first-child[aria-pressed='true'] {
   box-shadow: inset var(--ef-sp-5) 0 0 var(--ef-kit-wrow-bar), var(--ef-shadow-g-drop);
 }
 
