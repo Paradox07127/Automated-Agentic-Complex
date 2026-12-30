@@ -7,7 +7,8 @@ A release goes public in three runs:
   3. --version V --notes <notes.md> --title <title> --publish                             (makes it public)
 The build commit must be on GitHub before --publish; land.py pushes it. The tag names its public commit (see public_commit) even if
 the default branch has moved.
-The notes are the mail of this version in the app: README.md has their template, and --publish refuses notes without its marks.
+The notes are the mail of this version in the app: README.md has their template, and --publish refuses notes without its marks or with
+too many entries. It adds the download table and the link to the commits itself.
 Updaters do not see a draft. A beta channel's release is a prerelease, which only beta builds read; a stable release also
 carries its feed as the beta channel's. The token is VPK_TOKEN, so it is not on the command line. The release-receipt.json beside
 each --releases directory must be of a pack for publishing, and every run's of one commit; the draft's APP files carry it from run to run.
@@ -119,7 +120,7 @@ def create_downloads_command(repo):
 def publish_command(repo, version, releases, commit, notes=None, title=None):
     """A beta channel among releases makes it a prerelease."""
     return ['gh', 'release', 'edit', 'v' + version, '--repo', repo.removeprefix('https://github.com/'), '--draft=false', '--target', commit,
-            *(['--title', title] if title else []), *(['--notes-file', str(notes)] if notes else []),
+            *(['--title', title] if title else []), *(['--notes', notes] if notes else []),
             *([f"--prerelease={str(any(channel(path).endswith('-beta') for path in releases)).lower()}"] if releases else [])]
 
 
@@ -138,15 +139,41 @@ def download_previous(vpk, name, releases, env=None):
         print(f'vpk download of the previous {name} release failed, packing without a delta: {e}', file=sys.stderr)
 
 
-# The app cuts a mail at these (web/src/pages/inbox/notes.ts).
-MARKS = ('mail:', 'lang:zh', 'lang:en')
+# The app cuts a mail at these (web/src/pages/inbox/notes.ts). The Japanese part is one comment, so only the app shows it.
+MARKS = {'<!-- mail: … -->': r'<!--\s*mail:', '<!-- lang:zh -->': r'<!--\s*lang:zh\s*-->', '<!-- lang:en -->': r'<!--\s*lang:en\s*-->',
+         '<!-- lang:ja … -->': r'(?ms)<!--\s*lang:ja\s*$.*?^-->'}
+# Of one language.
+MAX_ENTRIES = 20
 
 
-def check_notes(notes):
+def read_notes(notes):
     if notes is None: raise ValueError('--publish needs --notes')
     text = Path(notes).read_text(encoding='utf-8')
-    missing = [mark for mark in MARKS if not re.search(rf'<!--\s*{mark}', text)]
-    if missing: raise ValueError(f"{notes} lacks {', '.join(f'<!-- {mark} -->' for mark in missing)}; nothing was uploaded")
+    missing = [mark for mark, pattern in MARKS.items() if not re.search(pattern, text)]
+    if missing: raise ValueError(f"{notes} lacks {', '.join(missing)}; nothing was uploaded")
+    for part in re.split(r'<!--\s*lang:', text)[1:]:
+        entries = len(re.findall(r'(?m)^[-*] ', part))
+        if entries > MAX_ENTRIES: raise ValueError(f'{notes} has {entries} entries in {part[:2]}, more than {MAX_ENTRIES}; nothing was uploaded')
+    return text
+
+
+def release_body(text, repo, tag, platforms, name, previous):
+    """The notes with the download table of the channel name (stable or beta) and, when there was a previous release, the commits since."""
+    def link(label, file): return f'[{label}]({repo}/releases/download/{tag}/{file})'
+    rows = {'macos-arm64': f"| **Mac**（Apple 芯片 / Apple silicon，macOS 15+） | {link('**DMG**', 'Agentic.Complex.dmg')} | "
+                           f"{link('ZIP', f'AgenticComplex-osx-arm64-{name}-Portable.zip')} |",
+            'windows-x64': f"| **Windows** 10/11 x64 | {link('**Setup.exe**', f'AgenticComplex-win-x64-{name}-Setup.exe')} | "
+                           f"{link('ZIP', f'AgenticComplex-win-x64-{name}-Portable.zip')} |"}
+    guide = f'{repo}/blob/main/docs/manual/start/install'
+    table = '\n'.join(['## 下载 / Download', '', '| 你的电脑 / Your computer | 安装版 / Installer | 免安装 / Portable |', '|---|---|---|',
+                       *(row for platform, row in rows.items() if platform in platforms), '',
+                       f'已经装过的，在应用里点「检查更新」就行，Assets 里的其他文件不用下载。Windows 提示未知发布者时，点「更多信息 → 仍要运行」。[安装说明]({guide}.md)', '',
+                       'Already installed? Use **Check for Updates** in the app; ignore the other files under Assets. '
+                       f'If Windows SmartScreen warns, click **More info → Run anyway**. [Install guide]({guide}.en.md)', '', ''])
+    at = re.search(r'<!--\s*lang:', text).start()
+    # The second lang:en mark ends the English mail of apps that do not know the Japanese comment.
+    commits = f'\n<!-- lang:en -->\n\n[全部提交 / Full list of commits]({repo}/compare/{previous}...{tag})\n' if previous else ''
+    return text[:at] + table + text[at:] + commits
 
 
 def archive_of(entry):
@@ -187,7 +214,7 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
     """Uploads everything into the draft v<version>; components, and with downloads those beside releases, into the public
     downloads release; with publish, makes the draft public."""
     if not os.environ.get('VPK_TOKEN'): raise ValueError('VPK_TOKEN is not set')
-    if publish: check_notes(notes)
+    if publish: text = read_notes(notes)
     env = {}
     if releases and vpk is None:
         import release
@@ -268,6 +295,11 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
                 if (feed := re.fullmatch(r'releases\.(.+)\.json', name)) and (platform := platform_of(feed[1])) not in published:
                     raise ValueError(f'the draft has an app for {platform} without its {APP.format(platform)}; upload its packages again')
             check_downloads(published, listed)
+            beta = not any(feed.endswith('-stable.json') for feed in (*draft, *(f'releases.{name}.json' for name in names)))
+            # Beta updaters see every release, stable ones only those that are no prerelease.
+            previous = remote('releases?per_page=100', '[.[] | select((.draft | not) and (.tag_name | startswith("v")) and .tag_name != "%s"%s)]'
+                              ' | max_by(.published_at).tag_name // ""' % (tag, '' if beta else ' and (.prerelease | not)'))
+            body = release_body(text, repo, tag, published, 'beta' if beta else 'stable', previous)
         for command in uploads: run(command, env=os.environ | env, check=True)
         for path in releases:
             name = channel(path)
@@ -292,7 +324,7 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
     if dmg is not None:
         gh_run(asset_command(repo, tag, dmg))
     if publish:
-        gh_run(publish_command(repo, version, releases, commit, notes, title))
+        gh_run(publish_command(repo, version, releases, commit, body, title))
     return commands
 
 

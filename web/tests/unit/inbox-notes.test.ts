@@ -42,6 +42,12 @@ it('shows the part of the display language, English where there is none, and cou
   expect(readNote(MARKED + JAPANESE, 'App 1.2', 'ja')).toMatchObject({ text: '## 新機能\n\n- 設定を描き直しました。', count: 1 });
 });
 
+it('reads Japanese that GitHub does not show, and keeps it and what follows out of the other mails', () => {
+  const body = `${MARKED}<!-- lang:ja\n## 新機能\n\n- 設定を描き直しました。\n-->\n<!-- lang:en -->\n\n[Commits](https://example.com)\n`;
+  expect(readNote(body, 'App 1.2', 'ja')).toMatchObject({ text: '## 新機能\n\n- 設定を描き直しました。', count: 1 });
+  expect(readNote(body, 'App 1.2', 'en')).toEqual(readNote(MARKED, 'App 1.2', 'en'));
+});
+
 it('shows a body without marks whole, under the release’s own name', () => {
   const body = '## 修复\n\n- 一。\n\n## Fixes\n\n- One.';
   expect(readNote(body, 'App 1.1', 'en')).toEqual({ title: 'App 1.1', text: body, count: 2 });

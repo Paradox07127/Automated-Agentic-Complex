@@ -1,6 +1,7 @@
 import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -11,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import publish_github
 
 VERSION = '0.3.0-20261203.91503'
-NOTES = '<!-- mail: 新 | New -->\n<!-- lang:zh -->\n- 一\n<!-- lang:en -->\n- One\n'
+NOTES = '<!-- mail: 新 | New | 新 -->\n<!-- lang:zh -->\n- 一\n<!-- lang:en -->\n- One\n<!-- lang:ja\n- いち\n-->\n'
 
 
 REPO = 'https://github.com/example/test-releases'
@@ -28,7 +29,7 @@ class GitHub:
     def __init__(self):
         self.releases, self.uploaded, self.public, self.cut = {}, [], [], None
         self.tags, self.main, self.commits = {}, 'd' * 40, {'c' * 40, 'd' * 40}
-        self.beta = False
+        self.beta, self.previous, self.body = False, '', None
 
     def index(self):
         return json.loads(self.releases[DOWNLOADS][INDEX])['components']
@@ -49,6 +50,7 @@ class GitHub:
                 ref = route.removeprefix('commits/')
                 answer = self.tags[ref[5:]] if ref.startswith('tags/') else ref
                 if answer not in self.commits: return subprocess.CompletedProcess(command, 1, stderr='commit not found')
+            elif route.startswith('releases?'): answer = self.previous
             else: raise AssertionError(route)
             return subprocess.CompletedProcess(command, 0, stdout=answer)
         verb, tag = command[2:4]
@@ -59,6 +61,7 @@ class GitHub:
             self.tags.setdefault(tag, command[command.index('--target') + 1] if '--target' in command else self.main)
             for field in command:
                 if field.startswith('--prerelease='): self.beta = field.endswith('=true')
+            self.body = command[command.index('--notes') + 1]
             self.public.append(tag)
         elif tag not in self.releases:
             return subprocess.CompletedProcess(command, 1, stdout='', stderr='release not found')
@@ -380,13 +383,32 @@ class PublishGithubTests(unittest.TestCase):
                 publish_github.publish(VERSION, [win, mac], vpk=Path('/tools/vpk'), run=run)
             run.assert_not_called()
 
-    def test_notes_without_their_language_marks_are_not_published(self):
+    def test_the_published_notes_get_the_downloads_of_their_channel_and_the_commits_since_the_last_release(self):
         with tempfile.TemporaryDirectory() as tmp:
-            notes = Path(tmp) / 'notes.md'; notes.write_text(NOTES.replace('lang:en', ''), encoding='utf-8')
-            run = mock.Mock()
-            with mock.patch.dict('os.environ', {'VPK_TOKEN': 't'}), self.assertRaisesRegex(ValueError, 'lang:en'):
-                publish_github.publish(VERSION, [], vpk=Path('/tools/vpk'), run=run, notes=notes, publish=True)
-            run.assert_not_called()
+            notes = Path(tmp) / 'notes.md'; notes.write_text(NOTES, encoding='utf-8')
+            for name, previous in (('stable', 'v0.2.0-1'), ('beta', '')):
+                github = GitHub(); github.previous = previous
+                mac, win = self.releases(tmp, f'osx-arm64-{name}'), self.releases(tmp, f'win-x64-{name}')
+                self.offered(mac, 'macos-arm64'); self.offered(win, 'windows-x64')
+                self.publish(github, [mac]); self.publish(github, [win])
+                self.publish(github, [], notes=notes, publish=True)
+                head, end = github.body.split(NOTES[NOTES.index('<!-- lang:zh'):])
+                with self.subTest(name):
+                    self.assertEqual(re.findall(rf'{REPO}/releases/download/{DRAFT}/([^)]+)', head),
+                                     ['Agentic.Complex.dmg', f'AgenticComplex-osx-arm64-{name}-Portable.zip',
+                                      f'AgenticComplex-win-x64-{name}-Setup.exe', f'AgenticComplex-win-x64-{name}-Portable.zip'])
+                    self.assertEqual(f'{REPO}/compare/v0.2.0-1...{DRAFT}' in end, bool(previous))
+
+    def test_notes_that_lack_a_language_show_japanese_on_github_or_run_long_are_not_published(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            notes = Path(tmp) / 'notes.md'
+            for text, reason in ((NOTES.replace('lang:en', ''), 'lang:en'), (NOTES.replace('lang:ja', 'lang:ja -->'), 'lang:ja'),
+                                 (NOTES.replace('- One\n', '- One\n' * 21), '21 entries')):
+                notes.write_text(text, encoding='utf-8')
+                run = mock.Mock()
+                with self.subTest(reason), mock.patch.dict('os.environ', {'VPK_TOKEN': 't'}), self.assertRaisesRegex(ValueError, reason):
+                    publish_github.publish(VERSION, [], vpk=Path('/tools/vpk'), run=run, notes=notes, publish=True)
+                run.assert_not_called()
 
 
 if __name__ == '__main__':

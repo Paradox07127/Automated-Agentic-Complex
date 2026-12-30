@@ -28,30 +28,56 @@ codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Com
 
 ## Release notes
 
-The body given to `publish_github.py --notes` is also this version's mail in the app's Mailbox. The comments are invisible on GitHub: `mail:` holds the mail's title, and `lang:zh`, `lang:en` (and `lang:ja` when there is one) stand before each language's part. A mail shows the part in the display language, or English without one. The Download section stays out of the mail. `--publish` refuses a body without `mail:`, `lang:zh` or `lang:en`.
+The body given to `publish_github.py --notes` is both the GitHub release page and this version's mail in the app's Mailbox.
+
+- The page shows Chinese and English. Japanese stands whole in one comment: GitHub hides it, and only the mail of the Japanese interface shows it.
+- At most 20 entries for each language, one sentence each where possible, and only changes a user notices. Delete a section with nothing in it.
+- “Before you update” holds only what the user has to do for this version. “Known issues” holds only what is new in this version; lasting ones go on their page of the manual.
+- `--publish` adds the download table and the link to the commits; do not write them. They stay out of the mail.
+- `mail:` holds the mail's title. Each language's part starts at its `lang:` mark, and the Japanese one ends with a line `-->`. `--publish` refuses a body that lacks one of these or has more than 20 entries in a language.
 
 ```markdown
 <!-- mail: 中文标题 | English title | 日本語の件名 -->
 
 <!-- lang:zh -->
-## 这次可以试什么
+## 更新前
 
-- **……**。
+## 新功能
+
+- **……**：……。
+
+## 改动
 
 ## 修复
 
 ## 已知问题
 
 <!-- lang:en -->
-## Download
+## Before you update
 
-## What's new
+## New
 
-- **…**
+- **…**: ….
 
-## Fixes
+## Changed
+
+## Fixed
 
 ## Known issues
+
+<!-- lang:ja
+## 更新する前に
+
+## 新機能
+
+- **……**：……。
+
+## 変更
+
+## 修正
+
+## 既知の問題
+-->
 ```
 
 ## Preparing the harness runtime

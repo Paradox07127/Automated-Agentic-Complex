@@ -1,4 +1,5 @@
 // A GitHub release's notes as a mail. Hidden comments in the Markdown name the mail's title and where each language's part starts.
+// A part may stand inside its comment (`<!-- lang:ja`, the text, a line `-->`): then only the app shows it.
 import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
 
 export interface Note {
@@ -10,7 +11,7 @@ export interface Note {
 }
 
 const MAIL = /<!--\s*mail:([\s\S]*?)-->/;
-const LANG = /<!--\s*lang:(zh|en|ja)\s*-->/g;
+const LANG = /<!--\s*lang:(zh|en|ja)\s*(?:-->|$)/gm;
 const HEADING = /^(#{1,6})\s+(.+)$/;
 const DOWNLOAD = /^(下载|download|ダウンロード)/i;
 const NOT_CHANGES = /^(已知问题|known issues|既知の問題|before you update|更新前|更新する前)/i;
@@ -27,7 +28,7 @@ function partOf(body: string, lang: UiLanguage): string {
   const of = (id: string) => marks.findIndex((m) => m[1] === id);
   const at = [of(lang === 'zh-Hans' ? 'zh' : lang), of('en'), 0].find((i) => i >= 0)!;
   const mark = marks[at];
-  return mark ? body.slice(mark.index + mark[0].length, marks[at + 1]?.index) : body;
+  return mark ? body.slice(mark.index + mark[0].length, marks[at + 1]?.index).split(/^-->/m)[0]! : body;
 }
 
 export function readNote(body: string, name: string, lang: UiLanguage): Note {

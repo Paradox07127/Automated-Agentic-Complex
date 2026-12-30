@@ -28,30 +28,56 @@ codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Com
 
 ## 发布说明
 
-`publish_github.py --notes` 的正文也是应用信箱里这个版本的信。注释在 GitHub 上看不见：`mail:` 是信的标题，`lang:zh`、`lang:en`（有日文时加 `lang:ja`）放在每种语言那一段的前面，信只显示界面语言的那一段，没有就显示英文。「下载」段不进信里。缺 `mail:`、`lang:zh` 或 `lang:en` 时 `--publish` 拒绝发布。
+`publish_github.py --notes` 的正文既是 GitHub 发布页，也是应用信箱里这个版本的信。
+
+- 发布页直接显示中文和英文。日文整段写在一个注释里，GitHub 不显示，只有日文界面的信会显示。
+- 每种语言最多 20 条，一条尽量一句，只写用户能察觉的变化。没有内容的小节删掉。
+- 「更新前」只写这一版要用户动手的事。「已知问题」只写这一版新出现的，长期的写进手册对应的页面。
+- 下载表和提交对比链接由 `--publish` 加上，不用写。它们不进信里。
+- `mail:` 是信的标题。每种语言的那一段从 `lang:` 标记开始，日文那段以单独一行 `-->` 结束。缺任何一个，或某种语言超过 20 条，`--publish` 拒绝发布。
 
 ```markdown
 <!-- mail: 中文标题 | English title | 日本語の件名 -->
 
 <!-- lang:zh -->
-## 这次可以试什么
+## 更新前
 
-- **……**。
+## 新功能
+
+- **……**：……。
+
+## 改动
 
 ## 修复
 
 ## 已知问题
 
 <!-- lang:en -->
-## Download
+## Before you update
 
-## What's new
+## New
 
-- **…**
+- **…**: ….
 
-## Fixes
+## Changed
+
+## Fixed
 
 ## Known issues
+
+<!-- lang:ja
+## 更新する前に
+
+## 新機能
+
+- **……**：……。
+
+## 変更
+
+## 修正
+
+## 既知の問題
+-->
 ```
 
 ## 准备内核运行时
