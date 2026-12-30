@@ -101,6 +101,11 @@ POINT message_point() {
     return {static_cast<short>(LOWORD(xy)), static_cast<short>(HIWORD(xy))};
 }
 
+// The tick of the message at hand: WM_INPUT may have waited in the queue. Extends its 32-bit time across tick rollover.
+uint64_t message_tick(uint64_t now) {
+    return now - static_cast<LONG>(static_cast<DWORD>(now) - static_cast<DWORD>(GetMessageTime()));
+}
+
 // sent: the tick of the last event of a throttled kind.
 void activity(const char* kind, uint64_t* sent, uint64_t now, const char* motion = nullptr, bool escape = false, int button = -1) {
     if (!g_input || (g_presses_only && std::strncmp(kind, "mouse_", 6) != 0)) return;
@@ -115,9 +120,7 @@ void activity(const char* kind, uint64_t* sent, uint64_t now, const char* motion
     if (std::strcmp(kind, "mouse_down") == 0) {
         data.set("x", json::integer(point.x));
         data.set("y", json::integer(point.y));
-        // WM_INPUT may have waited in the queue. Extend its 32-bit message time across tick rollover.
-        const LONG age = static_cast<LONG>(static_cast<DWORD>(now) - static_cast<DWORD>(GetMessageTime()));
-        data.set("at", json::number(static_cast<double>(static_cast<int64_t>(now) - age) / 1000.0));
+        data.set("at", json::number(static_cast<double>(message_tick(now)) / 1000.0));
     }
     if (escape) {
         data.set("key", json::str("escape"));
@@ -249,7 +252,7 @@ void count_input(const RAWINPUT& raw, uint64_t now, bool dragging) {
         bool escape = g_escape && raw.data.keyboard.VKey == VK_ESCAPE && !(raw.data.keyboard.Flags & RI_KEY_BREAK) &&
                       !g_down[VK_ESCAPE];
         const bool modifier = track_modifiers(raw.data.keyboard);
-        if (ptt_key(raw.data.keyboard.VKey, raw.data.keyboard.Flags, modifier, g_modifiers)) {
+        if (ptt_key(raw.data.keyboard.VKey, raw.data.keyboard.Flags, modifier, g_modifiers, message_tick(now))) {
             SetTimer(g_window, kHoldTimer, kHoldMs, nullptr);
         }
         key_action(raw.data.keyboard, modifier, synthetic);

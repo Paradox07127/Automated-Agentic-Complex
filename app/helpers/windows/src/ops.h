@@ -110,8 +110,8 @@ Outcome mic_pause(const json::Value& params);
 Outcome mic_stop(const json::Value& params);
 Outcome ptt_register(const json::Value& params);
 Outcome ptt_unregister(const json::Value& params);
-// On the watch thread: whether a hold is down after the key. held has still_held's bits.
-bool ptt_key(unsigned vkey, unsigned flags, bool modifier, unsigned held);
+// On the watch thread: whether a hold is down after the key. held has still_held's bits; at is the key's own tick.
+bool ptt_key(unsigned vkey, unsigned flags, bool modifier, unsigned held, uint64_t at);
 // Whether a hold is down; one whose release went to another desktop ends here.
 bool ptt_holding();
 void ptt_lock();

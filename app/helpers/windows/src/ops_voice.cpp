@@ -908,6 +908,8 @@ std::string parse_combo(const std::string& text, Combo& combo) {
 std::mutex g_ptt_lock;
 bool g_ptt_registered = false, g_ptt_down = false;
 bool g_ptt_typed = false;  // ptt.typed went out for this hold
+// The end of the last hold ptt_hotkey followed, UINT64_MAX during one: Raw Input from before it tells of that hold again.
+uint64_t g_ptt_followed = 0;
 Combo g_combo;
 // The current registration's: each ptt.register replaces it, so an event chosen before then never goes out after.
 std::shared_ptr<std::atomic<bool>> g_ptt_live = std::make_shared<std::atomic<bool>>(false);
@@ -949,10 +951,13 @@ void ptt_hotkey(const Combo& combo) {
         std::lock_guard<std::mutex> hold(g_ptt_lock);
         if (!unheard()) return;
         g_ptt_down = true;
+        g_ptt_followed = UINT64_MAX;
         live = g_ptt_live;
     }
     send_event("ptt.down", json::object(), *live);
     while (ptt_holding()) Sleep(20);
+    std::lock_guard<std::mutex> hold(g_ptt_lock);
+    g_ptt_followed = GetTickCount64();
 }
 
 // Windows gives the combo's presses to no other program meanwhile. A hot key belongs to its thread, so it has one.
@@ -1166,7 +1171,7 @@ Outcome mic_stop(const json::Value& params) {
     }));
 }
 
-bool ptt_key(unsigned vkey, unsigned flags, bool modifier, unsigned held) {
+bool ptt_key(unsigned vkey, unsigned flags, bool modifier, unsigned held, uint64_t at) {
     bool up = (flags & RI_KEY_BREAK) != 0, extended = (flags & RI_KEY_E0) != 0;
     const char* event = nullptr;
     bool holding = false;
@@ -1181,7 +1186,7 @@ bool ptt_key(unsigned vkey, unsigned flags, bool modifier, unsigned held) {
             event = "ptt.typed";
         }
         // AltGr's synthetic left Ctrl is another key: right_option watches right Alt alone.
-        bool hit = g_combo.lone ? vkey == g_combo.lone && extended : vkey == g_combo.key;
+        bool hit = (g_combo.lone ? vkey == g_combo.lone && extended : vkey == g_combo.key) && at >= g_ptt_followed;
         if (hit && !up && !g_ptt_down && (g_combo.lone || held_modifiers(held) == g_combo.modifiers)) {
             g_ptt_down = true;
             g_ptt_typed = false;
