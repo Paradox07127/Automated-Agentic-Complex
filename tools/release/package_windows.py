@@ -174,7 +174,7 @@ def check_runtime_python(python, imports, *sites):
 
 
 def stage(*, python, harness_runtime, web_dist, electron_runtime, electron_dir, helper, renderer,
-          fbx_tool, music_tool, image_lib, output, build_version, vpk, product_name=None, app_version=None,
+          fbx_tool, music_tool, image_lib, output, build_version, vpk,
           ui_art=None, channel='stable', game_ui=None, props=None, game_materials=None, commit, publish=False, trial=False):
     """Write output/Agentic Complex/ and output/symbols/, vpk pack the first into output/releases/ and
     return the receipt: its path, file count, bytes, the fuses and the exe's resources read back per exe, the UI art shipped,
@@ -182,7 +182,7 @@ def stage(*, python, harness_runtime, web_dist, electron_runtime, electron_dir, 
     be published and whether it is a trial of an uncommitted tree."""
     output = Path(output).resolve()
     if output.exists(): raise ValueError('output already exists')
-    product_name, app_version = product_name or 'Agentic Complex', app_version or build_components.DEFAULT_APP_VERSION
+    product_name, app_version = 'Agentic Complex', build_components.DEFAULT_APP_VERSION
     version = release_version(app_version, build_version)
     output.mkdir(parents=True)
     package = output / 'Agentic Complex'; resources = package / 'resources'

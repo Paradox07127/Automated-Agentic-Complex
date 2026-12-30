@@ -137,7 +137,7 @@ class PackageWindowsTests(unittest.TestCase):
                     helper=self.helper, renderer=self.renderer, fbx_tool=self.fbx_tool, music_tool=self.music_tool,
                     image_lib=self.image_lib, output=self.output,
                     build_version='20261121.1', vpk=self.root / 'vpk/vpk.exe',
-                    product_name=None, app_version=None, commit='c' * 40)
+                    commit='c' * 40)
         args.update(changes)
         # The fixture's python.exe cannot run here; this interpreter compiles the zipped stdlib and the site instead.
         zip_stdlib, compile_tree = build_components.zip_stdlib, build_components.compile_tree
