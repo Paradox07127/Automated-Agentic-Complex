@@ -9,7 +9,7 @@ import weakref
 
 from infra import paths
 from infra.canonical_json import digest
-from infra.set_aside import forget_set_aside, move_aside
+from infra.set_aside import delete_all, forget_set_aside, move_aside
 
 
 LOG = logging.getLogger(__name__)
@@ -235,14 +235,20 @@ WISHES = (
 
 
 def drop_copies(path):
-    """The daily copy of the store at path goes, with one not finished and the damaged files set aside. What stays of them."""
-    copy, left = paths.daily_copy(path.parent), []
-    for name in (copy, journal(copy), *unfinished(copy)):
-        try:
-            name.unlink(missing_ok=True)
-        except OSError:
-            left.append(name)
-    return left + [aside for suffix in SUFFIXES for aside in forget_set_aside(Path(f"{path}{suffix}"))]
+    """The daily copy of the store at path goes, with one not finished and the damaged files set aside. What stays of them, which
+    stale() tells the next start too: the words are deleted from the store only after this."""
+    copy = paths.daily_copy(path.parent)
+    left = delete_all((copy, journal(copy), *unfinished(copy)))
+    left += [aside for suffix in SUFFIXES for aside in forget_set_aside(Path(f"{path}{suffix}"))]
+    if left:
+        stale(copy).touch(0o600)
+        return left
+    return delete_all((stale(copy),))
+
+
+def stale(copy):
+    """Beside a copy or a damaged file that was to go and could not. No start restores that copy."""
+    return Path(f"{copy}.stale")
 
 
 def journal(copy):
@@ -264,7 +270,7 @@ class StoreConnection(sqlite3.Connection):
         self.lock = threading.RLock()
         self.path = None  # of the user's store
         self.forgot = 0  # times words left the user's store
-        self.copies_gone = self.copies_owed = False  # what drop_copies takes: gone, and no copy made since; or not all of it could go
+        self.copies_gone = False  # what drop_copies takes, and no copy was made since
         self.damaged = False  # the user's store was, when last looked at
         self._expiring = False
 
@@ -298,7 +304,7 @@ class StoreConnection(sqlite3.Connection):
                 if self.damaged:
                     return
             left = drop_copies(self.path)
-            self.copies_gone, self.copies_owed = not left, bool(left)
+            self.copies_gone = not left
             if left:
                 LOG.warning("a copy of agentd.sqlite could not be deleted, tried again within a minute: %s", ", ".join(p.name for p in left))
 

@@ -11,7 +11,7 @@ import time
 from fsutil import replace
 from infra import paths
 from infra.set_aside import move_aside
-from infra.store import SUFFIXES, USER_VERSION, StoreConnection, journal, sound, unfinished
+from infra.store import SUFFIXES, USER_VERSION, StoreConnection, drop_copies, journal, sound, stale, unfinished
 
 LOG = logging.getLogger(__name__)
 RESTORED = "restored_from"  # in memory_settings: when the copy that took the store's place was made, until the user is told
@@ -43,11 +43,10 @@ class StoreCopy:
     def tick(self):
         if self.thread is not None and self.thread.is_alive():
             return
-        if self.db.copies_owed:
+        if stale(self.copy).exists():
             with self.db.lock:
-                self.db.forget_copies()
-            if self.db.copies_owed:  # a new copy would go with the next try
-                return
+                if drop_copies(self.db.path):  # a new copy would go with the next try
+                    return
         try:
             age = time.time() - self.copy.stat().st_mtime
         except FileNotFoundError:
@@ -108,6 +107,8 @@ def restore(state_dir, settle):
     settle(db) changes the copy first. An end in between is taken up by the next start."""
     store, copy = paths.agentd_db(state_dir), paths.daily_copy(state_dir)
     _drop(unfinished(copy))
+    if stale(copy).exists():
+        drop_copies(store)
     if copy.exists() and journal(copy).exists():
         with suppress(sqlite3.DatabaseError), closing(sqlite3.connect(copy)) as db:  # usable() opens it read-only, which cannot roll it back
             db.execute("PRAGMA schema_version").fetchone()
@@ -128,8 +129,8 @@ def restore(state_dir, settle):
 
 
 def usable(copy):
-    """Whether there is a whole copy that this version reads."""
-    if not copy.exists() or not sound(copy):
+    """Whether there is a whole copy that this version reads, without words deleted since."""
+    if not copy.exists() or stale(copy).exists() or not sound(copy):
         return False
     with closing(sqlite3.connect(copy)) as db:
         return 0 < db.execute("PRAGMA user_version").fetchone()[0] <= USER_VERSION

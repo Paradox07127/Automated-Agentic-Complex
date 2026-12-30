@@ -433,6 +433,26 @@ class CopyTest(StoreCopyCase):
         self.tick(copies)
         self.assertEqual((aside.exists(), self.copy.exists()), (False, True))
 
+    def test_a_copy_that_could_not_go_with_a_deleted_word_is_never_put_back_after_a_restart(self):
+        for name, held in (("let go by the restart", ()), ("still held at the restart", (self.copy.name,))):
+            with self.subTest(name):
+                self.setUp()
+                db, copies = self.open()
+                memory = Memory(db)
+                ident = memory.add(WORD, "asserted_by_user")
+                self.tick(copies)
+                with self.unlinkable(self.copy.name), self.assertLogs("infra.store", "WARNING"):
+                    memory.delete(ident)
+                db.close()
+                self.path.unlink()  # lost before the next tick
+                with self.unlinkable(*held):
+                    self.assertIsNone(restore(self.state, settle_copy))
+                self.assertFalse(store_copy.usable(self.copy))
+                _, copies = self.open()
+                self.tick(copies)
+                self.assertEqual((self.holding(), sound(self.copy)), ([], True))
+                self.assertEqual(sorted(p.name for p in self.state.glob("*backup*")), [self.copy.name])
+
     def unlinkable(self, *names):
         """These files are open in another program, as Windows has it."""
         real = Path.unlink

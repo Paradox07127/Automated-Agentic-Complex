@@ -111,7 +111,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会全部打开；功能关着时不写新的，已有的照样能看、能删。
 
-- `agentd.sqlite`：用户不能丢的东西：对话、记忆、提醒、任务、项目、日报、每十分钟的摘要、每天的用量。更新时原地迁移（`infra/store.py`），不清空；迁移前要改的表另存一份 `agentd.before-update.sqlite`，留 14 天。每天另存一份 `agentd.backup.sqlite`（`infra/store_copy.py`），检查完好才替换上一份；启动时主文件损坏，就把它改名留 14 天、换上这份，并告诉用户。`infra.store.FORGETS` 里的触发器在删掉或清空用户的内容时，先在同一个事务里删掉这份和留下的损坏文件，下一次 tick（一分钟内）重新做。到期的内容（`StoreConnection.expiring`）和用户改的设置（`WISHES`）也这样，但主文件已经损坏时不删：下次启动要靠这份恢复。存用户文字的新表要加进 `FORGETS`。
+- `agentd.sqlite`：用户不能丢的东西：对话、记忆、提醒、任务、项目、日报、每十分钟的摘要、每天的用量。更新时原地迁移（`infra/store.py`），不清空；迁移前要改的表另存一份 `agentd.before-update.sqlite`，留 14 天。每天另存一份 `agentd.backup.sqlite`（`infra/store_copy.py`），检查完好才替换上一份；启动时主文件损坏，就把它改名留 14 天、换上这份，并告诉用户。`infra.store.FORGETS` 里的触发器在删掉或清空用户的内容时，先在同一个事务里删掉这份和留下的损坏文件，下一次 tick（一分钟内）重新做。其中有文件被别的程序占用、删不掉时，先写下标记 `agentd.backup.sqlite.stale` 再删内容：启动时不用这份备份恢复，每次启动和 tick 都再试着删掉它。到期的内容（`StoreConnection.expiring`）和用户改的设置（`WISHES`）也这样，但主文件已经损坏时不删：下次启动要靠这份恢复。存用户文字的新表要加进 `FORGETS`。
 - `activity.sqlite`：追踪事件和屏幕记录。版本变了就清空重来。删除时先删这里并提交，再删 `agentd.sqlite`。
 - `character-agent/runs.sqlite`：每次模型运行一条 `character_runs`：状态、起止时间、用途、AI 引擎、模型和用量；整理记忆的运行和对话里记下的事实另带读到的原文（`detail`），留 48 小时，它引用的内容一删就清掉。
 - `attention.sqlite` 和 `timeline.sqlite`：应用使用时间，和用户做过、读到、输入过什么的唯一一份记录（留 24 小时）。`AgentdServer.seen_stores` 列出所有存这类内容的库，删除时逐个清。

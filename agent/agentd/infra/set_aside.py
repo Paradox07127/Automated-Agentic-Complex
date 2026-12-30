@@ -41,6 +41,17 @@ def asides(path):
         return []
 
 
+def delete_all(paths):
+    """What stays of them."""
+    left = []
+    for path in paths:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            left.append(path)
+    return left
+
+
 def forget_set_aside(path):
     """What stays of them."""
     if path is None:
@@ -49,13 +60,7 @@ def forget_set_aside(path):
         found = asides(path)
     except OSError:
         return [path.parent]
-    left = []
-    for aside in found:
-        try:
-            aside.unlink(missing_ok=True)
-        except OSError:
-            left.append(aside)
-    return left
+    return delete_all(found)
 
 
 def load_json(path, log, valid=lambda saved: isinstance(saved, dict)):
