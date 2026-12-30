@@ -396,6 +396,11 @@ interface SampleContext {
   screenModeDecides: boolean;
 }
 
+/** The front window's title: the AX title of the focused window comes before the CG window name. */
+export function frontTitle(front: NonNullable<RawAttention['front']>): string | null {
+  return front.focused_window_title || (front.window?.title ?? null);
+}
+
 export function composeSample(raw: RawAttention, c: SampleContext): AttentionSample {
   const f = raw.front, m = raw.mouse_window;
   const frontBounds = f?.window?.bounds ?? null;
@@ -403,8 +408,8 @@ export function composeSample(raw: RawAttention, c: SampleContext): AttentionSam
     ts: raw.ts,
     front: f && {
       app: f.name, bundleId: f.app_id, exe: f.exe, pid: f.pid, windowId: f.window?.window_id ?? null,
-      // A window that may be incognito gets no title; the AX title of the focused window comes before the CG window name.
-      title: mayBePrivate(f.app_id, f.exe) && c.browser.incognito !== false ? null : f.focused_window_title || (f.window?.title ?? null),
+      // A window that may be incognito gets no title.
+      title: mayBePrivate(f.app_id, f.exe) && c.browser.incognito !== false ? null : frontTitle(f),
       urlHost: c.browser.host, category: f.category,
     },
     frontIncognito: f ? c.browser.incognito : false,

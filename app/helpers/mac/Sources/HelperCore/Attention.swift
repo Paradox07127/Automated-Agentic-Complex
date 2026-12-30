@@ -27,6 +27,11 @@ enum Attention {
         return AXOps.secureOrUnder(element, id, reader, unread: false) ? false : nil
     }
 
+    /// `clearFocus` of the focus `reader` just read; true too when it read that nothing has it, as on Windows.
+    static func focusClear(_ element: AXUIElement?, _ reader: AXReader) -> Bool? {
+        element == nil && !reader.timedOut && reader.failures == 0 ? true : clearFocus(element)
+    }
+
     // The capture indicator can itself be a layer-zero window above the document it belongs
     // to. Match a unique focused window by geometry, never by a title or arbitrary size cutoff.
     static func frontWindow(_ windows: [Windows.Window], pid: Int32, focused: () -> CGRect?) -> Windows.Window? {
@@ -77,8 +82,9 @@ enum Attention {
             "screen_mode": JSON.optional(mode),
         ]
         if flag(params, "guard_focus") {
+            let reader = AXReader(pid: 0, limit: AX.probe)
             result["focus_clear"] = JSON.optional(IsSecureEventInputEnabled() ? false : AX.trusted
-                ? clearFocus(AXReader(pid: 0, limit: AX.probe).element(AX.systemWide, kAXFocusedUIElementAttribute)) : nil)
+                ? focusClear(reader.element(AX.systemWide, kAXFocusedUIElementAttribute), reader) : nil)
         }
         if media && flag(params, "include_audio") { result["audio_clients"] = JSON.optional(Devices.audioClients()) }
         if flag(params, "include_input") {

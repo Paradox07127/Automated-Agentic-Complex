@@ -290,6 +290,22 @@ for (const images of [false, true]) {
   });
 }
 
+test('screen reading turned off while the shared picture is cut a last time sends neither the picture nor the text; left on, both go', async () => {
+  for (const off of [true, false]) {
+    let cuts = 0;
+    const h = await setup({ plugins: { read: true, act: true, images: false }, sharedCrop: async () => {
+      if (++cuts === 3 && off) h.state.plugins = { read: false, act: false, images: false };
+      return 'shared-crop-pixels';
+    } });
+    try {
+      const r = await h.ask('desktop_observe', { ...TARGET, include_text: true, include_image: true });
+      assert.equal(cuts, 3);
+      assert.equal(r.error?.code, off ? 'disabled' : undefined);
+      assert.deepEqual(['shared-crop-pixels', 'a@b.com'].map((private_) => JSON.stringify(r).includes(private_)), [!off, !off]);
+    } finally { await h.host.stop(); }
+  }
+});
+
 test('a shared window whose picture changed during the control walk goes out only after another walk finds nothing sensitive', async () => {
   const crops = ['before-walk-pixels', 'after-walk-pixels'];
   let walked = false, sensitive: unknown[] = [];

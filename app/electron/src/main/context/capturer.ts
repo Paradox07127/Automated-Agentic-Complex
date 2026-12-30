@@ -1,7 +1,7 @@
 // Screen awareness reads the front window on its own; feed requests are answered with a window's text, OCR text or picture. Logs hold no content.
 import { createHash } from 'node:crypto';
 import {
-  type AttentionSample, type BlacklistRules, mayBePrivate, type Rect,
+  type AttentionSample, type BlacklistRules, frontTitle, mayBePrivate, type Rect,
 } from '../../common/attention.ts';
 import { type CaptureWindow, captureBlockReason, readGate } from '../../common/capture-rules.ts';
 import { i18n } from '../../common/i18n.ts';
@@ -415,11 +415,11 @@ export class ContextCapturer {
     this.tick();
   }
 
-  /** The window in front now by the helper's `attention.sample`, with the browser state of the attention beat that shows
-   *  the same window (the last one, else the next; for a window that may be private the next); null when no beat does. A helper that does not answer counts as
-   *  secure input. */
+  /** The window in front now and its title by the helper's `attention.sample`, with the browser state of the attention beat
+   *  that shows the same window (the last one, else the next; for a window that may be private the next); null when no beat
+   *  does. A helper that does not answer counts as secure input. */
   private async frontNow(current: () => boolean): Promise<{ secureInput: boolean; front: CaptureWindow | null } | null> {
-    const r = await this.windows.guardedSample(current);
+    const r = await this.windows.guardedSample(current, true);
     if (!current() || (r.ok && r.result.locked)) return null;
     if (!r.ok || await this.windows.focusSecure(r)) return { secureInput: true, front: null };
     if (!current()) return null;
@@ -428,7 +428,11 @@ export class ContextCapturer {
     const held = shows(this.sample) && !(front !== null && mayBePrivate(front.app_id, front.exe));
     const s = held ? this.sample : await this.nextSample();
     if (!held && s?.secureInput) return { secureInput: true, front: null };
-    return { secureInput: false, front: s !== null && shows(s) ? frontWindow({ ...s, secureInput: false }) : null };
+    if (s === null || !shows(s)) return { secureInput: false, front: null };
+    const window = frontWindow({ ...s, secureInput: false });
+    // The window may show another document since the last beat.
+    if (held && window !== null && front !== null) window.window = { ...window.window, title: frontTitle(front) };
+    return { secureInput: false, front: window };
   }
 
   /** A system pause or a last beat locked or asleep. */

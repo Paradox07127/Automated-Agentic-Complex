@@ -116,9 +116,8 @@ export class WindowReader {
     return id === null ? null : { id, exe: w.exe ?? (focused ? front.exe : null), frontPid: front.pid };
   }
 
-  /** Not signals_only: focus_role tells a focus the helper read from none at all. */
-  guardedSample(current: () => boolean): Promise<HelperAnswer<'attention.sample'>> {
-    return sampleKnown(() => this.ports.helper.request('attention.sample', { include_media: false, guard_focus: true }),
+  guardedSample(current: () => boolean, titles = false): Promise<HelperAnswer<'attention.sample'>> {
+    return sampleKnown(() => this.ports.helper.request('attention.sample', { include_media: false, guard_focus: true, ...(titles && { include_titles: true }) }),
       first => !first.locked && current());
   }
 
@@ -127,7 +126,7 @@ export class WindowReader {
    *  for none. */
   async focusSecure(r: HelperAnswer<'attention.sample'> & { ok: true }): Promise<boolean> {
     if (r.result.secure_input !== false) return true;
-    if (r.result.focus_clear === true || r.result.focus_role === null) return false;
+    if (r.result.focus_clear === true) return false;
     return await this.axTrusted();
   }
 

@@ -172,8 +172,18 @@ final class AXOpsTests: XCTestCase {
         XCTAssertFalse(AXWatch.state.on)
     }
 
-    /// `ax.selected_text` of a focus inside the replay panel's password field reads no selection; of one inside its plain
-    /// field it does. The panel's app focus stands in for the system-wide one, which the panel never has.
+    /// A focus that could not be read may be a password field; an app where nothing has the focus answers so.
+    func testOnlyAFocusThatWasReadAsNoneIsClear() {
+        for (status, clear) in [(.noValue, true), (.failure, nil), (.cannotComplete, nil)] as [(AXError, Bool?)] {
+            let reader = AXReader(pid: 999_996, limit: AX.probe)
+            reader.note(status)
+            XCTAssertEqual(Attention.focusClear(nil, reader), clear, "\(status.rawValue)")
+        }
+    }
+
+    /// `ax.selected_text` of a focus inside the replay panel's password field reads no selection, and `control.act` types
+    /// nothing there; of one inside its plain field both go on. The panel's app focus stands in for the system-wide one,
+    /// which the panel never has.
     func testTheSelectionOfAFocusInsideAPasswordFieldIsNotRead() throws {
         try XCTSkipUnless(AX.trusted, "ax.selected_text reads only with the Accessibility grant")
         let panel = Process()

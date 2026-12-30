@@ -596,9 +596,10 @@ export class ControlHost {
     const current = await this.current(target, signal);
     if (crop && !sameFrame(current, target)) throw new ControlError('target_changed', 'targetChangedGeometry');
     await this.require('read', run, target);
-    // Nothing is awaited after this: a share stopped until here gives no picture.
+    // Nothing is awaited after this: a share stopped until here gives no picture, screen reading turned off nothing at all.
     if (crop && !await this.ports.sharedCrop?.(target)) crop = null;
     throwIfAborted(signal);
+    this.allowed('read', run);
     const shown = pictured();
     this.dropObservations((o) => o.run === run && sameTarget(o.target, target));
     this.observed.set(r.snapshot_id, { run, target, checked: current, at: this.ports.now(), elements: new Set(r.elements.map((e) => e.element_id)), text, input,

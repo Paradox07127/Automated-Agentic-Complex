@@ -162,12 +162,15 @@ test('secure input or a focused password field lets no picture, text, look or se
     [() => (guarded) => ({ secure_input: guarded }), false],
     [() => (guarded) => ({ ...field, ...guarded && { focus_clear: false } }), false],
     [() => (guarded) => ({ ...field, ...guarded && { focus_clear: true } }), true],
+    // The macOS helper could not read what has the focus; that nothing has it, it says as clear.
+    [() => (guarded) => ({ secure_input: false, ...guarded && { focus_clear: null } }), false],
   ];
   for (const [i, [helper, known]] of readings.entries()) {
     for (const [entry, leaves] of entries) {
       const s = await running({ policy: ALL_ON, helper: { 'ax.selected_text': ok({ text: 'balance' }) } });
       const read = helper();
-      s.helper['attention.sample'] = (p) => ok({ ts: 0, locked: false, focus_role: null, front: TEXTEDIT_FRONT, ...read(p.guard_focus === true) });
+      s.helper['attention.sample'] = (p) => ok({ ts: 0, locked: false, focus_role: null, front: TEXTEDIT_FRONT, ...p.guard_focus === true && { focus_clear: true },
+        ...read(p.guard_focus === true) });
       assert.equal(await leaves(s), known, `${entry} reading ${i}`);
     }
   }
@@ -778,6 +781,20 @@ test('selection: a Chrome page known while screen awareness was on is not read o
     for (let i = 0; i < 3; i++) await s.beat({ ...chromeOn('docs.com'), ...(!aware && { frontIncognito: null }) });
     assert.equal((await read).decision.kind, kind);
     assert.equal(s.ops().includes('ax.selected_text'), aware);
+  }
+});
+
+test('selection: a window that shows another document since the last beat is judged by the title it has now', async () => {
+  for (const [now, kind] of [['Private notes', 'refused'], ['notes.txt', 'read']] as const) {
+    const s = setup({ blacklist: parseBlacklist({ titles: ['Private'] }), helper: { 'ax.selected_text': ok({ text: 'hello' }) } });
+    await s.beat();
+    s.helper['attention.sample'] = (p) => ok({ ts: 0, locked: false, secure_input: false, focus_clear: true,
+      front: { ...TEXTEDIT_FRONT, window: { ...TEXTEDIT, title: p.include_titles === true ? now : undefined } } });
+    const read = s.c.readSelection();
+    await settle(30);
+    for (let i = 0; i < 2; i++) await s.beat(attentionSample({ front: win({ title: now }) }));
+    assert.equal((await read).decision.kind, kind, now);
+    assert.equal(s.ops().includes('ax.selected_text'), kind === 'read', now);
   }
 });
 
