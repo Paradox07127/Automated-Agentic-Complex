@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 KEPT_SECONDS = 1800  # the provider keeps it at least this long after its last use
-SHORTEST = 4096  # characters of instructions; the provider keeps nothing under 1,024 tokens
+SHORTEST = 3000  # characters of instructions; the provider keeps nothing under 1,024 tokens, and Codex puts some 2,000 characters before them
 OPENING = "The instructions above hold for all that follows. This message needs no answer."
 
 

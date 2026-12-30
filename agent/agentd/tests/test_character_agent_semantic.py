@@ -11,9 +11,12 @@ from unittest.mock import patch
 from support import clock_tick, open_timeline, give_stores, enable_plugins, dev_character, model_services, wait_for
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
+from character_agent.harness.codex_prefix import SHORTEST
 from character_agent.integration import CharacterAgentController
+from character_agent.services import worklog
 from character_agent.services.memory_service import MemoryTurn
 from character_agent.services.semantic import SemanticVision
+from observation import summary
 from observation.blacklist import Blacklist
 from personal.history import PAGE_MAX
 from daemon.agentd_server import AgentdServer
@@ -102,6 +105,12 @@ class SemanticTests(unittest.TestCase):
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM model_usage WHERE COALESCE(input_tokens, 0) = 0').fetchone()[0], 0)
         self.assertAlmostEqual(meter.today()['cost_usd'], .30)
         self.assertEqual([run['state'] for run in self.c.store.list()], ['completed'] * 2)
+
+    def test_the_summaries_that_come_all_day_are_long_enough_to_have_their_instructions_kept(self):
+        for purpose, instructions in ((worklog.FAST, worklog.INSTRUCTIONS), ('observation_summary', summary.INSTRUCTIONS)):
+            with self.subTest(purpose=purpose):
+                self.c.semantic.run(purpose, instructions, {}, schema=worklog.SCHEMA)
+                self.assertGreaterEqual(len(self.sessions[-1].calls[-1]['system_prompt']), SHORTEST)
 
     def test_the_call_that_keeps_the_instructions_is_counted_and_takes_none_of_the_days_runs(self):
         self.c.semantic.run('thought', '返回JSON', {})
