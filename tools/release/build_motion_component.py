@@ -46,7 +46,7 @@ backend = ArdyBackend(gpu, LazyTextEncoder(encoder, gpu))
 device = next(backend.model.parameters()).device.type
 print('the motion model runs on', device)
 arms, walk = '\\u4e3e\\u8d77\\u53cc\\u624b', '\\u5411\\u524d\\u8d70'
-motion, encode_ms, generate_ms = backend.generate([(arms, 60)], 0, backend.default_steps, backend.default_weights, [], [])
+motion, encode_ms, generate_ms = backend.generate([(arms, 60)], 0, backend.default_steps, backend.default_weights, [])
 joints = motion['posed_joints']
 print(f'{joints.shape[1]} frames in {generate_ms:.0f} ms')
 sys.exit(device == 'cpu' or joints.shape[1] != 60 or not np.isfinite(joints).all()
