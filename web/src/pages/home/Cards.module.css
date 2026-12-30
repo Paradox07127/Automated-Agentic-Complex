@@ -110,6 +110,13 @@
 .time {
   font: var(--ef-fw-semibold) 18px / 1 var(--ef-font-num);
   letter-spacing: 0.02em;
+  height: 1em;
+  overflow: hidden;
+}
+
+.minute {
+  display: block;
+  white-space: pre;
 }
 
 .date {

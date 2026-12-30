@@ -1,7 +1,7 @@
 import { memo, useEffect, useState } from 'react';
 import { appNow } from '../../bridge/clock';
 import { fpsReadout } from '../../domain';
-import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
+import { formatClock, pad2 } from '../../../../protocol/ui-bridge/time.mts';
 import { weekdayLabel } from '../../domain/timed';
 import i18next from '../../i18n';
 import { useDemo } from '../../shell/demo';
@@ -81,8 +81,11 @@ function Clock() {
   }, [still]);
   return (
     <>
-      <time className={`${styles.time} num`} dateTime={new Date(now).toISOString()}>
-        {formatClock(now, { seconds: true })}
+      <time className={`${styles.time} num`} dateTime={new Date(now).toISOString()} aria-label={formatClock(now, { seconds: true })}>
+        {/* All sixty seconds of the minute, moved and not written anew: a repaint each second keeps the GPU process from ever freeing its paint buffers. */}
+        <span className={styles.minute} style={{ transform: `translate3d(0, ${-new Date(now).getSeconds()}em, 0)` }} aria-hidden="true">
+          {Array.from({ length: 60 }, (_, s) => `${formatClock(now)}:${pad2(s)}`).join('\n')}
+        </span>
       </time>
       <span className={styles.date}>{dateText(now)}</span>
     </>
