@@ -87,7 +87,6 @@ class History:
                 f"INSERT INTO history_turns ({', '.join(COLUMNS[1:])}, resume_run_id) VALUES ({', '.join('?' * 12)})",
                 (event_id, turn_id, source, character_id, persona_revision, user_text, reply, state,
                  started_at, self.clock(), raw_reply, resume_run_id)).lastrowid
-            self._index(row_id, user_text, state, reply, raw_reply)
             conversation_id = conversation_id or self.conversations._active(character_id)
             self.db.execute("INSERT INTO conversation_turns VALUES(?,?)", (event_id, conversation_id))
             if quote:
@@ -96,6 +95,7 @@ class History:
                 self.db.execute("INSERT INTO conversation_settings VALUES(?,?)", (SHOWED + event_id, shown))
             if took_up is not None:
                 self.db.execute("INSERT INTO conversation_settings VALUES(?,?)", (TOOK_UP + event_id, took_up))
+            self._index(row_id, event_id, user_text, state, reply, raw_reply)
             if unfinished:
                 self.unfinished.add(event_id)
                 self.db.execute("INSERT INTO conversation_settings VALUES(?,?)", (RUNNING + event_id, ""))
@@ -103,11 +103,11 @@ class History:
                 self._title(conversation_id, source, user_text)
         return event_id
 
-    def _index(self, row_id, user_text, state, reply, raw_reply):
+    def _index(self, row_id, event_id, user_text, state, reply, raw_reply):
         if state in ("completed", "interrupted"):
             heard = raw_reply if state == "interrupted" and raw_reply is not None else reply
             self.db.execute("INSERT OR REPLACE INTO history_fts (rowid, body) VALUES (?, ?)",
-                            (row_id, " ".join(terms(f"{user_text} {heard}"))))
+                            (row_id, " ".join(terms(f"{self._asked(event_id, user_text)} {heard}"))))
 
     def _title(self, conversation_id, source, user_text):
         if source in ("text", "voice") and user_text.strip():
@@ -133,7 +133,7 @@ class History:
             if row is None:
                 return
             row_id, user_text, source, state = row
-            self._index(row_id, user_text, state, reply, raw_reply)
+            self._index(row_id, event_id, user_text, state, reply, raw_reply)
             linked = self.db.execute("SELECT conversation_id FROM conversation_turns WHERE event_id = ?",
                                      (event_id,)).fetchone()
             if linked is not None:
@@ -148,22 +148,25 @@ class History:
             self.db.execute("DELETE FROM conversation_settings WHERE key GLOB ?", (RUNNING + "*",))
         return rows
 
-    def _asked(self, event_id, user_text):
-        """The row's message after the ones it took up, as her engine was given them. Holding the lock."""
-        messages = [user_text]
-        seen = {event_id}
+    def _taken_up(self, event_id):
+        """(event_id, turn_id, user_text, started_at) of each message the row's reply answers too, the last first. Holding the lock."""
+        found, seen = [], {event_id}
         while True:
             # A turn id can occur in more than one topic. Follow only an unambiguous link in this one.
             rows = self.db.execute(
-                "SELECT h.event_id, h.user_text FROM conversation_settings s JOIN history_turns h ON h.turn_id=s.value"
+                "SELECT h.event_id, h.turn_id, h.user_text, h.started_at FROM conversation_settings s JOIN history_turns h ON h.turn_id=s.value"
                 " JOIN conversation_turns t USING(event_id) WHERE s.key=?"
                 " AND t.conversation_id=(SELECT conversation_id FROM conversation_turns WHERE event_id=?) LIMIT 2",
                 (TOOK_UP + event_id, event_id)).fetchall()
             if len(rows) != 1 or rows[0][0] in seen:
-                break
-            event_id, text = rows[0]
+                return found
+            found += rows
+            event_id = rows[0][0]
             seen.add(event_id)
-            messages.append(text)
+
+    def _asked(self, event_id, user_text):
+        """The row's message after the ones it took up, as her engine was given them. Holding the lock."""
+        messages = [user_text, *(text for _, _, text, _ in self._taken_up(event_id))]
         before = messages.pop()
         for text in reversed(messages):
             before = joined(before, text) if before else text
@@ -232,6 +235,12 @@ class History:
                             (turn_id,))
             self.db.execute("DELETE FROM history_fts WHERE rowid IN (SELECT id FROM history_turns WHERE turn_id = ?)",
                             (turn_id,))
+            # A later message that took this one up is found by its words too.
+            for row in self.db.execute("SELECT h.id, h.event_id, h.user_text, h.state, h.reply, h.raw_reply FROM history_turns h"
+                                       " JOIN conversation_turns t USING (event_id) JOIN conversation_settings s ON s.key = ? || h.event_id"
+                                       " WHERE t.conversation_id IN (SELECT conversation_id FROM conversation_turns JOIN history_turns"
+                                       " USING (event_id) WHERE turn_id = ?)", (TOOK_UP, turn_id)).fetchall():
+                self._index(*row)
 
     def interrupt(self, turn_id, told, cut=False):
         """Her reply was cut: its row keeps told, all the user took in of it, and is cancelled while that is nothing. cut: also a
@@ -240,11 +249,11 @@ class History:
             rows = self.db.execute(
                 "UPDATE history_turns SET raw_reply = ?,"
                 " state = CASE WHEN state = 'failed' THEN state WHEN ? = '' THEN 'cancelled' ELSE 'interrupted' END"
-                " WHERE turn_id = ? AND (state != 'cancelled' OR ? AND user_text != '') RETURNING id, user_text, state",
+                " WHERE turn_id = ? AND (state != 'cancelled' OR ? AND user_text != '') RETURNING id, event_id, user_text, state",
                 (told, told, turn_id, cut)).fetchall()
-            for row_id, user_text, state in rows:
+            for row_id, event_id, user_text, state in rows:
                 self.db.execute("DELETE FROM history_fts WHERE rowid = ?", (row_id,))
-                self._index(row_id, user_text, state, "", told)
+                self._index(row_id, event_id, user_text, state, "", told)
         return bool(rows)
 
     def awaited_scopes(self):
@@ -256,9 +265,9 @@ class History:
     def newest(self, turn_ids):
         """turn id -> the newest row of the turn, as a model reads it."""
         with self.lock:
-            rows = self.db.execute(f"{SELECT} WHERE turn_id IN (SELECT value FROM json_each(?)) ORDER BY id",
-                                   (json.dumps(list(turn_ids)),)).fetchall()
-        return {row[COLUMNS.index("turn_id")]: dict(zip(COLUMNS, row)) for row in rows}
+            rows = [dict(zip(COLUMNS, row)) for row in self.db.execute(
+                f"{SELECT} WHERE turn_id IN (SELECT value FROM json_each(?)) ORDER BY id", (json.dumps(list(turn_ids)),))]
+            return {row["turn_id"]: {**row, "user_text": self._asked(row["event_id"], row["user_text"])} for row in rows}
 
     def search(self, query, character_id, k):
         match = match_query(query)
@@ -284,14 +293,16 @@ class History:
         with self.lock:
             for row in self.db.execute(
                 "SELECT h.turn_id, t.conversation_id, CASE WHEN h.source IN ('text', 'voice') AND h.resume_run_id IS NULL"
-                " THEN h.user_text ELSE '' END, h.reply, h.started_at FROM history_fts"
+                " THEN h.user_text ELSE '' END, h.reply, h.started_at, h.event_id FROM history_fts"
                 " JOIN history_turns h ON h.id = history_fts.rowid JOIN conversation_turns t ON t.event_id = h.event_id"
                 f" WHERE history_fts MATCH ? AND h.{FINISHED} AND h.character_id = ? ORDER BY history_fts.rowid DESC",
                 (match, self._running(), character_id)):
+                turn = dict(zip(columns, row))
+                turn["user_text"] = turn["user_text"] and self._asked(row[-1], turn["user_text"])
                 # FTS pairs can occur far apart, even on opposite sides of the exchange.
-                shown = f"{row[2]} {row[3]}".lower()
+                shown = f"{turn['user_text']} {turn['reply']}".lower()
                 if all(phrase in shown for phrase in phrases) and (not ascii_words or ascii_words.issubset(TOKEN.findall(shown))):
-                    found.append(dict(zip(columns, row)))
+                    found.append(turn)
                     if len(found) == limit:
                         break
         return found

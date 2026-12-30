@@ -283,13 +283,15 @@ class MemoryPipeline:
                    'requires':row['requires'], 'windows':row['windows']}
                   for row in ([] if s.observation_paused() else self.day_summaries(day))]
         with s.history.lock:
-            rows = s.history.db.execute(SELECT + " WHERE started_at>=? AND started_at<? AND character_id=? AND source IN ('text','voice')"
+            turns = s.history.db.execute(SELECT + " WHERE started_at>=? AND started_at<? AND character_id=? AND source IN ('text','voice')"
                                         " AND state IN ('completed','interrupted') ORDER BY id", (lo, hi, s.character)).fetchall()
-        for raw in rows:
-            row = dict(zip(COLUMNS, raw))
-            if row['started_at'] < since or not row['user_text']: continue
-            result.append({'source_id':'history:'+str(row['turn_id'] or row['id']), 'kind':'conversation', 'at':row['started_at'],
-                           'user':row['user_text'], 'assistant':row['reply']})
+            rows = []
+            for row in (dict(zip(COLUMNS, raw)) for raw in turns):
+                rows += [(row['turn_id'] or row['id'], row['started_at'], row['user_text'], row['reply']),
+                         *((turn_id, at, text, '') for _, turn_id, text, at in s.history._taken_up(row['event_id']))]
+        for ident, at, text, reply in rows:
+            if at < since or not text: continue
+            result.append({'source_id':f'history:{ident}', 'kind':'conversation', 'at':at, 'user':text, 'assistant':reply})
         for job in c.jobs.store.list(limit=None, private=True) if c.jobs else ():
             words = [(at,text) for at,text in typed_words(job) if max(lo,since) <= at < hi and job['payload'].get('character_id') == s.character]
             if words:

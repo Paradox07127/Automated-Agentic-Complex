@@ -221,11 +221,10 @@ class KnowledgeService(ToolSource):
             while seen < MAX_SCAN:
                 rows, before = self.history.page(before=before, limit=min(200, MAX_SCAN - seen))
                 seen += len(rows)
+                turns = self._turns([row["turn_id"] for row in rows])
                 for row in rows:
-                    if self._allowed(source, row):
-                        item = self._history(row)
-                        if item is not None:
-                            yield item
+                    if row["turn_id"] in turns:
+                        yield turns.pop(row["turn_id"])
                 if before is None:
                     break
         elif source == "episodes" and self.episodes is not None:

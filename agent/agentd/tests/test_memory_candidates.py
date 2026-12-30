@@ -12,6 +12,7 @@ import support
 from character_agent.services.jobs import JobStore
 from character_agent.services.memory_pipeline import MemoryPipeline
 from daemon.start_storage import remember_goals_and_candidates
+from infra.localtime import day_span
 from infra.store import open_store
 from observation.blacklist import Blacklist
 from personal.episodes import Episodes
@@ -308,6 +309,17 @@ class DailyPassTests(unittest.TestCase):
         result = self.run_previous_day()
         self.assertEqual([f['text'] for f in self.memory.active()], ['喜欢深色主题'])
         self.assertEqual([r['reason'] for r in result['rejected']], ['stale_supersede'])
+
+    def test_a_message_answered_with_the_next_one_is_a_source_of_its_own(self):
+        midnight = day_span(datetime.date(2026, 12, 16))[0]
+        for turn_id, text, at, state in (('first', '我会弹羽管键琴', midnight - 5, 'failed'), ('stopped', '算了', self.day, 'cancelled')):
+            self.server.history.record(turn_id=turn_id, source='text', character_id='c1', persona_revision=1, user_text=text, reply='',
+                                       state=state, started_at=at)
+        self.server.history.record(turn_id='second', source='text', character_id='c1', persona_revision=1, user_text='接下来练什么？',
+                                   reply='练音阶', state='completed', started_at=midnight + 5, took_up='first')
+        self.run_previous_day()
+        self.assertEqual([(s['source_id'], s['user']) for s in self.calls[-1]['sources']],
+                         [('history:first', '我会弹羽管键琴'), ('history:second', '接下来练什么？')])
 
     def test_a_kept_fact_is_named_by_the_turn_that_first_said_it(self):
         for turn_id, at in (('first', self.day), ('again', self.day + 86400)):

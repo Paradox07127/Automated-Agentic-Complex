@@ -92,6 +92,20 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(self.history.window("aster", 1, NAMES)[0][1][0]["content"], "这边的问题\n补充")
         self.assertEqual(self.history.conversations.owners_of_turns(["t-其他话题"]), {})
 
+    def test_a_message_answered_with_the_next_one_is_found_until_it_is_taken_back(self):
+        first = self.begin("t-first", "我会弹羽管键琴")
+        self.history.finish(first, persona_revision="abc", reply="", state="cancelled")
+        second = self.history.record(turn_id="t-second", source="text", character_id="aster", persona_revision="abc", user_text="练什么",
+                                     reply="", state="failed", started_at=self.now, unfinished=True, took_up="t-first")
+        self.history.finish(second, persona_revision="abc", reply="练音阶", state="completed")
+        found = lambda: ([t["turn_id"] for t in self.history.find("羽管键琴", "aster")],  # noqa: E731
+                         [t["turn_id"] for t in self.history.search("羽管键琴", "aster", 5)])
+        self.assertEqual(found(), (["t-second"], ["t-second"]))
+        self.assertEqual(self.history.newest(["t-second"])["t-second"]["user_text"], "我会弹羽管键琴\n练什么")
+        self.history.retract("t-first")
+        self.assertEqual(found(), ([], []))
+        self.assertEqual([t["turn_id"] for t in self.history.find("音阶", "aster")], ["t-second"])
+
     def test_a_page_holds_the_last_finished_turns_of_its_own_conversation(self):
         first = self.history.conversations.active
         second = self.history.conversations.create()["id"]
