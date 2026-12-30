@@ -184,6 +184,9 @@ class Store:
         for other in staging.parent.iterdir():
             if other != staging:
                 _remove(other)
+        for made in staging.iterdir():  # what a stopped try unpacked would count against the space for the next copy
+            if made.is_dir():
+                _remove(made)
         archives = [File(ARCHIVE, entry["url"], entry["sha256"], entry.get("archive_bytes", entry["bytes"]), UNPACKED)] if "url" in entry else []
         # Under short names of their own, linked to their places once the archive is unpacked.
         files = {f["name"]: File(f"{at}-{f['sha256'][:SHA_START]}", f["url"], f["sha256"], f["bytes"])
@@ -194,7 +197,6 @@ class Store:
         for archive in archives:
             unpack(staging, archive)
         if not archives:
-            _remove(staging / UNPACKED)
             payload.mkdir(parents=True)
             atomic_write_json(payload.with_name("component.json"), {key: entry[key] for key in ("id", "version", "platform", "bytes")})
         for name, f in files.items():
