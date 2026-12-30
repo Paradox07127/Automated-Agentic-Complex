@@ -516,7 +516,10 @@ class Conversations:
                 self.db.execute("INSERT OR REPLACE INTO agent_memory_processed SELECT 'history:' || COALESCE(NULLIF(h.turn_id,''),h.id),'forgotten'"
                                 ' FROM history_turns h JOIN conversation_turns t USING(event_id) WHERE t.conversation_id=:id'
                                 " UNION SELECT 'job:' || job_id,'forgotten' FROM personal_jobs WHERE conversation_id=:id", {'id': ident})
-                forget_quotes(self.db, run_ids, [row[0] for row in self.db.execute('SELECT job_id FROM personal_jobs WHERE conversation_id=?', (ident,))])
+                # An old turn without a turn id is known by the id of its row.
+                unnamed = {str(row[0]) for row in self.db.execute("SELECT h.id FROM history_turns h JOIN conversation_turns t USING(event_id)"
+                                                                  " WHERE t.conversation_id=? AND COALESCE(h.turn_id,'')=''", (ident,))}
+                forget_quotes(self.db, run_ids | unnamed, [row[0] for row in self.db.execute('SELECT job_id FROM personal_jobs WHERE conversation_id=?', (ident,))])
                 self._delete_jobs(ident)
                 self.db.execute('DELETE FROM history_fts WHERE rowid IN (SELECT h.id FROM history_turns h JOIN conversation_turns t ON h.event_id=t.event_id WHERE t.conversation_id=?)', (ident,))
                 self.db.executemany('DELETE FROM conversation_settings WHERE key IN (SELECT ? || event_id FROM conversation_turns WHERE conversation_id=?)',

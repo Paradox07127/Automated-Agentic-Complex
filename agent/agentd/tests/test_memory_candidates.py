@@ -212,6 +212,21 @@ class DailyPassTests(unittest.TestCase):
         delete(topics['first'])
         self.assertEqual(quotes(), {'住在杭州': ['quote:2026-12-15:'], '养猫': ['quote:2026-12-16:']})
 
+    def test_a_memory_loses_the_words_of_a_chat_stored_without_turn_ids_when_it_is_deleted(self):
+        history = self.server.history
+        topic = history.conversations.create()['id']
+        history.record(turn_id=None, source='text', character_id='c1', persona_revision=1, user_text='我住在杭州', reply='好的',
+                       state='completed', started_at=self.day, conversation_id=topic)
+        self.caught_up()
+        [ident] = self.db.execute('SELECT id FROM history_turns').fetchone()
+        self.reply = {'no_new_knowledge': False, 'memories': [
+            {'scope': 'shared', 'kind': 'fact', 'text': '住在杭州', 'evidence': [{'source_id': f'history:{ident}', 'quote': '我住在杭州'}]}]}
+        self.run_previous_day()
+        quotes = lambda: [ref for fact in self.memory.active() for ref in fact['evidence'] if ref.startswith('quote:')]  # noqa: E731
+        self.assertEqual(quotes(), ['quote:2026-12-16:我住在杭州'])
+        history.conversations.delete(topic, {'expected_version': history.conversations.get(topic)['revision']})
+        self.assertEqual(quotes(), ['quote:2026-12-16:'])
+
     def job(self, request, at, *words, conversation_id=None, **payload):
         """The id of a task of hers: what the user asked for at `at` and (when, their words, the chat turn that heard them) added to it."""
         store = self.pipeline.controller.jobs.store
