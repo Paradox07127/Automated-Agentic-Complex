@@ -19,6 +19,8 @@ const ESCAPE_AGAIN_MS = 2000;
 /** What she is on, which changes under that hint. */
 const STEPS: readonly string[] = ['acting', 'yielding', 'responding', ...RESPONDING_PHASES];
 const SENT_MS = 1500;
+/** How long after the end of a take got lost agentd is told again. */
+const END_AGAIN_MS = 2000;
 const PRESENCE_MS = 5000;
 /** agentd's longest `text`. */
 const MAX_TEXT = 2000;
@@ -97,16 +99,17 @@ export class Bar {
   private draft: { id: string; before: string } | null = null;
   /** Ends the wait of words due to go out. */
   private waiting: (() => void) | null = null;
-  /** `auto` `held`: it goes back into the field if agentd has not got it yet. `next`: the words added meanwhile go out by themselves once these are taken. */
-  private sending: { id: string; field: string; auto?: 'queued' | 'held'; next?: boolean } | null = null;
+  /** `auto` `held`: it goes back into the field if agentd has not got it yet. `next`: what follows them goes out once these are taken, by itself or since the user sent it all.
+   *  `again`: agentd may have taken it before. */
+  private sending: { id: string; field: string; draft?: string; auto?: 'queued' | 'held'; next?: 'auto' | 'asked'; again: boolean } | null = null;
   /** The request whose answer the bar shows. */
   private submitted = '';
   /** The request ended: a late notice of it changes nothing. */
   private finished = false;
   /** The last step told of, by its token. */
   private step = '';
-  /** A text agentd may have taken: sent again unchanged, it goes under the same id. */
-  private retry: { id: string; text: string; draft?: string } | null = null;
+  /** A text agentd may have taken, with which `text` still begins: it goes again under the same id, and what follows it apart. */
+  private retry: { id: string; field: string; draft?: string } | null = null;
   private acting: { token: string; escapes: boolean } | null = null;
   private card: BarView['card'] = null;
   /** A card that came while the user spoke. agentd does not send it again until its phase changes. */
@@ -143,7 +146,7 @@ export class Bar {
     if (!allowed || this.muted || this.inField || rest !== 'awake') {
       if (this.take?.phase === 'finishing' && !this.take.asked) this.take.cut = true;
       if (this.overheard) {
-        if (this.sending) this.sending.next = false;
+        if (this.sending?.next === 'auto') this.sending.next = undefined;
         this.holdBack();
       }
       if (this.sending?.auto) this.sending.auto = 'held';
@@ -171,6 +174,7 @@ export class Bar {
   private set(text: string): void {
     this.text = text;
     this.rev++;
+    if (this.retry && !text.startsWith(this.retry.field)) this.retry = null;
     if (text) return;
     this.typed = false;
     this.draft = null;
@@ -207,7 +211,7 @@ export class Bar {
     if (paused && !was.paused) {
       this.pauses++;
       this.stopWaiting();
-      this.typed = this.text !== '';
+      this.hold();
       this.told('interrupted');
     }
     this.draw();
@@ -227,9 +231,10 @@ export class Bar {
       this.acting = null;
       if (speaking || this.card || !request) return;
       if (this.retry && request.token === this.retry.id) {
-        this.submitted = this.retry.id;
+        const { id, field } = this.retry;
+        this.submitted = id;
         this.retry = null;
-        this.set('');
+        this.set(this.text.slice(field.length).trimStart());
       }
       if (request.token !== this.submitted) return;
       this.finished = true;
@@ -249,6 +254,7 @@ export class Bar {
       this.acting = request?.token ? { token: request.token, escapes: false } : null;
       return this.say(code, 'progress');
     }
+    if (code === 'interrupted') this.stopped();
     this.parked = null;
     const works = code === 'acting' || code === 'yielding', asks = code === 'review' && !!request?.label;
     this.finished = !works && !asks && code !== 'ready';
@@ -356,10 +362,16 @@ export class Bar {
     this.holdBack();
   }
 
+  /** From now on only the user sends what is in the field. */
+  private hold(): void {
+    this.typed = this.text !== '';
+    if (this.sending) this.sending.next = undefined;
+  }
+
   /** Keeps the words due to go out; false when there are none. */
   private holdBack(): boolean {
     if (!this.stopWaiting()) return false;
-    this.typed = true;
+    this.hold();
     this.say('editDraft');
     return true;
   }
@@ -386,40 +398,58 @@ export class Bar {
 
   private send(automatic = false): void {
     this.stopWaiting();
-    const text = this.text.trim();
-    if (this.sending) this.sending.next = automatic;
-    if (this.sending || this.take?.begun || this.card || !text) return;
+    if (this.sending && this.sending.next !== 'asked') this.sending.next = automatic ? 'auto' : undefined;
+    if (this.sending || this.take?.begun || this.card || !this.text.trim()) return;
     this.finished = false;
     this.say('sending', 'progress');
-    const { retry } = this, draft = this.draft?.id;
-    // A response can be lost after a successful dispatch. Retrying the same text must not repeat that input.
-    this.submitted = retry && retry.text === text && retry.draft === draft ? retry.id : randomUUID();
-    this.sending = { id: this.submitted, field: this.text, auto: automatic && this.overheard ? 'queued' : undefined };
+    this.submitted = this.submit(automatic);
+  }
+
+  /** Sends the field, or only the words in it that agentd may have taken. */
+  private submit(automatic: boolean, asked = true): string {
+    const { retry } = this, { id, field } = retry ?? { id: randomUUID(), field: this.text };
+    // agentd refuses the draft before the newest one, and any text ends the newest: neither is named any more.
+    if (retry && this.draft && this.draft.id !== retry.draft) {
+      this.post('draft_discard', { draft_id: this.draft.id });
+      this.draft = null;
+    }
+    const draft = this.draft?.id;
     this.retry = null;
-    this.post('text', { text, request_id: this.submitted, ...(draft && { draft_id: draft }) });
+    this.sending = { id, field, draft, auto: automatic && this.overheard ? 'queued' : undefined, again: !!retry,
+      next: field === this.text ? undefined : automatic ? 'auto' : 'asked' };
+    this.post('text', { text: field.trim(), request_id: id, ...(draft && { draft_id: draft }) }, asked);
+    return id;
   }
 
   private sent(how: 'accepted' | 'failed' | 'uncertain'): void {
-    const { id, field, next } = this.sending!, { typed } = this;
+    const { id, field, draft, auto, next, again } = this.sending!, { typed } = this;
     this.sending = null;
     if (how === 'accepted') {
       // What was said meanwhile stays.
-      this.typed = false;
+      this.typed = typed && next === 'asked';
       this.set(this.text.slice(field.length).trimStart());
       if (this.draft) this.draft.before = '';
       if (this.status.text === this.words.sending) this.say('responding', 'progress');
-      if (next && !typed && this.text) this.release();
+      if (!this.text) return;
+      if (next === 'asked') this.send();
+      else if (next && !typed) this.release();
     } else {
-      if (how === 'uncertain') this.retry = { id, text: field.trim(), draft: this.draft?.id };
+      if (how === 'uncertain' || again) this.retry = { id, field, draft };
+      if (auto === 'held') this.typed = true;
       this.submitted = '';
       this.say('failed');
     }
   }
 
+  /** The user stopped her, here or elsewhere: what goes out by itself after that would begin another turn. */
+  private stopped(): void {
+    if (this.sending) Object.assign(this.sending, { auto: 'held', next: undefined });
+    if (this.retry) this.typed = true;
+  }
+
   private stop(): void {
     if (!this.acting) return;
-    // Sent after the stop it would begin another turn.
-    if (this.sending) Object.assign(this.sending, { auto: 'held', next: false });
+    this.stopped();
     this.post('interrupt', { token: this.acting.token });
   }
 
@@ -540,8 +570,9 @@ export class Bar {
   private begin(t: Take): void {
     t.begun = true;
     t.late = this.stopWaiting();
+    if (this.retry && !this.typed && !this.inField && !this.card) this.submit(true, t.asked);
     // agentd keeps the newest draft only.
-    this.draft = this.retry = null;
+    this.draft = null;
     this.submitted = '';
     this.finished = false;
     this.say(t.asked ? 'preparing' : 'listening', t.asked ? 'progress' : '');
@@ -610,7 +641,7 @@ export class Bar {
     this.post('draft_ready', { draft_id: t.id });
     this.say('editDraft');
     if (this.showParked() || this.card) return;
-    if (this.typed || this.inField || this.session.paused) this.typed = true;
+    if (this.typed || this.inField || this.session.paused) this.hold();
     else this.release();
   }
 
@@ -677,11 +708,19 @@ export class Bar {
 
   // The way to agentd: one at a time, in the order the user acted, but for a stop.
 
+  /** Until agentd knows that a take ended it keeps her silent and the pictures coming. */
+  private endAgain(fields: Record<string, unknown>): void {
+    this.o.after(END_AGAIN_MS, () => {
+      if (!this.closed && !this.ended) void this.o.input(fields).catch(() => this.endAgain(fields));
+    });
+  }
+
   /** `asked` false: a take that opened by itself begins, which never takes the keyboard from the user. */
   private post(phase: string, fields: Record<string, unknown>, asked = true): void {
     const failed = () => {
       if (gone()) return;
       this.o.log(phase + ' connection failed');
+      if (phase === 'draft_discard' || phase === 'draft_ready') this.endAgain({ ...fields, phase });
       this.refuse(phase, 'connectionError', 'uncertain');
     };
     const pauses = this.pauses, draft = fields.draft_id;
@@ -702,9 +741,7 @@ export class Bar {
     if (gone()) return;
     if (acts && pauses !== this.pauses) return phase === 'text' ? this.sent('failed') : undefined;
     if (phase === 'text' && this.sending?.auto === 'held') {
-      this.sending = null;
-      this.submitted = '';
-      this.typed = true;
+      this.sent('failed');
       return this.say('editDraft');
     }
     const r = await this.o.input({ ...fields, phase });

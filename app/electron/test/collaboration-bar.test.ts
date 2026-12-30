@@ -188,6 +188,113 @@ test('a sentence finished while the one before it is still on its way goes out n
   assert.deepEqual([texts(), s.view!.text], [['第一句', '第二句'], '']);
 });
 
+test('a sentence whose answer was lost goes again under its own id before the next one, never with it', async () => {
+  const s = setup({ always: true }), taken = new Map<unknown, unknown>();
+  s.reply = (phase) => {
+    if (phase !== 'text') return { status: 200, body: {} };
+    const { request_id, text } = s.posts.at(-1)!, again = taken.has(request_id);
+    taken.set(request_id, text);
+    if (taken.size === 1 && !again) throw new Error('reply lost');
+    return { status: 200, body: {} };
+  };
+  await settle(5);
+  for (const words of ['第一句', '第二句']) {
+    await s.say(words);
+    await s.advance(0);
+  }
+  assert.deepEqual([[...taken.values()], s.view!.text], [['第一句', '第二句'], '']);
+  assert.deepEqual(s.phases().slice(-5), ['text', 'text', 'draft_begin', 'draft_ready', 'text']);
+});
+
+test('a lost text the user typed, stopped or paused goes again only when the user sends it, under the same id and with what was added', async () => {
+  const cases: Record<string, (s: ReturnType<typeof setup>) => void> = {
+    typed: () => {},
+    stopped: (s) => {
+      s.bar.notice('acting', { token: 'b', label: '填写合计' });
+      s.bar.act('stop', {});
+    },
+    'stopped by Escape in another app': (s) => s.bar.notice('interrupted'),
+    paused: (s) => {
+      s.bar.state({ ...ON, phase: 'paused' });
+      s.bar.state(ON);
+    },
+  };
+  for (const [name, then] of Object.entries(cases)) for (const onItsWay of [false, true]) {
+    const s = setup(), answer = Promise.withResolvers<AgentdReply>();
+    const texts = () => s.posts.filter((p) => p.phase === 'text').map((p) => p.text);
+    s.reply = (phase) => (phase === 'text' ? answer.promise : { status: 200, body: {} });
+    if (name === 'typed') {
+      s.bar.act('edit', { text: '再加一行' });
+      s.bar.act('send', {});
+      await settle(5);
+    } else await hold(s, '再加一行');
+    if (onItsWay) then(s);
+    answer.reject(new Error('reply lost'));
+    await settle(5);
+    if (!onItsWay) then(s);
+    s.reply = () => ({ status: 200, body: {} });
+    const press = s.bar.press();
+    press('start');
+    await settle(5);
+    press('discard');
+    await hold(s, '再居中');
+    await s.advance(5000);
+    assert.deepEqual([texts(), s.view!.text], [['再加一行'], '再加一行再居中'], name);
+    s.bar.act('send', {});
+    await s.advance(0);
+    assert.deepEqual([texts(), s.view!.text], [['再加一行', '再加一行', '再居中'], ''], name);
+    const [first, again] = s.posts.filter((p) => p.phase === 'text');
+    assert.equal(again!.request_id, first!.request_id, name);
+  }
+});
+
+test('a sentence lost while the next one is spoken, or lost twice, does not get either refused', async () => {
+  for (const losses of [1, 2]) {
+    const s = setup({ always: true }), first = Promise.withResolvers<void>(), taken: unknown[] = [];
+    let lost = 0, draft: unknown;
+    // As agentd: it knows the newest draft only, and any text ends it.
+    const agentd = (phase: string): AgentdReply => {
+      const { draft_id, text } = s.posts.at(-1)!;
+      if (phase === 'draft_begin') draft = draft_id;
+      else if (draft_id && draft_id !== draft) return { status: 409, body: { error: 'stale_draft' } };
+      if (phase === 'text') taken.push(text);
+      if (phase === 'text' || phase === 'draft_discard') draft = undefined;
+      return { status: 200, body: {} };
+    };
+    s.reply = async (phase) => {
+      if (phase !== 'text' || lost >= losses) return agentd(phase);
+      lost += 1;
+      if (losses === 1) await first.promise;
+      throw new Error('not sent');
+    };
+    await settle(5);
+    await s.say('第一句');
+    await s.advance(0);
+    s.hears = '第二句';
+    await s.tell('speech.partial', { text: '第二句' });
+    first.resolve();
+    await settle(5);
+    await s.tell('mic.silence', { heard: true });
+    await s.advance(0);
+    assert.deepEqual([taken, s.view!.text], [['第一句', '第二句'], '']);
+  }
+});
+
+test('the end of a take that got lost is told again until agentd has it', async () => {
+  const s = setup(), press = s.bar.press();
+  press('start');
+  await settle(5);
+  let lost = 2;
+  s.reply = (phase) => {
+    if (phase === 'draft_discard' && lost-- > 0) throw new Error('not sent');
+    return { status: 200, body: {} };
+  };
+  press('discard');
+  await s.advance(10_000);
+  const { draft_id } = s.posts[0]!;
+  assert.deepEqual(s.posts.slice(1), Array(3).fill({ phase: 'draft_discard', draft_id }));
+});
+
 test('a second sentence waits for the user once the microphone was off while the first was on its way', async () => {
   const s = setup({ always: true }), first = Promise.withResolvers<AgentdReply>();
   s.reply = (phase) => phase === 'text' ? first.promise : { status: 200, body: {} };

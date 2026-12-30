@@ -228,7 +228,6 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertEqual(post("draft_begin"), 200)
         self.assertEqual(self.server.live.state()["phase"], "listening")
         line = dict(text="这张图的单位是什么？", request_id="reviewed")
-        self.assertEqual(post("text", **line), 409)
         self.assertEqual(post("draft_ready"), 200)
         self.assertEqual(self.server.live.state()["phase"], "waiting")
         self.assertEqual(session.asked, [])

@@ -542,6 +542,14 @@ class VoiceTest(unittest.TestCase):
         c.over()
         self.assertEqual([step["x"] for step in c.desktop.inputs], [100])
 
+    def test_a_recording_whose_end_was_lost_on_the_way_keeps_neither_the_next_one_nor_a_typed_request_out(self):
+        c = self.c
+        self.assertEqual(c.input("draft_begin", draft_id="e")[0], 200)
+        self.assertEqual(c.input("draft_words", draft_id="d", text="点")[0], 409)
+        c.say("这是什么", '["say","一张表"]\n')
+        c.over()
+        self.assertEqual((c.lines[-1], c.live.state()["phase"]), ("一张表", "sharing"))
+
     def test_a_spoken_stop_stops_before_the_sentence_is_final(self):
         c = self.c
         c.input("draft_discard", draft_id="d")

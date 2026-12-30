@@ -432,6 +432,10 @@ class LiveSessions:
             if phase == "presence":
                 awake()
                 return 200, {"ok": True}
+            same = data.get("draft_id") == live.draft_id
+            if live.drafting and (phase == "draft_begin" or phase == "text" and (same or "draft_id" not in data)):
+                # The bar does either only once the take before is over: the word that it ended was lost.
+                self._input({"session_id": live.session_id, "phase": "draft_ready" if same else "draft_discard", "draft_id": live.draft_id})
             turn = live.turn
             if phase == "aside":
                 # The shell saw the user's own input.
@@ -504,8 +508,6 @@ class LiveSessions:
                 self._report_jobs(live)
                 return accepted()
             if phase == "text":
-                if live.drafting:
-                    return 409, {"error": "recording"}
                 text = data["text"].strip()
                 if draft and live.draft_stopped:
                     live.drop_draft()
@@ -554,8 +556,6 @@ class LiveSessions:
                     self._notice(live, "interrupted")
                     return accepted()
             elif phase == "draft_begin":
-                if live.drafting:
-                    return 409, {"error": "recording"}
                 live.voice_cut = working or self._speaking()
                 if live.provisional():
                     self._interrupt(live, reason="discarded")
