@@ -90,12 +90,15 @@ class ModelToolTests(unittest.TestCase):
 
     def test_a_model_needs_no_character_in_the_library(self):
         code, told = self.run_tool("inspect", self.vrm(), "--library", self.library.root, "--scratch", self.scratch)
-        self.assertEqual((code, told["standalone"], told["bases"], told["base"]), (0, True, [], None))
+        self.assertEqual((code, told["bases"], told["base"], "error" in told), (0, [], None, False))
         result = self.built("build", self.vrm(), "--name", "Box"); self.assertIsNone(result["base"])
         self.library.install(result["package"], model=result["model"]); index = self.library.import_index("box", "model"); self.assertNotIn("base", read_json(index))
         # It is made again without a base too, though there is one now.
         self.base(); again = self.built("rebuild", "box", "--physics", out="again.acchar"); self.assertEqual((again["base"], again["version"]), (None, "1.0.1"))
         self.library.install(again["package"], model=again["model"], replace=True); self.assertNotIn("base", self.library.package("box").document["origin"])
+        # An empty base takes a character back out of one that had her.
+        lent = self.built("rebuild", "box", "--base", "base", out="lent.acchar"); self.library.install(lent["package"], model=lent["model"], replace=True); self.assertEqual(lent["base"], "base")
+        self.assertIsNone(self.built("rebuild", "box", "--base=", out="alone.acchar")["base"])
         # What is only a base's to give cannot be asked for without one.
         for ask in (["--worn"], ["--copy", "voice"], ["--materials"]):
             code, told = self.run_tool("build", self.vrm(), "--name", "Box", *ask, "--library", self.library.root, "--scratch", self.scratch, "--out", self.scratch / "asked.acchar")

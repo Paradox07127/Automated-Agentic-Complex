@@ -1,5 +1,5 @@
-"""Turn a user's own 3D model into a character: inspect tells what a file holds, whether it can be one by itself and which
-characters can lend it their motions and light; build converts it into a package file and leaves the library alone;
+"""Turn a user's own 3D model into a character: inspect tells what a file holds and which characters can lend it
+their motions and light; build converts it into a package file and leaves the library alone;
 rebuild converts the source the library keeps of an installed one again. The shell runs it by script path, installs the result with character_tool
 install --model, and deletes --scratch after the run, however it ended.
 
@@ -222,7 +222,7 @@ def inspected(args, folder):
     out = dict(kind=held.kind, **(dict(also=held.also) if held.also else {}), **several, format=PurePosixPath(member).suffix.lower()[1:],
                members=sorted({member, *held.models[:ITEMS - 1]}), member=member,
                info=dict(name=None, author=None, version=None, comment=None, license={}, may_change=None, thumbnail=None),
-               body=dict(bones=False, missing=[], expressions=0, eyes=False, swings=False, physics=False), left_out=[], missing_textures=[], triangles=0, bytes=held.bytes, standalone=False)
+               body=dict(bones=False, missing=[], expressions=0, eyes=False, swings=False, physics=False), left_out=[], missing_textures=[], triangles=0, bytes=held.bytes)
     model, info, wanted, decisions, files = None, None, set(), (), opened(path)
     if out["format"] == "vrm":
         try: out["format"], info = about(files, member)
@@ -235,7 +235,6 @@ def inspected(args, folder):
         code, detail = failure(error); out["error"] = dict(code=code, detail=detail[:TEXT])
         if code == "unsupported_model:missing_bone": out["body"]["missing"] = detail.split(",")
     if model is not None:
-        out["standalone"] = True
         gaze = content_module("model_import.model").GAZE
         out["body"].update(bones=True, expressions=sum(bool(e.binds) and name not in gaze for name, e in model.expressions.items()),
                            eyes=any(float(mesh.gaze.max(initial=0)) > 0 for mesh in model.meshes), swings=bool(model.springs), physics=physics)
@@ -322,7 +321,7 @@ def run_build(args):
     with working(args.scratch) as folder:
         held = holds(args.source, args.member)
         if held.kind != "model": fail("unsupported_model:member", args.member or args.source.name)
-        return convert(library, args, folder, args.source, held.member, name, args.base, new_id(library, name), "1.0.0", args.worn, args.copy, args.materials, args.physics)
+        return convert(library, args, folder, args.source, held.member, name, args.base or None, new_id(library, name), "1.0.0", args.worn, args.copy, args.materials, args.physics)
 
 
 def run_rebuild(args):
@@ -331,10 +330,10 @@ def run_rebuild(args):
     index = library.import_index(args.character, "model")
     kept = read_json(index) if _plain_entry(library.imports_dir(args.character), stat.S_ISDIR) and index.exists() else {}
     if kept.get("package") != installed["package"]: fail("unsupported_model:no_source", args.character)
-    major, minor, patch = version_key(installed["version"])
+    major, minor, patch = version_key(installed["version"]); base = kept.get("base", {}).get("id") if args.base is None else args.base or None
     with working(args.scratch) as folder:
-        return convert(library, args, folder, index.parent / SOURCE, kept["member"], kept["name"], args.base or kept.get("base", {}).get("id"),
-                       args.character, "%d.%d.%d" % (major, minor, patch + 1), kept.get("worn", False), kept.get("copies", []), kept.get("materials", False), kept.get("physics", False) if args.physics is None else args.physics, installed["package"])
+        return convert(library, args, folder, index.parent / SOURCE, kept["member"], kept["name"], base,
+                       args.character, "%d.%d.%d" % (major, minor, patch + 1), kept.get("worn", False), kept.get("copies", []) if base else [], base is not None and kept.get("materials", False), kept.get("physics", False) if args.physics is None else args.physics, installed["package"])
 
 
 def main(argv=None):
@@ -348,7 +347,7 @@ def main(argv=None):
         sub.add_argument("--scratch", type=Path, required=True)
         if command == "inspect": sub.add_argument("--character", help="the current character, the base to start with; else the library's default")
         if command in ("build", "rebuild"):
-            sub.add_argument("--base", help="the installed character whose shaders, light and motions it takes; without it a build takes none's, and a rebuild does as before")
+            sub.add_argument("--base", help="the installed character whose shaders, light and motions it takes, empty for none; without it a build takes none's, and a rebuild does as before")
             sub.add_argument("--out", type=Path, required=True, help="the new package file, on the volume of --scratch")
             sub.add_argument("--physics", action=argparse.BooleanOptionalAction, default=False if command == "build" else None,
                              help="hair, cloth and body swing by the file's own rigid bodies and joints; a rebuild without either stays as it was")

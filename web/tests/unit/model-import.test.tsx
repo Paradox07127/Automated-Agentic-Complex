@@ -127,6 +127,27 @@ it('starts a PMX that has physics of its own with them unless the user turns the
   expect(calls).toHaveBeenLastCalledWith({ step: 'start', task: 't1', index: 0, as: 'model', name: '方块', base: 'cedar', physics: false });
 });
 
+it('makes a character of her own of a model when no installed one can lend, and when the user takes the app\'s motions', async () => {
+  const start = { step: 'start', task: 't1', index: 0, as: 'model', name: '方块' };
+  const { calls } = await open(held({ model: { ...MODEL, bases: [], base: null } }));
+  expect(screen.queryByRole('button', { name: '动作和光照取自' })).toBeNull();
+  expect(screen.queryByRole('radio', { name: '外观' })).toBeNull();
+  await press(key('导入'));
+  expect(calls).toHaveBeenLastCalledWith({ ...start, base: '' });
+  cleanup();
+  const again = await open(held({ model: { ...MODEL, base: 'birch' } }));
+  await press(screen.getByRole('switch', { name: '复制佩丽卡的设定' }));
+  await press(screen.getByRole('button', { name: '动作和光照取自' }));
+  await press(screen.getByRole('option', { name: '应用自带' }));
+  expect(screen.queryByRole('switch', { name: /^复制/ })).toBeNull();
+  await press(screen.getByRole('radio', { name: '外观' }));
+  await press(screen.getByRole('radio', { name: '新角色' }));
+  await press(screen.getByRole('button', { name: '动作和光照取自' }));
+  await press(screen.getByRole('option', { name: '应用自带' }));
+  await press(key('导入'));
+  expect(again.calls).toHaveBeenLastCalledWith({ ...start, base: '' });
+});
+
 it('drops the choice of her materials with a change to one that has none', async () => {
   const { calls } = await open(held({ model: { ...MODEL, base: 'birch' } }));
   await press(screen.getByRole('switch', { name: '使用佩丽卡的原版材质' }));

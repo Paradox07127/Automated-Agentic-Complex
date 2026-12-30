@@ -42,7 +42,7 @@
       "label": "Operator",
       "title": "Choose an Operator",
       "lead": "Choose an Operator. When she appears on the desktop, hover to interact or right-click for the Quick Wheel.",
-      "info": "You can also import your own model (VRM, PMX, GLB, glTF, FBX). It uses the motions of an Operator Pack, so import a pack first. You can skip this and choose later on the Operator page."
+      "info": "You can also import your own model (VRM, PMX, GLB, glTF, FBX). You can skip this and choose later on the Operator page."
     },
     "chat": {
       "label": "AI Engine",
@@ -87,7 +87,7 @@
     "quality": "Graphics quality",
     "qualityTip": "Lower it if things stutter; you can change it later in Settings.",
     "noModel": "This Operator has no desktop model for this device. You can still set up Chat or choose a different Operator.",
-    "noneDesc": "Import an Operator Pack (.acchar file) first. You can then add your own models."
+    "noneDesc": "Choose an Operator Pack (.acchar) or your own model (VRM, PMX and more), and the Operator appears on your desktop."
   },
   "desk": {
     "unread": "Desktop status unavailable",

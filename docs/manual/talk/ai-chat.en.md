@@ -167,7 +167,7 @@ With the app’s built-in Pi engine, web search also needs a search service (Bra
 
 **This request is too long for the model to read**: start a new topic, or raise the model’s context length.
 
-**No Operator is loaded yet: import an Operator Pack on the Operator page; if one is already listed there, wait a moment**: no Operator has been imported, or the one you imported is still loading. Import one and let her appear on the desktop; if one is listed, wait until she has loaded, then send again.
+**No Operator is loaded yet: import one on the Operator page; if one is already listed there, wait a moment**: no Operator has been imported, or the one you imported is still loading. Import one and let her appear on the desktop; if one is listed, wait until she has loaded, then send again.
 
 **The first reply after a break is a little slower**: when you have not talked to her for 15 minutes, the AI Engine quits and gives its memory back to the computer. It comes back by itself when you talk again, usually in less than two seconds. She then remembers the last 8 exchanges; what is older is still on the chat page, so remind her of it when you want to go on with it, and add a file again to ask more about it. Opening the chat page or Quick Input already gets it ready.
 

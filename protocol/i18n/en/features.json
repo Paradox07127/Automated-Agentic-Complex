@@ -347,7 +347,6 @@
       "unknown_file": "Unknown kind of file. You can import Operator Packs, VRM, PMX, FBX, GLB, appearance mods, motions and dances",
       "no_source": "This Operator’s original file wasn’t kept; import the model again",
       "timeout": "This took too long and was stopped. Shrink the textures or reduce the polygon count, then try again",
-      "no_base": "Import an Operator Pack first; your model uses its motions",
       "not_permitted": "The author doesn’t allow changes to this model. Continue only if it’s yours or the author agrees",
       "base": {
         "no_material": "This Operator has no {{kind}} material",

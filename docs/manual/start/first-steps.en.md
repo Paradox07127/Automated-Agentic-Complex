@@ -7,11 +7,11 @@ target: {"page":"settings","group":"about","item":"onb"}
 related: import-pack, ai-chat, voice, hotkeys, menu-icon
 ---
 
-Import an Operator Pack to see her on your desktop. Connect a model to chat by text. You can set up voice later.
+Import an Operator Pack or your own model to see her on your desktop. Connect a model to chat by text. You can set up voice later.
 
 ## Before you start
 
-- The installer comes without Operators. Have an **Operator Pack** ending in `.acchar` ready.
+- The installer comes without Operators. Have an **Operator Pack** ending in `.acchar` ready, or a **humanoid model** (`.vrm`, `.pmx`, `.glb`, `.gltf`, `.fbx`).
 - For chat, you can use a ChatGPT account, an API Key from a model provider, or Ollama, LM Studio, Claude Code or Codex on your computer. You only need one.
 - If the app is not installed yet, see [Install, update and uninstall](install.en.md) first.
 
@@ -21,7 +21,7 @@ The first time you open the app, **First-Time Setup** appears. Click **Next** to
 
 ### 1. Choose an Operator
 
-Click **Import Operator**, choose the `.acchar` file, review the details and confirm the import. She appears on your desktop once the pack is installed. Lower **Graphics quality** if movement stutters. With a pack installed, you can also [import your own models](../character/import-pack.en.md) here (`.vrm`, `.pmx`, `.glb`, `.gltf`, `.fbx`).
+Click **Import Operator**, choose the `.acchar` file or the model, review the details and confirm the import. She appears on your desktop once she is installed. Lower **Graphics quality** if movement stutters. For the choices with your own model, see [Use your own model](../character/import-pack.en.md).
 
 ### 2. Set Up the AI Engine
 

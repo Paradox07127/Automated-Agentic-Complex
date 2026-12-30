@@ -880,7 +880,6 @@
     "rebuild": "Rebuild",
     "back": "Back to List",
     "other": "Choose Another File…",
-    "package": "Import Operator Pack…",
     "done": "“{{name}}” imported",
     "rebuilt": "“{{name}}” rebuilt",
     "switchTo": "Switch Now",
@@ -909,6 +908,7 @@
       "expressions": "Expressions",
       "swings": "Spring Bones",
       "base": "Motions and Lighting From",
+      "ownBase": "This App",
       "wearer": "Worn By",
       "size": "Size",
       "voice": "Voice",
@@ -949,7 +949,6 @@
     "mine": "I have the right to use this model",
     "same": "The same pack is already installed",
     "none": "No file that can be imported was found",
-    "noBase": "No installed Operator can lend this model its motions",
     "noCharacter": "Import an Operator first; motions and appearances need one",
     "later": "Import motions, dances and appearances later on the Operator page",
     "left": {

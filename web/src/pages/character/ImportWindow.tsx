@@ -23,7 +23,7 @@ export type Held = Pick<Extract<ImportInspection, { ok: true }>, 'task' | 'files
 export type Readable = Exclude<PackageCandidate, { error: string }>;
 
 /** What the user set for one file: `as` the kind it is imported as; for a model its name, whether it is a look
- *  of the character `base` or a new one with her motions and light, what else of hers that one starts with, whether it takes her materials, whether it swings by its file's own physics, and whether they said they may use one whose author forbids changes; for a motion its music and, of a file with several, the ticked ones. */
+ *  of the character `base` or a new one with her motions and light (with the app's own when it is empty), what else of hers that one starts with, whether it takes her materials, whether it swings by its file's own physics, and whether they said they may use one whose author forbids changes; for a motion its music and, of a file with several, the ticked ones. */
 export interface FileChoice { as: HeldKind | null; name: string; look: boolean; base: string; persona: boolean; voice: boolean; materials: boolean; physics: boolean; mine: boolean; bgm: string | null; takes: number[] }
 export interface Choices { replace: Record<number, boolean>; files: Record<number, FileChoice> }
 
@@ -41,7 +41,7 @@ export const firstChoice = (f: HeldFile, look = false): FileChoice => ({
   // A song came with it: it is meant as a motion.
   as: f.bgm === undefined ? f.kind : 'motion',
   name: f.model ? letters(f.model.info.name?.trim() || stem(f.model.member)).slice(0, NAME_MAX).join('') : '',
-  look,
+  look: look && Boolean(f.model?.base),
   base: f.model?.base ?? '',
   persona: false,
   voice: false,
@@ -89,9 +89,6 @@ const packageOff = (c: PackageCandidate, replace: boolean): string | null =>
   'error' in c ? i18next.t('character:packages.nothing') : c.relation === 'same' ? i18next.t('character:importer.same')
     : replaceable(c) && !replace ? (note(c) ?? i18next.t('character:packages.nothing')) : null;
 
-const noBase = () => i18next.t('character:importer.noBase');
-const baseless = (f: HeldFile, c: FileChoice) => c.as === 'model' && f.error === null && c.base === '';
-
 export const inGuide = () => getBridge().surface === 'onboarding';
 
 /** Why a file is not imported as things stand; null when it is. `who`: the current character's name. */
@@ -102,7 +99,6 @@ function fileOff(f: HeldFile, c: FileChoice, who: string | null): string | null 
   if (c.as === 'motion' && f.takes && c.takes.length === 0) return i18next.t('character:importer.noTake');
   if (c.as !== 'model') return who === null ? i18next.t('character:importer.noCharacter') : null;
   if (f.error) return importReason(f.error).text;
-  if (c.base === '') return f.model?.bases?.length ? noBase() : i18next.t('features:character.modelImport.no_base');
   if (!nameOk(c.name)) return i18next.t('features:character.motionImport.bad_title');
   return f.model?.info.mayChange === false && !c.mine ? i18next.t('features:character.modelImport.not_permitted') : null;
 }
@@ -257,16 +253,17 @@ const memberOptions = (members: readonly string[]) => {
   return members.map((m, i) => ({ value: m, label: twice.has(names[i]!) ? m : names[i]! }));
 };
 
-/** What a file is imported as; a model as a new character or as a look. */
+/** What a file is imported as; a model as a new character or as a look of one that can wear it. */
 function AsRow({ file, choice, onChoice }: Pick<FileViewProps, 'file' | 'choice' | 'onChoice'>) {
   const { t } = useTranslation('character');
+  const wearer = file.model?.bases?.find((b) => b.usable && b.id === choice.base) ?? file.model?.bases?.find((b) => b.usable);
   const options = [file.kind, ...file.also].flatMap((k): { value: string; label: string }[] => (k === null ? []
-    : k !== 'model' ? [{ value: k, label: t(`importer.kind.${k}`) }] : [{ value: 'new', label: t('importer.asNew') }, ...(inGuide() ? [] : [{ value: 'look', label: t('importer.asLook') }])]));
-  return (
+    : k !== 'model' ? [{ value: k, label: t(`importer.kind.${k}`) }] : [{ value: 'new', label: t('importer.asNew') }, ...(inGuide() || !wearer ? [] : [{ value: 'look', label: t('importer.asLook') }])]));
+  return options.length === 1 ? null : (
     <div className={styles.pick}>
       <span aria-hidden="true">{t('importer.fields.as')}</span>
       <GameSeg label={t('importer.fields.as')} width={Math.max(240, options.length * 110)} value={choice.as !== 'model' ? (choice.as ?? '') : choice.look ? 'look' : 'new'} options={options}
-        onChange={(to) => onChoice(to === 'new' || to === 'look' ? { as: 'model', look: to === 'look' } : { as: to as HeldKind })} />
+        onChange={(to) => onChoice(to === 'look' ? { as: 'model', look: true, base: wearer!.id } : to === 'new' ? { as: 'model', look: false } : { as: to as HeldKind })} />
     </div>
   );
 }
@@ -322,22 +319,13 @@ function ModelView({ file, model, choice, onChoice, onMember, reading, rebuild }
           </div>
         )}
         {read && asked && file.also.length === 0 && <AsRow {...{ file, choice, onChoice }} />}
-        {read && !(rebuild !== null && choice.look) && (model.bases?.length ? (
+        {read && !(rebuild !== null && choice.look) && model.bases?.length ? (
           <div className={styles.pick}>
             <span aria-hidden="true" data-alt={t(choice.look ? 'importer.fields.base' : 'importer.fields.wearer')}>{t(choice.look ? 'importer.fields.wearer' : 'importer.fields.base')}</span>
-            <Select label={t(choice.look ? 'importer.fields.wearer' : 'importer.fields.base')} value={choice.base} disabled={reading} options={baseOptions(model.bases)} onChange={(id) => {
-              const to = model.bases!.find((b) => b.id === id)!;
-              onChoice({ base: id, voice: choice.voice && to.voice, materials: choice.materials && to.materials });
+            <Select label={t(choice.look ? 'importer.fields.wearer' : 'importer.fields.base')} value={choice.base} disabled={reading} options={[...(choice.look ? [] : [{ value: '', label: t('importer.fields.ownBase') }]), ...baseOptions(model.bases)]} onChange={(id) => {
+              const to = model.bases!.find((b) => b.id === id);
+              onChoice({ base: id, persona: choice.persona && to !== undefined, voice: choice.voice && to?.voice === true, materials: choice.materials && to?.materials === true });
             }} />
-          </div>
-        ) : (
-          <div className={styles.ask} data-tone="warn">
-            <p>{t('features:character.modelImport.no_base')}</p>
-          </div>
-        ))}
-        {read && model.bases?.length && !model.bases.some((b) => b.usable) ? (
-          <div className={styles.ask} data-tone="warn">
-            <p>{noBase()}</p>
           </div>
         ) : null}
         {read && asked && base?.usable && (choice.look ? ['materials'] as const : ['materials', 'persona', 'voice'] as const).map((part) => {
@@ -460,7 +448,7 @@ export function ImportWindow(p: ImportWindowProps) {
   const plan: ImportPlan = { items: [], files: [] };
   const entries = [
     ...held.packages.map((c) => {
-      const id = `p${c.index}`, on = replaceOf(c), base = { id, off: packageOff(c, on), baseless: false };
+      const id = `p${c.index}`, on = replaceOf(c), base = { id, off: packageOff(c, on) };
       if ('error' in c) {
         const reason = <Reason failure={parseFailure(c.error)} />;
         return {
@@ -488,7 +476,7 @@ export function ImportWindow(p: ImportWindowProps) {
       const off = fileOff(f, choice, who);
       if (off === null) plan.files.push({ file: f, choice });
       return {
-        id: `f${f.index}`, name: p.rebuild ?? (choice.as === 'model' ? choice.name : f.file), off, baseless: baseless(f, choice), bad: choice.as === null || (choice.as === 'model' && f.error !== null),
+        id: `f${f.index}`, name: p.rebuild ?? (choice.as === 'model' ? choice.name : f.file), off, bad: choice.as === null || (choice.as === 'model' && f.error !== null),
         view: <FileView file={f} choice={choice} onChoice={(c) => setFile(f, c)} onMember={(m) => p.onMember(f.index, m)} onMusic={() => p.onMusic(f.index)} reading={p.reading} who={who} rebuild={p.rebuild} />,
         row: <FileRow key={`f${f.index}`} f={f} choice={choice} off={off} onOpen={() => setOpen(`f${f.index}`)} />,
       };
@@ -509,11 +497,11 @@ export function ImportWindow(p: ImportWindowProps) {
     <Btn variant="primary" minWidth={132} onClick={() => (setOpen(null), focusNext(`[data-import] [data-${shown.id[0] === 'p' ? 'package' : 'file'}="${shown.id.slice(1)}"] button`))}>
       {t('importer.back')}
     </Btn>
-  ) : only?.bad || only?.baseless ? (
+  ) : only?.bad ? (
     <>
       {close(t('common:actions.close'))}
       <Btn variant="primary" minWidth={132} tail="chev" onClick={p.onPick}>
-        {t(only.bad ? 'importer.other' : 'importer.package')}
+        {t('importer.other')}
       </Btn>
     </>
   ) : (

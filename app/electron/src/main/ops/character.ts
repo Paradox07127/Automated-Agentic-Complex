@@ -480,12 +480,12 @@ function pictures(signal: AbortSignal): Picture {
 }
 
 /** What the library keeps of the model the installed character `id` was made from. */
-function keptModel(library: string, id: string): { path: string; member: string; name: string; base: string; physics: boolean } {
+function keptModel(library: string, id: string): { path: string; member: string; name: string; base: string | null; physics: boolean } {
   const dir = join(library, 'user', id, 'imports', 'model');
   try {
     const { member, name, base, physics } = JSON.parse(readFileSync(join(dir, 'imports.json'), 'utf8')) as
-      { member: string; name: string; base: { id: string }; physics?: boolean };
-    return { path: join(dir, 'source.zip'), member, name, base: base.id, physics: physics === true };
+      { member: string; name: string; base?: { id: string }; physics?: boolean };
+    return { path: join(dir, 'source.zip'), member, name, base: base?.id ?? null, physics: physics === true };
   } catch {
     throw fail('unsupported_model:no_source', id);
   }
@@ -663,7 +663,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       again.files[index as number] = { ...files[0]!, bgm: again.files[index as number]!.bgm };
       return inspectionReply(again);
     }
-    if (kept?.physics !== undefined && files[0]!.held.model) files[0]!.held.model.physics = kept.physics;
+    if (kept && files[0]!.held.model) Object.assign(files[0]!.held.model, { physics: kept.physics, ...(kept.base === null && { base: null }) });
     const holding = files.filter((f) => f.held.kind === 'package').map((f) => f.path);
     const packages = holding.length > 0 ? await inspectPackages(library, holding, signal, picture) : [];
     if (signal.aborted || page.generation !== generation) throw fail('cancelled');
@@ -704,7 +704,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   }
 
   /** Converts the model while the page may still switch her, then holds her and installs the package made of it. `more`: whether
-   *  `base` wears it as a look, what of hers a new character starts with, whether it takes her materials, and whether it swings by its own physics. */
+   *  `base`, empty for none, wears it as a look, what of hers a new character starts with, whether it takes her materials, and whether it swings by its own physics. */
   async function importModel(library: string, conversion: Conversion, name: string, base: string,
     from: { source: string; member: string; more: string[] } | { rebuild: string; more: string[] }): Promise<Json> {
     const signal = AbortSignal.any([conversion.stop.signal, quitting.signal]);
@@ -763,7 +763,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       case 'dance': return { ok: true, drop: handDroppedDance(ctx, known.map((f) => f.path)) };
       case 'outfit': return importOutfit(ctx, async () => file.path, character as string);
       case 'model': {
-        const name = rebuild?.name ?? motionTitle(request.name), base = motionID(request.base);
+        const name = rebuild?.name ?? motionTitle(request.name), base = request.base === '' ? '' : motionID(request.base);
         if (name === null || base === null) return null;
         const more = request.look === true ? ['--worn'] : ['persona', 'voice'].filter((part) => Array.isArray(request.copy) && request.copy.includes(part)).map((part) => `--copy=${part}`);
         if (request.materials === true) more.push('--materials');

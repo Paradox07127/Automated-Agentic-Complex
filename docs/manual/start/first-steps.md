@@ -7,11 +7,11 @@ target: {"page":"settings","group":"about","item":"onb"}
 related: import-pack, ai-chat, voice, hotkeys, menu-icon
 ---
 
-想先让她出现在桌面上，只要导入角色包。想和她打字聊天，再接上一个模型。语音可以稍后再开。
+想先让她出现在桌面上，只要导入角色包或自己的模型。想和她打字聊天，再接上一个模型。语音可以稍后再开。
 
 ## 开始之前
 
-- 安装包里不带角色。请先准备一个 **`.acchar` 角色包**。
+- 安装包里不带角色。请先准备一个 **`.acchar` 角色包**，或一个**人形模型**（`.vrm`、`.pmx`、`.glb`、`.gltf`、`.fbx`）。
 - 想聊天，可以用 ChatGPT 账号、模型服务商的 API Key，或者电脑上的 Ollama、LM Studio、Claude Code、Codex。任选一种即可。
 - 应用还没装的话，先看[安装、更新和卸载](install.md)。
 
@@ -21,7 +21,7 @@ related: import-pack, ai-chat, voice, hotkeys, menu-icon
 
 ### 1. 选择角色
 
-点「导入角色」，选中 `.acchar` 文件，核对角色信息后确认导入。装好后她会出现在桌面上。觉得卡就调低「画质」。导入过一个角色包后，也能在这里[导入自己的模型](../character/import-pack.md)（`.vrm`、`.pmx`、`.glb`、`.gltf`、`.fbx`）。
+点「导入角色」，选中 `.acchar` 文件或模型文件，核对信息后确认导入。装好后她会出现在桌面上。觉得卡就调低「画质」。用自己的模型时有哪些选项，见[用自己的模型](../character/import-pack.md)。
 
 ### 2. 配置 AI 引擎
 

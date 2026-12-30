@@ -8,7 +8,7 @@ tour: teach-import
 related: switch-character, avatar-missing, look-and-motion
 ---
 
-The app comes without Operators and has no built-in download page. Start by importing an Operator Pack (`.acchar`). Once you have an Operator who can provide motions and lighting, you can also make an Operator from your own model.
+The app comes without Operators and has no built-in download page. Your first Operator can be an Operator Pack (`.acchar`) you import, or one made from your own model (`.vrm`, `.pmx` and more).
 
 ## Import
 
@@ -30,12 +30,12 @@ Once the first Operator is installed, she appears on the desktop by herself. For
 
 ## Use your own model
 
-The app displays the model in the style of your other Operators. If a folder or ZIP contains several models, choose one under "Model File".
+If a folder or ZIP contains several models, choose one under "Model File".
 
 First choose "Import As":
 
-- **New Operator**: a separate Operator with memories and settings of her own. The Operator you choose in **Motions and Lighting From** lends her motions. Her persona is blank and she has no voice; turn on "Copy Persona" or "Copy Voice" to start with a copy of that Operator's. Later changes to one don't touch the other.
-- **Appearance**: an outfit for the Operator you choose in **Worn By**. She stays the same Operator, with the same persona, memories and voice; only her body changes. See [Appearance](look-and-motion.en.md).
+- **New Operator**: a separate Operator with memories and settings of her own. With "This App" in **Motions and Lighting From** she uses the motions the app comes with: she stands, walks, turns, waves and gestures as she talks, but doesn't sit. She speaks in the app's default voice. If you choose an Operator there, she uses that Operator's motions and drawing style and has no voice. Her persona is blank either way; with an Operator chosen, turn on "Copy Persona" or "Copy Voice" to start with a copy of that Operator's. Later changes to one don't touch the other. If you have no other Operator, this choice isn't shown and the app's own are used.
+- **Appearance**: an outfit for the Operator you choose in **Worn By**; you need an Operator who can wear it. She stays the same Operator, with the same persona, memories and voice; only her body changes. See [Appearance](look-and-motion.en.md).
 
 Operators made from your own models can't lend their motions. The list explains why any other Operator is unavailable. The rest:
 

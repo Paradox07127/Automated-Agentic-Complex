@@ -175,6 +175,7 @@ export interface HeldModel {
   bytes: number;
   /** Absent when the model could not be read. */
   bases?: ModelBase[];
+  /** The base to start with; null: none can lend, or the kept source borrows from none. */
   base?: string | null;
 }
 
@@ -221,7 +222,7 @@ export type CharacterOps = ImportStateOps & {
   /** Installs the packages `items` of an inspection, in turn, an installed one replaced only where `replace`; the import events
    *  title each `第 i/N 个：名字`. */
   import(request: { step: 'start'; task: string; items: { index: number; replace: boolean }[] }): Promise<PackageInstallResult>;
-  /** Makes a character of the model `index`, with what of `base` is in `copy`, or with `look` a look that `base` wears; with `materials` it takes hers, with `physics` its file's own rigid bodies swing it; outside the switch.
+  /** Makes a character of the model `index`, with the app's own motions and light or, unless it is empty, those of `base` and what of hers is in `copy`, or with `look` a look that `base` wears; with `materials` it takes hers, with `physics` its file's own rigid bodies swing it; outside the switch.
    *  A rebuild keeps its name and what it is, but for `physics`. */
   import(request: { step: 'start'; task: string; index: number; as: 'model'; name: string; base: string; look?: boolean; copy?: ('persona' | 'voice')[]; materials?: boolean; physics?: boolean }): Promise<ModelImportResult>;
   /** Asks for the music of the motion `index` and answers its name. */
