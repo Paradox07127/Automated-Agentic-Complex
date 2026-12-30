@@ -25,6 +25,7 @@ final class AttentionTests: XCTestCase {
             XCTAssertEqual(tab.host, host, mode)
             XCTAssertEqual(tab.incognito, incognito, mode)
         }
+        XCTAssertEqual(Browser.tab(url: "view-source:https://bank.example/home", mode: "normal").host, "bank.example", "the source of an excluded page is excluded too")
     }
 
     /// macOS asks the user for each browser that is scripted, so Safari, which never tells a private window, is not.

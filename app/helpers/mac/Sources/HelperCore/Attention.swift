@@ -579,7 +579,7 @@ enum Browser {
     static func tab(url: String, mode: String) -> (host: String?, incognito: Bool?) {
         switch mode {
         case "incognito": return (nil, true)
-        case "normal": return (URLComponents(string: url)?.host.flatMap { $0.isEmpty ? nil : $0 }, false)
+        case "normal": return (host(url), false)
         default: return (nil, nil)
         }
     }
