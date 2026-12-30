@@ -634,7 +634,7 @@ class Spatial:
                 return False, "typing"
             if speaking and not renewal and _autonomous(spec):
                 return False, "speech"
-            if spec.get("chosen") and spec["layer"] == "base" and not spec.get("loop") \
+            if spec.get("chosen") and spec["layer"] == "base" and not spec.get("loop") and not (follows and "within" not in spec) \
                     and (self.asked_acting() or any(d[0].get("asked") for d in self._deferred)):
                 return False, "speech"
             if speaking and source in SPOKEN and body and not follows and self.holds_posture():
@@ -1299,7 +1299,7 @@ class Spatial:
             self._try_later(now)
             return False
         spec = self._play_spec(play, clip, start or play.start)
-        spec["follows"] = not first
+        spec["follows"] = not first or play.goes_on
         if play.seated and (sit := self._open_sit()) is not None:
             spec["within"] = sit
         elif play.seated and play.layer == "base":  # she is about to leave the seat

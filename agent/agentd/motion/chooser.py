@@ -502,6 +502,8 @@ class Play:
     until: float = None  # clock time from which that loop, or the one it holds, ends with its cycle
     released: bool = False
     id: str = None  # the behavior it runs as
+    more: object = None  # the Play of the clips after its last step, for a motion longer than a renderer's chain
+    goes_on: bool = False  # it is such a rest
 
     @property
     def one_by_one(self):
@@ -510,6 +512,11 @@ class Play:
     @property
     def rests(self):
         return self.kind[0] == "rest" and self.step == self.lands
+
+    def after(self, clip=None):
+        """Its clips after clip, all of them for None, with those of more."""
+        steps = self.steps[self.steps.index(clip) + 1:] if clip else self.steps
+        return steps + (self.more.after() if self.more is not None else [])
 
 
 @dataclass
@@ -574,7 +581,7 @@ class MotionChooser:
                      "known", "hold_due", "speech", "playback_speech", "last_attention", "rested", "rand",
                      "drawn", "drawn_at", "mood_due", "reacted", "sits", "walks", "calm"):
             setattr(self, name, getattr(old, name))
-        known = lambda play: play is None or play.seated or self.pack.rules.keys() >= {*play.steps}  # noqa: E731
+        known = lambda play: play is None or play.seated or self.pack.rules.keys() >= {*play.after()}  # noqa: E731
         self.play, self.next = (play if known(play) else None for play in (old.play, old.next))
         self.base = old.clip if old.clip in self.pack.rules else self.base
         self.set_unplayable(old.unplayable)
@@ -970,7 +977,9 @@ class MotionChooser:
             return self._from_hold(play, boundary)
         if play.step != play.steps[-1] or play.until is not None and now < play.until:
             return None
-        return self._rest(play.lands, "after_exit" if play.until is None else "cycle_end")
+        then = play.more or self._rest(play.lands)
+        then.start = "after_exit" if play.until is None else "cycle_end"
+        return then
 
     def greet_seated(self):
         """The wave or other greeting she gives from her seat, a nod where she has none."""
@@ -1093,10 +1102,12 @@ class MotionChooser:
         ask = self._ask_due(posture)
         inside = ask is not None and posture != "stand" and p.event_key(ask.name, posture) is not None
         if not self._keeps(play) or ask is not None and not inside or not self._enabled(loop) or self._pose_over(play):
-            if play.kind[0] == "tier":
+            if play.kind[0] == "tier" or play.more is not None:
                 # A chain the renderer is asked to end ends in the renderer's own base loop: her way back to lands is a play of its own.
                 if not boundary and not (e is not None and e.exits_at_once):
                     return None
+                if play.more is not None:
+                    return play.more
                 out = play.steps[play.steps.index(loop) + 1:]
                 return Play(out, "to base loop", lands=play.lands, timed={c: t for c, t in play.timed.items() if c in out}) \
                     if out else self._rest(play.lands)
@@ -1277,7 +1288,7 @@ class MotionChooser:
         out = self._legs_to(steps[-1], lands)
         if out is None:
             lands, out = p.normal, self._legs_to(steps[-1], p.normal) or []
-        return self._fitted(into, steps, out, why=pool, kind=kind, clip=clip, pool=pool, hold=hold, lands=lands, **fields)
+        return self._whole(into, steps, out, why=pool, kind=kind, clip=clip, pool=pool, hold=hold, lands=lands, **fields)
 
     def _back(self, clip, play, pool, detour, **fields):
         """clip played out of the loop play holds and back to it, or on to the loop clip itself holds."""
@@ -1288,9 +1299,9 @@ class MotionChooser:
         if hold is None or hold == play.hold:
             hold, steps = play.hold, [c for c in steps if c != play.hold]
             steps += [*(self._legs_to(steps[-1], hold) or []), hold]
-            out = play.steps[play.steps.index(hold) + 1:]
+            out = play.after(hold)
             fields["until"] = play.until
-        return self._fitted([], steps, out, why=pool, kind=play.kind, clip=clip, pool=pool, hold=hold, lands=play.lands,
+        return self._whole([], steps, out, why=pool, kind=play.kind, clip=clip, pool=pool, hold=hold, lands=play.lands,
                             detour=detour, **fields)
 
     def action_chain(self, action_id):
@@ -1320,17 +1331,29 @@ class MotionChooser:
             steps.append(step)
         return steps, held, None
 
-    def _fitted(self, into, steps, out, **fields):
-        """A renderer's chain has CHAIN_MAX clips after its first: the ways in and out go before a clip of the motion does."""
-        steps = steps[:CHAIN_MAX + 1]
-        for way, at in ((into, 0), (out, None)):
-            way = [c for c in way if c not in steps]
-            if len(steps) + len(way) <= CHAIN_MAX + 1:
-                steps = way + steps if at == 0 else steps + way
+    def _whole(self, into, steps, out, **fields):
+        """The motion steps with the ways into it and out of it."""
+        steps = [c for c in into if c not in steps] + steps
+        steps += [c for c in out if c not in steps]
         entries, once = self.pack.entries, fields["kind"][0] == "gesture"
         timed = {c: self.pack.lengths[c] if once else c in entries and entries[c].hold_seconds or LOOP_S
                  for c in steps if c != fields["hold"] and self.pack.loop(c)}
-        return Play(steps, timed=timed, stamp=self._situation(), **fields)
+        return self._linked(steps, timed=timed, stamp=self._situation(), **fields)
+
+    def _linked(self, steps, hold, timed, **fields):
+        """A renderer's chain has CHAIN_MAX clips after its first: a longer motion goes on, from the loop it holds or from its last
+        clip there, as another play."""
+        most, more = CHAIN_MAX + 1, None
+        if len(steps) > most and hold in steps[:most]:
+            at = steps.index(hold) + 1
+            more = self._linked(steps[at:], None, timed, why="to base loop", lands=fields["lands"])
+            steps = steps[:at]
+        elif len(steps) > most:
+            rest = {k: v for k, v in fields.items() if k not in ("clip", "pool", "tier")}
+            more = self._linked(steps[most:], hold, timed, **{**rest, "goes_on": True})
+            steps, hold = steps[:most], None
+            fields.pop("until", None)
+        return Play(steps, hold=hold, timed={c: t for c, t in timed.items() if c in steps}, more=more, **fields)
 
     # Doing nothing for long
 

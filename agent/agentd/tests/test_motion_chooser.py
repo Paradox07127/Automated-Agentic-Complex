@@ -218,6 +218,26 @@ class WhenTest(unittest.TestCase):
         self.show.send(kind="voice", on=False)
         self.assertEqual(self.show.run(9)[-2:], ["doze_start", "doze_loop"])
 
+    def test_she_leaves_the_loop_of_a_long_motion_whose_way_out_lost_a_clip(self):
+        """The user removes an imported motion that their own links put after the clips a renderer's chain has room for."""
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = acting_pack(root)
+        left = Path(root) / "left"
+        shutil.copytree(pack, left)
+        add_clips(pack, {"mine": (1.0, False, "stand", "stand", {})})
+        out = ["doze_end", "wave", "nod", "tap", "point", "shrug", "stretch", "cheer", "mine"]
+        links = {clip: {"next": then} for clip, then in zip(out, out[1:])}
+        show = Show(MotionChooser(pack, links=links))
+        show.send(kind="intent", intent="explain", state="running_tool", display_session="s")
+        self.assertEqual(show.run(9)[-1], "doze_loop")
+        old, show.chooser = show.chooser, MotionChooser(left, links=links)
+        show.chooser.carry(old)
+        show.body.pack = show.chooser.pack
+        show.send(kind="intent", intent="idle")
+        self.assertIn("doze_end", show.run(30))
+        self.assertIn(show.body.clip(), show.chooser.pack.idle_bases)
+
     def test_a_motion_of_her_own_waits_while_she_answers(self):
         self.show.gate = "speech"
         self.show.send(kind="activity", activity="relax")
