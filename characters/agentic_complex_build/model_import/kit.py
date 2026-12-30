@@ -26,6 +26,8 @@ CLOTHS = 'cloth', 'cut', 'emit', 'glass'
 WORN, GRID, FEWEST, LOOKS = .9, 2048, 100, 2000
 # The size two pictures are compared at, and how far apart, of 255, one may be that its author only touched up.
 SMALL, COPY = 64, 20.
+# One painted over somewhere is off by REPAINT there, on more than PATCH of it.
+REPAINT, PATCH = 64., .01
 # The game's lit skin on the face texture, sRGB: the median of the characters' own.
 SKIN = np.array([208., 185, 173])
 # On the body it is painted lighter than on the face, which its shader keeps out of the shade.
@@ -136,12 +138,12 @@ def sheet(source, name, read, small=False):
     return 255*np.concatenate([srgb(out[..., :3]), out[..., 3:]], -1)
 
 
-def copied(material, pixels):
-    """Whether a material shows the picture of the base whose small level is `pixels`, and shows it as it is."""
+def copied(material, pixels, clear):
+    """Whether a material shows the picture of the base whose small level is `pixels`, and shows it as it is. clear: its alpha is seen."""
     if material.color is None or (material.factor != 1).any():return False
-    h, w = pixels.shape[:2]; mine = material.color[..., :3]
+    h, w = pixels.shape[:2]; seen = slice(4 if clear else 3); mine = material.color[..., seen]
     while min(mine.shape[0]//h, mine.shape[1]//w) > 1:mine = halved(mine)
-    return float(abs(resized(mine, h, w)-pixels[..., :3]).mean()) < COPY
+    off = abs(resized(mine, h, w)-pixels[..., seen]); return float(off.mean()) < COPY and float((off.max(-1) > REPAINT).mean()) <= PATCH
 
 
 def lends(source, model, decisions, read):
@@ -352,7 +354,7 @@ def paint(model, told, shade=lambda part: None, source=None, read=None):
         for part in out:
             name = names.get(part.material); part.lent = painted(source, part.kind, name) if name else None; lent = part.lent is not None
             # cutout.write cuts by plain pixels, which the base's are not.
-            if lent and part.kind != 'cut' and copied(model.materials[part.material], small(name)):continue
+            if lent and part.kind != 'cut' and copied(model.materials[part.material], small(name), part.kind == 'glass'):continue
             part.textures = textures(materials[part.material], part.kind, *measured, None if lent else shade(part), made, bake, toned or lent, lent, masks(name) if lent and part.kind not in ('cut', 'glass') else None)
     for part in out:
         for slot, blob in part.textures.items():

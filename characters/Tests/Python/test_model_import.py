@@ -76,6 +76,16 @@ def write_vrm(path, legacy=False, edit=lambda doc: None):
     return path
 
 
+class CopiedTest(unittest.TestCase):
+    def test_a_picture_painted_over_in_one_place_or_thinner_is_no_copy(self):
+        base = np.full((64, 64, 4), 200., np.float32); picture = lambda edit: (lambda a: (edit(a), a.round().astype(np.uint8))[1])(base.repeat(4, 0).repeat(4, 1))
+        shows = lambda edit, clear=False: kit.copied(mock.Mock(color=picture(edit), factor=np.ones(4)), base, clear)
+        def logo(a):a[:48, :48, :3] = 0
+        def thin(a):a[..., 3] = 90
+        def touched(a):a[..., :3] += 6
+        self.assertTrue(shows(touched)); self.assertFalse(shows(logo)); self.assertTrue(shows(thin)); self.assertFalse(shows(thin, True))
+
+
 def painted(model, decisions, **more):
     """kit's Parts with their textures."""
     made, told = kit.parts(model, decisions); kit.paint(model, told, **more); return made
