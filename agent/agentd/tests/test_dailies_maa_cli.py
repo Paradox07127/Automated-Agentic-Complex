@@ -40,10 +40,11 @@ class MaaCliTests(unittest.TestCase):
                                 f'#!/bin/sh\nexec "{sys.executable}" -I "{FAKE}" "{self.folder}" "$@"\n', encoding="utf-8")
         self.program.chmod(0o755)
         self.fake()
-        self.settings, self.ended = {}, []
+        self.settings, self.ended, self.steps = {}, [], []
         store = type("Settings", (), {"setting": lambda _, key: self.settings.get(key),
                                       "set_setting": lambda _, key, value: self.settings.update({key: value})})()
-        self.make = lambda: MaaCli(store, lambda: "zh-Hans", lambda: None, self.ended.append, folder=self.folder / "state")
+        self.make = lambda: MaaCli(store, lambda: "zh-Hans", lambda: None, self.ended.append,
+                                   lambda run: self.steps.append([item["state"] for item in run.items]), folder=self.folder / "state")
         self.game = self.make()
         self.game.choose(program=str(self.program))
         self.addCleanup(lambda: self.game.close())
@@ -85,6 +86,7 @@ class MaaCliTests(unittest.TestCase):
         run = self.at(2)
         self.assertEqual([(t["name"], t["state"]) for t in run["tasks"]],
                          [("开始游戏", "succeeded"), ("信用商店", "succeeded"), ("刷理智", "running"), ("领取奖励", "pending")])
+        self.assertEqual(self.steps, [["succeeded", "pending", "pending", "pending"], ["succeeded", "succeeded", "pending", "pending"]])
         self.assertEqual(self.refused(self.game.start), "running")
         [call] = self.runs()
         self.assertEqual((call["args"][-1], call["log"]), ("--batch", ["info", "Never"]))
@@ -101,6 +103,7 @@ class MaaCliTests(unittest.TestCase):
             self.fake(ends={"1": "Error"})
             self.game.start()
             self.assertEqual(self.end()[0], "failed")
+            self.assertEqual(len(self.steps), len(self.game.run.items) - 1, "the end of the last task is told with the run's")
             self.fake(connects=False)
             self.ended.clear()
             self.game.start()

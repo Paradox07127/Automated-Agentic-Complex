@@ -79,7 +79,7 @@ def summed(lines, words):
 
 
 class MaaCli(Game):
-    name, program, left_as = "arknights", "maa-cli", "closed"
+    name, program, left_as, in_front = "arknights", "maa-cli", "closed", False
     # program: a file the user picked; config: a list of theirs, None for the standard one, which alone uses tasks, stage and server.
     chosen = {"program": None, "config": None, "tasks": list(TASKS), "stage": "", "server": "Official", "connection": None, "address": ""}
 
@@ -207,7 +207,6 @@ class MaaCli(Game):
     def _step(self, run, act):
         """MaaCore tells of every task, in the order of the list, one after another."""
         was, state = ("pending", "running") if act == "Start" else ("running", ENDS[act])
-        item = next((item for item in run.items if item["state"] == was), None)
-        if item is not None:
-            item["state"], run.state = state, "running"
-            self.changed()
+        at = next((at for at, item in enumerate(run.items) if item["state"] == was), None)
+        if at is not None:
+            self._move(run, [{**item, "state": state} if at == i else item for i, item in enumerate(run.items)])

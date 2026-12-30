@@ -65,9 +65,9 @@ export const testMocap = () => get<MocapHealthResponse>('/mocap/health');
 export const DAILIES_QUERY = queryOptions({ queryKey: ['settings', 'dailies'], queryFn: () => get<DailiesResponse>('/dailies') });
 type Arknights = DailiesResponse['arknights'];
 /** Picks the game, with any of its settings; `program` null: the one agentd finds. */
-export type DailiesChange =
+export type DailiesChange = { tell_progress?: boolean } & (
   | { game: 'endfield'; folder?: PickedHandle; config?: string }
-  | { game: 'arknights'; program?: PickedHandle | null } & Partial<Pick<Arknights, 'config' | 'tasks' | 'stage' | 'server' | 'connection' | 'address'>>;
+  | { game: 'arknights'; program?: PickedHandle | null } & Partial<Pick<Arknights, 'config' | 'tasks' | 'stage' | 'server' | 'connection' | 'address'>>);
 export const saveDailies = (body: DailiesChange) => put<DailiesResponse>('/dailies', body);
 export const runDailies = (game: DailiesResponse['game'], action: 'start' | 'stop') => post<DailiesResponse>('/dailies/run', { game, action });
 /** `refresh` asks the service as well, for the models Pi's catalog lacks. */

@@ -39,9 +39,9 @@ const CHANGE = ['settings', 'dailies', 'change'];
 const put = (qc: QueryClient, now: DailiesResponse) => qc.cancelQueries(DAILIES_QUERY).then(() => void qc.setQueryData(DAILIES_QUERY.queryKey, now));
 
 /** What a change under way makes of the settings. A picked file is a handle, so its row waits for the answer. */
-const laid = (d: DailiesResponse, { game, ...set }: DailiesChange) => {
+const laid = (d: DailiesResponse, { game, tell_progress = d.tell_progress, ...set }: DailiesChange) => {
   const plain = Object.fromEntries(Object.entries(set).filter(([key]) => key !== 'folder' && key !== 'program'));
-  return { ...d, game, [game]: { ...d[game], ...plain } };
+  return { ...d, game, tell_progress, [game]: { ...d[game], ...plain } };
 };
 
 /** The row where the user sees to what keeps a game from starting; null for a refusal no row can mend. */
@@ -222,6 +222,13 @@ export function DailiesRows() {
         title={labelOf('dailiesGame')}
         desc={t('dailies.gameDesc')}
         control={<GameSeg label={labelOf('dailiesGame')} value={game} width="auto" options={GAMES.map((value) => ({ value, label: labelOf(ROW[value]) }))} disabled={!d} onChange={(value) => save('dailiesGame', { game: value as Game })} />}
+      />
+      <SetRow
+        id="dailiesProgress"
+        title={labelOf('dailiesProgress')}
+        desc={t('dailies.progressDesc')}
+        info={t('dailies.progressTip')}
+        control={<Switch checked={d?.tell_progress ?? false} label={labelOf('dailiesProgress')} disabled={!d} onChange={(tell_progress) => save('dailiesProgress', { game, tell_progress })} />}
       />
       {game === 'endfield' ? (
         <>

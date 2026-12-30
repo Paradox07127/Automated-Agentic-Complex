@@ -8,6 +8,10 @@
       ],
       "description": "The one the user picked: the page shows it, and she does it when they name none."
     },
+    "tell_progress": {
+      "type": "boolean",
+      "description": "She tells of each task as it ends."
+    },
     "endfield": {
       "description": "Arknights: Endfield, by MaaEnd.",
       "type": "object",
@@ -441,6 +445,7 @@
   },
   "required": [
     "game",
+    "tell_progress",
     "endfield",
     "arknights"
   ],
@@ -448,6 +453,7 @@
   "examples": [
     {
       "game": "arknights",
+      "tell_progress": false,
       "endfield": {
         "problem": null,
         "folder": "/Applications",

@@ -21,7 +21,7 @@ Press “Start” or say “do my dailies”, and she does your daily tasks with
 > We found no reliable report of a ban over MaaEnd. That does not make it safe.
 
 > [!NOTE]
-> Neither of the two has been tried with the real game yet. Stay nearby the first time you use one.
+> Arknights, and Endfield on a Mac, have not been tried with the real game yet. Stay nearby the first time you use one.
 
 Turn on [AI Chat](app:features/plugins.light_ai) first, then the switch of Game Dailies. Then pick your game under “Which game”; only the settings of that game show below. If you play both, switch over and get the other one ready too.
 
@@ -111,6 +111,8 @@ Or just tell her:
 
 During a run, the status icon beside her shows the game and how many tasks are done. The icon hides while a fullscreen game is in front; ask her how far it is. At the end she says the result and shows a card: everything worked, or which tasks did not. Why a task did not work is in the log of the tool itself: the log of MaaEnd, or the folder that `maa dir log` shows.
 
+To hear how it goes along the way, turn on [Tell Progress During Dailies](app:features/dailiesProgress); it is off by default. After each task she says in one line whether it worked and what comes next. She does so over a full-screen Endfield too, as a subtitle at the top of the screen. Each line uses the AI Chat model once; with no model available she uses set sentences. She stays silent during Do Not Disturb, a meeting, a dance or a card game, while hidden, and while you have something else in full screen. When she is already speaking, the task waits for her next line.
+
 It starts only when you press “Start” or ask. It cannot be scheduled.
 
 ## What she or the settings may say
@@ -130,7 +132,7 @@ It starts only when you press “Start” or ask. It cannot be scheduled.
 
 ## Good to know
 
-- **Windows asks for administrator rights**: MaaEnd runs as administrator, so it begins only after you click “Yes”.
+- **Windows asks for administrator rights**: MaaEnd runs as administrator, so it begins only after you click “Yes”. When the game is not open yet, its launcher may ask once more, and that is yours to click too. After about two minutes without an answer Windows takes it as “No”: MaaEnd still opens but cannot control the game. Then have her stop, close MaaEnd and start again.
 - **You cannot click her during a run of Endfield**: from start to end, clicks go through her and her desktop panels; on Windows, screenshots and recordings leave her out too. So she does not get in the way of MaaEnd, even when she stands over the game. You still see her, and all this ends with the run.
 - **MaaEnd may use your mouse and keyboard**: that depends on the control method you chose in MaaEnd.
 - **Turning this feature off, or quitting the app**: a maa-cli that is running stops. MaaEnd is a window of your own and goes on, only she no longer follows it; stop it in MaaEnd. The game is not closed.

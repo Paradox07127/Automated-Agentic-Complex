@@ -1,14 +1,16 @@
-from play.dailies import picked
+from play.dailies import picked, tells_progress
 
 
 def show(h):
-    h.json(200, {"game": picked(h.server.memory), **{name: game.public() for name, game in h.server.dailies.items()}})
+    h.json(200, {"game": picked(h.server.memory), "tell_progress": tells_progress(h.server.memory), **{name: game.public() for name, game in h.server.dailies.items()}})
 
 
 def choose(h):
     changes = h.body()
     game = changes.pop("game")
     h.server.memory.set_setting("dailies_game", game)
+    if (tell := changes.pop("tell_progress", None)) is not None:
+        h.server.memory.set_setting("dailies_progress", "1" if tell else None)
     h.server.dailies[game].choose(**changes)
     show(h)
 

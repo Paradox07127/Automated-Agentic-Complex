@@ -36,7 +36,7 @@ class DailiesTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder, self.base = Path(folder.name), free_ports()
-        self.processes, self.launched, self.ended = [], [], []
+        self.processes, self.launched, self.ended, self.steps = [], [], [], []
         self.settings = {}
         store = type("Settings", (), {"setting": lambda _, key: self.settings.get(key),
                                       "set_setting": lambda _, key, value: self.settings.update({key: value})})()
@@ -48,7 +48,8 @@ class DailiesTests(unittest.TestCase):
             change = patch.object(maaend, name, value)
             change.start()
             self.addCleanup(change.stop)
-        self.dailies = MaaEnd(store, lambda: "zh-Hans", lambda: None, self.ended.append, launch=self.launch)
+        self.dailies = MaaEnd(store, lambda: "zh-Hans", lambda: None, self.ended.append,
+                              lambda run: self.steps.append([item["state"] for item in run.items]), launch=self.launch)
         self.dailies.choose(folder=str(self.folder), config="日常")
         self.addCleanup(self.stop_all)
 
@@ -119,10 +120,13 @@ class DailiesTests(unittest.TestCase):
         self.do("finish?status=succeeded")
         run = support.until(self, lambda: (p := self.dailies.run.public())["done"] == 1 and p)
         self.assertEqual([t["state"] for t in run["tasks"]], ["succeeded", "running", "pending"])
+        support.until(self, lambda: self.steps)
         self.assertEqual(self.refused(self.dailies.start), "running")
         self.do("finish?status=succeeded")
         self.do("finish?status=succeeded")
         self.assertEqual(self.end(), ("succeeded", "终末地的「日常」跑完了，3 项都做成了"))
+        self.assertEqual(self.steps[0], ["succeeded", "running", "pending"])
+        self.assertTrue(all({"running", "pending"} & set(step) for step in self.steps), "the end of the last task is the end of the run")
         self.assertNotIn("SECRET", json.dumps(self.dailies.run.public()))
         self.assertNotIn("13800000000", json.dumps(self.dailies.run.public()))
         self.assertEqual(self.processes[0].wait(5), 0)

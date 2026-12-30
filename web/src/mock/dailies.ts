@@ -8,7 +8,7 @@ type Run = NonNullable<DailiesResponse[Game]['run']>;
 
 const STANDARD = ['开始游戏', '公开招募', '基建换班', '信用商店', '刷理智', '领取奖励'];
 let saved: DailiesResponse = {
-  game: 'arknights',
+  game: 'arknights', tell_progress: false,
   endfield: {
     problem: null, folder: '/Applications', configs: ['日常', '周本'], config: '日常', last: null,
     run: {
@@ -30,8 +30,8 @@ let saved: DailiesResponse = {
   },
 };
 
-const change = (game: Game, to: object) => {
-  saved = { ...saved, game, [game]: { ...saved[game], ...to } };
+const change = (game: Game, to: object, tell_progress = saved.tell_progress) => {
+  saved = { ...saved, game, tell_progress, [game]: { ...saved[game], ...to } };
   return ok(saved);
 };
 
@@ -41,8 +41,8 @@ export const routes: MockRoute[] = [
     method: 'PUT',
     path: '/dailies',
     handler: ({ body }) => {
-      const { game, folder, program, ...rest } = body as { game: Game; folder?: unknown; program?: unknown };
-      return change(game, { ...rest, ...(folder !== undefined && { folder: '/Games/MaaEnd' }), ...(program !== undefined && { program: program === null ? '/opt/homebrew/bin/maa' : '/usr/local/bin/maa', picked: program !== null }), problem: null });
+      const { game, tell_progress, folder, program, ...rest } = body as { game: Game; tell_progress?: boolean; folder?: unknown; program?: unknown };
+      return change(game, { ...rest, ...(folder !== undefined && { folder: '/Games/MaaEnd' }), ...(program !== undefined && { program: program === null ? '/opt/homebrew/bin/maa' : '/usr/local/bin/maa', picked: program !== null }), problem: null }, tell_progress);
     },
   },
   {

@@ -486,6 +486,7 @@
     "svc_mocap": "动捕服务",
     "mocapToken": "动捕服务令牌",
     "dailiesGame": "刷哪个游戏",
+    "dailiesProgress": "刷日常时报告进度",
     "dailiesEndfield": "$t(surfaces:chip.dailiesGame.endfield)",
     "dailiesFolder": "MaaEnd 所在文件夹",
     "dailiesConfig": "运行的配置",
@@ -622,6 +623,7 @@
     "svc_mocap": "视频 动捕 地址 本机 命令 高级 日志 内置 安装 下载 移除",
     "mocapToken": "视频 动捕 令牌 token",
     "dailiesGame": "选游戏 终末地 明日方舟 方舟 日常",
+    "dailiesProgress": "日常 进度 报告 播报 说话",
     "dailiesEndfield": "终末地 日常 开始 停下 MaaEnd",
     "dailiesFolder": "MaaEnd 文件夹 安装位置",
     "dailiesConfig": "MaaEnd 配置 日常",
@@ -818,7 +820,7 @@
     },
     "game_dailies": {
       "desc": "按「开始」或说一声「帮我清日常」，{{ta}}就用你自己装的工具代你做每日任务：《明日方舟：终末地》用 MaaEnd，《明日方舟》用 maa-cli。终末地的用户协议禁止这类第三方工具，明日方舟的我们没有核对过，同样可能禁止；账号可能被永久封禁，请自行决定要不要用。",
-      "tip": "封号风险：终末地官方 2026 年 7 月 1 日公示过，正在封停使用第三方工具的账号；明日方舟同样有风险。外部程序：MaaEnd 和 maa-cli 由你自己安装，MaaEnd 要的系统权限给 MaaEnd。谁来操作：开始后由这两个工具操作游戏；MaaEnd 会不会占用你的鼠标键盘，看你在 MaaEnd 里选的操作方式。本应用只读取配置名、任务名和每项结果。关闭此功能会停下正在跑的 maa-cli，MaaEnd 会继续跑。两项都还没有在真实游戏里验证过。"
+      "tip": "封号风险：终末地官方 2026 年 7 月 1 日公示过，正在封停使用第三方工具的账号；明日方舟同样有风险。外部程序：MaaEnd 和 maa-cli 由你自己安装，MaaEnd 要的系统权限给 MaaEnd。谁来操作：开始后由这两个工具操作游戏；MaaEnd 会不会占用你的鼠标键盘，看你在 MaaEnd 里选的操作方式。本应用只读取配置名、任务名和每项结果。关闭此功能会停下正在跑的 maa-cli，MaaEnd 会继续跑。终末地只在一台电脑上完整跑通过，明日方舟还没有在真实游戏里验证过。"
     },
     "screen_live": {
       "desc": "从快捷轮盘「功能 › 协作」发起共享，用语音或文字请{{ta}}实时讲解、指引或代为操作。",

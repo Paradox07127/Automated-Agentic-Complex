@@ -111,6 +111,7 @@ const RAW: (string | Raw)[] = [
   ['plugins.external_access', 'features', 'act', 'plugins:external_access'],
   ['plugins.game_dailies', 'features', 'act', 'plugins:game_dailies'],
   ['dailiesGame', 'features', 'act'],
+  ['dailiesProgress', 'features', 'act'],
   ['dailiesEndfield', 'features', 'act'],
   ['dailiesFolder', 'features', 'act'],
   ['dailiesConfig', 'features', 'act'],
@@ -305,7 +306,7 @@ const CARD_ROWS: Readonly<Partial<Record<PluginId, readonly string[]>>> = {
   motion_generation: ['svc_motion'],
   motion_capture: ['svc_mocap'],
   dance: ['danceCache'],
-  game_dailies: ['dailiesGame', 'dailiesEndfield', 'dailiesFolder', 'dailiesConfig', 'dailiesArknights', 'maaProgram', 'maaConfig', 'maaTasks', 'maaStage', 'maaServer', 'maaConnection', 'maaAddress'],
+  game_dailies: ['dailiesGame', 'dailiesProgress', 'dailiesEndfield', 'dailiesFolder', 'dailiesConfig', 'dailiesArknights', 'maaProgram', 'maaConfig', 'maaTasks', 'maaStage', 'maaServer', 'maaConnection', 'maaAddress'],
 };
 
 /** A plug-in's own rows without its switch: those under its card, then the rest plugins.json gives it. */

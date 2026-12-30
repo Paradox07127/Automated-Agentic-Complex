@@ -493,6 +493,7 @@
     "svc_mocap": "Motion Capture Service",
     "mocapToken": "Motion Capture Service Token",
     "dailiesGame": "Which game",
+    "dailiesProgress": "Tell Progress During Dailies",
     "dailiesEndfield": "$t(surfaces:chip.dailiesGame.endfield)",
     "dailiesFolder": "MaaEnd Folder",
     "dailiesConfig": "Configuration to Run",
@@ -629,6 +630,7 @@
     "svc_mocap": "video motion capture URL local command advanced log built in install download remove",
     "mocapToken": "video motion capture token",
     "dailiesGame": "pick game Endfield Arknights dailies",
+    "dailiesProgress": "dailies progress report tell speak",
     "dailiesEndfield": "Endfield dailies start stop MaaEnd",
     "dailiesFolder": "MaaEnd folder location",
     "dailiesConfig": "MaaEnd configuration dailies",
@@ -825,7 +827,7 @@
     },
     "game_dailies": {
       "desc": "Press “Start” or say “do my dailies”, and the Operator does your daily tasks with tools you installed: MaaEnd for Arknights: Endfield, maa-cli for Arknights. The terms of Endfield forbid such tools; we have not checked those of Arknights, which may too. Your account may be banned for good, so decide for yourself.",
-      "tip": "Risk of a ban: on 1 July 2026 Endfield announced it was banning accounts that use third-party tools; Arknights carries the risk too. Other programs: you install MaaEnd and maa-cli yourself, and give MaaEnd the permissions it needs. Who plays: these tools control the game. MaaEnd may take your mouse and keyboard, by the control method chosen in it. This app reads only configuration names, task names and results. Turning this off stops maa-cli; MaaEnd goes on. Neither has been tried with the real game yet."
+      "tip": "Risk of a ban: on 1 July 2026 Endfield announced it was banning accounts that use third-party tools; Arknights carries the risk too. Other programs: you install MaaEnd and maa-cli yourself, and give MaaEnd the permissions it needs. Who plays: these tools control the game. MaaEnd may take your mouse and keyboard, by the control method chosen in it. This app reads only configuration names, task names and results. Turning this off stops maa-cli; MaaEnd goes on. Endfield has done a full run on one computer only; Arknights has not been tried with the real game yet."
     },
     "screen_live": {
       "desc": "Start sharing from Features › Collaborate on the Quick Wheel, then ask the Operator by voice or text to explain, guide or act live.",

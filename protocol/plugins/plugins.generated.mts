@@ -301,6 +301,7 @@ export const PLUGINS = [
     "web": {
       "settings": [
         "features.dailiesGame",
+        "features.dailiesProgress",
         "features.dailiesEndfield",
         "features.dailiesFolder",
         "features.dailiesConfig",

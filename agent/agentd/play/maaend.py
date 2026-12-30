@@ -58,7 +58,7 @@ def find(base):
 
 
 class MaaEnd(Game):
-    name, program, left_as = "endfield", NAME, "lost"
+    name, program, left_as, in_front = "endfield", NAME, "lost", True
     chosen = {"folder": None, "config": None}
 
     def __init__(self, *args, launch=open_program):
@@ -191,8 +191,7 @@ class MaaEnd(Game):
                     statuses = instance["task_run_state"]["statuses"] if instance else {}
                     items = [{"name": name, "state": statuses[key]} for key, name in names.items() if key in statuses] or run.items
                     if (run.state, run.items) != ("running", items):
-                        run.state, run.items = "running", items
-                        self.changed()
+                        self._move(run, items)
                 if running:
                     idle = None
                     if self._unsent and call(port, "POST", path + "/tasks/stop") is not None:

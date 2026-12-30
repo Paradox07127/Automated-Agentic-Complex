@@ -3,6 +3,8 @@
   "danceCacheDesc": "Played dances stay on disk so they start at once next time; over the limit, those not played for longest go first",
   "dailies": {
     "gameDesc": "Its settings are below. The Operator also does this game when you name none",
+    "progressDesc": "After each task, the Operator says in one line whether it worked and what comes next",
+    "progressTip": "Each line uses the AI Chat model once. When off, the Operator only tells the result once everything is over. Nothing is said during Do Not Disturb, a meeting, a dance or a card game, or while the Operator is hidden.",
     "folderDesc": "Not chosen yet; download MaaEnd from its site, unpack it and choose its folder",
     "site": "Get MaaEnd",
     "choose": "Choose Folder",

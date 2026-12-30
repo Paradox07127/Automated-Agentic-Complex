@@ -1128,7 +1128,11 @@ REQUEST_SCHEMAS = {'agent-artifact-revert-request.json': {'type': 'object',
                                                     'config': {'type': 'string',
                                                                'minLength': 1,
                                                                'description': 'The name of one of its '
-                                                                              'configurations.'}},
+                                                                              'configurations.'},
+                                                    'tell_progress': {'type': 'boolean',
+                                                                      'description': 'Whether she tells of '
+                                                                                     'each task as it ends, '
+                                                                                     'in either game.'}},
                                      'required': ['game'],
                                      'additionalProperties': False},
                                     {'type': 'object',
@@ -1171,7 +1175,11 @@ REQUEST_SCHEMAS = {'agent-artifact-revert-request.json': {'type': 'object',
                                                     'address': {'description': 'Where PlayCover or adb finds '
                                                                                'the game; empty: what '
                                                                                'maa-cli finds.',
-                                                                'type': 'string'}},
+                                                                'type': 'string'},
+                                                    'tell_progress': {'type': 'boolean',
+                                                                      'description': 'Whether she tells of '
+                                                                                     'each task as it ends, '
+                                                                                     'in either game.'}},
                                      'required': ['game'],
                                      'additionalProperties': False}]},
  'dailies-run-request.json': {'type': 'object',

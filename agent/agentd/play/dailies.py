@@ -27,7 +27,8 @@ TEXTS = {
         "not_opened": "一直没连上 {program}，不知道{game}的「{config}」开始没有。请看一眼它打开了没有",
         "lost": "我重启过，跟丢了{game}的「{config}」这一次。请看一眼 {program}",
         "closed": "上次我关掉的时候，把还没跑完的{game}「{config}」停下了",
-        "separator": "、", "more": "等"},
+        "separator": "、", "more": "等",
+        "step_done": "{names}做好了。", "step_failed": "{names}没做成。", "step_next": "接着做{name}。"},
     "en": {
         "endfield": "Endfield", "arknights": "Arknights",
         "succeeded": '{game}: "{config}" is done; all {total} tasks worked',
@@ -42,7 +43,8 @@ TEXTS = {
         "not_opened": '{game}: I could not reach {program} and do not know whether "{config}" began. Please check that it is open',
         "lost": '{game}: I was restarted and lost track of this run of "{config}". Please have a look at {program}',
         "closed": '{game}: "{config}" was not finished when I closed last time, so I stopped it',
-        "separator": ", ", "more": " and others"},
+        "separator": ", ", "more": " and others",
+        "step_done": "Done: {names}. ", "step_failed": "Did not work: {names}. ", "step_next": "Next: {name}."},
     "ja": {
         "endfield": "エンドフィールド", "arknights": "アークナイツ",
         "succeeded": "{game}の「{config}」が終わりました。{total} 件すべて成功です",
@@ -57,7 +59,8 @@ TEXTS = {
         "not_opened": "{program} に接続できず、{game}の「{config}」が始まったか分かりません。{program} が開いているか確認してください",
         "lost": "再起動したため、今回の{game}の「{config}」を見失いました。{program} を確認してください",
         "closed": "前回終了したとき、まだ途中だった{game}の「{config}」を止めました",
-        "separator": "、", "more": "など"}}
+        "separator": "、", "more": "など",
+        "step_done": "{names}が終わりました。", "step_failed": "{names}はうまくいきませんでした。", "step_next": "次は{name}です。"}}
 
 
 class Run:
@@ -68,6 +71,21 @@ class Run:
         self.state, self.items = "opening", []
         self.stop = False  # the user asked for a stop
         self.left = threading.Event()
+        self.reported = set()  # the places in items of the tasks whose end she told during the run
+
+    def ended(self):
+        return {at for at, item in enumerate(self.items) if item["state"] in ("succeeded", "failed")}
+
+    def step(self):
+        """(what worked, what did not, what comes now or None) since she last told of it."""
+        fresh = [self.items[at] for at in sorted(self.ended() - self.reported)]
+        now = next((item["name"] for state in ("running", "pending") for item in self.items if item["state"] == state), None)
+        return *([item["name"] for item in fresh if item["state"] == how] for how in ("succeeded", "failed")), now
+
+    def step_told(self, language):
+        words, (done, missed, now) = localized(TEXTS, language), self.step()
+        parts = [words[key].format(names=words["separator"].join(names)) for key, names in (("step_done", done), ("step_failed", missed)) if names]
+        return "".join((*parts, *([words["step_next"].format(name=now)] if now else ()))).strip()
 
     def public(self):
         done = sum(item["state"] in ("succeeded", "failed", "cancelled") for item in self.items)
@@ -93,14 +111,19 @@ def picked(settings):
     return settings.setting("dailies_game") or "endfield"
 
 
+def tells_progress(settings):
+    """Whether the user has her tell of each task as it ends, not only of the whole run."""
+    return settings.setting("dailies_progress") == "1"
+
+
 class Game:
     """name; program: what does its dailies; chosen: the user's settings and their defaults; left_as: how a run ends that
-    agentd no longer follows."""
+    agentd no longer follows; in_front: the program plays the game in front of the user, so that a full screen is its own."""
 
-    def __init__(self, settings, language, changed, ended):
+    def __init__(self, settings, language, changed, ended, stepped):
         """settings: the Memory whose settings keep the row. changed(): current() may have changed. ended(run): called once
-        when a run is over."""
-        self.settings, self.language, self.changed, self.ended = settings, language, changed, ended
+        when a run is over. stepped(run): a task ended, and others are still to come."""
+        self.settings, self.language, self.changed, self.ended, self.stepped = settings, language, changed, ended, stepped
         self._lock = threading.RLock()
         self.run = None  # the last one since agentd started
         self._thread = None
@@ -144,6 +167,13 @@ class Game:
             self._thread.start()
         self.changed()
         return run
+
+    def _move(self, run, items):
+        """items: how the tasks of the run stand now."""
+        before, run.state, run.items = run.ended(), "running", items
+        self.changed()
+        if run.ended() - before and len(run.ended()) < len(items) and not run.stop:
+            self.stepped(run)
 
     def _follow(self, run, watch):
         try:

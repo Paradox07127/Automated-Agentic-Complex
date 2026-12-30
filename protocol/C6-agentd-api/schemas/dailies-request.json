@@ -15,6 +15,10 @@
           "type": "string",
           "minLength": 1,
           "description": "The name of one of its configurations."
+        },
+        "tell_progress": {
+          "type": "boolean",
+          "description": "Whether she tells of each task as it ends, in either game."
         }
       },
       "required": [
@@ -84,6 +88,10 @@
         "address": {
           "description": "Where PlayCover or adb finds the game; empty: what maa-cli finds.",
           "type": "string"
+        },
+        "tell_progress": {
+          "type": "boolean",
+          "description": "Whether she tells of each task as it ends, in either game."
         }
       },
       "required": [
@@ -117,6 +125,10 @@
     {
       "game": "arknights",
       "config": null
+    },
+    {
+      "game": "endfield",
+      "tell_progress": true
     }
   ]
 }

@@ -2,6 +2,7 @@
 from unittest.mock import Mock, patch
 
 from support import enable_plugins, until
+from character.gate import UNSEEN
 from daemon.line import Line
 from infra import plugins
 from observation import desktop_presence
@@ -101,6 +102,55 @@ class DailiesTurnTests(integration.IntegrationFixture):
         self.assertEqual(self.request('GET', '/running'), (200, {'running': ['dailies']}))  # a restart waits for it
         self.game('arknights', current=lambda: begins)
         self.assertEqual([row['game'] for row in desktop_presence.snapshot(self.server)['dailies']], ['endfield', 'arknights'])
+
+    def steps(self, run):
+        """What the model is given for a line on the run's last step, or None when she says nothing."""
+        given = []
+
+        def script(session, prompt, options):
+            given.append(str(prompt))
+            yield from chat(session, prompt, options)
+        self.script = script
+        self.server.tell_dailies_step(run)
+        until(self, lambda: not self.server._live_lines, message='the line does not end')
+        return given[0] if given else None
+
+    def test_she_tells_of_a_task_as_it_ends_once_the_user_wants_it(self):
+        enable_plugins(self, 'game_dailies')
+        run = self.ran('running', ('收取邮件', 'succeeded'), ('信用商店', 'running'), ('送礼', 'pending'))
+        self.game('endfield', current=lambda: run)
+        self.server.gate.user = lambda: {**UNSEEN, 'doing': 'gaming', 'stage': 'quiet', 'flags': {'fullscreen': True, 'user_speaking': False}}
+        self.assertIsNone(self.steps(run))
+        self.assertTrue(self.request('PUT', '/dailies', {'game': 'endfield', 'tell_progress': True})[1]['tell_progress'])
+        self.server.gate.dnd = True
+        self.assertIsNone(self.steps(run))
+        self.server.gate.dnd = False
+        run.items = [{**item, 'state': state} for item, state in zip(run.items, ('succeeded', 'failed', 'running'))]
+        given = self.steps(run)
+        for told in ('收取邮件: worked', '信用商店: did not work', 'Under way now: 送礼', '1 of 3'):
+            self.assertIn(told, given)
+        run.stop = True
+        run.items = [*run.items[:2], {'name': '送礼', 'state': 'succeeded'}]
+        self.assertIsNone(self.steps(run), 'a run being stopped')
+
+    def test_a_full_screen_that_is_not_the_run_s_own_game_is_not_talked_over(self):
+        self.server.memory.set_setting('dailies_progress', '1')
+        run = self.ran('running', ('开始游戏', 'succeeded'), ('公开招募', 'running'), game='arknights')
+        self.game('arknights', current=lambda: run)
+        self.server.gate.user = lambda: {**UNSEEN, 'doing': 'watching', 'stage': 'quiet', 'flags': {'fullscreen': True, 'user_speaking': False}}
+        self.assertIsNone(self.steps(run))
+        self.server.gate.user = lambda: UNSEEN
+        self.assertIn('公开招募', self.steps(run))
+
+    def test_without_an_engine_a_step_is_told_in_set_words(self):
+        self.server.memory.set_setting('dailies_progress', '1')
+        run = self.ran('running', ('收取邮件', 'succeeded'), ('信用商店', 'failed'), ('送礼', 'running'))
+        self.game('endfield', current=lambda: run)
+        before = self.server.feed.seq
+        with patch.object(self.server, '_line_lane', return_value=False):
+            self.assertIsNone(self.steps(run))
+        self.assertEqual(''.join(i['data']['text_delta'] for i in self.server.feed.since(before) if i['event'] == 'line'),
+                         '收取邮件做好了。信用商店没做成。接着做送礼。')
 
     def test_a_task_that_failed_is_on_a_card_that_stays_and_in_her_words(self):
         self.server.gate.enabled = True

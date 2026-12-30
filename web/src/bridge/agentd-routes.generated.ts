@@ -1373,6 +1373,7 @@ export interface MocapHealthResponse {
 /** protocol/C6-agentd-api/schemas/dailies.json */
 export interface DailiesResponse {
   game: 'endfield' | 'arknights';
+  tell_progress: boolean;
   endfield: {
     problem: 'no_folder' | 'not_found' | 'no_configs' | 'unreadable' | 'no_config' | 'config_gone' | 'web_off' | null;
     folder: string | null;
@@ -3301,7 +3302,7 @@ export interface MotionsLibraryItemRequestRequest { kept?: boolean; title?: stri
 export interface MocapSettingsRequestRequest { include_hands?: boolean; include_face?: boolean; token?: string }
 
 /** protocol/C6-agentd-api/schemas/dailies-request.json */
-export type DailiesRequestRequest = { game: 'endfield'; folder?: string; config?: string } | {
+export type DailiesRequestRequest = { game: 'endfield'; folder?: string; config?: string; tell_progress?: boolean } | {
   game: 'arknights';
   program?: string | null;
   config?: string | null;
@@ -3310,6 +3311,7 @@ export type DailiesRequestRequest = { game: 'endfield'; folder?: string; config?
   server?: 'Official' | 'Bilibili' | 'txwy' | 'YoStarEN' | 'YoStarJP' | 'YoStarKR';
   connection?: 'maa_cli' | 'PlayCover' | 'MuMuPro' | 'ADB' | 'Androws';
   address?: string;
+  tell_progress?: boolean;
 };
 
 /** protocol/C6-agentd-api/schemas/context-activity-request.json */

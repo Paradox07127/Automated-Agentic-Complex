@@ -20,7 +20,7 @@ type Endfield = Omit<DailiesResponse['endfield'], 'run' | 'last'>;
 const NONE: Endfield = { folder: null, configs: [], config: null, problem: 'no_folder' };
 /** Arknights is the picked game when it is given. */
 const both = (endfield: Endfield, arknights?: Partial<DailiesResponse['arknights']>): DailiesResponse => ({
-  game: arknights ? 'arknights' : 'endfield',
+  game: arknights ? 'arknights' : 'endfield', tell_progress: false,
   endfield: { ...endfield, run: null, last: null },
   arknights: {
     problem: null, program: '/opt/homebrew/bin/maa', picked: false, configs: ['我的日常'], config: null, tasks: ['Recruit', 'Infrast', 'Mall', 'Fight', 'Award'], stage: '', server: 'Official',
@@ -179,6 +179,17 @@ it('shows the tasks, the stage and the server only for the standard dailies', as
   await pick('任务清单', '标准日常');
   await waitFor(() => expect(sent.at(-1)).toEqual({ game: 'arknights', config: null }));
   screen.getByRole('group', { name: '服务器' });
+});
+
+it('switches her reports of each task, whichever game is shown', async () => {
+  let now = both(NONE, {});
+  const saved: unknown[] = [];
+  await page(() => now, (body) => { saved.push(body); now = { ...now, tell_progress: true }; });
+  const toggle = await screen.findByRole('switch', { name: '刷日常时报告进度' });
+  expect(toggle.getAttribute('aria-checked')).toBe('false');
+  fireEvent.click(toggle);
+  await waitFor(() => expect(saved).toEqual([{ game: 'arknights', tell_progress: true }]));
+  await waitFor(() => expect(screen.getByRole('switch', { name: '刷日常时报告进度' }).getAttribute('aria-checked')).toBe('true'));
 });
 
 it('asks agentd nothing while the feature is off', async () => {
