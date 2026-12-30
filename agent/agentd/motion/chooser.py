@@ -579,7 +579,7 @@ class MotionChooser:
         """Goes on from old, the chooser of the same body before her motions changed."""
         for name in ("now", "wound", "gate", "attending", "last_input", "directed", "directed_mood", "asks", "shot", "intent",
                      "known", "hold_due", "speech", "playback_speech", "last_attention", "rested", "rand",
-                     "drawn", "drawn_at", "mood_due", "reacted", "sits", "walks", "calm"):
+                     "drawn", "drawn_at", "mood_due", "reacted", "sits", "calm"):
             setattr(self, name, getattr(old, name))
         known = lambda play: play is None or play.seated or self.pack.rules.keys() >= {*play.after()}  # noqa: E731
         self.play, self.next = (play if known(play) else None for play in (old.play, old.next))
