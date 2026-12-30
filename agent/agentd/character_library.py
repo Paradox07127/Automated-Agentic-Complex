@@ -840,8 +840,8 @@ class Library:
         return self.root / entry["package"]
 
     def load_or_damage(self, entry):
-        """(the usable package, None) or (None, the package file that can be replaced or removed). One that opens with a JSON
-        file of its overlay unreadable is damaged here."""
+        """(the usable package, None) or (None, the package file that can be replaced or removed). One that opens with its
+        presentation or a JSON file of its overlay unreadable is damaged here."""
         try: return self._readable(self.load_entry(entry)), None
         except DAMAGE as error:
             if refused_read(error): raise
@@ -853,8 +853,10 @@ class Library:
 
     @staticmethod
     def _readable(package):
-        """package, once every JSON file of its overlay reads."""
+        """package, once every JSON file of its overlay and the list of its outfits read."""
+        import outfit_tool
         for path in sorted(package.overlay.rglob("*.json")): read_json(path)
+        outfit_tool.records(package)
         return package
 
     def check(self, source):
@@ -881,7 +883,7 @@ class Library:
         else: relation = "newer" if version_key(incoming) > version_key(entry["version"]) else "older"
         installed_version = entry["version"] if entry is not None else None
         outfits, motions = self.import_counts(previous) if previous is not None else (0, 0)
-        left = self._outfits_left(source, previous) if previous is not None and outfits and relation != "same" else []
+        left = self._outfits_left(source, previous) if previous is not None and relation != "same" else []
         return dict(id=character, name=name, incoming_version=incoming,
                     installed_version=installed_version, installed_package=entry and self._package_mark(entry), relation=relation, damaged=entry is not None and previous is None, installed_imports=dict(outfits=outfits, motions=motions), outfits_left=left,
                     own_model=installed is not None and own_model(installed.document) or (self.imports_dir(character) / "model").exists())
@@ -900,6 +902,7 @@ class Library:
         if not wanted: return []
         names = {e["appearance"]: e["name"] for e in self.read_imports(installed.id, "outfit")["imports"]}
         with self._locked():
+            (self.root / "user" / installed.id).mkdir(parents=True, exist_ok=True)
             built = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=self.root / "user" / installed.id))
             try:
                 base, left = Package(source, built), []
@@ -912,12 +915,14 @@ class Library:
             finally: shutil.rmtree(built, ignore_errors=True)
 
     def import_counts(self, package):
-        """(outfits, motions): the user's live imports of package's character, an outfit imported again counted once."""
+        """(outfits, motions): the user's live imports of package's character and the outfits it came with, which an update keeps too;
+        an outfit imported again counted once."""
+        import outfit_tool
         def live(path, key):
             return [entry for entry in read_json(path).get(key, []) if isinstance(entry, dict) and entry.get("removed_at") is None] \
                 if path.exists() else []
         outfits, takes = (live(self.import_index(package.id, kind), "imports") for kind in ("outfit", "motion"))
-        return len({entry.get("appearance") for entry in outfits}), len(takes)
+        return len({entry.get("appearance") for entry in outfits}.union(outfit_tool.imported(package))), len(takes)
 
     def install(self, source, progress=lambda stage, fraction: None, replace=False, model=None,
                 expect=None, expect_installed=None, undo=None):
@@ -1213,10 +1218,11 @@ def carry(library, base, previous, progress, unread=False):
     recorded one), and a function that writes the records once base is installed."""
     records = {kind: library.read_imports(base.id, kind) for kind in ("outfit", "motion")}
     live = {kind: [e for e in doc["imports"] if e["removed_at"] is None] for kind, doc in records.items()}
-    if not any(live.values()) and (previous is None or not previous.has_overlay()): return [], lambda: None
-    # Imported only here: a library without imports needs none of the importers.
+    if not any(live.values()) and previous is None: return [], lambda: None
+    # Imported only here: the first install of a character needs none of the importers.
     import motion_tool
     import outfit_tool
+    if not any(live.values()) and not previous.has_overlay() and not outfit_tool.records(previous): return [], lambda: None
     left = []
 
     def leave(name, what, error, had=True):

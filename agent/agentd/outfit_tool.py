@@ -295,7 +295,7 @@ def run_import(args):
     progress = Progress().span(STAGES); progress("read", 0)
     library = Library(args.library)
     package = find(library, args.character)
-    module, present = content_module("import_outfit"), imported(package)
+    module, present = content_module("import_outfit"), {entry["appearance"]: entry for entry in records(package)}
     with library.staging() as stages:
         zipped = args.source.is_file(); source = unpacked(args.source, stages) if zipped else Path(long_path(args.source.resolve()))
         try: mod = module.eff_mod.load_eff(source) if module.is_eff(source) else module.efmi_mod.load_mod(source)
@@ -303,6 +303,8 @@ def run_import(args):
         folder = args.source.stem if mod.root.name == ".zip" else mod.root.name
         imports = library.read_imports(package.id, "outfit")
         known = {entry["appearance"]: entry for entry in imports["imports"]}
+        # One her package came with has no record before its first update.
+        if args.appearance in present: known.setdefault(args.appearance, present[args.appearance])
         if args.appearance and args.appearance not in known: fail("not_imported", args.appearance)
         folders = {entry["appearance"]: path for entry in known.values() if (path := source_dir(library, package.id, entry["appearance"])).is_dir()}
         same = next((entry for a, entry in known.items() if a != args.appearance and (args.appearance or a in present)

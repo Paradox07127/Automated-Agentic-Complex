@@ -19,7 +19,7 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import outfit_tool
 from brain.characters import Repository
-from character_library import LAST, NEW, Library, package_failure, read_json, write_json
+from character_library import LAST, NEW, Library, export_package, package_failure, read_json, write_json
 from motion_tool import content_module
 from support import pack
 from test_character_library import fixture, tool_command, tree
@@ -96,6 +96,19 @@ class CharacterUpdateTests(unittest.TestCase):
         for version in ("1.0.1", "1.0.1", "1.0.0"):
             self.assertEqual((self.update(version), self.worn(), self.records()), ([], ["mod_a"], [("mod_a", "雨衣", None)]))
         self.assertEqual([p for p in tree(self.library.root / "user/fixture") if "/" not in p], ["1.0.0", "imports"])
+
+    def test_an_update_keeps_an_outfit_her_package_came_with_or_says_that_it_cannot(self):
+        self.dress(); shared = self.root / "shared.acchar"
+        export_package(self.library.package("fixture"), shared, {})
+        for bones, left in ((2, []), (3, ["雨衣"])):
+            with self.subTest(bones=bones):
+                self.library = Library(self.root / ("other-%d" % bones)); self.library.install(shared)
+                update = self.package("1.0.1", bones=bones)
+                told = self.library.check(update)
+                self.assertEqual(([row["name"] for row in told["outfits_left"]], told["installed_imports"]["outfits"]), (left, 1))
+                # The folder the user chooses for it, before or after the update.
+                if left: self.assertEqual(self.run_tool("import", "--appearance", "mod_a", "--source", self.mod("a"))["appearance"], dict(id="mod_a", name="雨衣"))
+                self.assertEqual((self.library.install(update, replace=True)[1], self.worn()), ([], ["mod_a"]))
 
     def test_an_outfit_s_swinging_bones_go_and_come_with_it(self):
         def boned(version, bones=2):
@@ -493,6 +506,13 @@ class CharacterUpdateTests(unittest.TestCase):
         self.assertEqual(check(), ("newer", True, []))
         self.assertEqual(self.library.install(newer, replace=True)[1], ["雨衣"])
         self.assertEqual((self.worn(), self.records()), ([], [("mod_a", "雨衣", None)]))
+
+    def test_a_good_package_takes_the_place_of_one_whose_presentation_cannot_be_read(self):
+        root = self.package("1.0.0").with_suffix(""); (root / "presentation.json").write_bytes(b"{cut"); bad = pack(root); newer = self.package("1.0.1")
+        self.library.install(bad, replace=True)
+        row = self.library.check(newer)
+        self.assertEqual((row["relation"], row["damaged"]), ("newer", True))
+        self.assertEqual((self.library.install(newer, replace=True)[1], self.looks()), ([], ["default", "armed"]))
 
     def test_an_update_over_a_package_of_another_format_counts_and_keeps_her_outfit(self):
         self.dress(); package = self.library.package("fixture"); newer = self.package("1.0.1")

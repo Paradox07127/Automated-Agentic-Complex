@@ -112,7 +112,7 @@ export interface PackageAbout {
 }
 
 /** One package a check found; `error` (character_tool's reason) when it could not be read. `file` is the picked path's name.
- *  `installedImports` counts the user's live outfit and motion imports in the installed package of its id, none of a `damaged` one; `ownModel`: it is
+ *  `installedImports` counts the live outfit and motion imports in the installed package of its id, the outfits it came with included, none of a `damaged` one; `ownModel`: it is
  *  a model of the user's own, whose kept source goes with it;
  *  `outfitsLeft`: her outfits this version can take only from their mod folder, which is not kept. */
 export type PackageCandidate = { index: number; source: string; file: string } & (
