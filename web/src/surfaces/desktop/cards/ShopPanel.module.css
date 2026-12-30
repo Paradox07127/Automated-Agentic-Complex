@@ -659,6 +659,11 @@
   animation: point var(--ef-dur-g-pulse) var(--ef-ease-g-fade) infinite alternate;
 }
 
+/* Behind an open panel: its blur would be drawn again at each frame. */
+[inert] .arrow {
+  animation-play-state: paused;
+}
+
 @keyframes point {
   to {
     transform: translateY(calc(var(--u) * 3));

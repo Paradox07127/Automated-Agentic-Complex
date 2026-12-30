@@ -711,6 +711,11 @@
   animation-delay: calc(var(--ef-dur-g-loop) / 3);
 }
 
+/* Behind an open panel: its blur would be drawn again at each of their frames. */
+[inert] :is(.hp i[data-cell='stake'], .drawn, .edges i) {
+  animation-play-state: paused;
+}
+
 @keyframes draw {
   0%,
   45% {
