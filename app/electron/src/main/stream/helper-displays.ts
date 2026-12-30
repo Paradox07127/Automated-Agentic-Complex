@@ -33,8 +33,8 @@ export class HelperDisplays implements MediaReader {
   private moved = Infinity;
   /** A display id can be reused while a previous feed's last picture is still being drawn. */
   private readonly feeds = new Map<number, Feed>();
-  /** Called after each picture is drawn. */
-  drawn: (() => void) | null = null;
+  /** Called after each picture is drawn, with its feed's id and when it was captured. */
+  drawn: ((id: string, at: number) => void) | null = null;
 
   constructor(p: Ports) { this.p = p; }
 
@@ -141,7 +141,7 @@ export class HelperDisplays implements MediaReader {
         if (this.feeds.get(id) !== feed) return;
         feed.drawn = picture.excluded;
         if (this.wanted?.first && this.ready()) this.wanted.first.resolve();
-        if (!feed.latest) this.drawn?.();
+        if (!feed.latest) this.drawn?.(PUSHED_FEED + id, picture.at);
       }
     } catch (error) {
       if (this.feeds.get(id) !== feed) return;

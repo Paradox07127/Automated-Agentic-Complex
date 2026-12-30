@@ -7,6 +7,8 @@ import ScreenCaptureKit
 struct DisplaySample {
     let pixels: CVPixelBuffer
     var excluded: [Int] = []
+    /// The system uptime when the display showed it: a busy computer hands it on late.
+    var shown = ProcessInfo.processInfo.systemUptime
 }
 
 /// One display's pacing, only touched on `queue`: the first picture goes, then at most one per `interval`; the
@@ -14,12 +16,16 @@ struct DisplaySample {
 final class FramePacer: @unchecked Sendable {
     struct Frame: @unchecked Sendable {
         let sample: DisplaySample
-        let wall = Date().timeIntervalSince1970
-        let captured = ProcessInfo.processInfo.systemUptime
+        let wall: TimeInterval
+
+        init(sample: DisplaySample) {
+            self.sample = sample
+            wall = Date().timeIntervalSince1970 - (ProcessInfo.processInfo.systemUptime - sample.shown)
+        }
 
         /// What desktop.video tells of it.
         var json: [String: Any] {
-            ["captured_at": wall, "capture_ms": (ProcessInfo.processInfo.systemUptime - captured) * 1000]
+            ["captured_at": wall, "capture_ms": (ProcessInfo.processInfo.systemUptime - sample.shown) * 1000]
         }
     }
 
@@ -246,8 +252,8 @@ final class ScreenStream: NSObject, StreamCapture, SCStreamOutput, SCStreamDeleg
         guard let frame, let pixels = sampleBuffer.imageBuffer,
               let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
               let info = attachments.first, let raw = info[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete,
-              since == 0 || ((info[.displayTime] as? NSNumber)?.uint64Value ?? 0) >= since else { return }
-        frame(DisplaySample(pixels: pixels, excluded: excluded))
+              let shown = (info[.displayTime] as? NSNumber)?.uint64Value, shown >= since else { return }
+        frame(DisplaySample(pixels: pixels, excluded: excluded, shown: CMClockMakeHostTimeFromSystemUnits(shown).seconds))
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {

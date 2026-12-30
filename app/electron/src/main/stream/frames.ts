@@ -40,17 +40,19 @@ export interface Share {
 const TRACK_FPS = 10;
 /** Between two pictures while a request runs, and while the session waits for one. */
 const BUSY_MS = 100, IDLE_MS = 500;
-/** Longer than a change on the screen takes to arrive here, three frames as for a track. A still display pushes no picture:
- *  after this the last one is the screen as it is. */
+/** Longer than a change on the screen takes to arrive here, three frames as for a track. */
 const PUSH_LAG_MS = 3000 / TRACK_FPS;
+/** A still screen gives no other picture, and a busy computer gives it late: without one for this long after an input, the last one is
+ *  the screen as it is. Agentd waits 1 s for it (FRESH_WAIT in turn.py), upload included. */
+const STILL_MS = 800;
 /** Longer than the capture takes to leave out a window that has just opened. One that it cannot leave out stays masked. */
 const LEAVE_OUT_MS = 1000;
 /** Seconds the attention sample tells of the lock when it cannot be read: one comes every 2 s, a little late. */
 const SAMPLE_FRESH_S = 2.5;
 
 interface Ports {
-  /** drawn: called after each picture a display pushed can be read. */
-  reader: MediaReader & { stopDesktop?(): void; steady?(): number; drawn?: (() => void) | null };
+  /** drawn: called after each picture a display pushed can be read, with the display's id and when it was captured. */
+  reader: MediaReader & { stopDesktop?(): void; steady?(): number; drawn?: ((id: string, at: number) => void) | null };
   displays(): Promise<SourceTile[]>;
   /** Chromium's whole-screen sources (`screen:` ids), which motion picks from. */
   screens(): Promise<SourceTile[]>;
@@ -383,8 +385,11 @@ export class FrameHub {
     this.p.sharing(true);
     let timer: ReturnType<typeof setTimeout> | undefined, next: (() => void) | null = null;
     let input: { at: number } | null = null, came = false, seen = '';
+    /** When the last picture of each display was captured. */
+    const pushed = new Map<string, number>();
     // The picture that shows an input is read as soon as it is here.
-    const drawn = this.p.reader.drawn = () => {
+    const drawn = this.p.reader.drawn = (id: string, at: number) => {
+      pushed.set(id, at);
       if (!input || input.at === Infinity) return;
       if (next) next();
       else came = true;
@@ -518,15 +523,17 @@ export class FrameHub {
           force = true;
           last = '';
         }
-        const pending = input, asked = Date.now(), steady = this.p.reader.steady?.() ?? 0;
+        const pending = input, asked = Date.now(), steady = this.p.reader.steady?.() ?? 0, newest = pushed.get(active.id) ?? 0;
         const picture = await this.p.reader.read({ tiles: ordered, crop: null, masks: before.masks, allowed: before.allowed, shown: before.shown,
           side: o.side, generation: epoch, purpose: 'desktop', force: !!pending || force || key !== last || masks !== covered });
         if (!current()) return;
         if (picture && pending === input) {
           // A track gives the time its picture is read, not when it was taken.
           // A display can push one more picture after an input before the app has drawn what the input did.
-          if (pending && (active.id.startsWith(PUSHED_FEED) ? picture.data === seen ? 0 : picture.at : asked - PUSH_LAG_MS) < pending.at) {
-            const left = Math.max(pending.at, steady) + PUSH_LAG_MS - asked;
+          const pushes = active.id.startsWith(PUSHED_FEED), same = picture.data === seen;
+          const lag = same || pushes && newest < (pending?.at ?? 0) ? STILL_MS : PUSH_LAG_MS;
+          if (pending && (pushes ? same ? 0 : picture.at : asked - lag) < pending.at) {
+            const left = Math.max(pending.at + lag, steady + PUSH_LAG_MS) - asked;
             if (left > 0) return schedule(Math.min(left, BUSY_MS));
             picture.at = asked;
           }

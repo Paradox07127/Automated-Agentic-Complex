@@ -56,7 +56,7 @@ final class FakeCapture: StreamCapture, @unchecked Sendable {
     /// after the capture's stop, as a frame already under way would.
     func show(_ sample: DisplaySample, late: Bool = false) {
         let state = lock.withLock { self.state }
-        state.queue?.sync { (late ? state.lastFrame : state.frame)?(DisplaySample(pixels: sample.pixels, excluded: state.excluded)) }
+        state.queue?.sync { (late ? state.lastFrame : state.frame)?(DisplaySample(pixels: sample.pixels, excluded: state.excluded, shown: sample.shown)) }
     }
 
     func stopByItself() { lock.withLock { state.stopped }?() }
@@ -149,9 +149,12 @@ final class StreamTests: XCTestCase {
         let result = try XCTUnwrap(started(stream, ["displays": [1], "exclude": [700, 701], "max_fps": 30]))
         XCTAssertEqual(result["displays"] as? [Int], [1])
         XCTAssertEqual(result["excluded"] as? [Int], [700], "a window that is not on screen is not reported left out")
-        captures[0].show(try sample())
+        var late = try sample()
+        late.shown -= 2
+        captures[0].show(late)
         XCTAssertTrue(events.wait(for: 1, 1))
         let frame = try XCTUnwrap(events.all.first?.data)
+        XCTAssertEqual(try XCTUnwrap(frame["captured_at"] as? Double), Date().timeIntervalSince1970 - 2, accuracy: 0.9, "a picture handed on late keeps the time it was shown")
         XCTAssertEqual(frame["display_id"] as? Int, 1)
         XCTAssertEqual(frame["excluded"] as? [Int], [700])
         XCTAssertTrue(frame["width"] as? Int == 64 && frame["height"] as? Int == 40)

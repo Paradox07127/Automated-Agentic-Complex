@@ -121,7 +121,7 @@ for (const pushed of [true, false]) test(`a still desktop gives one fresh full p
       assert.deepEqual(sent, [1000], 'nor one from before a change of the capture');
       h.steady = 1010;
     }
-    for (let i = 0; i < 4; i++) await tick();
+    for (let i = 0; i < 8; i++) await tick();
     assert.equal(sent.length, 2);
     assert.ok(sent[1] >= 1310, `with no newer one since, it is the screen as it is now: ${sent}`);
     assert.equal(requests.at(-1)?.force, false);
@@ -138,7 +138,7 @@ test('the picture that shows an input goes out as soon as it is drawn, and no ot
   const { h, hub, reader } = fixture(), sent: number[] = [];
   h.displays = h.displays.map(d => ({ ...d, id: PUSHED_FEED + d.id }));
   const share = hub.share({ side: 2560, only: false, chosen: () => null, busy: () => true }, async f => { sent.push(f.picture.at); return true; }, () => {});
-  const drawn = async () => { reader.drawn?.(); await settle(); };
+  const drawn = async () => { reader.drawn?.(PUSHED_FEED + 'two', h.captured()); await settle(); };
   try {
     await settle();
     await drawn();
@@ -160,6 +160,56 @@ test('the picture that shows an input goes out as soon as it is drawn, and no ot
     assert.equal(sent.length, 2);
   } finally { share.stop(); }
   assert.equal(reader.drawn, null);
+});
+
+for (const held of ['', 'the step before']) test(`a picture that comes late on a busy computer is waited for, not the ${held ? 'unsent' : 'sent'} one from before the input`, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
+  const { h, hub, reader } = fixture(), sent: [string, number][] = [];
+  h.still = true;
+  h.displays = h.displays.map(d => ({ ...d, id: PUSHED_FEED + d.id }));
+  const share = hub.share({ side: 2560, only: false, chosen: () => null, busy: () => true }, async f => { sent.push([f.picture.data, Date.now()]); return true; }, () => {});
+  const tick = async (times: number) => { for (let i = 0; i < times; i++) { t.mock.timers.tick(100); await settle(); } };
+  /** `at`: of the display without a change, which a picture of both goes by. */
+  const push = async (data: string, at = Date.now()) => { h.data = data; h.captured = () => at; reader.drawn?.(PUSHED_FEED + 'two', Date.now()); await settle(); };
+  try {
+    await settle();
+    share.beforeInput();
+    if (held) await push(held);
+    t.mock.timers.tick(10);
+    h.captured = () => 1000;
+    share.afterInput();
+    await tick(7);
+    await push('late');
+    assert.deepEqual(sent, [['desktop', 1000], ['late', 1710]]);
+    h.captured = () => 1710;
+    t.mock.timers.tick(10);
+    share.afterInput();
+    await tick(9);
+    assert.equal(sent.length, 3, 'a screen the input did not change goes out too');
+    assert.ok(sent[2][1] - 1720 <= 900, String(sent[2]));
+    const input = Date.now();
+    share.afterInput();
+    await push('one of two displays', 1710);
+    await tick(4);
+    assert.equal(sent[3][0], 'one of two displays');
+    assert.ok(sent[3][1] - input <= 400, 'one that came in time is held no longer than before');
+  } finally { share.stop(); }
+});
+
+test('a track that still gives the picture from before an input is read again until it shows the input', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
+  const { h, hub } = fixture(), sent: [string, number][] = [];
+  const share = hub.share({ side: 2560, only: false, chosen: () => null, busy: () => true }, async f => { sent.push([f.picture.data, Date.now()]); return true; }, () => {});
+  const tick = async (times: number) => { for (let i = 0; i < times; i++) { t.mock.timers.tick(100); await settle(); } };
+  try {
+    await settle();
+    t.mock.timers.tick(10);
+    share.afterInput();
+    await tick(6);
+    h.data = 'late';
+    await tick(1);
+    assert.deepEqual(sent, [['desktop', 1000], ['late', 1710]]);
+  } finally { share.stop(); }
 });
 
 test('two displays, a track of its own for pose and a native-scale window crop for control', async () => {
