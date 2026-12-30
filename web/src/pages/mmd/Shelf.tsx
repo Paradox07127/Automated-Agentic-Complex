@@ -524,13 +524,13 @@ export function Shelf(p: ShelfProps) {
 
   if (p.entries?.length === 0)
     return (
-      <div ref={root} className={styles.shelf} data-theme="dark">
+      <div ref={root} className={styles.shelf}>
         {p.status}
         <Empty icon="upload" title={t('shelf.emptyTitle')} desc={t('shelf.emptyDesc')} action={p.importFirst} />
       </div>
     );
   return (
-    <div ref={root} className={styles.shelf} data-theme="dark" data-dragging={drag ? '' : undefined} onClick={letGo}>
+    <div ref={root} className={styles.shelf} data-dragging={drag ? '' : undefined} onClick={letGo}>
       {head}
       {p.status}
       {bar ?? (

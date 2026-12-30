@@ -1,4 +1,4 @@
-/* The dance page's ground, over the whole window: near black, a grey light from the lower left. */
+/* The dance page's ground, over the whole window: near black, a grey light from the lower left; in the light theme the light room of 角色. */
 .ground {
   position: absolute;
   inset: 0;
@@ -6,6 +6,20 @@
   background:
     radial-gradient(90% 80% at 0 100%, var(--ef-rule), transparent 70%),
     linear-gradient(var(--ef-base), var(--ef-raised));
+}
+
+/* The drawings are white: turned to ink on the light ground. */
+:global([data-theme='light']) .ground {
+  background: linear-gradient(var(--ef-k-b18), transparent 45% 70%, var(--ef-k-b12)), var(--ef-k-gf);
+}
+
+:global([data-theme='light']) .ground :is(.ring, .halo, .dust, .arrow) {
+  filter: invert(1) grayscale(1);
+}
+
+:global([data-theme='light']) .ground .halo {
+  opacity: 0.35;
+  mix-blend-mode: multiply;
 }
 
 /* Where the page's own box lies: under the shell's top and the bars it may have. */

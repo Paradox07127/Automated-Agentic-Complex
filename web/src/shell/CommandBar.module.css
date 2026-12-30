@@ -148,7 +148,7 @@
   pointer-events: none;
 }
 
-.top[data-look='stage'][data-theme='dark'] .title {
+:global([data-theme='dark']) .top[data-look='stage']:not([data-theme='light']) .title {
   color: var(--ef-g-watch-ink);
 }
 

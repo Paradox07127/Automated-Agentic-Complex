@@ -33,6 +33,15 @@
   color: var(--ef-hud-ink);
 }
 
+/* On the light ground a row is a dark plate. */
+:global(html[data-theme='light']) .row:not([aria-current]) {
+  background-color: var(--ef-k-plate-deep);
+}
+
+:global(html[data-theme='light']) .row:not([aria-current]):is(:hover, [aria-selected='true']) {
+  background-color: var(--ef-k-plate-deep-hover);
+}
+
 .row > * {
   position: relative;
 }

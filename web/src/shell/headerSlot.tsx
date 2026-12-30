@@ -31,15 +31,15 @@ export interface PageTop {
   /** `'none'`: the page has no level above it and 主页 is not one either: no back key, and Esc stays. */
   up: UpLevel | 'none' | null;
   title: readonly string[] | null;
-  /** The ground under the top is dark in either theme. */
-  dark: boolean;
+  /** The ground under the top follows the theme. */
+  themed: boolean;
 }
 
 const ups: (UpLevel | 'none')[] = [];
 const titles: (readonly string[])[] = [];
-const darks: true[] = [];
-export const usePageTop = create<PageTop>(() => ({ up: null, title: null, dark: false }));
-const publish = () => usePageTop.setState({ up: ups.at(-1) ?? null, title: titles.at(-1) ?? null, dark: darks.length > 0 });
+const themeds: true[] = [];
+export const usePageTop = create<PageTop>(() => ({ up: null, title: null, themed: false }));
+const publish = () => usePageTop.setState({ up: ups.at(-1) ?? null, title: titles.at(-1) ?? null, themed: themeds.length > 0 });
 
 function enter<T>(list: T[], item: T) {
   list.push(item);
@@ -61,8 +61,8 @@ export interface PageHeaderSlotProps {
   up?: UpLevel | 'none';
   /** The title's levels, first to last, in place of the page's name. */
   title?: readonly string[];
-  /** The page's ground under the top is dark in either theme. */
-  dark?: boolean;
+  /** The page's ground under 角色's top follows the theme; without it that top is light in either. */
+  themed?: boolean;
 }
 
 /** Outside the shell (unit tests) a slot renders in place. */
@@ -75,7 +75,7 @@ export function Slot({ name, children }: { name: 'tabs' | 'right' | 'action' | '
 }
 
 /** Lets a page fill the shell's PageHeader. */
-export function PageHeaderSlot({ tabs, right, action, up, title, dark }: PageHeaderSlotProps) {
+export function PageHeaderSlot({ tabs, right, action, up, title, themed }: PageHeaderSlotProps) {
   const inShell = useContext(HeaderSlotContext) !== null;
   // A page passes a new closure on each render: the entry keeps its name and calls the latest one.
   const level = up === 'none' ? undefined : up;
@@ -91,7 +91,7 @@ export function PageHeaderSlot({ tabs, right, action, up, title, dark }: PageHea
     if (!inShell || titleKey == null) return;
     return enter(titles, JSON.parse(titleKey) as string[]);
   }, [inShell, titleKey]);
-  useLayoutEffect(() => (inShell && dark ? enter(darks, true) : undefined), [inShell, dark]);
+  useLayoutEffect(() => (inShell && themed ? enter(themeds, true) : undefined), [inShell, themed]);
   return (
     <>
       <Slot name="tabs">{tabs}</Slot>

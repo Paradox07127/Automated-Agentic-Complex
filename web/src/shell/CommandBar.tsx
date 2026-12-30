@@ -142,8 +142,8 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
   const menu = activeId === 'onboarding' ? <b className={styles.name}>{levels[0] ?? title}</b> : <Menu look="bar" label={levels[0] ?? title} items={menuItems} />;
   const lower = levels.slice(1);
   return (
-    // The stage under 角色 is the same light room in either theme, but for the dance page's.
-    <nav className={styles.top} aria-label={t('commandBar.nav')} data-look={look} data-theme={look === 'stage' ? (pageTop.dark ? 'dark' : 'light') : undefined}>
+    // The stage under 角色 is the same light room in either theme, but for the dance page's, which follows the theme.
+    <nav className={styles.top} aria-label={t('commandBar.nav')} data-look={look} data-theme={look === 'stage' ? (pageTop.themed ? undefined : 'light') : undefined}>
       <div className={styles.lead}>
         {above !== 'none' && <RoundKey kind="back" label={above ? t('commandBar.up', { to: above.label }) : t('commandBar.home')} onClick={up} {...(look === 'path' ? { size: 32 as const } : {})} />}
         {look === 'path' ? (

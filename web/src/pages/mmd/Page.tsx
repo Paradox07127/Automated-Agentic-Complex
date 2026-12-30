@@ -402,13 +402,13 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const withDeck = dance && entries.length > 0;
 
   return (
-    <div ref={opRef} className={`${opStyles.op} ${styles.sized} ${styles.page}`} data-page="mmd" data-view="mmd" data-foot={withDeck || undefined} data-theme="dark" onKeyDown={(e) => deck.current?.onKey(e)}>
+    <div ref={opRef} className={`${opStyles.op} ${styles.sized} ${styles.page}`} data-page="mmd" data-view="mmd" data-foot={withDeck || undefined} onKeyDown={(e) => deck.current?.onKey(e)}>
       {shell.ground && createPortal(<Backdrop deck={withDeck} />, shell.ground)}
       <ReadIssue shell q={list} what={t('reads.library')} />
       {/* The stage says that the dance is being made, which this read waits for too. */}
       {(!picked || bakes[picked.id] === undefined) && <ReadIssue shell q={detailQ} what={t('reads.detail')} />}
       <PageHeaderSlot
-        dark
+        themed
         right={framed && <span className={styles.top} />}
         tabs={<HeadStrip roster={roster ?? NO_ROSTER} current={current} pending={shell.pending} offline={offline} importing={mmdImport.running || importing.running} onPick={shell.onPick} onImport={shell.onImport} />}
       />

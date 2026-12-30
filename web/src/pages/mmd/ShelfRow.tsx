@@ -43,6 +43,7 @@ export const ShelfRow = memo(function ShelfRow({ e, n, count, on, playing, selec
     <li className={styles.item} role="none" data-row="" data-mark={mark}>
       <div
         className={styles.row}
+        data-theme="dark"
         role="option"
         data-dance={e.id}
         aria-label={e.title}

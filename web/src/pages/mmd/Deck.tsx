@@ -159,7 +159,7 @@ export function Deck({ ref, entry, ...p }: DeckProps) {
     </button>
   );
   return (
-    <section className={styles.deck} aria-label={tr('deck.aria')} data-source={desk ? 'desktop' : 'preview'}
+    <section className={styles.deck} data-theme="dark" aria-label={tr('deck.aria')} data-source={desk ? 'desktop' : 'preview'}
       onKeyDown={(e) => !e.defaultPrevented && !pageKeysOff(e.nativeEvent) && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && bar.onKeyDown?.(e as KeyboardEvent<HTMLDivElement>)}>
       <div
         className={styles.track}

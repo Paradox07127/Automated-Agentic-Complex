@@ -1,4 +1,4 @@
-/* 角色 › 舞蹈, dark in either theme: the stage left, the list beside it, the rail right, the player along the foot (Deck.module.css); the ground under
+/* 角色 › 舞蹈: the stage left, the list beside it, the rail right, the player along the foot (Deck.module.css); the ground under
    the preview is Backdrop.tsx, laid out by the same sizes. */
 .sized {
   --list: clamp(min(420px, 52cqw), 44cqw, 760px);
@@ -35,6 +35,11 @@
   background: linear-gradient(270deg, var(--page-ground), transparent 72px);
   box-shadow: 0 0 0 100vmax var(--page-ground);
   pointer-events: none;
+}
+
+/* The light ground is one grey all over, and the words beside her stand on plates. */
+:global([data-theme='light']) :is(.top, .frame) {
+  display: none;
 }
 
 /* The stage: the shell draws the live preview in this rect, so nothing here is a control while she is drawn. */

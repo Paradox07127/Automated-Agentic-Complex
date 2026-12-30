@@ -1,5 +1,14 @@
-/* The dance page's playlist, on dark ground in either theme. */
+/* The dance page's playlist: on the page's own ground, its rows dark plates (ShelfRow.module.css). */
 .shelf {
+  --ink: var(--ef-hud-ink);
+  --ink-2: var(--ef-k-w62);
+  --hint: var(--ef-k-w50);
+  --cap: var(--ef-kit-wrow);
+  --cap-hover: var(--ef-k-w20);
+  --cap-on: var(--ef-paper);
+  --cap-on-ink: var(--ef-kit-tag-ink);
+  --line: var(--ef-k-w50);
+
   position: relative;
   display: flex;
   flex-direction: column;
@@ -7,8 +16,19 @@
   min-width: 0;
   min-height: 0;
   container: shelf / inline-size;
-  color: var(--ef-hud-ink);
+  color: var(--ink);
   user-select: none;
+}
+
+:global([data-theme='light']) .shelf {
+  --ink: var(--ef-text-1);
+  --ink-2: var(--ef-k-plate-deep);
+  --hint: var(--ef-text-2);
+  --cap: var(--ef-k-plate-white);
+  --cap-hover: var(--ef-k-plate-white-sunk);
+  --cap-on: var(--ef-k-plate-ico);
+  --cap-on-ink: var(--ef-hud-ink);
+  --line: var(--ef-text-3);
 }
 
 .shelf[data-dragging] {
@@ -23,12 +43,12 @@
   min-width: 0;
 }
 
-/* The shared search field, as a grey glass capsule. */
+/* The shared search field, as a capsule like the keys beside it. */
 .find {
-  --ef-kit-input: var(--ef-kit-wrow);
-  --ef-kit-input-ink: var(--ef-hud-ink);
-  --ef-kit-input-hint: var(--ef-k-w50);
-  --ef-kit-input-icon: var(--ef-k-w50);
+  --ef-kit-input: var(--cap);
+  --ef-kit-input-ink: var(--ink);
+  --ef-kit-input-hint: var(--hint);
+  --ef-kit-input-icon: var(--hint);
   --ef-shadow-kit-drop: 0 0 0 0 transparent;
 
   flex: 1;
@@ -53,20 +73,20 @@
   padding: 0 var(--ef-sp-13);
   border: 0;
   border-radius: var(--ef-r-cap);
-  background: var(--ef-kit-wrow);
-  color: var(--ef-hud-ink);
+  background: var(--cap);
+  color: var(--ink);
   font: var(--ef-fw-regular) var(--ef-fs-text) / 1 var(--ef-font-sans);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .cap:hover {
-  background: var(--ef-k-w20);
+  background: var(--cap-hover);
 }
 
 .cap:is([aria-pressed='true'], [aria-expanded='true']) {
-  background: var(--ef-paper);
-  color: var(--ef-kit-tag-ink);
+  background: var(--cap-on);
+  color: var(--cap-on-ink);
 }
 
 .cap[data-over] {
@@ -123,7 +143,7 @@
 }
 
 .bar small {
-  color: var(--ef-k-w60);
+  color: var(--ink-2);
   font-size: var(--ef-fs-body);
   font-weight: var(--ef-fw-regular);
   font-variant-numeric: tabular-nums;
@@ -143,7 +163,7 @@
   flex: none;
   height: 1.5px;
   margin-top: var(--ef-sp-4);
-  background: var(--ef-k-w50);
+  background: var(--line);
 }
 
 .rule::after {
@@ -152,7 +172,7 @@
   right: 0;
   width: 38px;
   height: 5px;
-  background: var(--ef-hud-ink);
+  background: var(--ink);
   content: '';
 }
 
@@ -186,7 +206,7 @@
   justify-items: start;
   gap: var(--ef-sp-12);
   padding: var(--ef-sp-24) 0;
-  color: var(--ef-k-w62);
+  color: var(--ink-2);
   font-size: var(--ef-fs-text);
 }
 
