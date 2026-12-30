@@ -94,7 +94,7 @@ class RitualsGlueMixin:
         if package is None or package.game_ref is None:
             return False
         if self._born is None or self._born[0] != package.key_text:
-            text = next((field["value"] for field in package.game_data()["fields"] if field["label"] == "生日"), None)
+            text = next((field.get("value") for field in package.game_data()["fields"] if field["label"] == "生日"), None)
             self._born = package.key_text, month_day(text or "")
         now = datetime.datetime.fromtimestamp(self.clock())
         return self._born[1] == (now.month, now.day)

@@ -111,6 +111,8 @@ class FirstGreetingTest(test_server.FeedServerCase):
         self.assertIn("your own birthday", self.server.context())
         self.now += 86400
         self.assertNotIn("your own birthday", self.server.context())
+        package.key_text, package.game_data = "blank", lambda: {"fields": [{"label": "生日"}]}
+        self.assertNotIn("your own birthday", self.server.context())
 
     def test_agentd_starting_with_the_user_there_says_good_morning_once(self):
         self.now = at(8)
