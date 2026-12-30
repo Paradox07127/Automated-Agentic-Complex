@@ -95,7 +95,7 @@ Local Claude Code, Codex and ACP agents are not a plug-in; switch to them under 
 - **Windows**: Windows 10/11 x64 (Vulkan-capable GPU driver); Velopack `Setup.exe`, portable zip, and in-app updates (**currently unsigned**, so Windows SmartScreen may warn on first run).
 
 **Quick Start**:
-1. Download and install the latest stable release: [Mac (DMG)](https://github.com/Paradox07127/Automated-Agentic-Complex/releases/latest/download/Agentic.Complex.dmg) · [Windows (Setup.exe)](https://github.com/Paradox07127/Automated-Agentic-Complex/releases/latest/download/AgenticComplex-win-x64-stable-Setup.exe). Portable builds, betas and release notes are on [GitHub Releases](https://github.com/Paradox07127/Automated-Agentic-Complex/releases); the steps are in [Install, update and uninstall](docs/manual/start/install.en.md).
+1. Download and install the latest stable release: [Mac (DMG)](https://github.com/Paradox07127/Automated-Agentic-Complex/releases/latest/download/Agentic.Complex-macOS.dmg) · [Windows (Setup.exe)](https://github.com/Paradox07127/Automated-Agentic-Complex/releases/latest/download/Agentic.Complex-Windows-Setup.exe). Portable builds, betas and release notes are on [GitHub Releases](https://github.com/Paradox07127/Automated-Agentic-Complex/releases); the steps are in [Install, update and uninstall](docs/manual/start/install.en.md).
 2. In the setup wizard, click **Import Operator**, choose an `.acchar` file and confirm. If you skip setup, you can also import a pack under **Operator › Manage Operators**.
 3. To chat, choose an engine in the wizard or in **Settings › AI Engine**. Sign in or save your API Key, then pick a model. Pi comes with the app. To start with text chat, select **Text Only** in the voice step.
 
