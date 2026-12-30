@@ -49,6 +49,29 @@ class ChatRouteTests(unittest.TestCase):
                 self.assertEqual(self.sessions[-1].calls[-1]['material'], [str(file)])
                 self.assertEqual(s.window()[-1][1][0]['content'], 'Find a train\nAfter noon')
 
+    def test_a_follow_up_does_not_take_over_a_folder_the_user_took_back_meanwhile(self):
+        s, prepare = self.server, self.c._prepare
+        file = self.root.resolve() / 'timetable.txt'
+        file.write_text('Paris 15:00', encoding='utf-8')
+        scope = self.c.workspace.create_scope(files=[str(file)])['scope_id']
+        entered, release = threading.Event(), threading.Event()
+
+        def slow(*args, **options):
+            entered.set()
+            release.wait(HANG)
+            return prepare(*args, **options)
+        with patch.object(self.c, '_prepare', slow):
+            try:
+                self.assertEqual(s.say(Message('Find a train', scope_id=scope))[0], 202)
+                self.assertTrue(entered.wait(HANG))
+                self.c.workspace.revoke_scope(scope)
+                self.assertEqual(s.say(Message('After noon'))[0], 202)
+            finally:
+                release.set()
+        self.wait_settled()
+        self.assertTrue(self.sessions[-1].calls[-1]['prompt'].endswith('Find a train\nAfter noon'))
+        self.assertFalse(self.sessions[-1].calls[-1].get('material'))
+
     def test_a_plugin_prompt_that_names_a_command_goes_to_the_model(self):
         s = self.server
         status, _ = s.say(Message('mute', remember=False, plugin='alice.translate.run'))

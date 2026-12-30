@@ -179,7 +179,7 @@ class RunStore:
 
     def readers(self, sources, ids=None, since=0, told=True):
         """The runs that read one of these sources, with ids one of these items of them. since: only those under way or ended later.
-        told: also the jobs that wait for an answer and had it only in their instructions."""
+        told: also the jobs that had it only in their instructions."""
         with self.lock:
             rows = self.db.execute("SELECT run_id FROM character_runs WHERE (ended_at IS NULL OR ended_at>=?) AND EXISTS("
                 "SELECT 1 FROM json_each(dependencies) d WHERE json_extract(d.value,'$.source') IN (SELECT value FROM json_each(?))"

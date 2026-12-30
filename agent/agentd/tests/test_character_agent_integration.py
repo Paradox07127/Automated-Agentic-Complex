@@ -558,6 +558,17 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(len(told), 2)
         self.assertNotIn('旧资料', told[-1])
 
+    def test_a_job_that_was_told_a_memory_does_not_hear_its_own_answer_again_once_it_is_deleted(self):
+        fact, _ = self.read_fact()
+        self.script = chat
+        store = self.controller.jobs.store
+        ident = self.controller.submit_job('核查', '核查一下', '核查一下', self.controller.settings.snapshot().get('scope_id'),
+                                           conversation_id=None, own_words=True)['job_id']
+        until(self, lambda: store.get(ident)['state'] not in ('queued', 'running'), 3)
+        self.assertEqual(self.request('DELETE', f'/memory/facts/{fact}?expected_version=1')[0], 200)
+        [payload] = store.db.execute('SELECT payload FROM personal_jobs WHERE job_id=?', (ident,)).fetchone()
+        self.assertEqual(json.loads(payload)['unsaid'], [store.get(ident)['run_id']])
+
     def test_taken_back_words_leave_no_task_or_job_title_in_any_reader(self):
         fact, used = self.read_fact()
         store, jobs, active = self.controller.store, self.controller.jobs.store, self.server.history.conversations.active

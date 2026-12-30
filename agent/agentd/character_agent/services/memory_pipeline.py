@@ -176,6 +176,7 @@ class MemoryPipeline:
         if c.jobs:
             for job in reversed(c.jobs.store.results_since(cutoff)):
                 if not job['payload'] or job['payload'].get('engine'): continue  # what a coding session said is no source
+                if job['created_at'] < cutoff: continue  # it was asked for while nothing was recorded
                 scope = job['payload'].get('scope_id')
                 if scope:
                     try: c.workspace.validate_scope(scope)
@@ -281,7 +282,8 @@ class MemoryPipeline:
         for job in c.jobs.store.list(limit=None, private=True) if c.jobs else ():
             words = [(at,text) for at,text in typed_words(job) if max(lo,since) <= at < hi and job['payload'].get('character_id') == s.character]
             if words:
-                result.append({'source_id':'job:'+job['job_id'], 'kind':'conversation', 'at':words[0][0], 'task':job['title'],
+                result.append({'source_id':'job:'+job['job_id'], 'kind':'conversation', 'at':words[0][0],
+                               'task':job['title'] if job['created_at'] >= since else '',
                                'user':'\n'.join(text for _,text in words), 'assistant':''})
         with s.memory.lock:
             forgotten = {r[0] for r in s.memory.db.execute("SELECT source_id FROM agent_memory_processed WHERE version='forgotten'"

@@ -309,7 +309,8 @@ def steps(controller, work):
     if runs and not store.continues_taken_back(runs[0]['run_id']):
         plan = _read(store, 'SELECT steps FROM character_run_items JOIN character_runs USING(run_id) WHERE run_id' + AMONG +
                      " AND kind='plan' AND steps IS NOT NULL ORDER BY character_runs.rowid DESC,updated_at DESC LIMIT 1", work['attempts'])
-        if work['kind'] == 'job': opening = _opening(controller, work, runs[0]['run_id'])
+        if work['kind'] == 'job' and work['scope_id'] not in _revoked_scopes(controller.server):
+            opening = _opening(controller, work, runs[0]['run_id'])
         result = json.loads(runs[0]['result'] or 'null')
         if runs[0]['state'] == 'failed' and result: failed = {'error': result.get('error'), 'failure': result.get('failure')}
     if work['kind'] == 'job' and work['state'] == 'failed' and work['run'] is None and work['result'].get('error'):

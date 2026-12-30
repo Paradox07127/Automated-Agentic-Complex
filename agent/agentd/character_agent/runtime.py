@@ -532,12 +532,18 @@ class _Run:
             raise
 
     def wait_for_user(self):
-        read = self.knowledge.dependencies()
-        # The question may repeat a memory that only the instructions gave. told: a job's, all of which have most memories.
+        self.store.finish(self.run_id, 'waiting_user', task_id=self.task_id, dependencies=self.with_told(self.knowledge.dependencies()))
+
+    def with_told(self, read):
+        """read and the memories that only the instructions gave, which its words may repeat. told: a job's, all of which have most memories."""
         told = {'told': True} if self.offer.mode == 'background' else {}
-        read += [{'source': 'memory', 'id': fact['fact_id'], 'version': fact['version'], **told} for fact in self.knowledge.facts()
-                 if not any(d['source'] == 'memory' and d['id'] == fact['fact_id'] for d in read)]
-        self.store.finish(self.run_id, 'waiting_user', task_id=self.task_id, dependencies=read)
+        return read + [{'source': 'memory', 'id': fact['fact_id'], 'version': fact['version'], **told} for fact in self.knowledge.facts()
+                       if not any(d['source'] == 'memory' and d['id'] == fact['fact_id'] for d in read)]
+
+    def kept_dependencies(self):
+        """A job can be taken up again with what it said."""
+        read = self.knowledge.dependencies()
+        return self.with_told(read) if self.offer.mode == 'background' else read
 
     def load_previous(self, character_id):
         """The checkpoint it goes on from."""
@@ -707,7 +713,7 @@ class _Run:
             kept.ended(self.run_id, self.knowledge, self.late_failure)
             if kept.window is not None and self.window is not None and kept.window < self.window:
                 kept.key = None  # Pi sums a conversation up in time only when it knows the real window
-            self.store.finish(self.run_id, "completed", task_id=self.task_id, model=self.model, usage=usage, dependencies=dependencies, result=result)
+            self.store.finish(self.run_id, "completed", task_id=self.task_id, model=self.model, usage=usage, dependencies=self.kept_dependencies(), result=result)
         self.save_checkpoint()
         reasoning = usage.get("reasoning_output_tokens")
         self.emit("completed", task_id=self.task_id, outcome=outcome,
@@ -736,7 +742,7 @@ class _Run:
         failure = ended.get("failure") or getattr(error, "failure", None) or classify_failure(code)
         runtime._kept.ended(self.run_id, self.knowledge, failure["code"] if state == "failed" else None)
         if self.begun:
-            store.finish(self.run_id, state, task_id=self.task_id, dependencies=self.knowledge.dependencies(),
+            store.finish(self.run_id, state, task_id=self.task_id, dependencies=self.kept_dependencies(),
                          result={"error": code, "failure": failure}, model=self.model, usage=ended.get("usage"))
             self.save_checkpoint()
             seq = store.event(self.run_id, state, {"task_id": self.task_id, "error": code})

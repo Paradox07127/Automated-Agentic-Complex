@@ -132,7 +132,7 @@ class TurnsMixin:
                     if said.remember and not said.question:
                         words, shown, took_up = self._with_unread(said)
                         if took_up and not attachment and self._opens_files(chat):
-                            attachment = self._user_line.trace.get("attachment")
+                            attachment = self._still_open(self._user_line.trace.get("attachment"))
                             scope_id = attachment or scope_id
                     generation = self._cut("supersede")[1]
                 line = Line(self, secrets.token_hex(6), generation, said.source, said.text, side=side)
@@ -214,6 +214,13 @@ class TurnsMixin:
             line.running = {"turn_id": line.line_id, "user_text": said.text, "reply": "", "started_at": time.time(),
                             "generation": line.generation, "side": line.side, "seq": 0}
         return {"wait": wait, "refused": refused, "controls": controls, "image_later": image_later}
+
+    def _still_open(self, scope_id):
+        """scope_id while the user still lets her in there, else None."""
+        try:
+            return scope_id and self.character_agent.workspace.validate_scope(scope_id) and scope_id
+        except ValueError:
+            return None
 
     def _with_unread(self, said):
         """(text, shown, turn_id of the line taken up) of said after what the user said last, when that line fails, or ends with
