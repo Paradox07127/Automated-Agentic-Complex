@@ -218,6 +218,7 @@ class PresenceFeed:
         if server.closing:
             return None
         value = snapshot(server, now)
+        server.visitor.presence(value)
         shown = {k: v for k, v in value.items() if k != 'sampled_at'}
         if shown == self._last:
             return None

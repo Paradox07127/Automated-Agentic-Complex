@@ -836,6 +836,7 @@ const store = new AgentStore(runtimePath, undefined, companionLog, (connection) 
 store.subscribe((e) => {
   if (e.event === 'speech_failed') return desktop?.source.speechFailed(e.data);
   if (e.event === 'voice_download') return downloads.voice(e.data);
+  if (e.event === 'visitor') return overlays.visitor?.come((parseJson(e.data) as { who: number }).who);
   if (e.event === 'voice_state') applyVoiceState(parseJson(e.data));
 });
 function applyVoiceState(wire: unknown): void {
@@ -884,6 +885,7 @@ function settingsKeysChanged(keys: string[]): void {
   if (['plugins.card_game', 'voice_provider'].some((key) => keys.includes(key)) && agentdState.kind === 'running') downloadNeeded();
   if (keys.includes('render_camera_auto_closeup')) camera.closeup.end();
   if (keys.includes('switch_title') && peekObject().switch_title === false) titleOverlay.stop();
+  if (keys.includes('desktop_visitor')) overlays.visitor?.changed();
   if (keys.includes('dance_volume')) {
     preview?.setVolume(danceVolume());
   }
@@ -1978,6 +1980,7 @@ void app.whenReady().then(async () => {
         sendLiveRender(hostLink, readObject(), ['dance_volume'], () => { void renderer.restart(); }, companionLog);
         settingsKeysChanged(['dance_volume']);
       } },
+      visitor: { welcome: () => !quitting && !hostLink.hidden && !(attention?.frontFullscreen ?? false) && readObject().desktop_visitor !== false },
       downloads: { quiet: () => quitting || appHidden() || (attention?.frontFullscreen ?? false) || guide.window !== null, close: () => downloads.close(), openMain: openMainAt,
         cancel: async (id) => {
           const path = id === DOWNLOAD_ID.breeze ? '/voice/models/cancel' : id === DOWNLOAD_ID.base ? '/voice/base/cancel' : null;

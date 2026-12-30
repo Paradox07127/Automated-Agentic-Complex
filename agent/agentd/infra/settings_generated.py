@@ -236,6 +236,7 @@ SETTINGS = [{'key': 'mute', 'kind': 'toggle', 'default': False, 'restart': 'none
   'default': 'always',
   'restart': 'none'},
  {'key': 'desktop_mood', 'kind': 'toggle', 'default': True, 'restart': 'none'},
+ {'key': 'desktop_visitor', 'kind': 'toggle', 'default': True, 'restart': 'none'},
  {'key': 'desktop_bubble', 'kind': 'toggle', 'default': True, 'restart': 'none'},
  {'key': 'desktop_bubble_opacity',
   'kind': 'slider',

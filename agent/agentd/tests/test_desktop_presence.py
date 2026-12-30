@@ -58,6 +58,12 @@ class DesktopPresenceTests(unittest.TestCase):
         self.assertEqual([r['title'] for r in events[-1]['pending']['approvals']], ['Bash: Bash titled', 'Edit: Edit titled'])
         self.assertNotIn('titled', json.dumps(events[:-1]))
 
+    def test_a_desktop_on_which_nothing_changes_is_still_looked_at_for_a_visitor(self):
+        with patch.object(self.server.visitor, 'presence') as looked:
+            self.server.presence_feed.check()
+            self.assertIsNone(self.server.presence_feed.check(), 'nothing changed')
+        self.assertEqual(looked.call_count, 2)
+
     def test_what_brought_her_mood_about_is_told_but_nothing_the_user_said(self):
         why = lambda: self.request('GET', '/desktop/presence')[1]['role']['body']['mood_why']  # noqa: E731
         self.assertIsNone(why())

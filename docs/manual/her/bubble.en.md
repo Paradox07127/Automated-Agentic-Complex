@@ -68,6 +68,12 @@ When her mood or what she is doing changes, a small bubble with a face pops up o
 
 The Mood Bubble is only for you to see: it takes no clicks and never blocks the mouse. It does not appear while she is hidden, dancing or following a video live, or when there is no room over her head.
 
+## Visiting Dragons
+
+While an Operator who draws with a brush is on the desktop, one of the silly dragons she draws now and then hops in at a bottom corner of the screen, stays a little while and leaves by itself. Click it and it runs off at once.
+
+They come hours apart, and not while she is hidden, busy, dancing or playing cards, nor during Do Not Disturb, a meeting or a full-screen app.
+
 ## The icons beside her
 
 At the top is her face: her mood, or that she is thinking or busy. Hold the mouse over it to read what she is doing, whether Do Not Disturb or mute is on, the minutes left in a focus session, the step her task has reached, the background tasks and the GPU load. When there is a task, click her face to open Tasks. Below it come, in this order, what is going on, what waits for you, and the microphone or a collaboration.
@@ -141,6 +147,7 @@ In **Desktop Overlays** in [Settings › Desktop](app:settings/desktop/beh.rail)
 | --- | --- | --- |
 | Status Icon | Always | **When Needed** shows icons only when something waits for you, failed, is due or unread, or while she records, reads the screen or works with you. **Off** hides the whole column |
 | Mood Bubble | On | Off: no faces pop up over her head |
+| Visiting Dragons | On | Off: the dragons no longer come |
 | Speech Bubble | On | Off hides what she says and her thoughts. Reminders, approvals, errors and results still appear |
 | Bubble Opacity | 90% | 60% to 100%. The icons change with it |
 | Shortcut Hints on Hover | On | Off: no buttons appear when the mouse rests on her |

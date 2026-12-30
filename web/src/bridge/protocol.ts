@@ -15,7 +15,7 @@ import type { DancesOps, MmdOps } from './mmd';
 import type { ServicesOps } from './services';
 import type { SettingsOps } from './settings';
 import type { StackPayload } from './stackCards';
-import type { CameraOps, DanceOps, DownloadsOps, GrantOps, PhotoOps } from './overlays';
+import type { CameraOps, DanceOps, DownloadsOps, GrantOps, PhotoOps, VisitorOps } from './overlays';
 import type { RuntimeSnapshot } from './runtimeSnapshot';
 
 export type { AppInfo, SentReport };
@@ -280,6 +280,7 @@ export interface AgenticComplexBridge {
   photo: PhotoOps;
   dance: DanceOps;
   downloads: DownloadsOps;
+  visitor: VisitorOps;
   /** Her annotations' overlay page. */
   annotate: AnnotateOps;
   grant: GrantOps;

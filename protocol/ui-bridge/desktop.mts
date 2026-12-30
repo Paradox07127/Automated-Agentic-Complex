@@ -195,6 +195,12 @@ export function inboxFeed(load: () => Promise<unknown>, take: (value: InboxSnaps
 /** The downloads that are no component's; a component's has its own id. */
 export const DOWNLOAD_ID = { app: 'app-update', breeze: 'voice.breeze', base: 'voice.base', speech: 'voice.recognizer' } as const;
 
+/** `visitor.onState`: which small dragon looks in, and from which side of the screen. */
+export interface VisitorState {
+  who: number;
+  side: 'left' | 'right';
+}
+
 /** `downloads.onList`: a download the window in the corner of the screen lists. */
 export interface DownloadItem {
   id: string;

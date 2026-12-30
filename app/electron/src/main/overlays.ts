@@ -1,4 +1,4 @@
-// The overlay windows over the desktop: 调整全身 / 调整半身, 拍照, her annotations, 桌面打牌, the dance player's strip and lyrics, the downloads and 拖进系统设置.
+// The overlay windows over the desktop: 调整全身 / 调整半身, 拍照, her annotations, 桌面打牌, the dance player's strip and lyrics, the downloads, the dragon that looks in and 拖进系统设置.
 import { app, type BrowserWindow, clipboard, ClipboardItem, nativeImage, type Rectangle, screen, shell } from 'electron';
 import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -22,6 +22,7 @@ import type { OverlayOptions } from './interactive-overlay.ts';
 import { readGrant } from './ops/permissions.ts';
 import { type Overlay, privacyListsTakeDrops, traits } from './platform/index.ts';
 import type { LiveStream } from './stream/live.ts';
+import { VisitorOverlayWindow } from './visitor-overlay.ts';
 import { matchPage } from './stream/page-surface.ts';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 
@@ -41,6 +42,7 @@ export class Overlays {
   cards: CardsOverlayWindow | null = null;
   dance: DanceOverlayWindow | null = null;
   downloads: DownloadsOverlayWindow | null = null;
+  visitor: VisitorOverlayWindow | null = null;
   grant: GrantGuide | null = null;
   private camera: CameraOverlayWindow | null = null;
   private readonly o: OverlaysOptions;
@@ -63,7 +65,7 @@ export class Overlays {
   }
 
   start(p: { avatar: PhotoTarget; captureDir: string; captureSaved(file: string): void; live(): LiveStream | null; helper: HelperPort;
-    acting(targets: Rectangle[]): void; dance: { enabled(): boolean; bar(): boolean; onHer(): boolean; volume(): number; setVolume(volume: number): void }; downloads: { quiet(): boolean; cancel(id: string): Promise<void>; close(): void; openMain(route: string): void }; agentd: Pick<AgentdApi, 'request'>; log(line: string): void }): void {
+    acting(targets: Rectangle[]): void; dance: { enabled(): boolean; bar(): boolean; onHer(): boolean; volume(): number; setVolume(volume: number): void }; downloads: { quiet(): boolean; cancel(id: string): Promise<void>; close(): void; openMain(route: string): void }; visitor: { welcome(): boolean }; agentd: Pick<AgentdApi, 'request'>; log(line: string): void }): void {
     const presses = this.o.mouseDowns;
     this.photo = new PhotoOverlayWindow(this.ports('photo', 'camera', {
       presses, link: p.avatar, captureDir: p.captureDir, captureSaved: p.captureSaved,
@@ -100,6 +102,7 @@ export class Overlays {
     this.cards = new CardsOverlayWindow(this.ports('cards', 'cards', {}));
     this.dance = new DanceOverlayWindow(this.ports('dance', 'camera', p.dance));
     this.downloads = new DownloadsOverlayWindow(this.ports('downloads', 'downloads', p.downloads));
+    this.visitor = new VisitorOverlayWindow(this.ports('visitor', 'visitor', p.visitor));
   }
 
   startGrant(helper: HelperPort, log: (line: string) => void): void {
@@ -121,7 +124,7 @@ export class Overlays {
     }));
   }
 
-  private get all() { return [this.camera, this.photo, this.annotation, this.cards, this.dance, this.downloads, this.grant]; }
+  private get all() { return [this.camera, this.photo, this.annotation, this.cards, this.dance, this.downloads, this.visitor, this.grant]; }
 
   setClicksAgain(): void {
     for (const overlay of this.all) overlay?.setClicksAgain();

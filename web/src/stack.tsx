@@ -40,6 +40,7 @@ const ROOTS: Record<string, () => RootModule> = {
   '/cards': () => import('./surfaces/desktop/CardsRoot').then((m) => ({ default: m.CardsRoot })),
   '/dance': () => import('./surfaces/desktop/DanceRoot').then((m) => ({ default: m.DanceRoot })),
   '/downloads': () => import('./surfaces/desktop/DownloadsRoot').then((m) => ({ default: m.DownloadsRoot })),
+  '/visitor': () => import('./surfaces/desktop/VisitorRoot').then((m) => ({ default: m.VisitorRoot })),
   '/collab': () => import('./surfaces/desktop/CollabBar').then((m) => ({ default: m.CollabBar })),
 };
 const loader = ROOTS[path ?? ''];

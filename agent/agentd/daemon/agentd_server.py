@@ -34,6 +34,7 @@ from character.guide import Guide
 from character.interactions import PRESETS
 from character.mood import Mood
 from character.mood_bubble import MoodBubble
+from character.visitor import Visitor
 from character.outside import Outside
 from character.together import Together
 from character.returning import Return
@@ -181,6 +182,7 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self._announce_lock = threading.Lock()
         self._reported_tasks = set()
         self.gate = gate or Gate(interaction=self.interaction)
+        self.visitor = Visitor(self.feed.publish, self._visitor_welcome)
         self.focus = Focus(clock=lambda: self.clock())
         self.mouth = mouth
         self.models = None

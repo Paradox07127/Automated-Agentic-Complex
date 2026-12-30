@@ -355,8 +355,8 @@ export function insertPageChrome(contents: WebContents, platform: ShellPlatform 
   if (platform === 'mac') contents.on('dom-ready', () => void contents.insertCSS(':root { --ef-chrome-left: 84px; }'));
 }
 
-/** Each overlay window: the desktop panels, 调整全身 / 调整半身, 雷霆大字, her annotations, 桌面打牌 and the downloads. */
-export type Overlay = PanelKind | 'camera' | 'title' | 'annotate' | 'cards' | 'downloads';
+/** Each overlay window: the desktop panels, 调整全身 / 调整半身, 雷霆大字, her annotations, 桌面打牌, the downloads and the dragon that looks in. */
+export type Overlay = PanelKind | 'camera' | 'title' | 'annotate' | 'cards' | 'downloads' | 'visitor';
 
 /**
  * The overlays' stacking, lowest first, as levels over the avatar window's status level (25): bubble, chip, the mood bubble, 雷霆大字 and 桌面打牌, her
@@ -367,7 +367,7 @@ export type Overlay = PanelKind | 'camera' | 'title' | 'annotate' | 'cards' | 'd
  * `makeOverlay` raises the shown overlays by these levels; the avatar window goes topmost behind them.
  */
 const OVERLAY_LEVELS: Readonly<Record<Overlay, number>> = {
-  bubble: 1, chip: 1, mood: 1, title: 1, cards: 1, dock: 2, downloads: 2, annotate: 3, camera: 4, cmd: 76, console: 76,
+  bubble: 1, chip: 1, mood: 1, title: 1, cards: 1, visitor: 1, dock: 2, downloads: 2, annotate: 3, camera: 4, cmd: 76, console: 76,
 };
 
 /** The windows `makeOverlay` made. Only their owner closes them: one closed otherwise is gone until the app starts again. */

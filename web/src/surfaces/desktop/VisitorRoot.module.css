@@ -1,0 +1,29 @@
+.root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
+.dragon {
+  position: absolute;
+  bottom: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: none;
+  cursor: pointer;
+  outline: none;
+}
+
+.dragon img {
+  display: block;
+  max-width: none;
+}
+
+.dragon[data-side='right'] {
+  right: 8px;
+}
+
+.dragon[data-side='left'] {
+  left: 8px;
+}

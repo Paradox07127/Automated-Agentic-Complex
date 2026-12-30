@@ -150,6 +150,8 @@
     "downloads.onList": {"on": ["stack"], "kind": "watch"},
     "downloads.cancel": {"on": ["stack"]},
     "downloads.close": {"on": ["stack"]},
+    "visitor.onState": {"on": ["stack"], "kind": "watch"},
+    "visitor.gone": {"on": ["stack"]},
     "annotate.onState": {"on": ["stack"], "kind": "watch"},
     "annotate.dismiss": {"on": ["stack"]},
     "grant.onState": {"on": ["stack"], "kind": "watch"},

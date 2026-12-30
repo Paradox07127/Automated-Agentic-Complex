@@ -291,6 +291,11 @@ class SwitchesMixin:
         until = self.quiet_until
         return until is not None and self.clock() < until
 
+    def _visitor_welcome(self):
+        """The dragons are those of a character who draws in ink, and come to a desktop on which she might speak up by herself."""
+        chooser = self.spatial.chooser
+        return not self.hidden() and chooser is not None and chooser.pack.ink_clip is not None and self.gate.moment() is None
+
     def hidden(self):
         return not self.avatar["visible"]
 

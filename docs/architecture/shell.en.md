@@ -75,6 +75,7 @@ The desktop layer is made of transparent, frameless, shadowless windows, each lo
 | Command layer | `#/cmd` | Pop-up menu level | The Quick Wheel (command ring), or camera and motion, one layer at a time |
 | Console | `#/console` | Pop-up menu level | The card under the menu bar icon |
 | Mood bubble | `#/mood` | 1 | The face a feed `mood` event names (agentd `character/mood_bubble.py`), on her head; it takes no pointer and is not shown without room over her head; not built while **Mood Bubble** is off |
+| Visiting dragon | `#/visitor` | 1 | The small dragon a feed `visitor` event (agentd `character/visitor.py`) calls, in the bottom corner of her display away from her; a press sends it off, and it takes no keyboard; none comes while **Visiting Dragons** is off, she is hidden or a full-screen app is in front |
 | Status chip | `#/chip` | 1 | The dot beside the bubble; not built while she is hidden or **Status Icon** is off |
 
 The others are there only when needed:

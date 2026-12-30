@@ -540,6 +540,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     cards: fakeCards,
     dance: fakeDance,
     downloads: fakeDownloads,
+    visitor: { onState: (cb) => (cb({ who: Number(hashQuery().get('who') ?? 1), side: 'right' }), none), gone: done },
     photo: { onState: (cb) => (cb(PHOTO_DEMO), none), capture: async () => ({ file: `Agentic Complex-${character}-20261116-120000.png` }), copy: done, reveal: done, close: done },
     annotate: fakeAnnotate,
     window: {

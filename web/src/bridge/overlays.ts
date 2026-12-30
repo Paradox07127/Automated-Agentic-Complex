@@ -1,5 +1,5 @@
 // The overlay pages' own state and input; each page is served only its ops.
-import type { CameraValue, DanceBarState, DownloadItem } from '../../../protocol/ui-bridge/desktop.mts';
+import type { CameraValue, DanceBarState, DownloadItem, VisitorState } from '../../../protocol/ui-bridge/desktop.mts';
 import type { GrantGuideState } from '../../../protocol/ui-bridge/shell.mts';
 import type { Region } from './desktop';
 import type { Unsubscribe } from './protocol';
@@ -91,6 +91,13 @@ export interface DownloadsOps {
   cancel(id: string): Promise<void>;
   /** Puts the window away; what still downloads goes on. */
   close(): Promise<void>;
+}
+
+// `visitor.*`: the page of the small dragon that looks in.
+export interface VisitorOps {
+  onState(cb: (s: VisitorState) => void): Unsubscribe;
+  /** It has hopped off: the window closes. */
+  gone(): Promise<void>;
 }
 
 // `grant.*`: the 拖进系统设置 card's page (macOS), the app to drag into a System Settings privacy list or choose under its +.
