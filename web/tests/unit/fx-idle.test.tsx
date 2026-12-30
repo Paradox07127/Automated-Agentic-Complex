@@ -6,6 +6,7 @@ import { pinClock } from '../../src/bridge/clock';
 import { gameClips, type GameClip } from '../../src/design/gameClips.generated';
 import { Counters } from '../../src/pages/home/Cards';
 import { Sway } from '../../src/pages/home/watchMotion';
+import { MODAL_ROOT_ID } from '../../src/ui';
 import { useGameClip } from '../../src/ui/fx/useGameClip';
 
 // jsdom has no Web Animations: a small stand-in records every animation the kit starts.
@@ -140,9 +141,13 @@ describe('useGameClip', () => {
 });
 
 describe("Home's clock", () => {
-  afterEach(() => void vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    document.getElementById(MODAL_ROOT_ID)?.remove();
+  });
 
-  it('keeps only the minute while another window has the focus, and shows the second again on return', async () => {
+  const pass = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+  const open = async () => {
     const router = createRouter({ routeTree: createRootRoute({ component: () => <Counters box={{ left: 0, top: 0, width: 200, height: 24 }} /> }), history: createMemoryHistory({ initialEntries: ['/'] }) });
     await router.load();
     const start = new Date(2026, 9, 29, 14, 32, 10);
@@ -150,8 +155,11 @@ describe("Home's clock", () => {
     pinClock(start.getTime());
     const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
     const { container } = render(<RouterProvider router={router} />);
-    const shown = () => container.querySelector('time')!.getAttribute('aria-label');
-    const pass = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+    return { focus, shown: () => container.querySelector('time')!.getAttribute('aria-label') };
+  };
+
+  it('keeps only the minute while another window has the focus, and shows the second again on return', async () => {
+    const { focus, shown } = await open();
     pass(2000);
     expect(shown()).toBe('14:32:12');
     focus.mockReturnValue(false);
@@ -167,5 +175,21 @@ describe("Home's clock", () => {
     expect(shown()).toBe('14:33:25');
     pass(1000);
     expect(shown()).toBe('14:33:26');
+  });
+
+  it('stops the second while a dialog covers the page, and shows it again once the dialog closes', async () => {
+    const root = document.createElement('div');
+    root.id = MODAL_ROOT_ID;
+    document.body.append(root);
+    const { shown } = await open();
+    const scrim = document.createElement('div');
+    scrim.innerHTML = '<div role="dialog" aria-modal="true"></div>';
+    await act(async () => root.append(scrim));
+    pass(5000);
+    expect(shown()).toBe('14:32:10');
+    await act(async () => scrim.remove());
+    expect(shown()).toBe('14:32:15');
+    pass(1000);
+    expect(shown()).toBe('14:32:16');
   });
 });

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fxCalm } from '../fx/motion';
 import { Icon } from '../Icon';
-import { useAttended } from '../useAttended';
+import { useUncovered } from '../useAttended';
 import { Diamond } from './Marks';
 import { Slab, unit, type Pt } from './Slab';
 import { placeAt, type Box } from './WatchKey';
@@ -64,8 +64,8 @@ export function NewsBanner({ box, items, onReadAll, onAll }: NewsBannerProps) {
   const n = Math.max(items.length, 1);
   const at0 = ((i % n) + n) % n;
   const item = items[at0];
-  const attended = useAttended();
-  const turning = !fxCalm() && items.length > 1 && !held && attended;
+  const uncovered = useUncovered();
+  const turning = !fxCalm() && items.length > 1 && !held && uncovered;
   useEffect(() => {
     if (!turning) return;
     const next = setTimeout(() => setI(at0 + 1), NEWS_MS);

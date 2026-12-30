@@ -7,7 +7,7 @@ import { weekdayLabel } from '../../domain/timed';
 import i18next from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
-import { Icon, useAttended, type IconName } from '../../ui';
+import { Icon, useUncovered, type IconName } from '../../ui';
 import { CharMeta, WatchDeco } from '../../ui/game';
 import { Slab, type Pt } from '../../ui/game/Slab';
 import { useRenderStats } from '../diag/useDiag';
@@ -48,8 +48,8 @@ export function BottomBar({ left, right }: { left: BarAction; right: BarAction |
 
 export function LiveCharMeta({ outfit }: { outfit: string | null }) {
   const dev = useDevMode();
-  const attended = useAttended();
-  const fps = useRenderStats(dev && attended, (samples) => fpsReadout(samples.at(-1)?.fps)).at(-1)?.fps;
+  const uncovered = useUncovered();
+  const fps = useRenderStats(dev && uncovered, (samples) => fpsReadout(samples.at(-1)?.fps)).at(-1)?.fps;
   return <CharMeta outfit={outfit} fps={dev ? fpsReadout(fps) : undefined} />;
 }
 
@@ -58,10 +58,10 @@ const dateText = (t: number) => {
   return i18next.t('home:cards.date', { month: d.getMonth() + 1, day: d.getDate(), weekday: weekdayLabel(d.getDay() || 7) });
 };
 
-/** The time to the second and the date. A hidden page does not tick; one beside the window in use ticks once a minute. */
+/** The time to the second and the date. A hidden page does not tick; one beside the window in use, or under a dialog, ticks once a minute. */
 function Clock() {
   const { still } = useDemo();
-  const attended = useAttended();
+  const uncovered = useUncovered();
   // 0 under the shell; the fake bridge's clock goes on from its pinned time.
   const [skew] = useState(() => appNow() - Date.now());
   const [now, setNow] = useState(appNow);
@@ -73,7 +73,7 @@ function Clock() {
       if (document.hidden) return;
       const now = Date.now() + skew;
       setNow(now);
-      const step = attended ? 1000 : MINUTE;
+      const step = uncovered ? 1000 : MINUTE;
       next = setTimeout(tick, step - (now % step));
     };
     tick();
@@ -82,7 +82,7 @@ function Clock() {
       clearTimeout(next);
       document.removeEventListener('visibilitychange', tick);
     };
-  }, [still, attended, skew]);
+  }, [still, uncovered, skew]);
   return (
     <>
       <time className={`${styles.time} num`} dateTime={new Date(now).toISOString()} aria-label={formatClock(now, { seconds: true })}>

@@ -27,7 +27,7 @@ import { usePlugins } from '../../shell/plugins';
 import { useVisibleRoutes } from '../../shell/registry';
 import { routeBlock } from '../../shell/switches';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
-import { Btn, Dialog, fxCalm, useAttended, useGameClip } from '../../ui';
+import { Btn, Dialog, fxCalm, useGameClip, useUncovered } from '../../ui';
 import { CharCard, CloseKey, NewsBanner, TopIcon, WatchKey, type NewsItem } from '../../ui/game';
 import { useNow } from '../../shell/clock';
 import { isExpired } from '../../features/approval';
@@ -121,7 +121,7 @@ export function HomePage() {
   const hud = useRef<HTMLDivElement>(null);
   const watchIn = useGameClip(gameClips.watchIn, hud, { autoplay: true });
   const [entered, setEntered] = useState(false);
-  const attended = useAttended();
+  const uncovered = useUncovered();
   const tilt = useRef<HTMLDivElement>(null);
   const dev = useDevMode();
   // Each widget reads only from the plug-in(s) that own its data.
@@ -362,7 +362,7 @@ export function HomePage() {
             <CloseKey box={CLOSE} />
             <Status box={STATUS} conn={conn} canRender={canRender} />
             </div>
-            {entered && !still && <Sway root={hud} on={attended} />}
+            {entered && !still && <Sway root={hud} on={uncovered} />}
           </div>
           </div>
       </div>
