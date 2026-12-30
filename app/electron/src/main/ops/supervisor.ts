@@ -3,17 +3,21 @@ import { BridgeFailure } from '../../common/bridge.ts';
 import { type ChildState, stateText } from '../../common/agentd.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { sleep } from '../../common/sleep.ts';
-import { TimedOutError } from '../agentd/client.ts';
+import { NotSentError } from '../agentd/client.ts';
 import type { PageOps, OpsContext } from './context.ts';
 import type { HelperResults } from '../../common/ops.generated.ts';
 import { RESTART_WAIT_MS, type RestartWait, SERVICE_IDS, type ServiceId } from '../../../../../protocol/ui-bridge/shell.mts';
 
-/** What a restart of agentd would cut off now: nothing when it is gone, `service` when it does not answer in time. */
-export const cutOff = (agentd: Pick<AgentdApi, 'json'>): Promise<RestartWait[]> =>
-  agentd.json('GET', '/running').then((r) => (r.body?.running ?? []) as RestartWait[],
-    (e: unknown) => (e instanceof TimedOutError ? ['service'] : []));
+/** No ui-runtime.json, or nothing on its port: agentd does not run. */
+const gone = (e: unknown): boolean => e instanceof NotSentError
+  && ['ENOENT', 'ECONNREFUSED'].includes((e.cause as NodeJS.ErrnoException | undefined)?.code ?? '');
 
-/** Questions without an answer, 5 s each and 1 s apart, after which agentd hangs: about 30 s. */
+/** What a restart of agentd would cut off now: nothing when it is gone, `service` when it does not say. */
+export const cutOff = (agentd: Pick<AgentdApi, 'json'>): Promise<RestartWait[]> =>
+  agentd.json('GET', '/running').then((r) => (r.status === 200 ? r.body?.running ?? [] : ['service']) as RestartWait[],
+    (e: unknown) => (gone(e) ? [] : ['service']));
+
+/** Questions without an answer, up to 5 s each and 1 s apart, after which agentd hangs. */
 const UNANSWERED = 5;
 
 /** `restart` runs at once; `restartSoon` runs it once calls to `restartSoon` pause for 0.3 s and, unless `now`, nothing in agentd
