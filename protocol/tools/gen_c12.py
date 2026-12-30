@@ -31,9 +31,9 @@ def kinds_of(node):
 
 def load():
     spec = json.loads((ROOT / OPS).read_text(encoding="utf-8"))
-    ops = [(name, PLATFORMS[tuple(sorted(op["platforms"]))], op["params"], op.get("params_one_of", []), op["result"])
+    ops = [(name, op["params"], op.get("params_one_of", []), op["result"])
            for name, op in spec["ops"].items()]
-    for name, _, params, _, _ in ops:
+    for name, params, _, _ in ops:
         unchecked = {key for node in walk(params, spec["types"]) for key in node} - CHECKED
         if unchecked:
             raise SystemExit(f"{name}.params: the generated checks do not read {sorted(unchecked)}")
@@ -110,7 +110,7 @@ def render_swift(spec):
            "",
            '    /// ops.json "ops" in its order: name, its "params" with the types in their places, and its "params_one_of".',
            "    static let ops: [Op] = ["]
-    for name, _, params, one_of, _ in spec["ops"]:
+    for name, params, one_of, _ in spec["ops"]:
         out.append(f'        Op("{name}", #"{params_text(params, spec["types"])}"#{f", oneOf: [{quoted(one_of)}]" if one_of else ""}),')
     out += ["    ]", "",
             '    /// ops.json "events" in its order: name, the platforms that send it, the op whose success or run turns it on.',
@@ -157,7 +157,7 @@ def render_cpp(spec):
            "struct Event {", "    const char* name;", "    const char* op;", "};", "",
            '// ops.json "ops" in its order: name, its "params" with the types in their places, and its "params_one_of".',
            "inline const std::vector<Op>& ops() {", "    static const std::vector<Op> table = {"]
-    for name, _, params, one_of, _ in spec["ops"]:
+    for name, params, one_of, _ in spec["ops"]:
         out.append(f'        {{"{name}", R"({params_text(params, spec["types"])})"'
                    f'{", {" + quoted(one_of) + "}" if one_of else ""}}},')
     out += ["    };", "    return table;", "}", "",
@@ -196,7 +196,7 @@ def render_ts(spec):
     for name, node in types.items():
         out.append(f"export type {ts_name(TYPE_REF + name)} = {ts_type(node, '', ts_name)};")
     out += ["", '/** ops.json "ops" by name: the result each answers. */', "export interface HelperResults {"]
-    for name, _, _, _, result in spec["ops"]:
+    for name, _, _, result in spec["ops"]:
         out.append(f"  {ts_str(name)}: {ts_type(result, '  ', ts_name)};")
     out += ["}", "", "export type HelperOp = keyof HelperResults;", ""]
     return "\n".join(out)

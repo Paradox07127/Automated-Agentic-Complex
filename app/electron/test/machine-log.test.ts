@@ -92,6 +92,6 @@ test('the machine is named by its active card', () => {
 });
 
 test('a renderer\'s last words tell which memory ran out', () => {
-  assert.deepEqual(['error: load_failed: vkAllocateMemory VK_ERROR_OUT_OF_DEVICE_MEMORY', 'error: VK_ERROR_OUT_OF_HOST_MEMORY', 'error: Vulkan device lost (VK_ERROR_DEVICE_LOST)', 'error: no scene'].map(memoryCause),
-    ['gpu_out_of_memory', 'out_of_memory', 'gpu_lost', null]);
+  assert.deepEqual(['error: load_failed: vkAllocateMemory VK_ERROR_OUT_OF_DEVICE_MEMORY', 'error: VK_ERROR_OUT_OF_HOST_MEMORY', 'error: Vulkan device lost (VK_ERROR_DEVICE_LOST)', 'error: gpu_unavailable: D3D11 device removed (hr=0x887a0005)', 'MemoryError', 'error: no scene'].map(memoryCause),
+    ['gpu_out_of_memory', 'out_of_memory', 'gpu_lost', 'gpu_lost', 'out_of_memory', null]);
 });

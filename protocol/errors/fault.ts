@@ -57,13 +57,13 @@ const ownScript = (file: string): string | null => /[\\/]dist[\\/](main\.mjs|pre
 
 /** What a native process's own last words tell of the memory or the graphics card; null when nothing. */
 export function memoryCause(text: string): Cause | null {
-  if (/device[ _]?lost/i.test(text)) return 'gpu_lost';
-  if (!/out[ _]?of[ _]?(device|host|pool)?[ _]?memory|bad_alloc|insufficient memory/i.test(text)) return null;
+  if (/device[ _]?(lost|removed)/i.test(text)) return 'gpu_lost';
+  if (!/out[ _]?of[ _]?(device|host|pool)?[ _]?memory|bad_alloc|MemoryError|cannot allocate memory|insufficient memory/i.test(text)) return null;
   return /device|metal|vk_|gpu/i.test(text.replace(/VK_ERROR_OUT_OF_HOST_MEMORY/g, 'out of memory')) ? 'gpu_out_of_memory' : 'out_of_memory';
 }
 
 const CODE_CAUSES: Record<string, Cause> = { startup_timeout: 'timed_out', preview_first_frame_timeout: 'timed_out', switch_timeout: 'timed_out',
-  gpu_unavailable: 'gpu_unavailable', no_disk_space: 'disk_full', store_damaged: 'file_corrupt', local_data_newer_version: 'version_mismatch', file_in_use: 'file_locked', package_of_another_version: 'version_mismatch',
+  gpu_unavailable: 'gpu_unavailable', no_disk_space: 'disk_full', disk_full: 'disk_full', store_damaged: 'file_corrupt', local_data_newer_version: 'version_mismatch', file_in_use: 'file_locked', package_of_another_version: 'version_mismatch',
   // A character package the user brought.
   ...Object.fromEntries(['pack_rejected', 'pack_frame_missing', 'pack_clip_missing', 'expression_mapping_unadaptable', 'catalog_character_identity_mismatch',
     'missing_or_escaping_file', 'invalid_persona_or_lore', 'missing_character_definition', 'invalid_json', 'invalid_character_id', 'invalid_character_version',
@@ -72,13 +72,12 @@ const CODE_CAUSES: Record<string, Cause> = { startup_timeout: 'timed_out', previ
 /** The fault of a failure told by its code alone (errors.json). */
 export const codeFault = (code: string): Fault => ({ cause: CODE_CAUSES[code] ?? 'unknown', errors: [{ type: code, at: [] }] });
 
-/** `own`: the name in a report of a script's file, null for one that is not the program's. */
-export function faultOf(error: unknown, own: (file: string) => string | null = ownScript): Fault {
+export function faultOf(error: unknown): Fault {
   const links = chain(error);
   const errors = links.map((e) => {
     void e.stack;
     const at = (sites.get(e) ?? []).flatMap((s) => {
-      const name = own(s.file);
+      const name = ownScript(s.file);
       return name === null ? [] : [`${name}:${s.line}:${s.column}`];
     });
     return { type: e.constructor.name, at: at.slice(0, PLACES) };
