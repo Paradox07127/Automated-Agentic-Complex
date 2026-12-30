@@ -17,7 +17,9 @@ OS_TEST = re.compile(r'\bsys\.platform\b|\bos\.name\b|\bplatform\.system\(\)')
 AGENTD_PLATFORM_LIMITS = {
     'agent/agentd/codex_hook_forward.py': 1,
 }
-PYTHON_DIRS = ('agent/', 'protocol/', 'tools/release/', 'tools/platform/', 'tools/dev/', 'tools/qa/', 'app/helpers/')
+PYTHON_DIRS = ('agent/', 'protocol/', 'tools/release/', 'tools/platform/', 'tools/dev/', 'tools/qa/', 'app/helpers/', 'private/remote/')
+# Their tests are checked too.
+TESTS_TOO = ('tools/release/', 'tools/dev/', 'private/remote/')
 SUBPROCESS_TEXT = {'run', 'Popen', 'check_output', 'check_call', 'call'}
 NOT_TEXT_OPEN = {'Image', 'self', 'os', 'bz2', 'gzip', 'lzma', 'shelve', 'tarfile', 'urllib', 'wave', 'webbrowser', 'zipfile', 'sqlite3'}
 MODE = re.compile(r"[rwxa+t]{1,3}")
@@ -51,7 +53,9 @@ def text_mode(node, default):
 
 
 def default_encoding(call, *, subprocess_text):
-    if any(k.arg in ("encoding", None) for k in call.keywords):
+    named = {k.arg for k in call.keywords}
+    # **options may hold the encoding, but not that of a text=True written beside it.
+    if "encoding" in named or None in named and "text" not in named:
         return False
     func = call.func
     if isinstance(func, ast.Name):
@@ -81,7 +85,9 @@ def encoding_violations(root):
     # Child processes may run with the Windows code page even when the test runner uses UTF-8.
     for path in ls_files(root, *PYTHON_DIRS):
         source = root / path
-        if not path.endswith('.py') or not source.is_file() or '/tests/' in path or source.name.startswith('test_'):
+        if not path.endswith('.py') or not source.is_file():
+            continue
+        if ('/tests/' in path or source.name.startswith('test_')) and not path.startswith(TESTS_TOO):
             continue
         try:
             tree = ast.parse(source.read_bytes(), filename=path)

@@ -21,8 +21,8 @@ class WindowsSetupTest(unittest.TestCase):
             root = Path(folder)
             h = run.WindowsHarness(root / 'out', root / 'work', root / 'support', False)
             h.state.mkdir(parents=True)
-            h.blacklist_path.write_text(json.dumps({'mode': 'allow', 'allow': {'bundle_ids': ['livee2efixture.exe']}}))
-            h.config_path.write_text(json.dumps({'share_screenshots': True}))
+            h.blacklist_path.write_text(json.dumps({'mode': 'allow', 'allow': {'bundle_ids': ['livee2efixture.exe']}}), encoding='utf-8')
+            h.config_path.write_text(json.dumps({'share_screenshots': True}), encoding='utf-8')
             with mock.patch.object(os, 'environ', dict(os.environ, AGENTD_PYTHON=sys.executable)), \
                     mock.patch.object(run.windows, 'installed_apps', return_value={'chrome.exe', 'livee2efixture.exe'}):
                 h.prepare_settings()

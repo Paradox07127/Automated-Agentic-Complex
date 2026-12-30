@@ -80,8 +80,8 @@ class BuildMotionComponentTest(unittest.TestCase):
                 self.assertLessEqual({f'{site}/{name}' for name in ('torch/lib/c10.dll', 'torchgen.py', 'packages_built.py', 'ardy_built.py')},
                                      self.placed)
                 self.assertFalse([name for name in self.placed if name.startswith('setup') or name.endswith(('.h', '.lib', 'torchrun'))])
-                command = json.loads(subprocess.run([sys.executable, '-I', '-c', COMMAND, str(ROOT / 'agent/agentd'), str(self.out), platform],
-                                                    capture_output=True, text=True, check=True).stdout)
+                command = json.loads(subprocess.run([sys.executable, '-I', '-X', 'utf8', '-c', COMMAND, str(ROOT / 'agent/agentd'), str(self.out),
+                                                     platform], capture_output=True, text=True, encoding='utf-8', check=True).stdout)
                 payload = self.out / 'payload'
                 needed = {Path(part).relative_to(payload).as_posix() for part in command if Path(part).is_relative_to(payload)}
                 encoder = 'models/Multilingual-kimodo'
@@ -93,8 +93,9 @@ class BuildMotionComponentTest(unittest.TestCase):
     def test_the_apps_oldest_component_is_the_same_in_the_shell_and_agentd(self):
         """Else one of them offers or runs a component the other does not."""
         for name in ('motion', 'mocap'):
-            agentd = subprocess.run([sys.executable, '-I', '-c', f'import sys; sys.path.insert(0, sys.argv[1]); from {name}.installed import OLDEST; '
-                                     'print(OLDEST)', str(ROOT / 'agent/agentd')], capture_output=True, text=True, check=True).stdout
+            agentd = subprocess.run([sys.executable, '-I', '-X', 'utf8', '-c', f'import sys; sys.path.insert(0, sys.argv[1]); from {name}.installed import OLDEST; '
+                                     'print(OLDEST)', str(ROOT / 'agent/agentd')], capture_output=True, text=True, encoding='utf-8',
+                                    check=True).stdout
             self.assertEqual(build_components.oldest()[f'service.{name}'], agentd.strip())
 
     def test_a_trial_that_fails_or_an_archive_github_refuses_leaves_no_entry(self):
