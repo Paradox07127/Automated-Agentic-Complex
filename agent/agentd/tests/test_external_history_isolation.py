@@ -12,13 +12,14 @@ import unittest
 from unittest import mock
 
 from support import enable_plugins, give_stores, link_dir, linked_file, request, serve_in_thread
+from brain.egress import EgressPolicy
 from daemon.agentd_server import AgentdServer
 from infra import plugins
 from observation.attention import AttentionStore, CLOCK_TICK
 from observation.blacklist import Blacklist
 from sessions import tail
 from sessions.approvals import ApprovalBroker
-from sessions.coding_log import CodingLog, KEEP_S
+from sessions.coding_log import CodingLog, KEEP_S, OUTPUT_EDGE
 from sessions.logs import SessionLogs
 
 HOOK, UI = "hook-token", "ui-token"
@@ -294,6 +295,26 @@ class SessionLogIsolationTest(unittest.TestCase):
         for where, stored in (("the steps", self.steps()), ("the logs", self.logged),
                               ("registry", sessions)):
             self.assertNotIn(CANARY, json.dumps(stored, default=str), where)
+
+    def test_an_address_where_a_long_output_is_cut_is_masked_whole(self):
+        self.server.egress = EgressPolicy()
+        self.server.sync_session_logs()
+        self.logs.poll_once()
+        said = "3 passed, sent to orchid@mail.example.org\n"
+        output = "." * (OUTPUT_EDGE - said.index(".example") - 1) + "\n" + said + "." * 3 * OUTPUT_EDGE  # the head ends at "orchid@mail"
+        claude = {"sessionId": "s", "cwd": "/work", "isSidechain": False}
+        self.append(self.claude_dir / "s.jsonl", lines(
+            {**claude, "type": "assistant", "message": {"role": "assistant", "content": [
+                {"type": "tool_use", "id": "t", "name": "Bash", "input": {"command": "pytest"}}]}},
+            {**claude, "type": "user", "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "t", "content": output}]}}))
+        self.append(self.codex_dir / "rollout-s.jsonl", codex_meta("thr") + lines(
+            {"type": "response_item", "payload": {"type": "function_call", "name": "exec_command", "call_id": "c",
+                                                  "arguments": json.dumps({"cmd": "pytest"})}},
+            {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "c", "output": output}}))
+        self.discover()
+        said = [r[0] for r in self.server.activity_db.execute("SELECT text FROM coding_entries WHERE role = 'tool_end'")]
+        self.assertEqual([("3 passed" in text, "orchid" in text) for text in said], [(True, False)] * 2, said)
 
     def test_a_revoke_stops_the_tailer_and_clears_the_rows(self):
         """Rule (d)."""

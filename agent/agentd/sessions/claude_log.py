@@ -3,7 +3,6 @@ from collections import OrderedDict
 from datetime import datetime
 from pathlib import PurePath
 
-from sessions.coding_log import clip
 from sessions.events import _blocks, _text
 from sessions.registry import remember
 from sessions.titles import INTERRUPTED
@@ -90,7 +89,7 @@ class ClaudeLog:
                 if name is not None:
                     payload.update(tool_name=name, tool_input=tool_input)
                 if response is not None:
-                    payload["tool_response"] = clip(response)
+                    payload["tool_response"] = response
                 out.append(payload)
             return out
         if record.get("isMeta") is True or record.get("isCompactSummary") is True:

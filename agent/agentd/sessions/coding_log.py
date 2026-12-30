@@ -212,7 +212,7 @@ def _hidden(hides, entry, titles):
 
 
 def clip(value):
-    """The two ends of each long string in a tool's output; a second pass changes nothing."""
+    """The two ends of each long string in a tool's masked output."""
     if isinstance(value, str):
         return value if len(value) <= 2 * OUTPUT_EDGE else value[:OUTPUT_EDGE] + "…" + value[-OUTPUT_EDGE:]
     if isinstance(value, list):

@@ -3,7 +3,6 @@ import re
 
 from character_agent.harness.codex_client import CLIENT_INFO
 from infra.numbers import finite_number
-from sessions.coding_log import clip
 from sessions.claude_log import epoch
 from sessions.events import _blocks, _text, normalize_codex
 
@@ -129,7 +128,7 @@ class CodexLog:
             if call is None:
                 return []
             return [{**base, "hook_event_name": "PostToolUse", "turn_id": self.turn_id, "tool_name": call[0],
-                     "tool_input": call[1], "tool_response": clip(_output(payload.get("output")))}]
+                     "tool_input": call[1], "tool_response": _output(payload.get("output"))}]
         if kind == "event_msg" and item == "task_complete":
             return self._start(base) + [{**base, "hook_event_name": "SubagentStop" if self.agent_id else "Stop",
                                          "turn_id": payload.get("turn_id"),
