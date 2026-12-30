@@ -241,11 +241,15 @@ class MaaCli(Game):
         if run.left.is_set():
             return None
         told = summed(summary or (), words)
-        if len(told) >= len(run.items):  # else a part of it is missing
+        if len(told) >= len(run.items):
             run.items = told
-        for item in run.items:
-            if item["state"] == "running":
-                item["state"] = "cancelled"
+        else:  # a part of it is missing
+            for item in run.items:
+                if told and told[0]["name"] == item["name"]:
+                    item["state"] = told.pop(0)["state"]
+                elif item["state"] == "running":
+                    # maa-cli that comes to its summary fails when a task did.
+                    item["state"] = "succeeded" if summary is not None and proc.returncode == 0 else "cancelled"
         states = {item["state"] for item in run.items}
         if run.stop:
             return "stopped"

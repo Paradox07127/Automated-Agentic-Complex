@@ -4,6 +4,7 @@ that keeps what the user chose, the run being followed and how the last one ende
 import json
 import logging
 import re
+import sqlite3
 import threading
 import time
 
@@ -204,7 +205,10 @@ class Game:
                 state = None
             if state is not None:
                 run.state = state
-                self._keep(run)
+                try:
+                    self._keep(run)
+                except sqlite3.Error:  # a full disk
+                    LOG.exception("dailies: how the run ended is told but not saved")
             if self._thread is threading.current_thread():  # else it was left, and another may be followed by now
                 self._thread = None
         self.changed()

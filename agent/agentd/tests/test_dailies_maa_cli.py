@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -122,7 +123,17 @@ class MaaCliTests(unittest.TestCase):
         self.game.start()
         support.until(self, lambda: [t["state"] for t in self.at(1)["tasks"]][:3] == ["running", "failed", "running"], 15)
         self.go()
-        self.assertEqual((self.end()[0], len(self.game.run.items)), ("failed", 6))
+        self.assertEqual((self.end()[0], [t["state"] for t in self.game.run.items]), ("failed", ["succeeded", "failed", *["succeeded"] * 4]))
+
+    def test_a_run_whose_end_cannot_be_saved_is_over_and_told(self):
+        self.fake(hold=1)
+        self.game.start()
+        self.at(1)
+        with patch.object(self.game.settings, "set_setting", side_effect=sqlite3.OperationalError("database or disk is full")), \
+                self.assertLogs("play.dailies", "ERROR"):
+            self.go()
+            self.assertEqual(self.end()[0], "succeeded")
+        self.game.start()
 
     def test_nothing_else_it_prints_is_kept_logged_or_shown(self):
         with self.assertNoLogs():
