@@ -395,6 +395,11 @@ class Director:
             self.port.trace_level(self.level, "held", "body_taken")
             self.level = "held"
 
+    def note_focus(self, s, now):
+        """At every step, also while the user has her dance and poll is not called."""
+        if self._focus is None or self._focus["window_id"] != s["window_id"]:
+            self._focus = {"window_id": s["window_id"], "since": now, "moved": None}
+
     def poll(self, s, now, facts=None):
         self.loop_end = None
         self._follow_guide(now)
@@ -1224,10 +1229,7 @@ class Director:
                 tuple(name for name in ACTS if self.routine.wants(name)))
 
     def _focus_walk(self, s, now):
-        window_id = s["window_id"]
-        if self._focus is None or self._focus["window_id"] != window_id:
-            self._focus = {"window_id": window_id, "since": now, "moved": None}
-        run = self._focus
+        window_id, run = s["window_id"], self._focus
         if window_id is None or now - run["since"] < FOCUS_SETTLE:
             return
         if run["moved"] is None:

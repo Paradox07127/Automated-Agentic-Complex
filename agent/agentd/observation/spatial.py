@@ -273,6 +273,7 @@ class Spatial:
                         self._end(record, "expired")
                 elif record.get("exiting") and now - record["exiting_at"] >= EXIT_WAIT:
                     self._end(record, "expired")
+            self.director.note_focus(s, now)
             if self.dancing():
                 return
             self._flush_deferred(s, now)
