@@ -31,9 +31,9 @@ related: wheel, window-play, hide
 
 在她身上点右键，「镜头与位置」里的「自由活动」是同一个开关。她自己走动时，不会走到你正在用的窗口前面；那个窗口占满屏幕时，她就不走来走去。
 
-## 走动的声音
+## 动作的声音
 
-她走路和转身时会发出鞋子、衣物和挂件的声音。打开[设置 › 角色 › 走动声音](app:settings/behavior/beh.steps)，可以关掉它。[音量](app:settings/behavior/beh.stepsVolume)和[地面](app:settings/behavior/beh.stepsGround)在它下面，地面可以从木地板换成混凝土。声音从哪个设备出，在同一页的[声音输出设备](app:settings/behavior/soundOutput)里选。
+她走路、转身、换姿势和做动作时，会发出鞋子、衣物和挂件的声音。打开[设置 › 角色 › 动作声音](app:settings/behavior/beh.steps)，可以关掉它。[音量](app:settings/behavior/beh.stepsVolume)和[地面](app:settings/behavior/beh.stepsGround)在它下面，地面可以从木地板换成混凝土。声音从哪个设备出，在同一页的[声音输出设备](app:settings/behavior/soundOutput)里选。
 
 ## 变大、变小
 

@@ -34,7 +34,7 @@ test('the cloth settings go to her as she runs', () => {
   assert.deepEqual(s.renders[0]!.cloth, { enhanced: false, lightness: 0.4, swing: 0.5 });
 });
 
-test('the walking sounds go as their volume and ground, and as gain 0 when off', () => {
+test('the motion sounds go as their volume and ground, and as gain 0 when off', () => {
   const s = setup();
   s.save({ step_sounds_volume: 0.5, step_sounds_ground: 'concrete' });
   s.save({ step_sounds: false, step_sounds_volume: 0.5 });
