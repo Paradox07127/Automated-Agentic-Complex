@@ -80,6 +80,14 @@ test('her changes in chat and the page\'s are all kept; agentd restarts for them
     assert.deepEqual(restarts, [['voiceProvider']]);
   }
 
+  // agentd began without config.json and reads it now: a restart also when no switch that needs one is on, as nothing else runs yet.
+  for (const rows of [['plugins.light_ai'], []]) {
+    restarts.length = 0;
+    feed('settings_restart', { request_id: 'late', rows });
+    assert.ok(await until(2, () => restarts.length > 0), `restarted for ${rows.join() || 'no row'}`);
+    assert.deepEqual([posted.pop(), restarts], [{ request_id: 'late', ok: true }, [rows]]);
+  }
+
   writeFileSync(path, 'not json');
   feed('settings_save', { request_id: 'c', run_id: 'r2', values: { mute: false } });
   assert.ok(await until(2, () => posted.length === 6));

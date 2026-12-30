@@ -10,7 +10,7 @@ from api.handler import C6_CONTRACT
 from brain import characters
 from character_agent.harness.pi_transport import PROTOCOL_VERSION as C8_PROTOCOL
 from daemon.lifecycle import reset_local_data
-from daemon.switches import SAVED_LIVE
+from daemon.switches import SAVE_WAIT_S, SAVED_LIVE
 from infra import paths, plugins
 from infra.settings_generated import SERVICES as SERVICE_DEFAULTS
 from infra.urls import api_url_problem
@@ -20,7 +20,7 @@ from voice.voice_provider import SERVICES
 DESCRIBE = {"component": "agentd", "c1_contract": "v2.6", "c6_contract": C6_CONTRACT, "c8_protocol": C8_PROTOCOL,
             "c9_contract": "v1"}
 
-SETTINGS_WAIT = 3.0  # seconds a start waits for a config.json another program holds: without it, what the user switched off would run
+SETTINGS_WAIT = 3.0  # seconds a start waits for a config.json another program holds; past them it runs with every plug-in off
 
 LOG = logging.getLogger(__name__)
 
@@ -55,6 +55,20 @@ def carry_over_silence(server, db):
             return
     with db.lock, db:
         db.execute("DELETE FROM proactive_settings WHERE key = 'companion_mode'")
+
+
+def ask_for_restart(server, config):
+    """After a start that could not read config.json: once it reads, the shell starts agentd again with what the user saved."""
+    while True:
+        try:
+            saved = saved_table(config, "plugins")
+            rows = [f"plugins.{key}" for key, default in plugins.DEFAULTS.items() if key not in plugins.LIVE and saved.get(key, default) is True]
+            if server.shell.ask("settings_restart", {"rows": rows}, SAVE_WAIT_S) is not None:
+                return
+        except (OSError, ValueError):
+            pass  # still held or damaged
+        if server._stopped.wait(5):
+            return
 
 
 def parse_args(argv=None):
@@ -120,7 +134,7 @@ def parse_args(argv=None):
     # Over http:// the index that pins every download's sha256 travels in the clear.
     if args.component_index is not None and (problem := api_url_problem(args.component_index)):
         parser.error(f"--component-index: {problem}: expected an https:// URL, or http:// to a local address, without user information")
-    args.settings_unread, config = args.settings_defaulted, args.privacy_config
+    args.settings_missed, config = False, args.privacy_config
     saved, until = None, time.monotonic() + SETTINGS_WAIT
     while saved is None:
         try:
@@ -129,10 +143,12 @@ def parse_args(argv=None):
             if isinstance(error, PermissionError) and time.monotonic() < until:
                 time.sleep(0.1)
                 continue
-            # no switch is known: this run shares nothing and startup_privacy deletes nothing
-            args.settings_unread, config = True, None
+            # no switch is known: this run shares nothing, runs no plug-in and startup_privacy deletes nothing
+            args.settings_missed, config = True, None
             saved = {**saved_settings(None, SAVED_LIVE), "web_access": "off"}
-    switches = {**saved_table(config, "plugins"), **dict.fromkeys(args.plugin_on, True), **dict.fromkeys(args.plugin_off, False)}
+    args.settings_unread = args.settings_missed or args.settings_defaulted
+    known = dict.fromkeys(plugins.DEFAULTS, False) if args.settings_missed else saved_table(config, "plugins")
+    switches = {**known, **dict.fromkeys(args.plugin_on, True), **dict.fromkeys(args.plugin_off, False)}
     args.plugin_on, args.plugin_off = ({key for key, on in switches.items() if on is way} for way in (True, False))
     services = saved_table(config, "services")
     for default in SERVICE_DEFAULTS:

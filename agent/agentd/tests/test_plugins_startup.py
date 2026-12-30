@@ -389,13 +389,18 @@ class PluginStartupTest(unittest.TestCase):
     def test_a_start_takes_the_pasted_entry_out_only_where_the_user_turned_external_access_off(self):
         for name, plugins, flags, stays in (("turned off", {"external_access": False}, (), False),
                                             ("defaults for a damaged config.json", {}, ("--settings-defaulted",), True),
-                                            ("AI chat off", {"external_access": True, "light_ai": False}, (), True)):
+                                            ("AI chat off", {"external_access": True, "light_ai": False}, (), True),
+                                            ("a config.json that does not read", {}, ("--privacy-config", "damaged.json"), True)):
             with self.subTest(name), tempfile.TemporaryDirectory() as directory:
                 pasted = Path(directory) / ".cursor/mcp.json"
                 pasted.parent.mkdir()
                 pasted.write_text(json.dumps({"mcpServers": {"agentic-complex": {
                     "command": str(Path(directory) / "bin/agentic-complex"), "args": ["mcp"]}}}), encoding="utf-8")
-                self.snapshot(*flags, directory=directory, settings={"plugins": plugins})
+                (Path(directory) / "damaged.json").write_text("[", encoding="utf-8")
+                state = self.snapshot(*(str(Path(directory) / flag) if flag == "damaged.json" else flag for flag in flags),
+                                      directory=directory, settings={"plugins": plugins})
+                if "damaged.json" in flags:
+                    self.assertFalse(any(state["caps"]["plugins"].values()), state["caps"]["plugins"])
                 self.assertEqual("agentic-complex" in pasted.read_text(encoding="utf-8"), stays)
 
     def test_what_is_saved_while_agentd_starts_holds_once_it_is_ready(self):

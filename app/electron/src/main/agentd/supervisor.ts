@@ -381,7 +381,7 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
     try {
       // agentd reads config.json itself: the shell goes by the same file, after a crash too.
       this.config = this.options.reload?.() ?? this.config;
-    } catch { /* unreadable: agentd takes the defaults */ }
+    } catch { /* unreadable: agentd runs no plug-in and asks for a restart once it reads (commands/settings.ts) */ }
     const gen = this.generation, port = this.config.agentdPort;
     let free = await this.portAvailable(port);
     if (gen !== this.generation) return;

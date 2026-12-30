@@ -18,7 +18,7 @@ from personal.timed import Timed, merge
 from daemon import (client_entries, start_agent, start_behavior, start_character, start_motion, start_observation, start_sessions,
                     start_storage, start_voice)
 from daemon.agentd_server import AgentdServer
-from daemon.arguments import carried_silence, carry_over_silence, parse_args
+from daemon.arguments import ask_for_restart, carried_silence, carry_over_silence, parse_args
 from daemon.error_record import FILE as ERROR_FILE, ErrorLog, appender, exception_detail, record_unhandled
 from daemon.lifecycle import hold_state_dir
 from daemon.optional import start_optional
@@ -252,8 +252,8 @@ def run(args, secret_store, stages, errors):
     # once every route answers: tools wait for these files before their first request
     publish(runtime, "ui_token", ui_token)
     publish(paths.events_runtime(state_dir), "events_token", events_token)
-    # defaults for a damaged config.json, or AI chat off, are no wish to disconnect
-    let_agents_in(plugins.on("external_access"), "external_access" in args.plugin_off)
+    # defaults for a damaged config.json, one that did not read, or AI chat off, are no wish to disconnect
+    let_agents_in(plugins.on("external_access"), "external_access" in args.plugin_off and not args.settings_missed)
     try:
         server.apply_saved_settings(server.ui_language)  # what was saved while it started
     except (OSError, ValueError):
@@ -270,6 +270,9 @@ def run(args, secret_store, stages, errors):
           flush=True)
     derived = [path_of(store.db) for store in (server.tally, server.seen_stores["timeline"], server.trace)]
     threading.Thread(target=check_derived, args=(derived,), name="derived-check", daemon=True).start()
+    if args.settings_missed:
+        LOG.warning("config.json did not read at the start: every plug-in is off and the settings are the defaults until the shell restarts agentd")
+        threading.Thread(target=ask_for_restart, args=(server, args.privacy_config), name="settings-restart", daemon=True).start()
     if silenced and args.privacy_config is not None:
         threading.Thread(target=carry_over_silence, args=(server, store_db), name="carry-silence", daemon=True).start()
     if args.character_catalog is not None:

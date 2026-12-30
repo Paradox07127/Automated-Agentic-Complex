@@ -173,7 +173,7 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会全部�
 
 ## 用户插件
 
-内置插件在 `protocol/plugins/plugins.json`；每个条目还有 `icon`、`section`（`chat`、`tasks`、`create`、`external`、`screen`）和 `restart`：`none` 的开关由运行中的 agentd 收到 `POST /settings/changed` 时从 config.json 读取并接过去（`infra/plugins.py` 的 `follow`，要做的事登记在 `server.on_switch`），`backend` 的要重启 agentd。用户可以加自己的声明式插件：它们不跑代码，只声明设置项和动作。
+内置插件在 `protocol/plugins/plugins.json`；每个条目还有 `icon`、`section`（`chat`、`tasks`、`create`、`external`、`screen`）和 `restart`：`none` 的开关由运行中的 agentd 收到 `POST /settings/changed` 时从 config.json 读取并接过去（`infra/plugins.py` 的 `follow`，要做的事登记在 `server.on_switch`），`backend` 的要重启 agentd。启动时 config.json 被别的程序占用超过 3 秒，或文件损坏，agentd 就关着所有插件运行；等文件读得到了，再经 `/feed` 的 `settings_restart` 请外壳重启它。用户可以加自己的声明式插件：它们不跑代码，只声明设置项和动作。
 
 - 插件包是一个文件夹，或把这个文件夹打包的 `.acplugin`（或 `.zip`）文件，里面有 `plugin.json` 和可选的图标；解开后最多 64 个文件、16 MiB。`plugin.json` 有 `id`（`作者.名字`，符合 `^[a-z0-9-]{1,32}\.[a-z0-9-]{1,48}$`；中间的点让它不会和任何内置 id 相同）、`name`、可选的 `description`、`author`、`version`（只显示，从不比较）、`icon`（包内的 `.png` 或 `.svg`，最大 256 KiB）、`requires`（内置 id，`a|b` 表示任一）、`settings` 和 `actions`。文本字段是字符串，或语言代码到字符串的对象。不认识的字段忽略；没有兼容字段，也不查哈希或签名。
 - `settings[]`：`key`（`^[a-z0-9_]{1,32}$`，不重复）、`kind`、`title`、可选 `description`、`default`。`switch` 取布尔；`select` 有 `options` `[{value, label}]`，默认值是其中之一；`slider` 有 `min`、`max`、`step`，默认值在范围内；`text` 取最多 200 字的字符串。

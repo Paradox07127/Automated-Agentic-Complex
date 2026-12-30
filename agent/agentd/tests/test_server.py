@@ -30,7 +30,7 @@ from brain.egress import EgressPolicy  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon import announce  # noqa: E402
-from daemon.arguments import parse_args  # noqa: E402
+from daemon.arguments import ask_for_restart, parse_args  # noqa: E402
 from infra import schema  # noqa: E402
 from infra.tokens import read_token, write_secret  # noqa: E402
 from infra.paths import COMPANION_BUNDLE  # noqa: E402
@@ -356,6 +356,26 @@ class ArgsTest(unittest.TestCase):
             with unittest.mock.patch.object(Path, "open", held):
                 args = parse_args(["--privacy-config", str(path)])
             self.assertEqual((args.plugin_off, args.settings_unread), ({"voice", "light_ai"}, False))
+            # Past the wait no switch is known: none is taken for on.
+            with unittest.mock.patch.object(Path, "open", side_effect=PermissionError), unittest.mock.patch("daemon.arguments.SETTINGS_WAIT", 0):
+                args = parse_args(["--privacy-config", str(path), "--plugin-on", "dance"])
+            self.assertEqual((args.plugin_on, args.settings_unread), ({"dance"}, True))
+            self.assertIn("light_ai", args.plugin_off)
+
+    def test_a_start_that_could_not_read_the_settings_asks_the_shell_for_another_once_it_can(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path, asked = Path(directory) / "config.json", []
+            path.write_text("[]", encoding="utf-8")
+
+            def wait(_):
+                if asked:
+                    self.fail("asked again after the shell's answer")
+                path.write_text(json.dumps({"plugins": {"voice": False, "dance": True}}), encoding="utf-8")
+
+            server = SimpleNamespace(_stopped=SimpleNamespace(wait=wait), shell=SimpleNamespace(
+                ask=lambda event, body, _: asked.append((event, body)) or {"ok": True}))
+            ask_for_restart(server, path)
+            self.assertEqual(asked, [("settings_restart", {"rows": ["plugins.light_ai"]})])
 
 
 class FeedServerCase(unittest.TestCase):

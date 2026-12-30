@@ -12,7 +12,9 @@ const cutsHer = (key: string) => key === 'voice_provider' || key.startsWith('plu
 
 /** agentd's `/feed` `settings_save`: config.json values by key that she changed in her turn `run_id`, saved as a settings page
  *  saves them; `POST /shell/receipts` answers. A plug-in switched off, another voice engine and a restart can cut her off: agentd
- *  takes them only when that turn has ended (`run_id` null: the user's undo, no turn) and she is silent. */
+ *  takes them only when that turn has ended (`run_id` null: the user's undo, no turn) and she is silent. `settings_restart`: agentd
+ *  began without config.json, which another program held, and can read it now; `rows` are the switches the restart is shown for. It
+ *  comes without any too: every other plug-in and setting waits for it. */
 export function settingsCommands(ctx: OpsContext, o: { speaking(): boolean; post(path: string, body: unknown): Promise<unknown>; log(line: string): void }):
 (e: StreamEvent) => void {
   // A restart that cannot wait goes through; the others follow() asks for.
@@ -47,6 +49,11 @@ export function settingsCommands(ctx: OpsContext, o: { speaking(): boolean; post
   };
   return (e) => {
     if (e.event === 'settings_save') run(JSON.parse(e.data)).catch((error: unknown) => o.log(`FEED settings_save not answered: ${errorText(error)}`));
+    if (e.event === 'settings_restart') {
+      const { request_id, rows } = JSON.parse(e.data) as { request_id: string; rows: string[] };
+      o.log('FEED settings_restart');
+      o.post('/shell/receipts', { request_id, ok: true }).then(() => ctx.supervisor.restartSoon(rows), (error: unknown) => o.log(`FEED settings_restart not answered: ${errorText(error)}`));
+    }
     if (e.event !== 'agent_run' || owed.size === 0) return;
     const { run_id: id, phase } = parseJson(e.data) as { run_id: string; phase: string }, after = owed.get(id);
     if (after === undefined || !RUN_ENDS.includes(phase)) return;
