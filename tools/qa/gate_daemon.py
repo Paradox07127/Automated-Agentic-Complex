@@ -34,6 +34,7 @@ from pathlib import Path
 import re
 import shutil
 import signal
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -373,6 +374,15 @@ class Daemon:
             link.rmdir()
         if not link.exists():
             link_directory(store, link)
+        # Without its own index codegraph answers from the main checkout's code. APFS clones share their blocks.
+        index, own = self.root / '.codegraph', checkout / '.codegraph'
+        if sys.platform == 'darwin' and (index / 'codegraph.db').is_file() and not own.exists():
+            own.mkdir()
+            with contextlib.closing(sqlite3.connect(index / 'codegraph.db', timeout=60)) as db:
+                # No writer may start, and the log is copied last: it holds every page a checkpoint moves meanwhile.
+                db.execute('BEGIN IMMEDIATE')
+                for name in ('.gitignore', 'codegraph.db', 'codegraph.db-wal'):
+                    subprocess.run(['cp', '-c', str(index / name), str(own / name)], check=True)
 
     def run_gate(self, logs_name, profile, *extra, stop=None):
         """Runs gate.py in gr; returns (passed, red suite ids, receipt path). A true stop() raises Stopped."""
