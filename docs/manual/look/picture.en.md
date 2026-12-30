@@ -51,7 +51,7 @@ After you change the level, the Operator reloads. It is normal for her to disapp
 | --- | --- | --- |
 | Operator Size | How big she is on the desktop, 50% to 200% | 100% |
 | Ground Height | How high above the bottom of the screen she stands, kept for each Operator. Only with full body | 0 px |
-| [Graphics Quality](app:settings/render/rnd.quality) | Sets all rows of the next section at once, except **Texture Filtering** | High |
+| [Graphics Quality](app:settings/render/rnd.quality) | Sets all rows of the next section at once, except **Texture Filtering**, and **Rim Light Shadows** | High |
 | [FPS Limit](app:settings/render/rnd.fps) | The most frames drawn per second: 120, 60, 45 or 30. Never higher than your screen's refresh rate | 60 fps |
 | [Lower Frame Rate on Battery](app:settings/render/rnd.batt) | At most 30 fps on battery, and supersampling pauses too | On |
 
@@ -79,7 +79,7 @@ If her clothing patterns look blurry, set **Texture Resolution** to **Automatic*
 
 ## Visual effects
 
-By default she is drawn as she looks in the game. If you do not like one of the effects, turn it off here, or make it weaker or stronger. The desktop, the preview on the Operator page and the outfit pictures change together, at once and without a reload. Changing the quality level does not change these rows.
+By default she is drawn as she looks in the game. If you do not like one of the effects, turn it off here, or make it weaker or stronger. The desktop, the preview on the Operator page and the outfit pictures change together, at once and without a reload. Of these rows, changing the quality level only changes **Rim Light Shadows**.
 
 For every strength, 100% is the game's look, and the slider can stop at any value.
 
@@ -90,6 +90,7 @@ For every strength, 100% is the game's look, and the slider can stop at any valu
 | [Outer Border](app:settings/render/rnd.outline) | **Soft** and **Strong** add a border around her, which makes her easier to see on a busy desktop. **None** by default | One of three |
 | [Highlights](app:settings/render/rnd.highlight) | Bright glints on hair, metal and leather. At 0%, metal becomes very dark | 0% to 200% |
 | [Rim Light](app:settings/render/rnd.rim) | The edge of her body lit by lights from behind. Not used while **Extra Lights** is off | 0% to 200% |
+| [Rim Light Shadows](app:settings/render/rnd.rimShadow) | The rim light does not reach the places her body blocks. Only some characters have such lights. Not used while **Extra Lights** is off or **Rim Light** is at 0%. The quality levels **Low** and **Light** turn it off, which saves the graphics card some work | On or off |
 | [Extra Lights](app:settings/render/rnd.lights) | Adds light to her face and clothes. Off only takes away these lights and the rim light; the main light and the overall colour stay | On or off |
 | [Shade Color](app:settings/render/rnd.shadeColor) | The colour of the darker areas. At 0% they only get darker, without a colour | 0% to 200% |
 | [Shade Brightness](app:settings/render/rnd.shade) | How bright the darker areas are. The reflections on clothes and metal change with it | 50% to 200% |

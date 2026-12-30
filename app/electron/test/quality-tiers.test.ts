@@ -25,6 +25,14 @@ test('the picture effects and the quality tiers leave each other alone', () => {
   assert.deepEqual(Object.keys(style).filter((key) => key in picked), []);
 });
 
+test('the light tiers leave out the shadows in the rim light, and one saved before they came keeps its name', () => {
+  for (const tier of ['ultra', 'high', 'medium', 'low', 'light'] as const) {
+    const { render_rim_shadows: _, ...rows } = QUALITY_TIERS[tier];
+    const read = current({ ...rows, render_quality: tier }, null, 'mac').values;
+    assert.deepEqual([read.render_quality, read.render_rim_shadows], [tier, tier !== 'low' && tier !== 'light']);
+  }
+});
+
 test('a tier saved with its former smoothing and sharpening has its rows of today, which stay when one of them changes', () => {
   for (const tier of ['medium', 'low', 'light'] as const) {
     const { render_sharpen: _, ...rows } = QUALITY_TIERS[tier];

@@ -361,6 +361,7 @@ SETTINGS = [{'key': 'mute', 'kind': 'toggle', 'default': False, 'restart': 'none
   'default': 1,
   'restart': 'none',
   'live': 'renderer'},
+ {'key': 'render_rim_shadows', 'kind': 'toggle', 'default': True, 'restart': 'none', 'live': 'renderer'},
  {'key': 'render_shade_color',
   'kind': 'slider',
   'min': 0,

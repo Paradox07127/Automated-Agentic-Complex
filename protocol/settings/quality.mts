@@ -3,15 +3,15 @@ import { SETTINGS } from './settings.generated.mts';
 // Each preset is an atomic edit. Only these rows reset when picking one.
 export const QUALITY_TIERS = {
   ultra: { render_aa: 'ssaa', render_shadow: '2048', render_ground_shadow: 'cast', render_sharpen: 0,
-    render_scale: 1, render_auto_scale: false, render_model_detail: '100', render_texture_limit: '0', render_bloom: true, render_particles: true },
+    render_scale: 1, render_auto_scale: false, render_model_detail: '100', render_texture_limit: '0', render_bloom: true, render_particles: true, render_rim_shadows: true },
   high: { render_aa: 'taa', render_shadow: '1024', render_ground_shadow: 'cast', render_sharpen: 0,
-    render_scale: 1, render_auto_scale: false, render_model_detail: '100', render_texture_limit: 'auto', render_bloom: true, render_particles: true },
+    render_scale: 1, render_auto_scale: false, render_model_detail: '100', render_texture_limit: 'auto', render_bloom: true, render_particles: true, render_rim_shadows: true },
   medium: { render_aa: 'taa', render_shadow: '512', render_ground_shadow: 'contact', render_sharpen: 0.35,
-    render_scale: 0.85, render_auto_scale: true, render_model_detail: '100', render_texture_limit: '1024', render_bloom: true, render_particles: true },
+    render_scale: 0.85, render_auto_scale: true, render_model_detail: '100', render_texture_limit: '1024', render_bloom: true, render_particles: true, render_rim_shadows: true },
   low: { render_aa: 'taa', render_shadow: '512', render_ground_shadow: 'off', render_sharpen: 0.35,
-    render_scale: 0.85, render_auto_scale: true, render_model_detail: '75', render_texture_limit: '1024', render_bloom: false, render_particles: false },
+    render_scale: 0.85, render_auto_scale: true, render_model_detail: '75', render_texture_limit: '1024', render_bloom: false, render_particles: false, render_rim_shadows: false },
   light: { render_aa: 'off', render_shadow: '512', render_ground_shadow: 'off', render_sharpen: 0.2,
-    render_scale: 0.5, render_auto_scale: true, render_model_detail: '50', render_texture_limit: '512', render_bloom: false, render_particles: false },
+    render_scale: 0.5, render_auto_scale: true, render_model_detail: '50', render_texture_limit: '512', render_bloom: false, render_particles: false, render_rim_shadows: false },
 } satisfies Record<string, Record<string, boolean | string | number>>;
 type QualityKey = keyof typeof QUALITY_TIERS.high;
 /** The presets' config keys by row id. */

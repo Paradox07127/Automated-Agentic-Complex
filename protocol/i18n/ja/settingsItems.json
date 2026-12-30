@@ -46,6 +46,7 @@
     "render_line_width": "輪郭線の太さ",
     "render_highlight": "ハイライトの強さ",
     "render_rim": "リムライトの強さ",
+    "render_rim_shadows": "リムライトの影",
     "render_shade_color": "陰の色合い",
     "render_shade_brightness": "陰の明るさ",
     "render_grading": "カラー調整の強さ",

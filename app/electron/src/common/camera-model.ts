@@ -172,7 +172,7 @@ export function savedCamera(s: Record<string, unknown>, platform: ShellPlatform)
 export type PictureEffects = NonNullable<C2a['set_render']['effects']>;
 /** Her picture effects over the game's look, which 1 and true are. */
 export const pictureEffects = (v: Record<string, SettingValue>): PictureEffects => ({ outline: v.render_line, outline_width: v.render_line_width,
-  highlight: v.render_highlight, rim: v.render_rim, shade_color: v.render_shade_color, shade_brightness: v.render_shade_brightness, grading: v.render_grading,
+  highlight: v.render_highlight, rim: v.render_rim, rim_shadows: v.render_rim_shadows, shade_color: v.render_shade_color, shade_brightness: v.render_shade_brightness, grading: v.render_grading,
   bloom: v.render_bloom_strength, face_shadows: v.render_face_shadows, extra_lights: v.render_extra_lights, self_shadow: v.render_self_shadow }) as PictureEffects;
 
 export function previewLook(v: Record<string, SettingValue>): Record<string, unknown> {

@@ -134,7 +134,7 @@ ENUMS = {
     # SPIR-V reflection categories of a VkProgramBinding.
     'VkCategory': {'ubos': 0, 'ssbos': 1, 'separate_images': 2, 'separate_samplers': 3},
     'Semantic': {'Transform': 1, 'Global': 2, 'PerDraw': 4, 'Skin': 8, 'ShadowVB': 16, 'ShadowData': 32, 'LightData': 64, 'Bins': 128,
-                 'PerMaterial': 256, 'PerPass': 512},
+                 'PerMaterial': 256, 'PerPass': 512, 'LightShadows': 1024},
     'PostRole': {'none': 0, 'cameraGlobal': 1, 'apply': 2, 'grading': 3, 'apply_black': 4},
     'ProducerKind': {'convention': 0, 'camera_endpoint': 1, 'camera_settings': 2, 'key_light': 3, 'environment': 6, 'shadow': 7,
                      'shadow_sphere': 8, 'bins': 9, 'post_look': 10, 'time': 11, 'charinfo': 13, 'charinfo_light': 14,

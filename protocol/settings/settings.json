@@ -105,6 +105,7 @@
   {"key": "render_line_width", "id": "rnd.lineWidth", "page": "render/effects", "kind": "slider", "min": 0.5, "max": 2, "step": 0.01, "format": "percent", "default": 1, "restart": "none", "live": "renderer"},
   {"key": "render_highlight", "id": "rnd.highlight", "page": "render/effects", "kind": "slider", "min": 0, "max": 2, "step": 0.01, "format": "percent", "default": 1, "restart": "none", "live": "renderer"},
   {"key": "render_rim", "id": "rnd.rim", "page": "render/effects", "kind": "slider", "min": 0, "max": 2, "step": 0.01, "format": "percent", "default": 1, "restart": "none", "live": "renderer"},
+  {"key": "render_rim_shadows", "id": "rnd.rimShadow", "page": "render/effects", "kind": "toggle", "default": true, "restart": "none", "live": "renderer"},
   {"key": "render_shade_color", "id": "rnd.shadeColor", "page": "render/effects", "kind": "slider", "min": 0, "max": 2, "step": 0.01, "format": "percent", "default": 1, "restart": "none", "live": "renderer"},
   {"key": "render_shade_brightness", "id": "rnd.shade", "page": "render/effects", "kind": "slider", "min": 0.5, "max": 2, "step": 0.01, "format": "percent", "default": 1, "restart": "none", "live": "renderer"},
   {"key": "render_grading", "id": "rnd.grading", "page": "render/effects", "kind": "slider", "min": 0, "max": 2, "step": 0.01, "format": "percent", "default": 1, "restart": "none", "live": "renderer"},

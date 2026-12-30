@@ -137,6 +137,7 @@
       "outline": "Adds a border around the Operator, easier to see on a busy desktop",
       "highlight": "Bright glints on hair, metal and leather; none at 0%",
       "rim": "The edge lit by lights from behind; none at 0%",
+      "rimShadow": "The rim light does not reach the places the body blocks",
       "shadeColor": "The color of darker areas; at 0% they only get darker",
       "shade": "How bright darker areas are; reflections change with it",
       "grading": "How vivid colors and how deep shadows are; unchanged at 0%",

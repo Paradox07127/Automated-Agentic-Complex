@@ -51,7 +51,7 @@ related: camera, window-play, app-look, avatar-missing
 | --- | --- | --- |
 | 角色大小 | 她在桌面上多大，50% 到 200% | 100% |
 | 地面高度 | 她站得离屏幕底边多高，每个角色各记一个。只在全身时有 | 0 px |
-| [画质总档](app:settings/render/rnd.quality) | 一次改好下一节除「纹理过滤」外的所有行 | 高 |
+| [画质总档](app:settings/render/rnd.quality) | 一次改好下一节除「纹理过滤」外的所有行，以及「边缘光阴影」 | 高 |
 | [帧率上限](app:settings/render/rnd.fps) | 每秒最多画多少次：120、60、45、30。不会超过屏幕的刷新率 | 60 fps |
 | [使用电池供电时降低帧率](app:settings/render/rnd.batt) | 用电池时最多 30 fps，「超采样」也暂停 | 开 |
 
@@ -79,7 +79,7 @@ related: camera, window-play, app-look, avatar-missing
 
 ## 画面效果
 
-她默认画成游戏里的样子。不喜欢哪一种效果，就在这里关掉、减弱或加强：桌面、角色页的预览和换装的小图会一起变，马上生效，角色不用重新载入。换画质档位不会改这些行。
+她默认画成游戏里的样子。不喜欢哪一种效果，就在这里关掉、减弱或加强：桌面、角色页的预览和换装的小图会一起变，马上生效，角色不用重新载入。换画质档位只会改「边缘光阴影」，不会改其他行。
 
 强度都是 100% 为游戏的样子，拖动滑杆可以停在任意数值。
 
@@ -90,6 +90,7 @@ related: camera, window-play, app-look, avatar-missing
 | [外轮廓](app:settings/render/rnd.outline) | 「柔和」和「增强」会在她外面加一圈边，桌面背景杂乱时更容易看清。默认「无」 | 三选一 |
 | [高光强度](app:settings/render/rnd.highlight) | 头发、金属和皮革上的反光亮点。0% 时金属会变得很暗 | 0% 到 200% |
 | [边缘光强度](app:settings/render/rnd.rim) | 身体边缘被背后灯光照亮的一圈。关掉「附加灯光」时用不到 | 0% 到 200% |
+| [边缘光阴影](app:settings/render/rnd.rimShadow) | 身体挡住的地方，边缘光照不到。只对有这种灯光的角色有变化。关掉「附加灯光」或「边缘光强度」为 0% 时用不到。画质「低」和「轻量」会关掉它，能省一点显卡 | 开关 |
 | [附加灯光](app:settings/render/rnd.lights) | 给脸和衣服补光。关掉只是少几盏补光和边缘光，主光和整体色调不变 | 开关 |
 | [暗部色调](app:settings/render/rnd.shadeColor) | 暗处偏向的颜色。0% 时只变暗、不带颜色 | 0% 到 200% |
 | [暗部亮度](app:settings/render/rnd.shade) | 暗处有多亮。衣服和金属的反光也会跟着变 | 50% 到 200% |

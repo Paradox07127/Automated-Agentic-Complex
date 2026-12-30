@@ -729,6 +729,7 @@
       "lineWidth": "outline width thickness line",
       "highlight": "highlight specular glint shine gloss material",
       "rim": "rim light edge light backlight",
+      "rimShadow": "rim light shadow block backlight",
       "shadeColor": "shade shadow color tint tone",
       "shade": "shade shadow brightness ambient",
       "grading": "color grading filter saturation vivid contrast post-processing",

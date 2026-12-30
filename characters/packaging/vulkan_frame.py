@@ -272,7 +272,8 @@ class Package:
 
 SEMANTICS = {'_TransformVariables': 'Transform', 'ShaderVariablesGlobal': 'Global', 'UnityInstancing_SRP_UnityPerDraw': 'PerDraw',
              '_VertexSkinMatrices': 'Skin', 'ShadowVertexBuffer': 'ShadowVB', 'ShadowData': 'ShadowData', '_LightDataBuffer': 'LightData',
-             '_GlobalBinningBuffer': 'Bins', 'UnityPerMaterial': 'PerMaterial', '_PerPassConstants': 'PerPass'}
+             '_GlobalBinningBuffer': 'Bins', 'UnityPerMaterial': 'PerMaterial', '_PerPassConstants': 'PerPass',
+             '_PunctualShadowBuffer': 'LightShadows'}
 
 
 def post_role(names, byte_count, phase):

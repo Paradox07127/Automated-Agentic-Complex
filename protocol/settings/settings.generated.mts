@@ -1154,6 +1154,15 @@ const TABLE = [
     "live": "renderer"
   },
   {
+    "key": "render_rim_shadows",
+    "id": "rnd.rimShadow",
+    "page": "render/effects",
+    "kind": "toggle",
+    "default": true,
+    "restart": "none",
+    "live": "renderer"
+  },
+  {
     "key": "render_shade_color",
     "id": "rnd.shadeColor",
     "page": "render/effects",

@@ -40,6 +40,9 @@
       "minimum": 0,
       "maximum": 2
     },
+    "rim_shadows": {
+      "type": "boolean"
+    },
     "face_shadows": {
       "type": "boolean"
     },

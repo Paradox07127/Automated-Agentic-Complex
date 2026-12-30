@@ -159,7 +159,8 @@ def producer_records(pkg, config):
       charinfo_light_place  one per charinfo_light, the same index: node = the follower's rig node or NONE, count = follow type
                        (0 the node's position plus an offset, 1 the node's position and rotation) or NONE without follower; values:
                        point3 (the light's position without follower, else the offset or local position) forward3 (unused for
-                       follow 1) local_rotation_euler3 (degrees, follow 1)"""
+                       follow 1) local_rotation_euler3 (degrees, follow 1) shadow_near shadow_far shadow_normal_bias shadow_strength
+                       (of a spot light's own shadow map; all 0 for a light without one)"""
     K = E['ProducerKind']; out = []
     def record(kind, values=(), name=None, index=0, node=NONE, count=0):
         v = list(values); need(len(v) <= 16, 'producer record overflow')
@@ -182,7 +183,7 @@ def producer_records(pkg, config):
                                         (LIGHT_CHARACTER_ONLY, l['character_only'])) if on)
         record('charinfo_light', l['radiance']+[l['range'], l['outer'], l['inverse_cone'], float(l['npr_type'])]+l['npr']+[l['falloff'], l['soft'], l['specular']],
                l['name'], i, count=flags)
-        record('charinfo_light_place', l['point']+l['forward']+l['euler'], index=i, node=l['node'], count=l['follow'])
+        record('charinfo_light_place', l['point']+l['forward']+l['euler']+l['shadow_map'], index=i, node=l['node'], count=l['follow'])
     return out
 
 
@@ -260,12 +261,13 @@ def charinfo_lights(document, page, nodes):
         outer, inverse_cone = 0.0, 0.0
         if spot:
             outer, inner = spot_cos(l['spot_outer_deg']), spot_cos(l['spot_inner_deg']); inverse_cone = math.inf if inner == outer else f(1/f(inner-outer))
-        shadows = l['shadows']
+        shadows = l['shadows']; shadow_map = shadows.get('map')
         out.append(dict(name=l['name'], spot=spot, shadow_only=bool(shadows['shadow_only']), override_shadow_light=bool(shadows['override_shadow_light']),
                         character_only=l['light_character_only'] != 0, radiance=radiance, range=f(l['range_m']), outer=outer, inverse_cone=inverse_cone,
                         npr_type=int(l['npr_type']), npr=vec(l['npr_data_runtime_GetLightNPRData']), falloff=f(l['falloff_exponent']),
                         soft=f(l['soft_source_radius']), specular=f(l['specular_intensity']), node=node, follow=follow, point=point,
-                        forward=vec(l['authoring_forward']), euler=euler))
+                        forward=vec(l['authoring_forward']), euler=euler,
+                        shadow_map=vec(shadow_map[k] for k in ('near_m', 'far_m', 'normal_bias', 'strength')) if shadow_map else [0.0]*4))
     return out
 
 
