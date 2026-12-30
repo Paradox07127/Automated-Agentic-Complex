@@ -381,7 +381,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - `observation.privacy.ConsentPolicy` 是采集缓存和出站共用的实时权限版本。`--privacy-config` 指定的配置可以收窄启动能力；文件缺失、损坏或替换中一律拒绝分享。关闭某项分享或收窄范围时，清掉旧缓存、待处理观察和相关生成，拒收迟到的结果；重新开启不恢复旧缓存。外壳保存设置后发 `POST /settings/changed`，agentd 重读这个文件并比较权限。
 - 角色对话在真正打开模型流前再查一次代际；取消时先断开底层连接。已经发给模型的请求撤不回，但之后的分句、迟到的输出和取消后的历史追加都会被拦下。
 - `sessions.own.SessionRun` 覆盖 CLI 握手前的启动阶段。停止和退出都会锁存取消；迟到建好的进程会被关掉。
-- `infra.store.DataLifecycle` 给 `agentd.sqlite` 的每张表声明重置策略；新表没归类时重置回 500 `reset_schema_unclassified`。agentd 能重建的三个库（`activity`、`attention`、`timeline`）重置时直接删文件，`agentd.sqlite` 的每日备份和留下的损坏文件也删。保留 `memory_settings`、`capture_budget` 和 `model_usage`，清空数据不会重置用户的暂停开关或绕过预算。
+- `infra.store.DataLifecycle` 给 `agentd.sqlite` 的每张表声明重置策略；新表没归类时重置回 500 `reset_schema_unclassified`。agentd 能重建的三个库（`activity`、`attention`、`timeline`）重置时直接删文件，`agentd.sqlite` 的每日备份和留下的损坏文件、保存中断留下的临时文件也删。有文件删不掉，或别的程序还在读 `agentd.sqlite`、`runs.sqlite`、`character-workspace.sqlite`，删掉的内容因此还留在 `-wal` 里时，返回 `reset_incomplete`。保留 `memory_settings`、`capture_budget` 和 `model_usage`，清空数据不会重置用户的暂停开关或绕过预算。
 
 ## 角色内核
 

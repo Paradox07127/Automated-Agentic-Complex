@@ -8,7 +8,7 @@ import time
 
 from infra import paths
 from infra.platform import lock_file
-from infra.set_aside import forget_set_aside
+from infra.set_aside import delete_all, forget_set_aside
 from infra.store import SUFFIXES, USER_VERSION, DataLifecycle, compact, drop_copies, sound
 from motion.performer import TRIED_DIR
 from observation.blacklist import Blacklist
@@ -96,11 +96,13 @@ def _reset(state_dir):
             db.execute("DELETE FROM memory_settings WHERE key = 'agent_memory_history_cursor'")
             db.execute("UPDATE memory_settings SET value = json_remove(value, '$.last', '$.running')"
                        " WHERE key LIKE 'dailies!_%' ESCAPE '!' AND json_valid(value) AND json_type(value) = 'object'")
-    kept = copies_left + [path for path in lifecycle.paths if not compact(path)]
+    stores = (*lifecycle.paths, *(path for path in (runs, workspace) if path.is_file()))
+    kept = copies_left + [path for path in stores if not compact(path)]
     for name in ("inbox.json", *paths.OLD_LOGS):
         (state_dir / name).unlink(missing_ok=True)
     for path in (paths.focus(state_dir), paths.before_update(state_dir)):
         path.unlink(missing_ok=True)
+    kept += delete_all(state_dir.glob(".*.tmp"))  # fsutil.atomic_write_text's, cut off before it took its file's place
     for path in (state_dir / "inbox.json", paths.focus(state_dir),
                  *(Path(f"{store}{suffix}") for store in (runs, workspace) for suffix in SUFFIXES)):
         kept += forget_set_aside(path)

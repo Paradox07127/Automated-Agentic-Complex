@@ -29,6 +29,7 @@ from daemon.inbox import Inbox  # noqa: E402
 from daemon.split_store import move_out  # noqa: E402
 from sessions.own import OwnSession, SessionManager  # noqa: E402
 from character_agent.services.settings import RuntimeSettings  # noqa: E402
+from character_agent.services.store import RunStore  # noqa: E402
 from character_agent.services.workspace import WorkspaceService  # noqa: E402
 from infra import paths  # noqa: E402
 from infra.secrets import ModelError  # noqa: E402
@@ -282,6 +283,17 @@ class ResetLocalDataTest(unittest.TestCase):
         code, line = reset_local_data(self.state)
         self.assertEqual((code, line["error"]), (1, "reset_incomplete"))
 
+    def test_what_a_save_cut_off_by_a_kill_left_beside_its_file_goes_too(self):
+        kill = (f"import os, sys\nsys.path.insert(0, {str(SERVER.parent)!r})\nfrom pathlib import Path\nfrom daemon.inbox import Inbox\n"
+                f"inbox = Inbox(lambda *_: None)\ninbox.keep(Path({str(self.state / 'inbox.json')!r}), 'launch-1')\n"
+                "sys.addaudithook(lambda event, args: os._exit(9) if event == 'os.rename' else None)\n"
+                "inbox.add_unread({'kind': 'line', 'id': 'l1', 'text': 'private-reply'})")
+        self.assertEqual(subprocess.run([sys.executable, "-I", "-c", kill], timeout=60).returncode, 9)
+        self.assertTrue(any(b"private-reply" in path.read_bytes() for path in self.state.iterdir()))
+        code, line = reset_local_data(self.state)
+        self.assertEqual(code, 0, line)
+        self.assertEqual([path.name for path in self.state.iterdir() if b"private-reply" in path.read_bytes()], [])
+
     def test_a_table_it_does_not_know_stops_it_before_anything_is_deleted(self):
         db = open_store(self.state / "agentd.sqlite")
         Timed(db).add("喝水", at=time.time() + 600)
@@ -308,3 +320,25 @@ class ResetLocalDataTest(unittest.TestCase):
         self.assertEqual(code, 0, line)
         for path in (self.state / "agentd.sqlite", self.state / "agentd.sqlite-wal"):
             self.assertNotIn(marker.encode(), path.read_bytes() if path.exists() else b"")
+
+    def test_a_reader_that_keeps_a_deleted_folder_or_run_in_the_wal_makes_it_incomplete(self):
+        given = self.state / "private-folder"
+        given.mkdir()
+        with closing(WorkspaceService(paths.character_files(self.state))) as workspace:
+            workspace.create_scope([str(given)])
+        with closing(RunStore(paths.runs_db(self.state))) as runs:
+            runs.db.execute("INSERT INTO character_runs (run_id, conversation_id, character_id, generation, state, result, started_at)"
+                            " VALUES ('r1', 'c1', 'aster', 1, 'succeeded', '{\"text\": \"private-folder\"}', 1)")
+            runs.db.commit()
+        for path, table in ((paths.character_files(self.state) / paths.WORKSPACE_DB, "scopes"), (paths.runs_db(self.state), "character_runs")):
+            with self.subTest(path.name), closing(sqlite3.connect(path)) as reader:
+                reader.execute("BEGIN")
+                reader.execute(f"SELECT COUNT(*) FROM {table}").fetchone()
+                with patch("daemon.lifecycle.sqlite3.connect", partial(sqlite3.connect, timeout=0.2)), \
+                        patch("infra.store.PRIVATE_PRAGMAS", ("journal_mode=WAL", "busy_timeout=200", "secure_delete=ON")):
+                    _, line = lifecycle.reset_local_data(self.state)
+                self.assertEqual(line.get("error"), "reset_incomplete", line)
+        code, line = reset_local_data(self.state)
+        self.assertEqual(code, 0, line)
+        for path in paths.character_agent(self.state).rglob("*.sqlite*"):
+            self.assertNotIn(b"private-folder", path.read_bytes(), path.name)
