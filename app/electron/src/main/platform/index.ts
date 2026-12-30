@@ -60,9 +60,11 @@ interface Traits {
   agentdStopsByStdin: boolean;
   /** C3's y of the helper's coordinates: AppKit's, from the bottom of the main screen, or C3's own. */
   helperY: HelperY;
-  /** Set before the app is ready. DXGI's high-performance order is efw's too, so the preview's shared textures open on the GPU
-   *  that drew them. */
-  chromiumSwitches: readonly string[];
+  /** Name and value of each, set before the app is ready. DXGI's high-performance order is efw's too, so the preview's shared textures
+   *  open on the GPU that drew them. On macOS a window whose tiles the GPU draws frees its paint memory only after a second or two
+   *  without a repaint, which a page with a countdown never has; layers, WebGL and the preview's canvas stay on the GPU without it.
+   *  A layer cut into tiles is blurred where it is tilted, as Home's cards are, so one of up to 1024 device pixels stays whole. */
+  chromiumSwitches: readonly (readonly [name: string, value?: string])[];
   /** 正在准备角色资源's window: a tool window (`WS_EX_TOOLWINDOW`) stays out of the taskbar and Alt+Tab. */
   preparingWindow: BrowserWindowConstructorOptions;
   /** The main window's and the guide's frame: the page draws up to the top edge, around the traffic lights; else the system's frame. */
@@ -73,12 +75,12 @@ const TRAITS: Readonly<Record<ShellPlatform, Readonly<Traits>>> = {
   mac: {
     osName: 'macOS', themedTrayIcon: false, menuBarKeys: true, loneRightControl: false, rendererNeedsVulkanFrame: false, rendererExcludesCapture: false,
     helperSharesDisplays: true, screenModeDecidesFullscreen: false, helperFindsVideo: true, grantPrompts: true, c3Transport: 'unix', agentdStopsByStdin: false,
-    helperY: appKitY, chromiumSwitches: [], preparingWindow: {}, pageWindow: { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 17 } },
+    helperY: appKitY, chromiumSwitches: [['disable-gpu-rasterization'], ['max-untiled-layer-width', '1024'], ['max-untiled-layer-height', '1024']], preparingWindow: {}, pageWindow: { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 17 } },
   },
   windows: {
     osName: 'Windows', themedTrayIcon: true, menuBarKeys: false, loneRightControl: true, rendererNeedsVulkanFrame: true, rendererExcludesCapture: true,
     helperSharesDisplays: false, screenModeDecidesFullscreen: true, helperFindsVideo: false, grantPrompts: false, c3Transport: 'pipe', agentdStopsByStdin: true,
-    helperY, chromiumSwitches: ['force_high_performance_gpu'], preparingWindow: { type: 'toolbar', skipTaskbar: true }, pageWindow: {},
+    helperY, chromiumSwitches: [['force_high_performance_gpu']], preparingWindow: { type: 'toolbar', skipTaskbar: true }, pageWindow: {},
   },
 };
 export const traits = (platform: ShellPlatform = shellPlatform()): Readonly<Traits> => TRAITS[platform];

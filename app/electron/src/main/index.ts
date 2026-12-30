@@ -240,7 +240,7 @@ const log = (line: string): void => appendLog(supportDir, 'web-main', line);
 const CAPTURE_DIR = join(picturesFolder(app), 'Agentic Complex');
 // Chromium's profile stays with the support dir, so a `--config` run touches nothing of the installed app.
 app.setPath('userData', join(supportDir, 'electron'));
-for (const name of traits().chromiumSwitches) app.commandLine.appendSwitch(name);
+for (const [name, value] of traits().chromiumSwitches) app.commandLine.appendSwitch(name, value);
 // A server can ask Chromium to report failed requests to it elsewhere, with the user's language and system: Cloudflare does.
 app.commandLine.appendSwitch('disable-features', 'NetworkErrorLogging,Reporting');
 let started = () => {};
