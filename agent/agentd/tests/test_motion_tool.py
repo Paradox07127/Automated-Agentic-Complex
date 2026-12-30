@@ -301,6 +301,43 @@ class MotionToolTests(unittest.TestCase):
                          ([one], []))
 
     @needs_numpy
+    def test_a_package_with_another_motion_of_the_same_id_keeps_the_users_beside_it_and_one_with_the_same_adds_none(self):
+        from character_library import Library, export_package
+        import motion_tool
+        library, motion = self.installed(); wave = self.bvh("wave")
+        mine = motion("import", "--source", wave)["action"]
+        def shared(library, name):
+            export_package(library.package("fixture"), self.root / name, library.motion_titles("fixture")); return self.root / name
+        own = shared(library, "own.acchar")
+        other = Library(self.root / "other"); other.install(self.root / "fixture.acchar")
+        wave.write_text(wave.read_text(encoding="utf-8").replace("0.0333333333", "0.1000000000"), encoding="utf-8")
+        self.assertEqual(self.main(other, "import", "--source", wave, "--title", "slow")[0], 0)
+        shown = lambda: {row["id"]: (row["title"], round(row["duration_s"] / mine["duration_s"])) for row in motion("list")["motions"]}
+        def cut():
+            table = library.package("fixture").overlay / "animation/actions.json"
+            table.parent.mkdir(parents=True, exist_ok=True); table.write_bytes(b"{")
+        for before in (lambda: None, cut):  # a damaged overlay tells nothing of the motion
+            before()
+            self.assertEqual((library.install(own, replace=True)[1], shown()), ([], {mine["id"]: ("wave", 1)}))
+        both, others = ([], {mine["id"]: ("slow", 3), mine["id"] + "-2": ("wave", 1)}), shared(other, "other.acchar")
+        library.package("fixture").path.write_bytes(b"cut off")
+        self.assertEqual((library.install(others, replace=True)[1], shown()), both)
+
+    @needs_numpy
+    def test_a_package_with_a_motion_of_the_same_id_and_body_but_another_face_keeps_both(self):
+        from character_library import Library, export_package
+        import motion_tool
+        from test_vmd_import import VmdImportTests
+        plain, files = VmdImportTests.package(self, face=True).path, {}
+        for face in ("happy", "oh"):
+            library = Library(self.root / face); library.install(plain)
+            self.assertEqual(self.main(library, "import", "--source", VmdImportTests.vrma(self, "moods.vrma", [face]), "--title", face)[0], 0)
+            files[face] = self.root / (face + ".acchar"); export_package(library.package("fixture"), files[face], library.motion_titles("fixture"))
+        for source, rows in (("oh", ["oh"]), ("happy", ["happy", "oh"])):
+            self.assertEqual(library.install(files[source], replace=True)[1], [])
+            self.assertEqual(sorted(row["name"] for row in motion_tool.animation_rows(library.package("fixture")) if row["id"] != "fixture_0"), rows)
+
+    @needs_numpy
     def test_a_motion_stopped_around_its_publish_has_a_record_as_long_as_her_package_has_it(self):
         import motion_tool
         library, motion = self.installed()

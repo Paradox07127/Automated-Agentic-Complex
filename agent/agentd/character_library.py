@@ -1209,6 +1209,10 @@ class Library:
         return snapshot
 
 
+class Shipped(Exception):
+    """The package came with the motion that carry made again."""
+
+
 def carry(library, base, previous, progress, unread=False):
     """Write the user's outfits and motions into base's overlay, a directory Library.install puts beside the
     installed one: outfits from previous, the package base replaces, or from what the library keeps of them, motions from their
@@ -1234,8 +1238,8 @@ def carry(library, base, previous, progress, unread=False):
     records["outfit"]["imports"] += unknown; known.update((e["appearance"], e) for e in unknown)
     actions = {row["id"] for row in read_json(motion_tool.pack_folder(base)[1] / "animation/actions.json")["actions"]} if live["motion"] and base.render_enabled else ()
     outfits = [e for a, e in known.items() if a not in held]
-    # One that has an id keeps it; one that waited gets the id it had when that is still free.
-    takes = sorted((e for e in live["motion"] if e["format"] != "vmd" and e["action"] not in actions), key=lambda e: (e["action"] is None, "was" not in e))
+    # One that has an id keeps it, unless base came with another motion of that id; one that waited gets the id it had when that is still free.
+    takes = sorted((e for e in live["motion"] if e["format"] != "vmd"), key=lambda e: (e["action"] is None, e["action"] in actions, "was" not in e))
     for n, entry in enumerate(outfits):
         progress(n / len(outfits + takes))
         had = unread or entry["appearance"] in made
@@ -1248,11 +1252,15 @@ def carry(library, base, previous, progress, unread=False):
         was = entry["action"] or entry.get("was")
         try:
             need(base.render_enabled, "text_only")
+            # In place of a damaged package, previous is base's own file and tells nothing of the user's motion.
+            if entry["action"] in actions and previous is not None and previous.path != base.path and motion_tool.same_motion(previous, was, base, was): continue
             with outfit_tool.undone(base.overlay):
                 action = motion_tool.motion_import(".pipeline").import_file(
                     base, file("source"), entry["format"], base.overlay, take=entry["take"], title=entry["title"], bgm=file("bgm"),
                     bgm_start=entry["bgm"]["offset_s"] if entry["bgm"] else None, foot_lock=entry["foot_lock"],
                     identity=was and was.removeprefix(entry["format"] + "_"))["action"]
+                if entry["action"] in actions and motion_tool.same_motion(base, action["id"], base, was): raise Shipped
+        except Shipped: pass
         except outfit_tool.IMPORT_ERRORS as error:
             leave(entry["title"], "motion " + entry["title"], error, entry["action"] is not None)
             entry.update(action=None, clip=None, was=was)

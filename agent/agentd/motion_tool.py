@@ -88,6 +88,22 @@ def pack_folder(package):
     return runtime, (runtime / package.native_entry["presentation"]["file"]).parent
 
 
+def same_motion(package, action, other, others):
+    """Whether what the imported motion action of package plays, body, face and music, is what other's motion others plays."""
+    def played(package, action):
+        report = motion_import(".edit").imported_report(package, action)[1]
+        if report is None: return None
+        read = lambda file: (package.root / file).read_bytes()  # noqa: E731
+        clips = {row["name"]: row["file"] for row in read_json(package.resolve(package.native_entry["actor_archive"]))["clips"]}
+        clip = read_json(package.root / clips[report["action"]["clip"]])
+        keys, face, audio = read(clip["keys"]["file"]), report["tracks"]["face"], report["tracks"]["audio"]
+        # A package file has its keys packed, an overlay plain.
+        if keys.startswith(b"EFKEY002"): header, *curves = content_module("keys_v2").parts(keys); keys = header[2:], curves
+        # The face names the motion's title, which the user may change.
+        return keys, face and dict(read_json(package.root / face["file"]), name=None), audio and read(audio["file"])
+    return (mine := played(package, action)) is not None and mine == played(other, others)
+
+
 def animation_rows(package): return read_json(pack_folder(package)[1] / "animation/actions.json")["actions"]
 
 
