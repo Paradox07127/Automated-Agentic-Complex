@@ -241,9 +241,14 @@ class WindowScene:
             if state["holder"] == "give_way":
                 answer.update(walking=True, at_ms=state["at_ms"])
             elif state["at_ms"] > answer["at_ms"]:
+                walked = answer["walking"] or missed
                 free = state["holder"] is None and not state["blocks"] and not state["user_dances"]
-                released = (answer.pop("walking") or missed) and free
-                if released:
+                if walked and not free:  # what took her body from the walk may keep it: she comes free later
+                    answer["walking"] = True
+                    return
+                del answer["walking"]
+                if walked:
+                    released = True
                     answer.update(phase="ended", at_ms=state["at_ms"])
         if released:
             self.spatial.wake()

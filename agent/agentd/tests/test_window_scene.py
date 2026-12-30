@@ -320,6 +320,15 @@ class WalkTest(WindowSceneCase):
                 self.assertTrue(self.sp._motion_wake.is_set())
                 self.assertEqual(self.post(2, scene([COVER, REAR]))["why"], "full_cover_front")
 
+    def test_a_give_way_the_user_s_play_cut_is_over_once_the_play_is(self):
+        self.cover()
+        self.answer("started")
+        for rev, holder in enumerate(("give_way", "user", "user"), 1):
+            self.body_state(holder, rev, 400 + 100 * rev)
+        self.assertTrue(self.sp.gives_way())
+        self.body_state(None, 4, 900)
+        self.assertFalse(self.sp.gives_way())
+
     def test_a_lost_end_needs_this_give_way_then_a_free_body(self):
         self.cover()
         self.body_state("give_way", 1, 100)
