@@ -291,6 +291,7 @@
     "poses": "ポーズ",
     "gift": "プレゼント",
     "giftDesc": "受け取りモーションを再生",
+    "giftPick": "贈る品を選ぶ",
     "receipt": {
       "quietOn": "サイレントON │ {{time}} に解除",
       "quietOnUntilEnded": "サイレントON │ 終了するまで",

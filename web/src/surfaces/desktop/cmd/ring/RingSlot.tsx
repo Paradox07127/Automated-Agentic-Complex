@@ -6,6 +6,7 @@ import { renderedCharacter, useRuntimeSnapshot } from '../../../../data/runtimeS
 import { GameWheel, type WheelPress } from '../../../../ui/game/GameWheel';
 import { useCharacterList } from '../../hooks/useActiveCharacter';
 import { actionItems, currentFraming, danceItems, framingItems, giftOff, liveLabel, playItems, poseItems, quietItems, switchItems, viewItems, wheelItems, type CmdItem, type CmdLevel } from '../actions';
+import { GiftPicker, useGifts } from './GiftPicker';
 import { QuietCustom } from './QuietCustom';
 import { runCmdAction, type RunItem } from './run';
 import { WHEEL_BOX } from '../../../../../../protocol/ui-bridge/desktop.mts';
@@ -46,14 +47,16 @@ function useCommandHeld(): boolean {
   return held;
 }
 
-/** Her wheel, centred where she was right-clicked. A `deeper` item opens its level in place, 自定义时长 its card in the wheel's
- *  place; any other closes the panel, and its receipt goes to her bubble. Mounted anew for each open. */
+/** Her wheel, centred where she was right-clicked. A `deeper` item opens its level in place, 自定义时长 and 送礼物 their card in
+ *  the wheel's place; any other closes the panel, and its receipt goes to her bubble. Mounted anew for each open. */
 export function RingSlot({ state, at, close }: { state: DesktopState | null; at: { x: number; y: number } | undefined; close: () => void }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins', 'settingsItems', 'character']);
   const bridge = getBridge();
   const [press, setPress] = useState<WheelPress | undefined>(undefined);
   const [level, setLevel] = useState<CmdLevel | null>(null);
-  const [custom, setCustom] = useState(false);
+  /** The card in the wheel's place, named as the slot that opens it. */
+  const [card, setCard] = useState<'quietCustom' | 'gift' | null>(null);
+  const gifts = useGifts();
   const [busy, setBusy] = useState(out !== null);
   const keys = useCommandHeld();
   const people = useCharacterList();
@@ -141,21 +144,21 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
   const run = (item: CmdItem) => {
     if (out && item.id !== 'stopShare') return;
     if (item.deeper) setLevel(item.id as CmdLevel);
-    else if (item.id === 'quietCustom') setCustom(true);
+    else if (item.id === 'quietCustom' || (item.id === 'gift' && gifts)) setCard(item.id);
     else go(item as RunItem);
   };
   // The wheel the card replaced took the forwarded press; the wheel mounted again in its place must not take its release once more.
   const toWheel = () => {
     setPress(undefined);
-    setCustom(false);
+    setCard(null);
   };
   // 免打扰 turned on elsewhere: its level and card start nothing more, and 02 ends it on the first level.
   const on = state?.quiet === true;
   useEffect(() => {
     if (!on) return;
     setLevel((l) => (l === 'quiet' ? null : l));
-    if (custom) toWheel();
-  }, [on, custom]);
+    if (card === 'quietCustom') toWheel();
+  }, [on, card]);
 
   const sharing = state?.live && (state.live.on || state.live.phase === 'starting') ? state.live : null;
   // A forwarded pointer move renders this again; the levels change only with what they are built from.
@@ -171,11 +174,11 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
       play: playItems, quiet: quietItems, view: viewItems, poses: poseItems, framing: framingItems,
       switch: () => switchItems(state, people),
       dances: () => danceItems(state, queue === 'unread' ? [] : queue, dances),
-      actions: () => actionItems(state, queue, resume, songs, away || actions === 'unread' ? t('ring.actionsUnread') : actions && giftOff(actions)),
+      actions: () => actionItems(state, queue, resume, songs, away || actions === 'unread' ? t('ring.actionsUnread') : actions && giftOff(actions), gifts !== null),
     };
     const [en, name] = OPENED_BY[level];
-    return { items: levels[level](state), center: { en: en ?? `0${actionItems(state, [], null, [], null).findIndex((i) => i.id === 'poses') + 1}`, name: t(name), desc: '' } };
-  }, [level, state, queue, resume, songs, actions, away, sharing, people, t]);
+    return { items: levels[level](state), center: { en: en ?? `0${actionItems(state, [], null, [], null, false).findIndex((i) => i.id === 'poses') + 1}`, name: t(name), desc: '' } };
+  }, [level, state, queue, resume, songs, actions, away, sharing, people, gifts, t]);
   const figures = useFigures(rendered ?? '');
   const held = state?.poses?.current;
   const shown = useMemo(() => items.map((item) => {
@@ -183,9 +186,11 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
     return item && figure ? { ...item, picture: <MotionFigure figure={figure} size={FIGURE} /> } : item;
   }), [items, figures, held]);
   return (
-    <div data-theme="dark" data-keys={keys || undefined} data-region={custom ? undefined : ''} className={styles.box} style={{ width: WHEEL_BOX, height: WHEEL_BOX }}>
-      {custom ? (
+    <div data-theme="dark" data-keys={keys || undefined} data-region={card ? undefined : ''} className={styles.box} style={{ width: WHEEL_BOX, height: WHEEL_BOX }}>
+      {card === 'quietCustom' ? (
         <QuietCustom busy={busy} onStart={(minutes) => go({ id: 'quietFor', label: t('ring.custom'), minutes })} onBack={toWheel} />
+      ) : card === 'gift' ? (
+        <GiftPicker gifts={gifts!} busy={busy} onGive={(gift, name) => go({ id: 'gift', label: name, gift: gift.id })} onBack={toWheel} />
       ) : (
         <GameWheel
           items={shown}

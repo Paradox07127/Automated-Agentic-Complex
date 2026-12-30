@@ -19,7 +19,7 @@ Counting clockwise from the top:
 
 | Key | Slot | What is in it |
 | --- | --- | --- |
-| 1 | Motions › | Dances (pick one and she dances at once; the last slot opens the Dance page), the queue, Poses, and Give Gift (plays her gift-receiving motion, then she says a line; red when the Operator has no such motion). With the Dance feature off, only the last two are there. Becomes **Stop Motion** while she plays a motion |
+| 1 | Motions › | Dances (pick one and she dances at once; the last slot opens the Dance page), the queue, Poses, and Give Gift (pick one: she plays her gift-receiving motion and says a line, and one to her taste makes her happier; red when the Operator has no such motion). With the Dance feature off, only the last two are there. Becomes **Stop Motion** while she plays a motion |
 | 2 | DND › | See below. Becomes **End DND** while it is on |
 | 3 | Framing › | Full Body, Upper Body and [3D Window](../look/camera.en.md), with a yellow line under the one in use. Point to slot 3 to see the current view in the center |
 | 4 | Hide | Makes her disappear. For how to call her back, see [Show or hide her](hide.en.md). Becomes **Show** while she is hidden |

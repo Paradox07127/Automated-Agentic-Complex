@@ -33,6 +33,8 @@ export interface CmdItem extends GameWheelItem {
   frame?: DesktopFraming;
   /** 切换角色's pick: her id. */
   who?: string;
+  /** 送礼物's pick: its id; none is a gift and no more. */
+  gift?: string;
   /** 免打扰's length in minutes; null is 到明早 7 点, Infinity until it is ended. */
   minutes?: number | null;
 }
@@ -164,10 +166,10 @@ export function viewItems(s: DesktopState | null): CmdItem[] {
   ];
 }
 
-/** `giftWhy` is why 送礼物 cannot play; `unread` is a list whose read failed. */
-export function actionItems(s: DesktopState | null, queue: readonly string[] | 'unread', resume: string | null, songs: readonly Song[] | 'unread', giftWhy: string | null): CmdItem[] {
+/** `giftWhy` is why 送礼物 cannot play, `picks` whether it opens the list of gifts; `unread` is a list whose read failed. */
+export function actionItems(s: DesktopState | null, queue: readonly string[] | 'unread', resume: string | null, songs: readonly Song[] | 'unread', giftWhy: string | null, picks: boolean): CmdItem[] {
   const t = i18next.t;
-  const gift: CmdItem = { id: 'gift', label: t('surfaces:ring.gift'), icon: 'redeem', desc: t('surfaces:ring.giftDesc'), ...(giftWhy != null && { off: giftWhy }) };
+  const gift: CmdItem = { id: 'gift', label: t('surfaces:ring.gift'), icon: 'redeem', desc: t(picks ? 'surfaces:ring.giftPick' : 'surfaces:ring.giftDesc'), ...(giftWhy != null && { off: giftWhy }) };
   const poses: CmdItem = { id: 'poses', label: t('surfaces:ring.poses'), icon: 'figure', ...(s?.poses ? { deeper: true } : { off: t('surfaces:ring.noPoses') }) };
   if (s && !s.plugins.includes('dance')) return [poses, gift];
   const unread = { off: t('surfaces:ring.actionsUnread') };

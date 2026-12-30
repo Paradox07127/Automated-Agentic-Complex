@@ -58,11 +58,11 @@ class Together:
         self._dance = (None, None)  # the action id and _Did of the last dance that began
         self._lock = threading.Lock()
 
-    def did(self, kind):
-        """Takes a touch or a gift; any other kind is none of these."""
+    def did(self, kind, about=None):
+        """Takes a touch or a gift; any other kind is none of these. about: what a gift with a name is, None for one without."""
         if kind in DID:
             with self._lock:
-                self._take(self._on_stage(), kind, DID[kind])
+                self._take(self._on_stage(), kind, DID[kind] + (f" ({about})" if about else ""))
 
     def dance_began(self, action, title):
         with self._lock:

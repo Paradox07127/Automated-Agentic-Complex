@@ -16,7 +16,7 @@ export interface DesktopActionPorts {
   quit(): void;
   quickInput(scope: { scopeId: string; files: number } | null): void;
   resetBoxes(): void;
-  gift?(): Promise<void>;
+  gift?(id: string | null): Promise<void>;
   freeRoam?(): Promise<void>;
   framing?(to: DesktopFraming): Promise<void>;
   adjustCamera?(): void;
@@ -74,7 +74,7 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
       case 'look': ports.look(); break;
       case 'hide': ports.setHidden(true); break;
       case 'show': ports.setHidden(false); break;
-      case 'gift': await given(ports.gift)(); break;
+      case 'gift': await given(ports.gift)(id); break;
       case 'freeRoam': await given(ports.freeRoam)(); break;
       case 'framing':
         if (!oneOf(FRAMINGS, id)) throw new BridgeFailure('invalid_args', FRAMINGS.join(' | '));

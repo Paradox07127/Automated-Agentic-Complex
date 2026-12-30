@@ -463,6 +463,10 @@ class Package:
     def game_data(self): return read_json(self.resolve(self.game_ref))
     def bubbles(self): return self.game_data().get("bubbles", {}) if self.game_ref is not None else {}
 
+    def taste(self):
+        """{"picks", "topics"} of the gifts she likes (character.gifts); None for a character whose game data has none."""
+        return self.game_data().get("taste") if self.game_ref is not None else None
+
     def stickers(self, fan=True):
         """[{"name", "file", "means": what sending it tells the user, in English, "fan": True for one the game's makers did not draw}]
         of the pictures she sends in the chat; fan: those too."""

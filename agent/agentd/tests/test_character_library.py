@@ -326,6 +326,12 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual([e["keys"][0] for e in mouth.lore.entries], ["home"])
         self.assertEqual([e["id"] for e in mouth.pick_lore("home or elsewhere")], ["home"])
 
+    def test_her_taste_comes_with_her_game_data_and_a_character_without_it_has_none(self):
+        fixture(self.root / "hers"); fixture(self.root / "without"); text_fixture(self.root / "own")
+        profile, taste = self.root / "hers/game-data/profile.json", {"picks": ["harbour"], "topics": ["life"]}
+        write_json(profile, {**read_json(profile), "taste": taste})
+        self.assertEqual([Package(pack(self.root / name)).taste() for name in ("hers", "without", "own")], [taste, None, None])
+
     def test_reinstalling_between_two_turns_gives_the_second_turn_the_new_character(self):
         library = Library(self.root / "library")
         characters = Repository(library.root / "current.json")

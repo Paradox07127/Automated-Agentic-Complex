@@ -153,7 +153,7 @@ import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
 import { currentCharacterOf, handleNudge, handleSettingsChanged, pagesRoot } from './wiring.ts';
 import { uiLanguage, type UiLanguage } from '../../../../protocol/i18n/language.mts';
 import { CARD_TABLE } from '../../../../protocol/ui-bridge/components.mts';
-import { DOWNLOAD_ID, type PressPhase } from '../../../../protocol/ui-bridge/desktop.mts';
+import { DOWNLOAD_ID, type Gift, GIFTS_FILE, type PressPhase } from '../../../../protocol/ui-bridge/desktop.mts';
 import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
 import { SERVICE_IDS, type ServiceId, UPDATE_MESSAGE } from '../../../../protocol/ui-bridge/shell.mts';
 
@@ -198,13 +198,15 @@ const PACKED = packedRelease(dirname(process.execPath));
 /** 更新渠道 while none is saved; null for a launch from the repository. */
 const PACKED_UPDATE_CHANNEL: UpdateChannel | null = CONTENTS === null ? null : PACKED?.channel.endsWith('-beta') ? 'beta' : 'stable';
 const propsFile = () => (composition === null ? propsPackage(resolve(import.meta.dirname, '../../..'), process.env.AAC_PROPS) : composition.cardTable);
+/** The game UI art; null in an app without it. */
+const gameUiDir = () => (packaged === null ? GAME_UI : join(packaged.webRoot, 'game-ui'));
 /** The grounds behind her bust's window, among the game UI art; null without them. */
 const bustScenes = () => {
-  const art = packaged === null ? GAME_UI : join(packaged.webRoot, 'game-ui'), folder = art && join(art, 'bust-window');
+  const art = gameUiDir(), folder = art && join(art, 'bust-window');
   return folder && existsSync(folder) ? folder : null;
 };
 /** The talk window's glass (CommFloat.module.css `.glass`): its picture and the slices in points. */
-const glassMask = () => ({ file: join((packaged === null ? GAME_UI : join(packaged.webRoot, 'game-ui')) ?? '', 'kit/bg_sns_tweet_decorate_11.png'), top: 10, left: 10.5, bottom: 11, right: 94.5 });
+const glassMask = () => ({ file: join(gameUiDir() ?? '', 'kit/bg_sns_tweet_decorate_11.png'), top: 10, left: 10.5, bottom: 11, right: 94.5 });
 const after = (ms: number, fn: () => void) => afterSeconds(ms / 1000, fn);
 /** Off with `--no-attention` (test and host runs): no window, input or screen of the user's is read, no hot key taken. */
 const readsUser = !process.argv.includes('--no-attention');
@@ -1305,6 +1307,10 @@ const interaction = interactionShell({
   request: agentdClient.text.bind(agentdClient),
   settings: readObject, link: hostLink, desktop: () => desktop,
   saveSettings: saveRows,
+  gifts: () => {
+    const file = join(gameUiDir() ?? '', GIFTS_FILE);
+    return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as { gifts: Gift[] }).gifts : [];
+  },
   openChat: () => openMainAt(MENU_ROUTES.conversation),
   onContextMenu: (at, held) => {
     if (desktop) desktop.openWheel(space.pointFromC3(at), held);

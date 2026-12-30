@@ -8,6 +8,7 @@ import time
 from brain.language import localized
 from brain import persona
 from brain.persona import BASE_LANGUAGE, cue
+from character import gifts
 from character.moment import OWN
 from character.thoughts import THOUGHTS
 from daemon.line import TEXT_HOLD_MAX_MS
@@ -41,6 +42,8 @@ TAP_REGION_TEXT = {
 TAP_FELT = {"head": "pat", "head_top": "pat", "hair": "pat", "cheek_l": "pinch", "cheek_r": "pinch"}
 GIFT_TEXT = {"zh-Hans": ("（送了你一份礼物）", "（送了你 {count} 份礼物）"), "en": ("(gave you a gift)", "(gave you {count} gifts)"),
              "ja": ("（プレゼントを贈った）", "（プレゼントを {count} 個贈った）")}
+# the text for gifts with names, one name in it and what stands between two
+GIFT_NAMED = {"zh-Hans": ("（送了你{}）", "「{}」", ""), "en": ("(gave you {})", '"{}"', ", "), "ja": ("（{}を贈った）", "「{}」", "")}
 
 
 class RitualsGlueMixin:
@@ -176,14 +179,19 @@ class RitualsGlueMixin:
             if body["character_id"] != self.character:
                 return 409, {"error": "character_changed"}
             if self._gift_pending is None:
-                self._gift_pending = {"gift_id": secrets.token_hex(6), "count": 0, "action_ids": []}
-            gift = self._gift_pending
+                self._gift_pending = {"gift_id": secrets.token_hex(6), "count": 0, "action_ids": [], "named": []}
+            gift, given = self._gift_pending, body.get("gift")
+            grade = gifts.grade(given, self.characters.package(self.character).taste())
             gift["count"] += 1
-            self.mood.felt("gift")
-            self.together.did("gift")
+            if given is not None:
+                gift["named"].append((given, grade))
+            self.mood.felt("gift", gifts.STRENGTH.get(grade, 1))
+            self.together.did("gift", given and self._gift_told(given, grade))
             if "action_id" in body:
                 gift["action_ids"].append(body["action_id"])
             gift_id = gift["gift_id"]
+        if grade == "loved":
+            self.first_face("happy")
         self._gift_due()
         return 202, {"gift_id": gift_id}
 
@@ -195,20 +203,37 @@ class RitualsGlueMixin:
         with self._switch_lock, self._turn_lock:
             if self._gift_pending is not gift or self.closing or self._occupied():
                 return
-            scripted = None
+            scripted, grades = None, [grade for _, grade in gift["named"]]
+            best = min(filter(None, grades), key=gifts.GRADES.index, default=None)
+            # Her recording is of joy; the game plays it only for a gift she likes.
+            recorded = self.recorded_line("gift") if best != "plain" else None
             if self.mouth is None or not lane:
-                scripted = self._scripted_line("gift") or self.recorded_line("gift")
+                scripted = self._scripted_line("gift") or recorded
                 if scripted is None:
                     self._gift_pending = None
                     if self.own_sounds is not None:
                         self.make_sound(self.own_sounds.kind("thank"))
                     return
             elif self._records_heard():
-                scripted = self.recorded_line("gift")
-            one, many = localized(GIFT_TEXT, self.word_language())
-            text = one if gift["count"] == 1 else many.format(count=gift["count"])
-            if self.start_line(secrets.token_hex(6), text, source="gift", gift=gift, scripted=scripted) is not False:
+                scripted = recorded
+            if self.start_line(secrets.token_hex(6), self._gift_text(gift), source="gift", gift=gift, scripted=scripted,
+                               material="\n".join(self._gift_told(*named) for named in gift["named"]) or None,
+                               emotion="happy" if best in ("loved", "liked") else None) is not False:
                 self._gift_pending = None
+
+    def _gift_text(self, gift):
+        """What the conversation holds of gift, for the user too."""
+        language = self.word_language()
+        if len(gift["named"]) < gift["count"]:
+            one, many = localized(GIFT_TEXT, language)
+            return one if gift["count"] == 1 else many.format(count=gift["count"])
+        text, name, between = localized(GIFT_NAMED, language)
+        return text.format(between.join(name.format(localized(given["name"], language)) for given, _ in gift["named"]))
+
+    def _gift_told(self, given, grade):
+        """What a model is told of one gift with a name: what it is and how it fits."""
+        name, about = (localized(given[of], self.word_language()) for of in ("name", "about"))
+        return gifts.ABOUT.format(name=name, about=about) + (" " + gifts.FITS[grade] if grade else "")
 
     def _proactive_publish(self, event, data):
         if event != "thought":

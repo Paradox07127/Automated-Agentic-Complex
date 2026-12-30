@@ -11,7 +11,7 @@ import { reasonOrOff } from '../../reason';
 import type { CmdActionId, CmdItem, CmdLevel } from '../actions';
 
 /** A wheel item that runs; the others open a level or 自定义时长's card. */
-export type RunItem = Pick<CmdItem, 'label' | 'to' | 'start' | 'resume' | 'play' | 'pose' | 'minutes' | 'frame' | 'who'> & { id: Exclude<CmdActionId, CmdLevel | 'quietCustom'> };
+export type RunItem = Pick<CmdItem, 'label' | 'to' | 'start' | 'resume' | 'play' | 'pose' | 'minutes' | 'frame' | 'who' | 'gift'> & { id: Exclude<CmdActionId, CmdLevel | 'quietCustom'> };
 
 type RunState = Pick<DesktopState, 'live' | 'freeRoam' | 'character'> | null;
 
@@ -51,8 +51,10 @@ export async function runCmdAction(item: RunItem, state: RunState, switching: bo
       case 'show':
       case 'photo':
       case 'adjustCamera':
-      case 'gift':
         await desktop.action(item.id);
+        return;
+      case 'gift':
+        await desktop.action('gift', ...(item.gift === undefined ? [] : [item.gift]));
         return;
       case 'quietFor': {
         const until = item.minutes == null ? nextMorning(Date.now()) : Date.now() + item.minutes * MINUTE;

@@ -1,7 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act as flush, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act as flush, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CharacterSwitchResult, MmdEntry } from '../../src/bridge';
+import type { AvatarAction, CharacterSwitchResult, MmdEntry } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { DesktopCommand, DesktopState } from '../../src/bridge/protocol';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
@@ -9,7 +9,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { CmdRoot } from '../../src/surfaces/desktop/CmdRoot';
 import { EMPTY_SHELF } from '../../../protocol/ui-bridge/dances.mts';
-import { WHEEL_BOX } from '../../../protocol/ui-bridge/desktop.mts';
+import { GIFT_IDS, type Gift, WHEEL_BOX } from '../../../protocol/ui-bridge/desktop.mts';
 import { isDisabled } from './dom';
 import { stubMatchMedia } from './mediaStub';
 
@@ -18,6 +18,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
+  delete document.documentElement.dataset.kit;
   delete window.agenticComplex;
   window.location.hash = '';
   localStorage.clear();
@@ -150,6 +151,35 @@ describe('her wheel', () => {
     await press('2');
     expect(wheel().textContent).toContain('没有收礼动作');
     expect(action).not.toHaveBeenCalled();
+  });
+
+  it('送礼物 gives a gift and no more without the game\'s art, and the one picked from the list with it', async () => {
+    const { bridge, action, close, open, press } = await wheelOn({ plugins: ['light_ai'] });
+    vi.spyOn(bridge.avatar, 'actions').mockResolvedValue([{ id: GIFT_IDS[0]!, missing: false } as AvatarAction]);
+    await press('Escape');
+    await open();
+    await press('1', '2');
+    expect(action.mock.calls).toEqual([['gift']]);
+    await waitFor(() => expect(close).toHaveBeenCalledTimes(2));
+
+    const words = (text: string) => ({ 'zh-Hans': text, en: `${text} en`, ja: `${text} ja` });
+    const gifts: Gift[] = ['茶盒', '蛋糕'].map((name, i) => ({ id: `g${i}`, name: words(name), about: words(''), pick: '', topics: [], icon: `icons/g${i}.png` }));
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ gifts }));
+    document.documentElement.dataset.kit = '';
+    await open();
+    await press('1', '2');
+    const list = screen.getByRole('region', { name: '送礼物' });
+    expect(within(list).getAllByRole('button').map((b) => b.textContent)).toEqual(['茶盒', '蛋糕', '取消']);
+    // Enter still down from the wheel: taking its default keeps the browser from clicking the gift that now has the focus.
+    const first = within(list).getByRole('button', { name: '茶盒' });
+    expect(document.activeElement).toBe(first);
+    expect([true, false].map((repeat) => fireEvent.keyDown(first, { key: 'Enter', repeat }))).toEqual([false, true]);
+    fireEvent.keyDown(list, { key: 'Escape' });
+    await press('2');
+    expect(action).toHaveBeenCalledTimes(1);
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '蛋糕' })));
+    expect(action).toHaveBeenLastCalledWith('gift', 'g1');
+    await waitFor(() => expect(close).toHaveBeenCalledTimes(3));
   });
 
   it('asks for her motions only while her renderer runs, and again when it is back', async () => {

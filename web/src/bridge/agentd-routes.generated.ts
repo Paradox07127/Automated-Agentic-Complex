@@ -3207,7 +3207,16 @@ export interface MotionTestRequestRequest { token?: string }
 export interface TapRequestRequest { character_id: string; count?: number; region?: unknown }
 
 /** protocol/C6-agentd-api/schemas/gift-request.json */
-export interface GiftRequestRequest { character_id: string; action_id?: string }
+export interface GiftRequestRequest {
+  character_id: string;
+  action_id?: string;
+  gift?: {
+    name: { 'zh-Hans': string; en: string; ja: string };
+    about: { 'zh-Hans': string; en: string; ja: string };
+    pick: string;
+    topics: string[];
+  };
+}
 
 /** protocol/C6-agentd-api/schemas/interaction-record.json */
 export interface InteractionRecordRequest { kind: 'pat' | 'pinch' | 'drag' }

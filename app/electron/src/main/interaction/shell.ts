@@ -5,7 +5,7 @@ import type { Actions } from '../../common/c3.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { parseJson } from '../../common/json.ts';
 import type { ClickEvent, RightDragEvent } from '../renderer/link.ts';
-import { giftAction } from '../../../../../protocol/ui-bridge/desktop.mts';
+import { giftAction, type Gift } from '../../../../../protocol/ui-bridge/desktop.mts';
 
 /** Outlasts the renderer's 350 ms double-click window, so a double click's first half never asks. */
 const RUN_END_MS = 800;
@@ -23,6 +23,8 @@ interface InteractionOptions {
     playAction(character: string, id: string, speed: number, loop: boolean): Promise<void>;
   };
   desktop(): { readonly quickInputOpen: boolean; openQuickInput(): string; closeQuickInput(inputId: string): void; notice(text: string): void; pushState(): void } | null;
+  /** The gifts the app has pictures of. */
+  gifts(): readonly Gift[];
   openChat(): void;
   onContextMenu(at: { x: number; y: number }, held: boolean): void;
   onRingPointer(phase: 'move' | 'up', at: { x: number; y: number }): void;
@@ -95,7 +97,9 @@ export function interactionShell(o: InteractionOptions): Interaction {
     },
     rightDrag: (e) => (e.phase === 'down' ? o.onContextMenu(e.at, true) : o.onRingPointer(e.phase, e.at)),
     actions: {
-      gift: async () => {
+      gift: async (id) => {
+        const picked = o.gifts().find((g) => g.id === id);
+        if (id !== null && !picked) throw new BridgeFailure('invalid_args', 'a gift id');
         const { link } = o, character = link.currentCharacter;
         if (character === null) throw changed();
         const list = await link.actions(character);
@@ -105,7 +109,8 @@ export function interactionShell(o: InteractionOptions): Interaction {
         if (gift.section === 'move') throw new BridgeFailure('failed', i18n.t('appMain:shared.notPlayable'));
         await link.playAction(character, gift.id, 1, false);
         if (link.currentCharacter !== character) throw changed();
-        void o.request('POST', '/interaction/gift', { character_id: character, action_id: gift.id }).then((r) => r.status, () => 0).then((status) => {
+        const named = picked && { gift: { name: picked.name, about: picked.about, pick: picked.pick, topics: picked.topics } };
+        void o.request('POST', '/interaction/gift', { character_id: character, action_id: gift.id, ...named }).then((r) => r.status, () => 0).then((status) => {
           if (status === 202) return;
           o.log(`GIFT action_id=${gift.id} status=${status}`);
           o.desktop()?.notice(i18n.t(status === 409 ? 'appMain:interaction.changed' : 'appMain:interaction.giftReplyUnknown'));

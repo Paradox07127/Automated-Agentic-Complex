@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import support
 import test_server
+from character.gifts import FITS
 from voice.own_sounds import OwnSounds
 
 SOUNDS = ("laugh_01", "laugh_02", "neutral_01", "agree_01", "thank_01")
@@ -49,8 +50,12 @@ class OwnSoundsTest(test_server.FeedServerCase):
     def spoken(self):
         return [text for what, _, text in self.server.speech.calls if what == "speak"]
 
-    def give(self):
-        self.request("POST", "/interaction/gift", {"character_id": "aster"})
+    def give(self, topic=None):
+        """topic: of the gift, for one who likes tea."""
+        words = {"zh-Hans": "礼物", "en": "Gift", "ja": "贈り物"}
+        gift = {} if topic is None else {"gift": {"name": words, "about": words, "pick": "", "topics": [topic]}}
+        with patch("character_library.Package.taste", return_value={"picks": [], "topics": ["tea"]}):
+            self.request("POST", "/interaction/gift", {"character_id": "aster", **gift})
 
     def test_a_pat_brings_a_sound_of_her_nature_and_never_the_same_twice(self):
         for _ in range(6):
@@ -100,6 +105,22 @@ class OwnSoundsTest(test_server.FeedServerCase):
         self.assertFalse(self.server.busy())
         self.give()
         support.until(self, lambda: self.heard() == [LINES["gift"], "thank_01"])
+
+    def test_her_recorded_line_is_for_a_gift_she_likes(self):
+        self.server.mouth = None
+        self.give("sport")
+        support.until(self, lambda: self.heard() == ["thank_01"])
+        self.assertEqual(self.server.history.conversations.turns(self.server.history.conversations.active)["turns"], [])
+        self.played()
+        self.give("tea")
+        support.until(self, lambda: self.heard() == ["thank_01", LINES["gift"]] and not self.server._live_lines)
+        self.assertEqual([row["emotion"] for row in self.server.registry.intents_since(0) if row.get("event") == "clause_intent"], ["happy"])
+
+    def test_after_a_recording_her_next_reply_still_knows_what_the_gift_is_and_how_it_fits(self):
+        self.server.mouth = support.ScriptedMouth(support.Script(["不该说。"]))
+        self.give("tea")
+        support.until(self, lambda: self.heard() == [LINES["gift"]])
+        self.assertIn(f'the user gave you a gift (The gift "礼物" is described as: 礼物 {FITS["liked"]})', self.server.together.told()[0])
 
     def test_an_announcement_waits_for_the_end_of_a_recording(self):
         self.server.speech = support.FakeRelay()

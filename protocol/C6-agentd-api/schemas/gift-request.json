@@ -8,14 +8,96 @@
     "action_id": {
       "type": "string",
       "maxBytes": 64
+    },
+    "gift": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "object",
+          "properties": {
+            "zh-Hans": {
+              "type": "string"
+            },
+            "en": {
+              "type": "string"
+            },
+            "ja": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "zh-Hans",
+            "en",
+            "ja"
+          ],
+          "additionalProperties": false
+        },
+        "about": {
+          "type": "object",
+          "properties": {
+            "zh-Hans": {
+              "type": "string"
+            },
+            "en": {
+              "type": "string"
+            },
+            "ja": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "zh-Hans",
+            "en",
+            "ja"
+          ],
+          "additionalProperties": false
+        },
+        "pick": {
+          "type": "string"
+        },
+        "topics": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "about",
+        "pick",
+        "topics"
+      ],
+      "additionalProperties": false
     }
   },
-  "required": ["character_id"],
+  "required": [
+    "character_id"
+  ],
   "additionalProperties": false,
   "examples": [
     {
       "character_id": "aster",
       "action_id": "flower"
+    },
+    {
+      "character_id": "aster",
+      "gift": {
+        "name": {
+          "zh-Hans": "茶盒",
+          "en": "Tea Box",
+          "ja": "茶箱"
+        },
+        "about": {
+          "zh-Hans": "一盒茶叶。",
+          "en": "A box of tea.",
+          "ja": "茶葉の箱。"
+        },
+        "pick": "harbour",
+        "topics": [
+          "life"
+        ]
+      }
     }
   ]
 }

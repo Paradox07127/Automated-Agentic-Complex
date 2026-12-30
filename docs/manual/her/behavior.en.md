@@ -73,7 +73,7 @@ A pat on the head, a gift, a finished card game, your return after a while away 
 
 What you say counts too. Praise, care, a joke or good news cheer her up a little; criticism or an insult brings her down a little, and an apology helps. Ordinary questions and tasks hardly change anything. You can hear her mood in the way she talks.
 
-What one event does wears off in about an hour, and she goes back to her usual self on her own. To cheer her up sooner, pat her head, say something kind or give her a gift. She is never sad because you do not answer or close a bubble, and she does not talk to you less when she is down.
+What one event does wears off in about an hour, and she goes back to her usual self on her own. To cheer her up sooner, pat her head, say something kind or give her a gift. Every Operator likes other gifts: the more one is to her taste, the happier she gets, and she thanks you for the others too. She is never sad because you do not answer or close a bubble, and she does not talk to you less when she is down.
 
 To make an Operator easier to please, quicker to recover, or show another expression on a head pat, open "How Feelings Show" in her [Persona](app:character/persona); see [Overview, Persona and Voice Panes](../character/profile.en.md). If you do not want these changes, turn off [Mood Changes](app:settings/behavior/beh.moods): she then stays at her usual mood, and speech and touches still bring an expression on the spot. When you turn it on again, she starts from calm.
 
@@ -81,7 +81,7 @@ Each Operator has her own mood. It does not change while she is hidden. After yo
 
 ## What she remembers of just now
 
-For an hour she remembers that you patted her head, pinched her cheek, dragged her, gave her a gift, had her dance or played cards with her. You can ask "Why did you smile just now?" or "Who won the last game?". She usually brings it up only when you ask or talk about it.
+For an hour she remembers that you patted her head, pinched her cheek, dragged her, which gift you gave her, that you had her dance or played cards with her. You can ask "Why did you smile just now?" or "Who won the last game?". She usually brings it up only when you ask or talk about it.
 
 None of this goes into her long-term memory. What you did not talk about, she forgets after an hour, when you clear the memory, and when you quit the app.
 

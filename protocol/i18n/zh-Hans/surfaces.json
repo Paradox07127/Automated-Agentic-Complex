@@ -291,6 +291,7 @@
     "poses": "姿态",
     "gift": "送礼物",
     "giftDesc": "播放{{ta}}收礼动作",
+    "giftPick": "挑一件礼物送给{{ta}}",
     "receipt": {
       "quietOn": "免打扰已开启 │ {{time}} 恢复",
       "quietOnUntilEnded": "免打扰已开启 │ 直到你结束",

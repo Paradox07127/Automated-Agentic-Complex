@@ -297,6 +297,7 @@
     "poses": "Poses",
     "gift": "Give Gift",
     "giftDesc": "Play the gift motion",
+    "giftPick": "Pick a gift for this Operator",
     "receipt": {
       "quietOn": "Do Not Disturb on │ Ends at {{time}}",
       "quietOnUntilEnded": "Do Not Disturb on │ Until you end it",

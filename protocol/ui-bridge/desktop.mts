@@ -1,11 +1,14 @@
 // The desktop panels' contract shared by their pages and the shell's layout: `desktop.action`'s names, the gift action's
 // pick, agentd's `/say` limit, and the chip's, console's and wheel's page geometry in CSS px.
+import type { UiLanguage } from '../i18n/language.mts';
 import type { DanceLyrics } from './motion.mts';
 import { asObject, finiteNumber } from './values.mts';
 
 export const DESKTOP_ACTIONS = [
   'look', 'hide', 'show',
-  'gift', 'freeRoam', 'resetPosition',
+  /** 送礼物: the `Gift` whose id is `arg`; without one, a gift and no more. */
+  'gift',
+  'freeRoam', 'resetPosition',
   /** Her wheel's 拍照: the photo bar under her. */
   'photo',
   'quit', 'resetBoxes', 'openStack', 'quickInput',
@@ -38,6 +41,21 @@ export type PressPhase = typeof PRESS_PHASES[number];
 
 /** Her gift actions in order of preference. */
 export const GIFT_IDS = ['receive_gift', 'library_interact_receive_gift', 'interact_receive_gift'];
+
+/** One of `GIFTS_FILE`'s `gifts`, in the order they show. */
+export interface Gift {
+  id: string;
+  name: Record<UiLanguage, string>;
+  about: Record<UiLanguage, string>;
+  /** agentd's character/gifts.py holds these two against her taste. */
+  pick: string;
+  topics: string[];
+  /** Beside `GIFTS_FILE`. */
+  icon: string;
+}
+
+/** In game-ui/; an app without the game's art has none, and a gift there has no name. */
+export const GIFTS_FILE = 'gifts/gifts.json';
 
 /** The first of `GIFT_IDS` her list has. */
 export function giftAction<T extends { id: string }>(actions: readonly T[]): T | null {

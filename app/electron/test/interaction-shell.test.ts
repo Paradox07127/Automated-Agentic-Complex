@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { type TestContext, test } from 'node:test';
 import { interactionShell } from '../src/main/interaction/shell.ts';
 import type { Actions } from '../src/common/c3.ts';
-import { GIFT_IDS } from '../../../protocol/ui-bridge/desktop.mts';
+import { GIFT_IDS, type Gift } from '../../../protocol/ui-bridge/desktop.mts';
+
+const words = (text: string) => ({ 'zh-Hans': text, en: text, ja: text });
+const TEA: Gift = { id: 'tea', name: words('Tea'), about: words('A box of tea.'), pick: 'harbour', topics: ['life'], icon: 'icons/tea.png' };
 
 function shellWith(t: TestContext, avatar_click: string) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -19,7 +22,7 @@ function shellWith(t: TestContext, avatar_click: string) {
     openQuickInput() { calls.push('quickInput'); desktop.quickInputOpen = true; return 'clicked'; },
     closeQuickInput() { calls.push('close'); desktop.quickInputOpen = false; } };
   const shell = interactionShell({
-    request: async (_method, path, body) => { calls.push(path); requests.push(body); return { status: 202, body: '{}' }; },
+    request: async (_method, path, body) => { calls.push(path); requests.push(body); return { status: 202, body: '{}' }; }, gifts: () => [TEA],
     settings: () => ({ avatar_click }), saveSettings: async () => ({}), link, desktop: () => desktop,
     openChat: () => calls.push('chat'), onContextMenu: (at, held) => calls.push(`menu ${at.x},${at.y} ${held}`),
     onRingPointer() {}, log() {},
@@ -68,11 +71,21 @@ test('pending clicks and a gift that has just started stay with the chosen chara
   link.currentCharacter = 'a';
   click();
   assert.deepEqual(after(1000), ['/interaction/tap']);
-  await shell.actions.gift();
+  await shell.actions.gift(null);
   assert.partialDeepStrictEqual(requests, [{ character_id: 'a', count: 1 }, { character_id: 'a', action_id: GIFT_IDS[0] }]);
   link.playAction = async () => { link.currentCharacter = 'b'; };
-  await assert.rejects(shell.actions.gift());
+  await assert.rejects(shell.actions.gift(null));
   assert.equal(requests.length, 2);
+});
+
+test('the gift the user picked goes to agentd with its name, what it is and its tags; one the app does not have plays nothing', async (t) => {
+  const { shell, link, requests } = shellWith(t, 'interact');
+  await shell.actions.gift('tea');
+  const { id: _, icon: __, ...gift } = TEA;
+  assert.deepEqual(requests, [{ character_id: 'a', action_id: GIFT_IDS[0], gift }]);
+  link.playAction = async () => assert.fail();
+  await assert.rejects(shell.actions.gift('coal'));
+  assert.equal(requests.length, 1);
 });
 
 test('set to 打开快速输入, a click opens it at once and she says nothing; a double click leaves only the chat open', (t) => {
@@ -92,7 +105,7 @@ test('set to 打开快速输入, a click opens it at once and she says nothing; 
 test('展示方式 writes the view and 立体窗口 in one save; 全身 leaves 立体窗口 as the user set it', async () => {
   const saves: unknown[] = [];
   const { actions } = interactionShell({
-    request: async () => ({ status: 202, body: '{}' }), settings: () => ({}), saveSettings: async (rows) => { saves.push(rows); return {}; },
+    request: async () => ({ status: 202, body: '{}' }), gifts: () => [], settings: () => ({}), saveSettings: async (rows) => { saves.push(rows); return {}; },
     link: { currentCharacter: null, performing: false, actions: () => assert.fail(), playAction: () => assert.fail() }, desktop: () => null, openChat() {}, onContextMenu() {}, onRingPointer() {}, log() {},
   });
   for (const framing of ['window', 'bust', 'full'] as const) await actions.framing(framing);
