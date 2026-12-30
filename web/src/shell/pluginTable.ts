@@ -69,33 +69,26 @@ export function pluginActions(table: PluginTable | undefined): PluginAction[] {
   });
 }
 
-/** The table, read once from GET /plugins while `want` holds, for the desktop, which has no query cache; `failed` is the
- *  read's error until `retry`, or `want` turning true again, reads it again. */
+/** The table, read from GET /plugins each time `want` turns true, for the desktop, which has no query cache and no word of a
+ *  plug-in switched off meanwhile; `failed` is the read's error until `retry`, or `want` turning true again, reads it again. */
 export function usePluginTableRead(want: boolean): { table: PluginTable | undefined; failed: unknown; retry: () => void } {
   const [table, setTable] = useState<PluginTable>();
-  const [asked, setAsked] = useState(false);
   const [failed, setFailed] = useState<unknown>(null);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
-    if (!want || asked) return;
-    setAsked(true);
-    readPluginTable().then(setTable, (e: unknown) => {
+    if (!want) return;
+    let live = true;
+    readPluginTable().then((t) => live && setTable(t), (e: unknown) => {
       console.error('plugin table read failed', e);
-      setFailed(e);
+      if (live) setFailed(e);
     });
-  }, [want, asked]);
-  useEffect(() => {
-    if (want || failed == null) return;
-    setFailed(null);
-    setAsked(false);
-  }, [want, failed]);
-  return {
-    table,
-    failed,
-    retry: () => {
+    return () => {
+      live = false;
+      setTable(undefined);
       setFailed(null);
-      setAsked(false);
-    },
-  };
+    };
+  }, [want, tries]);
+  return { table, failed, retry: () => setTries((n) => n + 1) };
 }
 
 /** The plug-in a line ran and what it read, by its `<id>.<action>` (agentd's `turn_accepted` `plugin`). */
