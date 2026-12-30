@@ -8,7 +8,8 @@ PAGE = 'Features, Game Dailies'
 # What the model is to tell the user; the codes are those a play.dailies.Game raises.
 WHY = {
     'endfield': {
-        'no_folder': f'The user has not picked the folder of MaaEnd yet: {PAGE}.',
+        'no_folder': 'The user has not picked the folder of MaaEnd yet, and may not have MaaEnd at all: this app does not bring it. They download it '
+                     f'with the button in {PAGE}, unpack it, open it once to set up a configuration, and pick its folder on that page.',
         'not_found': f'The picked folder holds no MaaEnd: the user picks it again in {PAGE}.',
         'no_configs': 'MaaEnd has no configuration yet: the user opens it once and sets one up.',
         'unreadable': 'The files of MaaEnd (its settings or its history) cannot be read.',
@@ -67,7 +68,8 @@ class DailiesTurn:
             'Read a task before you change or explain it; do not go by memory, for the programs change often. Change only what the user asked to '
             'change, and ask when it is not clear which task or option they mean. Before you turn on something that uses up, sells, breaks down or '
             'throws away what they own, sanity potions included, ask once unless they named it. An option with filled_in_by_user holds something of '
-            'theirs you do not see. MaaEnd has to be closed for a change. Then tell what changed, by its name.',
+            'theirs you do not see. MaaEnd has to be closed for a change. Then tell what changed, by its name; '
+            'with cannot_start, also what is still missing before it can run.',
             {'game': GAME, 'task': {'type': 'string', 'description': 'Its "task" in the list.'}, 'on': {'type': 'boolean'},
              'options': {'type': 'array', 'minItems': 1, 'description': 'In order: one that stands under another comes after it.', 'items': {
                  'type': 'object', 'properties': {'option': {'type': 'string'}, 'values': {'type': 'array', 'items': {'type': 'string'}, 'description':
@@ -84,10 +86,13 @@ class DailiesTurn:
             if not self.current():
                 raise ValueError('run_cancelled')
             if not change:
-                return {'game': game, **self.controller.server.dailies[game].setup(args.get('task'))}
-            if 'task' not in args:
+                answer = self.controller.server.dailies[game].setup(args.get('task'))
+            elif 'task' not in args:
                 raise Refused('no_task', **self.controller.server.dailies[game].setup())
-            return {'game': game, **self.controller.server.dailies[game].change(args['task'], **change)}
+            else:
+                answer = self.controller.server.dailies[game].change(args['task'], **change)
+            problem = self.controller.server.dailies[game].public()['problem']
+            return {'game': game, **answer, **({'cannot_start': WHY[game][problem]} if problem else {})}
         except ValueError as error:
             return self._refused(game, error)
 

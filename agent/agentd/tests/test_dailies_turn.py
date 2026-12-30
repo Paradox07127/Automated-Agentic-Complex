@@ -44,6 +44,7 @@ class DailiesTurnTests(integration.IntegrationFixture):
         [endfield, arknights] = self.asks(('start', 'endfield'), ('start', 'arknights'))
         self.assertEqual([r['error']['code'] for r in (endfield, arknights)], ['no_folder', 'no_program'])
         self.assertIn('Game Dailies', endfield['error']['message'])
+        self.assertIn('download', endfield['error']['message'])  # it may not be on this computer at all
         self.assertIn('maa-cli', arknights['error']['message'])
         start = Mock()
         self.game('arknights', start=start, newest=self.ran('opening').public)
@@ -92,6 +93,12 @@ class DailiesTurnTests(integration.IntegrationFixture):
         self.assertEqual(self.server.dailies['arknights'].public()['stage'], 'CE-6')
         self.assertEqual([r['error']['code'] for r in refused], ['no_task', 'no_task', 'no_folder'])
         self.assertEqual(len(refused[1]['error']['tasks']), 6)
+        for answer in (listed, changed):  # there is no maa-cli here: what she changed does not run yet
+            self.assertIn('maa-cli', answer['cannot_start'])
+        self.game('arknights', public=lambda: {'problem': None})
+        results.clear()
+        self.line('刷理智改成 CE-6')
+        self.assertNotIn('cannot_start', {**results[0], **results[1]})
 
     def test_a_chat_starts_without_them_and_loads_them_when_the_talk_turns_to_dailies(self):
         self.line('今天天气不错')
