@@ -11,6 +11,12 @@
   color: var(--ef-text-1);
 }
 
+/* The dark theme's greys for lesser words are made for near-black grounds; the frost is lighter. */
+:global([data-theme='dark']) .page:not(:has([data-stub='Canvas'])) {
+  --ef-text-2: color-mix(in srgb, var(--ef-text-1) 88%, var(--ef-canvas));
+  --ef-text-3: color-mix(in srgb, var(--ef-text-1) 80%, var(--ef-canvas));
+}
+
 /* 设置's own wall (the game's settings .bg-blur): frosted grey, lighter toward the upper middle, under a dark band along the top edge. */
 .frost {
   position: absolute;

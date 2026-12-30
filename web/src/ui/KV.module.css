@@ -125,7 +125,7 @@
 }
 
 .cells dt {
-  color: var(--ef-kit-ttab-ink);
+  color: color-mix(in srgb, var(--ef-kit-ttab-ink) 55%, var(--ef-k-ink-dark));
   font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.45 var(--ef-font-sans);
 }
 

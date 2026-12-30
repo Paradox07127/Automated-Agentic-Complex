@@ -28,20 +28,20 @@
 
 .ver {
   margin-left: var(--ef-sp-8);
-  opacity: 0.72;
+  opacity: 0.86;
   font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.4 var(--ef-font-num);
 }
 
 .engine > small {
   grid-column: 1 / -1;
   margin-top: calc(-1 * var(--ef-sp-6));
-  opacity: 0.72;
+  opacity: 0.86;
   font: inherit;
 }
 
 .engine > .word {
   color: inherit;
-  opacity: 0.72;
+  opacity: 0.86;
   text-align: right;
 }
 
@@ -51,7 +51,7 @@
 }
 
 .engine[aria-checked='true'] > :is(small, .word) {
-  opacity: 0.82;
+  opacity: 0.86;
 }
 
 .engine:hover:not([aria-checked='true'], [aria-disabled='true']) {
