@@ -57,6 +57,6 @@ class OwnRig(Fit):
         for side in SIDES:
             if side+'Shoulder' not in at:between(side+'Shoulder', 'neck', side+'UpperArm')
             if side+'Toes' in at or not len(foot := self.held(side+'Foot')):continue
-            ankle = at[side+'Foot']; front = foot[:, 2].max(); tip = foot[foot[:, 2] > front-.1*(front-ankle[2])].mean(0); ball = plain[side+'Toes']
+            ankle = at[side+'Foot']; front = foot[:, 2].max(); tip = foot[foot[:, 2] >= front-.1*(front-ankle[2])].mean(0); ball = plain[side+'Toes']
             at[side+'Toes'] = ankle+(tip-ankle)*ball[2]/TOE_TIP; at[side+'Toes'][1] = self.scale*ball[1]
         super().eyes()

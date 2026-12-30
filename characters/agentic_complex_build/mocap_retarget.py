@@ -209,7 +209,7 @@ class MocapRetarget:
 
         pack = read_json(package.resolve(package.native_entry['presentation']))
         face = read_json(pack_rows.need(package.root, pack, 'animation', 'original-face-controls.json'))
-        self.face_controls = {c['name'] for c in face['controls'] if c['bones']}
+        self.face_controls = {c['name'] for c in face['controls'] if c['bones'] or c.get('blend_shapes')}
         self.face_poses = {p['name']: p['weights'] for p in face['poses']}
         self.vowels = {g['label']: g['vowels'] for g in face['lipsync_groups']}['normal']
 
@@ -536,7 +536,7 @@ class MocapRetarget:
         happy = 'happyl' if value('happy') > 0.55 else 'happym'
         for key, name, least in (('happy', happy, 0.20), ('surprised', 'surprisedsa', 0.25), ('angry', 'angrym', 0.25), ('sad', 'sads', 0.25)):
             if value(key) > least:
-                for prefix in ('eye_', 'brow_'):
+                for prefix in ('eye_', 'brow_', 'face_'):
                     pose('data_facialmorph_emotion_' + name, value(key), prefix)
         return {name: float(np.clip(weight, 0.0, 1.0)) for name, weight in out.items() if np.isfinite(weight)}
 

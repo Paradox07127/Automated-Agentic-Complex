@@ -97,9 +97,9 @@ def motions(work, rig):
 
 def behavior(work, name):
     """Write what she does when."""
-    lengths = {c['name']: c['length'] for c in read_json(work.root/ACTOR)['clips']}; once = lambda clip: dict(next=STAND, interruptible=True); loops = (STAND, RELAX, WALK['walk_loop'])
+    lengths = {c['name']: c['length'] for c in read_json(work.root/ACTOR)['clips']}; once = dict(next=STAND, interruptible=True); loops = (STAND, RELAX, WALK['walk_loop'])
     contexts = {**{t: ['speech.gesture', 'intent.explain', 'intent.offer'] for t in TALKS}, 'wave': ['intent.greet']}
-    work.add('animation/intent-motion-map.json', dict(schema='endfield-intent-motion-map-v1', crossfade_seconds=FADE, clips={c: dict(interruptible=True) if c in loops else once(c) for c in lengths},
+    work.add('animation/intent-motion-map.json', dict(schema='endfield-intent-motion-map-v1', crossfade_seconds=FADE, clips={c: dict(interruptible=True) if c in loops else once for c in lengths},
              events={e: dict(pool=[dict(clip='wave')], interrupt='user' if e == 'click.single' else 'mid') for e in GREETS}, activities={}, speech_gestures=dict(interval_seconds=TALK_EVERY),
              idle_tiers=[dict(after_s=IDLE_AFTER, interval_s=IDLE_EVERY, no_repeat=1, stance='stand', pool=[dict(clip='idle_3')])], motion_library={c: dict(reviewed=True, contexts=v) for c, v in contexts.items()}))
     work.add('animation/motion-bindings.json', dict(schema='endfield-motion-bindings/v1', overview=STAND, relax=RELAX, from_overview=RELAX, idle_bases=[STAND, RELAX]))
@@ -123,17 +123,14 @@ def profile(work, rig):
     work.add('interaction/look-at-setting.json', dict(schema='endfield-look-at-setting/v1', fields=GAZE))
 
 
-def voiced(work, character, voice):
-    """The voice component of a (recording, its language, its words)."""
-    file, language, text = voice; name = 'voice/%s/reference-1%s' % (language, file.suffix); work.place(name).write_bytes(file.read_bytes())
+def voiced(work, character):
+    """Her voice component, of a made recording."""
+    said = read_json(VOICE/'reference.json'); file, language, text = VOICE/'reference.wav', said['language'], said['text']; name = 'voice/%s/reference-1%s' % (language, file.suffix); work.place(name).write_bytes(file.read_bytes())
     return dict(character=character, language=language, model=dict(languages={language: dict(references=[dict(file=name, text=text)])}))
 
 
-def made_voice():said = read_json(VOICE/'reference.json'); return VOICE/'reference.wav', said['language'], said['text']
-
-
-def write(model, character, name, card, out, voice=None, version='1.0.0', tell=lambda stage: None):
-    """Write the package of `model` to the file `out`; returns build.write's report. voice: (a recording's path, its language, its words), None for the made one."""
+def write(model, character, name, card, out, version='1.0.0', tell=lambda stage: None):
+    """Write the package of `model` to the file `out`; returns build.write's report."""
     tell('textures'); chains.grow(model); decisions = parts.decide(model)
     with tempfile.TemporaryDirectory(prefix='model-import-') as folder:
         work = Work(Path(folder), character); rig = OwnRig(model); chosen, _ = kit.parts(model, decisions); _, conditions = switches.read(model)
@@ -146,7 +143,7 @@ def write(model, character, name, card, out, voice=None, version='1.0.0', tell=l
         work.add('animation/motion-graph.json', motion_graph.pack_graph(character, work.root, frames=lambda *_: (ends, documents)))
         definition = dict(schema='endfield-character-definition', schema_version=1, id=character, version=version, display=dict(name={'zh-Hans': name}), aliases=[],
                           origin=dict(kind='model', author=model.info.author, version=model.info.version, license=model.info.license), capabilities=['motion.idle', 'motion.preview', 'persona.dialogue', 'render.default'],
-                          components=dict(persona=dict(card=dict(file='persona/card.json'), lore=dict(file='persona/lore.json')), render=dict(native_bundle=dict(file=BUNDLE)), voice=voiced(work, character, voice or made_voice())))
+                          components=dict(persona=dict(card=dict(file='persona/card.json'), lore=dict(file='persona/lore.json')), render=dict(native_bundle=dict(file=BUNDLE)), voice=voiced(work, character)))
         if (picture := model.info.thumbnail) is not None:
             shown_as = 'ui/head'+('.png' if picture.startswith(b'\x89PNG') else '.jpg'); work.place(shown_as).write_bytes(picture); definition['components']['ui'] = dict(head=dict(file=shown_as), portrait=dict(file=shown_as))
         tell('package'); entry.update(library=entry['library_ssaa1'], actor_archive=dict(file=ACTOR), presentation=dict(file=PACK), default_clip=STAND, vulkan_frame=dict(file=package_format.VULKAN[1]))

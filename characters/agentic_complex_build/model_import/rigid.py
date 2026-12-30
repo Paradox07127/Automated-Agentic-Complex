@@ -24,7 +24,7 @@ def plain(row, *without):return {k: v.tolist() if isinstance(v, np.ndarray) else
 def write(work, model, fit):
     """Write mmd-physics.json and the cloth beside it into the package copy `work`. A model on the base's own skeleton gets two: the bodies move it in a
     dance, the base's cloth, and springs for what the base has not, in all else. Lengths are in the file's unit, places in rig axes in the bind pose."""
-    unit = model.rigid.unit; carriers = fit.carriers(); bodies, appends, rest = [], [], []
+    unit = model.rigid.unit; carriers = fit.carriers(); bodies, appends = [], []
     def placed(row):return frame(RIG@row['axes'], (row['place']@RIG-fit.origin)/unit)
     for row in model.rigid.bodies:
         bone = row['bone']; out = dict(plain(row, 'bone'), **placed(row), node=int(carriers[bone]) if bone >= 0 else fit.slots['hips'], writes=row['mode'] != 0 and bone in fit.own)

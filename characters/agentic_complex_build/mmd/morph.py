@@ -138,7 +138,7 @@ def bake(tracks, mapping):
 def look(bones, frames, face_controls):
     """{control: its values} of the eye_offset controls that turn her eyes as the eye bones of a VMD's bone keys do."""
     tracks = {name: rot * QFLIP for name, (_, rot) in sample_vmd(bones, frames, EYES).items()}
-    usable = {c['name'] for c in face_controls['controls'] if c['bones']}
+    usable = {c['name'] for c in face_controls['controls'] if moves(c)}
     still, out = np.tile([0, 0, 0, 1.0], (len(frames), 1)), {}
     for side, name in (('L', '左目'), ('R', '右目')):
         x, y, z = qrot(qmul(tracks.get(name, still), tracks.get('両目', still)), np.array([0, 0, 1.0])).T

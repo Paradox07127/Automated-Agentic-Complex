@@ -4,8 +4,12 @@ from pathlib import Path
 import tempfile
 import unittest
 
+import numpy as np
+
 import test_model_import as box
+from agentic_complex_build import import_vmd, mocap_retarget
 from agentic_complex_build.model_import import formats, own_build, own_face
+from api import character
 from character_library import Package
 from motion import catalog
 from motion.chooser import Pack
@@ -30,6 +34,22 @@ class OwnBuildTest(unittest.TestCase):
         # The players read these by name; without the depth the Windows one cannot show her, without a second colour no stage is drawn behind her dance.
         frame = read('graph/frame-graph.json'); self.assertLessEqual({'hdr', 'depth', 'camera-depth', 'motion', 'atlas-raw'}, {t['id'] for t in frame['targets']})
         self.assertEqual([c['target'] for p in frame['passes'] if p['id'] == 'pre-gbuffer' for c in p['colors']][1:], ['motion'])
+
+    def test_dances_mocap_and_the_expression_list_find_her_face(self):
+        def expressive(doc):
+            preset = doc['extensions']['VRMC_vrm']['expressions']['preset']; preset.update({name: preset['lookLeft'] for name in ('aa', 'blinkLeft', 'blinkRight', 'happy')})
+        package = self.built(expressive); shown = np.linspace(0, 1, 31); bake = lambda *names: import_vmd.face_clip(package, 'dance', [dict.fromkeys(names, shown)], dict(a='a', blink='blink', smile='face_happy', left='look_left'))
+        # A dance without a face is no failure either.
+        self.assertIsNone(bake()); self.assertEqual(bake('a', 'blink', 'smile', 'left')['mapped'], ['a', 'blink', 'left', 'smile'])
+        with tempfile.TemporaryDirectory() as cache:live = mocap_retarget.MocapRetarget(package, Path(cache))
+        for seen in (dict(gaze_x=-1.), dict(blink_l=1.), dict(vowel_a=1.), dict(happy=1.)):self.assertTrue(live._controls(seen), seen)
+        self.assertEqual([e['name'] for e in character._expressions(package)], ['happym'])
+
+    def test_a_model_all_of_glass_still_has_a_shadow_to_bind(self):
+        def glass(doc):
+            for material in doc['materials']:material.update(alphaMode='BLEND'); material['pbrMetallicRoughness']['baseColorFactor'] = [1, 1, 1, .5]
+        frame = json.loads((self.built(glass).root/'graph/frame-graph.json').read_text(encoding='utf-8'))
+        self.assertTrue(next(p['geometry'] for p in frame['passes'] if p['id'] == 'character-atlas'))
 
     def test_a_model_without_expressions_talks_with_a_closed_mouth(self):
         def bare(doc):

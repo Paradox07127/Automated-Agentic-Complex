@@ -5,7 +5,7 @@ import numpy as np
 
 from . import cutout, kit
 from .build import held, smooth_normals
-from .parts import base_color
+from .parts import base_color, lit, settled
 from .skeleton import RIG
 
 FOLDER = 'plain/'
@@ -83,7 +83,7 @@ def layers(material):
         return np.dstack((cutout.filled(color, holes >= cutout.HALF), holes)), .5, False, True
     if material.alpha == 'blend':
         clear = clear if material.color is None else material.color[..., 3].astype(np.float32); clear = clear*float(material.factor[3])
-        if (thin := clear < 255*SOLID).any():return np.dstack((color, clear)), SOLID, True, not thin.all()
+        if (thin := clear < 255*SOLID).any():return np.dstack((cutout.filled(color, clear > 0), clear)), SOLID, True, not thin.all()
     return np.dstack((color, np.full(color.shape[:2], 255, np.float32))), 0., False, True
 
 
@@ -155,14 +155,15 @@ def write(work, model, fit, chosen, faces):
     """Write the documents of the plain look into the package copy `work` and its meshes into its palette; returns the bundle's references to them;
     work.source has its draws then, and work.vertices part_mesh()'s of each mesh. chosen: kit.parts()'s Parts; faces: mesh index -> (rig nodes, weights) of the meshes the face bones move."""
     smooth = smooth_normals(model); carried = [held(*faces[i] if i in faces else fit.bound(m)) for i, m in enumerate(model.meshes)]; made = {}
-    top = max(float(fit.placed(m)[:, 1].max()) for m in model.meshes); draws, casters, solid, lines, blended = [], [], [], [], []; work.palette['meshes'] = []; work.vertices = {}
+    top = max(float(fit.placed(model.meshes[i])[np.unique(model.meshes[i].triangles[mask]), 1].max()) for p in chosen for i, mask, _ in p.pieces); draws, casters, solid, lines, blended = [], [], [], [], []; work.palette['meshes'] = []; work.vertices = {}
     def put(raw, name):
         if raw not in made:made[raw] = work.put(raw, FOLDER+name)
         return made[raw]
     def zeros(read):return put(bytes(READS[read][3]), READS[read][2]+'.bin')
     place = put(np.eye(4, dtype='<f4').tobytes()+bytes(READS['instance'][3]-64), 'place.bin')
+    materials = [lit(m) if m.emission_factor.any() else m for m in settled(model)]
     for part in chosen:
-        material = model.materials[part.material]; pixels, cutoff, thin, whole = layers(material); streams, indices, nodes, vertices = part_mesh(part, model, fit, carried, smooth)
+        material = materials[part.material]; pixels, cutoff, thin, whole = layers(material); streams, indices, nodes, vertices = part_mesh(part, model, fit, carried, smooth)
         name = 'plain/'+part.name; work.vertices[name] = vertices; folder = 'meshes/'+part.name+'/'; count = len(streams[0]); kind = part.kind
         work.palette['meshes'].append(dict(mesh=name, bones=[dict(source_transform_id=fit.rest[n]['source_id'], bindpose_row_major=np.linalg.inv(fit.bind[n]).ravel().tolist()) for n in nodes]))
         attributes = [dict(put(s.astype('<u4' if f.endswith('UINT') else '<f4').tobytes(), folder+label+'.bin'), location=i, source_channel=channel, format=f, stride=4*size)
@@ -184,6 +185,8 @@ def write(work, model, fit, chosen, faces):
             if material.outlined and kind not in UNLINED:add(lines, 'PlainOutline', ('plain_outline_vertex', 'plain_outline'), INSIDE, GREATER_EQUAL, True)
         # What is solid of it stands at the same depth.
         if thin:add(blended, 'PlainBlend', ('plain_vertex', 'plain_blend'), two, GREATER, False, OVER)
+    # The Mac's renderer takes the caster's block from a draw, which one that is nowhere solid leaves empty.
+    if not casters:casters.append(draw('PlainShadow', ('plain_shadow_vertex', 'plain_shadow'), BOTH_SIDES, GREATER_EQUAL, True))
     order = {'plain/'+p.name: (model.materials[p.material].order, k) for k, p in enumerate(chosen)}; blended.sort(key=lambda i: order[draws[i]['mesh']])
     work.source = dict(draws=draws); camera = dict(follow=[0, top/2, 0], look_at=[0, top/2, 0], distance=2.35*top, vertical_fov=27., pitch=0., y_axis_value=1.5, reference_aspect=16/9, near=.1, far=100.)
     for name, doc in ((SOURCE, work.source), (FOLDER+'programs.json', programs()), (GRAPH, frame(solid, lines, blended, casters)), (FOLDER+'camera.json', dict(camera=dict(show_cam=camera)))):work.write(name, doc)

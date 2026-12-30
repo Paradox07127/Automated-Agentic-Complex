@@ -20,7 +20,7 @@ BONES = {**CENTRE, **{side+s: side[0].upper()+' '+b for side in SIDES for s, b i
 NECK, HEAD, DOWN, BACK = np.radians([17, 8.6, 19, 8])
 # How high a Biped's ankle stands and how far ahead of it its heel ends, in lengths of its leg.
 ANKLE, HEEL = .121, -.06
-# A foot stands on what is lower than this, in metres, and slower than this, in metres a second.
+# A foot stands on what is lower than this, in lengths of a leg, and slower than this, in lengths a second.
 LOW, SLOW = .015, .35
 # What of its sole is this much higher than the lowest, in metres, bears a third as much.
 TOUCH = .004
@@ -138,20 +138,20 @@ def headed(clip, rig):
 
 
 def standing(source):
-    """(whether each end of a foot is on the ground from one frame to the next, how fast it goes, whether the foot stands). source: a Biped's heel and tip of the toes."""
+    """Whether a foot stands from one frame to the next. source: a Biped's heel and tip of the toes, in lengths of its leg."""
     speed = np.linalg.norm(np.diff(source, axis=1)*(1, 0, 1), axis=2)*FPS; low = np.maximum(source[:, 1:, 1], source[:, :-1, 1]) < LOW
-    return low, speed, (low & (speed < SLOW)).any(0)
+    return (low & (speed < SLOW)).any(0)
 
 
 def contacts(motion):
     """Side -> the seconds it stands from and to, a pair a time."""
-    return {name: [[a/FPS, (b+1)/FPS] for a, b in contact_intervals(standing(source)[2])] for name, source in zip('LR', motion.soles)}
+    return {name: [[a/FPS, (b+1)/FPS] for a, b in contact_intervals(standing(source))] for name, source in zip('LR', motion.soles)}
 
 
 def stood(points, source):
     """How far to move a foot in each frame, (frames, 3), for it not to slide while it stands. points: those of its sole that can touch a floor, source: the Biped's heel
     and tip of the toes, which tell when it stands. It stands on those that touch and move less, for a foot may roll and pivot."""
-    flat = np.array([1, 0, 1]); stands = standing(source)[2]; way = np.diff(points, axis=1)*flat; high = points[..., 1]-points[..., 1].min(0); high = np.maximum(high[:, 1:], high[:, :-1])
+    flat = np.array([1, 0, 1]); stands = standing(source); way = np.diff(points, axis=1)*flat; high = points[..., 1]-points[..., 1].min(0); high = np.maximum(high[:, 1:], high[:, :-1])
     share = np.exp(-high/TOUCH)/((way**2).sum(2)*FPS**2+1e-4)*stands; share /= np.maximum(share.sum(0), 1e-9); runs = []
     slid = np.concatenate([np.zeros((1, 3)), np.cumsum((share[..., None]*way).sum(0), 0)]); end = len(slid)-1; at, moves = [0, end], [np.zeros(3)]*2
     for first, last in contact_intervals(stands):
@@ -178,14 +178,15 @@ def fitted(motion, rig):
     joints = [hung(s+'UpperLeg') for s in SIDES]; hips = rig.leg*(motion.joints.mean(0)-[0, ANKLE, 0])+[0, rig.ankle, 0]-(joints[0]+joints[1])/2
     # Her feet stand as much farther apart than the Biped's as her hips are wider.
     wide = apart(joints)-rig.leg*apart(motion.joints); goals = []; low = np.zeros(len(hips))
-    for side, joint, sign, (heel, tip) in zip(SIDES, joints, (-1, 1), rig.leg*motion.soles):
+    for side, joint, sign, source in zip(SIDES, joints, (-1, 1), motion.soles):
+        heel, tip = rig.leg*source
         points = soled(rig, side); at, turned = (0, hung(side+'Toes')), (turns[side+'Foot'], turns[side+'Toes'])
         def off(k, point):return at[k]+turned[k]@point
         on = np.clip((heel[:, 1]-tip[:, 1])/.04+1.25, 0, 1)[:, None]; mine = [off(*p) for p in points[-2:]]
         # What stands on the ground stays there: the toes, or the heel while they are up.
         goal = (heel-mine[0])*(1-on)+(tip-mine[1])*on+turned[0]@[sign*wide, 0, 0]*np.array([1, 0, 1])
         goal[:, 1] = np.minimum(heel, tip)[:, 1].clip(0)-np.min([off(*p)[:, 1] for p in points[:-2]], 0)
-        goal += stood(np.array([goal+off(*p) for p in points[:-2]]), np.array([heel, tip])); goals.append(goal)
+        goal += stood(np.array([goal+off(*p) for p in points[:-2]]), source); goals.append(goal)
         # A stretched leg that does not come down to its foot lowers her.
         way = hips+joint-goal; low = np.maximum(low, way[:, 1]-np.sqrt((.9995*rig.leg)**2-(way[:, [0, 2]]**2).sum(1).clip(0, rig.leg**2*.9)))
     # Smoothly, but as they are at both ends, where another motion follows on.
