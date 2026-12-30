@@ -16,8 +16,10 @@ import styles from './Deck.module.css';
 
 /** VMD's frame. */
 const FRAME_S = 1 / 30;
-/** The shortest part the renderers repeat. */
-const PART_S = 0.2;
+/** The shortest part: the renderers refuse one under 0.2 s in single precision. */
+const PART_S = 0.21;
+/** What a handle stopped at PART_S may miss it by in floating point. */
+const ROUND_S = 1e-6;
 /** Reports a seek has not reached yet come within it. */
 const SEEK_MS = 400;
 
@@ -100,7 +102,7 @@ export function Deck({ ref, entry, ...p }: DeckProps) {
   const { t, dragging, bar } = useSeekBar(now && now.t, total, seek, toggle);
   /** Where she is, or where the seek before this one took her. */
   const here = () => (performance.now() < aimed.current.until ? aimed.current.at : t);
-  const cuts = p.detail?.camera?.cuts;
+  const cuts = entry?.hasCamera && entry.useCamera ? p.detail?.camera?.cuts : undefined;
   const frame = (by: -1 | 1) => {
     if (!now) return;
     if (!now.paused) control({ op: 'pause' });
@@ -126,8 +128,8 @@ export function Deck({ ref, entry, ...p }: DeckProps) {
     else if (part?.b != null) control({ op: 'loop', part: null });
     setPart(next);
   };
-  const setA = (at: number) => put({ a: at, b: part?.b != null && part.b - at >= PART_S ? part.b : null });
-  const setB = (at: number) => at - (part?.a ?? 0) >= PART_S && put({ a: part?.a ?? 0, b: at });
+  const setA = (at: number) => put({ a: at, b: part?.b != null && part.b - at > PART_S - ROUND_S ? part.b : null });
+  const setB = (at: number) => at - (part?.a ?? 0) > PART_S - ROUND_S && put({ a: part?.a ?? 0, b: at });
   const nextMark = () => {
     if (part?.b != null) put(null);
     else if (part && here() - part.a >= PART_S) setB(here());

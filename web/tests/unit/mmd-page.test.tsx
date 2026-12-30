@@ -406,6 +406,55 @@ describe('舞蹈 page', () => {
     await waitFor(() => expect(control.mock.calls.map(([c]) => c)).toEqual([{ op: 'seek', at: 7 }, { op: 'resume' }]));
   });
 
+  it('leaves the dance on the stage alone while the files of another one are changed', async () => {
+    vi.mocked(bridge.mmd.list).mockResolvedValue({ ok: true, entries: [{ ...DANCE, vocal: { name: 'v.wav', offsetS: 0, volume: 1 } }, TWO[1]!] });
+    const { show, at } = stage();
+    const set = vi.spyOn(bridge.mmd, 'setMedia').mockResolvedValue(SAVED);
+    await mount('&sel=mmd_b');
+    await waitFor(() => expect(show).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'mmd_b' })));
+    await at(3, true, 'mmd_b');
+    const before = show.mock.calls.length;
+    await click(await screen.findByRole('button', { name: '更换配套文件' }));
+    const dialog = within(await screen.findByRole('dialog', { name: '更换配套文件' }));
+    fireEvent.keyDown(dialog.getByRole('spinbutton', { name: '人声音量' }), { key: 'ArrowDown' });
+    await click(dialog.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(set).toHaveBeenCalledWith('mmd_a', expect.anything()));
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(show.mock.calls.length).toBe(before);
+  });
+
+  it('does not load the dance again for a change of its lyrics alone', async () => {
+    const sung = { ...DANCE, vocal: { name: 'v.wav', offsetS: 0, volume: 1 }, lyrics: { name: 'a.lrc', offsetS: 0, shown: true } };
+    vi.mocked(bridge.mmd.list).mockResolvedValue({ ok: true, entries: [sung] });
+    const { show, at } = stage();
+    const set = vi.spyOn(bridge.mmd, 'setMedia').mockResolvedValue(SAVED);
+    await mount();
+    await waitFor(() => expect(show).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'mmd_a' })));
+    await at(3, true);
+    const before = show.mock.calls.length;
+    await click(await screen.findByRole('switch', { name: '显示歌词' }));
+    await waitFor(() => expect(set).toHaveBeenCalled());
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(show.mock.calls.length).toBe(before);
+  });
+
+  it('停止 also calls off a play that waits for a change being saved', async () => {
+    vi.mocked(bridge.mmd.list).mockResolvedValue({ ok: true, entries: TWO });
+    const play = vi.spyOn(bridge.dances, 'play');
+    await mount();
+    await waitFor(() => expect(shelf.props.playOff).toBeNull());
+    await act(async () => shelf.props.onPlay({ start: 'mmd_a', ids: ['mmd_a', 'mmd_b'], from: 'all' }));
+    await waitFor(() => expect(shelf.props.desk).toBe(true));
+    const saving = deferred<typeof SAVED>();
+    vi.spyOn(bridge.mmd, 'setMedia').mockReturnValue(saving.promise);
+    const [a] = TWO as [MmdEntry], sound = (shelf.props.offsets(a) as ReactElement<{ sound: DanceSound }>).props.sound;
+    await act(async () => sound.set(a, { ...sound.of(a), bgm: { offsetS: 1 } }));
+    await act(async () => shelf.props.onPlay({ start: 'mmd_b' }));
+    await click(screen.getByRole('button', { name: '停止桌面播放' }));
+    await act(async () => saving.resolve(SAVED));
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
   it('moves the music of the dance whose offsets are open, not of another that plays', async () => {
     vi.mocked(bridge.mmd.list).mockResolvedValue({ ok: true, entries: TWO });
     const { control } = stage();
@@ -432,9 +481,23 @@ describe('舞蹈 page', () => {
     expect(remove.mock.calls).toEqual([['mmd_a'], ['mmd_b']]);
     await click(await screen.findByRole('button', { name: '撤销' }));
     expect(restore.mock.calls).toEqual([['mmd_a'], ['mmd_b']]);
-    // The list's own ⌘Z has the same way back.
+    // The list's own ⌘Z has the same way back, which is gone once used.
     await act(async () => shelf.changed.mock.lastCall![0]());
-    expect(restore).toHaveBeenCalledTimes(4);
+    expect(restore).toHaveBeenCalledTimes(2);
+  });
+
+  it('撤销 of several dances goes on after the one that failed', async () => {
+    vi.mocked(bridge.mmd.list).mockResolvedValue({ ok: true, entries: TWO });
+    vi.spyOn(bridge.mmd, 'remove').mockResolvedValue({ ok: true });
+    const restore = vi.spyOn(bridge.mmd, 'restore').mockResolvedValueOnce({ ok: true }).mockResolvedValueOnce({ ok: false, reason: 'busy' }).mockResolvedValue({ ok: true });
+    await mount();
+    await waitFor(() => expect(shelf.props.entries).toHaveLength(2));
+    await act(async () => shelf.props.onRemove(TWO));
+    await click(within(screen.getByRole('dialog', { name: '删除 2 支舞蹈' })).getByRole('button', { name: '删除' }));
+    const back = shelf.changed.mock.lastCall![0];
+    await act(async () => back());
+    await act(async () => back());
+    expect(restore.mock.calls).toEqual([['mmd_a'], ['mmd_b'], ['mmd_b']]);
   });
 
   it('a dance that cannot be made for her is not played, and the key says why', async () => {

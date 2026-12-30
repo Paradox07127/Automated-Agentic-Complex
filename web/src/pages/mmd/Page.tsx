@@ -41,6 +41,7 @@ import { MediaDialog } from './MediaDialog';
 import { Offsets } from './Offsets';
 import { Shelf, type ShelfHandle } from './Shelf';
 import { Status, type StatusLine } from './Status';
+import { notPlayable } from './shelfRows';
 import { useMmdImport } from './useMmdImport';
 import { useSound } from './useSound';
 import styles from './Page.module.css';
@@ -93,11 +94,11 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     void qc.invalidateQueries({ queryKey: ['mmd', 'detail'] });
     return qc.invalidateQueries({ queryKey: ['mmd', 'list'] });
   };
-  const mmdImport = useMmdImport((added) => {
+  const mmdImport = useMmdImport((added, changed) => {
     if (added[0]) {
       setSel(added[0].id);
       setRequest((r) => r + 1);
-    } else replay();
+    } else if (changed === staged.current) replay();
     return refresh();
   });
   // Files dropped on her open this page with `?drop=`: they are scanned as if picked here, once, as the token is good for one scan.
@@ -132,10 +133,22 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const rename = (id: string, title: string) => void change('rename', [id], () => getBridge().mmd.rename(id, title));
   const remove = async (gone: MmdEntry[]) => {
     const { mmd } = getBridge();
-    if (onDesk && gone.includes(onDesk)) await getBridge().dances.stop().catch(failed('page.stopFailed'));
+    if (gone.some((e) => e.id === onDesk?.id)) {
+      try {
+        await getBridge().dances.stop();
+      } catch (e) {
+        return failed('page.stopFailed')(e);
+      }
+    }
     const ids = await change('remove', gone.map((e) => e.id), mmd.remove);
     if (ids.length === 0) return;
-    const back = () => change('restore', ids, mmd.restore);
+    let left = ids;
+    const back = async () => {
+      const going = left;
+      left = [];
+      const done = await change('restore', going, mmd.restore);
+      left = going.filter((id) => !done.includes(id));
+    };
     shelf.current?.changed(back);
     toast(ids.length === 1 ? t('page.removed', { title: gone[0]!.title }) : t('page.removedCount', { count: ids.length }),
       { action: { label: t('common:actions.undo'), onClick: () => void back() } });
@@ -174,9 +187,11 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   // The stage's place in the dance, and the one it goes back to once it plays again with another mix.
   const heard = useRef<PreviewPosition | null>(null);
   const again = useRef<PreviewPosition | null>(null);
+  /** The dance shown; a save that ends later asks for the one shown by then. */
+  const showing = useRef<string>(undefined);
   const goBack = () => {
     // A load that has not shown yet has ended the place it goes back to.
-    if (again.current?.action !== picked?.id) again.current = heard.current;
+    if (again.current?.action !== showing.current) again.current = heard.current;
   };
   const replay = () => {
     goBack();
@@ -200,9 +215,9 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const importOff = blocked ?? (mmdImport.running || importing.running ? t('page.importing') : null);
   // An import of dances leaves her as she is; any other loads her again.
   const playOff = blocked ?? (importing.running && importing.kind !== 'mmd' ? t('page.importing') : null);
-  // Off, the cache of a read before stays unused.
-  const entries = dance && ch ? (list.data ?? []) : [];
-  const why = (e: MmdEntry) => (e.failed[current] === undefined ? null : motionImportReason(e.failed[current], undefined));
+  // Off, the cache of a read before stays unused. Newest first, as the list shows them.
+  const entries = dance && ch ? (list.data ?? []).toSorted((a, b) => b.importedAt - a.importedAt) : [];
+  const why = (e: MmdEntry) => notPlayable(e, current);
   const dances = useDances(dance);
   // Her reports, 4 a second, draw the player alone.
   const [run, setRun] = useState<{ id: string; paused: boolean } | null>(null);
@@ -216,6 +231,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   }
   const picked = onDesk ?? entries.find((e) => e.id === sel) ?? entries[0];
   const desk = onDesk !== undefined;
+  showing.current = picked?.id;
   const faulty = picked ? why(picked) : null;
   const playable = picked != null && faulty == null;
   const loop = dances.state?.loop ?? 'all';
@@ -257,18 +273,20 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   // What the user asked for until it is saved.
   const [asked, setAsked] = useState<number | null>(null);
   const speeds = useRef(0);
+  /** Ends once the speed and the mode picked last are saved: a play has them. */
+  const asking = useRef<Promise<unknown>>(Promise.resolve());
   const speed = asked ?? dances.state?.speed ?? 1;
   const setSpeed = (v: number) => {
     const mine = (speeds.current += 1);
     setAsked(v);
     if (desk) void getBridge().avatar.controlAction({ op: 'rate', rate: v }).catch(() => {});
-    void dances.change({ op: 'speed', speed: v }).catch(failed('inspector.offsetFailed')).then(() => speeds.current === mine && setAsked(null));
+    asking.current = dances.change({ op: 'speed', speed: v }).catch(failed('inspector.offsetFailed')).then(() => speeds.current === mine && setAsked(null));
   };
   useEffect(() => controlStage({ op: 'rate', rate: speed }), [speed]);
   const setLoop = (to: DanceLoop) => {
     // The stage loads again to play in a loop, or out of one.
     if ((to === 'one') !== (loop === 'one')) goBack();
-    void dances.change({ op: 'loop', loop: to }).catch(failed('inspector.offsetFailed'));
+    asking.current = dances.change({ op: 'loop', loop: to }).catch(failed('inspector.offsetFailed'));
   };
   /** On the stage, from its start. */
   const preview = (id: string) => {
@@ -315,16 +333,23 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   useEffect(() => {
     if (desk) giveWay();
   }, [desk]);
+  const plays = useRef(0);
+  // 停止, another character and 舞蹈 turned off end a play still waiting for a save.
+  useEffect(() => void (plays.current += 1), [current, dance]);
   const play = (o: DancesPlay) => {
+    const mine = (plays.current += 1);
     giveWay();
-    void sound.saved().then(() => getBridge().dances.play(o)).then(
+    void Promise.all([sound.saved(), asking.current]).then(() => (mine === plays.current ? getBridge().dances.play(o) : null)).then(
       (r) => {
-        if (!r.ok) toast(t(r.reason === 'empty' ? 'deck.empty' : 'page.playFailed'), { severity: 'danger' });
+        if (r && !r.ok) toast(t(r.reason === 'empty' ? 'deck.empty' : 'page.playFailed'), { severity: 'danger' });
       },
       playFailed,
     );
   };
-  const stop = () => void getBridge().dances.stop().catch(failed('page.stopFailed'));
+  const stop = () => {
+    plays.current += 1;
+    void getBridge().dances.stop().catch(failed('page.stopFailed'));
+  };
   const option = async (id: string, o: Pick<MmdMedia, 'useCamera' | 'footIk'>) => {
     setSaving(true);
     await sound.saved();

@@ -54,7 +54,7 @@ export function useSound(id: string | undefined, shift: (c: PlayControl) => void
   return {
     of,
     set: (entry, at) => {
-      const value = of(entry), heard = at.bgm !== value.bgm || at.vocal !== value.vocal;
+      const value = of(entry), heard = at.bgm?.offsetS !== value.bgm?.offsetS || at.vocal?.offsetS !== value.vocal?.offsetS || at.vocal?.volume !== value.vocal?.volume;
       if (pending.current && pending.current.id !== entry.id) void save();
       if (heard && entry.id === id && at.bgm && value.bgm && at.vocal === null) shift({ op: 'shift', by: at.bgm.offsetS - value.bgm.offsetS });
       setOwn((all) => ({ ...all, [entry.id]: at }));

@@ -83,7 +83,8 @@ const missedOf = (failed: { title: string; reason: string; detail: string }[]): 
 
 /** One scan, import or change of a dance's files at a time; `onImported` runs once the avatar is back, with the dances an import added (none after `setMedia`, which ends
  *  when it does). */
-export function useMmdImport(onImported: (added: ImportedMotion[]) => unknown): MmdImport {
+/** `changed`: the dance whose files were changed, with nothing added. */
+export function useMmdImport(onImported: (added: ImportedMotion[], changed?: string) => unknown): MmdImport {
   const [running, setRunning] = useState(false);
   const [note, setNote] = useState<MmdImport['note']>(null);
   const [pending, setPending] = useState<MmdImport['pending']>(null);
@@ -246,7 +247,7 @@ export function useMmdImport(onImported: (added: ImportedMotion[]) => unknown): 
           if (r.ok) {
             const lost = lostPictures([r.action]);
             setNote({ ok: true, text: i18next.t('mmd:note.mediaSaved', { title: r.action.title }) + (lost ? lost.said : '') + lostFonts([r.action]), ...(lost && { pictures: lost.pictures }) });
-            return onImported([]);
+            return onImported([], id);
           }
           if (r.reason !== 'cancelled') refused(r, 'mediaFailed');
         },

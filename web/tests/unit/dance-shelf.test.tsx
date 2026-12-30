@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createRef } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { DancesChange, DancesState } from '../../../protocol/ui-bridge/dances.mts';
 import { createFakeBridge } from '../../src/bridge/fake';
@@ -90,6 +91,25 @@ it('plays from the row in the order shown, without the dances she cannot play', 
   await waitFor(() => expect(shown()).toEqual(['丁', '甲']));
   fireEvent.click(within(row('甲')).getByRole('button', { name: '在桌面播放' }));
   expect(calls.onPlay).toHaveBeenLastCalledWith({ start: 'a' });
+});
+
+it('gives the player the order shown in 全部, unless the dance has its place in the queue', async () => {
+  const ref = createRef<ShelfHandle>();
+  await mount({ ref, shown: 'd' });
+  expect(ref.current!.playOf()).toEqual({ ids: ['b', 'd', 'a'], from: 'all', start: 'd' });
+  await act(async () => void (await save({ op: 'add', to: 'queue', ids: ['d', 'a'] })));
+  await waitFor(() => expect(ref.current!.playOf()).toEqual({ start: 'd' }));
+});
+
+it('an arrow at the end of the list does not start its dance over', async () => {
+  await mount({ shown: 'd' });
+  fireEvent.click(row('丁'));
+  row('丁').focus();
+  key('ArrowDown');
+  await waitFor(() => expect(calls.onPreview).toHaveBeenLastCalledWith('a'));
+  calls.onPreview.mockClear();
+  key('ArrowDown');
+  expect(calls.onPreview).not.toHaveBeenCalled();
 });
 
 it('only selects while the desktop plays', async () => {

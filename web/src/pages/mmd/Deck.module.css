@@ -101,10 +101,12 @@
 }
 
 .handle[data-end='a'] {
+  left: max(16px, var(--f) * 100%);
   translate: -100% 0;
 }
 
 .handle[data-end='b'] {
+  left: min(100% - 16px, var(--f) * 100%);
   border-radius: var(--ef-r-g4) var(--ef-r-g4) var(--ef-r-g4) 0;
 }
 

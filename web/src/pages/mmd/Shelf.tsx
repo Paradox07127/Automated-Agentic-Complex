@@ -219,7 +219,7 @@ export function Shelf(p: ShelfProps) {
       }
       go(one(shown!));
     },
-    playOf: () => (place === 'all' || !order.includes(shown!) ? null : playFrom(shown!)),
+    playOf: () => (!order.includes(shown!) ? null : place === 'all' && state.queue.includes(shown!) ? { start: shown! } : playFrom(shown!)),
     changed: (back) => void (undo.current = back),
   }));
   const upTo = (id: string): Picked => {
@@ -263,8 +263,8 @@ export function Shelf(p: ShelfProps) {
     const ids = chosen.length > 0 ? chosen : at >= 0 ? [order[at]!] : [];
     const act = (): unknown => {
       if (commandKey().down(e)) {
-        if (e.key === 'a' && order.length > 0) return setPicked({ ids: new Set(order), at: at >= 0 ? pick.at : order[0]!, pivot: order[0]! });
-        if (e.key === 'z' && undo.current) return takeBack(undo.current);
+        if (e.key.toLowerCase() === 'a' && order.length > 0) return setPicked({ ids: new Set(order), at: at >= 0 ? pick.at : order[0]!, pivot: order[0]! });
+        if (e.key.toLowerCase() === 'z' && !e.shiftKey && undo.current) return takeBack(undo.current);
         return false;
       }
       if (e.ctrlKey || e.metaKey) return false;
@@ -281,7 +281,7 @@ export function Shelf(p: ShelfProps) {
         const id = order[at < 0 ? 0 : Math.max(0, Math.min(order.length - 1, at + step))];
         if (id === undefined) return false;
         go(e.shiftKey ? upTo(id) : one(id));
-        return e.shiftKey ? undefined : preview(id);
+        return e.shiftKey || id === order[at] ? undefined : preview(id);
       }
       // A key in focus is pressed by these itself.
       const onKeyItself = e.target instanceof Element && e.target.closest('button, a, [role="slider"]') !== null;
@@ -298,8 +298,8 @@ export function Shelf(p: ShelfProps) {
     if (act() !== false) e.preventDefault();
   };
 
-  const act = useRef({ onKey, start, chosen, many, pick, order, place, upTo, preview, play, favorite, title });
-  act.current = { onKey, start, chosen, many, pick, order, place, upTo, preview, play, favorite, title };
+  const act = useRef({ onKey, start, chosen, many, pick, upTo, preview, play, favorite, title });
+  act.current = { onKey, start, chosen, many, pick, upTo, preview, play, favorite, title };
   const props = useRef(p);
   props.current = p;
   useEffect(() => {
@@ -429,6 +429,7 @@ export function Shelf(p: ShelfProps) {
     </div>
   );
 
+  const queued = place === 'queue' ? inPlace('queue') : NONE;
   const liked = t(chosen.every((id) => state.favorites.includes(id)) ? 'shelf.unfavorite' : 'shelf.favorite');
   // A drag needs the names it can be dropped on.
   const bar = drag ? null : many ? (
@@ -460,13 +461,13 @@ export function Shelf(p: ShelfProps) {
         {t('shelf.queue')}
         <small>
           {state.from !== null && <span>{t('shelf.from', { list: name(state.from) })}</span>}
-          <span>{t('shelf.count', { count: inPlace('queue').length })}</span>
-          <span>{minSec(inPlace('queue').reduce((s, e) => s + e.durationS, 0))}</span>
+          <span>{t('shelf.count', { count: queued.length })}</span>
+          <span>{minSec(queued.reduce((s, e) => s + e.durationS, 0))}</span>
         </small>
       </b>
-      {state.queue.length > 0 && (
+      {queued.length > 0 && (
         <>
-          <button type="button" className={styles.cap} onClick={() => void create(state.queue)}>
+          <button type="button" className={styles.cap} onClick={() => void create(queued.map((e) => e.id))}>
             <ShelfGlyph name="list" />
             <span>{t('shelf.keep')}</span>
           </button>
