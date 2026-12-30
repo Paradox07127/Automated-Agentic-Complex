@@ -129,10 +129,19 @@ The difficulty sets how well she and the guests play.
 
 She raises her hand when she draws or stands. If the Operator has no such motion, she just sits.
 
-When she buys certain blessings that raise the point cap, she makes a passing remark.
+## Talk while you play
+
+Hold your talk shortcut and speak, or press the quick input shortcut and type. She knows how the game stands, and looks at you as she answers.
+
+- **Dou Dizhu**: the cards in her hand are her secret. Ask, and she teases in her own way: a hint may be true or a bluff. How many cards she has left she tells you straight. When you are both against the landlord, she talks over how to play but names no card, because the landlord hears it too. Once the round is over, you can ask what she was left with.
+- **Twenty-one**: every hand lies open, so she tells you what is there. She does not know the next card either.
+- She does not go easy on you, and talking does not change how she plays.
+- Say “another round”, “let's play Dou Dizhu” or “I'm done”, and she deals again or clears the table. Drawing and playing cards stay with you.
+
+She says something by herself when somebody plays a bomb, you or she goes bust, the lead between you changes, one of you is nearly out of cards, a game ends, or she buys a blessing that raises the point cap.
 
 > [!NOTE]
-> The game is worked out on your computer and is not sent anywhere. Only that remark is written by the model you chose, which uses a little of your quota; the model only knows she bought that kind of thing. Without a model, or while she is muted, in Do Not Disturb, or you are in a meeting, she says nothing.
+> The game is worked out on your computer. Only when you talk to her, or she speaks up, does the model you chose get the game as she sees it, which uses a little of your quota; in Dou Dizhu your hand is never sent. She does not speak up without a model, with speaking up turned off, while she is muted, in Do Not Disturb, or while you are in a meeting.
 
 ## Sound
 
@@ -144,7 +153,7 @@ Shuffling and playing cards make a sound, and she says a recorded line as a game
 
 ## Other things wait while she plays
 
-From sitting down to leaving the table, she only plays: she does not speak up or look at the screen, and a live collaboration ends. Results, reminders and news of coding sessions are told once she has left. Approvals and her questions still show. She still answers when you talk to her, and still watches your mouse.
+From sitting down to leaving the table, she only plays: she speaks up about nothing but the game and does not look at the screen, and a live collaboration ends. Results, reminders and news of coding sessions are told once she has left. Approvals and her questions still show. She still answers when you talk to her, and still watches your mouse.
 
 ## Leave or play again
 

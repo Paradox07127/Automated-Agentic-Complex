@@ -2,6 +2,7 @@ from concurrent.futures import Future
 import threading
 
 from character_agent.services.dailies_tool import DailiesTurn
+from character_agent.services.table_tool import CardTableTurn
 from character_agent.services.focus_tool import FocusTurn
 from character_agent.services.timed_tool import TimedTurn
 from character_agent.services.work import WorkTurn
@@ -11,7 +12,8 @@ from tool_gateway.registry import ToolSource, tool
 
 def _starts(name, args):
     """Whether the call starts or adds something, which the harness may send again."""
-    return name == 'work_start' or name == 'timed' and args.get('action') in ('add', 'run_now') or name == 'game_dailies' and args.get('action') == 'start'
+    return name == 'work_start' or name == 'timed' and args.get('action') in ('add', 'run_now') \
+        or name == 'game_dailies' and args.get('action') == 'start' or name == 'card_table' and args.get('action') == 'deal'
 
 
 class OrchestrationTurn(ToolSource):
@@ -23,7 +25,8 @@ class OrchestrationTurn(ToolSource):
         self._made = {}  # what this run started, by the call that did
         work = WorkTurn(controller, text, config, character_id, scope_id, source_run_id, shown)
         self.spawned = work.spawned
-        self.parts = (TimedTurn(controller, scope_id, controller.jobs is not None), FocusTurn(controller), DailiesTurn(controller), work)
+        self.parts = (TimedTurn(controller, scope_id, controller.jobs is not None), FocusTurn(controller), DailiesTurn(controller), CardTableTurn(controller),
+                      work)
         # With her tasks off she hands no work over, and passes on only the answer to a question of the chat.
         self.work_tools = [] if controller.jobs is None and not any(
             row['data']['character_id'] == character_id for row in controller.open_questions()) else [

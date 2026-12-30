@@ -12,7 +12,7 @@ from tool_gateway.computer_use import ComputerControlConfig
 DESKTOP = ['desktop_status', 'desktop_observe', 'desktop_act']
 EMBODIED = ['avatar_face', 'avatar_move', 'avatar_outfits_list', 'avatar_outfit']
 ORCHESTRATION = ['timed', 'work_start', 'work_manage', 'focus_start', 'focus_status', 'focus_stop', 'game_dailies',
-                 'game_dailies_setup']
+                 'game_dailies_setup', 'card_table']
 
 
 class RegistryOfferTests(integration.IntegrationFixture):
@@ -26,7 +26,7 @@ class RegistryOfferTests(integration.IntegrationFixture):
         self.assertLessEqual({*DESKTOP, *EMBODIED, *ORCHESTRATION}, names())
         self.controller.prepare('side-1', 'hello', Line(self.server), self.server.turn_generation, 'text',
                                 {'remember': True, 'trace_generation': None}, side=True)
-        self.assertEqual(acting & names(), {'timed', 'focus_start', 'focus_status', 'focus_stop', 'game_dailies', 'memory_propose'})
+        self.assertEqual(acting & names(), {'timed', 'focus_start', 'focus_status', 'focus_stop', 'game_dailies', 'card_table', 'memory_propose'})
         job = self.controller.submit_job('核对', '核对资料', '只核对资料', scope)
         until(self, lambda: self.controller.jobs.store.get(job['job_id'])['state'] not in ('queued', 'running'), 3)
         self.assertEqual(acting & names(), set())

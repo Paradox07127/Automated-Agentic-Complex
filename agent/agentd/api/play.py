@@ -3,11 +3,13 @@ import threading
 from functools import partial
 
 from brain.persona import cue
+from character import doing
 from play import relics, shop
-from play.blackjack import Game, IllegalAction
+from play.blackjack import CHARACTER, USER, Game, IllegalAction
 from play.landlord import Landlord, Lobby
 from play.director import ACTIONS, Director, guest_actions
 from play.seat import Seat
+from play.seen import SEATS, SIDES
 from play.table import NoGame, Table
 from traces.trace_store import new_trace_id
 
@@ -22,25 +24,38 @@ def show(h):
 
 
 def start(h, body):
-    _start(h, partial(Game, extras=body["players"] - 2, level=body["level"]), body["players"] - 2)
+    _answer(h, partial(begin, h.server, "twenty_one", body["level"], body["players"]))
 
 
 def lobby(h, body):
-    _start(h, Lobby)
+    _answer(h, partial(_start, h.server, Lobby))
 
 
 def deal(h, body):
-    _start(h, partial(Landlord, level=body["level"]), 1)
+    _answer(h, partial(begin, h.server, "dou_dizhu", body["level"]))
+
+
+def _answer(h, begins):
+    if not begins(answer=lambda view: h.json(200, view)):
+        h.json(409, {"error": "character_hidden"})
+
+
+def begin(server, game, level, players=2, answer=lambda view: None):
+    """Deals a game to her and the user, over the one on the table; False while she is hidden. answer: gets it before she sits."""
+    server.card_dealt = {"game": game, "level": level, "players": players}
+    if game == "dou_dizhu":
+        return _start(server, partial(Landlord, level=level), 1, answer=answer)
+    return _start(server, partial(Game, extras=players - 2, level=level), players - 2, answer=answer)
 
 
 def landlord(h, body):
     _step(h, "act", lambda table: table.landlord(body["action"], body["revision"], body.get("cards", [])))
 
 
-def _start(h, kind, extras=0):
-    server, table = h.server, _table(h.server)
+def _start(server, kind, extras=0, *, answer):
+    table = _table(server)
     if not server.avatar["visible"]:
-        return h.json(409, {"error": "character_hidden"})
+        return False
     table.stepped = lambda body, cause, rev: _stepped(server, body, cause, rev)
     table.bought = lambda relic: _bought(server, relic)
     table.away = lambda game: leave_table(server, "leave", game)
@@ -49,7 +64,7 @@ def _start(h, kind, extras=0):
     with _changing:
         _given_up(server, table.view()["game"])
         view, game = table.start(kind, extras, candidates)
-        h.json(200, view)
+        answer(view)
         sits = server.spatial.at_table()
         waits = seat(server).open_table(lambda ok: _opened(server, game, ok))
     if not sits and server.spatial.at_table():
@@ -57,6 +72,7 @@ def _start(h, kind, extras=0):
         server.live.stop("card_table")
     if not waits and (begun := table.begin(game)) is not None:
         _stepped(server, begun[0], "start", begun[1])
+    return True
 
 
 def _step(h, cause, step):
@@ -133,6 +149,9 @@ def _stepped(server, body, cause, rev):
             event["guest_actions"] = actions
         server.feed.publish("blackjack", event)
         _direct(server, body["game"])
+    if (facts := _moment(body["game"])) is not None:
+        _say(server, facts, "Say one short line to {user} about it, as a player at the table would and in your own way. Name no card "
+                            "you hold, and explain no rule.")
 
 
 def _given_up(server, game):
@@ -171,20 +190,51 @@ def _opened(server, game, ok):
 
 
 def _bought(server, relic):
-    if not _raises_cap(relic) or server.character is None or not _may_say(server):
-        return
-    user = server.user_title()
-    server.claim_line(f"cardgame-{secrets.token_hex(6)}",
-                      cue("card_game", "At the card table, in the shop between two rounds of twenty-one, you just bought "
-                          "something that lets your hand go higher than before.",
-                          f"Say one short line to {user} about it, playful and self-assured, without naming it or "
-                          "explaining the rules."),
-                      recheck=lambda: _may_say(server) and server.card_table.game is not None,
-                      reason={"code": "card_game"})
+    if _raises_cap(relic):
+        _say(server, "At the card table, in the shop between two rounds of twenty-one, you just bought something that lets your hand go "
+                     "higher than before.",
+             "Say one short line to {user} about it, playful and self-assured, without naming it or explaining the rules.")
+
+
+def _moment(game):
+    """What this step brought that a player would speak up at, in words that hold only what lies open; None for any other step."""
+    if game.get("mode") == "landlord":
+        last = game["history"][-1] if game["history"] else None
+        if last is None or last["action"] != "play":
+            return None
+        who, seat = SEATS[last["seat"]], last["seat"]
+        if game["winner"] is not None:
+            sides = "the landlord" if game["winner"] == game["landlord"] else "the two against the landlord"
+            return f"At the card table the round of Dou Dizhu just ended: {who} played the last card, and {sides} won. The landlord was " \
+                f"{SEATS[game['landlord']]}."
+        if last["kind"] in ("bomb", "rocket"):
+            return f"At the card table, in Dou Dizhu, {who} just played a {last['kind']}."
+        if seat != 2 and game["counts"][seat] <= 2:
+            return f"At the card table, in Dou Dizhu, {who} just got down to {game['counts'][seat]} in hand."
+        return None
+    events = {event["type"]: event for event in game.get("events", ())}
+    if "game_end" in events:
+        return f"At the card table the game of twenty-one just ended: {SIDES.get(game['winner'], 'nobody')} won it."
+    if "round_end" in events:
+        lost, hp = events["round_end"]["hp_loss"], {name: game["sides"][name]["hp"] for name in (USER, CHARACTER)}
+        ahead = hp[CHARACTER] - hp[USER]
+        if ahead * (ahead + lost.get(CHARACTER, 0) - lost.get(USER, 0)) < 0:
+            return f"At the card table, in twenty-one, {'you' if ahead > 0 else 'the user'} just took the lead: health left, you " \
+                f"{hp[CHARACTER]}, the user {hp[USER]}."
+    bust = [SIDES[event["side"]] for event in game.get("events", ()) if event["type"] == "bust" and event["side"] in (USER, CHARACTER)]
+    return f"At the card table, in round {game['round']} of a game of twenty-one, {' and '.join(bust)} just went bust." if bust else None
+
+
+def _say(server, facts, aim):
+    """A line of her own at the table, unless something else is being said."""
+    if server.character is not None and _may_say(server):
+        server.claim_line(f"cardgame-{secrets.token_hex(6)}", cue("card_game", facts, aim.format(user=server.user_title())),
+                          recheck=lambda: _may_say(server) and server.card_table.game is not None,
+                          reason={"code": "card_game"}, material=doing.told(server))
 
 
 def _may_say(server):
-    return server.avatar["visible"] and not server.muted and server.gate.moment().touched
+    return server.gate.enabled and server.avatar["visible"] and not server.muted and server.gate.moment().touched
 
 
 class _CapChanges:

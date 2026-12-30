@@ -2,6 +2,7 @@
 import logging
 import time
 
+from character import doing as doing_now
 from daemon.named_sessions import masked_names, session_state
 from sessions.events import tool_category
 from sessions.registry import BUSY, DESKTOP_DONE_SECONDS, agent_state, own_app_wait
@@ -21,6 +22,7 @@ _KINDS = {
     'schedule': ('timed',),
     'focus': ('focus_start', 'focus_stop', 'focus_status'),
     'dailies': ('game_dailies', 'game_dailies_setup'),
+    'cards': ('card_table',),
     'dispatch': ('work_start', 'work_manage'),
     'read': ('artifact_read', 'artifact_read_previous', 'document_read'),
     'write': ('artifact_write',),
@@ -86,13 +88,8 @@ def _session_rows(server):
 def _activity(server):
     """What her body does, for the user to read; null when that is nothing to tell."""
     spatial = server.spatial
-    if spatial.at_table():
-        return 'cards'
-    # The shell tells of a dance too while she follows.
-    if spatial.following():
-        return 'mimic'
-    if spatial.dancing():
-        return 'dance'
+    if (busy := doing_now.body(spatial)) is not None:
+        return busy
     chosen, doing = server.registry.activity, spatial.doing()
     if chosen == 'sleep':
         return 'sleep'

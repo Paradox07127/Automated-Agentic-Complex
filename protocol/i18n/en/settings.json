@@ -843,7 +843,7 @@
     },
     "card_game": {
       "desc": "Once on, pick Features › Cards on the Quick Wheel to open the table and play twenty-one or Dou Dizhu with the Operator.",
-      "tip": "Game rules run locally with no model account needed, and board state is never sent out; if a model is set up, it is used for a short remark when the Operator buys certain shop blessings (billed by model usage). Turning it off ends the current game."
+      "tip": "Game rules run locally with no model account needed. If a model is set up, it gets the game as the Operator sees it when you talk at the table or the Operator speaks up at a key moment, such as a bomb or a bust (billed by model usage); in Dou Dizhu that never includes your hand. Turning it off ends the current game."
     },
     "game_dailies": {
       "desc": "Press “Start” or say “do my dailies”, and the Operator does your daily tasks with tools you installed: MaaEnd for Arknights: Endfield, maa-cli for Arknights. The terms of Endfield forbid such tools; we have not checked those of Arknights, which may too. Your account may be banned for good, so decide for yourself.",

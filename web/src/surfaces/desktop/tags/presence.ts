@@ -64,6 +64,7 @@ const TOOL = {
   schedule: ['surfaces:presence.tool.schedule', 'clock'],
   focus: ['surfaces:presence.tool.focus', 'timer'],
   dailies: ['surfaces:presence.tool.dailies', 'dailies'],
+  cards: ['features:character.doing.cards', 'cards'],
   dispatch: ['surfaces:presence.tool.dispatch', 'assigning'],
   manual: ['surfaces:presence.tool.manual', 'help'],
   settings: ['surfaces:presence.tool.settings', 'settings'],

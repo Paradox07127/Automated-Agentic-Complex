@@ -6,6 +6,7 @@ import time
 
 from play.blackjack import ADVANCE, LAID_S, SETTLE_COUNT_S, SETTLE_IN_S, USER, Game, IllegalAction
 from play.landlord import Landlord, Lobby
+from play.seen import seen
 
 LONE_TURN_S = 3.0
 SETTLE_S = LAID_S + SETTLE_IN_S + SETTLE_COUNT_S
@@ -41,6 +42,11 @@ class Table:
     def view(self):
         with self._lock:
             return self._body()
+
+    def told(self):
+        """What she knows of the game on it, for her model; "" without one."""
+        with self._lock:
+            return "" if self.game is None else seen(self.game, self._body()["game"])
 
     def start(self, kind=Game, guests=0, candidates=()):
         with self._lock:

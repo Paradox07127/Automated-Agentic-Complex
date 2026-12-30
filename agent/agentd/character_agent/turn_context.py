@@ -5,6 +5,7 @@ import re
 from brain.language import SYSTEM_RULE, localized
 from brain.markers import MARKER, unsounded
 from brain.persona import catchphrases_in, manner_of, render_guide_examples, render_persona
+from character import doing
 from character.thoughts import RECENT
 from character_agent.services.coding_sessions import coding_sessions
 from character_agent.services.interactions import question_text, said_before
@@ -299,6 +300,8 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
             parts.append(egress.observed(seen))
         used += [('observation_task', t['id']) for t in tasks]
     knowledge.saw = knowledge.saw or bool(used)
+    if source != "proactive" and (now := doing.told(server)):
+        parts.append(egress.observed(now))
     together, kinds = server.together.told() if source in ("text", "voice") else ("", ())
     if together:
         parts.append(egress.observed(together))

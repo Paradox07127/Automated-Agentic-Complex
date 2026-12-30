@@ -1157,13 +1157,13 @@ export interface DesktopPresenceResponse {
   sampled_at: number;
   role: {
     state: string;
-    tool: 'web' | 'recall' | 'look' | 'control' | 'guide' | 'move' | 'outfit' | 'remember' | 'schedule' | 'focus' | 'dailies' | 'dispatch' | 'read' | 'write' | 'search' | 'manual' | 'settings' | 'command' | 'mcp' | 'other' | null;
+    tool: 'web' | 'recall' | 'look' | 'control' | 'guide' | 'move' | 'outfit' | 'remember' | 'schedule' | 'focus' | 'dailies' | 'cards' | 'dispatch' | 'read' | 'write' | 'search' | 'manual' | 'settings' | 'command' | 'mcp' | 'other' | null;
     run_id: string | null;
     since: number | null;
     background: Array<{
       run_id: string;
       title: string | null;
-      tool: 'web' | 'recall' | 'look' | 'control' | 'guide' | 'move' | 'outfit' | 'remember' | 'schedule' | 'focus' | 'dailies' | 'dispatch' | 'read' | 'write' | 'search' | 'manual' | 'settings' | 'command' | 'mcp' | 'other' | null;
+      tool: 'web' | 'recall' | 'look' | 'control' | 'guide' | 'move' | 'outfit' | 'remember' | 'schedule' | 'focus' | 'dailies' | 'cards' | 'dispatch' | 'read' | 'write' | 'search' | 'manual' | 'settings' | 'command' | 'mcp' | 'other' | null;
     }>;
     failed: Array<{ run_id: string; job_id: string | null; at: number; code: string | null; error: string | null }>;
     body: {

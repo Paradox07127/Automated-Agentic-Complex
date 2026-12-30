@@ -252,6 +252,17 @@ class Director:
                 self._waiting = [row for row in self._waiting if row[1] is not cards]
                 self._play(event, beat, cards, trace_id, body)
 
+    def speaks(self, intent):
+        """She begins to say something at the table: to the user, or over her own cards while she thinks about it."""
+        with self._lock:
+            self._look(OWN_HAND if intent in ("think", "uncertain") else USER_LOOK, "speech", self._generation(), self._new_trace())
+
+    def _look(self, gaze, label, generation, trace_id):
+        seconds = GAZE_S[gaze["kind"]]
+        self._publish("gaze", {"target": gaze, "duration_s": seconds, "turn_generation": generation, "trace_id": trace_id})
+        self._trace("gaze.target", trace_id, attrs={"kind": gaze["kind"], "point": gaze.get("point"), "duration_s": seconds,
+                                                     "event": label})
+
     def _play(self, event, beat, cards, trace_id, body):
         tag, gaze, action = beat
         if self._dancing():
@@ -263,10 +274,7 @@ class Director:
                                          "trace_id": trace_id})
             self._trace("face.expression", trace_id, attrs={"tag": tag, "hold_s": HOLD_S, "fade_s": FADE_S, "event": label})
         if gaze is not None:
-            seconds = GAZE_S[gaze["kind"]]
-            self._publish("gaze", {"target": gaze, "duration_s": seconds, "turn_generation": generation, "trace_id": trace_id})
-            self._trace("gaze.target", trace_id, attrs={"kind": gaze["kind"], "point": gaze.get("point"), "duration_s": seconds,
-                                                         "event": label})
+            self._look(gaze, label, generation, trace_id)
         if action is not None and body():
             self._perform(action, trace_id)
         if cards is not None:
