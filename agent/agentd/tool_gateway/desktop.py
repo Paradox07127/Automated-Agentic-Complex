@@ -106,6 +106,7 @@ class _Run:
     # Unix milliseconds: a Stop pressed since holds the run also when it first touches the desktop after it.
     started_at: float
     client: ComputerControlClient | None = None
+    cancelled: ComputerControlClient | None = None  # its last client, cancelled while the run went on: the shell knows the run until its release
     halted: bool = False
     working: bool = False  # it has used a window
     seen: set = field(default_factory=set)  # the snapshot ids its model has read
@@ -331,12 +332,14 @@ class DesktopLeases:
             if run is None:
                 return
             run.halted = True
-        self._revoke(run_id, run.client, reason)
+        self._revoke(run_id, run.client or run.cancelled, reason)
 
     def release_all(self, reason):
         with self._lock:
             held = [(run_id, run.client) for run_id, run in self._runs.items()]
             for run in self._runs.values():
+                if reason not in RELEASE_REASONS:
+                    run.cancelled = run.client or run.cancelled
                 run.client = None
         for run_id, client in held:
             self._revoke(run_id, client, reason)

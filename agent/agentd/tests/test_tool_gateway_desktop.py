@@ -118,6 +118,16 @@ class LeaseTests(unittest.TestCase):
                 self.assertNotIn("desktop_watch", sent)
                 self.leases.release("run", "run_end")
 
+    def test_a_run_cancelled_while_it_goes_on_is_still_released_at_its_end(self):
+        calls, _ = fake_bridge(self)
+        self.leases.enter("run")
+        self.leases.call("run", "desktop_observe", {"target": {"pid": 1}})
+        self.leases.release_all("runtime_changed")
+        until(self, lambda: len(calls) == 2, timeout=3)
+        self.leases.release("run", "run_end")
+        until(self, lambda: len(calls) == 3, timeout=3)
+        self.assertEqual([name for _, name in calls], ["desktop_observe", "desktop_cancel", "desktop_release"])
+
     def test_busy_desktop_never_cancels_other_session(self):
         calls, _ = fake_bridge(self, refuse={'desktop_status': 'desktop_busy'})
         self.leases.enter('run-a'); self.leases.enter('run-b')

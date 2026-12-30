@@ -100,7 +100,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | `user_spoke` | `desktop_cancel` | 用户的下一句话结束桌面协作里正在做的一项请求 |
 | `stop_keep` | `desktop_cancel` | 旁路回答还在时，用户说停止口令或按停止：旁路回答和所有 run 的桌面操作停下，run 本身继续 |
 | `plugin_off` | `desktop_cancel` | 关掉「电脑操作」：own 会话，以及用过窗口（`desktop_status` 以外的任何桌面工具）的角色 run（`DesktopLeases.stop_working`），两步之间和等确认卡时也算，卡片随之关掉 |
-| `context_changed`, `scope_revoked`, `memory_changed`, `runtime_changed` | `desktop_cancel` | 失效角色 run 的变更（`close_all` 或逐个 `close`） |
+| `context_changed`, `scope_revoked`, `memory_changed`, `runtime_changed` | `desktop_cancel` | 失效角色 run 的变更（`close_all` 或逐个 `close`）；仍在继续的 run 结束时照样发 `run_end` |
 | `own_delete`, `own_interrupt`, `own_stop` | `desktop_cancel` | 删除、打断、停止 own 会话 |
 
 ### 角色的桌面租约
