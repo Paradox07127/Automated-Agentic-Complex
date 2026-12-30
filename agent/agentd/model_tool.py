@@ -24,7 +24,7 @@ import zlib
 
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
-from character_library import OTHER_VERSION, SUFFIX, Library, Package, PackageError, _plain_entry, own_model, package_failure, read_json, version_key, write_json
+from character_library import OTHER_VERSION, SUFFIX, Library, Package, PackageError, _plain_entry, not_worn, own_model, package_failure, read_json, version_key, write_json
 from character_tool import BAD_PACKAGE, MAX_PICTURE
 from infra.platform import long_path, machine_memory, own_memory, plain_path
 from motion.zip_import import AUDIO, Failure, fail
@@ -267,8 +267,13 @@ def new_id(library, name):
 
 
 def taken(library):
-    snapshot = library.snapshot()
-    return {row["id"] for row in snapshot["characters"]} | {row["id"] for row in snapshot["unread"] if isinstance(row, dict) and isinstance(row.get("id"), str)} | \
+    snapshot, looks = library.snapshot(), set()
+    # A look is chosen by its id among the outfits of the character who wears it.
+    for entry in not_worn(snapshot["characters"]):
+        with suppress(*BAD_PACKAGE):
+            package = library.load_entry(entry)
+            if package.render_enabled: looks.update(row["id"] for row in read_json(package.resolve(package.native_entry["presentation"]))["appearances"])
+    return looks | {row["id"] for row in snapshot["characters"]} | {row["id"] for row in snapshot["unread"] if isinstance(row, dict) and isinstance(row.get("id"), str)} | \
         {path.name for top in ("packages", "user") if (library.root / top).is_dir() for path in (library.root / top).iterdir()}
 
 
