@@ -161,7 +161,7 @@ app\helpers\windows\build.bat --test
 python -I app\helpers\windows\tests\replay.py
 ```
 
-With `--test`, the script also builds and runs three unit tests: recognizing private browsing windows, process ancestry, and password field names.
+With `--test`, the script also builds and runs five unit tests: recognizing private browsing windows, process ancestry, windows whose controls are not all listed, the steps of `control.input`, and password field names.
 
 `build.bat` finds Visual Studio with `vswhere`, loads `vcvars64.bat` and compiles `src\*.cpp` against the static CRT, so the exe needs no runtime installed; the output is `<repo>\.local\build\helper-windows\ac-helper.exe`, where the shell looks for it. `tests\replay.py` (standard library only) replays every C12 `ok-*.ndjson` and checks it with `validate.py`, checks the error and exit codes of the `bad-*` cases the helper can trigger, and checks that the helper's op table agrees with `ops.json`. Requests that would read or act on another window are aimed at a window the script opens itself; it never sends a microphone `permissions.request`, because that opens the microphone.
 

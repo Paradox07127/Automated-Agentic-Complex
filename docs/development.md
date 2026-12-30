@@ -161,7 +161,7 @@ app\helpers\windows\build.bat --test
 python -I app\helpers\windows\tests\replay.py
 ```
 
-`--test` 还会编译并运行三个单元测试：浏览器隐私窗口识别、进程的父子关系、密码框名称识别。
+`--test` 还会编译并运行五个单元测试：浏览器隐私窗口识别、进程的父子关系、控件列不全的窗口、`control.input` 的步骤、密码框名称识别。
 
 `build.bat` 用 `vswhere` 找到 Visual Studio，载入 `vcvars64.bat`，用静态 CRT 编 `src\*.cpp`，exe 不需要另装运行库；产物在 `<仓库>\.local\build\helper-windows\ac-helper.exe`，外壳在那里找它。`tests\replay.py`（只用标准库）回放 C12 的每个 `ok-*.ndjson` 并用 `validate.py` 检查，核对 helper 能触发的 `bad-*` 情形的错误码和退出码，并核对 helper 的 op 表和 `ops.json` 一致。会读或操作别的窗口的请求都对准脚本自己开的窗口；不发麦克风的 `permissions.request`，因为它会打开麦克风。
 

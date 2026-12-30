@@ -24,8 +24,9 @@ pushd "%OUT%"
 rem The manifest and version resource (ac-helper.rc); the linker makes no manifest of its own.
 rc /nologo /i "%~dp0." /fo ac-helper.res "%~dp0ac-helper.rc"
 if errorlevel 1 goto finish
+set "LIBS=user32.lib advapi32.lib dwmapi.lib shcore.lib version.lib ole32.lib shell32.lib uuid.lib wtsapi32.lib pdh.lib d3d11.lib dxgi.lib windowscodecs.lib runtimeobject.lib bcrypt.lib oleaut32.lib uiautomationcore.lib"
 rem ac-helper.pdb beside the exe reads the minidumps a crash leaves next to helper.log; the exe names it without a path.
-cl /nologo /MP /std:c++17 /O2 /MT /EHsc /W4 /Zi /utf-8 /DUNICODE /D_UNICODE /DWINVER=0x0A00 /D_WIN32_WINNT=0x0A00 /I "%SHERPA%\include" /I . "%SRC%\*.cpp" ac-helper.res /Fe:ac-helper.exe /link /MANIFEST:NO /DEBUG /PDBALTPATH:ac-helper.pdb /OPT:REF /OPT:ICF user32.lib advapi32.lib dwmapi.lib shcore.lib version.lib ole32.lib shell32.lib uuid.lib wtsapi32.lib pdh.lib d3d11.lib dxgi.lib windowscodecs.lib runtimeobject.lib bcrypt.lib oleaut32.lib uiautomationcore.lib
+cl /nologo /MP /std:c++17 /O2 /MT /EHsc /W4 /Zi /utf-8 /DUNICODE /D_UNICODE /DWINVER=0x0A00 /D_WIN32_WINNT=0x0A00 /I "%SHERPA%\include" /I . "%SRC%\*.cpp" ac-helper.res /Fe:ac-helper.exe /link /MANIFEST:NO /DEBUG /PDBALTPATH:ac-helper.pdb /OPT:REF /OPT:ICF %LIBS%
 if errorlevel 1 goto finish
 if /i "%~1"=="--test" (
   cl /nologo /std:c++17 /EHsc /utf-8 /DUNICODE /D_UNICODE "%~dp0tests\browser_private_test.cpp" "%SRC%\json.cpp" /Fe:browser_private_test.exe /link user32.lib
@@ -36,6 +37,10 @@ if /i "%~1"=="--test" (
   if errorlevel 1 goto finish
   ancestors_test.exe
   if errorlevel 1 goto finish
+  cl /nologo /std:c++17 /EHsc /MT /utf-8 /DUNICODE /D_UNICODE /DWINVER=0x0A00 /D_WIN32_WINNT=0x0A00 "%~dp0tests\tree_test.cpp" crash.obj json.obj ops*.obj tree.obj uia.obj /Fe:tree_test.exe /link %LIBS%
+  if errorlevel 1 goto finish
+  rem A crash has a negative code, which "if errorlevel 1" lets through.
+  tree_test.exe || goto finish
   cl /nologo /std:c++17 /EHsc /utf-8 /DUNICODE /D_UNICODE "%~dp0tests\secure_names_test.cpp" "%SRC%\json.cpp" /Fe:secure_names_test.exe /link user32.lib
   if errorlevel 1 goto finish
   cl /nologo /std:c++17 /EHsc /W4 /utf-8 /DUNICODE /D_UNICODE "%~dp0tests\input_step_test.cpp" "%SRC%\json.cpp" /Fe:input_step_test.exe /link user32.lib

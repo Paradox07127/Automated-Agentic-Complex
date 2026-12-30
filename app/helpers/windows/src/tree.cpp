@@ -100,10 +100,17 @@ bool repeats_parent(const Item& item, bool childless, size_t parent, const Items
     return any;
 }
 
-std::vector<ComPtr<IUIAutomationElement>> children(IUIAutomationElement* element) {
+// lost when they are not all listed: one left out may be a password control.
+std::vector<ComPtr<IUIAutomationElement>> children(IUIAutomationElement* element, bool& lost) {
     ComPtr<IUIAutomationElementArray> found;
-    if (FAILED(element->GetCachedChildren(&found))) return {};
-    return elements(found.Get());
+    int count = 0;
+    if (FAILED(element->GetCachedChildren(&found)) || (found && FAILED(found->get_Length(&count)))) {
+        lost = true;
+        return {};
+    }
+    std::vector<ComPtr<IUIAutomationElement>> listed = elements(found.Get());
+    if (listed.size() != static_cast<size_t>(count)) lost = true;
+    return listed;
 }
 
 bool text_control(CONTROLTYPEID type) {
@@ -114,7 +121,7 @@ bool text_control(CONTROLTYPEID type) {
 Node build_node(IUIAutomationElement* element, const uia::Info& info, const std::string& at,
                 const std::map<std::string, std::string>& values,
                 const std::vector<ComPtr<IUIAutomationElement>>* override_children,
-                std::vector<ComPtr<IUIAutomationElement>>& kids) {
+                std::vector<ComPtr<IUIAutomationElement>>& kids, bool& lost) {
     const CONTROLTYPEID type = info.type;
     Node node;
     node.role = uia::role(type);
@@ -138,7 +145,7 @@ Node build_node(IUIAutomationElement* element, const uia::Info& info, const std:
     if (override_children) {
         kids = *override_children;
     } else {
-        kids = children(element);
+        kids = children(element, lost);
         if (type == UIA_ListControlTypeId || type == UIA_TreeControlTypeId || type == UIA_DataGridControlTypeId ||
             type == UIA_TableControlTypeId) {
             std::vector<ComPtr<IUIAutomationElement>> shown;
@@ -272,7 +279,7 @@ struct Cached {
     size_t parent = kNone;
     CONTROLTYPEID type = 0;
     bool secure = false;        // a password control (uia::secure)
-    bool holds_secure = false;  // one is under it
+    bool holds_secure = false;  // one is under it, or may be: its children were not listed
 };
 
 // root's cached subtree, each element after its parent, without what is under a password control.
@@ -286,7 +293,7 @@ std::vector<Cached> cached_subtree(IUIAutomationElement* root) {
         size_t index = nodes.size();
         nodes.push_back({element, parent, info.type, info.secure, false});
         if (info.secure) continue;
-        for (const auto& child : children(element.Get())) stack.push_back({child, index});
+        for (const auto& child : children(element.Get(), nodes[index].holds_secure)) stack.push_back({child, index});
     }
     for (size_t i = nodes.size(); i-- > 1;) {
         if (nodes[i].secure || nodes[i].holds_secure) nodes[nodes[i].parent].holds_secure = true;
@@ -441,7 +448,7 @@ Items gather(IUIAutomationElement* root, const std::map<std::string, std::string
         item.bounds = info.bounds;
         item.has_bounds = info.has_bounds;
         std::string at = key(element);
-        item.node = build_node(element, info, at, values, element == root ? root_children : nullptr, kids);
+        item.node = build_node(element, info, at, values, element == root ? root_children : nullptr, kids, out.lost);
         item.press = press_pattern(element);
         item.chosen = cached_bool(element, UIA_SelectionItemIsSelectedPropertyId) == true;
         const Node& n = item.node;
@@ -462,6 +469,7 @@ Items gather(IUIAutomationElement* root, const std::map<std::string, std::string
         out.items.push_back(std::move(item));
         for (auto kid = kids.rbegin(); kid != kids.rend(); ++kid) stack.push_back({*kid, index});
     }
+    out.secure = out.secure || out.lost;
     return out;
 }
 
@@ -487,7 +495,7 @@ Outcome walk(IUIAutomation* automation, HWND hwnd, DWORD pid, const RECT& window
                                    : failure("window_gone", "UI Automation has no element of that window");
         }
         split = true;
-        for (const auto& child : children(root.Get())) {
+        for (const auto& child : children(root.Get(), out.skipped)) {
             if (GetTickCount64() - started >= kSplitMs || !request.open) {
                 out.skipped = true;
                 break;
@@ -538,6 +546,7 @@ Outcome walk(IUIAutomation* automation, HWND hwnd, DWORD pid, const RECT& window
     rules.window = window;
     if (out.focus) rules.focused = key(out.focus.Get());
     out.items = gather(root.Get(), read, rules, split ? &parts : nullptr);
+    out.skipped = out.skipped || out.items.lost;
     if (in_front && !after.timed_out) out.focused = item_of(automation, out.focus, out.items, id_only.Get(), after);
     if (!after.timed_out) out.pointed = item_of(automation, hit, out.items, id_only.Get(), after);
     return success(json::object());

@@ -65,7 +65,8 @@ struct Items {
     std::vector<size_t> roots;
     // Each walked element's item, or the item its children went to (kNone: the top) when it has none.
     std::map<std::string, size_t> keys;
-    bool secure = false;  // a password control was left out
+    bool secure = false;  // a password control was left out, or may be under an element whose children were not listed
+    bool lost = false;    // an element's children were not listed
 };
 
 struct Walked {
@@ -80,8 +81,8 @@ struct Read {
     ComPtr<IUIAutomationElement> focus;  // the focused element, of any app; null when UIA gave none
     // Of the focus and of the element under the pointer, or of their nearest ancestor with an item.
     size_t focused = kNone, pointed = kNone;
-    bool skipped = false;  // a subtree or the text controls' values were not read in time
-    // The keys of the Documents with no readable text or with a password control under them.
+    bool skipped = false;  // a subtree or the text controls' values were not read
+    // The keys of the Documents with no readable text or with what may be a password control under them.
     std::set<std::string> unread;
 };
 
