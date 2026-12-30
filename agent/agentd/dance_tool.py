@@ -503,16 +503,21 @@ def media(args):
                     scratch = Path(temporary); mixed = entry["bgm"] and before != heard()
                     if mixed: make_music(entry, {key: unpacked(library, entry, key, scratch) for key in TRACKS}, scratch / "music.wav", read_json(made)["length"])
                     if entry["stage"] and staged: make_stage(library, entry, scratch / "stage.acstage", scratch)
+                    bakes = {path: read_json(path) for path in song.glob("*/dance.json")} if mixed or staged or args.use_camera is not None else {}
                     try:
+                        # A bake without dance.json is made again: cut off at any point, the cache holds nothing the index does not say.
+                        for path in bakes: replace(path, scratch / "dance.old")
                         if mixed:
-                            replace(scratch / "music.wav", song / "music.wav")
+                            with contextlib.suppress(FileNotFoundError): replace(song / "music.wav", scratch / "music.old")
                             # The music may be why the others have no bake.
                             for failed in song.glob("*/failed.json"): failed.unlink(missing_ok=True)
-                        if staged: place_stage(song, scratch / "stage.acstage" if entry["stage"] else None, scratch)
-                        if args.use_camera is not None:
-                            for path in song.glob("*/dance.json"): write_json(path, dict(read_json(path), camera=args.use_camera))
+                        if staged: place_stage(song, None, scratch)
                         save(library, doc)
-                    except OSError: drop(song); raise  # half of it is new: made again from the song as it stays
+                    except OSError: drop(song); raise
+                    with contextlib.suppress(OSError):  # the song is changed; what does not get its place is made again
+                        if mixed: replace(scratch / "music.wav", song / "music.wav")
+                        if staged and entry["stage"]: place_stage(song, scratch / "stage.acstage", scratch)
+                        for path, dance in bakes.items(): write_json(path, dance if args.use_camera is None else dict(dance, camera=args.use_camera))
             elif not drop(song): fail("file_in_use", "%s is playing" % args.action)
             else: save(library, doc)
     return dict(ok=True, id=entry["id"], title=entry["title"], duration_s=entry["duration_s"], has_bgm=entry["bgm"] is not None, warnings=[], stage_left_out=left_out, fonts_missing=words[2] if words else [])
