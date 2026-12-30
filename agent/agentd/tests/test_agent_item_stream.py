@@ -286,6 +286,23 @@ class AgentItemStreamTests(unittest.TestCase):
         self.server._forget_derived([7])
         self.assertEqual(self.server.window(), [])
 
+    def test_the_replies_that_told_a_corrected_memory_go_with_its_source_and_those_that_tell_the_correction_stay(self):
+        for wait in (True, False):
+            with self.subTest(wait=wait):
+                s, fact = self.server, self.observed_fact()
+                old, new = f'old-{wait}', f'new-{wait}'
+                self.frames = [{'type': 'result', 'success': True, 'text': 'Private itinerary'}]
+                self.deliver(run=old)
+                s.memory.correct(fact, 'Travels by train')
+                self.frames = [{'type': 'result', 'success': True, 'text': 'You travel by train'}]
+                self.deliver(run=new)
+                self.assertEqual(s.memory.lines(fact), [old, new])
+                s._forget_derived([7], wait=wait)
+                self.assertTrue(wait_for(lambda: not s.memory.pending_erasures()))
+                self.assertEqual([row['state'] for row in history_rows(s.history) if row['turn_id'] in (old, new)], ['cancelled', 'completed'])
+                self.assertEqual([f['text'] for f in s.memory.active()], ['Travels by train'])
+                s.memory.delete(fact)
+
     def test_forgetting_another_fact_does_not_hide_a_streamed_mention(self):
         fact = self.observed_fact()
         other = self.server.memory.add('Tea', 'asserted_by_user')

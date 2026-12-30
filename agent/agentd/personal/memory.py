@@ -240,7 +240,11 @@ class Memory:
                     readers = [line for line, facts in self.reading.items() if fact_id in facts]
                     self.db.execute("INSERT INTO memory_settings VALUES (?, ?)", (PENDING_ERASURE + fact_id, json.dumps(readers)))
                     self._retire(fact_id)
-                # A correction can have a different source. Erase only the old version that matched.
+                # A correction can have a different source. Erase only the old version that matched, and the replies that told it.
+                self.db.execute("INSERT OR REPLACE INTO memory_settings SELECT ? || f.fact_id || '@' || f.version, json_group_array(u.line_id)"
+                                " FROM facts f JOIN fact_uses u USING(fact_id, version) WHERE u.mode = 'mentioned'"
+                                " AND f.id IN (SELECT value FROM json_each(?)) GROUP BY f.id",
+                                (PENDING_ERASURE, json.dumps([ident for ident, _, state in rows if state == "corrected"])))
                 self.db.executemany("UPDATE facts SET state = 'deleted', text = NULL, evidence = '[]' WHERE id = ?",
                                     [(ident,) for ident, _, state in rows if state == "corrected"])
                 self._forget_prompts()
@@ -248,6 +252,7 @@ class Memory:
         return fact_ids
 
     def pending_erasures(self):
+        """The ids of the facts, and <fact_id>@<version> for an earlier version that went alone."""
         with self.lock:
             return [key.removeprefix(PENDING_ERASURE) for key, in self.db.execute(
                 "SELECT key FROM memory_settings WHERE key GLOB ?", (PENDING_ERASURE + "*",))]

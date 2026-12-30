@@ -68,8 +68,8 @@ class MemorySyncMixin:
         facts = self._delete_derived(episode_ids, hides, revoked)
         if wait:
             self._finish_erasures(reason=reason)
-        elif facts:
-            threading.Thread(target=self._memories_changed, args=(facts,), kwargs={"reason": reason}, daemon=True).start()
+        elif pending := self.memory.pending_erasures():
+            threading.Thread(target=self._memories_changed, args=(pending,), kwargs={"reason": reason}, daemon=True).start()
         return facts
 
     def _memories_changed(self, fact_ids, *, reason="memory_changed"):
