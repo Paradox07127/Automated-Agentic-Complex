@@ -395,7 +395,7 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 #### `dock`
 
-- 作用：她胸前的悬停按钮：「对她说点什么」「按住说话」（按住或点按录音）、「让她看屏幕」。实时协作开着时，第三个按钮改为「协作栏」（`desktop.action('collaborate', 'focus')`）。`dock.side` 为 `split` 时，按钮分两列排在她两侧。她跳舞时和牌桌开着时不出现。按钮不压住气泡里能点的东西：气泡先抬到按钮上方；抬不够时，按钮全放到她另一侧；另一侧也放不下就不打开（`common/desktop-layout.ts` 的 `clearBubble`）。
+- 作用：她胸前的悬停按钮：「对她说点什么」「按住说话」（按住或点按录音）、「让她看屏幕」。实时协作开着时，第三个按钮改为「协作栏」（`desktop.action('collaborate', 'focus')`）。`dock.side` 为 `split` 时，按钮分两列排在她两侧。她跳舞时不出现。按钮不压住气泡里能点的东西：气泡先抬到按钮上方；抬不够时，按钮全放到她另一侧；另一侧也放不下就不打开（`common/desktop-layout.ts` 的 `clearBubble`）。
 - 入口：`stack.html#/dock`，`DockRoot.tsx`。
 - 数据：桥 `desktop.action`、`desktop.notice`、`window.openMain`；钩子 `useDesktopState`、`usePresence`、`useRegions`。文件里不直接调 agentd。
 - 测试：单测 `dock`；e2e `desktop-panels`。

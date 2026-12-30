@@ -131,7 +131,7 @@ She raises her hand when she draws or stands. If the Operator has no such motion
 
 ## Talk while you play
 
-Hold your talk shortcut and speak, or press the quick input shortcut and type. She knows how the game stands, and looks at you as she answers.
+Move the mouse onto her and use the buttons that open to type or speak, as at any other time; the shortcuts work too. She knows how the game stands, and looks at you as she answers.
 
 - **Dou Dizhu**: the cards in her hand are her secret. Ask, and she teases in her own way: a hint may be true or a bluff. How many cards she has left she tells you straight. When you are both against the landlord, she talks over how to play but names no card, because the landlord hears it too. Once the round is over, you can ask what she was left with.
 - **Twenty-one**: every hand lies open, so she tells you what is there. She does not know the next card either.

@@ -28,7 +28,7 @@ const SEAT_PAGE = { head: { x: 300, y: 282.5, width: 30, height: 35 }, hand: { x
 async function withTable(body: (t: {
   a: FakeAvatar; table: CardTable; overlay: CardsOverlayWindow; posted: [string, unknown][]; log: string[]; calls: string[];
   notified: string[]; seats: unknown[];
-  ends: boolean[]; pushed: unknown[]; subscribe(): void; setGame(g: unknown): void;
+  pushed: unknown[]; subscribe(): void; setGame(g: unknown): void;
 }) => Promise<void>, props: string | null = '/props/cardtable.acchar'): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'tbl-')), log: string[] = [], notified: string[] = [];
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }),
@@ -44,12 +44,11 @@ async function withTable(body: (t: {
     screens: () => [{ id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } }], figure: () => null,
   });
   let game: unknown = { phase: 'player_turn' };
-  const seats: unknown[] = [], ends: boolean[] = [];
+  const seats: unknown[] = [];
   const table = new CardTable({ link, overlay: () => overlay, character: () => link.currentCharacter,
     guests: { sync: (g, actions) => seats.push([g.guests, actions]), stop: async () => { seats.length = 0; } },
     props: () => props, needProps: () => { notified.push('needProps'); }, fromC3: (b) => b, post: async (path, b) => { posted.push([path, b]); return { status: 200 }; },
-    get: async () => ({ status: game === undefined ? 500 : 200, body: { game } }), log: (l) => log.push(l), notify: (t) => notified.push(t),
-    ended: () => ends.push(table.open) });
+    get: async () => ({ status: game === undefined ? 500 : 200, body: { game } }), log: (l) => log.push(l), notify: (t) => notified.push(t) });
   await link.start();
   link.rendererStarted();
   const a = new FakeAvatar(link);
@@ -58,7 +57,7 @@ async function withTable(body: (t: {
     a.send({ type: 'window_frame', frame: FRAME, window_number: 7, scale: 2 });
     assert.ok(await until(2, () => link.avatarFrame !== null), log.join('\n'));
     const page = new PageSession((_sub, _stream, _kind, payload) => { if (payload) pushed.push(JSON.parse(payload.data)); });
-    await body({ a, table, overlay, posted, log, calls, notified, pushed, seats, ends,
+    await body({ a, table, overlay, posted, log, calls, notified, pushed, seats,
       subscribe: () => { ops.get('cards.onSeat')!([1], page); },
       setGame: (g) => { game = g; } });
   } finally {
@@ -226,13 +225,11 @@ test('left while the table still fades in: the close the renderer refuses as bus
 });
 
 test('离场 takes the overlay down at once, and a game asked for while she still leaves opens once she has', async () => {
-  await withTable(async ({ a, table, overlay, posted, notified, ends }) => {
+  await withTable(async ({ a, table, overlay, posted, notified }) => {
     table.feed(event(OPEN));
     await ackRoom(a, 0, SEAT);
     assert.ok(await until(2, () => overlay.open));
-    assert.deepEqual([table.open, ends], [true, []]);
     table.feed(LEFT);
-    assert.deepEqual([table.open, ends], [false, [false]], 'her buttons may come back');
     table.feed(event(CLOSE));
     assert.equal(overlay.open, false);
     assert.ok(await until(2, () => rooms(a) === 2));
