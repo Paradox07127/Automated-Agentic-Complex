@@ -157,6 +157,10 @@ export class PreviewSession<S> {
   /** The presenter's `active` as of the last syncPlayback. */
   private onScreen = false;
   private stageAt = 0;
+  /** The part of the stage that repeats, seconds. */
+  private part: [number, number] | null = null;
+  /** The stage stands although the page did not pause it. */
+  private ended = false;
   private positioned = false;
   /** The current load's `stage_error`. */
   private stageError: string | undefined;
@@ -177,6 +181,7 @@ export class PreviewSession<S> {
     const changed = !sameSelection(value, this.selection);
     if (changed) this.recoveredAcks = false;
     if (!this.connected || changed) {
+      const goesOn = this.connected && value.dance !== undefined && sameSelection({ ...value, output: undefined }, this.selection && { ...this.selection, output: undefined });
       // The service keeps a view across loads and connections (a reload can reuse it), so a new connection sets this session's
       // first; a service that starts with it applies it to the actor its load builds.
       if (this.connect()) {
@@ -184,7 +189,7 @@ export class PreviewSession<S> {
         this.send({ op: 'volume', gain: this.volume });
       }
       // The service cannot keep a playhead across a load: a rebuild of a clip that has played draws her idle, a loop loops on,
-      // a stage stands at its start again.
+      // a stage drawn at another size is put back where it was, any other stands at its start.
       const idle = value.dance === undefined && this.selection !== null && this.played && samePlayback(value, this.selection) && (this.sequenced || !value.loop);
       this.played = idle;
       this.sequenced = idle && this.sequenced;
@@ -208,13 +213,18 @@ export class PreviewSession<S> {
         return this.settled();
       }
       // A load starts the service playing; a stage stands at its first frame, silent, until the page resumes it.
-      this.held = value.dance !== undefined;
-      this.servicePaused = this.held;
-      if (this.held) {
-        this.stageAt = 0;
+      this.servicePaused = value.dance !== undefined;
+      this.held = goesOn ? this.held || this.ended : this.servicePaused;
+      this.ended = false;
+      if (this.servicePaused) {
+        if (!goesOn) {
+          this.stageAt = 0;
+          this.part = null;
+        }
         this.onScreen = this.options.presenter.active;
         this.send({ op: 'pause' });
-        this.send({ op: 'seek', at: 0 });
+        if (this.part) this.send({ op: 'loop', from: this.part[0], to: this.part[1] });
+        this.send({ op: 'seek', at: this.stageAt });
       }
       this.syncPlayback();
       this.awaitFirstFrame(expected);
@@ -279,6 +289,7 @@ export class PreviewSession<S> {
     if (c.op === 'rate') this.rate = c.rate;
     if (!this.connected || this.selection?.dance === undefined) return;
     if (c.op === 'loop') {
+      this.part = c.part;
       this.send({ op: 'loop', ...(c.part && { from: c.part[0], to: c.part[1] }) });
       return;
     }
@@ -473,6 +484,7 @@ export class PreviewSession<S> {
         this.stageAt = t;
         // The `pause` a hide sends brings one more.
         if (!this.options.presenter.active) return;
+        this.ended = !playing && !this.held;
         this.positioned = true;
         this.options.position?.({ t, duration, playing, action, ...(this.stageError !== undefined && { stageError: this.stageError }) });
         return;

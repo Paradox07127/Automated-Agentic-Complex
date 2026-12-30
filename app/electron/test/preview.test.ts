@@ -196,3 +196,36 @@ test('the preview is drawn at the pixels it takes on screen, a tall or wide one 
   assert.deepEqual(previewOutput({ w: 2560, h: 640 }, 2), [4096, 1024]);
   assert.deepEqual(previewOutput({ w: 300, h: 150 }, 1), [300, 240]);
 });
+
+test('a stage drawn at another size goes on where it was: playing, paused or at its end; another dance starts anew', () => {
+  const { s, transport } = session();
+  const at = (w: number, id = 'mmd_a') => selection({ dance: { id, folder: `/cache/${id}` }, output: [w, 1000] });
+  const load = (v: PreviewSelection) => {
+    const from = transport.sent.length;
+    void s.load(v).catch(() => {});
+    return transport.sent.slice(from).filter((m) => m.op !== 'load' && m.op !== 'view' && m.op !== 'volume');
+  };
+  const position = (t: number, playing: boolean) =>
+    transport.emit({ event: 'position', load_id: transport.sent.findLast((m) => m.op === 'load')!.load_id, t, duration: 60, playing });
+  assert.deepEqual(load(at(1000)), [{ op: 'pause' }, { op: 'seek', at: 0 }]);
+  s.control({ op: 'loop', part: [10, 20] });
+  s.control({ op: 'resume' });
+  position(12.5, true);
+  const goesOn = [{ op: 'pause' }, { op: 'loop', from: 10, to: 20 }, { op: 'seek', at: 12.5 }, { op: 'resume' }];
+  assert.deepEqual(load(at(1100)), goesOn);
+  assert.deepEqual(load(at(1200)), goesOn);
+  s.control({ op: 'loop', part: null });
+  s.control({ op: 'pause' });
+  position(14, false);
+  assert.deepEqual(load(at(1100)), [{ op: 'pause' }, { op: 'seek', at: 14 }]);
+  s.control({ op: 'resume' });
+  position(60, false);
+  assert.deepEqual(load(at(1200)), [{ op: 'pause' }, { op: 'seek', at: 60 }]);
+  const anew = [{ op: 'pause' }, { op: 'seek', at: 0 }];
+  assert.deepEqual(load(at(1200, 'mmd_b')), anew);
+  s.control({ op: 'resume' });
+  position(5, true);
+  transport.emit({ event: 'disconnected' });
+  assert.deepEqual(load(at(1200, 'mmd_b')), anew);
+  s.disconnect();
+});
