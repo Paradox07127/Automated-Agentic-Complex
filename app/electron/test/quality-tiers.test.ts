@@ -28,6 +28,17 @@ test('a tier saved with its former smoothing and sharpening has its rows of toda
   }
 });
 
+test('a tier saved while the original textures were every setting\'s default keeps its name and has its texture row of today', () => {
+  for (const [tier, limit] of [['ultra', '0'], ['high', 'auto']] as const) {
+    const { render_texture_limit: _, ...rows } = QUALITY_TIERS[tier];
+    for (const saved of [rows, { ...rows, render_texture_limit: '0' }]) {
+      const read = current({ ...saved, render_quality: tier }, null, 'mac').values;
+      assert.deepEqual([read.render_quality, read.render_texture_limit], [tier, limit]);
+    }
+  }
+  assert.equal(current({ render_quality: 'custom', render_texture_limit: '0' }, null, 'mac').values.render_texture_limit, '0');
+});
+
 test('a tier saved without all its rows is 自定义 and keeps what the user chose', () => {
   const saved = { render_quality: 'medium', render_aa: 'taa', render_shadow: '512', render_sharpen: 0, render_texture_limit: '512' };
   const read = current(saved, null, 'mac').values;

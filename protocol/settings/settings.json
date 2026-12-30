@@ -91,7 +91,7 @@
   {"key": "render_sharpen", "id": "rnd.sharpen", "page": "render/quality", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "format": "percent", "default": 0, "restart": "avatar"},
   {"key": "render_scale", "id": "rnd.scale", "page": "render/quality", "kind": "slider", "min": 0.5, "max": 1, "step": 0.01, "format": "percent", "default": 1, "restart": "avatar"},
   {"key": "render_model_detail", "id": "rnd.detail", "page": "render/quality", "kind": "dropdown", "options": ["100", "75", "50"], "default": "100", "restart": "avatar"},
-  {"key": "render_texture_limit", "id": "rnd.texLimit", "page": "render/quality", "kind": "dropdown", "options": ["0", "1024", "512"], "default": "0", "restart": "avatar"},
+  {"key": "render_texture_limit", "id": "rnd.texLimit", "page": "render/quality", "kind": "dropdown", "options": ["auto", "0", "1024", "512"], "default": "auto", "restart": "avatar"},
   {"key": "render_self_shadow", "id": "rnd.selfShadow", "page": "render/quality", "kind": "toggle", "default": true, "restart": "avatar"},
   {"key": "render_extra_lights", "id": "rnd.lights", "page": "render/quality", "kind": "toggle", "default": true, "restart": "avatar"},
   {"key": "render_bloom", "id": "rnd.bloom", "page": "render/quality", "kind": "toggle", "default": true, "restart": "avatar"},

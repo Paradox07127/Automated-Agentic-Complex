@@ -307,6 +307,7 @@
       "50": "About 50%"
     },
     "render_texture_limit": {
+      "auto": "Automatic (by the Operator’s size)",
       "0": "Original",
       "1024": "Up to 1024",
       "512": "Up to 512"

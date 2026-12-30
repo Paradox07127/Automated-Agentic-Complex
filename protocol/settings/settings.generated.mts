@@ -1017,11 +1017,12 @@ const TABLE = [
     "page": "render/quality",
     "kind": "dropdown",
     "options": [
+      "auto",
       "0",
       "1024",
       "512"
     ],
-    "default": "0",
+    "default": "auto",
     "restart": "avatar"
   },
   {

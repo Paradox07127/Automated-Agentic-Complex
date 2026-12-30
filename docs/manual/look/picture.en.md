@@ -36,7 +36,7 @@ A new install starts at **High** on every computer; the app does not pick a leve
 | Level | How it looks | Good for |
 | --- | --- | --- |
 | Very High (Supersampling) | Smoothest hair and edges | Very strong graphics cards |
-| High (Detailed Shadows) | Original models and textures; shadows follow her pose | Dedicated graphics cards, newer Apple chips |
+| High (Detailed Shadows) | Original models; textures chosen by her size; shadows follow her pose | Dedicated graphics cards, newer Apple chips |
 | Medium (Balanced) | A little softer; only a small shadow under her feet | Most computers |
 | Low (Reduced Load) | Simpler models and textures; no ground shadow, bloom or particles | Base M1 |
 | Light (Minimum Load) | Draws at half resolution only; edges look jagged when zoomed in | When Low still stutters |
@@ -62,7 +62,7 @@ Each row under **Custom** can be changed on its own. Once you change one, **Grap
 | [Desktop Render Scale](app:settings/render/rnd.scale) | 50% to 100%. The lower, the blurrier; her size stays the same. Not used with **Supersampling SSAA**, which always draws at 100% | GPU |
 | [Image Enhancement](app:settings/render/rnd.aa) | Smooths jagged edges. **Supersampling SSAA** is the best and the most costly; **Temporal TAA** may leave trails in fast motion; you can also turn it **Off** | GPU |
 | [Model Triangles](app:settings/render/rnd.detail) | Simplifies her body and hair; her clothes and face stay the same | GPU (small) |
-| [Texture Resolution](app:settings/render/rnd.texLimit) | The lower, the less memory; patterns blur up close | Memory |
+| [Texture Resolution](app:settings/render/rnd.texLimit) | **Automatic (by the Operator’s size)** follows her size on the screen: smaller textures while she is small, which saves memory, and sharp ones once she is larger, without a reload. You can also keep the original ones, or at most 1024 or 512; the lower, the less memory, and patterns blur up close | Memory |
 | [Bloom](app:settings/render/rnd.bloom) | Glowing parts get a soft halo | GPU (small) |
 | [Operator Particles](app:settings/render/rnd.particles) | Particles that come with outfits and motions | GPU (with particles) |
 | [Ground Shadow](app:settings/render/rnd.ground) | **Contact** is a small patch under her feet; **Real-time** follows her pose; you can also turn it off | Memory |
@@ -74,7 +74,7 @@ Each row under **Custom** can be changed on its own. Once you change one, **Grap
 
 In this table, "Memory" means video memory on a Windows computer with a dedicated graphics card.
 
-If her clothing patterns look blurry, raise **Texture Resolution** first; if her edges look blurry, raise **Desktop Render Scale** first.
+If her clothing patterns look blurry, set **Texture Resolution** to **Automatic** or **Original** first; if her edges look blurry, raise **Desktop Render Scale** first.
 
 ## Lighting, outline and weather
 

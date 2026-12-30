@@ -262,10 +262,12 @@
         },
         "texture_limit": {
           "enum": [
+            -1,
             0,
             512,
             1024
-          ]
+          ],
+          "description": "-1: by her size on the screen."
         },
         "bloom": {
           "type": "boolean"

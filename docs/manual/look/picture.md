@@ -36,7 +36,7 @@ related: camera, window-play, app-look, avatar-missing
 | 档位 | 看起来 | 适合 |
 | --- | --- | --- |
 | 极高（超采样） | 发丝和边缘最平滑 | 显卡很强 |
-| 高（精细阴影） | 原始模型和贴图，影子跟着姿势变 | 独立显卡、较新的 Apple 芯片 |
+| 高（精细阴影） | 原始模型，贴图按她的大小自动选，影子跟着姿势变 | 独立显卡、较新的 Apple 芯片 |
 | 中（均衡） | 稍微柔一点，脚下只有一小片影子 | 多数电脑 |
 | 低（节省资源） | 模型和贴图简化，没有地面影子、泛光和粒子 | 基础款 M1 |
 | 轻量（最低负载） | 只画一半精度，放大后边缘有锯齿 | 低档还卡 |
@@ -62,7 +62,7 @@ related: camera, window-play, app-look, avatar-missing
 | [桌面渲染比例](app:settings/render/rnd.scale) | 50% 到 100%。越低越糊，她的大小不变。画面增强选「超采样 SSAA」时用不到，总是 100% | 显卡 |
 | [画面增强](app:settings/render/rnd.aa) | 抹平锯齿。「超采样 SSAA」最好也最耗；「时域 TAA」动得快时可能有拖影；也可以关闭 | 显卡 |
 | [模型面数](app:settings/render/rnd.detail) | 简化身体和头发，衣服和脸不变 | 显卡（小） |
-| [贴图分辨率](app:settings/render/rnd.texLimit) | 越低越省内存，近看花纹会糊 | 内存 |
+| [贴图分辨率](app:settings/render/rnd.texLimit) | 「自动（按她的大小）」跟着她在屏幕上的大小走：她小的时候用小贴图省内存，放大后换上清楚的，不用重新载入。也可以固定用原始分辨率，或最高 1024、512；越低越省内存，近看花纹会糊 | 内存 |
 | [泛光](app:settings/render/rnd.bloom) | 发光的地方带一圈柔光 | 显卡（小） |
 | [角色粒子特效](app:settings/render/rnd.particles) | 服装和动作自带的粒子 | 显卡（有粒子时） |
 | [地面阴影](app:settings/render/rnd.ground) | 「接触阴影」是脚下一小片，「实时投影」跟着姿势变，也可以关闭 | 内存 |
@@ -74,7 +74,7 @@ related: camera, window-play, app-look, avatar-missing
 
 表里的「内存」，在有独立显卡的 Windows 电脑上是显存。
 
-觉得衣服花纹糊，先调高「贴图分辨率」；觉得边缘糊，先调高「桌面渲染比例」。
+觉得衣服花纹糊，先把「贴图分辨率」调成「自动」或「原始分辨率」；觉得边缘糊，先调高「桌面渲染比例」。
 
 ## 光照、描边和天气
 

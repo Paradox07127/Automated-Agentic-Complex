@@ -34,6 +34,11 @@ test('presets reach both the desktop and preview, preserving independent frame a
   }
 });
 
+test('textures by her size on the screen are the renderers\' own choice', () => {
+  const limit = (saved: Record<string, unknown>) => (JSON.parse(launched(saved, 'mac', 'look')) as Look).build!.texture_limit;
+  assert.deepEqual([limit({}), limit({ render_texture_limit: '0' }), limit({ render_texture_limit: '512' })], [-1, 0, 512]);
+});
+
 test('a start in a model she wears names that package, with its own switches and without the look and layers of her own', () => {
   const start = (look: string) => rendererArguments({ config: { agentdStateDir: '/a', characters: [], worn: [{ id: 'robe', name: 'Robe', by: 'aster' }] } as unknown as Config,
     settings: { mod_settings: { aster: { default: { coat: 1 }, robe: { hat: 1 } } } }, state: { last_appearance: { aster: look, birch: 'robe' }, hidden_layers: { aster: ['weapon'] } },

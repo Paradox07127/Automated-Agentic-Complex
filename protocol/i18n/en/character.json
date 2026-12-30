@@ -120,7 +120,7 @@
       "texture": "Clothing and accessory patterns stay sharp when seen at an angle",
       "scale": "Lower scales soften edges without changing the Operator’s size",
       "detail": "Adjust model detail for hair and body while preserving her clothes and facial detail",
-      "texLimit": "Limit large textures to save graphics memory",
+      "texLimit": "Automatic picks textures by the Operator’s size on the screen, which saves graphics memory while small",
       "bloom": "Add a soft glow around bright areas",
       "particles": "Show outfit and motion particles independently of weather",
       "selfShadow": "Cast shadows from hair and clothing onto the Operator",
@@ -142,7 +142,7 @@
       "texture": "Higher filtering keeps patterns clear at an angle. Lower Texture Resolution to save graphics memory.",
       "scale": "50% halves both dimensions. Only desktop rendering changes. Hit areas, animation speed and the FPS limit stay the same.",
       "detail": "Simplifies larger body and hair meshes to the selected percentage. Clothes and faces keep every triangle, so the actual total is higher than the target.",
-      "texLimit": "Limits the longest side of compressed textures with multiple levels. Small patterns may look softer up close. Original files stay intact."
+      "texLimit": "With Automatic, sharper textures come in when the Operator gets larger, and smaller ones about a minute after the Operator gets smaller, without a reload. With at most 1024 or 512, small patterns may look softer up close. Original files stay intact."
     },
     "capHide": "Hides once automatically when screen recording or sharing is detected or a meeting app uses the microphone, and comes back afterwards. Recording with another app while you talk can’t be detected; detecting a recording needs the Accessibility permission",
     "capHideWindows": "With Always, the Operator is in no screenshot, screen recording or screen share (still visible on this computer). This covers the picture only: the Operator’s voice is still recorded, so turn on Do Not Disturb before you record. With Only in Collaboration, the Operator is left out only while Live Desktop Collaboration shares the screen, to see what is behind them; a screen share in another app still shows them. With Never, the Operator can’t see what they cover during a collaboration",
