@@ -4,6 +4,7 @@ import re
 
 import c1
 
+DEBUT = "character.debut"  # her first meeting with the user
 SECTIONS = ("talk", "react", "touch", "idle")
 MIN_LENGTH, MAX_LENGTH = c1.MOTION_LENGTH  # s
 _SUBJECT = re.compile(r"(?:an?|the) (?:person|man|woman|girl|character)\b", re.IGNORECASE)
@@ -51,7 +52,7 @@ def playable(package_root):
                 or not names or any(name not in lengths for name in names):
             continue
         length = action.get("duration") or sum(lengths[name] for name in names)
-        if MIN_LENGTH <= length <= MAX_LENGTH:
+        if MIN_LENGTH <= length <= MAX_LENGTH or DEBUT in (action.get("events") or ()):
             found.append((action, round(length, 3)))
     return found
 

@@ -76,6 +76,7 @@ const WHEN: Record<string, string> = labelTable(['sit', 'floor', 'lie', 'boss'] 
 /** The event pools agentd draws from (motion/chooser.py), without their posture suffix. */
 const EVENT: Record<string, string> = labelTable(
   [
+    'character.debut',
     'character.enter',
     'click.cheek',
     'click.chest',

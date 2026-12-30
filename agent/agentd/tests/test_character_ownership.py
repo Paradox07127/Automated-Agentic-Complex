@@ -1,4 +1,5 @@
 """Character-owned topics and shared or private user facts at their product boundaries."""
+import json
 import unittest
 
 import test_character_agent_semantic as semantic
@@ -42,6 +43,15 @@ class OwnershipTest(unittest.TestCase):
         self.assertIn(archived, self.topics('birch')['conversations'])
         self.assertEqual(fetch(self.server, 'DELETE', path, {'expected_version': archived['revision']})[0], 200)
         self.assertIs(self.c._ensure_runtime(), before)
+
+    def test_she_is_met_once_until_the_user_removes_her_and_who_was_there_before_the_update_is_met(self):
+        server, memory = self.server, self.server.memory
+        memory.set_setting('character_came', json.dumps([[0, 'birch']]))  # kept by the version before
+        memory.character_came('aster')
+        self.assertEqual([memory.met(cid) for cid in ('aster', 'birch')], [False, True])
+        memory.meet('aster')
+        self.assertEqual(server.forget_character('birch')[0], 200)
+        self.assertEqual([memory.met(cid) for cid in ('aster', 'birch')], [True, False])
 
     def test_deleting_a_role_s_topic_after_a_switch_leaves_the_new_role_s(self):
         server = self.server

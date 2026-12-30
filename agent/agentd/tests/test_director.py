@@ -664,6 +664,33 @@ class AskedRiseTest(DirectedCase):
             with self.subTest(**late):
                 self.assertEqual([entrances(**late), entrances(stage="quiet", **late), entrances(fullscreen=True, **late)], [1, 0, 0])
 
+    def test_the_first_meeting_plays_once_and_waits_for_a_time_she_may_show_it(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack, met = acting_pack(root), set()
+        edit(pack, "animation/intent-motion-map.json", lambda d: d["events"].update(
+            {"character.enter": {"pool": [{"clip": "wave"}], "interrupt": "mid"}, "character.debut": {"pool": [{"clip": "cheer"}], "interrupt": "mid"}}))
+
+        def comes(performs=True, stage="normal", fullscreen=False, visible=True, off=()):
+            self.setUp()
+            self.spatial.met, self.spatial.meet = met.__contains__, met.add
+            self.spatial.stage = lambda: stage
+            self.s.update(fullscreen=fullscreen)
+            self.connect("demo", {"perform": performs, "face": True})
+            chooser = MotionChooser(pack)
+            chooser.set_unplayable(set(off))
+            self.wear(chooser)
+            if not visible:
+                self.spatial.miss_entrance()  # what the motion loop does while she is hidden
+            self.run_clock(3)
+            return [m["clip"]["id"] for m in self.sent if (m.get("clip") or {}).get("id") in ("wave", "cheer")]
+        for missed in (dict(stage="quiet"), dict(fullscreen=True), dict(visible=False), dict(performs=False)):
+            with self.subTest(**missed):
+                self.assertEqual((comes(**missed), met), ([], set()))
+        self.assertEqual((comes(off=["cheer"]), met), (["wave"], set()))
+        self.assertEqual((comes(), met), (["cheer"], {"demo"}))
+        self.assertEqual(comes(), ["wave"])
+
     def waves(self):
         return [m for m in self.sent if (m.get("clip") or {}).get("id") == "wave"]
 

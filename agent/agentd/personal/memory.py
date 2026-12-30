@@ -428,11 +428,27 @@ class Memory:
         with self.lock:
             row = self.db.execute("SELECT value FROM memory_settings WHERE key = 'character_came' AND json_valid(value)").fetchone()
         came, now = json.loads(row[0]) if row else [], self.clock()
+        if self.setting("characters_met") is None:
+            self._set_met({who for _, who in came})
         if not came or came[-1][1] != character_id:
             came = [entry for entry, later in zip(came, came[1:] + [[now]]) if later[0] > now - CAME_KEEP_S] \
                 + [[now if came else 0, character_id]]
             self.set_setting("character_came", json.dumps(came))
         return came[-1][0]
+
+    def _met(self):
+        return set(json.loads(self.setting("characters_met") or "[]"))
+
+    def _set_met(self, characters):
+        self.set_setting("characters_met", json.dumps(sorted(characters)))
+
+    def met(self, character_id):
+        """Whether the user has seen what she does when they first meet."""
+        return character_id in self._met()
+
+    def meet(self, character_id, on=True):
+        with self.lock:
+            self._set_met(self._met() | {character_id} if on else self._met() - {character_id})
 
     def was_there(self, character_id):
         """(start, end) -> whether character_id was the one on the desktop all that time."""

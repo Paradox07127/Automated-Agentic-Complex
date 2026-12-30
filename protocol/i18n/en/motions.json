@@ -97,6 +97,7 @@
     },
     "event": {
       "character": {
+        "debut": "First meeting",
         "enter": "Enters"
       },
       "click": {

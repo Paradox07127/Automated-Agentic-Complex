@@ -5,8 +5,9 @@ import re
 
 from character import pack_rows
 from character.routine import BUSY, CALM
-from c1 import CHAIN_MAX
+from c1 import CHAIN_MAX, MOTION_LENGTH
 from character_library import CHAIN_LINKS
+from motion.catalog import DEBUT
 from motion.edits import _object, default_enabled, laid
 
 POSTURES = frozenset(["stand", "sit", "floor", "lie", "air", "boss"])
@@ -22,9 +23,11 @@ ATTENTION_EVENTS = frozenset(["user.hover", "look.left", "look.right"])
 SEATED_ACTIVITIES = {"think": "session.thinking", "sleep": "rest.sleep"}
 REGION_KEYS = {"cheek_l": ["click.cheek", "click.face"], "cheek_r": ["click.cheek", "click.face"],
                "head_top": ["click.head"], "hand_l": ["click.hand"], "hand_r": ["click.hand"]}
-ENTER = "character.enter"  # she comes from nowhere: the renderer fades her out of what shows before a clip that begins elsewhere
+# She comes from nowhere, every time and the first time: the renderer fades her out of what shows before a clip that begins elsewhere.
+ENTER = "character.enter"
+ARRIVALS = (ENTER, DEBUT)
 EVENT_RULES = {
-    ENTER: {"interrupt": "mid"}, "user.greet": {"interrupt": "mid"},
+    ENTER: {"interrupt": "mid"}, DEBUT: {"interrupt": "mid"}, "user.greet": {"interrupt": "mid"},
     "user.hover": {"interrupt": "low"},
     "look.left": {"interrupt": "mid"}, "look.right": {"interrupt": "mid"},
     "present.snap": {"interrupt": "user"},
@@ -462,7 +465,7 @@ class Pack:
         the loop it left, so there its own chain is checked, not a held loop's exit."""
         if clip not in self.rules:
             return "unknown_clip"
-        if self.start_posture(clip) != posture and key != ENTER:
+        if self.start_posture(clip) != posture and key not in ARRIVALS:
             return "stance_mismatch"
         grounded = posture != "stand" and posture not in LIFTED
         rest = self.chain(clip)[-1] if grounded else self.rest_clip(clip)
@@ -701,8 +704,12 @@ class MotionChooser:
         self.drop(name)
         self.asks.append(Ask(kind, name, self.now + ASK_LASTS, ran))
 
-    def drop(self, name):
-        self.asks = [a for a in self.asks if a.name != name]
+    def drop(self, *names):
+        self.asks = [a for a in self.asks if a.name not in names]
+
+    def arrival(self, met):
+        """The event of her coming: the first meeting's when she was not `met` and may play something of it."""
+        return DEBUT if not met and DEBUT in self.pack.events and any(self._pool(DEBUT, None, "stand")[1]) else ENTER
 
     def look_away(self):
         if self.reacted.get("attention", (None,))[0] in ("look.left", "look.right"):
@@ -1240,7 +1247,7 @@ class MotionChooser:
         else:
             pool = p.event_key(ask.name, self.posture)
             allowed = (lambda c: p.requested_loop(c) is None) if back else None
-            clip = self._draw(*self._pool(pool, allowed, "stand" if pool == ENTER else None), p.events[pool].no_repeat, "event")
+            clip = self._draw(*self._pool(pool, allowed, "stand" if pool in ARRIVALS else None), p.events[pool].no_repeat, "event")
             play = self._back(clip, back, pool, ask.name) if back \
                 else clip and self._play(clip, pool, ("session" if ask.name.startswith("session.") else "event", ask.name))
         if not play:
@@ -1273,7 +1280,7 @@ class MotionChooser:
         the base loop after it. None without a way in. A gesture, an idle motion and what she was asked once hold no loop, for
         nothing asks for its end, but pose, the loop of a pose she takes for a while."""
         p = self.pack
-        into = [] if pool == ENTER else self._legs_to(self.clip, clip)
+        into = [] if pool in ARRIVALS else self._legs_to(self.clip, clip)
         if into is None:
             return None
         if clip in self.walks:
@@ -1305,15 +1312,16 @@ class MotionChooser:
                             detour=detour, **fields)
 
     def action_chain(self, action_id):
-        """One complete pass of a named action, including its exit. The renderer plays a bare action's first clip only."""
+        """One complete pass of a named action, including its exit. The renderer plays a bare action's first clip only, and
+        C1 has no longer one than MOTION_LENGTH."""
         pack = self.pack
         clips = next((row.get("clips") for row in pack.actions if row["id"] == action_id), None)
         if not clips or clips[0] not in pack.lengths:
             return None
         steps, _, _ = self._steps(clips[0])
-        if len(steps) < 2:
+        if len(steps) < 2 and pack.lengths[steps[0]] <= MOTION_LENGTH[1]:
             return None
-        clip = {"id": steps[0], "chain": steps[1:]}
+        clip = {"id": steps[0], **({"chain": steps[1:]} if steps[1:] else {})}
         # Unbounded holds last one cycle here. Keep authored timings, including the user's chain edits.
         times = {c: pack.goes_on_at(c) or pack.lengths[c] for c in steps}
         loops = {c: times[c] for c in steps if pack.loop(c)}

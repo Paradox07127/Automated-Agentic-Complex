@@ -21,6 +21,7 @@ from character.routine import ACTS, FILLER_ACT, Routine  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra import schema  # noqa: E402
+from motion import catalog  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 from motion.edits import MotionEdits  # noqa: E402
 from motion.performer import _perform_spec  # noqa: E402
@@ -989,6 +990,26 @@ class BodyHolderTest(SpatialCase):
         self.body(None)
         self.run_clock(5)
         self.assertEqual([c for _, c in self.figure.shown if c.startswith("think1")], list(HELD_THINK))
+        self.assertEqual(self.receipts(act["behavior_id"])[-1], ("completed", None))
+        self.assertValid()
+
+    def test_the_motion_of_the_first_meeting_can_be_asked_for_however_long_it_is(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = acting_pack(root)
+        rows = [{"id": n, "name": n, "section": "react", "clips": [n], "events": e} for n, e in (("cheer", ["character.debut"]), ("wave", []))]
+        edit(pack, "animation/actions.json", lambda d: d.update(actions=rows))
+        catalogued = {"clips": [{"name": n, "length": 12.6} for n in ("cheer", "wave")]}
+        (pack / "animation/clip-catalog.json").write_text(json.dumps(catalogued), encoding="utf-8")
+        edit(pack, "actor/manifest.json", lambda d: [c.update(length=12.6) for c in d["clips"] if c["name"] in ("cheer", "wave")])
+        edit(pack, "animation/intent-motion-map.json", lambda d: d["events"].update({"character.debut": {"pool": [{"clip": "cheer"}], "interrupt": "mid"}}))
+        self.assertEqual([(row["id"], length) for row, length in catalog.playable(pack)], [("cheer", 12.6)], "the others keep the limit")
+        self.wear(MotionChooser(pack))
+        self.step()
+        act = perform(self.generation)
+        self.assertEqual(self.spatial.offer({**act, "action": {"id": "cheer", "length_s": 12.6}}), (True, None))
+        self.run_clock(20)
+        self.assertIn("cheer", [c for _, c in self.figure.shown])
         self.assertEqual(self.receipts(act["behavior_id"])[-1], ("completed", None))
         self.assertValid()
 

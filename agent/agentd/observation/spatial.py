@@ -14,7 +14,7 @@ from infra import plugins
 from infra.loop_failures import LoopFailures
 from traces.motion_lane import MotionLane
 from traces.trace_store import new_trace_id
-from motion.chooser import ENTER, REGION_KEYS, SEAT_FADE, Ask
+from motion.chooser import ARRIVALS, DEBUT, REGION_KEYS, SEAT_FADE, Ask
 from observation.body_state import BodyState
 from observation.facing_decisions import GLANCE_LEASE
 from observation.session_focus import ACCOMPANY, ATTEND
@@ -190,6 +190,8 @@ class Spatial:
         self._table = None
         self._follows = False
         self.held = lambda: False  # -> Outside.held()
+        self.met = lambda character: True  # whether she was seen in what she does at the first meeting
+        self.meet = lambda character: None
         self._covered_at = -math.inf
         self.asked_acting = lambda: False
         self._deferred = []
@@ -688,7 +690,7 @@ class Spatial:
                 chain = self.chooser.action_chain(spec["action"]["id"])
                 if chain:
                     clip, length = chain
-                    if len(clip["chain"]) > c1.CHAIN_MAX:
+                    if len(clip.get("chain", ())) > c1.CHAIN_MAX:
                         return False, "unsupported"
                     spec = {**spec, "clip": clip, "layer": "base",
                             "expires_at_ms": int((now + length + ONE_SHOT_WAIT) * 1000)}
@@ -1087,6 +1089,8 @@ class Spatial:
             now = self.clock()
             if body["phase"] == "started":
                 self.chooser.started(play, clip, now)
+                if play.pool == DEBUT and clip == play.clip:
+                    self.meet(self.chooser.pack.id)
                 self._keep_base(record, clip)
                 if self._seen is not None and (rest := play.steps[play.steps.index(clip) + 1:]) \
                         and play.one_by_one and clip != play.hold and record["ended"] is None:
@@ -1237,7 +1241,7 @@ class Spatial:
         with self._lock:
             self._enter = False
             if self.chooser is not None:
-                self.chooser.drop(ENTER)
+                self.chooser.drop(*ARRIVALS)
 
     def _yields(self):
         return self._blocked("body_locked:give_way") \
@@ -1276,7 +1280,7 @@ class Spatial:
         elif self._enter and not self._seated and s["sensed"]:
             self._enter = False
             if not self.held():
-                chooser.send({"kind": "event", "key": ENTER}, now)
+                chooser.send({"kind": "event", "key": chooser.arrival(self.met(chooser.pack.id))}, now)
         if now < self._retry_at or self._seated and self.director.loop_end is not None:  # she is about to stand up
             return
         play = chooser.choose(now, gate, self._attending(s), self.director.calm)

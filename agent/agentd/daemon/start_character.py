@@ -22,4 +22,5 @@ def start(server, args):
         server.on_switch["motion_generation"](True)
     server.spatial.stage = lambda: server.user_now.snapshot()["stage"]
     server.spatial.avatar_visible = lambda: server.avatar["visible"]
+    server.spatial.met, server.spatial.meet = server.memory.met, server.memory.meet
     server.spatial.keep(paths.spatial(state_dir))

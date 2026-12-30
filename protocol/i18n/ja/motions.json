@@ -95,6 +95,7 @@
     },
     "event": {
       "character": {
+        "debut": "初対面",
         "enter": "登場"
       },
       "click": {
