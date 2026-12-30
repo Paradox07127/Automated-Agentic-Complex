@@ -768,6 +768,19 @@ test('selection: secure input, incognito and the blacklist refuse before reading
   }
 });
 
+test('selection: a Chrome page known while screen awareness was on is not read once it is off', async () => {
+  for (const [aware, kind] of [[true, 'read'], [false, 'refused']] as const) {
+    const s = setup({ helper: { ...CHROME_FRONT, 'ax.selected_text': ok({ text: 'hello' }) } });
+    await s.beat(chromeOn('docs.com'));
+    s.state.aware = aware;
+    const read = s.c.readSelection();
+    await settle(30);
+    for (let i = 0; i < 3; i++) await s.beat({ ...chromeOn('docs.com'), ...(!aware && { frontIncognito: null }) });
+    assert.equal((await read).decision.kind, kind);
+    assert.equal(s.ops().includes('ax.selected_text'), aware);
+  }
+});
+
 /** A Store-packaged Notepad window. */
 const NOTEPAD = { ...TEXTEDIT, title: 'a.txt', app_name: '记事本', app_id: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App' };
 
