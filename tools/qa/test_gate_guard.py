@@ -84,13 +84,22 @@ class MainMovesOnlyByLandTest(unittest.TestCase):
     def test_moving_main_by_hand_is_blocked(self):
         for command in ('git merge work', 'git merge --ff-only work', 'git pull', 'git cherry-pick work', 'git rebase work',
                         'git update-ref refs/heads/main work', 'git push . work:main',
-                        'pushd wt && git status; popd; git merge work', 'cd wt && git status; cd -; git merge work'):
+                        'pushd wt && git status; popd; git merge work', 'cd wt && git status; cd -; git merge work',
+                        'time git merge work', 'timeout -k 5 60 git merge work', 'env A=1 git merge work', 'command git pull', '! git merge work',
+                        '{ git merge work; }', 'git reset --hard work', 'git reset --soft HEAD~1', 'git checkout -B main work', 'git switch -C main work',
+                        'git revert HEAD', 'git am 0001.patch'):
             with self.subTest(command=command):
                 self.assertEqual(self.code(command, self.repo), 2)
         for command in (f'cd {self.repo} && git merge work', f'git -C {self.repo} merge work',
                         f'git push {self.repo} HEAD:refs/heads/main', 'git update-ref refs/heads/main work'):
             with self.subTest(command=command, cwd='worktree'):
                 self.assertEqual(self.code(command, self.wt), 2)
+
+    def test_a_long_command_is_judged_at_once(self):
+        for word in ('timeout -a ', 'timeout -k 5 ', 'env -a ', 'A=1 '):
+            with self.subTest(word=word):
+                subprocess.run([sys.executable, '-I', str(GUARD)], capture_output=True, timeout=10,
+                               input=json.dumps(dict(cwd=str(self.wt), tool_input=dict(command=word * 200))).encode())
 
     def test_a_push_to_github_by_address_or_past_the_hook_is_blocked(self):
         for command in ('git push https://github.com/o/app.git main', 'git push https://github.com/o/app-full.git main', f'git -C {self.repo} push git@github.com:o/app main',
@@ -102,6 +111,9 @@ class MainMovesOnlyByLandTest(unittest.TestCase):
         for command, cwd in (('git merge main', self.wt), ('git rebase main', self.wt), ('cd wt && git merge main', self.repo),
                              ('pushd wt && git merge main', self.repo),
                              ('git merge --abort', self.repo), ('git merge-base main work', self.repo),
+                             ('git reset --hard', self.repo), ('git reset --hard HEAD', self.repo), ('git reset HEAD a.txt', self.repo),
+                             ('git checkout -b topic', self.repo), ('git checkout main', self.repo), ('git switch -C topic', self.repo),
+                             ('git reset --hard main', self.wt), ('time git rebase main', self.wt), ('echo "time git merge work"', self.repo),
                              ('git push origin work:main', self.repo), ('git commit -m "x; git merge work"', self.repo)):
             with self.subTest(command=command):
                 self.assertEqual(self.code(command, cwd), 0)

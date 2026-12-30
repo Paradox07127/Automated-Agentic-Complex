@@ -40,8 +40,10 @@ QUEUED = [
     re.compile(RUNS.format(script=r'gpu-lock\.sh')),
     re.compile(RUNS.format(script=r'gate_daemon\.py') + r'["\']?\s+(?:-\S+\s+)*["\']?(?:night|pack)\b'),
 ]
-GIT_MOVE = re.compile(r'(?:^|[;&|(\n]|\b(?:then|do|else)\s|' + SHELL_ARGUMENT + r'["\'])\s*(?:\w+=\S*\s+)*(?:\S*/)?git'
-                      r'((?:\s+-[Cc]\s+\S+|\s+-\S+)*)\s+(merge|pull|cherry-pick|rebase|update-ref|push)(?=[\s;&|)]|$)([^;&|)\n]*)')
+# What may stand before the program of a command: `time git ...`, `timeout 60 git ...`, `{ git ...; }`.
+WRAPPERS = r'(?:(?:\w+=\S*|[!{]|(?:\S*/)?(?:env|command|nohup|time|caffeinate|timeout\s+(?:-[ks]\s+\S+\s+|-(?![ks]\s)\S+\s+)*[^-\s]\S*))\s+(?:-\S+\s+)*)*'
+GIT_MOVE = re.compile(r'(?:^|[;&|(\n]|\b(?:then|do|else)\s|' + SHELL_ARGUMENT + r'["\'])\s*' + WRAPPERS + r'(?:\S*/)?git'
+                      r'((?:\s+-[Cc]\s+\S+|\s+-\S+)*)\s+(merge|pull|cherry-pick|rebase|revert|am|reset|checkout|switch|update-ref|push)(?=[\s;&|)]|$)([^;&|)\n]*)')
 CD = re.compile(r'(?:^|[;&|(\n])\s*(?:(?:cd|pushd)\s+([^\s;&|)]+)|popd\b)')
 PUSH_MESSAGE = 'GitHub 两个仓库都由 land.py 合入后自动推送（private/qa-tools/repo_sync.py push）：主仓库里有私有文件，手动推到公开仓库会全部泄露'
 MOVE_MESSAGE = 'main 只由 land.py 移动：在工作树里提交后，后台跑 `python3 -I /Users/taijial/Endfield/tools/qa/land.py --checkout <工作树>`'
@@ -92,6 +94,12 @@ def moves_main(commands, cwd):
             hit = any(name.split(':')[-1].lstrip('+') in ('main', 'refs/heads/main') for name in names[1:])
         elif verb == 'update-ref':
             hit = 'refs/heads/main' in words
+        elif verb == 'reset':
+            # Without a mode it may name files; HEAD alone moves nothing.
+            hit = any(re.match(r'--(?:hard|soft|mixed|keep|merge)$', word) for word in words) and any(
+                not word.startswith('-') and word not in ('HEAD', '@') for word in words)
+        elif verb in ('checkout', 'switch'):
+            hit = any(flag in ('-B', '-C', '--force-create') and name == 'main' for flag, name in zip(words, words[1:]))
         else:
             hit = not {'--abort', '--quit'} & set(words)
         if not hit:
