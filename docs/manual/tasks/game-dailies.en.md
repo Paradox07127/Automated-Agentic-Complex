@@ -109,7 +109,7 @@ Or just tell her:
 | “How far are the dailies?” | Tells you which tasks are done and which one is under way. With nothing running, how the last run ended |
 | “Stop the dailies” | Stops what is running. She says it has stopped only once that is certain |
 
-During a run, the status icon beside her shows the game and how many tasks are done. At the end she says the result and shows a card: everything worked, or which tasks did not. Why a task did not work is in the log of the tool itself: the log of MaaEnd, or the folder that `maa dir log` shows.
+During a run, the status icon beside her shows the game and how many tasks are done. The icon hides while a fullscreen game is in front; ask her how far it is. At the end she says the result and shows a card: everything worked, or which tasks did not. Why a task did not work is in the log of the tool itself: the log of MaaEnd, or the folder that `maa dir log` shows.
 
 It starts only when you press “Start” or ask. It cannot be scheduled.
 
@@ -131,7 +131,7 @@ It starts only when you press “Start” or ask. It cannot be scheduled.
 ## Good to know
 
 - **Windows asks for administrator rights**: MaaEnd runs as administrator, so it begins only after you click “Yes”.
-- **She may cover the game**: when MaaEnd controls the game in the foreground on Windows, she can get in its way if she stands over the game. Ask her to move, or hide her. She does not step aside by herself.
+- **You cannot click her during a run of Endfield**: from start to end, clicks go through her and her desktop panels; on Windows, screenshots and recordings leave her out too. So she does not get in the way of MaaEnd, even when she stands over the game. You still see her, and all this ends with the run.
 - **MaaEnd may use your mouse and keyboard**: that depends on the control method you chose in MaaEnd.
 - **Turning this feature off, or quitting the app**: a maa-cli that is running stops. MaaEnd is a window of your own and goes on, only she no longer follows it; stop it in MaaEnd. The game is not closed.
 

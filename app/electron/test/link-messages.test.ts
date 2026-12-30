@@ -356,7 +356,7 @@ test('while she takes no clicks her renderer, which tests the pointer too, lets 
     const near = [{ x: 1140, y: 1190, w: 20, h: 20 }];
     const passes = (a: FakeAvatar, x: number, y: number) => ((a.last('pass_through')?.rects ?? []) as typeof near)
       .some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
-    for (const key of ['clickThroughAll', 'actingThrough'] as const) {
+    for (const key of ['clickThroughAll', 'actingThrough', 'gameDriven'] as const) {
       const a = await attach(link, {});
       link[key] = true;
       assert.ok(await until(1, () => passes(a, -1920, 0) && passes(a, 5000, 3000)), key);

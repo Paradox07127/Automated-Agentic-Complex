@@ -83,3 +83,16 @@ test('at `never` a share leaves her in every capture, and chosen during one it p
   captures.saved();
   assert.deepEqual([s.sent, captures.excluded], [[true, false], false]);
 });
+
+test('while a program plays a game she is left out whatever the setting, again after her restart, and then the setting holds', (t) => {
+  const { s, captures, ok } = setup(t, 'never');
+  captures.gameDriven(true);
+  ok();
+  assert.deepEqual([s.sent, captures.excluded], [[true], true]);
+  s.emit({ kind: 'hello' } as LinkEvent);
+  ok();
+  assert.deepEqual([s.sent, captures.excluded], [[true, true], true]);
+  captures.gameDriven(false);
+  ok();
+  assert.deepEqual([s.sent, captures.excluded], [[true, true, false], false]);
+});

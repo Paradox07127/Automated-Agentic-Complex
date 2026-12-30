@@ -318,6 +318,7 @@ export class HostLink {
   /** Kept across reconnects, as the next three. */
   hidden = false;
   private allThrough = false;
+  private driven = false;
   private acting = false;
   private followed = false;
   /** She dances for the user or follows a video: nothing disturbs her. */
@@ -374,9 +375,16 @@ export class HostLink {
   get pointerOnHer(): boolean { return this.conn?.pointerOnHer === true; }
 
   /** 临时全部点穿: `pass_through` covers every screen while on; a drag under way goes on. */
-  get clickThroughAll(): boolean { return this.allThrough; }
+  get clickThroughAll(): boolean { return this.allThrough || this.driven; }
   set clickThroughAll(on: boolean) {
     this.allThrough = on;
+    this.sendPassThrough(this.conn?.passThrough ?? []);
+  }
+
+  /** A program plays a game with the user's pointer: clickThroughAll holds meanwhile. */
+  set gameDriven(on: boolean) {
+    if (on === this.driven) return;
+    this.driven = on;
     this.sendPassThrough(this.conn?.passThrough ?? []);
   }
 
@@ -673,7 +681,7 @@ export class HostLink {
     this.fpsSettingsChanged();
     this.touchSettingsChanged();
     this.soundOutputChanged();
-    if (this.allThrough || this.acting || this.followed) this.sendPassThrough([]);
+    if (this.clickThroughAll || this.acting || this.followed) this.sendPassThrough([]);
     this.settlePerforming();
     this.options.log(`hello character=${character ?? ''} capabilities=${hello.capabilities.join(',')}`);
     if (fallback !== null) this.options.log(`hello fallback requested=${fallback.requested} code=${fallback.code} detail=${fallback.detail ?? ''}`);
@@ -1293,7 +1301,7 @@ export class HostLink {
   /** All current rects in global points, `[]` to clear; every screen while she takes no clicks. */
   sendPassThrough(rects: Box[]): boolean {
     if (this.conn) this.conn.passThrough = rects;
-    return this.send({ v: 1, type: 'pass_through', rects: this.allThrough || this.acting || this.followed ? EVERYWHERE : rects });
+    return this.send({ v: 1, type: 'pass_through', rects: this.clickThroughAll || this.acting || this.followed ? EVERYWHERE : rects });
   }
 
   /** `open` as a panel shows beside her, `close` with the same token as it goes. */

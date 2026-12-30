@@ -5,12 +5,14 @@ import type { HostLink } from './link.ts';
 const SETTLE_MS = 300;
 
 /** Windows: has the system leave her out of every capture while the setting is `always`, and while the screen is shared with
- *  her, so that she sees what is behind herself, unless it is `never`. */
+ *  her, so that she sees what is behind herself, unless it is `never`; whatever it is, while a program plays a game from
+ *  pictures of the screen. */
 export class CaptureExclusion {
   private readonly link: Pick<HostLink, 'sendSetRender' | 'on'>;
   private readonly mode: () => CaptureMode;
   private readonly restart: () => void;
   private sharing = false;
+  private driven = false;
   /** What the running renderer was last told, first by its launch argument. */
   private told = false;
   private held = false;
@@ -36,9 +38,14 @@ export class CaptureExclusion {
     this.saved();
   }
 
+  gameDriven(on: boolean): void {
+    this.driven = on;
+    this.saved();
+  }
+
   /** The setting may have changed. */
   saved(): void {
-    const mode = this.mode(), on = mode === 'always' || (this.sharing && mode === 'together');
+    const mode = this.mode(), on = mode === 'always' || this.driven || (this.sharing && mode === 'together');
     if (on === this.told) return;
     this.told = on;
     this.held = false;

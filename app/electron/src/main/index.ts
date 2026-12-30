@@ -1144,10 +1144,27 @@ const helperDisplays = traits().helperSharesDisplays ? new HelperDisplays({
   log: companionLog,
 }) : null;
 const leftOut = () => (traits().rendererExcludesCapture ? captureMode(readObject(), shellPlatform()) : 'never');
-const leftOutAlways = () => leftOut() === 'always';
+let gameDriven = false;
+const leftOutAlways = () => gameDriven || leftOut() === 'always';
 protectOverlays(leftOutAlways);
 const captures = traits().rendererExcludesCapture ? new CaptureExclusion(hostLink, leftOut, () => { void renderer.restart(); }) : null;
 const avatarExcluded = () => captures?.excluded ?? false;
+/** MaaEnd does Endfield's dailies from pictures of the whole screen and with the user's pointer: neither may meet her or a panel. */
+function takeDailies(presence: { dailies?: { game: string }[] }): void {
+  // The feed's replay empties the older ones.
+  if (!presence.dailies) return;
+  const on = presence.dailies.some((run) => run.game === 'endfield');
+  if (on === gameDriven) return;
+  gameDriven = hostLink.gameDriven = on;
+  captures?.gameDriven(on);
+  protectOverlays(leftOutAlways);
+  menus.refreshIcon();
+  companionLog(`GAME_DRIVEN ${on ? 'on' : 'off'}`);
+}
+store.subscribe((e) => { if (e.event === 'presence') takeDailies(JSON.parse(e.data)); }, () => {
+  void agentdClient.json('GET', '/desktop/presence').then((reply) => { if (reply.status === 200) takeDailies(reply.body!); },
+    (e: unknown) => companionLog(`dailies not read: ${errorText(e)}`));
+});
 const frames: FrameHub | null = sharedBlacklist && new FrameHub({
   reader: helperDisplays ?? media, displays: helperDisplays ? () => helperDisplays.displays() : displays, screens: displays, cursorScreen, helper,
   blacklist: () => sharedBlacklist.userEntries(),
