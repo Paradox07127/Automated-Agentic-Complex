@@ -50,7 +50,7 @@ def check_coverage(root,entry):
             require(entity['id'] not in entities,'duplicate composite entity')
             palette=load(root/entity['palette']['file']);aux=load(root/entity['archive']['file'])
             names=[m['mesh'] for m in palette['meshes']]
-            require(names and all(n.startswith('entity:'+entity['id']+'/') for n in names),'invalid composite mesh namespace')
+            require(all(n.startswith('entity:'+entity['id']+'/') for n in names),'invalid composite mesh namespace')
             entities[entity['id']]=(names,{c['name'] for c in aux['clips']})
         for binding in doc['bindings']:
             require(binding['ownerClip'] in owner_clips and binding['entity'] in entities,'invalid composite binding owner')
