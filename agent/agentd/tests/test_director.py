@@ -1,4 +1,6 @@
 """The Director: what an asked perform waits for while she is seated, how she gets to the place of an act, and when she glances at computer use."""
+import collections
+import functools
 import json
 from pathlib import Path
 import random
@@ -14,11 +16,12 @@ from character.behavior import Behavior  # noqa: E402
 from character.guide import Guide  # noqa: E402
 from character.interactions import PRESETS  # noqa: E402
 from character.mood import Mood, Temper  # noqa: E402
+from character.routine import Routine  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 from observation import spatial  # noqa: E402
 from test_guide import FakeClient, FakeTimer, observed  # noqa: E402
 from test_motion_chooser import families_pack  # noqa: E402
-from test_spatial import BODY, PACK, Prefer, SpatialCase, perform, situation  # noqa: E402
+from test_spatial import BODY, PACK, Prefer, ROUND, SpatialCase, perform, situation  # noqa: E402
 
 
 class DirectedCase(SpatialCase):
@@ -64,6 +67,26 @@ def body(holder=None, rev=1):
     return {"rev": rev, "at_ms": rev, "holder": holder, "user_dances": False, "blocks": [],
             "places": {"floor_seat": True, "window_tops": [],
                        "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 100, "free_right": 100}}}
+
+
+class SeatOffTest(DirectedCase):
+    """The user turned off what she does in a seat, which only the renderer knows."""
+
+    def test_a_seat_turned_off_is_asked_for_once_until_the_user_changes_what_she_may_do(self):
+        self.wear(MotionChooser(PACK))
+        self.routine.choose = functools.partial(Routine.choose, self.routine)
+        self.sits_off = True
+        for _ in range(40):
+            self.step(ROUND)
+        asked = collections.Counter((m["trigger"]["event"], json.dumps(m["target"])) for m in self.sent if m["type"] == "sit")
+        self.assertGreater(len(asked), 1)
+        self.assertEqual(set(asked.values()), {1}, asked)
+        clip = min(self.spatial.chooser.pack.rules.keys() - self.spatial.chooser.pack.fixed_clips)
+        self.assertEqual(self.spatial.set_action_switches({clip: False}), [])
+        self.sits_off, before = False, len(self.sent)
+        for _ in range(40):
+            self.step(ROUND)
+        self.assertIn("sit", [m["type"] for m in self.sent[before:]])
 
 
 class ComputerUseGlanceTest(DirectedCase):

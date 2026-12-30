@@ -105,6 +105,7 @@ class SpatialCase(unittest.TestCase):
         self.log, self.seen, self.unity, self.sent = [], 0, {}, []
         # types (or "type@target kind") or perform clips the fake renderer answers with rejected / unsupported
         self.unsupported = set()
+        self.sits_off = False  # it answers each sit with rejected / switch_off: the user turned her seat motions off
         self.figure = None
 
     def connect(self, character, capabilities):
@@ -171,6 +172,9 @@ class SpatialCase(unittest.TestCase):
                 if message["type"] in self.unsupported or on in self.unsupported \
                         or (message.get("clip") or {}).get("id") in self.unsupported:
                     self.receipt(message["behavior_id"], "rejected", "unsupported")
+                    continue
+                if message["type"] == "sit" and self.sits_off:
+                    self.receipt(message["behavior_id"], "rejected", "switch_off")
                     continue
                 renewal = old is not None and (old["type"], old["target"]) == (message["type"], message["target"])
                 if old is not None:

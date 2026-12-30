@@ -312,6 +312,8 @@ class Director:
         self._rows.discard(behavior_id)
         if outcome in ("rejected", "blocked", "lost", "expired"):
             self._unsend(record)
+        if outcome == "rejected" and reason == "switch_off":
+            self._latch(record["spec"], reason)
         if outcome in ("rejected", "blocked") and self.routine.plan is not None \
                 and behavior_id == self.routine.plan["id"]:
             self.routine.withdraw()
@@ -568,7 +570,7 @@ class Director:
                              or _window_of(latch[2][0]) is None or self._lasts(latch[1], latch[2], None)}
             self._latched[("target", _target_key(kind, target))] = (None, reason, (target, self._place(target)))
             return
-        context = {"switch_off": dict(self.port.switches), "stage": self.port.stage()}.get(reason)
+        context = {"switch_off": self.port.allowed(), "stage": self.port.stage()}.get(reason)
         if reason == "stage":
             LOG.warning("%s from %s refused on stage %s past the priority table", kind, spec["trigger"]["source"],
                         context)
@@ -593,7 +595,7 @@ class Director:
         if why in ("speech", "posture"):
             return _speech(s) or self.port.speaking(s)
         if why == "switch_off":
-            return self.port.switches == context
+            return self.port.allowed() == context
         if why == "typing":
             return bool(s[why])
         if why == "stage":
@@ -1209,7 +1211,7 @@ class Director:
                 tuple(i for i, r in self.port.active.items() if not r["spec"].get("chosen")), self.port.stage(),
                 _speech(s) or self.port.speaking(s),
                 s.get("activity"), s["failed"], s["typing"], s["fullscreen"], s["window_id"], self.port.window_state(s["window_id"]),
-                dict(self.port.switches), working, seated, present,
+                self.port.allowed(), working, seated, present,
                 tuple(name for name in ACTS if self.routine.wants(name)))
 
     def _focus_walk(self, s, now):

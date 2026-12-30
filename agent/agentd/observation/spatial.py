@@ -1411,6 +1411,10 @@ class Spatial:
             if condition is not None:
                 self.cancel(record, "exit", "_exit", condition=condition)
 
+    def allowed(self):
+        """What the user lets her do: (his switches, {action: on}), a copy."""
+        return dict(self.switches), dict(self.chooser.switches) if self.chooser is not None else None
+
     def forbidden(self, kind, target):
         switches = self.switches
         return switches["stay_in_place"] and kind == "short_walk" \
