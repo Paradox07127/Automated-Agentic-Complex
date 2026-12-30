@@ -2,7 +2,9 @@
 import base64
 import tempfile
 import sys
+import time
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -80,8 +82,10 @@ class WatchTest(unittest.TestCase):
             gray = np.random.default_rng(seq).integers(0, 256, 128 * 72, dtype=np.uint8).tobytes()
             status, body = self.request("POST", "/watch/frame", {"id": watch_id, "seq": seq, "gray": base64.b64encode(gray).decode()})
             self.assertEqual((status, body["moments"]), (200, []))
-        for lines in (["今晚十二点前睡"], []):
-            self.assertEqual(self.request("POST", "/watch/words", {"id": watch_id, "lines": lines})[0], 200)
+        now = time.monotonic()
+        for later, lines in enumerate((["今晚十二点前睡"], [])):
+            with mock.patch.object(self.server.watch.viewer, "_clock", return_value=now + later):
+                self.assertEqual(self.request("POST", "/watch/words", {"id": watch_id, "lines": lines})[0], 200)
         told = self.server._attention_context(turn=True)
         self.assertIn("film.mkv", told)
         self.assertIn("今晚十二点前睡", told)
