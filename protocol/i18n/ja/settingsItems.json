@@ -133,6 +133,7 @@
     "ui_zoom": "表示倍率",
     "ui_language": "表示言語",
     "render_scale": "デスクトップ描画倍率",
+    "render_auto_scale": "GPU が忙しいとき描画倍率を下げる",
     "render_model_detail": "モデルのポリゴン数",
     "render_texture_limit": "テクスチャ解像度",
     "render_bloom": "ブルーム",

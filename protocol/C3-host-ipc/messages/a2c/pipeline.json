@@ -57,6 +57,12 @@
           "type": "integer",
           "minimum": 0
         },
+        "scale": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "The render scale she is drawn at now: set_render's build.render_scale, or fewer with auto_scale and at the card table."
+        },
         "outline": {
           "enum": [
             "original",
@@ -278,6 +284,7 @@
       "render": {
         "ssaa": 2,
         "shadow_resolution": 1024,
+        "scale": 85,
         "outline": "original"
       },
       "fps": {

@@ -220,7 +220,7 @@ class Connection {
   nextReq = 1;
   placement: A2c['placement'] | null = null;
   pipeline: A2c['pipeline'] | null = null;
-  stats: (Stats & { at: number; target_fps: number | null }) | null = null;
+  stats: (Stats & { at: number; target_fps: number | null; render_scale: number | null }) | null = null;
   readonly body = new AvatarBody();
   bodyState: BodyState | null = null;
   windowNumber: number | null = null;
@@ -564,7 +564,7 @@ export class HostLink {
     c.body.message(m);
     switch (m.type) {
       case 'heartbeat': c.watchdog?.heartbeat(m, now()); break;
-      case 'stats': c.stats = { ...m, at: Date.now(), target_fps: c.pipeline?.fps.target ?? null }; break;
+      case 'stats': c.stats = { ...m, at: Date.now(), target_fps: c.pipeline?.fps.target ?? null, render_scale: c.pipeline?.render.scale ?? null }; break;
       case 'pipeline': c.pipeline = m; break;
       case 'window_frame': c.windowNumber = m.window_number > 0 ? m.window_number : null; break;
       case 'drag':

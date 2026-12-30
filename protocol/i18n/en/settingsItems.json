@@ -133,6 +133,7 @@
     "ui_zoom": "Interface Scale",
     "ui_language": "Display Language",
     "render_scale": "Desktop Render Scale",
+    "render_auto_scale": "Lower Render Scale While GPU Is Busy",
     "render_model_detail": "Model Triangles",
     "render_texture_limit": "Texture Resolution",
     "render_bloom": "Bloom",

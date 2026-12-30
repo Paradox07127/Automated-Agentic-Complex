@@ -45,7 +45,7 @@ interface Reads {
   motion: Read<MotionSettingsResponse>;
   mocap: Read<MocapHealthResponse>;
   live: Read<LiveStateResponse>;
-  frames: { fps: number | null; p95: number | null; /** Seconds of the last minute over the frame budget. */ over: number; why: string };
+  frames: { fps: number | null; p95: number | null; /** Percent. */ scale: number | null; /** Seconds of the last minute over the frame budget. */ over: number; why: string };
   app: AppInfo | null;
 }
 
@@ -186,11 +186,11 @@ function agentd(r: Reads): Reading {
 
 function avatar(r: Reads): Reading {
   const p = processesOf(r.runtime, null, null).find((x) => x.key === 'avatar')!;
-  const { fps, p95, over, why } = r.frames;
+  const { fps, p95, scale, over, why } = r.frames;
   const seen = !fps ? why : over === 0 ? t('diag:overview.avatar.steady') : r.dev ? t('diag:overview.avatar.overBudget', { count: over }) : null;
   return {
     ...fromProcess(p, p.tone === 'running' ? seen : t('diag:overview.avatar.hidden')),
-    sub: r.dev && fps != null ? joined(`${Math.round(fps)} fps`, p95 != null ? `P95 ${p95.toFixed(1)} ms` : null) : null,
+    sub: r.dev && fps != null ? joined(`${Math.round(fps)} fps`, p95 != null ? `P95 ${p95.toFixed(1)} ms` : null, scale != null ? t('diag:overview.avatar.scale', { scale }) : null) : null,
   };
 }
 

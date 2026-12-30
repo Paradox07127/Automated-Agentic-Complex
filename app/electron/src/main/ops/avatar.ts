@@ -242,7 +242,7 @@ export function avatarOps(ctx: OpsContext): PageOps {
   const statsSource: EventSource = {
     subscribe: (onEvent) => {
       const push = (s: AvatarHost['lastStats']) => {
-        const sample = s && { at: s.at, fps: s.fps, target_fps: s.target_fps, p95_ms: s.frame_ms_p95 };
+        const sample = s && { at: s.at, fps: s.fps, target_fps: s.target_fps, p95_ms: s.frame_ms_p95, render_scale: s.render_scale };
         onEvent({ event: 'stats', id: null, data: JSON.stringify(sample) });
       };
       push(link.lastStats);

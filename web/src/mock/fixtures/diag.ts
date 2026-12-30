@@ -18,13 +18,14 @@ interface TurnDot {
 export const RENDER_STATS: RenderSample[] = Array.from({ length: 60 }, (_, i) => {
   const t = at(14, 31) + i * SECOND;
   const spike = i === 22 ? 1 : i === 23 ? 0.5 : 0;
-  if (i >= 46 && i <= 50) return { at: t, fps: 0, target_fps: 0, p95_ms: null };
-  if (i === 59) return { at: t, fps: 59, target_fps: 60, p95_ms: 15.6 };
+  if (i >= 46 && i <= 50) return { at: t, fps: 0, target_fps: 0, p95_ms: null, render_scale: 100 };
+  if (i === 59) return { at: t, fps: 59, target_fps: 60, p95_ms: 15.6, render_scale: 100 };
   return {
     at: t,
     target_fps: 60,
     fps: Math.round(59 + Math.sin(i / 3) - 15 * spike),
     p95_ms: Math.round((15.4 + 0.4 * Math.sin(i / 4) + 9.2 * spike) * 10) / 10,
+    render_scale: 100,
   };
 });
 

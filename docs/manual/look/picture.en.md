@@ -27,6 +27,8 @@ When the GPU struggles, the status icon next to her also says why:
 | Other apps are using the GPU heavily; motion may stutter | Close the apps that use the GPU first |
 
 > [!NOTE]
+> With **Lower Render Scale While GPU Is Busy** on, she is drawn a little softer when the GPU cannot keep up, at the same frame rate, and becomes sharp again afterwards. It is on for Medium, Low and Light and off for High and Very High, where you can [turn it on](app:settings/render/rnd.autoScale). Light already draws at half resolution and does not go lower.
+>
 > The frame rate drops to 30 by itself when: you are on battery and **Lower Frame Rate on Battery** is on; Low Power Mode is on in your system (on Windows, Battery saver); or the Mac is very hot. When the Mac overheats, it drops to 15.
 
 ## Which Graphics Quality to choose
@@ -60,6 +62,7 @@ Each row under **Custom** can be changed on its own. Once you change one, **Grap
 | Setting | Effect | Mainly affects |
 | --- | --- | --- |
 | [Desktop Render Scale](app:settings/render/rnd.scale) | 50% to 100%. The lower, the blurrier; her size stays the same. Not used with **Supersampling SSAA**, which always draws at 100% | GPU |
+| [Lower Render Scale While GPU Is Busy](app:settings/render/rnd.autoScale) | When the GPU cannot keep up, the desktop render scale goes down step by step within a few seconds, to 85%, 70% and at the least 60%. Once the GPU has room, it comes back step by step after about ten seconds, never above your own scale. The frame rate, her size and her place stay the same; for a photo it comes back first. Not used with a desktop render scale below 65% | Not marked |
 | [Image Enhancement](app:settings/render/rnd.aa) | Smooths jagged edges. **Supersampling SSAA** is the best and the most costly; **Temporal TAA** may leave trails in fast motion; you can also turn it **Off** | GPU |
 | [Model Triangles](app:settings/render/rnd.detail) | Simplifies her body and hair; her clothes and face stay the same | GPU (small) |
 | [Texture Resolution](app:settings/render/rnd.texLimit) | **Automatic (by the Operator’s size)** follows her size on the screen: smaller textures while she is small, which saves memory, and sharp ones once she is larger, without a reload. You can also keep the original ones, or at most 1024 or 512; the lower, the less memory, and patterns blur up close | Memory |
@@ -72,7 +75,7 @@ Each row under **Custom** can be changed on its own. Once you change one, **Grap
 
 In this table, "Memory" means video memory on a Windows computer with a dedicated graphics card.
 
-If her clothing patterns look blurry, set **Texture Resolution** to **Automatic** or **Original** first; if her edges look blurry, raise **Desktop Render Scale** first.
+If her clothing patterns look blurry, set **Texture Resolution** to **Automatic** or **Original** first; if her edges look blurry, raise **Desktop Render Scale** first. If they are blurry only while the GPU is busy, that is **Lower Render Scale While GPU Is Busy**; turn it off if you do not want it.
 
 ## Visual effects
 

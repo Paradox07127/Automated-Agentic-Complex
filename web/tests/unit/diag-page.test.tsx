@@ -30,18 +30,19 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it('counts stalls against the frame target in effect for each second of the last minute', async () => {
+it('counts stalls against the frame target in effect for each second of the last minute, and names the render scale in use', async () => {
   setDevMode(true);
   const fake = window.agenticComplex!;
   window.agenticComplex = { ...fake, avatar: { ...fake.avatar, onStats: (send) => {
-    send({ at: NOW - 61_000, fps: 20, target_fps: 60, p95_ms: 60 });
-    send({ at: NOW - 1990, fps: 30, target_fps: 30, p95_ms: 33.3 });
-    send({ at: NOW - 990, fps: 59, target_fps: 60, p95_ms: 21 });
-    send({ at: NOW, fps: 112, target_fps: 120, p95_ms: 10 });
+    send({ at: NOW - 61_000, fps: 20, target_fps: 60, p95_ms: 60, render_scale: 100 });
+    send({ at: NOW - 1990, fps: 30, target_fps: 30, p95_ms: 33.3, render_scale: 100 });
+    send({ at: NOW - 990, fps: 59, target_fps: 60, p95_ms: 21, render_scale: 100 });
+    send({ at: NOW, fps: 112, target_fps: 120, p95_ms: 10, render_scale: 70 });
     return () => {};
   } } };
   mount('tab=overview');
   expect(await screen.findByText(/近 60 秒内有 2 秒 P95 超出预算/)).toBeTruthy();
+  expect(screen.getByText(/渲染比例 70%/)).toBeTruthy();
 });
 
 describe('diag screen recording', () => {

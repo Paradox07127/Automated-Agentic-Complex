@@ -754,6 +754,7 @@
       "bustHand": "半身 窗口 伸手 手 放大 透视 张力",
       "texture": "纹理 贴图 过滤 各向异性 清晰 模糊 斜看 衣服 饰品 画质",
       "scale": "桌面渲染比例 GPU Retina",
+      "autoScale": "显卡忙时降低渲染比例 自动 动态 分辨率 精度 GPU 卡顿",
       "detail": "模型面数 LOD",
       "texLimit": "贴图分辨率 GPU",
       "bloom": "泛光 Bloom",

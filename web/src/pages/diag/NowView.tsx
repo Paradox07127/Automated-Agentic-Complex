@@ -44,10 +44,10 @@ const VOICE_SETTINGS = { page: 'features', item: 'tts' } as const;
 /** Compare at the displayed precision. The host can cap the user's frame rate on battery or a slower screen. */
 const overBudget = (samples: readonly RenderSample[]) => samples.filter((s) =>
   s.p95_ms != null && s.target_fps != null && s.target_fps > 0 && Math.round(s.p95_ms * 10) > Math.round(10_000 / s.target_fps)).length;
-/** What the page shows of the renderer's samples: its frame rate and P95 readings and the seconds over budget. */
+/** What the page shows of the renderer's samples: its frame rate, P95 and render scale readings and the seconds over budget. */
 const overviewReads = (samples: readonly RenderSample[]) => {
   const last = samples.at(-1);
-  return `${last?.fps != null ? Math.round(last.fps) : ''}│${last?.p95_ms?.toFixed(1) ?? ''}│${overBudget(samples)}`;
+  return `${last?.fps != null ? Math.round(last.fps) : ''}│${last?.p95_ms?.toFixed(1) ?? ''}│${last?.render_scale ?? ''}│${overBudget(samples)}`;
 };
 
 type NowTab = 'overview' | 'usage' | 'errors';
@@ -183,7 +183,7 @@ export function NowView({ tab, tabs, count, dev }: NowViewProps) {
           plugins,
           table: table.data?.builtin,
           ...feature,
-          frames: { fps: last?.fps ?? null, p95: last?.p95_ms ?? null, over: overBudget(samples), why: renderWhy(renderAvailable, health.avatar, side.avatar.data ?? null) },
+          frames: { fps: last?.fps ?? null, p95: last?.p95_ms ?? null, scale: last?.render_scale ?? null, over: overBudget(samples), why: renderWhy(renderAvailable, health.avatar, side.avatar.data ?? null) },
           app: side.app.data ?? null,
         })
       : null;

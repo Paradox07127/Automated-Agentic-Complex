@@ -200,12 +200,13 @@ export function current(saved: Record<string, SettingValue>, login: boolean | nu
   }
   values.hide_on_screen_capture = captureMode(saved, platform);
   // 画质总档 never saved, or a stored tier its rows do not match, reads as the tier its rows match. A tier once stood for no 锐化
-  // and each for the original 贴图分辨率, which a save left out as the default.
+  // and each for the original 贴图分辨率, which a save left out as the default, and had no 显卡忙时降低渲染比例.
   const tier = saved.render_quality;
   if (tier !== 'custom') {
     const rows = typeof tier === 'string' && Object.hasOwn(QUALITY_TIERS, tier) && QUALITY_TIERS[tier as QualityTier];
     const today = { ...values };
     if (rows && values.render_sharpen === 0) today.render_sharpen = rows.render_sharpen;
+    if (rows && saved.render_auto_scale === undefined) today.render_auto_scale = rows.render_auto_scale;
     if (rows && (saved.render_texture_limit ?? '0') === '0') today.render_texture_limit = rows.render_texture_limit;
     if (tierOf(today) === tier) Object.assign(values, today);
     values.render_quality = tierOf(values);

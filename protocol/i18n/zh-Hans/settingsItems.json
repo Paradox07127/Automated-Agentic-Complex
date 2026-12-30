@@ -133,6 +133,7 @@
     "ui_zoom": "界面缩放",
     "ui_language": "界面语言",
     "render_scale": "桌面渲染比例",
+    "render_auto_scale": "显卡忙时降低渲染比例",
     "render_model_detail": "模型面数",
     "render_texture_limit": "贴图分辨率",
     "render_bloom": "泛光",

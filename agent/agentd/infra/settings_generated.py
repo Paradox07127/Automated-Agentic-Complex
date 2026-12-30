@@ -312,6 +312,7 @@ SETTINGS = [{'key': 'mute', 'kind': 'toggle', 'default': False, 'restart': 'none
   'format': 'percent',
   'default': 1,
   'restart': 'avatar'},
+ {'key': 'render_auto_scale', 'kind': 'toggle', 'default': False, 'restart': 'avatar'},
  {'key': 'render_model_detail',
   'kind': 'dropdown',
   'options': ['100', '75', '50'],

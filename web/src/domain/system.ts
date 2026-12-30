@@ -27,12 +27,13 @@ export interface Health {
   voice: { state: 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off'; reason?: string | null };
 }
 
-/** One second of rendering, with the target the host reported for that sample. */
+/** One second of rendering, with the target and the render scale (percent) the host reported for that sample. */
 export interface RenderSample {
   at: number;
   fps: number;
   target_fps: number | null;
   p95_ms: number | null;
+  render_scale: number | null;
 }
 
 /** The proactive lines of one category the gate refused, and what each waits for, in words. */

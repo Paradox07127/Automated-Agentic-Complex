@@ -47,6 +47,14 @@ test('a tier saved while the original textures were every setting\'s default kee
   assert.equal(current({ render_quality: 'custom', render_texture_limit: '0' }, null, 'mac').values.render_texture_limit, '0');
 });
 
+test('a tier saved before 显卡忙时降低渲染比例 keeps its name and has its row of today', () => {
+  for (const tier of ['light', 'low', 'medium', 'high', 'ultra'] as const) {
+    const { render_auto_scale: _, ...rows } = QUALITY_TIERS[tier];
+    const read = current({ ...rows, render_quality: tier }, null, 'mac').values;
+    assert.deepEqual([read.render_quality, read.render_auto_scale], [tier, tier !== 'high' && tier !== 'ultra']);
+  }
+});
+
 test('a tier saved without all its rows is 自定义 and keeps what the user chose', () => {
   const saved = { render_quality: 'medium', render_aa: 'taa', render_shadow: '512', render_sharpen: 0, render_texture_limit: '512' };
   const read = current(saved, null, 'mac').values;

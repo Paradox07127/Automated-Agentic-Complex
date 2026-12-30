@@ -149,6 +149,7 @@
       "overBudget_one": "P95 over budget for {{count}} second of the last 60",
       "overBudget_other": "P95 over budget for {{count}} seconds of the last 60",
       "steady": "Frame rate steady",
+      "scale": "Render scale {{scale}}%",
       "hidden": "Operator not shown right now"
     },
     "voice": {

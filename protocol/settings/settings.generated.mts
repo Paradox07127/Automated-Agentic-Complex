@@ -1014,6 +1014,14 @@ const TABLE = [
     "restart": "avatar"
   },
   {
+    "key": "render_auto_scale",
+    "id": "rnd.autoScale",
+    "page": "render/quality",
+    "kind": "toggle",
+    "default": false,
+    "restart": "avatar"
+  },
+  {
     "key": "render_model_detail",
     "id": "rnd.detail",
     "page": "render/quality",

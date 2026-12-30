@@ -207,7 +207,7 @@ const RAW: (string | Raw)[] = [
   ['look-ground', 'render', 'quality', 'settingsGroups:character.ground'],
   'beh.stay', 'beh.framing', 'avatar_click', 'rnd.fps', 'beh.sit', 'beh.push', 'beh.lean', 'beh.inertia', 'beh.watch', 'beh.mouse', 'beh.touch',
   'beh.pinch', 'beh.greet', 'beh.moods', 'beh.face', 'beh.fanStickers', 'beh.rail', 'beh.mood', 'beh.visitor', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint', 'beh.danceBar', 'rnd.yaw', 'rnd.pitch',
-  'rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength', 'rnd.line', 'rnd.lineWidth', 'rnd.outline', 'rnd.highlight', 'rnd.rim', 'rnd.shadeColor', 'rnd.shade', 'rnd.grading', 'rnd.glow', 'rnd.faceShadow', 'rnd.ground', 'rnd.weather', 'rnd.batt', 'rnd.scale', 'rnd.detail',
+  'rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength', 'rnd.line', 'rnd.lineWidth', 'rnd.outline', 'rnd.highlight', 'rnd.rim', 'rnd.shadeColor', 'rnd.shade', 'rnd.grading', 'rnd.glow', 'rnd.faceShadow', 'rnd.ground', 'rnd.weather', 'rnd.batt', 'rnd.scale', 'rnd.autoScale', 'rnd.detail',
   'rnd.texLimit', 'rnd.selfShadow', 'rnd.lights', 'rnd.bloom', 'rnd.particles', 'rnd.aa', 'rnd.shadow', 'rnd.texture', 'rnd.quality', 'rnd.sharpen',
   'beh.physics', 'beh.importedPhysics', 'beh.clothLightness', 'beh.mmdSwing', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'cardSounds', 'cardMusic', 'cardVolume', 'soundOutput', 'rnd.zoom', 'rnd.sway',
   'rnd.closeup', 'rnd.track', 'danceVolume', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov', 'rnd.bustHead', 'rnd.bustSize', 'rnd.bustRise',

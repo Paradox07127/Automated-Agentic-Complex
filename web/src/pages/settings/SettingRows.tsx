@@ -69,7 +69,7 @@ export function SettingRows({ n, tab, set, setMany, pending, lead, plain = false
     const held = none || by !== false;
     const why = none ? t('rows.offPlain') : typeof by !== 'string' ? undefined
       : n.saved[by] === false ? t('rows.offWhy', { name: n.rows[by]!.label })
-      : t('rows.offWith', { name: n.rows[by]!.label, value: n.rows[by]!.options?.find((o) => o.value === n.saved[by])?.label ?? '' });
+      : t('rows.offWith', { name: n.rows[by]!.label, value: n.rows[by]!.options?.find((o) => o.value === n.saved[by])?.label ?? valueText(n.rows[by]!, n.saved[by]) });
     const restarts = r.restart === 'avatar';
     const waits = restarts && pending.has(id);
     const tip = [id === 'capHide' ? capHideText(String(n.saved.hk_hide ?? n.rows.hk_hide?.default ?? '')) : rowTip(id), restarts ? i18next.t('ui:effectTag.character.title') : undefined].filter(Boolean).join(' │ ');

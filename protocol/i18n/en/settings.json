@@ -761,6 +761,7 @@
       "bustHand": "upper body window hand size enlarge perspective",
       "texture": "texture filtering anisotropic sharp blurry angle clothes accessories quality",
       "scale": "Desktop Render Scale GPU Retina",
+      "autoScale": "Lower Render Scale While GPU Is Busy automatic dynamic resolution stutter",
       "detail": "Model Triangles LOD",
       "texLimit": "Texture Resolution GPU",
       "bloom": "Bloom",

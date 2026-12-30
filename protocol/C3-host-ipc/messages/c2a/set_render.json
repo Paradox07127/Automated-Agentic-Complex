@@ -261,6 +261,10 @@
           "minimum": 50,
           "maximum": 100
         },
+        "auto_scale": {
+          "type": "boolean",
+          "description": "Fewer pixels than render_scale while the graphics card cannot finish her frames in time."
+        },
         "model_detail": {
           "enum": [
             50,

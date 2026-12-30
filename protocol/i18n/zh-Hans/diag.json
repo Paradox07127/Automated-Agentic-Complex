@@ -146,6 +146,7 @@
       "name": "角色画面",
       "overBudget_other": "近 60 秒内有 {{count}} 秒 P95 超出预算",
       "steady": "帧率稳定",
+      "scale": "渲染比例 {{scale}}%",
       "hidden": "当前未显示{{ta}}"
     },
     "voice": {

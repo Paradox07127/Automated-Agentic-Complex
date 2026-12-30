@@ -754,6 +754,7 @@
       "bustHand": "上半身 窓 手 拡大 遠近",
       "texture": "テクスチャ フィルタリング 異方性 くっきり ぼやけ 斜め 服 装飾 画質",
       "scale": "デスクトップ描画倍率 GPU Retina",
+      "autoScale": "GPU が忙しいとき描画倍率を下げる 自動 動的 解像度 カクつき",
       "detail": "モデルのポリゴン数 LOD",
       "texLimit": "テクスチャ解像度 GPU",
       "bloom": "ブルーム Bloom",

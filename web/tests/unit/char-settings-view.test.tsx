@@ -190,6 +190,19 @@ describe('CharGroup', () => {
     expect(await saved()).toEqual(mine);
   });
 
+  it('takes no change of 显卡忙时降低渲染比例 while 桌面渲染比例 leaves no step under it', async () => {
+    view('render');
+    const auto = () => screen.findByRole('switch', { name: '显卡忙时降低渲染比例' });
+    expect((await auto()).getAttribute('aria-checked')).toBe('false');
+    for (const [tier, on, taken] of [[/^中/, 'true', true], [/^轻量/, 'true', false]] as const) {
+      fireEvent.click(screen.getByRole('button', { name: '画质总档' }));
+      fireEvent.click(await screen.findByRole('option', { name: tier }));
+      await waitFor(async () => expect((await auto()).getAttribute('aria-checked')).toBe(on));
+      await waitFor(async () => expect((await auto()).getAttribute('aria-disabled')).toBe(taken ? null : 'true'));
+    }
+    expect(screen.getAllByTitle('「桌面渲染比例」选「50%」时用不到').length).toBeGreaterThan(0);
+  });
+
   it('undoes one row of the tier alone when another row of the tier has changed since, so that change stays', async () => {
     view('render');
     fireEvent.click(await screen.findByRole('switch', { name: '泛光' }));

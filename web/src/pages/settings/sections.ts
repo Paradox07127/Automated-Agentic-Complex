@@ -30,7 +30,7 @@ export const CHAR_SECTIONS: readonly CharSection[] = [
   section('desktop', 'desktop/common', ['beh.stay', 'beh.framing', 'capHide']),
   section('desktop', 'desktop/window', ['beh.sit', 'beh.lean', 'beh.push'], 'desktop/windowInteraction'),
   section('desktop', 'desktop/overlay', ['beh.rail', 'beh.mood', 'beh.visitor', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint', 'beh.danceBar', 'switchTitle'], 'desktop/overlays'),
-  section('render', 'render/quality', ['rnd.quality', 'rnd.fps', 'rnd.batt', 'rnd.scale', 'rnd.aa', 'rnd.detail', 'rnd.texLimit', 'rnd.bloom', 'rnd.particles', 'rnd.ground',
+  section('render', 'render/quality', ['rnd.quality', 'rnd.fps', 'rnd.batt', 'rnd.scale', 'rnd.autoScale', 'rnd.aa', 'rnd.detail', 'rnd.texLimit', 'rnd.bloom', 'rnd.particles', 'rnd.ground',
     'rnd.shadow', 'rnd.texture', 'rnd.sharpen']),
   section('render', 'render/effects', ['rnd.line', 'rnd.lineWidth', 'rnd.outline', 'rnd.highlight', 'rnd.rim', 'rnd.lights', 'rnd.shadeColor', 'rnd.shade', 'rnd.selfShadow', 'rnd.faceShadow', 'rnd.grading', 'rnd.glow']),
   section('render', 'render/light', ['rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength']),
@@ -45,7 +45,7 @@ export type Impact = 'gpu' | 'gpuSmall' | 'gpuParticles' | 'memory' | 'look';
 export const CUSTOM_ROWS: { section: SectionId; rows: Readonly<Record<string, Impact | null>> } = {
   section: 'render/quality',
   rows: {
-    'rnd.scale': 'gpu', 'rnd.aa': 'gpu', 'rnd.detail': 'gpuSmall', 'rnd.texLimit': 'memory', 'rnd.bloom': 'gpuSmall', 'rnd.particles': 'gpuParticles', 'rnd.ground': 'memory',
+    'rnd.scale': 'gpu', 'rnd.autoScale': null, 'rnd.aa': 'gpu', 'rnd.detail': 'gpuSmall', 'rnd.texLimit': 'memory', 'rnd.bloom': 'gpuSmall', 'rnd.particles': 'gpuParticles', 'rnd.ground': 'memory',
     'rnd.shadow': 'look', 'rnd.texture': null, 'rnd.sharpen': null,
   },
 };
@@ -99,6 +99,8 @@ export const OFF_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, u
   'rnd.rim': firstOff('rnd.lights'),
   'rnd.glow': firstOff('rnd.bloom'),
   'rnd.scale': (saved) => saved['rnd.aa'] === 'ssaa' && 'rnd.aa',
+  // Nothing is left between it and the least the renderers go down to (HC_AUTO_SCALE_FLOOR).
+  'rnd.autoScale': (saved) => saved['rnd.aa'] !== 'ssaa' && Number(saved['rnd.scale']) < 0.65 && 'rnd.scale',
   'beh.importedPhysics': firstOff('beh.physics'),
   'beh.clothLightness': firstOff('beh.physics', 'beh.importedPhysics'),
   'beh.mmdSwing': firstOff('beh.physics'),

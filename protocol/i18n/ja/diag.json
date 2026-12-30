@@ -146,6 +146,7 @@
       "name": "オペレーター表示",
       "overBudget_other": "直近60秒のうち {{count}} 秒で P95 が予算超過",
       "steady": "フレームレート安定",
+      "scale": "描画倍率 {{scale}}%",
       "hidden": "現在オペレーターは表示されていません"
     },
     "voice": {
