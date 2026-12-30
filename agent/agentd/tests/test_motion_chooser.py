@@ -239,6 +239,19 @@ class WhenTest(unittest.TestCase):
         self.show.gate = None
         self.assertNotIn("wave", self.show.run(5))
 
+    def test_her_entrance_may_begin_in_a_pose_nothing_leads_her_into(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = prefs_pack(root)
+        edit(pack, "animation/pose-families.json", lambda d: d["clips"].pop("crouch"))
+        edit(pack, "animation/intent-motion-map.json", lambda m: m["events"].update(
+            {key: {"pool": [{"clip": "crouch"}], "interrupt": "mid"} for key in ("character.enter", "user.greet")}))
+        for key, shown in (("character.enter", True), ("user.greet", False)):
+            with self.subTest(key):
+                show = Show(MotionChooser(pack))
+                show.send(kind="event", key=key)
+                self.assertEqual("crouch" in show.run(1), shown)
+
     def test_a_motion_the_renderer_never_showed_does_not_count_as_shown(self):
         self.show.refuse = lambda play: True
         self.show.send(kind="event", key="user.greet")

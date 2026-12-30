@@ -1211,7 +1211,7 @@ class Spatial:
                 self._publish_reactions()
             self._choose(s, now)
             due = [self.chooser.due(now), self.director.loop_end, self._renew(s, now),
-                   self._retry_at if self._retry_at > now else None]
+                   self._retry_at if self._retry_at > now else None, now + POLL if self._enter else None]
             return min((at for at in due if at is not None), default=None)
 
     def _motion_loop(self, stop):
@@ -1267,9 +1267,11 @@ class Spatial:
         if self.dancing():
             return
         chooser, gate = self.chooser, self._gate(s)
-        if self._enter and not self._seated:
+        if self.stage() != "normal" or s["fullscreen"]:
+            self.miss_entrance()
+        elif self._enter and not self._seated and s["sensed"]:
             self._enter = False
-            if self.stage() == "normal" and not s["fullscreen"] and not self.held():
+            if not self.held():
                 chooser.send({"kind": "event", "key": ENTER}, now)
         if now < self._retry_at or self._seated and self.director.loop_end is not None:  # she is about to stand up
             return

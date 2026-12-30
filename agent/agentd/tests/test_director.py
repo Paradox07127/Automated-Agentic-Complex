@@ -20,7 +20,7 @@ from character.routine import Routine  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 from observation import spatial  # noqa: E402
 from test_guide import FakeClient, FakeTimer, observed  # noqa: E402
-from test_motion_chooser import families_pack  # noqa: E402
+from test_motion_chooser import acting_pack, edit, families_pack  # noqa: E402
 from test_spatial import BODY, PACK, Prefer, ROUND, SpatialCase, perform, situation  # noqa: E402
 
 
@@ -637,6 +637,35 @@ class AskedRiseTest(DirectedCase):
                 self.s.update(fullscreen=False)
                 self.run_clock(3)
                 self.assertEqual(len(entered), plays)
+
+    def test_her_entrance_waits_until_what_the_user_does_is_known_and_for_the_renderer_only_while_it_may_play(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = acting_pack(root)
+        edit(pack, "animation/intent-motion-map.json",
+             lambda d: d["events"].update({"character.enter": {"pool": [{"clip": "wave"}], "interrupt": "mid"}}))
+
+        def entrances(sensed=False, performs=True, stage="normal", fullscreen=False):
+            self.setUp()
+            self.s.update(sensed=sensed)
+            self.connect("demo", {"perform": performs, "face": True})
+            self.wear(MotionChooser(pack))
+            self.run_clock(0.2)
+            self.assertEqual(len(self.waves()), sensed and performs)
+            self.spatial.stage = lambda: stage
+            self.step(1, sensed=True, fullscreen=fullscreen)
+            self.run_clock(2)
+            self.spatial.stage = lambda: "normal"
+            self.connect("demo", {"perform": True, "face": True})
+            self.step(1, fullscreen=False)
+            self.run_clock(3)
+            return len(self.waves())
+        for late in (dict(sensed=False), dict(sensed=True, performs=False)):
+            with self.subTest(**late):
+                self.assertEqual([entrances(**late), entrances(stage="quiet", **late), entrances(fullscreen=True, **late)], [1, 0, 0])
+
+    def waves(self):
+        return [m for m in self.sent if (m.get("clip") or {}).get("id") == "wave"]
 
     def test_what_she_says_while_a_program_holds_her_still_has_its_gestures(self):
         def speak():

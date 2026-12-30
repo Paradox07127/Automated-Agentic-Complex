@@ -22,7 +22,7 @@ ATTENTION_EVENTS = frozenset(["user.hover", "look.left", "look.right"])
 SEATED_ACTIVITIES = {"think": "session.thinking", "sleep": "rest.sleep"}
 REGION_KEYS = {"cheek_l": ["click.cheek", "click.face"], "cheek_r": ["click.cheek", "click.face"],
                "head_top": ["click.head"], "hand_l": ["click.hand"], "hand_r": ["click.hand"]}
-ENTER = "character.enter"
+ENTER = "character.enter"  # she comes from nowhere: the renderer fades her out of what shows before a clip that begins elsewhere
 EVENT_RULES = {
     ENTER: {"interrupt": "mid"}, "user.greet": {"interrupt": "mid"},
     "user.hover": {"interrupt": "low"},
@@ -457,12 +457,12 @@ class Pack:
             return "stand"
         return next((t.posture for i, t in enumerate(self.tiers) if "idle.t%d" % (i + 1) == key), None)
 
-    def pool_rejection(self, clip, posture):
-        """The reason a pool in `posture` may not draw clip; None when it may. A grounded posture's detour plays back to
+    def pool_rejection(self, clip, posture, key=None):
+        """The reason the pool `key` in `posture` may not draw clip; None when it may. A grounded posture's detour plays back to
         the loop it left, so there its own chain is checked, not a held loop's exit."""
         if clip not in self.rules:
             return "unknown_clip"
-        if self.start_posture(clip) != posture:
+        if self.start_posture(clip) != posture and key != ENTER:
             return "stance_mismatch"
         grounded = posture != "stand" and posture not in LIFTED
         rest = self.chain(clip)[-1] if grounded else self.rest_clip(clip)
@@ -613,7 +613,7 @@ class MotionChooser:
             if posture is None:
                 adjusted.append({"kind": "pool", "key": key, "reason": "unknown_pool"})
                 continue
-            reasons = [p.pool_rejection(r["clip"], posture) for r in rows]
+            reasons = [p.pool_rejection(r["clip"], posture, key) for r in rows]
             kept = [(r["clip"], r["weight"]) for r, reason in zip(rows, reasons) if reason is None]
             if kept or not rows:
                 self.pool_overrides[key] = kept
@@ -1229,7 +1229,7 @@ class MotionChooser:
         else:
             pool = p.event_key(ask.name, self.posture)
             allowed = (lambda c: p.requested_loop(c) is None) if back else None
-            clip = self._draw(*self._pool(pool, allowed), p.events[pool].no_repeat, "event")
+            clip = self._draw(*self._pool(pool, allowed, "stand" if pool == ENTER else None), p.events[pool].no_repeat, "event")
             play = self._back(clip, back, pool, ask.name) if back \
                 else clip and self._play(clip, pool, ("session" if ask.name.startswith("session.") else "event", ask.name))
         if not play:
@@ -1262,7 +1262,7 @@ class MotionChooser:
         the base loop after it. None without a way in. A gesture or an idle motion holds no loop, for nothing asks for its end,
         but pose, the loop of a pose she takes for a while."""
         p = self.pack
-        into = self._legs_to(self.clip, clip)
+        into = [] if pool == ENTER else self._legs_to(self.clip, clip)
         if into is None:
             return None
         if clip in self.walks:

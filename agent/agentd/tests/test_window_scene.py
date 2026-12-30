@@ -15,7 +15,7 @@ BODY = {"x": 150, "y": 350, "w": 100, "h": 300}  # y up: her feet at 350
 DAY = 86400.0
 
 
-SITUATION = {"fullscreen": False, "user_speaking": False, "speaking": False, "voicing": False, "line_id": None,
+SITUATION = {"sensed": True, "fullscreen": False, "user_speaking": False, "speaking": False, "voicing": False, "line_id": None,
              "typing": False, "session": None, "state": "idle", "needs_user": False, "related": [], "window_id": 101,
              "activity": "coding", "failed": False, "idle_s": 1.0}
 
