@@ -70,9 +70,9 @@ class SessionLogs:
         with self._lock:
             return self._titles.get((source, session_id))
 
-    def previous_titles(self):
+    def previous_titles(self, source, session_id):
         with self._lock:
-            return {key: tuple(values) for key, values in self._previous.items()}
+            return tuple(self._previous.get((source, session_id), ()))
 
     def hide(self, source, session_id):
         with self._lock:

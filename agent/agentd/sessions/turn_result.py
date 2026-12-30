@@ -51,14 +51,16 @@ def last_turn(records, cwd, mask, *, until=None):
         if not result or not result["ok"]:
             continue
         if category == "write":
-            for path in given.get("paths") or _paths(given, None):
+            for path in isinstance(given, dict) and given.get("paths") or _paths(given, None):
                 file = PurePath(os.path.normpath(path))
                 if cwd and file.is_relative_to(cwd):
                     file = file.relative_to(cwd)
                 files[str(file)] = None
-        elif name == "update_plan":
+        elif not isinstance(given, dict):
+            continue
+        elif name == "update_plan" and "plan" in given:
             plan = {i: (step["step"], step["status"]) for i, step in enumerate(given["plan"])}
-        elif name == "TodoWrite":
+        elif name == "TodoWrite" and "todos" in given:
             plan = {i: (todo["content"], todo["status"]) for i, todo in enumerate(given["todos"])}
         elif name == "TaskCreate" and result["task_id"]:
             plan[result["task_id"]] = given["subject"], "pending"

@@ -51,9 +51,10 @@ class SwitchesMixin:
             if wanted:
                 with self._closing_lock:
                     if not self.closing:
-                        self.coding.follow(True)
+                        self.coding.follow(self.attention is None or not self.attention.secure_input())
                         if not logs.running:
-                            logs.on_hide = self.coding.on_forget = self.external_changed
+                            logs.on_hide = self.external_changed
+                            self.coding.on_forget = self._coding_forgotten
                             self.coding.on_hide = lambda key: logs.hide(*key)
                             logs.start(self._log_renamed, lambda: self.coding.follow(False))
             elif logs.running:

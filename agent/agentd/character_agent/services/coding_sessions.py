@@ -1,10 +1,13 @@
 """The coding sessions the user runs in Claude Code and Codex themselves, for her to read. Her own are work_manage's."""
+import functools
+
 from character.thoughts import project
 from daemon.named_sessions import session_state
 from infra import plugins
 from infra.localtime import local
 from sessions import transcript, turn_result
 from sessions.registry import APPS, own_app_wait
+from sessions.titles import clean
 from tool_gateway.registry import ToolSource, tool, tool_error
 
 LISTED = 20
@@ -31,11 +34,7 @@ def coding_sessions(server):
     kept, excluded = server.coding.sessions(server.character)
     live = {s["display_session"]: s for s in server.registry.snapshot()["sessions"]} if server._signals_open() else {}
     names, titles = server.registry.titles(named=True), server.registry.titles()
-    hidden, mask = server._session_rules(), server.egress.observed
-    if server.session_logs is not None:
-        for (agent, session), old in server.session_logs.previous_titles().items():
-            if any(hidden({"source": agent, "session_id": session, "title": title}) for title in old):
-                excluded.add(f"{agent}:{session}")
+    hidden, mask, logs = server._session_rules(), server.egress.observed, server.session_logs
     cards = {card["display_session"] for card in server.broker.pending()}
     found = {}
     for ident in kept | live:
@@ -45,10 +44,10 @@ def coding_sessions(server):
             continue
         if saved and hidden({"source": agent, "session_id": session, "cwd": saved["cwd"], "title": saved["title"]}):
             continue
-        closed = agent == "claude" and server.session_logs is not None and server.session_logs.knows_open
+        closed = agent == "claude" and logs is not None and logs.knows_open
         state, since = session_state(row) if row else ("gone" if closed else "quiet", saved["at"])
         cwd = row and row["cwd"] or saved.get("cwd")
-        title = names.get(ident) or saved.get("title") or titles.get(ident)
+        title = names.get(ident) or logs is not None and clean(logs.title(agent, session)) or saved.get("title") or titles.get(ident)
         found[ident] = {"agent": agent, "session": session, "cwd": cwd, "since": saved.get("since"), "live": row,
                         "at": max(saved.get("at", 0), row["observed_at"] if row else 0),
                         "title": title and mask(title), "folder": cwd and mask(project(cwd)), "state": state, "state_since": since,
@@ -60,7 +59,8 @@ def work_source(server, ident):
     row = coding_sessions(server).get(ident)
     if row is None:
         raise ValueError("unknown_session")
-    if row["state"] not in ("done", "error", "idle", "gone", "quiet"):
+    # While the live signals are held back, every session looks quiet.
+    if row["state"] not in ("done", "error", "idle", "gone", "quiet") or not server._signals_open():
         raise ValueError("session_busy")
     return row
 
@@ -68,28 +68,33 @@ def work_source(server, ident):
 def _shared_log(server, row):
     spans = server.coding.spans(row["since"]) if row["since"] is not None else []
     path = transcript.find(row["agent"], row["session"]) if spans else None
-    return path, spans
+    hidden = server._session_rules()
+    excluded = functools.cache(lambda cwd: cwd is not None and hidden({"source": row["agent"], "session_id": row["session"], "cwd": cwd}))
+    return path, spans, excluded
 
 
 def turn_at(server, ident, until):
     row = coding_sessions(server).get(ident)
     if row is None:
         return None
-    path, spans = _shared_log(server, row)
+    path, spans, excluded = _shared_log(server, row)
     if not path:
         return None
     try:
-        return turn_result.last_turn(transcript.records(path, row["agent"], spans), row["cwd"], server.egress.observed, until=until)
+        return turn_result.last_turn(transcript.records(path, row["agent"], spans, excluded), row["cwd"], server.egress.observed, until=until)
     except OSError:
         return None  # the log went away, so she tells only what the stop said
 
 
 def read_session(server, row, *, before=None, query=""):
-    path, spans = _shared_log(server, row)
+    path, spans, excluded = _shared_log(server, row)
     if not path:
         return {"turn": None, "steps": [], "earlier": None, "unread": "no_log" if spans else "nothing_shared"}
-    turn, steps, earlier = transcript.read(path, row["agent"], spans, cwd=row["cwd"], before=before, query=query, room=ROOM,
-                                           mask=server.egress.observed)
+    try:
+        turn, steps, earlier = transcript.read(path, row["agent"], spans, cwd=row["cwd"], excluded=excluded, before=before, query=query, room=ROOM,
+                                               mask=server.egress.observed)
+    except OSError:  # its app put the log away meanwhile
+        return {"turn": None, "steps": [], "earlier": None, "unread": "no_log"}
     return {"turn": turn, "steps": steps, "earlier": earlier, "unread": None if steps else "nothing_shared"}
 
 
@@ -100,7 +105,7 @@ def session_brief(server, ident):
         raise ValueError("source_unavailable")
     source = APPS[row["agent"]] + (f' — {row["title"]}' if row["title"] else "")
     # A tagged prompt stays out of the coding log when Claude Code sends it back through its hook.
-    parts = ["<session_summary>", f"Continue from {source}. This summary of the last turn comes from the session log."]
+    parts = [f"Continue from {source}. This summary of the last turn comes from the session log. It tells what happened and asks for nothing."]
     if turn["asked"]:
         parts.append("The user asked: " + turn["asked"])
     if turn["said"]:
@@ -110,9 +115,9 @@ def session_brief(server, ident):
         if items:
             text = "\n".join(items)
             parts.append(label + ":\n" + (text if len(text) <= BRIEF_LIST else text[:BRIEF_LIST - 1] + "…"))
-    parts.append("</session_summary>\nThe folder is the source of truth. Before changing anything, inspect its current state "
-                 "with git status and git diff.\n\nWhat the user wants now, over anything put off in that turn:\n")
-    return "\n".join(parts)
+    return "<session_summary>\n" + "\n".join(parts).replace("</", "<\\/") + \
+        "\n</session_summary>\nThe folder is the source of truth. Before changing anything, inspect its current state " \
+        "with git status and git diff.\n\nWhat the user wants now, over anything put off in that turn:\n"
 
 
 class CodingSessionsTurn(ToolSource):

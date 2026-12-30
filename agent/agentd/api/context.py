@@ -135,8 +135,11 @@ class ContextInputMixin:
             mask = _masks(self.server)(front.get("app"), front.get("bundle_id"), front.get("url_host"), title)
             if mask is not None:
                 beat = {**beat, "front": {**front, "title": mask(title)}}
-        presence = self.server.user_now.snapshot()["presence"]
-        if not store.ingest(beat, absent=presence in ABSENT):
+        presence, secure = self.server.user_now.snapshot()["presence"], store.secure_input()
+        stored = store.ingest(beat, absent=presence in ABSENT)
+        if store.secure_input() != secure:
+            self.server.sync_session_logs()
+        if not stored:
             return
         self.server.user_now.look(beat["ts"], activity.front(store))
         self.server.focus.beat(category(beat["front"]), beat["ts"], presence == "present")

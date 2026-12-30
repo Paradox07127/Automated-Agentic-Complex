@@ -333,7 +333,7 @@ class ObservationTests(unittest.TestCase):
             registry.ingest(normalize_claude({'session_id':ident,'cwd':'/repo','hook_event_name':'SessionStart'}))
             registry.set_title(('claude',ident),'Payroll review',named=True,generation=registry.title_generation)
         def restarted(ident):
-            self.server.session_logs=SimpleNamespace(title=lambda source,session:{ident:'Payroll review'}.get(session),hidden=lambda *_:False)
+            self.server.session_logs=SimpleNamespace(title=lambda source,session:{ident:'Payroll review'}.get(session),hidden=lambda *_:False,previous_titles=lambda *_:())
             self.hook('Stop',normalize_claude,session_id=ident,last_assistant_message='done')
             self.server.session_logs=None
         for name in (renamed,restarted):

@@ -105,8 +105,7 @@ class CodingLog:
         """Kept sessions and the ids excluded even if still live. since, at: first and last kept entry."""
         with self.lock:
             rows = self.db.execute(f"SELECT {', '.join(COLUMNS)} FROM coding_entries WHERE character_id = ? ORDER BY at, id", (character,)).fetchall()
-        hides = self._hides()
-        hidden, shown = self._judged(hides, rows)
+        hidden, shown = self._judged(self._hides(), rows)
         excluded = {f"{entry['agent']}:{entry['session']}" for entry in hidden}
         found = {}
         for entry in shown:
@@ -115,8 +114,6 @@ class CodingLog:
             row.update(at=entry["at"], cwd=entry["cwd"] or row.get("cwd"), title=entry["title"] or row["title"])
             if entry["role"] == "prompt_submit" and "asked" not in row:
                 row["asked"] = clean(entry["text"])
-                if _hidden(hides, entry, (row["asked"],)):
-                    excluded.add(ident)
         for row in found.values():
             row["title"] = clean(row["title"]) or row.get("asked")
         return found, excluded
@@ -139,7 +136,8 @@ class CodingLog:
         return self._judged(self._hides(), rows)[1]
 
     def _judged(self, hides, rows):
-        """(the hidden ones, the others) of the entries in rows: each goes by every title its session has had, its "titles"."""
+        """(the hidden ones, the others) of the entries in rows: each goes by every title its session has had, its "titles", and by
+        the first words written in it, "asked"."""
         if not rows:
             return [], []
         entries = [dict(zip(COLUMNS, row)) for row in rows]
@@ -149,14 +147,18 @@ class CodingLog:
         where, args = (" WHERE agent=? AND session=?", next(iter(keys))) if len(keys) == 1 else ("", ())
         with self.lock:
             stored = self.db.execute("SELECT DISTINCT agent, session, title FROM coding_entries" + where, args).fetchall()
+            first = {(agent, session): clean(text) for agent, session, text, _ in self.db.execute(
+                "SELECT agent, session, text, min(at) FROM coding_entries" + (where + " AND" if where else " WHERE")
+                + " role = 'prompt_submit' GROUP BY agent, session", args)}
         titles, parts = {}, ([], [])
         for agent, session, title in stored:
             titles.setdefault((agent, session), {None}).add(title)
         for key in keys:
             titles.setdefault(key, {None}).update(self.titles(*key))
         for entry in entries:
-            entry["titles"] = titles[entry["agent"], entry["session"]]
-            parts[not _hidden(hides, entry, entry["titles"])].append(entry)
+            key = entry["agent"], entry["session"]
+            entry.update(titles=titles[key], asked=first.get(key))
+            parts[not _hidden(hides, entry, (*entry["titles"], entry["asked"]))].append(entry)
         return parts
 
     def expire(self, now):
@@ -166,10 +168,9 @@ class CodingLog:
             self.db.execute("DELETE FROM coding_spans WHERE through < ? AND rowid IS NOT ?", (now - KEEP_S, self._span))
         self._forgotten(gone)
 
-    def _forgotten(self, rows, hidden=False):
-        notify = self.on_hide if hidden else self.on_forget
-        if notify:
-            for key in set(rows):
+    def _forgotten(self, rows, hide=frozenset()):
+        for key in set(rows):
+            if notify := self.on_hide if key in hide else self.on_forget:
                 notify(key)
 
     def clear(self, since=None, dry=False):
@@ -181,10 +182,13 @@ class CodingLog:
     def delete_hidden(self, hides):
         with self.lock:
             rows = self.db.execute(f"SELECT {', '.join(COLUMNS)} FROM coding_entries").fetchall()
-        gone = [entry["id"] for entry in self._judged(hides, rows)[0]]
-        self._forget("id IN (SELECT value FROM json_each(?))", (json.dumps(gone),), floor=False)
+        gone = self._judged(hides, rows)[0]
+        # A rule on its folder or app can judge a session again; its words are kept nowhere then.
+        words = {(entry["agent"], entry["session"]) for entry in gone
+                 if any(hides({"app": None, "bundle_id": None, "url_host": None, "title": text}) for text in (*entry["titles"], entry["asked"]))}
+        self._forget("id IN (SELECT value FROM json_each(?))", (json.dumps([entry["id"] for entry in gone]),), floor=False, hide=words)
 
-    def _forget(self, where, args, floor=True):
+    def _forget(self, where, args, floor=True, hide=frozenset()):
         with self.lock:
             self.revision += 1
             with self.db:
@@ -196,7 +200,7 @@ class CodingLog:
                         self._start_span(self.floor)
                 gone = self.db.execute(f"DELETE FROM coding_entries WHERE {where} RETURNING agent, session", args).fetchall()
             self.db.truncate_wal()
-        self._forgotten(gone, hidden=not floor)
+        self._forgotten(gone, hide)
         return len(gone)
 
 

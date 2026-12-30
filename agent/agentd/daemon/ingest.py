@@ -86,10 +86,16 @@ class IngestMixin:
             kept = session and session.title
         logs = self.session_logs
         name = logs.title(source, session_id) if logs is not None else None
-        return {kept, name, clean_title(name)}
+        before = logs.previous_titles(source, session_id) if logs is not None else ()
+        return {kept, name, clean_title(name), *before}
 
     def external_changed(self, key):
         self.feed.publish("session", {"kind": "external", "session_id": ":".join(key)})
+
+    def _coding_forgotten(self, key):
+        if not self.coding.has_prompt(key):
+            self.registry.forget_asked(key)
+        self.external_changed(key)
 
     def observe_agent_event(self, event, body, logged=False):
         if logged and (self.closing or self.own_session(event)):
@@ -107,6 +113,8 @@ class IngestMixin:
                     down=event.kind == "stop_failure" and unserved(body.get("error_type") or body.get("error"), body.get("error_details")))
         if logged and not hidden:
             self._log_title(event.key, named, prompt, titled)
+            if prompt:  # words added while it works change no state
+                self.external_changed(event.key)
         return True
 
     def _log_hidden(self, event, prompt):
@@ -132,9 +140,10 @@ class IngestMixin:
         generation = self.registry.title_generation
         with self.registry.cv:
             session = self.registry.sessions.get(key)
-            if session is None:
-                return
-            row = session.to_dict()
+            row = session and session.to_dict()
+        if session is None:  # what was kept of it takes the new name
+            self.external_changed(key)
+            return
         if self.own_session(session):
             return
         if self._session_hidden(row):

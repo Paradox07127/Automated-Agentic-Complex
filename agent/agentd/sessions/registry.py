@@ -240,6 +240,13 @@ class Registry:
             for session in self.sessions.values():
                 session.title, session.named = None, False
 
+    def forget_asked(self, key):
+        """Not a name that its app gave."""
+        with self.cv:
+            session = self.sessions.get(key)
+            if session is not None and not session.named:
+                session.title = None
+
     def titles(self, named=False):
         """named: only the names, not what the user wrote first."""
         with self.cv:

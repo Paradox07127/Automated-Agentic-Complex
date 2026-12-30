@@ -28,10 +28,10 @@ def _statuses(program, asked):
         if ident not in asked or status is None:
             continue
         if status == "waiting":
-            reason = row.get("waitingFor", "")
+            reason = row.get("waitingFor") or ""
             status = "awaiting_approval" if "permission" in reason or "sandbox" in reason else "awaiting_input"
-        kind = row.get("kind", "")
-        if "desktop" in kind.lower() or "desktop" in row.get("program", "").lower():
+        kind = row.get("kind") or ""
+        if "desktop" in kind.lower() or "desktop" in (row.get("program") or "").lower():
             kind = "desktop"
         else:
             kind = "unknown" if kind == "interactive" else "terminal"

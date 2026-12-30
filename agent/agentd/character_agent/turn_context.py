@@ -246,8 +246,9 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     if source in ("text", "voice"):
         last = server.history.exchanges(server.character, 1)
         said = server.proactive_log.thoughts(max(server.character_since, last[0][0] if last else 0), RECENT)
+        sessions = coding_sessions(server) if any(session_of(ident) for ident, *_ in said) else {}
         lines = [f'\n- {local(at):%Y-%m-%d %H:%M} "{words}"' + (f' (a button offers: "{offer}")' if offer else "")
-                 + (f' (about coding session {about})' if (about := session_of(ident)) else "")
+                 + (f' (about coding session {about})' if (about := session_of(ident)) in sessions else "")
                  for ident, at, words, offer in said if ident != trace.get("reply_to", {}).get("id")]
         if lines:
             controller.told_thoughts.add(line_id)

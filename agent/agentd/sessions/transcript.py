@@ -32,7 +32,7 @@ def find(source, session_id):
 
 def _call(ident, name, given):
     text = command_text(given) or (given if isinstance(given, str) else json.dumps(given, ensure_ascii=False))
-    return {"role": "tool", "text": f"{name}: {text}", "id": ident, "name": name, "input": given}
+    return {"role": "tool", "text": text, "id": ident, "name": name, "input": given}
 
 
 def _typed(record, text):
@@ -68,7 +68,7 @@ def _claude(record):
             body = block.get("content")
             result = record.get("toolUseResult")
             said.append({"role": "result", "id": block["tool_use_id"], "ok": not block.get("is_error"),
-                         "task_id": result.get("task", {}).get("id") if isinstance(result, dict) else None,
+                         "task_id": (result.get("task") or {}).get("id") if isinstance(result, dict) else None,
                          "text": body if isinstance(body, str) else _texts(body or [])})
     if record.get("isApiErrorMessage"):
         said.append({"role": "end", "end": "failed"})
@@ -111,7 +111,7 @@ def _codex_item(item):
                 {"role": "result", "id": item["id"], "text": item["aggregated_output"], "ok": code == 0, "exit_code": code}]
     if item["type"] == "FileChange":
         paths = list(item["changes"])
-        return [{"role": "tool", "text": "apply_patch: " + ", ".join(paths), "id": item["id"], "name": "apply_patch", "input": {"paths": paths}},
+        return [{"role": "tool", "text": ", ".join(paths), "id": item["id"], "name": "apply_patch", "input": {"paths": paths}},
                 {"role": "result", "id": item["id"], "ok": item["status"] == "completed"}]
     return []
 
@@ -140,8 +140,14 @@ def _ends(text, kept):
     return text if len(text) <= kept else text[:kept // 2] + "…" + text[-kept // 2:]
 
 
-def records(path, source, spans):
-    """(byte after the line, time, parts) for each shared record, newest first."""
+def _said(part, mask):
+    """What a step says. Its tool's name stays out of the mask, which finds a secret by its field only in whole JSON."""
+    text = mask(part["text"])
+    return f'{part["name"]}: {text}' if part["role"] == "tool" else text
+
+
+def records(path, source, spans, excluded=lambda cwd: False):
+    """(byte after the line, time, parts) for each shared record, newest first. excluded(cwd): whether nothing done in it is read."""
     if not spans:
         return
     with os.fdopen(open_private_file(path, os.O_RDONLY), "rb") as stream:
@@ -169,21 +175,28 @@ def records(path, source, spans):
             if when is None:
                 continue
             # Lines are not in the order of their times: a tool's result can carry the time its run began, hours before.
-            if any(first <= when < last for first, last in spans) and (parts := STEPS[source](record)):
+            if not any(first <= when < last for first, last in spans) or excluded(record.get("cwd")):
+                continue
+            try:
+                parts = STEPS[source](record)
+            except (AttributeError, IndexError, KeyError, TypeError):  # another version of its app wrote it otherwise
+                continue
+            if parts:
                 yield at + len(line), when, parts
 
 
-def read(path, source, spans, *, cwd, before=None, query="", room, mask):
+def read(path, source, spans, *, cwd, excluded, before=None, query="", room, mask):
     """The last turn, a page of steps oldest first, and the byte before which the next page starts."""
-    latest, page = tee(records(path, source, spans))
+    latest, page = tee(records(path, source, spans, excluded))
     turn = last_turn(latest, cwd, mask)
     del latest
     steps, query = [], query.casefold()
     for offset, when, parts in page:
         if before is not None and offset > before:
             continue
-        said = [{"at": when, "role": part["role"], "text": _ends(mask(part["text"]), KEPT[part["role"]])}
-                for part in parts if part.get("text") and query in part["text"].casefold()]
+        # Only words that are shown are found: a hit on a masked one would tell what it hides.
+        said = [{"at": when, "role": part["role"], "text": _ends(text, KEPT[part["role"]])}
+                for part in parts if part.get("text") and query in (text := _said(part, mask)).casefold()]
         room -= sum(len(step["text"]) for step in said)
         if said and steps and room < 0:
             return turn, steps[::-1], offset
