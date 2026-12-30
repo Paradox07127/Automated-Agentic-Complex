@@ -32,7 +32,7 @@ export const CHAR_SECTIONS: readonly CharSection[] = [
   section('desktop', 'desktop/overlay', ['beh.rail', 'beh.mood', 'beh.visitor', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint', 'beh.danceBar', 'switchTitle'], 'desktop/overlays'),
   section('render', 'render/quality', ['rnd.quality', 'rnd.fps', 'rnd.batt', 'rnd.scale', 'rnd.autoScale', 'rnd.aa', 'rnd.detail', 'rnd.texLimit', 'rnd.bloom', 'rnd.particles', 'rnd.ground',
     'rnd.shadow', 'rnd.texture', 'rnd.sharpen']),
-  section('render', 'render/effects', ['rnd.line', 'rnd.lineWidth', 'rnd.outline', 'rnd.highlight', 'rnd.rim', 'rnd.rimShadow', 'rnd.lights', 'rnd.shadeColor', 'rnd.shade', 'rnd.selfShadow', 'rnd.faceShadow', 'rnd.grading', 'rnd.glow', 'rnd.filter']),
+  section('render', 'render/effects', ['rnd.line', 'rnd.lineWidth', 'rnd.outline', 'rnd.highlight', 'rnd.rim', 'rnd.rimShadow', 'rnd.lights', 'rnd.shadeColor', 'rnd.shade', 'rnd.selfShadow', 'rnd.faceShadow', 'rnd.footShade', 'rnd.grading', 'rnd.glow', 'rnd.filter']),
   section('render', 'render/light', ['rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength', 'rnd.outfield', 'rnd.outfieldClock']),
   section('render', 'render/weather', ['rnd.weather']),
   section('render', 'render/camera', ['rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.sway', 'rnd.closeup', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustWindow', 'rnd.bustScene', 'rnd.bustTurn', 'rnd.bustBody', 'rnd.bustReach',
@@ -51,7 +51,7 @@ export const CUSTOM_ROWS: { section: SectionId; rows: Readonly<Record<string, Im
 };
 
 /** What a model drawn with the app's own shaders (`drawnPlain`) has none of: these take no change while she shows one. */
-export const NOT_PLAIN: ReadonlySet<string> = new Set(['rnd.lineWidth', 'rnd.highlight', 'rnd.rim', 'rnd.rimShadow', 'rnd.lights', 'rnd.shadeColor', 'rnd.shade', 'rnd.selfShadow', 'rnd.faceShadow', 'rnd.grading', 'rnd.glow', 'rnd.bloom', 'rnd.outfield', 'rnd.outfieldClock']);
+export const NOT_PLAIN: ReadonlySet<string> = new Set(['rnd.lineWidth', 'rnd.highlight', 'rnd.rim', 'rnd.rimShadow', 'rnd.lights', 'rnd.shadeColor', 'rnd.shade', 'rnd.selfShadow', 'rnd.faceShadow', 'rnd.footShade', 'rnd.grading', 'rnd.glow', 'rnd.bloom', 'rnd.outfield', 'rnd.outfieldClock']);
 
 /** What an app without the game's art has none of. */
 export const PICTURE_ROWS: ReadonlySet<string> = new Set(['rnd.outfield', 'rnd.outfieldClock', 'rnd.filter']);

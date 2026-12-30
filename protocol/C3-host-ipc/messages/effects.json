@@ -43,6 +43,9 @@
     "rim_shadows": {
       "type": "boolean"
     },
+    "foot_shade": {
+      "type": "boolean"
+    },
     "face_shadows": {
       "type": "boolean"
     },

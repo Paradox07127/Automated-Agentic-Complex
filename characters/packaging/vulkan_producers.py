@@ -112,7 +112,7 @@ def load_config(root, record, pack, graph, bins_bytes):
     need('charinfo' in lighting and 'environment' in lighting, 'lighting.json has no detail page lighting (charinfo) or environment')
     env = document(root, lighting['environment'])
     exposure = f(f(d['exposure'])*f(2**post.get('camera_exposure_bias_ev', 0)))
-    spheres = document(root, lighting['sphere_source'])['spheres']
+    body = document(root, lighting['sphere_source']); spheres = body['spheres']
     nodes = document(root, document(root, record['actor_archive'])['rig'])['nodes']; sources = {n['source_id']: n['index'] for n in nodes if n['source_id']}
     model = [n for n in nodes if n['parent'] == 0 and n['source_id']] if not nodes[0]['source_id'] else [nodes[0]]; need(len(model) == 1, 'expected one source model under the rig root')
     shadow_spheres = []
@@ -120,6 +120,8 @@ def load_config(root, record, pack, graph, bins_bytes):
         node = sources.get(s['source_transform_id']); prefix = model[0]['path']
         need(node is not None and nodes[node]['path'] == (prefix+'/'+s['source_transform_path'] if prefix else s['source_transform_path']), 'sphere source path mismatch')
         shadow_spheres.append(dict(node=node, radius=f(s['radius']), offset=vec([s['local_offset'][k] for k in 'xyz'])))
+    capsules = [dict(node=sources[c['source_transform_id']], values=[f(c[k][a]) for k in ('local_offset', 'local_axis') for a in 'xyz']+[f(c[k]) for k in ('radius', 'height', 'intensity')])
+                for c in body.get('capsules', ())]
     atlas = next(t for t in graph['targets'] if t['id'] == 'atlas-depth'); need(atlas['width'] == atlas['height'], 'square atlas required')
     sh = lighting['shadow']
     charinfo = charinfo_config(root, lighting['charinfo'], f(d['key_intensity']), nodes)
@@ -129,7 +131,7 @@ def load_config(root, record, pack, graph, bins_bytes):
                                  sh=[vec(row) for row in env['default_sh_rgb_xyzw']]),
                 shadow=dict(resolution=atlas['width'], shader_bias=f(sh['shader_bias']), normal_bias=f(sh['normal_bias']), sample_mode=sh['sample_mode'],
                             receiver_reverse_z=bool(sh.get('receiver_reverse_z', True))),
-                spheres=shadow_spheres, bins=dict(byte_count=bins_bytes, tile=32, slices=2048),
+                spheres=shadow_spheres, capsules=capsules, bins=dict(byte_count=bins_bytes, tile=32, slices=2048),
                 post=dict(tone_mapping=E['ToneMapping'][post.get('tone_mapping', 'aces_modified')], post_ev=f(post.get('post_exposure_bias_ev', 0))),
                 time=dict(delta=f(1/SHADER_RATE), rate=f(SHADER_RATE)))
 
@@ -147,6 +149,7 @@ def producer_records(pkg, config):
       environment      values: diffuse_multiplier specular_multiplier default_sh 3x4 (IV parameters are zero)
       shadow           count = atlas resolution; values: shader_bias normal_bias sample_mode receiver_reverse_z
       shadow_sphere    node = rig node, index = ordinal; values: radius local_offset3
+      foot_shade_capsule  node = rig node, index = ordinal; values: local_offset3 local_axis3 radius height intensity
       bins             count = _GlobalBinningBuffer bytes; values: tile_pixels z_slices. None of a package that reads no such buffer
       post_look        index = ToneMapping; values[1]: post_ev
       time             values: delta_seconds frame_rate (shader time of frame N is (N+1)/rate, previous N/rate)
@@ -173,6 +176,7 @@ def producer_records(pkg, config):
     e = config['environment']; record('environment', [e['diffuse'], e['specular']]+[v for row in e['sh'] for v in row])
     sh = config['shadow']; record('shadow', [sh['shader_bias'], sh['normal_bias'], sh['sample_mode'], float(sh['receiver_reverse_z'])], count=sh['resolution'])
     for i, s in enumerate(config['spheres']):record('shadow_sphere', [s['radius']]+s['offset'], index=i, node=s['node'])
+    for i, c in enumerate(config['capsules']):record('foot_shade_capsule', c['values'], index=i, node=c['node'])
     if config['bins']['byte_count']:record('bins', [config['bins']['tile'], config['bins']['slices']], count=config['bins']['byte_count'])
     record('post_look', [0.0, config['post']['post_ev']], index=config['post']['tone_mapping'])
     record('time', [config['time']['delta'], config['time']['rate']])

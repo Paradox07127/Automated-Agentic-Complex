@@ -47,6 +47,7 @@
     "render_highlight": "高光强度",
     "render_rim": "边缘光强度",
     "render_rim_shadows": "边缘光阴影",
+    "render_foot_shade": "脚下的暗影",
     "render_shade_color": "暗部色调",
     "render_shade_brightness": "暗部亮度",
     "render_grading": "调色强度",

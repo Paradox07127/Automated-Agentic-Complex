@@ -96,6 +96,7 @@ For every strength, 100% is the game's look, and the slider can stop at any valu
 | [Shade Brightness](app:settings/render/rnd.shade) | How bright the darker areas are. The reflections on clothes and metal change with it | 50% to 200% |
 | [Self Shadows](app:settings/render/rnd.selfShadow) | Hair and clothes cast shadows on her | On or off |
 | [Hair and Eye Shadows](app:settings/render/rnd.faceShadow) | The shadows of her hair on her face and of her eyelids on her eyes | On or off |
+| [Shade at the Feet](app:settings/render/rnd.footShade) | On the Operator page, the floor near her legs and feet is darker, so she looks as if she really stands on it. The desktop does not have this floor, so nothing changes there | On or off |
 | [Color Grading](app:settings/render/rnd.grading) | How vivid the colours and how deep the shadows are | 0% to 200% |
 | [Bloom Strength](app:settings/render/rnd.glow) | How strong the soft glow around bright areas is. Not used while **Bloom** is off | 0% to 200% |
 | [Photo Filter](app:settings/render/rnd.filter) | A filter from the game's photo mode, over her only: the desktop keeps its colours. The stage of a dance and the card table take the filter too. The outfit pictures have none | Pick from the list, **None** by default |

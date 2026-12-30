@@ -1163,6 +1163,15 @@ const TABLE = [
     "live": "renderer"
   },
   {
+    "key": "render_foot_shade",
+    "id": "rnd.footShade",
+    "page": "render/effects",
+    "kind": "toggle",
+    "default": true,
+    "restart": "none",
+    "live": "renderer"
+  },
+  {
     "key": "render_shade_color",
     "id": "rnd.shadeColor",
     "page": "render/effects",

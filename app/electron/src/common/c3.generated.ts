@@ -352,6 +352,7 @@ export interface C2a {
       grading?: number;
       bloom?: number;
       rim_shadows?: boolean;
+      foot_shade?: boolean;
       face_shadows?: boolean;
       extra_lights?: boolean;
       self_shadow?: boolean;
@@ -512,6 +513,7 @@ export interface C2a {
       grading?: number;
       bloom?: number;
       rim_shadows?: boolean;
+      foot_shade?: boolean;
       face_shadows?: boolean;
       extra_lights?: boolean;
       self_shadow?: boolean;

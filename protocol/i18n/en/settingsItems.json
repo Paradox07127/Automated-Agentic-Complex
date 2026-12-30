@@ -47,6 +47,7 @@
     "render_highlight": "Highlights",
     "render_rim": "Rim Light",
     "render_rim_shadows": "Rim Light Shadows",
+    "render_foot_shade": "Shade at the Feet",
     "render_shade_color": "Shade Color",
     "render_shade_brightness": "Shade Brightness",
     "render_grading": "Color Grading",

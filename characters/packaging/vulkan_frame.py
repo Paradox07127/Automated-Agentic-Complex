@@ -273,7 +273,7 @@ class Package:
 SEMANTICS = {'_TransformVariables': 'Transform', 'ShaderVariablesGlobal': 'Global', 'UnityInstancing_SRP_UnityPerDraw': 'PerDraw',
              '_VertexSkinMatrices': 'Skin', 'ShadowVertexBuffer': 'ShadowVB', 'ShadowData': 'ShadowData', '_LightDataBuffer': 'LightData',
              '_GlobalBinningBuffer': 'Bins', 'UnityPerMaterial': 'PerMaterial', '_PerPassConstants': 'PerPass',
-             '_PunctualShadowBuffer': 'LightShadows'}
+             '_PunctualShadowBuffer': 'LightShadows', '_FootShadeCapsules': 'FootShade'}
 
 
 def post_role(names, byte_count, phase):
@@ -545,11 +545,11 @@ def table(root, record, spirv, read, blob_name):
     return pkg.serialize(dict(width=graph['width'], height=graph['height'], output_target=builder.target(graph['output'])))
 
 
-def shipped_programs(t, names):
-    """VulkanBuilder's `spirv` of the programs of a frame table's rows t, whose blob records name `names`: their bytes stand as a range of
-    their size."""
+def shipped_programs(t, names, added):
+    """VulkanBuilder's `spirv` of the programs of a frame table's rows t, whose blob records name `names`, and of `added`: the bytes of the
+    first stand as a range of their size."""
     category, kind = ({v: k for k, v in E[e].items()} for e in ('VkCategory', 'BindingKind')); layouts = {x['program']: x for x in t['input_layouts']}
-    component = {vk: next(k for k, v in INPUT_TYPES.items() if v == c) for vk, _, c in VERTEX.values()}; out = {}
+    component = {vk: next(k for k, v in INPUT_TYPES.items() if v == c) for vk, _, c in VERTEX.values()}; out = dict(added)
     for i, p in enumerate(t['programs']):
         rows = [dict(b, category=category[b['category']], kind=kind[b['kind']]) for b in t['program_bindings'][p['first_binding']:p['first_binding']+p['binding_count']]]
         layout = layouts.get(i, dict(first_element=0, element_count=0)); elements = t['input_elements'][layout['first_element']:layout['first_element']+layout['element_count']]
@@ -560,9 +560,9 @@ def shipped_programs(t, names):
     return lambda stage, program: out[program]
 
 
-def rebuild(root, record, put, spirv=None):
-    """`table` of the package at root with the programs of the table it ships, or `spirv`'s for one without a table. put(raw, name)
-    stores bytes no entry holds as the entry `name` or a name like it and returns their reference {file}. The stage's files are not in the package: their
+def rebuild(root, record, put, spirv=None, added=None):
+    """`table` of the package at root with the programs of the table it ships and those `added`, {program: what `spirv` gives for it}, or
+    `spirv`'s for one without a table. put(raw, name) stores bytes no entry holds as the entry `name` or a name like it and returns their reference {file}. The stage's files are not in the package: their
     size is all the table takes."""
     t = dict(blobs=[], strings=b'') if spirv else fmt.read_table((root/record[fmt.VULKAN[0]]['file']).read_bytes())[1]; names = [fmt.text(t['strings'], b['file']) for b in t['blobs']]
     stage = {n: range(b['size']) for n, b in zip(names, t['blobs']) if n.startswith(fmt.STAGE)}
@@ -590,4 +590,4 @@ def rebuild(root, record, put, spirv=None):
             held = next((n for n in sized.get(len(data), ()) if (root/n).is_file() and (root/n).read_bytes() == data), None)
             made[data] = held or put(data, 'vulkan/'+name)['file']
         return made[data]
-    return table(root, record, spirv or shipped_programs(t, names), read, blob_name)
+    return table(root, record, spirv or shipped_programs(t, names, added or {}), read, blob_name)

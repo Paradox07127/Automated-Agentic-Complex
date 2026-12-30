@@ -96,6 +96,7 @@ related: camera, window-play, app-look, avatar-missing
 | [暗部亮度](app:settings/render/rnd.shade) | 暗处有多亮。衣服和金属的反光也会跟着变 | 50% 到 200% |
 | [角色自阴影](app:settings/render/rnd.selfShadow) | 头发、衣服在她身上投下影子 | 开关 |
 | [头发和眼睛的影子](app:settings/render/rnd.faceShadow) | 头发投在脸上、眼皮投在眼睛上的影子 | 开关 |
+| [脚下的暗影](app:settings/render/rnd.footShade) | 在角色页，靠近腿和脚的地面更暗，像真的站在上面。桌面上没有这块地面，所以没有变化 | 开关 |
 | [调色强度](app:settings/render/rnd.grading) | 整体的鲜艳程度和暗处的深浅 | 0% 到 200% |
 | [泛光强度](app:settings/render/rnd.glow) | 发光的地方周围那圈柔光有多强。关掉「泛光」时用不到 | 0% 到 200% |
 | [拍照滤镜](app:settings/render/rnd.filter) | 游戏拍照模式的滤镜，只加在她身上，桌面不变色。跳舞带舞台或打牌时，舞台和牌桌会一起变色。换装的小图不加 | 从列表选，默认「不加」 |
