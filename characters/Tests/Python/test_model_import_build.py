@@ -61,7 +61,7 @@ class ModelImportBuild(unittest.TestCase):
         """Files with long boots or a gown may give the feet no skin at all."""
         model = box.ModelImport().model(); feet = [model.humanoid[s] for s in ('leftFoot', 'rightFoot')]; shin = {f: model.bones[f].parent for f in feet}
         for m in model.meshes:m.joints = np.vectorize(lambda b: shin.get(b, b))(m.joints)
-        nodes, slots = rig(); fit = skeleton.Fit(nodes, slots, model); out = build.soles(model, fit, fit.carriers()); self.assertEqual([n for n, _ in out], [slots[s] for s in ('leftFoot', 'leftToes', 'rightFoot', 'rightToes')])
+        nodes, slots = rig(); fit = skeleton.Fit(nodes, slots, model); out = build.soles(fit, fit.carriers()); self.assertEqual([n for n, _ in out], [slots[s] for s in ('leftFoot', 'leftToes', 'rightFoot', 'rightToes')])
         for node, p in out:self.assertAlmostEqual((fit.bind[node]@np.append(p, 1))[1], 0)
 
     def test_a_part_outlined_twice_is_switched_once(self):

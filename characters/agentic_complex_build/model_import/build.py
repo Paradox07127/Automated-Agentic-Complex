@@ -180,19 +180,19 @@ def outline(work, model, drawn, fronts, segments):
         segments += [dict(s, indices=file, count=3*n) for file in sorted(shorter) for s in segments if s['mesh'] == name and s['indices'] == block]
 
 
-def soles(model, fit, carriers):
+def soles(fit, carriers):
     points = [], [], [], []
     for side in range(2):
         prefix = skeleton.SIDES[side]; feet = [fit.slots[prefix+s] for s in ('Foot', 'Toes')]; under = np.full(len(fit.rest), -1)
         for i, n in enumerate(fit.rest):under[i] = i if i in feet else under[n['parent']] if n['parent'] >= 0 else -1
-        bones = under[carriers]; share = [(m.weights*(bones[m.joints] >= 0)).sum(1) for m in model.meshes]; most = max(s.max() for s in share)
+        bones = under[carriers]; share = [(m.weights*(bones[m.joints] >= 0)).sum(1) for m in fit.drawn]; most = max(s.max() for s in share)
         def bare():
             """Skin that ends above her feet, or a point for one: the ground under the rig's foot and toes."""
             for k, node in enumerate(feet):points[2*side+k].append((node, fit.bind[node][:3, 3]*(1, 0, 1)))
         if most <= 0:bare(); continue
         # The foot's length from the vertices it holds most of, for a shoe's front may share its weight with the shin.
-        on = [s > (.5 if most > .5 else .9*most) for s in share]; mine = np.concatenate([fit.placed(m)[k] for m, k in zip(model.meshes, on)])
-        strength = np.concatenate([s[k] for s, k in zip(share, on)]); toes = np.concatenate([(m.weights*(bones[m.joints] == feet[1])).sum(1)[k] for m, k in zip(model.meshes, on)])
+        on = [s > (.5 if most > .5 else .9*most) for s in share]; mine = np.concatenate([fit.placed(m)[k] for m, k in zip(fit.drawn, on)])
+        strength = np.concatenate([s[k] for s, k in zip(share, on)]); toes = np.concatenate([(m.weights*(bones[m.joints] == feet[1])).sum(1)[k] for m, k in zip(fit.drawn, on)])
         low, high = mine[:, 2].min(), mine[:, 2].max()
         if high-low <= .01:bare(); continue
         for k, region in enumerate((mine[:, 2] <= low+.2*(high-low), mine[:, 2] >= high-.2*(high-low))):
@@ -336,7 +336,7 @@ def write(base, model, character, name, card, out, version='1.0.0', lore=None, v
                 for b in m['bones']:b['bindpose_row_major'] = [*times(b['bindpose_row_major'][:12], float(fit.scale)), *b['bindpose_row_major'][12:]]
         work.source.pop('texture_variants', None); work.palette['character'] = character
         work.pack.update(id=character, appearances=[dict(id='default', name=name)]); work.pack.pop('layers', None); work.pack.pop('source', None)
-        tell('motions'); contacts = soles(model, fit, fit.carriers()); before = base_soles(read_json(work.root/'interaction/rig-profile.json'), fit)
+        tell('motions'); contacts = soles(fit, fit.carriers()); before = base_soles(read_json(work.root/'interaction/rig-profile.json'), fit)
         retold(work, character, model, fit, contacts, list(names.values()))
         if model.morphs:face.shapes(work, model, fit, {names[c]: v for c, v in vertices.items()}, MESH.T)
         switches.write(work, dict(id='default'), settings, segments); rigid.write(work, model, fit) if model.rigid else cloth.write(work, model, fit); move_clips(work, fit, before, contacts)

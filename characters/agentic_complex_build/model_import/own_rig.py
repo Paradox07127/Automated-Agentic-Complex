@@ -1,4 +1,6 @@
 """The rig of a model that borrows no character's: VRM's humanoid bones at the model's own joints, in the form skeleton.Fit gives a borrowed one."""
+import functools
+
 import numpy as np
 
 from .bone_names import ABOVE, CENTRE, FINGERS
@@ -39,9 +41,14 @@ class OwnRig(Fit):
         def length(a, b):return np.mean([np.linalg.norm(self.at[s+a]-self.at[s+b]) for s in SIDES])
         self.leg = float(length('UpperLeg', 'LowerLeg')+length('LowerLeg', 'Foot')); self.ankle = float(np.mean([self.at[s+'Foot'][1] for s in SIDES]))
 
+    @functools.cached_property
+    def drawn(self):
+        """Without what only a switch of the file shows, for the plain look has none."""
+        off = {m for s in self.model.switches for m in s.shows}; return [m for m in super().drawn if m.material not in off]
+
     def held(self, slot):
-        """The vertices, in rig axes, that mostly turn with the bone of a slot."""
-        mine = turned(self.model, slot); return np.concatenate([self.placed(m)[(m.weights*mine[m.joints]).sum(1) > .5] for m in self.model.meshes])
+        """The vertices she shows, in rig axes, that mostly turn with the bone of a slot."""
+        mine = turned(self.model, slot); return np.concatenate([self.placed(m)[(m.weights*mine[m.joints]).sum(1) > .5] for m in self.drawn])
 
     def eyes(self):
         """The places of the eyes and of every other bone the file leaves out, but fingers, which keep the figure's."""

@@ -7,6 +7,7 @@ import numpy as np
 from ..common import need
 from ..mmd.rig_math import units
 from ..mmd.rotation import as_matrix, from_matrix
+from . import parts
 from .model import REQUIRED, bad_model
 
 # Model axes -> the rig's: Y up, facing +Z, her left at -X. A mirror.
@@ -108,13 +109,18 @@ class Fit:
         """world() of `rest` once every node is appended."""
         return world(self.rest)
 
+    @functools.cached_property
+    def drawn(self):
+        """The model's meshes that are ever seen."""
+        return [self.model.meshes[d.mesh] for d in parts.decide(self.model)]
+
     def floor(self):
-        """The height the model stands at: its feet's lowest point, for a train or a tail may hang lower."""
+        """The height the model stands at: its feet's lowest point that is seen, for a train or a tail may hang lower."""
         feet = {self.model.humanoid[s+f] for s in SIDES for f in ('Foot', 'Toes') if s+f in self.model.humanoid}
         for b, bone in enumerate(self.model.bones):
             if bone.parent in feet:feet.add(b)
-        feet = [*feet]; held = [m.positions[(m.weights*np.isin(m.joints, feet)).sum(1) > .5, 1] for m in self.model.meshes]
-        return float(np.concatenate(held).min()) if sum(map(len, held)) else min(float(m.positions[:, 1].min()) for m in self.model.meshes)
+        feet = [*feet]; held = [m.positions[(m.weights*np.isin(m.joints, feet)).sum(1) > .5, 1] for m in self.drawn]
+        return float(np.concatenate(held).min()) if sum(map(len, held)) else min(float(m.positions[:, 1].min()) for m in self.drawn)
 
     def placed(self, mesh):
         """A model mesh's vertices in rig axes, standing at the rig's origin."""

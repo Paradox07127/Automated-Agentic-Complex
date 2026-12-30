@@ -263,7 +263,7 @@ class ModelImport(unittest.TestCase):
         model.bones += [Bone('左手捩', model.humanoid['leftLowerArm'], (elbow+wrist)/2), Bone('cuff', own, elbow*.1+wrist*.9), Bone('左手捩1', model.humanoid['leftLowerArm'], elbow*.9+wrist*.1)]
         held = [(0, own, 0), (.25, own, 0), (.5, own, 0), (.9, own, .5), (.9, own+1, 0)]; other = model.humanoid['leftHand']
         mesh = dataclasses.replace(model.meshes[0], positions=np.array([elbow+(wrist-elbow)*t for t, _, _ in held]), joints=np.array([[b, other, 0, 0] for _, b, _ in held]),
-                                   weights=np.array([[1-w, w, 0, 0] for _, _, w in held]), gaze=np.zeros(len(held))); model.meshes.append(mesh)
+                                   weights=np.array([[1-w, w, 0, 0] for _, _, w in held]), gaze=np.zeros(len(held)), triangles=np.empty((0, 3), int)); model.meshes.append(mesh)
         fit = skeleton.Fit(nodes, slots, model); found = [{int(n): round(float(w), 6) for n, w in zip(*row) if w > 1e-6} for row in zip(*fit.bound(mesh))]
         self.assertEqual(found, [{fore: 1}, {fore: .5, twists[0]: .5}, {twists[0]: 1}, {twists[0]: .1, twists[1]: .4, hand: .5}, {fit.own[own+1]: 1}])
         # Beside a chain cut finer than the base's too, whichever comes first of the forearm and a twist bone by the elbow.
