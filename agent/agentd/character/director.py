@@ -92,6 +92,11 @@ def _spec(kind, target, source, event, priority, channels, exits, lifetime, disp
     return spec
 
 
+def _plays(s):
+    """Whether the keys go to the window of 一起看: they play the game in it."""
+    return bool((s.get("watch") or {}).get("front"))
+
+
 def _key(spec):
     return (spec["type"], json.dumps(spec["target"], sort_keys=True), spec["trigger"]["source"],
             spec["trigger"]["event"], spec["display_session"], spec["turn_id"], spec.get('facing_yaw'),
@@ -394,7 +399,7 @@ class Director:
         self._follow_guide(now)
         sitting = any(r["behavior"]["type"] == "sit" for r in self.port.active.values())
         self.routine.advance(now, sitting, away=facts is not None and facts["presence"] == "afk",
-                             rate=self.interaction.need_rate, typing=s["typing"])
+                             rate=self.interaction.need_rate, typing=self._typing(s))
         seated = self.port.posture() in SEATED_POSTURES
         if facts is not None:
             facts = {**facts, "needs_user": _needs_user(s), "fullscreen": s["fullscreen"]}
@@ -443,7 +448,8 @@ class Director:
                     and (level != "quiet" or edge is None
                          or not edge["pending"] and edge["walk"] not in self.port.active):
                 self._offer(rest, s, now, "rest")
-            if not seated:
+            plan = self.routine.plan
+            if not seated or plan is not None and s.get("watch") and plan["name"] in OWN_EYES:
                 self._follow_routine(s, now, True, facts, seated)
         elif level == "routine":
             thinking = hard is not None and seated
@@ -955,12 +961,14 @@ class Director:
             if self.port.held() or together and 0 <= now - self._look_back < LOOK_BACK:
                 return
             channels, exits = TICKED["observe"]
-            admitted, _, behavior_id = self._offer(_spec("observe", _window(window_id), "user", "watching", 0, channels,
-                                                         ("target_gone",) if together else exits,
-                                                         TOGETHER_LOOK if together else WATCH_LOOK), s, now)
+            spec = _spec("observe", _window(window_id), "user", "watching", 0, channels, ("target_gone",) if together else exits,
+                         TOGETHER_LOOK if together else WATCH_LOOK)
+            if (record := self._running(self._watching)) is not None and record["spec"]["exit"] != spec["exit"]:
+                self.port.cancel(record, "expired", "watch_over")
+            admitted, _, behavior_id = self._offer(spec, s, now)
             if admitted:
                 self._watching = behavior_id
-                self._look_back = now + TOGETHER_LOOK
+                self._look_back = now + TOGETHER_LOOK if together else -math.inf
         elif (record := self._running(self._watching)) is not None:
             self.port.cancel(record, "expired", "watch_over")
 
@@ -968,7 +976,7 @@ class Director:
         return self._asleep and not _speech(s) and not s["typing"]
 
     def typing(self, s, now):
-        if s["window_id"] is None or self.level == "guide" or self.port.held():
+        if s["window_id"] is None or self.level == "guide" or self.port.held() or _plays(s):
             return
         self._look(s, now, s["window_id"], "user", "typing", TYPING_GLANCE)
 
@@ -1010,8 +1018,7 @@ class Director:
             glance["turn"] = self.port.glance_turn(s, glance["yaw"])
 
     def _typing(self, s):
-        """Not the keys pressed in the window of 一起看: they play the game in it."""
-        return s["typing"] and not (s.get("watch") or {}).get("front")
+        return s["typing"] and not _plays(s)
 
     def _typing_nod(self):
         if not self._meeting and not self.port.held() and self._one_shot is None and not self.port.performing() and self.routine.urge_nod():

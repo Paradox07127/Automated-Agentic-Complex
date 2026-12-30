@@ -207,8 +207,19 @@ class WatchingTest(DirectedCase):
     def test_keys_pressed_in_the_window_picked_for_both_play_the_game_in_it(self):
         self.step(1, watch={"window_id": 202, "front": True}, typing=True)
         self.assertEqual(self.unity_looks(), [202])
+        self.spatial.director.typing({**situation(window_id=202), "watch": {"window_id": 202, "front": True}}, self.now)
+        self.flush()
+        self.assertEqual([m["trigger"]["event"] for m in self.sent if m["type"] == "observe"], ["watching"], "no glance at the keys either")
+        self.step(5, watch={"window_id": 202, "front": True}, typing=True)
+        self.assertEqual(self.routine.needs["nod"], 0.0)
         self.step(1, watch={"window_id": 202, "front": False}, typing=True)
         self.assertEqual(self.unity_looks(), [])
+
+    def test_the_video_she_watches_picked_for_both_has_her_eyes_for_as_long_as_one_picked_alone(self):
+        self.step(1, activity="watching", window_id=202)
+        self.step(1, activity="watching", window_id=202, watch={"window_id": 202, "front": True})
+        [look] = [r["behavior"] for r in self.spatial.active.values() if r["behavior"]["type"] == "observe"]
+        self.assertLessEqual(look["expires_at_ms"], (self.now + director.TOGETHER_LOOK) * 1000)
 
     def test_she_puts_her_book_away_to_watch_with_the_user(self):
         self.use(Prefer())
@@ -217,6 +228,16 @@ class WatchingTest(DirectedCase):
         self.assertEqual((sit["type"], sit["trigger"]["event"]), ("sit", "routine:read"))
         self.step(1, watch={"window_id": 202, "front": True})
         self.assertIn((sit["behavior_id"], "expired", None), self.cancels())
+
+    def test_she_puts_her_book_away_to_watch_while_she_is_to_be_quiet_too(self):
+        self.use(Prefer())
+        self.do("read")
+        sit = self.sent[-1]
+        self.spatial.posture, self.spatial.stage = lambda: "sit", lambda: "quiet"
+        self.step(1)
+        self.assertEqual(self.cancels(), [])
+        self.step(1, watch={"window_id": 202, "front": True})
+        self.assertIn(sit["behavior_id"], [cancelled[0] for cancelled in self.cancels()])
 
     def unity_looks(self):
         return [r["behavior"]["target"]["window_id"] for r in self.spatial.active.values() if r["behavior"]["type"] == "observe"]

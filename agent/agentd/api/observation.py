@@ -104,6 +104,7 @@ class ObservationMixin:
             self.server.mark_forgotten()
             self.server.forget_user_state()
             self.server.forget_said()
+        self.server.watch.leave(hides)
         dropped = self.server.capture.forget_hidden(hides, delete_existing)
         if delete_existing:
             self.server.frames.delete_hidden(hides, summaries)

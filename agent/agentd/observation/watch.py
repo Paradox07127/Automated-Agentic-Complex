@@ -40,6 +40,12 @@ class WatchTogether:
             if self._now is not None:
                 self._end(reason)
 
+    def leave(self, hides):
+        """The user excluded what hides(window) names; its title is not shown any longer."""
+        with self._lock:
+            if self._now is not None and hides(self._now["window"]):
+                self._end("window_gone")
+
     def _end(self, reason):
         self._now, self._ended = None, reason
         self._changed()

@@ -52,6 +52,13 @@ class WatchTest(unittest.TestCase):
         self.assertEqual(self.eyes(), [])
         self.assertIsNone(self.seen(watch_id, "shown")["watch"], "a late word of it brings nothing back")
 
+    def test_a_window_the_user_excludes_is_let_go_and_its_title_not_shown(self):
+        self.start()
+        self.server.watch.leave(lambda window: window["title"] == "another")
+        self.assertIsNotNone(self.server.watch.state()["watch"])
+        self.server.watch.leave(lambda window: window["title"] == "film.mkv")
+        self.assertEqual(self.server.watch.state(), {"watch": None, "ended": "window_gone"})
+
     def test_whatever_sends_her_away_ends_it_at_once(self):
         server = self.server
         ends = {"user": lambda: self.request("POST", "/watch/stop"),
