@@ -22,8 +22,10 @@ class Seat:
         self.on_open = None
 
     def open_table(self, on_open):
+        """False when she sits already; else on_open hears whether she sat down, before this returns when she cannot."""
         with self._lock:
-            if self._opened is None and plugins.on(PLUGIN) and self.visible():
+            refused = self._opened is None and not (plugins.on(PLUGIN) and self.visible())
+            if self._opened is None and not refused:
                 self._opened = self._send({"open": True}, "start")
                 if self._closing is None:  # else she still leaves the table and is held for it
                     self.hold(True)
@@ -31,7 +33,9 @@ class Seat:
             waiting = self._opened is not None and not self._confirmed
             if waiting:
                 self.on_open = on_open
-            return waiting
+        if refused:
+            on_open(False)
+        return refused or waiting
 
     def close_table(self, reason):
         self._close(reason, lambda: self._opened is not None)
