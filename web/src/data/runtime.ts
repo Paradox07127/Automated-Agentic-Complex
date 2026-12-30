@@ -87,11 +87,20 @@ export function useKernelRead<T>(select: (r: WireRuntimePublic) => T) {
   return useRuntimePublic({ select, enabled: plugins.light_ai });
 }
 
-/** 重新检测: agentd rescans the installed runtimes (`refresh=1`); the reply replaces the shared entry. */
+/** Rescans sent, and per client the newest of them that answered. */
+let rescans = 0;
+const newest = new WeakMap<QueryClient, { rescan: number; reply: WireRuntimePublic }>();
+
+/** 重新检测: agentd rescans the installed runtimes (`refresh=1`); the reply replaces the shared entry. One that answers after
+ *  a later rescan did gives that one's reply: its own may be from before a sign-in. */
 export async function refreshRuntime(qc: QueryClient): Promise<WireRuntimePublic> {
+  const rescan = ++rescans;
   // A read sent before the rescan would otherwise land after it and write the older snapshot back.
   await qc.cancelQueries({ queryKey: RUNTIME_KEY });
   const r = await get<WireRuntimePublic>('/character/runtime?refresh=1');
+  const last = newest.get(qc);
+  if (last && last.rescan > rescan) return last.reply;
+  newest.set(qc, { rescan, reply: r });
   await qc.cancelQueries({ queryKey: RUNTIME_KEY });
   qc.setQueryData(RUNTIME_KEY, r);
   return r;
