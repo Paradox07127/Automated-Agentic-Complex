@@ -555,6 +555,8 @@ class Line(threading.Event):
                 daemon.memory.record_uses([(fact_id, version) for fact_id, (version, fact) in self.facts.items() if mentions(words, fact)],
                                           line_id, "mentioned")
             self._record(words, state, started_at, words if user_cut else unfelt("".join(raw)), cut=user_cut)
+            if self.plain is not None and words and state in ("completed", "interrupted"):
+                self._was_told()  # not as her voice begins: agentd can end before the words are in the conversation
             for dropped in markers.dropped:
                 daemon._step(trace, "marker.dropped", new_span_id(), attrs=dropped)
             daemon._step(trace, "line.parsed", new_span_id(), texts={"text": words},
@@ -606,6 +608,10 @@ class Line(threading.Event):
         """The user begins to hear or to read it."""
         if self.source == "proactive":
             self.daemon._log_proactive_line(self, words)
+        if self.plain is None:
+            self._was_told()
+
+    def _was_told(self):
         if self.on_voiced is not None:
             self.voiced = True
             self.on_voiced()

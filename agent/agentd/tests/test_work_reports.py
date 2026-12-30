@@ -1,5 +1,6 @@
 """Work she handed over that ended is told once, in the work's own conversation; her voice only where the moment allows it."""
 from collections import deque
+import contextlib
 import datetime
 import json
 from pathlib import Path
@@ -397,6 +398,22 @@ class OwnTurnTests(WorkReportCase):
         self.assertEqual([len(session.calls) for session in self.sessions if session.calls], [2])
         self.assertNotIn('构建好了', self.sessions[0].calls[-1]['prompt'])
         self.assertEqual(self.server.usage.today()['cost_usd'], 0.5)
+
+    def test_one_said_while_the_disk_is_full_is_not_said_again_and_leaves_once_there_is_room(self):
+        said, _ = self.line('把服务跑起来')
+        until(self, lambda: not self.server._live_lines, HANG)
+        self.server.gate.user = lambda: user(presence='away', stage='offstage')
+        self.ended('构建好了，没有报错。', said['line_id'])
+        self.server.gate.user, turns = user, self.controller.runtime.own_turns
+        stores = {self.server.runs.db, self.server.memory.db, self.server.history.db}
+        for db in stores: db.execute('PRAGMA query_only=ON')
+        for _ in range(3):
+            with contextlib.suppress(sqlite3.OperationalError): self.beat(1)
+            turns[0].pop('again', None)  # the wait before it is told again is over
+        for db in stores: db.execute('PRAGMA query_only=OFF')
+        self.assertEqual(self.said().count('构建好了'), 1)
+        self.beat(1)
+        self.assertEqual((len(turns), self.said().count('构建好了')), (0, 1))
 
     def restart(self):
         self.controller.close(); self.server.runs.close()

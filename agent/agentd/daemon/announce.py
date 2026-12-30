@@ -308,6 +308,7 @@ class AnnounceMixin:
         index = (run and run["result"] or {}).get("own_told", 0)
 
         def told():
+            turn["said"] = True  # a full disk can refuse the write below: only the write is tried again then
             with self.runs.lock, self.runs.db:
                 if not turns or turns[0] is not turn:
                     return
@@ -316,7 +317,7 @@ class AnnounceMixin:
                                      (index + 1, turn["run_id"]))
                 self.runs.keep_own_turns(turn["run_id"], list(turns)[1:])
                 turns.popleft()
-        if run is None or self.runs.continues_taken_back(run["run_id"]) or not conversations.exists(run["conversation_id"]):
+        if turn.get("said") or run is None or self.runs.continues_taken_back(run["run_id"]) or not conversations.exists(run["conversation_id"]):
             told()
             return
         if (folder := turn.pop("folder", None)) and run["delivery_eligible"]:
