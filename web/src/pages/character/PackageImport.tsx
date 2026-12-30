@@ -191,7 +191,8 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
         if (!file) return update(() => ({ reading: false, failure: failed('scan_gone') }));
         update(({ held, choices }) => {
           const { as, look, persona, voice, bgm } = choices.files[index]!;
-          const choice = { ...firstChoice(file, look), persona, voice, bgm, ...([file.kind, ...file.also].includes(as) ? { as } : {}) };
+          const first = firstChoice(file, look), from = file.model?.bases?.find((b) => b.id === first.base);
+          const choice = { ...first, persona: persona && from !== undefined, voice: voice && from?.voice === true, bgm, ...([file.kind, ...file.also].includes(as) ? { as } : {}) };
           return { reading: false, failure: null, held: { ...held, files: held.files.map((f) => (f.index === index ? file : f)) },
             choices: { ...choices, files: { ...choices.files, [index]: choice } } };
         });

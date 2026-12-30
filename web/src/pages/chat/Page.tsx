@@ -91,7 +91,7 @@ export function ChatPage() {
   const lookOff = pluginBlock('screen_reading', plugins)?.reason ?? null;
   // A line whose run stopped to ask the user a question is stored as a completed turn with no words too: only a trace
   // that settled completed, today's, makes such a turn an empty reply.
-  const wordless = useMemo(() => turns.messages.filter((m) => m.kind === 'ai' && m.state === 'completed' && !m.text.trim() && !m.guide_actions?.length), [turns.messages]);
+  const wordless = useMemo(() => turns.messages.filter((m) => m.kind === 'ai' && m.state === 'completed' && !m.text.trim() && !m.guide_actions?.length && !m.sticker), [turns.messages]);
   const settled = useSettledTurns(wordless.flatMap((m) => ('turn_id' in m && m.turn_id && m.at >= now - DAY ? [m.turn_id] : [])));
   const [stopAsk, setStopAsk] = useState<{ target: StopTarget; task: Task | null; title: string } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);

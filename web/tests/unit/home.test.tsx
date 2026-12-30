@@ -212,6 +212,8 @@ it('names the app in front and what she does within seconds of a change, and say
   await act(() => vi.advanceTimersByTimeAsync(100));
   const card = () => document.querySelector('[data-stub="CharCard"]')!.textContent;
   expect(card()).toContain('Figma│陪你忙');
+  // Her own frame, not the one of a character that has none.
+  expect(document.querySelector<HTMLElement>('[data-stub="CharCard"] [data-framed] i')!.style.backgroundImage).not.toContain('default');
   front = 'Blender';
   role = { state: 'running_tool', tool: 'web' };
   await act(() => vi.advanceTimersByTimeAsync(5_000));

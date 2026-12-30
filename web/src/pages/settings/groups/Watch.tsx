@@ -19,6 +19,9 @@ const NONE: WatchState = { watch: null, ended: null };
 const TITLE_MAX = 32;
 const nameOf = ({ app, title }: WatchWindow) => (title ? `${app} · ${title.length > TITLE_MAX ? `${title.slice(0, TITLE_MAX)}…` : title}` : app);
 
+/** The system gives a closed window's number to another program's. */
+const keyOf = (w: WatchWindow) => `${w.pid}:${w.window_id}`;
+
 /** 一起看: the window to pick, and the key that starts and ends it. */
 export function WatchRow() {
   const { t } = useTranslation(['settingsGroups', 'settings', 'plugins', 'surfaces']);
@@ -31,11 +34,11 @@ export function WatchRow() {
   const { watch, ended } = desk?.watch ?? NONE;
   const off = agentdOff ? t('shared.agentdOff') : !running ? t('settings:featureBoard.settingsOff')
     : desk?.hidden ? t('watch.why.hidden') : desk?.quiet ? t('watch.why.quiet') : null;
-  const list = useQuery({ queryKey: ['settings', 'watch-windows'], queryFn: () => getBridge().app.watchWindows(), enabled: off === null && !watch, refetchInterval: LIST_MS, gcTime: 0 });
+  const list = useQuery({ queryKey: ['settings', 'watch-windows'], queryFn: () => getBridge().app.watchWindows(), enabled: desk !== null && off === null && !watch, refetchInterval: LIST_MS, gcTime: 0 });
   const start = useMutation({ mutationFn: startWatch, onSuccess: () => setPicked('') });
   const stop = useMutation({ mutationFn: stopWatch, onMutate: () => start.reset() });
   const windows = watch ? [watch.window] : list.data ?? [];
-  const chosen = windows.find((w) => String(w.window_id) === picked);
+  const chosen = windows.find((w) => keyOf(w) === picked);
   const why = ENDS.find((e) => e === ended);
   const code = start.error instanceof AgentdCallError ? start.error.code : null;
   const failed = code === 'hidden' || code === 'quiet' ? t(`watch.why.${code}`) : start.error || stop.error ? failure(start.error ?? stop.error).text : null;
@@ -52,8 +55,8 @@ export function WatchRow() {
         control={
           <Select
             label={labelOf('watchWindow')}
-            value={watch ? String(watch.window.window_id) : chosen ? picked : ''}
-            options={[...(watch ? [] : [{ value: '', label: t('watch.pick') }]), ...windows.map((w) => ({ value: String(w.window_id), label: nameOf(w) }))]}
+            value={watch ? keyOf(watch.window) : chosen ? picked : ''}
+            options={[...(watch ? [] : [{ value: '', label: t('watch.pick') }]), ...windows.map((w) => ({ value: keyOf(w), label: nameOf(w) }))]}
             disabled={off !== null || watch !== null}
             {...(!compact && { width: 220 })}
             onChange={setPicked}
@@ -69,7 +72,7 @@ export function WatchRow() {
         descTone={failed ? 'bad' : watch && !watch.paused ? 'ok' : undefined}
         control={watch
           ? <Btn loading={stop.isPending} onClick={() => stop.mutate()}>{t('surfaces:ring.stopWatch')}</Btn>
-          : <Btn loading={start.isPending} disabled={off !== null || !chosen} disabledReason={off ?? t('watch.pick')} onClick={() => chosen && start.mutate(chosen)}>{t('watch.start')}</Btn>}
+          : <Btn loading={start.isPending} disabled={off !== null || !chosen} disabledReason={off ?? t('watch.pick')} onClick={() => (stop.reset(), chosen && start.mutate(chosen))}>{t('watch.start')}</Btn>}
       />
     </>
   );

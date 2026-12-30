@@ -5,7 +5,7 @@ import { getBridge, type AppInfo, type SentReport } from '../../../bridge';
 import { useBackendRecovering, useRuntimeSnapshot } from '../../../data/runtimeSnapshot';
 import { openWeb } from '../../../features/help/open';
 import i18next from '../../../i18n';
-import { appAction } from '../api';
+import { appAction, failure } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { Btn, Dialog, StatusTag } from '../../../ui';
@@ -99,7 +99,7 @@ export function AboutGroup() {
           info={t('about.errorReports.info')}
           control={
             <>
-              <Btn size="sm" onClick={() => void bridge.app.errorReports().then((r) => setReports(r.sent))}>{t('about.errorReports.view')}</Btn>
+              <Btn size="sm" onClick={() => void bridge.app.errorReports().then((r) => setReports(r.sent), (e: unknown) => model.notify({ message: failure(e).text, severity: 'danger' }))}>{t('about.errorReports.view')}</Btn>
               {c.toggle('errorReports')}
             </>
           }

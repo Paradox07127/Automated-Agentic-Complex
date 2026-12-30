@@ -104,7 +104,7 @@ export const OFF_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, u
   'rnd.bustEdge': (saved) => bust(saved) && saved['rnd.bustWindow'] === true,
   'beh.stepsVolume': firstOff('beh.steps'),
   'beh.stepsGround': firstOff('beh.steps'),
-  'cardVolume': (saved) => saved.cardSounds !== false || saved.cardMusic === true,
+  'cardVolume': (saved) => saved.cardSounds === false && saved.cardMusic !== true,
 };
 
 const textOf = (table: 'rowDesc' | 'rowTip') => (id: string): string | undefined =>

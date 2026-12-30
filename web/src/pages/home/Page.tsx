@@ -281,7 +281,7 @@ export function HomePage() {
       character && (
         <CharCard
           box={CARD}
-          id={character.id}
+          id={who?.id}
           name={who?.name ?? pageTitle(character.id)}
           head={who?.head ?? null}
           cover={who?.card}
@@ -290,7 +290,7 @@ export function HomePage() {
           onClick={() => go({ page: 'character', ...(who && { pane: 'persona' }) })}
         />
       ),
-    [character, who?.name, who?.head, who?.card, doing, outfit, canRender],
+    [character, who?.id, who?.name, who?.head, who?.card, doing, outfit, canRender],
   );
   const bar = useMemo(() => {
     // As the 对话 key: locked while every chat plug-in is off, and then it opens the first one's switch.

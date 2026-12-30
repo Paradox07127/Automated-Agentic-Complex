@@ -132,6 +132,14 @@ describe('CharGroup', () => {
     await waitFor(() => expect(resetBtn()).toBeNull());
   });
 
+  it('the volume at the card table can be set while it has sounds or music, and not without both', async () => {
+    view('behavior');
+    const volume = await screen.findByRole<HTMLInputElement>('slider', { name: '牌局音量' });
+    expect(volume.disabled).toBe(false);
+    fireEvent.click(screen.getByRole('switch', { name: '牌局音效' }));
+    await waitFor(() => expect(volume.disabled).toBe(true));
+  });
+
   it('undoes 画质总档 with every row the tier wrote, and a row of a tier with the tier it broke', async () => {
     const saved = async () => {
       const all = (await getBridge().settings.read()).saved;

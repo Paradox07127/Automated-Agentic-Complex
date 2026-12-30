@@ -23,6 +23,7 @@ import { isPane, Operator, OperatorSkel } from './Operator';
 import { needsModel, type SceneReport } from './operatorScene';
 import { currentOf, RUNTIME_DOWN, useHostCharacter } from '../../features/character/useHostCharacter';
 import { PER_CHARACTER } from '../../data/characterSwitch';
+import { FACTS_KEY } from '../../data/memory';
 import { ROSTER_KEY, useRoster } from '../../data/roster';
 import { useMotionLibrary } from '../../features/character/useMotionLibrary';
 import { useImportState } from '../../features/character/useImportState';
@@ -192,6 +193,7 @@ export function CharacterPage() {
       const outcomes: Outcome[] = [];
       for (const c of order) outcomes.push(await removeOne(c, forget, outcomes.some((o) => o.removed)));
       refreshCharacters();
+      if (forget) void qc.resetQueries({ queryKey: FACTS_KEY });
       if (one) {
         const { removed, reason } = outcomes[0]!;
         if (reason !== undefined) fb.toast(t('page.removeFailed', { reason }), { severity: 'danger' });

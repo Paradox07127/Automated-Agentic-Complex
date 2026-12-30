@@ -103,12 +103,12 @@ export function LiveTail({ replies, tools, roleName, headUrl, stickers, frontTit
             ) : r.side ? (
               <SideMessage at={r.at} text={text} streaming={!r.final} roleName={roleName} headUrl={headUrl} frontTitle={frontTitle} onFront={onFront} onQueue={onQueue && (() => onQueue(r.said))} queueOff={queueOff} onOpenTrace={onOpenTrace} {...quote('reply')} />
             ) : (
-              !thinking && (text || !r.final || !!r.guide_actions?.length) && <TextMessage mine={false} fresh at={r.at} text={text} roleName={roleName} headUrl={headUrl} streaming={!r.final} turnId={r.line_id} textOnly={!!textOnly && i === replies.length - 1 && r.final && !r.error && !r.cancelled && text.trim() !== ''} guideActions={r.guide_actions} sticker={r.sticker ? stickers?.[r.sticker] : undefined} onOpenTrace={onOpenTrace} {...quote('reply')} />
+              !thinking && (text || !r.final || !!r.guide_actions?.length || !!r.sticker) && <TextMessage mine={false} fresh at={r.at} text={text} roleName={roleName} headUrl={headUrl} streaming={!r.final} turnId={r.line_id} textOnly={!!textOnly && i === replies.length - 1 && r.final && !r.error && !r.cancelled && text.trim() !== ''} guideActions={r.guide_actions} sticker={r.sticker ? stickers?.[r.sticker] : undefined} onOpenTrace={onOpenTrace} {...quote('reply')} />
             )}
             {thinking && <Thinking headUrl={headUrl} roleName={roleName} since={r.at} doing={doing} />}
             {!thinking && !r.final && doing && <p className={styles.note} role="status">{doing}</p>}
             {r.cancelled && <p className={styles.note}>■ {t('common:status.canceled')}</p>}
-            {r.final && !r.cancelled && !r.error && !r.asking && r.note == null && !r.side && !text.trim() && !r.guide_actions?.length && <p className={styles.note}>■ {t('domain:reply.empty')}</p>}
+            {r.final && !r.cancelled && !r.error && !r.asking && r.note == null && !r.side && !text.trim() && !r.guide_actions?.length && !r.sticker && <p className={styles.note}>■ {t('domain:reply.empty')}</p>}
             {failed && (
               <p className={styles.note}>
                 <ReplyFailure
