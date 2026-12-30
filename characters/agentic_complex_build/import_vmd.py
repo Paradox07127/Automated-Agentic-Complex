@@ -498,7 +498,11 @@ def prepare_music(source, output, start, duration, vocal=None):
 
 
 def taken_names(package):
-    names = {c['name'] for c in read_json(package.resolve(package.native_entry['actor_archive']))['clips']}
+    archive = package.resolve(package.native_entry['actor_archive'])
+    names = {c['name'] for c in read_json(archive)['clips']}
+    # A package file keeps the files of a clip the user removed.
+    clips = archive.parent/'clips'
+    if clips.is_dir(): names |= {p.name.rpartition('.')[0] for p in clips.iterdir()}
     for section in ('animation', 'interaction'):
         path = package.root/section/'actions.json'
         if path.is_file(): names |= {row['id'] for row in read_json(path)['actions']}
