@@ -241,7 +241,7 @@ final class ControlTests: XCTestCase {
             },
             insertable: { _ in insertable }, multiline: { _ in multiline }, insert: { _ in went.append("insert"); return .success([:]) }, forward: { went.append("forward") },
             moveFocus: { _ in focus = moved }, focused: { focus }, parent: { $0.parent }, secure: { $0.id.maybeSecure },
-            post: { went.append("post"); return false })
+            post: { XCTAssertTrue(moved == nil || $0 === moved, "typed into another focus than the one checked"); went.append("post"); return false })
         return (code { () throws(Outcome) in try Control.keyboard(action, text, element, steps, liveRequest) }, went)
     }
 
@@ -375,6 +375,17 @@ final class ControlTests: XCTestCase {
             XCTAssertEqual(code { try Control.postKeys(events, to: getpid(), inFront: { checks += 1; return checks < 2 }) }, "target_changed")
         }
         XCTAssertEqual(recorded.count, 2, "a key went out after the window left the front")
+    }
+
+    func testTypingStopsOnceTheFocusLeavesTheField() throws {
+        let events = try XCTUnwrap(ControlInput.typing(String(repeating: "a", count: 3 * 20)))
+        for (leaves, wanted, went) in [(2, "target_changed", 2), (Int.max, nil, 6)] as [(Int, String?, Int)] {
+            var checks = 0
+            let recorded = recordedInput {
+                XCTAssertEqual(code { try Control.postKeys(events, to: getpid(), inFront: { true }, held: { checks += 1; return checks < leaves }) }, wanted)
+            }
+            XCTAssertEqual(recorded.count, went, "a key went where the focus went")
+        }
     }
 
     func testTypingStopsAtACancel() throws {
@@ -518,17 +529,6 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(board.string(forType: .string), "the user's")
     }
 
-    /// AppKit's own hit test finds no window in a process without an NSApplication, as this one is.
-    func testTheWindowUnderAPointIsFoundPastTheAppsOwn() throws {
-        let corner = CGPoint(x: 2, y: 2), top = DirectInput.taker(corner, own: [])
-        let window = try XCTUnwrap(top.window)
-        XCTAssertFalse(top.covered)
-        let under = DirectInput.taker(corner, own: [window.pid])
-        XCTAssertTrue(under.covered)
-        XCTAssertNotEqual(under.window?.pid, window.pid)
-    }
-
-    func testAClickMovesOnlyToTheMiddleOfASmallButton() {
     /// The private pasteboard with "the user's" on it stands in for the user's clipboard.
     private func clipboard(_ body: (NSPasteboard) -> Void) {
         let was = Clipboard.pasteboardName, name = "ac-helper-test-\(getpid())"
@@ -582,6 +582,17 @@ final class ControlTests: XCTestCase {
         }
     }
 
+    /// AppKit's own hit test finds no window in a process without an NSApplication, as this one is.
+    func testTheWindowUnderAPointIsFoundPastTheAppsOwn() throws {
+        let corner = CGPoint(x: 2, y: 2), top = DirectInput.taker(corner, own: [])
+        let window = try XCTUnwrap(top.window)
+        XCTAssertFalse(top.covered)
+        let under = DirectInput.taker(corner, own: [window.pid])
+        XCTAssertTrue(under.covered)
+        XCTAssertNotEqual(under.window?.pid, window.pid)
+    }
+
+    func testAClickMovesOnlyToTheMiddleOfASmallButton() {
         let at = CGPoint(x: 12, y: 12), small = CGRect(x: 10, y: 10, width: 100, height: 30)
         XCTAssertEqual(DirectInput.snap(at, role: "AXButton", frame: small, label: "Save")?.point, CGPoint(x: 60, y: 25))
         for (role, frame) in [("AXTextField", small), ("AXLink", small), ("AXButton", CGRect(x: 0, y: 0, width: 500, height: 30)),

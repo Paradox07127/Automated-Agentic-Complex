@@ -191,7 +191,7 @@ Pi 会在有待载入工具时提供 `tool_search`。关闭任务功能后，它
 | `scroll` | `x`、`y`、`delta_y` | 同上 | 同上 |
 | `drag` | `x`、`y`、`to_x`、`to_y`（两点都在窗口内、都不被遮挡） | 按下、`drag_steps` 步移动、松开，历时 `drag_ms` | 同左，`SendInput`；移动指针 |
 
-`key` 拒绝的组合在 C12 `ops.json` 的 `refused_keys`，按平台各一张，两个助手由生成表读同一份：一项的修饰键都按着、键相同（不写键的一项对任何键）就返回 `action_refused`。macOS：`cmd+q`、`cmd+tab`、`cmd+space`、`cmd+shift+q`、`ctrl+cmd+q`、`cmd+alt+escape`；Windows：`alt+f4`、`alt+tab`、`cmd`（Windows 键的一切组合）、`ctrl+alt+delete`、`ctrl+shift+escape`。`key` 和 `insert_text` 先查当前键盘焦点：在密码框返回 `secure_element`；在本应用别的窗口时，提起目标窗口后再查一次。
+`key` 拒绝的组合在 C12 `ops.json` 的 `refused_keys`，按平台各一张，两个助手由生成表读同一份：一项的修饰键都按着、键相同（不写键的一项对任何键）就返回 `action_refused`。macOS：`cmd+q`、`cmd+tab`、`cmd+space`、`cmd+shift+q`、`ctrl+cmd+q`、`cmd+alt+escape`；Windows：`alt+f4`、`alt+tab`、`cmd`（Windows 键的一切组合）、`ctrl+alt+delete`、`ctrl+shift+escape`。`key` 和 `insert_text` 先查当前键盘焦点：在密码框（或它里面的控件）返回 `secure_element`；在本应用别的窗口时，提起目标窗口后再查一次。逐字输入时焦点离开了原来的控件就停下，返回 `target_changed`。带 `element_id` 的动作指向密码框时返回 `secure_element`；按坐标的动作落在密码框或它里面的控件上时返回 `occluded_target`。
 
 ### 观察与动作
 

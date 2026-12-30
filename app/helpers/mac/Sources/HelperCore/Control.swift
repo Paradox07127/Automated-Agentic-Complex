@@ -606,9 +606,16 @@ enum Control {
             guard inWindow(found.element, role: found.id.role, owner: found.window, window) else {
                 throw .failure(code: "target_changed", message: "the element left the snapshot's window")
             }
-            if found.id.maybeSecure { throw .failure(code: "secure_element", message: "the element is a password field") }
+            if maybeSecure(found.element, found.id, pid: reader.pid) { throw .failure(code: "secure_element", message: "the element is a password field") }
         }
         return (window, found?.element)
+    }
+
+    /// `element`, just read as `id`, may be a password control or is in one. Above it only one that was found counts, as in
+    /// uia::inside_password on Windows: a deep page or a slow app still takes the action.
+    private static func maybeSecure(_ element: AXUIElement, _ id: Identity, pid: Int32) -> Bool {
+        // A reader of its own: an app slow to give a parent is not kept from the reads after this.
+        id.maybeSecure || AXOps.secureOrUnder(element, id, AXReader(pid: pid, limit: AX.probe, brief: true), unread: false)
     }
 
     private static func inWindow(_ element: AXUIElement, role: String?, owner: CFTypeRef?, _ window: AXUIElement) -> Bool {
@@ -755,11 +762,12 @@ enum Control {
             forward: { () throws(Outcome) in try front(target, window, request) },
             moveFocus: { AXUIElementSetAttributeValue($0, kAXFocusedAttribute as CFString, kCFBooleanTrue) },
             focused: reader.focus, parent: reader.parent, secure: { reader.identity($0).id.maybeSecure },
-            post: { () throws(Outcome) in
-                let field = action == "insert_text" ? reader.focus() : nil
+            post: { focus throws(Outcome) in
+                let field = action == "insert_text" ? focus : nil
                 let empty = field.map { shown(reader.string($0, kAXValueAttribute)).isEmpty } ?? false
                 let typed = field.flatMap { ControlInput.typing(text, into: reader.identity($0).id) }
-                try postKeys(typed ?? events, to: target.pid, inFront: { Foreground.inFront(target, window) }, cancelled: request.cancelled)
+                try postKeys(typed ?? events, to: target.pid, inFront: { Foreground.inFront(target, window) },
+                             held: { field == nil || reader.focus() == field }, cancelled: request.cancelled)
                 guard let field, empty else { return false }
                 // The app takes the keys on its own time.
                 for _ in 0..<10 where !reader.expired {
@@ -777,16 +785,18 @@ enum Control {
         return text
     }
 
-    /// `events`, key downs and ups in pairs, posted to `pid` while before each key `inFront` holds, no password field has
-    /// taken the focus and the request is not `cancelled`.
-    static func postKeys(_ events: [CGEvent], to pid: pid_t, inFront: () -> Bool, cancelled: () -> Bool = { false }) throws(Outcome) {
-        var posted = 0, secure = false, stopped = false
+    /// `events`, key downs and ups in pairs, posted to `pid` while before each key `inFront` holds, the field typed into has the
+    /// focus still (`held`), secure input is off and the request is not `cancelled`.
+    static func postKeys(_ events: [CGEvent], to pid: pid_t, inFront: () -> Bool, held: () -> Bool = { true },
+                         cancelled: () -> Bool = { false }) throws(Outcome) {
+        var posted = 0, left = false, secure = false, stopped = false
         func may() -> Bool {
             // Last, as inFront waits for the app, which may have moved the focus to a password field for the key before.
             let front = inFront()
+            left = front && !held()
             secure = secureInputOn()
             stopped = cancelled()
-            return front && !secure && !stopped
+            return front && !left && !secure && !stopped
         }
         let all = may() && ControlInput.post(events, to: pid, stop: {
             posted += 1
@@ -794,6 +804,7 @@ enum Control {
         })
         if secure { throw .failure(code: "secure_input", message: "secure event input went on while typing; \(posted / 2) of \(events.count / 2) keys went out") }
         if stopped { throw .failure(code: "cancelled", message: "typing stopped at a cancel; \(posted / 2) of \(events.count / 2) keys went out") }
+        if left { throw .failure(code: "target_changed", message: "the keyboard focus left the control while typing; \(posted / 2) of \(events.count / 2) keys went out") }
         if !all { throw .failure(code: "target_changed", message: "the window left the front while typing; \(posted / 2) of \(events.count / 2) keys went out") }
     }
 
@@ -810,8 +821,8 @@ enum Control {
         let focused: () -> Node?
         let parent: (Node) -> Node?
         let secure: (Node) -> Bool
-        /// Whether the text was read back.
-        let post: () throws(Outcome) -> Bool
+        /// Into the focus as it was checked last. Whether the text was read back.
+        let post: (Node?) throws(Outcome) -> Bool
     }
 
     static func keyboard<Node: Hashable>(_ action: String, _ text: String, _ element: Node?, _ steps: KeyboardSteps<Node>,
@@ -836,12 +847,14 @@ enum Control {
             throw .failure(code: "action_refused", message: "multi-line text goes in only as the field's value")
         }
         return try perform(request) { () throws(Outcome) in
+            var landed = focus
             if let element {
                 steps.moveFocus(element)
-                try checkLanding(steps.focused(), in: element, steps)
+                landed = steps.focused()
+                try checkLanding(landed, in: element, steps)
             }
             try checkSecureInput()
-            return try steps.post()
+            return try steps.post(landed)
         }
     }
 
@@ -891,14 +904,14 @@ enum Control {
 
     /// The app's keyboard focus after the checks a key or typed text needs: no password field, in the target's window;
     /// nil when nothing has it.
-    private static func focus(_ window: AXUIElement, _ reader: AXReader) throws(Outcome) -> AXUIElement? {
+    static func focus(_ window: AXUIElement, _ reader: AXReader) throws(Outcome) -> AXUIElement? {
         let failures = reader.failures
         guard let focus = reader.focus() else {
             try checkNoFocus(reader, since: failures)
             return nil
         }
         let (id, more) = reader.identity(focus, [kAXWindowAttribute])
-        if id.maybeSecure { throw .failure(code: "secure_element", message: "the keyboard focus is on a password field") }
+        if maybeSecure(focus, id, pid: reader.pid) { throw .failure(code: "secure_element", message: "the keyboard focus is on a password field") }
         guard inWindow(focus, role: id.role, owner: more[0], window) else {
             throw .failure(code: "foreground_required", message: "the keyboard focus is in another window")
         }
@@ -925,6 +938,6 @@ enum Control {
         guard AXUIElementCopyElementAtPosition(AX.systemWide, Float(point.x), Float(point.y), &hit) == .success, let hit,
               AX.pid(hit) == target.pid else { return false }
         let (id, more) = reader.identity(hit, [kAXWindowAttribute])
-        return !id.maybeSecure && inWindow(hit, role: id.role, owner: more[0], window)
+        return inWindow(hit, role: id.role, owner: more[0], window) && !maybeSecure(hit, id, pid: target.pid)
     }
 }

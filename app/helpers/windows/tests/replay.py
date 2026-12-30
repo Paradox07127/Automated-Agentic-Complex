@@ -1130,6 +1130,15 @@ def refusals(checks, scratch, desktop):
         checks.expect(got == [{'error': 'secure_element'}] * 2 and not recorded(helper) and window.text('inner') == 'plain',
                       'nothing is typed into an input inside a password field', f'{got}, {window.text("inner")}')
 
+    for style, wanted in ((EDIT, {'effect': 'unverifiable'}), (PASSWORD, {'error': 'occluded_target'})):
+        inside['outer'] = ('EDIT', 'x', style, 8, 8, 280, 40)
+        with Window('C12 replay clicks inside a password', controls=inside) as window, \
+                session(checks, 'a click inside another input', AC_HELPER_INPUT_RECORD='1') as helper:
+            window.focus('inner')
+            got = helper.ask('control.act', **aimed(observe(helper, window), window, 'click', at='inner'))
+            checks.expect(got == wanted and bool(recorded(helper)) == ('effect' in wanted),
+                          'an input inside another is clicked, unless the other is a password field', f'{style:#x}: {got}')
+
 
 def dialog_buttons(checks, scratch, desktop):
     """The buttons of a message box, which the character keeps clear of."""

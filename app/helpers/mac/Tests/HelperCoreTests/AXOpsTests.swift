@@ -189,6 +189,7 @@ final class AXOpsTests: XCTestCase {
         let panel = Process()
         panel.executableURL = Bundle(for: Self.self).bundleURL.deletingLastPathComponent().appendingPathComponent("ac-helper-testwindow")
         let input = Pipe(), output = Pipe()
+        panel.arguments = ["hidden"]
         panel.standardInput = input
         panel.standardOutput = output
         try panel.run()
@@ -213,6 +214,8 @@ final class AXOpsTests: XCTestCase {
             input.fileHandleForWriting.write(Data("focus inner \(parent)\n".utf8))
             XCTAssertEqual(line(), "done")
             XCTAssertEqual(Attention.clearFocus(AXReader(pid: pid, limit: AX.probe).focus()), parent == "field")
+            let reader = AXReader(pid: pid, limit: AX.text)
+            XCTAssertEqual(code { () throws(Outcome) in _ = try Control.focus(reader.app(), reader) } == "secure_element", parent == "secret", parent)
             let outcome = try AXOps.selectedText(["pid": Int(pid)], focus: { $0.focus() })
             guard case let .success(result) = outcome else { return XCTFail("\(outcome)") }
             texts[parent] = result["text"]

@@ -853,7 +853,7 @@ Outcome input_on(IUIAutomation* automation, const Snapshot& snapshot, Pointer ki
             return reads.timed_out ? late(true) : occluded();
         }
         Info i = uia::info(element.Get());
-        if (i.secure || i.pid != target.pid) return occluded();
+        if (i.secure || i.pid != target.pid || uia::inside_password(automation, element.Get())) return occluded();
     }
     if (held_modifier({})) {
         return failure("action_refused", "a modifier key held down would change the click or scroll; let go of it first",

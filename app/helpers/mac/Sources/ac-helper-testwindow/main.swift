@@ -10,9 +10,9 @@ import AppKit
 // or "secret on" takes the password field out of the panel or puts it back, each
 // printing "done"; "click <x> <y>" posts a move, press and release at that CG point without
 // control.act's marker, as a person's from the HID state, puts the pointer back and prints "done"; stdin closing ends it.
-// With the argument "raised" the panel shows at the pop-up menu level. With the argument "cover" it shows, in place of the
-// panel, a transparent window that lets clicks through over where the panel shows, a level above that, and prints that
-// window's number.
+// With the argument "hidden" the panel is never on screen; AX still reads it. With the argument "raised" the panel shows
+// at the pop-up menu level. With the argument "cover" it shows, in place of the panel, a transparent window that lets
+// clicks through over where the panel shows, a level above that, and prints that window's number.
 final class Presser: NSObject {
     let field: NSTextField
 
@@ -74,7 +74,7 @@ cover.hasShadow = false
 cover.ignoresMouseEvents = true
 cover.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 1)
 let shown = CommandLine.arguments.dropFirst().first == "cover" ? cover : panel
-shown.orderFrontRegardless()
+if CommandLine.arguments.dropFirst().first != "hidden" { shown.orderFrontRegardless() }
 app.setAccessibilityApplicationFocusedUIElement(field.cell)
 app.setAccessibilityFocusedWindow(panel)
 
