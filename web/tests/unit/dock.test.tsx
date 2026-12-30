@@ -36,6 +36,7 @@ async function mount(state: Partial<DesktopState> = {}, presence: unknown = {}) 
   render(<DockRoot />);
   await flush(async () => {});
   return { action, openMain, notice,
+    push: (more: Partial<DesktopState>) => flush(async () => push({ ...STATE, ...more })),
     talking: (on: boolean) => flush(async () => push({ ...STATE, dock: { ...STATE.dock!, talking: on } })) };
 }
 
@@ -45,6 +46,14 @@ const fire = (type: 'pointerDown' | 'pointerUp' | 'pointerCancel' | 'click', el:
   flush(async () => fireEvent[type](el, { button: 0, pointerId: 1, clientX: 20, clientY }));
 
 describe('her hover buttons', () => {
+  it.each([['split', 'right'], ['right', 'split']] as const)('a held 说话 stays the same button when the column moves from %s to %s', async (from, to) => {
+    const dock = (side: 'split' | 'right') => ({ dock: { ...STATE.dock!, side, talking: true } });
+    const { push } = await mount(dock(from));
+    const held = live();
+    await push(dock(to));
+    expect(live()).toBe(held);
+  });
+
   it('让角色看屏幕 looks once for a press released on it, and not for one released off it', async () => {
     const { action } = await mount();
     for (const y of [90, 20]) {

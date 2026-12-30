@@ -101,9 +101,10 @@ export function DockRoot() {
   const [up, setUp] = useState(open);
   if (open && !up) setUp(true);
   const note = !state?.quiet || talk ? undefined : state.quietUntil === null ? t('chip.quiet') : t('dock.quietUntil', { time: formatClock(state.quietUntil) });
+  // Keyed by its rows, not its side: a held 说话 keeps the pointer when the column changes sides.
   const column = (rows: OptionStackItem[], side: 'left' | 'right', withNote: boolean) =>
     rows.length > 0 && (
-      <div key={side} className={styles.column} data-region="" data-col={side}>
+      <div key={rows.some((it) => it.id === 'talk') ? 'talk' : 'rest'} className={styles.column} data-region="" data-col={side}>
         <OptionStack
           items={rows}
           side={side}
@@ -124,7 +125,7 @@ export function DockRoot() {
         <div className={styles.cols} role="group" aria-label={t('dock.label')} data-split={dock?.side === 'split' || undefined}>
           {dock?.side === 'split'
             ? [column(items.filter((it) => LEFT_ROWS.includes(it.id)), 'left', false), column(items.filter((it) => !LEFT_ROWS.includes(it.id)), 'right', true)]
-            : column(items, dock?.side === 'left' ? 'left' : 'right', true)}
+            : [column(items, dock?.side === 'left' ? 'left' : 'right', true)]}
         </div>
       )}
     </div>
