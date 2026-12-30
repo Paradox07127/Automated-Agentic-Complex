@@ -593,7 +593,11 @@ const supervisor = new AgentdSupervisor({
       }
     }
     desktop?.agentd(state.kind === 'running');
-    if (state.kind !== 'running') annotations.clear();
+    if (state.kind !== 'running') {
+      annotations.clear();
+      // Told again once agentd runs, if one still does.
+      takeDailies({ dailies: [] });
+    }
     control?.agentd(state.kind === 'running');
     syncPlugins();
   },
@@ -1027,6 +1031,7 @@ const attention = workspaceWatch && axWatch && sharedBlacklist ? shellAttention(
     watchers?.sampled(s, freshWorkspace);
     recorders?.sampled(s);
     context?.update(s, freshWorkspace);
+    overlays.visitor?.changed();
     live?.sampled(s);
     collaboration.refresh();
   },
@@ -1161,6 +1166,7 @@ function takeDailies(presence: { dailies?: { game: string }[] }): void {
   captures?.gameDriven(on);
   protectOverlays(leftOutAlways);
   menus.refreshIcon();
+  desktop?.syncClock();
   companionLog(`GAME_DRIVEN ${on ? 'on' : 'off'}`);
 }
 store.subscribe((e) => { if (e.event === 'presence') takeDailies(JSON.parse(e.data)); }, () => {
@@ -1630,6 +1636,7 @@ function setAvatarHidden(hidden: boolean, reason = 'user'): void {
     annotations.clear();
     titleOverlay.stop();
     overlays.dance?.stop();
+    overlays.visitor?.changed();
     camera.closeup.end();
     // The service revokes sharing on hide. Drop the window immediately so an outstanding
     // draft_begin reply cannot open the microphone after the character disappears.
@@ -1877,6 +1884,7 @@ function syncHotkeys(): void {
       hostLink.clickThroughAll = !hostLink.clickThroughAll;
       companionLog(`CLICK_THROUGH ${hostLink.clickThroughAll ? 'on' : 'off'}`);
       menus.refreshIcon();
+      desktop?.syncClock();
     },
     commandRing: () => desktop,
     talk: () => (pushToTalk ? pushToTalk.tap() : companionLog('VOICE tap no_push_to_talk')),
@@ -1902,8 +1910,8 @@ app.on('will-quit', (e) => {
       companionLog(`quit: ${what} stop failed: ${errorText(err)}`);
     }
   };
-  flushErrors();
-  machineLog.save();
+  void stop('error records', async () => flushErrors());
+  void stop('memory record', async () => machineLog.save());
   hotkeyRecorder.cancel();
   for (const part of [updater, store, forwarding, diagStream, hotkeys, camera, overlays, titleOverlay, placer, watchers, recorders, context]) part?.stop();
   live?.agentd(false);
