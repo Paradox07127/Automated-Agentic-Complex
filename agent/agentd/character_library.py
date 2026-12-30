@@ -432,6 +432,12 @@ class Package:
         """The package key the wire carries."""
         return f"{self.id}@{self.version}#{self.key[3] or 0}"
 
+    @property
+    def stamp(self):
+        """What tells the package from what another change makes of it: its file, whose name a removed one frees, and its overlay."""
+        file = self.path.stat()
+        return (*self.key, file.st_size, file.st_mtime_ns)
+
     def shipped(self, name):
         """The JSON document name without the overlay's."""
         return read_json(PackagePath(self.root._archive, None) / name)
@@ -1130,12 +1136,14 @@ class Library:
             self._prune_locked(lambda line: None)
             return snapshot
 
-    def publish_overlay(self, character, stage, built_from=None, undo=None):
+    def publish_overlay(self, character, stage, built_from=None, undo=None, imports=None):
         """Make the files of the directory stage the overlay of character's installed package, in place of the one before; they
         are linked, so nothing may write to stage's after it.
         Files that read as the package's entry and empty directories are left out; with nothing left the package has no
-        overlay. built_from: the key_text of the package stage was built from; a change published since then refuses
-        this one; undo: what remembered gave before the change, or LAST for one that is none of the user's. Returns the package with its new overlay."""
+        overlay. built_from: the stamp of the package stage was built from; a change published since then refuses
+        this one; undo: what remembered gave before the change, or LAST for one that is none of the user's; imports: (kind, character's
+        import records of it with this change). A failure leaves the overlay and the records as they were. Returns the package with its
+        new overlay."""
         stage = Path(stage)
         with self._locked():
             self._settle_undo()
@@ -1144,31 +1152,40 @@ class Library:
             target = next((entry for entry in before["characters"] if entry["id"] == character), None)
             need(target is not None, "unknown_character")
             current = self.load_entry(target)
-            if built_from is not None: need(built_from == current.key_text, "upgrade_base_changed")
+            if built_from is not None: need(built_from == current.stamp, "upgrade_base_changed")
             for path in stage.rglob("*"):
                 name = path.relative_to(stage).as_posix()
                 need(path.is_dir() or path.is_file() and not path.is_symlink() and container.name_ok(name), "invalid_overlay_entry: " + name)
             overlay = current.overlay
             overlay.parent.mkdir(parents=True, exist_ok=True)
-            copied = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=overlay.parent))
+            work = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=overlay.parent))
+            copied, aside, index, records = work / "copied", None, imports and self.import_index(character, imports[0]), work / "imports.json"
             try:
-                shutil.copytree(stage, copied, copy_function=link, dirs_exist_ok=True, ignore=skip_file_manager_files)
+                shutil.copytree(stage, copied, copy_function=link, ignore=skip_file_manager_files)
                 self._trim(copied, current.path, overlay)
                 kept = any(copied.iterdir())
-                # An overlay this publication clears is not to come back.
-                aside = self._set_aside(overlay, name="overlay" if kept else "cleared")
+                if index and index.exists(): link(index, records)
                 try:
+                    # Before the overlay: were it killed between the two, a motion without a record would stay behind at the next package.
+                    if index: write_json(index, imports[1])
+                    # An overlay this publication clears is not to come back.
+                    aside = self._set_aside(overlay, name="overlay" if kept else "cleared")
                     if kept: os.rename(copied, overlay)
-                except OSError:
-                    if aside.exists(): os.rename(aside, overlay)
+                    sync_directory(overlay.parent)
+                    if undo is not None:
+                        try: self._undo_from(before, undo)
+                        except OSError as error: self._no_undo(before, character, error)
+                    # Readers watch the catalog's revision, which each publication counts up.
+                    self.publish(before["characters"], before=before)
+                except BaseException:
+                    # By renames alone: the disk may be full.
+                    if aside is not None:
+                        if overlay.exists(): os.rename(overlay, work / "refused")
+                        if aside.exists(): os.rename(aside, overlay)
+                    if records.exists(): fsutil.replace(records, index)
+                    elif index: index.unlink(missing_ok=True)
                     raise
-                sync_directory(overlay.parent)
-            finally: shutil.rmtree(copied, ignore_errors=True)
-            if undo is not None:
-                try: self._undo_from(before, undo)
-                except OSError as error: self._no_undo(before, character, error)
-            # Readers watch the catalog's revision, which each publication counts up.
-            self.publish(before["characters"], before=before)
+            finally: shutil.rmtree(work, ignore_errors=True)
             self._prune_locked(lambda line: None)
             return self.load_entry(target)
 

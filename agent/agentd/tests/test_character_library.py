@@ -274,7 +274,7 @@ class CharacterLibraryTests(unittest.TestCase):
             # A motion import publishes while the outfit is built.
             stage = self.root / "motion"; (stage / "provenance").mkdir(parents=True)
             write_json(stage / "provenance/vmd-dance.json", {"action": "mmd_dance"})
-            library.publish_overlay("fixture", stage, built_from=library.package("fixture").key_text)
+            library.publish_overlay("fixture", stage, built_from=library.package("fixture").stamp)
         with self.assertRaisesRegex(PackageError, "upgrade_base_changed"), library.staging() as stages, \
                 outfit_tool.publishing(library, library.package("fixture"), stages) as (staged, _): build(staged)
         self.assertTrue((library.package("fixture").root / "provenance/vmd-dance.json").is_file())

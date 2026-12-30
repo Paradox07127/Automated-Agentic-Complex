@@ -302,17 +302,17 @@ def run_import(args):
         except ValueError as error: refused(error)
         folder = args.source.stem if mod.root.name == ".zip" else mod.root.name
         imports = library.read_imports(package.id, "outfit")
-        records = {entry["appearance"]: entry for entry in imports["imports"]}
-        if args.appearance and args.appearance not in records: fail("not_imported", args.appearance)
-        folders = {entry["appearance"]: path for entry in records.values() if (path := source_dir(library, package.id, entry["appearance"])).is_dir()}
-        same = next((entry for a, entry in records.items() if a != args.appearance and (args.appearance or a in present)
+        known = {entry["appearance"]: entry for entry in imports["imports"]}
+        if args.appearance and args.appearance not in known: fail("not_imported", args.appearance)
+        folders = {entry["appearance"]: path for entry in known.values() if (path := source_dir(library, package.id, entry["appearance"])).is_dir()}
+        same = next((entry for a, entry in known.items() if a != args.appearance and (args.appearance or a in present)
                      and (same_files(mod.root, folders[a]) if a in folders else entry["folder"] == folder)), None)
         if same is not None: fail("duplicate_appearance", same["name"])
-        name, names = getattr(mod, "name", None) or getattr(mod, "id", None) or folder, {entry["name"] for entry in records.values()}
-        record = records.get(args.appearance) or dict(
+        name, names = getattr(mod, "name", None) or getattr(mod, "id", None) or folder, {entry["name"] for entry in known.values()}
+        record = known.get(args.appearance) or dict(
             appearance=new_id(library, package, folder, imports["imports"]), created_at=now(), removed_at=None,
             name=content_module("package_copy").unique(name, lambda name: name in names, " "))
-        beside = [] if args.appearance else ["beside:" + entry["name"] for entry in records.values() if entry["folder"] == folder or entry["name"] == name][-1:]
+        beside = [] if args.appearance else ["beside:" + entry["name"] for entry in known.values() if entry["folder"] == folder or entry["name"] == name][-1:]
         record["folder"] = folder
         kept = source_dir(library, package.id, record["appearance"])
         copy, warnings = stages / SOURCE / kept.name, []
@@ -321,16 +321,15 @@ def run_import(args):
             copy.mkdir(parents=True)
             try: copy_source(mod.root, copy)
             except ValueError as error: refused(error)
+        imports["imports"] = list(dict(known, **{record["appearance"]: record}).values())
         # An outfit her package has only gets its folder back, published too, for undo.
-        with publishing(library, package, stages) as (staged, _):
+        with publishing(library, package, stages, imports=("outfit", imports)) as (staged, _):
             if record["appearance"] not in present:
                 try: warnings = beside + make(staged, copy, record, progress)["warnings"]
                 except ValueError as error: refused(error)
                 progress("publish", 0)
         kept.parent.mkdir(parents=True, exist_ok=True)
         shutil.rmtree(kept, ignore_errors=True); os.rename(copy, kept)
-        imports["imports"] = list(dict(records, **{record["appearance"]: record}).values())
-        write_json(library.import_index(package.id, "outfit"), imports)
         shutil.rmtree(made_dir(library, package.id, record["appearance"]), ignore_errors=True)
     progress("publish", 1)
     return dict(ok=True, character=package.id, version=package.version, made=record["appearance"] not in present,
@@ -346,9 +345,8 @@ def run_remove(args):
         present = args.appearance in imported(package)
         if not present and len(kept) == len(imports["imports"]): fail("not_imported", "%s has no imported appearance %s" % (package.id, args.appearance))
         # One her package lacks is published too, for undo.
-        with publishing(library, package, stages) as (staged, _):
+        with publishing(library, package, stages, imports=("outfit", dict(imports, imports=kept)) if len(kept) < len(imports["imports"]) else None) as (staged, _):
             if present: unimport(staged, [args.appearance])
-        if len(kept) < len(imports["imports"]): write_json(library.import_index(package.id, "outfit"), dict(imports, imports=kept))
         for folder in (source_dir, made_dir): shutil.rmtree(folder(library, package.id, args.appearance), ignore_errors=True)
     return dict(ok=True, character=package.id, version=package.version, appearance=dict(id=args.appearance))
 

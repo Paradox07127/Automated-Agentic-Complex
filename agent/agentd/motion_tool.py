@@ -148,11 +148,12 @@ def on_stage(package, stage):
 
 
 @contextlib.contextmanager
-def publishing(library, package, stages, same_change=False):
-    stage, built_from = stages / "overlay", package.key_text
+def publishing(library, package, stages, same_change=False, imports=None):
+    """imports: as Library.publish_overlay's."""
+    stage, built_from = stages / "overlay", package.stamp
     with library.remembered(package) as undo:
         yield on_stage(package, stage), stage
-        library.publish_overlay(package.id, stage, built_from=built_from, undo=LAST if same_change else undo)
+        library.publish_overlay(package.id, stage, built_from=built_from, undo=LAST if same_change else undo, imports=imports)
 
 
 def music(path):
@@ -163,24 +164,6 @@ def music(path):
 def finite(seconds):
     """--bgm-start: any finite number of seconds; a negative one starts the music after that much silence."""
     if seconds is not None and not math.isfinite(seconds): fail("bad_source", "--bgm-start must be a finite number of seconds")
-
-
-
-
-@contextlib.contextmanager
-def recorded(library, package, action, has):
-    """Around a publication and the import records its body writes before it, so a tool killed between the two leaves none that is wrong
-    for good. A publication that fails puts the records back unless package has action (has) or lacks it as it was to."""
-    path = library.import_index(package.id, "motion")
-    before = read_json(path) if path.exists() else None
-    try: yield
-    except Exception:
-        try: made = any(row["id"] == action for row in animation_rows(library.package(package.id))) == has
-        except (PackageError, OSError): made = False
-        if not made:
-            if before is not None: write_json(path, before)
-            else: path.unlink(missing_ok=True)
-        raise
 
 
 def inputs_of(entry):
@@ -216,7 +199,7 @@ def run(args):
 def add_take(args, library, package, bar, fmt, body, bgm, bgm_start, title):
     take = motion_import(".take")
     with library.staging() as stages, library.remembered(package) as undo:
-        built_from = package.key_text
+        built_from = package.stamp
         stage = stages / "overlay"
         progress = bar.span(TAKE_STAGES)
         progress("read", 1)
@@ -248,11 +231,9 @@ def add_take(args, library, package, bar, fmt, body, bgm, bgm_start, title):
                       source=kept(body), take=args.take, foot_lock=True,
                       bgm=dict(kept(bgm), offset_s=bgm_start) if bgm else None,
                       created_at=created, removed_at=None)
-        with recorded(library, package, parts["action"]["id"], True):
-            # One of the same inputs waited for a package that can take it; one of the same name was never published.
-            imports["imports"] = [e for e in imports["imports"] if inputs_of(e) != given and e["action"] != record["action"]] + [record]
-            write_json(sources / "imports.json", imports)
-            library.publish_overlay(package.id, stage, built_from=built_from, undo=LAST if args.same_change else undo)
+        # One of the same inputs waited for a package that can take it; one of the same name was never published.
+        imports["imports"] = [e for e in imports["imports"] if inputs_of(e) != given and e["action"] != record["action"]] + [record]
+        library.publish_overlay(package.id, stage, built_from=built_from, undo=LAST if args.same_change else undo, imports=("motion", imports))
     progress("publish", 1)
     return take.build_result(character=package.id, version=package.version, created_at=created, **parts)
 
@@ -303,15 +284,14 @@ def remove(args):
     with library.staging() as stages:
         index = library.import_index(package.id, "motion")
         imports = read_json(index) if index.exists() else None
-        with recorded(library, package, args.action, False), publishing(library, package, stages, args.same_change) as (staged, stage):
+        if imports is not None:
+            imports["imports"] = [e for e in imports["imports"] if e["action"] != args.action]
+            imports.get("titles", {}).pop(args.action, None)
+        with publishing(library, package, stages, args.same_change, imports and ("motion", imports)) as (staged, stage):
             try: motion_import(".edit").edit_package(staged, stage, action=args.action)
             except PackageError as error:
                 if str(error) in ("unknown_action", "not_imported", "outside_package"): fail(str(error), error)
                 raise
-            if imports is not None:
-                imports["imports"] = [e for e in imports["imports"] if e["action"] != args.action]
-                imports.get("titles", {}).pop(args.action, None)
-                write_json(index, imports)
         # Only now: a publication that failed needs the files again.
         if imports is not None: reclaim(index.parent, imports)
     return result

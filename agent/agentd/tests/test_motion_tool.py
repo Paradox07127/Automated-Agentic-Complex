@@ -272,7 +272,7 @@ class MotionToolTests(unittest.TestCase):
                 package = library.package("fixture")
                 stage = motion_tool.on_stage(package, self.root / ("race-%d" % n)).overlay
                 write_json(stage / ("race-%d.json" % n), {"appearance": "race"})
-                library.publish_overlay("fixture", stage, built_from=package.key_text)
+                library.publish_overlay("fixture", stage, built_from=package.stamp)
                 return result
             return mock.patch.object(module, name, run)
         cases = [(pipeline, "import_file", ["import", "--source", self.bvh("two")]), (edit, "edit_package", ["remove", "--action", first])]
@@ -284,20 +284,37 @@ class MotionToolTests(unittest.TestCase):
                 self.assertTrue((library.package("fixture").root / ("race-%d.json" % n)).is_file())
 
     @needs_numpy
+    def test_a_motion_built_before_a_package_of_the_same_version_came_is_refused_and_that_package_stays(self):
+        from character_library import export_package
+        import motion_tool
+        sender, motion = self.installed()
+        one = motion("import", "--source", self.bvh("one"))["action"]["id"]
+        whole = self.root / "whole.acchar"; export_package(sender.package("fixture"), whole, {})
+        library = motion_tool.Library(self.root / "elsewhere"); library.install(self.root / "fixture.acchar")
+        pipeline = motion_tool.motion_import(".pipeline"); original = pipeline.import_file
+        def meanwhile(*args, **kwargs):
+            result = original(*args, **kwargs); library.install(whole, replace=True)
+            return result
+        with mock.patch.object(pipeline, "import_file", meanwhile): code, errors = self.main(library, "import", "--source", self.bvh("two"))
+        self.assertEqual((code, "upgrade_base_changed" in errors), (2, True), errors)
+        self.assertEqual(([row["id"] for row in motion_tool.animation_rows(library.package("fixture"))][1:], library.read_imports("fixture", "motion")["imports"]),
+                         ([one], []))
+
+    @needs_numpy
     def test_a_motion_stopped_around_its_publish_has_a_record_as_long_as_her_package_has_it(self):
         import motion_tool
-        from test_bvh_import import cmu_bvh_text
         library, motion = self.installed()
-        source = self.root / "walk.bvh"
-        source.write_text(cmu_bvh_text(), encoding="utf-8")
-        original = motion_tool.Library.publish_overlay
+        source, kept = self.bvh("walk"), library.import_index("fixture", "motion").parent / "walk.bvh"
         def cut(error, published, *args):
+            """Run the tool, killed once it has published, or out of disk space as it writes the catalog; then start again."""
+            name = "publish_overlay" if published else "publish"; original = getattr(motion_tool.Library, name)
             def publish(self, *a, **k):
                 if published: original(self, *a, **k)
                 raise error
-            with mock.patch.object(motion_tool.Library, "publish_overlay", publish):
+            with mock.patch.object(motion_tool.Library, name, publish):
                 try: self.main(library, *args)
                 except KeyboardInterrupt: pass  # as a killed tool: nothing after it runs
+            with library._locked(): library._prune_locked(self.fail)
         records = lambda: [e["action"] for e in library.read_imports("fixture", "motion")["imports"]]
         rows = lambda: [r["id"] for r in motion_tool.animation_rows(library.package("fixture")) if r["id"].startswith("bvh_")]
         add, delete = ("import", "--source", source), ("remove", "--action", "bvh_walk")
@@ -306,7 +323,7 @@ class MotionToolTests(unittest.TestCase):
         cut(KeyboardInterrupt(), True, *add)
         self.assertEqual((records(), rows()), (["bvh_walk"], ["bvh_walk"]))
         cut(OSError("full"), False, *delete)
-        self.assertEqual((records(), rows()), (["bvh_walk"], ["bvh_walk"]))
+        self.assertEqual((records(), rows(), kept.is_file()), (["bvh_walk"], ["bvh_walk"], True))
         cut(KeyboardInterrupt(), True, *delete)
         self.assertEqual((records(), rows()), ([], []))
 
