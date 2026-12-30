@@ -81,11 +81,11 @@ class _Seat:
         return self.bonus + sum(card_points(c["rank"]) for c in self._open())
 
     def bust_pct(self):
-        """The game's 爆牌概率: the share of the pile one draw would bust with, ace 1, before what the draw itself fires."""
+        """The game's 爆牌概率: the share of the pile one draw would bust with, ace 1, before what blessings add."""
         if not self.deck:
             return 0
         room = self.cap - self.minimum
-        busts = sum(card_points(c["rank"]) > room for c in self.deck)
+        busts = sum(card_points(c["rank"]) > room + KINGDOM_CAP * (c["enh"] == "kingdom") for c in self.deck)
         return int(busts * 100 / len(self.deck) + 0.5)
 
     def pick_tip(self):
