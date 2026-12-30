@@ -18,7 +18,7 @@ import { type AppearanceOption, type LayerOption, MODEL_LOOK, type ModReceipt, t
 import { type ErrorInput, LineLimiter } from '../../common/error-record.ts';
 import type { SurfaceUpdate, SurfaceWindow } from '../../common/surfaces.ts';
 import type { CharacterEvent } from '../../common/switch.ts';
-import type { WindowPose } from '../../common/window-scene.ts';
+import type { WindowDecision, WindowPose } from '../../common/window-scene.ts';
 import { isDance } from '../dances.ts';
 import { LineReader } from '../line-reader.ts';
 import { AvatarBody } from './body.ts';
@@ -1298,6 +1298,11 @@ export class HostLink {
   /** The covering window, or null when she is no longer covered. */
   sendCovered(w: { window_id: number; generation: number; frame: Box } | null): boolean {
     return this.send({ v: 1, type: 'covered', ...(w ?? { window_id: null }) });
+  }
+
+  /** A window comes at her; what her body does then is the renderer's. */
+  sendWindowHit(hit: NonNullable<WindowDecision['hit']>): boolean {
+    return this.send({ v: 1, type: 'window_hit', ...hit });
   }
 
   sendWindowPlay(pose: WindowPose): boolean {

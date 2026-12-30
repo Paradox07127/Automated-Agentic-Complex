@@ -93,8 +93,8 @@
     "beh": {
       "danceBar": "Shows a player bar at the bottom of the screen during a dance; it fades after a few seconds and comes back when the pointer rests there or on the Operator",
       "sit": "Sits on the top edge of windows",
-      "push": "Nudges a window a little when you drop the Operator against its side; this needs Accessibility permission",
-      "pushWindows": "Nudges a window a little when you drop the Operator against its side",
+      "push": "Nudges a window a little when you drop the Operator against its side (this needs Accessibility permission), and steps aside or sways when a window runs into the Operator",
+      "pushWindows": "Nudges a window a little when you drop the Operator against its side, and steps aside or sways when a window runs into the Operator",
       "lean": "Holds the edge of a window and leans out when stopping behind it",
       "mouse": "Eyes follow the pointer",
       "inertia": "The body sways as you drag",

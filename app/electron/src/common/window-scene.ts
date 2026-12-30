@@ -17,7 +17,10 @@ export const restWindowPose: WindowPose = { rects: [], peek: 0, push: 0 };
 export type WindowChange = 'new' | 'raised' | 'moved';
 export type Her = 'free' | 'dragging' | 'dropped' | 'attached';
 
-type SceneWindow = Pick<SurfaceWindow, 'window_id' | 'generation' | 'display_id' | 'order' | 'frame' | 'edges'>;
+type SceneWindow = Pick<SurfaceWindow, 'window_id' | 'generation' | 'display_id' | 'order' | 'frame' | 'edges'> & {
+  /** Points a second it moves to the right. */
+  vx: number;
+};
 
 export interface WindowScene {
   display_id: number | null;
@@ -41,17 +44,20 @@ export interface WindowDecision {
   pose: Pick<WindowPose, 'peek' | 'push' | 'rim'>;
   covered: { window_id: number; generation: number; frame: Box } | null;
   push: { window_id: number; generation: number; direction: number; hand_y: number } | null;
+  /** She dodges or staggers from this window. */
+  hit: { window_id: number; from: 'left' | 'right'; fast: boolean } | null;
   recheck_s: number | null;
   why: string;
 }
 
-export const restDecision: WindowDecision = { mask: [], pose: { peek: 0, push: 0 }, covered: null, push: null,
+export const restDecision: WindowDecision = { mask: [], pose: { peek: 0, push: 0 }, covered: null, push: null, hit: null,
   recheck_s: null, why: 'rest' };
 
 /** `maxWindows` and `maxPointed` in a scene; seconds: `heartbeat` between posts of a scene, `gap` at least between posts
  *  of a changed one, `walkGap` when only she moved or her annotations changed, `answer` without a reply after which she
- *  rests, `maskedRead` at most between reads while she is masked. */
-export const SCENE = { maxWindows: 16, maxPointed: 4, heartbeat: 2, gap: 0.1, walkGap: 0.25, answer: 1, maskedRead: 0.25,
+ *  rests, `maskedRead` at most between reads while she is masked, `ahead` before a moving window is near her from which
+ *  it is listed. */
+export const SCENE = { maxWindows: 16, maxPointed: 4, heartbeat: 2, gap: 0.1, walkGap: 0.25, answer: 1, maskedRead: 0.25, ahead: 0.35,
   keyGrid: 4 } as const;
 
 /** Area of the union of boxes. */
@@ -75,19 +81,57 @@ export function visibleShare(body: Box, rects: readonly Box[]): number {
   return Math.min(1, Math.max(0, 1 - unionArea(parts) / (body.w * body.h)));
 }
 
-const sceneWindow = (w: SurfaceWindow): SceneWindow => ({
-  window_id: w.window_id, generation: w.generation, display_id: w.display_id, order: w.order, frame: w.frame, edges: w.edges });
+/** Seconds of reads a speed is taken over, and points a second it is rounded to. */
+const SPEED = { over: 0.15, step: 50 };
 
-/** The listed windows near her, front to back, at most SCENE.maxWindows. */
-export function sceneWindows(windows: readonly SurfaceWindow[], body: Box, visual: Box): SceneWindow[] {
+/** How fast windows move sideways as wholes; a resize and a single jump are no movement. */
+export class WindowSpeeds {
+  private readonly reads = new Map<number, { t: number; generation: number; left: number; right: number }[]>();
+  private speeds: ReadonlyMap<number, number> = new Map();
+
+  read(windows: readonly SurfaceWindow[], now: number): void {
+    const listed = new Set(windows.map(w => w.window_id));
+    for (const id of this.reads.keys()) if (!listed.has(id)) this.reads.delete(id);
+    for (const { window_id, generation, frame } of windows) {
+      const last = { t: now, generation, left: frame.x, right: frame.x + frame.w };
+      const before = this.reads.get(window_id)?.filter(r => r.generation === generation && now - r.t <= SPEED.over) ?? [];
+      this.reads.set(window_id, [...before, last]);
+    }
+  }
+
+  /** Points a second to the right by window id, without those that stand; the same map while nothing differs. */
+  at(now: number): ReadonlyMap<number, number> {
+    const next = new Map<number, number>();
+    for (const [id, reads] of this.reads) {
+      const first = reads[0], last = reads.at(-1);
+      const moves = reads.filter((r, i) => i > 0 && r.left !== reads[i - 1]!.left && r.right !== reads[i - 1]!.right).length;
+      if (!first || !last || now - last.t > SPEED.over || moves < 2) continue;
+      const left = last.left - first.left, right = last.right - first.right;
+      if (left * right <= 0) continue;
+      const v = Math.sign(left) * Math.min(Math.abs(left), Math.abs(right)) / (last.t - first.t);
+      if (Math.abs(v) >= SPEED.step / 2) next.set(id, Math.round(v / SPEED.step) * SPEED.step);
+    }
+    if (next.size !== this.speeds.size || [...next].some(([id, v]) => this.speeds.get(id) !== v)) this.speeds = next;
+    return this.speeds;
+  }
+}
+
+const sceneWindow = (w: SurfaceWindow, speeds: ReadonlyMap<number, number>): SceneWindow => ({
+  window_id: w.window_id, generation: w.generation, display_id: w.display_id, order: w.order, frame: w.frame, edges: w.edges,
+  vx: speeds.get(w.window_id) ?? 0 });
+
+/** The listed windows near her or within SCENE.ahead of it, front to back, at most SCENE.maxWindows. */
+export function sceneWindows(windows: readonly SurfaceWindow[], body: Box, visual: Box, speeds: ReadonlyMap<number, number>): SceneWindow[] {
   const reach = boxGrow(boxUnion(body, visual), 0.7 * body.w);
-  return windows.filter(w => boxIntersection(w.frame, reach)).slice(0, SCENE.maxWindows).map(sceneWindow);
+  const soon = (w: SurfaceWindow) => boxUnion(w.frame, { ...w.frame, x: w.frame.x + (speeds.get(w.window_id) ?? 0) * SCENE.ahead });
+  return windows.filter(w => boxIntersection(soon(w), reach)).slice(0, SCENE.maxWindows).map(w => sceneWindow(w, speeds));
 }
 
 /** The listed windows of `ids` (newest annotation first) that `near` leaves out, in that order, at most SCENE.maxPointed. */
-export function pointedWindows(windows: readonly SurfaceWindow[], ids: readonly number[], near: readonly SceneWindow[]): SceneWindow[] {
+export function pointedWindows(windows: readonly SurfaceWindow[], ids: readonly number[], near: readonly SceneWindow[],
+  speeds: ReadonlyMap<number, number>): SceneWindow[] {
   return ids.flatMap(id => (near.some(w => w.window_id === id) ? [] : windows.filter(w => w.window_id === id)))
-    .slice(0, SCENE.maxPointed).map(sceneWindow);
+    .slice(0, SCENE.maxPointed).map(w => sceneWindow(w, speeds));
 }
 
 /** What decides whether a scene changed: geometry on a SCENE.keyGrid grid; only `her` while she is dragged. */

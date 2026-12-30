@@ -27,6 +27,9 @@ DEEP = 0.6  # share of her behind a window past which she turns back, so walking
 FAR_WINDOW = 300  # points between her middle and a new front window's from which she glances at it
 PARTIAL_ENTER, PARTIAL_LEAVE, PARTIAL_DWELL = 0.15, 0.05, 0.3  # the front app's window over her: share, share, seconds
 SEATED_ENTER, SEATED_LEAVE = 0.6, 0.5  # the same shares while she sits on the ground
+HIT_SPEED, HIT_FAST = 1.0, 4.0  # her widths a second from which a window that touches her makes her stagger, and dodge
+HIT_AHEAD = 0.35  # seconds before a fast window reaches her from which she dodges
+HIT_REST = 6.0  # seconds between two such reactions
 
 
 def _key(window):
@@ -75,7 +78,7 @@ def side_contact(body, window):
 
 
 def _rest(why="rest"):
-    return {"mask": [], "pose": {"peek": 0, "push": 0}, "covered": None, "push": None,
+    return {"mask": [], "pose": {"peek": 0, "push": 0}, "covered": None, "push": None, "hit": None,
             "recheck_s": None, "why": why}
 
 
@@ -122,6 +125,7 @@ class WindowScene:
         self._body_rev = -1
         self._front = None  # the last front window, kept while there is none
         self.last = None
+        self._hit_at = -math.inf
         self.reset()
 
     def reset(self):
@@ -272,13 +276,13 @@ class WindowScene:
             last_place, whys = self._traced
             if not (whys == {why} or why in PEEKING and whys <= PEEKING and place == last_place):
                 whys = frozenset()
-            traced = why not in whys
+            traced = why not in whys or reply["hit"] is not None
             self._traced = place, whys | {why}
         if covering and sent is None:
             self.spatial.wake()
         if traced:
             self.spatial.trace_window({"why": reply["why"], "peek": reply["pose"]["peek"], "push": reply["pose"]["push"],
-                                       "covered": reply["covered"] and reply["covered"]["window_id"],
+                                       "covered": reply["covered"] and reply["covered"]["window_id"], "hit": reply["hit"],
                                        "mask": reply["mask"]})
         if end_seat:
             self.spatial.end_window_seat()
@@ -322,11 +326,34 @@ class WindowScene:
         self._partial_rule(scene, ctx, now, reply, recheck)
         if anchor is not None:
             self._peek(scene, ctx, now, anchor, reply, recheck)
+        self._hit(scene, ctx, now, anchor, reply)
         rim = None
         if anchor is not None and scene["her"] == "free" and self._behind and not scene["window_drag"] \
                 and not ctx["stay"] and not self._leaves(anchor["window_id"], "climb"):
             rim = {"window_id": anchor["window_id"], "generation": anchor["generation"]}
         return self._done(reply, recheck), rim, False
+
+    def _hit(self, scene, ctx, now, anchor, reply):
+        """A window whose leading side comes at her upper body: she dodges a fast one, staggers from the touch of another."""
+        if not ctx["push"] or not ctx["free"] or not ctx["startles"] or ctx["stay"] or ctx["bust"] or ctx["seated"] \
+                or scene["her"] != "free" or now - self._hit_at < HIT_REST:
+            return
+        body = scene["body"]
+        for w in scene["windows"]:
+            speed, toward = abs(w["vx"]) / body["w"], 1 if w["vx"] > 0 else -1
+            if speed < HIT_SPEED or anchor is not None and self._behind and w["order"] <= anchor["order"]:
+                continue
+            lead = w["frame"]["x"] + (w["frame"]["w"] if toward > 0 else 0)
+            far = toward * (body["x"] + (0 if toward > 0 else body["w"]) - lead) / body["w"]  # her widths, below 0 over her
+            fast = speed >= HIT_FAST
+            if not -0.5 < far <= (speed * HIT_AHEAD if fast else 0):
+                continue
+            low, high = body["y"] + 0.28 * body["h"], body["y"] + 0.72 * body["h"]
+            side = "right" if toward > 0 else "left"
+            if any(e["side"] == side and any(hi >= low and lo <= high for lo, hi in e["segments"]) for e in w["edges"]):
+                self._hit_at = now
+                reply["hit"] = {"window_id": w["window_id"], "from": "left" if toward > 0 else "right", "fast": fast}
+                return
 
     @staticmethod
     def _done(reply, recheck):

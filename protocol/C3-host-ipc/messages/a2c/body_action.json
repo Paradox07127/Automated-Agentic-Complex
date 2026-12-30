@@ -21,7 +21,8 @@
         "give_way_stand",
         "peek",
         "turn",
-        "auto_facing"
+        "auto_facing",
+        "window_hit"
       ]
     },
     "phase": {

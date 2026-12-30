@@ -6,6 +6,7 @@
 {"v":1,"type":"body_action","at_ms":1763700002500,"kind":"walk","phase":"ended","behavior_id":"b-1763700000-4","window_id":null,"reason":null,"from_x":600,"to_x":420.5}
 {"v":1,"type":"behavior_receipt","behavior_id":"b-1763700000-4","phase":"completed","reason":null,"at_ms":1763700002510,"turn_generation":5}
 {"v":1,"type":"body_action","at_ms":1763700003000,"kind":"auto_facing","phase":"started","behavior_id":null,"window_id":null,"reason":null,"from_x":null,"to_x":null}
+{"v":1,"type":"body_action","at_ms":1763700004000,"kind":"window_hit","phase":"started","behavior_id":null,"window_id":4021,"reason":null,"from_x":900,"to_x":960}
 {"v":1,"type":"body_state","rev":3,"at_ms":1763700004000,"holder":"drag","user_dances":false,"blocks":["dragging"],"places":{"floor_seat":false,"window_tops":[],"walk":{"left_pt":40,"right_pt":1470.5,"free_left":0,"free_right":0}}}
 {"v":1,"type":"behavior_receipt","behavior_id":"b-1763700000-5","phase":"rejected","reason":"busy","detail":"dragging","at_ms":1763700004100,"turn_generation":5}
 {"v":1,"type":"body_state","rev":4,"at_ms":1763700005000,"holder":"local","user_dances":false,"blocks":["local_holds","body_locked:pose"],"places":{"floor_seat":true,"window_tops":[],"walk":{"left_pt":40,"right_pt":1470.5,"free_left":312,"free_right":96.25}}}

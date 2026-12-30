@@ -3139,7 +3139,7 @@ export type BehaviorBodyStateRequestRequest = {
 /** protocol/C6-agentd-api/schemas/behavior-body-action-request.json */
 export interface BehaviorBodyActionRequestRequest {
   at_ms: number;
-  kind: 'seat' | 'window_seat' | 'walk' | 'walk_back' | 'give_way' | 'give_way_stand' | 'peek' | 'turn' | 'auto_facing';
+  kind: 'seat' | 'window_seat' | 'walk' | 'walk_back' | 'give_way' | 'give_way_stand' | 'peek' | 'turn' | 'auto_facing' | 'window_hit';
   phase: 'started' | 'ended' | 'refused';
   behavior_id: string | null;
   window_id: number | null;
@@ -3173,6 +3173,7 @@ export interface BehaviorWindowSceneRequestRequest {
       order: number;
       frame: { x: number; y: number; w: number; h: number };
       edges: Array<{ side: 'top' | 'left' | 'right'; segments: Array<number[]> }>;
+      vx: number;
     }>;
     pointed: Array<{
       window_id: number;
@@ -3181,6 +3182,7 @@ export interface BehaviorWindowSceneRequestRequest {
       order: number;
       frame: { x: number; y: number; w: number; h: number };
       edges: Array<{ side: 'top' | 'left' | 'right'; segments: Array<number[]> }>;
+      vx: number;
     }>;
   };
 }

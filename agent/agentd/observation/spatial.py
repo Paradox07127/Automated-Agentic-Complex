@@ -234,11 +234,13 @@ class Spatial:
     def window_context(self):
         with self._lock:
             seen, switches = self._seen or {}, self.switches
+            busy = self.director.calm or self.stage() != "normal" or self.body_taken() \
+                or any(seen.get(k) for k in ("typing", "fullscreen", "speaking", "voicing", "user_speaking"))
             return {"typing": bool(seen.get("typing")), "stay": switches["stay_in_place"],
                     "bust": switches.get("bust_framing", False), "seated": self._sit() is not None,
                     "push": switches.get("window_push", False), "walking": self.body_state.holder == "walk",
                     "gives_way": self.body_state.holder == "give_way", "free": self.body_state.holder is None,
-                    "lean": switches["lean_on_edges"] and not self.held()}
+                    "lean": switches["lean_on_edges"] and not self.held(), "startles": not busy}
 
     def trace_window(self, attrs):
         with self._lock:

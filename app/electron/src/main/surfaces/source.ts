@@ -1,6 +1,6 @@
 import {
   applyDecision, type Her, pointedWindows, restDecision, restWindowPose, SCENE, sceneKey, sceneWindows,
-  visibleShare, type WindowChange, type WindowDecision, type WindowPose, type WindowScene,
+  visibleShare, type WindowChange, type WindowDecision, type WindowPose, type WindowScene, WindowSpeeds,
 } from '../../common/window-scene.ts';
 import type { AttentionSample, HelperY } from '../../common/attention.ts';
 import {
@@ -21,7 +21,7 @@ const TICK_MS = 1000 / 60;
 const COVERED_MOVED = 16;
 
 export type SurfaceLink = Pick<HostLink, 'hidden' | 'on' | 'sendSurfaces' | 'sendSurface' | 'sendCovered' | 'sendPassThrough'
-  | 'sendWindowPlay'>;
+  | 'sendWindowPlay' | 'sendWindowHit'>;
 
 export interface SurfacePorts {
   helper: HelperPort;
@@ -54,6 +54,7 @@ class Connection {
   inputFresh = false;
   readonly coverSurfaces = new DesktopSurfaces();
   readonly tracking = new SurfaceTracking(this.coverSurfaces);
+  readonly speeds = new WindowSpeeds();
   coveredWindow: { window_id: number; generation: number; frame: Box } | null = null;
   /** A new object per press. */
   press: { x: number; y: number } | null = null;
@@ -305,6 +306,7 @@ export class SurfaceSource {
       c.inputFresh = false;
       if (fresh) {
         c.coverSurfaces.update(full, body);
+        c.speeds.read(c.coverSurfaces.all, now);
         if (c.followed) c.followed.above = aboveRects(full, c.followed.windowId, body);
         // The first read after none, or after a null scene, has nothing to differ from.
         if (c.observed) for (const [id, change] of c.coverSurfaces.changed) c.changes.set(id, change);
@@ -336,7 +338,7 @@ export class SurfaceSource {
   }
 
   private windowPlay(c: Connection, body: Box | null, now: number, fresh: boolean): void {
-    const scene = this.scene(c, body);
+    const scene = this.scene(c, body, now);
     c.observed = scene !== null;
     if (scene === null) {
       c.changes.clear();
@@ -356,7 +358,7 @@ export class SurfaceSource {
     this.apply(c, body, now);
   }
 
-  private scene(c: Connection, body: Box | null): WindowScene | null {
+  private scene(c: Connection, body: Box | null, now: number): WindowScene | null {
     const link = this.ports.link, input = c.input;
     if (c.restart) {
       c.restart = false;
@@ -372,20 +374,21 @@ export class SurfaceSource {
     const y = this.ports.helperY;
     const pressed = this.pressedWindow(c, body);
     const above = attached ? c.attachedAbove : null;
+    const speeds = c.speeds.at(now);
     // `all` stays the same array only over equal reads.
     const from = [c.displayId, y, body.x, body.y, body.w, body.h, visual.x, visual.y, visual.w, visual.h, her, above,
-      pressed !== null && c.pressMoved, input.frontPid, c.coverSurfaces.all, this.pointedIds];
+      pressed !== null && c.pressMoved, input.frontPid, c.coverSurfaces.all, speeds, this.pointedIds];
     if (c.built !== null && sameList(c.built.from, from)) return c.built.scene;
     // The Dock is a seat only: no window agentd covers her with, masks or pushes.
     const listed = c.coverSurfaces.all.filter((w) => w.window_id !== DOCK_WINDOW_ID);
-    const windows = sceneWindows(listed, body, visual);
+    const windows = sceneWindows(listed, body, visual, speeds);
     const scene: WindowScene = {
       display_id: c.displayId, y_down: y(1, 0, 0) > y(0, 0, 0), body, visual, her,
       attached_visible: attached ? visibleShare(body, above ?? []) : null,
       window_drag: pressed !== null && c.pressMoved,
       front: this.front(c, input, body),
       windows,
-      pointed: pointedWindows(listed, this.pointedIds, windows),
+      pointed: pointedWindows(listed, this.pointedIds, windows, speeds),
     };
     c.built = { from, scene, key: sceneKey(scene) };
     return scene;
@@ -446,6 +449,7 @@ export class SurfaceSource {
       c.pendingPush = { id: raw.id, generation: d.push.generation, pid: raw.pid, bounds: raw.bounds, direction: d.push.direction,
         handY: this.ports.helperY(d.push.hand_y, 0, c.input.mainHeight), due: now + 0.20 };
     }
+    if (d.hit && c.coverSurfaces.presence(d.hit.window_id).kind === 'listed') this.ports.link.sendWindowHit(d.hit);
     this.apply(c, c.body.box, now);
   }
 

@@ -16,7 +16,8 @@ type W = { id: number; pid?: number; x: number; y: number; w: number; h: number;
 const windows = (list: W[]) => ok({ windows: list.map((w) => ({ window_id: w.id, pid: w.pid ?? 702, bounds: { x: w.x, y: w.y, width: w.w, height: w.h }, layer: 0, alpha: w.alpha ?? 1 })) });
 
 type Sent = { type: 'surfaces'; seq: number; windows: SurfaceWindow[] } | { type: 'surface'; s: SurfaceUpdate }
-  | { type: 'covered'; w: { window_id: number; generation: number; frame: Box } | null } | { type: 'pass_through'; rects: Box[] } | { type: 'window_play'; pose: WindowPose };
+  | { type: 'covered'; w: { window_id: number; generation: number; frame: Box } | null } | { type: 'pass_through'; rects: Box[] } | { type: 'window_play'; pose: WindowPose }
+  | { type: 'window_hit'; hit: NonNullable<WindowDecision['hit']> };
 
 /** agentd's reply to a scene: a partial decision over rest, or a status. */
 type Decide = (scene: WindowScene) => Partial<WindowDecision> | number;
@@ -36,6 +37,7 @@ function setup(o: { helperY?: HelperY } = {}) {
     sendSurfaces: (seq, w) => { sent.push({ type: 'surfaces', seq, windows: w }); return true; },
     sendSurface: (s) => { sent.push({ type: 'surface', s }); return true; },
     sendCovered: (w) => { sent.push({ type: 'covered', w }); return true; },
+    sendWindowHit: (hit) => { sent.push({ type: 'window_hit', hit }); return true; },
     sendWindowPlay: (pose) => { sent.push({ type: 'window_play', pose }); return true; },
     sendPassThrough: (rects) => { sent.push({ type: 'pass_through', rects }); return true; },
   };
@@ -245,4 +247,41 @@ test('while she is hidden or the system is paused, the windows on the screen are
     await s.step(1000);
     assert.equal(s.ops().includes('windows.list'), false);
   }
+});
+
+test('a scene tells how fast a window moves sideways: 0 for one that grows, jumps once or came to rest', async () => {
+  const s = setup();
+  s.setWindows([{ id: 640, x: 420, y: 100, w: 300, h: 700 }]);
+  playing(s);
+  await s.step(200);
+  const told = () => s.scenes.at(-1)?.scene?.windows[0]?.vx;
+  const run = async (frames: Partial<W>[]) => {
+    for (const f of frames) { s.moved([{ id: 640, x: 420, y: 100, w: 300, h: 700, ...f }]); await s.step(34); await s.step(34); }
+  };
+  assert.equal(told(), 0);
+  await run([{ x: 400 }, { x: 380 }, { x: 360 }, { x: 340 }]);
+  assert.equal(told(), -300, '20 points in 68 ms');
+  await s.step(300);
+  assert.equal(told(), 0, 'at rest');
+  await run([{ x: 340, w: 380 }, { x: 320, w: 400 }, { x: 300, w: 420 }, { x: 280, w: 440 }]);
+  assert.equal(told(), 0, 'only its left side moves');
+  await s.step(300);
+  await run([{ x: 400 }]);
+  await s.step(100);
+  assert.equal(told(), 0, 'one jump');
+});
+
+test('a window that comes at her fast is in the scene before it is near her, and agentd\'s hit goes to the renderer once', async () => {
+  const s = setup();
+  s.decide((scene) => (scene.windows[0] ? { hit: { window_id: 640, from: 'right', fast: true } } : {}));
+  s.setWindows([{ id: 640, x: 700, y: 100, w: 300, h: 700 }]);
+  playing(s);
+  await s.step(200);
+  assert.deepEqual(s.scenes.at(-1)?.scene?.windows, []);
+  for (const x of [660, 620, 580, 540]) { s.moved([{ id: 640, x, y: 100, w: 300, h: 700 }]); await s.step(34); }
+  const near = s.scenes.map((p) => p.scene?.windows[0]).find((w) => w);
+  assert.ok(near && near.frame.x > 470, `she hears of it at ${near?.frame.x}`);
+  const hits = s.sent.filter((m) => m.type === 'window_hit');
+  const replies = s.scenes.filter((p) => p.scene?.windows.length).length;
+  assert.deepEqual([hits.length, hits[0]?.hit], [replies, { window_id: 640, from: 'right', fast: true }], 'one for each reply that holds one');
 });

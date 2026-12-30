@@ -20,11 +20,11 @@ SITUATION = {"sensed": True, "fullscreen": False, "user_speaking": False, "speak
              "activity": "coding", "failed": False, "idle_s": 1.0}
 
 
-def window(wid, x, y, w, h, order=0):
+def window(wid, x, y, w, h, order=0, vx=0):
     edges = [{"side": "top", "segments": [[x, x + w]]}, {"side": "left", "segments": [[y, y + h]]},
              {"side": "right", "segments": [[y, y + h]]}]
     return {"window_id": wid, "generation": 1, "display_id": 1, "order": order,
-            "frame": {"x": x, "y": y, "w": w, "h": h}, "edges": edges}
+            "frame": {"x": x, "y": y, "w": w, "h": h}, "edges": edges, "vx": vx}
 
 
 def scene(windows, body=BODY):
@@ -415,3 +415,69 @@ class WalkTest(WindowSceneCase):
         self.assertNotIn(True, leans[:50], "a clip of hers plays")
         self.assertTrue(leans[59])
         self.assertNotIn(True, leans[60:])
+
+
+class HitTest(WindowSceneCase):
+    """BODY is 100 wide at 150..250."""
+
+    def setUp(self):
+        super().setUp()
+        self.switches(window_push=True)
+        self.free()
+
+    def free(self, holder=None):
+        self.seq += 1
+        self.sp.body_report({"rev": self.seq, "at_ms": 1, "holder": holder, "blocks": [], "user_dances": False})
+
+    def hit(self, at_s, x, vx, order=0, width=300, **over):
+        return self.post(at_s, {**scene([window(640, x, 300, width, 400, order, vx=vx)]), **over})["hit"]
+
+    def test_a_window_that_comes_at_her_makes_her_dodge_or_stagger_away_from_its_side(self):
+        for x, vx, came, fast in ((-240, 600, "left", True), (340, -600, "right", True), (-140, 200, "left", False), (240, -200, "right", False)):
+            with self.subTest(x=x, vx=vx):
+                self.setUp()
+                self.assertEqual(self.hit(0, x, vx), {"window_id": 640, "from": came, "fast": fast})
+
+    def test_a_slow_one_one_that_leaves_one_not_there_yet_or_over_her_middle_and_a_covered_side_do_nothing(self):
+        for name, x, vx in (("slow", -140, 80), ("leaves", -140, -600), ("not there yet", -400, 600), ("no touch yet", -170, 200),
+                            ("past her middle", -60, 600)):
+            with self.subTest(name):
+                self.setUp()
+                self.assertIsNone(self.hit(0, x, vx))
+        hidden = window(640, -140, 300, 300, 400, vx=600)
+        hidden["edges"] = [e for e in hidden["edges"] if e["side"] != "right"]
+        self.assertIsNone(self.post(1, scene([hidden]))["hit"])
+        self.assertIsNone(self.post(2, scene([window(640, -140, 900, 300, 400, vx=600)]))["hit"], "above her head")
+
+    def test_one_reaction_in_some_seconds(self):
+        self.assertIsNotNone(self.hit(0, -140, 600))
+        self.assertIsNone(self.hit(3, 240, -600))
+        self.assertIsNotNone(self.hit(7, 240, -600))
+
+    def test_none_with_the_switch_off_or_while_something_else_goes_on(self):
+        def seen(**facts):
+            self.sp._seen = {**SITUATION, **facts}
+
+        def stage(name):
+            self.sp.stage = lambda: name
+
+        cases = {"switch off": lambda: self.switches(window_push=False), "stays": lambda: self.switches(window_push=True, stay_in_place=True),
+                 "bust": lambda: self.switches(window_push=True, bust_framing=True), "typing": lambda: seen(typing=True),
+                 "full screen": lambda: seen(fullscreen=True), "she speaks": lambda: seen(speaking=True),
+                 "her voice still sounds": lambda: seen(voicing=True), "the user speaks": lambda: seen(user_speaking=True),
+                 "a meeting": lambda: setattr(self.sp.director, "calm", True), "hidden": lambda: stage("offstage"), "quiet": lambda: stage("quiet"),
+                 "at the table": lambda: self.sp.table([]), "a clip of hers": lambda: self.free("agent"), "a dance": lambda: self.free("user"),
+                 "she walks": lambda: self.free("walk")}
+        for name, begin in cases.items():
+            with self.subTest(name):
+                self.setUp()
+                begin()
+                self.assertIsNone(self.hit(0, -140, 600))
+        self.setUp()
+        self.assertIsNone(self.hit(0, -140, 600, her="dragging"))
+
+    def test_the_window_she_stands_behind_does_not_hit_her(self):
+        self.post(-0.2, scene([REAR], body=at(140)))
+        self.post(-0.1, scene([REAR], body=at(180)))
+        self.assertEqual(self.post(0, scene([REAR]))["why"], "behind")
+        self.assertIsNone(self.post(0.1, scene([{**REAR, "vx": -600}]))["hit"])

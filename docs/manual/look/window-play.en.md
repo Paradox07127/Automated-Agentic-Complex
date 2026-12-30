@@ -7,7 +7,7 @@ target: {"page":"settings","group":"desktop","item":"beh.sit"}
 related: move, behavior, camera, click-through
 ---
 
-She treats your windows as furniture on the desktop: she sits on them, or holds their edge and peeks out from behind them. When she is in your way, she moves aside by herself. Everything except pushing windows is on by default.
+She treats your windows as furniture on the desktop: she sits on them, or holds their edge and peeks out from behind them. When she is in your way, she moves aside by herself. Everything except pushing and dodging windows is on by default.
 
 ## What she does
 
@@ -18,6 +18,7 @@ The switches are under **Window Interaction** in [Settings › Desktop](app:sett
 | Sits on top of a window by herself, and moves with it when the window moves | [Allow Sitting on Window Tops](app:settings/desktop/beh.sit) | On |
 | Holds the edge of a window and leans out for a few seconds when she stops behind it, once each time she goes there | [Allow Peeking from Behind Windows](app:settings/desktop/beh.lean) | On |
 | When you put her at the side of a window, she pushes the window a little | [Allow Operator to Nudge Windows](app:settings/desktop/beh.push) | Off |
+| When you drag a window at her fast, she steps aside; when a window touches her, she sways | [Allow Operator to Nudge Windows](app:settings/desktop/beh.push) | Off |
 | Her body swings while you drag her | [Drag Inertia](app:settings/behavior/beh.inertia) | On |
 
 She also sits on the Dock (on Windows, the taskbar) if it is at the bottom of the screen and does not hide automatically.
@@ -37,6 +38,16 @@ When she went to a window top by herself and you ask her in the chat to come ove
 3. Drag her to the left or right side of a window and let go.
 
 The window moves a small step to the other side. Maximized and full-screen windows, and windows already against the edge of the screen, cannot be pushed.
+
+## When a window runs into her
+
+With the same switch on, windows can touch her too. This does not need Accessibility:
+
+- Drag a window at her fast, and she takes a step to the other side. If there is no room, she sways where she stands.
+- Drag it less fast, and she sways where she stands when it touches her.
+- Drag it slowly, and she does what she always does: she walks away once it covers her.
+
+This happens at most once in a few seconds. It does not happen while she speaks, dances, sits, plays cards, walks or does a motion, or while you type, are in a meeting, use full screen or keep her quiet. An Operator without these motions behaves as before.
 
 ## When she is in your way
 
