@@ -75,7 +75,7 @@ const RightKey = memo(function RightKey({ item, left, top, width, clipTop, out }
  * moves along the column's arc as it scrolls; keys fade out at the window's ends.
  * Tab or the arrow keys bring a key out of view in. `scale` is the stage's on screen.
  */
-export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: number; style: CSSProperties }) {
+export function RightList({ keys, scale, className, style }: { keys: ListKey[]; scale: number; className: string; style: CSSProperties }) {
   const { t, i18n } = useTranslation(['home', 'common']);
   const keyW = i18n.resolvedLanguage?.startsWith('zh') ? KEY.w : KEY.wide;
   const max = listMax(keys.length);
@@ -120,7 +120,7 @@ export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: numb
   return (
     <div
       ref={root}
-      className={styles.list}
+      className={`${styles.list} ${className}`}
       style={style}
       role="group"
       aria-label={t('right.label')}

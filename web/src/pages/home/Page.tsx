@@ -67,7 +67,7 @@ const SHOW: Box = { left: CARD.left + CARD.width - 6 - 64, top: CARD.top + CARD.
 const FIT_PAD = 28;
 
 /** A layer `px` toward the viewer: the game's node depth ×−0.5 (keys −80, top icons −114, card −86.4, bar and map −24). */
-const z = (px: number): CSSProperties => ({ transform: `translateZ(${px}px)` });
+const z = (px: number): CSSProperties => ({ transform: `scale3d(calc(1 / var(--fine)), calc(1 / var(--fine)), calc(1 / var(--fine))) translateZ(${px}px)` });
 
 /** The fit's lower bound. The stage's 12 px text is drawn larger by as much (Home.module.css .stage), so it stays 12 on screen. */
 const K_MIN = 0.925;
@@ -213,7 +213,7 @@ export function HomePage() {
       return [{ ...base, onClick: () => to && go(to) }];
     });
   }, [routes, plugins, dev, quietOn, liveOn, canRender, t]);
-  const rightKeys = useMemo(() => <RightList keys={right} scale={k} style={z(40)} />, [right, k]);
+  const rightKeys = useMemo(() => <RightList keys={right} scale={k} className={styles.layer!} style={z(40)} />, [right, k]);
   const next = remindersOn && q.data ? nextReminder(snap.reminders, now) : null;
   const t0 = localMidnight(now);
   const delivered = deliveriesOn && q.data ? snap.work.find((w) => (w.state === 'done' || w.state === 'failed') && w.engine === null && !w.withdrawn && w.ended_at! >= t0) : undefined;
@@ -356,10 +356,12 @@ export function HomePage() {
             <div className={styles.layer} style={z(12)}>
             {bar}
             </div>
+            <div className={styles.layer} style={z(0)}>
             <Counters box={COUNTERS} />
             <CloseKey box={QUIT} icon="power" danger label={t('common:actions.quitAgenticComplex')} onClick={() => setQuitting(true)} />
             <CloseKey box={CLOSE} />
             <Status box={STATUS} conn={conn} canRender={canRender} />
+            </div>
             {entered && !still && <Sway root={hud} on={attended} />}
           </div>
           </div>

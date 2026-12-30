@@ -80,9 +80,17 @@
   transform-style: preserve-3d;
 }
 
+/* Laid out --fine times as large and drawn back to size by Page's z(). Chromium draws what lies under a perspective at a
+   whole number of pixels per px, rounded down as often as up, and then stretches it: soft words. */
 .layer {
+  --fine: calc(var(--k) * 1.5);
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: calc(100% * var(--fine));
+  height: calc(100% * var(--fine));
+  zoom: var(--fine);
+  transform-origin: 0 0;
   transform-style: preserve-3d;
 }
 
