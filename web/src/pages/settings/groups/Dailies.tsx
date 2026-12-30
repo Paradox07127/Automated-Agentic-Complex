@@ -1,5 +1,5 @@
 import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { AgentdCallError } from '../../../bridge/agentd';
@@ -71,10 +71,14 @@ function lastText({ state, tasks, at }: NonNullable<Now['last']>, program: strin
   return i18next.t(`settingsGroups:dailies.result.${kind}`, { when: stamp(at * 1000, Date.now()), count: tasks.length, missed, done: tasks.length - missed, program });
 }
 
+/** One write at a time, so the last answer holds them all, and a start has what was set before it. */
+const IN_TURN = { id: 'dailies' };
+
 /** Starts and stops one game. */
 function useRun(game: Game) {
   const qc = useQueryClient();
   return useMutation({
+    scope: IN_TURN,
     mutationFn: (action: 'start' | 'stop') => runDailies(game, action),
     onSuccess: (now) => put(qc, now),
     // The page showed a state that is no longer so.
@@ -141,18 +145,22 @@ export function DailiesRows() {
   const enabled = usePlugins().game_dailies && !agentdOff;
   const q = useQuery({
     ...DAILIES_QUERY, enabled,
-    // The programs may have been set up since the window was last in front.
-    refetchOnWindowFocus: true,
     refetchInterval: ({ state: { data } }) => (data?.endfield.run || data?.arknights.run ? POLL_MS : false),
   });
   const qc = useQueryClient();
+  // The programs may have been set up, or a run begun in chat, since the window was last in front; the query itself sees only the page hidden and shown.
+  useEffect(() => {
+    if (!enabled) return;
+    const look = () => void qc.invalidateQueries(DAILIES_QUERY);
+    window.addEventListener('focus', look);
+    return () => window.removeEventListener('focus', look);
+  }, [qc, enabled]);
   const acts = { endfield: useRun('endfield'), arknights: useRun('arknights') };
   const notSaved = (id: string, e: unknown) =>
     model.notify({ message: t('see.notSaved', { label: labelOf(id), error: failure(e).text }), severity: 'danger', about: [id] });
   const change = useMutation({
     mutationKey: CHANGE,
-    // One at a time, so the last answer holds them all.
-    scope: { id: 'dailies' },
+    scope: IN_TURN,
     mutationFn: ({ body }: { id: string; body: DailiesChange }) => saveDailies(body),
     onSuccess: async (now, { id, body: { game } }) => {
       await put(qc, now);
@@ -250,7 +258,7 @@ export function DailiesRows() {
             title={labelOf('dailiesConfig')}
             desc={configBad ? t(`dailies.problem.${problem as 'no_config'}`) : t('dailies.configDesc')}
             {...(configBad && { descTone: 'attention' as const, keepDesc: true })}
-            control={<Select label={labelOf('dailiesConfig')} value={config} options={configs} disabled={!mine || mine.configs.length === 0} onChange={(name) => save('dailiesConfig', { game: 'endfield', config: name })} />}
+            control={<Select label={labelOf('dailiesConfig')} value={config} options={configs} disabled={!mine || mine.configs.length === 0} onChange={(name) => name && save('dailiesConfig', { game: 'endfield', config: name })} />}
           />
         </>
       ) : (

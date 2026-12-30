@@ -125,6 +125,37 @@ it('starts a game, follows it until it is over, and tells what did not work', as
   expect(asked.filter((a) => a === 'POST')).toHaveLength(2);
 }, 15_000);
 
+it('starts only after the changes made before it are saved', async () => {
+  let saved!: () => void;
+  const { bridge, asked } = await page(() => both(NONE, {}));
+  await screen.findByText('可以开始');
+  const request = bridge.agentd.request.bind(bridge.agentd);
+  vi.spyOn(bridge.agentd, 'request').mockImplementation((...r: Parameters<typeof request>) => (r[0] === 'PUT' ? new Promise<void>((go) => (saved = go)).then(() => request(...r)) : request(...r)) as never);
+  await act(async () => fireEvent.click(screen.getByRole('switch', { name: '公开招募' })));
+  await act(async () => fireEvent.click(row('明日方舟').getByRole('button', { name: '开始' })));
+  expect(asked).not.toContain('POST');
+  await act(async () => saved());
+  await waitFor(() => expect(asked.slice(-2)).toEqual(['PUT', 'POST']));
+});
+
+it('looks again when the window gets the focus back', async () => {
+  let at = both(NONE, {});
+  await page(() => at);
+  await screen.findByText('可以开始');
+  at = both(NONE, { run: { config: '标准日常', state: 'preparing', stop_asked: false, done: 0, total: 1, tasks: [{ name: '开始游戏', state: 'pending' }] } });
+  await act(async () => void window.dispatchEvent(new Event('focus')));
+  await screen.findByRole('button', { name: '停下' });
+});
+
+it('saves nothing for the line that asks to pick a configuration', async () => {
+  const sent: unknown[] = [];
+  await mount({ folder: '/Games/MaaEnd', configs: ['日常', '周本'], config: null, problem: 'no_config' }, (body) => (sent.push(body), NONE));
+  await screen.findByText('MaaEnd 里有几份配置，请选一份');
+  fireEvent.click(screen.getByRole('button', { name: /^运行的配置/ }));
+  await act(async () => fireEvent.click(screen.getByRole('option', { name: '请选择' })));
+  expect(sent).toEqual([]);
+});
+
 it('says in the game\'s row why it did not start', async () => {
   await page(() => both(NONE, {}), undefined, () => ({ status: 409, body: { error: 'nothing_today' } }));
   await screen.findByText('可以开始');
