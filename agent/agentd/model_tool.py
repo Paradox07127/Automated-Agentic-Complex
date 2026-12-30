@@ -1,6 +1,6 @@
-"""Turn a user's own 3D model into a character: inspect tells what a file holds and which characters can lend it their
-motions and light; build converts it into a package file and leaves the library alone; rebuild converts the source the
-library keeps of an installed one again. The shell runs it by script path, installs the result with character_tool
+"""Turn a user's own 3D model into a character: inspect tells what a file holds, whether it can be one by itself and which
+characters can lend it their motions and light; build converts it into a package file and leaves the library alone;
+rebuild converts the source the library keeps of an installed one again. The shell runs it by script path, installs the result with character_tool
 install --model, and deletes --scratch after the run, however it ended.
 
 On success stdout ends with one JSON result line, after build's and rebuild's progress lines; on failure the last stderr
@@ -222,7 +222,7 @@ def inspected(args, folder):
     out = dict(kind=held.kind, **(dict(also=held.also) if held.also else {}), **several, format=PurePosixPath(member).suffix.lower()[1:],
                members=sorted({member, *held.models[:ITEMS - 1]}), member=member,
                info=dict(name=None, author=None, version=None, comment=None, license={}, may_change=None, thumbnail=None),
-               body=dict(bones=False, missing=[], expressions=0, eyes=False, swings=False, physics=False), left_out=[], missing_textures=[], triangles=0, bytes=held.bytes)
+               body=dict(bones=False, missing=[], expressions=0, eyes=False, swings=False, physics=False), left_out=[], missing_textures=[], triangles=0, bytes=held.bytes, standalone=False)
     model, info, wanted, decisions, files = None, None, set(), (), opened(path)
     if out["format"] == "vrm":
         try: out["format"], info = about(files, member)
@@ -235,6 +235,7 @@ def inspected(args, folder):
         code, detail = failure(error); out["error"] = dict(code=code, detail=detail[:TEXT])
         if code == "unsupported_model:missing_bone": out["body"]["missing"] = detail.split(",")
     if model is not None:
+        out["standalone"] = True
         gaze = content_module("model_import.model").GAZE
         out["body"].update(bones=True, expressions=sum(bool(e.binds) and name not in gaze for name, e in model.expressions.items()),
                            eyes=any(float(mesh.gaze.max(initial=0)) > 0 for mesh in model.meshes), swings=bool(model.springs), physics=physics)
@@ -271,27 +272,35 @@ def named(card, name):
 
 
 def convert(library, args, folder, source, member, name, base, character, version, worn, copies, materials, physics, replaces=None):
+    """Convert the model member of source, with the body of the installed character base, or None for one of its own."""
     progress = Progress().span(STAGES); progress("read", 0)
     if args.out.exists(): fail("output_already_exists", args.out)
-    installed = library.package(base)
-    if installed is None: fail("missing_base", base)
-    package = Package(installed.path); reason, lends, *_ = lent(package)
-    if reason is not None: fail("unsupported_base:" + reason, base)
+    if base is None:
+        if worn or copies or materials: fail("missing_base", "--base")
+        package = None
+    else:
+        installed = library.package(base)
+        if installed is None: fail("missing_base", base)
+        package = Package(installed.path); reason, lends, *_ = lent(package)
+        if reason is not None: fail("unsupported_base:" + reason, base)
     keep = folder / "model"; keep.mkdir()
     files = opened(source); model = load(files, member)
     if not physics: model.rigid = None
-    content_module("model_import.chains").grow(model); lacks = pieces(model)[1] - lends
-    if lacks: fail("unsupported_base:no_material", ",".join(sorted(lacks)))
+    if package is not None:
+        content_module("model_import.chains").grow(model); lacks = pieces(model)[1] - lends
+        if lacks: fail("unsupported_base:no_material", ",".join(sorted(lacks)))
     # Every file the model took; its names may be none a directory of this system can hold.
     with zipfile.ZipFile(keep / SOURCE, "w") as archive:
         for used in files.used: archive.writestr(used, files.file(used))
     part = folder / ("package" + SUFFIX)
-    card, lore = (package.card(), read_json(package.resolve(package.lore_ref))) if "persona" in copies else (CARD, None)
-    report = content_module("model_import.build").write(package, model, character, name, named(card, name), part, version=version, lore=lore,
-                                                        voice=package.components.get("voice") if "voice" in copies else None, worn=worn, materials=materials,
-                                                        tell=lambda stage: progress(stage, 0))
+    tell = lambda stage: progress(stage, 0)  # noqa: E731
+    if package is None: report = content_module("model_import.own_build").write(model, character, name, named(CARD, name), part, version=version, tell=tell)
+    else:
+        card, lore = (package.card(), read_json(package.resolve(package.lore_ref))) if "persona" in copies else (CARD, None)
+        report = content_module("model_import.build").write(package, model, character, name, named(card, name), part, version=version, lore=lore,
+                                                            voice=package.components.get("voice") if "voice" in copies else None, worn=worn, materials=materials, tell=tell)
     Package(part)
-    write_json(keep / "imports.json", dict(schema=SCHEMA, name=name, member=member, base=dict(id=package.id, version=package.version),
+    write_json(keep / "imports.json", dict(schema=SCHEMA, name=name, member=member, **(dict(base=dict(id=package.id, version=package.version)) if package else {}),
                                            author=model.info.author, license=model.info.license, may_change=model.info.may_change, version=version, replaces=replaces, worn=worn, copies=copies, materials=materials, physics=physics,
                                            created_at=now()))
     args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -303,7 +312,7 @@ def convert(library, args, folder, source, member, name, base, character, versio
         args.out.unlink(missing_ok=True)
         raise
     progress("package", 1)
-    return dict(ok=True, character=character, name=name, version=version, base=package.id, package=str(args.out), model=plain_path(keep), bytes=args.out.stat().st_size,
+    return dict(ok=True, character=character, name=name, version=version, base=package.id if package else None, package=str(args.out), model=plain_path(keep), bytes=args.out.stat().st_size,
                 left_out=listed(report["left_out"]))
 
 
@@ -324,7 +333,7 @@ def run_rebuild(args):
     if kept.get("package") != installed["package"]: fail("unsupported_model:no_source", args.character)
     major, minor, patch = version_key(installed["version"])
     with working(args.scratch) as folder:
-        return convert(library, args, folder, index.parent / SOURCE, kept["member"], kept["name"], args.base or kept["base"]["id"],
+        return convert(library, args, folder, index.parent / SOURCE, kept["member"], kept["name"], args.base or kept.get("base", {}).get("id"),
                        args.character, "%d.%d.%d" % (major, minor, patch + 1), kept.get("worn", False), kept.get("copies", []), kept.get("materials", False), kept.get("physics", False) if args.physics is None else args.physics, installed["package"])
 
 
@@ -339,7 +348,7 @@ def main(argv=None):
         sub.add_argument("--scratch", type=Path, required=True)
         if command == "inspect": sub.add_argument("--character", help="the current character, the base to start with; else the library's default")
         if command in ("build", "rebuild"):
-            sub.add_argument("--base", required=command == "build", help="the installed character whose shaders, light and motions it takes")
+            sub.add_argument("--base", help="the installed character whose shaders, light and motions it takes; without it a build takes none's, and a rebuild does as before")
             sub.add_argument("--out", type=Path, required=True, help="the new package file, on the volume of --scratch")
             sub.add_argument("--physics", action=argparse.BooleanOptionalAction, default=False if command == "build" else None,
                              help="hair, cloth and body swing by the file's own rigid bodies and joints; a rebuild without either stays as it was")

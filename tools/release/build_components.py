@@ -190,6 +190,11 @@ def stage_content(content, game_materials=None):
         target = content / Path(package).name; target.mkdir(parents=True)
         for path in sorted((ROOT / package).iterdir()):
             if path.is_file() and path.suffix in ('.py', '.json'): shutil.copy2(path, target / path.name)
+    # What the importer of a model without a base character gives it: its motions and its voice.
+    for name in ('own_motions', 'own_voice'):
+        (content / 'model_import' / name).mkdir()
+        for path in sorted((ROOT / 'characters/agentic_complex_build/model_import' / name).iterdir()):
+            if path.suffix in ('.npz', '.wav', '.json') or path.name == 'LICENSE': shutil.copy2(path, content / 'model_import' / name / path.name)
     if game_materials: shutil.copy2(game_materials, content / 'game-materials.json')
     return content
 

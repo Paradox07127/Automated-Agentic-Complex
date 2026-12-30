@@ -73,7 +73,7 @@ def state(culling, test=ALWAYS, writes=False, over=OPAQUE):
     keep = dict(comp=ALWAYS, fail=0., zFail=0.); keep['pass'] = 0.
     return dict(fields=dict(zTest=test, zWrite=float(writes), zClip=1., culling=culling, stencilRef=0., stencilReadMask=255., stencilWriteMask=0., offsetFactor=0., offsetUnits=0., alphaToMask=0.),
                 stencil=dict(stencilOp=keep, stencilOpFront=keep, stencilOpBack=keep),
-                blend=dict(rtBlend0=dict(srcBlend=1., destBlend=over, srcBlendAlpha=1., destBlendAlpha=over, blendOp=0., blendOpAlpha=0., colMask=15.)))
+                blend={'rtBlend%d' % k: dict(srcBlend=1., destBlend=over, srcBlendAlpha=1., destBlendAlpha=over, blendOp=0., blendOpAlpha=0., colMask=15.) for k in range(2)})
 
 
 def layers(material):
@@ -88,14 +88,16 @@ def layers(material):
 
 
 def part_mesh(part, model, fit, carried, smooth):
-    """(its streams by location, its indices, the rig nodes of its bones, in order), in the rig's axes. carried: each mesh's (rig nodes, weights)."""
-    nodes = np.unique(np.concatenate([carried[i][0][np.unique(model.meshes[i].triangles[mask])].ravel() for i, mask, _ in part.pieces])); rows, faces, count = [], [], 0
+    """(its streams by location, its indices, the rig nodes of its bones, in order, the model's vertex, counted through its meshes, at each of its own), in the
+    rig's axes. carried: each mesh's (rig nodes, weights)."""
+    nodes = np.unique(np.concatenate([carried[i][0][np.unique(model.meshes[i].triangles[mask])].ravel() for i, mask, _ in part.pieces])); rows, faces, vertices, count = [], [], [], 0
+    first = np.cumsum([0, *(len(m.positions) for m in model.meshes)])
     for index, mask, _ in part.pieces:
         mesh = model.meshes[index]; used, local = np.unique(mesh.triangles[mask], return_inverse=True)
         rows.append((fit.placed(mesh)[used], mesh.normals[used]@RIG, mesh.uvs[used]*[1, -1]+[0, 1], carried[index][1][used], np.searchsorted(nodes, carried[index][0][used]), smooth[index][used]@RIG))
         # The rig's axes are the model's in a mirror.
-        faces.append(local.reshape(-1, 3)[:, ::-1]+count); count += len(used)
-    return [np.concatenate(c) for c in zip(*rows)], np.concatenate(faces), nodes
+        faces.append(local.reshape(-1, 3)[:, ::-1]+count); vertices.append(first[index]+used); count += len(used)
+    return [np.concatenate(c) for c in zip(*rows)], np.concatenate(faces), nodes, np.concatenate(vertices)
 
 
 def spheres(model, fit, carried):
@@ -135,30 +137,33 @@ def frame(solid, lines, blended, casters):
     def whole(id, program, read, target):return step(id, [cleared(target, [0, 0, 0, 0])], reads=[read], front='clockwise', texture_bindings={'separate_images:0:%d' % READS['scene'][1]: read},
                                                      fullscreen=[dict(vertex_adapter='unity-fullscreen-metal', stages=stages('fullscreen_vertex', program), native_state=state(BOTH_SIDES),
                                                                       resources=[dict(category='separate_images', set=0, binding=READS['scene'][1], names=['scene'])])])
-    targets = [('layers', 2, 'rgba16Float'), ('hdr', 2, 'rgba16Float'), ('motion', 2, 'rgba16Float'), ('depth', 2, 'depth32Float_stencil8'), ('l1', 1, 'rgba16Float')]
+    targets = [('layers', 2, 'rgba16Float'), ('hdr', 2, 'rgba16Float'), ('unused', 2, 'r8Unorm'), ('motion', 2, 'rgba16Float'), ('depth', 2, 'depth32Float_stencil8'), ('camera-depth', 2, 'r32Float'), ('l1', 1, 'rgba16Float')]
     return dict(width=2*width, height=2*height, output='l1', textures=[], semantic_textures={}, sampler_overrides={},
                 targets=[*(dict(id=i, width=k*width, height=k*height, format=f) for i, k, f in targets),
                          *(dict(id=i, width=ATLAS, height=ATLAS, format=f) for i, f in (('atlas-depth', 'depth32Float'), ('atlas-raw', 'r32Float')))],
                 passes=[step('character-atlas', [], depth=cleared('atlas-depth', [0]), geometry=casters, viewport=[0, 0, ATLAS, ATLAS]),
                         step('atlas-depth-copy', [cleared('atlas-raw', [0, 0, 0, 0])], 'depth_copy', reads=['atlas-depth']),
-                        step('pre-gbuffer', [cleared('motion', [.5, .5, 0, 0])], draws=solid, depth=cleared('depth', [0]), stencil=cleared('depth', [0])),
+                        # A dance's stage draws its motion in the second of these.
+                        step('pre-gbuffer', [cleared('unused', [0, 0, 0, 0]), cleared('motion', [.5, .5, 0, 0])], draws=solid, depth=cleared('depth', [0]), stencil=cleared('depth', [0])),
+                        # The players read it as they show the picture.
+                        step('depth-copy', [cleared('camera-depth', [0, 0, 0, 0])], 'depth_copy', reads=['depth']),
                         step('forward', [cleared('layers', [0, 0, 0, 0])], draws=[*(i+1 for i in solid), *lines, *blended], depth=kept('depth'), stencil=kept('depth')),
                         whole('straight', 'plain_straight', 'layers', 'hdr'), whole('uber-post', 'plain_post', 'hdr', 'l1')])
 
 
 def write(work, model, fit, chosen, faces):
-    """Write the documents of the plain look into the package copy `work` and its meshes into its palette; returns the bundle's references to them.
-    chosen: kit.parts()'s Parts; faces: mesh index -> (rig nodes, weights) of the meshes the face bones move."""
+    """Write the documents of the plain look into the package copy `work` and its meshes into its palette; returns the bundle's references to them;
+    work.source has its draws then, and work.vertices part_mesh()'s of each mesh. chosen: kit.parts()'s Parts; faces: mesh index -> (rig nodes, weights) of the meshes the face bones move."""
     smooth = smooth_normals(model); carried = [held(*faces[i] if i in faces else fit.bound(m)) for i, m in enumerate(model.meshes)]; made = {}
-    top = max(float(fit.placed(m)[:, 1].max()) for m in model.meshes); draws, casters, solid, lines, blended = [], [], [], [], []; work.palette['meshes'] = []
+    top = max(float(fit.placed(m)[:, 1].max()) for m in model.meshes); draws, casters, solid, lines, blended = [], [], [], [], []; work.palette['meshes'] = []; work.vertices = {}
     def put(raw, name):
         if raw not in made:made[raw] = work.put(raw, FOLDER+name)
         return made[raw]
     def zeros(read):return put(bytes(READS[read][3]), READS[read][2]+'.bin')
     place = put(np.eye(4, dtype='<f4').tobytes()+bytes(READS['instance'][3]-64), 'place.bin')
     for part in chosen:
-        material = model.materials[part.material]; pixels, cutoff, thin, whole = layers(material); streams, indices, nodes = part_mesh(part, model, fit, carried, smooth)
-        name = 'plain/'+part.name; folder = 'meshes/'+part.name+'/'; count = len(streams[0]); kind = part.kind
+        material = model.materials[part.material]; pixels, cutoff, thin, whole = layers(material); streams, indices, nodes, vertices = part_mesh(part, model, fit, carried, smooth)
+        name = 'plain/'+part.name; work.vertices[name] = vertices; folder = 'meshes/'+part.name+'/'; count = len(streams[0]); kind = part.kind
         work.palette['meshes'].append(dict(mesh=name, bones=[dict(source_transform_id=fit.rest[n]['source_id'], bindpose_row_major=np.linalg.inv(fit.bind[n]).ravel().tolist()) for n in nodes]))
         attributes = [dict(put(s.astype('<u4' if f.endswith('UINT') else '<f4').tobytes(), folder+label+'.bin'), location=i, source_channel=channel, format=f, stride=4*size)
                       for i, (s, (channel, size, f, label)) in enumerate(zip(streams, STREAMS))]
@@ -180,8 +185,8 @@ def write(work, model, fit, chosen, faces):
         # What is solid of it stands at the same depth.
         if thin:add(blended, 'PlainBlend', ('plain_vertex', 'plain_blend'), two, GREATER, False, OVER)
     order = {'plain/'+p.name: (model.materials[p.material].order, k) for k, p in enumerate(chosen)}; blended.sort(key=lambda i: order[draws[i]['mesh']])
-    camera = dict(follow=[0, top/2, 0], look_at=[0, top/2, 0], distance=2.35*top, vertical_fov=27., pitch=0., y_axis_value=1.5, reference_aspect=16/9, near=.1, far=100.)
-    for name, doc in ((SOURCE, dict(draws=draws)), (FOLDER+'programs.json', programs()), (GRAPH, frame(solid, lines, blended, casters)), (FOLDER+'camera.json', dict(camera=dict(show_cam=camera)))):work.write(name, doc)
+    work.source = dict(draws=draws); camera = dict(follow=[0, top/2, 0], look_at=[0, top/2, 0], distance=2.35*top, vertical_fov=27., pitch=0., y_axis_value=1.5, reference_aspect=16/9, near=.1, far=100.)
+    for name, doc in ((SOURCE, work.source), (FOLDER+'programs.json', programs()), (GRAPH, frame(solid, lines, blended, casters)), (FOLDER+'camera.json', dict(camera=dict(show_cam=camera)))):work.write(name, doc)
     lighting = light(work.write, work.pack['id']); work.write(FOLDER+'light/spheres.json', dict(spheres=spheres(model, fit, carried)))
     work.pack['render'] = dict(manifest=dict(file=SOURCE), config=dict(file=FOLDER+'camera.json'))
     return dict(source=dict(file=SOURCE), graph=dict(file=GRAPH), library_ssaa1=dict(file=FOLDER+'programs.json'), lighting=dict(file=lighting))

@@ -35,6 +35,8 @@ class ModelToolTests(unittest.TestCase):
         decoded.start(); self.addCleanup(decoded.stop)
         written = mock.patch.object(model_tool.content_module("model_import.build"), "write", self.write)
         written.start(); self.addCleanup(written.stop)
+        alone = mock.patch.object(model_tool.content_module("model_import.own_build"), "write", self.write_alone)
+        alone.start(); self.addCleanup(alone.stop)
 
     def write(self, base, model, character, name, card, out, version, lore, voice, worn, materials, tell):
         """build.write's package in miniature: motion_fixture's body with the card, lore, name, voice and origin it was given."""
@@ -43,12 +45,16 @@ class ModelToolTests(unittest.TestCase):
         for stage in ("textures", "motions", "package"): tell(stage)
         with tempfile.TemporaryDirectory() as folder:
             tree = Path(folder) / "tree"; motion_fixture(tree, character, rig=authored_rig())
-            doc = read_json(tree / "character.json"); doc.update(version=version, display=dict(name={"zh-Hans": name}), origin=dict(kind="model", base=base.id, **(dict(worn_by=base.id) if worn else {})))
+            doc = read_json(tree / "character.json"); doc.update(version=version, display=dict(name={"zh-Hans": name}), origin=dict(kind="model", **(dict(base=base.id) if base else {}), **(dict(worn_by=base.id) if worn else {})))
             del doc["components"]["game_data"]
             if voice is not None: doc["components"]["voice"] = voice
             write_json(tree / "character.json", doc); write_json(tree / "persona/card.json", card); write_json(tree / "persona/lore.json", lore or dict(budget_tokens=0, entries=[]))
             pack(tree, out)
         return dict(left_out=model.left_out)
+
+    def write_alone(self, model, character, name, card, out, version, tell):
+        """own_build.write's package in miniature."""
+        report = self.write(None, model, character, name, card, out, version, None, None, False, False, tell); self.alone = model.rigid; return report
 
     def base(self, cid="base", voice=False):
         """Install a character that can lend every kind of mesh."""
@@ -81,6 +87,19 @@ class ModelToolTests(unittest.TestCase):
         result = self.built("build", self.vrm(), "--base", "base", "--name", "Box")
         self.library.install(result["package"], model=result["model"])
         return self.library.import_index("box", "model")
+
+    def test_a_model_needs_no_character_in_the_library(self):
+        code, told = self.run_tool("inspect", self.vrm(), "--library", self.library.root, "--scratch", self.scratch)
+        self.assertEqual((code, told["standalone"], told["bases"], told["base"]), (0, True, [], None))
+        result = self.built("build", self.vrm(), "--name", "Box"); self.assertIsNone(result["base"])
+        self.library.install(result["package"], model=result["model"]); index = self.library.import_index("box", "model"); self.assertNotIn("base", read_json(index))
+        # It is made again without a base too, though there is one now.
+        self.base(); again = self.built("rebuild", "box", "--physics", out="again.acchar"); self.assertEqual((again["base"], again["version"]), (None, "1.0.1"))
+        self.library.install(again["package"], model=again["model"], replace=True); self.assertNotIn("base", self.library.package("box").document["origin"])
+        # What is only a base's to give cannot be asked for without one.
+        for ask in (["--worn"], ["--copy", "voice"], ["--materials"]):
+            code, told = self.run_tool("build", self.vrm(), "--name", "Box", *ask, "--library", self.library.root, "--scratch", self.scratch, "--out", self.scratch / "asked.acchar")
+            self.assertEqual((code, told["reason"]), (2, "missing_base"))
 
     def test_a_run_past_its_time_or_memory_ends(self):
         def ended(change, work):

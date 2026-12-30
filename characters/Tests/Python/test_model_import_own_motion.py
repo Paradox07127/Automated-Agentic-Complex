@@ -64,5 +64,11 @@ class OwnMotionTest(unittest.TestCase):
             foot = rig.slots[side+'Foot']; skin = rig.held(side+'Foot'); sole = np.einsum('fij,nj->fni', at[foot][:, :3, :3], skin-rig.bind[foot, :3, 3])+at[foot][:, None, :3, 3]
             self.assertGreater(sole[..., 1].min(), -1e-3); self.assertLess(sole[..., 1].min(1).max(), .012); self.assertLess(np.ptp(sole[:, skin[:, 2].argmax(), 2]), 5e-3)
 
+    def test_a_foot_that_rolls_over_a_raised_toe_does_not_slide(self):
+        # A sole that rises 4 cm to its toe tilts forward about the ground below the tip; the Biped's foot stands still but for the first and the last frame.
+        tilt = np.linspace(0, .8, 25); z = np.linspace(-.2, 0, 81); sole = np.stack([0*z, .04*(z/.1+1).clip(0)**2, z], 1); c, n = np.cos(tilt)[:, None], np.sin(tilt)[:, None]
+        at = np.stack([0*c*z, c*sole[:, 1]-n*z, n*sole[:, 1]+c*z], 2).swapaxes(0, 1); at[..., 1] -= at[..., 1].min(0); source = np.zeros((2, 25, 3)); source[:, [0, -1], 1] = .1
+        way = np.diff((at+own_motion.stood(at, source))[..., 2], axis=1)[at[..., 1].argmin(0)[:-1], np.arange(24)]; self.assertLess(abs(way[1:-1]).sum(), .005)
+
 
 if __name__ == '__main__':unittest.main()

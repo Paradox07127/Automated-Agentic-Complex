@@ -522,13 +522,35 @@ def fit(work, model, body):
     return {i: shared(i, slice(a, b)) for i, (a, b) in enumerate(zip(face.first, face.first[1:])) if (out[a:b] > 0).any()}
 
 
-def shapes(work, model, body, drawn, axes):
-    """Keep every morph of a file for MMD that moves something on her head as shapes, exactly as the file has it, with a control for each and the
-    names a dance calls them by. drawn: mesh of the package -> the model's vertex, counted through its meshes, at each of its own; axes: from the rig's to a mesh's."""
+class Shapes:
+    """The shapes of a package's meshes. drawn: mesh of the package -> the model's vertex, counted through its meshes, at each of its own."""
+
+    def __init__(self, drawn):self.drawn, self.meshes, self.rows, self.controls = drawn, {m: [] for m in drawn}, [], []
+
+    def add(self, control, moved):
+        """A shape that moves the model's vertices by `moved`, in a mesh's axes, with a face control of its name; returns whether a mesh has it."""
+        found = False
+        for mesh, vertices in self.drawn.items():
+            here = moved[vertices]; at = np.flatnonzero(here.any(1))
+            if not len(at):continue
+            row = np.zeros(len(at), DELTA); row['vertex'], row['position'] = at, here[at]; self.meshes[mesh].append(dict(name=control, first=sum(map(len, self.rows)), count=len(at))); self.rows.append(row); found = True
+        if found:self.controls.append(dict(name=control, bones=[], blend_shapes=[dict(name=control, max_weight=1.)]))
+        return found
+
+    def write(self, work):
+        streams = {m: {a['source_channel']: a['file'] for d in work.source['draws'] if d['mesh'] == m for a in d['attributes']} for m in self.drawn}
+        work.write(SHAPES, dict(schema='endfield-face-shapes/v1', clips={}, deltas=dict(file=DELTAS), meshes=[
+            dict(mesh=mesh, vertex_count=len(self.drawn[mesh]), shapes=own, streams=[dict(channel=c, file=streams[mesh][c]) for c in POSITIONS if streams[mesh].get(c) == streams[mesh][0]])
+            for mesh, own in self.meshes.items() if own]))
+        work.place(DELTAS).write_bytes(np.concatenate(self.rows).tobytes()); work.pack['animation']['data'] += [dict(file=f) for f in (SHAPES, DELTAS)]
+
+
+def morphs(model, body, axes, shapes):
+    """Add to `shapes` every morph of a file for MMD that moves something on her head, exactly as the file has it; returns the names a dance calls them by.
+    axes: from the rig's to a mesh's."""
     first = np.cumsum([0, *(len(m.positions) for m in model.meshes)]); rig = np.concatenate([body.placed(m) for m in model.meshes]); sides = halves(body, rig)
     head = below(model.bones, model.humanoid['head']); on_head = np.concatenate([(m.weights*head[m.joints]).sum(1) for m in model.meshes]) > .5
-    streams = {m: {a['source_channel']: a['file'] for d in work.source['draws'] if d['mesh'] == m for a in d['attributes']} for m in drawn}
-    moves, controls, named, known, meshes, rows = np.zeros_like(rig), [], {}, set(), {m: [] for m in drawn}, []
+    moves, named, known = np.zeros_like(rig), {}, set()
     for k, (name, (key, part)) in enumerate(model.morphs.items()):
         # A dance names the first of those it cannot tell apart.
         if morph_key(name) in known:continue
@@ -538,16 +560,14 @@ def shapes(work, model, body, drawn, axes):
         if not (moves.any(1)&on_head).any():continue
         own = []
         for side, share in ((None, None),) if part == 'mouth' else zip('LR', sides):
-            control, moved = f'{part}_model_{k}_{side}_ctrl' if side else f'{part}_model_{k}_ctrl', moves if share is None else moves*share[:, None]; found = False
-            for mesh, vertices in drawn.items():
-                here = moved[vertices]; at = np.flatnonzero(here.any(1))
-                if not len(at):continue
-                row = np.zeros(len(at), DELTA); row['vertex'], row['position'] = at, here[at]; meshes[mesh].append(dict(name=control, first=sum(map(len, rows)), count=len(at))); rows.append(row); found = True
-            if found:own.append(dict(control=control, weight=1.)); controls.append(dict(name=control, bones=[], blend_shapes=[dict(name=control, max_weight=1.)]))
+            control = f'{part}_model_{k}_{side}_ctrl' if side else f'{part}_model_{k}_ctrl'
+            if shapes.add(control, moves if share is None else moves*share[:, None]):own.append(dict(control=control, weight=1.))
         if own:named[name] = own; known.add(morph_key(name))
+    return named
+
+
+def shapes(work, model, body, drawn, axes):
+    """Keep the morphs() of a file as shapes, with a control for each."""
+    out = Shapes(drawn); named = morphs(model, body, axes, out)
     if not named:return
-    doc = read_json(work.root/CONTROLS); doc['controls'] += controls; work.write(CONTROLS, doc); work.write(DANCES, dict(morphs=named))
-    work.write(SHAPES, dict(schema='endfield-face-shapes/v1', clips={}, deltas=dict(file=DELTAS), meshes=[
-        dict(mesh=mesh, vertex_count=len(drawn[mesh]), shapes=own, streams=[dict(channel=c, file=streams[mesh][c]) for c in POSITIONS if streams[mesh].get(c) == streams[mesh][0]])
-        for mesh, own in meshes.items() if own]))
-    work.place(DELTAS).write_bytes(np.concatenate(rows).tobytes()); work.pack['animation']['data'] += [dict(file=f) for f in (SHAPES, DELTAS, DANCES)]
+    doc = read_json(work.root/CONTROLS); doc['controls'] += out.controls; work.write(CONTROLS, doc); work.write(DANCES, dict(morphs=named)); out.write(work); work.pack['animation']['data'].append(dict(file=DANCES))

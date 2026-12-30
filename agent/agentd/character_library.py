@@ -927,7 +927,7 @@ class Library:
                 # _keep_model moves the kept source within user/<id>, which is not to happen in the target of a link.
                 for path in (self.root / "user", imports.parent, imports):
                     need(_plain_entry(path, stat.S_ISDIR) or not os.path.lexists(path), "runtime_symlink: " + plain_path(path))
-                need(any(entry["id"] == kept["base"]["id"] for entry in before["characters"]), "missing_base: " + kept["base"]["id"])
+                if "base" in kept: need(any(entry["id"] == kept["base"]["id"] for entry in before["characters"]), "missing_base: " + kept["base"]["id"])
                 need(kept["replaces"] is None or target is not None and target["package"] == kept["replaces"], "upgrade_base_changed")
             current, damaged = self.load_or_damage(target) if target is not None else (None, None)
             others = [entry for entry in before["characters"] if entry is not target]

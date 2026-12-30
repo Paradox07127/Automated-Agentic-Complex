@@ -179,5 +179,9 @@ class BuildComponentsTests(unittest.TestCase):
         manifest = json.loads((payload.parent / 'component.json').read_text(encoding='utf-8'))
         self.assertEqual((manifest.get('files'), manifest['bytes']), (2, 8))
 
+    def test_the_importer_has_what_it_gives_a_model_of_its_own(self):
+        content = build_components.stage_content(self.stage / 'content') / 'model_import'
+        self.assertLessEqual({'own_motions/motions.npz', 'own_motions/LICENSE', 'own_voice/reference.json', 'own_voice/reference.wav'}, {p.relative_to(content).as_posix() for p in content.rglob('*')})
+
 
 if __name__ == '__main__': unittest.main()

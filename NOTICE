@@ -17,6 +17,10 @@ bc7enc (c) 2020 Richard Geldreich, Jr. MIT or public domain.
   characters/agentic_complex_build/model_import/native/bc7enc.c, bc7enc.h; licence in BC7ENC-LICENSE beside them.
 VRM Add-on for Blender, its bone name tables. Copyright (c) 2018 iCyP, Copyright (c) 2022 saturday06. MIT.
   characters/agentic_complex_build/model_import/bone_names.py.
+Microsoft Rocketbox avatar library (https://github.com/microsoft/Microsoft-Rocketbox), motions. Copyright (c) 2020 Microsoft. MIT.
+  characters/agentic_complex_build/model_import/own_motions/motions.npz, converted; licence in LICENSE beside it.
+VoxCPM2 (https://huggingface.co/openbmb/VoxCPM2), which made the default voice of an imported model. Apache-2.0.
+  characters/agentic_complex_build/model_import/own_voice/reference.wav, a synthetic voice.
 GPT-SoVITS-mlx (https://github.com/baicai-1145/GPT-SoVITS-mlx), adapted. MIT.
   voice/mlx/gsvmlx/ and voice/mlx/audio.py; licence in voice/mlx/gsvmlx/LICENSE.
 MLX, one kernel adapted. Copyright (c) 2023-2024 Apple Inc. MIT.

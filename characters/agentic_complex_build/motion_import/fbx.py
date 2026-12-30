@@ -42,7 +42,7 @@ def probe(path, take=0):
                       for i, t in enumerate(takes)], 'has_face': False, 'has_camera': False, 'warnings': []}
 
 
-def _sample(path, take):
+def sample(path, take):
     """(the file's takes, node names, parents, world matrices (F + 1, N, 4, 4)); matrix set 0 is the unanimated scene."""
     with tempfile.TemporaryDirectory(prefix='fbx-motion-') as folder:
         out = Path(folder) / 'sample.bin'; run(_failed, 'sample', path, out, take, FPS)
@@ -56,7 +56,7 @@ def _sample(path, take):
 
 def load(path, take=0):
     """The take on the canonical joints, its nodes mapped by name."""
-    takes, names, parents, G = _sample(path, take)
+    takes, names, parents, G = sample(path, take)
     mapping, chain, unmapped = map_skeleton(names, parents)
     used = sorted(set(mapping.values()) | set(chain)); column = {k: c for c, k in enumerate(used)}
     G = G[:, used]; xyz = G[..., :3, 3]; R = rotations(G) @ np.swapaxes(rotations(G[:1]), -1, -2)

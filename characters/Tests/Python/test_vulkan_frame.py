@@ -78,7 +78,7 @@ class PlainLook(unittest.TestCase):
         for name, doc in (('palette.json', work.palette), ('presentation.json', work.pack), ('actor.json', dict(rig=dict(file='rig.json'))), ('rig.json', dict(nodes=rig.rest))):work.write(name, doc)
         record.update(presentation=dict(file='presentation.json'), actor_archive=dict(file='actor.json'), vulkan_frame=dict(file=fmt.VULKAN[1]))
         table = vf.rebuild(work.root, record, work.put, plain_look.spirv); _, t = fmt.read_table(table)
-        self.assertEqual([fmt.text(t['strings'], p['phase']) for p in t['passes']], ['character-atlas', 'atlas-depth-copy', 'pre-gbuffer', 'forward', 'straight', 'uber-post', 'l1', 'l1'])
+        self.assertEqual([fmt.text(t['strings'], p['phase']) for p in t['passes']], ['character-atlas', 'atlas-depth-copy', 'pre-gbuffer', 'depth-copy', 'forward', 'straight', 'uber-post', 'l1', 'l1'])
         self.assertEqual({p['spirv_blob'] for p in t['programs']}, {fmt.NONE}); self.assertNotIn(fmt.ENUMS['ProducerKind']['bins'], [p['kind'] for p in t['producers']])
         # The last: depth 1 at the light, as the Mac's receiver has it.
         self.assertEqual([p['values'][:4] for p in t['producers'] if p['kind'] == fmt.ENUMS['ProducerKind']['shadow']], [[1.0, 1.0, 0.0, 1.0]])
