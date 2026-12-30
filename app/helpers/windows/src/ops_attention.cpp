@@ -856,9 +856,6 @@ Outcome presence_watch(const json::Value& params) {
 }
 
 Outcome input_watch(const json::Value& params) {
-    // Each request runs on its own thread, and the shell's watchers can enable at once.
-    static std::mutex serial;
-    std::lock_guard<std::mutex> one(serial);
     const bool enabled = flag(params, "enabled");
     if (!g_counting && enabled) return failure("internal", "Raw Input could not be registered");
     if (enabled) {
@@ -870,7 +867,7 @@ Outcome input_watch(const json::Value& params) {
         std::lock_guard<std::mutex> hold(g_own_lock);
         g_own = std::move(own);
     }
-    // An enable without escape keeps it, also from an earlier enable not answered yet; a stop turns it off.
+    // An enable without escape keeps it; a stop turns it off.
     const json::Value* escape = params.get("escape");
     g_escape = enabled && (escape ? escape->b : g_escape.load());
     g_presses_only = flag(params, "presses_only");

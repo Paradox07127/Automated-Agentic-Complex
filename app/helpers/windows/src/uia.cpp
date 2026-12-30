@@ -656,7 +656,6 @@ constexpr ULONGLONG kClickRepeatMs = 150;
 std::atomic<bool> g_actions_live{false};
 std::atomic<unsigned> g_actions_era{0};  // a new one each time input.actions turns on: older reads send nothing
 std::atomic<int> g_action_reads{0};
-std::atomic<unsigned> g_actions_asked{0};  // input.actions requests started
 // UIA thread only: the control of the last click sent, and its tick.
 std::string g_last_click;
 ULONGLONG g_last_click_at = 0;
@@ -914,8 +913,6 @@ std::shared_ptr<Watch> subscribe(DWORD pid, const json::Value& notifications, bo
     return nullptr;
 }
 
-std::mutex g_watch_lock;  // held through a whole ax.watch
-
 }  // namespace
 
 void front_changed(HWND hwnd) { notify(win32::owner_pid(hwnd), kWindow, nullptr, hwnd); }
@@ -984,7 +981,6 @@ Outcome ax_watch(const json::Value& params) {
     const json::Value* asked = params.get("pid");
     bool stop = asked->type == json::Type::Null;
     DWORD pid = stop ? 0 : uia::live_pid(*asked);
-    std::lock_guard<std::mutex> hold(uia::g_watch_lock);
     if (!stop && !pid) return uia::gone();
     if (!stop && !uia::available()) return failure("internal", "UI Automation could not start");
     json::Value result = json::object({
@@ -1032,16 +1028,13 @@ Outcome ax_watch(const json::Value& params) {
 }
 
 Outcome input_actions(const json::Value& params) {
-    // Requests run on threads of their own: only the latest one to start turns the actions on.
-    unsigned asked = ++uia::g_actions_asked;
     bool enabled = win32::flag(params, "enabled");
     if (enabled && !keyboard_watched()) return failure("internal", "Raw Input could not be registered");
     if (enabled && !uia::available()) return failure("internal", "UI Automation could not start");
     if (!enabled) uia::g_actions_live = false;
     Outcome out = success(json::object({{"watching", json::boolean(enabled)}}));
     if (enabled) {
-        out.answered = [asked] {
-            if (uia::g_actions_asked != asked) return;
+        out.answered = [] {
             ++uia::g_actions_era;
             uia::g_actions_live = true;
         };

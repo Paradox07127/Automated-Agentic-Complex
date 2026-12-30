@@ -991,8 +991,7 @@ private:
     DWORD error_ = ERROR_SUCCESS;
 };
 
-// One op at a time, taken before g_ptt_lock. g_hotkey's thread takes that, so g_hotkey changes outside it.
-std::mutex g_ptt_ops;
+// Only the ptt ops use it, one at a time. Its thread takes g_ptt_lock, so it changes outside that.
 std::unique_ptr<HotKey> g_hotkey;  // the registered combo's; none for right Alt or right Ctrl alone
 
 void ptt_answered() {
@@ -1211,7 +1210,6 @@ Outcome ptt_register(const json::Value& params) {
     if (!problem.empty()) return failure("bad_hotkey", problem);
     if (!keyboard_watched()) return failure("internal", "Raw Input could not be registered");
     Outcome out = success(json::object({{"registered", json::boolean(true)}}));
-    std::lock_guard<std::mutex> ops(g_ptt_ops);
     if (g_ptt_registered && g_combo == wanted) return out;
     std::unique_ptr<HotKey> hotkey = wanted.lone ? nullptr : std::make_unique<HotKey>(wanted);
     if (hotkey && hotkey->taken()) return failure("hotkey_taken", "another program holds the combo");
@@ -1230,7 +1228,6 @@ Outcome ptt_register(const json::Value& params) {
 }
 
 Outcome ptt_unregister(const json::Value&) {
-    std::lock_guard<std::mutex> ops(g_ptt_ops);
     bool had = g_ptt_registered;
     {
         std::lock_guard<std::mutex> hold(g_ptt_lock);

@@ -6,7 +6,9 @@
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
+#include <deque>
 #include <exception>
+#include <functional>
 #include <map>
 #include <mutex>
 #include <string>
@@ -24,6 +26,8 @@ HANDLE g_stdout = nullptr;
 // Held while writing to stdout and while using g_running and g_ready: one answer each, none after the shutdown's.
 std::mutex g_lock;
 std::map<int64_t, std::shared_ptr<Request>> g_running;  // each request whose handler has not answered yet
+// By in_order's queue, under g_lock: its jobs, the first of them at work and moved out.
+std::map<std::string, std::deque<std::function<void()>>> g_queues;
 thread_local std::shared_ptr<Request> t_request;
 thread_local const char* t_op = nullptr;
 bool g_ready = false;                      // hello answered
@@ -97,7 +101,7 @@ void hello(int64_t id, const json::Value& params) {
     answer(id, success(std::move(result)));
 }
 
-// The ops a cancel stops until they answer or commit() themselves; every other op commits as it starts.
+// The ops a cancel stops until they answer or commit() themselves; every other op commits as it comes in.
 bool commits_itself(const std::string& op) {
     static const char* const names[] = {"ax.window_text",  "ax.window_tree", "capture.window", "ocr.recognize",
                                         "control.observe", "control.act",    "control.listen", "ax.watch",
@@ -106,6 +110,18 @@ bool commits_itself(const std::string& op) {
         if (op == name) return true;
     }
     return false;
+}
+
+// The queue of an op that turns something on and off, nullptr for the others. The main process does not wait for the
+// answer before it asks again, and what it asked last must hold.
+const char* in_order(const std::string& op) {
+    if (op == "ptt.unregister") return "ptt.register";
+    static const char* const names[] = {"workspace.watch", "presence.watch", "input.watch",
+                                        "input.actions",   "ax.watch",       "ptt.register"};
+    for (const char* name : names) {
+        if (op == name) return name;
+    }
+    return nullptr;
 }
 
 // Callers hold g_lock. A target past its commit point answers its real result after this.
@@ -155,13 +171,12 @@ void probe_crash(const char* op) {
     if (length && length < sizeof asked && std::strcmp(asked, op) == 0) *reinterpret_cast<volatile int*>(0x10ull) = 1;
 }
 
-void run(int64_t id, const char* op, Handler handler, json::Value params, bool commits) {
+void run(int64_t id, const char* op, Handler handler, json::Value params) {
     {
         std::lock_guard<std::mutex> hold(g_lock);
         auto found = g_running.find(id);
         if (found == g_running.end()) return;  // cancelled before it started
         t_request = found->second;
-        if (!commits) t_request->committed = true;
     }
     t_op = op;
     probe_crash(op);
@@ -180,6 +195,17 @@ void run(int64_t id, const char* op, Handler handler, json::Value params, bool c
     if (out.ok && out.answered) out.answered();
 }
 
+// One request after the other: a job ends once its answer and `answered` are done.
+void run_queue(const char* name) {
+    std::unique_lock<std::mutex> hold(g_lock);
+    for (auto& queue = g_queues[name]; !queue.empty(); queue.pop_front()) {
+        std::function<void()> job = std::move(queue.front());
+        hold.unlock();
+        job();
+        hold.lock();
+    }
+}
+
 void dispatch(int64_t id, const std::string& name, const json::Value* params) {
     std::lock_guard<std::mutex> hold(g_lock);
     if (!g_ready && name != "hello") return answer(id, failure("not_ready", "the hello request has not been answered"));
@@ -193,11 +219,20 @@ void dispatch(int64_t id, const std::string& name, const json::Value* params) {
     if (name == "shutdown") shutdown(id);
     Handler handler = find_handler(name);
     if (!handler) return answer(id, failure("unsupported", name + " is not implemented in the Windows helper"));
-    g_running[id] = std::make_shared<Request>();
+    auto request = g_running[id] = std::make_shared<Request>();
+    request->committed = !commits_itself(name);
+    std::function<void()> job = [id, op, handler, params = *params] { run(id, op->name, handler, params); };
+    const char* queue = in_order(name);
+    if (queue) {
+        g_queues[queue].push_back(std::move(job));
+        if (g_queues[queue].size() > 1) return;  // run_queue comes to it
+        job = [queue] { run_queue(queue); };
+    }
     try {
-        std::thread(run, id, op->name, handler, *params, commits_itself(name)).detach();
+        std::thread(std::move(job)).detach();
     } catch (const std::exception&) {
         g_running.erase(id);
+        if (queue) g_queues[queue].clear();
         answer(id, failure("internal", "cannot start a thread for the op"));
     }
 }

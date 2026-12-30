@@ -510,6 +510,22 @@ def protocol(checks, scratch, desktop):
         using = subprocess.run(['tasklist', '/M', 'mfplat.dll', '/FO', 'CSV'], capture_output=True).stdout
         checks.expect(f'"{helper.proc.pid}"'.encode() not in using,
                       'the helper starts without Media Foundation, which Windows N lacks', using)
+    # The shell does not wait for a watch's answer before it asks again. Every start plays the probe's click.
+    with session(checks, 'watch order', AC_HELPER_INPUT_PROBE='mouse') as helper:
+        asked = [helper.start('input.watch', enabled=on) for _ in range(100) for on in (True, False)]
+        helper.pump(lambda: len(helper.answered) == len(asked), 10)
+        clicks = len(helper.events)
+        helper.pump(lambda: False, 0.5)
+        checks.expect(list(helper.answered) == asked and all(helper.answered[k].get('ok') for k in asked)
+                      and len(helper.events) == clicks, 'a watch is as it was asked for last',
+                      f'{len(helper.events) - clicks} events after the last stop, answers {list(helper.answered)}')
+    # The first start waits for UI Automation. The shell cancels a stop that has no answer in time.
+    with session(checks, 'late stop') as helper:
+        helper.start('input.actions', enabled=True)
+        stop = helper.start('input.actions', enabled=False)
+        helper.ask('cancel', target=stop)
+        got = helper.outcome(stop)
+        checks.expect(got == {'watching': False}, 'a stop that waits its turn survives a cancel', got)
 
 
 def crash(checks, scratch, desktop):
