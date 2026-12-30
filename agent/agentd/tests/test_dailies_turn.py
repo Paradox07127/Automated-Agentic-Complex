@@ -144,6 +144,16 @@ class DailiesTurnTests(integration.IntegrationFixture):
         until(self, lambda: not self.server._live_lines, message='the line does not end')
         return given[0] if given else None
 
+    def test_without_a_character_no_step_is_told_and_the_run_goes_on(self):
+        enable_plugins(self, 'game_dailies')
+        run = self.ran('running', ('收取邮件', 'succeeded'), ('信用商店', 'running'))
+        self.game('endfield', current=lambda: run)
+        self.server.memory.set_setting('dailies_progress', '1')
+        self.server.gate.user = lambda: UNSEEN
+        with patch.object(self.server, 'character', None):
+            self.server.tell_dailies_step(run)
+        self.assertFalse(self.server._live_lines)
+
     def test_she_tells_of_a_task_as_it_ends_once_the_user_wants_it(self):
         enable_plugins(self, 'game_dailies')
         run = self.ran('running', ('收取邮件', 'succeeded'), ('信用商店', 'running'), ('送礼', 'pending'))

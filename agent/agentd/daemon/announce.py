@@ -549,7 +549,7 @@ class AnnounceMixin:
 
     def tell_dailies_step(self, run):
         """What it cannot say now, busy or at a moment not for it, the next step tells with its own."""
-        if not tells_progress(self.memory):
+        if not tells_progress(self.memory) or not self.characters.available(self.character):
             return
 
         def refused():
