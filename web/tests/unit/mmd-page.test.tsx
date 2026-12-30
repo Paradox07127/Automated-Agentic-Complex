@@ -355,6 +355,43 @@ describe('舞蹈 page', () => {
     expect(shelf.props.shown).toBe('mmd_c');
   });
 
+  it('plays a dance picked while the one before it is still loading, or has just shown', async () => {
+    vi.mocked(bridge.mmd.list).mockResolvedValue({ ok: true, entries: TWO });
+    const { show, control } = stage();
+    const loads: (() => void)[] = [];
+    show.mockImplementation(() => new Promise((shown) => void loads.push(() => shown(true))));
+    await mount();
+    const wanted = (id: string) => waitFor(() => expect(show).toHaveBeenLastCalledWith(expect.objectContaining({ action: id })));
+    await wanted('mmd_a');
+    const old = loads.at(-1)!;
+    // The old load ends before the page has asked for the picked one.
+    await act(async () => shelf.props.onPreview('mmd_b'));
+    control.mockClear();
+    await act(async () => old());
+    expect(control).not.toHaveBeenCalled();
+    await wanted('mmd_b');
+    // The pick comes between the load's paint and the page's effects on it.
+    const el = document.querySelector('[data-preview-stage]')!;
+    const picked = new Promise<void>((done) => {
+      const seen = new MutationObserver(() => {
+        if (!el.hasAttribute('data-live')) return;
+        seen.disconnect();
+        shelf.props.onPreview('mmd_a');
+        done();
+      });
+      seen.observe(el, { attributes: true });
+    });
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    loads.at(-1)!();
+    await picked;
+    env.IS_REACT_ACT_ENVIRONMENT = true;
+    await wanted('mmd_a');
+    control.mockClear();
+    await act(async () => loads.at(-1)!());
+    await waitFor(() => expect(control.mock.calls.map(([c]) => c)).toContainEqual({ op: 'resume' }));
+  });
+
   it('loads the dance on the stage again where it was once its camera is switched', async () => {
     const { show, control, at } = stage();
     const set = vi.spyOn(bridge.mmd, 'setMedia').mockResolvedValue(SAVED);

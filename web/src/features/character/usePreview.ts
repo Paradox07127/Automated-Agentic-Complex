@@ -48,7 +48,11 @@ interface LivePreviewWant {
   blocked: boolean;
 }
 
-type PreviewPhase = { phase: 'idle' | 'loading' | 'live' } | { phase: 'failed'; message: string; failure: Failure };
+type PreviewPhase = { phase: 'idle' | 'loading' } | { phase: 'live'; what: string } | { phase: 'failed'; message: string; failure: Failure };
+
+/** What a show puts on the stage, but for its place and the render settings. */
+const whatOf = ({ character, action, loop, stage, appearance, request }: LivePreviewWant) =>
+  `${character}|${action ?? ''}|${loop ? 'loop' : ''}|${stage ? 'stage' : ''}|${appearance ?? ''}|${request ?? ''}`;
 
 export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant): PreviewPhase & { progress: number | null; retry: () => void } {
   const loop = !!want.loop && !!want.action;
@@ -101,8 +105,8 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
     };
     const report = () => {
       frame = 0;
-      const { character, action, appearance, request, loop, stage: asStage, blocked, linked, agentdDown } = latest.current;
-      const what = `${character}|${action ?? ''}|${loop ? 'loop' : ''}|${asStage ? 'stage' : ''}|${appearance ?? ''}|${request ?? ''}`;
+      const { character, action, request, loop, stage: asStage, blocked, linked, agentdDown } = latest.current;
+      const what = whatOf(latest.current);
       const s = stage.getBoundingClientRect();
       const layer = document.querySelector(PREVIEW_LAYER);
       const r = layer?.getBoundingClientRect();
@@ -154,7 +158,7 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
           if (n !== seq) return;
           if (!on) return reject();
           known.add(character);
-          setStatus({ phase: 'live' });
+          setStatus({ phase: 'live', what });
           setDrawn(true);
         },
         reject,
@@ -207,5 +211,7 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
   const placed = status.phase === 'loading' || status.phase === 'live';
   // A service that reports no progress: the first show on this stage counts 0 until her first frame.
   const progress = !placed ? null : (report.fraction ?? (status.phase === 'loading' && !drawn && !report.seen ? 0 : null));
-  return { ...status, progress, retry: () => retry.current() };
+  // The page has asked for another since: that one is loading.
+  const shown: PreviewPhase = status.phase === 'live' && status.what !== whatOf(next) ? { phase: 'loading' } : status;
+  return { ...shown, progress, retry: () => retry.current() };
 }

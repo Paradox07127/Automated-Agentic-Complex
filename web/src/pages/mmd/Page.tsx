@@ -174,9 +174,12 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   // The stage's place in the dance, and the one it goes back to once it plays again with another mix.
   const heard = useRef<PreviewPosition | null>(null);
   const again = useRef<PreviewPosition | null>(null);
-  const replay = () => {
+  const goBack = () => {
     // A load that has not shown yet has ended the place it goes back to.
-    again.current ??= heard.current;
+    if (again.current?.action !== picked?.id) again.current = heard.current;
+  };
+  const replay = () => {
+    goBack();
     setRequest((r) => r + 1);
   };
   const [stageError, setStageError] = useState<string>();
@@ -264,7 +267,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   useEffect(() => controlStage({ op: 'rate', rate: speed }), [speed]);
   const setLoop = (to: DanceLoop) => {
     // The stage loads again to play in a loop, or out of one.
-    if ((to === 'one') !== (loop === 'one')) again.current ??= heard.current;
+    if ((to === 'one') !== (loop === 'one')) goBack();
     void dances.change({ op: 'loop', loop: to }).catch(failed('inspector.offsetFailed'));
   };
   /** On the stage, from its start. */
@@ -395,8 +398,9 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
               request={request}
               onLive={() => {
                 const at = again.current;
-                again.current = null;
+                // The user may have picked another dance before this runs: its place waits for its own load.
                 if (at === null || at.action !== picked?.id) return;
+                again.current = null;
                 heard.current = at;
                 controlStage({ op: 'seek', at: at.t });
                 if (at.playing) controlStage({ op: 'resume' });
