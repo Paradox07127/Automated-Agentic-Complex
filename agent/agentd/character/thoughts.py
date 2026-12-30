@@ -341,7 +341,10 @@ class Thoughts:
         snapshot, user, scene = self.sessions(), self.user(), self.scene()
         news = self._news(snapshot, since, returned)
         facts = [f"{user} was away and just came back to the computer."]
-        if news:
+        named = self.consent()
+        if news and not named:
+            facts.append("While away: " + "; ".join(f"a coding session {state}" for state, _ in news.values()) + ".")
+        elif news:
             names = session_names(snapshot["sessions"] + [o for o in snapshot["outcomes"] if o["display_session"] in news],
                                   snapshot.get("titles"))
             facts.append("While away: " + "; ".join(f"{json.dumps(names[session][:NAME_MAX], ensure_ascii=False)} {state}"
@@ -352,7 +355,7 @@ class Thoughts:
         if before and before["activity"] in DOING_NAMES:
             facts.append(f"Before leaving, {user} was {DOING_NAMES[before['activity']]}.")
         material = [f"Doing before leaving: {before['thread']}"] if before and before["thread"] else []
-        if not before and not news and (work := self.work([s["cwd"] for s in snapshot["sessions"] if s["cwd"]])):
+        if named and not before and not news and (work := self.work([s["cwd"] for s in snapshot["sessions"] if s["cwd"]])):
             material.append(f"Work memory:\n{work}")
         return " ".join(facts), "; ".join(material)
 

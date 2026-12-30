@@ -18,6 +18,7 @@ from brain.language import localized
 EVERY = 5.0
 REPEAT_FROM = (17, 30)  # local hour and minute from which a repeat is told
 REPEAT_RECHECK = 300  # seconds between evidence counts once a day is short of the three days a repeat needs
+PROMPT_LAG = 30.0  # seconds a prompt may be in the log of a session before its hook is heard
 PROMPTED = 60.0  # seconds after a prompt in which a session's start is no trigger: it would echo the prompt
 RUNNING = ('running_tool', 'thinking', 'compacting', 'subagent')
 STARTED_FROM = (None, 'idle', 'done', 'stale', 'error')
@@ -174,6 +175,9 @@ class Signals:
     def on_transition(self, row, event, was):
         """The registry took event: row is its session now, was its state before."""
         if row is None or not self.allowed(row):
+            if event.kind == 'session_end':
+                with self._lock:
+                    self._turns.pop(event.key, None)
             return
         if event.agent_id or self._own(event.session_id) or not self._ended(row, event):
             self._turned(row, transition(was, row['state']))
@@ -218,6 +222,8 @@ class Signals:
             re.split(r'(?<=[。！？])|(?<=[.!?])\s+|\n', MARKDOWN.sub('', HEADING.sub('', message)).strip(), maxsplit=1)[0]
         done = lines['done'].format(agent=agent, project=project, sentence=sentence)
         result = self.read_turn(row['display_session'], event.ts)
+        if result is not None and result['started_at'] < turn['start'] - PROMPT_LAG:
+            result = None  # this turn's prompt is not in what the log may tell: these are the facts of an earlier one
         self._tell('turn_done', row, turn, _with_facts(done if sentence else done.rstrip(':： '), result, lines))
         return True
 

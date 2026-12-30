@@ -561,3 +561,15 @@ class ThoughtsTest(unittest.TestCase):
             self.assertNotIn(secret, sent)
         self.assertIn("coding", sent)
         self.assertIn("thinking", sent)
+
+    def test_consent_off_tells_a_return_without_the_names_of_the_sessions(self):
+        self.allowed = False
+        self.t.work = lambda cwds: "SECRET-WORK"
+        self.rows[0]["title"] = "SECRET-TITLE"
+        self.outcomes = [{**self.rows[0], "kind": "done", "ts": self.now + 60}]
+        self.now += 1200
+        self.t.back(1200)
+        sent = json.dumps(self.client.calls[-1], ensure_ascii=False)
+        self.assertIn("was away", sent)
+        self.assertIn("a coding session", sent)
+        self.assertNotIn("SECRET", sent)

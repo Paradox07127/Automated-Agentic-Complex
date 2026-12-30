@@ -276,11 +276,24 @@ class SignalsTest(unittest.TestCase):
                 self.setUp()
                 self.signals.language = lambda: language
                 self.signals.read_turn = lambda ident, until: {
-                    'files': list(range(files)), 'checks': [{'result': result} for result in checks], 'left': list(range(left))}
+                    'started_at': self.now - 600, 'files': list(range(files)), 'checks': [{'result': result} for result in checks], 'left': list(range(left))}
                 self.hook('UserPromptSubmit')
                 self.now += 600
                 self.hook('Stop', last_assistant_message='OK. Next.')
                 self.assertEqual(self.posts[0]['text'].split('OK.')[1].strip(' 。.'), expected)
+
+    def test_a_turn_whose_prompt_the_log_does_not_tell_is_not_told_with_the_facts_of_an_earlier_one(self):
+        before = self.now - 3600
+        self.signals.read_turn = lambda ident, until: {'started_at': before, 'files': ['a.py'], 'checks': [], 'left': []}
+        self.hook('UserPromptSubmit')
+        self.now += 600
+        self.hook('Stop', last_assistant_message='修好了。')
+        self.assertEqual(self.posts[0]['text'], 'Claude Code 在 Endfield 已完成：修好了。')
+
+    def test_a_session_that_ends_without_a_stop_is_not_kept(self):
+        self.hook('UserPromptSubmit')
+        self.hook('SessionEnd')
+        self.assertEqual(self.signals._turns, {})
 
     def test_an_unreadable_turn_keeps_the_original_done_line(self):
         reads = []
@@ -295,7 +308,7 @@ class SignalsTest(unittest.TestCase):
         def read(ident, until):
             self.now += 1
             pool.submit(self.hook, 'UserPromptSubmit').result(timeout=3)
-            return {'files': ['main.py'], 'checks': [], 'left': []}
+            return {'started_at': T0, 'files': ['main.py'], 'checks': [], 'left': []}
         self.signals.read_turn = read
         self.hook('UserPromptSubmit')
         self.now += 600
