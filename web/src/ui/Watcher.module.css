@@ -1,0 +1,80 @@
+.watcher {
+  --look-x: 0.1;
+  --look-y: 0.45;
+  position: relative;
+  display: none;
+  flex: none;
+}
+
+:global(html[data-kit]) .watcher {
+  display: block;
+}
+
+/* A pupil: its rest place, and how far it goes from there, in shares of the picture. */
+.watcher i {
+  position: absolute;
+  left: calc(var(--at-x) + var(--look-x) * var(--far-x));
+  top: calc(var(--at-y) + var(--look-y) * var(--far-y));
+  width: var(--pupil);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #000;
+  transform: translate(-50%, -50%);
+}
+
+.watcher[data-kind='eyes'] {
+  --pupil: 11.5%;
+  --far-x: 9.5%;
+  --far-y: 18%;
+  width: clamp(96px, 20vh, 168px);
+  aspect-ratio: 418 / 218;
+  background: url('/game-ui/decor/eyes.webp') center / 100% 100% no-repeat;
+}
+
+.watcher[data-kind='eyes'] i:first-child {
+  --at-x: 28.8%;
+  --at-y: 53.7%;
+}
+
+.watcher[data-kind='eyes'] i:last-child {
+  --at-x: 72%;
+  --at-y: 50.6%;
+}
+
+.watcher[data-kind='stray'] {
+  --pupil: 9.8%;
+  --far-x: 4%;
+  --far-y: 5.5%;
+  width: clamp(110px, 24vh, 190px);
+  aspect-ratio: 438 / 610;
+  background: url('/game-ui/decor/stray-shut.webp') top / 100% auto no-repeat;
+  mask: linear-gradient(#000 84%, transparent);
+}
+
+.watcher[data-kind='stray'] i {
+  background: url('/game-ui/decor/stray-pupil.webp') center / contain no-repeat;
+}
+
+.watcher[data-kind='stray'] i:first-child {
+  --at-x: 38%;
+  --at-y: 49.7%;
+}
+
+.watcher[data-kind='stray'] i:last-child {
+  --at-x: 59.2%;
+  --at-y: 49.3%;
+}
+
+.watcher[data-shouts] {
+  background-image: url('/game-ui/decor/stray-wide.webp');
+}
+
+.watcher[data-shouts] i:first-child {
+  --at-x: 39.5%;
+  --at-y: 46.4%;
+}
+
+.watcher[data-shouts] i:last-child {
+  --at-x: 60.7%;
+  --at-y: 48.3%;
+}

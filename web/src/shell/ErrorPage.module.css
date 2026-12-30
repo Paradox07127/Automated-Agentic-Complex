@@ -11,6 +11,11 @@
   height: 320px;
 }
 
+/* Room for the drawn face over the reason. */
+:global(html[data-kit]) .root > [role='alert'] {
+  height: 440px;
+}
+
 .keys {
   display: flex;
   flex-wrap: wrap;

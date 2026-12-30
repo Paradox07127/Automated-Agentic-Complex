@@ -219,6 +219,11 @@
   display: none;
 }
 
+:global(html[data-kit]) .charHead[data-framed] {
+  outline: 0;
+  overflow: visible;
+}
+
 .char[data-compact] .charHead {
   width: 44px;
   height: 44px;

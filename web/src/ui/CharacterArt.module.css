@@ -57,6 +57,7 @@
   display: grid;
   place-items: center;
   background: linear-gradient(180deg, var(--ef-k-thumb-top), var(--ef-k-thumb-bottom));
+  color: var(--ef-k-w35);
 }
 
 .empty[data-initial]::before {
@@ -67,10 +68,23 @@
   font: var(--ef-fw-medium) calc(var(--art-min, 40px) * 0.5) / 1 var(--ef-font-sans);
 }
 
-:global(html[data-kit]) .empty:not([data-initial])::before {
-  content: '';
-  width: calc(var(--art-min, 40px) * 0.5);
-  height: calc(var(--art-min, 40px) * 0.5);
-  background: var(--ef-k-w35);
-  mask: url('/game-ui/kit/charinfo_icon.png') center / contain no-repeat;
+/* The game's portrait frame: its opening, 13 % to 85 % of the picture, lies on the art's edge. */
+.border {
+  position: absolute;
+  top: -18%;
+  left: -18%;
+  display: none;
+  width: 139%;
+  height: 139%;
+  background: center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+
+:global(html[data-kit]) .border {
+  display: block;
+}
+
+:global(html[data-kit]) .frame[data-framed] {
+  overflow: visible;
+  border-radius: 0;
 }

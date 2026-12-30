@@ -172,6 +172,36 @@
   padding-right: var(--ef-sp-32);
 }
 
+/* Hers with a brush: a scroll whose rollers stay whole while the paper between them takes the text's size. */
+:global(html[data-kit]) .note[data-scroll] {
+  --ef-accent: #b23a26;
+  --ef-hud-text-2: #33302b;
+  --ef-popup-band: #16130f;
+  --ef-hud-ink-rule: rgb(22 19 15 / 28%);
+  --ef-hud-text-shadow: none;
+  min-width: min(230px, 80vw);
+  padding: 22px 44px 22px 40px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  filter: drop-shadow(0 2px 5px rgb(0 0 0 / 35%));
+}
+
+:global(html[data-kit]) .note[data-scroll]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-style: solid;
+  border-width: 16px 27px;
+  border-image: url('/game-ui/decor/scroll.webp') 28 48 fill;
+}
+
+:global(html[data-kit]) .note[data-scroll]::after {
+  content: none;
+}
+
 .noteIn {
   composes: note;
   /* The strip travels ahead of the opacity ramp. */

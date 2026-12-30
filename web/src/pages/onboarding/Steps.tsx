@@ -91,7 +91,7 @@ export function StepChar({ o }: { o: Onboarding }) {
           {list.map((r) => (
             <button key={r.id} type="button" role="radio" aria-checked={r.active} className={styles.rc} data-g="row" title={r.name} onClick={() => !r.active && o.pick(r.id)}>
               <span className={styles.art}>
-                <CharacterArt src={r.head ?? r.portrait} name={r.name} kind={r.head ? 'head' : 'portrait'} shape="bare" w={210} h={480} />
+                <CharacterArt src={r.portrait ?? r.head} name={r.name} kind={r.portrait ? 'portrait' : 'head'} shape="bare" w={210} h={480} />
               </span>
               {r.active && (
                 <span className={styles.chk} aria-hidden="true">
@@ -423,7 +423,7 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
       {her && (
         <div className={styles.desk} data-g="frame" data-under="" aria-hidden="true">
           <span className={styles.fig}>
-            <CharacterArt src={her.head} kind="head" w={220} h={300} />
+            <CharacterArt src={her.portrait ?? her.head} kind={her.portrait ? 'portrait' : 'head'} w={220} h={300} />
           </span>
           <span className={styles.line} />
         </div>

@@ -563,7 +563,7 @@ function Label({ a, calm, ink, pointer }: { a: PageAnnotation; calm: boolean; in
   if (a.kind === 'note') {
     const [title, ...body] = a.text!.split(/\r?\n/);
     return (
-      <span ref={ref} data-glass className={calm ? styles.note : styles.noteIn} data-kind="note" style={at}>
+      <span ref={ref} data-glass className={calm ? styles.note : styles.noteIn} data-kind="note" data-scroll={ink !== undefined || undefined} style={at}>
         <HudBrief heading={title!}>{body.join('\n')}</HudBrief>
         {close}
       </span>

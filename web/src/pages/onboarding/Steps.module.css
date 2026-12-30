@@ -158,7 +158,7 @@
   scrollbar-width: thin;
 }
 
-/* A card cut from her head art (.o-card): grey until pointed at, the picked one in full colour with a yellow rim and corner. */
+/* A card cut from her portrait (.o-card): grey until pointed at, the picked one in full colour with a yellow rim and corner. */
 .rc {
   all: unset;
   position: relative;
@@ -187,6 +187,12 @@
   inset: 0;
   width: 100%;
   height: 100%;
+}
+
+/* Nearer than the whole portrait: the figure from her head to her feet, clear of the paint round it. */
+.art img[data-kind='portrait'] {
+  transform: scale(1.18);
+  transform-origin: 50% 30%;
 }
 
 /* The dark fade under the name, over the art. */
