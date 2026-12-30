@@ -5,7 +5,7 @@ import { CONVERSATIONS_KEY } from './conversations';
 import { DIAG_STATE_KEY } from './diag';
 import { EPISODES_KEY } from './episodes';
 import { reread } from './queryClient';
-import { TASKS_KEY } from './tasksBase';
+import { PENDING_KEY, TASKS_KEY } from './tasksBase';
 import { SAVED_QUERY } from './settings';
 
 export const RECAP_KEY = ['memory', 'activity'] as const;
@@ -26,7 +26,7 @@ const RECORDS = new Set<unknown>(['today', 'overview', 'memory', 'observe', 'bri
 // Deleting observations can retract replies based on them, including their stored text and traces.
 const REPLIES = new Set<unknown>([
   'trace-exact', 'trace-turn-text', 'chat-trace-rows', 'chat-settled', 'chat-run-items',
-  'chat-said', 'chat-turns', CONVERSATIONS_KEY[0], 'chat-tasks', 'task-extras', TASKS_KEY[0],
+  'chat-said', 'chat-turns', CONVERSATIONS_KEY[0], 'chat-tasks', 'task-extras', TASKS_KEY[0], PENDING_KEY[0],
 ]);
 
 /** Drop old records and their effects in one pass. Pausing observation by itself leaves conversations alone. */
