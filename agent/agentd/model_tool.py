@@ -9,7 +9,7 @@ where there are several (unsupported_model:missing_bone).
 """
 import argparse
 from collections import namedtuple
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -82,8 +82,15 @@ def inventory(path):
                 if len(found) > source.MAX_FILES: fail("unsupported_model:too_many_files", len(found))
         return found
     try:
-        with zipfile.ZipFile(path) as archive: return {item.filename: item.file_size for item in archive.infolist() if not item.is_dir() and not source.hidden(item.filename)}
+        with zipfile.ZipFile(path) as archive: items = [item for item in archive.infolist() if not item.is_dir()]
     except zipfile.BadZipFile as error: fail("unsupported_model:archive", error)
+    for item in items:
+        name = item.filename
+        # Without the UTF-8 flag zipfile reads cp437, where the second byte of some Chinese and Japanese letters is a backslash.
+        for encoding in source.ENCODINGS if not item.flag_bits & 0x800 else ():
+            with suppress(UnicodeError): name = item.orig_filename.split("\0")[0].encode("cp437").decode(encoding).replace("\\", "/"); break
+        if not source.hidden(name): found[name] = item.file_size
+    return found
 
 
 def contained(path, names):
