@@ -14,7 +14,7 @@ from brain.language import localized
 from fsutil import atomic_write_json
 from infra.platform import agent_cli_dirs, end_group, release_group, run_tree, start_group, track_group
 from infra.platform.launch import MAA_NAMES, MAA_PRESETS
-from play.dailies import Game, Run
+from play.dailies import Game, Refused, Run
 
 OWN = "maa_cli"  # the connection of the user's own profile of maa-cli
 WITH_ADDRESS = ("PlayCover", "ADB")
@@ -47,6 +47,13 @@ TASKS = {
     "Mall": {},
     "Fight": {"medicine": 0, "stone": 0, "series": 0},
     "Award": {}}
+ABOUT = {
+    "StartUp": "Always first; it cannot be left out.",
+    "Recruit": "Up to 4 recruitments of 9 hours, confirming 3 to 5 stars; a 6-star tag is left to the user. No expedited plans.",
+    "Infrast": "Changes the shifts of every facility when morale is under 30%; drones go to LMD.",
+    "Mall": "Visits friends, collects credits and spends them, recruitment permits first.",
+    "Fight": "Spends sanity on one stage. No sanity potions and no originium.",
+    "Award": "Collects the rewards of the daily and weekly missions, not the mail."}
 CN = (["招聘许可"], ["碳", "家具", "加急许可", "讯使", "嘉维尔", "坚雷"])
 # What the credit store buys first and never, in the language of each server's game.
 GOODS = {
@@ -112,11 +119,46 @@ class MaaCli(Game):
         return {**{key: row[key] for key in self.chosen}, "problem": problem, "program": found or picked, "picked": picked is not None,
                 "configs": configs, "connection": connection, "connections": [OWN, *MAA_PRESETS]}
 
-    def _begin(self, row):
+    def setup(self, task=None):
+        row = self._row()
+        words = localized(NAMES, self.language())
+        if row["config"] is not None:
+            if task is not None:
+                raise ValueError("own_list")
+            return {"config": row["config"], "tasks": [{"name": item["name"], "on": True} for item in self._planned(row, words)[2]]}
+        tasks = [{"task": kind, "name": words[kind], "on": kind == "StartUp" or kind in row["tasks"]} for kind in ("StartUp", *TASKS)]
+        if task is None:
+            return {"config": localized(STANDARD, self.language()), "tasks": tasks}
+        found = next((item for item in tasks if item["task"] == task), None)
+        if found is None:
+            raise Refused("no_task", tasks=tasks)
+        stage = {"option": "stage", "name": "Stage", "about": "Its code as the game writes it, such as CE-6 or 1-7; empty for the one played last.",
+                 "values": [row["stage"]]}
+        return {"config": localized(STANDARD, self.language()), **found, "about": ABOUT[task], "options": [stage] if task == "Fight" else []}
+
+    def change(self, task, on=None, options=()):
+        with self._lock:
+            row, was, changed, changes = self._row(), self.setup(task), [], {}
+            if on is not None:
+                if task == "StartUp":
+                    raise ValueError("always_on")
+                changes["tasks"] = [kind for kind in TASKS if (on if kind == task else kind in row["tasks"])]
+                changed.append({"task": task, "name": was["name"], "before": was["on"], "now": on})
+            for wanted in options:
+                if wanted["option"] != "stage" or task != "Fight":
+                    raise Refused("no_option", option=wanted["option"], now=was)
+                if len(wanted["values"]) != 1:
+                    raise Refused("bad_value", option="stage", allowed="one stage code")
+                changes["stage"] = wanted["values"][0].strip()
+                changed.append({"option": "stage", "name": "Stage", "before": [row["stage"]], "now": [changes["stage"]]})
+            self.choose(**changes)
+        return {"config": was["config"], "changed": changed}
+
+    def _planned(self, row, words):
+        """(what is chosen, the command that runs it, its tasks, none begun)"""
         shown = self._shown(row)
         if shown["problem"] is not None:
             raise ValueError(shown["problem"])
-        words = localized(NAMES, self.language())
         name, args = shown["config"], []
         if name is None:
             name = self._write("tasks", {"client_type": shown["server"], "tasks": [
@@ -130,8 +172,13 @@ class MaaCli(Game):
         listed = ask(*command, "--dry-run", limit=LOOK_LIMIT)
         if listed is None:
             raise ValueError("list_refused")
+        return shown, command, summed(listed.splitlines(), words)
+
+    def _begin(self, row):
+        words = localized(NAMES, self.language())
+        shown, command, items = self._planned(row, words)
         run = Run(self, shown["config"] or localized(STANDARD, self.language()))
-        run.items = summed(listed.splitlines(), words)
+        run.items = items
         if not run.items:  # the conditions in a list of the user's can leave none for today
             raise ValueError("nothing_today")
         try:

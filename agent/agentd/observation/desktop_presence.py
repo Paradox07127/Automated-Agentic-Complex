@@ -20,7 +20,7 @@ _KINDS = {
     'remember': ('memory_propose',),
     'schedule': ('timed',),
     'focus': ('focus_start', 'focus_stop', 'focus_status'),
-    'dailies': ('game_dailies',),
+    'dailies': ('game_dailies', 'game_dailies_setup'),
     'dispatch': ('work_start', 'work_manage'),
     'read': ('artifact_read', 'artifact_read_previous', 'document_read'),
     'write': ('artifact_write',),

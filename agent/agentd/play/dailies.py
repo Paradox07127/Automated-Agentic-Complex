@@ -3,6 +3,7 @@ Arknights' by maa-cli (play/maa_cli.py). Here is what the two share: a run, how 
 that keeps what the user chose, the run being followed and how the last one ended."""
 import json
 import logging
+import re
 import threading
 import time
 
@@ -61,6 +62,19 @@ TEXTS = {
         "closed": "前回終了したとき、まだ途中だった{game}の「{config}」を止めました",
         "separator": "、", "more": "など",
         "step_done": "{names}が終わりました。", "step_failed": "{names}はうまくいきませんでした。", "step_next": "次は{name}です。"}}
+
+
+class Refused(ValueError):
+    """detail: what the caller needs to put it right."""
+
+    def __init__(self, code, **detail):
+        super().__init__(code)
+        self.detail = detail
+
+
+def plain(name):
+    """A task's name without the picture characters MaaEnd puts before it, which she would read out."""
+    return re.sub(r"^[^\w「（(]+", "", name) or name
 
 
 class Run:

@@ -30,7 +30,7 @@ class ToolSpec:
 # A mode that is not named here has few tools, and its runs hold them all.
 STARTS = {
     "actions": ("knowledge_search", "knowledge_read", "coding_sessions", "web_search", "web_fetch", "memory_propose", "timed",
-                "game_dailies", "app_docs_search", "app_config_change", "avatar_move", "ask_user", "work_start", "work_manage", "artifact_write"),
+                "app_docs_search", "app_config_change", "avatar_move", "ask_user", "work_start", "work_manage", "artifact_write"),
     "background": ("knowledge_search", "knowledge_read", "web_search", "web_fetch", "document_read", "artifact_write",
                    "artifact_read", "ask_user"),
 }
@@ -60,7 +60,7 @@ BUILTIN = {
     **_family("orchestration", ("actions", "side"), (
         "timed", "focus_start", "focus_stop", "focus_status", "game_dailies")),
     **_family("orchestration", ("actions",), (
-        "desktop_live", "work_start", "work_manage")),
+        "desktop_live", "work_start", "work_manage", "game_dailies_setup")),
     **_family("interaction", ("actions", "background"), ("ask_user",)),
     **_family("web", ("actions", "read_only", "side", "background"), ("web_search", "web_fetch")),
     **_family("product_guide", ("actions", "read_only", "side"), (

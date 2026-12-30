@@ -2,7 +2,7 @@ from datetime import datetime
 
 from tool_gateway.registry import tool
 from infra import plugins
-from play.dailies import picked
+from play.dailies import Refused, picked
 
 PAGE = 'Features, Game Dailies'
 # What the model is to tell the user; the codes are those a play.dailies.Game raises.
@@ -16,7 +16,9 @@ WHY = {
         'config_gone': f'MaaEnd no longer has the picked configuration: the user picks another in {PAGE}.',
         'web_off': 'The web service of MaaEnd is off, so it cannot be followed or stopped from here: the user turns it on in the settings of MaaEnd.',
         'already_open': 'MaaEnd is open already: the user closes it first, then asks again.',
-        'open_failed': 'The system could not open MaaEnd.'},
+        'open_failed': 'The system could not open MaaEnd.',
+        'not_described': 'This MaaEnd describes its tasks in a way you cannot read: the user changes them in MaaEnd itself.',
+        'own_value': 'Only the user fills this in, in MaaEnd; you do not know what it holds.'},
     'arknights': {
         'no_program': f'No maa-cli was found: the user installs it as the manual says, or picks its file in {PAGE}.',
         'not_found': f'The picked maa-cli file is gone or cannot run: the user picks it again in {PAGE}.',
@@ -26,9 +28,17 @@ WHY = {
         'no_playcover': f'maa-cli cannot reach the Bilibili server\'s game in PlayCover: the user picks another place of the game in {PAGE}.',
         'list_refused': 'maa-cli refuses to run the task list or the connection: "maa run <list> --dry-run" in a terminal says why.',
         'nothing_today': 'By its own conditions the picked task list has nothing to do now.',
-        'open_failed': 'The system could not run maa-cli.'}}
+        'open_failed': 'The system could not run maa-cli.',
+        'own_list': "The user runs a task list of their own, which they change in its file; you can change the standard dailies only.",
+        'always_on': 'Starting the game cannot be left out.'}}
 ANY = {'running': 'A run of this game is under way; stop it first.',
-       'not_running': 'You follow no run now.'}
+       'not_running': 'You follow no run now.',
+       'no_task': 'It has no such task; these are the ones it has. The user adds others in MaaEnd.',
+       'no_option': 'The task has no such option as it is set now: it may stand under a choice that is not made. This is how it is set.',
+       'bad_value': 'The option does not take this.'}
+
+
+GAME = {'type': 'string', 'enum': ['endfield', 'arknights']}
 
 
 class DailiesTurn:
@@ -50,10 +60,38 @@ class DailiesTurn:
             'its last run ended and when. stop asks a run to stop: say that it has stopped only once a status says state stopped, until then that you '
             'have asked. When a run ends the user is told without you, so do not wait for it or ask again and again. Tell only what the result says: '
             'unknown means that nobody knows, not_begun that no task began, and why a task failed is only in the log of the program.',
-            {'action': {'type': 'string', 'enum': ['start', 'status', 'stop']}, 'game': {'type': 'string', 'enum': ['endfield', 'arknights']}},
-            ('action',))]
+            {'action': {'type': 'string', 'enum': ['start', 'status', 'stop']}, 'game': GAME}, ('action',)), tool(
+            'game_dailies_setup', 'What the daily tasks of the user\'s games (see game_dailies) consist of, and changing it: which tasks are on, what '
+            'each does and how it is set. Without task: every task of the configuration that runs. With task alone: what it does, its options as they '
+            'are set, and what each takes. With on or options as well: changes them, for this run and all later ones, and answers with what each was and is now. '
+            'Read a task before you change or explain it; do not go by memory, for the programs change often. Change only what the user asked to '
+            'change, and ask when it is not clear which task or option they mean. Before you turn on something that uses up, sells, breaks down or '
+            'throws away what they own, sanity potions included, ask once unless they named it. An option with filled_in_by_user holds something of '
+            'theirs you do not see. MaaEnd has to be closed for a change. Then tell what changed, by its name.',
+            {'game': GAME, 'task': {'type': 'string', 'description': 'Its "task" in the list.'}, 'on': {'type': 'boolean'},
+             'options': {'type': 'array', 'minItems': 1, 'description': 'In order: one that stands under another comes after it.', 'items': {
+                 'type': 'object', 'properties': {'option': {'type': 'string'}, 'values': {'type': 'array', 'items': {'type': 'string'}, 'description':
+                     '"on" or "off", the value of one choice or, with any_number, of each, or one number.'}},
+                 'required': ['option', 'values'], 'additionalProperties': False}}})]
 
     def call(self, name, args):
+        return self._setup(args) if name == 'game_dailies_setup' else self._run(args)
+
+    def _setup(self, args):
+        game = args.get('game') or picked(self.controller.server.memory)
+        change = {key: args[key] for key in ('on', 'options') if key in args}
+        try:
+            if not self.current():
+                raise ValueError('run_cancelled')
+            if not change:
+                return {'game': game, **self.controller.server.dailies[game].setup(args.get('task'))}
+            if 'task' not in args:
+                raise Refused('no_task', **self.controller.server.dailies[game].setup())
+            return {'game': game, **self.controller.server.dailies[game].change(args['task'], **change)}
+        except ValueError as error:
+            return self._refused(game, error)
+
+    def _run(self, args):
         games, action = self.controller.server.dailies, args['action']
         asked = [args['game']] if 'game' in args else list(games)
         game = None
@@ -72,10 +110,13 @@ class DailiesTurn:
                 games[game].start()
             return {'runs': {name: self._told(games[name]) for name in asked}}
         except ValueError as error:
-            code = str(error)
-            why = ANY.get(code) or WHY.get(game, {}).get(code)
-            return {'error': {'code': code, **({'game': game} if game else {}), **({'message': why} if why else {}),
-                              **({'configurations': games[game].public()['configs']} if code in ('no_config', 'config_gone') else {})}}
+            return self._refused(game, error)
+
+    def _refused(self, game, error):
+        code = str(error)
+        why = ANY.get(code) or WHY.get(game, {}).get(code)
+        return {'error': {'code': code, **({'game': game} if game else {}), **({'message': why} if why else {}), **(error.detail if isinstance(error, Refused) else {}),
+                          **({'configurations': self.controller.server.dailies[game].public()['configs']} if code in ('no_config', 'config_gone') else {})}}
 
     @staticmethod
     def _told(game):

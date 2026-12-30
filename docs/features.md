@@ -19,7 +19,7 @@
 | [每日简报](manual/sense/daily-brief.md) | 每天写一份日报，每周写一份周报，告诉你做了什么、下一步可以做什么 | 模型账号；打开屏幕感知后多出电脑和应用使用时长 | 关 |
 | [派发任务与定时任务](manual/tasks/dispatch-tasks.md) | 整理文件、写报告这类花时间的事交给她在后台做，也可以定时做 | 先打开 AI 对话；模型账号；想让她读你的文件，要先把文件给她 | 关 |
 | [电脑操作](manual/tasks/computer-use.md) | 你在对话里开口后，她在应用窗口里替你点击和输入，你一动鼠标她就停。打开就算同意，不会每次再问 | 先打开 AI 对话或实时桌面协作；辅助功能和屏幕录制权限；用量较高 | 关 |
-| [游戏日常](manual/tasks/game-dailies.md) | 按「开始」或说一声，她用你自己装的工具做每日任务，告诉你进度和结果：《明日方舟：终末地》用 MaaEnd，《明日方舟》用 maa-cli。终末地的用户协议禁止这类工具，明日方舟的我们没有核对过，账号可能被永久封禁；还没有在真实游戏里验证过 | 先打开 AI 对话；自己装好并配好 MaaEnd 或 maa-cli | 关 |
+| [游戏日常](manual/tasks/game-dailies.md) | 按「开始」或说一声，她用你自己装的工具做每日任务，告诉你进度和结果，也能按你说的改做哪些、怎么做：《明日方舟：终末地》用 MaaEnd，《明日方舟》用 maa-cli。终末地的用户协议禁止这类工具，明日方舟的我们没有核对过，账号可能被永久封禁；明日方舟还没有在真实游戏里验证过 | 先打开 AI 对话；自己装好并配好 MaaEnd 或 maa-cli | 关 |
 | [智能体会话](manual/sense/coding-sessions.md) | 你在终端里用 Claude Code 或 Codex 时，出错了、在等你，她会告诉你；Claude Code 的请求可以在桌面上批准 | 电脑上在用 Claude Code 或 Codex；不花模型的钱 | 关 |
 | [外部智能体接入](manual/tasks/external-agents.md) | 让你电脑上的其他智能体找她说话、请她提醒你，也能查到她的记忆和你用过的应用 | 先打开 AI 对话；模型账号 | 关 |
 | [动作生成](manual/character/motion-generation.md) | 写一句话，为她生成新动作 | 安装动作组件；Mac 要 Apple 芯片，Windows 要 NVIDIA 显卡 | 关 |

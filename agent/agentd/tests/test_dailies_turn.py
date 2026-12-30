@@ -76,6 +76,28 @@ class DailiesTurnTests(integration.IntegrationFixture):
         [refused] = self.asks(('start', 'endfield'))
         self.assertEqual(refused['error']['configurations'], ['周本', '月卡'])
 
+    def test_she_reads_the_tasks_and_changes_one_and_hears_what_does_not_go(self):
+        results = []
+
+        def script(session, prompt, options):
+            for args in ({'game': 'arknights'}, {'game': 'arknights', 'task': 'Fight', 'options': [{'option': 'stage', 'values': ['CE-6']}]},
+                         {'game': 'arknights', 'on': False}, {'game': 'arknights', 'task': 'Gacha', 'on': True}, {}):
+                results.append((yield from session.use(options, 'game_dailies_setup', args)))
+            yield from chat(session, prompt, options)
+        self.script = script
+        self.line('刷理智改成 CE-6')
+        listed, changed, *refused = results
+        self.assertEqual([task['task'] for task in listed['tasks']], ['StartUp', 'Recruit', 'Infrast', 'Mall', 'Fight', 'Award'])
+        self.assertEqual(changed['changed'][0]['now'], ['CE-6'])
+        self.assertEqual(self.server.dailies['arknights'].public()['stage'], 'CE-6')
+        self.assertEqual([r['error']['code'] for r in refused], ['no_task', 'no_task', 'no_folder'])
+        self.assertEqual(len(refused[1]['error']['tasks']), 6)
+
+    def test_a_chat_starts_without_them_and_loads_them_when_the_talk_turns_to_dailies(self):
+        self.line('今天天气不错')
+        later = {d['name']: d.get('deferred') for d in self.definitions[-1]}
+        self.assertEqual((later['game_dailies'], later['game_dailies_setup']), (True, True))
+
     def test_her_own_lines_do_not_start_it(self):
         results = []
 
@@ -89,7 +111,7 @@ class DailiesTurnTests(integration.IntegrationFixture):
     def test_switched_off_there_is_no_tool_and_no_page(self):
         with patch.dict(plugins.resolved, game_dailies=False):
             self.line('帮我清日常')
-            self.assertNotIn('game_dailies', {d['name'] for d in self.definitions[-1]})
+            self.assertFalse({'game_dailies', 'game_dailies_setup'} & {d['name'] for d in self.definitions[-1]})
             self.assertEqual(self.request('GET', '/dailies'), (409, {'error': 'plugin_off', 'plugin': 'game_dailies'}))
 
     def test_a_run_is_on_the_status_column_until_it_ends(self):

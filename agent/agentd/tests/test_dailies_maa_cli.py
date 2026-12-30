@@ -98,6 +98,19 @@ class MaaCliTests(unittest.TestCase):
         self.go()
         self.assertEqual(self.end(), ("succeeded", "明日方舟的「标准日常」跑完了，4 项都做成了"))
 
+    def test_the_standard_list_is_changed_and_a_list_of_the_user_s_own_only_read(self):
+        self.assertEqual([task["on"] for task in self.game.setup()["tasks"]], [True] * 6)
+        told = self.game.change("Fight", on=False, options=[{"option": "stage", "values": ["CE-6"]}])["changed"]
+        self.assertEqual([(row["before"], row["now"]) for row in told], [(True, False), ([""], ["CE-6"])])
+        self.game.change("Mall", on=False)
+        self.game.change("Fight", on=True)
+        self.assertEqual((self.game.public()["tasks"], self.game.setup("Fight")["options"][0]["values"]), (["Recruit", "Infrast", "Fight", "Award"], ["CE-6"]))
+        self.assertEqual(self.refused(lambda: self.game.change("StartUp", on=False)), "always_on")
+        self.own_list("我的日常", ("Fight", "打一关"), ("Award", None))
+        self.game.choose(config="我的日常")
+        self.assertEqual([task["name"] for task in self.game.setup()["tasks"]], ["打一关", "领取奖励"])
+        self.assertEqual(self.refused(lambda: self.game.change("Fight", on=False)), "own_list")
+
     def test_nothing_else_it_prints_is_kept_logged_or_shown(self):
         with self.assertNoLogs():
             self.fake(ends={"1": "Error"})

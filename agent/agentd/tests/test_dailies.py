@@ -31,7 +31,7 @@ def free_ports():
             continue
 
 
-class DailiesTests(unittest.TestCase):
+class MaaEndFixture(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -111,6 +111,8 @@ class DailiesTests(unittest.TestCase):
             act()
         return str(caught.exception)
 
+
+class DailiesTests(MaaEndFixture):
     def test_a_run_shows_each_task_and_ends_with_what_its_history_says(self):
         self.history("a1", "failed")
         self.begin()

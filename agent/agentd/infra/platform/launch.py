@@ -94,6 +94,14 @@ def program_in(folder, name):
     return program if inner.is_file() else None
 
 
+def mxu_home(program):
+    """Where MXU looks for interface.json, which its task files are named from."""
+    if sys.platform == "win32":
+        return program.parent
+    inner = program / "Contents/MacOS"
+    return inner if (inner / "interface.json").is_file() else program.parent
+
+
 def open_program(program, arguments):
     """As if the user had opened it: it outlives agentd, and on macOS the system asks for its permissions in its own name."""
     if sys.platform == "win32":

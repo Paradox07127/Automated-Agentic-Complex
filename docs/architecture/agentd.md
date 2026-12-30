@@ -409,9 +409,12 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 主动问候走所选内核，开放知识读取；礼物轮另外可以请求朝向和读回执，没有文件、桌面、记忆或后台工作权限。临时对话不开放写文件和桌面动作，不写长期历史。
 - 以后的事是一张表（`agentd.sqlite` 的 `timed`，`personal/timed.py`）：每一项到时提醒用户（`does` 为 `tell`）或由她去做（`work`，要「派发任务与定时任务」开着），时间是一个时刻、一个钟点加星期几，或一件事（会话结束、审批等了几分钟）。角色用 `timed` 一个工具新建、列出、修改、推迟、完成、暂停、继续、立即运行和删除，马上生效，不出卡；删除时返回原来的内容，可以再建。`daemon/timed_work.py` 每秒看一次有没有到时的：提醒晚于 10 分钟算错过，她做的事晚于 6 小时或功能关着时这次不做，原因记在 `last_error`；开始做和改表在同一次提交里，不会做两遍。钟点跟着系统时区走。只在应用运行时生效。
 - `focus_start`、`focus_status`、`focus_stop` 按用户原话开始、查看、结束专注（「陪我专注 25 分钟」）：期间只放行紧急通知，结束时她建议休息并给出只含计数的小结。只在 `light_ai` 开着时提供，她自己开口的轮次不提供。
-- `game_dailies` 开始、查看、停下两个游戏的每日任务，只在同名插件开着时提供。`server.dailies` 按游戏各放一个 `play/dailies.py` 的 `Game`，各有自己的设置、运行和线程，互不等待；`/dailies` 读和改设置，`/dailies/run` 开始和停下。每个游戏在 `agentd.sqlite` 的设置里占一行 JSON：用户的选择、正在跟的那一次、上次的结果。进度只在内存里。插件关着时没有线程、进程，也没有请求。两个游戏都没有在真实游戏里验证过，测试用的是 `tests/fakes/` 里的 `fake_maaend.py` 和 `fake_maa_cli.py`。
+- `game_dailies` 开始、查看、停下两个游戏的每日任务，只在同名插件开着时提供。`server.dailies` 按游戏各放一个 `play/dailies.py` 的 `Game`，各有自己的设置、运行和线程，互不等待；`/dailies` 读和改设置，`/dailies/run` 开始和停下。每个游戏在 `agentd.sqlite` 的设置里占一行 JSON：用户的选择、正在跟的那一次、上次的结果。进度只在内存里。插件关着时没有线程、进程，也没有请求。终末地在 Windows 上对着真实游戏跑过，明日方舟还没有；测试用的是 `tests/fakes/` 里的 `fake_maaend.py` 和 `fake_maa_cli.py`。
   - 终末地（`play/maaend.py`）：用用户选的配置名打开 MaaEnd（`--autostart --instance <名字> --quit-after-run`），在它的本机端口（默认 12701，被占时往后最多 9 个）上按 `/api/interface` 认出它，每秒读一次 `/api/maa/state`。它不看进程号和退出码：Windows 上 MaaEnd 提权时会换一个进程，退出码总是 0。结果取自 MaaEnd 的历史文件里开始前没有的那一条，因为它跑完就退出，接口也随之消失；断开 30 秒又没有新的一条，就说不知道。停止只发给这一份配置，它确认后才算停下。只留下配置名、任务名和每项的结果，手机号和日志不读出。MaaEnd 是用户自己的窗口，agentd 退出后它继续跑；agentd 重启后只说「跟丢了」，不会重新开始。
   - 明日方舟（`play/maa_cli.py`）：`maa dir config`、`maa list`、`maa dir library` 问出配置文件夹、用户的清单和有没有 MaaCore。开始前把标准清单和连接配置写到状态目录的 `dailies/`，用 `maa run <清单> --batch --dry-run` 按顺序取每项的名字，它失败就不开始；再去掉 `--dry-run` 运行。MaaCore 对每一项都按顺序报 `<类型> Start` 和怎么结束，agentd 照顺序推进；结束时的 `Summary` 有就以它为准，被停或崩溃时没有。有以 `Failed to connect` 开头的一行，就是没连上游戏：agentd 马上结束它，因为 maa-cli 这时仍会开始第一项，然后崩溃（Windows）或一项一项失败好几分钟（macOS）。其他行可能有手机号和地址，不存、不记日志。停是结束整个进程组，进程没了才算停下；关掉插件、agentd 退出或崩溃时它也一起结束，下次启动时说明。
+- `game_dailies_setup` 看和改每日任务的内容。两个工具在平常对话里都是用到时才加载，插件关着时完全不提供。
+  - 终末地（`play/maaend_setup.py`）：任务、选项和可选值的名字与说明都现读 MaaEnd 自带的 `interface.json` 和它导入的文件，代码里一个都不写，所以 MaaEnd 更新后不用跟着改。只读和改用户选的那份配置；MaaEnd 开着时不改，因为它会用自己的内容盖掉。用户填写的内容（账号、好友名、路径）不读出，只有默认值是数字的那种才读和改。
+  - 明日方舟（`play/maa_cli.py`）：能改标准日常做哪些和关卡；用户自己写的清单只能看。
 
 ### 后台任务
 

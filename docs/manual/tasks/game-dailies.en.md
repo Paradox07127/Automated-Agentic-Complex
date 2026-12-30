@@ -108,6 +108,15 @@ Or just tell her:
 | “Do my Arknights dailies” | Starts the game you name, whichever one is picked. “Do both dailies” starts both |
 | “How far are the dailies?” | Tells you which tasks are done and which one is under way. With nothing running, how the last run ended |
 | “Stop the dailies” | Stops what is running. She says it has stopped only once that is certain |
+| “What is on in my dailies?” | Lists the tasks of this configuration and which are on |
+| “What does the base task do, and how is it set?” | Says what the task does, which options it has and what is chosen now |
+| “Turn off visiting friends”, “Do not collect the mail” | Makes the change and tells you what it was. It holds for every later run; ask again to change it back |
+
+About changing the setup:
+
+- For Endfield she changes the one configuration you picked in MaaEnd, and MaaEnd has to be closed first. She can change only tasks the configuration has; add others in MaaEnd.
+- What you typed in yourself, such as an account, a friend's name or a file path, she can neither see nor change. Fill it in in MaaEnd.
+- For Arknights she can change which tasks the standard dailies do and the stage. A list you wrote yourself she can only read.
 
 During a run, the status icon beside her shows the game and how many tasks are done. The icon hides while a fullscreen game is in front; ask her how far it is. At the end she says the result and shows a card: everything worked, or which tasks did not. Why a task did not work is in the log of the tool itself: the log of MaaEnd, or the folder that `maa dir log` shows.
 
@@ -139,4 +148,4 @@ It starts only when you press “Start” or ask. It cannot be scheduled.
 
 ## What she reads
 
-Only the names of configurations, lists and tasks in the two tools, and how each task ended. Configurations and logs can hold a phone number for switching accounts; she does not keep it, send it to the model or write it to a log. Task names and results go to the model you use, with your chat. The standard dailies and the connection address the app writes stay on this computer.
+The names of configurations, lists and tasks in the two tools, and how each task ended; when you ask about the setup or want it changed, also what the tasks do, which are on and their options. Configurations and logs can hold a phone number for switching accounts; it is not given to the model or written to a log. What she reads goes to the model you use, with your chat. While you do not talk about dailies, none of this enters the conversation. The standard dailies and the connection address the app writes stay on this computer.
