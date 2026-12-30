@@ -133,30 +133,31 @@ class MaaEnd(Game):
         return data / "config" / f"mxu-{NAME}.json"
 
     def _setup(self):
-        """(the Setup of the picked configuration, a call that saves it, MaaEnd's first port)"""
+        """(the Setup of the picked configuration, a call that saves it)"""
         row = self._row()
-        program, data, instances, base = self._saved(row)
+        program, data, instances, _ = self._saved(row)
         ident, file = self._pick(instances, row["config"])["id"], self._file(data)
         saved = json.loads(file.read_text(encoding="utf-8"))
         try:
             setup = Setup(mxu_home(program), LANGUAGES[self.language()], next(i for i in saved["instances"] if i["id"] == ident))
-        except (OSError, ValueError, KeyError) as error:  # of another version of MaaEnd
+        except (OSError, ValueError, KeyError, StopIteration) as error:  # of another version of MaaEnd
             raise ValueError("not_described") from error
-        return setup, lambda: atomic_write_json(file, saved, ensure_ascii=False, indent=2), base
+        return setup, lambda: atomic_write_json(file, saved, ensure_ascii=False, indent=2)
 
     def setup(self, task=None):
-        setup, _, _ = self._setup()
+        setup, _ = self._setup()
         return {"config": setup.instance["name"], **({"tasks": setup.listed()} if task is None else setup.described(task))}
 
     def change(self, task, on=None, options=()):
         with self._lock:
             if self.current() is not None:
                 raise ValueError("running")
-            setup, save, base = self._setup()
+            *_, base = self._saved(self._row())
             if base is None:
                 raise ValueError("web_off")
             if find(base) is not None:  # it would write its own over this
                 raise ValueError("already_open")
+            setup, save = self._setup()  # after the search, which takes seconds in which the user can change the file
             changed = setup.change(task, on, options)
             save()
         return {"config": setup.instance["name"], "changed": changed}

@@ -13,6 +13,7 @@ QUOTED = r'("(?:\\.|[^"\\])*")'
 COMMENT, COMMA = re.compile(QUOTED + r"|//[^\n]*|/\*.*?\*/", re.S), re.compile(QUOTED + r"|,(?=\s*[}\]])", re.S)
 TAG = re.compile(r"</?[a-z][^>]*>")
 NUMBER = re.compile(r"-?\d+(\.\d+)?")
+SHOWN = 100  # choices of one option the model is told
 SWITCH = {"on": ("Yes", "yes", "Y", "y"), "off": ("No", "no", "N", "n")}
 
 
@@ -134,8 +135,9 @@ class Setup:
         """Its value as the tool gives and takes it, or None for one that is the user's own to fill in."""
         value = self._value(key, task["optionValues"])
         if field is not None:
-            number = not field.get("password") and NUMBER.fullmatch(field.get("default") or "")
-            return [value["values"].get(field["name"], "")] if number else None
+            held = value["values"].get(field["name"], "")
+            number = not field.get("password") and NUMBER.fullmatch(field.get("default") or "") and NUMBER.fullmatch(held or "0")
+            return [held] if number else None
         return ["on" if value["value"] else "off"] if value["type"] == "switch" else list(self._chosen(key, task["optionValues"]))
 
     def _shown(self, key, field, under, task):
@@ -148,10 +150,17 @@ class Setup:
             return {**row, "filled_in_by_user": True}
         row["values"] = values
         if field is None and option.get("type") != "switch":
-            row["choices"] = [{"value": case["name"], **self._named(case, case["name"])} for case in option["cases"]]
+            row["choices"] = [{"value": case["name"], **self._named(case, case["name"])} for case in option["cases"][:SHOWN]]
+            if (more := len(option["cases"]) - SHOWN) > 0:
+                row["more_choices"] = more
             if option.get("type") == "checkbox":
-                row["any_number"] = True
+                row["at_least"], row["at_most"] = self._count(option)
         return row
+
+    @staticmethod
+    def _count(option):
+        """How many choices of a checkbox are made at once."""
+        return option.get("min_count") or 0, option.get("max_count") or len(option["cases"])
 
     def change(self, key, on=None, options=()):
         """[what it was and is now, for each thing changed]"""
@@ -178,16 +187,20 @@ class Setup:
 
     def _made(self, key, field, wanted, task):
         option, values = self.options[key], wanted["values"]
-        kind = option.get("type", "select")
+        kind, count = option.get("type", "select"), {}
         if field is not None:
             allowed, fits = field.get("verify"), len(values) == 1 and NUMBER.fullmatch(values[0]) \
                 and (not field.get("verify") or re.search(field["verify"], values[0]))
         else:
             allowed = ["on", "off"] if kind == "switch" else [case["name"] for case in option["cases"]]
-            least, most = (option.get("min_count") or 0, option.get("max_count") or len(allowed)) if kind == "checkbox" else (1, 1)
+            least, most = self._count(option) if kind == "checkbox" else (1, 1)
             fits = set(values) <= set(allowed) and least <= len(set(values)) == len(values) <= most
+            count = {"at_least": least, "at_most": most}
+            if len(allowed) > SHOWN:  # those the words of the user may mean
+                cases = [{"value": case["name"], "name": plain(self._words(case) or case["name"])} for case in option["cases"]]
+                allowed = [case for case in cases if any(part.casefold() in text.casefold() for part in values for text in case.values())][:SHOWN]
         if not fits:
-            raise Refused("bad_value", option=wanted["option"], allowed=allowed)
+            raise Refused("bad_value", option=wanted["option"], allowed=allowed, **count)
         if field is not None:
             value = self._value(key, task["optionValues"])
             return {**value, "values": {**value["values"], field["name"]: values[0]}}

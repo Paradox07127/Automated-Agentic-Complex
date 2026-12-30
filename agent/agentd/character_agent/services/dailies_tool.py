@@ -64,16 +64,17 @@ class DailiesTurn:
             {'action': {'type': 'string', 'enum': ['start', 'status', 'stop']}, 'game': GAME}, ('action',)), tool(
             'game_dailies_setup', 'What the daily tasks of the user\'s games (see game_dailies) consist of, and changing it: which tasks are on, what '
             'each does and how it is set. Without task: every task of the configuration that runs. With task alone: what it does, its options as they '
-            'are set, and what each takes. With on or options as well: changes them, for this run and all later ones, and answers with what each was and is now. '
+            'are set, and what each takes. With on or options as well: changes them, for all later runs, and answers with what each was and is now. '
             'Read a task before you change or explain it; do not go by memory, for the programs change often. Change only what the user asked to '
             'change, and ask when it is not clear which task or option they mean. Before you turn on something that uses up, sells, breaks down or '
             'throws away what they own, sanity potions included, ask once unless they named it. An option with filled_in_by_user holds something of '
-            'theirs you do not see. MaaEnd has to be closed for a change. Then tell what changed, by its name; '
+            'theirs you do not see. One with more_choices has others besides those shown: give the word the user used as the value, and the refusal lists those that match. '
+            'MaaEnd has to be closed for a change, and no run under way. Then tell what changed, by its name; '
             'with cannot_start, also what is still missing before it can run.',
             {'game': GAME, 'task': {'type': 'string', 'description': 'Its "task" in the list.'}, 'on': {'type': 'boolean'},
              'options': {'type': 'array', 'minItems': 1, 'description': 'In order: one that stands under another comes after it.', 'items': {
                  'type': 'object', 'properties': {'option': {'type': 'string'}, 'values': {'type': 'array', 'items': {'type': 'string'}, 'description':
-                     '"on" or "off", the value of one choice or, with any_number, of each, or one number.'}},
+                     '"on" or "off", the value of one choice or, with at_least and at_most, of each of that many, or one number.'}},
                  'required': ['option', 'values'], 'additionalProperties': False}}})]
 
     def call(self, name, args):

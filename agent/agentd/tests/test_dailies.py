@@ -309,6 +309,32 @@ class DailiesTests(MaaEndFixture):
         self.assertEqual((self.ended, self.calls()), ([], []))
         self.assertTrue(call(self.fake_port, "GET", "/api/heartbeat"))  # the user's own program goes on
 
+    def test_a_run_left_in_a_slow_answer_leaves_the_next_one_alone(self):
+        self.begin()
+        first, asked, answer, real = self.dailies.run, threading.Event(), threading.Event(), call
+
+        def slow(port, method, path, body=None):
+            if path == "/api/maa/state" and threading.current_thread() is watcher:
+                asked.set()
+                answer.wait(15)
+            return real(port, method, path, body)
+        watcher = self.dailies._thread
+        with patch.object(maaend, "call", slow), patch.object(watcher, "join", lambda _: None):
+            self.assertTrue(asked.wait(15))
+            self.dailies.switch(False)
+            next_one = threading.Thread()
+            self.dailies.run, self.dailies._thread = object(), next_one
+            answer.set()
+            watcher.__class__.join(watcher, 15)
+        self.assertIs(self.dailies._thread, next_one)
+        self.dailies.run = self.dailies._thread = None
+        self.assertEqual((self.ended, first.state, self.dailies._row()["last"]["state"]), ([], "running", "lost"))
+
+    def test_a_program_that_runs_is_followed_though_the_settings_cannot_be_written(self):
+        with patch.object(self.dailies, "choose", side_effect=OSError("disk full")), self.assertRaises(OSError):
+            self.dailies.start()
+        self.assertIsNotNone(self.dailies.current())
+
     def test_a_run_agentd_was_restarted_in_is_told_as_lost_and_not_begun_again(self):
         self.begin()
         self.dailies.close()

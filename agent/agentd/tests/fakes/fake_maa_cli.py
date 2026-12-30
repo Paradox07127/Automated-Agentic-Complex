@@ -4,7 +4,7 @@
 `fake.json` in that folder sets a run up: core (false: no MaaCore), connects (false: it finds no game and crashes, as on Windows; "waits": it goes on without one for minutes, as on macOS), ends (how
 each task ends, Completed without it), hold (the task it stays in until the file `go` is there), crash (the task it is gone in
 without a word), quiet (the task whose end only the summary tells), stop (what a stop does: "ignore", or "silent" for one that leaves no time for the summary), refuses (the
-list cannot be read). calls.jsonl gets the arguments of each call.
+list cannot be read), cut (how many tasks its last summary has). calls.jsonl gets the arguments of each call.
 """
 import json
 import os
@@ -50,10 +50,10 @@ if "-p" in args:
     found(args[args.index("-p") + 1])
 
 
-def summary():
+def summary(most=None):
     if tasks:
         print("Summary")
-    for name, kind, began, end in tasks:
+    for name, kind, began, end in tasks[:most]:
         times = {"Unstarted": "", "Unfinished": f" {began} -"}.get(end, f" {began} - 12:03:10 (1h 3m 9s)")
         print(f"{'-' * 40}\n[{name}]{times} {end}")
         if kind == "Fight" and began:
@@ -91,6 +91,6 @@ for at, task in enumerate(tasks):
     task[3] = setup.get("ends", {}).get(str(at), "Completed")
     if setup.get("quiet") != at:
         print(f"{task[1]} {task[3]}", file=sys.stderr, flush=True)
-summary()
+summary(setup.get("cut"))
 if any(task[3] == "Error" for task in tasks):
     fail("Some error occurred during running task!")

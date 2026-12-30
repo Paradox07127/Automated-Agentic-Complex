@@ -138,6 +138,8 @@ class MaaCli(Game):
 
     def change(self, task, on=None, options=()):
         with self._lock:
+            if self.current() is not None:  # maa-cli has read its list already
+                raise ValueError("running")
             row, was, changed, changes = self._row(), self.setup(task), [], {}
             if on is not None:
                 if task == "StartUp":
@@ -238,7 +240,9 @@ class MaaCli(Game):
         release_group(proc)
         if run.left.is_set():
             return None
-        run.items = summed(summary or (), words) or run.items
+        told = summed(summary or (), words)
+        if len(told) >= len(run.items):  # else a part of it is missing
+            run.items = told
         for item in run.items:
             if item["state"] == "running":
                 item["state"] = "cancelled"
@@ -254,6 +258,7 @@ class MaaCli(Game):
     def _step(self, run, act):
         """MaaCore tells of every task, in the order of the list, one after another."""
         was, state = ("pending", "running") if act == "Start" else ("running", ENDS[act])
-        at = next((at for at, item in enumerate(run.items) if item["state"] == was), None)
-        if at is not None:
+        found = [at for at, item in enumerate(run.items) if item["state"] == was]
+        if found:
+            at = found[0 if act == "Start" else -1]  # the end of a task can be left out: one that ends is the last that began
             self._move(run, [{**item, "state": state} if at == i else item for i, item in enumerate(run.items)])

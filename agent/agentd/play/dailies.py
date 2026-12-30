@@ -152,8 +152,10 @@ class Game:
 
     def public(self):
         """What the settings page shows. problem: why it cannot start."""
-        run, row = self.current(), self._row()
-        return {**self._shown(row), "run": run and run.public(), "last": row["last"]}
+        shown = self._shown(self._row())
+        with self._lock:  # a run that ends is told as the last one at once
+            run = self.current()
+            return {**shown, "run": run and run.public(), "last": self._row()["last"]}
 
     def newest(self):
         """The run under way, else the last one, or None."""
@@ -175,15 +177,17 @@ class Game:
             if self.current() is not None:
                 raise ValueError("running")
             run, watch = self._begin(self._row())
-            self.choose(running=run.config)
             self.run = run
             self._thread = threading.Thread(target=self._follow, args=(run, watch), name="dailies", daemon=True)
-            self._thread.start()
+            self._thread.start()  # first: the program runs already, whether the row can be written or not
+            self.choose(running=run.config)
         self.changed()
         return run
 
     def _move(self, run, items):
         """items: how the tasks of the run stand now."""
+        if run.left.is_set():
+            return
         before, run.state, run.items = run.ended(), "running", items
         self.changed()
         if run.ended() - before and len(run.ended()) < len(items) and not run.stop:
@@ -196,10 +200,13 @@ class Game:
             LOG.exception("dailies: the run is no longer followed")
             state = "unknown"
         with self._lock:
+            if run.left.is_set():
+                state = None
             if state is not None:
                 run.state = state
                 self._keep(run)
-            self._thread = None
+            if self._thread is threading.current_thread():  # else it was left, and another may be followed by now
+                self._thread = None
         self.changed()
         if state is not None:
             self.ended(run)
@@ -221,7 +228,7 @@ class Game:
     def switch(self, on):
         if not on:
             self.close()
-            self.run = None
+            self.run = self._thread = None
             self.resume(False)
             self.changed()
 

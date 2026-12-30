@@ -111,6 +111,19 @@ class MaaCliTests(unittest.TestCase):
         self.assertEqual([task["name"] for task in self.game.setup()["tasks"]], ["打一关", "领取奖励"])
         self.assertEqual(self.refused(lambda: self.game.change("Fight", on=False)), "own_list")
 
+    def test_a_run_under_way_keeps_its_list(self):
+        self.fake(hold=1)
+        self.game.start()
+        self.at(1)
+        self.assertEqual(self.refused(lambda: self.game.change("Fight", on=False)), "running")
+
+    def test_an_end_is_that_of_the_last_task_begun_and_a_cut_summary_is_no_success(self):
+        self.fake(quiet=0, ends={"1": "Error"}, hold=2, cut=1)
+        self.game.start()
+        self.assertEqual([t["state"] for t in self.at(1)["tasks"]][:3], ["running", "failed", "running"])
+        self.go()
+        self.assertEqual((self.end()[0], len(self.game.run.items)), ("failed", 6))
+
     def test_nothing_else_it_prints_is_kept_logged_or_shown(self):
         with self.assertNoLogs():
             self.fake(ends={"1": "Error"})

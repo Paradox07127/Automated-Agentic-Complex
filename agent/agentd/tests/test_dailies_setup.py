@@ -101,6 +101,35 @@ class SetupTests(test_dailies.MaaEndFixture):
         self.assertEqual(str(self.refuses("Fight", options=[{"option": "Potion", "values": ["on"]}, {"option": "Limits/Most", "values": ["12"]}])), "bad_value")
         self.assertEqual(str(self.refuses("Fight", options=[{"option": "Email", "values": ["1"]}])), "own_value")
 
+    def test_what_the_user_wrote_where_a_number_belongs_is_not_read_out(self):
+        saved = self.saved()
+        saved["instances"][0]["tasks"][1]["optionValues"].update(
+            Potion={"type": "switch", "value": True}, Limits={"type": "input", "values": {"Most": SECRET + " mine", "Keep": "7"}})
+        self.file.write_text(json.dumps(saved), encoding="utf-8")
+        shown = self.options()
+        self.assertEqual((shown["Limits/Most"].get("filled_in_by_user"), shown["Limits/Keep"]["values"]), (True, ["7"]))
+        self.assertNotIn(SECRET, json.dumps(self.dailies.setup("Fight")))
+
+    def test_a_choice_of_several_tells_how_many_and_a_long_list_that_it_goes_on(self):
+        self.assertEqual([self.options()["Days"][key] for key in ("at_least", "at_most")], [1, 3])
+        self.assertEqual(self.refuses("Fight", options=[{"option": "Days", "values": []}]).detail["at_least"], 1)
+        tasks = json.loads(json.dumps(TASKS))
+        tasks["option"]["Days"] = {"cases": [{"name": f"item{n}", "label": "$small" if n == 150 else ""} for n in range(200)]}
+        (self.folder / "tasks/a.json").write_text(json.dumps(tasks), encoding="utf-8")
+        days = self.options()["Days"]
+        self.assertEqual((len(days["choices"]), days["more_choices"]), (100, 100))
+        wrong = self.refuses("Fight", options=[{"option": "Days", "values": ["小瓶"]}])
+        self.assertEqual(wrong.detail["allowed"], [{"value": "item150", "name": "小瓶"}])
+
+    def test_what_maaend_saved_while_it_was_looked_for_is_kept(self):
+        def closing(base):
+            saved = self.saved()
+            saved["instances"][1]["name"] = "改了名"
+            self.file.write_text(json.dumps(saved), encoding="utf-8")
+        with patch.object(maaend, "find", closing):
+            self.dailies.change("Mail", on=False)
+        self.assertEqual(self.saved()["instances"][1]["name"], "改了名")
+
     def test_an_open_maaend_is_not_written_under(self):
         self.begin()
         self.assertEqual(str(self.refuses("Mail", on=False)), "running")
