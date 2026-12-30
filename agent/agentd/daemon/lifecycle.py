@@ -90,6 +90,12 @@ def _reset(state_dir):
     forget_workspace(state_dir)
     deleted = lifecycle.counts()
     lifecycle.clear()
+    if user_store.is_file():
+        with closing(sqlite3.connect(user_store)) as db, db:
+            # The turns are counted from 1 again. A game's row keeps what the user picked, not how its runs went.
+            db.execute("DELETE FROM memory_settings WHERE key = 'agent_memory_history_cursor'")
+            db.execute("UPDATE memory_settings SET value = json_remove(value, '$.last', '$.running')"
+                       " WHERE key LIKE 'dailies!_%' ESCAPE '!' AND json_valid(value) AND json_type(value) = 'object'")
     kept = copies_left + [path for path in lifecycle.paths if not compact(path)]
     for name in ("inbox.json", *paths.OLD_LOGS):
         (state_dir / name).unlink(missing_ok=True)
