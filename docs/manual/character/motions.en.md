@@ -55,9 +55,9 @@ This is only a preview. It doesn't change her usual expressions, and there are n
 
 You can import BVH, glTF, GLB, VRMA and FBX. MMD's VMD files are dances; import them in [Dance](mmd.en.md). When a file holds several motions, the window lists each with its name and length, all ticked; untick the ones you don't want.
 
-1. In "Library", click "Import…".
+1. In "Library", click "Import".
 2. Choose a motion file. The window shows who it is imported for.
-3. For background music, click "Choose Music…" in the window; skip this if you want none.
+3. For background music, click "Choose Music" in the window; skip this if you want none.
 4. Click "Import" and wait for the progress to finish. She reloads once.
 
 When it says "Imported", you're done. Back in "Library", the new motion has the "Imported" mark.

@@ -56,7 +56,7 @@ it('works without a character: one import key, and the roster read again after a
   await mount();
   const region = await screen.findByRole('region', { name: '当前无可用角色' });
   const reads = list.mock.calls.length;
-  await click(within(region).getByRole('button', { name: '导入…' }));
+  await click(within(region).getByRole('button', { name: '导入' }));
   const dialog = await screen.findByRole('dialog', { name: '导入「甲」' });
   expect(run).toHaveBeenCalledTimes(1);
   await click(within(dialog).getByRole('button', { name: '导入' }));
@@ -98,7 +98,7 @@ it('keeps a damaged package manageable without letting the user activate it', as
   expect(isDisabled(await within(screen.getByRole('dialog', { name: '全部角色' })).findByRole('button', { name: '未命名角色包' }))).toBe(true);
 });
 
-it('asks before 卸载… and stops reading the removed operator’s profile', async () => {
+it('asks before 卸载 and stops reading the removed operator’s profile', async () => {
   // Removing the last operator has no switch to another one before the roster is read.
   const last = (await bridge.character.list()).filter((c) => c.id === 'si');
   const removed = vi.spyOn(bridge.character, 'removePackage').mockResolvedValue({ ok: true });
@@ -108,7 +108,7 @@ it('asks before 卸载… and stops reading the removed operator’s profile', a
   await mount();
   const answer = async (name: string) => {
     await click(await screen.findByRole('button', { name: '角色包操作' }));
-    await click(screen.getByRole('menuitem', { name: '卸载…' }));
+    await click(screen.getByRole('menuitem', { name: '卸载' }));
     await click(within(await screen.findByRole('alertdialog', { name: '卸载 祀？' })).getByRole('button', { name }));
   };
   await answer('取消');

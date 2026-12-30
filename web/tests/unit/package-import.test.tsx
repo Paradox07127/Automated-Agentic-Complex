@@ -87,7 +87,7 @@ describe('the import confirm', () => {
     expect(on()).toBe('false');
     const folder = vi.spyOn(bridge.character, 'outfitFolder').mockResolvedValueOnce({ ok: false, reason: 'cancelled' })
       .mockResolvedValue({ ok: true, appearance: { id: 'mod_ink', name: '水墨' }, warnings: [] });
-    const key = () => within(dialog).queryByRole('button', { name: '选择文件夹…' });
+    const key = () => within(dialog).queryByRole('button', { name: '选择文件夹' });
     await click(key()!);
     expect([on(), key() !== null]).toEqual(['false', true]);
     await click(key()!);
@@ -192,7 +192,7 @@ describe('the character page', () => {
     const inspect = vi.spyOn(bridge.character, 'import');
     window.location.hash = '#/character?still=1';
     const pane = await openManage();
-    const folder = pane.getByRole('button', { name: '导入文件夹…' });
+    const folder = pane.getByRole('button', { name: '导入文件夹' });
     await click(folder);
     expect(inspect).toHaveBeenCalledWith({ step: 'inspect', folder: true }, undefined);
     const dialog = await screen.findByRole('dialog', { name: '导入 5 个文件' });

@@ -110,7 +110,7 @@ export function ExcludeList() {
         <Btn loading={adding} disabled={ro || !value.trim()} onClick={add}>
           {t('lists.add')}
         </Btn>
-        {!ro && <Btn variant="link" onClick={restore}>{t('exclude.restore')}</Btn>}
+        {!ro && <Btn onClick={restore}>{t('exclude.restore')}</Btn>}
       </div>
     </Slab>
   );

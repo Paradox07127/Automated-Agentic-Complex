@@ -93,7 +93,7 @@
     "manage": "Manage “{{title}}”"
   },
   "manage": {
-    "delete": "Delete…",
+    "delete": "Delete",
     "busyDelete": "The Operator is working; you can delete once it’s done",
     "restore": "Restore",
     "pin": "Pin",

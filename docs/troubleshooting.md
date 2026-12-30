@@ -85,7 +85,7 @@ python3 -I tools/dev/inspect_activity.py events "<后台服务状态目录>" --k
 ### 角色包与画面
 
 - 角色没出现、只显示文字：从源码构建时没有角色画面，这是正常的（见[参与贡献](../CONTRIBUTING.md)）。发行版里先看 `avatar.log` 的最后一行 `error: <码>: <详情>`，再看 `error.jsonl` 里的 `host_exit`。
-- `pack_*`、`invalid_*`、`missing_*` 等码说明角色包本身不完整或格式不对：到「角色」页用「导入角色…」重新导入这个包；仍失败时换一个完整的包。
+- `pack_*`、`invalid_*`、`missing_*` 等码说明角色包本身不完整或格式不对：到「角色」页用「导入角色」重新导入这个包；仍失败时换一个完整的包。
 - `gpu_unavailable`：更新显卡驱动；Windows 上角色画面需要装了 Vulkan 的驱动。
 - 实时预览（`preview_*`）失败时先点重试；`preview_adapter_mismatch` 在系统的图形设置里给 app 指定同一块显卡。
 - 角色切换失败（`switch_failed`）的 `message` 是 `<原角色> -> <新角色> <码>`，按其中的码查下表。

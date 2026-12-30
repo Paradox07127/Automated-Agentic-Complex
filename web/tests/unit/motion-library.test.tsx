@@ -67,7 +67,7 @@ describe('motion library', () => {
   const lib = (character: string, remove = vi.fn()) => ({ character, byId: { [ID]: BVH }, rename: () => {}, remove, busy: false, list: { status: 'success' as const, data: [] }, refresh: () => {} });
   const importBvh = async () => {
     await mount('&pane=motion');
-    await click(await screen.findByRole('button', { name: '导入…' }));
+    await click(await screen.findByRole('button', { name: '导入' }));
     expect(bridge.character.import).toHaveBeenLastCalledWith({ step: 'inspect', folder: false }, undefined);
     await click(within(await screen.findByRole('dialog', { name: '导入「walk.bvh」' })).getByRole('button', { name: '导入' }));
     await waitFor(() => expect(rowOf()).not.toBeNull());

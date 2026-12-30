@@ -13,7 +13,7 @@
     "broken": "「{{name}}」を読み込めません"
   },
   "form": {
-    "key": "プラグインを作る…",
+    "key": "プラグインを作る",
     "title": "プラグインを作る",
     "editTitle": "「{{name}}」を編集",
     "name": "名前",
@@ -25,8 +25,8 @@
     "saveWith": "保存して{{names}}をオン"
   },
   "import": {
-    "key": "プラグインを読み込む…",
-    "folder": "プラグインフォルダを読み込む…",
+    "key": "プラグインを読み込む",
+    "folder": "プラグインフォルダを読み込む",
     "failed": "読み込めませんでした：{{reason}}。プラグインファイルを確認して、もう一度読み込んでください",
     "refused": "読み込めませんでした：{{reason}}"
   },
@@ -60,7 +60,7 @@
     "from": "提供元",
     "made": "自分で作成",
     "computed": "使う入力から算出",
-    "remove": "プラグインを削除…",
+    "remove": "プラグインを削除",
     "removeTitle": "「{{name}}」を削除しますか？",
     "removeBody": "これとその設定を削除します。元に戻せません。",
     "removeConfirm": "削除",
@@ -76,7 +76,7 @@
     "palette": "検索",
     "paletteValue": "「{{names}}」",
     "namesSep": "」「",
-    "edit": "編集…"
+    "edit": "編集"
   },
   "quick": {
     "needTyped": "「{{name}}」は後ろに一文入力してから送ってください",

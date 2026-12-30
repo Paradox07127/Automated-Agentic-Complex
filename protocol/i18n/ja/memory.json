@@ -7,7 +7,7 @@
     "exportAll": "すべての記憶をエクスポート",
     "exportNone": "エクスポートできる記憶はまだありません",
     "exportFile": "記憶.json",
-    "clearMenu": "記憶を消去…",
+    "clearMenu": "記憶を消去",
     "viewTabs": "記憶ビュー",
     "record": "自動記録",
     "resume": "記録を再開",

@@ -5,7 +5,7 @@ import { MAX_MESSAGE } from '../../../../../protocol/ui-bridge/desktop.mts';
 
 /** Several files, one or more folders, one link, one piece of text. */
 export type DropKind = 'files' | 'folder' | 'link' | 'text';
-/** The choices besides 问角色…, which every card has. */
+/** The choices besides 问角色, which every card has. */
 export type DropAct = 'read' | 'analyze' | 'readPage' | 'explain' | 'translate';
 
 /** agentd's `POST /agent/scopes` answer (workspace.py create_scope): the readable files, the folders, the rest. */
@@ -17,7 +17,7 @@ export interface DropScope {
 }
 
 /**
- * The card a drop gets, its choices in the row's order after 问角色… (the primary last); null for a drop with no card (several
+ * The card a drop gets, its choices in the row's order after 问角色 (the primary last); null for a drop with no card (several
  * kinds, files with folders, more than one link or text, a file she cannot read), which opens 快速输入 as before.
  * `scope` is agentd's over the dropped files, null without one; `agent`: her engine opens files and pages, which the file, folder and
  * page choices need; `web`: web access is not off, which 读网页 needs.

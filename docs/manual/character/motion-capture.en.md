@@ -76,7 +76,7 @@ The images are used only to read the motion, and aren't saved. The app's own win
 
 ## Extract from a video
 
-1. Choose "Local Video" as the "Source", and click "Choose Video…".
+1. Choose "Local Video" as the "Source", and click "Choose Video".
 2. Click "Start Extraction".
 3. When it's done, click "Play", and she does it once in the preview on the left. If you like it, click "Favorite", then "Go to Generate" to find it; if not, click "Extract Again".
 

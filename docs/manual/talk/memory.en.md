@@ -67,7 +67,7 @@ For how to view them, how long they are kept and how to delete them, see [Recap 
 Click “Manage” at the right of the bottom bar in “Profile”:
 
 - **Export All Memories**: saves them as a JSON file. There is no matching import. It cannot be clicked when nothing is remembered.
-- **Clear Memories…**: type the word shown in the dialog (“DELETE” in English) to confirm. This cannot be undone. Your name and birthday are kept. When there are no memories besides your name and birthday, this item is not in the menu.
+- **Clear Memories**: type the word shown in the dialog (“DELETE” in English) to confirm. This cannot be undone. Your name and birthday are kept. When there are no memories besides your name and birthday, this item is not in the menu.
 
 ## Make her stop remembering
 

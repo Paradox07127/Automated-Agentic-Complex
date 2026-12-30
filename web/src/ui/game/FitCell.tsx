@@ -5,7 +5,6 @@ import { CharacterArt } from '../CharacterArt';
 import { delayClip, useGameClip } from '../fx/useGameClip';
 import { Pill } from '../Pill';
 import styles from './FitCell.module.css';
-import { Icon } from '../Icon';
 
 /** 衣柜格（游戏道具格 .cr-fit） */
 export interface FitCellProps {
@@ -44,39 +43,24 @@ export function FitCell({ label, thumb, source, mark, pressed = false, pending, 
   );
 }
 
-/** 衣柜最后一格（.cr-fit.add） */
-export interface FitAddProps {
+/** 衣柜最后一格（.cr-fit.add）：正在导入的外观 */
+export interface FitImportProps {
   /** Breaks only at a space or U+200B (word-break: keep-all). */
   label: string;
-  /** 0–1：正在导入的进度；不给是空闲 */
-  progress?: number | undefined;
-  disabledReason?: string | undefined;
-  onClick: () => void;
+  /** 0–1 */
+  progress: number;
   children?: ReactNode;
 }
 
-export function FitAdd({ label, progress, disabledReason, onClick, children }: FitAddProps) {
-  const off = disabledReason != null || progress != null;
+export function FitImport({ label, progress, children }: FitImportProps) {
   return (
-    <button
-      type="button"
-      className={styles.add}
-      data-stub="FitAdd"
-      aria-disabled={off || undefined}
-      aria-busy={progress != null || undefined}
-      title={disabledReason}
-      onClick={() => !off && onClick()}
-    >
-      {progress == null ? (
-        <Icon name="plus" size={26} />
-      ) : (
-        <span className={`${styles.pct} num`}>
-          {Math.round(Math.min(1, Math.max(0, progress)) * 100)}
-          <small>%</small>
-        </span>
-      )}
+    <div className={styles.add} data-stub="FitImport">
+      <span className={`${styles.pct} num`}>
+        {Math.round(Math.min(1, Math.max(0, progress)) * 100)}
+        <small>%</small>
+      </span>
       <span className={styles.lb}>{label}</span>
       {children}
-    </button>
+    </div>
   );
 }

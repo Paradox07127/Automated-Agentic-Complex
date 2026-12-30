@@ -272,9 +272,9 @@ export function FeatureDetail({ id, graph, items, on, services, components, fram
       notice={notice.length > 0 && notice}
       links={
         <>
-          {showcase.tour && <button type="button" onClick={() => startTour(showcase.tour!)}>{t('features:help.teach')}</button>}
-          <button type="button" onClick={() => openHelp({ entryId: showcase.docId })}>{t('features:help.tabs.manual')}</button>
-          {guide && <button type="button" onClick={() => openHelp(guide)}>{t('featureBoard.guide')}</button>}
+          {showcase.tour && <Btn size="sm" onClick={() => startTour(showcase.tour!)}>{t('features:help.teach')}</Btn>}
+          <Btn size="sm" onClick={() => openHelp({ entryId: showcase.docId })}>{t('features:help.tabs.manual')}</Btn>
+          {guide && <Btn size="sm" onClick={() => openHelp(guide)}>{t('featureBoard.guide')}</Btn>}
         </>
       }
       first={isOn && (rows.length > 0 || id === 'external_access') ? 'set' : 'intro'}

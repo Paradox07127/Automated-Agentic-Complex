@@ -13,14 +13,14 @@ To have the Operator look at a file, a piece of text or a web page, drag it onto
 
 | What you drop | What you can choose |
 | --- | --- |
-| A file or folder | Ask the Operator…, Read File (Read Folder), Analyze File (Analyze Folder; writes a separate summary file) |
-| A link | Ask the Operator…, Read Page |
-| A piece of text | Ask the Operator…, Translate, Explain |
+| A file or folder | Ask the Operator, Read File (Read Folder), Analyze File (Analyze Folder; writes a separate summary file) |
+| A link | Ask the Operator, Read Page |
+| A piece of text | Ask the Operator, Translate, Explain |
 
 > [!WARNING]
-> Only **Ask the Operator…** opens the input box so you can write a line before sending. The others send as soon as you click them. If you do not want to send, click ✕ at the top right.
+> Only **Ask the Operator** opens the input box so you can write a line before sending. The others send as soon as you click them. If you do not want to send, click ✕ at the top right.
 
-**Read Page** needs [Allow the Operator Online](app:settings/kernel/webAccess). When the AI engine is Pi, reading, analyzing and **Read Page** also need [Tasks & Schedules](app:features/plugins.personal_agent), which is off by default. Without it, files and links have only **Ask the Operator…**; text still has **Translate** and **Explain**; a file dropped on the chat panel then gets a note there that files can’t be attached, while character, dance and motion files are still imported. When you drop several kinds of things together, the input box opens directly.
+**Read Page** needs [Allow the Operator Online](app:settings/kernel/webAccess). When the AI engine is Pi, reading, analyzing and **Read Page** also need [Tasks & Schedules](app:features/plugins.personal_agent), which is off by default. Without it, files and links have only **Ask the Operator**; text still has **Translate** and **Explain**; a file dropped on the chat panel then gets a note there that files can’t be attached, while character, dance and motion files are still imported. When you drop several kinds of things together, the input box opens directly.
 
 ## Which files she can read
 

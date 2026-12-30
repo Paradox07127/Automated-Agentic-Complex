@@ -12,8 +12,8 @@ The app comes without Operators and has no built-in download page. Your first Op
 
 ## Import
 
-1. Open [Operator › Manage Operators](app:character/manage) and click "Import…", or drag the files onto this page.
-2. Choose the files. You can choose several at once, or the folder they are in. On Windows, to choose a folder, click "Import Folder…".
+1. Open [Operator › Manage Operators](app:character/manage) and click "Import", or drag the files onto this page.
+2. Choose the files. You can choose several at once, or the folder they are in. On Windows, to choose a folder, click "Import Folder".
 3. Check what is listed, then click "Import".
 
 The app finds out by itself what each file is:
@@ -58,7 +58,7 @@ Before importing, the app shows the installed and incoming versions. It skips id
 | Is an older version, or the same version with different content | Don't replace. Turn it on yourself if you want to |
 | Is exactly the same | Skip |
 | Would replace a damaged pack | Don't replace. Imported appearances and motions might not carry over |
-| Can't take one of your appearance mods | Don't replace. Click "Choose Folder…" and pick the mod's original folder to move it too. If you turn replacing on without it, the appearance waits in her wardrobe |
+| Can't take one of your appearance mods | Don't replace. Click "Choose Folder" and pick the mod's original folder to move it too. If you turn replacing on without it, the appearance waits in her wardrobe |
 | Would replace an Operator you made from your own model | Don't replace. If you replace it, the original file kept for rebuilding is deleted too |
 
 Replacing doesn't touch her memories or your chats.

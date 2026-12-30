@@ -163,7 +163,7 @@
     "switching": "正在切换",
     "importing": "导入中",
     "switchTo": "切换到 {{name}}",
-    "add": "导入角色…"
+    "add": "导入角色"
   },
   "keys": {
     "hideUi": "隐藏界面",
@@ -347,8 +347,8 @@
     "leave": "取消选择",
     "pickFirst": "请先勾选要卸载的角色",
     "removePicked": "卸载所选",
-    "import": "导入…",
-    "importFolder": "导入文件夹…",
+    "import": "导入",
+    "importFolder": "导入文件夹",
     "tag": {
       "current": "当前",
       "desk": "在桌面",
@@ -361,7 +361,7 @@
     "exportOf": "导出 {{name}}",
     "export": "导出",
     "removeOf": "卸载 {{name}}",
-    "remove": "卸载…",
+    "remove": "卸载",
     "back": "返回总览",
     "outfits_other": "外观 {{count}} 套",
     "motions_other": "导入动作 {{count}} 个",
@@ -430,7 +430,7 @@
     "lasting": "持续",
     "len": "{{s}} s",
     "multi": "多选",
-    "import": "导入…",
+    "import": "导入",
     "picked_other": "已选<b>{{count}}</b>个",
     "pickAll": "全选",
     "pickNone": "取消选择",
@@ -459,9 +459,8 @@
     "unreadable": "模组开关读不出来：安装的文件无法读取；重新打开「外观」会再读一次，仍不行请重新导入",
     "modsFailed": "读取模组设置失败：{{error}}",
     "deleting": "删除中…",
-    "delete": "删除…",
+    "delete": "删除",
     "showWeapon": "显示武器",
-    "importMod": "导入\u200b外观",
     "removeTitle": "删除「{{name}}」",
     "removeNote": "将删除此外观及其模组设置，角色会重新加载；7 天内、下次改动前可以在角色包「···」里撤销",
     "removeModelNote": "将删除这个模型，角色会换回原来的样子；7 天内、下次改动前可以在角色包「···」里撤销",
@@ -470,11 +469,11 @@
     "switchCount_other": "{{count}} 个开关",
     "actions": "外观操作",
     "wardrobeCount_other": "{{count}} 套",
-    "importKey": "导入外观…",
+    "importKey": "导入外观",
     "importedOn": "{{date}} 导入",
     "needsFolder": "需要原来的模组文件夹",
     "notThisVersion": "当前版本用不了这套外观，换到能用的版本会自动恢复",
-    "chooseFolder": "选择文件夹…"
+    "chooseFolder": "选择文件夹"
   },
   "name": {
     "version": "版本",
@@ -610,7 +609,7 @@
       "music": "音乐"
     },
     "empty": "当前无可用角色",
-    "importOperator": "导入…",
+    "importOperator": "导入",
     "importFolder": "导入文件夹",
     "undone": "已撤销上次改动",
     "undoFailed": "撤销失败：{{reason}}"
@@ -849,7 +848,7 @@
     "languageShort": "不支持此语言"
   },
   "importer": {
-    "chooseMusic": "选择音乐…",
+    "chooseMusic": "选择音乐",
     "noTake": "请至少选择一段动作",
     "title": "导入「{{name}}」",
     "rebuildTitle": "重做「{{name}}」",
@@ -861,7 +860,7 @@
     "installing": "正在安装，不能取消",
     "rebuild": "重做",
     "back": "返回列表",
-    "other": "选别的文件…",
+    "other": "选别的文件",
     "done": "「{{name}}」已导入",
     "rebuilt": "「{{name}}」已重做",
     "switchTo": "换成{{ta}}",

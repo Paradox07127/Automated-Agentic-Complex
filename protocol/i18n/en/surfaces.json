@@ -39,7 +39,7 @@
     "stopIgnored": "Couldn't stop this reply: the background service didn't end it and is still writing it. Wait for it to finish, or open the topic on the Chat page and click Stop by the message box.",
     "drop": {
       "tag": "Dropped on the Operator",
-      "ask": "Ask the Operator…",
+      "ask": "Ask the Operator",
       "read": "Read File",
       "analyze": "Analyze File",
       "readFolder": "Read Folder",
@@ -177,7 +177,7 @@
     "unfavorite": "Remove from Favorites",
     "playNext": "Play Next",
     "addLast": "Add to End of Queue",
-    "addTo": "Add to List…",
+    "addTo": "Add to List",
     "noLists": "Create a list on the Dance page first",
     "remove": "Remove from “{{list}}”",
     "done": {

@@ -138,7 +138,7 @@ export function PluginDetail({ entry, graph, items, on, frame, onPick, onRemoved
           <div className={styles.warn}>
             <span>{lacks.length > 0 ? prerequisiteReason(lacks) : blocked}</span>
             {p.state === 'missing_account' && (
-              <Btn variant="link" size="sm" onClick={() => goRow('kcur')}>
+              <Btn size="sm" go onClick={() => goRow('kcur')}>
                 {t('settings:feature.action.account')}
               </Btn>
             )}
@@ -146,8 +146,8 @@ export function PluginDetail({ entry, graph, items, on, frame, onPick, onRemoved
         )}
         links={
           <>
-            {p.prompt != null && <button type="button" onClick={() => setEditing(true)}>{t('detail.edit')}</button>}
-            <button type="button" onClick={() => setAsking(true)}>{t('detail.remove')}</button>
+            {p.prompt != null && <Btn size="sm" onClick={() => setEditing(true)}>{t('detail.edit')}</Btn>}
+            <Btn size="sm" onClick={() => setAsking(true)}>{t('detail.remove')}</Btn>
           </>
         }
         first={!broken && p.settings.length > 0 ? 'set' : 'intro'}

@@ -35,7 +35,7 @@ describe('功能 canvas from GET /plugins', () => {
       const panel = await screen.findByRole('complementary');
       await waitFor(() => expect(panel.textContent).toContain('本地文件'));
       expect(panel.textContent).toContain('按它用到的输入算出');
-      await act(async () => void fireEvent.click(within(panel).getByRole('button', { name: '移除插件…' })));
+      await act(async () => void fireEvent.click(within(panel).getByRole('button', { name: '移除插件' })));
       const ask = await screen.findByRole('dialog', { name: /移除「截图翻译」/ });
       expect(ask.textContent).toContain('无法撤销');
       await act(async () => void fireEvent.click(within(ask).getByRole('button', { name: '移除' })));
@@ -74,7 +74,7 @@ describe('功能 canvas from GET /plugins', () => {
     it('makes a plug-in with the form, turns on what it reads with, and edits it with the same form', async () => {
       pluginsOn('light_ai');
       await mount();
-      await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '新建插件…' })));
+      await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '新建插件' })));
       let form = await screen.findByRole('dialog', { name: '新建插件' });
       fireEvent.change(within(form).getByRole('textbox', { name: '名字' }), { target: { value: '改得客气点' } });
       fireEvent.change(within(form).getByRole('textbox', { name: '问法' }), { target: { value: '改得客气一些' } });
@@ -83,7 +83,7 @@ describe('功能 canvas from GET /plugins', () => {
       await act(async () => void fireEvent.click(within(form).getByRole('button', { name: '保存并打开屏幕识读' })));
       const panel = await screen.findByRole('complementary', { name: '改得客气点' });
       expect((await window.agenticComplex!.settings.read()).saved['plugins.screen_reading']).toBe(true);
-      await act(async () => void fireEvent.click(within(panel).getByRole('button', { name: '编辑…' })));
+      await act(async () => void fireEvent.click(within(panel).getByRole('button', { name: '编辑' })));
       form = await screen.findByRole('dialog', { name: '编辑「改得客气点」' });
       expect((within(form).getByRole('textbox', { name: '问法' }) as HTMLTextAreaElement).value).toBe('改得客气一些');
       expect(within(form).getByRole('radio', { name: '选中的文字' }).getAttribute('aria-checked')).toBe('true');
@@ -97,7 +97,7 @@ describe('功能 canvas from GET /plugins', () => {
     it('names an AI engine that is off on the form too, and turns it on with the save', async () => {
       setPlugins({ 'plugins.light_ai': false });
       await mount();
-      await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '新建插件…' })));
+      await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '新建插件' })));
       const form = await screen.findByRole('dialog', { name: '新建插件' });
       fireEvent.change(within(form).getByRole('textbox', { name: '名字' }), { target: { value: '解释' } });
       fireEvent.change(within(form).getByRole('textbox', { name: '问法' }), { target: { value: '解释一下' } });
@@ -110,7 +110,7 @@ describe('功能 canvas from GET /plugins', () => {
       setPlugins({ 'plugins.light_ai': false });
       await window.agenticComplex!.settings.save({ shot: false });
       await mount();
-      await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '导入插件…' })));
+      await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '导入插件' })));
       const pop = await screen.findByRole('dialog', { name: '安装插件「礼貌改写」' });
       await act(async () => void fireEvent.click(within(pop).getByRole('button', { name: /一起安装并开启$/ })));
       const card = await screen.findByRole('dialog', { name: /^开启 .*屏幕识读$/ });
@@ -125,7 +125,7 @@ describe('功能 canvas from GET /plugins', () => {
       vi.spyOn(window.agenticComplex!.agentd, 'request').mockImplementation(((method: 'GET', path: string, body: unknown) =>
         path === '/plugins' && (method as string) === 'POST' ? Promise.resolve({ status: 500, body: null, error: { code: 'internal' } }) : real(method, path, body)) as typeof real);
       await mount();
-      await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '新建插件…' })));
+      await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '新建插件' })));
       const form = await screen.findByRole('dialog', { name: '新建插件' });
       fireEvent.change(within(form).getByRole('textbox', { name: '名字' }), { target: { value: '解释' } });
       fireEvent.change(within(form).getByRole('textbox', { name: '问法' }), { target: { value: '解释这一段' } });
@@ -137,7 +137,7 @@ describe('功能 canvas from GET /plugins', () => {
     it('imports a package: the confirm window lists what it needs, and 安装并开启 puts it on the canvas', async () => {
       await mount();
       await waitFor(() => expect(node(USER_PLUGIN.id)).not.toBeNull());
-      await act(async () => void fireEvent.click(screen.getByRole('button', { name: '导入插件…' })));
+      await act(async () => void fireEvent.click(screen.getByRole('button', { name: '导入插件' })));
       const pop = await screen.findByRole('dialog', { name: '安装插件「礼貌改写」' });
       expect(pop.textContent).toContain('本地文件 · bob · 0.2.0');
       expect(pop.textContent).toContain('屏幕识读 ✓');
@@ -148,7 +148,7 @@ describe('功能 canvas from GET /plugins', () => {
     it.each(['取消', 'Esc'])('%s in the confirm window installs nothing', async (how) => {
       const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
       await mount();
-      await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '导入插件…' })));
+      await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '导入插件' })));
       const pop = await screen.findByRole('dialog', { name: '安装插件「礼貌改写」' });
       await act(async () => void (how === 'Esc' ? fireEvent.keyDown(document.activeElement!, { key: 'Escape' }) : fireEvent.click(within(pop).getByRole('button', { name: '取消' }))));
       expect(screen.queryByRole('dialog')).toBeNull();
@@ -158,7 +158,7 @@ describe('功能 canvas from GET /plugins', () => {
     it('installing a plug-in turns on the features it needs', async () => {
       pluginsOn('light_ai');
       await mount();
-      await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '导入插件…' })));
+      await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '导入插件' })));
       const pop = await screen.findByRole('dialog', { name: '安装插件「礼貌改写」' });
       await act(async () => void fireEvent.click(within(pop).getByRole('button', { name: '连同屏幕识读一起安装并开启' })));
       await waitFor(async () => expect((await window.agenticComplex!.settings.read()).saved['plugins.screen_reading']).toBe(true));
@@ -170,7 +170,7 @@ describe('功能 canvas from GET /plugins', () => {
       const request = vi.spyOn(window.agenticComplex!.agentd, 'request').mockImplementation(((method: 'GET', path: string, body: unknown) =>
         (method as string) === 'DELETE' ? new Promise((r) => (answer = () => r({ status: 500, body: null, error: { code: 'internal' } }))) : real(method, path, body)) as typeof real);
       await mount(`&item=${encodeURIComponent(USER_PLUGIN.id)}`);
-      await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '移除插件…' })));
+      await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '移除插件' })));
       const key = within(await screen.findByRole('dialog', { name: /移除「截图翻译」/ })).getByRole('button', { name: '移除' });
       await act(async () => void fireEvent.click(key));
       await act(async () => void fireEvent.click(key));
@@ -188,7 +188,7 @@ describe('功能 canvas from GET /plugins', () => {
     window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes: [stage] });
     pluginsOn('light_ai', 'screen_reading');
     await mount();
-    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '导入插件…' })));
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '导入插件' })));
     const pop = await screen.findByRole('dialog', { name: '安装插件「礼貌改写」' });
     expect(pop.textContent).toContain('已装的 0.1.0，它的设置保留');
     expect(pop.textContent).toContain('这一版新增：屏幕录制、使用时最前面窗口的文字（读不到文字时用截图）');

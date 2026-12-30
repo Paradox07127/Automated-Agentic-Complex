@@ -25,8 +25,8 @@ afterEach(() => {
 /** The dance page with 导入 MMD's sheet open. */
 async function open() {
   mountPage(() => <MmdPage shell={SHELL} />, undefined, { toasts: true });
-  await waitFor(() => expect(screen.getByRole('button', { name: '导入 MMD…' }).getAttribute('aria-disabled')).toBeNull());
-  await click(screen.getByRole('button', { name: '导入 MMD…' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '导入 MMD' }).getAttribute('aria-disabled')).toBeNull());
+  await click(screen.getByRole('button', { name: '导入 MMD' }));
   return within(await screen.findByRole('dialog', { name: '导入 MMD' }));
 }
 
@@ -260,8 +260,8 @@ it('the dances of a folder go into a list of its name, the one there is when it 
     await click(from.getByRole('checkbox', { name: song }));
   };
   const again = async () => {
-    await waitFor(() => expect(screen.getByRole('button', { name: '导入 MMD…' }).getAttribute('aria-disabled')).toBeNull());
-    await click(screen.getByRole('button', { name: '导入 MMD…' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '导入 MMD' }).getAttribute('aria-disabled')).toBeNull());
+    await click(screen.getByRole('button', { name: '导入 MMD' }));
     return within(await screen.findByRole('dialog', { name: '导入 MMD' }));
   };
   await pick(sheet, 'サンプルソング 3');

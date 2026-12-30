@@ -121,7 +121,7 @@ test('a closed dialog gives the focus to what is left when its opener has gone',
 
 test('the import window keeps the focus from its list to a row and back', async ({ page }) => {
   await open(page, 'character?plugins=all');
-  await press(button(page, '导入角色…'));
+  await press(button(page, '导入角色'));
   const row = page.getByRole('dialog').getByRole('button', { name: '佩丽卡', exact: true });
   await press(row);
   await expect(page.getByRole('dialog').getByRole('switch')).toBeFocused();

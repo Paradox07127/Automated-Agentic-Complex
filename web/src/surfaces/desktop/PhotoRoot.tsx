@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import type { PhotoOverlayState } from '../../bridge/overlays';
 import { bridgeFailure } from '../../domain/errorText';
-import { Btn } from '../../ui';
+import { Btn, Icon } from '../../ui';
 import panel from './DeskPanel.module.css';
 import { useOverlay } from './hooks/useOverlay';
 import { reasonText } from './reason';
@@ -78,9 +78,7 @@ export function PhotoRoot() {
       <section ref={box} className={`${panel.panel} ${styles.bar}`} data-region aria-label={t('photo.title')} style={place}>
         <button type="button" className={panel.shut} aria-label={t('photo.title')} aria-disabled={off || undefined} aria-busy={busy || undefined}
           title={off ? t('shared.noCapture') : undefined} onClick={shoot}>
-          <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" focusable="false">
-            <path fill="currentColor" d="M8.5 3h7l1.8 3H22v15H2V6h4.7zM12 8.5a4.8 4.8 0 1 0 0 9.6 4.8 4.8 0 0 0 0-9.6zm0 2.3a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z" />
-          </svg>
+          <Icon name="camera" size={26} />
           <span className={panel.lbl} aria-hidden="true">
             {t('photo.title')}
           </span>

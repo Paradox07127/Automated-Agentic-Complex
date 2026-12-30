@@ -21,7 +21,7 @@ export function ApplyBar({ features = false, told = false }: { features?: boolea
           <StatusTag state="waiting" iconOnly />
           {switchingText(model)}
           {model.restartWaits.length > 0 && (
-            <Btn variant="link" size="sm" onClick={() => void getBridge().supervisor.restart('agentd').catch(() => model.notify({ message: t('common:status.backendDown'), severity: 'danger' }))}>
+            <Btn size="sm" onClick={() => void getBridge().supervisor.restart('agentd').catch(() => model.notify({ message: t('common:status.backendDown'), severity: 'danger' }))}>
               {t('applyBar.restartNow')}
             </Btn>
           )}

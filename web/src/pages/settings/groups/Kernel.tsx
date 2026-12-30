@@ -139,7 +139,7 @@ function EnginePick({ acp }: { acp: AcpState }) {
       right={
         <>
           <span {...(!firstAgent && agentRow)}>
-            <Btn variant="link" onClick={() => openHelp({ entryId: 'other-kernels' })}>
+            <Btn size="sm" onClick={() => openHelp({ entryId: 'other-kernels' })}>
               {t('kernelAcp.howTo')}
             </Btn>
           </span>

@@ -344,7 +344,14 @@ export function TasksPage() {
       {t('common:actions.goToSettings')}
     </Btn>
   );
-  const emptyText = tab === 'sessions' ? (readNote ?? t(params.sel ? 'coding.gone' : 'coding.empty')) : tab === 'sched' && !agentOn ? t('page.emptyReminders', { who }) : chatOff && tab !== 'done' ? t(`page.emptyChatOff.${tab}`, { who, name: t(`plugins:${chatPlugin}`) }) : t(`page.empty.${tab}`, { who });
+  const emptyOf = tab === 'sched' && !agentOn ? 'reminders' : tab;
+  const emptyTitle = emptyOf === 'sessions' ? (readNote ?? t(params.sel ? 'coding.gone' : 'coding.empty')) : t(`page.emptyTitle.${emptyOf}`);
+  const emptyHow =
+    emptyOf === 'sessions'
+      ? params.sel || readNote ? undefined : t('coding.emptyHow')
+      : emptyOf === 'run' && !agentOn ? t('page.empty.code')
+      : chatOff && (emptyOf === 'run' || emptyOf === 'sched') ? t(`page.emptyChatOff.${emptyOf}`, { who, name: t(`plugins:${chatPlugin}`) })
+      : t(`page.empty.${emptyOf}`, { who });
   // Coding sessions are one kind of row in 进行中 and 已完成; with 智能体会话 off that kind says 已关闭 over the list.
   const codeOff =
     plugins.personal_agent && !plugins.coding_sessions && tab !== 'sched' ? (
@@ -384,7 +391,7 @@ export function TasksPage() {
           }
         />
       )}
-      {empty && <Empty inline title={emptyText} />}
+      {empty && <Empty inline title={emptyTitle} />}
       {tab === 'done' && hits.length > limit && (
         <span className={styles.more}>
           <Btn size="sm" variant="text" onClick={() => setLimit(limit + PAGE)}>
@@ -456,8 +463,7 @@ export function TasksPage() {
       {empty && !draft ? (
         <PageEmpty
           mark={<TypeIcon kind={tab === 'sched' ? 'sched' : 'role'} />}
-          title={agentOn || tab !== 'run' ? emptyText : plugins.coding_sessions ? t('page.emptyCode') : undefined}
-          desc={tab === 'sessions' && !params.sel && !readNote ? t('coding.emptyHow') : undefined}
+          {...((agentOn || tab !== 'run' || plugins.coding_sessions) && { title: emptyTitle, desc: emptyHow })}
         >
           {tab === 'sessions' && allowKey}
           {!off && (tab === 'sched' || (agentOn && tab === 'run')) && (

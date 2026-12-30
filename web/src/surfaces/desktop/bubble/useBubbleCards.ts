@@ -37,7 +37,7 @@ const opens = async (tasks: boolean) => tasks || get<CharacterRuntimeResponse>('
 /** Whether her web access is on at all: 读网页 needs it. */
 const webOn = () => get<CharacterRuntimeResponse>('/character/runtime').then((r) => r.web.search_via !== null, () => false);
 
-/** Opens 快速输入 for a drop, with its read scope when agentd can read any of its files (问角色…, or a drop with no card). */
+/** Opens 快速输入 for a drop, with its read scope when agentd can read any of its files (问角色, or a drop with no card). */
 async function askAbout(card: DropCard, scope: DropScope | null) {
   const bridge = getBridge();
   const arg = scope ? { scopeId: scope.scope_id, files: scope.files.length + scope.roots.length } : undefined;
@@ -107,7 +107,7 @@ export function useBubbleCards(tasks: boolean) {
       })
       .catch((e: unknown) => {
         if (gone()) return;
-        // Unscoped, the card keeps 问角色… (the paths go with the message) and ✕.
+        // Unscoped, the card keeps 问角色 (the paths go with the message) and ✕.
         const kind = dropChoices(drop.items, null, false, false)?.kind ?? 'files';
         setOffer({ card: drop, scope: null, kind, acts: [], busy: null, note: i18next.t('surfaces:bubble.dropFailed', { reason: reasonOrOff(e) }) });
       });

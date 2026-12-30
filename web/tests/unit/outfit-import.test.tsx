@@ -52,8 +52,8 @@ const mount = async (toast: Toast = noop) => {
   return { client, become: (id: string) => ui.rerender(at(id)) };
 };
 
-/** 「导入外观…」 right of the wardrobe's title. */
-const key = () => screen.findByRole('button', { name: '导入外观…' });
+/** 「导入外观」 right of the wardrobe's title. */
+const key = () => screen.findByRole('button', { name: '导入外观' });
 /** An appearance cell of the wardrobe. */
 const look = async (name: string) => within((await screen.findByRole('button', { name: new RegExp(`^${name}`) })).closest('[data-look]') as HTMLElement);
 /** Puts `name` on from its cell and waits for its detail. */
@@ -61,10 +61,10 @@ const wearing = async (name: string) => {
   fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${name}`) }));
   return screen.findByRole('region', { name: `当前穿着：${name}` });
 };
-/** 删除… on the plate under the wardrobe, once `name` is worn. */
+/** 删除 on the plate under the wardrobe, once `name` is worn. */
 const delOf = async (name: string) => {
   await wearing(name);
-  return screen.getByRole('button', { name: '删除…' });
+  return screen.getByRole('button', { name: '删除' });
 };
 
 /** The character page; its import window opens on one mod folder and answers its start with `done`. */
@@ -130,9 +130,9 @@ describe('角色页 · 需要原来的模组文件夹', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^水墨外观/ }));
     const plate = within(screen.getByRole('region', { name: '水墨外观' }));
     expect(plate.getByText('需要原来的模组文件夹')).toBeTruthy();
-    expect(plate.getByRole('button', { name: '删除…' })).toBeTruthy();
+    expect(plate.getByRole('button', { name: '删除' })).toBeTruthy();
     expect(wear).not.toHaveBeenCalled();
-    fireEvent.click(plate.getByRole('button', { name: '选择文件夹…' }));
+    fireEvent.click(plate.getByRole('button', { name: '选择文件夹' }));
     await waitFor(() => expect(wear).toHaveBeenCalledWith('mod_ink'));
     expect(folder).toHaveBeenCalledWith('si', 'mod_ink');
   });
@@ -147,7 +147,7 @@ describe('角色页 · 删除导入的外观', () => {
     fireEvent.click(await delOf('示例外观'));
     fireEvent.click(await screen.findByRole('button', { name: '取消' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    fireEvent.click(screen.getByRole('button', { name: '删除…' }));
+    fireEvent.click(screen.getByRole('button', { name: '删除' }));
     const dialog = await screen.findByRole('dialog', { name: '删除「示例外观」' });
     expect(dialog.textContent).toContain('模组设置');
     expect(dialog.textContent).toContain('撤销');

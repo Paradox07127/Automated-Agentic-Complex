@@ -56,12 +56,12 @@ export function Why({ f, plugin }: { f: Feature; plugin: PluginId }) {
     <div className={band.why}>
       <span>{f.why}</span>
       {f.state === 'missing_account' && plugin !== 'screen_live' && (
-        <Btn variant="link" size="sm" onClick={() => goRow(service === 'screen_live' ? 'plugins.screen_live' : 'kcur')}>
+        <Btn size="sm" go onClick={() => goRow(service === 'screen_live' ? 'plugins.screen_live' : 'kcur')}>
           {service === 'screen_live' ? i18next.t('plugins:screen_live') : t('feature.action.account')}
         </Btn>
       )}
       {f.state === 'missing_service' && service && (
-        <Btn variant="link" size="sm" onClick={connect}>
+        <Btn size="sm" go onClick={connect}>
           {t('feature.action.service')}
         </Btn>
       )}

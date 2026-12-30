@@ -121,7 +121,7 @@ for (const lang of ['zh-Hans', 'en', 'ja'])
 
 test('the import window takes nine tenths of the window and shows its rows whole', async ({ page }) => {
   await open(page, 'character?pane=motion', 'zh-Hans');
-  await page.getByRole('button', { name: '导入角色…' }).first().click();
+  await page.getByRole('button', { name: '导入角色' }).first().click();
   const pop = page.getByRole('dialog').filter({ has: page.locator('[data-import]') });
   expect((await pop.boundingBox())!.width).toBeCloseTo(810, 0);
   await page.locator('[data-import] [data-package="0"] button').click();

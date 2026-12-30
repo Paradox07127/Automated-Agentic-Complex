@@ -118,7 +118,7 @@ describe('a clip kept on 动捕', () => {
       await act(async () => void fireEvent.click(el));
     };
     await click('radio', '本地视频');
-    await click('button', '选择视频…');
+    await click('button', '选择视频');
     await click('button', /开始提取/);
     await click('button', '收藏');
     await click('button', /前往生成/);

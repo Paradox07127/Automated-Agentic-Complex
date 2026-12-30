@@ -53,6 +53,6 @@ describe('the character page header', () => {
       expect(isDisabled(item(name))).toBe(true);
       expect(item(name).title).toBe('导入中');
     }
-    expect(isDisabled(screen.getByRole('button', { name: '导入角色…' }))).toBe(true);
+    expect(isDisabled(screen.getByRole('button', { name: '导入角色' }))).toBe(true);
   });
 });

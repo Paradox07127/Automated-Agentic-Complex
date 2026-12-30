@@ -329,7 +329,7 @@ it('a dance is queued, kept in a list and taken out of one from its menu, each w
   await more('丁', '加到队列末尾');
   await more('丁', '加到队列末尾');
   expect([note(), (await state()).queue]).toEqual(['「丁」已经在「播放队列」里', ['mmd_a', 'mmd_b', 'mmd_d']]);
-  await more('丁', '加入列表…');
+  await more('丁', '加入列表');
   await click('上班', 'menuitem');
   expect([note(), (await state()).lists[0]!.items]).toEqual(['「丁」已加入「上班」撤销', ['mmd_c', 'mmd_d']]);
   await click('上班 2', 'tab');

@@ -30,7 +30,7 @@ The app reads mods in the EFMI format: a folder with a `mod.ini` in it, or a ZIP
 
 1. First [switch](switch-character.en.md) to the Operator the mod is for. A mod works only on its own Operator.
 2. Leave a ZIP as it is. Unpack a RAR, a 7z or an archive with a password first.
-3. Under "Outfits", click "Import…" and choose the ZIP you downloaded, or the folder that has the `mod.ini` in it (on Windows, click "Import Folder…" beside it for a folder).
+3. Under "Outfits", click "Import" and choose the ZIP you downloaded, or the folder that has the `mod.ini` in it (on Windows, click "Import Folder" beside it for a folder).
 4. Wait for it to finish. She reloads once, and you can't switch Operators during this time.
 
 When it's done, she puts on the new look by herself, and "Outfits" has one more item. If the mod has switches, "Mod Switches" opens right away.
@@ -40,11 +40,11 @@ When it's done, she puts on the new look by herself, and "Outfits" has one more 
 
 Mods are kept on your computer, and the app keeps a copy of the mod's folder. When you install a new version of the Operator pack, the app moves them over; when you export the Operator pack, you choose whether to include them.
 
-If an appearance says "Needs the original mod folder", click "Choose Folder…" and pick its original folder to wear it again. The switches you set are still there.
+If an appearance says "Needs the original mod folder", click "Choose Folder" and pick its original folder to wear it again. The switches you set are still there.
 
 ## Wear your own model
 
-Under "Outfits", click "Import…" and choose a VRM, PMX, FBX or GLB model. Set "Import As" to "Appearance", then choose who wears it. For the choices and the models that work, see [Use your own model](import-pack.en.md).
+Under "Outfits", click "Import" and choose a VRM, PMX, FBX or GLB model. Set "Import As" to "Appearance", then choose who wears it. For the choices and the models that work, see [Use your own model](import-pack.en.md).
 
 She reloads once when she puts it on. She stays the same Operator, with the same persona, memories and voice. Her motions are the ones made for this body; motions you imported for her own body come back when she changes back.
 
@@ -68,7 +68,7 @@ There is no save button; changes are saved as you make them. When a change fails
 Built-in outfits can't be deleted. To delete an imported mod or your own model:
 
 1. Click that outfit under "Outfits".
-2. In the bar below it, click "Delete…", then confirm.
+2. In the bar below it, click "Delete", then confirm.
 
 > [!WARNING]
 > The mod and the switches you set are deleted together. You can undo this for 7 days, until the next change: click "···" of "Operator Pack" in [Overview](app:character). After that they can't be restored. The mod folder on your computer isn't affected, and you can import it again.

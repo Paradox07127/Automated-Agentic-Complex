@@ -163,7 +163,7 @@
     "switching": "切り替え中",
     "importing": "インポート中",
     "switchTo": "{{name}} に切り替え",
-    "add": "オペレーターをインポート…"
+    "add": "オペレーターをインポート"
   },
   "keys": {
     "hideUi": "UI を非表示",
@@ -347,8 +347,8 @@
     "leave": "選択をやめる",
     "pickFirst": "アンインストールするオペレーターを先に選んでください",
     "removePicked": "選択したものをアンインストール",
-    "import": "インポート…",
-    "importFolder": "フォルダをインポート…",
+    "import": "インポート",
+    "importFolder": "フォルダをインポート",
     "tag": {
       "current": "現在",
       "desk": "表示中",
@@ -361,7 +361,7 @@
     "exportOf": "{{name}} をエクスポート",
     "export": "エクスポート",
     "removeOf": "{{name}} をアンインストール",
-    "remove": "アンインストール…",
+    "remove": "アンインストール",
     "back": "一覧に戻る",
     "outfits_other": "衣装 {{count}} 着",
     "motions_other": "インポートしたモーション {{count}} 個",
@@ -430,7 +430,7 @@
     "lasting": "継続",
     "len": "{{s}} 秒",
     "multi": "複数選択",
-    "import": "インポート…",
+    "import": "インポート",
     "picked_other": "<b>{{count}}</b> 件選択",
     "pickAll": "すべて選択",
     "pickNone": "選択をやめる",
@@ -459,9 +459,8 @@
     "unreadable": "MODスイッチを読み込めません：インストールしたファイルを読み取れません。「外見」を開き直すと再度読み込みます。それでも読めない場合は再インポートしてください",
     "modsFailed": "MOD設定を読み込めませんでした：{{error}}",
     "deleting": "削除中…",
-    "delete": "削除…",
+    "delete": "削除",
     "showWeapon": "武器を表示",
-    "importMod": "外見​を​インポート",
     "removeTitle": "「{{name}}」を削除",
     "removeNote": "この外見と MOD 設定を削除し、オペレーターを再読み込みします。7 日以内で、次の変更を行う前なら、オペレーターパックの「···」から元に戻せます",
     "removeModelNote": "このモデルを削除し、オペレーターを元の外見に戻します。7 日以内で、次の変更を行う前なら、オペレーターパックの「···」から元に戻せます",
@@ -470,11 +469,11 @@
     "switchCount_other": "スイッチ {{count}} 個",
     "actions": "外見の操作",
     "wardrobeCount_other": "{{count}} 着",
-    "importKey": "外見をインポート…",
+    "importKey": "外見をインポート",
     "importedOn": "{{date}} インポート",
     "needsFolder": "元のMODフォルダが必要です",
     "notThisVersion": "現在のバージョンでは使えません。対応するバージョンにすると自動で元に戻ります",
-    "chooseFolder": "フォルダを選択…"
+    "chooseFolder": "フォルダを選択"
   },
   "name": {
     "version": "バージョン",
@@ -610,7 +609,7 @@
       "music": "音楽"
     },
     "empty": "利用できるオペレーターがいません",
-    "importOperator": "インポート…",
+    "importOperator": "インポート",
     "importFolder": "フォルダをインポート",
     "undone": "直前の変更を元に戻しました",
     "undoFailed": "元に戻せませんでした：{{reason}}"
@@ -849,7 +848,7 @@
     "languageShort": "この言語には対応していません"
   },
   "importer": {
-    "chooseMusic": "音楽を選択…",
+    "chooseMusic": "音楽を選択",
     "noTake": "モーションを 1 つ以上選択してください",
     "title": "「{{name}}」をインポート",
     "rebuildTitle": "「{{name}}」を作り直す",
@@ -861,7 +860,7 @@
     "installing": "インストール中のため中止できません",
     "rebuild": "作り直す",
     "back": "一覧に戻る",
-    "other": "別のファイルを選ぶ…",
+    "other": "別のファイルを選ぶ",
     "done": "「{{name}}」をインポートしました",
     "rebuilt": "「{{name}}」を作り直しました",
     "switchTo": "切り替える",

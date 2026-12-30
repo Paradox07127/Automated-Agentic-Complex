@@ -38,7 +38,7 @@ Only one group of motions is shown at a time; switch groups in the drop-down at 
 ## Have her do a motion on her own
 
 1. Choose a group in the drop-down at the top and click a trigger, such as "Idle tier 1".
-2. On the right, under "Candidate chains", choose your motion from "Add a Same-Posture Chain Start…". You can also drag a motion from the "Clip library" on the left onto the trigger.
+2. On the right, under "Candidate chains", choose your motion from "Add a Same-Posture Chain Start". You can also drag a motion from the "Clip library" on the left onto the trigger.
 3. Drag the slider under it towards "Rare" or "Often"; "Normal" is in the middle. You can also click the number and type 1 to 9. The percentage is shown next to the name. A trigger with only one chain has no slider, because it always draws that one.
 
 A trigger holds at most 64 chains. If you don't want her to do one, click delete next to it.

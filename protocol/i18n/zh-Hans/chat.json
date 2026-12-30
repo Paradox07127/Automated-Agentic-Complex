@@ -87,7 +87,7 @@
     "manage": "管理「{{title}}」"
   },
   "manage": {
-    "delete": "删除…",
+    "delete": "删除",
     "busyDelete": "{{ta}}执行中，结束后可删除",
     "restore": "恢复",
     "pin": "置顶",

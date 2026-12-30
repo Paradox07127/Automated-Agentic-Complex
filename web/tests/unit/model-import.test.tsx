@@ -169,7 +169,7 @@ it('puts a model dropped on 外观 on her at once; it can be made again and dele
   await press(worn.getByRole('button', { name: '重做' }));
   expect(within(await screen.findByRole('dialog', { name: '重做「袍子」' })).queryByRole('radio')).toBeNull();
   await press(key('取消'));
-  await press(worn.getByRole('button', { name: '删除…' }));
+  await press(worn.getByRole('button', { name: '删除' }));
   await press(within(await screen.findByRole('dialog', { name: '删除「袍子」' })).getByRole('button', { name: '删除' }));
   await waitFor(() => expect(screen.queryByText('袍子')).toBeNull());
 });
@@ -261,7 +261,7 @@ it('shows the song that came with a motion, starts with it, without it once remo
   await press(screen.getByRole('button', { name: '开始' }));
   await press(key('移除'));
   expect(screen.getByRole('dialog').textContent).not.toContain('song.mp3');
-  await press(key('选择音乐…'));
+  await press(key('选择音乐'));
   expect(calls).toHaveBeenLastCalledWith({ step: 'music', task: 't1', index: 0 });
   expect(screen.getByRole('dialog').textContent).toContain('other.wav');
   await press(key('移除'));

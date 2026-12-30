@@ -168,7 +168,7 @@ describe('diag restart', () => {
     fireEvent.click(row().getByRole('button', { name: '重启' }));
     await act(async () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '重启后台服务' })));
     fireEvent.click(screen.getAllByRole('button', { name: '重启' }).find((b) => b.getAttribute('aria-haspopup') === 'menu')!);
-    fireEvent.click(screen.getByRole('menuitem', { name: '全部重启…' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '全部重启' }));
     expect(restarts).toEqual(['agentd']);
     await act(async () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '全部重启' })));
     expect(restarts).toEqual(['agentd']);

@@ -66,7 +66,7 @@
     "adjusted": "Not applied: {{reason}}",
     "addLabel": "Add a chain to “{{name}}”",
     "noCandidates": "No chain starts with the same posture are available",
-    "add": "Add a Same-Posture Chain Start…",
+    "add": "Add a Same-Posture Chain Start",
     "locked": {
       "activity": "Activity motion pools are run by the behavior system and can’t be changed here",
       "intent": "Chat intent motion pools can’t be changed here",

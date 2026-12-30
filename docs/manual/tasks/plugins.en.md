@@ -13,7 +13,7 @@ A plug-in is a set of written questions, and an imported one can add a few setti
 
 ## Make one
 
-1. Open the [Features](app:features) page and click “New plug-in…” at the top right.
+1. Open the [Features](app:features) page and click “New plug-in” at the top right.
 2. Fill in “Name” and “Question”. The name is what you look for after typing `/`. The question is what is sent to her.
 3. Under “Send with it”, choose what goes along: “Nothing”, “Selected text” or “Front window”.
 4. Click “Save”. If something goes along and Read My Screen is off, the button says “Save and turn on Read My Screen”.
@@ -22,8 +22,8 @@ Once saved, it works at once and has its own card on the Features page.
 
 ## Import
 
-1. Open the [Features](app:features) page and click “Import plug-in…” at the top right.
-2. Choose a `.acplugin` or `.zip` file, or the plug-in’s folder. On Windows, to choose a folder, click “Import plug-in folder…”.
+1. Open the [Features](app:features) page and click “Import plug-in” at the top right.
+2. Choose a `.acplugin` or `.zip` file, or the plug-in’s folder. On Windows, to choose a folder, click “Import plug-in folder”.
 3. In the install window, check what it needs.
 4. Click “Install and turn on”.
 
@@ -69,11 +69,11 @@ On the [Features](app:features) page, click the plug-in. Its details are on the 
 
 | What you want | How |
 | --- | --- |
-| Change one you made | Click “Edit…”, make the change, then click “Save” |
+| Change one you made | Click “Edit”, make the change, then click “Save” |
 | Change the settings of an imported one | Change them directly. They take effect at once. A text box is saved only after you click somewhere else |
 | Stop using it for now | Turn off its switch. The settings are kept |
 | Update an imported one | Import the new version again. Settings the new version still knows are kept, the rest go back to defaults, and it turns on by itself after installing |
-| Remove | Click “Remove plug-in…” |
+| Remove | Click “Remove plug-in” |
 
 > [!WARNING]
 > Removing a plug-in also deletes its settings, and this cannot be undone.
@@ -144,7 +144,7 @@ To add settings, put several actions in one plug-in, or give it to others, write
 ```
 
 1. Save it as `polite-rewrite/plugin.json`, in UTF-8.
-2. On the Features page, click “Import plug-in…” and choose the `polite-rewrite` folder.
+2. On the Features page, click “Import plug-in” and choose the `polite-rewrite` folder.
 3. Select some text, press {key:hk_sel}, type `/`, and choose “Rewrite selected text”.
 
 After you change the file, import it again. To give it to others, zip the folder as `.zip`, or change the extension to `.acplugin`.

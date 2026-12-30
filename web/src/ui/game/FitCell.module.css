@@ -130,9 +130,8 @@
   top: 6px;
 }
 
-/* The last cell (.cr-fit.add): light, a thin rim, a plus and its words in the middle, 12 px in from the sides. */
+/* The last cell (.cr-fit.add): light, a thin rim, the progress and its words in the middle, 12 px in from the sides. */
 .add {
-  all: unset;
   box-sizing: border-box;
   display: grid;
   place-items: center;
@@ -148,24 +147,7 @@
   box-shadow: inset 0 0 0 1.5px var(--ef-k-b30);
 }
 
-.add:focus-visible {
-  outline: 3px double var(--ef-focus);
-  outline-offset: 2px;
-}
-
-.add:hover:not([aria-disabled]) {
-  filter: brightness(1.06);
-}
-
-.add[aria-disabled]:not([aria-busy]) {
-  opacity: 0.5;
-}
-
-.add[aria-busy] {
-  cursor: progress;
-}
-
-/* Breaks only at the <wbr> FitAdd puts between words, not between any two CJK letters. */
+/* Breaks only at the <wbr> FitImport puts between words, not between any two CJK letters. */
 .lb {
   word-break: keep-all;
 }

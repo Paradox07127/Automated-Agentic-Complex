@@ -87,7 +87,7 @@
     "manage": "「{{title}}」を管理"
   },
   "manage": {
-    "delete": "削除…",
+    "delete": "削除",
     "busyDelete": "オペレーターの実行中は、完了後に削除できます",
     "restore": "復元",
     "pin": "ピン留め",

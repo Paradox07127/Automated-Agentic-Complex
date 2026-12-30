@@ -45,7 +45,7 @@ afterEach(() => {
 const extract = async () => {
   vi.spyOn(bridge.files, 'pickFile').mockResolvedValue({ handle: 'h-1', displayName: 'dance.mp4' });
   await click(await screen.findByRole('radio', { name: '本地视频' }));
-  await click(screen.getByRole('button', { name: '选择视频…' }));
+  await click(screen.getByRole('button', { name: '选择视频' }));
   await click(screen.getByRole('button', { name: /开始提取/ }));
 };
 const result = () => screen.findByRole('group', { name: '提取的动作' });

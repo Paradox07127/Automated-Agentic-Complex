@@ -165,7 +165,7 @@
     "switching": "Switching",
     "importing": "Importing",
     "switchTo": "Switch to {{name}}",
-    "add": "Import Operator…"
+    "add": "Import Operator"
   },
   "keys": {
     "hideUi": "Hide Interface",
@@ -352,8 +352,8 @@
     "leave": "Cancel Selection",
     "pickFirst": "Select the Operators to uninstall first",
     "removePicked": "Uninstall Selected",
-    "import": "Import…",
-    "importFolder": "Import Folder…",
+    "import": "Import",
+    "importFolder": "Import Folder",
     "tag": {
       "current": "Current",
       "desk": "On Desktop",
@@ -366,7 +366,7 @@
     "exportOf": "Export {{name}}",
     "export": "Export",
     "removeOf": "Uninstall {{name}}",
-    "remove": "Uninstall…",
+    "remove": "Uninstall",
     "back": "Back to Overview",
     "outfits_one": "{{count}} outfit",
     "outfits_other": "{{count}} outfits",
@@ -437,7 +437,7 @@
     "lasting": "Ongoing",
     "len": "{{s}} s",
     "multi": "Select",
-    "import": "Import…",
+    "import": "Import",
     "picked_one": "<b>{{count}}</b> selected",
     "picked_other": "<b>{{count}}</b> selected",
     "pickAll": "Select all",
@@ -470,9 +470,8 @@
     "unreadable": "Can’t read the mod switches: the installed files can’t be read. Open Appearance again to read them again; if that fails, import it again",
     "modsFailed": "Couldn’t read the mod settings: {{error}}",
     "deleting": "Deleting…",
-    "delete": "Delete…",
+    "delete": "Delete",
     "showWeapon": "Show Weapon",
-    "importMod": "Import Appearance",
     "removeTitle": "Delete “{{name}}”",
     "removeNote": "Deletes this appearance and its mod settings; the Operator will reload. You can undo this under “···” of the Operator Pack for 7 days, until the next change",
     "removeModelNote": "Deletes this model; the Operator goes back to the original look. You can undo this under “···” of the Operator Pack for 7 days, until the next change",
@@ -483,11 +482,11 @@
     "actions": "Appearance actions",
     "wardrobeCount_one": "{{count}} outfit",
     "wardrobeCount_other": "{{count}} outfits",
-    "importKey": "Import…",
+    "importKey": "Import",
     "importedOn": "Imported {{date}}",
     "needsFolder": "Needs the original mod folder",
     "notThisVersion": "Not usable with this version; it returns with a version that supports it",
-    "chooseFolder": "Choose Folder…"
+    "chooseFolder": "Choose Folder"
   },
   "name": {
     "version": "Version",
@@ -628,7 +627,7 @@
       "music": "Music"
     },
     "empty": "No Operators available",
-    "importOperator": "Import…",
+    "importOperator": "Import",
     "importFolder": "Import Folder",
     "undone": "Last change undone",
     "undoFailed": "Couldn’t undo: {{reason}}"
@@ -868,7 +867,7 @@
     "languageShort": "Language not supported"
   },
   "importer": {
-    "chooseMusic": "Choose Music…",
+    "chooseMusic": "Choose Music",
     "noTake": "Select at least one motion",
     "title": "Import “{{name}}”",
     "rebuildTitle": "Rebuild “{{name}}”",
@@ -881,7 +880,7 @@
     "installing": "Installing; it can’t be canceled now",
     "rebuild": "Rebuild",
     "back": "Back to List",
-    "other": "Choose Another File…",
+    "other": "Choose Another File",
     "done": "“{{name}}” imported",
     "rebuilt": "“{{name}}” rebuilt",
     "switchTo": "Switch Now",

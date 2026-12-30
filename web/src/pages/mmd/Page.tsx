@@ -377,7 +377,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
       <Btn
         variant={primary ? 'primary' : 'secondary'}
         size={primary ? 'lg' : 'sm'}
-        icon="plus"
+        {...(!primary && { icon: 'plus' as const })}
         tail={primary && 'chev'}
         disabled={importOff != null}
         disabledReason={importOff ?? ''}

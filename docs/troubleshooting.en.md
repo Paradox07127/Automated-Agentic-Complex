@@ -85,7 +85,7 @@ python3 -I tools/dev/inspect_activity.py events "<backend state directory>" --ki
 ### Operator Packs and the picture
 
 - No Operator, text only: a build from source has no Operator view; that is expected (see [Contributing](../CONTRIBUTING.md)). In a release, read the last `error: <code>: <detail>` line of `avatar.log`, then `host_exit` in `error.jsonl`.
-- Codes such as `pack_*`, `invalid_*` and `missing_*` mean the Operator Pack itself is incomplete or malformed: import it again with **Import Operator…** on the Operator page; if it still fails, use a complete pack.
+- Codes such as `pack_*`, `invalid_*` and `missing_*` mean the Operator Pack itself is incomplete or malformed: import it again with **Import Operator** on the Operator page; if it still fails, use a complete pack.
 - `gpu_unavailable`: update the graphics driver; on Windows the Operator view needs a driver with Vulkan.
 - When the live preview fails (`preview_*`), retry first; for `preview_adapter_mismatch`, assign the app one GPU in the system's graphics settings.
 - A failed Operator switch (`switch_failed`) has the `message` `<from> -> <to> <code>`; look that code up below.

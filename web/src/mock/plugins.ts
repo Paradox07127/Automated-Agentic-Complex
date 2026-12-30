@@ -39,7 +39,7 @@ export const USER_PLUGIN: UserPlugin = {
 
 export const PLUGIN_ICON = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZD0iTTQgNGgxNmExIDEgMCAwIDEgMSAxdjExYTEgMSAwIDAgMS0xIDFoLTlsLTUgNHYtNEg0YTEgMSAwIDAgMS0xLTFWNWExIDEgMCAwIDEgMS0xem0zIDR2MmgxMFY4em0wIDR2Mmg3di0yeiIgZmlsbD0iIzAwMCIgZmlsbC1ydWxlPSJldmVub2RkIi8+PC9zdmc+';
 
-/** What 导入插件… stages in the demo: 礼貌改写 with its own icon, one action on the selection. */
+/** What 导入插件 stages in the demo: 礼貌改写 with its own icon, one action on the selection. */
 export const STAGED_PLUGIN: UserPlugin = {
   ...USER_PLUGIN, id: 'bob.polite-rewrite', icon: PLUGIN_ICON, name: { 'zh-Hans': '礼貌改写', en: 'Polite rewrite', ja: '丁寧に書き換え' },
   description: { 'zh-Hans': '把选中的一段话改得更客气。', en: 'Makes the selected text more polite.', ja: '選んだ文をもっと丁寧にします。' },

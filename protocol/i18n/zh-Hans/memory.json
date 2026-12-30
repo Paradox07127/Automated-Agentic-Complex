@@ -7,7 +7,7 @@
     "exportAll": "导出全部记忆",
     "exportNone": "尚无可导出的记忆",
     "exportFile": "记忆.json",
-    "clearMenu": "清空记忆…",
+    "clearMenu": "清空记忆",
     "viewTabs": "记忆视图",
     "record": "自动记录",
     "resume": "继续记录",

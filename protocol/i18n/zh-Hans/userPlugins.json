@@ -13,7 +13,7 @@
     "broken": "「{{name}}」读不了"
   },
   "form": {
-    "key": "新建插件…",
+    "key": "新建插件",
     "title": "新建插件",
     "editTitle": "编辑「{{name}}」",
     "name": "名字",
@@ -25,8 +25,8 @@
     "saveWith": "保存并打开{{names}}"
   },
   "import": {
-    "key": "导入插件…",
-    "folder": "导入插件文件夹…",
+    "key": "导入插件",
+    "folder": "导入插件文件夹",
     "failed": "导入失败：{{reason}}。请检查插件文件后重新导入",
     "refused": "导入失败：{{reason}}"
   },
@@ -60,7 +60,7 @@
     "from": "来自",
     "made": "自己写的",
     "computed": "按它用到的输入算出",
-    "remove": "移除插件…",
+    "remove": "移除插件",
     "removeTitle": "移除「{{name}}」？",
     "removeBody": "插件及其设置将一并删除，且无法撤销。",
     "removeConfirm": "移除",
@@ -76,7 +76,7 @@
     "palette": "搜索",
     "paletteValue": "「{{names}}」",
     "namesSep": "」「",
-    "edit": "编辑…"
+    "edit": "编辑"
   },
   "quick": {
     "needTyped": "「{{name}}」要你在后面打一句话再发",

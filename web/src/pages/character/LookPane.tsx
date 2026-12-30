@@ -6,7 +6,7 @@ import { getBridge, type CharacterAppearance, type CharacterEntry } from '../../
 import { AgentdCallError } from '../../bridge/agentd';
 import { ROSTER_KEY } from '../../data/roster';
 import { Btn, ErrBar, Fold, Pill, SecHead, SRow, Switch } from '../../ui';
-import { FitAdd, FitCell, MicroLabel, SelPlate } from '../../ui/game';
+import { FitCell, FitImport, MicroLabel, SelPlate } from '../../ui/game';
 import { Confirm, type Toast } from '../../shell/feedback';
 import { outfitImportWarning } from './labels';
 import { readModSettings, type ModSettingRow } from './modSettingsTable';
@@ -227,9 +227,11 @@ export function LookPane(p: LookPaneProps) {
                   <FitCell label={l.name} source="imported" mark="MOD" pending pressed={false} i={p.appearances.length + i} onClick={() => setPicked({ id: l.id, over: p.lookId })} />
                 </div>
               ))}
-              <FitAdd label={running || outfit.state === 'busy' ? t('importPane.running') : t('look.importMod')} progress={running ? importing.fraction : undefined} disabledReason={keyOff ?? undefined} onClick={() => p.onImport()}>
-                {running && <MicroLabel>{importStageLabel(importing.stage)}</MicroLabel>}
-              </FitAdd>
+              {running && (
+                <FitImport label={t('importPane.running')} progress={importing.fraction}>
+                  <MicroLabel>{importStageLabel(importing.stage)}</MicroLabel>
+                </FitImport>
+              )}
             </div>
             {waiting && (
               <div className={styles.detail} role="region" aria-label={waiting.name} data-look-detail={waiting.id}>

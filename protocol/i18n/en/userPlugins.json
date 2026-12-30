@@ -13,7 +13,7 @@
     "broken": "“{{name}}” cannot be read"
   },
   "form": {
-    "key": "New plug-in…",
+    "key": "New plug-in",
     "title": "New plug-in",
     "editTitle": "Edit “{{name}}”",
     "name": "Name",
@@ -25,8 +25,8 @@
     "saveWith": "Save and turn on {{names}}"
   },
   "import": {
-    "key": "Import plug-in…",
-    "folder": "Import plug-in folder…",
+    "key": "Import plug-in",
+    "folder": "Import plug-in folder",
     "failed": "Import failed: {{reason}}. Check the plug-in file and import it again",
     "refused": "Import failed: {{reason}}"
   },
@@ -60,7 +60,7 @@
     "from": "From",
     "made": "Written by you",
     "computed": "Worked out from the inputs it uses",
-    "remove": "Remove plug-in…",
+    "remove": "Remove plug-in",
     "removeTitle": "Remove “{{name}}”?",
     "removeBody": "Deletes it and its settings. This cannot be undone.",
     "removeConfirm": "Remove",
@@ -76,7 +76,7 @@
     "palette": "Search",
     "paletteValue": "“{{names}}”",
     "namesSep": "”, “",
-    "edit": "Edit…"
+    "edit": "Edit"
   },
   "quick": {
     "needTyped": "“{{name}}” needs a line typed after it",

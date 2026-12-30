@@ -14,7 +14,7 @@ interface DropCardProps {
   items: DropItem[];
   /** Her side left items out or clipped a text; only the clipped text is shown. */
   truncated: boolean;
-  /** The choices after 问角色…, the primary last. */
+  /** The choices after 问角色, the primary last. */
   acts: DropAct[];
   tail: TailSide;
   /** The choice on its way out; the others wait. */
@@ -67,7 +67,7 @@ function Item({ item, kind }: { item: DropItem; kind: DropKind }) {
   );
 }
 
-/** 拖给角色: what was dropped, 问角色… and the choices for that kind. */
+/** 拖给角色: what was dropped, 问角色 and the choices for that kind. */
 export function DropCard({ kind, items, truncated, acts, tail, busy, waiting = false, note, onAct, onClose }: DropCardProps) {
   const { t } = useTranslation(['surfaces', 'common']);
   const label = (a: DropAct) => t(kind === 'folder' && (a === 'read' || a === 'analyze') ? FOLDER_LABEL[a] : LABEL[a]);

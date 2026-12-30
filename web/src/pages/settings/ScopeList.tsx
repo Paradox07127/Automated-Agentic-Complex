@@ -75,7 +75,7 @@ export function ScopeList() {
             ) : (
               !ro && (
                 <Btn
-                  variant="link"
+                  size="sm"
                   onClick={() =>
                     void model.save({ scope: s.scope_id }, t('scope.defaultScope')).then((ok) => {
                       if (ok) model.notify({ message: t('model.changed', { label: t('scope.defaultScope') }), severity: 'success' });
