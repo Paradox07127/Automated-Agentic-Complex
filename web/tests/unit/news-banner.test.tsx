@@ -2,10 +2,14 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NewsBanner } from '../../src/ui/game';
 
-beforeEach(() => void vi.useFakeTimers());
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+});
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 it('the banner turns by itself, and stands still under the pointer so a click opens the item aimed at', () => {
@@ -20,4 +24,16 @@ it('the banner turns by itself, and stands still under the pointer so a click op
   act(() => void vi.advanceTimersByTime(60_000));
   fireEvent.click(screen.getByRole('button', { name: /乙/ }));
   expect(go.mock.calls.flat()).toEqual(['乙', '乙']);
+});
+
+it('the banner stays on its item while another window has the focus, and turns again on return', () => {
+  const item = (id: string) => ({ id, kind: '任务', title: id, at: '10:00', go: () => {} });
+  const focus = vi.mocked(document.hasFocus).mockReturnValue(false);
+  render(<NewsBanner box={{ width: 300, height: 80 }} items={['甲', '乙'].map(item)} />);
+  act(() => void vi.advanceTimersByTime(60_000 + 6000));
+  expect(screen.queryByRole('button', { name: /甲/ })).not.toBeNull();
+  focus.mockReturnValue(true);
+  act(() => void window.dispatchEvent(new Event('focus')));
+  act(() => void vi.advanceTimersByTime(6000));
+  expect(screen.queryByRole('button', { name: /乙/ })).not.toBeNull();
 });

@@ -45,6 +45,7 @@ export * from './Tabs';
 export * from './TextArea';
 export * from './TimeField';
 export * from './Toast';
+export * from './useAttended';
 export * from './useCountdown';
 export * from './useRegion';
 export * from './fx';

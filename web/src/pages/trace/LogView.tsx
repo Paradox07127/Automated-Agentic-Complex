@@ -1,10 +1,9 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { keyText } from '../../bridge/platformText';
-import { Btn, Empty, IconBtn, Menu, type MenuItem, MoreLines, Row, SearchField, SecHead } from '../../ui';
+import { Btn, Empty, IconBtn, Menu, type MenuItem, MoreLines, Row, SearchField, SecHead, useAttended } from '../../ui';
 import { GameFrame, GameSeg } from '../../ui/game';
 import { localMidnight } from '../../domain';
-import { useAttended } from '../home/watchMotion';
 import { clockOf, dayOf } from './data';
 import { LevelMark } from './Glyphs';
 import { foldRun } from './logReport';

@@ -1,7 +1,10 @@
 import { act, cleanup, render } from '@testing-library/react';
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { pinClock } from '../../src/bridge/clock';
 import { gameClips, type GameClip } from '../../src/design/gameClips.generated';
+import { Counters } from '../../src/pages/home/Cards';
 import { Sway } from '../../src/pages/home/watchMotion';
 import { useGameClip } from '../../src/ui/fx/useGameClip';
 
@@ -133,5 +136,36 @@ describe('useGameClip', () => {
     rerender(<Watch on={false} />);
     await reduce(false);
     expect(running()).toBe(false);
+  });
+});
+
+describe("Home's clock", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  it('keeps only the minute while another window has the focus, and shows the second again on return', async () => {
+    const router = createRouter({ routeTree: createRootRoute({ component: () => <Counters box={{ left: 0, top: 0, width: 200, height: 24 }} /> }), history: createMemoryHistory({ initialEntries: ['/'] }) });
+    await router.load();
+    const start = new Date(2026, 9, 29, 14, 32, 10);
+    vi.useFakeTimers({ now: start });
+    pinClock(start.getTime());
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const { container } = render(<RouterProvider router={router} />);
+    const shown = () => container.querySelector('time')!.getAttribute('aria-label');
+    const pass = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+    pass(2000);
+    expect(shown()).toBe('14:32:12');
+    focus.mockReturnValue(false);
+    act(() => void window.dispatchEvent(new Event('blur')));
+    pass(30_000);
+    expect(shown()).toBe('14:32:12');
+    pass(18_000);
+    expect(shown()).toBe('14:33:00');
+    pass(25_000);
+    expect(shown()).toBe('14:33:00');
+    focus.mockReturnValue(true);
+    act(() => void window.dispatchEvent(new Event('focus')));
+    expect(shown()).toBe('14:33:25');
+    pass(1000);
+    expect(shown()).toBe('14:33:26');
   });
 });

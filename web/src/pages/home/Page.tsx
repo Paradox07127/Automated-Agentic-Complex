@@ -27,7 +27,7 @@ import { usePlugins } from '../../shell/plugins';
 import { useVisibleRoutes } from '../../shell/registry';
 import { routeBlock } from '../../shell/switches';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
-import { Btn, Dialog, fxCalm, useGameClip } from '../../ui';
+import { Btn, Dialog, fxCalm, useAttended, useGameClip } from '../../ui';
 import { CharCard, CloseKey, NewsBanner, TopIcon, WatchKey, type NewsItem } from '../../ui/game';
 import { useNow } from '../../shell/clock';
 import { isExpired } from '../../features/approval';
@@ -49,7 +49,7 @@ import { Contours, Floor } from './Terrain';
 import { Status, type Conn } from './Top';
 import { Backdrop, Logo, Rings } from './Rings';
 import { useFit } from './useFit';
-import { Sway, useAttended } from './watchMotion';
+import { Sway } from './watchMotion';
 import styles from './Home.module.css';
 
 /** Page keys with their routes' icons. A key shows while its page is offered (devOnly in 开发者模式); a page whose plug-in is off is locked and opens its switch. */

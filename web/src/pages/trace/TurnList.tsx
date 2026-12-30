@@ -3,9 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { keyText } from '../../bridge/platformText';
 import { formatMs, isoToMs } from '../../domain';
 import type { WireTraceTurn } from '../../domain/wire';
-import { Btn, Empty, Menu, type MenuItem, SearchField, Skel } from '../../ui';
+import { Btn, Empty, Menu, type MenuItem, SearchField, Skel, useAttended } from '../../ui';
 import { GameSeg, StatusLamp } from '../../ui/game';
-import { useAttended } from '../home/watchMotion';
 import { clockOf, groupOf, headTitle, hourOf, inFilter, LAMP, no4, type ReadStatus, type ResFilter, shapeOf, SRC_GROUPS, srcGroupLabel, srcLabel, type SrcGroup, turnLabel } from './data';
 import s from './List.module.css';
 

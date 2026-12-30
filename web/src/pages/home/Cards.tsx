@@ -1,12 +1,13 @@
 import { memo, useEffect, useState } from 'react';
 import { appNow } from '../../bridge/clock';
 import { fpsReadout } from '../../domain';
+import { MINUTE } from '../../domain/units';
 import { formatClock, pad2 } from '../../../../protocol/ui-bridge/time.mts';
 import { weekdayLabel } from '../../domain/timed';
 import i18next from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
-import { Icon, type IconName } from '../../ui';
+import { Icon, useAttended, type IconName } from '../../ui';
 import { CharMeta, WatchDeco } from '../../ui/game';
 import { Slab, type Pt } from '../../ui/game/Slab';
 import { useRenderStats } from '../diag/useDiag';
@@ -47,7 +48,8 @@ export function BottomBar({ left, right }: { left: BarAction; right: BarAction |
 
 export function LiveCharMeta({ outfit }: { outfit: string | null }) {
   const dev = useDevMode();
-  const fps = useRenderStats(dev, (samples) => fpsReadout(samples.at(-1)?.fps)).at(-1)?.fps;
+  const attended = useAttended();
+  const fps = useRenderStats(dev && attended, (samples) => fpsReadout(samples.at(-1)?.fps)).at(-1)?.fps;
   return <CharMeta outfit={outfit} fps={dev ? fpsReadout(fps) : undefined} />;
 }
 
@@ -56,21 +58,23 @@ const dateText = (t: number) => {
   return i18next.t('home:cards.date', { month: d.getMonth() + 1, day: d.getDate(), weekday: weekdayLabel(d.getDay() || 7) });
 };
 
-/** The time to the second and the date. A hidden page does not tick. */
+/** The time to the second and the date. A hidden page does not tick; one beside the window in use ticks once a minute. */
 function Clock() {
   const { still } = useDemo();
+  const attended = useAttended();
+  // 0 under the shell; the fake bridge's clock goes on from its pinned time.
+  const [skew] = useState(() => appNow() - Date.now());
   const [now, setNow] = useState(appNow);
   useEffect(() => {
     if (still) return;
-    // 0 under the shell; the fake bridge's clock goes on from its pinned time.
-    const skew = appNow() - Date.now();
     let next: ReturnType<typeof setTimeout> | undefined;
     const tick = () => {
       clearTimeout(next);
       if (document.hidden) return;
       const now = Date.now() + skew;
       setNow(now);
-      next = setTimeout(tick, 1000 - (now % 1000));
+      const step = attended ? 1000 : MINUTE;
+      next = setTimeout(tick, step - (now % step));
     };
     tick();
     document.addEventListener('visibilitychange', tick);
@@ -78,7 +82,7 @@ function Clock() {
       clearTimeout(next);
       document.removeEventListener('visibilitychange', tick);
     };
-  }, [still]);
+  }, [still, attended, skew]);
   return (
     <>
       <time className={`${styles.time} num`} dateTime={new Date(now).toISOString()} aria-label={formatClock(now, { seconds: true })}>
