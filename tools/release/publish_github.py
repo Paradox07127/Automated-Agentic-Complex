@@ -161,8 +161,8 @@ def read_notes(notes):
 # come before the updater's, which start with AgenticComplex-.
 INSTALLERS = {r'Agentic\.Complex\.dmg': ('Agentic.Complex-macOS.dmg', 'Mac 安装版 / Mac installer'),
               r'AgenticComplex-osx-arm64-\w+-Portable\.zip': ('Agentic.Complex-macOS.zip', 'Mac 免安装版 / Mac portable'),
-              r'AgenticComplex-win-x64-\w+-Setup\.exe': ('Agentic.Complex-Windows-Setup.exe', 'Windows 安装版 / Windows installer'),
-              r'AgenticComplex-win-x64-\w+-Portable\.zip': ('Agentic.Complex-Windows.zip', 'Windows 免安装版 / Windows portable')}
+              r'AgenticComplex-win-x64-\w+-Setup\.exe': ('Agentic.Complex-Windows-Setup.exe', 'Windows x64 安装版 / Windows x64 installer'),
+              r'AgenticComplex-win-x64-\w+-Portable\.zip': ('Agentic.Complex-Windows.zip', 'Windows x64 免安装版 / Windows x64 portable')}
 
 
 def shown(name):
