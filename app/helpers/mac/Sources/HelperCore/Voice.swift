@@ -317,6 +317,7 @@ enum Mic {
         var running = false
         var audio = Audio()
         var reportedEcho = false
+        /// mic.start's device; nil while the recording follows the default input, also because the asked one was not there.
         var askedDevice: String?
         var feed: Feed?
         var recognizer: (any SpeechRecognizer)?
@@ -419,7 +420,7 @@ enum Mic {
         if transcribe { try recognizer.check(asked) }
         let device = params["device"] as? String
         let input = synthetic ? nil : MicInputs.choose(device, from: MicInputs.list())
-        recording.lock.withLock { recording.askedDevice = device }
+        recording.lock.withLock { recording.askedDevice = input?.id == device ? device : nil }
         let got = waitFor(10, cancelled: request.cancelled) {
             try await begin(recording, params, transcribe: transcribe, input: input)
         }
