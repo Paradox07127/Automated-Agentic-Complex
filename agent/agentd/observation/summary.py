@@ -270,27 +270,32 @@ class Summarizer:
         if time.monotonic() - self.checked < CHECK_EVERY or self.thread is not None and self.thread.is_alive():
             return
         self.checked = time.monotonic()
-        if s.timeline is None or s.character_agent is None or s.screen_paused() or s.closing \
-                or not self.recording():
-            return
-        meter = s.usage
-        if meter is not None and meter.refusal("observation_summary"):
+        if s.character_agent is None or s.screen_paused() or s.closing:
             return
         now = s.clock()
-        done, segments = s.summaries.summarized(), s.timeline.segments()
-        # One made from a window hidden since stays: its tasks are judged by the windows it names.
-        done.difference_update(g["segment"] for g in segments if g["pending"] and s.summaries.get(g["segment"]))
-        pictured = s.character_agent.observations.pictured(now - KEEP_S)
-        kept = {g["segment"] for g in segments} | pictured
-        self.failures = {segment: n for segment, n in self.failures.items() if segment in kept}
-        written = pictured | {g["segment"] for g in segments if enough(g["records"], g["read"])}
-        due = [segment for segment in sorted(written - done) if now - KEEP_S <= segment <= now - SEGMENT_S - SETTLE_S
-               and self.failures.get(segment, 0) < FAILURES
+        self.failures = {segment: n for segment, n in self.failures.items() if segment >= now - KEEP_S}
+        due = [segment for segment in self._unwritten(now) if segment <= now - SEGMENT_S - SETTLE_S
                and s.character_agent.semantic.away("observation_summary", segment) is None]
         if due:
             segment = min(due, key=lambda segment: s.character_agent.semantic.failed("observation_summary", segment))
             self.thread = threading.Thread(target=self._run, args=(segment,), name="observation-summary", daemon=True)
             self.thread.start()
+
+    def awaits(self, start, end):
+        """Whether a segment that begins in the span still gets its summary, now or when the engine is back."""
+        return any(start <= segment < end for segment in self._unwritten(self.server.clock()))
+
+    def _unwritten(self, now):
+        """The segments that still get a summary once they are over, oldest first."""
+        s = self.server
+        if s.timeline is None or not self.recording() or s.usage is not None and s.usage.refusal("observation_summary"):
+            return []
+        done, segments = s.summaries.summarized(), s.timeline.segments()
+        # One made from a window hidden since stays: its tasks are judged by the windows it names.
+        done.difference_update(g["segment"] for g in segments if g["pending"] and s.summaries.get(g["segment"]))
+        pictured = s.character_agent.observations.pictured(now - KEEP_S)
+        written = pictured | {g["segment"] for g in segments if enough(g["records"], g["read"])}
+        return [segment for segment in sorted(written - done) if now - KEEP_S <= segment and self.failures.get(segment, 0) < FAILURES]
 
     def recording(self):
         config = self.server.privacy_config  # None: no saved settings, the startup flags alone decide

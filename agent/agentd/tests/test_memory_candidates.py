@@ -15,6 +15,7 @@ from daemon.start_storage import remember_goals_and_candidates
 from infra.localtime import day_span
 from infra.store import open_store
 from observation.blacklist import Blacklist
+from observation.summary import FAILURES, Summarizer
 from personal.episodes import Episodes
 from personal.history import History
 from personal.memory import Memory
@@ -30,7 +31,7 @@ class DailyPassTests(unittest.TestCase):
         self.now = datetime.datetime(2026, 12, 17, 3, 0).timestamp()
         self.memory = Memory(self.db, clock=lambda: self.now)
         self.server = SimpleNamespace(memory=self.memory, feed=Mock(), character='c1', closing=False,
-                                      avatar={'visible': True}, observation_paused=lambda: False,
+                                      avatar={'visible': True}, observation_paused=lambda: False, summarizer=None,
                                       consent=SimpleNamespace(snapshot=lambda: ({'window_text': True}, 0)), kept_allowed=lambda requires: True,
                                       episodes=Episodes(self.db),
                                       history=History(self.db, character_id='c1'),
@@ -114,7 +115,7 @@ class DailyPassTests(unittest.TestCase):
         store = SimpleNamespace(list=lambda **_: jobs, results_since=lambda since: jobs)
         self.server.characters.entries = lambda: []
         with patch.object(self.pipeline.controller, 'jobs', SimpleNamespace(store=store), create=True):
-            self.assertEqual({s['source_id']: s['task'] for s in self.pipeline.day_sources(datetime.date(2026, 12, 16), 10**6)},
+            self.assertEqual({s['source_id']: s['task'] for s in self.pipeline.day_sources(day_span(datetime.date(2026, 12, 16)), 10**6)},
                              {'job:before': '', 'job:after': '私下的事'})
             self.assertEqual([s['source_id'] for s in self.pipeline.candidates()[0]], ['job:after'])
 
@@ -332,6 +333,37 @@ class DailyPassTests(unittest.TestCase):
         self.reply = said('morgan', 'name', '阿摩', evidence=[{'source_id': 'history:morgan', 'quote': '叫我阿摩'}])
         self.pipeline.run_day()
         self.assertEqual((len(self.calls), self.memory.title()), (4, '莱利'))
+
+    def test_a_day_whose_only_turn_is_too_long_for_the_window_is_read_with_the_users_words_first(self):
+        self.pipeline.controller.semantic.chars = lambda most: 1000
+        for turn_id, text, reply, at in (('table', '我住在里昂，做一张表', '| 一行 |' * 500, self.day - 86400), ('pasted', '我住在里昂。' * 500, '好的', self.day)):
+            self.server.history.record(turn_id=turn_id, source='text', character_id='c1', persona_revision=1, user_text=text, reply=reply,
+                                       state='completed', started_at=at)
+            self.run_previous_day()
+            [source] = self.calls[-1]['sources']
+            self.assertEqual(source['source_id'], f'history:{turn_id}')
+            self.assertTrue(source['user'].startswith('我住在里昂'))
+
+    def test_a_day_waits_for_its_last_summary_unless_none_will_come(self):
+        s = self.server
+        s.privacy_config = s.usage = None
+        s.character_agent = SimpleNamespace(semantic=SimpleNamespace(away=lambda purpose, item: 'network'),
+                                            observations=SimpleNamespace(pictured=lambda since: set()))
+        s.summarizer = Summarizer(s)
+        s.clock = lambda: self.now
+        self.summary(self.day, '目录', '起草了目录')
+        late = int(self.day + 13 * 3600 + 3000)  # 23:50
+        self.now = late + 540
+        s.timeline.ingest([{**dict.fromkeys(('pid', 'window_id', 'url_host', 'target', 'keys', 'text')), 'ts': self.now,
+                            'kind': 'screen_text', 'app': 'Code', 'bundle_id': 'x.Code', 'window_title': '目录',
+                            'tree': {'mode': 'window_text', 'text': '决定用 SQLite'}}])
+        self.assertIsNone(self.run_previous_day())
+        self.assertEqual(self.calls, [])
+        s.summarizer.failures[late] = FAILURES - 1
+        self.assertIsNone(self.run_previous_day())
+        s.summarizer.failures[late] = FAILURES
+        self.run_previous_day()
+        self.assertEqual(self.sent(), [f'tl-{int(self.day)}'])
 
     def test_a_message_answered_with_the_next_one_is_a_source_of_its_own(self):
         midnight = day_span(datetime.date(2026, 12, 16))[0]

@@ -81,7 +81,7 @@ class WorkLogCase(unittest.TestCase):
         self.permissions = dict.fromkeys(("agent_sessions", "typed_text", "window_text", "screenshots",
                                           "background_screenshots"), True)
         self.server = NS(memory=memory, character="aster", usage=UsageMeter(self.db, clock=lambda: self.now),
-                         models=None, attention=None, runs=self.runs, timeline=None, episodes=Episodes(self.db),
+                         models=None, attention=None, runs=self.runs, timeline=None, summarizer=None, episodes=Episodes(self.db),
                          spatial=NS(stage=lambda: "normal", at_table=lambda: False), feed=NS(publish=lambda name, data: self.told.append((name, data))),
                          coding=self.obs.log, closing=False, external_session_activity_allowed=lambda: self.permissions["agent_sessions"],
                          consent=NS(snapshot=lambda: (self.permissions, 0), revoked=set()),

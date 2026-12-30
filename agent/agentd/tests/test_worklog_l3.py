@@ -421,6 +421,18 @@ class WorkLogL3Test(worklog_case.WorkLogCase):
         self.write(reply("交了周报"))
         self.assertEqual(self.reports(), [("daily", DAY, "交了周报")])
 
+    def test_a_day_and_its_week_wait_for_the_days_last_summary(self):
+        sunday = datetime.datetime(2026, 11, 8, 15).timestamp()
+        self.seen(sunday, "写周报")
+        self.log.put_day("day", "2026-11-03", {"headline": "h", "body": reply(), "inject": "", "partial": False, "sources": [], "requires": []})
+        self.now, waiting = sunday + 24 * HOUR, True
+        self.server.summarizer = NS(awaits=lambda start, end: waiting and start <= sunday < end)
+        self.assertEqual(self.write(reply()), [])
+        waiting = False
+        self.write(reply("交了周报"))
+        self.write(reply("一周"))
+        self.assertEqual({headline for _, _, headline in self.reports()}, {"h", "交了周报", "一周"})
+
     def test_a_character_gets_no_report_of_days_before_she_came(self):
         self.now = T0 - 6 * 24 * HOUR
         self.server.memory.character_came("aster")

@@ -266,22 +266,22 @@ class MemoryPipeline:
             self._quarantine(sources, str(exc))
             return {'run_id':run['run_id'],'state':'rejected','reason':str(exc)}
 
-    def day_summaries(self, day):
+    def day_summaries(self, span):
         """Those of the time she was there, which memory may read."""
         s = self.server
         if s.timeline is None: return []
         since, there = float(s.memory.setting('agent_memory_since') or 0), s.memory.was_there(s.character)
-        return [row for row in s.summaries.between(*day_span(day)) if row['segment'] >= since
+        return [row for row in s.summaries.between(*span) if row['segment'] >= since
                 and there(row['segment'], row['segment']+SEGMENT_S) and s.kept_allowed(row['requires'])]
 
-    def day_sources(self, day, most):
-        """The material of day, at most most characters of it."""
+    def day_sources(self, span, most):
+        """The material of a day's span, at most most characters of it."""
         s, c = self.server, self.controller
         since = float(s.memory.setting('agent_memory_since') or 0)
-        lo, hi = day_span(day)
+        lo, hi = span
         result = [{'source_id':f'tl-{row["segment"]}', 'kind':'summary', 'at':row['segment'], 'user':'', 'content':row['text'],
                    'requires':row['requires'], 'windows':row['windows']}
-                  for row in ([] if s.observation_paused() else self.day_summaries(day))]
+                  for row in ([] if s.observation_paused() else self.day_summaries(span))]
         with s.history.lock:
             turns = s.history.db.execute(SELECT + " WHERE started_at>=? AND started_at<? AND character_id=? AND source IN ('text','voice')"
                                         " AND state IN ('completed','interrupted') ORDER BY id", (lo, hi, s.character)).fetchall()
@@ -301,15 +301,25 @@ class MemoryPipeline:
         with s.memory.lock:
             forgotten = {r[0] for r in s.memory.db.execute("SELECT source_id FROM agent_memory_processed WHERE version='forgotten'"
                                                            " AND (source_id LIKE 'history:%' OR source_id LIKE 'job:%' OR source_id LIKE 'tl-%')")}
-        knowledge, selected, size = c.knowledge(), [], 0
+        knowledge, selected, size, cut = c.knowledge(), [], 0, None
         # What the user said comes first when the day is too long for one call.
         for item in sorted(result, key=lambda item: (item['kind'] == 'summary', item['at'])):
             if item['source_id'] in forgotten: continue
             seen = {k:item.pop(k) for k in ('requires','windows') if k in item}
             item = knowledge.sanitize({**item, 'character_id':s.character}, complete=True)
             length = len(json.dumps(item, ensure_ascii=False))
-            if size + length > most: continue
+            if size + length > most and item.get('assistant'):  # her reply gives way to the user's words
+                item['assistant'] = ''
+                length = len(json.dumps(item, ensure_ascii=False))
+            if size + length > most:
+                if cut is None: cut = item, seen, length - most
+                continue
             size += length
+            selected.append({**item, 'version':source_version(item), **seen})
+        if not selected and cut:  # a day without sources is closed and not read again
+            item, seen, over = cut
+            key = 'user' if item['user'] else 'content'
+            item[key] = item[key][:-over]
             selected.append({**item, 'version':source_version(item), **seen})
         return sorted(selected, key=lambda item: item['at'])
 
@@ -319,20 +329,28 @@ class MemoryPipeline:
         if memory.paused() or not valid() or not s.characters.available(s.character): return None
         last = dt.datetime.fromtimestamp(self.clock() - DAY_DUE_S).date() - dt.timedelta(days=1)
         cursors = json.loads(memory.setting('agent_memory_day_cursor') or '{}')
-        day = last - dt.timedelta(days=DAY_CATCH_UP - 1)
+        day, start = last - dt.timedelta(days=DAY_CATCH_UP - 1), None
         if s.character in cursors:
-            day = max(day, dt.date.fromisoformat(cursors[s.character]) + dt.timedelta(days=1))
+            closed, _, end = cursors[s.character].partition(' ')
+            after = dt.date.fromisoformat(closed) + dt.timedelta(days=1)
+            if after >= day: day, start = after, float(end) if end else None
         if day > last: return None
         most = c.semantic.chars(DAY_CHARS)
         while True:
+            # Begins where the day before ended: midnight moves when the user changes time zones.
+            begin, end = day_span(day)
+            span = begin if start is None else start, end
+            start = max(span)
+            cursors[s.character] = f'{day.isoformat()} {start}'
+            cursor = 'agent_memory_day_cursor', json.dumps(cursors)
             mark_id = f'day:{day.isoformat()}:{s.character}'
             with memory.lock:
                 marked = memory.db.execute('SELECT 1 FROM agent_memory_processed WHERE source_id=?', (mark_id,)).fetchone()
-            if not marked and s.observation_paused() and self.day_summaries(day): return None  # the day is read after the pause
-            sources = None if marked else self.day_sources(day, most)
+            if not marked and s.observation_paused() and self.day_summaries(span): return None  # the day is read after the pause
+            if not marked and s.summarizer is not None and s.summarizer.awaits(*span): return None  # and once its last summary is there
+            sources = None if marked else self.day_sources(span, most)
             if sources: break
-            cursors[s.character] = day.isoformat()
-            memory.set_setting('agent_memory_day_cursor', json.dumps(cursors))
+            memory.set_setting(*cursor)
             if day == last: return None
             day += dt.timedelta(days=1)
         mark = (mark_id, digest([(r['source_id'], r['version']) for r in sources]))
@@ -349,9 +367,9 @@ class MemoryPipeline:
             run = c.semantic.run('memory_extract', DAY_INSTRUCTIONS, {'day':day.isoformat(), 'sources':shown, 'existing':existing},
                                  schema=DAY_SCHEMA, valid=self._untouched(valid, sources), validate_output=validate_output, character_id=s.character, item='day')
             if isinstance(findings, ValueError): raise findings
-            if not valid() or digest([(r['source_id'], r['version']) for r in self.day_sources(day, most)]) != mark[1]:
+            if not valid() or digest([(r['source_id'], r['version']) for r in self.day_sources(span, most)]) != mark[1]:
                 raise ValueError('memory_sources_changed')
-            return self.commit(run, sources, findings, valid, day=mark)
+            return self.commit(run, sources, findings, valid, day=mark, cursor=cursor)
         except ValueError as exc:
             # The failed run may have been the first to tell the window: then the day is read again with less.
             if run is None and (str(exc) not in MATERIAL or str(exc) == 'context_too_long' and c.semantic.chars(DAY_CHARS) < most): raise
@@ -360,7 +378,7 @@ class MemoryPipeline:
             if str(exc) not in ('memory_sources_changed', 'memory_sources_already_processed'):
                 with memory.lock:
                     memory.db.execute('INSERT OR REPLACE INTO agent_memory_processed VALUES(?,?)', (mark_id, 'quarantined:'+mark[1]))
-                    memory.db.commit()
+                    memory.set_setting(*cursor)
             return {'run_id':run and run['run_id'],'state':'rejected','reason':str(exc)}
 
     def _quarantine(self, sources, reason):
@@ -548,7 +566,8 @@ class MemoryPipeline:
             commits.append({'fact_id':ident,'version':version,'text':text,'source':source})
         return commits
 
-    def commit(self, run, sources, findings, valid, day=None):
+    def commit(self, run, sources, findings, valid, day=None, cursor=None):
+        """day, cursor: the mark and the setting that say the day was read."""
         s, memory = self.server, self.server.memory
         with memory.lock:
             db = memory.db
@@ -575,8 +594,8 @@ class MemoryPipeline:
                     episode = self._keep_episode(run, sources, findings['projects'], run['value']['title'], run['value']['summary'])
                 db.executemany('INSERT OR REPLACE INTO agent_memory_processed VALUES(?,?)', marks)
                 history_ids = [item['_history_id'] for item in sources if '_history_id' in item]
-                if history_ids:
-                    db.execute("INSERT OR REPLACE INTO memory_settings VALUES('agent_memory_history_cursor',?)", (str(max(history_ids)),))
+                if history_ids: cursor = 'agent_memory_history_cursor', str(max(history_ids))
+                if cursor: db.execute("INSERT OR REPLACE INTO memory_settings VALUES(?,?)", cursor)
                 if not valid(): raise ValueError('memory_sources_changed')
                 db.commit(); memory.revision += bool(commits)
             except Exception:

@@ -345,7 +345,7 @@ class WorkLogService:
         local = datetime.datetime.fromtimestamp(now)
         today, config = local.date(), self.settings()
         ripe = local.hour * 60 + local.minute >= config["minute"]
-        due = []
+        due, unready = [], []  # unready: days with a ten-minute summary still to come
 
         def waits(*key):
             failed = self.failed.get(key)
@@ -354,9 +354,11 @@ class WorkLogService:
             day = today - datetime.timedelta(days=back)
             date = day.isoformat()
             row = self.log.day(date)
-            if (row["partial"] if row is not None else self.log.day_state(date) is None) and not waits("day", date, False) \
-                    and self._day_material(day) is not None:
-                due.append(("day", date, False))
+            if (row["partial"] if row is not None else self.log.day_state(date) is None) and not waits("day", date, False):
+                if self.server.summarizer is not None and self.server.summarizer.awaits(*day_span(day)):
+                    unready.append(date)
+                elif self._day_material(day) is not None:
+                    due.append(("day", date, False))
         date = today.isoformat()
         row = self.log.day(date)
         made = self.refreshed[1] if self.refreshed[0] == date else 0
@@ -368,7 +370,7 @@ class WorkLogService:
         monday = today - datetime.timedelta(days=today.weekday())
         week = (monday - datetime.timedelta(days=7)).isoformat()
         # Its days first: one still to be written, now or at its next try, unless that one alone keeps failing.
-        open_days = [date for period, date, _ in due if period == "day"] \
+        open_days = unready + [date for period, date, _ in due if period == "day"] \
             + [date for (period, date, partial), failed in self.failed.items()
                if period == "day" and not partial and failed["retry_at"] is not None and failed["alone"] < ATTEMPTS]
         if config["weekly"] and (today != monday or ripe) and self.log.day_state(week, "week") is None \
