@@ -1,12 +1,18 @@
 import json
+from pathlib import Path
 import subprocess
+import tempfile
 import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
 from support import until
+from character_agent.engine import Engine
+from character_agent.harness.discovery import DiscoveryService
+from character_agent.services.settings import RuntimeSettings
 from daemon.start_sessions import follow_clients
+from infra import plugins
 from sessions.events import normalize_claude, normalize_codex
 from sessions.logs import SessionLogs
 from sessions.registry import Registry
@@ -101,6 +107,28 @@ class ClaudeStatusTest(unittest.TestCase):
         self.assertEqual(list(self.registry.sessions), [("claude", "open")])
         self.run.return_value = reply()
         until(self, lambda: not self.registry.snapshot()["sessions"], 1)
+
+    def test_with_chat_off_the_program_is_found_without_asking_any_cli_about_its_sign_in(self):
+        self.enterContext(patch("sessions.claude_status.POLL_S", 0.02))
+        self.enterContext(patch.dict(plugins.resolved, {"light_ai": False, "coding_sessions": True}))
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        cli = root / "claude"
+        cli.touch()
+        cli.chmod(0o755)
+        self.enterContext(patch.object(DiscoveryService, "_local_candidates", return_value=[
+            ("codex", "local_cli", cli), ("claude", "local_cli", root / "missing"), ("claude", "local_cli", cli)]))
+        probe = self.enterContext(patch("character_agent.harness.discovery._probe"))
+        engine = Engine(self.logs.server, root, RuntimeSettings(root, lambda *_: False), None, threading.RLock(), harness_sites=None,
+                        session_factory=None, permission=None, busy=None, configure=None)
+        self.program.side_effect = engine.program
+        self.prompt("a")
+        self.run.return_value = subprocess.CompletedProcess([], 0, '[{"sessionId":"a","status":"waiting"}]')
+        self.logs.start(lambda key: None, lambda: None)
+        self.assertTrue(self.poked.wait(2))
+        until(self, lambda: self.run.call_count > 2, 1)
+        self.assertEqual(self.run.call_args.args[0], [str(cli), "agents", "--json"])
+        self.assertEqual(self.registry.sessions["claude", "a"].effective_state, "awaiting_input")
+        probe.assert_not_called()
 
     def test_stopping_during_program_discovery_prevents_the_query(self):
         self.prompt("a")

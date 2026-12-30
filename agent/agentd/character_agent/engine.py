@@ -5,7 +5,7 @@ import time
 from types import SimpleNamespace
 
 from character_agent.harness import acp_agents, deepseek
-from character_agent.harness.discovery import DiscoveryService
+from character_agent.harness.discovery import DiscoveryService, _runnable
 from character_agent.harness.pi_config import user_models_path
 from character_agent.harness.registry import HARNESSES, acp_agent, native_web
 from character_agent.services.kernel_login import KernelLogin
@@ -276,8 +276,12 @@ class Engine:
         return "plan_required" if found["authenticated"] else "auth_required"
 
     def program(self, backend):
-        found = self._selected_runtime(next((engine for engine in self._engines() if engine["backend"] == backend),
-                                            {"backend": backend, "executable": None}))
+        engine = next((engine for engine in self._engines() if engine["backend"] == backend), {"backend": backend, "executable": None})
+        if self.discovery is None:  # chat is off: only look for the file, as a scan also asks every CLI about its sign-in
+            paths = [Path(engine["executable"])] if engine["executable"] else [
+                path for name, _, path in DiscoveryService(path=self.state_dir / "runtime-discovery.json")._local_candidates() if name == backend]
+            return next((str(path.absolute()) for path in paths if _runnable(path)), None)
+        found = self._selected_runtime(engine)
         return found["path"] if found else None
 
     def _auto_select(self, refresh=False, *, wait=True):
