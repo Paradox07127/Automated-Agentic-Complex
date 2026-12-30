@@ -216,9 +216,9 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
 
   protected exited(code: number | null, signal: NodeJS.Signals | null, message: string, cause: string | null,
     where: () => Promise<Link | null>): ChildState {
-    const detail = cause !== null && { detail: cause };
+    const detail = cause !== null && { detail: cause }, wrong = this.missing.length > 0 || code === 3;
     recordCrash(this.options.supportDir, { component: 'helper', code: 'helper_exit', message, ...detail, exit: signal ?? code ?? undefined, ...this.gone,
-      fault: { cause: 'crashed' } }, where());
+      fault: { cause: wrong ? 'version_mismatch' : 'crashed' } }, wrong ? Promise.resolve(null) : where());
     if (this.missing.length > 0) return failedState({ code: 'helper_protocol_mismatch', detail: `wrong version: no ${this.missing.join(', ')}` });
     return code === 3 ? failedState({ code: 'helper_protocol_mismatch', detail: `client protocol ${PROTOCOL}` })
       : crashState(this.backoff.recordCrash(), { code: 'helper_exit', ...detail });
