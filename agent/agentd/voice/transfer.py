@@ -121,19 +121,23 @@ def remove_tree(path):
         shutil.rmtree(path)
 
 
-def unpack(root, f):
+def unpack(root, f, stop):
     """Extracts f's archive beside f.unpack and renames its one top directory to it, replacing what an interrupted
-    earlier unpack left there."""
+    earlier unpack left there. Cancelled, f.unpack as it was, once stop is set."""
+    def each(member, path):
+        _check_cancelled(stop)
+        return tarfile.data_filter(member, path)
     dest, temp = root / f.unpack, root / (f.unpack + UNPACKING)
     make_parents(root, f.unpack)
     remove_tree(temp)
     temp.mkdir()
     try:
         with tarfile.open(root / f.name, "r:gz") as archive:
-            archive.extractall(temp, filter="data")
+            archive.extractall(temp, filter=each)
         tops = list(temp.iterdir())
         if len(tops) != 1 or not real_dir(tops[0]):
             raise Failed("unpack", f"{f.name} has no single top directory")
+        _check_cancelled(stop)
         remove_tree(dest)
         os.replace(tops[0], dest)
     except tarfile.TarError as error:

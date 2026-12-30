@@ -228,7 +228,7 @@ class BaseModel:
             for f in self.manifest.files:
                 if self._fetched(f) and not self._done(f):
                     self._worker.update(state="verifying")
-                    transfer.unpack(self.root, f)
+                    transfer.unpack(self.root, f, self._worker.stop)
                     self._record(f, f.unpack)
             if lost:
                 raise transfer.Failed(f"import_missing:{lost}")
@@ -247,7 +247,7 @@ class BaseModel:
                 raise transfer.Failed(f"import_missing:{lost}")
             for f in self.manifest.files:
                 if f.unpack:
-                    transfer.unpack(stage, f)
+                    transfer.unpack(stage, f, self._worker.stop)
             if self._worker.stop.is_set():
                 raise transfer.Cancelled
             self._replacement = "switching"

@@ -195,7 +195,7 @@ class Store:
         worker.bring(staging, [*archives, *files.values()], room=entry["installed_bytes"] - kept)
         payload = staging / UNPACKED / "payload"
         for archive in archives:
-            unpack(staging, archive)
+            unpack(staging, archive, worker.stop)
         if not archives:
             payload.mkdir(parents=True)
             atomic_write_json(payload.with_name("component.json"), {key: entry[key] for key in ("id", "version", "platform", "bytes")})
