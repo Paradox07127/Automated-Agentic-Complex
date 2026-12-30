@@ -493,6 +493,7 @@ class Memory:
         return row is not None and row[0] == "1"
 
     def _insert(self, fact_id, version, kind, text, source, evidence, occurred_at, owner=None, *, by):
+        """occurred_at: when the user said or did it; None: now, as it is recorded."""
         row_id = self.db.execute("INSERT INTO facts (fact_id, version, kind, text, source, evidence, occurred_at, recorded_at,"
                         " state, owner, changed_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)",
                         (fact_id, version, kind, text, source, evidence, occurred_at, self.clock(), owner, by)).lastrowid
@@ -501,22 +502,22 @@ class Memory:
 
     def correct(self, fact_id, text, *, expected_version=None):
         with self.forgetting(), self.lock, self.db:
-            row = self.db.execute("SELECT version, kind, source, occurred_at, owner FROM facts WHERE fact_id = ? AND state = 'active'",
+            row = self.db.execute("SELECT version, kind, source, owner FROM facts WHERE fact_id = ? AND state = 'active'",
                                   (fact_id,)).fetchone()
             if row is None:
                 raise KeyError(fact_id)
-            version, kind, source, occurred_at, owner = row
+            version, kind, source, owner = row
             if expected_version is not None and version != expected_version:
                 raise VersionConflict(version)
-            self._correct(fact_id, version, kind, text, "confirmed_by_user" if source in OBSERVED else source, occurred_at, owner, by="user")
+            self._correct(fact_id, version, kind, text, "confirmed_by_user" if source in OBSERVED else source, owner, by="user")
             self.revision += 1
         return version + 1
 
-    def _correct(self, fact_id, version, kind, text, source, occurred_at, owner, evidence=None, *, by):
+    def _correct(self, fact_id, version, kind, text, source, owner, evidence=None, *, by):
         """version: the one that goes. evidence None: of its own the dates of the words it was taken from."""
         self._forget_words(fact_id)
         if evidence is None:
             [kept] = self.db.execute("SELECT evidence FROM facts WHERE fact_id = ? AND version = ?", (fact_id, version)).fetchone()
             evidence = [ref for ref in json.loads(kept) if ref.startswith(QUOTE)]
         self._supersede(fact_id)
-        self._insert(fact_id, version + 1, kind, text, source, json.dumps(evidence, ensure_ascii=False), occurred_at, owner=owner, by=by)
+        self._insert(fact_id, version + 1, kind, text, source, json.dumps(evidence, ensure_ascii=False), None, owner=owner, by=by)

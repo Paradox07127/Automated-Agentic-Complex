@@ -137,8 +137,8 @@ class MemoryTurn(ToolSource):
             raise ValueError('previously_rejected')
         if op == "add":
             owner = self.character_id if args.get("scope") == "character" else None
-            old = db.execute("SELECT fact_id,version FROM facts WHERE text=? AND kind=? AND source=? AND state='active' AND owner IS ?",
-                             (text, kind, source, owner)).fetchone()
+            old = db.execute("SELECT fact_id,version FROM facts WHERE text=? AND kind!='name' AND (kind='birthday')=? AND source=? AND state='active' AND owner IS ?",
+                             (text, kind == 'birthday', source, owner)).fetchone()
             if old:
                 return {"outcome": "unchanged", "fact_id": old[0], "version": old[1]}
             ident, version = str(uuid.uuid4()), 1
@@ -147,7 +147,7 @@ class MemoryTurn(ToolSource):
             outcome = "stored"
             self.stored.append(ident)
         elif op == "correct":
-            self.memory._correct(ident, version, kind, text, source, None, row[3], self._evidence(args), by="character")
+            self.memory._correct(ident, version, kind, text, source, row[3], self._evidence(args), by="character")
             version += 1
             self.changed.append((ident, False))
             outcome = "corrected"

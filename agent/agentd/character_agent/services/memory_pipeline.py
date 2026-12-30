@@ -489,31 +489,33 @@ class MemoryPipeline:
                 findings['rejected'].append({'proposal':item,'reason':'previously_forgotten'}); continue
             owner = sources[0]['character_id'] if item['scope'] == 'character' else None
             named = item['kind'] == 'name'
+            # The user may have filed the same fact under another kind, which it keeps.
+            alike = "kind='name'" if named else "kind NOT IN ('name','birthday')"
             same_as = None if named else item.get('same_as')
-            old = db.execute("SELECT fact_id,version FROM facts WHERE fact_id=? AND kind=? AND owner IS ? AND state='active'",
-                             (same_as,item['kind'],owner)).fetchone() if isinstance(same_as,str) else None
+            old = db.execute(f"SELECT fact_id,version,kind FROM facts WHERE fact_id=? AND {alike} AND owner IS ? AND state='active'",
+                             (same_as,owner)).fetchone() if isinstance(same_as,str) else None
             if old is None:
-                old = next((row for row in db.execute("SELECT fact_id,version,text FROM facts WHERE kind=? AND owner IS ? AND state='active'", (item['kind'],owner))
-                            if (row[2] == text if named else normalized_text(row[2]) == normalized_text(text))), None)
-            renamed = occurred = None
+                old = next((row for row in db.execute(f"SELECT fact_id,version,kind,text FROM facts WHERE {alike} AND owner IS ? AND state='active'", (owner,))
+                            if (row[3] == text if named else normalized_text(row[3]) == normalized_text(text))), None)
+            renamed = None
             supported = {ref['source_id'] for ref in item['evidence']}
             sightings = [src for src in sources if src['source_id'] in supported]
             said = max(src['at'] for src in sightings)
             if old is None and named:
-                current, occurred = current_name(db), said
+                current = current_name(db)
                 if current and current[3] > said:
                     findings['rejected'].append({'proposal':item,'reason':'superseded_name'}); continue
-                old = renamed = current[:2] if current else None
+                old = renamed = (*current[:2], 'name') if current else None
             elif old is None and isinstance(item.get('supersedes'),str):
-                replaced = db.execute("SELECT fact_id,version,source,recorded_at FROM facts WHERE fact_id=? AND kind=? AND owner IS ? AND state='active'",
-                                      (item['supersedes'],item['kind'],owner)).fetchone()
-                if replaced and replaced[3] > said:
+                replaced = db.execute("SELECT fact_id,version,kind,source,COALESCE(occurred_at,recorded_at) FROM facts"
+                                      f" WHERE fact_id=? AND {alike} AND owner IS ? AND state='active'", (item['supersedes'],owner)).fetchone()
+                if replaced and replaced[4] > said:
                     findings['rejected'].append({'proposal':item,'reason':'stale_supersede'}); continue
                 # An observation or inference never retires what the user said.
-                if replaced and (replaced[2] not in TRUSTED or item['source'] in TRUSTED):
-                    old = renamed = replaced[:2]
+                if replaced and (replaced[3] not in TRUSTED or item['source'] in TRUSTED):
+                    old = renamed = replaced[:3]
             elif old and item['source'] in TRUSTED and db.execute("SELECT source FROM facts WHERE fact_id=? AND state='active'", (old[0],)).fetchone()[0] not in TRUSTED:
-                renamed = old[:2]
+                renamed = old[:3]
             if old and memory._locked(old[0]):
                 findings['rejected'].append({'proposal':item,'reason':'memory_locked'}); continue
             seen = [src for src in sightings if src['kind'] == 'summary']
@@ -534,12 +536,12 @@ class MemoryPipeline:
                 if any(ref.startswith(QUOTE) for ref in prior): quotes = []
                 # A confirmed fact what was seen only reinforced stays when that is forgotten.
                 if trust in TRUSTED: evidence = [ref for ref in evidence if ref.startswith('agent_run:')]
-                db.execute("UPDATE facts SET evidence=? WHERE fact_id=? AND state='active'",
-                           (json.dumps(list(dict.fromkeys(prior+evidence+quotes)),ensure_ascii=False), ident))
+                db.execute("UPDATE facts SET evidence=?,occurred_at=MAX(COALESCE(occurred_at,recorded_at),?) WHERE fact_id=? AND state='active'",
+                           (json.dumps(list(dict.fromkeys(prior+evidence+quotes)),ensure_ascii=False), said, ident))
             else:
-                ident, version = (renamed[0], renamed[1]+1) if renamed else (str(uuid.uuid4()), 1)
+                ident, version, kind = (renamed[0], renamed[1]+1, renamed[2]) if renamed else (str(uuid.uuid4()), 1, item['kind'])
                 if renamed: memory._supersede(ident)
-                memory._insert(ident,version,item['kind'],text,item['source'],json.dumps(evidence+quotes,ensure_ascii=False),occurred,owner=owner,by='pipeline')
+                memory._insert(ident,version,kind,text,item['source'],json.dumps(evidence+quotes,ensure_ascii=False),said,owner=owner,by='pipeline')
             db.executemany('INSERT OR IGNORE INTO fact_sightings VALUES(?,?,?,1)',
                            [(ident, src['source_id'], dt.date.fromtimestamp(src['at']).isoformat()) for src in sightings])
             [source] = db.execute("SELECT source FROM facts WHERE fact_id=? AND state='active'", (ident,)).fetchone()

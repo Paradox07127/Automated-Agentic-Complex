@@ -310,6 +310,29 @@ class DailyPassTests(unittest.TestCase):
         self.assertEqual([f['text'] for f in self.memory.active()], ['喜欢深色主题'])
         self.assertEqual([r['reason'] for r in result['rejected']], ['stale_supersede'])
 
+    def test_days_read_late_keep_the_order_the_user_said_things_in(self):
+        said = lambda turn_id, kind, text, **more: {'no_new_knowledge': False, 'memories': [  # noqa: E731
+            {'scope': 'shared', 'kind': kind, 'text': text, 'evidence': [{'source_id': f'history:{turn_id}', 'quote': text}], **more}]}
+        self.turn('lyon', '我住在里昂', self.day - 86400)
+        self.turn('nice', '我住在尼斯', self.day)
+        self.reply = said('lyon', 'fact', '我住在里昂')
+        self.run_previous_day()
+        self.reply = said('nice', 'fact', '我住在尼斯', supersedes=self.memory.active()[0]['fact_id'])
+        self.run_previous_day()
+        self.assertEqual([f['text'] for f in self.memory.active()], ['我住在尼斯'])
+        # An edit in the profile is newer than what was said before it, whenever the day of that is read.
+        self.turn('dana', '叫我小达', self.day + 86400)
+        self.turn('morgan', '叫我阿摩', self.day + 2 * 86400)
+        self.now = self.day + 86400 + 19 * 3600
+        self.reply = said('dana', 'name', '小达', evidence=[{'source_id': 'history:dana', 'quote': '叫我小达'}])
+        self.pipeline.run_day()
+        self.now = self.day + 2 * 86400 + 18 * 3600
+        self.memory.correct(self.memory.name()[0], '莱利')
+        self.now += 3600
+        self.reply = said('morgan', 'name', '阿摩', evidence=[{'source_id': 'history:morgan', 'quote': '叫我阿摩'}])
+        self.pipeline.run_day()
+        self.assertEqual((len(self.calls), self.memory.title()), (4, '莱利'))
+
     def test_a_message_answered_with_the_next_one_is_a_source_of_its_own(self):
         midnight = day_span(datetime.date(2026, 12, 16))[0]
         for turn_id, text, at, state in (('first', '我会弹羽管键琴', midnight - 5, 'failed'), ('stopped', '算了', self.day, 'cancelled')):
