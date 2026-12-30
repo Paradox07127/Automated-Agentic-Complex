@@ -25,6 +25,8 @@ def _copies(game, name, n):
         new, rng = copy.copy(game), random.Random(seeds[k])
         vars(new).update(pickle.loads(blob), _rng=rng)
         for other, seat in new._seats.items():
+            if seat.pending is not None and seat.pending["kind"] == "suit":  # what its blessing does needs one
+                new._resolve(other, character_policy.answer(new._view(other), seat.pending))
             seat.pending = None
             if new.phase == "play":
                 rng.shuffle(seat.deck)

@@ -331,6 +331,18 @@ class HardTest(unittest.TestCase):
         self.assertTrue(game._seats[CHARACTER].relics)
         self.assertIs(game._seats[USER].pending, waiting)
 
+    def test_she_shops_while_the_user_has_yet_to_pick_the_suit_of_a_blessing(self):
+        game = bj.Game(Rigged([10, 10], [10, 5]), level="hard")
+        game._settle()
+        game.end_summary()
+        game._gain_relic(USER, "R71")
+        self.assertEqual(game._seats[USER].pending["kind"], "suit")
+        with patch.multiple(bj.lookahead, DRAW_GAMES=4, SHOP_GAMES=4):
+            while game.next_step_s() is not None:
+                game.computer_step()
+        self.assertTrue(game._seats[CHARACTER].visit.ready)
+        self.assertIsNone(game._seats[USER].state["R71"]["suit"], "it stays the user's to pick")
+
     def test_a_hard_game_of_four_ends_with_one_survivor_or_none(self):
         game = bj.Game(random.Random(4), 2, "hard")
         with patch.multiple(bj.lookahead, DRAW_GAMES=4, SHOP_GAMES=4):
