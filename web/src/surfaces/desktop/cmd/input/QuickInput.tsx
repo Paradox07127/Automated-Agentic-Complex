@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type SayReplyTo, type SayRequest, type SayResult, type SaySurface } from '../../../../bridge';
 import { get, post, seg } from '../../../../bridge/agentd';
+import type { SayResponse } from '../../../../bridge/agentd-routes.generated';
 import type { WireRuntimePublic } from '../../../../domain';
 import { useAgentdConnection, useBackendRecovering, useRuntimeSnapshot } from '../../../../data/runtimeSnapshot';
 import { bridgeFailure, codeText } from '../../../../domain/errorText';
@@ -194,11 +195,11 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
           ? { window: { window_id: attachment.windowId, pid: attachment.pid, app: attachment.app, bundle_id: attachment.bundleId, title: attachment.title } }
           : await lookTarget();
       if (target && 'why' in target) return { ok: false, reason: 'rejected', detail: target.why };
-      return post(`/plugins/${seg(a.plugin)}/actions/${seg(a.action)}`, {
+      return post<Extract<SayResponse, { line_id: string }>>(`/plugins/${seg(a.plugin)}/actions/${seg(a.action)}`, {
         ...(a.inputs.includes('typed') && { typed: words }),
         ...(a.inputs.includes('selection') && quote && { quote }),
         ...(target && { look_window: target.window }),
-      }).then(() => ({ ok: true }), (e: unknown) => ({ ok: false, reason: 'rejected', detail: reasonOrOff(e) }));
+      }).then((r) => ({ ok: true, line: r.line_id, conversation: r.conversation_id ?? undefined, cursor: r.accepted_cursor, quiet: r.quiet }), (e: unknown) => ({ ok: false, reason: 'rejected', detail: reasonOrOff(e) }));
     });
   };
 

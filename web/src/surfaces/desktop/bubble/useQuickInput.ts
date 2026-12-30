@@ -12,7 +12,7 @@ export interface OpenInput {
   replyTo?: SayReplyTo;
 }
 
-/** A line that went out: the id of her answer and what 重试 sends again. */
+/** A line that went out: the id of her answer and what 重试 sends again; a 「/」 action has no `request`. */
 export interface SentLine {
   line: string;
   conversation?: string | undefined;
@@ -20,11 +20,11 @@ export interface SentLine {
   cursor?: string | undefined;
   /** Its answer shows in the chat page alone. */
   quiet?: boolean | undefined;
-  request: SayRequest;
+  request?: SayRequest | undefined;
 }
 
 export function sentLine({ line, conversation, cursor, quiet }: Extract<SayResult, { ok: true }>, request?: SayRequest): SentLine | undefined {
-  return line && request ? { line, conversation, cursor, quiet, request } : undefined;
+  return line ? { line, conversation, cursor, quiet, request } : undefined;
 }
 
 /** 快速输入, a capsule alone or the talk window's foot; its attachment stays until ✕ or a sent line. */

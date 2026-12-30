@@ -43,13 +43,15 @@ export const saidBar = (id: string, text: string, conversation?: string): Bar =>
   id, kind: 'main', text, phase: 'linger', reason: null, error: null, held: false, left: 0, conversation,
 });
 
-const same = (a: Bar, b: Bar) => a === b || (a.text === b.text && a.phase === b.phase && a.error === b.error);
+const same = (a: Bar, b: Bar) => a === b || (a.text === b.text && a.phase === b.phase && a.error === b.error && a.offline === b.offline);
 
 const put = (rows: readonly TalkRow[], row: TalkRow, at: number) => [...rows.slice(0, at), row, ...rows.slice(at)].slice(-TALK_KEEP);
 
-/** Where a line the user sent at `since` goes: her answer can be accepted before the send returns, so above her lines that
- *  came since and still think; one that already thought then answers an earlier line. */
-function sentAt(rows: readonly TalkRow[], since: number): number {
+/** Where a line the user sent at `since` goes: above her answer (`line`) that came before the send returned, else above her
+ *  lines that came since and still think; one that already thought then answers an earlier line. */
+function sentAt(rows: readonly TalkRow[], since: number, line?: string): number {
+  const answer = rows.findIndex((r) => r.kind === 'her' && r.bar.id === line);
+  if (answer >= 0) return answer;
   let at = rows.length;
   while (at > 0) {
     const r = rows[at - 1]!;
@@ -94,7 +96,7 @@ export function useTalkLog() {
         const now = Date.now();
         const next = showing(live(now), now);
         const you = { kind: 'you', id: `you:${(sent.current += 1)}`, text, at: now, sent: line } as const;
-        log.current = { ...next, rows: put(next.rows, you, sentAt(next.rows, since)) };
+        log.current = { ...next, rows: put(next.rows, you, sentAt(next.rows, since, line?.line)) };
         bump((n) => n + 1);
       },
       /** Nothing of hers shows from now: the rows stay TALK_TTL_MS for her next line to come back with. */

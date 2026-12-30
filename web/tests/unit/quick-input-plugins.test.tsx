@@ -22,7 +22,8 @@ const SELECTION: Attachment = { kind: 'selection', text: '这个需求今天必�
 const WINDOW: Attachment = { kind: 'window', windowId: 42, pid: 420, app: 'Preview', bundleId: 'com.apple.Preview', title: 'scan.pdf' };
 
 /** The box with `text` typed; `reads` answers GET /plugins in turn, the last one for the rest. */
-async function typed(text: string, attachment: Attachment | null = null, reads: Array<() => MockResponse | Promise<MockResponse>> = [], action: MockResponse = { status: 202, body: {} }) {
+async function typed(text: string, attachment: Attachment | null = null, reads: Array<() => MockResponse | Promise<MockResponse>> = [], action: MockResponse = { status: 202, body: { line_id: 'l1' } }) {
+  const onSent = vi.fn();
   const posted: Array<[string, unknown]> = [];
   const table = () => ({ status: 200, body: pluginsBody({ light_ai: true, screen_reading: true }, null, false, [USER_PLUGIN, REWRITE, { ...STAGED_PLUGIN, on: false, state: 'off' }]) });
   const routes: MockRoute[] = [
@@ -32,9 +33,9 @@ async function typed(text: string, attachment: Attachment | null = null, reads: 
   window.agenticComplex = createFakeBridge({ surface: 'stack', still: true, routes });
   const say = vi.spyOn(window.agenticComplex.desktop, 'say');
   const front = vi.spyOn(window.agenticComplex.app, 'lookTarget');
-  render(<QuickInput kind="capsule" role="她" autoFocus={false} look attachment={attachment} surface="quick_input" onClose={() => {}} onSent={() => {}} />);
+  render(<QuickInput kind="capsule" role="她" autoFocus={false} look attachment={attachment} surface="quick_input" onClose={() => {}} onSent={onSent} />);
   await flush(async () => void fireEvent.change(screen.getByRole('textbox'), { target: { value: text } }));
-  return { posted, say, front, enter: () => flush(async () => void fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })) };
+  return { posted, onSent, say, front, enter: () => flush(async () => void fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })) };
 }
 const options = async () => within(await screen.findByRole('listbox', { name: '插件' })).getAllByRole('option').map((o) => o.textContent);
 
@@ -71,12 +72,13 @@ describe('快速输入 「/」', () => {
     expect(blocked.posted).toEqual([]);
   });
 
-  it('runs the picked action with the words after its name and the attached selection, and says nothing to her', async () => {
+  it('runs the picked action with the words after its name and the attached selection, says nothing to her, and names the line that answers it', async () => {
     const q = await typed('/改一下 客气点', SELECTION);
     await options();
     await flush(async () => void fireEvent.click(screen.getByRole('button', { name: '发送消息' })));
     await waitFor(() => expect(q.posted).toEqual([['/plugins/carol.rewrite/actions/redo', { typed: '客气点', quote: { text: SELECTION.text, app: '备忘录' } }]]));
     expect(q.say).not.toHaveBeenCalled();
+    expect(q.onSent).toHaveBeenCalledExactlyOnceWith('/改一下 客气点', expect.any(Number), expect.objectContaining({ line: 'l1' }));
   });
 
   it('sends nothing to her while the action list is being read or did not read, and ⏎ reads it again', async () => {
