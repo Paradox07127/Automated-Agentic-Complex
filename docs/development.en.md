@@ -74,6 +74,20 @@ npm --prefix web ci --ignore-scripts
 npm --prefix web run dev
 ```
 
+## Example: look up external notes with Pi
+
+[reference_notes.py](examples/reference_notes.py) serves two invented board game notes over MCP stdio. With Pi's native tools enabled, add this entry under `mcpServers` in the user's Pi `mcp.json`. Replace the placeholders with absolute paths in this checkout. Remove the entry to disconnect it.
+
+```json
+{"reference":{"command":"<agent environment Python>","args":["-I","<path to reference_notes.py>"]}}
+```
+
+Try `lookup` with `{"query":"tiles"}`. By default there is no write tool. To collect drafts, append `"--inbox"` and the absolute path of a separate, existing review folder to `args`. Then `suggest` accepts text alone for a new note, or text plus the ID and revision from a lookup for a correction. It leaves one JSON draft per call. A person reviews the draft and checks the revision again in the source collection; the example cannot apply it.
+
+To use a read-only export, append `"--snapshot"` and its absolute path to `args`. Format: `{"tiles":{"revision":2,"text":"Use square tiles."}}`. Use unique IDs of 1–64 characters, a positive integer revision that increases with each edit, and 1–500 characters of text. The file is limited to 256 KiB. A lookup returns up to five matches.
+
+Export only records the user chose to share with the current model. Native tools are not a sandbox. Keep control of the source collection outside the agent's reach. This example does not change the character's memory or require External Agent Access.
+
 ## Build and test
 
 agentd unit tests (install the Pi runtime first):
