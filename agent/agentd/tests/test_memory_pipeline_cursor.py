@@ -59,6 +59,36 @@ class MemoryCursorTests(unittest.TestCase):
         runs.keep_detail('other', runs.detail(kept)['detail'], current)
         self.assertEqual(runs.detail('other')['detail'], runs.detail(kept)['detail'])
 
+    def test_the_words_a_deleted_conversation_added_to_another_ones_task_leave_the_extractions(self):
+        topics, runs, jobs = self.server.history.conversations, self.c.store, self.c.jobs.store
+        def added(turn, words):
+            """A finished task of the open conversation, to which a later one, already read, added words. Deletes that one."""
+            ident = jobs.submit('周报', {'character_id': 'aster', 'user_request': '写周报', 'instruction': '写周报'},
+                                conversation_id=topics.active)['job_id']
+            topics.create()
+            self.source(ident=turn)
+            self.pipeline.run_once()
+            jobs.add(ident, jobs.get(ident)['run_id'], words, '', turn)
+            with jobs.lock, jobs.db:
+                jobs.db.execute("UPDATE personal_jobs SET state='succeeded',result='{}',updated_at=? WHERE job_id=?", (time.time()-7200, ident))
+            topic = topics.get(topics.active)
+            request = SimpleNamespace(server=self.server, body=lambda: {'expected_version': topic['revision']}, json=lambda *reply: reply)
+            return lambda: self.assertEqual(control_panel.delete(request, topic['id']), (200, {'deleted': True}))
+        delete = added('first', '再加上张三的工资')
+        kept = self.pipeline.run_once()['run_id']
+        self.assertIn('张三', str(runs.detail(kept)['detail']))
+        delete()
+        self.assertNotIn('张三', str(runs.detail(kept)['detail']))
+        # The next batch waits for its turn at the model while its source goes.
+        delete, acquire = added('second', '再加上李四的工资'), self.c.semantic.scheduler.acquire
+        calls = len(self.sessions)
+        def deleted_first(purpose, valid):
+            delete()
+            acquire(purpose, valid)
+        with patch.object(self.c.semantic.scheduler, 'acquire', deleted_first), self.assertRaisesRegex(ValueError, 'semantic_cancelled'):
+            self.pipeline.run_once()
+        self.assertEqual(len(self.sessions), calls)
+
     def test_old_history_is_paged_oldest_first_and_cursor_survives_restart(self):
         now=time.time()
         for i in range(230):

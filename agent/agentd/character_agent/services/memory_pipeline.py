@@ -219,12 +219,15 @@ class MemoryPipeline:
         return lambda: s.memory.content_epoch == epoch \
             and not s.closing and not self.stopped.is_set() and s.avatar['visible']
 
-    def _untouched(self, valid, sources):
-        """valid until one of sources is forgotten too: what the user deletes while it waits for the model is not sent."""
-        memory, ids = self.server.memory, json.dumps([source['source_id'] for source in sources])
+    def _untouched(self, valid, sources, before):
+        """valid until one of sources is forgotten or loses words too: what the user deletes while it waits for the model is not sent.
+        before: how many sources the run store had redacted before these were read."""
+        memory, redacted = self.server.memory, self.controller.store.redacted_sources
+        named = {source['source_id'] for source in sources}
+        ids = json.dumps(list(named))
 
         def still():
-            if not valid(): return False
+            if not valid() or not named.isdisjoint(redacted[before:]): return False
             with memory.lock:
                 return memory.db.execute("SELECT 1 FROM agent_memory_processed WHERE version='forgotten' AND source_id IN"
                                          " (SELECT value FROM json_each(?))", (ids,)).fetchone() is None
@@ -232,7 +235,7 @@ class MemoryPipeline:
 
     def run_once(self):
         s, c = self.server, self.controller
-        valid = self._fence()  # before the read: a forget during it voids the batch
+        valid, before = self._fence(), len(c.store.redacted_sources)  # before the read: a forget during it voids the batch
         if s.memory.paused() or not valid(): return None
         sources = self.sources()
         if not sources or not self.due(sources): return None
@@ -250,7 +253,7 @@ class MemoryPipeline:
         shown = [{k:v for k,v in source.items() if k!='version'} for source in sources]
         try:
             run = c.semantic.run('memory_extract', INSTRUCTIONS, {'sources':shown}, schema=SCHEMA,
-                                 valid=self._untouched(valid, sources), validate_output=validate_output, character_id=character_id, item='batch')
+                                 valid=self._untouched(valid, sources, before), validate_output=validate_output, character_id=character_id, item='batch')
         except ValueError as exc:
             if str(exc) not in MATERIAL: raise
             self._quarantine(sources, str(exc))
@@ -325,7 +328,7 @@ class MemoryPipeline:
 
     def run_day(self):
         s, c, memory = self.server, self.controller, self.server.memory
-        valid = self._fence()
+        valid, before = self._fence(), len(c.store.redacted_sources)
         if memory.paused() or not valid() or not s.characters.available(s.character): return None
         last = dt.datetime.fromtimestamp(self.clock() - DAY_DUE_S).date() - dt.timedelta(days=1)
         cursors = json.loads(memory.setting('agent_memory_day_cursor') or '{}')
@@ -365,7 +368,7 @@ class MemoryPipeline:
         run = None
         try:
             run = c.semantic.run('memory_extract', DAY_INSTRUCTIONS, {'day':day.isoformat(), 'sources':shown, 'existing':existing},
-                                 schema=DAY_SCHEMA, valid=self._untouched(valid, sources), validate_output=validate_output, character_id=s.character, item='day')
+                                 schema=DAY_SCHEMA, valid=self._untouched(valid, sources, before), validate_output=validate_output, character_id=s.character, item='day')
             if isinstance(findings, ValueError): raise findings
             if not valid() or digest([(r['source_id'], r['version']) for r in self.day_sources(span, most)]) != mark[1]:
                 raise ValueError('memory_sources_changed')

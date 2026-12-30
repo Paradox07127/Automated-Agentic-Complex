@@ -48,7 +48,7 @@ class DailyPassTests(unittest.TestCase):
                     'evidence': []}
         controller = SimpleNamespace(server=self.server, semantic=SimpleNamespace(run=run, chars=lambda most: most), _permitted=lambda source, row=None: True,
                                      knowledge=lambda **_: SimpleNamespace(sanitize=lambda item, complete: item), jobs=None, observations=None,
-                                     store=SimpleNamespace(keep_detail=Mock()))
+                                     store=SimpleNamespace(keep_detail=Mock(), redacted_sources=[]))
         self.pipeline = MemoryPipeline(controller, clock=lambda: self.now)
         self.day = datetime.datetime(2026, 12, 16, 10, 0).timestamp()
 

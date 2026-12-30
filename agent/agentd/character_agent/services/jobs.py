@@ -296,6 +296,7 @@ class JobStore:
                 # A run names its task by the whole request, the taken-back words with it.
                 self._rename('task', tasks, job['title'])
                 found.append((job, tasks, read and state in ('running', 'waiting_user')))
+            if found and runs is not None: runs.redact_extractions({'job:' + job['job_id'] for job, *_ in found})
         return found
 
     def _unresume(self, ident, run_id, payload):

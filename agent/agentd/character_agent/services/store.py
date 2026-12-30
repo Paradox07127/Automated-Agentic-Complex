@@ -82,6 +82,7 @@ class RunStore:
         self._role_projection = None
         self._web_addresses = {}  # run id -> {page as the model reads it: its real address}; only in memory
         self._extracting = {}  # run id -> sources deleted before keep_detail, which follows finish
+        self.redacted_sources = []  # the sources redact_extractions() was given, in order
         self._redacted_runs = {row[0] for row in self.db.execute('SELECT run_id FROM character_runs WHERE delivery_revoked=1')}
         self.expire()
 
@@ -380,6 +381,7 @@ class RunStore:
 
     def redact_extractions(self, sources):
         with self.lock:
+            self.redacted_sources += sources
             for deleted in self._extracting.values():
                 deleted.update(sources)
             runs = [row[0] for row in self.db.execute(
