@@ -153,12 +153,16 @@ void say_stack(const CONTEXT* from) {
     int used = wsprintfA(line, "%s: crash stack=", g_name);
     __try {
         for (int i = 0; i < kFrames && (i == 0 || context.Rip); ++i) {
+            // A name takes at most 60 characters of 3 bytes each.
+            if (used + 210 > static_cast<int>(sizeof line)) break;
             if (i) line[used++] = ' ';
-            used += place_of(line + used, reinterpret_cast<void*>(context.Rip));
+            // A caller's is the address after its call, which may end the function.
+            const DWORD64 at = i ? context.Rip - 1 : context.Rip;
+            used += place_of(line + used, reinterpret_cast<void*>(at));
             DWORD64 base = 0, frame = 0;
             void* handler = nullptr;
-            if (PRUNTIME_FUNCTION entry = RtlLookupFunctionEntry(context.Rip, &base, nullptr)) {
-                RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, context.Rip, entry, &context, &handler, &frame, nullptr);
+            if (PRUNTIME_FUNCTION entry = RtlLookupFunctionEntry(at, &base, nullptr)) {
+                RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, at, entry, &context, &handler, &frame, nullptr);
             } else {  // a leaf function, or a call to nowhere: only its return address is on the stack
                 context.Rip = *reinterpret_cast<DWORD64*>(context.Rsp);
                 context.Rsp += 8;
