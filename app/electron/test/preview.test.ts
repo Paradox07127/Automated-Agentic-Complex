@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BridgeFailure } from '../src/common/bridge.ts';
-import { PreviewSession, type PreviewSelection } from '../src/main/preview/session.ts';
+import { previewOutput, PreviewSession, type PreviewSelection } from '../src/main/preview/session.ts';
 import { settle } from './wait.ts';
 
 type Message = Record<string, unknown>;
@@ -188,4 +188,11 @@ test('a stage plays at the speed and level the page set, also the next one and o
   assert.equal(sent('volume').length, 2);
   presenter.drawing.length = 0;
   s.disconnect();
+});
+
+test('the preview is drawn at the pixels it takes on screen, a tall or wide one at the most the service draws, in its shape', () => {
+  assert.deepEqual(previewOutput({ w: 1385, h: 770 }, 2), [2768, 1540]);
+  assert.deepEqual(previewOutput({ w: 1920, h: 1080 }, 2), [3072, 1728]);
+  assert.deepEqual(previewOutput({ w: 2560, h: 640 }, 2), [4096, 1024]);
+  assert.deepEqual(previewOutput({ w: 300, h: 150 }, 1), [300, 240]);
 });

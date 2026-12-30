@@ -74,16 +74,14 @@ export interface CameraView {
 
 const DEFAULT_VIEW: CameraView = { turn: 0, tilt: 0, zoom: 1, pan: [0, 0], frame: [0, 0, 1, 1], silhouette: 0 };
 
-const OUTPUT_HEIGHTS = [576, 864, 1152, 1440, 1728];
-const OUTPUT_MAX = 4096;
-/** `rect` (CSS px) × `scale` (device px per CSS px), rounded up to a height of OUTPUT_HEIGHTS, the width from the rect's aspect
- *  to a multiple of 16 within 240–4096: a small resize keeps the output, so the service does not reload. Past 4096 wide the height
- *  comes down to keep the aspect. */
+/** The most pixels a preview is drawn at; the service takes 240–4096 a side. */
+const OUTPUT_MAX = { w: 4096, h: 1728 };
+const OUTPUT_MIN = 240;
+/** The device pixels `rect` (CSS px) takes at `scale` (device px per CSS px), in its shape within OUTPUT_MAX. The width is a multiple
+ *  of 4, as the macOS service would make it. */
 export function previewOutput(rect: { w: number; h: number }, scale: number): [number, number] {
-  const height = OUTPUT_HEIGHTS.find((h) => h >= rect.h * scale) ?? OUTPUT_HEIGHTS.at(-1)!;
-  const width = Math.max(240, Math.ceil((height * rect.w) / rect.h / 16) * 16);
-  if (width <= OUTPUT_MAX) return [width, height];
-  return [OUTPUT_MAX, Math.max(240, Math.floor((OUTPUT_MAX * rect.h) / rect.w / 16) * 16)];
+  const k = Math.min(scale, OUTPUT_MAX.w / rect.w, OUTPUT_MAX.h / rect.h);
+  return [Math.max(OUTPUT_MIN, Math.floor((rect.w * k) / 4) * 4), Math.max(OUTPUT_MIN, Math.round(rect.h * k))];
 }
 
 interface SessionOptions<S> {
