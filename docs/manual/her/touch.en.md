@@ -14,7 +14,7 @@ When you click the Operator or pat her head, she moves and also says something.
 | Click once | Reacts at once, and says a line a moment later. Her head, face, hands and other spots each get a different reaction |
 | Move the mouse back and forth over the top of her head | A head pat. No need to hold the button. A single click on top of her head does not count |
 | Double-click | Opens your [Chat](app:chat) with her |
-| Hold her cheek and drag | Pinches her cheek. Needs **Cheek Pinch Interaction** turned on first |
+| Hold her cheek and drag | Pinches her cheek |
 | Right-click | Opens the [Quick Wheel](wheel.en.md) |
 | Rest the mouse on her | Buttons such as **Say something to the Operator** appear beside her, unless they would cover the chat panel or a card there |
 
@@ -36,7 +36,7 @@ All in [Settings › Operator](app:settings/behavior/beh.touch), except Shortcut
 | Setting | What it does | Default |
 | --- | --- | --- |
 | [Touch Interaction](app:settings/behavior/beh.touch) | Head pats, and different reactions for different body parts. When it is off, clicking her still gets a general reaction | On |
-| [Cheek Pinch Interaction](app:settings/behavior/beh.pinch) | Hold her cheek and drag | Off |
+| [Cheek Pinch Interaction](app:settings/behavior/beh.pinch) | Hold her cheek and drag | On |
 | [Look at the Mouse Pointer](app:settings/behavior/beh.mouse) | Her eyes follow the mouse | On |
 | [Greet on Wake or Unlock](app:settings/behavior/beh.greet) | When you come back after a while away, she glances at you or says hello. See [What she does on her own](behavior.en.md) | On |
 | [Clicking the Operator](app:settings/behavior/avatar_click) | With **Open Quick Input** chosen, clicking her opens the input box at once and she says nothing. A double-click still opens the chat | Operator Interaction |

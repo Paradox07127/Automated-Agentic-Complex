@@ -785,7 +785,7 @@ const TABLE = [
     "id": "beh.pinch",
     "page": "behavior/touch",
     "kind": "toggle",
-    "default": false,
+    "default": true,
     "restart": "none"
   },
   {

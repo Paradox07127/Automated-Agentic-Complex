@@ -70,7 +70,7 @@
   {"key": "allow_window_push", "id": "beh.push", "page": "desktop/windowInteraction", "kind": "toggle", "default": false, "restart": "none", "live": "agentd"},
   {"key": "look_at_cursor", "id": "beh.mouse", "page": "behavior/touch", "kind": "toggle", "default": true, "restart": "none"},
   {"key": "touch_regions", "id": "beh.touch", "page": "behavior/touch", "kind": "toggle", "default": true, "restart": "none"},
-  {"key": "cheek_pinch", "id": "beh.pinch", "page": "behavior/touch", "kind": "toggle", "default": false, "restart": "none"},
+  {"key": "cheek_pinch", "id": "beh.pinch", "page": "behavior/touch", "kind": "toggle", "default": true, "restart": "none"},
   {"key": "greet_on_resume", "id": "beh.greet", "page": "behavior/touch", "kind": "toggle", "default": true, "restart": "none"},
   {"key": "drag_inertia", "id": "beh.inertia", "page": "behavior/expression", "kind": "toggle", "default": true, "restart": "none"},
   {"key": "mood_changes", "id": "beh.moods", "page": "behavior/expression", "kind": "toggle", "default": true, "restart": "none", "live": "agentd"},
