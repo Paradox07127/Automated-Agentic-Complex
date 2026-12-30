@@ -93,22 +93,22 @@ def show_endpoint(s):
     screen = f(f(0.53)-f(f(0.02)*f(s['y_axis_value'])))
     delta = f(atan(f(f(f(2*screen)-1)*tan(f(f(f(s['vertical_fov'])*RADIANS)*0.5))))*DEGREES)
     forward = qact(qaxis(f(-f(delta*RADIANS)), normalize(cross([0.0, 1.0, 0.0], toward))), toward)
-    return dict(slot=s['slot'], position=position, look_at=vadd(position, forward), vertical_fov=f(s['vertical_fov']), reference_aspect=f(s['reference_aspect']),
+    return dict(slot=s.get('slot'), position=position, look_at=vadd(position, forward), vertical_fov=f(s['vertical_fov']), reference_aspect=f(s['reference_aspect']),
                 near=f(s['near']), far=f(s['far']), orbit_pivot=follow)
 
 
 def load_config(root, record, pack, graph, bins_bytes):
     """Producer inputs from the render config, lighting documents and frame graph of the character of the package at root (ProductLighting.swift)."""
     lighting = document(root, record['lighting'])
-    need(lighting['schema'] == 'metal-product-lighting/v1', 'unsupported product lighting')
+    need(lighting.get('schema', 'metal-product-lighting/v1') == 'metal-product-lighting/v1', 'unsupported product lighting')
     camera = json.loads(pack_rows.resolve(root, pack_rows.single(pack, 'render', 'config')).read_bytes())['camera']
     endpoints = [dict(slot=e['slot'], position=vec(e['position']), look_at=vec(e['look_at']), vertical_fov=f(e['reference_vertical_fov']),
-                      reference_aspect=f(e['reference_aspect']), near=f(e['near']), far=f(e['far']), orbit_pivot=vec(e['look_at'])) for e in (camera['overview'], camera['document'])]
+                      reference_aspect=f(e['reference_aspect']), near=f(e['near']), far=f(e['far']), orbit_pivot=vec(e['look_at'])) for e in (camera[k] for k in ('overview', 'document') if k in camera)]
     endpoints.append(show_endpoint(camera['show_cam']))
     for e in endpoints:
-        need(e['slot'] in camera['slot_bias'], 'camera slot_bias lacks %s' % e['slot']); e['light_bias'] = vec(camera['slot_bias'][e['slot']])
+        e['light_bias'] = vec(camera['slot_bias'][e['slot']]) if 'slot_bias' in camera else [0.0, 0.0]
         need(0 < e['near'] < e['far'] and 0 < e['vertical_fov'] < 180, 'invalid authored camera lens %s' % e['slot'])
-    d, post = lighting['desktop'], lighting['post']
+    d, post = lighting['desktop'], lighting.get('post', {})
     need('charinfo' in lighting and 'environment' in lighting, 'lighting.json has no detail page lighting (charinfo) or environment')
     env = document(root, lighting['environment'])
     exposure = f(f(d['exposure'])*f(2**post.get('camera_exposure_bias_ev', 0)))
@@ -123,14 +123,14 @@ def load_config(root, record, pack, graph, bins_bytes):
     atlas = next(t for t in graph['targets'] if t['id'] == 'atlas-depth'); need(atlas['width'] == atlas['height'], 'square atlas required')
     sh = lighting['shadow']
     charinfo = charinfo_config(root, lighting['charinfo'], f(d['key_intensity']), nodes)
-    return dict(endpoints=endpoints, settings=dict(width=graph['width'], height=graph['height'], slot=2), charinfo=charinfo,
+    return dict(endpoints=endpoints, settings=dict(width=graph['width'], height=graph['height'], slot=len(endpoints)-1), charinfo=charinfo,
                 exposure=exposure,
                 environment=dict(diffuse=f(lighting['environment']['diffuse_multiplier']), specular=f(lighting['environment']['specular_multiplier']),
                                  sh=[vec(row) for row in env['default_sh_rgb_xyzw']]),
                 shadow=dict(resolution=atlas['width'], shader_bias=f(sh['shader_bias']), normal_bias=f(sh['normal_bias']), sample_mode=sh['sample_mode'],
-                            receiver_reverse_z=bool(sh['receiver_reverse_z'])),
+                            receiver_reverse_z=bool(sh.get('receiver_reverse_z', True))),
                 spheres=shadow_spheres, bins=dict(byte_count=bins_bytes, tile=32, slices=2048),
-                post=dict(tone_mapping=E['ToneMapping'][post['tone_mapping']], post_ev=f(post.get('post_exposure_bias_ev', 0))),
+                post=dict(tone_mapping=E['ToneMapping'][post.get('tone_mapping', 'aces_modified')], post_ev=f(post.get('post_exposure_bias_ev', 0))),
                 time=dict(delta=f(1/SHADER_RATE), rate=f(SHADER_RATE)))
 
 
@@ -147,7 +147,7 @@ def producer_records(pkg, config):
       environment      values: diffuse_multiplier specular_multiplier default_sh 3x4 (IV parameters are zero)
       shadow           count = atlas resolution; values: shader_bias normal_bias sample_mode receiver_reverse_z
       shadow_sphere    node = rig node, index = ordinal; values: radius local_offset3
-      bins             count = _GlobalBinningBuffer bytes; values: tile_pixels z_slices
+      bins             count = _GlobalBinningBuffer bytes; values: tile_pixels z_slices. None of a package that reads no such buffer
       post_look        index = ToneMapping; values[1]: post_ev
       time             values: delta_seconds frame_rate (shader time of frame N is (N+1)/rate, previous N/rate)
       charinfo         the detail page Volume resolved (charinfo_config). index 0: name = page; values: follow_bias2
@@ -172,7 +172,7 @@ def producer_records(pkg, config):
     e = config['environment']; record('environment', [e['diffuse'], e['specular']]+[v for row in e['sh'] for v in row])
     sh = config['shadow']; record('shadow', [sh['shader_bias'], sh['normal_bias'], sh['sample_mode'], float(sh['receiver_reverse_z'])], count=sh['resolution'])
     for i, s in enumerate(config['spheres']):record('shadow_sphere', [s['radius']]+s['offset'], index=i, node=s['node'])
-    record('bins', [config['bins']['tile'], config['bins']['slices']], count=config['bins']['byte_count'])
+    if config['bins']['byte_count']:record('bins', [config['bins']['tile'], config['bins']['slices']], count=config['bins']['byte_count'])
     record('post_look', [0.0, config['post']['post_ev']], index=config['post']['tone_mapping'])
     record('time', [config['time']['delta'], config['time']['rate']])
     c = config['charinfo']; record('charinfo', c['bias']+[c['intensity'], c['range_bias']]+c['rim'], c['page'])
@@ -273,7 +273,7 @@ def charinfo_config(root, record, intensity, nodes):
     """The detail page lighting of lighting.json's `charinfo` (DetailPageLighting.swift): the page's Volume stack resolved into charInfoCharacterParams rows P0-P5, P8 (rim) and RangeBias, the
     camera-follow bias and the page's light group (charinfo_lights over the rig `nodes`). The main light is white at the desktop
     key intensity."""
-    groups, environment = document(root, record['lights']), document(root, record['environment']); need(environment['schema'] == 'endfield-charinfo-environment/v1', 'unsupported charinfo environment schema')
+    groups, environment = document(root, record['lights']), document(root, record['environment']); need(environment.get('schema', 'endfield-charinfo-environment/v1') == 'endfield-charinfo-environment/v1', 'unsupported charinfo environment schema')
     page = groups.get('volume_'+record['page']); need(page is not None, 'charinfo lights have no volume_%s' % record['page'])
     v = charinfo_volume(volume_parameters(environment['character_volume']['parameters'], False), volume_parameters(page['charLightVolumeData'], True))
     def value(k, n):

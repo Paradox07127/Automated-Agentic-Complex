@@ -1,5 +1,5 @@
 """Split a Metal frame graph into the neutral scene and the Metal product data (the output, its targets and which fused adapter
-rewrites uber-post).
+rewrites uber-post, if any).
 """
 import copy
 
@@ -43,9 +43,9 @@ def vertex_adapter(p):
 def split(graph):
     g = copy.deepcopy(graph)
     known(g, SCENE_TOP+METAL_TOP+OTHER_TOP, 'top-level')
-    known(g['frame_inputs'], SCENE_FRAME+OTHER_FRAME, 'frame_inputs')
-    need(g['schema'] == FRAME_SCHEMA, 'schema %s is not %s' % (g['schema'], FRAME_SCHEMA))
-    need(g.get('source_coordinate_policy') == COORDINATES, 'source_coordinate_policy %s is not %s' % (g.get('source_coordinate_policy'), COORDINATES))
+    fi = g.get('frame_inputs', {}); known(fi, SCENE_FRAME+OTHER_FRAME, 'frame_inputs')
+    need(g.get('schema', FRAME_SCHEMA) == FRAME_SCHEMA, 'schema %s is not %s' % (g.get('schema'), FRAME_SCHEMA))
+    need(g.get('source_coordinate_policy', COORDINATES) == COORDINATES, 'source_coordinate_policy %s is not %s' % (g.get('source_coordinate_policy'), COORDINATES))
     output = g['output']; fused = None
     for p in g['passes']:
         known(p, PASS_KEYS, 'pass %s' % p['id'])
@@ -53,17 +53,16 @@ def split(graph):
             known(f, FULLSCREEN_KEYS+ADAPTER_KEYS, 'fullscreen in pass %s' % p['id'])
             expected = vertex_adapter(p)
             need(f.pop('vertex_adapter', None) == expected, 'pass %s: vertex_adapter differs from the rule (%s)' % (p['id'], expected))
-        if any('fragment_adapter' in f for f in p.get('fullscreen') or []):
-            need(fused is None and p['phase'] == 'uber-post' and len(p['fullscreen']) == 1, 'fragment adapter outside the one uber-post: %s' % p['id'])
+        if any('fragment_adapter' in f for f in p.get('fullscreen') or []) or output in [c['target'] for c in p['colors']]:
+            need(fused is None and p['phase'] == 'uber-post' and len(p['fullscreen']) == 1, 'the output or a fragment adapter outside the one uber-post: %s' % p['id'])
             fused = unfuse(g, p, output)
-    need(fused is not None, 'no fused uber-post')
+    need(fused is not None, 'no uber-post into the output')
     product_targets = {output} | ({fused['presentation_additive']} if 'presentation_additive' in fused else set())
     for p in g['passes']:
         used = [c['target'] for c in p['colors']]+p['reads']+list((p.get('texture_bindings') or {}).values())
         need(not set(used) & product_targets, 'original pass %s uses product target(s) %s' % (p['id'], sorted(set(used) & product_targets)))
-    need(all(t['id'] != POST_GAMMA for t in g['targets']), '%s already exists beside a fused uber-post' % POST_GAMMA)
+    need(all(t['id'] != POST_GAMMA for t in g['targets']), '%s already exists beside uber-post' % POST_GAMMA)
     gamma = dict(id=POST_GAMMA, width=g['width'], height=g['height'], format='rgba32Float')
-    fi = g['frame_inputs']
     scene = {k: g[k] for k in SCENE_TOP if k in g}
     scene.update(targets=[gamma if t['id'] == output else t for t in g['targets'] if t['id'] == output or t['id'] not in product_targets],
                  frame_inputs={k: fi[k] for k in fi if k in SCENE_FRAME})
@@ -72,15 +71,15 @@ def split(graph):
 
 def unfuse(g, uber, post):
     """Returns uber-post to its original form: one color, post-gamma, no adapter."""
-    f = uber['fullscreen'][0]; adapter = f.pop('fragment_adapter')
-    need(adapter in (FUSED, FUSED_ADD), 'uber-post fragment adapter %s is not a fused grade' % adapter)
+    f = uber['fullscreen'][0]; adapter = f.pop('fragment_adapter', None)
+    need(adapter in (None, FUSED, FUSED_ADD), 'uber-post fragment adapter %s is not a fused grade' % adapter)
     fused = dict(fragment_adapter=adapter); colors = uber['colors']
-    need(colors[0]['target'] == post, 'fused uber-post writes %s, not %s' % (colors[0]['target'], post))
+    need(colors[0]['target'] == post, 'uber-post writes %s, not %s' % (colors[0]['target'], post))
     if adapter == FUSED_ADD:
         additive = g.get('presentation_additive'); blend = f['native_state']['blend']
         need(len(colors) == 2 and colors[1] == attachment(additive, 'dontCare'), 'additive uber-post colors differ from the adapter rule')
         need(blend['rtBlend1'] == blend['rtBlend0'], 'additive uber-post rtBlend1 differs from the adapter rule')
         del blend['rtBlend1']; fused['presentation_additive'] = additive
-    else:need(len(colors) == 1 and 'presentation_additive' not in g, 'fused uber-post without the add adapter writes %d colors' % len(colors))
+    else:need(len(colors) == 1 and 'presentation_additive' not in g, 'uber-post without the add adapter writes %d colors' % len(colors))
     uber['colors'] = [dict(colors[0], target=POST_GAMMA)]
     return fused

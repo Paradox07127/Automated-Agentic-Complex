@@ -1,7 +1,7 @@
 """Makes the Windows frame table (vulkan/frame.bin, package_format.py) of a character package from its documents.
 
 `table` lays it out from the source manifest, frame graph, palette and presentation documents with the programs `spirv` gives; `rebuild`
-does so in the app, with the programs of the table the package ships.
+does so in the app, with the programs of the table the package ships or those it is given.
 """
 import copy
 import json
@@ -187,18 +187,18 @@ def clear(target):return dict(target=target, load='clear', store='store', clear=
 
 
 def package_passes(scene, product):
-    """The package's targets and passes. With the fused 2x grade, uber-post's post-gamma (2x RGBA32F) goes through
+    """The package's targets and passes. uber-post's post-gamma (2x RGBA32F) goes through
     linearize-post-2x -> post-linear-2x (2x RGBA16F) and downsample-l1 -> the post output, which takes post-gamma's scene target
     slot; post-gamma and post-linear-2x follow. With presentation_additive the same uber-post draw at 1x with the apply CB's exposure scale zeroed (post role apply_black) writes the black level
     post-black-gamma, linearize-post-black writes post-black-linear, and downsample-add sums the a=0 taps of post-linear-2x above it
     into the additive target. Returns (targets, passes)."""
     passes = copy.deepcopy(scene['passes']); ubers = [i for i, p in enumerate(passes) if p['phase'] == 'uber-post']
-    need(len(ubers) == 1, 'the fused grade needs one uber-post, not %d' % len(ubers))
+    need(len(ubers) == 1, 'the post needs one uber-post, not %d' % len(ubers))
     i = ubers[0]; uber = passes[i]
-    need([c['target'] for c in uber['colors']] == ['post-gamma'] and len(uber['fullscreen']) == 1, 'fused uber-post must write only post-gamma')
+    need([c['target'] for c in uber['colors']] == ['post-gamma'] and len(uber['fullscreen']) == 1, 'uber-post must write only post-gamma')
     post = product['output']
     out = next(t for t in product['targets'] if t['id'] == post)
-    need(out['width']*2 == scene['width'] and out['height']*2 == scene['height'] and out['format'] == 'rgba16Float', 'fused grade needs a 2x render over an RGBA16F post output')
+    need(out['width']*2 == scene['width'] and out['height']*2 == scene['height'] and out['format'] == 'rgba16Float', 'the post needs a 2x render over an RGBA16F output')
     additive = product['fused_post'].get('presentation_additive')
     added = ['post-linear-2x']+(['post-black-gamma', 'post-black-linear'] if additive else [])
     need(not set(added) & {t['id'] for t in scene['targets']+product['targets']}, '%s already exist' % '/'.join(added))
@@ -284,8 +284,8 @@ def post_role(names, byte_count, phase):
 
 
 class VulkanBuilder:
-    """Turns the rewritten graph into package tables. `spirv(stage, sha256)` returns (bytes, reflection) of a stage's
-    original SPIR-V (spirv_sources); the program records carry those bytes and its <Shader>/<pass> name, the entry point, bindings
+    """Turns the rewritten graph into package tables. `spirv(stage, program)` returns (bytes, reflection) of a stage's
+    SPIR-V, no bytes for one of the renderer's own; the program records carry those bytes and its <Shader>/<pass> name, the entry point, bindings
     and vertex inputs come from its reflection, the semantic of each input from the Unity channel of the source attribute at its
     location. With `meshes` (drawn_meshes), source and auxiliary draws of any other mesh are left out: weapons and effects without
     a palette, which the actor cannot skin."""
@@ -328,7 +328,7 @@ class VulkanBuilder:
         if ident not in self.program_index:
             first = len(self.pkg.tables['program_bindings']); bindings = sorted(reflection['bindings'].values(), key=lambda b: (b['set'], b['binding']))
             for b in bindings:self.pkg.add('program_bindings', dict(b, category=VK_CATEGORY[b['category']], kind=E['BindingKind'][b['kind']]))
-            self.program_index[ident] = self.pkg.add('programs', dict(stage=E['Stage'][stage], spirv_blob=self.pkg.blob(data, reflection.get('file')), first_binding=first,
+            self.program_index[ident] = self.pkg.add('programs', dict(stage=E['Stage'][stage], spirv_blob=NONE if data is None else self.pkg.blob(data, reflection.get('file')), first_binding=first,
                                                                       binding_count=len(bindings), name=self.pkg.string(reflection['name']),
                                                                       entry=self.pkg.string(reflection['entry'])))
         return self.program_index[ident], reflection
@@ -389,7 +389,7 @@ class VulkanBuilder:
                 self.pkg.shared('rasterizer_states', rasterizer_state(state, p['front_facing'])))
 
     def product_draw(self, pass_index, p):
-        """Product PS (private/renderer/windows/hlsl) over the original fullscreen VS; reads bind to t0.. in order."""
+        """Product PS (private/renderer/windows/hlsl) over the package's fullscreen VS; reads bind to t0.. in order."""
         vs, _ = self.program('vertex', self.product_vs)
         blend, depth, raster = self.states(simple_state(len(p['colors'])), p)
         first = len(self.pkg.tables['bindings'])
@@ -532,16 +532,15 @@ def table(root, record, spirv, read, blob_name):
     the entry a reference {file} names; blob_name: Package's."""
     scene, product = neutral_package.split(json.loads(read(record['graph']))); manifest, pack = (json.loads(read(record[k])) for k in ('source', 'presentation'))
     targets, passes = package_passes(scene, product); graph = dict(scene, output=product['output'], targets=targets, passes=passes)
-    # Product passes reuse the original LUT fullscreen VS.
-    [lut] = [f for p in passes if p['phase'] == 'lut' for f in p.get('fullscreen') or []]
-    product_vs = next(s['program'] for s in lut['stages'] if s['stage'] == 0); _, reflection = spirv('vertex', product_vs)
-    need(not reflection['bindings'] and not reflection['inputs'], 'product VS must bind nothing')
+    # Product passes reuse the last fullscreen VS that binds nothing.
+    vertex = (s['program'] for p in reversed(passes) for f in p.get('fullscreen') or [] for s in f['stages'] if s['stage'] == 0)
+    product_vs = next(v for v in vertex if not (r := spirv('vertex', v)[1])['bindings'] and not r['inputs'])
     builder = VulkanBuilder(graph, manifest, spirv, read, product_vs, drawn_meshes(root, pack), blob_name); pkg = builder.build()
     # Rows no draw binds: the renderer binds a mod's textures in place of a draw's own.
     for r in [*(manifest.get('texture_variants') or []), *(d[k] for d in manifest['draws'] for k in ('cutout', 'glow') if k in d)]:builder.texture(r)
     bins = {a['byte_count'] for a in pkg.tables['dynamic_addresses'] if '_GlobalBinningBuffer' in pkg.text(a['name']).split(',')}
-    need(len(bins) == 1, '_GlobalBinningBuffer needs one buffer size, has %s' % sorted(bins))
-    for r in producers.producer_records(pkg, producers.load_config(root, record, pack, graph, bins.pop())):pkg.add('producers', r)
+    need(len(bins) <= 1, '_GlobalBinningBuffer needs one buffer size, has %s' % sorted(bins))
+    for r in producers.producer_records(pkg, producers.load_config(root, record, pack, graph, max(bins, default=0))):pkg.add('producers', r)
     return pkg.serialize(dict(width=graph['width'], height=graph['height'], output_target=builder.target(graph['output'])))
 
 
@@ -553,17 +552,18 @@ def shipped_programs(t, names):
     for i, p in enumerate(t['programs']):
         rows = [dict(b, category=category[b['category']], kind=kind[b['kind']]) for b in t['program_bindings'][p['first_binding']:p['first_binding']+p['binding_count']]]
         layout = layouts.get(i, dict(first_element=0, element_count=0)); elements = t['input_elements'][layout['first_element']:layout['first_element']+layout['element_count']]
-        blob = names[p['spirv_blob']]
-        out[blob.rsplit('/', 1)[1].removesuffix('.spv')] = range(t['blobs'][p['spirv_blob']]['size']), dict(
-            file=blob, name=fmt.text(t['strings'], p['name']), entry=fmt.text(t['strings'], p['entry']), inputs={e['location']: component[e['format']] for e in elements},
+        own = p['spirv_blob'] == NONE; entry = fmt.text(t['strings'], p['entry']); blob = None if own else names[p['spirv_blob']]
+        out[entry if own else blob.rsplit('/', 1)[1].removesuffix('.spv')] = None if own else range(t['blobs'][p['spirv_blob']]['size']), dict(
+            file=blob, name=fmt.text(t['strings'], p['name']), entry=entry, inputs={e['location']: component[e['format']] for e in elements},
             bindings={'%s:%d:%d' % (b['category'], b['set'], b['binding']): b for b in rows})
     return lambda stage, program: out[program]
 
 
-def rebuild(root, record, put):
-    """`table` of the package at root with the programs of the table it ships. put(raw, name) stores bytes no entry holds as the entry `name` or a name
-    like it and returns their reference {file}. The stage's files are not in the package: their size is all the table takes."""
-    _, t = fmt.read_table((root/record[fmt.VULKAN[0]]['file']).read_bytes()); names = [fmt.text(t['strings'], b['file']) for b in t['blobs']]
+def rebuild(root, record, put, spirv=None):
+    """`table` of the package at root with the programs of the table it ships, or `spirv`'s for one without a table. put(raw, name)
+    stores bytes no entry holds as the entry `name` or a name like it and returns their reference {file}. The stage's files are not in the package: their
+    size is all the table takes."""
+    t = dict(blobs=[], strings=b'') if spirv else fmt.read_table((root/record[fmt.VULKAN[0]]['file']).read_bytes())[1]; names = [fmt.text(t['strings'], b['file']) for b in t['blobs']]
     stage = {n: range(b['size']) for n, b in zip(names, t['blobs']) if n.startswith(fmt.STAGE)}
     # Texture and vertex records only need the entry size. Draws of a mesh share their streams and uniform buffers.
     sizes, buffers = {}, {}
@@ -589,4 +589,4 @@ def rebuild(root, record, put):
             held = next((n for n in sized.get(len(data), ()) if (root/n).is_file() and (root/n).read_bytes() == data), None)
             made[data] = held or put(data, 'vulkan/'+name)['file']
         return made[data]
-    return table(root, record, shipped_programs(t, names), read, blob_name)
+    return table(root, record, spirv or shipped_programs(t, names), read, blob_name)

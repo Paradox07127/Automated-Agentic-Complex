@@ -102,7 +102,7 @@ STRUCTS = {
     # One producer input per record, by ProducerKind (vulkan_producers.py producer_records): the field use
     # and the `values` layout of each kind are listed there.
     'Producer': Struct('Producer', 'kind:u32 name:u32 index:u32 node:u32 count:u32 values:f32[16]'),
-    # spirv_blob: the game's original SPIR-V; entry: the name of its one OpEntryPoint.
+    # spirv_blob: the game's original SPIR-V, NONE for one of the renderer's own; entry: the name of its one OpEntryPoint.
     'VkProgram': Struct('VkProgram', 'stage:u32 spirv_blob:u32 first_binding:u32 binding_count:u32 name:u32 entry:u32'),
     # From SPIR-V reflection, by (set, binding): category a VkCategory, kind a BindingKind (cb for ubos, structured for ssbos), stride
     # the ssbo's runtime array stride, block_bytes the ubo block size.
