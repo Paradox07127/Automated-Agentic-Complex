@@ -44,6 +44,11 @@ class CharacterSwitchMixin:
                 return 409, {"error": "character_changed"}
             tried = self.motion.tried if self.motion is not None else TriedStore(self.state_dir / TRIED_DIR)
             tried.forget_character(cid)
+            if self.letters is not None:
+                self.letters.forget(cid)
+                left = {letter["id"] for letter in self.letters.messages()}
+                self.feed.redact(lambda item: None if item.get("event") == "inbox" and any(
+                    "letter" in message and message["id"] not in left for message in item["data"]["recent"]) else item)
             hers = "all", CHARACTER_OWNER_PREFIX + cid
             facts = self.memory.ids(*hers)
             self.delete_facts(facts, lambda: self.memory.clear(*hers))

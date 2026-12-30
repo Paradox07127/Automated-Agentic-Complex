@@ -91,6 +91,7 @@ ROWS = (
     ("tell_own_turns", 1.0, lambda s: (a := s.character_agent) and (r := a.runtime) and r.own_turns and s._tell_own_turns(r.own_turns)),
     ("greet_day", 1.0, lambda s: s.greet_day()),
     ("sit_to_rest", 1.0, lambda s: s.sit_to_rest()),
+    ("letter_due", 60.0, lambda s: s.letter_due()),
     ("thoughts.tick", 1.0, lambda s: s.thoughts and s.thoughts.tick()),
     ("expire", EXPIRE_EVERY, lambda s: s._expire()),
     ("runs.expire", 3600.0, lambda s: s.runs and s.runs.expire()),

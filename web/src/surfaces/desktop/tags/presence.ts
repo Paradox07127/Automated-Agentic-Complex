@@ -96,6 +96,7 @@ const ASKED = {
 } as const satisfies Partial<Record<Task, Word>>;
 const UPKEEP = {
   thought: ['surfaces:presence.task.thought', 'idea'],
+  letter: ['surfaces:presence.task.letter', 'editing'],
   brief: ['surfaces:presence.task.brief', 'brief'],
   memory: ['surfaces:presence.task.memory', 'memory'],
   screen_log: ['surfaces:presence.task.screen_log', 'screen'],

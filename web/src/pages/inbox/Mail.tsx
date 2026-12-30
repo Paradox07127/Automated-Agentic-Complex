@@ -20,13 +20,13 @@ export interface MailProps {
 }
 
 /** An open mail: its head, the words, and what comes with it. */
-export function MailSheet({ id, title, kind, note, end, children, attach }: { id: string; title: string; kind?: string; note: ReactNode; end?: string; children: ReactNode; attach?: ReactNode }) {
+export function MailSheet({ id, title, kind, note, end, children, attach, birthday }: { id: string; title: string; kind?: string; note: ReactNode; end?: string; children: ReactNode; attach?: ReactNode; birthday?: boolean }) {
   const scroll = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     scroll.current!.scrollTop = 0;
   }, [id]);
   return (
-    <section className={styles.mail} aria-label={title}>
+    <section className={styles.mail} data-birthday={birthday || undefined} aria-label={title}>
       <span className={styles.rule} data-g="title" aria-hidden="true" />
       <header className={styles.head} data-g="head">
         <h2 title={title}>{title}</h2>

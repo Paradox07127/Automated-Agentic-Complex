@@ -1173,7 +1173,7 @@ export interface DesktopPresenceResponse {
     };
   };
   agents: Array<{ agent: string; sessions: number; titles: string[]; session_id: string | null }>;
-  tasks: Array<'brief' | 'capture' | 'check' | 'habits' | 'look' | 'memory' | 'motion' | 'screen_log' | 'thought'>;
+  tasks: Array<'brief' | 'capture' | 'check' | 'habits' | 'letter' | 'look' | 'memory' | 'motion' | 'screen_log' | 'thought'>;
   sessions: Array<{ id: string; status: 'needs_you' | 'error' | 'done'; own_app: boolean; updated_at: number }>;
   pending: {
     questions: Array<{ title: string }>;
@@ -1192,7 +1192,7 @@ export interface DesktopPresenceResponse {
 /** protocol/C6-agentd-api/schemas/desktop-inbox.json */
 export interface DesktopInboxResponse {
   unread: null | { count: number; text: string };
-  recent: Array<{ id: string; text: string; at: number; session_id: string | null; unread: boolean }>;
+  recent: Array<{ id: string; text: string; at: number; session_id: string | null; unread: boolean; letter?: string }>;
 }
 
 /** protocol/C6-agentd-api/schemas/desktop-inbox-unread-open.json */

@@ -138,3 +138,17 @@ it('消息 lists a reminder that made no sound; reading it there clears it in th
   expect(banner()).toBeNull();
   expect(isNew('提醒：开会')).toBe(false);
 });
+
+it('a letter of hers opens under its own title and leads to the mailbox from the menu bar popover', async () => {
+  const letter = { id: 'letter-2026', text: '生日快乐', at: 1793240000, session_id: null, unread: true, letter: '下雨天看的电影。\n\n祀' };
+  vi.spyOn(getBridge().agentd, 'request').mockResolvedValue({ status: 200, body: { unread: null, recent: [{ ...letter, id: 'announce-9', text: '提醒：开会', letter: undefined, unread: false }, letter] } as never });
+  const openMain = vi.spyOn(getBridge().window, 'openMain').mockImplementation(() => {});
+  const popover = render(<QueryClientProvider client={createQueryClient()}><ConsoleSlot state={null} presence={null} close={() => {}} /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: /^消息：生日快乐/ }));
+  await waitFor(() => expect(openMain).toHaveBeenCalled());
+  const route = String(openMain.mock.calls[0]![0]);
+  popover.unmount();
+  mountPage(InboxPage, `/?still=1&${route.split('?')[1]}`, {});
+  await screen.findByRole('heading', { name: '生日快乐' });
+  expect(document.querySelector('[data-mail-text]')!.textContent).toBe(letter.letter);
+});

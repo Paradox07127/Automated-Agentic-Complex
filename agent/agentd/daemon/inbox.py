@@ -34,6 +34,7 @@ class Inbox:
         self._pending = set()  # topic deletes whose file write must be retried
         self._recent = []  # {id, text, at, session_id, unread}, newest first; at in epoch seconds
         self._progress = {}
+        self._letters = []  # as Letters.messages gives them
 
     def keep(self, path, launch):
         """launch: None for an agentd the shell did not start."""
@@ -79,6 +80,11 @@ class Inbox:
             self._add(ident, text, None)
             self._changed()
             return self._view()
+
+    def letters(self, messages):
+        with self._lock:
+            self._letters = messages
+            self._changed()
 
     def add_unread(self, item, owner=None):
         with self._lock:
@@ -176,7 +182,7 @@ class Inbox:
     def _view(self):
         newest = self._unread[0] if self._unread else None
         return {"unread": newest and {"count": len(self._unread), "text": newest["text"]},
-                "recent": [dict(x) for x in self._recent]}
+                "recent": sorted((dict(x) for x in (*self._recent, *self._letters)), key=lambda x: -x["at"])}
 
     def _changed(self):
         saved = self._save()

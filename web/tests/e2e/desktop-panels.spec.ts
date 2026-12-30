@@ -48,7 +48,7 @@ test('chip: the tip of all that goes on shows whole within the panel, a line for
   await open(page, '/chip', { demo: 'chip-run', dock: 'closed', plugins: 'all' });
   await page.locator('[data-item="agent:claude"]').hover();
   const tip = page.getByRole('tooltip');
-  await expect(tip.locator('> *')).toHaveCount(11);
+  await expect(tip.locator('> *')).toHaveCount(12);
   await settle(page);
   const [root, box] = [(await page.locator('[data-surface-root="chip"]').boundingBox())!, (await tip.boundingBox())!];
   expect(box.y).toBeGreaterThanOrEqual(root.y);

@@ -100,6 +100,8 @@ SCHEMA = (
     "CREATE INDEX IF NOT EXISTS desk_log_at ON desk_log (at)",
     "CREATE TABLE IF NOT EXISTS ritual_log (day TEXT NOT NULL, kind TEXT NOT NULL, line_id TEXT NOT NULL,"
     " state TEXT NOT NULL, at REAL NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS letters (id TEXT PRIMARY KEY, character_id TEXT NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL,"
+    " at REAL NOT NULL, unread INTEGER NOT NULL)",
     "CREATE TABLE IF NOT EXISTS own_session_lines (session_id TEXT NOT NULL, seq INTEGER NOT NULL,"
     " role TEXT NOT NULL, text TEXT NOT NULL, ts REAL NOT NULL, PRIMARY KEY (session_id, seq))",
     "CREATE TABLE IF NOT EXISTS tasks (task_id TEXT PRIMARY KEY, target TEXT NOT NULL, cwd TEXT NOT NULL,"
@@ -196,7 +198,7 @@ def _said(row):
 # What takes words of the user's out of agentd.sqlite: (event, table, when). A REPLACE runs no DELETE trigger.
 FORGETS = (
     *(("DELETE", table, "1") for table in (
-        "history_turns", "facts", "timed", "episodes", "screen_summaries", "session_summaries",
+        "history_turns", "facts", "letters", "timed", "episodes", "screen_summaries", "session_summaries",
         "day_summaries", "proactive_log", "personal_jobs", "personal_deliveries", "personal_goals", "tasks", "own_sessions",
         "own_session_lines")),
     ("DELETE", "conversations", "old.title != '新对话'"),
@@ -351,7 +353,7 @@ def truncate_owed():
 
 PRIVATE_PRAGMAS = ("journal_mode=WAL", "busy_timeout=5000", "journal_size_limit=4194304", "secure_delete=ON")
 
-USER_VERSION = 6
+USER_VERSION = 7
 MIGRATIONS = {2: ("ALTER TABLE commitments ADD COLUMN handled_at REAL",
                   *(f"ALTER TABLE model_usage DROP COLUMN {name}" for name in ("incomplete", "failed", "cancelled", "local")))}
 
@@ -588,7 +590,7 @@ def checkpoint(owner):
 
 # DataLifecycle refuses a table that is in none of these three sets.
 USER_DATA = frozenset(("history_turns", "own_sessions", "trace_events", "facts", "fact_uses", "fact_sightings", "fact_marks",
-                       "character_state", "character_state_log", "ritual_log", "own_session_lines", "tasks",
+                       "character_state", "character_state_log", "ritual_log", "letters", "own_session_lines", "tasks",
                        "task_events", "timed", "idempotency_receipts", "desk_log",
                        "episodes", "screen_summaries",
                        "personal_goals", "personal_jobs", "personal_job_events", "personal_job_leases",

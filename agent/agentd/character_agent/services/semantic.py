@@ -238,7 +238,8 @@ class SemanticService:
             reply = c.reply_language.current(config['reply_language'])
             title = s.memory.title()
             enforced = schema is not None and HARNESSES[config['backend']].output_schema
-            system = thought_persona(called(localized(card, reply), title)) if purpose == 'thought' else \
+            voiced = called(localized(card, reply), title) if purpose in ('thought', 'letter') else None
+            system = thought_persona(voiced) if voiced else \
                 'You run a background analysis; a program parses your output.'
             system += ('\n<semantic_task>\nPurpose: ' + purpose + '. The user message is a JSON object: evidence is the material '
                 'to work on. '
@@ -248,7 +249,7 @@ class SemanticService:
                 'leave a field without support empty.\n'
                 + ('Give the answer as the structured output alone, with no text before it.' if enforced else
                    'Return exactly one JSON object, with no explanation or code fence around it.') + '\n</semantic_task>')
-            system += '\n' + addressed(instructions, called(card, title))
+            system += '\n' + addressed(instructions, voiced or called(card, title))
             if schema is not None and not enforced:
                 system += '\nThe returned object follows this JSON Schema: ' + json.dumps(schema, ensure_ascii=False)
             if reply:

@@ -341,6 +341,7 @@
       "thought": "Thoughts",
       "look": "Looking at the screen",
       "repeat": "Spotting repeated work",
+      "letter": "Birthday letter",
       "worklog_fast": "Work log (quick)",
       "worklog_deep": "Work log (deep)",
       "model_test": "Connection test"

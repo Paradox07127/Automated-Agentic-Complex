@@ -26,9 +26,9 @@ export function useMessages(): RegionSource<DesktopInboxResponse['recent']> {
   return { ...state, refetch: inbox.read };
 }
 
-/** Where a message leads: the new version's row, the task it tells of, or nowhere. */
+/** Where a message leads: the new version's row, the mailbox for a letter of hers, the task it tells of, or nowhere. */
 export const messageTarget = (id: string, session: string | null): NavTarget | null =>
-  id === UPDATE_MESSAGE ? { page: 'settings', group: 'about', item: 'update' } : session === null ? null : { page: 'tasks', sel: session };
+  id === UPDATE_MESSAGE ? { page: 'settings', group: 'about', item: 'update' } : id.startsWith('letter-') ? { page: 'inbox', sel: id } : session === null ? null : { page: 'tasks', sel: session };
 
 /** Marks one message read, or all; gives where the one leads. */
 export const readMessages = (which: { id: string } | { all: true }): Promise<NavTarget | null> =>

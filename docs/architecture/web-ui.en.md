@@ -291,7 +291,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `pages/mmd/`
 
-- Does: the dance page of the Operator page, a player that is dark in either theme: the stage preview at the left (`Page.tsx`), the list beside it (`Shelf.tsx`: the library, favorites, the user's lists and the queue) and the player along the foot (`Deck.tsx`).
+- Does: the dance page of the Operator page, a player: the stage preview at the left (`Page.tsx`), the list beside it (`Shelf.tsx`: the library, favorites, the user's lists and the queue) and the player along the foot (`Deck.tsx`).
 - Ground: `Backdrop.tsx` draws the band of light and the rings. It goes into the `ground` that `pages/character/Page.tsx` gives, under the preview layer; `dark` of `PageHeaderSlot` turns the top bar dark with it. `Wave.tsx` draws the bars on the progress bar by `MmdDetail.lanes.loudness`; around the playhead they move with the music.
 - Playing: the desktop plays the queue (`dances.play`) and the page follows the dance it is at. While it does not play, the previous and next keys and what follows a dance that ends go through the queue in the preview, or through the library while the queue is empty.
 - Entry: no `route.ts`. `pages/character/Page.tsx` mounts `MmdPage`; the URL is `main.html#/character?pane=mmd`.

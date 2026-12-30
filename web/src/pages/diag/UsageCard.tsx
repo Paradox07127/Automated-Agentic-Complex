@@ -23,7 +23,7 @@ const CALL_LABEL: Readonly<Record<string, string>> = labelTable(
   [
     'character_agent', 'background_job', 'desktop_task', 'live_voice', 'memory_extract',
     'observation_vision', 'observation_summary', 'user_vision', 'approval_check', 'thought',
-    'look', 'repeat', 'worklog_fast', 'worklog_deep', 'model_test',
+    'look', 'repeat', 'letter', 'worklog_fast', 'worklog_deep', 'model_test',
   ] as const,
   (id) => i18next.t(`diag:usage.call.${id}`),
 );

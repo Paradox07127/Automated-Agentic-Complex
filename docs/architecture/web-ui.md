@@ -291,7 +291,7 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 ### `pages/mmd/`
 
-- 作用：角色页的舞蹈页，做成播放器，两种主题下都是深色：左边是舞台预览（`Page.tsx`），中间是列表（`Shelf.tsx`：舞蹈库、收藏、自建列表和播放队列），底部是播放条（`Deck.tsx`）。
+- 作用：角色页的舞蹈页，做成播放器：左边是舞台预览（`Page.tsx`），中间是列表（`Shelf.tsx`：舞蹈库、收藏、自建列表和播放队列），底部是播放条（`Deck.tsx`）。
 - 底：`Backdrop.tsx` 画光带和圆环。它挂进 `pages/character/Page.tsx` 给的 `ground`，在预览层下面；页面用 `PageHeaderSlot` 的 `dark` 让顶栏跟着变深。进度条上的波形由 `Wave.tsx` 按 `MmdDetail.lanes.loudness` 画，播放位置附近随音乐起伏。
 - 播放：桌面放的是播放队列（`dances.play`），页面跟着桌面放到的那支走；桌面没在放时，上一支、下一支和一支放完后的接续在预览里按队列走，队列为空就按舞蹈库走。
 - 入口：没有 `route.ts`。`pages/character/Page.tsx` 挂 `MmdPage`，URL 是 `main.html#/character?pane=mmd`。

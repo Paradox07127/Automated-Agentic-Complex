@@ -67,6 +67,11 @@ class Rituals:
     def __init__(self, db, clock=time.time, *, memory, character):
         self.db, self._lock, self.clock, self.memory, self.character = db, db.lock, clock, memory, character
 
+    def birthday(self):
+        """Whether it is the user's birthday, from the hour she may greet them."""
+        local = datetime.datetime.fromtimestamp(self.clock())
+        return local.hour >= FROM_HOUR and self._birthday(local)
+
     def due(self):
         """The kinds one line says now, the one it is about first."""
         local = datetime.datetime.fromtimestamp(self.clock())

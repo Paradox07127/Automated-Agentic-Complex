@@ -3,6 +3,7 @@ import threading
 
 from character.behavior import Behavior
 from character.gate import GROUPS
+from character.letters import Letters
 from character.signals import Signals
 from character.thoughts import Thoughts
 from character_agent.services.coding_sessions import turn_at
@@ -71,6 +72,7 @@ def start_thoughts(server):
 
 def start(server, store_db):
     server.rituals = Rituals(store_db, memory=server.memory, character=lambda: server.character)
+    server.letters = Letters(store_db, server.inbox.letters)
     if plugins.on("light_ai"):
         start_thoughts(server)
         if server.character_agent.observations is not None:

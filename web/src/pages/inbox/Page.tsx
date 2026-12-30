@@ -24,12 +24,12 @@ const CELLS = 10;
 
 type Tab = 'messages' | 'updates';
 
-const MESSAGE_ICON = { task: 'check', update: 'refresh', notice: 'bell' } as const;
+const MESSAGE_ICON = { task: 'check', update: 'refresh', notice: 'bell', letter: 'mail' } as const;
 
 export function InboxPage() {
   const { t } = useTranslation('inbox');
   const q = usePageParams();
-  const linked: Tab = q.get('tab') === 'updates' || q.has('sel') ? 'updates' : 'messages';
+  const linked: Tab = q.get('tab') === 'updates' || (q.has('sel') && !q.get('sel')!.startsWith('letter-')) ? 'updates' : 'messages';
   const [tab, setTab] = useState(linked);
   useEffect(() => setTab(linked), [q, linked]);
   const inbox = useMessages();
@@ -77,7 +77,7 @@ function Messages({ tabs, inbox, unread }: { tabs: ReactNode; inbox: ReturnType<
       onRead={(id) => read({ id })}
       items={messages.map((m) => {
         const to = messageTarget(m.id, m.session_id);
-        const kind = !to ? 'notice' : to.page === 'tasks' ? 'task' : 'update';
+        const kind = m.letter !== undefined ? 'letter' : !to ? 'notice' : to.page === 'tasks' ? 'task' : 'update';
         const at = timeText(m.at * 1000);
         return {
           key: m.id,
@@ -85,13 +85,13 @@ function Messages({ tabs, inbox, unread }: { tabs: ReactNode; inbox: ReturnType<
           read: !m.unread,
           row: { title: m.text, sub: at, icon: MESSAGE_ICON[kind] },
           detail: (
-            <MailSheet id={m.id} title={t(`message.${kind}`)} note={at}>
+            <MailSheet id={m.id} title={kind === 'letter' ? m.text : t(`message.${kind}`)} note={at} birthday={kind === 'letter'}>
               <p className={styles.words} data-selectable="">
-                {m.text}
+                {m.letter ?? m.text}
               </p>
             </MailSheet>
           ),
-          action: to && (
+          action: to && kind !== 'letter' && (
             <Btn size="lg" variant="ghost" go onClick={() => navigate(to)}>
               {t(kind === 'task' ? 'goTask' : 'goUpdate')}
             </Btn>

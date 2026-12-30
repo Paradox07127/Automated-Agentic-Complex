@@ -31,7 +31,7 @@ _KINDS = {
 TOOL_KIND = {name: kind for kind, names in _KINDS.items() for name in names}
 # models/usage.py PURPOSES -> the feature that works
 TASKS = {'memory_extract': 'memory', 'worklog_fast': 'brief', 'worklog_deep': 'brief', 'observation_summary': 'screen_log',
-         'thought': 'thought', 'repeat': 'habits', 'approval_check': 'check', 'user_vision': 'look'}
+         'thought': 'thought', 'letter': 'letter', 'repeat': 'habits', 'approval_check': 'check', 'user_vision': 'look'}
 # what waits on the user or is unseen; the desktop shows no other session
 STATUSES = ('needs_you', 'error', 'done')
 SESSIONS_SHOWN = 8

@@ -3,14 +3,17 @@ import datetime
 import logging
 import secrets
 import sqlite3
+import threading
 import time
 
 from brain.language import localized
 from brain import persona
 from brain.persona import BASE_LANGUAGE, cue
-from character import gifts
+from character import gifts, letters
+from character.binding import bound, effective
 from character.moment import OWN
 from character.thoughts import THOUGHTS
+from character_agent.services.semantic import room
 from daemon.line import TEXT_HOLD_MAX_MS
 from daemon.recorded import RECORDED, TOUCH_FELT
 from personal.rituals import TAP, TAPS, TEMPLATES, month_day, pick_line
@@ -19,6 +22,7 @@ from traces.trace_store import new_trace_id
 from voice.speech import TEXT_LANGUAGES
 
 LOG = logging.getLogger(__name__)
+LETTER_RETRY = 1800.0  # seconds after a birthday letter that did not come
 WORDS_OVER = 5.0  # seconds without a word of hers after which a turn under way is work
 
 TAP_REGION_TEXT = {
@@ -143,6 +147,41 @@ class RitualsGlueMixin:
         if not self.claim_line(line_id, cue(kinds[0], facts, aim), recheck, {"code": "ritual", "kind": kinds[0]},
                                scripted=scripted, on_voiced=lambda: self.rituals.said(kinds, line_id)):
             self._greeting_owed = True
+
+    def letter_due(self):
+        """On the user's birthday she writes them one letter, in a thread of its own."""
+        if None in (self.letters, self.thoughts, self.character) or not self.avatar_reported.is_set() or self.hidden() \
+                or time.monotonic() < self._letter_after or self._letter_thread.is_alive() or not self.rituals.birthday() \
+                or self.letters.has(self._letter_id()):
+            return
+        self._letter_after = time.monotonic() + LETTER_RETRY
+        self._letter_thread = threading.Thread(target=self.write_letter, args=(self._letter_id(),), name="letter", daemon=True)
+        self._letter_thread.start()
+
+    def _letter_id(self):
+        return f"letter-{datetime.date.fromtimestamp(self.clock()).year}"
+
+    def write_letter(self, ident):
+        character, agent, forgets, name = self.character, self.character_agent, self.letters.forgets, self.memory.title()
+
+        def known():
+            """No chat: the letter stays, and a message can hold what the user has since taken back or she saw on the screen."""
+            if character != self.character or forgets != self.letters.forgets or name != self.memory.title() or self.hidden() \
+                    or not self.rituals.birthday():
+                return None
+            return agent.knowledge(temporary=True).known()
+        try:
+            text, stands = letters.write(agent.semantic, known, room(letters.LONGEST, agent.semantic.reply()))
+        except ValueError as error:
+            LOG.info("no birthday letter this time: %s", error)
+            return
+        with self._switch_lock:
+            language = self.word_language()
+            card, _ = bound(self.characters.load_card(character), effective(self, character))
+            card = persona.called(persona.localized(card, language), name)
+            with self.letters.db.lock:  # nothing they came from goes between the look and the write
+                if stands():
+                    self.letters.add(ident, character, letters.title(language, card.get("user_title")), f"{text}\n\n{card['name']}", self.clock())
 
     def touched(self, kind, character=None):
         """character: whom the user touched, None for the one shown."""

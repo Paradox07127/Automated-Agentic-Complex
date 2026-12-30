@@ -47,4 +47,7 @@ def open_unread(h, body):
 
 
 def read(h, body):
-    h.json(200, {"session_id": h.server.inbox.read_all() if "all" in body else h.server.inbox.read(body["id"])})
+    server = h.server
+    if server.letters is not None:
+        server.letters.read(body.get("id"))
+    h.json(200, {"session_id": server.inbox.read_all() if "all" in body else server.inbox.read(body["id"])})

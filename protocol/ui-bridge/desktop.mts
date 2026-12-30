@@ -161,7 +161,8 @@ function inboxSnapshot(value: unknown) {
   const recent = o.recent.flatMap((r) => {
     const x = asObject(r), at = finiteNumber(x?.at);
     return x && typeof x.id === 'string' && typeof x.text === 'string' && at !== null && typeof x.unread === 'boolean'
-      ? [{ id: x.id, text: x.text, at, session_id: typeof x.session_id === 'string' ? x.session_id : null, unread: x.unread }] : [];
+      ? [{ id: x.id, text: x.text, at, session_id: typeof x.session_id === 'string' ? x.session_id : null, unread: x.unread,
+        ...(typeof x.letter === 'string' && { letter: x.letter }) }] : [];
   });
   return { recent, unread: unread && typeof unread.count === 'number' && typeof unread.text === 'string' ? { count: unread.count, text: unread.text } : null };
 }

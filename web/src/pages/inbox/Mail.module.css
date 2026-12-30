@@ -121,6 +121,26 @@
   pointer-events: none;
 }
 
+/* The letter for the user's birthday: the game's yellow head, a cake at the foot. */
+.mail[data-birthday] .head {
+  background: var(--ef-k-pop-y);
+  color: var(--ef-k-ink-dark);
+}
+
+.mail[data-birthday] .head small {
+  color: inherit;
+}
+
+:global(html[data-kit]) .mail[data-birthday] .head {
+  background: url('/game-ui/kit/mail_birthday_head.png') center / 100% 100% no-repeat;
+}
+
+:global(html[data-kit]) .mail[data-birthday] .head::before,
+:global(html[data-kit]) .mail[data-birthday] .head::after,
+:global(html[data-kit]) .mail[data-birthday] .body::before {
+  content: none;
+}
+
 /* The words fade out over the last 34 px; the scroll bar at the right edge does not. */
 .text {
   --fade: linear-gradient(#000 calc(100% - 34px), transparent), linear-gradient(90deg, transparent calc(100% - 6px), #000 0);
@@ -132,6 +152,22 @@
   overflow: hidden auto;
   mask: var(--fade);
   overflow-wrap: anywhere;
+}
+
+/* The cake: at the foot under a short letter, after the last line of a long one. */
+:global(html[data-kit]) .mail[data-birthday] .text {
+  display: flex;
+  flex-direction: column;
+}
+
+:global(html[data-kit]) .mail[data-birthday] .text::after {
+  content: '';
+  flex: none;
+  align-self: flex-end;
+  width: 176px;
+  height: 176px;
+  margin-top: auto;
+  background: url('/game-ui/kit/mail_birthday_cake.png') center / 100% 100% no-repeat;
 }
 
 .text:focus-visible {

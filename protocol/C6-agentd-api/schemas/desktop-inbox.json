@@ -46,6 +46,9 @@
           },
           "unread": {
             "type": "boolean"
+          },
+          "letter": {
+            "type": "string"
           }
         },
         "required": [
@@ -77,6 +80,14 @@
           "at": 1793255640.5,
           "session_id": "own:0123456789ab",
           "unread": true
+        },
+        {
+          "id": "letter-2026",
+          "text": "生日快乐，管理员",
+          "at": 1793240000.0,
+          "session_id": null,
+          "unread": true,
+          "letter": "今天是你的生日。\n\n祀"
         },
         {
           "id": "announce-35",

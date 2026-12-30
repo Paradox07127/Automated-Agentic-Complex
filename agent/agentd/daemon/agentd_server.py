@@ -302,6 +302,9 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self._nudged = deque(maxlen=NUDGED)  # window ids of dialogs told of since the user last spoke
         self._proactive_lines = deque(maxlen=PROACTIVE_LINES)
         self.rituals = None
+        self.letters = None
+        self._letter_after = 0.0  # time.monotonic() from which a birthday letter may be tried
+        self._letter_thread = threading.Thread()  # that of the last try
         self._born = None  # (package key, (month, day) or None) of the character shown last
         self._greeting_owed = False  # the user is here since the last look at her first greeting of the day
         self._greeting_line = None  # line_id of the last one

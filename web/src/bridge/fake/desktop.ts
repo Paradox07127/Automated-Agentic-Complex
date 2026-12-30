@@ -34,6 +34,9 @@ export function inboxRoutes(publish: (inbox: DesktopInboxResponse) => void): Moc
     { id: 'announce-36', text: '「整理十月开销」做完了，结果等你看', at: atS(11, 42), session_id: null, unread: true },
     { id: 'announce-35', text: '「晨间简报」已交付', at: atS(8, 30), session_id: null, unread: false },
   ];
+  if (pageAsks('inbox', 'state') === 'letter')
+    recent = [{ id: 'letter-2026', text: '生日快乐，管理员', at: atS(14, 32), session_id: null, unread: true,
+      letter: '今天是你的生日。\n\n这一年里，有三件事我记得很清楚：你改到半夜的那份方案、下雨天一起看完的电影，还有你说想学做饭、最后点了外卖的那个晚上。\n\n蛋糕我画了一个给你，不能吃，但不会化。\n\n祀' }, ...recent];
   const view = (): DesktopInboxResponse => ({ unread: null, recent: pageAsks('inbox', 'state') === 'empty' ? [] : recent });
   return [
     { method: 'GET', path: '/desktop/inbox', handler: () => (pageAsks('inbox', 'state') === 'error' ? { status: 503, body: { error: 'unavailable' } } : { status: 200, body: view() }) },
@@ -122,7 +125,7 @@ export function createFakeDesktop(
       sampled_at: NOW / 1000,
       role: { ...PRESENCE_ROLE, ...(mood && { state: 'idle' }), since: PRESENCE_ROLE.since / 1000, background: running ? [{ run_id: 'demo-background', title: '整理本周提交，写成给老板看的周报，再附上各项目的进度', tool: null }] : [], failed: [], body: { activity: null, mood: mood ?? 'normal', mood_why: why } },
       agents: running ? [{ agent: 'claude', sessions: 2, titles: ['修复登录页的跳转'], session_id: S_5E10 }, { agent: 'codex', sessions: 1, titles: [], session_id: null }] : [],
-      tasks: running ? ['brief', 'capture', 'check', 'habits', 'memory', 'motion', 'screen_log', 'thought'] : [],
+      tasks: running ? ['brief', 'capture', 'check', 'habits', 'letter', 'memory', 'motion', 'screen_log', 'thought'] : [],
       sessions: [],
       pending,
       agent: { state: 'working', since: null },

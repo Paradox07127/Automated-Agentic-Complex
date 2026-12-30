@@ -52,7 +52,9 @@ The whole manual is also on the [docs website](https://paradox07127.github.io/Au
 
 Click the envelope icon at the top left of Home, or open the [Mailbox](app:inbox). It has two tabs, "Messages" and "Updates".
 
-"Messages" holds the last 20 notifications, newest first: finished tasks, due reminders and so on, including reminders set to show no alert. Click one to show it on the right, which marks it as read; click "View Task" to open the session it is about, if any. "View all" in the menu bar icon's panel leads here too. The tab starts empty each time the app is opened.
+"Messages" holds the last 20 notifications, newest first: finished tasks, due reminders and so on, including reminders set to show no alert. Click one to show it on the right, which marks it as read; click "View Task" to open the session it is about, if any. "View all" in the menu bar icon's panel leads here too. Notifications start over each time the app is opened; the birthday letter below stays.
+
+On your birthday she writes you a letter, which waits under "Messages". For this, Memory has to hold a birthday you confirmed, and she has to be on the desktop that day. The "Model for Background Work" writes it, once a year, and it uses a little of your quota. It is written only from the memories you told her or confirmed; your chats, what she saw on the screen and what you asked her not to mention stay out of it. The letter stays when the app is opened again and when you clear memories. It is deleted when you uninstall her together with her memories, or delete all local data.
 
 "Updates" has one letter per version, listing new features, changes, fixes and known issues.
 
