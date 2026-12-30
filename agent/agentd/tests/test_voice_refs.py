@@ -127,6 +127,16 @@ class LibraryTest(Case):
         self.assertIn(ref_id, [clip["id"] for clip in refs.list("fixture", "zh") if "angry" in clip["emotions"]])
         self.assertEqual(refs.current("fixture", "fixture", "zh", "angry")[0].read_bytes(), silence(3))
 
+    def test_a_stopped_delete_is_not_finished_while_the_choices_cannot_be_read(self):
+        self.install()
+        ref_id = self.refs.add("fixture", bytes(3 * 48000), "mine", "我的", "zh", True, [])["id"]
+        folder = self.library.imports_dir("fixture") / "voice-refs"
+        (folder / ref_id).rename(folder / f".{ref_id}.deleting")
+        tuning = VoiceTuning(self.root)
+        tuning.refused = True
+        self.assertNotIn(ref_id, [clip["id"] for clip in References(self.repository, tuning).list("fixture", "zh")])
+        self.assertTrue(list(folder.rglob("audio.wav")))
+
     def test_a_stopped_delete_leaves_no_audio_after_the_choice_is_cleared(self):
         self.install()
         ref_id = self.refs.add("fixture", bytes(3 * 48000), "mine", "我的", "zh", True, [])["id"]

@@ -49,7 +49,7 @@ class References:
             for path in list(folder.iterdir()):
                 if USER_ID.fullmatch(path.name):
                     found.append(path)
-                elif self.tuning is not None and (match := DELETING.fullmatch(path.name)):
+                elif self.tuning is not None and not self.tuning.refused and (match := DELETING.fullmatch(path.name)):
                     # Deletion only starts unlinking files once the saved choices no longer name the clip.
                     ref_id = match[1]
                     tuning = self.tuning.breeze(cid)

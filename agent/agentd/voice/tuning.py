@@ -64,10 +64,11 @@ class VoiceTuning:
     def __init__(self, state_dir):
         self.path = Path(state_dir) / "voice-tuning.json"
         self._lock = threading.Lock()
+        self.refused = False  # the file is there and cannot be read: what is chosen is not known
         self._load()
 
     def _load(self):
-        saved, self._refused = load_json(
+        saved, self.refused = load_json(
             self.path, LOG, lambda saved: isinstance(saved, dict) and isinstance(saved.get("characters"), dict))
         saved = saved or {"characters": {}}
         breeze = saved.get("breeze")
@@ -92,9 +93,9 @@ class VoiceTuning:
 
     def _put(self, engine, cid, tuning):
         with self._lock:
-            if self._refused:
+            if self.refused:
                 self._load()
-                if self._refused:
+                if self.refused:
                     raise PermissionError("voice_tuning_unreadable")
             of_engine = self._saved[engine]
             saved = {**self._saved, engine: {**of_engine, cid: {**of_engine.get(cid, {}), **tuning}}}
