@@ -54,6 +54,7 @@ from traces.trace_store import TURN_TRACE, new_span_id, new_trace_id
 AVATAR_TOOLS = frozenset(t["name"] for t in (FACING_TOOL, MOVE_TOOL, OUTFITS_LIST_TOOL))
 _INFER_CONVERSATION = object()
 LOOK_SECONDS = 6  # for the look at the user's words; then it counts as no answer
+ACTION_KINDS = frozenset(("read", "edit", "delete", "move", "search", "execute", "think", "fetch", "switch_mode"))  # ACP's
 APPROVAL_CHECK = (
     '<approval_check>\nShe is about to do evidence.action on the user\'s computer. evidence.user_words is what the user said, oldest '
     'first. Say whether the user asked for this very action: they named it, or named the result that only this action gives, with the '
@@ -455,10 +456,15 @@ class CharacterAgentController:
         return (None, "The user refused this: " + reason) if reason else None
 
     def _decided(self, request, source, tool, **answer):
-        """Records a request answered without a card."""
+        """Records a request answered without a card: in the turn's trace, or with the run when it has none, as a job."""
+        # Claude and Pi name the tool; what another engine words itself can be a file's name or what is searched for.
+        if source not in ("claude", "pi"):
+            tool = request.get("kind") if request.get("kind") in ACTION_KINDS else "other"
+        attrs = {"request_id": request.get("request_id"), "kernel": source, "tool": tool, **answer}
         if trace := run_trace(self.server, request["run_id"]):
-            self.server._step(trace, "approval.decided", new_span_id(), duration_ms=0, attrs={
-                "request_id": request.get("request_id"), "kernel": source, "tool": tool, **answer})
+            self.server._step(trace, "approval.decided", new_span_id(), duration_ms=0, attrs=attrs)
+        else:
+            self.store.event(request["run_id"], "approval_decided", attrs)
 
     def retention(self):
         """Seconds history is kept under the history_retention setting; None keeps it all."""

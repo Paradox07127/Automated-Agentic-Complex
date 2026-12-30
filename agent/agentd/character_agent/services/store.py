@@ -48,7 +48,7 @@ EVENT_METADATA = frozenset(("backend", "model", "tool", "tool_call_id", "task_id
                             "elapsed_ms", "duration_ms", "cli_version", "sdk_version", "work_kind",
                             "memory_open_ms",
                             "context_build_ms", "lock_wait_ms", "look_wait_ms", "effort", "reasoning_tokens",
-                            "model_applied", "effort_applied"))
+                            "model_applied", "effort_applied", "request_id", "kernel", "decision", "by"))
 
 
 def _run(row):

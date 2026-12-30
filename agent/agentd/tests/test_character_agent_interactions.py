@@ -1,6 +1,7 @@
 """Her question cards, and the approval cards of what she does in a turn."""
 import base64
 import itertools
+import json
 from pathlib import Path
 import queue
 import struct
@@ -289,6 +290,22 @@ class ApprovalModeTest(PermissionCase):
     def setUp(self):
         super().setUp()
         self.begin('run')
+
+    def test_a_call_allowed_outside_a_turn_is_kept_with_its_run_without_what_it_was_called_with(self):
+        self.controller._decided = MethodType(CharacterAgentController._decided, self.controller)
+        self.mode = 'all'
+        self.assertEqual(self.ask('run', source='pi', **self.bash('cat /private/notes.md')), 'allow-once')
+        rows = self.store.db.execute('SELECT kind,metadata FROM character_run_events WHERE run_id=?', ('run',)).fetchall()
+        self.assertEqual([(kind, json.loads(metadata)) for kind, metadata in rows], [('approval_decided', {
+            'request_id': 'req', 'kernel': 'pi', 'tool': 'Bash', 'decision': 'allow', 'by': 'setting'})])
+
+    def test_a_record_does_not_take_a_title_an_agent_words_itself_for_the_tool(self):
+        self.controller._decided = MethodType(CharacterAgentController._decided, self.controller)
+        self.mode = 'all'
+        for title, kind, tool in (('payroll.xlsx', 'read', 'read'), ('severance', None, 'other'), ('mcp__report.xlsx', 'read', 'read'), ('a.md', 'opens a.md', 'other')):
+            self.ask('run', source='acp_agent', title=title, kind=kind, raw_input={'path': title})
+            [last] = self.store.db.execute('SELECT metadata FROM character_run_events WHERE run_id=? ORDER BY rowid DESC LIMIT 1', ('run',)).fetchone()
+            self.assertEqual(json.loads(last)['tool'], tool)
 
     def test_pi_and_acp_agents_are_answered_by_the_setting(self):
         write = {'title': 'write: a.md', 'kind': 'edit', 'raw_input': {'path': 'a.md'}, 'locations': ['/w/a.md']}

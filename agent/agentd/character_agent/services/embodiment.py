@@ -44,8 +44,8 @@ def _read_projection(store, character_id, cards, now):
         SELECT r.run_id,r.state,r.started_at,r.ended_at,
           (SELECT metadata FROM character_run_events e WHERE e.run_id=r.run_id AND e.kind='running'
            ORDER BY seq DESC LIMIT 1) AS started,
-          (SELECT kind FROM character_run_events e WHERE e.run_id=r.run_id ORDER BY seq DESC LIMIT 1) AS phase,
-          (SELECT metadata FROM character_run_events e WHERE e.run_id=r.run_id ORDER BY seq DESC LIMIT 1) AS metadata
+          (SELECT kind FROM character_run_events e WHERE e.run_id=r.run_id AND e.kind!='approval_decided' ORDER BY seq DESC LIMIT 1) AS phase,
+          (SELECT metadata FROM character_run_events e WHERE e.run_id=r.run_id AND e.kind!='approval_decided' ORDER BY seq DESC LIMIT 1) AS metadata
         FROM character_runs r WHERE character_id=? AND
           (state IN ('running','waiting_user') OR ended_at>?)
           AND EXISTS(SELECT 1 FROM character_run_events e WHERE e.run_id=r.run_id AND e.kind='running')

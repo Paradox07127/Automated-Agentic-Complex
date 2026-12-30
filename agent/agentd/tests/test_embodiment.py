@@ -50,6 +50,14 @@ class EmbodimentTests(unittest.TestCase):
         self.store.event('job', 'tool_started', {'tool': 'web_search', 'tool_call_id': 't1'})
         self.assertEqual(project(self.store, 'aster', [], self.now)['background'], [{'run_id': 'job', 'tool_name': 'web_search'}])
 
+    def test_a_call_allowed_beside_a_finished_turn_leaves_how_it_ended(self):
+        self.store.begin('chat', 'conversation', 'aster', 7, purpose='conversation')
+        self.store.event('chat', 'running', {'backend': 'claude'})
+        self.store.finish('chat', 'completed')
+        self.store.event('chat', 'completed', {'outcome': 'answered'})
+        self.store.event('chat', 'approval_decided', {'tool': 'Bash', 'decision': 'allow', 'by': 'setting'})
+        self.assertEqual(project(self.store, 'aster', [], time.time())['state'], 'done')
+
     def test_an_approval_card_names_its_tool_but_not_its_command(self):
         self.store.begin('work', 'conversation', 'aster', 7)
         self.store.event('work', 'running', {'backend': 'codex'})
