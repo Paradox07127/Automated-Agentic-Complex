@@ -26,7 +26,7 @@ import type { Timed } from '../../domain/timed';
 import { route as chatRoute } from '../chat/route';
 import { useCharacters } from '../chat/useChatData';
 import { BottomBar, canNote } from './Bottom';
-import { codingGroups, codingLook, useCodingSessions } from './codingSessions';
+import { codingGroups, codingLook, isCodingId, useCodingSessions } from './codingSessions';
 import { draftOf, newDraft, payloadOf, problemOf, type EditDraft } from './draft';
 import { Editor } from './Editor';
 import { TypeIcon } from './Glyphs';
@@ -102,7 +102,8 @@ export function TasksPage() {
     put(id === null ? { sel: undefined } : { tab: undefined, sel: id });
   });
   const coding = useCodingSessions(plugins.coding_sessions);
-  const codings = coding.data?.sessions ?? [];
+  // Off, a read before stays unused.
+  const codings = (plugins.coding_sessions && coding.data?.sessions) || [];
   const timed = useTimed(remindersOn);
   const writes = useTimedWrites();
   const scopes = useScopeChoices(agentOn);
@@ -114,8 +115,8 @@ export function TasksPage() {
 
   const ended = useMemo(() => (view ? endedTasks(view) : []), [view]);
   const hits = useMemo(() => ended.filter((t) => matches(t, doneQ.trim())), [ended, doneQ]);
-  const scheds = (agentOn && timed.data?.work) || [];
-  const allReminders = timed.data?.reminders ?? [];
+  const scheds = (remindersOn && agentOn && timed.data?.work) || [];
+  const allReminders = (remindersOn && timed.data?.reminders) || [];
   const entries = [...allReminders, ...scheds];
   // The task a note is being written to stays in the detail when it leaves the list: what the user typed would go with it.
   const noted = useRef<Task | null>(null);
@@ -125,7 +126,7 @@ export function TasksPage() {
   const endedSel = params.tab === 'run' && selEnded && !desk.runs.some((g) => g.rows.some((r) => r.id === params.sel || r.keys?.includes(params.sel!)));
   // A bare `sel` picks the tab it belongs to.
   const tab: TasksTab = ((params.tab === 'sched' && !remindersOn) || (params.tab === 'sessions' && !plugins.coding_sessions) ? undefined : endedSel ? 'done' : params.tab)
-    ?? (codings.some((s) => s.id === params.sel) ? 'sessions' : entries.some((s) => s.id === params.sel) || (!params.sel && !agentOn && !plugins.coding_sessions) ? 'sched' : selEnded ? 'done' : 'run');
+    ?? (plugins.coding_sessions && isCodingId(params.sel) ? 'sessions' : entries.some((s) => s.id === params.sel) || (!params.sel && !agentOn && !plugins.coding_sessions) ? 'sched' : selEnded ? 'done' : 'run');
   const [q, setQ] = tab === 'sessions' ? [codingQ, setCodingQ] : [doneQ, setDoneQ];
   const groups: RowGroup[] = useMemo(() => {
     if (tab === 'sched') return schedGroups(scheds, now);
@@ -511,7 +512,7 @@ export function TasksPage() {
             onJump={jump}
             onAsk={(words) => (chatOff ? go(switchRoute(chatPlugin)) : openChatDraft(words))}
             askOff={chatOff}
-            reminders={timed.data?.reminders}
+            reminders={remindersOn ? timed.data?.reminders : undefined}
             writes={writes}
           />
         )}

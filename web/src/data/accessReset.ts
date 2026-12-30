@@ -10,6 +10,8 @@ import { SAVED_QUERY } from './settings';
 
 export const RECAP_KEY = ['memory', 'activity'] as const;
 export const TASK_KEY = ['observe', 'task'] as const;
+/** The user's own coding sessions: their list and the open one's log. */
+export const CODING_KEYS = ['coding-sessions', 'coding-session'] as const;
 
 export function resetRecap(client: QueryClient, type: 'all' | 'inactive' = 'all'): void {
   for (const queryKey of [RECAP_KEY, TASK_KEY]) void client.resetQueries({ queryKey, type });
@@ -20,7 +22,7 @@ const ACCESS_SETTINGS = new Set(['wintext', 'typing', 'agent_sessions', 'shot', 
 
 export const isAccessChange = (ids: readonly string[]) => ids.some((id) => ACCESS_SETTINGS.has(id));
 
-const RECORDS = new Set<unknown>(['today', 'overview', 'memory', 'observe', 'brief', EPISODES_KEY[0], BLACKLIST_KEY[0]]);
+const RECORDS = new Set<unknown>(['today', 'overview', 'memory', 'observe', 'brief', EPISODES_KEY[0], BLACKLIST_KEY[0], ...CODING_KEYS]);
 // Deleting observations can retract replies based on them, including their stored text and traces.
 const REPLIES = new Set<unknown>([
   'trace-exact', 'trace-turn-text', 'chat-trace-rows', 'chat-settled', 'chat-run-items',

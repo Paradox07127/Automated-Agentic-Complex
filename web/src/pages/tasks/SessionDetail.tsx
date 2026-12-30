@@ -1,5 +1,6 @@
 // One of the user's own coding sessions: what waits for the user, what this turn did, then its log; and its keys in the foot.
 import { memo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { CodingSessionResponse } from '../../bridge/agentd-routes.generated';
 import { MessageText } from '../../features/message';
@@ -7,6 +8,7 @@ import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import type { Timed } from '../../domain/timed';
 import { openTaskChat } from '../../shell/chatInput';
 import { navigate } from '../../shell/nav';
+import { usePlugins } from '../../shell/plugins';
 import { ellipsize } from '../../domain';
 import { Btn, Empty, Fold, Icon, Pill, Region, SecHead } from '../../ui';
 import { codingLook, useCodingSession, type CodingSession } from './codingSessions';
@@ -137,7 +139,7 @@ export function SessionDetail({ s, desk, onJump, onOpenTurn }: { s: CodingSessio
             item={ask}
             position={asks.length > 1 ? { index: 1, total: asks.length } : undefined}
             onDecide={(v, m, r) => desk.actions!.approve(ask, v, m, r)}
-            onOpenSession={onJump}
+            onOpenSession={s.can_jump ? onJump : undefined}
             onOpenTimeline={onOpenTurn && ask.trace_id ? () => onOpenTurn(ask.trace_id!) : undefined}
           />
         )}
@@ -183,13 +185,17 @@ interface SessionKeysProps {
 
 export function SessionKeys({ s, now, onJump, onAsk, askOff, reminders, writes }: SessionKeysProps) {
   const { t } = useTranslation('tasks');
+  const client = useQueryClient();
   const [saving, setSaving] = useState(false);
   const { group, agent, title } = codingLook(s, now);
+  const usesAgent = usePlugins().personal_agent;
   const event = { kind: 'session_done' as const, agent: s.agent as 'claude' | 'codex', session_id: s.id.slice(s.agent.length + 1) };
-  const set = reminders?.find((r) => r.state === 'on' && r.event?.kind === 'session_done' && r.event.agent === event.agent && r.event.session_id === event.session_id);
+  const set = reminders?.find((r) => r.state === 'on' && r.event?.kind === 'session_done' && !r.event.every && r.event.agent === event.agent && r.event.session_id === event.session_id);
   const remind = async () => {
     setSaving(true);
     await writes.save(null, { does: 'tell', text: t('coding.doneText', { title: ellipsize(title, 60) }), event });
+    // Until the list has it, the key would make a second one.
+    await client.invalidateQueries({ queryKey: ['timed'] });
     setSaving(false);
   };
   return (
@@ -210,7 +216,7 @@ export function SessionKeys({ s, now, onJump, onAsk, askOff, reminders, writes }
           </Btn>
         )
       )}
-      {s.work_id !== null && (
+      {s.work_id !== null && usesAgent && (
         <Btn variant="ghost" size="lg" onClick={() => navigate({ page: 'tasks', sel: s.work_id! })}>
           {t('coding.viewTask')}
         </Btn>

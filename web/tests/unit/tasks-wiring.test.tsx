@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentdResponse } from '../../src/bridge/protocol';
+import { dropRecordReads } from '../../src/data/accessReset';
 import { useChatInput } from '../../src/shell/chatInput';
 import { settled } from './settled';
 import { APPROVALS, NOW, pick, QUESTIONS, WIRE_INTERACTIONS, WIRE_SESSIONS, WIRE_WORK, work } from '../../src/mock/fixtures';
@@ -581,6 +582,16 @@ describe('the user’s own coding sessions, with only 智能体会话 on', () =>
     expect(useChatInput.getState().words).toBeNull();
   });
 
+  it('turned off, the sessions read before are gone and no more is asked about them', async () => {
+    const { calls } = installBridge();
+    mountTasksPage(`&tab=sessions&sel=${S_BROKE}`);
+    await picked(S_BROKE);
+    const before = calls.length;
+    await act(async () => (pluginsReset(), pluginsOn('personal_agent')));
+    expect(row(S_BROKE)).toBeNull();
+    expect(calls.slice(before).filter((c) => c.path.startsWith('/coding-sessions'))).toEqual([]);
+  });
+
   it('one that leaves the list takes its words with it, and no other takes its place', async () => {
     let listedNow = true;
     const { emit } = installBridge((m, p) => (m !== 'GET' || p !== '/coding-sessions' || listedNow ? null
@@ -630,6 +641,34 @@ describe('the user’s own coding sessions, with only 智能体会话 on', () =>
       { method: 'POST', path: '/timed', body: { does: 'tell', event: { kind: 'session_done', agent: 'codex', session_id: S_9A41.slice('codex:'.length) } } },
       { method: 'DELETE' },
     ]);
+  });
+
+  it('a reminder of every turn is not taken for that one, nor deleted by its key', async () => {
+    const [agent, session_id] = S_9A41.split(':');
+    const every = { id: 'e1', does: 'tell', text: '每次做完', instruction: null, at: null, clock: null, days: null, event: { kind: 'session_done', agent, session_id, every: true }, state: 'on', snoozed: false, conversation_id: null, scope_id: null,
+      last_run_at: null, last_job_id: null, last_error: null, seen_at: null, handled_at: null, revision: 1, created_at: 1, updated_at: 1 };
+    installBridge((m, p) => (m === 'GET' && p === '/timed' ? { status: 200, body: { timed: [every] } } : null));
+    mountTasksPage(`&tab=sessions&sel=${S_9A41}`);
+    await key('做完叫我');
+    expect(screen.queryByRole('button', { name: '已设好' })).toBeNull();
+  });
+
+  it('免打扰 and a purge take the sessions read before off the page', async () => {
+    let reading = 'on';
+    const listed = { id: S_9A41, agent: 'codex', title: '旧标题', folder: 'pipeline', state: 'done', waiting_in: null, state_since: 1, last_activity_at: 1, can_jump: true, work_id: null };
+    installBridge((m, p) => (m === 'GET' && p === '/coding-sessions' ? { status: 200, body: { reading, sessions: reading === 'on' ? [listed] : [] } } : null));
+    const { client } = mountTasksPage(`&tab=sessions&sel=${S_9A41}`);
+    await picked(S_9A41);
+    reading = 'paused';
+    act(() => dropRecordReads(client, 'quiet'));
+    await waitFor(() => expect(row(S_9A41)).toBeNull());
+    expect(document.body.textContent).not.toContain('旧标题');
+  });
+
+  it('a link to a session no longer listed says so of sessions, not of tasks', async () => {
+    installBridge();
+    mountTasksPage('&sel=claude:gone');
+    await waitFor(() => expect(screen.getByRole('tab', { name: '会话' }).getAttribute('aria-selected')).toBe('true'));
   });
 
   it('the log formats only what the agent said, and 更早 puts what came before above, read from where the last part began', async () => {

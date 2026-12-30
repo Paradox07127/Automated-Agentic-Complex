@@ -2,6 +2,7 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { get, seg } from '../../bridge/agentd';
 import type { CodingSessionResponse, CodingSessionsResponse } from '../../bridge/agentd-routes.generated';
+import { CODING_KEYS } from '../../data/accessReset';
 import { AGENT_NAME } from '../../domain';
 import i18next from '../../i18n';
 import type { IconName } from '../../ui';
@@ -10,8 +11,10 @@ import { dayText } from './timed';
 
 export type CodingSession = CodingSessionsResponse['sessions'][number];
 
-export const CODING_LIST_KEY = ['coding-sessions'] as const;
-export const CODING_KEY = ['coding-session'] as const;
+export const CODING_LIST_KEY = [CODING_KEYS[0]] as const;
+export const CODING_KEY = [CODING_KEYS[1]] as const;
+/** The id of a session of the user's own, listed or not. */
+export const isCodingId = (id: string | null | undefined) => /^(claude|codex):/.test(id ?? '');
 
 export const useCodingSessions = (enabled: boolean) =>
   useQuery({ queryKey: CODING_LIST_KEY, queryFn: () => get<CodingSessionsResponse>('/coding-sessions'), enabled, staleTime: Number.POSITIVE_INFINITY });

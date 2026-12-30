@@ -1,6 +1,7 @@
 // Tasks data, local overrides and actions behind the task page's 进行中 and 已完成.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { reread } from '../../data/queryClient';
 import { PENDING_KEY, usePending, type PendingBase, type TasksList } from '../../data/tasksBase';
 import { createTasksActions } from './actions';
 import { CODING_KEY, CODING_LIST_KEY } from './codingSessions';
@@ -49,7 +50,7 @@ export function useTaskDesk(selected: () => string | null, select: (id: string |
       queryClient.refetchQueries({ type: 'active', queryKey: key, exact: true }).then(() => later(from !== queryClient.getQueryData<TasksList>(key)?.next)),
       queryClient.refetchQueries({ type: 'active', queryKey: PENDING_KEY }),
       // The open session after the list: one that left it is read no more.
-      queryClient.invalidateQueries({ queryKey: CODING_LIST_KEY }).then(() => queryClient.invalidateQueries({ queryKey: CODING_KEY })),
+      reread(queryClient, { queryKey: CODING_LIST_KEY }).then(() => queryClient.invalidateQueries({ queryKey: CODING_KEY })),
       runs && queryClient.invalidateQueries({ queryKey: ['task-extras'] }),
     ]);
   }, [queryClient, key]);

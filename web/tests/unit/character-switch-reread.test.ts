@@ -2,7 +2,7 @@ import { QueryObserver } from '@tanstack/react-query';
 import { expect, it, vi } from 'vitest';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { RECAP_KEY, TASK_KEY } from '../../src/data/accessReset';
+import { CODING_KEYS, RECAP_KEY, TASK_KEY } from '../../src/data/accessReset';
 import { rereadOnCharacterSwitch } from '../../src/data/characterSwitch';
 import { DIAG_STATE_KEY } from '../../src/data/diag';
 import { createQueryClient } from '../../src/data/queryClient';
@@ -12,6 +12,7 @@ it.each([
   ['a switch', 'b', DIAG_STATE_KEY],
   ['switching while a recap loads', 'b', [...RECAP_KEY, 'raw', '']],
   ['switching while a task guess loads', 'b', TASK_KEY],
+  ['switching while the coding sessions load', 'b', [CODING_KEYS[0]]],
   ['a failed switch', 'a', ROSTER_KEY],
   ['removing the last character', null, ROSTER_KEY],
 ] as const)('keeps the current result after %s even when the first read finishes late', async (_, current, queryKey) => {

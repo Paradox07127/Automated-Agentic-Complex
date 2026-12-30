@@ -1,14 +1,14 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { Unsubscribe } from '../bridge/protocol';
 import type { RuntimeSnapshot } from '../bridge/runtimeSnapshot';
-import { resetRecap } from './accessReset';
+import { CODING_KEYS, resetRecap } from './accessReset';
 import { DESK_TOPICS } from './conversations';
 import { DIAG_STATE_KEY } from './diag';
 import { reread } from './queryClient';
 import { ROSTER_KEY } from './roster';
 
-/** What a switch changes: the roster's active one and her appearances, her actions, history and imported motions, and what she does. */
-export const PER_CHARACTER = [ROSTER_KEY, ['character', 'motions'], ['character', 'history'], ['character', 'importedMotions'], DIAG_STATE_KEY];
+/** What a switch changes: the roster's active one and her appearances, her actions, history, imported motions and the dances she cannot do, and what she does. */
+export const PER_CHARACTER = [ROSTER_KEY, ['character', 'motions'], ['character', 'history'], ['character', 'importedMotions'], ['mmd', 'list'], DIAG_STATE_KEY];
 
 /**
  * Each time the host's character changes, re-reads what the pages read of her. A switch from the tray, the desktop or the API happens with no page open on it.
@@ -30,6 +30,7 @@ export function rereadOnCharacterSwitch(client: QueryClient, onRuntime: (cb: (s:
     // A failed or slow read must not leave the previous character's topics or observations visible.
     void client.resetQueries({ queryKey: DESK_TOPICS });
     resetRecap(client);
+    for (const key of CODING_KEYS) void client.resetQueries({ queryKey: [key] });
     if (current === null) return void client.resetQueries({ queryKey: ROSTER_KEY });
     for (const queryKey of PER_CHARACTER) void reread(client, { queryKey });
   });
