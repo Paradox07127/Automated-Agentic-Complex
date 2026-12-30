@@ -11,7 +11,7 @@ from brain.persona import BASE_LANGUAGE, cue
 from character.moment import OWN
 from character.thoughts import THOUGHTS
 from daemon.line import TEXT_HOLD_MAX_MS
-from personal.rituals import TAP, TAPS, TEMPLATES, pick_line
+from personal.rituals import TAP, TAPS, TEMPLATES, month_day, pick_line
 from infra import plugins
 from traces.trace_store import new_trace_id
 from voice.speech import TEXT_LANGUAGES
@@ -88,6 +88,17 @@ class RitualsGlueMixin:
                 return 409, {"error": "busy", "while": "dancing"}
         return 202, {"line_id": line_id, "kind": "tap"}
 
+    def own_birthday(self):
+        """Whether today is the birthday in the game's profile of the character shown."""
+        package = self.characters.package(self.character) if self.character is not None else None
+        if package is None or package.game_ref is None:
+            return False
+        if self._born is None or self._born[0] != package.key_text:
+            text = next((field["value"] for field in package.game_data()["fields"] if field["label"] == "生日"), None)
+            self._born = package.key_text, month_day(text or "")
+        now = datetime.datetime.fromtimestamp(self.clock())
+        return self._born[1] == (now.month, now.day)
+
     def greeting_owed(self):
         """Whether the user is here and still waits for her first greeting of the day."""
         if self.rituals is None:
@@ -118,7 +129,7 @@ class RitualsGlueMixin:
             self._greeting_owed = True
             return False
         facts, aim = TEMPLATES[kinds[0]]
-        facts = facts.format(**self.rituals.facts(self.word_language()), user_title=self.user_title())
+        facts = facts.format(**self.rituals.facts(self.word_language(), self.own_birthday()), user_title=self.user_title())
         line_id = secrets.token_hex(6)
         self.gate.report("back", OWN, None, line_id)
         self._greeting_owed, self._greeting_line = False, line_id  # one that fails is not tried again before the next return

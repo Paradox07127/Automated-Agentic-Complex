@@ -31,6 +31,7 @@ TEMPLATES = {
                 "greeting that fits the hour; you may add a little care about their day; do not announce the time."),
 }
 FESTIVAL = " Today is {name}; you may wish them a happy festival in the same line."
+OWN_BIRTHDAY = " Today is also your own birthday; you may let them know in the same line."
 TAP = ("{user_title} reached out and lightly touched {place}.",
        "Answer with a line or two: if the earlier topic is not finished, carry on with that topic; with no topic, they "
        "most likely just want to see you and say hello, not hand you a task. React as someone nearby would to a light "
@@ -51,7 +52,8 @@ def pick_line(card, event, language, previous):
     return random.choice([text for text in choices if text != previous] or choices)
 
 
-def _month_day(text):
+def month_day(text):
+    """(month, day) of the first date in `text`, None without one."""
     found = [(int(m[1]), int(m[2])) for pattern in BIRTHDAY for m in pattern.finditer(text)]
     found += [(_MONTHS[m[1].lower()], int(m[2])) for m in _EN_MONTH_DAY.finditer(text)]
     found += [(_MONTHS[m[2].lower()], int(m[1])) for m in _EN_DAY_MONTH.finditer(text)]
@@ -78,11 +80,11 @@ class Rituals:
                                                       " AND state IN ('completed', 'interrupted')", (_day(self.clock()),))}
         return [kind for kind in kinds if kind not in said]
 
-    def facts(self, language=None):
+    def facts(self, language=None, own_birthday=False):
         local = datetime.datetime.fromtimestamp(self.clock())
         name = festivals.names(local.date(), language)
         return {"weekday": WEEKDAYS[local.weekday()], "time": f"{local:%H:%M}",
-                "festival": FESTIVAL.format(name=name) if name else ""}
+                "festival": (FESTIVAL.format(name=name) if name else "") + (OWN_BIRTHDAY if own_birthday else "")}
 
     def said(self, kinds, line_id):
         now = self.clock()
@@ -98,7 +100,7 @@ class Rituals:
         return [{"kind": kind, "line_id": line_id, "at": at} for kind, line_id, at in rows]
 
     def _birthday(self, local):
-        return any(fact["kind"] == "birthday" and not fact["quiet"] and _month_day(fact["text"]) == (local.month, local.day)
+        return any(fact["kind"] == "birthday" and not fact["quiet"] and month_day(fact["text"]) == (local.month, local.day)
                    for fact in self.memory.visible(self.character()) if fact["source"] == "confirmed_by_user")
 
 

@@ -114,7 +114,7 @@ class ContextMixin:
             directives.append(interrupted)
             interrupted = ""
         waiting = sum(r["kind"] != "dispatch" and not r["work"] for r in self.broker.pending())
-        lines = (f"Local time: {local_time(now)}", snapshot["sessions"] and f"Sessions: {sessions}",
+        lines = (f"Local time: {local_time(now)}", self.own_birthday() and "Today is your own birthday.", snapshot["sessions"] and f"Sessions: {sessions}",
                  state != "idle" and f"Focus: {focus}{state}",
                  self._approvals_context(snapshot, titles, shows) if shared else waiting and f"Pending approvals: {waiting}",
                  interrupted,

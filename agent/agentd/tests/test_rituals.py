@@ -103,6 +103,15 @@ class FirstGreetingTest(test_server.FeedServerCase):
         self.assertEqual(self.returns(9), [("thought", None)])
         self.assertEqual({row["kind"] for row in self.server.rituals.today()}, {"birthday", "morning"})
 
+    def test_on_her_own_birthday_the_greeting_and_a_reply_know_it_and_the_next_day_do_not(self):
+        package = SimpleNamespace(game_ref="game.json", key_text="k", game_data=lambda: {"fields": [{"label": "生日", "value": "10月22日"}]})
+        self.enterContext(patch.object(self.server.characters, "package", return_value=package))
+        self.assertEqual(self.returns(8), [("ritual", "morning")])
+        self.assertIn("your own birthday", self.server.mouth.calls[-1][0])
+        self.assertIn("your own birthday", self.server.context())
+        self.now += 86400
+        self.assertNotIn("your own birthday", self.server.context())
+
     def test_agentd_starting_with_the_user_there_says_good_morning_once(self):
         self.now = at(8)
         self.assertEqual(self.said(), [], "nobody is known to be there yet")
