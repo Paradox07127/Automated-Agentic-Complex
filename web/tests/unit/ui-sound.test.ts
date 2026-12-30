@@ -52,3 +52,26 @@ it('sounds what the user clicks while 界面音效 is on, and nothing once it is
   changed({ ids: ['uiSounds'] } as SettingsChange);
   await vi.waitFor(() => { click('#press'); expect(heard()).toEqual([]); });
 });
+
+it('is off when the setting was turned off before an earlier read answered, and loads again after the files failed once', async () => {
+  const bridge = window.agenticComplex!;
+  let late!: () => void;
+  vi.mocked(bridge.settings.read).mockImplementationOnce(() => new Promise((resolve) => { late = () => resolve({ saved: { uiSounds: true } } as never); }));
+  changed({ ids: ['uiSounds'] } as SettingsChange);
+  changed({ ids: ['uiSounds'] } as SettingsChange);
+  await new Promise((r) => setTimeout(r));
+  late();
+  await new Promise((r) => setTimeout(r, 20));
+  click('#press');
+  expect(heard()).toEqual([]);
+
+  const files = globalThis.fetch;
+  vi.stubGlobal('fetch', async () => new Response('', { status: 404 }));
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  saved = { uiSounds: true };
+  changed({ ids: ['uiSounds'] } as SettingsChange);
+  await vi.waitFor(() => expect(console.warn).toHaveBeenCalled());
+  vi.stubGlobal('fetch', files);
+  changed({ ids: ['uiSounds'] } as SettingsChange);
+  await vi.waitFor(() => { click('#press'); expect(heard()).toEqual(['press']); });
+});

@@ -14,6 +14,7 @@ import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.gen
 import { itemKey } from '../../../../protocol/i18n/settings-keys.mts';
 import { PADS, SHOWN_WHEN } from './sections';
 import { useDevMode } from '../../shell/devMode';
+import { hasUiSounds } from '../../shell/uiSound';
 import type { NavTarget } from '../../shell/nav';
 import { pluginKey, usePlugins, type PluginState } from '../../shell/plugins';
 import type { IconName } from '../../ui';
@@ -346,6 +347,7 @@ export const localExecutable = ({ kernel, runsrc }: Vals) => kernel === 'codex' 
 const compatible = (v: Vals) => v.svc === 'compatible';
 const DRAWN_WHEN: Readonly<Record<string, (v: Vals) => boolean>> = {
   desktopShortcut: () => getBridge().capabilities.desktopShortcut,
+  uiSounds: hasUiSounds,
   acpAgent: (v) => v.kernel === 'acp',
   acct: (v) => engineAccount(v).acctShown,
   apikey: (v) => v.kernel === 'pi' ? !!v.svc && v.svc !== 'chatgpt' : engineAccount(v).keyed,

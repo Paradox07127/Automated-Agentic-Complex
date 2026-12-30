@@ -44,17 +44,29 @@ export async function followUiSounds(): Promise<void> {
   let audio: AudioContext | null = null;
   let play: Awaited<ReturnType<typeof load>> | null = null;
   const route = () => { if (audio) playOnSpeaker(audio).catch((e) => console.error('setting the speaker failed', e)); };
+  let asked = 0;
   const read = async () => {
+    const mark = ++asked;
     const on = (await settings.read()).saved.uiSounds === true;
-    if (on === (audio !== null)) return;
+    if (mark !== asked || on === (audio !== null)) return;
     const old = audio;
     play = null;
     audio = on ? new AudioContext() : null;
     void old?.close();
     if (!audio) return;
     route();
-    const mine = audio, ready = await load(mine);
-    if (audio === mine) play = ready;
+    const mine = audio;
+    try {
+      const ready = await load(mine);
+      if (audio === mine) play = ready;
+    } catch (e) {
+      // Without it the next change of the setting would find the sounds already on.
+      if (audio === mine) {
+        audio = null;
+        void mine.close();
+      }
+      throw e;
+    }
   };
   const failed = (e: unknown) => console.warn('interface sounds failed', e);
   document.addEventListener('click', (e) => {
