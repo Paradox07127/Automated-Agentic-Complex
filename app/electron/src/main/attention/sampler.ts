@@ -379,12 +379,12 @@ export class AttentionSampler {
     }
   }
 
-  /** blacklist.json's rules for `s`'s window part: a packaged front app whose program file is not known is hidden too, since an
-   *  exclusion may name that file. */
+  /** blacklist.json's rules for `s`'s window part: a packaged app in front or under the pointer whose program file is not known is
+   *  hidden too, since an exclusion may name that file. */
   private rulesFor(s: AttentionSample): BlacklistRules {
-    const rules = this.ports.blacklist(), front = s.front;
-    if (!front?.bundleId?.includes('!') || front.exe != null) return rules;
-    return { ...rules, bundles: new Set([...rules.bundles, front.bundleId]) };
+    const rules = this.ports.blacklist();
+    const unknown = [s.front, s.mouse].flatMap((w) => (w?.bundleId?.includes('!') && w.exe == null ? [w.bundleId] : []));
+    return unknown.length === 0 ? rules : { ...rules, bundles: new Set([...rules.bundles, ...unknown]) };
   }
 
   private tick(heartbeat = false): void {

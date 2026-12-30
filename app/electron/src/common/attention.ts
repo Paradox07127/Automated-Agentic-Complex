@@ -408,7 +408,7 @@ export function composeSample(raw: RawAttention, c: SampleContext): AttentionSam
       urlHost: c.browser.host, category: f.category,
     },
     frontIncognito: f ? c.browser.incognito : false,
-    mouse: m && { app: m.app_name ?? null, bundleId: m.app_id ?? null, exe: m.exe, pid: m.pid, windowId: m.window_id, title: null, urlHost: null },
+    mouse: m && { app: m.app_name ?? null, bundleId: m.app_id ?? null, exe: m.exe, pid: m.pid, windowId: m.window_id, title: m.title ?? null, urlHost: null },
     idleSeconds: raw.idle_s, locked: raw.locked, asleep: c.asleep, focusRole: raw.focus_role, secureInput: raw.secure_input !== false,
     fullscreen: fullscreen(frontBounds, raw.screen_mode, c.displays, c.screenModeDecides),
     cameraActive: raw.camera_active, micActive: raw.mic_active, callApp: callAppRecords(raw.audio_clients), userSpeaking: c.userSpeaking,

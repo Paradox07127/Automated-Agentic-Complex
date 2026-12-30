@@ -133,6 +133,7 @@ test('payload: the mouse window is hidden when blacklisted or when it is the hid
   assert.deepEqual(payload(s, parseBlacklist({ bundle_ids: ['com.apple.TextEdit'] })).mouse, { app: '<hidden>' });
   const same = sample(textEdit());
   assert.deepEqual(payload(same, parseBlacklist({ titles: ['notes'] })).mouse, { app: '<hidden>' });
+  assert.deepEqual(payload(s, parseBlacklist({ titles: ['t'] })).mouse, { app: '<hidden>' }, 'by its own title');
   assert.deepEqual(payload(same).mouse, { app: 'TextEdit', bundle_id: 'com.apple.TextEdit', pid: 702, window_id: 640 });
 });
 
