@@ -308,7 +308,7 @@ class WorkTest(unittest.TestCase):
         self.assertIn("All those steps were carried out.", c.talk.asked[1])
         self.assertNotIn("stopped you", "".join(c.talk.asked))
         self.assertIn({"ran_out": True}, [{"ran_out": a.get("ran_out")} for _, a in c.trace if a["stage"] == "hold"])
-        self.assertNotIn("76", repr(c.trace))
+        self.assertNotIn("付", repr(c.trace))
 
     def test_the_users_hands_or_words_during_a_hold_stop_the_act_for_the_rest_of_the_request(self):
         for how, told in (("aside", "used the mouse or the keyboard themselves"), ("words", "\nUser: 先看看运费")):

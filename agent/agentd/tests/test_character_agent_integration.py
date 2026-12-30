@@ -82,6 +82,7 @@ class IntegrationFixture(test_server.FeedServerCase):
         return body, events
 
     def delete_topic(self, ident):
+        until(self, lambda: not self.server._live_lines, HANG)
         version = {'expected_version': self.server.history.conversations.get(ident)['revision']}
         self.assertEqual(self.request('DELETE', '/conversations/' + ident, version), (200, {'deleted': True}))
 
@@ -440,6 +441,7 @@ class IntegrationTests(IntegrationFixture):
             yield from chat(session, prompt, options)
         self.script = script
         submitted, _ = self.line('在后台查一下资料，先询问用途')
+        until(self, lambda: not self.server._live_lines, HANG)
         [question] = until(self, lambda: self.request('GET', '/agent/interactions')[1]['requests'], 3)
         return submitted, self.controller.jobs.store.list()[0], question
 
@@ -1062,6 +1064,7 @@ class IntegrationTests(IntegrationFixture):
         self.script, self.release = script, threading.Event()
         self.addCleanup(self.release.set)
         self.line('整理费用，先问我', **said)
+        until(self, lambda: not self.server._live_lines, HANG)  # an answer given before waits for the tick, which no test runs
         [card] = self.controller.interactions.list()
         return card, prompts
 
@@ -2028,8 +2031,10 @@ class IntegrationTests(IntegrationFixture):
         for scope in (used, shared, folder): self.line('看看这个', scope_id=scope)
         listed = lambda: {scope['scope_id'] for scope in self.request('GET', '/agent/scopes')[1]['scopes']}  # noqa: E731
         self.assertEqual(listed(), {used, shared, folder})
-        self.request('POST', '/conversations', {})
+        until(self, lambda: not self.server._live_lines, HANG)  # a topic is busy until its last line has settled
+        self.assertEqual(self.request('POST', '/conversations', {})[0], 201)
         self.line('这个也看看', scope_id=shared)
+        until(self, lambda: not self.server._live_lines, HANG)
         self.assertEqual(self.request('DELETE', '/conversations/' + first, {'expected_version': conversations.get(first)['revision']})[0], 200)
         self.assertEqual(listed(), {shared, folder})
         with self.assertRaisesRegex(ValueError, 'unknown_scope'): workspace.validate_scope(used)
@@ -2041,7 +2046,8 @@ class IntegrationTests(IntegrationFixture):
         self.line('看看这个', scope_id=scheduled)
         self.server.add_timed(None, scheduled, does='work', text='日报', instruction='总结资料', clock='08:00')
         first = conversations.active
-        self.request('POST', '/conversations', {})
+        until(self, lambda: not self.server._live_lines, HANG)
+        self.assertEqual(self.request('POST', '/conversations', {})[0], 201)
         self.assertEqual(self.request('DELETE', '/conversations/' + first, {'expected_version': conversations.get(first)['revision']})[0], 200)
         self.line('这个也看看', scope_id=queued)
         with patch.object(jobs.store, 'claim', return_value=None):
