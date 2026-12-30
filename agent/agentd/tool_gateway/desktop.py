@@ -331,8 +331,6 @@ class DesktopLeases:
             if run is None:
                 return
             run.halted = True
-        if run.client is not None:
-            run.client.stop()
         self._revoke(run_id, run.client, reason)
 
     def release_all(self, reason):
@@ -346,6 +344,7 @@ class DesktopLeases:
     def _revoke(self, run_id, client, reason):
         if client is None:
             return
+        client.stop()
         release_session(client.config, client.session_id, reason)
         self._report("desktop.lease_released", {"run_id": run_id, "session_id": client.session_id, "reason": reason},
                      run_id)

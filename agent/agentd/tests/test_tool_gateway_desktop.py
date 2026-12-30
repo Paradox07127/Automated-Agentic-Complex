@@ -37,6 +37,9 @@ class Logged:
                                   "names": [], "tree": TREE, "tagged": TREE, "at": 0, "image": None, "focused": None, "flags": {}}}
         self.reads = 0
 
+    def stop(self):
+        pass
+
     def snapshot(self, snapshot_id):
         return self.snapshots.get(snapshot_id)
 
@@ -82,31 +85,38 @@ class LeaseTests(unittest.TestCase):
         self.assertEqual(self.leases.call('read', 'desktop_show', again, guide=guide), {'shown': True})
 
     def test_a_stop_holds_back_what_is_still_connecting(self):
-        sent = []
-
         class Connection:
+            def __init__(self, sent):
+                self.sent = sent
+
             def send(self, data):
                 self.request = json.loads(data)
-                sent.append(self.request["method"])
+                self.sent.append(self.request["method"])
 
             def recv(self, size):
                 return json.dumps({"id": self.request["id"], "result": {}}).encode() + b"\n"
 
             def close(self):
                 pass
-
-        def connect(address, deadline):
-            if not sent:
-                sent.append("connecting")
-                self.leases.release("run", "user_spoke")
-            return Connection()
         self.config = SimpleNamespace(socket_path="in-memory")
-        self.leases.enter("run")
-        with patch.object(computer_use, "private_ipc_endpoint", return_value=True), patch.object(computer_use, "connect_ipc_until", connect):
-            result = self.leases.call("run", "desktop_watch", {}, timeout=5)
-            until(self, lambda: "desktop_cancel" in sent)
-        self.assertEqual(result.get("error", {}).get("code"), "stopped")
-        self.assertEqual(sent, ["connecting", "desktop_cancel"])
+        for name, stop in (("release", lambda: self.leases.release("run", "user_spoke")), ("stop", lambda: self.leases.stop("stop_keep")),
+                           ("release_all", lambda: self.leases.release_all("daemon_shutdown"))):
+            with self.subTest(name):
+                sent = []
+
+                def connect(address, deadline):
+                    if not sent:
+                        sent.append("connecting")
+                        stop()
+                    return Connection(sent)
+                self.leases.enter("run")
+                with patch.object(computer_use, "private_ipc_endpoint", return_value=True), \
+                        patch.object(computer_use, "connect_ipc_until", connect):
+                    result = self.leases.call("run", "desktop_watch", {}, timeout=5)
+                    until(self, lambda: "desktop_cancel" in sent or "desktop_release" in sent)
+                self.assertEqual(result.get("error", {}).get("code"), "stopped")
+                self.assertNotIn("desktop_watch", sent)
+                self.leases.release("run", "run_end")
 
     def test_busy_desktop_never_cancels_other_session(self):
         calls, _ = fake_bridge(self, refuse={'desktop_status': 'desktop_busy'})
