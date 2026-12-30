@@ -211,6 +211,7 @@ class Director:
         self._spell = None
         self._asleep = False
         self._meeting = False
+        self.calm = False  # she does less of her own accord
         self._asked = None
         # {place, since, first: of this pointing, walked, pointed, beyond, unit: its id, None untried, False none}
         self._guiding = None
@@ -411,6 +412,7 @@ class Director:
                               start=above == "routine" or above == "quiet" and s["fullscreen"]), now)
         self._asleep = hard is not None and hard[0] == "sleep"
         self._meeting = facts is not None and facts["meeting"]
+        self.calm = self._meeting or s["typing"] or s["fullscreen"] or self.port.stage() == "quiet"
         rest = self._rest(s, now)
         event = self._event(s, seated)
         if not self._typing(s):  # her eyes are free again for a video in the same window
@@ -644,7 +646,7 @@ class Director:
         shot = None
         owed, self._fidget_owed = self._fidget_owed, False
         due = sustained != "sleep" and self.behavior.reaction(now)
-        urge = None if due or not free or self.port.held() else "fidget" if owed else self.routine.urge(sustained == "relax")
+        urge = None if due or not free or self.port.held() else "fidget" if owed else self.routine.urge(sustained == "relax", self.calm)
         if due:
             mood, first = due
             clip = first if first is not None and self.port.acts("react", first) else mood

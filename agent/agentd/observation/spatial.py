@@ -278,7 +278,7 @@ class Spatial:
                 self._covered_at = now
             self.director.poll(s, now, facts)
             self._exit(s)
-            if self.chooser is not None and self._told != (told := (self._gate(s), self._attending(s))):
+            if self.chooser is not None and self._told != (told := (self._gate(s), self._attending(s), self.director.calm)):
                 self._told = told
                 self._motion_wake.set()
 
@@ -1266,7 +1266,7 @@ class Spatial:
                 chooser.send({"kind": "event", "key": "character.enter"}, now)
         if now < self._retry_at or self._seated and self.director.loop_end is not None:  # she is about to stand up
             return
-        play = chooser.choose(now, gate, self._attending(s))
+        play = chooser.choose(now, gate, self._attending(s), self.director.calm)
         if play is None:
             return
         if play is chooser.play:

@@ -706,6 +706,26 @@ class AskedLeaveTest(DirectedCase):
         self.assertEqual((self.sent, self.cancels()), ([], []))
 
 
+class CalmTest(DirectedCase):
+    def test_she_does_less_of_her_own_while_the_user_must_not_be_disturbed(self):
+        acts = {}
+        for name in ("free", "typing", "fullscreen", "meeting", "quiet"):
+            self.setUp()
+            self.wear(MotionChooser(PACK))
+            self.spatial._enter = False  # no entrance
+            self.directed()
+            facts = self.spatial.director.facts()
+            self.spatial.director.facts = lambda facts=facts, name=name: {**facts, "meeting": name == "meeting"}
+            self.spatial.stage = lambda name=name: "quiet" if name == "quiet" else "normal"
+            self.s.update({name: True} if name in ("typing", "fullscreen") else {})
+            for _ in range(1800):
+                self.step(0.5)
+                self.run_clock(0.5)
+            acts[name] = sum(m["clip"]["id"] in ("nod", "shrug", "stretch") for m in self.performs())
+        self.assertGreater(acts["free"], 20)
+        self.assertTrue(all(5 <= n < acts["free"] / 2 for name, n in acts.items() if name != "free"), acts)
+
+
 class LeavingSeatTest(DirectedCase):
     def test_a_seat_the_renderer_is_leaving_gets_no_more_gestures_and_the_next_one_does(self):
         root = tempfile.mkdtemp()
@@ -716,7 +736,7 @@ class LeavingSeatTest(DirectedCase):
         def sit():
             self.do("quiet_sit")
             sat = next(m["behavior_id"] for m in reversed(self.sent) if m["type"] == "sit")
-            for _ in range(600):
+            for _ in range(1000):
                 self.run_clock(0.1)
                 if self.sent[-1].get("within") == sat:
                     return sat

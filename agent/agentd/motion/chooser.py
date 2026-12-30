@@ -4,7 +4,7 @@ import math
 import re
 
 from character import pack_rows
-from character.routine import BUSY
+from character.routine import BUSY, CALM
 from c1 import CHAIN_MAX
 from character_library import CHAIN_LINKS
 from motion.edits import _object, default_enabled, laid
@@ -49,6 +49,8 @@ LOOP_S = 8.0  # seconds a loop without a time of its own is kept
 SEAT_FADE = 0.8  # seconds a loop of hers in a seat fades back into the seat's own
 ACT_HOLD_S = (20.0, 60.0)  # seconds she keeps the clip of what she sat down to do
 ACT_AGAIN = 0.5  # chance at each end of the seat's loop that it is that clip again
+ACT_GAP_S = (20.0, 80.0)  # seconds from one small act of hers to the next as she stands or sits
+POSE_S = (120.0, 180.0)  # seconds after which she takes another pose, when she has one for the same
 ASK_LASTS = 60.0  # seconds an event waits for her to be free
 MOOD_POOLS = {"low": "mood.low", "down": "mood.low", "lively": "mood.lively"}  # her mood -> what she also does then as she stands idle
 MOOD_CHANCE, MOOD_GAP_S = 0.5, 300.0  # that an idle clip is one of these, and the least seconds from one to the next
@@ -251,6 +253,12 @@ class Pack:
         self.uses = _optional(lambda: root / "interaction/affordance-uses.json").get("uses", [])
         self.seat_use = next((u for u in self.uses if u.get("surface") == "seat" and u.get("enter")), None)
         self.seat_clips = {v["id"]: v["clip"] for v in (self.seat_use or {}).get("variants", ())}
+        seat = self.posture(self.seat_use["loop"]) if self.seat_use is not None else None
+        if (clips := kept(self.seat_clips.values())) and all(t.posture != seat for t in self.tiers):
+            self.tiers.append(Tier([(c, 1) for c in clips], ACT_GAP_S, ACT_GAP_S, {}, 1, seat))
+        for posture in POSTURES - LIFTED:  # the first tier of a posture sets how often she does anything there
+            if (first := next((t for t in self.tiers if t.posture == posture), None)) is not None:
+                first.after_s = first.interval_s = ACT_GAP_S
         composites = _optional(lambda: pack_rows.find(root, pack, "interaction", "composites.json"))
         self.unit = bool(_object(composites.get("unit")).get("entity"))
         # the style her annotations on other windows are drawn in, {"stroke", "color"}; None: the shell's plain lines
@@ -281,12 +289,9 @@ class Pack:
     def held_pool(self, name, mood, ok):
         """(clips, weights, how many of the last it does not repeat) of those ok allows that lead to a loop she keeps name with:
         she draws from no others while there is one."""
-        ok_held = lambda c: ok(c) and self.requested_loop(c)  # noqa: E731
-        listed = [c for c in self.activity_list(name, mood) if ok_held(c)]
-        if listed:
-            return listed, [1] * len(listed), 2
-        clips = [c for c in self.contexts.get("activity." + name, []) if ok_held(c)]
-        return clips, [self.weight(c, "activity." + name, mood) for c in clips], 3
+        listed, rows = self.activity_list(name, mood), self.contexts.get("activity." + name, [])
+        clips = [c for c in dict.fromkeys([*listed, *rows]) if ok(c) and self.requested_loop(c)]
+        return clips, [1 if c in listed else self.weight(c, "activity." + name, mood) for c in clips], 2
 
     def activity_pool(self, name, mood, ok):
         """The same of what she does once for name."""
@@ -342,10 +347,12 @@ class Pack:
 
     def base_pool(self, key):
         # A click plays the event's own pool, never a motion library row of its name.
-        if key in self.contexts and key != "click.single":
-            return [(c, self.weight(c, key)) for c in self.contexts[key]]
+        rows = [(c, self.weight(c, key)) for c in self.contexts[key]] if key in self.contexts and key != "click.single" else []
         if key.startswith("idle.t"):
-            return list(self.tiers[int(key[len("idle.t"):]) - 1].pool)
+            tier = self.tiers[int(key[len("idle.t"):]) - 1]
+            return list(dict([*tier.pool, *rows]).items()) if tier.posture == "stand" else list(tier.pool)
+        if rows:
+            return rows
         return list(self.events[key].pool) if key in self.events else []
 
     def pools(self):
@@ -476,7 +483,7 @@ class Play:
     stamp: tuple = None  # the situation it was drawn in
     step: str = None  # what plays of it now; None before it runs
     since: float = None  # clock time that began, or its last cycle
-    until: float = None  # clock time from which that loop, held for a time, ends with its cycle
+    until: float = None  # clock time from which that loop, or the one it holds, ends with its cycle
     released: bool = False
     id: str = None  # the behavior it runs as
 
@@ -540,13 +547,16 @@ class MotionChooser:
         self.tier_at = None  # clock time each idle tier is due, None while she is not idle
         self.shown_tier, self.tier_last = None, {}  # (the tier whose clip runs, seconds to its next), {tier: its last clip}
         self.variant_at = self.gesture_at = None
+        self.calm = False  # she does less of her own, for the user must not be disturbed
+        self.pose_at = math.inf  # clock time from which she takes another pose for her rest
+        self.left_pose = None  # the loop her activity shall leave for another one
         self.set_action_switches({})
 
     def carry(self, old):
         """Goes on from old, the chooser of the same body before her motions changed."""
         for name in ("now", "wound", "gate", "attending", "last_input", "directed", "directed_mood", "asks", "shot", "intent",
                      "known", "hold_due", "speech", "playback_speech", "last_attention", "rested", "rand",
-                     "drawn", "drawn_at", "mood_due", "reacted", "sits", "walks"):
+                     "drawn", "drawn_at", "mood_due", "reacted", "sits", "walks", "calm"):
             setattr(self, name, getattr(old, name))
         known = lambda play: play is None or play.seated or self.pack.rules.keys() >= {*play.steps}  # noqa: E731
         self.play, self.next = (play if known(play) else None for play in (old.play, old.next))
@@ -739,6 +749,8 @@ class MotionChooser:
             play.until = now + _hold_length(play.timed[clip], length) - early
         if clip == play.hold:
             play.detour = None
+            if not play.seated and play.until is None and play.kind[0] in ("activity", "tier"):
+                play.until = now + (self._range(ACT_HOLD_S, "activity") if play.kind[0] == "tier" else self._range(POSE_S, "activity"))
             interval = self.pack.entries[clip].idle_interval_s if clip in self.pack.entries else ()
             self.variant_at = now + self._range(interval, "tier") if interval else None
 
@@ -757,7 +769,8 @@ class MotionChooser:
         elif play in (self.next, self.play):
             if play.hold is not None and play.step is not None:  # what she held it for may last longer than it did
                 self.hold_due = self.hold_due or not play.released
-                self.reacted.pop("session", None)
+                if not play.seated:
+                    self.reacted.pop("session", None)
             self.next = self.play = None
             self.base = self.pack.normal if self.seat is None else self.seat.loop
             self._rests()
@@ -789,6 +802,7 @@ class MotionChooser:
                 play.ask.ran()
         if play.kind[0] == "activity":
             self.hold_due = self.hold_due and play.kind[1] != self.directed
+            self.left_pose = None
             self.shot = None if self.shot is not None and play.kind[1] == self.shot[0] else self.shot
         if play.kind == ("intent", self.intent_due):
             self.intent_due = None
@@ -906,11 +920,12 @@ class MotionChooser:
 
     # What comes next
 
-    def choose(self, now, gate=None, attending=False):
+    def choose(self, now, gate=None, attending=False, calm=False):
         """The play to send now for her body, the running one when it is to be released, or None. gate "stage": her body is not
         hers to move; "speech": her reply is being written, and she does nothing of her own. attending None: she walks, sits or
-        holds on, and keeps the base pose she has."""
+        holds on, and keeps the base pose she has. calm: the user must not be disturbed."""
         now, self.gate, self.attending = self.at(now), gate, attending
+        self._pace(calm)
         boundary, self.boundary = self.boundary, False
         if self._responding():
             self.last_attention = now
@@ -966,7 +981,7 @@ class MotionChooser:
         ask = self._ask_due("stand")
         play = ask and self._answer(ask) or self._speech_gesture() or self.gate is None and self._own() or self._base_change()
         if not play and self.gate is None and not self._responding() and (i := self._tier("stand")) is not None:
-            play = self._tier_play(i)
+            play = self._rest_pose() or self._tier_play(i)
         return play or (self.rest() if self.play is None else None)
 
     def _speech_gesture(self):
@@ -986,8 +1001,11 @@ class MotionChooser:
     def _own(self):
         """The motion of her activity or of her intent."""
         activity = self._held_activity() if self.hold_due else None
-        if activity is not None and (play := self._pick(*activity)):
-            return play
+        if activity is not None:
+            name, (clips, weights, no_repeat) = activity
+            others = [w if self._another_pose(c, self.left_pose) else 0 for c, w in zip(clips, weights)]
+            if play := self._pick(name, (clips, others if any(others) else weights, no_repeat)):
+                return play
         if self.shot is not None:
             name, mood = self.shot
             if play := self._pick(name, self.pack.activity_pool(name, mood, self.open)):
@@ -1047,7 +1065,14 @@ class MotionChooser:
         e, posture = p.entries.get(loop), p.posture(loop)
         ask = self._ask_due(posture)
         inside = ask is not None and posture != "stand" and p.event_key(ask.name, posture) is not None
-        if not self._keeps(play) or ask is not None and not inside or not self._enabled(loop):
+        if not self._keeps(play) or ask is not None and not inside or not self._enabled(loop) or self._pose_over(play):
+            if play.kind[0] == "tier":
+                # A chain the renderer is asked to end ends in the renderer's own base loop: her way back to lands is a play of its own.
+                if not boundary and not (e is not None and e.exits_at_once):
+                    return None
+                out = play.steps[play.steps.index(loop) + 1:]
+                return Play(out, "to base loop", lands=play.lands, timed={c: t for c, t in play.timed.items() if c in out}) \
+                    if out else self._rest(play.lands)
             return play if len(play.steps) > 1 else self._rest(play.lands, "cycle_end")
         if not boundary and not (e is not None and e.exits_at_once):
             return None
@@ -1068,6 +1093,35 @@ class MotionChooser:
             return self._back(self._draw(clips, [p.weight(v, "activity.relax") for v in clips], 1, "tier"), play,
                               "idle_variants of " + loop, "variant")
         return None
+
+    def _pose_over(self, play):
+        """Whether she has held play's loop long enough and has another one for the same."""
+        if play.until is None or self.now < play.until or self.gate is not None:
+            return False
+        if play.kind[0] == "activity":
+            if not any(self._another_pose(c, play.hold) for c in self._held_activity()[1][0]):
+                return False
+            self.hold_due, self.left_pose = True, play.hold
+        return True
+
+    def _another_pose(self, clip, loop):
+        """Whether clip leads to another loop than loop that she holds in the same posture."""
+        p, held = self.pack, self.pack.requested_loop(clip)
+        return held != loop and loop is not None and p.posture(held) == p.posture(loop)
+
+    def _rest_pose(self):
+        """Another pose of hers for the same rest, held a while, once she has had the one she stands in for long."""
+        p = self.pack
+        if self.now < self.pose_at or self.directed not in (None, "idle", "relax"):
+            return None
+        held = lambda c: next((x for x in self._steps(c)[0][1:] if p.loop(x)), None)  # noqa: E731
+        clip = self._draw(*p.activity_pool("relax", self.directed_mood, lambda c: c not in self.drawn[-1:] and self.open(c) and held(c)
+                                             and p.posture(held(c)) == "stand"), "tier")
+        if clip is None:
+            return None
+        self.pose_at = self.now + self._range(POSE_S, "tier")
+        i = self._tier_times("stand")[0][0]
+        return self._play(clip, "activity.relax", ("tier", i), pose=held(clip), tier=(i, self._wait(ACT_GAP_S)))
 
     def _from_seat(self, seat):
         """In her seat the renderer's own loop is the base: a detour begins and ends at that loop's end."""
@@ -1093,11 +1147,15 @@ class MotionChooser:
         if key is not None and self.reacted.get("seat") != (self.sits, key) and (clip := self._draw_seated(key, seat)):
             self.reacted["seat"] = self.sits, key
             return self._seat_play(seat, clip, ("activity", self.directed), key)
-        clip = p.seat_clips.get(seat.act)
-        if clip is not None and self._drawable(clip) and (seat.begins or self._range((0.0, 1.0), "activity") < ACT_AGAIN):
+        clip, i = p.seat_clips.get(seat.act), None if self._responding() else self._tier(posture)
+        # A loop goes on between her small acts, a clip played once is one of them.
+        if clip is not None and self._drawable(clip) and (seat.begins or (
+                p.loop(clip) if i is None else not p.loop(clip) and self.drawn[-1:] != [clip])
+                and self._range((0.0, 1.0), "activity") < ACT_AGAIN):
             seat.begins = False
-            return self._seat_play(seat, clip, ("act", seat.act), "seat." + seat.act)
-        if not self._responding() and (i := self._tier(posture)) is not None:
+            return self._seat_play(seat, clip, ("act", seat.act), "seat." + seat.act,
+                                   tier=None if i is None else (i, self._wait(p.tiers[i].interval_s)))
+        if i is not None:
             tier = self._draw_tier(i, self.pack.posture_only(posture))
             if tier is not None:
                 return self._seat_play(seat, tier[0], ("tier", i), "idle.t%d" % (i + 1), tier=(i, tier[1]))
@@ -1170,9 +1228,10 @@ class MotionChooser:
         why = "activity." + name
         return self._back(clip, back, why, name) if back else self._play(clip, why, ("activity", name))
 
-    def _play(self, clip, pool, kind, **fields):
+    def _play(self, clip, pool, kind, pose=None, **fields):
         """The way from what she shows into clip, clip's own chain with the loop it holds and the way out of it, and the way to
-        the base loop after it. None without a way in. A gesture or an idle motion holds no loop, for nothing asks for its end."""
+        the base loop after it. None without a way in. A gesture or an idle motion holds no loop, for nothing asks for its end,
+        but pose, the loop of a pose she takes for a while."""
         p = self.pack
         into = self._legs_to(self.clip, clip)
         if into is None:
@@ -1181,8 +1240,8 @@ class MotionChooser:
             return Play([clip], pool, kind, clip, pool, **fields)
         steps, hold, lands = self._steps(clip)
         if kind[0] in ("gesture", "tier"):
-            hold = None
-        if hold is not None:  # its end is asked for: only then the next motion is drawn, from the renderer's own base loop
+            hold = pose
+        if hold is not None and pose is None:  # its end is asked for: only then the next motion is drawn, from the renderer's own base loop
             lands = p.normal
         elif lands is None:
             lands = self._attentive() or self.clip
@@ -1201,6 +1260,7 @@ class MotionChooser:
             hold, steps = play.hold, [c for c in steps if c != play.hold]
             steps += [*(self._legs_to(steps[-1], hold) or []), hold]
             out = play.steps[play.steps.index(hold) + 1:]
+            fields["until"] = play.until
         return self._fitted([], steps, out, why=pool, kind=play.kind, clip=clip, pool=pool, hold=hold, lands=play.lands,
                             detour=detour, **fields)
 
@@ -1245,16 +1305,26 @@ class MotionChooser:
 
     # Doing nothing for long
 
+    def _pace(self, calm):
+        """What is left of her waits grows or shrinks with calm."""
+        if calm != self.calm and self.tier_at is not None:
+            self.tier_at = [self.now + max(0.0, at - self.now) * (CALM if calm else 1 / CALM) for at in self.tier_at]
+        self.calm = calm
+
+    def _wait(self, r):
+        return self._range(r, "tier") * (CALM if self.calm else 1.0)
+
     def _count_idle(self):
         play = self.play or self.next
         kind = play.kind if play is not None else ("rest", None)
-        idle = self._situation()[0] == "idle" and not self._responding() \
+        idle = not self._responding() \
             and (kind[0] in ("rest", "tier", "act") or kind == ("activity", "relax")
                  or play.hold is not None and self.pack.posture(play.hold) in LIFTED)
         if not idle:
             self.tier_at = self.shown_tier = None
         elif self.tier_at is None:
-            self.tier_at = [self.now + self._range(t.after_s, "tier") for t in self.pack.tiers]
+            self.tier_at = [self.now + self._wait(t.after_s) for t in self.pack.tiers]
+            self.pose_at = self.now + self._range(POSE_S, "tier")
 
     def _rests(self):
         """She came back to rest, from where the tier whose clip ran waits for its next one, and each below it with it."""
@@ -1270,14 +1340,16 @@ class MotionChooser:
             self.tier_at = None  # past the last tier she begins again with the first
             return
         for j in same[:same.index(i) + 1]:
-            wait = interval if j == i else self._range(tiers[j].interval_s, "tier")
+            wait = interval if j == i else self._wait(tiers[j].interval_s)
             self.tier_at[j] = max(self.tier_at[j], self.now + wait)
 
     def _tier_times(self, posture):
         return [] if self.tier_at is None else [(i, at) for i, at in enumerate(self.tier_at) if self.pack.tiers[i].posture == posture]
 
     def _tier(self, posture):
-        return max((i for i, at in self._tier_times(posture) if self.now >= at), default=None)
+        """The last tier that is due once the posture's first one is."""
+        times = self._tier_times(posture)
+        return max(i for i, at in times if self.now >= at) if times and self.now >= times[0][1] else None
 
     def _tier_play(self, i, allowed=None, back=None):
         drawn = self._draw_tier(i, allowed)
@@ -1290,7 +1362,7 @@ class MotionChooser:
     def _draw_tier(self, i, allowed):
         """(a clip of tier i, seconds to the tier's next one), or None and that wait begins now."""
         p, t = self.pack, self.pack.tiers[i]
-        interval, self.mood_drawn = self._range(t.interval_s, "tier"), None
+        interval, self.mood_drawn = self._wait(t.interval_s), None
         mood = MOOD_POOLS.get(self.directed_mood)
         if mood in p.contexts and t.posture == "stand" and self.now >= self.mood_due and self._range((0, 1), "tier") < MOOD_CHANCE:
             clip = self._draw(*self._pool(mood, allowed), 1, "tier")
@@ -1322,7 +1394,7 @@ class MotionChooser:
         """The clock time at which choose() may have something new without a word from the renderer or an input, or None."""
         now, times, play, seat = self.at(now), [], self.play, self.seat
         if self.gate != "stage" and self.next is None:
-            tiers = lambda posture: [at for _, at in self._tier_times(posture)] \
+            tiers = lambda posture: [at for _, at in self._tier_times(posture)[:1]] \
                 if self.gate is None else []  # noqa: E731
             if seat is not None:
                 if play is not None:
@@ -1334,9 +1406,10 @@ class MotionChooser:
             elif play is not None and play.rests:
                 times += [self._quiet_until(), *tiers("stand")]
                 times += [self.gesture_at] if self.gate is None and self.gesture_at is not None else []
-            elif play is not None and play.until is not None:
+            elif play is not None and play.until is not None and play.step != play.hold:
                 times.append(play.until)
             elif play is not None and play.step == play.hold is not None:
+                times += [] if play.until is None else [play.until]
                 e = self.pack.entries.get(play.hold)
                 if e is not None and e.exits_at_once:
                     times += tiers(self.pack.posture(play.hold)) + ([self.variant_at] if self.variant_at is not None else [])

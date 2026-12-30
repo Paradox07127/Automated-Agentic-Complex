@@ -130,7 +130,7 @@ class Show:
 
     def __init__(self, chooser, refuse=lambda play: False):
         self.chooser, self.refuse = chooser, refuse
-        self.gate, self.attending, self.plays, self.told_of = None, False, [], 0
+        self.gate, self.attending, self.calm, self.plays, self.told_of = None, False, False, [], 0
         self.body = Body(chooser.pack, self.told)
 
     @property
@@ -176,7 +176,7 @@ class Show:
 
     def choose(self):
         c = self.chooser
-        play = c.choose(self.now, self.gate, self.attending)
+        play = c.choose(self.now, self.gate, self.attending, self.calm)
         if play is None:
             return
         if play is not c.play:

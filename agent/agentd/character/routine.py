@@ -33,6 +33,7 @@ BASE = 0.3
 BOREDOM_RATE, COMFORT_SEATED, COMFORT_STANDING, SOCIAL_RATE = 0.02, 0.05, -0.03, 0.015
 DROWSY_RATE = 0.05  # per minute while she is tired, times how tired
 FIDGET_AT, FIDGET_EASE = 0.3, 0.1
+CALM = 3.0  # times as long are the waits for what she does of her own while the user must not be disturbed
 NOD_RATE = 1.0  # the nod need's growth per minute the user types on; full, she nods along
 # activity -> {need: weight}; unrest is 1 - comfort, tired is 1 - energy
 DRIVES = {"tea": {"unrest": 0.6, "tired": 0.4, "boredom": 0.2}, "read": {"boredom": 0.6, "unrest": 0.3},
@@ -177,13 +178,13 @@ class Routine:
         plan["at"] = max(plan["at"], now)
         return True
 
-    def urge(self, relaxing):
+    def urge(self, relaxing, calm=False):
         """The one-shot her needs call for now, yawn or fidget, or None."""
         needs = self.needs
         if needs["drowsy"] >= 1.0:
             return "yawn"
         if relaxing and needs["comfort"] < FIDGET_AT:
-            needs["comfort"] = clamp(needs["comfort"] + FIDGET_EASE)
+            needs["comfort"] = clamp(needs["comfort"] + FIDGET_EASE * (CALM if calm else 1.0))
             return "fidget"
         return None
 

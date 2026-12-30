@@ -425,6 +425,83 @@ class SeatActTest(unittest.TestCase):
         self.assertIn("sit_sp", [c for c, _ in self.held("tea", 120)])
 
 
+class RestTest(unittest.TestCase):
+    """What she does of her own as nothing asks for her, over an hour."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root)
+
+    def shown(self, show, seconds=3600):
+        """[clip, seconds] of what her body shows, a loop's rounds as one."""
+        show.run(seconds)
+        rows = []
+        for (at, clip), (after, _) in zip(show.body.shown, [*show.body.shown[1:], [show.now, None]]):
+            if rows and rows[-1][0] == clip:
+                rows[-1][1] += after - at
+            else:
+                rows.append([clip, after - at])
+        return rows
+
+    def napping(self, name, stances={}):
+        """acting_pack whose doze activity has a second chain, name, like doze's; stances: {part: (at its start, at its end)}."""
+        pack, parts = acting_pack(self.root), ("start", "loop", "end")
+        doze = {part: ACTING_CLIPS[f"doze_{part}"] for part in parts}
+        add_clips(pack, {f"{name}_{part}": (*row[:2], *stances.get(part, row[2:4]), {k: v.replace("doze", name) for k, v in row[4].items()})
+                         for part, row in doze.items()})
+        edit(pack, "animation/pose-families.json", lambda d: d["clips"].update({f"{name}_{part}": d["clips"][f"doze_{part}"] for part in parts}))
+        edit(pack, "animation/intent-motion-map.json", lambda m: m["activities"].update(doze={"*": ["doze_start", f"{name}_start"]}))
+        return pack
+
+    def test_a_small_act_now_and_then_breaks_the_loop_she_stands_or_sits_in(self):
+        pack = Path(self.root) / "seat"  # her seat has a clip of hers and no idle tier
+        shutil.copytree(PACK, pack)
+        add_clips(pack, {"sit_sp": (2.0, False, "sit", "sit", {})})
+        edit(pack, "interaction/affordance-uses.json", lambda d: d["uses"][0].update(variants=[{"id": "gesture", "clip": "sit_sp"}]))
+        for seat in (None, "tea", "read"):
+            acts = {}
+            for calm in (False, True):
+                with self.subTest(seat=seat, calm=calm):
+                    show = Show(MotionChooser(pack))
+                    show.calm = calm
+                    if seat:
+                        show.sit(seat)
+                    show.send(kind="activity", activity="relax", mood="normal")
+                    rows = self.shown(show)
+                    acts[calm] = [c for c, _ in rows if c in ("nod", "shrug", "stretch", "sit_sp")]
+                    if not calm:
+                        self.assertLess(max(s for _, s in rows), 180)
+                        self.assertTrue(40 <= len(acts[calm]) <= 90, len(acts[calm]))  # as many seconds between them, too
+                        self.assertTrue(seat or all(a != b for a, b in zip(acts[calm], acts[calm][1:])))
+            with self.subTest(seat=seat):
+                self.assertAlmostEqual(3 * len(acts[True]), len(acts[False]), delta=16)
+
+    def test_a_pose_she_has_kept_for_minutes_gives_way_to_another_through_its_clips(self):
+        pack = self.napping("nap")
+        edit(pack, "animation/intent-motion-map.json", lambda m: m["activities"]["relax"]["*"].append("nap_start"))
+        for activity, poses_of in (("doze", ("doze", "nap")), ("idle", ("muse", "nap"))):
+            with self.subTest(activity):
+                show = Show(MotionChooser(pack))
+                show.send(kind="activity", activity=activity)
+                rows = self.shown(show)
+                clips, loops = [c for c, _ in rows], [(c, s) for c, s in rows if c in [f"{p}_loop" for p in poses_of]]
+                self.assertGreater(len(loops), 8)
+                self.assertLess(max(s for _, s in loops), 185)
+                self.assertGreater(min(s for _, s in loops[:-1]), 18)
+                for name in poses_of:
+                    at = [i for i, c in enumerate(clips[:-1]) if c == f"{name}_loop"]
+                    self.assertEqual({(clips[i - 1], clips[i + 1]) for i in at}, {(f"{name}_start", f"{name}_end")})
+                    if (activity, name) == ("idle", "nap"):  # it ends in the base she relaxes in: no other clip leads back there
+                        self.assertEqual({clips[i + 2] for i in at if i + 2 < len(clips)}, {"relax_loop"})
+                self.assertTrue(activity == "idle" or all(a[0] != b[0] for a, b in zip(loops, loops[1:])), loops)
+
+    def test_a_pose_in_another_posture_is_no_other_pose_of_her_activity(self):
+        pack = self.napping("squat", {"start": ("stand", "sit"), "loop": ("sit", "sit"), "end": ("sit", "stand")})
+        show = Show(MotionChooser(pack))
+        show.send(kind="activity", activity="doze")
+        self.assertEqual(len({c for c, _ in self.shown(show) if c in ("doze_loop", "squat_loop")}), 1)
+
+
 class MotionRuleTest(unittest.TestCase):
     """The motion rules of AGENTS.md (Character behaviour), each in one story of what she shows."""
 
