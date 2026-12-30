@@ -95,7 +95,7 @@
 - **Windows**：Windows 10/11 x64（支持 Vulkan 驱动）；提供 Velopack `Setup.exe`、便携 zip 与应用内更新（**当前未签名**，首次运行可能出现 SmartScreen 提示）。
 
 **快速上手**：
-1. 从 [GitHub Releases](https://github.com/Paradox07127/Automated-Agentic-Complex/releases) 下载并安装对应平台版本。
+1. 下载最新正式版并安装：[Mac（DMG）](https://github.com/Paradox07127/Automated-Agentic-Complex/releases/latest/download/Agentic.Complex.dmg) · [Windows（Setup.exe）](https://github.com/Paradox07127/Automated-Agentic-Complex/releases/latest/download/AgenticComplex-win-x64-stable-Setup.exe)。免安装版、测试版和更新内容在 [GitHub Releases](https://github.com/Paradox07127/Automated-Agentic-Complex/releases)，步骤见[安装、更新和卸载](docs/manual/start/install.md)。
 2. 在首次设置中点「导入角色」，选择 `.acchar` 文件并确认。跳过向导后也可以在「角色 › 角色管理」导入。
 3. 想聊天，在向导或「设置 › AI 引擎」中选引擎、登录账号或保存 API Key，再选模型。内置 Pi 无需另装命令行工具。想先打字，在语音步骤选「仅显示文字」。
 

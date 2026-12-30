@@ -129,6 +129,8 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 
 **Out of credit or invalid key**: check your limit and key with the account in use, OpenAI or the provider of the chat model, then click “Test Connection”.
 
+**With a ChatGPT account, some answers take 10 to 30 seconds**: many questions in a short time meet OpenAI’s rate limit. She tries again by herself; you need not ask again.
+
 <!-- web -->
 
 ## What she can do for you
