@@ -133,7 +133,10 @@ export class DanceOverlayWindow extends InteractiveOverlay<DanceOverlayOptions> 
   settingChanged(): void {
     if (this.state?.lyrics === null && !this.o.bar()) this.end();
     else if (this.state === null && this.dance !== null) this.plays(this.dance);
-    else this.push({});
+    else {
+      if (!this.o.bar()) this.setLists(null);
+      this.push({});
+    }
   }
 
   private push(change: Partial<DanceBarState>): void {

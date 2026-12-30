@@ -1323,7 +1323,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
             '--unpack-to', dir], undefined, quitting.signal));
           if (serial !== scans) throw fail('cancelled');
           pending = { token, dir, scan };
-          const folder = paths.length === 1 && statSync(paths[0]!, { throwIfNoEntry: false })?.isDirectory() ? letters(basename(paths[0]!)).slice(0, NAME_MAX).join('') : null;
+          const folder = paths.length === 1 && statSync(paths[0]!, { throwIfNoEntry: false })?.isDirectory() ? motionTitle(letters(basename(paths[0]!)).slice(0, NAME_MAX).join('')) : null;
           return { ok: true as const, token, scan, folder };
         } catch (e) {
           await discardScratch(ctx, dir);

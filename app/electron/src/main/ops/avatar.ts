@@ -483,7 +483,7 @@ export function avatarOps(ctx: OpsContext): PageOps {
       if (start === null) return { ok: false, reason: 'empty' };
       return host.player.start(state, songs, start, resume);
     },
-    'dances.stop': () => endDances(ctx),
+    'dances.stop': () => bridged(async () => endDances(ctx)),
     'dances.skip': ([by]) => {
       if (by !== 1 && by !== -1) throw new BridgeFailure('invalid_args', '1 or -1');
       needDance(ctx);

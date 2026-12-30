@@ -104,6 +104,10 @@ const FIRST_FRAME_MS = 15_000;
 const RELEASE_AFTER_MS = 20_000;
 /** After the service went away before `reload`, and between tries while it is not back. */
 const RECONNECT_AFTER_MS = 1000;
+/** A stage this near to a place, seconds, stands there: positions come every 0.25 s, at double speed at most. */
+const SETTLED_S = 1;
+/** The service answers each command of a load with a position: `pause`, `loop`, `seek` and `resume`. */
+const STRAY_POSITIONS = 4;
 const NOT_SENT: Failure = { code: 'preview_disconnected', detail: 'request not sent: too large or the connection is gone' };
 /** Tries to bring the preview back after the service went away, about as long as a renderer restart takes. */
 const MAX_RELOADS = 20;
@@ -157,6 +161,8 @@ export class PreviewSession<S> {
   /** The presenter's `active` as of the last syncPlayback. */
   private onScreen = false;
   private stageAt = 0;
+  /** How many positions may still tell of the start of a load whose stage goes back to `stageAt`. */
+  private unsettled = 0;
   /** The part of the stage that repeats, seconds. */
   private part: [number, number] | null = null;
   /** The stage stands although the page did not pause it. */
@@ -215,7 +221,8 @@ export class PreviewSession<S> {
       // A load starts the service playing; a stage stands at its first frame, silent, until the page resumes it.
       this.servicePaused = value.dance !== undefined;
       this.held = goesOn ? this.held || this.ended : this.servicePaused;
-      this.ended = false;
+      this.ended &&= goesOn;
+      this.unsettled = goesOn ? STRAY_POSITIONS : 0;
       if (this.servicePaused) {
         if (!goesOn) {
           this.stageAt = 0;
@@ -223,7 +230,10 @@ export class PreviewSession<S> {
         }
         this.onScreen = this.options.presenter.active;
         this.send({ op: 'pause' });
-        if (this.part) this.send({ op: 'loop', from: this.part[0], to: this.part[1] });
+        if (this.part) {
+          this.send({ op: 'loop', from: this.part[0], to: this.part[1] });
+          this.stageAt = Math.min(Math.max(this.stageAt, this.part[0]), this.part[1]);
+        }
         this.send({ op: 'seek', at: this.stageAt });
       }
       this.syncPlayback();
@@ -293,10 +303,18 @@ export class PreviewSession<S> {
       this.send({ op: 'loop', ...(c.part && { from: c.part[0], to: c.part[1] }) });
       return;
     }
+    if (c.op === 'seek') {
+      this.unsettled = 0;
+      this.stageAt = c.at;
+      this.ended = false;
+    }
     if (c.op === 'seek' || c.op === 'rate' || c.op === 'shift') {
       this.send(c);
       return;
     }
+    // Drawn again at its end, the service no longer knows that it was played to it.
+    if (c.op === 'resume' && this.ended && this.held) this.send({ op: 'seek', at: 0 });
+    if (c.op === 'resume') this.ended = false;
     // Sent even when it seems to change nothing: a stage played to its end stands, and `resume` plays it again from 0.
     this.held = c.op === 'pause';
     this.servicePaused = this.held;
@@ -481,10 +499,15 @@ export class PreviewSession<S> {
         const action = this.selection?.dance?.id;
         if (action === undefined || message.load_id !== this.loadID || typeof t !== 'number'
           || typeof duration !== 'number' || typeof playing !== 'boolean') return;
+        if (this.unsettled > 0 && Math.abs(t - this.stageAt) > SETTLED_S) {
+          this.unsettled -= 1;
+          return;
+        }
+        this.unsettled = 0;
         this.stageAt = t;
         // The `pause` a hide sends brings one more.
         if (!this.options.presenter.active) return;
-        this.ended = !playing && !this.held;
+        if (!this.held) this.ended = !playing && duration - t < SETTLED_S;
         this.positioned = true;
         this.options.position?.({ t, duration, playing, action, ...(this.stageError !== undefined && { stageError: this.stageError }) });
         return;

@@ -213,14 +213,24 @@ test('a stage drawn at another size goes on where it was: playing, paused or at 
   position(12.5, true);
   const goesOn = [{ op: 'pause' }, { op: 'loop', from: 10, to: 20 }, { op: 'seek', at: 12.5 }, { op: 'resume' }];
   assert.deepEqual(load(at(1100)), goesOn);
+  // What the service says before it has gone back there.
+  position(0, false);
+  position(12.5, false);
   assert.deepEqual(load(at(1200)), goesOn);
+  s.control({ op: 'loop', part: [2, 6] });
+  assert.deepEqual(load(at(1150)), [{ op: 'pause' }, { op: 'loop', from: 2, to: 6 }, { op: 'seek', at: 6 }, { op: 'resume' }], 'a part she stands past takes her in');
+  position(6, true);
   s.control({ op: 'loop', part: null });
   s.control({ op: 'pause' });
-  position(14, false);
-  assert.deepEqual(load(at(1100)), [{ op: 'pause' }, { op: 'seek', at: 14 }]);
+  position(6.5, false);
+  assert.deepEqual(load(at(1100)), [{ op: 'pause' }, { op: 'seek', at: 6.5 }]);
   s.control({ op: 'resume' });
+  position(6.6, true);
   position(60, false);
   assert.deepEqual(load(at(1200)), [{ op: 'pause' }, { op: 'seek', at: 60 }]);
+  position(60, false);
+  s.control({ op: 'resume' });
+  assert.deepEqual(transport.sent.slice(-2), [{ op: 'seek', at: 0 }, { op: 'resume' }], 'played again from its start');
   const anew = [{ op: 'pause' }, { op: 'seek', at: 0 }];
   assert.deepEqual(load(at(1200, 'mmd_b')), anew);
   s.control({ op: 'resume' });
