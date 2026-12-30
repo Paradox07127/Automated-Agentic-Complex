@@ -2,6 +2,7 @@
 <library>/user/<id>/imports/voice-refs/<ref id>/ with audio.wav (24 kHz mono s16le) and ref.json."""
 import datetime
 import json
+import logging
 import os
 import re
 import secrets
@@ -13,6 +14,7 @@ from character_library import Library
 from voice.providers.gsv_cpp import reference_id
 from voice.tuning import BREEZE_INSTRUCTIONS
 
+LOG = logging.getLogger(__name__)
 PROVIDER = "breeze_cpp"
 RATE = 24000
 SHORTEST_S, LONGEST_S = 2, 30
@@ -53,10 +55,13 @@ class References:
                     # Deletion only starts unlinking files once the saved choices no longer name the clip.
                     ref_id = match[1]
                     tuning = self.tuning.breeze(cid)
-                    if ref_id == tuning["reference_id"] or ref_id in (tuning["emotion_references"] or {}).values():
-                        found.append(path.rename(folder / ref_id))
-                    else:
-                        shutil.rmtree(path)
+                    try:
+                        if ref_id == tuning["reference_id"] or ref_id in (tuning["emotion_references"] or {}).values():
+                            found.append(path.rename(folder / ref_id))
+                        else:
+                            shutil.rmtree(path)
+                    except OSError as error:  # another program holds a file of it: the next look tries again
+                        LOG.warning("voice clip %s: its unfinished delete goes no further: %s", ref_id, error)
         return found
 
     def _uploads(self, cid):

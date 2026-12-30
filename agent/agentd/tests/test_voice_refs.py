@@ -151,6 +151,18 @@ class LibraryTest(Case):
         self.assertNotIn(ref_id, [clip["id"] for clip in refs.list("fixture", "zh")])
         self.assertFalse(list((self.library.imports_dir("fixture") / "voice-refs").rglob("audio.wav")))
 
+    def test_a_deleted_clip_whose_folder_does_not_go_leaves_her_the_others(self):
+        self.install()
+        gone, kept = (self.refs.add("fixture", bytes(3 * 48000), name, "我的", "zh", True, [])["id"] for name in ("gone", "kept"))
+        with mock.patch("shutil.rmtree", side_effect=PermissionError(13, "in use")):
+            with self.assertRaises(PermissionError):
+                self.refs.remove("fixture", gone)
+            with self.assertLogs("voice.references", "WARNING") as told:
+                self.assertEqual([clip["id"] for clip in self.refs.list("fixture", "zh") if clip["source"] == "user"], [kept])
+            self.assertIn(gone, told.output[0])
+        self.refs.list("fixture", "zh")
+        self.assertEqual([path.name for path in (self.library.imports_dir("fixture") / "voice-refs").iterdir()], [kept])
+
     def test_user_clips_survive_the_prune_of_an_old_version(self):
         self.install()
         entry = self.refs.add("fixture", bytes(3 * 48000), "mine", "用户的一段", "zh", base=True, emotions=[])
