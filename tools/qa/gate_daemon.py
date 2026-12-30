@@ -374,15 +374,22 @@ class Daemon:
             link.rmdir()
         if not link.exists():
             link_directory(store, link)
-        # Without its own index codegraph answers from the main checkout's code. APFS clones share their blocks.
+
+    def index(self, checkout):
+        """Give checkout its own code index: without one codegraph answers from the main checkout's code, with a warning."""
         index, own = self.root / '.codegraph', checkout / '.codegraph'
-        if sys.platform == 'darwin' and (index / 'codegraph.db').is_file() and not own.exists():
-            own.mkdir()
-            with contextlib.closing(sqlite3.connect(index / 'codegraph.db', timeout=60)) as db:
-                # No writer may start, and the log is copied last: it holds every page a checkpoint moves meanwhile.
-                db.execute('BEGIN IMMEDIATE')
-                for name in ('.gitignore', 'codegraph.db', 'codegraph.db-wal'):
-                    subprocess.run(['cp', '-c', str(index / name), str(own / name)], check=True)
+        if sys.platform != 'darwin' or not (index / 'codegraph.db').is_file() or own.exists() or not shutil.which('codegraph'):
+            return
+        own.mkdir()
+        with contextlib.closing(sqlite3.connect(index / 'codegraph.db', timeout=60)) as db:
+            # No writer may start, and the log is copied last: it holds every page a checkpoint moves meanwhile.
+            db.execute('BEGIN IMMEDIATE')
+            for name in ('.gitignore', 'codegraph.db', 'codegraph.db-wal'):
+                subprocess.run(['cp', '-c', str(index / name), str(own / name)], check=True)
+        # An unsynced copy would still describe the main checkout, and no longer warn.
+        if subprocess.run(['codegraph', 'sync'], cwd=checkout, stdout=subprocess.DEVNULL).returncode:
+            shutil.rmtree(own)
+            print(f'gate-daemon: codegraph sync failed; {checkout} has no code index of its own', file=sys.stderr)
 
     def run_gate(self, logs_name, profile, *extra, stop=None):
         """Runs gate.py in gr; returns (passed, red suite ids, receipt path). A true stop() raises Stopped."""
@@ -927,6 +934,7 @@ def main(argv=None):
         daemon.prepare(checkout)
         daemon.sync_venv(checkout)
         daemon.link(checkout)
+        daemon.index(checkout)
         print(f'gate-daemon: linked inputs into {args.checkout}')
         return 0
     if args.command == 'serve':
