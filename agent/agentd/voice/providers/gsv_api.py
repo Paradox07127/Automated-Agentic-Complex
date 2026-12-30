@@ -95,8 +95,9 @@ class _Stream(HttpStream):
     def _next(self):
         try:
             return super()._next()
-        except BaseException:
-            self._free()
+        except BaseException as error:
+            # A cut's broken read says nothing of the service.
+            self._free(failed=not isinstance(error, StopIteration) and not (self._closed and self._chunks is not None))
             raise
 
     def _release(self):
@@ -105,10 +106,12 @@ class _Stream(HttpStream):
         finally:
             self._free()
 
-    def _free(self):
+    def _free(self, failed=False):
         with self._lock:
             held, self._held = self._held, False
         if held:
+            if failed:
+                self.engine.weights.clear()  # the service may have restarted with its own
             self.engine.serial.release()
 
     def _exchange(self):
@@ -120,27 +123,23 @@ class _Stream(HttpStream):
             if self._closed:
                 return None
         self._held = True
-        try:
-            for kind in ("gpt", "sovits"):
-                weights = record[f"{kind}_weights"]
-                if engine.weights.get(kind) == weights:
-                    continue
-                response = self._send("GET", f"/set_{kind}_weights?weights_path={quote(weights, safe='')}")
-                if response is None:
-                    return None
-                read_capped(response)
-                engine.weights[kind] = weights
-            overrides = request.tuning.get("inference_overrides", {})
-            # gsv.cpp and gsv_mlx_server stream on `stream`, api_v2 on `streaming_mode`; each ignores the other.
-            body = {"text": request.text,
-                    "text_lang": request.text_language or record["prompt_lang"],
-                    "ref_audio_path": record["ref_audio_path"], "prompt_text": record["prompt_text"],
-                    "prompt_lang": record["prompt_lang"], "media_type": "wav", "stream": True, "streaming_mode": True,
-                    **overrides}
-            response = self._send("POST", "/tts", json.dumps(body).encode())
-        except (OSError, EngineError):
-            engine.weights.clear()  # the service may have restarted with its own
-            raise
+        for kind in ("gpt", "sovits"):
+            weights = record[f"{kind}_weights"]
+            if engine.weights.get(kind) == weights:
+                continue
+            response = self._send("GET", f"/set_{kind}_weights?weights_path={quote(weights, safe='')}")
+            if response is None:
+                return None
+            read_capped(response)
+            engine.weights[kind] = weights
+        overrides = request.tuning.get("inference_overrides", {})
+        # gsv.cpp and gsv_mlx_server stream on `stream`, api_v2 on `streaming_mode`; each ignores the other.
+        body = {"text": request.text,
+                "text_lang": request.text_language or record["prompt_lang"],
+                "ref_audio_path": record["ref_audio_path"], "prompt_text": record["prompt_text"],
+                "prompt_lang": record["prompt_lang"], "media_type": "wav", "stream": True, "streaming_mode": True,
+                **overrides}
+        response = self._send("POST", "/tts", json.dumps(body).encode())
         if response is None:
             return None
         # A streamed header's lengths are placeholders (api_v2 writes them for no frames), so only its format counts.
