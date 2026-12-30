@@ -1,13 +1,13 @@
 ---
 id: picture
 group: look
-title: 画质、帧率、光照和天气
+title: 画质、帧率、画面效果和天气
 order: 1
 target: {"page":"settings","group":"render","item":"rnd.quality"}
 related: camera, window-play, app-look, avatar-missing
 ---
 
-调她在桌面上画得多精细、多流畅，也能换光照、描边和天气。都在[设置 › 画面](app:settings/render/rnd.quality)，对所有角色生效，改完自动保存。
+调她在桌面上画得多精细、多流畅，也能换光照、天气，开关描边、高光、调色这些效果。都在[设置 › 画面](app:settings/render/rnd.quality)，对所有角色生效，改完自动保存。
 
 ## 卡、发热、太耗电
 
@@ -55,7 +55,7 @@ related: camera, window-play, app-look, avatar-missing
 
 ## 自己逐项调
 
-「自定义」下面的每一行都能单独改。改了以后，画质总档会变成「自定义」（只改「纹理过滤」不会）；想回去，重新选一档。除了地面阴影，改这里的行都会让角色重新载入。
+「自定义」下面的每一行都能单独改。改了以后，画质总档会变成「自定义」（只改「纹理过滤」不会）；想回去，重新选一档。除了地面阴影和锐化，改这里的行都会让角色重新载入。
 
 | 设置 | 效果 | 主要耗 |
 | --- | --- | --- |
@@ -66,8 +66,6 @@ related: camera, window-play, app-look, avatar-missing
 | [泛光](app:settings/render/rnd.bloom) | 发光的地方带一圈柔光 | 显卡（小） |
 | [角色粒子特效](app:settings/render/rnd.particles) | 服装和动作自带的粒子 | 显卡（有粒子时） |
 | [地面阴影](app:settings/render/rnd.ground) | 「接触阴影」是脚下一小片，「实时投影」跟着姿势变，也可以关闭 | 内存 |
-| [附加灯光](app:settings/render/rnd.lights) | 给脸和衣服补光。关掉只是少几盏补光，主光和整体色调不变 | 只影响外观 |
-| [角色自阴影](app:settings/render/rnd.selfShadow) | 头发、衣服在她身上投下影子 | 只影响外观 |
 | [自阴影精度](app:settings/render/rnd.shadow) | 512、1024 或 2048，越高影子边缘越细 | 只影响外观 |
 | [纹理过滤](app:settings/render/rnd.texture) | 斜着看时花纹更清楚。默认 4× | 没有标注 |
 | [锐化](app:settings/render/rnd.sharpen) | 边缘更锐利。换档时跟着变：「高」和「极高」是 0，「中」和「低」是 35%，「轻量」是 20% | 没有标注 |
@@ -76,7 +74,32 @@ related: camera, window-play, app-look, avatar-missing
 
 觉得衣服花纹糊，先把「贴图分辨率」调成「自动」或「原始分辨率」；觉得边缘糊，先调高「桌面渲染比例」。
 
-## 光照、描边和天气
+## 画面效果
+
+她默认画成游戏里的样子。不喜欢哪一种效果，就在这里关掉、减弱或加强：桌面、角色页的预览和换装的小图会一起变，马上生效，角色不用重新载入。换画质档位不会改这些行。
+
+强度都是 100% 为游戏的样子，拖动滑杆可以停在任意数值。
+
+| 设置 | 效果 | 范围 |
+| --- | --- | --- |
+| [描边](app:settings/render/rnd.line) | 五官、头发和衣服边缘的深色线条 | 开关 |
+| [描边粗细](app:settings/render/rnd.lineWidth) | 线条有多粗。关掉「描边」时用不到 | 50% 到 200% |
+| [外轮廓](app:settings/render/rnd.outline) | 「柔和」和「增强」会在她外面加一圈边，桌面背景杂乱时更容易看清。默认「无」 | 三选一 |
+| [高光强度](app:settings/render/rnd.highlight) | 头发、金属和皮革上的反光亮点。0% 时金属会变得很暗 | 0% 到 200% |
+| [边缘光强度](app:settings/render/rnd.rim) | 身体边缘被背后灯光照亮的一圈。关掉「附加灯光」时用不到 | 0% 到 200% |
+| [附加灯光](app:settings/render/rnd.lights) | 给脸和衣服补光。关掉只是少几盏补光和边缘光，主光和整体色调不变 | 开关 |
+| [暗部色调](app:settings/render/rnd.shadeColor) | 暗处偏向的颜色。0% 时只变暗、不带颜色 | 0% 到 200% |
+| [暗部亮度](app:settings/render/rnd.shade) | 暗处有多亮。衣服和金属的反光也会跟着变 | 50% 到 200% |
+| [角色自阴影](app:settings/render/rnd.selfShadow) | 头发、衣服在她身上投下影子 | 开关 |
+| [头发和眼睛的影子](app:settings/render/rnd.faceShadow) | 头发投在脸上、眼皮投在眼睛上的影子 | 开关 |
+| [调色强度](app:settings/render/rnd.grading) | 整体的鲜艳程度和暗处的深浅 | 0% 到 200% |
+| [泛光强度](app:settings/render/rnd.glow) | 发光的地方周围那圈柔光有多强。关掉「泛光」时用不到 | 0% 到 200% |
+
+想全部还原，点这一组标题右边的「恢复成游戏的样子」。它只还原这一组，点错了可以马上撤销。
+
+你自己导入的模型，如果没有借用角色的画法，就没有其中大部分效果：这些行会变灰，并写明原因。「描边」和「外轮廓」仍然能用。
+
+## 光照和天气
 
 这几行按喜好选，换画质档位不会改它们。
 
@@ -84,7 +107,6 @@ related: camera, window-play, app-look, avatar-missing
 | --- | --- | --- |
 | [主光方向](app:settings/render/rnd.lightYaw) | 拖动圆点，决定光从哪边照过来。双击回到正面 | 正面 |
 | [主光源强度](app:settings/render/rnd.lightStrength) | 光有多亮，25% 到 200% | 100% |
-| [角色描边](app:settings/render/rnd.outline) | 「柔和外轮廓」和「增强外轮廓」会在她外面加一圈边，桌面背景杂乱时更容易看清 | 默认 |
 | [环境天气](app:settings/render/rnd.weather) | 「降雨」让她身上变湿，「降雪」让她身上积雪。和真实天气无关 | 晴朗 |
 
 镜头的角度、远近和半身，见[全身、半身和拍照](camera.md)。

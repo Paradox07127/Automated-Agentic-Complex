@@ -220,6 +220,14 @@
         "snow"
       ]
     },
+    "effects": {
+      "$ref": "../effects.json"
+    },
+    "sharpen": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
     "build": {
       "type": "object",
       "properties": {
@@ -275,19 +283,8 @@
         "character_particles": {
           "type": "boolean"
         },
-        "self_shadow": {
-          "type": "boolean"
-        },
-        "extra_lights": {
-          "type": "boolean"
-        },
         "secondary_motion": {
           "type": "boolean"
-        },
-        "sharpen": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1
         }
       },
       "additionalProperties": false
@@ -345,6 +342,16 @@
     {
       "required": [
         "weather"
+      ]
+    },
+    {
+      "required": [
+        "effects"
+      ]
+    },
+    {
+      "required": [
+        "sharpen"
       ]
     },
     {

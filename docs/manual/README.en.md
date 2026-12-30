@@ -79,7 +79,7 @@ This manual explains what each feature of the app does, where it is, how to turn
 
 ## Visuals & Behavior
 
-- [Picture quality, frame rate, lighting and weather](look/picture.en.md)
+- [Picture quality, frame rate, visual effects and weather](look/picture.en.md)
 - [Playing with windows](look/window-play.en.md)
 - [Full body, upper body and photos](look/camera.en.md)
 - [Dark mode, text size and display language](look/app-look.en.md)

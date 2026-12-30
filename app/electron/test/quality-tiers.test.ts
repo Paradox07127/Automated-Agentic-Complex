@@ -17,14 +17,22 @@ test('each preset round-trips on both hosts and restores earlier manual choices 
   }
 });
 
+test('the picture effects and the quality tiers leave each other alone', () => {
+  const style = { render_line: false, render_highlight: 0.3, render_extra_lights: false, render_self_shadow: false };
+  const saved = { ...QUALITY_TIERS.medium, render_quality: 'medium' };
+  assert.deepEqual(planSave(saved, null, style, 'mac').write, style);
+  const picked = planSave({ ...saved, ...style }, null, { render_quality: 'low' }, 'mac').write;
+  assert.deepEqual(Object.keys(style).filter((key) => key in picked), []);
+});
+
 test('a tier saved with its former smoothing and sharpening has its rows of today, which stay when one of them changes', () => {
   for (const tier of ['medium', 'low', 'light'] as const) {
     const { render_sharpen: _, ...rows } = QUALITY_TIERS[tier];
     const saved = { ...rows, render_quality: tier, ...(tier === 'low' && { render_aa: 'smaa' }) };
     const read = current(saved, null, 'mac').values;
     assert.deepEqual({ ...read, ...QUALITY_TIERS[tier], render_quality: tier }, read);
-    const later = current({ ...saved, ...planSave(saved, null, { render_extra_lights: false }, 'mac').write }, null, 'mac').values;
-    assert.deepEqual({ ...later, ...QUALITY_TIERS[tier], render_extra_lights: false, render_quality: 'custom' }, later);
+    const later = current({ ...saved, ...planSave(saved, null, { render_shadow: '2048' }, 'mac').write }, null, 'mac').values;
+    assert.deepEqual({ ...later, ...QUALITY_TIERS[tier], render_shadow: '2048', render_quality: 'custom' }, later);
   }
 });
 

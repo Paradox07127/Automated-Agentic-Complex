@@ -12,6 +12,7 @@ import {
   type ReactionTrigger, SPEECH_CANCEL_REASONS, TERMINAL_BEHAVIOR_PHASES,
   fpsTier, MAX_LINE, type Stats, type UserFps, Watchdog,
 } from '../../common/c3.ts';
+import type { PictureEffects } from '../../common/camera-model.ts';
 import { type A2c, type A2cMessage, a2cProblem, type C2a, type C2aMessage, isA2c } from '../../common/c3.generated.ts';
 import { type AppearanceOption, type LayerOption, MODEL_LOOK, type ModReceipt, type ModValues, packageSettings } from '../../common/looks.ts';
 import { type ErrorInput, LineLimiter } from '../../common/error-record.ts';
@@ -134,9 +135,9 @@ export interface MotionEdits {
   links: Record<string, { next?: string; exit?: string; hold_seconds?: number }>;
   motion_overrides: { blend_in: Record<string, number> };
 }
-/** `capture_looks`' request: each look's appearance of `character` in the package at `package` with its `overlay`, written as a
+/** `capture_looks`' request: each look's appearance of `character` in the package at `package` with its `overlay` under `effects`, written as a
  *  `width`×`height` PNG to its absolute `file`. */
-export interface LooksRequest { package: string; overlay: string | null; character: string; width: number; height: number;
+export interface LooksRequest { package: string; overlay: string | null; character: string; effects: PictureEffects; width: number; height: number;
   looks: { id: string; file: string }[] }
 export interface LivePosePayload {
   active: boolean;

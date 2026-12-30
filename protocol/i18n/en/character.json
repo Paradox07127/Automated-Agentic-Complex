@@ -59,7 +59,9 @@
       "pitch": "Vertical"
     },
     "offWhy": "Turn on “{{name}}” first",
-    "offWith": "Not used while “{{name}}” is “{{value}}”"
+    "offWith": "Not used while “{{name}}” is “{{value}}”",
+    "offPlain": "This model is drawn in the app’s own style, which doesn’t have this effect",
+    "toGame": "Restore the Game’s Look"
   },
   "sections": {
     "behavior": {
@@ -74,7 +76,8 @@
     },
     "render": {
       "quality": "Graphics & Performance",
-      "light": "Main Light & Outline",
+      "effects": "Visual Effects",
+      "light": "Main Light",
       "camera": "Camera",
       "weather": "Weather"
     },
@@ -125,6 +128,16 @@
       "particles": "Show outfit and motion particles independently of weather",
       "selfShadow": "Cast shadows from hair and clothing onto the Operator",
       "lights": "Use Operator-specific lighting for the face and outfit",
+      "line": "The dark lines around the face, hair and clothes",
+      "lineWidth": "100% is the width in the game",
+      "outline": "Adds a border around the Operator, easier to see on a busy desktop",
+      "highlight": "Bright glints on hair, metal and leather; none at 0%",
+      "rim": "The edge lit by lights from behind; none at 0%",
+      "shadeColor": "The color of darker areas; at 0% they only get darker",
+      "shade": "How bright darker areas are; reflections change with it",
+      "grading": "How vivid colors and how deep shadows are; unchanged at 0%",
+      "glow": "How strong the soft glow around bright areas is",
+      "faceShadow": "The shadows of the hair on the face and of the eyelids on the eyes",
       "bustFov": "Higher shows a wider view"
     },
     "capHide": "Hides the Operator and their bubbles while you record or share the screen, or are in a meeting app’s call.",
@@ -137,7 +150,7 @@
       "importedPhysics": "Affects only imported dances and motions, generated motions, and video mocap; the Operator’s own motions stay the same. Uses a little more CPU. Models are not affected while their own physics moves them"
     },
     "rnd": {
-      "quality": "Render scale is 50% on Light, 85% on Low and Medium and 100% on High and Very High. Presets adjust model and texture detail, anti-aliasing, shadows, bloom, particles and sharpening. FPS, weather and texture filtering stay unchanged.",
+      "quality": "Render scale is 50% on Light, 85% on Low and Medium and 100% on High and Very High. Presets adjust model and texture detail, anti-aliasing, shadows, bloom, particles and sharpening. FPS, visual effects, weather and texture filtering stay unchanged.",
       "aa": "SSAA uses the most graphics power. TAA may leave trails during fast motion. Off leaves jagged edges.",
       "texture": "Higher filtering keeps patterns clear at an angle. Lower Texture Resolution to save graphics memory.",
       "scale": "50% halves both dimensions. Only desktop rendering changes. Hit areas, animation speed and the FPS limit stay the same.",

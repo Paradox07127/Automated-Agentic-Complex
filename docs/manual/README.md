@@ -91,7 +91,7 @@
 
 ## 画面与行为
 
-- [画质、帧率、光照和天气](look/picture.md)
+- [画质、帧率、画面效果和天气](look/picture.md)
 - [和窗口互动](look/window-play.md)
 - [全身、半身和拍照](look/camera.md)
 - [深色、字号和界面语言](look/app-look.md)

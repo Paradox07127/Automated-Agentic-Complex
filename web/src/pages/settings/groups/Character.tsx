@@ -2,9 +2,10 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type SettingValue } from '../../../bridge';
 import { figureKey } from '../../../bridge/platformText';
+import { useRoster } from '../../../data/roster';
 import { useRuntimeSnapshot } from '../../../data/runtimeSnapshot';
 import { bridgeFailure, shellReason } from '../../../domain/errorText';
-import { RUNTIME_DOWN, useHostCharacter } from '../../../features/character/useHostCharacter';
+import { currentOf, drawnPlain, RUNTIME_DOWN, useHostCharacter } from '../../../features/character/useHostCharacter';
 import i18next from '../../../i18n';
 import { toast } from '../../../shell/toast';
 import { Skel, SRow } from '../../../ui';
@@ -78,6 +79,8 @@ export function CharGroup({ tab }: { tab: CharTab }) {
   const { t } = useTranslation(['settingsGroups', 'common', 'settings']);
   const { native: n, nativeErr, setPageReset, model } = useSettings();
   const host = useHostCharacter();
+  const roster = useRoster(tab === 'render').data;
+  const plain = drawnPlain(currentOf(roster, host.current), useRuntimeSnapshot()?.avatar.appearance ?? null);
   const offline = host.avatar != null && RUNTIME_DOWN.has(host.avatar.state);
 
   // While these rows are open she walks clear of the main window, so a change shows on her.
@@ -120,6 +123,11 @@ export function CharGroup({ tab }: { tab: CharTab }) {
       onConfirm: async () => void (await model.resetTo(Object.fromEntries(changed.map((id) => [id, n.rows[id]!.default])))),
     });
 
+  const toGame = async (ids: string[]) => {
+    const was = Object.fromEntries(ids.map((id) => [id, n.saved[id]!]));
+    if (!(await model.resetTo(Object.fromEntries(ids.map((id) => [id, n.rows[id]!.default]))))) return;
+    toast(t('character.toGame'), { action: { label: t('common:actions.undo'), onClick: () => void model.save(was, i18next.t('character:sections.render.effects')) } });
+  };
   const pending = new Set(Object.keys(model.reloading));
   return (
     <>
@@ -142,6 +150,8 @@ export function CharGroup({ tab }: { tab: CharTab }) {
         set={model.set}
         setMany={setMany}
         pending={pending}
+        plain={plain}
+        toGame={(ids) => void toGame(ids)}
       />
     </>
   );

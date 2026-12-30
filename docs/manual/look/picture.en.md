@@ -1,13 +1,13 @@
 ---
 id: picture
 group: look
-title: Picture quality, frame rate, lighting and weather
+title: Picture quality, frame rate, visual effects and weather
 order: 1
 target: {"page":"settings","group":"render","item":"rnd.quality"}
 related: camera, window-play, app-look, avatar-missing
 ---
 
-Set how finely and how smoothly she is drawn on the desktop, and change the lighting, outline and weather. Everything is in [Settings › Graphics](app:settings/render/rnd.quality). It applies to all Operators and is saved automatically.
+Set how finely and how smoothly she is drawn on the desktop, change the lighting and weather, and turn effects such as outlines, highlights and color grading on or off. Everything is in [Settings › Graphics](app:settings/render/rnd.quality). It applies to all Operators and is saved automatically.
 
 ## Stuttering, heat or too much power use
 
@@ -55,7 +55,7 @@ After you change the level, the Operator reloads. It is normal for her to disapp
 
 ## Set each row yourself
 
-Each row under **Custom** can be changed on its own. Once you change one, **Graphics Quality** becomes **Custom** (changing only **Texture Filtering** does not do this). To go back, choose a level again. Except for the ground shadow, changing a row here reloads the Operator.
+Each row under **Custom** can be changed on its own. Once you change one, **Graphics Quality** becomes **Custom** (changing only **Texture Filtering** does not do this). To go back, choose a level again. Except for the ground shadow and sharpening, changing a row here reloads the Operator.
 
 | Setting | Effect | Mainly affects |
 | --- | --- | --- |
@@ -66,8 +66,6 @@ Each row under **Custom** can be changed on its own. Once you change one, **Grap
 | [Bloom](app:settings/render/rnd.bloom) | Glowing parts get a soft halo | GPU (small) |
 | [Operator Particles](app:settings/render/rnd.particles) | Particles that come with outfits and motions | GPU (with particles) |
 | [Ground Shadow](app:settings/render/rnd.ground) | **Contact** is a small patch under her feet; **Real-time** follows her pose; you can also turn it off | Memory |
-| [Extra Lights](app:settings/render/rnd.lights) | Adds light to her face and clothes. Off only takes these lights away; the main light and the overall colour stay | Looks |
-| [Self Shadows](app:settings/render/rnd.selfShadow) | Hair and clothes cast shadows on her | Looks |
 | [Shadow Quality](app:settings/render/rnd.shadow) | 512, 1024 or 2048. The higher, the finer the shadow edges | Looks |
 | [Texture Filtering](app:settings/render/rnd.texture) | Patterns stay clearer when seen at an angle. Default 4× | Not marked |
 | [Sharpening](app:settings/render/rnd.sharpen) | Sharper edges. Changes with the level: 0 on High and Very High, 35% on Medium and Low, 20% on Light | Not marked |
@@ -76,7 +74,32 @@ In this table, "Memory" means video memory on a Windows computer with a dedicate
 
 If her clothing patterns look blurry, set **Texture Resolution** to **Automatic** or **Original** first; if her edges look blurry, raise **Desktop Render Scale** first.
 
-## Lighting, outline and weather
+## Visual effects
+
+By default she is drawn as she looks in the game. If you do not like one of the effects, turn it off here, or make it weaker or stronger. The desktop, the preview on the Operator page and the outfit pictures change together, at once and without a reload. Changing the quality level does not change these rows.
+
+For every strength, 100% is the game's look, and the slider can stop at any value.
+
+| Setting | Effect | Range |
+| --- | --- | --- |
+| [Outlines](app:settings/render/rnd.line) | The dark lines around her face, hair and clothes | On or off |
+| [Outline Width](app:settings/render/rnd.lineWidth) | How thick the lines are. Not used while **Outlines** is off | 50% to 200% |
+| [Outer Border](app:settings/render/rnd.outline) | **Soft** and **Strong** add a border around her, which makes her easier to see on a busy desktop. **None** by default | One of three |
+| [Highlights](app:settings/render/rnd.highlight) | Bright glints on hair, metal and leather. At 0%, metal becomes very dark | 0% to 200% |
+| [Rim Light](app:settings/render/rnd.rim) | The edge of her body lit by lights from behind. Not used while **Extra Lights** is off | 0% to 200% |
+| [Extra Lights](app:settings/render/rnd.lights) | Adds light to her face and clothes. Off only takes away these lights and the rim light; the main light and the overall colour stay | On or off |
+| [Shade Color](app:settings/render/rnd.shadeColor) | The colour of the darker areas. At 0% they only get darker, without a colour | 0% to 200% |
+| [Shade Brightness](app:settings/render/rnd.shade) | How bright the darker areas are. The reflections on clothes and metal change with it | 50% to 200% |
+| [Self Shadows](app:settings/render/rnd.selfShadow) | Hair and clothes cast shadows on her | On or off |
+| [Hair and Eye Shadows](app:settings/render/rnd.faceShadow) | The shadows of her hair on her face and of her eyelids on her eyes | On or off |
+| [Color Grading](app:settings/render/rnd.grading) | How vivid the colours and how deep the shadows are | 0% to 200% |
+| [Bloom Strength](app:settings/render/rnd.glow) | How strong the soft glow around bright areas is. Not used while **Bloom** is off | 0% to 200% |
+
+To put them all back, click **Restore the Game's Look** at the right of this group's title. It changes only this group, and you can undo it at once.
+
+A model you imported yourself has most of these effects only if it borrows an Operator's drawing style. Otherwise those rows are greyed out and say why. **Outlines** and **Outer Border** still work.
+
+## Lighting and weather
 
 Choose these rows as you like. Changing the quality level does not change them.
 
@@ -84,7 +107,6 @@ Choose these rows as you like. Changing the quality level does not change them.
 | --- | --- | --- |
 | [Main Light Direction](app:settings/render/rnd.lightYaw) | Drag the dot to set which side the light comes from. Double-click to go back to the front | Front |
 | [Main Light Intensity](app:settings/render/rnd.lightStrength) | How bright the light is, 25% to 200% | 100% |
-| [Operator Outline](app:settings/render/rnd.outline) | **Soft Outline** and **Strong Outline** add a line around her, which makes her easier to see on a busy desktop | Default |
 | [Weather](app:settings/render/rnd.weather) | **Rain** makes her wet, **Snow** puts snow on her. It has nothing to do with the real weather | Clear |
 
 For the camera angle, distance and upper body, see [Full body, upper body and photos](camera.en.md).

@@ -398,7 +398,8 @@
     "restartFailed": "Couldn’t restart the Operator view: the Operator isn’t responding. Try again later; if it keeps failing, copy diagnostic info in Settings › About",
     "desktopOperator": "Desktop Operator",
     "offline": "The Operator view isn’t running; changes take effect after it restarts",
-    "restartProcess": "Restart Operator View"
+    "restartProcess": "Restart Operator View",
+    "toGame": "Visual effects are back to the game’s look"
   },
   "components": {
     "running": {

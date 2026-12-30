@@ -73,6 +73,13 @@ test('every setting of how she is drawn reaches her at a start with the value a 
   }
 });
 
+test('the picture effects and sharpening change on the running renderer', () => {
+  const rows = SETTINGS.filter((s) => s.page === 'render/effects' || s.key === 'render_sharpen');
+  assert.deepEqual(rows.filter((s) => s.restart !== 'none' || s.live !== 'renderer'), []);
+  const { effects } = liveRenderPayload({ render_line: false, render_highlight: 0.37, render_self_shadow: false }, 'mac') as Look;
+  assert.deepEqual([effects!.outline, effects!.highlight, effects!.self_shadow, effects!.rim], [false, 0.37, false, 1]);
+});
+
 test('a start in full body has the bust\'s saved box too, for the change of view that follows', () => {
   const { camera } = JSON.parse(launched({ framing: 'full', bust_size: 1.5, bust_rise: 0.2, bust_edge: 'cut' }, 'mac', 'look')) as Look;
   assert.deepEqual([camera!.framing, camera!.size, camera!.rise, camera!.edge], ['full', 1.5, 0.2, 'cut']);

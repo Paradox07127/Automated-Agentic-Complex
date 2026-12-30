@@ -41,7 +41,16 @@
     "render_shadow": "影の品質",
     "render_texture_filter": "テクスチャフィルタリング",
     "render_fps": "フレームレート上限",
-    "render_outline": "オペレーターの輪郭線",
+    "render_outline": "外枠",
+    "render_line": "輪郭線",
+    "render_line_width": "輪郭線の太さ",
+    "render_highlight": "ハイライトの強さ",
+    "render_rim": "リムライトの強さ",
+    "render_shade_color": "陰の色合い",
+    "render_shade_brightness": "陰の明るさ",
+    "render_grading": "カラー調整の強さ",
+    "render_bloom_strength": "ブルームの強さ",
+    "render_face_shadows": "髪と目の影",
     "render_ground_shadow": "地面の影",
     "render_weather": "天候",
     "render_light_yaw": "メインライトの水平角",
@@ -215,9 +224,9 @@
       "corridor": "シンプルな通路"
     },
     "render_outline": {
-      "original": "デフォルト",
-      "subtle": "ソフトな外輪郭",
-      "contrast": "強調した外輪郭"
+      "original": "なし",
+      "subtle": "ソフト",
+      "contrast": "強調"
     },
     "render_ground_shadow": {
       "off": "OFF",

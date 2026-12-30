@@ -41,7 +41,16 @@
     "render_shadow": "Shadow Quality",
     "render_texture_filter": "Texture Filtering",
     "render_fps": "FPS Limit",
-    "render_outline": "Operator Outline",
+    "render_outline": "Outer Border",
+    "render_line": "Outlines",
+    "render_line_width": "Outline Width",
+    "render_highlight": "Highlights",
+    "render_rim": "Rim Light",
+    "render_shade_color": "Shade Color",
+    "render_shade_brightness": "Shade Brightness",
+    "render_grading": "Color Grading",
+    "render_bloom_strength": "Bloom Strength",
+    "render_face_shadows": "Hair and Eye Shadows",
     "render_ground_shadow": "Ground Shadow",
     "render_weather": "Weather",
     "render_light_yaw": "Main Light Horizontal Angle",
@@ -215,9 +224,9 @@
       "corridor": "Plain Corridor"
     },
     "render_outline": {
-      "original": "Default",
-      "subtle": "Soft Outline",
-      "contrast": "Strong Outline"
+      "original": "None",
+      "subtle": "Soft",
+      "contrast": "Strong"
     },
     "render_ground_shadow": {
       "off": "Off",

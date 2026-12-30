@@ -8,7 +8,7 @@ export type CharTab = 'behavior' | 'desktop' | 'render';
 type SectionId =
   | 'behavior/touch' | 'behavior/show' | 'behavior/sound'
   | 'desktop/common' | 'desktop/window' | 'desktop/overlay'
-  | 'render/quality' | 'render/light' | 'render/camera' | 'render/weather';
+  | 'render/quality' | 'render/effects' | 'render/light' | 'render/camera' | 'render/weather';
 
 interface CharSection {
   tab: CharTab;
@@ -31,8 +31,9 @@ export const CHAR_SECTIONS: readonly CharSection[] = [
   section('desktop', 'desktop/window', ['beh.sit', 'beh.lean', 'beh.push'], 'desktop/windowInteraction'),
   section('desktop', 'desktop/overlay', ['beh.rail', 'beh.mood', 'beh.visitor', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint', 'beh.danceBar', 'switchTitle'], 'desktop/overlays'),
   section('render', 'render/quality', ['rnd.quality', 'rnd.fps', 'rnd.batt', 'rnd.scale', 'rnd.aa', 'rnd.detail', 'rnd.texLimit', 'rnd.bloom', 'rnd.particles', 'rnd.ground',
-    'rnd.lights', 'rnd.selfShadow', 'rnd.shadow', 'rnd.texture', 'rnd.sharpen']),
-  section('render', 'render/light', ['rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength', 'rnd.outline']),
+    'rnd.shadow', 'rnd.texture', 'rnd.sharpen']),
+  section('render', 'render/effects', ['rnd.line', 'rnd.lineWidth', 'rnd.outline', 'rnd.highlight', 'rnd.rim', 'rnd.lights', 'rnd.shadeColor', 'rnd.shade', 'rnd.selfShadow', 'rnd.faceShadow', 'rnd.grading', 'rnd.glow']),
+  section('render', 'render/light', ['rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength']),
   section('render', 'render/weather', ['rnd.weather']),
   section('render', 'render/camera', ['rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.sway', 'rnd.closeup', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustWindow', 'rnd.bustScene', 'rnd.bustTurn', 'rnd.bustBody', 'rnd.bustReach',
     'rnd.bustDepth', 'rnd.bustHand', 'rnd.bustFov', 'rnd.bustHead', 'rnd.bustSize', 'rnd.bustRise', 'rnd.bustCover', 'rnd.bustEdge']),
@@ -45,9 +46,12 @@ export const CUSTOM_ROWS: { section: SectionId; rows: Readonly<Record<string, Im
   section: 'render/quality',
   rows: {
     'rnd.scale': 'gpu', 'rnd.aa': 'gpu', 'rnd.detail': 'gpuSmall', 'rnd.texLimit': 'memory', 'rnd.bloom': 'gpuSmall', 'rnd.particles': 'gpuParticles', 'rnd.ground': 'memory',
-    'rnd.lights': 'look', 'rnd.selfShadow': 'look', 'rnd.shadow': 'look', 'rnd.texture': null, 'rnd.sharpen': null,
+    'rnd.shadow': 'look', 'rnd.texture': null, 'rnd.sharpen': null,
   },
 };
+
+/** What a model drawn with the app's own shaders (`drawnPlain`) has none of: these take no change while she shows one. */
+export const NOT_PLAIN: ReadonlySet<string> = new Set(['rnd.lineWidth', 'rnd.highlight', 'rnd.rim', 'rnd.lights', 'rnd.shadeColor', 'rnd.shade', 'rnd.selfShadow', 'rnd.faceShadow', 'rnd.grading', 'rnd.glow', 'rnd.bloom']);
 
 /** Shut in their section's 更多 until opened, or until search or a link lands on one. */
 export const MORE_ROWS: ReadonlySet<string> = new Set(['rnd.bustDepth', 'rnd.bustHand', 'rnd.bustFov', 'rnd.bustHead', 'rnd.bustSize', 'rnd.bustRise', 'rnd.bustCover', 'rnd.bustEdge']);
@@ -90,6 +94,10 @@ const firstOff = (...ids: string[]) => (saved: Readonly<Record<string, unknown>>
  *  and 自带物理的晃动幅度 need 头发与衣物物理模拟, and 衣物轻盈度 both. */
 export const OFF_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, unknown>>) => boolean | string>> = {
   'beh.stay': bust,
+  'rnd.lineWidth': firstOff('rnd.line'),
+  // The rim lights are among the extra lights.
+  'rnd.rim': firstOff('rnd.lights'),
+  'rnd.glow': firstOff('rnd.bloom'),
   'rnd.scale': (saved) => saved['rnd.aa'] === 'ssaa' && 'rnd.aa',
   'beh.importedPhysics': firstOff('beh.physics'),
   'beh.clothLightness': firstOff('beh.physics', 'beh.importedPhysics'),

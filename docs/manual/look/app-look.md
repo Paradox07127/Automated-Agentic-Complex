@@ -9,7 +9,7 @@ related: picture, reply-language, settings-search, switch-character
 
 换深色或浅色、把字放大、改界面语言，都在[设置 › 通用](app:settings/general/appTheme)。改完马上生效，不用重启。
 
-这里改的是应用自己的窗口。她画得多精细，在[画质、帧率、光照和天气](picture.md)里调。
+这里改的是应用自己的窗口。她画得多精细，在[画质、帧率、画面效果和天气](picture.md)里调。
 
 ## 外观
 

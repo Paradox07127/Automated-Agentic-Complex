@@ -29,6 +29,12 @@ export function useHostCharacter(): HostCharacter & { confirm: (id: string) => v
 
 export const currentOf = (roster: CharacterEntry[] | undefined, host: string | null) => roster?.find((c) => c.id === host) ?? roster?.find((c) => c.active) ?? roster?.[0];
 
+/** Whether she shows a model of the user's drawn with the app's own shaders and light, not a game character's: hers, or the one she wears as `look`. */
+export function drawnPlain(of: CharacterEntry | undefined, look: string | null): boolean {
+  const worn = of?.appearances.find((a) => a.ownModel && a.id === look), origin = worn ? worn.origin : of?.origin;
+  return origin !== undefined && origin.base === undefined;
+}
+
 /** The dances being made that a play or the preview waits for: 0–1 of each by its id. */
 export function useMmdBakes(on: boolean): Record<string, number> {
   const [bakes, setBakes] = useState<Record<string, number>>({});

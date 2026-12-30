@@ -41,7 +41,16 @@
     "render_shadow": "自阴影精度",
     "render_texture_filter": "纹理过滤",
     "render_fps": "帧率上限",
-    "render_outline": "角色描边",
+    "render_outline": "外轮廓",
+    "render_line": "描边",
+    "render_line_width": "描边粗细",
+    "render_highlight": "高光强度",
+    "render_rim": "边缘光强度",
+    "render_shade_color": "暗部色调",
+    "render_shade_brightness": "暗部亮度",
+    "render_grading": "调色强度",
+    "render_bloom_strength": "泛光强度",
+    "render_face_shadows": "头发和眼睛的影子",
     "render_ground_shadow": "地面阴影",
     "render_weather": "环境天气",
     "render_light_yaw": "主光源水平角度",
@@ -215,9 +224,9 @@
       "corridor": "简洁走廊"
     },
     "render_outline": {
-      "original": "默认",
-      "subtle": "柔和外轮廓",
-      "contrast": "增强外轮廓"
+      "original": "无",
+      "subtle": "柔和",
+      "contrast": "增强"
     },
     "render_ground_shadow": {
       "off": "关闭",

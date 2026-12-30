@@ -9,7 +9,7 @@ related: picture, reply-language, settings-search, switch-character
 
 To switch between dark and light, make the text bigger or change the display language, go to [Settings › General](app:settings/general/appTheme). Changes take effect at once. You do not need to restart.
 
-These settings change the app's own windows. To set how finely she is drawn, see [Picture quality, frame rate, lighting and weather](picture.en.md).
+These settings change the app's own windows. To set how finely she is drawn, see [Picture quality, frame rate, visual effects and weather](picture.en.md).
 
 ## Appearance
 

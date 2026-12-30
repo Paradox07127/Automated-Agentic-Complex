@@ -11,12 +11,13 @@ export interface CharacterAppearance {
   kind?: 'original' | 'imported';
   /** Imported only: a model of the user's own, a package of its own and no mod; `outdated`: it is to be rebuilt. */
   ownModel?: boolean;
+  origin?: ModelOrigin;
   damaged?: boolean;
   outdated?: 'rebuild';
   loadFailure?: { code: string; detail?: string };
   /** Imported only: its import report's warning codes. */
   warnings?: string[];
-  /** `agentic-complex-ui://app/characters/<id>/looks/<appearance id>.png`: a half-length thumbnail of her in it; absent when there is none. */
+  /** `agentic-complex-ui://app/characters/<id>/looks/<appearance id>.png?<version>`: a half-length thumbnail of her in it; absent when there is none. */
   thumb?: string;
   /** Imported only: when it was imported, in epoch milliseconds; absent when its import record cannot be read. */
   importedAt?: number;
@@ -78,10 +79,11 @@ export interface CharacterEntry {
   origin?: ModelOrigin;
 }
 
-/** character.json `origin`: the model a character was made from; `base` is the character whose motions and light it took. */
+/** character.json `origin`: the model a character was made from; `base` is the character whose motions, shaders and light it took, absent for one
+ *  drawn with the app's own. */
 export interface ModelOrigin {
   kind: 'model';
-  base: string;
+  base?: string;
   author: string | null;
   version: string | null;
   license: Record<string, unknown>;

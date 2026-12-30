@@ -1,6 +1,7 @@
 // Her camera: config.json's keys, 调整全身 / 调整半身's camera mode, and the `set_render` groups of the saved settings.
 import type { CameraValue } from '../../../../protocol/ui-bridge/desktop.mts';
 import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
+import type { C2a } from './c3.generated.ts';
 import { current, type SettingValue, settingValues } from './settings.ts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
@@ -168,13 +169,20 @@ export function savedCamera(s: Record<string, unknown>, platform: ShellPlatform)
   return { value: cameraOf(v, framing), framing };
 }
 
+export type PictureEffects = NonNullable<C2a['set_render']['effects']>;
+/** Her picture effects over the game's look, which 1 and true are. */
+export const pictureEffects = (v: Record<string, SettingValue>): PictureEffects => ({ outline: v.render_line, outline_width: v.render_line_width,
+  highlight: v.render_highlight, rim: v.render_rim, shade_color: v.render_shade_color, shade_brightness: v.render_shade_brightness, grading: v.render_grading,
+  bloom: v.render_bloom_strength, face_shadows: v.render_face_shadows, extra_lights: v.render_extra_lights, self_shadow: v.render_self_shadow }) as PictureEffects;
+
 export function previewLook(v: Record<string, SettingValue>): Record<string, unknown> {
   return {
     build: { ssaa: v.render_aa === 'ssaa' ? 2 : 1, temporal_aa: v.render_aa === 'taa', shadow_resolution: Number(v.render_shadow),
       texture_anisotropy: Number(v.render_texture_filter), render_scale: Math.round(Number(v.render_scale) * 100),
       model_detail: Number(v.render_model_detail), texture_limit: v.render_texture_limit === 'auto' ? -1 : Number(v.render_texture_limit), bloom: v.render_bloom,
-      character_particles: v.render_particles, self_shadow: v.render_self_shadow, extra_lights: v.render_extra_lights,
-      secondary_motion: v.render_secondary_motion, sharpen: v.render_sharpen },
+      character_particles: v.render_particles, secondary_motion: v.render_secondary_motion },
+    effects: pictureEffects(v),
+    sharpen: v.render_sharpen,
     light: { yaw: v.render_light_yaw, pitch: v.render_light_pitch, strength: v.render_light_strength },
     outline: v.render_outline,
     grounding: { mode: v.render_ground_shadow },

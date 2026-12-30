@@ -998,7 +998,8 @@ const TABLE = [
     "step": 0.05,
     "format": "percent",
     "default": 0,
-    "restart": "avatar"
+    "restart": "none",
+    "live": "renderer"
   },
   {
     "key": "render_scale",
@@ -1042,18 +1043,20 @@ const TABLE = [
   {
     "key": "render_self_shadow",
     "id": "rnd.selfShadow",
-    "page": "render/quality",
+    "page": "render/effects",
     "kind": "toggle",
     "default": true,
-    "restart": "avatar"
+    "restart": "none",
+    "live": "renderer"
   },
   {
     "key": "render_extra_lights",
     "id": "rnd.lights",
-    "page": "render/quality",
+    "page": "render/effects",
     "kind": "toggle",
     "default": true,
-    "restart": "avatar"
+    "restart": "none",
+    "live": "renderer"
   },
   {
     "key": "render_bloom",
@@ -1095,9 +1098,118 @@ const TABLE = [
     "restart": "none"
   },
   {
+    "key": "render_line",
+    "id": "rnd.line",
+    "page": "render/effects",
+    "kind": "toggle",
+    "default": true,
+    "restart": "none",
+    "live": "renderer"
+  },
+  {
+    "key": "render_line_width",
+    "id": "rnd.lineWidth",
+    "page": "render/effects",
+    "kind": "slider",
+    "min": 0.5,
+    "max": 2,
+    "step": 0.01,
+    "format": "percent",
+    "default": 1,
+    "restart": "none",
+    "live": "renderer"
+  },
+  {
+    "key": "render_highlight",
+    "id": "rnd.highlight",
+    "page": "render/effects",
+    "kind": "slider",
+    "min": 0,
+    "max": 2,
+    "step": 0.01,
+    "format": "percent",
+    "default": 1,
+    "restart": "none",
+    "live": "renderer"
+  },
+  {
+    "key": "render_rim",
+    "id": "rnd.rim",
+    "page": "render/effects",
+    "kind": "slider",
+    "min": 0,
+    "max": 2,
+    "step": 0.01,
+    "format": "percent",
+    "default": 1,
+    "restart": "none",
+    "live": "renderer"
+  },
+  {
+    "key": "render_shade_color",
+    "id": "rnd.shadeColor",
+    "page": "render/effects",
+    "kind": "slider",
+    "min": 0,
+    "max": 2,
+    "step": 0.01,
+    "format": "percent",
+    "default": 1,
+    "restart": "none",
+    "live": "renderer"
+  },
+  {
+    "key": "render_shade_brightness",
+    "id": "rnd.shade",
+    "page": "render/effects",
+    "kind": "slider",
+    "min": 0.5,
+    "max": 2,
+    "step": 0.01,
+    "format": "percent",
+    "default": 1,
+    "restart": "none",
+    "live": "renderer"
+  },
+  {
+    "key": "render_grading",
+    "id": "rnd.grading",
+    "page": "render/effects",
+    "kind": "slider",
+    "min": 0,
+    "max": 2,
+    "step": 0.01,
+    "format": "percent",
+    "default": 1,
+    "restart": "none",
+    "live": "renderer"
+  },
+  {
+    "key": "render_bloom_strength",
+    "id": "rnd.glow",
+    "page": "render/effects",
+    "kind": "slider",
+    "min": 0,
+    "max": 2,
+    "step": 0.01,
+    "format": "percent",
+    "default": 1,
+    "restart": "none",
+    "live": "renderer"
+  },
+  {
+    "key": "render_face_shadows",
+    "id": "rnd.faceShadow",
+    "page": "render/effects",
+    "kind": "toggle",
+    "default": true,
+    "restart": "none",
+    "live": "renderer"
+  },
+  {
     "key": "render_outline",
     "id": "rnd.outline",
-    "page": "render/light",
+    "page": "render/effects",
     "kind": "dropdown",
     "options": [
       "original",

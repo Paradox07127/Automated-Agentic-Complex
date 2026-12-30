@@ -40,6 +40,9 @@
       "minimum": 240,
       "maximum": 1024
     },
+    "effects": {
+      "$ref": "../effects.json"
+    },
     "looks": {
       "type": "array",
       "minItems": 1,

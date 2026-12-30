@@ -140,6 +140,30 @@ describe('CharGroup', () => {
     await waitFor(() => expect(volume.disabled).toBe(true));
   });
 
+  it('puts every picture effect back to the game\'s look with one button and undoes it, and leaves the other picture settings', async () => {
+    const save = vi.spyOn(getBridge().settings, 'save');
+    view('render');
+    const back = await screen.findByRole('button', { name: '恢复成游戏的样子' });
+    expect(back.getAttribute('aria-disabled')).toBe('true');
+    for (const name of ['描边', '附加灯光', '自动近景切换']) fireEvent.click(screen.getByRole('switch', { name }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect((screen.getByRole('slider', { name: '描边粗细' }) as HTMLInputElement).disabled).toBe(true));
+    fireEvent.click(back);
+    await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.line': true, 'rnd.lights': true }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('画面效果已恢复成游戏的样子', { action: expect.objectContaining({ label: '撤销' }) }));
+    (toast.mock.calls.at(-1)![1] as { action: { onClick: () => void } }).action.onClick();
+    await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.line': false, 'rnd.lights': false }));
+  });
+
+  it('holds the effects a model in the app\'s own style has none of, and says why', async () => {
+    const list = await getBridge().character.list();
+    vi.spyOn(getBridge().character, 'list').mockResolvedValue(list.map((c) => ({ ...c, origin: { kind: 'model', author: null, version: null, license: {} } })));
+    view('render');
+    await waitFor(() => expect((screen.getByRole('slider', { name: '高光强度' }) as HTMLInputElement).disabled).toBe(true));
+    expect(document.getElementById('set-rnd.highlight')!.outerHTML).toContain('当前模型用的是应用自带的画法，没有这个效果');
+    expect((screen.getByRole('switch', { name: '描边' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('undoes 画质总档 with every row the tier wrote, and a row of a tier with the tier it broke', async () => {
     const saved = async () => {
       const all = (await getBridge().settings.read()).saved;

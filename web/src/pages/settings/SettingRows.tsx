@@ -3,14 +3,14 @@ import { useTranslation } from 'react-i18next';
 import type { SettingValue } from '../../bridge';
 import { capHideText } from '../../bridge/platformText';
 import i18next from '../../i18n';
-import { DevMark, Fold, OrbitPad, Pill, SRow, type OrbitAxis } from '../../ui';
+import { Btn, DevMark, Fold, OrbitPad, Pill, SRow, type OrbitAxis } from '../../ui';
 import type { Native, SchemaRow } from './native';
 import { SettingsCtx } from './ctx';
 import { SoundOutputRow } from './groups/Speak';
 import { DEV_ROWS, rowOf, useRowShown } from './registry';
 import { SavedMark } from './SetRow';
 import { SetSection } from './SetSection';
-import { CHAR_SECTIONS, CUSTOM_ROWS, MORE_ROWS, PADS, type Pad, OFF_WHEN, rowDesc, rowTip, SHOWN_WHEN, type CharTab } from './sections';
+import { CHAR_SECTIONS, CUSTOM_ROWS, MORE_ROWS, NOT_PLAIN, PADS, type Pad, OFF_WHEN, rowDesc, rowTip, SHOWN_WHEN, type CharTab } from './sections';
 import { RowControl, valueText } from './controls';
 import rowStyles from './rows.module.css';
 import styles from './SettingRows.module.css';
@@ -24,6 +24,10 @@ interface SettingRowsProps {
   setMany: (id: string, changes: Record<string, SettingValue>, label: string) => Promise<boolean>;
   pending: ReadonlySet<string>;
   lead?: ReactNode;
+  /** She shows a model drawn with the app's own shaders (`drawnPlain`). */
+  plain?: boolean;
+  /** Puts these rows back to the game's look. */
+  toGame?: (ids: string[]) => void;
 }
 
 const visible = (n: Native, id: string) =>
@@ -49,7 +53,7 @@ export const isChanged = (n: Native, id: string) => n.saved[id] !== n.rows[id]?.
 const axisOf = (r: SchemaRow, v: SettingValue | undefined, label: string): OrbitAxis =>
   ({ label, value: Number(v ?? r.default), min: r.min!, max: r.max!, step: r.step!, defaultValue: Number(r.default), format: (x) => valueText(r, x) });
 
-export function SettingRows({ n, tab, set, setMany, pending, lead }: SettingRowsProps) {
+export function SettingRows({ n, tab, set, setMany, pending, lead, plain = false, toGame }: SettingRowsProps) {
   const { t } = useTranslation('character');
   const hl = useContext(SettingsCtx)?.hl;
   const shown = useRowShown();
@@ -60,9 +64,10 @@ export function SettingRows({ n, tab, set, setMany, pending, lead }: SettingRows
     const value = sw ? n.saved[id] === sw.on : n.saved[id];
     const when = sw ? n.rows[id]!.options?.find((o) => o.value === sw.on)?.label : undefined;
     const save = (v: SettingValue) => set(id, sw ? (v === true ? sw.on : sw.off) : v);
+    const none = plain && NOT_PLAIN.has(id);
     const by = OFF_WHEN[id]?.(n.saved) ?? false;
-    const held = by !== false;
-    const why = typeof by !== 'string' ? undefined
+    const held = none || by !== false;
+    const why = none ? t('rows.offPlain') : typeof by !== 'string' ? undefined
       : n.saved[by] === false ? t('rows.offWhy', { name: n.rows[by]!.label })
       : t('rows.offWith', { name: n.rows[by]!.label, value: n.rows[by]!.options?.find((o) => o.value === n.saved[by])?.label ?? '' });
     const restarts = r.restart === 'avatar';
@@ -144,8 +149,10 @@ export function SettingRows({ n, tab, set, setMany, pending, lead }: SettingRows
       );
     const customRows = key === CUSTOM_ROWS.section ? ids.filter((id) => id in CUSTOM_ROWS.rows) : [];
     const more = ids.filter((id) => MORE_ROWS.has(id));
+    const own = key === 'render/effects' ? ids.filter((id) => isChanged(n, id)) : [];
+    const back = key === 'render/effects' && toGame && <Btn size="sm" disabled={own.length === 0} onClick={() => toGame(own)}>{t('rows.toGame')}</Btn>;
     return (
-      <SetSection key={key} title={title}>
+      <SetSection key={key} title={title} right={back}>
         {first}
         {draw(ids.filter((id) => !customRows.includes(id) && !more.includes(id)))}
         {more.length > 0 && (

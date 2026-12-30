@@ -341,6 +341,19 @@ export interface C2a {
     character: string;
     width: number;
     height: number;
+    effects?: {
+      outline?: boolean;
+      outline_width?: number;
+      highlight?: number;
+      rim?: number;
+      shade_color?: number;
+      shade_brightness?: number;
+      grading?: number;
+      bloom?: number;
+      face_shadows?: boolean;
+      extra_lights?: boolean;
+      self_shadow?: boolean;
+    };
     looks: Array<{ id: string; file: string }>;
   };
   control_action: {
@@ -487,6 +500,20 @@ export interface C2a {
     music?: { gain?: number };
     cloth?: { enhanced?: boolean; lightness?: number; swing?: number };
     weather?: 'clear' | 'rain' | 'snow';
+    effects?: {
+      outline?: boolean;
+      outline_width?: number;
+      highlight?: number;
+      rim?: number;
+      shade_color?: number;
+      shade_brightness?: number;
+      grading?: number;
+      bloom?: number;
+      face_shadows?: boolean;
+      extra_lights?: boolean;
+      self_shadow?: boolean;
+    };
+    sharpen?: number;
     build?: {
       ssaa?: 1 | 2;
       temporal_aa?: boolean;
@@ -497,10 +524,7 @@ export interface C2a {
       texture_limit?: -1 | 0 | 512 | 1024;
       bloom?: boolean;
       character_particles?: boolean;
-      self_shadow?: boolean;
-      extra_lights?: boolean;
       secondary_motion?: boolean;
-      sharpen?: number;
     };
     hide_on_capture?: boolean;
   };

@@ -1,9 +1,10 @@
 // The wardrobe's picture of each look of the character on the desktop, as the look comes: drawn by the renderer apart from
-// what the desktop shows (C3 `capture_looks`), kept by character, package and look list, and served as `characters/<id>/looks/<look id>.png`.
+// what the desktop shows (C3 `capture_looks`), kept by character, package, look list and picture effects, and served as `characters/<id>/looks/<look id>.png`.
 import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { Backoff } from '../../common/agentd.ts';
+import type { PictureEffects } from '../../common/camera-model.ts';
 import { PushSource } from '../../common/push.ts';
 import { HOST, SCHEME } from '../../common/ui.ts';
 import type { HostLink } from './link.ts';
@@ -28,6 +29,8 @@ interface LookSource {
 interface LookThumbsOptions {
   dir: string;
   link: ThumbsLink;
+  /** The user's picture effects now. */
+  effects(): PictureEffects;
   log(line: string): void;
 }
 
@@ -41,7 +44,8 @@ export class LookThumbs {
   readonly events = new PushSource('looks', { replay: false });
   /** The directory of each character's pictures at the looks it was last listed with. */
   private readonly current = new Map<string, string>();
-  private running = false;
+  /** The directory the renderer writes into now. */
+  private drawing: string | null = null;
   /** Directories the renderer refused to draw, or whose drawing failed for a passing cause Backoff.crashLimit times in a
    *  row: not asked again while the app runs. */
   private readonly failed = new Set<string>();
@@ -55,10 +59,10 @@ export class LookThumbs {
     this.o = o;
   }
 
-  /** The addresses of `s`'s pictures on disk, by look id; asks the renderer for the others in the background when it shows her. */
+  /** The addresses of `s`'s pictures on disk, by look id, with the stamp in the query: an open page does not ask again for an address it has. Asks the renderer for the others in the background when it shows her. */
   urls(s: LookSource): Record<string, string> {
     if (!DIR_NAME.test(s.character)) return {};
-    const root = join(this.o.dir, s.character), dir = join(root, this.stamp(s));
+    const root = join(this.o.dir, s.character), stamp = this.stamp(s), dir = join(root, stamp);
     if (this.current.get(s.character) !== dir) {
       this.current.set(s.character, dir);
       this.dropOthers(root, dir);
@@ -67,7 +71,7 @@ export class LookThumbs {
     for (const { id } of s.looks) {
       if (!addressable(id)) continue;
       const file = join(dir, `${hash(id)}.png`);
-      if (statSync(file, { throwIfNoEntry: false })?.isFile() === true) out[id] = `${SCHEME}://${HOST}/characters/${s.character}/looks/${encodeURIComponent(id)}.png`;
+      if (statSync(file, { throwIfNoEntry: false })?.isFile() === true) out[id] = `${SCHEME}://${HOST}/characters/${s.character}/looks/${encodeURIComponent(id)}.png?${stamp}`;
       else missing.push({ id, file });
     }
     if (missing.length > 0) this.draw(s, dir, missing);
@@ -85,15 +89,15 @@ export class LookThumbs {
     }
   }
 
-  /** The package file, its size and time, each look with the time of its import report, which a new import of it changes. */
+  /** The package file, its size and time, each look with the time of its import report, which a new import of it changes, and the picture effects. */
   private stamp(s: LookSource): string {
     const st = statSync(s.package, { throwIfNoEntry: false });
     const looks = s.looks.map((l) => [l.id, l.kind ?? '', s.overlay === null ? 0
       : statSync(join(s.overlay, 'provenance', `outfit-${l.id}.json`), { throwIfNoEntry: false })?.mtimeMs ?? 0]);
-    return hash(JSON.stringify([s.package, st?.size ?? 0, st?.mtimeMs ?? 0, looks]));
+    return hash(JSON.stringify([s.package, st?.size ?? 0, st?.mtimeMs ?? 0, looks, this.o.effects()]));
   }
 
-  /** Pictures of her other versions and look lists go. */
+  /** Pictures of her other versions, look lists and effects go; those being drawn go when their drawing ends. */
   private dropOthers(root: string, keep: string): void {
     let names: string[];
     try {
@@ -101,16 +105,16 @@ export class LookThumbs {
     } catch {
       return;
     }
-    for (const name of names) if (join(root, name) !== keep) rmSync(join(root, name), { recursive: true, force: true });
+    for (const dir of names.map((name) => join(root, name))) if (dir !== keep && dir !== this.drawing) rmSync(dir, { recursive: true, force: true });
   }
 
   /** One request at a time, only while the renderer shows her, is linked and she is not hidden. */
   private draw(s: LookSource, dir: string, looks: { id: string; file: string }[]): void {
     const link = this.o.link;
-    if (this.running || this.failed.has(dir) || Date.now() < (this.retries.get(dir)?.at ?? 0) || !link.connected || link.hidden || link.currentCharacter !== s.of) return;
-    this.running = true;
+    if (this.drawing !== null || this.failed.has(dir) || Date.now() < (this.retries.get(dir)?.at ?? 0) || !link.connected || link.hidden || link.currentCharacter !== s.of) return;
+    this.drawing = dir;
     mkdirSync(dir, { recursive: true });
-    link.captureLooks({ package: s.package, overlay: s.overlay, character: s.character, ...LOOK_THUMB_SIZE, looks }).then((written) => {
+    link.captureLooks({ package: s.package, overlay: s.overlay, character: s.character, effects: this.o.effects(), ...LOOK_THUMB_SIZE, looks }).then((written) => {
       this.o.log(`look thumbs ${s.character}: ${written.length} of ${looks.length} drawn`);
       this.retries.delete(dir);
       if (written.length > 0) this.events.send({ character: s.of });
@@ -123,6 +127,9 @@ export class LookThumbs {
       if (count < Backoff.crashLimit) return void this.retries.set(dir, { count, at: Date.now() + Backoff.delay(count) * 1000 });
       this.retries.delete(dir);
       this.failed.add(dir);
-    }).finally(() => { this.running = false; });
+    }).finally(() => {
+      this.drawing = null;
+      if (this.current.get(s.character) !== dir) rmSync(dir, { recursive: true, force: true });
+    });
   }
 }

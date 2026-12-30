@@ -120,7 +120,7 @@ import {
   traits, watchForeground,
 } from './platform/index.ts';
 import { dipRect, displayCache, DisplayKeys, placementScale } from './platform/screens.ts';
-import { previewLook, renderSettings } from '../common/camera-model.ts';
+import { pictureEffects, previewLook, renderSettings } from '../common/camera-model.ts';
 import { PreviewController, opFailureRecord } from './preview/controller.ts';
 import { loadMotionLibrary } from './preview/library.ts';
 import { activeDevice, PipeTransport } from './preview/pipe.ts';
@@ -485,7 +485,7 @@ const looks = new AvatarLooks({ link: hostLink, supportDir, configPath,
   log: companionLog });
 looks.start();
 const lookThumbs = new LookThumbs({ dir: join(supportDir, 'look-thumbs'), link: hostLink,
-  log: companionLog });
+  effects: () => pictureEffects(renderSettings(readObject(), shellPlatform())), log: companionLog });
 const camera = shellCamera({ link: hostLink, configPath,
   save: (values) => saveSettings(configPath, values), settingsChanged: (keys) => settingsChanges.changed(keys),
   restartAvatar: () => { void renderer.restart(); },
