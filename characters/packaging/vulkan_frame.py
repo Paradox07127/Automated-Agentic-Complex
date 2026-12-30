@@ -416,7 +416,7 @@ class VulkanBuilder:
         self.pkg.add('draws', dict(kind=E['DrawKind'][kind], vs_program=programs['vertex'][0], ps_program=programs['pixel'][0], input_layout=layout,
                                    first_vertex_buffer=first_vb, vertex_buffer_count=vb_count, index_blob=index_blob, index_type=index_type,
                                    index_count=index_count, vertex_count=vertex_count, blend_state=blend, depth_stencil_state=depth, rasterizer_state=raster,
-                                   mesh=self.pkg.string(mesh), source_draw=index if kind == 'source' else -1, first_binding=first_binding,
+                                   mesh=self.pkg.string(mesh), source_draw=index if kind == 'source' else (geometry or {}).get('source_draw', -1), first_binding=first_binding,
                                    binding_count=len(self.pkg.tables['bindings'])-first_binding))
 
     def bind(self, pass_index, p, kind, index, s, stage, reflection, resources, carriers, mesh):

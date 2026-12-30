@@ -320,7 +320,7 @@ def evaluate(mod, source, by_component, hints, base, values=LOD0, table=None):
             key = json.dumps([cid, sorted(slots.items()), sizes], sort_keys=True)
             if key not in runs:runs[key] = efmi_mod.components(mod, values, slots, sizes, cids={cid})
             if cid in runs[key]:passes[program] = runs[key][cid]
-        out[cid] = pass_segments(out[cid], passes, any(pass_program(table, d) is None for d in source['draws'] if d['mesh'] == mesh))
+        out[cid] = pass_segments(out[cid], passes, any(pass_program(table, d) is None for d in source['draws'] if d['mesh'] == mesh and 'material_effect' not in d))
     return out
 
 
@@ -1290,7 +1290,7 @@ def import_outfit(package, mod_dir, name=None, progress=None):
     @functools.cache
     def own_programs(mesh):
         """(the programs of the template mesh's draws, that of its lit one)."""
-        found = [(d['pass_name'], pass_program(programs, d)) for d in source['draws'] if d['mesh'] == mesh]
+        found = [(d['pass_name'], pass_program(programs, d)) for d in source['draws'] if d['mesh'] == mesh and 'material_effect' not in d]
         return {p for _, p in found}, next((p for name, p in found if name == 'ForwardLit'), None)
     def program_of(d):
         found, lit = own_programs(d['mesh'].split('/', 1)[1]); program = pass_program(programs, d)

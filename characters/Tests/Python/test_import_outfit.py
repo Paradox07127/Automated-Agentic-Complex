@@ -527,6 +527,15 @@ class MaterialLookTests(unittest.TestCase):
         coat = next(r for r in draw['resources'] if r['names'] == ['_ClearCoatMask'])
         self.assertEqual((self.blobs[coat['file']], coat['texture']['rd_format_name'], [k for k in self.graph['passes'][0]['texture_bindings'] if k.startswith('draw:3:')]), (bytes(64), 'R8G8B8A8_UNORM', []))
 
+    def test_an_outfit_takes_no_draw_of_an_effect_and_leaves_the_mesh_its_own(self):
+        plain = copy.deepcopy(self.source['draws'][0]); self.source['draws'].insert(1, dict(plain, material_effect='melts')); passes = self.graph['passes']
+        passes[0]['draws'].append(3); passes[1]['geometry'].append(dict(copy.deepcopy(passes[1]['geometry'][0]), source_draw=1))
+        draws, _, _, casters, _ = self.dressed('Gem')
+        self.assertEqual(([d.get('material_effect') for d in draws], [c.get('source_draw') for c in casters]), ([None], [None]))
+        outfit_compose.remove_draws(self.source, self.graph, lambda d: d['mesh'] == 'Hem' or d is self.source['draws'][0])
+        kept = next(c for c in passes[1]['geometry'] if 'source_draw' in c)
+        self.assertEqual((kept['source_draw'], self.source['draws'][0]['material_effect']), (0, 'melts'))
+
     def test_a_part_in_a_borrowed_material_casts_one_shadow_in_that_material_s_textures(self):
         casters = self.graph['passes'][1]['geometry']; casters.append(dict(copy.deepcopy(casters[0]), material='Lace'))
         look = material_look.Look('Hem', frozenset({'Plain'}))

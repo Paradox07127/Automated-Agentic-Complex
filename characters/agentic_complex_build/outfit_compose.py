@@ -146,7 +146,7 @@ def clone_mesh(source, graph, palette, pack, put, read_blob, mesh, replacements,
     The clone holds the vertices of `replacements` (one a submesh) one after another, then the template's when a draw is left that
     none of them replaces. The result's `blocks` holds, per replacement, the indices entry of each group's draws."""
     draws = source['draws']
-    templates = [i for i, d in enumerate(draws) if d['mesh'] == mesh]
+    templates = [i for i, d in enumerate(draws) if d['mesh'] == mesh and 'material_effect' not in d]
     submeshes = [r.submesh for r in replacements]
     if len(set(submeshes)) < len(submeshes) or (None in submeshes and len(submeshes) > 1):raise ValueError('duplicate_submesh')
     def owner(d):return next((k for k, r in enumerate(replacements) if r.submesh is None or d['indices']['file'] == r.submesh), None)
@@ -195,7 +195,7 @@ def clone_mesh(source, graph, palette, pack, put, read_blob, mesh, replacements,
     for k, r in enumerate(replacements):
         own = [t for t in templates if owner(draws[t]) == k]
         for i, g in enumerate(r.groups):
-            for t in [t for t, d in enumerate(draws) if g.draws is not None and d['mesh'] == g.draws and t in scheduled and draws_with(g, d)]:
+            for t in [t for t, d in enumerate(draws) if g.draws is not None and d['mesh'] == g.draws and 'material_effect' not in d and t in scheduled and draws_with(g, d)]:
                 lender = next((o for o in own if draws[o]['pass_name'] == draws[t]['pass_name']), own[0])
                 template, slots = lend(draws[t], draws[lender], g.materials is None)
                 new, replaced = clone_draw(template, name, total, channels, *shift((k, i), g.indices, g.index_bytes, offsets[k]), g.textures, put)
@@ -203,7 +203,7 @@ def clone_mesh(source, graph, palette, pack, put, read_blob, mesh, replacements,
     casters = []
     for p in graph['passes']:
         seen = {None}
-        for e in [e for e in p.get('geometry', []) if e['mesh'] == mesh]:
+        for e in [e for e in p.get('geometry', []) if e['mesh'] == mesh and 'source_draw' not in e]:
             first = owner(e) not in seen; seen.add(owner(e))
             for indices, width, bound, *_ in parts(e, first):
                 new, _ = clone_draw(e, name, total, channels, indices, width, bound, put)
@@ -246,6 +246,8 @@ def clone_mesh(source, graph, palette, pack, put, read_blob, mesh, replacements,
                 segments=segments, blocks=[[blocks[k, i] for i in range(len(r.groups))] for k, r in enumerate(replacements)])
 
 
+# A draw with `material_effect` stands in for its mesh's others while an effect runs on her material, with a shadow caster that names it as
+# `source_draw`. An outfit's meshes have none: what replaces the mesh never takes part in the effect.
 def rekey_draws(table, index):
     out = {}
     for key, value in table.items():
@@ -261,7 +263,9 @@ def remove_draws(source, graph, gone):
     source['draws'] = [d for i, d in enumerate(source['draws']) if i in index]
     for schedule in graph['passes']:
         if 'draws' in schedule:schedule['draws'] = [index[i] for i in schedule['draws'] if i in index]
-        if 'geometry' in schedule:schedule['geometry'] = [e for e in schedule['geometry'] if not gone(e)]
+        if 'geometry' in schedule:
+            left = [e for e in schedule['geometry'] if not gone(e) and ('source_draw' not in e or e['source_draw'] in index)]
+            schedule['geometry'] = [dict(e, source_draw=index[e['source_draw']]) if 'source_draw' in e else e for e in left]
         for field in ('texture_bindings', 'sampler_overrides'):
             if field in schedule:schedule[field] = rekey_draws(schedule[field], index)
     graph['sampler_overrides'] = rekey_draws(graph['sampler_overrides'], index)
@@ -356,7 +360,7 @@ def graft_appearance(source, graph, palette, pack, old, appearance_id, mod_setti
     hidden = [m['mesh'] for m in old_palette['meshes'] if not m['mesh'].startswith('outfit:') and m.get('appearances') is not None
               and appearance_id not in m['appearances'] and 'default' in m['appearances']]
     def bare(entry):return {k: v for k, v in entry.items() if k != 'appearances'}
-    def own(doc, mesh):return [d for d in doc['draws'] if d['mesh'] == mesh]
+    def own(doc, mesh):return [d for d in doc['draws'] if d['mesh'] == mesh and 'material_effect' not in d]
     for mesh in [m['mesh'][len(prefix):] for m in clones]+hidden:
         if mesh not in meshes or mesh not in old_meshes:raise ValueError('template_missing:'+mesh)
         if bare(meshes[mesh]) != bare(old_meshes[mesh]) or own(source, mesh) != own(old_source, mesh):raise ValueError('template_changed:'+mesh)

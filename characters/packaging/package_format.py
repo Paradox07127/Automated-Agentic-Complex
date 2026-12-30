@@ -91,7 +91,8 @@ STRUCTS = {
     'ColorAttachment': Struct('ColorAttachment', 'target:u32 load:u32 store:u32 clear:f32[4]'),
     'PassRead': Struct('PassRead', 'source:u32 index:u32'),
     # Element i of the draw's layout reads vertex buffer first_vertex_buffer + i from its start; index_type a VkIndexType. `mesh` (here and in
-    # DynamicAddress) is the string offset of the mesh name; source_draw is the source manifest draw, -1 for none.
+    # DynamicAddress) is the string offset of the mesh name; source_draw is the source manifest draw, an auxiliary draw's the one it shows with,
+    # -1 for none.
     'Draw': Struct('Draw', 'kind:u32 vs_program:u32 ps_program:u32 input_layout:u32 first_vertex_buffer:u32 vertex_buffer_count:u32 index_blob:u32 '
                    'index_type:u32 index_count:u32 vertex_count:u32 blend_state:u32 depth_stencil_state:u32 rasterizer_state:u32 mesh:u32 '
                    'source_draw:i32 first_binding:u32 binding_count:u32'),
