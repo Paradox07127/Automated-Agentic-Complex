@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Read-only one-screen report: where main, each worktree, the runner and the locks stand."""
 import argparse
+import ctypes
 import json
 import os
+import struct
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -92,14 +94,48 @@ def report(repo, show_all=False):
     return "\n".join(out)
 
 
+def freed(root):
+    """Bytes that deleting root gives back. du also counts blocks shared with a clone or a hard link elsewhere."""
+    libc = ctypes.CDLL(None)
+    # struct attrlist: ATTR_CMNEXT_PRIVATESIZE alone; options FSOPT_NOFOLLOW | FSOPT_ATTR_CMN_EXTENDED.
+    wanted, answer = struct.pack("HHIIIII", 5, 0, 0, 0, 0, 0, 0x8), ctypes.create_string_buffer(12)
+    total, folders = 0, [root]
+    while folders:
+        try:
+            entries = list(os.scandir(folders.pop()))
+        except OSError:  # deleted meanwhile, or not ours to read
+            continue
+        for e in entries:
+            if e.is_dir(follow_symlinks=False):
+                folders.append(e.path)
+            elif e.is_file(follow_symlinks=False) and e.stat(follow_symlinks=False).st_nlink == 1:
+                if not libc.getattrlist(os.fsencode(e.path), wanted, answer, 12, 0x21):
+                    total += struct.unpack_from("q", answer, 4)[0]
+    return total
+
+
+def space(repo):
+    local = os.path.join(repo, ".local")
+    paths = [w["worktree"] for w in worktrees(repo)[1:]]
+    for folder in (local, os.path.join(local, "output"), os.path.join(local, "inputs"), os.path.join(local, "cache")):
+        paths += [e.path for e in os.scandir(folder) if e.is_dir(follow_symlinks=False)]
+    paths = [p for p in paths if p not in {os.path.join(local, name) for name in ("output", "inputs", "cache")}]
+    with ThreadPoolExecutor(8) as pool:
+        rows = sorted(zip(pool.map(freed, paths), paths), reverse=True)
+    return "\n".join(["删掉能释放的空间（GB，不含和别处共享的克隆）:"]
+                     + [f"  {size / 2**30:6.2f}  {os.path.relpath(path, repo)}" for size, path in rows if size > 2**28])
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--all", action="store_true", help="also count the main checkout's dirty files")
+    if sys.platform == "darwin":
+        ap.add_argument("--space", action="store_true", help="only print what deleting each worktree and .local folder frees")
     a = ap.parse_args()
     start = os.getcwd()
     common = git(start, "rev-parse", "--path-format=absolute", "--git-common-dir")
     repo = os.path.dirname(common) if common else start
-    print(report(repo, a.all))
+    print(space(repo) if getattr(a, "space", False) else report(repo, a.all))
 
 
 if __name__ == "__main__":
