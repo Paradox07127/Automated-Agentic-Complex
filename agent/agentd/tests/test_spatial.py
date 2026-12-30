@@ -447,11 +447,13 @@ class MotionWakeServerTest(ServerCase):
         self.addCleanup(stop.set)
         return stepped
 
-    def test_hidden_she_takes_no_motion_step_until_she_is_shown(self):
+    def test_hidden_she_takes_no_motion_step_until_she_is_shown_and_makes_no_entrance_then(self):
         self.server.spatial.avatar_visible = lambda: self.server.avatar["visible"]
+        self.server.spatial._enter = True
         self.server.set_avatar(False, "user")
         stepped = self.run_spatial()
         self.assertFalse(stepped.wait(0.3))
+        self.assertFalse(self.server.spatial._enter)
         self.server.set_avatar(True, "user")
         self.assertTrue(stepped.wait(1.0))
 

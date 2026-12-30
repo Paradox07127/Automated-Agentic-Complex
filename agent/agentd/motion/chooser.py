@@ -22,8 +22,9 @@ ATTENTION_EVENTS = frozenset(["user.hover", "look.left", "look.right"])
 SEATED_ACTIVITIES = {"think": "session.thinking", "sleep": "rest.sleep"}
 REGION_KEYS = {"cheek_l": ["click.cheek", "click.face"], "cheek_r": ["click.cheek", "click.face"],
                "head_top": ["click.head"], "hand_l": ["click.hand"], "hand_r": ["click.hand"]}
+ENTER = "character.enter"
 EVENT_RULES = {
-    "character.enter": {"interrupt": "mid"}, "user.greet": {"interrupt": "mid"},
+    ENTER: {"interrupt": "mid"}, "user.greet": {"interrupt": "mid"},
     "user.hover": {"interrupt": "low"},
     "look.left": {"interrupt": "mid"}, "look.right": {"interrupt": "mid"},
     "present.snap": {"interrupt": "user"},

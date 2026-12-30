@@ -14,7 +14,7 @@ from infra import plugins
 from infra.loop_failures import LoopFailures
 from traces.motion_lane import MotionLane
 from traces.trace_store import new_trace_id
-from motion.chooser import REGION_KEYS, SEAT_FADE, Ask
+from motion.chooser import ENTER, REGION_KEYS, SEAT_FADE, Ask
 from observation.body_state import BodyState
 from observation.facing_decisions import GLANCE_LEASE
 from observation.session_focus import ACCOMPANY, ATTEND
@@ -1019,9 +1019,8 @@ class Spatial:
                         record["played"].append(part)
                         self._log_return()
                     return runs
-                self._enter = False
                 chooser.at(now)
-                chooser.drop("character.enter")
+                self.miss_entrance()
                 if self.posture() in SEATED_POSTURES:
                     look = _spec("listen", {"kind": "user"}, "user", "user_return", 1, EYES, (), RETURN_LOOK)
                     if self._send(look, s, now)[0]:
@@ -1227,6 +1226,14 @@ class Spatial:
                 due = self.clock() + POLL
                 with failures("spatial.motion_step"):
                     due = self.motion_step()
+            else:
+                self.miss_entrance()
+
+    def miss_entrance(self):
+        with self._lock:
+            self._enter = False
+            if self.chooser is not None:
+                self.chooser.drop(ENTER)
 
     def _yields(self):
         return self._blocked("body_locked:give_way") \
@@ -1260,10 +1267,10 @@ class Spatial:
         if self.dancing():
             return
         chooser, gate = self.chooser, self._gate(s)
-        if self._enter and not self._seated and self.stage() not in BLOCKING:
+        if self._enter and not self._seated:
             self._enter = False
-            if not self.held():
-                chooser.send({"kind": "event", "key": "character.enter"}, now)
+            if self.stage() == "normal" and not s["fullscreen"] and not self.held():
+                chooser.send({"kind": "event", "key": ENTER}, now)
         if now < self._retry_at or self._seated and self.director.loop_end is not None:  # she is about to stand up
             return
         play = chooser.choose(now, gate, self._attending(s), self.director.calm)

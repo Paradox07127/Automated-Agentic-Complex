@@ -621,6 +621,23 @@ class AskedRiseTest(DirectedCase):
         self.spatial._enter = False
         self.run_clock(3)
 
+    def test_her_entrance_plays_only_where_she_may_be_seen_and_is_never_made_up_for(self):
+        for stage, fullscreen, plays in (("normal", False, 1), ("normal", True, 0), ("quiet", False, 0), ("offstage", False, 0)):
+            with self.subTest(stage=stage, fullscreen=fullscreen):
+                self.setUp()
+                self.connect("demo", {"perform": True, "face": True})
+                chooser = MotionChooser(PACK)
+                entered, send = [], chooser.send
+                chooser.send = lambda item, now: (entered.append(item) if item.get("key") == "character.enter" else None, send(item, now))[1]
+                self.spatial.stage = lambda: stage
+                self.s.update(fullscreen=fullscreen)
+                self.wear(chooser)
+                self.run_clock(3)
+                self.spatial.stage = lambda: "normal"
+                self.s.update(fullscreen=False)
+                self.run_clock(3)
+                self.assertEqual(len(entered), plays)
+
     def test_what_she_says_while_a_program_holds_her_still_has_its_gestures(self):
         def speak():
             chooser = MotionChooser(PACK)
