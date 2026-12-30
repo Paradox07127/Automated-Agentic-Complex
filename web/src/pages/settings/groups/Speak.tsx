@@ -171,6 +171,7 @@ export function VoiceRows({ talk, children }: { talk: ReactNode; children: React
         indent
         control={c.slider('voice_volume')}
       />
+      <SetRow id="voiceOwnSounds" title={labelOf('voiceOwnSounds')} desc={t('speak.ownSoundsDesc')} info={t('speak.ownSoundsInfo')} indent control={c.toggle('voiceOwnSounds')} />
       <SetRow id="feature-soundOutput" title={labelOf('soundOutput')} desc={t('soundOutput.desc')} indent control={<Btn size="sm" go onClick={() => goRow('soundOutput')}>{t('soundOutput.go')}</Btn>} />
       <h5 className={styles.set}>{t('settings:featureBoard.voiceSets.talk')}</h5>
       <MicDeviceRow />

@@ -92,7 +92,7 @@ type Raw = [id: string, group: RegEntry['group'], section: Section, label?: stri
 /** In search order: such rows, and settings.json's by id; one of its rows not named here comes last. */
 const RAW: (string | Raw)[] = [
   ['plugins.voice', 'features', 'chat', 'plugins:voice'],
-  'mute', 'voice_volume', 'micDevice',
+  'mute', 'voice_volume', 'voiceOwnSounds', 'micDevice',
   ['tts', 'features', 'chat', 'settings:feature.rows.tts'],
   'uiLang',
   'replyLang',
@@ -298,7 +298,7 @@ export const rowOf = (id: string): string => WRITTEN_BY[id] ?? id;
 /** The rows a plug-in's card on 功能 holds under 细项 first, before those plugins.json gives it (its switch is the card itself). */
 const CARD_ROWS: Readonly<Partial<Record<PluginId, readonly string[]>>> = {
   light_ai: ['speakWhen', 'quiet_hours', 'scope'],
-  voice: ['mute', 'voice_volume', 'micDevice', 'tts', 'svc_tts', 'voiceProvider', 'voiceModelSource', 'voiceUnload', 'voiceInlineSounds', 'svc_tts_api', 'svc_tts_openai', 'svc_tts_breeze'],
+  voice: ['mute', 'voice_volume', 'voiceOwnSounds', 'micDevice', 'tts', 'svc_tts', 'voiceProvider', 'voiceModelSource', 'voiceUnload', 'voiceInlineSounds', 'svc_tts_api', 'svc_tts_openai', 'svc_tts_breeze'],
   screen_reading: ['shot'],
   computer_use: ['shot', 'actMarks'],
   screen_live: ['actMarks', 'liveAppearance', 'liveModel', 'liveScope', 'liveOpenMic'],
