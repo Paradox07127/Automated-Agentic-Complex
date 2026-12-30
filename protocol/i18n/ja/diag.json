@@ -223,6 +223,7 @@
     },
     "clear": "妨げる条件なし",
     "trigger": {
+      "watch": "一緒に見る",
       "break": "休憩のリマインド",
       "water": "水分補給のリマインド",
       "repeat": "繰り返しの作業",
@@ -332,6 +333,7 @@
       "observation_vision": "画面の読み取り",
       "observation_summary": "観察要約",
       "user_vision": "あなたの画像の読み取り",
+      "watch": "一緒に見る",
       "approval_check": "あなたが頼んだことかの確認",
       "thought": "思考",
       "look": "画面を見る",

@@ -1,10 +1,15 @@
 """一起看 on a running agentd: her look at the picked window, and everything that ends it."""
+import base64
 import tempfile
 import sys
 import unittest
 
+import numpy as np
+
 import support
 
+from brain.egress import EgressPolicy
+from character.gate import UNSEEN
 from daemon.agentd_server import AgentdServer
 from test_director import body
 
@@ -19,6 +24,7 @@ class WatchTest(unittest.TestCase):
         self.server = AgentdServer(("127.0.0.1", 0), support.HOOK, support.UI)
         support.give_stores(self, self.server, tmp.name)
         self.server.character_agent = support.KernelLines(self.server)
+        self.server.gate.enabled, self.server.egress = True, EgressPolicy()
         thread = support.serve_in_thread(self.server)
         self.addCleanup(thread.join, 2)
         self.addCleanup(self.server.server_close)
@@ -40,6 +46,22 @@ class WatchTest(unittest.TestCase):
         self.server.spatial.poll()
         return [r["behavior"]["target"]["window_id"] for r in self.server.spatial.active.values() if r["behavior"]["type"] == "observe"]
 
+    def test_while_the_picture_moves_the_user_is_there_without_a_key_and_she_talks_of_nothing_else(self):
+        def presence():
+            for idle in range(200, 210):
+                self.server.user_now.coarse({"ts": self.server.clock() + idle, "idle_s": float(idle)})
+            return self.server.user_now.snapshot()["presence"]
+        watch_id = self.start()
+        self.assertEqual(presence(), "away")
+        held = lambda: [self.server.gate.check(kind) for kind in ("started", "needs_input", "watch")]  # noqa: E731
+        self.server.gate.user = lambda: UNSEEN
+        self.assertEqual(held(), [None, None, None])
+        for seq, level in enumerate((60, 200)):
+            gray = base64.b64encode(np.full((72, 128), level, np.uint8).tobytes()).decode()
+            self.assertEqual(self.request("POST", "/watch/frame", {"id": watch_id, "seq": seq, "gray": gray})[0], 200)
+        self.assertEqual(presence(), "present")
+        self.assertEqual(held(), ["quiet", None, None])
+
     def test_her_eyes_are_on_the_window_while_it_shows_and_leave_it_for_good_once_it_is_gone(self):
         self.server.spatial.body_report(body())
         watch_id = self.start()
@@ -51,6 +73,43 @@ class WatchTest(unittest.TestCase):
         self.assertEqual(self.seen(watch_id, "gone"), {"watch": None, "ended": "window_gone"})
         self.assertEqual(self.eyes(), [])
         self.assertIsNone(self.seen(watch_id, "shown")["watch"], "a late word of it brings nothing back")
+
+    def test_what_she_saw_and_read_is_in_her_chat_while_it_goes_on_and_gone_after(self):
+        watch_id = self.start()
+        for seq in range(2):
+            gray = np.random.default_rng(seq).integers(0, 256, 128 * 72, dtype=np.uint8).tobytes()
+            status, body = self.request("POST", "/watch/frame", {"id": watch_id, "seq": seq, "gray": base64.b64encode(gray).decode()})
+            self.assertEqual((status, body["moments"]), (200, []))
+        for lines in (["今晚十二点前睡"], []):
+            self.assertEqual(self.request("POST", "/watch/words", {"id": watch_id, "lines": lines})[0], 200)
+        told = self.server._attention_context(turn=True)
+        self.assertIn("film.mkv", told)
+        self.assertIn("今晚十二点前睡", told)
+        self.assertNotIn("今晚十二点前睡", self.server._attention_context(), "not in what her own thoughts begin from")
+        self.request("POST", "/watch/stop")
+        self.assertNotIn("film.mkv", self.server._attention_context(turn=True))
+        self.assertEqual(self.request("POST", "/watch/frame", {"id": watch_id, "seq": 9, "gray": base64.b64encode(bytes(128 * 72)).decode()}),
+                         (200, {"on": False, "read": False, "now": False, "moments": []}))
+        self.assertEqual(self.request("POST", "/watch/frame", {"id": watch_id, "seq": 9, "gray": "AAAA"})[0], 400)
+
+    def test_she_speaks_over_the_full_screen_film_they_watch_but_not_over_a_meeting(self):
+        server, viewer = self.server, self.server.watch.viewer
+        self.start()
+
+        def say(**user):
+            server.gate.user = lambda: {**UNSEEN, **user}
+            return viewer._say("原来是他！", "surprised", lambda: True)
+        full = {"stage": "quiet", "doing": "watching", "flags": {"fullscreen": True, "user_speaking": False}}
+        self.assertTrue(say(**full))
+        self.assertEqual(server.gate.check("thought"), "quiet")
+        self.assertFalse(say(doing="meeting"))
+        server.gate.dnd = True
+        self.assertFalse(say(**full))
+        server.gate.dnd = False
+        said = lambda: [row[0] for row in server.proactive_log.db.execute("SELECT text FROM proactive_log WHERE trigger = 'watch'")]  # noqa: E731
+        self.assertEqual(said(), ["原来是他！"])
+        server.watch.stop("user")
+        self.assertEqual(said(), [""])
 
     def test_a_window_the_user_excludes_is_let_go_and_its_title_not_shown(self):
         self.start()

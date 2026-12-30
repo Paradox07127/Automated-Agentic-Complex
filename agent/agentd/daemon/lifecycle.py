@@ -139,6 +139,7 @@ class LifecycleMixin:
                 # before the cards and sessions it waits for go, whose end would be told as its own
                 ("background work", lambda: self.character_agent and self.character_agent.jobs and self.character_agent.jobs.pause("shutdown")),
                 ("live session", lambda: self.live.stop("shutdown")),
+                ("watch", lambda: self.watch.stop("shutdown")),
                 ("approvals", lambda: self.broker.cancel_all(reason="shutdown")),
                 ("sessions", lambda: self.sessions and self.sessions.close(timeout)),
                 ("closing turns", lambda: self._wait_for_closing_turns(deadline)),

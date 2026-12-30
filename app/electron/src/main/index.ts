@@ -1086,9 +1086,10 @@ const context = axWatch && sharedBlacklist ? shellContext({
   onLook: lookReceipt(() => desktop),
 }) : null;
 store.subscribe((e) => context?.feed(e));
-const companion = sharedBlacklist && attention ? new CompanionWatch({
+const companion = sharedBlacklist && attention && context ? new CompanionWatch({
   helper, blacklist: () => sharedBlacklist.rules(), ownPids, alive: processAlive,
   front: () => attention.lastSample?.front ?? null,
+  reader: context.windows, images: nativeImage, indicatorRead: () => attention.indicatorRead,
   agentd: (method, path, body) => agentdClient.json(method, path, body).catch(() => ({ status: 0, body: null })),
   now: Date.now, after,
   changed: () => desktop?.pushState(),
@@ -1608,7 +1609,7 @@ function desktopState(): Record<string, unknown> {
     recent: configStore.read(join(supportDir, 'state.json'))?.recent_characters ?? [], hotkeys: desktopHotkeys(s, shellPlatform()),
     pips: { voice: pushToTalk?.voice ?? 'off' },
     ...(live && { live: live.status() }),
-    ...(companion && { watch: companion.state }),
+    ...(companion && { watch: companion.shown() }),
     plugins: PLUGIN_IDS.filter((id) => on[id]),
     playing: play.id, poses: desktopPoses(camera.poses), playback: reports.playback(), downloads: downloads.running,
     capture: hostLink.capabilities.includes('capture') === true,

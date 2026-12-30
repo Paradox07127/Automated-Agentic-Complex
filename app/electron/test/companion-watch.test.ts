@@ -1,10 +1,13 @@
 // 一起看 in the shell (src/main/context/companion-watch.ts): which windows it offers, and what it tells agentd of the picked one.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { NativeImage } from 'electron';
 import type { WatchState } from '../../../protocol/ui-bridge/desktop.mts';
 import { HIDE_ALL, parseBlacklist } from '../src/common/attention.ts';
 import type { C12Window } from '../src/common/ops.generated.ts';
 import { CompanionWatch } from '../src/main/context/companion-watch.ts';
+import { grayOf, together, wordsOf } from '../src/main/context/moments.ts';
+import type { WindowReader } from '../src/main/context/window-read.ts';
 import { attentionSample, err, ok } from './fake-helper.ts';
 import { settle } from './wait.ts';
 
@@ -13,14 +16,31 @@ const win = (window_id: number, over: Partial<C12Window> = {}): C12Window => ({ 
 const FILM = win(1, { app_name: 'IINA', app_id: 'com.colliderli.iina', title: 'film.mkv' });
 const PICKED = { window_id: 1, pid: 701, app: 'IINA', bundle_id: 'com.colliderli.iina', title: 'film.mkv' };
 
+/** A picture all of one gray level; `toJPEG` gives that level and the size. */
+function plain(width: number, height: number, bitmap: Buffer = Buffer.alloc(width * height * 4, 255)): NativeImage {
+  return { getSize: () => ({ width, height }), toBitmap: () => bitmap, toJPEG: () => Buffer.from(`${width}x${height}:${bitmap[0]}`),
+    resize: (to: { width: number; height: number }) => plain(to.width, to.height, Buffer.alloc(to.width * to.height * 4, bitmap[0])),
+    crop: (to: { width: number; height: number }) => plain(to.width, to.height, Buffer.alloc(to.width * to.height * 4, bitmap[0])) } as unknown as NativeImage;
+}
+const IMAGES = { createFromBuffer: (b: Buffer) => plain(1280, 720, Buffer.alloc(1280 * 720 * 4, b[0])),
+  createFromBitmap: (b: Buffer<ArrayBufferLike>, size: { width?: number; height?: number }) => plain(size.width!, size.height!, b) };
+
 function setup() {
   const s = { windows: [FILM] as C12Window[] | null, front: { pid: 701, windowId: 1 }, dead: false, now: 0, rules: parseBlacklist({ app_names: ['Secret'], titles: ['bank'] }),
-    timers: [] as (() => void)[], told: [] as string[], agentd: { watch: null, ended: null } as WatchState };
+    timers: [] as (() => void)[], told: [] as string[], agentd: { watch: null, ended: null } as WatchState,
+    shows: { why: 'paused' } as Awaited<ReturnType<WindowReader['picture']>>, next: { on: true, read: false, now: false, moments: [] as number[] }, indicatorRead: null as number | null, ocr: Promise.resolve(), sent: [] as [string, Record<string, unknown>][] };
   const c = new CompanionWatch({
     helper: { request: async () => (s.windows ? ok({ windows: s.windows }) : err('helper_exited')) },
     blacklist: () => s.rules, ownPids: () => [799], alive: () => !s.dead,
     front: () => ({ ...attentionSample().front!, ...s.front }),
-    agentd: async (method, _, body) => {
+    images: IMAGES,
+    indicatorRead: () => s.indicatorRead,
+    reader: { picture: async () => s.shows, capture: (async () => { await s.ocr; return ok({ lines: [{ text: 'a line' }] }); }) as unknown as WindowReader['capture'] },
+    agentd: async (method, path, body) => {
+      if (path === '/watch/frame' || path === '/watch/words' || path === '/watch/picture') {
+        s.sent.push([path, body!]);
+        return { status: 200, body: path === '/watch/frame' ? { ...s.next } : {} };
+      }
       if (method === 'POST') {
         const state = body!.state as string;
         s.told.push(state);
@@ -37,7 +57,7 @@ function setup() {
     start: async () => {
       c.agentd(true);
       await settle();
-      s.agentd = { watch: { id: 'w1', window: PICKED, paused: false }, ended: null };
+      s.agentd = { watch: { id: 'w1', window: PICKED, paused: false, sees: null }, ended: null };
       await tell();
     },
     second: async () => { s.now += 1000; for (const fn of s.timers.splice(0)) fn(); await settle(); } };
@@ -99,4 +119,87 @@ test('一起看 leaves no timer behind once its program quits, agentd ends it or
     await t.second();
     assert.equal(t.s.told.length, told, name);
   }
+});
+
+test('一起看 gives agentd a small gray picture a second, and the words and the moments only when it asks', async () => {
+  const { s, start, second } = setup();
+  s.shows = { image: Buffer.from([10]).toString('base64') };
+  await start();
+  await second();
+  assert.deepEqual(s.sent.map(([path, body]) => [path, body.seq]), [['/watch/frame', 0], ['/watch/frame', 1]]);
+  assert.equal(Buffer.from(s.sent[0]![1].gray as string, 'base64').length, 128 * 72);
+  s.next = { on: true, read: true, now: true, moments: [0, 2, 999] };
+  await second();
+  assert.deepEqual(s.sent.slice(3).map(([path, body]) => [path, body.lines ?? Buffer.from(body.jpeg as string, 'base64').toString()]),
+    [['/watch/picture', '\n'], ['/watch/picture', '640x360:10'], ['/watch/words', ['a line']]]);
+});
+
+test('一起看 goes on taking pictures while the words of one are still being read, and reads one at a time', async () => {
+  const { s, start, second } = setup();
+  s.shows = { image: Buffer.from([10]).toString('base64') };
+  s.next = { on: true, read: true, now: false, moments: [] };
+  let read = () => {};
+  s.ocr = new Promise((resolve) => { read = resolve; });
+  await start();
+  await second();
+  await second();
+  assert.deepEqual(s.sent.map(([path]) => path), ['/watch/frame', '/watch/frame', '/watch/frame']);
+  read();
+  await settle();
+  assert.deepEqual(s.sent.slice(3).map(([path]) => path), ['/watch/words']);
+});
+
+test('一起看 leaves the capture indicator to the others for a moment each minute, and never where there is none', async () => {
+  const { s, start, second } = setup();
+  s.shows = { image: Buffer.from([10]).toString('base64') };
+  const pictures = async (seconds: number) => {
+    const before = s.sent.length;
+    for (let i = 0; i < seconds; i++) await second();
+    return s.sent.length - before;
+  };
+  await start();
+  assert.equal(await pictures(200), 200);
+  s.indicatorRead = s.now;
+  assert.equal(await pictures(60), 60);
+  assert.equal(await pictures(4), 0);
+  s.indicatorRead = s.now;
+  assert.equal(await pictures(60), 60);
+  // Nobody reads it: she goes on after a while.
+  assert.ok(await pictures(60) >= 45);
+});
+
+test('一起看 takes no more pictures once agentd knows of no such watch, though the word of its end was lost', async () => {
+  const { s, c, start, second } = setup();
+  s.shows = { image: Buffer.from([10]).toString('base64') };
+  await start();
+  s.agentd = { watch: null, ended: 'user' };
+  s.next = { ...s.next, on: false };
+  await second();
+  await settle();
+  assert.deepEqual([c.state, s.timers], [{ watch: null, ended: 'user' }, []]);
+});
+
+test('一起看 sends nothing of a window that may not be read, and says when the system denies it', async () => {
+  const { s, c, start, second } = setup();
+  s.shows = { why: 'secure_input' as never };
+  await start();
+  assert.deepEqual([s.sent, c.shown().watch!.sees], [[], null]);
+  s.shows = { why: 'permission_denied' };
+  await second();
+  assert.deepEqual([s.sent, c.shown().watch!.sees], [[], 'no_permission']);
+  s.shows = { image: Buffer.from([10]).toString('base64') };
+  await second();
+  assert.equal(c.shown().watch!.sees, null);
+});
+
+test('the moments stand in the order of time, two in a row, and the words come from the lower part', () => {
+  let made: Buffer = Buffer.alloc(0);
+  const level = (n: number) => plain(40, 60, Buffer.alloc(40 * 60 * 4, n));
+  together({ ...IMAGES, createFromBitmap: (b, size) => { made = Buffer.from(b); return IMAGES.createFromBitmap(b, size); } }, [level(1), level(2), level(3)]);
+  const at = (x: number, y: number) => made[(y * 80 + x) * 4];
+  assert.deepEqual([at(0, 0), at(40, 1), at(3, 60), at(79, 119)], [1, 2, 3, 0]);
+  // The 1 of the first and the foot of the 2 of the second: white dots in a black box.
+  assert.deepEqual([at(30, 40), at(28, 36), at(40 + 26, 50), at(40 + 21, 33)], [255, 255, 255, 0]);
+  assert.equal(Buffer.from(grayOf(plain(1280, 720)), 'base64')[0], 255);
+  assert.deepEqual([wordsOf(plain(1280, 720)).width, wordsOf(plain(1280, 720)).height], [1280, 288]);
 });

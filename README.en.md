@@ -70,7 +70,7 @@ All capabilities are declared in [`protocol/plugins/plugins.json`](protocol/plug
 | **Dance** | On | Features | Drop MMD dance files or play them from Operator › Dance |
 | **Cards with the Operator** | On | Features | Play twenty-one or Dou Dizhu with the Operator from Features › Cards on the Quick Wheel |
 | **Live Desktop Collaboration** | Off | Features | Share the screen live to have the Operator explain, guide, or act |
-| **Watch Together** | Off | Features | Pick a game or video window and the operator quietly watches along |
+| **Watch Together** | Off | Features | Pick a game or video window and the operator watches along, follows the picture and subtitles, and reacts |
 
 Local Claude Code, Codex and ACP agents are not a plug-in; switch to them under **Settings › AI Engine**.
 

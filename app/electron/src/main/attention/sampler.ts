@@ -128,7 +128,9 @@ export class AttentionSampler {
   /** `workspaceSample` was read with titles. */
   private workspaceTitled = false;
   /** `ts`: the helper's time of the read, which beats that reuse the signals judge them by. */
-  private mediaSample: { signals: MediaSignals; frontPid: number | null; at: number; ts: number } | null = null;
+  private mediaSample: { signals: MediaSignals; frontPid: number | null; at: number; ts: number; own: boolean } | null = null;
+  /** When the capture indicator was last read without a capture of ours lighting it, Unix ms; null where it cannot be read. */
+  indicatorRead: number | null = null;
   private mediaDue = false;
   private workspaceTimer: (() => void) | null = null;
   private videoRect: Rect | null = null;
@@ -480,7 +482,9 @@ export class AttentionSampler {
       const front = full ? signals.front : this.workspaceSample?.front;
       const frontPid = revision === this.workspaceRevision ? front?.pid ?? null : null;
       this.mediaSample = { signals: { audio_clients, camera_active, mic_active, video_pids, front_gpu_busy, capture_indicator },
-        frontPid, at: askedAt, ts: signals.ts };
+        frontPid, at: askedAt, ts: signals.ts, own: this.ports.ownCaptureRecent() };
+      if (capture_indicator === null) this.indicatorRead = null;
+      else if (!this.mediaSample.own) this.indicatorRead = askedAt;
     }
     if (revision !== this.workspaceRevision) return null;
     if (full && this.running) {
@@ -537,7 +541,7 @@ export class AttentionSampler {
       browser: browserState({ appId: bundleId, exe: front?.exe }, tab, windowId), displays: frames.map((s) => s.frame), asleep: this.sleepState.asleep,
       userSpeaking: this.ports.userSpeaking(), input,
       screenCaptured: this.capture.update(previous && !media ? previous.ts : raw.ts, raw.capture_indicator, raw.mic_active, raw.camera_active,
-        this.ports.ownCaptureRecent()),
+        previous?.own ?? this.ports.ownCaptureRecent()),
       screenModeDecides: traits().screenModeDecidesFullscreen,
     });
     const callMic = this.callMic.update(raw.ts, raw.mic_active, raw.audio_clients, this.ports.ownPids());

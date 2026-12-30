@@ -112,6 +112,7 @@ function useSources(): Source[] {
     motion: sending('motion', plugins) ? { lane: 'motion', label: label('motion'), row: 'plugins.motion_generation', on: true } : null,
     mocap: sending('mocap', plugins) ? { lane: 'mocap', label: label('mocap'), row: 'plugins.motion_capture', on: true } : null,
     handoff: sending('handoff', plugins) ? { lane: 'handoff', label: i18next.t('settings:feature.outbound.handoff'), row: 'plugins.personal_agent', on: true } : null,
+    watch: sending('watch', plugins) ? { lane: 'kernel', label: i18next.t('settings:feature.outbound.watch'), row: 'plugins.watch_together', on: shot } : null,
     // An outside program reads her shared memories and /integration/timeline.
     memory: sending('memory', plugins) ? { lane: 'external', label: i18next.t('settings:feature.outbound.memory'), row: 'plugins.external_access', on: true } : null,
     timeline: sending('timeline', plugins) ? { lane: 'external', label: i18next.t('settings:outbound.timeline'), row: 'wintext', on: allowed(plugins.screen_awareness, on('wintext')) } : null,

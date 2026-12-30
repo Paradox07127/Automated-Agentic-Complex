@@ -1392,7 +1392,7 @@ class CharacterAgentController:
                 cancel.kinds.add("view")
                 knowledge.pictured(ident)
             return pictures, egress.observed(words)
-        use_look = wait or source == "proactive" and offer.mode == "embodied_only"
+        use_look = wait or source == "proactive" and offer.mode == "embodied_only" or source in ("text", "voice") and server.watch.viewer.watching()
         try:
             with self.tools.session(line_id, trace.get("began")):
                 answer = runtime.run(run_id=line_id, look=look if use_look else None, text=text, system_prompt=system, fixed=fixed, manner=manner, history=history, turn_ids=turn_ids,

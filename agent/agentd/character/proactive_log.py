@@ -62,6 +62,10 @@ class ProactiveLog:
             self.db.execute("UPDATE proactive_log SET text = '', offer = NULL, reply = NULL"
                             " WHERE channel = ? AND text != '' AND shown_at >= ?", (channel, since))
 
+    def forget_trigger(self, trigger):
+        with self._lock, self.db:
+            self.db.execute("UPDATE proactive_log SET text = '' WHERE trigger = ? AND text != ''", (trigger,))
+
     def withhold(self):
         """No model hears again of what she has said so far, which may tell of what is gone; the words stay for the user."""
         with self._lock, self.db:

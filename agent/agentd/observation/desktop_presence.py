@@ -113,7 +113,8 @@ def _agents(sessions):
 
 def _tasks(server):
     """Her features that work now and have no run of hers."""
-    running = {TASKS[purpose] for purpose in server.usage.running()} if server.usage else set()
+    # 一起看 shows all the while it goes on, not only while a model looks.
+    running = {TASKS[purpose] for purpose in server.usage.running() - {'watch'}} if server.usage else set()
     if server.motion and server.motion.generating():
         running.add('motion')
     if server.mocap and server.mocap.analyzing():

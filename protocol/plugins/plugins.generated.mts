@@ -472,8 +472,10 @@ export const PLUGINS = [
       "light_ai"
     ],
     "works_with": [],
-    "cost": "local",
-    "outbound": [],
+    "cost": "model",
+    "outbound": [
+      "watch"
+    ],
     "shell": {
       "subsystems": []
     },

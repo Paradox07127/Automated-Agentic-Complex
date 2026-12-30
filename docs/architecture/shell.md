@@ -24,7 +24,7 @@
 | `src/main/placement/`、`give-way/`、`interaction/`、`camera/`、`surfaces/` | 她站在哪、什么时候让路、点到她时做什么、镜头和拍照、挡住她的窗口 |
 | `src/main/attention/`、`context/`、`timeline/` | 屏幕感知：采样最前面的窗口、读窗口文字、写时间线 |
 | `src/main/control/` | 电脑操作：检查 agentd 的 `control.request` 后交给 helper |
-| `src/main/stream/` | 实时桌面协作、一起看和动捕跟跳的画面 |
+| `src/main/stream/` | 实时桌面协作和动捕跟跳的画面 |
 | `src/main/*-overlay.ts`、`overlays.ts`、`title/`、`grant/` | 只在需要时出现的浮层窗口，见[桌面浮层](#桌面浮层) |
 | `src/main/commands/`、`hotkeys/`、`menus/`、`notify/`、`handover/`、`onboarding/` | 命令、热键、菜单和托盘、系统通知、拖文件给她、首次设置窗口 |
 | `src/main/platform/` | 平台差异：默认目录、浮层窗口选项、坐标换算、helper 路径 |

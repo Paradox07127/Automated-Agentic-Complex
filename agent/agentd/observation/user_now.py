@@ -91,6 +91,7 @@ class UserNow:
         self.lane = lane or MotionLane()
         self._lock = threading.Lock()
         self._subscribers = []
+        self.film = lambda: False  # -> Viewer.moving(); called with the lock held, so it takes none
         self._boot = int(clock() * 1000)  # absence ids stay unique across restarts
         self._absences = 0
         self._beat = None
@@ -252,8 +253,8 @@ class UserNow:
         mode = None if beat is None else beat.get("screen_mode")
         if beat is not None:
             idle = beat["idle_s"]  # None: no beat has read one
-            # Watching, presenting, a call or a fullscreen game needs no keyboard or mouse.
-            occupied = flag("front_video") or flag("camera_active") or flag("mic_active") or \
+            # Watching, also a window that is not in front, presenting, a call or a fullscreen game needs no keyboard or mouse.
+            occupied = flag("front_video") or self.film() or flag("camera_active") or flag("mic_active") or \
                 flag("fullscreen") and sum(self._gpu) >= GPU_MIN or flag("screen_captured") or mode in ("exclusive", "presentation")
             turning = self._turning(ts)
             if turning:

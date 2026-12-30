@@ -1,0 +1,85 @@
+"""The conversation with the background model in which she watches a window with the user (character.viewer): one session kept over many looks."""
+import secrets
+import threading
+import time
+
+from character_agent.harness.transport import HarnessError
+from character_agent.services.semantic import failure_code
+from infra.secrets import ModelError
+
+PURPOSE = "watch"
+LOOKS = 20  # looks after which the conversation begins anew from what she noted, so that its history stays short
+TIMEOUT = 60.0  # seconds
+
+
+class WatchTalk:
+    """engine: the character agent's Engine; usage: agentd's UsageMeter."""
+
+    def __init__(self, engine, usage):
+        self._engine, self._usage, self._over = engine, usage, threading.Event()
+        self._session = self._config = self._rules = None
+        self._looks = 0
+        self.takes_pictures = True  # until a model has said otherwise
+
+    def answer(self, rules, recap, news, jpeg):
+        """The model's words. rules(pictures) -> its instructions, news(pictures) -> what is new, for a model that takes pictures or not; recap() -> what
+        a new conversation begins with. ValueError with the code of a failure; after any failure the next answer begins a new conversation."""
+        try:
+            return self._answer(rules, recap, news, jpeg)
+        except Exception as error:
+            self._hang_up()
+            if isinstance(error, HarnessError):
+                raise ValueError(failure_code({"failure": error.failure}, error.code)) from None
+            if isinstance(error, ModelError):
+                raise ValueError(str(error)) from None
+            raise
+
+    def _answer(self, rules, recap, news, jpeg):
+        engine = self._engine
+        config = engine.config(background=True)
+        if refused := engine.route_error(config) or self._usage.start(PURPOSE):
+            raise ValueError(refused)
+        started, result, said, ran = time.monotonic(), {}, [], False
+        try:
+            if self._session is None or self._config != config or self._looks >= LOOKS or not self._session.running:
+                self._hang_up()
+                self._config, self._looks = config, 0
+                session = self._session = engine._session_factory([], {**config, "effort": "low"}, actor_id="watch-" + secrets.token_hex(8), native_tools=False)
+                self.takes_pictures = session.takes_pictures(rules(True), self._over.is_set)
+                self._rules = rules(self.takes_pictures)
+                told = recap() + news(self.takes_pictures)
+            else:
+                session, told = self._session, news(self.takes_pictures)
+            images = [{"mimeType": "image/jpeg", "data": jpeg}] if jpeg and self.takes_pictures else ()
+            for event in session.stream(told, system_prompt=self._rules, cancelled=self._over.is_set, run_id="watch-" + secrets.token_hex(8),
+                                              images=images, timeout=TIMEOUT):
+                ran = True
+                if event["type"] == "text_delta":
+                    said.append(event["text"])
+                elif event["type"] == "error":
+                    raise ValueError(failure_code(event, event.get("code", "incomplete")))
+                elif event["type"] == "result":
+                    result = event
+            if not result.get("success"):
+                raise ValueError(failure_code(result, result.get("error") or "incomplete"))
+            self._looks += 1
+            return result.get("text") or "".join(said)
+        finally:
+            try:
+                if ran:
+                    engine.meter(PURPOSE, config, result.get("model") or engine._model(config), "completed" if result.get("success") else "failed",
+                                 result.get("usage"), result.get("cost_usd"), round((time.monotonic() - started) * 1000))
+            finally:
+                self._usage.done(PURPOSE)
+                if self._over.is_set():
+                    self._hang_up()
+
+    def _hang_up(self):
+        session, self._session = self._session, None
+        if session is not None:
+            session.close()
+
+    def close(self):
+        """An answer under way ends, and closes what it opened."""
+        self._over.set()
+        self._hang_up()

@@ -2357,9 +2357,13 @@ export interface WatchStateResponse {
     id: string;
     window: { window_id: number; pid: number; app: string; bundle_id: string; title: string | null };
     paused: boolean;
+    sees: 'pictures' | 'words' | 'black' | 'no_model' | null;
   } | null;
   ended: string | null;
 }
+
+/** protocol/C6-agentd-api/schemas/watch-next.json */
+export interface WatchNextResponse { on: boolean; read: boolean; now: boolean; moments: number[] }
 
 /** protocol/C6-agentd-api/schemas/session-started.json */
 export interface SessionStartedResponse { session_id: string; state: 'accepted' }
@@ -2656,6 +2660,7 @@ export interface AgentdResponses {
   'POST /watch/start': WatchStateResponse;
   'POST /watch/stop': WatchStateResponse;
   'POST /watch/seen': WatchStateResponse;
+  'POST /watch/frame': WatchNextResponse;
   'POST /sessions': SessionStartedResponse;
   'POST /memory/facts': MemoryFactAddedResponse;
   'POST /blacklist': BlacklistAddResponse;
@@ -3029,6 +3034,15 @@ export interface WatchStartRequestRequest { window: { window_id: number; pid: nu
 
 /** protocol/C6-agentd-api/schemas/watch-seen-request.json */
 export interface WatchSeenRequestRequest { id: string; state: 'front' | 'shown' | 'away' | 'gone' }
+
+/** protocol/C6-agentd-api/schemas/watch-frame-request.json */
+export interface WatchFrameRequestRequest { id: string; seq: number; gray: string }
+
+/** protocol/C6-agentd-api/schemas/watch-words-request.json */
+export interface WatchWordsRequestRequest { id: string; lines: string[] }
+
+/** protocol/C6-agentd-api/schemas/watch-picture-request.json */
+export interface WatchPictureRequestRequest { id: string; jpeg: string; now: boolean }
 
 /** protocol/C6-agentd-api/schemas/context-timeline-request.json */
 export interface ContextTimelineRequestRequest { records: unknown[] }
@@ -3558,6 +3572,9 @@ export interface AgentdRequests {
   'POST /live/frame': LiveFrameRequestRequest;
   'POST /watch/start': WatchStartRequestRequest;
   'POST /watch/seen': WatchSeenRequestRequest;
+  'POST /watch/frame': WatchFrameRequestRequest;
+  'POST /watch/words': WatchWordsRequestRequest;
+  'POST /watch/picture': WatchPictureRequestRequest;
   'POST /context/timeline': ContextTimelineRequestRequest;
   'POST /sessions': SessionStartRequestRequest;
   'POST /context/text': ContextTextRequestRequest;

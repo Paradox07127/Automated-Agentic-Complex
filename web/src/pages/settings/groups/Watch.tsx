@@ -42,7 +42,8 @@ export function WatchRow() {
   const why = ENDS.find((e) => e === ended);
   const code = start.error instanceof AgentdCallError ? start.error.code : null;
   const failed = code === 'hidden' || code === 'quiet' ? t(`watch.why.${code}`) : start.error || stop.error ? failure(start.error ?? stop.error).text : null;
-  const status = failed ?? (watch ? t(watch.paused ? 'watch.paused' : 'watch.now', { window: watchedName(watch.window) }) : off ?? t(why ? `watch.ended.${why}` : 'watch.idle'));
+  const hindered = watch?.sees === 'pictures' ? null : watch?.sees;
+  const status = failed ?? (watch ? t(watch.paused ? 'watch.paused' : hindered ? `watch.sees.${hindered}` : 'watch.now', { window: watchedName(watch.window) }) : off ?? t(why ? `watch.ended.${why}` : 'watch.idle'));
   return (
     <>
       <SetRow
@@ -69,7 +70,7 @@ export function WatchRow() {
         indent
         title={t('plugins:watch_together')}
         desc={status}
-        descTone={failed ? 'bad' : watch && !watch.paused ? 'ok' : undefined}
+        descTone={failed ? 'bad' : watch && !watch.paused ? (hindered ? 'attention' : 'ok') : undefined}
         control={watch
           ? <Btn loading={stop.isPending} onClick={() => stop.mutate()}>{t('surfaces:ring.stopWatch')}</Btn>
           : <Btn loading={start.isPending} disabled={off !== null || !chosen} disabledReason={off ?? t('watch.pick')} onClick={() => (stop.reset(), chosen && start.mutate(chosen))}>{t('watch.start')}</Btn>}

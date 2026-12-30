@@ -47,7 +47,7 @@ const LOCKED = { presence: 'locked', doing: 'away', absence: { id: '179528040000
 
 /** `posts`: the beats with a `window` part, its fields among theirs. `post` gives the status, `answer` the body of a 200 (LOCKED when absent). */
 function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number>; answer?: () => unknown;
-  aware?: boolean; hidden?: () => boolean; sensesInput?: () => boolean; blacklist?: BlacklistRules } = {}) {
+  aware?: boolean; hidden?: () => boolean; sensesInput?: () => boolean; blacklist?: BlacklistRules; ownCaptureRecent?: () => boolean } = {}) {
   let clock = 1_763_539_200_000;
   let fire: (() => void) | null = null;
   const timers = new Set<() => void>();
@@ -86,7 +86,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     sensesInput: o.sensesInput ?? (() => true),
     ownPids: () => [4000],
     userSpeaking: () => null,
-    ownCaptureRecent: () => false,
+    ownCaptureRecent: o.ownCaptureRecent ?? (() => false),
     now: () => clock,
     every: (_ms, fn) => { fire = fn; return () => { fire = null; }; },
     after: (_ms, fn) => { timers.add(fn); return () => { timers.delete(fn); }; },
@@ -689,4 +689,20 @@ test('on Windows a video in front puts the reflex on its window, and the helper 
   assert.deepEqual(s.sampler.reflex, { kind: 'video', rect: { x: 200, y: 180, w: 900, h: 600 } });
   assert.equal(s.ops().includes('ax.video_rect'), false);
   s.sampler.agentd(false);
+});
+
+test('an indicator read while a capture of ours lit it tells of no one else\'s, also in a later beat that does not read it again', async () => {
+  let own = true;
+  const t = setup({ ownCaptureRecent: () => own, helper: { 'attention.sample': ok(sampleResult({ mic_active: false, camera_active: false, capture_indicator: true })) } });
+  t.sampler.agentd(true);
+  await t.second();
+  assert.deepEqual([t.samples.at(-1)!.screenCaptured, t.sampler.indicatorRead], [null, null]);
+  own = false;
+  t.sampler.refresh();
+  await t.debounce();
+  assert.equal(t.samples.at(-1)!.screenCaptured, null);
+  await t.second();
+  assert.equal(t.samples.at(-1)!.screenCaptured, true);
+  assert.notEqual(t.sampler.indicatorRead, null);
+  t.sampler.agentd(false);
 });

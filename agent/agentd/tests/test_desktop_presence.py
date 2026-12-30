@@ -11,6 +11,7 @@ import support
 import test_server
 from brain.egress import EgressPolicy
 from infra.schema import load
+from models.usage import PURPOSES
 from observation.desktop_presence import TASKS, tool_kind
 from sessions.events import normalize_codex
 from tool_gateway.registry import BUILTIN
@@ -149,6 +150,8 @@ class DesktopPresenceTests(unittest.TestCase):
         with patch.multiple(self.server, usage=SimpleNamespace(running=lambda: {'worklog_fast', 'worklog_deep', 'memory_extract'}),
                             motion=SimpleNamespace(generating=lambda: True), mocap=SimpleNamespace(analyzing=lambda: True)):
             self.assertEqual(tasks(), ['brief', 'capture', 'memory', 'motion'])
+        with patch.object(self.server, 'usage', SimpleNamespace(running=lambda: set(PURPOSES))):
+            self.assertEqual(tasks(), sorted(set(TASKS.values())))
 
     def test_a_game_and_a_dance_are_what_her_body_does(self):
         spatial = self.server.spatial

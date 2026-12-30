@@ -15,12 +15,22 @@
         },
         "paused": {
           "type": "boolean"
+        },
+        "sees": {
+          "enum": [
+            "pictures",
+            "words",
+            "black",
+            "no_model",
+            null
+          ]
         }
       },
       "required": [
         "id",
         "window",
-        "paused"
+        "paused",
+        "sees"
       ],
       "additionalProperties": false
     },
@@ -47,7 +57,8 @@
           "bundle_id": "com.colliderli.iina",
           "title": "film.mkv"
         },
-        "paused": false
+        "paused": false,
+        "sees": "pictures"
       },
       "ended": null
     },

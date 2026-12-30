@@ -1,4 +1,5 @@
-// 一起看: the windows the user can pick for her to look at with them and, while agentd has one, whether it still shows. Takes no picture.
+// 一起看: the windows the user can pick for her to watch with them and, while agentd has one, whether it still shows and small pictures of it.
+import type { NativeImage } from 'electron';
 import type { WatchState, WatchWindow } from '../../../../../protocol/ui-bridge/desktop.mts';
 import type { C12Window } from '../../common/ops.generated.ts';
 import type { AttentionSample, BlacklistRules } from '../../common/attention.ts';
@@ -6,6 +7,8 @@ import { captureBlockReason } from '../../common/capture-rules.ts';
 import type { StreamEvent } from '../../common/page.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
 import { type AgentdReply, decodeWindows, windowNow } from '../../common/screen-context.ts';
+import { grayOf, type Images, momentOf, together, wordsOf } from './moments.ts';
+import type { WindowReader } from './window-read.ts';
 
 interface WatchPorts {
   helper: HelperPort;
@@ -14,6 +17,10 @@ interface WatchPorts {
   /** The last attention beat's front window. */
   front(): AttentionSample['front'];
   alive(pid: number): boolean;
+  reader: Pick<WindowReader, 'picture' | 'capture'>;
+  images: Images;
+  /** When the capture indicator was last read without a capture of ours lighting it, as `now`; null where it cannot be read. */
+  indicatorRead(): number | null;
   /** Status 0 when agentd could not be reached. */
   agentd(method: 'GET' | 'POST', path: string, body?: Record<string, unknown>): Promise<AgentdReply>;
   /** Milliseconds. */
@@ -29,6 +36,11 @@ const CLOSED_MS = 5000;
 const MIN_SIDE = 80;
 /** An ordinary window's, and that of one macOS keeps on top, as a small player. */
 const LAYERS: readonly number[] = [0, 3];
+/** How many moments are kept: at one a second they reach further back than the longest time between two looks (LATEST in viewer.py). */
+const KEPT = 64;
+/** Our captures keep the capture indicator lit, which tells whether the user records or shares the screen: after so long they stop until it was
+ *  read, or for so long at most. */
+const INDICATOR_AFTER_MS = 60_000, INDICATOR_WAIT_MS = 10_000;
 const NONE: WatchState = { watch: null, ended: null };
 
 export class CompanionWatch {
@@ -40,6 +52,12 @@ export class CompanionWatch {
   private cancel: (() => void) | null = null;
   private told: string | null = null;
   private closedSince: number | null = null;
+  private seq = 0;
+  /** The last moments by seq. */
+  private moments = new Map<number, NativeImage>();
+  private reading = false;
+  /** The system lets no picture of the window be taken. */
+  private denied = false;
 
   constructor(ports: WatchPorts) {
     this.ports = ports;
@@ -77,6 +95,8 @@ export class CompanionWatch {
     if (state.watch?.id !== before.watch?.id) {
       this.cancel?.();
       this.cancel = this.told = this.closedSince = null;
+      this.moments.clear();
+      this.denied = false;
       if (state.watch) void this.look(state.watch.id, state.watch.window);
     }
     if (JSON.stringify(state) !== JSON.stringify(before)) this.ports.changed();
@@ -93,7 +113,51 @@ export class CompanionWatch {
         this.take(reply.body as unknown as WatchState);
       }
     }
+    if ((found === 'front' || found === 'shown') && !this.waits()) await this.show(id, window);
     if (this.state.watch?.id === id) this.cancel = this.ports.after(LOOK_MS, () => void this.look(id, window));
+  }
+
+  private waits(): boolean {
+    const read = this.ports.indicatorRead();
+    return read !== null && (this.ports.now() - read) % (INDICATOR_AFTER_MS + INDICATOR_WAIT_MS) > INDICATOR_AFTER_MS;
+  }
+
+  /** Gives agentd what the window shows now, and what it asks for of that. */
+  private async show(id: string, window: WatchWindow): Promise<void> {
+    const current = () => this.state.watch?.id === id;
+    const taken = await this.ports.reader.picture(window, current);
+    if (!current()) return;
+    const denied = 'why' in taken && taken.why === 'permission_denied';
+    if (denied !== this.denied) {
+      this.denied = denied;
+      this.ports.changed();
+    }
+    if ('why' in taken) return;
+    const image = this.ports.images.createFromBuffer(Buffer.from(taken.image, 'base64')), seq = this.seq++;
+    this.moments.set(seq, momentOf(image));
+    this.moments.delete(seq - KEPT);
+    const next = await this.ports.agentd('POST', '/watch/frame', { id, seq, gray: grayOf(image) });
+    if (!current() || next.status !== 200) return;
+    const { on, read, now, moments } = next.body as unknown as { on: boolean; read: boolean; now: boolean; moments: number[] };
+    if (!on) return this.load();
+    if (now) await this.ports.agentd('POST', '/watch/picture', { id, jpeg: taken.image, now });
+    if (read && !this.reading) void this.read(id, image, current);
+    const asked = moments.flatMap((n) => this.moments.get(n) ?? []);
+    if (asked.length > 0 && current()) await this.ports.agentd('POST', '/watch/picture', { id, jpeg: together(this.ports.images, asked), now: false });
+  }
+
+  /** Beside the look, not in it: the system's first reading can take many seconds. */
+  private async read(id: string, image: NativeImage, current: () => boolean): Promise<void> {
+    this.reading = true;
+    const words = await this.ports.reader.capture('ocr.recognize', { image: wordsOf(image) });
+    this.reading = false;
+    if (words.ok && current()) await this.ports.agentd('POST', '/watch/words', { id, lines: words.result.lines.map((l) => l.text) });
+  }
+
+  /** What the pages show. */
+  shown(): WatchState {
+    const { watch } = this.state;
+    return watch && this.denied ? { ...this.state, watch: { ...watch, sees: 'no_permission' } } : this.state;
   }
 
   /** agentd's word for where `window` is. The list lacks a minimized window and one on another Space, which may come back. */

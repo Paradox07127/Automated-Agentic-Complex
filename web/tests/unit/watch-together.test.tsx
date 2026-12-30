@@ -30,7 +30,7 @@ afterEach(() => {
 });
 
 const FILM = { window_id: 11, pid: 110, app: 'IINA', bundle_id: 'com.colliderli.iina', title: '星际穿越.mkv' };
-const ON: WatchState = { watch: { id: 'w1', window: FILM, paused: false }, ended: null };
+const ON: WatchState = { watch: { id: 'w1', window: FILM, paused: false, sees: 'pictures' }, ended: null };
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 const button = (name: string) => screen.getByRole('button', { name });
 const posts = () => request.mock.calls.filter(([method]) => method === 'POST').map((c) => [c[1], c[2]]);
@@ -53,6 +53,17 @@ it('starts with the picked window alone, shows it, and ends', async () => {
   await click(button('结束一起看'));
   expect(posts().at(-1)![0]).toBe('/watch/stop');
   await waitFor(() => expect(isDisabled(button('开始一起看'))).toBe(true));
+});
+
+it('says when she reads the subtitles alone or sees nothing', async () => {
+  const h = desktopHarness('#/settings');
+  draw();
+  for (const [sees, text] of [['words', '现在用的后台模型不能看图'], ['no_permission', '没有屏幕录制权限']] as const) {
+    await h.push.state(state({ watch: { watch: { ...ON.watch!, sees }, ended: null } }));
+    expect(document.body.textContent).toContain(text);
+  }
+  await h.push.state(state({ watch: { watch: { ...ON.watch!, sees: 'words', paused: true }, ended: null } }));
+  expect(document.body.textContent).toContain('已暂停');
 });
 
 it('says why she cannot begin, and keeps the picked window', async () => {

@@ -8,7 +8,7 @@ target: {"page":"features","item":"plugins.watch_together"}
 related: behavior, bubble, wheel
 ---
 
-Pick a game or video window, and she quietly looks at it and glances back at you now and then. Only her eyes and head turn: she does not walk over, and nothing she is doing is interrupted. In this version she makes no comments and does not know what the picture shows. It is off by default.
+Pick a game or video window, and she watches it with you: she follows the picture and the subtitles and remembers what happened before. Most of the time she watches quietly and only her face reacts; the best moments alone get a remark. Only her eyes and head turn: she does not walk over, and nothing she is doing is interrupted. It is off by default.
 
 ## Start
 
@@ -17,7 +17,24 @@ Pick a game or video window, and she quietly looks at it and glances back at you
 
 You pick the window again each time, and she looks at that one only. While she watches, the card says “Watching together” with the name of the window, and a film icon appears beside her; click it to come back to the card.
 
-She keeps you company just the same when Proactive Interaction is set to reply only.
+With Proactive Interaction set to “Only When Asked” she still keeps you company, but does not react or speak by herself, and looks at the picture only when you ask.
+
+## Talk while you watch
+
+Talk to her at any time: “Who was that?”, “Why is he leaving?” She answers from what she saw and the subtitles she read, and looks at the picture again at the moment you ask.
+
+She may say a word during a full-screen film or game too. While it plays she brings up nothing else by herself; reminders and task results come as usual. She stays silent in a meeting, while your microphone is in use and while you focus. If she talks too much, click “Show fewer like this” on the bubble.
+
+## How much she follows
+
+| Situation | What she knows |
+|---|---|
+| The Model for Background Work can see images | The picture and the subtitles |
+| It cannot | Subtitles and other writing on the picture only; she cannot follow parts without them |
+| The picture is black, as with some protected videos | Nothing of it; she only looks toward the window |
+| No “Screen Recording” permission, or the background model is not available | Nothing of it; she only looks toward the window |
+
+In the last three cases the card says why. She hears no sound, so she does not know spoken lines without subtitles.
 
 ## Windows that are not listed
 
@@ -26,7 +43,7 @@ She keeps you company just the same when Proactive Interaction is set to reply o
 - Minimized windows and windows on another desktop.
 - Windows whose program cannot be told.
 
-On a Mac, window titles need the “Screen Recording” permission; without it only the app names are shown, and when you exclude words in titles, windows whose title cannot be seen are not listed either. Allow it in [Settings › Privacy & Data › System Permissions](app:settings/privacy/perms).
+On a Mac, seeing the picture and the window titles needs the “Screen Recording” permission; without it only the app names are shown, and when you exclude words in titles, windows whose title cannot be seen are not listed either. Allow it in [Settings › Privacy & Data › System Permissions](app:settings/privacy/perms).
 
 ## Pause and end
 
@@ -43,6 +60,12 @@ It does not start again by itself, not even when that window is opened again.
 
 ## What is read and sent
 
-No screenshots are taken, no model is used, nothing is sent anywhere, and there is no charge. Once a second the app checks, on this computer only, whether that window is still there and in front. Which window you picked is kept in memory and is gone when you quit the app.
+While she watches, the app takes a picture of that window once a second and, on this computer, reads the subtitles and tells whether the picture changed. Only when a scene has changed or new subtitles came does it put up to four reduced moments into one picture and send it with the new subtitles to the Model for Background Work, at most once every 20 seconds and at least every 45. Nothing is sent while the picture stands still. On a Mac it stops taking pictures for a few seconds each minute, so that the app can tell whether you are recording or sharing the screen. When you ask her something, one clear picture of the window at that moment and what she noted go to the chat model with your words.
 
-For her to understand the picture and answer you, use [Read My Screen](screen-reading.en.md) or [Live Desktop Collaboration](screen-live.en.md).
+In the writing it reads, passwords, keys and the like are masked before it is sent; in the picture they are not. No picture is taken while the window is excluded, a password is being typed or the screen is locked.
+
+Pictures, subtitles and her notes stay in memory and are cleared at the end; what she said by herself while watching is then cleared from the record of her remarks too. Your chat with her is saved as usual.
+
+What it uses is listed under “Watching together” in Usage. An hour takes at most about 180 calls of about 600 new tokens each; with an account billed by use you can pick a cheaper Model for Background Work.
+
+To have her read the current window once, use [Read My Screen](screen-reading.en.md); to have her mark things on the picture or do them for you, use [Live Desktop Collaboration](screen-live.en.md).

@@ -226,6 +226,7 @@
     },
     "clear": "Nothing is holding it back",
     "trigger": {
+      "watch": "Watch Together",
       "break": "Break Reminder",
       "water": "Water Reminder",
       "repeat": "Repeated Work",
@@ -337,6 +338,7 @@
       "observation_vision": "Reading the screen",
       "observation_summary": "Observation summaries",
       "user_vision": "Reading your images",
+      "watch": "Watching together",
       "approval_check": "Checking whether you asked for it",
       "thought": "Thoughts",
       "look": "Looking at the screen",

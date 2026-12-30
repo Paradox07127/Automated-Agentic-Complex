@@ -26,6 +26,7 @@ from daemon.switches import SwitchesMixin
 from daemon.timed_work import TimedMixin
 from daemon.tracing import TracingMixin
 from daemon.turns import TurnsMixin
+from daemon import watching
 from infra.local_server import LocalServer
 from character.feed import Feed
 from character.focus import Focus
@@ -235,7 +236,8 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.motion_lane = MotionLane(self._trace, cleared=lambda: self.trace.cleared if self.trace is not None else 0)
         self.user_now = UserNow(clock=lambda: self.clock(), lane=self.motion_lane)
         self.watch = WatchTogether(lambda: "hidden" if self.hidden() else "quiet" if self.observation_paused() else None,
-                                   self._watch_changed)
+                                   self._watch_changed, watching.viewer(self, lambda: self.feed.publish("watch_state", {})))
+        self.user_now.film = self.watch.viewer.moving
         self.coarse_logged = None
         self.quiet_until = None  # clock time do not disturb ends, math.inf until it is ended, or None while it is off
         self._quiets = []  # [start, end] of each in the last RAW_PAST seconds, for events sent after it
@@ -293,6 +295,7 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.thoughts = None
         self.signals = None
         self.gate.user = self.user_now.snapshot
+        self.gate.film = self.watch.viewer.moving
         self.gate.dancing = lambda: self.spatial.dancing()
         self.gate.at_table = lambda: self.spatial.at_table()
         self.outside = Outside()

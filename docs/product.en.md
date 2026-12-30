@@ -35,7 +35,7 @@ Each capability is a plug-in with its own switch, managed on the separate **Feat
   - **Motion Generation**: makes Operator animations from a text description, with the downloadable motion component or a service of your own.
   - **Video Motion Capture**: takes body, fingers, face, and gaze from a video onto the Operator, with the downloadable capture component or a service of your own.
   - **Live Desktop Collaboration**: start from Features › Collaborate on the Quick Wheel to ask the Operator to explain, guide, or act live; shared views and text go to the Claude or ChatGPT account signed in on this computer, within its plan; without one, to an OpenAI key, or else to the chat model, billed by usage.
-  - **Watch Together**: pick a game or video window, and the Operator quietly watches it and now and then looks back at you; no screenshots, no model calls, nothing sent out. Browser windows are not supported yet.
+  - **Watch Together**: pick a game or video window, and the Operator watches it with you: subtitles are read and changes told on this computer, and only when there is something new do a few small moments and the subtitles go to the background model. Mostly the face reacts, the best moments get a remark, and you can ask at any time. A model that cannot see images gets the subtitles only. The notes stay in memory. Browser windows are not supported yet.
   - **Game Dailies**: does daily tasks with tools you installed yourself, MaaEnd for Endfield and maa-cli for Arknights, and reports progress and results.
 - **Custom plug-ins**: on the Features page, click **New plug-in** to make one from a name and a question, or **Import plug-in** to import a local plug-in package or folder; then call its actions by typing `/` in quick input or from `⌘K`.
 

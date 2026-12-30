@@ -214,10 +214,10 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       return { status: 200, body: { stopped } };
     } },
   ];
-  // `watch=on|paused|long`: 一起看 goes on, `long` with the window of the longest title.
+  // `watch=on|paused|long|words|black|no_model|no_permission`: 一起看 goes on, `long` with the window of the longest title, the last four without her seeing its pictures.
   const asked = hashQuery().get('watch');
   let watch: WatchState = asked === null ? { watch: null, ended: null }
-    : { watch: { id: 'demo', window: WATCH_WINDOWS[asked === 'long' ? 1 : 0]!, paused: asked === 'paused' }, ended: null };
+    : { watch: { id: 'demo', window: WATCH_WINDOWS[asked === 'long' ? 1 : 0]!, paused: asked === 'paused', sees: asked === 'words' || asked === 'black' || asked === 'no_model' || asked === 'no_permission' ? asked : 'pictures' }, ended: null };
   const watching = (next: WatchState) => {
     watch = next;
     desktop.publish();
@@ -225,7 +225,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   };
   const watchRoutes: MockRoute[] = [
     { method: 'GET', path: '/watch/state', handler: () => ({ status: 200, body: watch }) },
-    { method: 'POST', path: '/watch/start', handler: ({ body }) => watching({ watch: { id: 'demo', window: (body as { window: WatchWindow }).window, paused: false }, ended: null }) },
+    { method: 'POST', path: '/watch/start', handler: ({ body }) => watching({ watch: { id: 'demo', window: (body as { window: WatchWindow }).window, paused: false, sees: null }, ended: null }) },
     { method: 'POST', path: '/watch/stop', handler: () => watching({ watch: null, ended: 'user' }) },
   ];
   const users = userPluginStore([USER_PLUGIN]);

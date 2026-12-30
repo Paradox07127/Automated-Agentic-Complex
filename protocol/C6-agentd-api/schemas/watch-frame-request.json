@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "gray": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "seq",
+    "gray"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "id": "5f0c2f6d1c3e4a97",
+      "seq": 12,
+      "gray": "AAAA"
+    }
+  ]
+}

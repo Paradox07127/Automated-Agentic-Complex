@@ -24,7 +24,7 @@
 | `src/main/placement/`, `give-way/`, `interaction/`, `camera/`, `surfaces/` | Where she stands, when she makes way, what a click on her does, camera and photo, the windows that cover her |
 | `src/main/attention/`, `context/`, `timeline/` | Screen awareness: samples the front window, reads a window's text, writes the timeline |
 | `src/main/control/` | Computer control: checks agentd's `control.request` and hands it to the helper |
-| `src/main/stream/` | The pictures of live desktop collaboration, Watch Together and live motion capture |
+| `src/main/stream/` | The pictures of live desktop collaboration and live motion capture |
 | `src/main/*-overlay.ts`, `overlays.ts`, `title/`, `grant/` | The panel windows that are there only when needed; see [Desktop panels](#desktop-panels) |
 | `src/main/commands/`, `hotkeys/`, `menus/`, `notify/`, `handover/`, `onboarding/` | Commands, hot keys, menus and the tray, system notifications, files dropped on her, the first-time setup window |
 | `src/main/platform/` | Platform differences: default directories, overlay window options, coordinate maps, helper paths |

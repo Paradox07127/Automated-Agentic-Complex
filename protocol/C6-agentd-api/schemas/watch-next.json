@@ -1,0 +1,42 @@
+{
+  "type": "object",
+  "properties": {
+    "on": {
+      "type": "boolean"
+    },
+    "read": {
+      "type": "boolean"
+    },
+    "now": {
+      "type": "boolean"
+    },
+    "moments": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "maxItems": 4
+    }
+  },
+  "required": [
+    "on",
+    "read",
+    "now",
+    "moments"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "on": true,
+      "read": true,
+      "now": false,
+      "moments": [
+        3,
+        7,
+        12,
+        15
+      ]
+    }
+  ]
+}

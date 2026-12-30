@@ -50,6 +50,7 @@ PURPOSES = {
     "repeat": Purpose("low", seconds=30, day=1),
     "letter": Purpose("medium", seconds=180, day=3, caches=False),
     "user_vision": Purpose("low", priority=0),
+    "watch": Purpose("low", priority=0),
     "approval_check": Purpose("low", priority=0),
     "observation_summary": Purpose("low", tools=("observation_image",), day=144, caches=False, warms=True),
     "memory_extract": Purpose("medium", priority=2, day=40),

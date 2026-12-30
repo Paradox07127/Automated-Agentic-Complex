@@ -4,10 +4,10 @@ import threading
 
 
 class WatchTogether:
-    """refused() -> why she may not begin now, or None. changed() is called under the lock at every change."""
+    """refused() -> why she may not begin now, or None. changed() is called under the lock at every change. viewer: the Viewer that takes in what the window shows."""
 
-    def __init__(self, refused, changed):
-        self._refused, self._changed = refused, changed
+    def __init__(self, refused, changed, viewer):
+        self._refused, self._changed, self.viewer = refused, changed, viewer
         self._lock = threading.Lock()
         self._now = None  # {id, window, paused, front}, replaced whole: target() reads it without the lock
         self._ended = None
@@ -19,6 +19,7 @@ class WatchTogether:
             if why is None:
                 self._now = {"id": secrets.token_hex(8), "window": window, "paused": False, "front": False}
                 self._ended = None
+                self.viewer.begin(window)
                 self._changed()
             return why
 
@@ -48,6 +49,7 @@ class WatchTogether:
 
     def _end(self, reason):
         self._now, self._ended = None, reason
+        self.viewer.end()
         self._changed()
 
     def target(self):
@@ -58,4 +60,8 @@ class WatchTogether:
     def state(self):
         with self._lock:
             now = self._now
-            return {"watch": now and {key: now[key] for key in ("id", "window", "paused")}, "ended": self._ended}
+            return {"watch": now and {**{key: now[key] for key in ("id", "window", "paused")}, "sees": self.viewer.sees}, "ended": self._ended}
+
+    def is_on(self, watch_id):
+        now = self._now
+        return now is not None and now["id"] == watch_id

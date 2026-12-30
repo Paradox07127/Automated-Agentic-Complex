@@ -31,6 +31,7 @@ class Gate:
         self.dancing = lambda: False  # -> Spatial.dancing()
         self.at_table = lambda: False  # -> Spatial.at_table()
         self.held = lambda: False  # -> Outside.held()
+        self.film = lambda: False  # -> Viewer.moving()
         self.said_today = lambda group: 0  # -> how many of her own lines of group were shown today
         self.enabled, self.dnd, self.focus = enabled, False, False
         self.interaction, self.clock = interaction, clock
@@ -104,10 +105,14 @@ class Gate:
         if level == OWN and self.held() and group != "session" and not kind.startswith("integration_"):
             return "held"
         why = self.moment(level).why
+        if kind == "watch":  # the user has her watch the film or the game that makes these moments quiet
+            why = [reason for reason in why if reason not in ("quiet", "fullscreen")]
         if why:
             return why[0]
         if level != OWN:
             return None
+        if kind != "watch" and group != "session" and not kind.startswith("integration_") and self.film():
+            return "quiet"
         return "enough" if self.said_today(group) >= self.interaction.day.get(group, math.inf) else None
 
     def admit(self, kind, level=OWN):

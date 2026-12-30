@@ -1,0 +1,233 @@
+"""What she takes in of the window of 一起看: when she looks, what she keeps, and when she speaks."""
+import sqlite3
+import threading
+import unittest
+
+import numpy as np
+
+import support  # noqa: F401
+from character.viewer import AGAIN, LATEST, SOONEST, WORDS, Viewer, parse
+from character_agent.harness.transport import HarnessError
+from character_agent.services.watch_talk import LOOKS, WatchTalk
+from observation.captions import Captions
+
+FILM = {"window_id": 1, "pid": 2, "app": "IINA", "bundle_id": "iina", "title": "film.mkv"}
+QUIET = "seen: 两人在桥上说话\nfeel: calm 1\nsay: -"
+
+
+def scene(seed):
+    return np.random.default_rng(seed).integers(0, 256, (72, 128), dtype=np.uint8)
+
+
+class Session:
+    running = True
+
+    def __init__(self, engine):
+        self.engine = engine
+
+    def takes_pictures(self, rules, cancelled):
+        return self.engine.pictures
+
+    def stream(self, news, *, images=(), **_):
+        self.engine.asked.append((news, len(images)))
+        answer = self.engine.answers.pop(0) if self.engine.answers else QUIET
+        if answer.isidentifier():
+            raise HarnessError("incomplete", failure={"code": answer})
+        yield {"type": "result", "success": True, "text": answer, "usage": {}}
+
+    def close(self):
+        self.engine.closed += 1
+
+
+class Engine:
+    full = False
+
+    def __init__(self):
+        self.pictures, self.asked, self.answers, self.opened, self.closed, self.metered = True, [], [], 0, 0, 0
+
+    def config(self, background):
+        return {"backend": "claude", "model": "m"}
+
+    def route_error(self, config):
+        return None
+
+    def _session_factory(self, *_, **__):
+        self.opened += 1
+        return Session(self)
+
+    def _model(self, config):
+        return config["model"]
+
+    def meter(self, *_, **__):
+        self.metered += 1
+        if self.full:
+            raise sqlite3.OperationalError("database or disk is full")
+
+    def start(self, purpose):
+        return None
+
+    def done(self, purpose):
+        pass
+
+
+class ViewerTest(unittest.TestCase):
+    def setUp(self):
+        self.now, self.seq, self.engine = 0.0, 0, Engine()
+        self.faces, self.said, self.alone, self.sends = [], [], True, 0
+        self.viewer = Viewer(talk=lambda: WatchTalk(self.engine, self.engine), persona=lambda: "", user=lambda: "you", language=lambda: None,
+                             masked=lambda text: text.replace("hunter2", "***"), react=self.faces.append,
+                             say=lambda text, emotion, still: self.said.append(text) or True, alone=lambda: self.alone,
+                             changed=lambda: None, ended=lambda: None, clock=lambda: self.now)
+        self.viewer.begin(FILM)
+        self.addCleanup(self.viewer.end)
+
+    def watch(self, seconds, picture=None, lines=()):
+        """The shell's part of it, once a second. picture(second) -> what the window shows."""
+        for second in range(seconds):
+            self.now, self.seq = self.now + 1, self.seq + 1
+            told = self.viewer.frame(self.seq, picture(second) if picture else scene(self.seq))
+            if told["read"]:
+                self.viewer.words(lines(second) if callable(lines) else lines)
+            if told["moments"]:
+                self.moments, self.sends = told["moments"], self.sends + 1
+                self.viewer.picture("/9j/", False)
+            if told["now"]:
+                self.viewer.picture("now", True)
+            self.settle()
+
+    def settle(self):
+        for thread in sorted(threading.enumerate(), key=lambda thread: thread.name, reverse=True):
+            if thread.name in ("watch-look", "watch-close"):
+                thread.join(5)
+
+    def test_a_still_picture_costs_nothing(self):
+        self.watch(3)
+        self.assertTrue(self.viewer.moving())
+        self.watch(300, lambda _: scene(1))
+        self.assertEqual((len(self.engine.asked), self.sends, self.viewer.moving()), (1, 1, False))
+
+    def test_a_remark_that_is_held_back_still_shows_on_her_face(self):
+        self.viewer._say = lambda *_: False
+        self.engine.answers = ["seen: x\nfeel: happy 3\nsay: 哈哈！"]
+        self.watch(int(LATEST))
+        self.assertEqual(self.faces, ["happy"])
+
+    def test_one_picture_holds_the_whole_stretch_and_the_words_in_it(self):
+        self.watch(int(SOONEST), lines=lambda second: ["你说好十二点前睡的"] if 5 <= second < 8 else [])
+        (news, pictures), = self.engine.asked
+        self.assertEqual(pictures, 1)
+        self.assertEqual(news.count("你说好十二点前睡的"), 1)
+        self.assertEqual((len(self.moments), self.moments), (4, sorted(self.moments)))
+        self.assertEqual(self.moments[-1], self.seq)
+
+    def test_only_the_strongest_moment_is_spoken_and_a_strong_one_shows_on_her_face(self):
+        self.engine.answers = ["seen: a\nfeel: happy 1\nsay: 有意思", "seen: b\nfeel: surprised 2\nsay: 哇", "seen: c\nfeel: happy 3\nsay: 白纸黑字，看你往哪赖！"]
+        self.watch(3 * int(LATEST))
+        self.assertEqual((self.faces, self.said), (["surprised"], ["白纸黑字，看你往哪赖！"]))
+        self.assertIn("You said: 白纸黑字", self.viewer.told())
+
+    def test_a_model_that_takes_no_pictures_gets_the_words(self):
+        self.engine.pictures = False
+        self.watch(3 * int(LATEST), lines=lambda second: [f"line number {second // 4} of it"])
+        self.assertEqual(self.viewer.sees, "words")
+        self.assertEqual({pictures for _, pictures in self.engine.asked}, {0})
+        self.assertLessEqual(self.sends, 1, "no picture is made for it once that is known")
+
+    def test_a_long_film_begins_a_new_conversation_from_her_log(self):
+        self.engine.answers = ["seen: 开场的雨夜\nfeel: calm 0\nsay: -"]
+        self.watch((LOOKS + 1) * int(LATEST))
+        self.assertEqual(self.engine.opened, 2)
+        self.assertIn("开场的雨夜", self.engine.asked[LOOKS][0])
+        self.assertEqual(len(self.engine.asked), self.engine.metered)
+
+    def test_a_failed_model_waits_and_loses_no_words(self):
+        self.engine.answers = ["quota_exhausted"]
+        self.watch(int(SOONEST), lines=lambda second: ["记住这个名字"] if second < 3 else [])
+        self.assertEqual(self.viewer.sees, "no_model")
+        self.watch(int(AGAIN) - 5)
+        self.assertEqual(len(self.engine.asked), 1)
+        self.watch(int(LATEST))
+        self.assertIn("记住这个名字", self.engine.asked[1][0])
+
+    def test_a_look_that_cannot_be_recorded_ends_neither_her_looking_nor_the_watch(self):
+        self.engine.full = True
+        with self.assertLogs("character.viewer", "ERROR"):
+            self.watch(int(LATEST))
+        self.engine.full = False
+        self.watch(int(AGAIN + LATEST))
+        self.assertGreater(len(self.engine.asked), 1)
+        self.assertEqual(self.viewer.sees, "pictures")
+
+    def test_a_model_that_takes_no_pictures_is_not_asked_about_nothing(self):
+        self.engine.pictures = False
+        self.watch(5 * int(LATEST), lines=lambda second: ["only here"] if second < 3 else [])
+        self.assertEqual(len(self.engine.asked), 1)
+        self.assertNotIn("Moments", self.engine.asked[0][0])
+
+    def test_when_she_only_answers_no_model_looks_but_a_question_gets_the_words_and_a_picture(self):
+        self.alone = False
+        self.watch(120, lines=lambda second: ["hunter2 is the key"] if second < 3 else [])
+        self.assertEqual((self.engine.asked, self.sends), ([], 0))
+        self.assertIn("*** is the key", self.viewer.told())
+        shown = []
+        asking = threading.Thread(target=lambda: shown.append(self.viewer.show(5)))
+        asking.start()
+        while not self.viewer._live.wanted:
+            pass
+        self.watch(1)
+        asking.join(5)
+        self.assertEqual((shown, self.engine.asked), (["now"], []))
+
+    def test_hours_without_a_look_keep_the_newest_words_alone(self):
+        self.alone = False
+        self.watch(400, lines=lambda second: [f"{chr(0x4e00 + 7 * second)}{chr(0x5e00 + 7 * second)}"])
+        self.assertEqual(len(self.viewer._live.words), WORDS)
+
+    def test_a_black_picture_is_told_and_not_sent(self):
+        self.watch(60, lambda _: np.zeros((72, 128), np.uint8))
+        self.assertEqual((self.viewer.sees, self.sends, self.engine.asked), ("black", 0, []))
+
+    def test_an_answer_that_comes_after_the_end_does_nothing(self):
+        ask = self.engine._session_factory
+
+        def factory(*args, **kwargs):
+            self.viewer.end()
+            return ask()
+        self.engine._session_factory = factory
+        self.engine.answers = ["seen: c\nfeel: happy 3\nsay: 太好了！"]
+        self.watch(int(LATEST))
+        self.settle()
+        self.assertEqual((self.said, self.faces, self.viewer.told()), ([], [], ""))
+        self.assertEqual((self.engine.opened, self.engine.closed), (1, 1))
+
+
+class ParseTest(unittest.TestCase):
+    def test_reads_what_small_models_write(self):
+        self.assertEqual(parse("**Seen**: 她敲玻璃\n- feel：surprised, 3\nsay: 「谁啊！」"), ("她敲玻璃", "surprised", 3, "谁啊！"))
+        self.assertEqual(parse("seen: x\nfeel: calm 0\nsay: -"), ("x", "calm", 0, None))
+        with self.assertRaises(ValueError):
+            parse("I cannot help with that.")
+
+
+class CaptionsTest(unittest.TestCase):
+    def test_a_line_that_fades_in_and_is_misread_comes_once_in_its_longest_reading(self):
+        captions, found = Captions(), []
+        for at, lines in enumerate([["今晚十二"], ["只今晚十二点前睡。真的。"], ["今晚十二点前睡。真的"], ["行，这话我可记下了！"], ["行，这话我可记下了"], [], ["今晚十二点前睡。真的。"]]):
+            found += captions.read(at, lines)
+        self.assertEqual([text for _, text in found], ["只今晚十二点前睡。真的。", "行，这话我可记下了！"])
+
+    def test_a_line_that_holds_an_earlier_one_is_a_line_of_its_own(self):
+        for first, second in (("不是", "不是我干的，是他"), ("No.", "No. I will never forgive you"), ("go", "He is a good man and we are going"),
+                              ("I don't know who killed him", "I don't know")):
+            captions, found = Captions(), []
+            for at, lines in enumerate([[first], [first], [], [second], [second], []]):
+                found += captions.read(at, lines)
+            self.assertEqual([text for _, text in found], [first, second])
+
+    def test_writing_that_stays_comes_once(self):
+        captions = Captions()
+        self.assertEqual(sum(len(captions.read(at, ["CHANNEL 5", "12:03"])) for at in range(100)), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

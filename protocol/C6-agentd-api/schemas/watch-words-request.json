@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "lines": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "id",
+    "lines"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "id": "5f0c2f6d1c3e4a97",
+      "lines": [
+        "I remember that."
+      ]
+    }
+  ]
+}

@@ -854,9 +854,9 @@
       "tip": "Shared views and text go to the model in use: your signed-in Claude or ChatGPT account, counted toward its plan; without one, an OpenAI key, billed by usage; without either, the chat model. Speech is transcribed locally. Text usually sends when you finish, and what is recognized so far may go while you speak. To review it first, click the text box before you speak. Images are unmasked: everything visible is sent, chats, password managers and private windows included. Only what you added to the exclusion list yourself is blacked out. Actions also need Computer Control."
     },
     "watch_together": {
-      "desc": "Pick a game or video window, and the Operator keeps you company.",
-      "tip": "The Operator quietly looks at the window you pick and glances back at you now and then, without walking over or commenting. No screenshots are taken, no model is used and nothing is sent anywhere; the app only checks on this computer that the window is still there. You pick the window again each time you start. Browser windows can’t be picked yet, and apps on the exclusion list aren’t shown. It pauses while the window is minimized or on another desktop, and goes on once it is back. It ends when you close that window, hide the Operator, switch Operators, lock the screen or turn on DND. Window titles need Screen Recording permission; without it only app names are listed.",
-      "tipWindows": "The Operator quietly looks at the window you pick and glances back at you now and then, without walking over or commenting. No screenshots are taken, no model is used and nothing is sent anywhere; the app only checks on this computer that the window is still there. You pick the window again each time you start. Browser windows can’t be picked yet, and apps on the exclusion list aren’t shown. It pauses while the window is minimized or on another desktop, and goes on once it is back. It ends when you close that window, hide the Operator, switch Operators, lock the screen or turn on DND."
+      "desc": "Pick a game or video window, and the Operator watches it with you, follows it and reacts.",
+      "tip": "The Operator watches the window you pick and follows its picture and subtitles: mostly the face reacts, only the best moments get a remark, and you can ask about what you both saw at any time. When the picture changes a lot or new subtitles appear, the app sends a few reduced moments and the subtitles it read to the Model for Background Work, at most once every 20 seconds; nothing is sent while the picture stands still. A model that can’t see images gets the subtitles only. What was seen is kept in memory and cleared at the end. When Proactive Interaction is set to Only When Asked, the Operator looks only when you ask. You pick the window again each time you start. Browser windows can’t be picked yet, and apps on the exclusion list aren’t shown. It pauses while the window is minimized or on another desktop, and goes on once it is back. It ends when you close that window, hide the Operator, switch Operators, lock the screen or turn on DND. Seeing the picture and listing window titles need Screen Recording permission; without it the Operator only looks toward the window and can’t tell what it shows.",
+      "tipWindows": "The Operator watches the window you pick and follows its picture and subtitles: mostly the face reacts, only the best moments get a remark, and you can ask about what you both saw at any time. When the picture changes a lot or new subtitles appear, the app sends a few reduced moments and the subtitles it read to the Model for Background Work, at most once every 20 seconds; nothing is sent while the picture stands still. A model that can’t see images gets the subtitles only. What was seen is kept in memory and cleared at the end. When Proactive Interaction is set to Only When Asked, the Operator looks only when you ask. You pick the window again each time you start. Browser windows can’t be picked yet, and apps on the exclusion list aren’t shown. It pauses while the window is minimized or on another desktop, and goes on once it is back. It ends when you close that window, hide the Operator, switch Operators, lock the screen or turn on DND."
     },
     "motion_capture": {
       "desc": "Import a video in Operator › Mocap to apply its body, hand, and face motion; Features › Mocap on the Quick Wheel opens it.",
@@ -939,6 +939,7 @@
       "ownLogin": "Uses your own account and quota"
     },
     "outbound": {
+      "watch": "Pictures and subtitles of Watch Together",
       "collaboration": "Shared views and submitted text",
       "kernel": "Conversation",
       "tts": "Replies to be spoken",
@@ -1267,7 +1268,7 @@
       "watch_together": {
         "a": {
           "k": "Keeps you company",
-          "v": "Looks at the window you picked and glances back at you"
+          "v": "Follows the picture and subtitles, reacts, and answers when you ask"
         },
         "b": {
           "k": "Stops any time",
