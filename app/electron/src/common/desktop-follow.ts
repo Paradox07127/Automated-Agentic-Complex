@@ -153,7 +153,7 @@ export class DesktopFollow {
   private made: Partial<Record<PanelKind, { from: unknown[]; screens: ScreenInfo[]; anchor: AnchorPayload }>> = {};
   private live: Rect | null = null;
   private going = false;
-  /** The size her hover buttons had last: their page goes while they are closed. */
+  /** The size her hover buttons had last, in CSS px: their page goes while they are closed. */
   private dockSize: { w: number; h: number } | null = null;
   /** The chip page draws nothing without room, so its panel hides; it stays in the layout, which tells it of room again. */
   private chipWaits = false;
@@ -507,9 +507,10 @@ export class DesktopFollow {
   /** Whether her hover buttons have a place, one they can go to now, off what the user can click in the bubble. */
   dockHasRoom(): boolean {
     const input = this.lastInput, { dock, bubble } = this.panels;
-    if (dock?.contentSize) this.dockSize = this.size('dock');
+    if (dock?.contentSize) this.dockSize = dock.contentSize;
     if (!input || !this.dockSize || !bubble?.isShown) return true;
-    const requests = [...input.requests.filter((r) => r.kind !== 'dock'), { ...this.request('dock'), size: this.dockSize }];
+    const ratio = this.ratios.dock ?? 1;
+    const requests = [...input.requests.filter((r) => r.kind !== 'dock'), { ...this.request('dock'), size: { w: this.dockSize.w * ratio, h: this.dockSize.h * ratio } }];
     const to = place({ ...input, requests }).placements.dock, side = this.sides.dock;
     return !!to && !(this.frozen && side && side !== to.side);
   }

@@ -288,6 +288,25 @@ test('her hover buttons have no room while the bubble they would lie on is held 
   assert.equal(run(standing(1554)), false);
 });
 
+test('the room her hover buttons need is told in the units of the display she is on, once their page is gone too', () => {
+  const second: ScreenInfo = { ...wide, id: wide.id + 1, frame: { ...wide.frame, x: wide.frame.x + wide.frame.w }, visibleFrame: { ...wide.visibleFrame, x: wide.visibleFrame.x + wide.frame.w } };
+  const rooms = (first: ScreenInfo) => Array.from({ length: 24 }, (_, i) => {
+    const b = new Panel(talkSize), d = new Panel(dockSize);
+    const f = new DesktopFollow({ bubble: b, dock: d }, () => {}, () => {}, () => {}, memoryStore(), (s) => (s.id === wide.id ? 2 : 1));
+    let now = 0;
+    const run = (body: Rect) => {
+      for (const end = now + 1; now < end; now += 1 / 30) f.tick({ ...sample(body, now), screens: [wide, second] }, { x: 0, y: 0 });
+      return f.dockHasRoom();
+    };
+    d.isShown = false;
+    b.clicks = talkClicks;
+    run({ ...standing(900), x: first.frame.x + 900 });
+    d.contentSize = null;
+    return run({ ...standing(900), x: second.frame.x + 80 * i });
+  });
+  assert.deepEqual(rooms(wide), rooms(second));
+});
+
 test('while she walks the bubble comes along; the buttons wait until she has stopped', () => {
   for (const kind of ['bubble', 'dock'] as const) {
     const { panel, run } = follower(kind), at = (t: number) => r(300 + Math.min(500, 150 * Math.max(0, t - 1)), 100, 200, 400);
