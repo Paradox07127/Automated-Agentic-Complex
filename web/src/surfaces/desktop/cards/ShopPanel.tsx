@@ -280,9 +280,8 @@ function Good({ s, art, slotless, picked, busy, onPick, onLock }: {
           {s.off > 0 && <s>{s.slot.full_price}</s>}
         </span>
         {picked && <img className={styles.tick} src={hud('icon_shopmain_8_1')} alt="" draggable={false} />}
-        {s.state === 'sold' && <span className={styles.sold}>{t('shop.sold')}</span>}
       </button>
-      {s.state !== 'sold' && (
+      {s.state === 'sold' ? <span className={styles.sold}>{t('shop.sold')}</span> : (
         <button type="button" data-lock aria-label={t('shop.lockLabel', { name })} aria-pressed={s.slot.locked} aria-busy={busy || undefined} disabled={busy} title={busy ? t('reason.busy') : undefined} onClick={onLock}>
           <img src={hud('icon_shopmain_lock_2')} alt="" draggable={false} />
           {s.slot.locked ? t('shop.locked') : t('shop.lock')}

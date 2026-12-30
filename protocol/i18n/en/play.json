@@ -157,7 +157,7 @@
   "cap": "Point cap {{n}}",
   "tip": {
     "bust": "Bust chance",
-    "blessing": "Before blessings",
+    "blessing": "Blessings aside",
     "pct": "{{n}}%",
     "noCards": "Deck is empty",
     "full": "Hand is full"

@@ -102,8 +102,10 @@ function Rival({ x, side, view, step, deciding, seat, first, onInfo }: {
         {choosing && <Part box={[0, -50, 486, 4]} tint="yellow" />}
       </span>
       <Avatar src={seat.head} className={s.head} />
-      <span className={s.who}><b>{seat.name}</b><img src={hud('deco_card_game_hud_30')} alt="" draggable={false} />{first && <Dealer />}</span>
-      {gone ? <b className={s.out}><img src={hud('deco_card_game_hud_28')} alt="" draggable={false} />{t('settle.out')}</b> : <span className={s.hearts}><Hp side={side} view={view} /></span>}
+      <span className={s.facts}>
+        <span className={s.who}><b>{seat.name}</b><img src={hud('deco_card_game_hud_30')} alt="" draggable={false} />{first && <Dealer />}</span>
+        {gone ? <b className={s.out}><img src={hud('deco_card_game_hud_28')} alt="" draggable={false} />{t('settle.out')}</b> : <Hp side={side} view={view} />}
+      </span>
       {!gone && <span className={s.tally}><Points side={side} /></span>}
     </button>
     {!gone && (view.phase === 'shop' ? <span className={s.mark}><Bubble state={side.ready ? 'ready' : 'wait'} cap={side.cap} /></span>
@@ -130,14 +132,14 @@ function DeckCount({ who, n, name, onOpen }: { who: Who; n: number; name: string
 function PickTip({ side: { pick_tip: tip, bust_pct: pct } }: { side: SideView }) {
   const { t } = useTranslation('play');
   if (tip !== 'bust') return <span className={s.tip} data-tip={tip}>
-    <Part art="294" box={[180, 112, 360, 108]} tint="plate" /><Words box={[180, 117, 320, 60]} size={28}>{t(tip === 'full' ? 'tip.full' : 'tip.noCards')}</Words></span>;
+    <Part art="294" box={[180, 112, 360, 108]} tint="plate" /><Words box={[178.5, 128, 310, 60]} size={28}>{t(tip === 'full' ? 'tip.full' : 'tip.noCards')}</Words></span>;
   const level = pct < 30 ? 'low' : pct < 60 ? 'mid' : 'high';
   return <span className={s.tip} data-tip="bust" data-level={level}>
     <Part art="294" box={[180, 112, 360, 108]} tint={({ low: 'teal', mid: 'yellow', high: 'pink' } as const)[level]} />
-    <Part art="295" box={[46, 118, 58, 58]} tint={level === 'high' ? undefined : 'black'} />
-    <Words box={[164, 134, 160, 34]} size={26} end="left">{t('tip.bust')}</Words>
-    <Words box={[164, 107, 160, 26]} size={20} end="left">{t('tip.blessing')}</Words>
-    <span className={s.pct}>{t('tip.pct', { n: pct })}</span>
+    <Part art="295" box={[48, 129, 58, 58]} tint={level === 'high' ? undefined : 'black'} />
+    <Words box={[162, 141, 152, 34]} size={26} end="left">{t('tip.bust')}</Words>
+    <Words box={[162, 114, 152, 26]} size={20} end="left">{t('tip.blessing')}</Words>
+    <span className={s.pct} data-full={pct === 100 || undefined}>{t('tip.pct', { n: pct })}</span>
   </span>;
 }
 

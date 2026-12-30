@@ -55,7 +55,7 @@
   place-items: center;
   align-self: stretch;
   width: calc(46 * var(--t));
-  margin-left: calc(-16 * var(--t));
+  margin: 0 calc(8 * var(--t)) 0 calc(-16 * var(--t));
   background: var(--ef-danger-vivid);
 }
 
@@ -137,9 +137,11 @@
   position: absolute;
   top: calc(-52 * var(--t));
   left: calc(-243 * var(--t));
+  display: flex;
+  gap: calc(6 * var(--t));
   width: calc(486 * var(--t));
   height: calc(104 * var(--t));
-  padding: 0;
+  padding: calc(6 * var(--t)) calc(12 * var(--t)) 0 calc(112 * var(--t));
   border: 0;
   border-radius: calc(8 * var(--t));
   background: none;
@@ -166,15 +168,25 @@
   left: calc(8 * var(--t));
 }
 
+/* Narrower where the cap beside it is at its smallest readable size: the name is cut and the carrots shrink. */
+.facts {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  min-width: 0;
+  padding: calc(6 * var(--t)) 0 calc(14 * var(--t));
+}
+
 .who {
-  position: absolute;
-  top: calc(12 * var(--t));
-  left: calc(112 * var(--t));
   display: flex;
   align-items: center;
+  align-self: stretch;
   gap: calc(8 * var(--t));
-  width: calc(252 * var(--t));
   height: calc(34 * var(--t));
+  margin-right: calc(-14 * var(--t));
 }
 
 .who b {
@@ -192,24 +204,14 @@
   width: calc(28 * var(--t));
 }
 
-.hearts {
-  position: absolute;
-  bottom: calc(14 * var(--t));
-  left: calc(110 * var(--t));
-}
-
 .out {
-  position: absolute;
-  bottom: calc(14 * var(--t));
-  left: calc(112 * var(--t));
   font-size: max(12px, calc(24 * var(--t)));
 }
 
 .tally {
-  position: absolute;
-  top: calc(6 * var(--t));
-  right: calc(12 * var(--t));
-  width: calc(104 * var(--t));
+  position: relative;
+  flex: none;
+  min-width: calc(104 * var(--t));
   --box: 64;
 }
 
@@ -302,6 +304,7 @@
 
 .hp {
   display: flex;
+  max-width: 100%;
 }
 
 .hp i {
@@ -446,6 +449,12 @@
   animation: stamp var(--ef-dur-g-select) var(--ef-ease-g-enter) both;
 }
 
+/* Beside the user's plate: over its corner lies the count of her deck. */
+.score .extra {
+  top: calc(30 * var(--t));
+  left: calc(100% + 6 * var(--t));
+}
+
 .cap {
   padding: calc(1 * var(--t)) calc(8 * var(--t));
   border-radius: calc(4 * var(--t));
@@ -469,11 +478,15 @@
 
 .pct {
   position: absolute;
-  top: calc(-118 * var(--t));
-  right: calc(-338 * var(--t));
+  top: calc(-128 * var(--t));
+  right: calc(-334 * var(--t));
   font: var(--ef-fw-semibold) max(14px, calc(40 * var(--t))) / 1 var(--ef-font-num);
   font-variant-numeric: tabular-nums;
   transform: translateY(-50%);
+}
+
+.pct[data-full] {
+  font-size: max(12px, calc(34 * var(--t)));
 }
 
 /* ---- The state bubble: its soft shadow, the plate and its rim in the state's colours, the state's icon over its left end ---- */

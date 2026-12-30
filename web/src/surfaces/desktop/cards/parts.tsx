@@ -50,7 +50,7 @@ export function Part({ art, box, tint, alpha, tile, flip, turn }: {
     ...((flip || turn) && { transform: `${flip ? 'scaleX(-1) ' : ''}rotate(${turn ?? 0}deg)` }) }} />;
 }
 
-/** Text in its box; one too long for it is set smaller, as the game's best fit does, down to the smallest readable size. */
+/** Text in its box, at 12 px or more; one too long for it is set smaller, as the game's best fit does, down to 10 px before it is cut. */
 export function Words({ box, size, color, end, children }: { box: Box; size: number; color?: string; end?: 'left' | 'right'; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -58,7 +58,7 @@ export function Words({ box, size, color, end, children }: { box: Box; size: num
     e.style.setProperty('--fit', '1');
     e.style.setProperty('--fit', `${Math.min(1, (e.clientWidth - 1) / text.scrollWidth) || 1}`);
   }, [children, size, box]);
-  return <b ref={ref} className={s.words} style={{ ...place(box), fontSize: `max(12px, calc(${size} * var(--t) * var(--fit, 1)))`, color,
+  return <b ref={ref} className={s.words} style={{ ...place(box), fontSize: `max(10px, max(12px, ${px(size)}) * var(--fit, 1))`, color,
     justifyContent: end === 'left' ? 'flex-start' : end === 'right' ? 'flex-end' : 'center' }}><span>{children}</span></b>;
 }
 
@@ -81,7 +81,7 @@ export function Leave({ off, onPress }: { off: string | null; onPress: () => voi
   return <Group at={[-829, 662]}><Key box={[0, 0, 215, 80]} label={t('key.leave')} off={off} onPress={onPress}>
     <Part art="bg_common_shadow_r0_p2_02" box={[0, 1, 216, 66]} />
     <Part art="deco_mainhud_exit_icon" box={[-70, -1, 36, 44]} tint="black" />
-    <Words box={[19.6, 2.75, 125, 45]} size={28} color={TINTS.black}>{t('key.leave')}</Words>
+    <Words box={[19.6, -0.5, 125, 45]} size={28} color={TINTS.black}>{t('key.leave')}</Words>
   </Key></Group>;
 }
 

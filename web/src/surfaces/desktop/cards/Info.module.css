@@ -297,6 +297,10 @@
   font: max(var(--ef-fs-caption), calc(var(--u) * 13)) / 1 var(--ef-font-num);
 }
 
+.chips span:not(:has(img)) {
+  padding-left: calc(var(--u) * 12);
+}
+
 .chips img {
   height: calc(var(--u) * 14);
   filter: brightness(0);

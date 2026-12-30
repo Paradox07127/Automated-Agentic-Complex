@@ -502,12 +502,14 @@
 
 .sold {
   position: absolute;
-  inset: 0;
+  inset: calc(var(--u) * 40) 0 auto;
   display: grid;
   place-items: center;
+  height: calc(var(--u) * 40);
+  background: color-mix(in srgb, var(--ef-hud-solid) 85%, transparent);
   color: var(--ef-hud-ink);
   font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 18)) / 1 var(--ef-font-sans);
-  letter-spacing: 0.2em;
+  pointer-events: none;
 }
 
 /* ---- Cap and extra points, over the bottom bar ---- */

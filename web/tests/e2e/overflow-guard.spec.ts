@@ -100,6 +100,15 @@ for (const hash of PAGES)
     expect(await faults(page)).toEqual([]);
   });
 
+for (const lang of ['zh-Hans', 'en', 'ja'])
+  test(`the card table's words fit on a small screen in ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(`stack.html?lang=${lang}#/cards`);
+    await expect(page.locator('[data-tip] b').first()).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    expect(await faults(page)).toEqual([]);
+  });
+
 test('a slider shorter than the browser\'s own one takes no click meant for the control beside it', async ({ page }) => {
   await open(page, 'character?pane=motion');
   const reading = page.getByRole('button', { name: /^播放速度/ });
