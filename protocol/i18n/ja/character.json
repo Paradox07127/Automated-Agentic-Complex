@@ -56,7 +56,8 @@
       "yaw": "水平",
       "pitch": "上下"
     },
-    "offWhy": "先に「{{name}}」をONにしてください"
+    "offWhy": "先に「{{name}}」をONにしてください",
+    "offWith": "「{{name}}」が「{{value}}」の間は使われません"
   },
   "sections": {
     "behavior": {

@@ -56,7 +56,8 @@
       "yaw": "水平",
       "pitch": "俯仰"
     },
-    "offWhy": "请先开启「{{name}}」"
+    "offWhy": "请先开启「{{name}}」",
+    "offWith": "「{{name}}」选「{{value}}」时用不到"
   },
   "sections": {
     "behavior": {

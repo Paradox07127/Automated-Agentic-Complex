@@ -86,10 +86,11 @@ export const SHOWN_WHEN: Readonly<Record<string, (saved: Readonly<Record<string,
 
 const firstOff = (...ids: string[]) => (saved: Readonly<Record<string, unknown>>) => ids.find((id) => saved[id] === false) ?? false;
 
-/** Drawn but taking no change while this holds; a string is the row to turn on first. 半身 always stays in place; the enhanced physics
+/** Drawn but taking no change while this holds; a string is the row to turn on first, or to set to something else. 半身 always stays in place; the enhanced physics
  *  and 自带物理的晃动幅度 need 头发与衣物物理模拟, and 衣物轻盈度 both. */
 export const OFF_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, unknown>>) => boolean | string>> = {
   'beh.stay': bust,
+  'rnd.scale': (saved) => saved['rnd.aa'] === 'ssaa' && 'rnd.aa',
   'beh.importedPhysics': firstOff('beh.physics'),
   'beh.clothLightness': firstOff('beh.physics', 'beh.importedPhysics'),
   'beh.mmdSwing': firstOff('beh.physics'),

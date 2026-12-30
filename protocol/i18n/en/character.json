@@ -58,7 +58,8 @@
       "yaw": "Horizontal",
       "pitch": "Vertical"
     },
-    "offWhy": "Turn on “{{name}}” first"
+    "offWhy": "Turn on “{{name}}” first",
+    "offWith": "Not used while “{{name}}” is “{{value}}”"
   },
   "sections": {
     "behavior": {

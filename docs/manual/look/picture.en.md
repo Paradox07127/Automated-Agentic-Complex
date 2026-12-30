@@ -59,7 +59,7 @@ Each row under **Custom** can be changed on its own. Once you change one, **Grap
 
 | Setting | Effect | Mainly affects |
 | --- | --- | --- |
-| [Desktop Render Scale](app:settings/render/rnd.scale) | 50% to 100%. The lower, the blurrier; her size stays the same | GPU |
+| [Desktop Render Scale](app:settings/render/rnd.scale) | 50% to 100%. The lower, the blurrier; her size stays the same. Not used with **Supersampling SSAA**, which always draws at 100% | GPU |
 | [Image Enhancement](app:settings/render/rnd.aa) | Smooths jagged edges. **Supersampling SSAA** is the best and the most costly; **Temporal TAA** may leave trails in fast motion; you can also turn it **Off** | GPU |
 | [Model Triangles](app:settings/render/rnd.detail) | Simplifies her body and hair; her clothes and face stay the same | GPU (small) |
 | [Texture Resolution](app:settings/render/rnd.texLimit) | The lower, the less memory; patterns blur up close | Memory |

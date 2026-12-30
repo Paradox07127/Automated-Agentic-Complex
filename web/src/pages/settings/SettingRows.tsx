@@ -62,6 +62,9 @@ export function SettingRows({ n, tab, set, setMany, pending, lead }: SettingRows
     const save = (v: SettingValue) => set(id, sw ? (v === true ? sw.on : sw.off) : v);
     const by = OFF_WHEN[id]?.(n.saved) ?? false;
     const held = by !== false;
+    const why = typeof by !== 'string' ? undefined
+      : n.saved[by] === false ? t('rows.offWhy', { name: n.rows[by]!.label })
+      : t('rows.offWith', { name: n.rows[by]!.label, value: n.rows[by]!.options?.find((o) => o.value === n.saved[by])?.label ?? '' });
     const restarts = r.restart === 'avatar';
     const waits = restarts && pending.has(id);
     const tip = [id === 'capHide' ? capHideText(String(n.saved.hk_hide ?? n.rows.hk_hide?.default ?? '')) : rowTip(id), restarts ? i18next.t('ui:effectTag.character.title') : undefined].filter(Boolean).join(' │ ');
@@ -75,7 +78,7 @@ export function SettingRows({ n, tab, set, setMany, pending, lead }: SettingRows
           tip={tip || undefined}
           className={hl === id ? rowStyles.hl : undefined}
           disabled={held}
-          disabledReason={typeof by === 'string' ? t('rows.offWhy', { name: n.rows[by]!.label }) : undefined}
+          disabledReason={why}
           data-row={id}
           marks={
             <>

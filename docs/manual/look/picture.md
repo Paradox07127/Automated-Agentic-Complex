@@ -59,7 +59,7 @@ related: camera, window-play, app-look, avatar-missing
 
 | 设置 | 效果 | 主要耗 |
 | --- | --- | --- |
-| [桌面渲染比例](app:settings/render/rnd.scale) | 50% 到 100%。越低越糊，她的大小不变 | 显卡 |
+| [桌面渲染比例](app:settings/render/rnd.scale) | 50% 到 100%。越低越糊，她的大小不变。画面增强选「超采样 SSAA」时用不到，总是 100% | 显卡 |
 | [画面增强](app:settings/render/rnd.aa) | 抹平锯齿。「超采样 SSAA」最好也最耗；「时域 TAA」动得快时可能有拖影；也可以关闭 | 显卡 |
 | [模型面数](app:settings/render/rnd.detail) | 简化身体和头发，衣服和脸不变 | 显卡（小） |
 | [贴图分辨率](app:settings/render/rnd.texLimit) | 越低越省内存，近看花纹会糊 | 内存 |
