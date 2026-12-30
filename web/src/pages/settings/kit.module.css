@@ -73,8 +73,17 @@
 }
 
 .key[data-rec] {
-  box-shadow: inset 0 0 0 2px var(--ef-accent);
+  position: relative;
+  box-shadow: none;
   font-size: 12px;
+}
+
+.key[data-rec]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--ef-accent);
   animation: breath var(--ef-dur-g-pulse) var(--ef-ease-g-fade) infinite;
 }
 
@@ -92,6 +101,6 @@
 
 @keyframes breath {
   50% {
-    box-shadow: inset 0 0 0 2px transparent;
+    opacity: 0;
   }
 }

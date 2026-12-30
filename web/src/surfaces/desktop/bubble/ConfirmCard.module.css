@@ -11,7 +11,7 @@
   isolation: isolate;
   width: fit-content;
   max-height: var(--card-max, none);
-  animation: cc-in 250ms cubic-bezier(0.333, 0, 0, 1) both;
+  animation: cc-in 250ms cubic-bezier(0.333, 0, 0, 1) backwards;
 }
 
 /* The command as typed: monospace on a faint shade with a dark rule down its left edge. A longer one scrolls, and the half line at

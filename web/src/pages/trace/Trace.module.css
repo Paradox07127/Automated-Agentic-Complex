@@ -30,7 +30,7 @@
   gap: var(--ef-sec-gap);
   height: 100%;
   padding: var(--ef-sp-16) var(--ef-page-pad);
-  animation: var(--rise-in) var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
+  animation: var(--rise-in) var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) backwards;
 }
 
 .turns > *,
@@ -59,19 +59,28 @@
 
 /* Loading rows. */
 .skel {
+  position: relative;
   height: 54px;
+  overflow: clip;
   border-radius: 0 5px 5px 0;
-  background: linear-gradient(90deg, var(--ef-surface-1), var(--ef-surface-2), var(--ef-surface-1)) 0 0 / 200% 100%;
+}
+
+/* A tile is two widths of the row; the strip starts one tile to its left and moves by one tile. */
+.skel::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 -200%;
+  background: linear-gradient(90deg, var(--ef-surface-1), var(--ef-surface-2), var(--ef-surface-1)) 0 0 / calc(200% / 3) 100%;
   animation: sweep var(--ef-dur-g-loop) linear infinite;
 }
 
-.skel[data-still] {
+.skel[data-still]::before {
   animation: none;
 }
 
 @keyframes sweep {
   to {
-    background-position: -200% 0;
+    transform: translateX(calc(200% / 3));
   }
 }
 

@@ -20,7 +20,7 @@
   color: var(--ef-hud-bubble-text);
   font: var(--ef-fw-regular) 15px / 24px var(--ef-font-sans);
   transition: width 160ms var(--ef-ease-g-fade);
-  animation: hb-in 220ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
+  animation: hb-in 220ms cubic-bezier(0.34, 1.4, 0.64, 1) backwards;
 
   /* The inner parts' ink. */
   --bubble-t1: var(--ef-hud-bubble-text);
@@ -98,7 +98,7 @@
 
 /* A new text fades in; the card it sits in does not move. */
 [data-talk='bubble'] .row {
-  animation: hb-text 120ms var(--ef-ease-g-fade) both;
+  animation: hb-text 120ms var(--ef-ease-g-fade) backwards;
 }
 
 @keyframes hb-text {
@@ -339,5 +339,5 @@
 /* The game brings its end key in over 417 ms. */
 [data-talk='window'] .foot {
   padding: 12px 20px 18px;
-  animation: hb-text 417ms cubic-bezier(0.333, 0, 0.667, 1) both;
+  animation: hb-text 417ms cubic-bezier(0.333, 0, 0.667, 1) backwards;
 }

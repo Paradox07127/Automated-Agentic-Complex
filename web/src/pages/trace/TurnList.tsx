@@ -114,6 +114,7 @@ export function TurnList({ rows, noOf, sel, st, q, group, res, searchRef, onQ, o
           <span className={s.no} aria-hidden="true">
             {no4(no)}
           </span>
+          {r.turn_id === sel && <span className={s.stripes} aria-hidden="true" />}
         </button>,
       );
     }

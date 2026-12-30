@@ -87,6 +87,7 @@ export function Btn({ variant: v = 'ghost', size: asked, minWidth, dense, icon, 
       }}
     >
       <span className={styles.face} aria-hidden="true">
+        {loading && <span className={styles.hatch} />}
         <span className={styles.contour} />
       </span>
       {long && <span className={styles.line} aria-hidden="true" />}

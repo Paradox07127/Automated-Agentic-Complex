@@ -174,7 +174,7 @@
   display: grid;
   gap: 10px;
   padding: 4px 0 2px 102px;
-  animation: info var(--ef-dur-g-toast-in) var(--ef-ease-g-enter) both;
+  animation: info var(--ef-dur-g-toast-in) var(--ef-ease-g-enter) backwards;
 }
 
 @keyframes info {

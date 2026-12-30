@@ -191,7 +191,7 @@
   gap: var(--ef-sp-32);
   margin-top: var(--ef-sp-20);
   translate: 0 8px;
-  animation: nudge calc(var(--ef-dur-g-panel-in) * 0.52) var(--ef-ease-g-enter) calc(var(--ef-dur-g-panel-in) * 0.48) both;
+  animation: nudge calc(var(--ef-dur-g-panel-in) * 0.52) var(--ef-ease-g-enter) calc(var(--ef-dur-g-panel-in) * 0.48) backwards;
 }
 
 .foot :global([data-stub='Btn']) {

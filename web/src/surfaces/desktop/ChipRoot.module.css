@@ -27,7 +27,7 @@
   flex-direction: column;
   gap: var(--ef-sp-8);
   align-items: flex-start;
-  animation: chip-in 220ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
+  animation: chip-in 220ms cubic-bezier(0.34, 1.4, 0.64, 1) backwards;
 }
 
 .root[data-tip='left'] .col {

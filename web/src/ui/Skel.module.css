@@ -21,18 +21,30 @@
 
 .bar,
 .block {
-  background: linear-gradient(90deg, var(--ef-chip) 0 40%, var(--ef-surface-3) 50%, var(--ef-chip) 60%) 0 0 / 300% 100%;
+  position: relative;
+  overflow: clip;
+  background: var(--ef-chip);
+}
+
+/* The light band, 60 % of the shape wide, crosses it and goes on: three widths of the shape in a loop. */
+.bar::before,
+.block::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 -180%;
+  width: 60%;
+  background: linear-gradient(90deg, var(--ef-chip), var(--ef-surface-3), var(--ef-chip));
   animation: sk-sweep var(--ef-dur-g-loop) linear infinite;
 }
 
 @keyframes sk-sweep {
   to {
-    background-position: -150% 0;
+    transform: translateX(500%);
   }
 }
 
 /* Still where nothing comes: in a Region whose slow first read counts the wait in its head, and where the page says why it has no data. */
-:is([data-state='slow'], [data-state='failed'], [data-state='offline'], .skel[data-still]) > :is(.bar, .block) {
+:is([data-state='slow'], [data-state='failed'], [data-state='offline'], .skel[data-still]) > :is(.bar, .block)::before {
   animation: none;
 }
 

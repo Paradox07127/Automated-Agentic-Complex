@@ -85,14 +85,22 @@
   position: relative;
   display: block;
   height: 100%;
-  background: repeating-linear-gradient(-45deg, var(--lb-hatch) 0 2px, transparent 2px 5px) 0 0 / 7px 100%, var(--lb-ink);
+  overflow: clip;
+  background: var(--lb-ink);
   transition: width var(--ef-dur-g-progress) var(--ef-ease-g-progress);
+}
+
+.fill::before {
+  position: absolute;
+  inset: 0 0 0 -7px;
+  background: repeating-linear-gradient(-45deg, var(--lb-hatch) 0 2px, transparent 2px 5px) 0 0 / 7px 100%;
   animation: lb-hatch var(--ef-dur-g-hatch) linear infinite;
+  content: '';
 }
 
 @keyframes lb-hatch {
   to {
-    background-position: 7px 0, 0 0;
+    transform: translateX(7px);
   }
 }
 
@@ -119,7 +127,7 @@
   left: 0;
   width: 100%;
   transform-origin: left;
-  animation: lb-hatch var(--ef-dur-g-hatch) linear infinite, lb-sweep var(--ef-dur-g-loop) linear infinite;
+  animation: lb-sweep var(--ef-dur-g-loop) linear infinite;
 }
 
 /* Offsets: the band's leading edge reaches the right end at 10/13 of the loop, its trailing edge leaves the left end at 3/13. */

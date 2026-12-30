@@ -109,7 +109,7 @@
 }
 @keyframes stripe {
   to {
-    background-position: 22px 0;
+    transform: translateX(22px);
   }
 }
 

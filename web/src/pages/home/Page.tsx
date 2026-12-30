@@ -159,11 +159,7 @@ export function HomePage() {
   useEffect(() => {
     let alive = true;
     void watchIn.finished.then(() => {
-      if (!alive) return;
-      // A finished clip still holds each node's opacity, and Chromium flattens the 3D under a held opacity: the keys'
-      // raised faces would drop onto their plates.
-      watchIn.settle();
-      setEntered(true);
+      if (alive) setEntered(true);
     });
     return () => {
       alive = false;

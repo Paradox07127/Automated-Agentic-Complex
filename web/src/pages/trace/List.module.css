@@ -91,7 +91,7 @@
   color: var(--ef-text-1);
   font: inherit;
   text-align: left;
-  animation: var(--fade-in) var(--ef-dur-g-cell-in) both;
+  animation: var(--fade-in) var(--ef-dur-g-cell-in) backwards;
   transition: background-color var(--ef-dur-instant);
 }
 
@@ -181,6 +181,9 @@
 /* Picked: the accent band and moving stripes; in like missionCellSelect (the band grows from the left). */
 .tr[aria-selected='true'] {
   --ef-focus: var(--ef-on-accent);
+  isolation: isolate;
+  min-width: 0;
+  overflow: visible;
   background: var(--ef-accent);
   box-shadow: 0 0 0 1px var(--ef-accent-press);
   color: var(--ef-on-accent);
@@ -188,13 +191,37 @@
 }
 
 .tr[aria-selected='true']::after {
-  background: repeating-linear-gradient(115deg, color-mix(in srgb, var(--ef-on-accent) 9%, transparent) 0 3px, transparent 3px 9px);
-  opacity: 1;
+  content: none;
+}
+
+/* Under the row's words. The band's own colour fades them out to the right: a mask would be drawn off screen again on every frame. */
+.stripes {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: -1;
+  width: 150px;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.stripes::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 10%, var(--ef-accent));
+}
+
+/* One 150 px tile longer on the left. */
+.stripes::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 -150px;
+  background: repeating-linear-gradient(115deg, color-mix(in srgb, var(--ef-on-accent) 9%, transparent) 0 3px, transparent 3px 9px) 0 0 / 150px 100%;
   animation: var(--stripe) var(--ef-dur-g-hatch) linear infinite;
 }
 
-/* The stripes repaint on every frame: they hold while the window is hidden or out of focus. */
-.scroll[data-hidden] .tr[aria-selected='true']::after {
+/* The stripes hold while the window is hidden or out of focus. */
+.scroll[data-hidden] .stripes::before {
   animation-play-state: paused;
 }
 

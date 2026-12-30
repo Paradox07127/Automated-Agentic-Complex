@@ -16,8 +16,6 @@ interface GameClipControls {
   rest(): void;
   /** Holds the clip where it stands; play() goes on from there. */
   pause(): void;
-  /** Writes where the clip ended into each node's own style and drops its animations. */
-  settle(): void;
   readonly finished: Promise<void>;
 }
 
@@ -100,15 +98,6 @@ export function useGameClip(clip: GameClip, rootRef: RefObject<Element | null>, 
         held.current = true;
         for (const a of anims.current) a.pause();
       },
-      settle: () => {
-        held.current = true;
-        for (const a of anims.current) {
-          // The running plug-ins can remove a whole row while home is opening.
-          if ((a.effect as KeyframeEffect).target?.isConnected) a.commitStyles();
-          a.cancel();
-        }
-        anims.current = [];
-      },
       get finished() {
         return done.current;
       },
@@ -122,6 +111,23 @@ export function useGameClip(clip: GameClip, rootRef: RefObject<Element | null>, 
     const wait = opts.autoplay && !clip.loop && !again && document.hidden && !fxCalm();
     if (opts.autoplay) void controls.play();
     if (again) for (const a of anims.current) a.finish();
+    // At its end an entrance writes its last frame into each node's own style and drops its animations. Left on, it would hold the
+    // nodes' opacity, and Chromium flattens the 3D under a held opacity (home's raised keys would drop onto their plates) and draws
+    // the node off screen again on every frame in which something inside it moves.
+    let ended = false;
+    let live = true;
+    if (opts.autoplay && !clip.loop && anims.current.length)
+      void controls.finished.then(() => {
+        if (!live) return;
+        ended = true;
+        held.current = true;
+        for (const a of anims.current) {
+          // commitStyles throws on a node that is not drawn: a row removed while its page opens, a part hidden without the game's art.
+          if ((a.effect as KeyframeEffect).target?.checkVisibility()) a.commitStyles();
+          a.cancel();
+        }
+        anims.current = [];
+      });
     const shown = () => {
       if (document.hidden) return;
       document.removeEventListener('visibilitychange', shown);
@@ -139,7 +145,8 @@ export function useGameClip(clip: GameClip, rootRef: RefObject<Element | null>, 
     return () => {
       document.removeEventListener('visibilitychange', shown);
       held.current = true;
-      entered.current = opts.autoplay && anims.current.length > 0 && anims.current.every((a) => a.playState === 'finished') ? undelayed(clip) : null;
+      live = false;
+      entered.current = ended ? undelayed(clip) : null;
       for (const a of anims.current) a.cancel();
       anims.current = [];
     };

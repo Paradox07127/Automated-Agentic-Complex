@@ -5,16 +5,23 @@
   flex: none;
   width: 48px;
   height: 6px;
-  background:
-    linear-gradient(var(--ef-accent), var(--ef-accent)) -12px 0 / 12px 100% no-repeat,
-    var(--ef-chip);
+  position: relative;
+  overflow: clip;
+  background: repeating-linear-gradient(90deg, var(--ef-chip) 0 4px, transparent 4px 6px);
   vertical-align: middle;
-  mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px);
   transform-origin: left;
   animation:
-    spin-in var(--ef-dur-g-toast-in) var(--ef-ease-g-exit) both,
-    spin-fade var(--ef-dur-g-toast-in) var(--ef-ease-g-fade) both,
-    run var(--ef-dur-g-loop) steps(10) infinite;
+    spin-in var(--ef-dur-g-toast-in) var(--ef-ease-g-exit) backwards,
+    spin-fade var(--ef-dur-g-toast-in) var(--ef-ease-g-fade) backwards;
+}
+
+.spin::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 -12px;
+  width: 12px;
+  background: repeating-linear-gradient(90deg, var(--ef-accent) 0 4px, transparent 4px 6px);
+  animation: run var(--ef-dur-g-loop) steps(10) infinite;
 }
 
 @keyframes spin-in {
@@ -38,15 +45,11 @@
 }
 
 @keyframes run {
-  from {
-    background-position: -12px 0, 0 0;
-  }
-
   to {
-    background-position: 48px 0, 0 0;
+    transform: translateX(60px);
   }
 }
 
-[data-reduce-motion] .spin {
-  background-position: 0 0, 0 0;
+[data-reduce-motion] .spin::before {
+  left: 0;
 }

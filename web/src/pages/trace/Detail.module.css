@@ -118,7 +118,7 @@
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--ef-text-3) transparent;
-  animation: info var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
+  animation: info var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) backwards;
 }
 
 @keyframes info {

@@ -7,7 +7,7 @@
   box-sizing: border-box;
   width: 312px;
   max-height: calc(100% - 32px);
-  animation: downloads-in 220ms var(--ef-ease-g-fade) both;
+  animation: downloads-in 220ms var(--ef-ease-g-fade) backwards;
 }
 
 @keyframes downloads-in {

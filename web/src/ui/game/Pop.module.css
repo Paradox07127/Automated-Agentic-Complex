@@ -9,7 +9,7 @@
   padding: var(--ef-sp-48) var(--ef-space-page);
   background: var(--ef-scrim-popup);
   backdrop-filter: blur(6px);
-  animation: var(--fade-in) calc(var(--ef-dur-g-panel-in) * 0.4) var(--ef-ease-g-fade) both;
+  animation: var(--fade-in) calc(var(--ef-dur-g-panel-in) * 0.4) var(--ef-ease-g-fade) backwards;
 }
 
 .scrim[data-closing] {
@@ -31,7 +31,7 @@
   box-shadow: var(--ef-shadow-popup);
   color: var(--ef-text-1);
   font: var(--ef-t-text);
-  animation: rise var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
+  animation: rise var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) backwards;
 }
 
 .pop[data-width='400'] {

@@ -41,7 +41,6 @@
 .flip {
   position: relative;
   display: block;
-  transform-style: preserve-3d;
 }
 
 .front,
@@ -92,8 +91,16 @@
 
 /* A card the last step dealt comes down from the table face down and turns over in the hand, one after another. */
 .slot[data-fresh] .flip {
-  animation: deal var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
+  animation: deal var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) backwards, in-space var(--ef-dur-g-panel-in) backwards;
   animation-delay: calc(var(--n) * 160ms);
+}
+
+/* 3D for the turn alone: a card left in 3D is drawn off screen again on every frame in which anything on the table moves. */
+@keyframes in-space {
+  from,
+  to {
+    transform-style: preserve-3d;
+  }
 }
 
 @keyframes deal {

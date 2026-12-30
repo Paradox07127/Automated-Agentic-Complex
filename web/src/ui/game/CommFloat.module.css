@@ -38,7 +38,6 @@
   width: 178px;
   height: 40px;
   overflow: hidden;
-  border-top-right-radius: 9px;
 }
 
 .block > i {
@@ -89,16 +88,32 @@
 .figures {
   top: 0;
   left: 78px;
+  /* Over the masked parts beside them: a mask above a blinking part is drawn off screen again at each blink. */
+  z-index: 1;
   width: 58px;
   height: 42px;
+}
+
+.figures::before,
+.figures::after {
+  content: '';
+  position: absolute;
+  inset: 0;
   background: #3a3a3a;
   mask: url('/game-ui/kit/icon_sns_chat_06.png') center / 100% 100% no-repeat;
   clip-path: inset(0 0 4.5px);
 }
 
+.figures::after {
+  background: #1f1f1f;
+  opacity: 0;
+}
+
 /* The grey tab behind its upright lines, the bar code over it; the two crosses mark its corners. */
 .tab {
   inset: -1px 0 1px 138px;
+  /* The block's rounded corner, which only this part reaches. */
+  clip-path: inset(1px 0 0 round 0 9px 0 0);
   -webkit-mask-box-image: url('/game-ui/kit/bg_sns_tweet_decorate_01.png') 0 45 0 49 fill / 0 19px 0 21px;
   background: #c5caca;
 }
@@ -114,14 +129,32 @@
     url('/game-ui/kit/deco_sns_tweet_decorate_05.png') right 21px top 30px / 10px 10px no-repeat;
 }
 
-/* While she speaks the two figures blink. */
-.block[data-speaking] > .figures {
-  animation: cf-talk 900ms steps(2, jump-none) infinite;
+/* While she speaks the two figures blink: the light pair and the dark pair take turns. */
+.block[data-speaking] > .figures::before {
+  animation: cf-hide 900ms steps(1) infinite;
 }
 
-@keyframes cf-talk {
-  50% {
-    background: #1f1f1f;
+.block[data-speaking] > .figures::after {
+  animation: cf-show 900ms steps(1) infinite;
+}
+
+@keyframes cf-hide {
+  25% {
+    opacity: 0;
+  }
+
+  75% {
+    opacity: 1;
+  }
+}
+
+@keyframes cf-show {
+  25% {
+    opacity: 1;
+  }
+
+  75% {
+    opacity: 0;
   }
 }
 

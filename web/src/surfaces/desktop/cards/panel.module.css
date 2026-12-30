@@ -9,11 +9,11 @@
 }
 
 .fade {
-  animation: var(--fade-in) var(--ef-dur-g-panel-in) var(--fade-ease, var(--ef-ease-g-enter)) both;
+  animation: var(--fade-in) var(--ef-dur-g-panel-in) var(--fade-ease, var(--ef-ease-g-enter)) backwards;
 }
 
 .slide {
-  animation: slide var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
+  animation: slide var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) backwards;
 }
 
 @keyframes slide {

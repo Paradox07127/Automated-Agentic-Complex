@@ -12,7 +12,7 @@
   color: var(--ef-paper-text);
   background: var(--face);
   box-shadow: var(--ef-shadow-card), 0 0 0 1px var(--ef-line-subtle);
-  animation: popUp var(--ef-dur-g-toast-in) var(--ef-ease-g-enter) both;
+  animation: popUp var(--ef-dur-g-toast-in) var(--ef-ease-g-enter) backwards;
 }
 
 .paper[data-warn] {

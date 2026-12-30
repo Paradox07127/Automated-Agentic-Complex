@@ -39,7 +39,7 @@
   left: 50%;
   width: min(78%, 760px);
   transform: translate(-50%, -50%);
-  animation: var(--fade-in) var(--ef-dur-g-cell-in) var(--ef-ease-g-fade) both;
+  animation: var(--fade-in) var(--ef-dur-g-cell-in) var(--ef-ease-g-fade) backwards;
 }
 
 /* Name block: the left column on 总览, low beside the 拍照 panel. */
@@ -148,7 +148,7 @@
   background: color-mix(in srgb, var(--ef-on-accent) 88%, transparent);
   color: var(--ef-text-1);
   pointer-events: auto;
-  animation: var(--fade-in) var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
+  animation: var(--fade-in) var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) backwards;
 }
 
 /* The switch veil fades out after the switch ends (useExitFade). */

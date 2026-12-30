@@ -277,10 +277,22 @@
   cursor: progress;
 }
 
-/* Busy: the hatch slides right. Tile = one stripe period (6.5 px across -45° stripes) laid flat, so it repeats seamlessly. */
-.btn[aria-busy='true'] .face {
-  background-image: var(--ef-hatch);
-  background-size: 9.192px 9.192px;
+/* Busy: the hatch slides right inside the face's 1 px inner ring. Tile = one stripe period (6.5 px across -45° stripes) laid flat, so it
+   repeats seamlessly. The strip is one tile longer on the left and moves by a transform, which the compositor runs without a repaint. */
+.hatch {
+  --hatch-in: 1px;
+  position: absolute;
+  inset: var(--hatch-in);
+  overflow: clip;
+  border-radius: inherit;
+}
+
+.hatch::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--hatch-in));
+  left: calc(-9.192px - var(--hatch-in));
+  background: var(--ef-hatch) 0 0 / 9.192px 9.192px;
   animation: btn-hatch var(--ef-dur-g-hatch) linear infinite;
 }
 
@@ -292,9 +304,13 @@
   box-shadow: none;
 }
 
+:is(.text, .link) .hatch {
+  --hatch-in: 0px;
+}
+
 @keyframes btn-hatch {
   to {
-    background-position: 9.192px 0;
+    transform: translateX(9.192px);
   }
 }
 
@@ -318,7 +334,7 @@
 }
 
 /* Unmoving, the faint theme hatch vanishes on a light capsule; drawn in the key's own ink (full on a disabled key's grey) it still reads as busy. */
-[data-reduce-motion] .btn[aria-busy='true'] .face {
+[data-reduce-motion] .hatch::before {
   background-image: repeating-linear-gradient(-45deg, transparent 0 5px, color-mix(in srgb, var(--btn-fg) var(--btn-still-hatch, 40%), transparent) 5px 6.5px);
 }
 

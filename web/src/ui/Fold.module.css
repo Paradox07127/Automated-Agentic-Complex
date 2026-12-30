@@ -201,7 +201,7 @@
   display: grid;
   grid-template-rows: 1fr;
   min-width: 0;
-  animation: reveal-open var(--ef-dur-g-cell-in) var(--ef-ease-g-enter) both;
+  animation: reveal-open var(--ef-dur-g-cell-in) var(--ef-ease-g-enter) backwards;
 }
 
 .reveal[data-at-once]:not([data-closing]) {

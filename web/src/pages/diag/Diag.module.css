@@ -10,7 +10,7 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  animation: var(--rise-in) var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
+  animation: var(--rise-in) var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) backwards;
 }
 
 :global([data-theme='light']) .page {
