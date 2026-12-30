@@ -7,7 +7,7 @@ import type { StackPayload, Unsubscribe } from './protocol';
 
 type Card = StackPayload['cards'][number];
 
-/** What this page knows of agentd's cards beyond agentd's view: the ones it decided, which it no longer shows, and the ids
+/** What this page knows of agentd's cards beyond agentd's view: the ones it decided (`cardKey`), which it no longer shows, and the ids
  *  agentd listed last (their steps go to agentd, any other card's to the shell). */
 const settled = new Set<string>();
 let agentdIds = new Set<string>();
@@ -22,9 +22,13 @@ function shownCards(c: StackResponse['cards'][number]): Card[] {
   return c.kind === 'delivery' ? [] : [c as unknown as Card];
 }
 
-/** This page decided agentd's card `id`: it goes at once, before agentd drops it. */
-export function settleCard(id: string): void {
-  settled.add(id);
+/** A card as it stood when decided: a question she could not go on with comes back under its id with a new revision. */
+const cardKey = (id: string, version: number | undefined) => `${id}:${version}`;
+const keyOf = (c: StackResponse['cards'][number]) => cardKey(c.id, c.approval?.generation ?? c.request?.revision);
+
+/** This page decided agentd's card `id` at `version`: it goes at once, before agentd drops it. */
+export function settleCard(id: string, version: number): void {
+  settled.add(cardKey(id, version));
   changed();
 }
 
@@ -47,8 +51,9 @@ export function watchStack(cb: (p: StackPayload) => void): Unsubscribe {
     if (!alive || native === null) return;
     const shown = native.offline ? null : view;
     agentdIds = new Set(shown?.cards.map((c) => c.id) ?? []);
-    for (const id of settled) if (!agentdIds.has(id)) settled.delete(id);
-    const theirs = (shown?.cards ?? []).filter((c) => !settled.has(c.id)).flatMap(shownCards);
+    const keys = new Set(shown?.cards.map(keyOf));
+    for (const key of settled) if (!keys.has(key)) settled.delete(key);
+    const theirs = (shown?.cards ?? []).filter((c) => !settled.has(keyOf(c))).flatMap(shownCards);
     cb({ ...native, cards: [...theirs, ...native.cards] });
   };
   const take = (body: unknown) => {

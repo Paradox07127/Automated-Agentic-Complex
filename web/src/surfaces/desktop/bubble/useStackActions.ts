@@ -21,10 +21,10 @@ export function useStackActions(ui: { toast: (t: { text: string; danger: boolean
   const deciding = useRef(new Set<string>());
   /** Waits for a decision on agentd's card. A card agentd already settled elsewhere needs no word: its next view says so.
    *  Any other failure leaves the card live in agentd and its buttons here. */
-  const decide = (id: string, send: () => Promise<unknown>) => {
+  const decide = (id: string, version: number, send: () => Promise<unknown>) => {
     if (deciding.current.has(id)) return;
     deciding.current.add(id);
-    return send().then(() => settleCard(id), (e: unknown) => {
+    return send().then(() => settleCard(id, version), (e: unknown) => {
       if (!(e instanceof AgentdCallError && (e.status === 404 || (e.status === 409 && !UNSENT.has(e.code))))) notSent(e);
     }).finally(() => deciding.current.delete(id));
   };
@@ -32,9 +32,9 @@ export function useStackActions(ui: { toast: (t: { text: string; danger: boolean
   const act = (a: CardAction) => {
     switch (a.type) {
       case 'decide':
-        return decide(a.id, () => post(`/approvals/${seg(a.id)}/decision`, { decision: a.decision, generation: a.generation }));
+        return decide(a.id, a.generation, () => post(`/approvals/${seg(a.id)}/decision`, { decision: a.decision, generation: a.generation }));
       case 'answer':
-        return decide(a.id, () => post(`/agent/interactions/${seg(a.id)}/answer`, { expected_version: a.expected_version, answers: a.answers }));
+        return decide(a.id, a.expected_version, () => post(`/agent/interactions/${seg(a.id)}/answer`, { expected_version: a.expected_version, answers: a.answers }));
       case 'collapse':
       case 'archive':
         return void collapseCard(a.id).catch(notSent);
