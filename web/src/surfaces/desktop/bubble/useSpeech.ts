@@ -22,8 +22,10 @@ export function useHold(bar: Bar | null, shown: boolean, paused: boolean, dispat
 /** `preparing`: text, and no clause of it started; `heldForVoice`: finished, and her voice not `AFTER_VOICE_MS` past its end, for `VOICE_MAX_MS` at most. */
 function useVoice(bar: Bar | null, playback: Playback, voiceOn: boolean) {
   const utterance = bar?.utterance ?? null;
-  const voiced = bar?.kind === 'main' && bar.speak === true && voiceOn && (bar.phase === 'streaming' || (bar.phase === 'linger' && utterance != null));
   const heard = utterance != null ? playback[utterance] : undefined;
+  // A recording of hers is heard without a voice engine and leaves `speak` false.
+  const spoken = (bar?.speak === true && voiceOn) || heard !== undefined;
+  const voiced = bar?.kind === 'main' && spoken && (bar.phase === 'streaming' || (bar.phase === 'linger' && utterance != null));
   const token = voiced && bar.phase === 'linger' && heard !== 'stopped' ? `${bar.id}|${heard ?? ''}` : null;
   const [released, setReleased] = useState<string | null>(null);
   useEffect(() => {

@@ -37,7 +37,7 @@ def start_thoughts(server):
         return server.proactive_log.count([kind for kind, of in GROUPS.items() if of == group] or [group], midnight(server.clock()))
 
     def greeting():
-        scripted = server._scripted_line("greeting_back")
+        scripted = server._scripted_line("greeting_back") or server.recorded_line("greeting")
         return scripted and scripted[1]
 
     server.gate.said_today = said_today

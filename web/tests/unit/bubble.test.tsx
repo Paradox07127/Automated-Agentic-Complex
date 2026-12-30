@@ -686,6 +686,20 @@ describe('停止', () => {
     expect(h.posted('/turn/cancel')).toHaveLength(1);
   });
 
+  it('keeps a line with her stop as long as its recording plays, without a voice engine', async () => {
+    const h = mount({ [CANCEL]: cancelled(true) });
+    vi.useFakeTimers();
+    await h.push.line('g1', '谢谢，我很喜欢。', { final: true, utterance_id: 'r1' });
+    await h.push.state(state({ tts: 'off', playback: { r1: 'playing' } }));
+    await run(10_000);
+    expect(said('谢谢，我很喜欢。')).not.toBeNull();
+    expect(screen.getByRole('button', { name: '停止' })).toBeTruthy();
+    await h.push.state(state({ tts: 'off', playback: { r1: 'ended' } }));
+    await run(1000);
+    await run(10_000);
+    expect(said('谢谢，我很喜欢。')).toBeNull();
+  });
+
   it('leaves out a line that is only written into its conversation', async () => {
     const h = mount({});
     await h.push.line('r1', '整理好了。', { quiet: true, final: true });
@@ -967,6 +981,7 @@ describe('what she says', () => {
     await h.push.line('t2', '想到一件事。', { ...THINKS, speak: true, utterance_id: 'v2' });
     await h.push.state(state({ away: true, playback: { v1: 'ended', v2: 'playing' } }));
     await h.push.state(state({ away: true, playback: { v1: 'ended', v2: 'ended' } }));
+    await run(1000);
     await run(8000);
     expect(said('想到一件事。')).toBeNull();
     expect(h.posted(UNREAD)).toEqual([]);

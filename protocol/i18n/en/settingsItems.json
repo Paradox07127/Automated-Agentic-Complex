@@ -97,6 +97,7 @@
     "voice_provider": "Voice Synthesis",
     "voice_model_source": "Model Download Source",
     "voice_unload_after": "Free the Voice Model When Idle",
+    "voice_own_sounds": "The Operator’s Own Short Sounds",
     "voice_inline_sounds": "Sounds in Speech",
     "share_screen_text": "Read Text on Screen",
     "share_typed_text": "Read What I Type",

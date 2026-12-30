@@ -286,7 +286,7 @@ Apart from the good morning and the birthday wish, all she wants to say on her o
 
 | Kind | Trigger | Who words it |
 |---|---|---|
-| `back` | A return after 10 minutes away; without news of a coding session, one welcome in 2 hours | The model; the card's `greeting_back` when no model can |
+| `back` | A return after 10 minutes away; without news of a coding session, one welcome in 2 hours | The model; the card's `greeting_back` when no model can, else [her own recording](voice.en.md#her-own-recordings) |
 | `stuck` | A ten-minute summary finds something stuck; nothing else judges that | The model |
 | `result` | A ten-minute summary finds the result of something the user waited for | The model |
 | `comment` | 3 minutes in one window, once a stay | The model |

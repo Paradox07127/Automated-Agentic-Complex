@@ -64,7 +64,7 @@ class TimedMixin:
         if self.spatial.dancing():
             self._later = ()  # their cards tell them
             return
-        if self.gate.check("reminder_due", TIMED) in SOON_OVER or self._streaming_lines or self.talks():
+        if self.gate.check("reminder_due", TIMED) in SOON_OVER or self._streaming_lines or self.talks() or self.sounding():
             return
         later, self._later = self._later, ()
         revisions = {ident: revision for _, due in later for ident, revision in due.items()}

@@ -93,10 +93,10 @@ class SpeechMixin:
         return status, answer
 
     def _speech_cancel(self, body):
-        relay = self.server.speech
-        if relay is None:
-            return self.json(503, {"error": "no_tts"})
         speech_id = body.get("speech_id")
+        relay = self.server.relay_of(speech_id)
+        if relay is None and (speech_id is not None or self.server.own_sounds is None):
+            return self.json(503, {"error": "no_tts"})
         reason = body.get("reason", "client_cancel")
         barge_in = reason == "barge_in"
         if barge_in:
@@ -122,7 +122,8 @@ class SpeechMixin:
         if result == "ended":
             return self.json(409, {"error": "already_ended"})
         self.server._speech_cancelled(speech_id, reason)
-        self.server._dropped(voiced)
+        if relay is self.server.speech:
+            self.server._dropped(voiced)
         self.json(202, {"ok": True})
 
     def _speech_hold(self, body):
@@ -130,7 +131,8 @@ class SpeechMixin:
         self.json(200, {"ok": True})
 
     def _speech_playback(self, body):
-        relay, speech_id = self.server.speech, body["speech_id"]
+        speech_id = body["speech_id"]
+        relay = self.server.relay_of(speech_id)
         if relay is None:
             return self.json(503, {"error": "no_speech"})
         if body["state"] in ("interrupted", "failed", "degraded") and not 0 < len((body.get("reason") or "").encode()) <= 64:

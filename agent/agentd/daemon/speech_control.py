@@ -4,6 +4,7 @@ import time
 
 from character.binding import given_names
 from daemon.constants import SPEECH_TRACES
+from daemon.recorded import RecordedMixin
 from voice.speech import PLAYER_GONE, TTS_GONE
 from sessions.registry import remember
 from traces.trace_store import new_span_id
@@ -36,13 +37,20 @@ STOP_WAIT, STOP_POLL = 5.0, 0.02
 HOLD_S = 10.0  # seconds a hold lasts after the shell last asked for it
 
 
-class SpeechControlMixin:
+class SpeechControlMixin(RecordedMixin):
     def of_her_own(self, turn_id):
         """Whether she says it unasked: an announcement or a proactive line."""
         return turn_id.startswith("announce-") or turn_id in self._proactive_lines
 
+    def relay_of(self, speech_id):
+        """The relay that plays speech_id: of her recordings, else of her voice engine."""
+        own = self.own_sounds
+        return own.relay if own is not None and own.relay.turn_of(speech_id) is not None else self.speech
+
     def playback(self, speech_id, state, sample, rate, reason, relay=None):
         relay = relay or self.speech
+        if self.own_sounds is not None and relay is self.own_sounds.relay:
+            return relay.receipt(speech_id, state, sample, rate, reason)
         applied, why = relay.receipt(speech_id, state, sample, rate, reason)
         asked = relay.added_as(speech_id)
         self._playback_traced(asked, speech_id, state, reason)
@@ -106,11 +114,13 @@ class SpeechControlMixin:
         return relay, utterance_id
 
     def _cancel_speech(self, reason, immediate=False):
-        return self.speech is not None and self.speech.cancel(reason, immediate)
+        """The speech_id it cut, of her voice or of a recording of hers, else a false value."""
+        own = immediate and self.own_sounds is not None and self.own_sounds.relay.cancel(reason, True)
+        return self.speech is not None and self.speech.cancel(reason, immediate) or own
 
     def _speech_cancelled(self, speech_id, reason, relay=None):
-        """relay: the one that spoke it, None for the one she speaks through."""
-        relay = relay or self.speech
+        """relay: the one that spoke it, None for the one of relay_of."""
+        relay = relay or self.relay_of(speech_id)
         speech_id = speech_id if isinstance(speech_id, str) else None
         self.registry.publish_event("speech_cancelled", {
             "session_epoch": relay.epoch if relay is not None else None,
@@ -135,6 +145,8 @@ class SpeechControlMixin:
         """on: the user may be about to speak, so she stays silent for HOLD_S while her turn goes on. Without on, or once
         that time is over, she says the clause it cut again and goes on."""
         relay = self.speech
+        if on:
+            self.cut_recording()
         if relay is None:
             return
         if not on:
@@ -172,6 +184,8 @@ class SpeechControlMixin:
                 current = {line.line_id for line in (self._line, *self._sides()) if line in self._live_lines and not line.is_set()}
                 if self.speech is not None and self._voiced is not None and self.speech.busy():
                     current.add(self._voiced[0])
+                if self.own_sounds is not None:
+                    current.add(self.own_sounds.saying())
                 if line_id not in current:
                     return "stale_line", None
             return self._cut(reason, generation, speaking=speaking)

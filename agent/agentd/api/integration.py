@@ -262,7 +262,7 @@ def dance(h, body):
 def _not_free(server):
     """Why a dance of a program's does not begin: it silences her and ends all she does, so it waits for no answer to the user."""
     spatial = server.spatial
-    return _still(server) or ("busy" if spatial.body_taken() or spatial.user_asked() or server._talking() or _with_user(server) else None)
+    return _still(server) or ("busy" if spatial.body_taken() or spatial.user_asked() or server.live.active() or server.talks() or _with_user(server) else None)
 
 
 def _dance(server, dance_id, action, character):

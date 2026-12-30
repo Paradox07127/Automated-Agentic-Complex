@@ -203,6 +203,7 @@ class CharacterMixin:
         seconds = spatial.clip_played(body)
         if body["phase"] == "started":
             self._motion_traced("motion.started", body["behavior_id"], body["clip"])
+            self.server.sound_of_clip(body["clip"])
         elif seconds is not None:
             self._motion_traced("motion.ended", body["behavior_id"], body["clip"], round(seconds * 1000))
         tally = self.server.tally

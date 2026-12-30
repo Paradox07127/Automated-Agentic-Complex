@@ -165,7 +165,7 @@ class IntegrationRoutesTest(unittest.TestCase):
         support.until(self, danced)
         self.assertEqual((asked, danced()), (["make"], [("rejected", "card_table")]))
         server.gate.at_table, meanwhile = lambda: False, lambda: None
-        for owner, name in ((server, "_talking"), (server.spatial, "user_asked")):  # she answers the user, or does what they asked
+        for owner, name in ((server, "talks"), (server.spatial, "user_asked")):  # she answers the user, or does what they asked
             with unittest.mock.patch.object(owner, name, lambda: True):
                 self.assertEqual(self.call("POST", "/integration/dance", {"dance": "mmd_waltz"})[1], {"accepted": False, "reason": "busy"})
         for ends in (lambda: self.call("POST", "/integration/stop"), lambda: integration.stop_all(server)):  # the switch turned off

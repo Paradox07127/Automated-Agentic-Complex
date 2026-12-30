@@ -401,7 +401,7 @@ class SwitchesMixin:
         elif event["name"] == "user.return":
             self.mood.felt("back", key=event["data"]["absence_id"])
             if not self.live.active():
-                self.returning.returned(event)
+                self.returned(self.returning.returned(event))
             if self.thoughts is not None:
                 self.thoughts.back(event["data"]["away_s"], self.greeting_owed())
 

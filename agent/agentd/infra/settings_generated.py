@@ -111,6 +111,7 @@ SETTINGS = [{'key': 'mute', 'kind': 'toggle', 'default': False, 'restart': 'none
   'options': ['1', '5', '15', '60', 'never'],
   'default': '5',
   'restart': 'none'},
+ {'key': 'voice_own_sounds', 'kind': 'toggle', 'default': True, 'restart': 'none'},
  {'key': 'voice_inline_sounds', 'kind': 'toggle', 'default': True, 'restart': 'none'},
  {'key': 'app_theme',
   'kind': 'choice',

@@ -7,6 +7,7 @@ from infra.secrets import ModelError
 from observation.privacy import saved_table, saved_value
 from voice.base_model import move_recognizer, recognizer_model
 from voice.breeze_models import BreezeModels
+from voice.own_sounds import OwnSounds
 from voice.providers.breeze_cpp_proc import BreezeSpeed
 from voice.providers.gsv_cpp_proc import VoiceSpeed
 from voice.reasons_generated import PLUGIN_OFF, START_FAILED
@@ -55,8 +56,7 @@ def use_voice(server, args, cid):
             relay.tuning = lambda: request_fields(server.voice_tuning.get(server.character))
             relay.text_language = lambda: TEXT_LANGUAGES.get(server.reply_language_now())
             relay.on_screen = lambda: server.character
-            relay.gain = lambda: speech_gain(server.voice_volume,
-                                             server.voice_tuning.get(server.character)["loudness_db"])
+            relay.gain = lambda: spoken_gain(server)
     if not start_optional(server, "speech", build):
         server.voice = NoVoice(START_FAILED)
     with server._voiced_lock:
@@ -66,6 +66,20 @@ def use_voice(server, args, cid):
         server.voice.probe()
     elif isinstance(server.voice, NoVoice):
         server.publish_voice(server.voice.state())  # a NoVoice reports no change
+
+
+def start_own_sounds(server):
+    def package():
+        cid = server.character
+        of = server.bindings.package(cid) if server.characters.available(cid) else None
+        return server.characters.package(of) if of is not None and server.characters.available(of) else None
+    server.own_sounds = own = OwnSounds(server.registry.epoch, package)
+    own.relay.lines, own.relay.current_generation = server.speech_lines, lambda: server.turn_generation
+    own.relay.gain = lambda: spoken_gain(server)
+
+
+def spoken_gain(server):
+    return speech_gain(server.voice_volume, server.voice_tuning.get(server.character)["loudness_db"])
 
 
 def follow_breeze_model(server, path):
@@ -112,6 +126,7 @@ def start(server, args, secret_store):
         server.gsv_base.resume()
         server.rebuild_voice = lambda cid: use_voice(server, args, cid)
         server.rebuild_voice(args.character)
+        start_own_sounds(server)
 
     def follow(provider):
         bindings, url = server.bindings, voice_url(saved_table(args.privacy_config, "services"), provider)

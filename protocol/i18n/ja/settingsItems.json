@@ -97,6 +97,7 @@
     "voice_provider": "音声合成",
     "voice_model_source": "モデルのダウンロード元",
     "voice_unload_after": "待機後に音声モデルを解放",
+    "voice_own_sounds": "オペレーター自身の短い声",
     "voice_inline_sounds": "笑い声などの音",
     "share_screen_text": "画面の文字を読み取る",
     "share_typed_text": "入力した文字を読み取る",

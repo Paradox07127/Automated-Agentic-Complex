@@ -90,6 +90,7 @@ ROWS = (
     ("tell_results", 1.0, lambda s: (marker := s._results_waiting()) and s._tell_results(marker)),
     ("tell_own_turns", 1.0, lambda s: (a := s.character_agent) and (r := a.runtime) and r.own_turns and s._tell_own_turns(r.own_turns)),
     ("greet_day", 1.0, lambda s: s.greet_day()),
+    ("sit_to_rest", 1.0, lambda s: s.sit_to_rest()),
     ("thoughts.tick", 1.0, lambda s: s.thoughts and s.thoughts.tick()),
     ("expire", EXPIRE_EVERY, lambda s: s._expire()),
     ("runs.expire", 3600.0, lambda s: s.runs and s.runs.expire()),
@@ -362,7 +363,7 @@ class AnnounceMixin:
         return self._talking() or self._switching or self.spatial.dancing() or self.gate.moment(RESULT).waits
 
     def _talking(self):
-        return self.live.active() or self.talks()
+        return self.live.active() or self.talks() or self.sounding()
 
     def _occupied(self):
         return self.live.active() or self.busy() or bool(self._live_lines)
@@ -395,7 +396,7 @@ class AnnounceMixin:
             if not self._announces_aloud():
                 self._announce_slots.clear()  # their cards tell them
                 return
-            if not self._announce_slots or self._switching or self._streaming_lines or self.speech.busy() \
+            if not self._announce_slots or self._switching or self._streaming_lines or self.sounding() \
                     or self.spatial.dancing() or self.spatial.at_table() or self.live.active():
                 return
             key, (_, seq, headline, kind, revisions, level) = next(iter(self._announce_slots.items()))
@@ -425,7 +426,7 @@ class AnnounceMixin:
         if level == TIMED and not announcement.get("silent") and self._announces_aloud():
             refused = self.gate.check(kind, level)
             if refused in (None, *SOON_OVER):
-                later = refused or ("busy" if self._streaming_lines or self.talks() else None)
+                later = refused or ("busy" if self._streaming_lines or self.talks() or self.sounding() else None)
         if announcement.get("silent"):
             speak, reason = False, None
         elif later is not None:
@@ -470,7 +471,7 @@ class AnnounceMixin:
             if self.spatial.dancing():  # it began since
                 return False
             if waits or self._switching or self._streaming_lines or self.spatial.at_table() \
-                    or level != TIMED and (self.speech.busy() or self.live.active()):
+                    or level != TIMED and (self.sounding() or self.live.active()):
                 self._announce_slots[key] = (now, item["seq"], announcement["headline"], kind, announcement.get("timed_revisions"), level)
             else:
                 self._voice_announcement(item["seq"], announcement["headline"], kind)

@@ -10,6 +10,7 @@ from brain.request_bounds import about_screen
 from character.binding import given_names
 from daemon.constants import MAX_MESSAGE
 from daemon.line import OBSERVED, Line
+from daemon.recorded import RECORDED
 from infra import plugins
 from infra.localtime import wall
 from observation.facing_decisions import glance_yaw
@@ -336,7 +337,7 @@ class TurnsMixin:
             beside = plain is not None and self._occupied()
             line = Line(self, line_id, self.turn_generation if beside else self._new_turn(), source, text, side=beside,
                         scripted=scripted and scripted[1], plain=plain, written=written, material=material, recheck=recheck, why=reason,
-                        on_voiced=on_voiced, emotion=emotion)
+                        on_voiced=on_voiced, emotion=emotion, recorded=scripted[0] if scripted and scripted[0].startswith(RECORDED) else None)
             if not beside:
                 self._line = line
             with self._decision_lock:
@@ -347,7 +348,8 @@ class TurnsMixin:
             if resume_run_id is not None:
                 trace["resume_run_id"] = resume_run_id
             self._live_lines.add(line)  # live from now, not from when its thread first runs (see claim_line)
-            self.wake_voice(source)
+            if line.recorded_as is None:
+                self.wake_voice(source)
             if scripted is not None:
                 self._last_scripted[self.character, scripted[0]] = scripted[1]
         if scripted is None and source == "proactive" and not line.only_written():

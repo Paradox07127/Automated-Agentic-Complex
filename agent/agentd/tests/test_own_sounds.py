@@ -1,0 +1,132 @@
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import support
+import test_server
+from voice.own_sounds import OwnSounds
+
+SOUNDS = ("laugh_01", "laugh_02", "neutral_01", "agree_01", "thank_01")
+LINES = {"greeting": "你好呀。", "gift": "谢谢，我很喜欢。", "rest": "歇一会儿。"}
+RATE, BLOCK, BLOCKS = 24000, 1017, 8
+NOD = "A_actor_aster_nod"
+
+
+class OwnSoundsTest(test_server.FeedServerCase):
+    request = support.request
+
+    def setUp(self):
+        super().setUp()
+        root = Path(self.tmp.name)
+        take = lambda n: [n * BLOCKS, BLOCKS * BLOCK]  # noqa: E731
+        (root / "sounds.adpcm").write_bytes((b"\0\0\x20\0" + b"\x73" * 508) * BLOCKS * (len(SOUNDS) + len(LINES)))
+        (root / "sounds.json").write_text(json.dumps({
+            "rate": RATE, "block": BLOCK, "adpcm": {"file": "sounds.adpcm"}, "sounds": {name: take(n) for n, name in enumerate(SOUNDS)},
+            "feelings": {"happy": ["laugh_01", "laugh_02"]}, "clips": {NOD: "agree"},
+            "lines": [{"kind": kind, "text": text, "take": take(len(SOUNDS) + n)} for n, (kind, text) in enumerate(LINES.items())]}), encoding="utf-8")
+        package = SimpleNamespace(key="aster", components={"voice": {"sounds": {"file": "sounds.json"}}}, resolve=lambda ref: root / ref["file"])
+        self.own = self.server.own_sounds = OwnSounds(self.server.registry.epoch, lambda: package)
+        self.own.relay.lines, self.own.relay.current_generation = self.server.speech_lines, lambda: self.server.turn_generation
+        self.server.mood.temper = lambda: SimpleNamespace(reactions={"pat": "happy"})
+        self.server.characters.load_card = lambda cid: {}
+
+    def heard(self):
+        """The words or names of what was sent to be heard."""
+        sent = lambda: sum(item["data"]["event"] == "complete" for item in self.server.speech_lines.since(0))  # noqa: E731
+        support.until(self, lambda: sent() == len(self.own.relay._speeches))
+        return [clause.text for clause in self.own.relay._speeches.values()]
+
+    def played(self):
+        """The player's word that what it was sent is over."""
+        for speech_id in tuple(self.own.relay._speeches):
+            self.assertEqual(self.request("POST", "/speech/playback", {"speech_id": speech_id, "state": "ended", "sample": 1, "rate": 48000})[0], 200)
+
+    def pat(self):
+        with patch.object(self.server.mood, "felt", return_value=True):
+            self.request("POST", "/interaction/record", {"kind": "pat"})
+
+    def spoken(self):
+        return [text for what, _, text in self.server.speech.calls if what == "speak"]
+
+    def give(self):
+        self.request("POST", "/interaction/gift", {"character_id": "aster"})
+
+    def test_a_pat_brings_a_sound_of_her_nature_and_never_the_same_twice(self):
+        for _ in range(6):
+            self.pat()
+            self.heard()
+            self.played()
+        heard = self.heard()
+        self.assertEqual((len(heard), set(heard)), (6, {"laugh_01", "laugh_02"}))
+        self.assertTrue(all(a != b for a, b in zip(heard, heard[1:])), heard)
+
+    def test_she_makes_no_sound_while_she_speaks_or_may_not_be_heard(self):
+        server = self.server
+        server.speech = support.FakeRelay()
+        meeting = {**server.user_now.snapshot(), "doing": "meeting"}
+        for name, silent in {"speaks": patch.object(server.speech, "playing", True), "muted": patch.object(server, "muted", True),
+                             "hidden": patch.dict(server.avatar, visible=False), "meeting": patch.object(server.gate, "user", lambda: meeting),
+                             "switched off": patch("daemon.recorded.saved_switch", return_value=False)}.items():
+            with self.subTest(name), silent:
+                self.pat()
+                server.sound_of_clip(NOD)
+                self.assertEqual(self.heard(), [])
+                self.assertFalse(self.own.relay.busy())
+        paused = SimpleNamespace(utterance_id="u", is_set=lambda: False)
+        with patch.object(server, "_live_lines", (paused,)), patch.object(server, "_at_work", return_value=True):
+            self.pat()
+        self.assertEqual(self.heard(), [])
+        self.pat()
+        self.assertEqual(len(self.heard()), 1)
+
+    def test_a_nod_sounds_unless_the_user_types_or_talks_with_her_in_another_language(self):
+        typing = {**self.server.user_now.snapshot(), "typing": True}
+        with patch.object(self.server.user_now, "snapshot", lambda: typing):
+            self.server.sound_of_clip(NOD)
+        with patch.object(self.server, "word_language", return_value="en"):
+            self.server.sound_of_clip(NOD)
+        self.assertEqual(self.heard(), [])
+        self.server.sound_of_clip(NOD)
+        self.assertEqual(self.heard(), ["agree_01"])
+
+    def test_a_gift_is_answered_at_once_in_words_and_voice_without_a_model_or_a_voice_engine(self):
+        self.server.mouth = None
+        self.give()
+        support.until(self, lambda: self.heard() == [LINES["gift"]] and not self.server._live_lines)
+        shown = "".join(item["data"]["text_delta"] for item in self.server.feed.since(0) if item["event"] == "line")
+        self.assertEqual((shown, self.server.busy()), (LINES["gift"], True))
+        self.played()
+        self.assertFalse(self.server.busy())
+        self.give()
+        support.until(self, lambda: self.heard() == [LINES["gift"], "thank_01"])
+
+    def test_an_announcement_waits_for_the_end_of_a_recording(self):
+        self.server.speech = support.FakeRelay()
+        for n, record in enumerate((self.pat, self.give)):
+            with self.subTest(record.__name__):
+                record()
+                support.until(self, lambda: len(self.heard()) == n + 1 and not self.server._live_lines)
+                self.server.announce({"ts": 1.0, "level": "P1", "kind": "session_failed", "headline": f"出错了 {n}", "project": "/repo",
+                                      "session_id": f"s{n}", "detail": None})
+                self.server._announce_due()
+                self.assertEqual(len(self.spoken()), n)
+                self.played()
+                self.server._announce_due()
+                self.assertEqual(self.spoken()[n:], [f"出错了 {n}"])
+
+    def test_the_bubble_knows_the_recording_of_a_line_and_can_stop_it(self):
+        self.server.mouth = None
+        self.give()
+        support.until(self, lambda: self.heard() and not self.server._live_lines)
+        final = [item["data"] for item in self.server.feed.since(0) if item["event"] == "line"][-1]
+        self.assertEqual([final["utterance_id"]], list(self.own.relay._utterances))
+        status, answer = self.request("POST", "/turn/cancel", {"reason": "client_cancel", "line_id": final["line_id"]})
+        self.assertEqual((status, answer.get("cancelled", {}).get("speech"), self.own.relay.busy()), (202, True, False), answer)
+
+    def test_muting_her_stops_a_recorded_line(self):
+        self.server.mouth = None
+        self.give()
+        support.until(self, lambda: self.heard() and not self.server._live_lines)
+        self.server.set_mute(True)
+        self.assertFalse(self.own.relay.busy())

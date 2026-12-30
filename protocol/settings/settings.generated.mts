@@ -458,6 +458,14 @@ const TABLE = [
     "restart": "none"
   },
   {
+    "key": "voice_own_sounds",
+    "id": "voiceOwnSounds",
+    "page": "features/chat",
+    "kind": "toggle",
+    "default": true,
+    "restart": "none"
+  },
+  {
     "key": "voice_inline_sounds",
     "id": "voiceInlineSounds",
     "page": "features/chat",

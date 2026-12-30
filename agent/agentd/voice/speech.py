@@ -786,6 +786,10 @@ class SpeechRelay:
             stream.close()
         return _Prepared(request, chunks, voicing) if chunks and current() else None
 
+    def prepared(self, text, chunks):
+        """add_clause's prepared for text whose AudioChunks are at hand."""
+        return _Prepared(self.request(text), chunks, None)
+
     def _voicing(self, request):
         voicing = getattr(self.engine, "voicing", None)
         return None if voicing is None else voicing(request)

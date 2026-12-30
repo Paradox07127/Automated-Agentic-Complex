@@ -30,6 +30,7 @@ ENGINE_INFO = {
     "breeze_api": EngineInfo(languages=("zh", "en"), breeze=True, reads_english=True),
     "gsv_api": EngineInfo(),
     "openai_speech": EngineInfo(reads_english=True),
+    "recorded": EngineInfo(local=True),  # voice.own_sounds: clauses whose audio is at hand
 }
 
 

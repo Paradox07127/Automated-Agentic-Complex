@@ -224,6 +224,7 @@ class CharacterSwitchMixin:
         if hiding and voiced is not None and self.of_her_own(voiced[0]):
             self._cut("hide")
         if hiding:
+            self.cut_recording()
             self.outside.release()
             self._withdraw_screen("hidden")
             self._leave_table("hidden")
