@@ -21,9 +21,9 @@ With Proactive Interaction set to “Only When Asked” she still keeps you comp
 
 ## Talk while you watch
 
-Talk to her at any time: “Who was that?”, “Why is he leaving?” She answers from what she saw and the subtitles she read, and looks at the picture again at the moment you ask.
+Talk to her at any time: “Who was that?”, “Why is he leaving?” She answers from what she saw and the subtitles she read, and looks at the picture again at the moment you ask. However long the film is, you can ask about its beginning: every few minutes she sums up the story and keeps it.
 
-She may say a word during a full-screen film or game too. While it plays she brings up nothing else by herself; reminders and task results come as usual. She stays silent in a meeting, while your microphone is in use and while you focus. If she talks too much, click “Show fewer like this” on the bubble.
+She may say a word during a full-screen film or game too, mostly with ten minutes or more between two. While it plays she brings up nothing else by herself; reminders and task results come as usual. She stays silent in a meeting, while your microphone is in use and while you focus. If she talks too much, click “Show fewer like this” on the bubble.
 
 ## How much she follows
 

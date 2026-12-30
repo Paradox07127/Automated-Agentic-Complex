@@ -6,7 +6,7 @@ import unittest
 import numpy as np
 
 import support  # noqa: F401
-from character.viewer import AGAIN, LATEST, SOONEST, WORDS, Viewer, parse
+from character.viewer import AGAIN, LATEST, SILENCE, SOONEST, WORDS, Viewer, parse
 from character_agent.harness.transport import HarnessError
 from character_agent.services.watch_talk import LOOKS, WatchTalk
 from observation.captions import Captions
@@ -133,12 +133,30 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual({pictures for _, pictures in self.engine.asked}, {0})
         self.assertLessEqual(self.sends, 1, "no picture is made for it once that is known")
 
-    def test_a_long_film_begins_a_new_conversation_from_her_log(self):
-        self.engine.answers = ["seen: 开场的雨夜\nfeel: calm 0\nsay: -"]
+    def test_of_a_long_film_she_keeps_the_story_of_each_part_and_begins_a_new_conversation_from_it(self):
+        self.engine.answers = ["seen: 开场的雨夜\nfeel: calm 0\nsay: -"] + [QUIET] * (LOOKS - 1) + ["林夏为了救弟弟，把信交给了老周。"]
         self.watch((LOOKS + 1) * int(LATEST))
-        self.assertEqual(self.engine.opened, 2)
-        self.assertIn("开场的雨夜", self.engine.asked[LOOKS][0])
+        self.assertEqual((self.engine.opened, len(self.engine.asked)), (2, LOOKS + 2))
         self.assertEqual(len(self.engine.asked), self.engine.metered)
+        for told in (self.engine.asked[-1][0], self.viewer.told()):
+            self.assertIn("林夏为了救弟弟，把信交给了老周。", told)
+            self.assertNotIn("开场的雨夜", told)
+
+    def test_without_the_story_of_a_part_she_keeps_the_lines_of_it(self):
+        self.engine.answers = ["seen: 开场的雨夜\nfeel: calm 0\nsay: -"] + [QUIET] * (LOOKS - 1) + ["quota_exhausted"]
+        self.watch(LOOKS * int(LATEST) + int(AGAIN + LATEST))
+        self.assertIn("开场的雨夜", self.engine.asked[LOOKS + 1][0])
+        self.assertIn("开场的雨夜", self.viewer.told())
+
+    def test_after_a_long_silence_a_strong_moment_is_enough_to_speak(self):
+        strong = "seen: b\nfeel: surprised 2\nsay: 哇"
+        self.engine.answers = [strong] * 40
+        self.watch(int(SILENCE) - 1)
+        self.assertEqual(self.said, [])
+        self.watch(int(LATEST) + 1)
+        self.assertEqual(self.said, ["哇"])
+        self.watch(int(SILENCE) - int(LATEST) - 1)
+        self.assertEqual(self.said, ["哇"])
 
     def test_a_failed_model_waits_and_loses_no_words(self):
         self.engine.answers = ["quota_exhausted"]
@@ -223,6 +241,12 @@ class CaptionsTest(unittest.TestCase):
             for at, lines in enumerate([[first], [first], [], [second], [second], []]):
                 found += captions.read(at, lines)
             self.assertEqual([text for _, text in found], [first, second])
+
+    def test_each_line_comes_with_the_name_that_stands_above_it(self):
+        captions, found = Captions(), []
+        for at, lines in enumerate([["陈千语", "你来了。"], ["陈千语", "坐吧。"], ["佩丽卡", "谢谢你，千语。"], ["陈千语", "别客气。"], []]):
+            found += captions.read(at, lines)
+        self.assertEqual([text for _, text in found], ["陈千语: 你来了。", "陈千语: 坐吧。", "佩丽卡", "谢谢你，千语。", "陈千语: 别客气。"])
 
     def test_writing_that_stays_comes_once(self):
         captions = Captions()

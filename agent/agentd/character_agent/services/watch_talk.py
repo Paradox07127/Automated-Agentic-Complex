@@ -24,8 +24,37 @@ class WatchTalk:
     def answer(self, rules, recap, news, jpeg):
         """The model's words. rules(pictures) -> its instructions, news(pictures) -> what is new, for a model that takes pictures or not; recap() -> what
         a new conversation begins with. ValueError with the code of a failure; after any failure the next answer begins a new conversation."""
+        def opened(config):
+            if self._session is None or self._config != config or self._looks >= LOOKS or not self._session.running:
+                self._hang_up()
+                self._config, self._looks = config, 0
+                session = self._session = self._engine._session_factory([], {**config, "effort": "low"}, actor_id="watch-" + secrets.token_hex(8),
+                                                                        native_tools=False)
+                self.takes_pictures = session.takes_pictures(rules(True), self._over.is_set)
+                self._rules = rules(self.takes_pictures)
+                told = recap() + news(self.takes_pictures)
+            else:
+                session, told = self._session, news(self.takes_pictures)
+            return session, told, [{"mimeType": "image/jpeg", "data": jpeg}] if jpeg and self.takes_pictures else ()
+        text = self._run(opened)
+        self._looks += 1
+        return text
+
+    def full(self):
+        """Whether the next answer begins a new conversation, so that this one is to be summed up."""
+        return self._session is not None and self._looks >= LOOKS
+
+    def sum_up(self, request):
+        """The model's words about the whole conversation, which ends with them. Fails as answer() does."""
         try:
-            return self._answer(rules, recap, news, jpeg)
+            return self._run(lambda config: (self._session, request, ()))
+        finally:
+            self._hang_up()
+
+    def _run(self, opened):
+        """opened(config) -> (session, what it is told, images)."""
+        try:
+            return self._stream(opened)
         except Exception as error:
             self._hang_up()
             if isinstance(error, HarnessError):
@@ -34,25 +63,16 @@ class WatchTalk:
                 raise ValueError(str(error)) from None
             raise
 
-    def _answer(self, rules, recap, news, jpeg):
+    def _stream(self, opened):
         engine = self._engine
         config = engine.config(background=True)
         if refused := engine.route_error(config) or self._usage.start(PURPOSE):
             raise ValueError(refused)
         started, result, said, ran = time.monotonic(), {}, [], False
         try:
-            if self._session is None or self._config != config or self._looks >= LOOKS or not self._session.running:
-                self._hang_up()
-                self._config, self._looks = config, 0
-                session = self._session = engine._session_factory([], {**config, "effort": "low"}, actor_id="watch-" + secrets.token_hex(8), native_tools=False)
-                self.takes_pictures = session.takes_pictures(rules(True), self._over.is_set)
-                self._rules = rules(self.takes_pictures)
-                told = recap() + news(self.takes_pictures)
-            else:
-                session, told = self._session, news(self.takes_pictures)
-            images = [{"mimeType": "image/jpeg", "data": jpeg}] if jpeg and self.takes_pictures else ()
+            session, told, images = opened(config)
             for event in session.stream(told, system_prompt=self._rules, cancelled=self._over.is_set, run_id="watch-" + secrets.token_hex(8),
-                                              images=images, timeout=TIMEOUT):
+                                        images=images, timeout=TIMEOUT):
                 ran = True
                 if event["type"] == "text_delta":
                     said.append(event["text"])
@@ -62,7 +82,6 @@ class WatchTalk:
                     result = event
             if not result.get("success"):
                 raise ValueError(failure_code(result, result.get("error") or "incomplete"))
-            self._looks += 1
             return result.get("text") or "".join(said)
         finally:
             try:

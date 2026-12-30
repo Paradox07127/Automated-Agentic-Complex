@@ -2,6 +2,7 @@
 
 LIKE = 0.7  # share of character pairs two readings of one line have in common, whatever was misread
 PART = 0.6  # length of a reading, of the longer one, from which it may be the same whole line
+NAME = 16  # characters a line may have at most to go before the one under it, as a speaker's name
 STANDS = 8.0  # seconds a line may stand before it counts as read; subtitles go sooner
 AGAIN = 30.0  # seconds after its end in which the same line is no news
 
@@ -24,25 +25,33 @@ def _grows(part, whole):
 
 class Captions:
     def __init__(self):
-        self._standing = []  # [text in its longest reading, first seen, last seen, told]
+        self._standing = []  # [text in its longest reading, first seen, last seen, told, the row above it or None]
 
     def read(self, at, lines):
-        """lines: what stands on the picture at `at` seconds. [(first seen, text)] of each line that has now been read whole."""
+        """lines: what stands on the picture at `at` seconds, from the top. [(first seen, text)] of each line that has now been read whole; a
+        name above it that stands on, or was told before, goes with it."""
+        above = None
         last = max((row[2] for row in self._standing), default=at)
         for text in (line.strip() for line in lines):
             if not any(map(str.isalpha, text)):
                 continue
             row = next((row for row in self._standing if _same(row[0], text) or not row[3] and row[2] >= last and _grows(row[0], text)), None)
             if row is None:
-                self._standing.append([text, at, at, False])
+                row = [text, at, at, False, above]
+                self._standing.append(row)
             else:
                 row[2] = at
                 if not row[3] and len(text) > len(row[0]):
                     row[0] = text
+            above = row
+        read = [row for row in self._standing if not row[3] and (row[2] < at or at - row[1] >= STANDS)]
         whole = []
-        for row in self._standing:
-            if not row[3] and (row[2] < at or at - row[1] >= STANDS):
-                row[3] = True
+        for row in read:
+            above, row[4], row[3] = row[4], None, True
+            if above is not None and len(above[0]) <= NAME and not any(above is other for other in read):
+                above[3] = True
+                whole.append((row[1], f"{above[0]}: {row[0]}"))
+            else:
                 whole.append((row[1], row[0]))
         self._standing = [row for row in self._standing if at - row[2] < AGAIN]
         return whole
