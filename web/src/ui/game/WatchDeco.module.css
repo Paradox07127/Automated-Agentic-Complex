@@ -82,4 +82,5 @@
   width: 298px;
   height: 56px;
   translate: -50% -50%;
+  mask-mode: luminance;
 }

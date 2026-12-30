@@ -5,6 +5,9 @@
   --sr-ink: var(--ef-hud-ink);
   --sr-ink-2: var(--ef-k-w62);
   --sr-deco: var(--ef-hud-ink);
+  --sr-deco-a: 0.2;
+  --sr-hatch: 0.3;
+  --sr-end: var(--ef-sp-16);
   position: relative;
   isolation: isolate;
   display: grid;
@@ -13,7 +16,8 @@
   column-gap: var(--ef-sp-12);
   min-height: var(--ef-row-min);
   margin-bottom: var(--ef-sp-2);
-  padding: var(--ef-row-pad-y) var(--ef-sp-16) var(--ef-row-pad-y) var(--ef-sp-34);
+  padding: var(--ef-row-pad-y) var(--sr-end) var(--ef-row-pad-y) var(--ef-sp-34);
+  border-radius: var(--ef-r-g3);
   background: var(--sr-plate);
   box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--sr-rim);
   color: var(--sr-ink);
@@ -26,37 +30,63 @@
   --sr-ink: var(--ef-text-1);
   --sr-ink-2: var(--ef-text-2);
   --sr-deco: var(--ef-text-1);
+  --sr-deco-a: 0.15;
+  --sr-hatch: 0.12;
 }
 
 /* The character panel's row: a darker flat plate, 14.5 px titles, a 12 px right end. */
 .row[data-theme='dark'] {
   --sr-plate: var(--ef-k-row-char);
-  padding-right: var(--ef-sp-12);
+  --sr-end: var(--ef-sp-12);
   font-size: var(--ef-fs-14h);
 }
 
+/* From the back: the plate, the contour lines and the dots, the stripes, then the darker stripes behind a switch. */
 :global(html[data-kit]) .row::after {
   content: '';
   position: absolute;
-  z-index: -1;
+  z-index: -3;
   inset: 0;
+  border-radius: inherit;
   background: var(--sr-deco);
-  mask: url('/game-ui/kit/deco_settings_bg_contour.png') left 131px center / 235px 46px no-repeat;
-  opacity: 0.15;
+  /* The third image thins the second: to three quarters of the dots. */
+  mask:
+    url('/game-ui/kit/settings_row_dots.png') right 3px top 1px / 498px 44px repeat-y add,
+    url('/game-ui/kit/deco_settings_bg_contour.png') left 13px center / auto clamp(48px, 100%, 64px) no-repeat intersect,
+    linear-gradient(rgb(0 0 0 / 0.75), rgb(0 0 0 / 0.75));
+  opacity: var(--sr-deco-a);
   pointer-events: none;
 }
 
+/* The stripes are in the image's colours, not in its alpha, so it is drawn and not used as a mask. */
 :global(html[data-kit]) .row::before {
   content: '';
   position: absolute;
-  z-index: -1;
-  top: 1px;
-  bottom: 1px;
-  left: 1px;
-  width: 56px;
-  background: var(--sr-deco);
-  mask: url('/game-ui/kit/deco_settings_texture.png') left center / 66px 100% no-repeat;
+  z-index: -2;
+  inset: 1px 1px 1px 2px;
+  background: url('/game-ui/kit/settings_row_stripes.png') left top / 63.5px 46px repeat-y;
   opacity: 0.1;
+  pointer-events: none;
+}
+
+/* Behind the switch that ends the row, from a little left of it to the row's right end. */
+:global(html[data-kit]) .row:not([data-compact]) > .ctl:has(> :is([data-stub='Switch'], [data-stub='GameSeg']):last-child) {
+  position: relative;
+  align-self: stretch;
+}
+
+.ctl > :is([data-stub='Switch'], [data-stub='GameSeg']):last-child {
+  anchor-name: --sr-switch;
+}
+
+:global(html[data-kit]) .row:not([data-compact]) > .ctl:has(> :is([data-stub='Switch'], [data-stub='GameSeg']):last-child)::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: calc(2px - var(--ef-row-pad-y)) calc(4px - var(--sr-end)) calc(2px - var(--ef-row-pad-y)) calc(anchor(--sr-switch left) - 14px);
+  background: url('/game-ui/kit/settings_row_switch.png') right top / 246.5px 44px repeat-y;
+  mask: linear-gradient(to right, transparent, #000 40%);
+  opacity: var(--sr-hatch);
   pointer-events: none;
 }
 

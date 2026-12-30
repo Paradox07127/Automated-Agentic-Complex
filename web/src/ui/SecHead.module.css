@@ -35,7 +35,7 @@
   background: var(--sec-bar);
 }
 
-/* End ticks: 42×4 at the right end of a 46×5 box. */
+/* End mark. */
 .end {
   position: absolute;
   top: 14px;
@@ -45,7 +45,12 @@
 }
 
 :global(html[data-kit]) .end {
-  background: var(--ef-k-w50);
+  background: rgb(from var(--sec-rule) r g b / 0.5);
+  mask: url('/game-ui/kit/settings_title_end.png') center / 46px 5px no-repeat;
+}
+
+/* A chapter of the task list ends as the game's task list does. */
+:global(html[data-kit]) .head:has(.count[data-block]) .end {
   mask: url('/game-ui/kit/deco_mission_end.png') right center / 42px 4px no-repeat;
 }
 

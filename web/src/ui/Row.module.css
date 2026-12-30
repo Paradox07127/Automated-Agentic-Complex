@@ -60,7 +60,7 @@
 /* Twill in the category colour, fading out to the right. */
 :global(html[data-kit]) .row::after {
   background: var(--row-cat);
-  mask: url('/game-ui/kit/bg_mission_select_twill_cell.png') left center / 94px 100% no-repeat;
+  mask: url('/game-ui/kit/bg_mission_select_twill_cell.png') left center / 94px 100% no-repeat luminance;
 }
 
 :global([data-theme='light']) .row {

@@ -11,6 +11,12 @@
   margin-bottom: 0;
 }
 
+/* The game's two load rows are plain plates. */
+.strip.strip > [data-stub='SRow']::before,
+.strip.strip > [data-stub='SRow']::after {
+  content: none;
+}
+
 /* The state word after the title: 10 from it, 13 px, the bar's own colour. */
 .state {
   margin-left: var(--ef-sp-4);
