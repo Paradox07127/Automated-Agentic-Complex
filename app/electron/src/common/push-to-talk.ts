@@ -772,14 +772,15 @@ export class PushToTalk {
 
   private async record(): Promise<void> {
     const run = this.voiceRun;
-    // The download hint stays.
-    if (this.box === null && this.recorder.mic === 'granted' && this.fetching === null) {
-      this.cancelDismissal?.();
-      this.show({ kind: 'listening' });
-    }
     let prompted = false, box = null as Box;
     const why = await this.recorder.start(this.sink, { locale: () => this.openingLocale(), wanted: () => this.releasedAt === null,
-      opening: () => this.hold(),
+      opening: async () => {
+        await this.hold();
+        // What is said before the microphone opens is lost.
+        if (this.box !== null || this.releasedAt !== null) return;
+        this.cancelDismissal?.();
+        this.show({ kind: 'listening' });
+      },
       prompting: () => {
         // The prompt outlasts the press, and a new press may begin meanwhile.
         this.idle();
@@ -799,13 +800,12 @@ export class PushToTalk {
     }
     if (why === null) {
       this.phase = 'recording';
-      if (this.box === null && this.hint?.kind !== 'listening') this.show({ kind: 'listening' });
       if (this.releasedAt !== null) return this.stop();
       this.prewarm();
     } else if (why === 'cancelled') {
       this.idle();
       this.ports.log('VOICE discarded');
-      this.discarded(words('tooShort'));
+      this.discarded(words(this.releasedAt! - this.pressedAt < MIN_HOLD_MS ? 'tooShort' : 'notStarted'));
     } else if (why === 'model_downloading' || why === 'model_missing') {
       this.idle();
       this.answer({ why: startFailed(why) });

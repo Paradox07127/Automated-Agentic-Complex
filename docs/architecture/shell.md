@@ -183,7 +183,7 @@ attention 采样（每秒一拍，读前台窗口、标题和输入计数）：
 `src/common/push-to-talk.ts` 组合 helper 的 op：
 
 - agentd 在运行、helper 握过手时用 `voice_hotkey` 注册。单键（`right_option`，Windows 上还有 `right_control`）按满 0.15 s 才开始；组合键立即开始。
-- 麦克风已允许就开始录音，没决定时先弹系统框、这次不录。权限、识别模型和输入设备都在时，`mic.start` 前先 `POST /speech/hold`（`on: true`，每 4 s 再发一次；agentd 过 10 s 没收到就自己放开），再发 C3 `stop_speech`：她不出声，这一回合照常进行。麦克风等 hold 有了回音才打开，最多等 0.1 s，免得录进她最后的声音。agentd 没有接受 hold 时，被切断的那一句不会再说，所以这次按下就和短按一样打断她。
+- 麦克风已允许就开始录音，没决定时先弹系统框、这次不录。权限、识别模型和输入设备都在时，`mic.start` 前先 `POST /speech/hold`（`on: true`，每 4 s 再发一次；agentd 过 10 s 没收到就自己放开），再发 C3 `stop_speech`：她不出声，这一回合照常进行。麦克风等 hold 有了回音才打开，最多等 0.1 s，免得录进她最后的声音。agentd 没有接受 hold 时，被切断的那一句不会再说，所以这次按下就和短按一样打断她。录音提示在 `mic.start` 发出时才出现；还没到这一步就松开，这次什么也没录，提示说语音输入没能启动，按住不到 0.3 s 的则说太短。
 - helper 报 `speech.started`（Apple 的识别器认出字、SenseVoice 的语音检测听到人声；`began_at` 不早于发出 `stop_speech` 的时刻；更早的可能是录进去的她自己的声音，只留在录音里）、松开后识别出文字、短按（不到 0.3 s）或按 Esc 时打断她：C3 `stop_speech` 加 `POST /turn/cancel`（`reason: "barge_in"`），每次按下最多一次。其他结束方式发 `on: false`，她从被打断的那一句重新说起。
 - `mic.start` 要等识别器就绪才回话，麦克风在这之前已经在录。这时松开就发 `mic.pause`，之后的声音不收，已录的照样识别；`mic.start` 回话前又按下就接着录。
 - 松开后按住不到 0.3 s 或没有识别出文字就不发，否则 `POST /say`（`source: "voice"`）。每次发送带一个新的 `Idempotency-Key`，连接断了用同一个键再发一次。

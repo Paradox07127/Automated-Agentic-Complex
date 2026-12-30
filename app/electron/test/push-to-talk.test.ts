@@ -210,7 +210,8 @@ test('a release before the microphone opens leaves her turn running and releases
     await s.settle(20);
     assert.ok(!s.ops().includes('mic.start') && !s.ops().includes('mic.stop'));
     assert.deepEqual(s.her, waiting === 'locale' ? [] : ['hold', 'stop', 'release']);
-    assert.deepEqual(s.last(), { phase: 'error', error: i18n.t('appCommon:pushToTalk.hint.tooShort') });
+    assert.deepEqual(s.hints.map((h) => h?.kind), ['discarded'], 'the card never says that she listens');
+    assert.deepEqual(s.last(), { phase: 'error', error: hint(waiting === 'locale' ? 'notStarted' : 'tooShort') });
     await s.advance(1500);
     assert.deepEqual(s.last(), { phase: 'idle' });
   }
@@ -370,7 +371,7 @@ test('the collaboration bar\'s own button brings its words to the bar, by the sa
   assert.deepEqual([calls, s.posts], [['start', 'stop', 'start', 'stop'], []]);
 });
 
-const hint = (key: 'tooShort' | 'nothingHeard' | 'notSent' | 'micLost' | 'unavailable' | 'busy' | 'stopped') =>
+const hint = (key: 'tooShort' | 'notStarted' | 'nothingHeard' | 'notSent' | 'micLost' | 'unavailable' | 'busy' | 'stopped') =>
   i18n.t(`appCommon:pushToTalk.hint.${key}`);
 
 test('a recording ended by anything but the user\'s release closes the microphone at once and sends nothing', async () => {
