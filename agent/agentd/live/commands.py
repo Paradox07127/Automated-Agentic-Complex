@@ -9,7 +9,7 @@ from tool_gateway.computer_use import KEYS, MODIFIERS
 HANDS = frozenset(("click", "double", "right", "move", "drag", "scroll", "type", "key"))  # real mouse and keyboard input
 SHAPES = frozenset(("box", "ring", "arrow", "line", "arc", "path", "ink", "highlight", "label", "hand", "note", "sketch"))
 PAGE_LAYOUTS = ("inline", "aside", "card")
-MARKED = SHAPES | {*PAGE_LAYOUTS, "point", "look", "walk", "unit"}
+MARKED = SHAPES | {*PAGE_LAYOUTS, "point", "look", "walk"}
 OPS = HANDS | MARKED | {"say", "hold", "done", "wait", "open", "search", "display", "handoff", "erase"}
 _COMMAND = re.compile(r'\[\s*(?:\[\s*)?"(?:' + "|".join(sorted(OPS)) + ')"')
 MAX_LINE = 8192
@@ -158,7 +158,7 @@ def _valid(op, a, size):
         return n == 1 and _number(a[0]) and 0 < a[0] <= MAX_WAIT
     if op == "display":
         return n == 1 and type(a[0]) is int and a[0] > 0
-    if op in ("look", "walk", "unit"):
+    if op in ("look", "walk"):
         return n == 2 and _point(*a, size)
     if op == "point":
         return n in (4, 5) and _box(a, size) and (n == 4 or _text(a[4]))

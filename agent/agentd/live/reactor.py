@@ -155,7 +155,7 @@ class Reactor:
             return box(min(xs), min(ys), max(max(xs) - min(xs), 1), max(max(ys) - min(ys), 1))
         if op == "point":
             mark = Mark("@target", "box", box(*a[:4]), a[4] if len(a) == 5 else None)
-        elif op in ("look", "walk", "unit"):
+        elif op in ("look", "walk"):
             mark = Mark("@target", "pointer", _around(frame, *a, 12))
         elif op in ("path", "ink", "highlight"):
             mark = Mark(a[0], op, bounds(a[2]), points=tuple(a[2]), speed=a[1])
@@ -189,7 +189,7 @@ class Reactor:
                 self.mark(mark, frame, measure=True)
             self._pending[mark.id] = (mark, frame, self._fed)
             return True
-        return self.mark(mark, frame, gesture=op if op in ("look", "walk", "unit") else None)
+        return self.mark(mark, frame, gesture=op if op in ("look", "walk") else None)
 
     def _draw_pending(self):
         for mark, frame, _ in self._pending.values():
