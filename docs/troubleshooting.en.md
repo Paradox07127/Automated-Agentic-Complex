@@ -43,7 +43,7 @@ Each line of `error.jsonl` and `agentd-error.jsonl` is one JSON object:
 | Field | Meaning |
 |---|---|
 | `t` | UTC time, ISO 8601, to the millisecond |
-| `component` | The part that wrote it. `error.jsonl`: `shell`, `renderer-link`, `bridge`, `page`, `agentd`, `host`, `helper`, `tts`; `agentd-error.jsonl`: `agentd` |
+| `component` | The part that wrote it. `error.jsonl`: `shell`, `renderer-link`, `bridge`, `page`, `agentd`, `host`, `helper`; `agentd-error.jsonl`: `agentd` |
 | `code` | The error code; see the table at the end of this page |
 | `message` | One English line, at most 300 characters; what each code of the shell writes is in `ERROR_CODES` of `app/electron/src/common/error-record.ts`; for the main forms of agentd see `agent/agentd/daemon/tracing.py` (`<source> turn failed: …`) and `agent/agentd/api/handler.py` (`<route> <code>`) |
 | `detail` | Optional raw detail (exception, exit cause, the Operator view's `error:` line), at most 500 characters |

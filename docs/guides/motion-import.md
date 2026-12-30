@@ -4,7 +4,7 @@
 
 ## 概述
 
-App 用 `agent/agentd/motion_tool.py import` 把 BVH、glTF/GLB、VRMA、FBX 动作导入当前角色；VMD 是舞蹈，由 `agent/agentd/dance_tool.py` 收进所有角色共用的舞蹈库，不进角色包。所有格式都走 `motion_import.pipeline.import_file`，结果是 `endfield-motion-import/v1`。
+App 用 `agent/agentd/motion_tool.py import` 把 BVH、glTF/GLB、VRMA、FBX 动作导入当前角色；VMD 是舞蹈，由 `agent/agentd/dance_tool.py` 收进所有角色共用的舞蹈库，不进角色包。角色动作的各种格式都走 `motion_import.pipeline.import_file`，结果是 `endfield-motion-import/v1`。
 
 在 App 里，在「角色 › 动作」导入动作，或直接把 `.vmd`（进舞蹈库）、`.bvh` / `.vrma`（进当前角色动作）拖到桌面角色身上。
 

@@ -20,7 +20,7 @@ Turning it off only hides these pages and settings; nothing is deleted. Settings
 
 ## The Diagnostics page
 
-Click "Diagnostics" on Home, or the "Service" or "Operator" tag at the top. Without Developer Mode this page has three tabs, "Overview", "Remarks & Usage" and "Errors": which parts are running, what was spent today, and what went wrong. You can copy the diagnostic info and restart. Each error says its reason and what to do.
+Click the "Service" or "Operator" tag at the top of Home; with Developer Mode on, Home also has a "Diagnostics" button. Without Developer Mode this page has three tabs, "Overview", "Remarks & Usage" and "Errors": which parts are running, what was spent today, and what went wrong. You can copy the diagnostic info and restart. Each error says its reason and what to do.
 
 With it on you also get "Chat Turns", "Logs" and the internal numbers. Press Q, E or the number keys to switch tabs:
 

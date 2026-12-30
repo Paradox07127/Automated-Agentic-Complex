@@ -17,12 +17,13 @@ The top navigation bar switches between **Daily Report** (`⌘1`), **Chat** (`�
 
 Each capability is a plug-in with its own switch, managed on the separate **Features** page (`⌘6` / `Ctrl+6`, with a skill-tree canvas, a list view and import of local custom plug-ins). Only **AI Chat**, **Voice** (on slower machines the first launch mutes her voice; you can still talk to her), **Dance** and **Cards with the Operator** are on by default; everything else starts off. A disabled plug-in does no background polling or model calls, and its feature detail offers only the switch, with its settings listed by name and greyed out until it is on. The keys for switched-off plug-ins on the home page, page tabs and the menu bar console are drawn with a padlock, and a click goes to the switch. Most switches take effect at once; for the others the background service restarts by itself, which takes a few seconds and lets running work finish first.
 
-### 14 Built-in Plug-ins (+ Custom Plug-ins)
+### 16 Built-in Plug-ins (+ Custom Plug-ins)
 
 - **Enabled by default**:
   - **AI Chat**: conversations with the Operator, memory, and proactive interaction.
   - **Voice**: spoken replies and push-to-talk or tap-to-talk voice input (on slower machines the first launch mutes her voice; voice input stays).
   - **Dance**: drop .vmd or MMD dance files onto the desktop Operator, or import them in Operator › Dance, to dance with music; read on this computer only, no model calls.
+  - **Cards with the Operator**: pick Features › Cards from the Quick Wheel to open the table and play twenty-one or Dou Dizhu with the Operator.
 - **Opt-in (off by default)**:
   - **Screen Awareness**: local foreground window and activity summaries for proactive companionship and reports.
   - **Read My Screen**: reads the foreground window, selected text, or clipboard only when you press its hotkey, click a button, or hold to talk; it can point at the screen with a box and guide you step by step.
@@ -31,10 +32,11 @@ Each capability is a plug-in with its own switch, managed on the separate **Feat
   - **Tasks & Schedules**: longer tasks and recurring schedules in the background; she reads your files only after you give them to her.
   - **Computer Control**: inspection, reading, screenshots, and UI actions on native windows; it stops when you touch the keyboard or mouse.
   - **External Agent Access**: allows other local agents to talk to the Operator via MCP or CLI.
-  - **Motion Generation**: calls an external motion generation service to synthesize Operator animations from text prompts.
-  - **Video Motion Capture**: calls an external video motion capture service to extract body, 3D fingers, face, and gaze onto the Operator.
-  - **Cards with the Operator**: pick Features › Cards from the Quick Wheel to open the table and play twenty-one or Dou Dizhu with the Operator.
+  - **Motion Generation**: makes Operator animations from a text description, with the downloadable motion component or a service of your own.
+  - **Video Motion Capture**: takes body, fingers, face, and gaze from a video onto the Operator, with the downloadable capture component or a service of your own.
   - **Live Desktop Collaboration**: start from Features › Collaborate on the Quick Wheel to ask the Operator to explain, guide, or act live; shared views and text go to the Claude or ChatGPT account signed in on this computer, within its plan; without one, to an OpenAI key, or else to the chat model, billed by usage.
+  - **Watch Together**: pick a game or video window, and the Operator quietly watches it and now and then looks back at you; no screenshots, no model calls, nothing sent out. Browser windows are not supported yet.
+  - **Game Dailies**: does daily tasks with tools you installed yourself, MaaEnd for Endfield and maa-cli for Arknights, and reports progress and results.
 - **Custom plug-ins**: on the Features page, click **New plug-in…** to make one from a name and a question, or **Import plug-in…** to import a local plug-in package or folder; then call its actions by typing `/` in quick input or from `⌘K`.
 
 ### Settings Groups Overview (8 groups; plug-ins live on the Features page)

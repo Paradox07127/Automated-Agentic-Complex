@@ -2,7 +2,7 @@
 
 [简体中文](overview.md)
 
-**Agentic Complex** is an experimental desktop character and personal agent app primarily targeting Apple Silicon macOS (with Windows x64 support in active development). The Electron shell manages windows, the tray, and child processes; the control panel and desktop panels are its web windows. A native helper provides platform services such as system permissions, screen reading, capture, and push-to-talk. `agentd` handles character conversations, tasks, memory, and tool calls. The Metal host on macOS (or the work-in-progress Vulkan host on Windows) loads rendering and animation assets from the character library. By default the built-in Breeze engine synthesizes speech on this computer (download or import a voice model in Features › Voice first); another voice engine or an external TTS service can be used instead. Without a usable voice engine, replies are shown as text only.
+**Agentic Complex** is an experimental desktop character and personal agent app for macOS on Apple silicon and Windows x64. Both run the same shell, web UI, agentd and character packages; only the platform helper and the renderer are written once per system. The Electron shell manages windows, the tray, and child processes; the control panel and desktop panels are its web windows. A native helper provides platform services such as system permissions, screen reading, capture, and push-to-talk. `agentd` handles character conversations, tasks, memory, and tool calls. The Metal host on macOS (or the Vulkan host on Windows) loads rendering and animation assets from the character library. By default the built-in Breeze engine synthesizes speech on this computer (download or import a voice model in Features › Voice first); another voice engine or an external TTS service can be used instead. Without a usable voice engine, replies are shown as text only.
 
 See the [product guide](../product.en.md) for features and interaction design.
 
@@ -20,7 +20,8 @@ See the [product guide](../product.en.md) for features and interaction design.
 | `voice/` | Patches and build scripts of the voice engines that ship with the app (`gsv/`, `breeze/`) and the MLX gsv service (`mlx/`). See [Speech synthesis service](voice.en.md). |
 | `protocol/` | Interfaces between components: the process protocols C1, C2, C3, C6, C8, C9, and C12, the shared file C10, `ui-bridge` (app host ↔ web UI), and the character library format. It contains registries, validators, and test fixtures. |
 | `tools/` | `dev/` provides the Dev Console, `qa/` gates and path checks, `release/` releases, packaging, and gate receipts, and `platform/` GPU locking and signing. See [Development](../development.en.md) for commands. |
-| `docs/` | Current architecture, development, and design documentation. |
+| `docs/` | Current architecture, development, and design documentation; `manual/` is the source of the in-app manual. |
+| `docs-site/` | The Astro project that turns `docs/` into the documentation site and the in-app manual. It holds no text of its own; the site opens on `docs/index.md`, and `docs/README.md` is only the index GitHub shows. |
 | `private` | Local content, not in the public repository. |
 
 Git excludes these generated or machine-local directories.
@@ -68,6 +69,6 @@ See the [tool gateway](tool-gateway.en.md) for authorization by tool path, relea
 | `Contents/Resources/components/<ID>/` | `component.json` manifest, with a `payload/` directory for components other than host and renderer. |
 | `Contents/Resources/distribution.json` | Distribution identity, layout, port, and build version. |
 
-The work-in-progress Windows x64 portable build is assembled into an `Agentic Complex\` directory by `tools/release/package_windows.py`; see [releases · Windows portable directory](../../tools/release/README.en.md#windows-portable-directory).
+The Windows x64 program directory is assembled into an `Agentic Complex\` directory by `tools/release/package_windows.py`; see [releases · Windows portable directory](../../tools/release/README.en.md#windows-portable-directory).
 
 The external TTS service is deployed separately.

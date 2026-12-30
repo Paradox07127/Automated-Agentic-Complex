@@ -4,7 +4,7 @@
 
 ## Overview
 
-The app imports BVH, glTF/GLB, VRMA and FBX motion into the current Operator with `agent/agentd/motion_tool.py import`; a VMD is a dance, which `agent/agentd/dance_tool.py` keeps in the dance library every Operator shares, outside the Operator packs. Every format goes through `motion_import.pipeline.import_file`, and the result is `endfield-motion-import/v1`.
+The app imports BVH, glTF/GLB, VRMA and FBX motion into the current Operator with `agent/agentd/motion_tool.py import`; a VMD is a dance, which `agent/agentd/dance_tool.py` keeps in the dance library every Operator shares, outside the Operator packs. Every format of an Operator's motion goes through `motion_import.pipeline.import_file`, and the result is `endfield-motion-import/v1`.
 
 In the app, import motion from Operator › Motions, or drop a `.vmd` (into the dance library) or a `.bvh` / `.vrma` (into the current Operator's motions) directly onto the desktop Operator.
 

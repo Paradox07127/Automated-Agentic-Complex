@@ -43,7 +43,7 @@ config.json 在应用数据目录里；它的 `support_dir`、`agentd_state_dir`
 | 字段 | 说明 |
 |---|---|
 | `t` | UTC 时间，ISO 8601，到毫秒 |
-| `component` | 写入的部分。`error.jsonl`：`shell`、`renderer-link`、`bridge`、`page`、`agentd`、`host`、`helper`、`tts`；`agentd-error.jsonl`：`agentd` |
+| `component` | 写入的部分。`error.jsonl`：`shell`、`renderer-link`、`bridge`、`page`、`agentd`、`host`、`helper`；`agentd-error.jsonl`：`agentd` |
 | `code` | 错误码，查本页末尾的表 |
 | `message` | 一行英文说明，最多 300 字符；外壳各码的写法见 `app/electron/src/common/error-record.ts` 的 `ERROR_CODES`；后台服务主要的写法见 `agent/agentd/daemon/tracing.py`（`<来源> turn failed: …`）和 `agent/agentd/api/handler.py`（`<路由> <码>`） |
 | `detail` | 可选，原文细节（异常、退出原因、角色画面的 `error:` 行），最多 500 字符 |

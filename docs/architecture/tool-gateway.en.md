@@ -11,6 +11,8 @@ For each tool call offered to a model, `agent/agentd/tool_gateway/` selects the 
 | [ledger.py](../../agent/agentd/tool_gateway/ledger.py) | `EffectLedger`, the bookkeeping API for the `character_effects` table in `runs.sqlite` (`infra.paths.runs_db()`): effects are prepared and settled only through it. |
 | [desktop.py](../../agent/agentd/tool_gateway/desktop.py) | `DesktopLeases` for character runs, plus `release_session` and `status` for app-owned sessions. This module is the only constructor of `ComputerControlClient`. |
 | [gateway.py](../../agent/agentd/tool_gateway/gateway.py) | `ToolGateway` (one per `CharacterAgentController`, as `self.tools`). |
+| [computer_use.py](../../agent/agentd/tool_gateway/computer_use.py) | `ComputerControlClient`: checks the arguments of the desktop tools, runs them through the shell and words what the model sees; it never retries a denied or ambiguous action. |
+| [web.py](../../agent/agentd/tool_gateway/web.py), [net_guard.py](../../agent/agentd/tool_gateway/net_guard.py) | Web search and page reading; `net_guard` checks the address, the redirects and the IP it resolves to. |
 
 The rules are one table in [danger.py](../../agent/agentd/sessions/danger.py): a rule name and a regular expression a row, searched in the whole command, in quotes too; a file is judged by its path. It marks a card red and tells the automatic mode which calls to look at twice; it blocks no command. `ApprovalBroker` in [approvals.py](../../agent/agentd/sessions/approvals.py) holds every approval card; approvals of her own work reach it through [services/approvals.py](../../agent/agentd/character_agent/services/approvals.py). The web card is [ApprovalCard.tsx](../../web/src/features/approval/ApprovalCard.tsx).
 

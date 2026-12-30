@@ -102,7 +102,7 @@ You can only change motions you imported and motions she made.
 | This motion is already imported | Find it in "Library" |
 | Switching Operators or another import is running | Wait for it to finish, then try again |
 
-**Delete failed, and it says "Other motions link to or reference this one; it can’t be deleted"**: this motion is part of another motion chain and can't be deleted.
+**The motion you deleted was part of another one**: that motion now ends before this part; the rest plays as before.
 
 <!-- web -->
 

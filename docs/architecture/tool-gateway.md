@@ -11,6 +11,8 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | [ledger.py](../../agent/agentd/tool_gateway/ledger.py) | `EffectLedger`：`runs.sqlite`（`infra.paths.runs_db()`）里 `character_effects` 表的记账入口：效果只经它准备和结清 |
 | [desktop.py](../../agent/agentd/tool_gateway/desktop.py) | `DesktopLeases`（角色 run 的桌面租约）；own 会话用的 `release_session` / `status`；唯一构造 `ComputerControlClient` 的地方 |
 | [gateway.py](../../agent/agentd/tool_gateway/gateway.py) | `ToolGateway`（每个 `CharacterAgentController` 一个，即 `self.tools`） |
+| [computer_use.py](../../agent/agentd/tool_gateway/computer_use.py) | `ComputerControlClient`：桌面工具的参数校验、经外壳执行，和给模型看的观察文字；被拒或结果不明的动作不重试 |
+| [web.py](../../agent/agentd/tool_gateway/web.py)、[net_guard.py](../../agent/agentd/tool_gateway/net_guard.py) | 联网搜索和读网页；`net_guard` 检查地址、跳转和解析到的 IP |
 
 规则本身是 [danger.py](../../agent/agentd/sessions/danger.py) 里的一张表：每行一个规则名和一个正则，在整条命令里找，引号里碰巧出现也算；文件看路径。它只把卡片标红，并告诉自动模式哪些调用要多看一眼，不拦任何命令。每张审批卡都由 [approvals.py](../../agent/agentd/sessions/approvals.py) 的 `ApprovalBroker` 持有；她自己工作的审批经 [services/approvals.py](../../agent/agentd/character_agent/services/approvals.py) 交给它。网页卡片是 [ApprovalCard.tsx](../../web/src/features/approval/ApprovalCard.tsx)。
 

@@ -207,7 +207,7 @@ When the dance ends, she responds to what’s happening now. She won’t catch u
 | The archive can’t be read or has unsafe paths | Unpack it first, then import the folder |
 | This motion is already imported | It is already in the Dance Library. Search for its name |
 
-**Motion but no sound**: see whether this dance says "No Music". If so, click "Change Files" to add it.
+**Motion but no sound**: check the volume first. If no music was chosen when you imported this dance, click "Change Files" to add it.
 
 **Parts of the stage are a plain colour**: a picture is missing or can't be read. After you import or change a stage, the top of the page lists which ones. Pictures in DDS or WebP format can't be drawn. If one is missing, put it back into the stage's folder, click "Change Files" and choose the stage again, this time the whole folder or ZIP rather than only the `.pmx`. A stage's effects, lights and moving parts aren't shown either.
 

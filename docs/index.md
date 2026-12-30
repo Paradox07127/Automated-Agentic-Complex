@@ -1,6 +1,6 @@
 # Agentic Complex
 
-Agentic Complex 把一个 3D 角色请到你的桌面上：她能和你聊天、记住你说过的事、开口说话、跳舞，也会靠在窗口边做自己的事。看屏幕、打牌、替你做任务这些能力各有一个开关，你打开了才会运行。
+Agentic Complex 把一个 3D 角色请到你的桌面上：她能和你聊天、记住你说过的事、开口说话、跳舞，也会靠在窗口边做自己的事。每项能力有自己的开关；看屏幕、替你做任务这些默认关着，你打开了才会运行。
 
 **[下载最新版](https://github.com/Paradox07127/Automated-Agentic-Complex/releases)**：支持 Apple 芯片的 Mac（macOS 15 或更新）和 64 位的 Windows 10、11。Windows 版还没有签名，第一次运行时系统可能会先弹出提示。
 

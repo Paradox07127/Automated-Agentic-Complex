@@ -20,8 +20,16 @@
 | `src/main/ops/` | 每个 op 命名空间一个文件；处理函数只经 `context.ts` 的 `OpsContext` 碰 Electron，测试换成假的 |
 | `src/main/desktop/` | 桌面浮层的面板窗口和装配 |
 | `src/main/preview/` | 角色页预览的会话、取片段和窗口一侧 |
+| `src/main/agentd/`、`helper/`、`renderer/`、`services/` | 各子进程的监督和客户端：agentd（C6）、平台 helper（C12）、渲染器（C3）、外接的语音 / 动作 / 动捕 / 模型服务 |
+| `src/main/placement/`、`give-way/`、`interaction/`、`camera/`、`surfaces/` | 她站在哪、什么时候让路、点到她时做什么、镜头和拍照、挡住她的窗口 |
+| `src/main/attention/`、`context/`、`timeline/` | 屏幕感知：采样最前面的窗口、读窗口文字、写时间线 |
+| `src/main/control/` | 电脑操作：检查 agentd 的 `control.request` 后交给 helper |
+| `src/main/stream/` | 实时桌面协作、一起看和动捕跟跳的画面 |
+| `src/main/*-overlay.ts`、`overlays.ts`、`title/`、`grant/` | 只在需要时出现的浮层窗口，见[桌面浮层](#桌面浮层) |
+| `src/main/commands/`、`hotkeys/`、`menus/`、`notify/`、`handover/`、`onboarding/` | 命令、热键、菜单和托盘、系统通知、拖文件给她、首次设置窗口 |
 | `src/main/platform/` | 平台差异：默认目录、浮层窗口选项、坐标换算、helper 路径 |
 | `native/mac/` | macOS 的 Node-API 插件 `preview.m`：角色页预览的客户端、`setPreventsActivation` 和不附在窗口上的消息框（`showAlert`：Electron 自己的框在回答之前会占住主进程） |
+| `native/win/` | Windows 的角色页预览插件 `preview.cpp` |
 | `src/preload/` | 在页面世界里装桥；主窗口里还接收预览帧 |
 | `test/` | `node --test` 单测；`e2e-headless.test.ts` 只在设了 `AAC_ELECTRON_E2E=1` 时运行 |
 
@@ -58,7 +66,7 @@
 
 ## 桌面浮层
 
-桌面浮层是六个透明、无边框、无阴影的面板窗口，都加载 `stack.html` 的一个路由（`src/main/desktop/assembly.ts`）：
+桌面浮层都是透明、无边框、无阴影的窗口，各加载 `stack.html` 的一个路由。跟着她走的有六个（`src/main/desktop/assembly.ts`）：
 
 | 面板 | 路由 | 层级（高于角色窗口） | 内容 |
 |---|---|---|---|
@@ -68,6 +76,19 @@
 | 控制台 | `#/console` | 弹出菜单一级 | 菜单栏图标下的卡片 |
 | 头顶气泡 | `#/mood` | 1 | feed 的 `mood` 事件（agentd `character/mood_bubble.py`）给出的表情，贴着她头顶；不接收指针，头顶没有空位时不显示；「头顶气泡」关着时不建 |
 | 状态小图标 | `#/chip` | 1 | 气泡旁的圆点；她隐藏或「状态图标」关着时不建 |
+
+其余的只在用到时出现：
+
+| 路由 | 窗口 | 什么时候在 |
+|---|---|---|
+| `#/camera`、`#/photo` | `camera/overlay.ts`、`camera/photo-overlay.ts` | 调整全身或半身、拍照时 |
+| `#/annotate` | `annotation-overlay.ts` | 她在别的窗口上画标注时 |
+| `#/cards` | `cards-overlay.ts` | 牌桌开着时 |
+| `#/dance` | `dance-overlay.ts` | 她在桌面上跳舞时 |
+| `#/downloads` | `downloads-overlay.ts` | 有下载在进行时，在主显示器右下角 |
+| `#/collab` | `stream/panel.ts` | 实时桌面协作时；它有自己的桥，碰不到别的功能 |
+| `#/grant` | `grant/guide.ts` | macOS 上带用户给系统权限时 |
+| `#/title` | `title/overlay.ts` | 换角色时；没有桥，名字写在 URL 里 |
 
 - macOS 上面板是 `type: 'panel'` 加 `setPreventsActivation`，显示在所有 Space 和全屏 app 之上（`platform/index.ts` 的 `overlayOptions`、`makeOverlay`）。
 - 面板平时点穿（`setIgnoreMouseEvents(true, {forward: true})`）。指针在页面报的交互区里才接点击：主进程在转发来的每次鼠标移动时查，另外跟随时钟每跳一次查一次（面板自己动、指针没动时）。页面经 `window.setInteractiveRegions`、`window.setContentSize` 报交互区和内容大小。

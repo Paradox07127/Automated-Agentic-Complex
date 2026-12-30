@@ -30,19 +30,21 @@ python3 packaging/native_bundle.py verify DIRECTORY
 
 ## 动作生成服务
 
-`motion/` 提供 NVIDIA ARDY（默认，`ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60`）与 Kimodo 的参考实现，按文字描述生成 SOMA-30 动作。agentd 的「动作生成」功能可接入兼容服务。[外接动作生成接口](motion-provider.md)
+`motion/` 提供 NVIDIA ARDY（默认，`ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60`）、Kimodo 和腾讯 HY-Motion 1.0 的参考实现，按文字描述生成 SOMA-30 动作。agentd 的「动作生成」功能可接入兼容服务。[外接动作生成接口](motion-provider.md)
 
 `services.motion` 默认是 `app`：agentd（`agent/agentd/motion/installed.py`）用组件 `service.motion` 里的 Python 和模型，运行 app 自带的 `motion/server.py`（在 agentd 组件的 `payload/services/motion`），后端是 ARDY。它在第一次用到时启动，最后一次用完 15 分钟后停下，监听一个空闲的本机端口，每次启动换一个令牌。组件没装，或已装的版本低于 `installed.py` 的 `OLDEST` 时，原因是 `no_service`，启动失败是 `ensure_failed`。它的输出在状态目录的 `motion-run/logs/server.out`，「清除本地数据」会删掉。
 
 | 文件 | 内容 |
 |---|---|
-| `server.py` | HTTP 服务：`GET /v1/health`、`GET /v1/skeleton`、`POST /v1/generate`、`POST /v1/warm`，每个请求都要带 `Authorization: Bearer <token>`；默认 `--backend ardy`（自回归扩散），也支持 `--backend kimodo` 和 `--backend both` |
+| `server.py` | HTTP 服务：`GET /v1/health`、`GET /v1/skeleton`、`POST /v1/generate`、`POST /v1/warm`，每个请求都要带 `Authorization: Bearer <token>`；默认 `--backend ardy`（自回归扩散），也支持 `kimodo`、`both`、`hymotion` 和 `hymotion-lite` |
 | `backend_ardy.py` | ARDY 的加载和生成 |
 | `backend_both.py` | `--backend both`：ARDY 与 Kimodo 在同一服务里共用一个文本编码器，原地动作和连续几个动作由 Kimodo 生成，走向某处的单个动作和路线由 ARDY 生成 |
 | `text_encoder_multilingual.py` | 文本编码器（torch，MPS 或 CUDA）：直接读中文、日文和英文，给出 4096 维向量，并判断中文、日文描述的动作是否走动、是否转身 |
 | `acts.py` | 从英文描述的用词判断动作是否走动、是否转身 |
 | `text_encoder.py` | 文本编码器的按需加载、空闲释放，和最近提示词的结果 |
 | `backend_kimodo.py` | Kimodo 的加载和生成 |
+| `backend_common.py` | ARDY 和 Kimodo 两个后端共用的部分 |
+| `hymotion.py`、`backend_hymotion.py` | HY-Motion 1.0 和 Lite 的网络与两个文本编码器；把它的 22 个关节转成 SOMA-30。不接受路线约束 |
 | `bench.py` | 验收基准 |
 | `lora/train.py` | Kimodo LoRA 微调，结果由 `server.py --backend kimodo --lora` 合入 |
 
@@ -65,6 +67,8 @@ Apple Silicon Mac 上用 Python 3.12 运行一次 `motion/setup_mac.py <部署�
 | `server.py` | HTTP 服务：`GET /v1/health`、`POST /v1/analyze`（整段视频/URL 分析）、`GET /v1/stream`（WebSocket，实时逐帧因果推理）；带 `--token-file` 启动时均校验 `Authorization: Bearer <token>`，不带则不校验 |
 | `backend_instant.py` | 因果单帧与整段 InstantHMR（CoreML/CUDA/CPU）身体与手指 + MediaPipe 面部表情 |
 | `ground.py` | 把姿态立到水平地面上：去掉镜头的倾斜，判断哪只脚撑着身体，腿没拍到时换成站姿 |
+| `smoothing.py` | 逐帧稳定同一个人的姿态 |
+| `sequence.py` | `analyze` 返回的 npz 格式 `endfield-mocap-sequence/v1` |
 | `backdrop.py` | 背景从上一帧到这一帧怎么移动，也就是镜头做了什么；用来分清哪只脚在动 |
 | `face_mapper.py` | 混合表情与视线到语义通道（视线、眨眼、元音、情绪）的映射；agentd 的重定向再按角色的 `original-face-controls.json` 映射到原生控制量 |
 

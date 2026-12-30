@@ -60,7 +60,7 @@ src/
   mock/     mock endpoint modules, usually one <id>.ts per page; endpoints that several pages call are in shared.ts; types.ts holds the types
   shell/    layout, command bar, router, ⌘K palette, useDemo, page registry
   pages/    <id>/route.ts + Page.tsx: home overview chat tasks inbox memory character features diag settings onboarding (the mmd and trace directories have no route.ts: they are modules used by Operator and Diagnostics, not pages)
-  surfaces/ desktop/ (root components of the desktop panels: bubble dock chip cmd console camera resize photo annotate title grant cards; the Quick Wheel is cmd/ring)
+  surfaces/ desktop/ (root components of the desktop panels: bubble dock chip mood cmd console camera photo annotate title grant cards dance downloads collab; the Quick Wheel is cmd/ring)
   guide/    page tours
   i18n.ts  i18n/  locales/  display language switching and the resource chunk of each language
   assets/   fonts/ (the bundled font)
@@ -367,10 +367,10 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 #### `cards`
 
-- Does: cards with the character. A blackjack HUD over her table: hand fan, seats, settlement, shop and relic reports. Its parts are in `surfaces/desktop/cards/` and `GameCard.tsx`.
+- Does: cards with the character. A HUD over the table, one for blackjack (`TwentyOneTable`: hand fan, seats, settlement, shop and relic reports) and one for Dou Dizhu (`LandlordTable`). Its parts are in `surfaces/desktop/cards/` and `GameCard.tsx`.
 - Entry: `stack.html#/cards`, `CardsRoot.tsx`.
-- Data: agentd `/play/blackjack`, `/play/blackjack/start`, `/play/blackjack/act`, `/play/blackjack/leave`, `/play/blackjack/shop` (`cards/api.ts`); the step announcements come on `/feed`; bridge `cards.onSeat`, `feed.subscribe`, `character.list` (her name, head and portrait); `data/runtimeSnapshot`.
-- Tests: unit `cards-overlay`; e2e `cards-rainbow`.
+- Data: agentd `/play/table` (opens the table), `/play/landlord/start`, `/play/landlord/act`, `/play/blackjack` (reads the game in progress, of either kind), `/play/blackjack/start`, `/play/blackjack/act`, `/play/blackjack/leave`, `/play/blackjack/shop` (`cards/api.ts`); the step announcements come on `/feed`; bridge `cards.onSeat`, `feed.subscribe`, `character.list` (her name, head and portrait); `data/runtimeSnapshot`.
+- Tests: unit `cards-overlay`, `card-sound`; e2e `cards-rainbow`.
 
 #### `chip`
 
@@ -420,6 +420,20 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 - Entry: `stack.html#/grant`, `GrantRoot.tsx`.
 - Data: bridge `grant.onState`, `grant.drag`, `grant.close`.
 - Tests: no direct unit test; the shell side is in `app/electron/test/grant-guide.test.ts`.
+
+#### `mood`
+
+- Does: the mood bubble, one face over her head for a few seconds. It takes no pointer.
+- Entry: `stack.html#/mood`, `MoodRoot.tsx`.
+- Data: bridge `feed.subscribe` (`mood` events), `window.setContentSize`, `desktop.onState`, `hooks/useAnchor`; the frames are in `design/moodFrames.generated`.
+- Tests: unit `mood-bubble`.
+
+#### `dance`
+
+- Does: the player's strip at the foot of the screen while she dances on the desktop, its play lists (`DancePanel.tsx`) and the lyrics.
+- Entry: `stack.html#/dance`, `DanceRoot.tsx`.
+- Data: bridge `dance.*`, `dances.*`, `mmd.*`, `avatar.onActionProgress`, `avatar.controlAction`. It does not call agentd.
+- Tests: unit `dance-bar`, `dance-shelf`.
 
 #### `photo`
 

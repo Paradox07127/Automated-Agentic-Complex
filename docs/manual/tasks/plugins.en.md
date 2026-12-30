@@ -18,7 +18,7 @@ A plug-in is a set of written questions, and an imported one can add a few setti
 3. Under “Send with it”, choose what goes along: “Nothing”, “Selected text” or “Front window”.
 4. Click “Save”. If something goes along and Read My Screen is off, the button says “Save and turn on Read My Screen”.
 
-Once saved, it works at once. It appears under “Custom Plug-ins” on the Features page.
+Once saved, it works at once and has its own card on the Features page.
 
 ## Import
 
@@ -27,7 +27,7 @@ Once saved, it works at once. It appears under “Custom Plug-ins” on the Feat
 3. In the install window, check what it needs.
 4. Click “Install and turn on”.
 
-Once installed, it works at once, with no restart. It appears under “Custom Plug-ins” on the Features page.
+Once installed, it works at once, with no restart, and has its own card on the Features page.
 
 ### What the install window says
 

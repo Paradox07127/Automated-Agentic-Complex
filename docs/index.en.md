@@ -1,6 +1,6 @@
 # Agentic Complex
 
-Agentic Complex puts a 3D character on your desktop: she chats with you, remembers what you tell her, speaks, dances, and leans on your windows while she minds her own business. Reading the screen, card games, and running tasks for you each have a switch, and none of them runs until you turn it on.
+Agentic Complex puts a 3D character on your desktop: she chats with you, remembers what you tell her, speaks, dances, and leans on your windows while she minds her own business. Each ability has its own switch; reading the screen and running tasks for you are off, and do not run until you turn them on.
 
 **[Download the latest version](https://github.com/Paradox07127/Automated-Agentic-Complex/releases)** for Macs with Apple silicon (macOS 15 or later) and 64-bit Windows 10 and 11. The Windows version is not signed yet, so Windows may show a warning the first time you run it.
 

@@ -2,7 +2,7 @@
 
 [English](overview.en.md)
 
-**Agentic Complex** 是一款以 Apple Silicon macOS 为主平台（Windows x64 端积极开发中）的实验性桌面角色与个人智能体应用。Electron 外壳管理窗口、托盘和子进程，控制面板与桌面浮窗是它的网页窗口；系统权限、读屏、截图、按住说话等平台能力由原生 helper 提供。`agentd` 负责角色会话、任务、记忆和工具调用。Metal 宿主（macOS）或 Vulkan 宿主（Windows，开发中）从角色库加载可用的渲染和动作资源，语音默认由内置的 Breeze 引擎在本机合成（声音模型要先在「功能 › 语音」下载或导入），也可改用别的语音引擎或外部 TTS 服务；没有可用的语音引擎时只显示文字，不朗读。
+**Agentic Complex** 是一款实验性的桌面角色与个人智能体应用，支持 Apple 芯片的 macOS 和 Windows x64。两端用同一套外壳、网页、agentd 和角色包，只有平台 helper 和渲染器各写一份。Electron 外壳管理窗口、托盘和子进程，控制面板与桌面浮窗是它的网页窗口；系统权限、读屏、截图、按住说话等平台能力由原生 helper 提供。`agentd` 负责角色会话、任务、记忆和工具调用。Metal 宿主（macOS）或 Vulkan 宿主（Windows）从角色库加载可用的渲染和动作资源，语音默认由内置的 Breeze 引擎在本机合成（声音模型要先在「功能 › 语音」下载或导入），也可改用别的语音引擎或外部 TTS 服务；没有可用的语音引擎时只显示文字，不朗读。
 
 功能和交互设计见[产品指南](../product.md)。
 
@@ -20,7 +20,8 @@
 | `voice/` | 随包的语音引擎的补丁和构建脚本（`gsv/`、`breeze/`）和 MLX 版 gsv 服务（`mlx/`），见[语音合成服务](voice.md) |
 | `protocol/` | 组件之间的接口：进程协议 C1、C2、C3、C6、C8、C9、C12，共享文件 C10，`ui-bridge`（应用宿主 ↔ 网页），以及角色库的文件格式；目录内含登记表、校验器与测试夹具 |
 | `tools/` | `dev/`（开发控制台）、`qa/`（门禁、路径检查）、`release/`（发行、打包、门禁回执）、`platform/`（GPU 锁、签名），命令见 [development.md](../development.md) |
-| `docs/` | 本目录：现行架构、开发和设计文档 |
+| `docs/` | 本目录：现行架构、开发和设计文档，`manual/` 是应用内手册的来源 |
+| `docs-site/` | 把 `docs/` 做成文档网站和应用内手册的 Astro 工程，不放正文；网站首页是 `docs/index.md`，`docs/README.md` 只是 GitHub 上的索引 |
 | `private` | 本机内容，不在公开仓库 |
 
 以下目录不进 Git：
@@ -68,6 +69,6 @@ agentd 每条工具路径由谁把关、桌面授权何时释放、效果账本�
 | `Contents/Resources/components/<ID>/` | 组件清单 `component.json`；host、renderer 以外的组件还有 `payload/` |
 | `Contents/Resources/distribution.json` | 发行身份、layout、端口、构建版本 |
 
-Windows x64 便携目录（WIP）由 `tools/release/package_windows.py` 组装为 `Agentic Complex\` 目录，详情见[发行 · Windows 便携版](../../tools/release/README.md#windows-便携版)。
+Windows x64 的程序目录由 `tools/release/package_windows.py` 组装为 `Agentic Complex\` 目录，详情见[发行 · Windows 便携版](../../tools/release/README.md#windows-便携版)。
 
 外部 TTS 服务单独部署。

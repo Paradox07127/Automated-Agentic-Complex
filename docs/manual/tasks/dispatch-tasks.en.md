@@ -40,7 +40,7 @@ Once assigned, the task appears under “In Progress”. At most four run at the
 | [Scheduled](app:tasks/sched) | [Reminders](../talk/reminders.en.md) first, then scheduled tasks under “On” and “Paused” |
 | [History](app:tasks/done) | Past tasks by day. You can search by title or result |
 
-A yellow mark on a tab means something is waiting for you. Click a task, and the right side shows which step it is on, the result and the delivered files.
+A yellow mark on a tab means something is waiting for you. Click a task, and the right side shows which step it is on, the result and the delivered files. Until it is done, it also shows how she understood the task; if she got it wrong, just tell her.
 
 ![The Tasks page: “Waiting on you” and “The Operator is on it” on the left; the steps, questions for you and delivered files of the selected task on the right](../../images/tasks-running.webp)
 

@@ -29,7 +29,7 @@
   ```
 
 - 不要把素材放进仓库。角色包由外部工具生成。
-- **Windows x64（开发中）**：需要 Visual Studio 2022（C++ x64 构建工具）、Node.js ≥ 24.22.1 与 Python 3.12，用于构建 `ac-helper.exe`、Electron 外壳与便携目录（`efw.exe` 是私有组件，不在公开仓库）。具体见下面的 [Windows](#windows) 一节。
+- **Windows x64**：需要 Visual Studio 2022（C++ x64 构建工具）、Node.js ≥ 24.22.1 与 Python 3.12，用于构建 `ac-helper.exe`、Electron 外壳与便携目录（`efw.exe` 是私有组件，不在公开仓库）。具体见下面的 [Windows](#windows) 一节。
 
 ## 开发运行（Dev Console）
 

@@ -30,19 +30,21 @@ python3 packaging/native_bundle.py verify DIRECTORY
 
 ## Motion generation service
 
-`motion/` provides reference implementations with NVIDIA ARDY (default, `ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60`) and Kimodo that generate SOMA-30 motion from a text description. agentd's Motion Generation feature can connect to any compatible service. See [External motion generation service](motion-provider.en.md).
+`motion/` provides reference implementations with NVIDIA ARDY (default, `ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60`), Kimodo and Tencent HY-Motion 1.0 that generate SOMA-30 motion from a text description. agentd's Motion Generation feature can connect to any compatible service. See [External motion generation service](motion-provider.en.md).
 
 `services.motion` defaults to `app`: agentd (`agent/agentd/motion/installed.py`) runs the app's own `motion/server.py` (in the agentd component's `payload/services/motion`) on ARDY, with the Python and models of the component `service.motion`. It starts at the first use, stops 15 minutes after the last one, listens on a free loopback port and gets a new token at each start. Without the component, or with one before `OLDEST` in `installed.py`, the reason is `no_service`; a start that fails gives `ensure_failed`. Its output is `motion-run/logs/server.out` in the state directory; clearing local data deletes it.
 
 | File | Contents |
 |---|---|
-| `server.py` | HTTP service: `GET /v1/health`, `GET /v1/skeleton`, `POST /v1/generate`, `POST /v1/warm`; every request must carry `Authorization: Bearer <token>`; defaults to `--backend ardy` (autoregressive diffusion) and also supports `--backend kimodo` and `--backend both` |
+| `server.py` | HTTP service: `GET /v1/health`, `GET /v1/skeleton`, `POST /v1/generate`, `POST /v1/warm`; every request must carry `Authorization: Bearer <token>`; defaults to `--backend ardy` (autoregressive diffusion) and also supports `kimodo`, `both`, `hymotion` and `hymotion-lite` |
 | `backend_ardy.py` | Loading and generation for ARDY |
 | `backend_both.py` | `--backend both`: ARDY and Kimodo in one service sharing a text encoder; acts done on the spot and several acts in a row come from Kimodo, a single act that goes somewhere and routes from ARDY |
 | `text_encoder_multilingual.py` | The text encoder (torch, on MPS or CUDA): reads Chinese, Japanese and English as typed, gives a 4096-d vector and says whether an act described in Chinese or Japanese travels or turns |
 | `acts.py` | Tells from the words of an English prompt whether the act travels or turns |
 | `text_encoder.py` | Loads the text encoder on demand, releases it when idle and keeps what it said of recent prompts |
 | `backend_kimodo.py` | Loading and generation for Kimodo |
+| `backend_common.py` | What the ARDY and Kimodo backends share |
+| `hymotion.py`, `backend_hymotion.py` | The networks and two text encoders of HY-Motion 1.0 and Lite; turns its 22 joints into SOMA-30. It takes no route constraints |
 | `bench.py` | Acceptance benchmark |
 | `lora/train.py` | Kimodo LoRA fine-tuning; `server.py --backend kimodo --lora` merges the result |
 
@@ -65,6 +67,8 @@ On an Apple Silicon Mac, run `motion/setup_mac.py <deploy dir>` once with Python
 | `server.py` | HTTP service: `GET /v1/health`, `POST /v1/analyze` (clip analysis), `GET /v1/stream` (WebSocket, causal live inference frame by frame); started with `--token-file`, all require `Authorization: Bearer <token>`, otherwise none is checked |
 | `backend_instant.py` | Causal streaming and clip InstantHMR (CoreML/CUDA/CPU) body and fingers plus MediaPipe face blendshapes |
 | `ground.py` | Stands the pose on a level floor: takes out the camera's tilt, tells which foot carries the body, and gives a standing pose to legs the picture lacks |
+| `smoothing.py` | Steadies the pose of one person from picture to picture |
+| `sequence.py` | The npz that `analyze` returns, `endfield-mocap-sequence/v1` |
 | `backdrop.py` | How the background moved since the frame before, that is, what the camera did; it tells which foot moves |
 | `face_mapper.py` | Facial expression and gaze mapping onto semantic channels (gaze, blinks, vowels, emotions); agentd's retarget maps those onto the character's controls in `original-face-controls.json` |
 

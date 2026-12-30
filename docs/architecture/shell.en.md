@@ -20,8 +20,16 @@
 | `src/main/ops/` | One file per op namespace; handlers touch Electron only through `OpsContext` in `context.ts`, which tests replace with fakes |
 | `src/main/desktop/` | The desktop panel windows and their assembly |
 | `src/main/preview/` | The Operator page preview: session, clip choice and the window side |
+| `src/main/agentd/`, `helper/`, `renderer/`, `services/` | Supervision and clients of the child processes: agentd (C6), the platform helper (C12), the renderer (C3), and external voice, motion, capture and model services |
+| `src/main/placement/`, `give-way/`, `interaction/`, `camera/`, `surfaces/` | Where she stands, when she makes way, what a click on her does, camera and photo, the windows that cover her |
+| `src/main/attention/`, `context/`, `timeline/` | Screen awareness: samples the front window, reads a window's text, writes the timeline |
+| `src/main/control/` | Computer control: checks agentd's `control.request` and hands it to the helper |
+| `src/main/stream/` | The pictures of live desktop collaboration, Watch Together and live motion capture |
+| `src/main/*-overlay.ts`, `overlays.ts`, `title/`, `grant/` | The panel windows that are there only when needed; see [Desktop panels](#desktop-panels) |
+| `src/main/commands/`, `hotkeys/`, `menus/`, `notify/`, `handover/`, `onboarding/` | Commands, hot keys, menus and the tray, system notifications, files dropped on her, the first-time setup window |
 | `src/main/platform/` | Platform differences: default directories, overlay window options, coordinate maps, helper paths |
 | `native/mac/` | The macOS Node-API addon `preview.m`: the Operator page preview client, `setPreventsActivation`, and the message boxes of no window (`showAlert`: Electron's own holds the main process until it is answered) |
+| `native/win/` | The Windows addon of the Operator page preview, `preview.cpp` |
 | `src/preload/` | Installs the bridge in the page world; in the main window it also receives preview frames |
 | `test/` | `node --test` unit tests; `e2e-headless.test.ts` runs only with `AAC_ELECTRON_E2E=1` |
 
@@ -58,7 +66,7 @@ A `Contents/Resources/distribution.json` means a launch from the app bundle (`sr
 
 ## Desktop panels
 
-The desktop layer is six transparent, frameless, shadowless panel windows, each loading one route of `stack.html` (`src/main/desktop/assembly.ts`):
+The desktop layer is made of transparent, frameless, shadowless windows, each loading one route of `stack.html`. Six go with her (`src/main/desktop/assembly.ts`):
 
 | Panel | Route | Level (above the character window) | Contents |
 |---|---|---|---|
@@ -68,6 +76,19 @@ The desktop layer is six transparent, frameless, shadowless panel windows, each 
 | Console | `#/console` | Pop-up menu level | The card under the menu bar icon |
 | Mood bubble | `#/mood` | 1 | The face a feed `mood` event names (agentd `character/mood_bubble.py`), on her head; it takes no pointer and is not shown without room over her head; not built while **Mood Bubble** is off |
 | Status chip | `#/chip` | 1 | The dot beside the bubble; not built while she is hidden or **Status Icon** is off |
+
+The others are there only when needed:
+
+| Route | Window | There while |
+|---|---|---|
+| `#/camera`, `#/photo` | `camera/overlay.ts`, `camera/photo-overlay.ts` | the user adjusts full or upper body, or takes a photo |
+| `#/annotate` | `annotation-overlay.ts` | she marks another app's window |
+| `#/cards` | `cards-overlay.ts` | the card table is open |
+| `#/dance` | `dance-overlay.ts` | she dances on the desktop |
+| `#/downloads` | `downloads-overlay.ts` | a download runs, at the bottom right of the main display |
+| `#/collab` | `stream/panel.ts` | live desktop collaboration runs; it has a bridge of its own, which reaches nothing else |
+| `#/grant` | `grant/guide.ts` | the user is guided to a system permission, on macOS |
+| `#/title` | `title/overlay.ts` | the character switches; it has no bridge, and the names come in its URL |
 
 - On macOS the panels are `type: 'panel'` with `setPreventsActivation`, above every Space and full-screen app (`overlayOptions` and `makeOverlay` in `platform/index.ts`).
 - Panels pass clicks through by default (`setIgnoreMouseEvents(true, {forward: true})`). They take clicks only inside the interactive regions the page reports: the main process checks the pointer at each forwarded mouse move, and at each tick of the follow clock for a panel that moves under a still pointer. The page reports its regions and content size through `window.setInteractiveRegions` and `window.setContentSize`.

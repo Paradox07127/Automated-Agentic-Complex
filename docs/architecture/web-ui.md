@@ -60,7 +60,7 @@ src/
   mock/     mock 端点模块，一般一页一个 <id>.ts，多页共用的端点在 shared.ts；types.ts 是类型
   shell/    布局、命令栏、路由、⌘K 面板、useDemo、页面注册表
   pages/    <id>/route.ts + Page.tsx：home overview chat tasks inbox memory character features diag settings onboarding（mmd、trace 两个目录没有 route.ts，是被「角色」「诊断」引用的模块，不是页面）
-  surfaces/ desktop/（各桌面面板的根组件：bubble dock chip cmd console camera resize photo annotate title grant cards；快捷轮盘在 cmd/ring）
+  surfaces/ desktop/（各桌面面板的根组件：bubble dock chip mood cmd console camera photo annotate title grant cards dance downloads collab；快捷轮盘在 cmd/ring）
   guide/    页面导览
   i18n.ts  i18n/  locales/  显示语言的切换和各语言的资源块
   assets/   fonts/（随包的字体）
@@ -367,10 +367,10 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 #### `cards`
 
-- 作用：和角色打牌。她桌上的二十一点 HUD：手牌扇面、座位、结算、商店和遗物报告。部件在 `surfaces/desktop/cards/` 和 `GameCard.tsx`。
+- 作用：和角色打牌。桌上的 HUD，二十一点（`TwentyOneTable`：手牌扇面、座位、结算、商店和遗物报告）和斗地主（`LandlordTable`）各一套。部件在 `surfaces/desktop/cards/` 和 `GameCard.tsx`。
 - 入口：`stack.html#/cards`，`CardsRoot.tsx`。
-- 数据：agentd `/play/blackjack`、`/play/blackjack/start`、`/play/blackjack/act`、`/play/blackjack/leave`、`/play/blackjack/shop`（`cards/api.ts`）；每一步的播报来自 `/feed`；桥 `cards.onSeat`、`feed.subscribe`、`character.list`（她的名字、头像和立绘）；`data/runtimeSnapshot`。
-- 测试：单测 `cards-overlay`；e2e `cards-rainbow`。
+- 数据：agentd `/play/table`（开桌）、`/play/landlord/start`、`/play/landlord/act`、`/play/blackjack`（读当前对局，两种都用它）、`/play/blackjack/start`、`/play/blackjack/act`、`/play/blackjack/leave`、`/play/blackjack/shop`（`cards/api.ts`）；每一步的播报来自 `/feed`；桥 `cards.onSeat`、`feed.subscribe`、`character.list`（她的名字、头像和立绘）；`data/runtimeSnapshot`。
+- 测试：单测 `cards-overlay`、`card-sound`；e2e `cards-rainbow`。
 
 #### `chip`
 
@@ -420,6 +420,20 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 - 入口：`stack.html#/grant`，`GrantRoot.tsx`。
 - 数据：桥 `grant.onState`、`grant.drag`、`grant.close`。
 - 测试：没有直接的单测；外壳一侧在 `app/electron/test/grant-guide.test.ts`。
+
+#### `mood`
+
+- 作用：头顶气泡，一个表情在她头顶出现几秒。不接收指针。
+- 入口：`stack.html#/mood`，`MoodRoot.tsx`。
+- 数据：桥 `feed.subscribe`（`mood` 事件）、`window.setContentSize`、`desktop.onState`、`hooks/useAnchor`；帧在 `design/moodFrames.generated`。
+- 测试：单测 `mood-bubble`。
+
+#### `dance`
+
+- 作用：她在桌面上跳舞时屏幕底部的播放条、播放列表（`DancePanel.tsx`）和歌词。
+- 入口：`stack.html#/dance`，`DanceRoot.tsx`。
+- 数据：桥 `dance.*`、`dances.*`、`mmd.*`、`avatar.onActionProgress`、`avatar.controlAction`。不调 agentd。
+- 测试：单测 `dance-bar`、`dance-shelf`。
 
 #### `photo`
 
