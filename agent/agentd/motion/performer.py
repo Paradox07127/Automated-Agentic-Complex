@@ -262,7 +262,7 @@ class Performer:
             kind, payload = ("motion", _library_motion(package, row)) if walks else ("action", {"id": action_id, "length_s": length_s})
             spec = _perform_spec(behavior_id, kind, payload, generation, trace_id, asked=asked)
             if walks:
-                spec["fits"] = lambda: self.fits(row["path"])
+                spec["fits"] = self._still_fits(package, row["path"])
 
         def receipt(phase, reason):
             if phase == "rejected":
@@ -288,7 +288,7 @@ class Performer:
                              asked=asked)
         if "prompt" in texts:
             spec["receipt"] = self._count(package, row["id"])
-        spec["fits"] = lambda: self.fits(row["path"])
+        spec["fits"] = self._still_fits(package, row["path"])
         self.tried.offered(row["id"])
         admitted, refused = self.offer(spec)
         attrs = {"cached": True, "total_ms": ms_between(began, self.clock())}
@@ -307,6 +307,15 @@ class Performer:
             return True
         stage = self.stage()
         return stage is not None and stages.fits(stage, path)
+
+    def _shows(self, package):
+        """Whether her body is still the one of package, whose motions no other body plays."""
+        current = self._current()
+        return current is not None and current.build_key == package.build_key
+
+    def _still_fits(self, package, path):
+        """A spec's `fits`, which Spatial asks once what it waited for is over."""
+        return lambda: self._shows(package) and self.fits(path)
 
     def _count(self, package, motion_id):
         def receipt(phase, reason):
@@ -562,6 +571,7 @@ class Performer:
             answered.set()
             count(phase, reason)
         spec["receipt"] = receipt
+        spec["fits"] = self._still_fits(package, row["path"])
         self.tried.offered(motion_id)
         admitted, refused = (offer or self.offer)(spec)
         if not admitted:
@@ -800,10 +810,12 @@ class Performer:
                     **_skin_attrs(quality), "total_ms": ms_between(began, self.clock())})
                 return
             self._still_asked(ended)
+            if not self._shows(package):
+                raise ServiceError("character_changed")
             travels = clip.tracks is not None
             motion = _motion(clip.id, retarget.rig_package, clip.length_s, travels)
             spec = _perform_spec(f"b-{clip.id}", "motion", motion, generation, trace_id, asked=asked)
-            spec["fits"] = lambda: self.fits(clip.tracks["path"] if travels else None)
+            spec["fits"] = self._still_fits(package, clip.tracks["path"] if travels else None)
             offered, kept = self.clock(), "prompt" in texts
             if kept:
                 try:

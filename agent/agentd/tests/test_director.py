@@ -740,6 +740,20 @@ class AskedLeaveTest(DirectedCase):
         self.report("drag", "dragging")
         self.assertEqual(self.spatial._deferred, [])
 
+    def test_a_walk_that_waits_for_a_pose_is_dropped_when_the_user_drags_her_meanwhile(self):
+        for dragged in (False, True):
+            with self.subTest(dragged=dragged):
+                self.setUp()
+                self.connect("demo", {"short_walk@stage": True})
+                self.report("pose", "user_plays")
+                walk = self.acts()["walk"]
+                self.assertEqual(self.spatial.offer(walk), (True, None))
+                if dragged:
+                    self.report("drag", "dragging")
+                self.report(None)
+                self.step()
+                self.assertEqual(walk["behavior_id"] in self.moves(), not dragged)
+
     def test_a_window_the_user_put_her_on_keeps_her(self):
         self.connect("demo", {"short_walk@stage": True})
         self.report("window_seat")  # a seat of the renderer's own, with no behavior

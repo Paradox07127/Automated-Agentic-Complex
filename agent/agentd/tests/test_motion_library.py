@@ -13,7 +13,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from motion import catalog  # noqa: E402
-from motion.performer import LIBRARY_LOOSE, TriedStore, prompt_key  # noqa: E402
+from motion.performer import LIBRARY_LOOSE, TriedStore, move_spec, prompt_key  # noqa: E402
 from support import clock_tick  # noqa: E402
 import test_motion_performer as base  # noqa: E402
 
@@ -221,6 +221,32 @@ class ReuseTest(base.MotionCase):
         self.assertEqual(offered[0]["motion"], {"id": walk, "package": "pkg@1.0.0", "length_s": 2.5, "travels": True})
         fits, walks = performer.walks(package)["imported_generated_walk"]
         self.assertTrue(fits() and walks(performer.offer)["accepted"])
+
+    def test_a_walking_motion_of_the_user_s_that_waits_for_her_walk_stays_undone_once_she_shall_stay_in_place(self):
+        self.enterContext(patch("motion.performer.RECEIPT_WAIT", 0))
+        stage = {"x_m": 0, "depth_m": 0, "near_m": -3, "far_m": 3, "width_m": 9, "z0_m": 5, "least_m": 0.2}
+        body = {**base.BODY, "places": {**base.BODY["places"], "stage": stage}}
+        for stay in (False, True):
+            with self.subTest(stay=stay):
+                performer, spatial = self.performer(), self.server.spatial
+                spatial.body_report(None)
+                spatial.set_switches({"stay_in_place": False})
+                spatial.set_capabilities("pkg", {"short_walk@stage": True, "perform": True})
+                spatial.body_report(body)
+                performer.stage = spatial.motion_stage
+                motion_id = f"gm-{int(stay):016x}"
+                performer.tried.put(performer.tried.begin(performer.package), motion_id, b"{}", b"EFKEY001", {"path": [[0, 0], [1, 0]]},
+                                    prompt="walks", key="walks", source="chat", length_s=2.5, checks=[])
+                walk = move_spec("right", spatial.motion_stage(), self.server.turn_generation, spatial.trace_id(), {}, True)
+                self.assertEqual(spatial.offer(walk), (True, None))
+                receipt = {"behavior_id": walk["behavior_id"], "turn_generation": walk["turn_generation"], "at_ms": body["at_ms"]}
+                spatial.receipt({**receipt, "phase": "running"})
+                self.assertEqual(performer.play_kept(motion_id, self.server.turn_generation), {"accepted": True})
+                sent = lambda: motion_id in [b["motion"]["id"] for b in self.behaviors() if "motion" in b]  # noqa: E731
+                self.assertFalse(sent(), "it waits for the walk")
+                spatial.set_switches({"stay_in_place": stay})
+                spatial.receipt({**receipt, "phase": "completed"})
+                self.assertEqual(sent(), not stay)
 
 
 class LibraryRouteTest(base.MotionCase):

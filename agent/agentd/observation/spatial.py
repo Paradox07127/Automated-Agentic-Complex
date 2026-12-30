@@ -327,8 +327,9 @@ class Spatial:
         for deferred in dropped:
             self._reject_deferred(deferred[0], "replaced")
 
-    def _drop_deferred(self, reason):
-        dropped, self._deferred = self._deferred, []
+    def _drop_deferred(self, reason, which=lambda spec: True):
+        dropped = [d for d in self._deferred if which(d[0])]
+        self._deferred = [d for d in self._deferred if d not in dropped]
         for deferred in dropped:
             self._reject_deferred(deferred[0], reason)
 
@@ -1122,13 +1123,13 @@ class Spatial:
                 self._user_play_over()
             if before == "drag" and state["holder"] != "drag":
                 self.director.dropped(self.clock())
+            if self._blocked("dragging"):  # holder "drag" is also her fall off a window's top
+                self._drop_deferred("user_drag", lambda spec: "user_drag" in spec["exit"] or self._rising())
             freed = taken and not self._taken_from_chooser()
             if freed:
                 self._came_free()
             if (freed and before == "pose" or before == "walk") and self._deferred and self._seen is not None:
                 self._flush_deferred(self._seen, self.clock())
-            if self._blocked("dragging") and self._rising():  # holder "drag" is also her fall off a window's top
-                self._drop_deferred("user_drag")
             self._motion_wake.set()
 
     def user_play(self, playing):
