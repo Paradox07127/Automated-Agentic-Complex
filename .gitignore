@@ -125,3 +125,5 @@ credentials.json
 *.mobileprovision
 id_rsa*
 id_ed25519*
+
+.wrangler/

@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "agentic-complex-reports",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  // The platform's own logs hold each request's address.
+  "observability": { "enabled": false, "logs": { "enabled": false, "invocation_logs": false } },
+  "workers_dev": false,
+  "preview_urls": false,
+  // Reports a minute from one address.
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "1", "simple": { "limit": 30, "period": 60 } }],
+  "d1_databases": [{ "binding": "DB", "database_name": "reports", "database_id": "00000000-0000-0000-0000-000000000000" }],
+  "triggers": { "crons": ["17 3 * * *"] }
+}

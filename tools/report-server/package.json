@@ -1,0 +1,13 @@
+{
+  "name": "agentic-complex-report-server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler d1 execute reports --local --file schema.sql && wrangler dev",
+    "deploy": "wrangler d1 execute reports --remote --file schema.sql && wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0"
+  }
+}
