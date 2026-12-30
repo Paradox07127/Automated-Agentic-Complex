@@ -18,6 +18,7 @@ class LazyTextEncoder:
         self.directory, self.device, self.idle_s, self.load = directory, device, idle_s, load
         self._kept = {}  # what the encoder said of the last KEPT prompts, the one read longest ago first
         self._encoder = None
+        self._cold = True  # the encoder has read nothing since it loaded
         self._timer = None
         self._lock = threading.Lock()  # held while the encoder loads, encodes or closes
 
@@ -40,16 +41,17 @@ class LazyTextEncoder:
     def warm(self):
         """Loads a closed encoder and has it read FIRST: what it reads first takes several times as long on CUDA."""
         with self._lock:
-            closed = self._encoder is None
             encoder = self._used()
-            if closed:
+            if self._cold:
                 encoder.embed_all([FIRST])
+                self._cold = False
 
     def _read(self, prompts):
         said = {prompt: self._kept.pop(prompt) for prompt in dict.fromkeys(prompts) if prompt in self._kept}
         if new := [prompt for prompt in dict.fromkeys(prompts) if prompt not in said]:
             with self._lock:
                 said |= zip(new, self._used().embed_all(new))
+                self._cold = False
         self._kept |= said
         for prompt in list(self._kept)[:-KEPT]:
             del self._kept[prompt]
@@ -75,4 +77,4 @@ class LazyTextEncoder:
         with self._lock:
             if threading.current_thread() is self._timer:  # else it was used while this waited for the lock
                 self._encoder.close()
-                self._encoder = None
+                self._encoder, self._cold = None, True
