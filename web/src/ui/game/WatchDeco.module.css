@@ -12,10 +12,6 @@
   mask: var(--sprite) center / 100% 100% no-repeat;
 }
 
-.deco[data-part='outRing'] {
-  --sprite: url('/game-ui/kit/ui_out_ring.png');
-}
-
 .deco[data-part='ringDot'] {
   --sprite: url('/game-ui/kit/ui_out2_ring.png');
   --tint: var(--ef-g-yellow);

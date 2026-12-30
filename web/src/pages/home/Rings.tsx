@@ -20,6 +20,20 @@ function Flat({ children }: { children: ReactNode }) {
   return <div className={styles.flat}>{children}</div>;
 }
 
+/** A line `width` wide along the circle of radius `r`, `sweep`° clockwise from the right, then all turned by `turn`°. In 15° pieces:
+ *  Chromium keeps no pixels for a tile that no piece's box meets, and one path's box is the whole square. Each starts a little early, so no seam shows. */
+function Arc({ r, width, sweep = 360, turn, className, g }: { r: number; width: number; sweep?: number; turn?: number; className: string; g?: string }) {
+  const p = (deg: number) => `${r * Math.cos((deg * Math.PI) / 180)} ${r * Math.sin((deg * Math.PI) / 180)}`;
+  const d = 2 * r + width;
+  return (
+    <svg className={`${styles.ring} ${className}`} style={{ ...ring(d), rotate: `${turn ?? 0}deg` }} viewBox={`${-d / 2} ${-d / 2} ${d} ${d}`} strokeWidth={width} data-g={g}>
+      {Array.from({ length: Math.ceil(sweep / 15) }, (_, i) => (
+        <path key={i} d={`M${p(i * 15 - 0.05)}A${r} ${r} 0 0 1 ${p(Math.min(i * 15 + 15, sweep))}`} />
+      ))}
+    </svg>
+  );
+}
+
 /** The two 36° yellow arcs (filled radial360 0.1 from the right), turned to where the game's flipped images put them. */
 const ARCS = [-20.1, 165.8] as const;
 
@@ -31,7 +45,7 @@ export const Rings = memo(function Rings() {
   return (
     <div className={styles.rings} aria-hidden="true">
       <Node g="outRing">
-        <WatchDeco part="outRing" className={`${styles.ring} ${styles.out}`} style={ring(819.2)} g="outRingImg" />
+        <Arc r={408.8} width={0.8} className={styles.out!} g="outRingImg" />
         <Flat>
           {RING_DOTS.map(([x, y]) => (
             <WatchDeco key={`${x}-${y}`} part="ringDot" className={styles.dot} style={ring(7.5, x, y)} />
@@ -47,7 +61,7 @@ export const Rings = memo(function Rings() {
       <Node g="yellowRing" z={-50} y={-19.5}>
         <Flat>
           <WatchDeco part="dotGrid" className={`${styles.ring} ${styles.grid}`} style={ring(452.6, 0, -0.5)} />
-          <span className={styles.fill} style={ring(512)} />
+          <Arc r={255.1} width={1.6} className={styles.fill!} />
         </Flat>
       </Node>
       <Node g="mesh" z={-61} x={3.5} y={-25.5}>
@@ -69,7 +83,7 @@ export const Rings = memo(function Rings() {
       <Node g="yellowLine" z={7} y={14}>
         <Flat>
           {ARCS.map((a) => (
-            <span key={a} className={styles.arc} style={{ ...ring(436.2), transform: `rotate(${a}deg)` }} />
+            <Arc key={a} r={216.5} width={3.25} sweep={36} turn={a} className={styles.arc!} />
           ))}
         </Flat>
       </Node>

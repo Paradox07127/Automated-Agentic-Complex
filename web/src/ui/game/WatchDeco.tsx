@@ -3,7 +3,6 @@ import styles from './WatchDeco.module.css';
 
 /** 主页表盘上的装饰件，各对应游戏主菜单的一张贴图 */
 type WatchPart =
-  | 'outRing'
   | 'ringDot'
   | 'sideFrame'
   | 'dotGrid'

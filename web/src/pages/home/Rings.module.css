@@ -24,8 +24,18 @@
   position: absolute;
 }
 
+.ring path {
+  fill: none;
+}
+
 .out {
+  stroke: var(--ink);
   opacity: 0.196;
+}
+
+/* The game's ring: nothing without its sprites, as WatchDeco. */
+:global(html:not([data-kit])) .out {
+  display: none;
 }
 
 /* Dot_Bottom: a dotted disc. */
@@ -57,24 +67,13 @@
   opacity: 0.706;
 }
 
-.fill,
-.arc {
-  position: absolute;
-  border-radius: 50%;
-}
-
 .fill {
-  background: var(--ef-g-ring-yellow);
-  mask: radial-gradient(closest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  stroke: var(--ef-g-ring-yellow);
 }
 
 .arc {
-  background: var(--ef-g-yellow);
+  stroke: var(--ef-g-yellow);
   opacity: 0.22;
-  mask:
-    conic-gradient(from 90deg, #000 36deg, transparent 0),
-    radial-gradient(closest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
-  mask-composite: intersect;
 }
 
 /* DecoOut: curved side frames, the left one mirrored. */
