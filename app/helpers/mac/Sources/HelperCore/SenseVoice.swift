@@ -46,27 +46,30 @@ final class SenseVoice: SpeechRecognizer, @unchecked Sendable {
         locales[asked.prefix { $0 != "-" && $0 != "_" }.lowercased()]
     }
 
-    init(_ recording: Mic.Recording, _ params: [String: Any]) async throws {
+    convenience init(_ recording: Mic.Recording, _ params: [String: Any]) async throws {
         let model = Model.load(), vad = model.flatMap { sherpa_vad(&$0.api, Sherpa.folder + "/silero_vad.onnx") }
         guard let model, let vad else {
             if Model.dropDamaged() { throw Outcome.failure(code: "model_missing", message: "a damaged model file is deleted") }
             throw Mic.asrUnavailable("sherpa-onnx could not load the \(model == nil ? "SenseVoice" : "Silero VAD") model")
         }
+        self.init(recording, params, model, vad)
+    }
+
+    init(_ recording: Mic.Recording, _ params: [String: Any], _ model: Model, _ vad: OpaquePointer) {
         self.recording = recording
         locale = Self.match(params["locale"] as! String)!
         preview = flag(params, "live_preview")
         (endSilence, noSpeech) = (Self.samples(params["end_silence_ms"]), Self.samples(params["no_speech_ms"]))
         segments = Segments(model, vad)
         timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.setEventHandler { [weak self] in self?.hear() }
+        // Active though `start` may never come: Dispatch ends the process when a source goes before it was activated.
+        timer.activate()
     }
 
     private static func samples(_ milliseconds: Any?) -> Int? { JSON.int(milliseconds).map { $0 * Int(kSampleRate) / 1000 } }
 
-    func start() {
-        timer.schedule(deadline: .now(), repeating: Self.vadInterval)
-        timer.setEventHandler { [weak self] in self?.hear() }
-        timer.resume()
-    }
+    func start() { timer.schedule(deadline: .now(), repeating: Self.vadInterval) }
 
     func take(_ buffer: AVAudioPCMBuffer) {
         let taken = UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength))
@@ -127,7 +130,7 @@ extension Sherpa {
 }
 
 /// The loaded recognizer; each recording's Segments holds it too.
-private final class Model {
+final class Model {
     /// SenseVoice-Small int8 (FunASR's model licence, see NOTICE); agentd's recognizer_manifest.json holds the same sizes and sha256.
     private static let files: [(name: String, bytes: Int, sha256: String)] = [
         ("model.int8.onnx", 239233841, "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51"),
@@ -148,7 +151,7 @@ private final class Model {
     var api: Sherpa
     private let recognizer: OpaquePointer
 
-    private init(_ api: Sherpa, _ recognizer: OpaquePointer) {
+    init(_ api: Sherpa, _ recognizer: OpaquePointer) {
         self.api = api
         self.recognizer = recognizer
     }

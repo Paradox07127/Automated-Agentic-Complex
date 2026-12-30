@@ -2,6 +2,7 @@
 import AVFoundation
 import CoreGraphics
 import CoreText
+import CSherpa
 @testable import HelperCore
 import XCTest
 
@@ -333,5 +334,22 @@ final class MediaTests: XCTestCase {
         XCTAssertFalse(recording.lock.withLock { recording.running || recording.audio.tone != nil }, "the input is still open")
         let next = try XCTUnwrap(Mic.reserve("v-after"))
         Mic.release(next)
+    }
+
+    /// A mic.start cancelled while SenseVoice loads lets go of a recognizer that never started, without ending the helper.
+    func testARecognizerThatNeverStartedGoesQuietly() throws {
+        let recording = try XCTUnwrap(Mic.reserve("v-unstarted"))
+        defer { Mic.release(recording) }
+        var api = Sherpa()
+        api.destroy_recognizer = { _ in }
+        api.destroy_vad = { _ in }
+        weak var held: SenseVoice?
+        do {
+            let handle = try XCTUnwrap(OpaquePointer(bitPattern: 1))
+            let recognizer = SenseVoice(recording, ["locale": "zh-CN"], Model(api, handle), handle)
+            held = recognizer
+            recognizer.cancel()
+        }
+        XCTAssertNil(held)
     }
 }
