@@ -153,13 +153,19 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
         self.assertEqual([i for i in self.server.feed.since(0) if i["event"] == "settings_save"], [])
 
     def test_a_change_keeps_its_undo_when_the_reply_fails_is_stopped_or_waits_for_an_answer(self):
+        stopped = []
+
         def script(session, prompt, options):
             how = prompt.rsplit(" ", 1)[1]
             options["tool_handler"]("app_config_change", {"muted": ["comment"]})
             if how == "FAIL":
                 yield {"type": "error", "code": "network"}
             elif how == "STOP":
-                self.assertEqual(self.request("POST", "/turn/cancel", {"reason": "client_cancel"})[0], 202)
+                # Its answer waits for the end of this run.
+                stop = threading.Thread(target=lambda: stopped.append(self.request("POST", "/turn/cancel", {"reason": "client_cancel"})[0]))
+                stop.start()
+                self.addCleanup(stop.join)
+                support.until(self, lambda: session.interrupted, support.HANG)
                 yield from chat(session, prompt, options)
             else:
                 yield from session.use(options, "ask_user", {"questions": [{"id": "q", "question": "还要改别的吗？"}]})
@@ -178,6 +184,8 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
                 self.assertEqual([(a["kind"], a["changes"]) for a in final.get("guide_actions", [])], [("undo_settings", {"muted": []})])
                 turns = self.request("GET", f"/conversations/{self.server.history.conversations.active}/turns")[1]
                 self.assertEqual(turns["turns"][-1].get("guide_actions"), final["guide_actions"])
+        support.until(self, lambda: stopped)
+        self.assertEqual(stopped, [202])
 
     def test_undo_works_with_every_plug_in_that_needs_the_agent_off(self):
         def script(session, prompt, options):

@@ -232,6 +232,10 @@ class C6SchemaTest(unittest.TestCase):
 
     def setUp(self):
         enable_plugins(self)
+        # An agent installed on this computer would be started to ask who is signed in.
+        agents = patch("character_agent.harness.acp_agents.find_local", return_value=[])
+        agents.start()
+        self.addCleanup(agents.stop)
         self.tmp = tempfile.TemporaryDirectory()
         # A cleanup, so it runs after the cleanups that close the stores seed_reads opens in it.
         self.addCleanup(self.tmp.cleanup)

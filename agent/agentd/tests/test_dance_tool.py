@@ -14,7 +14,7 @@ from unittest import mock
 import wave
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_character_library import tool_command
+from test_character_library import tool_call, tool_command
 import test_motion_tool
 from test_mmd_songs import font_file
 from test_motion_tool import needs_numpy
@@ -56,7 +56,7 @@ class DanceToolTests(unittest.TestCase):
                              BoneKey("上半身", 30 * seconds, (0, 0, 0), (0, math.sin(turn), 0, math.cos(turn)))], **more), path)
         return path
 
-    def run_tool(self, command, *args): return tool_command("dance_tool.py", command, "--library", self.library.root, *args)
+    def run_tool(self, command, *args): return tool_call(dance_tool, command, "--library", self.library.root, *args)
 
     def tool(self, command, *args): return self.success(self.run_tool(command, *args))
 
@@ -128,6 +128,8 @@ class DanceToolTests(unittest.TestCase):
 
     def test_a_song_is_baked_for_the_one_who_dances_it_with_its_music_and_kept_for_the_next_time(self):
         self.installed(others=["second"])
+        # As the shell runs it: what an import and a bake load is found from the script alone.
+        self.run_tool = lambda command, *args: tool_command("dance_tool.py", command, "--library", self.library.root, *args)
         [song] = self.add((self.vmd("slow"), self.wav("a.wav")))
         folder = self.bake(song["id"])
         dance = json.loads((folder / "dance.json").read_text(encoding="utf-8"))

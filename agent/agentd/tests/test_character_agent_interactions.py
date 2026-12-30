@@ -563,14 +563,10 @@ class DesktopActTest(PermissionCase):
         meanwhile, new rows of the window or a function, was applied."""
         read = self.do('desktop_observe', target={'pid': 7})
         self.assertNotIn('error', read)
-        cards, done = [], threading.Event()
+        cards = []
 
         def answer():
-            while not done.is_set():
-                try:
-                    card = self.asked.get(timeout=.02)
-                except queue.Empty:
-                    continue
+            for card in iter(self.asked.get, None):
                 shown = card.to_dict(self.broker.clock())
                 cards.append((shown['title'], shown['tool_summary']))
                 self.rows = meanwhile() if callable(meanwhile) else meanwhile or self.rows
@@ -580,7 +576,7 @@ class DesktopActTest(PermissionCase):
         try:
             told = self.do('desktop_act', snapshot_id=f's{self.reads}', action=action, consequence=consequence, **args)
         finally:
-            done.set()
+            self.asked.put(None)
             worker.join()
         return told, cards
 

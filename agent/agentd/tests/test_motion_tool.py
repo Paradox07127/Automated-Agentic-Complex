@@ -11,7 +11,7 @@ from unittest import mock
 import wave
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_character_library import fixture, package_format, tool_command
+from test_character_library import fixture, package_format, tool_call, tool_command
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(REPO / "characters/packaging"), str(REPO / "characters"),
@@ -85,21 +85,20 @@ class MotionToolTests(unittest.TestCase):
         """A library with motion_fixture installed on a rig a motion can drive, and a function running motion_tool on it;
         others are installed the same way."""
         from character_library import Library
+        import motion_tool
         from support import pack
         from test_vmd_import import authored_rig
         library = Library(self.root / "library")
         for cid in ("fixture", *others):
             motion_fixture(self.root / cid, cid, rig=authored_rig()); library.install(pack(self.root / cid))
-        return library, lambda command, *args: self.success(tool_command(
-            "motion_tool.py", command, "--library", library.root, "--character", "fixture", *args))
+        return library, lambda command, *args: self.success(tool_call(
+            motion_tool, command, "--library", library.root, "--character", "fixture", *args))
 
     def main(self, library, command, *args):
         """(exit code, stderr) of motion_tool run in this process, where a test can patch it."""
         import motion_tool
-        argv = ["motion_tool.py", command, "--library", library.root, "--character", "fixture", *args]
-        with mock.patch.object(sys, "argv", [str(arg) for arg in argv]), \
-                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as errors:
-            return motion_tool.main(), errors.getvalue()
+        done = tool_call(motion_tool, command, "--library", library.root, "--character", "fixture", *args)
+        return done.returncode, done.stderr
 
     def newer(self, **options):
         """The package file of fixture's version 9.0.0."""
@@ -200,12 +199,13 @@ class MotionToolTests(unittest.TestCase):
 
     @needs_numpy
     def test_an_export_carries_the_added_motions_and_music_the_user_left_ticked(self):
+        import character_tool
         from character_library import Package
         import motion_tool
         library, motion = self.installed()
         run = motion("import", "--source", self.bvh("run"), "--bgm", self.wav("a.wav"))["action"]["id"]
         walk = motion("import", "--source", self.bvh("walk"))["action"]["id"]
-        tool = lambda command, *args: self.success(tool_command("character_tool.py", command, "fixture", "--library", library.root, *args))
+        tool = lambda command, *args: self.success(tool_call(character_tool, command, "fixture", "--library", library.root, *args))
         listed = {(item["kind"], item["id"]) for item in tool("export-list")["items"]}
         self.assertEqual(listed, {("motion", run), ("motion", walk), ("music", run)})
         for n, (left_out, actions, tracks) in enumerate((((), {run, walk}, [run]), (("motion:" + walk, "music:" + run), {run}, []),

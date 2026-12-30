@@ -111,6 +111,14 @@ def tool_command(script, *args, timeout=None):
     return subprocess.run(argv, cwd=agentd, capture_output=True, text=True, encoding="utf-8", timeout=timeout)
 
 
+def tool_call(module, *args):
+    """tool_command without a process of its own, for a test of what the tool does."""
+    with mock.patch.object(sys, "argv", [module.__name__ + ".py", *map(str, args)]), \
+            contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as errors:
+        code = module.main()
+    return subprocess.CompletedProcess(sys.argv, code, out.getvalue(), errors.getvalue())
+
+
 def tree(root):
     """Every file and directory under root, by its path relative to it."""
     return sorted(path.relative_to(root).as_posix() for path in Path(root).rglob("*"))

@@ -109,7 +109,7 @@ class ChatRules(unittest.TestCase):
 
 class CollaborationRules(unittest.TestCase):
     def setUp(self):
-        for name, seconds in (("QUIET", .01), ("SETTLE", .03), ("FRESH_WAIT", .1), ("OPEN_WAIT", .1)):
+        for name, seconds in (("FRESH_WAIT", .1), ("OPEN_WAIT", .1)):
             fast = patch("live.turn." + name, seconds)
             fast.start()
             self.addCleanup(fast.stop)

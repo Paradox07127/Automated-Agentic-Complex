@@ -488,6 +488,7 @@ class SayTest(FeedServerCase):
         self.say("静音")
         self.assertEqual(self.server.speech.calls,
                          [("cancel", "client_cancel", True), ("cancel", "client_cancel", True)])
+        self.server.mouth = FakeMouth(["你来了"])
         conn, response = self.open_feed()
         self.start_line("你好")
         self.lines_until_final(response)

@@ -1,5 +1,6 @@
 """Product HTTP, role delivery and harness switching, using isolated domain state."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import itertools
 import json
 import os
 import re
@@ -1649,7 +1650,7 @@ class IntegrationTests(IntegrationFixture):
                 pass
 
         proxy = ThreadingHTTPServer(('127.0.0.1', 0), Proxy)
-        threading.Thread(target=proxy.serve_forever, daemon=True).start()
+        support.serve_in_thread(proxy)
         self.addCleanup(proxy.server_close)
         self.addCleanup(proxy.shutdown)
         environ = {k: v for k, v in os.environ.items() if not k.lower().endswith('_proxy')}
@@ -1884,7 +1885,9 @@ class IntegrationTests(IntegrationFixture):
         until(self, lambda: self.sessions and self.sessions[0].calls, timeout=HANG)
         self.sessions[0].steer = lambda text, **_: (False, 'unsupported')
         side = self.request('POST', '/say', {'text': '今天几号'})[1]
-        until(self, lambda: self.said(side['line_id']) == 'Hello', timeout=HANG)
+        until(self, lambda: self.said(side['line_id']) == 'Hello' and tts.bodies, timeout=HANG)
+        for state, sample in (('started', 0), ('ended', 89600)):
+            self.request('POST', '/speech/playback', {'speech_id': tts.bodies[0][1]['speech_id'], 'clause_id': None, 'state': state, 'sample': sample, 'rate': 48000})
         worked.set()
         until(self, lambda: any('放在你的文件夹里' in str(body) for body in tts.bodies), timeout=HANG)
         self.assertEqual((self.state(task['run_id']), len(self.sessions[0].calls)), ('running', 2))
@@ -2682,7 +2685,9 @@ class ScopedCancelTests(unittest.TestCase):
         ident = self.tool('work_start', title='tidy', instruction='tidy up', folder=folder, engine='claude')['work_id']
         self.assertTrue(starting.wait(5))
         [session] = self.server.sessions.sessions.values()
-        self.switch(False); go.set()
+        with patch('character_agent.services.jobs.time', SimpleNamespace(monotonic=itertools.count(0, 3).__next__)):  # the switch gives up on the one that starts
+            self.switch(False)
+        go.set()
         self.wait(lambda: not session.busy)
         go.clear(); starting.clear()
         on = threading.Thread(target=self.switch, args=(True,), daemon=True); on.start()

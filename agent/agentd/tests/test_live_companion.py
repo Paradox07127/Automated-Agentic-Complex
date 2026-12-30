@@ -24,7 +24,7 @@ def held(*lines):
 
 class Companion(unittest.TestCase):
     def setUp(self):
-        for name, seconds in (("turn.QUIET", .01), ("turn.SETTLE", .03), ("turn.FRESH_WAIT", .1), ("turn.OPEN_WAIT", .1), ("session.STABLE", .02)):
+        for name, seconds in (("turn.FRESH_WAIT", .1), ("turn.OPEN_WAIT", .1), ("session.STABLE", .02)):
             fast = patch("live." + name, seconds)
             fast.start()
             self.addCleanup(fast.stop)

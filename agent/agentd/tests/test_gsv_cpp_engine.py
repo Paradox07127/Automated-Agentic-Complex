@@ -177,7 +177,7 @@ class Server:
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.httpd.handle_error = lambda request, address: None  # a client that leaves mid-stream
         self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
-        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        support.serve_in_thread(self.httpd)
         test.addCleanup(self.httpd.server_close)
         test.addCleanup(self.httpd.shutdown)
         test.addCleanup(self.go.set)
@@ -313,10 +313,11 @@ class EngineTest(Case):
         voice.wake()
         hung = procs.wait_for(lambda s: s.state == READY, 60)
         del procs.env["FAKE_GSV_TTS_HANG"]
-        with mock.patch.object(local_engine, "STREAM_S", 3):
-            for n in range(5):
+        with mock.patch.object(local_engine, "STREAM_S", 2):
+            for n in range(5):  # no line waits STREAM_S by itself
                 support.say_line(relay, f"line-{n}", "你好。")
-                time.sleep(1.2)
+                if support.wait_for(lambda: procs.status().server_pid != hung.server_pid, 1.2):
+                    break
         speech = support.say_line(relay, "last", "你好。")
         support.until(self, lambda: {"cancelled", "complete"} & set(heard(speech)), 60)
         self.assertEqual(heard(speech)[-1], "complete")

@@ -77,6 +77,7 @@ class CatalogSwitchTest(helpers.FeedServerCase):
         self.assertEqual((rows["robe"].get("worn_by"), "worn_by" in rows["aster"], rows["aster"]["appearances"]), ("aster", False, [{"id": "default"}]))
         characters = self.server.characters
         self.assertEqual((characters.ids(), "robe" in characters.names()), (["aster", "birch", "third"], False))
+        no_shell = unittest.mock.patch("character.looks.WAIT_S", 0); no_shell.start(); self.addCleanup(no_shell.stop)
         self.assertEqual([a["id"] for a in Looks(self.server).outfits()["appearances"]], ["default", "robe"])
         def settings(package):
             if package.id == "robe": raise PackageError("damaged")

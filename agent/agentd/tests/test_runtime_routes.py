@@ -50,6 +50,9 @@ class RuntimeRouteTests(unittest.TestCase):
         missing = str(self.root / 'no-pi')
         pi = patch('character_agent.harness.pi_config.resolve_pi_runtime', return_value=(missing, missing))
         pi.start(); self.addCleanup(pi.stop)
+        # An agent installed on this computer would be started to ask who is signed in.
+        agents = patch('character_agent.harness.acp_agents.find_local', return_value=[])
+        agents.start(); self.addCleanup(agents.stop)
 
     def request(self, method, body=None):
         return fetch(self.server, method, '/character/runtime', body)

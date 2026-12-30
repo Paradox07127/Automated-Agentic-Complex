@@ -4,7 +4,6 @@ import ipaddress
 import os
 import socket
 import sys
-import threading
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -13,6 +12,7 @@ AGENTD = Path(__file__).resolve().parents[1]
 if str(AGENTD) not in sys.path:
     sys.path.insert(0, str(AGENTD))
 
+import support  # noqa: E402
 from infra import proxies  # noqa: E402
 from tool_gateway import net_guard, web  # noqa: E402
 from tool_gateway.net_guard import NetGuardError  # noqa: E402
@@ -65,7 +65,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 def _serve(server_cls, address):
     server = server_cls(address, _Handler)
     server.hits, server.agents, server.secret_port = [], [], 0
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    support.serve_in_thread(server)
     return server
 
 

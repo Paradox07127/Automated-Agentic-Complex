@@ -1,5 +1,6 @@
 """Process-boundary regressions; fake runner, deliberately no model claims."""
 import asyncio
+from concurrent.futures import Future
 import json
 import os
 from pathlib import Path
@@ -69,8 +70,7 @@ for raw in sys.stdin:
    send(dict(type='result',run_id=rid,success=False,subtype='model_error',session_id='session',
     error_message='quoted request text'))
  elif m['type']=='steer':
-  if m['text']=='Later':
-   time.sleep(5.1)
+  if m['text']=='Taken':
    send(dict(type='steer_result',run_id=pending,steer_id=m['steer_id'],accepted=True,code=None))
   send(dict(type='result',run_id=pending,success=True,subtype='success'))
  elif m['type']=='tool_result':
@@ -151,9 +151,14 @@ class ManagedTransportTests(unittest.TestCase):
         return session
 
     def test_steering_waits_for_the_answer_or_the_end_of_the_run(self):
+        class Unhurried(Future):
+            def result(self, timeout=None):
+                if timeout is not None:  # a wait with a bound is over before the answer
+                    raise TimeoutError
+                return super().result()
         session = self.session()
-        for words, expected in (("Later", (True, None)), ("Dropped", (False, "steer_dropped"))):
-            with self.subTest(words):
+        for words, expected in (("Taken", (True, None)), ("Dropped", (False, "steer_dropped"))):
+            with self.subTest(words), patch("character_agent.harness.transport.Future", Unhurried):
                 events = session.stream("steer", system_prompt="persona", run_id=words)
                 self.assertEqual(next(events)["type"], "ready")
                 self.assertEqual(next(events)["text"], "Working")
@@ -255,7 +260,7 @@ class ManagedTransportTests(unittest.TestCase):
         events = session.stream("burst", system_prompt="persona")
         self.assertEqual(next(events)["type"], "ready")
         first = next(events)
-        time.sleep(1)
+        until(self, lambda: session._events.qsize() == 600, timeout=HANG)  # the other 599 and the result
         rest = list(events)
         self.assertEqual([e["text"] for e in (first, *rest[:-1])], [str(i) for i in range(600)])
         self.assertTrue(rest[-1]["success"] and session.running)

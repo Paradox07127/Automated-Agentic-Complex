@@ -72,10 +72,13 @@ class ShutdownEndToEndTest(unittest.TestCase):
         self.log = open(self.root / "agentd.log", "wb")
         self.addCleanup(self.log.close)
         self.started = []  # every pid this test may leave behind; killed in cleanup
+        self.children = []  # those of them that are this process's own, as Popen
 
     def tearDown(self):
         for pid in set(self.started):  # Windows refuses to end one that is ending
             kill(pid)
+        for agentd in self.children:  # until it is waited for, a killed child still counts as there
+            agentd.wait(5)
         deadline = time.monotonic() + 5
         while any(map(exists, self.started)) and time.monotonic() < deadline:
             time.sleep(0.02)
@@ -122,7 +125,7 @@ class ShutdownEndToEndTest(unittest.TestCase):
         agentd = subprocess.Popen([*self.argv, "--parent-pid", str(os.getpid())], stdin=subprocess.PIPE, stdout=self.log,
                                   stderr=subprocess.STDOUT, env=self.env, cwd=str(AGENTD.parent))
         self.started.append(agentd.pid)
-        self.addCleanup(agentd.wait, 5)
+        self.children.append(agentd)
         self.addCleanup(agentd.stdin.close)
         pids = self.open_session()
         start = time.monotonic()
@@ -166,7 +169,7 @@ class ShutdownEndToEndTest(unittest.TestCase):
         def start():
             agentd = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=self.log, stderr=subprocess.STDOUT, env=self.env, cwd=str(AGENTD.parent))
             self.started.append(agentd.pid)
-            self.addCleanup(agentd.wait, 5)
+            self.children.append(agentd)
             self.addCleanup(agentd.stdin.close)
             self.wait((state / "ui-runtime.json").exists, 60, "agentd did not start")
             return agentd

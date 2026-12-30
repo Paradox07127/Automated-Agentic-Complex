@@ -29,6 +29,7 @@ server.watch_parent()
 import daemon.main
 from character_agent.services.memory_pipeline import MemoryPipeline
 from daemon.agentd_server import AgentdServer
+AgentdServer.serve_forever.__defaults__ = (.01,)  # seconds a stop waits for its next poll
 if os.environ.get("TEST_LOCK_WAIT"):
     daemon.main.LOCK_WAIT = float(os.environ["TEST_LOCK_WAIT"])
 release = os.environ.get("TEST_RELEASE")

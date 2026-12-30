@@ -483,7 +483,7 @@ class MoodTalkTest(IntegrationFixture):
         for case, first, work, habits in (("her first words", [], [], {"insult": 1, "praise": 1}),
                                           ("after other words", [wrote("我看看。", "work")], [], {"chat": 1, "praise": 1}),
                                           ("after a tool", [], ["knowledge_search"], {"chat": 1, "praise": 1})):
-            with self.subTest(case):
+            with self.subTest(case), unittest.mock.patch("daemon.rituals_glue.WORDS_OVER", .05):
                 self.server.mood.reset()
                 begun.clear(), gate.clear()
                 self.server.say(Message("笨蛋，整理资料"))

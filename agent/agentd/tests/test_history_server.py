@@ -140,7 +140,9 @@ class StateTest(HistoryServerCase):
         """Says said and barges in on the first of chunks while the model still writes the rest."""
         tts, relay = relay_for(self, segments=2)
         self.server.speech = relay
-        self.fake.chunks, self.fake.delay = chunks, 1.0
+        write = threading.Event()
+        self.addCleanup(write.set)
+        self.fake.chunks, self.fake.hold = chunks, SimpleNamespace(wait=lambda _: write.wait(support.HANG))
         conn, response = self.open_feed()
         self.assertEqual(self.request("POST", "/say", {"text": said})[0], 202)
         test_speech.SpeechRelayTest.collect(self, relay, 1)
@@ -150,10 +152,11 @@ class StateTest(HistoryServerCase):
                                                                    "reason": "barge_in"}),
                          (200, {"applied": True, "why": None, "own": False}))
         self.assertTrue(self.server._live_lines)  # the receipt came before the row was written
+        write.set()
         self.lines_until_final(response)
         conn.close()
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
-        self.fake.chunks, self.fake.delay = REPLY, 0.0
+        self.fake.chunks, self.fake.hold = REPLY, None
 
     def test_interrupt_while_the_model_still_generates_keeps_the_heard_part(self):
         self.interrupt("你好", ["[intent:greet]你来了，管理员。", "今天测试都过了。"])
