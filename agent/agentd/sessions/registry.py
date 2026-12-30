@@ -57,7 +57,6 @@ class Session:
         self.session_id = session_id
         self.cwd = None
         self.state = "idle"
-        self.since = now
         self.shown = "idle"
         self.effective_since = now
         self.claude_status = None
@@ -468,9 +467,8 @@ class Registry:
         elif state != 'idle' or session.state != 'error':
             session.failed_at = None
         session.state = state
-        session.since = now
         if session.claude_status is None:
-            session.effective_since = session.since
+            session.effective_since = now
         ttl = TTL[state]
         session.expires_at = None if ttl is None else now + ttl
         session.tool_name = tool_name

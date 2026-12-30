@@ -7,7 +7,7 @@ from motion import weights
 from voice.tuning import VoiceTuning
 
 
-def start(server, args, mouth):
+def start(server, args):
     state_dir, repository = server.state_dir, args.repository
     server.bindings = Bindings(state_dir, repository, lambda: server.motion.settings.backend, args.voice_provider, args.voice_url)
     server.mood.switch(args.mood_changes)

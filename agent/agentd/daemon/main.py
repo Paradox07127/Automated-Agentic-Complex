@@ -187,7 +187,7 @@ def run(args, secret_store, stages, errors):
         server.tell_restored(float(made))
         memory.set_setting(RESTORED, None)
     start_motion.start(server, args, motion_settings, mocap_settings)
-    start_character.start(server, args, mouth)
+    start_character.start(server, args)
     server.egress, server.usage = egress, usage
     egress.on_masked = server.egress_masked
     usage.language = server.word_language

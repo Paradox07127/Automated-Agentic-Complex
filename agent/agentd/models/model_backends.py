@@ -172,10 +172,6 @@ class ModelSettings:
         data["backends"]["deepseek"]["base_url"] = DEEPSEEK_BASE_URL
         return data, error, broken
 
-    @property
-    def readable(self):
-        return self.error is None and "compatible" not in self.broken
-
     def _recover(self):
         with self.lock:
             if self.error:
