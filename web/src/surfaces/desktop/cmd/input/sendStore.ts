@@ -42,6 +42,7 @@ export async function send(go: () => Promise<SayResult>, request: SayRequest | n
   const res = await go();
   const open = getState().sending === mine;
   if (open) setState(res.ok ? { sending: null, draft: apart ? mine.draft : '' } : { sending: null, failure: { res, request: mine.request, apart } });
-  else if (!res.ok && getState().draft === '') setState({ draft: mine.draft, failure: { res, request: null, apart } });
+  else if (!res.ok && apart && !getState().sending && !getState().failure) setState({ failure: { res, request: null, apart } });
+  else if (!res.ok && !apart && getState().draft === '') setState({ draft: mine.draft, failure: { res, request: null, apart } });
   return res.ok && began === round ? { ...res, open } : null;
 }

@@ -21,6 +21,30 @@ it('sends nothing again by itself once its attachment was taken off, also while 
   }
 });
 
+it('tells of a line of its own that failed after its panel closed, and leaves the draft as it is by then', async () => {
+  for (const later of ['没写完的话', '']) {
+    edit('没写完的话');
+    let answer!: (r: SayResult) => void;
+    const sent = send(() => new Promise<SayResult>((resolve) => (answer = resolve)), quoted, true);
+    close();
+    if (later === '') edit('');
+    answer(down);
+    await sent;
+    expect(useSend.getState()).toMatchObject({ draft: later, failure: { res: down, request: null, apart: true } });
+  }
+});
+
+it('keeps the reason of a newer line when an older one of a closed panel fails after it', async () => {
+  let answer!: (r: SayResult) => void;
+  const older = send(() => new Promise<SayResult>((resolve) => (answer = resolve)), quoted, true);
+  close();
+  edit('新的话');
+  await send(async () => down, { text: '新的话', surface: 'quick_input' } as SayRequest);
+  answer(down);
+  await older;
+  expect(useSend.getState().failure).toMatchObject({ request: { text: '新的话' }, apart: false });
+});
+
 it('keeps an unfinished draft beside a line of its own, whether that goes out, fails or outlives the panel', async () => {
   edit('没写完的话');
   await send(async () => ({ ok: true, line: 'a' }) as SayResult, quoted, true);

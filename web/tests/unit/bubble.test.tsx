@@ -601,6 +601,17 @@ describe('her words selected in the talk window', () => {
     fireEvent.pointerUp(document.body);
   });
 
+  it('give the keyboard back once they are not selected', async () => {
+    const h = mount();
+    const released = vi.spyOn(h.bridge.window, 'releaseKey');
+    await h.push.lines(['a', '第一句。'], ['b', '第二句。']);
+    await select(true);
+    expect(released).not.toHaveBeenCalled();
+    await select(false);
+    expect(released.mock.calls).toEqual([[]]);
+    expect(win()).not.toBeNull();
+  });
+
   it('keep it open and have the keyboard until they are copied; it goes in its time once they are not selected', async () => {
     vi.useFakeTimers();
     const h = mount();

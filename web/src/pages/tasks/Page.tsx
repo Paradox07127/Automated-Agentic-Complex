@@ -121,7 +121,7 @@ export function TasksPage() {
   // The task a note is being written to stays in the detail when it leaves the list: what the user typed would go with it.
   const noted = useRef<Task | null>(null);
   const gone = note && view && noted.current?.id === params.sel && !view.tasks.some((t) => t.id === params.sel) ? noted.current : null;
-  const selEnded = gone ? isEnded(gone) : ended.some((t) => t.id === params.sel);
+  const selEnded = gone ? isEnded(gone) : ended.some((t) => t.id === params.sel || (t.session_id !== null && t.session_id === params.sel));
   // A task picked in 进行中 that has ended since (stopped, done, failed) goes on in 已完成.
   const endedSel = params.tab === 'run' && selEnded && !desk.runs.some((g) => g.rows.some((r) => r.id === params.sel || r.keys?.includes(params.sel!)));
   // A bare `sel` picks the tab it belongs to.
@@ -137,10 +137,11 @@ export function TasksPage() {
   }, [tab, scheds, codings, q, view, desk.runs, hits, limit, now]);
   const reminders = tab === 'sched' ? allReminders : [];
   const ids = [...reminders.map((r) => r.id), ...groups.flatMap((g) => g.rows.map((r) => r.id))];
-  // A `sel` naming an open item picks the row that holds it.
-  const keyed = params.sel && !ids.includes(params.sel) ? groups.flatMap((g) => g.rows).find((r) => r.keys?.includes(params.sel!))?.id : undefined;
+  // A `sel` naming an open item, or the session she works in, picks the row that holds it.
+  const inSession = params.sel && view?.tasks.find((t) => t.session_id === params.sel)?.id;
+  const keyed = params.sel && !ids.includes(params.sel) ? groups.flatMap((g) => g.rows).find((r) => r.keys?.includes(params.sel!) || r.id === inSession)?.id : undefined;
   // An explicit `sel` that is not in the tab selects nothing; the detail says so. 会话 and 已完成 know it past the search and the page shown.
-  const sel = params.sel ? (keyed ?? (gone || ids.includes(params.sel) || (tab === 'done' && selEnded) || (tab === 'sessions' && codings.some((s) => s.id === params.sel)) ? params.sel : null)) : (groups[0]?.rows[0]?.id ?? ids[0] ?? null);
+  const sel = params.sel ? (keyed ?? (gone || ids.includes(params.sel) || (tab === 'sessions' && codings.some((s) => s.id === params.sel)) ? params.sel : tab === 'done' && selEnded ? (inSession ?? params.sel) : null)) : (groups[0]?.rows[0]?.id ?? ids[0] ?? null);
   const task = tab !== 'sched' && sel ? (view?.tasks.find((t) => t.id === sel) ?? gone) : null;
   shown.current = task?.id ?? null;
   noted.current = task;

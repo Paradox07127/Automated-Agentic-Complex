@@ -265,6 +265,7 @@
 
 .desc {
   max-width: 108px;
+  overflow-wrap: anywhere;
   color: var(--ef-kit-wr-desc);
   font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.4 var(--ef-font-sans);
 }

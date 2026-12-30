@@ -129,7 +129,7 @@ export const DancePanel = memo(function DancePanel({ now, paused }: { now: strin
       { label: t('dance.addLast'), onPick: () => add(e, 'queue', t('dance.queue')) },
       { label: t('dance.addTo'), off: lists.length === 0 ? t('dance.noLists') : null, onPick: () => setMenu({ ...menu!, of: 'lists' }) },
       { label: t(favorites.includes(e.id) ? 'dance.unfavorite' : 'dance.favorite'), onPick: () => favorite(e) },
-      ...(place!.id === 'all' ? [] : [{ label: t('dance.remove', { list: place!.name }), onPick: () => remove(e, place!.id, place!.name) }]),
+      ...(place!.id === 'all' || place!.id === 'favorites' ? [] : [{ label: t('dance.remove', { list: place!.name }), onPick: () => remove(e, place!.id, place!.name) }]),
     ];
   };
 

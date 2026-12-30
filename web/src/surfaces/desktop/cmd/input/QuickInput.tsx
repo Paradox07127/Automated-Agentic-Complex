@@ -314,6 +314,8 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
           // An edit, a send, closing or a changed attachment since makes this one stale.
           if (useSend.getState().failure !== failure) return;
           if (failure?.request) say(failure.request, failure.apart);
+          // What it was about is gone, and the draft is not it.
+          else if (failure?.apart) useSend.setState({ failure: null });
           else if (said) say(dropSay({ text: said, attachWindow: attachOn }, attachment));
         });
       }}

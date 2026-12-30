@@ -1,7 +1,7 @@
 // Her wheel's action table: 8 slots a level.
 import { giftAction, watchedName, type DesktopFraming } from '../../../../../protocol/ui-bridge/desktop.mts';
 import type { AvatarAction, CharacterEntry, DesktopState, MmdEntry } from '../../../bridge';
-import { formatElapsed, nextMorning } from '../../../domain';
+import { ellipsize, formatElapsed, nextMorning } from '../../../domain';
 import { formatClock } from '../../../../../protocol/ui-bridge/time.mts';
 import type { PluginId } from '../../../../../protocol/plugins/plugins.generated.mts';
 import i18next from '../../../i18n';
@@ -116,7 +116,7 @@ export function playItems(s: DesktopState | null): CmdItem[] {
     on('card_game') && { id: 'playCards', label: t('surfaces:ring.goPlay'), icon: 'cards', desc: t('surfaces:ring.goPlayDesc') },
     on('screen_live') && { id: 'collaborate', label: t('surfaces:ring.collaborate'), icon: 'together', desc: t('surfaces:ring.shareHint'), ...(off && { off }) },
     on('watch_together') && (s?.watch?.watch
-      ? { id: 'stopWatch', label: t('surfaces:ring.stopWatch'), icon: 'stop', desc: watchedName(s.watch.watch.window), on: true }
+      ? { id: 'stopWatch', label: t('surfaces:ring.stopWatch'), icon: 'stop', desc: ellipsize(watchedName(s.watch.watch.window), 32), on: true }
       : { id: 'goWatch', label: t('plugins:watch_together'), icon: 'watch', desc: t('surfaces:ring.goWatchDesc'), to: { page: 'features', item: 'watchWindow' } }),
     { id: 'goFeatures', label: t('surfaces:ring.moreFeatures'), icon: 'component', desc: t('surfaces:ring.moreFeaturesDesc'), to: { page: 'features' } },
   ];

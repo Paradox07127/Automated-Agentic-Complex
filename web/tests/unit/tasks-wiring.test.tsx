@@ -643,6 +643,21 @@ describe('the user’s own coding sessions, with only 智能体会话 on', () =>
     ]);
   });
 
+  it('a link to a session she dispatched picks its task', async () => {
+    pluginsOn('coding_sessions', 'personal_agent');
+    installBridge();
+    mountTasksPage(`&sel=${S_C07A}`);
+    await picked(T2);
+  });
+
+  it('a link to a session of a finished task picks it past the rows shown', async () => {
+    pluginsOn('coding_sessions', 'personal_agent');
+    const old = (n: number) => work({ id: `${n}`.padStart(16, '0'), title: `旧任务 ${n}`, engine: 'codex', session_id: n === 30 ? S_C07A : `own:${n}`, state: 'done', created_at: NOW / 1000 - n * 60, ended_at: NOW / 1000 - n * 60 });
+    installBridge((m, p) => (isList(m, p) ? listed(Array.from({ length: 30 }, (_, i) => old(i + 1))) : null));
+    mountTasksPage(`&sel=${S_C07A}`);
+    expect(await screen.findByRole('heading', { name: '旧任务 30' })).toBeTruthy();
+  });
+
   it('a reminder of every turn is not taken for that one, nor deleted by its key', async () => {
     const [agent, session_id] = S_9A41.split(':');
     const every = { id: 'e1', does: 'tell', text: '每次做完', instruction: null, at: null, clock: null, days: null, event: { kind: 'session_done', agent, session_id, every: true }, state: 'on', snoozed: false, conversation_id: null, scope_id: null,

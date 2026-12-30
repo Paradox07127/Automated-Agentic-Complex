@@ -284,6 +284,15 @@ const more = async (name: string, item: string) => {
 };
 const note = () => screen.getByRole('status').textContent;
 
+it('takes a dance out of the favorites by one key of its menu', async () => {
+  await lists();
+  await click('上班 1', 'tab');
+  await click('收藏', 'button');
+  await click('收藏 1', 'tab');
+  await click('丙：更多操作');
+  expect(screen.getAllByRole('menuitem').map((i) => i.textContent).filter((x) => x!.includes('收藏'))).toEqual(['取消收藏']);
+});
+
 it('opens the queue over the strip, which stays; a press on a dance plays the queue from it, and one of another list plays that list', async () => {
   const { play } = await lists();
   await run(3100);
