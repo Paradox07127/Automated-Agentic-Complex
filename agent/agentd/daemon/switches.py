@@ -7,6 +7,7 @@ from character.interactions import preset
 from character_agent.services.settings import CHOICES
 from daemon.error_record import exception_detail
 from infra import plugins
+from infra.fault import fault
 from infra.store import checkpoint
 from observation.privacy import SPECS, read_consent, saved_settings, saved_table, scope_signature, stored_grants
 from infra.localtime import wall
@@ -218,7 +219,8 @@ class SwitchesMixin:
                         switched(on)
                     del plugins.owed[plugin]
                 except Exception as error:
-                    LOG.error("plug-in %s switched %s: %s", plugin, "on" if on else "off", exception_detail(error))
+                    LOG.error("plug-in %s switched %s: %s", plugin, "on" if on else "off", exception_detail(error),
+                              extra=fault(error, stage="plugin_switch"))
                     failed = failed or error
             if failed is not None:
                 raise failed

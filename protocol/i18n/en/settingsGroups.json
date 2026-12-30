@@ -279,6 +279,13 @@
     },
     "troubleshooting": "Troubleshooting",
     "actionFailed": "Couldn’t finish “{{action}}”: {{reason}}. Try again later",
+    "errorReports": {
+      "desc": "When the app fails, sends where and why, so that we can fix it",
+      "info": "A failure that depends on the computer also has the processor and graphics card, the graphics driver version, the memory size, how full the memory was just before, and the model that failed with its version; a model you imported is only called custom. A report has no chat text, names of your files, character names or accounts. The server receives your network address when a report is sent, but it is not stored with the report. If your computer is uncommon, several reports may be recognised as coming from one computer. Reports are kept for up to 90 days, and you can view what this computer sent in the last 30 days",
+      "view": "View",
+      "sent": "Error Reports Sent",
+      "none": "No report was sent in the last 30 days"
+    },
     "copyDiag": {
       "desc": "Leaves out chat text and memories"
     },

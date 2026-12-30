@@ -7,6 +7,7 @@ import { i18n } from './i18n.ts';
 import { ImportTracker } from './import-state.ts';
 import type { CharacterView } from './runtime.ts';
 import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
+import { codeFault } from '../../../../protocol/errors/fault.ts';
 
 /** A hello's character (with its `fallback` when it did not load the one it was launched with),
  *  the reply to an open `set_character`, one after its timeout, or the renderer of `id` failing before its hello. */
@@ -391,7 +392,7 @@ export class CharacterSwitch {
   /** The switch from `o` to `x` failed at `stage`: kept for `switchOutcome` and recorded as `switch_failed`. */
   private failed(o: string, x: string, stage: SwitchFailure['stage'], failure: Failure): void {
     this.change({ failure: { target: x, stage, ...reasonFrom(failure) } });
-    this.ports.record({ component: 'shell', ...failure, code: 'switch_failed', message: `${o} -> ${x} ${failure.code}` });
+    this.ports.record({ component: 'shell', ...failure, code: 'switch_failed', message: `${o} -> ${x} ${failure.code}`, fault: codeFault(failure.code) });
   }
 
   /** False when agentd does not load `id`'s package (400), as no later try will either: the failure is told, the picture goes back

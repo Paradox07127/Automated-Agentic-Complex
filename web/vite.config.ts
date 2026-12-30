@@ -61,6 +61,8 @@ export default defineConfig(({ mode }) => ({
     modules: { localsConvention: 'camelCaseOnly' },
   },
   build: {
+    // Beside the scripts, for error reports (tools/release/build_components.py keep_maps); the app ships none.
+    sourcemap: 'hidden',
     // The inline polyfill would be blocked by the app's CSP (no inline script).
     modulePreload: { polyfill: false },
     // The CSP allows fonts only from agentic-complex-ui:, so no asset may be inlined as data:.

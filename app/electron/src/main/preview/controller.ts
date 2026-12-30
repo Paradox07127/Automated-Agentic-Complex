@@ -11,6 +11,7 @@ import type { PreviewRect } from '../ops/preview.ts';
 import type { MotionLibrary } from './library.ts';
 import type { CameraView } from './session.ts';
 import type { WindowPreview } from './window.ts';
+import { codeFault, type Fault } from '../../../../../protocol/errors/fault.ts';
 
 /** A generated clip's files, which agentd may delete at any time. */
 export interface GeneratedFiles { meta: string; keys: string }
@@ -31,16 +32,16 @@ interface PreviewControllerOptions {
   dance(character: string, id: string, signal: AbortSignal): string | Promise<string>;
 }
 
-/** The one record of a failed bridge op: `preview_failed` for an `avatar.preview.*` op whose code is one of
- *  protocol/errors/errors.json's, else `op_failed`, whose `detail` is the key of the shell's own fixed sentence; any other
+/** The one record of a failed bridge op: `preview_failed` for an `avatar.preview.*` op whose code tells
+ *  its failure (protocol/errors/errors.json), else `op_failed`, whose `detail` is the key of the shell's own fixed sentence; any other
  *  detail may hold private text and is left out. */
-export function opFailureRecord(op: string, { code, detail }: { code: string; detail?: string }, character: string | null): ErrorInput {
-  if (!op.startsWith('avatar.preview.') || code === 'superseded' || !knownFailure(code)) {
+export function opFailureRecord(op: string, { code, detail }: { code: string; detail?: string }, character: string | null, fault?: Fault): ErrorInput {
+  if (!op.startsWith('avatar.preview.') || code === 'superseded' || code === 'op_failed' || !knownFailure(code)) {
     const why = detail === undefined ? undefined : sentenceKey(detail);
-    return { component: 'bridge', code: 'op_failed', message: `${op} ${code}`, ...(why !== undefined && { detail: why }), req: op };
+    return { component: 'bridge', code: 'op_failed', message: `${op} ${code}`, ...(why !== undefined && { detail: why }), req: op, ...(fault && { fault }) };
   }
   return { component: 'host', code: 'preview_failed', message: `${character ?? ''} ${code}`,
-    ...(detail !== undefined && detail !== '' && { detail }), req: op };
+    ...(detail !== undefined && detail !== '' && { detail }), req: op, fault: codeFault(code) };
 }
 
 type Shown = { rect: PreviewRect; action: string | null; loop: boolean; revision: number; stage: boolean };

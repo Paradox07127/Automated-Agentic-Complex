@@ -130,6 +130,8 @@ export function appOps(ctx: OpsContext): PageOps {
     },
     'components.cancel': ([id]) => ctx.installs.cancel(componentId(id)),
     'components.remove': ([id]) => ctx.installs.remove(componentId(id)),
+    'app.errorReports': () => ctx.reports.view(),
+    'app.errorReportsTold': () => { ctx.reports.told(); },
     'app.openQuickInput': () => {
       ctx.openQuickInput();
       return null;

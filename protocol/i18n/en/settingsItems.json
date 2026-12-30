@@ -6,6 +6,7 @@
     "live_scope": "Collaboration Scope",
     "live_open_mic": "Keep Listening While Collaborating",
     "launch_at_login": "Open at Login",
+    "send_error_reports": "Send Error Reports",
     "auto_update_check": "Check for Updates Automatically",
     "update_channel": "Update Channel",
     "dev_mode": "Developer Mode",

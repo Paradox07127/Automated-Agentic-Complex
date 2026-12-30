@@ -235,7 +235,7 @@ export function avatarOps(ctx: OpsContext): PageOps {
     } catch (e) {
       if (!(e instanceof ActionFailure)) throw e;
       if (e.code === 'stopped' && action && isDance(action)) needDance(ctx);
-      throw new BridgeFailure(e.code, e.message);
+      throw new BridgeFailure(e.code, e.message, e);
     }
   };
   const switchTurn = inTurn(), weaponTurn = inTurn();

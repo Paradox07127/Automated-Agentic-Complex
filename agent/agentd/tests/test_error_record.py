@@ -1,6 +1,7 @@
 """agentd-error.jsonl: the envelope and its folding, route errors, failed turns, speech failures and missing grants."""
 import json
 import logging
+from pathlib import Path
 import threading
 import time
 import unittest
@@ -8,7 +9,8 @@ from unittest.mock import patch
 
 import support
 from daemon.agentd_server import AgentdServer
-from daemon.error_record import WINDOW_S, ErrorLog, exception_detail, failure, record_unhandled
+from daemon.error_record import WINDOW_S, ErrorLog, appender, exception_detail, failure, record_unhandled
+from infra.fault import fault, located, told_by
 import test_trace_server
 
 HOOK, UI = "hook-token", support.UI
@@ -27,6 +29,21 @@ class ExceptionDetailTest(unittest.TestCase):
         self.assertNotIn("sk-ant-secret", detail)
         self.assertNotIn("user@example.com", detail)
         self.assertIn("[已遮蔽:密钥]", detail)
+
+
+class ToldByTest(unittest.TestCase):
+    def test_a_process_that_ran_out_of_memory_tells_it_in_its_last_lines(self):
+        for line, cause in (("torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.00 GiB", "gpu_out_of_memory"),
+                            ("ggml_vulkan: Device memory allocation of size 90 failed. vk::Device: ErrorOutOfDeviceMemory", "gpu_out_of_memory"),
+                            ("ggml_metal: error: Insufficient Memory (kIOGPUCommandBufferCallbackErrorOutOfMemory)", "gpu_out_of_memory"),
+                            ("terminate called after throwing an instance of 'std::bad_alloc'", "out_of_memory"),
+                            ("vk::Queue::submit: ErrorDeviceLost", "gpu_lost")):
+            with self.subTest(line):
+                self.assertEqual(told_by(["loading", line, "exiting"]), {"cause": cause})
+
+    def test_other_output_and_what_came_long_before_tell_no_cause(self):
+        self.assertEqual(told_by(["CUDA out of memory"] + ["ready"] * 30), {})
+        self.assertEqual(told_by([]), {})
 
 
 class UnhandledTest(unittest.TestCase):
@@ -70,6 +87,38 @@ class UnhandledTest(unittest.TestCase):
             log.exception("step failed")
         found = records(self.lines)
         self.assertEqual([r["message"] for r in found], ["step failed: KeyError in test_error_record.py " + self._testMethodName])
+
+
+    def test_a_fault_is_recorded_once_with_its_origin_and_no_word_of_its_text(self):
+        log = logging.getLogger("fixture")
+        try:
+            try:
+                Path("/Users/jane/Secret plan.docx").read_text(encoding="utf-8")
+            except OSError as error:
+                raise ValueError("Secret plan") from error
+        except ValueError as error:
+            log.error("job failed", extra=fault(error, stage="job"))
+            log.exception("and again on its way up")
+        [found] = records(self.lines)
+        self.assertEqual((found["code"], found["message"], found["stage"], found["cause"], found["errno"]),
+                         ("internal_error", "job failed", "job", "file_missing", "ENOENT"))
+        self.assertEqual([e["type"] for e in found["errors"]], ["FileNotFoundError", "ValueError"])
+        self.assertNotIn("Secret", self.lines[0])
+
+    def test_the_place_is_agentds_own_file_line_and_column_from_the_inside_out(self):
+        try:
+            appender(None)
+        except TypeError as error:
+            [link] = located(error)
+        self.assertRegex(link["at"][0], r"^daemon/error_record\.py:[1-9]\d*:[1-9]\d*$")
+
+    def test_one_text_at_two_places_is_two_records(self):
+        for place in ("a.py:1:0", "b.py:2:0", "a.py:1:0"):
+            with patch("daemon.error_record.located", lambda _: [{"type": "ValueError", "at": [place]}]):
+                self.errors.record("internal_error", "same", error=ValueError("same"))
+        self.errors.flush(everything=True)
+        self.assertEqual([(r["errors"][0]["at"], r["count"]) for r in records(self.lines)],
+                         [(["a.py:1:0"], 1), (["b.py:2:0"], 1), (["a.py:1:0"], 1)])
 
 
 class FailureCodeTest(unittest.TestCase):

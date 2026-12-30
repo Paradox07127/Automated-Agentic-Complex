@@ -207,7 +207,7 @@ test('the blur under the page leaves out a window she is drawn behind, and goes 
   p.setBlur({ ...box, alpha: 1, clip: { ...box, radius: 0 } });
   covers = [r(0, 150, 300, 200)];
   p.tick();
-  contents.emit('render-process-gone');
+  contents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 });
   assert.deepEqual(drawn, [[], [{ x: 0, y: 0, width: 100, height: 150 }], null]);
   p.stop();
 });

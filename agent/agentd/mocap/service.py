@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import importlib
 import json
+import logging
 import math
 from pathlib import Path
 import secrets
@@ -10,8 +11,10 @@ import threading
 import time
 from urllib.parse import urlencode
 
+from infra.fault import fault
 from infra.service_http import ServiceError, call
 
+LOG = logging.getLogger(__name__)
 HEALTH_TIMEOUT = 3.0
 ANALYZE_TIMEOUT = 120.0
 LIVE_TIMEOUT = 10.0
@@ -205,6 +208,7 @@ class MocapService:
         try:
             meta, keys = self._retarget_for(draft.package).retarget_npz(npz_bytes, motion_id, include_hands=self.settings.include_hands)
         except Exception as err:
+            LOG.warning("mocap retarget failed: %s", type(err).__name__, extra=fault(err, req="engine mocap"))
             raise ServiceError("retarget_failed") from err
         return self.library.add_captured(draft, motion_id, meta, keys, path.stem)
 
@@ -269,6 +273,7 @@ class MocapService:
                     if self.package().key != key:
                         pose = None
             except Exception as err:
+                LOG.warning("mocap retarget failed: %s", type(err).__name__, extra=fault(err, req="engine mocap"))
                 raise ServiceError("retarget_failed") from err
             if ws.state is not State.OPEN:
                 return
@@ -319,6 +324,8 @@ class MocapService:
                     if before is not None:
                         before.result()  # a fit that failed is why the stream ended
         except ServiceError as err:
+            if err.reason == "http_500" and self.installed is not None:
+                self.installed.failed()
             reason.append(err.reason)
         except TimeoutError:
             reason.append("timeout")

@@ -1,4 +1,5 @@
 """A file apart from the shell's: two processes appending to one file is unsafe on Windows. May carry user content."""
+import contextlib
 from datetime import datetime, timezone
 import json
 import logging
@@ -8,6 +9,8 @@ import re
 import threading
 import time
 import traceback
+
+from infra.fault import cause_of, errno_of, located
 
 WINDOW_S = 60
 MESSAGE_MAX, DETAIL_MAX = 300, 500
@@ -77,23 +80,34 @@ def appender(path):
 
 
 class ErrorLog:
-    def __init__(self, write, clock=time.time):
-        self.write, self.clock = write, clock
+    def __init__(self, write, clock=time.time, build=None):
+        self.write, self.clock, self.build = write, clock, build
         self.lock = threading.Lock()
         self.open = {}
 
-    def record(self, code, message, detail=None, turn_id=None, trace_id=None, req=None, component="agentd"):
+    def record(self, code, message, detail=None, turn_id=None, trace_id=None, req=None, component="agentd", error=None,
+               cause=None, stage=None, exit=None, errors=None, engine=None, pid=None, up=None):  # noqa: A002
+        """error: the exception behind it, which is recorded once however many places tell of it on its way up."""
+        if error is not None:
+            if getattr(error, "_recorded", False):
+                return
+            with contextlib.suppress(AttributeError):  # a class with __slots__ takes no mark
+                error._recorded = True
         record = {"component": component, "code": code, "message": message[:MESSAGE_MAX]}
         if detail is not None:
             record["detail"] = detail[:DETAIL_MAX]
-        record.update({k: v for k, v in (("turn_id", turn_id), ("trace_id", trace_id), ("req", req)) if v is not None})
+        found = (cause or cause_of(error), errno_of(error), located(error)) if error is not None else (cause, None, errors)
+        record.update({k: v for k, v in (("turn_id", turn_id), ("trace_id", trace_id), ("req", req), ("build", self.build),
+                                         ("stage", stage), ("exit", exit), ("engine", engine or None), ("pid", pid),
+                                         ("up", up), *zip(("cause", "errno", "errors"), found))
+                       if v is not None})
         self.flush()
         at = self.clock()
         if turn_id:
             self._line(record, at, 1)
             return
         with self.lock:
-            key = (component, code, record["message"])
+            key = (component, code, record["message"], stage, json.dumps(record.get("errors")))
             held = self.open.get(key)
             if held is not None:
                 held.update(repeats=held["repeats"] + 1, last=record, last_at=at)
@@ -121,19 +135,22 @@ class ErrorLog:
 
 
 class _Raised(logging.Handler):
-    """Records what is logged as an error with its exception."""
+    """Records what is logged as an error with its exception, and what is logged with infra.fault's `fault`."""
 
     def __init__(self, errors):
-        super().__init__(logging.ERROR)
+        super().__init__(logging.WARNING)
         self.errors = errors
 
     def emit(self, record):
-        error = record.exc_info and record.exc_info[1]
+        if fault := getattr(record, "fault", None):
+            return self.errors.record(message=record.getMessage(), **fault)
+        error = record.levelno >= logging.ERROR and record.exc_info and record.exc_info[1]
         if not error:
             return
         frames = traceback.extract_tb(error.__traceback__)
         where = f" in {Path(frames[-1].filename).name} {frames[-1].name}" if frames else ""
-        self.errors.record("internal_error", f"{record.getMessage()}: {type(error).__name__}{where}", detail=exception_detail(error))
+        self.errors.record("internal_error", f"{record.getMessage()}: {type(error).__name__}{where}", detail=exception_detail(error),
+                           error=error)
 
 
 def record_unhandled(errors):

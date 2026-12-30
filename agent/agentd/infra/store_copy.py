@@ -75,7 +75,7 @@ class StoreCopy:
                 return
             self.retry_at = time.monotonic() + RETRY
             LOG.warning("no copy of agentd.sqlite was made: %s", error)
-            self.record("store_copy_failed", f"no copy of agentd.sqlite: {error}")
+            self.record("store_copy_failed", f"no copy of agentd.sqlite: {error}", error=error)
         finally:
             _drop(unfinished(self.copy))
 

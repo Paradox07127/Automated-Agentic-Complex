@@ -69,6 +69,8 @@ export interface UpdaterOptions {
   quit(): void;
   /** companion.log. */
   log(line: string): void;
+  /** The update that was downloaded could not be put in. */
+  failed(e: unknown): void;
 }
 
 const bytesOf = (update: UpdateInfo) => (update.DeltasToTarget.length > 0 ? null : update.TargetFullRelease.Size);
@@ -173,6 +175,7 @@ export class Updater {
       manager.waitExitThenApplyUpdate(update);
     } catch (e) {
       this.o.log(`update apply failed: ${errorText(e)}`);
+      this.o.failed(e);
       throw e;
     }
     this.o.quit();

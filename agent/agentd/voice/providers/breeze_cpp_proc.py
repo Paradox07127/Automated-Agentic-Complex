@@ -9,7 +9,7 @@ import secrets
 
 from infra.platform import child_environment, plain_path
 from voice.providers.gsv_cpp_proc import GsvCppStatus, VoiceSpeed, slow_card
-from voice.providers.local_proc import HOST, STOPPED, Supervisor, _free_port, listing
+from voice.providers.local_proc import HOST, STOPPED, Supervisor, _free_port, component_version, listing
 
 # One device of `breeze-server --list-devices`; type: its ggml type (CPU, GPU, iGPU, ACCEL, META).
 Device = namedtuple("Device", "type name description free_gib total_gib")
@@ -56,6 +56,9 @@ class BreezeCppProcesses(Supervisor):
         # Absolute, as the server runs in root/work.
         self.server = Path(server).absolute()
         self.model_path = Path(model_path).absolute()
+
+    def engine(self):
+        return {"version": component_version(self.server), "model": self.model_path.parent.name}
 
     def set_model(self, path):
         """Runs the model at path from now on: a running server is stopped first, as a graphics card may not hold two

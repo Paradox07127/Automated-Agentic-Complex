@@ -225,8 +225,9 @@ TTS (`tts_api` the GPT-SoVITS interface, `tts_openai` the OpenAI-compatible inte
 ## Logs and error records
 
 - A `.log` under `<support dir>/logs/` past 20 MiB moves to `.log.1` (one generation): at shell start, then at most once a minute while running; those that children hold open (`avatar.log`, `agentd.log` and the rest) are copied to `.1` and emptied in place, so the child writes on from the start.
-- Error records go to `logs/error.jsonl` (`src/common/error-record.ts`), one JSON object a line: `{t, component, code, message, detail?, turn_id?, trace_id?, req?, count}`. `t` is ISO time; `component` is one of `shell`, `renderer-link`, `bridge`, `page`, `agentd`, `host`, `helper`; `message` is cut to 300 characters, `detail` to 500. No prompt text, tool input, op arguments or secrets.
-- The first occurrence of a (`component`, `code`, `message`) is written at once with `count` 1; its repeats within 60 s become one line when that minute is over, `count` being the repeats, and one line a minute while they go on. The total of an error is the sum of its lines' `count`. At quit the counts not yet written are written.
+- Error records go to `logs/error.jsonl` (`src/common/error-record.ts`), one JSON object a line: `{t, component, code, message, detail?, turn_id?, trace_id?, req?, stage?, exit?, cause?, errno?, errors?, pid?, up?, engine?, build?, count}`. `t` is ISO time; `component` is one of `shell`, `renderer-link`, `bridge`, `page`, `agentd`, `host`, `helper`; `message` is cut to 300 characters, `detail` to 500. No prompt text, tool input, op arguments or secrets.
+- Where and why it failed (`protocol/errors/fault.ts`; agentd's is `infra/fault.py`): `errors` is the chain of exceptions, the origin first, each `{type, at}`; `at` has the app's own `file:line:column`, of native code `module+0xoffset`, the innermost first. `cause` and `stage` are names of `protocol/errors/faults.json`, `errno` the system's or SQLite's name of the error, `exit` the status or signal, `build` `<version>[-<build>]+<commit>`.
+- The first occurrence of a (`component`, `code`, `message`, `stage`, place) is written at once with `count` 1; its repeats within 60 s become one line when that minute is over, `count` being the repeats, and one line a minute while they go on. The total of an error is the sum of its lines' `count`. At quit the counts not yet written are written.
 - `code` is one of these only (`ERROR_CODES`):
 
 | code | Written by | message |
@@ -237,16 +238,19 @@ TTS (`tts_api` the GPT-SoVITS interface, `tts_openai` the OpenAI-compatible inte
 | `permission_denied` | helper: a system grant is missing | `<grant> <op>`, the grant `accessibility`, `screenRecording`, `inputMonitoring` or `microphone`, `req` the op |
 | `page_exception` | page: an exception of a page (caught by an error boundary, or uncaught) | `[<route>: ]<Type: message>`, `detail` the first component frame or the source |
 | `shell_exception` | shell: an uncaught exception or promise rejection of the main process | `<message>`, `detail` the first stack frame |
-| `shell_process_gone` | shell: a GPU or utility process of the shell ended on its own (a clean exit, or one while the app quits, is not recorded) | `<type> <reason> status=<n>` |
+| `shell_process_gone` | shell: a page, GPU or utility process of the shell ended on its own (a clean exit, or one while the app quits, is not recorded) | `<type> <reason> status=<n>` |
 | `agentd_exit` | agentd: agentd exited on its own | `status=<n>` or `signal=<name>`, `detail` its last traceback or `error:` line |
 | `agentd_unresponsive` | agentd: agentd ran, then did not answer for 60 seconds, and the shell ended it to restart it | `no /health answer for 60 s: ` followed by `status=<n>` or `signal=<n>` |
 | `helper_exit` | helper: the platform helper exited on its own | `status=<n>` or `signal=<name>`, `detail` the tail of its stderr |
 | `switch_failed` | shell: a character switch failed | `<from> -> <to> <code>`, the `code` from `protocol/errors/errors.json`, `detail` its detail |
 | `preview_failed` | shell: the Operator page's live preview failed | `<character> <code>`, the `code` as above |
+| `startup_failed` | agentd, host, shell: agentd refused to start, the renderer did not answer after its start, or the packaged app could not prepare itself | `<part> <why>` |
+| `install_failed` | shell: a downloaded update was not put in | `update`, `detail` the reason |
 | `import_failed` | shell: a character package was not imported | `<code>`, the `code` as above |
 
 - Noise: on one connection, each `rejected type=… why=…` goes out at most once a minute, the skipped count riding on the next one as `(+N more)`. `desk: <panel> frame` at most once a minute per panel (the latest frame); the Operator page preview's frame-rate line after each load's first at most once a minute.
 - **Copy Diagnostics** gives a structured summary only: version, build, platform, each child process's state code, the count and latest time of each error code in `error.jsonl` and `agentd-error.jsonl`, and the names of the crash dumps; no log text and no error detail.
+- Error reports (`src/main/reports.ts`): a minute after launch and then every hour, what is new in both error records is made into reports and sent, each failure once a day and at most 10 a day. `src/common/report.ts` makes a report anew value by value: a value has to be in a table built into this build or a number in its range, and no text of a record is used. A process that ended, a drawing failure and a local model's failure also have the machine, the memory and the model's version: `src/main/machine-log.ts` reads the memory use every 10 seconds while the renderer runs, the character is not hidden and the switch is on, keeps 70 minutes, and saves them to `logs/memory.json` at quit; a report takes the failed process's last reading, at most 60 seconds old, as ranges. Nothing is sent before the notice has been on screen, with the switch off, while the settings cannot be read, or from a checkout. The state and the reports of the last 30 days are in `logs/reports.json`. The receiver and the analysis tool are in `tools/report-server/`.
 - Crash dumps (`src/main/crash.ts`): Electron's crashReporter writes the dumps of the main, page, GPU and utility processes to `logs/crashes`; nothing is uploaded, the newest 3 are kept, and **Delete All Local Data** deletes them too.
 
 ## Quitting

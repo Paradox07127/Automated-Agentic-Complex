@@ -11,6 +11,7 @@ import traceback
 import uuid
 
 from brain.egress import redact
+from infra.fault import fault
 
 
 def encode(value):
@@ -467,7 +468,8 @@ class JobCoordinator:
                         # Exception messages can contain user material or credentials.
                         state, value = 'failed', {'error': type(exc).__name__, 'reason': None}
                         LOG.error('job %s failed: %s at %s', job['job_id'], type(exc).__name__, ' < '.join(
-                            f'{Path(f.filename).name}:{f.lineno} {f.name}' for f in reversed(traceback.extract_tb(exc.__traceback__))))
+                            f'{Path(f.filename).name}:{f.lineno} {f.name}' for f in reversed(traceback.extract_tb(exc.__traceback__))),
+                            extra=fault(exc, stage='job'))
                         with self.store.lock: self.store.db.rollback()
                         self.stopped.wait(.25)
                     if state:

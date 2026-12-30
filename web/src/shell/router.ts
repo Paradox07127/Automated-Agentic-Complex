@@ -1,6 +1,7 @@
 import { createHashHistory, createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router';
 import { getBridge } from '../bridge';
-import { ErrorPage, reportPageException } from './ErrorPage';
+import { ErrorPage } from './ErrorPage';
+import { reportPageException } from './pageException';
 import { Layout } from './Layout';
 import { setNavRouter } from './nav';
 import { NotFound } from './Placeholder';

@@ -15,10 +15,14 @@ import time
 import urllib.error
 import urllib.request
 
+from infra.fault import fault
 from infra.platform import open_private_file
 from resource_store import digest
 
 LOG = logging.getLogger(__name__)
+# By the first word of a Failed: whose failure it is (protocol/errors/faults.json).
+INSTALL_CAUSES = {"disk_space": "disk_full", "download": "offline", "sha256": "file_corrupt", "unpack": "file_corrupt",
+                  "manifest": "file_corrupt", "tree": "file_corrupt", "setup": "internal"}
 UNPACKING = ".unpacking"
 PARTIAL = ".partial"
 SPACE_MARGIN = 256 << 20  # bytes a download leaves free on its disk
@@ -253,7 +257,9 @@ class Worker:
             job = None
         except Exception as error:
             known = isinstance(error, (Failed, OSError))
-            LOG.warning("%s: %s", self.name, error, exc_info=not known)
+            LOG.warning("%s: %s", self.name, error, exc_info=not known,
+                        extra=fault(error, "install_failed",
+                                    cause=INSTALL_CAUSES.get(error.args[0].split(":")[0]) if isinstance(error, Failed) else None))
             full = getattr(error, "errno", None) == errno.ENOSPC
             reason = error.args[0] if isinstance(error, Failed) else "disk_space" if full else "io" if known \
                 else f"error:{type(error).__name__}"

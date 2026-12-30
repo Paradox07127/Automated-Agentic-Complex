@@ -1,3 +1,4 @@
+import { FAKE_REPORTS } from './reports';
 import type {
   Capabilities,
   ComputerUseState,
@@ -298,6 +299,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       lookTarget: async () => ({ window_id: 7, pid: 70, app: 'TextEdit', bundle_id: 'com.apple.TextEdit', title: 'notes.txt' }),
       watchWindows: async () => WATCH_WINDOWS,
       openQuickInput: done,
+      errorReports: async () => ({ available: true, due: hashQuery().get('demo') === 'reports', sent: FAKE_REPORTS }),
+      errorReportsTold: done,
       runtime: async () => runtimeNow(),
       onRuntime: (cb) => {
         runtimeListeners.add(cb);

@@ -12,6 +12,7 @@ import threading
 import time
 
 from fsutil import atomic_write_text
+from infra.fault import fault, told_by
 from infra.platform import (make_private_dir, new_group_options, open_private_file, release_group, signal_group,
                             track_group)
 from voice.speech import connect, endpoint, get
@@ -25,12 +26,14 @@ _LISTINGS_LOCK = threading.Lock()
 
 
 class _Ended(Exception):
-    """The run is over: final says whether to fail instead of restarting."""
+    """The run is over: final says whether to fail instead of restarting; fault: infra.fault's, of one that is the app's to
+    mend."""
 
-    def __init__(self, reason, final=False):
+    def __init__(self, reason, final=False, **fault):
         super().__init__(reason)
         self.reason = reason
         self.final = final
+        self.fault = fault
 
 
 class _Stopped(Exception):
@@ -102,6 +105,23 @@ class Supervisor:
         self._cond = threading.Condition()  # over all of these
         self._status = status
         self._thread = None  # runs the processes; None once they have exited
+        self._proc = None  # the last one started
+
+    def engine(self):
+        """{version, model, device} of what it runs, as far as known: the installed component's version, the model's id, and
+        cuda, mps, gpu or cpu."""
+        return {}
+
+    def _ends(self, proc, cause):
+        """infra.fault's fields of proc, which ended or failed: what its output tells, else cause."""
+        return {"cause": cause, **told_by(_output(proc), getattr(self, "script", Path()).parent, self.NAME), "pid": proc.pid,
+                "up": round(time.monotonic() - proc.began)}
+
+    def failed(self):
+        """Records that the running server answered a request with an error of its own."""
+        if (proc := self._proc) is not None:
+            logging.getLogger(__name__).warning("%s failed a request", self.NAME, extra=fault(
+                code="engine_failed", req=f"engine {self.NAME}", stage="running", engine=self.engine(), **self._ends(proc, "internal")))
 
     def status(self):
         with self._cond:
@@ -222,13 +242,15 @@ class Supervisor:
             except _Ended as error:
                 crashes = 1 if ready_at and time.monotonic() - ready_at[0] >= self.STABLE_S else crashes + 1
                 looped = crashes >= self.MAX_CRASHES and not error.final
-                ended = _Ended(f"crash_loop: {error.reason}", final=True) if looped else error
+                ended = _Ended(f"crash_loop: {error.reason}", final=True, **{**error.fault, "stage": "crash_loop"}) if looped else error
             except Exception as error:
                 log.exception("%s supervisor failed", self.NAME)
                 ended = _Ended(f"internal: {type(error).__name__}", final=True)
             with self._cond:
                 if ended is not None and not self._off():
-                    log.warning("%s %s %s", self.NAME, "failed:" if ended.final else "restarts after", ended.reason)
+                    log.warning("%s %s %s", self.NAME, "failed:" if ended.final else "restarts after", ended.reason,
+                                extra=fault(code="engine_failed", req=f"engine {self.NAME}", engine=self.engine(), **ended.fault)
+                                if ended.fault else None)
                     if ended.final:
                         self._wanted, self._thread = False, None
                         return self._set(state=FAILED, reason=ended.reason)
@@ -264,7 +286,7 @@ class Supervisor:
             # logs a thread that ended in an exception as 'Exception in thread <name>:' and its traceback.
             died = next((i for i, line in enumerate(lines) if line.startswith("Exception in thread ")), None)
             if time.monotonic() >= deadline or died is not None and _exception(lines[died:]) is not None:
-                raise _Ended(f"{name}_not_ready{_cause(lines)}", final=True)
+                raise _Ended(f"{name}_not_ready{_cause(lines)}", final=True, stage="startup", **self._ends(procs[name], "timed_out"))
             self._wait(self.READY_POLL_S)
 
     def _watch(self, procs, ready_at, url, token=None):
@@ -306,10 +328,11 @@ class Supervisor:
                 proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=fd, stderr=subprocess.STDOUT, env=env,
                                         cwd=self.root / "work", close_fds=True, **new_group_options())
             except OSError as error:
-                raise _Ended(f"{name}_unavailable: {type(error).__name__}", final=True) from error
+                raise _Ended(f"{name}_unavailable: {type(error).__name__}", final=True, stage="launch", error=error) from error
         finally:
             os.close(fd)
-        proc.out_path, proc.out_start = out, start
+        proc.out_path, proc.out_start, proc.began = out, start, time.monotonic()
+        self._proc = proc
         try:
             track_group(proc)
         except BaseException:
@@ -322,7 +345,14 @@ class Supervisor:
         for name, proc in procs.items():
             code = proc.poll()
             if code is not None:
-                raise _Ended(f"{name}_exited: {code}{_cause(_output(proc))}")
+                raise _Ended(f"{name}_exited: {code}{_cause(_output(proc))}", stage="running" if self.status().state == READY else "startup",
+                             exit=code, **self._ends(proc, "crashed"))
+
+
+def component_version(path):
+    """The version of the installed component that path is a file of (components.store), None of one the app itself brings."""
+    payload = next((parent for parent in Path(path).parents if parent.name == "payload"), None)
+    return payload.parent.name if payload is not None else None
 
 
 def _free_port():

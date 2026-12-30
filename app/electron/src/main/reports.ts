@@ -1,0 +1,149 @@
+// Error reports: what error.jsonl and agentd-error.jsonl gained is made into reports (common/report.ts) and sent, each failure
+// once a day. Nothing is sent before the user was told of it, with the switch off, or from a checkout. A trouble of this
+// file's own is a log line, never a record.
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseJson, isObject } from '../common/json.ts';
+import { ERROR_FILES } from '../common/log-line.ts';
+import { isReport, type Machine, type Reading, type Report, reportOf, signatureOf, type Vocabulary } from '../common/report.ts';
+import { errorText } from '../../../../protocol/ui-bridge/values.mts';
+import { settingValues } from '../common/settings.ts';
+import { configStore } from './config-store.ts';
+import { writeAtomic } from './files.ts';
+import { readTail } from './ops/logs.ts';
+
+export const REPORTING = { every: 3600, perDay: 10, tail: 2 << 20, giveUpDays: 7, keptDays: 30 } as const;
+/** A count line's time is its last repeat's, written up to a minute later (common/error-record.ts). */
+const LATE_MS = 120_000;
+const DAY_MS = 86_400_000;
+
+interface Sent { at: string; report: Report }
+/** `told`: the notice has been on screen. `from`: failures before it are never reported; null while the switch is off.
+ *  `seen`: those before it have been gone through. */
+interface State { told: boolean; from: number | null; seen: number; sent: Sent[] }
+
+export interface ReportsOptions {
+  supportDir: string;
+  /** Where reports go; empty: nowhere. */
+  url: string;
+  on(): Switch;
+  machine(): Promise<{ os: string | null; machine: Machine }>;
+  /** How the machine was just before the failure of a record's line. */
+  around(line: Record<string, unknown>): { reading: Reading | null; woke: boolean };
+  words: Vocabulary;
+  /** The answer's status; throws when none came. */
+  post(url: string, body: string): Promise<number>;
+  log(line: string): void;
+  now?: () => number;
+}
+
+/** The switch as config.json has it now, null while that cannot be read: what it last said may have been turned off since.
+ *  `default`: on, as the user never moved it, or as a new config.json stands in for a damaged one. */
+type Switch = boolean | 'default' | null;
+
+export function reportsOn(configPath: string): Switch {
+  try {
+    const { send_error_reports: on } = settingValues(configStore.readStrict(configPath));
+    return on === undefined ? 'default' : on === true;
+  } catch {
+    return null;
+  }
+}
+
+export class Reports {
+  private readonly o: ReportsOptions;
+  private readonly now: () => number;
+  private readonly path: string;
+  private sending: Promise<void> | null = null;
+
+  constructor(options: ReportsOptions) {
+    this.o = options;
+    this.now = options.now ?? Date.now;
+    this.path = join(options.supportDir, 'logs', 'reports.json');
+  }
+
+  private read(): State {
+    const text = existsSync(this.path) ? readFileSync(this.path, 'utf8') : '';
+    const v = parseJson(text), s = isObject(v) ? v : {};
+    return { told: s.told === true, from: typeof s.from === 'number' ? s.from : null, seen: typeof s.seen === 'number' ? s.seen : 0,
+      sent: (Array.isArray(s.sent) ? s.sent : []).filter((x): x is Sent => isObject(x) && typeof x.at === 'string' && isReport(x.report)) };
+  }
+
+  private write(change: Partial<State>): void {
+    writeAtomic(this.path, `${JSON.stringify({ ...this.read(), ...change })}\n`, 0o600);
+  }
+
+  /** What the pages show: whether this build can send, whether the notice is due, and every report sent in the last 30 days, the newest first. */
+  view(): { available: boolean; due: boolean; sent: Sent[] } {
+    const { told, sent } = this.read();
+    return { available: this.o.url !== '', due: !told && this.o.url !== '' && !!this.o.on(), sent: sent.toReversed() };
+  }
+
+  /** The notice has been on screen. */
+  told(): void {
+    this.write({ told: true, from: this.o.on() ? this.now() : null });
+  }
+
+  /** The switch may have moved: off forgets what was not sent, on begins with the next failure. One that is on again without
+   *  the user, after a reset of the settings, is told of again first. */
+  follow(): void {
+    const { told, from } = this.read(), on = this.o.on();
+    if (!told) return;
+    if (on === 'default' && from === null) this.write({ told: false });
+    else if (!!on !== (from !== null)) this.write({ from: on ? this.now() : null });
+  }
+
+  /** The user cleared the logs. */
+  clear(): void {
+    const { told } = this.read();
+    rmSync(this.path, { force: true });
+    if (told) this.told();
+  }
+
+  /** Sends what is new. */
+  send(): Promise<void> {
+    this.sending ??= this.sweep().catch((e) => this.o.log(`error reports: ${errorText(e)}`)).finally(() => { this.sending = null; });
+    return this.sending;
+  }
+
+  private async sweep(): Promise<void> {
+    if (this.o.url === '') return;
+    this.follow();
+    const began = this.now(), { from, seen, sent } = this.read();
+    if (from === null) return;
+    const { os, machine } = await this.o.machine();
+    if (os === null) return;
+    const today = new Date(began).toISOString().slice(0, 10), kept = sent.filter((x) => began - Date.parse(x.at) < REPORTING.keptDays * DAY_MS);
+    const done = new Set(kept.filter((x) => x.at.startsWith(today)).map((x) => signatureOf(x.report)));
+    let room = REPORTING.perDay - done.size;
+    for (const report of this.found(Math.max(from, seen - LATE_MS, began - REPORTING.giveUpDays * DAY_MS), { os, machine })) {
+      if (done.has(signatureOf(report))) continue;
+      if (room-- <= 0) break;
+      // Checked again right before each: the switch may have moved while the last one was on its way.
+      if (this.read().from !== from || !this.o.on()) return;
+      const status = await this.o.post(this.o.url, JSON.stringify(report));
+      if (status === 429 || status >= 500) throw new Error(`the receiver answered ${status}`);
+      if (status >= 400) this.o.log(`error report refused with ${status}`);
+      kept.push({ at: new Date(this.now()).toISOString(), report });
+      if (this.read().from === from) this.write({ sent: kept });
+    }
+    if (this.read().from === from) this.write({ seen: began, sent: kept });
+  }
+
+  /** The reports of the failures since `since`, those of one signature as one. */
+  private found(since: number, on: { os: string; machine: Machine }): Report[] {
+    const groups = new Map<string, { line: Record<string, unknown>; count: number }>();
+    for (const name of Object.values(ERROR_FILES)) {
+      const path = join(this.o.supportDir, 'logs', name);
+      for (const text of [`${path}.1`, path].flatMap((file) => readTail(file, REPORTING.tail).split('\n'))) {
+        const line = parseJson(text);
+        if (!isObject(line) || typeof line.t !== 'string' || !(Date.parse(line.t) > since)) continue;
+        const report = reportOf(line, on, 1, this.o.words);
+        if (report === null) continue;
+        const key = signatureOf(report), n = typeof line.count === 'number' ? line.count : 1;
+        groups.set(key, { line, count: (groups.get(key)?.count ?? 0) + n });
+      }
+    }
+    return [...groups.values()].map(({ line, count }) => reportOf(line, on, count, this.o.words, this.o.around(line))!);
+  }
+}

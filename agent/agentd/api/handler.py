@@ -242,7 +242,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             route = self._route_name()
             from brain.egress import redact
             first = redact(str(error).splitlines()[0])[0] if str(error) else ""
-            self.server.errors.record("internal_error", f"{route}: {type(error).__name__}: {first}", req=route)
+            self.server.errors.record("internal_error", f"{route}: {type(error).__name__}: {first}", req=route, error=error)
             self._error_recorded = True
             self.json(500, {"error": "internal_error", "route": f"{self.command} {urlparse(self.path).path}"})
         finally:

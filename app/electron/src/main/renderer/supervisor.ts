@@ -11,10 +11,12 @@ import { savedAppearance, savedHiddenLayers } from '../../common/placement.ts';
 import { captureMode } from '../../common/settings.ts';
 import { ChildSupervisor } from '../agentd/supervisor.ts';
 import { errorLineFailure } from '../child.ts';
-import { recordError } from '../log.ts';
+import type { ErrorInput } from '../../common/error-record.ts';
+import { recordCrash, recordError } from '../log.ts';
 import { bundledRenderer, traits } from '../platform/index.ts';
 import type { HostLink } from './link.ts';
 import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
+import { codeFault, type Link, memoryCause } from '../../../../../protocol/errors/fault.ts';
 
 /** Seconds. */
 const RENDERER_TIMING = { startup: 180, stop: 4 } as const;
@@ -240,6 +242,8 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
       // Its exit goes through the backoff with this failure, as a crash does.
       this.run.asked = 'startup_timeout';
       const failure = this.startupFailure = { code: 'startup_timeout', detail: `no hello within ${RENDERER_TIMING.startup} s` };
+      recordError(this.config.supportDir, { component: 'host', code: 'startup_failed', message: 'renderer startup_timeout', detail: failure.detail, stage: 'hello',
+        fault: codeFault(failure.code) });
       child.kill('SIGKILL');
       link.rendererFailed(character, failure);
       this.setState(failedState(failure));
@@ -250,11 +254,18 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
     return how !== 'status=0' && found.startsWith('error:');
   }
 
-  protected exited(code: number | null, signal: NodeJS.Signals | null, message: string, cause: string | null): ChildState {
+  protected exited(code: number | null, signal: NodeJS.Signals | null, message: string, cause: string | null,
+    where: () => Promise<Link | null>): ChildState {
     const crash = this.run.asked === null && message !== 'status=0';
-    if (crash) recordError(this.config.supportDir, { component: 'host', code: 'host_exit', message, ...(cause !== null && { detail: cause }) });
-    // Its own `error: <code>: <detail>`, else the deadline's failure, else the line as the detail of the status's code.
     const told = cause !== null ? errorLineFailure(cause) : null;
+    if (crash) {
+      const short = memoryCause(cause ?? '');
+      const record: ErrorInput = { component: 'host', code: 'host_exit', message, ...(cause !== null && { detail: cause }), exit: signal ?? code ?? undefined,
+        ...this.gone, fault: { ...(told && codeFault(told.code)), ...(short !== null ? { cause: short } : !told && { cause: 'crashed' as const }) } };
+      if (told) recordError(this.config.supportDir, record);
+      else recordCrash(this.config.supportDir, record, where());
+    }
+    // Its own `error: <code>: <detail>`, else the deadline's failure, else the line as the detail of the status's code.
     const failure: Partial<Failure> = told ?? this.startupFailure
       ?? (cause !== null ? causeOf({ detail: detailOf(cause.replace(/^error:\s*/, '')) }) : {});
     const next = rendererExit(code, signal, this.backoff, failure);

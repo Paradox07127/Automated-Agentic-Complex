@@ -1,3 +1,4 @@
+import './shell/pageException';
 import { lazy, StrictMode, Suspense, useState, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import './design/tokens.css';

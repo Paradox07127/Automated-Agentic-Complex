@@ -11,7 +11,7 @@ import { cliScript, hookScript } from '../src/common/onboarding.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
 import { AgentdSupervisor, type SupervisorOptions } from '../src/main/agentd/supervisor.ts';
 import { loadConfig } from '../src/main/config.ts';
-import { flushLogs, logPath } from '../src/main/log.ts';
+import { flushErrors, flushLogs, logPath } from '../src/main/log.ts';
 import { opsContext, supervisor as fakeSupervisor } from './ops-context.ts';
 import { settle, sleep, until } from './wait.ts';
 import type { RestartWait } from '../../../protocol/ui-bridge/shell.mts';
@@ -487,4 +487,21 @@ test('a VPN switched on while agentd runs gives it the new proxy once, and a pro
     await sleep(200);
     assert.deepEqual([put.length, put[0]!.HTTPS_PROXY, put[0]!.NO_PROXY!.includes('127.0.0.1')], [1, 'http://127.0.0.1:7890', true]);
   }, { options: { resolveProxy: async () => resolved, putProxies: async (proxies) => { put.push(proxies); return true; } } });
+});
+
+test('an agentd that recorded why it did not start is not recorded again, one that died without a word is', async () => {
+  const place = { type: 'json.decoder.JSONDecodeError', at: ['brain/characters.py:170:0', 'server.py:24:0'] };
+  for (const [note, records] of [['(in agentd-error.jsonl)', []], ['', [['agentd_exit', [place]]]]] as const) {
+    const lines = ['Traceback (most recent call last):', '  File "/a/jane/agentd/server.py", line 24, in <module>', '    main()', String.raw`  File "C:\a\agentd\brain\characters.py", line 170, in startup`,
+      '  File "/usr/lib/json/decoder.py", line 3, in decode', 'json.decoder.JSONDecodeError: jane', note].filter(Boolean).map((l) => `2026-01-01T00:00:00 pid=1 ${l}`);
+    const body = `console.error(${JSON.stringify(lines.join('\n'))}); process.exit(1);`;
+    await withAgentd(async ({ dir, supervisor }) => {
+      supervisor.start();
+      assert.ok(await until(20, () => supervisor.state.kind === 'backoff' || supervisor.state.kind === 'failed'));
+      flushErrors();
+      await flushLogs();
+      const path = join(dir, 's/logs/error.jsonl'), text = existsSync(path) ? readFileSync(path, 'utf8') : '';
+      assert.deepEqual([...new Set(text.split('\n').filter(Boolean).map((l) => JSON.parse(l) as { code: string; errors: object[] }).map((r) => JSON.stringify([r.code, r.errors])))], records.map((r) => JSON.stringify(r)));
+    }, { body });
+  }
 });

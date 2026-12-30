@@ -225,8 +225,9 @@ TTS（`tts_api` GPT-SoVITS 接口、`tts_openai` OpenAI 兼容接口、`tts_bree
 ## 日志与错误记录
 
 - `<支持目录>/logs/` 下的 `.log` 超过 20 MiB 时移到 `.log.1`（只留一代）：外壳启动时看一次，运行中至多每分钟看一次；子进程开着的（`avatar.log`、`agentd.log` 等）复制到 `.1` 后原地清空，子进程接着从头写。
-- 错误记录 `logs/error.jsonl`（`src/common/error-record.ts`），每行一个 JSON：`{t, component, code, message, detail?, turn_id?, trace_id?, req?, count}`。`t` 是 ISO 时间；`component` 是 `shell`、`renderer-link`、`bridge`、`page`、`agentd`、`host`、`helper` 之一；`message` 截到 300 字符，`detail` 截到 500。不写提示词、工具输入、op 参数和密钥。
-- 同一 (`component`, `code`, `message`) 第一次出现时立即写一行，`count` 为 1；之后 60 s 内的重复在这一分钟结束时合成一行，`count` 是重复次数，持续重复时每分钟一行。一种错误的总次数是各行 `count` 之和。外壳退出时写出还没写的次数。
+- 错误记录 `logs/error.jsonl`（`src/common/error-record.ts`），每行一个 JSON：`{t, component, code, message, detail?, turn_id?, trace_id?, req?, stage?, exit?, cause?, errno?, errors?, pid?, up?, engine?, build?, count}`。`t` 是 ISO 时间；`component` 是 `shell`、`renderer-link`、`bridge`、`page`、`agentd`、`host`、`helper` 之一；`message` 截到 300 字符，`detail` 截到 500。不写提示词、工具输入、op 参数和密钥。
+- 出错的位置和原因（`protocol/errors/fault.ts`，agentd 的是 `infra/fault.py`）：`errors` 是异常链，根因在前，每段 `{type, at}`，`at` 是应用自己代码的 `文件:行:列`，原生代码是 `模块+0x偏移`，最里层在前；`cause`、`stage` 取自 `protocol/errors/faults.json`；`errno` 是系统或 SQLite 的错误名；`exit` 是退出码或信号；`build` 是 `<版本>[-<构建>]+<提交>`。
+- 同一 (`component`, `code`, `message`, `stage`, 位置) 第一次出现时立即写一行，`count` 为 1；之后 60 s 内的重复在这一分钟结束时合成一行，`count` 是重复次数，持续重复时每分钟一行。一种错误的总次数是各行 `count` 之和。外壳退出时写出还没写的次数。
 - `code` 只用下表（`ERROR_CODES`）：
 
 | code | 谁写 | message |
@@ -237,16 +238,19 @@ TTS（`tts_api` GPT-SoVITS 接口、`tts_openai` OpenAI 兼容接口、`tts_bree
 | `permission_denied` | helper：缺系统权限 | `<权限> <op>`，权限是 `accessibility`、`screenRecording`、`inputMonitoring`、`microphone`，`req` 是 op |
 | `page_exception` | page：页面抛出的异常（错误边界接到的和未捕获的） | `[<路由>: ]<类型: 消息>`，`detail` 是组件栈第一帧或来源 |
 | `shell_exception` | shell：主进程里没接住的异常或 Promise 拒绝 | `<消息>`，`detail` 是第一个栈帧 |
-| `shell_process_gone` | shell：外壳的 GPU 或 utility 进程自己结束（正常退出和 app 退出时的不记） | `<类型> <原因> status=<n>` |
+| `shell_process_gone` | shell：外壳的页面、GPU 或 utility 进程自己结束（正常退出和 app 退出时的不记） | `<类型> <原因> status=<n>` |
 | `agentd_exit` | agentd：agentd 自己退出 | `status=<n>` 或 `signal=<名字>`，`detail` 是它最后一段 traceback 或 `error:` 行 |
 | `agentd_unresponsive` | agentd：agentd 就绪后 60 秒没有回答，被外壳结束后重启 | `no /health answer for 60 s: ` 后接 `status=<n>` 或 `signal=<n>` |
 | `helper_exit` | helper：平台 helper 自己退出 | `status=<n>` 或 `signal=<名字>`，`detail` 是它 stderr 的末尾 |
 | `switch_failed` | shell：角色切换失败 | `<原角色> -> <目标角色> <code>`，`code` 取自 `protocol/errors/errors.json`，`detail` 是它的细节 |
 | `preview_failed` | shell：角色页实时预览失败 | `<角色> <code>`，`code` 同上 |
+| `startup_failed` | agentd、host、shell：agentd 拒绝启动，渲染器启动后没有应答，或安装版自己没能准备好 | `<部分> <原因>` |
+| `install_failed` | shell：下载好的更新没能装上 | `update`，`detail` 是原因 |
 | `import_failed` | shell：角色包没导入 | `<code>`，`code` 同上 |
 
 - 降噪：同一连接上的 `rejected type=… why=…` 每种每分钟至多一行，跳过的条数记在下一行的 `(+N more)`。`desk: <面板> frame` 每个面板每分钟至多一行（最新的位置），角色页预览的帧率行每次加载第一条之后每分钟至多一行。
 - 「复制诊断信息」只给结构化摘要：版本、构建、平台、各子进程状态码、`error.jsonl` 和 `agentd-error.jsonl` 里每个错误码的次数和最近一次时间、崩溃转储的文件名；不含日志原文和错误 detail。
+- 错误报告（`src/main/reports.ts`）：启动 1 分钟后和之后每小时，把两份错误记录里新出现的错误做成报告发出去，每处错误每天一次、每天最多 10 份。报告由 `src/common/report.ts` 逐个值重新生成：值要在编进这个构建的表里，或是范围内的数字，记录里的文字一律不用。进程退出、画面和本地模型的错误另带电脑配置、内存和模型版本：`src/main/machine-log.ts` 在渲染器运行、角色没隐藏、开关开着时每 10 秒读一次内存占用，留 70 分钟，退出时存进 `logs/memory.json`；报告用出错的进程最后一次、60 秒以内的读数，写成档位。首次告知还没显示过、开关关着、读不出设置或从源码运行时不发。状态和最近 30 天发出的报告在 `logs/reports.json`。接收端和分析工具在 `tools/report-server/`。
 - 崩溃转储（`src/main/crash.ts`）：Electron 的 crashReporter 把主进程、页面、GPU 和 utility 进程的转储写到 `logs/crashes`，不上传，只留最新 3 份；「删除所有本地数据」也删它们。
 
 ## 退出

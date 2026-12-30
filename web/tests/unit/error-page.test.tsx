@@ -51,7 +51,7 @@ it('a page: the navigation stays', async () => {
   expect(document.querySelector('[data-page-fault="error"]')).toBeTruthy();
   expect(screen.getByRole('navigation', { name: '主导航' })).toBeTruthy();
   // The shell records this line in error.jsonl.
-  expect(logged()).toMatch(/^page_exception: \/inbox: Error: kaboom\n\s*at \S+/m);
+  expect(logged()).toMatch(/^page_exception: \/inbox: Error: kaboom\n\{"cause":"unknown".*\}\nat \S+/m);
   await recovers();
 });
 

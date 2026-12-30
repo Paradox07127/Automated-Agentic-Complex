@@ -10,8 +10,10 @@ import {
 } from '../../common/agentd.ts';
 import type { Config } from '../../common/config.ts';
 import { followed, type Plugins, shellPlan } from '../../common/plugins.ts';
-import { errorLineFailure, exitCause, running, spawnWithLog, stopChild } from '../child.ts';
+import { errorLineFailure, exitCause, running, spawnWithLog, stopChild, tracebackLink } from '../child.ts';
 import { appendLog, logPath, recordError } from '../log.ts';
+import { crashOf } from '../native-crash.ts';
+import type { Link } from '../../../../../protocol/errors/fault.ts';
 import { cliScript, hookScript } from '../../common/onboarding.ts';
 import { writeAtomic } from '../files.ts';
 import type { ToolResult } from '../ops/context.ts';
@@ -21,6 +23,7 @@ import { health } from './client.ts';
 import type { UiLanguage } from '../../../../../protocol/i18n/language.mts';
 import type { LogSourceId, ServiceId } from '../../../../../protocol/ui-bridge/shell.mts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
+import { codeFault, memoryCause } from '../../../../../protocol/errors/fault.ts';
 
 const seconds = () => Date.now() / 1000;
 /** Seconds between two /health probes beyond which the gap was a sleep: a probe waits TIMING.probeInterval and its reply up to 2 s. */
@@ -55,8 +58,12 @@ export abstract class ChildSupervisor<O extends ChildOptions<C>, C extends { sup
   protected readonly backoff = new Backoff(seconds);
   protected current: ChildState = { kind: 'stopped' };
   protected child: ChildProcess | null = null;
+  /** The size of its log when it started. */
+  protected logStart = 0;
   /** Of the child last launched; `asked` is why the shell ended it. */
   protected run: { asked: string | null } = { asked: null };
+  /** The process that ended last, for its error record; `up`: the seconds it ran. */
+  protected gone: { pid?: number; up?: number } = {};
   /** Bumped whenever the current process is abandoned; exit handlers and probes of an earlier one compare against it. */
   protected generation = 0;
   private readonly portChecks = new Map<number, Promise<boolean>>();
@@ -84,8 +91,10 @@ export abstract class ChildSupervisor<O extends ChildOptions<C>, C extends { sup
   protected abstract ask(child: ChildProcess, reason: string): void;
   /** Whether `found` (exitCause) is why a run the shell did not end exited. */
   protected explains(_found: string, _how: string): boolean { return true; }
-  /** The state after an exit, null when it sets it itself later; `cause` is exitCause's when it explains it. */
-  protected abstract exited(code: number | null, signal: NodeJS.Signals | null, how: string, cause: string | null): ChildState | null;
+  /** The state after an exit, null when it sets it itself later; `cause` is exitCause's when it explains it; `where`: native-crash.ts
+   *  crashOf. */
+  protected abstract exited(code: number | null, signal: NodeJS.Signals | null, how: string, cause: string | null,
+    where: () => Promise<Link | null>): ChildState | null;
 
   get state(): ChildState { return this.current; }
   get pid(): number | undefined { return this.current.kind === 'running' ? this.child?.pid : undefined; }
@@ -178,16 +187,15 @@ export abstract class ChildSupervisor<O extends ChildOptions<C>, C extends { sup
   protected launch(executable: string, args: string[], options: SpawnOptions = {}, stdin: 'ignore' | 'pipe' = 'ignore', stdout?: 'pipe'): ChildProcess | null {
     this.setState({ kind: 'starting' });
     const output = logPath(this.config.supportDir, this.name as LogSourceId);
-    let logStart = 0;
     const child = spawnWithLog(output, (fd, size) => {
-      logStart = size;
+      this.logStart = size;
       return spawn(executable, args, { ...options, windowsHide: true, stdio: [stdin, stdout ?? fd, fd] });
     });
     if (typeof child === 'string') {
       this.setState({ kind: 'failed', reason: child });
       return null;
     }
-    return this.follow(child, executable, () => exitCause(output, logStart));
+    return this.follow(child, executable, () => exitCause(output, this.logStart));
   }
 
   /** Follows `child`, just spawned from `executable`, to its exit, whose cause `causeOf` reads; null (and failed) when it did
@@ -213,7 +221,9 @@ export abstract class ChildSupervisor<O extends ChildOptions<C>, C extends { sup
         + ` runtime=${((performance.now() - began) / 1000).toFixed(3)}s${cause === null ? '' : ` cause=${cause.split('\n').at(-1)}`}`);
       if (gen !== this.generation) return;
       this.generation += 1;
-      const state = this.exited(code, signal, how, cause);
+      this.gone = { pid: child.pid!, up: Math.round((performance.now() - began) / 1000) };
+      const state = this.exited(code, signal, how, cause, () => crashOf(shellPlatform(), executable, { pid: child.pid!, signal,
+        log: logPath(this.config.supportDir, this.name as LogSourceId), from: this.logStart }));
       if (state !== null) this.crashed(state);
     });
     return child;
@@ -250,6 +260,8 @@ export interface SupervisorOptions extends ChildOptions<Config> {
   uiLanguage?: () => UiLanguage;
   /** The version with which agentd names the app to web sites. */
   appVersion?: string;
+  /** The build agentd's error records name (common/report.ts). */
+  build?: string;
   /** LaunchContext `componentIndex`: a packaged build's release index. */
   componentIndex?: string;
   /** Seconds between checks of an agentd port held by another process; TIMING.portRecheck when absent. */
@@ -270,6 +282,8 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
   private held: Promise<unknown> | undefined;
   /** The shell is ending the current process because it stopped answering. */
   private unresponsive = false;
+  /** Ended by the shell because its start took too long. */
+  private late = false;
   /** The proxy variables the running agentd has, as JSON. */
   private proxies = '';
 
@@ -333,7 +347,7 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
   /** agentdEnv with the app's version, and the system's proxy for the model services agentd and its kernels reach. */
   private async env(): Promise<Record<string, string | undefined>> {
     const resolved = await this.options.resolveProxy?.('https://api.anthropic.com') ?? '';
-    return agentdEnv(this.config, { ...process.env, AAC_APP_VERSION: this.options.appVersion }, systemProxyUrl(resolved));
+    return agentdEnv(this.config, { ...process.env, AAC_APP_VERSION: this.options.appVersion, AAC_APP_BUILD: this.options.build }, systemProxyUrl(resolved));
   }
 
   /** Gives the running agentd the system's proxy when it is not the one it has. */
@@ -394,7 +408,7 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
     const child = this.launch(this.config.python, this.arguments(), { env }, traits().agentdStopsByStdin ? 'pipe' : 'ignore');
     if (child === null) return;
     this.lastPid = child.pid;
-    this.unresponsive = false;
+    this.unresponsive = this.late = false;
     // Ending the pipe of an agentd that has just exited fails with EPIPE, which unhandled would end the shell.
     child.stdin?.on('error', () => {});
     // The watch runs on seconds this launch was probed: a gap between two probes longer than one ever takes is a system
@@ -414,7 +428,10 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
         this.checkProxy(launchGen);
       } else if (step.action === 'kill') {
         if (watch.ready) this.endUnresponsive(child, step.reason);
-        else this.kill(step.reason);
+        else {
+          this.late = true;
+          this.kill(step.reason);
+        }
         return;
       } else if (step.stage !== undefined) this.log(`agentd stage=${step.stage}`);
       this.after(watch.ready ? TIMING.watchInterval : TIMING.probeInterval, () => void probe());
@@ -465,17 +482,26 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
     return !how.startsWith('signal=') || errorLineFailure(found) !== null;
   }
 
-  protected exited(_code: number | null, _signal: NodeJS.Signals | null, message: string, cause: string | null): ChildState {
+  protected exited(code: number | null, signal: NodeJS.Signals | null, message: string, cause: string | null): ChildState {
     if (this.unresponsive) {
-      const code = 'agentd_unresponsive';
-      recordError(this.config.supportDir, { component: 'agentd', code, message: `no /health answer for ${TIMING.watchTimeout} s: ${message}` });
-      return crashState(this.backoff.recordCrash(), { code });
+      recordError(this.config.supportDir, { component: 'agentd', code: 'agentd_unresponsive', message: `no /health answer for ${TIMING.watchTimeout} s: ${message}`, ...this.gone, fault: { cause: 'timed_out' } });
+      return crashState(this.backoff.recordCrash(), { code: 'agentd_unresponsive' });
     }
     // agentd ends with its own `error: <code>: <detail>` only when a restart cannot help; its state carries that code.
     const refused = cause !== null ? errorLineFailure(cause) : null;
-    if (refused !== null) return failedState(refused);
+    if (refused !== null) {
+      recordError(this.config.supportDir, { component: 'agentd', code: 'startup_failed', message: `agentd ${refused.code}`, ...(refused.detail !== undefined && { detail: refused.detail }),
+        stage: 'startup', fault: codeFault(refused.code) });
+      return failedState(refused);
+    }
     const detail = cause !== null ? { detail: cause } : {};
-    recordError(this.config.supportDir, { component: 'agentd', code: 'agentd_exit', message, ...detail });
+    if (this.late) recordError(this.config.supportDir, { component: 'agentd', code: 'startup_failed', message: 'agentd startup_timeout', stage: 'startup', ...this.gone, fault: codeFault('startup_timeout') });
+    // What agentd recorded itself, with its place, ends in this note of its main().
+    else if (!cause?.endsWith('(in agentd-error.jsonl)')) {
+      const link = tracebackLink(logPath(this.config.supportDir, 'agentd'), this.logStart);
+      recordError(this.config.supportDir, { component: 'agentd', code: 'agentd_exit', message, ...detail, exit: signal ?? code ?? undefined, ...this.gone,
+        fault: { cause: memoryCause(cause ?? '') ?? 'crashed', ...(link !== null && { errors: [link] }) } });
+    }
     return crashState(this.backoff.recordCrash(), { code: 'agentd_exit', ...detail });
   }
 }

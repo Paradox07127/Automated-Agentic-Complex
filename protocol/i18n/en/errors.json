@@ -303,6 +303,18 @@
     "reason": "The background service hit an error while handling this request",
     "next": "Check the log"
   },
+  "startup_failed": {
+    "reason": "Part of the app did not start",
+    "next": "Reopen the app. If it still fails, copy the diagnostics"
+  },
+  "engine_failed": {
+    "reason": "The voice, motion or motion capture engine on this computer did not run properly",
+    "next": "The app tries again by itself. If it keeps failing, download the component again"
+  },
+  "install_failed": {
+    "reason": "The component or model was not installed",
+    "next": "Check the network and disk space, then download it again"
+  },
   "agentd_exit": {
     "reason": "The background service quit unexpectedly",
     "next": "Check the log; the app usually restarts it by itself, and if it never comes back, copy the diagnostics"

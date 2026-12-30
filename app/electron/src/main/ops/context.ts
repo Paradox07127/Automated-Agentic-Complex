@@ -30,6 +30,7 @@ import type { LookThumbs } from '../renderer/look-thumbs.ts';
 import type { ComputerUseHost } from './computer-use.ts';
 import type { Commands } from './jump.ts';
 import type { ProcessHistory } from './supervisor.ts';
+import type { Reports } from '../reports.ts';
 import type { UiLanguage } from '../../../../../protocol/i18n/language.mts';
 import type { ServiceId, ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
@@ -177,6 +178,7 @@ export interface OpsContext {
   /** Opens the main window at a hash route without `#` and brings it front.
    *  `activate: false` is the agent's entry: shown without taking the focus, and a focused main window keeps its page. */
   openMain(route: string, activate?: boolean): void;
+  reports: Pick<Reports, 'view' | 'told' | 'clear'>;
   /** The desktop panels' 快速输入 (`app.openQuickInput`). */
   openQuickInput(): void;
   log(line: string): void;

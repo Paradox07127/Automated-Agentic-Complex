@@ -10,7 +10,7 @@ import secrets
 import threading
 
 from infra.platform import child_environment, plain_path
-from voice.providers.local_proc import HOST, STOPPED, Supervisor, _Ended, _free_port, listing
+from voice.providers.local_proc import HOST, STOPPED, Supervisor, _Ended, _free_port, component_version, listing
 
 # device: the --device gsv_server runs on, None until listed; url and token: the running gsv_server's, None until ready.
 GsvCppStatus = namedtuple("GsvCppStatus", "state reason url token device server_pid sidecar_pid")
@@ -87,6 +87,10 @@ class GsvCppProcesses(Supervisor):
         self.library_dir = Path(library_dir).absolute()
         self.env = env
 
+    def engine(self):
+        device = self.status().device
+        return {"version": component_version(self.server), "device": device and device.split(":")[0]}
+
     def _run(self, procs, ready_at):
         sidecar_port = _free_port()
         env = {"OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "2", "ORT_NUM_THREADS": "2",
@@ -100,7 +104,7 @@ class GsvCppProcesses(Supervisor):
             try:
                 listed = listing(self._server_argv("--list-devices"), self.root, env)
             except OSError as error:
-                raise _Ended(f"server_unavailable: {type(error).__name__}", final=True) from error
+                raise _Ended(f"server_unavailable: {type(error).__name__}", final=True, stage="launch", error=error) from error
             device = choose_device(listed or "")[0]  # a failed listing leaves these processes on the cpu
             self._set(device=device)
         port, token = _free_port(), secrets.token_urlsafe(32)

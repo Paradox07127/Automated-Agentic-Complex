@@ -27,6 +27,7 @@ function harness(o: Partial<UpdaterOptions> = {}) {
       waitExitThenApplyUpdate: (u) => { h.calls.push(`apply ${u.TargetFullRelease.Version}`); },
     }),
     told: { read: () => h.told, write: (version) => { h.told = version; } },
+    failed: () => {},
     tell: async (version) => { h.calls.push(`tell ${version}`); return true; },
     offer: (update) => h.offers.push(update),
     ask: async (message) => {

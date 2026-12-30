@@ -215,3 +215,19 @@
   height: var(--ef-lw-hair);
   background: var(--ef-slab-rim);
 }
+
+.report + .report {
+  margin-top: var(--ef-sp-16);
+}
+
+.report time {
+  color: var(--ef-text-2);
+}
+
+.report pre {
+  margin: var(--ef-sp-8) 0 0;
+  font: var(--ef-fs-12h) / 1.5 var(--ef-font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}

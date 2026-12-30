@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { App, CrashReporter } from 'electron';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 import { recordError } from './log.ts';
+import { faultOf } from '../../../../protocol/errors/fault.ts';
 
 const KEPT_DUMPS = 3;
 
@@ -35,13 +36,13 @@ export function recordCrashes(supportDir: string, app: Pick<App, 'setPath' | 'on
   app.on('will-quit', () => { quitting = true; });
   app.on('child-process-gone', (_e, { type, reason, exitCode }) => {
     if (quitting || reason === 'clean-exit') return;
-    recordError(supportDir, { component: 'shell', code: 'shell_process_gone', message: `${type} ${reason} status=${exitCode}` });
+    recordError(supportDir, { component: 'shell', code: 'shell_process_gone', message: `${type} ${reason} status=${exitCode}`, exit: exitCode, fault: { cause: reason === 'oom' ? 'out_of_memory' : 'crashed' } });
     prune();
   });
   const threw = (e: unknown) => {
     console.error(e);
     const frame = e instanceof Error ? e.stack?.split('\n').find((line) => line.startsWith('    at '))?.trim() : undefined;
-    recordError(supportDir, { component: 'shell', code: 'shell_exception', message: errorText(e), ...(frame !== undefined && { detail: frame }) });
+    recordError(supportDir, { component: 'shell', code: 'shell_exception', message: errorText(e), ...(frame !== undefined && { detail: frame }), fault: faultOf(e) });
   };
   main.on('uncaughtException', threw);
   main.on('unhandledRejection', threw);

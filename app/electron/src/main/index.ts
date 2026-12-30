@@ -6,8 +6,8 @@ import {
   type NativeImage, type Rectangle, type WebContents,
 } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, release } from 'node:os';
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { constants, cpus, homedir, release, totalmem } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import routes from '../../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { appearanceOf, applyAppearance, glassSupported, mainWindowGround } from '../common/appearance.ts';
@@ -81,7 +81,7 @@ import { HotkeyRecorder } from './hotkeys/record.ts';
 import { type ShellHotkeys, shellHotkeys, unregisteredHotkeys } from './hotkeys/shell.ts';
 import { recordCrashes } from './crash.ts';
 import { interactionShell } from './interaction/shell.ts';
-import { appendLog, flushErrors, flushLogs, logPath, recordError } from './log.ts';
+import { appendLog, flushErrors, flushLogs, logPath, recordError, setErrorBuild } from './log.ts';
 import { reloadOnceGone, startupWindow } from './main-window.ts';
 import { shellMainWindow } from './main-window-shell.ts';
 import { messageBoxes } from './message-box.ts';
@@ -139,6 +139,10 @@ import { diskFreeBytes, singleInstance } from './single-instance.ts';
 import { TitleOverlay, titleScreen } from './title/overlay.ts';
 import { ServiceSupervisor } from './services/supervisor.ts';
 import { uiServer, type UiServe } from './ui-scheme.ts';
+import { osName, SQLITE_ERRORS } from '../common/report.ts';
+import { MachineLog, machineOf, MEMORY } from './machine-log.ts';
+import { faultOf } from '../../../../protocol/errors/fault.ts';
+import { REPORTING, Reports, reportsOn } from './reports.ts';
 import { githubManager, packedRelease, type UpdateChannel, Updater } from './updater.ts';
 import { velopackStartup } from './velopack.ts';
 import { installedWindowsLauncher, windowsDesktopShortcut } from './platform/windows-installation.ts';
@@ -167,6 +171,9 @@ declare const AAC_BUILD_GIT: string | undefined;
 declare const AAC_UI_ART: string | undefined;
 declare const AAC_GAME_UI: string | undefined;
 declare const AAC_UPDATE_REPO: string | undefined;
+/** build.mjs: what a report may name of agentd, and where reports go. */
+declare const AAC_AGENTD_SOURCES: { files: string[]; types: string[]; routes: string[]; models: string[] };
+declare const AAC_REPORTS: { url: string; anywhere: boolean };
 
 // This file is bundled to app/electron/dist/main.mjs.
 const WEB_DIST = resolve(import.meta.dirname, '../../../web/dist');
@@ -225,6 +232,9 @@ const configPath = (() => {
 // A packaged config.json sits in its support dir, also before preparePackaged first writes it.
 const supportDir = supportDirOf(configPath);
 const companionLog = (line: string): void => appendLog(supportDir, 'companion', line);
+const BUILD_GIT = typeof AAC_BUILD_GIT === 'string' ? AAC_BUILD_GIT : '', BUILD = bundleBuild(CONTENTS, companionLog, shellPlatform());
+const BUILD_ID = `${app.getVersion()}${BUILD && `-${BUILD}`}+${BUILD_GIT}`;
+setErrorBuild(BUILD_ID);
 const hostlinkLog = (line: string): void => appendLog(supportDir, 'hostlink', `HOSTLINK ${line}`);
 const log = (line: string): void => appendLog(supportDir, 'web-main', line);
 const CAPTURE_DIR = join(picturesFolder(app), 'Agentic Complex');
@@ -296,6 +306,8 @@ if (!explicitConfig && bootstrapError === null) {
       .then((button) => { if (button === 1) shell.showItemInFolder(setAside); });
   }
 }
+if (bootstrapError !== null) recordError(supportDir, { component: 'shell', code: 'startup_failed', message: 'shell', detail: errorText(bootstrapError),
+  stage: 'startup', fault: faultOf(bootstrapError) });
 let composition: Composition | null = packaged?.composition ?? null;
 function recompose(c: Config): Config {
   if (composition === null) return c;
@@ -544,7 +556,7 @@ const supervisor = new AgentdSupervisor({
   // One list for every version of the app; agentd offers what this one can run.
   ...(typeof AAC_UPDATE_REPO === 'string' && PACKED !== null
     && { componentIndex: `${AAC_UPDATE_REPO}/releases/download/downloads/components-index.json` }),
-  character: childCharacter, appVersion: app.getVersion(),
+  character: childCharacter, appVersion: app.getVersion(), build: BUILD_ID,
   privacyConfigPath: configPath, uiLanguage: uiLanguageNow, resolveProxy: (url) => session.defaultSession.resolveProxy(url),
   putProxies: (proxies) => agentdClient.request('PUT', '/network/proxies', proxies).then((r) => r.status === 204, () => false), onStatus: (state) => {
     agentdState = state;
@@ -1239,6 +1251,7 @@ settingsChanges.subscribe(() => {
   collaboration.refresh();
   desktop?.pushState();
   protectOverlays(leftOutAlways);
+  errorReports.follow();
 });
 async function servePages(request: Request): Promise<Response> {
   const dev = DEV_WEB === null ? null : await devWebResponse(DEV_WEB, request, (url, init) => net.fetch(url, init), log,
@@ -1449,8 +1462,7 @@ function opsContext(surface: Surface): OpsContext {
         return true;
       },
     },
-    app: { version: app.getVersion(), os: `${traits().osName} ${process.getSystemVersion()}`, buildGit: typeof AAC_BUILD_GIT === 'string' ? AAC_BUILD_GIT : '',
-      build: bundleBuild(CONTENTS, companionLog, shellPlatform()), updateChannel: PACKED_UPDATE_CHANNEL },
+    app: { version: app.getVersion(), os: `${traits().osName} ${process.getSystemVersion()}`, buildGit: BUILD_GIT, build: BUILD, updateChannel: PACKED_UPDATE_CHANNEL },
     loginItem: {
       enabled: () => openAtLogin(app, configError === null && supportDir === DEFAULT_SUPPORT_DIR, windowsLauncher, explicitConfig),
       set: (on) => app.setLoginItemSettings(windowsLauncher ? { path: windowsLauncher, openAtLogin: on } : { openAtLogin: on }),
@@ -1476,6 +1488,7 @@ function opsContext(surface: Surface): OpsContext {
     },
     settingsChanges, settingsChanged: settingsKeysChanged,
     openOnboarding: () => guide.begin(),
+    reports: { view: () => errorReports.view(), told: () => errorReports.told(), clear: () => { machineLog.clear(); errorReports.clear(); } },
     quit: () => app.quit(),
     ...(updatesOn && { updater }),
     endOnboarding: (completed) => guide.end(completed),
@@ -1496,6 +1509,12 @@ function opsContext(surface: Surface): OpsContext {
     grantGuide: overlays.grant,
     log,
   };
+}
+
+/** The names of the pages' own scripts, for error reports. */
+function pageScripts(): Set<string> {
+  const dir = join(packaged?.webRoot ?? WEB_DIST, 'assets');
+  return new Set(existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith('.js')).map((name) => `assets/${name}`) : []);
 }
 
 function makeServe(): UiServe | null {
@@ -1651,6 +1670,27 @@ const updater = new Updater({
   ask: (message, detail, buttons) => messageBox({ type: 'info', message, detail, buttons, defaultId: 0, cancelId: buttons.length - 1 }),
   quit: () => app.quit(),
   log: companionLog,
+  failed: (e) => recordError(supportDir, { component: 'shell', code: 'install_failed', message: 'update', detail: errorText(e), stage: 'apply', fault: faultOf(e) }),
+});
+const readUsage = () => helper.request('system.usage', { pids: [process.pid] }).then((r) => (r.ok ? r.result : null));
+const machineLog = new MachineLog({ supportDir, active: () => renderer.pid !== undefined && !hostLink.hidden && settingsNow().send_error_reports === true, read: readUsage });
+const errorReports = new Reports({
+  supportDir, log: companionLog,
+  url: typeof AAC_REPORTS === 'object' && configError === null && (AAC_REPORTS.anywhere || CONTENTS !== null && !explicitConfig) ? AAC_REPORTS.url : '',
+  on: () => reportsOn(configPath),
+  machine: async () => {
+    // Only the complete info has the driver; a GPU process that never reports leaves the basic one.
+    const info = await Promise.race([gpuReported.then(() => app.getGPUInfo('complete')), sleep(10_000).then(() => app.getGPUInfo('basic'))]) as { gpuDevice?: unknown };
+    const windows = shellPlatform() === 'windows', usage = windows ? await readUsage() : null;
+    return { os: osName(shellPlatform(), process.getSystemVersion()), machine: machineOf({ cpu: windows ? process.env.PROCESSOR_IDENTIFIER ?? '' : cpus()[0]?.model ?? '',
+      memory: totalmem(), gpus: info.gpuDevice, cardMemory: usage?.gpu?.memory_total_bytes ?? null }) };
+  },
+  around: (line) => machineLog.around(line),
+  words: { ...(typeof AAC_AGENTD_SOURCES === 'object' ? { files: new Set(AAC_AGENTD_SOURCES.files), types: new Set(AAC_AGENTD_SOURCES.types), routes: new Set(AAC_AGENTD_SOURCES.routes), models: new Set(AAC_AGENTD_SOURCES.models) }
+    : { files: new Set<string>(), types: new Set<string>(), routes: new Set<string>(), models: new Set<string>() }), scripts: pageScripts(), errnos: new Set([...Object.keys(constants.errno), ...SQLITE_ERRORS]) },
+  // No cookie, no redirect, and nothing in the headers that tells the user's language or system.
+  post: async (url, body) => (await net.fetch(url, { method: 'POST', body, credentials: 'omit', redirect: 'error', cache: 'no-store',
+    headers: { 'Content-Type': 'application/json', 'User-Agent': 'AgenticComplex', 'Accept-Language': '*' }, signal: AbortSignal.timeout(30_000) })).status,
 });
 const checkUpdates = updatesOn ? () => { void updater.check(true); } : undefined;
 
@@ -1785,7 +1825,7 @@ ipcMain.handle(BRIDGE_INVOKE, (e, message: unknown): Reply | Promise<Reply> => {
   if (win) pageContents.set(entry.page, win.webContents);
   pageCall = { op: String((message as { op?: unknown } | null)?.op), at: performance.now() };
   return handle(entry.surface, { mainFrame: frame === e.sender.mainFrame, origin: frame.origin }, message, entry.ops ?? ops, entry.page,
-    (op, error) => recordError(supportDir, opFailureRecord(op, error, shownCharacter())));
+    (op, error, fault) => recordError(supportDir, opFailureRecord(op, error, shownCharacter(), fault)));
 });
 
 /** The Mac's app menu. Windows gets none, not
@@ -1842,6 +1882,7 @@ app.on('will-quit', (e) => {
     }
   };
   flushErrors();
+  machineLog.save();
   hotkeyRecorder.cancel();
   for (const part of [updater, store, forwarding, diagStream, hotkeys, camera, overlays, titleOverlay, placer, watchers, recorders, context]) part?.stop();
   live?.agentd(false);
@@ -1900,6 +1941,7 @@ void app.whenReady().then(async () => {
     attention?.setSystemSleep(true);
   });
   powerMonitor.on('resume', () => {
+    machineLog.woke();
     attention?.setSystemSleep(false);
     void observation.load();
   });
@@ -2006,6 +2048,9 @@ void app.whenReady().then(async () => {
   else if (process.argv.includes(SHOW_MAIN)) openMainAt('/home', false);
   started();
   updater.start();
+  after(60_000, () => void errorReports.send());
+  setInterval(() => void errorReports.send(), REPORTING.every * 1000).unref();
+  setInterval(() => void machineLog.sample(), MEMORY.everyMs).unref();
   // A test run records what came up, then quits as the tray's 退出 does.
   const quitAfter = quitAfterFromArgs(process.argv);
   if (quitAfter !== null) {

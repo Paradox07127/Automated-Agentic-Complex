@@ -5,6 +5,7 @@ import { getBridge } from '../bridge';
 import { FixActions } from '../features/fix';
 import i18next from '../i18n';
 import { Btn, Fold, Icon, PageEmpty } from '../ui';
+import { reportPageException } from './pageException';
 import { toast } from './toast';
 import styles from './ErrorPage.module.css';
 
@@ -12,15 +13,6 @@ import styles from './ErrorPage.module.css';
 function errorText(error: unknown): string {
   if (error instanceof Error) return error.stack?.includes(error.message) ? error.stack : `${error.message}\n${error.stack ?? ''}`;
   return String(error);
-}
-
-/** Logs a page's exception for the shell, which writes it to ui.log and as a `page_exception` record to error.jsonl:
- *  `page_exception: [<route>: ]<Type: message>`, then the component stack's first frame, then the error's stack. */
-export function reportPageException(error: unknown, componentStack: string | null | undefined, route?: string): void {
-  const head = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-  const frame = (componentStack ?? '').split('\n').map((l) => l.trim()).find((l) => l !== '') ?? '';
-  const stack = error instanceof Error ? (error.stack ?? '') : '';
-  console.error(`page_exception: ${route ? `${route}: ` : ''}${head.split('\n')[0]}\n${frame}\n${stack}`);
 }
 
 /** A failure in the middle of the page with 重试 and 复制错误; the original text stays folded. The packaged app checks read data-page-fault. */

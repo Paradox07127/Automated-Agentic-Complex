@@ -1,14 +1,14 @@
 import ids from '../../../../../protocol/ids.json' with { type: 'json' };
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type AppInfo } from '../../../bridge';
+import { getBridge, type AppInfo, type SentReport } from '../../../bridge';
 import { useBackendRecovering, useRuntimeSnapshot } from '../../../data/runtimeSnapshot';
 import { openWeb } from '../../../features/help/open';
 import i18next from '../../../i18n';
 import { appAction } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
-import { Btn, StatusTag } from '../../../ui';
+import { Btn, Dialog, StatusTag } from '../../../ui';
 import { Diamond } from '../../../ui/game';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
@@ -27,12 +27,15 @@ export function AboutGroup() {
   const components = useComponents();
   const bridge = getBridge();
   const [info, setInfo] = useState<AppInfo | null>(null);
+  const [reports, setReports] = useState<SentReport[] | null>(null);
+  const [reporting, setReporting] = useState(false);
   const runtime = useRuntimeSnapshot();
   const agentd = runtime?.processes.agentd, update = runtime?.update;
   const recovering = useBackendRecovering(agentdOff);
   useEffect(() => {
     // A failed read leaves the plate at「—」.
     void bridge.app.info().then(setInfo, () => {});
+    void bridge.app.errorReports().then((r) => setReporting(r.available), () => {});
   }, [bridge]);
   const running = !agentdOff && agentd?.state === 'running';
   const act = (name: AppActionName, row: string, done: string | null, unsupported: string) => () =>
@@ -89,6 +92,18 @@ export function AboutGroup() {
       </RowSource>
 
       <SetSection title={t('about.troubleshooting')}>
+        {reporting && <SetRow
+          id="errorReports"
+          title={labelOf('errorReports')}
+          desc={t('about.errorReports.desc')}
+          info={t('about.errorReports.info')}
+          control={
+            <>
+              <Btn size="sm" onClick={() => void bridge.app.errorReports().then((r) => setReports(r.sent))}>{t('about.errorReports.view')}</Btn>
+              {c.toggle('errorReports')}
+            </>
+          }
+        />}
         <SetRow id="copydiag" title={labelOf('copydiag')} desc={t('about.copyDiag.desc')} control={<Btn size="sm" onClick={act('copy_diagnostics', 'copydiag', i18next.t('features:fix.copied'), i18next.t('features:fix.copyUnsupported'))}>{t('common:actions.copy')}</Btn>} />
         <SetRow id="logdir" title={labelOf('logdir')} desc={i18next.t('settings:rowDesc.logdir')} control={<Btn size="sm" go onClick={act('reveal_logs', 'logdir', t('about.logDir.done'), t('about.logDir.unsupported'))}>{t('common:actions.open')}</Btn>} />
         <SetRow
@@ -137,6 +152,16 @@ export function AboutGroup() {
         <SetRow id="devparams" title={labelOf('devparams')} desc={t('about.config.desc')} control={<Btn size="sm" go onClick={act('open_config', 'devparams', t('about.config.done'), t('about.config.unsupported'))}>{t('about.config.open')}</Btn>} />
         <ResetRow />
       </SetSection>
+      <Dialog open={reports !== null} title={t('about.errorReports.sent')} onClose={() => setReports(null)}
+        footer={<Btn variant="secondary" tail="close" onClick={() => setReports(null)}>{t('common:actions.close')}</Btn>}>
+        {reports?.length === 0 && <p>{t('about.errorReports.none')}</p>}
+        {reports?.map((r) => (
+          <section key={`${r.at}${JSON.stringify(r.report)}`} className={styles.report}>
+            <time dateTime={r.at}>{new Date(r.at).toLocaleString(i18next.language)}</time>
+            <pre>{JSON.stringify(r.report, null, 2)}</pre>
+          </section>
+        ))}
+      </Dialog>
     </>
   );
 }

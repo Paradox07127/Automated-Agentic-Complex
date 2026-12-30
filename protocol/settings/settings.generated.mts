@@ -343,6 +343,15 @@ const TABLE = [
     "restart": "none"
   },
   {
+    "key": "send_error_reports",
+    "id": "errorReports",
+    "page": "about/troubleshooting",
+    "kind": "toggle",
+    "default": true,
+    "restart": "none",
+    "keep": true
+  },
+  {
     "key": "dev_mode",
     "id": "dev",
     "page": "about/troubleshooting",

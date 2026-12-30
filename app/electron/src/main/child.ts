@@ -2,6 +2,7 @@
 // supervisor's; the restart backoff is common/agentd.ts `Backoff`.
 import type { ChildProcess } from 'node:child_process';
 import { closeSync, fchmodSync, fstatSync, openSync, readSync } from 'node:fs';
+import type { Link } from '../../../../protocol/errors/fault.ts';
 import { detailOf, type Failure, MAX_DETAIL } from '../common/c3.ts';
 import { i18n } from '../common/i18n.ts';
 
@@ -45,6 +46,32 @@ export function stopChild(child: ChildProcess, ask: () => void, graceMs: number)
  *  else its last `error:` line, else all of it; the first MAX_DETAIL characters of an `error:`
  *  line, the last of anything else, null when it wrote nothing. */
 export function exitCause(path: string, from: number): string | null {
+  const text = lastWords(path, from);
+  if (text === null) return null;
+  const traceback = text.lastIndexOf(TRACEBACK);
+  // agentd stamps each stderr line `<time> pid=<n> ` (daemon/main.py TimestampedStderr).
+  const error = traceback !== -1 ? undefined : text.split('\n').map((l) => l.replace(STAMP, '')).findLast((l) => l.startsWith('error:'));
+  if (error !== undefined) return [...error].slice(0, MAX_DETAIL).join('');
+  return [...(traceback !== -1 ? text.slice(traceback) : text)].slice(-MAX_DETAIL).join('');
+}
+
+/** The error of the last traceback in the same text and its places in agentd's own files, the innermost first; null without one. */
+export function tracebackLink(path: string, from: number): Link | null {
+  const text = lastWords(path, from), start = text?.lastIndexOf(TRACEBACK) ?? -1;
+  if (start === -1) return null;
+  const lines = text!.slice(start).split('\n').slice(1).map((l) => l.replace(STAMP, ''));
+  const type = lines.map((l) => /^([A-Za-z_][\w.]*)(:|$)/.exec(l)).find((m) => m !== null);
+  const at = lines.flatMap((l) => {
+    const m = /^ +File ".*[\\/]agentd[\\/](.+\.py)", line (\d+), in /.exec(l);
+    return m === null ? [] : [`${m[1]!.replaceAll('\\', '/')}:${m[2]}:0`];
+  });
+  return type ? { type: type[1]!, at: at.reverse().slice(0, 8) } : null;
+}
+
+const TRACEBACK = 'Traceback (most recent call last):', STAMP = /^\S+ pid=\d+ /;
+
+/** What was written to `path` from byte `from` on, its last 64 KiB; null when nothing. */
+function lastWords(path: string, from: number): string | null {
   let fd: number;
   try {
     fd = openSync(path, 'r');
@@ -54,12 +81,7 @@ export function exitCause(path: string, from: number): string | null {
   try {
     const size = fstatSync(fd).size, start = Math.max(from <= size ? from : 0, size - 65536), chunk = Buffer.alloc(size - start);
     const text = chunk.subarray(0, readSync(fd, chunk, 0, chunk.length, start)).toString('utf8').replace(/\r\n/g, '\n').trim();
-    if (text === '') return null;
-    const traceback = text.lastIndexOf('Traceback (most recent call last):');
-    // agentd stamps each stderr line `<time> pid=<n> ` (daemon/main.py TimestampedStderr).
-    const error = traceback !== -1 ? undefined : text.split('\n').map((l) => l.replace(/^\S+ pid=\d+ /, '')).findLast((l) => l.startsWith('error:'));
-    if (error !== undefined) return [...error].slice(0, MAX_DETAIL).join('');
-    return [...(traceback !== -1 ? text.slice(traceback) : text)].slice(-MAX_DETAIL).join('');
+    return text === '' ? null : text;
   } catch {
     return null;
   } finally {

@@ -12,6 +12,7 @@ from motion.edits import motion_graph
 from motion.performer import TRIED_DIR, TriedStore
 from personal.memory import CHARACTER_OWNER_PREFIX
 from infra import plugins
+from infra.fault import fault
 from infra.localtime import wall
 from voice.voice_provider import NoVoice, unsupported
 
@@ -171,7 +172,8 @@ class CharacterSwitchMixin:
             try:
                 step()
             except Exception as error:
-                LOG.error("character switch to %s: %s failed: %s", cid, name, exception_detail(error))
+                LOG.error("character switch to %s: %s failed: %s", cid, name, exception_detail(error),
+                          extra=fault(error, stage="character_switch"))
 
     def _follow_voice(self):
         """Outside the switch and mouth locks."""

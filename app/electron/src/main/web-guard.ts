@@ -4,8 +4,11 @@ import { appendFileSync, chmodSync, lstatSync, mkdirSync, renameSync, rmSync } f
 import { dirname } from 'node:path';
 import type { WebContents, WindowOpenHandlerResponse } from 'electron';
 import type { ErrorInput } from '../common/error-record.ts';
+import { parseJson } from '../common/json.ts';
 import { editMenu, type EditItem, externalUrl, navigationAllowed, WEB_LOG, WebErrorLog } from '../common/web-guard.ts';
 import { DEFAULT_WEB_LOGS_DIR } from './config.ts';
+import { asObject } from '../../../../protocol/ui-bridge/values.mts';
+import type { Fault } from '../../../../protocol/errors/fault.ts';
 
 export interface WebGuardPorts {
   /** The pages' origin (ui.ts `ORIGIN`). */
@@ -21,12 +24,13 @@ export interface WebGuardPorts {
   recordError: (e: ErrorInput) => void;
 }
 
-/** A console error that is a page's exception: the page's `page_exception: <message>\n<first component frame>…`
+/** A console error that is a page's exception: the page's `page_exception: <message>\n<its fault as JSON>\n<first component frame>…`
  *  (web/src/shell/pageException.ts), or an uncaught one with its source; null for any other. */
 function pageException(message: string, source: string): ErrorInput | null {
-  const [first = '', second = ''] = message.split('\n');
+  const [first = '', second = '', third = ''] = message.split('\n');
   if (first.startsWith('page_exception: ')) {
-    return { component: 'page', code: 'page_exception', message: first.slice('page_exception: '.length), detail: second.trim() };
+    const fault = asObject(parseJson(second)) as Fault | null;
+    return { component: 'page', code: 'page_exception', message: first.slice('page_exception: '.length), detail: third.trim(), ...(fault && { fault }) };
   }
   if (first.startsWith('Uncaught ')) return { component: 'page', code: 'page_exception', message: first, detail: source };
   return null;
@@ -77,6 +81,10 @@ export function guardWebContents(contents: WebContents, surface: string, ports: 
   contents.on('context-menu', (_e, params) => {
     const items = editMenu(params);
     if (items.length > 0) ports.popUpMenu(contents, items);
+  });
+  contents.on('render-process-gone', (_e, { reason, exitCode }) => {
+    if (reason !== 'clean-exit') ports.recordError({ component: 'shell', code: 'shell_process_gone', message: `page ${surface} ${reason} status=${exitCode}`,
+      exit: exitCode, fault: { cause: reason === 'oom' ? 'out_of_memory' : 'crashed' } });
   });
   prepareUiLog(ports.uiLog);
   const log = new WebErrorLog(surface, (line) => appendUiLog(ports.uiLog, line));

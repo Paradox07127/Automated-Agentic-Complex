@@ -13,6 +13,10 @@
 - agentd HTTP 错误体：`{"error": <code>, "detail"?: <原文>}`，状态码不变；`detail` 同样不超过 `detail_max` 个字符，不放提示词、工具输入或密钥。C6 合同正文不在仓库里，以这里为准。
 - `<support>/logs/error.jsonl`（`app/electron/src/common/error-record.ts`）：记录类型 `switch_failed`、`preview_failed`、`import_failed` 的 `message` 里带本表的 code；`agentd_exit`、`helper_exit` 的 `message` 是 `status=<n>` 或 `signal=<name>`，`agentd_unresponsive` 的在它前面加 `no /health answer for <秒> s: `；`detail` 带原文。
 
+## 为什么失败
+
+`faults.json`（`schema` `endfield-faults/v1`）是错误记录和错误报告用的固定名字：`causes` 是失败的原因，`stages` 是做到哪一步，`not_reported` 是不发报告的原因（网络、对方服务、用户给的内容、磁盘满、没权限、应用有意拒绝），`reported` 是会发报告的 `code`，没列出的不发。判断不出原因就写 `unknown`，不猜。agentd 记日志时用 `extra=fault(error, …)`（`infra/fault.py`）带上异常，记录器取它的位置和原因；同一个异常只记一次。外壳用 `faultOf(error)`（`fault.ts`），只有码没有异常时用 `codeFault(code)`。改表后跑 `gen_errors.py --write`。
+
 ## 各层怎么引用
 
 - Electron 与 web：直接 import JSON，类型从生成的 `errors.generated.ts` 取（只含类型，不含数据）：

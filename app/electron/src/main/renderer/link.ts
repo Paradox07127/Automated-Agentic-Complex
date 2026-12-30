@@ -23,6 +23,7 @@ import { LineReader } from '../line-reader.ts';
 import { AvatarBody } from './body.ts';
 import { PACKAGE_CODES } from './unloadable.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
+import { Refusal } from '../../../../../protocol/errors/fault.ts';
 
 export const hostSocketPath = (supportDir: string, uid: number): string => runEndpoint(supportDir, 'avatar', 'mac', uid);
 
@@ -64,10 +65,10 @@ export interface Remembered {
 }
 
 /** `code` is the bridge error code. */
-export class ActionFailure extends Error {
+export class ActionFailure extends Refusal {
   readonly code: string;
-  constructor(code: string, message: string) {
-    super(message);
+  constructor(code: string, message: string, why?: Refusal['why']) {
+    super(message, why);
     this.code = code;
   }
 }
@@ -84,7 +85,7 @@ const rejectedText = (reason: string): string => {
 const rejected = (reason: string) => new ActionFailure(reason, rejectedText(reason));
 const unsupported = () => new ActionFailure('not_implemented', i18n.t('appMain:shared.motionsUnsupported'));
 const disconnected = () => new ActionFailure('failed', i18n.t('appMain:shared.disconnected'));
-const timedOut = () => new ActionFailure('failed', i18n.t('appMain:shared.timeout'));
+const timedOut = () => new ActionFailure('failed', i18n.t('appMain:shared.timeout'), 'timed_out');
 /** The failure of a request that ended with `why`: an `ack`'s error, `timeout` or `disconnected`. */
 const refusal = (why: string, busy: string, other: string) => (why === 'timeout' ? timedOut() : why === 'disconnected' ? disconnected()
   : new ActionFailure('failed', why === 'busy' ? busy : other));

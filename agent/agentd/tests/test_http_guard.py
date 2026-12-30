@@ -85,7 +85,7 @@ class HttpGuardTest(unittest.TestCase):
 class StartupModesTest(unittest.TestCase):
     def start(self, state):
         """agentd's main up to its first token read."""
-        args = SimpleNamespace(state_dir=str(state), interaction_preset="balanced", plugin_on=[], plugin_off=[])
+        args = SimpleNamespace(state_dir=str(state), tts_api_token_file=None, interaction_preset="balanced", plugin_on=[], plugin_off=[])
         with mock.patch.object(agentd_main.os, "umask"), \
                 mock.patch.object(agentd_main.sys, "stderr", io.TextIOWrapper(io.BytesIO(), encoding="utf-8")), \
                 mock.patch.object(agentd_main, "parse_args", return_value=args), \

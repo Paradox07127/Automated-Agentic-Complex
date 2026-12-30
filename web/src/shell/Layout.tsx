@@ -25,6 +25,7 @@ import type { CodexOpenDetail } from '../features/codex/types';
 import { GuideLayer, loadGuideRun } from '../guide/GuideLayer';
 import { setRunningPlugins } from './plugins';
 import { prefetchIdle, prefetchPage } from './prefetch';
+import { ReportNotice } from './ReportNotice';
 import { findRoute, useVisibleRoutes } from './registry';
 import { ToastHost } from './toast';
 import { useSystemTheme } from './useSystemTheme';
@@ -213,6 +214,7 @@ export function Layout() {
         {!bare && <CommandBar routes={routes} activeId={route?.id} title={route ? pageTitle(route.id) : ''} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} onSearch={() => setPalette(true)} />}
       </div>
       {!guide && <GuideLayer page={route?.id} still={still} />}
+      {!guide && <ReportNotice />}
       {help && <HelpPanel page={route?.id} initialDetail={help} />}
       <div id={MODAL_ROOT_ID} className={styles.modalRoot} />
       <ToastHost />

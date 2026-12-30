@@ -132,14 +132,17 @@ class TracingMixin:
             self._step(trace, "tool.settled", span, duration_ms=ms_since(started),
                        attrs={**attrs, "outcome": detail, "error_code": trace_error(error)})
 
-    def _turn_settled(self, trace, state, started, error=None, outcome=None, message=None, detail=None):
+    def _turn_settled(self, trace, state, started, error=None, outcome=None, message=None, detail=None,
+                      fault=None):
+        """fault: the exception, where error is only its name or code."""
         status = "failed" if state == "failed" else "cancelled" if state in ("cancelled", "interrupted") else "ok"
         code, text = failure(error) if error is not None else (None, None)
         message = message or text
         # before the trace writes: a refused one must not lose the failed turn's record
         if status == "failed":
             self.errors.record(code or "unknown", f"{trace['source']} turn failed: {message or 'unknown'}", detail=detail,
-                               turn_id=trace["turn_id"], trace_id=trace["trace_id"],
+                               turn_id=trace["turn_id"], trace_id=trace["trace_id"], req=f"turn {trace['source']}",
+                               error=error if isinstance(error, BaseException) else fault,
                                component=ERRORS.get(code, "agentd"))
         for ident, (span, called, name) in trace.pop("tools", {}).items():
             self._step(trace, "tool.settled", span, duration_ms=ms_since(called),

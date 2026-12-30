@@ -668,6 +668,7 @@
     "update": "update new version upgrade check for updates",
     "updateChannel": "update channel stable development pre-release beta",
     "desktopShortcut": "icon launch",
+    "errorReports": "error report crash upload privacy",
     "copydiag": "diagnostics",
     "logdir": "log",
     "onb": "onboarding first time",

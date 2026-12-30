@@ -1,5 +1,6 @@
 """The installed motion service, with a small HTTP server in place of motion/server.py."""
 import json
+import logging
 import os
 from pathlib import Path
 import threading
@@ -13,13 +14,14 @@ import test_motion_generate as walk
 import test_motion_performer as base
 from components.index import Index
 from components.store import Store
+from daemon.error_record import ErrorLog, _Raised
 from infra.platform import COMPONENT_PLATFORM
 from infra.service_http import ServiceError
 from motion.installed import COMPONENT, OLDEST, WEIGHTS, InstalledProvider, Server
 from motion.performer import Performer
 
 # Prints the line motion/server.py prints once it listens. It takes a moment to start and to generate.
-SCRIPT = """import argparse, http.server, io, json, pathlib, time, zipfile
+SCRIPT = """import argparse, http.server, io, json, pathlib, time, traceback, zipfile
 p = argparse.ArgumentParser()
 p.add_argument('--port', type=int)
 p.add_argument('--token-file', type=pathlib.Path)
@@ -34,6 +36,14 @@ class H(http.server.BaseHTTPRequestHandler):
                            'parameters': {'steps': {'min': 1, 'max': 10, 'default': 8}}, 'joints': []}).encode()
         if self.path == '/v1/generate':
             self.rfile.read(int(self.headers['Content-Length']))
+            if (args.token_file.parent / 'full').exists():
+                try:
+                    raise RuntimeError('MPS backend out of memory (MPS allocated: 9 GB) while reading /Users/jane/song.wav')
+                except RuntimeError:
+                    traceback.print_exc()
+                self.send_response(500)
+                self.end_headers()
+                return
             time.sleep(0.6)
             motion = io.BytesIO()
             with zipfile.ZipFile(motion, 'w') as archive:
@@ -68,6 +78,28 @@ class InstalledMotionTest(base.MotionCase):
         support.component_python(folder / "payload")
         (folder / "component.json").write_text(json.dumps({"platform": "macos-arm64", "bytes": 1}), encoding="utf-8")
         (self.store.root / "installed.json").write_text(json.dumps({COMPONENT: version}), encoding="utf-8")
+
+    def test_a_model_that_runs_out_of_memory_is_recorded_with_what_ran(self):
+        self.install()
+        lines = []
+        log = logging.getLogger("voice.providers.local_proc")
+        handler = _Raised(ErrorLog(lines.append))
+        log.addHandler(handler)
+        self.addCleanup(log.removeHandler, handler)
+        self.installed.root.mkdir(parents=True, exist_ok=True)
+        (self.installed.root / "full").touch()
+        with self.assertRaises(ServiceError):
+            self.provider.generate(COMPONENT, "the user's", [("waves", 2.0)], timeout=20)
+        [record] = map(json.loads, lines)
+        self.assertEqual({key: record[key] for key in ("code", "cause", "stage", "req", "pid")},
+                         {"code": "engine_failed", "cause": "gpu_out_of_memory", "stage": "running", "req": "engine motion",
+                          "pid": self.installed.status().server_pid})
+        self.assertEqual(record["engine"], {"version": OLDEST, "model": "ardy",
+                                            "device": "cuda" if COMPONENT_PLATFORM == "windows-x64" else "mps"})
+        [link] = record["errors"]
+        self.assertEqual(link["type"], "RuntimeError")
+        self.assertRegex(link["at"][0], r"^services/motion/server\.py:\d+:0$")
+        self.assertNotIn("jane", lines[0])
 
     def test_every_request_finds_the_service_whenever_it_last_started_and_keeps_it_running(self):
         self.install()

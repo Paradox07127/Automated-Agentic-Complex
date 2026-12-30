@@ -78,8 +78,31 @@ Your chats, memories, reminders and tasks are backed up once a day in the same f
 - **Mailbox and Notices**: when you open Home, the Mailbox or the Notices window, it fetches them from GitHub and the documentation site.
 - **Model downloads**: they start only when you click download.
 - **Component list**: after each start of the background service, the first time you open [About](app:settings/about) in Settings, or while voice or Video Motion Capture is on in the Features page, and when the GPT-SoVITS engine or card table art you use is not downloaded yet, it fetches the list of installable components and versions from GitHub once.
+- **Error reports**: when the app fails, it sends where and why to the developers' receiver. You are told before the first one goes out. Turn it off in [Send Error Reports](app:settings/about/errorReports); **View** beside it shows every report sent in the last 30 days, as it was sent.
 
-None of these carry your account or your content. The app has no usage statistics and does not report crashes.
+None of these carry your account or your content. The app has no usage statistics.
+
+What an error report has:
+
+| It has | It does not have |
+| --- | --- |
+| The app version and the system version | Chats, memories and screen content |
+| Which part failed, the error code and the cause | Names and paths of your files, character names, accounts |
+| The file and line of the app's own code that failed | The text of the error, and logs |
+| Roughly how often (1, 2–9, 10–99, 100 or more) | When it happened and what you did before |
+
+A crash, a failure to draw the character or a failure of a local model can come from the computer itself. Such a report also has the following; other reports do not:
+
+| It has | It does not have |
+| --- | --- |
+| The model of the processor and graphics card, the graphics driver version, the size of the memory and the graphics memory | The computer's name, serial numbers, network card addresses |
+| How much memory was free just before, and how much the app and the failed part held, as a rough range only (such as 5–15%) | Which programs you have open or installed |
+| The local model that failed, its version, and whether it ran on the graphics card or the processor | What a model you imported is called: it is only “custom” |
+| Roughly how long the failed part had run, and whether the computer had just woken | |
+
+To know the memory just before a failure, the app reads the memory use every 10 seconds while the character is on the desktop and **Send Error Reports** is on. It keeps the last 70 minutes, on this computer only.
+
+The receiver gets your network address when a report is sent. It limits how often reports can come, and is not stored with the report. A report has no number that identifies you, but if your computer is uncommon, several reports may be recognised as coming from one computer. Reports are kept for up to 90 days. One error is sent once a day, and at most 10 reports a day. Having no network, a full disk, a missing permission or a faulty file of yours is not reported.
 
 When you switch the AI Engine to [Codex](../tasks/other-kernels.en.md), Codex makes its own connections, which do not go through this app: Codex uses your sign-in (a ChatGPT account or an OpenAI API Key) to connect to OpenAI, and also connects to GitHub to check for new versions.
 

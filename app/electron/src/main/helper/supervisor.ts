@@ -6,7 +6,8 @@ import { dirname, join } from 'node:path';
 import { type ChildState, crashState, failedState } from '../../common/agentd.ts';
 import { ChildSupervisor } from '../agentd/supervisor.ts';
 import { running, stopChild } from '../child.ts';
-import { recordError } from '../log.ts';
+import type { Link } from '../../../../../protocol/errors/fault.ts';
+import { recordCrash, recordError } from '../log.ts';
 import { trackActions } from '../stream/activity.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import { HelperConnection, type HelperEvent, localError, opsOf, PROTOCOL } from './client.ts';
@@ -213,9 +214,11 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
     }
   }
 
-  protected exited(code: number | null, _signal: NodeJS.Signals | null, message: string, cause: string | null): ChildState {
+  protected exited(code: number | null, signal: NodeJS.Signals | null, message: string, cause: string | null,
+    where: () => Promise<Link | null>): ChildState {
     const detail = cause !== null && { detail: cause };
-    recordError(this.options.supportDir, { component: 'helper', code: 'helper_exit', message, ...detail });
+    recordCrash(this.options.supportDir, { component: 'helper', code: 'helper_exit', message, ...detail, exit: signal ?? code ?? undefined, ...this.gone,
+      fault: { cause: 'crashed' } }, where());
     if (this.missing.length > 0) return failedState({ code: 'helper_protocol_mismatch', detail: `wrong version: no ${this.missing.join(', ')}` });
     return code === 3 ? failedState({ code: 'helper_protocol_mismatch', detail: `client protocol ${PROTOCOL}` })
       : crashState(this.backoff.recordCrash(), { code: 'helper_exit', ...detail });

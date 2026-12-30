@@ -95,6 +95,9 @@ export type FailureCode =
   | 'unknown_switch'
   | 'commit_failed'
   | 'internal_error'
+  | 'startup_failed'
+  | 'engine_failed'
+  | 'install_failed'
   | 'agentd_exit'
   | 'agentd_unresponsive'
   | 'local_data_newer_version'
@@ -142,6 +145,45 @@ export type FailureCode =
   | 'helper_exit'
   | 'helper_protocol_mismatch'
   | 'permission_denied';
+
+/** Why something failed (protocol/errors/faults.json). */
+export type FaultCause =
+  | 'internal'
+  | 'crashed'
+  | 'timed_out'
+  | 'out_of_memory'
+  | 'gpu_out_of_memory'
+  | 'gpu_unavailable'
+  | 'gpu_lost'
+  | 'file_missing'
+  | 'file_locked'
+  | 'file_corrupt'
+  | 'disk_full'
+  | 'no_permission'
+  | 'version_mismatch'
+  | 'offline'
+  | 'service_error'
+  | 'bad_input'
+  | 'refused'
+  | 'unknown';
+
+/** How far the failed operation had come. */
+export type FaultStage =
+  | 'launch'
+  | 'startup'
+  | 'hello'
+  | 'running'
+  | 'crash_loop'
+  | 'job'
+  | 'character_switch'
+  | 'plugin_switch'
+  | 'check'
+  | 'download'
+  | 'apply'
+  | 'waiting_for_reply'
+  | 'prepare'
+  | 'load'
+  | 'first_frame';
 
 /** Every fix of protocol/errors/errors.json's `actions`. */
 export type FailureActionId =

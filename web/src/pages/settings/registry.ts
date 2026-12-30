@@ -194,6 +194,7 @@ const RAW: (string | Raw)[] = [
   ['ver', 'about', 'about'],
   'update', 'updateChannel', 'login',
   ['desktopShortcut', 'general', 'startup'],
+  'errorReports',
   ['copydiag', 'about', 'troubleshooting'],
   ['logdir', 'about', 'troubleshooting'],
   ['onb', 'about', 'troubleshooting'],

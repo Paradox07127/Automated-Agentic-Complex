@@ -105,7 +105,8 @@ class Blacklist:
                 # Fail closed: a file that cannot be read, damaged or not let, hides every window until it is whole again.
                 if self.errors is not None:
                     self.errors.record("blacklist_unreadable", f"blacklist.json unreadable: {type(error).__name__}",
-                                       detail=f"{self.path}: {error}")
+                                       detail=f"{self.path}: {error}", error=error,
+                                       cause="file_corrupt" if isinstance(error, (ValueError, TypeError)) else None)
                 data, rules = {}, HIDE_ALL
             self.data, self._rules = data, rules
             self._stamp = stamp

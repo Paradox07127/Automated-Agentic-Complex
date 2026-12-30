@@ -75,3 +75,9 @@ test('an error record keeps only the start of a long detail', () => {
   const [first] = lines.map((line) => JSON.parse(line) as { message: string; detail: string });
   assert.deepEqual([first!.message.length, first!.detail.length], [300, 500]);
 });
+
+test('a failure told late keeps the time it happened at', () => {
+  const lines: string[] = [];
+  new ErrorLog((line) => lines.push(line), () => 5000).record({ component: 'host', code: 'host_exit', message: 'signal=SIGSEGV', at: 1000 });
+  assert.equal((JSON.parse(lines[0]!) as { t: string }).t, '1970-01-01T00:00:01.000Z');
+});

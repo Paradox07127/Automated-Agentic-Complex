@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { agentdSources } from './sources.mjs';
 import { buildPreviewAddon } from './native/mac/build.mjs';
 import { buildPreviewAddonWin } from './native/win/build.mjs';
 
@@ -20,10 +21,16 @@ const uiArt = settings.ui_art ?? '', gameUi = settings.game_ui ?? '';
 // points AAC_UPDATE_REPO at another one.
 const updateRepo = process.env.AAC_UPDATE_REPO || 'https://github.com/Paradox07127/Automated-Agentic-Complex';
 
+// Where error reports go (protocol/ids.json urls.error_reports). A build with AAC_REPORT_URL sends to that address, from a
+// checkout too.
+const reports = { url: process.env.AAC_REPORT_URL ?? JSON.parse(readFileSync(join(repo, 'protocol/ids.json'), 'utf8')).urls.error_reports,
+  anywhere: process.env.AAC_REPORT_URL !== undefined };
+
 // velopack loads its native .node from its own directory, so it stays in node_modules (package_windows.py ships it).
 const shared = { bundle: true, platform: 'node', target: 'node24', external: ['electron', 'velopack'], sourcemap: 'linked', logLevel: 'warning' };
 await build({ ...shared, entryPoints: ['src/main/entry.ts'], format: 'esm', outfile: 'dist/main.mjs',
-  define: { AAC_BUILD_GIT: JSON.stringify(git), AAC_UI_ART: JSON.stringify(uiArt), AAC_GAME_UI: JSON.stringify(gameUi), AAC_UPDATE_REPO: JSON.stringify(updateRepo) } });
+  define: { AAC_BUILD_GIT: JSON.stringify(git), AAC_UI_ART: JSON.stringify(uiArt), AAC_GAME_UI: JSON.stringify(gameUi), AAC_UPDATE_REPO: JSON.stringify(updateRepo),
+    AAC_AGENTD_SOURCES: JSON.stringify(agentdSources(repo)), AAC_REPORTS: JSON.stringify(reports) } });
 await build({ ...shared, entryPoints: ['src/preload/index.ts'], format: 'cjs', outfile: 'dist/preload.cjs' });
 if (process.platform === 'darwin') buildPreviewAddon('dist/native/preview.node');
 else if (process.platform === 'win32') buildPreviewAddonWin('dist/native/preview.node');

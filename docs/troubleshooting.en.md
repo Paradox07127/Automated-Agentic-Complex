@@ -49,7 +49,13 @@ Each line of `error.jsonl` and `agentd-error.jsonl` is one JSON object:
 | `detail` | Optional raw detail (exception, exit cause, the Operator view's `error:` line), at most 500 characters |
 | `turn_id`, `trace_id` | Optional: the conversation turn that failed, the key into `trace_events` |
 | `req` | Optional: the op or route (`<METHOD> <path>`) that failed |
-| `count` | How many occurrences the line stands for. Repeats of the same `component`, `code` and `message` within a minute fold into one line with a count; agentd's records that carry a `turn_id` are not folded |
+| `cause`, `stage` | Optional: why it failed and how far it had come, names of `protocol/errors/faults.json` |
+| `errors` | Optional: the chain of exceptions, the origin first; each has its type and where it happened (`file:line:column` of the app's own code, `module+0xoffset` of native code) |
+| `errno`, `exit` | Optional: the system's name of the error; the status or signal a process ended with |
+| `pid`, `up` | Optional: the process that failed and how many seconds it had run |
+| `engine` | Optional: the local model that failed: its component's version, the model and the device it ran on |
+| `build` | The version and commit that ran |
+| `count` | How many occurrences the line stands for. Repeats of the same `component`, `code`, `message`, `stage` and place within a minute fold into one line with a count; agentd's records that carry a `turn_id` are not folded |
 
 The shell and the backend write separate error records. Exception and exit details may contain user content. Review those details before sharing them, or start with Copy Diagnostics.
 
@@ -203,6 +209,9 @@ The Fix column lists the actions the interface offers for the code. `cli_exit_<n
 | `unknown_switch` | agentd | The background service can’t find a record of this switch | Start the switch again | — |
 | `commit_failed` | agentd | The background service couldn’t finish switching Operators | Check the log, then try again | Open log folder |
 | `internal_error` | agentd | The background service hit an error while handling this request | Check the log | Open Diagnostics, Open log folder, Copy Diagnostics |
+| `startup_failed` | shell | Part of the app did not start | Reopen the app. If it still fails, copy the diagnostics | Open log folder, Copy Diagnostics |
+| `engine_failed` | agentd | The voice, motion or motion capture engine on this computer did not run properly | The app tries again by itself. If it keeps failing, download the component again | Open log folder, Copy Diagnostics |
+| `install_failed` | agentd | The component or model was not installed | Check the network and disk space, then download it again | Open log folder, Copy Diagnostics |
 | `agentd_exit` | agentd | The background service quit unexpectedly | Check the log; the app usually restarts it by itself, and if it never comes back, copy the diagnostics | Open log folder, Copy Diagnostics |
 | `agentd_unresponsive` | agentd | The background service froze and stopped responding | The app restarts it by itself; if it keeps happening, copy the diagnostics | Open log folder, Copy Diagnostics |
 | `local_data_newer_version` | agentd | Local data comes from a newer version of the app, which this version can’t read | Use Delete All Local Data in Settings › Privacy & Data, or reinstall the newer version of the app | Open data settings |

@@ -1,6 +1,8 @@
 // `<support>/logs/error.jsonl`: one JSON line per error the shell sees, with a stable `code` (docs/architecture/shell.md
 // 「错误记录」), and repeats within a minute folded into a count. No prompt text, tool input, op arguments or secrets.
+import type { FaultStage } from '../../../../protocol/errors/errors.generated.ts';
 import { cut } from './json.ts';
+import type { Fault, Link } from '../../../../protocol/errors/fault.ts';
 
 type ErrorComponent = 'shell' | 'renderer-link' | 'bridge' | 'page' | 'agentd' | 'host' | 'helper';
 
@@ -18,6 +20,8 @@ export const ERROR_CODES = {
   helper_exit: 'the platform helper exited on its own: `status=<n>` or `signal=<name>`, `detail` the tail of its stderr',
   switch_failed: 'a character switch failed: `<from> -> <to> <code>`, `<code>` from protocol/errors/errors.json, `detail` its detail',
   preview_failed: 'the live preview failed: `<character> <code>`, `<code>` from protocol/errors/errors.json, `detail` its detail',
+  install_failed: 'a downloaded update was not put in: `update`, `detail` the reason',
+  startup_failed: 'a part of the app did not start: `<part> <why>`, `detail` the reason',
   import_failed: 'a character package was not imported: `<code>` from protocol/errors/errors.json, `detail` its detail',
 } as const;
 
@@ -29,36 +33,49 @@ export interface ErrorInput {
   message: string;
   detail?: string;
   req?: string;
+  stage?: FaultStage;
+  /** The status or signal a process ended with. */
+  exit?: number | string;
+  /** When it failed, in ms; now when absent. */
+  at?: number;
+  /** The process that failed, and the seconds it had run. */
+  pid?: number;
+  up?: number;
+  fault?: Partial<Fault>;
 }
 
 /** One line of error.jsonl: `t` ISO time, `count` how many of these the line stands for. A count line's `t` is its last
  *  repeat's, up to a minute before it is written, so the file is not in time order; its readers sort by `t`. */
-interface ErrorRecord extends ErrorInput {
+interface ErrorRecord extends Omit<ErrorInput, 'fault' | 'at'>, Partial<Fault> {
   t: string;
   count: number;
+  build?: string;
+  errors?: Link[];
 }
 
-/** `windowMs`: repeats of a (component, code, message) within it fold into one count line; message and detail are cut to these. */
+/** `windowMs`: repeats of a (component, code, message, place) within it fold into one count line; message and detail are cut to these. */
 export const ERROR_LOG = { windowMs: 60_000, maxMessage: 300, maxDetail: 500 } as const;
 
-/** The first occurrence of a (component, code, message) is written at once; its repeats are one line with their count when
+/** The first occurrence of a (component, code, message, place) is written at once; its repeats are one line with their count when
  *  its minute is over, and while they go on, one line a minute. `flush` is to be called at least once a minute. */
 export class ErrorLog {
   private readonly write: (line: string) => void;
   private readonly now: () => number;
   private readonly open = new Map<string, { start: number; repeats: number; last: ErrorInput; lastAt: number }>();
 
-  constructor(write: (line: string) => void, now: () => number = Date.now) {
+  private readonly build: string | undefined;
+
+  constructor(write: (line: string) => void, now: () => number = Date.now, build?: string) {
     this.write = write;
     this.now = now;
+    this.build = build;
   }
 
-  record(input: ErrorInput): void {
-    const at = this.now();
+  record({ at = this.now(), ...input }: ErrorInput): void {
     this.flush();
     const e: ErrorInput = { ...input, message: cut(input.message, ERROR_LOG.maxMessage),
       ...(input.detail !== undefined && { detail: cut(input.detail, ERROR_LOG.maxDetail) }) };
-    const key = `${e.component}\u0000${e.code}\u0000${e.message}`;
+    const key = JSON.stringify([e.component, e.code, e.message, e.stage, e.fault?.errors]);
     const held = this.open.get(key);
     if (held) {
       held.repeats += 1;
@@ -84,7 +101,8 @@ export class ErrorLog {
   }
 
   private line(e: ErrorInput, at: number, count: number): void {
-    const r: ErrorRecord = { t: new Date(at).toISOString(), ...e, count };
+    const { fault, ...told } = e;
+    const r: ErrorRecord = { t: new Date(at).toISOString(), ...told, ...fault, ...(this.build !== undefined && { build: this.build }), count };
     this.write(`${JSON.stringify(r)}\n`);
   }
 }

@@ -1,6 +1,7 @@
 import { Component, useEffect, useRef, type ErrorInfo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
+import { reportPageException } from '../../shell/pageException';
 import { ErrBar } from '../../ui/ErrBar';
 import styles from './StackErrorBoundary.module.css';
 
@@ -45,8 +46,7 @@ export class StackErrorBoundary extends Component<{ children: ReactNode }, { fai
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo) {
-    const text = error instanceof Error ? `${error.message}\n${error.stack ?? ''}` : String(error);
-    console.error(`stack failed: ${text}`, info.componentStack ?? '');
+    reportPageException(error, info.componentStack, window.location.hash.slice(1).split('?')[0]);
   }
 
   render() {

@@ -3,6 +3,7 @@ import { appendFileSync, chmodSync, lstatSync, mkdirSync, readdirSync } from 'no
 import { appendFile, copyFile, lstat, truncate } from 'node:fs/promises';
 import { join } from 'node:path';
 import { localIso } from '../../../../protocol/ui-bridge/time.mts';
+import type { Link } from '../../../../protocol/errors/fault.ts';
 import { ERROR_LOG, type ErrorInput, ErrorLog } from '../common/error-record.ts';
 import { ERROR_FILES, LOG_SOURCES } from '../common/log-line.ts';
 import { DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR } from './config.ts';
@@ -139,6 +140,12 @@ export function appendLog(supportDir: string, component: string, line: string, s
 }
 
 const errorLogs = new Map<string, ErrorLog>();
+let build: string | undefined;
+
+/** `id`: the build every record from here on names (common/report.ts BUILD). */
+export function setErrorBuild(id: string): void {
+  build = id;
+}
 
 /** Adds a record to `<supportDir>/logs/error.jsonl` (common/error-record.ts ErrorLog); its held counts go out within a minute. */
 export function recordError(supportDir: string, input: ErrorInput): void {
@@ -146,14 +153,31 @@ export function recordError(supportDir: string, input: ErrorInput): void {
   if (!log) {
     prepareLogs(supportDir);
     const path = join(supportDir, 'logs', ERROR_FILES.shell);
-    log = new ErrorLog((text) => enqueue(path, text));
+    log = new ErrorLog((text) => enqueue(path, text), Date.now, build);
     errorLogs.set(supportDir, log);
     setInterval(log.flush.bind(log), ERROR_LOG.windowMs).unref();
   }
   log.record(input);
 }
 
+const waiting = new Set<() => void>();
+
+/** Records how a native process ended once `crash` tells where; without its place at quit. */
+export function recordCrash(supportDir: string, input: ErrorInput, crash: Promise<Link | null>): void {
+  const at = Date.now();
+  let done = false;
+  const record = (link: Link | null) => {
+    waiting.delete(bare);
+    if (done) return;
+    done = true;
+    recordError(supportDir, { ...input, at, fault: { ...input.fault, ...(link !== null && { errors: [link] }) } });
+  }, bare = () => record(null);
+  waiting.add(bare);
+  void crash.then(record, bare);
+}
+
 /** At quit: every count still held. */
 export function flushErrors(): void {
+  for (const record of [...waiting]) record();
   for (const log of errorLogs.values()) log.flush(true);
 }

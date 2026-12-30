@@ -17,6 +17,7 @@ using WriteDumpFn = BOOL(WINAPI*)(HANDLE, DWORD, HANDLE, MINIDUMP_TYPE, PMINIDUM
                                   PMINIDUMP_USER_STREAM_INFORMATION, PMINIDUMP_CALLBACK_INFORMATION);
 
 constexpr int kKeptDumps = 3;
+constexpr int kFrames = 32;
 constexpr wchar_t kWriterFlag[] = L"--write-crash-dump";
 // The writer holds the crashed process suspended while it writes; past kWriterMs it ends both.
 constexpr DWORD kWriterMs = 10000;
@@ -132,15 +133,41 @@ void say(const char* line, int length) {
     if (g_stderr) WriteFile(g_stderr, line, static_cast<DWORD>(length), &wrote, nullptr);
 }
 
-int module_of(char* text, void* address) {
+// `<module>+0x<offset>` of a code address.
+int place_of(char* text, void* address) {
     void* base = nullptr;
     wchar_t path[MAX_PATH];
     if (!RtlPcToFileHeader(address, &base) || !GetModuleFileNameW(static_cast<HMODULE>(base), path, MAX_PATH)) {
-        return wsprintfA(text, " module=unknown");
+        return wsprintfA(text, "unknown");
     }
     const wchar_t* name = std::wcsrchr(path, L'\\');
-    return wsprintfA(text, " module=%S+0x%IX", name ? name + 1 : path,
+    return wsprintfA(text, "%.60S+0x%IX", name ? name + 1 : path,
                      static_cast<char*>(address) - static_cast<char*>(base));
+}
+
+// The stack may be what broke: a fault while it is walked ends the walk.
+void say_stack(const CONTEXT* from) {
+    static CONTEXT context;  // one report per process
+    static char line[kFrames * 100];
+    context = *from;
+    int used = wsprintfA(line, "%s: crash stack=", g_name);
+    __try {
+        for (int i = 0; i < kFrames && (i == 0 || context.Rip); ++i) {
+            if (i) line[used++] = ' ';
+            used += place_of(line + used, reinterpret_cast<void*>(context.Rip));
+            DWORD64 base = 0, frame = 0;
+            void* handler = nullptr;
+            if (PRUNTIME_FUNCTION entry = RtlLookupFunctionEntry(context.Rip, &base, nullptr)) {
+                RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, context.Rip, entry, &context, &handler, &frame, nullptr);
+            } else {  // a leaf function, or a call to nowhere: only its return address is on the stack
+                context.Rip = *reinterpret_cast<DWORD64*>(context.Rsp);
+                context.Rsp += 8;
+            }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+    line[used++] = '\n';
+    say(line, used);
 }
 
 void report(const char* reason, EXCEPTION_POINTERS* pointers) {
@@ -154,7 +181,8 @@ void report(const char* reason, EXCEPTION_POINTERS* pointers) {
     char line[1024];
     int used = wsprintfA(line, "%s: crash %s code=0x%08X address=0x%IX", g_name, reason, record->ExceptionCode,
                          record->ExceptionAddress);
-    used += module_of(line + used, record->ExceptionAddress);
+    used += wsprintfA(line + used, " module=");
+    used += place_of(line + used, record->ExceptionAddress);
     if (record->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
         ULONG_PTR how = record->ExceptionInformation[0];
         used += wsprintfA(line + used, " %s=0x%IX", how == 0 ? "read" : how == 8 ? "execute" : "write",
@@ -164,6 +192,7 @@ void report(const char* reason, EXCEPTION_POINTERS* pointers) {
     if (g_extra) used += g_extra(line + used);
     used += wsprintfA(line + used, "%s\n", GetErrorMode() & SEM_NOGPFAULTERRORBOX ? " wer=off" : "");
     say(line, used);  // before the dump, which may end the process
+    say_stack(pointers->ContextRecord);
     wchar_t name[48];
     if (dump(pointers, name)) say(line, wsprintfA(line, "%s: crash dump=%S\n", g_name, name));
 }

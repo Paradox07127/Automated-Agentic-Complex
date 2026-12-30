@@ -19,7 +19,7 @@ from daemon import (client_entries, start_agent, start_behavior, start_character
                     start_storage, start_voice)
 from daemon.agentd_server import AgentdServer
 from daemon.arguments import carried_silence, carry_over_silence, parse_args
-from daemon.error_record import FILE as ERROR_FILE, ErrorLog, appender, record_unhandled
+from daemon.error_record import FILE as ERROR_FILE, ErrorLog, appender, exception_detail, record_unhandled
 from daemon.lifecycle import hold_state_dir
 from daemon.optional import start_optional
 from daemon.split_store import move_out
@@ -84,16 +84,25 @@ def main(secret_store=None):
     logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)  # one INFO line per request, with its URL
     args = parse_args()
+    # the shell passes <support>/tts_api-token, so its logs folder is beside it
+    logs = (Path(args.tts_api_token_file).parent if args.tts_api_token_file else Path(args.state_dir)) / "logs"
+    errors = ErrorLog(appender(logs / ERROR_FILE), build=os.environ.get("AAC_APP_BUILD"))
     try:
-        run(args, secret_store, stages)
+        run(args, secret_store, stages, errors)
     except sqlite3.DatabaseError as error:
         db = paths.agentd_db(Path(args.state_dir))
         if sound(db) or usable(paths.daily_copy(Path(args.state_dir))):  # another file's damage, or one the next start repairs
             raise
         refuse("store_damaged", f"{db}: {error}")
+    except Exception as error:
+        if stages[-1][0] != "ready":
+            errors.record("startup_failed", f"agentd {stages[-1][0]}: {type(error).__name__}", detail=exception_detail(error),
+                          error=error, stage="startup")
+            error.add_note("(in agentd-error.jsonl)")  # the shell leaves out a record of its own (supervisor.ts exited)
+        raise
 
 
-def run(args, secret_store, stages):
+def run(args, secret_store, stages, errors):
     def enter(stage):
         server.startup_stage = stage
         stages.append((stage, time.perf_counter()))
@@ -147,9 +156,6 @@ def run(args, secret_store, stages):
     factory = lambda cid: Mouth(lore=repository.lore_file(cid))  # noqa: E731
     mouth = factory(args.character) if light and args.character is not None else None
     mouth_off = "no_character" if args.character is None else "plugin_off"
-    # the shell passes <support>/tts_api-token, so its logs folder is beside it
-    logs = Path(args.tts_api_token_file).parent / "logs" if args.tts_api_token_file else state_dir / "logs"
-    errors = ErrorLog(appender(logs / ERROR_FILE))
     record_unhandled(errors)
     attention = AttentionStore(paths.attention_db(state_dir), Blacklist(paths.blacklist(state_dir), errors)) \
         if awareness else None

@@ -513,7 +513,7 @@ def protocol(checks, scratch, desktop):
 
 
 def crash(checks, scratch, desktop):
-    """A helper that faults (AC_HELPER_FAULT) ends, with a line in helper.log that names the op and a minidump beside it."""
+    """A helper that faults (AC_HELPER_FAULT) ends, with a line in helper.log that names the op, one with the stack, and a minidump beside it."""
     log_path = scratch / 'helper.log'
     mode = kernel.SetErrorMode(0x0003)  # inherited: no Windows Error Reporting dialog, as the shell's job sets it
     try:
@@ -532,7 +532,7 @@ def crash(checks, scratch, desktop):
         code = None
     proc.communicate()
     line = log_path.read_text(encoding='utf-8')
-    dump = re.search(r'^ac-helper: crash exception code=0xC0000005 .* op=system\.usage.*?^ac-helper: crash dump=(\S+\.dmp)$', line, re.M | re.S)
+    dump = re.search(r'^ac-helper: crash exception code=0xC0000005 .* op=system\.usage[^\n]*\n^ac-helper: crash stack=ac-helper\.exe\+0x[0-9A-F]+ .*?^ac-helper: crash dump=(\S+\.dmp)$', line, re.M | re.S)
     checks.expect(code == 0xC0000005 and dump and (scratch / dump[1]).read_bytes()[:4] == b'MDMP',
                   'a crash ends the helper and leaves its line and a minidump', f'exit {code}, helper.log {line!a:.400}')
 

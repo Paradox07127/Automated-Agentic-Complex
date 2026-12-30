@@ -16,6 +16,7 @@ from daemon.constants import LINE_ENTRIES, LOOK_WAIT
 from daemon.error_record import failure
 from daemon.lifecycle import line_end
 from infra import plugins
+from infra.fault import fault
 from infra.localtime import ms_since
 from infra.secrets import ModelError
 from observation.privacy import saved_switch
@@ -116,7 +117,7 @@ class Line(threading.Event):
         self.recorded, self.kept = False, None  # its row is written; what the row keeps of a cut reply
         self.persona_revision = None  # also of words no model writes: only her own count as an exchange
         self.end = None  # (final_item_id, guide_actions) of its answer
-        self.state = self.error = self.message = self.detail = self.outcome = None
+        self.state = self.error = self.message = self.detail = self.outcome = self.fault = None
         self.waiting_user, self.model_route, self.history_event = False, {}, None
         self.unsaved = False  # its turn could not be stored
         self.look = None  # the request_id of the look it waits for, or answers from
@@ -145,7 +146,7 @@ class Line(threading.Event):
             else:
                 self._answer(**asked)
         except Exception as error:
-            self.error, self.message = failure(error)
+            self.error, self.message, self.fault = *failure(error), error
             self.state, self.end = "failed", (None, [])
             self._record("", "failed", time.time())
             self._tell("", [], final=True, error=self.error)
@@ -513,6 +514,7 @@ class Line(threading.Event):
                         progressed = time.monotonic()
                         self._record_progress(unsounded("".join(spoken)).strip(), unfelt("".join(raw)))
             except Exception as e:
+                self.fault = e
                 error = str(e) if isinstance(e, ModelError) else getattr(e, "code", None) or type(e).__name__
                 self.detail = failure_detail((getattr(e, "failure", None) or {}).get("detail") or getattr(e, "detail", None))
             finally:
@@ -663,9 +665,9 @@ class Line(threading.Event):
             if state == "completed" and self.waiting_user:
                 state = "waiting_user"
             try:
-                daemon._turn_settled(trace, state, started, self.error, self.outcome, self.message, self.detail)
+                daemon._turn_settled(trace, state, started, self.error, self.outcome, self.message, self.detail, self.fault)
             except sqlite3.Error as exc:
-                LOG.error("turn settlement trace failed: %s", type(exc).__name__)
+                LOG.error("turn settlement trace failed: %s", type(exc).__name__, extra=fault(exc))
             trace["done"] = True
             if "question" in trace:
                 daemon.character_agent.answer_over(trace["question"], state, self.error)

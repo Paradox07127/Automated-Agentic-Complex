@@ -20,6 +20,7 @@ from character_library import read_json
 from brain.egress import redact
 from brain.markers import MOTION_TEXT
 from infra import plugins
+from infra.fault import fault
 from infra.platform import new_group_options, plain_text
 from infra.localtime import ms_between
 from infra.request_schemas_generated import REQUEST_SCHEMAS
@@ -78,7 +79,10 @@ def live_retarget(package, cache_dir):
 
 
 def _reason(error, other):
-    return error.reason if isinstance(error, ServiceError) else other
+    if isinstance(error, ServiceError):
+        return error.reason
+    LOG.warning("motion %s: %s", other, type(error).__name__, extra=fault(error, req="engine motion"))
+    return other
 
 
 Clip = namedtuple("Clip", "id quality meta keys tracks length_s")

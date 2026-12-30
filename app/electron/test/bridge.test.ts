@@ -26,12 +26,17 @@ test('only the main frame of our own pages reaches an op, and only an op of its 
 test('a failed op leaves one record, without its arguments or the detail, which may hold private text; a failed preview one with it', async () => {
   const recorded: unknown[] = [];
   const handlers = new Map<string, Handler>([['app.info', () => { throw new Error('boom /Users/someone/secret'); }],
+    ['avatar.preview.show', () => { throw new TypeError('no'); }],
     ['avatar.preview.facial', () => { throw new BridgeFailure('preview_render_failed', 'no view'); }]]);
   for (const op of handlers.keys()) {
-    await handle('main', page, { op, args: ['private'] }, handlers, undefined, (name, error) => recorded.push(opFailureRecord(name, error, 'birch')));
+    await handle('main', page, { op, args: ['private'] }, handlers, undefined, (name, error, fault) => recorded.push(opFailureRecord(name, error, 'birch', fault)));
   }
-  assert.deepEqual(recorded, [{ component: 'bridge', code: 'op_failed', message: 'app.info op_failed', req: 'app.info' },
-    { component: 'host', code: 'preview_failed', message: 'birch preview_render_failed', detail: 'no view', req: 'avatar.preview.facial' }]);
+  assert.deepEqual(recorded, [{ component: 'bridge', code: 'op_failed', message: 'app.info op_failed', req: 'app.info',
+      fault: { cause: 'unknown', errors: [{ type: 'Error', at: [] }] } },
+    { component: 'bridge', code: 'op_failed', message: 'avatar.preview.show op_failed', req: 'avatar.preview.show',
+      fault: { cause: 'internal', errors: [{ type: 'TypeError', at: [] }] } },
+    { component: 'host', code: 'preview_failed', message: 'birch preview_render_failed', detail: 'no view', req: 'avatar.preview.facial',
+      fault: { cause: 'unknown', errors: [{ type: 'preview_render_failed', at: [] }] } }]);
 });
 
 test('the record of a failed op names the shell\'s own fixed sentence, in any language, and no sentence with something filled in', async () => {

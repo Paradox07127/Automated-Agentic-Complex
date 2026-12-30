@@ -31,6 +31,7 @@
   {"key": "launch_at_login", "id": "login", "page": "general/startup", "kind": "toggle", "default": false, "restart": "none", "keep": true},
   {"key": "auto_update_check", "id": "update", "page": "about/about", "kind": "toggle", "default": true, "restart": "none"},
   {"key": "update_channel", "id": "updateChannel", "page": "about/about", "kind": "choice", "options": ["stable", "beta"], "default": "stable", "restart": "none"},
+  {"key": "send_error_reports", "id": "errorReports", "page": "about/troubleshooting", "kind": "toggle", "default": true, "restart": "none", "keep": true},
   {"key": "dev_mode", "id": "dev", "page": "about/troubleshooting", "kind": "toggle", "default": false, "restart": "none", "keep": true},
   {"key": "live_appearance", "id": "liveAppearance", "page": "features/act", "kind": "choice", "options": ["game", "page"], "default": "page", "restart": "none"},
   {"key": "act_marks", "id": "actMarks", "page": "features/act", "kind": "choice", "options": ["brush", "cursor"], "default": "brush", "restart": "none"},

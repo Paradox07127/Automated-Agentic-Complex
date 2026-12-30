@@ -250,6 +250,7 @@ export function settingsOps(ctx: OpsContext, tells = true): PageOps {
         }
         try {
           ctx.log(`settings wipe local data: files=${await wipeLocalFiles(ctx.config)}`);
+          ctx.reports.clear();
         } catch {
           throw new BridgeFailure('failed', i18n.t('appMain:settings.wipeFilesFailed'));
         }

@@ -1,4 +1,8 @@
 // `app.info`: the app's build.
+
+/** An error report as it went out. */
+export interface SentReport { at: string; report: object }
+
 export interface AppInfo {
   version: string;
   /** The packaged build, `<version>-<build>` in its release's tag; empty in a dev run. */

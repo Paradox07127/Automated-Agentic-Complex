@@ -4,6 +4,7 @@ import { ORIGIN } from './ui.ts';
 import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
+import { type Fault, faultOf, Refusal } from '../../../../protocol/errors/fault.ts';
 
 export type { Surface };
 
@@ -49,11 +50,11 @@ const fail = (code: string, detail: string): Reply => ({ ok: false, error: { cod
 
 /** Thrown by a handler: the page's promise rejects with this `BridgeError`. Under `failed` and `busy`, `detail` is a
  *  finished sentence in the display language, which the page shows as it is. */
-export class BridgeFailure extends Error {
+export class BridgeFailure extends Refusal {
   readonly code: string;
   readonly detail: string;
-  constructor(code: string, detail: string) {
-    super(`${code}: ${detail}`);
+  constructor(code: string, detail: string, cause?: unknown) {
+    super(`${code}: ${detail}`, undefined, cause);
     this.code = code;
     this.detail = detail;
   }
@@ -67,10 +68,10 @@ export type Handler<P = unknown> = { handle(args: unknown[], page: P): unknown }
 const UNREPORTED: ReadonlySet<string> = new Set(['declined', 'blocked', 'plugin_off']);
 
 /** `message` is the page's `{op, args}`. An op without a handler is
- *  `not_implemented`; a handler's thrown error other than `BridgeFailure` is `op_failed`. `report` gets each handler failure's op
- *  and error, never its arguments, except the UNREPORTED codes. */
+ *  `not_implemented`; a handler's thrown error other than `BridgeFailure` is `op_failed`. `report` gets each handler failure's op,
+ *  error and place, never its arguments, except the UNREPORTED codes. */
 export function handle<P>(surface: Surface, sender: Sender, message: unknown, handlers: ReadonlyMap<string, Handler<P>>,
-  page?: P, report?: (op: string, error: { code: string; detail?: string }) => void): Reply | Promise<Reply> {
+  page?: P, report?: (op: string, error: { code: string; detail?: string }, fault: Fault) => void): Reply | Promise<Reply> {
   if (!sender.mainFrame) return fail('forbidden_frame', 'not the main frame');
   if (sender.origin !== ORIGIN) return fail('forbidden_origin', sender.origin);
   const { op, args } = (message ?? {}) as { op?: unknown; args?: unknown };
@@ -84,7 +85,7 @@ export function handle<P>(surface: Surface, sender: Sender, message: unknown, ha
       return { ok: true, value: value === undefined ? null : value };
     } catch (e) {
       const reply = e instanceof BridgeFailure ? fail(e.code, e.detail) : fail('op_failed', errorText(e));
-      if (!reply.ok && !UNREPORTED.has(reply.error.code)) report?.(op, reply.error);
+      if (!reply.ok && !UNREPORTED.has(reply.error.code)) report?.(op, reply.error, faultOf(e));
       return reply;
     }
   })();

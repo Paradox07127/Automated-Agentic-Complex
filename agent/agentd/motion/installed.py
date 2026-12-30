@@ -28,6 +28,9 @@ class Server(InstalledService):
     def _weights(self):
         return self.weights(WEIGHTS[self.model()])
 
+    def engine(self):
+        return {**super().engine(), "model": self.model(), "device": "cuda" if COMPONENT_PLATFORM == "windows-x64" else "mps"}
+
     @contextmanager
     def ready(self, timeout=None):
         """running(), with a ServiceError in place of (None, None)."""

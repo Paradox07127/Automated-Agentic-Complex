@@ -4,7 +4,7 @@ import type { WatchWindow } from '../../../protocol/ui-bridge/desktop.mts';
 import type { Surface } from '../../../protocol/ui-bridge/ops.mts';
 import type { AppActionName, DragGrantKind, PermissionKind, ServiceId, ShellPlatform } from '../../../protocol/ui-bridge/shell.mts';
 import type { FileAdopt } from './adopt';
-import type { AppInfo } from './appInfo';
+import type { AppInfo, SentReport } from './appInfo';
 import type { AvatarOps } from './avatar';
 import type { CardsOps } from './cards';
 import type { CharacterOps, MocapOps, MotionOps } from './character';
@@ -18,7 +18,7 @@ import type { StackPayload } from './stackCards';
 import type { CameraOps, DanceOps, DownloadsOps, GrantOps, PhotoOps } from './overlays';
 import type { RuntimeSnapshot } from './runtimeSnapshot';
 
-export type { AppInfo };
+export type { AppInfo, SentReport };
 export type * from './avatar';
 export type * from './avatarDetails';
 export type * from './mmd';
@@ -198,6 +198,10 @@ export interface AgenticComplexBridge {
     watchWindows(): Promise<WatchWindow[]>;
     /** 打开就地输入: the native quick input panel. */
     openQuickInput(): Promise<void>;
+    /** Whether this build can report errors, whether the user is still to be told of it, and the reports sent in the last 30 days, newest first. */
+    errorReports(): Promise<{ available: boolean; due: boolean; sent: SentReport[] }>;
+    /** The user has been told. */
+    errorReportsTold(): Promise<void>;
     runtime(): Promise<RuntimeSnapshot>;
     /** Pushes the current snapshot at once, then each changed one. */
     onRuntime(cb: (s: RuntimeSnapshot) => void): Unsubscribe;

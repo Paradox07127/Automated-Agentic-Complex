@@ -1139,7 +1139,7 @@ test('a wheel opened on a page loaded anew is not told of the hide before it, wh
   h.desktop.open();
   h.call('/cmd', 'window.setInteractiveRegions', [[{ x: 0, y: 0, width: 520, height: 520 }]]);
   h.desktop.close();
-  h.contents.get('/cmd')!.emit('render-process-gone');
+  h.contents.get('/cmd')!.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 });
   h.desktop.open();
   const page = h.page();
   assert.deepEqual((h.watch('/cmd', 'desktop.onCommand', page) as { kind: string }[]).map((c) => c.kind), ['open']);

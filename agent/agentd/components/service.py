@@ -9,8 +9,9 @@ import time
 
 from infra import plugins
 from infra.platform import COMPONENT_PLATFORM, child_environment, make_private_dir, plain_path
+from infra.service_http import ServiceError
 from voice.providers.local_proc import (FAILED, HOST, READY, STOPPED, Supervisor, _cause, _Ended, _output,
-                                        _Stopped, health)
+                                        _Stopped, component_version, health)
 
 AGENTD = Path(__file__).resolve().parents[1]
 # What a service prints once it listens, with the port the system gave it.
@@ -40,8 +41,16 @@ class InstalledService(Supervisor):
             status = self.wait_for(lambda s: s.state in (READY, FAILED) or self.paused(),
                                    self.READY_S if timeout is None else timeout)
             yield (status.url, status.token) if status is not None else (None, None)
+        except ServiceError as error:
+            if error.reason == "http_500":
+                self.failed()
+            raise
         finally:
             self.stream(-1)
+
+    def engine(self):
+        payload = self.payload()
+        return {"version": component_version(payload / "server")} if payload is not None else {}
 
     def rest(self):
         """Stops it, unless it is in use, until it is next used; a use before the stop has begun takes it back."""
@@ -89,6 +98,6 @@ class InstalledService(Supervisor):
             self._check_exits(procs)
             url = url or next((f"http://{found[1]}" for line in _output(proc) if (found := LISTENING.match(line))), None)
             if time.monotonic() >= deadline:
-                raise _Ended(f"server_not_ready{_cause(_output(proc))}", final=True)
+                raise _Ended(f"server_not_ready{_cause(_output(proc))}", final=True, stage="startup", **self._ends(proc, "timed_out"))
             self._wait(self.READY_POLL_S)
         self._watch(procs, ready_at, url, token)

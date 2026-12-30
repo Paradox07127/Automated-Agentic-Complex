@@ -49,7 +49,13 @@ config.json 在应用数据目录里；它的 `support_dir`、`agentd_state_dir`
 | `detail` | 可选，原文细节（异常、退出原因、角色画面的 `error:` 行），最多 500 字符 |
 | `turn_id`、`trace_id` | 可选，出错的对话轮次，用来查 `trace_events` |
 | `req` | 可选，出错的 op 或路由（`<方法> <路径>`） |
-| `count` | 这一行代表几次。同一 `component`、`code`、`message` 在一分钟内重复时合成一行并计数；后台服务带 `turn_id` 的记录不合并 |
+| `cause`、`stage` | 可选，为什么失败、做到哪一步，取自 `protocol/errors/faults.json` |
+| `errors` | 可选，异常链，根因在前；每段是类型和出错位置（应用自己代码的 `文件:行:列`，原生代码是 `模块+0x偏移`） |
+| `errno`、`exit` | 可选，系统的错误名；进程的退出码或信号 |
+| `pid`、`up` | 可选，出错的进程和它运行了多少秒 |
+| `engine` | 可选，出错的本地模型：组件版本、模型、在哪种设备上跑 |
+| `build` | 出错时运行的版本和提交 |
+| `count` | 这一行代表几次。同一 `component`、`code`、`message`、`stage` 和位置在一分钟内重复时合成一行并计数；后台服务带 `turn_id` 的记录不合并 |
 
 外壳和后台服务各写一份错误记录。异常和退出详情可能包含用户内容，分享前请检查原文。求助时优先用「复制诊断信息」。
 
@@ -203,6 +209,9 @@ python3 -I tools/dev/inspect_activity.py events "<后台服务状态目录>" --k
 | `unknown_switch` | agentd | 后台服务找不到这次切换的记录 | 重新发起切换 | — |
 | `commit_failed` | agentd | 后台服务没能完成角色切换 | 查看日志后重试 | 打开日志目录 |
 | `internal_error` | agentd | 后台服务处理这项请求时出错 | 查看日志 | 打开诊断、打开日志目录、复制诊断信息 |
+| `startup_failed` | shell | 应用的一个部分没能启动 | 重新打开应用；仍失败时复制诊断信息 | 打开日志目录、复制诊断信息 |
+| `engine_failed` | agentd | 本机的语音、动作或动捕引擎没能正常运行 | 应用会自动再试；反复出现时重新下载这个组件 | 打开日志目录、复制诊断信息 |
+| `install_failed` | agentd | 组件或模型没有安装成功 | 检查网络和磁盘空间后重新下载 | 打开日志目录、复制诊断信息 |
 | `agentd_exit` | agentd | 后台服务意外退出 | 查看日志；应用通常会自动重启它，一直起不来时复制诊断信息 | 打开日志目录、复制诊断信息 |
 | `agentd_unresponsive` | agentd | 后台服务卡住了，没有响应 | 应用会自动重启它；反复出现时复制诊断信息 | 打开日志目录、复制诊断信息 |
 | `local_data_newer_version` | agentd | 本地数据来自更新版本的应用，当前版本无法读取 | 在「设置 › 隐私与数据」里「删除所有本地数据」，或装回更新版本的应用 | 打开数据设置 |
