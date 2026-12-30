@@ -22,7 +22,7 @@ SAVE_WAIT_S = 10.0
 class SwitchesMixin:
     follow_voice_settings = staticmethod(lambda provider: None)  # start_voice's: takes her voice engine and its service's address
     _quiet_by_hours = False  # the quiet hours turned the present do not disturb on
-    _hours_skipped = 0.0  # clock time before which the quiet hours do not turn do not disturb on
+    _hours_skipped = 0.0  # clock time at which the user ended the quiet hours: a range that began by then no longer counts
     _quiet_lock = threading.RLock()
 
     def save_settings(self, values, run_id=None):
@@ -316,8 +316,8 @@ class SwitchesMixin:
             if until is not None:
                 self._set_quiet(until)
             elif self.quiet_until is not None:
-                # ended by hand inside the quiet hours: they turn it on again only the next time
-                self._skip_hours(self._hours_end() or 0.0)
+                if self._hours_end() is not None:  # ended by hand inside the quiet hours: the next range turns it on again
+                    self._skip_hours(self.clock())
                 self._set_quiet(None)
 
     def _set_quiet(self, until, by_hours=False):
@@ -349,15 +349,20 @@ class SwitchesMixin:
             self.cancel_turn("context_cleared", line_id=line.line_id)
 
     def _hours_end(self):
-        """The clock time the quiet hours that now lies in end, or None."""
+        """The clock time the quiet hours that now lies in end, but for the ranges the user ended, or None."""
         on, ranges = self.gate.quiet_settings
         if not on or not plugins.on("light_ai"):
             return None
         now = datetime.datetime.fromtimestamp(self.clock())
         minute, day = now.hour * 60 + now.minute, datetime.datetime.combine(now, datetime.time())
-        return max(((day + datetime.timedelta(days=start > end and minute >= start, minutes=end)).timestamp()
-                    for start, end in ranges
-                    if (start <= minute or minute < end if start > end else start <= minute < end)), default=None)
+        ends = []
+        for start, end in ranges:
+            crosses = start > end
+            if start <= minute or minute < end if crosses else start <= minute < end:
+                began = day - datetime.timedelta(days=crosses and minute < end)
+                if (began + datetime.timedelta(minutes=start)).timestamp() > self._hours_skipped:
+                    ends.append((began + datetime.timedelta(days=crosses, minutes=end)).timestamp())
+        return max(ends, default=None)
 
     def _skip_hours(self, until):
         self._hours_skipped = until
@@ -366,18 +371,18 @@ class SwitchesMixin:
     def set_quiet_hours(self, on, ranges):
         with self._quiet_lock:
             self.gate.set_quiet(on, ranges)
+            if not on and self._hours_skipped:
+                self._skip_hours(0.0)
             end = self._hours_end()
             if self._quiet_by_hours and end != self.quiet_until:
                 self._set_quiet(end, by_hours=end is not None)
-            if self.clock() < self._hours_skipped:
-                self._skip_hours(end or 0.0)
 
     def quiet_tick(self):
         with self._quiet_lock:
             now = self.clock()
             if self.quiet_until is not None and now < self.quiet_until:
                 return
-            end = None if now < self._hours_skipped else self._hours_end()
+            end = self._hours_end()
             # past: in the hour that a clock change repeats, the end lies in its first pass
             if end is not None and end <= now:
                 end = None
