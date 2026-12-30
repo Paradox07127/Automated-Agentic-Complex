@@ -221,6 +221,60 @@ class ModelsTest(unittest.TestCase):
         self.assertEqual((key(new), key(old)), ("new-address-key", ""))
         self.assertNotIn("key_url", json.dumps([at(new).public(), at(new).connection()[1]]))
 
+    def test_a_pi_provider_key_goes_only_to_the_addresses_it_was_saved_for(self):
+        def users(**providers):
+            self.pi_models.write_text(json.dumps({"providers": providers}), encoding="utf-8")
+        def sent():
+            try:
+                return self.settings.connection()[2]
+            except ModelError as error:
+                return str(error)
+        relay = {"baseUrl": "https://relay.example/v1", "models": [{"id": "near", "baseUrl": "https://near.example/v1"}, {"id": "far"}]}
+        users(relay=relay)
+        self.settings.save({"provider": "pi_catalog", "pi_provider": "groq", "api_key": "groq-key"})
+        self.settings.save({"provider": "pi_catalog", "pi_provider": "relay", "api_key": "relay-key", "model": "far"})
+        users(relay={**relay, "baseUrl": "https://relay.example/v2"})
+        self.assertEqual((sent(), self.settings.public().get("key_elsewhere")), ("relay-key", None))
+        for moved in ({**relay, "baseUrl": "https://other.example/v1"}, {**relay, "models": [{"id": "far", "baseUrl": "https://other.example/v1"}]},
+                      {**relay, "models": [*relay["models"], {"id": "far", "baseUrl": "https://other.example/v1"}]}):  # Pi takes the last
+            users(relay=moved)
+            self.settings = self.reload()
+            self.assertEqual((sent(), self.settings.public()["key_elsewhere"]), ("missing_api_key", ["pi_catalog"]))
+        self.settings.save({"provider": "pi_catalog", "api_key": "other-key"})
+        self.assertEqual((sent(), self.settings.public().get("key_elsewhere")), ("other-key", None))
+        self.settings.save({"provider": "pi_catalog", "pi_provider": "groq"})
+        self.assertEqual(sent(), "groq-key")
+        users(relay=relay, groq={"baseUrl": "https://other.example/v1"})
+        self.assertEqual(sent(), "missing_api_key")
+        self.assertNotIn("key_urls", json.dumps([self.settings.public(), self.settings.snapshot()]))
+
+    def test_a_mistyped_entry_in_the_users_pi_config_leaves_the_other_providers_working(self):
+        self.pi_models.write_text('{"providers": {"relay": {"baseUrl": "https://relay.example/v1"}}}', encoding="utf-8")
+        self.settings.save({"provider": "pi_catalog", "pi_provider": "relay", "api_key": "relay-key", "model": "far"})
+        for entry in ({"models": ["far"]}, {"models": {"id": "far"}}, {"models": True}, {"baseUrl": 1}, {"baseUrl": ["https://relay.example"]},
+                      {"models": [{"id": "far", "baseUrl": 1}]}):
+            with self.subTest(entry=entry):
+                self.pi_models.write_text(json.dumps({"providers": {"relay": entry}}), encoding="utf-8")
+                self.assertTrue(self.settings.save({"provider": "deepseek", "api_key": "deepseek-key"})["backends"]["deepseek"]["has_key"])
+                self.assertEqual(self.settings.snapshot()["backends"]["deepseek"]["api_key"], "deepseek-key")
+                self.settings.save({"provider": "pi_catalog"})
+                with self.assertRaisesRegex(ModelError, "pi_models_unreadable"):
+                    self.settings.connection()
+
+    def test_a_pi_provider_key_of_an_earlier_version_is_held_to_the_address_of_the_next_save(self):
+        users = lambda url: self.pi_models.write_text(json.dumps({"providers": {"relay": {"baseUrl": url}}}), encoding="utf-8")  # noqa: E731
+        users("https://relay.example/v1")
+        self.settings.save({"provider": "pi_catalog", "pi_provider": "relay", "api_key": "relay-key", "model": "near"})
+        stored = json.loads(self.settings.path.read_text(encoding="utf-8"))
+        stored["backends"]["pi_catalog"].pop("key_urls", None)
+        atomic_write_json(self.settings.path, stored)
+        self.settings = self.reload()
+        self.assertEqual(self.settings.connection()[2], "relay-key")
+        self.settings.save({"provider": "pi_catalog", "model": "far"})
+        users("https://other.example/v1")
+        with self.assertRaisesRegex(ModelError, "missing_api_key"):
+            self.reload().connection()
+
     def test_fixed_addresses_and_key_names_hold_whatever_the_file_says(self):
         self.config("deepseek")
         self.config("openai")

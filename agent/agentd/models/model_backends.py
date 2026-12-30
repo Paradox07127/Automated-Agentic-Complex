@@ -28,7 +28,8 @@ DEFAULTS = {
 }
 # What a compatible API's server can say of its model; "chosen" in the saved settings names the ones the user set.
 ABILITIES = ("supports_images", "context_window", "reasoning")
-PRIVATE = ("key_refs", "key_url", "chosen", "abilities_url")
+# key_url: the address the key was saved for; key_urls: {provider of Pi: the addresses it had then}.
+PRIVATE = ("key_refs", "key_url", "key_urls", "chosen", "abilities_url")
 MIN_WINDOW = 16384  # tokens: her persona and the descriptions of her tools fit
 LIMITS = {"subscription_sharing_usage_limit_exceeded", "subscription_sharing_usage_unavailable"}
 
@@ -103,6 +104,9 @@ def user_providers():
         text = re.sub(r'("(?:\\.|[^"\\])*")|,(\s*[}\]])', lambda m: m[1] or m[2], text)
         providers = {name: entry for name, entry in json.loads(text)["providers"].items() if name not in DEFAULTS}
         for entry in providers.values():
+            models = entry.get("models") or []
+            if not isinstance(models, list) or not all(isinstance(row.get("baseUrl") or "", str) for row in (entry, *models)):
+                raise TypeError  # Pi takes nothing from such a file either
             # "$NAME" and "!command" name a key kept elsewhere.
             if entry.get("apiKey") and entry["apiKey"][0] in "$!":
                 del entry["apiKey"]
@@ -117,6 +121,11 @@ def user_providers():
 def pi_address(entry, model):
     """Where model answers by entry, its provider in the user's Pi models.json."""
     return next((m for m in entry.get("models") or () if m.get("id") == model), {}).get("baseUrl") or entry.get("baseUrl") or ""
+
+
+def pi_addresses(entry):
+    """Every address the models of a provider answer at; "" stands for Pi's own."""
+    return sorted({row.get("baseUrl") or entry.get("baseUrl") or "" for row in (entry, *(entry.get("models") or ()))})
 
 
 def _forget_abilities(config):
@@ -148,7 +157,8 @@ class ModelSettings:
                 for provider, config in data["backends"].items():
                     fields = (*config, *PRIVATE)
                     saved = stored["backends"].get(provider, {})
-                    if not isinstance(saved, dict) or not isinstance(saved.get("key_refs", {}), dict) or any(
+                    if not isinstance(saved, dict) or not isinstance(saved.get("key_refs", {}), dict) \
+                            or not isinstance(saved.get("key_urls", {}), dict) or any(
                             field in saved and type(saved[field]) is not type(config[field]) for field in config) or not isinstance(
                             saved.get("key_url"), (str, type(None))):
                         broken[provider] = saved
@@ -191,6 +201,15 @@ class ModelSettings:
 
     def _elsewhere(self, provider, config):
         """Whether the provider's key was saved for another address than the one it has now, so it goes nowhere."""
+        if provider == "pi_catalog":
+            name = config["pi_provider"]
+            if name not in config.get("key_refs", {}) or (then := config.get("key_urls", {}).get(name)) is None:
+                return False
+            try:
+                now = pi_addresses(user_providers().get(name, {}))
+            except ModelError:  # connection() raises it
+                return False
+            return not all(url in then or any(same_origin(url, old) for old in then) for url in now)
         address = self._address(provider, config)
         return bool(config.get("key_refs")) and not same_origin(config.get("key_url", address), address)
 
@@ -272,7 +291,12 @@ class ModelSettings:
                     damaged = True
             updated = copy.deepcopy(self.data)
             config = updated["backends"][provider]
-            if config.get("key_refs"):
+            if provider == "pi_catalog":
+                unplaced = config.get("key_refs", {}).keys() - config.get("key_urls", {}).keys()
+                if unplaced and body.get("clear_key") is not True:
+                    users = user_providers()
+                    config.setdefault("key_urls", {}).update({name: pi_addresses(users.get(name, {})) for name in unplaced})
+            elif config.get("key_refs"):
                 config.setdefault("key_url", self._address(provider, config))
             slot = config.get("pi_provider", provider)
             if provider == "pi_catalog" and "pi_provider" in body:
@@ -336,10 +360,13 @@ class ModelSettings:
             with setting_secret(self.secrets, old_ref, "provider-", None if key_value is None else key_value.encode()) as ref:
                 if ref:
                     config.setdefault("key_refs", {})[slot] = ref
-                    if key_value:
+                    if key_value and provider == "pi_catalog":
+                        config.setdefault("key_urls", {})[slot] = pi_addresses(user_providers().get(slot, {}))
+                    elif key_value:
                         config["key_url"] = self._address(provider, config)
                 elif old_ref:
                     config["key_refs"].pop(slot)
+                    config.get("key_urls", {}).pop(slot, None)
                 broken = {name: entry for name, entry in self.broken.items() if name != provider}
                 atomic_write_json(self.path, self._with_broken(updated, broken), ensure_ascii=False)
             self.data = updated
@@ -378,7 +405,7 @@ class ModelSettings:
             provider = self.data["provider"]
             config = self.data["backends"][provider].copy()
             key = self._key(provider, config)
-            for private in ("key_refs", "key_url", "abilities_url"):
+            for private in ("key_refs", "key_url", "key_urls", "abilities_url"):
                 config.pop(private, None)
             return provider, config, key
 
@@ -446,7 +473,7 @@ class ModelSettings:
             return {"providers": [], "models": [fact(row, known.get(row["id"], {})) for row in rows if row.get("visibility") == "list"]}
         listed = pi_models(config.get("pi_provider", provider) or None)
         usual = listed.pop("usual", None)
-        if not (refresh and key and usual):
+        if not (refresh and key and usual) or provider == "pi_catalog" and "user_models_error" in listed:
             return listed
         api, address = usual["api"], (config["base_url"] or usual["base_url"]).rstrip("/")
         if not address or "{" in address:  # one that Pi fills in from the environment

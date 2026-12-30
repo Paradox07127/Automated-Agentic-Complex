@@ -12,9 +12,12 @@ NUMBER = re.compile(r"[0-9]+|0x[0-9a-f]*")
 
 
 def same_origin(a, b):
-    """Whether a and b, "" or None for no address, name the same scheme, host and port."""
-    parts = [urlsplit(url or "") for url in (a, b)]
-    return len({(p.scheme, p.hostname, p.port or {"http": 80, "https": 443}.get(p.scheme)) for p in parts}) == 1
+    """Whether a and b, "" or None for no address, name the same scheme, host and port. A malformed one names none."""
+    try:
+        parts = [urlsplit(url or "") for url in (a, b)]
+        return len({(p.scheme, p.hostname, p.port or {"http": 80, "https": 443}.get(p.scheme)) for p in parts}) == 1
+    except ValueError:
+        return False
 
 
 def is_loopback(url):
