@@ -117,6 +117,7 @@
     "window_background": "ウィンドウ背景",
     "window_glass_alpha": "すりガラスの濃さ",
     "reduce_motion": "視差効果を減らす",
+    "ui_sounds": "操作音",
     "ui_zoom": "表示倍率",
     "ui_language": "表示言語",
     "render_scale": "デスクトップ描画倍率",

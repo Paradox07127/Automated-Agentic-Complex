@@ -532,6 +532,14 @@ const TABLE = [
     "live": "appearance"
   },
   {
+    "key": "ui_sounds",
+    "id": "uiSounds",
+    "page": "general/appearance",
+    "kind": "toggle",
+    "default": false,
+    "restart": "none"
+  },
+  {
     "key": "ui_language",
     "id": "uiLang",
     "page": "general/language",

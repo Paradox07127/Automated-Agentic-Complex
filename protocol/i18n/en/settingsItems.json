@@ -117,6 +117,7 @@
     "window_background": "Window Background",
     "window_glass_alpha": "Frosted Glass Strength",
     "reduce_motion": "Reduce Motion",
+    "ui_sounds": "Interface Sounds",
     "ui_zoom": "Interface Scale",
     "ui_language": "Display Language",
     "render_scale": "Desktop Render Scale",

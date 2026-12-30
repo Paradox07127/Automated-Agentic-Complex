@@ -18,6 +18,7 @@ import { LanguageRoot } from './shell/LanguageRoot';
 import { followDevMode } from './shell/devMode';
 import { watchPageInUse } from './shell/pageInUse';
 import { createAppRouter } from './shell/router';
+import { followUiSounds } from './shell/uiSound';
 import { applyInitialTheme } from './shell/useSystemTheme';
 
 await loadFakeBridge();
@@ -33,6 +34,7 @@ applyInitialTheme();
 followReducedMotion();
 trackKeyboardFocus();
 watchPageInUse();
+void followUiSounds();
 // A plain browser's demo bridge saves nothing: the mode stays on there.
 if (window.agenticComplex) await followDevMode();
 

@@ -20,6 +20,7 @@ These settings change the app's own windows. To set how finely she is drawn, see
 | [Frosted Glass Strength](app:settings/general/glassAlpha) | 35% to 75%. The higher the value, the thicker the backing color and the less of the desktop shows through. Not available with Opaque | 55% |
 | [Interface Scale](app:settings/general/uiZoom) | 90% to 125%. Text and buttons in the main window change together | 100% |
 | [Reduce Motion](app:settings/general/reduceMotion) | **System**, or **On**: far fewer animations when you switch pages and press buttons | System |
+| [Interface Sounds](app:settings/general/uiSounds) | Plays the game's sounds when you press buttons and change tabs or switches in the main window. An app without the game's art has no such row | Off |
 
 **Text is too small**: Raise **Interface Scale**. It only affects the main window; she and her bubbles on the desktop stay the same. To change her size, use **Operator Size** in [Graphics](app:settings/render/rnd.quality).
 

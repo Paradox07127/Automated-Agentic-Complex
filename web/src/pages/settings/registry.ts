@@ -149,7 +149,7 @@ const RAW: (string | Raw)[] = [
   ['briefHour', 'features', 'sense'],
   'keys', 'mask',
   ['exclude', 'features', 'sense'],
-  'appTheme', 'winBg', 'glassAlpha', 'reduceMotion', 'uiZoom', 'capHide', 'switchTitle',
+  'appTheme', 'winBg', 'glassAlpha', 'reduceMotion', 'uiZoom', 'uiSounds', 'capHide', 'switchTitle',
   ['plugins.light_ai', 'features', 'chat', 'plugins:light_ai'],
   ['kcur', 'kernel', 'engine'],
   ['kernel', 'kernel', 'engine'],

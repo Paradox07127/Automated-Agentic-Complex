@@ -588,6 +588,7 @@
     "winBg": "frosted glass transparent opaque background appearance vibrancy",
     "glassAlpha": "frosted transparency strength background appearance",
     "reduceMotion": "animation motion effects appearance",
+    "uiSounds": "sound effects click button interface",
     "uiZoom": "zoom scale larger smaller font size text size appearance",
     "capHide": "screen recording screen sharing hide",
     "switchTitle": "switch operator name title show",

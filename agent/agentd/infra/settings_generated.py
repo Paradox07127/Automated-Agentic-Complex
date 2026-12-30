@@ -148,6 +148,7 @@ SETTINGS = [{'key': 'mute', 'kind': 'toggle', 'default': False, 'restart': 'none
   'default': 100,
   'restart': 'none',
   'live': 'appearance'},
+ {'key': 'ui_sounds', 'kind': 'toggle', 'default': False, 'restart': 'none'},
  {'key': 'ui_language',
   'kind': 'dropdown',
   'options': ['system', 'zh-Hans', 'en', 'ja'],

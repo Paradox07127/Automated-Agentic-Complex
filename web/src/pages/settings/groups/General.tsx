@@ -5,6 +5,7 @@ import { getBridge } from '../../../bridge';
 import { get } from '../../../bridge/agentd';
 import type { StateResponse } from '../../../bridge/agentd-routes.generated';
 import { RadioDot, RadioDotGroup, Switch } from '../../../ui';
+import { hasUiSounds } from '../../../shell/uiSound';
 import { bridgeReason } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
@@ -109,6 +110,7 @@ export function GeneralGroup() {
             info={t('general.reduceMotion.info')}
             control={c.choice('reduceMotion', undefined, undefined, undefined, SEG_2)}
         />
+        {hasUiSounds() && <SetRow id="uiSounds" title={labelOf('uiSounds')} desc={t('general.uiSounds.desc')} control={c.toggle('uiSounds')} />}
       </SetSection>
 
       <SetSection title={t('general.language')}>

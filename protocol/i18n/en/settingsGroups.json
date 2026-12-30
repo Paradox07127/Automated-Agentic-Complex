@@ -648,6 +648,9 @@
       "info": "System reads the system’s Reduce motion setting; On always turns motion off.",
       "subtitle": "On stops page, expand and button animations"
     },
+    "uiSounds": {
+      "desc": "Play the game’s sounds when you press buttons and change tabs or switches in the main window"
+    },
     "uiZoom": {
       "desc": "Makes all text and buttons in the window larger or smaller together.",
       "info": "Only the main window; the Operator, bubbles and floating windows on the desktop keep their size."
