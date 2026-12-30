@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SayResult } from '../../src/bridge';
-import type { AgentdResponse, DropItem, StackPayload } from '../../src/bridge/protocol';
+import type { AgentdResponse, DesktopAnchor, DropItem, StackPayload } from '../../src/bridge/protocol';
 import i18n from '../../src/i18n';
 import { DEFAULT_PLUGINS, setRunningPlugins } from '../../src/shell/plugins';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
@@ -1251,4 +1251,18 @@ it('blurs the desktop under the window alone, where the shell can and the system
   expect(blurred()).toBe(true);
   await h.push.state(state());
   expect(blurred()).toBe(false);
+});
+
+it('says a line in one place when a game goes fullscreen under it, not in the subtitle and the bubble that leaves', async () => {
+  const h = mount();
+  const dock = (docked: DesktopAnchor['docked']) =>
+    h.push.anchor({ panel: 'bubble', state: 'settled', side: 'left', docked, toHead: null, room: { width: 500, height: 400 } });
+  const places = (text: string) => [...document.querySelectorAll('[data-subtitle], [data-talk]')].filter((el) => el.textContent!.includes(text)).length;
+  await dock(null);
+  await h.push.line('l1', '早。', { final: true });
+  expect([talk('bubble') !== null, places('早。')]).toEqual([true, 1]);
+  await dock('fullscreen');
+  expect([document.querySelector('[data-subtitle]') !== null, places('早。')]).toEqual([true, 1]);
+  await dock(null);
+  expect([talk('bubble') !== null, places('早。')]).toEqual([true, 1]);
 });

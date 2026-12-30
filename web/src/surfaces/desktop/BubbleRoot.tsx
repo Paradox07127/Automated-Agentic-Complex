@@ -717,7 +717,9 @@ export function BubbleRoot() {
   // A gap between two things to say (a line closed, the next not yet in) keeps the last card instead of unmounting it.
   const last = useRef<{ card: ReactElement | null; asked: ReactElement | null; mode: Mode | null; askH: number } | null>(null);
   const [, setLeft] = useState(0);
-  if (removals.length && last.current?.card?.key === 'talk') last.current = null;
+  const subtitled = docked && bar && !thinks && !typing && !quiet;
+  // The subtitle says her line too, so the bubble does not stay beside it to fade.
+  if ((removals.length || subtitled) && last.current?.card?.key === 'talk') last.current = null;
   const leaving = !card && !asked && last.current != null;
   if (card || asked) last.current = { card, asked, mode: card && mode, askH: asked ? askH : 0 };
   leavingTalk.current = leaving && last.current?.card?.key === 'talk';
@@ -732,7 +734,6 @@ export function BubbleRoot() {
   }, [leaving]);
   const shown = last.current;
   // A fixed size per mode, the card at its top (at its bottom above her): native resizes the panel only when the mode changes.
-  const subtitled = docked && bar && !thinks && !typing && !quiet;
   // Only her line alone runs free in the subtitle; a card under it keeps its size.
   const sizing = shown && !(subtitled && shown.mode === 'text') ? panelSize(shown.mode, shown.askH) : undefined;
 
