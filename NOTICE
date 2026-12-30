@@ -46,7 +46,6 @@ relative to the app's resources directory.
 Third-party software in the native renderer
 -------------------------------------------
 The character renderer is built from sources outside the public repository (private/renderer); a built app carries:
-  meshoptimizer (c) 2016-2025 Arseny Kapoulkine. MIT.
   Bullet Physics (c) 2003-2013 Erwin Coumans and others. zlib. The part that swings models made for MikuMikuDance.
   volk (c) 2018-2026 Arseny Kapoulkine. MIT. Windows only.
   Vulkan-Headers (c) 2015-2026 The Khronos Group Inc. Apache-2.0 or MIT. Windows only.

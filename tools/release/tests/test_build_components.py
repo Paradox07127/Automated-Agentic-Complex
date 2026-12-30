@@ -82,12 +82,6 @@ def fake_meaning(test, root):
     test.enterContext(patch.object(build_components, 'meaning_model', return_value=model))
 
 
-def fake_meshoptimizer_license(test, root):
-    """Points build_components at a synthetic meshoptimizer license under root: a public checkout lacks the renderer sources."""
-    license = Path(root) / 'meshoptimizer-LICENSE.md'; license.write_text('meshoptimizer MIT', encoding='utf-8')
-    test.enterContext(patch.object(build_components, 'MESHOPTIMIZER_LICENSE', license))
-
-
 class BuildComponentsTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()

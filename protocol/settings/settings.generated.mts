@@ -1460,11 +1460,12 @@ const TABLE = [
     "page": "render/quality",
     "kind": "dropdown",
     "options": [
-      "100",
-      "75",
-      "50"
+      "1",
+      "2",
+      "3",
+      "4"
     ],
-    "default": "100",
+    "default": "1",
     "restart": "avatar"
   },
   {

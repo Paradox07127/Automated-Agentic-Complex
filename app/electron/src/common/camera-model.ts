@@ -179,7 +179,7 @@ export function previewLook(v: Record<string, SettingValue>): Record<string, unk
   return {
     build: { ssaa: v.render_aa === 'ssaa' ? 2 : 1, temporal_aa: v.render_aa === 'taa', shadow_resolution: Number(v.render_shadow),
       texture_anisotropy: Number(v.render_texture_filter), render_scale: Math.round(Number(v.render_scale) * 100), auto_scale: v.render_auto_scale,
-      model_detail: Number(v.render_model_detail), texture_limit: v.render_texture_limit === 'auto' ? -1 : Number(v.render_texture_limit), bloom: v.render_bloom,
+      mesh_level: Number(v.render_model_detail), texture_limit: v.render_texture_limit === 'auto' ? -1 : Number(v.render_texture_limit), bloom: v.render_bloom,
       character_particles: v.render_particles, secondary_motion: v.render_secondary_motion },
     effects: pictureEffects(v),
     sharpen: v.render_sharpen,

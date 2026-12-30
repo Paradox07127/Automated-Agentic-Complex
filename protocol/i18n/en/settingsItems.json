@@ -364,9 +364,10 @@
       "ja": "日本語"
     },
     "render_model_detail": {
-      "100": "Original",
-      "75": "About 75%",
-      "50": "About 50%"
+      "1": "Original",
+      "2": "Lower",
+      "3": "Much lower",
+      "4": "Lowest"
     },
     "render_texture_limit": {
       "auto": "Automatic (by the Operator’s size)",

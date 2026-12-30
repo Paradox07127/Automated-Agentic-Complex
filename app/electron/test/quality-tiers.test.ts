@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { previewLook } from '../src/common/camera-model.ts';
 import { current, planSave } from '../src/common/settings.ts';
 import { QUALITY_TIERS } from '../../../protocol/settings/quality.mts';
 
@@ -53,6 +54,19 @@ test('a tier saved while the original textures were every setting\'s default kee
     }
   }
   assert.equal(current({ render_quality: 'custom', render_texture_limit: '0' }, null, 'mac').values.render_texture_limit, '0');
+});
+
+test('the two lightest tiers draw the lower model, which a stored 75 or 50 percent of the triangles reads as', () => {
+  for (const [tier, model] of [['ultra', '1'], ['high', '1'], ['medium', '1'], ['low', '2'], ['light', '2']] as const) {
+    assert.equal(QUALITY_TIERS[tier].render_model_detail, model);
+    for (const stored of model === '2' ? ['75', '50'] : ['100']) {
+      const read = current({ ...QUALITY_TIERS[tier], render_model_detail: stored, render_quality: tier }, null, 'mac').values;
+      assert.deepEqual([read.render_quality, read.render_model_detail], [tier, model]);
+    }
+  }
+  assert.deepEqual(['100', '75', '50'].map((stored) => current({ render_quality: 'custom', render_model_detail: stored }, null, 'mac').values.render_model_detail), ['1', '2', '2']);
+  for (const level of ['1', '2', '3', '4'])
+    assert.equal((previewLook(current({ render_quality: 'custom', render_model_detail: level }, null, 'mac').values).build as { mesh_level: number }).mesh_level, Number(level));
 });
 
 test('a tier saved before 显卡忙时降低渲染比例 keeps its name and has its row of today', () => {

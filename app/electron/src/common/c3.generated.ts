@@ -527,7 +527,7 @@ export interface C2a {
       texture_anisotropy?: 1 | 2 | 4 | 8 | 16;
       render_scale?: number;
       auto_scale?: boolean;
-      model_detail?: 50 | 75 | 100;
+      mesh_level?: 1 | 2 | 3 | 4;
       texture_limit?: -1 | 0 | 512 | 1024;
       bloom?: boolean;
       character_particles?: boolean;

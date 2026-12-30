@@ -279,12 +279,14 @@
           "type": "boolean",
           "description": "Fewer pixels than render_scale while the graphics card cannot finish her frames in time."
         },
-        "model_detail": {
+        "mesh_level": {
           "enum": [
-            50,
-            75,
-            100
-          ]
+            1,
+            2,
+            3,
+            4
+          ],
+          "description": "The level of detail of her body, clothes and hair: 1 the original, 4 the coarsest of her package."
         },
         "texture_limit": {
           "enum": [

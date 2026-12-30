@@ -28,7 +28,6 @@ UFBX_LICENSE = ROOT / 'characters/agentic_complex_build/motion_import/native/UFB
 IMAGE_LICENSES = {'stb_image': ROOT / 'characters/agentic_complex_build/model_import/native/STB-LICENSE',
                   'bc7enc': ROOT / 'characters/agentic_complex_build/model_import/native/BC7ENC-LICENSE'}
 RENDERER_SOURCES = ROOT / 'private/renderer'
-MESHOPTIMIZER_LICENSE = RENDERER_SOURCES / 'common/third_party/meshoptimizer/LICENSE.md'
 # The release's distribution id, agentd port and app version when the packager is given none.
 DEFAULT_ID = 'local.agenticcomplex.companion'
 DEFAULT_PORT = 48800
@@ -529,8 +528,6 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
     if music_name: shutil.copy2(music_tool, service / 'tools' / music_name)
     shutil.copy2(image_lib, service / 'tools' / image_name)
     for name, path in IMAGE_LICENSES.items(): shutil.copy2(path, service / 'licenses' / name)
-    # A public checkout has no renderer sources, so no meshoptimizer to license.
-    if RENDERER_SOURCES.is_dir(): shutil.copy2(MESHOPTIMIZER_LICENSE, service / 'licenses/meshoptimizer')
     components.append(dict(id='agentd', version=build_version,
         entrypoints={'server': 'agentd/server.py', 'hook_forwarder': 'agentd/codex_hook_forward.py',
                      'character_tool': 'agentd/character_tool.py', 'motion_tool': 'agentd/motion_tool.py',

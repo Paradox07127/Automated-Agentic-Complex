@@ -334,7 +334,7 @@ def write(base, model, character, name, card, out, version='1.0.0', lore=None, v
             m.pop('appearances', None)
             if m['mesh'].startswith('S_prop_'):
                 for b in m['bones']:b['bindpose_row_major'] = [*times(b['bindpose_row_major'][:12], float(fit.scale)), *b['bindpose_row_major'][12:]]
-        work.source.pop('texture_variants', None); work.palette['character'] = character
+        work.source.pop('texture_variants', None); work.source.pop('lower_meshes', None); work.palette['character'] = character
         work.pack.update(id=character, appearances=[dict(id='default', name=name)]); work.pack.pop('layers', None); work.pack.pop('source', None)
         tell('motions'); contacts = soles(fit, fit.carriers()); before = base_soles(read_json(work.root/'interaction/rig-profile.json'), fit)
         retold(work, character, model, fit, contacts, list(names.values()))

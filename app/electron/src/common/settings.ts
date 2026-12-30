@@ -216,6 +216,8 @@ export function current(saved: Record<string, SettingValue>, login: boolean | nu
     }
   }
   values.hide_on_screen_capture = captureMode(saved, platform);
+  // 模型面数 was once a share of the triangles.
+  if (saved.render_model_detail === '75' || saved.render_model_detail === '50') values.render_model_detail = '2';
   // 画质总档 never saved, or a stored tier its rows do not match, reads as the tier its rows match. A tier once stood for no 锐化
   // and each for the original 贴图分辨率, which a save left out as the default, and had no 显卡忙时降低渲染比例 or 边缘光阴影.
   const tier = saved.render_quality;

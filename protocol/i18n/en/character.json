@@ -122,7 +122,7 @@
       "texture": "Clothing and accessory patterns stay sharp when seen at an angle",
       "scale": "Lower scales soften edges without changing the Operator’s size",
       "autoScale": "Draws a little softer when the GPU can’t keep up, so motion stays smooth, then sharpens again",
-      "detail": "Adjust model detail for hair and body while preserving her clothes and facial detail",
+      "detail": "Draw her body, hair and clothes with the original model or a lighter one; her face stays the same",
       "texLimit": "Automatic picks textures by the Operator’s size on the screen, which saves graphics memory while small",
       "bloom": "Add a soft glow around bright areas",
       "particles": "Show outfit and motion particles independently of weather",
@@ -164,7 +164,7 @@
       "autoScale": "When the GPU can’t finish the Operator’s frames in time, the desktop render scale goes down step by step within a few seconds, to 85%, 70% and at the least 60%. Once the GPU has room, it comes back step by step after about ten seconds, never above your Desktop Render Scale. The frame rate, size and place stay the same.",
       "outfieldClock": "It uses this computer’s clock only: no location and no internet.",
       "filter": "The desktop keeps its colors. The stage of a dance and the card table take the filter too.",
-      "detail": "Simplifies larger body and hair meshes to the selected percentage. Clothes and faces keep every triangle, so the actual total is higher than the target.",
+      "detail": "Lower draws her body, hair and clothes with about half the triangles, Much lower with a quarter and Lowest with a tenth. Each step takes less of the GPU and makes her hair, pleats and small parts simpler; the last two show without a closer look. Her face and eyes stay the same. Clothes a mod hides a part of, imported models and imported outfits always use the original model, and so does an Operator without a lower one.",
       "texLimit": "With Automatic, sharper textures come in when the Operator gets larger, and smaller ones about a minute after the Operator gets smaller, without a reload. With at most 1024 or 512, small patterns may look softer up close. Original files stay intact."
     },
     "capHide": "Hides once automatically when screen recording or sharing is detected or a meeting app uses the microphone, and comes back afterwards. Recording with another app while you talk can’t be detected; detecting a recording needs the Accessibility permission",

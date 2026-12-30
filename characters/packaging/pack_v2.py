@@ -107,7 +107,7 @@ class Conversion:
         source = self.docs.get('source/manifest.json')
         buffers = []  # (prefix, buffer name, (mesh, material, pass), target, order index)
         if source:
-            ordinal = collections.defaultdict(list)
+            ordinal = collections.defaultdict(list); widths = {}  # an index entry -> its extension
             for d in source['draws']:
                 mesh, material, pas = scope = segment(d['mesh']), segment(d.get('material')), segment(d.get('pass_name'))
                 for rest, row in refs(d):
@@ -115,7 +115,7 @@ class Conversion:
                     if rest == ('indices',):
                         known = ordinal[mesh]
                         if self.content[target] not in known: known.append(self.content[target])
-                        ext = 'idx16' if d.get('index_component_bytes') == 2 else 'idx32'
+                        ext = widths[target] = 'idx16' if d.get('index_component_bytes') == 2 else 'idx32'
                         add(SOURCE, target, ['source/meshes/%s/submesh%d.%s' % (mesh, known.index(self.content[target]), ext)])
                     elif rest[:1] == ('attributes',) and len(rest) == 2:
                         add(SOURCE, target, self.channel('source/meshes/'+mesh, row))
@@ -128,6 +128,10 @@ class Conversion:
                     else: add(SOURCE, target, None)
             for v in source.get('texture_variants') or []:
                 add(SOURCE, v['file'], ['source/variants/%s.tex' % segment(v.get('id'))])
+            for m in source.get('lower_meshes') or []:
+                folder = 'source/meshes/%s/level%d' % (segment(m['mesh']), m['level'])
+                for i, row in enumerate(m['indices']): add(SOURCE, row['file'], ['%s/submesh%d.%s' % (folder, i, widths[row['of']])])
+                for row in m['attributes']: add(SOURCE, row['file'], self.channel(folder, row))
             if source.get('original_cube'):
                 add(SOURCE, source['original_cube']['file'], self.texture('source/textures', source['original_cube']))
         for doc in sorted(d for d in self.docs if d.startswith('graph/')):
