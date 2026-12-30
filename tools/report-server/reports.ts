@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The error reports the receiver holds, each failure once: how often, since when, in which builds, and the source line it
-// happened at. `node tools/report-server/reports.ts [--days N] [--build TEXT] [--local] [--json | --html FILE | <group id>]`.
+// happened at. `node tools/report-server/reports.ts [--days N] [--build TEXT | --unreleased] [--local] [--json | --html FILE | <group id>]`.
+// It shows the builds released on GitHub; --unreleased shows the others, which are our own.
 // Reads the table through wrangler with the account's own sign-in; --local reads the one `wrangler dev` uses. A script's line comes from
 // git at the build's commit, a page's or the shell's from the source maps, and native code's from the symbols that a release keeps in
 // .local/symbols/<version>/<mac | windows>.
@@ -221,10 +222,23 @@ function read(days: number, local: boolean): Row[] {
   return (JSON.parse(out) as { results: Row[] }[])[0]!.results;
 }
 
+/** Keeps the rows whose build has a release among `tags`, or with `yes` false those whose build has none. */
+export const ofReleases = (tags: ReadonlySet<string>, yes: boolean) => ({ body }: Row): boolean => tags.has(`v${(JSON.parse(body) as Report).build.split('+')[0]}`) === yes;
+
+async function releases(): Promise<Set<string>> {
+  const { urls } = JSON.parse(readFileSync(join(ROOT, 'protocol/ids.json'), 'utf8')) as { urls: { update_repo: string } };
+  const answer = await fetch(`${urls.update_repo.replace('github.com/', 'api.github.com/repos/')}/releases?per_page=100`);
+  if (!answer.ok) throw new Error(`GitHub did not list the releases: ${answer.status}`);
+  return new Set((await answer.json() as { tag_name: string }[]).map((r) => r.tag_name));
+}
+
 if (import.meta.main) {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: { days: { type: 'string', default: '30' }, build: { type: 'string', default: '' },
-    local: { type: 'boolean', default: false }, json: { type: 'boolean', default: false }, html: { type: 'string' } } });
-  const days = Number(values.days), all = groups(read(days, values.local), undefined, values.build);
+    local: { type: 'boolean', default: false }, unreleased: { type: 'boolean', default: false }, json: { type: 'boolean', default: false }, html: { type: 'string' } } });
+  const days = Number(values.days), rows = read(days, values.local), tags = values.local || values.build ? null : await releases();
+  const all = groups(tags ? rows.filter(ofReleases(tags, !values.unreleased)) : rows, undefined, values.build);
+  const rest = tags && !values.unreleased ? groups(rows.filter(ofReleases(tags, false))).reduce((n, g) => n + g.reports, 0) : 0;
+  if (rest > 0) console.error(`left out: ${rest} reports of builds never released (--unreleased shows them)`);
   if (values.html) writeFileSync(values.html, page(all, days));
   else if (values.json) console.log(JSON.stringify(all, null, 2));
   else if (positionals[0]) console.log(all.filter((g) => g.id === positionals[0]).map(detail).join('\n\n') || `no group ${positionals[0]}`);

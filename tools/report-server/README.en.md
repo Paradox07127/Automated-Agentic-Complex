@@ -28,7 +28,7 @@ After a later change, run step 4 only.
 node tools/report-server/reports.ts --days 14
 ```
 
-Each line is one failure: its id, the part, the error code, the type, the source place and the number of reports. Add an id to see every place with the lines around it; `--build 0.3.4` reads one version; `--html FILE` writes a page; `--json` is for programs; `--local` reads the local receiver.
+Each line is one failure: its id, the part, the error code, the type, the source place and the number of reports. Add an id to see every place with the lines around it; only versions released on GitHub show, and `--unreleased` shows only the others, which are packages of our own; `--build 0.3.4` reads one version; `--html FILE` writes a page; `--json` is for programs; `--local` reads the local receiver.
 
 A failure that depends on the computer also has a line with the machine, one with the model's version and one that judges the memory:
 

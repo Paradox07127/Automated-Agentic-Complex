@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { build } from 'esbuild';
 import { type Report, signatureOf } from '../src/common/report.ts';
-import { detail, groups, type Row } from '../../../tools/report-server/reports.ts';
+import { detail, groups, ofReleases, type Row } from '../../../tools/report-server/reports.ts';
 
 const REPORT: Report = { schema: 1, build: '9.9.8-20270105.1+0000000', os: 'mac 27.3', component: 'shell', code: 'shell_exception', cause: 'internal',
   errors: [{ type: 'TypeError', at: [] }], count: '1' };
@@ -57,4 +57,10 @@ test('two failures without a source stay two, and a build is counted alone', () 
   assert.equal(groups([row({ exit: 1 }), row({ exit: 100 })], '/nowhere').length, 2);
   const other = row({ build: '9.9.9-20270105.1+0000000' });
   assert.deepEqual(groups([row({}), other, { ...other, day: '2027-01-07' }], '/nowhere', '9.9.8').map((g) => [g.reports, g.builds]), [[1, [REPORT.build]]]);
+});
+
+test('the reports of a build that was never released are told apart', () => {
+  const row = (build: string): Row => ({ day: '2027-01-06', signature: build, n: 1, body: JSON.stringify({ ...REPORT, build }) });
+  const user = row('9.9.8-20270105.1+0000000'), own = row('9.9.8-20270105.12+0000000');
+  assert.deepEqual([true, false].map((yes) => [user, own].filter(ofReleases(new Set(['v9.9.8-20270105.1', 'downloads']), yes))), [[user], [own]]);
 });
