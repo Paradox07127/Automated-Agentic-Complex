@@ -132,6 +132,38 @@ describe('CharGroup', () => {
     await waitFor(() => expect(resetBtn()).toBeNull());
   });
 
+  it('lists the photo filters the app has by name, and the outfield light says which rows it leaves unused', async () => {
+    document.documentElement.dataset.kit = '';
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ filters: [{ id: 'cold', name: { 'zh-Hans': '冷色', en: 'Cold', ja: '寒色' } }] })));
+    try {
+      const save = vi.spyOn(getBridge().settings, 'save');
+      view('render');
+      const row = (id: string) => document.querySelector<HTMLElement>(`[data-row="${id}"]`)!;
+      const filter = await screen.findByRole('button', { name: '拍照滤镜' });
+      await waitFor(() => expect(filter.hasAttribute('disabled')).toBe(false));
+      expect(filter.textContent).toContain('不加');
+      fireEvent.click(filter);
+      fireEvent.click(await screen.findByRole('option', { name: '冷色' }));
+      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.filter': 'cold' }));
+      expect(row('rnd.outfieldClock').title).toBe('请先开启「野外光」');
+      fireEvent.click(screen.getByRole('switch', { name: '野外光' }));
+      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.outfield': true }));
+      await waitFor(() => expect(row('rnd.outfieldClock').getAttribute('aria-disabled')).toBeNull());
+      for (const id of ['rnd.lights', 'rnd.rim', 'rnd.shadeColor']) expect(row(id).title).toBe('「野外光」打开时用不到');
+    } finally {
+      delete document.documentElement.dataset.kit;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('an app without the pictures shows the outfield light and the photo filter off with the reason, whatever is saved', async () => {
+    await getBridge().settings.save({ 'rnd.outfield': true, 'rnd.filter': 'cold' });
+    view('render');
+    await waitFor(() => expect(document.querySelector<HTMLElement>('[data-row="rnd.outfield"]')?.title).toContain('没有带游戏的画面素材'));
+    expect(document.querySelector('[data-row="rnd.filter"]')!.getAttribute('aria-disabled')).toBe('true');
+    expect(document.querySelector<HTMLElement>('[data-row="rnd.lights"]')!.title).toBe('');
+  });
+
   it('the volume at the card table can be set while it has sounds or music, and not without both', async () => {
     view('behavior');
     const volume = await screen.findByRole<HTMLInputElement>('slider', { name: '牌局音量' });

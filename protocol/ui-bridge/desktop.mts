@@ -57,6 +57,12 @@ export interface Gift {
 /** In game-ui/; an app without the game's art has none, and a gift there has no name. */
 export const GIFTS_FILE = 'gifts/gifts.json';
 
+/** One of `PICTURE_FILE`'s `filters`, in the order they show; `id` is render_photo_filter's value. */
+export interface PhotoFilter { id: string; name: Record<UiLanguage, string> }
+
+/** In game-ui/, beside what the renderer reads; an app without the game's art has none. */
+export const PICTURE_FILE = 'picture/picture.json';
+
 /** The first of `GIFT_IDS` her list has. */
 export function giftAction<T extends { id: string }>(actions: readonly T[]): T | null {
   for (const id of GIFT_IDS) {

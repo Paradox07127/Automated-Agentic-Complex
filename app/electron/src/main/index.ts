@@ -200,9 +200,9 @@ const PACKED_UPDATE_CHANNEL: UpdateChannel | null = CONTENTS === null ? null : P
 const propsFile = () => (composition === null ? propsPackage(resolve(import.meta.dirname, '../../..'), process.env.AAC_PROPS) : composition.cardTable);
 /** The game UI art; null in an app without it. */
 const gameUiDir = () => (packaged === null ? GAME_UI : join(packaged.webRoot, 'game-ui'));
-/** The grounds behind her bust's window, among the game UI art; null without them. */
-const bustScenes = () => {
-  const art = gameUiDir(), folder = art && join(art, 'bust-window');
+/** A folder of the game UI art for the renderer; null without it. */
+const rendererArt = (name: string) => () => {
+  const art = gameUiDir(), folder = art && join(art, name);
   return folder && existsSync(folder) ? folder : null;
 };
 /** The talk window's glass (CommFloat.module.css `.glass`): its picture and the slices in points. */
@@ -518,7 +518,8 @@ const renderer = new RendererSupervisor({
   config, reload: readConfig, settings: readObject, state: () => configStore.read(join(supportDir, 'state.json')) ?? {},
   character: () => childCharacter(config),
   placement: (character) => placer.launchPlacement(character), link: hostLink,
-  captureDir: CAPTURE_DIR, platform: shellPlatform(), previewRendezvous: () => macAddon?.rendezvous(), props: propsFile, bustScenes,
+  captureDir: CAPTURE_DIR, platform: shellPlatform(), previewRendezvous: () => macAddon?.rendezvous(), props: propsFile,
+  bustScenes: rendererArt('bust-window'), picture: rendererArt('picture'),
   onStatus: (state) => {
     rendererState = state;
     helper.ownPidsChanged();

@@ -1229,6 +1229,15 @@ const TABLE = [
     "live": "renderer"
   },
   {
+    "key": "render_photo_filter",
+    "id": "rnd.filter",
+    "page": "render/effects",
+    "kind": "text",
+    "default": "",
+    "restart": "none",
+    "live": "renderer"
+  },
+  {
     "key": "render_light_yaw",
     "id": "rnd.lightYaw",
     "page": "render/light",
@@ -1265,6 +1274,24 @@ const TABLE = [
     "step": 0.05,
     "format": "percent",
     "default": 1,
+    "restart": "none",
+    "live": "renderer"
+  },
+  {
+    "key": "render_outfield_light",
+    "id": "rnd.outfield",
+    "page": "render/light",
+    "kind": "toggle",
+    "default": false,
+    "restart": "none",
+    "live": "renderer"
+  },
+  {
+    "key": "render_outfield_clock",
+    "id": "rnd.outfieldClock",
+    "page": "render/light",
+    "kind": "toggle",
+    "default": false,
     "restart": "none",
     "live": "renderer"
   },

@@ -97,10 +97,11 @@ For every strength, 100% is the game's look, and the slider can stop at any valu
 | [Hair and Eye Shadows](app:settings/render/rnd.faceShadow) | The shadows of her hair on her face and of her eyelids on her eyes | On or off |
 | [Color Grading](app:settings/render/rnd.grading) | How vivid the colours and how deep the shadows are | 0% to 200% |
 | [Bloom Strength](app:settings/render/rnd.glow) | How strong the soft glow around bright areas is. Not used while **Bloom** is off | 0% to 200% |
+| [Photo Filter](app:settings/render/rnd.filter) | A filter from the game's photo mode, over her only: the desktop keeps its colours. The stage of a dance and the card table take the filter too. The outfit pictures have none | Pick from the list, **None** by default |
 
 To put them all back, click **Restore the Game's Look** at the right of this group's title. It changes only this group, and you can undo it at once.
 
-A model you imported yourself has most of these effects only if it borrows an Operator's drawing style. Otherwise those rows are greyed out and say why. **Outlines** and **Outer Border** still work.
+A model you imported yourself has most of these effects only if it borrows an Operator's drawing style. Otherwise those rows are greyed out and say why. **Outlines**, **Outer Border** and **Photo Filter** still work.
 
 ## Lighting and weather
 
@@ -110,7 +111,11 @@ Choose these rows as you like. Changing the quality level does not change them.
 | --- | --- | --- |
 | [Main Light Direction](app:settings/render/rnd.lightYaw) | Drag the dot to set which side the light comes from. Double-click to go back to the front | Front |
 | [Main Light Intensity](app:settings/render/rnd.lightStrength) | How bright the light is, 25% to 200% | 100% |
+| [Outdoor Light](app:settings/render/rnd.outfield) | The light of the game's world map instead of the Operator page's. **Main Light Direction** and **Main Light Intensity** still work | Off |
+| [Outdoor Light Follows the Time of Day](app:settings/render/rnd.outfieldClock) | By this computer's time, the light's colour and height change slowly through morning, noon, evening and night. Off keeps the noon light | Off |
 | [Weather](app:settings/render/rnd.weather) | **Rain** makes her wet, **Snow** puts snow on her. It has nothing to do with the real weather | Clear |
+
+The outdoor light has no extra lights, no rim light and no colour in the shade, so **Extra Lights**, **Rim Light** and **Shade Color** are greyed out while it is on. **Outdoor Light Follows the Time of Day** looks only at the computer's clock: no location and no internet. An imported model that does not borrow an Operator's drawing style cannot use the outdoor light.
 
 For the camera angle, distance and upper body, see [Full body, upper body and photos](camera.en.md).
 

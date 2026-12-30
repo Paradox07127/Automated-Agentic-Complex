@@ -42,8 +42,10 @@ interface LaunchInput {
   previewRendezvous?: string;
   /** The card table's props package file (index.ts propsFile); null or absent without one. */
   props?: string | null;
-  /** The folder of the grounds behind her bust's window (index.ts bustScenes); null or absent without one. */
+  /** The folder of the grounds behind her bust's window (index.ts rendererArt); null or absent without one. */
   bustScenes?: string | null;
+  /** The folder of the world map's light and the photo filters (index.ts rendererArt); null or absent without one. */
+  picture?: string | null;
 }
 
 /** The package `character` is drawn from: the model she last wore, else her own. */
@@ -81,6 +83,7 @@ export function rendererArguments(o: LaunchInput): string[] {
   args.push(...(config.characters.find((c) => c.id === character)?.avatarArgs ?? []));
   if (o.props) args.push('--agentic-complex-props', o.props);
   if (o.bustScenes) args.push('--agentic-complex-bust-scenes', o.bustScenes);
+  if (o.picture) args.push('--agentic-complex-picture', o.picture);
   if (o.previewRendezvous !== undefined) args.push('--agentic-complex-preview-rendezvous', o.previewRendezvous);
   return args;
 }
@@ -123,6 +126,8 @@ export interface RendererOptions {
   props?(): string | null;
   /** `LaunchInput.bustScenes`, read at each launch. */
   bustScenes?(): string | null;
+  /** `LaunchInput.picture`, read at each launch. */
+  picture?(): string | null;
   /** Arguments before the renderer's own: the tests run a Node script with `process.execPath` as the executable. */
   prefix?: string[];
   /** Why she did not start, each time a start fails. */
@@ -226,7 +231,8 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
     const args = rendererArguments({ config, settings: this.options.settings(), state, character,
       parentPid: process.pid, socketPath: link.path, captureDir: this.options.captureDir,
       placement: this.options.placement?.(character), platform: this.options.platform, tableSeat: this.options.tableSeat,
-      previewRendezvous: this.options.previewRendezvous?.(), props: this.options.props?.(), bustScenes: this.options.bustScenes?.() });
+      previewRendezvous: this.options.previewRendezvous?.(), props: this.options.props?.(), bustScenes: this.options.bustScenes?.(),
+      picture: this.options.picture?.() });
     const child = this.launch(executable, [...this.options.prefix ?? [], ...args]);
     if (child === null) return;
     this.starting = character;

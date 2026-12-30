@@ -60,6 +60,9 @@
     },
     "offWhy": "Turn on “{{name}}” first",
     "offWith": "Not used while “{{name}}” is “{{value}}”",
+    "offWhile": "Not used while “{{name}}” is on",
+    "offArt": "This version of the app comes without the game’s picture files, so this can’t be used",
+    "noFilter": "None",
     "offPlain": "This model is drawn in the app’s own style, which doesn’t have this effect",
     "toGame": "Restore the Game’s Look"
   },
@@ -138,6 +141,9 @@
       "shade": "How bright darker areas are; reflections change with it",
       "grading": "How vivid colors and how deep shadows are; unchanged at 0%",
       "glow": "How strong the soft glow around bright areas is",
+      "outfield": "Use the light of the game’s world map instead of the Operator page’s",
+      "outfieldClock": "Its color and height change slowly through morning, noon, evening and night",
+      "filter": "A filter from the game’s photo mode, over the character only",
       "faceShadow": "The shadows of the hair on the face and of the eyelids on the eyes",
       "bustFov": "Higher shows a wider view"
     },
@@ -156,6 +162,8 @@
       "texture": "Higher filtering keeps patterns clear at an angle. Lower Texture Resolution to save graphics memory.",
       "scale": "50% halves both dimensions. Only desktop rendering changes. Hit areas, animation speed and the FPS limit stay the same.",
       "autoScale": "When the GPU can’t finish the Operator’s frames in time, the desktop render scale goes down step by step within a few seconds, to 85%, 70% and at the least 60%. Once the GPU has room, it comes back step by step after about ten seconds, never above your Desktop Render Scale. The frame rate, size and place stay the same.",
+      "outfieldClock": "It uses this computer’s clock only: no location and no internet.",
+      "filter": "The desktop keeps its colors. The stage of a dance and the card table take the filter too.",
       "detail": "Simplifies larger body and hair meshes to the selected percentage. Clothes and faces keep every triangle, so the actual total is higher than the target.",
       "texLimit": "With Automatic, sharper textures come in when the Operator gets larger, and smaller ones about a minute after the Operator gets smaller, without a reload. With at most 1024 or 512, small patterns may look softer up close. Original files stay intact."
     },

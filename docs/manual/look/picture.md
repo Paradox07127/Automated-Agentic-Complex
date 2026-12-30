@@ -97,10 +97,11 @@ related: camera, window-play, app-look, avatar-missing
 | [头发和眼睛的影子](app:settings/render/rnd.faceShadow) | 头发投在脸上、眼皮投在眼睛上的影子 | 开关 |
 | [调色强度](app:settings/render/rnd.grading) | 整体的鲜艳程度和暗处的深浅 | 0% 到 200% |
 | [泛光强度](app:settings/render/rnd.glow) | 发光的地方周围那圈柔光有多强。关掉「泛光」时用不到 | 0% 到 200% |
+| [拍照滤镜](app:settings/render/rnd.filter) | 游戏拍照模式的滤镜，只加在她身上，桌面不变色。跳舞带舞台或打牌时，舞台和牌桌会一起变色。换装的小图不加 | 从列表选，默认「不加」 |
 
 想全部还原，点这一组标题右边的「恢复成游戏的样子」。它只还原这一组，点错了可以马上撤销。
 
-你自己导入的模型，如果没有借用角色的画法，就没有其中大部分效果：这些行会变灰，并写明原因。「描边」和「外轮廓」仍然能用。
+你自己导入的模型，如果没有借用角色的画法，就没有其中大部分效果：这些行会变灰，并写明原因。「描边」「外轮廓」和「拍照滤镜」仍然能用。
 
 ## 光照和天气
 
@@ -110,7 +111,11 @@ related: camera, window-play, app-look, avatar-missing
 | --- | --- | --- |
 | [主光方向](app:settings/render/rnd.lightYaw) | 拖动圆点，决定光从哪边照过来。双击回到正面 | 正面 |
 | [主光源强度](app:settings/render/rnd.lightStrength) | 光有多亮，25% 到 200% | 100% |
+| [野外光](app:settings/render/rnd.outfield) | 换成游戏大地图上的光，代替角色页的光。「主光方向」和「主光源强度」仍然能调 | 关 |
+| [野外光跟着早晚变](app:settings/render/rnd.outfieldClock) | 按这台电脑的时间，早上、中午、傍晚和夜里，光的颜色和高低慢慢变化。关掉时一直是中午的光 | 关 |
 | [环境天气](app:settings/render/rnd.weather) | 「降雨」让她身上变湿，「降雪」让她身上积雪。和真实天气无关 | 晴朗 |
+
+野外光没有补光、边缘光和带颜色的暗部，所以打开时「附加灯光」「边缘光强度」和「暗部色调」会变灰。「野外光跟着早晚变」只看电脑的时钟，不读取位置，也不联网。没有借用角色画法的导入模型用不了野外光。
 
 镜头的角度、远近和半身，见[全身、半身和拍照](camera.md)。
 

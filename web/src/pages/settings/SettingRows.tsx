@@ -1,5 +1,7 @@
-import { useContext, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { PICTURE_FILE, type PhotoFilter } from '../../../../protocol/ui-bridge/desktop.mts';
+import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
 import type { SettingValue } from '../../bridge';
 import { capHideText } from '../../bridge/platformText';
 import i18next from '../../i18n';
@@ -10,7 +12,7 @@ import { SoundOutputRow } from './groups/Speak';
 import { DEV_ROWS, rowOf, useRowShown } from './registry';
 import { SavedMark } from './SetRow';
 import { SetSection } from './SetSection';
-import { CHAR_SECTIONS, CUSTOM_ROWS, MORE_ROWS, NOT_PLAIN, PADS, type Pad, OFF_WHEN, rowDesc, rowTip, SHOWN_WHEN, type CharTab } from './sections';
+import { CHAR_SECTIONS, CUSTOM_ROWS, MORE_ROWS, NOT_PLAIN, OFF_WHEN, PADS, type Pad, PICTURE_ROWS, rowDesc, rowTip, SHOWN_WHEN, type CharTab } from './sections';
 import { RowControl, valueText } from './controls';
 import rowStyles from './rows.module.css';
 import styles from './SettingRows.module.css';
@@ -44,6 +46,19 @@ function asSwitch(r: SchemaRow, sw: { on: string; off: string }): SchemaRow {
   return { ...r, kind: 'toggle', default: r.default === sw.on };
 }
 
+/** The photo filters the app has; undefined until they are read, null in an app without the game's art. */
+function usePhotoFilters(): PhotoFilter[] | null | undefined {
+  const [filters, setFilters] = useState<PhotoFilter[] | null>();
+  useEffect(() => {
+    let live = true;
+    const read = document.documentElement.dataset.kit === undefined ? Promise.resolve(null)
+      : fetch(`/game-ui/${PICTURE_FILE}`).then((r) => (r.ok ? r.json() as Promise<{ filters: PhotoFilter[] }> : null));
+    void read.then((file) => live && setFilters(file?.filters ?? null));
+    return () => { live = false; };
+  }, []);
+  return filters;
+}
+
 export function tabRows(n: Native, tab: CharTab): string[] {
   return CHAR_SECTIONS.filter((s) => s.tab === tab).flatMap((s) => s.rows.filter((id) => visible(n, id)));
 }
@@ -54,21 +69,28 @@ const axisOf = (r: SchemaRow, v: SettingValue | undefined, label: string): Orbit
   ({ label, value: Number(v ?? r.default), min: r.min!, max: r.max!, step: r.step!, defaultValue: Number(r.default), format: (x) => valueText(r, x) });
 
 export function SettingRows({ n, tab, set, setMany, pending, lead, plain = false, toGame }: SettingRowsProps) {
-  const { t } = useTranslation('character');
+  const { t, i18n } = useTranslation('character');
+  const filters = usePhotoFilters();
+  // Without the art the page's light stays, whatever is saved.
+  const drawn = filters === null || plain ? { ...n.saved, 'rnd.outfield': false } : n.saved;
   const hl = useContext(SettingsCtx)?.hl;
   const shown = useRowShown();
   const row = (id: string) => {
     if (id === 'soundOutput') return <SoundOutputRow key={id} />;
     const sw = onOff(n.rows[id]!);
-    const r = sw ? asSwitch(n.rows[id]!, sw) : n.rows[id]!;
-    const value = sw ? n.saved[id] === sw.on : n.saved[id];
+    const r = sw ? asSwitch(n.rows[id]!, sw)
+      : id === 'rnd.filter' ? { ...n.rows[id]!, options: [{ value: '', label: t('rows.noFilter') }, ...(filters ?? []).map((f) => ({ value: f.id, label: f.name[i18n.language as UiLanguage] }))] }
+      : n.rows[id]!;
+    const value = sw ? n.saved[id] === sw.on : id === 'rnd.filter' && !filters ? '' : n.saved[id];
     const when = sw ? n.rows[id]!.options?.find((o) => o.value === sw.on)?.label : undefined;
     const save = (v: SettingValue) => set(id, sw ? (v === true ? sw.on : sw.off) : v);
     const none = plain && NOT_PLAIN.has(id);
-    const by = OFF_WHEN[id]?.(n.saved) ?? false;
-    const held = none || by !== false;
-    const why = none ? t('rows.offPlain') : typeof by !== 'string' ? undefined
+    const artless = PICTURE_ROWS.has(id) && !filters;
+    const by = OFF_WHEN[id]?.(drawn) ?? false;
+    const held = none || artless || by !== false;
+    const why = none ? t('rows.offPlain') : artless ? filters === null ? t('rows.offArt') : undefined : typeof by !== 'string' ? undefined
       : n.saved[by] === false ? t('rows.offWhy', { name: n.rows[by]!.label })
+      : n.saved[by] === true ? t('rows.offWhile', { name: n.rows[by]!.label })
       : t('rows.offWith', { name: n.rows[by]!.label, value: n.rows[by]!.options?.find((o) => o.value === n.saved[by])?.label ?? valueText(n.rows[by]!, n.saved[by]) });
     const restarts = r.restart === 'avatar';
     const waits = restarts && pending.has(id);

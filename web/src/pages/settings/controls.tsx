@@ -18,14 +18,14 @@ const dropWidth = (options: Opt[]) => Math.max(DROP_W, Math.ceil(Math.max(0, ...
 /** The widest segment that fits beside its title and marks in the page's narrowest window. */
 const SEG_MAX = 340;
 
-/** One of `options`: up to four as a segment while their labels fit in SEG_MAX, else a dropdown. `width`: px in place of GameSeg's own. */
-function Choice({ options, width, onChange, ...rest }: { label: string; value: string; options: Opt[]; width?: number; disabled?: boolean; onChange: (v: string) => void }) {
+/** One of `options`: up to four as a segment while their labels fit in SEG_MAX, else a dropdown. `width`: px in place of GameSeg's own. `listed`: options read at run time, always a dropdown. */
+function Choice({ options, width, listed, onChange, ...rest }: { label: string; value: string; options: Opt[]; width?: number; listed?: boolean; disabled?: boolean; onChange: (v: string) => void }) {
   // The narrow column's segments and dropdowns are as wide as their words.
   const compact = useCompact();
   const longest = Math.max(0, ...options.map((o) => wide(o.label)));
   // 10 px beside a segment's label on each side.
   const seg = Math.ceil(options.length * (longest + 20));
-  if (options.length <= 4 && seg <= SEG_MAX)
+  if (!listed && options.length <= 4 && seg <= SEG_MAX)
     return <GameSeg {...rest} options={options} width={compact ? undefined : Math.max(width ?? (options.length > 2 ? 220 : 120), seg)} onChange={onChange} />;
   return <Select {...rest} options={options} width={compact ? undefined : dropWidth(options)} onChange={onChange} />;
 }
@@ -76,7 +76,7 @@ export function RowControl(props: RowProps & { row: SchemaRow }) {
   const { row, value, disabled, onChange } = props;
   if (row.kind === 'toggle') return <Switch label={row.label} checked={value === true} disabled={disabled} onChange={onChange} />;
   if (row.kind === 'slider') return <RowSlider {...props} />;
-  return <Choice label={row.label} value={String(value)} options={optionsOf(row)} disabled={disabled} onChange={onChange} />;
+  return <Choice label={row.label} value={String(value)} options={optionsOf(row)} listed={row.kind === 'text'} disabled={disabled} onChange={onChange} />;
 }
 
 /** Control factories bound to the settings model; a row agentd has not answered for is read-only and reads「未读到」. */
