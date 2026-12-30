@@ -279,19 +279,20 @@ class LiveSessions:
             live.drop_view()
             self._frames.notify_all()
 
-    def invalidate(self, session_id=None, seq=None, error=None, capture_id=None):
+    def invalidate(self, session_id=None, seq=None, error=None, capture_id=None, end=False):
+        """end: the shell has ended the collaboration for error."""
         with self._lock:
             live = self._live
             if live is None or session_id is not None and live.session_id != session_id:
                 return False
+            if end:
+                return self._end(live, error)
             if capture_id is not None and capture_id != live.capture_id:
                 return False
             if seq is not None:
                 if seq <= live.high_water:
                     return False
                 live.high_water = seq
-            if error == "permission_denied" or error == "capture_failed" and live.notice:  # as the shell, which ends it whenever it waits for her
-                return self._end(live, error)
             live.capture_error = error
             live.drop_view()
             if live.notice and "transfer" in live.notice:

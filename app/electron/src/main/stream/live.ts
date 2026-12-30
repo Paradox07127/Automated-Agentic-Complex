@@ -175,11 +175,11 @@ export class LiveStream {
     this.logEnded(cause);
     this.ports.panel(null, this.scope);
     this.watch(false);
-    this.stopShare(error);
+    this.stopShare(error, !!error);
     this.inputToken = null;
     this.noticeVersion++;
     this.report({ ended: this.failed });
-    // A terminal capture error closes the named grant via invalidate. Other losses need an explicit end.
+    // A capture error has ended the named grant with its invalidate. Other losses need an explicit end.
     if (!error) void this.input('end');
   }
 
@@ -495,17 +495,18 @@ export class LiveStream {
     this.recent = [];
   }
 
-  /** What was seen no longer stands. Overtakes an outstanding frame POST: agentd rejects frames below this sequence. */
-  private dropView(error?: string) {
+  /** What was seen no longer stands. Overtakes an outstanding frame POST: agentd rejects frames below this sequence. `end`: the
+   *  collaboration is over for `error`. */
+  private dropView(error?: string, end = false) {
     this.clearActivity();
     if (this.captureId) this.layouts.clear();
     this.surface = null;
     if (this.sessionId && this.captureId) {
-      void this.call('POST', '/live/invalidate', { session_id: this.sessionId, capture_id: this.captureId, seq: ++this.seq, ...(error && { error }) });
+      void this.call('POST', '/live/invalidate', { session_id: this.sessionId, capture_id: this.captureId, seq: ++this.seq, ...(error && { error }), ...(end && { end }) });
     }
   }
 
-  private stopShare(error?: string) {
+  private stopShare(error?: string, end = false) {
     if (!this.share) return;
     void watchActions(this.ports.helper, 'live', false);
     this.lastFront = null;
@@ -514,7 +515,7 @@ export class LiveStream {
     this.share = null;
     this.own.note(-1, this.ports.now());
     this.ports.log('LIVE share off');
-    this.dropView(error);
+    this.dropView(error, end);
   }
 
   private startShare(frames: Pick<FrameHub, 'share'>) {

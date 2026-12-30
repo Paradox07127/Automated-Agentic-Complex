@@ -3010,6 +3010,7 @@ export interface LiveInvalidateRequestRequest {
   capture_id: string;
   seq: number;
   error?: 'permission_denied' | 'capture_failed' | 'blocked' | null;
+  end?: true;
 }
 
 /** protocol/C6-agentd-api/schemas/live-frame-request.json */

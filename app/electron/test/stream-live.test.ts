@@ -485,7 +485,7 @@ test('a fatal desktop track closes the panel and watcher without reviving on a l
   h.feed!({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'readingView', token: 'early', monitor: true }) });
   h.shares[0].failed('unexpected private details');
   await settle(4);
-  assert.deepEqual(h.invalidated, [{ session_id: 'session', capture_id: 'view', seq: 1, error: 'capture_failed' }]);
+  assert.deepEqual(h.invalidated, [{ session_id: 'session', capture_id: 'view', seq: 1, error: 'capture_failed', end: true }]);
   assert.equal(stream.status().ended, 'capture_failed');
   assert.equal(stream.status().receiving, false);
   assert.deepEqual(panels, ['session', null]);

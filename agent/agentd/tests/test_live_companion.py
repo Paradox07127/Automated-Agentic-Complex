@@ -542,9 +542,13 @@ class RequestsTest(Companion):
         c.over()
         self.assertEqual(c.input("confirm", token=token)[0], 409)
         self.assertEqual([asked.count(text) for asked in c.talk.asked], [1])
-        pending()
-        c.live.invalidate(c.session_id, error="capture_failed")  # the shell has ended it
-        self.assertFalse(c.live.state()["on"])
+
+    def test_only_a_capture_failure_the_shell_ended_on_ends_the_collaboration(self):
+        c = Collaboration(self)
+        c.live.invalidate(c.session_id, error="capture_failed")
+        self.assertTrue(c.live.state()["on"])
+        c.live.invalidate(c.session_id, error="capture_failed", end=True)
+        self.assertEqual((c.live.state()["on"], c.live.state()["ended"]), (False, "capture_failed"))
 
     @patch.dict(plugins.resolved, personal_agent=True)
     def test_a_background_task_gets_the_users_words_alone_and_its_end_is_told_once_between_requests(self):
