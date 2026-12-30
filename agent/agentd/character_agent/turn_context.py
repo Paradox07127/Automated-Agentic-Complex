@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 
 from brain.language import SYSTEM_RULE, localized
@@ -13,6 +14,19 @@ from infra.localtime import local
 from infra.platform import USER_MACHINE
 from observation.privacy import saved_switch
 from voice.voice_provider import ENGINE_INFO
+
+LOG = logging.getLogger(__name__)
+
+
+def _stickers(server):
+    """Her stickers for the prompt; none when what the package says of them cannot be read."""
+    try:
+        return [{"name": one["name"], "means": one["means"]} for one in
+                server.characters.package(server.character).stickers(saved_switch(server.privacy_config, "fan_stickers"))]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        LOG.warning("her stickers were not read: %r", error)
+        return []
+
 
 def rules(engine, approval_mode):
     """approval_mode: the one in force. She asks in words where no card does: Codex deletes in the user's folders without one unless they
@@ -323,7 +337,7 @@ def instructions(controller, server, trace, source, side, setting, card, own_car
             "".join(f"\n- {entry['keys'][0]}" for entry in mouth.lore.entries)
     if setting != "harness":
         system += "\n" + SYSTEM_RULE
-    stickers = server.characters.package(server.character).stickers(saved_switch(server.privacy_config, "fan_stickers")) if source in ("text", "voice") else ()
+    stickers = _stickers(server) if source in ("text", "voice") else ()
     sheet = lambda card, **said: render_persona(card, motion, phrases, embodied=embodied, own_model=own_model,  # noqa: E731
                                                 on_event=mode == "embodied_only", answers_user=source in ("text", "voice"), mood=server.mood.on,
                                                 motion_english=motion is True and server.motion.settings.model != "ardy", stickers=stickers, **said)

@@ -115,9 +115,9 @@ def figures(server, package):
     package = server.characters.body(package.id)
     if package.native_entry is None:
         return dict(figures={})
-    key = package.key_text
+    key = package.key
     if key not in _figures:
-        actions = read_json(package.root / "animation/actions.json")["actions"]
+        actions = [row for section in ("animation", "interaction") for row in read_json(package.root / section / "actions.json")["actions"]]
         drawn = content_module("motion_figure").figures(package.root, actions)
         _figures.clear()
         _figures[key] = dict(figures=drawn)

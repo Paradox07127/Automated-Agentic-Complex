@@ -47,6 +47,11 @@ class TurnContextTests(unittest.TestCase):
         self.c.engine.session_factory_override = factory
         self.index = 0
 
+    def test_stickers_that_cannot_be_read_leave_the_reply_as_it_is(self):
+        for broken in (MagicMock(side_effect=ValueError('missing_or_escaping_file')), lambda fan: [{'name': 'wave'}]):
+            with patch('character_library.Package.stickers', broken):
+                self.prepare('你好')
+
     def prepare(self, text, look=None, source='text', **trace):
         self.index += 1
         self.asked = Line(self.server)
