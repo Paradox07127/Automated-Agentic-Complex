@@ -1,13 +1,16 @@
 """The flat figure of a motion: from the pose that tells it, whole where one of its clips cannot be read."""
 from pathlib import Path
 import sys
+import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
 CHARACTERS = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(CHARACTERS), str(CHARACTERS.parent / 'agent/agentd')]
 
+from agentic_complex_build import motion_figure  # noqa: E402
 from agentic_complex_build.motion_figure import AT, FRAMES, JOINTS, Rig, parts, seen  # noqa: E402
 
 STAND = np.zeros((len(JOINTS), 3))
@@ -36,6 +39,20 @@ class MotionFigureTests(unittest.TestCase):
         head = next(at for kind, *at in drawn if kind == 'head')
         self.assertGreater(max(at[-1] for kind, *at in drawn if kind == 'arm'), head[1])
         self.assertIsNone(rig.telling(['broken']))
+
+    def test_a_motion_whose_clip_is_missing_is_named_in_the_log_and_the_others_have_their_figure(self):
+        rig = Rig.__new__(Rig)
+        rig.stand = STAND
+
+        def sample(name):
+            if name == 'gone':
+                raise FileNotFoundError(name)
+            return np.repeat(WAVE[None], FRAMES, 0)
+        rig.sample = sample
+        with tempfile.TemporaryDirectory() as root, patch.object(motion_figure, 'Rig', lambda _: rig), self.assertLogs(motion_figure.__name__, 'WARNING') as told:
+            drawn = motion_figure.figures(Path(root), [dict(id='bow', clips=['gone']), dict(id='wave', clips=['wave'])])
+        self.assertEqual(list(drawn), ['wave'])
+        self.assertIn('gone', told.output[0])
 
 
 if __name__ == '__main__':

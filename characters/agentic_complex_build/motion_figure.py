@@ -1,6 +1,7 @@
 """A small flat figure of each of a character's motions, from the motion's own clips: the pose that tells it best, seen from the side that
 shows it best, as the page draws it."""
 import json
+import logging
 
 import numpy as np
 
@@ -8,6 +9,7 @@ from .mmd.rig_math import humanoid_ids, pack_humanoid
 from .mmd.rotation import as_matrix, compose
 from .secondary_fit import sample_clip
 
+LOG = logging.getLogger(__name__)
 JOINTS = ['hips', 'head'] + [side+part for side in ('left', 'right') for part in
                              ('UpperArm', 'LowerArm', 'Hand', 'UpperLeg', 'LowerLeg', 'Foot')]
 AT = {name: i for i, name in enumerate(JOINTS)}
@@ -91,6 +93,9 @@ class Rig:
             try:
                 places = self.sample(name)
             except ValueError:  # a clip of keys that this sampler does not read
+                continue
+            except FileNotFoundError as error:
+                LOG.warning('no figure from the clip %s: %s', name, error)
                 continue
             limbs = (places-places[:, [0]]).reshape(FRAMES, -1)
             far = np.linalg.norm(limbs-(self.stand-self.stand[0]).ravel(), axis=1)
