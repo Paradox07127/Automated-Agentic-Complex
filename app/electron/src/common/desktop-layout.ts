@@ -277,7 +277,8 @@ class Pass {
   }
 
   /** Under the bubble's hover row beside all of her, or beside her head without one. With her hover buttons in the way over the
-   *  bubble, or over the buttons. Else above her. */
+   *  bubble, or over the buttons. Else above her. Off the ground, as on a window she sits on, the spot under the bubble can lie far below her:
+   *  there her other side comes first, by her head, and above her comes before a spot below her feet. */
   chip(r: PanelRequest, k: Rect, head: Rect): PanelPlacement {
     const by = this.out.bubble;
     if (!by || by.docked !== null) {
@@ -288,6 +289,13 @@ class Pass {
     if (by.side === 'left' || by.side === 'right') {
       const f = this.beside(by.side, r, this.wholeOf(k), maxY(head), midX(head)), b = this.request('bubble')!;
       const y = cardIn(b.cardInsets, by.frame).y - (ACTS_ROW + GAP) * b.pixelsPerCss + r.cardInsets.top - r.size.h;
+      const i = r.cardInsets, feet = this.input.body!.y;
+      if (feet - this.v.y > r.size.h - i.top - i.bottom + GAP * this.u) {
+        const side = by.side === 'left' ? 'right' : 'left', at = this.beside(side, r, k, maxY(head), midX(head)), other = at && this.overDock(r, at, side);
+        if (other && this.overDock(r, other, side) === other && !this.blocked(r, other)) return this.placed(other, side);
+        const up = y + i.bottom < feet ? this.above(r, k, head) : null;
+        if (up?.side === 'above') return up;
+      }
       if (f && y >= this.v.y && !this.blocked(r, { ...f, y }) && this.overDock(r, { ...f, y }, by.side).y === y) return this.placed({ ...f, y }, by.side);
       const over = maxY(cardIn(b.cardInsets, by.frame)) + GAP * this.u - r.cardInsets.bottom;
       if (f && this.out.dock && over + r.size.h <= maxY(this.v) && !this.blocked(r, { ...f, y: over })) return this.placed({ ...f, y: over }, by.side);

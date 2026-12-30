@@ -79,6 +79,21 @@ test('under a card at her head the status marks stand beside her whole body, on 
   }
 });
 
+test('as she sits on a window with the talk window beside her, the status marks stay by her head', () => {
+  const marks = request('chip', 682, 256, { left: 324, right: 324, top: 4, bottom: 256 - 4 - 76 });
+  // Over the middle of the screen, near its top, and by either edge, where only the room above her is left.
+  for (const [x, y] of [[960, 330], [960, 560], [200, 330], [1720, 330]] as const) {
+    const body = { ...seated(x), y }, face = r(x - 40, y + body.h - 80, 80, 80);
+    const at = (requests: PanelRequest[]) => place({ body, head: r(x, y + body.h, 0, 0), screen: null, lastScreen: null, screens: [wide], docked: null,
+      mouse: { x: 0, y: 0 }, requests, memory: null, now: 0, reserved: [], scale: 1, bust: null, face, holdSides: false, pixelsPerDip: () => 1 }).placements;
+    const p = at([talkOnly, marks]), chip = cardIn(marks.cardInsets, p.chip!.frame), where = `${x},${y}: ${JSON.stringify(p)}`;
+    const apart = Math.hypot(Math.max(0, chip.x - face.x - face.w, face.x - chip.x - chip.w), Math.max(0, chip.y - face.y - face.h, face.y - chip.y - chip.h));
+    assert.ok(p.chip!.docked === null && apart < 100, `${Math.round(apart)} from her face at ${where}`);
+    assert.ok(inside(chip, wide.visibleFrame) && !overlaps(chip, face) && !overlaps(chip, cardIn(talkOnly.cardInsets, p.bubble!.frame)), where);
+    assert.deepEqual(p.bubble, at([talkOnly]).bubble, where);
+  }
+});
+
 test('while her hover buttons are open the status marks stay, on screen, off the buttons, the bubble and her face', () => {
   const dock = request('dock', 212, 188), marks = request('chip', 708, 256, { left: 337, right: 337, top: 4, bottom: 256 - 4 - 118 });
   for (const h of [300, 460, 640]) {
