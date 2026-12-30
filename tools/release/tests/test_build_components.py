@@ -139,7 +139,7 @@ class BuildComponentsTests(unittest.TestCase):
 
     def test_a_kept_source_map_names_its_sources_from_the_repository_wherever_the_pages_were_built(self):
         with tempfile.TemporaryDirectory() as folder:
-            ui = Path(folder).resolve() / 'ui'
+            ui = Path(folder) / 'ui'  # by its own name, which is a link's on macOS: vite counts the way out from that name
             (ui / 'assets').mkdir(parents=True)
             layout = os.path.relpath(build_components.ROOT / 'web/src/shell/Layout.tsx', ui / 'assets')
             (ui / 'assets/a~b.js.map').write_text(json.dumps({'version': 3, 'mappings': '', 'sources': [layout, '\0vite/preload-helper.js']}), encoding='utf-8')

@@ -172,7 +172,7 @@ export function groups(rows: Row[], symbolsRoot = join(ROOT, '.local/symbols'), 
     const reports = [...samples.values()], hard = reports.filter((r) => r.machine !== undefined);
     const tells = { memory: count(hard.map(memoryOf)), machines: count(reports.map(machineText)), engines: count(reports.map(engineText)), ran: count(reports.map(ranText)) };
     const errors = report.errors.map((e) => ({ type: e.type, places: e.at.filter((at) => at !== 'outside').map((at) => resolve(at, report, at !== e.at[0], symbolsRoot)) }));
-    const all = errors.flatMap((e) => e.places), own = all.filter((p) => !LIBRARY.test(p.file ?? '')), top = (own.length ? own : all).slice(0, 3);
+    const all = errors.flatMap((e) => e.places), named = all.filter((p) => p.file !== undefined), own = named.filter((p) => !LIBRARY.test(p.file!)), top = [own, named, all].find((ps) => ps.length > 0)?.slice(0, 3) ?? [];
     const line = (p: Place) => p.lines ? `${p.file} ${p.lines[p.line! - p.first!]!.trim()}` : p.file ? `${p.file}:${p.line}` : `${p.at} ${report.build}`;
     const key = JSON.stringify([report.component, report.code, report.stage, report.operation, errors[0]?.type, top.length > 0 ? top.map(line) : report.exit]);
     const id = createHash('sha256').update(key).digest('hex').slice(0, 6), dates = [...days.keys()].sort(), n = [...days.values()].reduce((a, b) => a + b, 0);

@@ -90,7 +90,7 @@ def keep_maps(web_dist, electron_dir, target):
     (target / 'assets').mkdir(parents=True, exist_ok=True)
     root = ROOT.resolve()
     for folder, pattern, into in ((Path(web_dist, 'assets'), '*.js.map', target / 'assets'), (Path(electron_dir, 'dist'), '*.map', target)):
-        for path in folder.resolve().glob(pattern):
+        for path in folder.absolute().glob(pattern):
             document = json.loads(path.read_bytes())
             for i, source in enumerate(document['sources']):
                 full = Path(os.path.normpath(path.parent / source))

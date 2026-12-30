@@ -19,14 +19,15 @@ test('one line that fails in two builds is one group, with its source', async (t
     mkdirSync(out, { recursive: true });
     const source = `${before}export function pick(o: { a?: { b: number } }) {\n  return o.a!.b;\n}\npick({});\n`;
     const { outputFiles } = await build({ stdin: { contents: source, loader: 'ts', sourcefile: 'src/main/pick.ts' }, bundle: true, minify: true, write: false,
-      sourcemap: 'external', outfile: join(out, 'main.mjs') });
+      banner: { js: `/* ${'the bundler\'s own code '.repeat(i + 1)}*/` }, sourcemap: 'external', outfile: join(out, 'main.mjs') });
     writeFileSync(join(out, 'main.mjs.map'), outputFiles.find((f) => f.path.endsWith('.map'))!.text);
     const lines = outputFiles.find((f) => f.path.endsWith('.mjs'))!.text.split('\n'), line = lines.findIndex((l) => l.includes('.a.b'));
-    const report: Report = { ...REPORT, build: `${version}+0000000`, errors: [{ type: 'TypeError', at: [`main.mjs:${line + 1}:${lines[line]!.indexOf('.a.b') + 4}`] }] };
+    const report: Report = { ...REPORT, build: `${version}+0000000`, errors: [{ type: 'TypeError', at: [`main.mjs:1:${20 + i}`, `main.mjs:${line + 1}:${lines[line]!.indexOf('.a.b') + 4}`] }] };
     for (const day of ['2027-01-06', '2027-01-07']) rows.push({ day, signature: signatureOf(report), n: 2 + i, body: JSON.stringify(report) });
   }
   const found = groups(rows, dir);
   assert.deepEqual(found.map((g) => [g.reports, g.since, g.last, g.builds.length]), [[10, '2027-01-06', '2027-01-07', 2]]);
+  assert.match(found[0]!.title, /src\/main\/pick\.ts:4/);
   assert.match(detail(found[0]!), /src\/main\/pick\.ts:4:\d+[\s\S]*> +4   return o\.a!\.b;/);
 });
 
