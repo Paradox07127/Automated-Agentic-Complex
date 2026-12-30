@@ -234,15 +234,17 @@ over('mmd.setMedia changes what it names of the music and the vocal, with files 
   }
 });
 
-over('mmd.setMedia turns a dance\'s own camera and its foot IK on and off', async (f) => {
+over('mmd.setMedia sets how a dance is played: its own camera, its foot IK, its part, its face and its marks', async (f) => {
   f.tool = () => done({ ok: true, id: 'mmd_a', title: 'a', duration_s: 1, has_bgm: true, warnings: [], stage_left_out: [] });
   const ran: string[][] = [];
-  for (const media of [{ useCamera: false }, { useCamera: true, footIk: 'off' }, { footIk: 'file' }]) {
+  for (const media of [{ useCamera: false }, { useCamera: true, footIk: 'off' }, { footIk: 'file' },
+    { trim: { from: 1.5, to: 20 }, faceWeight: 0.4 }, { trim: null, marks: [{ t: 3, name: '副歌' }] }]) {
     assert.equal((await f.call('mmd.setMedia', 'mmd_a', media) as Imported).ok, true);
     ran.push(f.ran('media').at(-1)!.slice(5));
   }
-  assert.deepEqual(ran, [['--no-use-camera'], ['--use-camera', '--foot-ik=off'], ['--foot-ik=file']]);
-  for (const media of [{ useCamera: 1 }, { useCamera: null }, { footIk: 'on' }, { footIk: null }]) assert.deepEqual(await f.call('mmd.setMedia', 'mmd_a', media), { error: 'bad_args' });
+  assert.deepEqual(ran, [['--no-use-camera'], ['--use-camera', '--foot-ik=off'], ['--foot-ik=file'],
+    ['--trim', '1.5', '20', '--face-weight=0.4'], ['--no-trim', '--marks=[{"t":3,"name":"副歌"}]']]);
+  for (const media of [{ useCamera: 1 }, { useCamera: null }, { footIk: 'on' }, { footIk: null }, { trim: { from: 3, to: 2 } }, { faceWeight: 1.2 }, { marks: [{ t: -1, name: '' }] }]) assert.deepEqual(await f.call('mmd.setMedia', 'mmd_a', media), { error: 'bad_args' });
 });
 
 over('a stage picked anywhere is one of the song\'s to import with, and one of its own panel changes a dance\'s', async (f) => {

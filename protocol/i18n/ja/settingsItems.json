@@ -190,6 +190,13 @@
     "key_dance_part_end": "区間の終点",
     "key_dance_slower": "遅くする",
     "key_dance_faster": "速くする",
+    "key_dance_mark": "目印を付ける・外す",
+    "key_dance_zoom": "タイムラインの拡大・全体表示",
+    "key_dance_view_front": "正面から見る",
+    "key_dance_view_side": "横から見る",
+    "key_dance_view_back": "後ろから見る",
+    "key_dance_view_top": "上から見る",
+    "key_dance_view_own": "ダンスのカメラを使う",
     "key_dance_favorite": "お気に入りの切り替え"
   },
   "options": {

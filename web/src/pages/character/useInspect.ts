@@ -18,10 +18,12 @@ interface Camera {
   tilt: number;
   zoom: number;
   pan: [number, number];
+  /** Through the camera that follows her, not the one the dance has. */
+  free?: true;
 }
 
 const home = (): Camera => ({ turn: 0, tilt: 0, zoom: 1, pan: [0, 0] });
-const atHome = (c: Camera) => c.turn === 0 && c.tilt === 0 && c.zoom === 1 && c.pan[0] === 0 && c.pan[1] === 0;
+const atHome = (c: Camera) => c.turn === 0 && c.tilt === 0 && c.zoom === 1 && c.pan[0] === 0 && c.pan[1] === 0 && !c.free;
 const send = (v: PreviewView) => void getBridge().avatar.preview.view(v).catch((e: unknown) => console.error('preview view failed', e));
 /** A drag of (dx, dy) CSS px on her: dragging down raises the camera. */
 const spun = (c: Camera, dx: number, dy: number) => {
@@ -180,6 +182,11 @@ export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, 
     aim: (turn: number, tilt: number) => {
       camera.current.turn = turn;
       camera.current.tilt = tilt;
+      update.current();
+    },
+    /** At her from a side, whatever camera the dance has. */
+    look: (turn: number, tilt: number) => {
+      camera.current = { ...camera.current, turn, tilt, pan: [0, 0], free: true };
       update.current();
     },
     spin: (dx: number, dy: number) => {

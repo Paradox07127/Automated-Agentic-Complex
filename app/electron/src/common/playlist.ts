@@ -1,6 +1,9 @@
 // The desktop queue follows the dance by id across edits and the renderer's answers by play id.
+import type { DanceTrim } from '../../../../protocol/ui-bridge/motion.mts';
 import type { DanceLoop, DanceShelf, DancesPlayResult } from '../../../../protocol/ui-bridge/dances.mts';
 import type { ActionPlayed } from './c3.ts';
+
+export type Songs = ReadonlyMap<string, DanceTrim | null>;
 
 interface PlaylistPorts {
   send(id: string, speed: number, loop: boolean): string | null;
@@ -25,7 +28,8 @@ const WRAP_S = 1;
 
 export class PlaylistPlayer {
   private readonly ports: PlaylistPorts;
-  private songs = new Set<string>();
+  /** What she can play, and what she dances of each; null for all. */
+  private songs: Songs = new Map();
   /** Dances of this show that could not be made. */
   private lost = new Set<string>();
   private items: string[] = [];
@@ -37,7 +41,11 @@ export class PlaylistPlayer {
   private gap = 0;
   private danced = new Set<string>();
   private shuffled: string | null = null;
+  /** Dances put next, the latest first, where the order of the queue does not say what comes next. */
   private priority: string[] = [];
+  /** `DancesState.left` and `refused`. */
+  left: number | null = null;
+  refused: { id: string; reason: string } | null = null;
 
   constructor(ports: PlaylistPorts) {
     this.ports = ports;
@@ -49,13 +57,17 @@ export class PlaylistPlayer {
   /** The dance after the place of one taken out during its play, leaving out `moved`; null at the end. */
   following(moved: string[]): string | null { return this.items.slice(this.gap).find((id) => !moved.includes(id)) ?? null; }
 
-  start(shelf: DanceShelf, songs: Set<string>, start: string | undefined, resume: boolean): DancesPlayResult {
-    const { queue, speed, loop } = shelf;
-    const at = start === undefined ? 0 : queue.indexOf(start);
-    const items = queue.filter((id) => songs.has(id));
-    const first = start === undefined && loop === 'shuffle' ? items[Math.floor(Math.random() * items.length)]
+  /** The dance a play from `start`, or from none, begins with; undefined when she can play none. */
+  first({ queue, loop }: DanceShelf, songs: Songs, start: string | undefined): string | undefined {
+    const at = start === undefined ? 0 : queue.indexOf(start), items = queue.filter((id) => songs.has(id));
+    if (at < 0) return undefined;
+    return start === undefined && loop === 'shuffle' ? items[Math.floor(Math.random() * items.length)]
       : queue.slice(at).find((id) => songs.has(id)) ?? (loop === 'all' || loop === 'shuffle' ? items[0] : undefined);
-    if (at < 0 || first === undefined) return { ok: false, reason: 'empty' };
+  }
+
+  start(shelf: DanceShelf, songs: Songs, start: string | undefined, resume: boolean): DancesPlayResult {
+    const { queue, speed, loop } = shelf, items = queue.filter((id) => songs.has(id)), first = this.first(shelf, songs, start);
+    if (first === undefined) return { ok: false, reason: 'empty' };
     this.songs = songs;
     this.lost.clear();
     this.items = items;
@@ -91,14 +103,12 @@ export class PlaylistPlayer {
     this.songs = songs;
     this.items = items;
     this.loop = shelf.loop;
-    if (this.loop === 'shuffle') {
-      if (next) {
-        const put = items.filter((item) => next.includes(item) && item !== id);
-        for (const item of put) this.danced.delete(item);
-        this.priority = [...put, ...this.priority.filter((item) => !put.includes(item))];
-      }
-      this.pick();
+    if (next && this.loop !== 'off' && this.loop !== 'all') {
+      const put = items.filter((item) => next.includes(item) && item !== id);
+      for (const item of put) this.danced.delete(item);
+      this.priority = [...put, ...this.priority.filter((item) => !put.includes(item))];
     }
+    if (this.loop === 'shuffle') this.pick();
     const after = this.after;
     if (this.now && after !== before && after && after !== id) this.ports.ahead(after);
   }
@@ -109,9 +119,12 @@ export class PlaylistPlayer {
   progress(playId: string, time: number, duration: number): void {
     const p = this.play;
     if (!p?.repeating || p.playId !== playId) return;
-    const wrapped = time < WRAP_S && p.time > duration - WRAP_S && time < p.time;
+    const { from, to } = this.songs.get(p.id) ?? { from: 0, to: duration };
+    const wrapped = time < from + WRAP_S && p.time > to - WRAP_S && time < p.time;
     p.time = time;
-    if (!wrapped || (this.loop === 'one' && this.after === p.id)) return;
+    if (!wrapped) return;
+    const last = this.left === 1;
+    if (!last && this.loop === 'one' && this.after === p.id) return this.passed();
     this.ports.stop(playId);
     this.advance();
   }
@@ -128,6 +141,8 @@ export class PlaylistPlayer {
       if (next && next !== p.id) this.ports.ahead(next);
     } else if (phase === 'completed') this.advance();
     else if (reason === 'dance_not_made') {
+      // It counts for none of the dances `left`.
+      if (this.left !== null) this.left += 1;
       this.lost.add(p.id);
       const at = this.items.indexOf(p.id);
       if (at >= 0) {
@@ -137,7 +152,17 @@ export class PlaylistPlayer {
       if (this.loop === 'shuffle') this.pick();
       this.advance();
     }
-    else this.end();
+    else {
+      if (phase === 'rejected') this.refused = { id: p.id, reason: reason ?? 'failed' };
+      this.end();
+    }
+  }
+
+  /** One more of the dances `left` is over. */
+  private passed(): void {
+    if (this.left === null) return;
+    this.left -= 1;
+    this.ports.ended();
   }
 
   stop(): void {
@@ -150,13 +175,19 @@ export class PlaylistPlayer {
     if (!this.play) return;
     this.stoppedAt = this.play.id;
     this.play = null;
+    this.left = null;
     this.ports.ended();
   }
 
   private get after(): string | null {
     const id = this.current;
-    if (id === null || this.loop === 'single') return null;
-    if (this.loop === 'one' && this.items.includes(id)) return id;
+    if (id === null) return null;
+    if (this.loop === 'one' || this.loop === 'single') {
+      const put = this.priority.find((item) => this.items.includes(item));
+      if (put !== undefined) return put;
+      if (this.loop === 'single') return null;
+      if (this.items.includes(id)) return id;
+    }
     return this.beside(1);
   }
 
@@ -194,11 +225,13 @@ export class PlaylistPlayer {
   }
 
   private advance(): void {
-    const next = this.after;
+    const over = this.left !== null && --this.left === 0, next = over ? null : this.after;
     if (next !== null && !this.ports.yields(this.play!.playId)) this.send(next);
     else {
+      // The queue goes on after the last of those `left`.
+      this.stoppedAt = over ? this.after : next;
+      this.left = null;
       this.play = null;
-      this.stoppedAt = next;
       this.ports.ended();
     }
   }
@@ -207,11 +240,13 @@ export class PlaylistPlayer {
     const repeating = this.loop === 'one', { now, resume } = this;
     // Sending gives up a play that still waits: its answer is no end of the show.
     this.play = null;
+    this.refused = null;
     const playId = this.ports.send(id, this.speed, repeating);
     this.play = playId === null ? null : { id, playId, repeating, started: false, time: 0 };
     this.stoppedAt = playId === null ? id : null;
     if (now !== null || resume !== null || playId === null) this.ports.ended();
     if (playId === null) return false;
+    this.priority = this.priority.filter((item) => item !== id);
     if (this.loop === 'shuffle') {
       if (onward && this.shuffled === id && this.danced.has(id)) this.danced.clear();
       this.danced.add(id);

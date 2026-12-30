@@ -62,7 +62,7 @@ interface StagePosition { t: number; duration: number; playing: boolean; action:
 
 /** Preview `view`: `turn` degrees on her camera yaw, `tilt` degrees on its pitch (±80), `zoom` the share 0.1–2 of the fitted
  *  frame shown, `pan` the shown centre's offset from the fit's in fitted-frame sizes (y down), `frame` where the fit sits in the
- *  output as x, y, w, h shares of it (y down), `silhouette` the share of its opacity her side view on the 3D stage is drawn at. */
+ *  output as x, y, w, h shares of it (y down), `silhouette` the share of its opacity her side view on the 3D stage is drawn at, `free` whether a dance is seen through the camera that follows her instead of its own. */
 export interface CameraView {
   turn: number;
   tilt: number;
@@ -70,9 +70,10 @@ export interface CameraView {
   pan: [number, number];
   frame: [number, number, number, number];
   silhouette: number;
+  free: boolean;
 }
 
-const DEFAULT_VIEW: CameraView = { turn: 0, tilt: 0, zoom: 1, pan: [0, 0], frame: [0, 0, 1, 1], silhouette: 0 };
+const DEFAULT_VIEW: CameraView = { turn: 0, tilt: 0, zoom: 1, pan: [0, 0], frame: [0, 0, 1, 1], silhouette: 0, free: false };
 
 /** The most pixels a preview is drawn at; the service takes 240–4096 a side. */
 const OUTPUT_MAX = { w: 4096, h: 1728 };

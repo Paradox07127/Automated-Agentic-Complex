@@ -627,6 +627,69 @@ const TABLE = [
     "restart": "none"
   },
   {
+    "key": "key_dance_mark",
+    "id": "hk_dance_mark",
+    "page": "keys/dance",
+    "kind": "hotkey",
+    "default": "m",
+    "scope": "page",
+    "restart": "none"
+  },
+  {
+    "key": "key_dance_zoom",
+    "id": "hk_dance_zoom",
+    "page": "keys/dance",
+    "kind": "hotkey",
+    "default": "z",
+    "scope": "page",
+    "restart": "none"
+  },
+  {
+    "key": "key_dance_view_front",
+    "id": "hk_dance_view_front",
+    "page": "keys/dance",
+    "kind": "hotkey",
+    "default": "1",
+    "scope": "page",
+    "restart": "none"
+  },
+  {
+    "key": "key_dance_view_side",
+    "id": "hk_dance_view_side",
+    "page": "keys/dance",
+    "kind": "hotkey",
+    "default": "3",
+    "scope": "page",
+    "restart": "none"
+  },
+  {
+    "key": "key_dance_view_back",
+    "id": "hk_dance_view_back",
+    "page": "keys/dance",
+    "kind": "hotkey",
+    "default": "5",
+    "scope": "page",
+    "restart": "none"
+  },
+  {
+    "key": "key_dance_view_top",
+    "id": "hk_dance_view_top",
+    "page": "keys/dance",
+    "kind": "hotkey",
+    "default": "7",
+    "scope": "page",
+    "restart": "none"
+  },
+  {
+    "key": "key_dance_view_own",
+    "id": "hk_dance_view_own",
+    "page": "keys/dance",
+    "kind": "hotkey",
+    "default": "0",
+    "scope": "page",
+    "restart": "none"
+  },
+  {
     "key": "key_dance_favorite",
     "id": "hk_dance_favorite",
     "page": "keys/dance",

@@ -160,7 +160,11 @@
     "vocalOffsetTip": "The larger the number, the earlier the vocal",
     "lyricsOffsetTip": "The larger the number, the earlier the lyrics",
     "showLyrics": "Show Lyrics",
-    "offsetFailed": "Change not saved: {{reason}}"
+    "offsetFailed": "Change not saved: {{reason}}",
+    "startAt": "Starts At",
+    "endAt": "Ends At",
+    "useHere": "Use the current position",
+    "faceWeight": "Expression Strength"
   },
   "timeline": {
     "notPlaying": "This dance isn’t playing in the in-page preview",
@@ -173,7 +177,22 @@
     "partStart": "Start repeating here",
     "partEnd": "Repeat up to here",
     "partClear": "Stop repeating",
-    "progress": "Playback Position"
+    "progress": "Playback Position",
+    "asFrames": "Show frame numbers",
+    "asTime": "Show the time",
+    "zoom": "Zoom the timeline in",
+    "whole": "Show the whole song",
+    "markAdd": "Add a Mark Here",
+    "markRename": "Name the Mark",
+    "markName": "Name",
+    "markRemove": "Delete Mark",
+    "trimFrom": "Start the Dance Here",
+    "trimTo": "End the Dance Here",
+    "trimNone": "Dance All of It",
+    "lanes": {
+      "mouth": "Lips",
+      "face": "Face"
+    }
   },
   "deck": {
     "aria": "Playback Controls",
@@ -189,7 +208,11 @@
     "previous": "Previous Dance",
     "next": "Next Dance",
     "find": "Find it in the list",
-    "empty": "Nothing to play: the Operator can’t perform any dance in the queue"
+    "empty": "Nothing to play: the Operator can’t perform any dance in the queue",
+    "timer": "Countdown and stop",
+    "countIn": "Count Down First",
+    "stopAfter": "Stop After",
+    "songs": "dances"
   },
   "note": {
     "quoted": "“{{title}}”",

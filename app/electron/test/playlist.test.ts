@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { after, test } from 'node:test';
+import { after, mock, test } from 'node:test';
 import { changedShelf, EMPTY_SHELF, type DanceLoop, type DancesState } from '../../../protocol/ui-bridge/dances.mts';
 import { handle } from '../src/common/bridge.ts';
 import { PageSession } from '../src/common/page.ts';
@@ -36,7 +36,7 @@ function show(list: Saved) {
       return `play-${played.push(id)}`;
     },
   };
-  const dances: { list(): Promise<{ entries: { id: string; failed: Record<string, string> }[] }>; ahead(c: string, id: string): void } = {
+  const dances: { list(): Promise<{ entries: { id: string; trim?: [number, number]; failed: Record<string, string> }[] }>; ahead(c: string, id: string): void } = {
     list: async () => ({ entries: [...IDS.map((id) => ({ id, failed: {} })), { id: 'mmd_bad', failed: { si: 'missing' } }] }),
     ahead: (_: string, id: string) => made.push(id),
   };
@@ -219,7 +219,7 @@ test('two windows editing together keep both changes and see starts and ends acr
   s.hears('completed');
   assert.equal(s.states.at(-1)!.now, null);
   const config = JSON.parse(readFileSync(s.path, 'utf8'));
-  assert.deepEqual(config.motion_playlist, { items: ['mmd_b', 'mmd_a'], from: 'favorites', loop: 'single', speed: 1 });
+  assert.deepEqual(config.motion_playlist, { items: ['mmd_b', 'mmd_a'], from: 'favorites', loop: 'single', speed: 1, count_in: 0 });
   assert.deepEqual(config.dance_lists.played, s.states.at(-1)!.played);
 });
 
@@ -427,6 +427,31 @@ test('shuffled, the dances put next come next, the latest first, danced already 
   assert.deepEqual(s.played.slice(2), ['mmd_a', fresh]);
 });
 
+test('a dance put next follows this pass of a repeated one, or the only one asked for, and the way of playing holds for it', async () => {
+  const one = show({ loop: 'one' });
+  await one.call('dances.play');
+  one.hears('started');
+  await one.call('dances.change', { op: 'next', ids: ['mmd_c'] });
+  assert.deepEqual(one.made, ['mmd_c']);
+  one.progress(9.9);
+  one.progress(0.1);
+  assert.deepEqual([one.played, one.stops], [['mmd_a', 'mmd_c'], ['play-1']]);
+  one.hears('started');
+  one.progress(9.9);
+  one.progress(0.1);
+  assert.deepEqual(one.played, ['mmd_a', 'mmd_c']);
+
+  const single = show({ loop: 'single' });
+  await single.call('dances.play');
+  single.hears('started');
+  await single.call('dances.change', { op: 'next', ids: ['mmd_c'] });
+  single.hears('completed');
+  single.hears('started');
+  single.hears('completed');
+  assert.deepEqual(single.played, ['mmd_a', 'mmd_c']);
+  assert.equal((await single.get()).now, null);
+});
+
 test('the queue leaves the stage to a dance the user picked on its own that is still being made', async () => {
   const s = show({});
   await s.call('dances.play');
@@ -500,4 +525,66 @@ test('one step back at the end of a shuffled round leaves the steps before it', 
     await s.call('dances.skip', -1);
     assert.equal(s.sides().previous, true);
   }
+});
+
+test('a dance on repeat with a part of its own is over once a pass where that part ends', async () => {
+  const s = show({ loop: 'one', items: ['mmd_a', 'mmd_b'] });
+  s.dances.list = async () => ({ entries: [{ id: 'mmd_a', trim: [3, 8], failed: {} }, { id: 'mmd_b', failed: {} }] });
+  await s.call('dances.play');
+  s.hears('started');
+  await s.call('dances.change', { op: 'loop', loop: 'off' });
+  for (const t of [3.2, 7.9]) s.progress(t);
+  assert.deepEqual(s.played, ['mmd_a']);
+  s.progress(3.1);
+  assert.deepEqual([s.stops, s.played], [['play-1'], ['mmd_a', 'mmd_b']]);
+});
+
+test('the queue stops after as many dances as asked for, passes of a repeated one too, and goes on from the next', async () => {
+  const s = show({ loop: 'all' }), left = async () => (await s.get()).left;
+  await s.call('dances.change', { op: 'left', count: 2 });
+  await s.call('dances.play');
+  s.hears('started');
+  s.hears('completed');
+  assert.deepEqual([await left(), s.played.length], [1, 2]);
+  s.hears('started');
+  s.hears('completed');
+  assert.deepEqual([await left(), s.played.length, await s.resume()], [null, 2, 'mmd_c']);
+
+  const one = show({ loop: 'one' });
+  await one.call('dances.play');
+  one.hears('started');
+  await one.call('dances.change', { op: 'left', count: 2 });
+  for (const t of [9.8, 0.2, 9.8]) one.progress(t);
+  assert.deepEqual([(await one.get()).left, one.stops], [1, []]);
+  one.progress(0.2);
+  assert.deepEqual([(await one.get()).now, one.stops], [null, ['play-1']]);
+});
+
+test('a dance is counted in only while none is on the desktop, and a stop meanwhile leaves it out', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  after(() => mock.timers.reset());
+  const s = show({}), turns = async () => { for (let i = 0; i < 20; i += 1) await Promise.resolve(); };
+  await s.call('dances.change', { op: 'countIn', seconds: 3 });
+  const stopped = s.call('dances.play', { start: 'mmd_b' });
+  await turns();
+  assert.deepEqual([(await s.get()).coming, (await s.get()).startsAt, s.made], ['mmd_b', 3000, ['mmd_b']]);
+  await s.call('dances.stop');
+  assert.deepEqual([await stopped, (await s.get()).coming, s.played], [{ ok: true }, null, []]);
+  const counted = s.call('dances.play', { start: 'mmd_b' });
+  await turns();
+  mock.timers.tick(3000);
+  assert.deepEqual([await counted, s.played], [{ ok: true }, ['mmd_b']]);
+  s.hears('started');
+  await s.call('dances.play', { start: 'mmd_a' });
+  assert.deepEqual(s.played, ['mmd_b', 'mmd_a']);
+});
+
+test('every window hears which dance is being made and why her renderer did not take one', async () => {
+  const s = show({});
+  await s.call('dances.play');
+  assert.deepEqual([(await s.get()).now, (await s.get()).coming], [null, 'mmd_a']);
+  s.hears('rejected', 'busy');
+  assert.deepEqual([(await s.get()).coming, (await s.get()).refused], [null, { id: 'mmd_a', reason: 'busy' }]);
+  await s.call('dances.play');
+  assert.equal((await s.get()).refused, null);
 });

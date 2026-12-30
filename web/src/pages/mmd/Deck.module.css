@@ -4,6 +4,8 @@
   --volume-gap: 12px;
   /* The room of the music's bars, over the line. */
   --wave: 26px;
+  /* The room of the times and the two lanes of her face, over the music's bars. */
+  --lanes: 0px;
 
   position: absolute;
   right: 0;
@@ -15,9 +17,14 @@
   align-items: center;
   gap: var(--ef-sp-20);
   height: var(--foot);
-  padding: calc(var(--wave) + var(--ef-sp-4)) 29px 0 41px;
-  background: linear-gradient(transparent var(--wave), color-mix(in srgb, var(--ef-popup-text) 62%, transparent) 0);
+  padding: calc(var(--lanes) + var(--wave) + var(--ef-sp-4)) 29px 0 41px;
+  background: linear-gradient(transparent var(--open, var(--wave)), color-mix(in srgb, var(--ef-popup-text) 62%, transparent) 0);
   color: var(--ef-hud-ink);
+}
+
+.deck[data-zoomed] {
+  --lanes: 50px;
+  --open: 0px;
 }
 
 /* The bar over the whole width: a 2 px line, the music's bars standing on it; all of it takes the pointer. */
@@ -29,10 +36,19 @@
   right: 0;
   left: 0;
   z-index: 2;
-  height: calc(var(--wave) + 8px);
+  height: calc(var(--lanes) + var(--wave) + 8px);
   outline: none;
-  background: linear-gradient(90deg, var(--ef-accent) calc(var(--f) * 100%), var(--ef-k-w35) 0) 0 var(--wave) / 100% 2px no-repeat;
+  background: linear-gradient(90deg, var(--ef-accent) calc(var(--f) * 100%), var(--ef-k-w35) 0) 0 calc(var(--lanes) + var(--wave)) / 100% 2px no-repeat;
   touch-action: none;
+}
+
+/* What lies past the part shown ends at the edge; the letters over the bar stay. */
+.deck[data-zoomed] .track {
+  overflow-x: clip;
+}
+
+.track[data-elsewhere] .head {
+  display: none;
 }
 
 .track[data-seek] {
@@ -41,7 +57,7 @@
 
 .wave {
   position: absolute;
-  top: 0;
+  top: var(--lanes);
   left: 0;
   width: 100%;
   height: var(--wave);
@@ -70,7 +86,7 @@
 /* The shots of the dance's own camera. */
 .cuts i {
   position: absolute;
-  top: calc(var(--wave) + 3px);
+  top: calc(var(--lanes) + var(--wave) + 3px);
   width: 1.5px;
   height: 5px;
   background: var(--ef-k-w40);
@@ -80,9 +96,63 @@
 .part {
   position: absolute;
   top: 0;
-  height: calc(var(--wave) + 2px);
+  height: calc(var(--lanes) + var(--wave) + 2px);
   background: color-mix(in srgb, var(--ef-accent) 34%, transparent);
   pointer-events: none;
+}
+
+/* What she leaves out of the dance. */
+.left {
+  position: absolute;
+  top: 0;
+  height: calc(var(--lanes) + var(--wave) + 2px);
+  background: color-mix(in srgb, var(--ef-popup-text) 66%, transparent);
+  pointer-events: none;
+}
+
+/* A flag on its pole. */
+.mark {
+  position: absolute;
+  top: 0;
+  left: clamp(0px, calc(var(--f) * 100% - 1px), calc(100% - 10px));
+  width: 12px;
+  height: calc(var(--lanes) + var(--wave) + 2px);
+  padding: 0;
+  border: 0;
+  border-left: 1.5px solid var(--ef-hud-ink);
+  background: linear-gradient(var(--ef-hud-ink), var(--ef-hud-ink)) 0 0 / 8px 8px no-repeat;
+}
+
+.mark:hover:not(:disabled) {
+  border-color: var(--ef-accent);
+  background-image: linear-gradient(var(--ef-accent), var(--ef-accent));
+}
+
+.lanes,
+.lanes canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: var(--lanes);
+  pointer-events: none;
+}
+
+.lanes b {
+  position: absolute;
+  left: 0;
+  padding: 0 var(--ef-sp-6);
+  background: var(--ef-base);
+  color: var(--ef-hud-ink);
+  font: var(--ef-fw-medium) var(--ef-fs-micro) / 14px var(--ef-font-sans);
+}
+
+.lanes [data-lane='mouth'] {
+  top: 17px;
+}
+
+.lanes [data-lane='face'] {
+  top: 33px;
 }
 
 .handle {
@@ -126,6 +196,9 @@
 
 .clock {
   flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--ef-k-w82);
   font: var(--ef-fw-regular) var(--ef-fs-text) / 24px var(--ef-font-num);
   font-variant-numeric: tabular-nums;
@@ -177,9 +250,50 @@
   background: var(--ef-k-w20);
 }
 
-.chip[aria-expanded='true'] {
+.chip:is([aria-expanded='true'], [aria-pressed='true']) {
   background: var(--ef-btn-light);
   color: var(--ef-on-accent);
+}
+
+/* Something is set behind it. */
+.chip[data-on]:not([aria-expanded='true']) {
+  color: var(--ef-accent);
+}
+
+.stretch {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+}
+
+.timer {
+  position: relative;
+  display: inline-flex;
+}
+
+.timerPop {
+  position: absolute;
+  bottom: calc(100% + var(--volume-gap));
+  left: 0;
+  z-index: 3;
+  display: grid;
+  gap: var(--ef-sp-8);
+  padding: var(--ef-sp-12);
+  background: var(--ef-base);
+  box-shadow: var(--ef-shadow-card);
+  font: var(--ef-fw-regular) var(--ef-fs-12h) / 1.45 var(--ef-font-sans);
+  white-space: nowrap;
+}
+
+.timerPop label {
+  display: grid;
+  grid-template-columns: 1fr 168px;
+  gap: var(--ef-sp-12);
+  align-items: center;
 }
 
 /* The loop's mark lies in its key's left end. */
@@ -384,7 +498,7 @@
     --wave: 20px;
 
     gap: var(--ef-sp-12);
-    padding: calc(var(--wave) + var(--ef-sp-4)) var(--ef-sp-14) 0 var(--ef-sp-20);
+    padding: calc(var(--lanes) + var(--wave) + var(--ef-sp-4)) var(--ef-sp-14) 0 var(--ef-sp-20);
   }
 
   .line {

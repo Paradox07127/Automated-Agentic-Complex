@@ -200,12 +200,14 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   /** The dance that moves on the stage. */
   const [moving, setMoving] = useState<string | null>(null);
   const ended = useRef(() => {});
+  /** The second at which the dance shown is over. */
+  const endsAt = useRef(Infinity);
   useEffect(() => getBridge().avatar.preview.onPosition((p) => {
     const was = heard.current;
     heard.current = p;
     setStageError(p?.stageError);
     setMoving(p?.playing ? p.action : null);
-    if (p && !p.playing && was?.playing && was.action === p.action && p.t >= p.duration - END_S && p.action === staged.current) ended.current();
+    if (p && !p.playing && was?.playing && was.action === p.action && p.t >= Math.min(p.duration, endsAt.current) - END_S && p.action === staged.current) ended.current();
   }), []);
 
   const noCharacter = roster?.length === 0 ? t('page.noOperators') : null;
@@ -219,9 +221,10 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const why = (e: MmdEntry) => notPlayable(e, current);
   const dances = useDances(dance);
   // Her reports, 4 a second, draw the player alone.
-  const [run, setRun] = useState<{ id: string; paused: boolean } | null>(null);
-  useEffect(() => getBridge().avatar.onActionProgress((p) => setRun((was) => (p === null ? null : was?.id === p.id && was.paused === p.paused ? was : { id: p.id, paused: p.paused }))), []);
-  const onDesk = entries.find((e) => e.id === (dances.state?.now ?? run?.id));
+  const [run, setRun] = useState<{ id: string; paused: boolean; rate: number } | null>(null);
+  useEffect(() => getBridge().avatar.onActionProgress((p) => setRun((was) => (p === null ? null : was?.id === p.id && was.paused === p.paused && was.rate === p.rate ? was : { id: p.id, paused: p.paused, rate: p.rate }))), []);
+  // One counted in or being made for the desktop is the desktop's already.
+  const onDesk = entries.find((e) => e.id === (dances.state?.now ?? dances.state?.coming ?? run?.id));
   // The page follows the desktop, and stays on its last dance once it stops.
   const [followed, setFollowed] = useState<string>();
   if (followed !== onDesk?.id) {
@@ -268,13 +271,16 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     return refresh();
   });
   const placed = picked && sound.of(picked);
+  endsAt.current = placed?.trim?.to ?? Infinity;
   const failed = (key: 'inspector.offsetFailed' | 'page.stopFailed') => (e: unknown) => void toast(t(key, { reason: shellReason(e) }), { severity: 'danger' });
   // What the user asked for until it is saved.
   const [asked, setAsked] = useState<number | null>(null);
   const speeds = useRef(0);
   /** Ends once the speed and the mode picked last are saved: a play has them. */
   const asking = useRef<Promise<unknown>>(Promise.resolve());
-  const speed = asked ?? dances.state?.speed ?? 1;
+  // A dance played alone, from the ring, has its own.
+  const alone = run !== null && dances.state?.now === null;
+  const speed = asked ?? (alone ? run.rate : dances.state?.speed) ?? 1;
   const setSpeed = (v: number) => {
     const mine = (speeds.current += 1);
     setAsked(v);
@@ -289,7 +295,8 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   };
   /** On the stage, from its start. */
   const preview = (id: string) => {
-    again.current = { action: id, t: 0, duration: 0, playing: true };
+    const e = entries.find((x) => x.id === id);
+    again.current = { action: id, t: (e && sound.of(e).trim?.from) ?? 0, duration: 0, playing: true };
     setSel(id);
     setSeen(mmdImport.note);
     setRequest((r) => r + 1);
@@ -332,6 +339,20 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   useEffect(() => {
     if (desk) giveWay();
   }, [desk]);
+  // Her renderer may not take one: this page asked for it, or another window did.
+  const refusal = dances.state?.refused;
+  const told = useRef(refusal);
+  useEffect(() => {
+    if (refusal && dances.state && told.current?.id !== refusal.id && !document.hidden) playFailed({ code: refusal.reason });
+    told.current = refusal;
+  }, [refusal?.id, refusal?.reason]);
+  // Another window imported, changed or removed a dance.
+  const version = dances.state?.library;
+  const read = useRef(version);
+  useEffect(() => {
+    if (read.current !== undefined && version !== undefined && read.current !== version) void refresh();
+    read.current = version;
+  }, [version]);
   const plays = useRef(0);
   // 停止, another character and 舞蹈 turned off end a play still waiting for a save.
   useEffect(() => void (plays.current += 1), [current, dance]);
@@ -399,9 +420,13 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const framed = picked?.stage && playable && !desk && stageError === undefined;
   const cannot = picked && faulty != null ? t('page.notPlayable', { title: picked.title, why: faulty }) : null;
   const withDeck = dance && entries.length > 0;
+  const [zoomed, setZoomed] = useState(false);
+  const here = useRef<() => number | null>(() => null);
+  const view = useRef<(to: [turn: number, tilt: number] | null) => void>(() => {});
+  const besides = order.some((id) => id !== picked?.id);
 
   return (
-    <div ref={opRef} className={`${opStyles.op} ${styles.sized} ${styles.page}`} data-page="mmd" data-view="mmd" data-foot={withDeck || undefined}>
+    <div ref={opRef} className={`${opStyles.op} ${styles.sized} ${styles.page}`} data-page="mmd" data-view="mmd" data-foot={withDeck ? (zoomed ? 'tall' : 'low') : undefined}>
       {shell.ground && createPortal(<Backdrop deck={withDeck} />, shell.ground)}
       <ReadIssue shell q={list} what={t('reads.library')} />
       {/* The stage says that the dance is being made, which this read waits for too. */}
@@ -433,6 +458,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
               blocked={offline || switching}
               why={ch ? (offline ? t('page.processDown') : switching ? t('page.switching') : null) : null}
               desk={desk}
+              view={view}
               stageError={stageError}
               lyrics={placed?.lyrics?.shown && detailQ.data?.lyrics ? { words: detailQ.data.lyrics, offsetS: (placed.bgm?.offsetS ?? 0) + placed.lyrics.offsetS, rate: speed } : null}
               failure={failedSwitch ? { text: t('page.switchFailed', { name: failedSwitch.target.name, reason: failedSwitch.reason }), onRetry: shell.onRetry, onDismiss: shell.onDismiss } : null}
@@ -468,7 +494,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                   setMedia({ ...e, bgm: e.bgm && { ...e.bgm, ...at.bgm }, vocal: e.vocal && { ...e.vocal, ...at.vocal }, lyrics: e.lyrics && { ...e.lyrics, ...at.lyrics } });
                 }}
                 onRemove={setRemoving}
-                offsets={(e) => <Offsets entry={e} sound={sound} editOff={editOff} />}
+                offsets={(e) => <Offsets entry={e} sound={sound} editOff={editOff} here={() => (e.id === picked?.id ? here.current() : null)} />}
               />
             )}
           </section>
@@ -486,6 +512,15 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
               onSpeed={setSpeed}
               volume={native ? { value: Number(native.saved.danceVolume ?? 1), onChange: (v) => settings.save({ danceVolume: v }, t('features:character.transport.volume')) } : null}
               place={track}
+              sides={desk ? (dances.state?.sides ?? { previous: false, next: false }) : { previous: besides, next: besides }}
+              placed={placed}
+              onPlaced={(to) => picked && sound.set(picked, { ...sound.of(picked), ...to })}
+              editOff={editOff}
+              queue={dances.state}
+              onQueue={(c) => void dances.change(c).catch(failed('inspector.offsetFailed'))}
+              onView={(to) => view.current(to)}
+              here={here}
+              onZoomed={setZoomed}
               onStep={step}
               onFind={() => shelf.current?.find()}
               onPlay={() => play(shelf.current?.playOf() ?? (queued.includes(picked!.id) ? { start: picked!.id } : { ids: can, from: 'all', start: picked!.id }))}
@@ -549,6 +584,8 @@ interface StageProps {
   blocked: boolean;
   why: string | null;
   desk: boolean;
+  /** Turns the picture to a side of her; null puts it back. */
+  view: { current: (to: [turn: number, tilt: number] | null) => void };
   /** Why what stands behind her does not show, as the renderer says it. */
   stageError: string | undefined;
   /** Those of `action` to show over its preview. */
@@ -566,6 +603,7 @@ function Stage(p: StageProps) {
   }, [preview.phase]);
   const on = !!p.character;
   const inspect = useInspect(on ? grip : null, el, `${p.character}|${p.action ?? ''}`);
+  p.view.current = (to) => !p.desk && (to ? inspect.look(...to) : inspect.reset());
   const why = p.why ?? (p.action && preview.phase === 'failed' && preview.failure.code === 'plugin_off' ? offReason('dance') : null);
   const failed = !why && preview.phase === 'failed' ? preview.message : null;
   const making = p.making != null ? t('page.making') : null;

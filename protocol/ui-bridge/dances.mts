@@ -17,6 +17,8 @@ export interface DanceShelf {
   from: string | null;
   loop: DanceLoop;
   speed: number;
+  /** Seconds counted down on the desktop before a dance begins there; 0 for none. */
+  countIn: number;
   favorites: string[];
   lists: DanceList[];
 }
@@ -29,7 +31,22 @@ export interface DancesState extends DanceShelf {
   now: string | null;
   /** The dance the queue stopped at before its end, while it is still in it; null while it plays. */
   resume: string | null;
+  /** The dance of the queue that comes next to the desktop, while it is made or counted in; null once it plays. */
+  coming: string | null;
+  /** When the dance counted in begins, in epoch milliseconds. */
+  startsAt: number | null;
+  /** The dances until the queue stops, with the one that plays; null for no end. */
+  left: number | null;
+  /** Whether the queue has a dance on either side of the one that plays. */
+  sides: { previous: boolean; next: boolean };
+  /** The dance her renderer did not take, and its reason; null once another is sent. */
+  refused: { id: string; reason: string } | null;
+  /** Goes up with each change of the library. */
+  library: number;
 }
+
+export const COUNT_IN_MAX = 10;
+export const LEFT_MAX = 20;
 
 /** One change. `in`, `to` and `from` name `queue`, `favorites` or a list's id; `before` null is the end. */
 export type DancesChange =
@@ -49,6 +66,8 @@ export type DancesChange =
   | { op: 'loop'; loop: DanceLoop }
   /** Of the dances after the one playing. */
   | { op: 'speed'; speed: number }
+  | { op: 'countIn'; seconds: number }
+  | { op: 'left'; count: number | null }
   /** Undo: puts these back as they were. */
   | { op: 'restore'; shelf: Partial<Pick<DanceShelf, 'queue' | 'from' | 'favorites' | 'lists'>> };
 
@@ -59,7 +78,9 @@ export type DancesPlay = { ids?: string[]; from?: string | null; start?: string 
 /** `empty`: nothing in the queue that she can play. `not_started`: the avatar took nothing. */
 export type DancesPlayResult = { ok: true } | { ok: false; reason: 'empty' | 'not_started' };
 
-export const EMPTY_SHELF: DanceShelf = { queue: [], from: null, loop: 'all', speed: 1, favorites: [], lists: [] };
+export const EMPTY_SHELF: DanceShelf = { queue: [], from: null, loop: 'all', speed: 1, countIn: 0, favorites: [], lists: [] };
+/** With no dance on the desktop. */
+export const EMPTY_DANCES: DancesState = { ...EMPTY_SHELF, played: {}, now: null, resume: null, coming: null, startsAt: null, left: null, sides: { previous: false, next: false }, refused: null, library: 0 };
 
 const placed = <T,>(all: readonly T[], moved: readonly T[], at: number): T[] => [...all.slice(0, at), ...moved, ...all.slice(at)];
 
@@ -113,6 +134,9 @@ export function changedShelf(shelf: DanceShelf, change: DancesChange, now: strin
     }
     case 'loop': return change.loop === shelf.loop ? shelf : { ...shelf, loop: change.loop };
     case 'speed': return change.speed === shelf.speed ? shelf : { ...shelf, speed: change.speed };
+    case 'countIn': return change.seconds === shelf.countIn ? shelf : { ...shelf, countIn: change.seconds };
+    // The player's own: no show after this one has it.
+    case 'left': return shelf;
     case 'restore': {
       const restored = { ...shelf, ...change.shelf };
       if (restored.from !== 'all' && restored.from !== 'favorites' && !restored.lists.some((l) => l.id === restored.from)) restored.from = null;

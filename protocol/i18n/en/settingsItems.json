@@ -190,6 +190,13 @@
     "key_dance_part_end": "Loop End",
     "key_dance_slower": "Slower",
     "key_dance_faster": "Faster",
+    "key_dance_mark": "Add a Mark, or Remove the One There",
+    "key_dance_zoom": "Zoom the Timeline In or Out",
+    "key_dance_view_front": "View from the Front",
+    "key_dance_view_side": "View from the Side",
+    "key_dance_view_back": "View from the Back",
+    "key_dance_view_top": "View from Above",
+    "key_dance_view_own": "Use the Dance's Own Camera",
     "key_dance_favorite": "Favorite or Unfavorite"
   },
   "options": {

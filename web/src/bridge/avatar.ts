@@ -15,6 +15,8 @@ export interface ActionProgress {
   rate: number;
   /** How many seconds earlier its music is than when it began. */
   shiftS: number;
+  /** The seconds of it that repeat; null for none. */
+  part: [number, number] | null;
 }
 
 /**

@@ -48,6 +48,13 @@
 | `{key:hk_dance_part_end}` | 选段结尾 | ] | ] |
 | `{key:hk_dance_slower}` | 放慢 | - | - |
 | `{key:hk_dance_faster}` | 加快 | = | = |
+| `{key:hk_dance_mark}` | 加标记或删掉 | M | M |
+| `{key:hk_dance_zoom}` | 放大进度条或看全曲 | Z | Z |
+| `{key:hk_dance_view_front}` | 看正面 | 1 | 1 |
+| `{key:hk_dance_view_side}` | 看侧面 | 3 | 3 |
+| `{key:hk_dance_view_back}` | 看背面 | 5 | 5 |
+| `{key:hk_dance_view_top}` | 从上往下看 | 7 | 7 |
+| `{key:hk_dance_view_own}` | 用舞蹈自带的镜头 | 0 | 0 |
 | `{key:hk_dance_favorite}` | 收藏或取消收藏 | F | F |
 
 ## 新手上路

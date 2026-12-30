@@ -65,6 +65,7 @@ export function DanceRoot() {
   if (progress !== null) last.current = progress;
   const shown = progress ?? last.current;
   const at = useMemo(() => progress && progress.id === id ? { t: progress.tS, paused: progress.paused } : null, [progress, id]);
+  const startsAt = state?.startsAt ?? null;
   const on = state !== null && shown !== null && (state.near || fresh || held || level || open || shown.paused || note !== null);
   return (
     <div ref={ref} className={panel.cover} data-theme="dark">
@@ -73,6 +74,7 @@ export function DanceRoot() {
           <DanceLyrics key={id} className={styles.lyrics} words={state.lyrics} offsetS={state.lyrics.offsetS + (progress?.shiftS ?? 0)} rate={progress?.rate ?? 1} at={at} />
         </div>
       )}
+      {startsAt !== null && <CountIn key={startsAt} to={startsAt} />}
       {open && state.bar && shown && <DancePanel now={state.id} paused={shown.paused} />}
       {state?.bar && shown && (
         <section className={styles.bar} data-region={on || undefined} data-on={on || undefined} onPointerDown={() => setHeld(true)} aria-label={t('dance.title')}>
@@ -95,4 +97,16 @@ export function DanceRoot() {
       )}
     </div>
   );
+}
+
+/** The seconds until she begins, one after the other over the strip's place. */
+function CountIn({ to }: { to: number }) {
+  const secondsLeft = () => Math.ceil((to - Date.now()) / 1000);
+  const [left, setLeft] = useState(secondsLeft);
+  useEffect(() => {
+    if (left <= 0) return;
+    const timer = setTimeout(() => setLeft(secondsLeft()), Math.max(20, to - Date.now() - (left - 1) * 1000));
+    return () => clearTimeout(timer);
+  }, [left]);
+  return left > 0 && <b key={left} className={styles.count} role="timer">{left}</b>;
 }

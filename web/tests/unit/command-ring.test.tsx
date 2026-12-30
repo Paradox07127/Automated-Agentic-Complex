@@ -8,7 +8,7 @@ import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { createQueryClient } from '../../src/data/queryClient';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { CmdRoot } from '../../src/surfaces/desktop/CmdRoot';
-import { EMPTY_SHELF } from '../../../protocol/ui-bridge/dances.mts';
+import { EMPTY_DANCES } from '../../../protocol/ui-bridge/dances.mts';
 import { GIFT_IDS, type Gift, WHEEL_BOX } from '../../../protocol/ui-bridge/desktop.mts';
 import { isDisabled } from './dom';
 import { stubMatchMedia } from './mediaStub';
@@ -60,9 +60,9 @@ describe('her wheel', () => {
   const labels = () => screen.getAllByRole('menuitem').map((s) => s.getAttribute('aria-label'));
   const marked = () => screen.getAllByRole('menuitem').filter((s) => s.dataset.on).map((s) => s.getAttribute('aria-label'));
   const writes = (request: { mock: { calls: unknown[][] } }) => request.mock.calls.filter(([method]) => method !== 'GET').map(([, path, body]) => [path, body]);
-  const dance = (id: string, title = id): MmdEntry => ({ id, title, durationS: 252, bgm: { name: 'a.wav', offsetS: null }, vocal: null, stage: null, lyrics: null, hasCamera: true, useCamera: true, ikOff: false, footIk: 'file' as const, importedAt: 0, hasFace: true, project: null, role: null, failed: {} });
+  const dance = (id: string, title = id): MmdEntry => ({ id, title, durationS: 252, bgm: { name: 'a.wav', offsetS: null }, vocal: null, stage: null, lyrics: null, hasCamera: true, useCamera: true, ikOff: false, footIk: 'file' as const, trim: null, faceWeight: 1, marks: [], importedAt: 0, hasFace: true, project: null, role: null, failed: {} });
 
-  const shelf = (queue: string[], resume: string | null = null) => ({ ...EMPTY_SHELF, queue, resume, now: null, played: {} });
+  const shelf = (queue: string[], resume: string | null = null) => ({ ...EMPTY_DANCES, queue, resume });
 
   it('a greyed slot says why and runs nothing; a number runs its slot and closes the wheel', async () => {
     const { action, close, press, wheel } = await wheelOn({ capture: false });

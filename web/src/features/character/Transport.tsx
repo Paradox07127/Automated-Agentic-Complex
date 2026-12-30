@@ -50,14 +50,14 @@ export function PlayKey({ paused, onToggle, disabled, title }: { paused: boolean
   );
 }
 
-/** A bar over `total` seconds: a press or drag and the arrow keys seek, the space key toggles; `now` null turns it off. */
-export function useSeekBar(now: number | null, total: number, seek: (at: number) => void, toggle: () => void) {
+/** A bar over `total` seconds, or over `view` of them: a press or drag and the arrow keys seek, the space key toggles; `now` null turns it off. */
+export function useSeekBar(now: number | null, total: number, seek: (at: number) => void, toggle: () => void, view?: () => { from: number; span: number }) {
   const [drag, setDrag] = useState<number | null>(null);
   // The pointer is down on the bar; read by events that come before the next render.
   const held = useRef(false);
   const at = (e: PointerEvent<HTMLDivElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    return r.width > 0 ? clamp((e.clientX - r.left) / r.width, 0, 1) * total : 0;
+    const r = e.currentTarget.getBoundingClientRect(), { from, span } = view?.() ?? { from: 0, span: total };
+    return r.width > 0 ? from + clamp((e.clientX - r.left) / r.width, 0, 1) * span : 0;
   };
   const bar: HTMLAttributes<HTMLDivElement> = {
     onPointerDown: (e) => {

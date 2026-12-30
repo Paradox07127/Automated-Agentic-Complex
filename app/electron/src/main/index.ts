@@ -107,7 +107,7 @@ import { coalescedRestart, cutOff, ProcessHistory } from './ops/supervisor.ts';
 import { runAgentdTool, stopTools as stopRunningTools } from './ops/tools.ts';
 import { HelperSupervisor } from './helper/supervisor.ts';
 import { WorkspaceWatch } from './helper/workspace.ts';
-import { danceKey, danceLibraryChanged, playlistSides, stopMaking } from './ops/avatar.ts';
+import { countedIn, danceKey, danceLibraryChanged, playlistSides, stopMaking } from './ops/avatar.ts';
 import { Overlays } from './overlays.ts';
 import {
   nodePorts, type PackagedLaunch, packagedConfigPath, packagedContents, preparePackaged, type PreparingView, webRoot,
@@ -774,7 +774,13 @@ let dancing: { playId: string; id: string; musicS?: Promise<number> } | null = n
 let danceReads = 0;
 const tellDance = async (): Promise<void> => {
   const now = dancing, read = ++danceReads;
-  if (now === null) return overlays.dance?.plays(null);
+  if (now === null) {
+    const counted = mainCtx && countedIn(mainCtx);
+    if (!counted) return overlays.dance?.plays(null);
+    const { title } = await dances!.told(counted.id).catch(() => ({ title: counted.id }));
+    if (read === danceReads) overlays.dance?.plays({ id: counted.id, title, previous: false, next: false, lyrics: null }, counted.at);
+    return;
+  }
   const told = dances!.told(now.id).catch(() => ({ title: now.id, musicS: 0, lyrics: null }));
   const from = await (now.musicS ??= told.then((t) => t.musicS)), { title, lyrics } = await told;
   if (read !== danceReads) return;
@@ -1449,7 +1455,7 @@ function opsContext(surface: Surface): OpsContext {
     // agentd sends no voice_state when its voice engine restarts: each read asks it for the pids again.
     processHistory, voicePids: async () => (agentdState.kind === 'running' ? diagVoicePids(await readConnections()) : null),
     looks, switcher, dances,
-    queueChanged: () => { if (dancing) void tellDance(); },
+    queueChanged: () => void tellDance(),
     placement: placer,
     preview,
     mocapLive: mocap,

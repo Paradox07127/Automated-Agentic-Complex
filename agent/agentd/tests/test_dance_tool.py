@@ -182,7 +182,7 @@ class DanceToolTests(unittest.TestCase):
         [song] = self.add((self.vmd("one"), self.wav("first.wav"))); action = song["id"]
         detail = lambda: self.tool("detail", "--character", "fixture", "--action", action, "--limit", GB)["detail"]
         music = lambda: self.listed()[action]["bgm"]
-        self.assertEqual((music()["name"], len(detail()["lanes"]["loudness"])), ("first.wav", 600))
+        self.assertEqual((music()["name"], len(detail()["lanes"]["loudness"])), ("first.wav", 20 * self.listed()[action]["duration_s"]))
         with (self.root / "second.wav").open("wb") as file: file.write((self.root / "first.wav").read_bytes()[:-400])
         self.tool("media", "--action", action, "--bgm", self.root / "second.wav")
         self.assertEqual((music()["name"], len(self.sources())), ("second.wav", 2), "the first music is gone")
@@ -409,6 +409,24 @@ class DanceToolTests(unittest.TestCase):
         self.tool("media", "--action", action, "--use-camera"); self.assertEqual(seen(), [True] * 3)
         self.assertEqual(self.refused("media", "--action", plain["id"], "--no-use-camera"), "no_source")
 
+    def test_a_part_a_weaker_face_and_marks_need_no_new_bake(self):
+        self.installed(others=["second"])
+        [song] = self.add((self.vmd("one", 4), None)); action = song["id"]; folders = [self.bake(action), self.bake(action, "second")]
+        def seen(folders):
+            told = self.listed()[action]
+            said = [json.loads((folder / "dance.json").read_text(encoding="utf-8")) for folder in folders]
+            self.assertEqual(said[0]["from"], said[1]["from"])
+            return told["trim"], told["face_weight"], [(m["t"], m["name"]) for m in told["marks"]], (said[1]["from"], said[1]["to"], said[1]["face_weight"])
+        self.assertEqual(seen(folders), (None, 1, [], (0, 0, 1)))
+        marks = [dict(t=3, name=""), dict(t=1.5, name="副歌")]
+        self.tool("media", "--action", action, "--trim", 1, 99, "--face-weight", .4, "--marks", json.dumps(marks))
+        after = ([1, 4], .4, [(1.5, "副歌"), (3, "")], (1, 4, .4))
+        self.assertEqual(seen(folders), after, "it ends with the dance at the latest")
+        self.tool("trim", "--limit", 0); folders = [self.bake(action), self.bake(action, "second")]
+        self.assertEqual(seen(folders), after, "made again as chosen")
+        self.tool("media", "--action", action, "--no-trim"); self.assertEqual(seen(folders)[0], None)
+        self.assertEqual(self.refused("media", "--action", action, "--trim", 2, 1), "bad_source")
+
     def test_a_dance_whose_foot_ik_is_changed_is_made_again(self):
         self.installed(); [song] = self.add((self.vmd("one"), None)); action = song["id"]; folder = self.bake(action)
         baked = lambda: json.loads((self.bake(action) / "body.json").read_text(encoding="utf-8"))["curve_provenance"]["foot_ik"]
@@ -435,7 +453,7 @@ class DanceToolTests(unittest.TestCase):
         told = lambda: [(e["ik_off"], e["use_camera"], e["foot_ik"]) for e in map(self.listed().get, songs)]
         self.assertEqual(told(), [(True, True, "file"), (False, True, "file"), (True, True, "file")])
         index = self.songs / "index.json"; doc = json.loads(index.read_bytes())
-        for entry in doc["entries"]: del entry["ik_off"], entry["use_camera"]
+        for entry in doc["entries"]: del entry["ik_off"], entry["use_camera"], entry["trim"], entry["face_weight"], entry["marks"]
         index.write_text(json.dumps(doc), encoding="utf-8")
         (self.songs / "sources" / next(e for e in doc["entries"] if e["id"] == songs[2])["source"]["file"]).unlink()
         after = [(True, True, "file"), (False, True, "file"), (False, True, "file")]

@@ -41,7 +41,7 @@ test('the strip stands over the Dock while she dances and leaves the keyboard to
     s.overlay.plays(DANCE);
     s.follow();
     assert.ok(s.made[0]!.includes('bounds 120,298 1200x520'));
-    assert.deepEqual(s.states.at(-1), { ...DANCE, bar: true, near: false, volume: 0.8 });
+    assert.deepEqual(s.states.at(-1), { ...DANCE, startsAt: null, bar: true, near: false, volume: 0.8 });
     const near = (ms: number) => {
       for (const until = now + ms; now < until;) t.mock.timers.tick((now += 50, 50));
       return s.states.at(-1)!.near;
@@ -161,7 +161,7 @@ test('the lyrics stand there without the strip where it is switched off, and go 
     assert.equal(s.overlay.open, false, 'nothing to show');
     s.overlay.plays({ ...DANCE, lyrics: LYRICS });
     s.follow();
-    assert.deepEqual(s.states.at(-1), { ...DANCE, lyrics: LYRICS, bar: false, near: false, volume: 0.8 });
+    assert.deepEqual(s.states.at(-1), { ...DANCE, startsAt: null, lyrics: LYRICS, bar: false, near: false, volume: 0.8 });
     s.kept.bar = true;
     s.overlay.settingChanged();
     assert.equal(s.states.at(-1)!.bar, true);

@@ -47,6 +47,8 @@ export interface PreviewView {
   pan?: [number, number];
   frame?: [number, number, number, number];
   silhouette?: number;
+  /** Through the camera that follows her, not the one the dance has. */
+  free?: boolean;
 }
 
 /** A stage preview's playhead: `t` seconds of `duration` into her clip. */

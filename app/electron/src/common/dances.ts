@@ -1,11 +1,12 @@
 // The shared dance shelf at the config.json and page boundaries.
-import { DANCE_LOOPS, EMPTY_SHELF, type DanceList, type DancesChange, type DanceShelf, type DancesPlay, type DancesState } from '../../../../protocol/ui-bridge/dances.mts';
+import { COUNT_IN_MAX, DANCE_LOOPS, EMPTY_SHELF, LEFT_MAX, type DanceList, type DancesChange, type DanceShelf, type DancesPlay, type DancesState } from '../../../../protocol/ui-bridge/dances.mts';
 import { BridgeFailure } from './bridge.ts';
 import { isSpeed, motionID, motionTitle } from './character.ts';
 import { finite, isObject, oneOf } from './json.ts';
 
 export interface SavedDances { shelf: DanceShelf; played: DancesState['played'] }
 
+const isCountIn = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= COUNT_IN_MAX;
 const validId = (v: unknown): v is string => motionID(v) !== null;
 const savedIds = (v: unknown): string[] => Array.isArray(v) ? [...new Set(v.filter(validId))] : [];
 
@@ -23,7 +24,7 @@ export function savedDances(config: Record<string, unknown>): SavedDances {
     if (validId(id) && finite(at)) played[id] = at;
   }
   return { shelf: { queue: savedIds(q.items), from: motionID(q.from), loop: oneOf(DANCE_LOOPS, q.loop) ? q.loop : EMPTY_SHELF.loop,
-    speed: isSpeed(q.speed) ? q.speed : EMPTY_SHELF.speed, favorites: savedIds(own.favorites), lists }, played };
+    speed: isSpeed(q.speed) ? q.speed : EMPTY_SHELF.speed, countIn: isCountIn(q.count_in) ? q.count_in : EMPTY_SHELF.countIn, favorites: savedIds(own.favorites), lists }, played };
 }
 
 function invalid(): never { throw new BridgeFailure('invalid_args', 'dance queue or list'); }
@@ -46,6 +47,8 @@ export function danceChangeArg(c: unknown): DancesChange {
     case 'order': return { op: c.op, list: id(c.list), before: optionalId(c.before) };
     case 'loop': return oneOf(DANCE_LOOPS, c.loop) ? { op: c.op, loop: c.loop } : invalid();
     case 'speed': return isSpeed(c.speed) ? { op: c.op, speed: c.speed } : invalid();
+    case 'countIn': return isCountIn(c.seconds) ? { op: c.op, seconds: c.seconds } : invalid();
+    case 'left': return c.count === null || (Number.isInteger(c.count) && (c.count as number) >= 1 && (c.count as number) <= LEFT_MAX) ? { op: c.op, count: c.count as number | null } : invalid();
     case 'restore': {
       if (!isObject(c.shelf)) invalid();
       const restore: DancesChange = { op: c.op, shelf: {} };

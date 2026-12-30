@@ -36,11 +36,11 @@ const ANNOTATE_DEMO: AnnotateOverlayState = {
 
 const done = async (): Promise<void> => {};
 
-const DANCE_DEMO: DanceBarState = { id: 'mmd_honeymoon', title: '蜜月アン・ドゥ・トロワ', previous: true, next: true, lyrics: { lines: SONG, offsetS: 0 }, bar: true, volume: 0.8, near: true };
+const DANCE_DEMO: DanceBarState = { id: 'mmd_honeymoon', title: '蜜月アン・ドゥ・トロワ', previous: true, next: true, lyrics: { lines: SONG, offsetS: 0 }, bar: true, volume: 0.8, near: true, startsAt: null };
 export const fakeDance: DanceOps = { onState: (cb) => (cb(DANCE_DEMO), () => {}), setVolume: done };
 /** On its own page alone, where it stands paused: a browser has no renderer to move it. */
 export const danceProgress: AvatarOps['onActionProgress'] = (cb) => {
-  if (window.location.hash.startsWith('#/dance')) cb({ id: DANCE_DEMO.id, tS: 13, durationS: 200, paused: true, rate: 1, shiftS: 0 });
+  if (window.location.hash.startsWith('#/dance')) cb({ id: DANCE_DEMO.id, tS: 13, durationS: 200, paused: true, rate: 1, shiftS: 0, part: null });
   return () => {};
 };
 

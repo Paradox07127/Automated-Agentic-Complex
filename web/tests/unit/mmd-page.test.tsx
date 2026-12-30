@@ -5,6 +5,8 @@ import type { ActionProgress } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, MmdEntry } from '../../src/bridge/protocol';
 import type { PreviewPosition } from '../../src/bridge/motionOverrides';
+import { EMPTY_DANCES, type DancesState } from '../../../protocol/ui-bridge/dances.mts';
+import { PLAY_REFUSED } from '../../src/features/character/labels';
 import { MmdPage, type MmdShell } from '../../src/pages/mmd/Page';
 import type { DanceSound } from '../../src/pages/mmd/useSound';
 import { pluginKey } from '../../src/shell/plugins';
@@ -17,7 +19,7 @@ let bridge: AgenticComplexBridge;
 vi.mock('../../src/pages/mmd/Shelf', () => import('./shelfStandIn'));
 const SHELL: MmdShell = { pending: null, onPick: vi.fn(), onImport: vi.fn(), sw: { phase: 'idle' }, onRetry: vi.fn(), onDismiss: vi.fn() };
 const DANCE: MmdEntry = {
-  id: 'mmd_a', title: '舞蹈甲', durationS: 12.5, bgm: { name: 'a.wav', offsetS: null }, vocal: null, stage: null, lyrics: null, hasCamera: true, useCamera: true, ikOff: false, footIk: 'file' as const, importedAt: 0, hasFace: false, project: null, role: null,
+  id: 'mmd_a', title: '舞蹈甲', durationS: 12.5, bgm: { name: 'a.wav', offsetS: null }, vocal: null, stage: null, lyrics: null, hasCamera: true, useCamera: true, ikOff: false, footIk: 'file' as const, trim: null, faceWeight: 1, marks: [], importedAt: 0, hasFace: false, project: null, role: null,
   failed: {},
 };
 const SAVED = { ok: true as const, action: { id: 'mmd_a', title: '舞蹈甲', format: 'vmd', durationS: 12.5, hasBgm: true, warnings: [] } };
@@ -73,7 +75,7 @@ describe('舞蹈 page', () => {
     const hide = vi.spyOn(bridge.avatar.preview, 'hide');
     await mount();
     await waitFor(() => expect(show).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'mmd_a' })));
-    await act(async () => listeners.forEach((l) => l({ id: 'mmd_a', tS: 3, durationS: 12.5, paused: false, rate: 1, shiftS: 0 })));
+    await act(async () => listeners.forEach((l) => l({ id: 'mmd_a', tS: 3, durationS: 12.5, paused: false, rate: 1, shiftS: 0, part: null })));
     await waitFor(() => expect(hide).toHaveBeenCalled());
     expect(screen.getByRole('button', { name: '停止桌面播放' })).toBeTruthy();
   });
@@ -93,7 +95,7 @@ describe('舞蹈 page', () => {
     });
     await mount();
     await screen.findByRole('button', { name: '进一帧' });
-    await act(async () => hear({ id: 'mmd_a', tS: 2, durationS: 12.5, paused: true, rate: 1, shiftS: 0 }));
+    await act(async () => hear({ id: 'mmd_a', tS: 2, durationS: 12.5, paused: true, rate: 1, shiftS: 0, part: null }));
     const press = (key: string, code: string, more = {}, on: Element = document.body) => act(async () => void fireEvent.keyDown(on, { key, code, ...more }));
     const sent = async (...of: Parameters<typeof press>) => {
       control.mockClear();
@@ -119,9 +121,9 @@ describe('舞蹈 page', () => {
     });
     const control = vi.spyOn(bridge.avatar, 'controlAction').mockResolvedValue();
     vi.spyOn(bridge.mmd, 'detail').mockResolvedValue({ ok: true, detail: { id: 'mmd_a', source: null, face: null, camera: { cuts: [3, 8], fovDeg: [12, 40] },
-      lanes: { mouth: null, loudness: null }, lyrics: null } });
+      lanes: { mouth: null, face: null, loudness: null }, lyrics: null } });
     const offset = vi.spyOn(bridge.mmd, 'setMedia').mockResolvedValue(SAVED);
-    const at = (tS: number, paused = true) => act(async () => hear({ id: 'mmd_a', tS, durationS: 12.5, paused, rate: 1, shiftS: 0 }));
+    const at = (tS: number, paused = true) => act(async () => hear({ id: 'mmd_a', tS, durationS: 12.5, paused, rate: 1, shiftS: 0, part: null }));
     await mount();
     await screen.findByRole('button', { name: '进一帧' });
     await at(4, false);
@@ -168,6 +170,91 @@ describe('舞蹈 page', () => {
     await act(async () => void fireEvent.keyDown(screen.getByRole('slider', { name: '播放速度' }), { key: 'ArrowLeft' }));
     expect(control).toHaveBeenLastCalledWith({ op: 'rate', rate: 0.95 });
     expect((await bridge.dances.get()).speed).toBe(0.95);
+  });
+
+  it('puts a mark where she stands and takes it away again, names it, and dances only from and to the places picked on the bar', async () => {
+    const s = stage(), set = vi.spyOn(bridge.mmd, 'setMedia').mockResolvedValue(SAVED);
+    await mount();
+    await waitFor(() => expect(s.show).toHaveBeenCalled());
+    await s.at(4, false);
+    const bar = screen.getByRole('slider', { name: '播放进度' });
+    fireEvent.keyDown(document.body, { key: 'm' });
+    fireEvent.contextMenu(await screen.findByRole('button', { name: '0:04' }));
+    await click(await screen.findByRole('menuitem', { name: '给标记起名' }));
+    fireEvent.change(screen.getByRole('textbox', { name: '名称' }), { target: { value: ' 副歌 ' } });
+    await click(screen.getByRole('button', { name: '保存' }));
+    await click(screen.getByRole('button', { name: '副歌' }));
+    expect(s.control).toHaveBeenLastCalledWith({ op: 'seek', at: 4 });
+    await waitFor(() => expect(set).toHaveBeenLastCalledWith('mmd_a', { bgm: { offsetS: 0 }, marks: [{ t: 4, name: '副歌' }] }));
+
+    // The bar is 360 px from x 400 on, for 12.5 s.
+    vi.mocked(bridge.mmd.list).mockResolvedValue({ ok: true, entries: [{ ...DANCE, marks: [{ t: 4, name: '副歌' }] }] });
+    const shows = s.show.mock.calls.length;
+    for (const [x, name] of [[436, '从这里开始跳'], [688, '跳到这里为止']] as const) {
+      fireEvent.contextMenu(bar, { clientX: x, clientY: 100 });
+      await click(await screen.findByRole('menuitem', { name }));
+    }
+    await waitFor(() => expect(set).toHaveBeenLastCalledWith('mmd_a', { bgm: { offsetS: 0 }, trim: { from: 1.25, to: 10 } }));
+    await waitFor(() => expect(s.show.mock.calls.length, 'the stage plays the new part').toBeGreaterThan(shows));
+    await s.at(4, false);
+    fireEvent.keyDown(document.body, { key: 'm' });
+    expect(screen.queryByRole('button', { name: '副歌' })).toBeNull();
+  });
+
+  it('goes on to the next dance where the part she dances ends, and starts one at its own part', async () => {
+    vi.mocked(bridge.mmd.list).mockResolvedValue({ ok: true, entries: [{ ...DANCE, importedAt: 2, trim: { from: 0, to: 8 } }, { ...TWO[1]!, importedAt: 1, trim: { from: 3, to: 12.5 } }] });
+    const s = stage();
+    await mount();
+    await waitFor(() => expect(s.show).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'mmd_a' })));
+    await s.at(7.95, true);
+    await s.at(8, false);
+    await waitFor(() => expect(s.show).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'mmd_b' })));
+    await waitFor(() => expect(s.control).toHaveBeenCalledWith({ op: 'seek', at: 3 }));
+  });
+
+  it('zooms the bar at the pointer: a press on it then goes to the second shown there', async () => {
+    const s = stage();
+    await mount();
+    await waitFor(() => expect(s.show).toHaveBeenCalled());
+    await s.at(6, false);
+    const bar = screen.getByRole('slider', { name: '播放进度' });
+    bar.setPointerCapture = vi.fn();
+    const press = (x: number) => {
+      fireEvent.pointerDown(bar, { pointerId: 1, button: 0, clientX: x });
+      fireEvent.pointerUp(bar, { pointerId: 1, button: 0, clientX: x });
+    };
+    // Halfway along, 6.25 s, stays under the pointer; the bar shows half as much around it.
+    fireEvent.wheel(bar, { deltaY: -Math.LN2 / 0.002, clientX: 580 });
+    press(580);
+    expect(s.control).toHaveBeenLastCalledWith({ op: 'seek', at: expect.closeTo(6.25, 3) });
+    press(760);
+    expect(s.control).toHaveBeenLastCalledWith({ op: 'seek', at: expect.closeTo(9.375, 3) });
+    await click(screen.getByRole('button', { name: '放大进度条' }));
+    press(760);
+    expect(s.control).toHaveBeenLastCalledWith({ op: 'seek', at: 12.5 });
+  });
+
+  it('looks at her from a side by key, past the camera the dance has, and back through it', async () => {
+    const view = vi.spyOn(bridge.avatar.preview, 'view'), s = stage();
+    await mount();
+    await waitFor(() => expect(s.show).toHaveBeenCalled());
+    fireEvent.keyDown(document.body, { key: '7' });
+    await waitFor(() => expect(view.mock.lastCall![0]).toMatchObject({ turn: 0, tilt: 80, free: true }));
+    fireEvent.keyDown(document.body, { key: '0' });
+    await waitFor(() => expect(view.mock.lastCall![0]).toMatchObject({ turn: 0, tilt: 0 }));
+    expect(view.mock.lastCall![0].free).toBeUndefined();
+  });
+
+  it('a dance counted in for the desktop can be stopped, and one her renderer did not take says why', async () => {
+    let tell: (s: DancesState) => void = () => {};
+    vi.spyOn(bridge.dances, 'onChange').mockImplementation((cb) => ((tell = cb), cb(EMPTY_DANCES), () => {}));
+    const stop = vi.spyOn(bridge.dances, 'stop').mockResolvedValue(undefined as never);
+    await mount();
+    await act(async () => tell({ ...EMPTY_DANCES, coming: 'mmd_a', startsAt: Date.now() + 3000 }));
+    await click(screen.getByRole('button', { name: '停止桌面播放' }));
+    expect(stop).toHaveBeenCalled();
+    await act(async () => tell({ ...EMPTY_DANCES, refused: { id: 'mmd_a', reason: 'no_room' } }));
+    expect(await screen.findByText(PLAY_REFUSED.no_room!)).toBeTruthy();
   });
 
   it('turns, zooms and moves the camera of the preview, and puts it back', async () => {
@@ -263,7 +350,7 @@ describe('舞蹈 page', () => {
 
   it('shows the lyrics over the preview with the music, whose place, theirs and the switch move or hide them at once', async () => {
     vi.mocked(bridge.mmd.list).mockResolvedValue({ ok: true, entries: [{ ...DANCE, bgm: { name: 'a.wav', offsetS: 2 }, vocal: { name: 'v.wav', offsetS: 2, volume: 1 }, lyrics: { name: 'a.lrc', offsetS: null, shown: true } }] });
-    vi.spyOn(bridge.mmd, 'detail').mockResolvedValue({ ok: true, detail: { id: 'mmd_a', source: null, face: null, camera: null, lanes: { mouth: null, loudness: null },
+    vi.spyOn(bridge.mmd, 'detail').mockResolvedValue({ ok: true, detail: { id: 'mmd_a', source: null, face: null, camera: null, lanes: { mouth: null, face: null, loudness: null },
       lyrics: { lines: [{ from: 3, to: 5, rows: [{ text: 'あ' }] }, { from: 5, to: 6, rows: [{ text: 'い' }] }] } } });
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(400, 80, 360, 640));
     const show = vi.spyOn(bridge.avatar.preview, 'show').mockResolvedValue(true);

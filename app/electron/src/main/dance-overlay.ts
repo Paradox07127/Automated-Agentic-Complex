@@ -66,28 +66,30 @@ export class DanceOverlayWindow extends InteractiveOverlay<DanceOverlayOptions> 
   /** The volume's thumb is let go over the bar's window even where the pointer has left it. */
   protected override get dragging(): boolean { return this.pressing; }
 
-  /** The dance that plays now and the ones beside it in the list; null once none does. */
-  plays(dance: Dance | null): void {
+  /** The dance that plays now, or begins at `startsAt`, and the ones beside it in the list; null once none does. */
+  plays(dance: Dance | null, startsAt: number | null = null): void {
     this.dance = dance;
     if (this.closing) clearTimeout(this.closing);
     this.closing = null;
     if (dance === null) {
-      if (this.state) this.closing = setTimeout(() => this.end(), GAP_MS);
+      // Stopped while it was counted in.
+      if (this.state?.startsAt != null) this.end();
+      else if (this.state) this.closing = setTimeout(() => this.end(), GAP_MS);
       return;
     }
-    if (!this.o.enabled() || (!this.o.bar() && dance.lyrics === null)) return this.end();
+    if (!this.o.enabled() || (!this.o.bar() && dance.lyrics === null && startsAt === null)) return this.end();
     this.frame = this.underFoot(this.o.figure(), this.o.screens())?.visibleFrame ?? this.frame;
     if (!this.frame) return;
     if (this.state) {
       this.place(dance);
-      return this.push(dance);
+      return this.push({ ...dance, startsAt });
     }
     const win = this.window(), place = this.place(dance);
     win.on('blur', () => {
       this.typing = false;
       if (!win.isDestroyed()) win.setFocusable(false);
     });
-    this.push({ ...dance, near: false });
+    this.push({ ...dance, startsAt, near: false });
     this.show(win, place);
   }
 
@@ -127,11 +129,11 @@ export class DanceOverlayWindow extends InteractiveOverlay<DanceOverlayOptions> 
   }
 
   /** The displays changed: it stands on hers as they are now. */
-  screensChanged(): void { if (this.state && this.dance) this.plays(this.dance); }
+  screensChanged(): void { if (this.state && this.dance) this.plays(this.dance, this.state.startsAt); }
 
   /** 舞蹈播放条 or the volume, whoever changed it. */
   settingChanged(): void {
-    if (this.state?.lyrics === null && !this.o.bar()) this.end();
+    if (this.state?.lyrics === null && this.state.startsAt === null && !this.o.bar()) this.end();
     else if (this.state === null && this.dance !== null) this.plays(this.dance);
     else {
       if (!this.o.bar()) this.setLists(null);

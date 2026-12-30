@@ -81,7 +81,20 @@ export interface MmdMedia {
   /** Whether she is seen through the dance's own camera from its next play on. */
   useCamera?: boolean;
   footIk?: FootIk;
+  /** What she dances of it, null for all. */
+  trim?: DanceTrim | null;
+  /** How much of its face she shows, 0–1. */
+  faceWeight?: number;
+  /** All of them, which take the place of those before. */
+  marks?: DanceMark[];
 }
+
+/** Seconds of the dance. */
+export interface DanceTrim { from: number; to: number }
+/** A place in a dance the user marked, `t` seconds into it; `name` may be empty. */
+export interface DanceMark { t: number; name: string }
+/** The most marks of one dance: dance_tool.MARKS. */
+export const MARKS_MAX = 200;
 
 /** How a dance's feet are set: as the IK switches of its file say, or by the leg bones alone. */
 export type FootIk = 'file' | 'off';

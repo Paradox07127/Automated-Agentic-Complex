@@ -11,3 +11,9 @@
 .offset {
   display: contents;
 }
+
+.end {
+  display: flex;
+  gap: var(--ef-sp-6);
+  align-items: center;
+}

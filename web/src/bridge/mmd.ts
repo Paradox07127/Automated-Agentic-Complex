@@ -1,5 +1,5 @@
 // `mmd.*` types: the MMD library every character shares, re-exported by protocol.ts.
-import type { DanceLyrics, FootIk, ImportState, MmdBake, MmdImportPlan, MmdMedia, MmdScan } from '../../../protocol/ui-bridge/motion.mts';
+import type { DanceLyrics, DanceMark, DanceTrim, FootIk, ImportState, MmdBake, MmdImportPlan, MmdMedia, MmdScan } from '../../../protocol/ui-bridge/motion.mts';
 import type { DancesChange, DancesPlay, DancesPlayResult, DancesState } from '../../../protocol/ui-bridge/dances.mts';
 import type { ImportedMotion, Unsubscribe } from './protocol';
 
@@ -22,6 +22,12 @@ export interface MmdEntry {
   /** Its file has the foot IK off all the way through, as motion capture mostly does. */
   ikOff: boolean;
   footIk: FootIk;
+  /** What she dances of it; null for all. */
+  trim: DanceTrim | null;
+  /** How much of its face she shows, 0–1. */
+  faceWeight: number;
+  /** In their order in the dance. */
+  marks: DanceMark[];
   /** Epoch milliseconds. */
   importedAt: number;
   hasFace: boolean;
@@ -56,9 +62,9 @@ export interface MmdDetail {
   face: { mapped: string[]; blinkFromDance: boolean } | null;
   /** Cut times in seconds of the clip, and the narrowest and widest vertical field of view in degrees. */
   camera: { cuts: number[]; fovDeg: [number, number] } | null;
-  /** Equal slices of the dance; each value 0–1. mouth: the largest mouth control weight in the slice; loudness: the RMS
-   *  of what is heard in the slice over the loudest slice. null without a face clip / without music. */
-  lanes: { mouth: number[] | null; loudness: number[] | null };
+  /** Equal slices of the dance; each value 0–1. mouth: the largest mouth control weight in the slice; face: that of the other controls but the
+   *  blink; loudness: the RMS of what is heard in the slice over the loudest slice. null without a face clip / without music. */
+  lanes: { mouth: number[] | null; face: number[] | null; loudness: number[] | null };
   lyrics: DanceLyrics | null;
 }
 

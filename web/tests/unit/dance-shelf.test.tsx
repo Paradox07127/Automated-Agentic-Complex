@@ -12,7 +12,7 @@ import { dropBefore } from '../../src/pages/mmd/shelfRows';
 import { ToastHost } from '../../src/shell/toast';
 
 const dance = (id: string, title: string, more: Partial<MmdEntry> = {}): MmdEntry => ({
-  id, title, durationS: 100, bgm: null, vocal: null, stage: null, lyrics: null, hasCamera: false, useCamera: true, ikOff: false, footIk: 'file', importedAt: 0, hasFace: false, project: null, role: null, failed: {}, ...more,
+  id, title, durationS: 100, bgm: null, vocal: null, stage: null, lyrics: null, hasCamera: false, useCamera: true, ikOff: false, footIk: 'file', trim: null, faceWeight: 1, marks: [], importedAt: 0, hasFace: false, project: null, role: null, failed: {}, ...more,
 });
 // 丙 cannot be played by the character on the page.
 const LIBRARY = [

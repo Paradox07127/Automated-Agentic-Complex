@@ -14,6 +14,11 @@
   --foot: 114px;
 }
 
+/* The player with its bar zoomed. */
+.sized[data-foot='tall'] {
+  --foot: 164px;
+}
+
 .page {
   --page-ground: var(--ef-base);
 
@@ -155,6 +160,10 @@
 @container op (max-width: 1100px) or (max-height: 640px) {
   .sized[data-foot] > * {
     --foot: 92px;
+  }
+
+  .sized[data-foot='tall'] > * {
+    --foot: 142px;
   }
 
   .list {

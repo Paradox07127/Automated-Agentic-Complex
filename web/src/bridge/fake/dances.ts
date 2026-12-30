@@ -3,9 +3,10 @@ import { changedShelf, EMPTY_SHELF, type DanceShelf, type DancesState } from '..
 import type { AgenticComplexBridge } from '../protocol';
 
 export function fakeDances(): AgenticComplexBridge['dances'] {
-  let shelf: DanceShelf = EMPTY_SHELF, now: string | null = null, stopped: string | null = null;
+  let shelf: DanceShelf = EMPTY_SHELF, now: string | null = null, stopped: string | null = null, left: number | null = null;
   const played: Record<string, number> = {}, watchers = new Set<(s: DancesState) => void>();
-  const state = (): DancesState => ({ ...structuredClone(shelf), played: { ...played }, now, resume: now === null && stopped !== null && shelf.queue.includes(stopped) ? stopped : null });
+  const state = (): DancesState => ({ ...structuredClone(shelf), played: { ...played }, now, resume: now === null && stopped !== null && shelf.queue.includes(stopped) ? stopped : null,
+    coming: null, startsAt: null, left, sides: { previous: now !== null && shelf.queue.length > 1, next: now !== null && shelf.queue.length > 1 }, refused: null, library: 0 });
   const tell = () => watchers.forEach((cb) => cb(state()));
   const start = (id: string) => {
     now = stopped = id;
@@ -20,6 +21,7 @@ export function fakeDances(): AgenticComplexBridge['dances'] {
       return () => void watchers.delete(cb);
     },
     change: async (change) => {
+      if (change.op === 'left') left = change.count;
       shelf = changedShelf(shelf, change, now);
       tell();
       return state();
@@ -38,7 +40,7 @@ export function fakeDances(): AgenticComplexBridge['dances'] {
       return true;
     },
     stop: async () => {
-      now = null;
+      now = left = null;
       tell();
     },
   };

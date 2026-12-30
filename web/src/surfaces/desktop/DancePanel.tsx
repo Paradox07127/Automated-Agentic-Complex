@@ -72,7 +72,7 @@ export const DancePanel = memo(function DancePanel({ now, paused }: { now: strin
   const opener = useRef<HTMLElement | null>(null);
   const list = useRef<HTMLUListElement>(null);
   const read = () => void mmd.list().then((r) => (r.ok ? setLibrary(r.entries) : setUnread(motionImportReason(r.reason, r.detail))), (e: unknown) => setUnread(reasonText(e)));
-  useEffect(read, []);
+  useEffect(read, [shelf?.library ?? 0]);
   // The queue first, unless there is none; it stays when a dance picked elsewhere makes one.
   if (picked === null && shelf) setPicked(shelf.queue.length > 0 ? 'queue' : 'all');
 
@@ -125,7 +125,7 @@ export const DancePanel = memo(function DancePanel({ now, paused }: { now: strin
     if (e === undefined) return DANCE_LOOPS.map((l) => ({ label: t(`dance.loops.${l}`), checked: l === loop, onPick: () => void change({ op: 'loop', loop: l }).catch(failed) }));
     if (of === 'lists') return lists.map((l) => ({ label: l.name, onPick: () => add(e, l.id, l.name) }));
     return [
-      ...(e.id === playing ? [] : [{ label: t('dance.playNext'), onPick: () => apply({ op: 'next', ids: [e.id] }, t('dance.done.next', { name: e.title }), t('dance.done.isNext', { name: e.title })) }]),
+      ...(e.id === playing ? [] : [{ label: t('dance.playNext'), off: notPlayable(e), onPick: () => apply({ op: 'next', ids: [e.id] }, t('dance.done.next', { name: e.title }), t('dance.done.isNext', { name: e.title })) }]),
       { label: t('dance.addLast'), onPick: () => add(e, 'queue', t('dance.queue')) },
       { label: t('dance.addTo'), off: lists.length === 0 ? t('dance.noLists') : null, onPick: () => setMenu({ ...menu!, of: 'lists' }) },
       { label: t(favorites.includes(e.id) ? 'dance.unfavorite' : 'dance.favorite'), onPick: () => favorite(e) },

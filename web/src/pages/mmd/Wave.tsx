@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { fxCalm } from '../../ui';
+import type { TimeView } from './useTimeView';
 import styles from './Deck.module.css';
 
 /** Px from one bar to the next, and of the bar. */
@@ -17,16 +18,18 @@ interface WaveProps {
   /** Seconds of the dance in one second; 0 while it stands. */
   rate: number;
   total: number;
+  view: TimeView;
   /** `MmdDetail.lanes.loudness`; null without music. */
   loudness: number[] | null;
 }
 
-/** The whole dance's music on the bar, lit up to where she is. Around there the bars move with what sounds now. It keeps the bar's `--f`, between two reports as well. */
-export function Wave({ t, rate, total, loudness }: WaveProps) {
+/** The music of `view` on the bar, lit up to where she is. Around there the bars move with what sounds now. It keeps the bar's `--f`, between two reports as well. */
+export function Wave({ t, rate, total, view, loudness }: WaveProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const paint = (now: number) => {
-    const el = canvas.current!, f = total > 0 ? Math.min(1, now / total) : 0;
+    const el = canvas.current!, f = view.span > 0 ? (Math.min(now, total) - view.from) / view.span : 0;
     el.parentElement!.style.setProperty('--f', String(f));
+    el.parentElement!.toggleAttribute('data-elsewhere', f < 0 || f > 1);
     const ctx = el.getContext('2d');
     if (!ctx) return;
     const w = el.clientWidth, h = el.clientHeight, dpr = devicePixelRatio;
@@ -51,7 +54,7 @@ export function Wave({ t, rate, total, loudness }: WaveProps) {
     const css = getComputedStyle(el), lit = css.getPropertyValue('--ef-accent'), rest = css.getPropertyValue('--ef-k-w35');
     for (let x = 0; x < w; x += PITCH) {
       const from = (x - f * w) / PITCH, near = rate > 0 ? Math.exp(-((from / REACH) ** 2) * 2) : 0;
-      const high = REST * loud(((x + BAR / 2) / w) * total) * (1 - near) + beat(now + from * STEP_S) * near;
+      const high = REST * loud(view.from + ((x + BAR / 2) / w) * view.span) * (1 - near) + beat(now + from * STEP_S) * near;
       ctx.fillStyle = x <= f * w ? lit : rest;
       ctx.fillRect(x, h - h * high, BAR, h * high);
     }
@@ -63,7 +66,7 @@ export function Wave({ t, rate, total, loudness }: WaveProps) {
   useLayoutEffect(() => {
     last.current = { t, at: performance.now() };
     draw.current(t);
-  }, [t, rate, total, loudness]);
+  }, [t, rate, total, view.from, view.span, loudness]);
   useEffect(() => {
     if (rate <= 0 || fxCalm()) return;
     let frame = 0;

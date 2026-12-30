@@ -1,5 +1,5 @@
 // The values of `character.*` and `mmd.*`: motion_tool's lines and failures.
-import { nameOk, SPEED_MAX, SPEED_MIN } from '../../../../protocol/ui-bridge/motion.mts';
+import { type DanceTrim, nameOk, SPEED_MAX, SPEED_MIN } from '../../../../protocol/ui-bridge/motion.mts';
 import type { ImportedMotionEntry, MmdEntry } from '../../../../web/src/bridge/protocol.ts';
 import { isKey, isObject, parseJson } from './json.ts';
 
@@ -49,10 +49,13 @@ export function importedMotions(line: Json): ImportedMotionEntry[] {
     hasBgm: m.has_bgm, warnings: m.warnings }) as ImportedMotionEntry);
 }
 
+/** What dance_tool has of a dance's trim. */
+export const trimOf = (trim: unknown): DanceTrim | null => (Array.isArray(trim) ? { from: trim[0] as number, to: trim[1] as number } : null);
+
 /** dance_tool `list`'s entries as `mmd.list` sends them. */
 export function mmdEntries(line: Json): MmdEntry[] {
   return (line.entries as (Json & { bgm: Json | null; vocal: Json | null; stage: Json | null; lyrics: Json | null })[]).map(({ bgm, vocal, stage, lyrics, ...e }) => ({ id: e.id, title: e.title, durationS: e.duration_s, hasCamera: e.has_camera,
-    useCamera: e.use_camera, ikOff: e.ik_off, footIk: e.foot_ik, importedAt: Date.parse(e.created_at as string),
+    useCamera: e.use_camera, ikOff: e.ik_off, footIk: e.foot_ik, trim: trimOf(e.trim), faceWeight: e.face_weight, marks: e.marks, importedAt: Date.parse(e.created_at as string),
     bgm: bgm && { name: bgm.name, offsetS: bgm.offset_s }, vocal: vocal && { name: vocal.name, offsetS: vocal.offset_s, volume: vocal.volume }, stage: stage && { name: stage.name },
     lyrics: lyrics && { name: lyrics.name, offsetS: lyrics.offset_s, shown: lyrics.shown },
     hasFace: e.has_face === true, project: e.project ?? null, role: e.role ?? null,

@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { EMPTY_SHELF, type DanceList, type DancesChange, type DancesPlay, type DancesState } from '../../../../protocol/ui-bridge/dances.mts';
+import { EMPTY_DANCES, type DanceList, type DancesChange, type DancesPlay, type DancesState } from '../../../../protocol/ui-bridge/dances.mts';
 import { nameOk, type MmdMedia } from '../../../../protocol/ui-bridge/motion.mts';
 import type { MmdEntry } from '../../bridge';
 import { commandKey, presses } from '../../bridge/platformText';
@@ -64,7 +64,6 @@ export interface ShelfProps {
   offsets(entry: MmdEntry): ReactNode;
 }
 
-const UNREAD: DancesState = { ...EMPTY_SHELF, played: {}, now: null, resume: null };
 const NONE: MmdEntry[] = [];
 
 /** The rows picked: `at` is where the keyboard stands, `pivot` where a Shift range starts. */
@@ -84,7 +83,7 @@ export function Shelf(p: ShelfProps) {
   const { t, i18n } = useTranslation(['mmd', 'common']);
   const { dances, shown, current, playOff, editOff } = p;
   const entries = p.entries ?? NONE;
-  const state = dances.state ?? UNREAD;
+  const state = dances.state ?? EMPTY_DANCES;
   const root = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -163,8 +162,10 @@ export function Shelf(p: ShelfProps) {
   };
   const favorite = (ids: string[]) => (ids.every((id) => state.favorites.includes(id)) ? void remove(ids, 'favorites') : add(ids, 'favorites'));
   const next = (all: string[]) => {
-    const ids = all.filter((id) => id !== state.now);
-    if (ids.length === 0) return toast(t('shelf.playingNow', { what: what(all) }));
+    const waiting = all.filter((id) => id !== state.now);
+    if (waiting.length === 0) return toast(t('shelf.playingNow', { what: what(all) }));
+    const ids = playable(waiting.map((id) => byId.get(id)!));
+    if (ids.length === 0) return toast(notPlayable(byId.get(waiting[0]!)!, current)!, { severity: 'warning' });
     void change({ op: 'next', ids }, () => (ids.length === 1 ? t('shelf.nextUp', { what: what(ids) }) : t('shelf.nextUpMany', { count: ids.length })));
   };
   const create = async (ids: string[]) => {

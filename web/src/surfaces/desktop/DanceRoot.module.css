@@ -60,3 +60,13 @@
   background: var(--glass);
   box-shadow: var(--rim);
 }
+
+/* The count before she begins, where the lyrics will be. */
+.count {
+  position: absolute;
+  inset: auto 0 76px;
+  color: var(--ef-hud-ink);
+  font: var(--ef-fw-bold) 84px / 1 var(--ef-font-num);
+  text-align: center;
+  text-shadow: 0 2px 12px rgb(0 0 0 / 70%);
+}

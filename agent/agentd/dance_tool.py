@@ -51,7 +51,8 @@ BAKE_STAGES = (("read", .05), ("sample", .05), ("retarget", .55), ("write", .2),
 BAKE = 8  # add 1 here and in dances.ts when a dance bakes to something else, and every song is made again when it is next played
 READERS = 4  # files read, checked and packed at the same time
 STALE_S = 3600  # a folder a bake left that long ago is of one that was killed
-BINS = 600
+BINS_S = 20  # slices of the lanes in a second
+MARKS = 200
 
 
 def folder_of(library): return library.root / "mmd-library"
@@ -68,7 +69,8 @@ def load(library):
     doc["entries"], doc["unread"] = [], []
     for row in rows:
         readable = isinstance(row, dict) and FIELDS <= row.keys()
-        if readable: row.update({key: row.get(key) for key in ("vocal", "stage", "lyrics")}, use_camera=row.get("use_camera", True))
+        if readable: row.update({key: row.get(key) for key in ("vocal", "stage", "lyrics")}, use_camera=row.get("use_camera", True),
+                                trim=row.get("trim"), face_weight=row.get("face_weight", 1), marks=row.get("marks", []))
         doc["entries" if readable else "unread"].append(row)
     if doc["unread"]: print("mmd-library: %d entries cannot be read" % len(doc["unread"]), file=sys.stderr)
     return doc
@@ -238,7 +240,7 @@ def import_songs(args):
                         results.append(dict(ok=False, reason=reason, detail=detail))
                         continue
                     project = dict(title=dance["project"], role=dance["role"], place_frame=placed(dance["source"])[1]) if dance["project"] is not None else None
-                    entry = dict(files, id=action, title=dance["title"], duration_s=info["seconds"], created_at=now(), removed_at=None, foot_lock=True, use_camera=True,
+                    entry = dict(files, id=action, title=dance["title"], duration_s=info["seconds"], created_at=now(), removed_at=None, foot_lock=True, use_camera=True, trim=None, face_weight=1, marks=[],
                                  ik_off=info["ik_off"], has_face=info["has_face"], project=project)
                     added[action] = entry
                     active[identity] = action
@@ -287,6 +289,7 @@ def list_songs(args):
         entries.append(dict(id=entry["id"], title=entry["title"], duration_s=entry["duration_s"], bgm=track("bgm"), vocal=track("vocal"), stage=track("stage"), lyrics=entry["lyrics"],
                             has_camera=entry["camera"] is not None, use_camera=entry["use_camera"], ik_off=entry["ik_off"],
                             foot_ik="file" if entry["foot_lock"] else "off", has_face=entry["has_face"], project=project["title"], role=project["role"],
+                            trim=entry["trim"], face_weight=entry["face_weight"], marks=entry["marks"],
                             created_at=entry["created_at"], failed=failed.get(entry["id"], {})))
     return dict(ok=True, entries=entries)
 
@@ -350,6 +353,12 @@ def place_stage(song, made, scratch):
     if made: replace(made, song / "stage.acstage")
 
 
+def played(entry):
+    """What dance.json says of how the renderers play entry: the seconds she dances of it, and how much of its face she shows."""
+    start, end = entry["trim"] or (0, 0)
+    return {"from": start, "to": end, "face_weight": entry["face_weight"]}
+
+
 def baked(library, package, action, limit, keeping=(), progress=lambda stage, fraction: None):
     """The folder the renderers read of the song action for package's character, made when there is none; the cache then takes at most limit
     bytes, but for this song and those of keeping."""
@@ -390,7 +399,7 @@ def baked(library, package, action, limit, keeping=(), progress=lambda stage, fr
             fresh = (all(now[key] == entry[key] for key in (*TRACKS, "stage", "foot_lock")) and (not files["bgm"] or music.is_file() or made_music.is_file())
                      and (not entry["stage"] or stage.is_file() or made_stage.is_file()))
             if fresh:
-                write_json(made / "dance.json", dict(dance, camera=dance["camera"] and now["use_camera"], music=files["bgm"] is not None))
+                write_json(made / "dance.json", dict(dance, camera=dance["camera"] and now["use_camera"], music=files["bgm"] is not None, **played(now)))
                 song.mkdir(exist_ok=True)
                 # Her package before this one, or why the last bake failed.
                 for old in song.glob(package.id + "@*"): drop(old)
@@ -415,30 +424,32 @@ def trim_cache(args):
     return dict(ok=True)
 
 
-def mouth_lane(face, mids):
+def face_lane(face, mids, mouth):
+    """The largest weight at each of mids of the controls of the mouth, or of the others without the blink."""
     import numpy as np
     lane = np.zeros(len(mids))
     for curve in face["curves"]:
-        if "mouth" not in curve["control"].lower(): continue
+        name = curve["control"].lower()
+        if ("mouth" in name) != mouth or "blink" in name: continue
         keys = curve["curve"]["m_Curve"]
         lane = np.maximum(lane, np.abs(np.interp(mids, [k["time"] for k in keys], [k["value"] for k in keys])))
-    return np.clip(lane, 0, 1).tolist()
+    return np.clip(lane, 0, 1).round(3).tolist()
 
 
-def loudness_lane(path, duration):
+def loudness_lane(path, duration, bins):
     import numpy as np
     import wave
     with path.open("rb") as stream, wave.open(stream, "rb") as audio:
         rate, channels = audio.getframerate(), audio.getnchannels()
-        edges = np.round(np.arange(BINS + 1) * duration * rate / BINS).astype(int)
-        sums, counts, done = np.zeros(BINS), np.zeros(BINS), 0
+        edges = np.round(np.arange(bins + 1) * duration * rate / bins).astype(int)
+        sums, counts, done = np.zeros(bins), np.zeros(bins), 0
         while done < edges[-1]:
             power = np.square(np.frombuffer(audio.readframes(min(rate, edges[-1] - done)), "<i2").astype(float)).reshape(-1, channels).mean(axis=1)
             if not len(power): break
             slices = np.searchsorted(edges, done + np.arange(len(power)), side="right") - 1
-            sums += np.bincount(slices, power, BINS); counts += np.bincount(slices, minlength=BINS); done += len(power)
-    rms = np.sqrt(np.divide(sums, counts, out=np.zeros(BINS), where=counts > 0))
-    return (rms / peak if (peak := rms.max()) > 0 else rms).tolist()
+            sums += np.bincount(slices, power, bins); counts += np.bincount(slices, minlength=bins); done += len(power)
+    rms = np.sqrt(np.divide(sums, counts, out=np.zeros(bins), where=counts > 0))
+    return (rms / peak if (peak := rms.max()) > 0 else rms).round(3).tolist()
 
 
 def detail(args):
@@ -449,25 +460,34 @@ def detail(args):
     # A camera the user turned off is still there.
     face, camera = (read_json(folder / name) if (folder / name).is_file() else None for name in ("face.json", "camera.json"))
     words = entry["lyrics"]
-    mids = [(i + .5) * dance["length"] / BINS for i in range(BINS)]
+    bins = math.ceil(dance["length"] * BINS_S)
+    mids = [(i + .5) * dance["length"] / bins for i in range(bins)]
     return dict(ok=True, detail=dict(
         id=entry["id"], source=entry["source"]["name"],
         face=dict(report["face"], blink_from_dance=face["pause_auto_blink"]) if face else None,
         camera=dict(cuts=[round(frame / camera["frame_rate"], 3) for frame in report["cuts"]], fov_deg=[min(camera["fov_deg"]), max(camera["fov_deg"])]) if camera else None,
-        lanes=dict(bins=BINS, mouth=mouth_lane(face, mids) if face else None,
-                   loudness=loudness_lane(folder.parent / "music.wav", dance["length"]) if dance["music"] else None),
+        lanes=dict(mouth=face_lane(face, mids, True) if face else None, face=face_lane(face, mids, False) if face else None,
+                   loudness=loudness_lane(folder.parent / "music.wav", dance["length"], bins) if dance["music"] else None),
         # An ASS file and its fonts by the library's names, other lyrics by their lines.
         lyrics=words and (dict(script=words["file"], fonts=words["fonts"]) if words["file"].endswith(".ass")
                           else dict(lines=read_json(folder_of(library) / "sources" / words["file"])))))
 
 
+def read_marks(text):
+    marks = json.loads(text)
+    if not isinstance(marks, list) or len(marks) > MARKS: raise ValueError(text)
+    return [dict(t=float(mark["t"]), name=str(mark["name"])[:MAX_TITLE]) for mark in marks]
+
+
 def media(args):
     """Gives a song other music, another vocal over it, another stage or other lyrics, takes one away (the music its vocal too), moves the sound or
-    the lyrics, makes the vocal louder, shows the lyrics or not, uses its own camera or not, or sets its feet by the file's IK or without; what is not named
-    stays. Her bakes stay unless the song gets its first music or loses it, or its feet are set another way, and a renderer that plays it keeps what it has read."""
+    the lyrics, makes the vocal louder, shows the lyrics or not, uses its own camera or not, sets its feet by the file's IK or without, plays a part of it
+    alone or its face less, or sets its marks; what is not named stays. Her bakes stay unless the song gets its first music or loses it, or its feet are set another way, and a renderer that plays it keeps what it has read."""
     given = dict(bgm=dict(offset_s=args.bgm_start), vocal=dict(offset_s=args.vocal_start, volume=args.vocal_volume),
                  lyrics=dict(offset_s=args.lyrics_start, shown=args.lyrics_shown))
     if not all(value is None or math.isfinite(value) for values in given.values() for value in values.values()): fail("bad_source", "a start or a volume is no finite number")
+    if args.trim and not (0 <= args.trim[0] < args.trim[1] < math.inf): fail("bad_source", "a trim ends before it starts")
+    if args.face_weight is not None and not 0 <= args.face_weight <= 1: fail("bad_source", "a face weight is 0 to 1")
     library, files = Library(args.library), {}
     for key in TRACKS:
         path = getattr(args, key)
@@ -490,6 +510,9 @@ def media(args):
             if args.use_camera is not None:
                 if entry["camera"] is None: fail("no_source", "%s has no camera" % args.action)
                 entry["use_camera"] = args.use_camera
+            if args.trim or args.no_trim: entry["trim"] = args.trim and [args.trim[0], min(args.trim[1], entry["duration_s"])]
+            if args.face_weight is not None: entry["face_weight"] = args.face_weight
+            if args.marks is not None: entry["marks"] = sorted(args.marks, key=lambda mark: mark["t"])
             feet = entry["foot_lock"]
             if args.foot_ik: entry["foot_lock"] = args.foot_ik == "file"
             if entry["vocal"] and not entry["bgm"]: fail("no_source", "a vocal needs music under it")
@@ -503,7 +526,9 @@ def media(args):
                     scratch = Path(temporary); mixed = entry["bgm"] and before != heard()
                     if mixed: make_music(entry, {key: unpacked(library, entry, key, scratch) for key in TRACKS}, scratch / "music.wav", read_json(made)["length"])
                     if entry["stage"] and staged: make_stage(library, entry, scratch / "stage.acstage", scratch)
-                    bakes = {path: read_json(path) for path in song.glob("*/dance.json")} if mixed or staged or args.use_camera is not None else {}
+                    said = dict(played(entry), **({} if args.use_camera is None else dict(camera=args.use_camera)))
+                    bakes = {path: read_json(path) for path in song.glob("*/dance.json")}
+                    if not (mixed or staged): bakes = {path: dance for path, dance in bakes.items() if dance != dict(dance, **said)}
                     try:
                         # A bake without dance.json is made again: cut off at any point, the cache holds nothing the index does not say.
                         for path in bakes: replace(path, scratch / "dance.old")
@@ -517,7 +542,7 @@ def media(args):
                     with contextlib.suppress(OSError):  # the song is changed; what does not get its place is made again
                         if mixed: replace(scratch / "music.wav", song / "music.wav")
                         if staged and entry["stage"]: place_stage(song, scratch / "stage.acstage", scratch)
-                        for path, dance in bakes.items(): write_json(path, dance if args.use_camera is None else dict(dance, camera=args.use_camera))
+                        for path, dance in bakes.items(): write_json(path, dict(dance, **said))
             elif not drop(song): fail("file_in_use", "%s is playing" % args.action)
             else: save(library, doc)
     return dict(ok=True, id=entry["id"], title=entry["title"], duration_s=entry["duration_s"], has_bgm=entry["bgm"] is not None, warnings=[], stage_left_out=left_out, fonts_missing=words[2] if words else [])
@@ -601,6 +626,10 @@ def main():
     sub.add_argument("--lyrics-shown", action=argparse.BooleanOptionalAction)
     sub.add_argument("--use-camera", action=argparse.BooleanOptionalAction, help="whether she is seen through the dance's own camera")
     sub.add_argument("--foot-ik", choices=("file", "off"), help="set the feet by the IK switches of the file, or by the leg bones alone")
+    part = sub.add_mutually_exclusive_group()
+    part.add_argument("--trim", type=float, nargs=2, metavar=("FROM", "TO"), help="the seconds of it she dances"); part.add_argument("--no-trim", action="store_true")
+    sub.add_argument("--face-weight", type=float, help="how much of its face she shows, 0 to 1")
+    sub.add_argument("--marks", type=read_marks, help='JSON: [{"t": seconds, "name": text}]')
     behind = sub.add_mutually_exclusive_group()
     behind.add_argument("--stage", type=Path, help="the PMX file, folder or ZIP of a stage"); behind.add_argument("--no-stage", action="store_true")
     sub.add_argument("--stage-model", help="which model of --stage, as stages names it")

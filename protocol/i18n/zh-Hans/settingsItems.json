@@ -190,6 +190,13 @@
     "key_dance_part_end": "选段结尾",
     "key_dance_slower": "放慢",
     "key_dance_faster": "加快",
+    "key_dance_mark": "加标记，在标记上则去掉",
+    "key_dance_zoom": "放大进度条或看全曲",
+    "key_dance_view_front": "看正面",
+    "key_dance_view_side": "看侧面",
+    "key_dance_view_back": "看背面",
+    "key_dance_view_top": "从上往下看",
+    "key_dance_view_own": "用舞蹈自带的镜头",
     "key_dance_favorite": "收藏或取消收藏"
   },
   "options": {

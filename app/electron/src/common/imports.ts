@@ -1,5 +1,5 @@
 // The motion, MMD and model imports' rules: which files the panels offer, and the tools' result lines in camelCase.
-import { type MmdImportPlan, type MmdMedia, type MmdScan, type MmdSong, MOTION_EXTENSIONS, VOCAL_VOLUME_MAX } from '../../../../protocol/ui-bridge/motion.mts';
+import { type MmdImportPlan, type MmdMedia, type MmdScan, type MmdSong, MARKS_MAX, MOTION_EXTENSIONS, VOCAL_VOLUME_MAX } from '../../../../protocol/ui-bridge/motion.mts';
 import type { ImportedMotion } from '../../../../web/src/bridge/protocol.ts';
 import { baseName } from '../../../../protocol/ui-bridge/values.mts';
 import { BridgeFailure } from './bridge.ts';
@@ -109,16 +109,20 @@ function songPlan(value: unknown, { songs }: MmdScan, bad: BridgeFailure): MmdIm
 
 /** `mmd.setMedia`'s change: some of a music and a vocal, each null or some of a file `picked` has, a finite offset and, for the vocal, a volume, of
  *  a stage, null or a file `stages` has, of lyrics, null or some of a file `picked` has, a finite offset and whether they show, and of whether the
- *  dance's own camera is used and how its feet are set. */
+ *  dance's own camera is used, how its feet are set, what of it she dances, how much of its face she shows and its marks. */
 export function mmdMediaArg(value: unknown, picked: ReadonlyMap<string, unknown>, stages: ReadonlyMap<string, unknown>): MmdMedia {
   const known = (v: unknown, keys: readonly string[]): v is Json => isObject(v) && Object.keys(v).length > 0 && Object.keys(v).every((k) => keys.includes(k));
   const track = (v: unknown, keys: readonly string[]) => v === undefined || v === null || known(v, keys)
     && (v.file === undefined || picked.has(v.file as string)) && (v.offsetS === undefined || finite(v.offsetS)) && (v.volume === undefined || isVolume(v.volume))
     && (v.shown === undefined || typeof v.shown === 'boolean');
+  const isTrim = (v: unknown) => v === undefined || v === null || (isObject(v) && finite(v.from) && finite(v.to) && v.from >= 0 && v.from < v.to);
+  const areMarks = (v: unknown) => v === undefined || (Array.isArray(v) && v.length <= MARKS_MAX
+    && v.every((m) => isObject(m) && finite(m.t) && m.t >= 0 && typeof m.name === 'string' && (m.name === '' || motionTitle(m.name) === m.name)));
   const stage = (v: unknown) => v === undefined || v === null || (known(v, ['file']) && stages.has(v.file as string));
-  if (!known(value, ['bgm', 'vocal', 'stage', 'lyrics', 'useCamera', 'footIk']) || !stage(value.stage) || !track(value.bgm, ['file', 'offsetS']) || !track(value.vocal, ['file', 'offsetS', 'volume'])
+  if (!known(value, ['bgm', 'vocal', 'stage', 'lyrics', 'useCamera', 'footIk', 'trim', 'faceWeight', 'marks']) || !stage(value.stage) || !track(value.bgm, ['file', 'offsetS']) || !track(value.vocal, ['file', 'offsetS', 'volume'])
     || !track(value.lyrics, ['file', 'offsetS', 'shown']) || !(value.useCamera === undefined || typeof value.useCamera === 'boolean')
-    || !(value.footIk === undefined || value.footIk === 'file' || value.footIk === 'off')) {
+    || !(value.footIk === undefined || value.footIk === 'file' || value.footIk === 'off')
+    || !isTrim(value.trim) || !(value.faceWeight === undefined || (finite(value.faceWeight) && value.faceWeight >= 0 && value.faceWeight <= 1)) || !areMarks(value.marks)) {
     throw new BridgeFailure('bad_args', 'mmd.setMedia');
   }
   return value as MmdMedia;

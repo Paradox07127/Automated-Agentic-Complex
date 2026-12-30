@@ -154,7 +154,11 @@
     "vocalOffsetTip": "数字が大きいほどボーカルが早くなります",
     "lyricsOffsetTip": "数字が大きいほど歌詞が早くなります",
     "showLyrics": "歌詞を表示",
-    "offsetFailed": "変更を保存できません：{{reason}}"
+    "offsetFailed": "変更を保存できません：{{reason}}",
+    "startAt": "開始位置",
+    "endAt": "終了位置",
+    "useHere": "今の位置を使う",
+    "faceWeight": "表情の強さ"
   },
   "timeline": {
     "notPlaying": "このダンスはページ内プレビューで再生されていません",
@@ -167,7 +171,22 @@
     "partStart": "ここから繰り返す",
     "partEnd": "ここまで繰り返す",
     "partClear": "繰り返しをやめる",
-    "progress": "再生位置"
+    "progress": "再生位置",
+    "asFrames": "フレーム番号を表示",
+    "asTime": "時間を表示",
+    "zoom": "タイムラインを拡大",
+    "whole": "全体を表示",
+    "markAdd": "ここに目印を付ける",
+    "markRename": "目印の名前",
+    "markName": "名前",
+    "markRemove": "目印を削除",
+    "trimFrom": "ここから踊る",
+    "trimTo": "ここまで踊る",
+    "trimNone": "最初から最後まで踊る",
+    "lanes": {
+      "mouth": "口",
+      "face": "表情"
+    }
   },
   "deck": {
     "aria": "再生コントロール",
@@ -183,7 +202,11 @@
     "previous": "前のダンス",
     "next": "次のダンス",
     "find": "リストで表示",
-    "empty": "再生できるダンスがありません：キューにはオペレーターが踊れるダンスがありません"
+    "empty": "再生できるダンスがありません：キューにはオペレーターが踊れるダンスがありません",
+    "timer": "カウントダウンと停止",
+    "countIn": "始める前のカウント",
+    "stopAfter": "停止までの曲数",
+    "songs": "曲"
   },
   "note": {
     "quoted": "「{{title}}」",

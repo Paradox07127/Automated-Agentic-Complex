@@ -9,7 +9,7 @@ import { stubMatchMedia } from './mediaStub';
 // The dance's bar on the desktop, the level's slider and the lists it opens, and the lyrics over it.
 
 stubMatchMedia();
-const STATE: DanceBarState = { id: 'mmd_a', title: '甲', previous: false, next: true, lyrics: null, bar: true, volume: 0.8, near: false };
+const STATE: DanceBarState = { id: 'mmd_a', title: '甲', previous: false, next: true, lyrics: null, bar: true, volume: 0.8, near: false, startsAt: null };
 let push: (s: Partial<DanceBarState>) => Promise<void>, plays: (paused: boolean, at?: Partial<ActionProgress>) => Promise<void>, setVolume: ReturnType<typeof vi.fn>;
 /** How far the key stands under the top of its page. */
 let top = 180;
@@ -24,7 +24,7 @@ beforeEach(async () => {
   vi.spyOn(bridge.avatar, 'onActionProgress').mockImplementation((cb) => (progress.add(cb), () => void progress.delete(cb)));
   setVolume = vi.spyOn(bridge.dance, 'setVolume').mockResolvedValue(undefined as never) as never;
   push = (s) => act(async () => onState({ ...STATE, ...s }));
-  plays = (paused, at) => act(async () => progress.forEach((cb) => cb({ id: 'mmd_a', tS: 3, durationS: 60, paused, rate: 1, shiftS: 0, ...at })));
+  plays = (paused, at) => act(async () => progress.forEach((cb) => cb({ id: 'mmd_a', tS: 3, durationS: 60, paused, rate: 1, shiftS: 0, part: null, ...at })));
   render(<DanceRoot />);
   await push({});
   await plays(false);
@@ -257,7 +257,7 @@ it('draws an effect file without a font that is not there, and lets the drawer g
   vi.unstubAllGlobals();
 });
 
-const SONG: MmdEntry = { id: 'mmd_a', title: '甲', durationS: 60, bgm: null, vocal: null, stage: null, lyrics: null, hasCamera: false, useCamera: true, ikOff: false, footIk: 'file', importedAt: 0, hasFace: false, project: null, role: null, failed: {} };
+const SONG: MmdEntry = { id: 'mmd_a', title: '甲', durationS: 60, bgm: null, vocal: null, stage: null, lyrics: null, hasCamera: false, useCamera: true, ikOff: false, footIk: 'file', trim: null, faceWeight: 1, marks: [], importedAt: 0, hasFace: false, project: null, role: null, failed: {} };
 const LIBRARY = ['甲', '乙', '丙', '丁'].map((title, i): MmdEntry => ({ ...SONG, id: `mmd_${'abcd'[i]}`, title }));
 
 /** The lists over the strip as the shell opens and closes them; `mmd_a` plays from a queue of 甲 and 乙, and 上班 has 丙. */
@@ -377,4 +377,15 @@ it('hides the lyrics while the lists stand in their place', async () => {
   expect(words.closest('[data-behind]')).not.toBeNull();
   await click('收起列表');
   expect([words.isConnected, words.closest('[data-behind]')]).toEqual([true, null]);
+});
+
+it('counts the seconds until she begins, and then no more', async () => {
+  vi.useFakeTimers();
+  await push({ startsAt: Date.now() + 2000 });
+  const count = () => screen.queryByRole('timer')?.textContent;
+  expect(count()).toBe('2');
+  await act(async () => void vi.advanceTimersByTime(1000));
+  expect(count()).toBe('1');
+  await act(async () => void vi.advanceTimersByTime(1000));
+  expect(count()).toBeUndefined();
 });

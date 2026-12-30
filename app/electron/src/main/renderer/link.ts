@@ -45,8 +45,8 @@ export type LinkEvent =
   | { kind: 'performing' };
 
 /** Where the play shown stands, `t` of `duration` seconds into the clip playing now. */
-/** `rate`: how fast it plays; `shift`: how much earlier its music is than it began with. */
-export interface ActionProgress { playId: string; id: string; t: number; duration: number; paused: boolean; rate: number; shift: number }
+/** `rate`: how fast it plays; `shift`: how much earlier its music is than it began with; `part`: what of it repeats. */
+export interface ActionProgress { playId: string; id: string; t: number; duration: number; paused: boolean; rate: number; shift: number; part: [number, number] | null }
 
 type AppearanceEvent =
   | { kind: 'list'; character: string; current: string | null; options: AppearanceOption[]; atHello: boolean }
@@ -272,6 +272,7 @@ interface SentPlay {
   /** `ActionProgress`'s. */
   rate: number;
   shift: number;
+  part: [number, number] | null;
   /** Sends it, again with the same id; false when it is not sent. */
   send(): boolean;
   /** A `busy` answer is asked again with the same id until then, while no newer play was sent. */
@@ -341,7 +342,7 @@ export class HostLink {
   /** Each play sent, by `play_id`, until her first answer to it that is not a `busy` asked again; the newest last. */
   private readonly sent = new Map<string, SentPlay>();
   /** The sent play that reported `started`, until a final `action_played` of it; `stopping` once a `stop_action` went. */
-  private live: { playId: string; id: string; rate: number; shift: number; stopping: boolean } | null = null;
+  private live: { playId: string; id: string; rate: number; shift: number; part: [number, number] | null; stopping: boolean } | null = null;
   /** Plays stopAction gave up before any answer to them: a `started` of one is stopped, until a final answer. */
   private readonly abandoned = new Set<string>();
   /** What onUserPlay told last. */
@@ -613,7 +614,7 @@ export class HostLink {
       case 'action_progress': {
         const shown = this.shown;
         if (m.play_id === shown?.playId) {
-          this.setProgress({ playId: shown.playId, id: shown.id, t: m.t_s, duration: m.duration_s, paused: m.paused, rate: shown.rate, shift: shown.shift });
+          this.setProgress({ playId: shown.playId, id: shown.id, t: m.t_s, duration: m.duration_s, paused: m.paused, rate: shown.rate, shift: shown.shift, part: shown.part });
         }
         break;
       }
@@ -981,7 +982,7 @@ export class HostLink {
     }
     if (play !== undefined) {
       this.sent.delete(m.play_id);
-      if (m.phase === 'started') this.live = { playId: m.play_id, id: play.id, rate: play.rate, shift: play.shift, stopping: false };
+      if (m.phase === 'started') this.live = { playId: m.play_id, id: play.id, rate: play.rate, shift: play.shift, part: play.part, stopping: false };
       this.settlePlay();
       if (m.phase === 'rejected') play.waiter?.reject(rejected(m.reason ?? ''));
       else play.waiter?.resolve();
@@ -1012,7 +1013,7 @@ export class HostLink {
   }
 
   /** The newest play sent until her answer to it, else the one she plays, else one whose dance is being made. */
-  private get shown(): Pick<SentPlay, 'playId' | 'id' | 'rate' | 'shift'> | null {
+  private get shown(): Pick<SentPlay, 'playId' | 'id' | 'rate' | 'shift' | 'part'> | null {
     const newest = this.newest;
     return newest !== undefined && newest.baking === null ? newest : this.live ?? newest ?? null;
   }
@@ -1032,8 +1033,9 @@ export class HostLink {
           if (now) {
             if (control.op === 'rate') now.rate = control.rate;
             if (control.op === 'shift') now.shift += control.by;
+            if (control.op === 'loop') now.part = control.part;
             // While she is paused no progress of hers follows.
-            if (this.actionProgress?.playId === now.playId && (control.op === 'rate' || control.op === 'shift')) this.setProgress({ ...this.actionProgress, rate: now.rate, shift: now.shift });
+            if (this.actionProgress?.playId === now.playId && ['rate', 'shift', 'loop'].includes(control.op)) this.setProgress({ ...this.actionProgress, rate: now.rate, shift: now.shift, part: now.part });
           }
           return resolve();
         }
@@ -1097,7 +1099,7 @@ export class HostLink {
     const dance = this.options.dance?.(character, id, baking.signal) ?? null;
     if (!(dance instanceof Promise)) return this.sendPlay(playId, id, speed, () => this.send({ ...line, ...(dance !== null && { dance }) }), waiter);
     this.giveUpWaiting();
-    const play: SentPlay = { playId, id, rate: speed, shift: 0, send: () => false, until: 0, retry: null, busy: null, baking, waiter };
+    const play: SentPlay = { playId, id, rate: speed, shift: 0, part: null, send: () => false, until: 0, retry: null, busy: null, baking, waiter };
     this.sent.set(playId, play);
     this.settlePlay();
     dance.then((folder) => {
@@ -1122,7 +1124,7 @@ export class HostLink {
   /** A user play, after agentd gives her body up; the plays that wait are given up first. Null when not sent. */
   private sendPlay(playId: string, id: string, rate: number, send: SentPlay['send'], waiter: SentPlay['waiter']): SentPlay | null {
     this.giveUpWaiting();
-    const play: SentPlay = { playId, id, rate, shift: 0, send, until: 0, retry: null, busy: null, baking: null, waiter };
+    const play: SentPlay = { playId, id, rate, shift: 0, part: null, send, until: 0, retry: null, busy: null, baking: null, waiter };
     this.sent.set(playId, play);
     if (this.putOnLine(play)) return play;
     this.sent.delete(playId);

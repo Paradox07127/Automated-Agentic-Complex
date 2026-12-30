@@ -57,7 +57,9 @@ When it says "Imported" and the dance is in the list, it worked. She carries on 
 2. At the bottom right, choose where she dances: "Centered on Full Screen" or "In Place".
 3. Click "Play on Desktop". A double click on a dance in the list plays it on the desktop too.
 
-The three small buttons at the bottom left are the play mode, the speed and the dance volume. The speed goes from 0.25× to 2× and changes at once, also halfway through a dance.
+The small buttons at the bottom left are the play mode, the speed, the dance volume, "Countdown and stop" and "Zoom the timeline in". The speed goes from 0.25× to 2× and changes at once, also halfway through a dance.
+
+"Countdown and stop" has two settings. "Count Down First" shows the seconds at the bottom of the desktop before she begins. "Stop After" ends the queue after that many dances, this time only.
 
 After an import, the new dances get ready in the background for your current Operator. One that is not ready yet takes a few seconds, up to about 20, the first time she dances it; the stage shows the progress. A dance that is ready is kept, so it starts at once the next time.
 
@@ -107,7 +109,7 @@ Each line has three buttons at its right. The camera chooses whether the dance's
 
 | In "···" | Effect |
 | --- | --- |
-| Offsets and Foot IK | Opens the offsets of the music, the vocal and the lyrics, and "Foot IK", under the line |
+| Offsets and Foot IK | Opens the offsets of the music, vocal and lyrics, where the dance starts and ends, "Expression Strength" and "Foot IK" under the row |
 | Change Files | Use another piece of music, or add, change or take off a separate vocal, a stage or lyrics, then click "Save". Set "Audio", "Stage" or "Lyrics" to "None" for none |
 | Rename | 1 to 64 characters |
 | Delete from Library | Deletes it from all Operators |
@@ -115,6 +117,8 @@ Each line has three buttons at its right. The camera chooses whether the dance's
 **Music and moves don't match**: open "Offsets and Foot IK" and, while she dances, click − and ＋ of "Music Offset", 0.05 seconds at a time, and hear it at once; or type a number. The larger the number, the earlier the music. It is saved by itself, without choosing the music again.
 
 **The vocal doesn't match the backing track, or is too loud or too quiet**: change "Vocal Offset" and "Vocal Volume". With a separate vocal, a change to any of the three mixes the sound again: the preview stops for a moment and goes on from the same place; a dance on the desktop has the change the next time it plays. When the two are too loud together, both are turned down, so the sound does not distort.
+
+**Her face moves too much**: lower "Expression Strength"; at 0% she makes none of the dance's expressions. The preview changes at once, the desktop from the next play on. A dance without a lip sync file doesn't have this setting.
 
 **A line says "IK off"**: the file of this dance keeps the foot IK off all the way through, as most dances made by motion capture do. Leave it as it is. **When the feet jerk or slide**, change "Foot IK" from "As in File" to "Off" and see; it applies from the next time the dance plays.
 
@@ -128,6 +132,10 @@ The bar along the top of it is the playback position. When she is dancing this d
 - Drag it to jump elsewhere. The table below has the keys that move it.
 - On either side of the play button are the previous and the next dance, and one frame back and forward. Hold Shift and click one frame back or forward for the previous or the next shot.
 - To go over one part: at its start click "AB", at its end click it again, and she repeats what lies between. Drag the yellow A and B to change it. Click "AB" once more to stop repeating.
+- To dance only a part: right-click the bar and choose "Start the Dance Here" or "End the Dance Here". What she leaves out turns dark, and the dance plays this way from then on; you can still drag there to hear it. "Dance All of It" brings the rest back. "Starts At" and "Ends At" in "Offsets and Foot IK" are the same setting, with exact seconds.
+- To remember a place: press {key:hk_dance_mark}, or right-click the bar and choose "Add a Mark Here". Click a flag to go there; right-click it to name or delete it. A dance can have 200.
+- To see more detail: scroll over the bar, or press {key:hk_dance_zoom}. The zoomed bar also shows the time and how her lips and face move. Hold Shift and scroll, or swipe sideways, to move along. Press the key again for the whole song.
+- Click the time to switch between time and frame numbers. A second has 30 frames.
 - Click the dance's name at the left to bring the list back to it.
 
 | Key | Effect |
@@ -141,6 +149,10 @@ The bar along the top of it is the playback position. When she is dancing this d
 | {key:hk_dance_start}, {key:hk_dance_end} | To the start, to the end |
 | {key:hk_dance_part_start}, {key:hk_dance_part_end} | Set the start or the end of the part that repeats |
 | {key:hk_dance_slower}, {key:hk_dance_faster} | Slower, faster |
+| {key:hk_dance_mark} | Add a mark here; on a mark, delete it |
+| {key:hk_dance_zoom} | Zoom the bar in, or show the whole song |
+| {key:hk_dance_view_front}, {key:hk_dance_view_side}, {key:hk_dance_view_back}, {key:hk_dance_view_top} | In the preview, see her from the front, the side, the back or above, without the dance's own camera |
+| {key:hk_dance_view_own} | In the preview, go back to the dance's own camera |
 
 Change any of them in [Settings › Shortcuts › Dance Page](app:settings/keys/hk_dance_play). To pause or go to the next dance from another app, record a key on that page for [Play or Pause the Dance](app:settings/keys/hk_song_toggle) and the rows after it; they have none at first.
 
@@ -177,7 +189,7 @@ When you play from a list, the dances of that list she can do go into the queue 
 
 Click the queue button next to the search box to see it; the button says which dance is playing and how many there are. You can reorder, remove and add dances while she dances, and the one she is doing goes on. "Save as List" keeps the queue as a new list; "Clear" empties it.
 
-To have a dance come next, choose "Play Next" in its "···"; to have it come last, choose "Add to End of Queue".
+To have a dance come next, choose "Play Next" in its "···": it follows once this pass is over, also while one dance repeats or only one was to play. To have it come last, choose "Add to End of Queue".
 
 If another motion interrupts her, or you stop her, the queue stops. Right-click her on the desktop and choose "Motions › Continue Queue" to go on from the beginning of the dance she stopped at. After you quit the app, it no longer remembers where she stopped.
 

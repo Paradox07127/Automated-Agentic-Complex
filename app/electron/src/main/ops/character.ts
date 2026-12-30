@@ -1195,7 +1195,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
 function mmdDetail(line: Json): MmdDetail {
   const d = line.detail as { id: string; source: string | null;
     face: { mapped: string[]; blink_from_dance: boolean } | null; camera: { cuts: number[]; fov_deg: [number, number] } | null;
-    lanes: { mouth: number[] | null; loudness: number[] | null }; lyrics: MmdDetail['lyrics'] };
+    lanes: MmdDetail['lanes']; lyrics: MmdDetail['lyrics'] };
   return {
     id: d.id, source: d.source,
     face: d.face && { mapped: d.face.mapped, blinkFromDance: d.face.blink_from_dance },
@@ -1469,6 +1469,10 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
       }
       if (change.useCamera !== undefined) args.push(change.useCamera ? '--use-camera' : '--no-use-camera');
       if (change.footIk !== undefined) args.push(`--foot-ik=${change.footIk}`);
+      if (change.trim === null) args.push('--no-trim');
+      else if (change.trim !== undefined) args.push('--trim', String(change.trim.from), String(change.trim.to));
+      if (change.faceWeight !== undefined) args.push(`--face-weight=${change.faceWeight}`);
+      if (change.marks !== undefined) args.push(`--marks=${JSON.stringify(change.marks.map(({ t, name }) => ({ t, name })))}`);
       return replying(async () => {
         needDance(ctx);
         return { ok: true as const, action: importedDance(await dances().change('media', id, args)) };

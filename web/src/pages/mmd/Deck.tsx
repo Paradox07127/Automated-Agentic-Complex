@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { DANCE_LOOPS, type DanceLoop } from '../../../../protocol/ui-bridge/dances.mts';
-import { SPEED_MAX, SPEED_MIN, type PlayControl } from '../../../../protocol/ui-bridge/motion.mts';
+import { DANCE_LOOPS, type DanceLoop, type DancesChange, type DancesState } from '../../../../protocol/ui-bridge/dances.mts';
+import { MARKS_MAX, SPEED_MAX, SPEED_MIN, type DanceMark, type PlayControl } from '../../../../protocol/ui-bridge/motion.mts';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge, type MmdDetail, type MmdEntry, type PreviewPosition } from '../../bridge';
 import { minSec } from '../../domain/time';
@@ -11,20 +11,31 @@ import { presses } from '../../bridge/platformText';
 import { useHotkeyLabels, useHotkeyNames } from '../../shell/hotkeys';
 import { toast } from '../../shell/toast';
 import { pageKeysOff } from '../../ui/overlay';
-import { Btn, Icon, Menu, Slider, type IconName } from '../../ui';
+import { Btn, ContextMenu, Icon, Menu, Slider, type IconName, type MenuItem } from '../../ui';
 import { GameSeg, type GameSegProps } from '../../ui/game';
+import { Lanes } from './Lanes';
+import { MarkName, Marks } from './Marks';
+import { Timer } from './Timer';
+import { PART_S, trimmed } from './trim';
+import { useTimeView, type TimeView } from './useTimeView';
+import type { Placed } from './useSound';
 import { Wave } from './Wave';
 import styles from './Deck.module.css';
 
 /** VMD's frame. */
 const FRAME_S = 1 / 30;
-/** The shortest part: the renderers refuse one under 0.2 s in single precision. */
-const PART_S = 0.21;
 /** What a handle stopped at PART_S may miss it by in floating point. */
 const ROUND_S = 1e-6;
 /** Reports a seek has not reached yet come within it. */
 const SEEK_MS = 400;
-const ONCE: ReadonlySet<string> = new Set(['hk_dance_play', 'hk_dance_previous', 'hk_dance_next', 'hk_dance_part_start', 'hk_dance_part_end']);
+/** A mark is on the place she is at within it: half a frame while she stands, and a moment while she dances. */
+const ON_MARK_S = { still: FRAME_S / 2 + ROUND_S, moving: 0.15 };
+const ONCE: ReadonlySet<string> = new Set(['hk_dance_play', 'hk_dance_previous', 'hk_dance_next', 'hk_dance_part_start', 'hk_dance_part_end', 'hk_dance_mark', 'hk_dance_zoom']);
+/** The keys that turn the stage to a side of her, in degrees about her and up; null for the dance's own camera. */
+const VIEWS: Record<string, [turn: number, tilt: number] | null> = {
+  hk_dance_view_front: [0, 0], hk_dance_view_side: [90, 0], hk_dance_view_back: [180, 0], hk_dance_view_top: [0, 80], hk_dance_view_own: null,
+};
+
 
 /** The part that repeats: from `a` to `b`, null until the user has set its end. */
 interface Part { a: number; b: number | null }
@@ -61,6 +72,20 @@ interface DeckProps {
   /** Where on the desktop she dances. */
   place: Pick<GameSegProps, 'options' | 'value' | 'onChange'> | null;
   onStep: (by: -1 | 1) => void;
+  /** Whether the queue, or on the stage the list, has a dance on either side. */
+  sides: DancesState['sides'];
+  /** What the user set of this dance, and why it cannot be changed now. */
+  placed: Placed | undefined;
+  onPlaced: (to: Partial<Placed>) => void;
+  editOff: string | null;
+  /** Null until read. */
+  queue: DancesState | null;
+  onQueue: (c: DancesChange) => void;
+  onView: (view: [turn: number, tilt: number] | null) => void;
+  /** Told where she is, null while no position is known. */
+  here: { current: () => number | null };
+  /** The bar is zoomed, and taller. */
+  onZoomed: (zoomed: boolean) => void;
   onFind: () => void;
   onPlay: () => void;
   onStop: () => void;
@@ -89,13 +114,25 @@ export function Deck({ entry, ...p }: DeckProps) {
   const aimed = useRef({ at: 0, until: 0 });
   const seek = (at: number) => {
     aimed.current = { at, until: performance.now() + SEEK_MS };
+    follow();
     control({ op: 'seek', at });
   };
   const toggle = () => now && control({ op: now.paused ? 'resume' : 'pause' });
   // No position yet: the playhead stays at the start.
-  const { t, dragging, bar } = useSeekBar(now && now.t, total, seek, toggle);
+  const track = useRef<HTMLDivElement>(null);
+  const zoom = useRef<TimeView>({ from: 0, span: total });
+  const { t, dragging, bar } = useSeekBar(now && now.t, total, seek, toggle, () => zoom.current);
+  const { view, zoomed, toggle: toggleZoom, follow } = useTimeView(track, id, total, t);
+  zoom.current = view;
+  const share = (at: number) => (at - view.from) / view.span;
+  useEffect(() => p.onZoomed(zoomed), [zoomed]);
   /** Where she is, or where the seek before this one took her. */
   const here = () => (performance.now() < aimed.current.until ? aimed.current.at : t);
+  const seen = useRef({ t, at: 0 });
+  useEffect(() => void (seen.current = { t, at: performance.now() }), [t, now?.paused]);
+  /** `here` between two reports as well, while she dances. */
+  const heard = () => (!now || now.paused || dragging ? here() : clamp(here() + Math.min(0.5, (performance.now() - seen.current.at) / 1000) * (desk?.rate ?? p.speed), 0, total));
+  p.here.current = () => (now ? heard() : null);
   const cuts = entry?.hasCamera && entry.useCamera ? p.detail?.camera?.cuts : undefined;
   const frame = (by: -1 | 1) => {
     if (!now) return;
@@ -129,23 +166,52 @@ export function Deck({ entry, ...p }: DeckProps) {
     else if (part && here() - part.a >= PART_S) setB(here());
     else setA(here());
   };
-  // The desktop, and a stage loaded again, start without it.
+  // The desktop, and a stage loaded again, start without it; the desktop may have one of before this page opened.
   const source = desk ? 'desk' : stage ? 'stage' : null;
   useEffect(() => {
-    if (source !== null && part?.b != null) control({ op: 'loop', part: [part.a, part.b] });
+    if (desk?.part && part === null) setPart({ a: desk.part[0], b: desk.part[1] });
+    else if (source !== null && part?.b != null) control({ op: 'loop', part: [part.a, part.b] });
   }, [source]);
+
+  const trim = p.placed?.trim ?? null, marks = p.placed?.marks ?? [], editable = p.placed !== undefined && p.editOff === null;
+  const from = trim?.from ?? 0, to = trim ? Math.min(trim.to, total) : total;
+  const setMarks = (next: DanceMark[]) => editable && p.onPlaced({ marks: next });
+  const addMark = (at: number) => marks.length < MARKS_MAX && setMarks([...marks, { t: Math.round(at * 1000) / 1000, name: '' }].toSorted((x, y) => x.t - y.t));
+  const mark = () => {
+    if (!now) return;
+    const at = heard(), on = marks.find((m) => Math.abs(m.t - at) <= (now.paused ? ON_MARK_S.still : ON_MARK_S.moving));
+    if (on) setMarks(marks.filter((m) => m !== on));
+    else addMark(at);
+  };
+  const [menu, setMenu] = useState<{ x: number; y: number; t: number; mark?: DanceMark } | null>(null);
+  const [naming, setNaming] = useState<DanceMark | null>(null);
+  const items = (m: NonNullable<typeof menu>): MenuItem[] => {
+    const off = { disabled: !editable, reason: p.editOff ?? '' };
+    const cutTo = (part: { from: number; to: number }) => p.onPlaced({ trim: trimmed(part, total) });
+    if (m.mark) {
+      return [{ kind: 'item', label: tr('timeline.markRename'), ...off, onSelect: () => setNaming(m.mark!) }, { kind: 'item', label: tr('timeline.markRemove'), danger: true, ...off, onSelect: () => setMarks(marks.filter((x) => x !== m.mark)) }];
+    }
+    return [
+      { kind: 'item', label: tr('timeline.markAdd'), ...off, disabled: !editable || marks.length >= MARKS_MAX, onSelect: () => addMark(m.t) },
+      { kind: 'sep' },
+      { kind: 'item', label: tr('timeline.trimFrom'), ...off, disabled: !editable || total - m.t < PART_S, onSelect: () => cutTo({ from: m.t, to: to - m.t < PART_S ? total : to }) },
+      { kind: 'item', label: tr('timeline.trimTo'), ...off, disabled: !editable || m.t < PART_S, onSelect: () => cutTo({ from: m.t - from < PART_S ? 0 : from, to: m.t }) },
+      ...(trim ? [{ kind: 'item' as const, label: tr('timeline.trimNone'), ...off, onSelect: () => p.onPlaced({ trim: null }) }] : []),
+    ];
+  };
 
   const names = useHotkeyNames(), labels = useHotkeyLabels();
   const by = (s: number) => () => now && seek(clamp(here() + s, 0, total));
   const paced = (s: number) => () => p.onSpeed(clamp(Math.round((p.speed + s) * 20) / 20, SPEED_MIN, SPEED_MAX));
   /** What each key of the player does; those of `ONCE` not again while they are held. */
   const acts: Record<string, () => unknown> = {
-    hk_dance_play: toggle, hk_dance_previous: () => entry && p.onStep(-1), hk_dance_next: () => entry && p.onStep(1),
+    hk_dance_play: toggle, hk_dance_previous: () => p.sides.previous && p.onStep(-1), hk_dance_next: () => p.sides.next && p.onStep(1),
     hk_dance_back: by(-STEP_S), hk_dance_ahead: by(STEP_S), hk_dance_fine_back: by(-FINE_S), hk_dance_fine_ahead: by(FINE_S),
     hk_dance_frame_back: () => frame(-1), hk_dance_frame_ahead: () => frame(1), hk_dance_cut_back: () => cut(-1), hk_dance_cut_ahead: () => cut(1),
-    hk_dance_start: () => now && seek(0), hk_dance_end: () => now && seek(total),
+    hk_dance_start: () => now && seek(from), hk_dance_end: () => now && seek(to), hk_dance_mark: mark, hk_dance_zoom: toggleZoom,
     hk_dance_part_start: () => now && setA(here()), hk_dance_part_end: () => now && setB(here()),
     hk_dance_slower: paced(-0.1), hk_dance_faster: paced(0.1),
+    ...Object.fromEntries(Object.entries(VIEWS).map(([k, view]) => [k, () => p.onView(view)])),
   };
   const root = useRef<HTMLElement>(null);
   const onKey = useEffectEvent((e: KeyboardEvent) => {
@@ -161,6 +227,7 @@ export function Deck({ entry, ...p }: DeckProps) {
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
+  const [frames, setFrames] = useState(false);
   const idle = now ? undefined : tr('timeline.notPlaying');
   const shots = cuts != null && cuts.length > 0;
   /** A title with its key. */
@@ -171,8 +238,9 @@ export function Deck({ entry, ...p }: DeckProps) {
     </button>
   );
   return (
-    <section ref={root} className={styles.deck} data-theme="dark" aria-label={tr('deck.aria')} data-source={desk ? 'desktop' : 'preview'}>
+    <section ref={root} className={styles.deck} data-theme="dark" aria-label={tr('deck.aria')} data-source={desk ? 'desktop' : 'preview'} data-zoomed={zoomed || undefined}>
       <div
+        ref={track}
         className={styles.track}
         role="slider"
         tabIndex={now ? 0 : -1}
@@ -187,14 +255,23 @@ export function Deck({ entry, ...p }: DeckProps) {
         data-seek={now ? '' : undefined}
         {...bar}
         onKeyDown={undefined}
+        onContextMenu={(e) => {
+          if (!entry || total <= 0) return;
+          e.preventDefault();
+          const r = e.currentTarget.getBoundingClientRect();
+          setMenu({ x: e.clientX, y: e.clientY, t: view.from + clamp((e.clientX - r.left) / r.width, 0, 1) * view.span });
+        }}
       >
-        <Wave t={t} rate={!now || now.paused || dragging ? 0 : desk?.rate ?? p.speed} total={total} loudness={p.detail?.lanes.loudness ?? null} />
+        {zoomed && <Lanes view={view} total={total} lanes={p.detail?.lanes} />}
+        <Wave t={t} rate={!now || now.paused || dragging ? 0 : desk?.rate ?? p.speed} total={total} view={view} loudness={p.detail?.lanes.loudness ?? null} />
         {cuts && entry?.hasCamera && entry.useCamera && total > 0 && (
           <span className={styles.cuts} data-cuts={cuts.length} aria-hidden="true">
-            {cuts.map((c) => <i key={c} style={{ left: `${(c / total) * 100}%` }} />)}
+            {cuts.map((c) => <i key={c} style={{ left: `${share(c) * 100}%` }} />)}
           </span>
         )}
-        {part && total > 0 && <PartMarks part={part} total={total} onA={setA} onB={setB} />}
+        {trim && total > 0 && [[0, from], [to, total]].map(([a, b], i) => b! > a! && <i key={i} className={styles.left} style={{ left: `${share(a!) * 100}%`, width: `${((b! - a!) / view.span) * 100}%` }} aria-hidden="true" />)}
+        {part && total > 0 && <PartMarks part={part} total={total} view={view} onA={setA} onB={setB} />}
+        {total > 0 && <Marks marks={marks} view={view} off={!now} onGo={seek} onMenu={(m, at) => setMenu({ ...at, t: m.t, mark: m })} />}
         <i className={styles.head} aria-hidden="true" />
       </div>
       <div className={styles.about}>
@@ -204,9 +281,9 @@ export function Deck({ entry, ...p }: DeckProps) {
               {entry.title}
             </button>
           )}
-          <span className={styles.clock} aria-label={tr('timeline.clock')}>
-            {`${now?.paused && t > 0 ? exact(t) : minSec(t)} / ${minSec(total)}`}
-          </span>
+          <button type="button" className={styles.clock} aria-label={tr('timeline.clock')} title={tr(frames ? 'timeline.asTime' : 'timeline.asFrames')} onClick={() => setFrames(!frames)}>
+            {frames ? `${Math.round(t / FRAME_S)} / ${Math.round(total / FRAME_S)}` : `${now?.paused && t > 0 ? exact(t) : minSec(t)} / ${minSec(total)}`}
+          </button>
         </div>
         <div className={styles.modes}>
           <span className={styles.loop}>
@@ -225,6 +302,10 @@ export function Deck({ entry, ...p }: DeckProps) {
             )}
           </SliderKey>
           {p.volume && <Loud {...p.volume} />}
+          {p.queue && <Timer state={p.queue} onChange={p.onQueue} />}
+          <button type="button" className={styles.chip} aria-label={tr('timeline.zoom')} aria-pressed={zoomed} title={keyed(tr(zoomed ? 'timeline.whole' : 'timeline.zoom'), 'hk_dance_zoom')} disabled={total <= 0} onClick={toggleZoom}>
+            <svg className={styles.stretch} viewBox="0 0 16 16" aria-hidden="true"><path d="M1.500 8h13M4.500 5l-3 3 3 3M11.500 5l3 3-3 3M8 4v8" /></svg>
+          </button>
         </div>
       </div>
       <div className={styles.keys}>
@@ -241,13 +322,13 @@ export function Deck({ entry, ...p }: DeckProps) {
           <span>A</span>
           <span>B</span>
         </button>
-        {key('prev', tr('deck.previous'), 'hk_dance_previous', !entry, () => p.onStep(-1))}
+        {key('prev', tr('deck.previous'), 'hk_dance_previous', !p.sides.previous, () => p.onStep(-1))}
         {key('chevl', tr('timeline.frameBefore'), 'hk_dance_frame_back', !now, (shift) => (shift ? cut : frame)(-1), shots && keyed(tr('timeline.cutBefore'), 'hk_dance_cut_back'))}
         <span className={styles.go}>
           <PlayKey paused={now?.paused ?? true} disabled={!now} title={idle} onToggle={toggle} />
         </span>
         {key('chev', tr('timeline.frameAfter'), 'hk_dance_frame_ahead', !now, (shift) => (shift ? cut : frame)(1), shots && keyed(tr('timeline.cutAfter'), 'hk_dance_cut_ahead'))}
-        {key('next', tr('deck.next'), 'hk_dance_next', !entry, () => p.onStep(1))}
+        {key('next', tr('deck.next'), 'hk_dance_next', !p.sides.next, () => p.onStep(1))}
       </div>
       <div className={styles.desk}>
         {p.place && (
@@ -265,6 +346,14 @@ export function Deck({ entry, ...p }: DeckProps) {
           </Btn>
         )}
       </div>
+      <ContextMenu theme="dark" label={menu?.mark?.name || tr('timeline.progress')} at={menu} items={menu ? items(menu) : []} onClose={() => setMenu(null)} />
+      {naming && (
+        <MarkName mark={naming} onClose={() => setNaming(null)} onName={(name) => {
+            setNaming(null);
+            setMarks(marks.map((m) => (m.t === naming.t ? { ...m, name } : m)));
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -280,28 +369,30 @@ function Loud(level: Level) {
         <Slider label={t('character.transport.volume')} min={0} max={100} unit="%" value={Math.round(shown * 100)} onChange={(v) => void set(v / 100)} />
       </span>
       <span className={styles.levelKey}>
-        <Volume {...level} />
+        <Volume value={shown} onChange={set} />
       </span>
     </>
   );
 }
 
 /** The part over the bar, with a handle at each end to drag. */
-function PartMarks({ part, total, onA, onB }: { part: Part; total: number; onA: (at: number) => void; onB: (at: number) => void }) {
+function PartMarks({ part, total, view, onA, onB }: { part: Part; total: number; view: TimeView; onA: (at: number) => void; onB: (at: number) => void }) {
   const [drag, setDrag] = useState<{ end: 'a' | 'b'; at: number } | null>(null);
   const a = drag?.end === 'a' ? drag.at : part.a;
   const b = drag?.end === 'b' ? drag.at : part.b;
+  const share = (at: number) => (at - view.from) / view.span;
   const handle = (end: 'a' | 'b', at: number) => {
+    if (share(at) < 0 || share(at) > 1) return null;
     const read = (e: PointerEvent<HTMLElement>) => {
       const r = e.currentTarget.parentElement!.getBoundingClientRect();
-      const to = clamp((e.clientX - r.left) / r.width, 0, 1) * total;
+      const to = view.from + clamp((e.clientX - r.left) / r.width, 0, 1) * view.span;
       return end === 'a' ? Math.min(to, (b ?? total) - PART_S) : Math.max(to, a + PART_S);
     };
     return (
       <i
         className={styles.handle}
         data-end={end}
-        style={{ '--f': at / total } as CSSProperties}
+        style={{ '--f': share(at) } as CSSProperties}
         aria-hidden="true"
         onPointerDown={(e) => {
           if (e.button !== 0) return;
@@ -327,7 +418,7 @@ function PartMarks({ part, total, onA, onB }: { part: Part; total: number; onA: 
   };
   return (
     <>
-      {b !== null && <i className={styles.part} style={{ left: `${(a / total) * 100}%`, width: `${((b - a) / total) * 100}%` }} aria-hidden="true" />}
+      {b !== null && <i className={styles.part} style={{ left: `${share(a) * 100}%`, width: `${((b - a) / view.span) * 100}%` }} aria-hidden="true" />}
       {handle('a', a)}
       {b !== null && handle('b', b)}
     </>

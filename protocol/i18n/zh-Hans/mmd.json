@@ -154,7 +154,11 @@
     "vocalOffsetTip": "数字越大，人声越早",
     "lyricsOffsetTip": "数字越大，歌词越早",
     "showLyrics": "显示歌词",
-    "offsetFailed": "调整没有保存：{{reason}}"
+    "offsetFailed": "调整没有保存：{{reason}}",
+    "startAt": "开始于",
+    "endAt": "结束于",
+    "useHere": "用现在的位置",
+    "faceWeight": "表情强弱"
   },
   "timeline": {
     "notPlaying": "当前未在页内预览中播放该舞蹈",
@@ -167,7 +171,22 @@
     "partStart": "从这里开始重复",
     "partEnd": "重复到这里",
     "partClear": "取消重复",
-    "progress": "播放进度"
+    "progress": "播放进度",
+    "asFrames": "显示帧号",
+    "asTime": "显示时间",
+    "zoom": "放大进度条",
+    "whole": "看全曲",
+    "markAdd": "在这里加标记",
+    "markRename": "给标记起名",
+    "markName": "名称",
+    "markRemove": "删除标记",
+    "trimFrom": "从这里开始跳",
+    "trimTo": "跳到这里为止",
+    "trimNone": "跳整支",
+    "lanes": {
+      "mouth": "口型",
+      "face": "表情"
+    }
   },
   "deck": {
     "aria": "播放控制",
@@ -183,7 +202,11 @@
     "previous": "上一支",
     "next": "下一支",
     "find": "在列表里找到它",
-    "empty": "没有可以播放的舞蹈：队列里的{{ta}}都跳不了"
+    "empty": "没有可以播放的舞蹈：队列里的{{ta}}都跳不了",
+    "timer": "倒数和定时",
+    "countIn": "开始前倒数",
+    "stopAfter": "放完几支后停",
+    "songs": "支"
   },
   "note": {
     "quoted": "「{{title}}」",
