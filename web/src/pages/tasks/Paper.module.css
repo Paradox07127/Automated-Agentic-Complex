@@ -66,17 +66,6 @@
   color: var(--ef-paper-text);
 }
 
-.btns {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.btns .sp {
-  flex: 1;
-}
-
 .err {
   font-size: 12px;
   color: var(--ef-danger-text);

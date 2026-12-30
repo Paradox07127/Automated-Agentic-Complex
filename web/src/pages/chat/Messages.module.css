@@ -26,8 +26,7 @@
   overflow-clip-margin: 12px;
 }
 
-/* Cards and tool rows, and the lines over and under her bubble, start where her bubbles do. */
-.stack,
+/* The lines under her bubble start where her bubbles do. */
 .foot {
   min-width: 0;
   margin-inline-start: var(--head-in);
@@ -39,12 +38,6 @@
   height: 120px;
   margin-inline-start: var(--head-in);
   object-fit: contain;
-}
-
-.stack {
-  display: grid;
-  gap: 8px;
-  justify-items: start;
 }
 
 /* The turn open in 轮次详情. */

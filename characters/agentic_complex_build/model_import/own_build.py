@@ -1,5 +1,4 @@
 """Write a model as a character package that takes nothing from another character: her own body and face in the plain look, free motions and a made voice."""
-import json
 from pathlib import Path
 import tempfile
 
