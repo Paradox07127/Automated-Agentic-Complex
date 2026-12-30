@@ -203,10 +203,11 @@ def stage(*, python, harness_runtime, web_dist, electron_runtime, electron_dir, 
             # The shell registers it for a portable copy's notifications (main/platform/windows-notifications.ts).
             (package / NOTIFICATION_ICON).write_bytes(windows_exe.ico_images((Path(ui_art) / ICON).read_bytes())[256])
         stage_renderer(package / BIN, renderer)
-        # What reads the crash dumps of this build's exes; not shipped.
-        (output / 'symbols').mkdir()
-        for pdb in (Path(helper).with_suffix('.pdb'), Path(renderer, RENDERER).with_suffix('.pdb')):
-            if pdb.is_file(): shutil.copy2(pdb, output / 'symbols')
+        # What reads this build's crash dumps and error reports; not shipped.
+        build_components.keep_maps(web_dist, electron_dir, output / 'symbols')
+        for exe in (Path(helper), Path(renderer, RENDERER)):
+            for path in (exe, exe.with_suffix('.pdb')):
+                if path.is_file(): shutil.copy2(path, output / 'symbols')
         # Before the fuses: the resource update rewrites the exe.
         branding = {path.name: brand(path, ui_art, product_name, app_version, build_version)
                     for path in (package / EXECUTABLE, package / BIN / HELPER, package / BIN / RENDERER)}

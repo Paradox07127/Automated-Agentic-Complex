@@ -81,12 +81,13 @@ SHARED_CACHES = ['.local/cache/gsv-server', '.local/cache/gsv-frontend', '.local
                  '.local/cache/voice-frontend-wheels', '.local/cache/helper-models', '.local/cache/meaning']
 # What a checkout takes from the main one; the release profile's directories join them.
 LINKS = ['.local/inputs', '.local/cache/character-system',
-         '.local/cache/personal-agent-runtime', '.local/gate-receipts', *SHARED_CACHES]
+         '.local/cache/personal-agent-runtime', '.local/gate-receipts', '.local/symbols', *SHARED_CACHES]
 # What a checkout's Pi runtime is built from; its install is PI_STORE/<sha256 prefix>.
 PI_LOCKS = ['agent/agentd/character_agent/pi-runtime/package-lock.json', 'agent/agentd/character_agent/harness/pi_install_runtime.py',
             'agent/agentd/character_agent/pi-runtime/package.json', 'agent/agentd/character_agent/pi-runtime/RUNTIME.md']
 PI_STORE = '.local/pi-runtimes'  # Its installs are read-only: chmod -R u+w one before deleting it.
 RECEIPTS = '.local/gate-receipts'
+SYMBOLS = '.local/symbols'  # each release's, by its version: tools/report-server/reports.ts reads error reports with them
 # A literal: private/remote/winhost.py reads it with ast.literal_eval.
 VENV_LOCKS = ['agent/agentd/requirements-character-agent.lock', 'app/packaging/requirements-content.lock']
 # In a checkout's agent/.venv: the sha256 of the VENV_LOCKS contents it was last synced to.
@@ -338,7 +339,7 @@ class Daemon:
         for path in [profile['character_catalog'], profile.get('ui_art'), profile.get('props')]:
             # A build output's whole .local/output/<name>, else its top directory (.local/library, .local/props).
             if path: names.append(str(Path(*Path(path).parts[:3 if Path(path).parts[1] == 'output' else 2])))
-        for name in [RECEIPTS, *SHARED_CACHES]: (self.root / name).mkdir(parents=True, exist_ok=True)
+        for name in [RECEIPTS, SYMBOLS, *SHARED_CACHES]: (self.root / name).mkdir(parents=True, exist_ok=True)
         for name in names:
             link = checkout / name
             if not os.path.lexists(link) and (os.name != 'nt' or (self.root / name).is_dir()):

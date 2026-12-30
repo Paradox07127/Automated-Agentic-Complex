@@ -75,13 +75,27 @@ def meaning_model(python):
 def stage_ui(web_dist, ui_art, target, game_ui=None):
     """Copy ui/ and ui-bridge/ into target and the game UI art `game_ui` into ui/game-ui/."""
     ui = target / 'ui'
-    shutil.copytree(web_dist, ui)
+    shutil.copytree(web_dist, ui, ignore=shutil.ignore_patterns('*.map'))
     # The packagers take the app icon from the art directory; no page loads it.
     if ui_art: shutil.copytree(ui_art, ui / 'art', ignore=shutil.ignore_patterns('AppIcon*', '.*'))
     if game_ui and Path(game_ui).is_dir(): shutil.copytree(game_ui, ui / 'game-ui')
     elif game_ui: print('no game UI art at ' + str(game_ui) + ': the app ships without the card table art', flush=True)
     (target / 'ui-bridge').mkdir()
     shutil.copy2(ROOT / 'protocol/ui-bridge/routes.json', target / 'ui-bridge/routes.json')
+
+
+def keep_maps(web_dist, electron_dir, target):
+    """The source maps of the pages and of the shell, which the app does not carry, into target: tools/report-server/reports.ts
+    reads an error report with them. Their sources are named from the repository's root, wherever this one was built."""
+    (target / 'assets').mkdir(parents=True, exist_ok=True)
+    root = ROOT.resolve()
+    for folder, pattern, into in ((Path(web_dist, 'assets'), '*.js.map', target / 'assets'), (Path(electron_dir, 'dist'), '*.map', target)):
+        for path in folder.resolve().glob(pattern):
+            document = json.loads(path.read_bytes())
+            for i, source in enumerate(document['sources']):
+                full = Path(os.path.normpath(path.parent / source))
+                if '\0' not in source and full.is_relative_to(root): document['sources'][i] = full.relative_to(root).as_posix()
+            (into / path.name).write_text(json.dumps(document), encoding='utf-8')
 
 
 def interface(schema):

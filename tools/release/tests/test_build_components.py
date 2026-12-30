@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import shutil
 from pathlib import Path
 import subprocess
@@ -135,6 +136,16 @@ class BuildComponentsTests(unittest.TestCase):
                     build_components.stage_gsv(self.root / damage, 'windows-x64', prepared, sys.executable)
                 for path, data in saved.items(): path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(data)
                 shutil.rmtree(self.root / 'gsv cache', ignore_errors=True)
+
+    def test_a_kept_source_map_names_its_sources_from_the_repository_wherever_the_pages_were_built(self):
+        with tempfile.TemporaryDirectory() as folder:
+            ui = Path(folder).resolve() / 'ui'
+            (ui / 'assets').mkdir(parents=True)
+            layout = os.path.relpath(build_components.ROOT / 'web/src/shell/Layout.tsx', ui / 'assets')
+            (ui / 'assets/a~b.js.map').write_text(json.dumps({'version': 3, 'mappings': '', 'sources': [layout, '\0vite/preload-helper.js']}), encoding='utf-8')
+            build_components.keep_maps(ui, Path(folder), Path(folder) / 'symbols')
+            kept = json.loads((Path(folder) / 'symbols/assets/a~b.js.map').read_text(encoding='utf-8'))
+        self.assertEqual(kept['sources'], ['web/src/shell/Layout.tsx', '\0vite/preload-helper.js'])
 
     def test_agentd_ships_only_the_files_git_tracks(self):
         root = self.root / 'checkout'; agentd = root / 'agent/agentd'

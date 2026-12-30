@@ -109,7 +109,7 @@ class PackageWindowsTests(unittest.TestCase):
         (self.electron_dir / 'package.json').write_text(json.dumps(dict(name='agentic-complex-electron', type='module',
                                                                         main='dist/main.mjs', devDependencies={})), encoding='utf-8')
         for name in ('main.mjs', 'main.mjs.map', 'preload.cjs', 'native/preview.node'):
-            (self.electron_dir / 'dist' / name).parent.mkdir(exist_ok=True); (self.electron_dir / 'dist' / name).write_text('shell ' + name, encoding='utf-8')
+            (self.electron_dir / 'dist' / name).parent.mkdir(exist_ok=True); (self.electron_dir / 'dist' / name).write_text('{"sources": []}' if name.endswith('.map') else 'shell ' + name, encoding='utf-8')
         # npm ci's velopack, with the native modules of every platform, and its loader.
         for relative in (*package_windows.VELOPACK_SDK_FILES, 'tray/square-normal.png', 'node_modules/velopack/lib/index.d.ts',
                          'node_modules/velopack/lib/native/velopack_nodeffi_osx.node', 'node_modules/esbuild/package.json'):

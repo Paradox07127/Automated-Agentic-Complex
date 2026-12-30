@@ -285,6 +285,12 @@ def build(args,root=ROOT):
     done('native')
     build_electron(root);done('electron')
     import package_app
+    symbols=root/'.local/symbols'/version/'mac'
+    package_windows.build_components.keep_maps(ui,root/'app/electron',symbols)
+    # Before the app's own copies are stripped; the linker's object files, which hold the lines, are here only now.
+    for package,name,shipped in ((helper,'ac-helper','ac-helper'),(renderer,'metal-avatar-host','AgenticComplexMetalAvatar')):
+        if package.is_dir():subprocess.run(['dsymutil',str(binary_path(package)/name),'-o',str(symbols/(shipped+'.dSYM'))],check=True)
+    done('symbols')
     output.mkdir(parents=True)
     (output/'source-manifest.json').write_text(json.dumps(dict(schema='endfield-release-source/v1',baseline=state['head'],
         files=files,fingerprint=fingerprint),indent=2)+'\n', encoding='utf-8')
