@@ -6,12 +6,14 @@ import { BridgeFailure } from '../../common/bridge.ts';
 import type { Box } from '../../common/c3.ts';
 import type { CameraValue } from '../../../../../protocol/ui-bridge/desktop.mts';
 import { CameraMode, savedCamera, ZOOM } from '../../common/camera-model.ts';
+import { figureKeys } from '../../common/settings.ts';
 import { configStore } from '../config-store.ts';
 import type { CameraGesture, HostLink } from '../renderer/link.ts';
 import { shellPlatform } from '../platform/index.ts';
 import { sendLiveRender } from '../renderer/saved.ts';
 import { ResizeMode } from '../../common/avatar-resize.ts';
 import type { CameraOverlayWindow, StandingTarget } from './overlay.ts';
+import { hotkeyLabel } from '../../../../../protocol/ui-bridge/hotkey.mts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 export interface CameraPorts {
@@ -61,7 +63,8 @@ export class AvatarCamera {
     if (!link.connected || this.overlay === null || visual === null) return false;
     // A dance has its own camera, which the pointer turns on her: this one would only show after it.
     if (link.lastPipeline?.render.camera?.stage) {
-      this.ports.notice(i18n.t('appMain:desktop.danceCamera', { key: shellPlatform() === 'mac' ? '⌘' : 'Alt' }), true);
+      const { figure, rise } = figureKeys(this.settings() ?? {}, shellPlatform());
+      this.ports.notice(i18n.t('appMain:desktop.danceCamera', { key: hotkeyLabel(figure, shellPlatform(), ''), rise: hotkeyLabel(rise, shellPlatform(), '') }), true);
       return false;
     }
     const initial = this.initial();

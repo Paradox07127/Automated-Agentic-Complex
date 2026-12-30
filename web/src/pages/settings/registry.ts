@@ -185,7 +185,6 @@ const RAW: (string | Raw)[] = [
   ['mocapToken', 'features', 'create'],
   ['svc_llm', 'kernel', 'account'],
   'hk_ptt', 'hk_talk', 'hk_quick', 'hk_look', 'hk_hide', 'hk_pass', 'hk_wheel', 'hk_sel',
-  ['hk_cmdk', 'keys', 'inWindow', 'common:nav.quickSearch'],
   'archive',
   ['datadir', 'privacy', 'retention'],
   ['delrecent', 'features', 'sense'],

@@ -159,8 +159,19 @@
 /* Fixed in-window keys: one key legend each, as many columns as fit. */
 .fixedKeys {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: 8px 18px;
+}
+
+.keyRows {
+  display: grid;
+  gap: var(--ef-sp-4);
+}
+
+.keysFoot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
 }
 
 @container setp (max-width: 1040px) {

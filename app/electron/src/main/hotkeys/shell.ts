@@ -1,9 +1,12 @@
 // The desktop commands' global hot keys as index.ts starts them:
-// 屏幕识读, 显示 / 隐藏角色, 临时全部点穿, 快捷轮盘, 读取选中文字, 快速输入 and 按一下说话. 按住说话's is the helper's (common/push-to-talk.ts).
+// 屏幕识读, 显示 / 隐藏角色, 临时全部点穿, 快捷轮盘, 读取选中文字, 快速输入, the dance keys and 按一下说话. 按住说话's is the helper's (common/push-to-talk.ts).
 import { current, settingValues } from '../../common/settings.ts';
 import { shellPlatform } from '../platform/index.ts';
 import { GlobalHotkeys, type HotkeyPorts, type SelectionCommand, selectionCommand } from '../../common/desktop-hotkey.ts';
 import type { ContextCapturer } from '../context/capturer.ts';
+
+const DANCE_HOTKEYS = ['toggle', 'next', 'previous', 'stop', 'page'] as const;
+export type DanceHotkey = typeof DANCE_HOTKEYS[number];
 
 export interface ShellHotkeysOptions {
   /** globalShortcut. */
@@ -21,6 +24,8 @@ export interface ShellHotkeysOptions {
   toggleClickThrough(): void;
   /** The desktop panels' command layer; absent, or null, without the panels. */
   commandRing?(): { readonly wheelOpen: boolean; open(): void; close(): void } | null;
+  /** A dance key's press: what it does with the desktop's dance, or `page`, the dance page. */
+  dance(what: DanceHotkey): void;
   /** 按一下说话's press. */
   talk(): void;
   log(line: string): void;
@@ -76,6 +81,7 @@ export function shellHotkeys(o: ShellHotkeysOptions): ShellHotkeys {
       void context.readSelection().then(({ decision, app }) => open(selectionCommand(decision, app)));
     });
   } else if (unanswered) register('hotkey_selection', unanswered);
+  for (const what of DANCE_HOTKEYS) register(`hotkey_dance_${what}`, () => o.dance(what));
   register('hotkey_quick_input', () => o.quickInput()?.());
   let talkName = nameOf('hotkey_talk'), talkOn = false;
   // Claimed for a moment, so that the one notification names it too; `talk` holds it while voice can record.

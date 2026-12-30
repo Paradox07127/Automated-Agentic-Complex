@@ -1,5 +1,5 @@
 // Keys, paths and notes that differ by the shell's platform. A sentence that differs has a `<key>Windows` beside it in protocol/i18n.
-import { hotkeyLabel, windowsKeys } from '../../../protocol/ui-bridge/hotkey.mts';
+import { hotkeyLabel, pressName, windowsKeys } from '../../../protocol/ui-bridge/hotkey.mts';
 import i18next from '../i18n';
 import type { AgenticComplexBridge } from './protocol';
 
@@ -18,6 +18,11 @@ export function keyText(text: string, platform: ShellPlatform = shellPlatform())
 /** `hotkeyLabel` on this system, in the display language. */
 export function hotkeyText(name: string, platform: ShellPlatform = shellPlatform()): string {
   return hotkeyLabel(name, platform, i18next.t('appCommon:hotkey.right'));
+}
+
+/** Whether `e` presses the hot key `name` (config.json's); '' is no key. */
+export function presses(e: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey'>, name: string | undefined): boolean {
+  return !!name && pressName({ key: e.key, code: e.code, control: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, meta: e.metaKey }) === name;
 }
 
 /** Windows asks for the microphone only, so the guide's voice section says so there; macOS has no such note. */
@@ -43,11 +48,6 @@ export function capHideText(hideKey: string, platform: ShellPlatform = shellPlat
 /** The key the command wheel's help line waits on: Ctrl on Windows, where ⌘ is the Windows key; ⌘ on macOS. */
 export function commandKey(platform: ShellPlatform = shellPlatform()): { key: 'Control' | 'Meta'; down: (e: KeyboardEvent) => boolean } {
   return platform === 'windows' ? { key: 'Control', down: (e) => e.ctrlKey } : { key: 'Meta', down: (e) => e.metaKey };
-}
-
-/** The key held to turn and resize her with the pointer. */
-export function figureKey(platform: ShellPlatform = shellPlatform()): string {
-  return platform === 'windows' ? 'Alt' : '⌘';
 }
 
 /** 约 X GB 显存 on Windows, 约 X GB 内存 on macOS: a component's or model's memory on this machine. */

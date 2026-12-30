@@ -1,5 +1,4 @@
 import { useTranslation } from 'react-i18next';
-import { keyText } from '../../bridge/platformText';
 import { SearchField, Tabs } from '../../ui';
 import { SETTING_GROUPS, type GroupId } from '../../domain/pageTabs';
 import { GROUP_ICON, type RowGroup } from './registry';
@@ -9,7 +8,7 @@ export function SetSearch({ q, onQ, onEnter }: { q: string; onQ: (q: string) => 
   const { t } = useTranslation('settings');
   return (
     <span className={styles.search} data-guide="set-search">
-      <SearchField value={q} label={t('search.placeholder')} placeholder={t('search.placeholder')} shortcut={keyText('⌘F')} onChange={onQ} onSubmit={onEnter} />
+      <SearchField value={q} label={t('search.placeholder')} placeholder={t('search.placeholder')} findKey onChange={onQ} onSubmit={onEnter} />
     </span>
   );
 }

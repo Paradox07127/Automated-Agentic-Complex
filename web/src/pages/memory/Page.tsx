@@ -3,7 +3,6 @@ import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
-import { keyText } from '../../bridge/platformText';
 import { AgentdCallError, del, get, put } from '../../bridge/agentd';
 import type { MemoryPausedResponse, MemoryProjectsResponse } from '../../bridge/agentd-routes.generated';
 import { EPISODES_KEY } from '../../data/episodes';
@@ -204,7 +203,7 @@ export function MemoryPage() {
     <span className={styles.tools}>
       {view === 'about' && facts != null && facts.length > 0 && (
         <span className={styles.search}>
-          <SearchField value={q} label={t('archive.search')} placeholder={t('archive.search')} shortcut={keyText('⌘F')} maxLength={500} onChange={setQ} />
+          <SearchField value={q} label={t('archive.search')} placeholder={t('archive.search')} findKey maxLength={500} onChange={setQ} />
         </span>
       )}
       <span className={styles.recLabel} aria-hidden="true">

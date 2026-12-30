@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import { keyText } from '../../bridge/platformText';
 import { formatMs, isoToMs } from '../../domain';
 import type { WireTraceTurn } from '../../domain/wire';
 import { Btn, Empty, Menu, type MenuItem, SearchField, Skel, useAttended } from '../../ui';
@@ -130,7 +129,7 @@ export function TurnList({ rows, noOf, sel, st, q, group, res, searchRef, onQ, o
   return (
     <section className={s.lp} aria-label={t('list.label')}>
       <div className={s.head}>
-        <SearchField value={q} label={t('list.search')} placeholder={t('list.searchHint')} inputRef={searchRef} shortcut={keyText('⌘F')} onChange={onQ} onSubmit={() => list[0] && onPick(list[0].turn_id)} />
+        <SearchField value={q} label={t('list.search')} placeholder={t('list.searchHint')} inputRef={searchRef} findKey onChange={onQ} onSubmit={() => list[0] && onPick(list[0].turn_id)} />
         <Menu
           label={srcGroupLabel(group)}
           align="right"

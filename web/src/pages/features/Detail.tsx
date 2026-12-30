@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useHotkeyLabels } from '../../shell/hotkeys';
 import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { getBridge } from '../../bridge';
 import { CARD_TABLE, SERVICE_COMPONENT } from '../../../../protocol/ui-bridge/components.mts';
@@ -117,6 +118,7 @@ const pairOf = (a: string, b: string) => ((PLUGINS.find((p) => p.id === a)?.work
 /** The picked feature's details. Its rows are greyed while it is off; a prerequisite that is off can be turned on along with it. */
 export function FeatureDetail({ id, graph, items, on, services, components, frame, asked, onPick }: DetailProps) {
   const { t } = useTranslation(['settings', 'common', 'features', 'settingsGroups']);
+  const keys = useHotkeyLabels();
   const { model, perms, native, runtime, goRow } = useSettings();
   const running = usePlugins();
   const flip = usePluginFlip();
@@ -310,7 +312,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, fram
                 {t('common:actions.open')}
               </Btn>
             )}
-            rows={entriesOf(itemOf(id)!).map((e, i) => ({ key: String(i), name: e.place, value: e.what }))}
+            rows={entriesOf(itemOf(id)!, keys.hk_new).map((e, i) => ({ key: String(i), name: e.place, value: e.what }))}
           />
         </>
       }

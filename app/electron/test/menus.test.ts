@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { BrowserWindow } from 'electron';
 import { Inbox, MENU_STATE_DEFAULTS } from '../src/common/menus.ts';
+import { windowHotkeys } from '../src/common/settings.ts';
 import { appMenu, pageShortcut } from '../src/main/menus/app.ts';
 import { makeOverlay } from '../src/main/platform/index.ts';
 import type { MenuItem, MenuPorts } from '../src/main/menus/items.ts';
@@ -19,7 +20,7 @@ const click = (i: MenuItem) => (i.click as () => void)();
 
 test('menus: with a config error 打开主窗口, 诊断 and 退出 still work', () => {
   const calls: string[] = [];
-  const menu = trayContextMenu('mac', { ...MENU_STATE_DEFAULTS, configError: '服务 tts 的地址无效' }, ports(calls));
+  const menu = trayContextMenu('mac', { ...MENU_STATE_DEFAULTS, configError: '服务 tts 的地址无效' }, ports(calls), windowHotkeys({}, 'mac'));
   for (const label of ['打开主窗口', '诊断', '退出 Agentic Complex']) click(find(menu, label));
   assert.deepEqual(calls, ['/home', '/diag', 'quit']);
 });
@@ -37,7 +38,7 @@ test('an announcement marks that one read at agentd and opens its session, one w
 
 test('the tray menu brings her back while hidden and hides her while she is there', () => {
   const asked: boolean[] = [];
-  const menu = (state: object) => trayContextMenu('windows', { ...MENU_STATE_DEFAULTS, ...state }, { ...ports(), setHidden: (hidden) => asked.push(hidden) });
+  const menu = (state: object) => trayContextMenu('windows', { ...MENU_STATE_DEFAULTS, ...state }, { ...ports(), setHidden: (hidden) => asked.push(hidden) }, windowHotkeys({}, 'windows'));
   click(find(menu({ avatarHidden: true }), '显示角色'));
   click(find(menu({ avatarConnected: true }), '隐藏角色'));
   assert.deepEqual(asked, [false, true]);
@@ -77,7 +78,7 @@ test('reconnecting keeps cleared chat badges clear and recovers missed messages 
 });
 
 test('menus: ⌘W closes the focused window, never a desktop overlay', () => {
-  const close = (appMenu(ports())[1]!.submenu as MenuItem[])[0]!;
+  const close = (appMenu(ports(), windowHotkeys({}, 'mac'))[1]!.submenu as MenuItem[])[0]!;
   const closed: string[] = [];
   const win = (name: string) => ({ close: () => closed.push(name), setAlwaysOnTop() {}, setVisibleOnAllWorkspaces() {}, setIgnoreMouseEvents() {},
     setHiddenInMissionControl() {} }) as unknown as BrowserWindow;
@@ -90,11 +91,14 @@ test('menus: ⌘W closes the focused window, never a desktop overlay', () => {
   assert.deepEqual(closed, ['main']);
 });
 
-test('menus: on Windows Ctrl and the key opens a page as ⌘ does on the Mac, not with another modifier', () => {
-  const key = (k: string, mods: object = { control: true }) => ({ type: 'keyDown', key: k, control: false, alt: false, shift: false, meta: false, ...mods });
-  assert.deepEqual(['1', '5', ',', '9'].map((k) => pageShortcut('windows', key(k))), ['/overview', '/tasks', '/settings', null]);
-  assert.deepEqual([{}, { control: true, shift: true }, { control: true, alt: true }].map((mods) => pageShortcut('windows', key('2', mods))), [null, null, null]);
-  assert.equal(pageShortcut('mac', key('2')), null);
+test('menus: a page opens with its saved key and no other, from the Mac menu and in the Windows window', () => {
+  const key = (k: string, mods: object = { control: true }) => ({ type: 'keyDown', key: k, code: '', control: false, alt: false, shift: false, meta: false, ...mods });
+  const keys = windowHotkeys({ key_page_chat: 'control+shift+j', key_page_memory: '' }, 'windows');
+  assert.deepEqual(['1', '5', ',', '9'].map((k) => pageShortcut('windows', key(k), keys)), ['/overview', '/tasks', '/settings', null]);
+  assert.deepEqual([key('2'), key('3'), key('1', { control: true, alt: true }), key('J', { control: true, shift: true })].map((k) => pageShortcut('windows', k, keys)), [null, null, null, '/chat']);
+  assert.equal(pageShortcut('mac', key('1'), keys), null);
+  const go = appMenu(ports(), windowHotkeys({ key_page_chat: 'command+shift+bracketleft', key_page_memory: '' }, 'mac'))[3]!.submenu as MenuItem[];
+  assert.deepEqual(['go.chat', 'go.memory', 'go.tasks'].map((id) => go.find((i) => i.id === id)!.accelerator), ['Shift+Command+[', undefined, 'Command+5']);
 });
 
 test('重置角色位置 in half-body view tells of a failed save and moves her only after a successful retry', async () => {
@@ -105,7 +109,7 @@ test('重置角色位置 in half-body view tells of a failed save and moves her 
     bust: () => true, saveSettings: async (rows: unknown) => changes.push(rows) === 1 ? { error: 'write_failed' } : {},
     notice: (_id: string, title: string) => notices.push(title),
   } as unknown as Parameters<typeof shellMenus>[0]);
-  const reset = find(trayContextMenu('mac', MENU_STATE_DEFAULTS, menus.ports()), '重置角色位置');
+  const reset = find(trayContextMenu('mac', MENU_STATE_DEFAULTS, menus.ports(), windowHotkeys({}, 'mac')), '重置角色位置');
   click(reset);
   await settle();
   assert.match(notices[0] ?? '', /半身.*保存/);
@@ -122,7 +126,7 @@ test('the native menu keeps recovery available without the console and reserves 
     const menu = (devMode: boolean) => trayContextMenu(platform, { ...MENU_STATE_DEFAULTS, devMode }, {
       ...ports(calls), resetPosition: () => calls.push('position'), resetPanels: () => calls.push('panels'),
       restartChildren: () => calls.push('restart'), checkUpdates: () => calls.push('updates'),
-    });
+    }, windowHotkeys({}, platform));
     const normal = menu(false);
     assert.deepEqual(normal.filter(i => i.type !== 'separator').map(i => i.id),
       ['home', 'visibility', 'resetPosition', 'resetPanels', 'restartChildren', 'settings', 'checkUpdates', 'quit']);

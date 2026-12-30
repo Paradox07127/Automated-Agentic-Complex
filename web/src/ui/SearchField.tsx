@@ -1,9 +1,13 @@
-import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
+import { createContext, useContext, useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
+import { hotkeyText, presses } from '../bridge/platformText';
 import { Icon } from './Icon';
 import { Kbd } from './Kbd';
 import { overlayOpen } from './overlay';
 import styles from './SearchField.module.css';
+
+/** 搜索当前页's config.json name; '' where it is cleared. */
+export const FindKey = createContext('command+f');
 
 export interface SearchFieldProps {
   value: string;
@@ -12,20 +16,20 @@ export interface SearchFieldProps {
   inputRef?: Ref<HTMLInputElement>;
   onChange?: (v: string) => void;
   onSubmit?: (v: string) => void;
-  shortcut?: string;
+  /** The main window's 搜索当前页 key takes the focus here. */
+  findKey?: boolean;
   maxLength?: number;
 }
 
-export function SearchField({ value, label, placeholder, inputRef, onChange, onSubmit, shortcut, maxLength }: SearchFieldProps) {
+export function SearchField({ value, label, placeholder, inputRef, onChange, onSubmit, findKey, maxLength }: SearchFieldProps) {
+  const name = useContext(FindKey), shortcut = findKey ? name : '';
   const { t } = useTranslation('ui');
   const own = useRef<HTMLInputElement>(null);
   useImperativeHandle(inputRef, () => own.current!);
   useEffect(() => {
     if (!shortcut) return;
-    const ctrl = shortcut.startsWith('Ctrl');
-    const want = shortcut.at(-1)!.toLowerCase();
     const onKey = (e: KeyboardEvent) => {
-      if (e.isComposing || e.defaultPrevented || e.altKey || e.shiftKey || e.metaKey === ctrl || e.ctrlKey !== ctrl || e.key.toLowerCase() !== want || overlayOpen()) return;
+      if (e.isComposing || e.defaultPrevented || !presses(e, shortcut) || overlayOpen()) return;
       // A tab kept mounted under another one leaves the key to the box in view.
       if (own.current?.closest('[hidden]')) return;
       e.preventDefault();
@@ -59,7 +63,7 @@ export function SearchField({ value, label, placeholder, inputRef, onChange, onS
       />
       {shortcut && (
         <span className={styles.keys} aria-hidden="true">
-          <Kbd>{shortcut}</Kbd>
+          <Kbd>{hotkeyText(shortcut)}</Kbd>
         </span>
       )}
       {value && (

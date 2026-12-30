@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { useHotkeyLabels } from '../../shell/hotkeys';
 import { del, put, seg } from '../../bridge/agentd';
 import { codeText, explain } from '../../domain/errorText';
 import { localized, offWhy, PLUGIN_TABLE_KEY, type UserPlugin, type UserPluginSetting } from '../../shell/pluginTable';
@@ -88,6 +89,7 @@ interface PluginDetailProps {
 /** What it needs, sends and costs is as agentd works it out from its inputs; each change takes effect at once. */
 export function PluginDetail({ entry, graph, items, on, frame, onPick, onRemoved }: PluginDetailProps) {
   const { t } = useTranslation(['userPlugins', 'settings', 'common']);
+  const keys = useHotkeyLabels();
   const p = entry.user;
   const { perms, runtime, goRow } = useSettings();
   const { busy, save, refresh } = useSavePlugin(p.id);
@@ -171,7 +173,7 @@ export function PluginDetail({ entry, graph, items, on, frame, onPick, onRemoved
                     { key: 'cost', name: t('settings:featureBoard.cost'), value: costText(p.cost, runtime) },
                   ]}
                 />
-                <Part title={t(p.on ? 'settings:featureBoard.where' : 'settings:featureBoard.whereOff')} rows={entriesOf(entry).map((e, i) => ({ key: String(i), name: e.place, value: e.what }))} />
+                <Part title={t(p.on ? 'settings:featureBoard.where' : 'settings:featureBoard.whereOff')} rows={entriesOf(entry, keys.hk_new).map((e, i) => ({ key: String(i), name: e.place, value: e.what }))} />
               </>
             )}
           </>

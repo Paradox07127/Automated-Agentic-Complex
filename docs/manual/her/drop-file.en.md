@@ -40,8 +40,8 @@ At most 16 at a time. Files and folders you drop on her have no time limit: she 
 
 ## Drop her on a window
 
-To ask about something in a window, drag her there: drag her over that window, hold Option (Alt on Windows) and let go. The input box opens with that window attached.
+To ask about something in a window, drag her there: drag her over that window, hold {key:hk_ask} and let go (you can change the key in [Settings › Shortcuts](app:settings/keys/hk_ask)). The input box opens with that window attached.
 
-This needs [Read My Screen](app:features/plugins.screen_reading) turned on, and **Read Text on Screen** turned on in [Features › Screen Awareness](app:features/wintext). Both are off by default. On a Mac it also needs the Accessibility permission: go to [Settings › Privacy & Data › System Permissions](app:settings/privacy/perms), find **Accessibility**, click **Open System Settings**, allow Agentic Complex, then come back and click **Check Again**. On Windows, start dragging first, then press Alt; pressing Alt first turns the camera instead.
+This needs [Read My Screen](app:features/plugins.screen_reading) turned on, and **Read Text on Screen** turned on in [Features › Screen Awareness](app:features/wintext). Both are off by default. On a Mac it also needs the Accessibility permission: go to [Settings › Privacy & Data › System Permissions](app:settings/privacy/perms), find **Accessibility**, click **Open System Settings**, allow Agentic Complex, then come back and click **Check Again**. On Windows this key and the one that turns the camera are both Alt at first: start dragging, then press Alt; pressing Alt first turns the camera instead.
 
 What you send her goes to the model you chose. The [Exclusion List](../privacy/filters.en.md) covers what she looks at on the screen by herself, not files you hand to her.

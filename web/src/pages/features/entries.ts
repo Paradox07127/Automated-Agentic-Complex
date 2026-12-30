@@ -1,6 +1,5 @@
 // Each node of 功能 as GET /plugins lists it: what it adds elsewhere while on, its icon, name and line.
 import type { PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
-import { keyText } from '../../bridge/platformText';
 import i18next, { tKey } from '../../i18n';
 import { localized, type UserPlugin } from '../../shell/pluginTable';
 import { unmet } from '../../shell/switches';
@@ -23,7 +22,8 @@ const PAGES: ReadonlySet<string> = new Set(['chat', 'memory', 'home', 'tasks', '
 
 const placeText = (p: string) => (PAGES.has(p) ? tKey(`common:nav.${p as 'chat'}`) : tKey(`settings:featureBoard.place.${p as 'palette'}`));
 
-export function entriesOf(e: FeatureEntry): Array<{ place: string; what: string }> {
+/** `assign`: 派发任务's key as the user reads it; none while it is cleared. */
+export function entriesOf(e: FeatureEntry, assign: string | undefined): Array<{ place: string; what: string }> {
   if (e.user) {
     const names = e.user.actions.map((a) => localized(a.title)).join(i18next.t('userPlugins:detail.namesSep'));
     return names
@@ -35,7 +35,7 @@ export function entriesOf(e: FeatureEntry): Array<{ place: string; what: string 
   }
   return e.entries.map((item) => {
     const [place = '', key = ''] = item.split('.');
-    return { place: placeText(place), what: tKey(`settings:featureBoard.entry.${e.id}.${key}` as 'settings:featureBoard.entry.light_ai.page', { key: keyText('⌘N') }) };
+    return { place: placeText(place), what: tKey(`settings:featureBoard.entry.${e.id}.${key}` as 'settings:featureBoard.entry.light_ai.page', { key: assign ?? '' }) };
   });
 }
 

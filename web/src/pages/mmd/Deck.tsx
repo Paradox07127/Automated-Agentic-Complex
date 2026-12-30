@@ -1,12 +1,14 @@
-import { useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type Ref } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DANCE_LOOPS, type DanceLoop } from '../../../../protocol/ui-bridge/dances.mts';
 import { SPEED_MAX, SPEED_MIN, type PlayControl } from '../../../../protocol/ui-bridge/motion.mts';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge, type MmdDetail, type MmdEntry, type PreviewPosition } from '../../bridge';
 import { minSec } from '../../domain/time';
-import { PlayKey, useActionTransport, useSeekBar } from '../../features/character/Transport';
+import { FINE_S, PlayKey, STEP_S, useActionTransport, useSeekBar } from '../../features/character/Transport';
 import { SliderKey, useLevel, Volume, type Level } from '../../features/character/Volume';
+import { presses } from '../../bridge/platformText';
+import { useHotkeyLabels, useHotkeyNames } from '../../shell/hotkeys';
 import { toast } from '../../shell/toast';
 import { pageKeysOff } from '../../ui/overlay';
 import { Btn, Icon, Menu, Slider, type IconName } from '../../ui';
@@ -22,6 +24,7 @@ const PART_S = 0.21;
 const ROUND_S = 1e-6;
 /** Reports a seek has not reached yet come within it. */
 const SEEK_MS = 400;
+const ONCE: ReadonlySet<string> = new Set(['hk_dance_play', 'hk_dance_previous', 'hk_dance_next', 'hk_dance_part_start', 'hk_dance_part_end']);
 
 /** The part that repeats: from `a` to `b`, null until the user has set its end. */
 interface Part { a: number; b: number | null }
@@ -40,16 +43,7 @@ const LOOP_GLYPH: Record<DanceLoop, string> = {
   shuffle: 'M2 4h3l6 8h3M12 10l2 2-2 2M2 12h3l1.500-2M9 6l2-2h3M12 2l2 2-2 2',
 };
 
-/** What the page and the list do to the dance shown, wherever it plays. */
-export interface DeckHandle {
-  toggle: () => void;
-  seekBy: (s: number) => void;
-  /** `,` `.` by frame, with Shift by shot; `[` `]` the ends of the part that repeats. */
-  onKey: (e: KeyboardEvent<HTMLElement>) => void;
-}
-
 interface DeckProps {
-  ref: Ref<DeckHandle>;
   entry: MmdEntry | undefined;
   detail: MmdDetail | null;
   /** The stage has this dance: the bar follows its playhead unless the desktop plays it. */
@@ -73,7 +67,7 @@ interface DeckProps {
 }
 
 /** The player along the page's foot. */
-export function Deck({ ref, entry, ...p }: DeckProps) {
+export function Deck({ entry, ...p }: DeckProps) {
   const { t: tr } = useTranslation(['mmd', 'common', 'features']);
   const transport = useActionTransport(toast);
   const id = entry?.id;
@@ -141,26 +135,43 @@ export function Deck({ ref, entry, ...p }: DeckProps) {
     if (source !== null && part?.b != null) control({ op: 'loop', part: [part.a, part.b] });
   }, [source]);
 
-  const onKey = (e: KeyboardEvent<HTMLElement>) => {
-    if (!now || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || pageKeysOff(e.nativeEvent)) return;
-    if (e.code === 'Comma' || e.code === 'Period') (e.shiftKey ? cut : frame)(e.code === 'Comma' ? -1 : 1);
-    else if (e.key === '[') setA(here());
-    else if (e.key === ']') setB(here());
-    else return;
-    e.preventDefault();
+  const names = useHotkeyNames(), labels = useHotkeyLabels();
+  const by = (s: number) => () => now && seek(clamp(here() + s, 0, total));
+  const paced = (s: number) => () => p.onSpeed(clamp(Math.round((p.speed + s) * 20) / 20, SPEED_MIN, SPEED_MAX));
+  /** What each key of the player does; those of `ONCE` not again while they are held. */
+  const acts: Record<string, () => unknown> = {
+    hk_dance_play: toggle, hk_dance_previous: () => entry && p.onStep(-1), hk_dance_next: () => entry && p.onStep(1),
+    hk_dance_back: by(-STEP_S), hk_dance_ahead: by(STEP_S), hk_dance_fine_back: by(-FINE_S), hk_dance_fine_ahead: by(FINE_S),
+    hk_dance_frame_back: () => frame(-1), hk_dance_frame_ahead: () => frame(1), hk_dance_cut_back: () => cut(-1), hk_dance_cut_ahead: () => cut(1),
+    hk_dance_start: () => now && seek(0), hk_dance_end: () => now && seek(total),
+    hk_dance_part_start: () => now && setA(here()), hk_dance_part_end: () => now && setB(here()),
+    hk_dance_slower: paced(-0.1), hk_dance_faster: paced(0.1),
   };
-  useImperativeHandle(ref, () => ({ toggle, seekBy: (s) => now && seek(clamp(here() + s, 0, total)), onKey }));
+  const root = useRef<HTMLElement>(null);
+  const onKey = useEffectEvent((e: KeyboardEvent) => {
+    if (e.defaultPrevented || pageKeysOff(e) || root.current!.closest('[hidden]')) return;
+    const id = Object.keys(acts).find((k) => presses(e, names[k]));
+    // Space presses the button in focus itself.
+    if (!id || (e.key === ' ' && e.target instanceof Element && e.target.closest('button, a'))) return;
+    e.preventDefault();
+    if (!e.repeat || !ONCE.has(id)) acts[id]!();
+  });
+  useEffect(() => {
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
 
   const idle = now ? undefined : tr('timeline.notPlaying');
   const shots = cuts != null && cuts.length > 0;
-  const key = (icon: IconName, label: string, off: boolean, onClick: (shift: boolean) => void, more?: string | false) => (
-    <button type="button" className={styles.key} data-small={icon.startsWith('chev') || undefined} aria-label={label} title={more ? `${label}\n${more}` : label} disabled={off} onClick={(e) => onClick(e.shiftKey)}>
+  /** A title with its key. */
+  const keyed = (label: string, id: string) => (labels[id] ? `${label} (${labels[id]})` : label);
+  const key = (icon: IconName, label: string, id: string, off: boolean, onClick: (shift: boolean) => void, more?: string | false) => (
+    <button type="button" className={styles.key} data-small={icon.startsWith('chev') || undefined} aria-label={label} title={more ? `${keyed(label, id)}\n${more}` : keyed(label, id)} disabled={off} onClick={(e) => onClick(e.shiftKey)}>
       <Icon name={icon} size={icon.startsWith('chev') ? 24 : 20} />
     </button>
   );
   return (
-    <section className={styles.deck} data-theme="dark" aria-label={tr('deck.aria')} data-source={desk ? 'desktop' : 'preview'}
-      onKeyDown={(e) => !e.defaultPrevented && !pageKeysOff(e.nativeEvent) && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && bar.onKeyDown?.(e as KeyboardEvent<HTMLDivElement>)}>
+    <section ref={root} className={styles.deck} data-theme="dark" aria-label={tr('deck.aria')} data-source={desk ? 'desktop' : 'preview'}>
       <div
         className={styles.track}
         role="slider"
@@ -175,6 +186,7 @@ export function Deck({ ref, entry, ...p }: DeckProps) {
         data-transport-bar=""
         data-seek={now ? '' : undefined}
         {...bar}
+        onKeyDown={undefined}
       >
         <Wave t={t} rate={!now || now.paused || dragging ? 0 : desk?.rate ?? p.speed} total={total} loudness={p.detail?.lanes.loudness ?? null} />
         {cuts && entry?.hasCamera && entry.useCamera && total > 0 && (
@@ -222,20 +234,20 @@ export function Deck({ ref, entry, ...p }: DeckProps) {
           data-set={part ? (part.b === null ? 'a' : 'ab') : undefined}
           aria-label={tr('timeline.part')}
           aria-pressed={part?.b != null}
-          title={tr(part ? (part.b === null ? 'timeline.partEnd' : 'timeline.partClear') : 'timeline.partStart')}
+          title={part ? (part.b === null ? keyed(tr('timeline.partEnd'), 'hk_dance_part_end') : tr('timeline.partClear')) : keyed(tr('timeline.partStart'), 'hk_dance_part_start')}
           disabled={!now}
           onClick={nextMark}
         >
           <span>A</span>
           <span>B</span>
         </button>
-        {key('prev', tr('deck.previous'), !entry, () => p.onStep(-1))}
-        {key('chevl', tr('timeline.frameBefore'), !now, (shift) => (shift ? cut : frame)(-1), shots && tr('timeline.cutBefore'))}
+        {key('prev', tr('deck.previous'), 'hk_dance_previous', !entry, () => p.onStep(-1))}
+        {key('chevl', tr('timeline.frameBefore'), 'hk_dance_frame_back', !now, (shift) => (shift ? cut : frame)(-1), shots && keyed(tr('timeline.cutBefore'), 'hk_dance_cut_back'))}
         <span className={styles.go}>
           <PlayKey paused={now?.paused ?? true} disabled={!now} title={idle} onToggle={toggle} />
         </span>
-        {key('chev', tr('timeline.frameAfter'), !now, (shift) => (shift ? cut : frame)(1), shots && tr('timeline.cutAfter'))}
-        {key('next', tr('deck.next'), !entry, () => p.onStep(1))}
+        {key('chev', tr('timeline.frameAfter'), 'hk_dance_frame_ahead', !now, (shift) => (shift ? cut : frame)(1), shots && keyed(tr('timeline.cutAfter'), 'hk_dance_cut_ahead'))}
+        {key('next', tr('deck.next'), 'hk_dance_next', !entry, () => p.onStep(1))}
       </div>
       <div className={styles.desk}>
         {p.place && (

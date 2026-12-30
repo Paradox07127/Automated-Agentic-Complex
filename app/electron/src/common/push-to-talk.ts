@@ -276,7 +276,7 @@ export class PushToTalk {
   /** `name`: config.json `voice_hotkey` at launch. */
   constructor(name: string, ports: PushToTalkPorts) {
     this.ports = ports;
-    this.name = canonicalHotkey(name, ports.platform, true) === null ? null : name;
+    this.name = canonicalHotkey(name, ports.platform, 'hold') === null ? null : name;
     if (this.name === null) ports.log(`VOICE bad_hotkey ${name}`);
     this.recorder = new Recorder({ helper: ports.helper, locale: ports.senseVoice ? 'zh-CN' : null, device: () => ports.micDevice(), downloading: () => this.fetching !== null,
       offer: (locale, model) => this.offerModel(locale, model), changed: () => ports.onRecording(), log: (line) => ports.log(line) });
@@ -345,7 +345,7 @@ export class PushToTalk {
     if (name === '') {
       this.name = null;
       this.ports.log('VOICE hotkey cleared');
-    } else if (canonicalHotkey(name, this.ports.platform, true) === null) {
+    } else if (canonicalHotkey(name, this.ports.platform, 'hold') === null) {
       return this.ports.log(`VOICE bad_hotkey ${name}`);
     } else {
       this.name = name;

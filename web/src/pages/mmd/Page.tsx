@@ -35,7 +35,7 @@ import { importStageLabel, useImportState } from '../../features/character/useIm
 import { useLivePreview } from '../../features/character/usePreview';
 import { DanceLyrics } from '../../features/character/DanceLyrics';
 import { Backdrop } from './Backdrop';
-import { Deck, type DeckHandle } from './Deck';
+import { Deck } from './Deck';
 import { ImportDialog } from './ImportDialog';
 import { MediaDialog } from './MediaDialog';
 import { Offsets } from './Offsets';
@@ -179,7 +179,6 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   }
   const opRef = useRef<HTMLDivElement>(null);
   useSceneReport(opRef, false, shell.onScene);
-  const deck = useRef<DeckHandle>(null);
   const shelf = useRef<ShelfHandle>(null);
   // The import result shown last; picking another dance folds it away until the next import.
   const [seen, setSeen] = useState<typeof mmdImport.note>(null);
@@ -402,7 +401,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const withDeck = dance && entries.length > 0;
 
   return (
-    <div ref={opRef} className={`${opStyles.op} ${styles.sized} ${styles.page}`} data-page="mmd" data-view="mmd" data-foot={withDeck || undefined} onKeyDown={(e) => deck.current?.onKey(e)}>
+    <div ref={opRef} className={`${opStyles.op} ${styles.sized} ${styles.page}`} data-page="mmd" data-view="mmd" data-foot={withDeck || undefined}>
       {shell.ground && createPortal(<Backdrop deck={withDeck} />, shell.ground)}
       <ReadIssue shell q={list} what={t('reads.library')} />
       {/* The stage says that the dance is being made, which this read waits for too. */}
@@ -461,8 +460,6 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                 status={status && <Status line={status} />}
                 onPreview={preview}
                 onPlay={play}
-                onToggle={() => deck.current?.toggle()}
-                onSeek={(s) => deck.current?.seekBy(s)}
                 onOption={(id, o) => void option(id, o)}
                 onRename={(e) => setEdit({ kind: 'rename', id: e.id, title: e.title })}
                 // The list may not have the last change yet.
@@ -477,7 +474,6 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
           </section>
           {withDeck && (
             <Deck
-              ref={deck}
               entry={picked}
               detail={detailQ.data ?? null}
               previewing={playable && !desk}

@@ -37,7 +37,7 @@ When she walks, turns, changes her pose or makes a gesture, her shoes, clothes a
 
 ## Make her bigger or smaller
 
-The quick way: hold ⌘ (Alt on Windows) and scroll on her. Her size is saved when you stop.
+The quick way: hold {key:hk_figure} and scroll on her. Her size is saved when you stop.
 
 To set an exact value:
 
@@ -60,9 +60,9 @@ Put the pointer on her. Each change is saved when you let go:
 
 | To | Do this |
 | --- | --- |
-| Turn the camera to see her from another angle | Drag with the middle mouse button. Without one, hold ⌘ (Alt on Windows) and drag |
-| Make her bigger or smaller | Hold ⌘ (Alt on Windows) and scroll |
-| Stand her higher or lower | Hold Shift too while you turn the camera, and drag up or down |
+| Turn the camera to see her from another angle | Drag with the middle mouse button. Without one, hold {key:hk_figure} and drag |
+| Make her bigger or smaller | Hold {key:hk_figure} and scroll |
+| Stand her higher or lower | Hold {key:hk_rise} too while you turn the camera, and drag up or down |
 | Move the camera closer or further away | Pinch on the trackpad |
 
 With only her upper body on screen, size and height change its own **Scale** and **Bottom Gap**. While she dances full screen, these move [the dance's camera](../character/mmd.en.md) instead.

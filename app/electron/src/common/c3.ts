@@ -2,7 +2,7 @@
 import errors from '../../../../protocol/errors/errors.json' with { type: 'json' };
 import type { A2c, C2a } from './c3.generated.ts';
 import { isObject, parseJson, utf8Bytes } from './json.ts';
-import { current } from './settings.ts';
+import { current, figureKeys } from './settings.ts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** The longest line in bytes, its `\n` included; a longer one closes the connection. */
@@ -74,12 +74,13 @@ export function fpsTier(o: { paused: boolean; userFps: UserFps; batteryLow: bool
   return { v: 1, type: 'fps_tier', tier: o.paused ? 'paused' : 'interactive', user_fps: o.userFps, battery_low: o.batteryLow };
 }
 
-/** Touch switches in config.json; a missing key keeps its settings.ts default, and any value but a boolean is false. */
-export function touchSettings(saved: Record<string, unknown>, platform: ShellPlatform): { regions: boolean; pat: boolean; pinch: boolean; greet: boolean } {
+/** Touch switches and the camera's keys in config.json; a missing key keeps its settings.ts default, and any value but a boolean is false. */
+export function touchSettings(saved: Record<string, unknown>, platform: ShellPlatform): Omit<C2a['touch_settings'], 'v' | 'type'> {
   const defaults = current({}, null, platform).values;
   const bool = (key: string) => (saved[key] === undefined ? defaults[key] as boolean : saved[key] === true);
-  const touch = bool('touch_regions');
-  return { regions: touch, pat: touch, pinch: bool('cheek_pinch'), greet: bool('greet_on_resume') };
+  const touch = bool('touch_regions'), keys = figureKeys(saved, platform);
+  return { regions: touch, pat: touch, pinch: bool('cheek_pinch'), greet: bool('greet_on_resume'),
+    camera_key: keys.figure, rise_key: keys.rise };
 }
 
 /** Heartbeat watchdog thresholds in seconds; `silence`, before the first heartbeat too, is `startupScale` times as long for

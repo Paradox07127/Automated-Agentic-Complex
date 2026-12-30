@@ -22,7 +22,7 @@ related: hotkeys, launch-at-login
 
 ## 只搜设置
 
-在[设置](app:settings)页按 ⌘F（Windows 是 Ctrl+F），输入想改的东西，比如「截图」「快捷键」「外发」。按回车打开第一项。
+在[设置](app:settings)页按 {key:hk_find}，输入想改的东西，比如「截图」「快捷键」「外发」。按回车打开第一项。
 
 关着的功能里的设置搜不到，先到[功能](app:features)页打开它。
 

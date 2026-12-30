@@ -150,7 +150,47 @@
     "motion_realtime": "对话实时动作生成",
     "motion_steps": "去噪步数",
     "motion_text_weight": "听从描述的程度",
-    "motion_path_weight": "听从路线的程度"
+    "motion_path_weight": "听从路线的程度",
+    "hotkey_dance_toggle": "播放或暂停舞蹈",
+    "hotkey_dance_next": "下一支舞",
+    "hotkey_dance_previous": "上一支舞",
+    "hotkey_dance_stop": "停止跳舞",
+    "hotkey_dance_page": "打开舞蹈页",
+    "figure_key": "转镜头和调大小",
+    "figure_rise_key": "调高低",
+    "window_ask_key": "松手时询问窗口",
+    "key_page_home": "主页",
+    "key_page_overview": "每日简报",
+    "key_page_chat": "对话",
+    "key_page_memory": "记忆",
+    "key_page_character": "角色",
+    "key_page_tasks": "任务",
+    "key_page_features": "功能",
+    "key_page_settings": "设置",
+    "key_search": "搜索",
+    "key_new": "派发任务",
+    "key_find": "搜索当前页",
+    "key_close": "关闭窗口",
+    "key_tab_previous": "上一个页签",
+    "key_tab_next": "下一个页签",
+    "key_dance_play": "播放或暂停",
+    "key_dance_previous": "上一支",
+    "key_dance_next": "下一支",
+    "key_dance_back": "退 5 秒",
+    "key_dance_ahead": "进 5 秒",
+    "key_dance_fine_back": "退 1 秒",
+    "key_dance_fine_ahead": "进 1 秒",
+    "key_dance_frame_back": "退一帧",
+    "key_dance_frame_ahead": "进一帧",
+    "key_dance_cut_back": "上一个镜头",
+    "key_dance_cut_ahead": "下一个镜头",
+    "key_dance_start": "到开头",
+    "key_dance_end": "到结尾",
+    "key_dance_part_start": "选段开头",
+    "key_dance_part_end": "选段结尾",
+    "key_dance_slower": "放慢",
+    "key_dance_faster": "加快",
+    "key_dance_favorite": "收藏或取消收藏"
   },
   "options": {
     "hide_on_screen_capture": {
@@ -343,6 +383,27 @@
       "7d": "7 天",
       "30d": "30 天",
       "keep": "长期保留"
+    },
+    "figure_key": {
+      "command": "⌘",
+      "option": "⌥",
+      "optionWindows": "Alt",
+      "shift": "⇧",
+      "shiftWindows": "Shift"
+    },
+    "figure_rise_key": {
+      "command": "⌘",
+      "option": "⌥",
+      "optionWindows": "Alt",
+      "shift": "⇧",
+      "shiftWindows": "Shift"
+    },
+    "window_ask_key": {
+      "command": "⌘",
+      "option": "⌥",
+      "optionWindows": "Alt",
+      "shift": "⇧",
+      "shiftWindows": "Shift"
     }
   },
   "messages": {
@@ -364,6 +425,8 @@
     "boolRule": "可选值：true / false",
     "numberRule": "请填一个数字",
     "cannotSet": "「{{label}}」不可设为 {{value}}：{{allowed}}",
-    "hotkeyTaken": "{{keys}} 已被「{{other}}」占用"
+    "hotkeyTaken": "{{keys}} 已被「{{other}}」占用",
+    "hotkeyRulePage": "须使用字母、数字、标点、方向键左右、Home、End、空格或 F1–F12，可以加修饰键",
+    "hotkeyRename": "重命名"
   }
 }

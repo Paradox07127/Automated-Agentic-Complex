@@ -150,7 +150,47 @@
     "motion_realtime": "Live Motion Generation in Chat",
     "motion_steps": "Denoising Steps",
     "motion_text_weight": "Follow the Description",
-    "motion_path_weight": "Follow the Path"
+    "motion_path_weight": "Follow the Path",
+    "hotkey_dance_toggle": "Play or Pause the Dance",
+    "hotkey_dance_next": "Next Dance",
+    "hotkey_dance_previous": "Previous Dance",
+    "hotkey_dance_stop": "Stop Dancing",
+    "hotkey_dance_page": "Open the Dance Page",
+    "figure_key": "Turn and Resize",
+    "figure_rise_key": "Raise and Lower",
+    "window_ask_key": "Ask About a Window",
+    "key_page_home": "Home",
+    "key_page_overview": "Daily Report",
+    "key_page_chat": "Chat",
+    "key_page_memory": "Memory",
+    "key_page_character": "Operator",
+    "key_page_tasks": "Tasks",
+    "key_page_features": "Features",
+    "key_page_settings": "Settings",
+    "key_search": "Search",
+    "key_new": "Assign Task",
+    "key_find": "Search This Page",
+    "key_close": "Close Window",
+    "key_tab_previous": "Previous Tab",
+    "key_tab_next": "Next Tab",
+    "key_dance_play": "Play or Pause",
+    "key_dance_previous": "Previous Dance",
+    "key_dance_next": "Next Dance",
+    "key_dance_back": "Back 5 Seconds",
+    "key_dance_ahead": "Forward 5 Seconds",
+    "key_dance_fine_back": "Back 1 Second",
+    "key_dance_fine_ahead": "Forward 1 Second",
+    "key_dance_frame_back": "Back One Frame",
+    "key_dance_frame_ahead": "Forward One Frame",
+    "key_dance_cut_back": "Previous Shot",
+    "key_dance_cut_ahead": "Next Shot",
+    "key_dance_start": "Go to Start",
+    "key_dance_end": "Go to End",
+    "key_dance_part_start": "Loop Start",
+    "key_dance_part_end": "Loop End",
+    "key_dance_slower": "Slower",
+    "key_dance_faster": "Faster",
+    "key_dance_favorite": "Favorite or Unfavorite"
   },
   "options": {
     "hide_on_screen_capture": {
@@ -343,6 +383,27 @@
       "7d": "7 days",
       "30d": "30 days",
       "keep": "Keep"
+    },
+    "figure_key": {
+      "command": "⌘",
+      "option": "⌥",
+      "optionWindows": "Alt",
+      "shift": "⇧",
+      "shiftWindows": "Shift"
+    },
+    "figure_rise_key": {
+      "command": "⌘",
+      "option": "⌥",
+      "optionWindows": "Alt",
+      "shift": "⇧",
+      "shiftWindows": "Shift"
+    },
+    "window_ask_key": {
+      "command": "⌘",
+      "option": "⌥",
+      "optionWindows": "Alt",
+      "shift": "⇧",
+      "shiftWindows": "Shift"
     }
   },
   "messages": {
@@ -364,6 +425,8 @@
     "boolRule": "Allowed values: true / false",
     "numberRule": "Enter a number",
     "cannotSet": "“{{label}}” cannot be set to {{value}}: {{allowed}}",
-    "hotkeyTaken": "{{keys}} is already used by “{{other}}”"
+    "hotkeyTaken": "{{keys}} is already used by “{{other}}”",
+    "hotkeyRulePage": "Use a letter, digit, punctuation key, left or right arrow, Home, End, Space or F1–F12, with or without modifiers",
+    "hotkeyRename": "Rename"
   }
 }

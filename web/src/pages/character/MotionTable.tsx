@@ -1,7 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import type { AvatarAction, ImportedMotionEntry } from '../../bridge';
-import { keyText } from '../../bridge/platformText';
 import { Btn, Empty, Pill, SearchField, SecHead, SRow, SRowFoot, SRowFootScope, Switch } from '../../ui';
 import { DarkRow, FootBar, GameSeg, PickBar, PickBox } from '../../ui/game';
 import { useCompact } from './compact';
@@ -176,7 +175,7 @@ export function MotionTable(p: MotionTableProps) {
       ) : (
         <div className={styles.bar}>
           <span className={styles.q}>
-            <SearchField value={q} label={t('motionTable.search')} placeholder={t('motionTable.search')} shortcut={keyText('⌘F')} onChange={setQ} />
+            <SearchField value={q} label={t('motionTable.search')} placeholder={t('motionTable.search')} findKey onChange={setQ} />
           </span>
           {filters.length > 2 && (
             // The board's 61 px a segment holds the Chinese names; other languages size the segments to their longest name.

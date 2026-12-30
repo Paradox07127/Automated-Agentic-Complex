@@ -242,14 +242,14 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 ### `pages/character/` (Operator)
 
 - Does: the character roster, looks and outfits, Operator Pack import, motions, motion generation, video mocap, voice, persona, settings and the MMD pane.
-- Entry: `main.html#/character`; `order` 15, hotkey `⌘4`. The MMD pane mounts `MmdPage` from `pages/mmd`.
+- Entry: `main.html#/character`; `order` 15. The MMD pane mounts `MmdPage` from `pages/mmd`.
 - Data: agentd `/work`, `/motions/library` (`api.ts`), `/character/runtime` (`PackageImport.tsx`); per character `/characters/:id/binding` (`PersonaPane.tsx`), `/characters/:id/mod-settings` (`modSettingsTable.ts`), `/characters/:id/voice` (`VoicePane.tsx`), `/characters/:id/voice/breeze` and `/characters/:id/voice/references` (`BreezeVoice.tsx`), `/characters/:id/profile` (`Operator.tsx`), `/characters/:id/motion-graph` (`graph/graph.ts`); `/components` (`GenerateTry.tsx`, `MocapTry.tsx`); bridge `avatar.*`, `character.*`, `mocap.*`, `files.pickFile`, `settings.save`, `services.read`, `supervisor.restart`, `app.action`; `data/characterSwitch`, `data/diag`, `data/roster`, `data/runtimeSnapshot`, `data/settings`.
 - Tests: unit `character-*` (except `character-switch-reread`, which does not import this page), `char-*`, `motion-*`, `her-motions`, `head-strip`, `mocap`, `mod-settings`, `model-import`, `outfit-import`, `package-import`; e2e `character-chain`, `nav`; `e2e:smoke`.
 
 ### `pages/chat/` (Chat)
 
 - Does: the conversation list, the message stream, the composer and side replies.
-- Entry: `main.html#/chat`; `order` 20, hotkey `⌘2`. `pluginsAny` is `light_ai`; `ChatGate` in `Gate.tsx` opens it.
+- Entry: `main.html#/chat`; `order` 20. `pluginsAny` is `light_ai`; `ChatGate` in `Gate.tsx` opens it.
 - Data: agentd `/state`, `/chat/prewarm`, `/work`, `/conversations`, `/agent/scopes`, `/agent/runs`, `/agent/interactions`, `/trace/turns?turn_id=…` (`useTurnData.ts`, only to tell whether a reply with no words really ended), `/feed`, and `/model/settings` through `readModels` in `pages/settings/api.ts`; bridge `feed.subscribe`, `files.pickFile`, `files.release`, `character.switchTo`, `desktop.dictate`, `desktop.onState`, `app.onRuntime`, `logs.errors`; localStorage `ef.chat.seenTurns.<id>` (`useChatData.ts`).
 - Tests: unit `chat-*` (except `chat-messages-rich`, which tests `features/message`); e2e `chat`, `guide`; `e2e:smoke`.
 
@@ -264,14 +264,14 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 ### `pages/features/` (Features)
 
 - Does: all plug-ins as one tech tree: `graph.ts` works out the places from the window's size, wires show prerequisites, and `works_with` of `plugins.json` shows as dashed links while a feature is pointed at or picked. The details stand beside it, cover the page in a narrow window, and can be opened out. Moved cards are kept in localStorage `ef.features.moved`, Brief / Detailed in `ef.features.text`.
-- Entry: `main.html#/features`; `order` 75, hotkey `⌘6`.
+- Entry: `main.html#/features`; `order` 75.
 - Data: agentd `POST /plugins`, `POST /plugins/install`, `POST /plugins/install/:token`, `PUT /plugins/:id`, `DELETE /plugins/:id`; `/character/runtime` through `pages/settings` (`SettingsBody`, `useSettings`); the plug-in table reads `/plugins` through `shell/pluginTable.ts`; bridge `desktop.onState`, `logs.sources`, `files.pickFile`, `files.pickFolder`.
 - Tests: unit `feature-graph`, `features-detail`, `features-user-plugins`, `power-pages`; e2e `keyboard`; `e2e:smoke`.
 
 ### `pages/home/` (Home)
 
 - Does: the game-style watch menu: her status, the first approval, pending counts, big keys to the main pages, action and page keys, the clock strip and the banner.
-- Entry: `main.html#/home`; `order` 5, hotkey `⌘0`.
+- Entry: `main.html#/home`; `order` 5.
 - Data: the first approval and the pending counts come from `data/overview` (`/agent/snapshot`), and `features/approval/useOverviewActions` decides the approval; the app in front and her mood come from `/diag/state` (`data/diag`), and what she does from `/desktop/presence` (`features/character/useDoing`, the data and words of the status column, which the character page uses too), each read every 5 seconds; bridge `desktop.onState`, `capabilities.avatar`; `data/diag`, `data/memory`, `data/releaseMail`, `data/roster`, `data/runtimeSnapshot`, `data/settings`.
 - Tests: unit `home`, `home-list`, `home-onboarding-fixes`, `fx-idle`; e2e `home`, `today`, `inbox`; `e2e:smoke`.
 
@@ -285,7 +285,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 ### `pages/memory/` (Memory)
 
 - Does: the tabs “Profile” (the default), “Projects” and “Recap”.
-- Entry: `main.html#/memory`; `order` 30, hotkey `⌘3`. `pluginsAny` is `light_ai`, `daily_brief`, `screen_awareness`.
+- Entry: `main.html#/memory`; `order` 30. `pluginsAny` is `light_ai`, `daily_brief`, `screen_awareness`.
 - Data: agentd `/memory`, `/memory/projects`, `/memory/sessions`, `/memory/paused`, `/memory/export`, `/memory/runs`, `/memory/facts`, `/episodes`, `/observation/sources`; bridge `feed.subscribe`, `files.saveAgentdExport`, `settings.onChange`; `data/accessReset`, `data/episodes`, `data/memory`, `data/roster`.
 - Tests: unit `memory-page`, `power-shell-pages`, `home-list`; e2e `light-text`, `guide`; `e2e:smoke`.
 
@@ -308,21 +308,21 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 ### `pages/overview/` (Daily Report)
 
 - Does: a stats page like Screen Time, for one day, 7 days or 30 days. The URL holds `range=` and `date=`. The page shows the daily report and the episode timeline.
-- Entry: `main.html#/overview`; `order` 10, hotkey `⌘1`. No plug-in owns it; `daily_brief` only owns the daily report's panel, which holds the key that turns it on while it is off.
+- Entry: `main.html#/overview`; `order` 10. No plug-in owns it; `daily_brief` only owns the daily report's panel, which holds the key that turns it on while it is off.
 - Data: agentd `/brief/day`, `/brief/range`, `/memory/sessions`, `/agent/snapshot`, `/agent/runs`, `/sessions`, `/diag/state`, `/attention/summary`, `/observation/briefs`, `DELETE /observation/briefs/:id` (`useBriefs.ts`), `GET /episodes/:id/evidence`; bridge `feed.subscribe`; `data/conversations`, `data/diag`, `data/episodes`, `data/memory`, `data/roster`, `data/runTools`, `data/runtime`, `data/runtimeSnapshot`.
 - Tests: unit `overview-page`, `overview-wiring`, `briefs`, `episode-sheet`, `today`; e2e `overview`, `today`, `command-palette`, `nav`, `shell-appearance`; `e2e:smoke`.
 
 ### `pages/settings/` (Settings)
 
 - Does: grouped settings rows; each group is one file in `groups/` (such as `General`, `Model`, `Kernel`, `Speak`, `Services`, `Keys`, `Components`, `Data`, `About`). The page has search, a foot bar and a game-style arrow-key cursor; each row is saved as it changes.
-- Entry: `main.html#/settings`; `order` 80, hotkey `⌘,`.
+- Entry: `main.html#/settings`; `order` 80.
 - Data: most agentd requests go through `pages/settings/api.ts`, such as `/character/runtime`, `/live/*`, `/model/settings`, `/model/catalog`, `/motion/settings`, `/mocap/settings`, `/dailies`, `/dailies/run` (`groups/Dailies.tsx`, read every 2 seconds while a game runs); `groups/Components.tsx`, `groups/BreezeModels.tsx`, `groups/WebAccess.tsx`, `groups/SpeakService.tsx`, `groups/General.tsx`, `firstUse.tsx` and `model.ts` send the rest themselves; the load readings come through `features/usage` (bridge `supervisor.usage`); bridge `services.read`, `services.save`, `components.*`, `files.pickFile`, `files.pickFolder`, `desktop.action`, `capabilities.*`; localStorage `ef.settings.voiceRunMode` (`groups/Services.tsx`); `data/accessReset`, `data/blacklist`, `data/diag`, `data/runtime`, `data/runtimeSnapshot`, `data/settings`.
 - Tests: unit `settings-*` (except `settings-controls`, which tests `ui/`), `char-settings-*`, `speak-when`, `kernel-background`, `live-screen`, `dailies`, `model-hooks`; e2e `settings`; `e2e:smoke`.
 
 ### `pages/tasks/` (Tasks)
 
 - Does: the tabs “In Progress”, “Sessions”, “Scheduled” and “History”. The list is on the left, the detail on the right, and the actions in the bottom bar. The URL holds `tab=` and `sel=`. “Sessions” (`tab=sessions`), there only while `coding_sessions` is on, lists the Claude Code and Codex sessions the user started (`codingSessions.ts`, `SessionDetail.tsx`); when a session leaves the list, its content leaves the cache too.
-- Entry: `main.html#/tasks`; `order` 40, hotkey `⌘5`. `pluginsAny` is `light_ai`, `coding_sessions`; `TasksGate` in `Gate.tsx` opens it.
+- Entry: `main.html#/tasks`; `order` 40. `pluginsAny` is `light_ai`, `coding_sessions`; `TasksGate` in `Gate.tsx` opens it.
 - Data: agentd `/sessions`, `/sessions/:id/lines`, `/coding-sessions`, `/coding-sessions/:id` (`?before=` reads the part before), `/desktop/sessions/seen`, `/agent/artifacts/revert`, `/work`, `/timed`, `/agent/scopes`, `/feed`; per task it reads `/work/:id/steps` (`useTasksData.ts`); the actions send `/work/:id/send|stop|opened`, `/agent/interactions/:id/dismiss` (`actions.ts`); `/character/runtime` through `data/runtime`; bridge `feed.subscribe`, `files.pickFolder`, `clipboard.writeText`, `open.artifact`, `open.jumpToSession`, `open.revealInFinder`; `data/conversations`, `data/runTools`, `data/runtime`, `data/tasksBase`.
 - Tests: unit `tasks-drafts`, `tasks-load`, `tasks-model`, `tasks-wiring`, `task-detail`, `schedules`, `plugin-off`; e2e `task-detail`, `coding-task-done`; `e2e:smoke`.
 

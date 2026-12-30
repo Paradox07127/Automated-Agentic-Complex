@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopState } from '../bridge';
 import { openHelp } from '../features/help';
 import { post, postWork, seg, stopWork } from '../bridge/agentd';
-import { keyText } from '../bridge/platformText';
+import { presses } from '../bridge/platformText';
 import { useDeskConversations } from '../data/conversations';
 import { useMemory } from '../data/memory';
 import { refreshRuntime, useRuntimePublic } from '../data/runtime';
@@ -14,7 +14,7 @@ import { gameClips } from '../design/gameClips.generated';
 import i18next from '../i18n';
 import { ellipsize, fromRuntimePublic, type Task } from '../domain';
 import { SAVED_QUERY, useSavedSettings } from '../data/settings';
-import { useHotkeyLabels } from './hotkeys';
+import { useHotkeyLabels, useHotkeyNames } from './hotkeys';
 import { canContinue, StopConfirm } from '../features/task';
 import { explain } from '../domain/errorText';
 import { Empty, Icon, Kbd, scrimPress, Spinner, useExitFade, useGameClip, useOverlayFocus } from '../ui';
@@ -126,7 +126,7 @@ export function CmdPalette({ routes, onClose, onFlip }: { routes: PageRoute[]; o
   const [selKey, setSelKey] = useState<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const [stopping, setStopping] = useState<Task | null>(null);
-  const keys = useHotkeyLabels();
+  const keys = useHotkeyLabels(), names = useHotkeyNames();
   const plugins = usePlugins();
   const saved = useSavedSettings().data;
   const dev = useDevMode();
@@ -197,7 +197,7 @@ export function CmdPalette({ routes, onClose, onFlip }: { routes: PageRoute[]; o
       // ⌘↩ asks her whatever row is picked.
       const hit = e.metaKey || e.ctrlKey ? hits.find((h) => h.key === 'ask') : hits[sel];
       if (hit) run(hit);
-    } else if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'n') {
+    } else if (presses(e, names.hk_new)) {
       // ⌘N, shown on 派发任务's row: the palette is an open dialog, where the shell's own ⌘N does nothing.
       e.preventDefault();
       onClose();
@@ -260,7 +260,7 @@ export function CmdPalette({ routes, onClose, onFlip }: { routes: PageRoute[]; o
               icon={h.pluginIcon !== undefined ? <FeatureIcon name="component" src={h.pluginIcon} size={18} state="off" /> : h.icon && <Icon name={h.icon} size={16} />}
               label={h.label}
               hint={h.hint}
-              keys={h.shortcut && <Kbd>{keyText(h.shortcut)}</Kbd>}
+              keys={h.shortcut && <Kbd>{h.shortcut}</Kbd>}
               onHover={() => setSelKey(h.key)}
               onPress={() => run(h)}
             />

@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 it.each([
-  [KeysGroup, 'hk_quick', ['hk_main', 'hk_cmdk']],
+  [KeysGroup, 'hk_quick', ['hk_page_home', 'hk_dance_play']],
 ])('keeps the rows few change shut, and opens them for a search hit or a link: %o', async (Group, always, folded) => {
   const native = await demoNative();
   const runtime = runtimeView({ ...WIRE_RUNTIME, daily_token_cap: null });

@@ -88,7 +88,7 @@ The time and date are at the top right.
 ## Changing pages and going Home
 
 - Click the round back button at the top left, or press Esc, to go up one level; keep going back to reach Home.
-- Press ⌘0 (on Windows, Ctrl+0) to go straight Home.
+- Press {key:hk_page_home} to go straight Home.
 - Click the page title to list every page, and pick one to go there.
 - Press Q and E to switch between the tabs of a page.
 

@@ -1,8 +1,7 @@
 // The tour engine's DOM-free parts and its anchor lookup: which step shows next, where the card goes, the key names in the text.
-import { hotkeyText, keyText } from '../bridge/platformText';
+import { hotkeyText } from '../bridge/platformText';
 import { clamp } from '../../../protocol/ui-bridge/values.mts';
 import i18next from '../i18n';
-import { FIXED_KEYS } from '../pages/settings/groups/Keys';
 import type { GuideStep, GuideTour } from './tours';
 
 export interface Size {
@@ -58,13 +57,12 @@ export function canOpen(tour: GuideTour): boolean {
   return (tour.start ? targets : targets.slice(0, 1)).some((id) => anchorOf(id) != null);
 }
 
-/** `{key:<setting id>}` as the key saved for that setting (or fixed window shortcut), written as the 快捷键 page writes it. */
+/** `{key:<setting id>}` as the key saved for that setting (Esc's is fixed), written as the 快捷键 page writes it. */
 export function fillKeys(text: string, saved: Readonly<Record<string, unknown>>): string {
   return text.replace(/\{key:([\w.]+)\}/g, (_, id: string) => {
     const combo = saved[id];
     if (typeof combo === 'string' && combo !== '') return hotkeyText(combo);
-    const fixed = FIXED_KEYS[id];
-    return fixed ? keyText(fixed) : i18next.t('guide:key');
+    return id === 'hk_esc' ? 'Esc' : i18next.t('guide:key');
   });
 }
 

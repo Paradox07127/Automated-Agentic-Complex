@@ -6,7 +6,6 @@ import { get } from '../../bridge/agentd';
 import type { MemoryProjectsResponse, MemorySessionsResponse } from '../../bridge/agentd-routes.generated';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { secToMs } from '../../domain/units';
-import { keyText } from '../../bridge/platformText';
 import { Empty, PageEmpty, ReadIssue, SearchField, Skel } from '../../ui';
 import { Frame, Line, Lines, Note, Text } from './Detail';
 import { ymd } from './model';
@@ -75,7 +74,7 @@ export function Projects({ projects, failed, initialQ, onSession }: ProjectsProp
       <section className={styles.ccol} aria-label={t('common:nav.projects')}>
         <div className={styles.crow}>
           <span className={styles.search}>
-            <SearchField value={q} label={t('projects.search')} placeholder={t('projects.search')} shortcut={keyText('⌘F')} maxLength={500} onChange={setQ} />
+            <SearchField value={q} label={t('projects.search')} placeholder={t('projects.search')} findKey maxLength={500} onChange={setQ} />
           </span>
         </div>
         <Panel>{list}</Panel>

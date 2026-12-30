@@ -10,8 +10,8 @@ import type { Toast } from '../../shell/feedback';
 import styles from './Transport.module.css';
 
 /** Seconds an arrow key moves; with Shift, FINE_S. */
-const STEP_S = 5;
-const FINE_S = 1;
+export const STEP_S = 5;
+export const FINE_S = 1;
 
 /** While `still` holds, a report that moves only `tS` leaves the owner as it is: `Transport` reads it itself. */
 export function useActionTransport(toast: Toast, still?: { readonly current: boolean }) {

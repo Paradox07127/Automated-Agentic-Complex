@@ -9,7 +9,7 @@ import { windowPage } from './page-session.ts';
 import { insertPageChrome, shellPlatform, traits } from './platform/index.ts';
 import { guardWebContents } from './web-guard.ts';
 
-interface MainWindowOptions extends Pick<OnboardingWindowOptions, 'ground' | 'pagePreferences' | 'appearance' | 'unregister' | 'activate' | 'guard' | 'companionLog'> {
+interface MainWindowOptions extends Pick<OnboardingWindowOptions, 'keys' | 'ground' | 'pagePreferences' | 'appearance' | 'unregister' | 'activate' | 'guard' | 'companionLog'> {
   /** The page in place of the web UI, which gets no bridge; null with a web UI. */
   missingPage(): string | null;
   register(contents: WebContents, page: PageSession): void;
@@ -50,12 +50,12 @@ export function shellMainWindow(o: MainWindowOptions): MainWindow {
     contents.on('dom-ready', () => o.appearance());
     // Windows shows no menu bar to hold the app menu's page and close keys.
     contents.on('before-input-event', (e, input) => {
-      if (closeShortcut(platform, input)) {
+      if (closeShortcut(platform, input, o.keys())) {
         e.preventDefault();
         win.close();
         return;
       }
-      const route = pageShortcut(platform, input);
+      const route = pageShortcut(platform, input, o.keys());
       if (route === null) return;
       e.preventDefault();
       open(route);

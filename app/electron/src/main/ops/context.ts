@@ -4,6 +4,7 @@ import type { ChildState } from '../../common/agentd.ts';
 import type { Roster } from '../roster.ts';
 import type { Surface } from '../../common/bridge.ts';
 import type { Failure } from '../../common/c3.ts';
+import type { HotkeyRule } from '../../common/settings.ts';
 import type { OpAnswer, OpArgs, OpName } from '../../common/op-types.ts';
 import type { EventSource, PageSession } from '../../common/page.ts';
 import type { Installs } from '../../common/start-installs.ts';
@@ -187,5 +188,5 @@ export interface OpsContext {
   /** The helper's error code for a refused hot key, by config.json key. */
   hotkeyRefusalCodes(): Record<string, string>;
   /** Records the next hot key pressed in the calling window (true allows right Option alone). */
-  recordHotkey?: ((rightOption: boolean, page?: PageSession) => Promise<string | null>) | null;
+  recordHotkey?: ((rule: HotkeyRule, page?: PageSession) => Promise<string | null>) | null;
 }

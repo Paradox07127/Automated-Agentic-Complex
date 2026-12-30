@@ -1,5 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { PAGES, type Page } from '../../../../../../protocol/ui-bridge/pages.mts';
+import type { DesktopState } from '../../../../bridge';
+import { hotkeyText } from '../../../../bridge/platformText';
 import { pageTitle, type NavTarget } from '../../../../shell/nav';
 import { usePlugins } from '../../../../shell/plugins';
 import { routeBlock } from '../../../../shell/switches';
@@ -17,13 +19,13 @@ const KEY = { width: 72, height: 70 };
 const SHIFT = [6, 6] as const;
 
 /** 对话, 任务, 记忆, 功能 as the home page's keys. A page that cannot be used keeps its key, padlocked, and opens the switch that fixes it. */
-export function Keys({ go }: { go: (target: NavTarget) => void }) {
+export function Keys({ go, hotkeys }: { go: (target: NavTarget) => void; hotkeys: DesktopState['hotkeys'] | undefined }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const plugins = usePlugins();
   const page = (id: (typeof KEYS)[number]) => {
     const r: Page<IconName> = PAGES[id];
-    const closed = routeBlock(r, plugins);
-    return <WatchKey key={id} box={KEY} shift={SHIFT} icon={r.icon} title={pageTitle(id)} hotkey={r.hotkey} dormant={closed?.reason} onClick={() => go(closed ? closed.to : { page: id })} />;
+    const closed = routeBlock(r, plugins), name = hotkeys?.[`hk_page_${id}`];
+    return <WatchKey key={id} box={KEY} shift={SHIFT} icon={r.icon} title={pageTitle(id)} hotkey={name && hotkeyText(name)} dormant={closed?.reason} onClick={() => go(closed ? closed.to : { page: id })} />;
   };
   return (
     <div className={styles.keys} role="group" aria-label={t('console.keys')}>

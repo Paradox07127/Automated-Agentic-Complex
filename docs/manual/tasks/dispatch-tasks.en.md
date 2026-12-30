@@ -23,7 +23,7 @@ Files go where you ask for them. When you name no place, they go into the app’
 | From where | How |
 | --- | --- |
 | Chat | Just say: “Turn these three meeting notes into a one-page summary, take your time”. Work that takes a while she moves to the background |
-| Any page of the main window | Press ⌘N (Ctrl+N on Windows), or click “Assign Task” on the Tasks page. Chat opens, ready for you to type |
+| Any page of the main window | Press {key:hk_new}, or click “Assign Task” on the Tasks page. Chat opens, ready for you to type |
 | Search | Press {key:hk_cmdk}, write what needs doing, and choose “Assign a task: …” |
 | Drag files | Drag them onto her and choose “Analyze File” (“Analyze Folder” for a folder) or “Ask the Operator”. See [Drop Files on Her](../her/drop-file.en.md) |
 

@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useRef, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../design/gameClips.generated';
-import { keyText } from '../bridge/platformText';
+import { presses } from '../bridge/platformText';
+import { useHotkeyLabels, useHotkeyNames } from './hotkeys';
 import { Icon, isTyping, Menu, pageKeysOff, useGameClip, type MenuItem } from '../ui';
 import { RoundKey } from '../ui/game';
 import { usePageTop } from './headerSlot';
@@ -37,6 +38,7 @@ export interface CommandBarProps {
 export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionRef, onSearch }: CommandBarProps) {
   const { t } = useTranslation(['shell', 'common']);
   const plugins = usePlugins();
+  const keys = useHotkeyLabels(), names = useHotkeyNames();
   const route = (id: string) => routes.find((r) => r.id === id);
   const pages = routes.filter((r) => r.id !== 'home' && r.id !== 'onboarding' && r.id !== 'settings' && r.nav !== false);
   // The layout renders the bar again on every route change, so the hash read here is the pane open now.
@@ -56,7 +58,7 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
   };
   // 舞蹈 is a pane of 角色, listed after it; while its plug-in is off it opens the pane, which says so.
   const dance: MenuItem = { kind: 'item', label: t('common:nav.dance'), icon: 'radio', desc: t('commandBar.use.dance'), ...(plugins.dance ? {} : { off: offReason('dance') }), ...(onDance ? { current: true } : {}), onSelect: () => navigate({ page: 'character', pane: 'mmd' }) };
-  const search: MenuItem = { kind: 'item', label: t('commandBar.searchAll'), icon: 'search', desc: t('commandBar.use.search'), hint: keyText('⌘K'), onSelect: onSearch };
+  const search: MenuItem = { kind: 'item', label: t('commandBar.searchAll'), icon: 'search', desc: t('commandBar.use.search'), hint: keys.hk_cmdk, onSelect: onSearch };
   const home = route('home');
   const settings = route('settings');
   const user = pages.filter((r) => !r.devOnly).flatMap((r) => (r.id === 'character' ? [toItem(r), dance] : [toItem(r)]));
@@ -112,14 +114,14 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
     };
   }, []);
 
-  // Q / E step through the open page's own tabs: those in the bar, else those it draws itself. Esc goes up a level.
+  // Their two keys (Q and E at first) step through the open page's own tabs: those in the bar, else those it draws itself. Esc goes up a level.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
-      const k = e.key.toLowerCase();
-      if (k !== 'q' && k !== 'e' && k !== 'escape') return;
+      if (e.defaultPrevented) return;
+      const back = presses(e, names.hk_tab_previous), up = e.key === 'Escape' && !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
+      if (!back && !up && !presses(e, names.hk_tab_next)) return;
       if (pageKeysOff(e) || isTyping(document.activeElement)) return;
-      if (k === 'escape') {
+      if (up) {
         e.preventDefault();
         upRef.current();
         return;
@@ -127,8 +129,8 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
       const inBar = [...(bar.current?.querySelectorAll<HTMLElement>('[role="tab"]:not(:disabled)') ?? [])];
       const tabs = inBar.length > 0 ? inBar : [...document.querySelectorAll<HTMLElement>(PAGE_TABS)];
       const idx = tabs.findIndex((t) => t.getAttribute('aria-selected') === 'true');
-      const to = idx + (k === 'q' ? -1 : 1);
-      // Steps stop at either end: Q on the first step is not a jump to the last.
+      const to = idx + (back ? -1 : 1);
+      // Steps stop at either end: the one before the first step is not a jump to the last.
       const next = tabs[tabs[0]?.closest('[data-variant="steps"]') ? to : (to + tabs.length) % tabs.length];
       if (idx < 0 || !next) return;
       e.preventDefault();
@@ -136,7 +138,7 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeId]);
+  }, [activeId, names]);
 
   // 首次设置 is its own window: its title names it and lists no pages.
   const menu = activeId === 'onboarding' ? <b className={styles.name}>{levels[0] ?? title}</b> : <Menu look="bar" label={levels[0] ?? title} items={menuItems} />;

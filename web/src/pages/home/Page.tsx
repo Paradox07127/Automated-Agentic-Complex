@@ -2,6 +2,7 @@
 import { canReadAgain } from '../../domain/errorText';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type UIEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useHotkeyLabels } from '../../shell/hotkeys';
 import { getBridge, type AgentdConnection, type DesktopState } from '../../bridge';
 import { useDiagState } from '../../data/diag';
 import { useTourSeen } from '../../data/guide';
@@ -173,12 +174,13 @@ export function HomePage() {
   const newFeatures = useTourSeen('features') === false;
 
   // The watch's keys, banner, card and bar are built again only when what they show changes, not on each minute of `now`.
+  const hotkeys = useHotkeyLabels();
   const leftKeys = useMemo(() => {
     const left = LEFT.flatMap((id): ListKey[] => {
       const r = listed(id);
       const closed = r && routeBlock(r, plugins);
       if (!r?.icon) return [];
-      const base = { id, icon: r.icon, title: pageTitle(r.id), hotkey: r.hotkey, dot: id === 'features' && newFeatures ? t('page.featuresDot') : undefined };
+      const base = { id, icon: r.icon, title: pageTitle(r.id), hotkey: hotkeys[`hk_page_${r.id}`], dot: id === 'features' && newFeatures ? t('page.featuresDot') : undefined };
       if (!closed) return [{ ...base, dormant: undefined, onClick: () => go({ page: id as PageId }) }];
       return [{ ...base, dormant: closed.reason, onClick: () => go(closed.to) }];
     });
@@ -191,7 +193,7 @@ export function HomePage() {
       </div>
     );
     // `listed` reads `routes`.
-  }, [routes, plugins, newFeatures, t]);
+  }, [routes, plugins, newFeatures, hotkeys, t]);
   const roster = useRoster();
   const who = roster.data?.find((c) => c.active);
   const canRender = who?.renderEnabled !== false;
@@ -201,7 +203,7 @@ export function HomePage() {
       if (!canRender && to?.page === 'character' && needsModel(to.pane)) return [];
       const page = to && listed(to.page);
       if ((k.dev && !dev) || (to && (!page || routeBlock(page, plugins))) || rightBlock(k, plugins)) return [];
-      const base = { id: k.id, icon: k.icon, title: k.title, hotkey: k.hotkey };
+      const base = { id: k.id, icon: k.icon, title: k.title, hotkey: k.hotkey && hotkeys[k.hotkey] };
       if (k.act === 'quiet') {
         const title = quietOn ? t('surfaces:ring.quietEnd') : k.title;
         return [{ ...base, title, onClick: () => void (quietOn ? quietEnd(title) : quiet()) }];
@@ -210,7 +212,7 @@ export function HomePage() {
       if (k.act) return [{ ...base, onClick: ACTS[k.act] }];
       return [{ ...base, onClick: () => to && go(to) }];
     });
-  }, [routes, plugins, dev, quietOn, liveOn, canRender, t]);
+  }, [routes, plugins, dev, quietOn, liveOn, canRender, hotkeys, t]);
   const rightKeys = useMemo(() => <RightList keys={right} scale={k} className={styles.layer!} style={z(40)} />, [right, k]);
   const next = remindersOn && q.data ? nextReminder(snap.reminders, now) : null;
   const t0 = localMidnight(now);

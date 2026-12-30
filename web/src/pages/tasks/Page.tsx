@@ -5,7 +5,7 @@ import { gameClips, type GameClip } from '../../design/gameClips.generated';
 import { useTranslation } from 'react-i18next';
 import { useBlocker, useNavigate, useRouterState } from '@tanstack/react-router';
 import { appNow } from '../../bridge/clock';
-import { keyText } from '../../bridge/platformText';
+import { useHotkeyLabels } from '../../shell/hotkeys';
 import { useDeskConversations } from '../../data/conversations';
 import { useKeptError } from '../../data/keptError';
 import { canContinue, StopConfirm } from '../../features/task';
@@ -56,6 +56,7 @@ function Col({ clip, className, g, label, children }: { clip: GameClip; classNam
 
 export function TasksPage() {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell', 'overview']);
+  const keys = useHotkeyLabels();
   const plugins = usePlugins();
   // The route opens for AI 对话 alone, then 定时 holds the reminders and no schedules, and for 智能体会话 alone, then without 定时.
   const agentOn = plugins.personal_agent;
@@ -330,7 +331,7 @@ export function TasksPage() {
       {t(agentOn ? 'page.newSchedule' : 'page.newReminder')}
     </Btn>
   ) : tab === 'sessions' || !agentOn ? null : (
-    <Btn variant="ghost" size="lg" go kbd={keyText('⌘N')} onClick={() => openTaskChat()}>
+    <Btn variant="ghost" size="lg" go kbd={keys.hk_new} onClick={() => openTaskChat()}>
       {t('common:actions.assignTask')}
     </Btn>
   );
@@ -485,7 +486,7 @@ export function TasksPage() {
                 extra={
                   // Esc that clears the search stops here, so it does not also leave the editor or the note.
                   <span className={styles.search} onKeyDown={(e) => e.key === 'Escape' && q && e.stopPropagation()}>
-                    <SearchField key={tab} value={q} label={t(tab === 'done' ? 'page.search.label' : 'coding.search.label')} placeholder={t(tab === 'done' ? 'page.search.placeholder' : 'coding.search.placeholder')} shortcut={keyText('⌘F')} onChange={setQ} />
+                    <SearchField key={tab} value={q} label={t(tab === 'done' ? 'page.search.label' : 'coding.search.label')} placeholder={t(tab === 'done' ? 'page.search.placeholder' : 'coding.search.placeholder')} findKey onChange={setQ} />
                   </span>
                 }
               />

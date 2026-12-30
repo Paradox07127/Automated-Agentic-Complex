@@ -68,7 +68,11 @@ export function FeatureRows() {
 export function SettingsHost(props: SettingsHostProps) {
   const [client] = useState(() => {
     const made = createQueryClient();
-    if (props.native) made.setQueryData(SAVED_QUERY.queryKey, props.native);
+    if (props.native) {
+      // Read again after a save only, not as a control mounts.
+      made.setQueryDefaults(SAVED_QUERY.queryKey, { staleTime: Infinity });
+      made.setQueryData(SAVED_QUERY.queryKey, props.native);
+    }
     return made;
   });
   return <QueryClientProvider client={client}><Host {...props} /></QueryClientProvider>;

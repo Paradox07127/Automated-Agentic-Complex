@@ -22,7 +22,7 @@ Use the up and down keys to choose, and press Enter to run it. Press ⌘↩ (Ctr
 
 ## Search settings only
 
-On the [Settings](app:settings) page, press ⌘F (Ctrl+F on Windows) and type what you want to change, such as "Screenshots", "Shortcuts" or "Outbound". Press Enter to open the first result.
+On the [Settings](app:settings) page, press {key:hk_find} and type what you want to change, such as "Screenshots", "Shortcuts" or "Outbound". Press Enter to open the first result.
 
 Settings of a feature that is off don't show up. Turn the feature on first on the [Features](app:features) page.
 

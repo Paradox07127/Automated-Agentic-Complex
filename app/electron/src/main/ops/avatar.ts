@@ -21,7 +21,7 @@ import { playChain } from '../renderer/play-chain.ts';
 import { currentCharacterOf } from '../wiring.ts';
 import type { PageOps, OpsContext } from './context.ts';
 import { watch } from './events.ts';
-import { changedShelf, type DancesChange, type DancesState, type DancesPlayResult } from '../../../../../protocol/ui-bridge/dances.mts';
+import { changedShelf, type DancesChange, type DancesPlay, type DancesState, type DancesPlayResult } from '../../../../../protocol/ui-bridge/dances.mts';
 import { agentdError } from '../../../../../protocol/ui-bridge/shell.mts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
@@ -221,6 +221,39 @@ export function stopDances(ctx: OpsContext): void {
 
 /** The desktop play panel's rule: move motions and ones lacking assets do not play alone. */
 const playsAlone = (a: ActionRow): boolean => a.missing === null && a.section !== 'move';
+
+async function playDances(ctx: OpsContext, o: DancesPlay): Promise<DancesPlayResult> {
+  needDance(ctx);
+  const host = playlistOf(ctx), ticket = ++host.starts;
+  if ('ids' in o && o.ids) host.change({ op: 'restore', shelf: { queue: o.ids, from: o.from ?? null } });
+  const character = ctx.avatar.currentCharacter, notStarted = { ok: false, reason: 'not_started' } as const;
+  if (character === null || ctx.avatar.hello === null || !ctx.dances) return notStarted;
+  let songs: Set<string>;
+  try {
+    songs = await host.songs(character);
+  } catch (e) {
+    ctx.log(`dances: library not read: ${errorText(e)}`);
+    return notStarted;
+  }
+  host.follow();
+  if (host.starts !== ticket) return notStarted;
+  const state = host.state(), resume = 'resume' in o;
+  const start = resume ? state.resume : o.start;
+  if (start === null) return { ok: false, reason: 'empty' };
+  return host.player.start(state, songs, start, resume);
+}
+
+/** What a dance hot key does with the desktop's dance; with none on stage, `toggle` goes on with the queue or starts it. */
+export async function danceKey(ctx: OpsContext, what: 'toggle' | 'next' | 'previous' | 'stop'): Promise<void> {
+  needDance(ctx);
+  const on = ctx.avatar.actionProgress;
+  if (what === 'stop') return endDances(ctx);
+  if (what !== 'toggle') return void playlistOf(ctx).player.skip(what === 'next' ? 1 : -1);
+  if (on && isDance(on.id)) return void await ctx.avatar.controlAction({ op: on.paused ? 'resume' : 'pause' });
+  const resumed = playlistOf(ctx).state().resume !== null;
+  const played = await playDances(ctx, resumed ? { resume: true } : { ids: undefined, from: null, start: undefined });
+  if (!played.ok) throw new BridgeFailure('failed', i18n.t(played.reason === 'empty' ? 'appMain:desktop.danceNone' : 'appMain:desktop.danceNoAnswer'));
+}
 
 export function avatarOps(ctx: OpsContext): PageOps {
   const { avatar: link, looks, placement } = ctx;
@@ -462,27 +495,7 @@ export function avatarOps(ctx: OpsContext): PageOps {
       },
     }),
     'dances.change': ([value]) => playlistOf(ctx).change(danceChangeArg(value)),
-    'dances.play': async ([value]): Promise<DancesPlayResult> => {
-      const o = dancePlayArg(value);
-      needDance(ctx);
-      const host = playlistOf(ctx), ticket = ++host.starts;
-      if ('ids' in o && o.ids) host.change({ op: 'restore', shelf: { queue: o.ids, from: o.from ?? null } });
-      const character = link.currentCharacter, notStarted = { ok: false, reason: 'not_started' } as const;
-      if (character === null || link.hello === null || !ctx.dances) return notStarted;
-      let songs: Set<string>;
-      try {
-        songs = await host.songs(character);
-      } catch (e) {
-        ctx.log(`dances: library not read: ${errorText(e)}`);
-        return notStarted;
-      }
-      host.follow();
-      if (host.starts !== ticket) return notStarted;
-      const state = host.state(), resume = 'resume' in o;
-      const start = resume ? state.resume : o.start;
-      if (start === null) return { ok: false, reason: 'empty' };
-      return host.player.start(state, songs, start, resume);
-    },
+    'dances.play': ([value]) => playDances(ctx, dancePlayArg(value)),
     'dances.stop': () => bridged(async () => endDances(ctx)),
     'dances.skip': ([by]) => {
       if (by !== 1 && by !== -1) throw new BridgeFailure('invalid_args', '1 or -1');

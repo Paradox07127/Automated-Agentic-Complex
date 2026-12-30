@@ -19,7 +19,8 @@ FIELDS = {"toggle": {"default": {"type": "boolean"}}, "choice": {"options": TEXT
           "slider": {"min": NUMBER, "max": NUMBER, "step": {"type": "number", "exclusiveMinimum": 0},
                      "format": {"enum": ["percent", "points", "degrees", "gigabytes"]}, "default": NUMBER}}
 ROW = {"id": TEXT}
-ROW_OPTIONAL = {"page": TEXT, "title": TEXT, "windowsDefault": TEXT, "windowsOption": TEXT,
+ROW_OPTIONAL = {"page": TEXT, "title": TEXT, "windowsDefault": TEXT, "windowsOption": TEXT, "macOption": TEXT,
+                "scope": {"enum": ["window", "page"]},
                 "live": {"enum": ["appearance", "agentd", "renderer"]}, "revoke": TEXT, "keep": {"const": True}}
 
 
@@ -44,6 +45,11 @@ export type Setting = {
   windowsDefault?: string;
   /** The one of `options` only Windows has. */
   windowsOption?: string;
+  /** The one of `options` only macOS has. */
+  macOption?: string;
+  /** A hot key of the main window alone: `window` works while the user types and needs a modifier or F1–F12, `page` takes any key.
+   *  Without it the key is global. */
+  scope?: 'window' | 'page';
   restart: 'none' | 'backend' | 'avatar';
   /** What takes a change at once: the main window, the running agentd, or the running renderer in a `set_render`. */
   live?: 'appearance' | 'agentd' | 'renderer';

@@ -6,7 +6,7 @@ import { BridgeFailure } from '../../common/bridge.ts';
 import { GUIDE_SETTINGS } from '../../common/onboarding.ts';
 import type { OpAnswer } from '../../common/op-types.ts';
 import {
-  allowsRightOption, idsOfKeys, isHotkeyRow, parseChanges, planSave, Rejection, ROWS, rowById, schema,
+  idsOfKeys, isHotkeyRow, parseChanges, planSave, Rejection, ROWS, rowById, ruleOf, schema,
   type SettingValue, settingValues, snapshot, validateHotkey, valuesById, withSettings,
 } from '../../common/settings.ts';
 import { configStore } from '../config-store.ts';
@@ -263,7 +263,7 @@ export function settingsOps(ctx: OpsContext, tells = true): PageOps {
     'settings.recordHotkey': async ([id], page) => {
       if (typeof id !== 'string' || !isHotkeyRow(id)) throw new BridgeFailure('unknown_setting', String(id));
       if (!ctx.recordHotkey) throw new BridgeFailure('not_implemented', 'settings.recordHotkey');
-      return ctx.recordHotkey(allowsRightOption(rowById(id)!), page);
+      return ctx.recordHotkey(ruleOf(rowById(id)!), page);
     },
     /** Stops agentd, has its `--reset-local-data` delete, clears the local files and starts agentd again; the settings page's
      *  confirm card is the only ask. */

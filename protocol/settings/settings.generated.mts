@@ -11,6 +11,11 @@ export type Setting = {
   windowsDefault?: string;
   /** The one of `options` only Windows has. */
   windowsOption?: string;
+  /** The one of `options` only macOS has. */
+  macOption?: string;
+  /** A hot key of the main window alone: `window` works while the user types and needs a modifier or F1–F12, `page` takes any key.
+   *  Without it the key is global. */
+  scope?: 'window' | 'page';
   restart: 'none' | 'backend' | 'avatar';
   /** What takes a change at once: the main window, the running agentd, or the running renderer in a `set_render`. */
   live?: 'appearance' | 'agentd' | 'renderer';
@@ -245,6 +250,389 @@ const TABLE = [
     "page": "features/sense",
     "kind": "hotkey",
     "default": "control+option+s",
+    "restart": "none"
+  },
+  {
+    "key": "hotkey_dance_toggle",
+    "id": "hk_song_toggle",
+    "page": "keys/globalShortcuts",
+    "kind": "hotkey",
+    "default": "",
+    "restart": "none"
+  },
+  {
+    "key": "hotkey_dance_next",
+    "id": "hk_song_next",
+    "page": "keys/globalShortcuts",
+    "kind": "hotkey",
+    "default": "",
+    "restart": "none"
+  },
+  {
+    "key": "hotkey_dance_previous",
+    "id": "hk_song_previous",
+    "page": "keys/globalShortcuts",
+    "kind": "hotkey",
+    "default": "",
+    "restart": "none"
+  },
+  {
+    "key": "hotkey_dance_stop",
+    "id": "hk_song_stop",
+    "page": "keys/globalShortcuts",
+    "kind": "hotkey",
+    "default": "",
+    "restart": "none"
+  },
+  {
+    "key": "hotkey_dance_page",
+    "id": "hk_song_page",
+    "page": "keys/globalShortcuts",
+    "kind": "hotkey",
+    "default": "",
+    "restart": "none"
+  },
+  {
+    "key": "figure_key",
+    "id": "hk_figure",
+    "page": "keys/onHer",
+    "kind": "choice",
+    "options": [
+      "command",
+      "option",
+      "shift"
+    ],
+    "default": "command",
+    "windowsDefault": "option",
+    "macOption": "command",
+    "restart": "none"
+  },
+  {
+    "key": "figure_rise_key",
+    "id": "hk_rise",
+    "page": "keys/onHer",
+    "kind": "choice",
+    "options": [
+      "command",
+      "option",
+      "shift"
+    ],
+    "default": "shift",
+    "macOption": "command",
+    "restart": "none"
+  },
+  {
+    "key": "window_ask_key",
+    "id": "hk_ask",
+    "page": "keys/onHer",
+    "kind": "choice",
+    "options": [
+      "command",
+      "option",
+      "shift"
+    ],
+    "default": "option",
+    "macOption": "command",
+    "restart": "none"
+  },
+  {
+    "key": "key_page_home",
+    "id": "hk_page_home",
+    "page": "keys/inWindow",
+    "kind": "hotkey",
+    "default": "command+0",
+    "windowsDefault": "control+0",
+    "scope": "window",
+    "restart": "none"
+  },
+  {
+    "key": "key_page_overview",
+    "id": "hk_page_overview",
+    "page": "keys/inWindow",
+    "kind": "hotkey",
+    "default": "command+1",
+    "windowsDefault": "control+1",
+    "scope": "window",
+    "restart": "none"
+  },
+  {
+    "key": "key_page_chat",
+    "id": "hk_page_chat",
+    "page": "keys/inWindow",
+    "kind": "hotkey",
+    "default": "command+2",
+    "windowsDefault": "control+2",
+    "scope": "window",
+    "restart": "none"
+  },
+  {
+    "key": "key_page_memory",
+    "id": "hk_page_memory",
+    "page": "keys/inWindow",
+    "kind": "hotkey",
+    "default": "command+3",
+    "windowsDefault": "control+3",
+    "scope": "window",
+    "restart": "none"
+  },
+  {
+    "key": "key_page_character",
+    "id": "hk_page_character",
+    "page": "keys/inWindow",
+    "kind": "hotkey",
+    "default": "command+4",
+    "windowsDefault": "control+4",
+    "scope": "window",
+    "restart": "none"
+  },
+  {
+    "key": "key_page_tasks",
+    "id": "hk_page_tasks",
+    "page": "keys/inWindow",
+    "kind": "hotkey",
+    "default": "command+5",
+    "windowsDefault": "control+5",
+    "scope": "window",
+    "restart": "none"
+  },
+  {
+    "key": "key_page_features",
+    "id": "hk_page_features",
+    "page": "keys/inWindow",
+    "kind": "hotkey",
+    "default": "command+6",
+    "windowsDefault": "control+6",
+    "scope": "window",
+    "restart": "none"
+  },
+  {
+    "key": "key_page_settings",
+    "id": "hk_page_settings",
+    "page": "keys/inWindow",
+    "kind": "hotkey",
+    "default": "command+comma",
+    "windowsDefault": "control+comma",
+    "scope": "window",
+    "restart": "none"
+  },
+  {
+    "key": "key_search",
+    "id": "hk_cmdk",
+    "page": "keys/inWindow",
+    "kind": "hotkey",
+    "default": "command+k",
+    "windowsDefault": "control+k",
+    "scope": "window",
+    "restart": "none"
+  },
+  {
+    "key": "key_new",
+    "id": "hk_new",
+    "page": "keys/inWindow",
+    "kind": "hotkey",
+    "default": "command+n",
+    "windowsDefault": "control+n",
+    "scope": "window",
+    "restart": "none"
+  },
+  {
+    "key": "key_find",
+    "id": "hk_find",
+    "page": "keys/inWindow",
+    "kind": "hotkey",
+    "default": "command+f",
+    "windowsDefault": "control+f",
+    "scope": "window",
+    "restart": "none"
+  },
+  {
+    "key": "key_close",
+    "id": "hk_close",
+    "page": "keys/inWindow",
+    "kind": "hotkey",
+    "default": "command+w",
+    "windowsDefault": "control+w",
+    "scope": "window",
+    "restart": "none"
+  },
+  {
+    "key": "key_tab_previous",
+    "id": "hk_tab_previous",
+    "page": "keys/inWindow",
+    "kind": "hotkey",
+    "default": "q",
+    "scope": "page",
+    "restart": "none"
+  },
+  {
+    "key": "key_tab_next",
+    "id": "hk_tab_next",
+    "page": "keys/inWindow",
+    "kind": "hotkey",
+    "default": "e",
+    "scope": "page",
+    "restart": "none"
+  },
+  {
+    "key": "key_dance_play",
+    "id": "hk_dance_play",
+    "page": "keys/dance",
+    "kind": "hotkey",
+    "default": "space",
+    "scope": "page",
+    "restart": "none"
+  },
+  {
+    "key": "key_dance_previous",
+    "id": "hk_dance_previous",
+    "page": "keys/dance",
+    "kind": "hotkey",
+    "default": "b",
+    "scope": "page",
+    "restart": "none"
+  },
+  {
+    "key": "key_dance_next",
+    "id": "hk_dance_next",
+    "page": "keys/dance",
+    "kind": "hotkey",
+    "default": "n",
+    "scope": "page",
+    "restart": "none"
+  },
+  {
+    "key": "key_dance_back",
+    "id": "hk_dance_back",
+    "page": "keys/dance",
+    "kind": "hotkey",
+    "default": "arrowleft",
+    "scope": "page",
+    "restart": "none"
+  },
+  {
+    "key": "key_dance_ahead",
+    "id": "hk_dance_ahead",
+    "page": "keys/dance",
+    "kind": "hotkey",
+    "default": "arrowright",
+    "scope": "page",
+    "restart": "none"
+  },
+  {
+    "key": "key_dance_fine_back",
+    "id": "hk_dance_fine_back",
+    "page": "keys/dance",
+    "kind": "hotkey",
+    "default": "shift+arrowleft",
+    "scope": "page",
+    "restart": "none"
+  },
+  {
+    "key": "key_dance_fine_ahead",
+    "id": "hk_dance_fine_ahead",
+    "page": "keys/dance",
+    "kind": "hotkey",
+    "default": "shift+arrowright",
+    "scope": "page",
+    "restart": "none"
+  },
+  {
+    "key": "key_dance_frame_back",
+    "id": "hk_dance_frame_back",
+    "page": "keys/dance",
+    "kind": "hotkey",
+    "default": "comma",
+    "scope": "page",
+    "restart": "none"
+  },
+  {
+    "key": "key_dance_frame_ahead",
+    "id": "hk_dance_frame_ahead",
+    "page": "keys/dance",
+    "kind": "hotkey",
+    "default": "period",
+    "scope": "page",
+    "restart": "none"
+  },
+  {
+    "key": "key_dance_cut_back",
+    "id": "hk_dance_cut_back",
+    "page": "keys/dance",
+    "kind": "hotkey",
+    "default": "shift+comma",
+    "scope": "page",
+    "restart": "none"
+  },
+  {
+    "key": "key_dance_cut_ahead",
+    "id": "hk_dance_cut_ahead",
+    "page": "keys/dance",
+    "kind": "hotkey",
+    "default": "shift+period",
+    "scope": "page",
+    "restart": "none"
+  },
+  {
+    "key": "key_dance_start",
+    "id": "hk_dance_start",
+    "page": "keys/dance",
+    "kind": "hotkey",
+    "default": "home",
+    "scope": "page",
+    "restart": "none"
+  },
+  {
+    "key": "key_dance_end",
+    "id": "hk_dance_end",
+    "page": "keys/dance",
+    "kind": "hotkey",
+    "default": "end",
+    "scope": "page",
+    "restart": "none"
+  },
+  {
+    "key": "key_dance_part_start",
+    "id": "hk_dance_part_start",
+    "page": "keys/dance",
+    "kind": "hotkey",
+    "default": "bracketleft",
+    "scope": "page",
+    "restart": "none"
+  },
+  {
+    "key": "key_dance_part_end",
+    "id": "hk_dance_part_end",
+    "page": "keys/dance",
+    "kind": "hotkey",
+    "default": "bracketright",
+    "scope": "page",
+    "restart": "none"
+  },
+  {
+    "key": "key_dance_slower",
+    "id": "hk_dance_slower",
+    "page": "keys/dance",
+    "kind": "hotkey",
+    "default": "minus",
+    "scope": "page",
+    "restart": "none"
+  },
+  {
+    "key": "key_dance_faster",
+    "id": "hk_dance_faster",
+    "page": "keys/dance",
+    "kind": "hotkey",
+    "default": "equal",
+    "scope": "page",
+    "restart": "none"
+  },
+  {
+    "key": "key_dance_favorite",
+    "id": "hk_dance_favorite",
+    "page": "keys/dance",
+    "kind": "hotkey",
+    "default": "f",
+    "scope": "page",
     "restart": "none"
   },
   {

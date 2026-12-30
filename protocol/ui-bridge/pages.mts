@@ -10,7 +10,6 @@ export interface Page<Icon = string, Clip = string> {
   en: string;
   /** Position in the page menu, ascending. */
   order: number;
-  hotkey?: `⌘${string}`;
   /** false: reachable by URL only, kept out of the page menu and ⌘K (the native onboarding window). */
   nav?: false;
   /** Offered in the page menu and ⌘K only in 开发者模式; without it the page decides what its URL shows (诊断 goes to 主页). */
@@ -27,33 +26,24 @@ export interface Page<Icon = string, Clip = string> {
   exit?: Clip;
 }
 
-/** Every main-window page by its route id, those with a key in the keys' order. */
+/** Every main-window page by its route id. */
 export const PAGES = {
-  home: { name: 'home', icon: 'home', en: 'Home', order: 5, hotkey: '⌘0', exit: 'watchOut' },
-  overview: { name: 'dailyReport', icon: 'report', en: 'Briefing', order: 10, hotkey: '⌘1',
+  home: { name: 'home', icon: 'home', en: 'Home', order: 5, exit: 'watchOut' },
+  overview: { name: 'dailyReport', icon: 'report', en: 'Briefing', order: 10,
     look: 'path', underTop: true },
-  chat: { name: 'chat', icon: 'g-chat', en: 'Chat', order: 20, hotkey: '⌘2', pluginsAny: ['light_ai'], lattice: false, exit: 'snsFriendOut' },
-  memory: { name: 'memory', icon: 'g-memory', en: 'Memory', order: 30, hotkey: '⌘3', pluginsAny: ['light_ai', 'daily_brief', 'screen_awareness'],
+  chat: { name: 'chat', icon: 'g-chat', en: 'Chat', order: 20, pluginsAny: ['light_ai'], lattice: false, exit: 'snsFriendOut' },
+  memory: { name: 'memory', icon: 'g-memory', en: 'Memory', order: 30, pluginsAny: ['light_ai', 'daily_brief', 'screen_awareness'],
     look: 'path', underTop: true },
-  character: { name: 'operator', icon: 'character', en: 'Character', order: 15, hotkey: '⌘4', look: 'stage', underTop: true, exit: 'charInfoOut' },
-  tasks: { name: 'tasks', icon: 'g-task', en: 'Tasks', order: 40, hotkey: '⌘5', pluginsAny: ['light_ai', 'coding_sessions'], underTop: true },
-  features: { name: 'features', icon: 'component', en: 'Features', order: 75, hotkey: '⌘6', underTop: true },
-  settings: { name: 'settings', icon: 'settings', en: 'Settings', order: 80, hotkey: '⌘,', underTop: true, lattice: false, exit: 'settingOut' },
+  character: { name: 'operator', icon: 'character', en: 'Character', order: 15, look: 'stage', underTop: true, exit: 'charInfoOut' },
+  tasks: { name: 'tasks', icon: 'g-task', en: 'Tasks', order: 40, pluginsAny: ['light_ai', 'coding_sessions'], underTop: true },
+  features: { name: 'features', icon: 'component', en: 'Features', order: 75, underTop: true },
+  settings: { name: 'settings', icon: 'settings', en: 'Settings', order: 80, underTop: true, lattice: false, exit: 'settingOut' },
   inbox: { name: 'inbox', icon: 'mail', en: 'Mailbox', order: 78, look: 'path', underTop: true, exit: 'mailOut' },
   diag: { name: 'diagnostics', icon: 'd-overview', en: 'Diagnostics', order: 110, devOnly: true, lattice: false },
   onboarding: { name: 'firstTimeSetup', icon: 'star', en: 'Onboarding', order: 90, nav: false, lattice: false },
 } as const satisfies Record<string, Page>;
 
 export type RouteId = keyof typeof PAGES;
-type KeyedId = { [K in RouteId]: (typeof PAGES)[K] extends { hotkey: string } ? K : never }[RouteId];
 
-/** The pages with a key of their own, in the keys' order. */
-export const KEYED_PAGES = (Object.keys(PAGES) as RouteId[]).filter((id): id is KeyedId => 'hotkey' in PAGES[id]);
-
-/** The main window's other fixed keys, by their row on 快捷键; `label` is its name's key. */
-export const WINDOW_KEYS = {
-  hk_cmdk: { key: '⌘K', label: 'common:nav.quickSearch' },
-  hk_new: { key: '⌘N', label: 'common:actions.assignTask' },
-  hk_find: { key: '⌘F', label: 'common:actions.findInPage' },
-  hk_close: { key: '⌘W', label: 'common:actions.closeWindow' },
-} as const;
+/** The pages with a key of their own, `hk_page_<id>` in the settings table, in the keys' order. */
+export const KEYED_PAGES = ['home', 'overview', 'chat', 'memory', 'character', 'tasks', 'features', 'settings'] as const satisfies readonly RouteId[];

@@ -115,7 +115,7 @@ export interface DropEvent { items: Record<string, string>[]; x: number; y: numb
 export interface PoseState { character: string; id: string | null }
 /** `dx`, `dy`: points, right and down; `zoom`, `size`: factors on the camera's zoom and on her size; `rise`: points her standing line goes up. */
 export interface CameraGesture { phase: 'began' | 'changed' | 'ended'; dx: number; dy: number; zoom: number; size: number; rise: number }
-interface TouchSettings { regions: boolean; pat: boolean; pinch: boolean; greet: boolean }
+type TouchSettings = Omit<C2a['touch_settings'], 'v' | 'type'>;
 /** The `ack` of a command, or `timeout` / `disconnected`. */
 export type CommandResult = { ok: true } | { ok: false; reason: string };
 const controlFields = (c: PlayControl) => {

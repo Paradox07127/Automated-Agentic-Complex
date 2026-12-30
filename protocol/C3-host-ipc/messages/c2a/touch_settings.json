@@ -18,6 +18,22 @@
     },
     "greet": {
       "type": "boolean"
+    },
+    "camera_key": {
+      "type": "string",
+      "enum": [
+        "command",
+        "option",
+        "shift"
+      ]
+    },
+    "rise_key": {
+      "type": "string",
+      "enum": [
+        "command",
+        "option",
+        "shift"
+      ]
     }
   },
   "required": [
@@ -26,7 +42,9 @@
     "regions",
     "pat",
     "pinch",
-    "greet"
+    "greet",
+    "camera_key",
+    "rise_key"
   ],
   "examples": [
     {
@@ -35,7 +53,9 @@
       "regions": true,
       "pat": true,
       "pinch": false,
-      "greet": true
+      "greet": true,
+      "camera_key": "command",
+      "rise_key": "shift"
     }
   ]
 }

@@ -2,7 +2,7 @@
 
 This manual explains what each feature of the app does, where it is, how to turn it on, and what happens then.
 
-`{key:…}` in the text stands for a global shortcut. The keys are listed in [Shortcuts](start/hotkeys.en.md); if you changed one, yours applies.
+`{key:…}` in the text stands for a shortcut. The keys are listed in [Shortcuts](start/hotkeys.en.md); if you changed one, yours applies.
 
 ## First Steps
 

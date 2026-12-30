@@ -1,6 +1,5 @@
 import { useMemo, useState, type DragEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { keyText } from '../../../bridge/platformText';
 import { Btn, Icon, SearchField } from '../../../ui';
 import { ClipRow, GameSeg } from '../../../ui/game';
 import { Poses } from './GraphNodes';
@@ -36,7 +35,7 @@ export function GraphLibrary({ items, onPick }: GraphLibraryProps) {
         <b>{t('graph.library')}</b>
         <span className={styles.count}>{items.length}</span>
       </div>
-      <SearchField label={t('graph.search')} placeholder={t('graph.search')} shortcut={keyText('⌘F')} value={query} onChange={setQuery} />
+      <SearchField label={t('graph.search')} placeholder={t('graph.search')} findKey value={query} onChange={setQuery} />
       <GameSeg
         size="xs"
         width={178}

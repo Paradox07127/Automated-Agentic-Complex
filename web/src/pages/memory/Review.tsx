@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import i18next, { intlLocale } from '../../i18n';
 import { unmasked } from '../../i18n/unmask';
-import { keyText } from '../../bridge/platformText';
 import { get, seg } from '../../bridge/agentd';
 import type { ObservationSourcesResponse } from '../../bridge/agentd-routes.generated';
 import { Btn, Empty, ErrBar, InfoTip, KV, PageEmpty, Pill, ReadIssue, SearchField, Skel, Spinner } from '../../ui';
@@ -184,7 +183,7 @@ export function Review({ reads = true }: { reads?: boolean }) {
               value={draft}
               label={t('review.search')}
               placeholder={t('review.searchPlaceholder')}
-              shortcut={keyText('⌘F')}
+              findKey
               maxLength={500}
               onChange={(v) => {
                 setDraft(v);

@@ -111,11 +111,11 @@ describe('states and navigation', () => {
     };
     try {
       for (let i = 0; i < 2; i++) {
-        await act(async () => void router.history.push('/?group=keys&item=hk_main'));
+        await act(async () => void router.history.push('/?group=keys&item=hk_page_home'));
         await act(() => vi.advanceTimersByTimeAsync(2000));
-        expect(landed.splice(0)).toContain('set-hk_main open');
+        expect(landed.splice(0)).toContain('set-hk_page_home open');
         fireEvent.click(fold);
-        expect(document.getElementById('set-hk_main')).toBeNull();
+        expect(document.getElementById('set-hk_page_home')).toBeNull();
       }
     } finally {
       vi.useRealTimers();
@@ -130,12 +130,12 @@ describe('states and navigation', () => {
       let read!: () => void;
       const late = new Promise<void>((r) => (read = r));
       window.agenticComplex = { ...fake, settings: { ...fake.settings, read: () => late.then(() => fake.settings.read()) } };
-      await mount('&group=keys&item=hk_main', '');
+      await mount('&group=keys&item=hk_page_home', '');
       await act(() => vi.advanceTimersByTimeAsync(2500));
-      expect(document.getElementById('set-hk_main')).toBeNull();
+      expect(document.getElementById('set-hk_page_home')).toBeNull();
       await act(async () => read());
       await act(() => vi.advanceTimersByTimeAsync(100));
-      expect(document.getElementById('set-hk_main')).not.toBeNull();
+      expect(document.getElementById('set-hk_page_home')).not.toBeNull();
     } finally {
       vi.useRealTimers();
     }

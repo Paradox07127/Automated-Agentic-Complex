@@ -1,4 +1,5 @@
 import { isEnded, type Fact, type Task, type WireConversation } from '../domain';
+import { keyText } from '../bridge/platformText';
 import type { HotkeyLabels } from './hotkeys';
 import i18next from '../i18n';
 import { settingPath } from '../domain/pageTabs';
@@ -133,7 +134,7 @@ export function paletteItems(
     .filter((r) => r.nav !== false)
     .flatMap((r): PaletteItem[] => [
       ...(has(`${pageTitle(r.id)} ${r.en} ${r.id} ${usedAt({ page: r.id as PageId })}`)
-        ? [{ key: `page-${r.id}`, group: pageGroup, label: pageTitle(r.id), ...(r.icon ? { icon: r.icon } : {}), hint: pageHint(r), shortcut: r.hotkey, run: { kind: 'nav' as const, target: { page: r.id as PageId } } }]
+        ? [{ key: `page-${r.id}`, group: pageGroup, label: pageTitle(r.id), ...(r.icon ? { icon: r.icon } : {}), hint: pageHint(r), shortcut: keys[`hk_page_${r.id}`], run: { kind: 'nav' as const, target: { page: r.id as PageId } } }]
         : []),
       ...(r.id === 'character' ? inside.filter((p) => p.key === 'place-mmd') : []),
     ]);
@@ -165,7 +166,7 @@ export function paletteItems(
       ? { label: t('shell:palette.quiet.endLabel'), hint: t('surfaces:ring.quietEndDesc'), run: { kind: 'quietEnd' as const } }
       : { label: t('shell:palette.quiet.label'), hint: t('shell:palette.quiet.hint'), run: { kind: 'quiet' as const } }) },
     { key: 'recheck', group: actionGroup, label: t('shell:palette.recheck.label'), words: t('shell:palette.recheck.words'), ...(!plugins.light_ai ? closed(offReason('light_ai')) : { hint: settingPath('kernel'), run: { kind: 'recheck' as const } }) },
-    { key: 'assign', group: actionGroup, label: t('common:actions.assignTask'), shortcut: '⌘N', words: t('shell:palette.assign.words'), ...blocked(pluginBlock('personal_agent', plugins), () => ({ hint: t('common:nav.chat'), run: { kind: 'assign' as const } })) },
+    { key: 'assign', group: actionGroup, label: t('common:actions.assignTask'), shortcut: keys.hk_new, words: t('shell:palette.assign.words'), ...blocked(pluginBlock('personal_agent', plugins), () => ({ hint: t('common:nav.chat'), run: { kind: 'assign' as const } })) },
     { key: 'codex-open', group: actionGroup, label: t('features:help.title'), hint: t('features:help.tabs.manual'), icon: 'help' as const, words: t('shell:palette.codex.words'), run: { kind: 'codex' as const } },
     // Its row in 设置 › 关于 asks first: setup clears which page tours were seen.
     { key: 'onboarding', group: actionGroup, label: t('settings:rows.onb'), words: t('settings:keywords.onb'), hint: settingPath('about'), run: { kind: 'nav' as const, target: ONBOARDING_ROW } },
@@ -249,7 +250,7 @@ export function paletteItems(
   // What the query itself can become: her answer in the current topic, or a task she does in the background.
   const directGroup = t('shell:palette.groups.direct');
   const direct: PaletteItem[] = [
-    { key: 'ask', group: directGroup, label: t('shell:palette.ask.label', { text: query.trim() }), icon: 'g-chat', shortcut: '⌘↩', ...blocked(pluginBlock('light_ai', plugins), () => ({ hint: t('shell:palette.ask.hint'), run: { kind: 'ask' as const, text: query.trim() } })) },
+    { key: 'ask', group: directGroup, label: t('shell:palette.ask.label', { text: query.trim() }), icon: 'g-chat', shortcut: keyText('⌘↩'), ...blocked(pluginBlock('light_ai', plugins), () => ({ hint: t('shell:palette.ask.hint'), run: { kind: 'ask' as const, text: query.trim() } })) },
     { key: 'dispatch', group: directGroup, label: t('shell:palette.dispatch.label', { text: query.trim() }), icon: 'g-task', ...blocked(pluginBlock('personal_agent', plugins), () => ({ hint: t('shell:palette.dispatch.hint'), run: { kind: 'dispatch' as const, text: query.trim() } })) },
   ];
   const codexHits: PaletteItem[] = manual && q

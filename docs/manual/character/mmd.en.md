@@ -78,14 +78,14 @@ She can dance without this page open too: right-click her, choose "Motions › D
 
 ### Move the camera while she dances
 
-While she dances full screen on the desktop, hold ⌘ (Alt on Windows) and use the pointer on her. In the preview on this page, no key is needed.
+While she dances full screen on the desktop, hold {key:hk_figure} and use the pointer on her. In the preview on this page, no key is needed.
 
 | To | On the desktop | In the preview |
 | --- | --- | --- |
-| Turn | Hold ⌘ and drag, or drag with the middle mouse button | Drag |
-| Pan | Hold ⌘ and Shift and drag | Right-drag, or hold Shift and drag |
-| Zoom | Hold ⌘ and scroll, or pinch | Scroll, or pinch |
-| Reset | Hold ⌘ and double-click her | Click "Reset Camera" at the bottom right |
+| Turn | Hold {key:hk_figure} and drag, or drag with the middle mouse button | Drag |
+| Pan | Hold {key:hk_figure} and {key:hk_rise} and drag | Right-drag, or hold Shift and drag |
+| Zoom | Hold {key:hk_figure} and scroll, or pinch | Scroll, or pinch |
+| Reset | Hold {key:hk_figure} and double-click her | Click "Reset Camera" at the bottom right |
 
 This works on a dance's own camera too, whose moves go on as usual. It lasts until the dance ends and doesn't change her everyday camera.
 
@@ -125,10 +125,24 @@ Each line has three buttons at its right. The camera chooses whether the dance's
 
 The bar along the top of it is the playback position. When she is dancing this dance on the desktop, it follows the desktop, and dragging moves her on the desktop; otherwise it is the in-page preview. The bars on it show how loud the music is all along, and where it plays they move with it.
 
-- Drag it to jump elsewhere. Press ← or → to jump 5 seconds at a time, and Space to play or pause.
-- On either side of the play button are the previous and the next dance, and one frame back and forward (, and . on the keyboard). Hold Shift and click one frame back or forward for the previous or the next shot.
-- To go over one part: at its start click "AB", at its end click it again, and she repeats what lies between. Drag the yellow A and B to change it. Click "AB" once more to stop repeating. On the keyboard, [ and ] set the start and the end.
+- Drag it to jump elsewhere. The table below has the keys that move it.
+- On either side of the play button are the previous and the next dance, and one frame back and forward. Hold Shift and click one frame back or forward for the previous or the next shot.
+- To go over one part: at its start click "AB", at its end click it again, and she repeats what lies between. Drag the yellow A and B to change it. Click "AB" once more to stop repeating.
 - Click the dance's name at the left to bring the list back to it.
+
+| Key | Effect |
+| --- | --- |
+| {key:hk_dance_play} | Play or pause |
+| {key:hk_dance_previous}, {key:hk_dance_next} | Previous dance, next dance |
+| {key:hk_dance_back}, {key:hk_dance_ahead} | Back or forward 5 seconds |
+| {key:hk_dance_fine_back}, {key:hk_dance_fine_ahead} | Back or forward 1 second |
+| {key:hk_dance_frame_back}, {key:hk_dance_frame_ahead} | Back or forward one frame |
+| {key:hk_dance_cut_back}, {key:hk_dance_cut_ahead} | Previous shot, next shot |
+| {key:hk_dance_start}, {key:hk_dance_end} | To the start, to the end |
+| {key:hk_dance_part_start}, {key:hk_dance_part_end} | Set the start or the end of the part that repeats |
+| {key:hk_dance_slower}, {key:hk_dance_faster} | Slower, faster |
+
+Change any of them in [Settings › Shortcuts › Dance Page](app:settings/keys/hk_dance_play). To pause or go to the next dance from another app, record a key on that page for [Play or Pause the Dance](app:settings/keys/hk_song_toggle) and the rows after it; they have none at first.
 
 | Play mode | After this dance |
 | --- | --- |
@@ -152,7 +166,7 @@ The bar along the top of it is the playback position. When she is dancing this d
 | --- | --- |
 | ↑ ↓ | The dance above or below |
 | Enter | Play this one on the desktop |
-| F | Add to or remove from Favorites |
+| {key:hk_dance_favorite} | Add to or remove from Favorites |
 | F2 | Rename |
 | Delete | Remove from this list; in "All", delete from the library, which asks you first |
 | Esc | Clear the selection |

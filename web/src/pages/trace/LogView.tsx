@@ -330,7 +330,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
         <section className={g.main} data-hidden={hidden || undefined}>
           <div className={g.tool}>
             <span className={g.q}>
-              <SearchField value={f.q} label={tr('logs.view.search')} placeholder={tr('logs.view.search')} inputRef={searchRef} shortcut={keyText('⌘F')} onChange={(q) => onF({ q, follow: false, pausedAt: f.follow ? logs.last : f.pausedAt })} />
+              <SearchField value={f.q} label={tr('logs.view.search')} placeholder={tr('logs.view.search')} inputRef={searchRef} findKey onChange={(q) => onF({ q, follow: false, pausedAt: f.follow ? logs.last : f.pausedAt })} />
             </span>
             <span className={g.srcdd}>
               <Menu label={tr('logs.view.sourcesShown', { on: on.size, all: LOG_IDS.length })} icon="tune" narrowed={fewer} items={[{ kind: 'head', label: tr('logs.view.sources') }, ...LOG_IDS.map((id): MenuItem => ({ kind: 'item', label: `${logName(id)} │ ${sourceById.get(id)?.file ?? id}`, checked: on.has(id), onSelect: () => toggle(id, false) }))]} />

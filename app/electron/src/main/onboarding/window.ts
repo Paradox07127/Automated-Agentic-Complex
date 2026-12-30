@@ -41,6 +41,8 @@ export interface OnboardingWindowOptions {
   desktopState: Handler<PageSession>;
   register(contents: WebContents, page: PageSession, ops: ReadonlyMap<string, Handler<PageSession>>): void;
   unregister(id: number): void;
+  /** common/settings.ts `windowHotkeys` of config.json as saved now. */
+  keys(): Record<string, string>;
   openMain(route: string): void;
   /** Has her greet on the desktop. */
   greet(): void;
@@ -88,7 +90,7 @@ export function onboardingWindow(o: OnboardingWindowOptions): OnboardingWindow {
       o.register(contents, page, ops);
       guardWebContents(contents, 'main', o.guard);
       contents.on('before-input-event', (e, input) => {
-        if (!closeShortcut(platform, input)) return;
+        if (!closeShortcut(platform, input, o.keys())) return;
         e.preventDefault();
         w.close();
       });

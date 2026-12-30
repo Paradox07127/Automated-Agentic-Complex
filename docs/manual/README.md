@@ -2,7 +2,7 @@
 
 这本手册讲应用里每项功能做什么、在哪、怎么开、开了会怎样。
 
-正文里的 `{key:…}` 指全局快捷键（基础快捷键在「设置 › 快捷键」，语音与屏幕识读专属快捷键分别在「功能 › 语音」和「功能 › 屏幕识读」中修改），下表是它们的默认按键，改过的以你的设置为准：
+正文里的 `{key:…}` 指快捷键（大多在「设置 › 快捷键」，语音与屏幕识读的分别在「功能 › 语音」和「功能 › 屏幕识读」中修改），下表是它们的默认按键，改过的以你的设置为准：
 
 | 写法 | 快捷键 | macOS | Windows |
 | --- | --- | --- | --- |
@@ -15,6 +15,40 @@
 | `{key:hk_pass}` | 切换全局鼠标穿透 | ⌃⌥P | Ctrl+Alt+P |
 | `{key:hk_wheel}` | 打开快捷轮盘 | ⌃⌥R | Ctrl+Alt+R |
 | `{key:hk_cmdk}` | 搜索 | ⌘K | Ctrl+K |
+| `{key:hk_figure}` | 转镜头和调大小 | ⌘ | Alt |
+| `{key:hk_rise}` | 调高低 | ⇧ | Shift |
+| `{key:hk_ask}` | 松手时询问窗口 | ⌥ | Alt |
+| `{key:hk_page_home}` | 主页 | ⌘0 | Ctrl+0 |
+| `{key:hk_page_overview}` | 每日简报 | ⌘1 | Ctrl+1 |
+| `{key:hk_page_chat}` | 对话 | ⌘2 | Ctrl+2 |
+| `{key:hk_page_memory}` | 记忆 | ⌘3 | Ctrl+3 |
+| `{key:hk_page_character}` | 角色 | ⌘4 | Ctrl+4 |
+| `{key:hk_page_tasks}` | 任务 | ⌘5 | Ctrl+5 |
+| `{key:hk_page_features}` | 功能 | ⌘6 | Ctrl+6 |
+| `{key:hk_page_settings}` | 设置 | ⌘, | Ctrl+, |
+| `{key:hk_new}` | 派发任务 | ⌘N | Ctrl+N |
+| `{key:hk_find}` | 搜索当前页 | ⌘F | Ctrl+F |
+| `{key:hk_close}` | 关闭窗口 | ⌘W | Ctrl+W |
+| `{key:hk_tab_previous}` | 上一个页签 | Q | Q |
+| `{key:hk_tab_next}` | 下一个页签 | E | E |
+| `{key:hk_dance_play}` | 播放或暂停 | Space | Space |
+| `{key:hk_dance_previous}` | 上一支 | B | B |
+| `{key:hk_dance_next}` | 下一支 | N | N |
+| `{key:hk_dance_back}` | 退 5 秒 | ← | ← |
+| `{key:hk_dance_ahead}` | 进 5 秒 | → | → |
+| `{key:hk_dance_fine_back}` | 退 1 秒 | ⇧← | Shift+← |
+| `{key:hk_dance_fine_ahead}` | 进 1 秒 | ⇧→ | Shift+→ |
+| `{key:hk_dance_frame_back}` | 退一帧 | , | , |
+| `{key:hk_dance_frame_ahead}` | 进一帧 | . | . |
+| `{key:hk_dance_cut_back}` | 上一个镜头 | ⇧, | Shift+, |
+| `{key:hk_dance_cut_ahead}` | 下一个镜头 | ⇧. | Shift+. |
+| `{key:hk_dance_start}` | 到开头 | Home | Home |
+| `{key:hk_dance_end}` | 到结尾 | End | End |
+| `{key:hk_dance_part_start}` | 选段开头 | [ | [ |
+| `{key:hk_dance_part_end}` | 选段结尾 | ] | ] |
+| `{key:hk_dance_slower}` | 放慢 | - | - |
+| `{key:hk_dance_faster}` | 加快 | = | = |
+| `{key:hk_dance_favorite}` | 收藏或取消收藏 | F | F |
 
 ## 新手上路
 

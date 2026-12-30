@@ -1,13 +1,15 @@
 import { i18n } from './i18n.ts';
 import type { SelectionDecision } from './screen-context.ts';
-import { canonicalHotkey, HOTKEY_KEYS, hotkeyCaps, itemLabel } from './settings.ts';
+import { canonicalHotkey, hotkeyCaps, type HotkeyRule, itemLabel } from './settings.ts';
+import { type KeyPress, PAGE_KEYS, pressName } from '../../../../protocol/ui-bridge/hotkey.mts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
-const PARTS: Record<string, string> = { control: 'Control', option: 'Alt', shift: 'Shift', command: 'Command', space: 'Space' };
+const PARTS: Record<string, string> = { control: 'Control', option: 'Alt', shift: 'Shift', command: 'Command', space: 'Space',
+  ...PAGE_KEYS, arrowleft: 'Left', arrowright: 'Right', pageup: 'PageUp', pagedown: 'PageDown' };
 
-/** Null for right option and right control, which a global shortcut cannot hold, and for a bad name. */
-export function accelerator(name: string, platform: ShellPlatform): string | null {
-  return canonicalHotkey(name, platform, false)?.split('+').map((p) => PARTS[p] ?? p.toUpperCase()).join('+') ?? null;
+/** Null for right option and right control, which neither a global shortcut nor a menu can hold, and for a bad name. */
+export function accelerator(name: string, platform: ShellPlatform, rule: 'global' | 'window' = 'global'): string | null {
+  return canonicalHotkey(name, platform, rule)?.split('+').map((p) => PARTS[p] ?? p.toUpperCase()).join('+') ?? null;
 }
 
 export interface HotkeyPorts {
@@ -138,16 +140,11 @@ export class GlobalHotkeys {
   }
 }
 
-export interface KeyInput { type: string; code: string; control: boolean; alt: boolean; shift: boolean; meta: boolean }
+export type KeyInput = KeyPress & { type: string };
 
-export function recordedHotkey(input: KeyInput): string | null {
-  const key = input.code.replace(/^(Key|Digit)/, '').toLowerCase();
-  if (!HOTKEY_KEYS.has(key)) return null;
-  const fn = key.length > 1 && key.startsWith('f');
-  if (!fn && !input.control && !input.alt && !input.meta) return null;
-  const held = ([[input.control, 'control'], [input.alt, 'option'], [input.shift, 'shift'], [input.meta, 'command']] as const)
-    .filter(([down]) => down).map(([, name]) => name);
-  return [...held, key].join('+');
+/** The Windows key too, which the save refuses with a reason of its own. */
+export function recordedHotkey(input: KeyInput, rule: HotkeyRule): string | null {
+  return canonicalHotkey(pressName(input), 'mac', rule);
 }
 
 export type SelectionCommand =

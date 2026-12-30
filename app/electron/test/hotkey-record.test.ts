@@ -5,7 +5,10 @@ import { mock, test } from 'node:test';
 import type { WebContents } from 'electron';
 import { GlobalHotkeys } from '../src/common/desktop-hotkey.ts';
 import { HotkeyRecorder } from '../src/main/hotkeys/record.ts';
+import { windowHotkeys } from '../src/common/settings.ts';
 import { closeShortcut, pageShortcut } from '../src/main/menus/app.ts';
+
+const KEYS = windowHotkeys({}, 'windows');
 
 test('while a hot key is recorded our own hot keys reach the recording, and work again however it ends', { timeout: 10_000 }, async () => {
   mock.timers.enable({ apis: ['setTimeout'] });
@@ -29,17 +32,17 @@ test('while a hot key is recorded our own hot keys reach the recording, and work
     ['close', () => { contents.destroyed = true; contents.emit('destroyed'); }, null],
   ];
   try {
-    const ctrl = (key: string) => ({ type: 'keyDown', key, control: true, alt: false, shift: false, meta: false });
+    const ctrl = (key: string) => ({ type: 'keyDown', key, code: '', control: true, alt: false, shift: false, meta: false });
     for (const [name, end, recorded] of ends) {
       fired.length = talk.length = 0;
-      const recording = recorder.record(false, contents as unknown as WebContents);
+      const recording = recorder.record('global', contents as unknown as WebContents);
       assert.deepEqual([system.size, talk], [0, [true]], name);
-      assert.equal(pageShortcut('windows', ctrl('4')), null);
-      assert.equal(closeShortcut('windows', ctrl('w')), false);
+      assert.equal(pageShortcut('windows', ctrl('4'), KEYS), null);
+      assert.equal(closeShortcut('windows', ctrl('w'), KEYS), false);
       end();
       assert.equal(await recording, recorded, name);
-      assert.equal(pageShortcut('windows', ctrl('4')), '/character');
-      assert.equal(closeShortcut('windows', ctrl('w')), true);
+      assert.equal(pageShortcut('windows', ctrl('4'), KEYS), '/character');
+      assert.equal(closeShortcut('windows', ctrl('w'), KEYS), true);
       assert.deepEqual([fired, talk], [[], [true, false]], name);
       press('KeyS');
       assert.deepEqual(fired, ['selection'], name);

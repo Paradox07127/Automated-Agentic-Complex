@@ -20,7 +20,7 @@ it('功能 names every place a plug-in is found at, in the words that place show
   const placed = (id: string, place: string) => PLUGINS.find((p) => p.id === id)!.entries.some((e) => e.startsWith(`${place}.`));
   for (const k of RIGHT) if (k.plugin && !k.dev) expect(placed(k.plugin, 'home'), k.id).toBe(true);
   for (const id of Object.keys(PLUGIN_OPEN)) expect(placed(id, 'palette'), id).toBe(true);
-  const texts = PLUGINS.flatMap((p) => entriesOf({ id: p.id, icon: null, entries: p.entries, requires: [], works_with: [], user: null })).map((e) => e.what);
+  const texts = PLUGINS.flatMap((p) => entriesOf({ id: p.id, icon: null, entries: p.entries, requires: [], works_with: [], user: null }, undefined)).map((e) => e.what);
   expect(texts.filter((x) => /\$t\(|featureBoard|[\w]:[\w]/.test(x))).toEqual([]);
   expect(texts).toContain(`「${i18next.t('overview:stats.side.apps')}」页签与排除名单`);
 });

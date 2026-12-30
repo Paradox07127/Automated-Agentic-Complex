@@ -567,7 +567,16 @@ export interface C2a {
       edges: Array<{ side: 'top' | 'left' | 'right'; segments: Array<number[]> }>;
     }>;
   };
-  touch_settings: { v: 1; type: 'touch_settings'; regions: boolean; pat: boolean; pinch: boolean; greet: boolean };
+  touch_settings: {
+    v: 1;
+    type: 'touch_settings';
+    regions: boolean;
+    pat: boolean;
+    pinch: boolean;
+    greet: boolean;
+    camera_key: 'command' | 'option' | 'shift';
+    rise_key: 'command' | 'option' | 'shift';
+  };
   window_hit: { v: 1; type: 'window_hit'; window_id: number; from: 'left' | 'right'; fast: boolean };
   window_play: {
     v: 1;

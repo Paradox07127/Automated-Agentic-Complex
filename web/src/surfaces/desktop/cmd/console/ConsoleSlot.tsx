@@ -264,7 +264,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
             <NewsBanner box={{ width: INNER, height: newsHeight }}
               items={unread.map((r) => ({ id: r.id, kind: t('console.news'), title: r.text, at: formatClock(r.at * 1000), go: () => openAnnouncement(r.id) }))}
               onReadAll={markAllRead} onAll={() => go({ page: 'inbox' })} />
-            <Keys go={go} />
+            <Keys go={go} hotkeys={state?.hotkeys} />
           </>
         )}
         {cells.length > 0 && (

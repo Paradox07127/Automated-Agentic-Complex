@@ -115,7 +115,7 @@
   },
   "desktop": {
     "notReady": "The desktop overlays aren’t ready yet",
-    "danceCamera": "During a dance, move the camera on the Operator: hold {{key}} and drag to turn, add Shift to pan, scroll to zoom, double-click to reset",
+    "danceCamera": "During a dance, move the camera on the Operator: hold {{key}} and drag to turn, add {{rise}} to pan, scroll to zoom, double-click to reset",
     "tableGuestFailed": "A player’s model couldn’t load. You can keep playing.",
     "tableNotOpened": "The card table couldn’t open: {{why}}",
     "tableWhy": {
@@ -123,7 +123,9 @@
       "unsupported": "the Operator view can’t show the card table",
       "busy": "the Operator view is busy; try again shortly",
       "unknown": "the reason is unknown"
-    }
+    },
+    "danceNone": "None of these dances can be played",
+    "danceNoAnswer": "The Operator didn't respond to the play request"
   },
   "drop": {
     "noFile": "Only files on this computer can be dropped here; save a picture from a web page first",

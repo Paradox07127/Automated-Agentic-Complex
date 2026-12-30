@@ -1,1 +1,1 @@
-{"v":1,"type":"touch_settings","regions":true,"pat":true,"greet":false}
+{"v":1,"type":"touch_settings","regions":true,"pat":true,"greet":false,"camera_key":"command","rise_key":"shift"}

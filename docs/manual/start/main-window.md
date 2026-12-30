@@ -88,7 +88,7 @@ related: first-steps, menu-icon, settings-search, hotkeys, bubble
 ## 换页面和回主页
 
 - 点左上角的圆形返回键，或按 Esc，回到上一级，一直退就是主页。
-- 按 ⌘0（Windows 是 Ctrl+0）直接回主页。
+- 按 {key:hk_page_home} 直接回主页。
 - 点页面标题，会列出所有页面，选一个直接过去。
 - 按 Q、E 在同一页的页签之间切换。
 

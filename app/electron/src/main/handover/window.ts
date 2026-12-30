@@ -4,6 +4,8 @@ import { i18n } from '../../common/i18n.ts';
 import { isObject } from '../../common/json.ts';
 import type { Point } from '../../common/placement.ts';
 import { DEFAULT_PLUGINS } from '../../common/plugins.ts';
+import { askKey } from '../../common/settings.ts';
+import { shellPlatform } from '../platform/index.ts';
 import { allowsRequest, contextPolicy } from '../../common/screen-context.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
 
@@ -15,9 +17,12 @@ interface WindowPorts {
   desktop(): { notice(text: string): void; openQuickInput(first: WindowCommand): void } | null;
 }
 
+/** Each key's name in `input.modifiers`. */
+const HELD = { command: 'meta', option: 'alt', shift: 'shift' } as const;
+
 export async function dragRelease(o: WindowPorts, at: Point, excludedPids: readonly number[]): Promise<void> {
   const modifiers = await o.helper.request('input.modifiers');
-  if (!modifiers.ok || modifiers.result.alt !== true) return;
+  if (!modifiers.ok || modifiers.result[HELD[askKey(o.settings(), shellPlatform())]] !== true) return;
   const say = (text: string) => o.desktop()?.notice(text);
   const allowed = () => {
     const settings = o.settings(), plugins = settings.plugins;

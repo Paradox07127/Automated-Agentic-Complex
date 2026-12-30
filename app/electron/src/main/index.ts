@@ -38,7 +38,7 @@ import { componentOf, Downloads } from '../common/downloads.ts';
 import { wishFile } from './component-wishes.ts';
 import { parseJson } from '../common/json.ts';
 import { diagVoicePids, RuntimeState, ttsView, type ServiceView } from '../common/runtime.ts';
-import { captureMode, current, danceCacheBytes, desktopHotkeys, settingValues, stayInPlace } from '../common/settings.ts';
+import { captureMode, current, danceCacheBytes, desktopHotkeys, settingValues, stayInPlace, windowHotkeys } from '../common/settings.ts';
 import { CharacterSwitch } from '../common/switch.ts';
 import { ORIGIN, SCHEME } from '../common/ui.ts';
 import { AgentdClient, FeedClient } from './agentd/client.ts';
@@ -78,7 +78,7 @@ import { devWebResponse } from './dev-web.ts';
 import { DropHandover, opsDance } from './handover/drop.ts';
 import { dragRelease } from './handover/window.ts';
 import { HotkeyRecorder } from './hotkeys/record.ts';
-import { type ShellHotkeys, shellHotkeys, unregisteredHotkeys } from './hotkeys/shell.ts';
+import { type DanceHotkey, type ShellHotkeys, shellHotkeys, unregisteredHotkeys } from './hotkeys/shell.ts';
 import { recordCrashes } from './crash.ts';
 import { interactionShell } from './interaction/shell.ts';
 import { appendLog, flushErrors, flushLogs, logPath, recordError, setErrorBuild } from './log.ts';
@@ -107,7 +107,7 @@ import { coalescedRestart, cutOff, ProcessHistory } from './ops/supervisor.ts';
 import { runAgentdTool, stopTools as stopRunningTools } from './ops/tools.ts';
 import { HelperSupervisor } from './helper/supervisor.ts';
 import { WorkspaceWatch } from './helper/workspace.ts';
-import { danceLibraryChanged, playlistSides, stopMaking } from './ops/avatar.ts';
+import { danceKey, danceLibraryChanged, playlistSides, stopMaking } from './ops/avatar.ts';
 import { Overlays } from './overlays.ts';
 import {
   nodePorts, type PackagedLaunch, packagedConfigPath, packagedContents, preparePackaged, type PreparingView, webRoot,
@@ -1363,6 +1363,7 @@ const pageWindow = {
   unregister: (id: number) => { pages.delete(id); }, activate: supportDir === DEFAULT_SUPPORT_DIR, guard: webGuard, companionLog,
 };
 const mainWindow = shellMainWindow({
+  keys: () => windowHotkeys(peekObject(), shellPlatform()),
   ...pageWindow, appearance: applyAppearanceNow,
   missingPage: () => (serve ? null : webMissingPage()),
   register: (contents, page) => pages.set(contents.id, { surface: 'main', page }),
@@ -1511,6 +1512,7 @@ function opsContext(surface: Surface): OpsContext {
       hotkey: (key, name) => {
         if (key === 'voice_hotkey') pushToTalk?.hotkeySaved(name);
         hotkeys?.saved(key, name);
+        if (key.startsWith('key_')) setAppMenu();
         desktop?.pushState();
       },
       appearance: applyAppearanceNow,
@@ -1533,10 +1535,10 @@ function opsContext(surface: Surface): OpsContext {
     openMain: openMainAt,
     unregisteredHotkeys: () => unregisteredHotkeys(hotkeys, pushToTalk?.failedHotkey ?? null),
     hotkeyRefusalCodes: (): Record<string, string> => (pushToTalk?.failedCode ? { voice_hotkey: pushToTalk.failedCode } : {}),
-    recordHotkey: surface !== 'stack' ? (rightOption, page) => {
+    recordHotkey: surface !== 'stack' ? (rule, page) => {
       const sender = page && pageContents.get(page);
       const win = sender && !sender.isDestroyed() ? BrowserWindow.fromWebContents(sender) : null;
-      return hotkeyRecorder.record(rightOption, win?.webContents ?? mainWindow.window?.webContents ?? null);
+      return hotkeyRecorder.record(rule, win?.webContents ?? mainWindow.window?.webContents ?? null);
     } : null,
     runtime,
     look: context && (() => context.look(true)),
@@ -1579,6 +1581,7 @@ const watchDesktopState: Handler<PageSession> = (args, page) => {
 };
 
 const guide = onboardingWindow({
+  keys: () => windowHotkeys(peekObject(), shellPlatform()),
   ...pageWindow, configPath, appearance: applyGuideAppearance,
   served: () => serve !== null,
   workArea: () => screen.getPrimaryDisplay().workAreaSize,
@@ -1870,7 +1873,15 @@ ipcMain.handle(BRIDGE_INVOKE, (e, message: unknown): Reply | Promise<Reply> => {
  *  Electron's default menu bar: its page keys are the main window's `pageShortcut`. */
 function setAppMenu(): void {
   if (!traits().menuBarKeys) return Menu.setApplicationMenu(null);
-  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenu({ openMain: openMainAt, quit: () => app.quit(), checkUpdates })));
+  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenu({ openMain: openMainAt, quit: () => app.quit(), checkUpdates }, windowHotkeys(peekObject(), shellPlatform()))));
+}
+
+function danceHotkey(what: DanceHotkey): void {
+  if (what === 'page') return openMainAt('/character?pane=mmd');
+  void danceKey(mainCtx!, what).catch((e: unknown) => {
+    companionLog(`DANCE hotkey=${what} failed: ${errorText(e)}`);
+    desktop?.notice(e instanceof BridgeFailure ? e.detail ?? e.message : errorText(e));
+  });
 }
 
 function syncHotkeys(): void {
@@ -1897,6 +1908,7 @@ function syncHotkeys(): void {
       desktop?.syncClock();
     },
     commandRing: () => desktop,
+    dance: danceHotkey,
     talk: () => (pushToTalk ? pushToTalk.tap() : companionLog('VOICE tap no_push_to_talk')),
     log: companionLog, notify: (title, body) => new Notification({ title, body }).show(),
   });
@@ -2068,7 +2080,7 @@ void app.whenReady().then(async () => {
     trayClick(right, bounds, {
       desktop, toPlacement: (b) => space.fromDip(b),
       popUpMenu: () => tray?.popUpContextMenu(Menu.buildFromTemplate(trayContextMenu(shellPlatform(),
-        { ...menus.state(), devMode: settingsNow().dev_mode as boolean }, { ...menus.ports(), checkUpdates }))),
+        { ...menus.state(), devMode: settingsNow().dev_mode as boolean }, { ...menus.ports(), checkUpdates }, windowHotkeys(peekObject(), shellPlatform())))),
       log: companionLog,
     });
   };

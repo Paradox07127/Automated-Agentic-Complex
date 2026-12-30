@@ -242,14 +242,14 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 ### `pages/character/`（角色）
 
 - 作用：角色名册、外观和服装、角色包导入、动作、动作生成、视频动捕、语音、人设、设置和 MMD 面板。
-- 入口：`main.html#/character`；`order` 15，快捷键 `⌘4`。MMD 面板挂 `pages/mmd` 的 `MmdPage`。
+- 入口：`main.html#/character`；`order` 15。MMD 面板挂 `pages/mmd` 的 `MmdPage`。
 - 数据：agentd `/work`、`/motions/library`（`api.ts`）、`/character/runtime`（`PackageImport.tsx`）；每个角色的 `/characters/:id/binding`（`PersonaPane.tsx`）、`/characters/:id/mod-settings`（`modSettingsTable.ts`）、`/characters/:id/voice`（`VoicePane.tsx`）、`/characters/:id/voice/breeze` 和 `/characters/:id/voice/references`（`BreezeVoice.tsx`）、`/characters/:id/profile`（`Operator.tsx`）、`/characters/:id/motion-graph`（`graph/graph.ts`）；`/components`（`GenerateTry.tsx`、`MocapTry.tsx`）；桥 `avatar.*`、`character.*`、`mocap.*`、`files.pickFile`、`settings.save`、`services.read`、`supervisor.restart`、`app.action`；`data/characterSwitch`、`data/diag`、`data/roster`、`data/runtimeSnapshot`、`data/settings`。
 - 测试：单测 `character-*`（`character-switch-reread` 除外，它不导入本页）、`char-*`、`motion-*`、`her-motions`、`head-strip`、`mocap`、`mod-settings`、`model-import`、`outfit-import`、`package-import`；e2e `character-chain`、`nav`；`e2e:smoke`。
 
 ### `pages/chat/`（对话）
 
 - 作用：话题列表、消息流、输入框和旁支回复。
-- 入口：`main.html#/chat`；`order` 20，快捷键 `⌘2`。`pluginsAny` 是 `light_ai`，经 `Gate.tsx` 的 `ChatGate` 打开。
+- 入口：`main.html#/chat`；`order` 20。`pluginsAny` 是 `light_ai`，经 `Gate.tsx` 的 `ChatGate` 打开。
 - 数据：agentd `/state`、`/chat/prewarm`、`/work`、`/conversations`、`/agent/scopes`、`/agent/runs`、`/agent/interactions`、`/trace/turns?turn_id=…`（`useTurnData.ts`，只查没有文字的回答是否真的结束）、`/feed`，`/model/settings` 经 `pages/settings/api.ts` 的 `readModels`；桥 `feed.subscribe`、`files.pickFile`、`files.release`、`character.switchTo`、`desktop.dictate`、`desktop.onState`、`app.onRuntime`、`logs.errors`；localStorage `ef.chat.seenTurns.<id>`（`useChatData.ts`）。
 - 测试：单测 `chat-*`（`chat-messages-rich` 除外，它测 `features/message`）；e2e `chat`、`guide`；`e2e:smoke`。
 
@@ -264,14 +264,14 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 ### `pages/features/`（功能）
 
 - 作用：所有插件画成一棵科技树：位置由 `graph.ts` 按窗口大小算出，前置条件用连线表示，`plugins.json` 的 `works_with`（配合使用）在指到或选中时用虚线表示；旁边是详情，窗口窄时盖住整页，也可以展开。拖开的卡片存在 localStorage `ef.features.moved`，「精简 / 详细」存在 `ef.features.text`。
-- 入口：`main.html#/features`；`order` 75，快捷键 `⌘6`。
+- 入口：`main.html#/features`；`order` 75。
 - 数据：agentd `POST /plugins`、`POST /plugins/install`、`POST /plugins/install/:token`、`PUT /plugins/:id`、`DELETE /plugins/:id`；`/character/runtime` 经 `pages/settings`（`SettingsBody`、`useSettings`）；插件表经 `shell/pluginTable.ts` 读 `/plugins`；桥 `desktop.onState`、`logs.sources`、`files.pickFile`、`files.pickFolder`。
 - 测试：单测 `feature-graph`、`features-detail`、`features-user-plugins`、`power-pages`；e2e `keyboard`；`e2e:smoke`。
 
 ### `pages/home/`（主页）
 
 - 作用：游戏式的手表菜单：她的状态、第一条审批、待处理数、通往主要页面的大按键、动作和页面按键、时钟条和横幅。
-- 入口：`main.html#/home`；`order` 5，快捷键 `⌘0`。
+- 入口：`main.html#/home`；`order` 5。
 - 数据：第一条审批和待处理数来自 `data/overview`（`/agent/snapshot`），审批经 `features/approval/useOverviewActions` 决定；当前应用和心情每 5 秒读一次 `/diag/state`（`data/diag`），她在做什么每 5 秒读一次 `/desktop/presence`（`features/character/useDoing`，和状态列同一份数据、同一套文字，角色页也用它）；桥 `desktop.onState`、`capabilities.avatar`；`data/diag`、`data/memory`、`data/releaseMail`、`data/roster`、`data/runtimeSnapshot`、`data/settings`。
 - 测试：单测 `home`、`home-list`、`home-onboarding-fixes`、`fx-idle`；e2e `home`、`today`、`inbox`；`e2e:smoke`。
 
@@ -285,7 +285,7 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 ### `pages/memory/`（记忆）
 
 - 作用：页签「档案」（默认）、「项目」、「回顾」。
-- 入口：`main.html#/memory`；`order` 30，快捷键 `⌘3`。`pluginsAny` 是 `light_ai`、`daily_brief`、`screen_awareness`。
+- 入口：`main.html#/memory`；`order` 30。`pluginsAny` 是 `light_ai`、`daily_brief`、`screen_awareness`。
 - 数据：agentd `/memory`、`/memory/projects`、`/memory/sessions`、`/memory/paused`、`/memory/export`、`/memory/runs`、`/memory/facts`、`/episodes`、`/observation/sources`；桥 `feed.subscribe`、`files.saveAgentdExport`、`settings.onChange`；`data/accessReset`、`data/episodes`、`data/memory`、`data/roster`。
 - 测试：单测 `memory-page`、`power-shell-pages`、`home-list`；e2e `light-text`、`guide`；`e2e:smoke`。
 
@@ -308,21 +308,21 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 ### `pages/overview/`（每日简报）
 
 - 作用：类似屏幕使用时间的统计页，分一天、7 天、30 天。URL 带 `range=` 和 `date=`。页内嵌入日报和片段时间线。
-- 入口：`main.html#/overview`；`order` 10，快捷键 `⌘1`。不属于任何插件；`daily_brief` 只管日报那一块，关着时那里是开启它的键。
+- 入口：`main.html#/overview`；`order` 10。不属于任何插件；`daily_brief` 只管日报那一块，关着时那里是开启它的键。
 - 数据：agentd `/brief/day`、`/brief/range`、`/memory/sessions`、`/agent/snapshot`、`/agent/runs`、`/sessions`、`/diag/state`、`/attention/summary`、`/observation/briefs`、`DELETE /observation/briefs/:id`（`useBriefs.ts`）、`GET /episodes/:id/evidence`；桥 `feed.subscribe`；`data/conversations`、`data/diag`、`data/episodes`、`data/memory`、`data/roster`、`data/runTools`、`data/runtime`、`data/runtimeSnapshot`。
 - 测试：单测 `overview-page`、`overview-wiring`、`briefs`、`episode-sheet`、`today`；e2e `overview`、`today`、`command-palette`、`nav`、`shell-appearance`；`e2e:smoke`。
 
 ### `pages/settings/`（设置）
 
 - 作用：分组的设置行，每组是 `groups/` 下的一个文件（如 `General`、`Model`、`Kernel`、`Speak`、`Services`、`Keys`、`Components`、`Data`、`About`）。页面有搜索、底栏和游戏式的方向键光标；每行一改就保存。
-- 入口：`main.html#/settings`；`order` 80，快捷键 `⌘,`。
+- 入口：`main.html#/settings`；`order` 80。
 - 数据：多数 agentd 请求经 `pages/settings/api.ts`，如 `/character/runtime`、`/live/*`、`/model/settings`、`/model/catalog`、`/motion/settings`、`/mocap/settings`、`/dailies`、`/dailies/run`（`groups/Dailies.tsx`，有游戏在跑时每 2 秒读一次）；其余由 `groups/Components.tsx`、`groups/BreezeModels.tsx`、`groups/WebAccess.tsx`、`groups/SpeakService.tsx`、`groups/General.tsx`、`firstUse.tsx` 和 `model.ts` 自己发；负载读数经 `features/usage`（桥 `supervisor.usage`）；桥 `services.read`、`services.save`、`components.*`、`files.pickFile`、`files.pickFolder`、`desktop.action`、`capabilities.*`；localStorage `ef.settings.voiceRunMode`（`groups/Services.tsx`）；`data/accessReset`、`data/blacklist`、`data/diag`、`data/runtime`、`data/runtimeSnapshot`、`data/settings`。
 - 测试：单测 `settings-*`（`settings-controls` 除外，它测 `ui/`）、`char-settings-*`、`speak-when`、`kernel-background`、`live-screen`、`dailies`、`model-hooks`；e2e `settings`；`e2e:smoke`。
 
 ### `pages/tasks/`（任务）
 
 - 作用：页签「进行中」「会话」「定时」「历史记录」。左边是列表，右边是详情，底栏放动作。URL 带 `tab=`、`sel=`。「会话」（`tab=sessions`）只在 `coding_sessions` 打开时有，列用户自己开的 Claude Code、Codex 会话（`codingSessions.ts`、`SessionDetail.tsx`）；会话离开列表，它的内容也从缓存里清掉。
-- 入口：`main.html#/tasks`；`order` 40，快捷键 `⌘5`。`pluginsAny` 是 `light_ai`、`coding_sessions`，经 `Gate.tsx` 的 `TasksGate` 打开。
+- 入口：`main.html#/tasks`；`order` 40。`pluginsAny` 是 `light_ai`、`coding_sessions`，经 `Gate.tsx` 的 `TasksGate` 打开。
 - 数据：agentd `/sessions`、`/sessions/:id/lines`、`/coding-sessions`、`/coding-sessions/:id`（`?before=` 读更早的部分）、`/desktop/sessions/seen`、`/agent/artifacts/revert`、`/work`、`/timed`、`/agent/scopes`、`/feed`；每个任务读 `/work/:id/steps`（`useTasksData.ts`）；动作发 `/work/:id/send|stop|opened`、`/agent/interactions/:id/dismiss`（`actions.ts`）；`/character/runtime` 经 `data/runtime`；桥 `feed.subscribe`、`files.pickFolder`、`clipboard.writeText`、`open.artifact`、`open.jumpToSession`、`open.revealInFinder`；`data/conversations`、`data/runTools`、`data/runtime`、`data/tasksBase`。
 - 测试：单测 `tasks-drafts`、`tasks-load`、`tasks-model`、`tasks-wiring`、`task-detail`、`schedules`、`plugin-off`；e2e `task-detail`、`coding-task-done`；`e2e:smoke`。
 

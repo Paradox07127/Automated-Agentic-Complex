@@ -1,9 +1,11 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createRef } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { DancesChange, DancesState } from '../../../protocol/ui-bridge/dances.mts';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, MmdEntry } from '../../src/bridge/protocol';
+import { createQueryClient } from '../../src/data/queryClient';
 import { useDances } from '../../src/features/character/useDances';
 import { Shelf, type ShelfHandle, type ShelfProps } from '../../src/pages/mmd/Shelf';
 import { dropBefore } from '../../src/pages/mmd/shelfRows';
@@ -21,7 +23,7 @@ const LIBRARY = [
 ];
 
 let bridge: AgenticComplexBridge;
-const calls = { onPreview: vi.fn(), onPlay: vi.fn(), onToggle: vi.fn(), onSeek: vi.fn(), onOption: vi.fn(), onRename: vi.fn(), onMedia: vi.fn(), onRemove: vi.fn() };
+const calls = { onPreview: vi.fn(), onPlay: vi.fn(), onOption: vi.fn(), onRename: vi.fn(), onMedia: vi.fn(), onRemove: vi.fn() };
 
 function Host(props: Partial<ShelfProps>) {
   const dances = useDances(true);
@@ -44,7 +46,7 @@ const tab = (name: RegExp) => screen.getByRole('tab', { name });
 async function mount(props: Partial<ShelfProps> = {}) {
   await save({ op: 'create', id: 'work', name: '工作', ids: ['a', 'b', 'gone', 'c', 'd'] });
   await save({ op: 'create', id: 'girls', name: '女团', ids: ['d'] });
-  render(<Host {...props} />);
+  render(<QueryClientProvider client={createQueryClient()}><Host {...props} /></QueryClientProvider>);
   await screen.findByRole('tab', { name: /工作/ });
 }
 const openList = async () => {
@@ -219,21 +221,18 @@ it('sorts and filters 全部 and a list each in its own way', async () => {
 
 it('leaves its keys to a field being typed in', async () => {
   await mount();
+  key('ArrowDown');
+  const starred = () => within(row('乙')).getByRole('button', { name: '收藏' }).getAttribute('aria-pressed');
+  const first = starred();
   const field = screen.getByRole('textbox', { name: '搜索舞蹈' });
   field.focus();
-  key(' ');
+  key('f');
   key('Delete');
   field.blur();
-  expect(calls.onToggle).not.toHaveBeenCalled();
-  key(' ');
-  key('ArrowRight');
-  expect(calls.onToggle).toHaveBeenCalledTimes(1);
-  expect(calls.onSeek).toHaveBeenCalledWith(5);
-  // Nor does a tab pressed with the pointer hold them.
-  tab(/工作/).focus();
-  fireEvent.click(tab(/工作/), { detail: 1 });
-  key(' ');
-  expect(calls.onToggle).toHaveBeenCalledTimes(2);
+  await act(async () => {});
+  expect([starred(), calls.onRemove.mock.calls]).toEqual([first, []]);
+  key('f');
+  await waitFor(async () => expect((await state()).favorites).toHaveLength(1));
 });
 
 it('says why a change was not saved', async () => {

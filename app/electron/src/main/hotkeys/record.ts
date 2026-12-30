@@ -2,6 +2,7 @@
 // contents' `before-input-event`, one recording at a time. Right Option alone (and on Windows right Ctrl alone) counts once
 // it is released with no modifier down, as the platform helper's `input.modifiers` reads them.
 import type { Input, WebContents } from 'electron';
+import type { HotkeyRule } from '../../common/settings.ts';
 import { type KeyInput, pauseHotkeys, recordedHotkey } from '../../common/desktop-hotkey.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
 import { traits } from '../platform/index.ts';
@@ -31,7 +32,7 @@ export class HotkeyRecorder {
 
   /** The config.json name of the next hot key; null on Esc, after 15 s, when another recording starts, when the page goes
    *  (navigation, crash or close) and on `cancel`. A null `contents` records nothing. */
-  record(rightOption: boolean, contents: Pick<WebContents, 'on' | 'off' | 'isDestroyed'> | null): Promise<string | null> {
+  record(rule: HotkeyRule, contents: Pick<WebContents, 'on' | 'off' | 'isDestroyed'> | null): Promise<string | null> {
     this.cancel();
     if (!contents || contents.isDestroyed()) return Promise.resolve(null);
     return new Promise((resolve) => {
@@ -60,7 +61,7 @@ export class HotkeyRecorder {
         : code === 'ControlRight' && traits(this.o.platform).loneRightControl ? 'right_control' : null);
       /** True keeps the event from the page. */
       const feed = (input: KeyInput): boolean => {
-        const name = rightOption ? lone(input.code) : null;
+        const name = rule === 'hold' ? lone(input.code) : null;
         if (name !== null) {
           const down = name === 'right_option' ? input.alt && !input.control : input.control && !input.alt;
           if (input.type === 'keyDown' && down && !input.shift && !input.meta) {
@@ -77,7 +78,7 @@ export class HotkeyRecorder {
           finish(null);
           return true;
         }
-        const recorded = recordedHotkey(input);
+        const recorded = recordedHotkey(input, rule);
         if (recorded !== null) finish(recorded);
         return true;
       };

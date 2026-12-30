@@ -4,10 +4,11 @@ import { useTranslation } from 'react-i18next';
 import { EMPTY_SHELF, type DanceList, type DancesChange, type DancesPlay, type DancesState } from '../../../../protocol/ui-bridge/dances.mts';
 import { nameOk, type MmdMedia } from '../../../../protocol/ui-bridge/motion.mts';
 import type { MmdEntry } from '../../bridge';
-import { commandKey, keyText } from '../../bridge/platformText';
+import { commandKey, presses } from '../../bridge/platformText';
 import { bridgeFailure, shellReason } from '../../domain/errorText';
 import { minSec } from '../../domain/time';
 import type { Dances } from '../../features/character/useDances';
+import { useHotkeyNames } from '../../shell/hotkeys';
 import { offReason } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import { Btn, ContextMenu, Empty, Menu, pageKeysOff, SearchField, Skel, type MenuItem } from '../../ui';
@@ -55,8 +56,6 @@ export interface ShelfProps {
   onPreview(id: string): void;
   /** On the desktop. */
   onPlay(o: DancesPlay): void;
-  onToggle(): void;
-  onSeek(byS: number): void;
   onOption(id: string, option: Pick<MmdMedia, 'useCamera' | 'footIk'>): void;
   onRename(entry: MmdEntry): void;
   onMedia(entry: MmdEntry): void;
@@ -67,7 +66,6 @@ export interface ShelfProps {
 
 const UNREAD: DancesState = { ...EMPTY_SHELF, played: {}, now: null, resume: null };
 const NONE: MmdEntry[] = [];
-const SEEK_S = 5;
 
 /** The rows picked: `at` is where the keyboard stands, `pivot` where a Shift range starts. */
 interface Picked {
@@ -257,11 +255,13 @@ export function Shelf(p: ShelfProps) {
     },
   });
 
+  const names = useHotkeyNames();
   const onKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented || pageKeysOff(e) || root.current!.closest('[hidden]')) return;
     const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
     const ids = chosen.length > 0 ? chosen : at >= 0 ? [order[at]!] : [];
     const act = (): unknown => {
+      if (presses(e, names.hk_dance_favorite) && ids.length > 0) return e.repeat || favorite(ids);
       if (commandKey().down(e)) {
         if (e.key.toLowerCase() === 'a' && order.length > 0) return setPicked({ ids: new Set(order), at: at >= 0 ? pick.at : order[0]!, pivot: order[0]! });
         if (e.key.toLowerCase() === 'z' && !e.shiftKey && undo.current) return takeBack(undo.current);
@@ -285,10 +285,7 @@ export function Shelf(p: ShelfProps) {
       }
       // A key in focus is pressed by these itself.
       const onKeyItself = e.target instanceof Element && e.target.closest('button, a, [role="slider"]') !== null;
-      if (e.key === ' ' && !onKeyItself) return e.repeat || p.onToggle();
       if (e.key === 'Enter' && !onKeyItself && at >= 0) return play(pick.at);
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') return p.onSeek(e.key === 'ArrowLeft' ? -SEEK_S : SEEK_S);
-      if (e.key.toLowerCase() === 'f' && ids.length > 0) return favorite(ids);
       if (e.key === 'F2' && at >= 0) return editOff == null ? p.onRename(byId.get(pick.at)!) : toast(editOff, { severity: 'warning' });
       // The dance shown is taken out only when the list has the focus.
       if ((e.key === 'Delete' || e.key === 'Backspace') && ids.length > 0 && ((picked && chosen.length > 0) || list.current!.contains(document.activeElement))) return void takeOut(ids);
@@ -404,7 +401,7 @@ export function Shelf(p: ShelfProps) {
           row.focus();
         }}
       >
-        <SearchField value={query} label={t('shelf.search')} placeholder={t('shelf.search')} shortcut={keyText('⌘F')} onChange={setQuery} />
+        <SearchField value={query} label={t('shelf.search')} placeholder={t('shelf.search')} findKey onChange={setQuery} />
       </div>
       <button type="button" className={styles.cap} data-drop="queue" data-over={(to && 'on' in to && to.on === 'queue') || undefined} aria-pressed={place === 'queue'} aria-label={t('shelf.queue')} title={t('shelf.queue')}
         onClick={() => open(place === 'queue' ? back : 'queue')}>

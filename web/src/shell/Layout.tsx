@@ -1,7 +1,9 @@
 import { lazy, startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Outlet, useRouterState } from '@tanstack/react-router';
-import { MODAL_ROOT_ID, overlayOpen } from '../ui';
+import { presses } from '../bridge/platformText';
+import { FindKey, MODAL_ROOT_ID, overlayOpen } from '../ui';
+import { useHotkeyNames } from './hotkeys';
 import { DecoLayer } from '../ui/game';
 import { openTaskChat } from './chatInput';
 import { CmdPalette } from './CmdPalette';
@@ -148,6 +150,7 @@ export function Layout() {
     return () => window.removeEventListener(OPEN_HELP, onHelp);
   }, [help]);
 
+  const names = useHotkeyNames();
   const home = route?.id === 'home';
   useEffect(() => {
     if (!home || !loaded || prefetched) return;
@@ -158,15 +161,15 @@ export function Layout() {
   useEffect(() => {
     if (guide) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.isComposing) return;
+      if (e.isComposing) return;
       // An open dialog or sheet keeps ⌘K: the palette would open under it and take its keys.
-      if (e.key.toLowerCase() === 'k') {
+      if (presses(e, names.hk_cmdk)) {
         e.preventDefault();
         setPalette((p) => !p && !overlayOpen());
         return;
       }
       // The palette handles ⌘N first, and an open dialog or sheet keeps it. The shell's menu has the pages' keys.
-      if (e.key.toLowerCase() === 'n' && !e.defaultPrevented) {
+      if (presses(e, names.hk_new) && !e.defaultPrevented) {
         e.preventDefault();
         if (overlayOpen()) return;
         setPalette(false);
@@ -180,7 +183,7 @@ export function Layout() {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener(OPEN_PALETTE, onOpen);
     };
-  }, [guide]);
+  }, [guide, names]);
 
   const underTop = !bare && route?.underTop;
 
@@ -202,7 +205,9 @@ export function Layout() {
             <div ref={content} className={styles.content} data-shell="content">
               <PageExit host={content} id={route?.id ?? 'not-found'}>
                 <PageReads page={route?.id}>
-                  <Outlet />
+                  <FindKey value={names.hk_find ?? ''}>
+                    <Outlet />
+                  </FindKey>
                 </PageReads>
               </PageExit>
             </div>

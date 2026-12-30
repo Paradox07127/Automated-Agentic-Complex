@@ -78,14 +78,14 @@ related: motions, motion-capture, wheel
 
 ### 边跳边调镜头
 
-在桌面上全屏跳时，按住 ⌘（Windows 是 Alt）在她身上操作；在这一页的预览里直接操作，不用按键。
+在桌面上全屏跳时，按住 {key:hk_figure} 在她身上操作；在这一页的预览里直接操作，不用按键。
 
 | 想要 | 桌面上 | 预览里 |
 | --- | --- | --- |
-| 转角度 | 按住 ⌘ 拖动，或按住鼠标中键拖动 | 拖动 |
-| 平移 | 按住 ⌘ 和 Shift 拖动 | 右键拖动，或按住 Shift 拖动 |
-| 拉近拉远 | 按住 ⌘ 滚动滚轮，或捏合 | 滚动滚轮，或捏合 |
-| 复位 | 按住 ⌘ 双击她 | 点右下角的「镜头回正」 |
+| 转角度 | 按住 {key:hk_figure} 拖动，或按住鼠标中键拖动 | 拖动 |
+| 平移 | 按住 {key:hk_figure} 和 {key:hk_rise} 拖动 | 右键拖动，或按住 Shift 拖动 |
+| 拉近拉远 | 按住 {key:hk_figure} 滚动滚轮，或捏合 | 滚动滚轮，或捏合 |
+| 复位 | 按住 {key:hk_figure} 双击她 | 点右下角的「镜头回正」 |
 
 舞蹈自带的镜头也能这样调，它的运镜照常。这支舞跳完就恢复，不影响她平时的镜头。
 
@@ -125,10 +125,24 @@ related: motions, motion-capture, wheel
 
 最上面一整条是进度，她在桌面上跳这支舞时跟着桌面走，拖动的就是桌面上的她；否则是页内预览。进度条上的波形是整首音乐的响度，播放到的地方会随音乐起伏。
 
-- 拖动它跳到别处。按 ← 或 → 每次跳 5 秒，按空格播放或暂停。
-- 播放键两边依次是上一支、下一支，和退一帧、进一帧（键盘上是 , 和 .）。按住 Shift 点退一帧、进一帧，是上一个、下一个镜头。
-- 只练一段：走到这段的开头点「AB」，走到结尾再点一次，她就在这两处之间反复跳。黄色的 A、B 可以拖。再点一次「AB」取消。键盘上用 [ 和 ] 定开头和结尾。
+- 拖动它跳到别处。下面的表里有键盘上的走法。
+- 播放键两边依次是上一支、下一支，和退一帧、进一帧。按住 Shift 点退一帧、进一帧，是上一个、下一个镜头。
+- 只练一段：走到这段的开头点「AB」，走到结尾再点一次，她就在这两处之间反复跳。黄色的 A、B 可以拖。再点一次「AB」取消。
 - 点左边的舞名，列表会回到这一支。
+
+| 按键 | 效果 |
+| --- | --- |
+| {key:hk_dance_play} | 播放或暂停 |
+| {key:hk_dance_previous}、{key:hk_dance_next} | 上一支、下一支 |
+| {key:hk_dance_back}、{key:hk_dance_ahead} | 退 5 秒、进 5 秒 |
+| {key:hk_dance_fine_back}、{key:hk_dance_fine_ahead} | 退 1 秒、进 1 秒 |
+| {key:hk_dance_frame_back}、{key:hk_dance_frame_ahead} | 退一帧、进一帧 |
+| {key:hk_dance_cut_back}、{key:hk_dance_cut_ahead} | 上一个、下一个镜头 |
+| {key:hk_dance_start}、{key:hk_dance_end} | 到开头、到结尾 |
+| {key:hk_dance_part_start}、{key:hk_dance_part_end} | 定重复那一段的开头、结尾 |
+| {key:hk_dance_slower}、{key:hk_dance_faster} | 放慢、加快 |
+
+这些键都能在[设置 › 快捷键 › 舞蹈页](app:settings/keys/hk_dance_play)里改。想在别的应用里也能暂停、换下一支，在同一页给[播放或暂停舞蹈](app:settings/keys/hk_song_toggle)等几行录一个键，默认都没有设。
 
 | 播放方式 | 这支放完以后 |
 | --- | --- |
@@ -152,7 +166,7 @@ related: motions, motion-capture, wheel
 | --- | --- |
 | ↑ ↓ | 选上一支、下一支 |
 | Enter | 在桌面上跳这一支 |
-| F | 收藏或取消收藏 |
+| {key:hk_dance_favorite} | 收藏或取消收藏 |
 | F2 | 重命名 |
 | Delete | 移出这个列表；在「全部」里是从舞蹈库删除，会先问你 |
 | Esc | 取消选择 |
