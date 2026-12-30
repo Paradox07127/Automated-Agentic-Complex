@@ -294,7 +294,7 @@ class SwitchesMixin:
     def _visitor_welcome(self):
         """The dragons are those of a character who draws in ink, and come to a desktop on which she might speak up by herself."""
         chooser = self.spatial.chooser
-        return not self.hidden() and chooser is not None and chooser.pack.ink_clip is not None and self.gate.moment() is None
+        return not self.hidden() and chooser is not None and chooser.pack.ink_clip is not None and not self.gate.moment().why
 
     def hidden(self):
         return not self.avatar["visible"]
