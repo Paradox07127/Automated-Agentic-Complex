@@ -33,7 +33,7 @@ related: first-steps, menu-icon, local-data
 1. 下载名字以 `Setup.exe` 结尾的文件，双击打开。安装包还没有签名，系统可能先弹出一个提示。
 2. 选好位置，点「安装」。位置要选本机硬盘上的空文件夹。
 
-`Portable.zip` 是免安装版，整个解压后再打开。它不能设置开机启动。
+免安装版是 `.zip` 文件，整个解压后再打开。它不能设置开机启动。
 
 免安装版会在注册表里写一项 `HKEY_CURRENT_USER\Software\Classes\AppUserModelId\local.agenticcomplex.companion`，里面是应用的名字和图标，有了它 Windows 才显示系统通知。删掉解压出来的文件夹后，这一项会留着，可以用「注册表编辑器」删掉。
 

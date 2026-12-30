@@ -33,7 +33,7 @@ It has no Dock icon; it is in the menu bar at the top right of the screen.
 1. Download the file whose name ends in `Setup.exe` and double-click it. The installer is not signed yet, so the system may show a warning first.
 2. Choose a location and click **Install**. Choose an empty folder on a local drive.
 
-`Portable.zip` is the portable version: extract all of it, then open the app. It cannot open at login.
+The portable version is a `.zip` file: extract all of it, then open the app. It cannot open at login.
 
 The portable version writes the registry key `HKEY_CURRENT_USER\Software\Classes\AppUserModelId\local.agenticcomplex.companion`, which holds the app's name and icon; Windows needs it to show system notifications. When you delete the extracted folder, this key stays; you can delete it with Registry Editor.
 

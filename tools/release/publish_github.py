@@ -8,7 +8,7 @@ A release goes public in three runs:
 The build commit must be on GitHub before --publish; land.py pushes it. The tag names its public commit (see public_commit) even if
 the default branch has moved.
 The notes are the mail of this version in the app: README.md has their template, and --publish refuses notes without its marks or with
-too many entries. It adds the download table and the link to the commits itself.
+too many entries. It adds the download table and the link to the commits itself, and gives the files the names and labels of shown.
 Updaters do not see a draft. A beta channel's release is a prerelease, which only beta builds read; a stable release also
 carries its feed as the beta channel's. The token is VPK_TOKEN, so it is not on the command line. The release-receipt.json beside
 each --releases directory must be of a pack for publishing, and every run's of one commit; the draft's APP files carry it from run to run.
@@ -157,13 +157,31 @@ def read_notes(notes):
     return text
 
 
-def release_body(text, repo, tag, platforms, name, previous):
-    """The notes with the download table of the channel name (stable or beta) and, when there was a previous release, the commits since."""
+# {the name vpk or release.py gave an installer: the one it is published under, and its label}. GitHub lists files by name, so these
+# come before the updater's, which start with AgenticComplex-.
+INSTALLERS = {r'Agentic\.Complex\.dmg': ('Agentic.Complex-macOS.dmg', 'Mac 安装版 / Mac installer'),
+              r'AgenticComplex-osx-arm64-\w+-Portable\.zip': ('Agentic.Complex-macOS.zip', 'Mac 免安装版 / Mac portable'),
+              r'AgenticComplex-win-x64-\w+-Setup\.exe': ('Agentic.Complex-Windows-Setup.exe', 'Windows 安装版 / Windows installer'),
+              r'AgenticComplex-win-x64-\w+-Portable\.zip': ('Agentic.Complex-Windows.zip', 'Windows 免安装版 / Windows portable')}
+
+
+def shown(name):
+    """(name, label) a file of the draft is published under, None for one that stays as it is. The updater finds its files by name."""
+    for pattern, installer in INSTALLERS.items():
+        if re.fullmatch(pattern, name): return installer
+    if found := re.fullmatch(r'AgenticComplex-.+-(osx|win)-\w+-\w+-(delta|full)\.nupkg|releases\.(osx|win)-\w+-(\w+)\.json', name):
+        system = {'osx': 'Mac', 'win': 'Windows'}[found[1] or found[3]]
+        return name, f"自动更新用，不用下载 / Auto-update only ({system}, {found[2] or f'{found[4]} list'})"
+    return None
+
+
+def release_body(text, repo, tag, platforms, previous):
+    """The notes with the download table and, when there was a previous release, the commits since."""
     def link(label, file): return f'[{label}]({repo}/releases/download/{tag}/{file})'
-    rows = {'macos-arm64': f"| **Mac**（Apple 芯片 / Apple silicon，macOS 15+） | {link('**DMG**', 'Agentic.Complex.dmg')} | "
-                           f"{link('ZIP', f'AgenticComplex-osx-arm64-{name}-Portable.zip')} |",
-            'windows-x64': f"| **Windows** 10/11 x64 | {link('**Setup.exe**', f'AgenticComplex-win-x64-{name}-Setup.exe')} | "
-                           f"{link('ZIP', f'AgenticComplex-win-x64-{name}-Portable.zip')} |"}
+    rows = {'macos-arm64': f"| **Mac**（Apple 芯片 / Apple silicon，macOS 15+） | {link('**DMG**', 'Agentic.Complex-macOS.dmg')} | "
+                           f"{link('ZIP', 'Agentic.Complex-macOS.zip')} |",
+            'windows-x64': f"| **Windows** 10/11 x64 | {link('**Setup.exe**', 'Agentic.Complex-Windows-Setup.exe')} | "
+                           f"{link('ZIP', 'Agentic.Complex-Windows.zip')} |"}
     guide = f'{repo}/blob/main/docs/manual/start/install'
     table = '\n'.join(['## 下载 / Download', '', '| 你的电脑 / Your computer | 安装版 / Installer | 免安装 / Portable |', '|---|---|---|',
                        *(row for platform, row in rows.items() if platform in platforms), '',
@@ -244,13 +262,13 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
         if result.returncode: raise ValueError(f'cannot verify {route} on GitHub: {result.stderr.strip()}')
         return result.stdout.strip()
 
-    def assets(tag):
-        """{name: state} of what the release tag holds, None when there is no such release."""
+    def assets(tag, field='state'):
+        """{name: field} of what the release tag holds, None when there is no such release."""
         view = run(['gh', 'release', 'view', tag, '--repo', repo.removeprefix('https://github.com/'), '--json', 'assets',
-                    '--jq', '.assets[] | "\\(.state) \\(.name)"'],
+                    '--jq', f'.assets[] | "\\(.{field}) \\(.name)"'],
                    env=gh, capture_output=True, text=True, encoding='utf-8')
         if view.returncode and 'release not found' not in view.stderr: raise ValueError(f'cannot read the release {tag}: ' + view.stderr.strip())
-        return None if view.returncode else {name: state for state, _, name in (line.partition(' ') for line in view.stdout.splitlines())}
+        return None if view.returncode else {name: value for value, _, name in (line.partition(' ') for line in view.stdout.splitlines())}
 
     def download(tag, name, out):
         out = tempfile.mkdtemp(dir=out)
@@ -299,7 +317,7 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
             # Beta updaters see every release, stable ones only those that are no prerelease.
             previous = remote('releases?per_page=100', '[.[] | select((.draft | not) and (.tag_name | startswith("v")) and .tag_name != "%s"%s)]'
                               ' | max_by(.published_at).tag_name // ""' % (tag, '' if beta else ' and (.prerelease | not)'))
-            body = release_body(text, repo, tag, published, 'beta' if beta else 'stable', previous)
+            body = release_body(text, repo, tag, published, previous)
         for command in uploads: run(command, env=os.environ | env, check=True)
         for path in releases:
             name = channel(path)
@@ -324,7 +342,14 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
     if dmg is not None:
         gh_run(asset_command(repo, tag, dmg))
     if publish:
+        files = assets(tag, 'apiUrl')
+        for name, address in files.items():
+            if as_shown := shown(name):
+                gh_run(['gh', 'api', '-X', 'PATCH', address, '-f', f'name={as_shown[0]}', '-f', f'label={as_shown[1]}', '--silent'])
         gh_run(publish_command(repo, version, releases, commit, body, title))
+        # Only the runs up to here read these. Last, so a run that stops before can be repeated.
+        for name in (APP.format(platform) for platform in PLATFORMS.values()):
+            if name in files: gh_run(['gh', 'release', 'delete-asset', tag, name, '--repo', repo.removeprefix('https://github.com/'), '--yes'])
     return commands
 
 

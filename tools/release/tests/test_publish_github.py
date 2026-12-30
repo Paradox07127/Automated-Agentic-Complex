@@ -29,7 +29,7 @@ class GitHub:
     def __init__(self):
         self.releases, self.uploaded, self.public, self.cut = {}, [], [], None
         self.tags, self.main, self.commits = {}, 'd' * 40, {'c' * 40, 'd' * 40}
-        self.beta, self.previous, self.body = False, '', None
+        self.beta, self.previous, self.body, self.labels = False, '', None, {}
 
     def index(self):
         return json.loads(self.releases[DOWNLOADS][INDEX])['components']
@@ -40,6 +40,11 @@ class GitHub:
             tag = command[command.index('--tag') + 1]
             if tag not in self.releases: self.beta = '--pre' in command
             for path in Path(command[command.index('--outputDir') + 1]).iterdir(): self.add(tag, path)
+            return subprocess.CompletedProcess(command, 0)
+        if command[1:4] == ['api', '-X', 'PATCH']:
+            tag, old = command[4].split('|')
+            fields = dict(part.split('=', 1) for part in command if '=' in part)
+            self.releases[tag][fields['name']] = self.releases[tag].pop(old); self.labels[fields['name']] = fields['label']
             return subprocess.CompletedProcess(command, 0)
         if command[1] == 'api':
             route = command[2].removeprefix('repos/example/test-releases/')
@@ -75,8 +80,10 @@ class GitHub:
         elif verb == 'download':
             name = command[command.index('--pattern') + 1]
             (Path(command[command.index('--dir') + 1]) / name).write_bytes(self.releases[tag][name])
-        return subprocess.CompletedProcess(command, 0, stderr='',
-                                           stdout='\n'.join(f"{'starter' if data is None else 'uploaded'} {name}" for name, data in self.releases[tag].items()))
+        elif verb == 'delete-asset': self.releases[tag].pop(command[4])
+        address = any('apiUrl' in part for part in command)
+        return subprocess.CompletedProcess(command, 0, stderr='', stdout='\n'.join(
+            f"{f'{tag}|{name}' if address else 'starter' if data is None else 'uploaded'} {name}" for name, data in self.releases[tag].items()))
 
     def add(self, tag, path):
         self.releases.setdefault(tag, {})[path.name] = path.read_bytes()
@@ -395,9 +402,31 @@ class PublishGithubTests(unittest.TestCase):
                 head, end = github.body.split(NOTES[NOTES.index('<!-- lang:zh'):])
                 with self.subTest(name):
                     self.assertEqual(re.findall(rf'{REPO}/releases/download/{DRAFT}/([^)]+)', head),
-                                     ['Agentic.Complex.dmg', f'AgenticComplex-osx-arm64-{name}-Portable.zip',
-                                      f'AgenticComplex-win-x64-{name}-Setup.exe', f'AgenticComplex-win-x64-{name}-Portable.zip'])
+                                     ['Agentic.Complex-macOS.dmg', 'Agentic.Complex-macOS.zip',
+                                      'Agentic.Complex-Windows-Setup.exe', 'Agentic.Complex-Windows.zip'])
                     self.assertEqual(f'{REPO}/compare/v0.2.0-1...{DRAFT}' in end, bool(previous))
+
+    def test_a_published_release_lists_the_installers_first_and_says_what_each_file_is(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            notes = Path(tmp) / 'notes.md'; notes.write_text(NOTES, encoding='utf-8')
+            for name in ('stable', 'beta'):
+                github, dmg = GitHub(), Path(tmp) / 'Agentic.Complex.dmg'; dmg.write_bytes(b'dmg')
+                mac, win = self.releases(tmp, f'osx-arm64-{name}'), self.releases(tmp, f'win-x64-{name}')
+                for path, kinds in ((mac, ('Portable.zip',)), (win, ('Portable.zip', 'Setup.exe'))):
+                    (path / f'assets.{path.parent.name}.json').unlink()
+                    for kind in kinds: (path / f'AgenticComplex-{path.parent.name}-{kind}').write_bytes(b'x')
+                self.offered(mac, 'macos-arm64'); self.offered(win, 'windows-x64')
+                self.publish(github, [mac], dmg=dmg); self.publish(github, [win])
+                before = set(github.releases[DRAFT])
+                self.publish(github, [], notes=notes, publish=True)
+                files = sorted(github.releases[DRAFT], key=str.lower)
+                with self.subTest(name):
+                    self.assertEqual(files[:4], ['Agentic.Complex-macOS.dmg', 'Agentic.Complex-macOS.zip',
+                                                 'Agentic.Complex-Windows-Setup.exe', 'Agentic.Complex-Windows.zip'])
+                    # The updater finds its packages and feeds by the names vpk gave them.
+                    self.assertEqual(set(files[4:]), {file for file in before if file.endswith('.nupkg') or file.startswith('releases.')})
+                    self.assertEqual(set(github.labels), set(files))
+                    self.assertTrue(all(('Auto-update only' in github.labels[file]) == (file in files[4:]) for file in files))
 
     def test_notes_that_lack_a_language_show_japanese_on_github_or_run_long_are_not_published(self):
         with tempfile.TemporaryDirectory() as tmp:
