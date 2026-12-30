@@ -4,12 +4,12 @@ from collections import deque
 import json
 from pathlib import PurePosixPath
 import struct
+import time
 import wave
 
 from fsutil import atomic_write_json
 from infra.platform import plain_path
 from voice.providers.base import CHUNK, AudioChunk, EngineError, audio_block
-from voice.providers.gsv_cpp_proc import server_ready
 from voice.providers.local_engine import REASON_CHARS, LocalEngine, LocalStream, refused
 from voice.reasons_generated import BAD_STREAM, UNSUPPORTED_NO_REFERENCE
 from voice.speech import auth_headers, endpoint, get
@@ -99,10 +99,6 @@ class GsvCppEngine(LocalEngine):
     def _forget(self):
         self._loaded = False
 
-    @staticmethod
-    def _answers(body):
-        return body is not None and server_ready(body)
-
     def synthesize_clause(self, request):
         return _Stream(self, request)
 
@@ -125,8 +121,12 @@ class _Stream(LocalStream):
         while self._response is not None:
             if self._out:
                 return AudioChunk(self._out.popleft(), SAMPLE_RATE)
+            if self._waits is None:
+                self._waits = time.monotonic()
             data = b"" if self._ended else audio_block(self._response)
+            self._waits = None
             if data:
+                self._heard()
                 self._post(last=False)  # any further byte proves the held segment is not the clause's last
                 self._part += data
                 # http.client's bytes left in the current HTTP chunk; gsv_server writes each text segment and
@@ -180,12 +180,10 @@ class _Stream(LocalStream):
             raise EngineError(UNSUPPORTED_NO_REFERENCE)
         clip, clip_text = found
         self._enter_activity()
-        status = self._ready()
+        status = self._ready() if self._serialize() else None
         if status is None:
             return None
-        self._url, server = status.url, endpoint(status.url, status.token)
-        if not self._serialize():
-            return None
+        server = endpoint(status.url, status.token)
         engine._attach(status)
         if not self._connect(server):
             return None
@@ -204,6 +202,7 @@ class _Stream(LocalStream):
         body = json.dumps({"text": request.text, "text_lang": request.text_language or request.language,
                            "voice": VOICE, "ref_audio_path": plain_path(clip), "prompt_text": clip_text,
                            "prompt_lang": request.language, "stream": True, **overrides}).encode()
+        self._waits = time.monotonic()
         self._conn.request("POST", "/tts", body,
                            {**auth_headers(status.token), "Content-Type": "application/json"})
         response = self._conn.getresponse()

@@ -16,7 +16,6 @@ import wave
 
 from infra.platform import plain_path
 from voice.providers.base import AudioChunk, EngineError, pcm_chunks
-from voice.providers.breeze_cpp_proc import _loaded
 from voice.providers.gsv_cpp_proc import GsvCppStatus
 from voice.providers.local_engine import HEALTH_S, REASON_CHARS, LocalEngine, LocalStream, refused
 from voice.providers.local_proc import READY
@@ -104,10 +103,6 @@ class BreezeCppEngine(LocalEngine):
     def _forget(self):
         self._voices = {}
 
-    @staticmethod
-    def _answers(body):
-        return _loaded(body)
-
     def synthesize_clause(self, request):
         return _Stream(self, request)
 
@@ -192,6 +187,9 @@ class _Service:
     def stream(self, change):
         pass
 
+    def restart(self, url):
+        """The server is the user's: nothing here restarts it."""
+
     def status(self):
         endpoint = self.endpoint
         host = f"[{endpoint.host}]" if ":" in endpoint.host else endpoint.host
@@ -254,11 +252,8 @@ class _Stream(LocalStream):
     def _open(self):
         engine, found = self.engine, self._found()
         self._enter_activity()
-        status = self._ready()
+        status = self._ready() if self._serialize() else None
         if status is None:
-            return None
-        self._url = status.url
-        if not self._serialize():
             return None
         engine._attach(status)
         return self._speak(endpoint(status.url, status.token), found)
@@ -271,7 +266,10 @@ class _Stream(LocalStream):
         request = self.request
         body, content_type = form({**speech_fields(self.engine.tuning.breeze(request.character), request),
                                    "voice_id": voice})
-        return self._post(server, "/v1/audio/speech", body, content_type)
+        response = self._post(server, "/v1/audio/speech", body, content_type)
+        if response is not None:
+            self.engine._refused = None
+        return response
 
     def _voice(self, server, path, text, like):
         """The voice id of the clip at path saying text, registered with the server as loud as the clip at like unless it
@@ -316,6 +314,8 @@ class _Stream(LocalStream):
                 response = self._conn.getresponse()
             except (OSError, http.client.HTTPException) as e:
                 self._close_conn()
+                if self._closed:  # it had taken the request: a 409 comes at once
+                    self.engine._refused = None
                 if self._closed or not reused or isinstance(e, TimeoutError):
                     raise
                 continue
@@ -324,6 +324,8 @@ class _Stream(LocalStream):
             reason = response.read(4 * REASON_CHARS + 1)
             self._close_conn()
             if response.status != 409 or time.monotonic() + CONFLICT_POLL > conflicted:
+                if response.status == 409:
+                    self._refuses()
                 raise refused("breeze-server", "POST", path, response.status, reason)
             time.sleep(CONFLICT_POLL)
 

@@ -101,6 +101,7 @@ class Supervisor:
         self._streams = 0  # clauses under way, waiting for the processes or read from them
         self._wanted = False  # started or used, and neither idle since nor failed
         self._ending = False  # recheck() stops the run under way, whatever begins meanwhile
+        self._hung = False  # restart() ends the ready run under way
         self._used = 0.0  # time.monotonic() of the last start() or end of a stream
         self._cond = threading.Condition()  # over all of these
         self._status = status
@@ -185,6 +186,13 @@ class Supervisor:
                 self._wanted, self._ending = False, True
                 self._set(state=STOPPED, reason=None, url=None, token=None)
             self._follow()
+
+    def restart(self, url):
+        """The server at url hangs. Returns at once: the run that serves it ends as after a crash."""
+        with self._cond:
+            if self._status.url == url:
+                self._hung = True
+                self._set(state=STARTING, url=None, token=None)
 
     def let_go(self):
         """The processes have exited once; the next stream starts them again."""
@@ -295,10 +303,13 @@ class Supervisor:
         with self._cond:
             if self._off():
                 raise _Stopped
+            self._hung = False
             self._set(state=READY, reason=None, url=url, token=token)
         while True:
             self._wait(self.POLL_S)
             self._check_exits(procs)
+            if self._hung:
+                raise _Ended("server_unresponsive", stage="running", **self._ends(self._proc, "timed_out"))
             if self._idle():
                 self.on_idle()
                 raise _Stopped  # a line that began meanwhile has the processes run again

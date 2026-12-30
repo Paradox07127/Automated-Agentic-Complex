@@ -1,4 +1,4 @@
-"""What the engines over a local server share: the server they last spoke to with the connection kept to it, a health that asks a server that went silent again, and a stream's lifecycle."""
+"""What the engines over a local server share: the server they last spoke to with the connection kept to it, the restart of one that hangs, and a stream's lifecycle."""
 import logging
 import threading
 import time
@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 from brain.egress import redact
 from voice.providers.base import EngineError, SocketStream
-from voice.providers.local_proc import FAILED, READY, health
+from voice.providers.local_proc import FAILED, READY
 from voice.reasons_generated import ENGINE_BROKE, ENGINE_NOT_READY
 from voice.speech import CONNECT_S, CUT_POLL, connect
 
@@ -16,25 +16,26 @@ REASON_CHARS = 200  # characters of a refusal's body logged
 
 
 class LocalEngine:
-    """A subclass gives _answers(body), whether the server's /health body (None without one) says it is ready, and
-    _forget(), which drops what it knows of a server it no longer speaks to."""
+    """A subclass gives _forget(), which drops what it knows of a server it no longer speaks to."""
     kind = "local"
 
     def __init__(self, processes):
         self.processes = processes
         self._lock = threading.Lock()
-        self._silent = None  # the URL of the ready server a request to which timed out, until its /health answers
         # Held by a stream from its first request to its end, so streams take turns on the server. _server and what
         # _forget() drops are read and written only under it.
         self._serial = threading.Lock()
         self._server = None  # (url, token, pid) of the server the fields below are about
         self._kept = None  # the connection requests to it reuse
+        self._silent = 0.0  # seconds its streams waited in vain for audio since the last came, the cut ones too
+        self._refused = None  # time.monotonic() of its first 409 since it last took a request
 
     def _attach(self, status):
         server = (status.url, status.token, status.server_pid)
         if server != self._server:
             self._drop()
             self._server = server
+            self._silent, self._refused = 0.0, None
             self._forget()
 
     def _take_kept(self):
@@ -52,16 +53,9 @@ class LocalEngine:
         while speaking() is false what later ones would."""
 
     def health(self):
-        """(True, None) once the processes are ready; else engine_<their state>. After a request to the ready server
-        timed out, engine_unresponsive until its /health answers ready again."""
-        status = self.processes.status()
-        if status.state != READY:
-            return False, f"engine_{status.state}"
-        if self._silent == status.url:
-            if not self._answers(health(status.url, status.token, HEALTH_S)):
-                return False, "engine_unresponsive"
-            self._silent = None
-        return True, None
+        """(True, None) once the processes are ready; else engine_<their state>."""
+        state = self.processes.status().state
+        return (True, None) if state == READY else (False, f"engine_{state}")
 
 
 class LocalStream(SocketStream):
@@ -73,9 +67,9 @@ class LocalStream(SocketStream):
         super().__init__()
         self.engine, self.request = engine, request
         self._opened = False
-        self._url = None  # the ready server's URL once known
         self._tracked = False  # it counts among the engine's streams
         self._serialized = False  # it holds the engine's _serial
+        self._waits = None  # time.monotonic() since which it waits for audio
 
     def _next(self):
         if not self._opened:
@@ -84,11 +78,15 @@ class LocalStream(SocketStream):
         return self._read()
 
     def _end(self, error):
-        if isinstance(error, TimeoutError) and not self._closed:
-            self.engine._silent = self._url
+        if isinstance(error, TimeoutError) and self._serialized and not self._closed:
+            # /health is not asked: both servers answer it ready while their synthesis stands still.
+            self._hangs()
         self._unserialize(failed=isinstance(error, EngineError)
                           or not (self._closed or isinstance(error, StopIteration)))
         self._exit_activity()
+
+    def _hangs(self):
+        self.engine.processes.restart(self.engine._server[0])
 
     def _enter_activity(self):
         self._tracked = True
@@ -121,6 +119,8 @@ class LocalStream(SocketStream):
         with self._lock:
             held, self._serialized = self._serialized, False
         if held:
+            if (waits := self._waits) is not None:
+                self.engine._silent += time.monotonic() - waits
             self._unserialized(failed)
             self.engine._serial.release()
 
@@ -146,8 +146,23 @@ class LocalStream(SocketStream):
         conn = connect(server, CONNECT_S)
         self._use(conn)
         conn.connect()
-        conn.sock.settimeout(STREAM_S)
+        # What the streams before waited in vain counts, or a hang would last while each line cuts the one before.
+        conn.sock.settimeout(max(1.0, STREAM_S - self.engine._silent))
         return self._attach(conn.sock)
+
+    def _heard(self):
+        """Audio came."""
+        if self.engine._silent:
+            self.engine._silent = 0.0
+            self._sock.settimeout(STREAM_S)
+
+    def _refuses(self):
+        """The server answered 409. One that has taken nothing for STREAM_S hangs in a stream that was cut."""
+        now = time.monotonic()
+        if self.engine._refused is None:
+            self.engine._refused = now
+        elif now - self.engine._refused >= STREAM_S:
+            self._hangs()
 
 
 def refused(server, method, path, status, body):

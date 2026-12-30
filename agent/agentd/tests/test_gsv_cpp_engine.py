@@ -33,9 +33,10 @@ from daemon.agentd_server import AgentdServer  # noqa: E402
 import fake_gsv_server  # noqa: E402
 from infra.platform import plain_path  # noqa: E402
 from test_c2_writer import c2, collect  # noqa: E402
-from test_voice_gsv_cpp_proc import DGPU_AND_IGPU, FAKE_SERVER, FAKE_SIDECAR, FakeProcesses  # noqa: E402
+from test_voice_gsv_cpp_proc import DGPU_AND_IGPU, FAKE_SERVER, FAKE_SIDECAR, FakeProcesses, gone_within  # noqa: E402
 from voice import postprocess, voice_provider  # noqa: E402
 from voice.transfer import Job  # noqa: E402
+from voice.providers import local_engine  # noqa: E402
 from voice.providers.base import ClauseRequest, EngineError  # noqa: E402
 from voice.providers.gsv_cpp import GsvCppEngine, voice_clip  # noqa: E402
 from voice.providers.gsv_cpp_proc import GsvCppStatus  # noqa: E402
@@ -305,6 +306,21 @@ class EngineTest(Case):
         self.assertIsNone(procs.wait_for(lambda s: s.state != READY, 1.5))
         thinking.clear()
         support.until(self, lambda: procs.status().state == STOPPED, 10)
+
+    def test_a_server_whose_synthesis_hangs_is_replaced_though_each_line_cuts_the_one_before(self):
+        procs, relay, voice = self.make(FAKE_GSV_TTS_HANG="1")
+        heard = lambda speech: [item["data"]["event"] for item in relay.lines.since(0) if item["data"]["speech_id"] == speech]  # noqa: E731
+        voice.wake()
+        hung = procs.wait_for(lambda s: s.state == READY, 60)
+        del procs.env["FAKE_GSV_TTS_HANG"]
+        with mock.patch.object(local_engine, "STREAM_S", 3):
+            for n in range(5):
+                support.say_line(relay, f"line-{n}", "你好。")
+                time.sleep(1.2)
+        speech = support.say_line(relay, "last", "你好。")
+        support.until(self, lambda: {"cancelled", "complete"} & set(heard(speech)), 60)
+        self.assertEqual(heard(speech)[-1], "complete")
+        self.assertTrue(gone_within([hung.server_pid, hung.sidecar_pid], 5))
 
     def test_a_cut_mid_stream_disconnects(self):
         procs, relay, voice = self.make(FAKE_GSV_TTS_HOLD="1")

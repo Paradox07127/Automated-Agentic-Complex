@@ -7,6 +7,7 @@ FAKE_GSV_RECORD     a file that gets one JSON line per start, {"who", "pid", "ar
 FAKE_GSV_DEVICES    what --list-devices prints
 FAKE_GSV_SERVER_EXIT  set: the server prints a load error and exits 1, as when the default voice fails to load
 FAKE_GSV_TTS_FAIL   set: synthesis fails after the first segment and its gap: the connection ends without the last chunk
+FAKE_GSV_TTS_HANG   set: after a stream's second segment synthesis stands still, for every later stream too, while /health goes on answering ready
 FAKE_GSV_TTS_HOLD   set: the stream keeps sending segments until the client disconnects"""
 import argparse
 import glob
@@ -191,7 +192,7 @@ def server(argv):
             with open(path, encoding="utf-8") as file:
                 names.add(json.load(file).get("name", os.path.basename(os.path.dirname(path))))
         return names
-    voices = scan()
+    voices, hung = scan(), threading.Event()
 
     def authorized(handler):
         """Every route but /health needs the bearer token (gsv_server.cpp:829-836, svc_core.h:405-410)."""
@@ -236,11 +237,16 @@ def server(argv):
             handler.wfile.flush()
         try:
             chunk(wav_stream_header())
+            if hung.is_set():
+                threading.Event().wait()
             index = 0
             deadline = time.monotonic() + 20
             while index < SEGMENTS or os.environ.get("FAKE_GSV_TTS_HOLD") and time.monotonic() < deadline:
                 chunk(segment_pcm(index))
                 index += 1
+                if index == 2 and os.environ.get("FAKE_GSV_TTS_HANG"):
+                    hung.set()
+                    threading.Event().wait()
                 if os.environ.get("FAKE_GSV_TTS_FAIL"):
                     chunk(bytes(2 * SEGMENT_SAMPLES))  # the gap before the segment that fails
                     handler.close_connection = True

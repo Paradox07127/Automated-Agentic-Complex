@@ -145,8 +145,8 @@ class EngineVoice:
         ok, why = self.speech.engine.health()
         if ok:
             return self._probed("ready")
-        # A line does not mend an engine that failed for good or one that hangs.
-        startable = self.processes is not None and why not in (f"engine_{FAILED}", "engine_unresponsive")
+        # A line does not mend an engine that failed for good.
+        startable = self.processes is not None and why != f"engine_{FAILED}"
         self._probed("cold" if startable else "unreachable", f"probe:{why}")
         # The first line of an engine file takes seconds longer: the system builds its GPU programs then.
         if self.processes is not None and self.speaks() and self.voiced() and self.processes.new():

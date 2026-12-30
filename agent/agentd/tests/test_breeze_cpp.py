@@ -1,5 +1,6 @@
 """The Breeze engines against a breeze-server double: her chosen reference clip is the one spoken, a voice the server
 forgot is uploaded again, and close() ends a blocked read."""
+import contextlib
 import copy
 import email
 import email.policy
@@ -25,6 +26,7 @@ import support  # noqa: E402
 from brain.characters import Repository  # noqa: E402
 from character_library import Library  # noqa: E402
 from voice.references import References  # noqa: E402
+from voice.providers import breeze_cpp, local_engine  # noqa: E402
 from voice.providers.base import AudioChunk, ClauseRequest, EngineError  # noqa: E402
 from voice.providers.breeze_cpp import BreezeApiEngine, BreezeCppEngine, as_loud  # noqa: E402
 from voice.providers.gsv_cpp_proc import GsvCppStatus  # noqa: E402
@@ -43,7 +45,7 @@ class BreezeServer:
     it; POST /v1/voices registers its clip as voice v<n>; POST /v1/audio/speech answers 404
     for a voice_id it does not know, else streams pcm in HTTP chunks of the sizes in splits,
     then its last chunk. While hold is set the stream waits after each chunk until go; a registration is answered once
-    register is set. forget() drops every voice, as a
+    register is set. While busy is set a speech request is answered 409. forget() drops every voice, as a
     restart does. requests lists each (method, path, Authorization header); voices each registration's (ref_text,
     clip bytes); speeches each speech request's fields."""
 
@@ -53,6 +55,7 @@ class BreezeServer:
         self.requests, self.voices, self.speeches, self.known = [], [], [], set()
         self.hold, self.go, self.register = threading.Event(), threading.Event(), threading.Event()
         self.register.set()
+        self.busy = False
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -101,6 +104,8 @@ class BreezeServer:
                 if route != "/v1/audio/speech":
                     return self.answer(404, {"error": "not found"})
                 owner.speeches.append(fields)
+                if owner.busy:
+                    return self.answer(409, {"error": "busy"})
                 if fields["voice_id"] not in owner.known:
                     return self.answer(404, {"error": "unknown voice_id"})
                 self.send_response(200)
@@ -149,9 +154,13 @@ class Ready:
 
     def __init__(self, url):
         self.url = url
+        self.restarts = 0
 
     def stream(self, change):
         pass
+
+    def restart(self, url):
+        self.restarts += 1
 
     def status(self):
         return GsvCppStatus(READY, None, self.url, TOKEN, None, 1, None)
@@ -291,6 +300,17 @@ class BreezeEngineTest(unittest.TestCase):
         reader.join(2)
         self.assertFalse(reader.is_alive(), "close() did not end the read")
         self.assertEqual(ended, ["end"])
+
+    def test_a_server_that_refuses_every_line_for_long_is_restarted_but_not_one_that_took_a_line_since(self):
+        server = BreezeServer(self, TOKEN)
+        engine = self.engine(server, self.resolver)
+        with mock.patch.object(local_engine, "STREAM_S", 0.4), mock.patch.object(breeze_cpp, "CONFLICT_S", 0):
+            for busy, restarts in ((True, 0), (False, 0), (True, 0), (True, 1)):
+                server.busy = busy
+                with self.assertRaisesRegex(EngineError, "http_409") if busy else contextlib.nullcontext():
+                    self.speak(engine)
+                self.assertEqual(engine.processes.restarts, restarts)
+                time.sleep(0.5)
 
     def test_a_piece_of_the_engine_s_audio_comes_whole_however_many_reads_it_takes(self):
         sizes = [3840, 100000, 60000]
