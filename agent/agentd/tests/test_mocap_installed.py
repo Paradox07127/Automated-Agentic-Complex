@@ -13,7 +13,7 @@ from daemon import start_motion
 from daemon.agentd_server import AgentdServer
 from infra import plugins
 from infra.secrets import MemorySecrets
-from mocap.installed import COMPONENT, Server
+from mocap.installed import COMPONENT, OLDEST, Server
 from mocap.settings import MocapSettings
 from motion.settings import CHOICES, MotionSettings
 from observation.privacy import saved_settings
@@ -59,9 +59,9 @@ class ServerTest(unittest.TestCase):
             ended = server.component_store._on_end
             ended(COMPONENT, True)
             self.assertEqual(started, [], "it was removed")
-            payload = root / "components" / COMPONENT / "1.0/payload"
+            payload = root / "components" / COMPONENT / OLDEST / "payload"
             payload.mkdir(parents=True)
-            (root / "components/installed.json").write_text(json.dumps({COMPONENT: "1.0"}), encoding="utf-8")
+            (root / "components/installed.json").write_text(json.dumps({COMPONENT: OLDEST}), encoding="utf-8")
             ended(COMPONENT, False)
             ended("service.motion", True)
             self.assertEqual(started, [], "nothing of it is new")

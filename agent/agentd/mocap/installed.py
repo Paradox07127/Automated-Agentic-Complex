@@ -4,6 +4,7 @@ from components.service import InstalledService
 from infra.platform import COMPONENT_PLATFORM, plain_path
 
 COMPONENT = "service.mocap"
+OLDEST = "1.3"  # the first with the websockets server.py is written for; the shell's is in protocol/ui-bridge/components.mts
 
 
 class Server(InstalledService):

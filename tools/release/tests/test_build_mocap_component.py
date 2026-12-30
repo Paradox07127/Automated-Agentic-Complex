@@ -73,6 +73,8 @@ class BuildMocapComponentTest(unittest.TestCase):
         entry = json.loads((self.out / 'service.mocap-macos-arm64.json').read_text(encoding='utf-8'))
         self.assertEqual({file['name'] for file in entry['files']},
                          {'setup/wheels/numpy-2.5.5-cp312-cp312-macosx_14_0_arm64.whl', *(f'weights/{name}' for name in build.WEIGHTS)})
+        # An app whose service is written for other websockets is not offered it.
+        self.assertEqual(entry['requires'], {'component-setup': '1', 'mocap-websockets': '17'})
         self.assertEqual(made.body, 'trimmed mhr-body.onnx')
         with tarfile.open(self.out / 'service.mocap-1.0-macos-arm64.tar.gz') as tar:
             packed = {name.removeprefix('component/payload/') for name in tar.getnames()}

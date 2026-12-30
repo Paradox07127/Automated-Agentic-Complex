@@ -92,7 +92,7 @@ def vram_handoff(server, args, client):
 
 def start(server, args, motion_settings, mocap_settings):
     from motion.performer import Performer
-    from mocap.installed import COMPONENT as MOCAP, Server as InstalledMocap
+    from mocap.installed import COMPONENT as MOCAP, OLDEST as OLDEST_MOCAP, Server as InstalledMocap
     from mocap.service import MocapService
     state_dir = server.state_dir
     motion_settings.follow(vars(args))
@@ -141,7 +141,7 @@ def start(server, args, motion_settings, mocap_settings):
                                 lambda: server.characters.body(server.character), server.motion,
                                 paths.rig_cache(state_dir),
                                 service_url=args.mocap_url,
-                                installed=InstalledMocap(state_dir / paths.MOCAP_RUN, lambda: server.component_store.payload(MOCAP))
+                                installed=InstalledMocap(state_dir / paths.MOCAP_RUN, lambda: server.component_store.payload(MOCAP, OLDEST_MOCAP))
                                 if args.mocap_app else None,
                                 hold=follow_video, changed=server.presence_feed.poke)
 

@@ -92,9 +92,10 @@ class BuildMotionComponentTest(unittest.TestCase):
 
     def test_the_apps_oldest_component_is_the_same_in_the_shell_and_agentd(self):
         """Else one of them offers or runs a component the other does not."""
-        agentd = subprocess.run([sys.executable, '-I', '-c', 'import sys; sys.path.insert(0, sys.argv[1]); import motion.installed; '
-                                 'print(motion.installed.OLDEST)', str(ROOT / 'agent/agentd')], capture_output=True, text=True, check=True).stdout
-        self.assertEqual(build_components.oldest()['service.motion'], agentd.strip())
+        for name in ('motion', 'mocap'):
+            agentd = subprocess.run([sys.executable, '-I', '-c', f'import sys; sys.path.insert(0, sys.argv[1]); from {name}.installed import OLDEST; '
+                                     'print(OLDEST)', str(ROOT / 'agent/agentd')], capture_output=True, text=True, check=True).stdout
+            self.assertEqual(build_components.oldest()[f'service.{name}'], agentd.strip())
 
     def test_a_trial_that_fails_or_an_archive_github_refuses_leaves_no_entry(self):
         with self.assertRaises(SystemExit):

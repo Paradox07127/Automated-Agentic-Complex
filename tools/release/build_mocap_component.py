@@ -227,7 +227,8 @@ def trial(payload, env, platform):
 
 
 def main():
-    build(ID, __doc__, 'Motion capture service', 'Reads body, finger and face motion from video on this machine.', stage, trial)
+    build(ID, __doc__, 'Motion capture service', 'Reads body, finger and face motion from video on this machine.', stage, trial,
+          {'mocap-websockets': '17'})
 
 
 if __name__ == '__main__':
