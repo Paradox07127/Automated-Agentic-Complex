@@ -82,7 +82,6 @@ export const TextMessage = memo(function TextMessage({ mine, at, text, roleName,
   const ended = (state ? turnState(state) : undefined) ?? (!mine && state === 'completed' && !text.trim() && !guideActions.length && !sticker ? t('domain:reply.empty') : undefined);
   const { onContextMenu, onKeyDown, menu } = useMessageMenu(text, turnId, { onQuote: onQuote && ((q) => onQuote(q, { kind: mine ? 'me' : 'ai', at, turn_id: turnId })), onOpenTrace }, mems);
   const row = useRowIn<HTMLDivElement>(!!fresh, mine);
-  const stickerName = t(sticker?.fan ? 'message.stickerFan' : 'message.sticker', { name: roleName });
   return (
     <div ref={row} className={styles.msg} data-g="cell" data-kind={mine ? 'me' : 'ai'} data-first={first || undefined} data-sel={selected || undefined} data-new={fresh || undefined}>
       <Who name={mine ? t('message.user') : roleName} at={at} via={via} />
@@ -91,7 +90,7 @@ export const TextMessage = memo(function TextMessage({ mine, at, text, roleName,
         {!mine && !streaming && guideActions.length > 0 && <GuideActions turnId={turnId} actions={guideActions} />}
         {ended && <p className={styles.ended}>{failure ? <ReplyFailure {...failure} /> : `■ ${ended}`}</p>}
       </Bubble>
-      {sticker && !streaming && <img className={styles.sticker} src={sticker.src} alt={stickerName} title={sticker.fan ? stickerName : undefined} draggable={false} />}
+      {sticker && !streaming && <img className={styles.sticker} src={sticker.src} alt={t('message.sticker', { name: roleName })} draggable={false} />}
       {files && conv && <ReplyFiles files={files} conv={conv} />}
       {!mine && (learned.length > 0 || textOnly) && (
         <span className={styles.foot}>

@@ -134,8 +134,7 @@
   },
   "message": {
     "user": "用户",
-    "sticker": "{{name}}的表情",
-    "stickerFan": "{{name}}的表情（同人图）"
+    "sticker": "{{name}}的表情"
   },
   "memTags": {
     "learned_other": "新增记忆 {{count}} 条"

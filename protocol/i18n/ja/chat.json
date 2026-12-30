@@ -134,8 +134,7 @@
   },
   "message": {
     "user": "ユーザー",
-    "sticker": "{{name}}のスタンプ",
-    "stickerFan": "{{name}}のスタンプ（ファンアート）"
+    "sticker": "{{name}}のスタンプ"
   },
   "memTags": {
     "learned_other": "{{count}} 件を記憶"
