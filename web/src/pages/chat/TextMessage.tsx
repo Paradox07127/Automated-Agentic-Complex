@@ -12,6 +12,7 @@ import { useRowIn } from './motion';
 import { ReplyFiles } from './ReplyFiles';
 import { ReplyFailure, type ReplyFailureProps } from './ReplyFailure';
 import { turnSource, turnState } from './stream';
+import type { Stickers } from './useChatData';
 import type { TiMem } from './useTurnData';
 import styles from './Messages.module.css';
 
@@ -50,6 +51,8 @@ export interface TextMessageProps extends Omit<MessageMenuProps, 'onQuote'> {
   /** Came in while the page was open: plays the cell entrance. */
   fresh?: boolean;
   guideActions?: readonly WireGuideAction[];
+  /** The sticker she sent with it. */
+  sticker?: Stickers[string];
   turnId?: string;
   /** Her latest reply while 语音 is on without a voice model: a line under it says so and leads to 功能 › 语音. */
   textOnly?: boolean;
@@ -73,12 +76,13 @@ const sameRow = (a: TextMessageProps, b: TextMessageProps) => {
 };
 
 /** User line (his bubble on the right) or her reply (her bubble beside her head on the left), with 「新增记忆 n 条」 below; the memories it used open from its menu. */
-export const TextMessage = memo(function TextMessage({ mine, at, text, roleName, state, failure, source, streaming, selected, mems, learned = [], files, conv, guideActions = [], headUrl, first = true, fresh, turnId, textOnly, onQuote, onOpenTrace }: TextMessageProps) {
+export const TextMessage = memo(function TextMessage({ mine, at, text, roleName, state, failure, source, streaming, selected, mems, learned = [], files, conv, guideActions = [], sticker, headUrl, first = true, fresh, turnId, textOnly, onQuote, onOpenTrace }: TextMessageProps) {
   const { t } = useTranslation(['chat', 'common', 'domain']);
   const via = source ? turnSource(source) : undefined;
-  const ended = (state ? turnState(state) : undefined) ?? (!mine && state === 'completed' && !text.trim() && !guideActions.length ? t('domain:reply.empty') : undefined);
+  const ended = (state ? turnState(state) : undefined) ?? (!mine && state === 'completed' && !text.trim() && !guideActions.length && !sticker ? t('domain:reply.empty') : undefined);
   const { onContextMenu, onKeyDown, menu } = useMessageMenu(text, turnId, { onQuote: onQuote && ((q) => onQuote(q, { kind: mine ? 'me' : 'ai', at, turn_id: turnId })), onOpenTrace }, mems);
   const row = useRowIn<HTMLDivElement>(!!fresh, mine);
+  const stickerName = t(sticker?.fan ? 'message.stickerFan' : 'message.sticker', { name: roleName });
   return (
     <div ref={row} className={styles.msg} data-g="cell" data-kind={mine ? 'me' : 'ai'} data-first={first || undefined} data-sel={selected || undefined} data-new={fresh || undefined}>
       <Who name={mine ? t('message.user') : roleName} at={at} via={via} />
@@ -87,6 +91,7 @@ export const TextMessage = memo(function TextMessage({ mine, at, text, roleName,
         {!mine && !streaming && guideActions.length > 0 && <GuideActions turnId={turnId} actions={guideActions} />}
         {ended && <p className={styles.ended}>{failure ? <ReplyFailure {...failure} /> : `■ ${ended}`}</p>}
       </Bubble>
+      {sticker && !streaming && <img className={styles.sticker} src={sticker.src} alt={stickerName} title={sticker.fan ? stickerName : undefined} draggable={false} />}
       {files && conv && <ReplyFiles files={files} conv={conv} />}
       {!mine && (learned.length > 0 || textOnly) && (
         <span className={styles.foot}>

@@ -8,6 +8,7 @@ import { appNow } from '../../bridge/clock';
 import { CONVERSATIONS_KEY, seenKey } from '../../data/conversations';
 import { reread } from '../../data/queryClient';
 import { ROSTER_KEY, readRoster } from '../../data/roster';
+import { useSavedSettings } from '../../data/settings';
 import { refreshRuntime, RUNTIME_QUERY, useRuntimePublic } from '../../data/runtime';
 import { usePlugins } from '../../shell/plugins';
 import {
@@ -249,6 +250,8 @@ export function usePiKeyMissing(on: boolean, runtimes: readonly RuntimeInfo[] | 
 /** `head`: her head art's URL; absent when her package has none. */
 export type ChatCharacter = Pick<CharacterEntry, 'id' | 'name' | 'head' | 'gender'>;
 
+export type Stickers = NonNullable<CharacterEntry['stickers']>;
+
 /** The shell's characters, one tab each; `shown` is the one the shell runs (replies by another are signed with theirs). The character page reads the same entry, so an import shows up here. */
 export function useCharacters() {
   return useQuery({
@@ -258,8 +261,17 @@ export function useCharacters() {
       list: list as ChatCharacter[],
       shown: list.find((c) => c.active)?.id ?? null,
       names: Object.fromEntries(list.map((c) => [c.id, c.name])),
+      stickers: Object.fromEntries(list.map((c) => [c.id, c.stickers ?? {}])),
     }),
   });
+}
+
+/** The stickers to show, by character id and name: the fan-made ones only while 「同人表情」 is on. */
+export function useStickers(): Record<string, Stickers> {
+  const all = useCharacters().data?.stickers;
+  const saved = useSavedSettings().data;
+  const fan = saved !== undefined && saved['beh.fanStickers'] !== false;
+  return useMemo(() => Object.fromEntries(Object.entries(all ?? {}).map(([id, own]) => [id, Object.fromEntries(Object.entries(own).filter(([, one]) => fan || !one.fan))])), [all, fan]);
 }
 
 /** The turn count kept for each of her topics, or null before her first visit. */

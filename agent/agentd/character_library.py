@@ -462,6 +462,12 @@ class Package:
     def card(self): return read_json(self.resolve(self.card_ref))
     def game_data(self): return read_json(self.resolve(self.game_ref))
 
+    def stickers(self, fan=True):
+        """[{"name", "file", "means": what sending it tells the user, in English, "fan": True for one the game's makers did not draw}]
+        of the pictures she sends in the chat; fan: those too."""
+        ref = self.components.get("ui", {}).get("stickers")
+        return [one for one in read_json(self.resolve(ref))["stickers"] if fan or not one.get("fan")] if ref else []
+
 
 @contextmanager
 def merged_entries(package, names):

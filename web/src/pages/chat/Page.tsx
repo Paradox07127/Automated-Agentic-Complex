@@ -34,7 +34,7 @@ import { MessageList, timeLine, useOneTabStop, walkLines } from './MessageList';
 import { useChatMotion } from './motion';
 import { RosterEnd } from './RosterEnd';
 import { runEndLabel } from './stream';
-import { kernelState, useCharacters, useChatTasks, useConversations, useConvOwner, usePiKeyMissing, usePresent, useRuntime, useTurns, type ChatCharacter } from './useChatData';
+import { kernelState, useCharacters, useChatTasks, useConversations, useConvOwner, usePiKeyMissing, usePresent, useRuntime, useStickers, useTurns, type ChatCharacter } from './useChatData';
 import { useChatFeed } from './useChatFeed';
 import { useSettledTurns } from './useTurnData';
 import { SnsHead } from './SnsHead';
@@ -54,6 +54,7 @@ export function ChatPage() {
   const qc = useQueryClient();
   const now = appNow();
   const chars = useCharacters();
+  const stickers = useStickers();
   const presentQ = usePresent();
   const present = presentQ.data ?? null;
   const [pickedChar, setPickedChar] = useState<string | null>(null);
@@ -343,7 +344,7 @@ export function ChatPage() {
   const onOpenTrace = dev ? openTrace : undefined;
   const tail = (
     <>
-      <LiveTail replies={replies} tools={feed.tools} roleName={roleName} headUrl={who?.head} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} runEnd={runEnd} onFront={openTask} onQueue={plugins.personal_agent ? (t) => void actions.queueSide(t) : undefined} queueOff={queueOff} onRetry={(r) => actions.resend(r.said, r.options)} sending={sending} mendedAt={runtime.data?.wire.mended_at} textOnly={textOnly} onQuote={history ? undefined : quoteLive} onOpenTrace={onOpenTrace} />
+      <LiveTail replies={replies} tools={feed.tools} roleName={roleName} headUrl={who?.head} stickers={stickers[character ?? '']} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} runEnd={runEnd} onFront={openTask} onQueue={plugins.personal_agent ? (t) => void actions.queueSide(t) : undefined} queueOff={queueOff} onRetry={(r) => actions.resend(r.said, r.options)} sending={sending} mendedAt={runtime.data?.wire.mended_at} textOnly={textOnly} onQuote={history ? undefined : quoteLive} onOpenTrace={onOpenTrace} />
       {asks.map((a) => <ChatApproval key={a.id} item={a} onDone={refetchTasks} />)}
       {requests.map((r) => <ChatQuestion key={versionOf(r)} item={r} now={now} onDone={refetchTasks} />)}
     </>
@@ -372,6 +373,7 @@ export function ChatPage() {
           roleName={roleName}
           roleId={character}
           names={chars.data?.names ?? {}}
+          stickers={stickers}
           headUrl={who?.head}
           now={now}
           failureOf={failureOf}

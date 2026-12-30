@@ -939,7 +939,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           ...(c.unreadable.code === 'package_of_another_version' && { outdated: c.own_model ? 'rebuild' : 'import' }) };
         const loadFailure = ctx.library.unloadable(id, c.package), active = id === current;
         return { ...bare, name: c.name, en: c.en, active, voice: c.voice, version: c.version, stage: c.stage,
-          ...Object.fromEntries((Object.keys(c.art) as ArtKind[]).map((kind) => [kind, `${SCHEME}://${HOST}/characters/${id}/${kind}.${ART_TYPES[kind]}`])), bytes: c.bytes, keptBytes: c.kept_bytes, ...at,
+          ...Object.fromEntries((Object.keys(c.art) as ArtKind[]).map((kind) => [kind, `${SCHEME}://${HOST}/characters/${id}/${kind}.${ART_TYPES[kind]}`])),
+          stickers: Object.fromEntries(Object.keys(c.stickers ?? {}).map((name) => [name, { src: `${SCHEME}://${HOST}/characters/${id}/stickers/${name}.webp`, fan: c.fan_stickers?.includes(name) ?? false }])), bytes: c.bytes, keptBytes: c.kept_bytes, ...at,
           ...(c.imports && { imports: c.imports }), ...(c.gender && { gender: c.gender }), ...(c.origin && { origin: c.origin as unknown as ModelOrigin }), ...(loadFailure && { loadFailure }),
           ...(active && renderEnabled !== false && looksOf(ctx, root, c, characters.filter((m) => m.worn_by === id))) };
       });

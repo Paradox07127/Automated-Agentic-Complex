@@ -37,6 +37,10 @@ test('a picture comes from the package agentd named, and from the one that took 
   assert.equal(await portrait(), 404, 'agentd is down');
   f.answer = install('head', 'first');
   assert.deepEqual([await portrait(), await portrait('birch')], ['first', 404]);
+  const place = (f.answer.characters[0] as { art: { portrait: object } }).art.portrait;
+  Object.assign(f.answer.characters[0]!, { stickers: { wave: place } });
+  const sticker = async (name: string) => (await serve(`agentic-complex-ui://app/characters/si/stickers/${name}`)).status;
+  assert.deepEqual([await sticker('wave.webp'), await sticker('bow.webp'), await sticker('wave.png')], [200, 404, 404]);
   const next = install('a longer head', 'second');
   assert.equal(await portrait(), 404, 'agentd has not read the new one');
   f.answer = next;

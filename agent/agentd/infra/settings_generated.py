@@ -224,6 +224,7 @@ SETTINGS = [{'key': 'mute', 'kind': 'toggle', 'default': False, 'restart': 'none
  {'key': 'drag_inertia', 'kind': 'toggle', 'default': True, 'restart': 'none'},
  {'key': 'mood_changes', 'kind': 'toggle', 'default': True, 'restart': 'none', 'live': 'agentd'},
  {'key': 'speech_expressions', 'kind': 'toggle', 'default': True, 'restart': 'avatar'},
+ {'key': 'fan_stickers', 'kind': 'toggle', 'default': True, 'restart': 'none'},
  {'key': 'render_facing_mode',
   'kind': 'dropdown',
   'options': ['auto', 'front', 'side', 'back'],

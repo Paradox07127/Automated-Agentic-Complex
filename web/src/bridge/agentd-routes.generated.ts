@@ -661,6 +661,8 @@ export interface CharactersResponse {
       silhouette?: { file: string; offset: number; size: number; mark: string };
       card?: { file: string; offset: number; size: number; mark: string };
     };
+    stickers?: Record<string, { file: string; offset: number; size: number; mark: string }>;
+    fan_stickers?: string[];
   }>;
 }
 
@@ -1881,6 +1883,7 @@ export interface ConversationsTurnsResponse {
       changes?: Record<string, unknown>;
       done?: boolean;
     }>;
+    sticker?: string;
     learned?: Array<{ id: string; text: string }>;
     used?: Array<{ id: string; text: string }>;
     quote?: null | { text: string; app: string | null };

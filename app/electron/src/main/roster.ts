@@ -4,7 +4,7 @@ import { open } from 'node:fs/promises';
 import type { AgentdApi } from '../common/c6.ts';
 import type { ChildState } from '../common/agentd.ts';
 import { BridgeFailure } from '../common/bridge.ts';
-import type { ArtKind } from '../common/character.ts';
+import type { ArtKind, PictureName } from '../common/character.ts';
 import type { AppearanceOption } from '../common/looks.ts';
 import type { AgentdResponses, CharactersResponse } from '../../../../web/src/bridge/agentd-routes.generated.ts';
 
@@ -96,10 +96,12 @@ export class Roster {
     return c !== undefined && 'unreadable' in c ? c.unreadable.code : null;
   }
 
-  /** The picture behind `characters/<id>/<kind>.<its type>`; null without one. */
-  async art(id: string, kind: ArtKind): Promise<Buffer | null> {
+  /** The picture behind `characters/<id>/<name>.<its type>`; null without one. */
+  async art(id: string, name: PictureName): Promise<Buffer | null> {
     const read = async () => {
-      const c = this.of(id), place = c === undefined || 'unreadable' in c ? undefined : c.art[kind];
+      const c = this.of(id);
+      if (c === undefined || 'unreadable' in c) return null;
+      const place = name.startsWith('stickers/') ? c.stickers?.[name.slice('stickers/'.length)] : c.art[name as ArtKind];
       return place === undefined ? null : readAt(place);
     };
     return await read() ?? (await this.ask() === null ? null : read());

@@ -1,7 +1,9 @@
 import { act, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import type { SettingsSnapshot } from '../../src/bridge';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { createQueryClient } from '../../src/data/queryClient';
+import { SAVED_QUERY } from '../../src/data/settings';
 import type { MockRoute } from '../../src/mock';
 import { NOW, WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { C1 } from '../../src/mock/fixtures/ids';
@@ -122,6 +124,25 @@ it('a stopped, failed or waiting reply without words still offers the undo of wh
   const row = await sendLive(thread, '静音', 'line-1');
   b.emit('line', { line_id: 'line-1', text_delta: '', final: true, conversation_id: C1, error: null, cancelled: true, ...undo });
   expect(await within(row).findByRole('button', { name: /撤销/ })).toBeTruthy();
+});
+
+it('the sticker she sent stands under its words, live and stored; a fan-made one only while they are on', async () => {
+  const at = NOW / 1000 - 60;
+  const stored: MockRoute = { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { before: null, turns: [
+    { id: 1, turn_id: 'line-0', user_text: '早', event_id: 'e', character_id: 'si', persona_revision: null, source: 'text', started_at: at, ended_at: at + 2, conversation_id: C1, reply: '早。', state: 'completed', sticker: 'hi' },
+  ] } }) };
+  const b = chatBridge([stored, takesLines()], (base) => ({
+    character: { ...base.character, list: async () => (await base.character.list()).map((c) => ({ ...c, stickers: { hi: { src: `/${c.id}/hi.webp`, fan: true } } })) },
+  }));
+  const client = createQueryClient();
+  const thread = await mountChat('', '早', client);
+  const pictures = () => within(thread).queryAllByRole('img', { name: /的表情/ }).map((i) => i.getAttribute('src'));
+  await waitFor(() => expect(pictures()).toEqual(['/si/hi.webp']));
+  await sendLive(thread, '谢谢', 'line-1');
+  b.emit('line', { line_id: 'line-1', text_delta: '不客气。', final: true, conversation_id: C1, error: null, cancelled: false, sticker: 'hi' });
+  await waitFor(() => expect(pictures()).toHaveLength(2));
+  act(() => client.setQueryData<SettingsSnapshot>(SAVED_QUERY.queryKey, (s) => s && { ...s, saved: { ...s.saved, 'beh.fanStickers': false } }));
+  await waitFor(() => expect(pictures()).toEqual([]));
 });
 
 it('an undo pressed once stays used up after leaving the page and coming back', async () => {

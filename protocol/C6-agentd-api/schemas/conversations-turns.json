@@ -126,6 +126,10 @@
               "additionalProperties": false
             }
           },
+          "sticker": {
+            "type": "string",
+            "description": "The name of the sticker she sent with the reply."
+          },
           "learned": {
             "$ref": "trace-turn.json#/properties/used"
           },

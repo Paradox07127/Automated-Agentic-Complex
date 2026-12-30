@@ -93,6 +93,7 @@
       "mouse": "Eyes follow the pointer",
       "inertia": "The body sways as you drag",
       "moods": "When off, the Operator stays at the usual mood; speech and touches still bring an expression on the spot",
+      "fanStickers": "Some of the stickers the Operator sends in the chat are fan art and may not match the official character; off, only official ones are sent",
       "importedPhysics": "In imported dances and motions, generated motions, and video mocap, prevents clothes and hair from clipping into the body so they drape naturally and sway with motion",
       "clothLightness": "Higher lets clothes and ribbons lift more easily with motion",
       "mmdSwing": "How far hair, clothes and body sway on models imported with “Use the Model’s Own Physics”",
@@ -132,6 +133,7 @@
   },
   "rowTip": {
     "beh": {
+      "fanStickers": "The fan art is drawn by AI in the style of the official stickers. It is not content of the game, and its poses and props are not official lore. Off, fan art sent before is hidden too.",
       "importedPhysics": "Affects only imported dances and motions, generated motions, and video mocap; the Operator’s own motions stay the same. Uses a little more CPU. Models are not affected while their own physics moves them"
     },
     "rnd": {

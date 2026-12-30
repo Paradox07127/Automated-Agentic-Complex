@@ -6,7 +6,7 @@ import { existsSync, realpathSync } from 'node:fs';
 import { type FileHandle, open, readFile, realpath } from 'node:fs/promises';
 import { extname, join, sep } from 'node:path';
 import { Readable } from 'node:stream';
-import { ART_TYPES, type ArtKind } from '../common/character.ts';
+import { ART_TYPES, type ArtKind, type PictureName } from '../common/character.ts';
 import { CSP, HOST, MIME_TYPES, SCHEME } from '../common/ui.ts';
 
 /** For vite's `assets/`, whose names carry their content's hash, and fonts; the pages and other files are asked again. */
@@ -50,7 +50,7 @@ export interface UiServe {
 /** Answers requests from `root`'s files, `art/` from `art`'s, `game-ui/` from `gameUi`'s;
  *  `characters` and `looks` give a character's picture and the PNG of one of her looks, null for none. `root` must exist, a
  *  missing `art` or `gameUi` leaves its part to `root`. `dance-lyrics/` has the ASS files and the fonts in `danceFiles`, a folder the first dance makes. Every answer carries the CSP; a page is marked. */
-export function uiServer(root: string, art: string | null = null, characters: ((id: string, kind: ArtKind) => Promise<Buffer | null>) | null = null,
+export function uiServer(root: string, art: string | null = null, characters: ((id: string, name: PictureName) => Promise<Buffer | null>) | null = null,
   gameUi: string | null = null, looks: ((id: string, look: string) => Buffer | null) | null = null, danceFiles: string | null = null): UiServe {
   const realRoot = realpathSync(root), bases: Record<string, string | null> = { art: realDir(art), 'game-ui': realDir(gameUi) };
   const marks = bases['game-ui'] !== null || existsSync(join(realRoot, 'game-ui')) ? '<html data-kit=""' : '<html';
@@ -58,6 +58,7 @@ export function uiServer(root: string, art: string | null = null, characters: ((
 
   const characterPicture = async (parts: string[]): Promise<Buffer | null> => {
     const [, id, name, look] = parts;
+    if (parts.length === 4 && name === 'stickers') return look!.endsWith('.webp') ? characters?.(id!, `stickers/${look!.slice(0, -5)}`) ?? null : null;
     if (parts.length === 4) return name === 'looks' && look!.endsWith('.png') ? looks?.(id!, look!.slice(0, -4)) ?? null : null;
     const kind = parts.length === 3 && (Object.keys(ART_TYPES) as ArtKind[]).find((k) => name === `${k}.${ART_TYPES[k]}`);
     return kind ? characters?.(id!, kind) ?? null : null;

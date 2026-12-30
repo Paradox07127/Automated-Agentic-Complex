@@ -33,6 +33,14 @@
   margin-inline-start: var(--head-in);
 }
 
+/* The picture she sent, under the bubble of its words. */
+.sticker {
+  width: 120px;
+  height: 120px;
+  margin-inline-start: var(--head-in);
+  object-fit: contain;
+}
+
 .stack {
   display: grid;
   gap: 8px;

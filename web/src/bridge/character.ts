@@ -58,6 +58,8 @@ export interface CharacterEntry {
   silhouette?: string;
   /** `…/card.webp`, the framed ground of 主页's card, dark on its left; absent when the package has none. */
   card?: string;
+  /** The pictures she sends in the chat by name, `…/stickers/<name>.webp`; `fan`: not drawn by the game's makers. */
+  stickers?: Record<string, { src: string; fan: boolean }>;
   /** The current character only: the user's outfits her package lacks; `folder`: their mod folder is kept, and this version cannot take it. */
   missingOutfits?: { id: string; name: string; folder: boolean }[];
   /** The current character only, and only when she has a weapon. */

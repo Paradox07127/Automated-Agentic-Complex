@@ -139,7 +139,9 @@
     "failedUnknown": "The reply didn’t finish, and the model service gave no reason this app recognizes. Send your message again; if it keeps happening, switch models in Settings › AI Engine."
   },
   "message": {
-    "user": "You"
+    "user": "You",
+    "sticker": "Sticker of {{name}}",
+    "stickerFan": "A sticker of {{name}} (fan art)"
   },
   "memTags": {
     "learned_one": "Remembered {{count}}",

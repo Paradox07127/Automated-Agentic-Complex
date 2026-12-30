@@ -9,6 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from brain.egress import EgressPolicy  # noqa: E402
+from character_library import Package  # noqa: E402
 from character_agent.services.product_guide import read_capabilities, read_diagnostics  # noqa: E402
 from brain.release_mail import ReleaseMail  # noqa: E402
 from daemon.error_record import FILE as ERROR_FILE  # noqa: E402
@@ -52,6 +53,22 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
         self.assertNotIn("192.168.1.42", serialized)
         self.assertNotIn("2001:db8::1", serialized)
         self.assertEqual(len(diag["errors"]), 1)
+
+    def test_she_reads_what_her_stickers_mean_and_the_one_she_sends_goes_with_her_words(self):
+        heard = []
+        def script(session, prompt, options):
+            heard.append(options["system_prompt"])
+            said = "[intent:greet]不客气。[sticker:wave]"
+            yield {"type": "text_delta", "text": said}
+            yield {"type": "result", "success": True, "text": said, "session_id": "sdk-test", "usage": {}}
+        self.script = script
+        with patch.object(Package, "stickers", lambda _, fan=True: [dict(name="wave", file="ui/stickers/wave.webp", means="a cheerful goodbye")]):
+            _, events = self.line("谢谢，晚安")
+        self.assertIn("wave (a cheerful goodbye)", heard[0])
+        self.assertEqual(("".join(e.get("text_delta") or "" for e in events), events[-1]["sticker"]), ("不客气。", "wave"))
+        _, page = self.request("GET", f"/conversations/{self.server.history.conversations.active}/turns")
+        self.assertEqual((page["turns"][-1]["reply"], page["turns"][-1]["sticker"]), ("不客气。", "wave"))
+        self.assertEqual(list(c6.problems(c6.schema("conversations-turns.json"), page)), [])
 
     def test_guide_actions_exposed_on_sse_line_history_and_conversation_turns(self):
         def script(session, prompt, options):

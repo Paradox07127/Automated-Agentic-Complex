@@ -40,6 +40,8 @@ export interface LiveReply {
   /** Its run lost the network and is trying again. */
   offline?: boolean;
   guide_actions?: readonly WireGuideAction[];
+  /** The name of the sticker she sent with it. */
+  sticker?: string;
   /** A deterministic command's local confirmation in place of a reply; such an entry is final from the start. */
   note?: string;
 }
@@ -74,7 +76,7 @@ const EVENTS = new Set(['line', 'agent_run', 'agent_item', 'agent_interaction', 
 type Data = Record<string, unknown>;
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
-type LineUpdate = Pick<LiveReply, 'text'> & Partial<Pick<LiveReply, 'final' | 'error' | 'detail' | 'cancelled' | 'unsaved' | 'guide_actions'>>;
+type LineUpdate = Pick<LiveReply, 'text'> & Partial<Pick<LiveReply, 'final' | 'error' | 'detail' | 'cancelled' | 'unsaved' | 'guide_actions' | 'sticker'>>;
 /** The error of a line that was open when agentd restarted; the desktop bubble's `LOST`. */
 const LOST = 'feed_lost';
 /** The error of a line that was open when the shell found agentd stopped (backoff or failed). */
@@ -140,7 +142,7 @@ export function useChatFeed(conv: string | null, running: readonly RunningTurn[]
         case 'line': {
           const id = str(d.line_id);
           const delta = str(d.text_delta) ?? '';
-          const finish = d.final === true ? { final: true, error: str(d.error), detail: str(d.detail), cancelled: d.cancelled === true, unsaved: d.saved === false, guide_actions: d.guide_actions as WireGuideAction[] | undefined } : {};
+          const finish = d.final === true ? { final: true, error: str(d.error), detail: str(d.detail), cancelled: d.cancelled === true, unsaved: d.saved === false, guide_actions: d.guide_actions as WireGuideAction[] | undefined, sticker: str(d.sticker) ?? undefined } : {};
           if (id) {
             const parts = heard.current.get(id) ?? [];
             parts.push([Number(d.seq), { text: delta, ...finish }]);

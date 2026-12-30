@@ -322,9 +322,10 @@ def instructions(controller, server, trace, source, side, setting, card, own_car
             "".join(f"\n- {entry['keys'][0]}" for entry in mouth.lore.entries)
     if setting != "harness":
         system += "\n" + SYSTEM_RULE
+    stickers = server.characters.package(server.character).stickers(saved_switch(server.privacy_config, "fan_stickers")) if source in ("text", "voice") else ()
     sheet = lambda card, **said: render_persona(card, motion, phrases, embodied=embodied, own_model=own_model,  # noqa: E731
                                                 on_event=mode == "embodied_only", answers_user=source in ("text", "voice"), mood=server.mood.on,
-                                                motion_english=motion is True and server.motion.settings.model != "ardy", **said)
+                                                motion_english=motion is True and server.motion.settings.model != "ardy", stickers=stickers, **said)
     return sheet(card, **said) + system, sheet(own_card) + system, manner_of(card, **said)
 
 

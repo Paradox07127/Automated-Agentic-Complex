@@ -21,6 +21,7 @@ MAX_MARKER = 64
 MOTION_PARTS, MOTION_TOTAL = 3, 10  # motions of one marker and the seconds they may last together
 MAX_LINK_TARGET = 300  # longest "(target)" held back as a Markdown link's; a longer one stays text
 _ELEMENT = re.compile(r"^#\d{1,4}$")
+_STICKER = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 MOTION_TEXT = re.compile(r"[^\[\]|>\n]{1,160}")  # an act in words, or the name of one of her motions
 _MOTION = re.compile(rf"^({MOTION_TEXT.pattern})\|(\d+(?:\.\d+)?)$")
 MOTION_SECONDS = (1, 6)
@@ -63,6 +64,11 @@ GAME_MOTION_RULE = ("You also have a body on the desktop: a marker [motion:phras
                     "intent marker.")
 MOTION_SIT = (" When asked simply to sit down, use the exact motion phrase 'sits down' on its own. "
               "A motion is a request. Avoid claiming it has already happened.")
+STICKER_RULE = ("You have small pictures of yourself, stickers, that the user sees in the chat window under your words. [sticker:name] as the very "
+                "last thing of a reply sends one. Each name with what sending it tells the user: {}. Send one where a friend would: a greeting, "
+                "thanks, a joke, good news, comfort, a goodbye, a small embarrassment. Pick it by what it tells the user, matching the words above "
+                "it; most replies have none, and none goes with an error, a refusal, bad news or a long answer about work, nor twice in a row the "
+                "same. At most one per reply, always after words of yours, and never name or describe it in them.")
 
 
 def _motions(value):
@@ -85,7 +91,7 @@ def _felt(value):
     return (kind, int(strength)) if kind in FELT and strength in ("1", "2", "3") else None
 
 
-def _motion_rule(motion, phrases, english, _):
+def _motion_rule(motion, phrases, english, *_):
     if not motion or motion == "game" and not phrases:
         return ""
     known = "; ".join(phrases)
@@ -97,7 +103,11 @@ def _motion_rule(motion, phrases, english, _):
     return rule + (MOTION_SIT if "sits down" in phrases else "")
 
 
-# rule: render_persona's (motion, motion_phrases, motion_english, whether her mood takes the message) -> the prompt's rule, "" while the
+def _sticker_rule(*given):
+    return STICKER_RULE.format("; ".join(f"{one['name']} ({one['means']})" for one in given[3])) if given[3] else ""
+
+
+# rule: render_persona's (motion, motion_phrases, motion_english, her stickers, whether her mood takes the message) -> the prompt's rule, "" while the
 # feature is off; read: the text after "name:" -> its value, None for a marker to drop; refusal: what the trace calls a dropped one.
 Kind = namedtuple("Kind", "rule read refusal limit", defaults=("invalid", MAX_MARKER))
 KINDS = {  # in the order of their rules in the prompt
@@ -106,6 +116,7 @@ KINDS = {  # in the order of their rules in the prompt
     "emotion": Kind(lambda *_: EMOTION_RULE, lambda name: name if name in EMOTIONS else None, "unknown"),
     "motion": Kind(_motion_rule, _motions, limit=200 * MOTION_PARTS),
     "point": Kind(lambda *_: POINT_RULE, lambda element: element[1:] if _ELEMENT.match(element) else None),
+    "sticker": Kind(_sticker_rule, lambda name: name if _STICKER.match(name) else None),
 }
 _NAMES = "|".join(KINDS)
 MARKER = re.compile(rf"\[(?:{_NAMES}):[^\[\]\n]*\]")
@@ -148,6 +159,15 @@ def _code_after(code, edge):
     if len(code) >= 3:
         return "" if len(edge) >= len(code) else code
     return edge if len(edge) >= 3 else "" if code else "`"
+
+
+def sticker_in(text):
+    """The name of the sticker a whole answer sends, or None."""
+    if "[sticker:" not in text:
+        return None
+    markers = MarkerStream()
+    markers.feed(text)
+    return next((name for _, name in markers.found["sticker"]), None)
 
 
 def unsounded(text):

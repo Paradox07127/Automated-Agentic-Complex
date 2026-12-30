@@ -55,6 +55,7 @@ All in [Settings › Operator](app:settings/behavior/beh.mouse). They apply to e
 | [Greet on Wake or Unlock](app:settings/behavior/beh.greet) | When you come back after a few minutes away, she glances at you; after more than 10 minutes away, she says hello. In a seat she looks up at you and waves | On |
 | [Mood Changes](app:settings/behavior/beh.moods) | Her mood gets better or worse with what happens; see "Her mood" below | On |
 | [Expressions Synced with Voice](app:settings/behavior/beh.face) | While she talks, her face follows the mood of what she says | On |
+| [Fan-Made Stickers](app:settings/behavior/beh.fanStickers) | Some of the stickers she sends in the chat are fan art drawn by AI; off, she sends only official ones | On |
 | [Hair and Clothing Physics](app:settings/behavior/beh.physics) | Hair and clothes swing with her movements | On |
 | [Enhanced Physics for Dances and Motion Capture](app:settings/behavior/beh.importedPhysics) | When she plays an imported dance, a generated motion or a video motion capture, her clothes and hair are less likely to pass through her body. Her own built-in motions are not affected | On |
 | [Clothing Lightness](app:settings/behavior/beh.clothLightness) | How easily her clothes lift in the motions above | 0% |

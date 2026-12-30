@@ -1,6 +1,6 @@
 from functools import wraps
 
-from api.views import _add_failures, _add_files, _add_guide_actions
+from api.views import _add_failures, _add_files, _add_guide_actions, _add_stickers
 from character_agent.services.taken_back import forget_extractions, stop_readers
 from character_agent.services.work_list import many_changed, session_changed
 from daemon.constants import MAX_MESSAGE, say_text
@@ -100,6 +100,7 @@ def turns(h, ident):
     running = server.running_turns(ident)  # first: one that ends now is in the page
     page = {**store.turns(ident, before, limit), 'running': running}
     _add_guide_actions(server, page['turns'])
+    _add_stickers(page['turns'])
     _add_failures(server, page['turns'])
     _add_files(server, page['turns'])
     sources = {'history:' + str(turn['turn_id'] or turn['id']): turn for turn in page['turns']}

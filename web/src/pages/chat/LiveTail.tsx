@@ -10,6 +10,7 @@ import { useRowIn } from './motion';
 import { ReplyFailure } from './ReplyFailure';
 import { SideMessage } from './SideMessage';
 import { TextMessage } from './TextMessage';
+import type { Stickers } from './useChatData';
 import type { LiveReply } from './useChatFeed';
 import styles from './Messages.module.css';
 
@@ -23,6 +24,8 @@ interface LiveTailProps extends Pick<MessageMenuProps, 'onOpenTrace'> {
   roleName: string;
   /** Her head picture beside her live replies; without it a grey square. */
   headUrl?: string;
+  /** Her stickers' pictures by name. */
+  stickers?: Stickers;
   frontTitle: string | null;
   /** 「已完成 · 通过」 for this conversation's latest run end, if one came by. */
   runEnd: string | null;
@@ -73,7 +76,7 @@ function Thinking({ headUrl, roleName, since, doing }: { headUrl: string | undef
 }
 
 /** The end of the stream: each such line with its live reply, then the run end (end line). */
-export function LiveTail({ replies, tools, roleName, headUrl, frontTitle, runEnd, onFront, onQueue, queueOff, onRetry, sending, mendedAt, onQuote, textOnly, onOpenTrace }: LiveTailProps) {
+export function LiveTail({ replies, tools, roleName, headUrl, stickers, frontTitle, runEnd, onFront, onQueue, queueOff, onRetry, sending, mendedAt, onQuote, textOnly, onOpenTrace }: LiveTailProps) {
   const { t } = useTranslation(['chat', 'common', 'domain', 'tasks']);
   // Lines whose 重试 is going ('going') or went ('sent'): each is sent again once; a retry the user called off ('kept') may be asked again.
   const [retried, setRetried] = useState<Record<string, 'going' | 'sent'>>({});
@@ -100,7 +103,7 @@ export function LiveTail({ replies, tools, roleName, headUrl, frontTitle, runEnd
             ) : r.side ? (
               <SideMessage at={r.at} text={text} streaming={!r.final} roleName={roleName} headUrl={headUrl} frontTitle={frontTitle} onFront={onFront} onQueue={onQueue && (() => onQueue(r.said))} queueOff={queueOff} onOpenTrace={onOpenTrace} {...quote('reply')} />
             ) : (
-              !thinking && (text || !r.final || !!r.guide_actions?.length) && <TextMessage mine={false} fresh at={r.at} text={text} roleName={roleName} headUrl={headUrl} streaming={!r.final} turnId={r.line_id} textOnly={!!textOnly && i === replies.length - 1 && r.final && !r.error && !r.cancelled && text.trim() !== ''} guideActions={r.guide_actions} onOpenTrace={onOpenTrace} {...quote('reply')} />
+              !thinking && (text || !r.final || !!r.guide_actions?.length) && <TextMessage mine={false} fresh at={r.at} text={text} roleName={roleName} headUrl={headUrl} streaming={!r.final} turnId={r.line_id} textOnly={!!textOnly && i === replies.length - 1 && r.final && !r.error && !r.cancelled && text.trim() !== ''} guideActions={r.guide_actions} sticker={r.sticker ? stickers?.[r.sticker] : undefined} onOpenTrace={onOpenTrace} {...quote('reply')} />
             )}
             {thinking && <Thinking headUrl={headUrl} roleName={roleName} since={r.at} doing={doing} />}
             {!thinking && !r.final && doing && <p className={styles.note} role="status">{doing}</p>}

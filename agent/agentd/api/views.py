@@ -1,6 +1,7 @@
 import datetime
 import re
 
+from brain.markers import sticker_in
 from daemon.error_record import RESTARTED
 from infra.errors_generated import DETAIL_MAX
 
@@ -27,6 +28,12 @@ def _add_guide_actions(server, turns):
     for turn in turns:
         if found := actions.get(turn.get("turn_id")):
             turn["guide_actions"] = found
+
+
+def _add_stickers(turns):
+    for turn in turns:
+        if name := sticker_in(turn["raw_reply"] or ""):
+            turn["sticker"] = name
 
 
 def _add_failures(server, turns):

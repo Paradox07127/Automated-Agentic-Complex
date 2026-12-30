@@ -68,7 +68,7 @@ export interface Conversation {
 export type Message =
   | { kind: 'me'; at: number; text: string; turn_id?: string }
   /** `turn_id`: the `/trace/turns` row of this reply; absent when trace cannot pair it. */
-  | { kind: 'ai'; at: number; text: string; turn_ms: number; turn_id?: string; state?: string; source?: string; character_id?: string; guide_actions?: readonly WireGuideAction[]; learned?: WireTurn['learned']; files?: WireTurn['files']; used?: WireTurn['used'] };
+  | { kind: 'ai'; at: number; text: string; turn_ms: number; turn_id?: string; state?: string; source?: string; character_id?: string; sticker?: string; guide_actions?: readonly WireGuideAction[]; learned?: WireTurn['learned']; files?: WireTurn['files']; used?: WireTurn['used'] };
 
 /** `/trace/turns` row. */
 export interface Turn {

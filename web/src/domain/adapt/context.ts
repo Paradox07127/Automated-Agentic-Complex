@@ -53,6 +53,7 @@ export function turnsToMessages(turns: readonly WireTurn[]): Message[] {
         kind: 'ai',
         at: end ?? start,
         text: t.reply,
+        ...(t.sticker ? { sticker: t.sticker } : {}),
         turn_ms: end == null ? 0 : end - start,
         ...(t.turn_id ? { turn_id: t.turn_id } : {}),
         // agentd also cancels a reply it told whole (a corrected memory takes it back), so one that keeps its words has no state.

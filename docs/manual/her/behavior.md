@@ -55,6 +55,7 @@ related: move, touch, sleep, window-play, focus
 | [唤醒或解锁时问候](app:settings/behavior/beh.greet) | 你离开几分钟回来，她看你一眼；离开超过 10 分钟，她会打招呼。她正坐着时，抬头看你、招招手 | 开 |
 | [心情变化](app:settings/behavior/beh.moods) | 她的心情随着发生的事变好变差，见下面的「她的心情」 | 开 |
 | [语音同步表情](app:settings/behavior/beh.face) | 说话时，表情跟着这句话的情绪变 | 开 |
+| [同人表情](app:settings/behavior/beh.fanStickers) | 她在对话里发的表情有一部分是 AI 画的同人图，关掉后只发官方的 | 开 |
 | [头发与衣物物理模拟](app:settings/behavior/beh.physics) | 头发和衣服跟着动作飘 | 开 |
 | [舞蹈与动作复刻的增强物理](app:settings/behavior/beh.importedPhysics) | 播放导入的舞蹈、生成的动作和视频动捕时，衣服和头发不容易穿进身体。不影响她自带的动作 | 开 |
 | [衣物轻盈度](app:settings/behavior/beh.clothLightness) | 上面那些动作里，衣服多容易飘起来 | 0% |

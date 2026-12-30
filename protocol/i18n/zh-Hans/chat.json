@@ -133,7 +133,9 @@
     "failedUnknown": "这次没有回复完，模型服务也没有给出本应用能识别的原因。请再发一次；反复出现时，在「设置 › AI 引擎」换个模型。"
   },
   "message": {
-    "user": "用户"
+    "user": "用户",
+    "sticker": "{{name}}的表情",
+    "stickerFan": "{{name}}的表情（同人图）"
   },
   "memTags": {
     "learned_other": "新增记忆 {{count}} 条"

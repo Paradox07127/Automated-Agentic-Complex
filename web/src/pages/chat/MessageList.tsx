@@ -6,6 +6,7 @@ import i18next, { intlLocale } from '../../i18n';
 import { TimeMark } from '../../ui/game';
 import { ChatEmpty } from './ChatEmpty';
 import { TextMessage, type TextMessageProps } from './TextMessage';
+import type { Stickers } from './useChatData';
 import msg from './Messages.module.css';
 
 /** Quiet before a message that puts a time line above it; the page draws the first one. */
@@ -72,6 +73,8 @@ export interface MessageListProps extends Pick<TextMessageProps, 'roleName' | 'h
   /** Active character id and the names of all; a reply by another character is signed with its name. */
   roleId: string | null;
   names: Record<string, string>;
+  /** The stickers' pictures of each character, by id and name. */
+  stickers: Record<string, Stickers | undefined>;
   now: number;
   /** Why a stored failed turn failed. */
   failureOf: (turnId: string) => TextMessageProps['failure'];
@@ -158,6 +161,7 @@ export function MessageList(p: MessageListProps) {
             files={m.files}
             conv={p.conv}
             guideActions={m.guide_actions}
+            sticker={m.sticker ? p.stickers[m.character_id ?? roleId ?? '']?.[m.sticker] : undefined}
             turnId={m.turn_id}
             selected={m.turn_id != null && m.turn_id === p.selectedTurn}
             onOpenTrace={onOpenTrace}

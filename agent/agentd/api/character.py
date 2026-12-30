@@ -36,9 +36,12 @@ def _overlay(package):
 
 
 def _art(package, kind):
-    """Where the bytes of her picture are; mark: the file's size and mtime in ns, which another file under its name does not have."""
     ref = package.components.get("ui", {}).get(kind)
-    if ref is None: return None
+    return None if ref is None else _picture(package, ref)
+
+
+def _picture(package, ref):
+    """Where the bytes of a picture are; mark: the file's size and mtime in ns, which another file under its name does not have."""
     file, offset, size = package.resolve(ref).span()
     stat = file.stat()
     return dict(file=plain_path(file), offset=offset, size=size, mark=f"{stat.st_size}-{stat.st_mtime_ns}")
@@ -87,6 +90,8 @@ def _listed(library, row, package, refusal):
     entry["outfits"] = part("outfits", lambda: _outfits(library, package), [])
     for kind in ("head", "portrait", "silhouette", "card"):
         if art := part(kind, lambda: _art(package, kind), None): entry["art"][kind] = art
+    entry["stickers"] = part("stickers", lambda: {one["name"]: _picture(package, one) for one in package.stickers()}, {})
+    entry["fan_stickers"] = part("stickers", lambda: [one["name"] for one in package.stickers() if one.get("fan")], [])
     for path in (package.root / "provenance").glob("outfit-*.json"):
         entry["warnings"][path.name.removeprefix("outfit-").removesuffix(".json")] = part(path.name, lambda: read_json(path).get("warnings", []), [])
     return entry

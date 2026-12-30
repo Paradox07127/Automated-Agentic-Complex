@@ -117,6 +117,7 @@ class Line(threading.Event):
         self.recorded, self.kept = False, None  # its row is written; what the row keeps of a cut reply
         self.persona_revision = None  # also of words no model writes: only her own count as an exchange
         self.end = None  # (final_item_id, guide_actions) of its answer
+        self.sticker = None  # the name of the one it sends
         self.state = self.error = self.message = self.detail = self.outcome = self.fault = None
         self.waiting_user, self.model_route, self.history_event = False, {}, None
         self.unsaved = False  # its turn could not be stored
@@ -522,6 +523,7 @@ class Line(threading.Event):
                 if close is not None:
                     close()
             tail = markers.close()
+            self.sticker = next((name for _, name in markers.found["sticker"]), None)
             spoken.append(tail[0])
             if not self.quiet:
                 intents += tail[1]
@@ -765,6 +767,7 @@ class Line(threading.Event):
                                          **(self.model_route if final else {}),
                                          **({"saved": False} if final and self.unsaved else {}),
                                          **({"final_item_id": self.end[0]} if final and self.end else {}),
+                                         **({"sticker": self.sticker} if final and self.sticker else {}),
                                          **({"guide_actions": actions} if final and actions else {})})
             if final:
                 self.running = None

@@ -248,6 +248,20 @@
                 },
                 "required": [],
                 "additionalProperties": false
+              },
+              "stickers": {
+                "type": "object",
+                "description": "The pictures she sends in the chat, by name.",
+                "additionalProperties": {
+                  "$ref": "character-image.json"
+                }
+              },
+              "fan_stickers": {
+                "type": "array",
+                "description": "The names in stickers of those the game's makers did not draw.",
+                "items": {
+                  "type": "string"
+                }
               }
             },
             "required": [

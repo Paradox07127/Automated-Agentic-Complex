@@ -792,6 +792,14 @@ const TABLE = [
     "restart": "avatar"
   },
   {
+    "key": "fan_stickers",
+    "id": "beh.fanStickers",
+    "page": "behavior/expression",
+    "kind": "toggle",
+    "default": true,
+    "restart": "none"
+  },
+  {
     "key": "render_facing_mode",
     "id": "beh.watch",
     "page": "behavior/expression",
