@@ -1,5 +1,5 @@
-import { KitGlyph } from './KitGlyph';
 import styles from './FormationMark.module.css';
+import { Icon } from '../Icon';
 
 /** 编队标 */
 export interface FormationMarkProps {
@@ -10,7 +10,7 @@ export interface FormationMarkProps {
 export function FormationMark({ label }: FormationMarkProps) {
   return (
     <span className={styles.mark} data-stub="FormationMark" role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : 'true'}>
-      <KitGlyph name="icon_charformationmark" size={14} />
+      <Icon name="check" size={14} />
     </span>
   );
 }

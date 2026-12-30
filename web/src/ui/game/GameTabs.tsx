@@ -4,13 +4,12 @@ import { animate, fxCalm, playOnce } from '../fx/motion';
 import { Icon, type IconName } from '../Icon';
 import { Menu } from '../Menu';
 import { stepTab } from '../overlay';
-import { GlyphOrIcon, type KitGlyphName } from './KitGlyph';
 import styles from './GameTabs.module.css';
 
 export interface GameTab {
   id: string;
   label: string;
-  icon: IconName | KitGlyphName;
+  icon: IconName;
   dormant?: string | undefined;
 }
 
@@ -166,7 +165,7 @@ export function GameTabs({ tabs, value: current, label, onChange }: GameTabsProp
                   <span className={styles.plate} data-g={on ? 'slc' : undefined} data-leaving={on ? undefined : ''} aria-hidden="true" />
                 )}
                 <span className={styles.ic} data-g={on ? 'slcIcon' : undefined}>
-                  {t.dormant ? <Icon name="lock" size={14} /> : <GlyphOrIcon name={t.icon} size={20} />}
+                  {t.dormant ? <Icon name="lock" size={14} /> : <Icon name={t.icon} size={20} />}
                 </span>
                 <span className={styles.name} data-g={on ? 'slcName' : undefined}>
                   {t.label}

@@ -12,7 +12,6 @@ import type { ActionInput, PluginAction } from './pluginTable';
 import { offReason, PLUGIN_OPEN, pluginBlock, routeBlock, unmetRequires, type Blocked } from './switches';
 import type { CodexOpenDetail } from '../features/codex/types';
 import type { IconName } from '../ui/Icon';
-import type { KitGlyphName } from '../ui/game/KitGlyph';
 import type { PageRoute } from './types';
 
 /** What ⌘K searches, as the pages hold it; each part empty while it is not read. */
@@ -56,7 +55,7 @@ export interface PaletteItem {
   group: string;
   label: string;
   /** The icon before the label: a page's, or the kind of a search hit or 直接做 row. */
-  icon?: IconName | KitGlyphName;
+  icon?: IconName;
   /** A user plug-in's action: its plug-in's own icon, or null for the magnifier; in place of `icon`. */
   pluginIcon?: string | null;
   /** What the item is or does; empty for pages. */
@@ -221,25 +220,25 @@ export function paletteItems(
     ...index.tasks
       .filter((t) => has(t.title))
       .slice(0, MAX_HITS)
-      .map((task) => ({ key: `task-${task.id}`, label: task.title, icon: 'mission' as const, hint: t('shell:palette.hit.state', { kind: t('common:nav.tasks'), state: taskState(task) }), run: { kind: 'nav' as const, target: { page: 'tasks', sel: task.id } as NavTarget } })),
+      .map((task) => ({ key: `task-${task.id}`, label: task.title, icon: 'g-task' as const, hint: t('shell:palette.hit.state', { kind: t('common:nav.tasks'), state: taskState(task) }), run: { kind: 'nav' as const, target: { page: 'tasks', sel: task.id } as NavTarget } })),
     ...index.conversations
       .filter((c) => has(c.title))
       .slice(0, MAX_HITS)
-      .map((c) => ({ key: `conv-${c.id}`, label: c.title, icon: 'sns_icon' as const, hint: t('shell:palette.hit.chat', { kind: t('common:nav.chat'), count: c.turn_count }), run: { kind: 'nav' as const, target: { page: 'chat', conv: c.id } as NavTarget } })),
+      .map((c) => ({ key: `conv-${c.id}`, label: c.title, icon: 'g-chat' as const, hint: t('shell:palette.hit.chat', { kind: t('common:nav.chat'), count: c.turn_count }), run: { kind: 'nav' as const, target: { page: 'chat', conv: c.id } as NavTarget } })),
     ...index.facts
       .filter((f) => has(f.text))
       .slice(0, MAX_HITS)
       .map((f) => ({
         key: `fact-${f.id}`,
         label: f.text,
-        icon: 'narrate' as const,
+        icon: 'file' as const,
         hint: t('common:nav.memory'),
         run: { kind: 'nav' as const, target: { page: 'memory', view: 'about', sel: f.id } as NavTarget },
       })),
     ...index.tasks
       .flatMap(({ id, files }) => files.filter((f) => has(f.name)).map((f) => ({ id, f })))
       .slice(0, MAX_HITS)
-      .map(({ id, f }) => ({ key: `file-${id}-${f.path}`, label: f.name, icon: 'narrate' as const, hint: t('shell:palette.hit.file'), run: { kind: 'nav' as const, target: { page: 'tasks', sel: id } as NavTarget } })),
+      .map(({ id, f }) => ({ key: `file-${id}-${f.path}`, label: f.name, icon: 'file' as const, hint: t('shell:palette.hit.file'), run: { kind: 'nav' as const, target: { page: 'tasks', sel: id } as NavTarget } })),
   ];
   // The rows 设置's own search finds, without those that are actions above.
   const settings: PaletteItem[] = index.settings
@@ -250,8 +249,8 @@ export function paletteItems(
   // What the query itself can become: her answer in the current topic, or a task she does in the background.
   const directGroup = t('shell:palette.groups.direct');
   const direct: PaletteItem[] = [
-    { key: 'ask', group: directGroup, label: t('shell:palette.ask.label', { text: query.trim() }), icon: 'sns_emojichangeicon', shortcut: '⌘↩', ...blocked(pluginBlock('light_ai', plugins), () => ({ hint: t('shell:palette.ask.hint'), run: { kind: 'ask' as const, text: query.trim() } })) },
-    { key: 'dispatch', group: directGroup, label: t('shell:palette.dispatch.label', { text: query.trim() }), icon: 'mission', ...blocked(pluginBlock('personal_agent', plugins), () => ({ hint: t('shell:palette.dispatch.hint'), run: { kind: 'dispatch' as const, text: query.trim() } })) },
+    { key: 'ask', group: directGroup, label: t('shell:palette.ask.label', { text: query.trim() }), icon: 'g-chat', shortcut: '⌘↩', ...blocked(pluginBlock('light_ai', plugins), () => ({ hint: t('shell:palette.ask.hint'), run: { kind: 'ask' as const, text: query.trim() } })) },
+    { key: 'dispatch', group: directGroup, label: t('shell:palette.dispatch.label', { text: query.trim() }), icon: 'g-task', ...blocked(pluginBlock('personal_agent', plugins), () => ({ hint: t('shell:palette.dispatch.hint'), run: { kind: 'dispatch' as const, text: query.trim() } })) },
   ];
   const codexHits: PaletteItem[] = manual && q
     ? [

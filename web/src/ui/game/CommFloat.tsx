@@ -38,11 +38,11 @@ export function CommPlate({ blur }: { blur: boolean }) {
   );
 }
 
-/** 对话行旁的头像：缺口白圈和点阵光晕；没有图时用名字的第一个字，用户的是人形贴图 */
+/** 对话行旁的头像：缺口白圈和点阵光晕；没有图时用名字的第一个字，用户的是人形图标 */
 export function CommFace({ head, name }: { head?: string | null; name?: string }) {
   return (
     <span className={styles.face} data-stub="CommFace" data-me={name == null || undefined} aria-hidden="true">
-      <span>{head ? <img src={head} alt="" /> : name && [...name][0]}</span>
+      <span>{head ? <img src={head} alt="" /> : name == null ? <Icon name="user" size={24} /> : [...name][0]}</span>
     </span>
   );
 }

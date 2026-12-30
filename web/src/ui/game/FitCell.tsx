@@ -4,8 +4,8 @@ import { gameClips } from '../../design/gameClips.generated';
 import { CharacterArt } from '../CharacterArt';
 import { delayClip, useGameClip } from '../fx/useGameClip';
 import { Pill } from '../Pill';
-import { KitGlyph } from './KitGlyph';
 import styles from './FitCell.module.css';
+import { Icon } from '../Icon';
 
 /** 衣柜格（游戏道具格 .cr-fit） */
 export interface FitCellProps {
@@ -68,7 +68,7 @@ export function FitAdd({ label, progress, disabledReason, onClick, children }: F
       onClick={() => !off && onClick()}
     >
       {progress == null ? (
-        <KitGlyph name="icon_btn_common_add" size={26} />
+        <Icon name="plus" size={26} />
       ) : (
         <span className={`${styles.pct} num`}>
           {Math.round(Math.min(1, Math.max(0, progress)) * 100)}

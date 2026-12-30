@@ -288,7 +288,7 @@
   background: var(--k);
 }
 
-.head > [data-stub='KitGlyph'] {
+.head > [data-stub='Icon'] {
   opacity: 0.78;
 }
 
@@ -314,7 +314,7 @@
   color: var(--ef-on-accent);
 }
 
-[aria-pressed='true'] > .card .head > [data-stub='KitGlyph'] {
+[aria-pressed='true'] > .card .head > [data-stub='Icon'] {
   opacity: 1;
 }
 

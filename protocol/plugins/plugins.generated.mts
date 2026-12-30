@@ -124,7 +124,7 @@ export const PLUGINS = [
     "id": "computer_use",
     "default": false,
     "restart": "none",
-    "icon": "hand",
+    "icon": "operate",
     "section": "tasks",
     "entries": [
       "topbar.banner",
@@ -157,7 +157,7 @@ export const PLUGINS = [
     "id": "motion_generation",
     "default": false,
     "restart": "none",
-    "icon": "star",
+    "icon": "motion-new",
     "section": "create",
     "entries": [
       "operator.rail",
@@ -195,7 +195,7 @@ export const PLUGINS = [
     "id": "motion_capture",
     "default": false,
     "restart": "none",
-    "icon": "play",
+    "icon": "mocap",
     "section": "create",
     "entries": [
       "operator.rail",
@@ -226,7 +226,7 @@ export const PLUGINS = [
     "id": "dance",
     "default": true,
     "restart": "none",
-    "icon": "radio",
+    "icon": "dance",
     "section": "create",
     "entries": [
       "operator.rail",
@@ -253,7 +253,7 @@ export const PLUGINS = [
     "id": "card_game",
     "default": true,
     "restart": "none",
-    "icon": "grid",
+    "icon": "cards",
     "section": "create",
     "entries": [
       "home.home",
@@ -279,7 +279,7 @@ export const PLUGINS = [
     "id": "game_dailies",
     "default": false,
     "restart": "none",
-    "icon": "sun",
+    "icon": "dailies",
     "section": "tasks",
     "entries": [
       "elsewhere.none"
@@ -320,7 +320,7 @@ export const PLUGINS = [
     "id": "coding_sessions",
     "default": false,
     "restart": "none",
-    "icon": "file",
+    "icon": "terminal",
     "section": "external",
     "entries": [
       "tasks.group",
@@ -354,7 +354,7 @@ export const PLUGINS = [
     "id": "external_access",
     "default": false,
     "restart": "none",
-    "icon": "hub",
+    "icon": "connect",
     "section": "external",
     "entries": [
       "home.count",
@@ -384,7 +384,7 @@ export const PLUGINS = [
     "id": "screen_reading",
     "default": false,
     "restart": "none",
-    "icon": "search",
+    "icon": "read",
     "section": "screen",
     "entries": [
       "home.home",
@@ -427,7 +427,7 @@ export const PLUGINS = [
     "id": "screen_live",
     "default": false,
     "restart": "none",
-    "icon": "eye",
+    "icon": "together",
     "section": "screen",
     "entries": [
       "home.home",
@@ -458,7 +458,7 @@ export const PLUGINS = [
     "id": "watch_together",
     "default": false,
     "restart": "none",
-    "icon": "g-window",
+    "icon": "watch",
     "section": "screen",
     "entries": [
       "ring.ring"
@@ -485,7 +485,7 @@ export const PLUGINS = [
     "id": "screen_awareness",
     "default": false,
     "restart": "backend",
-    "icon": "look",
+    "icon": "awareness",
     "section": "screen",
     "entries": [
       "memory.tabs",
@@ -533,7 +533,7 @@ export const PLUGINS = [
     "id": "daily_brief",
     "default": false,
     "restart": "none",
-    "icon": "history",
+    "icon": "report",
     "section": "screen",
     "entries": [
       "dailyReport.reports",

@@ -19,7 +19,6 @@ import { offReason } from '../../shell/switches';
 import { type Drafts } from '../../features/approval';
 import { Btn } from '../../ui/Btn';
 import type { IconName } from '../../ui/Icon';
-import type { KitGlyphName } from '../../ui/game/KitGlyph';
 import { Acts, type ActsProps, CloseAct, StopAct, type Vote } from './bubble/Acts';
 import { bubbleAlpha } from './bubble/alpha';
 import { BubbleInput } from './bubble/BubbleInput';
@@ -121,7 +120,7 @@ const placeOf = (a: DesktopAnchor | null) => ({ docked: a?.docked ?? null, side:
 interface Say {
   text: string;
   /** A system event shows in the notice strip, with its kind's colour, icon and word. */
-  strip?: { tone: NoticeTone; icon: IconName | KitGlyphName; word: string; time?: string; sub?: string | undefined; tag?: string };
+  strip?: { tone: NoticeTone; icon: IconName; word: string; time?: string; sub?: string | undefined; tag?: string };
   /** What the strip shows under its words. */
   under?: ReactNode;
   /** The next step the strip always shows. */
@@ -485,7 +484,7 @@ export function BubbleRoot() {
       return event(usage.id, usage.title, lingerMs(usage.title), { tone: 'warn', icon: 'info', word: t('bubble.kind.usage'), time: formatClock(usage.at) },
         link(t('bubble.adjustLimit'), () => go({ page: 'settings', group: 'kernel', item: 'capUsd' })));
     if (brief && pick === `card:${brief.id}`)
-      return event(brief.id, brief.title, lingerMs(brief.title + (brief.body ?? '')), { tone: 'done', icon: 'narrate', word: t('bubble.kind.brief'), sub: brief.body, time: formatClock(brief.at) });
+      return event(brief.id, brief.title, lingerMs(brief.title + (brief.body ?? '')), { tone: 'done', icon: 'report', word: t('bubble.kind.brief'), sub: brief.body, time: formatClock(brief.at) });
     if (fault && pick === `card:${fault.id}`) {
       const { code } = fault, text = code == null ? fault.title : t('bubble.speechFailed', { why: ttsText(code) });
       return event(fault.id, text, code == null ? lingerMs(text) : undefined, { tone: 'error', icon: 'warn', word: t('common:status.error'), time: formatClock(fault.at) });

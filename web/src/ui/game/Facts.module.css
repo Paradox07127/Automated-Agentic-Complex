@@ -18,15 +18,6 @@
   overflow-wrap: anywhere;
 }
 
-:global(html[data-kit]) .name::before {
-  content: '';
-  flex: none;
-  width: 46px;
-  height: 46px;
-  background: var(--ef-k-ink-dark);
-  mask: url('/game-ui/kit/charinfo_icon.png') center / contain no-repeat;
-}
-
 .code {
   align-self: flex-end;
   margin-bottom: var(--ef-sp-6);

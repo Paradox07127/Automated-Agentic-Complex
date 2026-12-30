@@ -8,7 +8,7 @@ import { gameClips } from '../../design/gameClips.generated';
 import { fillKeys } from '../../guide/engine';
 import { useSavedSettings } from '../../data/settings';
 import { navigate } from '../../shell/nav';
-import { Empty, isTyping, OverlayPortal, scrimPress, SearchField, useExitFade, useGameClip, useOverlayFocus } from '../../ui';
+import { Empty, Icon, isTyping, OverlayPortal, scrimPress, SearchField, useExitFade, useGameClip, useOverlayFocus, type IconName } from '../../ui';
 import { CloseKey, Diamond } from '../../ui/game';
 import { BUILTIN_ENTRIES, codexEntry } from '../codex/data';
 import type { CodexNotice, CodexOpenDetail, CodexTab } from '../codex/types';
@@ -20,6 +20,7 @@ import type { HelpActions } from './parts';
 import { errorId, ErrorPaper, recentErrors, TroubleList, type TroubleGroup } from './TroubleTab';
 
 const TABS: readonly CodexTab[] = ['notice', 'manual', 'trouble'];
+const TAB_ICON = { notice: 'bell', manual: 'g-memory', trouble: 'warn' } as const satisfies Record<CodexTab, IconName>;
 
 /** Where the window stands; kept while it is closed. A group left out is the one of the article shown, null is none. */
 interface Place {
@@ -178,7 +179,9 @@ function HelpWindow({ page, notices, place, stale, onPlace, onClose }: HelpWindo
           <div className={styles.tabs} role="tablist" aria-label={t('help.tabsLabel')}>
             {TABS.map((id) => (
               <button key={id} type="button" role="tab" className={styles.tab} aria-selected={id === tab} data-tab={id} onClick={() => goTab(id)}>
-                <i className={styles.icon} />
+                <span className={styles.icon} aria-hidden="true">
+                  <Icon name={TAB_ICON[id]} size={id === tab ? 24 : 20} />
+                </span>
                 <span>{t(`help.tabs.${id}`)}</span>
                 {id === 'trouble' && errors.length > 0 && (
                   <em role="img" aria-label={t('help.errorCount', { count: errors.length })}>

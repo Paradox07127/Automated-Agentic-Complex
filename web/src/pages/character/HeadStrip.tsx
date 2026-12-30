@@ -4,7 +4,7 @@ import type { CharacterEntry } from '../../bridge';
 import { ImportRun } from '../../features/character/ImportRun';
 import type { CharacterProfile } from '../../domain';
 import { Btn, CharacterArt, ContextMenu, Icon, type MenuItem } from '../../ui';
-import { HeadStrip as GameHeadStrip, headState, KitGlyph, RoundKey } from '../../ui/game';
+import { HeadStrip as GameHeadStrip, headState, RoundKey } from '../../ui/game';
 import { useAway } from '../../ui/popup';
 import type { ImportState } from '../../../../protocol/ui-bridge/motion.mts';
 import styles from './HeadStrip.module.css';
@@ -145,7 +145,7 @@ export function CharKeys(p: CharKeysProps) {
                   onClick={() => (setOpen(false), !h.on && p.onPick(c))}
                 >
                   <span className={pop.art} aria-hidden="true">
-                    {c.damaged ? <Icon name="warn" size={24} /> : <CharacterArt src={c.head} name={c.name} kind="head" shape="square" w={84} h={84} />}
+                    {c.damaged ? <Icon name="warn" size={24} /> : <CharacterArt src={c.head} name={c.name} kind="head" shape="square" w={62} h={62} framed={c.id} />}
                   </span>
                   <span className={pop.name}>{c.name}</span>
                 </button>
@@ -188,7 +188,7 @@ function CornerKey({ kind, label, onClick, expanded, ref, ...rest }: {
       {kind === 'list' && <span className={styles.face} aria-hidden="true" />}
       <span className={styles.light} aria-hidden="true" />
       <span className={styles.ic} aria-hidden="true">
-        {kind === 'list' ? <KitGlyph name="icon_fulllist" size={15} /> : <KitGlyph name="tab_secmenu_icon_01" size={26} />}
+        {kind === 'list' ? <Icon name="grid" size={15} /> : <Icon name="search" size={26} />}
       </span>
     </button>
   );

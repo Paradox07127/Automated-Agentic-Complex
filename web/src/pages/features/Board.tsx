@@ -58,19 +58,18 @@ function useWarnings(entries: FeatureEntry[], components: Components, services: 
   return useMemo(() => new Map(out), [key]);
 }
 
-/** A card's icon square and how much larger than its 38 px drawing the sprite is, by the tree's size; the trunk's own at the largest. */
+/** A card's icon square and how much larger than 24 px its icon is, by the tree's size; the trunk's own at the largest. */
 const TILE: Readonly<Record<TreeLayout['size'], readonly [tile: number, zoom: number]>> = { full: [46, 1.25], small: [28, 0.85], mini: [28, 0.75] };
 const TRUNK_TILE = [58, 1.6] as const;
 
 function NodeBody({ entry, state, tag, size, brief }: { entry: FeatureEntry; state: FeatureState; tag: string | null; size: TreeLayout['size']; brief: boolean }) {
   const { t } = useTranslation(['settings', 'userPlugins']);
-  const [icon, px] = iconOf(entry.icon);
   const trunk = entry.id === 'light_ai' && size === 'full' && !brief;
   const [tile, zoom] = trunk ? TRUNK_TILE : TILE[size];
   const name = nameOf(entry.id, entry.user);
   return (
     <>
-      <FeatureIcon name={icon} src={entry.user?.icon} size={Math.round(px * zoom)} tile={tile} framed={size !== 'mini'} state={state} />
+      <FeatureIcon name={iconOf(entry.icon)} src={entry.user?.icon} size={Math.round(24 * zoom)} tile={tile} framed={size !== 'mini'} state={state} />
       <span className={styles.tx}>
         <b className={styles.name} data-trunk={entry.id === 'light_ai' || undefined} title={name}>
           <Words text={name} />

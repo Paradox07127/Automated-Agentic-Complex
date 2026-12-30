@@ -7,8 +7,7 @@ import { AGENT_NAME, formatDuration, isEnded, type Task } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import i18next, { tKey } from '../../i18n';
 import { canContinue, NoteBox } from '../../features/task';
-import { Btn, Field, Fold, Pill, Region, SecHead, type PillProps } from '../../ui';
-import { KitGlyph } from '../../ui/game';
+import { Btn, Field, Fold, Icon, Pill, type PillProps, Region, SecHead } from '../../ui';
 import { keepsPage } from '../../shell/pageInUse';
 import { MessageText } from '../../features/message';
 import { Artifacts } from './Artifacts';
@@ -166,7 +165,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onWrite, onNote, 
           {code && session?.own && <SessionMenu sessionId={session.id} />}
         </div>
         <div className={styles.where}>
-          <KitGlyph name="location" size={13} height={18} />
+          <Icon name="loc" size={13} />
           {where}
           <i className={styles.rule} />
           <span className={styles.when} title={when}>

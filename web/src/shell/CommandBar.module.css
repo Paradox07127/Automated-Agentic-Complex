@@ -140,7 +140,7 @@
   font: inherit;
 }
 
-.top[data-look='stage'] .title > [data-stub='KitGlyph'] {
+.top[data-look='stage'] .title > [data-stub='Icon'] {
   position: absolute;
   top: 0;
   left: 0;
@@ -363,4 +363,18 @@
 /* A page without tabs gives the centre column's room to its readouts. */
 .top:not([data-look='path']):has(.plate:empty) {
   grid-template-columns: auto 0 minmax(0, 1fr);
+}
+
+/* The page mark's tick (.g-title): on top of the title's line, taking no room from the words after it. */
+.tick {
+  flex: none;
+  align-self: flex-start;
+  width: 32px;
+  height: 8px;
+  margin-right: calc(-1 * var(--ef-sp-32));
+}
+
+:global(html[data-kit]) .tick {
+  background: var(--ef-kit-title-tick);
+  mask: url('/game-ui/kit/deco_assembly07.png') center / contain no-repeat;
 }

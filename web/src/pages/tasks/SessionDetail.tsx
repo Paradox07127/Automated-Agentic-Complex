@@ -8,8 +8,7 @@ import type { Timed } from '../../domain/timed';
 import { openTaskChat } from '../../shell/chatInput';
 import { navigate } from '../../shell/nav';
 import { ellipsize } from '../../domain';
-import { Btn, Empty, Fold, Pill, Region, SecHead } from '../../ui';
-import { KitGlyph } from '../../ui/game';
+import { Btn, Empty, Fold, Icon, Pill, Region, SecHead } from '../../ui';
 import { codingLook, useCodingSession, type CodingSession } from './codingSessions';
 import { AskPaper } from './Papers';
 import type { useTimedWrites } from './timed';
@@ -114,7 +113,7 @@ export function SessionDetail({ s, desk, onJump, onOpenTurn }: { s: CodingSessio
           <h2 title={look.title}>{look.title}</h2>
         </div>
         <div className={styles.where}>
-          <KitGlyph name="location" size={13} height={18} />
+          <Icon name="loc" size={13} />
           <span className={styles.cut} title={[look.agent, look.folder].filter(Boolean).join(' │ ')}>
             {look.agent}
             {look.folder && (

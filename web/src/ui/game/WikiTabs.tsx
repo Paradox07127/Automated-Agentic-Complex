@@ -1,7 +1,6 @@
 import { useRef, type KeyboardEvent } from 'react';
 import { Icon, type IconName } from '../Icon';
 import { stepTab } from '../overlay';
-import { KitGlyph, type KitGlyphName } from './KitGlyph';
 import { Diamond } from './Marks';
 import styles from './WikiTabs.module.css';
 
@@ -9,8 +8,6 @@ interface WikiTab {
   id: string;
   label: string;
   icon: IconName;
-  /** The game sprite drawn instead of the icon. */
-  sprite?: KitGlyphName;
   mark?: string | undefined;
   dormant?: string | undefined;
   guide?: string | undefined;
@@ -56,13 +53,9 @@ export function WikiTabs({ tabs, value, label, onChange }: WikiTabsProps) {
             data-dormant={t.dormant ? '' : undefined}
             onClick={() => onChange(t.id)}
           >
-            {t.sprite && !t.dormant ? (
-              <KitGlyph name={t.sprite} size={18} />
-            ) : (
-              <span className={styles.ic} aria-hidden="true">
-                <Icon name={t.dormant ? 'lock' : t.icon} size={16} />
-              </span>
-            )}
+            <span className={styles.ic} aria-hidden="true">
+              <Icon name={t.dormant ? 'lock' : t.icon} size={16} />
+            </span>
             <span>{t.label}</span>
             {t.mark && (
               <span className={styles.mark} title={t.mark}>

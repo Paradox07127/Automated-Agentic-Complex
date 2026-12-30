@@ -1,14 +1,13 @@
 import { useLayoutEffect, useRef } from 'react';
 import { gameClips } from '../../design/gameClips.generated';
-import { Icon } from '../../ui';
+import { Icon, type IconName } from '../../ui';
 import { startClip } from '../../ui/fx/ToggleClip';
-import { KitGlyph, type KitGlyphName } from '../../ui/game';
 import styles from './RailCell.module.css';
 
 /** 最右竖栏格（游戏 CharInfo 菜单格） */
 interface RailCellProps {
   label: string;
-  icon: KitGlyphName;
+  icon: IconName;
   current?: boolean;
   dormant?: string | undefined;
   onClick?: () => void;
@@ -31,7 +30,7 @@ export function RailCell({ label, icon, current = false, dormant, onClick }: Rai
       <span className={styles.sel} data-g="plate" aria-hidden="true" />
       <span className={styles.band} data-g={current ? 'deco' : undefined} aria-hidden="true" />
       <span className={styles.ic} data-g={current ? 'icon' : undefined}>
-        {dormant ? <Icon name="lock" size={20} /> : <KitGlyph name={icon} size={20} />}
+        {dormant ? <Icon name="lock" size={20} /> : <Icon name={icon} size={20} />}
       </span>
       <span className={styles.label} data-label="">{label}</span>
     </button>

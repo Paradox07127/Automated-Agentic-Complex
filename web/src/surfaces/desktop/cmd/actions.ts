@@ -63,21 +63,21 @@ export function wheelItems(s: DesktopState | null, actions: readonly AvatarActio
   return [
     s?.playing != null
       ? { id: 'stop', label: t('surfaces:ring.stop'), icon: 'stop', desc: songs.find((e) => e.id === s.playing)?.title ?? actions.find((a) => a.id === s.playing)?.label ?? s.playing, on: true }
-      : { id: 'actions', label: t('common:nav.motions'), icon: 'play', deeper: true },
+      : { id: 'actions', label: t('common:nav.motions'), icon: 'motions', deeper: true },
     s?.quiet
       ? { id: 'quietEnd', label: t('surfaces:ring.quietEnd'), icon: 'moon', desc: t('surfaces:ring.quietEndDesc'), on: true }
       : { id: 'quiet', label: t('surfaces:ring.quiet'), icon: 'moon', deeper: true },
     s && { id: 'framing', label: t('settingsItems:items.framing'), icon: 'figure', desc: currentFraming(s), deeper: true },
     s?.hidden ? { id: 'show', label: t('surfaces:console.show'), icon: 'eye' }
-      : { id: 'hide', label: t('surfaces:ring.hide'), icon: 'privacy', desc: t('surfaces:ring.hideDesc') },
+      : { id: 'hide', label: t('surfaces:ring.hide'), icon: 'hidden', desc: t('surfaces:ring.hideDesc') },
     { id: 'view', label: t('surfaces:ring.view'), icon: 'tune', desc: t('surfaces:ring.viewDesc'), deeper: true },
     s?.plugins.includes('light_ai')
-      ? { id: 'goChat', label: t('surfaces:ring.goChat'), icon: 'send', desc: t('surfaces:ring.goChatDesc'), to: { page: 'chat' } }
+      ? { id: 'goChat', label: t('surfaces:ring.goChat'), icon: 'g-chat', desc: t('surfaces:ring.goChatDesc'), to: { page: 'chat' } }
       : null,
     { id: 'switch', label: t('surfaces:ring.switch'), icon: 'swap', desc: t('surfaces:ring.switchDesc'), deeper: true },
     s?.live?.on || s?.live?.phase === 'starting'
       ? { id: 'stopShare', label: t('surfaces:ring.stopShare'), icon: 'stop', desc: liveLabel(s.live), on: true }
-      : { id: 'play', label: t('common:nav.features'), icon: 'grid', deeper: true },
+      : { id: 'play', label: t('common:nav.features'), icon: 'component', deeper: true },
   ];
 }
 
@@ -101,7 +101,7 @@ export function switchItems(s: DesktopState | null, list: readonly CharacterEntr
   return [
     ...(s?.characters ?? []).toSorted((a, b) => rank(a.id) - rank(b.id)).slice(0, PEOPLE)
       .map(({ id, name }): CmdItem => ({ id: 'who', who: id, target: id, label: name, icon: 'user', head: list.find((c) => c.id === id)?.head ?? null, on: id === current })),
-    { id: 'goCharacter', label: t('surfaces:ring.goCharacter'), icon: 'ext', desc: t('surfaces:ring.goCharacterDesc'), to: { page: 'character' } },
+    { id: 'goCharacter', label: t('surfaces:ring.goCharacter'), icon: 'character', desc: t('surfaces:ring.goCharacterDesc'), to: { page: 'character' } },
   ];
 }
 
@@ -111,14 +111,14 @@ export function playItems(s: DesktopState | null): CmdItem[] {
   const t = i18next.t;
   const off = s?.hidden ? t('surfaces:ring.shareHidden') : null;
   const items: (CmdItem | false)[] = [
-    on('motion_generation') && { id: 'goGenerate', label: t('surfaces:ring.goGenerate'), icon: 'bolt', desc: t('surfaces:ring.goGenerateDesc'), to: { page: 'character', pane: 'generate' } },
-    on('motion_capture') && { id: 'goMocap', label: t('surfaces:ring.goMocap'), icon: 'eye', desc: t('surfaces:ring.goMocapDesc'), to: { page: 'character', pane: 'mocap' } },
-    on('card_game') && { id: 'playCards', label: t('surfaces:ring.goPlay'), icon: 'star', desc: t('surfaces:ring.goPlayDesc') },
-    on('screen_live') && { id: 'collaborate', label: t('surfaces:ring.collaborate'), icon: 'look', desc: t('surfaces:ring.shareHint'), ...(off && { off }) },
+    on('motion_generation') && { id: 'goGenerate', label: t('surfaces:ring.goGenerate'), icon: 'motion-new', desc: t('surfaces:ring.goGenerateDesc'), to: { page: 'character', pane: 'generate' } },
+    on('motion_capture') && { id: 'goMocap', label: t('surfaces:ring.goMocap'), icon: 'mocap', desc: t('surfaces:ring.goMocapDesc'), to: { page: 'character', pane: 'mocap' } },
+    on('card_game') && { id: 'playCards', label: t('surfaces:ring.goPlay'), icon: 'cards', desc: t('surfaces:ring.goPlayDesc') },
+    on('screen_live') && { id: 'collaborate', label: t('surfaces:ring.collaborate'), icon: 'together', desc: t('surfaces:ring.shareHint'), ...(off && { off }) },
     on('watch_together') && (s?.watch?.watch
       ? { id: 'stopWatch', label: t('surfaces:ring.stopWatch'), icon: 'stop', desc: watchedName(s.watch.watch.window), on: true }
-      : { id: 'goWatch', label: t('plugins:watch_together'), icon: 'g-window', desc: t('surfaces:ring.goWatchDesc'), to: { page: 'features', item: 'watchWindow' } }),
-    { id: 'goFeatures', label: t('surfaces:ring.moreFeatures'), icon: 'hand', desc: t('surfaces:ring.moreFeaturesDesc'), to: { page: 'features' } },
+      : { id: 'goWatch', label: t('plugins:watch_together'), icon: 'watch', desc: t('surfaces:ring.goWatchDesc'), to: { page: 'features', item: 'watchWindow' } }),
+    { id: 'goFeatures', label: t('surfaces:ring.moreFeatures'), icon: 'component', desc: t('surfaces:ring.moreFeaturesDesc'), to: { page: 'features' } },
   ];
   return items.filter((i) => i !== false);
 }
@@ -140,7 +140,7 @@ export function quietItems(): CmdItem[] {
     { id: 'quietFor', label: t('surfaces:ring.halfHour'), icon: 'moon', minutes: 30, desc: until(now + HOUR / 2) },
     { id: 'quietFor', label: t('surfaces:ring.hour'), icon: 'moon', minutes: 60, desc: until(now + HOUR) },
     { id: 'quietFor', label: t('surfaces:ring.morning'), icon: 'moonz', minutes: null, desc: until(nextMorning(now)) },
-    { id: 'quietCustom', label: t('surfaces:ring.custom'), icon: 'tune' },
+    { id: 'quietCustom', label: t('surfaces:ring.custom'), icon: 'timer' },
     { id: 'quietFor', label: t('surfaces:ring.untilEnded'), icon: 'bell', minutes: Infinity, desc: t('surfaces:ring.untilEndedDesc') },
   ];
 }
@@ -149,7 +149,7 @@ export function quietItems(): CmdItem[] {
 export function viewItems(s: DesktopState | null): CmdItem[] {
   const t = i18next.t;
   const home: CmdItem = { id: 'home', label: t('surfaces:ring.home'), icon: 'loc', desc: t('surfaces:ring.homeDesc') };
-  const photo: CmdItem = { id: 'photo', label: t('surfaces:photo.title'), icon: 'eye', desc: t('surfaces:ring.photoDesc'), ...(s?.capture === false && { off: t('surfaces:shared.noCapture') }) };
+  const photo: CmdItem = { id: 'photo', label: t('surfaces:photo.title'), icon: 'camera', desc: t('surfaces:ring.photoDesc'), ...(s?.capture === false && { off: t('surfaces:shared.noCapture') }) };
   if (s?.framing === 'bust' || s?.framing === 'window') return [
     { id: 'adjustCamera', label: t('surfaces:ring.adjustBust'), icon: 'tune', desc: t('surfaces:ring.adjustBustDesc') },
     home,
@@ -159,7 +159,7 @@ export function viewItems(s: DesktopState | null): CmdItem[] {
   return [
     { id: 'adjustCamera', label: t('surfaces:ring.adjustFull'), icon: 'tune', desc: t('surfaces:ring.adjustFullDesc') },
     home,
-    { id: 'roam', label: t('surfaces:ring.roam'), icon: 'sync', desc: t(s?.freeRoam ? 'surfaces:ring.roamOn' : 'surfaces:ring.roamOff'), on: s?.freeRoam === true },
+    { id: 'roam', label: t('surfaces:ring.roam'), icon: 'roam', desc: t(s?.freeRoam ? 'surfaces:ring.roamOn' : 'surfaces:ring.roamOff'), on: s?.freeRoam === true },
     photo,
   ];
 }
@@ -168,10 +168,10 @@ export function viewItems(s: DesktopState | null): CmdItem[] {
 export function actionItems(s: DesktopState | null, queue: readonly string[] | 'unread', resume: string | null, songs: readonly Song[] | 'unread', giftWhy: string | null): CmdItem[] {
   const t = i18next.t;
   const gift: CmdItem = { id: 'gift', label: t('surfaces:ring.gift'), icon: 'redeem', desc: t('surfaces:ring.giftDesc'), ...(giftWhy != null && { off: giftWhy }) };
-  const poses: CmdItem = { id: 'poses', label: t('surfaces:ring.poses'), icon: 'pin', ...(s?.poses ? { deeper: true } : { off: t('surfaces:ring.noPoses') }) };
+  const poses: CmdItem = { id: 'poses', label: t('surfaces:ring.poses'), icon: 'figure', ...(s?.poses ? { deeper: true } : { off: t('surfaces:ring.noPoses') }) };
   if (s && !s.plugins.includes('dance')) return [poses, gift];
   const unread = { off: t('surfaces:ring.actionsUnread') };
-  const dances: CmdItem = { id: 'dances', label: t('surfaces:ring.dances'), icon: 'play', ...(songs === 'unread' ? unread : { deeper: true }) };
+  const dances: CmdItem = { id: 'dances', label: t('surfaces:ring.dances'), icon: 'dance', ...(songs === 'unread' ? unread : { deeper: true }) };
   const playlist = { id: 'playlist', label: t('surfaces:ring.playlist'), icon: 'radio', desc: t('surfaces:ring.playlistDesc') } satisfies CmdItem;
   if (songs === 'unread' || queue === 'unread') return [dances, { ...playlist, ...unread }, poses, gift];
   const available = new Set(songs.map((e) => e.id));

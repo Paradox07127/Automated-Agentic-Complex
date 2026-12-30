@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../design/gameClips.generated';
-import { isKitGlyph, KitGlyph, type KitGlyphName } from './game/KitGlyph';
 import { Icon, type IconName } from './Icon';
 import { stepTab } from './overlay';
 import { startClip } from './fx/ToggleClip';
@@ -11,7 +10,7 @@ export interface TabsProps {
   tabs: Array<{
     id: string;
     label: string;
-    icon: IconName | KitGlyphName;
+    icon: IconName;
     /** 右上红点的原因（缺权限、未就绪）；给了才有红点 */
     mark?: string | undefined;
     gap?: boolean;
@@ -74,7 +73,7 @@ export function Tabs({ tabs, value, label, variant, onChange }: TabsProps) {
           >
             <span className={styles.slc} data-g={i === sel ? 'slc' : 'flash'} aria-hidden="true" />
             <span className={styles.ic} data-g={i === sel ? 'slcIcon' : 'icon'} title={why}>
-              {isKitGlyph(t.icon) ? <KitGlyph name={t.icon} size={24} /> : <Icon name={t.icon} size={24} />}
+              <Icon name={t.icon} size={24} />
             </span>
             <span className={styles.name} title={why}>
               {t.label}

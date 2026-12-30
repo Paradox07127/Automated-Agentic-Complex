@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import type { IconName } from '../Icon';
 import { ICON_PATHS } from '../iconPaths';
-import { KitGlyph } from './KitGlyph';
 import { capCount } from '../CountBadge';
 import styles from './StatusMark.module.css';
+import { Icon } from '../Icon';
 
 /** 圆标里的形状 */
 export type MarkShape =
@@ -97,7 +97,7 @@ export function StatusMark({ shape, label, cap, count, mirror, flash, work, onCl
     <>
       <span className={styles.disc}>
         {shape === 'waiting' ? (
-          <KitGlyph name="mission" size={18} />
+          <Icon name="g-task" size={18} />
         ) : (
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-shape={shape} data-spin={shape === 'working' ? '' : undefined}
             fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">

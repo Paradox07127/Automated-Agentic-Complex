@@ -54,12 +54,3 @@
   font: var(--ef-fw-regular) var(--ef-fs-body) / 1 var(--ef-font-sans);
   white-space: nowrap;
 }
-
-:global(html[data-kit]) .voice::before {
-  content: '';
-  flex: none;
-  width: 15px;
-  height: 15px;
-  background: currentcolor;
-  mask: url('/game-ui/kit/icon_settings_audio.png') center / contain no-repeat;
-}

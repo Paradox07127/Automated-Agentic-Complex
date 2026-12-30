@@ -45,29 +45,29 @@ export const RIGHT: readonly RightSpec[] = [
   named(() => i18next.t('common:nav.tasks'), { id: 'tasks', icon: 'g-task', hotkey: '⌘5', to: { page: 'tasks' } }),
   // Its name while 免打扰 is on is 结束免打扰, and 协作's while it runs 结束协作 (Page.tsx).
   named(() => i18next.t('surfaces:ring.quiet'), { id: 'quiet', icon: 'moon', act: 'quiet' }),
-  named(() => i18next.t('common:nav.appearance'), { id: 'outfit', icon: 'g-image', to: { page: 'character', pane: 'look' } }),
-  named(() => i18next.t('common:nav.motions'), { id: 'motions', icon: 'play', to: { page: 'character', pane: 'motion' } }),
+  named(() => i18next.t('common:nav.appearance'), { id: 'outfit', icon: 'outfit', to: { page: 'character', pane: 'look' } }),
+  named(() => i18next.t('common:nav.motions'), { id: 'motions', icon: 'motions', to: { page: 'character', pane: 'motion' } }),
   named(() => i18next.t('common:nav.voice'), { id: 'voice', icon: 'voice', plugin: 'voice', to: { page: 'character', pane: 'voice' } }),
   named(() => i18next.t('home:right.stopSpeech'), { id: 'stopSpeech', icon: 'stop', plugin: 'voice', act: 'stopSpeech' }),
-  named(() => i18next.t('common:nav.dance'), { id: 'mmd', icon: 'radio', plugin: 'dance', to: { page: 'character', pane: 'mmd' } }),
-  named(() => i18next.t('home:right.sched'), { id: 'sched', icon: 'clock', plugin: 'light_ai', to: { page: 'tasks', tab: 'sched' } }),
+  named(() => i18next.t('common:nav.dance'), { id: 'mmd', icon: 'dance', plugin: 'dance', to: { page: 'character', pane: 'mmd' } }),
+  named(() => i18next.t('home:right.sched'), { id: 'sched', icon: 'timer', plugin: 'light_ai', to: { page: 'tasks', tab: 'sched' } }),
   named(() => i18next.t('common:nav.recap'), { id: 'activity', icon: 'history', plugin: 'screen_awareness', to: { page: 'memory', view: 'activity' } }),
-  named(() => i18next.t('plugins:screen_reading'), { id: 'look', icon: 'look', plugin: 'screen_reading', act: 'look' }),
-  named(() => i18next.t('surfaces:ring.collaborate'), { id: 'live', icon: 'g-window', plugin: 'screen_live', act: 'live' }),
-  named(() => i18next.t('surfaces:ring.goPlay'), { id: 'cards', icon: 'star', plugin: 'card_game', act: 'cards' }),
+  named(() => i18next.t('plugins:screen_reading'), { id: 'look', icon: 'read', plugin: 'screen_reading', act: 'look' }),
+  named(() => i18next.t('surfaces:ring.collaborate'), { id: 'live', icon: 'together', plugin: 'screen_live', act: 'live' }),
+  named(() => i18next.t('surfaces:ring.goPlay'), { id: 'cards', icon: 'cards', plugin: 'card_game', act: 'cards' }),
   named(() => i18next.t('common:nav.diagnostics'), { id: 'diag', icon: 'd-overview', dev: true, to: { page: 'diag', tab: 'overview' } }),
 ];
 
 /** The places inside pages that have no key: ⌘K alone opens them. */
 export const INNER: readonly RightSpec[] = [
-  named(() => i18next.t('common:nav.profile'), { id: 'facts', icon: 'file', to: { page: 'memory', view: 'about' } }),
-  named(() => i18next.t('plugins:coding_sessions'), { id: 'sessions', icon: 'monitor', plugin: 'coding_sessions', to: { page: 'tasks', tab: 'sessions' } }),
-  named(() => i18next.t('plugins:motion_generation'), { id: 'generate', icon: 'bolt', plugin: 'motion_generation', to: { page: 'character', pane: 'generate' } }),
-  named(() => i18next.t('surfaces:ring.goMocap'), { id: 'mocap', icon: 'eye', plugin: 'motion_capture', to: { page: 'character', pane: 'mocap' } }),
-  named(() => i18next.t('home:right.her'), { id: 'her', icon: 'user', to: { page: 'overview', tab: 'char' } }),
+  named(() => i18next.t('common:nav.profile'), { id: 'facts', icon: 'g-memory', to: { page: 'memory', view: 'about' } }),
+  named(() => i18next.t('plugins:coding_sessions'), { id: 'sessions', icon: 'terminal', plugin: 'coding_sessions', to: { page: 'tasks', tab: 'sessions' } }),
+  named(() => i18next.t('plugins:motion_generation'), { id: 'generate', icon: 'motion-new', plugin: 'motion_generation', to: { page: 'character', pane: 'generate' } }),
+  named(() => i18next.t('surfaces:ring.goMocap'), { id: 'mocap', icon: 'mocap', plugin: 'motion_capture', to: { page: 'character', pane: 'mocap' } }),
+  named(() => i18next.t('home:right.her'), { id: 'her', icon: 'character', to: { page: 'overview', tab: 'char' } }),
   // The page fills its 应用 tab only while 屏幕感知 is on (agentd's brief focus.enabled).
   named(() => i18next.t('home:right.time'), { id: 'time', icon: 'g-trace', plugin: 'screen_awareness', to: { page: 'overview', tab: 'tm' } }),
-  named(() => i18next.t('home:right.privacy'), { id: 'privacy', icon: 'privacy', to: { page: 'settings', group: 'privacy' } }),
+  named(() => i18next.t('home:right.privacy'), { id: 'privacy', icon: 'shield', to: { page: 'settings', group: 'privacy' } }),
   named(() => i18next.t('common:nav.chatTurns'), { id: 'turns', icon: 'g-chat', dev: true, to: { page: 'diag', tab: 'turns' } }),
   named(() => i18next.t('common:nav.logs'), { id: 'logs', icon: 'data', dev: true, to: { page: 'diag', tab: 'logs' } }),
 ];

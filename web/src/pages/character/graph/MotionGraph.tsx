@@ -306,7 +306,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
       <div className={styles.top}>
         <RoundKey kind="back" label={t('graph.back')} onClick={leave} />
         <span className={styles.crumb}>
-          <Icon name="hand" size={20} />
+          <Icon name="hub" size={20} />
           {name}
           <em>/</em>
           <span>{t('graph.title')}</span>

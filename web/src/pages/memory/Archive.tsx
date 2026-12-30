@@ -5,7 +5,7 @@ import type { Fact } from '../../domain';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
-import { Btn, Empty, Icon, Kbd, PageEmpty, pageKeysOff, Pill, SecHead, Skel } from '../../ui';
+import { Btn, Empty, Icon, Kbd, PageEmpty, pageKeysOff, Pill, SecHead, Skel, type IconName } from '../../ui';
 import { IndexCell } from '../../ui/game';
 import type { Evidence } from './data';
 import { Detail } from './Detail';
@@ -17,6 +17,7 @@ import type { FactWrites } from './useFacts';
 import styles from './Cols.module.css';
 
 type Pick = 'all' | Cat;
+const CAT_ICON = { all: 'grid', about: 'persona', pref: 'm-pref', deal: 'm-deal', exp: 'm-exp', other: 'm-clue' } as const satisfies Record<Pick, IconName>;
 const EMPTY_FACTS: Fact[] = [];
 
 interface FactRowProps {
@@ -218,7 +219,7 @@ export function Archive({ facts, failed, now, interactive, fresh, initialSel, q,
         {scope != null && <p className={styles.scope}>{t('archive.scope', { who: scope })}</p>}
         <Plate name={loaded ? (all.find((f) => f.kind === 'name')?.text ?? null) : undefined} hint={!blank} selected={cat === 'about'} onClick={() => pick('about')} />
         {cells.map((c, i) => (
-          <IndexCell key={c.id} i={i} label={c.label} count={count(c.id)} pressed={cat === c.id} onClick={() => pick(c.id)} />
+          <IndexCell key={c.id} i={i} icon={<Icon name={CAT_ICON[c.id]} size={20} />} label={c.label} count={count(c.id)} pressed={cat === c.id} onClick={() => pick(c.id)} />
         ))}
       </LeftCol>
       <section className={styles.ccol} aria-label={t('common:nav.memory')}>

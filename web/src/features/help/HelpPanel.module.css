@@ -178,7 +178,6 @@
   right: -5px;
 }
 
-.icon,
 .contour {
   display: none;
 }
@@ -194,30 +193,9 @@
   mask: url('/game-ui/kit/deco_settings_bg_contour.png') right center / 430px 100% no-repeat;
 }
 
-:global(html[data-kit]) .icon {
-  display: block;
+.icon {
+  display: grid;
   flex: none;
-  width: 20px;
-  height: 20px;
-  background: currentColor;
-  mask: var(--icon) center / 100% 100% no-repeat;
-}
-
-:global(html[data-kit]) .tab[aria-selected='true'] .icon {
-  width: 25px;
-  height: 25px;
-}
-
-:global(html[data-kit]) .tab[data-tab='notice'] {
-  --icon: url('/game-ui/kit/questionnaire_icon.png');
-}
-
-:global(html[data-kit]) .tab[data-tab='manual'] {
-  --icon: url('/game-ui/kit/wiki_icon.png');
-}
-
-:global(html[data-kit]) .tab[data-tab='trouble'] {
-  --icon: url('/game-ui/kit/ui_main_menu_notice_btn.png');
 }
 
 /* List: it reaches 34 px over the paper, so the chosen strip's point and the NEW tags are not cut by its scrolling. The

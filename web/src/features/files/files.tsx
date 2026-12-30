@@ -8,13 +8,10 @@ import { explain, isConflict, shellReason } from '../../domain/errorText';
 import { Confirm } from '../../shell/feedback';
 import { settled, toast } from '../../shell/toast';
 import { ContextMenu, Icon, type MenuItem } from '../../ui';
-import { KitGlyph } from '../../ui/game';
 
-/** 28: the item cell's game sprite. 16: a line icon, as the sprite for a document reads as a gear at that size. */
 export function FileGlyph({ name, size }: { name: string; size: 16 | 28 }) {
-  const data = /\.(csv|tsv|json|xlsx?|ods)$/i.test(name);
-  if (size === 28) return <KitGlyph name={data ? 'hubdata' : 'narrate'} size={28} />;
-  return <Icon name={data ? 'grid' : /\.(png|jpe?g|gif|webp|heic|svg)$/i.test(name) ? 'g-image' : 'file'} size={16} />;
+  const icon = /\.(csv|tsv|json|xlsx?|ods)$/i.test(name) ? 'sheet' : /\.(png|jpe?g|gif|webp|heic|svg)$/i.test(name) ? 'image' : 'file';
+  return <Icon name={icon} size={size} />;
 }
 
 interface FileKeys<F> {

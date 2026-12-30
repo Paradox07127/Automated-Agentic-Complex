@@ -80,19 +80,19 @@ export function DockRoot() {
 
   const away = offline ? t('dock.agentdOff') : undefined;
   const voice: OptionStackItem = talk ? {
-    id: 'talk', icon: 'icon_profile_voice', live: true,
+    id: 'talk', icon: 'voice', live: true,
     label: t(live ? (held ? 'dock.talkHoldDraft' : 'dock.talkTapDraft') : held ? 'dock.talkHold' : 'dock.talkTap'),
   } : {
-    id: 'talk', icon: 'icon_profile_voice', live: false,
+    id: 'talk', icon: 'voice', live: false,
     label: t(live ? 'dock.collabVoice' : 'dock.holdToTalk'),
     off: away ?? (state?.voice === 'denied' ? t('dock.micDenied') : state?.voice === 'off' ? t('dock.voiceOff') : undefined),
   };
   // While she records only 说话 is left.
   const items: OptionStackItem[] = talk ? [voice] : [
-    { id: 'quickInput', label: t('dock.say'), icon: 'sns_icon_chat', off: away },
+    { id: 'quickInput', label: t('dock.say'), icon: 'g-chat', off: away },
     voice,
-    live ? { id: 'focus', label: t('dock.openPanel'), icon: 'icon_settings_video', off: away }
-      : { id: 'look', label: t('dock.lookScreen'), icon: 'icon_settings_video', off: away ?? (canLook ? undefined : t('dock.lookOff')) },
+    live ? { id: 'focus', label: t('dock.openPanel'), icon: 'awareness', off: away }
+      : { id: 'look', label: t('dock.lookScreen'), icon: 'awareness', off: away ?? (canLook ? undefined : t('dock.lookOff')) },
   ];
 
   const dock = state?.dock;

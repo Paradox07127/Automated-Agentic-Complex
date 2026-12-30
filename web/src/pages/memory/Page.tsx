@@ -162,9 +162,9 @@ export function MemoryPage() {
     />
   );
   const tabs = [
-    { id: 'about', label: t('common:nav.profile'), icon: 'file' as const, sprite: 'narrate' as const, dormant: profileBlock(plugins)?.reason },
-    { id: 'projects', label: t('common:nav.projects'), icon: 'folder' as const, sprite: 'backpack_icon' as const, dormant: plugins.daily_brief ? undefined : offReason('daily_brief') },
-    { id: 'activity', label: t('common:nav.recap'), icon: 'history' as const, sprite: 'ui_main_menu_date_btn' as const, guide: plugins.screen_awareness ? 'memory-review' : undefined, dormant: plugins.screen_awareness ? undefined : offReason('screen_awareness') },
+    { id: 'about', label: t('common:nav.profile'), icon: 'g-memory' as const, dormant: profileBlock(plugins)?.reason },
+    { id: 'projects', label: t('common:nav.projects'), icon: 'folder' as const, dormant: plugins.daily_brief ? undefined : offReason('daily_brief') },
+    { id: 'activity', label: t('common:nav.recap'), icon: 'history' as const, guide: plugins.screen_awareness ? 'memory-review' : undefined, dormant: plugins.screen_awareness ? undefined : offReason('screen_awareness') },
   ];
   const projects = (
     <Projects

@@ -223,7 +223,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
             id={`ef-slash-${i}`}
             selected={i === picked}
             disabled={m.action.off != null}
-            icon={<FeatureIcon name="icon_magnifier" src={m.action.icon} size={18} state="off" />}
+            icon={<FeatureIcon name="component" src={m.action.icon} size={18} state="off" />}
             label={m.action.label}
             hint={m.action.off ?? m.action.hint}
             onHover={() => setPick(i)}

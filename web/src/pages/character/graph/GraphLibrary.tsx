@@ -11,7 +11,7 @@ const SHOWN = 3;
 export const DRAG_TYPE = 'application/x-motion-clip';
 
 const KIND = { pose: 'base', game: 'game', imported: 'own', generated: 'own', trigger: 'trig' } as const;
-const ICON = { pose: 'user', game: 'hand', imported: 'upload', generated: 'star', trigger: 'bolt' } as const;
+const ICON = { pose: 'user', game: 'motions', imported: 'upload', generated: 'motion-new', trigger: 'trigger' } as const;
 
 interface GraphLibraryProps {
   items: LibraryItem[];

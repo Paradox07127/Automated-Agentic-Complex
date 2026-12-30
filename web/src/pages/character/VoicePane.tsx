@@ -111,8 +111,8 @@ export function VoicePane({ character, toast, tab: opensOn }: VoicePaneProps) {
   return (
     <Panel
       tabs={[
-        { id: 'log', label: t('common:nav.audioLog'), icon: 'icon_profile_voice_2' },
-        { id: 'cfg', label: t('common:nav.voiceStyle'), icon: 'icon_setting_voicemanage' },
+        { id: 'log', label: t('common:nav.audioLog'), icon: 'speech' },
+        { id: 'cfg', label: t('common:nav.voiceStyle'), icon: 'voice' },
       ]}
       value={tab} onTab={(id) => setTab(id as VoiceTab)} pane="voice">
       {plugins.voice && (

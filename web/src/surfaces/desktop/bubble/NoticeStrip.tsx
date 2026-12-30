@@ -1,7 +1,6 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { gameClips } from '../../../design/gameClips.generated';
 import { useGameClip } from '../../../ui/fx/useGameClip';
-import { isKitGlyph, KitGlyph, type KitGlyphName } from '../../../ui/game/KitGlyph';
 import { Icon, type IconName } from '../../../ui/Icon';
 import { TimerLine } from './TimerLine';
 import type { CollapseTimer } from './useCollapse';
@@ -14,7 +13,7 @@ export type NoticeTone = 'remind' | 'done' | 'error' | 'warn';
 interface NoticeStripProps {
   tone: NoticeTone;
   /** Before the word: a line icon in the kind's colour, or a game sprite in white. */
-  icon: IconName | KitGlyphName;
+  icon: IconName;
   /** The kind's word, in the head. */
   word: string;
   /** At the head's right: how long ago a reminder came, 刚刚 for a result. */
@@ -54,7 +53,7 @@ export function NoticeStrip({ tone, icon: sprite, word, time, title, sub, tag, o
     <div ref={ref} className={styles.strip} data-strip="" data-tone={tone} data-peek="" data-open={tone === 'remind' ? '' : undefined} data-region="" data-theme="dark" role={tone === 'error' ? 'alert' : 'status'} data-g="toast">
       <div className={styles.head}>
         <span className={styles.icon} aria-hidden="true">
-          {isKitGlyph(sprite) ? <KitGlyph name={sprite} size={20} /> : <Icon name={sprite} size={16} />}
+          <Icon name={sprite} size={16} />
         </span>
         <b data-g="label">{word}</b>
         {tag && <i className={styles.tag}>{tag}</i>}

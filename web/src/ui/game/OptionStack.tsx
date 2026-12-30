@@ -1,19 +1,7 @@
 import { useEffect, useRef, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { fxCalm } from '../fx/motion';
 import { Icon, type IconName } from '../Icon';
-import { KitGlyph } from './KitGlyph';
 import styles from './OptionStack.module.css';
-
-/** The game sprites a row takes (board .d-opt), at the board's width × height. */
-const ROW_SPRITE = {
-  sns_icon_chat: [22, 22],
-  icon_profile_voice: [30, 32],
-  icon_settings_video: [20, 20],
-} as const satisfies Record<string, readonly [number, number]>;
-
-export type OptionSprite = keyof typeof ROW_SPRITE;
-
-const isSprite = (name: string): name is OptionSprite => Object.hasOwn(ROW_SPRITE, name);
 
 /** A row's leave and the stagger between rows, as OptionStack.module.css plays them. */
 const OUT_MS = 167;
@@ -23,7 +11,7 @@ const STAGGER_MS = 40;
 export interface OptionStackItem {
   id: string;
   label: string;
-  icon: IconName | OptionSprite;
+  icon: IconName;
   off?: string;
   live?: boolean;
 }
@@ -104,8 +92,8 @@ export function OptionStack({ items, side = 'right', compact, note, onPick, onPi
           onLostPointerCapture={end('cancel')}
         >
           <span className={styles.plate} aria-hidden="true" />
-          <span className={styles.ico} data-sprite={isSprite(it.icon) || undefined} aria-hidden="true">
-            {isSprite(it.icon) ? <KitGlyph name={it.icon} size={ROW_SPRITE[it.icon][0]} height={ROW_SPRITE[it.icon][1]} /> : <Icon name={it.icon} size={24} />}
+          <span className={styles.ico} aria-hidden="true">
+            <Icon name={it.icon} size={24} />
           </span>
           {!compact && <span className={styles.name}>{it.label}</span>}
         </button>

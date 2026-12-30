@@ -38,7 +38,6 @@ export * from './YellowKey';
 export * from './TimeMark';
 export * from './Facts';
 export * from './PickBar';
-export * from './KitGlyph';
 export * from './RadioPill';
 export * from './FitCell';
 export * from './SelPlate';

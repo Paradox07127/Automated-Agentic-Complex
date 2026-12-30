@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Btn, Icon, InfoTip, SRowCompactScope, Switch, type IconName } from '../../ui';
-import { FeatureIcon, GameSeg, type KitGlyphName } from '../../ui/game';
+import { FeatureIcon, GameSeg } from '../../ui/game';
 import type { FeatureState } from './graph';
 import styles from './board.module.css';
 
@@ -24,7 +24,7 @@ interface DetailFrameProps extends FrameState {
   /** `set-<row>` of the feature's switch, for a link to it and a tour. */
   anchor?: string;
   name: string;
-  icon: readonly [KitGlyphName, number];
+  icon: IconName;
   src?: string | null | undefined;
   state: FeatureState;
   what: string;
@@ -56,7 +56,7 @@ function RoundKey({ icon, label, focus, onClick }: { icon: IconName; label: stri
 }
 
 /** A feature's details: its name, switch and notice over 介绍 and 设置; opened out, the three stand side by side. */
-export function DetailFrame({ mode, brief, tab, onTab, onOpen, onClose, anchor, name, icon: [glyph, px], src, state, what, tip, mark, power, notice, links, first, intro, aside, settings }: DetailFrameProps) {
+export function DetailFrame({ mode, brief, tab, onTab, onOpen, onClose, anchor, name, icon, src, state, what, tip, mark, power, notice, links, first, intro, aside, settings }: DetailFrameProps) {
   const { t } = useTranslation('settings');
   // The tab stays what it was at first, also once the switch is turned.
   const [home] = useState(first);
@@ -96,7 +96,7 @@ export function DetailFrame({ mode, brief, tab, onTab, onOpen, onClose, anchor, 
           </div>
         )}
         <div className={styles.top}>
-          <FeatureIcon name={glyph} src={src} size={Math.round((px * 4) / 3)} tile={54} state={state} />
+          <FeatureIcon name={icon} src={src} size={32} tile={54} state={state} />
           <h3 className={styles.dname}>
             <span>{name}</span>
             {info && <InfoTip>{info}</InfoTip>}

@@ -5,7 +5,6 @@ import { Btn } from './Btn';
 import { OffGlyph } from './game/PowerState';
 import { Icon, type IconName } from './Icon';
 import { IconBtn } from './IconBtn';
-import { GlyphOrIcon, type KitGlyphName } from './game/KitGlyph';
 import { ExitFade } from './overlay';
 import { placePopup, useAway, usePopupLayer } from './popup';
 import styles from './Menu.module.css';
@@ -16,7 +15,7 @@ import dots from './MenuDots.module.css';
  *  desc is a line of what it is for, after the label (an off entry's reason takes its place, without the ⊗);
  *  current marks the entry for where the user is now. */
 export type MenuItem =
-  | { kind: 'item'; label: string; icon?: IconName | KitGlyphName; hint?: string; danger?: boolean; checked?: boolean; radio?: boolean; disabled?: boolean; reason?: string; off?: string; desc?: string; current?: boolean; onSelect?: () => void }
+  | { kind: 'item'; label: string; icon?: IconName; hint?: string; danger?: boolean; checked?: boolean; radio?: boolean; disabled?: boolean; reason?: string; off?: string; desc?: string; current?: boolean; onSelect?: () => void }
   | { kind: 'sep' }
   | { kind: 'head'; label: string };
 
@@ -135,7 +134,7 @@ function MenuList({
             {(it.checked !== undefined || it.radio) && <span className={styles.box} aria-hidden="true" />}
             {iconCol && (
               <span className={styles.icon} aria-hidden="true">
-                {it.icon && <GlyphOrIcon name={it.icon} size={16} />}
+                {it.icon && <Icon name={it.icon} size={16} />}
               </span>
             )}
             <span className={styles.text}>

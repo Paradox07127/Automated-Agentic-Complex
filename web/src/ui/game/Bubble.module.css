@@ -34,18 +34,6 @@
   height: 100%;
 }
 
-:global(html[data-kit]) .msg[data-kind='me'] .face > svg {
-  display: none;
-}
-
-:global(html[data-kit]) .msg[data-kind='me'] .face::before {
-  content: '';
-  width: 100%;
-  height: 100%;
-  background: var(--ef-hud-ink);
-  mask: url('/game-ui/kit/sns_icon_friend.png') center / 60% no-repeat;
-}
-
 .bub {
   min-width: 0;
   max-width: 72%;

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { KitGlyph, PickBox } from '../../ui/game';
+import { PickBox } from '../../ui/game';
 import styles from './PkgRow.module.css';
+import { Icon } from '../../ui';
 
 /** 角色包列表的标题行（样机 .cr-pkh） */
 interface PkgHeadProps {
@@ -45,7 +46,7 @@ export function PkgRow({ head, mark, name, en, version, sub, own, tags, size, ac
     <>
       <span className={styles.hd}>
         {bad ? (
-          <KitGlyph name="icon_settings_warning" size={28} />
+          <Icon name="warn" size={28} />
         ) : (
           head
         )}

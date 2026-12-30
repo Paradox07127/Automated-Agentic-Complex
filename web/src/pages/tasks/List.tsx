@@ -4,7 +4,6 @@ import { memo, useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
 import { Btn, Icon, Pill, Row as Cell, SecHead, useCountdown, useGameClip } from '../../ui';
-import { KitGlyph } from '../../ui/game';
 import { useRowIn } from './motion';
 import type { Timed } from '../../domain/timed';
 import type { ListRow, RowGroup, Shape } from './rows';
@@ -103,7 +102,7 @@ const Row = memo(function Row({ row, index, selected, onSelect }: RowProps) {
         data-nav-target={`task-${row.id}`}
         category={row.category}
         selected={selected}
-        icon={row.icon ? <Icon name={row.icon} size={28} /> : <KitGlyph name="mission" size={34} />}
+        icon={row.icon ? <Icon name={row.icon} size={28} /> : <Icon name="g-task" size={34} />}
         title={row.title}
         sub={sub}
         tip={`${row.title} │ ${sub}`}
@@ -130,7 +129,7 @@ function ReminderRow({ c, index, now, busy, selected, onSelect, onCancel }: { c:
         category="timed"
         selected={selected}
         onClick={() => onSelect(c.id)}
-        icon={<KitGlyph name="mission" size={34} />}
+        icon={<Icon name="g-task" size={34} />}
         title={c.text}
         sub={when}
         tip={`${c.text} │ ${when}`}

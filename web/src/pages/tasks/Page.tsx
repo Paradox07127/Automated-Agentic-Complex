@@ -61,10 +61,10 @@ export function TasksPage() {
   const agentOn = plugins.personal_agent;
   const remindersOn = plugins.light_ai;
   const tabList = [
-    { id: 'run', label: t('common:status.inProgress'), icon: 'mission' as const },
-    ...(plugins.coding_sessions ? [{ id: 'sessions', label: t('page.tabs.sessions'), icon: 'icon_settings_computer' as const }] : []),
-    ...(remindersOn ? [{ id: 'sched', label: t('page.tabs.sched'), icon: 'ui_main_menu_date_btn' as const }] : []),
-    { id: 'done', label: t('common:nav.history'), icon: 'narrate' as const },
+    { id: 'run', label: t('common:status.inProgress'), icon: 'g-task' as const },
+    ...(plugins.coding_sessions ? [{ id: 'sessions', label: t('page.tabs.sessions'), icon: 'terminal' as const }] : []),
+    ...(remindersOn ? [{ id: 'sched', label: t('page.tabs.sched'), icon: 'timer' as const }] : []),
+    { id: 'done', label: t('common:nav.history'), icon: 'history' as const },
   ];
   const dev = useDevMode();
   const navigate = useNavigate();

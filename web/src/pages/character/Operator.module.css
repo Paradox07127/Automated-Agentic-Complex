@@ -159,7 +159,7 @@
   padding-top: var(--ef-sp-2);
 }
 
-.graph > [data-stub='KitGlyph'] {
+.graph > [data-stub='Icon'] {
   color: var(--ef-accent);
 }
 

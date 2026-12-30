@@ -1,7 +1,7 @@
 import type { PluginId } from '../plugins/plugins.generated.mts';
 
-/** What the menus, the keys and the window's frame need of a main-window page; `Icon`, `Glyph` and `Clip` are the web's names. */
-export interface Page<Icon = string, Glyph = string, Clip = string> {
+/** What the menus, the keys and the window's frame need of a main-window page; `Icon` and `Clip` are the web's names. */
+export interface Page<Icon = string, Clip = string> {
   /** Its name's key under `common:nav`. */
   name: string;
   /** Drawn before the name in the page menu, ⌘K and 主页's keys. */
@@ -19,8 +19,6 @@ export interface Page<Icon = string, Glyph = string, Clip = string> {
   pluginsAny?: readonly PluginId[];
   /** How its top is drawn: its mark (// 任务) unless set; `path` a path bar (icon › 记忆 › level), `stage` her name over her stage. */
   look?: 'path' | 'stage';
-  /** The game's icon left of the title. */
-  glyph?: Glyph;
   /** Its own ground starts at the window's top edge, under the top: the top has no band of its own. */
   underTop?: true;
   /** false: no lattice in the window's corner; its half-clear boxes reach there and would show it through. */
@@ -31,17 +29,17 @@ export interface Page<Icon = string, Glyph = string, Clip = string> {
 
 /** Every main-window page by its route id, those with a key in the keys' order. */
 export const PAGES = {
-  home: { name: 'home', icon: 'grid', en: 'Home', order: 5, hotkey: '⌘0', exit: 'watchOut' },
-  overview: { name: 'dailyReport', icon: 'sun', en: 'Briefing', order: 10, hotkey: '⌘1',
-    look: 'path', glyph: 'adventurebook_icon', underTop: true },
-  chat: { name: 'chat', icon: 'send', en: 'Chat', order: 20, hotkey: '⌘2', pluginsAny: ['light_ai'], lattice: false, exit: 'snsFriendOut' },
-  memory: { name: 'memory', icon: 'data', en: 'Memory', order: 30, hotkey: '⌘3', pluginsAny: ['light_ai', 'daily_brief', 'screen_awareness'],
-    look: 'path', glyph: 'narrate', underTop: true },
-  character: { name: 'operator', icon: 'user', en: 'Character', order: 15, hotkey: '⌘4', look: 'stage', glyph: 'charinfo_icon', underTop: true, exit: 'charInfoOut' },
-  tasks: { name: 'tasks', icon: 'clock', en: 'Tasks', order: 40, hotkey: '⌘5', pluginsAny: ['light_ai', 'coding_sessions'], underTop: true },
-  features: { name: 'features', icon: 'hand', en: 'Features', order: 75, hotkey: '⌘6', underTop: true },
+  home: { name: 'home', icon: 'home', en: 'Home', order: 5, hotkey: '⌘0', exit: 'watchOut' },
+  overview: { name: 'dailyReport', icon: 'report', en: 'Briefing', order: 10, hotkey: '⌘1',
+    look: 'path', underTop: true },
+  chat: { name: 'chat', icon: 'g-chat', en: 'Chat', order: 20, hotkey: '⌘2', pluginsAny: ['light_ai'], lattice: false, exit: 'snsFriendOut' },
+  memory: { name: 'memory', icon: 'g-memory', en: 'Memory', order: 30, hotkey: '⌘3', pluginsAny: ['light_ai', 'daily_brief', 'screen_awareness'],
+    look: 'path', underTop: true },
+  character: { name: 'operator', icon: 'character', en: 'Character', order: 15, hotkey: '⌘4', look: 'stage', underTop: true, exit: 'charInfoOut' },
+  tasks: { name: 'tasks', icon: 'g-task', en: 'Tasks', order: 40, hotkey: '⌘5', pluginsAny: ['light_ai', 'coding_sessions'], underTop: true },
+  features: { name: 'features', icon: 'component', en: 'Features', order: 75, hotkey: '⌘6', underTop: true },
   settings: { name: 'settings', icon: 'settings', en: 'Settings', order: 80, hotkey: '⌘,', underTop: true, lattice: false, exit: 'settingOut' },
-  inbox: { name: 'inbox', icon: 'mail', en: 'Mailbox', order: 78, look: 'path', glyph: 'ui_main_menu_mail_btn', underTop: true, exit: 'mailOut' },
+  inbox: { name: 'inbox', icon: 'mail', en: 'Mailbox', order: 78, look: 'path', underTop: true, exit: 'mailOut' },
   diag: { name: 'diagnostics', icon: 'd-overview', en: 'Diagnostics', order: 110, devOnly: true, lattice: false },
   onboarding: { name: 'firstTimeSetup', icon: 'star', en: 'Onboarding', order: 90, nav: false, lattice: false },
 } as const satisfies Record<string, Page>;

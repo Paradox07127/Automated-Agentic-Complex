@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { gameClips } from '../design/gameClips.generated';
 import { keyText } from '../bridge/platformText';
 import { Icon, isTyping, Menu, pageKeysOff, useGameClip, type MenuItem } from '../ui';
-import { KitGlyph, RoundKey } from '../ui/game';
+import { RoundKey } from '../ui/game';
 import { usePageTop } from './headerSlot';
 import { navigate, pageTitle, type PageId } from './nav';
 import { usePlugins } from './plugins';
@@ -70,7 +70,7 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
     ...(dev.length > 0 ? [{ kind: 'sep' as const }] : []),
     ...dev.map(toItem),
   ];
-  const { icon, glyph, look = 'mark' } = route(activeId ?? '') ?? {};
+  const { icon, look = 'mark' } = route(activeId ?? '') ?? {};
   const pageTop = usePageTop();
   const levels = pageTop.title ?? [title];
   // A page sits one level under 主页 unless it put a level of its own above where it is now.
@@ -148,7 +148,7 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
         {above !== 'none' && <RoundKey kind="back" label={above ? t('commandBar.up', { to: above.label }) : t('commandBar.home')} onClick={up} {...(look === 'path' ? { size: 32 as const } : {})} />}
         {look === 'path' ? (
           <div className={styles.path}>
-            {glyph ? <KitGlyph name={glyph} size={16} /> : icon && <Icon name={icon} size={16} />}
+            {icon && <Icon name={icon} size={16} />}
             <em aria-hidden="true">›</em>
             <span className={styles.title}>{menu}</span>
             {lower.map((l, i) => (
@@ -160,8 +160,8 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
           </div>
         ) : (
           <div className={styles.title}>
-            {look === 'stage' && glyph && <KitGlyph name={glyph} size={38} />}
-            {look === 'mark' && <KitGlyph name="deco_assembly07" size={32} height={8} />}
+            {look === 'stage' && icon && <Icon name={icon} size={34} />}
+            {look === 'mark' && <span className={styles.tick} aria-hidden="true" />}
             {menu}
             {lower.map((l, i) => (
               <span key={i} className={styles.level}>

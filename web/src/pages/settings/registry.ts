@@ -17,7 +17,6 @@ import { useDevMode } from '../../shell/devMode';
 import type { NavTarget } from '../../shell/nav';
 import { pluginKey, usePlugins, type PluginState } from '../../shell/plugins';
 import type { IconName } from '../../ui';
-import type { KitGlyphName } from '../../ui/game';
 
 // 角色, AI 引擎 and 隐私与数据 keep the ids 'behavior', 'kernel' and 'privacy' that other pages and agentd actions link to.
 export const DEFAULT_GROUP: GroupId = 'general';
@@ -25,15 +24,15 @@ export const DEFAULT_GROUP: GroupId = 'general';
 /** Where a row is: a group of 设置, or a plug-in's card on 功能. */
 export type RowGroup = GroupId | 'features';
 
-export const GROUP_ICON: Record<GroupId, IconName | KitGlyphName> = {
-  general: 'ui_main_menu_option_btn',
-  behavior: 'charinfo_icon',
-  desktop: 'icon_settings_computer',
+export const GROUP_ICON: Record<GroupId, IconName> = {
+  general: 'settings',
+  behavior: 'character',
+  desktop: 'monitor',
   render: 'image',
-  kernel: 'hubdata',
-  privacy: 'icon_settings_account',
-  keys: 'icon_settings_key',
-  about: 'icon_settings_other',
+  kernel: 'kernel',
+  privacy: 'shield',
+  keys: 'keys',
+  about: 'info',
 };
 
 export const groupLabel = (id: string): string => SETTING_GROUPS.find((g) => g.id === id)!.label;

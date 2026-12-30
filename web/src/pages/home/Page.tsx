@@ -56,8 +56,6 @@ import styles from './Home.module.css';
 const LEFT: readonly string[] = ['character', 'chat', 'features', 'memory'];
 /** The watch's CharInfo, Activity, Gacha and Purchase keys, top to bottom. */
 const LEFT_G = ['charInfo', 'activity', 'gacha', 'purchase'] as const;
-/** The game's icon each page's key wears where the app has the game's sprites. */
-const GLYPH = { character: 'charinfo', chat: 'sns', memory: 'wiki' } as const;
 
 /** 显示 on her card while she is hidden: its bottom right corner, over the chevron and clear of the line saying what she
  *  does; a longer word grows leftward. */
@@ -188,7 +186,7 @@ export function HomePage() {
       <div className={styles.layer} style={z(40)} role="group" aria-label={t('page.mainPages')} data-guide="home-pages" data-guide-fit="">
         {left.map((t, i) => {
           const k = LEFT_KEYS[i]!;
-          return <WatchKey key={t.id} box={k.box} pts={k.pts} mid={k.mid} big shift={KEY_SHIFT} plate={(i + 1) as 1 | 2 | 3 | 4} glyph={GLYPH[t.id as keyof typeof GLYPH]} icon={t.icon} title={t.title} hotkey={t.hotkey} dormant={t.dormant} dot={t.dot} g={LEFT_G[i]} onClick={t.onClick} />;
+          return <WatchKey key={t.id} box={k.box} pts={k.pts} mid={k.mid} big shift={KEY_SHIFT} plate={(i + 1) as 1 | 2 | 3 | 4} icon={t.icon} title={t.title} hotkey={t.hotkey} dormant={t.dormant} dot={t.dot} g={LEFT_G[i]} onClick={t.onClick} />;
         })}
       </div>
     );
@@ -283,6 +281,7 @@ export function HomePage() {
       character && (
         <CharCard
           box={CARD}
+          id={character.id}
           name={who?.name ?? pageTitle(character.id)}
           head={who?.head ?? null}
           cover={who?.card}
@@ -298,7 +297,7 @@ export function HomePage() {
     const chat = routeOf('chat');
     const chatOff = chat && routeBlock(chat, plugins);
     const talk = { icon: 'send', title: t('right.quickInput'), dormant: chatOff?.reason, onClick: () => (chatOff ? go(chatOff.to) : void openQuickInput()) } as const;
-    return <BottomBar left={talk} right={today && { icon: 'grid', title: pageTitle(today.id), onClick: () => go({ page: 'overview' }) }} />;
+    return <BottomBar left={talk} right={today && { icon: 'report', title: pageTitle(today.id), onClick: () => go({ page: 'overview' }) }} />;
     // `routeOf` reads `routes`.
   }, [routes, plugins, today, t]);
 

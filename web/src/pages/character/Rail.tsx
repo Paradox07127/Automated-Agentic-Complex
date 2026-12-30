@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { KitGlyphName } from '../../ui/game';
 import type { NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
@@ -8,21 +7,22 @@ import { offReason, switchRoute } from '../../shell/switches';
 import { RailCell } from './RailCell';
 import { needsModel } from './operatorScene';
 import styles from './Rail.module.css';
+import type { IconName } from '../../ui';
 
 export type RailItem = 'overview' | 'look' | 'motion' | 'generate' | 'mocap' | 'voice' | 'persona';
 
 interface Item {
   id: RailItem;
-  icon: KitGlyphName;
+  icon: IconName;
 }
 
 const ITEMS: readonly Item[] = [
-  { id: 'overview', icon: 'charinfo_icon' },
-  { id: 'look', icon: 'backpack_icon' },
-  { id: 'motion', icon: 'icon_profile_barbell' },
-  { id: 'generate', icon: 'icon_explore' },
-  { id: 'voice', icon: 'icon_profile_voice_2' },
-  { id: 'persona', icon: 'icon_profile_record_2' },
+  { id: 'overview', icon: 'character' },
+  { id: 'look', icon: 'outfit' },
+  { id: 'motion', icon: 'motions' },
+  { id: 'generate', icon: 'motion-new' },
+  { id: 'voice', icon: 'speech' },
+  { id: 'persona', icon: 'persona' },
 ];
 
 /** The sections a plug-in makes. Off, one is locked, and its page still opens: it says how to turn it on, and the saved motions stay the user's. */
@@ -91,12 +91,12 @@ export function Rail({ value, canRender = true, sub, onGo, onMmd, onCurrent }: R
           <i className={styles.ruler} aria-hidden="true" />
           <RailCell
             label={t('common:nav.dance')}
-            icon="icon_jump_btn_character"
+            icon="dance"
             dormant={locked('dance')}
             current={value === 'mmd'}
             onClick={() => (value === 'mmd' ? onCurrent?.() : onMmd?.(mmd))}
           />
-          {cell({ id: 'mocap', icon: 'icon_common_live' })}
+          {cell({ id: 'mocap', icon: 'mocap' })}
         </>
       )}
     </nav>

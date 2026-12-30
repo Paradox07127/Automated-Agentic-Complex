@@ -9,8 +9,8 @@ import { bridgeFailure, type Failure } from '../../domain/errorText';
 import type { CharacterProfile } from '../../domain';
 import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate } from '../../shell/nav';
-import { Skel } from '../../ui';
-import { KitGlyph, type GameTab } from '../../ui/game';
+import { Icon, Skel } from '../../ui';
+import { type GameTab } from '../../ui/game';
 import { useCharEntrance, useDrawer, useSwitchFade } from './charMotion';
 import { Commit } from './Commit';
 import type { ConfirmSpec, Toast } from '../../shell/feedback';
@@ -235,13 +235,13 @@ export function Operator(p: OperatorProps) {
   const tabs: GameTab[] =
     at === 'look'
       ? [
-          { id: 'look', label: t('operator.tab.outfits'), icon: 'backpack_icon' },
-          ...(modTab ? [{ id: 'mod', label: t('operator.tab.mods'), icon: 'ui_main_menu_option_btn' as const }] : []),
+          { id: 'look', label: t('operator.tab.outfits'), icon: 'outfit' },
+          ...(modTab ? [{ id: 'mod', label: t('operator.tab.mods'), icon: 'component' as const }] : []),
         ]
       : [
-          { id: 'motion', label: t('operator.tab.library'), icon: 'icon_profile_barbell' },
-          { id: 'switches', label: t('operator.tab.switches'), icon: 'ui_main_menu_option_btn' },
-          { id: 'expression', label: t('common:nav.expressions'), icon: 'icon_sns_chat_emoticon' },
+          { id: 'motion', label: t('operator.tab.library'), icon: 'motions' },
+          { id: 'switches', label: t('operator.tab.switches'), icon: 'switches' },
+          { id: 'expression', label: t('common:nav.expressions'), icon: 'expression' },
         ];
   const tab = pane === 'look' ? lt : pane === 'motion' ? motionTab : pane;
   const onTab = (id: string) => {
@@ -487,6 +487,7 @@ export function Operator(p: OperatorProps) {
               {ch.name}
             </h2>
             <span className={plateStyles.voice} title={plateVoice}>
+              <Icon name="sound" size={15} />
               {plateVoice}
             </span>
           </div>
@@ -496,7 +497,7 @@ export function Operator(p: OperatorProps) {
       {chain && (
         <div ref={chainRef} className={styles.chain}>
           <button type="button" className={styles.graph} data-stub="ChainKey" onClick={() => go({ pane: 'chain' })}>
-            <KitGlyph name="charfomation_icon" size={20} />
+            <Icon name="hub" size={20} />
             <span className={styles.graphName}>{t('operator.tab.chain')}</span>
             <i className={styles.ex} aria-hidden="true" />
           </button>

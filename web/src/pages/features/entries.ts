@@ -4,8 +4,8 @@ import { keyText } from '../../bridge/platformText';
 import i18next, { tKey } from '../../i18n';
 import { localized, type UserPlugin } from '../../shell/pluginTable';
 import { unmet } from '../../shell/switches';
-import type { KitGlyphName } from '../../ui/game';
 import type { RuntimeView } from '../settings/ctx';
+import type { IconName } from '../../ui';
 
 export interface FeatureEntry {
   id: string;
@@ -39,29 +39,8 @@ export function entriesOf(e: FeatureEntry): Array<{ place: string; what: string 
   });
 }
 
-/** The game sprite drawn for each line icon of the table, and its size in a 38 px square. */
-const SPRITE: Readonly<Record<string, [KitGlyphName, number]>> = {
-  'g-chat': ['sns_icon_chat', 24],
-  voice: ['icon_profile_voice', 34],
-  look: ['icon_explore', 24],
-  search: ['icon_magnifier', 20],
-  history: ['hubdata', 24],
-  file: ['icon_dialogue', 24],
-  'g-task': ['mission', 24],
-  kernel: ['btn_techtree', 24],
-  hand: ['icon_mouseinfo', 30],
-  hub: ['charfomation_icon', 24],
-  star: ['icon_btn_lv3_rotation', 24],
-  play: ['icon_settings_video', 24],
-  radio: ['icon_jump_btn_character', 24],
-  grid: ['game_tool_icon', 24],
-  sun: ['adventurebook_icon', 24],
-  eye: ['icon_common_live', 24],
-  'g-window': ['icon_sns_chat_06', 28],
-};
-
-/** A user plug-in's picture is no game sprite: FeatureIcon draws it from `src`, and the magnifier stands for one without. */
-export const iconOf = (icon: string | null): [KitGlyphName, number] => SPRITE[icon ?? ''] ?? ['icon_magnifier', 20];
+/** A user plug-in's own picture is drawn from `src`; the puzzle piece stands for one without. */
+export const iconOf = (icon: string | null): IconName => (icon ?? 'component') as IconName;
 
 const builtin = (id: string) => !id.includes('.');
 
