@@ -391,7 +391,7 @@ describe('her wheel', () => {
   it('a 免打扰 request on its way takes no second one, and its answer does not close a wheel opened since', async () => {
     const { request, notice, close, press, open, wheel } = await wheelOn();
     let answer = () => {};
-    request.mockImplementation(() => new Promise((r) => { answer = () => r({ status: 200, body: { quiet: true, quiet_until: null } } as never); }));
+    request.mockImplementation((method) => new Promise((r) => { if (method !== 'GET') answer = () => r({ status: 200, body: { quiet: true, quiet_until: null } } as never); }));
     await press('2', '1');
     await open();
     await press('2', '2');

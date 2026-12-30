@@ -23,6 +23,7 @@ import { GenerateTry } from './GenerateTry';
 import { LookPane, useModTable, type LookTab } from './LookPane';
 import { Manage } from './Manage';
 import { MocapTry } from './MocapTry';
+import { useFigures } from '../../features/character/figures';
 import { MotionSwitches, MotionTable } from './MotionTable';
 import { Panel } from './Panel';
 import { PersonaPane } from './PersonaPane';
@@ -99,6 +100,7 @@ export function Operator(p: OperatorProps) {
   const { t } = useTranslation(['character', 'common']);
   const actions = p.actions ?? NO_ACTIONS;
   const groups = useMemo(() => groupMotions(actions), [actions]);
+  const figures = useFigures(p.current);
   const rows = useMemo(() => groups.flatMap((g) => g.rows), [groups]);
   const [sel, setSel] = useState(p.motionRow ?? '');
   const [landed, setLanded] = useState(p.motionRow);
@@ -287,6 +289,7 @@ export function Operator(p: OperatorProps) {
   const table = unread || (
     <MotionTable
       groups={groups}
+      figures={figures}
       sel={motion?.id ?? ''}
       reveal={p.motionRow}
       onSel={(id) => {

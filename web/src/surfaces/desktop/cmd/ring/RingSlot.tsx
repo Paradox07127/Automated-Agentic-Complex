@@ -9,7 +9,12 @@ import { actionItems, currentFraming, danceItems, framingItems, giftOff, liveLab
 import { QuietCustom } from './QuietCustom';
 import { runCmdAction, type RunItem } from './run';
 import { WHEEL_BOX } from '../../../../../../protocol/ui-bridge/desktop.mts';
+import { useFigures } from '../../../../features/character/figures';
+import { MotionFigure } from '../../../../features/character/MotionFigure';
 import styles from './RingSlot.module.css';
+
+/** The side of a motion's figure in its slot. */
+const FIGURE = 44;
 
 /** The pick out, which outlives the open, and the mount, that sent it: no wheel takes another until it has answered. */
 let out: Promise<void> | null = null;
@@ -171,13 +176,19 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
     const [en, name] = OPENED_BY[level];
     return { items: levels[level](state), center: { en: en ?? `0${actionItems(state, [], null, [], null).findIndex((i) => i.id === 'poses') + 1}`, name: t(name), desc: '' } };
   }, [level, state, queue, resume, songs, actions, away, sharing, people, t]);
+  const figures = useFigures(rendered ?? '');
+  const held = state?.poses?.current;
+  const shown = useMemo(() => items.map((item) => {
+    const figure = figures[(item?.id === 'pose' ? item.pose : item?.id === 'poses' ? held : null) ?? ''];
+    return item && figure ? { ...item, picture: <MotionFigure figure={figure} size={FIGURE} /> } : item;
+  }), [items, figures, held]);
   return (
     <div data-theme="dark" data-keys={keys || undefined} data-region={custom ? undefined : ''} className={styles.box} style={{ width: WHEEL_BOX, height: WHEEL_BOX }}>
       {custom ? (
         <QuietCustom busy={busy} onStart={(minutes) => go({ id: 'quietFor', label: t('ring.custom'), minutes })} onBack={toWheel} />
       ) : (
         <GameWheel
-          items={items}
+          items={shown}
           center={center}
           origin={at}
           press={press}

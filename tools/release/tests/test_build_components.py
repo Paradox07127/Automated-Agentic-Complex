@@ -3,6 +3,7 @@ import json
 import os
 import shutil
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -193,6 +194,14 @@ class BuildComponentsTests(unittest.TestCase):
     def test_the_importer_has_what_it_gives_a_model_of_its_own(self):
         content = build_components.stage_content(self.stage / 'content') / 'model_import'
         self.assertLessEqual({'own_motions/motions.npz', 'own_motions/LICENSE', 'own_voice/reference.json', 'own_voice/reference.wav'}, {p.relative_to(content).as_posix() for p in content.rglob('*')})
+
+    def test_the_app_has_each_content_module_agentd_loads_by_name(self):
+        content, agentd = build_components.stage_content(self.stage / 'content'), build_components.ROOT / 'agent/agentd'
+        names = {name for path in agentd.rglob('*.py') if 'tests' not in path.parts
+                 for name in re.findall(r"""content_module\(['"]([\w.]+)['"]""", path.read_text(encoding='utf-8'))}
+        self.assertIn('import_vmd', names)
+        missing = {name for name in names if not (file := content / name.replace('.', '/')).is_dir() and not file.with_suffix('.py').is_file()}
+        self.assertEqual(missing, set(), 'add them to CONTENT_SOURCES')
 
 
 if __name__ == '__main__': unittest.main()

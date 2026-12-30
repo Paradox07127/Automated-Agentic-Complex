@@ -120,7 +120,7 @@ describe('motion library', () => {
   });
 
   it('says again on its row what an import left out, and nothing on a clean one', () => {
-    const show = (warnings: string[]) => <MotionTable groups={GROUPS} sel="" onSel={() => {}} onImport={() => {}} library={{ ...lib('si'), byId: { [ID]: { ...BVH, warnings } } }} onRemove={() => {}} offline={false} lock={false} />;
+    const show = (warnings: string[]) => <MotionTable figures={{}} groups={GROUPS} sel="" onSel={() => {}} onImport={() => {}} library={{ ...lib('si'), byId: { [ID]: { ...BVH, warnings } } }} onRemove={() => {}} offline={false} lock={false} />;
     const { rerender } = render(show(['scale_ignored', 'translation_ignored: Neck1', 'fingers_rest']));
     expect(within(rowOf()!).getByRole('img', { name: /导入提示/ }).getAttribute('title')).toBe('动作中骨骼的缩放或位移未应用\n动作不含手指动作，手指保持自然姿势');
     rerender(show([]));
@@ -129,7 +129,7 @@ describe('motion library', () => {
 
   it('drops an open rename and the picks when the character changes, so neither acts on the new one', async () => {
     const onRemove = vi.fn();
-    const table = (character: string) => <MotionTable groups={GROUPS} sel="" onSel={() => {}} onImport={() => {}} library={lib(character)} onRemove={onRemove} offline={false} lock={false} />;
+    const table = (character: string) => <MotionTable figures={{}} groups={GROUPS} sel="" onSel={() => {}} onImport={() => {}} library={lib(character)} onRemove={onRemove} offline={false} lock={false} />;
     const { rerender } = render(table('si'));
     await click(screen.getByRole('button', { name: '多选' }));
     await click(within(rowOf()!).getByRole('button', { name: /示例舞蹈/ }));
@@ -145,7 +145,7 @@ describe('motion library', () => {
     const onRemove = vi.fn();
     const RUN: ImportedMotionEntry = { ...BVH, id: 'bvh_run', clip: 'imported_bvh_run', title: '跑步' };
     const groups: MotionGroup[] = [{ key: 'idle', name: '待机', rows: [GROUPS[0]!.rows[0]!, { a: { id: RUN.id, label: RUN.title, enabled: true, section: 'idle', durationS: 3 }, no: 2 }] }];
-    render(<MotionTable groups={groups} sel="" onSel={() => {}} onImport={() => {}} library={{ ...lib('si'), byId: { [ID]: BVH, [RUN.id]: RUN } }} onRemove={onRemove} offline={false} lock={false} />);
+    render(<MotionTable figures={{}} groups={groups} sel="" onSel={() => {}} onImport={() => {}} library={{ ...lib('si'), byId: { [ID]: BVH, [RUN.id]: RUN } }} onRemove={onRemove} offline={false} lock={false} />);
     await act(async () => void fireEvent.change(screen.getByRole('textbox', { name: '搜索动作' }), { target: { value: '跑步' } }));
     expect(Array.from(document.querySelectorAll('[data-motion]')).map((r) => r.getAttribute('data-motion'))).toEqual([RUN.id]);
     await click(screen.getByRole('button', { name: '多选' }));

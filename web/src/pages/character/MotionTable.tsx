@@ -8,6 +8,8 @@ import { useCompact } from './compact';
 import { MotionEditDialog, type MotionEdit } from '../../features/character/MotionEditDialog';
 import { motionWarnings } from '../../features/character/labels';
 import type { MotionLibrary } from '../../features/character/useMotionLibrary';
+import type { Figure } from '../../features/character/figures';
+import { MotionFigure } from '../../features/character/MotionFigure';
 import styles from './MotionTable.module.css';
 
 interface MotionRow {
@@ -23,6 +25,7 @@ export interface MotionGroup {
 
 interface MotionTableProps {
   groups: MotionGroup[];
+  figures: Record<string, Figure>;
   sel: string;
   reveal?: string | undefined;
   onSel: (id: string) => void;
@@ -42,6 +45,7 @@ const sourceOf = (e: ImportedMotionEntry | undefined): Source => (e == null ? 'o
 
 interface LineProps {
   a: AvatarAction;
+  figure: Figure | undefined;
   selected: boolean;
   src: Source;
   warnings: readonly string[] | undefined;
@@ -52,7 +56,7 @@ interface LineProps {
 }
 
 /** One motion row; memo, so a new selection draws only the rows it changes. */
-const Line = memo(function Line({ a, selected, src, warnings, section, compact, multi, onPick }: LineProps) {
+const Line = memo(function Line({ a, figure, selected, src, warnings, section, compact, multi, onPick }: LineProps) {
   const { t } = useTranslation('character');
   const notes = warnings?.length ? motionWarnings(warnings) : null;
   const noted = notes && t('look.warnings', { count: notes.length });
@@ -68,7 +72,7 @@ const Line = memo(function Line({ a, selected, src, warnings, section, compact, 
           kind="motion"
           compact={compact}
           selected={selected}
-          lead={multi ? <PickBox picked={selected} locked={locked} /> : undefined}
+          lead={multi ? <PickBox picked={selected} locked={locked} /> : figure && <MotionFigure figure={figure} size={compact ? 30 : 32} />}
           onPress={locked ? undefined : () => onPick(a.id)}
           title={<span title={a.label}>{a.label}</span>}
           tag={<Pill tone={TONE[src]}>{t(`motionTable.source.${src}`)}</Pill>}
@@ -194,6 +198,7 @@ export function MotionTable(p: MotionTableProps) {
             // A row out of view keeps the height it was last drawn at: the compact size draws every row anew.
             key={compact ? `compact ${a.id}` : a.id}
             a={a}
+            figure={p.figures[a.id]}
             selected={multi ? picked.has(a.id) : p.sel === a.id}
             src={src}
             warnings={lib[a.id]?.warnings}

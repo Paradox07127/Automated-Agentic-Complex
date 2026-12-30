@@ -161,6 +161,12 @@
   filter: drop-shadow(0 2px 3px var(--ef-kit-wr-icon-shade));
 }
 
+/* A picture is larger than an icon: it stands on the icon's lower edge. */
+.icon[data-picture] {
+  justify-content: center;
+  align-content: end;
+}
+
 /* A switch that is on keeps a yellow line under its name. The name may run past its 96 px slot, short of the next slot's. */
 .name {
   position: relative;

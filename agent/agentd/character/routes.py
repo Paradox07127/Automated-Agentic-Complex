@@ -9,6 +9,7 @@ from character_library import PackageError, read_json
 from motion.chooser import Pack
 from motion.edits import motion_graph
 from motion.editor import shown
+from motion_tool import content_module
 
 EDITABLE = ("name", "identity", "personality", "relationship", "tone_rules", "catchphrases")
 MOD_SCHEMA = "endfield-mod-settings/v1"
@@ -103,6 +104,24 @@ def profile(server, package):
     return dict(fields=[{k: x.get(k) for k in ("key", "label", "value")} for x in game["fields"]],
                 records=[r["text"] for r in records if isinstance(r, dict) and isinstance(r.get("text"), str)]
                 if isinstance(records, list) else [])
+
+
+_figures = {}  # {package key: its answer} of the last package asked for
+
+
+@_packaged
+def figures(server, package):
+    """The flat figure of each of her motions."""
+    package = server.characters.body(package.id)
+    if package.native_entry is None:
+        return dict(figures={})
+    key = package.key_text
+    if key not in _figures:
+        actions = read_json(package.root / "animation/actions.json")["actions"]
+        drawn = content_module("motion_figure").figures(package.root, actions)
+        _figures.clear()
+        _figures[key] = dict(figures=drawn)
+    return _figures[key]
 
 
 @_packaged

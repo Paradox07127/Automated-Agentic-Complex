@@ -112,6 +112,8 @@ REGISTRY = (
           response="play-blackjack.json"),
     Route("GET", "/characters/:character_id/motion-graph", UI, ("main",), plugins=(), owner=CHARACTER,
           action="graph"),
+    Route("GET", "/characters/:character_id/motion-figures", UI, ("main", "stack"), plugins=(), owner=CHARACTER,
+          action="figures"),
     Route("GET", "/behavior/motion_edits", UI, ("main",), plugins=(), action="_motion_edits_get",
           response="behavior-motion-edits.json"),
     Route("GET", "/characters/:character_id/mod-settings", UI, ("main",), plugins=(), owner=CHARACTER, action="mod_settings",

@@ -17,6 +17,8 @@ export interface GameWheelItem {
   icon: IconName;
   /** A character's slot: her head picture in the icon's place, her initial while null. */
   head?: string | null;
+  /** A picture in the icon's place. */
+  picture?: ReactNode;
   desc?: string;
   off?: string;
   on?: boolean;
@@ -365,8 +367,8 @@ function WheelSlot({ item: it, index: i, sel, gone }: { item: GameWheelItem; ind
         '--k': i,
       } as CSSProperties}
     >
-      <span className={styles.icon} aria-hidden="true">
-        {it.head === undefined ? <Icon name={it.icon} size={28} /> : <CharacterArt src={it.head ?? undefined} name={it.label} kind="head" shape="round" w={28} h={28} />}
+      <span className={styles.icon} data-picture={it.picture ? '' : undefined} aria-hidden="true">
+        {it.picture ?? (it.head === undefined ? <Icon name={it.icon} size={28} /> : <CharacterArt src={it.head ?? undefined} name={it.label} kind="head" shape="round" w={28} h={28} />)}
       </span>
       <span className={styles.name} aria-hidden="true">
         {it.label}

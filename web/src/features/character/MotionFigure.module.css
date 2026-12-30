@@ -1,0 +1,6 @@
+.figure {
+  --figure-body: #fff;
+  --figure-line: #484848;
+  display: block;
+  flex: none;
+}
