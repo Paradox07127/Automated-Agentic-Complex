@@ -248,8 +248,9 @@ bool clipboard_concealed() {
     if (!history || !IsClipboardFormatAvailable(history)) return false;
     HANDLE data = GetClipboardData(history);
     const void* value = data ? GlobalLock(data) : nullptr;
-    if (!value) return false;
-    bool refused = GlobalSize(data) >= sizeof(DWORD) && *static_cast<const DWORD*>(value) == 0;
+    // A mark that cannot be read counts as private.
+    if (!value) return true;
+    bool refused = GlobalSize(data) < sizeof(DWORD) || *static_cast<const DWORD*>(value) == 0;
     GlobalUnlock(data);
     return refused;
 }
