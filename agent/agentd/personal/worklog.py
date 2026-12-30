@@ -79,6 +79,7 @@ class WorkLog:
             return [], []
         period, headline, inject, body, sources, requires = row
         body = json.loads(body)
+        body.pop("own", None)
         windows = made_from(body.pop("windows", []), json.loads(requires))
         texts = [headline, inject, *_strings(body), *(window["title"] for window in windows)]
         made_of = [(windows, [])] + [
@@ -183,7 +184,8 @@ class WorkLog:
     def put_day(self, period, date, summary, model=None, generation=None, state="completed"):
         """date: a week's Monday. None after a deletion or switch. sources: ids of sessions ("ses-…"), of her
         own tasks ("task-role-…"), of ten-minute summaries ("tl-<segment>") and of episodes ("episode:<id>"), or a
-        week's day rows; the summaries' windows are in body["windows"]."""
+        week's day rows; the summaries' windows are in body["windows"]. body["own"]: those of
+        both that no earlier report brought in."""
         character_id = self.character()
         ident = f"{character_id}-{period}-{date}"
         row = {"id": ident, "character_id": character_id, "period": period, "date": date,

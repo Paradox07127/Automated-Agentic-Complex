@@ -466,14 +466,17 @@ class WorkLogService:
             if code is None:
                 inject = "; ".join([result["headline"]] + [f"{p['project']}: {p['summary']}" if p["project"] else p["summary"]
                                                            for p in result["projects"]])
+                # An earlier report brings in only what it was itself made from, else each would carry all those before it.
+                own = {"sources": built["sources"], "windows": sorted(built["windows"], key=str)}
                 sources = []
                 for report in built["earlier"]:
-                    sources.extend(report["sources"])
+                    made_from = report["body"].get("own", {"sources": report["sources"], "windows": report["body"].get("windows", [])})
+                    sources.extend(made_from["sources"])
                     built["requires"].update(report["requires"])
-                    built["windows"].update(map(tuple, report["body"].get("windows", [])))
+                    built["windows"].update(map(tuple, made_from["windows"]))
                 row = {"headline": result["headline"],
                        "body": {**{key: result[key] for key in ("projects", "open_loops", "suggestions")},
-                                "windows": sorted(built["windows"], key=str)},
+                                "windows": sorted(built["windows"], key=str), "own": own},
                        "inject": inject.encode()[:INJECT_BYTES].decode(errors="ignore"), "partial": partial,
                        "sources": list(dict.fromkeys(sources + built["sources"])), "requires": built["requires"]}
                 if self.log.put_day(period, date, row, model=model, generation=generation) is None:

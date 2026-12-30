@@ -284,6 +284,15 @@ class WorkLogL3Test(worklog_case.WorkLogCase):
         self.write()
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM day_summaries").fetchone(), (0,))
 
+    def test_a_report_does_not_carry_what_all_the_days_before_it_were_made_from(self):
+        for n, app in enumerate(("First", "Second", "Third")):
+            self.seen(T0 + n * 24 * HOUR, "写周报", app=app)
+            self.now = T0 + (n + 1) * 24 * HOUR
+            self.write(reply("写了周报"))
+        self.assertEqual(len(self.reports()), 3)
+        self.lists.add("app_names", "first")
+        self.assertEqual([date for _, date, _ in self.reports()], ["2026-11-06"])
+
     def test_a_week_is_still_judged_by_what_its_days_were_made_from_once_they_are_gone(self):
         def expired():
             self.log.expire_days(self.now - HOUR)
