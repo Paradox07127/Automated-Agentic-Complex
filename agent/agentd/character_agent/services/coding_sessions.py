@@ -32,7 +32,7 @@ def coding_sessions(server):
     manager = server.sessions
     own = {(s.target, s.native_id) for s in list(manager.sessions.values())} if manager is not None else set()
     kept, excluded = server.coding.sessions(server.character)
-    live = {s["display_session"]: s for s in server.registry.snapshot()["sessions"]} if server._signals_open() else {}
+    live = {s["display_session"]: s for s in server.registry.snapshot()["sessions"]} if (signals := server._signals_open()) else {}
     names, titles = server.registry.titles(named=True), server.registry.titles()
     hidden, mask, logs = server._session_rules(), server.egress.observed, server.session_logs
     cards = {card["display_session"] for card in server.broker.pending()}
@@ -47,7 +47,7 @@ def coding_sessions(server):
         closed = agent == "claude" and logs is not None and logs.knows_open
         state, since = session_state(row) if row else ("gone" if closed else "quiet", saved["at"])
         cwd = row and row["cwd"] or saved.get("cwd")
-        title = names.get(ident) or logs is not None and clean(logs.title(agent, session)) or saved.get("title") or titles.get(ident)
+        title = names.get(ident) or logs is not None and signals and clean(mask(logs.title(agent, session) or "")) or saved.get("title") or titles.get(ident)
         found[ident] = {"agent": agent, "session": session, "cwd": cwd, "since": saved.get("since"), "live": row,
                         "at": max(saved.get("at", 0), row["observed_at"] if row else 0),
                         "title": title and mask(title), "folder": cwd and mask(project(cwd)), "state": state, "state_since": since,

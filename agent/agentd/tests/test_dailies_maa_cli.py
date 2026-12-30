@@ -120,7 +120,7 @@ class MaaCliTests(unittest.TestCase):
     def test_an_end_is_that_of_the_last_task_begun_and_a_cut_summary_is_no_success(self):
         self.fake(quiet=0, ends={"1": "Error"}, hold=2, cut=1)
         self.game.start()
-        self.assertEqual([t["state"] for t in self.at(1)["tasks"]][:3], ["running", "failed", "running"])
+        support.until(self, lambda: [t["state"] for t in self.at(1)["tasks"]][:3] == ["running", "failed", "running"], 15)
         self.go()
         self.assertEqual((self.end()[0], len(self.game.run.items)), ("failed", 6))
 

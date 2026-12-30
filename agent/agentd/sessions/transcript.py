@@ -151,7 +151,7 @@ def records(path, source, spans, excluded=lambda cwd: False):
     if not spans:
         return
     with os.fdopen(open_private_file(path, os.O_RDONLY), "rb") as stream:
-        start = 0
+        start, folder = 0, None
         if source == "codex":
             log = CodexLog()
             log.feed(_parse(stream.readline()))
@@ -166,11 +166,19 @@ def records(path, source, spans, excluded=lambda cwd: False):
                     if not line:
                         return
                     log.feed(_parse(line))
-                start = stream.tell()
+                start, folder = stream.tell(), log.cwd
+        turn = []  # of Codex, whose folder stands in the log before what was done in it
         for at, line in _backwards(stream, stream.seek(0, os.SEEK_END)):
             if at < start:
                 break
             record = _parse(line)
+            if source == "codex" and record and record.get("type") in ("session_meta", "turn_context"):
+                if not isinstance(cwd := (record.get("payload") or {}).get("cwd"), str):
+                    continue
+                if not excluded(cwd):
+                    yield from turn
+                turn = []
+                continue
             when = record and epoch(record.get("timestamp"))
             if when is None:
                 continue
@@ -181,8 +189,12 @@ def records(path, source, spans, excluded=lambda cwd: False):
                 parts = STEPS[source](record)
             except (AttributeError, IndexError, KeyError, TypeError):  # another version of its app wrote it otherwise
                 continue
-            if parts:
+            if parts and source == "codex":
+                turn.append((at + len(line), when, parts))
+            elif parts:
                 yield at + len(line), when, parts
+        if not excluded(folder):
+            yield from turn
 
 
 def read(path, source, spans, *, cwd, excluded, before=None, query="", room, mask):

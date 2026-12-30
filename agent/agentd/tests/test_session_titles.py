@@ -231,6 +231,32 @@ class SessionLogTitleTest(unittest.TestCase):
         self.write(path, claude("a", "the salaries", cwd="/work/Payroll"), claude("a", "again"), stop("a"))
         self.assertEqual([step["text"] for step in self.read(id="claude:a")["steps"]], ["before", "after", "again", "done"])
 
+    def test_what_a_codex_turn_did_in_an_excluded_folder_is_not_read_from_the_log(self):
+        def went(folder):
+            return {"type": "turn_context", "timestamp": stamp(), "payload": {"cwd": folder}}
+        path = self.codex_dir / "rollout-f.jsonl"
+        self.attention.blacklist.add("titles", "Payroll")
+        self.write(path, codex_meta("f"), *codex_prompt("1", "before"), went("/work/Payroll"), *codex_prompt("2", "the salaries"),
+                   went("/work/codex"), *codex_prompt("3", "after"))
+        self.assertEqual([step["text"] for step in self.read(id="codex:f")["steps"]], ["before", "after"])
+
+    def test_deleting_the_first_words_takes_them_from_the_name_though_others_stay(self):
+        path = self.claude_dir / "a.jsonl"
+        self.write(path, claude("a", "Draft the private memo", cwd="/work/Payroll"), claude("a", "Go on"))
+        self.attention.blacklist.add("titles", "Payroll")
+        self.server.coding.delete_hidden(judges(self.attention.blacklist)[0])
+        self.assertNotIn("private memo", str(self.server.registry.titles()))
+
+    def test_a_name_of_the_log_is_masked_whole_and_not_read_during_secure_input(self):
+        path = self.claude_dir / "a.jsonl"
+        self.write(path, claude("a", "Go"))
+        self.server.registry.forget_session("claude", "a")
+        self.write(path, renamed("a", "x" * 49 + " sensitive@example.com"))
+        self.assertNotIn("sensitive@", str(self.read()["sessions"]))
+        self.beat(True)
+        self.write(path, renamed("a", "A private name"))
+        self.assertNotIn("A private name", str(self.read()["sessions"]))
+
     def test_deleting_what_was_kept_of_a_session_takes_its_first_words_from_its_name(self):
         path = self.claude_dir / "a.jsonl"
         self.write(path, claude("a", "Draft the private memo"))

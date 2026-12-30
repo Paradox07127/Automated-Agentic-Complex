@@ -48,7 +48,7 @@ class TurnContextTests(unittest.TestCase):
         self.index = 0
 
     def test_stickers_that_cannot_be_read_leave_the_reply_as_it_is(self):
-        for broken in (MagicMock(side_effect=ValueError('missing_or_escaping_file')), lambda fan: [{'name': 'wave'}]):
+        for broken in (MagicMock(side_effect=ValueError('missing_or_escaping_file')), MagicMock(return_value=[{'name': 'wave'}])):
             with patch('character_library.Package.stickers', broken):
                 self.prepare('你好')
 

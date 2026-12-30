@@ -93,8 +93,7 @@ class IngestMixin:
         self.feed.publish("session", {"kind": "external", "session_id": ":".join(key)})
 
     def _coding_forgotten(self, key):
-        if not self.coding.has_prompt(key):
-            self.registry.forget_asked(key)
+        self.registry.forget_asked(key)
         self.external_changed(key)
 
     def observe_agent_event(self, event, body, logged=False):
