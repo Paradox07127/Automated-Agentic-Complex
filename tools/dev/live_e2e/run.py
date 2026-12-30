@@ -2,7 +2,7 @@
 
 Usage: python3 -I tools/dev/live_e2e/run.py --scenario <name>|all --repeats N --out DIR [--work DIR]
 Run it under the gpu lock (tools/platform/gpu-lock.sh), on a desktop session; it starts and stops the dev console itself.
-On Windows winrun.py runs it in the build host's console session with --support DIR [--wait-for-key S].
+On Windows run it in the signed-in user's console session with --support DIR [--wait-for-key S].
 """
 import argparse
 from contextlib import closing
@@ -959,7 +959,7 @@ class WindowsHarness(Harness):
     def prepare_settings(self):
         python = os.environ.get('AGENTD_PYTHON')
         if not python:
-            raise NotRun('没有 AGENTD_PYTHON（agentd 的 Python）；用 winrun.py 起本工具')
+            raise NotRun('没有 AGENTD_PYTHON（agentd 的 Python）')
         self.state.mkdir(parents=True, exist_ok=True)
         config = json.loads(self.config_path.read_text(encoding='utf-8')) if self.config_path.exists() else None
         self._write(self.config_path, windows.config(config, str(ROOT), str(self.support), python, AGENTD_PORT, MODEL))

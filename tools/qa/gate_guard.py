@@ -46,7 +46,7 @@ GIT_MOVE = re.compile(r'(?:^|[;&|(\n]|\b(?:then|do|else)\s|' + SHELL_ARGUMENT + 
                       r'((?:\s+-[Cc]\s+\S+|\s+-\S+)*)\s+(merge|pull|cherry-pick|rebase|revert|am|reset|checkout|switch|update-ref|push)(?=[\s;&|)]|$)([^;&|)\n]*)')
 CD = re.compile(r'(?:^|[;&|(\n])\s*(?:(?:cd|pushd)\s+([^\s;&|)]+)|popd\b)')
 PUSH_MESSAGE = 'GitHub 两个仓库都由 land.py 合入后自动推送（private/qa-tools/repo_sync.py push）：主仓库里有私有文件，手动推到公开仓库会全部泄露'
-MOVE_MESSAGE = 'main 只由 land.py 移动：在工作树里提交后，后台跑 `python3 -I /Users/taijial/Endfield/tools/qa/land.py --checkout <工作树>`'
+MOVE_MESSAGE = 'main 只由 land.py 移动：在工作树里提交后，后台跑 `python3 -I tools/qa/land.py --checkout <工作树>`'
 
 
 def unquoted(command):

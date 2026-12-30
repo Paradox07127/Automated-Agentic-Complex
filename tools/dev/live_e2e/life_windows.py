@@ -1,6 +1,6 @@
 """life.py on the Windows build host: the same tasks and checks on Explorer, Calculator, Chrome and a small editor window.
 
-winrun.py --life starts it in the console session. Its support directory is its own; the user's installed app is only read,
+Run it in the signed-in user's console session. Its support directory is its own; the user's installed app is only read,
 for the exclusion list.
 """
 import ctypes

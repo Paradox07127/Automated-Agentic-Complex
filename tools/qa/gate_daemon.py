@@ -87,7 +87,7 @@ PI_LOCKS = ['agent/agentd/character_agent/pi-runtime/package-lock.json', 'agent/
             'agent/agentd/character_agent/pi-runtime/package.json', 'agent/agentd/character_agent/pi-runtime/RUNTIME.md']
 PI_STORE = '.local/pi-runtimes'  # Its installs are read-only: chmod -R u+w one before deleting it.
 RECEIPTS = '.local/gate-receipts'
-SYMBOLS = '.local/symbols'  # each release's, by its version: tools/report-server/reports.ts reads error reports with them
+SYMBOLS = '.local/symbols'  # each release's, by its version, to read error reports with
 # A literal: private/remote/winhost.py reads it with ast.literal_eval.
 VENV_LOCKS = ['agent/agentd/requirements-character-agent.lock', 'app/packaging/requirements-content.lock']
 # In a checkout's agent/.venv: the sha256 of the VENV_LOCKS contents it was last synced to.

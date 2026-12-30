@@ -85,8 +85,8 @@ def stage_ui(web_dist, ui_art, target, game_ui=None):
 
 
 def keep_maps(web_dist, electron_dir, target):
-    """The source maps of the pages and of the shell, which the app does not carry, into target: tools/report-server/reports.ts
-    reads an error report with them. Their sources are named from the repository's root, wherever this one was built."""
+    """The source maps of the pages and of the shell, which the app does not carry, into target, to
+    read an error report with. Their sources are named from the repository's root, wherever this one was built."""
     (target / 'assets').mkdir(parents=True, exist_ok=True)
     root = ROOT.resolve()
     for folder, pattern, into in ((Path(web_dist, 'assets'), '*.js.map', target / 'assets'), (Path(electron_dir, 'dist'), '*.map', target)):

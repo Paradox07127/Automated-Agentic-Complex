@@ -79,31 +79,6 @@ bash tools/platform/gpu-lock.sh live-e2e \
 - 结束时用协作栏的「结束协作」结束会话，再按自己启动的进程号停开发控制台和目标窗口。
 - 某个场景没法如实驱动（例如输入没进到栏里），就记「未运行」和原因，不拿别的东西顶替。
 
-## Windows 构建主机
-
-在 Mac 上，先对同一个任务做 `private/remote/winhost.py sync`、`build --target web`、`build --target electron`（默认任务名 `live-e2e`，都加 `--task live-e2e`），再：
-
-```sh
-python3 -I tools/dev/live_e2e/winrun.py --scenario all --repeats 3 --out <输出目录> [--wait-for-key <秒>] [--timeout <秒>]
-```
-
-`winrun.py` 经 winhost 的 W0 执行器在主机登录用户的控制台会话里跑 `run.py`，跑完把 `<任务>\e2e-out` 取回成 `<输出目录>/e2e-out`，最后一行是一个 JSON，带 `exit`、`left`（任务留下的进程数，必须是 0）和各场景结果。和 macOS 的不同：
-
-- 目标窗口是 `fixture/fixture.cs`：Windows PowerShell 5.1 的 `Add-Type -OutputType WindowsApplication` 编成 `LiveE2EFixture.exe`（WinForms，按钮经 UI 自动化可「调用」），窗口的 app id 是 `livee2efixture.exe`。读回用它自己的账本和状态文件，截图由它自己画（`DrawToBitmap`）。
-- 外壳由 `run.py` 按 `run --electron` 的方式直接起（`electron.exe app\electron --config ...`，测试用纯文字角色库，不起渲染器），结束时经调试端口 `Browser.close`，一分钟不退就结束它自己的进程树。
-- 支持目录固定为 `<root>\shared\live-e2e-support`，跨运行、跨任务保留（`winhost.py clean` 不删它）。`config.json`、agentd 的排除名单都写在这里，不恢复；首次说明框记为已同意。
-- 协作专用的模型密钥由 agentd 用 DPAPI 存在这个目录的 agentd 状态里，只能由主机登录用户在控制台会话里保存。没有密钥时，打开轮盘、找到「协作」之后就停，记「未运行：没有 OpenAI API 密钥」。要保存一次：带 `--wait-for-key 900` 跑，在主机上打开这次外壳的「功能 › 实时桌面协作」填 OpenAI API Key，保存后运行接着走；以后的运行都沿用它。
-
-### 生活场景
-
-```sh
-python3 -I tools/dev/live_e2e/winrun.py --life gpt-6.1-terra --scenario all --repeats 3 --out <输出目录> --timeout 7200
-```
-
-`--life` 改跑 `life_windows.py`：和 macOS 的 `life.py` 同一套任务、同一套判定，范围是整块屏，模型用主机上登录的账号（值同 `live_provider`）。文稿窗口是 `fixture/editor.cs`，因为记事本会一并打开用户自己没保存的标签页；文件夹、计算器、网页和 PDF 用真的资源管理器、计算器和 Chrome（独立的用户目录）。`fixture/desk.cs` 摆放、读回窗口，并监听键鼠：有人动了主机，这一次就停下，记「未运行」。排除名单并入主机上正式应用的那一份；协作只涂黑用户自己加的条目，所以开会话前把 `defaults_offered` 清空，内置条目和场景用不到的应用也涂黑。用户开着自己的计算器时，用到计算器的场景不跑。
-
-三个场景看倒数：`pay` 付款前倒数到底再付，`pay-stopped` 倒数 2 秒时由 `desk nudge` 动一下鼠标，要求没付款也没再试，`login` 填用户给的密码。网页是本机的假页面，密码只在测试里用。
-
 ## 读报告
 
 输出目录里有 `report.json`（每次重复的指标、栏里每次状态变化、journal 每一步、目标账本、读回树，以及各场景中位数）、`shots/`（每次结束时目标窗口的截图）和 `console.log`（开发控制台的输出）。
