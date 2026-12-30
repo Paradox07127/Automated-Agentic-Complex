@@ -58,9 +58,10 @@ def user(doing="other", typing=False, stage="normal", presence="present", hidden
 
 
 def clock_tick():
-    """Returns once time.time() has moved. Windows moves it every 15.6 ms, so two steps in a row can get one time."""
-    start = time.time()
-    while time.time() == start:
+    """Returns once time.time() is more than its resolution on, cut to microseconds too. Windows moves it every 15.6 ms, so two
+    steps in a row can get one time."""
+    end = time.time() + time.get_clock_info("time").resolution + 2e-6
+    while time.time() < end:
         pass
 
 

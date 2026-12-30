@@ -106,12 +106,13 @@ class IngestMixin:
         named = logs.title(*event.key) if logs is not None else None
         prompt = body.get("prompt") if event.kind == "prompt_submit" and not event.agent_id else None
         hidden = logged and self._log_hidden(event, clean_title(prompt))
-        if not hidden:
+        secure = logged and self.attention is not None and self.attention.secure_at(event.ts)  # it can be read from the log only later
+        if not hidden and not secure:
             self.record_agent_event(event, body)
         self.ingest(event, hidden=hidden,
                     down=event.kind == "stop_failure" and unserved(body.get("error_type") or body.get("error"), body.get("error_details")))
         if logged and not hidden:
-            self._log_title(event.key, named, prompt, titled)
+            self._log_title(event.key, named, None if secure else prompt, titled)
             if prompt:  # words added while it works change no state
                 self.external_changed(event.key)
         return True

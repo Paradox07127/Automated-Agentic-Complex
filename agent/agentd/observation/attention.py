@@ -11,6 +11,7 @@ from infra.store import open_derived
 from observation.blacklist import HIDDEN, app_ids, judges
 
 SCHEMA_VERSION = 5
+CLOCK_TICK = time.get_clock_info("time").resolution  # seconds; on Windows an app's own clock can be this far ahead of time.time()
 PULSE = 5.0  # C6: beats further apart leave an unknown gap
 GAZE_MIN = 5.0  # seconds
 GAZE_INPUT = 5.0  # seconds since a scroll or click that makes the window under the mouse the gaze
@@ -48,6 +49,7 @@ class AttentionStore:
         self._her = None
         self._pruned = None
         self._secure = False
+        self._secure_span = math.inf, math.inf  # the last time of secure input, with all that may belong to it
         self._input_at = None
         self._declared = None  # (bundle id, category) the latest beat gave its front app
         self.revision = 0  # +1 at each change of what the reads below give
@@ -91,6 +93,13 @@ class AttentionStore:
     def secure_input(self):
         return self._secure
 
+    def secure_since(self):
+        return self._secure_span[0]
+
+    def secure_at(self, ts):
+        since, until = self._secure_span
+        return since <= ts <= until
+
     def app_category(self, window):
         """None unless window is the latest beat's front app."""
         declared, bundle = self._declared, window.get("bundle_id")
@@ -128,6 +137,10 @@ class AttentionStore:
                 until = ts if last_input is None else min(ts, last_input + PULSE)
                 self._spread(self._beat_ts, until,
                              ("active",) if self._beat_kind is None else ("active", f"app:{self._beat_kind}"))
+            if secure and not self._secure:  # it began at some time after the last beat
+                self._secure_span = max(self._beat_ts, ts - PULSE), math.inf
+            elif self._secure and not secure:
+                self._secure_span = self._secure_span[0], ts + CLOCK_TICK
             self.revision += 1
             self._beat_ts, self._beat_kind, self._beat_absent = ts, kind, absent
             if idle is not None:

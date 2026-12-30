@@ -51,7 +51,10 @@ class SwitchesMixin:
             if wanted:
                 with self._closing_lock:
                     if not self.closing:
-                        self.coding.follow(self.attention is None or not self.attention.secure_input())
+                        if self.attention is not None and self.attention.secure_input():
+                            self.coding.follow(False, self.attention.secure_since())
+                        else:
+                            self.coding.follow(True)
                         if not logs.running:
                             logs.on_hide = self.external_changed
                             self.coding.on_forget = self._coding_forgotten

@@ -1,9 +1,9 @@
 """One short entry for each step of the user's coding sessions, from their hooks and logs."""
 import json
-import math
 import re
 import time
 
+from observation.attention import CLOCK_TICK
 from observation.blacklist import judges
 from sessions.check_result import COUNT, TEST_CMD
 from sessions.events import command_output, command_text, tool_category
@@ -38,7 +38,8 @@ class CodingLog:
         self._span = None  # only this process's open row can reach past its last heartbeat
         self.on_forget = self.on_hide = None
 
-    def follow(self, running):
+    def follow(self, running, until=float("inf")):
+        """until: the time up to which what was said may be read, when it is before now."""
         with self.lock:
             now = self.clock()
             if running and self._span is None:
@@ -46,22 +47,22 @@ class CodingLog:
                     self._start_span(now)
             elif self._span is not None and (not running or now - self._through >= 60):
                 with self.db:
-                    self.db.execute("UPDATE coding_spans SET through = ? WHERE rowid = ?", (now, self._span))
+                    self.db.execute("UPDATE coding_spans SET through = ? WHERE rowid = ?", (min(now, until), self._span))
                 self._through = now
                 if not running:
                     self._span = None
 
     def _start_span(self, now):
-        self._span = self.db.execute("INSERT INTO coding_spans VALUES (?, ?)", (now, now)).lastrowid
+        self._span = self.db.execute("INSERT INTO coding_spans VALUES (?, ?)", (now + CLOCK_TICK, now)).lastrowid
         self._through = now
 
     def spans(self, since):
-        """Half-open spans in epoch seconds. Include now, but exclude the instant of a pause or deletion."""
+        """Half-open spans in epoch seconds. Include now, to the microsecond of a log's times, but exclude the instant of a pause or deletion."""
         with self.lock:
             now = self.clock()
             return self.db.execute("SELECT max(started, ?1), CASE WHEN rowid = ?2 THEN ?3 ELSE through END"
                                    " FROM coding_spans WHERE through >= ?1 OR rowid = ?2 ORDER BY started",
-                                   (max(since, now - KEEP_S), self._span, math.nextafter(now, math.inf))).fetchall()
+                                   (max(since, now - KEEP_S), self._span, now + 1e-6)).fetchall()
 
     def has_prompt(self, key):
         with self.lock:

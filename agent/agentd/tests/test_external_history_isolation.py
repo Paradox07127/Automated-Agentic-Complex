@@ -14,7 +14,7 @@ from unittest import mock
 from support import enable_plugins, give_stores, link_dir, linked_file, request, serve_in_thread
 from daemon.agentd_server import AgentdServer
 from infra import plugins
-from observation.attention import AttentionStore
+from observation.attention import AttentionStore, CLOCK_TICK
 from observation.blacklist import Blacklist
 from sessions import tail
 from sessions.approvals import ApprovalBroker
@@ -84,10 +84,10 @@ class SessionPollingTest(unittest.TestCase):
         restarted = CodingLog(server.activity_db, server.stored_blacklist, server.clock)
         self.assertEqual(restarted.spans(110), [(110, 160)])
         server.coding.clear(130)
-        self.assertEqual(restarted.spans(0), [(100, 130), (190, 190)])
+        self.assertEqual(restarted.spans(0), [(100 + CLOCK_TICK, 130), (190 + CLOCK_TICK, 190)])
         now += KEEP_S
         restarted.expire(now)
-        self.assertEqual(restarted.spans(0), [(190, 190)])
+        self.assertEqual(restarted.spans(0), [(190 + CLOCK_TICK, 190)])
         server.share_agent_sessions = False
         server.sync_privacy()
         self.assertEqual(restarted.spans(0), [])

@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 import itertools
 import json
+import math
 import os
 from pathlib import Path
 import sys
@@ -23,6 +24,7 @@ from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist, judges  # noqa: E402
 from sessions import tail, transcript  # noqa: E402
 from sessions.approvals import ApprovalBroker  # noqa: E402
+from sessions.claude_log import epoch  # noqa: E402
 from sessions.logs import SessionLogs  # noqa: E402
 from support import clock_tick, enable_plugins, fetch, give_stores  # noqa: E402
 from test_external_history_isolation import lines  # noqa: E402
@@ -221,15 +223,32 @@ class SessionLogTitleTest(unittest.TestCase):
         path = self.claude_dir / "a.jsonl"
         self.write(path, claude("a", "before"))
         clock_tick()
+        self.beat(False)
+        self.write(path, claude("a", "as the field opened"))  # no beat tells when between two of them it did
         self.beat(True)
-        self.write(path, claude("a", "a password"))
+        secret = claude("a", "a password")
+        self.write(path, secret)
         with self.assertRaisesRegex(ValueError, "session_busy"):
             session_brief(self.server, "claude:a")
-        self.beat(False)
+        with mock.patch.object(self.server, "clock", lambda: epoch(secret["timestamp"])):  # one Windows clock tick holds both
+            self.beat(False)
         self.write(path, claude("a", "after"))
         self.attention.blacklist.add("titles", "Payroll")
         self.write(path, claude("a", "the salaries", cwd="/work/Payroll"), claude("a", "again"), stop("a"))
         self.assertEqual([step["text"] for step in self.read(id="claude:a")["steps"]], ["before", "after", "again", "done"])
+
+    def test_a_line_of_secure_input_read_only_after_it_is_not_recorded(self):
+        path = self.claude_dir / "a.jsonl"
+        self.write(path, claude("a", [result("1", "Done")]))
+        self.beat(False)
+        self.beat(True)
+        with open(path, "ab") as stream:
+            stream.write(lines(claude("a", "a password")))
+        clock_tick()
+        self.beat(False)
+        self.write(path, claude("a", "after"))
+        self.assertEqual([text for role, text in self.rows("a") if role == "prompt_submit"], ["after"])
+        self.assertEqual(self.titles(), {"claude:a": "after"})
 
     def test_what_a_codex_turn_did_in_an_excluded_folder_is_not_read_from_the_log(self):
         def went(folder):
@@ -492,8 +511,10 @@ class SessionLogTitleTest(unittest.TestCase):
         self.write(path, claude("n", "Fix the upload", origin={"kind": "human"}), stop("n"),
                    claude("n", "<task-notification><task-id>1</task-id></task-notification> Read it", origin={"kind": "task-notification"}),
                    claude("n", "<local-command-stdout>Compacted </local-command-stdout>"),
-                   claude("n", [tool("1", "Edit", file_path="src/a")], type="assistant"), claude("n", [result("1", "Done")]))
-        turn = self.read(id="claude:n")["turn"]
+                   claude("n", [tool("1", "Edit", file_path="src/a")], type="assistant"), last := claude("n", [result("1", "Done")]))
+        # A time cut to microseconds can round to just after the clock's own of that tick.
+        with mock.patch.object(self.server, "clock", lambda: math.nextafter(epoch(last["timestamp"]), 0)):
+            turn = self.read(id="claude:n")["turn"]
         self.assertEqual((turn["asked"], turn["files"], turn["end"], turn["ended_at"]), ("Fix the upload", [os.path.join("src", "a")], None, None))
         self.write(path, stop("n"))
         self.assertEqual(self.read(id="claude:n")["turn"]["end"], "done")
