@@ -529,6 +529,59 @@ final class ControlTests: XCTestCase {
     }
 
     func testAClickMovesOnlyToTheMiddleOfASmallButton() {
+    /// The private pasteboard with "the user's" on it stands in for the user's clipboard.
+    private func clipboard(_ body: (NSPasteboard) -> Void) {
+        let was = Clipboard.pasteboardName, name = "ac-helper-test-\(getpid())"
+        Clipboard.pasteboardName = name
+        defer { Clipboard.pasteboardName = was }
+        let board = NSPasteboard(name: NSPasteboard.Name(name))
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.setString("the user's", forType: .string)
+        body(board)
+    }
+
+    /// The helper has 0.9 s to end the step at hand when the app quits, and an app may never read what is pasted.
+    func testAPasteCutShortGivesTheClipboardBackBeforeTheHelperEnds() {
+        clipboard { board in
+            let begin = Date(), done = expectation(description: "the step ends")
+            var took = TimeInterval.infinity
+            _ = focus(clear: true) {
+                recordedInput {
+                    DispatchQueue.global().async {
+                        let stopped = Request(cancelled: { Date().timeIntervalSince(begin) > 0.1 }, commit: { true })
+                        _ = try? DirectInput.run(.text("买牛奶"), own: [], stopped)
+                        took = Date().timeIntervalSince(begin) - 0.1
+                        done.fulfill()
+                    }
+                    wait(for: [done], timeout: 5)
+                }
+            }
+            XCTAssertEqual(board.string(forType: .string), "the user's")
+            XCTAssertLessThan(took, 0.8)
+        }
+    }
+
+    /// ⌘V would paste whatever is there instead.
+    func testTextThatDidNotGetOntoTheClipboardIsTypedAndTheClipboardGivenBack() {
+        let was = DirectInput.put
+        defer { DirectInput.put = was }
+        for copied in [nil, "copied since"] {
+            clipboard { board in
+                var puts = 0
+                DirectInput.put = { board, items in
+                    puts += 1
+                    if puts > 1 { return was(board, items) }
+                    if let copied { board.clearContents(); board.setString(copied, forType: .string) }
+                    return false
+                }
+                let went = focus(clear: true) { direct(["kind": "text", "text": "买牛奶"]) }
+                XCTAssertEqual(went.events.map(\.key), [0, 0, 0, 0, 0, 0], "\(went.events)")
+                XCTAssertEqual(board.string(forType: .string), copied ?? "the user's")
+            }
+        }
+    }
+
         let at = CGPoint(x: 12, y: 12), small = CGRect(x: 10, y: 10, width: 100, height: 30)
         XCTAssertEqual(DirectInput.snap(at, role: "AXButton", frame: small, label: "Save")?.point, CGPoint(x: 60, y: 25))
         for (role, frame) in [("AXTextField", small), ("AXLink", small), ("AXButton", CGRect(x: 0, y: 0, width: 500, height: 30)),

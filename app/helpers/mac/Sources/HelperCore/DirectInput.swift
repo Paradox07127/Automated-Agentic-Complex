@@ -33,6 +33,8 @@ enum DirectInput {
     private static let typedMost = 20
     /// How long the app may take to begin reading what is pasted, and to finish then.
     private static let pasteWait: TimeInterval = 1, pasteRest: TimeInterval = 0.05
+    /// The most of `pasteWait` left once the step is stopped: a helper that ends waits 0.9 s for the clipboard to be given back.
+    private static let pasteStop: TimeInterval = 0.5
 
     /// After a press or a key, how long the field it opens may take to get the keyboard: text sent to Finder before its name field
     /// opens becomes a file.
@@ -202,6 +204,14 @@ enum DirectInput {
     /// Whether the focus is in no password field; nil when it cannot be read. Text passes the pasteboard only when it is true.
     static var focusClear: () -> Bool? = { Attention.clearFocus(focused()) }
 
+    /// Items onto a cleared pasteboard; false when they did not go, as when another app wrote to it since. The tests' switch.
+    static var put: (NSPasteboard, [NSPasteboardItem]) -> Bool = { $0.writeObjects($1) }
+
+    private static func giveBack(_ kept: [NSPasteboardItem], to board: NSPasteboard) {
+        board.clearContents()
+        if !kept.isEmpty, !put(board, kept) { logError("the clipboard could not be given back") }
+    }
+
     /// Text on the pasteboard that tells when an app reads it.
     private final class Pasted: NSObject, NSPasteboardItemDataProvider {
         let text: String
@@ -341,7 +351,8 @@ enum DirectInput {
         }
 
         /// The app pastes `text`, line breaks as they are, so that no Return goes out that may send it; then the pasteboard has
-        /// what it had, unless something new was copied meanwhile. What cannot be kept is left there, and `text` typed.
+        /// what it had, unless something new was copied meanwhile. What cannot be kept is left there, and `text` typed, as when
+        /// it does not get onto the pasteboard.
         func paste(_ text: String) throws(Outcome) {
             let pasted = Pasted(text)
             let taken: (board: NSPasteboard, kept: [NSPasteboardItem], count: Int)? = DispatchQueue.main.sync {
@@ -362,22 +373,30 @@ enum DirectInput {
                 item.setDataProvider(pasted, forTypes: [.string])
                 // Clipboard histories, clipboard.read among them, leave it out.
                 item.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
-                board.clearContents()
-                board.writeObjects([item])
+                let cleared = board.clearContents()
+                guard put(board, [item]) else {
+                    if board.changeCount == cleared { giveBack(kept, to: board) }
+                    return nil
+                }
                 return (board, kept, board.changeCount)
             }
             guard let (board, kept, count) = taken else { return try type(text) }
             defer {
                 DispatchQueue.main.sync {
-                    if board.changeCount == count {
-                        board.clearContents()
-                        board.writeObjects(kept)
-                    }
+                    if board.changeCount == count { giveBack(kept, to: board) }
                 }
             }
             try key("v", ["cmd"], 1)
             let sent = at
-            if pasted.read.wait(timeout: .now() + pasteWait) == .success { Thread.sleep(forTimeInterval: pasteRest) }
+            var until = Date().addingTimeInterval(pasteWait), stopped = false, read = false
+            while !read, Date() < until {
+                if !stopped, request.cancelled() {
+                    stopped = true
+                    until = min(until, Date().addingTimeInterval(pasteStop))
+                }
+                read = pasted.read.wait(timeout: .now() + 0.02) == .success
+            }
+            if read { Thread.sleep(forTimeInterval: pasteRest) }
             at = sent
         }
     }
