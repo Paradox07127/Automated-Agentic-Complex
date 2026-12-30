@@ -201,7 +201,6 @@
     "stagePictures_other": ". {{count}} textures of the stage of {{titles}} are missing or can’t be read, so the parts that use them are a plain color",
     "importFailed": "Import didn’t finish: {{reason}}",
     "parseFailed": "Couldn’t read this MMD project: {{reason}}",
-    "audioFailed": "Couldn’t change the file: {{reason}}",
     "mediaFailed": "Couldn’t save the files: {{reason}}",
     "mediaSaved": "Saved the files of “{{title}}”",
     "importedCount_one": "Imported {{count}} dance",

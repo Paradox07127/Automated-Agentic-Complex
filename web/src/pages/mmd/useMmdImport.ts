@@ -37,7 +37,7 @@ interface MmdImport {
   setMedia: (id: string, media: MmdMedia) => Promise<unknown>;
 }
 
-type NoteKey = 'importFailed' | 'parseFailed' | 'audioFailed' | 'mediaFailed';
+type NoteKey = 'importFailed' | 'parseFailed' | 'mediaFailed';
 
 /** Dances named in a line; more are counted. */
 const NAMED = 3;
@@ -193,48 +193,36 @@ export function useMmdImport(onImported: (added: ImportedMotion[], changed?: str
     void getBridge().mmd.stopImport();
   };
 
-  const pickFile = async (song: number, kind: 'audio' | 'lyrics'): Promise<number | null> => {
-    const { token } = pending!;
-    try {
-      const r = await getBridge().mmd.pickScanFile(token, song, kind);
-      if (r.ok) {
-        setPending((p) => (p?.token === token ? { ...p, scan: r.scan } : p));
-        return r.at;
-      }
-      if (r.reason !== 'cancelled') refused(r, 'audioFailed');
-    } catch (e) {
-      failed(shellReason(e), 'audioFailed');
-    }
-    return null;
-  };
-
-  const pickMedia = async (kind: 'audio' | 'lyrics') => {
-    try {
-      const r = await getBridge().mmd.pickMedia(kind);
-      if (r.ok) return { file: r.file, name: r.name };
-      if (r.reason !== 'cancelled') refused(r, 'audioFailed');
-    } catch (e) {
-      failed(shellReason(e), 'audioFailed');
-    }
-    return null;
-  };
-
   /** `pick`'s answer, or null after a notice over the open dialog of why there is none. */
-  const stageOf = async <T extends { ok: true }>(pick: Promise<T | { ok: false; reason: string; detail?: string }>): Promise<T | null> => {
+  const picked = async <T extends { ok: true }>(pick: Promise<T | { ok: false; reason: string; detail?: string }>): Promise<T | null> => {
     const r = await pick.catch((e: unknown) => ({ ok: false as const, reason: 'failed', detail: shellReason(e) }));
     if (r.ok) return r;
     if (r.reason !== 'cancelled') toast(motionImportReason(r.reason, r.detail), { severity: 'danger' });
     return null;
   };
 
-  const pickScanStage = async (song: number, folder: boolean): Promise<number | null> => {
+  /** Picks into the pending scan, which the answer replaces. */
+  const intoScan = async <T extends { ok: true; scan: NonNullable<typeof pending>['scan'] }>(
+    pick: (token: string) => Promise<T | { ok: false; reason: string; detail?: string }>,
+  ): Promise<T | null> => {
     const { token } = pending!;
-    const r = await stageOf(getBridge().mmd.pickScanStage(token, song, folder));
+    const r = await picked(pick(token));
     if (r) setPending((p) => (p?.token === token ? { ...p, scan: r.scan } : p));
-    return r && r.stage;
+    return r;
   };
 
-  const pickStage = async (folder: boolean) => (await stageOf(getBridge().mmd.pickStage(folder)))?.stages ?? [];
+  const pickFile = async (song: number, kind: 'audio' | 'lyrics'): Promise<number | null> =>
+    (await intoScan((token) => getBridge().mmd.pickScanFile(token, song, kind)))?.at ?? null;
+
+  const pickMedia = async (kind: 'audio' | 'lyrics') => {
+    const r = await picked(getBridge().mmd.pickMedia(kind));
+    return r && { file: r.file, name: r.name };
+  };
+
+  const pickScanStage = async (song: number, folder: boolean): Promise<number | null> =>
+    (await intoScan((token) => getBridge().mmd.pickScanStage(token, song, folder)))?.stage ?? null;
+
+  const pickStage = async (folder: boolean) => (await picked(getBridge().mmd.pickStage(folder)))?.stages ?? [];
 
   const setMedia = (id: string, media: MmdMedia) => {
     setRunning(true);

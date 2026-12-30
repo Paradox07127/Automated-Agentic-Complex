@@ -193,7 +193,6 @@
     "stagePictures_other": "。{{titles}}的场景有 {{count}} 张贴图缺少或读不出来，用到的地方显示纯色",
     "importFailed": "导入未完成：{{reason}}",
     "parseFailed": "未能解析此 MMD 工程：{{reason}}",
-    "audioFailed": "文件更换失败：{{reason}}",
     "mediaFailed": "配套文件没有保存：{{reason}}",
     "mediaSaved": "已保存「{{title}}」的配套文件",
     "importedCount_other": "已导入 {{count}} 支舞蹈",

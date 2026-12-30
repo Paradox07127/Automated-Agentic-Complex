@@ -193,7 +193,6 @@
     "stagePictures_other": "。{{titles}}のステージのテクスチャ {{count}} 枚が見つからないか読み込めないため、その部分は単色で表示されます",
     "importFailed": "インポートが完了しませんでした：{{reason}}",
     "parseFailed": "このMMDプロジェクトを解析できませんでした：{{reason}}",
-    "audioFailed": "ファイルを変更できませんでした：{{reason}}",
     "mediaFailed": "ファイルを保存できませんでした：{{reason}}",
     "mediaSaved": "「{{title}}」のファイルを保存しました",
     "importedCount_other": "ダンスを {{count}} 曲取り込みました",
