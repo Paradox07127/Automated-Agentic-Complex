@@ -432,7 +432,6 @@
     "common": "Common",
     "quality": "Graphics & Performance",
     "effects": "Visual Effects",
-    "windowInteraction": "Window Interaction",
     "expression": "Presentation",
     "sound": "Sound",
     "touch": "Touch & Gaze",
@@ -684,9 +683,7 @@
     "beh": {
       "stay": "behavior stay in place idle free roam",
       "framing": "graphics camera upper body fixed bust full body framing view",
-      "sit": "behavior window sit perch window top",
-      "push": "behavior window push drag",
-      "lean": "behavior window edge lean hold edge behind peek",
+      "window": "behavior window sit perch top push drag edge lean hold behind peek dodge",
       "inertia": "drag sway",
       "watch": "facing turn sideways turn around face gaze",
       "moods": "mood emotion feeling happy low temper change",

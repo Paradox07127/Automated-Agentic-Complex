@@ -738,29 +738,11 @@ const TABLE = [
     "live": "renderer"
   },
   {
-    "key": "sit_on_windows",
-    "id": "beh.sit",
-    "page": "desktop/windowInteraction",
+    "key": "window_interaction",
+    "id": "beh.window",
+    "page": "desktop/common",
     "kind": "toggle",
     "default": true,
-    "restart": "none",
-    "live": "agentd"
-  },
-  {
-    "key": "lean_on_edges",
-    "id": "beh.lean",
-    "page": "desktop/windowInteraction",
-    "kind": "toggle",
-    "default": true,
-    "restart": "none",
-    "live": "agentd"
-  },
-  {
-    "key": "allow_window_push",
-    "id": "beh.push",
-    "page": "desktop/windowInteraction",
-    "kind": "toggle",
-    "default": false,
     "restart": "none",
     "live": "agentd"
   },

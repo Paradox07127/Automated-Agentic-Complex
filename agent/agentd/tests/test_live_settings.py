@@ -213,10 +213,10 @@ class LiveSettingsTest(unittest.TestCase):
     def test_where_she_may_go_follows_the_file_and_not_what_the_shell_told_of_her_buttons(self):
         on = lambda: {k for k, on in self.server.spatial.switches.items() if on}  # noqa: E731
         self.server.spatial.set_switches({"hold_free_walks": True})
-        for saved, expected in (({}, {"sit_window_top", "lean_on_edges"}),
-                                ({"stay_mode": "stay"}, {"stay_in_place", "sit_window_top", "lean_on_edges"}),
-                                ({"framing": "bust", "sit_on_windows": False}, {"stay_in_place", "bust_framing", "lean_on_edges"}),
-                                ({"allow_window_push": True, "lean_on_edges": False}, {"sit_window_top", "window_push"})):
+        windows = {"sit_window_top", "lean_on_edges", "window_push"}
+        for saved, expected in (({}, windows),
+                                ({"stay_mode": "stay"}, {"stay_in_place"} | windows),
+                                ({"framing": "bust", "window_interaction": False}, {"stay_in_place", "bust_framing"})):
             with self.subTest(saved):
                 self.put(**saved)
                 self.assertEqual(on(), expected | {"hold_free_walks"})

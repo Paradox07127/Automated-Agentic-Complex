@@ -52,7 +52,7 @@ export function optionLabel(key: string, value: string): string {
 }
 
 /** Schema order: the plug-in switches (config.json's `plugins` object) stand before the character page's rows. */
-const CHARACTER = SETTINGS.findIndex((s) => s.id === 'beh.sit');
+const CHARACTER = SETTINGS.findIndex((s) => s.id === 'beh.window');
 export const ROWS: readonly Setting[] = [
   ...SETTINGS.slice(0, CHARACTER),
   ...PLUGINS.map((p): Setting => ({ key: `plugins.${p.id}`, id: `plugins.${p.id}`, kind: 'toggle', default: p.default,

@@ -7,7 +7,7 @@ export type CharTab = 'behavior' | 'desktop' | 'render';
 
 type SectionId =
   | 'behavior/touch' | 'behavior/show' | 'behavior/sound'
-  | 'desktop/common' | 'desktop/window' | 'desktop/overlay'
+  | 'desktop/common' | 'desktop/overlay'
   | 'render/quality' | 'render/effects' | 'render/light' | 'render/camera' | 'render/weather';
 
 interface CharSection {
@@ -27,8 +27,7 @@ export const CHAR_SECTIONS: readonly CharSection[] = [
   section('behavior', 'behavior/touch', ['avatar_click', 'beh.touch', 'beh.pinch', 'beh.greet', 'beh.mouse']),
   section('behavior', 'behavior/show', ['beh.moods', 'beh.watch', 'beh.inertia', 'beh.physics', 'beh.importedPhysics', 'beh.clothLightness', 'beh.mmdSwing', 'beh.face', 'beh.fanStickers'], 'behavior/expression'),
   section('behavior', 'behavior/sound', ['soundOutput', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'cardSounds', 'cardMusic', 'cardVolume']),
-  section('desktop', 'desktop/common', ['beh.stay', 'beh.framing', 'capHide']),
-  section('desktop', 'desktop/window', ['beh.sit', 'beh.lean', 'beh.push'], 'desktop/windowInteraction'),
+  section('desktop', 'desktop/common', ['beh.stay', 'beh.framing', 'beh.window', 'capHide']),
   section('desktop', 'desktop/overlay', ['beh.rail', 'beh.mood', 'beh.visitor', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint', 'beh.danceBar', 'switchTitle'], 'desktop/overlays'),
   section('render', 'render/quality', ['rnd.quality', 'rnd.fps', 'rnd.batt', 'rnd.scale', 'rnd.autoScale', 'rnd.aa', 'rnd.detail', 'rnd.texLimit', 'rnd.bloom', 'rnd.particles', 'rnd.ground',
     'rnd.shadow', 'rnd.texture', 'rnd.sharpen']),

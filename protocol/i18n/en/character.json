@@ -74,7 +74,6 @@
     },
     "desktop": {
       "common": "Common",
-      "window": "Window Interaction",
       "overlay": "Desktop Overlays"
     },
     "render": {
@@ -92,10 +91,7 @@
     "cardVolume": "How loud card game sounds and music are",
     "beh": {
       "danceBar": "Shows a player bar at the bottom of the screen during a dance; it fades after a few seconds and comes back when the pointer rests there or on the Operator",
-      "sit": "Sits on the top edge of windows",
-      "push": "Nudges a window a little when you drop the Operator against its side (this needs Accessibility permission), and steps aside or sways when a window runs into the Operator",
-      "pushWindows": "Nudges a window a little when you drop the Operator against its side, and steps aside or sways when a window runs into the Operator",
-      "lean": "Holds the edge of a window and leans out when stopping behind it",
+      "window": "Sits on, peeks from behind, nudges and dodges windows",
       "mouse": "Eyes follow the pointer",
       "inertia": "The body sways as you drag",
       "moods": "When off, the Operator stays at the usual mood; speech and touches still bring an expression on the spot",
@@ -155,6 +151,8 @@
   },
   "rowTip": {
     "beh": {
+      "window": "Drop the Operator against the side of a window to have it nudged a little, which needs the Accessibility permission. The Operator steps aside when a window comes fast, and sways when one touches more slowly.",
+      "windowWindows": "Drop the Operator against the side of a window to have it nudged a little. The Operator steps aside when a window comes fast, and sways when one touches more slowly.",
       "fanStickers": "The fan art is drawn by AI in the style of the official stickers. It is not content of the game, and its poses and props are not official lore. Off, fan art sent before is hidden too.",
       "importedPhysics": "Affects only imported dances and motions, generated motions, and video mocap; the Operator’s own motions stay the same. Uses a little more CPU. Models are not affected while their own physics moves them"
     },
