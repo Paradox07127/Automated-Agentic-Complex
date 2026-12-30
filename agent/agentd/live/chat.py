@@ -143,6 +143,9 @@ class ChatTalk:
         except (ValueError, HarnessError, OSError):
             LOG.info("collaboration's engine not started ahead")  # the first request tries again and says why
 
+    def settle(self):
+        return False  # a reply that is cut has its bill by the end of `reply`
+
     def reset(self):
         with self._lock:
             session, self._session = self._session, None

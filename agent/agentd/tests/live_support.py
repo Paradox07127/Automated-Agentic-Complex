@@ -44,6 +44,9 @@ class Talk:
         yield from answer(text, cancelled) if callable(answer) else [answer]
         billed({"input_tokens": 10, "output_tokens": 5})
 
+    def settle(self):
+        return False
+
     def reset(self):
         self.resets += 1
 

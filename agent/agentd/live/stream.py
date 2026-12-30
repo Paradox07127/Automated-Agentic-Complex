@@ -89,24 +89,11 @@ class KeyTalk:
                     if not cancelled():
                         raise ProviderError("response_timeout")
                     return
-                try:
-                    event = json.loads(self._ws.recv(timeout=POLL))
-                except TimeoutError:
+                event = self._event(lane, billed)
+                if event is None:
                     continue
                 kind, result = event["type"], event.get("response") or {}
-                ident = event.get("response_id") or result.get("id")
-                of = event.get("stream_id") or result.get("stream_id") or self._lanes.get(ident)
-                if not of:  # a reply not heard of before is the oldest asked for
-                    of = next((name for name in self._draining if ident and name not in self._lanes.values()), lane)
-                if ident:
-                    self._lanes[ident] = of
                 ended = kind in TERMINAL or kind == "error"
-                if ended:
-                    self._lanes.pop(ident, None)
-                    bill = billed if of == lane else self._draining.pop(of, billed)
-                    bill(result.get("usage") or {})
-                if of != lane:
-                    continue
                 if kind == "response.output_text.delta":
                     yield event["delta"]
                 elif ended:
@@ -122,6 +109,36 @@ class KeyTalk:
                     return
         except (ConnectionClosed, OSError):
             raise ProviderError("connection_lost") from None
+
+    def _event(self, lane=None, billed=None):
+        """The next event of the reply on lane, None when none came or it is another reply's. The one that ends a reply bills it."""
+        try:
+            event = json.loads(self._ws.recv(timeout=POLL))
+        except TimeoutError:
+            return None
+        kind, result = event["type"], event.get("response") or {}
+        ident = event.get("response_id") or result.get("id")
+        of = event.get("stream_id") or result.get("stream_id") or self._lanes.get(ident)
+        if not of:  # a reply not heard of before is the oldest asked for
+            of = next((name for name in self._draining if ident and name not in self._lanes.values()), lane)
+        if ident:
+            self._lanes[ident] = of
+        if kind in TERMINAL or kind == "error":
+            self._lanes.pop(ident, None)
+            bill = billed if of == lane else self._draining.pop(of, billed)
+            if bill:
+                bill(result.get("usage") or {})
+        return event if of == lane else None
+
+    def settle(self):
+        """While nothing is asked: takes in what comes of the replies nobody waits for. Whether one still has no bill."""
+        from websockets.exceptions import ConnectionClosed
+        if self._draining:
+            try:
+                self._event()
+            except (ConnectionClosed, OSError):
+                self._draining.clear()  # the next reply finds the connection lost
+        return bool(self._draining)
 
 
 class Stream:
@@ -183,6 +200,9 @@ class Stream:
     def events(self):
         failures = 0
         while True:
+            until = time.monotonic() + RESPONSE_LIMIT
+            while not (self._next or self._closed) and time.monotonic() < until and self._talk.settle():
+                pass
             with self._ready:
                 self._ready.wait_for(lambda: self._next or self._closed)
                 if self._closed:
