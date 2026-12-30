@@ -194,6 +194,11 @@ describe('CharGroup', () => {
     await waitFor(() => expect((screen.getByRole('slider', { name: '高光强度' }) as HTMLInputElement).disabled).toBe(true));
     expect(document.getElementById('set-rnd.highlight')!.outerHTML).toContain('当前模型用的是应用自带的画法，没有这个效果');
     expect((screen.getByRole('switch', { name: '描边' }) as HTMLButtonElement).disabled).toBe(false);
+    cleanup();
+    view('behavior');
+    const held = (name: string) => screen.getByRole('switch', { name }).getAttribute('aria-disabled');
+    await waitFor(() => expect(held('风的起伏')).toBe('true'));
+    expect([held('脸部的小动作'), held('头发与衣物物理模拟')]).toEqual([null, null]);
   });
 
   it('undoes 画质总档 with every row the tier wrote, and a row of a tier with the tier it broke', async () => {

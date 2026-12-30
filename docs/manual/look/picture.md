@@ -89,6 +89,7 @@ related: camera, window-play, app-look, avatar-missing
 | [描边粗细](app:settings/render/rnd.lineWidth) | 线条有多粗。关掉「描边」时用不到 | 50% 到 200% |
 | [外轮廓](app:settings/render/rnd.outline) | 「柔和」和「增强」会在她外面加一圈边，桌面背景杂乱时更容易看清。默认「无」 | 三选一 |
 | [高光强度](app:settings/render/rnd.highlight) | 头发、金属和皮革上的反光亮点。0% 时金属会变得很暗 | 0% 到 200% |
+| [眼睛的高光](app:settings/render/rnd.eyeHighlight) | 眼睛里的反光有多亮，「高光强度」不影响它。0% 时去掉映出的光，只留下很淡的白点 | 0% 到 200% |
 | [边缘光强度](app:settings/render/rnd.rim) | 身体边缘被背后灯光照亮的一圈。关掉「附加灯光」时用不到 | 0% 到 200% |
 | [边缘光阴影](app:settings/render/rnd.rimShadow) | 身体挡住的地方，边缘光照不到。只对有这种灯光的角色有变化。关掉「附加灯光」或「边缘光强度」为 0% 时用不到。画质「低」和「轻量」会关掉它，能省一点显卡 | 开关 |
 | [附加灯光](app:settings/render/rnd.lights) | 给脸和衣服补光。关掉只是少几盏补光和边缘光，主光和整体色调不变 | 开关 |
@@ -98,7 +99,9 @@ related: camera, window-play, app-look, avatar-missing
 | [头发和眼睛的影子](app:settings/render/rnd.faceShadow) | 头发投在脸上、眼皮投在眼睛上的影子 | 开关 |
 | [脚下的暗影](app:settings/render/rnd.footShade) | 在角色页，靠近腿和脚的地面更暗，像真的站在上面。桌面上没有这块地面，所以没有变化 | 开关 |
 | [调色强度](app:settings/render/rnd.grading) | 整体的鲜艳程度和暗处的深浅 | 0% 到 200% |
+| [自发光强度](app:settings/render/rnd.emission) | 衣服和武器上自己会亮的部分有多亮，例如灯条和烧着的衣角。0% 时不亮。「满潜」外观另加的光圈、光带，和少数武器、道具上的光效不受它影响。身上没有这种部分的角色看不出变化 | 0% 到 200% |
 | [泛光强度](app:settings/render/rnd.glow) | 发光的地方周围那圈柔光有多强。关掉「泛光」时用不到 | 0% 到 200% |
+| [溶解和成形特效](app:settings/render/rnd.materialEffects) | 拿出武器时，武器带着光边和碎片一点点成形；有些动作里，部分服饰这样出现或消失。关闭后直接出现或消失 | 开关 |
 | [拍照滤镜](app:settings/render/rnd.filter) | 游戏拍照模式的滤镜，只加在她身上，桌面不变色。跳舞带舞台或打牌时，舞台和牌桌会一起变色。换装的小图不加 | 从列表选，默认「不加」 |
 
 想全部还原，点这一组标题右边的「恢复成游戏的样子」。它只还原这一组，点错了可以马上撤销。

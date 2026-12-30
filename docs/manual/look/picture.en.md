@@ -89,6 +89,7 @@ For every strength, 100% is the game's look, and the slider can stop at any valu
 | [Outline Width](app:settings/render/rnd.lineWidth) | How thick the lines are. Not used while **Outlines** is off | 50% to 200% |
 | [Outer Border](app:settings/render/rnd.outline) | **Soft** and **Strong** add a border around her, which makes her easier to see on a busy desktop. **None** by default | One of three |
 | [Highlights](app:settings/render/rnd.highlight) | Bright glints on hair, metal and leather. At 0%, metal becomes very dark | 0% to 200% |
+| [Eye Glints](app:settings/render/rnd.eyeHighlight) | How bright the reflections in her eyes are; **Highlights** does not change them. At 0% the reflected light is gone and only faint white spots stay | 0% to 200% |
 | [Rim Light](app:settings/render/rnd.rim) | The edge of her body lit by lights from behind. Not used while **Extra Lights** is off | 0% to 200% |
 | [Rim Light Shadows](app:settings/render/rnd.rimShadow) | The rim light does not reach the places her body blocks. Only some characters have such lights. Not used while **Extra Lights** is off or **Rim Light** is at 0%. The quality levels **Low** and **Light** turn it off, which saves the graphics card some work | On or off |
 | [Extra Lights](app:settings/render/rnd.lights) | Adds light to her face and clothes. Off only takes away these lights and the rim light; the main light and the overall colour stay | On or off |
@@ -98,7 +99,9 @@ For every strength, 100% is the game's look, and the slider can stop at any valu
 | [Hair and Eye Shadows](app:settings/render/rnd.faceShadow) | The shadows of her hair on her face and of her eyelids on her eyes | On or off |
 | [Shade at the Feet](app:settings/render/rnd.footShade) | On the Operator page, the floor near her legs and feet is darker, so she looks as if she really stands on it. The desktop does not have this floor, so nothing changes there | On or off |
 | [Color Grading](app:settings/render/rnd.grading) | How vivid the colours and how deep the shadows are | 0% to 200% |
+| [Glowing Parts](app:settings/render/rnd.emission) | How bright the parts of her clothes and weapons that light up by themselves are, such as light strips and burning hems. At 0% they are dark. The halos and ribbons of light that a full-potential (满潜) outfit adds, and the light effects of a few weapons and props, do not change. An Operator without such parts looks the same | 0% to 200% |
 | [Bloom Strength](app:settings/render/rnd.glow) | How strong the soft glow around bright areas is. Not used while **Bloom** is off | 0% to 200% |
+| [Dissolve Effects](app:settings/render/rnd.materialEffects) | When she takes out a weapon, it takes shape bit by bit behind an edge of light, with shards around it; in some motions, parts of her outfit come and go the same way. Off, they appear and disappear at once | On or off |
 | [Photo Filter](app:settings/render/rnd.filter) | A filter from the game's photo mode, over her only: the desktop keeps its colours. The stage of a dance and the card table take the filter too. The outfit pictures have none | Pick from the list, **None** by default |
 
 To put them all back, click **Restore the Game's Look** at the right of this group's title. It changes only this group, and you can undo it at once.

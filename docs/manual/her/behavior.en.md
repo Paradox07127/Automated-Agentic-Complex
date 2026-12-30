@@ -55,13 +55,17 @@ All in [Settings › Operator](app:settings/behavior/beh.mouse). They apply to e
 | [Greet on Wake or Unlock](app:settings/behavior/beh.greet) | When you come back after a few minutes away, she glances at you; after more than 10 minutes away, she says hello. In a seat she looks up at you and waves | On |
 | [Mood Changes](app:settings/behavior/beh.moods) | Her mood gets better or worse with what happens; see "Her mood" below | On |
 | [Expressions Synced with Voice](app:settings/behavior/beh.face) | While she talks, her face follows the mood of what she says | On |
+| [Small Face Movements](app:settings/behavior/beh.faceLife) | Her ears follow her expression, and at rest her brows and eyes move slightly now and then. Only some Operators have ears that move. Off, she still blinks and still looks at you | On |
 | [Fan-Made Stickers](app:settings/behavior/beh.fanStickers) | Some of the stickers she sends in the chat are fan art drawn by AI; off, she sends only official ones | On |
 | [Hair and Clothing Physics](app:settings/behavior/beh.physics) | Hair and clothes swing with her movements | On |
+| [Changing Wind](app:settings/behavior/beh.wind) | A very light wind moves her hair and clothes and rises and falls. Off, it always blows the same | On |
 | [Enhanced Physics for Dances and Motion Capture](app:settings/behavior/beh.importedPhysics) | When she plays an imported dance, a generated motion or a video motion capture, her clothes and hair are less likely to pass through her body. Her own built-in motions are not affected | On |
 | [Clothing Lightness](app:settings/behavior/beh.clothLightness) | How easily her clothes lift in the motions above | 0% |
 | [Swing of a Model’s Own Physics](app:settings/behavior/beh.mmdSwing) | How far hair, clothes and body sway on an Operator [imported](../character/import-pack.md) with **Use the Model’s Own Physics**. The two rows above have no effect while the model's own physics is moving. 0% is still, 100% is as the model's author made it | 100% |
 
-**Enhanced Physics** and **Swing of a Model’s Own Physics** need **Hair and Clothing Physics** turned on first, and **Clothing Lightness** needs **Enhanced Physics**. When you change **Expressions Synced with Voice** or **Hair and Clothing Physics**, the Operator loads again once. It is normal for her to disappear for a few seconds.
+**Changing Wind**, **Enhanced Physics** and **Swing of a Model’s Own Physics** need **Hair and Clothing Physics** turned on first, and **Clothing Lightness** needs **Enhanced Physics**. When you change **Expressions Synced with Voice** or **Hair and Clothing Physics**, the Operator loads again once. It is normal for her to disappear for a few seconds.
+
+A model you imported yourself has no **Changing Wind** unless it borrows an Operator's drawing style, and that row is greyed out. For such a model **Small Face Movements** covers only the slight movements of the eyes.
 
 ## She gets tired too
 

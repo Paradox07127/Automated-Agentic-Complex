@@ -80,7 +80,7 @@ export function CharGroup({ tab }: { tab: CharTab }) {
   const { t } = useTranslation(['settingsGroups', 'common', 'settings']);
   const { native: n, nativeErr, setPageReset, model } = useSettings();
   const host = useHostCharacter();
-  const roster = useRoster(tab === 'render').data;
+  const roster = useRoster(tab !== 'desktop').data;
   const plain = drawnPlain(currentOf(roster, host.current), useRuntimeSnapshot()?.avatar.appearance ?? null);
   const offline = host.avatar != null && RUNTIME_DOWN.has(host.avatar.state);
 

@@ -55,13 +55,17 @@ related: move, touch, sleep, window-play, focus
 | [唤醒或解锁时问候](app:settings/behavior/beh.greet) | 你离开几分钟回来，她看你一眼；离开超过 10 分钟，她会打招呼。她正坐着时，抬头看你、招招手 | 开 |
 | [心情变化](app:settings/behavior/beh.moods) | 她的心情随着发生的事变好变差，见下面的「她的心情」 | 开 |
 | [语音同步表情](app:settings/behavior/beh.face) | 说话时，表情跟着这句话的情绪变 | 开 |
+| [脸部的小动作](app:settings/behavior/beh.faceLife) | 耳朵跟着表情动，平时眉眼和视线偶尔轻轻动一下。只有部分角色的耳朵会动。关闭后她仍会眨眼，也仍会看着你 | 开 |
 | [同人表情](app:settings/behavior/beh.fanStickers) | 她在对话里发的表情有一部分是 AI 画的同人图，关掉后只发官方的 | 开 |
 | [头发与衣物物理模拟](app:settings/behavior/beh.physics) | 头发和衣服跟着动作飘 | 开 |
+| [风的起伏](app:settings/behavior/beh.wind) | 有一阵很轻的风吹着她的头发和衣服，时强时弱。关闭后风力一直不变 | 开 |
 | [舞蹈与动作复刻的增强物理](app:settings/behavior/beh.importedPhysics) | 播放导入的舞蹈、生成的动作和视频动捕时，衣服和头发不容易穿进身体。不影响她自带的动作 | 开 |
 | [衣物轻盈度](app:settings/behavior/beh.clothLightness) | 上面那些动作里，衣服多容易飘起来 | 0% |
 | [自带物理的晃动幅度](app:settings/behavior/beh.mmdSwing) | [导入模型](../character/import-pack.md)时选了「使用模型自带的物理」的角色，头发、衣服和身体晃多大。自带的物理在动的时候，上面两行不起作用。0% 不晃，100% 和模型作者做的一样 | 100% |
 
-「增强物理」和「自带物理的晃动幅度」要先打开「头发与衣物物理模拟」，「衣物轻盈度」要先打开「增强物理」。改「语音同步表情」或「头发与衣物物理模拟」，角色会重新载入一次，消失几秒是正常的。
+「风的起伏」「增强物理」和「自带物理的晃动幅度」要先打开「头发与衣物物理模拟」，「衣物轻盈度」要先打开「增强物理」。改「语音同步表情」或「头发与衣物物理模拟」，角色会重新载入一次，消失几秒是正常的。
+
+你自己导入的模型，如果没有借用角色的画法，就没有「风的起伏」，这一行会变灰；「脸部的小动作」对它只管眼睛偶尔的轻轻一动。
 
 ## 她也会累
 

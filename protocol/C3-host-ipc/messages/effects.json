@@ -15,6 +15,16 @@
       "minimum": 0,
       "maximum": 2
     },
+    "eye_highlight": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2
+    },
+    "emission": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2
+    },
     "rim": {
       "type": "number",
       "minimum": 0,
@@ -44,6 +54,9 @@
       "type": "boolean"
     },
     "foot_shade": {
+      "type": "boolean"
+    },
+    "material_effects": {
       "type": "boolean"
     },
     "face_shadows": {

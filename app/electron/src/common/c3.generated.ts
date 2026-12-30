@@ -346,6 +346,8 @@ export interface C2a {
       outline?: boolean;
       outline_width?: number;
       highlight?: number;
+      eye_highlight?: number;
+      emission?: number;
       rim?: number;
       shade_color?: number;
       shade_brightness?: number;
@@ -353,6 +355,7 @@ export interface C2a {
       bloom?: number;
       rim_shadows?: boolean;
       foot_shade?: boolean;
+      material_effects?: boolean;
       face_shadows?: boolean;
       extra_lights?: boolean;
       self_shadow?: boolean;
@@ -501,12 +504,15 @@ export interface C2a {
     grounding?: { mode?: 'off' | 'contact' | 'cast' };
     steps?: { gain?: number; ground?: 'wood' | 'concrete' };
     music?: { gain?: number };
-    cloth?: { enhanced?: boolean; lightness?: number; swing?: number };
+    cloth?: { enhanced?: boolean; lightness?: number; swing?: number; wind?: boolean };
+    face_life?: boolean;
     weather?: 'clear' | 'rain' | 'snow';
     effects?: {
       outline?: boolean;
       outline_width?: number;
       highlight?: number;
+      eye_highlight?: number;
+      emission?: number;
       rim?: number;
       shade_color?: number;
       shade_brightness?: number;
@@ -514,6 +520,7 @@ export interface C2a {
       bloom?: number;
       rim_shadows?: boolean;
       foot_shade?: boolean;
+      material_effects?: boolean;
       face_shadows?: boolean;
       extra_lights?: boolean;
       self_shadow?: boolean;

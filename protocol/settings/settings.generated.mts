@@ -1255,6 +1255,15 @@ const TABLE = [
     "restart": "avatar"
   },
   {
+    "key": "render_face_life",
+    "id": "beh.faceLife",
+    "page": "behavior/expression",
+    "kind": "toggle",
+    "default": true,
+    "restart": "none",
+    "live": "renderer"
+  },
+  {
     "key": "fan_stickers",
     "id": "beh.fanStickers",
     "page": "behavior/expression",
@@ -1575,6 +1584,19 @@ const TABLE = [
     "live": "renderer"
   },
   {
+    "key": "render_eye_highlight",
+    "id": "rnd.eyeHighlight",
+    "page": "render/effects",
+    "kind": "slider",
+    "min": 0,
+    "max": 2,
+    "step": 0.01,
+    "format": "percent",
+    "default": 1,
+    "restart": "none",
+    "live": "renderer"
+  },
+  {
     "key": "render_rim",
     "id": "rnd.rim",
     "page": "render/effects",
@@ -1645,6 +1667,19 @@ const TABLE = [
     "live": "renderer"
   },
   {
+    "key": "render_emission",
+    "id": "rnd.emission",
+    "page": "render/effects",
+    "kind": "slider",
+    "min": 0,
+    "max": 2,
+    "step": 0.01,
+    "format": "percent",
+    "default": 1,
+    "restart": "none",
+    "live": "renderer"
+  },
+  {
     "key": "render_bloom_strength",
     "id": "rnd.glow",
     "page": "render/effects",
@@ -1654,6 +1689,15 @@ const TABLE = [
     "step": 0.01,
     "format": "percent",
     "default": 1,
+    "restart": "none",
+    "live": "renderer"
+  },
+  {
+    "key": "render_material_effects",
+    "id": "rnd.materialEffects",
+    "page": "render/effects",
+    "kind": "toggle",
+    "default": true,
     "restart": "none",
     "live": "renderer"
   },
@@ -1766,6 +1810,15 @@ const TABLE = [
     "kind": "toggle",
     "default": true,
     "restart": "avatar"
+  },
+  {
+    "key": "render_cloth_wind",
+    "id": "beh.wind",
+    "page": "behavior/expression",
+    "kind": "toggle",
+    "default": true,
+    "restart": "none",
+    "live": "renderer"
   },
   {
     "key": "render_imported_physics",

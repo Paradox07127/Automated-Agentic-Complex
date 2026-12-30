@@ -217,9 +217,17 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1.5
+        },
+        "wind": {
+          "type": "boolean",
+          "description": "The wind on her clothes rises and falls under her own motions."
         }
       },
       "additionalProperties": false
+    },
+    "face_life": {
+      "type": "boolean",
+      "description": "Her ears follow her expression, and her resting face and eyes move a little now and then."
     },
     "weather": {
       "enum": [
@@ -357,6 +365,11 @@
     {
       "required": [
         "cloth"
+      ]
+    },
+    {
+      "required": [
+        "face_life"
       ]
     },
     {
