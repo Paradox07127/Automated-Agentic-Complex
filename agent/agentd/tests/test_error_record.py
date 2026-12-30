@@ -5,12 +5,15 @@ from pathlib import Path
 import threading
 import time
 import unittest
+import urllib.error
 from unittest.mock import patch
+
+import httpx
 
 import support
 from daemon.agentd_server import AgentdServer
 from daemon.error_record import WINDOW_S, ErrorLog, appender, exception_detail, failure, record_unhandled
-from infra.fault import fault, located, told_by
+from infra.fault import cause_of, fault, located, told_by
 import test_trace_server
 
 HOOK, UI = "hook-token", support.UI
@@ -18,6 +21,17 @@ HOOK, UI = "hook-token", support.UI
 
 def records(lines):
     return [json.loads(line) for line in lines]
+
+
+class CauseTest(unittest.TestCase):
+    def test_a_service_that_was_slow_or_said_no_is_not_told_as_no_network(self):
+        said_no = urllib.error.HTTPError("http://x", 500, "no", {}, None)
+        self.addCleanup(said_no.close)
+        for error, cause in ((httpx.ReadTimeout("slow"), "timed_out"), (httpx.ConnectError("none"), "offline"),
+                             (urllib.error.URLError(TimeoutError("slow")), "timed_out"), (said_no, "service_error"),
+                             (urllib.error.URLError(ConnectionRefusedError()), "offline")):
+            with self.subTest(error=error):
+                self.assertEqual(cause_of(error), cause)
 
 
 class ExceptionDetailTest(unittest.TestCase):

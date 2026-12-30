@@ -116,12 +116,14 @@ def figures(server, package):
     if package.native_entry is None:
         return dict(figures={})
     key = package.key
-    if key not in _figures:
+    answer = _figures.get(key)
+    if answer is None:
         actions = [row for section in ("animation", "interaction") for row in read_json(package.root / section / "actions.json")["actions"]]
         drawn = content_module("motion_figure").figures(package.root, actions)
+        answer = dict(figures=drawn)
         _figures.clear()
-        _figures[key] = dict(figures=drawn)
-    return _figures[key]
+        _figures[key] = answer
+    return answer
 
 
 @_packaged

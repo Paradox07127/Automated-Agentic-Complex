@@ -93,10 +93,13 @@ def errno_of(error):
 
 def _cause(error):
     if isinstance(error, MemoryError): return "out_of_memory"
-    if isinstance(error, TimeoutError): return "timed_out"
+    kinds = {kind.__name__ for kind in type(error).__mro__}  # of httpx's, which is not loaded here
+    if isinstance(error, urllib.error.URLError):
+        if isinstance(error, urllib.error.HTTPError): return "service_error"
+        if isinstance(error.reason, TimeoutError): return "timed_out"
+    if isinstance(error, TimeoutError) or "TimeoutException" in kinds: return "timed_out"
     if isinstance(error, BrokenPipeError): return None  # a process of the app's own that ended, or a connection
-    if isinstance(error, (ConnectionError, socket.gaierror, ssl.SSLError, urllib.error.URLError)) \
-            or any(kind.__name__ == "TransportError" for kind in type(error).__mro__):  # httpx's, which is not loaded here
+    if isinstance(error, (ConnectionError, socket.gaierror, ssl.SSLError, urllib.error.URLError)) or "TransportError" in kinds:
         return "offline"
     if isinstance(error, FileNotFoundError): return "file_missing"
     if getattr(error, "winerror", None) in IN_USE: return "file_locked"
