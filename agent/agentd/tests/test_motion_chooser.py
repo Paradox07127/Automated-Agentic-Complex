@@ -331,6 +331,81 @@ class WhenTest(unittest.TestCase):
         shown = [clip for _, clip in self.show.body.shown]
         self.assertEqual([c for c in shown if c in ("doze_start", "wave", "point")], ["doze_start", "point"])
 
+    def test_a_sentence_s_gesture_comes_from_her_table_for_its_feeling(self):
+        """The feeling of the line, else the one its intent stands for, and a greeting is one whatever she feels."""
+        contexts = self.show.chooser.pack.contexts
+        contexts.update({"talk.sad": ["shrug"], "talk.happy": ["cheer"], "talk.explain": ["point"], "intent.greet": ["wave"], "intent.explain": ["nod"]})
+        self.show.send(kind="voice", on=True)
+        for intent, emotion, clip in (("explain", "sad", "shrug"), ("celebrate", None, "cheer"), ("offer", None, "point"),
+                                      ("none", "happy", "cheer"), ("greet", "sad", "wave"), ("none", None, None)):
+            with self.subTest(intent=intent, emotion=emotion):
+                self.show.chooser.gesture_at, self.show.chooser.drawn = None, []
+                self.show.send(kind="clause", intent=intent, emotion=emotion)
+                shown = [c for c in self.show.run(4) if c != "base_loop"]
+                self.assertEqual(shown[:1], [clip] if clip else [])
+
+    def test_a_character_without_a_table_keeps_the_gestures_of_the_intent(self):
+        self.show.chooser.pack.contexts.update({"intent.explain": ["wave"], "speech.gesture": ["cheer"]})
+        self.show.send(kind="voice", on=True)
+        self.show.send(kind="clause", intent="explain", emotion="sad")
+        self.assertIn("wave", self.show.run(3))
+
+    def test_the_state_of_a_session_makes_her_neither_nod_nor_explain_a_failure(self):
+        contexts = self.show.chooser.pack.contexts
+        contexts.update({"intent.acknowledge": ["nod"], "intent.greet": ["wave"], "talk.think": ["nod", "shrug"], "talk.sad": ["nod"], "talk.explain": ["wave", "point"]})
+        for state, intent, clips in (("thinking", "think", {"shrug"}), ("running_tool", "explain", {"point"}), ("error", "apologize", set())):
+            with self.subTest(state=state):
+                shown = set()
+                for _ in range(8):
+                    self.show.send(kind="intent", intent=intent)
+                    shown |= {*self.show.run(6)}
+                    self.show.send(kind="intent", intent="idle")
+                    self.show.run(1)
+                self.assertEqual(shown & {"nod", "wave", "shrug", "point"}, clips)
+
+    def test_no_gesture_follows_itself_while_her_table_has_another(self):
+        pack = self.show.chooser.pack
+        pack.contexts.update({"talk.sad": ["shrug"], "talk.explain": ["shrug", "nod"], "speech.gesture": ["wave"]})
+        pack.gesture_interval_s = [1, 1]
+        self.show.send(kind="voice", on=True)
+        self.show.send(kind="clause", intent="none", emotion="sad")
+        self.show.run(40)
+        shown = [clip for _, clip in self.show.body.shown if clip != "base_loop"]
+        self.assertGreater(len(shown), 5)
+        self.assertEqual({*shown}, {"shrug", "nod"})
+        self.assertTrue(all(a != b for a, b in zip(shown, shown[1:])), shown)
+
+    def test_a_gesture_that_is_her_only_one_comes_with_a_sentence_and_not_again_and_again(self):
+        pack = self.show.chooser.pack
+        pack.contexts.update({"talk.happy": ["nod"], "talk.explain": ["nod"]})
+        pack.gesture_interval_s = [1, 1]
+        self.show.send(kind="voice", on=True)
+        for _ in range(2):
+            self.show.send(kind="clause", intent="none", emotion="happy")
+            self.show.run(20)
+        self.assertEqual([clip for _, clip in self.show.body.shown if clip != "base_loop"], ["nod", "nod"])
+
+    def test_she_makes_her_table_s_gestures_in_no_seat_and_with_empty_hands(self):
+        for busy, shows in (("seat", False), ("weapon", True)):
+            with self.subTest(busy):
+                root = tempfile.mkdtemp()
+                self.addCleanup(shutil.rmtree, root)
+                show = Show(MotionChooser(armed_pack(root)))
+                pack = show.chooser.pack
+                pack.contexts.update({"talk.sad": ["wave"], "talk.explain": ["wave"]})
+                pack.gesture_interval_s = [2, 2]
+                if busy == "seat":
+                    show.sit()
+                else:
+                    show.send(kind="activity", activity="guard")
+                    show.run(5)
+                show.send(kind="voice", on=True)
+                show.send(kind="clause", intent="explain", emotion="sad")
+                clips = show.run(12)
+                self.assertEqual("wave" in clips, shows)
+                if shows:  # she puts the weapon away first
+                    self.assertLess(clips.index("stow"), clips.index("wave"))
+
     def test_her_gestures_in_a_long_speech_keep_the_pack_s_pause_between_them(self):
         pack = self.show.chooser.pack
         pack.contexts["speech.gesture"], pack.gesture_interval_s = ["wave", "cheer"], [5, 5]

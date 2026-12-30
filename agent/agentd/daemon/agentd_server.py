@@ -176,7 +176,8 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.guide = Guide(self.feed.publish)
         self.presence_feed = PresenceFeed(self)
         self.mood_bubble = MoodBubble(self.feed.publish, lambda: self.avatar["visible"] and not self.spatial.dancing(),
-                                      at_table=lambda: self.spatial.at_table())
+                                      at_table=lambda: self.spatial.at_table(),
+                                      own=lambda: self.characters.package(self.character).bubbles() if self.character else {})
         self._announce_slots = {}
         self._ended = {}  # slot key -> clock time its terminal announcement was slotted or voiced
         self._announce_lock = threading.Lock()

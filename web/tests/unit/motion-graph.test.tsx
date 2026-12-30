@@ -297,6 +297,13 @@ describe('动作编排 › 触发和播放参数', () => {
     await click(screen.getByRole('option', { name: PAT }));
     await waitFor(async () => expect((await stored()).pools).toEqual({ 'click.cheek': [{ clip: PAT, weight: 1 }] }));
   });
+
+  it('names what her gestures as she speaks are for', async () => {
+    await mount();
+    await toView('说话手势');
+    await waitFor(() => expect(trigger('对话手势 开心')).toBeTruthy());
+    expect(trigger('对话手势 平时')).toBeTruthy();
+  });
 });
 
 describe('动作编排 › 动作开关', () => {

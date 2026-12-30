@@ -2,6 +2,7 @@ import type { MotionPoolEntry } from '../../../bridge';
 import i18next from '../../../i18n';
 import { labelTable } from '../../../features/labelTable';
 import type { CanvasPort, CanvasTone, CanvasWireState } from '../../../ui/canvas';
+import { EMOTIONS } from '../BreezeVoice';
 import type { Base, ChainPath, GraphIndex } from './chainPath';
 import { GROUPS, groupName, type GraphSeg, type MotionGraph } from './graph';
 import { chainJoints, type Junction } from './joints';
@@ -112,6 +113,9 @@ const ACTIVITY: Record<string, string> = labelTable(['relax', 'sleep', 'yawn', '
   i18next.t(`motions:pool.activity.${id}`),
 );
 const MOOD: Record<string, string> = labelTable(['mood.low', 'mood.lively'] as const, (id) => i18next.t(`motions:pool.${id}`));
+const FEELING: Record<string, string> = labelTable(EMOTIONS, (id) => i18next.t(`character:breeze.emotion.${id}`));
+/** What a pool of her gestures as she speaks, `talk.<feeling>`, is for. */
+const talkName = (key: string) => (key === 'talk.explain' ? i18next.t('character:breeze.plain') : (FEELING[key.slice(5)] ?? ACTIVITY[key.slice(5)] ?? key));
 const KIND: Record<string, string> = labelTable(['intent', 'speech'] as const, (id) => i18next.t(`motions:pool.kind.${id}`));
 
 export function triggerName(p: Pool): string {
@@ -123,7 +127,7 @@ export function triggerName(p: Pool): string {
   const base = p.key.split('@')[0]!;
   const name =
     (p.kind === 'event' ? EVENT[base] : p.kind === 'activity' ? ACTIVITY[base] : p.kind === 'mood' ? MOOD[base] : undefined) ??
-    (base === p.group ? groupName(p.group) : KIND[p.kind] ? `${KIND[p.kind]} ${base}` : base);
+    (base === p.group ? groupName(p.group) : KIND[p.kind] ? `${KIND[p.kind]} ${base.startsWith('talk.') ? talkName(base) : base}` : base);
   return p.key.includes('@') ? `${name} │ ${stanceWord(p.posture)}` : name;
 }
 

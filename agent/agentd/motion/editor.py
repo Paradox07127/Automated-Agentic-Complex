@@ -17,7 +17,7 @@ def _group(kind, key):
 
 def _context_group(context):
     kind, _, key = context.partition(".")
-    return _group(kind, key) if kind in ("activity", "intent", "speech") else _group("event", context)
+    return _group(kind, key) if kind in ("activity", "intent", "speech", "talk") else _group("event", context)
 
 
 def _groups(parts, chains):

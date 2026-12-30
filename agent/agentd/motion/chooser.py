@@ -42,6 +42,10 @@ EVENT_RULES = {
 SEAMLESS_CM = 8  # a pose gap one clip may follow the other over without a clip between
 EXCLUDED_FAMILIES = frozenset(["boss"])
 ANNOTATE_STROKES = frozenset(["ink"])
+# The feeling she gestures with where a line has this intent and no emotion.
+INTENT_FEELINGS = {"think": "think", "uncertain": "puzzled", "apologize": "sad", "celebrate": "happy", "reassure": "calm",
+                   "offer": "explain", "explain": "explain"}
+PLAIN_TALK = "talk.explain"
 SEEDS = {"activity": 1018, "event": 2110, "tier": 1021, "gesture": 2026}
 HISTORY = 16
 SETTING_ROWS = frozenset(["look_cursor", "drag_sway"])  # the settings look_at_cursor and drag_inertia, which the shell keeps
@@ -384,9 +388,20 @@ class Pack:
         for name in dict.fromkeys([i for entry in self.entries.values() for i in entry.intents]
                                   + [c.removeprefix("intent.") for c in self.contexts if c.startswith("intent.")]):
             pools.append(dict(kind="intent", key=name, posture="stand", clips=may(own("intent." + name) or [(self.primary(name), 1)])))
-        pools.append(dict(kind="speech", key="speech.gesture", posture="stand", clips=may(own("speech.gesture")),
-                          interval_s=self.gesture_interval_s))
+        pools += [dict(kind="speech", key=key, posture="stand", clips=may(own(key)), interval_s=self.gesture_interval_s)
+                  for key in self.contexts if key.startswith("talk.") or key == "speech.gesture"]
         return [p for p in pools if p["clips"] or p["kind"] == "event"]
+
+    def talk_pools(self, intent, emotion=None):
+        """The pools of a line's gesture, the first one first: her table's for what she feels, `talk.<feeling>`, or the
+        intent's own where she has no table. A greeting or a nod is one whatever she feels."""
+        table, own = ["talk." + f for f in (emotion, INTENT_FEELINGS.get(intent)) if f], ["intent." + intent]
+        return [c for c in dict.fromkeys(table + own if intent in INTENT_FEELINGS else own + table) if c in self.contexts]
+
+    def answers(self, clip):
+        """Whether clip is one of her greetings or nods."""
+        return any(clip in self.contexts.get("intent." + i, ()) or clip in self.entries and i in self.entries[clip].intents
+                   for i in ("greet", "acknowledge"))
 
     def primary(self, intent):
         return next((c for c, entry in self.entries.items() if intent in entry.intents), None)
@@ -546,7 +561,7 @@ class MotionChooser:
         self.mood_due = -math.inf  # clock time from which an idle clip may be one of her mood's
         self.tier_at = None  # clock time each idle tier is due, None while she is not idle
         self.shown_tier, self.tier_last = None, {}  # (the tier whose clip runs, seconds to its next), {tier: its last clip}
-        self.variant_at = self.gesture_at = None
+        self.variant_at = self.gesture_at = self.feeling = None  # feeling: of what she says, None for plain talk
         self.calm = False  # she does less of her own, for the user must not be disturbed
         self.pose_at = math.inf  # clock time from which she takes another pose for her rest
         self.left_pose = None  # the loop her activity shall leave for another one
@@ -641,9 +656,10 @@ class MotionChooser:
             self.playback_speech = item["on"]
             self._speaks()
         elif kind == "clause":
-            self.clause = item["intent"]
+            intent, emotion = self.clause = item["intent"], item.get("emotion")
+            self.feeling = emotion or INTENT_FEELINGS.get(intent)
         elif kind == "clause_end":
-            self.clause = None if self.clause == item["intent"] else self.clause
+            self.clause = None if self.clause == (item["intent"], item.get("emotion")) else self.clause
         elif kind == "event":
             if item["key"] == "user.hover":
                 self.hover_region = item.get("region")
@@ -707,7 +723,7 @@ class MotionChooser:
 
     def _speaks(self):
         if not self.speaking:
-            self.gesture_at = self.clause = None
+            self.gesture_at = self.clause = self.feeling = None
         elif self.gesture_at is None:
             self.gesture_at = self.now + self._range(self.pack.gesture_interval_s, "gesture")
 
@@ -833,7 +849,7 @@ class MotionChooser:
         return self.seat is None and self.next is None and (self.play is None or self.play.rests)
 
     def has(self, intent):
-        return bool(self.pack.primary(intent) or self.pack.contexts.get("intent." + intent))
+        return bool(self.pack.primary(intent) or self.pack.talk_pools(intent))
 
     def gesture_ready(self, intent):
         return self.ready() and self.clip in self.pack.idle_bases and self.has(intent)
@@ -986,17 +1002,27 @@ class MotionChooser:
 
     def _speech_gesture(self):
         """The gesture of the sentence she says or, without one, the next of a long speech. Her whole body makes it, as in the
-        game: over another clip's hips its upper body would lean with them."""
-        p, intent, self.clause = self.pack, self.clause, None
-        if intent is None:
+        game: over another clip's hips its upper body would lean with them. None follows itself while another is there,
+        and one between two sentences never does."""
+        p, said, self.clause = self.pack, self.clause, None
+        if said is None:
             if self.gate is not None or self.gesture_at is None or self.now < self.gesture_at:
                 return None
             self.gesture_at = self.now + self._range(p.gesture_interval_s, "gesture")
-        pool = "speech.gesture" if intent is None else "intent." + intent
+        plain = [PLAIN_TALK] if PLAIN_TALK in p.contexts else []
+        if said:
+            pools = [*p.talk_pools(*said), *(plain if self.feeling else ())]
+        else:
+            pools = [*([c] if (c := f"talk.{self.feeling}") in p.contexts else ()), *plain] or ["speech.gesture"]
         way = lambda c: p.posture(self._steps(c)[0][-1]) == "stand" and (  # noqa: E731
             self._start_place(c) is not None or self.path(self.clip, c) is not None)
-        clip = self._draw(*self._pool(pool, way), 3, "gesture") or p.primary(intent)
-        return self._play(clip, pool, ("gesture", intent)) if clip and self._enabled(clip) and way(clip) else None
+        last = p.family(self.drawn[-1]) if self.drawn else None
+        for ok in (lambda c: way(c) and p.family(c) != last, way)[:2 if said else 1]:
+            for pool in pools:
+                if clip := self._draw(*self._pool(pool, ok), 3, "gesture"):
+                    return self._play(clip, pool, ("gesture", said and said[0]))
+        clip = said and p.primary(said[0])
+        return self._play(clip, "intent." + said[0], ("gesture", said[0])) if clip and self._enabled(clip) and way(clip) else None
 
     def _own(self):
         """The motion of her activity or of her intent."""
@@ -1212,9 +1238,11 @@ class MotionChooser:
         return play
 
     def _intent(self, intent):
-        p, context = self.pack, "intent." + intent
-        clip = self._draw(*self._pool(context), 3, "activity") if context in p.contexts else None
-        clip = clip or p.primary(intent)
+        """The motion of her intent. A nod and a greeting answer somebody, so what she does in a feeling's pool here is neither."""
+        p = self.pack
+        ok = lambda c: intent not in INTENT_FEELINGS or not p.answers(c)  # noqa: E731
+        clip, context = next(((c, pool) for pool in p.talk_pools(intent) if (c := self._draw(*self._pool(pool, ok), 3, "activity"))),
+                             (p.primary(intent), "intent." + intent))
         play = self._play(clip, context, ("intent", intent)) if clip is not None and clip not in p.idle_bases \
             and self.open(clip) else None
         if play is None and self.intent_due == intent:

@@ -53,6 +53,8 @@ export const MOTION_GRAPH = {
     { kind: 'tier', key: 'idle.t1', group: 'idle', posture: 'stand', clips: [{ clip: FIDGET, weight: 1 }] },
     { kind: 'activity', key: 'think', group: 'session.thinking', posture: 'stand', clips: [{ clip: PONDER, weight: 1 }] },
     { kind: 'activity', key: 'seat', group: 'seat', posture: 'stand', clips: [{ clip: SIT_DOWN, weight: 1 }] },
+    { kind: 'speech', key: 'talk.happy', group: 'speech', posture: 'stand', clips: [{ clip: WAVE, weight: 1 }] },
+    { kind: 'speech', key: 'talk.explain', group: 'speech', posture: 'stand', clips: [{ clip: PAT, weight: 1 }] },
   ],
   bases: [
     { clip: IDLE, family: 'dialog', hub: true },

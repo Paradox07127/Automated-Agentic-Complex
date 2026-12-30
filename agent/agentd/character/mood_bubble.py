@@ -14,6 +14,7 @@ TABLE = {"happy": "happy", "think": "ponder", "puzzled": "what", "confident": "b
 RUN = {"thinking": "think", "running_tool": "work", "done": "good", "error": "sulky"}
 FIRST_FOR = 3.0  # seconds a change of her mood leaves the bubble to her first face
 MOODS = {"low": "sad", "down": "sigh", "pleased": "proud", "happy": "happy", "delighted": "cheer"}
+GAME = {"thumbsup": "good", "happy": "happy", "surprise": "surprised", "think": "think", "sad": "sad", "sigh": "sigh"}  # her package's bubble -> its face here
 SHOTS = ("react", "yawn", "fidget")  # they carry a mood of their own for a moment, not hers
 
 
@@ -21,8 +22,9 @@ class MoodBubble:
     """Publishes {"face", "held", "at"} on the feed: a held face stays until the next event, the others go by themselves;
     face None ends a held one."""
 
-    def __init__(self, publish, may, clock=time.time, at_table=lambda: False):
-        self._publish, self._may, self._clock, self._at_table = publish, may, clock, at_table
+    def __init__(self, publish, may, clock=time.time, at_table=lambda: False, own=dict):
+        """own() -> {"happy", "plain", "sad": the game's bubble of hers}, what it gives her."""
+        self._publish, self._may, self._clock, self._at_table, self._own = publish, may, clock, at_table, own
         self._lock = threading.Lock()  # _held is of the face that went out last; speech and presence have their own threads
         self._held = False
         self._seen = None  # (run state, body mood, how much waits for the user, the reminders due) of the last presence
@@ -32,12 +34,16 @@ class MoodBubble:
     def show(self, face, held=False):
         if face is None or not self._may():
             return
+        if face in ("happy", "plain", "sad"):
+            face = GAME.get(self._own().get(face), face)
+            if face == "plain":
+                return
         with self._lock:
             self._held = held
             self._publish("mood", {"face": face, "held": held, "at": self._clock()})
 
     def said(self, intent, emotion):
-        self.show(DEEDS.get(intent) or FEELINGS.get(emotion) or MANNERS.get(intent))
+        self.show(DEEDS.get(intent) or FEELINGS.get(emotion) or MANNERS.get(intent) or ("plain" if emotion == "calm" else None))
 
     def first(self, emotion):
         """What a touch or a failure brings at once, before the mood it leaves her in."""

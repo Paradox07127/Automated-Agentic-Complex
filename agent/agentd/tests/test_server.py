@@ -737,6 +737,16 @@ class ClauseIntentTest(FeedServerCase):
         self.assertEqual([(i["line_id"], i["clause_id"], i["intent"]) for i in self.clause_intents()],
                          [(line_id, "u1.c0", "greet"), (line_id, "u1.c1", "explain")])
 
+    def test_her_gestures_hear_what_each_clause_feels(self):
+        self.server.mouth = FakeMouth(["[intent:explain][emotion:sad]下雨了，管理员。[emotion:happy]不过我带了伞。"])
+        conn, response = self.open_feed()
+        with unittest.mock.patch.object(self.server.spatial, "motion") as motion:
+            self.start_line("你好")
+            self.lines_until_final(response)
+        conn.close()
+        self.assertEqual([call.args[0] for call in motion.call_args_list if call.args[0]["kind"] == "clause"],
+                         [{"kind": "clause", "intent": "explain", "emotion": "sad"}, {"kind": "clause", "intent": "explain", "emotion": "happy"}])
+
 
 class CharacterSwitchTest(FeedServerCase):
     """A switch swaps the persona at once; one that fails leaves the old character."""

@@ -31,6 +31,28 @@ class MoodBubbleTests(unittest.TestCase):
         self.bubble.said("none", "calm")
         self.assertEqual([face for face, _ in self.shown], ["hello", "happy"])
 
+    def test_a_calm_line_keeps_the_bubble_of_what_it_does(self):
+        bubble = MoodBubble(lambda event, data: self.shown.append((data["face"], False)), lambda: True, lambda: 0.0, own=lambda: {"plain": "think"})
+        for intent in ("think", "acknowledge", "offer", "explain"):
+            bubble.said(intent, "calm")
+        self.assertEqual([face for face, _ in self.shown], ["ponder", "ok", "proud", "think"])
+
+    def test_happy_plain_and_sad_show_the_bubble_the_game_gives_her(self):
+        """A bubble the app has no picture of changes nothing: she shows what everyone shows."""
+        for own, faces in (({"happy": "thumbsup", "plain": "think", "sad": "sigh"}, ["good", "think", "sigh"]),
+                           ({"happy": "surprise", "plain": "normal", "sad": "sad"}, ["surprised", "sad"])):
+            with self.subTest(own=own):
+                self.shown.clear()
+                bubble = MoodBubble(lambda event, data: self.shown.append(data["face"]), lambda: True, lambda: 0.0, own=lambda: own)
+                for emotion in ("happy", "calm", "sad"):
+                    bubble.said("explain", emotion)
+                self.assertEqual(self.shown, faces)
+        bubble.presence(*presence())
+        self.shown.clear()
+        for mood in ("low", "happy"):
+            bubble.presence(*presence(mood=mood))
+        self.assertEqual(self.shown, ["sad", "surprised"])
+
     def test_a_run_shows_each_of_its_states_once_and_her_thinking_until_it_ends(self):
         self.assertEqual(self.faces(presence("thinking")), [], "what already goes on at the start is no change")
         self.faces(presence())

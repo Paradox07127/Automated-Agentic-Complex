@@ -987,12 +987,12 @@ class Spatial:
                 self._choose(self._seen, self.clock())
             self._motion_wake.set()
 
-    def motion_clause(self, key, intent):
+    def motion_clause(self, key, intent, emotion=None):
         with self._lock:
-            self._clauses[key] = intent
+            self._clauses[key] = said = {"intent": intent, "emotion": emotion}
             while len(self._clauses) > KEPT:
                 self._clauses.popitem(last=False)
-            self.motion({"kind": "clause", "intent": intent})
+            self.motion({"kind": "clause", **said})
 
     def gesture(self, intent):
         with self._lock:
@@ -1001,9 +1001,9 @@ class Spatial:
 
     def motion_clause_end(self, key):
         with self._lock:
-            intent = self._clauses.pop(key, None)
-            if intent is not None:
-                self.motion({"kind": "clause_end", "intent": intent})
+            said = self._clauses.pop(key, None)
+            if said is not None:
+                self.motion({"kind": "clause_end", **said})
 
     def perform_return(self, decision):
         """decision: Return's {row, away_s, ended, why}; why None: she turns to the user, welcomes and points to the news, or

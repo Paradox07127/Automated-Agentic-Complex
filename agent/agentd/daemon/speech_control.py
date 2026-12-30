@@ -139,7 +139,7 @@ class SpeechControlMixin(RecordedMixin):
         remember(self._clause_intents, clause["clause_id"], event, SPEECH_TRACES)
         if clause["clause_id"] is None:
             self.mood_bubble.said(intent, emotion)
-        self.spatial.motion_clause((clause["utterance_id"], clause["clause_id"]), intent)
+        self.spatial.motion_clause((clause["utterance_id"], clause["clause_id"]), intent, emotion)
 
     def hold_speech(self, on):
         """on: the user may be about to speak, so she stays silent for HOLD_S while her turn goes on. Without on, or once

@@ -461,6 +461,7 @@ class Package:
 
     def card(self): return read_json(self.resolve(self.card_ref))
     def game_data(self): return read_json(self.resolve(self.game_ref))
+    def bubbles(self): return self.game_data().get("bubbles", {}) if self.game_ref is not None else {}
 
     def stickers(self, fan=True):
         """[{"name", "file", "means": what sending it tells the user, in English, "fan": True for one the game's makers did not draw}]
