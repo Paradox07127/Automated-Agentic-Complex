@@ -134,6 +134,14 @@
           "type": "number",
           "minimum": 0.25,
           "maximum": 2
+        },
+        "outfield": {
+          "type": "boolean",
+          "description": "The light of the game's world map in place of the character page's."
+        },
+        "clock": {
+          "type": "boolean",
+          "description": "The outfield light follows this computer's local time."
         }
       },
       "additionalProperties": false
@@ -222,6 +230,12 @@
     },
     "effects": {
       "$ref": "../effects.json"
+    },
+    "filter": {
+      "type": "string",
+      "maxBytes": 32,
+      "pattern": "^[a-z0-9_]*$",
+      "description": "The photo filter over her picture; empty for none."
     },
     "sharpen": {
       "type": "number",
@@ -351,6 +365,11 @@
     {
       "required": [
         "effects"
+      ]
+    },
+    {
+      "required": [
+        "filter"
       ]
     },
     {

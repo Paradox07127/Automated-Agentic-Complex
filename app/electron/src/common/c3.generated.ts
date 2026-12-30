@@ -493,7 +493,7 @@ export interface C2a {
       reach?: boolean;
       hand?: number;
     };
-    light?: { yaw?: number; pitch?: number; strength?: number };
+    light?: { yaw?: number; pitch?: number; strength?: number; outfield?: boolean; clock?: boolean };
     outline?: 'original' | 'subtle' | 'contrast';
     facing?: 'auto' | 'front' | 'side' | 'back';
     grounding?: { mode?: 'off' | 'contact' | 'cast' };
@@ -514,6 +514,7 @@ export interface C2a {
       extra_lights?: boolean;
       self_shadow?: boolean;
     };
+    filter?: string;
     sharpen?: number;
     build?: {
       ssaa?: 1 | 2;

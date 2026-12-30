@@ -3,3 +3,5 @@
 {"v":1,"type":"set_render","effects":{"highlight":1}}
 {"v":1,"type":"set_render","sharpen":0}
 {"v":1,"type":"capture_looks","req":6,"package":"/library/packages/birch/1.2.0.acchar","overlay":null,"character":"birch","effects":{"outline":false,"outline_width":1.5,"highlight":0.5,"rim":0,"shade_color":2,"shade_brightness":0.5,"grading":1,"bloom":1.25,"face_shadows":false,"extra_lights":true,"self_shadow":true},"width":276,"height":256,"looks":[{"id":"default","file":"/tmp/a.png"}]}
+{"v":1,"type":"set_render","light":{"yaw":0,"pitch":0,"strength":1,"outfield":true,"clock":true},"filter":"warm_1"}
+{"v":1,"type":"set_render","filter":""}
