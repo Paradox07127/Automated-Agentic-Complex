@@ -204,7 +204,7 @@ class ResetLocalDataTest(unittest.TestCase):
         path = self.state / "character-bindings.json"
         path.write_text(json.dumps({"revision": 3, "characters": {
             "aster": {"motion": {"driver": "game"}, "user_title": "队长"},
-            "birch": {"persona": {"overrides": {"user_title": "老师", "identity": "测试员"}}}}}), encoding="utf-8")
+            "birch": {"motion": "damaged", "persona": {"overrides": {"user_title": "老师", "identity": "测试员"}}}}}), encoding="utf-8")
         damaged = path.with_name(path.name + ".unreadable")
         damaged.write_text('{"characters": {"aster": {"user_title": "队长"', encoding="utf-8")
         with patch("infra.set_aside.read_json", side_effect=OSError), self.assertLogs("character.binding"):
@@ -213,7 +213,7 @@ class ResetLocalDataTest(unittest.TestCase):
         self.assertEqual(lifecycle.reset_local_data(self.state)[0], 200)
         self.assertFalse(damaged.exists())
         self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["characters"],
-                         {"aster": {"motion": {"driver": "game"}}, "birch": {"persona": {"overrides": {"identity": "测试员"}}}})
+                         {"aster": {"motion": {"driver": "game"}}, "birch": {"motion": "damaged", "persona": {"overrides": {"identity": "测试员"}}}})
 
     def test_a_corrupt_store_is_removed_and_so_are_the_files_agentd_rebuilds_whatever_tables_they_hold(self):
         attention = AttentionStore(self.state / "attention.sqlite", Blacklist(self.state / "blacklist.json"))

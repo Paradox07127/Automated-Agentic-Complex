@@ -94,8 +94,9 @@ def forget_user_titles(state_dir):
         for record in saved["characters"].values():
             if isinstance(record, dict):
                 record.pop("user_title", None)
-                if readable(record) and record.get("persona") is not None:
-                    record["persona"]["overrides"].pop("user_title", None)
+                persona = record.get("persona")
+                if isinstance(persona, dict) and isinstance(persona.get("overrides"), dict):
+                    persona["overrides"].pop("user_title", None)
         atomic_write_json(path, saved)
     return not unreadable
 
