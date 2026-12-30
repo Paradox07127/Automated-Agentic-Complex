@@ -32,6 +32,7 @@ interface OverlaysOptions extends Pick<Required<OverlayOptions>, 'toDip' | 'from
   ops(): ReadonlyMap<string, Handler<PageSession>>;
   /** The user's mouse presses anywhere, in C3 global points. */
   mouseDowns: NonNullable<OverlayOptions['presses']>;
+  through(): boolean;
   screens(): ScreenInfo[];
   figure(): Box | null;
 }

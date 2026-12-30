@@ -402,7 +402,7 @@ function overlayWindow(level: Overlay): BrowserWindow {
   return win;
 }
 const overlays = new Overlays({
-  makeWindow: overlayWindow, ops: () => stackOps().shared, toDip, fromC3: space.rectFromC3, screens: space.screens, figure: avatarFigure, mouseDowns: presses,
+  makeWindow: overlayWindow, ops: () => stackOps().shared, toDip, fromC3: space.rectFromC3, screens: space.screens, figure: avatarFigure, mouseDowns: presses, through: () => gameDriven,
   register: (contents, page, overlayOps) => pages.set(contents.id, { surface: 'stack', page, ops: overlayOps }),
   unregister: (id) => pages.delete(id),
 });
@@ -593,7 +593,8 @@ const supervisor = new AgentdSupervisor({
       }
     }
     desktop?.agentd(state.kind === 'running');
-    if (state.kind !== 'running') {
+    if (state.kind === 'running') readDailies();
+    else {
       annotations.clear();
       // Told again once agentd runs, if one still does.
       takeDailies({ dailies: [] });
@@ -1169,10 +1170,11 @@ function takeDailies(presence: { dailies?: { game: string }[] }): void {
   desktop?.syncClock();
   companionLog(`GAME_DRIVEN ${on ? 'on' : 'off'}`);
 }
-store.subscribe((e) => { if (e.event === 'presence') takeDailies(JSON.parse(e.data)); }, () => {
+function readDailies(): void {
   void agentdClient.json('GET', '/desktop/presence').then((reply) => { if (reply.status === 200) takeDailies(reply.body!); },
     (e: unknown) => companionLog(`dailies not read: ${errorText(e)}`));
-});
+}
+store.subscribe((e) => { if (e.event === 'presence') takeDailies(JSON.parse(e.data)); }, readDailies);
 const frames: FrameHub | null = sharedBlacklist && new FrameHub({
   reader: helperDisplays ?? media, displays: helperDisplays ? () => helperDisplays.displays() : displays, screens: displays, cursorScreen, helper,
   blacklist: () => sharedBlacklist.userEntries(),

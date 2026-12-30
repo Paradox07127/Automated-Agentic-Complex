@@ -19,6 +19,8 @@ export interface OverlayOptions {
   fromC3(b: Box): Rect;
   /** The pointer in DIP. */
   cursor(): Point;
+  /** Clicks go through the regions too: a program plays a game with the user's pointer. */
+  through?(): boolean;
   /** `listener` hears each of the user's mouse presses, in C3 global points, until the returned function is called. */
   presses?(listener: (at: Point) => void): () => void;
   /** Gives the window's page the stack surface's bridge with `ops`. */
@@ -101,7 +103,7 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
     const win = this.win;
     if (!win || win.isDestroyed() || this.dragging) return;
     const b = win.getBounds(), m = this.o.cursor();
-    const interactive = this.open && this.regions.some((r) => within(r, m.x - b.x, m.y - b.y));
+    const interactive = this.open && !this.o.through?.() && this.regions.some((r) => within(r, m.x - b.x, m.y - b.y));
     if (this.ignoring === !interactive) return;
     this.ignoring = !interactive;
     win.setIgnoreMouseEvents(!interactive, { forward: true });
