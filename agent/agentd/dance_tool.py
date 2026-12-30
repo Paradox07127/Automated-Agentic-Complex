@@ -135,9 +135,11 @@ def keep(library, path, file):
     if (sources / name).exists(): return name
     partial = sources / (name + ".partial"); partial.unlink(missing_ok=True)
     need_space(sources, path.stat().st_size if data is None else len(data))
-    if data is None: clone_or_copy(path, partial)
-    else: partial.write_bytes(data)
-    os.replace(partial, sources / name)
+    try:
+        if data is None: clone_or_copy(path, partial)
+        else: partial.write_bytes(data)
+        os.replace(partial, sources / name)
+    finally: partial.unlink(missing_ok=True)
     return name
 
 
@@ -247,6 +249,7 @@ def import_songs(args):
         if added:
             doc["entries"] = [e for e in doc["entries"] if e["id"] not in added] + list(added.values())
             save(library, doc)
+        else: reclaim(library, doc)  # what a song that failed had kept
     return dict(ok=True, results=results)
 
 
