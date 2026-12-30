@@ -135,11 +135,13 @@ class DesktopPresenceTests(unittest.TestCase):
             self.log('UserPromptSubmit', session=session, prompt='private prompt')
         self.log('PreToolUse', session='c', tool_name='AskUserQuestion', tool_input={})
         self.codex_log('UserPromptSubmit', 'd', prompt='private prompt')
-        self.server.egress = EgressPolicy()
+        self.server.egress, self.server.share_agent_sessions = EgressPolicy(), True
         self.server.registry.set_title(('claude', 'a'), 'Test a@example.org', named=True)
         self.assertEqual(agents(), [
             {'agent': 'claude', 'sessions': 2, 'titles': [self.server.egress.observed('Test a@example.org')], 'session_id': None},
             {'agent': 'codex', 'sessions': 1, 'titles': [], 'session_id': 'codex:d'}])
+        with patch.object(self.server, 'observation_paused', lambda: True):
+            self.assertEqual([agent['titles'] for agent in agents()], [[], []], 'no name while nothing is watched')
 
     def test_the_features_at_work_are_told_while_they_run(self):
         tasks = lambda: self.request('GET', '/desktop/presence')[1]['tasks']  # noqa: E731

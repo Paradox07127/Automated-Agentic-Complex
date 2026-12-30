@@ -207,6 +207,10 @@ class TraceStore:
     def forget(self, turn_ids):
         """What these turns said goes from their events."""
         turn_ids, changed = list(turn_ids), 0
+        with self.lock:  # first: a write that fails here stores them with the next one
+            gone = set(turn_ids)
+            self.held = {ident: (*row[:-2], _forgotten(row[-2]), None) if row[COLUMNS.index("turn_id")] in gone else row
+                         for ident, row in self.held.items()}
         with self._writing():  # else these turns' words would be stored after this
             for start in range(0, len(turn_ids), FORGET_CHUNK):
                 chunk = turn_ids[start:start + FORGET_CHUNK]

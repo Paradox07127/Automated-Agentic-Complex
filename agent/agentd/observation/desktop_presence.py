@@ -60,7 +60,7 @@ def _session_rows(server):
     with server.registry.cv:
         registry = server.registry.snapshot()
         retired = list(server.registry.desktop_retired.values())
-    names = masked_names(server)
+    names = masked_names(server) if server._signals_open() else {}
     manager = server.sessions
     native = manager.native_ids() if manager else {}
     hooks, sessions = {}, []

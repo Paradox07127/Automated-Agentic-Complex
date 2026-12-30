@@ -457,7 +457,8 @@ class PicturesTest(Companion):
         self.assertNotIn("alice", c.talk.asked[0])
         c.say("别看屏幕，二加二等于几", '["say","四。"]\n', activity=dict(events=[dict(kind="click", label="客户发票", ago=1.2)], pointer=dict(x=600, y=400)))
         c.over()
-        self.assertNotRegex(c.talk.asked[1], r"客户发票|pointer at \(300, 200\)")
+        self.assertNotRegex(c.talk.asked[1], r"客户发票|pointer at|alice|1.2 s ago")
+        self.assertIn("这个呢", c.talk.asked[1])
 
 
 class DraftTest(Companion):

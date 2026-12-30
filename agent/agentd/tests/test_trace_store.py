@@ -82,6 +82,16 @@ class TraceStoreTest(unittest.TestCase):
         held("再见")  # agentd still ends its turns after the store's close
         self.assertEqual(self.rows(), 3)
 
+    def test_words_forgotten_while_the_store_refuses_a_write_are_not_stored_later(self):
+        self.trace.emit("line.parsed", new_trace_id(), turn_id="t1", texts={"text": "我养了一只猫"})
+        self.db.execute("""CREATE TEMP TRIGGER refuse BEFORE INSERT ON trace_events BEGIN SELECT RAISE(ABORT, 'write refused'); END""")
+        with self.assertRaises(sqlite3.Error):
+            self.trace.forget(["t1"])
+        self.db.execute("DROP TRIGGER refuse")
+        self.trace.flush()
+        [row] = self.db.execute("SELECT event, text FROM trace_events").fetchall()
+        self.assertNotIn("猫", str(row))
+
     def test_another_reader_sees_turn_boundaries_without_a_tick(self):
         ident = new_trace_id()
         with closing(sqlite3.connect(self.path)) as other:

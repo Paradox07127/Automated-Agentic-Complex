@@ -117,6 +117,21 @@ class DailyPassTests(unittest.TestCase):
                              {'job:before': '', 'job:after': '私下的事'})
             self.assertEqual([s['source_id'] for s in self.pipeline.candidates()[0]], ['job:after'])
 
+    def test_a_day_that_waits_for_the_model_is_not_sent_once_one_of_its_turns_is_deleted(self):
+        self.turn('said', '我住在杭州', self.day)
+        self.caught_up()
+        still = []
+        run = self.pipeline.controller.semantic.run
+
+        def deleted_first(*args, valid, **options):
+            still.append(valid())
+            self.db.execute("INSERT INTO agent_memory_processed VALUES ('history:said','forgotten')")
+            still.append(valid())
+            return run(*args, valid=valid, **options)
+        self.pipeline.controller.semantic.run = deleted_first
+        self.run_previous_day()
+        self.assertEqual(still, [True, False])
+
     def test_a_forgotten_turn_is_not_read_again(self):
         self.turn('forgotten', '我住在杭州', self.day)
         self.turn('kept', '我平时用 Blender', self.day + 60)

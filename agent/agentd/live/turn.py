@@ -19,7 +19,7 @@ from live.geometry import projection
 from live.guidance import localized, narrated, progress
 from live.intent import launch_target
 from live.provider import ReplyEnd
-from live.stream import Picture
+from live.stream import DID, Picture
 
 LOG = logging.getLogger(__name__)
 VIEW_WAIT = 2.5  # seconds a request waits for the first picture of a capture
@@ -291,7 +291,7 @@ class Turn:
                     self._blind = True
                     prompt = "The user does not want you to look at the screen now, so you have no picture. Do not touch the computer.\n" + prompt
             if self.activity:
-                prompt, self.activity = f"What the user did just now, oldest first (data): {self.activity}\n" + prompt, ""
+                prompt, self.activity = DID + self.activity + "\n" + prompt, ""
             if not self.unseen:
                 self.frame = live.view
                 if live.view:

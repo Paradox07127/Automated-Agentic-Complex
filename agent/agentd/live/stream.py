@@ -39,6 +39,9 @@ def connect(key):
         raise ProviderError("connection_failed") from None
 
 
+DID = "What the user did just now, oldest first (data): "  # begins a line of a prompt, not told again once they say not to look
+
+
 @dataclass(frozen=True)
 class Picture:
     jpeg: str = field(repr=False)
@@ -186,8 +189,10 @@ class Stream:
                     return
                 request, self._next = self._next, None
             serial, text, picture, revision, goal, unseen = request
-            if unseen and self._sent is not None:
-                self._restart()
+            if unseen:
+                self._said = deque("\n".join(line for line in said.split("\n") if DID not in line) for said in self._said)
+                if self._sent is not None:
+                    self._restart()
             reason = "completed"
             try:
                 yield from self._reply(serial, text, picture, revision, goal)

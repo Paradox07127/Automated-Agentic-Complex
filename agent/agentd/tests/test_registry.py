@@ -252,7 +252,7 @@ class MultiSessionTest(unittest.TestCase):
         reg.approval_resolved(A, "r1", None, now=56.0)
         still = SimpleNamespace(doing=lambda: None, at_table=lambda: False, dancing=lambda: False, following=lambda: False)
         server = SimpleNamespace(spatial=still, usage=None, motion=None, mocap=None,
-                                 registry=reg, sessions=None, _session_hidden=lambda row: False,
+                                 registry=reg, sessions=None, _session_hidden=lambda row: False, _signals_open=lambda: True,
                                  broker=SimpleNamespace(cv=threading.Condition(), pending=lambda: []),
                                  character=None, character_agent=None, _mouth_lock=threading.Lock(), _streaming_lines=0,
                                  timed=None, focus=SimpleNamespace(presence=lambda: None), dailies={}, muted=False, attention=None,
