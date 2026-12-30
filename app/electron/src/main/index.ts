@@ -241,6 +241,8 @@ const CAPTURE_DIR = join(picturesFolder(app), 'Agentic Complex');
 // Chromium's profile stays with the support dir, so a `--config` run touches nothing of the installed app.
 app.setPath('userData', join(supportDir, 'electron'));
 for (const name of traits().chromiumSwitches) app.commandLine.appendSwitch(name);
+// A server can ask Chromium to report failed requests to it elsewhere, with the user's language and system: Cloudflare does.
+app.commandLine.appendSwitch('disable-features', 'NetworkErrorLogging,Reporting');
 let started = () => {};
 const shellStarted = new Promise<void>((resolve) => { started = resolve; });
 // One instance per support dir, taken before the packaged launch writes anything; a later launch shows the main window.

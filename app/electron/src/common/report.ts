@@ -184,7 +184,7 @@ export function signatureOf(r: Report): string {
   return JSON.stringify([r.build, r.component, r.code, r.cause, r.operation, r.stage, r.exit, r.errors[0]?.type, places]);
 }
 
-const NAME = /^[\w.-]{1,80}$/, OPERATION = /^[\w.{}:/ -]{1,120}$/, AT = /^(outside|[\w./~-]{1,120}(:\d{1,6}:\d{1,7}|\+0x[0-9a-f]{1,9}))$/;
+const NAME = /^[\w.-]{1,80}$/, OPERATION = /^([A-Z]{3,7} \/[\w:/-]{0,110}|(turn|engine) [\w.-]{1,40}|[a-z]\w{0,40}(\.\w{1,40}){1,4})$/, AT = /^(outside|[\w./~-]{1,120}(:\d{1,6}:\d{1,7}|\+0x[0-9a-f]{1,9}))$/;
 const oneOf = (at: readonly number[]) => (v: unknown) => stepsOf(at).includes(v as string);
 const like = (pattern: RegExp) => (v: unknown) => typeof v === 'string' && pattern.test(v);
 const size = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 4096;

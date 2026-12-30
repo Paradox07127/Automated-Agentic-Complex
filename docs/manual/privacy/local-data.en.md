@@ -102,7 +102,7 @@ A crash, a failure to draw the character or a failure of a local model can come 
 
 To know the memory just before a failure, the app reads the memory use every 10 seconds while the character is on the desktop and **Send Error Reports** is on. It keeps the last 70 minutes, on this computer only.
 
-The receiver gets your network address when a report is sent. It limits how often reports can come, and is not stored with the report. A report has no number that identifies you, but if your computer is uncommon, several reports may be recognised as coming from one computer. Reports are kept for up to 90 days. One error is sent once a day, and at most 10 reports a day. Having no network, a full disk, a missing permission or a faulty file of yours is not reported.
+Reports are sent encrypted and stored on Cloudflare's servers, where reading them takes the developers' account; the receiver only takes reports and shows none to anyone who connects to it. It gets your network address when a report is sent. It limits how often reports can come, and is not stored with the report. A report has no number that identifies you, but if your computer is uncommon, several reports may be recognised as coming from one computer. Reports are kept for up to 90 days. One error is sent once a day, and at most 10 reports a day. Having no network, a full disk, a missing permission or a faulty file of yours is not reported.
 
 When you switch the AI Engine to [Codex](../tasks/other-kernels.en.md), Codex makes its own connections, which do not go through this app: Codex uses your sign-in (a ChatGPT account or an OpenAI API Key) to connect to OpenAI, and also connects to GitHub to check for new versions.
 

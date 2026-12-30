@@ -35,6 +35,7 @@ test('a report is counted and kept, with nothing of the request', async (t) => {
 test('anything else is refused and leaves nothing', async (t) => {
   const { world, send, rows } = setup(t);
   assert.equal(await send(JSON.stringify({ ...REPORT, note: 'jane' })), 400);
+  for (const operation of ['jane doe', '/Users/jane/Secret.txt']) assert.equal(await send(JSON.stringify({ ...REPORT, operation })), 400, operation);
   assert.equal(await send('{'), 400);
   assert.equal(await send(JSON.stringify(REPORT) + ' '.repeat(20_000)), 413);
   assert.equal(await send('', '/v1/report', 'GET'), 405);
