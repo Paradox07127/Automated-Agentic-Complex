@@ -7,6 +7,7 @@ import i18next from '../i18n';
 import { useSavedSettings } from '../data/settings';
 import { toast } from '../shell/toast';
 import { overlayOpen } from '../ui';
+import { whileShown } from '../ui/whileShown';
 import { canOpen } from './engine';
 import { narrator, type Narrator } from './narrate';
 import { navigate } from '../shell/nav';
@@ -34,16 +35,16 @@ const START_TIMEOUT_MS = 5000;
 
 const unavailable = () => toast(i18next.t('guide:run.unavailable'), { severity: 'warning' });
 
-/** Runs `check` SETTLE_MS from now and every RETRY_MS after; returns what stops it. */
+/** Runs `check` SETTLE_MS from now and, while the page shows, every RETRY_MS after; returns what stops it. */
 function afterSettle(check: () => void): () => void {
-  let poll = 0;
+  let stop: (() => void) | undefined;
   const first = window.setTimeout(() => {
-    poll = window.setInterval(check, RETRY_MS);
+    stop = whileShown(check, RETRY_MS);
     check();
   }, SETTLE_MS);
   return () => {
     window.clearTimeout(first);
-    window.clearInterval(poll);
+    stop?.();
   };
 }
 

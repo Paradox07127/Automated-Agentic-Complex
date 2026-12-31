@@ -6,8 +6,11 @@ import { pinClock } from '../../src/bridge/clock';
 import { gameClips, type GameClip } from '../../src/design/gameClips.generated';
 import { Counters } from '../../src/pages/home/Cards';
 import { Sway } from '../../src/pages/home/watchMotion';
+import { useClock } from '../../src/pages/character/useMotions';
 import { MODAL_ROOT_ID } from '../../src/ui';
 import { useGameClip } from '../../src/ui/fx/useGameClip';
+import { StillReading } from '../../src/ui/PageIssues';
+import { useCountdown } from '../../src/ui/useCountdown';
 
 // jsdom has no Web Animations: a small stand-in records every animation the kit starts.
 class FakeAnimation {
@@ -138,6 +141,33 @@ describe('useGameClip', () => {
     await reduce(false);
     expect(running()).toBe(false);
   });
+});
+
+const T0 = Date.UTC(2026, 10, 1);
+const MOTION = { t0: T0, ms: 60_000 };
+const Left = () => useCountdown(600);
+const Played = () => useClock(MOTION);
+
+it.each([
+  ['the seconds left', <Left />, '600', '570'],
+  ['how far a motion is', <Played />, '0', '0.5'],
+  ['the seconds a read has taken', <StillReading what="任务" since={T0} />, '仍在读取任务 │ 已等待 0 秒', '仍在读取任务 │ 已等待 30 秒'],
+])('a hidden page does not count %s, and is right as it shows', (_, counter, first, later) => {
+  vi.useFakeTimers({ now: T0 });
+  try {
+    const { container } = render(counter);
+    expect(container.textContent).toBe(first);
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(vi.getTimerCount()).toBe(0);
+    act(() => void vi.advanceTimersByTime(30_000));
+    hidden.mockReturnValue(false);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(container.textContent).toBe(later);
+    expect(vi.getTimerCount()).toBe(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 describe("Home's clock", () => {

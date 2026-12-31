@@ -5,6 +5,7 @@ import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
 import { bridgeFailure, failureLine, shellReason } from '../../domain/errorText';
 import { PLAY_REFUSED, playRefusedSeverity, playStopped } from '../../features/character/labels';
+import { whileShown } from '../../ui/whileShown';
 import { ADJUSTED, SECTIONS } from './labels';
 import type { MotionGroup } from './MotionTable';
 import type { StageStatus } from './Stage';
@@ -57,8 +58,7 @@ export function useClock(clock: PlayClock | null | undefined): number | null {
   const ms = clock?.ms;
   useEffect(() => {
     if (t0 == null) return;
-    const t = window.setInterval(() => tick((x) => x + 1), 100);
-    return () => window.clearInterval(t);
+    return whileShown(() => tick((x) => x + 1), 100);
   }, [t0, ms]);
   return t0 != null && ms != null ? Math.min(1, (Date.now() - t0) / ms) : null;
 }

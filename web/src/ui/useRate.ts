@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { whileShown } from './whileShown';
 
 /** The changes of `done` a rate is taken over: the updater reports only every 5%. */
 const RATE_CHANGES = 5;
@@ -10,8 +11,7 @@ export function useRate(done: number | null): number | null {
   const running = done !== null;
   useEffect(() => {
     if (!running) return;
-    const id = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(id);
+    return whileShown(() => tick((n) => n + 1), 1000);
   }, [running]);
   const at = performance.now(), last = changes.current.at(-1);
   // Another attempt: what is on disk already is no speed.

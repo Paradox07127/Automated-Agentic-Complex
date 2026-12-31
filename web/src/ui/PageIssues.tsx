@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useMemo, useR
 import { Trans, useTranslation } from 'react-i18next';
 import { Banner } from './Banner';
 import { ErrBar } from './ErrBar';
+import { whileShown } from './whileShown';
 
 /** A read the page speaks of: one that failed has a `reason`, one that takes long a `since`; with neither the page's top says it already: agentd is away, or config.json cannot be read. */
 interface PageIssue {
@@ -89,10 +90,7 @@ export function PageIssues({ into = (bars) => bars, offline = false, children }:
 export function StillReading({ what, since }: { what: string; since: number }) {
   const { t } = useTranslation('ui');
   const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
+  useEffect(() => whileShown(() => setNow(Date.now()), 1000), []);
   return <Trans t={t} i18nKey="region.slow" values={{ what, seconds: Math.max(0, Math.round((now - since) / 1000)) }} components={{ num: <span className="num" /> }} />;
 }
 
