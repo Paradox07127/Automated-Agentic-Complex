@@ -111,9 +111,10 @@ export function Deck({ entry, ...p }: DeckProps) {
   const total = desk?.durationS ?? stage?.duration ?? entry?.durationS ?? 0;
   const now = desk ? { t: desk.tS, paused: desk.paused } : stage ? { t: stage.t, paused: !stage.playing } : null;
   const control = (c: PlayControl) => (desk ? transport.control(c) : p.onPreview(c));
-  const aimed = useRef({ at: 0, until: 0 });
+  const source = desk ? 'desk' : stage ? 'stage' : null;
+  const aimed = useRef({ at: 0, until: 0, id, source });
   const seek = (at: number) => {
-    aimed.current = { at, until: performance.now() + SEEK_MS };
+    aimed.current = { at, until: performance.now() + SEEK_MS, id, source };
     follow();
     control({ op: 'seek', at });
   };
@@ -127,7 +128,7 @@ export function Deck({ entry, ...p }: DeckProps) {
   const share = (at: number) => (at - view.from) / view.span;
   useEffect(() => p.onZoomed(zoomed), [zoomed]);
   /** Where she is, or where the seek before this one took her. */
-  const here = () => (performance.now() < aimed.current.until ? aimed.current.at : t);
+  const here = () => (performance.now() < aimed.current.until && aimed.current.id === id && aimed.current.source === source ? aimed.current.at : t);
   const seen = useRef({ t, at: 0 });
   useEffect(() => void (seen.current = { t, at: performance.now() }), [t, now?.paused]);
   /** `here` between two reports as well, while she dances. */
@@ -148,10 +149,14 @@ export function Deck({ entry, ...p }: DeckProps) {
   };
 
   const [part, setPart] = useState<Part | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; t: number; mark?: DanceMark } | null>(null);
+  const [naming, setNaming] = useState<DanceMark | null>(null);
   const [partOf, setPartOf] = useState(id);
   if (partOf !== id) {
     setPartOf(id);
     setPart(null);
+    setMenu(null);
+    setNaming(null);
   }
   const put = (next: Part | null) => {
     const [a, b] = [next?.a, next?.b];
@@ -167,7 +172,6 @@ export function Deck({ entry, ...p }: DeckProps) {
     else setA(here());
   };
   // The desktop, and a stage loaded again, start without it; the desktop may have one of before this page opened.
-  const source = desk ? 'desk' : stage ? 'stage' : null;
   useEffect(() => {
     if (desk?.part && part === null) setPart({ a: desk.part[0], b: desk.part[1] });
     else if (source !== null && part?.b != null) control({ op: 'loop', part: [part.a, part.b] });
@@ -176,20 +180,22 @@ export function Deck({ entry, ...p }: DeckProps) {
   const trim = p.placed?.trim ?? null, marks = p.placed?.marks ?? [], editable = p.placed !== undefined && p.editOff === null;
   const from = trim?.from ?? 0, to = trim ? Math.min(trim.to, total) : total;
   const setMarks = (next: DanceMark[]) => editable && p.onPlaced({ marks: next });
-  const addMark = (at: number) => marks.length < MARKS_MAX && setMarks([...marks, { t: Math.round(at * 1000) / 1000, name: '' }].toSorted((x, y) => x.t - y.t));
+  const addMark = (at: number) => {
+    const t = Math.round(at * 1000) / 1000;
+    if (marks.length < MARKS_MAX && !marks.some((m) => m.t === t)) setMarks([...marks, { t, name: '' }].toSorted((x, y) => x.t - y.t));
+  };
+  const dropMark = (t: number) => setMarks(marks.filter((m) => m.t !== t));
   const mark = () => {
     if (!now) return;
-    const at = heard(), on = marks.find((m) => Math.abs(m.t - at) <= (now.paused ? ON_MARK_S.still : ON_MARK_S.moving));
-    if (on) setMarks(marks.filter((m) => m !== on));
+    const at = heard(), away = (m: DanceMark) => Math.abs(m.t - at), nearest = marks.toSorted((x, y) => away(x) - away(y))[0];
+    if (nearest && away(nearest) <= (now.paused ? ON_MARK_S.still : ON_MARK_S.moving)) dropMark(nearest.t);
     else addMark(at);
   };
-  const [menu, setMenu] = useState<{ x: number; y: number; t: number; mark?: DanceMark } | null>(null);
-  const [naming, setNaming] = useState<DanceMark | null>(null);
   const items = (m: NonNullable<typeof menu>): MenuItem[] => {
     const off = { disabled: !editable, reason: p.editOff ?? '' };
     const cutTo = (part: { from: number; to: number }) => p.onPlaced({ trim: trimmed(part, total) });
     if (m.mark) {
-      return [{ kind: 'item', label: tr('timeline.markRename'), ...off, onSelect: () => setNaming(m.mark!) }, { kind: 'item', label: tr('timeline.markRemove'), danger: true, ...off, onSelect: () => setMarks(marks.filter((x) => x !== m.mark)) }];
+      return [{ kind: 'item', label: tr('timeline.markRename'), ...off, onSelect: () => setNaming(m.mark!) }, { kind: 'item', label: tr('timeline.markRemove'), danger: true, ...off, onSelect: () => dropMark(m.t) }];
     }
     return [
       { kind: 'item', label: tr('timeline.markAdd'), ...off, disabled: !editable || marks.length >= MARKS_MAX, onSelect: () => addMark(m.t) },

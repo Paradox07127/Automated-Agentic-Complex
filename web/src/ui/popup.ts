@@ -53,19 +53,19 @@ export function usePopupLayer(open: boolean, root: RefObject<HTMLElement | null>
 
 /** While `on`, a press outside every one of `inside` closes; with `opener`, so does Esc, which gives the focus back to it.
  *  Both in capture: a press closes before what it lands on sees it, and Esc goes no further, to a Dialog around the popup or up a page. */
-export function useAway(on: boolean, close: () => void, inside: RefObject<HTMLElement | null>[], opener?: RefObject<HTMLElement | null>) {
+export function useAway(on: boolean, close: (e: Event) => void, inside: RefObject<HTMLElement | null>[], opener?: RefObject<HTMLElement | null>) {
   const latest = useRef(close);
   latest.current = close;
   useEffect(() => {
     if (!on) return;
     const away = (e: PointerEvent) => {
-      if (!inside.some((r) => r.current?.contains(e.target as Node))) latest.current();
+      if (!inside.some((r) => r.current?.contains(e.target as Node))) latest.current(e);
     };
     const esc = (e: KeyboardEvent) => {
       if (!opener || e.key !== 'Escape' || e.isComposing) return;
       e.preventDefault();
       e.stopPropagation();
-      latest.current();
+      latest.current(e);
       opener.current?.focus({ preventScroll: true });
     };
     document.addEventListener('pointerdown', away, true);

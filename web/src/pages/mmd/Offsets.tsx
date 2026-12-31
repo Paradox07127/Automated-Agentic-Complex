@@ -7,8 +7,8 @@ import type { DanceSound } from './useSound';
 import styles from './Offsets.module.css';
 
 /** Where the music, the vocal and the lyrics lie in one dance, what of it she dances and how much of its face she shows: each change is saved by itself. `here`: where she is in
- *  it, null while it is not on. */
-export function Offsets({ entry, sound, editOff, here }: { entry: MmdEntry; sound: DanceSound; editOff: string | null; here: () => number | null }) {
+ *  it; null while that is not known. */
+export function Offsets({ entry, sound, editOff, here }: { entry: MmdEntry; sound: DanceSound; editOff: string | null; here: (() => number | null) | null }) {
   const { t } = useTranslation('mmd');
   const at = sound.of(entry), off = { disabled: editOff != null, disabledReason: editOff ?? '' };
   const set = (to: Partial<typeof at>) => sound.set(entry, { ...at, ...to });
@@ -19,6 +19,13 @@ export function Offsets({ entry, sound, editOff, here }: { entry: MmdEntry; soun
     </label>
   );
   const { durationS } = entry, trim = at.trim ?? { from: 0, to: durationS };
+  /** An end past the other one takes that to the dance's own, as the bar's menu does. */
+  const putHere = (which: 'from' | 'to') => {
+    const s = here!();
+    if (s === null) return;
+    const from = Math.min(s, durationS - PART_S), to = Math.max(s, PART_S);
+    set({ trim: trimmed(which === 'from' ? { from, to: trim.to - from < PART_S ? durationS : trim.to } : { from: to - trim.from < PART_S ? 0 : trim.from, to }, durationS) });
+  };
   const end = (which: 'from' | 'to', label: string, min: number, max: number) => {
     const put = (s: number | null) => s !== null && s >= min && s <= max && set({ trim: trimmed({ ...trim, [which]: s }, durationS) });
     return (
@@ -26,7 +33,7 @@ export function Offsets({ entry, sound, editOff, here }: { entry: MmdEntry; soun
         <span aria-hidden="true">{label}</span>
         <span className={styles.end}>
           <NumberField label={label} size="sm" step={0.1} min={min} max={max} format={(s) => s.toFixed(2)} unit={t('import.seconds')} value={trim[which]} {...off} onChange={put} />
-          <IconBtn icon="loc" size="sm" label={t('inspector.useHere')} {...off} onClick={() => put(here())} />
+          <IconBtn icon="loc" size="sm" label={t('inspector.useHere')} disabled={editOff != null || here === null} disabledReason={editOff ?? t('timeline.notPlaying')} onClick={() => putHere(which)} />
         </span>
       </div>
     );

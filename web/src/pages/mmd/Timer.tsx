@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { COUNT_IN_MAX, LEFT_MAX, type DancesChange, type DancesState } from '../../../../protocol/ui-bridge/dances.mts';
 import { Icon, NumberField } from '../../ui';
@@ -11,7 +12,11 @@ export function Timer({ state, onChange }: { state: Pick<DancesState, 'countIn' 
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLSpanElement>(null), key = useRef<HTMLButtonElement>(null);
   const id = useId();
-  useAway(open, () => setOpen(false), [root], key);
+  useAway(open, (e) => {
+    // A field saves what is typed in it as it loses the focus. Escape is not to: the field is gone before the key takes the focus.
+    if (e.type === 'pointerdown' && root.current!.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+    flushSync(() => setOpen(false));
+  }, [root], key);
   return (
     <span ref={root} className={styles.timer}>
       <button ref={key} type="button" className={styles.chip} aria-label={t('deck.timer')} title={t('deck.timer')} aria-expanded={open} aria-controls={open ? id : undefined} data-on={state.countIn > 0 || state.left !== null || undefined} onClick={() => setOpen(!open)}>

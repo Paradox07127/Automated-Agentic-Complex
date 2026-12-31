@@ -23,7 +23,7 @@ export function useTimeView(bar: RefObject<HTMLElement | null>, id: string | und
     setPart(null);
   }
   const follows = useRef(true);
-  const show = (from: number, span: number) => setPart(span >= total * 0.98 ? null : { from: clamp(from, 0, total - span), span });
+  const show = (from: number, span: number) => setPart({ from: clamp(from, 0, total - span), span });
   const view = part ?? { from: 0, span: total };
   const wheel = useEffectEvent((e: WheelEvent) => {
     if (total <= SPAN_MIN) return;
@@ -31,12 +31,17 @@ export function useTimeView(bar: RefObject<HTMLElement | null>, id: string | und
     const line = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE_PX : 1, r = bar.current!.getBoundingClientRect();
     const along = e.shiftKey ? e.deltaX || e.deltaY : Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : null;
     if (along !== null) {
+      if (!part) return;
       follows.current = false;
       return show(view.from + ((along * line) / r.width) * view.span, view.span);
     }
     const x = clamp((e.clientX - r.left) / r.width, 0, 1);
     const span = clamp(view.span * Math.exp(e.deltaY * line * (e.ctrlKey ? PINCH_PER_PX : WHEEL_PER_PX)), SPAN_MIN, total);
-    show(view.from + x * (view.span - span), span);
+    // Out to nearly all of it is all of it; in, each small step of a trackpad counts.
+    if (span >= total * (e.deltaY < 0 ? 1 : 0.98)) return setPart(null);
+    const from = clamp(view.from + x * (view.span - span), 0, total - span);
+    follows.current = t >= from && t <= from + span;
+    show(from, span);
   });
   useEffect(() => {
     const el = bar.current!;
@@ -55,7 +60,7 @@ export function useTimeView(bar: RefObject<HTMLElement | null>, id: string | und
       const span = Math.max(KEY_MIN_S, total * KEY_SHARE);
       follows.current = true;
       if (part) setPart(null);
-      else show(t - span / 2, span);
+      else if (span < total * 0.98) show(t - span / 2, span);
     },
     /** The next place of `t` is shown, wherever the user had moved to. */
     follow: () => void (follows.current = true),

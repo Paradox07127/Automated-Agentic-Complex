@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { DanceLoop, DancesPlay } from '../../../../protocol/ui-bridge/dances.mts';
-import type { MmdMedia, PlayControl } from '../../../../protocol/ui-bridge/motion.mts';
+import type { DanceTrim, MmdMedia, PlayControl } from '../../../../protocol/ui-bridge/motion.mts';
 import { getBridge, type CharacterEntry, type MmdEntry } from '../../bridge';
 import type { PreviewPosition } from '../../bridge/motionOverrides';
 import { useRoster } from '../../data/roster';
@@ -192,13 +192,19 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     // A load that has not shown yet has ended the place it goes back to.
     if (again.current?.action !== showing.current) again.current = heard.current;
   };
-  const replay = () => {
+  /** `part`: the part she now dances, where that changed; a place it leaves out gives way to its start. */
+  const replay = (part?: DanceTrim | null) => {
     goBack();
+    if (part && again.current && (again.current.t < part.from || again.current.t >= part.to)) again.current = { ...again.current, t: part.from };
     setRequest((r) => r + 1);
   };
+  /** The dance and the character whose load the stage has shown. */
+  const begun = useRef<string>(undefined);
   const [stageError, setStageError] = useState<string>();
   /** The dance that moves on the stage. */
   const [moving, setMoving] = useState<string | null>(null);
+  /** The dance whose place on the stage is known. */
+  const [stands, setStands] = useState<string | null>(null);
   const ended = useRef(() => {});
   /** The second at which the dance shown is over. */
   const endsAt = useRef(Infinity);
@@ -207,7 +213,11 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     heard.current = p;
     setStageError(p?.stageError);
     setMoving(p?.playing ? p.action : null);
-    if (p && !p.playing && was?.playing && was.action === p.action && p.t >= Math.min(p.duration, endsAt.current) - END_S && p.action === staged.current) ended.current();
+    setStands(p?.action ?? null);
+    if (!p || p.playing || !was?.playing || was.action !== p.action || p.action !== staged.current) return;
+    // Past the part she dances, the preview goes on to the file's end.
+    const end = was.t > endsAt.current ? p.duration : Math.min(p.duration, endsAt.current);
+    if (Math.abs(p.t - end) <= END_S) ended.current();
   }), []);
 
   const noCharacter = roster?.length === 0 ? t('page.noOperators') : null;
@@ -233,6 +243,9 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   }
   const picked = onDesk ?? entries.find((e) => e.id === sel) ?? entries[0];
   const desk = onDesk !== undefined;
+  /** What moves on the desktop is no dance: the controls of one are not for it. */
+  const other = run !== null && !entries.some((e) => e.id === run.id);
+  const controlDesk = (c: PlayControl) => void (other || getBridge().avatar.controlAction(c).catch(() => {}));
   showing.current = picked?.id;
   const faulty = picked ? why(picked) : null;
   const playable = picked != null && faulty == null;
@@ -266,8 +279,8 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     staleTime: Infinity,
   });
   // Whichever plays it moves at once; the stage under a desktop play has let go of its music.
-  const sound = useSound(picked?.id, (c) => (desk ? void getBridge().avatar.controlAction(c).catch(() => {}) : controlStage(c)), async (mixed) => {
-    if (mixed) replay();
+  const sound = useSound(picked?.id, (c) => (desk ? controlDesk(c) : controlStage(c)), async (anew, part) => {
+    if (anew) replay(part);
     return refresh();
   });
   const placed = picked && sound.of(picked);
@@ -276,15 +289,15 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   // What the user asked for until it is saved.
   const [asked, setAsked] = useState<number | null>(null);
   const speeds = useRef(0);
-  /** Ends once the speed and the mode picked last are saved: a play has them. */
+  /** Ends once the speed, the mode and the timer set last are saved: a play has them. */
   const asking = useRef<Promise<unknown>>(Promise.resolve());
   // A dance played alone, from the ring, has its own.
-  const alone = run !== null && dances.state?.now === null;
+  const alone = run !== null && run.id === onDesk?.id && dances.state?.now === null;
   const speed = asked ?? (alone ? run.rate : dances.state?.speed) ?? 1;
   const setSpeed = (v: number) => {
     const mine = (speeds.current += 1);
     setAsked(v);
-    if (desk) void getBridge().avatar.controlAction({ op: 'rate', rate: v }).catch(() => {});
+    if (desk) controlDesk({ op: 'rate', rate: v });
     asking.current = dances.change({ op: 'speed', speed: v }).catch(failed('inspector.offsetFailed')).then(() => speeds.current === mine && setAsked(null));
   };
   useEffect(() => controlStage({ op: 'rate', rate: speed }), [speed]);
@@ -337,15 +350,19 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     if (heard.current?.playing) controlStage({ op: 'pause' });
   };
   useEffect(() => {
-    if (desk) giveWay();
+    if (!desk) return;
+    giveWay();
+    begun.current = undefined;
   }, [desk]);
   // Her renderer may not take one: this page asked for it, or another window did.
   const refusal = dances.state?.refused;
+  // Undefined until the first read, whose refusal is of before.
   const told = useRef(refusal);
   useEffect(() => {
-    if (refusal && dances.state && told.current?.id !== refusal.id && !document.hidden) playFailed({ code: refusal.reason });
+    if (refusal === undefined) return;
+    if (refusal && told.current !== undefined && told.current?.id !== refusal.id && !document.hidden) playFailed({ code: refusal.reason });
     told.current = refusal;
-  }, [refusal?.id, refusal?.reason]);
+  }, [refusal === undefined, refusal?.id, refusal?.reason]);
   // Another window imported, changed or removed a dance.
   const version = dances.state?.library;
   const read = useRef(version);
@@ -446,6 +463,12 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
               making={picked ? (bakes[picked.id] ?? null) : null}
               request={request}
               onLive={() => {
+                const now = `${current} ${picked?.id}`, from = placed?.trim?.from;
+                // A dance's first load stands at the file's start.
+                if (playable && begun.current !== now) {
+                  begun.current = now;
+                  if (from) again.current ??= { action: picked.id, t: from, duration: 0, playing: false };
+                }
                 const at = again.current;
                 // The user may have picked another dance before this runs: its place waits for its own load.
                 if (at === null || at.action !== picked?.id) return;
@@ -494,7 +517,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                   setMedia({ ...e, bgm: e.bgm && { ...e.bgm, ...at.bgm }, vocal: e.vocal && { ...e.vocal, ...at.vocal }, lyrics: e.lyrics && { ...e.lyrics, ...at.lyrics } });
                 }}
                 onRemove={setRemoving}
-                offsets={(e) => <Offsets entry={e} sound={sound} editOff={editOff} here={() => (e.id === picked?.id ? here.current() : null)} />}
+                offsets={(e) => <Offsets entry={e} sound={sound} editOff={editOff} here={e.id === picked?.id && e.id === (desk ? run?.id : stands) ? () => here.current() : null} />}
               />
             )}
           </section>
@@ -517,7 +540,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
               onPlaced={(to) => picked && sound.set(picked, { ...sound.of(picked), ...to })}
               editOff={editOff}
               queue={dances.state}
-              onQueue={(c) => void dances.change(c).catch(failed('inspector.offsetFailed'))}
+              onQueue={(c) => void (asking.current = dances.change(c).catch(failed('inspector.offsetFailed')))}
               onView={(to) => view.current(to)}
               here={here}
               onZoomed={setZoomed}
