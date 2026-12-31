@@ -12,7 +12,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 ## 代码结构
 
-新模块放进所属的领域包；根目录只收包外有东西按路径或顶层模块名引用的文件。代码分三层：入口 `server.py` → `daemon/` 和 `api/` → 各领域包 → `infra/`。领域包不导入 `daemon/`、`api/`；`infra/` 不导入上面任何一层。
+新模块放进所属的领域包；根目录只收包外有东西按路径或顶层模块名引用的文件。代码分三层：入口 `server.py` → `daemon/` 和 `api/` → 各领域包 → `infra/`。领域包里的新代码不导入 `daemon/`、`api/`。现有的例外：`character_agent/`、`observation/`、`plugins/` 从 `daemon/` 取常量、`Message` 和会话的名字与状态，`character_agent/services/table_tool.py` 用 `api/play.py` 开牌桌和离桌。`infra/` 不导入上面任何一层。
 
 | 包 | 内容 |
 |---|---|
@@ -52,7 +52,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 做事中途用户再说话，还没做的步骤作废，这句话连同已经做过的步骤和原来的请求一起交给模型，由它判断是提问、纠正还是换一件事。`live.step` 事件记下每一轮的首字和总耗时、每一步的结果，见 `activity.sqlite`。
 
-`draft_words` 和 `text` 可附带 `activity`，按时间先后列出最多六次操作，并用屏幕点坐标表示指针位置。请求带画面时，模型在本次原话前看到一行数据。操作距今的秒数算到请求发出时。只有指针落在主视图内才给出位置，坐标换算成画面像素。提前发出的请求、纠正和插入的提问各自使用随原话收到的操作信息。放弃草稿或切换视图会清除对应的信息。禁止看屏幕的请求、纯文字回答、官网选择、搜索结果和对话历史都不带这些信息。
+`draft_words` 和 `text` 可附带 `activity`，按时间先后列出最多六次操作，并用屏幕点坐标表示指针位置。请求带画面时，模型在本次原话前看到一行数据。操作距今的秒数算到请求发出时。只有指针落在主视图内才给出位置，坐标换算成画面像素。提前发出的请求、纠正和插入的提问各自使用随原话收到的操作信息。放弃草稿或切换视图会清除对应的信息。纯文字回答和搜索词不带这些信息；禁止看屏幕的请求也不带，它附上的之前对话里也去掉这一行。
 
 `live.step` 的结束事件带有这个请求的几段耗时：第一轮从请求发出到首个 token（`send_to_first_token`）、从提交到首次操作（`submit_to_first_action`）和到开口（`submit_to_playback`），还有画面数、token 数和丢弃的步数。不记录原话、操作信息或图片。
 
@@ -105,7 +105,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 - `model-settings.json` 保存各后端连接和凭据引用。`chatgpt-auth.json` 保存安装标识、账号注册、授权范围和过期时间。API Key、OAuth 令牌、动作和 TTS 服务令牌在 macOS 上保存在登录钥匙串中，在 Windows 上由当前用户的 DPAPI 加密。两份 JSON 文件都在 `--state-dir` 下，以 0600 原子写入。HTTP 读端点和 UI 不返回凭据。动作生成、动捕服务的令牌和各模型的 API Key 旁边记着保存时的地址，只发给同一个来源（协议、主机、端口）；换了地址就不发，换回来照旧能用。Pi 的模型提供方按它在用户 Pi 配置 `models.json` 里的全部地址算，多出一个新来源也不发。
 - 没保存过设置时 provider 为 `chatgpt`。保存后只影响后续请求。
 - 模型列表：兼容 API 和 ChatGPT 用服务自己的列表，其他服务用 Pi 随附的目录；`POST /model/catalog` 带 `refresh` 时再问一次有 Key 的服务，补上目录里没有的模型。兼容 API 的模型在保存或测试时，向服务的 `/api/show`（Ollama）读能否看图、能否思考和上下文长度，用户自己设过的值不改。
-- ChatGPT 订阅：在系统浏览器登录，回调校验 state、PKCE（S256）、ID token 和 nonce；只有授权里有 `chatgpt.tokens.use.direct` 才允许推理。刷新按连接串行，并加文件锁。登录、刷新、退出登录等网络时，别的请求照常读登录状态；等的时候取消了登录，迟到的结果不保存。检查能否运行时不联网：有刷新令牌就算已连接。一次运行开始时才刷新令牌，没有网络就告诉用户并一直重试，只有登录被拒绝或用户停止时结束。Pi 用自己的名字 `openai` 走这个连接（`auth_source` 为 `chatgpt_plan`），模型能做什么取自 Pi 的 `openai` 目录。订阅令牌只发往 `https://api.openai.com/v1`，不读取或复用 Codex 应用的登录文件。退出登录先删本机的令牌，再尝试撤销远端刷新令牌。
+- ChatGPT 订阅：在系统浏览器登录，回调校验 state、PKCE（S256）、ID token 和 nonce；只有授权里有 `chatgpt.tokens.use.direct` 才允许推理。刷新一次只做一个，并加文件锁。登录、刷新、退出登录等网络时，别的请求照常读登录状态；等的时候取消了登录，迟到的结果不保存。检查能否运行时不联网：有刷新令牌就算已连接。一次运行开始时才刷新令牌，没有网络就告诉用户并一直重试，只有登录被拒绝或用户停止时结束。Pi 用自己的名字 `openai` 走这个连接（`auth_source` 为 `chatgpt_plan`），模型能做什么取自 Pi 的 `openai` 目录。订阅令牌只发往 `https://api.openai.com/v1`，不读取或复用 Codex 应用的登录文件。退出登录先删本机的令牌，再尝试撤销远端刷新令牌。
 - OpenAI 的服务地址由 `POST /model/settings` 的 `base_url` 指定。兼容 API 的地址取自 `config.json` 的 `services.llm`，直接给这个提供商提交 `base_url` 会收到 `invalid_base_url`。两者都支持 HTTPS。HTTP 仅支持本机、局域网 IPv4 和 IPv6 地址、`100.64.0.0/10` 地址、不带点的主机名，以及 `.local`、`.lan`、`.internal`、`.home.arpa`、`.ts.net` 主机。DeepSeek 固定使用 `https://api.deepseek.com`，需要 API Key。
 - 自有 Claude、Codex 工作会话仍由各自 CLI 管理登录，模型设置不改变它们。
 
@@ -142,7 +142,7 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会全部�
 
 - `--character <id>` 选启动时的角色，不给时用角色库的 `default_character`；她的包加载不了时启动后没有角色，`GET /state` 的 `not_loaded` 写着是谁和原因，外壳随后换下一个能加载的角色重启。`damaged` 列出库里每个打不开的角色包和原因，一时读不了的不算。运行中用 `POST /character` 换角色；外壳等新角色显示后才调用。agentd 不存角色，重启时由外壳传 `--character`。
 - 角色卡和设定只有一个来源：`--character-catalog` 传入的角色库。没有这个参数时读 `AGENTD_DEV_CATALOG`，再没有就没有角色库，启动后没有角色，和空角色库一样。卡、设定和默认角色读时不改写。
-- 角色卡（`<id>/persona.json`，10 节）渲染成 system。system 另列她对用户的记忆，从新到旧，至多 6000 字。每轮另加：关键词命中的设定条目（`<id>/lore.json`：world、relations、events，带 token 预算），以及现场情况。
+- 角色卡（`<id>/persona.json`）渲染成 system。system 另列她对用户的记忆，从新到旧，至多 6000 字。每轮另加：关键词命中的设定条目（`<id>/lore.json`：world、relations、events，带 token 预算），以及现场情况。
 - 现场情况里的审批：每张待批卡写会话、工具、摘要和剩余时间；600 s 内结束的卡（最多 3 张）写结果。
 - 现场材料和低信任记忆标明是材料、不是指令。聊天历史存用户原话，选中后带上的文字另存为引用（`quote`），不算用户说的话。新会话开始时发给模型的是用户最近 8 句和回复，加上夹在其中的她主动说的话（不占这 8 句，合计最多 8000 字符，超出时去掉最早的）；不含戳她、打招呼和现成台词。
 - 会话、注意力时间线和记忆不分角色。
@@ -157,23 +157,23 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会全部�
 ### 本机 gsv.cpp 引擎
 
 - 角色包的声音组件带参考音频（`components.voice.model`，见 `protocol/character-library/README.md`）时，这个角色用本机的 gsv.cpp 引擎（`voice/providers/gsv_cpp.py`）。三个启动参数 `--gsv-server`（gsv.cpp 的 `gsv_server`）、`--gsv-sidecar-python` 和 `--gsv-sidecar-script`（gsv.cpp 的 `tools/text_sidecar.py`）都给了才有本机语音，否则这些角色只出文字。config.json 有 `gsv_server` 和 `gsv_sidecar_script` 时外壳传这三个参数；打包版由 `voice.gsv` 组件填这两项。
-- `voice/providers/gsv_cpp_proc.py` 在空闲的回环端口上先起文本 sidecar，不等它就绪就接着起指向它的 `gsv_server`，再依次等两者的 `/health` 就绪。任一进程退出，两个一起退避后重启；连续崩溃太多次、`/health` 一直不就绪或程序起不来时停在失败，直到下次启动。设备取 `gsv_server --list-devices` 里显存最大的独显，没有独显用显存最大的集显，都没有用 CPU。两个进程都带 agentd 的 `--parent-pid`，agentd 退出时它们也退出。
+- `voice/providers/gsv_cpp_proc.py` 在空闲的回环端口上先起文本 sidecar，不等它就绪就接着起指向它的 `gsv_server`，再依次等两者的 `/health` 就绪。任一进程退出，两个一起退避后重启；连续崩溃太多次、`/health` 一直不就绪或程序起不来时停在失败，直到她下次要说话时再起。设备取 `gsv_server --list-devices` 里显存最大的独显，没有独显用显存最大的集显，都没有用 CPU。两个进程都带 agentd 的 `--parent-pid`，agentd 退出时它们也退出。
 - 有话要说时才起这两个进程。这份引擎文件在本机还没出过声时（首次安装或更新后），底模就绪后先用当前声线说一句短句并丢掉音频（中文「你好。」，英文「Hello.」，日文「こんにちは。」），第一句真话就不用再等系统建 GPU 程序。空闲满设置 `voice_unload_after` 的时长（默认 5 分钟，可设为从不）后停掉进程，状态变为 `cold`。
-- 所有声线跑在 v5turbo 底模上，4 步、cfg 0；角色存过的步数和 cfg 只给 GPT-SoVITS 接口用。以前可选的 v5dev 的文件（`gsv-v5dev-*`，约 800 MB）在底模齐全后删掉。一句合成到一半失败时，`gsv_server` 不发最后一个分块就断开，agentd 把这句判为 `bad_stream`；0.1.6 以前的 `voice.gsv` 会当作正常结束，所以外壳不启用它们。
+- 所有声线跑在 v5turbo 底模上，4 步、cfg 0；角色存过的步数和 cfg 只给 GPT-SoVITS 接口用。状态目录里留有 v5dev 的文件（`gsv-v5dev-*`）时，在底模齐全后删掉。一句合成到一半失败时，`gsv_server` 不发最后一个分块就断开，agentd 把这句判为 `bad_stream`；0.1.6 以前的 `voice.gsv` 会当作正常结束，所以外壳不启用它们。
 - 底模只注册一条声线 `<底模目录>/voices/v5turbo/manifest.json`，全部模型用底模里的文件。所有角色共用它，每句 `/tts` 带的参考音频（角色包里的）和它的文字决定是谁的声音。
-- 共用底模按 `voice/gsv_base_manifest.json`（钉在 gsv.cpp 作者 Hugging Face 仓库的一个提交上，日语词典取自 GPT-SoVITS 的预训练文件仓库）下载到 `<支持目录>/voice-base/<清单版本>/`。支持目录是 agentd 状态目录的上一级；app 的状态目录在 Windows 上在 `%LOCALAPPDATA%` 下。用别的状态目录启动的 agentd 不写 app 的支持目录。它不会自己开始下载，只接着下上次停在途中的（目录里的 `downloading` 标记，取消即删）：底模缺失时回复只出文字，`gsv_cpp` 的声音状态是 `base_absent`（带总大小和来源主机），桌面的语音提示卡和设置据此先问你；只有你点「下载」（`POST /voice/base/retry`）或选了文件夹导入（`POST /voice/base/import`）才开始，两者都可以从这张卡或功能页的「语音合成」开始，首次设置里只能下载。下载断点续传，逐个文件校验 sha256，`tar.gz` 解到同一目录。文件都在 Hugging Face 上，和 Breeze 模型一样按设置 `voice_model_source` 选主机（Hugging Face、hf-mirror.com，或自动）。下载完成前回复只出文字，桌面卡片显示进度。
+- 共用底模按 `voice/gsv_base_manifest.json`（钉在 gsv.cpp 作者 Hugging Face 仓库的一个提交上，日语词典取自 GPT-SoVITS 的预训练文件仓库）下载到 `<支持目录>/voice-base/<清单版本>/`。支持目录是 agentd 状态目录的上一级；app 的状态目录在 Windows 上在 `%LOCALAPPDATA%` 下。用别的状态目录启动的 agentd 不写 app 的支持目录。它不会自己开始下载，只接着下上次停在途中的（目录里的 `downloading` 标记，取消即删）：底模缺失时回复只出文字，`gsv_cpp` 的声音状态是 `base_absent`（带还要下载的大小和来源主机），桌面的语音提示卡和设置据此先问你；只有你点「下载」（`POST /voice/base/retry`）或选了文件夹导入（`POST /voice/base/import`）才开始，两者都可以从这张卡或功能页的「语音合成」开始，首次设置里只能下载。下载断点续传，逐个文件校验 sha256，`tar.gz` 解到同一目录。文件都在 Hugging Face 上，和 Breeze 模型一样按设置 `voice_model_source` 选主机（Hugging Face、hf-mirror.com，或自动）。下载完成前回复只出文字，桌面卡片显示进度。
 - agentd 启动时建好底模对象（`voice_provider.gsv_base`，读校验记录；上次停在途中的下载在语音插件开着时接着下），`gsv_cpp` 的 provider 拿到的是同一个对象，所以不论选的是哪个引擎，`/voice/base` 的路由都能读写它（路由见[语音合成服务](voice.md)的「GPT-SoVITS 底模」）。`GET /voice/base` 返回 `{state, fraction, bytes_done, bytes_total, reason, version, in_use}`；`POST /voice/base/retry` 重新下载缺失或失败的文件；`POST /voice/base/import {folder}` 按文件名和大小在所选文件夹里找底模文件（最多往下 4 层），离线复制并像下载一样核对 sha256，补齐缺失文件或[替换已就绪的底模](voice.md#gpt-sovits-底模)。文件不齐时原因是 `import_missing:<个数>`。`POST /voice/base/cancel` 取消下载或复制。正在替换的底模回到 `ready`，首次安装尚未完成则回到 `absent`。`DELETE /voice/base` 删除当前版本。下载或复制期间再导入或删除会收到 409 `busy`。换角色重建的 provider 继续跟踪同一任务。
 
 ## 组件
 
 可选的引擎、运行时和权重可以在 agentd 运行时按目录下载和删除。agentd 只装和删，不启动它们，只有 `service.motion` 和 `service.mocap` 例外：agentd 用到时自己运行它们，装好就能用（见[角色包工具和动作生成](characters.md)）。其他组件，外壳在 agentd 下次启动时才看到变化。
 
-- 目录是 `--component-index <url>` 处的 `components-index.json`：`{"schema": "endfield-component-index/v1", "generated_at", "components": [条目...]}`。条目有 `id`、`version`、`platform`（`macos-arm64` 或 `windows-x64`）、`kind`（`engine`、`runtime` 或 `weights`）、`title`、`description`、`bytes`（全部下载量）、`installed_bytes`（装好后的大小）、`url`（https 的 `.tar.gz`）、`sha256`（压缩包的）、`requires`（`{接口: 版本}`）、`publisher`，可选 `revoked`（撤下的原因）。
+- 目录是 `--component-index <url>` 处的 `components-index.json`：`{"schema": "endfield-component-index/v1", "generated_at", "components": [条目...]}`。条目有 `id`、`version`、`platform`（`macos-arm64` 或 `windows-x64`）、`kind`（`engine`、`runtime` 或 `weights`）、`title`、`description`、`bytes`（全部下载量）、`installed_bytes`（装好后的大小）、`url`（https 的 `.tar.gz`）、`sha256`（压缩包的）、`requires`（`{接口: 版本}`）、`publisher`，可选 `files`（和压缩包一起下载、放进 `payload/` 的文件）、`archive_bytes`（有 `files` 时压缩包自己的大小）和 `revoked`（撤下的原因）。
 - 目录地址回 404（还没发布）时失败原因是 `unpublished`，其他下载不到时是 `fetch`，文档格式不对是 `document`。读不懂的条目（比如新版 app 才认识的 `kind`）跳过，在日志里记一行，其余照常列出。agentd 只在 `POST /components/refresh` 时拉取目录（超时 30 秒），上一份有效目录只留在内存里，刷新失败时保留它。
 - app 自己也列出条目（`agent/agentd/motion/weights.py`），没有目录时也在；它们没有 `url` 和 `sha256`，安装时只下载 `files`，`component.json` 由 agentd 写。
 - 条目的平台是本机平台、没有撤下，而且这个 app 满足它的 `requires` 时才能安装（`installable`）；只差 `requires` 时 `needs_app` 为 true。app 提供什么、怎样算满足见[可下载组件](../components.md#5-可下载组件)。
-- 存放处是 `--component-store`，默认是本地支持目录下的 `components`。`<存放处>/<id>/<version>/` 是一个组件目录（`component.json` 和 `payload/`），`<存放处>/installed.json` 记每个已装 id 的版本。安装时用底模下载器（断点续传、重试、sha256、磁盘空间检查，要放得下下载的和装好后的文件）把压缩包下到 `<存放处>/.staging/<id>/<sha256 前 12 位>/` 并解开，检查 `component.json` 在且是 JSON、`payload/` 是目录；包里有 `payload/setup/setup.py` 时运行它（见[可下载组件](../components.md#5-可下载组件)；带 `-I` 和最少的环境变量，输出写进 agentd 的日志，取消时连同它启动的进程一起结束）；再改名到位、写进 `installed.json`，停下还在用旧版本的服务，删掉这个 id 的其他版本。失败原因：`disk_space`、`download`、`sha256`、`unpack`、`manifest:<字段>`、`tree`、`setup`（安装脚本出错）、`io`。删除时先从 `installed.json` 去掉 id，再删目录。下载中断或安装脚本出错时留着已下的部分，同一个包再装时接着下；取消时删掉。启动时删掉 7 天没动过的 `.staging/` 目录和 `installed.json` 没记的目录。每次改 `installed.json` 都持有 `<存放处>/.lock` 的文件锁。
-- `GET /components` 返回 `{"store": {"installed": [{id, version, bytes, platform, broken}]}, "index": {state, reason, at, url_set}, "available": [条目（不含只供下载的 `url`、`sha256`、`files`、`archive_bytes`）+ {installable, needs_app}], "jobs": [{id, version, op, state, fraction, reason}]}`。`broken` 为 null，或是目录里没有记下的那个组件的原因（`missing`、`manifest`、`manifest:<字段>`），这样的条目不会自动删掉。任务状态是 `downloading`、`verifying`、`installing`、`done` 或 `failed`，一直列着，直到这个 id 下次安装；取消了的不再列出。`POST /components/refresh` 重新拉取目录；`POST /components/install` `{id, version}` 回 202、404 `unknown_component`、409 `not_installable` 或 409 `busy`（这个 id 正在安装）；`POST /components/cancel` `{id}` 停下正在进行的安装并删掉已下的部分，回 200 或 404 `not_running`；`POST /components/remove` `{id}` 删除已装的组件，也取消这个 id 正在进行的安装，回 200 或 404 `not_installed`。写入成功时返回与 `GET /components` 相同的字段，请求被拒时返回 `error` 错误码。
+- 存放处是 `--component-store`，默认是本地支持目录下的 `components`。`<存放处>/<id>/<version>/` 是一个组件目录（`component.json` 和 `payload/`），`<存放处>/installed.json` 记每个已装 id 的版本。安装时用底模下载器（断点续传、重试、sha256、磁盘空间检查，要放得下下载的和装好后的文件）把压缩包下到 `<存放处>/.staging/<id>/<sha256 前 12 位>/` 并解开，检查 `component.json` 在且是 JSON、`payload/` 是目录；包里有 `payload/setup/setup.py` 时运行它（见[可下载组件](../components.md#5-可下载组件)；带 `-I` 和最少的环境变量，输出写进 agentd 的日志，取消时连同它启动的进程一起结束）；再改名到位、写进 `installed.json`，停下还在用旧版本的服务，删掉这个 id 的其他版本。失败原因：`disk_space`、`download`、`sha256`、`unpack`、`manifest:missing`、`manifest:json`、`tree`、`setup`（安装脚本出错）、`io`。删除时先从 `installed.json` 去掉 id，再删目录。下载中断或安装脚本出错时留着已下的部分，同一个包再装时接着下；取消时删掉。启动时删掉 7 天没动过的 `.staging/` 目录和 `installed.json` 没记的目录。每次改 `installed.json` 都持有 `<存放处>/.lock` 的文件锁。
+- `GET /components` 返回 `{"store": {"installed": [{id, version, bytes, platform, broken}]}, "index": {state, reason, at, url_set}, "available": [条目（不含只供下载的 `url`、`sha256`、`files`、`archive_bytes`）+ {installable, needs_app}], "jobs": [{id, version, state, fraction, bytes, reason}]}`。`broken` 为 null，或是目录里没有记下的那个组件的原因（`missing`、`manifest`、`manifest:<字段>`），这样的条目不会自动删掉。任务状态是 `downloading`、`verifying`、`installing`、`done` 或 `failed`，一直列着，直到这个 id 下次安装；取消了的不再列出。`POST /components/refresh` 重新拉取目录；`POST /components/install` `{id, version}` 回 202、404 `unknown_component`、409 `not_installable` 或 409 `busy`（这个 id 正在安装）；`POST /components/cancel` `{id}` 停下正在进行的安装并删掉已下的部分，回 200 或 404 `not_running`；`POST /components/remove` `{id}` 删除已装的组件，也取消这个 id 正在进行的安装，回 200 或 404 `not_installed`。写入成功时返回与 `GET /components` 相同的字段，请求被拒时返回 `error` 错误码。
 
 ## 用户插件
 
@@ -205,7 +205,7 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会全部�
 - Claude：常驻 `claude -p --input-format stream-json --output-format stream-json --verbose --replay-user-messages --permission-mode <模式> --settings <state-dir>/own-claude-settings.json`。settings 由 agentd 写（0600），所有 hook 指向本 agentd，PermissionRequest 的 timeout 是 30 天，权限请求出普通审批卡，卡的 `display_session` 是 `own:<hex>`。只读模式用 `default`，要不要问由 Claude 自己决定，第一句话末尾写明只看不改（`LOOK_ONLY`，Codex 也有）；工作区写入模式照设置 `approval_mode`（见[工具网关](tool-gateway.md#动手前要不要问)）。打断写带 `cancel_queued` 的 `control_request` `interrupt`，CLI 还没读到的补充也一起收回；之后到的 `result` 算停下，不算出错。
 - Claude 的一轮在没有子智能体干活、而且之后的结果到了时才结束（`claude_runner.py` 的 `Turns`）；它留着运行的命令（比如服务）不等。结果是失败，或用户停止时，立刻结束。子智能体说的话不算会话的话。
 - Codex：`codex app-server`，`thread/start` 按模式带策略：只读模式只带 `read-only` 沙箱，其余照用户 `config.toml`；工作区写入模式的沙箱、审批策略和审查方照 `approval_mode`。`item/commandExecution/requestApproval` 和 `item/fileChange/requestApproval` 开审批卡，允许回 `accept`，本会话允许回 `acceptForSession`（无害的命令，和不删不移的文件改动），拒绝或取消回 `decline`；`item/permissions/requestApproval` 和 `mcpServer/elicitation/request` 也开审批卡，卡上放不下或要填表单的直接拒绝；其他服务端请求回错误。子智能体的线程也走这条连接：它的审批照样出卡，它说的话和它那一轮的结束不算会话的。打断给会话的线程和这一轮里开始、还在干活的每个子智能体各发 `turn/interrupt`。Codex 打断一轮后，那一轮的命令还会接着跑，所以 agentd 再列出各线程的命令（`thread/backgroundTerminals/list`），结束这一轮里开始的，子智能体的也算（`thread/backgroundTerminals/terminate`）；更早的轮留下的，比如一个服务，不动。没有这两个调用的 Codex，命令都留着。它给用户的提问（`item/tool/requestUserInput`）变成她那件活的提问卡，这一轮停下，回答作为下一轮的话送去；Claude Code 启动时关掉 `AskUserQuestion`，问题写在它的汇报里。用户点停止后 `STOP_WAIT` 秒内没有结束这一轮的程序连同子进程一起结束，下一轮按原会话 id 续上。
-- 子进程环境去掉 `AGENTD_`、`AAC_` 开头的变量，其余沿用 agentd 的（包括 `ANTHROPIC_API_KEY`）；用哪种登录由用户自己的 CLI 决定。
+- 子进程环境去掉 `AGENTD_`、`AAC_` 开头的变量和外壳只为 agentd 加的变量（`AGENTD_ADDED_ENV`），其余沿用 agentd 的（包括 `ANTHROPIC_API_KEY`）；用哪种登录由用户自己的 CLI 决定。
 - 没有子智能体在干活的进程，空闲 10 分钟回收；下一条消息用 `--resume <session_id>` 或 `thread/resume` 接上。
 
 ## hook 安装
@@ -270,7 +270,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 用户做过、读到和输入过的东西只存一份：`timeline.sqlite` 的 `timeline` 表（`observation/timeline.py`），整行留 24 小时。这里和下面两条的时限在功能关着时照样到点清（`daemon/announce.py` 的 `expire_stored`）。外壳的 `TimelineRecorder` 是唯一的记录者，经 `POST /context/timeline` 送来窗口、点击、快捷键、输入位置（`focus`）、输入的文字和选中的文字；`/context/text` 的窗口文字由 agentd 写进同一张表。`share_screen_text` 关着时只留 `focus`、`text_input` 和 `selection`，不带窗口标题、网址、文档和控件文字，也不改「现在在哪个窗口」。摘要、当前窗口、手头的项目和刚输入的话、搜索和回顾都读这张表。
 - 用户的智能体会话每一步在 `activity.sqlite` 的 `coding_entries` 里记一行（`sessions/coding_log.py`）：谁说的、哪个工具、一行摘要。文字留 24 小时，行留 50 小时，工作记录从这些行写出。密钥先遮住再截短。她用 `coding_sessions` 工具（`services/coding_sessions.py`）列出和阅读用户自己的会话：正文由 `sessions/transcript.py` 从 Claude Code、Codex 自己的记录倒着读，不另存，只到这个会话在 `coding_entries` 里最早一行为止，所以清除记录、关掉分享后都读不到。她主动说的话记着是哪个会话（`proactive_log.subject`），用户回复那句话时把这个 id 交给模型。
 - 截图存在 `activity.sqlite` 的 `observation_frames`：图片 2 小时，行 24 小时。每 10 分钟的一次小结（`observation/summary.py`，用途 `observation_summary`）读时间线的记录、这段时间最多 4 张截图和她手上的任务列表，写出小结，同时返回有变化的任务（标题、状态 `working|blocked|waiting|result`、进展、下一步）；不为任务另外调用模型。
-- 任务存在 `observation_analyses`，按角色分开，每条记着写出它的十分钟小结；其中任何一份小结没了，任务就不再读出。任务最后一次有进展后 8 小时不再给出。用户改过的标题以后的小结不改（任务停下 24 小时后不再记着），否认过的任务 24 小时内不再出现。小结晚于那段时间结束 5 分钟才写成时，只更新列表，不通知主动开口。
+- 任务存在 `observation_analyses`，按角色分开，每条记着写出它的十分钟小结；其中任何一份小结没了，任务就不再读出。任务最后一次有进展后 8 小时不再给出。用户否认过的任务 24 小时内不再出现。小结晚于那段时间结束 5 分钟才写成时，只更新列表，不通知主动开口。
 - 用户在做什么只有一份判断：`observation/user_now.py` 的 `judge()`，取值 `away`、`sharing`、`meeting`、`gaming`、`watching`、`coding`、`typing`、`reading`、`other`，并记下依据（`why`）。它由外壳每拍的 `/user/coarse`、最前面的窗口、浏览器当前页和用户的更正算出，不读自己上一次的结论；新结论持续 3 秒才生效，离开、共享屏幕、开会和用户的更正立即生效。被排除的窗口和密码框不给出种类，更正也不改变它们。更正针对最近一个可以读的窗口（用户在应用自己的页面上更正，那时最前面的是应用自己），只对那个窗口有效，不盖过离开、共享屏幕和开会。最前面的窗口不可读时，`GET /diag/state` 给出的是那个最近可读窗口的判断。用户在应用自己的页面上发来的一句，材料里也用那个窗口的判断、项目和刚输入的话，前提是它紧接在这一页之前、10 分钟内还在最前面；中间隔着被排除的窗口或密码框就不给。她自己的想法和离开前的记录仍按最前面的窗口算。
 - 会话在等批准、命令失败是附在判断旁边的事实，不是一种活动。`GET /diag/state` 的 `context.activity` 给出当前判断和依据。
 - `share_screen_text`：现场情况里带上焦点窗口最近 300 s 内收到的文字。图片请求按原因看两个开关：用户要看的（`look`、`look_window`）看 `share_screenshots`，后台的（`judge`）看 `share_background_screenshots`，后者只在「屏幕感知」开着时有效。用户要看的那张图随这一轮的提示直接交给作答的内核；作答的模型不收图时，由后台用的模型先描述成文字。之后 300 s 内的轮次得到这张图的观察编号，用 `observation_image` 再打开；没存下的图（暂停时、「屏幕感知」关着时）只给那一轮。`share_screenshots` 关着时要看的窗口记为 `vision_off`，改要窗口文字。存下的每帧截图记着它靠哪个开关，关掉那个开关后不再可读，由它得出的摘要一并删除。撤回任一共享权限会清空截图、推断的任务和原始屏幕时间线。十分钟小结、衍生记忆、每日和每周简报按各自用到的权限删除。只有撤回 `agent_sessions` 才会清除智能体会话的步骤。仅关闭「屏幕感知」会保留已有记录，关闭期间撤回权限仍会清理。
@@ -298,7 +298,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 | `check_failed`、`session_error`、`turn_done`、`approval_wait`、`run_quiet`、`repeat` | 智能体会话的结果与等待、重复做的事 | 现成的句子 |
 
 - 选了「仅响应对话」、这一组被静音、到了当天上限，或 `moment` 说现在不合适时，`gate.check` 会拦下这句话，不调用模型。
-- 现在不合适的先放着，过 2 分钟作废（回来的问候 10 分钟；用户不在时结束的会话等到他回来）。时机一到 `tick` 一件一件地说：各个会话和各件有结果的事都说，其余每类只说最新一件，用户不在时结束的会话也只说最新一个。
+- 现在不合适的先放着，过 2 分钟作废（十分钟小结发现的卡住和结果 15 分钟，回来的问候 10 分钟；用户不在时结束的会话等到他回来）。时机一到 `tick` 一件一件地说：各个会话和各件有结果的事都说，其余每类只说最新一件，用户不在时结束的会话也只说最新一个。
 - 她在说话、正要回复、跳舞、坐在牌桌或正在想另一句时，要模型写的话先等着；只有引擎在干活、她 5 秒没有出一个字时（`talks`）不算；现成的句子马上出气泡，她空着才出声。已经有话的一句不等模型还在写的那一句。
 - 模型写一句时可以带一种情绪（`EMOTIONS`），传给语音、头顶气泡和脸；没有声音时只有气泡和脸。不认识的值当作没写。开心、平静、难过这三种，气泡用角色包游戏资料里写的那个（`bubbles`），前提是应用里有这张图；没有时，平静不出气泡，开心和难过用大家共用的。平静的句子先用意图的气泡（想、不确定、答应、提议），意图没有气泡才用平静的。
 - 一件事只写一次，模型可以答不说。写好以后时机不合适，写好的话留着用。内核用不了时，这句话等到内核恢复，或者等到过时作废。排在别的后台调用后面时也一样，只有过时或不再成立才作废。别的失败就此结束，`thought.dropped` 记下错误码，不记成 `silent`。
@@ -306,6 +306,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 她用气泡和声音说出想法，`proactive_log` 记一行。删掉对话或全部历史时，她在对话里汇报的话只留时间和种类。不理她不算反馈，模型也不会知道；关掉气泡只写进下一次的材料，不会让她少说。点「减少此类提示」后，当天每个同种想法有一半机会被选中，同组其他想法不受影响。
 - 她主动说的话和对话互相知道：写一句时，材料里有当前对话最近两轮（`History.exchanges`）；用户发来一句时，材料里有上一句以后她主动说过的话（`ProactiveLog.thoughts`，最多 5 句）。两边都经 `EgressPolicy` 遮蔽。删掉对话、历史或记忆后，正在写和还没说的一句重写，说过的不再给模型。
 - 「屏幕感知」关着时没有 `comment`、`stuck`、`result`、`activity`，其余照常，材料里没有窗口、标题和应用名，除非最近两轮对话里提到。
+- 用户生日那天，她出现在桌面上以后写一封信放进信箱，一年一封（`daemon/rituals_glue.py` 的 `letter_due`，`character/letters.py`）。信由后台模型写，材料只有她记着的关于用户的事，不含聊天记录；写完时其中一件已经不在，就不存。它存在 `agentd.sqlite` 的 `letters`，不出声，也不经过 `gate`。
 
 ## 她的心情
 
@@ -372,7 +373,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - Director 在提议走路、坐下之前先问 Spatial 是否有不可替换的动作在播。例行活动到点时，等她手上这段动作播完再结束，身体一空出来就在同一个 motion 步里、先于选段器的选择开始下一个活动。它的「坐不住」小动作按一次性活动播放，从她全部小动作里抽；其中亮出的武器随即收起，只有警戒时才一直拿着。
 - 她自己选的走动不穿过前台窗口，两边都会穿过时这一轮不走。走向焦点窗口的一段在用户离开那个窗口时结束，走向屏边的一段在安静结束时结束，都由渲染器用停步片段收住。例行活动让她坐下后，坐满这项活动的最短时长才走向新的焦点窗口。那个窗口要连续在前台 10 s 才算，她说话、替用户跳舞的时间也照样计。
 - 她坐着时，选段器的动作都带 `within: <坐姿的 id>`，在坐姿里播，不结束坐姿；她要起身时不再选新的。坐着说话时不做手势；叠加层上只有用户回来时的问候，她被用户放到座位上时，这个问候不带 `within`。
-- 用户离开 2 分钟以上再回来：站着时她转向用户，照选段器的问候和说明动作演；坐着时抬头看用户并打招呼（有招手的角色招手），没有问候片段就点头。
+- 用户离开 2 分钟以上再回来：站着时照选段器的问候和说明动作演，离开不到 10 分钟时先转向用户；坐着时抬头看用户并打招呼（有招手的角色招手），没有问候片段就点头。
 - 一次性片段的结束以渲染器回执为准：收到 `running` 后按片段长度计时，过了长度再加 1 s 仍没有 `completed`，agentd 发 `behavior_cancel`（`expired`）。
 - 说话开始时，正在播的一次性片段先播完，再换到她的说话手势所用的站姿（`pose-families.json` 的 `dialog`，角色包没有时用平时的站姿），说完留在这个站姿，直到该放松；说话手势用全身播，和游戏一样，手势里的循环段播一遍；从别的站姿起手的手势先接重心转移片段，接不上的和播完会坐下的不选。手势跟着这一句的情绪：agentd 从角色包的 `talk.<情绪>` 池里按权重抽。没写情绪的句子按意图对应的情绪抽（`motion/chooser.py` 的 `INTENT_FEELINGS`），再没有就用平常说话的 `talk.explain`；问候和点头各有自己的池 `intent.greet`、`intent.acknowledge`。智能体会话的状态（在想、在跑工具、出错、等批准）也从这些池抽，但不抽点头和问候，也不退到 `talk.explain`。没有 `talk.` 池的角色包，每种意图一个池，两句之间用 `speech.gesture`。只要还有别的手势，就不连着做同一个。下一句的手势等正在播的动作播完，等着的只留最新的一个，那一句说完还没轮到就不播。没有句子手势时，两个手势之间隔角色包写的 `speech_gestures.interval_seconds`，从上一个播完算起；这时的情绪沿用最近一句标了情绪或意图的话，直到她说完；这种情绪只有一个手势的角色不重复做它。
 - 她坐着时，回复的全身动作不演，这一轮的提示也不要求模型写 `[motion:]`。用户开口的那一轮例外：地上的座位（角色有起身片段时）、她自己的例行活动选的窗顶，她先起身或下来，渲染器报告她站好后，`avatar_move` 的走路或 `[motion:]` 的动作才发出；用户把她放上去的座位她不离开。她自己在走路时，不论谁开口，走路和动作都等那段路走完。
@@ -395,17 +396,17 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 ### 目录
 
-- `services/`：产品领域服务（存储、后台任务、工作列表、工作区、问题、审批、记忆、知识、观察与简报、语义任务、设置、能力与身体），不依赖本包其他子目录。
+- `services/`：产品领域服务（存储、后台任务、工作列表、工作区、问题、审批、记忆、知识、观察与简报、语义任务、设置、能力与身体）。引擎登录、语义任务、陪看和引擎设置这几处还用 `harness/`。
 - `harness/`：各内核的配置、发现、隔离、传输和各引擎的客户端（含 Pi 的 Node 进程 `pi_runner.mjs`），只依赖 `services/`。
-- `routes/`：本包的 HTTP 路由，只依赖 `services/`。
-- 根目录：`integration.py`、`engine.py`、`job_runner.py`、`runtime.py`、`run_tools.py`、`presentation.py` 和 `pi-runtime/`，把上面三层接起来。
+- `routes/`：本包的 HTTP 路由，用 `services/`、`harness/` 的引擎表和 `engine.py`。
+- 根目录：`integration.py`、`engine.py`、`job_runner.py`、`runtime.py`、`run_tools.py`、`turn_context.py`、`presentation.py` 和 `pi-runtime/`，把上面三层接起来。
 
 ### 数据与执行边界
 
 - `integration.py` 把当前角色卡、设定、记忆、历史、时段、提醒、行为观察、文件范围和桌面权限接入运行时。`engine.py` 选择 AI 引擎、给出它是否可用和登录状态，并打开它的会话；`job_runner.py` 运行、继续和恢复后台任务；任务和对话一样，每次开始时带上记忆，删掉其中一条会停下还没做完的任务。
 - `runtime.py` 管理角色执行的生命周期、任务与检查点；Codex、Claude Code 和 ACP 智能体的命令行程序由 agentd 直接起，经标准输入输出说各自的协议，都在一个 asyncio 线程上（`harness/stdio.py`；一个引擎出错只结束它自己的会话）：`codex_client.py` 是 Codex 唯一的客户端，对话、智能体会话、登录和模型列表共用，`granted` 一处决定 Codex 的哪些请求出批准卡；`claude_runner.py` 的 `ClaudeCli` 同样由对话和智能体会话共用，她的工具由 agentd 在同一条管道里提供。对话和任务里，用户自己的 MCP 服务在 Codex 或 Claude Code 的一次调用中请求打开网页或只问一个是否时，出批准卡，允许后在浏览器里打开网页，打不开就回拒绝；要填表的由应用回拒绝，并告诉模型这是应用拒绝的、用户没看到。ACP 智能体经 `tool_bridge.py` 进程调用她的工具；Pi 跑在自己的 Node 进程 `pi_runner.mjs` 里，经 C8 帧（`pi_transport.py`）通信。agentd 无论怎么退出，这些程序连同它们起的进程都会结束：macOS 上由一个 `/bin/sh` 守护进程、Windows 上由作业对象负责。设了环境变量 `AGENTD_FRAME_LOG` 时，`harness/transport.py` 把 agentd 和引擎之间收发的每条消息追加到这个 JSONL 文件（`api_key`、`token` 等键的值和 Codex 回的整份用户配置换成 `[redacted]`，超过 262144 个字符的字符串截断；文件超过 64 MiB 时改名为 `.1` 再记新文件），写失败只丢这一条记录；只有开发控制台设它，安装版不设。
 - `services/knowledge.py` 按来源与权限检索个人档案和历史知识。记忆、经历、聊天记录和定时任务按意思找：每次从存储读出字面命中的和最新的，含有查询里全部实义词的排最前，其余按意思最近的一句排；屏幕记录等其他来源按字面找。用户发来的每句话都和经历比一次，最接近的一段够近（`RECALLED_CLOSE`）就放进这一轮的材料；话里有「上次」「还记得」这类词时，不用那么近也放（`ASKED_SCORE`）。她自己开口时不放。向量由 `personal/meaning.py` 在本机算，只放在内存里。它的词表随应用发布；在检出里由开发控制台生成，也可以运行 `agent/.venv/bin/python3 -I tools/release/meaning_model.py`；没有词表时全部按字面找，话里有这类词才带经历，日志记一行。依赖带版本，读过的内容被删除、撤权或隐藏后，旧上下文失效。
-- `services/workspace.py` 只访问用户在设置里选的输入目录和输出目录；输入目录里只收 `READ_SUFFIXES` 列出的文件（UTF-8 文本、PDF、docx、xlsx、pptx 和图片），由内核用自己的工具读；`artifact_write` 只写 `TEXT_SUFFIXES` 里的 UTF-8 文本格式，拒绝目录逃逸、符号链接和覆盖原文件。run 成功后，内核用自己的工具写进这次 run 目录的文件（格式和大小不限，空文件、隐藏文件和符号链接除外）也记为产物，一次 run 的产物最多 100 个。内核报告用自己的工具写在别处的文件（它的子智能体在这一轮结束前写的也算）当时就按绝对路径记下（`harness/` 的 `files` 事件）：和其他文件一起列出，中途停下也在；没有上一版，不交给续接的 run，命令行生成的文件不在内。任务插件关着时也记。产物归属某次 run，记录校验结果；删掉话题时记录一起删，文件留着。
+- `services/workspace.py` 保管用户给的文件夹和拖进来的文件，以及每次 run 的输出目录。拖进来的单个文件只收 `READ_SUFFIXES` 列出的类型（UTF-8 文本、PDF、docx、xlsx、pptx 和图片）和没有后缀的文本，不收 `.env`；内核用自己的工具读它们，`document_read` 只读 PDF 和 Office 文件。`artifact_write` 只写进输出目录，拒绝目录逃逸、指到目录外的符号链接和覆盖不是它写的文件。run 成功后，内核用自己的工具写进这次 run 目录的文件（格式和大小不限，空文件、隐藏文件和符号链接除外）也记为产物，一次 run 的产物最多 100 个。内核报告用自己的工具写在别处的文件（它的子智能体在这一轮结束前写的也算）当时就按绝对路径记下（`harness/` 的 `files` 事件）：和其他文件一起列出，中途停下也在；没有上一版，不交给续接的 run。命令行生成的文件内核不报告：她的回答写到名字、这一轮里又在她的工作区或用户给的文件夹中改过的，同样记下。任务插件关着时也记。产物归属某次 run，记录校验结果；删掉话题时记录一起删，文件留着。
 - `services/store.py` 保存独立的 Run、Event、Effect、Checkpoint。角色、产品历史、长期记忆和任务 ID 不属于任何厂商 transcript；厂商原生会话不跨内核迁移。
 - 角色的最终回答复用现有文字、意图标记、语音、播放结算和历史管线；前台执行先检查结果，再交付回答。
 
@@ -419,7 +420,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 发现结果存在文件里，读取时立即返回；超过 10 分钟，或可执行文件的真实路径、inode、大小、修改时间变了，就在后台重新检测。登录状态 30 秒内不重复查询。
 - 引擎自有工具关着的 Codex 会话禁用内置执行工具、全局 MCP、扩展和 Skills，审批只交给用户，并复核有效配置与工具目录；`project_doc_max_bytes` 设为 0，不读项目文件夹里的 `AGENTS.md`；这个设置不管 Codex 全局的 `AGENTS.md`，所以会话用 `isolatedDynamicTools` 开，也不带它。从缓存的线程接着发的调用（`codex_prefix.py`）不能这样开，仍带着它。引擎自有工具开着时沿用用户的 Codex 配置，沙箱、审批策略和审查方除外，它们照 `approval_mode`；聊天（`awaits_agents` 为假）里再用她的说明换掉 Codex 自带的，并关掉 Codex 的记忆，任务两样都留着。
 - 引擎自有工具开着的 Claude Code 会话只读用户级设置（`--setting-sources user`），不读项目设置：其中的 hook 会不出卡片就运行。聊天不读用户的 `CLAUDE.md`，也不带只用来写代码的几个工具（`claude_runner.py` 的 `CHAT_ENV`、`CODING_TOOLS`）；任务都带。用户选了文件或文件夹的任务，提示词里点名工作区和那些文件夹里的 `CLAUDE.md`，由模型自己先读；不用 `--add-dir`，否则那里的 `.env` 不出卡片就会被读走。`web_access` 只有 `off` 会关掉它的联网工具。它提交计划（`ExitPlanMode`）时，`ask` 档出一张批准卡，其他档直接通过。它的步骤清单（`TodoWrite`、`TaskCreate`、`TaskUpdate`）就是这一轮的计划。
-- 发给 Claude Code 的每条消息都带 uuid，CLI 的输出写明在说哪几条；后台命令或子智能体结束后 CLI 自己开的一轮不带（`claude_runner.py` 的 `Turns`）。对话里，一轮在写着它那条消息的结果到时结束，不等后台的事。CLI 自己那一轮说的话以 `own_turn` 事件送来，由 `daemon/announce.py` 的 `_tell_own_turns` 写成她的一句话，在同一个对话里只说一次，时机和报告结果一样。CLI 在这样的一轮中间读到用户的话时，之前的字归这句话，之后的字是回答。这样的一轮、或还在干活的子智能体请求批准时，卡片记在它接着的那一轮名下。还没说的话只在内存里，会话不能再用时一起丢掉。有子智能体在干活的引擎，空闲时不结束。回复之后用户再停止（`stop_beside`）时打断 CLI：子智能体随之结束，留着运行的服务不停。改了设置就开新会话，子智能体还在做的旧会话留到做完（`SessionKeeper.left`）；用户收回它知道的内容、文件夹或联网时，它立刻结束。
+- 发给 Claude Code 的每条消息都带 uuid，CLI 的输出写明在说哪几条；后台命令或子智能体结束后 CLI 自己开的一轮不带（`claude_runner.py` 的 `Turns`）。对话里，一轮在写着它那条消息的结果到时结束，不等后台的事。CLI 自己那一轮说的话以 `own_turn` 事件送来，由 `daemon/announce.py` 的 `_tell_own_turns` 写成她的一句话，在同一个对话里只说一次，时机和报告结果一样。CLI 在这样的一轮中间读到用户的话时，之前的字归这句话，之后的字是回答。这样的一轮、或还在干活的子智能体请求批准时，卡片记在它接着的那一轮名下。还没说的话也存在那一轮的记录里，重启后接着说；用户收回会话知道的内容时一起丢掉。有子智能体在干活的引擎，空闲时不结束。回复之后用户再停止（`stop_beside`）时打断 CLI：子智能体随之结束，留着运行的服务不停。改了设置就开新会话，子智能体还在做的旧会话留到做完（`SessionKeeper.left`）；用户收回它知道的内容、文件夹或联网时，它立刻结束。
 - 引擎收回批准请求时（Claude Code 的 `control_cancel_request`），卡片随之关掉。
 - Codex、Claude Code 和 ACP 智能体启动最多等 120 秒（`harness/transport.py` 的 `STARTUP_TIMEOUT`）。
 - 引擎继承用户的环境变量。`AGENTD_ADDED_ENV` 列出外壳只为 agentd 加的变量，引擎拿不到；用户没设 `LANG` 时才补 `en_US.UTF-8`；用用户自己的登录时不改遥测变量。应用内登录和 API Key 用应用自己的 `CODEX_HOME` / `CLAUDE_CONFIG_DIR`，那里没有用户自己的 MCP 服务器和设置，设置页会写明。
@@ -430,16 +431,16 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 ### 任务、取消与续接
 
-- 普通聊天不算一件活，写第一个文件或动桌面时才算。对话没选文件夹时，`artifact_write` 写进应用自己的文件夹，`document_read` 先在用户给过这个对话、没有收回的文件和文件夹里找，后给的先找；别处的文件按绝对路径读，走引擎自己读文件时的同一个审批（`ask_engine_approval`），放密钥和密码的位置不读。读不完时返回 `next_offset`，带着它接着读。拖进来的文件和文件夹没有期限，到用户收回或删掉最后一个用过它的对话为止，定时任务和没做完的任务还要用的留着；没有 run 或这类任务用到的不列在授权访问目录里。Codex 生成的图片放在它自己的文件夹里，复制一份到这个 run 的文件夹。没有出错就结束的任务是 `succeeded`，不等用户确认；用户点名要的文件（`work_start` 的 `files`；`work_manage` 的 `send` 带 `files` 时以它为准）没找到时，回复开头写明是哪一个，任务照样算做完；桌面动作没有确认到结果时是 `failed`。引擎写在任何位置的同名文件都算，用户给的文件夹里任务开始后有改动的也算，放在哪一层都行。做完的任务也能带一句补充说明接着做，得到新的 run；前几个 run 已写出的文件算写过。交给 Claude Code、Codex 的任务，补充说明发回它的会话，任务回到 `running`，结束时再汇报一次。
+- 普通聊天不算一件活，写第一个文件或动桌面时才算。对话没选文件夹时，`artifact_write` 写进应用自己的文件夹，`document_read` 先在用户给过这个对话、没有收回的文件和文件夹里找，后给的先找；别处的文件按绝对路径读，走引擎自己读文件时的同一个审批（`ask_engine_approval`），放密钥和密码的位置不读。读不完时返回 `next_offset`，带着它接着读。拖进来的文件和文件夹留到用户收回，或删掉最后一个用过它的对话；`history_retention` 设成 7 天或 30 天时，只在聊天里用过的，在最后用过它的那一轮过期后也收回；交给过后台任务的不过期，任务做完了也一样，因为它还能接着做。定时任务和没做完的任务还要用的留着；没有 run 或这类任务用到的不列在授权访问目录里。Codex 生成的图片放在它自己的文件夹里，复制一份到这个 run 的文件夹。没有出错就结束的任务是 `succeeded`，不等用户确认；用户点名要的文件（`work_start` 的 `files`；`work_manage` 的 `send` 带 `files` 时以它为准）没找到时，回复开头写明是哪一个，任务照样算做完；桌面动作没有确认到结果时是 `failed`。引擎写在任何位置的同名文件都算，用户给的文件夹里任务开始后有改动的也算，放在哪一层都行。做完的任务也能带一句补充说明接着做，得到新的 run；前几个 run 已写出的文件算写过。交给 Claude Code、Codex 的任务，补充说明发回它的会话，任务回到 `running`，结束时再汇报一次。
 - 切换内核会取消前台执行、作废旧的内部语义任务并关闭旧主会话；已经开始的后台任务固定原内核继续跑。
 - 一个对话的各轮共用一个引擎会话（`runtime.py` 的 `SessionKeeper`）。停止、打断她正在说的回复、旁路回答、请求失败、她提问和用户回答、下一句没有再附上文件、回复语言或她的声音变化之后，会话都接着用；语言和声音的变化由下一轮告诉它。为了保住会话，停止的 run 会读到引擎给出的结尾，最多 3 秒；停止还会结束 Claude Code 和 Codex 在后台运行的命令，并丢掉送进这个 run、引擎还没读到的话。这些情况下，下一轮起新会话：会话读过的东西或作为历史拿到的对话被删除或不再允许读，用户收回了给过它的文件夹或文件，换了对话，角色、工具、发送前的遮蔽开关或系统提示的其他部分变了，引擎已经结束，或者同样的失败在这个会话里还会再来（内容太长、请求被拒绝、登录过期，或连续两次原因不明的失败）。每一轮都给出完整材料，因为引擎可能已经把以前给的概括掉了。
 - 引擎进程空闲 15 分钟（`harness/transport.py` 的 `IDLE_SECONDS`）后结束。下一句启动新进程，历史重新送给它。「AI 对话」开启且有角色时，agentd 启动或 AI 设置变化可触发预热。打开可输入的对话页、回到该页或打字时，页面会请求 `POST /chat/prewarm`。预热把现在打一句话会用的系统说明（含她记住的用户信息）和工具交给引擎；到发送时两样都没变，这一句就直接用它，变了就重开一个。引擎已在运行时会重新计时。快速输入等桌面报告「AI 对话」已开启，语音输入在开始录音时检查这个开关。关闭后，听写仍能把文字填回输入框，直接请求预热会收到 409 `plugin_off`。
-- 前台忙时用户打字或说的话由旁路会话回答，它除了查阅还能设提醒、开始或结束专注、记下记忆，设了搜索服务时还能联网搜索；前台这一轮用了第一个工具后才为它备一个引擎进程，这一轮结束就关；用户接着说下一句时，已经开口的旁路回答被截断，还没开口的照常做完（按键说话打断的只出文字）；用户的话，连同一起发来的文件路径和引用，先送进前台那一轮（`PersonalAgentRuntime.steer`），前台模型在当前工具调用之后看到它（Claude 只在工具执行中接受），由它决定接着做、改还是停；那一轮可以读这些文件。旁路回答的提示词写明这句话是已经送到，还是等这一步做完才读。引擎没收下的话留在那一轮（`_Run.words`）：它的下一个工具开始时再送一次；引擎从不接受插话时（ACP），附在下一个桌面工具结果后面（字段 `user_said`）；这一轮做完还有剩下的，就在同一个会话里合成一条后续提示词（`_Run.late`），然后这一轮才算结束。模型认为这些话不影响手上的事就回空，第一次的回复保留；第一次的回复不等这条后续就念完；后续请求失败时，第一次的回复和成果也保留，回复后面加一句说明这些话没处理完（`WORDS_LEFT`）；用户停下的、失败的和等用户回答的一轮没有后续。她正等用户点一步（`desktop_wait_user`）时，用户一说话就以 `user_spoke` 结束等待。临时对话不送。
+- 前台忙时用户打字或说的话由旁路会话回答，它除了查阅还能设提醒、管专注、开始或停下每日任务、开牌局、记下记忆，设了搜索服务时还能联网搜索；前台这一轮用了第一个工具后才为它备一个引擎进程，这一轮结束就关；用户接着说下一句时，已经开口的旁路回答被截断，还没开口的照常做完（按键说话打断的只出文字）；用户的话，连同一起发来的文件路径和引用，先送进前台那一轮（`PersonalAgentRuntime.steer`），前台模型在当前工具调用之后看到它（Claude 只在工具执行中接受），由它决定接着做、改还是停；那一轮可以读这些文件。旁路回答的提示词写明这句话是已经送到，还是等这一步做完才读。引擎没收下的话留在那一轮（`_Run.words`）：它的下一个工具开始时再送一次；引擎从不接受插话时（ACP），附在下一个桌面工具结果后面（字段 `user_said`）；这一轮做完还有剩下的，就在同一个会话里合成一条后续提示词（`_Run.late`），然后这一轮才算结束。模型认为这些话不影响手上的事就回空，第一次的回复保留；第一次的回复不等这条后续就念完；后续请求失败时，第一次的回复和成果也保留，回复后面加一句说明这些话没处理完（`WORDS_LEFT`）；用户停下的、失败的和等用户回答的一轮没有后续。她正等用户点一步（`desktop_wait_user`）时，用户一说话就以 `user_spoke` 结束等待。临时对话不送。
 - 从任务卡继续时，同一个任务 ID 得到新的 run ID；新内核读产品检查点，经 `artifact_read_previous` 读旧成果。知识依赖、角色或范围变了时拒绝续接；读过的屏幕内容只是满 24 小时到期的，照常续接，除非之后排除过应用或关过共享开关。上一轮有没确认到结果的桌面动作时照常续接：账本把它记为已知会，提示里写明那一步可能已经做过，要先看屏幕；桌面动作从不自动重放。
 - 主动问候走所选内核，开放知识读取；礼物轮另外可以请求朝向和读回执，没有文件、桌面、记忆或后台工作权限。临时对话不开放写文件和桌面动作，不写长期历史。
 - 以后的事是一张表（`agentd.sqlite` 的 `timed`，`personal/timed.py`）：每一项到时提醒用户（`does` 为 `tell`）或由她去做（`work`，要「派发任务与定时任务」开着），时间是一个时刻、一个钟点加星期几，或一件事（会话结束、审批等了几分钟）。角色用 `timed` 一个工具新建、列出、修改、推迟、完成、暂停、继续、立即运行和删除，马上生效，不出卡；删除时返回原来的内容，可以再建。`daemon/timed_work.py` 每秒看一次有没有到时的：提醒晚于 10 分钟算错过，她做的事晚于 6 小时或功能关着时这次不做，原因记在 `last_error`；开始做和改表在同一次提交里，不会做两遍。钟点跟着系统时区走。只在应用运行时生效。
 - `focus_start`、`focus_extend`、`focus_skip_break`、`focus_status`、`focus_stop` 按用户原话开始、加时、跳过休息、查看、结束专注（「陪我专注 25 分钟」「专注 25 分钟休息 5 分钟来 4 轮」）：一轮进行时只放行紧急通知，结束时她建议休息并给出只含计数的小结。`character/focus.py` 只存正在进行的一轮或一次休息，下一段由它推出：到点进入下一段，一次跨过几段（电脑睡眠、应用没开）时只落到现在该在的那一段，不说话。休息时闸门的 `focus` 是关的，计数也停。休息结束的那一句和提醒同级（`TIMED`），用户离开电脑也说。状态列的秒表用 `POST /focus/extend` 加时。只在 `light_ai` 开着时提供，她自己开口的轮次不提供。
-- `game_dailies` 开始、查看、停下两个游戏的每日任务，只在同名插件开着时提供。`server.dailies` 按游戏各放一个 `play/dailies.py` 的 `Game`，各有自己的设置、运行和线程，互不等待；`/dailies` 读和改设置，`/dailies/run` 开始、停下和读进度，读进度不启动任何程序。每个游戏在 `agentd.sqlite` 的设置里占一行 JSON：用户的选择、正在跟的那一次、上次的结果。进度只在内存里。插件关着时没有线程、进程，也没有请求。终末地在 Windows 上对着真实游戏跑过，明日方舟还没有；测试用的是 `tests/fakes/` 里的 `fake_maaend.py` 和 `fake_maa_cli.py`。
+- `game_dailies` 开始、查看、停下两个游戏的每日任务，只在同名插件开着时提供。`server.dailies` 按游戏各放一个 `play/dailies.py` 的 `Game`，各有自己的设置、运行和线程，互不等待；`/dailies` 读和改设置，`/dailies/run` 开始、停下和读进度，读进度不启动任何程序。每个游戏在 `agentd.sqlite` 的设置里占一行 JSON：用户的选择、正在跟的那一次、上次的结果。进度只在内存里。插件关着时没有线程、进程，也没有请求。测试用的是 `tests/fakes/` 里的 `fake_maaend.py` 和 `fake_maa_cli.py`。
   - 终末地（`play/maaend.py`）：用用户选的配置名打开 MaaEnd（`--autostart --instance <名字> --quit-after-run`），在它的本机端口（默认 12701，被占时往后最多 9 个）上按 `/api/interface` 认出它，每秒读一次 `/api/maa/state`。它不看进程号和退出码：Windows 上 MaaEnd 提权时会换一个进程，退出码总是 0。结果取自 MaaEnd 的历史文件里开始前没有的那一条，因为它跑完就退出，接口也随之消失；断开 30 秒又没有新的一条，就说不知道。停止只发给这一份配置，它确认后才算停下。只留下配置名、任务名和每项的结果，手机号和日志不读出。MaaEnd 是用户自己的窗口，agentd 退出后它继续跑；agentd 重启后只说「跟丢了」，不会重新开始。
   - 明日方舟（`play/maa_cli.py`）：`maa dir config`、`maa list`、`maa dir library` 问出配置文件夹、用户的清单和有没有 MaaCore；跑的时候沿用开始前问到的，换了程序才再问，结束后重新问。开始前把标准清单和连接配置写到状态目录的 `dailies/`，用 `maa run <清单> --batch --dry-run` 按顺序取每项的名字，它失败就不开始；再去掉 `--dry-run` 运行。MaaCore 对每一项都按顺序报 `<类型> Start` 和怎么结束，agentd 照顺序推进；结束时的 `Summary` 有就以它为准，被停或崩溃时没有。有以 `Failed to connect` 开头的一行，就是没连上游戏：agentd 马上结束它，因为 maa-cli 这时仍会开始第一项，然后崩溃（Windows）或一项一项失败好几分钟（macOS）。其他行可能有手机号和地址，不存、不记日志。停是结束整个进程组，进程没了才算停下；关掉插件、agentd 退出或崩溃时它也一起结束，下次启动时说明。
 - `game_dailies_setup` 看和改每日任务的内容。两个工具在平常对话里都是用到时才加载，插件关着时完全不提供。
@@ -452,8 +453,8 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 前台一轮、四个后台执行槽和一个安静语义槽分开管理；等用户批准的后台任务把槽让给下一件；用户正等着的小模型问题不占这个槽，也不排队。普通聊天取消不取消其他工作；撤权和关闭走统一的失效处理。
 - 后台任务的提示先给对话模型写的分工（`background_assignment`），后面是用户的原话；两者不同时以用户的话为准。后台不能递归扇出，不能扩大原范围。
 - 对话用两个工具管她手上的活（`services/work.py`）：`work_start` 交出一件，由她自己在后台做，或由用户的 Claude Code、Codex 做（`engine`）；`work_manage` 读、送一句话、停。每轮的材料里列出最近的活和 `work_id`；没给 `work_id` 时，只有一件可能才动，否则返回候选让她问用户。
-- 每件活只存一处：后台任务是 `agentd.sqlite` 的一行 `personal_jobs`，结果、说过的时间（`told_at`）和打开过的文件（`opened`）都在它的 `result` 里；对话里写文件或动桌面的一轮只存在 `runs.sqlite`，标题取自检查点的 `goal`，状态和打开过的文件取自运行的结果，同一件的几轮 `task_id` 相同；Claude Code 和 Codex 做的也是后台任务，`payload` 里多 `engine`、`folder` 和用户允许的 `mode`；做它的会话在 `own_sessions`，`origin` 是 `job_id`。`tasks` 和 `personal_deliveries` 是旧版本留下的对话里的活，只读、清理，不再新增；旧版本记在 `tasks` 里的 Claude Code、Codex 任务在启动时改成后台任务（`make_coding_tasks_jobs`）。由后台任务接着做的一轮，任务的 `job_id` 由那一轮的 `run_id` 算出，列表据此只列任务。
-- 任务页的接口是 `/work`，和这两个工具共用 `services/work_list.py`。`GET /work` 把后台任务（Claude Code 和 Codex 做的也在内）、对话里写文件或动桌面的一轮、用户自己开的会话（和对话已删、只剩会话的 Claude Code 或 Codex 任务）排成一个列表，只有六种状态：`queued`、`running`、`waiting`、`done`、`failed`、`stopped`；没结束的在前，每页只为这一页的行读运行和文件。`GET /work/:id/steps` 给步骤和失败原因；`POST /work` 新建后台任务；`POST /work/:id/send` 送一句话，对话里的任务会由一件新的后台任务接着做，回答里的 `id` 就是它；`POST /work/:id/stop` 停止任何一种；`POST /work/:id/opened` 记下打开过的文件。只开「智能体会话」时，它只有用户自己开的会话，不能新建。
+- 每件活只存一处：后台任务是 `agentd.sqlite` 的一行 `personal_jobs`，结果和说过的时间（`told_at`）在它的 `result` 里，打开过的文件（`opened`）记在写出它的那个 run 的结果里；对话里写文件或动桌面的一轮只存在 `runs.sqlite`，标题取自检查点的 `goal`，状态和打开过的文件取自运行的结果，同一件的几轮 `task_id` 相同；Claude Code 和 Codex 做的也是后台任务，`payload` 里多 `engine`、`folder` 和用户允许的 `mode`；做它的会话在 `own_sessions`，`origin` 是 `job_id`。`tasks` 和 `personal_deliveries` 是旧版本留下的对话里的活，只读、清理，不再新增；旧版本记在 `tasks` 里的 Claude Code、Codex 任务在启动时改成后台任务（`make_coding_tasks_jobs`）。由后台任务接着做的一轮，任务的 `job_id` 由那一轮的 `run_id` 算出，列表据此只列任务。
+- 任务页的接口是 `/work`，和这两个工具共用 `services/work_list.py`。`GET /work` 把后台任务（Claude Code 和 Codex 做的也在内）、对话里写文件或动桌面的一轮、用户自己开的会话（和对话已删、只剩会话的 Claude Code 或 Codex 任务）排成一个列表，只有六种状态：`queued`、`running`、`waiting`、`done`、`failed`、`stopped`；没结束的在前，每页只为这一页的行读运行和文件。`GET /work/:id/steps` 给步骤和失败原因；`POST /work` 新建后台任务；`POST /work/:id/send` 送一句话：对话里的任务还在做时，话进那一轮，否则由一件新的后台任务接着做，回答里的 `id` 就是它；`POST /work/:id/stop` 停止任何一种；`POST /work/:id/opened` 记下打开过的文件。只开「智能体会话」时，它只有用户自己开的会话，不能新建。
 - 收回原话后，列表不再给标题、结果和文件（`withdrawn`）；撤销文件夹后不再给结果和文件，标题留着。用户隐藏的会话不给文件夹和它说的话。
 - `work` 事件（`id`、`state`、`run_id`、`conversation_id`）在状态变化或删除时发，删除后 `state` 为 null；一次可能动到很多件时（收回原话、删对话、撤销文件夹）只发一个，四项都是 null，听的人重读列表；结束那一次在结果存好之后才发。桌面的完成卡（`daemon/stack_view.py`）也听它，从同一个列表取刚结束的活。
 - `GET /conversations/:id/turns` 的一轮写过文件时带 `files`；汇报后台任务的那一轮带那件任务写的文件。Claude Code 和 Codex 的任务没有文件清单。
@@ -461,7 +462,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 文件夹第一次用时出一张卡，允许后记在工作区授权里（`WorkspaceService.allow_folder`），连同「只看」还是「可以改」；之后同一文件夹和它里面的文件夹直接开始，直到用户在功能页撤销。撤销时中断在里面做、靠的就是这份授权的 Claude Code、Codex 会话，里层文件夹另有授权的接着做；会话每一轮开始前都再查一次授权，没有就不送（`scope_revoked`）。只批准那一件活的，那件活可以做完。
 - Claude Code、Codex 的任务由 `JobRunner.hand_over` 建立：文件夹还没允许时停在 `waiting_user`，出一张派活卡，用户允许才排队；卡片没点时，应用重启或功能再打开后重新出。它由单独的一个执行线程开工，只负责把话送进会话，不占她自己的执行槽；会话这一轮结束时 `coding_turn_ended` 写下结果。
 - 关掉 `personal_agent` 时先停任务的协调器，再停会话和后台任务、撤派活卡；开始一件活的每个入口都读 `takes_work`，关着就回 `plugin_off`。再打开时，因此暂停的接着做。
-- 她交出去的活（后台任务、定时任务、Claude Code 和 Codex 的任务）完成、失败或被应用重启打断后，由 `daemon/announce.py` 的 `_tell_work` 告诉用户：每次结束只说一次（记在 `JobStore.told`），用她自己的话写进那件活所在的对话。静音、免打扰、开会和隐藏只决定出不出声；免打扰、开会和隐藏时 `line` 事件带 `quiet`，桌面不出气泡。她或用户在说话时先等着；用户离开、锁屏、电脑睡眠，或全屏看视频、玩游戏时，等他回来或看完再写、再说（`Moment.waits`）。没有模型可用、或没允许把会话内容给模型、或用户隐藏了那个会话时，写一句固定的话。那个角色已经换下时，这句只写进她的对话，不由现在的角色说。
+- 她交出去的活（后台任务、定时任务、Claude Code 和 Codex 的任务）完成、失败或被应用重启打断后，由 `daemon/announce.py` 的 `_tell_work` 告诉用户：每次结束只说一次（记在 `JobStore.told`），用她自己的话写进那件活所在的对话。静音、免打扰、开会和隐藏只决定出不出声；免打扰、开会和隐藏时 `line` 事件带 `quiet`，桌面不出气泡。她或用户在说话、她在跳舞或打牌时先等着；用户离开、锁屏、电脑睡眠，或全屏看视频、玩游戏时，等他回来或看完再写、再说（`Moment.waits`）。没有模型可用、或没允许把会话内容给模型、或用户隐藏了那个会话时，写一句固定的话。那个角色已经换下时，这句只写进她的对话，不由现在的角色说。
 - 屏幕协作交出去的活挂在当前话题上，做完在那里汇报。
 
 ### 每日和每周简报
@@ -484,7 +485,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 ### 连续观察
 
-`services/observation.py` 是常驻理解服务：原生 AX 遍历分时进行并续接，完整正文和树节点分片存进内容寻址存储；截图保留像素，OCR 保存文字和坐标。十分钟小结从中读图，并更新任务（见[窗口内容与上传预算](#窗口内容与上传预算)）。主会话在开关允许读屏时有 `observation_changes`、`observation_image`，正文用 `knowledge_read` 读；前台窗口的文字给前 3000 字，截断时写明存着全文的 `rec-<id>`。
+`services/observation.py` 存下截图，按编号读出和搜索截图、窗口文字、输入的文字、智能体会话的步骤和十分钟小结，并保管任务。十分钟小结从中读图，并更新任务（见[窗口内容与上传预算](#窗口内容与上传预算)）。主会话在开关允许读屏时有 `observation_changes`、`observation_image`，正文用 `knowledge_read` 读；前台窗口的文字给前 3000 字，截断时写明存着全文的 `rec-<id>`。
 
 ### 新内核适配器
 
@@ -494,11 +495,10 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 ### 限制
 
-- 文件交付只支持 `services/workspace.py` 的 `TEXT_SUFFIXES` 里的 UTF-8 文本格式（文档、数据、配置、日志、源代码和脚本）；不写 Office 文件和图片。
+- `artifact_write` 只写至多 1 MiB 的 UTF-8 文本（文档、数据、配置、日志、源代码和脚本），不写 `.env` 和后缀在 `services/workspace.py` 的 `BINARY_SUFFIXES` 里的文件；Office 文件和图片只能由内核用自己的工具写。
 - 图片随一次运行的提示交给收图的内核（`query` 的 `images`；ACP 看 `promptCapabilities.image`，Pi 看模型的输入类型，Codex 看 `model/list` 里的 `inputModalities`，没列出的模型算收图）。内部图片理解遇到不收图的内核时，经本轮授权的 `observation_image` 交出；运行记录不留图片内容。
 - 产品桌面工具是自有的文字与 AX 桥，不是 Claude 或 Codex 的 Computer Use，见[工具网关](tool-gateway.md)。
-- Codex 不支持美元硬预算。
-- 设置页显示 `capabilities.features`；实现标记不代替版本、账号和真实任务的核验。
+- 一次运行的美元上限（`max_budget_usd`）只有 Pi 会执行；Codex、Claude Code 和 ACP 智能体没有这个上限。
 
 ## Pi 内核
 
