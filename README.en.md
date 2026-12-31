@@ -41,6 +41,16 @@
 
 **Agentic Complex** is built first as a **lightweight desktop character companion for everyday users**, paired with an **opt-in modular personal agent framework**. macOS and Windows share one Electron shell, React UI, Python `agentd` daemon, and cross-platform Operator pack format, each with a native OS helper and native GPU renderer (prebuilt in official releases).
 
+<p align="center">
+  <img src="docs/assets/character-page.en.webp" alt="The Operator page: a 3D preview of the character in the middle, the pack's details and dossier on the left, and tabs such as Overview, Appearance, Motions, Voice and Dance on the right" width="900">
+</p>
+
+| Home | Motions | Features |
+| :---: | :---: | :---: |
+| <img src="docs/assets/home.en.webp" alt="Home: four large keys on the left, a disc in the middle that says what the character is doing, two columns of small keys on the right, and Quick Input and Daily Report below"> | <img src="docs/assets/motions-page.en.webp" alt="The Motions page: the character's preview on the left, the motion library and the play controls on the right"> | <img src="docs/assets/features-page.en.webp" alt="The Features page: a card for each plug-in, with lines that show which needs which"> |
+
+<p align="center"><sub>The released app as it looks. You import the Operator pack in the pictures yourself; neither this repository nor the release includes one.</sub></p>
+
 - **Desktop Companionship & 3D Presentation**: Borderless transparent overlay (full-body or bust framing) with pats, pinches, gifts, mouse gaze tracking, and idle routines; window occlusion & peeking, sitting on window tops, edge leaning, automatic step-aside, dodging a window that runs into her, and fullscreen & screen-recording protection; Photo Mode with poses and filters, saved with a transparent background; live quality/anti-aliasing/lighting/camera/weather tuning, with a switch or strength for each picture effect such as outlines, highlights and color grading.
 - **Characters, Appearances, Motion & MMD**: Self-contained Operator packs with import, export, and batch management; EFMI appearance mods with live part/color switches; **VMD, BVH, glTF, GLB, VRMA, FBX**, and complete **MMD project** import (body/facial/camera/audio with `[fN]` sync) into a shared dance library; optional text-to-motion generation and video motion capture.
 - **Local-First Voice**: Local push-to-talk (Apple Speech on macOS 26 or later / local SenseVoice on macOS 15–25 and Windows) with barge-in; built-in local **Breeze** synthesis by default, cloning the voice from the character's reference clip (downloads a speech model in Features › Voice on first use, or imports one from a local folder); the built-in local **GPT-SoVITS (`gsv.cpp`)** engine is a choice, synthesizing from the reference clips in the Operator pack (the engine and the shared base model download on first use after consent; the base model can also be imported from a local folder); plus standard GPT-SoVITS and OpenAI TTS services. When voice is unavailable, replies are shown as text only with the reason; it never falls back silently to OS speech. When an Operator pack has the character’s own recordings, she answers a pat or a greeting with one at once.
