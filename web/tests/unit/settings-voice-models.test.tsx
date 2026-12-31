@@ -1,8 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { AgenticComplexBridge } from '../../src/bridge/protocol';
-import type { WireVoiceBaseModel, WireVoiceModel, WireVoiceModels } from '../../src/domain/wire';
+import type { AgenticComplexBridge, StreamEvent } from '../../src/bridge/protocol';
+import type { WireVoiceBaseModel, WireVoiceModel, WireVoiceModelJob, WireVoiceModels } from '../../src/domain/wire';
 import { WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
 import { runtimeView } from '../../src/pages/settings/ctx';
@@ -86,20 +86,41 @@ it('deletes a model only after a confirm, which says she falls silent without it
   expect(writes).toEqual([['DELETE', '/voice/models/q8_0', undefined]]);
 });
 
-it('follows a running download through a failed read', async () => {
-  const job = (fraction: number): WireVoiceModels => ({ models: [MODEL], current: null, job: { id: 'q8_0', source: 'huggingface', fraction, bytes_done: 1, bytes_total: 2, state: 'downloading', reason: null } });
-  lib = job(0.42);
-  const request = vi.mocked(window.agenticComplex!.agentd.request);
-  await draw();
-  const progress = () => row('标准').getByRole('meter').getAttribute('aria-valuenow');
-  await waitFor(() => expect(progress()).toBe('42'));
-  const reads = request.mock.calls.length;
-  request.mockRejectedValueOnce(new Error('agentd went away'));
-  await waitFor(() => expect(request.mock.calls.length).toBeGreaterThan(reads));
-  await act(async () => {});
-  expect(progress()).toBe('42');
-  lib = job(0.8);
-  await waitFor(() => expect(progress()).toBe('80'));
+/** agentd's `voice_download` on the feed. */
+const followers = new Set<(e: StreamEvent) => void>();
+const tell = (id: string, job: object | null) => act(async () => followers.forEach((f) => f({ event: 'voice_download', id: null, data: JSON.stringify({ id, job }) })));
+const readsOf = (path: string) => vi.mocked(window.agenticComplex!.agentd.request).mock.calls.filter(([method, at]) => method === 'GET' && at === path).length;
+
+it('follows the downloads as agentd tells of them, and reads the models again only at the end', async () => {
+  const job: WireVoiceModelJob = { id: 'q8_0', source: 'huggingface', fraction: 0.42, bytes_done: 1, bytes_total: 2, state: 'downloading', reason: null };
+  lib = { ...lib, job };
+  base = { ...ABSENT, state: 'downloading', fraction: 0.1 };
+  vi.spyOn(window.agenticComplex!.feed, 'subscribe').mockImplementation((f) => (followers.add(f), () => void followers.delete(f)));
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  try {
+    await draw();
+    const progress = () => screen.getAllByRole('meter').map((m) => m.getAttribute('aria-valuenow'));
+    await waitFor(() => expect(progress()).toEqual(['42']));
+    await tell('voice.breeze', { ...job, fraction: 0.8 });
+    await waitFor(() => expect(progress()).toEqual(['80']));
+    await act(async () => void vi.advanceTimersByTime(10_000));
+    expect([readsOf('/voice/models'), readsOf('/voice/base')]).toEqual([1, 1]);
+    lib = { models: [{ ...MODEL, installed: true, current: true }], job: null, current: 'q8_0' };
+    await tell('voice.breeze', { ...job, fraction: 1, state: 'done' });
+    await waitFor(() => expect(screen.queryByRole('meter')).toBeNull());
+    expect([readsOf('/voice/models'), readsOf('/voice/base')]).toEqual([2, 1]);
+    cleanup();
+    await drawBase();
+    await waitFor(() => expect(progress()).toEqual(['10']));
+    await tell('voice.base', { ...job, fraction: 0.6 });
+    await waitFor(() => expect(progress()).toEqual(['60']));
+    base = READY;
+    await tell('voice.base', { ...job, state: 'done' });
+    await waitFor(() => expect(screen.queryByRole('meter')).toBeNull());
+  } finally {
+    vi.useRealTimers();
+    followers.clear();
+  }
 });
 
 it('says at 回复语言 that Breeze shows Japanese replies as text only', async () => {

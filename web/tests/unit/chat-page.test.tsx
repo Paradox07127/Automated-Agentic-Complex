@@ -142,6 +142,21 @@ describe('停止 beside the input', () => {
     expect(stopSpeech).toHaveBeenCalledTimes(1);
   });
 
+  it('goes once agentd tells that the run ended, and the runs are not read by the clock meanwhile', async () => {
+    let runs = WIRE_RUNS;
+    const b = chatBridge([idle, { method: 'GET', path: '/agent/runs', handler: () => ({ status: 200, body: { runs } }) }]);
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: Date.now() });
+    await mountChat();
+    await screen.findByRole('button', { name: '停止' });
+    const reads = () => b.calls.filter((c) => c.path === '/agent/runs').length;
+    const before = reads();
+    await act(async () => void vi.advanceTimersByTime(90_000));
+    expect(reads()).toBe(before);
+    runs = [];
+    await b.emit('agent_run', { run_id: 'run-8d03', conversation_id: C1, phase: 'completed', work_kind: 'foreground' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: '停止' })).toBeNull());
+  });
+
   it('stops the reply being written at once', async () => {
     const b = chatBridge([idle]);
     await mountChat();

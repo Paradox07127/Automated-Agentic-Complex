@@ -316,7 +316,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: grouped settings rows; each group is one file in `groups/` (such as `General`, `Model`, `Kernel`, `Speak`, `Services`, `Keys`, `Components`, `Data`, `About`). The page has search, a foot bar and a game-style arrow-key cursor; each row is saved as it changes.
 - Entry: `main.html#/settings`; `order` 80.
-- Data: most agentd requests go through `pages/settings/api.ts`, such as `/character/runtime`, `/live/*`, `/model/settings`, `/model/catalog`, `/motion/settings`, `/mocap/settings`, `/dailies`, `/dailies/run` (`groups/Dailies.tsx`, read every 2 seconds while a game runs); `groups/Components.tsx`, `groups/BreezeModels.tsx`, `groups/WebAccess.tsx`, `groups/SpeakService.tsx`, `groups/General.tsx`, `firstUse.tsx` and `model.ts` send the rest themselves; the load readings come through `features/usage` (bridge `supervisor.usage`); bridge `services.read`, `services.save`, `components.*`, `files.pickFile`, `files.pickFolder`, `desktop.action`, `capabilities.*`; localStorage `ef.settings.voiceRunMode` (`groups/Services.tsx`); `data/accessReset`, `data/blacklist`, `data/diag`, `data/runtime`, `data/runtimeSnapshot`, `data/settings`.
+- Data: most agentd requests go through `pages/settings/api.ts`, such as `/character/runtime`, `/live/*`, `/model/settings`, `/model/catalog`, `/motion/settings`, `/mocap/settings`, `/dailies`, `/dailies/run` (`groups/Dailies.tsx`, read every 2 seconds while a game runs); `groups/Components.tsx`, `groups/BreezeModels.tsx` (a download's progress follows the `voice_download` events of `/feed`), `groups/WebAccess.tsx`, `groups/SpeakService.tsx`, `groups/General.tsx`, `firstUse.tsx` and `model.ts` send the rest themselves; the load readings come through `features/usage` (bridge `supervisor.usage`); bridge `services.read`, `services.save`, `components.*`, `feed.subscribe`, `files.pickFile`, `files.pickFolder`, `desktop.action`, `capabilities.*`; localStorage `ef.settings.voiceRunMode` (`groups/Services.tsx`); `data/accessReset`, `data/blacklist`, `data/diag`, `data/runtime`, `data/runtimeSnapshot`, `data/settings`.
 - Tests: unit `settings-*` (except `settings-controls`, which tests `ui/`), `char-settings-*`, `speak-when`, `kernel-background`, `live-screen`, `dailies`, `model-hooks`; e2e `settings`; `e2e:smoke`.
 
 ### `pages/tasks/` (Tasks)
@@ -330,7 +330,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: the Diagnostics tabs “Chat Turns” and “Logs”.
 - Entry: no `route.ts`. `pages/diag/Page.tsx` mounts `TraceView`.
-- Data: agentd `/trace/turns`, `/trace/turns/:id?with_text=1`, `/agent/runs/:id/items` (`trace/data.ts`); it also uses `useDiagStream` from `pages/diag`; bridge `logs.sources`, `logs.read`, `app.info`, `app.action`, `clipboard.writeText`; `data/conversations`.
+- Data: agentd `/trace/turns`, `/trace/turns/:id?with_text=1`, `/agent/runs/:id/items` (`trace/data.ts`); a turn under way is read again on what `useDiagStream` from `pages/diag` and the `agent_item` events of `/feed` tell; bridge `feed.subscribe`, `logs.sources`, `logs.read`, `app.info`, `app.action`, `clipboard.writeText`; `data/conversations`.
 - Tests: unit `log-poll`, `log-report`, `trace-page`; e2e that open it with `diag?tab=turns|logs`: `light-text`, `overflow-guard`.
 
 ### `shell/`

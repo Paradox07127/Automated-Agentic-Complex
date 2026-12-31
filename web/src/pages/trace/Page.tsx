@@ -84,12 +84,11 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   );
 
   const onItem = useCallback((kind: 'trace' | 'decision', it: WireDiagItem) => {
+    // A decision is one of the turn's steps by its trace alone.
+    void qc.invalidateQueries({ queryKey: ['trace-turn-text', it.trace_id] });
     if (kind !== 'trace') return;
     if (UPDATES_LIST.has(it.kind)) void qc.invalidateQueries({ queryKey: ['chat-trace-rows'] });
-    if (it.turn_id === selTurn) {
-      void qc.invalidateQueries({ queryKey: ['trace-turn-text', it.trace_id] });
-      if (it.kind === 'turn.settled') void qc.invalidateQueries({ queryKey: ['chat-run-items', selTurn] });
-    }
+    if (it.turn_id === selTurn && it.kind === 'turn.settled') void qc.invalidateQueries({ queryKey: ['chat-run-items', selTurn] });
   }, [qc, selTurn]);
   useDiagStream(true, onItem, () => {
     void qc.invalidateQueries({ queryKey: ['chat-trace-rows'] });

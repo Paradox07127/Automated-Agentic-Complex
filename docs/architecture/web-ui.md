@@ -316,7 +316,7 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 - 作用：分组的设置行，每组是 `groups/` 下的一个文件（如 `General`、`Model`、`Kernel`、`Speak`、`Services`、`Keys`、`Components`、`Data`、`About`）。页面有搜索、底栏和游戏式的方向键光标；每行一改就保存。
 - 入口：`main.html#/settings`；`order` 80。
-- 数据：多数 agentd 请求经 `pages/settings/api.ts`，如 `/character/runtime`、`/live/*`、`/model/settings`、`/model/catalog`、`/motion/settings`、`/mocap/settings`、`/dailies`、`/dailies/run`（`groups/Dailies.tsx`，有游戏在跑时每 2 秒读一次）；其余由 `groups/Components.tsx`、`groups/BreezeModels.tsx`、`groups/WebAccess.tsx`、`groups/SpeakService.tsx`、`groups/General.tsx`、`firstUse.tsx` 和 `model.ts` 自己发；负载读数经 `features/usage`（桥 `supervisor.usage`）；桥 `services.read`、`services.save`、`components.*`、`files.pickFile`、`files.pickFolder`、`desktop.action`、`capabilities.*`；localStorage `ef.settings.voiceRunMode`（`groups/Services.tsx`）；`data/accessReset`、`data/blacklist`、`data/diag`、`data/runtime`、`data/runtimeSnapshot`、`data/settings`。
+- 数据：多数 agentd 请求经 `pages/settings/api.ts`，如 `/character/runtime`、`/live/*`、`/model/settings`、`/model/catalog`、`/motion/settings`、`/mocap/settings`、`/dailies`、`/dailies/run`（`groups/Dailies.tsx`，有游戏在跑时每 2 秒读一次）；其余由 `groups/Components.tsx`、`groups/BreezeModels.tsx`（下载进度由 `/feed` 的 `voice_download` 事件更新）、`groups/WebAccess.tsx`、`groups/SpeakService.tsx`、`groups/General.tsx`、`firstUse.tsx` 和 `model.ts` 自己发；负载读数经 `features/usage`（桥 `supervisor.usage`）；桥 `services.read`、`services.save`、`components.*`、`feed.subscribe`、`files.pickFile`、`files.pickFolder`、`desktop.action`、`capabilities.*`；localStorage `ef.settings.voiceRunMode`（`groups/Services.tsx`）；`data/accessReset`、`data/blacklist`、`data/diag`、`data/runtime`、`data/runtimeSnapshot`、`data/settings`。
 - 测试：单测 `settings-*`（`settings-controls` 除外，它测 `ui/`）、`char-settings-*`、`speak-when`、`kernel-background`、`live-screen`、`dailies`、`model-hooks`；e2e `settings`；`e2e:smoke`。
 
 ### `pages/tasks/`（任务）
@@ -330,7 +330,7 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 - 作用：诊断页的「对话轮次」「日志」页签。
 - 入口：没有 `route.ts`。`pages/diag/Page.tsx` 挂 `TraceView`。
-- 数据：agentd `/trace/turns`、`/trace/turns/:id?with_text=1`、`/agent/runs/:id/items`（`trace/data.ts`）；另用 `pages/diag` 的 `useDiagStream`；桥 `logs.sources`、`logs.read`、`app.info`、`app.action`、`clipboard.writeText`；`data/conversations`。
+- 数据：agentd `/trace/turns`、`/trace/turns/:id?with_text=1`、`/agent/runs/:id/items`（`trace/data.ts`）；进行中的一轮随 `pages/diag` 的 `useDiagStream` 和 `/feed` 的 `agent_item` 事件重读；桥 `feed.subscribe`、`logs.sources`、`logs.read`、`app.info`、`app.action`、`clipboard.writeText`；`data/conversations`。
 - 测试：单测 `log-poll`、`log-report`、`trace-page`；e2e 用 `diag?tab=turns|logs` 打开它：`light-text`、`overflow-guard`。
 
 ### `shell/`

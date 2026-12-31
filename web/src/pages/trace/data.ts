@@ -1,4 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { getBridge } from '../../bridge';
 import { get, seg } from '../../bridge/agentd';
 import type { TraceTurnResponse } from '../../bridge/agentd-routes.generated';
 import { appNow } from '../../bridge/clock';
@@ -48,18 +50,27 @@ export function useTurnEvents(row: WireTraceTurn | null) {
     queryFn: () => get<TraceTurnResponse>(`/trace/turns/${seg(row?.trace_id ?? '')}?with_text=1`),
     enabled: row != null,
     staleTime: 3_000,
-    refetchInterval: row?.result === 'open' ? 3_000 : false,
   });
 }
 
-/** The ledger's items of the turn's run (the run id is the turn id); none for a turn without a run. */
+/** The ledger's items of the turn's run (the run id is the turn id), read again as agentd keeps each one of a run under way; none for a turn without a run. */
 export function useTurnItems(row: WireTraceTurn | null, enabled: boolean) {
+  const qc = useQueryClient();
+  const run = enabled && row?.result === 'open' ? row.turn_id : null;
+  useEffect(() => {
+    if (run === null) return;
+    const read = () => void qc.invalidateQueries({ queryKey: ['chat-run-items', run] });
+    return getBridge().feed.subscribe((e) => {
+      if (e.event !== 'agent_item') return;
+      const item = JSON.parse(e.data) as { run_id: string; status: string };
+      if (item.run_id === run && item.status !== 'delta') read();
+    }, read);
+  }, [qc, run]);
   return useQuery({
     queryKey: ['chat-run-items', row?.turn_id ?? null],
     queryFn: async () => (await get<{ items: WireRunItem[] }>(`/agent/runs/${seg(row?.turn_id ?? '')}/items`)).items,
     enabled: enabled && row != null,
     staleTime: 5_000,
-    refetchInterval: row?.result === 'open' ? 3_000 : false,
   });
 }
 

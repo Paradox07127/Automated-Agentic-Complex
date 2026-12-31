@@ -124,8 +124,6 @@ export interface ChatTasks {
   run: WireRun | null;
   /** A foreground run (not `bg-`) is running anywhere: agentd answers a new line in a side session. */
   frontRunning: boolean;
-  /** A run of the topic, or a foreground one anywhere, is running. */
-  running: boolean;
   /** The selected conversation's current model run, even when it has no task card. */
   activeTurn?: Pick<WireRun, 'run_id' | 'generation'>;
 }
@@ -165,15 +163,12 @@ export function useChatTasks(conv: string | null) {
         approvals: approvals.map((w) => fromApproval(w, now)),
         questions: interactions.requests.map(fromInteraction),
         frontRunning: runs.some(inFront),
-        running: runs.some(inFront) || here.some((r) => r.state === 'running'),
         activeTurn: here.find(inFront),
       };
     },
     enabled: conv != null,
     staleTime: 5_000,
     refetchOnMount: 'always',
-    // A run waiting for the user moves on only through feed events (agent_run, agent_interaction, approval), which read these again.
-    refetchInterval: (query) => (!document.hidden && query.state.data?.running ? 30_000 : false),
   });
   const waiting = useRef<string | null>(null);
   /** Events that come while a read is out share one read after it. */

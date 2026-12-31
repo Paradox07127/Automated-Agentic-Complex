@@ -1,7 +1,7 @@
 import { createRef } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { getBridge } from '../../src/bridge';
+import { getBridge, type StreamEvent } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { isoToMs } from '../../src/domain';
 import type { WireRunItem, WireTraceTurn } from '../../src/domain/wire';
@@ -58,6 +58,39 @@ it('/trace?turn=<trace_id> outside the recent list reads that turn by its trace 
   fireEvent.click(screen.getByRole('button', { name: '查看日志' }));
   const around = await screen.findByRole('button', { name: /前后/ });
   expect(around.textContent).toBe('仅显示该轮前后');
+});
+
+it('reads the steps of a turn under way again as agentd tells of each, not by the clock', async () => {
+  const open = { ...TRACE_TURNS[0]!, turn_id: 'turn-now', trace_id: 'trace-now', result: 'open' as const };
+  const reads = { events: 0, items: 0 };
+  const fake = createFakeBridge({ surface: 'main', still: true, routes: [
+    { method: 'GET', path: '/trace/turns', handler: () => ({ status: 200, body: { turns: [open] } }) },
+    { method: 'GET', path: '/trace/turns/:id', handler: () => (reads.events++, { status: 200, body: { trace_id: open.trace_id, events: [], used: [] } }) },
+    { method: 'GET', path: '/agent/runs/:id/items', handler: () => (reads.items++, { status: 200, body: { items: [] } }) },
+  ] });
+  const said: Record<'feed' | 'diag', Array<(e: StreamEvent) => void>> = { feed: [], diag: [] };
+  const stream = (name: 'feed' | 'diag') => ({ subscribe: (cb: (e: StreamEvent) => void) => (said[name].push(cb), () => {}) });
+  window.agenticComplex = { ...fake, feed: stream('feed'), diag: stream('diag') };
+  const tell = (name: 'feed' | 'diag', event: string, data: object) => act(async () => said[name].forEach((cb) => cb({ event, id: null, data: JSON.stringify(data) })));
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  try {
+    mountPage(DiagPage, '/?still=1&tab=turns');
+    await waitFor(() => expect(reads).toEqual({ events: 1, items: 1 }));
+    await act(async () => void vi.advanceTimersByTime(30_000));
+    expect(reads).toEqual({ events: 1, items: 1 });
+    // A decision on the turn's trace names no turn.
+    await tell('diag', 'decision', { kind: 'gate.decided', trace_id: open.trace_id, turn_id: null });
+    await waitFor(() => expect(reads.events).toBe(2));
+    // Her words as they come are not kept until the item is whole.
+    const item = { run_id: open.turn_id, item_id: 'i1', kind: 'assistant_text' };
+    await tell('feed', 'agent_item', { ...item, status: 'delta', text_delta: '好' });
+    await tell('feed', 'agent_item', { ...item, run_id: 'another', status: 'completed' });
+    expect(reads.items).toBe(1);
+    await tell('feed', 'agent_item', { ...item, status: 'completed' });
+    await waitFor(() => expect(reads.items).toBe(2));
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 const ROW: WireTraceTurn = { trace_id: 't1', turn_id: 'u1', source: 'text', head: null, len: 4, producers: ['agentd'], started_at: '2026-11-24T10:00:00.000Z',

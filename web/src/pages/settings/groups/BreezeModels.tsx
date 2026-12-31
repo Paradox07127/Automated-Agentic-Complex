@@ -6,10 +6,11 @@ import {
   activateVoiceModel, cancelVoiceBase, cancelVoiceModel, del, downloadVoiceModel, importVoiceBase, post, readVoiceBase, readVoiceModels, retryVoiceBase, seg,
 } from '../../../bridge/agentd';
 import { memoryGibText } from '../../../bridge/platformText';
+import { reread } from '../../../data/queryClient';
 import { PLUGIN_TABLE_KEY } from '../../../shell/pluginTable';
 import type { VisualStateKey } from '../../../domain/states';
 import { sizeText } from '../../../domain/components';
-import type { WireVoiceBase, WireVoiceBaseModel, WireVoiceModel, WireVoiceModelJob, WireVoiceModels } from '../../../domain/wire';
+import type { WireVoiceBaseModel, WireVoiceModel, WireVoiceModelJob, WireVoiceModels } from '../../../domain/wire';
 import i18next from '../../../i18n';
 import { Btn, Fold, Menu, ReadIssue, SecHead, StatusTag } from '../../../ui';
 import { failure } from '../api';
@@ -22,7 +23,6 @@ import { Progress } from './Components';
 import styles from './Services.module.css';
 import { useKeptError } from '../../../data/keptError';
 
-const POLL_MS = 1000;
 /** BreezeBlue's non-commercial licence the weights come under. */
 const LICENCE_URL = 'https://huggingface.co/BreezeBlue/Breeze-TTS-2/blob/main/LICENSE';
 const SOURCES = ['auto', 'huggingface', 'hf_mirror'] as const;
@@ -36,16 +36,34 @@ const modelName = (m: WireVoiceModel): string =>
 
 export const MODELS_KEY = ['voice', 'models'] as const;
 
+/** Follows a model's download on the feed (`voice_download`, start_voice.py): `step` puts a job that goes on into what was
+ *  read, or gives null; the entry is read again then, as at a job's end. */
+function useDownload<T>(on: boolean, id: 'voice.breeze' | 'voice.base', queryKey: readonly string[], step: (held: T, job: WireVoiceModelJob) => T | null) {
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!on) return;
+    const read = () => void reread(qc, { queryKey });
+    return getBridge().feed.subscribe((e) => {
+      if (e.event !== 'voice_download') return;
+      const { id: of, job } = JSON.parse(e.data) as { id: string; job: WireVoiceModelJob | null };
+      if (of !== id) return;
+      const held = qc.getQueryState<T>(queryKey);
+      // A read on its way may bring an older step back over this one.
+      const next = job && held?.data && held.fetchStatus !== 'fetching' ? step(held.data, job) : null;
+      if (next) qc.setQueryData<T>(queryKey, next);
+      else read();
+    }, read);
+  }, [qc, on, id, queryKey, step]);
+}
+
+const withJob = (m: WireVoiceModels, job: WireVoiceModelJob) => (jobRuns(job) ? { ...m, job } : null);
+
 export function useBreezeModels(on: boolean) {
   const { t } = useTranslation('settingsGroups');
   const { model } = useSettings();
   const qc = useQueryClient();
-  const q = useQuery({
-    queryKey: MODELS_KEY,
-    queryFn: readVoiceModels,
-    enabled: on,
-    refetchInterval: (query) => (jobRuns(query.state.data?.job ?? null) ? POLL_MS : false),
-  });
+  useDownload(on, 'voice.breeze', MODELS_KEY, withJob);
+  const q = useQuery({ queryKey: MODELS_KEY, queryFn: readVoiceModels, enabled: on });
   const models = on ? (q.data ?? null) : null;
   const failed = on && q.isError;
   const read = () => void qc.invalidateQueries({ queryKey: MODELS_KEY });
@@ -67,19 +85,15 @@ export function useBreezeModels(on: boolean) {
 export type BreezeModels = ReturnType<typeof useBreezeModels>;
 
 const BASE_KEY = ['voice', 'base'] as const;
-const BASE_RUNS: ReadonlySet<WireVoiceBase['state']> = new Set(['downloading', 'verifying']);
+const withProgress = (b: WireVoiceBaseModel, { state, fraction, bytes_done, bytes_total, reason }: WireVoiceModelJob) =>
+  (state === 'downloading' || state === 'verifying' ? { ...b, state, fraction, bytes_done, bytes_total, reason } : null);
 
 export function useVoiceBase(on: boolean) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, reload } = useSettings();
   const qc = useQueryClient();
-  const q = useKeptError(useQuery({
-    queryKey: BASE_KEY,
-    queryFn: readVoiceBase,
-    enabled: on,
-    gcTime: 0,
-    refetchInterval: (query) => (query.state.data && BASE_RUNS.has(query.state.data.state) ? POLL_MS : false),
-  }));
+  useDownload(on, 'voice.base', BASE_KEY, withProgress);
+  const q = useKeptError(useQuery({ queryKey: BASE_KEY, queryFn: readVoiceBase, enabled: on, gcTime: 0 }));
   const took = (b: WireVoiceBaseModel) => {
     qc.setQueryData(BASE_KEY, b);
     reload('diag');
