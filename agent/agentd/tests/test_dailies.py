@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -104,7 +105,12 @@ class MaaEndFixture(unittest.TestCase):
 
     def calls(self):
         path = self.folder / "calls.json"
-        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+        while path.exists():
+            try:
+                return json.loads(path.read_text(encoding="utf-8"))
+            except PermissionError:  # Windows refuses a file for the moment in which MaaEnd replaces it
+                time.sleep(0.01)
+        return []
 
     def refused(self, act):
         with self.assertRaises(ValueError) as caught:
