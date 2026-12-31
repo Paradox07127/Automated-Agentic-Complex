@@ -44,7 +44,7 @@ class ChatGPTAuth:
         self.secrets = secrets
         self.path = Path(directory) / "chatgpt-auth.json"
         self.lock = threading.RLock()
-        # Held over a refresh's request, which self.lock is not: a settings page or a readiness check never waits for it.
+        # Held over a refresh's request. self.lock is held over none: a settings page or a readiness check never waits for one.
         self.refreshing = threading.Lock()
         self.pending = None
         self.error = None
@@ -208,48 +208,55 @@ class ChatGPTAuth:
         return claims
 
     def finish(self, query):
-        with self.lock, self._storage():
+        with self.lock:
             attempt = self.pending
-            if not attempt or not hmac.compare_digest(query.get("state", [""])[0], attempt["state"]):
+            if not attempt or not attempt["state"] or not hmac.compare_digest(query.get("state", [""])[0], attempt["state"]):
                 return False  # an unrelated callback must not consume the pending attempt
-            try:
-                if attempt["expires"] < time.time():
-                    raise ModelError("sign_in_expired")
-                if query.get("error"):
-                    raise ModelError("sign_in_denied")
-                client_id = query.get("client_id", [attempt["client_id"]])[0]
-                if not client_id or client_id == "dynamic_agent_client" or (
-                        attempt["client_id"] and client_id != attempt["client_id"]):
-                    raise ModelError("invalid_registration")
-                previous = self.data["profiles"].get(attempt["id"], {})
-                profile = {**previous, "client_id": client_id}
-                self.data["profiles"][attempt["id"]] = profile
+            attempt["state"] = None  # answered: the page loaded again redeems the code no second time, and it no longer expires
+        ident = attempt["id"]
+        try:
+            if attempt["expires"] < time.time():
+                raise ModelError("sign_in_expired")
+            if query.get("error"):
+                raise ModelError("sign_in_denied")
+            client_id = query.get("client_id", [attempt["client_id"]])[0]
+            if not client_id or client_id == "dynamic_agent_client" or (
+                    attempt["client_id"] and client_id != attempt["client_id"]):
+                raise ModelError("invalid_registration")
+            with self.lock, self._storage():
+                self.data["profiles"].setdefault(ident, {})["client_id"] = client_id
                 self._save()
-                code = query.get("code", [""])[0]
-                if not code:
-                    raise ModelError("invalid_registration")
-                tokens = self._token({"grant_type": "authorization_code", "client_id": client_id, "code": code,
-                                      "code_verifier": attempt["verifier"], "redirect_uri": attempt["redirect"],
-                                      "resource": RESOURCE})
-                identity = self._identity(tokens["id_token"], client_id, attempt["nonce"])
-                if previous.get("subject") and (identity["sub"] != previous["subject"] or identity["iss"] != previous["issuer"]):
+            code = query.get("code", [""])[0]
+            if not code:
+                raise ModelError("invalid_registration")
+            tokens = self._token({"grant_type": "authorization_code", "client_id": client_id, "code": code,
+                                  "code_verifier": attempt["verifier"], "redirect_uri": attempt["redirect"],
+                                  "resource": RESOURCE})
+            identity = self._identity(tokens["id_token"], client_id, attempt["nonce"])
+            with self.lock, self._storage():
+                if self.pending is not attempt:
+                    return False  # canceled during the request: that stands
+                profile = self.data["profiles"][ident]
+                if profile.get("subject") and (identity["sub"] != profile["subject"] or identity["iss"] != profile["issuer"]):
                     raise ModelError("account_mismatch")
                 updated = dict(profile)
-                self._store_tokens(attempt["id"], updated, tokens, self._credentials(attempt["id"]))
+                self._store_tokens(ident, updated, tokens, self._credentials(ident))
                 updated.update(subject=identity["sub"], issuer=identity["iss"], email=identity.get("email", ""))
                 profile.update(updated)
-                self.data["active"] = attempt["id"]
+                self.data["active"] = ident
                 self._save()
                 self.error = None
-                return True
-            except Exception as error:
-                import jwt
-                if not isinstance(error, (ModelError, jwt.PyJWTError)):
-                    LOG.exception("chatgpt sign-in failed")
-                self.error = str(error) if isinstance(error, ModelError) else "invalid_identity"
-                return False
-            finally:
                 self.cancel()
+                return True
+        except Exception as error:
+            import jwt
+            if not isinstance(error, (ModelError, jwt.PyJWTError)):
+                LOG.exception("chatgpt sign-in failed")
+            with self.lock:
+                if self.pending is attempt:
+                    self.error = str(error) if isinstance(error, ModelError) else "invalid_identity"
+                    self.cancel()
+            return False
 
     def _credentials(self, profile_id):
         raw = self.secrets.get("chatgpt-" + profile_id)
@@ -321,26 +328,26 @@ class ChatGPTAuth:
                 return credentials["access_token"]
 
     def logout(self, profile_id):
+        """Signed out here at once; the service is asked to revoke the token after that."""
         with self.lock, self._storage():
             if self.pending:
                 raise ModelError("sign_in_pending")
             profile = self.data["profiles"].get(profile_id)
             if profile is None:
                 raise ModelError("unknown_profile")
-            credentials = self._credentials(profile_id)
-            revoked = not credentials.get("refresh_token")
-            if not revoked:
-                try:
-                    discovery = httpx.get(ISSUER + "/.well-known/openid-configuration", timeout=15).json()
-                    url = discovery["revocation_endpoint"]
-                    revoked = url.startswith(ISSUER + "/") and httpx.post(
-                        url, data={"token": credentials["refresh_token"], "token_type_hint": "refresh_token",
-                                   "client_id": profile["client_id"]}, timeout=15).status_code == 200
-                except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
-                    pass
+            token, client_id = self._credentials(profile_id).get("refresh_token"), profile["client_id"]
             self.secrets.delete("chatgpt-" + profile_id)
             for name in ("expires_at", "scopes"):
                 profile.pop(name, None)
             self.error = None
             self._save()
-            return {"revoked": revoked}
+        revoked = not token
+        if token:
+            try:
+                url = httpx.get(ISSUER + "/.well-known/openid-configuration", timeout=15).json()["revocation_endpoint"]
+                revoked = url.startswith(ISSUER + "/") and httpx.post(
+                    url, data={"token": token, "token_type_hint": "refresh_token", "client_id": client_id},
+                    timeout=15).status_code == 200
+            except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+                pass
+        return {"revoked": revoked}

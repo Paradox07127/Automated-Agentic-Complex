@@ -166,7 +166,6 @@ class LifecycleMixin:
                 ("dailies", lambda: [game.close() for game in self.dailies.values()]),
                 ("motion capture", lambda: self.mocap and self.mocap.close()),
                 ("error log", lambda: self.errors.flush(everything=True)),
-                # last: its lock can be held for a token refresh over the network, longer than the shell waits
                 ("sign-in", lambda: self.models and self.models.auth.cancel())):
             began = time.monotonic()
             try:

@@ -562,6 +562,61 @@ class AuthTest(unittest.TestCase):
             refresh.join(10)
         self.assertEqual((seen, got), ([(True, "access")], ["renewed"]))
 
+    def while_asking(self, act, look, reply):
+        """(What act returned, what look had returned before act's request was answered), each in a list."""
+        asked, answer, acted, looked = threading.Event(), threading.Event(), [], []
+
+        def post(*_args, **_options):
+            asked.set()
+            self.assertTrue(answer.wait(10))
+            return reply
+        with patch("httpx.post", side_effect=post):
+            acting = threading.Thread(target=lambda: acted.append(act()))
+            acting.start()
+            self.assertTrue(asked.wait(10))
+            looking = threading.Thread(target=lambda: looked.append(look()))
+            looking.start()
+            looking.join(2)
+            seen = list(looked)
+            answer.set()
+            acting.join(10)
+            looking.join(10)
+        return acted, seen
+
+    def test_nobody_waits_for_the_requests_of_a_sign_in_or_a_sign_out(self):
+        self.auth.start()
+        state = self.auth.pending["state"]
+        callback = {"state": [state], "code": ["code"], "client_id": ["issued-client"]}
+        with patch.object(self.auth, "_identity", return_value=self.identity()):
+            # Neither the page loaded again nor the end of the 180 s takes the sign-in from the callback that is at it.
+            self.assertEqual(self.while_asking(
+                lambda: self.auth.finish(callback),
+                lambda: (self.auth.finish(callback), self.auth._expire(state), self.auth.state()["pending"]),
+                httpx.Response(200, json=self.tokens())), ([True], [(False, None, True)]))
+        [profile] = self.auth.state()["profiles"]
+        self.assertTrue(profile["connected"])
+        with patch("httpx.get", return_value=httpx.Response(200, json={"revocation_endpoint": ISSUER + "/revoke"})):
+            self.assertEqual(self.while_asking(
+                lambda: self.auth.logout(profile["id"]), lambda: self.auth.state()["profiles"][0]["connected"],
+                httpx.Response(503)), ([{"revoked": False}], [False]))
+
+    def test_a_sign_in_canceled_during_its_request_connects_nothing_and_leaves_the_next_one_alone(self):
+        self.auth.start()
+        callback = {"state": [self.auth.pending["state"]], "code": ["code"], "client_id": ["issued-client"]}
+
+        def again():
+            self.auth.cancel()
+            self.auth.start()
+            return self.auth.pending
+        for reply in (httpx.Response(200, json=self.tokens()), httpx.Response(400)):
+            with self.subTest(status=reply.status_code), patch.object(self.auth, "_identity", return_value=self.identity()):
+                done, seen = self.while_asking(lambda: self.auth.finish(callback), again, reply)
+                self.assertEqual((done, len(seen)), ([False], 1))
+                self.assertIs(self.auth.pending, seen[0])
+                state = self.auth.state()
+                self.assertEqual((state["active"], state["error"], any(p["connected"] for p in state["profiles"])), (None, None, False))
+                callback["state"] = [self.auth.pending["state"]]
+
     def test_an_account_whose_refresh_is_refused_is_signed_out_and_one_without_a_network_is_not(self):
         self.expire()
         for code, connected in (("auth_unavailable", True), ("sign_in_required", False)):
