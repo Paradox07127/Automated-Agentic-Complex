@@ -321,21 +321,16 @@ class ReceiptTest(SpatialCase):
             self.connect("aster", table)
             self.assertEqual((self.spatial.unsupported("sit", None), self.spatial.unsupported("short_walk", stage)), (not sits, not walks), table)
 
-    def test_a_behavior_no_renderer_answered_ends_when_one_connects_and_her_routine_goes_on(self):
-        answer, self.flush = self.flush, lambda: None  # no renderer yet, or it died: what goes out reaches none
+    def test_a_behavior_no_renderer_answered_goes_to_the_one_that_connects(self):
+        self.flush = lambda: None  # no renderer yet, or it died: what goes out reaches none
         self.do("walk")
         [walk] = self.spatial.active
         self.step(30)
         self.assertIn(walk, self.spatial.active)  # its lifetime is minutes
         self.connect("aster", {"short_walk": True})  # a renderer connects
-        self.assertNotIn(walk, self.spatial.active)
-        unheard = [m for m in self.registry.intents_since(self.seen) if "event" in m]
-        self.assertEqual([(m["event"], m["behavior_id"], m.get("reason")) for m in unheard],
-                         [("behavior", walk, None), ("behavior_cancel", walk, "expired")])
-        self.seen, self.flush = unheard[-1]["seq"], answer  # the new renderer hears only what comes from now on
-        self.do("walk")
-        self.assertEqual(self.shape()[-1][:3], ("short_walk", "step", ("tick", "routine:walk")))
-        self.assertEqual(self.receipts(self.ids()[-1]), [("prepared", None), ("running", None)])
+        told = [m for m in self.registry.intents_since(self.seen) if "event" in m]
+        self.assertEqual([(m["event"], [b["behavior_id"] for b in m.get("behaviors", [m])]) for m in told], [("behavior", [walk]), ("snapshot", [walk])])
+        self.assertEqual(self.receipt(walk, "running"), (True, None))
 
     def test_what_replaces_a_blocked_activity_plays_on(self):
         for seed in range(6):
@@ -861,6 +856,38 @@ class HandoverTest(SpatialCase):
         self.run_clock(2)
         self.assertIn("think1_end", [clip for _, clip in self.figure.shown])
         self.assertValid()
+
+    def test_a_motion_on_its_way_as_the_renderer_tells_what_it_can_do_is_neither_withdrawn_nor_chosen_anew(self):
+        """Its body_state came a moment before, and she was sent her entrance on it."""
+        with mock.patch.object(self, "flush"):  # nothing reaches the renderer yet
+            self.spatial.motion_step()
+            [sent] = [b["behavior_id"] for b in self.spatial.running() if b["type"] == "perform"]
+            self.spatial.set_capabilities("demo", {"perform": True})
+            self.spatial.body_report(BODY)
+            self.spatial.motion_step()
+        events = [m for m in self.registry.intents_since(self.seen) if "event" in m]
+        self.assertEqual([(m["event"], m.get("behavior_id") or [b["behavior_id"] for b in m["behaviors"]]) for m in events][-2:],
+                         [("behavior", sent), ("snapshot", [sent])])
+        self.run_clock(1)
+        self.assertEqual([m["behavior_id"] for m in self.performs()], [sent])
+
+    def test_a_renderer_that_answers_no_motion_is_warned_of_once_and_sent_the_snapshot_again(self):
+        def silent(rounds):
+            with mock.patch.object(self, "flush"):
+                for _ in range(rounds):
+                    self.spatial.motion_step()
+                    self.now += spatial.REST_TTL + 1
+                    self.spatial.poll()
+        self.spatial.motion_step()
+        before = self.registry.intent_seq
+        with self.assertLogs("observation.spatial", "WARNING") as logs:
+            silent(8)
+        self.assertEqual(len(logs.output), 1, logs.output)
+        self.assertEqual([m["event"] for m in self.registry.intents_since(before) if "event" in m].count("snapshot"), 1)
+        self.flush()
+        self.run_clock(1)  # it answers again
+        with self.assertNoLogs("observation.spatial", "WARNING"):
+            silent(2)
 
     def test_what_she_does_is_told_only_while_the_renderer_plays_it(self):
         answer, held = self.receipt, []

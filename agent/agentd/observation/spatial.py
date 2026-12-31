@@ -50,6 +50,7 @@ CONSUMING = BLOCKING + ("quiet",)
 LOOP_TTL = 30.0  # seconds, and those of the clips after the loop
 REST_TTL = 120.0  # seconds, C1's longest
 LOOP_RENEW = 10.0  # seconds left at which a loop is renewed, and those of the clips after it
+UNHEARD = 3  # performs in a row that ran out without a word from the renderer, after which it is sent the snapshot again
 RETRY = (1.0, 32.0)  # seconds until a refused choice is made again: doubled each time, at most
 REACTION_EVENTS = {"click": "click.single", "pat": "pat.head", "pinch": "pinch.cheek", "drag_lift": "drag.lift",
                    "present": "present.snap", "hover": "user.hover", "click_repeat": "click.repeat",
@@ -179,6 +180,7 @@ class Spatial:
         self._unsupported = {}  # _unsupported_key -> clock time the renderer refused it for the character loaded now
         self._busy = {}
         self._frees = 0
+        self._unheard = 0  # the performs that ran out since the renderer's last receipt
         self.body_state = BodyState()
         self.consumed = Consumed(lambda: self.stage())
         self.chooser = None
@@ -274,6 +276,11 @@ class Spatial:
                         record["exiting"], record["exiting_at"] = True, now
                     else:
                         self._end(record, "expired")
+                        if record["behavior"]["type"] == "perform" and record["phase"] is None:
+                            self._unheard += 1
+                            if self._unheard == UNHEARD:
+                                LOG.warning("the renderer answered none of the last %d motions; the snapshot goes out again", UNHEARD)
+                                self.publish("snapshot", self._snapshot(self._reactions))
                 elif record.get("exiting") and now - record["exiting_at"] >= EXIT_WAIT:
                     self._end(record, "expired")
             self.director.note_focus(s, now)
@@ -421,7 +428,8 @@ class Spatial:
         with self._lock:
             same = self.capability_character == character and self.capabilities == capabilities
             self.body_state.lost()
-            end([r for r in self.active.values() if r["phase"] is None], "expired")
+            if any(r["phase"] is None for r in self.active.values()):  # the renderer skips one it has and begins one it lost as it loaded
+                self.publish("snapshot", self._snapshot())
             self._unsupported.clear()
             if self.chooser is not None:
                 self._unplayable(set())
@@ -473,6 +481,7 @@ class Spatial:
         s = self.observe() if body["phase"] == "blocked" or body["phase"] in c1.ENDED and self._deferred \
             else None
         with self._lock:
+            self._unheard = 0
             if body.get("reason") == "connection_lost":
                 self.body_state.lost(body["at_ms"])
             record = self.records.get(body["behavior_id"])
