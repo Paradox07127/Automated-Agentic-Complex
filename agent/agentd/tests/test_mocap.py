@@ -194,6 +194,7 @@ class MocapRoutesTests(unittest.TestCase):
             ws.send(FRAME)
             self.assertEqual(self._take(ws), {"next": [0, 0, 1, 1]})
             fitting.set()
+            self.assertEqual(self._take(ws), {"held": True}, "before the pose it is for")
             self._take(ws)
             doc = self._take(ws)
             self.assertEqual((doc["detected_person"], doc["detected_face"], doc["has_hands"]), (True, True, True))
@@ -232,7 +233,7 @@ class MocapRoutesTests(unittest.TestCase):
             self.assertEqual(self._poses({"region": [0, 0, 1, 1]}, pose), (["retarget_failed"], 1))
 
     def test_she_is_herself_again_soon_after_the_poses_stop_coming(self):
-        now, seen = [100.0], []
+        now, seen, told = [100.0], [], []
         pose = {"detected_person": True, "detected_face": False, "new_person": True, "dt": 0.04}
 
         def recv(timeout):
@@ -242,12 +243,13 @@ class MocapRoutesTests(unittest.TestCase):
             now[0] += timeout
             seen.append(list(self.held))
             raise TimeoutError
-        ws, reason = SimpleNamespace(send=lambda message: None, close=lambda: None, state=State.OPEN), []
+        ws, reason = SimpleNamespace(send=lambda message: told.append(json.loads(message)), close=lambda: None, state=State.OPEN), []
         with patch.object(MocapRetarget, "step_live", return_value={"active": True}), \
                 patch("mocap.service.time", SimpleNamespace(monotonic=lambda: now[0], perf_counter=lambda: 0.0)):
             self.server.mocap._send_poses(ws, SimpleNamespace(recv=recv), deque([(0.0, {})]), reason)
         self.assertEqual(reason, ["timeout"])
         self.assertEqual(seen[3], [True, False])
+        self.assertEqual([m["held"] for m in told if "held" in m], [True, False], "the shell hears it too, without another picture")
 
     def test_a_first_fit_that_ends_after_the_stream_does_not_take_her(self):
         pose = {"detected_person": True, "detected_face": False, "new_person": True, "dt": 0.04}

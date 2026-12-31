@@ -72,7 +72,11 @@ export class MocapLive {
 
   setActive(active: boolean): void {
     if (!active && this.active) this.endedAt = Date.now();
-    this.active = this.o.link.following = active;
+    this.active = active;
+    if (!active) this.setHeld(false);
     this.o.changed();
   }
+
+  /** Whether somebody in the picture moves her body, as agentd judges it. */
+  setHeld(on: boolean): void { this.o.link.following = on; }
 }

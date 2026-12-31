@@ -149,7 +149,7 @@ test('of two generated clips clicked in a row the second plays, though the first
 
 /** The ops over sockets the test answers by hand; each picture is its number, the whole of it that plus 8, taken 40 ms after the one before. */
 function liveOps() {
-  const sockets: FakeLiveSocket[] = [], poses: unknown[] = [], active: boolean[] = [], stopped: string[] = [];
+  const sockets: FakeLiveSocket[] = [], poses: unknown[] = [], active: boolean[] = [], held: unknown[] = [], stopped: string[] = [];
   let pictures = 0;
   const h = { gone: false, offline: false };
   const base = context();
@@ -162,6 +162,7 @@ function liveOps() {
     } }),
     mocapLive: {
       start: async () => {}, stop: (stream) => { stopped.push(stream); }, setActive: (on) => { active.push(on); },
+      setHeld: (on) => { held.push([on, poses.length]); },
       frame: async (_stream, _part, whole) => {
         if (h.gone) throw new Error('stream_ended');
         const jpeg = new Uint8Array([++pictures]);
@@ -172,14 +173,14 @@ function liveOps() {
     } };
   const ops = new Map(Object.entries({ ...previewOps(ctx), ...characterOps(ctx) })), page = new PageSession(() => {});
   const run = (op: string, args: unknown[]) => handle('main', sender, { op, args }, ops, page) as Promise<{ ok: true; value: Record<string, unknown> }>;
-  return { run, sockets, poses, active, stopped, h };
+  return { run, sockets, poses, active, held, stopped, h };
 }
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 /** The dt, part and JPEG byte of each picture sent; text messages as they are. */
 const said = (socket: FakeLiveSocket) => socket.said.map((m) => typeof m === 'string' ? JSON.parse(m) : [0, 1, 2, 3, 4].map(i => m.readDoubleLE(8 * i)).concat(m.at(-1)!));
 
 test('a live follow sends a picture each time agentd asks and every pose to her, the page taking only the newest', async () => {
-  const { run, sockets, poses, active } = liveOps();
+  const { run, sockets, poses, active, held } = liveOps();
   await run('mocap.startLive', [{ sourceId: 'window:42:0', streamId: 'live-1' }]);
   const push = () => run('mocap.pushFrame', [{ streamId: 'live-1' }]);
   const first = push();
@@ -192,6 +193,8 @@ test('a live follow sends a picture each time agentd asks and every pose to her,
   await turn();
   assert.deepEqual(said(socket).slice(1), [[.04, .25, 0, .75, 1, 2]], 'the second picture, the part asked for, goes out before the pose of the first');
   const pose = (n: number) => ({ active: true, hips_node: 5, hips_pos: [0, n, 0], bones: [[5, 0, 0, 0, 1]], face: [['eye_open_l', 0.2]] });
+  assert.deepEqual(held, [], 'the video has not got her body while the models load');
+  socket.say({ held: true });
   socket.say({ detected_person: true, detected_face: true, has_hands: false, joints2d: [[.5, .25, 1]], legs: 0, pose: pose(1) });
   const { latencyMs, ...value } = (await first).value;
   assert.ok(Number(latencyMs) >= 5);
@@ -204,6 +207,8 @@ test('a live follow sends a picture each time agentd asks and every pose to her,
   socket.say({ detected_person: true, pose: pose(3) });
   assert.deepEqual(poses, [1, 2, 3].map((n) => ({ ...pose(n), time: 60 + n / 25 })), 'each with the time of its own picture');
   assert.equal((await push()).value.dt, .04);
+  socket.say({ held: false });
+  assert.deepEqual(held, [[true, 0], [false, 3]], 'as agentd tells it, before the first pose');
   // The preview the page did not take in time stays, with the joints of its own picture.
   await new Promise((resolve) => setTimeout(resolve, 40));
   for (const _ of [1, 2]) {

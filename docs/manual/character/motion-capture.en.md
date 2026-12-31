@@ -64,12 +64,13 @@ When there are several people in the picture, she follows the one who moves the 
 > [!NOTE]
 > Don't minimize the window playing the video, and don't cover it completely with other windows: the browser stops drawing the video, she can't see the person, and she goes back to her own motions. A small visible part is enough.
 
-Nothing disturbs her while she follows, as [while she dances](mmd.en.md): she doesn't speak, no buttons, bubbles or status icons show beside her, and clicks go through her to the window behind. It all comes back when it ends.
+Nothing disturbs her while she follows a person, as [while she dances](mmd.en.md): she doesn't speak, no buttons, bubbles or status icons show beside her, and clicks go through her to the window behind. While the models load, or while nobody is in the picture, she moves and speaks as usual and you can click her; as soon as somebody appears, she follows again.
 
 She goes on following while the main window is minimized or covered. Click "Stop Following" to end. It also stops by itself when:
 
 - You leave this page, or close the main window.
 - You switch Operators, or hide her.
+- You have her [dance](mmd.en.md).
 - You turn on Do Not Disturb, or the computer locks or sleeps.
 
 The images are used only to read the motion, and aren't saved. The app's own windows aren't in the list.

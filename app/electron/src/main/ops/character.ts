@@ -1151,7 +1151,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           if (whole) Object.assign(mine, { asked: false, previewed: Date.now() });
           return live.frame(mine.streamId, part, whole);
         };
-        mine.follow = new LiveFollow({ socket, frame, deliver: (pose) => live.sendLivePose(pose),
+        mine.follow = new LiveFollow({ socket, frame, deliver: (pose) => live.sendLivePose(pose), held: (on) => live.setHeld(on),
           ended: () => releaseLive(mine.streamId) });
       }
       const result = await mine.follow.next();

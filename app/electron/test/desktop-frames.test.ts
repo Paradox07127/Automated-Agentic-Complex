@@ -768,8 +768,8 @@ test('only windows in the latest successful refresh can start a live follow', as
   const { MocapLive } = await import('../src/main/stream/mocap.ts');
   const { h, hub } = fixture();
   let enabled = true;
-  const live = new MocapLive({ frames: hub, link: { hidden: false, avatarWindowNumber: null, following: false, sendLivePose: () => true },
-    enabled: () => enabled, changed() {} });
+  const link = { hidden: false, avatarWindowNumber: null, following: false, sendLivePose: () => true };
+  const live = new MocapLive({ frames: hub, link, enabled: () => enabled, changed() {} });
   const source = (id: string) => ({ id, name: id, thumbnail: { isEmpty: () => true } });
   const slow = Promise.withResolvers<ReturnType<typeof source>[]>();
   const old = 'window:42:0', fresh = 'window:43:0';
@@ -794,6 +794,14 @@ test('only windows in the latest successful refresh can start a live follow', as
   Object.assign(desktopCapturer, { getSources: async () => { throw new Error('offline'); } });
   await assert.rejects(live.listSources());
   await assert.rejects(live.start('d', fresh));
+
+  // A follow under way has her body only while agentd says so, and however it ends she is free.
+  const reads: boolean[] = [];
+  for (const step of [() => live.setActive(true), () => live.setHeld(true), () => live.setHeld(false), () => live.setHeld(true), () => live.setActive(false)]) {
+    step();
+    reads.push(link.following);
+  }
+  assert.deepEqual(reads, [false, true, false, true, false]);
 });
 
 test('the motion sources are not offered when observation pauses or the screen locks while the window list is read', async () => {

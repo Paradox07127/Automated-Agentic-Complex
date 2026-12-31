@@ -22,6 +22,8 @@ interface Ports {
   /** The next picture, or only that part of it. */
   frame(part: Part): Promise<Picture>;
   deliver(pose: LivePosePayload): boolean;
+  /** agentd gives her body to somebody in the picture, or takes it back. */
+  held(on: boolean): void;
   /** The follow ended, whoever ended it; called once. */
   ended(): void;
 }
@@ -111,6 +113,7 @@ export class LiveFollow {
     this.quiet();
     if (typeof body.error === 'string') return this.end(body.error);
     if (Array.isArray(body.next)) return void this.picture(body.next as Part);
+    if (typeof body.held === 'boolean') return this.p.held(body.held);
     const picture = this.sent.shift();
     if (!picture) return;
     const pose = isObject(body.pose) ? { ...body.pose as unknown as LivePosePayload, time: picture.time } : null;

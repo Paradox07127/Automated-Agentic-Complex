@@ -175,7 +175,7 @@ export interface LinkOptions {
   /** Each receiver below gets its message without `v` and `type`. */
   onBehaviorReceipt?(receipt: Body<A2c['behavior_receipt']>): void;
   onMotionState?(state: Body<A2c['motion_state']>): void;
-  /** `user_dances` also while she follows a video or the next dance of a list is on its way: `HostLink.performing`. */
+  /** `user_dances` also while the next dance of a list is on its way. */
   onBodyState?(state: BodyState): void;
   onBodyAction?(action: BodyAction): void;
   onUnitState?(state: Body<A2c['unit_state']>): void;
@@ -333,6 +333,8 @@ export class HostLink {
   private followed = false;
   /** She dances for the user or follows a video: nothing disturbs her. */
   performing = false;
+  /** `user_dances` as agentd is told it. */
+  private dances = false;
   private systemPaused = false;
   currentCharacter: string | null = null;
   currentAppearance: string | null = null;
@@ -417,9 +419,12 @@ export class HostLink {
   private settlePerforming(told = false): void {
     const { shown } = this, dance = shown !== null && isDance(shown.id) && this.sent.get(shown.playId)?.baking == null;
     const state = this.conn?.bodyState;
-    const on = this.conn !== null && (this.followed || dance || state?.user_dances === true), changed = on !== this.performing;
+    const dances = this.conn !== null && (dance || state?.user_dances === true), turned = dances !== this.dances;
+    this.dances = dances;
+    const on = dances || this.conn !== null && this.followed, changed = on !== this.performing;
     this.performing = on;
-    if (state && (told || changed)) this.options.onBodyState?.(on ? { ...state, user_dances: true, holder: state.holder ?? 'user' } : state);
+    // agentd knows of a follow by itself: it gave her to the video.
+    if (state && (told || turned)) this.options.onBodyState?.(dances ? { ...state, user_dances: true, holder: state.holder ?? 'user' } : state);
     if (changed) this.emit({ kind: 'performing' });
   }
 

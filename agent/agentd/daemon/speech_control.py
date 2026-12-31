@@ -266,6 +266,21 @@ class SpeechControlMixin(RecordedMixin):
             if speech := self._cancel_speech('client_cancel', immediate=True):  # live collaboration's, which is no line here
                 self._speech_cancelled(speech, 'client_cancel')
 
+    def dance_changed(self, danced):
+        """danced: Spatial.dancing() before what may have begun or ended a dance."""
+        dances = self.spatial.dancing()
+        if dances and not danced:
+            self.hush()
+        if danced and not dances:
+            self.registry.feed_again()  # she took no session's news while she danced
+
+    def follow_video(self, on):
+        """Somebody in the user's video begins or ends to move her body."""
+        danced = self.spatial.dancing()
+        self.spatial.follow(on)
+        self.dance_changed(danced)
+        self.presence_feed.poke()
+
     def end_own_lines(self):
         """She sits down to cards: what she says unasked stops, and a result among it is told after them."""
         with self._turn_lock:

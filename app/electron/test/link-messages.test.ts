@@ -515,12 +515,10 @@ test('she performs from a dance or a live follow until its end, through the gap 
     second!('completed');
     await reads(4, null, false);
     link.following = true;
-    await reads(4, 'user', true);
     assert.ok(await until(2, () => (a.last('pass_through')?.rects as unknown[] | undefined)?.length === 1), 'a click goes through her');
     state(5, false, 'walk');
-    await reads(5, 'walk', true);
+    await reads(5, 'walk', false);  // agentd, which gave her to the video, is told only what the renderer says
     link.following = false;
-    await reads(5, 'walk', false);
     assert.ok(await until(2, () => (a.last('pass_through')?.rects as unknown[]).length === 0));
     assert.deepEqual(performing, [true, false, true, false]);
     link.following = true;

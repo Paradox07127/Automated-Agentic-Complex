@@ -8,7 +8,7 @@ DAILIES = {"endfield": "Arknights: Endfield", "arknights": "Arknights"}
 # this table, so nothing shows there that her model is not told of.
 BODY = (
     ("cards", lambda spatial: spatial.at_table(), lambda server: server.card_table.told() if server.card_table is not None else ""),
-    # The shell tells of a dance too while she follows.
+    # Spatial.dancing() too while she follows.
     ("mimic", lambda spatial: spatial.following(), lambda server: "you copy the movements of the person in the user's video, live."),
     ("dance", lambda spatial: spatial.dancing(), lambda server: "you dance the dance the user put on, so you answer in writing only."),
 )

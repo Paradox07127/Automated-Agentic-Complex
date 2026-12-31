@@ -254,11 +254,12 @@ class MocapService:
         held, seen = False, 0.0
 
         def settle():
-            """Takes her body, or gives it back."""
+            """Takes her body, or gives it back, and tells the shell."""
             nonlocal held
             if held != (time.monotonic() - seen < GONE_SECONDS):
                 held = not held
                 self._count_hold(held)
+                ws.send(json.dumps({"held": held}))
 
         def fit(frame, came, t0, live):
             nonlocal key, state, seen

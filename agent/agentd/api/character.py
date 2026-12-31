@@ -171,10 +171,7 @@ class CharacterMixin:
         danced = spatial.dancing()
         with self.server._write_lock:
             spatial.body_report(body)
-        if spatial.dancing() and not danced:
-            self.server.hush()
-        if danced and not spatial.dancing():
-            self.server.registry.feed_again()  # she took no session's news while she danced
+        self.server.dance_changed(danced)
         self._no_content()
 
     def _body_action(self, body):

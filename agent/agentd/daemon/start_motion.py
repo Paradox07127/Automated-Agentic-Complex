@@ -134,16 +134,13 @@ def start(server, args, motion_settings, mocap_settings):
     for old in paths.OLD_MOTION_CACHES:  # an earlier version's, the second with clips of the user's videos
         shutil.rmtree(state_dir / old, ignore_errors=True)
 
-    def follow_video(on):
-        server.spatial.follow(on)
-        server.presence_feed.poke()
     server.mocap = MocapService(mocap_settings,
                                 lambda: server.characters.body(server.character), server.motion,
                                 paths.rig_cache(state_dir),
                                 service_url=args.mocap_url,
                                 installed=InstalledMocap(state_dir / paths.MOCAP_RUN, lambda: server.component_store.payload(MOCAP, OLDEST_MOCAP))
                                 if args.mocap_app else None,
-                                hold=follow_video, changed=server.presence_feed.poke)
+                                hold=server.follow_video, changed=server.presence_feed.poke)
 
     def follow(on):
         if server.mocap.installed is not None:

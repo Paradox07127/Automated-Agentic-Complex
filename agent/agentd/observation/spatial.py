@@ -630,8 +630,6 @@ class Spatial:
                 return False, "user_play"
             if self._table is not None and not self._table_own(spec):
                 return False, "table"
-            if self._table is None and self._follows:
-                return False, "follow"
             if (spec.get("chosen") or body and kind not in IN_PLACE and not renewal) and self._taken_from_chooser():
                 return False, "local"
             if body and kind not in IN_PLACE and self._blocked("body_locked:give_way") \
@@ -1120,7 +1118,7 @@ class Spatial:
             self.window_scene.body_report(state)
             if state is None:
                 return self.body_state.lost()
-            before, danced, taken = self.body_state.holder, self.dancing(), self._taken_from_chooser()
+            before, danced, taken = self.body_state.holder, self.body_state.user_dances, self._taken_from_chooser()
             if not self.body_state.update(state):
                 return
             self.lane.write("body.state", self.trace_id(), None, dict(state), input=True)
@@ -1128,13 +1126,7 @@ class Spatial:
                 self.chooser.set_framing(self._framing())
                 self._publish_reactions()
             if state["user_dances"] and not danced:
-                self.director.suspend(self.clock())
-                self._drop_deferred("user_play")
-                self._cancel_each(lambda r: True, "replaced", "user_play")
-                self._intents.clear()
-                self._enter = False
-                if self.chooser is not None:
-                    self.chooser.discard_reactions()
+                self._stand_down("user_play")
             elif state["holder"] in ("user", "drag", "pose") and before != state["holder"]:
                 self.director.user_took_body()
             if state["holder"] in ("user", "pose"):
@@ -1165,7 +1157,18 @@ class Spatial:
                     self.cancel(record, "replaced", "user_play")
 
     def dancing(self):
-        return self.body_state.user_dances
+        """A dance of the user's or somebody in their video moves her body."""
+        return self.body_state.user_dances or self._follows
+
+    def _stand_down(self, source):
+        """Under the lock: a dance or a live follow begins, and nothing of hers goes on or waits for its end."""
+        self.director.suspend(self.clock())
+        self._drop_deferred("user_play")
+        self._cancel_each(lambda r: True, "replaced", source)
+        self._intents.clear()
+        self._enter = False
+        if self.chooser is not None:
+            self.chooser.discard_reactions()
 
     def at_table(self):
         return self._table is not None
@@ -1188,11 +1191,10 @@ class Spatial:
     def follow(self, on):
         """Somebody in a video moves her body (mocap/service.py), over whatever she would do of her own."""
         with self._lock:
-            held, self._follows = self._follows, on
-            if on and not held and self._table is None:
-                self.director.user_took_body()
-                self._cancel_each(lambda r: True, "replaced", "follow")
-            elif held and not on:
+            self._follows = on
+            if on:
+                self._stand_down("follow")
+            else:
                 self.director.forget()
                 self._came_free()
 
@@ -1513,7 +1515,7 @@ class Spatial:
         return self.window_scene.state(window_id)
 
     def body_taken(self):
-        return self._user_plays() or self._table is not None or self._follows or self._taken_from_chooser()
+        return self._user_plays() or self._table is not None or self._taken_from_chooser()
 
     def trace_level(self, previous, level, reason):
         self.lane.write("director.level", self.trace_id(), None, {"from": previous, "to": level, "reason": reason})

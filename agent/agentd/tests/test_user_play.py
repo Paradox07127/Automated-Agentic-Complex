@@ -14,7 +14,7 @@ from support import FakeMouth, FakeRelay  # noqa: E402
 from play.table import Table  # noqa: E402
 from test_play_director import Timers, start  # noqa: E402
 from test_server import FeedServerCase  # noqa: E402
-from test_spatial import BODY, PACK, SpatialCase  # noqa: E402
+from test_spatial import BODY, PACK, SpatialCase, perform  # noqa: E402
 
 USER_ENDED = {"behavior_id": None, "origin": "user", "phase": "ended", "resting": True, "busy": False, "clip": "wave"}
 DANCE = "round_dance"
@@ -76,10 +76,25 @@ class UserPlayTest(SpatialCase):
             with self.subTest(holder):
                 self.setUp()
                 self.assertTrue(self.performs())
-                self.spatial.body_report({**BODY, "holder": holder, "user_dances": True})
-                self.assertEqual((self.spatial.body_taken(), self.performs()), (True, []))
-                self.spatial.body_report({**BODY, "holder": "agent"})
+                self.spatial.body_report({**BODY, "holder": holder})
+                self.spatial.follow(True)
+                self.spatial.body_report({**BODY, "rev": 2})  # what the renderer says of her body does not end it
+                self.assertEqual((self.spatial.dancing(), self.spatial.body_taken(), self.performs()), (True, True, []))
+                self.spatial.follow(False)
+                self.assertFalse(self.spatial.dancing())
                 self.assertTrue(self.performs())
+
+    def test_a_dance_and_a_live_follow_begun_at_the_card_table_have_her_body_until_they_end(self):
+        deal = lambda: self.spatial.offer({**perform(self.generation), "action": {"id": "deal", "length_s": 1.0}})[0]  # noqa: E731
+        for begin, end in ((lambda: start_play(self.spatial, DANCE), lambda: end_play(self.spatial, DANCE)),
+                           (lambda: self.spatial.follow(True), lambda: self.spatial.follow(False))):
+            self.setUp()
+            self.step()
+            self.spatial.table({"deal"})
+            begin()
+            self.assertEqual((deal(), self.spatial.at_table()), (False, True))
+            end()
+            self.assertTrue(deal())
 
     def test_quiet_during_a_play_does_not_send_her_across_the_screen_afterwards(self):
         for mode in ("dance", "play", "table", "follow", "drag", "pose"):
@@ -271,11 +286,17 @@ class DanceLineTest(FeedServerCase):
         self.server._announce_due()
         self.assertEqual(self.server.speech.calls, [])
 
-    def test_a_voice_that_is_no_line_of_the_chat_stops_as_a_dance_begins(self):
-        self.server.speech.begin_utterance("live-1", None, None, "clause_end")
-        self.assertIsNone(self.server._voiced)
-        self.assertEqual(self.request("POST", "/behavior/body_state", user_state(True))[0], 204)
-        self.assertIn(("cancel", "client_cancel", True), self.server.speech.calls)
+    def test_a_voice_that_is_no_line_of_the_chat_stops_as_a_dance_or_a_live_follow_begins(self):
+        body = lambda state: self.assertEqual(self.request("POST", "/behavior/body_state", state)[0], 204)  # noqa: E731
+        for begin, end in ((lambda: body(user_state(True)), lambda: body(BODY)),
+                           (lambda: self.server.follow_video(True), lambda: self.server.follow_video(False))):
+            self.server.speech = FakeRelay()
+            self.server.speech.begin_utterance("live-1", None, None, "clause_end")
+            self.assertIsNone(self.server._voiced)
+            begin()
+            self.assertIn(("cancel", "client_cancel", True), self.server.speech.calls)
+            end()
+            self.assertFalse(self.server.spatial.dancing())
 
     def test_her_voice_stops_as_a_dance_begins_and_the_rest_of_the_line_stays_text_after_it(self):
         self.server.voice = unittest.mock.Mock(voiced=lambda: True)
