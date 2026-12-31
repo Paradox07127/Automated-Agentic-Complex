@@ -8,6 +8,7 @@ import support
 import test_server
 from character.gifts import FITS
 from daemon.speech_control import HOLD_S
+from voice import own_sounds
 from voice.own_sounds import OwnSounds
 
 SOUNDS = ("laugh_01", "laugh_02", "neutral_01", "agree_01", "thank_01", "positive_01")
@@ -28,7 +29,7 @@ class OwnSoundsTest(test_server.FeedServerCase):
             "rate": RATE, "block": BLOCK, "adpcm": {"file": "sounds.adpcm"}, "sounds": {name: take(n) for n, name in enumerate(SOUNDS)},
             "feelings": {"happy": ["laugh_01", "laugh_02"]}, "clips": {NOD: "agree"},
             "lines": [{"kind": kind, "text": text, "take": take(len(SOUNDS) + n)} for n, (kind, text) in enumerate(LINES.items())]}), encoding="utf-8")
-        package = SimpleNamespace(key="aster", components={"voice": {"sounds": {"file": "sounds.json"}}}, resolve=lambda ref: root / ref["file"])
+        self.package = package = SimpleNamespace(key="aster", components={"voice": {"sounds": {"file": "sounds.json"}}}, resolve=lambda ref: root / ref["file"])
         self.own = self.server.own_sounds = OwnSounds(self.server.registry.epoch, lambda: package)
         self.own.relay.lines, self.own.relay.current_generation = self.server.speech_lines, lambda: self.server.turn_generation
         self.server.mood.temper = lambda: SimpleNamespace(reactions={"pat": "happy"})
@@ -195,6 +196,58 @@ class OwnSoundsTest(test_server.FeedServerCase):
         self.assertEqual([final["utterance_id"]], list(self.own.relay._utterances))
         status, answer = self.request("POST", "/turn/cancel", {"reason": "client_cancel", "line_id": final["line_id"]})
         self.assertEqual((status, answer.get("cancelled", {}).get("speech"), self.own.relay.busy()), (202, True, False), answer)
+
+    def test_a_recording_that_does_not_read_costs_only_itself(self):
+        self.server.mouth = None
+        root, whole = Path(self.tmp.name), {}
+        for name in ("sounds.json", "sounds.adpcm"):
+            whole[name] = (root / name).read_bytes()
+        for key, (name, left) in {"no list": ("sounds.json", None), "a broken list": ("sounds.json", b"{"), "a list of another form": ("sounds.json", b"[]"),
+                                  "no bank": ("sounds.adpcm", None), "a cut bank": ("sounds.adpcm", whole["sounds.adpcm"][:-100])}.items():
+            with self.subTest(key):
+                for file, data in whole.items():
+                    (root / file).write_bytes(data)
+                if left is None:
+                    (root / name).unlink()
+                else:
+                    (root / name).write_bytes(left)
+                self.package.key = key
+                before = len(self.heard())
+                with self.assertLogs("voice.own_sounds", "WARNING"):
+                    self.server.sound_of_clip(NOD)
+                    self.assertIsNone(self.own.line("rest", LINES["rest"], "line"))
+                self.assertEqual(self.heard()[before:], ["agree_01"] if key == "a cut bank" else [])
+                self.assertIsNone(self.own.saying())
+                self.played()
+                self.assertTrue(all(utterance.closed for utterance in self.own.relay._utterances.values()))
+
+    def test_a_recording_stopped_while_it_is_read_is_not_heard_and_not_taken_for_heard(self):
+        read, begin = own_sounds.decode, self.own.relay.begin_utterance
+
+        def during(*args):
+            self.server.set_mute(True)
+            return read(*args)
+
+        def after(*args, **kwargs):
+            utterance = begin(*args, **kwargs)
+            self.server.set_mute(True)
+            return utterance
+        for name, stopped in (("while it is read", patch.object(own_sounds, "decode", during)), ("as it begins", patch.object(self.own.relay, "begin_utterance", after))):
+            with self.subTest(name), stopped:
+                self.assertIsNone(self.own.line("rest", LINES["rest"], "line"))
+                self.assertIsNone(self.own.sound(["laugh_01"]))
+                self.assertEqual((self.heard(), self.own.fresh("rest"), self.own.saying()), ([], [LINES["rest"]], None))
+                self.assertTrue(all(utterance.closed for utterance in self.own.relay._utterances.values()))
+        self.assertIsNotNone(self.own.line("rest", LINES["rest"], "line"))
+
+    def test_what_was_heard_last_is_forgotten_with_her_voice(self):
+        self.own.line("rest", LINES["rest"], "line")
+        self.heard()
+        self.played()
+        self.assertEqual(self.own.fresh("rest"), [])
+        self.package.key = "birch"
+        self.assertEqual(self.own.fresh("rest"), [LINES["rest"]])
+        self.assertEqual(self.own.sound(["gone_01", "laugh_01"]), "laugh_01", "a name of the voice before is no sound of this one")
 
     def test_muting_her_stops_a_recorded_line(self):
         self.server.mouth = None
