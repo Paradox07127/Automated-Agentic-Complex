@@ -35,8 +35,11 @@ class LazyTextEncoder:
         return self._read([prompt.strip()])[0][1][0] if KANA_OR_HAN.search(prompt) else acts.travels(prompt)
 
     def goes(self, prompt):
-        """Whether the act goes somewhere or turns her around."""
-        return any(self._read([prompt.strip()])[0][1]) if KANA_OR_HAN.search(prompt) else acts.goes(prompt)
+        """Whether the act goes somewhere or turns her around, or may: PromptEncoder does not tell."""
+        if not KANA_OR_HAN.search(prompt):
+            return acts.goes(prompt)
+        said = self._read([prompt.strip()])[0][1]
+        return said is None or any(said)
 
     def warm(self):
         """Loads a closed encoder and has it read FIRST: what it reads first takes several times as long on CUDA."""

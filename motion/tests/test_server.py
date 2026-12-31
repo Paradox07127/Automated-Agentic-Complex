@@ -254,14 +254,71 @@ class ActsTest(unittest.TestCase):
                               'A person skips happily.', 'A person moves to the right.', 'A person strides ahead.',
                               'A person slides to the left.', 'A person backs away.', 'A person moves quickly across the room.',
                               'A person rushes over.', 'A person takes a bow, then heads to the door.', 'A person hops two steps back.')),
-                (False, True, ('A person turns left.', 'A person turns to the left.')),
+                (True, True, ('A person jumps back a little in fright.', 'A person jumps to their left.', 'A person jumps over a puddle.')),
+                (False, True, ('A person turns left.', 'A person turns to the left.', 'A person turns sideways to take a look.',
+                               'A person does one full twirl on the spot.',
+                               'A person crosses both arms over their chest and turns away.', 'A person turns on their toes like a ballet dancer.',
+                               'A person turns their back to the viewer.', 'A person turns 180 degrees.', 'A person makes a full turn.',
+                               'A person whirls around with their arms out.', 'A person does a pirouette.', 'A person rotates once on the spot.',
+                               'A person circles around once.', 'A person swings around to face the other way.', 'A person does a cartwheel.',
+                               'A person turns on the spot.', 'A person turns on the heel and looks back.', 'A person pivots on one heel.',
+                               'A person faces away and looks over one shoulder.', 'A person shows their back to the viewer.',
+                               'A person spins the other way.', 'A person spins a full circle.', 'A person twirls one time.',
+                               'A person twirls a full 360 degrees.', 'A person turns a little to the left.')),
                 (False, False, ('A person jogs on the spot with high knees.', 'A person waves.', 'A person steps on a box.',
                                 'A person skips a rope.', 'A person is running late and looks at their watch.',
                                 'A person moves their hand to the right.', 'A person turns their head to the left.',
+                                'A person turns a page with their right hand.', 'A person turns up both palms and shrugs.',
+                                'A person holds their fist out in front and turns it down.', 'A person spins a pen between their fingers.',
+                                'A person rotates both wrists.', 'A person turns on the lamp.', 'A person makes a big circle over their head with both arms.',
+                                'A person jumps up in place.', 'A person jumps to their feet.', 'A person jumps right up with joy.',
+                                'A person is jumping to catch something.', 'A person jumps over a rope.',
+                                'A person raises both hands in turn.', 'A person turns off the light.', 'A person shows the back of one hand.',
                                 'A person dances to the music.', 'A person moves side to side.', 'A person hops back and forth.'))):
             for prompt in prompts:
                 with self.subTest(prompt):
                     self.assertEqual((text.travels(prompt), text.goes(prompt)), (travels, goes))
+
+
+    def test_an_encoder_that_does_not_tell_leaves_a_chinese_act_free_to_turn(self):
+        encoder = types.SimpleNamespace(embed_all=lambda texts: [(text, None) for text in texts])
+        self.assertTrue(LazyTextEncoder('', 'cpu', idle_s=0, load=lambda: encoder).goes('\u4e00\u4e2a\u4eba\u8f6c\u4e00\u5708'))
+
+
+class FacingTest(unittest.TestCase):
+    def test_hymotion_turns_back_what_her_feet_drifted_and_leaves_a_twist_over_them(self):
+        # torch and ardy are only in the service's own Python; this runs the backend's own rule without a model.
+        modules = {name: types.ModuleType(name) for name in ('torch', 'ardy', 'ardy.motion_rep', 'ardy.motion_rep.reps', 'ardy.motion_rep.reps.kimodo_motionrep',
+                                                             'ardy.skeleton', 'hymotion', 'scipy', 'scipy.signal')}
+        modules['ardy.motion_rep.reps.kimodo_motionrep'].KimodoMotionRep = modules['ardy.skeleton'].SOMASkeleton30 = None
+        modules['scipy.signal'].savgol_filter = None
+        modules['hymotion'].__dict__.update(FEATURES=201, FRAMES=360, MotionTransformer=None, PromptEncoder=None)
+        self.enterContext(mock.patch.dict(sys.modules, modules))
+        import backend_hymotion
+        backend = object.__new__(backend_hymotion.HyMotionBackend)
+        backend.joints = np.zeros((22, 3))
+        backend.joints[[4, 5], 1], backend.joints[[7, 8, 10, 11], 1], backend.joints[[10, 11], 2] = -.4, -.8, .15
+        share, still = np.linspace(0, 1, 60), np.zeros(60)
+        columns = lambda yaw, pitch=still: np.stack([np.cos(yaw), np.sin(yaw)*np.sin(pitch), 0*yaw, np.cos(pitch), -np.sin(yaw),
+                                                     np.cos(yaw)*np.sin(pitch)], -1)  # a turn's first two, row by row
+        made = np.zeros((60, 201))
+        made[:, 3:135] = np.tile(columns(still), 22)
+        made[:, 0] = share*.1
+        twist, drift = made.copy(), made.copy()
+        twist[:, 3:9], drift[:, 3:9] = columns(share*.5), columns(share*.5+3)
+        for hip in (1, 2):
+            twist[:, 3+6*hip:9+6*hip] = columns(-share*.5)
+        raised, kneeling = twist.copy(), twist.copy()
+        raised[:, 15:21] = columns(share, share*2)  # her right leg up behind her and turned
+        for knee in (4, 5):
+            kneeling[:, 3+6*knee:9+6*knee] = columns(still, share*3)  # the backs of her feet on the floor, the toes pointing back
+        for name, made in (('twist', twist), ('raised', raised), ('kneeling', kneeling)):
+            np.testing.assert_allclose(backend._faced(made), made, atol=1e-9, err_msg=name)
+        back = backend._faced(drift)
+        yaws = np.degrees(np.unwrap([backend._footing(frame)[0][0] for frame in back]))
+        self.assertAlmostEqual(yaws[-1], yaws[0], places=4)
+        self.assertLess(np.abs(np.diff(yaws)).max(), 1.5)  # no snap
+        np.testing.assert_array_equal(back[:, :3], drift[:, :3])
 
 
 if __name__ == '__main__':
