@@ -203,7 +203,9 @@ export const PLUGINS = [
       "palette.palette"
     ],
     "permissions": [],
-    "asks_permissions": [],
+    "asks_permissions": [
+      "screenRecording"
+    ],
     "required_services": [
       "mocap"
     ],
