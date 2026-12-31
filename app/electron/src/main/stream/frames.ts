@@ -334,8 +334,25 @@ async function motionMasks(p: Ports): Promise<Rect[]> {
 
 /** The longer side of a picture for the body model, which reads the person at 288 px. */
 const MOTION_SIDE = 640;
+/** Milliseconds between the pictures of a video that a display drawn 60 times a second shows for two and three of its frames by turns. */
+const UNEVEN_VIDEOS = [1000 / 24, 1000 / 25];
+/** The most, in ms, that such a display is late by: one frame, and the clock's error. */
+const DISPLAY_LATE = 18;
+/** The pictures by which such a video is told from others. */
+const EVENED_OVER = 16;
 /** The most pictures read for one while what the masks hide keeps moving. */
 const MOTION_READS = 5;
+
+/** The last of the times `shown`, in ms, of a video's pictures on the display, or when it was due if the video is one of UNEVEN_VIDEOS. */
+function evened(shown: number[]): number {
+  const last = shown.at(-1)!;
+  if (shown.length < EVENED_OVER) return last;
+  for (const period of UNEVEN_VIDEOS) {
+    const late = shown.map(time => time - last - Math.round((time - last) / period) * period);
+    if (Math.max(...late) - Math.min(...late) <= DISPLAY_LATE) return last + late.reduce((sum, ms) => sum + ms) / late.length;
+  }
+  return last;
+}
 
 const WINDOW_SOURCE = /^window:(\d+)(?::|$)/;
 
@@ -352,8 +369,8 @@ function viewKey(id: string, s: Snapshot) {
 export class FrameHub {
   private readonly p: Ports;
   private desktop: { tiles: SourceTile[]; epoch: number } | null = null;
-  /** `time`: of the last picture, on the clock of MotionPicture.time; `at`: when it was drawn. */
-  private motion: { id: string; stream: string; at: number; time: number; tile: SourceTile | null } | null = null;
+  /** `shown`: when the last pictures were, on the clock of MotionPicture.time; `time`: what was told of the last; `at`: when it was drawn. */
+  private motion: { id: string; stream: string; at: number; time: number; shown: number[]; tile: SourceTile | null } | null = null;
   private epoch = 0;
   private opening = Promise.resolve();
   private command = 0;
@@ -608,7 +625,7 @@ export class FrameHub {
 
   async startMotion(stream: string, id: string) {
     if (this.closed()) throw new Error('paused');
-    const ticket = { id, stream, at: 0, time: 0, tile: null as SourceTile | null };
+    const ticket = { id, stream, at: 0, time: 0, shown: [], tile: null as SourceTile | null };
     this.motion = ticket;
     try {
       // A display change ends motion (screensChanged), so the screen found now stays its tile.
@@ -632,8 +649,10 @@ export class FrameHub {
 
   /** The followed window's next picture, or only its `part`, its `time` and the seconds since the one before; with `whole`, all of it too. */
   async motionFrame(stream: string, part: Part, whole = false) {
-    const { at, time, ...pictures } = await this.motionPicture(stream, { motion: part, side: MOTION_SIDE, whole });
+    const { at, time: captured, ...pictures } = await this.motionPicture(stream, { motion: part, side: MOTION_SIDE, whole });
     const ticket = this.motion!;
+    if (!ticket.shown.length || captured > ticket.shown.at(-1)!) ticket.shown = [...ticket.shown.slice(1 - EVENED_OVER), captured];
+    const time = evened(ticket.shown);
     // A still window gives the same frame again: the time since is then that between the two readings.
     const passed = !ticket.at ? 1000 / 30 : time > ticket.time ? time - ticket.time : at - ticket.at;
     ticket.time = ticket.at && time <= ticket.time ? ticket.time + passed : time;

@@ -285,7 +285,7 @@ async function drawMotion({ motion, masks, bounds, side, whole: shown }: MotionR
       const b = withinView(r, bounds!, view);
       context.fillRect(b.x - 2, b.y - 2, b.width + 4, b.height + 4);
     }
-    return async () => new Uint8Array(await (await surface.convertToBlob({ type: 'image/jpeg', quality: .85 })).arrayBuffer());
+    return async () => new Uint8Array(await (await surface.convertToBlob({ type: 'image/jpeg', quality: .95 })).arrayBuffer());
   };
   // Both are painted before anything is awaited: the next frame to arrive closes this one.
   const encode = paint('motion', motion), preview = shown ? paint('preview', [0, 0, 1, 1]) : null;

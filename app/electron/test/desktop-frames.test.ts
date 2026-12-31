@@ -25,7 +25,7 @@ const places = (masks: Mask[]) => masks.map(({ windowId: _, ...place }) => place
 function fixture(panelBounds: () => typeof target | null = () => null) {
   const requests: RenderRequest[] = [], motions: MotionRequest[] = [], tracks: string[][] = [];
   const h = { cursor: right, panel: false, locked: false, paused: false, hidden: false, probe: true, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
-    avatar: null as DesktopFrame['target'], leftOut: [] as number[], maskedWindows: [] as (number | undefined)[][], asked: [] as number[][], onDraw: () => {}, captured: () => Date.now(), steady: 0, still: false, data: '', onList: () => {}, onMotion: () => {},
+    avatar: null as DesktopFrame['target'], leftOut: [] as number[], maskedWindows: [] as (number | undefined)[][], asked: [] as number[][], onDraw: () => {}, captured: () => Date.now(), steady: 0, still: false, data: '', onList: () => {}, onMotion: () => {}, time: 1,
     rules: parseBlacklist({ bundle_ids: ['secret'] }),
     displays: [{ id: 'one', bounds: left, points: 1280 }, { id: 'two', bounds: right, points: 1920 }], ops: [] as string[], avatarExcluded: false, shares: [] as boolean[],
     screens: [{ id: 'one', bounds: left, points: 1280 }, { id: 'two', bounds: right, points: 1920 }],
@@ -43,7 +43,7 @@ function fixture(panelBounds: () => typeof target | null = () => null) {
       if (h.still && !req.force) return null;
       return { data: h.data || req.purpose, width: 2560, height: 864, at: h.captured() };
     },
-    async motion(req) { motions.push({ ...req, masks: places(req.masks) }); h.onMotion(); return { jpeg: MOTION, at: Date.now(), time: 1 }; },
+    async motion(req) { motions.push({ ...req, masks: places(req.masks) }); h.onMotion(); return { jpeg: MOTION, at: Date.now(), time: h.time }; },
     dispose: () => h.stopped++,
   };
   const hub = new FrameHub({
@@ -806,6 +806,38 @@ test('only windows in the latest successful refresh can start a live follow', as
     reads.push(link.following);
   }
   assert.deepEqual(reads, [false, true, false, true, false]);
+});
+
+/** How far apart, in ms, motionFrame says the pictures captured at `times` (s) of a window are, from the second on. */
+async function motionGaps(times: number[]): Promise<number[]> {
+  const { hub, h } = fixture(), given: { time: number; dt: number }[] = [];
+  try {
+    await hub.startMotion('screen', 'two');
+    for (const time of times) {
+      h.time = time * 1000;
+      given.push(await hub.motionFrame('screen', WHOLE));
+    }
+  } finally { hub.stopMotion(); }
+  given.slice(1).forEach((g, i) => assert.ok(Math.abs(g.time - given[i].time - g.dt) < 1e-9 && g.dt > 0));
+  return given.slice(1).map(g => g.dt * 1000);
+}
+
+test('a video of 24 or 25 pictures a second, which a display shows early and late by turns, has the even times it was made with', async () => {
+  const pictures = Array.from({ length: 72 }, (_, i) => i), shown = (t: number) => 1 + Math.ceil(t * 60 - 1e-6) / 60;
+  for (const fps of [24, 25]) {
+    const gaps = await motionGaps(pictures.map(i => shown(i / fps)));
+    assert.ok(gaps.slice(24).every(gap => Math.abs(gap - 1000 / fps) < 3), JSON.stringify(gaps));
+    const some = pictures.filter(i => i % 9 !== 4), skipped = await motionGaps(some.map(i => shown(i / fps)));
+    assert.ok(skipped.every((gap, i) => i < 24 || Math.abs(gap - (some[i + 1] - some[i]) * 1000 / fps) < 3), JSON.stringify(skipped));
+  }
+});
+
+test('pictures as often as the display is drawn, those of a steady video and those after a pause keep the times they were captured at', async () => {
+  const every = Array.from({ length: 60 }, (_, i) => 1 + i / 60), some = every.filter((_, i) => i % 7 !== 3 && i % 5 !== 2);
+  for (const times of [every, some, every.filter((_, i) => i % 2 === 0), [1, 1 + 2 / 60, 1 + 5 / 60, 1 + 7 / 60, 2, 2 + 3 / 60]]) {
+    const gaps = await motionGaps(times);
+    gaps.forEach((gap, i) => assert.ok(Math.abs(gap - (times[i + 1] - times[i]) * 1000) < .01, `${i}: ${gap}`));
+  }
 });
 
 test('the motion sources are not offered when observation pauses or the screen locks while the window list is read', async () => {
