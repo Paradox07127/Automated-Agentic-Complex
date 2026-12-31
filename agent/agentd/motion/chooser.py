@@ -1020,7 +1020,7 @@ class MotionChooser:
     def _speech_gesture(self):
         """The gesture of the sentence she says or, without one, the next of a long speech. Her whole body makes it, as in the
         game: over another clip's hips its upper body would lean with them. None follows itself while another is there,
-        and one between two sentences never does."""
+        and one between two sentences never does; a greeting or a nod does before she shows a feeling in its place."""
         p, said, self.clause = self.pack, self.clause, None
         if said is None:
             if self.gate is not None or self.gesture_at is None or self.now < self.gesture_at:
@@ -1034,10 +1034,12 @@ class MotionChooser:
         way = lambda c: p.posture(self._steps(c)[0][-1]) == "stand" and (  # noqa: E731
             self._start_place(c) is not None or self.path(self.clip, c) is not None)
         last = p.family(self.drawn[-1]) if self.drawn else None
-        for ok in (lambda c: way(c) and p.family(c) != last, way)[:2 if said else 1]:
-            for pool in pools:
-                if clip := self._draw(*self._pool(pool, ok), 3, "gesture"):
-                    return self._play(clip, pool, ("gesture", said and said[0]))
+        tries = [(pool, ok) for ok in (lambda c: way(c) and p.family(c) != last, way)[:2 if said else 1] for pool in pools]
+        if said and said[0] not in INTENT_FEELINGS:
+            tries.sort(key=lambda x: x[0] != "intent." + said[0])
+        for pool, ok in tries:
+            if clip := self._draw(*self._pool(pool, ok), 3, "gesture"):
+                return self._play(clip, pool, ("gesture", said and said[0]))
         clip = said and p.primary(said[0])
         return self._play(clip, "intent." + said[0], ("gesture", said[0])) if clip and self._enabled(clip) and way(clip) else None
 
@@ -1116,7 +1118,7 @@ class MotionChooser:
                 if play.more is not None:
                     return play.more
                 out = play.steps[play.steps.index(loop) + 1:]
-                return Play(out, "to base loop", lands=play.lands, timed={c: t for c, t in play.timed.items() if c in out}) \
+                return Play(out, "to base loop", lands=play.lands, timed={c: t for c, t in play.timed.items() if c in out}, goes_on=True) \
                     if out else self._rest(play.lands)
             return play if len(play.steps) > 1 else self._rest(play.lands, "cycle_end")
         if not boundary and not (e is not None and e.exits_at_once):
@@ -1263,7 +1265,7 @@ class MotionChooser:
         clip, context = next(((c, pool) for pool in p.talk_pools(intent) if (c := self._draw(*self._pool(pool, ok), 3, "activity"))),
                              (p.primary(intent), "intent." + intent))
         play = self._play(clip, context, ("intent", intent)) if clip is not None and clip not in p.idle_bases \
-            and self.open(clip) else None
+            and ok(clip) and self.open(clip) else None
         if play is None and self.intent_due == intent:
             self.intent_due = None
         return play
@@ -1311,17 +1313,17 @@ class MotionChooser:
         return self._whole([], steps, out, why=pool, kind=play.kind, clip=clip, pool=pool, hold=hold, lands=play.lands,
                             detour=detour, **fields)
 
-    def action_chain(self, action_id):
-        """One complete pass of a named action, including its exit. The renderer plays a bare action's first clip only, and
-        C1 has no longer one than MOTION_LENGTH."""
+    def action_chain(self, action_id, length_s):
+        """One complete pass of a named action of length_s, including its exit. The renderer plays a bare action's first clip only,
+        and C1 has no longer one than MOTION_LENGTH."""
         pack = self.pack
         clips = next((row.get("clips") for row in pack.actions if row["id"] == action_id), None)
         if not clips or clips[0] not in pack.lengths:
             return None
         steps, _, _ = self._steps(clips[0])
-        if len(steps) < 2 and pack.lengths[steps[0]] <= MOTION_LENGTH[1]:
-            return None
-        clip = {"id": steps[0], **({"chain": steps[1:]} if steps[1:] else {})}
+        if len(steps) < 2:
+            return None if length_s <= MOTION_LENGTH[1] else ({"id": steps[0]}, pack.lengths[steps[0]])
+        clip = {"id": steps[0], "chain": steps[1:]}
         # Unbounded holds last one cycle here. Keep authored timings, including the user's chain edits.
         times = {c: pack.goes_on_at(c) or pack.lengths[c] for c in steps}
         loops = {c: times[c] for c in steps if pack.loop(c)}
@@ -1354,7 +1356,7 @@ class MotionChooser:
         most, more = CHAIN_MAX + 1, None
         if len(steps) > most and hold in steps[:most]:
             at = steps.index(hold) + 1
-            more = self._linked(steps[at:], None, timed, why="to base loop", lands=fields["lands"])
+            more = self._linked(steps[at:], None, timed, why="to base loop", lands=fields["lands"], goes_on=True)
             steps = steps[:at]
         elif len(steps) > most:
             rest = {k: v for k, v in fields.items() if k not in ("clip", "pool", "tier")}
@@ -1435,8 +1437,8 @@ class MotionChooser:
             return (allowed is None or allowed(c)) and not (
                 at is not None and self.now - at < max(t.after_s[0], t.min_gap_s.get(c, 0.0)))
         clips, weights = self._pool("idle.t%d" % (i + 1), ok)
-        if len(clips) > 1 and i in self.tier_last:
-            weights = [0 if c == self.tier_last[i] else w for c, w in zip(clips, weights)]
+        others = [0 if c == self.tier_last.get(i) else w for c, w in zip(clips, weights)]
+        weights = others if any(others) else weights
         now = p.families.family(self.clip)
         if now is not None:
             recent = {p.family(c) for c in self.drawn[-max(1, t.no_repeat):]}

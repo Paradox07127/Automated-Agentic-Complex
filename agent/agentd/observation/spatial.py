@@ -3,6 +3,7 @@ import json
 import logging
 import math
 import random
+import sqlite3
 import threading
 import time
 
@@ -242,7 +243,7 @@ class Spatial:
                     "bust": switches.get("bust_framing", False), "seated": self._sit() is not None,
                     "push": switches.get("window_push", False), "walking": self.body_state.holder == "walk",
                     "gives_way": self.body_state.holder == "give_way", "free": self.body_state.holder is None,
-                    "lean": switches["lean_on_edges"] and not self.held(), "startles": not busy}
+                    "lean": switches["lean_on_edges"] and not self.held(), "startles": not busy and not self.held()}
 
     def trace_window(self, attrs):
         with self._lock:
@@ -687,13 +688,15 @@ class Spatial:
             if _outside(spec) and (why := "busy" if self._deferred else self._refused_outside(spec)) is not None:
                 return False, why
             if self.chooser is not None and "action" in spec and spec["trigger"]["source"] == "agent" and self._table is None:
-                chain = self.chooser.action_chain(spec["action"]["id"])
+                chain = self.chooser.action_chain(spec["action"]["id"], spec["action"]["length_s"])
                 if chain:
                     clip, length = chain
                     if len(clip.get("chain", ())) > c1.CHAIN_MAX:
                         return False, "unsupported"
                     spec = {**spec, "clip": clip, "layer": "base",
                             "expires_at_ms": int((now + length + ONE_SHOT_WAIT) * 1000)}
+                    if "chain" not in clip:
+                        spec["loop"] = False  # C1 has no time for a loop without a chain: it plays once
                     del spec["action"]
             refused = self.admit(spec, s, now)[1]
             if _of_user(spec) and refused in (None, "posture", "busy") and (left := self._take_from_outside()) is not None:
@@ -1090,7 +1093,10 @@ class Spatial:
             if body["phase"] == "started":
                 self.chooser.started(play, clip, now)
                 if play.pool == DEBUT and clip == play.clip:
-                    self.meet(self.chooser.pack.id)
+                    try:
+                        self.meet(self.chooser.pack.id)
+                    except sqlite3.Error:
+                        LOG.exception("the first meeting is not saved: she plays it once more at the next start")
                 self._keep_base(record, clip)
                 if self._seen is not None and (rest := play.steps[play.steps.index(clip) + 1:]) \
                         and play.one_by_one and clip != play.hold and record["ended"] is None:

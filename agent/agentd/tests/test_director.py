@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import random
 import shutil
+import sqlite3
 import tempfile
 import unittest
 import unittest.mock
@@ -671,9 +672,9 @@ class AskedRiseTest(DirectedCase):
         edit(pack, "animation/intent-motion-map.json", lambda d: d["events"].update(
             {"character.enter": {"pool": [{"clip": "wave"}], "interrupt": "mid"}, "character.debut": {"pool": [{"clip": "cheer"}], "interrupt": "mid"}}))
 
-        def comes(performs=True, stage="normal", fullscreen=False, visible=True, off=()):
+        def comes(performs=True, stage="normal", fullscreen=False, visible=True, off=(), meet=met.add):
             self.setUp()
-            self.spatial.met, self.spatial.meet = met.__contains__, met.add
+            self.spatial.met, self.spatial.meet = met.__contains__, meet
             self.spatial.stage = lambda: stage
             self.s.update(fullscreen=fullscreen)
             self.connect("demo", {"perform": performs, "face": True})
@@ -688,6 +689,10 @@ class AskedRiseTest(DirectedCase):
             with self.subTest(**missed):
                 self.assertEqual((comes(**missed), met), ([], set()))
         self.assertEqual((comes(off=["cheer"]), met), (["wave"], set()))
+        def full(character):
+            raise sqlite3.OperationalError("database or disk is full")
+        with self.assertLogs("observation.spatial", "ERROR"):
+            self.assertEqual((comes(meet=full), met), (["cheer"], set()))
         self.assertEqual((comes(), met), (["cheer"], {"demo"}))
         self.assertEqual(comes(), ["wave"])
 

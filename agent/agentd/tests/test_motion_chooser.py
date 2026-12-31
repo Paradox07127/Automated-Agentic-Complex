@@ -50,6 +50,15 @@ class ChooserTest(unittest.TestCase):
                         self.assertTrue(4 <= len(at) <= 12, at)
                         self.assertGreaterEqual(min(b - a for a, b in zip(at, at[1:])), 295)
 
+    def test_an_idle_motion_that_is_the_only_one_left_still_comes_up_again(self):
+        left = lambda: Show(MotionChooser(PACK))  # noqa: E731
+        idle = {c for c, _ in left().chooser.pack.base_pool("idle.t1")}
+        for clip in sorted(idle):
+            with self.subTest(clip):
+                show = left()
+                show.chooser.set_unplayable(idle - {clip})
+                self.assertGreater(show.run(1800).count(clip), 10)
+
     def test_an_optional_file_that_does_not_read_costs_only_its_own_feature(self):
         for name in ("composites", "affordance-uses"):
             for text in ("{", "[]", None):
@@ -376,6 +385,9 @@ class WhenTest(unittest.TestCase):
                 self.show.send(kind="clause", intent=intent, emotion=emotion)
                 shown = [c for c in self.show.run(4) if c != "base_loop"]
                 self.assertEqual(shown[:1], [clip] if clip else [])
+        self.show.chooser.gesture_at, self.show.chooser.drawn = None, ["wave"]
+        self.show.send(kind="clause", intent="greet", emotion="sad")
+        self.assertEqual([c for c in self.show.run(4) if c != "base_loop"][:1], ["wave"], "her only greeting, though she just made it")
 
     def test_a_character_without_a_table_keeps_the_gestures_of_the_intent(self):
         self.show.chooser.pack.contexts.update({"intent.explain": ["wave"], "speech.gesture": ["cheer"]})
@@ -386,6 +398,7 @@ class WhenTest(unittest.TestCase):
     def test_the_state_of_a_session_makes_her_neither_nod_nor_explain_a_failure(self):
         contexts = self.show.chooser.pack.contexts
         contexts.update({"intent.acknowledge": ["nod"], "intent.greet": ["wave"], "talk.think": ["nod", "shrug"], "talk.sad": ["nod"], "talk.explain": ["wave", "point"]})
+        self.show.chooser.pack.entries["wave"].intents = ["greet", "apologize"]
         for state, intent, clips in (("thinking", "think", {"shrug"}), ("running_tool", "explain", {"point"}), ("error", "apologize", set())):
             with self.subTest(state=state):
                 shown = set()
@@ -596,6 +609,7 @@ class RestTest(unittest.TestCase):
                 self.assertGreater(len(loops), 8)
                 self.assertLess(max(s for _, s in loops), 185)
                 self.assertGreater(min(s for _, s in loops[:-1]), 18)
+                self.assertTrue(all(p.goes_on for p in show.plays if activity == "idle" and p.steps[0] == "nap_end"))
                 for name in poses_of:
                     at = [i for i, c in enumerate(clips[:-1]) if c == f"{name}_loop"]
                     self.assertEqual({(clips[i - 1], clips[i + 1]) for i in at}, {(f"{name}_start", f"{name}_end")})

@@ -829,6 +829,25 @@ class HandoverTest(SpatialCase):
         self.assertEqual([c for _, c in self.figure.shown][-4:], ["think1_loop", "think1_end", "base_loop", "cheer"])
         self.assertValid()
 
+    def test_the_way_out_of_a_loop_that_is_longer_than_one_chain_ends_the_motion_before_what_was_asked_for(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack, out = think_pack(root), ["think1_end", *(f"out{n}" for n in range(8))]
+        add_clips(pack, {c: (1.0, False, "stand", "stand", {"next": then}) for c, then in zip(out, [*out[1:], None]) if c != "think1_end"})
+        edit(pack, "animation/intent-motion-map.json", lambda m: m["clips"]["think1_end"].update(next="out0"))
+        self.connect("think", {"perform": True})
+        self.wear(MotionChooser(pack))
+        self.run_clock(1)
+        self.registry.set_role_focus(role("thinking"), generation=self.generation)
+        self.run_clock(5)
+        self.assertEqual(self.figure.clip(), "think1_loop")
+        with mock.patch.object(self.spatial, "asked_acting", return_value=True):
+            self.registry.set_role_focus(role("done"), generation=self.generation)
+            self.run_clock(12)
+        shown = [clip for _, clip in self.figure.shown]
+        self.assertEqual([clip for clip in shown if clip in out], out)
+        self.assertValid()
+
     def test_a_renderer_that_missed_the_end_of_a_loop_hears_it_after_its_snapshot(self):
         start = self.think()["behavior_id"]
         self.run_clock(3)
@@ -1004,14 +1023,23 @@ class BodyHolderTest(SpatialCase):
         edit(pack, "actor/manifest.json", lambda d: [c.update(length=12.6) for c in d["clips"] if c["name"] in ("cheer", "wave")])
         edit(pack, "animation/intent-motion-map.json", lambda d: d["events"].update({"character.debut": {"pool": [{"clip": "cheer"}], "interrupt": "mid"}}))
         self.assertEqual([(row["id"], length) for row, length in catalog.playable(pack)], [("cheer", 12.6)], "the others keep the limit")
-        self.wear(MotionChooser(pack))
-        self.step()
-        act = perform(self.generation)
-        self.assertEqual(self.spatial.offer({**act, "action": {"id": "cheer", "length_s": 12.6}}), (True, None))
-        self.run_clock(20)
-        self.assertIn("cheer", [c for _, c in self.figure.shown])
-        self.assertEqual(self.receipts(act["behavior_id"])[-1], ("completed", None))
-        self.assertValid()
+        for loops in (False, True):
+            with self.subTest(loops=loops):
+                edit(pack, "animation/palette-contract.json", lambda d: [c.update(loop=loops) for c in d["clips"] if c["name"] in ("cheer", "wave")])
+                self.setUp()
+                self.wear(MotionChooser(pack))
+                self.step()
+                act = perform(self.generation)
+                self.assertEqual(self.spatial.offer({**act, "action": {"id": "cheer", "length_s": 12.6}}), (True, None))
+                self.run_clock(20)
+                self.assertEqual([c for _, c in self.figure.shown].count("cheer"), 1)
+                self.assertEqual(self.receipts(act["behavior_id"])[-1], ("completed", None))
+                short = {**perform(self.generation), "action": {"id": "wave", "length_s": 8}, "behavior_id": "b-short"}
+                self.assertEqual(self.spatial.offer(short), (True, None))
+                self.run_clock(5)
+                [sent] = [m for m in self.sent if m["behavior_id"] == "b-short"]
+                self.assertEqual((sent.get("action"), sent.get("clip")), (short["action"], None), "as it was asked for")
+                self.assertValid()
 
     def test_while_something_else_has_her_body_nothing_of_hers_is_on_it_and_all_goes_on_once_that_ends(self):
         def played():

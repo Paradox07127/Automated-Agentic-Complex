@@ -476,7 +476,7 @@ class HitTest(WindowSceneCase):
                  "her voice still sounds": lambda: seen(voicing=True), "the user speaks": lambda: seen(user_speaking=True),
                  "a meeting": lambda: setattr(self.sp.director, "calm", True), "hidden": lambda: stage("offstage"), "quiet": lambda: stage("quiet"),
                  "at the table": lambda: self.sp.table([]), "a clip of hers": lambda: self.free("agent"), "a dance": lambda: self.free("user"),
-                 "she walks": lambda: self.free("walk")}
+                 "she walks": lambda: self.free("walk"), "a program holds her": lambda: setattr(self.sp, "held", lambda: True)}
         for name, begin in cases.items():
             with self.subTest(name):
                 self.setUp()
