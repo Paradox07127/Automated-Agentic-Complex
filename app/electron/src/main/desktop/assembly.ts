@@ -114,7 +114,7 @@ const FED = ['bubble', 'chip', 'mood'] as const;
 type Fed = typeof FED[number];
 const isFed = (kind: PanelKind): kind is Fed => (FED as readonly PanelKind[]).includes(kind);
 
-interface DockView { open: boolean; talking?: boolean; side: 'left' | 'right' | 'above' | 'split'; compact: boolean }
+interface DockView { open: boolean; talking?: boolean; over?: boolean; side: 'left' | 'right' | 'above' | 'split'; compact: boolean }
 
 export class DesktopAssembly {
   readonly source: StackSource;
@@ -158,6 +158,8 @@ export class DesktopAssembly {
   private hoverHints = true;
   private dock: DockState = DOCK_IDLE;
   private talking = false;
+  /** The pointer on her or on her icons, with or without her hover buttons: her icons tell all that goes on. */
+  private near: DockState = DOCK_IDLE;
   private dockSent = '';
   private awaySent = false;
   private dockSide: DockView['side'] = 'right';
@@ -640,8 +642,8 @@ export class DesktopAssembly {
 
   private wantsHover(): boolean {
     if (!this.started || this.o.systemPaused()) return false;
-    if (dockOpen(this.dock)) return true;
-    return !this.o.avatarHidden() && !this.o.clickThroughAll() && !this.o.performing() && !this.follow.wheelOpen && this.hoverHints;
+    if (dockOpen(this.dock) || dockOpen(this.near)) return true;
+    return !this.o.avatarHidden() && !this.o.clickThroughAll() && !this.o.performing() && !this.follow.wheelOpen && (this.hoverHints || this.presenceShown !== false);
   }
 
   private wantsFollow(): boolean {
@@ -650,7 +652,7 @@ export class DesktopAssembly {
 
   syncClock(): void {
     const hover = this.wantsHover();
-    if (!hover && !dockOpen(this.dock) && this.dock.phase !== 'idle') this.dock = DOCK_IDLE;
+    if (!hover) this.dock = this.near = DOCK_IDLE;
     const follow = this.wantsFollow(), ms = follow && this.follow.atFrameRate ? FRAME_MS : follow || hover ? TICK_MS : null;
     if (ms === this.tickMs) return;
     if (this.timer !== null) clearInterval(this.timer);
@@ -671,16 +673,19 @@ export class DesktopAssembly {
   }
 
   private hoverTick(reads: Reads = this.o): void {
-    if (this.o.systemPaused() || (this.o.avatarHidden() && !dockOpen(this.dock))) return this.syncClock();
+    if (this.o.systemPaused() || (this.o.avatarHidden() && !dockOpen(this.dock) && !dockOpen(this.near))) return this.syncClock();
     const s = reads.sample();
     // Read while she walks, a pointer at rest counts as moved when she stops.
-    if (s.moving && this.dock.phase === 'idle') return;
+    if (s.moving && this.dock.phase === 'idle' && this.near.phase === 'idle') return;
     const h = this.o.hover(), placed = this.follow.placedCard('dock');
     const p = reads.mouse(), unit = this.unitAt(p);
-    const blocked = !h.present || !this.hoverHints || this.o.clickThroughAll() || this.o.performing() || s.dragging || s.moving || this.follow.wheelOpen;
+    const blocked = !h.present || this.o.clickThroughAll() || this.o.performing() || s.dragging || s.moving || this.follow.wheelOpen;
     const was = dockOpen(this.dock);
-    this.dock = dockStep(this.dock, { p, enter: h.within(ENTER_GROW * unit), keep: h.within(KEEP_GROW * unit), body: s.body,
-      dock: placed?.card ?? null, blocked: blocked || (!this.talking && !this.follow.dockHasRoom()), held: this.talking, unit }, performance.now() / 1000);
+    const at = { p, enter: h.within(ENTER_GROW * unit), keep: h.within(KEEP_GROW * unit), body: s.body, unit }, now = performance.now() / 1000;
+    this.dock = dockStep(this.dock, { ...at, dock: placed?.card ?? null,
+      blocked: blocked || !this.hoverHints || (!this.talking && !this.follow.dockHasRoom()), held: this.talking }, now);
+    this.near = dockStep(this.near, { ...at, dock: this.follow.placedCard('chip')?.card ?? null, blocked: blocked || this.presenceShown === false, 
+      held: dockOpen(this.dock) || this.panels.chip.takes(p) }, now);
     if (!was && dockOpen(this.dock)) this.panels.dock.start();
     const view = this.dockView(s.body);
     if (JSON.stringify(view) !== this.dockSent) this.pushState(view);
@@ -692,7 +697,7 @@ export class DesktopAssembly {
   private dockView(body: Rect | null): DockView {
     const side = this.follow.placedCard('dock')?.side;
     if (side) this.dockSide = side === 'left' || side === 'above' || side === 'split' ? side : 'right';
-    return { open: dockOpen(this.dock), ...(this.talking && { talking: true }), side: this.dockSide,
+    return { open: dockOpen(this.dock), ...(this.talking && { talking: true }), ...(dockOpen(this.near) && { over: true }), side: this.dockSide,
       compact: !!body && body.h < COMPACT_HEIGHT * this.unitAt({ x: body.x + body.w / 2, y: body.y }) };
   }
 

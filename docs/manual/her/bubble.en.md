@@ -7,7 +7,7 @@ target: {"page":"settings","group":"desktop","item":"beh.bubble"}
 related: quick-input, notifications, reminders, dispatch-tasks, hide
 ---
 
-What the Operator says, reminders and things waiting for your approval all appear in a bubble beside her. Next to it are her face, which tells her mood or that she is thinking or busy, and a column of small icons for what is going on and what is waiting for you. Both are on by default.
+What the Operator says, reminders and things waiting for your approval all appear in a bubble beside her. Next to it are her face, which tells her mood or that she is thinking or busy, and a column of small icons for what is waiting for you. Move the mouse onto her and it also lists what is going on. Both are on by default.
 
 ## Bubbles
 
@@ -76,15 +76,15 @@ They come hours apart, and not while she is hidden, busy, dancing or playing car
 
 ## The icons beside her
 
-At the top is her face: her mood, or that she is thinking or busy. Hold the mouse over it to read what she is doing, whether Do Not Disturb or mute is on, the round and the minutes left in a focus session, the step her task has reached, the background tasks and the GPU load. When there is a task, click her face to open Tasks. Below it come, in this order, what is going on, what waits for you, and the microphone or a collaboration.
+At the top is her face: her mood, or that she is thinking or busy. Hold the mouse over it to read what she is doing, whether Do Not Disturb or mute is on, the round and the minutes left in a focus session, the step her task has reached, the background tasks and the GPU load. When there is a task, click her face to open Tasks. Below it come, in this order, what waits for you, the microphone or a collaboration, and the eye while she looks at your screen. Hold the mouse over her for a moment and what is going on fades in beside her face; move it away and that fades out.
 
 She has eight moods: low, a bit low, calm, pleased, happy, delighted, lively and lazy. Each has a face of its own; hold the mouse over it to read which one it is and, for half an hour, what brought it about when that was a pat, a gift, the end of a task or the like. When she is low, she herself looks sad for only about a minute; after that this icon tells you that she is not over it yet. The disc on Home says it too.
 
 ### What is going on
 
-There are at most three icons, the most important on top. The rest are counted beside the last icon as “+” and a number; hold the mouse over it to read them all. There is no icon when nothing in particular goes on, and there are fewer when many things wait for you.
+These show only while the mouse is on her or on this column; the eye alone always shows. There are at most three icons, the most important nearest to her. The rest are counted beside the last icon as “+” and a number; hold the mouse over it to read them all. There is no icon when nothing in particular goes on.
 
-The order from top to bottom:
+The order, from her outwards:
 
 | Icon | Meaning |
 | --- | --- |
@@ -97,7 +97,7 @@ The order from top to bottom:
 | White stopwatch | The focus timer, with the minutes left and, with several rounds, which round it is or that a break runs. Click it to add 5 minutes |
 | Bulb, newspaper, box, monitor, circling arrows | Thinking of something to tell you, preparing the Daily Brief, sorting memories, sorting screen notes, looking for repeated steps to save you |
 
-When you ask her to look at the screen, the eye comes first and flashes. During Live Desktop Collaboration, its own icon tells what she does. While she dances or follows a video, the whole column is away. The eye does not tell whether [Screen Awareness](../sense/screen-awareness.en.md) is on; see the top of the home page for that.
+When you ask her to look at the screen, the eye flashes. During Live Desktop Collaboration, its own icon tells what she does. While she dances or follows a video, the whole column is away. The eye does not tell whether [Screen Awareness](../sense/screen-awareness.en.md) is on; see the top of the home page for that.
 
 ### Waiting for you
 
@@ -122,7 +122,7 @@ These always stay visible.
 
 ## Buttons on hover
 
-Hold the mouse over her for a moment and three buttons appear. Her face moves aside for a while; the icons stay:
+Hold the mouse over her for a moment and three buttons appear:
 
 | Button | What it does |
 | --- | --- |
@@ -144,7 +144,7 @@ In **Desktop Overlays** in [Settings › Desktop](app:settings/desktop/beh.rail)
 
 | Setting | Default | What happens when you turn it off or change it |
 | --- | --- | --- |
-| Status Icon | Always | **When Needed** shows icons only when something waits for you, failed, is due or unread, or while she records, reads the screen or works with you. **Off** hides the whole column |
+| Status Icon | Always | **When Needed** puts her face away too, and shows icons only when something waits for you, failed, is due or unread, or while she records, looks at the screen or works with you; her face and what is going on fade in while the mouse is on her. **Off** hides the whole column |
 | Mood Bubble | On | Off: no faces pop up over her head |
 | Visiting Dragons | On | Off: the dragons no longer come |
 | Speech Bubble | On | Off hides what she says and her thoughts. Reminders, approvals, errors and results still appear |

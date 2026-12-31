@@ -1,5 +1,5 @@
-/* The fixed-size chip panel: transparent, clicks pass through all but the marks. Her face, what she does, the primary marks and the state
-   marks stack in a 34 px column at the panel's centre, aligned to her side; capsules and the tips run away from her. */
+/* The fixed-size chip panel: transparent, clicks pass through all but the marks. Her face, the primary marks and the state marks
+   stack in a 34 px column at the panel's centre, aligned to her side; capsules and the tips run away from her. */
 .root {
   /* The tips' soft top light, as the bubble's. */
   --chip-light: linear-gradient(color-mix(in srgb, #fff 6%, transparent), transparent 40%);
@@ -28,6 +28,36 @@
   gap: var(--ef-sp-8);
   align-items: flex-start;
   animation: chip-in 220ms cubic-bezier(0.34, 1.4, 0.64, 1) backwards;
+}
+
+/* The top mark, and away from her what shows while the pointer is on her, which leaves in ChipRoot's OUT_MS. */
+.row,
+.wide {
+  display: flex;
+  gap: var(--ef-sp-8);
+}
+
+.row {
+  position: relative;
+}
+
+.root[data-tip='left'] :is(.row, .wide) {
+  flex-direction: row-reverse;
+}
+
+.wide {
+  transition: opacity 150ms var(--ef-ease-g-fade);
+  animation: chip-wide 150ms var(--ef-ease-g-fade) backwards;
+}
+
+.wide[inert] {
+  opacity: 0;
+}
+
+@keyframes chip-wide {
+  from {
+    opacity: 0;
+  }
 }
 
 .root[data-tip='left'] .col {
@@ -114,6 +144,21 @@
 .root[data-tip='left'] .tip {
   --tip-from: 4px;
   right: calc(100% + 6px);
+}
+
+/* With the row out, its tips go under it, from her side on, where the panel has their width. */
+.row[data-wide] .slot {
+  position: static;
+}
+
+.root .row[data-wide] .tip {
+  inset: calc(100% + 6px) auto auto 0;
+  z-index: 2;
+  translate: none;
+}
+
+.root[data-tip='left'] .row[data-wide] .tip {
+  inset: calc(100% + 6px) 0 auto auto;
 }
 
 @keyframes chip-tip {

@@ -31,6 +31,8 @@ import styles from './ChipRoot.module.css';
 
 /** A screen read lights the eye this long, and a glance shows it at least so long. */
 const LOOK_MS = 2000;
+/** How long what goes on takes to fade out after the pointer (.wide). */
+const OUT_MS = 150;
 /** What a press on the focus session's mark adds to its round or break. */
 const ADD_MINUTES = 5;
 
@@ -46,7 +48,7 @@ const placeOf = (a: DesktopAnchor | null) => ({ docked: a?.docked ?? null, tipSi
 /** What the column reads of the desktop state. */
 const chipState = (s: DesktopState | null) =>
   s && {
-    dockOpen: s.dock.open, hidden: s.hidden, gpuLoad: s.gpuLoad, live: s.live, watch: s.watch?.watch, unread: s.unread, bubbleOpacity: s.bubbleOpacity,
+    over: s.dock.over === true, hidden: s.hidden, gpuLoad: s.gpuLoad, live: s.live, watch: s.watch?.watch, unread: s.unread, bubbleOpacity: s.bubbleOpacity,
     quiet: s.quiet, waiting: s.waiting, performing: s.performing, showPresence: s.showPresence,
     downloads: s.downloads ?? 0, speaking: Object.values(s.playback ?? {}).includes('playing'),
   };
@@ -127,8 +129,15 @@ export function ChipRoot() {
   const asking = asks.filter((c) => !c.collapsed).length;
   const told = new Set(asking > 0 || newestNotice(cards, 'drop') ? [] : Object.keys(newestNotice(cards, 'reminder')?.timed_revisions ?? {}));
   const shown = !anchor.docked && !state?.performing;
-  // Her hover buttons are open: only the marks stay.
-  const near = state?.dockOpen === true;
+  // What goes on shows while the pointer is on her, and leaves after it.
+  const over = state?.over === true;
+  const [wide, setWide] = useState(over);
+  if (over && !wide) setWide(true);
+  useEffect(() => {
+    if (over) return;
+    const timer = setTimeout(() => setWide(false), OUT_MS);
+    return () => clearTimeout(timer);
+  }, [over]);
   const gpuLoad = state?.gpuLoad ?? null;
 
   // agentd's clock: its time at the snapshot, plus the local time since it arrived.
@@ -136,10 +145,10 @@ export function ChipRoot() {
   const now = Date.now() + (presence?.sampled_at != null ? presence.sampled_at * 1000 - received : 0);
   const live = state?.live;
   const collaboration = live?.on && !state?.hidden ? (live.pending ? 'review' : 'active') : undefined;
-  // 有事才显示 leaves out what asks nothing of the user: her face and what goes on, but for a screen read.
+  // 有事才显示 has her face come and go with what goes on.
   const auto = state?.showPresence === 'auto';
   const column = columnOf(presence, bar, now, { collaboration, watch: !!state?.watch, seen, unread: state?.unread?.count ?? 0, waiting: state?.waiting ?? 0, asking, told, listening,
-    eye: looked ? 'read' : glanced && 'glance', speaking: state?.speaking === true, downloads: state?.downloads ?? 0, auto });
+    eye: looked ? 'read' : glanced && 'glance', speaking: state?.speaking === true, downloads: state?.downloads ?? 0, all: wide });
   const rootRef = useRef<HTMLDivElement>(null);
   useRegions(rootRef);
   useMountedLog('chip');
@@ -225,7 +234,7 @@ export function ChipRoot() {
   const tipSide = anchor.tipSide;
   const mirror = tipSide === 'left';
   const primaries = column.primary.map(primary);
-  const mood = auto ? null : column.mood;
+  const mood = auto && !wide ? null : column.mood;
   const role = presence?.role, background = role?.background ?? [];
   const agent = plugins.personal_agent;
   // Her own run's plan, else the first background task.
@@ -252,9 +261,9 @@ export function ChipRoot() {
     last.cap = `+${column.folded.length}`;
     last.tip = [...last.tip, ...column.folded.map((d) => d.label)];
   }
-  const items = [...doing, ...primaries, ...column.signs.map(sign)];
+  const items = [...primaries, ...column.signs.map(sign), ...column.eyes.map(going)];
   // A mark clicked away under the mouse gets no mouseleave: a key no longer drawn is no hover.
-  const drawn = [...(mood && !near ? ['mood'] : []), ...items.map((i) => i.key)];
+  const drawn = [...(mood ? ['mood'] : []), ...[...items, ...doing].map((i) => i.key)];
   const hovered = (mouse != null && drawn.includes(mouse) ? mouse : null) ?? pointer;
   const why = mood && mood === presence?.role?.body.mood ? presence.role.body.mood_why : null;
   const about = mood === 'busy' ? doingOf(presence).label : why && t(`chip.moodWhy.${why}`);
@@ -270,6 +279,30 @@ export function ChipRoot() {
     gpuLoad && t(gpuLoad === 'settings' ? 'chip.loadSettings' : 'chip.loadBackground'),
   ].filter(isLine) : [];
 
+  const face = mood && (
+    <div key="mood" className={styles.slot}>
+      <span className={styles.face} data-region="" {...hover('mood')}>
+        <MoodMark mood={mood} label={moodTip.join('\n')} onClick={openTasks} />
+      </span>
+      {hovered === 'mood' && <div ref={(tip) => keepIn(tip)} className={styles.tip} data-down="" role="tooltip">{moodTip.map((line, i) => <div key={i}>{line}</div>)}</div>}
+    </div>
+  );
+  const slot = (it: Item) => (
+    <div key={it.key} className={styles.slot}>
+      <span className={styles.hit} data-region="" {...hover(it.key)}>
+        <StatusMark shape={it.shape} label={it.does ? `${it.label}\n${it.does}` : it.label} cap={hovered === it.key && it.does || it.cap} count={it.count} flash={it.flash} work={it.work} mirror={mirror} onClick={it.onClick} />
+      </span>
+      {hovered === it.key && (
+        // Not `ref={keepIn}`: a new function has each draw place it again.
+        <div ref={(tip) => keepIn(tip)} className={styles.tip} data-down={it.tip.length > 1 || it.shape === 'error' ? '' : undefined} role="tooltip">
+          {it.tip.map((line, i) => <div key={i} data-whole={it.shape === 'error' ? '' : undefined}>{line}</div>)}
+        </div>
+      )}
+    </div>
+  );
+
+  const [top, ...below] = [...(face && !auto ? [face] : []), ...items.map(slot)];
+
   return (
     <div
       ref={rootRef}
@@ -281,27 +314,17 @@ export function ChipRoot() {
       {shown && (
         // As tall as its marks: the drag region takes no clicks below them.
         <div className={styles.col} style={{ width: CHIP_COLUMN.width }} data-drag="" data-glass="" data-theme="dark">
-          {mood && !near && (
-            <div className={styles.slot}>
-              <span className={styles.face} data-region="" {...hover('mood')}>
-                <MoodMark mood={mood} label={moodTip.join('\n')} onClick={openTasks} />
-              </span>
-              {hovered === 'mood' && <div className={styles.tip} data-down="" role="tooltip">{moodTip.map((line, i) => <div key={i}>{line}</div>)}</div>}
-            </div>
-          )}
-          {items.map((it) => (
-            <div key={it.key} className={styles.slot}>
-              <span className={styles.hit} data-region="" {...hover(it.key)}>
-                <StatusMark shape={it.shape} label={it.does ? `${it.label}\n${it.does}` : it.label} cap={hovered === it.key && it.does || it.cap} count={it.count} flash={it.flash} work={it.work} mirror={mirror} onClick={it.onClick} />
-              </span>
-              {hovered === it.key && (
-                // Not `ref={keepIn}`: a new function has each draw place it again.
-                <div ref={(tip) => keepIn(tip)} className={styles.tip} data-down={it.tip.length > 1 || it.shape === 'error' ? '' : undefined} role="tooltip">
-                  {it.tip.map((line, i) => <div key={i} data-whole={it.shape === 'error' ? '' : undefined}>{line}</div>)}
-                </div>
-              )}
-            </div>
-          ))}
+          {/* What comes with the pointer stands out from the top mark: no mark moves, and her hover buttons below keep their room. */}
+          <div className={styles.row} data-wide={wide || undefined}>
+            {top}
+            {wide && (
+              <div className={styles.wide} inert={!over} aria-hidden={!over || undefined}>
+                {auto && face}
+                {doing.map(slot)}
+              </div>
+            )}
+          </div>
+          {below}
         </div>
       )}
     </div>

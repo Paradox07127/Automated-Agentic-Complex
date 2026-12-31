@@ -173,7 +173,9 @@ type SignKind = 'collaboration' | 'watch' | 'listening';
 interface StatusColumn {
   /** Null while offline. */
   mood: MoodKey | null;
-  /** What goes on now, first what matters most to the user; at most as many as the column has room for. */
+  /** That she looks at the screen, whether or not the pointer is on her. */
+  eyes: Doing[];
+  /** What else goes on now, first what matters most to the user; at most `DOING_MAX`, none unless `all`. */
   doing: Doing[];
   /** What goes on too and has no room: the last of `doing` tells it. */
   folded: Doing[];
@@ -203,8 +205,8 @@ interface ColumnInput {
   /** Her voice plays. */
   speaking: boolean;
   downloads: number;
-  /** 有事才显示: of what goes on, only a screen read shows. */
-  auto: boolean;
+  /** The pointer is on her: all that goes on shows. */
+  all: boolean;
 }
 
 /** The round or the break of the focus session and the minutes left in it, null when none runs. */
@@ -217,13 +219,13 @@ export function focusLine(p: DesktopPresence | null, now: number): string | null
 
 const PRIMARY_MAX = 3;
 const DOING_MAX = 3;
-/** The marks under her face that CHIP_COLUMN has room for. */
+/** The marks under her face that CHIP_COLUMN has room for; what goes on stands beside it. */
 const MARKS_MAX = 5;
 
 /** Her face, what she does, what waits on the user (`primary`) and what reads the user (`signs`). `bar` is her main line, `now` agentd's clock in epoch ms. */
-export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number, { collaboration, watch, seen, unread, waiting, asking, told, listening, eye, speaking, downloads, auto }: ColumnInput): StatusColumn {
+export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number, { collaboration, watch, seen, unread, waiting, asking, told, listening, eye, speaking, downloads, all }: ColumnInput): StatusColumn {
   const mark = (kind: PrimaryKind, rest: Partial<PrimaryMark> = {}): PrimaryMark => ({ kind, count: 0, errors: [], ...rest });
-  if (p?.offline) return { mood: null, doing: [], folded: [], primary: [mark('offline')], signs: [] };
+  if (p?.offline) return { mood: null, eyes: [], doing: [], folded: [], primary: [mark('offline')], signs: [] };
   const sessions = p?.sessions ?? [];
   const t = i18next.t;
   // 错误记录 has every failed turn; the chat has only those that answer the user.
@@ -286,14 +288,16 @@ export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number
     !collaboration && looks && bodyOf('observe'),
     focus !== null && { key: 'focus' as const, label: focus, shape: 'timer' as const, work: false },
     ...feature(UPKEEP),
-  ].filter((d) => d !== false && d.shape !== null && (!auto || d.key === 'look')) as Doing[];
+  ].filter((d) => d !== false && d.shape !== null) as Doing[];
+  const isEye = (d: Doing) => d.key === 'look' || d.key === 'body';
+  const rest = all ? going.filter((d) => !isEye(d)) : [];
   const signs = ([
     collaboration === 'active' && 'collaboration',
     watch && 'watch',
     listening && 'listening',
   ] as const).filter((k) => k !== false);
   const marks = primary.slice(0, PRIMARY_MAX);
-  const room = Math.min(DOING_MAX, MARKS_MAX - marks.length - signs.length);
+  const eyes = going.filter(isEye).slice(0, Math.max(0, MARKS_MAX - marks.length - signs.length));
 
   const bodyMood = role?.body.mood ?? 'normal';
   const mood: MoodKey =
@@ -302,5 +306,5 @@ export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number
     : activity === 'sleep' ? 'asleep'
     : BODY_MOODS.has(bodyMood) ? (bodyMood as MoodKey)
     : 'normal';
-  return { mood, doing: going.slice(0, room), folded: going.slice(room), primary: marks, signs };
+  return { mood, eyes, doing: rest.slice(0, DOING_MAX), folded: rest.slice(DOING_MAX), primary: marks, signs };
 }

@@ -14,9 +14,17 @@ afterEach(() => {
   window.location.hash = '';
 });
 
+const over = { open: false, side: 'right', compact: false, over: true } as const;
+
 function mount() {
   const h = desktopHarness('#/chip');
   render(<ChipRoot />);
+  return h;
+}
+/** `mount` with the pointer on her, which shows all that goes on. */
+async function mountOver() {
+  const h = mount();
+  await h.push.state(state({ dock: over }));
   return h;
 }
 const press = (name: string) => act(async () => void fireEvent.click(screen.getByRole('button', { name })));
@@ -71,7 +79,7 @@ it.each([
   ['own:a', /^\/tasks\?sel=own%3Aa/],
   [null, /^\/tasks\?tab=sessions$/],
 ])('an engine at work opens its session (%s)', async (session_id, route) => {
-  const h = mount();
+  const h = await mountOver();
   await h.push.presence({ role: role(), agents: [{ agent: 'claude', sessions: 1, titles: [], session_id }] });
   await press('Claude Code 工作中 │ 会话 1 个');
   expect(h.openMain.mock.lastCall![0]).toMatch(route);
@@ -97,7 +105,7 @@ const tipOf = (item: string) => {
 };
 
 it('gives each tool and feature of hers a mark of its own, and what the user sees her body do none', async () => {
-  const h = mount();
+  const h = await mountOver();
   for (const activity of ['cards', 'tea', 'read', 'sit', 'window_top', 'short_walk', 'accompany'] as const) {
     await h.push.presence(body(activity));
     expect(marks(), activity).toEqual([]);
@@ -123,7 +131,7 @@ it('gives each tool and feature of hers a mark of its own, and what the user see
 });
 
 it('of all that goes on shows what matters most to the user first, and folds the rest into the last mark', async () => {
-  const h = mount();
+  const h = await mountOver();
   const t = Date.now() / 1000;
   const busy: DesktopPresence = {
     sampled_at: t, role: role({ state: 'running_tool', tool: 'web', background: [{ run_id: 'b', title: '写周报', tool: 'write' }], body: { activity: 'sit', mood: null, mood_why: null } }),
@@ -133,17 +141,16 @@ it('of all that goes on shows what matters most to the user first, and folds the
   expect(marks()).toEqual(['上网查资料中', '后台任务 1 个', 'Claude Code 工作中 │ 会话 2 个']);
   screen.getByText('+4');
   expect(tipOf('agent:claude')).toEqual(['Claude Code 工作中 │ 会话 2 个', '修登录', 'Codex 工作中 │ 会话 1 个', '生成动作中', '专注 剩余 2 分钟', '整理记忆中']);
-  // What waits for the user keeps its place, and the column its height.
-  await h.push.state(state({ waiting: 1, unread: { count: 1, text: '在吗' } }));
+  await h.push.state(state({ dock: over, waiting: 1, unread: { count: 1, text: '在吗' } }));
   await h.push.presence({ ...busy, pending: pendingOf({ reminders: [{ id: 'r', at: 1, state: 'due' }] }) });
-  expect(marks()).toEqual(['上网查资料中', '后台任务 1 个', '待处理 1 项', '提醒 1 条', '未读 1 条']);
-  await h.push.state(state({ downloads: 2 }));
+  expect(marks()).toEqual(['上网查资料中', '后台任务 1 个', 'Claude Code 工作中 │ 会话 2 个', '待处理 1 项', '提醒 1 条', '未读 1 条']);
+  await h.push.state(state({ dock: over, downloads: 2 }));
   await h.push.presence({ role: role({ body: { activity: 'accompany', mood: null, mood_why: null } }), agents: [{ agent: 'codex', sessions: 1, titles: [], session_id: null }], tasks: [], focus: null, pending: pendingOf({}) });
   expect(marks()).toEqual(['Codex 工作中 │ 会话 1 个', '下载中 2 项']);
 });
 
 it('tells how far the game dailies are, and the task under way in the tip', async () => {
-  const h = mount();
+  const h = await mountOver();
   const told = async (dailies: DesktopPresence['dailies']) => {
     await h.push.presence({ ...body(null), dailies });
     return marks();
@@ -156,7 +163,7 @@ it('tells how far the game dailies are, and the task under way in the tip', asyn
 });
 
 it('tells the round or the break of the focus session, and a press on its mark adds five minutes', async () => {
-  const h = mount();
+  const h = await mountOver();
   const request = vi.spyOn(h.bridge.agentd, 'request').mockResolvedValue({ status: 200, body: { ok: true } } as never);
   const notice = vi.spyOn(h.bridge.desktop, 'notice');
   const t = Date.now() / 1000;
@@ -179,8 +186,8 @@ it('tells the round or the break of the focus session, and a press on its mark a
 });
 
 it('tells that she speaks while her voice plays, but for her work', async () => {
-  const h = mount();
-  await h.push.state(state({ playback: { u1: 'playing' } }));
+  const h = await mountOver();
+  await h.push.state(state({ dock: over, playback: { u1: 'playing' } }));
   await h.push.presence(body('sit'));
   expect(marks()).toEqual(['说话中']);
   await h.push.presence(body('sit', 'running_tool', 'read'));
@@ -200,7 +207,7 @@ it('wears the thinking and the busy face over her mood while she works', async (
 
 it('keeps the eye for a moment after a short glance, but not over work that starts', async () => {
   vi.useFakeTimers();
-  const h = mount();
+  const h = await mountOver();
   await h.push.presence(body('observe'));
   await h.push.presence(body(null));
   expect(marks()).toEqual(['观察屏幕']);
@@ -218,34 +225,47 @@ it('keeps the eye for a moment after a short glance, but not over work that star
 });
 
 it('tells in the tip of her face her states that hold no icon', async () => {
-  const h = mount();
+  const h = await mountOver();
   const t = Date.now() / 1000;
   await h.push.presence({ sampled_at: t, role: { state: 'running_tool', tool: 'read', run_id: 'r1', since: t, background: [{ run_id: 'b', title: null, tool: null }], failed: [], body: { activity: null, mood: null, mood_why: null } },
     sessions: [{ id: 's1', status: 'done', own_app: false, updated_at: t }], focus: { until: t + 90, round: 1, rounds: 1, resting: false }, voice: { muted: true } });
-  await h.push.state(state({ quiet: true, gpuLoad: 'background' }));
+  await h.push.state(state({ dock: over, quiet: true, gpuLoad: 'background' }));
   expect(marks()).toEqual(['读取文件中', '后台任务 1 个', '专注 剩余 2 分钟\n+5 分钟']);
   fireEvent.mouseEnter(document.querySelector('[data-item="mood"]')!);
   expect(Array.from(screen.getByRole('tooltip').children, (line) => line.textContent)).toEqual(
     ['在处理任务：读取文件中', '免打扰中', '已静音', '专注 剩余 2 分钟', '后台任务 1 个', '其他程序显卡占用较高，画面可能卡顿']);
 });
 
-it('with 有事才显示 draws nothing until something needs the user, then only its mark', async () => {
-  const h = mount();
-  await h.push.state(state({ showPresence: 'auto' }));
-  await h.push.presence(body('observe'));
-  expect([screen.queryByRole('button'), screen.queryByRole('img')]).toEqual([null, null]);
-  await h.push.state(state({ showPresence: 'auto', waiting: 1 }));
-  screen.getByRole('button', { name: '待处理 1 项' });
-  expect(screen.queryByRole('img')).toBeNull();
-});
+/** The marks in reading order, her face as `face`, but for what fades out. */
+const column = () => [...document.querySelectorAll('[data-item]')].filter((el) => !el.closest('[inert]')).map((el) => (el.getAttribute('data-item') === 'mood' ? 'face' : el.firstElementChild!.getAttribute('aria-label')));
 
-it('keeps the marks, and only them, while her hover buttons are open', async () => {
+it.each([
+  ['always', ['face', '待处理 1 项'], ['生成动作中']],
+  ['auto', ['待处理 1 项'], ['face', '生成动作中']],
+] as const)('%s: what goes on comes with the pointer on her beside what was there, and fades out after it', async (showPresence, rest, row) => {
+  vi.useFakeTimers();
   const h = mount();
   await h.push.presence({ role: role(), tasks: ['motion'] });
-  await h.push.state(state({ waiting: 1, dock: { open: true, side: 'right', compact: false } }));
-  screen.getByRole('button', { name: '待处理 1 项' });
-  screen.getByRole('img', { name: '生成动作中' });
-  expect(screen.queryByRole('img', { name: '平静' })).toBeNull();
+  await h.push.state(state({ showPresence, waiting: 1 }));
+  expect(column()).toEqual(rest);
+  await h.push.state(state({ showPresence, waiting: 1, dock: over }));
+  // Out from the top mark: the others keep their place.
+  expect(column()).toEqual([rest[0], ...row, ...rest.slice(1)]);
+  await h.push.state(state({ showPresence, waiting: 1 }));
+  expect(column()).toEqual(rest);
+  expect(document.querySelectorAll('[inert] [data-item]').length).toBe(row.length);
+  await act(async () => vi.advanceTimersByTime(1000));
+  expect(document.querySelector('[inert]')).toBeNull();
+});
+
+it.each(['always', 'auto'] as const)('%s: shows without the pointer that she looks at the screen, and that she records', async (showPresence) => {
+  const h = mount();
+  await h.push.state(state({ showPresence }));
+  await h.push.presence({ role: role(), tasks: ['look', 'motion'] });
+  expect(marks()).toEqual(['识读屏幕中']);
+  await h.push.presence({ ...body('observe'), tasks: [] });
+  await h.push.cards({ id: 'voice-hint', kind: 'notice', variant: 'voice', at: 1, phase: 'listening', title: '正在录音' });
+  expect(marks()).toEqual(['录音中', '观察屏幕']);
 });
 
 it('marks nothing while her bubble shows all that waits, else the whole count, as the menu bar', async () => {

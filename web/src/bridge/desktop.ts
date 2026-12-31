@@ -102,7 +102,7 @@ export interface DesktopState {
   quietUntil: number | null;
   /** Her hover buttons: open after a rest on her, on the side native placed them; compact while she is under 200 px tall. */
   dock: DesktopDock;
-  /** 状态图标: `auto` shows the column only while it has something to tell. */
+  /** 状态图标: `auto` shows her face only with the pointer on her, as both do what goes on. */
   showPresence?: 'always' | 'auto' | 'off';
   showHoverHints?: boolean;
   /** 开发者模式. */
@@ -147,6 +147,8 @@ interface DesktopPoses {
 
 interface DesktopDock {
   talking?: boolean;
+  /** The pointer rests on her or on the icons beside her, also while the buttons are off or have no room. */
+  over?: boolean;
   open: boolean;
   /** `split`: the panel spans her, a column of buttons at each end. */
   side: 'left' | 'right' | 'above' | 'split';

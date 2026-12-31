@@ -11,7 +11,7 @@ related: reminders, wheel, screen-awareness
 While you concentrate, she keeps you quiet company and tells you how long you worked when the time is up.
 
 1. Tell her “Focus with me for 25 minutes”. If you do not say how long, she asks. One round is at most 8 hours.
-2. When she says yes, it has started. A stopwatch appears beside her; hold the mouse over it to see the minutes left.
+2. When she says yes, it has started. Move the mouse onto her and a stopwatch appears beside her; hold the mouse over it to see the minutes left.
 3. When the time is up, she gives a short summary and asks whether you want a break.
 
 To end early, say “I’m done” or “Stop focusing”. You still get a summary, and any rounds still to come are dropped. If you stop within a minute, she only says that it ended right after it began.
@@ -44,7 +44,7 @@ It does not turn on the system’s Do Not Disturb. Other apps’ notifications s
 
 ## Good to know
 
-- The stopwatch may be missing while she does several things at once, or when the icons beside her are set to “When Needed”. Then just say “10 more minutes” or “How long is left?”.
+- The stopwatch shows while the mouse is on her, and may find no room while she does several things at once. Then just say “10 more minutes” or “How long is left?”.
 - With [Screen Awareness](app:features/plugins.screen_awareness) on, the summary also shows how long you spent in each kind of app.
 - If you reopen the app during focus and the time is not up, it carries on counting. If the time has already passed, there is no summary for that session. With several rounds, it goes on at the round or break that the time has reached.
 - The timer keeps running while the computer sleeps. If several rounds and breaks have passed when it wakes, she goes straight to the one that is due now and does not tell you what was missed.

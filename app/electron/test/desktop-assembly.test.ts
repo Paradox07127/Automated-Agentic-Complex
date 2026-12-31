@@ -10,6 +10,7 @@ import type { AgentdApi } from '../src/common/c6.ts';
 import { PageSession } from '../src/common/page.ts';
 import type { EventSource, StreamEvent } from '../src/common/page.ts';
 import type { Rect } from '../src/common/placement.ts';
+import { CHIP_PANEL } from '../../../protocol/ui-bridge/desktop.mts';
 import { MouseDowns } from '../src/main/attention/mouse-downs.ts';
 import { DesktopAssembly, type DesktopOptions } from '../src/main/desktop/assembly.ts';
 import { PanelGroup } from '../src/main/desktop/group.ts';
@@ -263,7 +264,7 @@ test('with 状态图标 off neither a presence, an unread nor a line starts the 
 test('turning 悬停提示 off closes the open dock and stops the hover reads', (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   let showHoverHints = true, reads = 0;
-  const h = setup({ state: () => ({ showHoverHints }), hover: () => {
+  const h = setup({ state: () => ({ showHoverHints, showPresence: 'off' }), hover: () => {
     reads += 1;
     return { present: true, within: () => true };
   } });
@@ -285,6 +286,39 @@ test('turning 悬停提示 off closes the open dock and stops the hover reads', 
   reads = 0;
   run();
   assert.equal(reads, 0);
+});
+
+test('the page of her icons hears that the pointer rests on her, with 悬停提示 off too, until it has left her and the icons', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let now = 0, on = false, mouse = { x: 0, y: 0 };
+  const h = setup({ state: () => ({ showHoverHints: false }), mouse: () => mouse, hover: () => ({ present: true, within: () => on }), unread: () => ({ count: 1, text: '第一句。' }) });
+  t.mock.method(performance, 'now', () => now);
+  const run = (ms: number) => {
+    for (let i = 0; i < ms / 34; i++) {
+      now += 34;
+      t.mock.timers.tick(34);
+    }
+  };
+  h.desktop.start();
+  h.desktop.inboxChanged();
+  h.call('/chip', 'window.setContentSize', [CHIP_PANEL]);
+  h.call('/chip', 'window.setInteractiveRegions', [
+    [{ x: 324, y: 4, width: 34, height: 34 }, { x: 408, y: 4, width: 34, height: 34 }], [{ x: 324, y: 4, w: 34, h: 34 }]]);
+  const states = h.watch('/chip', 'desktop.onState') as { dock: { open: boolean; over?: boolean } }[];
+  const over = () => states.at(-1)?.dock.over === true;
+  run(1000);
+  assert.equal(over(), false);
+  [on, mouse] = [true, { x: 700, y: 300 }];
+  run(1000);
+  assert.deepEqual([over(), h.desktop.dockShown], [true, false]);
+  const icons = h.desktop.visibleCards()[0]!;
+  // The last of the row out from the column.
+  [on, mouse] = [false, { x: icons.x + 84 + icons.w / 2, y: icons.y + icons.h / 2 }];
+  run(2000);
+  assert.equal(over(), true, 'on the icons');
+  mouse = { x: 5, y: 5 };
+  run(2000);
+  assert.equal(over(), false, 'elsewhere');
 });
 
 test('while she dances her buttons close and stay away, and an ask is a notification without her gesture; both come back after it', async (t) => {

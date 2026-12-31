@@ -118,7 +118,7 @@ About changing the setup:
 - What you typed in yourself, such as an account, a friend's name or a file path, she can neither see nor change. Fill it in in MaaEnd.
 - For Arknights she can change which tasks the standard dailies do and the stage. A list you wrote yourself she can only read.
 
-During a run, the status icon beside her shows the game and how many tasks are done. The icon hides while a fullscreen game is in front; ask her how far it is. At the end she says the result and shows a card: everything worked, or which tasks did not. Why a task did not work is in the log of the tool itself: the log of MaaEnd, or the folder that `maa dir log` shows.
+During a run, move the mouse onto her and an icon for the dailies appears beside her; hold the mouse over it to read the game and how many tasks are done. The icon hides while a fullscreen game is in front; ask her how far it is. At the end she says the result and shows a card: everything worked, or which tasks did not. Why a task did not work is in the log of the tool itself: the log of MaaEnd, or the folder that `maa dir log` shows.
 
 To hear how it goes along the way, turn on [Tell Progress During Dailies](app:features/dailiesProgress); it is off by default. After each task she says in one line whether it worked and what comes next. She does so over a full-screen Endfield too, as a subtitle at the top of the screen. Each line uses the AI Chat model once; with no model available she uses set sentences. She stays silent during Do Not Disturb, a meeting, a dance or a card game, while hidden, and while you have something else in full screen. When she is already speaking, the task waits for her next line.
 

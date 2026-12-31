@@ -90,7 +90,7 @@ export function createFakeDesktop(
       framing: FRAMINGS.find((f) => f === query().get('framing')) ?? 'full',
       quiet: false,
       quietUntil: null,
-      dock: { open: query().get('dock') !== 'closed', side: 'right', compact: false },
+      dock: { open: query().get('dock') !== 'closed', over: query().get('dock') !== 'away', side: 'right', compact: false },
       characters: roster().map((c) => ({ id: c.id, name: c.name })),
       hotkeys: { hk_quick: 'control+option+space', hk_ptt: 'right_option', hk_look: 'control+option+l', hk_hide: 'control+option+h', hk_pass: 'control+option+p', hk_wheel: 'control+option+r',
         hk_page_chat: 'command+2', hk_page_tasks: 'command+5', hk_page_memory: 'command+3', hk_page_features: 'command+6' },
