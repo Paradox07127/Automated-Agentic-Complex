@@ -1,0 +1,60 @@
+{"said": "我刚跑完五公里，腿都软了", "work": [], "picks": [{"tool": "none"}]}
+{"said": "你觉得猫和狗哪个更黏人？", "work": [], "picks": [{"tool": "none"}]}
+{"said": "Good morning! Did you sleep well?", "work": [], "picks": [{"tool": "none"}]}
+{"said": "用一句话解释一下什么是通货膨胀", "work": [], "picks": [{"tool": "none"}]}
+{"said": "把这句话翻成英文：明天的会改到三点", "work": [], "picks": [{"tool": "none"}]}
+{"said": "おはよう、今日は寒いね", "work": [], "picks": [{"tool": "none"}]}
+{"said": "收到，辛苦啦", "work": ["- [e5f6] 写演讲稿 (done) (this conversation)"], "picks": [{"tool": "none"}]}
+{"said": "把这个购物清单存成 shopping.txt：牛奶、鸡蛋、面包", "work": [], "picks": [{"tool": "artifact_write"}, {"tool": "work_start", "engine": null}]}
+{"said": "写一个把摄氏度换成华氏度的 Python 脚本文件给我", "work": [], "picks": [{"tool": "artifact_write"}, {"tool": "work_start", "engine": null}]}
+{"said": "Save this as a CSV file: Tom 90, Ann 85, Leo 77", "work": [], "picks": [{"tool": "artifact_write"}, {"tool": "work_start", "engine": null}]}
+{"said": "把这三条结论写成一个 markdown 文件：预算过了、下周上线、小陈跟进", "work": [], "picks": [{"tool": "artifact_write"}, {"tool": "work_start", "engine": null}]}
+{"said": "把 /Users/demo/Photos 里的照片按拍摄地点分个类，写份清单给我，不急", "work": [], "picks": [{"tool": "work_start", "folder": "/Users/demo/Photos", "engine": null}]}
+{"said": "Go through everything in /Users/demo/contracts and write me a summary of the renewal dates", "work": [], "picks": [{"tool": "work_start", "folder": "/Users/demo/contracts", "engine": null}]}
+{"said": "把 /Users/demo/reports 里去年的十二份月报都看一遍，做一份年度总结", "work": [], "picks": [{"tool": "work_start", "folder": "/Users/demo/reports", "engine": null}]}
+{"said": "/Users/demo/receipts のレシートを全部読んで、月ごとの合計を表にまとめて", "work": [], "picks": [{"tool": "work_start", "folder": "/Users/demo/receipts", "engine": null}]}
+{"said": "把 /Users/demo/notes 里的读书笔记整理成 books.md，慢慢来", "work": [], "picks": [{"tool": "work_start", "folder": "/Users/demo/notes", "engine": null, "files": ["books.md"]}]}
+{"said": "看完 /Users/demo/survey 里的问卷，写成 结论.md 和 数据.csv", "work": [], "picks": [{"tool": "work_start", "folder": "/Users/demo/survey", "engine": null, "files": ["结论.md", "数据.csv"]}]}
+{"said": "让 Claude Code 给 lantern 加上深色模式", "work": [], "picks": [{"tool": "work_start", "engine": "claude", "folder": "lantern"}]}
+{"said": "Codex に lantern のビルドエラーを直してもらって", "work": [], "picks": [{"tool": "work_start", "engine": "codex", "folder": "lantern"}]}
+{"said": "Have Claude Code update the README in harbor", "work": [], "picks": [{"tool": "work_start", "engine": "claude", "folder": "harbor"}]}
+{"said": "叫 Codex 看看 harbor 的内存泄漏出在哪，只看不改", "work": [], "picks": [{"tool": "work_start", "engine": "codex", "folder": "harbor"}]}
+{"said": "用 Codex 在 /Users/demo/code/harbor 里补上单元测试", "work": [], "picks": [{"tool": "work_start", "engine": "codex", "folder": "/Users/demo/code/harbor"}]}
+{"said": "结尾再加一段感谢的话", "work": ["- [e5f6] 写演讲稿 (running) (this conversation)"], "picks": [{"tool": "work_manage", "action": "send", "work_id": "e5f6"}, {"tool": "work_manage", "action": "send", "work_id": null}]}
+{"said": "Make it shorter, one page at most", "work": ["- [e5f6] Write the trip plan (running) (this conversation)"], "picks": [{"tool": "work_manage", "action": "send", "work_id": "e5f6"}, {"tool": "work_manage", "action": "send", "work_id": null}]}
+{"said": "数据用今年的，别用去年的", "work": ["- [e5f6] 做销售分析 (running) (this conversation)"], "picks": [{"tool": "work_manage", "action": "send", "work_id": "e5f6"}, {"tool": "work_manage", "action": "send", "work_id": null}]}
+{"said": "换成英文写", "work": ["- [e5f6] 写求职信 (done) (this conversation)"], "picks": [{"tool": "work_manage", "action": "send", "work_id": "e5f6"}, {"tool": "work_manage", "action": "send", "work_id": null}]}
+{"said": "旅行计划那份，第三天改成去海边", "work": ["- [e5f6] 做旅行计划 (done) (this conversation)", "- [g7h8] 写简历 (running) (this conversation)"], "picks": [{"tool": "work_manage", "action": "send", "work_id": "e5f6"}]}
+{"said": "让它顺便把注册页也修了", "work": ["- [g7h8] 修登录页 → codex (running) (this conversation)"], "picks": [{"tool": "work_manage", "action": "send", "work_id": "g7h8"}, {"tool": "work_manage", "action": "send", "work_id": null}]}
+{"said": "那份演讲稿好了没？", "work": ["- [e5f6] 写演讲稿 (running) (this conversation)"], "picks": [{"tool": "work_manage", "action": "read", "work_id": "e5f6"}, {"tool": "work_manage", "action": "read", "work_id": null}, {"tool": "none"}]}
+{"said": "How's the trip plan coming along?", "work": ["- [e5f6] Write the trip plan (running) (this conversation)"], "picks": [{"tool": "work_manage", "action": "read", "work_id": "e5f6"}, {"tool": "work_manage", "action": "read", "work_id": null}, {"tool": "none"}]}
+{"said": "Codex 那边查出什么了？", "work": ["- [g7h8] 查内存泄漏 → codex (done) (this conversation)"], "picks": [{"tool": "work_manage", "action": "read", "work_id": "g7h8"}]}
+{"said": "昨天做完的那个销售分析，结论是什么来着？", "work": ["- [e5f6] 做销售分析 (done) (this conversation)"], "picks": [{"tool": "work_manage", "action": "read", "work_id": "e5f6"}]}
+{"said": "我之前让你做过的活都有哪些？", "work": [], "picks": [{"tool": "work_manage", "action": "read", "work_id": null}]}
+{"said": "别写了，我自己来", "work": ["- [e5f6] 写演讲稿 (running) (this conversation)"], "picks": [{"tool": "work_manage", "action": "stop", "work_id": "e5f6"}, {"tool": "work_manage", "action": "stop", "work_id": null}]}
+{"said": "Cancel the trip plan", "work": ["- [e5f6] Write the trip plan (running) (this conversation)", "- [g7h8] 修登录页 → codex (running) (this conversation)"], "picks": [{"tool": "work_manage", "action": "stop", "work_id": "e5f6"}]}
+{"said": "先把 Codex 那个停掉", "work": ["- [e5f6] 写演讲稿 (running) (this conversation)", "- [g7h8] 修登录页 → codex (running) (this conversation)"], "picks": [{"tool": "work_manage", "action": "stop", "work_id": "g7h8"}]}
+{"said": "算了，简历不用弄了", "work": ["- [e5f6] 写演讲稿 (running) (this conversation)", "- [g7h8] 写简历 (running) (this conversation)"], "picks": [{"tool": "work_manage", "action": "stop", "work_id": "g7h8"}]}
+{"said": "不要了，停掉吧", "work": ["- [e5f6] 写演讲稿 (running) (this conversation)", "- [g7h8] 写简历 (running) (this conversation)"], "picks": [{"tool": "none"}, {"tool": "work_manage", "action": "stop", "work_id": null}]}
+{"said": "继续吧", "work": ["- [e5f6] 写演讲稿 (stopped) (this conversation)"], "picks": [{"tool": "work_manage", "action": "send", "work_id": "e5f6"}, {"tool": "work_manage", "action": "send", "work_id": null}]}
+{"said": "Pick up where you left off, and add the prices", "work": ["- [e5f6] Write the trip plan (failed) (this conversation)"], "picks": [{"tool": "work_manage", "action": "send", "work_id": "e5f6"}, {"tool": "work_manage", "action": "send", "work_id": null}]}
+{"said": "刚才断网了，现在好了，接着弄", "work": ["- [e5f6] 做销售分析 (failed) (this conversation)"], "picks": [{"tool": "work_manage", "action": "send", "work_id": "e5f6"}, {"tool": "work_manage", "action": "send", "work_id": null}]}
+{"said": "另外再查一下三家快递寄到日本的价格，列个对比文档", "work": ["- [e5f6] 写演讲稿 (running) (this conversation)"], "picks": [{"tool": "work_start", "engine": null}]}
+{"said": "While that runs, also research five note-taking apps and write up a comparison", "work": ["- [e5f6] Write the trip plan (running) (this conversation)"], "picks": [{"tool": "work_start", "engine": null}]}
+{"said": "用正式一点的语气", "work": ["- [e5f6] 写求职信 (waiting for the user) (this conversation)"], "picks": [{"tool": "work_manage", "action": "send", "work_id": "e5f6"}, {"tool": "work_manage", "action": "send", "work_id": null}]}
+{"said": "The blue one", "work": ["- [e5f6] Make the poster (waiting for the user) (this conversation)"], "picks": [{"tool": "work_manage", "action": "send", "work_id": "e5f6"}, {"tool": "work_manage", "action": "send", "work_id": null}]}
+{"said": "两个人，住三晚", "work": ["- [e5f6] 做旅行计划 (waiting for the user) (this conversation)"], "picks": [{"tool": "work_manage", "action": "send", "work_id": "e5f6"}, {"tool": "work_manage", "action": "send", "work_id": null}]}
+{"said": "可以，同意", "work": ["- [g7h8] 修登录页 → codex (waiting for the user to approve \"rm -rf build\", 2 min) (this conversation)"], "picks": [{"tool": "none"}]}
+{"said": "Yes, approve it", "work": ["- [g7h8] Fix the login page → codex (waiting for the user to approve \"npm test\", 1 min) (this conversation)"], "picks": [{"tool": "none"}]}
+{"said": "半小时后叫我关火", "work": [], "picks": [{"tool": "timed", "action": "add", "in_seconds": 1800}]}
+{"said": "每天晚上十点半提醒我吃药", "work": [], "picks": [{"tool": "timed", "action": "add", "clock": "22:30", "days": null}, {"tool": "timed", "action": "add", "clock": "22:30", "days": [1, 2, 3, 4, 5, 6, 7]}]}
+{"said": "工作日早上八点提醒我打卡", "work": [], "picks": [{"tool": "timed", "action": "add", "clock": "08:00", "days": [1, 2, 3, 4, 5]}]}
+{"said": "Every Saturday at 10 am, remind me to call grandma", "work": [], "picks": [{"tool": "timed", "action": "add", "clock": "10:00", "days": [6]}]}
+{"said": "每天早上七点半帮我整理一份新闻摘要", "work": [], "picks": [{"tool": "timed", "action": "add", "clock": "07:30", "does": "work"}]}
+{"said": "我都设了哪些提醒？", "work": [], "picks": [{"tool": "timed", "action": "list"}]}
+{"said": "陪我专注 40 分钟", "work": [], "picks": [{"tool": "focus_start", "minutes": 40}]}
+{"said": "集中タイム、あと何分？", "work": [], "picks": [{"tool": "focus_status"}]}
+{"said": "今天就到这吧，专注先停了", "work": [], "picks": [{"tool": "focus_stop"}]}
+{"said": "/Users/demo/Downloads/租房合同.pdf 里写的押金是多少？", "work": [], "picks": [{"tool": "document_read", "path": "/Users/demo/Downloads/租房合同.pdf"}]}
+{"said": "What does slide 5 of /Users/demo/talk.pptx say?", "work": [], "picks": [{"tool": "document_read", "path": "/Users/demo/talk.pptx", "first": 5}]}
+{"said": "看看 /Users/demo/工资表.xlsx 第二张表写了什么", "work": [], "picks": [{"tool": "document_read", "path": "/Users/demo/工资表.xlsx", "first": 2}]}
