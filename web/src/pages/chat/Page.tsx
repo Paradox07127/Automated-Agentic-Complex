@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { type Conversation, type Task, versionOf } from '../../domain';
+import { type Conversation, saidByUser, type Task, versionOf } from '../../domain';
 import { canContinue, StopConfirm } from '../../features/task';
 import { appNow } from '../../bridge/clock';
 import { CONVERSATIONS_KEY } from '../../data/conversations';
@@ -90,7 +90,8 @@ export function ChatPage() {
   const { query: tasksQ, refetch: refetchTasks } = useChatTasks(conv);
   const { query: runtime, recheck: recheckRuntime } = useRuntime();
   const plugins = usePlugins();
-  const lookOff = pluginBlock('screen_reading', plugins)?.reason ?? null;
+  const pilot = current?.pilot ?? null;
+  const lookOff = pilot !== null ? t('pilot.textOnly', { name: pilot }) : pluginBlock('screen_reading', plugins)?.reason ?? null;
   // A line whose run stopped to ask the user a question is stored as a completed turn with no words too: only a trace
   // that settled completed, today's, makes such a turn an empty reply.
   const wordless = useMemo(() => turns.messages.filter((m) => m.kind === 'ai' && m.state === 'completed' && !m.text.trim() && !m.guide_actions?.length && !m.sticker), [turns.messages]);
@@ -183,7 +184,7 @@ export function ChatPage() {
     const code = [stored?.code, liveCodes.current.get(turnId)].find((c) => codeText(c));
     const f = code ? { reason: codeText(code)!, code, detail: stored?.detail ?? null } : null;
     // Other sources store her cue as user_text, which he never said.
-    const said = !history && (turn.source === 'text' || turn.source === 'voice') ? turn.user_text : undefined;
+    const said = !history && saidByUser(turn) ? turn.user_text : undefined;
     const later = history ? [] : wire.slice(at + 1);
     const again = replies.find((r) => r.retryOf === turnId && !r.cancelled && !r.error);
     const answered = again?.final || later.some((w) => w.user_text === said && w.state !== 'failed' && w.state !== 'cancelled');
@@ -439,16 +440,17 @@ export function ChatPage() {
         {writable && (
           <div className={styles.compose} data-g="composer" data-guide="chat-composer">
             <Composer
-              modelError={modelError}
+              pilot={pilot}
+              modelError={pilot === null ? modelError : null}
               piKey={piKey}
               history={history}
               busy={waiting}
-              kernel={kernel}
+              kernel={pilot === null ? kernel : null}
               kernelError={runtime.data?.info.error}
               failed={failed} sending={sending} notice={notice}
               lookOff={lookOff}
               emotes={emotes}
-              canAttach={opensFiles(plugins.personal_agent, runtime.data?.wire.routes.chat.backend)}
+              canAttach={pilot === null && opensFiles(plugins.personal_agent, runtime.data?.wire.routes.chat.backend)}
               topicId={slot}
               quote={quote} onClearQuote={() => setQuote(null)}
               onSend={(text, o) => {

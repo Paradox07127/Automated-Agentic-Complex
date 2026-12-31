@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CHIP_COLUMN, CHIP_PANEL, watchedName } from '../../../../protocol/ui-bridge/desktop.mts';
 import { getBridge, type DesktopAnchor, type DesktopState } from '../../bridge';
-import { extendFocus } from '../../bridge/agentd';
+import { extendFocus, takeBack } from '../../bridge/agentd';
 import type { StackPayload } from '../../bridge/protocol';
 import { watchStack } from '../../bridge/stackWatch';
 import { useBackendRecovering } from '../../data/runtimeSnapshot';
@@ -216,6 +216,10 @@ export function ChipRoot() {
   };
   const sign = (kind: (typeof column.signs)[number]): Item => {
     switch (kind) {
+      case 'pilot': {
+        const label = t('chip.pilot', { name: presence!.pilot! });
+        return { key: kind, shape: 'pilot', label, tip: [label], does: t('chip.takeBack'), onClick: () => void takeBack().catch(failNotice) };
+      }
       case 'collaboration': {
         const shape = !live?.receiving ? 'working' : live.phase === 'listening' ? 'listening'
           : live.phase === 'sharing' ? 'watching' : 'working';

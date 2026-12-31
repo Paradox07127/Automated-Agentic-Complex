@@ -24,6 +24,7 @@ import { permMissingText, type PermRow, unconfirmed } from '../settings/perms';
 import { nameOf as componentName } from '../../domain/components';
 import { type Components, useFirstUses, useMissing } from '../settings/groups/Components';
 import { ForgetRows } from '../settings/groups/Data';
+import { PilotRows } from '../settings/groups/Pilots';
 import { FeatureSettings } from '../settings/groups/FeatureRows';
 import type { Services } from '../settings/groups/ServicesData';
 import { featureRows, featureRowShown, groupOf, labelOf, OFF_ROWS } from '../settings/registry';
@@ -337,10 +338,11 @@ export function FeatureDetail({ id, graph, items, on, services, components, fram
               </div>
             )}
           </>
-        ) : server ? (
+        ) : isOn && id === 'external_access' ? (
           <div className={styles.rows}>
-            <ConfigRow kind="json" text={configText.json(server)} />
-            <ConfigRow kind="codex" text={configText.codex(server)} />
+            <PilotRows />
+            {server && <ConfigRow kind="json" text={configText.json(server)} />}
+            {server && <ConfigRow kind="codex" text={configText.codex(server)} />}
           </div>
         ) : (
           <p className={styles.none}>{t('featureBoard.noSettings')}</p>

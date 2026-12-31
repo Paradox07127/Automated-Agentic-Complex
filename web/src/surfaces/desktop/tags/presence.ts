@@ -167,8 +167,8 @@ export interface PrimaryMark {
   errors: UnseenError[];
 }
 
-/** What the user started that has her attention or reads the user, which always shows: a collaboration, 一起看, a recording microphone. */
-type SignKind = 'collaboration' | 'watch' | 'listening';
+/** What the user started that has her attention or reads the user, which always shows: a program that drives her, a collaboration, 一起看, a recording microphone. */
+type SignKind = 'pilot' | 'collaboration' | 'watch' | 'listening';
 
 interface StatusColumn {
   /** Null while offline. */
@@ -292,6 +292,7 @@ export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number
   const isEye = (d: Doing) => d.key === 'look' || d.key === 'body';
   const rest = all ? going.filter((d) => !isEye(d)) : [];
   const signs = ([
+    p?.pilot != null && 'pilot',
     collaboration === 'active' && 'collaboration',
     watch && 'watch',
     listening && 'listening',

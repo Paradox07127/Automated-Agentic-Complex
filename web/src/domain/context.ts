@@ -57,6 +57,8 @@ export interface Conversation {
   /** Send back as expected_version; goes up by one on every PUT. */
   revision: number;
   pinned: boolean;
+  /** The program the user talks to there; null: she herself. */
+  pilot: string | null;
   /** Its character's active conversation. */
   active: boolean;
   turn_count: number;

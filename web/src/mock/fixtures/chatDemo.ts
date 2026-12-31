@@ -18,7 +18,7 @@ export const C1_TURNS: WireTurn[] = [
   wireTurn(404, 'tr3', 'text', '顺便查下 HostLink 断线是哪次提交引入的？', '初步看是 10-27 那组改 HostLink 心跳超时的提交。现在前台正在运行周报任务，我只读看了提交记录；要细查的话，等周报结束后可以开一个任务。', atS(14, 29, 40), atS(14, 29, 46)),
 ];
 
-export const SPARSE_CONV: WireConversation = { id: S1, character_id: CHARACTER, title: 'HostLink 早上', pinned: false, archived: false, revision: 1, created_at: atS(10, 2), updated_at: atS(11, 6), turn_count: 4, active: true, preview: '嗯，记下了：重连超时先保持 1.5 秒。' };
+export const SPARSE_CONV: WireConversation = { id: S1, character_id: CHARACTER, title: 'HostLink 早上', pinned: false, archived: false, revision: 1, created_at: atS(10, 2), updated_at: atS(11, 6), turn_count: 4, pilot: null, active: true, preview: '嗯，记下了：重连超时先保持 1.5 秒。' };
 
 export const SPARSE_TURNS: WireTurn[] = [
   wireTurn(501, 'turn-s1-1', 'text', '早，今天先排查 HostLink 的断线。', '早。昨晚 23:40 之后断过两次，日志我留着，要看的时候叫我。', atS(10, 2, 15), atS(10, 2, 18)),
@@ -44,7 +44,7 @@ export const MEETUP_TURNS: WireTurn[] = [
   wireTurn(604, 'turn-meet-4', 'proactive', '', '去了可不能白去啊，你得给我出点主意，该说点什么做点什么来鼓励鼓励那些年轻人。', atS(14, 2), atS(14, 2, 4)),
 ];
 
-export const MEETUP_CONV: WireConversation = { id: MEETUP, character_id: CHARACTER, title: '应龙特勤队见面会', pinned: false, archived: false, revision: 1, created_at: atS(13, 58), updated_at: atS(14, 2, 4), turn_count: 4, active: false, preview: '' };
+export const MEETUP_CONV: WireConversation = { id: MEETUP, character_id: CHARACTER, title: '应龙特勤队见面会', pinned: false, archived: false, revision: 1, created_at: atS(13, 58), updated_at: atS(14, 2, 4), turn_count: 4, pilot: null, active: false, preview: '' };
 
 /** 佩丽卡 (`voice_a`), not on the desktop: her topics and their turns. */
 const OTHER = 'voice_a';
@@ -65,7 +65,7 @@ export const OTHER_TURNS: Record<string, WireTurn[]> = {
 
 const herConv = (id: string, title: string, days: number, o: Partial<WireConversation> = {}): WireConversation => {
   const t = OTHER_TURNS[id] ?? [];
-  return { id, character_id: OTHER, title, pinned: false, archived: false, revision: 1, created_at: (t[0]?.started_at ?? atS(9, 0)) - 60, updated_at: t.at(-1)?.ended_at ?? atS(9, 0) - days * DAY / 1000, turn_count: t.length, active: false, preview: '', ...o };
+  return { id, character_id: OTHER, title, pinned: false, archived: false, revision: 1, created_at: (t[0]?.started_at ?? atS(9, 0)) - 60, updated_at: t.at(-1)?.ended_at ?? atS(9, 0) - days * DAY / 1000, turn_count: t.length, pilot: null, active: false, preview: '', ...o };
 };
 
 export const OTHER_CONVS: WireConversation[] = [
@@ -93,7 +93,7 @@ export const FILES_TURNS: Record<string, WireTurn[]> = {
 
 const filesConv = (id: string, title: string, active: boolean): WireConversation => {
   const t = FILES_TURNS[id]![0]!;
-  return { id, character_id: CHARACTER, title, pinned: false, archived: false, revision: 1, created_at: t.started_at, updated_at: t.ended_at!, turn_count: 1, active, preview: t.reply };
+  return { id, character_id: CHARACTER, title, pinned: false, archived: false, revision: 1, created_at: t.started_at, updated_at: t.ended_at!, turn_count: 1, pilot: null, active, preview: t.reply };
 };
 
 export const FILES_CONVS = [filesConv(FILES_7, '季度汇报材料', true), filesConv(FILES_1, '本周周报', false)];

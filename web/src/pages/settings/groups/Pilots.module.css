@@ -1,0 +1,16 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+.field {
+  display: flex;
+  width: min(300px, 45vw);
+}
+
+.failed {
+  margin: 8px 0 0;
+  color: var(--ef-danger-text);
+}

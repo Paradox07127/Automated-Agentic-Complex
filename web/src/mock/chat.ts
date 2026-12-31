@@ -8,7 +8,8 @@ import { C1, C2, C3, C4, C5, C6, C7, C8, CHARACTER } from './fixtures/ids';
 import { hashQuery, pageAsks } from '../ui/pageQuery';
 
 // Chat page endpoints in agentd's shapes (control_panel.py, history.py Conversations). `state=error` and
-// `demo=sendfail` in the page URL select the error demos, `demo=sparse` the one-conversation list, `demo=files` replies that left files.
+// `demo=sendfail` in the page URL select the error demos, `demo=sparse` the one-conversation list, `demo=files` replies that left files,
+// `demo=pilot` a topic a bot answers in.
 
 const DAY_S = DAY / 1000;
 
@@ -24,6 +25,8 @@ const HISTORY: Record<string, WireTurn[]> = {
   [C5]: [wireTurn(61, 'tr61', 'text', '搬家要准备什么，列个清单。', '按「搬家前一周 / 前一天 / 当天」三段列好了，放在对话里。', atS(20, 38) - 8 * DAY_S, atS(20, 40) - 8 * DAY_S)],
 };
 
+const PILOT_CONV = 'c9b8a7f6e5d4c3b2a1f0e9d8c7b6a500';
+
 const archived = (id: string, title: string, days: number): WireConversation => ({
   id,
   character_id: CHARACTER,
@@ -34,6 +37,7 @@ const archived = (id: string, title: string, days: number): WireConversation => 
   created_at: atS(10, 0) - days * DAY_S,
   updated_at: atS(11, 0) - days * DAY_S,
   turn_count: 6,
+  pilot: null,
   active: false,
   preview: '',
 });
@@ -94,10 +98,10 @@ interface Run {
 /** The chat routes over their own copy of the rows: writes stay until the bridge that made them goes. */
 export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
   const full = pool(ROWS);
-  const demos: Record<string, Pool> = { sparse: pool([SPARSE_CONV]), files: pool(FILES_CONVS) };
+  const demos: Record<string, Pool> = { sparse: pool([SPARSE_CONV]), pilot: pool([{ ...SPARSE_CONV, id: PILOT_CONV, title: 'AstrBot', pilot: 'AstrBot' }]), files: pool(FILES_CONVS) };
   // The writes act on the list last shown.
   let current = full;
-  const turns: Record<string, WireTurn[]> = Object.fromEntries(Object.entries(TURNS).map(([id, t]) => [id, [...t]]));
+  const turns: Record<string, WireTurn[]> = Object.fromEntries(Object.entries({ ...TURNS, [PILOT_CONV]: TURNS[SPARSE_CONV.id]!.map((x) => ({ ...x, source: 'pilot' })) }).map(([id, t]) => [id, [...t]]));
   const runs: Record<string, Run> = {};
   const find = (id: string | undefined) => {
     for (const p of [full, ...Object.values(demos)]) {
@@ -113,7 +117,7 @@ export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
   /** history.py Conversations `_create`: a new topic, selected for its owner. */
   const open = (p: Pool, character: string, title: string): WireConversation => {
     const now = NOW / 1000;
-    const row: WireConversation = { id: `c9b8a7f6e5d4c3b2a1f0e9d8c7b6a${(0x5f9 + created++).toString(16)}`, character_id: character, title, pinned: false, archived: false, revision: 1, created_at: now, updated_at: now, turn_count: 0, active: true, preview: '' };
+    const row: WireConversation = { id: `c9b8a7f6e5d4c3b2a1f0e9d8c7b6a${(0x5f9 + created++).toString(16)}`, character_id: character, title, pinned: false, archived: false, revision: 1, created_at: now, updated_at: now, turn_count: 0, pilot: null, active: true, preview: '' };
     p.rows.unshift(row);
     p.actives[character] = row.id;
     turns[row.id] = [];

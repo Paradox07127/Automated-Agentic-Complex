@@ -131,7 +131,7 @@ export function createFakeDesktop(
       pending,
       agent: { state: 'working', since: null },
       focus: null, dailies: [],
-      voice: { muted: false },
+      voice: { muted: false }, pilot: null,
     };
   };
   const listeners = new Set<(s: DesktopState) => void>();

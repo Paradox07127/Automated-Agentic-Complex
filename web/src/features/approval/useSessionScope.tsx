@@ -19,14 +19,15 @@ export function useSessionScope(approval: Approval | null) {
   const { t } = useTranslation('features');
   const [on, setOn] = useState(false);
   const offered = approval != null && !approval.dangerous && approval.scope_ok;
-  const line = offered && approval.session_scope ? scopeLine(approval.session_scope) : null;
+  const pilot = approval?.session_scope?.kind === 'pilot';
+  const line = offered && approval.session_scope && !pilot ? scopeLine(approval.session_scope) : null;
   return {
     allow: offered && on ? ('allow_session' as const) : ('allow' as const),
     scope: offered && (
       <>
         <label className={styles.chk}>
           <input type="checkbox" checked={on} onChange={(e) => setOn(e.target.checked)} />
-          {t('approval.scopeCheck')}
+          {t(pilot ? 'approval.scopeCheckPilot' : 'approval.scopeCheck')}
         </label>
         {line && <p className={styles.meta}>{line}</p>}
       </>

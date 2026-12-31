@@ -12,6 +12,7 @@ const conv = (c: Pick<WireConversation, 'id' | 'title' | 'updated_at'> & Partial
   revision: 1,
   created_at: c.updated_at - 3600,
   turn_count: 4,
+  pilot: null,
   active: false,
   preview: '',
   ...c,

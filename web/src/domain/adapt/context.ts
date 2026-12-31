@@ -31,10 +31,14 @@ export function fromConversation(w: WireConversation, nowMs: number): Conversati
     pinned: w.pinned,
     active: w.active,
     turn_count: w.turn_count,
+    pilot: w.pilot,
     preview: w.preview,
     archived: w.archived,
   };
 }
+
+/** Whether `user_text` is the user's own words: `pilot` marks a turn that a program answered. */
+export const saidByUser = ({ source }: Pick<WireTurn, 'source'>): boolean => source === 'text' || source === 'voice' || source === 'pilot';
 
 /** Conversation turns, oldest first, as a me / ai message pair each. */
 export function turnsToMessages(turns: readonly WireTurn[]): Message[] {
@@ -42,7 +46,7 @@ export function turnsToMessages(turns: readonly WireTurn[]): Message[] {
   for (const t of turns) {
     const start = secToMs(t.started_at);
     const end = secToMsOrNull(t.ended_at);
-    const his = t.source === 'text' || t.source === 'voice';
+    const his = saidByUser(t);
     if (t.user_text && his) out.push({ kind: 'me', at: start, text: t.user_text, ...(t.turn_id ? { turn_id: t.turn_id } : {}), ...(t.emote ? { emote: t.emote } : {}) });
     // A completed line of his with no reply and nothing else keeps a row; the chat page tells an empty reply from a question to him.
     const empty = t.state === 'completed' && his && !t.guide_actions?.length;

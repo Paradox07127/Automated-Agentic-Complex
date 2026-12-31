@@ -1,0 +1,133 @@
+import { useMutation } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { forgetPilot, removeBot, saveBot } from '../../../bridge/agentd';
+import type { BotSaveRequestRequest, PilotsResponse } from '../../../bridge/agentd-routes.generated';
+import { usePilots } from '../../../data/pilots';
+import { Btn, Dialog, Field, Menu, SRow } from '../../../ui';
+import { GameSeg } from '../../../ui/game';
+import { failure } from '../api';
+import { useSettings } from '../ctx';
+import styles from './Pilots.module.css';
+
+type Bot = PilotsResponse['bots'][number];
+type Kind = Bot['kind'];
+const EXAMPLE: Record<Kind, string> = { onebot: 'ws://127.0.0.1:6199/ws', chat: 'http://127.0.0.1:8642/v1' };
+
+/** 外部智能体接入: the user's bots, the programs that may drive her unasked, and who drives her now. */
+export function PilotRows() {
+  const { t } = useTranslation(['settingsGroups', 'common', 'surfaces']);
+  const { model, agentdOff } = useSettings();
+  const { pilots, error, put, back, drive } = usePilots(!agentdOff);
+  const [editing, setEditing] = useState<Bot | 'new' | null>(null);
+  const failed = (e: unknown) => model.notify({ message: failure(e).text, severity: 'danger' });
+  const { bots = [], allowed = [], driving = null } = pilots ?? {};
+  const others = [...new Set([...allowed, ...(driving !== null && !bots.some((b) => b.name === driving) ? [driving] : [])])];
+  const takeBack = <Btn size="sm" loading={back.isPending} onClick={() => back.mutate(undefined, { onError: failed })}>{t('pilots.takeBack')}</Btn>;
+  return (
+    <>
+      {bots.map((bot) => {
+        const refused = drive.variables === bot.id && drive.data?.reason;
+        const now = driving === bot.name;
+        return (
+          <SRow
+            key={bot.id}
+            id={`bot-${bot.id}`}
+            data-keep-description
+            title={bot.name}
+            desc={now ? t('pilots.driving') : refused ? t(`pilots.why.${refused}`) : bot.url}
+            descTone={now ? 'ok' : refused ? 'bad' : undefined}
+            control={
+              <>
+                {now ? takeBack : <Btn size="sm" loading={drive.isPending && drive.variables === bot.id} disabled={drive.isPending} onClick={() => drive.mutate(bot.id, { onError: failed })}>{t('pilots.drive')}</Btn>}
+                <Menu
+                  look="dots"
+                  align="right"
+                  label={t('pilots.more', { name: bot.name })}
+                  items={[
+                    { kind: 'item', label: t('pilots.edit'), onSelect: () => setEditing(bot) },
+                    { kind: 'item', label: t('common:actions.remove'), danger: true, onSelect: () => model.ask({
+                      title: t('pilots.removeTitle', { name: bot.name }), danger: true, alarm: t('pilots.removeWarning'), confirmLabel: t('common:actions.remove'),
+                      onConfirm: () => removeBot(bot.id).then((left) => void put(left), failed),
+                    }) },
+                  ]}
+                />
+              </>
+            }
+          />
+        );
+      })}
+      {others.map((name) => (
+        <SRow
+          key={name}
+          id={`pilot-${name}`}
+          data-keep-description
+          title={name}
+          desc={driving === name ? t('pilots.driving') : t('pilots.always')}
+          descTone={driving === name ? 'ok' : undefined}
+          control={
+            <>
+              {driving === name && takeBack}
+              {allowed.includes(name) && <Btn size="sm" variant="danger" tail="del" onClick={() => void forgetPilot(name).then(put, failed)}>{t('common:actions.remove')}</Btn>}
+            </>
+          }
+        />
+      ))}
+      <SRow
+        id="bot-add"
+        data-keep-description
+        title={t('pilots.add')}
+        desc={error ? failure(error).text : t('pilots.addDesc')}
+        descTone={error ? 'bad' : undefined}
+        control={<Btn size="sm" disabled={!pilots} onClick={() => setEditing('new')}>{t('pilots.addKey')}</Btn>}
+      />
+      {editing !== null && <BotDialog bot={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={put} />}
+    </>
+  );
+}
+
+function BotDialog({ bot, onClose, onSaved }: { bot: Bot | null; onClose: () => void; onSaved: (now: PilotsResponse) => void }) {
+  const { t } = useTranslation(['settingsGroups', 'common']);
+  const [kind, setKind] = useState<Kind>(bot?.kind ?? 'onebot');
+  const [name, setName] = useState(bot?.name ?? '');
+  const [url, setUrl] = useState(bot?.url ?? '');
+  const [key, setKey] = useState('');
+  const [model, setModel] = useState(bot?.model ?? '');
+  const [user, setUser] = useState(bot?.user_id == null ? '' : String(bot.user_id));
+  const save = useMutation({
+    mutationFn: (body: BotSaveRequestRequest) => saveBot(body),
+    onSuccess: (now) => {
+      onSaved(now);
+      onClose();
+    },
+  });
+  const go = () => save.mutate({
+    ...(bot && { id: bot.id }), name: name.trim(), kind, url: url.trim(), ...(kind === 'chat' ? { model } : { user_id: user === '' ? null : Number(user) }), ...(key && { key }),
+  });
+  return (
+    <Dialog
+      open
+      title={t(bot ? 'pilots.editTitle' : 'pilots.add')}
+      onClose={onClose}
+      footer={
+        <>
+          <Btn variant="secondary" tail="close" onClick={onClose}>{t('common:actions.cancel')}</Btn>
+          <Btn variant="primary" loading={save.isPending} disabled={!name.trim() || !url.trim()} onClick={go}>{t('common:actions.save')}</Btn>
+        </>
+      }
+    >
+      <div className={styles.form}>
+        <SRow id="bot-kind" data-keep-description title={t('pilots.kindLabel')} desc={t(`pilots.kindDesc.${kind}`)}
+          control={<GameSeg label={t('pilots.kindLabel')} value={kind} width="auto" options={(['onebot', 'chat'] as const).map((k) => ({ value: k, label: t(`pilots.kind.${k}`) }))} onChange={(k) => setKind(k as Kind)} />} />
+        <SRow id="bot-name" title={t('pilots.name')} control={<span className={styles.field}><Field label={t('pilots.name')} value={name} maxLength={40} onChange={setName} /></span>} />
+        <SRow id="bot-url" title={t('pilots.url')} control={<span className={styles.field}><Field label={t('pilots.url')} value={url} placeholder={EXAMPLE[kind]} onChange={setUrl} /></span>} />
+        <SRow id="bot-key" title={t('pilots.key')}
+          control={<span className={styles.field}><Field type="password" label={t('pilots.key')} value={key} placeholder={bot?.has_key ? t('pilots.keyKept') : undefined} onChange={setKey} /></span>} />
+        {kind === 'chat'
+          ? <SRow id="bot-model" title={t('pilots.model')} tip={t('pilots.modelDesc')} control={<span className={styles.field}><Field label={t('pilots.model')} value={model} onChange={setModel} /></span>} />
+          : <SRow id="bot-user" title={t('pilots.user')} tip={t('pilots.userDesc')} control={<span className={styles.field}><Field label={t('pilots.user')} inputMode="numeric" value={user} placeholder="1002" onChange={(typed) => setUser(typed.replace(/\D/g, '').slice(0, 15))} /></span>} />}
+        {save.error && <p className={styles.failed} role="alert">{failure(save.error).text}</p>}
+      </div>
+    </Dialog>
+  );
+}

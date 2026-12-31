@@ -300,7 +300,7 @@ const presence = (mood: Body['mood']): DesktopPresenceResponse => ({
   role: { state: 'idle', tool: null, run_id: null, since: null, background: [], failed: [], body: { activity: 'sit', mood, mood_why: null } },
   agents: [], tasks: [], sessions: [],
   pending: { questions: [], approvals: [], questions_more: 0, approvals_more: 0, reminders: [], waiting: 0 },
-  agent: { state: 'idle', since: null }, focus: null, dailies: [], voice: { muted: false },
+  agent: { state: 'idle', since: null }, focus: null, dailies: [], voice: { muted: false }, pilot: null,
 });
 
 export const routes: MockRoute[] = [

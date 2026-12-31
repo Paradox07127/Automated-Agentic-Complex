@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { post, seg } from '../../bridge/agentd';
-import { secToMs, type WireTurn } from '../../domain';
+import { saidByUser, secToMs, type WireTurn } from '../../domain';
 import { keepsPage } from '../../shell/pageInUse';
 import type { Failed } from './actions';
 import type { ComposerDraft, Quote } from './Composer';
@@ -76,7 +76,7 @@ export function useSendState(conv: string | null, character: string | null, wire
   }, [slot]);
   /** 引用回复 on a line in the stream: it goes by its turn, so a line with none cannot be quoted. */
   const quoteLine = useCallback((text: string, from: QuoteFrom) => {
-    const turn_id = from.kind === 'ai' ? from.turn_id : wire.find((t) => (t.source === 'text' || t.source === 'voice') && t.user_text === text && secToMs(t.started_at) === from.at)?.turn_id;
+    const turn_id = from.kind === 'ai' ? from.turn_id : wire.find((t) => saidByUser(t) && t.user_text === text && secToMs(t.started_at) === from.at)?.turn_id;
     if (turn_id) setQuote({ text, turn_id, part: from.kind === 'ai' ? 'reply' : 'user' });
   }, [wire]);
   /** The same on the live tail, for the user's half or her reply of line `r` (LiveTail offers only lines whose turn is kept). */

@@ -8,7 +8,7 @@ target: {"page":"features","item":"plugins.external_access"}
 related: other-kernels, screen-awareness, memory, reminders
 ---
 
-Let other agents and scripts on your computer, such as Claude Code and Codex, have the Operator speak, move and remind you. It is off by default.
+Let other agents and scripts on your computer, such as Claude Code and Codex, have the Operator speak, move and remind you. A chatbot you already have can also talk with you through her body and voice. It is off by default.
 
 For example, when Claude Code finishes a long task, it can have her come over and tell you. This is the reverse of [External AI Engines](other-kernels.en.md): there, Claude Code is her brain; here, other programs come to her.
 
@@ -32,7 +32,9 @@ For example, when Claude Code finishes a long task, it can have her come over an
 | Suggest something to remember | A card pops up; once you allow it, it is on the [Memory](../talk/memory.en.md) page | Yes |
 | Look up which apps you used recently | See below | No |
 
-They cannot read your chats with her, control your computer, or change settings.
+| Talk with you in her place | What you say goes to it and it answers; see [Let a bot drive her](#let-a-bot-drive-her) | Yes; not again for a bot you added yourself |
+
+Except for what you say while one drives her, they cannot read your chats with her. They cannot control your computer or change settings either.
 
 What you do yourself always comes first: while you drag her, play a dance or play cards with her, a motion from a program stops or is refused, and it cannot take the place of a motion you asked for that still waits. A program cannot have her dance while she talks to you or does what you asked. She does not speak while she dances; what a program has her say then shows as a card.
 
@@ -61,6 +63,41 @@ When she speaks, or a card appears next to her, it is connected.
 
 No system permissions are needed.
 
+## Let a bot drive her
+
+When you already have a chatbot or an agent, it can be the one that answers you. You type or speak as usual, your words go to it, and she says its answer with her own voice, expressions and lip movement. How she walks, sits and reacts to your touch stays her own.
+
+1. In the details of [Features › External Agent Access](app:features/plugins.external_access), click “Add”.
+2. Pick the type and enter a name, the address and the key. The table below says what to enter for each.
+3. Click “Let it drive”. The chat page opens a topic with its name, and a link icon appears beside her.
+
+| What you use | Type | On its side | Address |
+| --- | --- | --- | --- |
+| AstrBot | Chatbot framework | Create a OneBot v11 bot and set the port and token of its reverse WebSocket | `ws://127.0.0.1:6199/ws` |
+| NoneBot | Chatbot framework | Install the OneBot adapter and set `ONEBOT_ACCESS_TOKEN` | `ws://127.0.0.1:8080/onebot/v11/ws` |
+| Koishi | Chatbot framework | Install `adapter-onebot`, choose the protocol `ws-reverse` and enter `1001` as the account | `ws://127.0.0.1:5140/onebot` |
+| LangBot | Chatbot framework | Create a OneBot v11 bot; it needs a token | Copy the address it shows and change `http` to `ws` |
+| Hermes Agent | Agent API | Turn on its API server and set a key | `http://127.0.0.1:8642/v1` |
+| Anything else with an OpenAI-compatible API | Agent API | Get a key as its guide says | Everything before `/chat/completions` |
+
+The ports are the defaults; if you changed one, enter yours. For a bot outside your home network, the address must start with `https://` or `wss://`, so that nobody can read the key on the way. The bot knows you as `1002`. If it has an allowlist or administrators, add that number there, or enter the number you already have there as “Your number”.
+
+While it drives her:
+
+- Only text is sent to it. Your screen, files and selections are not; such a message is not sent, and you are told why.
+- Your conversation with it is kept in its own topic. It does not go into her memory and does not change her mood or the Daily Report.
+- In any other topic she answers you herself. Go back to its topic and it answers again.
+- When you click Stop or speak over her, she stops at once. The bot may still finish writing that answer, which counts toward its own usage.
+- She needs no chat model of her own for this. The bot uses its own model and quota.
+
+To have her back, click “Take back” on the chat page, in the feature’s details, or on the link icon beside her. She is also herself again when the bot disconnects, when you hide her and when you change the Operator. The bot’s topic stays, but nobody answers there while the bot is not connected. It does not connect by itself after you restart the app; click “Let it drive” again.
+
+To have her expression follow what the bot says, add this to the bot’s prompt:
+
+```text
+You may put one expression marker before a sentence. It is not read aloud: [emotion:happy]. The names are happy, sad, angry, surprised, afraid, shy, worried, puzzled, serious, confident, sulky, disdain, hurt, sleepy, calm. Write none when there is no clear feeling.
+```
+
 ## Disconnect
 
 Turn off [External Agent Access](app:features/plugins.external_access). A few seconds later, every program is only told that the feature is off. The app takes the block you pasted out of the settings files of Claude Code, Codex, Gemini CLI and Cursor and leaves the rest of each file as it is.
@@ -68,7 +105,7 @@ Turn off [External Agent Access](app:features/plugins.external_access). A few se
 Delete it yourself from any other program, or when a settings file cannot be read; left there, it causes no error. If you turn the feature on again, paste the block again.
 
 > [!NOTE]
-> You cannot disconnect only one program. While it is on, any program running under your user account can connect.
+> You cannot disconnect only one program. While it is on, any program running under your user account can connect. Driving her is the exception: each program needs your OK, and one you chose “Always allow, don’t ask again” for can be taken off in the feature’s details.
 
 ## Common questions
 
@@ -220,6 +257,33 @@ Each message is one JSON-RPC 2.0 object. What happens to her has no `id`; its `m
 | `timeline` | `since` and `until`, both optional |
 | `hold` | None. Begins to control her |
 | `release` | None. Lets go of her, as closing the connection does |
+| `pilot` | `key` is optional. Asks to drive her; see below |
+| `reply` | `turn`, with `delta` or `done`. Answers you while it drives her |
+
+#### Drive her
+
+The program gives its name with `hello`, then calls `pilot`. You see a card, and the program gets its answer once you have decided: when `accepted` is true it drives her, otherwise `reason` says why not. If you chose not to be asked again, the answer also holds a `key`. Keep it and send it next time, and no card appears.
+
+While it drives her, the program gets two more notifications:
+
+| `method` | When | What it carries |
+| --- | --- | --- |
+| `user.message` | You say something to her | `turn`, the id of this turn; `text`; `source`, typed or spoken; `quote` when you quoted a line |
+| `turn.cancelled` | You stopped it or spoke over it | `turn`; `heard`, the part you had heard |
+
+Answer with `reply`: send a `delta` for each piece as you write it, and she speaks while they come in; send `done` at the end. A `delta` can hold an expression marker such as `[emotion:happy]`. In the program above, put these lines in place of `call(2, …)` and what follows it, and she repeats what you say:
+
+```python
+    call(2, "pilot")
+    for message in ws:
+        message = json.loads(message)
+        if message.get("method") == "user.message":
+            turn = message["params"]["turn"]
+            call(3, "reply", turn=turn, delta="[emotion:happy]You said: ")
+            call(4, "reply", turn=turn, delta=message["params"]["text"], done=True)
+```
+
+When that turn is already over, `reply` gets `turn_over`.
 
 Web pages cannot connect to this address.
 

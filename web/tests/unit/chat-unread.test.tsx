@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 const conv = (id: string, turns: number, over: Partial<Conversation> = {}): Conversation => ({
-  id, character_id: 'x', title: id, group: '今天', updated_at: NOW, created_at: NOW, revision: 1, pinned: false, active: false, turn_count: turns, preview: '', archived: false, ...over,
+  id, character_id: 'x', title: id, group: '今天', updated_at: NOW, created_at: NOW, revision: 1, pinned: false, active: false, turn_count: turns, pilot: null, preview: '', archived: false, ...over,
 });
 
 const client = createQueryClient();

@@ -15,6 +15,7 @@ import { keepsPage } from '../../shell/pageInUse';
 import { usePlugins } from '../../shell/plugins';
 import { offReason, switchRoute } from '../../shell/switches';
 import { toast } from '../../shell/toast';
+import { usePilots } from '../../data/pilots';
 import { Btn, Icon, IconBtn, Menu, TextArea, type MenuItem } from '../../ui';
 import { PowerState } from '../../ui/game';
 import { AttachTray, type TrayItem } from './AttachTray';
@@ -59,6 +60,8 @@ export interface ComposerDraft {
 }
 
 export interface ComposerProps {
+  /** The program that answers in this topic, null for her. */
+  pilot?: string | null;
   /** Stable error code from the latest turn or send refusal. */
   modelError?: string | null;
   /** Pi lacks the key of its saved `provider`; `other` is a signed-in engine it could go back to. */
@@ -210,10 +213,30 @@ function MicKey({ state, keys }: { state: MicState; keys: HTMLAttributes<HTMLEle
   );
 }
 
+/** Who answers in a program's topic: 收回 while it drives her, else what brings it back. */
+function PilotStrip({ name }: { name: string }) {
+  const { t } = useTranslation(['chat', 'settingsGroups', 'surfaces']);
+  const { pilots, back, drive } = usePilots();
+  const driving = pilots?.driving === name;
+  const bot = pilots?.bots.find((b) => b.name === name);
+  const refused = !driving && drive.data?.reason;
+  const failed = !driving && drive.error ? reasonOf(drive.error) : back.error && reasonOf(back.error);
+  return (
+    <div className={styles.kernel} role="status">
+      <b>{t(driving ? 'pilot.driving' : 'pilot.away', { name })}</b>
+      {(refused || failed) && <span className={styles.cap}>{failed || t(`settingsGroups:pilots.why.${refused as Exclude<typeof refused, false | undefined>}`)}</span>}
+      <span className={styles.sp} />
+      {driving ? <Btn size="sm" loading={back.isPending} onClick={() => back.mutate()}>{t('surfaces:chip.takeBack')}</Btn>
+        : bot && <Btn size="sm" loading={drive.isPending} onClick={() => drive.mutate(bot.id)}>{t('settingsGroups:pilots.drive')}</Btn>}
+    </div>
+  );
+}
+
 /** Input area: kernel / model notices, send failure with the original text kept, quote, tray, then the input, 停止, 按住说话 and ＋; Enter sends. */
 export function Composer(p: ComposerProps) {
+  const pilot = p.pilot ?? null;
   const { t, i18n } = useTranslation(['chat', 'common', 'plugins', 'features']);
-  const noAttach = t('composer.noAttach', { reason: offReason('personal_agent') });
+  const noAttach = pilot !== null ? t('pilot.textOnly', { name: pilot }) : t('composer.noAttach', { reason: offReason('personal_agent') });
   const key = p.topicId;
   const d = useSyncExternalStore(watchInput, () => kept(key));
   const { text } = d.input;
@@ -407,6 +430,7 @@ export function Composer(p: ComposerProps) {
   };
   const body = (
     <div className={styles.root}>
+      {pilot !== null && !p.history && <PilotStrip name={pilot} />}
       {p.kernel && !noModel && (
         <div className={styles.kernel} role="alert">
           <span className={styles.flagMark} aria-hidden="true">

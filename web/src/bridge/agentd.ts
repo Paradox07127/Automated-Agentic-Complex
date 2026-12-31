@@ -1,6 +1,6 @@
 // Shared agentd request helper: body defaults and the thrown error shape every page uses.
 import type { WatchWindow } from '../../../protocol/ui-bridge/desktop.mts';
-import type { CharacterBindingResponse, ObservationQuietResponse, WatchStateResponse, WorkCreatedResponse, WorkCreateRequestRequest, WorkStopResponse } from './agentd-routes.generated';
+import type { BotDriveResponse, BotSaveRequestRequest, CharacterBindingResponse, ObservationQuietResponse, PilotsResponse, WatchStateResponse, WorkCreatedResponse, WorkCreateRequestRequest, WorkStopResponse } from './agentd-routes.generated';
 import { getBridge } from './index';
 import type { AgentdHeaders, AgentdResponse, HttpMethod, PickedHandle } from './protocol';
 import { quiet } from '../domain/bodies';
@@ -91,6 +91,13 @@ export const extendFocus = (minutes: number) => post<{ ok: boolean }>('/focus/ex
 /** 一起看 of `window`, in place of the one before; refused 409 `hidden` or `quiet`. */
 export const startWatch = (window: WatchWindow) => post<WatchStateResponse>('/watch/start', { window });
 export const stopWatch = () => post<WatchStateResponse>('/watch/stop');
+
+export const readPilots = () => get<PilotsResponse>('/pilots');
+export const takeBack = () => post<PilotsResponse>('/pilots/take-back');
+export const forgetPilot = (program: string) => del<PilotsResponse>(`/pilots/allowed/${program}`);
+export const saveBot = (bot: BotSaveRequestRequest) => post<PilotsResponse>('/pilots/bots', { ...bot });
+export const removeBot = (id: string) => del<PilotsResponse>(`/pilots/bots/${id}`);
+export const driveBot = (id: string) => post<BotDriveResponse>(`/pilots/bots/${id}/drive`);
 
 /** Clears the TTS negative cache and probes the voice again (main surface only). */
 export const resetVoice = () => post<{ tts: WireVoice }>('/voice/reset');
