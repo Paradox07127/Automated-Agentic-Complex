@@ -12,6 +12,7 @@ import { type Failure, WATCHDOG } from '../src/common/c3.ts';
 import type { Config } from '../src/common/config.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
+import { AgentdSupervisor } from '../src/main/agentd/supervisor.ts';
 import { loadConfig } from '../src/main/config.ts';
 import { avatarOps } from '../src/main/ops/avatar.ts';
 import { HostLink, type LinkEvent } from '../src/main/renderer/link.ts';
@@ -181,7 +182,7 @@ test('a renderer starting after a crash waits for the service to replace the old
     mkdirSync(s.config.agentdStateDir, { recursive: true });
     const events = join(s.config.agentdStateDir, 'events-runtime.json');
     writeFileSync(events, 'previous run');
-    r.start(false);
+    r.start(true);
     assert.equal(r.pid, undefined);
     writeFileSync(events, 'current run');
     r.startIfStopped();
@@ -192,10 +193,40 @@ test('a renderer starting after a crash waits for the service to replace the old
   }
 });
 
+test('after a kill she appears though agentd cannot start, whether it fails before or after she is asked for', async (t) => {
+  const holder = createServer();
+  t.after(() => holder.close());
+  await new Promise<void>((resolve) => { holder.listen(0, '127.0.0.1', resolve); });
+  const { port } = holder.address() as { port: number };
+  // Its port is taken, its Python is missing, or it ends at once and is tried again.
+  for (const [failure, python] of [['portInUse', process.execPath], ['failed', '/nonexistent/python'], ['backoff', process.execPath]] as const) {
+    if (failure !== 'portInUse') holder.close();
+    for (const first of ['agentd', 'renderer']) {
+      const s = setup(STAY), r = s.supervisor(1);
+      mkdirSync(s.config.agentdStateDir, { recursive: true });
+      writeFileSync(join(s.config.agentdStateDir, 'events-runtime.json'), 'previous run');
+      const agentd: AgentdSupervisor = new AgentdSupervisor({ config: { ...s.config, agentdPort: port, python }, serverScript: join(s.dir, 'missing.cjs'),
+        character: '', onStatus: () => { if (!agentd.coming) r.startIfStopped(); } });
+      try {
+        if (first === 'renderer') r.start(agentd.coming);
+        assert.equal(r.pid, undefined);
+        agentd.start();
+        assert.ok(await until(10, () => agentd.state.kind === failure), `${failure}: ${agentd.state.kind}`);
+        if (first === 'agentd') r.start(agentd.coming);
+        assert.ok(await until(5, () => s.count() === 1), `${failure}, ${first} first: she never starts`);
+      } finally {
+        await agentd.stop();
+        await r.stop();
+        s.done();
+      }
+    }
+  }
+});
+
 test('starting again or selecting the first import before its hello keeps the original renderer', async () => {
   const s = setup(STAY), r = s.supervisor(1);
   try {
-    r.start(false);  // No previous run: her first frame need not wait for the service.
+    r.start(true);  // No previous run: her first frame need not wait for the service.
     assert.ok(await until(5, () => s.count() === 1));
     const { pid } = r;
     r.start();

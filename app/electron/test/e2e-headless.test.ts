@@ -134,7 +134,7 @@ class Stack {
     return switcher;
   }
 
-  /** index.ts's renderer wiring over mock_host.py: started beside agentd, and again when agentd comes up and it is stopped. */
+  /** index.ts's renderer wiring over mock_host.py: started beside agentd, and again when agentd came up or failed to and it is stopped. */
   async superviseRenderer(): Promise<void> {
     const link = this.link = new HostLink({ path: hostSocketPath(this.support, process.getuid!()), transport: 'unix', pid: process.pid, build: { git: 'e2e', version: 'e2e' },
       fps: () => ({ userFps: 60, batteryLow: true }), log: this.log });
@@ -145,9 +145,8 @@ class Stack {
     await link.start();
     avatar.start();
     this.onAgentd = (s) => {
-      if (s.kind !== 'running') return;
-      avatar.startIfStopped();
-      void switcher.agentdReady();
+      if (!this.supervisor.coming) avatar.startIfStopped();
+      if (s.kind === 'running') void switcher.agentdReady();
     };
   }
 

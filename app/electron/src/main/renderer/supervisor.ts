@@ -164,15 +164,15 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
   protected changed(): void { this.options.onStatus?.(this.current); }
 
   /** Once start-up has what her launch place needs (the display keys on Windows). */
-  override start(agentdReady = true): void {
+  override start(agentdComing = false): void {
     this.launchable = true;
     // After a crash the previous event stream's address may still be there. Only then wait for
-    // startIfStopped on the new service's ready signal. A clean start draws in parallel.
-    if (!agentdReady && existsSync(eventsRuntime(this.config))) return;
+    // startIfStopped, once the new service runs or did not come up. A clean start draws in parallel.
+    if (agentdComing && existsSync(eventsRuntime(this.config))) return;
     this.startChild();
   }
 
-  /** agentd came up: launches a renderer that is stopped. */
+  /** agentd came up, or failed to: launches a renderer that is stopped. */
   startIfStopped(): void {
     if (this.current.kind === 'stopped') this.startChild();
   }

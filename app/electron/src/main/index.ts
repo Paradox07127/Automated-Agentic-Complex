@@ -572,11 +572,11 @@ const supervisor = new AgentdSupervisor({
     agentdRestart.over(state.kind);
     if (state.kind !== 'running') downloads.agentdGone();
     void roster.agentdIs(state.kind);
+    if (!supervisor.coming) renderer.startIfStopped();
     // Before agentd first runs there is no ui-runtime.json; connecting earlier only grows the reconnect backoff.
     if (state.kind === 'running') {
       store.start();
       void seedTts(state);
-      renderer.startIfStopped();
       void switcher.agentdReady().then(() => {
         if (agentdState !== state) return;
         pushToTalk?.refreshLocale();
@@ -2065,7 +2065,7 @@ void app.whenReady().then(async () => {
     if (placer.launchPlacement(childCharacter(config)) !== null && !(await screenKeys.ready(3000, space.screens().map((s) => space.rectToHelper(s.frame)), () => placer.placeAgain()))) {
       appendLog(supportDir, 'placement', 'PLACEMENT no display keys from the helper in 3 s: the launch takes no place per display');
     }
-    if (configError === null) renderer.start(supervisor.ready);
+    if (configError === null) renderer.start(supervisor.coming);
   })();
   serve = makeServe();
   if (DEV_WEB !== null) log(`DEV_WEB pages from ${DEV_WEB}`);

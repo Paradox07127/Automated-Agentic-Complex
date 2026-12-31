@@ -297,6 +297,11 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
     return this.state.kind === 'running' && !this.stopping && !this.unresponsive;
   }
 
+  /** Its start or restart is under way; not while it waits for a next try after a failure. */
+  get coming(): boolean {
+    return this.stopping !== undefined || this.state.kind === 'starting' || this.state.kind === 'stopped';
+  }
+
   get plugins(): Plugins {
     return this.config.plugins;
   }
