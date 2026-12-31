@@ -45,6 +45,11 @@
   container-type: normal;
 }
 
+/* On 日志 the English and Japanese readouts run longer than the slot: the live lamp would be the part cut. */
+:global(html:not(:lang(zh)) nav:has([data-slot='tabs'] [data-tab='logs'][aria-selected='true']) [data-slot='status']) {
+  container-type: normal;
+}
+
 /* In the window's header, outside the page container. */
 @media (max-width: 1100px) {
   :global([data-slot='status']):has(.lamp) {

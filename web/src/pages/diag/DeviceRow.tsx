@@ -49,7 +49,7 @@ export function DeviceRow({ icon, name, sub, state, stateLabel, why, chart, acti
         <span className={styles.glyph} aria-hidden="true">
           <Icon name={icon} size={20} />
         </span>
-        <b className={styles.name}>{name}</b>
+        <b className={styles.name} title={name}>{name}</b>
         {sub != null && <small className={styles.sub}>{sub}</small>}
         <i className={styles.bar} aria-hidden="true" />
       </div>

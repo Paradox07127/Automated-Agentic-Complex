@@ -393,6 +393,7 @@ export function Shelf(p: ShelfProps) {
     if (e.detail > 0 && el instanceof HTMLButtonElement && el.ariaExpanded !== 'true' && root.current!.contains(el) && !list.current?.contains(el)) el.blur();
   };
 
+  const sorting = only === 'all' ? t(`shelf.by.${by}`) : t(`shelf.only.${only}`);
   const head = (
     <div className={styles.head}>
       <div className={styles.find} onKeyDown={(e: ReactKeyboardEvent) => {
@@ -414,7 +415,7 @@ export function Shelf(p: ShelfProps) {
           <Menu
             label={t('shelf.sort')}
             align="right"
-            trigger={{ className: styles.cap!, text: only === 'all' ? t(`shelf.by.${by}`) : t(`shelf.only.${only}`), listLabel: t('shelf.sort') }}
+            trigger={{ className: styles.cap!, text: <span title={sorting}>{sorting}</span>, listLabel: t('shelf.sort') }}
             items={[
               ...SORTS.filter((s) => s !== 'own' || place !== 'all').map((s): MenuItem => ({ kind: 'item', label: t(`shelf.by.${s}`), radio: true, checked: s === by, onSelect: () => setSorts({ ...sorts, [place]: s }) })),
               { kind: 'sep' },
@@ -423,7 +424,7 @@ export function Shelf(p: ShelfProps) {
           />
         </span>
       )}
-      {p.importKey}
+      <span className={styles.add}>{p.importKey}</span>
     </div>
   );
 

@@ -187,8 +187,9 @@
 .foot {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   justify-content: center;
-  gap: var(--ef-sp-32);
+  gap: var(--ef-sp-20) var(--ef-sp-32);
   margin-top: var(--ef-sp-20);
   translate: 0 8px;
   animation: nudge calc(var(--ef-dur-g-panel-in) * 0.52) var(--ef-ease-g-enter) calc(var(--ef-dur-g-panel-in) * 0.48) backwards;
@@ -196,6 +197,8 @@
 
 .foot :global([data-stub='Btn']) {
   flex: 1 1 0;
+  /* Words longer than 190 px widen their key: a minimum wins over the maximum. */
+  min-width: max-content;
   max-width: 190px;
   height: var(--ef-h-key-lg);
 }

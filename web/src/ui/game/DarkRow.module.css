@@ -259,7 +259,8 @@ button.hit:focus-visible {
 .row[data-kind='voice'] .sub {
   display: -webkit-box;
   flex: 1;
-  padding-block: var(--ef-sp-6);
+  /* Not padding: the third line would show in it. */
+  margin-block: var(--ef-sp-6);
   color: var(--ef-k-w72);
   font-size: var(--ef-fs-body);
   white-space: normal;

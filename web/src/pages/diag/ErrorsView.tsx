@@ -56,7 +56,7 @@ export function ErrorsView({ now, dev, item, turn, logOf }: ErrorsViewProps) {
                         <span className={s.glyph} aria-hidden="true">
                           <Icon name={ROWS[g.row].icon} size={20} />
                         </span>
-                        <b className={s.name}>{ROWS[g.row].name()}</b>
+                        <b className={s.name} title={ROWS[g.row].name()}>{ROWS[g.row].name()}</b>
                         <span className={s.line}>{failureWords({ code: last.code }, PART_OF[g.row]).reason}</span>
                       </span>
                       <span className={s.count}>

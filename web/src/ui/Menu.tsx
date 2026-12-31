@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Btn } from './Btn';
@@ -33,7 +33,7 @@ export interface MenuProps {
   /** Of the dots: md 22 px square, lg wider, bar as high as the strip it is in, disc a 32 px round black key. */
   size?: 'md' | 'lg' | 'bar' | 'disc';
   /** The trigger in the caller's own style: its class and the words on it, named by `label`; the list is then named `listLabel`. */
-  trigger?: { className: string; text: string; listLabel: string };
+  trigger?: { className: string; text: ReactNode; listLabel: string };
 }
 
 /** 已关闭's ⊗ and the word, grey. */

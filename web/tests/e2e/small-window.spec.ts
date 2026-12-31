@@ -52,6 +52,47 @@ for (const lang of ['en', 'ja'])
     expect(over, 'names that run under their value').toEqual([]);
   });
 
+/** The boxes of `selector` that their own words run out of or that cut them. */
+const cramped = (page: Page, selector: string) =>
+  page.locator(selector).evaluateAll((all) =>
+    all.filter((e) => {
+      const words = document.createRange();
+      words.selectNodeContents(e.querySelector('[class*="label"]') ?? e);
+      const w = words.getBoundingClientRect(), b = e.getBoundingClientRect();
+      return w.width === 0 || w.left < b.left - 1 || w.right > b.right + 1 || b.right > innerWidth;
+    }).map((e) => e.textContent),
+  );
+
+for (const lang of ['zh-Hans', 'en', 'ja'])
+  test(`a confirm's keys, the dance search and sorting, the live lamp of 日志 and a spoken line show their words whole (${lang})`, async ({ page }) => {
+    await open(page, 'diag?plugins=all&tab=overview', lang);
+    await page.locator('[data-row="agentd"] [data-stub="Btn"]').first().click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    expect.soft(await cramped(page, '[role="dialog"] footer [data-stub="Btn"]')).toEqual([]);
+
+    await open(page, 'character?plugins=all&pane=mmd&songs=3', lang);
+    const search = page.locator('[data-page="mmd"] [data-stub="SearchField"] input');
+    expect.soft(await search.evaluate((e: HTMLInputElement) => {
+      const ink = document.createElement('canvas').getContext('2d')!;
+      ink.font = getComputedStyle(e).font;
+      return ink.measureText(e.placeholder).width - e.clientWidth;
+    }), 'the placeholder past its field').toBeLessThanOrEqual(0);
+    expect.soft(await cramped(page, '[data-page="mmd"] button[aria-haspopup="menu"]')).toEqual([]);
+
+    await open(page, 'diag?source=dev&plugins=all&tab=logs', lang);
+    expect.soft(await cramped(page, '[data-slot="status"]')).toEqual([]);
+
+    await open(page, 'character?plugins=all&pane=voice', lang);
+    const line = page.locator('[data-line="done"]');
+    await line.getByRole('button').click();
+    const shown = await line.locator('[data-sub]').evaluate((e) => {
+      const words = document.createRange();
+      words.selectNodeContents(e);
+      return new Set([...words.getClientRects()].filter((r) => r.top < e.getBoundingClientRect().bottom - 1).map((r) => Math.round(r.top))).size;
+    });
+    expect.soft(shown, 'lines, whole or in part').toBeLessThanOrEqual(2);
+  });
+
 for (const lang of ['zh-Hans', 'en', 'ja'])
   test(`no icon on a Home key covers the key's name (${lang})`, async ({ page }) => {
     await open(page, 'home?plugins=all', lang);

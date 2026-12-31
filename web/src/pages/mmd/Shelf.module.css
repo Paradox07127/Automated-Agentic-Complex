@@ -55,6 +55,21 @@
   min-width: 96px;
 }
 
+/* English and Japanese words run longer: the keys that do not fit beside the search field go to a second line. */
+:global(html:not(:lang(zh))) .head {
+  flex-wrap: wrap;
+}
+
+:global(html:not(:lang(zh))) .find {
+  flex-basis: 132px;
+}
+
+.add {
+  display: flex;
+  flex: none;
+  margin-left: auto;
+}
+
 .find > [data-stub='SearchField'] {
   height: var(--ef-sp-34);
   border-radius: var(--ef-r-cap);
@@ -108,6 +123,12 @@
 
 .sort .cap {
   overflow: hidden;
+}
+
+.sort .cap > span {
+  overflow: hidden;
+  line-height: var(--ef-sp-20);
+  text-overflow: ellipsis;
 }
 
 /* The menu's own trigger has no slot for an icon. */
@@ -260,5 +281,10 @@
 
   .find {
     min-width: 60px;
+  }
+
+  /* The queue beside the search field, the sorting beside the import. */
+  :global(html:not(:lang(zh))) .find {
+    flex-basis: 260px;
   }
 }
