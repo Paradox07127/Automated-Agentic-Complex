@@ -38,6 +38,10 @@
     "captured_at": {
       "type": "number"
     },
+    "changed": {
+      "type": "integer",
+      "minimum": 0
+    },
     "screens": {
       "type": "array",
       "items": {
@@ -98,6 +102,7 @@
     "height",
     "window_id",
     "captured_at",
+    "changed",
     "screens",
     "views",
     "focus"
@@ -114,6 +119,7 @@
       "height": 400,
       "window_id": 7,
       "captured_at": 1765800000.5,
+      "changed": 1000,
       "screens": [
         {
           "x": 0,

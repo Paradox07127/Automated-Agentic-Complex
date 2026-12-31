@@ -1,13 +1,14 @@
 // Electron main for media-page-pixels.test.ts: the shell's real media page on a display track that shows a drawn desktop. Its window
-// never shows and the app takes no Dock icon. It writes which changes gave a new picture, and how long one takes, to the last argument and quits.
+// never shows and the app takes no Dock icon. It writes which changes gave a new picture, how large they are and how long a picture takes to the last argument and quits.
 import { writeFileSync } from 'node:fs';
 import { app, protocol, type BrowserWindow } from 'electron';
 import { SCHEME } from '../src/common/ui.ts';
 import { ScreenReader } from '../src/main/stream/media.ts';
 
-const STEPS = ['tick', 'stop', 'row', 'still', 'letter', 'gone', 'caret', 'blink', 'down'] as const;
-/** Whether each step gave a new picture, and the milliseconds of the fastest of three pictures while the page has no idle moment. */
-export type Given = Record<typeof STEPS[number], boolean> & { busy: number };
+const STEPS = ['tick', 'stop', 'row', 'still', 'letter', 'gone', 'caret', 'blink', 'down', 'bar', 'ring', 'menu'] as const;
+/** The squares that each step changed (`changed` in capture.ts), null without a new picture, and
+ *  the milliseconds of the fastest of three pictures while the page has no idle moment. */
+export interface Given { squares: Record<typeof STEPS[number], number | null>; busy: number }
 
 const [preload, data, out] = process.argv.slice(-3);
 for (const event of ['uncaughtException', 'unhandledRejection']) process.on(event, (e) => { console.error(e); app.exit(1); });
@@ -33,6 +34,11 @@ const DESKTOP = `{
     caret() { c.fillStyle = '#000'; c.fillRect(480, 409, 2, 16); },
     blink() { c.fillStyle = '#fff'; c.fillRect(480, 409, 2, 16); },
     down() { c.fillStyle = '#000'; c.fillRect(480, 429, 2, 16); },
+    // Across the whole page, as a browser shows that one loads.
+    bar() { c.fillStyle = '#0a84ff'; c.fillRect(0, 40, 1280, 3); },
+    ring() { c.strokeStyle = '#0a84ff'; c.lineWidth = 6; c.beginPath(); c.arc(1000, 600, 21, 0, 5); c.stroke(); },
+    menu() { c.save(); c.shadowColor = 'rgba(0, 0, 0, .3)'; c.shadowBlur = 20; c.fillStyle = '#fff'; c.fillRect(900, 100, 160, 84); c.restore();
+      c.fillStyle = '#222'; c.font = '13px sans-serif'; for (const y of [122, 146, 170]) c.fillText('Save as', 916, y); },
   };
   // Brightness, then colour, of which there is none. A frame made from the canvas itself is never sent in a Windows session without a desktop.
   const i420 = new Uint8Array(1280 * 800 * 1.5).fill(128);
@@ -59,23 +65,24 @@ void app.whenReady().then(async () => {
   await run(DESKTOP);
   await reader.sources([tile.id], 10, 1, null);
   const read = (force: boolean) => reader.read({ tiles: [tile], crop: null, masks: [], shown: [], side: 2576, patches: 4784, generation: 1, purpose: 'desktop', force });
-  const given: Partial<Given> = { busy: Infinity };
+  const squares: Partial<Given['squares']> = {};
   let before = (await read(true))!.data;
   for (const step of STEPS) {
     await run(`change('${step}')`);
     // Longer than a frame takes to be sent and to show on the page's <video>; the letter stays away longer than a caret does.
     await new Promise(resolve => setTimeout(resolve, step === 'gone' ? 2000 : 300));
-    given[step] = await read(false) !== null;
+    squares[step] = (await read(false))?.changed ?? null;
     const now = (await read(true))!.data;
     if (now === before && step !== 'still') throw new Error(step + ' did not reach the page');
     before = now;
   }
   await run('{ const { port1, port2 } = new MessageChannel(); port1.onmessage = () => port2.postMessage(0); port2.postMessage(0); } null');
+  let busy = Infinity;
   for (let i = 0; i < 3; i++) {
     const start = performance.now();
     await read(true);
-    given.busy = Math.min(given.busy!, performance.now() - start);
+    busy = Math.min(busy, performance.now() - start);
   }
-  writeFileSync(out!, JSON.stringify(given));
+  writeFileSync(out!, JSON.stringify({ squares, busy }));
   app.exit(0);
 });

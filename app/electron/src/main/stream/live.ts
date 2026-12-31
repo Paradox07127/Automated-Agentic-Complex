@@ -553,7 +553,7 @@ export class LiveStream {
     this.framesSent++;
     const r = await this.call('POST', '/live/frame', {
       session_id: id, capture_id: capture, seq, jpeg_base64: picture.data,
-      width: picture.width, height: picture.height, captured_at: picture.at / 1000, ...(chosen && { chosen }),
+      width: picture.width, height: picture.height, captured_at: picture.at / 1000, changed: picture.changed, ...(chosen && { chosen }),
       screens, views: picture.views, focus: target?.bounds ?? null, pid: target?.pid ?? 0, window_id: target?.windowId ?? 0,
     });
     if (this.seq !== seq || !current() || r.body?.reason === 'stale_capture') return false;

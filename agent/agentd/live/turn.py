@@ -26,6 +26,7 @@ VIEW_WAIT = 2.5  # seconds a request waits for the first picture of a capture
 FRESH_WAIT = 1  # seconds for a picture taken after the last input
 QUIET = .15  # seconds without a newer picture: the screen has settled
 SETTLE = .5  # seconds a screen that keeps moving gets
+MOVING = 18  # squares of 32 by 32 pixels that change at least while it moves: a menu of three rows opens on more, a spinner turns on fewer
 MENU = .45  # seconds a menu may stay on screen after a pick from it: a still picture before that shows it as open
 OPEN_WAIT = 3  # seconds for the window of an app or a page that was opened
 WATCH_WAIT = 30  # seconds a wait for the user to be still may take: the shell itself hands over after 20
@@ -610,7 +611,7 @@ class Turn:
                 raise Refused("interrupted", False)
 
     def _settle(self):
-        """Until a picture taken after the last input is here and the screen is still, or has moved on for long enough. How long each
+        """Until a picture taken after the last input is here and nothing large moves on the screen, or has moved on for long enough. How long each
         took, and the pictures that came during the second."""
         live, (seq, at), started, pictures = self.live, self._last_input, time.monotonic(), 0
         with self.owner._frames:
@@ -623,12 +624,14 @@ class Turn:
                 self._menu = False
                 self.owner._frames.wait_for(self._broken, max(0, at + MENU - time.time()))
             began = time.monotonic()
-            until = began + SETTLE
-            while not self._broken() and (left := until - time.monotonic()) > 0:
-                seen = live.view
-                if not self.owner._frames.wait_for(lambda: self._broken() or live.view is not seen, min(QUIET, left)):
-                    break
-                pictures += live.view is not seen
+            seen, still = live.view, began + QUIET
+            while not self._broken() and (left := min(still, began + SETTLE) - time.monotonic()) > 0:
+                self.owner._frames.wait_for(lambda: self._broken() or live.view is not seen, left)
+                if live.view is not seen:
+                    seen = live.view
+                    pictures += 1
+                    if not seen or seen["changed"] >= MOVING:
+                        still = time.monotonic() + QUIET
             return {"fresh_ms": fresh_ms, "still_ms": round((time.monotonic() - began) * 1000), "pictures": pictures}
 
     def _say(self, text):

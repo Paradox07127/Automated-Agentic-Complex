@@ -301,7 +301,7 @@ class LiveSessions:
             self._frames.notify_all()
             return True
 
-    def frame(self, seq, jpeg, width, height, window_id, captured_at, screens, views, focus=None, pid=None, session_id=None,
+    def frame(self, seq, jpeg, width, height, window_id, captured_at, screens, views, changed, focus=None, pid=None, session_id=None,
               capture_id=None, chosen=False):
         with self._lock:
             self.expire()  # the wait of _watch stands still while the computer sleeps
@@ -320,7 +320,8 @@ class LiveSessions:
             live.capture_error = None
             previous = live.view
             live.view = {"seq": seq, "jpeg": jpeg, "pid": pid, "window_id": window_id, "width": width, "height": height,
-                         "screens": screens, "focus": focus, "views": views, "captured_at": captured_at}
+                         "screens": screens, "focus": focus, "views": views, "captured_at": captured_at,
+                         "changed": changed}
             if previous and (previous["pid"], previous["window_id"]) != (pid, window_id):
                 live.view_epoch += 1
                 if live.notice and "transfer" in live.notice:

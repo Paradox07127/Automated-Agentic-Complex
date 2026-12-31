@@ -236,7 +236,7 @@ class DisplaysTest(Companion):
             c.seq += 1
             return c.live.frame(c.seq, f"picture-{c.seq}", 1280, 640, 7, time.time(), [large, small],
                                 [dict(x=0, y=0, width=960, height=540 if large is self.NEAR else 600), dict(x=960, y=0, width=320, height=180 if small is self.NEAR else 200)],
-                                large, 70, c.session_id, **fields)
+                                1000, large, 70, c.session_id, **fields)
         c.frame = shell
         shell()
 

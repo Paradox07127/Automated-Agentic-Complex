@@ -514,6 +514,25 @@ class WorkTest(unittest.TestCase):
         self.assertEqual(settle["pictures"], 0)
         self.assertLessEqual(settle["fresh_ms"] + settle["still_ms"], settle["settle_ms"] + 1)
 
+    def test_a_spinner_does_not_hold_her_as_a_page_that_scrolls_does_and_she_still_gets_the_newest_picture(self):
+        c = self.c
+        for changed, least, most in ((4, 90, 300), (400, 480, 700)):
+            with self.subTest(changed=changed), patch("live.turn.QUIET", .1), patch("live.turn.SETTLE", .5):
+                c.trace.clear()
+                c.talk.pictures.clear()
+                c.say("点一下", '["click",10,10]\n', DONE)
+                until(lambda: c.desktop.inputs)
+                while len(c.talk.pictures) < 2:
+                    c.frame(changed=changed)
+                    newest = f"picture-{c.seq}"
+                    time.sleep(.03)
+                until(lambda: not c.turn)
+                settle = next(a for _, a in c.trace if a["stage"] == "settle")
+                self.assertTrue(least <= settle["still_ms"] <= most, settle)
+                self.assertGreater(settle["pictures"], 1)
+                self.assertGreaterEqual(int(c.talk.pictures[1].split("-")[1]), int(newest.split("-")[1]) - 1)
+                c.desktop.inputs.clear()
+
 
 class VoiceTest(unittest.TestCase):
     def setUp(self):

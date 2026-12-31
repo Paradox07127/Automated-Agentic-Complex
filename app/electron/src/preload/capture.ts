@@ -2,6 +2,7 @@
 // pictures of the followed window or display, with a preview of all of it, leave it. Streams stay resident
 // and consumers draw the current video surface on demand.
 import { ipcRenderer } from 'electron';
+import type { Rect } from '../common/attention.ts';
 import { VideoTrack } from './video.ts';
 import { coverFor, desktopLayout, extent, MEDIA_REPLY, MEDIA_REQUEST, noteCover, project, PUSHED_FEED, pushTo, withinView, type Cover, type MediaMessage, type MotionPicture, type MotionRequest, type Picture, type RenderRequest, type VideoPicture } from '../common/capture.ts';
 
@@ -171,9 +172,11 @@ function canvas(key: string, w: number, h: number) {
   return surface;
 }
 
-/** Where the red, green and blue of a pixel together are over `level`: its left, top, width and height; null: nowhere. */
-function marked({ data, width }: ImageData, level: number) {
+/** Where the red, green and blue of a pixel together are over `level`: its left, top, width and height, and the squares of 8 by 8
+ *  pixels left of `until` that have such a pixel; null: nowhere. */
+function marked({ data, width }: ImageData, level: number, until = width) {
   let left = width, right = -1, top = -1, bottom = -1;
+  const squares = new Set<number>();
   for (let i = 0; i < data.length; i += 4) {
     if (data[i] + data[i + 1] + data[i + 2] <= level) continue;
     const x = i / 4 % width;
@@ -181,8 +184,9 @@ function marked({ data, width }: ImageData, level: number) {
     if (top < 0) top = bottom;
     left = Math.min(left, x);
     right = Math.max(right, x);
+    if (x < until) squares.add((bottom >> 3) * width + (x >> 3));
   }
-  return top < 0 ? null : { left, top, width: right - left + 1, height: bottom - top + 1 };
+  return top < 0 ? null : { left, top, width: right - left + 1, height: bottom - top + 1, squares: squares.size };
 }
 
 /** Left, top and height of the last lone thin bar that gave a new picture: a text caret may blink there. */
@@ -191,9 +195,10 @@ let caret: number[] = [];
 let matched = 0;
 /** Longer than half a blink of a text caret and the wait between two looks (`IDLE_MS` in frames.ts) together. */
 const BLINK_MS = 1500;
-/** Whether the picture on `newest` shows a change since `sent`, both as large as the model gets them; a text caret that goes on
- *  blinking at its place is none. Leaves their difference on `newest`. The graphics card compares: only a sixteenth of the pixels is read back. */
-function differs(newest: OffscreenCanvasRenderingContext2D, sent: OffscreenCanvas): boolean {
+/** `changed` of a picture (see Picture) for the one on `newest` after `sent`, both as large as the model gets them; null: nothing changed,
+ *  and a text caret that goes on blinking at its place is nothing. Leaves their difference on `newest`. The graphics card compares:
+ *  only a sixteenth of the pixels is read back. */
+function difference(newest: OffscreenCanvasRenderingContext2D, sent: OffscreenCanvas, large: Rect): number | null {
   const { width, height } = sent, half = canvas('difference', Math.ceil(width / 2), Math.ceil(height / 2));
   newest.globalCompositeOperation = 'difference';
   newest.drawImage(sent, 0, 0);
@@ -203,16 +208,20 @@ function differs(newest: OffscreenCanvasRenderingContext2D, sent: OffscreenCanva
   means.globalCompositeOperation = 'copy';
   means.drawImage(newest.canvas, 0, 0, width / 2, height / 2);
   means.drawImage(half, 0, 0, width / 2, height / 2, 0, 0, width / 4, height / 4);
-  const change = marked(means.getImageData(0, 0, Math.ceil(width / 4), Math.ceil(height / 4)), 18);
-  if (!change) matched = performance.now();
-  if (!change || change.width > 2) return !!change;
+  const change = marked(means.getImageData(0, 0, Math.ceil(width / 4), Math.ceil(height / 4)), 18, large.width / 4);
+  if (!change) {
+    matched = performance.now();
+    return null;
+  }
+  const squares = Math.min(change.width, change.height) < 8 ? 0 : change.squares;
+  if (change.width > 2) return squares;
   const bar = marked(newest.getImageData(change.left * 4, change.top * 4, change.width * 4, change.height * 4), 60);
-  if (!bar || bar.width > 3 || bar.height < 12) return true;
+  if (!bar || bar.width > 3 || bar.height < 12) return squares;
   // An l or a caret on another line looks the same: only a bar at the last one's place that goes away again in time is a blink.
   const place = [change.left * 4 + bar.left, change.top * 4 + bar.top, bar.height];
-  if (performance.now() - matched < BLINK_MS && place.every((v, i) => Math.abs(v - caret[i]) < 2)) return false;
+  if (performance.now() - matched < BLINK_MS && place.every((v, i) => Math.abs(v - caret[i]) < 2)) return null;
   caret = place;
-  return true;
+  return squares;
 }
 
 function draw(request: RenderRequest): Picture | null {
@@ -277,13 +286,17 @@ function draw(request: RenderRequest): Picture | null {
     return ctx;
   };
   const surface = canvas(purpose, width, height);
+  let changed: number | undefined;
   if (purpose === 'desktop') {
-    if (generation === request.generation && !request.force && !differs(paint(canvas('newest', width, height)), surface)) return null;
+    const [large] = desktop!.views, squares = generation === request.generation && !request.force
+      ? difference(paint(canvas('newest', width, height)), surface, large) : Math.ceil(large.width * large.height / 1024);
+    if (squares === null) return null;
+    changed = squares;
     generation = request.generation;
     matched = performance.now();
   }
   paint(surface);
-  return { width, height, at, data: encode(surface, purpose === 'control' ? 'image/png' : 'image/jpeg', .84), views: desktop?.views };
+  return { width, height, at, data: encode(surface, purpose === 'control' ? 'image/png' : 'image/jpeg', .84), views: desktop?.views, changed };
 }
 
 let sent: MotionPicture | null = null;

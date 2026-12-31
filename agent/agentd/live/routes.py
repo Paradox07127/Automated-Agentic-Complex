@@ -109,6 +109,6 @@ def _frame(body):
     if image_size(jpeg) != ("image/jpeg", body["width"], body["height"]):
         return None
     return {key: body.get(key) for key in (
-        "session_id", "capture_id", "pid", "seq", "width", "height", "window_id", "captured_at",
+        "session_id", "capture_id", "pid", "seq", "width", "height", "window_id", "captured_at", "changed",
         "screens", "focus", "views")} | {
         "jpeg": body["jpeg_base64"], "chosen": "chosen" in body}
