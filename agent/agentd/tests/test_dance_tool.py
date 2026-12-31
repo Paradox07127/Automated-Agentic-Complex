@@ -428,6 +428,7 @@ class DanceToolTests(unittest.TestCase):
         self.assertEqual(seen(folders), after, "made again as chosen")
         self.tool("media", "--action", action, "--no-trim"); self.assertEqual(seen(folders)[0], None)
         self.assertEqual(self.refused("media", "--action", action, "--trim", 2, 1), "bad_source")
+        for start in (4, 5): self.assertEqual((self.refused("media", "--action", action, "--trim", start, 12), seen(folders)[0]), ("bad_source", None))
 
     def test_a_dance_whose_foot_ik_is_changed_is_made_again(self):
         self.installed(); [song] = self.add((self.vmd("one"), None)); action = song["id"]; folder = self.bake(action)

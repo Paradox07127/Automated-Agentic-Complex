@@ -500,6 +500,7 @@ def media(args):
         pack, left_out = packed_stage(args.stage, args.stage_model, Path(folder)) if args.stage else (None, [])
         with locked(library):
             doc = load(library); entry = live(doc, args.action); had = entry["bgm"] is not None
+            if args.trim and args.trim[0] >= entry["duration_s"]: fail("bad_source", "a trim starts after the dance ends")
             heard = lambda: [entry[key] and dict(entry[key], offset_s=entry[key]["offset_s"] or 0) for key in TRACKS]; before = heard(); staged = args.no_stage or args.stage is not None
             for key, placed_at in PLACED.items():
                 values = {name: value for name, value in given[key].items() if value is not None}
