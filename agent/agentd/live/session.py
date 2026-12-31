@@ -47,12 +47,12 @@ class _Live:
         self.answer = self.request_id = None
         self.requests = {}  # IDs in submission order. A late delivery must not become a fresh turn.
         self.drafting = False  # the user is speaking a draft
+        self.drafts = 0  # counts the words of all drafts as they change, and the drafts as they go
         self.drop_draft()
         self.voice_cut = False
         self.unsaid = False  # her last reply was to words the user had not finished, and she was not told
         self.heard = None  # what the user took in of an answer they cut, until the model is told
         self.stopped = None  # the turn that ended in the middle of a reply, until the model is told how far it got
-        self.drafts = 0  # counts the words of all drafts as they change
         self.started = self.active = now
         self.dormant = self.reopening = False
         self.retried = None
@@ -66,6 +66,7 @@ class _Live:
         self.view_epoch += 1
 
     def drop_draft(self):
+        self.drafts += 1
         self.draft_id = None
         self.draft_words = ""
         self.draft_at = 0  # monotonic seconds of the latest words, zero when only final text arrived
@@ -432,6 +433,11 @@ class LiveSessions:
             if phase == "presence":
                 awake()
                 return 200, {"ok": True}
+            request = data.get("request_id")
+            if request and request in live.requests:
+                if live.answer and live.request_id == request and not live.notice:
+                    self._notice(live, "ready")
+                return 200, {"ok": True}
             same = data.get("draft_id") == live.draft_id
             if live.drafting and (phase == "draft_begin" or phase == "text" and (same or "draft_id" not in data)):
                 # The bar does either only once the take before is over: the word that it ended was lost.
@@ -457,11 +463,6 @@ class LiveSessions:
                 text = live.notice["transfer"]
                 self._notice(live, "ready")
                 return self._input({"session_id": live.session_id, "phase": "text", "text": text}) if phase == "confirm" else (200, {"ok": True})
-            request = data.get("request_id")
-            if request and request in live.requests:
-                if live.answer and live.request_id == request and not live.notice:
-                    self._notice(live, "ready")
-                return 200, {"ok": True}
 
             def accepted():
                 self._announce()

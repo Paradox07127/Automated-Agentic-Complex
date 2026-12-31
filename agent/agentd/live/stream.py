@@ -60,6 +60,7 @@ class KeyTalk:
         self._head = None
         self._draining = {}  # lane of a reply nobody waits for any more: its billed, in the order they were asked
         self._lanes = {}  # response id: its lane, for the events that name only the response
+        self._unnamed = 0  # errors that ended one of _draining without saying which
         self._ws = connect(key)
 
     def reset(self):
@@ -128,6 +129,11 @@ class KeyTalk:
             bill = billed if of == lane else self._draining.pop(of, billed)
             if bill:
                 bill(result.get("usage") or {})
+            self._unnamed += kind == "error" and not of and not ident
+            if self._unnamed >= len(self._draining):  # every one that is left ended with such an error
+                for bill in self._draining.values():
+                    bill({})
+                self._draining, self._unnamed = {}, 0
         return event if of == lane else None
 
     def settle(self):

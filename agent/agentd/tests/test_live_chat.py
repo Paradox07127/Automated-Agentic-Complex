@@ -376,6 +376,22 @@ class KeyTest(unittest.TestCase):
             {"type": "response.completed", "response": {"id": "r1"}}, {"type": "response.completed", "response": {"id": "r2"}})]
         self.assertEqual("".join(talk.reply("b", None, lambda: False, bill)), "new")
 
+    def test_an_error_that_names_no_reply_ends_the_dropped_ones_once_none_of_them_can_still_come(self):
+        talk, bills, error = self.talk(), [], {"type": "error", "error": {"code": "rate_limit_exceeded"}}
+        def drop(*names):
+            for name in names:
+                self.assertEqual(list(talk.reply(name, None, lambda: True, lambda usage, name=name: bills.append((name, usage)))), [])
+        def settle(*events):
+            self.socket.events += [json.dumps(e) for e in events]
+            return [talk.settle() for _ in events]
+        drop("a")
+        self.assertEqual((settle(error), bills), ([False], [("a", {})]))
+        bills.clear()
+        drop("a", "b")
+        self.assertEqual((settle(error), bills), ([True], []))
+        self.assertEqual(settle(*self.answer("live-0", "r1", "late")), [True, False])
+        self.assertEqual(bills, [("a", {"input_tokens": 9}), ("b", {})])
+
     def test_a_refused_key_is_named(self):
         talk = self.talk({"type": "response.failed", "stream_id": "live-0", "response": {"error": {"code": "invalid_api_key"}}})
         with self.assertRaisesRegex(ProviderError, "invalid_key"):

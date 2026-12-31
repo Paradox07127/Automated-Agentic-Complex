@@ -550,6 +550,26 @@ class VoiceTest(unittest.TestCase):
         c.over()
         self.assertEqual((c.lines[-1], c.live.state()["phase"]), ("一张表", "sharing"))
 
+    def test_the_words_of_a_recording_that_was_dropped_are_not_asked(self):
+        c = self.c
+        with patch("live.session.STABLE", .05):
+            self.words("点一下保存")
+            c.input("draft_begin", draft_id="e")
+            time.sleep(.2)
+        self.assertEqual(c.talk.asked, [])
+
+    def test_a_request_that_is_sent_again_leaves_the_recording_after_it_alone(self):
+        c = self.c
+        c.input("draft_discard", draft_id="d")
+        c.say("这是什么", '["say","一张表"]\n', request_id="r1")
+        c.over()
+        for phase, fields in (("text", {"text": "这是什么", "request_id": "r1"}), ("draft_begin", {"draft_id": "e", "request_id": "r2"})):
+            with self.subTest(phase):
+                c.input("draft_begin", draft_id="e", request_id="r2")
+                self.assertEqual(c.input(phase, **fields)[0], 200)
+                self.assertTrue(c.live._live.drafting)
+                self.assertEqual(c.input("draft_words", draft_id="e", text="那这个")[0], 200)
+
     def test_a_spoken_stop_stops_before_the_sentence_is_final(self):
         c = self.c
         c.input("draft_discard", draft_id="d")
