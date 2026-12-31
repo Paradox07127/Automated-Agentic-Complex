@@ -20,7 +20,7 @@ from voice.providers.c2_writer import SAMPLE_RATE, C2Writer, c2_items
 from voice import pacing
 from voice.reasons_generated import (BAD_STREAM, CONNECTION_LOST, EMPTY_STREAM, ENGINE_BROKE, UNREACHABLE,
                                      UNSUPPORTED_NO_REFERENCE)
-from voice.spoken import spoken_breeze, spoken_zh
+from voice.spoken import spoken_breeze, spoken_english, spoken_zh
 
 EXPIRES_MS = 120_000  # how long an engine may take to become ready for a clause
 CONNECT_S = 5  # seconds a TTS host gets to accept the connection
@@ -790,8 +790,11 @@ class SpeechRelay:
                                 text_language=text_language or self.text_language(), ids=ids, v2=v2, emotion=emotion)
 
     def request_for(self, text, voice, language, tuning, character, package, *, text_language=None, ids, v2={}, emotion=None):
-        shaper = spoken_breeze if ENGINE_INFO[self.engine.provider].reads_english else spoken_zh
-        spoken = shaper(text) if (text_language or language or "").startswith("zh") else text
+        written_in, reads_english = text_language or language or "", ENGINE_INFO[self.engine.provider].reads_english
+        if written_in.startswith("zh"):
+            spoken = spoken_breeze(text) if reads_english else spoken_zh(text)
+        else:
+            spoken = spoken_english(text) if written_in == "en" and reads_english else text
         return ClauseRequest(spoken, voice, language, ids, v2, int(time.time() * 1000) + EXPIRES_MS,
                              tuning, text_language, character, package, emotion)
 

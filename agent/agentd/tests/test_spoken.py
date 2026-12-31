@@ -4,7 +4,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from voice.spoken import broken, spoken_breeze, spoken_zh  # noqa: E402
+from voice.spoken import broken, spoken_breeze, spoken_english, spoken_zh  # noqa: E402
 
 
 class SpokenTest(unittest.TestCase):
@@ -34,6 +34,34 @@ class SpokenTest(unittest.TestCase):
             ("$1,299，¥1.5万，¥500-800，-￥35.00，$1.5M，$2B，-12,345 元", "1299美元，1.5万元，500到800元，负35元，150万美元，20亿美元，负一万二千三百四十五 元"), ("3:30-14:05，还剩 25:00，用时 1:02:03", "3点半到14点零五分，还剩 25分钟，用时 1小时2分3秒"),
             ("去 7-11 便利店", "去 Seven Eleven 便利店"), ("16:9，50:50，1/3 的人，7/10", "16比9，50比50，3分之1 的人，10分之7"), ("5km，1.5L，25m²，60km/h，20MB/s，144Hz", "5公里，1.5升，25平方米，60公里每小时，20MB每秒，144赫兹"),
             ("2 * 3，1 + 1 = 2，3 - 5 = -2，5-3=2，x > 5，设置 → 语音", "2乘3，1加1等于2，3减5等于负2，5减3等于2，x大于5，设置，语音"), ("getUserInfo()，src/main，v0.1.0-beta", "get user info，src main，v0.1.0 beta")))
+
+    def test_an_english_line_gets_marks_and_faces_out_and_what_is_read_wrong_in_words(self):
+        self.said(spoken_english, (
+            ("It took 200ms, 2.5s and 1h. 1,200km, 120cm, 23kg, 12GB, 60km/h, 20MB/s, 24fps.",
+             "It took 200 milliseconds, 2.5 seconds and 1 hour. 1,200 kilometers, 120 centimeters, 23 kilograms, 12 gigabytes, 60 kilometers per hour, 20 megabytes per second, 24 frames per second."),
+            ("It is -5°C, not 75°F or 36.8℃. Turn it 90°.", "It is minus 5 degrees, not 75 degrees Fahrenheit or 36.8 degrees. Turn it 90 degrees."),
+            ("Upgrade to v2.3.1, from 1.4.0. v3 is out.", "Upgrade to version 2 point 3 point 1, from 1 point 4 point 0. version 3 is out."),
+            ("Wait 3-5 days, 10~15 min, 12–18, 5km - 8km, 9:00-18:00, 90%-95%.", "Wait 3 to 5 days, 10 to 15 minutes, 12 to 18, 5 to 8 kilometers, 9:00 to 18:00, 90% to 95%."),
+            ("$1,299, €50, £8, $1, $12.50, $1.5M, $2 billion, $10-20.",
+             "1,299 dollars, 50 euros, 8 pounds, 1 dollar, 12 dollars and 50 cents, 1.5 million dollars, 2 billion dollars, 10 to 20 dollars."),
+            ("At 07:05 on 2026-12-31, for 1:02:03.", "At 7:05 on December 31, 2026, for 1 hour 2 minutes 3 seconds."),
+            ("If a > b or x <= 5, 1 + 1 = 2, 2 * 3. Settings → Voice.", "If a is greater than b or x is at most 5, 1 plus 1 equals 2, 2 times 3. Settings, Voice."),
+            ("So happy 🎉 Let's go 😊 You did it (^_^) well done! ♠A, 10♥, ★★★★☆", "So happy  Let's go  You did it, well done! A of spades, 10 of hearts, 4 stars"),
+            ("$10/month, US$20, $5k-$10k. Good night ♥", "10 dollars per month, 20 dollars, 5 to 10 thousand dollars. Good night "),
+            ("It took 30s, a 20s timer, 60s left. Wait 90s.", "It took 30 seconds, a 20 seconds timer, 60 seconds left. Wait 90 seconds."),
+            ("In the 90s it took 30s to load. Back in 45s, hold for 60s each side. Set to 2m 30s.", "In the 90s it took 30 seconds to load. Back in 45 seconds, hold for 60 seconds each side. Set to 2m 30 seconds."),
+            ("The timeout is 60s by default, the delay 10s. It takes 5-10s, or 10s-20s.", "The timeout is 60 seconds by default, the delay 10 seconds. It takes 5 to 10 seconds, or 10 to 20 seconds."),
+            ("$100-200/month, $0.50/GB.", "100 to 200 dollars per month, 50 cents per GB."),
+            ("# Title\nUse **bold** and `getUserInfo()` in src/main.", "Title\nUse bold and get user info in src main.")))
+
+    def test_an_english_line_keeps_what_is_read_right_as_written(self):
+        self.said(spoken_english, ((text, text) for text in (
+            "I'm glad you're back. How was your day?", "85% of 1,024 files, 1/3 of them, a well-known 16:9 screen, 3:30 PM, issue #128.",
+            "File > Open, iOS / Android, 555-1234, B2-301, 2-1, 4K, 5G, 5m, Ctrl+C, GPT-5.2, 24/7, 9/11, notes.txt.", "(laugh) See you in the 90s.", "🎉",
+            "She's in her 20s.", "I love 90s music.", "The early 90s were fun.", "Music from the '90s.", "In late 1990s films, or 2020s ones.", "The 80s and 90s.", "People in their 20s-30s.",
+            "My iPhone 6s is old.", "You have a pair of 8s.", "I - I don't know.", "a V8 engine", "I love the sound of a V8.", "Ford V8, Chevy V8.",
+            "Tonight it drops to the low 20s.", "Highs in the upper 80s, lows in the low 60s.", "There are 100s of options, in 1000s of files.", "Two Xbox 360s, please.", "A squad of F-16s flew by.",
+            "She got all 10s from the judges.", "1s and 0s", "Boeing 747s", "I rolled 6s.", "In 90s films, for 80s music.")))
 
     def test_breeze_gets_a_spelling_it_says_right(self):
         self.said(broken, (("把 JSON 发到 macOS", "把 J S O N 发到 Mac OS"), ("MySQL 和 PostgreSQL", "My S Q L 和 PostgreSQL"), ("改一下环境变量", "改一下环境 变量"),

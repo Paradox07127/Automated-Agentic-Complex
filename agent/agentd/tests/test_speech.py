@@ -504,6 +504,12 @@ class SpokenTextTest(unittest.TestCase):
                 relay = support.speech_relay(None, 1, engine=lambda _: SimpleNamespace(provider=provider))
                 self.assertEqual(relay.request(written).text, said)
 
+    def test_an_english_line_has_its_notations_in_words_only_for_a_voice_that_needs_it(self):
+        for provider, said in (("breeze_cpp", "It took 200 milliseconds"), ("openai_speech", "It took 200 milliseconds"), ("gsv_cpp", "It took 200ms")):
+            with self.subTest(provider=provider):
+                relay = support.speech_relay(None, 1, engine=lambda _: SimpleNamespace(provider=provider))
+                self.assertEqual(relay.request("It took 200ms", "en").text, said)
+
 
 class BreezePacingTest(unittest.TestCase):
     """A Breeze line: clauses after the first go to the engine together once the audio still to play runs short,

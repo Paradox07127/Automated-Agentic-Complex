@@ -2,7 +2,7 @@
 
 spoken_breeze, for a voice that reads English itself: without Markdown marks, emoji and faces, and with the notations of
 RULES in words. Breeze reads each of those wrong as written; plain numbers, 2026 年 1 月 5 日, 85%, 16GB and most English
-words it reads right, so they stay.
+words it reads right, so they stay. spoken_english: the same for an English line, by EN_RULES.
 
 spoken_zh, for a Chinese voice: rewritten into text it reads better than the written one; each rule here read fewer words
 wrong than leaving the text to the TTS frontend, which reads other digits, dates, % and ℃ correctly. That TTS server cuts
@@ -37,6 +37,18 @@ MEASURES = {"km/h": "公里每小时", "m/s": "米每秒", "km": "公里", "cm":
 SIGNS = {"*": "乘", "×": "乘", "/": "除以", "÷": "除以", "+": "加", "-": "减", "=": "等于", "==": "等于", "!=": "不等于",
          "≠": "不等于", ">": "大于", "<": "小于", ">=": "大于等于", "≥": "大于等于", "<=": "小于等于", "≤": "小于等于",
          "≈": "约等于", "→": "，"}
+# The same in an English line.
+EN_UNITS = {"ms": "milliseconds", "s": "seconds", "min": "minutes", "h": "hours", "km/h": "kilometers per hour", "km": "kilometers",
+            "cm": "centimeters", "mm": "millimeters", "kg": "kilograms", "KB": "kilobytes", "MB": "megabytes", "GB": "gigabytes",
+            "TB": "terabytes", "MB/s": "megabytes per second", "GB/s": "gigabytes per second", "fps": "frames per second",
+            "℃": "degrees", "°C": "degrees", "°F": "degrees Fahrenheit", "°": "degrees"}
+EN_CURRENCY = {"$": ("dollars", "cents"), "€": ("euros", "cents"), "£": ("pounds", "pence"), "¥": ("yuan", None), "￥": ("yuan", None)}
+EN_MAGNITUDES = {"k": "thousand", "K": "thousand", "M": "million", "B": "billion"}
+EN_SIGNS = {"*": "times", "×": "times", "/": "divided by", "÷": "divided by", "+": "plus", "-": "minus", "=": "equals", "==": "equals",
+            "!=": "is not", "≠": "is not", ">": "is greater than", "<": "is less than", ">=": "is at least", "≥": "is at least",
+            "<=": "is at most", "≤": "is at most", "≈": "is about"}
+EN_SUITS = {"♠": "spades", "♥": "hearts", "♣": "clubs", "♦": "diamonds"}
+MONTHS = "January February March April May June July August September October November December".split()
 # English words that Breeze garbles as written, and a spelling of each that it says right.
 RESPELLED = {"macOS": "Mac OS", "JSON": "J S O N", "json": "J S O N", "YAML": "Y A M L", "yaml": "Y A M L", "SQL": "S Q L",
              "MySQL": "My S Q L", "C#": "C sharp", "Esc": "E S C", "Cmd": "CMD", "Android": "安卓", "deploy": "Deploy"}
@@ -52,6 +64,7 @@ _MARKDOWN = re.compile(r"[*`#]+")
 _MARKS = re.compile(r"(?m:^[ \t]*(?:#{1,6}|\*)[ \t]+)|`+"
                     r"|(?!(?<=[A-Za-z0-9])\*+[A-Za-z0-9]|(?<!\S)\*+(?!\S))(?<!\*)\*+")
 _SYMBOL = re.compile(r"[♠♥♣♦]|[★☆]+")
+_EN_CARD = re.compile(r"([♠♥♣♦])(10|[2-9AJQK])(?!\w)|(?<!\w)(10|[2-9AJQK])([♠♥♣♦])")  # a suit alone is an emoji: Good night ♥
 _EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿️‍]")
 _CURRENCY = re.compile(r"([$¥￥€£])\s?((?:\d+(?:\.\d+)?到)?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?))"
                        r"(?:\s?([kwKMB](?![A-Za-z])|[十百千万亿兆]+))?")
@@ -59,6 +72,13 @@ _MILLIONS = {"M": (100, "万"), "B": (10, "亿")}  # $1.5M is 150万
 # 1990s, '90s and a bare 50s to 90s are decades unless a timer word stands beside them; every other Ns is seconds.
 _TIMER = r"(?:等待?|倒计时|超时|(?i:wait|timer|timeout))"
 _DECADE = re.compile(rf"({_TIMER}\s?)?(?<![A-Za-z0-9.])['’]?((?:1\d|20)\d0|[5-9]0|(?<=['’])\d0)s(?![A-Za-z])(\s?{_TIMER})?")
+# An English 20s is seconds only where the line speaks of a time; the low 20s, two Xbox 360s and a pair of 8s stay as written.
+_EN_TIMER = r"(?i:timer|time-?out|delay|countdown|interval|cooldown|latency|duration)"
+_EN_TIME_BEFORE = re.compile(r"(?i:(?<!\w)(?:in|for|after|within|every|another|about|around|nearly|almost|than|takes?|took|waits?|waited|waiting|lasts?"
+                             r"|lasted|up to|set to) (?:\d[\d.,]* ?s? (?:to|or) )?|\d ?(?:h|m|min|minutes?) )$")
+_EN_TIME_AFTER = re.compile(rf" {_EN_TIMER}| (?i:left|remaining|ago|later|long|faster|slower)\b")
+_EN_TIME_ENDS = re.compile(r"(?![ '’-]?\w)| (?i:to|and|or|before|after|then|at|on|while|until|each|by|per|if|when|so|but|with|please)\b")
+_EN_NO_TIME = re.compile(r"(?:\w|['’-]|(?i:\b(?:the|early|mid|late|low|high|upper|his|her|their|my|your|our|of|all)) )$")
 _UNIT = re.compile(r"(?<![A-Za-z0-9.])(\d+(?:\.\d+)?)\s?(" + "|".join(sorted(UNITS, key=len, reverse=True))
                    + r")(?![A-Za-z])")
 _FILE = re.compile(r"([A-Za-z0-9_-]+)\.(?:json|ya?ml|toml|md|txt|py|js|ts|swift|csv|log|html|css|sh)(?![A-Za-z0-9])")
@@ -96,6 +116,15 @@ _GARBLED = re.compile("|".join(sorted(_BROKEN, key=len, reverse=True)))
 def spoken_breeze(written):
     text = _symbols(FACE.sub(_face, _MARKS.sub("", written)))
     for pattern, said in RULES:
+        text = pattern.sub(said, text)
+    return text if _SOUNDED.search(text) else written
+
+
+def spoken_english(written):
+    text = FACE.sub(lambda m: _face(m) and ", ", _MARKS.sub("", written))
+    text = _EN_CARD.sub(lambda m: f"{m[2] or m[3]} of {EN_SUITS[m[1] or m[4]]}", text)
+    text = _EMOJI.sub("", re.sub("[★☆]+", _en_stars, text))
+    for pattern, said in EN_RULES:
         text = pattern.sub(said, text)
     return text if _SOUNDED.search(text) else written
 
@@ -141,6 +170,37 @@ def _symbol(m):
     return "星" if len(m[0]) == 1 else f"{m[0].count('★') or len(m[0])}星"
 
 
+def _en_stars(m):
+    return "star" if len(m[0]) == 1 else f"{m[0].count('★') or len(m[0])} stars"
+
+
+def _en_count(number, unit):
+    """number of unit, given in the plural: 1 hour, 2 hours."""
+    return f"{number} " + (re.sub(r"s\b", "", unit, count=1) if number == "1" else unit)
+
+
+def _seconds(m):
+    """Whether the number before an s counts seconds: m[1] its digits, m the whole of it or a range that starts with it."""
+    before, after = m.string[:m.start()], m.string[m.end():].removeprefix("s")
+    if "." in m[1]:
+        return True
+    if re.fullmatch(r"(?:1[6-9]|20)\d0", m[1]):
+        return False
+    return bool(_EN_TIME_AFTER.match(after) or _EN_TIME_BEFORE.search(before) and _EN_TIME_ENDS.match(after)
+                or re.search(_EN_TIMER, m.string) and not _EN_NO_TIME.search(before))
+
+
+def _en_amount(m):
+    number, magnitude, (money, cents) = m[2], EN_MAGNITUDES.get(m[3], m[4]), EN_CURRENCY[m[1]]
+    if magnitude:
+        return f"{number} {magnitude} {money}"
+    whole, _, rest = number.partition(".")
+    if len(rest) != 2 or cents is None:
+        return _en_count(number, money)
+    change = f"{int(rest)} {cents}" if int(rest) else ""
+    return change if change and not int(whole.replace(",", "")) else " and ".join(filter(None, (_en_count(whole, money), change)))
+
+
 def _face(m):
     beside = m.string[m.start() - 1:m.start()], m.string[m.end():m.end() + 1]
     return "，" if all(map(_SOUNDED.match, beside)) else ""
@@ -171,14 +231,14 @@ def _minus(m):
     return "零下" if re.match(r"\d+(?:\.\d+)?(?:到[-−]\d+(?:\.\d+)?)?\s?(?:℃|°C)", m.string[m.end():]) else "负"
 
 
-def _range(m):
+def _range(m, to="到"):
     first, unit, mark, second = m.groups()
     if mark == "-" and ":" not in first:  # after a hyphen the larger number, and a short one: 2-1 is a score
         low, high = (float(n.replace(":", ".")) for n in (first, second))
         if re.match(r"0\d", first) or len(second) > 5 or low >= high:
             return m[0]
     shared = unit and unit != "%" and m.string.startswith(unit, m.end())  # 3km-5km
-    return first + ("" if shared else unit) + "到" + second
+    return first + ("" if shared else unit) + to + second
 
 
 def _countdown(m):
@@ -239,6 +299,17 @@ def _word(word):
     return word  # a word WORDS lacks stays as written: dropping it changes what the sentence says
 
 
+_DATE = r"(?<![\d./-])((?:19|20)\d\d)([-/.])(0?[1-9]|1[0-2])\2(0?[1-9]|[12]\d|3[01])日?(?![\d/-]|\.\d)"
+# x = 5, n >= 10, a + b, 1+1=2, 设置 → 语音. Between words a sign is none: iOS / Android, File > Open, a title - a name.
+_SIGN = (r"(?<=[\d)）]) ([-/]) (?=[\d(（])|(?<=[\d)）]) (\*|\+|==?|>=?|<=?|!=) (?=[\w(（])|(?<=\w) (\*|\+|==?|>=?|<=?|!=) (?=[\d(（])"
+         r"|(?<=(?<![A-Za-z0-9])[A-Za-z]) (\*|\+|-|==?|>=?|<=?|!=) (?=[A-Za-z](?![A-Za-z0-9]))"
+         r"|(?<=[\d)）])([+=×÷]|-(?=\d+\s?=)) ?(?=[\d(（负])|\s?([×÷≥≤≠≈→])\s?")
+_NAMES = (  # getUserInfo(), src/main, ~/Desktop, 0.10.0-beta
+    (r"(?<![A-Za-z0-9])([a-z]{2,}(?:[A-Z][a-z]+)+)(?:\(\))?",
+     lambda m: re.sub(r"[A-Z]", lambda c: " " + c[0].lower(), m[1])),
+    (r"~/(?=\w)", ""),
+    (r"(?<=[A-Za-z])/(?=[A-Za-z])|(?<=\d)-(?=[A-Za-z]{2})", " "),
+)
 # What Breeze reads wrong as written, and its words, in order: a rule gets the text as those before it left it.
 RULES = tuple((re.compile(pattern), said) for pattern, said in (
     (r"(?m)^(\s*)【([^【】\n]*)】[ \t：:，]*(?=\S)", r"\1\2，"),  # 【提醒】 at the start of a line
@@ -247,8 +318,7 @@ RULES = tuple((re.compile(pattern), said) for pattern, said in (
     (r"(?<![\w-])7-11(?=\s?便利店)", "Seven Eleven"),
     # a telephone number: 400-820-8820, 010-62345678
     (r"(?<![\w-])(?:0\d{2,3}-\d{7,8}|\d{3,4}-\d{3,4}-\d{4})(?![\w-])", lambda m: m[0].replace("-", "")),
-    (r"(?<![\d./-])((?:19|20)\d\d)([-/.])(0?[1-9]|1[0-2])\2(0?[1-9]|[12]\d|3[01])日?(?![\d/-]|\.\d)",
-     lambda m: f"{m[1]}年{int(m[3])}月{int(m[4])}日"),
+    (_DATE, lambda m: f"{m[1]}年{int(m[3])}月{int(m[4])}日"),
     *((rf"(?<=[\d半])(\s?(?:{kind})){_TO}(?={_NUMBER}(?:{kind}))", r"\1到") for kind in KINDS),
     (rf"(?<=\d)(\s?([\u4e00-\u9fff]{{1,4}})){_TO}(?={_NUMBER}\2)", r"\1到"),  # 1楼-3楼, not 3栋-502
     # 周一-周五, 9点-下午5点, 10,000-20,000, -10~-5℃
@@ -274,13 +344,24 @@ RULES = tuple((re.compile(pattern), said) for pattern, said in (
     (r"(?<![\w/.])([1-9]\d?)/([1-9]\d{0,2})(?![\d/.])",
      lambda m: f"{m[2]}分之{m[1]}" if int(m[1]) < int(m[2]) else m[0]),
     (r"(?<![\d.])(\d+)\.(\d{2,})(%?)(?![\d.])", _decimals),
-    # x = 5, n >= 10, a + b, 1+1=2, 设置 → 语音. Between words a sign is none: iOS / Android, File > Open, a title - a name.
-    (r"(?<=[\d)）]) ([-/]) (?=[\d(（])|(?<=[\d)）]) (\*|\+|==?|>=?|<=?|!=) (?=[\w(（])|(?<=\w) (\*|\+|==?|>=?|<=?|!=) (?=[\d(（])"
-     r"|(?<=(?<![A-Za-z0-9])[A-Za-z]) (\*|\+|-|==?|>=?|<=?|!=) (?=[A-Za-z](?![A-Za-z0-9]))"
-     r"|(?<=[\d)）])([+=×÷]|-(?=\d+\s?=)) ?(?=[\d(（负])|\s?([×÷≥≤≠≈→])\s?", lambda m: SIGNS[m[m.lastindex]]),
-    # getUserInfo(), src/main, ~/Desktop, 0.10.0-beta
-    (r"(?<![A-Za-z0-9])([a-z]{2,}(?:[A-Z][a-z]+)+)(?:\(\))?",
-     lambda m: re.sub(r"[A-Z]", lambda c: " " + c[0].lower(), m[1])),
-    (r"~/(?=\w)", ""),
-    (r"(?<=[A-Za-z])/(?=[A-Za-z])|(?<=\d)-(?=[A-Za-z]{2})", " "),
+    (_SIGN, lambda m: SIGNS[m[m.lastindex]]),
+    *_NAMES,
+))
+_EN_UNIT = "|".join(sorted(EN_UNITS, key=len, reverse=True))
+EN_RULES = tuple((re.compile(pattern), said) for pattern, said in (
+    (_DATE, lambda m: f"{MONTHS[int(m[3]) - 1]} {int(m[4])}, {m[1]}"),
+    (r"([$¥￥€£]\s?\d[\d,.]*[kKMB]?(?:-\d[\d,.]*[kKMB]?)?)/(?=[A-Za-z])", r"\1 per "),
+    # 3-5 days, 5km-8km, 90%-95%, 9:00-18:00, but not 555-1234
+    (rf"(?<![\w./:-])(?!\d{{3}}-\d{{4}}(?!\d))(\d+(?::\d\d|\.\d+)?)\s?((?:%|[kKMB]|{_EN_UNIT})?)\s?([-~～–—])\s?[$¥￥€£]?"
+     r"(\d+(?::\d\d|\.\d+)?)(?![\d/:-]|\s?=)", lambda m: m[0] if m[2] == "s" and not _seconds(m) else _range(m, " to ")),
+    (r"(?:\bUS|(?<![A-Za-z]))([$¥￥€£])\s?((?:\d+(?:\.\d+)? to )?\d+(?:,\d{3})*(?:\.\d+)?)(?:\s?([kKMB])(?![A-Za-z])|\s(thousand|million|billion|trillion)\b)?",
+     _en_amount),
+    (r"(?:\b[Vv]ersion )?(?<![\w.])(?:v(?=\d)|V(?=\d+\.\d))", "version "),  # V8 is an engine
+    (_DOTTED, lambda m: m[0].replace(".", " point ")),
+    (_DURATION, lambda m: " ".join(_en_count(str(int(n)), unit) for n, unit in zip(m.groups(), ("hours", "minutes", "seconds")) if int(n))),
+    (r"(?<![\d:])0(?=[1-9]:[0-5]\d(?![\d:]))", ""),  # 07:05
+    (r"(?<![\w)）.])[-−](?=\d)", "minus "),
+    (rf"(?<![\w.,])(\d+(?:,\d{{3}})*(?:\.\d+)?)\s?({_EN_UNIT})(?![\w/²³])", lambda m: m[0] if m[2] == "s" and not _seconds(m) else _en_count(m[1], EN_UNITS[m[2]])),
+    (_SIGN, lambda m: ", " if m[m.lastindex] == "→" else m[0] if m[4] == "-" else f" {EN_SIGNS[m[m.lastindex]]} "),  # I - I see
+    *_NAMES,
 ))
