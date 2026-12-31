@@ -88,7 +88,7 @@ test('during a dance 调整全身 says how to move its camera, and leaves hers',
     link: { connected: true, currentCharacter: 'aster', lastPipeline: { render: { camera: { stage: true } } } as never,
       sendCameraLive: () => true, sendSetRender: () => true, sendCloseup: () => true, sendSetPose: () => true, hidden: false, hiddenLayers: [], speaking: false, on: () => () => {} },
     configPath: '/nonexistent', save: () => {}, restartAvatar: () => {}, figure: () => ({ x: 100, y: 100, w: 200, h: 400 }), standing: () => { throw new Error('no size or height gesture here'); }, log: () => {},
-    notice: (text, receipt) => told.push([/⌘.*⇧/.test(text), receipt]), overlay: () => ({ open: false, begin: (...a) => opened.push(a), leave: () => {} }),
+    notice: (text, receipt) => told.push([/⌘.*⇧|Alt.*Shift/.test(text), receipt]), overlay: () => ({ open: false, begin: (...a) => opened.push(a), leave: () => {} }),
   });
   assert.equal(shell.camera.begin(), false);
   shell.stop();
