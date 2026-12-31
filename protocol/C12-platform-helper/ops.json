@@ -300,14 +300,6 @@
       },
       "required": ["types"]
     },
-    "process_usage": {
-      "type": "object",
-      "properties": {
-        "pid": {"type": "integer", "minimum": 1},
-        "cpu_time_ns": {"type": "integer", "minimum": 0}
-      },
-      "required": ["pid", "cpu_time_ns"]
-    },
     "system_gpu": {
       "type": "object",
       "properties": {
@@ -1215,21 +1207,6 @@
         "required": ["window", "pid", "activated", "tab_selected"]
       },
       "errors": ["process_gone"]
-    },
-    "process.usage": {
-      "platforms": ["windows"],
-      "timeout_ms": 2000,
-      "params": {
-        "type": "object",
-        "properties": {"pids": {"type": "array", "items": {"type": "integer", "minimum": 1}}},
-        "required": ["pids"]
-      },
-      "result": {
-        "type": "object",
-        "properties": {"usage": {"type": "array", "items": {"$ref": "#/types/process_usage"}}},
-        "required": ["usage"]
-      },
-      "errors": []
     },
     "system.usage": {
       "platforms": ["macos", "windows"],

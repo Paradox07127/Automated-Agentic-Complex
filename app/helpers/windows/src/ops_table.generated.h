@@ -79,7 +79,6 @@ inline const std::vector<Op>& ops() {
         {"apps.running", R"({"type":["object"],"properties":{"regular_only":{"type":["boolean"]},"pid":{"type":["integer"],"minimum":1}}})"},
         {"apps.activate", R"({"type":["object"],"properties":{"pid":{"type":["integer"],"minimum":1},"app_id":{"type":["string"],"minLength":1},"ancestors":{"type":["boolean"]}}})", {"pid", "app_id"}},
         {"console.focus", R"({"type":["object"],"properties":{"pid":{"type":["integer"],"minimum":1}},"required":["pid"]})"},
-        {"process.usage", R"({"type":["object"],"properties":{"pids":{"type":["array"],"items":{"type":["integer"],"minimum":1}}},"required":["pids"]})"},
         {"system.usage", R"({"type":["object"],"properties":{"pids":{"type":["array"],"items":{"type":["integer"],"minimum":1}}},"required":["pids"]})"},
     };
     return table;

@@ -6,7 +6,6 @@
 #include <dwmapi.h>
 #include <mmdeviceapi.h>
 #include <objbase.h>
-#include <psapi.h>
 #include <roapi.h>
 #include <shellapi.h>
 #include <shellscalingapi.h>
@@ -470,22 +469,6 @@ Outcome console_focus(const json::Value& params) {
     }));
 }
 
-// Processes that are gone, or that this helper may not open, are left out.
-Outcome process_usage(const json::Value& params) {
-    json::Value usage = json::array();
-    std::set<int64_t> seen;
-    for (const json::Value& pid : params.get("pids")->values) {
-        if (pid.i > static_cast<int64_t>(MAXDWORD) || !seen.insert(pid.i).second) continue;
-        std::optional<ProcessUse> use = process_use(static_cast<DWORD>(pid.i));
-        if (!use) continue;
-        usage.push(json::object({
-            {"pid", json::integer(pid.i)},
-            {"cpu_time_ns", json::integer(static_cast<int64_t>(use->cpu_ns))},
-        }));
-    }
-    return success(json::object({{"usage", std::move(usage)}}));
-}
-
 bool registry_denies(HKEY root, const wchar_t* key) {
     wchar_t value[16] = {};
     DWORD size = sizeof value;
@@ -573,7 +556,6 @@ Handler find_handler(const std::string& name) {
         {"apps.running", apps_running},
         {"apps.activate", apps_activate},
         {"console.focus", console_focus},
-        {"process.usage", process_usage},
         {"system.usage", system_usage},
         {"permissions.status", permissions_status},
         {"permissions.request", permissions_request},

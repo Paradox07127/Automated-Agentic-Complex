@@ -91,7 +91,6 @@ export type C12ControlStep = {
 export type C12ControlTarget = { pid: number; app_id: string; window_id: number; bounds: C12Rect; launched_at: number };
 export type C12ControlElement = { element_id: string; role: string; enabled: boolean; actions: string[]; bounds?: C12Rect };
 export type C12ClipItem = { types: string[]; text?: string };
-export type C12ProcessUsage = { pid: number; cpu_time_ns: number };
 export type C12SystemGpu = {
   app_percent: number | null;
   busy_percent: number | null;
@@ -212,7 +211,6 @@ export interface HelperResults {
     activated: boolean;
     tab_selected: boolean | null;
   };
-  'process.usage': { usage: C12ProcessUsage[] };
   'system.usage': {
     at_ns: number;
     cpu_busy_ns: number;

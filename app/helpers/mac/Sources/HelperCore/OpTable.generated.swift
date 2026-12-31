@@ -63,7 +63,6 @@ enum C12Ops {
         Op("apps.running", #"{"type":["object"],"properties":{"regular_only":{"type":["boolean"]},"pid":{"type":["integer"],"minimum":1}}}"#),
         Op("apps.activate", #"{"type":["object"],"properties":{"pid":{"type":["integer"],"minimum":1},"app_id":{"type":["string"],"minLength":1},"ancestors":{"type":["boolean"]}}}"#, oneOf: ["pid", "app_id"]),
         Op("console.focus", #"{"type":["object"],"properties":{"pid":{"type":["integer"],"minimum":1}},"required":["pid"]}"#),
-        Op("process.usage", #"{"type":["object"],"properties":{"pids":{"type":["array"],"items":{"type":["integer"],"minimum":1}}},"required":["pids"]}"#),
         Op("system.usage", #"{"type":["object"],"properties":{"pids":{"type":["array"],"items":{"type":["integer"],"minimum":1}}},"required":["pids"]}"#),
     ]
 
