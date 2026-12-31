@@ -44,6 +44,7 @@
 .ccol {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--ef-sp-10);
   min-width: 0;
   min-height: 0;
@@ -68,6 +69,7 @@
 
 .grp {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--ef-sp-4);
 }
 
@@ -140,6 +142,13 @@
 
   .ccol {
     padding-right: var(--ef-page-pad);
+  }
+}
+
+/* A small screen with the interface enlarged, narrower than the smallest window on either system: the search box has the row's free room to itself. */
+@media (max-width: 860px) {
+  .search ~ .sp {
+    flex: none;
   }
 }
 

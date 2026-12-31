@@ -186,3 +186,58 @@ test('the import window takes nine tenths of the window and shows its rows whole
   const cut = await pop.locator('*').evaluateAll((all) => all.filter((e) => getComputedStyle(e).overflowX !== 'visible' && e.clientWidth && e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
   expect(cut).toEqual([]);
 });
+
+/** What `selector` cuts, or draws past the box around it or the window. */
+const outside = (page: Page, selector: string, around: string) =>
+  page.locator(selector).evaluateAll((all, around) =>
+    all.filter((e) => {
+      const words = document.createRange();
+      words.selectNodeContents(e);
+      const w = words.getBoundingClientRect(), b = e.getBoundingClientRect(), box = e.closest(around)!.getBoundingClientRect();
+      return w.bottom > b.bottom + 1 || w.right > Math.min(box.right, innerWidth) + 1 || w.bottom > box.bottom + 1;
+    }).map((e) => e.textContent!.trim()), around);
+
+// The page on a 1280 × 720 screen, and on a 1920 × 1080 one that the system shows at 200%, with 界面缩放 at 125%: the window is as large as either screen lets it be.
+for (const [width, height] of [[1024, 538], [768, 394]] as const)
+  for (const lang of ['zh-Hans', 'en', 'ja'])
+    test(`an enlarged interface on a small screen cuts no name and covers no key (${width} × ${height}, ${lang})`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      for (const pane of ['overview', 'motion', 'mmd&songs=3']) {
+        await open(page, `character?plugins=all&pane=${pane}`, lang);
+        expect.soft(await outside(page, '[data-g="menu"] [data-label]', '[data-g="menu"]'), pane).toEqual([]);
+      }
+      const over = await page.locator('section[data-source] button').evaluateAll((keys) => {
+        const box = keys.map((k) => k.getBoundingClientRect());
+        return keys.flatMap((k, i) => box.slice(i + 1).filter((b) => Math.min(b.right, box[i]!.right) - Math.max(b.left, box[i]!.left) > 1 && Math.min(b.bottom, box[i]!.bottom) - Math.max(b.top, box[i]!.top) > 1).map(() => k.getAttribute('aria-label') ?? k.textContent));
+      });
+      expect.soft(over, 'keys of the dance player under another').toEqual([]);
+
+      await open(page, 'memory?plugins=all&view=activity', lang);
+      const past = await page.locator('main button, main [data-stub="Pill"]').evaluateAll((all) => all.filter((e) => e.getBoundingClientRect().right > innerWidth).map((e) => e.textContent!.trim()));
+      expect.soft(past, 'past the window').toEqual([]);
+      const spare = await page.locator('main input').first().evaluate((e: HTMLInputElement) => {
+        const pen = document.createElement('canvas').getContext('2d')!, { font, paddingLeft, paddingRight } = getComputedStyle(e);
+        pen.font = font;
+        return e.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight) - pen.measureText(e.placeholder).width;
+      });
+      expect.soft(spare, 'room left by the search box’s hint').toBeGreaterThanOrEqual(0);
+
+      await open(page, 'overview?plugins=all', lang);
+      expect.soft(await outside(page, '[data-stub="StatPanel"] :is([data-stub="SecHead"] span, li)', '[data-stub="StatPanel"]')).toEqual([]);
+
+      await open(page, 'tasks?plugins=all&tab=run', lang);
+      const step = page.locator('[role="listitem"][data-cur] [title], [role="listitem"][data-cur] > div').first();
+      expect.soft(await step.evaluate((e) => {
+        const name = document.createRange();
+        name.selectNodeContents(e.firstChild!);
+        return name.getClientRects().length;
+      }), 'lines of the step’s name').toBeLessThanOrEqual(2);
+    });
+
+// The least window on Windows, whose 900 × 600 holds the system's frame, with 界面缩放 at 100%. English has the most words there.
+test('the smallest page on Windows keeps what a step waits for on one row with its count', async ({ page }) => {
+  await page.setViewportSize({ width: 884, height: 561 });
+  await open(page, 'tasks?plugins=all&tab=run', 'en');
+  const [waits, count] = await page.locator('[role="listitem"][data-cur] :is(em, em + small)').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().top));
+  expect(waits).toBe(count);
+});

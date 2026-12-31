@@ -144,10 +144,21 @@
   min-width: 0;
 }
 
+/* A legend goes under the one before where the head is too short for both; the title's bar stays beside the title. */
+.main [data-stub='SecHead'] > :last-child {
+  flex-wrap: wrap;
+}
+
+:is(.day, .span) [data-stub='SecHead'][data-variant='panel'] > i {
+  top: calc(50% - var(--ef-sp-8));
+}
+
 /* Legend groups and the grey note in a panel head. */
 .legend {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--ef-sp-5);
   color: var(--ef-k-w70);
   font: var(--ef-t-meta);
@@ -179,7 +190,7 @@
   margin-left: auto;
   color: var(--ef-k-w50);
   font: var(--ef-t-meta);
-  white-space: nowrap;
+  text-align: right;
 }
 
 /* The four parts of the hour bars; her stances. */
@@ -350,6 +361,15 @@
   gap: var(--ef-sp-8);
   color: var(--ef-text-2);
   font: var(--ef-t-table);
+}
+
+/* The report's Region: the list in it scrolls inside the panel. */
+.day > section > :has(> .list),
+.span > section > :has(> .list) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
 
 /* Side panel rows. */
@@ -700,6 +720,38 @@
 .sr {
   composes: vh from '../../ui/Parts.module.css';
   contain: strict;
+}
+
+/* A page lower than 600: in a low window on Windows, whose 900 × 600 holds the system's frame, or on a small screen with the interface enlarged. The page
+   scrolls, and the first block is as wide as the others, whose names would be cut. */
+@media (max-height: 599px) {
+  .page {
+    height: auto;
+  }
+
+  .day {
+    grid-template-rows: auto 262px auto;
+  }
+
+  .span > section {
+    min-height: 220px;
+  }
+
+  .kpis {
+    grid-template-columns: minmax(0, 1fr) repeat(var(--n), minmax(0, 1fr));
+  }
+
+  .kpis .figureName {
+    white-space: normal;
+  }
+
+  .day [data-stub='SecHead'] > :last-child {
+    flex-wrap: wrap;
+  }
+
+  .events {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Narrow window: one column, the page scrolls; nothing is cut. */

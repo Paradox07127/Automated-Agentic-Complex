@@ -175,3 +175,11 @@
 .cell[aria-current] .sel {
   opacity: 1;
 }
+
+@container rail (max-height: 370px) {
+  .ic,
+  .band,
+  .plate::before {
+    display: none;
+  }
+}

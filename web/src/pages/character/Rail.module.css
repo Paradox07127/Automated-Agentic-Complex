@@ -15,6 +15,7 @@
   /* Scrolls when the cells at their minimum height still do not fit; the left padding keeps the selected and hover plates unclipped. */
   overflow-y: auto;
   scrollbar-width: none;
+  container: rail / size;
 }
 
 /* Cells shrink from --rail-cell down to 48 px before the rail scrolls. */
@@ -42,5 +43,35 @@
   .rail {
     top: var(--ef-sp-8);
     bottom: var(--ef-sp-8);
+  }
+}
+
+/* A page lower than 600: in the smallest window on Windows, whose 900 × 600 holds the system's frame, or on a small screen with the interface enlarged.
+   The cells close up, then show their names alone (RailCell.module.css). */
+@container op (max-height: 520px) {
+  .rail {
+    gap: var(--ef-sp-2);
+  }
+}
+
+@container rail (max-height: 465px) {
+  .rail > button {
+    gap: 0;
+    min-height: 43px;
+    padding-block: var(--ef-sp-4) var(--ef-sp-2);
+  }
+}
+
+@container rail (max-height: 380px) {
+  .ruler {
+    height: 8px;
+    margin: 0;
+  }
+}
+
+@container rail (max-height: 370px) {
+  .rail > button {
+    justify-content: center;
+    min-height: 25px;
   }
 }

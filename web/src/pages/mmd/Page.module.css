@@ -152,10 +152,6 @@
   bottom: calc(var(--foot) + var(--ef-sp-10));
 }
 
-.page > [data-g='menu'] > button {
-  min-height: 44px;
-}
-
 /* 900 × 600: a lower player, and the list closer to it. */
 @container op (max-width: 1100px) or (max-height: 640px) {
   .sized[data-foot] > * {

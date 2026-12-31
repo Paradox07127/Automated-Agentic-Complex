@@ -78,6 +78,18 @@
   white-space: nowrap;
 }
 
+/* A small screen with the interface enlarged, narrower than the smallest window on either system: what she waits for goes under the step's name. */
+@media (max-width: 860px) {
+  .g {
+    display: grid;
+    grid-template-columns: 8px minmax(0, 1fr) auto;
+  }
+
+  .g em {
+    grid-area: 2 / 2 / auto / -1;
+  }
+}
+
 /* The decision she waits on hangs under its step, indented past the marks (.t-ask). */
 .papers {
   display: grid;

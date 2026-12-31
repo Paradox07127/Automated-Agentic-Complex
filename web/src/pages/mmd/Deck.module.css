@@ -583,3 +583,17 @@
     font-size: var(--ef-fs-title-2);
   }
 }
+
+/* A small screen with the interface enlarged, narrower than the smallest window on either system: the middle keys give up the middle, and the loop key shows its mark alone. */
+@container op (max-width: 860px) {
+  .deck {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: var(--ef-sp-8);
+  }
+
+  .loop .chip {
+    width: 34px;
+    padding: 0;
+    font-size: 0;
+  }
+}
