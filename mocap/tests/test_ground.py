@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from mocap import ground  # noqa: E402
+from mocap import ground, smoothing  # noqa: E402
 from mocap.tests.mock_service import _pose  # noqa: E402
 
 DT = 1 / 30
@@ -135,16 +135,40 @@ class GroundTests(unittest.TestCase):
         np.testing.assert_allclose(speed, 0)
         self.assertGreater(stand.up[1], 0.99)
 
-    def test_made_up_feet_let_go_together_when_the_body_turns(self):
-        """What the picture says of them is a guess too: by it she stood now on one foot and now on the other."""
-        seen, stand, downs = SEEN.copy(), ground.Ground(), []
+    def test_a_body_that_turns_with_its_legs_unseen_steps_round_on_the_floor(self):
+        """What the picture says of its feet is a guess: she stood now on one and now on the other, or hung in the air with both let go."""
+        seen, still = SEEN.copy(), _pose(0).astype(float)
         seen[11:21] = False
-        for k in range(60):
-            joints = _pose(0).astype(float)
-            joints[:, [0, 2]] = joints[:, [0, 2]] @ np.array([[np.cos(a := 0.1 * max(k - 20, 0)), np.sin(a)], [-np.sin(a), np.cos(a)]])
-            downs.append(stand(joints, seen, DT, np.array([[0.1 + k % 2, 0], [1.1 - k % 2, 0]]))[1])
-        self.assertEqual({tuple(down) for down in downs[:20]}, {(True, True)})
-        self.assertEqual({tuple(down) for down in downs[22:]}, {(False, False)})
+        for rate in (24, 60):
+            for speed in (0, 1, 4):  # radians a second
+                stand, was, steps, twisted = ground.Ground(), None, np.zeros(2, int), 0
+                for k in range(3 * rate):
+                    joints = still @ smoothing._matrix(np.array([0, speed * k / rate, 0])).T
+                    out, down = stand(joints, seen, 1 / rate, np.array([[.1 + k % 2, 0], [1.1 - k % 2, 0]]))
+                    feet = out[[[13, 15, 16, 17], [14, 18, 19, 20]]]
+                    self.assertTrue(any(down), (rate, speed, k))
+                    np.testing.assert_allclose(feet[down][:, 1:, 1].min(axis=1), ground.STAND[7, 1], atol=1e-6)
+                    for foot in (0, 1):
+                        if was and down[foot] and was[1][foot]:
+                            np.testing.assert_allclose(feet[foot], was[0][foot], atol=1e-9)
+                        steps[foot] += was is not None and was[1][foot] and not down[foot]
+                    front, toes = np.cross(out[9] - out[10], [0, 1, 0]), feet[:, 1] - feet[:, 3]
+                    ways = [np.arctan2(v[0], v[2]) for v in (front, *toes)]
+                    twisted = max(twisted, *(abs((way - ways[0] + np.pi) % (2 * np.pi) - np.pi) for way in ways[1:]))
+                    was = feet, down
+                self.assertEqual(steps.min() > 1, speed > 0, (rate, speed, steps))
+                self.assertLess(np.degrees(twisted), 65 if speed < 4 else 120, (rate, speed))
+
+    def test_a_leg_held_up_comes_down_beside_the_other_when_the_picture_loses_both(self):
+        stand, joints, seen, up = ground.Ground(), _pose(0).astype(float), SEEN.copy(), [11, 13, 15, 16, 17]
+        joints[up] = joints[9] + tilted(joints[up] - joints[9], 70, 'z')
+        for _ in range(20):
+            self.assertEqual(stand(joints, SEEN, DT)[1], [False, True])
+        seen[11:21] = False
+        after = [stand(joints, seen, DT) for _ in range(60)]
+        self.assertTrue(all(any(down) for _, down in after))
+        self.assertLess(np.abs(after[-1][0][[13, 14]] - ground.STAND[[4, 5]]).max(), ground.ASTRAY)
+        self.assertEqual(after[-1][1], [True, True])
 
     def test_made_up_legs_hang_from_the_hips_whichever_way_the_body_lies(self):
         seen = SEEN.copy()

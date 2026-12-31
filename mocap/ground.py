@@ -15,6 +15,10 @@ STAND = np.array([[.082, 0, 0], [-.082, 0, 0], [.132, -.416, -.024], [-.132, -.4
 UP_SECONDS = 2.0  # over which the body's balance shows where up is
 UPRIGHT, STRAIGHT = 0.6, 0.9  # least cosine of a tilt taken for the camera's, and least stretch of a leg that somebody stands on
 UNSEEN_AFTER, SEEN_AFTER, LEGS_FADE = 0.15, 0.3, 0.35  # seconds
+FEET = [4, 6, 7, 8], [5, 9, 10, 11]  # of STAND: each ankle with its sole
+ASTRAY = 0.13  # metres from its place under the body at which a foot of made-up legs steps back there: a turn of 40 degrees
+STRIDE, LIFT = 0.25, 0.03  # seconds that such a step takes, and metres that it lifts the foot
+UPWARD = 0.2  # share of it at both ends in which the foot goes only up or down: the average over a clip's frames would drag one that still stands
 APART_SECONDS = 0.03  # over which, at least, the speed between the feet is taken
 STEP_SECONDS = 0.08  # over which a foot's speed in the picture is averaged
 DOWN, OFF = (0.04, 0.35), (0.08, 0.60)  # metres over the lowest point and m/s between the feet: a foot comes down within the first pair, lifts past the second
@@ -27,6 +31,12 @@ def _turn_up(up):
     x, y, z = up
     k = 1 / (1 + y)
     return np.array([[1 - x * x * k, -x, -x * z * k], [x, y, z], [-x * z * k, -z, 1 - z * z * k]])
+
+
+def _turned(rows, yaw):
+    """`rows` of STAND for a body that faces `yaw` radians from +Z, to -X."""
+    c, s = np.cos(yaw), np.sin(yaw)
+    return rows @ np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
 
 
 class Steps:
@@ -55,6 +65,8 @@ class Ground:
         self.up, self._known = np.array([0.0, 1.0, 0.0]) if up is None else up, 0.0 if up is None else UP_SECONDS
         self.legs = None  # how much of the picture's own legs is used, 0 to 1
         self._doubt = 0.0
+        # Of the feet of made-up legs: the yaw each came down with, how far off it then was in x and z, which one steps and how much of its step is done.
+        self._yaw, self._off, self._stepping, self._done = None, np.zeros((2, 3)), None, 0.0
         self._down = [True, True]
         # Of each foot: the metres it rose since it last stood, the seconds since it last rose or fell, and whether a jump has it in the air.
         self._high, self._rest, self._air = np.zeros(2), np.zeros(2), np.zeros(2, bool)
@@ -76,15 +88,41 @@ class Ground:
         if self._there:
             self._balance(joints, dt)
         joints = joints @ _turn_up(self.up).T
-        if self.legs < 1:
-            across, trunk = (v / max(np.linalg.norm(v), 1e-6) for v in
-                             (joints[SHOULDERS[0]] - joints[SHOULDERS[1]] + joints[HIPS[0]] - joints[HIPS[1]], joints[NECK]))
-            across = across - across[1] * trunk  # on the side the shoulders are one above the other, and the trunk tells
-            c, s = across[[0, 2]] / max(np.hypot(*across[[0, 2]]), 1e-6)
-            stand = STAND @ np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
+        across, trunk = (v / max(np.linalg.norm(v), 1e-6) for v in
+                         (joints[SHOULDERS[0]] - joints[SHOULDERS[1]] + joints[HIPS[0]] - joints[HIPS[1]], joints[NECK]))
+        across = across - across[1] * trunk  # on the side the shoulders are one above the other, and the trunk tells
+        yaw = np.arctan2(across[2], across[0])
+        if self._yaw is None or self.legs == 1:
+            self._yaw, self._stepping = np.full(2, yaw), None
+        if self.legs == 1:
+            self._off = (joints[[13, 14]] - _turned(STAND[[4, 5]], yaw)) * [1, 0, 1]
+        else:
             share = self.legs * self.legs * (3 - 2 * self.legs)
-            joints[LEGS] = share * joints[LEGS] + (1 - share) * stand
+            joints[LEGS] = share * joints[LEGS] + (1 - share) * self._made_up(yaw, dt)
         return joints, self._carrying(joints, dt, steps)
+
+    def _made_up(self, yaw, dt):
+        """Legs that stand. Each foot stays where it came down, and one after the other they step back under a body that turned."""
+        legs = _turned(STAND, yaw)
+        place = legs[[4, 5]]
+        feet = [_turned(STAND[foot], way) + off for foot, way, off in zip(FEET, self._yaw, self._off)]
+        astray = [np.linalg.norm(foot[0] - at) for foot, at in zip(feet, place)]
+        if self._stepping is None and max(astray) > ASTRAY:
+            self._stepping, self._done = int(np.argmax(astray)), 0.0
+        k = self._stepping
+        if k is not None:
+            before, self._done = self._done, min(1.0, self._done + dt / STRIDE)
+            left, still = (np.clip((1 - UPWARD - done) / (1 - 2 * UPWARD), 0, 1) for done in (before, self._done))  # of the way
+            share = 1 - still / left if left else 1.0
+            self._yaw[k] += share * ((yaw - self._yaw[k] + np.pi) % (2 * np.pi) - np.pi)
+            self._off[k] *= 1 - share
+            feet[k] = _turned(STAND[FEET[k]], self._yaw[k]) + self._off[k] + [0, LIFT * np.sin(np.pi * self._done), 0]
+            if self._done == 1:
+                self._stepping = None
+        for k in (0, 1):
+            legs[2 + k] += (feet[k][0] - place[k]) / 2  # the knee
+            legs[FEET[k]] = feet[k]
+        return legs
 
     def _balance(self, joints, dt):
         """Whoever stands has their weight over the feet that carry them, on average: that line is up."""
@@ -120,12 +158,12 @@ class Ground:
         self._apart.append((0.0, apart))
         over = height - min(height.min(), joints[HANDS, 1].min() + 0.05, joints[HIPS + KNEES, 1].min() - 0.05)
         # A foot lifted a little looks like one further back on the floor: which of them moves tells better than which is lower.
-        # Nothing tells of legs that are not in the picture: their feet let go together.
         still = height if steps is None else np.linalg.norm(steps, axis=1)
         self._jump(steps if self._there else None, dt)
         for k in (0, 1):
             most, fastest = OFF if self._down[k] else DOWN
-            self._down[k] = bool(not self._air[k] and over[k] < most and (speed < fastest or self._there and still[k] <= still[1 - k]))
+            stays = speed < fastest or still[k] <= still[1 - k] if self._there else k != self._stepping
+            self._down[k] = bool(not self._air[k] and over[k] < most and stays)
         return list(self._down)
 
     def _jump(self, steps, dt):
