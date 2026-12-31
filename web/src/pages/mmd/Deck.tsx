@@ -245,40 +245,42 @@ export function Deck({ entry, ...p }: DeckProps) {
   );
   return (
     <section ref={root} className={styles.deck} data-theme="dark" aria-label={tr('deck.aria')} data-source={desk ? 'desktop' : 'preview'} data-zoomed={zoomed || undefined}>
-      <div
-        ref={track}
-        className={styles.track}
-        role="slider"
-        tabIndex={now ? 0 : -1}
-        aria-label={tr('timeline.progress')}
-        aria-disabled={!now || undefined}
-        aria-valuemin={0}
-        aria-valuemax={total}
-        aria-valuenow={Math.floor(t + 1e-6)}
-        aria-valuetext={`${minSec(t)} / ${minSec(total)}`}
-        title={idle}
-        data-transport-bar=""
-        data-seek={now ? '' : undefined}
-        {...bar}
-        onKeyDown={undefined}
-        onContextMenu={(e) => {
-          if (!entry || total <= 0) return;
-          e.preventDefault();
-          const r = e.currentTarget.getBoundingClientRect();
-          setMenu({ x: e.clientX, y: e.clientY, t: view.from + clamp((e.clientX - r.left) / r.width, 0, 1) * view.span });
-        }}
-      >
-        {zoomed && <Lanes view={view} total={total} lanes={p.detail?.lanes} />}
-        <Wave t={t} rate={!now || now.paused || dragging ? 0 : desk?.rate ?? p.speed} total={total} view={view} loudness={p.detail?.lanes.loudness ?? null} />
-        {cuts && entry?.hasCamera && entry.useCamera && total > 0 && (
-          <span className={styles.cuts} data-cuts={cuts.length} aria-hidden="true">
-            {cuts.map((c) => <i key={c} style={{ left: `${share(c) * 100}%` }} />)}
-          </span>
-        )}
-        {trim && total > 0 && [[0, from], [to, total]].map(([a, b], i) => b! > a! && <i key={i} className={styles.left} style={{ left: `${share(a!) * 100}%`, width: `${((b! - a!) / view.span) * 100}%` }} aria-hidden="true" />)}
-        {part && total > 0 && <PartMarks part={part} total={total} view={view} onA={setA} onB={setB} />}
-        {total > 0 && <Marks marks={marks} view={view} off={idle} onGo={seek} onMenu={(m, at) => setMenu({ ...at, t: m.t, mark: m })} />}
-        <i className={styles.head} aria-hidden="true" />
+      <div className={styles.layer}>
+        <div
+          ref={track}
+          className={styles.track}
+          role="slider"
+          tabIndex={now ? 0 : -1}
+          aria-label={tr('timeline.progress')}
+          aria-disabled={!now || undefined}
+          aria-valuemin={0}
+          aria-valuemax={total}
+          aria-valuenow={Math.floor(t + 1e-6)}
+          aria-valuetext={`${minSec(t)} / ${minSec(total)}`}
+          title={idle}
+          data-transport-bar=""
+          data-seek={now ? '' : undefined}
+          {...bar}
+          onKeyDown={undefined}
+          onContextMenu={(e) => {
+            if (!entry || total <= 0) return;
+            e.preventDefault();
+            const r = e.currentTarget.getBoundingClientRect();
+            setMenu({ x: e.clientX, y: e.clientY, t: view.from + clamp((e.clientX - r.left) / r.width, 0, 1) * view.span });
+          }}
+        >
+          {zoomed && <Lanes view={view} total={total} lanes={p.detail?.lanes} />}
+          <Wave t={t} rate={!now || now.paused || dragging ? 0 : desk?.rate ?? p.speed} total={total} view={view} loudness={p.detail?.lanes.loudness ?? null} />
+          {cuts && entry?.hasCamera && entry.useCamera && total > 0 && (
+            <span className={styles.cuts} data-cuts={cuts.length} aria-hidden="true">
+              {cuts.map((c) => <i key={c} style={{ left: `${share(c) * 100}%` }} />)}
+            </span>
+          )}
+          {trim && total > 0 && [[0, from], [to, total]].map(([a, b], i) => b! > a! && <i key={i} className={styles.left} style={{ left: `${share(a!) * 100}%`, width: `${((b! - a!) / view.span) * 100}%` }} aria-hidden="true" />)}
+          {part && total > 0 && <PartMarks part={part} total={total} view={view} onA={setA} onB={setB} />}
+          {total > 0 && <Marks marks={marks} view={view} off={idle} onGo={seek} onMenu={(m, at) => setMenu({ ...at, t: m.t, mark: m })} />}
+          <i className={styles.head} aria-hidden="true" />
+        </div>
       </div>
       <div className={styles.about}>
         <div className={styles.line}>

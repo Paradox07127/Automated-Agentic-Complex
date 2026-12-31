@@ -27,18 +27,31 @@
   --open: 0px;
 }
 
+/* The bar is painted anew in every frame she dances; without a layer of its own the page's ground under it is too. The layer is as high
+   as the window: one of the bar's own size can start between two device pixels, and the bar's line is then drawn softer. */
+.layer {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  height: 100vh;
+  pointer-events: none;
+  will-change: transform;
+}
+
 /* The bar over the whole width: a 2 px line, the music's bars standing on it; all of it takes the pointer. */
 .track {
   --f: 0;
 
   position: absolute;
-  top: 0;
+  top: calc(100% - var(--foot));
   right: 0;
   left: 0;
-  z-index: 2;
   height: calc(var(--lanes) + var(--wave) + 8px);
   outline: none;
   background: linear-gradient(90deg, var(--ef-accent) calc(var(--f) * 100%), var(--ef-k-w35) 0) 0 calc(var(--lanes) + var(--wave)) / 100% 2px no-repeat;
+  pointer-events: auto;
   touch-action: none;
 }
 
