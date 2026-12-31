@@ -89,7 +89,7 @@ def stand_reference(skeleton_doc, npz_paths):
     neutral = np.array(sk['neutral_joints'], float); lat = neutral[si['RightLeg']]-neutral[si['LeftLeg']]; lat[1] = 0
     xs, Rs = [], []
     for path in npz_paths:
-        x, R, _ = import_generated.read_motion(path, 0, len(sk['names']))
+        x, R = import_generated.read_motion(path, 0, len(sk['names']))
         H = yaw_to(x[:, si['RightLeg']]-x[:, si['LeftLeg']], lat)
         xs.append(np.einsum('fij,fkj->fki', H, x)); Rs.append(H[:, None]@R)
     xs, Rs = np.concatenate(xs), np.concatenate(Rs)
@@ -114,8 +114,8 @@ def load_stand():
 
 
 def rig_reference(package):
-    """package's mean idle pose in the rig's RH frame, heading-normalised to the rest L->R Thigh axis: dict(clip, rotations:
-    node name -> 3x3), or None without an idle clip of an ordinary stance."""
+    """package's mean idle pose in the rig's RH frame: dict(clip, rotations: node name -> 3x3, heading-normalised to the rest L->R
+    Thigh axis, ankles: where the left and the right one stand, hips: how high hers are), or None without an idle clip of an ordinary stance."""
     rig_doc = package_rig(package)[0]
     humanoid = package_humanoid(package); rig = NativeRig(rig_doc, humanoid)
     archive = package.resolve(package.native_entry['actor_archive'])
@@ -143,7 +143,8 @@ def rig_reference(package):
         stance = np.abs(np.sum((world[:, feet[1], :3, 3]-world[:, feet[0], :3, 3])*lat, -1))/hipw
         if not REFERENCE_STANCE[0] <= np.median(stance) <= REFERENCE_STANCE[1]: continue
         H = yaw_to(lat, lat_rest); R = rig.rotations(world)
-        return dict(clip=name, rotations={rig.nodes[j]['name']: mean_rot(H@R[:, j]).tolist() for j in nodes})
+        return dict(clip=name, rotations={rig.nodes[j]['name']: mean_rot(H@R[:, j]).tolist() for j in nodes},
+                    ankles=np.median(world[:, feet][..., :3, 3], 0).tolist(), hips=float(np.median(world[:, rig.hips, 1, 3])))
     return None
 
 
@@ -156,25 +157,32 @@ def calibrate(convert, stand, reference):
     ret.root_cal = (C@np.array(stand['body_basis'], float)@ret.sb.T@C.T).T@Rr[rig.hips]
 
 
-def narrow_stance(rig, Q, T, contacts, ankle_column, target, max_shift):
+def knee_side(hip, knee, ankle, lat):
+    """The way (F, 3) a knee bends off its own hip-ankle line, forward for a straight leg: a hint for a goal far from the ankle.
+    lat: hip_frame's; the toes of a foot off the floor may point back."""
+    bend = knee-hip; line = units(ankle-hip)
+    return bend-np.sum(bend*line, -1, keepdims=True)*line+.05*np.cross([0., 1, 0], lat)
+
+
+def narrow_stance(rig, Q, T, stances, target, max_shift):
     """A copy of Q with each planted foot moved toward the midline so its ankle sits at most target/2 hip widths from the hip
-    centre: one shift of at most max_shift metres per contact interval, eased between intervals."""
+    centre: one shift of at most max_shift metres per stance, eased between them. stances: import_generated.stances'."""
     Q = Q.copy(); ids = rig.humanoid; F = len(Q)
-    world = rig.fk(Q, T, [ids[bone(side, n)] for side in 'LR' for n in ('UpperLeg', 'LowerLeg', 'Foot', 'Toes')])
+    world = rig.fk(Q, T, [ids[bone(side, n)] for side in 'LR' for n in ('UpperLeg', 'LowerLeg', 'Foot')])
     lat, centre, hipw = hip_frame(rig, world)
-    for side in 'LR':
-        th, ca, fo, to = (ids[bone(side, n)] for n in ('UpperLeg', 'LowerLeg', 'Foot', 'Toes'))
+    for side, runs in zip('LR', stances):
+        th, ca, fo = (ids[bone(side, n)] for n in ('UpperLeg', 'LowerLeg', 'Foot'))
         keys = []
-        for first, last in import_generated.contact_intervals(contacts[:, ankle_column[side]]):
+        for first, last in runs:
             m = (first+last)//2; d = (world[m, fo, :3, 3]-centre[m])@lat[m]
             keys.append((first, last, -np.sign(d)*min(max(abs(d)-target/2*hipw[m], 0), max_shift)*lat[m]))
         if not keys: continue
         shift = np.repeat(keys[0][2][None], F, 0)
         for (_, last, a), (first, _, b) in zip(keys, keys[1:]):
             shift += smoothstep((np.arange(F)-last)/(first-last))[:, None]*(b-a)
-        frames = np.flatnonzero(shift.any(-1)); w = world[frames]; fwd = w[:, to, :3, 3]-w[:, fo, :3, 3]; fwd[:, 1] = 0
+        frames = np.flatnonzero(shift.any(-1)); w = world[frames]
         rig.solve_limb_frames(Q, T, (th, ca, fo), w[:, fo, :3, 3]+shift[frames], endR=rig.rotations(w[:, fo]),
-                              hints=(w[:, ca, :3, 3]-w[:, th, :3, 3])+.05*units(fwd), frames=frames)
+                              hints=knee_side(*(w[:, j, :3, 3] for j in (th, ca, fo)), lat[frames]), frames=frames)
     return Q
 
 
@@ -215,7 +223,7 @@ def _windows(x, radius):
     return [pad[i:i+len(x)] for i in range(2*radius+1)]
 
 
-def _gaussian(x, sigma):
+def gaussian(x, sigma):
     """x (F, ...) smoothed over frames by a gaussian of sigma frames, edges held."""
     r = int(np.ceil(3*sigma)); k = np.exp(-.5*(np.arange(-r, r+1)/sigma)**2); k /= k.sum()
     return sum(w*part for w, part in zip(k, _windows(x, r)))
@@ -276,7 +284,7 @@ def _arm_speed_limit(body, Q, fps):
         if (kept >= ARM_EXCURSION_KEEP).all(): break
         caps = np.where(kept < ARM_EXCURSION_KEEP, caps*ARM_CAP_RAISE, caps)
     over = np.concatenate([speed, speed[-1:]]) > ARM_FAST_FRACTION*caps
-    mask = np.clip(_gaussian(np.max(_windows(over.astype(float), int(round(ARM_SPEED_REACH_S*fps))), 0), ARM_SPEED_REACH_S*fps/3), 0, 1)
+    mask = np.clip(gaussian(np.max(_windows(over.astype(float), int(round(ARM_SPEED_REACH_S*fps))), 0), ARM_SPEED_REACH_S*fps/3), 0, 1)
     y = x+mask[..., None]*(y-x); Q = Q.copy()
     for k, (j, r) in enumerate(zip(joints, ref[fast])):
         rows = mask[:, k] > 0; Q[rows, j] = rotation.compose(r, rotation.from_rotvec(y[rows, k]))
@@ -322,7 +330,7 @@ def _arm_push_out(body, Q, T, fps):
             # direction flips with it where that turn passes near zero.
             n = int(round(CLEARANCE_SMOOTH_S*fps)); size = np.linalg.norm(turn, axis=-1)
             held = np.clip(np.argmax(_windows(size, n), 0)+np.arange(len(Q))-n, 0, len(Q)-1)
-            turn = _gaussian(turn[held], CLEARANCE_SMOOTH_S*fps/3); size = np.linalg.norm(turn, axis=-1)
+            turn = gaussian(turn[held], CLEARANCE_SMOOTH_S*fps/3); size = np.linalg.norm(turn, axis=-1)
             frames = np.flatnonzero(size > 1e-4)
             Q[frames, ua] = _turn(R[frames, rig.parent[ua]], turn[frames], Q[frames, ua]); moved = True
         if not moved: break

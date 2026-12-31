@@ -11,9 +11,15 @@ DEFAULT_MODEL = 'ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60'
 BLEND_FRAMES = 3  # frames before and after a lock blended with the free trajectory
 FPS = 30
 HOVER_S = 1.2  # a jump keeps her off the ground for less
-HOVER_M = (.02, .04)  # up to the first a source still stands, its toes being that uneven; from the second it hovers
 HOVER_BLUR_S = .2
 BODY_M = .1  # a joint of her trunk or arms this near the ground lies on it
+STAND_M, STAND_SPEED = .02, .5  # m over her lowest foot, m/s: a foot under both stands, as foot_lock.cpp's kPlanted and kSlow
+SWING_SPEED = 1.  # m/s: no foot this fast stands
+AIR_M = .06  # with her lowest foot higher than this, or rising or falling faster than STAND_SPEED, she is in the air
+STEP_S = .2  # a step keeps a foot off the ground for longer
+MEET_M = .12  # the most a foot is moved to stand where it does in her idle pose as a motion begins or ends
+LEG_SHARE = .99  # of a leg's length: the farthest from her hip a foot stands
+BLUR_S = .07  # sigma of what a correction of her feet moves her body, and lifts or lowers a foot
 SPIKE_DEG, SPIKE_RATIO = 30.0, 3.0  # a flip step: over 30 deg/frame and 3x the median of the steps within 5 frames
 SPIKE_GAP = 6  # flip steps this many frames apart or closer are one cluster
 # A hinged elbow or knee swivels back to its source place by a share rising from 0 to 1 over these bends (degrees), where
@@ -35,17 +41,16 @@ def check_skeleton(sk):
 
 
 def read_motion(path, slot, joints):
-    """(xyz F×J×3, global rotations F×J×3×3, contacts F×4 bool) of one batch slot."""
+    """(xyz F×J×3, global rotations F×J×3×3) of one batch slot."""
     with np.load(path, allow_pickle=False) as data:
         need(int(data['fps']) == FPS, 'unsupported_motion_fps')
-        xyz, rot, contacts = (data[k] for k in ['posed_joints', 'global_rot_mats', 'foot_contacts'])
-    need(xyz.ndim == 4 and xyz.shape[2:] == (joints, 3) and rot.shape == xyz.shape[:3]+(3, 3)
-         and contacts.shape == xyz.shape[:2]+(4,), 'invalid_motion_shape')
+        xyz, rot = data['posed_joints'], data['global_rot_mats']
+    need(xyz.ndim == 4 and xyz.shape[2:] == (joints, 3) and rot.shape == xyz.shape[:3]+(3, 3), 'invalid_motion_shape')
     need(0 <= slot < xyz.shape[0], 'motion_slot_out_of_range')
     need(2 <= xyz.shape[1] <= 180*FPS+1, 'motion_range_limit_180_seconds')
     xyz, rot = xyz[slot].astype(float), rot[slot].astype(float)
     need(np.isfinite(xyz).all() and np.isfinite(rot).all(), 'nonfinite_motion')
-    return xyz, rot, contacts[slot] > .5
+    return xyz, rot
 
 
 def lock_schedule(intervals, frames):
@@ -80,22 +85,84 @@ def hover(xyz, feet, stand):
     """How far a motion stands above its ground per frame, metres, 0 where she is up for less than HOVER_S, as in a jump.
     feet: the foot joints, stand: their heights as she stands."""
     height = xyz[..., 1]-BODY_M; height[:, feet] = xyz[:, feet, 1]-stand
-    up = np.maximum(height.min(1), 0); n = round(HOVER_S*FPS)
+    up = np.maximum(height.min(1), 0); n = min(round(HOVER_S*FPS), len(up))
     # Outside the clip she stands: a run at either end is as long as it is within the clip.
     windows = lambda v: np.lib.stride_tricks.sliding_window_view(v, n)
-    up = windows(np.pad(windows(up).min(1), n-1)).max(1) if len(up) >= n else 0*up
-    up = up*np.clip((up-HOVER_M[0])/(HOVER_M[1]-HOVER_M[0]), 0, 1)
+    up = windows(np.pad(windows(up).min(1), n-1)).max(1)
     k = round(HOVER_BLUR_S*FPS/2)
     return np.minimum(np.convolve(np.pad(up, k, mode='edge'), np.full(2*k+1, 1/(2*k+1)), 'valid'), up)
 
 
-def ground_toes(rig, Q, T, legs, heights):
-    """Lift each toe that stands below heights[side] (F,) to it, the ankle moving straight up; returns the largest overshoot."""
+def pivot_steps(ankle, toe):
+    """The moves over the floor (F-1, ..., 3) of the point between ankle and toe (F, ..., 3) that moves least: a foot turns on it."""
+    a, b = (np.diff(p, axis=0)*[1, 0, 1] for p in (ankle, toe)); d = b-a
+    return a+np.clip(-np.sum(a*d, -1)/np.maximum(np.sum(d*d, -1), 1e-12), 0, 1)[..., None]*d
+
+
+def spans(flags, gap):
+    """[first, last] frames of the runs of flags (F,), those at most gap frames apart as one."""
+    out = []
+    for f in map(int, np.flatnonzero(flags)):
+        if out and f-out[-1][1] <= gap: out[-1][1] = f
+        else: out.append([f, f])
+    return out
+
+
+def stances(soles, stand):
+    """Per foot the inclusive (first, last) frames of each time it stands. soles (F, 2, 2, 3): the ankle and toe of the left and the
+    right foot, stand: their heights as she stands. While she is not in the air a foot stands, the slower of the low ones at least."""
+    height = (soles[..., 1]-stand).min(2); floor = height.min(1); gap = round(STEP_S*FPS)
+    faster = lambda v: FPS*np.maximum(np.concatenate([v[:1], v]), np.concatenate([v, v[-1:]]))  # of a frame's two steps
+    air = (floor > AIR_M) | (faster(abs(np.diff(floor))) > STAND_SPEED)
+    for first, last in spans(air, gap): air[first:last+1] = True
+    speed = faster(np.linalg.norm(pivot_steps(soles[:, :, 0], soles[:, :, 1]), axis=-1))
+    speed[(height > floor[:, None]+STAND_M) | air[:, None]] = np.inf
+    stands = (speed < STAND_SPEED) | (speed == speed.min(1, keepdims=True)) & (speed < SWING_SPEED)
+    return [[(first, last) for first, last in spans(column, gap) if last-first >= 2] for column in stands.T]
+
+
+def held(ankle, toe, sole, runs, idle):
+    """How far a foot goes from its free place (F, 3) to stand still on the floor through each of runs, and in between from one to
+    the next: as far to one side of that place as to the other, but where she begins or ends at most MEET_M toward where it stands in
+    her idle pose then. sole (F,): how high the free foot is over the floor; idle: those two places of its ankle or ()."""
+    off = np.zeros((len(ankle), 3)); step = pivot_steps(ankle, toe); before = None
+    for first, last in runs:
+        way = np.concatenate([np.zeros((1, 3)), -np.cumsum(step[first:last], 0)]); gap = round(STEP_S*FPS)
+        meets = [spot-ankle[f]-way[f-first] for f, spot, at_edge in zip((first, last), idle, (first <= gap, last >= len(ankle)-1-gap)) if at_edge]
+        way += np.mean([d*min(1, MEET_M/max(np.hypot(d[0], d[2]), 1e-9)) for d in meets], 0) if meets else -(way.max(0)+way.min(0))/2
+        way[:, 1] = -sole[first:last+1]; off[first:last+1] = way
+        if before is None: off[:first] = way[0]
+        else: off[before+1:first] = off[before]+style_retarget.smoothstep(np.arange(1, first-before)/(first-before))[:, None]*(way[0]-off[before])
+        before = last; off[last+1:] = way[-1]
+    off[:, 1] = style_retarget.gaussian(off[:, 1:2], BLUR_S*FPS)[:, 0]
+    return off
+
+
+def plant(rig, Q, T, worlds, legs, runs, idle):
+    """Q and T in place: each foot stands still through its runs (stances) and keeps its world rotation; her body goes the mean way of
+    both over the floor, and down where a leg would not reach; the legs give the rest. worlds: her free pose; idle: per foot held's; returns the largest overshoot."""
+    at = lambda j: worlds[:, j, :3, 3]
+    off = [held(at(fo), at(to), np.minimum(at(fo)[:, 1]-rig.rest[fo, 1, 3], at(to)[:, 1]-rig.rest[to, 1, 3]), r, spots)
+           for (_, _, fo, to), r, spots in zip(legs.values(), runs, idle)]
+    body = style_retarget.gaussian((off[0]+off[1])/2, BLUR_S*FPS)*[1, 0, 1]; down = np.zeros((len(Q), 1))
+    for (th, ca, fo, _), way, r in zip(legs.values(), off, runs):
+        length = LEG_SHARE*sum(np.linalg.norm(rig.rest[a, :3, 3]-rig.rest[b, :3, 3]) for a, b in ((th, ca), (ca, fo)))
+        gap = at(th)+body-at(fo)-way; reach = np.sqrt(np.maximum(length**2-gap[:, 0]**2-gap[:, 2]**2, 0))
+        for first, last in r: down[first:last+1] = np.maximum(down[first:last+1], (gap[:, 1]-reach)[first:last+1, None])
+    body[:, 1] = -style_retarget.gaussian(down, BLUR_S*FPS)[:, 0]; T[:, rig.hips] += body
+    overshoot = 0.0; lat = style_retarget.hip_frame(rig, worlds)[0]
+    for (th, ca, fo, _), way in zip(legs.values(), off):
+        overshoot = max(overshoot, rig.solve_limb_frames(Q, T, (th, ca, fo), at(fo)+way, endR=rig.rotations(worlds[:, fo]),
+                                                         hints=style_retarget.knee_side(at(th), at(ca), at(fo), lat), frames=np.arange(len(Q))).max())
+    return overshoot
+
+
+def ground_toes(rig, Q, T, legs):
+    """Lift each toe that stands below the floor to it, the ankle moving straight up; returns the largest overshoot."""
     overshoot = 0.0
     worlds = rig.fk(Q, T, sum(legs.values(), ()))
-    for side, leg in legs.items():
-        th, ca, fo, to = leg
-        lift = heights[side]-worlds[:, to, 1, 3]; frames = np.flatnonzero(lift > 0); w = worlds[frames]
+    for th, ca, fo, to in legs.values():
+        lift = rig.rest[to, 1, 3]-worlds[:, to, 1, 3]; frames = np.flatnonzero(lift > 0); w = worlds[frames]
         goal = w[:, fo, :3, 3].copy(); goal[:, 1] += lift[frames]
         overshoot = max(overshoot, rig.solve_limb_frames(Q, T, (th, ca, fo), goal, endR=rig.rotations(w[:, fo]), frames=frames).max(initial=0))
     return overshoot
@@ -176,11 +243,6 @@ def hinge_limbs(rig, Q, T, hinges, steady=False):
         par = rig.parent[c]; Q[:, c] = rotation.from_matrix(np.linalg.inv(rig.fk(Q, T, [par])[:, par, :3, :3])@end)
 
 
-def ankle_speeds(positions, intervals):
-    steps = [positions[f]-positions[f-1] for first, last in intervals for f in range(first+1, last+1)]
-    return np.array([np.hypot(d[0], d[2])*FPS*100 for d in steps])
-
-
 def despike(rot, parents):
     """(global rotations with each cluster of flip steps replaced by a slerp across it, the number of frames changed)."""
     F = len(rot); local = rot.copy()
@@ -208,11 +270,6 @@ def despike(rot, parents):
     return rot, int(changed.sum())
 
 
-def summary(speeds):
-    if not len(speeds): return None
-    return dict(median=round(float(np.median(speeds)), 3), p95=round(float(np.percentile(speeds, 95)), 3))
-
-
 class SomaToRig:
     def __init__(self, rig, sk, stand=None, reference=None):
         self.rig = r = rig; self.ret = ret = Retarget(rig, sk); si = ret.si; ids = r.humanoid
@@ -224,50 +281,41 @@ class SomaToRig:
         self.twist = twists(r)
         self.twist_nodes = sum(len(nodes) for _, _, nodes, _ in self.twist)
         self.leg = {side: tuple(ids[bone(side, x)] for x in ['UpperLeg', 'LowerLeg', 'Foot', 'Toes']) for side in 'LR'}
-        self.ankle_column = {side: sk['foot_indices'].index(si[word+'Foot']) for side, _, word in SIDES}
         self.hinges = limb_hinges(r)
         self.hips = si['Hips']; self.parents = sk['parents']
         self.stand_hips_y = ret.neutral[self.hips, 1]-ret.neutral[sk['foot_indices'], 1].min()
-        self.feet = sk['foot_indices']; self.feet_y = ret.neutral[self.feet, 1]-ret.neutral[self.feet, 1].min()
-        # Per side (source toe joint, its neutral height over that ground), for which the rig's rest toe height stands.
-        self.toe = {side: (si[word+'ToeBase'], ret.neutral[si[word+'ToeBase'], 1]-ret.neutral[sk['foot_indices'], 1].min())
-                    for side, _, word in SIDES}
-        self.calibration, self.reference_clip = 'bone-direction', None
+        self.soles = np.array([[si[word+'Foot'], si[word+'ToeBase']] for _, _, word in SIDES])
+        self.soles_y = ret.neutral[self.soles, 1]-ret.neutral[self.soles, 1].min()
+        self.calibration, self.reference_clip, self.hips_height = 'bone-direction', None, 1.  # of the source's
         if stand and reference and style_retarget.same_skeleton(stand, sk):
             style_retarget.calibrate(self, stand, reference)
             self.calibration, self.reference_clip = 'reference-pose', reference['clip']
             ret.hips_from_rotation = True
+            self.hips_height += (reference['hips']-r.rest[r.hips, 1, 3])/(ret.scale*self.stand_hips_y)
 
-    def bake(self, xyz, rot, contacts, strip_hips_drift=False):
-        """Q (F,N,4), T (F,N,3) in the rig's RH frame and the per-clip report fields. The rig's rest hips height stands for
-        the source's standing hips height over its ground y=0."""
+    def bake(self, xyz, rot, strip_hips_drift=False, idle=((), ())):
+        """Q (F,N,4), T (F,N,3) in the rig's RH frame and what was done: her feet's stances() among it. The rig's rest hips height
+        stands for the source's standing hips height over its ground y=0. idle: plant's."""
         r, ret = self.rig, self.ret
         rot, despiked = despike(rot, self.parents)
-        xyz = xyz.copy(); xyz[..., 1] -= hover(xyz, self.feet, self.feet_y)[:, None]
+        xyz = xyz.copy(); xyz[..., 1] -= hover(xyz, self.soles.ravel(), self.soles_y.ravel())[:, None]
         root = xyz[0, self.hips].copy(); root[1] = self.stand_hips_y
+        xyz[:, self.hips, 1] *= self.hips_height
         F = len(xyz); Q, T, worlds = ret.frames(xyz, rot, root)
         removed = 0.0
         if strip_hips_drift and F > 1:
             net = T[-1, r.hips, [0, 2]]-T[0, r.hips, [0, 2]]
             T[:, r.hips, [0, 2]] -= np.linspace(0, 1, F)[:, None]*net; removed = float(np.hypot(*net))
             worlds = r.fk(Q, T, self.leg['L']+self.leg['R'])
-        intervals = {side: contact_intervals(contacts[:, self.ankle_column[side]]) for side in 'LR'}
-        free = {side: worlds[:, self.leg[side][2], :3, 3] for side in 'LR'}
-        overshoot = lock_ankles(r, Q, T, worlds, self.leg, intervals)
+        runs = stances(xyz[:, self.soles], self.soles_y)
+        overshoot = plant(r, Q, T, worlds, self.leg, runs, idle)
         elbows, knees = self.hinges[::2], self.hinges[1::2]
         hinge_limbs(r, Q, T, knees)
         hinge_limbs(r, Q, T, elbows, steady=True)
         # After the hinge pass: its swivel share follows the knee bend, which a lift changes. The second pass turns the
         # lifted knees back onto their hinges and leaves the hinged ones as they are.
-        heights = {side: r.rest[self.leg[side][3], 1, 3]+ret.scale*(xyz[:, k, 1]-stand) for side, (k, stand) in self.toe.items()}
-        overshoot = max(overshoot, ground_toes(r, Q, T, self.leg, heights))
+        overshoot = max(overshoot, ground_toes(r, Q, T, self.leg))
         hinge_limbs(r, Q, T, knees)
         spread_twists(r, self.twist, Q)
-        feet = [self.leg[side][2] for side in 'LR']; ankles = r.fk(Q, T, feet)[:, feet][..., :3, 3]
-        before = np.concatenate([ankle_speeds(free[side], intervals[side]) for side in 'LR'])
-        after = np.concatenate([ankle_speeds(ankles[:, k], intervals[side]) for k, side in enumerate('LR')])
-        return Q, T, dict(frames=F, contact_intervals={side: len(intervals[side]) for side in 'LR'},
-            contact_ankle_speed_cm_s=dict(before_lock=summary(before), after_lock=summary(after)),
-            solve_limb_overshoot_max_m=float(overshoot), twist_nodes=self.twist_nodes, despiked_frames=despiked,
-            removed_travel_m=removed, finite=bool(np.isfinite(Q).all() and np.isfinite(T).all()))
-
+        return Q, T, dict(frames=F, stances=runs, solve_limb_overshoot_max_m=float(overshoot), twist_nodes=self.twist_nodes,
+                          despiked_frames=despiked, removed_travel_m=removed, finite=bool(np.isfinite(Q).all() and np.isfinite(T).all()))

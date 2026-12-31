@@ -9,7 +9,7 @@ import numpy as np
 CHARACTERS = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(CHARACTERS), str(CHARACTERS.parent / 'agent/agentd')]
 
-from agentic_complex_build.live_motion import FPS, path_of  # noqa: E402
+from agentic_complex_build.live_motion import FPS, footing, path_of  # noqa: E402
 from agentic_complex_build.mmd import rotation  # noqa: E402
 from agentic_complex_build.mmd.rig_math import spread_twists  # noqa: E402
 
@@ -22,12 +22,45 @@ def steps_deg(q):
 class PathTest(unittest.TestCase):
     def test_a_path_keeps_the_turn_and_leaves_the_pelvis_its_sway(self):
         t = np.arange(4*FPS)/FPS; sway = np.radians(8)*np.sin(2*np.pi*2*t)  # two steps a second
-        still = np.zeros((len(t), 3)); walk = still.copy(); walk[:, 2] = t
-        self.assertIsNone(path_of(still, sway*.2))
-        path, yaw = path_of(walk, sway+np.radians(90)*np.clip(t-1, 0, 1))
-        np.testing.assert_allclose(path, walk[:, [0, 2]])
-        self.assertAlmostEqual(np.degrees(yaw[-FPS//2]-yaw[FPS//2]), 90, delta=3)
+        walk = np.zeros((len(t), 3)); walk[:, 2] = t; turn = np.radians(90)*np.clip(t-1, 0, 1)
+        path, yaw = path_of(walk, sway+turn, *self.feet(walk, turn))
+        np.testing.assert_allclose(path, walk[:, [0, 2]], atol=1e-6)
+        self.assertAlmostEqual(np.degrees(yaw[-1]), 90, places=4)
         self.assertLess(np.degrees(np.ptp(yaw[3*FPS:-FPS//2])), 3)
+
+    def test_a_twist_and_a_lean_over_feet_that_stay_is_neither_a_turn_nor_a_way(self):
+        # Waving, she ends with her hips 25 degrees and 8 cm off over feet that have not moved.
+        share = np.linspace(0, 1, 2*FPS); twist = np.radians(25)*share; lean = np.outer(share, [.08, 0, 0]); still = np.zeros_like(lean)
+        ankles, facing, stands = self.feet(still, 0*twist)
+        self.assertIsNone(path_of(lean, twist, ankles, facing, stands))
+        # With a step on the way she goes, and ends where her feet stand and face.
+        ankles[20:30, 0] += [.1, .2]
+        path, yaw = path_of(lean, twist, ankles, facing, stands)
+        np.testing.assert_allclose((*path[-1], yaw[-1]), 0, atol=1e-6)
+        self.assertLess(np.degrees(np.abs(np.diff(yaw))).max(), 2)
+
+    def test_she_ends_where_the_foot_she_stands_on_is_and_faces(self):
+        # Fails when a foot in the air behind her turns her end heading and place.
+        share = np.linspace(0, 1, 2*FPS); way = np.outer(share, [.2, 0, .3]); ankles, facing, _ = self.feet(way, np.radians(40)*share)
+        ankles[-1, 1] -= [0, .3]; facing[-1, 1] += 2
+        path, yaw = path_of(way, np.radians(30)*share, ankles, facing, np.array([True, False]))
+        np.testing.assert_allclose((*path[-1], np.degrees(yaw[-1])), (.2, .3, 40), atol=1e-6)
+
+    def test_a_foot_whose_toes_point_down_or_back_faces_as_it_did(self):
+        # Fails when a kneel, the backs of both feet on the floor, reads as a turn to the back.
+        soles, stand = np.array([[0, 1], [2, 3]]), np.array([[.08, .015]]*2)
+        pitch = np.radians([[0, 0], [170, 170], [120, 0]]); c, s, one = np.cos(pitch), np.sin(pitch), np.ones((3, 2))
+        turn = np.stack([one, 0*c, 0*c, 0*c, c, -s, 0*c, s, c], -1).reshape(3, 2, 3, 3); toe = turn@[0, -.065, .13]
+        xyz = np.zeros((3, 4, 3)); xyz[:, [0, 2], 1] = [[.08, .08], [.05, .05], [.4, .08]]; xyz[:, [1, 3]] = xyz[:, [0, 2]]+toe
+        for frames, stands in ((2, [True, True]), (3, [False, True])):
+            _, facing, on = footing(xyz[:frames], turn.repeat(2, 1)[:frames], soles, stand)
+            np.testing.assert_allclose(facing, 0, atol=1e-9); self.assertEqual(on.tolist(), stands)
+
+    @staticmethod
+    def feet(root, theta):
+        """footing's of feet flat under root (F, 3) that face theta (F,), positive to her left, -x."""
+        side = .1*np.stack([np.cos(theta), np.sin(theta)], -1)
+        return root[:, None, [0, 2]]+np.stack([-side, side], 1), np.repeat(theta[:, None], 2, 1), np.array([True, True])
 
 
 class SpreadTwistsTest(unittest.TestCase):

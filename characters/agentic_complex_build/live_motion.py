@@ -3,19 +3,20 @@ import io
 
 import numpy as np
 from .common import need
-from .import_generated import KIND, FPS, SomaToRig, check_skeleton, contact_intervals, read_motion
+from .import_generated import KIND, FPS, STAND_M, SomaToRig, check_skeleton, read_motion
 from .import_vmd import encode_clip, package_rig
 from . import secondary_fit, style_retarget
 from .mmd import rotation
 from .mmd.native_rig import NativeRig, package_humanoid
-from .mmd.rig_math import bone
+from .mmd.rig_math import bone, contact_intervals
 
 TRACKS = 'endfield-generated-tracks/v1'
 MIRROR = np.array([-1., 1, 1])
 # kind: (its name, the ankle spread over hip width, the most a foot moves for it in metres). The authored turn clips' medians
 # are 1.41-1.45.
-SPREADS = dict(turn=('turn-stance', 1.45, .10), walk=('walk-stance', 1.40, .08), perform=('stand-stance', 1.55, .06))
-PATH_MIN_M, PATH_MIN_DEG = 0.05, 5.0  # a perform that goes and turns no farther than this stays in place
+SPREADS = dict(turn=('turn-stance', 1.45, .10), walk=('walk-stance', 1.40, .08))
+PATH_MIN_M, PATH_MIN_DEG = 0.05, 5.0  # a perform whose feet go and turn no farther than this stays in place
+STILL_SPEED = 0.15  # m/s
 HEADING_BLUR_S = 0.15  # s, sigma: a path's heading follows her turns and leaves the pelvis its sway
 
 
@@ -40,15 +41,41 @@ def _heading(xyz, si):
     theta = np.unwrap(np.arctan2(d[:, 2], -d[:, 0])); return theta-theta[0]
 
 
-def path_of(root, theta):
-    """(path, yaw) of a motion that goes somewhere, None for one that stays in place. root (F, 3): the smoothed root's
-    travel from frame 0 in the rig root, metres; theta: _heading's. path (F, 2): that travel's x and z; yaw (F,): theta
-    without the pelvis's sway, 0 at frame 0."""
+def footing(xyz, rot, soles, stand):
+    """Of the left and the right foot: the ankles (F, 2, 3) of xyz, the headings (F, 2) in radians, positive to her left, about Kimodo
+    +Y, and which of them (2,) she stands on at the end. soles: their ankle and toe joints, stand: the heights of these as she stands.
+    A foot's sideways axis tells its heading: its toes point down or back as she kneels or lifts it behind her."""
+    height = (xyz[-1, soles, 1]-stand).min(1); side = rot[:, soles[:, 0]][..., 0]
+    return xyz[:, soles[:, 0]], np.arctan2(-side[..., 2], side[..., 0]), height <= height.min()+STAND_M
+
+
+def path_of(root, theta, ankles, facing, stands):
+    """(path, yaw) of a motion that goes somewhere, None for one whose feet stay in place. root (F, 3): the smoothed root's
+    travel from frame 0 in the rig root, metres; theta: _heading's; ankles (F, 2, 2): x and z of the ankles there; facing, stands:
+    footing's. path (F, 2): that travel's x and z; yaw (F,): theta without the pelvis's sway, 0 at frame 0. Both end where the feet
+    she then stands on have gone and turned to: what her hips are off them by is her pose."""
+    gone = ankles-ankles[0]; turned = theta[:, None]+(facing-facing[0]-theta[:, None]+np.pi) % (2*np.pi)-np.pi
+    if np.hypot(*np.moveaxis(gone, -1, 0)).max() <= PATH_MIN_M and np.degrees(abs(turned)).max() <= PATH_MIN_DEG: return None
     path = root[:, [0, 2]]
     k = np.arange(-round(3*HEADING_BLUR_S*FPS), round(3*HEADING_BLUR_S*FPS)+1); w = np.exp(-.5*(k/(HEADING_BLUR_S*FPS))**2)
     yaw = np.convolve(np.pad(theta, len(k)//2, mode='edge'), w/w.sum(), 'valid'); yaw = yaw-yaw[0]
-    moves = np.hypot(*path.T).max() > PATH_MIN_M or np.degrees(np.abs(yaw)).max() > PATH_MIN_DEG
-    return (path, yaw) if moves else None
+    share = style_retarget.smoothstep(np.linspace(0, 1, len(yaw)))
+    end = turned[-1, stands].mean(); c, s = np.cos(end), np.sin(end)
+    place = (ankles[-1]-ankles[0]@[[c, s], [-s, c]])[stands].mean(0)
+    return path+share[:, None]*(place-path[-1]), yaw+share*(end-yaw[-1])
+
+
+def still_feet(rig, Q, T, stances):
+    """A track's contacts, seconds: when a foot stands and neither moves nor turns, which the player holds in place and heading."""
+    out = {}
+    for side, runs in zip('LR', stances):
+        nodes = [rig.humanoid[bone(side, n)] for n in ('Foot', 'Toes')]
+        step = np.linalg.norm(np.diff(rig.fk(Q, T, nodes)[:, nodes][..., :3, 3], axis=0), axis=-1).max(1)*FPS
+        stands = np.zeros(len(Q), bool)
+        for first, last in runs: stands[first:last+1] = True
+        still = stands & (np.maximum(np.r_[step[:1], step], np.r_[step, step[-1:]]) < STILL_SPEED)
+        out[side] = [[first/FPS, last/FPS] for first, last in contact_intervals(still)]
+    return out
 
 
 class LiveRetarget:
@@ -71,33 +98,41 @@ class LiveRetarget:
 
     def heading(self, npz_bytes):
         """Slot 0's heading per frame in degrees from frame 0, unwrapped, positive to her left: a turn's yaw track negated."""
-        xyz, _, _ = read_motion(io.BytesIO(npz_bytes), 0, len(self.sk['names']))
+        xyz, _ = read_motion(io.BytesIO(npz_bytes), 0, len(self.sk['names']))
         return np.degrees(_heading(xyz, self.convert.ret.si)).tolist()
 
     def clip(self, npz_bytes, motion_id, kind='perform', *, model):
-        """(meta, keys, tracks) of slot 0 of the npz, named motion_id; kind: of SPREADS; tracks is the
+        """(meta, keys, tracks) of slot 0 of the npz, named motion_id; kind: perform or of SPREADS; tracks is the
         endfield-generated-tracks/v1 document, None for a perform that stays in place; the clip holds none of a track's travel
         or turn. model: the model the service's health names or None."""
-        xyz, rot, contacts = read_motion(io.BytesIO(npz_bytes), 0, len(self.sk['names']))
+        xyz, rot = read_motion(io.BytesIO(npz_bytes), 0, len(self.sk['names']))
         ret = self.convert.ret; F = len(xyz); hips = self.rig.hips
         if kind != 'turn':
             with np.load(io.BytesIO(npz_bytes), allow_pickle=False) as data: smooth = data['smooth_root_pos'][0].astype(float)
             need(smooth.shape == (F, 3) and np.isfinite(smooth).all(), 'invalid_smooth_root')
             step = smooth-smooth[0]; step[:, 1] = 0
             root = ret.scale*step@ret.C.T*MIRROR
-        moving = path_of(root, _heading(xyz, ret.si)) if kind == 'perform' else None
-        Q, T, bake_info = self.convert.bake(xyz, rot, contacts, strip_hips_drift=kind == 'perform' and moving is None)
-        stance, spread, shift = SPREADS[kind]
-        Q = style_retarget.narrow_stance(self.rig, Q, T, contacts, self.convert.ankle_column, spread, shift)
+        moving, idle = None, ((), ())
+        if kind == 'perform':
+            ankles, facing, stands = footing(xyz, rot, self.convert.soles, self.convert.soles_y)
+            ankles = (ankles-xyz[0, self.convert.hips])@(ret.scale*ret.C.T)*MIRROR
+            moving = path_of(root, _heading(xyz, ret.si), ankles[..., [0, 2]], facing, stands)
+        if kind == 'perform' and self.reference:
+            end = moving and rotation.as_matrix(rotation.from_rotvec([0, moving[1][-1], 0]))
+            idle = [(ankle, end@ankle+np.insert(moving[0][-1], 1, 0)*MIRROR if moving else ankle) for ankle in np.array(self.reference['ankles'])]
+        Q, T, bake_info = self.convert.bake(xyz, rot, strip_hips_drift=kind == 'perform' and moving is None, idle=idle)
+        style_ik = ['neck-guard']
+        if kind != 'perform':
+            stance, spread, shift = SPREADS[kind]
+            Q = style_retarget.narrow_stance(self.rig, Q, T, bake_info['stances'], spread, shift)
+            style_ik.insert(0, stance)
         Q = style_retarget.upright_neck_guard(self.rig, Q, T)
-        style_ik = [stance, 'neck-guard']
         if kind == 'perform':
             Q = style_retarget.free_arms(self.rig, Q, T, FPS, self.convert.twist)
             style_ik.append('arms')
         tracks = None if kind == 'perform' and moving is None else dict(
             schema=TRACKS, id=motion_id, kind=kind, rate_hz=FPS,
-            contacts={side: [[first/FPS, last/FPS] for first, last in contact_intervals(contacts[:, self.convert.ankle_column[side]])]
-                      for side in 'LR'})
+            contacts=still_feet(self.rig, Q, T, bake_info['stances']))
         if kind == 'turn' or moving is not None:
             theta = _heading(xyz, ret.si) if moving is None else moving[1]
             if moving is not None:

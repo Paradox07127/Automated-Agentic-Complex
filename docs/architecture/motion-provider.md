@@ -18,7 +18,7 @@
 
 ### 走位与重做
 
-标记生成的动作若离开起点或转身超过阈值，重定向器另出一份 tracks（`GET /motions/<id>/tracks`）：`path` 是每帧相对起点的 `[x, z]`（米，+x 为她的右手侧，+z 为她的正前方），`yaw` 是每帧相对起始朝向的角度（度，正值朝她的右侧），`meta.json`、`keys.bin` 中的姿势不含这段位移和转向。perform 的 `motion` 此时带 `travels: true`，渲染器按 tracks 移动她；原地动作没有 tracks，也没有 `travels`。
+标记生成的动作里，两脚若离开起点或转动超过阈值（挥手时上身转过去、脚没动的不算），重定向器另出一份 tracks（`GET /motions/<id>/tracks`）：`path` 是每帧相对起点的 `[x, z]`（米，+x 为她的右手侧，+z 为她的正前方），`yaw` 是每帧相对起始朝向的角度（度，正值朝她的右侧），两者都停在动作结束时着地的脚所在的位置和朝向，抬着的脚不算；`meta.json`、`keys.bin` 中的姿势不含这段位移和转向。perform 的 `motion` 此时带 `travels: true`，渲染器按 tracks 移动她；原地动作没有 tracks，也没有 `travels`。
 
 能走到哪里由渲染器在 `body_state` 中报告的舞台决定（`agent/agentd/motion/stage.py`）：路径的每一点都要在可站的深度和该深度的可见宽度之内。对话、试播和后台变体生成后都检查质量，不合格就在时间预算内重做，连第一次最多生成 3 次：
 
@@ -62,7 +62,7 @@
 | `fps` | 整数标量，30 |
 | `posed_joints` | `[1, frames, 30, 3]`，世界关节位置 |
 | `global_rot_mats` | `[1, frames, 30, 3, 3]`，世界关节旋转 |
-| `foot_contacts` | `[1, frames, 4]`，大于 0.5 表示接触 |
+| `foot_contacts` | `[1, frames, 4]`，大于 0.5 表示接触；重定向器不读它，自己按脚的高度和速度判断哪只脚站着 |
 | `smooth_root_pos` | `[1, frames, 3]`，平滑的根轨迹，走路使用 X/Z |
 
 参考实现见 [motion/server.py](../../motion/server.py)。`--text-model` 是文本编码器 [Multilingual-kimodo](https://huggingface.co/Iridium-193/Multilingual-kimodo) 的目录：它直接读中文、日文和英文，不用先翻译，给出 ARDY 和 Kimodo 训练所用的 4096 维 LLM2Vec 空间里的向量。一个动作是否走动、是否转身，中文和日文由它判断，英文按用词判断（[motion/acts.py](../../motion/acts.py)）；`--backend both` 和多段动作按这个选模型、决定要不要先停步。它用 torch 跑在动作模型所在的显卡上：层按 fp16，词表留在内存里保持 8 位，只展开一句话用到的几行。在 Mac 上约多占 0.4 GB 内存，加载不到 1 秒，读一句约 5 毫秒。
@@ -81,5 +81,5 @@ Windows（NVIDIA 显卡，驱动 580 或更新）先用 Python 3.12 运行一次
 
 ## 重定向到角色
 
-角色自己的自然站姿是姿势基准（`characters/agentic_complex_build/style_retarget.py`）。躯干、手臂和动作的首尾照模型给出的样子，由渲染器混合进出；重定向只做这些：把脚锁定在着地处，两脚分得太开时把着地的脚向中线收，直立时收回过度前倾的脖子，把甩得太快的手臂放慢到袖子布料跟得上的速度，把穿进躯干、头或大腿的手转出来。
+角色自己的自然站姿是姿势基准（`characters/agentic_complex_build/style_retarget.py`）。躯干、手臂和动作的首尾照模型给出的样子，由渲染器混合进出；重定向只做这些：去掉模型整段悬在地面上的高度；一只脚站着时让它贴着地、绕脚上一点站住不滑，身子跟着两脚挪，腿够不到地就低一点；她的胯按待机姿势的高度算；动作开头和结尾的脚往待机时站的地方靠，最多 12 厘米；走路和转身时两脚分得太开就把着地的脚向中线收；直立时收回过度前倾的脖子，把甩得太快的手臂放慢到袖子布料跟得上的速度，把穿进躯干、头或大腿的手转出来。
 
