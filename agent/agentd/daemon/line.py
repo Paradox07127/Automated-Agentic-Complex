@@ -20,6 +20,7 @@ from infra.fault import fault
 from infra.localtime import ms_since
 from infra.secrets import ModelError
 from observation.privacy import saved_switch, saved_value
+from personal.history import PILOT
 from personal.memory import mentions
 from sessions.registry import remember
 from traces.trace_format import OBSERVATION_STATES
@@ -85,16 +86,17 @@ class Line(threading.Event):
     """One line she says, from what asks for it to its end. Set: it was cut."""
 
     def __init__(self, daemon, line_id=None, generation=0, source="text", text="", *, side=False, scripted=None, plain=None, written=None,
-                 material=None, recheck=None, why=None, on_voiced=None, emotion=None, recorded=None):
+                 material=None, recheck=None, why=None, on_voiced=None, emotion=None, recorded=None, apart=False):
         """scripted: its whole words, which no model writes, said with emotion. recorded: the event of RecordedMixin.recorded_line
         that gave them: her voice engine does not speak them, their recording plays. plain: the line tells a result, and says this where no model can.
         written: what her model has written for a plain line already, markers and all.
         material: observed text for its live context only; history never keeps it. recheck() -> whether it may still be said.
-        why: what a line of her own comes from, for the log and the pages."""
+        why: what a line of her own comes from, for the log and the pages. apart: the program that drives her has her say it, so it is
+        kept as that program's talk and is no part of her memory."""
         super().__init__()
         self.daemon, self.line_id, self.generation, self.source, self.text = daemon, line_id, generation, source, text
         self.side, self.scripted, self.plain, self.written, self.material = side, scripted, plain, written, material
-        self.recheck, self.why, self.on_voiced, self.emotion = recheck, why, on_voiced, emotion
+        self.recheck, self.why, self.on_voiced, self.emotion, self.apart = recheck, why, on_voiced, emotion, apart
         self.trace = {}
         self.conversation_id = None
         self.shown = None  # of text, as in Message
@@ -103,6 +105,7 @@ class Line(threading.Event):
         self.said_beside = False  # the user has said more, which a side line answers: past its first step its model may speak of that
         self.running = None  # what a page that opens now shows of the turn
         self.forgotten = False  # its conversation was deleted before it ended
+        self.pilot = None  # the program that answers it in her place
         self.answer = None  # the StreamedReply its run writes to
         self.facts = {}
         self.consent = None  # the consent epoch it may use, once it is read
@@ -167,7 +170,7 @@ class Line(threading.Event):
         from character_agent.presentation import PreparedReply
         daemon, trace = self.daemon, self.trace
         trace["run_id"] = None if self.side or self.written is not None else self.line_id
-        if trace["remember"] and plugins.on("light_ai"):
+        if trace["remember"] and plugins.on("light_ai") and self.pilot is None and not self.apart:
             self.persona_revision = daemon.characters.revision(trace["character_id"])
         if self.source in ("text", "voice"):
             self._record("", "failed", time.time(), begin=True)
@@ -181,7 +184,8 @@ class Line(threading.Event):
         if self.stale():
             self.deliver()
             return
-        prepared, worker = self.generate(lambda: PreparedReply(self.written) if self.written is not None else daemon.character_agent.prepare(
+        prepared, worker = self.generate(lambda: PreparedReply(self.written) if self.written is not None else self.pilot.answer(self)
+                                         if self.pilot is not None else daemon.character_agent.prepare(
             self.line_id, trace.get("words", self.text), self, self.generation, self.source, trace, wait=wait, refused=refused,
             side=self.side and self.plain is None, look_wait_ms=ms_since(looked), **asked))
         try:
@@ -594,6 +598,8 @@ class Line(threading.Event):
                 daemon._cancel_acked(trace)
         finally:
             self.state, self.error = state, error
+            if self.pilot is not None and self.is_set():
+                self.pilot.was_cut(self.line_id, self.told())
             if shown is not None:
                 daemon._text_line(line_id, generation, trace["trace_id"], shown)
             trace["done"] = True
@@ -601,7 +607,7 @@ class Line(threading.Event):
     def _feel(self, felt):
         """Her mood takes what the user said, once; only as talk when she wrote those words for a button or a plug-in did."""
         daemon, trace = self.daemon, self.trace
-        if self.felt:
+        if self.felt or self.pilot is not None:
             return
         self.felt = True
         if daemon._traced(trace):
@@ -649,6 +655,8 @@ class Line(threading.Event):
                 part.cut = part.cut or part.utterance_id == utterance_id
             if self.recorded or self.history_event is not None:
                 self._keep()
+        if self.pilot is not None and self.state is not None:
+            self.pilot.was_cut(self.line_id, self.told())
 
     def read_on(self):
         """The user silenced it and reads on: what the voice had still to say is read."""
@@ -706,6 +714,8 @@ class Line(threading.Event):
             return
         if self.plain is not None and state in ("cancelled", "failed"):
             return  # told again
+        if self.apart and not reply:
+            return
         with daemon._write_lock:
             try:
                 if not daemon._current(trace):
@@ -718,8 +728,9 @@ class Line(threading.Event):
                     daemon.history.finish(event_id, persona_revision=self.persona_revision, reply=reply, state=state, raw_reply=raw_reply)
                 else:
                     event_id = daemon.history.record(
-                        turn_id=self.line_id, source=self.source, character_id=character, persona_revision=self.persona_revision,
-                        user_text=self.text if self.source in ("text", "voice") else recorded(self.text),
+                        turn_id=self.line_id, source=PILOT if self.pilot is not None or self.apart else self.source, character_id=character,
+                        persona_revision=self.persona_revision,
+                        user_text="" if self.apart else self.text if self.source in ("text", "voice") else recorded(self.text),
                         reply=reply, state=state, started_at=started_at,
                         raw_reply=raw_reply, conversation_id=trace.get("conversation_id"),
                         resume_run_id=trace.get("resume_run_id"), unfinished=begin, quote=trace.get("quote"), shown=self.shown,

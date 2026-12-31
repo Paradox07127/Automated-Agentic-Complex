@@ -102,7 +102,9 @@
     },
     "sessionFailed": "一个智能体会话出错了，点击查看",
     "actionFailed": "操作失败：{{reason}}",
-    "moodDoing": "{{mood}}：{{doing}}"
+    "moodDoing": "{{mood}}：{{doing}}",
+    "pilot": "正由 {{name}} 驱动",
+    "takeBack": "收回"
   },
   "dock": {
     "talkHold": "录音中…松开发送",

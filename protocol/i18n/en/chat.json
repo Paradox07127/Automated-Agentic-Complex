@@ -228,5 +228,10 @@
     "tasks": "tasks",
     "roster": "the Operator list",
     "said": "what was said"
+  },
+  "pilot": {
+    "driving": "{{name}} is driving and gets what you say",
+    "away": "{{name}} isn’t connected, so nobody answers in this topic",
+    "textOnly": "{{name}} answers now and takes text only"
   }
 }

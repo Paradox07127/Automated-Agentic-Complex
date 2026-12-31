@@ -1261,5 +1261,47 @@
     "removeFailed": "Couldn’t remove the token: {{error}}",
     "placeholderReplace": "Enter a new token to replace it",
     "placeholderPaste": "Paste the token"
+  },
+  "pilots": {
+    "add": "Add a bot",
+    "addDesc": "Let a chatbot or agent you already have talk to you with the Operator’s body and voice",
+    "addKey": "Add",
+    "edit": "Edit",
+    "editTitle": "Edit the bot",
+    "drive": "Let it drive",
+    "takeBack": "$t(surfaces:chip.takeBack)",
+    "driving": "Driving now",
+    "always": "May drive the Operator without asking you",
+    "asked": "You allowed it this once",
+    "kindLabel": "Type",
+    "kind": {
+      "onebot": "Chatbot framework",
+      "chat": "Agent API"
+    },
+    "kindDesc": {
+      "onebot": "AstrBot, NoneBot, Koishi, LangBot and others (OneBot v11 reverse WebSocket, account 1001)",
+      "chat": "Hermes, FastGPT, Open WebUI and others (OpenAI-compatible API)"
+    },
+    "name": "Name",
+    "url": "Address",
+    "key": "Key",
+    "keyKept": "Saved; leave empty to keep it",
+    "model": "Model",
+    "modelDesc": "Leave empty to use the first one it lists",
+    "user": "Your number",
+    "userDesc": "The bot recognizes you by it; leave empty to use 1002",
+    "removeTitle": "Remove “{{name}}”?",
+    "removeWarning": "Its address and key are deleted; your conversation with it stays",
+    "why": {
+      "unreachable": "It can’t be reached. Check that it is running and the address is right",
+      "refused": "It does not accept this key",
+      "wrong_address": "Something answers at this address, but it isn’t the bot’s connection",
+      "model_needed": "It lists no model. Enter the model’s name",
+      "hidden": "The Operator is hidden. Show them first",
+      "held_by_other": "Another program controls the Operator",
+      "busy": "A live collaboration is on. End it first",
+      "no_character": "There is no character yet. Import one first"
+    },
+    "more": "More for “{{name}}”"
   }
 }

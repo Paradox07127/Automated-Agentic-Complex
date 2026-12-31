@@ -534,7 +534,7 @@
       "voice": "voice plug-in read replies aloud speak hold to talk microphone TTS",
       "computer_use": "computer use computer control click",
       "personal_agent": "tasks schedules assign task scheduled task delivery workspace",
-      "external_access": "MCP CLI connect external agent",
+      "external_access": "MCP CLI WebSocket connect external agent bot chatbot drive AstrBot NoneBot OneBot Hermes",
       "motion_generation": "Kimodo motion generate GPU",
       "motion_capture": "video motion capture mocap hands face eyes",
       "card_game": "cards twenty-one blackjack dou dizhu game play",
@@ -884,8 +884,8 @@
       "tip": "Hand complex tasks to the background or set up recurring scheduled tasks. At least one folder must be granted. Tasks may change files: one handed to Claude Code or Codex asks for your approval first, and once you allow changes in a folder, later tasks there don’t ask again. Runs are billed by the model’s actual usage. Tasks running when you turn it off pause, and go on when you turn it on again."
     },
     "external_access": {
-      "desc": "Lets other agents on this computer connect via MCP or the command line to have the Operator pass on messages, propose reminders, and look up memories and recent activity.",
-      "tip": "Lets other agents on this computer connect through MCP or the command line: have the Operator speak, move, change outfits or dance, control the Operator’s motions for a while, propose reminders and memories (you confirm them), and look up saved memories. With Read Text on Screen on, they can also look up the past day’s apps, window titles and sites. No extra system permission needed; model quota is used only when the Operator passes on a notice in their own words. Turning it off removes the entry you pasted into the settings of Claude Code, Codex, Gemini CLI and Cursor."
+      "desc": "Lets other agents have the Operator pass on messages, propose reminders, and look up memories and recent activity. Your own chatbot can also talk with you through the Operator’s body and voice.",
+      "tip": "Lets other agents on this computer connect through MCP or the command line: have the Operator speak, move, change outfits or dance, control the Operator’s motions for a while, talk with you in the Operator’s place (only programs you allow and bots you add; what you say then goes to them), propose reminders and memories (you confirm them), and look up saved memories. With Read Text on Screen on, they can also look up the past day’s apps, window titles and sites. No extra system permission needed; model quota is used only when the Operator passes on a notice in their own words. Turning it off removes the entry you pasted into the settings of Claude Code, Codex, Gemini CLI and Cursor."
     },
     "motion_generation": {
       "desc": "Type a one-line prompt in Operator › Generate to create and preview new motions; Features › Generate on the Quick Wheel opens it.",
@@ -1132,7 +1132,7 @@
       },
       "external_access": {
         "count": "Counted in pending items and reminders",
-        "none": "No UI button; called by local MCP or CLI clients"
+        "none": "Add bots in the details; other agents call it through local MCP or CLI clients"
       },
       "motion_generation": {
         "rail": "$t(common:nav.generate) cell on the right rail",
@@ -1308,6 +1308,10 @@
         "b": {
           "k": "Lookups",
           "v": "They can look up what the Operator remembers and recent activity"
+        },
+        "c": {
+          "k": "Talk in the Operator’s place",
+          "v": "Bots you add and programs you allow can talk with you through the Operator’s body and voice; take the Operator back at any time"
         }
       },
       "screen_reading": {

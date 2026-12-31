@@ -59,6 +59,9 @@ def _conversation(server, ident):
 
 def _reload(server):
     server.cancel_turn('client_cancel')
+    pilot = server.boarded
+    if pilot is not None and (server.history.conversations.get(pilot.topic) or {'archived': True})['archived']:
+        server.take_back()
     server.retire_foreground()
     if server.character_agent.on_configured: server.character_agent.on_configured()
 

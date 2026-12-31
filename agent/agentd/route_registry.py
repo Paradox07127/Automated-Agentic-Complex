@@ -5,6 +5,7 @@ import re
 # What a path parameter takes; a route whose parameter takes something else says so in `patterns`.
 PARAMETERS = {
     "action_id": "[^/]{1,64}",
+    "bot_id": "[0-9a-f]{32}",
     "brief_id": r"(?:daily|weekly)-\d{4}-\d{2}-\d{2}",
     "card_id": "[^/]{1,256}",
     "character_id": "[a-z0-9_-]{1,64}",
@@ -17,6 +18,7 @@ PARAMETERS = {
     "model_id": "[a-z0-9_-]{1,64}",
     "motion_id": "gm-[0-9a-f]{16}",
     "plugin_id": "[^/]{1,96}",
+    "program": "[A-Za-z0-9._-]{1,40}",
     "request_id": "[0-9a-f]{1,64}",
     "run_id": "[A-Za-z0-9_-]{1,128}",
     "scope_id": "[^/]{1,128}",
@@ -47,6 +49,7 @@ CHARACTER = "character.routes"
 INTEGRATION_HTTP = "api.integration"
 COMPONENTS = "api.components"
 RELEASE_MAIL = "api.release_mail"
+PILOTS = "api.pilots"
 PLAY = "api.play"
 DAILIES = "api.dailies"
 LIVE = "live.routes"
@@ -291,6 +294,17 @@ REGISTRY = (
     Route("POST", "/integration/dance", INTEGRATION, (), plugins=("external_access",), owner=INTEGRATION_HTTP, action="dance",
           request="integration-dance-request.json", needs_character=True),
     Route("POST", "/integration/stop", INTEGRATION, (), plugins=("external_access",), owner=INTEGRATION_HTTP, action="stop"),
+    Route("GET", "/pilots", UI, ("main",), plugins=("external_access",), owner=PILOTS, action="pilots", response="pilots.json"),
+    Route("POST", "/pilots/take-back", UI, ("main", "stack"), plugins=("external_access",), owner=PILOTS, action="take_back",
+          response="pilots.json"),
+    Route("DELETE", "/pilots/allowed/:program", UI, ("main",), plugins=("external_access",), owner=PILOTS, action="forget",
+          response="pilots.json"),
+    Route("POST", "/pilots/bots", UI, ("main",), plugins=("external_access",), owner=PILOTS, action="save_bot",
+          request="bot-save-request.json", response="pilots.json"),
+    Route("DELETE", "/pilots/bots/:bot_id", UI, ("main",), plugins=("external_access",), owner=PILOTS, action="remove_bot",
+          response="pilots.json"),
+    Route("POST", "/pilots/bots/:bot_id/drive", UI, ("main",), plugins=("external_access",), owner=PILOTS, action="drive",
+          response="bot-drive.json", needs_character=True),
     Route("GET", "/integration/ws", INTEGRATION, (), plugins=("external_access",), owner=INTEGRATION_HTTP, action="socket"),
     Route("GET", "/integration/motions", INTEGRATION, (), plugins=("external_access",), owner=INTEGRATION_HTTP,
           action="motions"),

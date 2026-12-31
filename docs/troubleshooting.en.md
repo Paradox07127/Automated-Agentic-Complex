@@ -248,6 +248,11 @@ The Fix column lists the actions the interface offers for the code. `cli_exit_<n
 | `run_timeout` | agentd | This took too long and was stopped | Try again; for a big job, give it to the Operator in a few steps | — |
 | `run_busy` | agentd | The Operator is still working on the last thing | Wait for the current reply to finish, or stop it first, then send | — |
 | `runner_disconnected` | agentd | The program that runs the chat disconnected partway | Send again; if it keeps happening, restart the background service | Open Diagnostics |
+| `pilot_left` | agentd | The program that answered in the character’s place disconnected before it finished | Connect it again, or open another topic to talk to the character directly | — |
+| `pilot_silent` | agentd | The bot did not answer | Check that the bot is running and reports no error, then say it again | — |
+| `pilot_unreachable` | agentd | The bot can’t be reached | Check that the bot is running and its address is right, then say it again | — |
+| `pilot_refused` | agentd | The bot does not accept the current key | Correct its key in Features › External Agent Access | — |
+| `pilot_failed` | agentd | The bot failed while it answered | The details give its reason; once that is fixed, say it again | — |
 | `restarted_mid_reply` | agentd | The app restarted while this reply was being written, so it didn’t finish | Select Retry to send it again | — |
 | `runner_not_running` | agentd | The program that runs the chat isn’t running | Check again in Settings › AI Engine; if it still fails, restart the background service | Open AI Engine settings, Open Diagnostics |
 | `sdk_startup_timeout` | agentd | The program that runs the chat didn’t start in time | Check again in Settings › AI Engine, then try again | Open AI Engine settings |

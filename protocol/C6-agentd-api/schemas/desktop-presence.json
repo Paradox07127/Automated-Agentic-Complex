@@ -453,6 +453,13 @@
         "muted"
       ],
       "additionalProperties": false
+    },
+    "pilot": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The program that drives her"
     }
   },
   "required": [
@@ -465,7 +472,8 @@
     "agent",
     "focus",
     "dailies",
-    "voice"
+    "voice",
+    "pilot"
   ],
   "additionalProperties": false
 }

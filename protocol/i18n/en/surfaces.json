@@ -107,7 +107,9 @@
     },
     "sessionFailed": "An agent session failed. Click to view it.",
     "actionFailed": "Action failed: {{reason}}",
-    "moodDoing": "{{mood}}: {{doing}}"
+    "moodDoing": "{{mood}}: {{doing}}",
+    "pilot": "{{name}} is driving",
+    "takeBack": "Take back"
   },
   "dock": {
     "talkHold": "Recording… release to send",

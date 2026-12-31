@@ -20,6 +20,7 @@ PAGE_MAX = 200
 WINDOW_EVENT_CHARS = 8000
 HEARD = "state IN ('completed', 'interrupted')"
 FINISHED = "event_id NOT IN (SELECT value FROM json_each(?))"
+PILOT = "pilot"  # the source of what the user said to a program that drove her: no part of her memory
 # A ready-made line has no persona revision. No line has the source ritual any more; of the stored ones only a day's report told more than a greeting.
 EXCHANGE = ("persona_revision IS NOT NULL AND source != 'tap'"
             """ AND (source != 'ritual' OR user_text LIKE '<event kind="report"%')""")
@@ -28,6 +29,7 @@ QUOTE = "quote:"  # + event id -> {"text", "app"}: what the user had selected
 OPENED_FOR = "opened-for:"  # + character id -> "<topic archived while active> <topic opened in its place>"
 SHOWED = "shown:"  # + event id -> what the button that sent user_text, which she wrote, showed of it
 EMOTE = "emote:"  # + event id -> the id of the emote whose meaning user_text is
+PILOTED = "pilot:"  # + topic -> ["name of the program the user talks to there", the topic they came from]
 TOOK_UP = "took-up:"  # + event id -> turn id of the message before, which her reply answers too
 QUOTED = f"(SELECT value FROM conversation_settings WHERE key = '{QUOTE}' || h.event_id)"
 TOKEN = re.compile("[\u3040-\u309f\u30a0-\u30ff\u30fc\u3400-\u9fff\uf900-\ufaff]+|[0-9a-z]+")
@@ -150,6 +152,9 @@ class History:
                                    " ON s.key = ? || h.event_id WHERE h.state = 'failed' ORDER BY h.id",
                                    (RUNNING,)).fetchall()
             self.db.execute("DELETE FROM conversation_settings WHERE key GLOB ?", (RUNNING + "*",))
+            piloted = self.db.execute("SELECT value FROM conversation_settings WHERE key GLOB 'active:*'").fetchall()
+        for ident, in piloted:  # no program drives her yet
+            self.conversations.go_home(ident)
         return rows
 
     def _taken_up(self, event_id):
@@ -281,7 +286,7 @@ class History:
             rows = self.db.execute(
                 f"SELECT h.id, h.turn_id, h.character_id, h.source, h.user_text, {MODEL_REPLY}, h.started_at"
                 " FROM history_fts JOIN history_turns h ON h.id = history_fts.rowid"
-                f" WHERE history_fts MATCH ? AND {HEARD} AND h.character_id = ? ORDER BY bm25(history_fts) LIMIT ?",
+                f" WHERE history_fts MATCH ? AND {HEARD} AND h.source != '{PILOT}' AND h.character_id = ? ORDER BY bm25(history_fts) LIMIT ?",
                 (match, character_id, k)).fetchall()
         return [dict(zip(("id", "turn_id", "character_id", "source", "user_text", "reply", "started_at"), row))
                 for row in rows]
@@ -341,6 +346,42 @@ class Conversations:
         self.db.execute("INSERT OR REPLACE INTO conversation_settings VALUES(?,?)", ('active:' + character_id, ident))
         return ident
 
+    def _pilot(self, ident):
+        """[the program's name, the topic the user came from] of a program's topic, or None."""
+        row = self.db.execute("SELECT value FROM conversation_settings WHERE key=?", (PILOTED + ident,)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def pilot_of(self, ident):
+        """The program the user talks to in that topic, or None: she herself."""
+        with self.lock:
+            return (self._pilot(ident) or [None])[0]
+
+    def open_pilots(self, name):
+        """Makes the topic of what the user and that program say to each other the active one, and notes the one to go back to."""
+        with self.lock, self.db:
+            character = self.character_id
+            before = self._active(character)
+            home = (self._pilot(before) or [None, before])[1]
+            row = self.db.execute("SELECT c.id FROM conversations c JOIN conversation_settings s ON s.key=?||c.id WHERE c.character_id=?"
+                                  " AND NOT c.archived AND json_extract(s.value,'$[0]')=? ORDER BY c.created_at DESC LIMIT 1",
+                                  (PILOTED, character, name)).fetchone()
+            ident = row[0] if row else self._create(self.title(name), character)
+            self.db.executemany("INSERT OR REPLACE INTO conversation_settings VALUES(?,?)",
+                                [('active:' + character, ident), (PILOTED + ident, json.dumps([name, home], ensure_ascii=False))])
+        return ident
+
+    def go_home(self, ident):
+        """Leaves a program's topic for the one the user came from, when it is still the active one."""
+        with self.lock, self.db:
+            pilot = self._pilot(ident)
+            row = self.db.execute("SELECT character_id FROM conversations WHERE id=?", (ident,)).fetchone()
+            if pilot is None or row is None or self._selected(row[0]) != ident:
+                return
+            if self.db.execute("SELECT 1 FROM conversations WHERE id=? AND NOT archived", (pilot[1],)).fetchone():
+                self.db.execute("INSERT OR REPLACE INTO conversation_settings VALUES(?,?)", ('active:' + row[0], pilot[1]))
+            else:
+                self._create('新对话', row[0])
+
     @staticmethod
     def title(value):
         if not 0 < len(value.strip()) <= 80: raise ValueError('invalid_title')
@@ -358,7 +399,8 @@ class Conversations:
                 "SELECT c.*, COALESCE(MAX(h.ended_at),c.created_at) AS updated_at, COUNT(h.id) AS turn_count,"
                 " s.value IS c.id AS active, (SELECT COALESCE(NULLIF(last.reply,''),last.user_text)"
                 " FROM conversation_turns t JOIN history_turns last USING(event_id) WHERE t.conversation_id=c.id"
-                f" AND last.{FINISHED} ORDER BY last.id DESC LIMIT 1) AS preview FROM conversations c"
+                f" AND last.{FINISHED} ORDER BY last.id DESC LIMIT 1) AS preview,"
+                f" (SELECT json_extract(value,'$[0]') FROM conversation_settings WHERE key='{PILOTED}' || c.id) AS pilot FROM conversations c"
                 " LEFT JOIN conversation_settings s ON s.key='active:' || c.character_id"
                 " LEFT JOIN conversation_turns t ON t.conversation_id=c.id LEFT JOIN history_turns h ON h.event_id=t.event_id"
                 f" AND h.{FINISHED} WHERE {where} GROUP BY c.id ORDER BY c.pinned DESC,updated_at DESC,c.id",
@@ -446,7 +488,7 @@ class Conversations:
         with self.lock:
             rows = self.db.execute(
                 "SELECT COALESCE((SELECT value FROM conversation_settings WHERE key = ? || h.event_id), h.user_text) AS words, h.started_at"
-                f" {self._from_topic(ident)} AND h.source IN ('text', 'voice')"
+                f" {self._from_topic(ident)} AND h.source IN ('text', 'voice', '{PILOT}')"
                 " AND h.resume_run_id IS NULL AND words != '' ORDER BY h.id DESC LIMIT 6", (SHOWED, ident)).fetchall()
         return rows[::-1]
 
@@ -534,6 +576,7 @@ class Conversations:
                                 " WHERE key='agent_memory_history_cursor'")
                 self.db.execute('DELETE FROM conversation_turns WHERE conversation_id=?', (ident,))
                 self.db.execute('DELETE FROM conversations WHERE id=?', (ident,))
+                self.db.execute('DELETE FROM conversation_settings WHERE key=?', (PILOTED + ident,))
                 forget_index(self.db, run_ids, conversation_id=ident)
                 if self.db.execute('SELECT 1 FROM conversation_settings WHERE key=? AND value=?',
                                    ('active:' + character, ident)).fetchone():

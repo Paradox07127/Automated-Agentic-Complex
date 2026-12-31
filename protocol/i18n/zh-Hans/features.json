@@ -89,7 +89,8 @@
     "wait": {
       "label": "已等待 {{duration}}，{{level}}/3 格",
       "text": "已等待 {{duration}}"
-    }
+    },
+    "scopeCheckPilot": "以后都行，不再问"
   },
   "kernel": {
     "reason": {

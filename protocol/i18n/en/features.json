@@ -89,7 +89,8 @@
     "wait": {
       "label": "Waited {{duration}}, {{level}}/3",
       "text": "Waited {{duration}}"
-    }
+    },
+    "scopeCheckPilot": "Always allow, don’t ask again"
   },
   "kernel": {
     "reason": {

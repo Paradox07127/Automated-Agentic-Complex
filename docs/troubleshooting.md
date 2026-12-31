@@ -248,6 +248,11 @@ python3 -I tools/dev/inspect_activity.py events "<后台服务状态目录>" --k
 | `run_timeout` | agentd | 这件事做得太久，已被停下 | 再试一次；事情较大时分成几步让角色做 | — |
 | `run_busy` | agentd | 角色还在处理上一件事 | 等当前回复结束，或先停下它再发 | — |
 | `runner_disconnected` | agentd | 负责对话的程序中途断开了 | 再发一次；反复出现时重启后台服务 | 打开诊断 |
+| `pilot_left` | agentd | 代为回答的程序断开了，这句没有说完 | 重新接上它，或换个话题直接和角色说话 | — |
+| `pilot_silent` | agentd | 机器人没有回话 | 看看机器人那边是否在运行、是否报错，然后再说一次 | — |
+| `pilot_unreachable` | agentd | 连不上机器人 | 确认机器人在运行、地址没有填错，然后再说一次 | — |
+| `pilot_refused` | agentd | 机器人不接受现在的密钥 | 在「功能 › 外部智能体接入」里改正它的密钥 | — |
+| `pilot_failed` | agentd | 机器人回话时出错了 | 详情里有它给出的原因；修好后再说一次 | — |
 | `restarted_mid_reply` | agentd | 回复写到一半时程序重新启动了，这条回复没有写完 | 点「重试」再发一次 | — |
 | `runner_not_running` | agentd | 负责对话的程序没有在运行 | 在设置的「AI 引擎」页重新检测；仍不行时重启后台服务 | 打开 AI 引擎设置、打开诊断 |
 | `sdk_startup_timeout` | agentd | 负责对话的程序没有按时启动 | 在设置的「AI 引擎」页重新检测后再试 | 打开 AI 引擎设置 |

@@ -4,6 +4,7 @@ import sqlite3
 import threading
 import time
 from contextlib import contextmanager
+from dataclasses import replace
 
 from brain.parser import parse_command
 from brain.request_bounds import about_screen
@@ -50,8 +51,15 @@ class TurnsMixin:
             return 409, {"error": "plugin_off", "plugin": "screen_reading"}
         if said.resume_run_id and not plugins.on("personal_agent"):
             return 409, {"error": "plugin_off", "plugin": "personal_agent"}
-        chat = None
-        if command is None:
+        chat, pilot = None, self.pilot
+        if command is None and pilot is not None:
+            if said.look or said.scope_id or said.quote or said.read_url or said.plugin or said.question or said.resume_run_id \
+                    or said.look_window and said.source != "voice":
+                return 409, {"error": "piloted"}
+            said = replace(said, look_window=None)
+        elif command is None and self.history is not None and self.history.conversations.pilot_of(self._active_conversation()):
+            return 409, {"error": "pilot_away"}
+        elif command is None:
             if self.mouth is None:
                 if said.emote and not self.no_character:
                     return self._emote_alone(said)
@@ -74,7 +82,7 @@ class TurnsMixin:
             self.guide.clear("user_spoke")
         self._nudged.clear()
         if command is None:
-            return self._answer_user(said, chat)
+            return self._answer_user(said, chat, pilot)
         with self._switch_lock:
             if self._other_topic(said.conversation_id):
                 return 409, {"error": "conversation_not_active"}
@@ -104,7 +112,8 @@ class TurnsMixin:
     def _other_topic(self, conversation_id):
         return bool(conversation_id) and conversation_id != self.history.conversations.active
 
-    def _answer_user(self, said, chat):
+    def _answer_user(self, said, chat, pilot):
+        """chat: her chat route; None while a program answers for her."""
         body, scope_id = {}, None
         with self._switch_lock:
             if self._switching:
@@ -117,12 +126,14 @@ class TurnsMixin:
                 return 409, {"error": "conversation_not_active"}
             if self.closing:
                 return 503, {"error": "shutting_down"}
+            if pilot is not self.pilot:
+                return 409, {"error": "cancelled"}
             attachment = said.scope_id
-            if said.remember and self._opens_files(chat):
+            if said.remember and pilot is None and self._opens_files(chat):
                 scope_id = attachment or self.character_agent.asked_scope()
                 if not scope_id and plugins.on("personal_agent"):
                     scope_id = self.character_agent.settings.snapshot().get("scope_id")
-            foreground_id = self.character_agent.working() if said.resume_run_id is None else None
+            foreground_id = self.character_agent.working() if said.resume_run_id is None and pilot is None else None
             side = bool(foreground_id)
             if scope_id:
                 try:
@@ -135,7 +146,8 @@ class TurnsMixin:
                     if code in ("scope_revoked", "unknown_scope"):
                         self.character_agent.drop_default_scope(scope_id)
                     scope_id = None
-            self._answers_her(said)
+            if pilot is None:
+                self._answers_her(said)
             words, shown, took_up = said.text, said.shown, None
             with self._turn_lock:  # a cancel of the old generation cannot cut the new line
                 if side:
@@ -145,7 +157,7 @@ class TurnsMixin:
                         self._line.reopens = 0.0
                     self._end_sides(self._ending_sides("supersede"), "superseded")
                 else:
-                    if said.remember and not said.question:
+                    if said.remember and not said.question and pilot is None:
                         words, shown, took_up = self._with_unread(said)
                         if took_up and not attachment and self._opens_files(chat):
                             attachment = self._still_open(self._user_line.trace.get("attachment"))
@@ -154,6 +166,7 @@ class TurnsMixin:
                 if said.emote:
                     self.answer_emote(said.emote)
                 line = Line(self, secrets.token_hex(6), generation, said.source, said.text, side=side)
+                line.pilot = pilot
                 line.quiet = self.spatial.dancing()
                 if not side:
                     self._line = self._user_line = line
@@ -169,7 +182,7 @@ class TurnsMixin:
                 trace["attachment"] = attachment
             if side:
                 trace["foreground_id"] = foreground_id
-            body.update(side=side, run_id=line.line_id, runtime=chat["backend"])
+            body.update(side=side, run_id=line.line_id, runtime="pilot" if pilot is not None else chat["backend"])
             accepted = {"line_id": line.line_id, "conversation_id": line.conversation_id, "source": said.source,
                         "trace_id": trace["trace_id"], "side": side}
             if said.plugin:
@@ -343,7 +356,8 @@ class TurnsMixin:
         return {"pid": window["pid"], "window_id": window["window_id"]}
 
     def start_line(self, line_id, text, recheck=None, reason=None, source="proactive", material=None, gift=None,
-                   conversation_id=None, resume_run_id=None, scripted=None, on_voiced=None, plain=None, written=None, emotion=None):
+                   conversation_id=None, resume_run_id=None, scripted=None, on_voiced=None, plain=None, written=None, emotion=None,
+                   apart=False):
         """Callers check busy() first. scripted: (its event, its words), which no model writes. The others: see Line. A line
         that tells a result (plain) is only written into its conversation when the moment is not for it, and leaves work under
         way alone."""
@@ -356,7 +370,8 @@ class TurnsMixin:
             beside = plain is not None and self._occupied()
             line = Line(self, line_id, self.turn_generation if beside else self._new_turn(), source, text, side=beside,
                         scripted=scripted and scripted[1], plain=plain, written=written, material=material, recheck=recheck, why=reason,
-                        on_voiced=on_voiced, emotion=emotion, recorded=scripted[0] if scripted and scripted[0].startswith(RECORDED) else None)
+                        on_voiced=on_voiced, emotion=emotion, apart=apart,
+                        recorded=scripted[0] if scripted and scripted[0].startswith(RECORDED) else None)
             if not beside:
                 self._line = line
             with self._decision_lock:
@@ -412,16 +427,16 @@ class TurnsMixin:
         line.glance_over = over
 
     def claim_line(self, line_id, text, recheck=None, reason=None, material=None, conversation_id=None,
-                   resume_run_id=None, on_voiced=None, scripted=None, plain=None, written=None, emotion=None):
+                   resume_run_id=None, on_voiced=None, scripted=None, plain=None, written=None, emotion=None, apart=False):
         lane = self._line_lane()
         with self._switch_lock:
             if self._occupied() if plain is None else self._talking():
                 return False
-            if scripted is None and not lane and plain is None:
+            if scripted is None and not lane and plain is None and written is None:
                 return False
             return self.start_line(line_id, text, recheck, reason, material=material, conversation_id=conversation_id,
                                    resume_run_id=resume_run_id, scripted=scripted, on_voiced=on_voiced, plain=plain, written=written,
-                                   emotion=emotion) is not False
+                                   emotion=emotion, apart=apart) is not False
 
     def running_turns(self, conversation_id):
         """The user's lines there without their final, oldest first."""

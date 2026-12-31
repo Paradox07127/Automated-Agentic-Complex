@@ -52,6 +52,7 @@ HEADLINES = {
                 'due': '日程提醒：{items}', 'separator': '；',
                 'store_restored': '存放对话和记忆的文件损坏了，已经换成 {time} 的备份。那之后的对话、记忆、提醒和任务都没有了',
                 'missed_approval': '没等到你的批准：{agent} 想做「{what}」。它已在自己的窗口里问你',
+                'missed_pilot': '没等到你的回答：{agent} 想驱动她。没有让它驱动',
                 'missed_reminder': '没等到你的批准：{agent} 想加提醒「{what}」。提醒没有添加',
                 'missed_memory': '没等到你的批准：{agent} 想让我记住「{what}」。这一条没有记下'},
     'en': {'task_interrupted': '"{title}" stopped halfway when the app restarted; tell me and I go on with it',
@@ -61,6 +62,7 @@ HEADLINES = {
            'store_restored': 'The file with your conversations and memories was damaged, so the backup from {time} took its place. '
                              'Conversations, memories, reminders and tasks from after that are gone',
            'missed_approval': 'You did not answer in time: {agent} wants to do "{what}". It now asks in its own window',
+           'missed_pilot': 'You did not answer in time: {agent} wanted to drive her. It was not let in',
            'missed_reminder': 'You did not answer in time: {agent} wanted to add the reminder "{what}". It was not added',
            'missed_memory': 'You did not answer in time: {agent} wanted me to remember "{what}". It was not kept'},
     'ja': {'task_interrupted': '「{title}」はアプリの再起動で途中で止まりました。言ってくれれば続けます',
@@ -70,6 +72,7 @@ HEADLINES = {
            'store_restored': '会話と記憶を保存するファイルが壊れていたため、{time} のバックアップに置き換えました。'
                              'それより後の会話、記憶、リマインダー、タスクはなくなりました',
            'missed_approval': '承認がないまま時間切れ：{agent} の「{what}」。{agent} 自身の画面で確認しています',
+           'missed_pilot': '承認がないまま時間切れ：{agent} の操縦の申し込み。許可していません',
            'missed_reminder': '承認がないまま時間切れ：{agent} のリマインダー「{what}」。追加していません',
            'missed_memory': '承認がないまま時間切れ：{agent} が覚えてほしいと提案した「{what}」。覚えていません'}}
 

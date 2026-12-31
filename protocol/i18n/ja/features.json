@@ -89,7 +89,8 @@
     "wait": {
       "label": "{{duration}} 待機中、{{level}}/3",
       "text": "{{duration}} 待機"
-    }
+    },
+    "scopeCheckPilot": "今後も許可し、確認しない"
   },
   "kernel": {
     "reason": {

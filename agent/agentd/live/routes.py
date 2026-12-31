@@ -69,7 +69,7 @@ def test(h, body):
 
 @_secrets
 def start(h, body):
-    return (409, {"error": "paused"}) if h.server.hidden() else h.server.live.start(**body)
+    return (409, {"error": "paused"}) if h.server.hidden() else (409, {"error": "piloted"}) if h.server.boarded is not None else h.server.live.start(**body)
 
 
 def state(h):

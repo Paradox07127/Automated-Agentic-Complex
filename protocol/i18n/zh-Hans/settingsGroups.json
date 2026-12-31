@@ -1254,5 +1254,47 @@
     "removeFailed": "未能移除令牌：{{error}}",
     "placeholderReplace": "输入新令牌以替换",
     "placeholderPaste": "粘贴令牌"
+  },
+  "pilots": {
+    "add": "添加机器人",
+    "addDesc": "让你已有的聊天机器人或智能体借{{ta}}的身体和声音跟你对话",
+    "addKey": "添加",
+    "edit": "修改",
+    "editTitle": "修改机器人",
+    "drive": "让它来",
+    "takeBack": "$t(surfaces:chip.takeBack)",
+    "driving": "正在驱动",
+    "always": "不用问你就能驱动{{ta}}",
+    "asked": "你允许了这一次",
+    "kindLabel": "类型",
+    "kind": {
+      "onebot": "聊天机器人框架",
+      "chat": "智能体接口"
+    },
+    "kindDesc": {
+      "onebot": "AstrBot、NoneBot、Koishi、LangBot 等（OneBot v11 反向 WebSocket，账号 1001）",
+      "chat": "Hermes、FastGPT、Open WebUI 等（OpenAI 兼容接口）"
+    },
+    "name": "名字",
+    "url": "地址",
+    "key": "密钥",
+    "keyKept": "已保存，不改就留空",
+    "model": "模型",
+    "modelDesc": "留空就用它列出的第一个",
+    "user": "你的编号",
+    "userDesc": "机器人靠它认出你，留空就用 1002",
+    "removeTitle": "删除「{{name}}」？",
+    "removeWarning": "地址和密钥会一起删除，你们的对话会留着",
+    "why": {
+      "unreachable": "连不上，请确认它在运行、地址没有填错",
+      "refused": "它不接受这个密钥",
+      "wrong_address": "这个地址有回应，但不是机器人的连接地址",
+      "model_needed": "它没有列出模型，请填写模型名",
+      "hidden": "{{ta}}现在隐藏着，请先让{{ta}}出来",
+      "held_by_other": "{{ta}}正被另一个程序控制",
+      "busy": "实时协作还在进行，请先结束它",
+      "no_character": "还没有角色，请先导入一个"
+    },
+    "more": "「{{name}}」的更多操作"
   }
 }

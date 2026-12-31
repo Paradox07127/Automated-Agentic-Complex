@@ -532,6 +532,8 @@ def fetch(server, method, path, body=None, token=True, headers=None):
 
 HEX32 = "0123456789abcdef0123456789abcdef"
 SAMPLES = {  # one value per template parameter that every pattern using that name accepts
+    "program": "my-bot",
+    "bot_id": "0" * 32,
     "request_id": "0123456789ab",
     "session_id": "own:0123456789ab",
     "trace_id": "turn-1",
@@ -904,8 +906,8 @@ class Program:
         from websockets.exceptions import ConnectionClosed
         from websockets.sync.client import connect
         self.case, self.told, self.answers, self.ids = case, [], {}, itertools.count(1)
-        self.ws = connect(f"ws://127.0.0.1:{server.server_port}/integration/ws", additional_headers={"Authorization": f"Bearer {token}"}, proxy=None)
-        case.addCleanup(self.ws.close)
+        self.ws = case.enterContext(connect(f"ws://127.0.0.1:{server.server_port}/integration/ws", additional_headers={"Authorization": f"Bearer {token}"},
+                                            proxy=None))
 
         def read():
             try:
@@ -923,9 +925,12 @@ class Program:
     def tell(self, method, **params):
         self.ws.send(json.dumps({"jsonrpc": "2.0", "method": method, "params": params}))
 
+    def send(self, ident, method, **params):
+        self.ws.send(json.dumps({"jsonrpc": "2.0", "id": ident, "method": method, "params": params}))
+
     def ask(self, method, **params):
         ident = next(self.ids)
-        self.ws.send(json.dumps({"jsonrpc": "2.0", "id": ident, "method": method, "params": params}))
+        self.send(ident, method, **params)
         return until(self.case, lambda: self.answers.get(ident))
 
     def heard(self, method):

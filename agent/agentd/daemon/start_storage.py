@@ -3,6 +3,8 @@ import uuid
 
 from character.desk_log import DeskLog
 from character.focus import Focus
+from piloting.bots import Bots
+from piloting.pilot import AllowedPilots
 from character.proactive_log import ProactiveLog
 from character_agent.services.jobs import encode
 from character_agent.services.store import RunStore
@@ -207,6 +209,7 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
         merge_text_consents(memory, server.activity_db, args.privacy_config)
     if server.character is not None:
         server.character_since = memory.character_came(server.character)
+    server.allowed_pilots, server.bots = AllowedPilots(paths.pilots(state_dir)), Bots(paths.bots(state_dir), secret_store)
     server.focus = Focus(paths.focus(state_dir), clock=lambda: server.clock(),
                          language=server.word_language)
     server.focus.sync_gate(server.gate)

@@ -1187,6 +1187,7 @@ export interface DesktopPresenceResponse {
   focus: { until: number; round: number; rounds: number; resting: boolean } | null;
   dailies: Array<{ game: 'endfield' | 'arknights'; task: string | null; done: number; total: number; stopping: boolean }>;
   voice: { muted: boolean };
+  pilot: string | null;
 }
 
 /** protocol/C6-agentd-api/schemas/desktop-inbox.json */
@@ -1872,6 +1873,7 @@ export interface ConversationsResponse {
     updated_at: number;
     turn_count: number;
     active: boolean;
+    pilot: string | null;
   }>;
   busy: boolean;
 }
@@ -2250,6 +2252,27 @@ export interface AgentInteractionsResponse {
   }>;
 }
 
+/** protocol/C6-agentd-api/schemas/pilots.json */
+export interface PilotsResponse {
+  driving: string | null;
+  allowed: string[];
+  bots: Array<{
+    id: string;
+    name: string;
+    kind: 'onebot' | 'chat';
+    url: string;
+    model: string;
+    user_id: number | null;
+    has_key: boolean;
+  }>;
+}
+
+/** protocol/C6-agentd-api/schemas/bot-drive.json */
+export interface BotDriveResponse {
+  accepted: boolean;
+  reason?: 'unreachable' | 'refused' | 'wrong_address' | 'model_needed' | 'hidden' | 'held_by_other' | 'busy' | 'no_character';
+}
+
 /** protocol/C6-agentd-api/schemas/hooks-disconnect.json */
 export interface HooksDisconnectResponse { target: 'claude'; installed: false }
 
@@ -2446,6 +2469,7 @@ export interface ConversationResponse {
   updated_at: number;
   turn_count: number;
   active: boolean;
+  pilot: string | null;
 }
 
 /** protocol/C6-agentd-api/schemas/conversation-message.json */
@@ -2651,6 +2675,12 @@ export interface AgentdResponses {
   'POST /observation/briefs/settings': ObservationBriefsSettingsResponse;
   'DELETE /observation/briefs/:brief_id': ObservationBriefDismissedResponse;
   'GET /agent/interactions': AgentInteractionsResponse;
+  'GET /pilots': PilotsResponse;
+  'POST /pilots/take-back': PilotsResponse;
+  'DELETE /pilots/allowed/:program': PilotsResponse;
+  'POST /pilots/bots': PilotsResponse;
+  'DELETE /pilots/bots/:bot_id': PilotsResponse;
+  'POST /pilots/bots/:bot_id/drive': BotDriveResponse;
   'POST /integrations/hooks/disconnect': HooksDisconnectResponse;
   'POST /say': SayResponse;
   'POST /voice/reset': VoiceResetResponse;
@@ -2844,6 +2874,17 @@ export type IntegrationOutfitRequestRequest = { appearance?: string; mods?: { ap
 
 /** protocol/C6-agentd-api/schemas/integration-dance-request.json */
 export interface IntegrationDanceRequestRequest { dance: string }
+
+/** protocol/C6-agentd-api/schemas/bot-save-request.json */
+export interface BotSaveRequestRequest {
+  id?: string;
+  name: string;
+  kind: 'onebot' | 'chat';
+  url: string;
+  model?: string;
+  user_id?: number | null;
+  key?: string;
+}
 
 /** protocol/C6-agentd-api/schemas/integration-reminders-request.json */
 export interface IntegrationRemindersRequestRequest { text: string; due_at: number; source?: string }
@@ -3580,6 +3621,7 @@ export interface AgentdRequests {
   'POST /integration/face': IntegrationFaceRequestRequest;
   'POST /integration/outfit': IntegrationOutfitRequestRequest;
   'POST /integration/dance': IntegrationDanceRequestRequest;
+  'POST /pilots/bots': BotSaveRequestRequest;
   'POST /integration/reminders': IntegrationRemindersRequestRequest;
   'POST /integration/memory': IntegrationMemoryRequestRequest;
   'POST /integrations/hooks/disconnect': HooksDisconnectRequestRequest;

@@ -73,7 +73,7 @@ class RitualsGlueMixin:
             if self.spatial.dancing():
                 self.gate.report("tap", "P1", "dancing")
                 return 200, {"kind": None}
-            if self.live.active():
+            if self.live.active() or self.boarded is not None:
                 return 200, {"kind": None}
             scripted = None
             if self.mouth is None or not lane:
@@ -107,7 +107,8 @@ class RitualsGlueMixin:
     def soaked(self):
         """The user has sprayed her for a while: she says a line about it where a tap would have been answered."""
         with self._switch_lock:
-            if self.character is None or self.mouth is None or not self._line_lane() or self.live.active() or self.spatial.dancing() \
+            if self.character is None or self.mouth is None or not self._line_lane() or self.live.active() or self.boarded is not None \
+                    or self.spatial.dancing() \
                     or self.busy() or self._live_lines:
                 return
             facts, aim = SOAKED
@@ -256,7 +257,7 @@ class RitualsGlueMixin:
         gift = self._gift_pending
         if gift is None:
             return
-        lane = self._line_lane()
+        lane = self._line_lane() and self.boarded is None
         with self._switch_lock, self._turn_lock:
             if self._gift_pending is not gift or self.closing or self._occupied():
                 return
@@ -321,7 +322,7 @@ class RitualsGlueMixin:
             if self._current(line.trace) and line.line_id not in self._erased:
                 try:
                     self.proactive_log.shown(line.line_id, "line", why and (why.get("kind") or why["code"]) or "line", subject,
-                                             text, None, None, self.clock())
+                                             "" if line.apart else text, None, None, self.clock())
                 except sqlite3.Error:
                     LOG.exception("proactive_log_write_failed")  # a full disk must not end her line
 

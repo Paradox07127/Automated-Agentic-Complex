@@ -503,5 +503,25 @@
     "reason": "The system hasn’t given the app the permission this action needs",
     "next": "Allow it in the system settings, then try again",
     "nextWindows": "Allow it in the system settings, then try again. This also happens when the target window runs as administrator; run this app as administrator, or pick another window"
+  },
+  "pilot_left": {
+    "reason": "The program that answered in the character’s place disconnected before it finished",
+    "next": "Connect it again, or open another topic to talk to the character directly"
+  },
+  "pilot_silent": {
+    "reason": "The bot did not answer",
+    "next": "Check that the bot is running and reports no error, then say it again"
+  },
+  "pilot_unreachable": {
+    "reason": "The bot can’t be reached",
+    "next": "Check that the bot is running and its address is right, then say it again"
+  },
+  "pilot_refused": {
+    "reason": "The bot does not accept the current key",
+    "next": "Correct its key in Features › External Agent Access"
+  },
+  "pilot_failed": {
+    "reason": "The bot failed while it answered",
+    "next": "The details give its reason; once that is fixed, say it again"
   }
 }

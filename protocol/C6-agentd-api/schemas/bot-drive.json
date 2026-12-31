@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "properties": {
+    "accepted": {
+      "type": "boolean"
+    },
+    "reason": {
+      "enum": [
+        "unreachable",
+        "refused",
+        "wrong_address",
+        "model_needed",
+        "hidden",
+        "held_by_other",
+        "busy",
+        "no_character"
+      ]
+    }
+  },
+  "required": [
+    "accepted"
+  ],
+  "additionalProperties": false
+}

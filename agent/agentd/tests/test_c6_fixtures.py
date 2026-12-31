@@ -29,6 +29,8 @@ from brain.egress import EgressPolicy  # noqa: E402
 from brain.provider import Mouth  # noqa: E402
 from character_agent.integration import CharacterAgentController  # noqa: E402
 from personal.timed import Timed  # noqa: E402
+from piloting.bots import Bots  # noqa: E402
+from piloting.pilot import AllowedPilots  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from sessions.own import OwnSession, SessionManager  # noqa: E402
 from personal.history import History  # noqa: E402
@@ -443,6 +445,8 @@ class C6SchemaTest(unittest.TestCase):
         server, state = self.server, Path(self.tmp.name)
         server.tts_credentials = {s: TtsCredential(state / f"{s}-token", MemorySecrets()) for s in SERVICES.values()}
         server.live_key = LiveCredential(state, MemorySecrets())
+        server.allowed_pilots, server.bots = AllowedPilots(state / "pilots.json"), Bots(state / "bots.json", MemorySecrets())
+        server.bots.save({"name": "bot", "kind": "chat", "url": "http://127.0.0.1:9/v1"})
         server.component_store = ComponentStore(state / "components")
         server.mocap = MocapService(MocapSettings(state, MemorySecrets()), lambda: server.characters.package(server.character),
                                     None, state / "rig-cache")

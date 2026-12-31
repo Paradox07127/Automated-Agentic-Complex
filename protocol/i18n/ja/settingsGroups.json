@@ -1254,5 +1254,47 @@
     "removeFailed": "トークンを削除できませんでした：{{error}}",
     "placeholderReplace": "新しいトークンを入力して置き換え",
     "placeholderPaste": "トークンを貼り付け"
+  },
+  "pilots": {
+    "add": "ボットを追加",
+    "addDesc": "お使いのチャットボットやエージェントが、オペレーターの体と声であなたと会話できます",
+    "addKey": "追加",
+    "edit": "編集",
+    "editTitle": "ボットを編集",
+    "drive": "操縦させる",
+    "takeBack": "$t(surfaces:chip.takeBack)",
+    "driving": "操縦中",
+    "always": "確認なしでオペレーターを操縦できます",
+    "asked": "今回だけ許可しました",
+    "kindLabel": "種類",
+    "kind": {
+      "onebot": "チャットボット",
+      "chat": "エージェント API"
+    },
+    "kindDesc": {
+      "onebot": "AstrBot、NoneBot、Koishi、LangBot など（OneBot v11 リバース WebSocket、アカウント 1001）",
+      "chat": "Hermes、FastGPT、Open WebUI など（OpenAI 互換 API）"
+    },
+    "name": "名前",
+    "url": "アドレス",
+    "key": "キー",
+    "keyKept": "保存済み。変更しない場合は空のまま",
+    "model": "モデル",
+    "modelDesc": "空のままにすると、一覧の最初のモデルを使います",
+    "user": "あなたの番号",
+    "userDesc": "ボットがあなたを見分ける番号です。空のままなら 1002 を使います",
+    "removeTitle": "「{{name}}」を削除しますか？",
+    "removeWarning": "アドレスとキーも削除されます。会話は残ります",
+    "why": {
+      "unreachable": "接続できません。動作していて、アドレスが正しいことを確認してください",
+      "refused": "このキーは受け付けられませんでした",
+      "wrong_address": "このアドレスは応答しますが、ボットの接続先ではありません",
+      "model_needed": "モデルの一覧がありません。モデル名を入力してください",
+      "hidden": "オペレーターは非表示です。先に表示してください",
+      "held_by_other": "オペレーターは別のプログラムが制御しています",
+      "busy": "リアルタイムの共同作業中です。先に終了してください",
+      "no_character": "オペレーターがいません。先にインポートしてください"
+    },
+    "more": "「{{name}}」のその他の操作"
   }
 }

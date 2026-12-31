@@ -19,6 +19,7 @@ from daemon.ingest import IngestMixin
 from daemon.lifecycle import LifecycleMixin
 from daemon.line import Line
 from daemon.memory_sync import MemorySyncMixin
+from daemon.piloting import PilotingMixin
 from daemon.rituals_glue import RitualsGlueMixin
 from daemon.speech_control import SpeechControlMixin
 from daemon.stack_view import StackView
@@ -63,7 +64,7 @@ _DEFAULT_CHARACTER = object()
 
 
 class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, ContextMixin, SwitchesMixin, IngestMixin,
-                   CharacterSwitchMixin, RitualsGlueMixin, MemorySyncMixin, TracingMixin, DiagnosticsMixin,
+                   CharacterSwitchMixin, PilotingMixin, RitualsGlueMixin, MemorySyncMixin, TracingMixin, DiagnosticsMixin,
                    LifecycleMixin, LocalServer):
     state_dir = None
     daemon_threads = True
@@ -300,6 +301,9 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.gate.at_table = lambda: self.spatial.at_table()
         self.outside = Outside()
         self.outside.changed = self._held_or_not
+        self.boarded = None  # the piloting.pilot.Pilot that drives her
+        self.boarding = None  # the user's bot that will once it is connected
+        self.allowed_pilots = self.bots = None
         self.gate.held = self.spatial.held = self.outside.held
         self.user_now.subscribe(self.user_event)
         self._feedback_lock = threading.Lock()

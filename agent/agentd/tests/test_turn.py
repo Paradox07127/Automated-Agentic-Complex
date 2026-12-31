@@ -28,7 +28,7 @@ def history_double(rows):
 
     return SimpleNamespace(record=record, progress=lambda index, reply, raw_reply: None,
                            finish=lambda index, **row: rows[index].update(row), window=lambda *_: [],
-                           conversations=SimpleNamespace(active=None))
+                           conversations=SimpleNamespace(active=None, pilot_of=lambda _: None))
 
 
 def relay_for(case,tts_class=test_speech.FakeTTS, clock=time.monotonic, **fake):

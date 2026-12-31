@@ -41,6 +41,13 @@
           },
           "active": {
             "type": "boolean"
+          },
+          "pilot": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The program the user talks to in it; null: she herself"
           }
         },
         "required": [
@@ -54,7 +61,8 @@
           "created_at",
           "updated_at",
           "turn_count",
-          "active"
+          "active",
+          "pilot"
         ],
         "additionalProperties": false
       }

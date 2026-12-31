@@ -1,0 +1,73 @@
+{
+  "type": "object",
+  "properties": {
+    "driving": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The program that drives her now"
+    },
+    "allowed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The programs that may drive her without asking the user again"
+    },
+    "bots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "onebot",
+              "chat"
+            ]
+          },
+          "url": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string",
+            "description": "chat: the model it asks for, empty for the first the address lists"
+          },
+          "user_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "onebot: the number the user goes by, null for the usual one"
+          },
+          "has_key": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "url",
+          "model",
+          "user_id",
+          "has_key"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The bots the user added"
+    }
+  },
+  "required": [
+    "driving",
+    "allowed",
+    "bots"
+  ],
+  "additionalProperties": false
+}

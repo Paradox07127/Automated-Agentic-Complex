@@ -213,6 +213,8 @@ class CharacterSwitchMixin:
 
     def _held_or_not(self):
         """Whether a program holds her takes her sessions' news from her or gives it back."""
+        if self.boarded is not None and self.outside.holder is not self.boarded:
+            self._alight()
         self.registry.feed_again()
         self.spatial.wake()
 

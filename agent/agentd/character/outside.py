@@ -10,7 +10,7 @@ from character.feed import Feed
 class Outside:
     def __init__(self):
         self.feed = Feed()  # carries no word of a chat, no window and no mood
-        self._sockets, self._holder = set(), None  # under feed.cv
+        self._sockets, self.holder = set(), None  # under feed.cv
         self.changed = lambda: None  # called once a program begins or ends to hold her, outside feed.cv
         self.lock = threading.Lock()  # of the dance and the face
         self.dance = None  # the id of the dance a program asked for, until it is over
@@ -19,7 +19,7 @@ class Outside:
         self.face = {}  # "expression" or "gaze" -> (what a program set, the time.monotonic() it is over)
 
     def held(self):
-        return self._holder is not None
+        return self.holder is not None
 
     @contextmanager
     def connected(self, socket):
@@ -40,10 +40,10 @@ class Outside:
     def hold(self, holder, visible):
         """Why it may not hold her, or None. visible: callable -> whether she is shown; hiding her says so before it calls release()."""
         with self.feed.cv:
-            refused = "hidden" if not visible() else "held_by_other" if self._holder not in (None, holder) else None
-            took = refused is None and self._holder is None
+            refused = "hidden" if not visible() else "held_by_other" if self.holder not in (None, holder) else None
+            took = refused is None and self.holder is None
             if took:
-                self._holder = holder
+                self.holder = holder
                 self.publish("held", on=True)
         if took:
             self.changed()
@@ -52,9 +52,9 @@ class Outside:
     def release(self, holder=None):
         """holder: only this one lets go; None: whoever holds her."""
         with self.feed.cv:
-            let_go = self.held() and holder in (None, self._holder)
+            let_go = self.held() and holder in (None, self.holder)
             if let_go:
-                self._holder = None
+                self.holder = None
                 self.publish("held", on=False)
         if let_go:
             self.changed()

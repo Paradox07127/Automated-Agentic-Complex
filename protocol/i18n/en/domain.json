@@ -179,7 +179,13 @@
       "no_trace": "The background service has no event log turned on",
       "no_memory_journal": "Memory is off in the background service",
       "not_found": "Not found. Refresh and try again; if that doesn’t help, restart the background service in Diagnostics",
-      "character_hidden": "The Operator is hidden, so you can’t play cards. Show the Operator first"
+      "character_hidden": "The Operator is hidden, so you can’t play cards. Show the Operator first",
+      "piloted": "A program answers now, and it is not sent your screen, files or selections. Send text only",
+      "pilot_away": "The program that answers in this topic isn’t connected. Connect it first, or open another topic",
+      "malformed": "The address isn’t valid: a chatbot framework’s starts with ws:// or wss://, an agent API’s with http:// or https://",
+      "insecure": "This address is on the internet and not encrypted, so others could read the key. Use one that starts with https:// or wss://",
+      "name_taken": "A bot already has this name. Choose another",
+      "unknown_bot": "This bot has been removed"
     },
     "byStatus": {
       "notFound": "No matching record found",

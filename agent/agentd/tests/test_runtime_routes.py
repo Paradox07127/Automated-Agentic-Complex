@@ -216,7 +216,7 @@ class RuntimeRouteTests(unittest.TestCase):
 
     def test_a_message_right_after_signing_in_elsewhere_is_not_refused(self):
         probes, clock, signed_in = self.real_discovery()
-        self.server.history = SimpleNamespace(conversations=SimpleNamespace(active='now'))
+        self.server.history = SimpleNamespace(conversations=SimpleNamespace(active='now', pilot_of=lambda _: None))
         self.controller.settings.save({'backend': 'codex', 'runtime_source': 'local'})
         signed_in[0] = False
         clock[0] += 60; self.request('GET'); self.quiet()

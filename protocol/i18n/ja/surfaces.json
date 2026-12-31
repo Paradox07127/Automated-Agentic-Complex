@@ -102,7 +102,9 @@
     },
     "sessionFailed": "エージェントセッションでエラーが起きました。クリックで確認できます",
     "actionFailed": "操作に失敗しました：{{reason}}",
-    "moodDoing": "{{mood}}：{{doing}}"
+    "moodDoing": "{{mood}}：{{doing}}",
+    "pilot": "{{name}} が操縦中",
+    "takeBack": "取り戻す"
   },
   "dock": {
     "talkHold": "録音中…離すと送信",

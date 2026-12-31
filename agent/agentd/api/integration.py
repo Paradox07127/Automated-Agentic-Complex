@@ -1,4 +1,4 @@
-from collections import OrderedDict
+from collections import OrderedDict, deque
 import json
 import math
 import secrets
@@ -9,6 +9,7 @@ from api.sessions import NO_TIMED
 from brain.language import localized
 from brain.persona import cue
 from character.looks import Looks
+from piloting.pilot import Pilot
 from infra import plugins
 from infra.request_schemas_generated import REQUEST_SCHEMAS
 from infra.schema import first_problem
@@ -20,6 +21,7 @@ from observation.spatial import OUTSIDE
 from route_registry import REGISTRY
 from traces.trace_store import new_trace_id
 
+UNNAMED = "external"  # a program that did not say its name
 MAX_FRAME = 1 << 20  # bytes of one message of a program's
 FEED_WAIT = 10
 RPC_ERRORS = {"unknown_method": -32601, "invalid_payload": -32602, "invalid_query": -32602}
@@ -36,8 +38,11 @@ LINE_POLL = .1
 DANCE_MADE, DANCE_ANSWER = 600, 10  # seconds the shell has to make a dance for her, and to answer
 REMINDER_AHEAD = 366 * 86400
 CARD_WINDOW = 600  # seconds a card waits for the user; agentd's hook cards wait about a minute
-CARD_TITLES = {"zh-Hans": {"memory": "添加一条记忆", "reminder": "添加一条提醒"}, "en": {"memory": "Add a memory", "reminder": "Add a reminder"},
-                "ja": {"memory": "記憶を追加", "reminder": "リマインダーを追加"}}
+CARD_TITLES = {"zh-Hans": {"memory": "添加一条记忆", "reminder": "添加一条提醒", "pilot": "让它代替她和你对话"},
+               "en": {"memory": "Add a memory", "reminder": "Add a reminder", "pilot": "Let it talk to you in her place"},
+               "ja": {"memory": "記憶を追加", "reminder": "リマインダーを追加", "pilot": "代わりに会話させる"}}
+PILOT_ASKS = {"zh-Hans": "「{name}」想驱动她。你对她说的话会发给它，由它回答。", "en": "“{name}” wants to drive her. What you say to her goes to it, and it answers.",
+              "ja": "「{name}」が操縦を求めています。あなたの言葉はこのプログラムに送られ、返事もこのプログラムがします。"}
 PROPOSALS = 256
 TIMELINE_SPAN = 86400  # seconds: the raw timeline keeps one day
 TIMELINE_DEFAULT = 3600
@@ -68,10 +73,10 @@ def _recheck(server, kind):
     return recheck
 
 
-def _card(h, kind, source, text, reason):
-    h.server.announce({"ts": time.time(), "level": "P2", "kind": kind, "headline": f"[{source}] {text}",
-                       "project": None, "session_id": None, "detail": None, "origin": None, "silent": True})
-    h.json(200, {"delivered": "card", "reason": reason})
+def _card(server, kind, source, text, reason):
+    server.announce({"ts": time.time(), "level": "P2", "kind": kind, "headline": f"[{source}] {text}",
+                     "project": None, "session_id": None, "detail": None, "origin": None, "silent": True})
+    return {"delivered": "card", "reason": reason}
 
 
 def _have_her_say(server, text, kind, source, **line):
@@ -112,7 +117,7 @@ def _offer(server):
 
 def notify(h, body):
     text = body["text"]
-    server, source = h.server, body.get("source", "external")
+    server, source = h.server, body.get("source", UNNAMED)
     speak, reason = _speakable(server, KIND)
     if speak:
         user = server.user_title()
@@ -125,19 +130,26 @@ def notify(h, body):
         if line_id := _have_her_say(server, instruction, KIND, source, material=f"Source material: From: {source}\nNotice:\n{text}"):
             return h.json(200, {"delivered": "voice", "line_id": line_id})
         reason = "busy"
-    _card(h, KIND, source, text, reason)
+    h.json(200, _card(server, KIND, source, text, reason))
 
 
 def say(h, body):
-    text = body["text"]
-    server, source = h.server, body.get("source", "external")
+    source, text = body.get("source", UNNAMED), body["text"]
+    h.json(200, say_as_written(h.server, source, text, scripted=(SAY_KIND, text), emotion=body.get("emotion")))
+
+
+def say_as_written(server, source, text, **line):
+    """line: Line's scripted for bare words, or its written for words with markers."""
     speak, reason = _speakable(server, SAY_KIND)
     if speak:
+        pilot = server.boarded
+        if pilot is not None and pilot.name == source:
+            line.update(apart=True, conversation_id=pilot.topic)
         if line_id := _have_her_say(server, f"An outside tool ({source}) had the character say a line of its own word for word.",
-                                    SAY_KIND, source, scripted=(SAY_KIND, text), emotion=body.get("emotion")):
-            return h.json(200, {"delivered": "spoken", "line_id": line_id})
+                                    SAY_KIND, source, **line):
+            return {"delivered": "spoken", "line_id": line_id}
         reason = "busy"
-    _card(h, SAY_KIND, source, text, reason)
+    return _card(server, SAY_KIND, source, text, reason)
 
 
 def motion(h, body):
@@ -219,12 +231,15 @@ def socket(h):
         Socket(h, ws).run()
 
 
-class Socket:
+class Socket(Pilot):
     """One program on /integration/ws. It speaks JSON-RPC 2.0: its requests are COMMANDS and SOCKET_ONLY, and what happens to her comes
     to it as notifications."""
 
     def __init__(self, h, ws):
-        self.h, self.server, self.ws, self.source = h, h.server, ws, "external"
+        super().__init__(UNNAMED)
+        self.h, self.server, self.ws = h, h.server, ws
+        self._told = deque()  # (method, params) for _tell to send
+        self._asks = False  # a card asks whether it may drive her
 
     def run(self):
         from websockets.exceptions import ConnectionClosed
@@ -246,16 +261,31 @@ class Socket:
 
     def _tell(self, seq):
         from websockets.exceptions import ConnectionClosed
-        outside = self.server.outside
+        outside, feed = self.server.outside, self.server.outside.feed
         try:
             while outside.open(self) and plugins.on("external_access"):
-                for item in outside.feed.since(seq):
+                for item in feed.since(seq):
                     seq = item["seq"]
                     self._send(method=item["event"], params={key: value for key, value in item["data"].items() if key != "seq"})
-                outside.feed.wait(seq, FEED_WAIT)
+                while self._told:
+                    method, params = self._told.popleft()
+                    self._send(method=method, params=params)
+                with feed.cv:
+                    feed.cv.wait_for(lambda: self._told or feed.seq > seq, FEED_WAIT)
             self.ws.close()
         except ConnectionClosed:
             pass
+
+    def _soon(self, method, **params):
+        with self.server.outside.feed.cv:
+            self._told.append((method, params))
+            self.server.outside.feed.cv.notify_all()
+
+    def ask(self, turn, text, source, quote):
+        self._soon("user.message", turn=turn, text=text, source=source, **({"quote": quote} if quote else {}))
+
+    def cut(self, turn, heard):
+        self._soon("turn.cancelled", turn=turn, heard=heard)
 
     def _take(self, frame):
         try:
@@ -266,14 +296,51 @@ class Socket:
             return self._send(id=None, error={"code": -32600, "message": "invalid_request"})
         if not isinstance(message.get("method"), str) or not isinstance(message.get("params", {}), dict):
             return self._send(id=message.get("id"), error={"code": -32600, "message": "invalid_request"})
-        status, answer = self._answer(message["method"], message.get("params", {}))
-        if "id" not in message:
-            return
-        if status < 400:
-            return self._send(id=message["id"], result=answer)
-        self._send(id=message["id"], error={"code": RPC_ERRORS.get(answer["error"], -32000), "message": answer["error"], "data": answer})
+        method, params, ident = message["method"], message.get("params", {}), message.get("id")
+        if method == "pilot":
+            return self._ask_to_drive(ident, params)
+        status, answer = self._run(method, params)
+        if "id" in message:
+            self._reply(ident, status, answer)
 
-    def _answer(self, method, params):
+    def _reply(self, ident, status, answer):
+        if status < 400:
+            return self._send(id=ident, result=answer)
+        self._send(id=ident, error={"code": RPC_ERRORS.get(answer["error"], -32000), "message": answer["error"], "data": answer})
+
+    def _ask_to_drive(self, ident, params):
+        """Answers once the user has decided on the card, or at once to a program with a key."""
+        server, key = self.server, params.get("key")
+        if self.name == UNNAMED:
+            return self._reply(ident, 409, {"error": "hello_first"})
+        if isinstance(key, str) and server.allowed_pilots.fits(self.name, key):
+            return self._reply(ident, 200, self._board())
+        if not server.avatar["visible"] or server.outside.holder not in (None, self) or self._asks:
+            reason = "hidden" if not server.avatar["visible"] else "already_asked" if self._asks else "held_by_other"
+            return self._reply(ident, 200, {"accepted": False, "reason": reason})
+        self._asks = True
+
+        def settled(_request_id, decision):
+            from websockets.exceptions import ConnectionClosed
+            self._asks = False
+            if decision not in ("allow", "allow_session"):
+                answer = {"accepted": False, "reason": "declined" if decision == "deny" else "expired"}
+            else:
+                answer = self._board()
+                if decision == "allow_session":
+                    answer["key"] = server.allowed_pilots.allow(self.name)
+            try:
+                self._reply(ident, 200, answer)
+            except ConnectionClosed:
+                pass
+        _open_card(server, self.name, "pilot", localized(PILOT_ASKS, server.ui_language).format(name=self.name), settled,
+                   valid=lambda: server.outside.open(self), session_scope={"kind": "pilot", "detail": self.name})
+
+    def _board(self):
+        refused = self.server.board(self)
+        return {"accepted": refused is None, **({"reason": refused} if refused else {})}
+
+    def _run(self, method, params):
         if method in SOCKET_ONLY:
             return SOCKET_ONLY[method](self, params)
         route = COMMANDS.get(method)
@@ -286,7 +353,7 @@ class Socket:
         if route.request is not None:
             schema = REQUEST_SCHEMAS[route.request]
             if "source" in schema["properties"]:
-                params = {"source": self.source, **params}
+                params = {"source": self.name, **params}
             if (path := first_problem(schema, params)) is not None:
                 return 400, {"error": "invalid_payload", "path": path}
         if route.method == "POST":
@@ -301,8 +368,10 @@ class Socket:
     def _hello(self, params):
         if first_problem(REQUEST_SCHEMAS["integration-say-request.json"]["properties"]["source"], params.get("name")) is not None:
             return 400, {"error": "invalid_payload", "path": "$.name"}
-        self.source = params["name"]
-        return 200, {**self._state(), "methods": sorted([*COMMANDS, *SOCKET_ONLY])}
+        if self.server.boarded is self or self._asks:  # the user allowed it by the name it had
+            return 409, {"error": "already_asked"}
+        self.name = params["name"]
+        return 200, {**self._state(), "methods": sorted([*COMMANDS, *SOCKET_ONLY, "pilot"])}
 
     def _hold(self, params):
         """Until it lets go or leaves she does nothing of her own."""
@@ -313,8 +382,18 @@ class Socket:
         self.server.outside.release(self)
         return 200, {}
 
+    def _reply_piece(self, params):
+        """{turn, delta} is the next piece of its answer, {turn, done: true} its end."""
+        turn, delta, done = params.get("turn"), params.get("delta"), params.get("done")
+        if not isinstance(turn, str) or not isinstance(delta, str if done is None else (str, type(None))) or done not in (None, True):
+            return 400, {"error": "invalid_payload"}
+        going = self.reply(turn, delta) if delta is not None else True
+        if done:
+            going = self.reply(turn)
+        return (200, {}) if going else (409, {"error": "turn_over"})
 
-SOCKET_ONLY = {"hello": Socket._hello, "hold": Socket._hold, "release": Socket._release}
+
+SOCKET_ONLY = {"hello": Socket._hello, "hold": Socket._hold, "release": Socket._release, "reply": Socket._reply_piece}
 COMMANDS = {route.action: route for route in REGISTRY if route.owner == __name__ and route.action != "socket"}
 
 
@@ -437,20 +516,24 @@ def propose_reminder(h, body):
 def _ask(h, body, tool, summary, settled):
     """Shows the user the card and answers the program; settled(request_id, decision) runs once it is decided or expired.
     Returns its request_id."""
-    server = h.server
-    request = server.broker.open(body.get("source", "external"), SESSION, tool, title=localized(CARD_TITLES, server.ui_language)[tool],
-                                 tool_summary=summary, window=CARD_WINDOW)
+    request = _open_card(h.server, body.get("source", UNNAMED), tool, summary, settled)
+    h.json(202, {"request_id": request.request_id, "state": "pending", "expires_in_s": CARD_WINDOW})
+    return request.request_id
+
+
+def _open_card(server, source, tool, summary, settled, valid=None, **card):
+    request = server.broker.open(source, SESSION, tool, title=localized(CARD_TITLES, server.ui_language)[tool],
+                                 tool_summary=summary, window=CARD_WINDOW, **card)
 
     def settle():
-        decision = server.broker.wait(request.request_id)
+        decision = server.broker.wait(request.request_id, valid=valid)
         if request.status == "expired":
             server.approval_missed(request, "missed_" + tool)
         settled(request.request_id, decision)
         server.presence_feed.poke()
     threading.Thread(target=settle, daemon=True).start()
     server.presence_feed.poke()
-    h.json(202, {"request_id": request.request_id, "state": "pending", "expires_in_s": CARD_WINDOW})
-    return request.request_id
+    return request
 
 
 def reminder_state(h, request_id):

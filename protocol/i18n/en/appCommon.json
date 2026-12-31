@@ -138,7 +138,9 @@
       "ambiguous_approval": "Several requests are awaiting approval; answer on their cards",
       "no_task": "No task is running",
       "ambiguous_task": "Several tasks are running; stop one on the Daily Report or Tasks page",
-      "shutting_down": "The background service is shutting down; message not sent"
+      "shutting_down": "The background service is shutting down; message not sent",
+      "piloted": "Text only while a program answers",
+      "pilot_away": "The program that answers isn’t connected; message not sent"
     }
   },
   "selection": {
