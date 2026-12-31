@@ -66,7 +66,7 @@ interface CardTableOptions {
   notify(text: string): void;
 }
 
-/** Longer than an open is refused a close: its two fades and up to a second between them. */
+/** Longer than an open is refused a close: its two fades and up to two seconds of waiting for her frames. */
 const CLOSE_SENDS = 12, CLOSE_RETRY_MS = 500;
 const RELOAD_RETRY_MS = 2000;
 
