@@ -299,6 +299,7 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.gate.dancing = lambda: self.spatial.dancing()
         self.gate.at_table = lambda: self.spatial.at_table()
         self.outside = Outside()
+        self.outside.changed = self._held_or_not
         self.gate.held = self.spatial.held = self.outside.held
         self.user_now.subscribe(self.user_event)
         self._feedback_lock = threading.Lock()

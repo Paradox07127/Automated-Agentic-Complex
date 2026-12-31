@@ -564,11 +564,11 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             self.wfile.flush()
             wait(seq, 10)
 
-    def _pump_events(self, since, wait, seq, stream=None, until=lambda: False):
+    def _pump_events(self, since, wait, seq, stream=None):
         epoch = None if stream is None else stream.stream_epoch
 
         def line(item):
             ident = item["seq"] if epoch is None else f"{epoch}-{item['seq']}"
             return f"id: {ident}\nevent: {item['event']}\ndata: {json.dumps(item['data'], ensure_ascii=False)}\n\n".encode()
         self._pump(since, wait, seq, line, b": heartbeat\n\n",
-                   lambda: until() or stream is not None and stream.stream_epoch != epoch)
+                   lambda: stream is not None and stream.stream_epoch != epoch)

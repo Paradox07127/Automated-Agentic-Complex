@@ -167,6 +167,60 @@ make && "$AC" --source build character-notify "编译完成，没有报错"
 | `alive` | 10 秒没有别的动静 | 无 |
 | `over` | 断开了，不会再有 | 无 |
 
-加上 `--hold`，在这个命令结束以前，她不自己做动作、不走动，也不主动跟你说话；你叫她、摸她，她照常回应，提醒，还有智能体会话等你批准或做完了，她也照常说。同一时间只有一个程序能控制她，第二个会得到 `held_by_other`。命令结束，或者程序被强行关掉，最多 20 秒后她就恢复自己活动。Windows 上强行关掉时要连它启动的子进程一起结束，比如 `taskkill /T /F /PID 进程号`，否则控制会继续。你隐藏她、换角色、关掉这个功能时，控制马上结束。关掉这个功能时，程序让她说的、做的和跳的也一起停下。
+加上 `--hold`，在这个命令结束以前，她不自己做动作、不走动，也不主动跟你说话；你叫她、摸她，她照常回应，提醒，还有智能体会话等你批准或做完了，她也照常说。同一时间只有一个程序能控制她，第二个会得到 `held_by_other`。命令结束，或者程序被强行关掉，她马上恢复自己活动；程序卡住不动的，最多 40 秒后恢复。Windows 上强行关掉时要连它启动的子进程一起结束，比如 `taskkill /T /F /PID 进程号`，否则控制会继续。你隐藏她、换角色、关掉这个功能时，控制马上结束。关掉这个功能时，程序让她说的、做的和跳的也一起停下。
+
+### 用自己写的程序连着她
+
+程序要一直连着她，又要让她说话、又要听她的动静时，用 WebSocket 比反复运行命令方便。地址和钥匙在这个文件里：
+
+| 系统 | 文件 |
+| --- | --- |
+| macOS | `~/Library/Application Support/AgenticComplex/agentd/integration-runtime.json` |
+| Windows | `%LOCALAPPDATA%\Agentic Complex\agentd\integration-runtime.json` |
+
+钥匙每次启动应用都会换，连不上时重新读一次文件。功能没有打开时，`integration_token` 是 `null`。下面这段先报上名字，再让她念一句，然后一直打印她的动静：
+
+```python
+import json
+from pathlib import Path
+from websockets.sync.client import connect
+
+file = Path.home() / "Library/Application Support/AgenticComplex/agentd/integration-runtime.json"
+runtime = json.loads(file.read_text(encoding="utf-8"))
+address = runtime["base_url"].replace("http", "ws", 1) + "/integration/ws"
+key = {"Authorization": "Bearer " + str(runtime["integration_token"])}
+
+with connect(address, additional_headers=key, proxy=None) as ws:
+    def call(number, method, **params):
+        ws.send(json.dumps({"jsonrpc": "2.0", "id": number, "method": method, "params": params}))
+
+    call(1, "hello", name="my-bot")
+    call(2, "say", text="你好，我接上了", emotion="happy")
+    for message in ws:
+        print(message)
+```
+
+每条消息是一个 JSON-RPC 2.0 对象。她的动静不带 `id`，`method` 就是上表的 `event`。能用的方法和参数如下，取值范围和上面的子命令一样，时间写成从 1970 年起的秒数：
+
+| 方法 | 参数 |
+| --- | --- |
+| `hello` | `name` 你的程序叫什么，只用字母、数字、`.`、`_`、`-` |
+| `notify` | `text` |
+| `say` | `text`，`emotion` 可不写 |
+| `motions`、`outfits`、`dances`、`stop` | 无 |
+| `motion` | `phrase`，`seconds` 可不写 |
+| `move` | `where` |
+| `face` | `expression`、`look_at` 至少给一项，`seconds` 可不写 |
+| `outfit` | `appearance`、`mods` 至少给一项 |
+| `dance` | `dance` |
+| `propose_reminder` | `text`，`due_at` |
+| `reminder_state` | `request_id` |
+| `search_memory` | `q`，`limit` 可不写 |
+| `propose_fact` | `text`，`kind` 可不写 |
+| `timeline` | `since`、`until`，都可不写 |
+| `hold` | 无。开始控制她 |
+| `release` | 无。不再控制她，断开连接也一样 |
+
+网页连不上这个地址。
 
 `timeline-query` 按 10 分钟一段给出每个应用的用时，每段里一个应用最多带 3 个窗口标题和 3 个域名。

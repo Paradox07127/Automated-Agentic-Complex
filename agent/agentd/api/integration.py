@@ -10,12 +10,19 @@ from brain.language import localized
 from brain.persona import cue
 from character.looks import Looks
 from infra import plugins
+from infra.request_schemas_generated import REQUEST_SCHEMAS
+from infra.schema import first_problem
+from infra.websocket import accept
 from observation.timeline import SEGMENT_S
 from personal.memory import RELEVANT, bigrams, overlap
 from motion.performer import move_spec
 from observation.spatial import OUTSIDE
+from route_registry import REGISTRY
 from traces.trace_store import new_trace_id
 
+MAX_FRAME = 1 << 20  # bytes of one message of a program's
+FEED_WAIT = 10
+RPC_ERRORS = {"unknown_method": -32601, "invalid_payload": -32602, "invalid_query": -32602}
 SESSION = "integration"  # the approval cards' session
 KIND = "integration_notice"
 SAY_KIND = "integration_say"
@@ -200,28 +207,115 @@ def _end_face(server):
     return bool(shown)
 
 
-def events(h):
-    """hold=1: until the client leaves she does nothing of her own."""
-    server, outside, hold = h.server, h.server.outside, h.arg("hold") == "1"
-    with outside.listening(hold, lambda: server.avatar["visible"]) as (refused, seq, over):
-        if refused is not None:
-            return h.json(409, {"error": refused})
-        _held_or_not(server, hold)
-        state = {"visible": server.avatar["visible"], "character": server.character, "held": outside.held()}
+def socket(h):
+    from websockets.exceptions import InvalidHandshake
+    h._replied = True
+    try:
+        ws = accept(h, MAX_FRAME)
+    except InvalidHandshake:
+        return
+    with ws:
+        ws.start_keepalive()  # a program that hangs holds her no longer than that
+        Socket(h, ws).run()
+
+
+class Socket:
+    """One program on /integration/ws. It speaks JSON-RPC 2.0: its requests are COMMANDS and SOCKET_ONLY, and what happens to her comes
+    to it as notifications."""
+
+    def __init__(self, h, ws):
+        self.h, self.server, self.ws, self.source = h, h.server, ws, "external"
+
+    def run(self):
+        from websockets.exceptions import ConnectionClosed
+        with self.server.outside.connected(self) as seq:
+            try:
+                self._send(method="state", params=self._state())
+                threading.Thread(target=self._tell, args=(seq,), daemon=True).start()
+                for frame in self.ws:
+                    self._take(frame)
+            except ConnectionClosed:
+                pass
+
+    def _state(self):
+        server = self.server
+        return {"visible": server.avatar["visible"], "character": server.character, "held": server.outside.held()}
+
+    def _send(self, **message):
+        self.ws.send(json.dumps({"jsonrpc": "2.0", **message}, ensure_ascii=False))
+
+    def _tell(self, seq):
+        from websockets.exceptions import ConnectionClosed
+        outside = self.server.outside
         try:
-            h._stream_head("text/event-stream; charset=utf-8")
-            h.wfile.write(f"event: state\ndata: {json.dumps(state)}\n\n".encode())
-            h._pump_events(outside.feed.since, outside.feed.wait, seq, until=lambda: over() or not plugins.on("external_access"))
-        except OSError:
+            while outside.open(self) and plugins.on("external_access"):
+                for item in outside.feed.since(seq):
+                    seq = item["seq"]
+                    self._send(method=item["event"], params={key: value for key, value in item["data"].items() if key != "seq"})
+                outside.feed.wait(seq, FEED_WAIT)
+            self.ws.close()
+        except ConnectionClosed:
             pass
-    _held_or_not(server, hold)
+
+    def _take(self, frame):
+        try:
+            message = json.loads(frame)
+        except ValueError:
+            return self._send(id=None, error={"code": -32700, "message": "parse_error"})
+        if not isinstance(message, dict):
+            return self._send(id=None, error={"code": -32600, "message": "invalid_request"})
+        if not isinstance(message.get("method"), str) or not isinstance(message.get("params", {}), dict):
+            return self._send(id=message.get("id"), error={"code": -32600, "message": "invalid_request"})
+        status, answer = self._answer(message["method"], message.get("params", {}))
+        if "id" not in message:
+            return
+        if status < 400:
+            return self._send(id=message["id"], result=answer)
+        self._send(id=message["id"], error={"code": RPC_ERRORS.get(answer["error"], -32000), "message": answer["error"], "data": answer})
+
+    def _answer(self, method, params):
+        if method in SOCKET_ONLY:
+            return SOCKET_ONLY[method](self, params)
+        route = COMMANDS.get(method)
+        if route is None:
+            return 404, {"error": "unknown_method"}
+        if self.server.no_character and route.needs_character:
+            return 409, {"error": "no_character"}
+        h, answers = self.h, []
+        h.json = lambda status, answer: answers.append((status, answer))
+        if route.request is not None:
+            schema = REQUEST_SCHEMAS[route.request]
+            if "source" in schema["properties"]:
+                params = {"source": self.source, **params}
+            if (path := first_problem(schema, params)) is not None:
+                return 400, {"error": "invalid_payload", "path": path}
+        if route.method == "POST":
+            self.server.sync_privacy()
+            args = (params,)
+        else:
+            h.query = {key: [str(value)] for key, value in params.items()}
+            args = (str(params.get("request_id")),) if route.pattern else ()
+        globals()[route.action](h, *args)
+        return answers[0]
+
+    def _hello(self, params):
+        if first_problem(REQUEST_SCHEMAS["integration-say-request.json"]["properties"]["source"], params.get("name")) is not None:
+            return 400, {"error": "invalid_payload", "path": "$.name"}
+        self.source = params["name"]
+        return 200, {**self._state(), "methods": sorted([*COMMANDS, *SOCKET_ONLY])}
+
+    def _hold(self, params):
+        """Until it lets go or leaves she does nothing of her own."""
+        refused = self.server.outside.hold(self, lambda: self.server.avatar["visible"])
+        return 200, {"accepted": refused is None, **({"reason": refused} if refused else {})}
+
+    def _release(self, params):
+        self.server.outside.release(self)
+        return 200, {}
 
 
-def _held_or_not(server, hold):
-    """hold: whether a program begins or ends to hold her, which takes her sessions' news from her or gives it back."""
-    if hold:
-        server.registry.feed_again()
-    server.spatial.wake()
+SOCKET_ONLY = {"hello": Socket._hello, "hold": Socket._hold, "release": Socket._release}
+COMMANDS = {route.action: route for route in REGISTRY if route.owner == __name__ and route.action != "socket"}
 
 
 def outfits(h):

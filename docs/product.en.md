@@ -31,7 +31,7 @@ Each capability is a plug-in with its own switch, managed on the separate **Feat
   - **Daily Report**: writes scheduled daily and weekly reports and tallies the Operator’s day; Screen Awareness is not required.
   - **Tasks & Schedules**: longer tasks and recurring schedules in the background; she reads your files only after you give them to her.
   - **Computer Control**: inspection, reading, screenshots, and UI actions on native windows; it stops when you touch the keyboard or mouse.
-  - **External Agent Access**: allows other local agents to talk to the Operator via MCP or CLI.
+  - **External Agent Access**: allows other local agents to talk to the Operator via MCP, CLI or WebSocket.
   - **Motion Generation**: makes Operator animations from a text description, with the downloadable motion component or a service of your own.
   - **Video Motion Capture**: takes body, fingers, face, and gaze from a video onto the Operator, with the downloadable capture component or a service of your own.
   - **Live Desktop Collaboration**: start from Features › Collaborate on the Quick Wheel to ask the Operator to explain, guide, or act live; shared views and text go to the Claude or ChatGPT account signed in on this computer, within its plan; without one, to an OpenAI key, or else to the chat model, billed by usage.
@@ -170,7 +170,7 @@ Replies are spoken by the provider chosen under **Features › Voice**, shared a
 ### Computer Control & External Agent Access
 
 - **Computer Control** (off by default): turning it on is your consent for the Operator to observe controls, read text and act in native app windows, with no prompt per window or per action; screenshots have their own switch, Attach Screenshots; apps on the exclusion list stay off limits. Your own keyboard or mouse input stops the current action, and Stop on the banner ends the whole operation. See [Tool gateway & computer use](architecture/tool-gateway.en.md).
-- **External Agent Access** (off by default): lets other local agents and scripts have the Operator speak, move, change outfits and dance via MCP or CLI, or control their motions for a while. The model is used when the Operator passes on a notice in their own words, billed against the currently configured model's quota.
+- **External Agent Access** (off by default): lets other local agents and scripts have the Operator speak, move, change outfits and dance via MCP, CLI or WebSocket, or control their motions for a while. The model is used when the Operator passes on a notice in their own words, billed against the currently configured model's quota.
 
 ### System Permissions
 

@@ -10,7 +10,8 @@ from character.feed import Feed
 class Outside:
     def __init__(self):
         self.feed = Feed()  # carries no word of a chat, no window and no mood
-        self._streams, self._holder = set(), None  # under feed.cv
+        self._sockets, self._holder = set(), None  # under feed.cv
+        self.changed = lambda: None  # called once a program begins or ends to hold her, outside feed.cv
         self.lock = threading.Lock()  # of the dance and the face
         self.dance = None  # the id of the dance a program asked for, until it is over
         self._over = deque(maxlen=8)  # the last dances whose end was told
@@ -21,41 +22,48 @@ class Outside:
         return self._holder is not None
 
     @contextmanager
-    def listening(self, hold, visible):
-        """(why it may not hold her or None, the seq the stream starts after, whether it is over). visible: callable -> whether she is
-        shown; hiding her says so before it calls release()."""
-        stream = object()
+    def connected(self, socket):
+        """The seq its events start after. It holds her no more once this ends."""
         with self.feed.cv:
-            refused = None if not hold else "hidden" if not visible() else "held_by_other" if self.held() else None
-            if refused is None:
-                self._streams.add(stream)
-                if hold:
-                    self._holder = stream
-                    self.publish("held", on=True)
-                seq = self.feed.seq
-        if refused is not None:
-            yield refused, None, None
-            return
+            self._sockets.add(socket)
+            seq = self.feed.seq
         try:
-            yield None, seq, lambda: stream not in self._streams
+            yield seq
         finally:
-            self._drop({stream})
+            with self.feed.cv:
+                self._sockets.discard(socket)
+            self.release(socket)
+
+    def open(self, socket):
+        return socket in self._sockets
+
+    def hold(self, holder, visible):
+        """Why it may not hold her, or None. visible: callable -> whether she is shown; hiding her says so before it calls release()."""
+        with self.feed.cv:
+            refused = "hidden" if not visible() else "held_by_other" if self._holder not in (None, holder) else None
+            took = refused is None and self._holder is None
+            if took:
+                self._holder = holder
+                self.publish("held", on=True)
+        if took:
+            self.changed()
+        return refused
+
+    def release(self, holder=None):
+        """holder: only this one lets go; None: whoever holds her."""
+        with self.feed.cv:
+            let_go = self.held() and holder in (None, self._holder)
+            if let_go:
+                self._holder = None
+                self.publish("held", on=False)
+        if let_go:
+            self.changed()
 
     def end(self):
         with self.feed.cv:
-            self._drop(set(self._streams))
-        self.publish("over")  # a stream looks whether it is over only once something comes; none is left to tell this
-
-    def release(self):
-        with self.feed.cv:
-            self._drop({self._holder})
-
-    def _drop(self, streams):
-        with self.feed.cv:
-            self._streams -= streams
-            if self.held() and self._holder in streams:
-                self._holder = None
-                self.publish("held", on=False)
+            self._sockets.clear()
+        self.release()
+        self.publish("over")  # a socket looks whether it is open only once something comes; none is left to tell this
 
     def begin_dance(self, body_state):
         """The id of a dance that may now be made, or None while there is another. One whose end was never told is over once a report

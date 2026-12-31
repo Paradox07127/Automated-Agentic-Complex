@@ -118,9 +118,6 @@ class CliTest(unittest.TestCase):
         self.assertEqual(next(events)["event"], "touched")
         holder.kill()
         holder.wait(10)
-        for _ in range(2):  # what the ten-second beats do: the first write after a client died still succeeds
-            outside.publish("touched", kind="pat")
-            time.sleep(.05)
         support.until(self, lambda: not outside.held())
         self.assertEqual(next(self.listen("--hold")[1])["held"], True)
 
@@ -128,15 +125,8 @@ class CliTest(unittest.TestCase):
         with unittest.mock.patch.object(Path, "read_text", side_effect=PermissionError("no")), \
                 unittest.mock.patch.object(agentic_complex.os, "_exit", side_effect=AssertionError("as if its reader had left")):
             self.assertEqual(self.run_cli("events")[1]["error"], "agentd_unavailable")
-        cut = contextlib.nullcontext((200, io.BytesIO(b'event: state\ndata: {"visi')))
-        with unittest.mock.patch.object(agentic_complex.Client, "_answer", return_value=cut):
-            self.assertEqual(self.run_cli("events")[1]["error"], "agentd_unavailable")
-        for status, body in ((200, b'event: state\ndata: {"character": "\xe5'), (503, b"")):
-            broken = io.BytesIO(body)
-            if status != 200:
-                broken.read = unittest.mock.Mock(return_value=b"<html>")
-            with self.subTest(status), unittest.mock.patch.object(agentic_complex.Client, "_answer", return_value=contextlib.nullcontext((status, broken))):
-                self.assertEqual(self.run_cli("events")[1]["error"], "agentd_unavailable")
+        self.server.startup_stage = "publishing-soon"  # it refuses the handshake
+        self.assertEqual(self.run_cli("events")[1]["error"], "agentd_unavailable")
 
     def test_a_request_that_never_left_is_told_from_one_without_an_answer(self):
         notify = ("character-notify", "构建完成")

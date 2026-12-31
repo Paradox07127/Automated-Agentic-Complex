@@ -6,6 +6,7 @@ import filecmp
 import hashlib
 import http.client
 import io
+import itertools
 import json
 import os
 from pathlib import Path
@@ -894,3 +895,45 @@ def zone(name):
         if old is None: os.environ.pop('TZ', None)
         else: os.environ['TZ'] = old
         time.tzset()
+
+
+class Program:
+    """A program on /integration/ws."""
+
+    def __init__(self, case, server, token):
+        from websockets.exceptions import ConnectionClosed
+        from websockets.sync.client import connect
+        self.case, self.told, self.answers, self.ids = case, [], {}, itertools.count(1)
+        self.ws = connect(f"ws://127.0.0.1:{server.server_port}/integration/ws", additional_headers={"Authorization": f"Bearer {token}"}, proxy=None)
+        case.addCleanup(self.ws.close)
+
+        def read():
+            try:
+                for frame in self.ws:
+                    message = json.loads(frame)
+                    if "id" in message:
+                        self.answers[message["id"]] = message
+                    else:
+                        self.told.append((message["method"], message["params"]))
+            except ConnectionClosed:
+                pass
+        self.reader = threading.Thread(target=read, daemon=True)
+        self.reader.start()
+
+    def tell(self, method, **params):
+        self.ws.send(json.dumps({"jsonrpc": "2.0", "method": method, "params": params}))
+
+    def ask(self, method, **params):
+        ident = next(self.ids)
+        self.ws.send(json.dumps({"jsonrpc": "2.0", "id": ident, "method": method, "params": params}))
+        return until(self.case, lambda: self.answers.get(ident))
+
+    def heard(self, method):
+        """The params of the first such event."""
+        return until(self.case, lambda: next((params for name, params in self.told if name == method), None))
+
+    def close(self):
+        self.ws.close()
+
+    def gone(self):
+        self.reader.join(5)

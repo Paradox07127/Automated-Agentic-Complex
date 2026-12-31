@@ -167,6 +167,60 @@ Each line `events` prints is a JSON object; `event` is its kind:
 | `alive` | Nothing else happened for 10 seconds | Nothing |
 | `over` | Disconnected; nothing more comes | Nothing |
 
-With `--hold`, until the command ends, she does no motions of her own, does not walk around and does not speak to you unasked; she still answers when you talk to her or touch her, and still tells you your reminders and when an agent session waits for you or is done. Only one program can control her at a time; a second one gets `held_by_other`. When the command ends or its program is killed, she goes back to her own life within 20 seconds. On Windows, end a killed command together with the processes it started, for example `taskkill /T /F /PID <pid>`; otherwise the control goes on. Hiding her, changing the Operator and turning this feature off end the control at once. Turning it off also stops what programs had her say, do and dance.
+With `--hold`, until the command ends, she does no motions of her own, does not walk around and does not speak to you unasked; she still answers when you talk to her or touch her, and still tells you your reminders and when an agent session waits for you or is done. Only one program can control her at a time; a second one gets `held_by_other`. When the command ends or its program is killed, she goes back to her own life at once; when the program hangs, within 40 seconds. On Windows, end a killed command together with the processes it started, for example `taskkill /T /F /PID <pid>`; otherwise the control goes on. Hiding her, changing the Operator and turning this feature off end the control at once. Turning it off also stops what programs had her say, do and dance.
+
+### Stay connected from a program of your own
+
+A program that stays with her, has her speak and hears what happens to her is easier to write with a WebSocket than with repeated commands. The address and the key are in this file:
+
+| System | File |
+| --- | --- |
+| macOS | `~/Library/Application Support/AgenticComplex/agentd/integration-runtime.json` |
+| Windows | `%LOCALAPPDATA%\Agentic Complex\agentd\integration-runtime.json` |
+
+The key changes each time the app starts, so read the file again when a connection fails. While the feature is off, `integration_token` is `null`. This gives a name, has her read a line aloud, then prints everything that happens to her:
+
+```python
+import json
+from pathlib import Path
+from websockets.sync.client import connect
+
+file = Path.home() / "Library/Application Support/AgenticComplex/agentd/integration-runtime.json"
+runtime = json.loads(file.read_text(encoding="utf-8"))
+address = runtime["base_url"].replace("http", "ws", 1) + "/integration/ws"
+key = {"Authorization": "Bearer " + str(runtime["integration_token"])}
+
+with connect(address, additional_headers=key, proxy=None) as ws:
+    def call(number, method, **params):
+        ws.send(json.dumps({"jsonrpc": "2.0", "id": number, "method": method, "params": params}))
+
+    call(1, "hello", name="my-bot")
+    call(2, "say", text="Hello, I am connected", emotion="happy")
+    for message in ws:
+        print(message)
+```
+
+Each message is one JSON-RPC 2.0 object. What happens to her has no `id`; its `method` is the `event` in the table above. These are the methods and their parameters. The values are those of the commands above; times are seconds since 1970:
+
+| Method | Parameters |
+| --- | --- |
+| `hello` | `name`, what your program is called; letters, digits, `.`, `_` and `-` only |
+| `notify` | `text` |
+| `say` | `text`; `emotion` is optional |
+| `motions`, `outfits`, `dances`, `stop` | None |
+| `motion` | `phrase`; `seconds` is optional |
+| `move` | `where` |
+| `face` | At least one of `expression` and `look_at`; `seconds` is optional |
+| `outfit` | At least one of `appearance` and `mods` |
+| `dance` | `dance` |
+| `propose_reminder` | `text`, `due_at` |
+| `reminder_state` | `request_id` |
+| `search_memory` | `q`; `limit` is optional |
+| `propose_fact` | `text`; `kind` is optional |
+| `timeline` | `since` and `until`, both optional |
+| `hold` | None. Begins to control her |
+| `release` | None. Lets go of her, as closing the connection does |
+
+Web pages cannot connect to this address.
 
 `timeline-query` gives the time spent in each app per 10-minute block. In each block, an app carries at most 3 window titles and 3 domains.

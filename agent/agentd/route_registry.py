@@ -291,7 +291,7 @@ REGISTRY = (
     Route("POST", "/integration/dance", INTEGRATION, (), plugins=("external_access",), owner=INTEGRATION_HTTP, action="dance",
           request="integration-dance-request.json", needs_character=True),
     Route("POST", "/integration/stop", INTEGRATION, (), plugins=("external_access",), owner=INTEGRATION_HTTP, action="stop"),
-    Route("GET", "/integration/events", INTEGRATION, (), plugins=("external_access",), owner=INTEGRATION_HTTP, action="events"),
+    Route("GET", "/integration/ws", INTEGRATION, (), plugins=("external_access",), owner=INTEGRATION_HTTP, action="socket"),
     Route("GET", "/integration/motions", INTEGRATION, (), plugins=("external_access",), owner=INTEGRATION_HTTP,
           action="motions"),
     Route("POST", "/integration/reminders", INTEGRATION, (), plugins=("external_access",), owner=INTEGRATION_HTTP,

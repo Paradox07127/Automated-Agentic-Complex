@@ -31,6 +31,8 @@ from tools import agentic_complex  # noqa: E402
 import support  # noqa: E402
 from api import integration  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
+from websockets.exceptions import InvalidStatus  # noqa: E402
+from websockets.sync.client import connect  # noqa: E402
 
 BODY = {"rev": 1, "at_ms": 1, "holder": None, "user_dances": False, "blocks": [],
         "places": {"floor_seat": False, "window_tops": [], "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 100, "free_right": 100}}}
@@ -323,14 +325,50 @@ class IntegrationRoutesTest(unittest.TestCase):
         answered.set()
         support.until(self, lambda: stopped == ["stop"])
 
-    def test_her_sessions_news_come_again_once_a_hold_is_over(self):
-        server, held = self.server, []
-        server.avatar["visible"] = True
-        server.registry.feed_again = lambda: held.append(server.outside.held())
-        stream = SimpleNamespace(server=server, arg=lambda name: "1", wfile=unittest.mock.Mock(), _stream_head=lambda kind: None,
-                                 _pump_events=lambda *_, **__: held.append("on"))
-        integration.events(stream)
-        self.assertEqual(held[-2:], ["on", False])
+    def program(self):
+        """A program on the socket: ask(method, **params) gives its answer; told holds what else came."""
+        return support.Program(self, self.server, INTEGRATION)
+
+    def test_a_command_answers_the_same_on_the_socket_and_over_http(self):
+        self.performer()
+        self.server.avatar["visible"] = False
+        program = self.program()
+        self.assertEqual(program.ask("hello", name="my-bot")["result"]["visible"], False)
+        for method, how, path, params in (("say", "POST", "say", {"text": "好了"}), ("motion", "POST", "motion", {"phrase": "nods her head"}),
+                                          ("motions", "GET", "motions", {}), ("stop", "POST", "stop", {}), ("move", "POST", "move", {"where": "left"})):
+            with self.subTest(method), unittest.mock.patch.dict(plugins.resolved, dance=False):  # no shell is here to end one
+                self.assertEqual(program.ask(method, **params)["result"], self.call(how, f"/integration/{path}", params or None)[1])
+        self.assertIn("[my-bot] 好了", [item["data"].get("headline") for item in self.server.feed.items])
+        self.assertEqual(program.ask("reminder_state", request_id="ab")["error"]["message"], "unknown_request")
+        for code, method, params in ((-32601, "nothing", {}), (-32602, "say", {}), (-32602, "hello", {"name": "a b"})):
+            self.assertEqual(program.ask(method, **params)["error"]["code"], code, method)
+
+    def test_no_page_and_no_program_without_the_key_gets_a_socket(self):
+        for headers in ({"Authorization": f"Bearer {INTEGRATION}", "Origin": "http://127.0.0.1"}, {}):
+            with self.subTest(headers), self.assertRaises(InvalidStatus) as refused:
+                connect(f"ws://127.0.0.1:{self.server.server_port}/integration/ws", additional_headers=headers, proxy=None)
+            self.assertEqual(refused.exception.response.status_code, 403 if headers else 401)
+
+    def test_a_hold_goes_with_its_program_and_gives_her_sessions_news_back(self):
+        held, outside = [], self.server.outside
+        self.server.registry.feed_again = lambda: held.append(outside.held())
+        self.server.avatar["visible"] = True
+        holder, other = self.program(), self.program()
+        self.assertEqual(holder.ask("hold")["result"], {"accepted": True})
+        self.assertEqual(other.ask("hold")["result"], {"accepted": False, "reason": "held_by_other"})
+        other.close()
+        other.gone()
+        self.assertTrue(outside.held())
+        outside.release()  # as hiding her does
+        self.assertEqual((outside.held(), held[-1:]), (False, [False]))
+        self.assertEqual(holder.ask("hold")["result"], {"accepted": True})
+        holder.close()
+        support.until(self, lambda: not outside.held() and held[-1:] == [False])
+
+    def test_a_message_that_is_no_request_is_refused_by_its_id(self):
+        program = self.program()
+        program.ws.send('{"id": 7, "method": "hold", "params": [1]}')
+        self.assertEqual(support.until(self, lambda: program.answers.get(7))["error"]["code"], -32600)
 
     def test_a_hold_ends_as_she_is_hidden_and_the_next_one_is_told_after_it(self):
         outside, threads = Outside(), []
@@ -341,13 +379,12 @@ class IntegrationRoutesTest(unittest.TestCase):
             threads[-1].join(.2)
 
         def take():
-            with outside.listening(True, lambda: True):
-                pass
-        with outside.listening(True, lambda: False) as (refused, *_):
-            self.assertEqual((refused, outside.held()), ("hidden", False))
-        with outside.listening(True, lambda: (meanwhile(outside.release), True)[1]):
-            threads[-1].join(5)
-            self.assertFalse(outside.held(), "she was hidden as it began")
+            outside.hold("next", lambda: True)
+            outside.release("next")
+        self.assertEqual((outside.hold("first", lambda: False), outside.held()), ("hidden", False))
+        self.assertIsNone(outside.hold("first", lambda: (meanwhile(outside.release), True)[1]))
+        threads[-1].join(5)
+        self.assertFalse(outside.held(), "she was hidden as it began")
         outside.feed.items.clear()
         publish = outside.publish
 

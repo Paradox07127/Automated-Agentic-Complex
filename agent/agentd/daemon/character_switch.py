@@ -211,6 +211,11 @@ class CharacterSwitchMixin:
         if cut:
             self.spatial.motion({"kind": "voice", "on": False})
 
+    def _held_or_not(self):
+        """Whether a program holds her takes her sessions' news from her or gives it back."""
+        self.registry.feed_again()
+        self.spatial.wake()
+
     def set_avatar(self, visible, reason):
         since = self.avatar["since"] if visible == self.avatar["visible"] else wall(self.clock())
         hiding = self.avatar["visible"] and not visible
