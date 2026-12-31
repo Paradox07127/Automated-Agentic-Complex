@@ -11,7 +11,7 @@ from unittest.mock import MagicMock
 
 import support
 from support import UI, KernelLines, typed
-from infra.store import truncate_owed  # noqa: E402
+from infra.store import path_of, truncate_owed  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist, entry_deletes  # noqa: E402
 from observation.timeline import KEEP_S, SCHEMA_VERSION, SEGMENT_S, Timeline  # noqa: E402
@@ -254,6 +254,27 @@ class TimelineServerTest(unittest.TestCase):
     def stored(self):
         timeline = self.server.timeline
         return [r for s in timeline.segments() for r in timeline.records(s["segment"])]
+
+    def test_the_files_shrink_after_many_rows_were_deleted_a_part_of_it_each_minute(self):
+        databases = {path_of(store.db): store.db for store in self.server.seen_stores.values()}
+        self.assertEqual(sorted(Path(path).stem for path in databases), ["activity", "agentd", "attention", "timeline"])
+        for db in databases.values():
+            db.execute("CREATE TABLE many (text)")
+            with db:
+                db.executemany("INSERT INTO many VALUES (zeroblob(4000))", [()] * 1500)
+            db.truncate_wal()
+        full = {path: Path(path).stat().st_size for path in databases}
+        for db in databases.values():
+            with db:
+                db.execute("DELETE FROM many")
+        self.server._expire()
+        left = {path: db.execute("PRAGMA freelist_count").fetchone()[0] for path, db in databases.items()}
+        for _ in range(6):
+            self.server._expire()
+        for path, size in full.items():
+            with self.subTest(Path(path).name):
+                self.assertGreater(left[path], 900)  # writers wait for what one turn gives back
+                self.assertLess(Path(path).stat().st_size, size - 1400 * 4096)
 
     def test_the_c6_sample_is_accepted(self):
         sample = json.loads(FIXTURE.read_text(encoding="utf-8"))

@@ -160,7 +160,6 @@ class TraceStore:
                                                    ("trace_events_kind", f"kind IN ({', '.join('?' * len(DIAG_KINDS))}) AND stored_at < ?",
                                                     (*DIAG_KINDS, now - DIAG_HOT)))]
             if max(rows) < PURGE_ROWS:
-                self.db.execute("PRAGMA incremental_vacuum(2000)").fetchall()
                 self.purged_at = now
         capped = not _kept(event)
         if capped:

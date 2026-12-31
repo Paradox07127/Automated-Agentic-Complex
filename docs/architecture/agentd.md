@@ -118,6 +118,8 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会全部�
 - `character-agent/runs.sqlite`：每次模型运行一条 `character_runs`：状态、起止时间、用途、AI 引擎、模型和用量；整理记忆的运行和对话里记下的事实另带读到的原文（`detail`），留 48 小时，它引用的内容一删就清掉。
 - `attention.sqlite` 和 `timeline.sqlite`：应用使用时间，和用户做过、读到、输入过什么的唯一一份记录（留 24 小时）。`AgentdServer.seen_stores` 列出所有存这类内容的库，删除时逐个清。
 
+删掉的行留下空页。`_expire`（`daemon/announce.py`）每分钟对 `agentd.sqlite`、`activity.sqlite`、`attention.sqlite` 和 `timeline.sqlite` 各调一次 `StoreConnection.give_back()`，一次最多把 1 MB 还给磁盘，免得写入的线程久等；删得多时文件每分钟小 1 MB。
+
 几把锁一起拿时的顺序：`runs.sqlite`、`agentd.sqlite`、`activity.sqlite`，最后是用户的授权（`observation/privacy.py`）。
 
 ## 用量与计价

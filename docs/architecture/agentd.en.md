@@ -118,6 +118,8 @@ agentd keeps these stores under `--state-dir`. It opens all of them whichever fe
 - `character-agent/runs.sqlite`: one `character_runs` row per model run: state, times, purpose, AI Engine, model and usage. A run that sorts memories, and the facts a chat turn noted, also keep the text they were read from (`detail`) for 48 hours, or until something it quotes is deleted.
 - `attention.sqlite` and `timeline.sqlite`: app use, and the one record of what the user did, read and typed (kept 24 hours). `AgentdServer.seen_stores` lists every store of such data, and a deletion clears each.
 
+Deleted rows leave free pages. Each minute `_expire` (`daemon/announce.py`) calls `StoreConnection.give_back()` once for each of `agentd.sqlite`, `activity.sqlite`, `attention.sqlite` and `timeline.sqlite`: at most 1 MB goes back to the disk at a time, so that a thread that writes does not wait long. After a large deletion the file shrinks by 1 MB a minute.
+
 Locks taken together are taken in the order `runs.sqlite`, `agentd.sqlite`, `activity.sqlite`, then the consent (`observation/privacy.py`).
 
 ## Usage and pricing

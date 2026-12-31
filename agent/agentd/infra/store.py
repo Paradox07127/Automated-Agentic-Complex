@@ -178,7 +178,8 @@ ACTIVITY = (
 )
 
 
-_owed = set()  # the open connections whose -wal may still hold deleted rows
+_owed = set()  # the open connections whose -wal may still hold deleted rows, or a file that is to shrink
+GIVE_BACK = 250  # free pages of one give_back(), 1 MB: a writer waits up to 50 ms for it
 
 
 def _emptied(*columns):
@@ -336,6 +337,13 @@ class StoreConnection(sqlite3.Connection):
             if done:
                 _owed.discard(self)
             return done
+
+    def give_back(self):
+        """Some of the pages that deletes left free go back to the disk. The file shrinks when the WAL is truncated next."""
+        with self.lock:
+            if super().execute("PRAGMA freelist_count").fetchone()[0]:
+                super().execute(f"PRAGMA incremental_vacuum({GIVE_BACK})").fetchall()
+                _owed.add(self)
 
     def retry_truncate(self):
         with self.lock:

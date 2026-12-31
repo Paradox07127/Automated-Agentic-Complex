@@ -16,12 +16,10 @@ class Frames:
         self.epoch = 0  # a deletion since takes what was read before it along
 
     def expire(self, now):
-        with self.lock:
-            with self.db:
-                self.db.execute("DELETE FROM observation_analyses WHERE at<?", (now - REJECT_KEEP,))
-                self.db.execute("DELETE FROM observation_frames WHERE at<?", (now - KEEP_S,))
-                self.db.execute("UPDATE observation_frames SET image=NULL WHERE image IS NOT NULL AND at<?", (now - IMAGE_KEEP_S,))
-            self.db.execute("PRAGMA incremental_vacuum(2000)").fetchall()
+        with self.lock, self.db:
+            self.db.execute("DELETE FROM observation_analyses WHERE at<?", (now - REJECT_KEEP,))
+            self.db.execute("DELETE FROM observation_frames WHERE at<?", (now - KEEP_S,))
+            self.db.execute("UPDATE observation_frames SET image=NULL WHERE image IS NOT NULL AND at<?", (now - IMAGE_KEEP_S,))
 
     def clear(self, since=None):
         with self.lock, self.db:

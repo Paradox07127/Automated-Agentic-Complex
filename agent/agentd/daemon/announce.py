@@ -175,6 +175,9 @@ class AnnounceMixin:
 
     def _expire(self):
         self.expire_stored(self.clock())
+        for db, (name, store) in {store.db: (name, store) for name, store in self.seen_stores.items()}.items():
+            with FAILURES(f"{name}.give_back"), store.lock:
+                db.give_back()
         truncate_owed()
 
     def _tick_loop(self, interval):
