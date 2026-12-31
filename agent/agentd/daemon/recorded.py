@@ -1,6 +1,7 @@
 """When she makes one of her recorded sounds or says a recorded line (voice.own_sounds)."""
 import random
 import secrets
+import time
 
 from brain import persona
 from brain.language import localized
@@ -18,14 +19,15 @@ AWAY = 600.0  # seconds away from which she greets the user's return
 class RecordedMixin:
     own_sounds = None  # voice.own_sounds.OwnSounds while the voice feature is on
     _act = None  # what her routine had her do at the last beat
+    _sounds_held = 0.0  # time.monotonic() until which hold_speech keeps recordings back
 
     def _records_on(self):
         return self.own_sounds is not None and saved_switch(self.privacy_config, "voice_own_sounds")
 
     def _records_heard(self):
         """Whether a recording may be heard now, whatever she says herself."""
-        return self._records_on() and not self.closing and not self._text_only("proactive", language=False) and not self.live.active() \
-            and not self._voice_trials and self.gate.moment().touched and not any(self.user_now.snapshot()["flags"][why] for why in ("fullscreen", "user_speaking"))
+        return self._records_on() and time.monotonic() >= self._sounds_held and not self.closing \
+            and not self._text_only("proactive", language=False) and not self.live.active() and not self._voice_trials and self.gate.moment().touched and not any(self.user_now.snapshot()["flags"][why] for why in ("fullscreen", "user_speaking"))
 
     def _speaks_chinese(self):
         return self.word_language() == BASE_LANGUAGE
@@ -61,12 +63,12 @@ class RecordedMixin:
             self.make_sound(names)
 
     def sound_of_greeting(self):
-        if self.own_sounds is not None and not self.gate.moment().why and not self._hers_for_user():
+        if self.own_sounds is not None and self.character is not None and not self.gate.moment().why and not self._hers_for_user():
             self.make_sound(self.own_sounds.kind("greetingendmin") or self.own_sounds.kind("positive"))
 
     def recorded_line(self, kind):
-        """(kind, its words) of a recorded line, as _scripted_line; None in another language, without one, or when it was the last recording heard."""
-        if not self._records_on() or not self._speaks_chinese():
+        """(kind, its words) of a recorded line, as _scripted_line; None in another language, without one or a character, or when it was heard last."""
+        if self.character is None or not self._records_on() or not self._speaks_chinese():
             return None
         hers = self._hers_for_user()
         texts = [text for text in self.own_sounds.fresh(kind) if not hers or hers not in text]
@@ -79,7 +81,7 @@ class RecordedMixin:
 
     def returned(self, record):
         """record: Return.returned()'s."""
-        if record["why"] is None and record["away_s"] >= AWAY and not self.greeting_owed():
+        if record["why"] is None and record["away_s"] >= AWAY and not self.greeting_owed() and self.gate.check("back") is None:
             self.sound_of_greeting()
 
     def sit_to_rest(self):

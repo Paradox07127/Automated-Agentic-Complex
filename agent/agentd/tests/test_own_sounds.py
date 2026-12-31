@@ -1,14 +1,16 @@
 import json
 from pathlib import Path
+import time
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import support
 import test_server
 from character.gifts import FITS
+from daemon.speech_control import HOLD_S
 from voice.own_sounds import OwnSounds
 
-SOUNDS = ("laugh_01", "laugh_02", "neutral_01", "agree_01", "thank_01")
+SOUNDS = ("laugh_01", "laugh_02", "neutral_01", "agree_01", "thank_01", "positive_01")
 LINES = {"greeting": "你好呀。", "gift": "谢谢，我很喜欢。", "rest": "歇一会儿。"}
 RATE, BLOCK, BLOCKS = 24000, 1017, 8
 NOD = "A_actor_aster_nod"
@@ -84,6 +86,55 @@ class OwnSoundsTest(test_server.FeedServerCase):
         self.assertEqual(self.heard(), [])
         self.pat()
         self.assertEqual(len(self.heard()), 1)
+
+    def test_no_recording_begins_while_the_user_holds_to_talk(self):
+        hold = lambda on: self.assertEqual(self.request("POST", "/speech/hold", {"on": on})[0], 200)  # noqa: E731
+        ends = {"let go": lambda: hold(False), "said": lambda: self.request("POST", "/turn/cancel", {"reason": "barge_in"}), "never let go": lambda: None}
+        for n, (name, end) in enumerate(ends.items()):
+            with self.subTest(name):
+                hold(True)
+                self.pat()
+                self.server.sound_of_clip(NOD)
+                self.assertEqual(len(self.heard()), n)
+                end()
+                later = time.monotonic() + (HOLD_S if name == "never let go" else 0)
+                with patch("daemon.recorded.time", SimpleNamespace(monotonic=lambda: later)):
+                    self.pat()
+                self.assertEqual(len(self.heard()), n + 1)
+                self.played()
+
+    def test_a_recording_ends_as_she_sits_down_to_cards(self):
+        self.pat()
+        self.assertEqual(len(self.heard()), 1)
+        self.server.end_own_lines()
+        self.assertFalse(self.own.relay.busy())
+
+    def test_she_greets_a_return_aloud_only_where_a_welcome_back_is_wanted(self):
+        gate, back = self.server.gate, lambda: self.server.returned({"why": None, "away_s": 900})
+        back()
+        self.assertEqual(self.heard(), [], "she speaks only when asked")
+        gate.enabled = True
+        gate.set_muted({"back"})
+        back()
+        self.assertEqual(self.heard(), [])
+        gate.set_muted(())
+        back()
+        self.assertEqual(self.heard(), ["positive_01"])
+
+    def test_without_a_character_nobody_greets(self):
+        self.server.character = None
+        with patch.object(self.server.characters, "load_card", side_effect=ValueError("unknown character")):
+            self.assertIsNone(self.server.recorded_line("greeting"))
+            self.server.sound_of_greeting()
+        self.assertEqual(self.heard(), [])
+
+    def test_a_sound_that_is_stopped_leaves_the_answers_that_wait(self):
+        self.pat()
+        self.heard()
+        [speech_id] = self.own.relay._speeches
+        with patch.object(self.server.character_agent, "drop_waiting") as drop:
+            self.assertEqual(self.request("POST", "/speech/cancel", {"speech_id": speech_id})[0], 202)
+        drop.assert_not_called()
 
     def test_a_nod_sounds_unless_the_user_types_or_talks_with_her_in_another_language(self):
         typing = {**self.server.user_now.snapshot(), "typing": True}

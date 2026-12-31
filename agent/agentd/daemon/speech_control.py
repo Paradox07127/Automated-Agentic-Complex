@@ -152,6 +152,7 @@ class SpeechControlMixin(RecordedMixin):
         """on: the user may be about to speak, so she stays silent for HOLD_S while her turn goes on. Without on, or once
         that time is over, she says the clause it cut again and goes on."""
         relay = self.speech
+        self._sounds_held = time.monotonic() + HOLD_S if on else 0.0
         if on:
             self.cut_recording()
         if relay is None:
@@ -267,6 +268,7 @@ class SpeechControlMixin(RecordedMixin):
     def end_own_lines(self):
         """She sits down to cards: what she says unasked stops, and a result among it is told after them."""
         with self._turn_lock:
+            self.cut_recording()
             self._end_lines(self.of_her_own)
             if self._voiced is not None and self.of_her_own(self._voiced[0]):
                 self.cancel_run_speech(self._voiced[0])
@@ -334,8 +336,10 @@ class SpeechControlMixin(RecordedMixin):
                 self._dropped(voiced)
             if kind == "barge_in_keep":
                 self._line.reopens = time.monotonic() + HOLD_S if speaking else 0.0
-            if row["by"] == "ptt" and self.speech is not None:
-                self.speech.release()
+            if row["by"] == "ptt":
+                self._sounds_held = 0.0
+                if self.speech is not None:
+                    self.speech.release()
             if row["new_turn"] and not going:  # a line of an older generation is stale
                 self._new_turn()
             if kind in FORGETS_MOTIONS and self.motion is not None:
