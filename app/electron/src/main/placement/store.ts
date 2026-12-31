@@ -89,10 +89,10 @@ export function savePickFolder(supportDir: string, kind: PickKind, picked: strin
   updateState(supportDir, (state) => ({ ...state, pick_folders: { ...asObject(state.pick_folders), [kind]: dirname(picked[0]!) } }));
 }
 
-/** Where 拍照 keeps its pictures; undefined for the standard folder, also while the chosen one is gone. */
+/** Where 拍照 keeps its pictures, though it may be gone; undefined for the standard folder. */
 export function photoFolder(supportDir: string): string | undefined {
   const folder = readState(supportDir).photo_folder;
-  return typeof folder === 'string' && existsSync(folder) ? folder : undefined;
+  return typeof folder === 'string' ? folder : undefined;
 }
 export const savePhotoFolder = (supportDir: string, folder: string) =>
   updateState(supportDir, (state) => ({ ...state, photo_folder: folder }));

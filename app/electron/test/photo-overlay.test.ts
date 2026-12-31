@@ -3,7 +3,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import type { BridgeFailure } from '../src/common/bridge.ts';
 import { PageSession } from '../src/common/page.ts';
+import { photoFolder, savePhotoFolder } from '../src/main/placement/store.ts';
 import type { ScreenInfo } from '../src/common/placement.ts';
 import { PhotoOverlayWindow, type PhotoPorts } from '../src/main/camera/photo-overlay.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
@@ -33,13 +35,18 @@ test('over C3: a picture goes into the chosen folder; her pose and filter last u
   await link.start();
   link.rendererStarted();
   const saved: string[] = [], poses: (string | null)[] = [];
-  const captureDir = join(dir, 'Pictures', 'Agentic Complex'), chosen = join(dir, 'chosen');
+  const captureDir = join(dir, 'Pictures', 'Agentic Complex');
+  let chosen = join(dir, 'chosen');
   mkdirSync(chosen);
-  let folder = captureDir, held: string | null = 'sit';
+  let held: string | null = 'sit', posed = Promise.resolve();
   const o = overlayWith({
     link, captureDir, captureSaved: (path) => saved.push(path), log: () => {}, filter: () => 'warm',
-    folder: () => folder, pickFolder: async () => { folder = chosen; return true; },
-    poses: { list: () => [{ id: 'sit', title: '坐' }, { id: 'pose', title: '拍照姿势' }], current: () => held, set: async (id) => { poses.push(held = id); } },
+    folder: () => photoFolder(dir) ?? captureDir, pickFolder: async () => { savePhotoFolder(dir, chosen); return true; },
+    poses: { list: () => [{ id: 'sit', title: '坐' }, { id: 'pose', title: '拍照姿势' }], current: () => held, set: async (id) => {
+      poses.push(id);
+      await posed;
+      held = id;
+    } },
   });
   try {
     const a = new FakeAvatar(link);
@@ -51,25 +58,45 @@ test('over C3: a picture goes into the chosen folder; her pose and filter last u
     await o.call('photo.filter', 'cold');
     await o.call('photo.folder');
     const file = 'Endfield-aster-20261120-101010.png', second = 'Endfield-aster-20261120-101010-2.png';
-    // The renderer gives the second picture of the same second the name again: the first has left its folder.
-    for (const name of [file, second]) {
+    const shoot = async (name: string, meanwhile = async () => {}) => {
       a.got.length = 0;
       const shot = o.call('photo.capture', 150) as Promise<unknown>;
       assert.ok(await until(1, () => a.last('capture') !== undefined));
       const { req, scale } = a.last('capture')!;
       assert.equal(scale, 150);
+      await meanwhile();
       writeFileSync(join(captureDir, file), name);
       a.send({ type: 'ack', req, ok: true });
       a.send({ type: 'captured', req, file, width: 1080, height: 1920 });
-      assert.deepEqual(await shot, { file: name, width: 1080, height: 1920 });
-    }
+      return shot;
+    };
+    // The renderer gives the second picture of the same second the name again: the first has left its folder.
+    for (const name of [file, second]) assert.deepEqual(await shoot(name), { file: name, width: 1080, height: 1920 });
     assert.deepEqual(saved, [join(chosen, file), join(chosen, second)]);
     assert.deepEqual(saved.map((path) => readFileSync(path, 'utf8')), [file, second]);
     assert.equal(existsSync(join(captureDir, file)), false);
 
+    const pressed = chosen;
+    chosen = join(dir, 'drive');
+    mkdirSync(chosen);
+    await shoot('later', async () => { await o.call('photo.folder'); });
+    assert.equal(saved.at(-1), join(pressed, 'Endfield-aster-20261120-101010-3.png'), 'the folder of the press');
+
     await o.call('photo.close');
     assert.deepEqual(poses, ['pose', 'sit']);
     assert.ok(await until(1, () => a.last('set_render')?.filter === 'warm'));
+    rmSync(chosen, { recursive: true });
+    o.overlay.begin();
+    await assert.rejects(shoot('kept'), (e: BridgeFailure) => e.detail === `所选文件夹无法写入，照片留在 ${captureDir}`);
+    assert.deepEqual([saved.length, readFileSync(join(captureDir, file), 'utf8')], [3, 'kept'], 'the chosen folder is gone');
+    // Closed before she took the pose.
+    const answer = Promise.withResolvers<void>();
+    posed = answer.promise;
+    const asked = o.call('photo.pose', 'pose');
+    await o.call('photo.close');
+    answer.resolve();
+    await asked;
+    assert.deepEqual(poses.slice(2), ['pose', 'sit']);
     a.close();
   } finally {
     o.overlay.stop();

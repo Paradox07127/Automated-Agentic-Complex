@@ -83,10 +83,10 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
     this.o.link.sendSetRender({ filter: id }, (r) => { if (!r.ok) this.o.log(`photo: filter ${id} refused: ${r.reason}`); });
   }
 
-  /** Puts the capture `file`, a name in the capture folder, where the pictures go, under the next free name when that one is
+  /** Puts the capture `file`, a name in the capture folder, into `folder`, under the next free name when that one is
    *  taken; it stays where it is when that fails. */
-  private store(file: string): string {
-    const from = join(this.o.captureDir, file), folder = this.o.folder(), { name, ext } = parse(file);
+  private store(file: string, folder: string): string {
+    const from = join(this.o.captureDir, file), { name, ext } = parse(file);
     if (folder === this.o.captureDir) return from;
     for (let n = 1; ; n++) {
       const to = join(folder, n === 1 ? file : `${name}-${n}${ext}`);
@@ -144,11 +144,11 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
         return null;
       },
       'photo.capture': async ([scale]) => {
-        opened();
+        const { folder } = opened();
         if (!Number.isInteger(scale) || (scale as number) < 100 || (scale as number) > 200) throw new BridgeFailure('invalid_args', 'scale');
         mkdirSync(this.o.captureDir, { recursive: true });
         const { file, width, height } = await this.o.link.capture(scale as number);
-        const path = this.store(file);
+        const path = this.store(file, folder);
         this.o.captureSaved(path);
         if (this.state) this.shot = path;
         return { file: basename(path), width, height };
@@ -176,7 +176,8 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
     this.unlink?.();
     this.unlink = null;
     if (this.before.filter !== undefined && this.before.filter !== this.state?.filter) this.setFilter(this.before.filter);
-    if (this.before.pose !== undefined && this.before.pose !== this.o.poses.current()) {
+    // Also when she did not tell of the last one yet: the renderer takes them in the order sent.
+    if (this.before.pose !== undefined) {
       void this.o.poses.set(this.before.pose).catch((e: unknown) => this.o.log(`photo: her pose is not back: ${errorText(e)}`));
     }
     this.before = {};
