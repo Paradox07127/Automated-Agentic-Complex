@@ -389,3 +389,14 @@ it('counts the seconds until she begins, and then no more', async () => {
   await act(async () => void vi.advanceTimersByTime(1000));
   expect(count()).toBeUndefined();
 });
+
+it('shows as a dance begins that was counted in for longer than it shows', async () => {
+  await run(3100);
+  await push({ id: 'mmd_b', startsAt: Date.now() + 5000 });
+  await run(5000);
+  await push({ id: 'mmd_b' });
+  await plays(false, { id: 'mmd_b', tS: 0 });
+  expect(on()).toBe(true);
+  await run(3100);
+  expect(on()).toBe(false);
+});

@@ -13,7 +13,7 @@ import { useRegions } from './hooks/useRegions';
 import { reasonText } from './reason';
 import styles from './DanceRoot.module.css';
 
-/** A dance's strip shows this long when it begins. */
+/** A dance's strip shows this long when it begins, after its count. */
 const FRESH_MS = 3000;
 /** The strip with the room under it, and with the lists over it where the screen has the height, in CSS px. */
 const STRIP = { width: 510, height: 68 };
@@ -36,12 +36,13 @@ export function DanceRoot() {
   const { avatar, dance, dances, window: shell } = getBridge();
   useEffect(() => dance.onState(setState), []);
   useRegions(ref);
-  const id = state?.id;
+  const id = state?.id, startsAt = state?.startsAt ?? null, counting = startsAt !== null;
   useEffect(() => {
-    setFresh(true);
+    setFresh(!counting);
+    if (counting) return;
     const timer = setTimeout(() => setFresh(false), FRESH_MS);
     return () => clearTimeout(timer);
-  }, [id]);
+  }, [id, counting]);
   useEffect(() => {
     if (!held) return;
     // Let go outside the window, it is told by the pointer that comes back without a button.
@@ -65,7 +66,6 @@ export function DanceRoot() {
   if (progress !== null) last.current = progress;
   const shown = progress ?? last.current;
   const at = useMemo(() => progress && progress.id === id ? { t: progress.tS, paused: progress.paused } : null, [progress, id]);
-  const startsAt = state?.startsAt ?? null;
   const on = state !== null && shown !== null && (state.near || fresh || held || level || open || shown.paused || note !== null);
   return (
     <div ref={ref} className={panel.cover} data-theme="dark">
