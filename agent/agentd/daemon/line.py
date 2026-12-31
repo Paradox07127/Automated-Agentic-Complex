@@ -69,6 +69,7 @@ class Message:
     read_url: str | None = None  # the page whose site this turn's web_fetch reads without asking
     plugin: str | None = None
     question: str | None = None  # the id of her question that text answers, which the caller claimed
+    emote: dict | None = None  # the emote the user sent, whose meaning text is: its id, the sounds and the intent and emotion she answers it with
 
 
 @dataclass
@@ -391,6 +392,8 @@ class Line(threading.Event):
                         if self.recheck is not None and not asked and not self.recheck():
                             self.set()
                             return
+                        if trace.get("emote"):
+                            self._wait_while(daemon.sounding, float("inf"))  # words of the same turn would cut the sound that answers it
                     if self.utterance_id is None or self.reopens is not None:
                         first, self.reopens = self.utterance_id is None, None
                         with daemon._turn_lock:
@@ -719,7 +722,7 @@ class Line(threading.Event):
                         reply=reply, state=state, started_at=started_at,
                         raw_reply=raw_reply, conversation_id=trace.get("conversation_id"),
                         resume_run_id=trace.get("resume_run_id"), unfinished=begin, quote=trace.get("quote"), shown=self.shown,
-                        took_up=self.took_up)
+                        took_up=self.took_up, emote=trace.get("emote"))
                     if begin:
                         self.history_event = event_id
                 if self.line_id in daemon._erased:

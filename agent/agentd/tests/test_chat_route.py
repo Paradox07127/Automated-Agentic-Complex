@@ -94,6 +94,16 @@ class ChatRouteTests(unittest.TestCase):
             self.wait_settled()
         self.assertEqual(loading, [('generated', asked)])
 
+    def test_an_emote_does_not_change_the_language_she_answers_in(self):
+        answers_in = lambda: self.c.reply_language.current('auto')  # noqa: E731
+        great = {'id': 'great', 'sounds': [], 'intent': 'celebrate', 'emotion': 'happy'}
+        with patch.object(self.c.settings, 'snapshot', lambda snapshot=self.c.settings.snapshot: {**snapshot(), 'reply_language': 'auto'}):
+            for text, emote, language in (('Good evening to you', None, 'en'), ('太棒了', great, 'en'), ('太棒了', None, 'zh-Hans')):
+                self.assertEqual(self.server.say(Message(text, emote=emote))[0], 202)
+                self.wait_settled()
+                self.assertTrue(self.sessions[-1].calls[-1]['prompt'].endswith(text))
+                self.assertEqual(answers_in(), language)
+
     def test_quote_uses_only_the_named_topics_displayed_words(self):
         s = self.server
         self.assertEqual(s.say(Message('first question'))[0], 202)

@@ -5,6 +5,7 @@ import { type Conversation, type Task, versionOf } from '../../domain';
 import { canContinue, StopConfirm } from '../../features/task';
 import { appNow } from '../../bridge/clock';
 import { CONVERSATIONS_KEY } from '../../data/conversations';
+import { useEmotes } from '../../data/emotes';
 import { opensFiles } from '../../data/runtime';
 import { renderedCharacter, useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { codeText } from '../../domain/errorText';
@@ -55,6 +56,7 @@ export function ChatPage() {
   const now = appNow();
   const chars = useCharacters();
   const stickers = useStickers();
+  const emotes = useEmotes();
   const presentQ = usePresent();
   const present = presentQ.data ?? null;
   const [pickedChar, setPickedChar] = useState<string | null>(null);
@@ -189,7 +191,7 @@ export function ChatPage() {
       // A double press can arrive before the new line is drawn.
       if (!said || posting.current.has(turnId)) return;
       posting.current.add(turnId);
-      void resend.current(said, {}, { conv, character, retryOf: turnId }).finally(() => posting.current.delete(turnId));
+      void resend.current(said, { emote: turn.emote }, { conv, character, retryOf: turnId }).finally(() => posting.current.delete(turnId));
     };
     const helps = canRetry(f?.code, turn.started_at * 1000, runtime.data?.wire.mended_at) || later.some((w) => w.state === 'completed');
     return { reason: f?.reason ?? t('turn.failedUnknown'), code: f?.code ?? null, detail: f?.detail ?? null, helps, ...(said && !answered ? { retry, busy: !!again } : {}) };
@@ -217,6 +219,7 @@ export function ChatPage() {
 
   const actions = createChatActions({
     conv: current,
+    emotes,
     shown: () => convRef.current,
     character,
     present,
@@ -344,7 +347,7 @@ export function ChatPage() {
   const onOpenTrace = dev ? openTrace : undefined;
   const tail = (
     <>
-      <LiveTail replies={replies} tools={feed.tools} roleName={roleName} headUrl={who?.head} stickers={stickers[character ?? '']} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} runEnd={runEnd} onFront={openTask} onQueue={plugins.personal_agent ? (t) => void actions.queueSide(t) : undefined} queueOff={queueOff} onRetry={(r) => actions.resend(r.said, r.options)} sending={sending} mendedAt={runtime.data?.wire.mended_at} textOnly={textOnly} onQuote={history ? undefined : quoteLive} onOpenTrace={onOpenTrace} />
+      <LiveTail replies={replies} tools={feed.tools} roleName={roleName} headUrl={who?.head} stickers={stickers[character ?? '']} emotes={emotes} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} runEnd={runEnd} onFront={openTask} onQueue={plugins.personal_agent ? (t) => void actions.queueSide(t) : undefined} queueOff={queueOff} onRetry={(r) => actions.resend(r.said, r.options)} sending={sending} mendedAt={runtime.data?.wire.mended_at} textOnly={textOnly} onQuote={history ? undefined : quoteLive} onOpenTrace={onOpenTrace} />
       {asks.map((a) => <ChatApproval key={a.id} item={a} onDone={refetchTasks} />)}
       {requests.map((r) => <ChatQuestion key={versionOf(r)} item={r} now={now} onDone={refetchTasks} />)}
     </>
@@ -374,6 +377,7 @@ export function ChatPage() {
           roleId={character}
           names={chars.data?.names ?? {}}
           stickers={stickers}
+          emotes={emotes}
           headUrl={who?.head}
           now={now}
           failureOf={failureOf}
@@ -443,6 +447,7 @@ export function ChatPage() {
               kernelError={runtime.data?.info.error}
               failed={failed} sending={sending} notice={notice}
               lookOff={lookOff}
+              emotes={emotes}
               canAttach={opensFiles(plugins.personal_agent, runtime.data?.wire.routes.chat.backend)}
               topicId={slot}
               quote={quote} onClearQuote={() => setQuote(null)}

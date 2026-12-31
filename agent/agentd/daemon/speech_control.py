@@ -23,6 +23,7 @@ CUTS = {"barge_in": {**_ENDS_TURN, "by": "ptt", "slots": "own", "warm": True, "s
         "stop": {**_ENDS_TURN, "by": "stop_command", "slots": True},
         "supersede": {**_ENDS_TURN, "by": "supersede", "look": False, "speech": "policy",
                       "relay_reason": "superseded", "notify": "immediate_cut", "sides": "begun"},
+        "emote": {**_ENDS_TURN, "by": "supersede", "look": False, "relay_reason": "superseded", "sides": "begun"},
         "switch": {**_ENDS_TURN, "by": "character_switch", "relay_reason": "superseded"},
         "context_cleared": {**_ENDS_TURN, "by": "system"},
         "mute": _SPEECH_ONLY,

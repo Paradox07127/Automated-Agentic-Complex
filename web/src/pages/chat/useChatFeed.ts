@@ -42,7 +42,7 @@ export interface LiveReply {
   guide_actions?: readonly WireGuideAction[];
   /** The name of the sticker she sent with it. */
   sticker?: string;
-  /** A deterministic command's local confirmation in place of a reply; such an entry is final from the start. */
+  /** A deterministic command's local confirmation in place of a reply, '' for none; such an entry is final from the start. */
   note?: string;
 }
 
@@ -110,7 +110,7 @@ export function useChatFeed(conv: string | null, running: readonly RunningTurn[]
       const text = w.reply + rest.text;
       setReplies((rs) => (rs.some((r) => r.line_id === w.turn_id)
         ? rs.map((r) => (r.line_id === w.turn_id && !r.final ? { ...r, text } : r))
-        : [...rs, { line_id: w.turn_id, conversation_id: convRef.current, run_id: w.turn_id, generation: w.generation, said: w.user_text, options: { look: false }, at: secToMs(w.started_at), side: w.side, items: '', final: false, error: null, cancelled: false, ...rest, text }]));
+        : [...rs, { line_id: w.turn_id, conversation_id: convRef.current, run_id: w.turn_id, generation: w.generation, said: w.user_text, options: { look: false, ...(w.emote ? { emote: w.emote } : {}) }, at: secToMs(w.started_at), side: w.side, items: '', final: false, error: null, cancelled: false, ...rest, text }]));
     }
   };
 

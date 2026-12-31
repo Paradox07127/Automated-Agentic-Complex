@@ -40,7 +40,7 @@ class TurnsMixin:
         if self.closing:
             return 503, {"error": "shutting_down"}
         to_turn = said.reply_to and said.reply_to["kind"] == "turn"
-        command = None if said.plugin or said.resume_run_id or to_turn else parse_command(said.text, names=(*self.characters.names(), *given_names(self).values()))
+        command = None if said.plugin or said.resume_run_id or to_turn or said.emote else parse_command(said.text, names=(*self.characters.names(), *given_names(self).values()))
         if command is not None:
             if command["action"] == "deny" and not self.broker.pending():
                 command = None
@@ -53,6 +53,8 @@ class TurnsMixin:
         chat = None
         if command is None:
             if self.mouth is None:
+                if said.emote and not self.no_character:
+                    return self._emote_alone(said)
                 return (409, {"error": "no_character"}) if self.no_character else (503, {"error": "no_llm"})
             engine = self.character_agent.engine
             chat = said.ready_chat or engine.route()
@@ -60,6 +62,8 @@ class TurnsMixin:
                 engine.check_login(wait=True)  # the user may have signed in in a terminal since the last check
                 chat = engine.route()
             if not chat["ready"]:
+                if said.emote:
+                    return self._emote_alone(said)
                 return 503, {"error": chat["error"], "runtime": chat["backend"]}
             if said.scope_id and not self._opens_files(chat):
                 return 409, {"error": "plugin_off", "plugin": "personal_agent"}
@@ -76,6 +80,17 @@ class TurnsMixin:
                 return 409, {"error": "conversation_not_active"}
         self._answers_her(said)
         return self._run_command(command)
+
+    def _emote_alone(self, said):
+        """Her sound and her face answer an emote where no model can."""
+        with self._switch_lock:
+            if self._other_topic(said.conversation_id):
+                return 409, {"error": "conversation_not_active"}
+            self._user_took_over()
+            self._answers_her(said)
+            self._cut("emote")
+            self.answer_emote(said.emote)
+        return 200, {"command": "emote"}
 
     def _answers_her(self, said):
         if plugins.on("light_ai"):
@@ -135,7 +150,9 @@ class TurnsMixin:
                         if took_up and not attachment and self._opens_files(chat):
                             attachment = self._still_open(self._user_line.trace.get("attachment"))
                             scope_id = attachment or scope_id
-                    generation = self._cut("supersede")[1]
+                    generation = self._cut("emote" if said.emote else "supersede")[1]
+                if said.emote:
+                    self.answer_emote(said.emote)
                 line = Line(self, secrets.token_hex(6), generation, said.source, said.text, side=side)
                 line.quiet = self.spatial.dancing()
                 if not side:
@@ -180,6 +197,8 @@ class TurnsMixin:
             value = getattr(said, key)
             if value and not (key == "resume_run_id" and said.reply_to):
                 trace[key] = {**value, "text": self.egress.kept(value["text"])} if key == "quote" else value
+        if said.emote:
+            trace["emote"] = said.emote["id"]
         look, window = said.look, said.look_window
         if took_up:
             trace["words"], line.took_up = words, took_up
@@ -213,7 +232,7 @@ class TurnsMixin:
         if said.remember:
             # seq: the feed's number when `reply` was last added to
             line.running = {"turn_id": line.line_id, "user_text": said.text, "reply": "", "started_at": time.time(),
-                            "generation": line.generation, "side": line.side, "seq": 0}
+                            "generation": line.generation, "side": line.side, "seq": 0, **({"emote": trace["emote"]} if said.emote else {})}
         return {"wait": wait, "refused": refused, "controls": controls, "image_later": image_later}
 
     def _still_open(self, scope_id):

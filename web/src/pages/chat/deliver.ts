@@ -69,7 +69,8 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
         return e instanceof AgentdCallError && e.status >= 400 ? 'kept' : 'spent';
       }
     }
-    const sent: SendOptions = { look: !!options.look, ...(scope_id ? { scope_id } : {}), ...(options.quote_turn ? { quote_turn: options.quote_turn } : {}) };
+    const sent: SendOptions = { look: !!options.look, ...(scope_id ? { scope_id } : {}), ...(options.quote_turn ? { quote_turn: options.quote_turn } : {}), ...(options.emote ? { emote: options.emote } : {}) };
+    const emote = d.emotes.find((e) => e.id === options.emote);
     const local = `local-${++localIds}`;
     d.addReply({ line_id: local, conversation_id: convId, ...(convId ? {} : { opened: from }), retryOf: to.retryOf,
       run_id: null, generation: 0, said: text, options: sent, at: appNow(), side: false });
@@ -96,7 +97,8 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
             d.setSending(marked, true);
             d.reload.list();
           }
-          const body = { text, ...(target ? { look: true, look_window: target.window } : {}), ...(scope_id ? { scope_id } : {}), ...(sent.quote_turn ? { quote_turn: sent.quote_turn } : {}) };
+          const body = { text, ...(target ? { look: true, look_window: target.window } : {}), ...(scope_id ? { scope_id } : {}), ...(sent.quote_turn ? { quote_turn: sent.quote_turn } : {}),
+            ...(emote ? { emote: { id: emote.id, sounds: emote.sounds, intent: emote.intent, emotion: emote.emotion } } : {}) };
           const id = convId;
           const say = () => post<SayReply>(`/conversations/${seg(id)}/messages`, body);
           // Whether the topic is active is agentd's to say: the cached row lags an opening's activation and other clients.
@@ -108,7 +110,8 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
           });
           if (to.failed) d.dropFailed(to.failed);
           if (r.line_id) d.settleReply(local, { line_id: r.line_id, conversation_id: convId, run_id: r.run_id ?? null, generation: r.generation, side: r.side === true });
-          else d.settleReply(local, { conversation_id: convId, note: i18next.t('chat:command.handled') });
+          // An emote she answers without a model: her sound and her face are the answer.
+          else d.settleReply(local, { conversation_id: convId, note: r.command === 'emote' ? '' : i18next.t('chat:command.handled') });
           if (here()) d.setNotice(r.scope_warning ? i18next.t('chat:send.scopeGone') : null);
           return 'sent';
         } catch (e) {

@@ -32,6 +32,7 @@
     "filesWait_other": "{{count}} files weren’t sent with this message: it already carried the files left from the earlier message, and a message carries one set. They stay above the input box and go with your next message; remove them if you don’t need them",
     "addFile": "Add File or Image",
     "attachLook": "Include Read My Screen",
+    "emotes": "Tactical Emotes",
     "removeFile": "Remove {{name}}",
     "removeLook": "Remove Read My Screen",
     "kernelNotReady": "AI Engine Not Ready",

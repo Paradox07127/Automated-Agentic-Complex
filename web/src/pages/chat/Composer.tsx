@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type HTMLAttributes, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MAX_MESSAGE } from '../../../../protocol/ui-bridge/desktop.mts';
+import { MAX_MESSAGE, type Emote } from '../../../../protocol/ui-bridge/desktop.mts';
 import { IMAGE_FILE_TYPES, MAX_IMAGE_BYTES, MAX_SCOPE_FILES } from '../../../../protocol/ui-bridge/shell.mts';
 import { getBridge, type DesktopState, type PickedHandle } from '../../bridge';
 import type { DroppedHandle } from '../../bridge/adopt';
@@ -18,6 +18,7 @@ import { toast } from '../../shell/toast';
 import { Btn, Icon, IconBtn, Menu, TextArea, type MenuItem } from '../../ui';
 import { PowerState } from '../../ui/game';
 import { AttachTray, type TrayItem } from './AttachTray';
+import { EmoteBoard } from './Emotes';
 import { reasonOf } from './reasons';
 import { inputChanged, releaseScope, watchInput } from './useSendState';
 import styles from './Composer.module.css';
@@ -32,6 +33,8 @@ export interface SendOptions {
   files?: PickedHandle[];
   /** The turn of this conversation the line answers; agentd routes it to the full kernel. */
   quote_turn?: { turn_id: string; part: 'user' | 'reply' };
+  /** The id of the emote the text is the meaning of. */
+  emote?: string;
 }
 
 /** A line the user quotes: its text for the banner, its turn and which half of it for agentd. */
@@ -73,6 +76,8 @@ export interface ComposerProps {
   sending: boolean;
   /** Whether her engine opens files (opensFiles). */
   canAttach: boolean;
+  /** The emotes 战术表情 offers; without any it is not there. */
+  emotes?: readonly Emote[];
   /** Why 看一眼屏幕 is off (screenshot sharing is off), else null. */
   lookOff?: string | null;
   /** One line from the last send's receipt (scope warning). */
@@ -213,6 +218,8 @@ export function Composer(p: ComposerProps) {
   const d = useSyncExternalStore(watchInput, () => kept(key));
   const { text } = d.input;
   const [note, setNote] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const plusKey = useRef<HTMLSpanElement>(null);
   const { canAttach } = p;
   const noModel = NO_MODEL.has(p.modelError ?? p.kernel?.reason ?? '');
   const now = useRef(key);
@@ -281,10 +288,11 @@ export function Composer(p: ComposerProps) {
   }
   const look = d.look && !p.lookOff;
   const said = text.trim();
+  const waits = () => p.sending || p.busy || [...pending].some((job) => job.sending && at(job.topic) === at(key));
   const send = async () => {
     // The words still to come go with this line: Enter ends the take, and again sends them.
     if (mic.live.current) return mic.end();
-    if (said === '' || p.sending || p.busy || [...pending].some((job) => job.sending && at(job.topic) === at(key))) return;
+    if (said === '' || waits()) return;
     if ([...said].length > MAX_MESSAGE) return setNote(t('composer.tooLong', { max: MAX_MESSAGE }));
     // A kept scope goes in place of files; files picked since wait in the tray for the next line. Where her engine opens no files
     // agentd takes neither, so the line goes without them and they wait too.
@@ -362,6 +370,7 @@ export function Composer(p: ComposerProps) {
   const plus: MenuItem[] = [
     { kind: 'item', label: t('composer.addFile'), disabled: !canAttach || d.files.length >= MAX_SCOPE_FILES, reason: canAttach ? t('composer.maxFiles', { max: MAX_SCOPE_FILES }) : noAttach, onSelect: () => void addFile() },
     { kind: 'item', label: t('composer.attachLook'), checked: look, disabled: p.lookOff != null, reason: p.lookOff ?? undefined, onSelect: () => edit({ look: !d.look }) },
+    ...(p.emotes?.length ? [{ kind: 'item' as const, label: t('composer.emotes'), disabled: p.busy, reason: t('composer.waitOperator'), onSelect: () => setPicking(true) }] : []),
   ];
   const scopeNames = d.scope ? new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(d.scope.names) : '';
   const tray: TrayItem[] = [
@@ -456,9 +465,10 @@ export function Composer(p: ComposerProps) {
         />
         {stop}
         <MicKey state={mic.state} keys={mic.keys} />
-        <span className={styles.round}>
+        <span ref={plusKey} className={styles.round}>
           <Menu label={t('composer.attach')} icon="plus" align="right" items={plus} />
         </span>
+        {picking && <EmoteBoard emotes={p.emotes!} root={plusKey} onClose={() => setPicking(false)} onPick={(emote, name) => void (waits() || p.onSend(name, { look: false, emote: emote.id }))} />}
       </div>
     </div>
   );

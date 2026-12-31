@@ -250,7 +250,7 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 - 作用：话题列表、消息流、输入框和旁支回复。
 - 入口：`main.html#/chat`；`order` 20。`pluginsAny` 是 `light_ai`，经 `Gate.tsx` 的 `ChatGate` 打开。
-- 数据：agentd `/state`、`/chat/prewarm`、`/work`、`/conversations`、`/agent/scopes`、`/agent/runs`、`/agent/interactions`、`/trace/turns?turn_id=…`（`useTurnData.ts`，只查没有文字的回答是否真的结束）、`/feed`，`/model/settings` 经 `pages/settings/api.ts` 的 `MODELS_QUERY`；桥 `feed.subscribe`、`files.pickFile`、`files.release`、`character.switchTo`、`desktop.dictate`、`desktop.onState`、`app.onRuntime`、`logs.errors`；localStorage `ef.chat.seenTurns.<id>`（`useChatData.ts`）。
+- 数据：agentd `/state`、`/chat/prewarm`、`/work`、`/conversations`、`/agent/scopes`、`/agent/runs`、`/agent/interactions`、`/trace/turns?turn_id=…`（`useTurnData.ts`，只查没有文字的回答是否真的结束）、`/feed`，`/model/settings` 经 `pages/settings/api.ts` 的 `MODELS_QUERY`；桥 `feed.subscribe`、`files.pickFile`、`files.release`、`character.switchTo`、`desktop.dictate`、`desktop.onState`、`app.onRuntime`、`logs.errors`；同源的 `game-ui/emotes/emotes.json`（`data/emotes.ts`）；localStorage `ef.chat.seenTurns.<id>`（`useChatData.ts`）。
 - 测试：单测 `chat-*`（`chat-messages-rich` 除外，它测 `features/message`）；e2e `chat`、`guide`；`e2e:smoke`。
 
 ### `pages/diag/`（诊断）

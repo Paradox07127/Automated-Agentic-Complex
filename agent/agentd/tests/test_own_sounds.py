@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import support
+import test_c6_fixtures as c6
 import test_server
 from character.gifts import FITS
 from daemon.speech_control import HOLD_S
@@ -15,6 +16,7 @@ SOUNDS = ("laugh_01", "laugh_02", "neutral_01", "agree_01", "thank_01", "positiv
 LINES = {"greeting": "你好呀。", "gift": "谢谢，我很喜欢。", "rest": "歇一会儿。"}
 RATE, BLOCK, BLOCKS = 24000, 1017, 8
 NOD = "A_actor_aster_nod"
+GREAT = {"id": "great", "sounds": ["laugh_01", "thank_01"], "intent": "celebrate", "emotion": "happy"}
 
 
 class OwnSoundsTest(test_server.FeedServerCase):
@@ -173,6 +175,83 @@ class OwnSoundsTest(test_server.FeedServerCase):
         self.give("tea")
         support.until(self, lambda: self.heard() == [LINES["gift"]])
         self.assertIn(f'the user gave you a gift (The gift "礼物" is described as: 礼物 {FITS["liked"]})', self.server.together.told()[0])
+
+    def send(self, text="太棒了", emote=GREAT):
+        return self.request("POST", f"/conversations/{self.server.history.conversations.active}/messages", {"text": text, "emote": emote})
+
+    def acted(self):
+        """What her face and body were told, in order."""
+        return [(row["intent"], row["emotion"]) for row in self.server.registry.intents_since(0) if row.get("event") == "clause_intent"]
+
+    def turns(self):
+        page = self.request("GET", f"/conversations/{self.server.history.conversations.active}/turns")[1]
+        self.assertEqual(list(c6.problems(c6.schema("conversations-turns.json"), page)), [])
+        return [(turn["user_text"], turn.get("emote"), turn["reply"]) for turn in page["turns"]]
+
+    def test_an_emote_is_answered_at_once_in_her_own_voice_and_then_in_words(self):
+        server, script = self.server, support.Script(["[intent:greet]哼，那当然。"])
+        server.mouth, server.speech = support.ScriptedMouth(script), support.FakeRelay()
+        status, said = self.send()
+        self.assertEqual(status, 202, said)
+        self.assertEqual((self.acted()[0], len(self.heard())), (("celebrate", "happy"), 1))
+        self.assertIn(self.heard()[0], GREAT["sounds"])
+        support.until(self, lambda: script.calls)
+        self.assertEqual((script.past()[-1], self.spoken()), ("太棒了", []), "her words wait for the end of the sound")
+        self.played()
+        support.until(self, lambda: self.spoken() == ["哼，那当然。"] and not server._live_lines)
+        self.assertEqual(self.turns(), [("太棒了", "great", "哼，那当然。")])
+        self.assertEqual(self.request("POST", "/turn/cancel", {"reason": "client_cancel"})[0], 202)
+        server.history.retract(said["line_id"])
+        self.assertEqual(server.history.db.execute("SELECT * FROM conversation_settings WHERE key GLOB 'emote:*'").fetchall(), [])
+
+    def test_without_a_model_an_emote_brings_her_sound_and_her_face_alone(self):
+        self.server.mouth, unready = support.FakeMouth(["不会说的话。"]), {"ready": False, "error": "missing_api_key", "backend": "pi"}
+        for name, without in {"none": patch.object(self.server, "mouth", None),
+                              "not ready": patch.object(self.server.character_agent.engine, "route", lambda: unready)}.items():
+            with self.subTest(name), without:
+                before = len(self.heard())
+                self.assertEqual(self.send(), (200, {"command": "emote"}))
+                self.assertEqual((len(self.heard()), self.acted()[-1]), (before + 1, ("celebrate", "happy")))
+        self.assertEqual(self.turns(), [])
+
+    def test_an_emote_ends_what_she_says_unasked_and_the_sound_before_it(self):
+        server, speech, mouth = self.server, support.FakeRelay(), support.ScriptedMouth(support.Script(["好。"]))
+        speech.cancel = lambda reason, immediate=False: immediate and (setattr(speech, "playing", False), "s1")[1]
+        server.speech = speech
+        for n, (name, by, works) in enumerate((("no model", None, False), ("she works", mouth, True), ("a model", mouth, False)), 1):
+            speech.playing = not works
+            with self.subTest(name), patch.object(server, "mouth", by), patch.object(server.character_agent, "busy", lambda: works):
+                self.assertEqual(self.send()[0], 202 if by else 200)
+                self.assertEqual(len(self.heard()), n)
+        self.played()
+        support.until(self, lambda: not server._live_lines)
+
+    def test_an_emote_is_never_taken_for_a_command(self):
+        self.server.mouth = support.ScriptedMouth(support.Script(["好。"]))
+        self.server.set_mute(True)
+        self.assertEqual(self.send("取消静音")[0], 202)
+        self.assertTrue(self.server.muted)
+
+    def test_each_emote_sounds_also_the_same_one_again_and_one_her_package_has_no_sound_for(self):
+        self.server.mouth = None
+        for emote, words, sound in ((GREAT, "en", "laugh_01"), (GREAT, "en", "laugh_02"), ({**GREAT, "sounds": ["neutral_09"]}, "en", "neutral_01"),
+                                    ({**GREAT, "sounds": ["sigh_01"]}, "en", None)):
+            with self.subTest(emote["sounds"]), patch.object(self.server, "word_language", return_value=words):
+                before = len(self.heard())
+                self.assertEqual(self.send(emote=emote)[0], 200)
+                self.assertEqual(self.heard()[before:], [sound] if sound else [])
+        self.assertEqual(self.acted(), [("celebrate", "happy")] * 4)
+
+    def test_an_emote_is_answered_aloud_while_she_is_hidden_and_silently_where_she_may_not_be_heard(self):
+        self.server.mouth = None
+        with patch.dict(self.server.avatar, visible=False):
+            self.send()
+        self.assertEqual(len(self.heard()), 1)
+        with patch("daemon.recorded.saved_switch", return_value=False):
+            self.send()
+        self.server.set_mute(True)
+        self.send()
+        self.assertEqual((len(self.heard()), len(self.acted())), (1, 3))
 
     def test_an_announcement_waits_for_the_end_of_a_recording(self):
         self.server.speech = support.FakeRelay()

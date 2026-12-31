@@ -191,6 +191,10 @@
               "additionalProperties": false
             },
             "description": "What its run wrote; of a line that tells how background work came out, what that work wrote."
+          },
+          "emote": {
+            "type": "string",
+            "description": "The id of the emote the user sent, whose meaning user_text is."
           }
         },
         "required": [
@@ -241,6 +245,10 @@
           },
           "seq": {
             "type": "number"
+          },
+          "emote": {
+            "type": "string",
+            "description": "The id of the emote the user sent, whose meaning user_text is."
           }
         },
         "required": [

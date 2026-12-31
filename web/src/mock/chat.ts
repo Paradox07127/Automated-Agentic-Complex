@@ -120,11 +120,11 @@ export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
     return row;
   };
   /** The user's line and her reply in `row`, the reply streaming on the feed. */
-  const line = (row: WireConversation, text: string) => {
+  const line = (row: WireConversation, text: string, emote?: string) => {
     const n = lines++;
     const line_id = (0x7a1e5c0b9d24 + n).toString(16);
     const started = NOW / 1000 + 60 * n;
-    const turn: WireTurn = { id: 1000 + n, event_id: `evt-mock-${n}`, turn_id: `tr-mock-${n}`, source: 'text', character_id: row.character_id, persona_revision: '3', user_text: text, reply: replyText(row.character_id), state: 'completed', started_at: started, ended_at: started + 4 } as unknown as WireTurn;
+    const turn: WireTurn = { id: 1000 + n, event_id: `evt-mock-${n}`, turn_id: `tr-mock-${n}`, source: 'text', character_id: row.character_id, persona_revision: '3', user_text: text, ...(emote ? { emote } : {}), reply: replyText(row.character_id), state: 'completed', started_at: started, ended_at: started + 4 } as unknown as WireTurn;
     const own = (turns[row.id] ??= []);
     own.push(turn);
     Object.assign(row, { turn_count: row.turn_count + 1, updated_at: started + 4, preview: previewOf(own, row.preview) });
@@ -235,7 +235,8 @@ export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
         if (row.archived) return bad('archived', 409);
         if (row.character_id !== present()) return ok({ error: 'character_not_present', character_id: row.character_id }, 409);
         if (p.actives[row.character_id] !== row.id) return bad('conversation_not_active', 409);
-        return ok(line(row, (body as { text: string }).text), 202);
+        const { text, emote } = body as { text: string; emote?: { id: string } };
+        return ok(line(row, text, emote?.id), 202);
       },
     },
     {

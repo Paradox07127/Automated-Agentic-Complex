@@ -16,7 +16,7 @@ it('a message names the window to read only with 屏幕识读 on, and is not sen
   const look_window = await bridge.app.lookTarget();
   const no = () => {};
   const deps: ChatDeps = {
-    conv: fromConversation(WIRE_CONVERSATIONS[0]!, NOW), character: 'si', present: 'si', askSwap: async () => true, shown: () => WIRE_CONVERSATIONS[0]!.id,
+    conv: fromConversation(WIRE_CONVERSATIONS[0]!, NOW), character: 'si', present: 'si', emotes: [], askSwap: async () => true, shown: () => WIRE_CONVERSATIONS[0]!.id,
     setFailed: no, dropFailed: no, setSending: no, setNotice: no, select: no, editTitle: no, addReply: no, settleReply: no,
     reload: { list: no, turns: no, tasks: no, present: no, runtime: async () => undefined },
   };

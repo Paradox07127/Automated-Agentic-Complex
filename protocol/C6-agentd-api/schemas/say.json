@@ -66,8 +66,10 @@
             "hush",
             "mute",
             "unmute",
-            "deny"
-          ]
+            "deny",
+            "emote"
+          ],
+          "description": "What she did without a turn of the conversation; emote: she answered an emote with her sound and her face alone, no model is ready."
         },
         "request_id": {
           "type": "string"

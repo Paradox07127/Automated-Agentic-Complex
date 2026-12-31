@@ -57,6 +57,22 @@ export interface Gift {
 /** In game-ui/; an app without the game's art has none, and a gift there has no name. */
 export const GIFTS_FILE = 'gifts/gifts.json';
 
+/** One of `EMOTES_FILE`'s `emotes`, in the order they show: a picture the user sends her in the chat. */
+export interface Emote {
+  id: string;
+  /** What it means, which her model is sent as the user's words. */
+  name: Record<UiLanguage, string>;
+  /** What she answers it with at once: one of these sounds of hers, and a face and a gesture. */
+  sounds: string[];
+  intent: string;
+  emotion: string;
+  /** Beside `EMOTES_FILE`. */
+  icon: string;
+}
+
+/** In game-ui/; an app without the game's art has none, and the chat offers none. */
+export const EMOTES_FILE = 'emotes/emotes.json';
+
 /** A pose of 拍照: its row's action id and its name. */
 export interface PhotoPose { id: string; title: string }
 

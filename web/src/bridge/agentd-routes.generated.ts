@@ -1908,6 +1908,7 @@ export interface ConversationsTurnsResponse {
     used?: Array<{ id: string; text: string }>;
     quote?: null | { text: string; app: string | null };
     files?: Array<{ run_id: string; path: string; absolute_path: string; version: number }>;
+    emote?: string;
   }>;
   before: number | null;
   running: Array<{
@@ -1918,6 +1919,7 @@ export interface ConversationsTurnsResponse {
     generation: number;
     side: boolean;
     seq: number;
+    emote?: string;
   }>;
 }
 
@@ -2263,7 +2265,7 @@ export type SayResponse = {
   runtime: string | null;
   side: boolean;
   quiet?: true;
-} | { command: 'stop' | 'hush' | 'mute' | 'unmute' | 'deny'; request_id?: string };
+} | { command: 'stop' | 'hush' | 'mute' | 'unmute' | 'deny' | 'emote'; request_id?: string };
 
 /** protocol/C6-agentd-api/schemas/voice-reset.json */
 export interface VoiceResetResponse {
@@ -2455,7 +2457,7 @@ export type ConversationMessageResponse = {
   runtime: string | null;
   side: boolean;
   quiet?: true;
-} | { command: 'stop' | 'hush' | 'mute' | 'unmute' | 'deny'; request_id?: string } | { state: 'sent' | 'answered'; run_id?: string; job_id?: string };
+} | { command: 'stop' | 'hush' | 'mute' | 'unmute' | 'deny' | 'emote'; request_id?: string } | { state: 'sent' | 'answered'; run_id?: string; job_id?: string };
 
 /** protocol/C6-agentd-api/schemas/agent-scope.json */
 export interface AgentScopeResponse {
@@ -3308,6 +3310,12 @@ export type ConversationMessageRequestRequest = {
   look_window?: { window_id: number; pid: number; app?: string | null; bundle_id?: string | null; title?: string | null };
   scope_id?: string;
   quote_turn?: { turn_id: string; part: 'user' | 'reply' };
+  emote?: {
+    id: string;
+    sounds: string[];
+    intent: 'none' | 'idle' | 'listen' | 'think' | 'greet' | 'acknowledge' | 'explain' | 'offer' | 'uncertain' | 'reassure' | 'celebrate' | 'apologize';
+    emotion: null | 'happy' | 'sad' | 'angry' | 'surprised' | 'afraid' | 'shy' | 'worried' | 'puzzled' | 'serious' | 'confident' | 'sulky' | 'disdain' | 'hurt' | 'sleepy' | 'calm';
+  };
 } | { reply_to: { request_id: string; revision: number }; answers: unknown };
 
 /** protocol/C6-agentd-api/schemas/conversation-cancel-request.json */

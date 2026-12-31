@@ -66,7 +66,8 @@ export interface Conversation {
 
 /** One entry in a conversation stream. */
 export type Message =
-  | { kind: 'me'; at: number; text: string; turn_id?: string }
+  /** `emote`: the id of the emote he sent, whose meaning text is. */
+  | { kind: 'me'; at: number; text: string; turn_id?: string; emote?: string }
   /** `turn_id`: the `/trace/turns` row of this reply; absent when trace cannot pair it. */
   | { kind: 'ai'; at: number; text: string; turn_ms: number; turn_id?: string; state?: string; source?: string; character_id?: string; sticker?: string; guide_actions?: readonly WireGuideAction[]; learned?: WireTurn['learned']; files?: WireTurn['files']; used?: WireTurn['used'] };
 

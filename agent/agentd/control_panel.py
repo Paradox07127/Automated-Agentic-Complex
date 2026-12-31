@@ -148,7 +148,7 @@ def message(h, ident, body):
                 raise ValueError('invalid_reply_target')
             answered = card['request_id'], target['revision'], body['answers']
         else:
-            options = {k: body[k] for k in ('look', 'look_window', 'scope_id') if k in body}
+            options = {k: body[k] for k in ('look', 'look_window', 'scope_id', 'emote') if k in body}
             if 'quote_turn' in body:
                 quote = body['quote_turn']
                 row = store.turn(ident, quote['turn_id'])

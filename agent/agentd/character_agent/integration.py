@@ -1347,7 +1347,7 @@ class CharacterAgentController:
             if not current():
                 return PreparedReply("", error="cancelled")
             before = self.reply_language.current(setting)
-            if source in ("text", "voice"):
+            if source in ("text", "voice") and not trace.get("emote"):  # its words are in the language of the pages
                 self.reply_language.observe(setting, text, typed=source == "text")
             turn_ids, history = [], []
             names = {**{cid: card["name"] for cid, card in server.characters.named_cards().items()}, **given_names(server)}

@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { Emote } from '../../../../protocol/ui-bridge/desktop.mts';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { navigate } from '../../shell/nav';
 import { Btn } from '../../ui';
@@ -8,6 +9,7 @@ import { Bubble, UserHead } from '../../ui/game';
 import { MessageText } from '../../features/message';
 import type { WireGuideAction, WireTurn } from '../../domain/wire/context';
 import { GuideActions } from '../../features/message/GuideActions';
+import { EmoteFace } from './Emotes';
 import { useMessageMenu, type MessageMenuProps } from './MessageMenu';
 import { useRowIn } from './motion';
 import { ReplyFiles } from './ReplyFiles';
@@ -54,6 +56,8 @@ export interface TextMessageProps extends Omit<MessageMenuProps, 'onQuote'> {
   guideActions?: readonly WireGuideAction[];
   /** The sticker she sent with it. */
   sticker?: Stickers[string];
+  /** The emote the user sent, whose meaning text is. */
+  emote?: Emote;
   turnId?: string;
   /** Her latest reply while 语音 is on without a voice model: a line under it says so and leads to 功能 › 语音. */
   textOnly?: boolean;
@@ -82,7 +86,7 @@ function MyHead() {
 }
 
 /** User line (his bubble on the right) or her reply (her bubble beside her head on the left), with 「新增记忆 n 条」 below; the memories it used open from its menu. */
-export const TextMessage = memo(function TextMessage({ mine, at, text, roleName, state, failure, source, streaming, selected, mems, learned = [], files, conv, guideActions = [], sticker, headUrl, first = true, fresh, turnId, textOnly, onQuote, onOpenTrace }: TextMessageProps) {
+export const TextMessage = memo(function TextMessage({ mine, at, text, roleName, state, failure, source, streaming, selected, mems, learned = [], files, conv, guideActions = [], sticker, emote, headUrl, first = true, fresh, turnId, textOnly, onQuote, onOpenTrace }: TextMessageProps) {
   const { t } = useTranslation(['chat', 'common', 'domain']);
   const via = source ? turnSource(source) : undefined;
   const ended = (state ? turnState(state) : undefined) ?? (!mine && state === 'completed' && !text.trim() && !guideActions.length && !sticker ? t('domain:reply.empty') : undefined);
@@ -92,7 +96,7 @@ export const TextMessage = memo(function TextMessage({ mine, at, text, roleName,
     <div ref={row} className={styles.msg} data-g="cell" data-kind={mine ? 'me' : 'ai'} data-first={first || undefined} data-sel={selected || undefined} data-new={fresh || undefined}>
       <Who name={mine ? t('message.user') : roleName} at={at} via={via} />
       <Bubble kind={mine ? 'me' : 'her'} head={mine ? undefined : headUrl} own={mine && <MyHead />} name={roleName} first={first} tabIndex={-1} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
-        {(text || streaming) && <MessageText text={text} streaming={streaming} />}
+        {emote ? <EmoteFace src={emote.icon} name={text} /> : (text || streaming) && <MessageText text={text} streaming={streaming} />}
         {!mine && !streaming && guideActions.length > 0 && <GuideActions turnId={turnId} actions={guideActions} />}
         {ended && <p className={styles.ended}>{failure ? <ReplyFailure {...failure} /> : `■ ${ended}`}</p>}
       </Bubble>

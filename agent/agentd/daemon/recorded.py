@@ -6,8 +6,10 @@ import time
 from brain import persona
 from brain.language import localized
 from brain.persona import BASE_LANGUAGE, cue
+from daemon.line import TEXT_HOLD_MAX_MS
 from observation.privacy import saved_switch
 from observation.user_now import ABSENT
+from traces.trace_store import new_trace_id
 
 # touch -> the emotion of its sound where her nature names none
 TOUCH_FELT = {"pat": "happy", "pinch": "surprised", "drag": "surprised"}
@@ -24,10 +26,12 @@ class RecordedMixin:
     def _records_on(self):
         return self.own_sounds is not None and saved_switch(self.privacy_config, "voice_own_sounds")
 
-    def _records_heard(self):
-        """Whether a recording may be heard now, whatever she says herself."""
+    def _records_heard(self, asked=False):
+        """Whether a recording may be heard now, whatever she says herself. asked: it answers what the user sent her, so what silences her
+        reply alone silences it."""
         return self._records_on() and time.monotonic() >= self._sounds_held and not self.closing \
-            and not self._text_only("proactive", language=False) and not self.live.active() and not self._voice_trials and self.gate.moment().touched and not any(self.user_now.snapshot()["flags"][why] for why in ("fullscreen", "user_speaking"))
+            and not self._text_only("text" if asked else "proactive", language=False) and not self.live.active() and not self._voice_trials \
+            and (asked or self.gate.moment().touched and not any(self.user_now.snapshot()["flags"][why] for why in ("fullscreen", "user_speaking")))
 
     def _speaks_chinese(self):
         return self.word_language() == BASE_LANGUAGE
@@ -50,6 +54,18 @@ class RecordedMixin:
         """Plays one of the sounds names, unless she talks, is about to or has paused in what she says."""
         if names and self._records_heard() and not self.talks() and all(line.utterance_id is None for line in tuple(self._live_lines)):
             self.own_sounds.sound(names, words=self._speaks_chinese())
+
+    def answer_emote(self, emote):
+        """Her sound, her face and a gesture for an emote (Message.emote) the user sent, ahead of any words."""
+        self.cut_recording()
+        if self._records_heard(asked=True) and not self._voice_busy():
+            own, names, words = self.own_sounds, emote["sounds"], self._speaks_chinese()
+            kinds = dict.fromkeys(name.rpartition("_")[0] for name in names)
+            # The next best where she has none of them, or the one she has was heard last.
+            own.sound(names, words) or own.sound([name for kind in kinds for name in own.kind(kind)], words)
+        line_id, generation, trace_id = "emote-" + secrets.token_hex(6), self.turn_generation, new_trace_id()
+        self._clause_intent(line_id, emote["intent"], emote["emotion"], generation, trace_id, None)
+        self._text_line(line_id, generation, trace_id, TEXT_HOLD_MAX_MS)
 
     def sound_of_touch(self, kind, emotion):
         """kind: of TOUCH_FELT. emotion: what it puts on her face, None for nothing."""

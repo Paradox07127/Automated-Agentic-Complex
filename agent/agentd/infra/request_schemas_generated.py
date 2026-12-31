@@ -1107,7 +1107,64 @@ REQUEST_SCHEMAS = {'agent-artifact-revert-request.json': {'type': 'object',
                                                                                                                  'reply']}},
                                                                                 'required': ['turn_id',
                                                                                              'part'],
-                                                                                'additionalProperties': False}},
+                                                                                'additionalProperties': False},
+                                                                 'emote': {'type': 'object',
+                                                                           'description': 'The emote the '
+                                                                                          'user sent, whose '
+                                                                                          'meaning text is. '
+                                                                                          'She answers it at '
+                                                                                          'once with one of '
+                                                                                          'the sounds, a '
+                                                                                          'face and a '
+                                                                                          'gesture, and '
+                                                                                          'then, with a '
+                                                                                          'model, in words.',
+                                                                           'properties': {'id': {'type': 'string',
+                                                                                                 'minLength': 1,
+                                                                                                 'maxLength': 64},
+                                                                                          'sounds': {'type': 'array',
+                                                                                                     'items': {'type': 'string'},
+                                                                                                     'maxItems': 16,
+                                                                                                     'description': 'Names '
+                                                                                                                    'in '
+                                                                                                                    'the '
+                                                                                                                    'voice/sounds.json '
+                                                                                                                    'of '
+                                                                                                                    'her '
+                                                                                                                    'package.'},
+                                                                                          'intent': {'enum': ['none',
+                                                                                                              'idle',
+                                                                                                              'listen',
+                                                                                                              'think',
+                                                                                                              'greet',
+                                                                                                              'acknowledge',
+                                                                                                              'explain',
+                                                                                                              'offer',
+                                                                                                              'uncertain',
+                                                                                                              'reassure',
+                                                                                                              'celebrate',
+                                                                                                              'apologize']},
+                                                                                          'emotion': {'enum': [None,
+                                                                                                               'happy',
+                                                                                                               'sad',
+                                                                                                               'angry',
+                                                                                                               'surprised',
+                                                                                                               'afraid',
+                                                                                                               'shy',
+                                                                                                               'worried',
+                                                                                                               'puzzled',
+                                                                                                               'serious',
+                                                                                                               'confident',
+                                                                                                               'sulky',
+                                                                                                               'disdain',
+                                                                                                               'hurt',
+                                                                                                               'sleepy',
+                                                                                                               'calm']}},
+                                                                           'required': ['id',
+                                                                                        'sounds',
+                                                                                        'intent',
+                                                                                        'emotion'],
+                                                                           'additionalProperties': False}},
                                                   'required': ['text'],
                                                   'additionalProperties': False},
                                                  {'type': 'object',

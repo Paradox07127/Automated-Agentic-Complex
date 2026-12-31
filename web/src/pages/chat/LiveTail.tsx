@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { Emote } from '../../../../protocol/ui-bridge/desktop.mts';
 import { appNow } from '../../bridge/clock';
 import { type RunTools, toolName, toolOf } from '../../data/runTools';
 import { canRetry, failedOf } from '../../domain/replyFailure';
@@ -26,6 +27,8 @@ interface LiveTailProps extends Pick<MessageMenuProps, 'onOpenTrace'> {
   headUrl?: string;
   /** Her stickers' pictures by name. */
   stickers?: Stickers;
+  /** The emotes `options.emote` names. */
+  emotes: readonly Emote[];
   frontTitle: string | null;
   /** 「已完成 · 通过」 for this conversation's latest run end, if one came by. */
   runEnd: string | null;
@@ -76,7 +79,7 @@ function Thinking({ headUrl, roleName, since, doing }: { headUrl: string | undef
 }
 
 /** The end of the stream: each such line with its live reply, then the run end (end line). */
-export function LiveTail({ replies, tools, roleName, headUrl, stickers, frontTitle, runEnd, onFront, onQueue, queueOff, onRetry, sending, mendedAt, onQuote, textOnly, onOpenTrace }: LiveTailProps) {
+export function LiveTail({ replies, tools, roleName, headUrl, stickers, emotes, frontTitle, runEnd, onFront, onQueue, queueOff, onRetry, sending, mendedAt, onQuote, textOnly, onOpenTrace }: LiveTailProps) {
   const { t } = useTranslation(['chat', 'common', 'domain', 'tasks']);
   // Lines whose 重试 is going ('going') or went ('sent'): each is sent again once; a retry the user called off ('kept') may be asked again.
   const [retried, setRetried] = useState<Record<string, 'going' | 'sent'>>({});
@@ -97,9 +100,9 @@ export function LiveTail({ replies, tools, roleName, headUrl, stickers, frontTit
         const quote = (part: 'user' | 'reply') => (onQuote && r.final && !r.line_id.startsWith('local-') ? { onQuote: (q: string) => onQuote(r, part, q) } : {});
         return (
           <div key={r.key ?? r.line_id} data-live={r.line_id}>
-            <TextMessage mine fresh at={r.at} text={r.said} roleName={roleName} onOpenTrace={onOpenTrace} {...quote('user')} />
+            <TextMessage mine fresh at={r.at} text={r.said} emote={emotes.find((e) => e.id === r.options.emote)} roleName={roleName} onOpenTrace={onOpenTrace} {...quote('user')} />
             {r.note != null ? (
-              <p className={styles.note}>{r.note}</p>
+              r.note && <p className={styles.note}>{r.note}</p>
             ) : r.side ? (
               <SideMessage at={r.at} text={text} streaming={!r.final} roleName={roleName} headUrl={headUrl} frontTitle={frontTitle} onFront={onFront} onQueue={onQueue && (() => onQueue(r.said))} queueOff={queueOff} onOpenTrace={onOpenTrace} {...quote('reply')} />
             ) : (

@@ -1,3 +1,4 @@
+import type { Emote } from '../../../../protocol/ui-bridge/desktop.mts';
 import { del, post, postWork, put, seg, stopWork } from '../../bridge/agentd';
 import { isConflict } from '../../domain/errorText';
 import { appNow } from '../../bridge/clock';
@@ -56,6 +57,8 @@ export interface ChatDeps {
   conv: Conversation | null;
   /** The topic on screen now (null: none); the actions are made per render, a request outlives them. */
   shown: () => string | null;
+  /** The emotes `SendOptions.emote` names. */
+  emotes: readonly Emote[];
   /** The selected tab's character, whose conversations the page shows; null before the character list is read. */
   character: string | null;
   /** `/state` character, the one on the desktop; null before it is read. */

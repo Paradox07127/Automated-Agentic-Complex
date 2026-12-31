@@ -35,6 +35,68 @@
             "part"
           ],
           "additionalProperties": false
+        },
+        "emote": {
+          "type": "object",
+          "description": "The emote the user sent, whose meaning text is. She answers it at once with one of the sounds, a face and a gesture, and then, with a model, in words.",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "sounds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 16,
+              "description": "Names in the voice/sounds.json of her package."
+            },
+            "intent": {
+              "enum": [
+                "none",
+                "idle",
+                "listen",
+                "think",
+                "greet",
+                "acknowledge",
+                "explain",
+                "offer",
+                "uncertain",
+                "reassure",
+                "celebrate",
+                "apologize"
+              ]
+            },
+            "emotion": {
+              "enum": [
+                null,
+                "happy",
+                "sad",
+                "angry",
+                "surprised",
+                "afraid",
+                "shy",
+                "worried",
+                "puzzled",
+                "serious",
+                "confident",
+                "sulky",
+                "disdain",
+                "hurt",
+                "sleepy",
+                "calm"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "sounds",
+            "intent",
+            "emotion"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -73,6 +135,17 @@
   "examples": [
     {
       "text": "静音"
+    },
+    {
+      "text": "太棒了",
+      "emote": {
+        "id": "great",
+        "sounds": [
+          "laugh_01"
+        ],
+        "intent": "celebrate",
+        "emotion": "happy"
+      }
     }
   ]
 }

@@ -1,6 +1,7 @@
 import { Fragment, memo, useEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Message } from '../../domain';
+import type { Emote } from '../../../../protocol/ui-bridge/desktop.mts';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import i18next, { intlLocale } from '../../i18n';
 import { TimeMark } from '../../ui/game';
@@ -75,6 +76,7 @@ export interface MessageListProps extends Pick<TextMessageProps, 'roleName' | 'h
   names: Record<string, string>;
   /** The stickers' pictures of each character, by id and name. */
   stickers: Record<string, Stickers | undefined>;
+  emotes: readonly Emote[];
   now: number;
   /** Why a stored failed turn failed. */
   failureOf: (turnId: string) => TextMessageProps['failure'];
@@ -141,7 +143,7 @@ export function MessageList(p: MessageListProps) {
   const row = (m: Message, i: number) => {
     switch (m.kind) {
       case 'me':
-        return <TextMessage mine at={m.at} text={m.text} roleName={roleName} first={first[i]!} onQuote={onQuote} />;
+        return <TextMessage mine at={m.at} text={m.text} emote={p.emotes.find((e) => e.id === m.emote)} roleName={roleName} first={first[i]!} onQuote={onQuote} />;
       case 'ai': {
         const other = m.character_id != null && roleId != null && m.character_id !== roleId;
         return (

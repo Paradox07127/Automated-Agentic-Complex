@@ -29,6 +29,7 @@
     "filesWait_other": "{{count}} 个文件未随本条消息发送：本条消息已附带上一条消息留下的文件，每条消息只能附带一组。这些文件仍保留在输入框上方，会随下一条消息发送；不需要时可移除",
     "addFile": "添加文件或图片",
     "attachLook": "附带当前屏幕识读",
+    "emotes": "战术表情",
     "removeFile": "移除 {{name}}",
     "removeLook": "移除屏幕识读",
     "kernelNotReady": "AI 引擎未就绪",
