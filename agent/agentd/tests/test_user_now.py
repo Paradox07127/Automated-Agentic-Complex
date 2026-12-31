@@ -87,6 +87,17 @@ class UserNowTest(unittest.TestCase):
             self.beat(1, idle_s=0, **fields)
             self.assertEqual(self.returns(), [], fields)
 
+    def test_who_watched_without_a_key_is_away_from_the_end_of_it(self):
+        for film, fields in ((True, {}), (False, {"front_video": True})):
+            self.setUp()
+            self.now.film = lambda: film
+            for second in range(3600):
+                self.beat(1, idle_s=float(second), **fields)
+            end, film = self.ts, False
+            for second in range(3600, 3610):
+                state = self.beat(1, idle_s=float(second))
+            self.assertEqual((state["presence"], state["absence"]["since"]), ("away", end), fields)
+
     def test_lock_sleep_wake_unlock_is_one_absence(self):
         start = self.ts
         self.beat(idle_s=0)

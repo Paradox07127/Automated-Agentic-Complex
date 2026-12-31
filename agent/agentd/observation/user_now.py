@@ -108,7 +108,7 @@ class UserNow:
         self._typing = False
         self._stage_hard = False
         self._turn = None  # [live() of the latest turn the user started, ts it was first seen over or None]
-        self._turned_at = float("-inf")
+        self._there_at = float("-inf")  # when something other than input last showed the user there
         self._overrides = {"dnd_until": None, "hidden": False}
         self._state = {"revision": 0, "presence": "unknown", "doing": "other", "why": None, "input_active": False, "typing": False,
                        "flags": {"fullscreen": False, "music": False, "user_speaking": False},
@@ -257,10 +257,10 @@ class UserNow:
             occupied = flag("front_video") or self.film() or flag("camera_active") or flag("mic_active") or \
                 flag("fullscreen") and sum(self._gpu) >= GPU_MIN or flag("screen_captured") or mode in ("exclusive", "presentation")
             turning = self._turning(ts)
-            if turning:
-                self._turned_at = ts
             raw = "asleep" if self._asleep else "locked" if self._locked else \
                 "away" if idle is not None and idle >= AWAY_AFTER and not occupied and not turning else "present"
+            if turning or occupied and raw == "present":
+                self._there_at = ts
             if turning and raw == "present":
                 self._pending.pop("presence", None)
                 presence = state["presence"] = raw
@@ -270,7 +270,7 @@ class UserNow:
             if presence in ABSENT and state["absence"] is None:
                 self._absences += 1
                 state["absence"] = {"id": f"{self._boot}-{self._absences}",
-                                    "since": max(beat["ts"] - (idle or 0), self._turned_at)}
+                                    "since": max(beat["ts"] - (idle or 0), self._there_at)}
             elif presence == "present" and state["absence"] is not None:
                 state["absence"] = None
             state["input_active"] = presence == "present" and idle is not None and idle <= TYPING_IDLE
