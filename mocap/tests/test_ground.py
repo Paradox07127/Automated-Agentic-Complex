@@ -68,11 +68,20 @@ class GroundTests(unittest.TestCase):
             stand, down = ground.Ground(), []
             for k in range(2 * rate):
                 joints = _pose(0).astype(float)
-                joints[[13, 15, 16, 17]] += [0.05 * np.sin(4 * np.pi * k / rate), 0.02, 0]
+                joints[[13, 15, 16, 17]] += [0.07 * np.sin(4 * np.pi * k / rate), 0.02, 0]
                 down.append(stand(joints, SEEN, 1 / rate)[1])
             downs.append(down[::rate // 30])
         self.assertIn([False, True], downs[0])
         np.testing.assert_array_equal(*downs)
+
+    def test_a_foot_that_stands_carries_on_while_the_other_swings(self):
+        stand, downs = ground.Ground(), []
+        for k in range(30):
+            joints = _pose(0).astype(float)
+            joints[[14, 18, 19, 20]] += [0.15 * np.sin(np.pi * k * DT * 3), 0.02, 0]
+            # The camera's shake is taken for a foot's speed over the background, in m/s.
+            downs.append(stand(joints, SEEN, DT, np.array([[0.4, 0], [0.3, 0]]))[1])
+        self.assertTrue(np.all(downs, axis=0)[0], downs)
 
     def test_of_two_feet_as_low_the_one_that_stays_with_the_background_carries(self):
         """A foot lifted in front of a camera looks like one that goes back on the floor."""
@@ -85,6 +94,21 @@ class GroundTests(unittest.TestCase):
             _, down = stand(joints, SEEN, DT, steps(flat, joints, np.array([[1, 0, pan], [0, 1, 0]]), DT))
         self.assertEqual(down, [False, True])
         self.assertIsNone(steps(flat, joints, None, DT))
+
+    def test_the_foot_that_stands_carries_while_the_camera_walks_along(self):
+        """The floor is nearer than the background: past such a camera it goes back faster, and the feet on it do too."""
+        stand, feet = ground.Ground(), ([13, 15, 16, 17], [14, 18, 19, 20])
+        for k in range(90):
+            step, s = divmod(k * DT / 0.5, 1)  # half a second each
+            swings = int(step % 2)
+            joints, speeds = _pose(0).astype(float), np.full((2, 2), [-1.3, 0])
+            joints[feet[1 - swings], 0] += 0.3 - 0.6 * s
+            joints[feet[swings]] += [-0.3 + 1.2 * (s - np.sin(2 * np.pi * s) / (2 * np.pi)) - 0.6 * s, 0.06 * np.sin(np.pi * s), 0]
+            speeds[swings, 0] += 2.4 * (1 - np.cos(2 * np.pi * s))
+            down = stand(joints, SEEN, DT, speeds)[1]
+            if step:
+                self.assertTrue(down[1 - swings], (step, s))
+                self.assertFalse(down[swings] and 0.25 < s < 0.75, (step, s))
 
     def test_both_feet_let_go_in_a_jump_and_carry_again_after_it(self):
         for rate in (30, 60):
@@ -157,7 +181,7 @@ class GroundTests(unittest.TestCase):
                     twisted = max(twisted, *(abs((way - ways[0] + np.pi) % (2 * np.pi) - np.pi) for way in ways[1:]))
                     was = feet, down
                 self.assertEqual(steps.min() > 1, speed > 0, (rate, speed, steps))
-                self.assertLess(np.degrees(twisted), 65 if speed < 4 else 120, (rate, speed))
+                self.assertLess(np.degrees(twisted), 65 if speed < 4 else 100, (rate, speed))
 
     def test_a_leg_held_up_comes_down_beside_the_other_when_the_picture_loses_both(self):
         stand, joints, seen, up = ground.Ground(), _pose(0).astype(float), SEEN.copy(), [11, 13, 15, 16, 17]

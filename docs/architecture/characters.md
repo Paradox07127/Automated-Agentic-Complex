@@ -66,7 +66,7 @@ Apple Silicon Mac 上用 Python 3.12 运行一次 `motion/setup_mac.py <部署�
 |---|---|
 | `server.py` | HTTP 服务：`GET /v1/health`、`POST /v1/analyze`（整段视频/URL 分析）、`GET /v1/stream`（WebSocket，实时逐帧推理）；带 `--token-file` 启动时均校验 `Authorization: Bearer <token>`，不带则不校验 |
 | `backend_instant.py` | 单帧与整段 InstantHMR（CoreML/CUDA/CPU）身体与手指 + MediaPipe 面部表情 |
-| `ground.py` | 把姿态立到水平地面上：去掉镜头的倾斜，判断哪只脚撑着身体，腿没拍到时换成站姿，她站在原地，身体转过去时两只脚轮流挪过去 |
+| `ground.py` | 把姿态立到水平地面上：去掉镜头的倾斜，判断哪只脚撑着身体（镜头跟着人走时，地面比远处的背景退得快，这个差从站着的那只脚量出来，再减掉），腿没拍到时换成站姿，她站在原地，身体转过去时两只脚轮流挪过去，落后越多挪得越快 |
 | `smoothing.py` | 用前后的画面稳定同一个人的姿态：手脚或整个身体只在一张画面里跑开的不算；左右腿认反时腿停在原处，最多 0.35 秒；整个人突然转向先不信，接连几张画面方向一致、满 0.12 秒（录好的视频 0.3 秒）才信，信了就转过去，不一下子翻过去 |
 | `sequence.py` | `analyze` 返回的 npz 格式 `endfield-mocap-sequence/v1` |
 | `backdrop.py` | 背景从上一帧到这一帧怎么移动，也就是镜头做了什么；用来分清哪只脚在动 |

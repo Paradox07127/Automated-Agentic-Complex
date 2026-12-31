@@ -18,12 +18,15 @@ UNSEEN_AFTER, SEEN_AFTER, LEGS_FADE = 0.15, 0.3, 0.35  # seconds
 FEET = [4, 6, 7, 8], [5, 9, 10, 11]  # of STAND: each ankle with its sole
 ASTRAY = 0.13  # metres from its place under the body at which a foot of made-up legs steps back there: a turn of 40 degrees
 STRIDE, LIFT = 0.25, 0.03  # seconds that such a step takes, and metres that it lifts the foot
+HURRY = 1.0  # radians that a foot is behind the body, past which the step takes as many times less
 UPWARD = 0.2  # share of it at both ends in which the foot goes only up or down: the average over a clip's frames would drag one that still stands
 APART_SECONDS = 0.03  # over which, at least, the speed between the feet is taken
 STEP_SECONDS = 0.08  # over which a foot's speed in the picture is averaged
-DOWN, OFF = (0.04, 0.35), (0.08, 0.60)  # metres over the lowest point and m/s between the feet: a foot comes down within the first pair, lifts past the second
+FLOOR_SECONDS = 0.2  # over which the floor's own speed over the background is
+DOWN, OFF = (0.04, 0.5), (0.08, 0.7)  # metres over the lowest point and m/s, over the floor or between the feet: a foot comes down within the first pair, lifts past the second
 RAISED = 0.15  # least sine of the slope, to the trunk, from a foot that stands to one held up
 JUMP, TOP_SECONDS = 0.10, 0.12  # metres that both feet rise in a jump, and more than the time it hangs at its top
+HANGS = 0.35  # m/s up or down under which feet hang there, or stand
 
 
 def _turn_up(up):
@@ -68,6 +71,7 @@ class Ground:
         # Of the feet of made-up legs: the yaw each came down with, how far off it then was in x and z, which one steps and how much of its step is done.
         self._yaw, self._off, self._stepping, self._done = None, np.zeros((2, 3)), None, 0.0
         self._down = [True, True]
+        self._floor = np.zeros(2)  # how fast the floor goes past the background, in m/s to the right and down the picture
         # Of each foot: the metres it rose since it last stood, the seconds since it last rose or fell, and whether a jump has it in the air.
         self._high, self._rest, self._air = np.zeros(2), np.zeros(2), np.zeros(2, bool)
         self._apart = deque()  # (seconds ago, from the right foot to the left one), the oldest first
@@ -111,10 +115,12 @@ class Ground:
             self._stepping, self._done = int(np.argmax(astray)), 0.0
         k = self._stepping
         if k is not None:
-            before, self._done = self._done, min(1.0, self._done + dt / STRIDE)
+            behind = (yaw - self._yaw + np.pi) % (2 * np.pi) - np.pi
+            hurry = max(1.0, np.abs(behind).max() / HURRY)
+            before, self._done = self._done, min(1.0, self._done + hurry * dt / STRIDE)
             left, still = (np.clip((1 - UPWARD - done) / (1 - 2 * UPWARD), 0, 1) for done in (before, self._done))  # of the way
             share = 1 - still / left if left else 1.0
-            self._yaw[k] += share * ((yaw - self._yaw[k] + np.pi) % (2 * np.pi) - np.pi)
+            self._yaw[k] += share * behind[k]
             self._off[k] *= 1 - share
             feet[k] = _turned(STAND[FEET[k]], self._yaw[k]) + self._off[k] + [0, LIFT * np.sin(np.pi * self._done), 0]
             if self._done == 1:
@@ -157,18 +163,26 @@ class Ground:
         speed = np.linalg.norm(apart - self._apart[0][1]) / max(self._apart[0][0], APART_SECONDS) if self._apart else 0.0
         self._apart.append((0.0, apart))
         over = height - min(height.min(), joints[HANDS, 1].min() + 0.05, joints[HIPS + KNEES, 1].min() - 0.05)
+        steps = steps if self._there else None
+        self._jump(steps, dt)
+        if steps is not None:
+            # Nearer than the background, the floor goes past it when the camera goes along with a walk: the one foot that stands shows how fast.
+            low = int(np.argmin(over))
+            if over[low] < DOWN[0] < over[1 - low] and not self._air.any():
+                self._floor += min(1, dt / FLOOR_SECONDS) * (steps[low] - self._floor)
+            steps = steps - self._floor
         # A foot lifted a little looks like one further back on the floor: which of them moves tells better than which is lower.
         still = height if steps is None else np.linalg.norm(steps, axis=1)
-        self._jump(steps if self._there else None, dt)
+        speeds = np.full(2, speed) if steps is None else np.minimum(speed, still)
         for k in (0, 1):
             most, fastest = OFF if self._down[k] else DOWN
-            stays = speed < fastest or still[k] <= still[1 - k] if self._there else k != self._stepping
+            stays = speeds[k] < fastest or still[k] <= still[1 - k] if self._there else k != self._stepping
             self._down[k] = bool(not self._air[k] and over[k] < most and stays)
         return list(self._down)
 
     def _jump(self, steps, dt):
         """Between the feet nothing tells a jump: both rise over the background."""
         rise = np.zeros(2) if steps is None else steps @ (self.up[:2] * [1, -1])
-        self._rest = np.where(np.abs(rise) < DOWN[1], self._rest + dt, 0)
+        self._rest = np.where(np.abs(rise) < HANGS, self._rest + dt, 0)
         self._high = np.where(self._rest > TOP_SECONDS, 0, np.maximum(self._high + dt * rise, 0))
         self._air = (self._high > DOWN[0]) & (self._air | (self._high.min() > JUMP))
