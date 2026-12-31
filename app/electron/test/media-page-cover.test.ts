@@ -13,6 +13,9 @@ class FakeTrack {
 /** How the next `getUserMedia` of a source answers; each track it gave, by source; the size of the next pushed picture. */
 const media = { open: async (_id: string) => {}, tracks: [] as [string, FakeTrack][], pushed: { width: 100, height: 100 } };
 
+// Electron's Chromium has it; Node 24, which runs the tests on Windows, has not.
+Uint8Array.fromBase64 ??= text => Uint8Array.from(Buffer.from(text, 'base64'));
+
 /** Sends the media page one request; its reply is `[result, error]`. */
 const mediaPage = (() => {
   let page: Promise<(request: MediaMessage) => Promise<unknown[]>> | undefined;

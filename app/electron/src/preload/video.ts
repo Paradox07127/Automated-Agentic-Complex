@@ -54,7 +54,7 @@ export class VideoTrack {
     }
     this.timestamp = Math.max(this.timestamp + 1, Math.round(performance.now() * 1000));
     const frame = await this.decode(new EncodedVideoChunk({
-      type: 'key', timestamp: this.timestamp, data: Uint8Array.from(atob(avc), c => c.charCodeAt(0)),
+      type: 'key', timestamp: this.timestamp, data: Uint8Array.fromBase64(avc),
     }));
     try {
       if (frame.displayWidth !== width || frame.displayHeight !== height) throw new Error('geometry_changed');
