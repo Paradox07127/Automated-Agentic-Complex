@@ -20,8 +20,6 @@ APPEARANCE = 'model'
 EXPRESSIONS = 'animation/expression-availability.json'
 # Rig axes -> the game's mesh axes: Z up, facing -Y.
 MESH = np.array([[1., 0, 0], [0, 0, -1], [0, 1, 0]])
-# Meshes of the base's sources that are no part of its body: the seat a clip shows and the desktop's weather.
-KEPT = ('S_prop_', 'desktop-weather-')
 DROPPED = ('actor-cloth.json', 'animated-shader-properties.json', 'efmi-lod1-bones.json', 'weapon-presentations.json', 'weapon-visibility-events.json',
            'touch-reactions.json', 'mod-settings.json', 'hit-capsules.json', 'composites.json', 'stage.json', 'source-animator-parameters.json',
            'cloth-layers.json', 'effects.json', 'material-effects.json', 'face-shapes.json')
@@ -34,6 +32,12 @@ LENGTHS = {'locomotion.json': ('walk_loop_speed_mps', 'distance_to_cut_m', 'dist
            'seat-anchors.json': ('pelvis', 'seat_height', 'seat_centre', 'foot_low', 'bbox_min', 'bbox_max')}
 # The bounds, in metres, the player holds directional-locomotion.json's least walk to.
 LEAST_MOVE = (.02, 1.)
+
+
+def item(row):
+    """Whether the palette's mesh is no part of the base's body but a thing its clips show: a seat, or what a hand holds. A part of
+    the body that only some clips show hangs on many bones."""
+    return bool(row.get('visible_with_clips')) and len(row['bones']) == 1 and not row['mesh'].startswith('outfit:')
 
 
 class Copy(import_outfit.Copy):
@@ -295,6 +299,8 @@ def base_soles(doc, fit):
 def move_clips(work, fit, before, contacts):
     """Rewrite every clip's keys for the new body."""
     name = work.entry['actor_archive']['file']; manifest = read_json(work.root/name); keep = fit.kept(); done = {}
+    # What a hand holds hangs on a node that is none of the body's and turns in the hand.
+    hung = {b['source_transform_id'] for m in work.palette['meshes'] if item(m) for b in m['bones']}; keep[[n['index'] for n in fit.nodes if n.get('source_id') in hung]] = True
     for row in manifest['clips']:
         document = read_json(work.root/row['file']); entry = document['keys']['file']
         wrap = clips.held(document.get('curve_wrap') or (0, 0))
@@ -330,14 +336,14 @@ def write(base, model, character, name, card, out, version='1.0.0', lore=None, v
         with ThreadPoolExecutor(1) as beside:painting = beside.submit(kit.paint, model, told, shades, work.source if materials else None, work.read_blob); faces = face.fit(work, model, fit)
         painting.result(); offered(work); settings, conditions = switches.read(model)
         clones, drawn, fronts, segments, vertices = add_meshes(work, model, fit, chosen, faces, conditions); cutout.write(work, model, drawn); outline(work, model, drawn, fronts, segments)
-        gone = lambda mesh: not mesh.startswith('outfit:'+APPEARANCE+'/') and not mesh.startswith(KEPT)
-        outfit_compose.remove_meshes(work.source, work.graph, work.palette, gone)
+        items = {m['mesh'] for m in work.palette['meshes'] if item(m)}
+        outfit_compose.remove_meshes(work.source, work.graph, work.palette, lambda mesh: mesh not in items and not mesh.startswith(('outfit:'+APPEARANCE+'/', 'desktop-weather-')))
         names = {c: 'S_actor_'+character+'_'+c.split('/', 1)[1].split('_', 3)[3] for c in clones}
         for doc in (segments, work.source['draws'], work.palette['meshes'], *(p.get('geometry', []) for p in work.graph['passes'])):
             for row in doc:row['mesh'] = names.get(row['mesh'], row['mesh'])
         for m in work.palette['meshes']:
             m.pop('appearances', None)
-            if m['mesh'].startswith('S_prop_'):
+            if m['mesh'] in items:
                 for b in m['bones']:b['bindpose_row_major'] = [*times(b['bindpose_row_major'][:12], float(fit.scale)), *b['bindpose_row_major'][12:]]
         work.source.pop('texture_variants', None); work.source.pop('lower_meshes', None); work.palette['character'] = character
         work.pack.update(id=character, appearances=[dict(id='default', name=name)]); work.pack.pop('layers', None); work.pack.pop('source', None)

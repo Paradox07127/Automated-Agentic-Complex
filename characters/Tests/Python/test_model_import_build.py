@@ -26,13 +26,13 @@ RAW = box.ModelImport().clip([(rig()[1]['hips'], 'position', 1, [1., 1.1])])
 
 
 class ModelImportBuild(unittest.TestCase):
-    def copy(self, stage, keys, entries):
-        """(the Copy, its move_clips to call) of a base in `stage` whose clip `a` has the keys entry `keys`."""
+    def copy(self, stage, keys, entries, raw=RAW, meshes=()):
+        """(the Copy, its move_clips to call) of a base in `stage` whose clip `a` has the keys entry `keys`, of the bytes `raw`, and whose palette has `meshes`."""
         nodes, slots = rig(); fit = skeleton.Fit(nodes, slots, box.ModelImport().model())
-        held = SimpleNamespace(path=stage, entries=set(entries), read=lambda name: RAW)
+        held = SimpleNamespace(path=stage, entries=set(entries), read=lambda name: raw)
         entry = {k: dict(file=k+'.json') for k in ('source', 'graph', 'presentation', 'actor_archive')}
         for name, doc in dict(native=entry, source=dict(draws=[dict(mesh='face'), dict(mesh='face', material_effect='melts'), dict(mesh='hair')]),
-                              graph=dict(passes=[dict(id='main', draws=[0, 1, 2])], sampler_overrides={}, frame_inputs=dict(visible_draws=[], state_overrides=[], overrides=[])), presentation=dict(animation=dict(palette_contract=dict(file='palette.json'))), palette={}, rig=dict(nodes=nodes),
+                              graph=dict(passes=[dict(id='main', draws=[0, 1, 2])], sampler_overrides={}, frame_inputs=dict(visible_draws=[], state_overrides=[], overrides=[])), presentation=dict(animation=dict(palette_contract=dict(file='palette.json'))), palette=dict(meshes=[*meshes]), rig=dict(nodes=nodes),
                               actor_archive=dict(rig=dict(file='rig.json'), clips=[dict(name='a', file='a.json', curve_count=1)]), a=dict(keys=dict(file=keys))).items():
             (stage/(name+'.json')).write_text(json.dumps(doc), encoding='utf-8')
         work = build.Copy(SimpleNamespace(root=PackagePath(held, stage), overlay=stage, native_ref=dict(file='native.json')))
@@ -52,6 +52,19 @@ class ModelImportBuild(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             work, _ = self.copy(Path(folder), 'a.keys', []); self.assertEqual((work.source['draws'], work.graph['passes'][0]['draws']), ([dict(mesh='face'), dict(mesh='hair')], [0, 1]))
 
+
+    def test_a_model_keeps_what_the_base_s_clips_put_in_a_hand(self):
+        row = lambda mesh, bones=1, **shown: dict(mesh=mesh, bones=[{}]*bones, **shown); read = dict(visible_with_clips=['read'])
+        rows = [row('S_prop_bench', **read), row('S_npc_book', **read), row('body'), row('body_glow', 16, **read), row('outfit:coat/pin', **read), row('S_npc_unused', visible_with_clips=[])]
+        self.assertEqual([r['mesh'] for r in rows if build.item(r)], ['S_prop_bench', 'S_npc_book'])
+
+    def test_what_a_hand_holds_turns_as_in_the_base_s_clip(self):
+        nodes, slots = rig(); mount = next(n for n in nodes if n['path'].endswith('hair_jnt')); raw = box.ModelImport().clip([(mount['index'], 'rotation', 0, [.3, .3])])
+        book = dict(mesh='book', bones=[dict(source_transform_id=mount['source_id'])], visible_with_clips=['a'])
+        for meshes, kept in (([], []), ([book], [mount['index']])):
+            with self.subTest(meshes=meshes), tempfile.TemporaryDirectory() as folder:
+                work, move = self.copy(Path(folder), 'a.keys', ['a.keys'], raw, meshes); move()
+                self.assertEqual(keys_v2.unpacked((Path(folder)/'a.keys').read_bytes())[1]['node'].tolist(), kept)
 
     def test_a_switch_draws_what_it_hides_while_off_and_what_it_shows_while_on(self):
         model = box.ModelImport().model(); model.switches = [Switch('脱外套', [], [1]), Switch('照れ', [0], [])]; settings, conditions = switches.read(model)
