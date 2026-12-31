@@ -25,7 +25,7 @@ from personal.memory import Memory
 from personal.timed import Timed, merge
 from sessions.registry import Registry
 from test_user_store_migrations import old_entries
-from traces.trace_store import TraceStore, new_trace_id
+from traces.trace_store import TURN_TRACE, TraceStore, new_trace_id
 
 
 class BriefDayTest(unittest.TestCase):
@@ -271,23 +271,41 @@ class BriefDayTest(unittest.TestCase):
         self.assertEqual({(e['kind'], e['title'], e['reason']) for e in self.brief()['errors']},
                          {('session', '修测试', None), ('session', None, None)})
 
-    def test_masks_are_recorded_by_kind_and_count_only(self):
+    def test_masks_are_recorded_by_kind_and_count_only_in_one_event_a_minute(self):
         from brain.egress import EgressPolicy
         from daemon.switches import SwitchesMixin
         self.permissions['screenshots'] = True
         shell = SimpleNamespace(_trace=lambda kind, trace_id, **fields: self.trace.emit(kind, trace_id, **fields))
         egress = EgressPolicy()
         egress.on_masked = lambda counts: SwitchesMixin.egress_masked(shell, counts)
+        checked = lambda: [e for e in trace_events(self.trace) if e['kind'] == 'egress.checked']  # noqa: E731
         self.at = self.clock(8)
         egress.observed('mail a@example.com or b@example.com, key sk-ant-abcdefabcdef')
         egress.observed('nothing here')
-        [checked] = [e for e in trace_events(self.trace) if e['kind'] == 'egress.checked']
-        self.assertEqual(checked['attrs'], {'result': 'pass', 'category': 'email', 'redactions': 3,
-                                            'kinds': {'key': 1, 'email': 2}})
-        self.assertNotIn('example', json.dumps(self.trace.turn(checked['trace_id'], with_text=True)))
+        [first] = checked()  # which stores it
+        self.assertEqual(first['attrs'], {'result': 'pass', 'category': 'email', 'redactions': 3,
+                                          'kinds': {'key': 1, 'email': 2}})
+        for second in (20, 59):
+            self.at = self.clock(8) + second
+            egress.observed('key sk-ant-abcdefabcdef and sk-ant-fedcbafedcba')
+        [whole] = checked()
+        self.assertEqual(whole, {**first, 'attrs': {'result': 'pass', 'category': 'key', 'redactions': 7,
+                                                    'kinds': {'key': 5, 'email': 2}}})
+        turn = new_trace_id()
+        traced = TURN_TRACE.set(turn)
+        egress.observed('mail c@example.com')
+        egress.observed('mail d@example.com')
+        TURN_TRACE.reset(traced)
+        self.at = self.clock(8) + 60
+        egress.observed('mail e@example.com')
+        self.assertEqual([(e['trace_id'] == turn, e['attrs']['redactions']) for e in checked()], [(False, 7), (True, 2), (False, 1)])
+        self.assertNotIn('example', json.dumps(trace_events(self.trace)))
         body = self.brief()
-        self.assertEqual(body['items']['mask']['today'], 3)
-        self.assertEqual(body['masked'], [{'key': 'email', 'count': 2}, {'key': 'key', 'count': 1}])
+        self.assertEqual(body['items']['mask']['today'], 10)
+        self.assertEqual(body['masked'], [{'key': 'key', 'count': 5}, {'key': 'email', 'count': 5}])
+        self.trace.clear()
+        egress.observed('mail f@example.com')
+        self.assertEqual([e['attrs']['redactions'] for e in checked()], [1])
 
     def test_a_repeating_reminder_stays_in_the_day_at_each_time_it_came_due_until_it_is_deleted(self):
         self.now = self.clock(8)

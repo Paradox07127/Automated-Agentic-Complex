@@ -413,9 +413,7 @@ class SwitchesMixin:
                 self.thoughts.back(event["data"]["away_s"], self.greeting_owed())
 
     def egress_masked(self, counts):
-        self._trace("egress.checked", TURN_TRACE.get() or new_trace_id(), attrs={
-            "result": "pass", "category": max(counts, key=counts.get), "redactions": sum(counts.values()),
-            "kinds": counts})
+        self._trace("egress.checked", TURN_TRACE.get() or new_trace_id(), attrs={"kinds": counts})
 
     def load_quiet(self):
         self._hours_skipped = float(self.memory.setting("quiet_hours_skipped") or 0)

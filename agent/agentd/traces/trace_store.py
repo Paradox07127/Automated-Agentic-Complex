@@ -1,3 +1,4 @@
+from collections import Counter
 import contextvars
 from contextlib import contextmanager
 from datetime import datetime, timedelta
@@ -25,6 +26,7 @@ KEPT_KINDS = {"input.received", "gate.decided", "behavior.ticked", "behavior.rec
               "proactive.feedback", "signal.changed", "stage.changed", "director.level", "behavior.dispatched",
               "quiet.changed", "glance", "live.step", "mood.changed"}
 KEPT_PREFIXES = ("approval.", "cancel.")
+COUNTED = "egress.checked"  # one event a minute for each turn, and one for what no turn sent: its attrs add up
 _UNCAPPED_KINDS = sorted({*KEPT_KINDS, *ENDS})
 _UNCAPPED = " OR ".join([f"kind IN ({', '.join('?' * len(_UNCAPPED_KINDS))})",
                          *["(kind >= ? AND kind < ?)"] * len(KEPT_PREFIXES)])
@@ -90,6 +92,7 @@ class TraceStore:
         self.hold_rows, self.held = HOLD_ROWS, {}
         self.cleared = 0
         self.capped = {}
+        self.minute, self.counted = None, {}  # turn's trace or None -> the row of COUNTED in this minute
 
     @contextmanager
     def _writing(self):
@@ -97,8 +100,8 @@ class TraceStore:
         with self.lock:
             with self.db:
                 if self.held:
-                    self.db.executemany(f"INSERT INTO trace_events ({', '.join(COLUMNS)}) VALUES ({', '.join('?' * len(COLUMNS))})",
-                                        self.held.values())
+                    self.db.executemany(f"INSERT INTO trace_events ({', '.join(COLUMNS)}) VALUES ({', '.join('?' * len(COLUMNS))})"
+                                        " ON CONFLICT(event_id) DO UPDATE SET event = excluded.event", self.held.values())
                 yield
             self.held.clear()
 
@@ -119,13 +122,25 @@ class TraceStore:
         with self.lock:
             if len(self.held) >= self.hold_rows:
                 self.flush()  # retry a failed full batch before accepting more
-            event_id = self._emit(kind, trace_id, **fields)
+            event_id = self._count(trace_id, **fields) if kind == COUNTED else self._emit(kind, trace_id, **fields)
             if len(self.held) >= self.hold_rows:
                 self.flush()
             elif kind in ("input.received", "turn.settled") and fields.get("turn_id") is not None:
                 # A process exit before the next tick should not take the input or outcome with it.
                 self.flush()
             return event_id
+
+    def _count(self, trace_id, attrs):
+        minute, turn = int(self.clock() // 60), TURN_TRACE.get()
+        if minute != self.minute:
+            self.minute, self.counted = minute, {}
+        row = self.counted.get(turn) or self.held[self._emit(COUNTED, trace_id, attrs={"result": "pass", "kinds": {}})]
+        event = json.loads(row[-2])
+        kinds = Counter(event["attrs"]["kinds"])
+        kinds.update(attrs["kinds"])
+        event["attrs"].update(category=max(kinds, key=kinds.get), redactions=sum(kinds.values()), kinds=kinds)
+        self.counted[turn] = self.held[row[0]] = (*row[:-2], json.dumps(event, ensure_ascii=False), None)
+        return row[0]
 
     def _emit(self, kind, trace_id, *, turn_id=None, turn_generation=None, span_id=None, parent_span_id=None,
               causation_id=None, status="ok", attrs=None, texts=None, duration_ms=None, producer="agentd"):
@@ -199,6 +214,7 @@ class TraceStore:
             self.held.clear()
             self.dropped, self.dropped_since, self.dropped_day = 0, None, None
             self.capped.clear()
+            self.counted.clear()
             self.cleared += 1
         self.db.truncate_wal()
         return deleted
