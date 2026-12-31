@@ -278,7 +278,7 @@ Each SIGTERM and SIGINT calls `app.quit()`, the same path as the tray's **Quit A
 macOS (`app/helpers/mac`):
 
 1. Write the op and add it to `Ops.handlers`.
-2. Check its result in `check_answer` in `Tests/replay.py`, and add it to `NEEDS_AX` when it needs the Accessibility grant. The replay takes the op list from the `platforms` of each op in `ops.json`.
+2. Write a request for it in `protocol/C12-platform-helper/examples/ok-*.ndjson`; `Tests/replay.py` sends it and checks the answer. When the request could reach another program, point it at the replay itself in `aim`. The replay takes the op list from the `platforms` of each op in `ops.json`.
 3. When `ops.json` changes, run `python3 -I protocol/tools/gen_all.py --write`; it regenerates `OpTable.generated.swift` and the Windows `src/ops_table.generated.h`.
 
 Windows (`app/helpers/windows`):

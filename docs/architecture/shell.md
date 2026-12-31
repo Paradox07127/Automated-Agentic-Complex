@@ -278,7 +278,7 @@ SIGTERM 和 SIGINT 每次收到都调 `app.quit()`，和托盘的「退出 Agent
 macOS（`app/helpers/mac`）：
 
 1. 写好 op，加进 `Ops.handlers`。
-2. 在 `Tests/replay.py` 的 `check_answer` 里检查结果；要辅助功能权限的再加进 `NEEDS_AX`。回放按 `ops.json` 里每个 op 的 `platforms` 取 op 列表。
+2. 在 `protocol/C12-platform-helper/examples/ok-*.ndjson` 里写一条请求，`Tests/replay.py` 会发出它并核对回答；请求能碰到别的程序时，在 `aim` 里改成指向回放自己。回放按 `ops.json` 里每个 op 的 `platforms` 取 op 列表。
 3. `ops.json` 改了时跑 `python3 -I protocol/tools/gen_all.py --write`，它重新生成 `OpTable.generated.swift` 和 Windows 的 `src/ops_table.generated.h`。
 
 Windows（`app/helpers/windows`）：

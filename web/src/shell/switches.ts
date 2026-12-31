@@ -22,7 +22,7 @@ export const PLUGIN_OPEN: Partial<Record<PluginId, NavTarget>> = {
   dance: { page: 'character', pane: 'mmd' },
 };
 
-/** The values saving plug-in `id`'s switch writes: 编码会话 turns its one reading on with it (turning that reading off deletes what it
+/** The values saving plug-in `id`'s switch writes: 智能体会话 turns its one reading on with it (turning that reading off deletes what it
  *  recorded, so only its card, which asks first, does). */
 export const pluginSaveChanges = (id: PluginId, on: boolean): Record<string, boolean> =>
   ({ [pluginKey(id)]: on, ...(id === 'coding_sessions' && on && { agent_sessions: true }) });

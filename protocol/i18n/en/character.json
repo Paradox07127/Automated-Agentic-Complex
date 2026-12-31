@@ -111,7 +111,7 @@
       "faceLife": "Ears follow the expression, and the resting face and eyes move now and then; blinking stays",
       "fanStickers": "Some of the stickers the Operator sends in the chat are fan art and may not match the official character; off, only official ones are sent",
       "wind": "The light wind on hair and clothes rises and falls; off, it stays the same",
-      "importedPhysics": "In imported dances and motions, generated motions, and video mocap, prevents clothes and hair from clipping into the body so they drape naturally and sway with motion",
+      "importedPhysics": "In imported and generated motions and in video mocap, keeps clothes and hair out of the body, so they hang and sway naturally",
       "clothLightness": "Higher lets clothes and ribbons lift more easily with motion",
       "mmdSwing": "How far hair, clothes and body sway on models imported with “Use the Model’s Own Physics”",
       "steps": "Plays the sounds of shoes, clothes and accessories when walking and turning",
