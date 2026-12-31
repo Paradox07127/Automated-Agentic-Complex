@@ -24,7 +24,7 @@ import { LookPane, useModTable, type LookTab } from './LookPane';
 import { Manage } from './Manage';
 import { MocapTry } from './MocapTry';
 import { useFigures } from '../../features/character/figures';
-import { MotionSwitches, MotionTable } from './MotionTable';
+import { MotionTable } from './MotionTable';
 import { Panel } from './Panel';
 import { PersonaPane } from './PersonaPane';
 import { Rail, type RailItem } from './Rail';
@@ -76,7 +76,6 @@ export interface OperatorProps {
   motionRow?: string;
   /** The persona field the address opens to edit. */
   personaOpen?: string | null;
-  motionView?: 'switches';
   voiceTab?: 'cfg';
   toast: Toast;
   ask: (spec: ConfirmSpec) => void;
@@ -92,7 +91,7 @@ const PANES = ['overview', 'manage', 'motion', 'generate', 'mocap', 'look', 'voi
 export type Pane = (typeof PANES)[number];
 export const isPane = (v: string | null): v is Pane => PANES.some((x) => x === v);
 
-type MotionTab = 'motion' | 'switches' | 'expression';
+type MotionTab = 'motion' | 'expression';
 
 const NO_ACTIONS: AvatarAction[] = [];
 
@@ -104,17 +103,12 @@ export function Operator(p: OperatorProps) {
   const rows = useMemo(() => groups.flatMap((g) => g.rows), [groups]);
   const [sel, setSel] = useState(p.motionRow ?? '');
   const [landed, setLanded] = useState(p.motionRow);
-  const [motionTab, setMotionTab] = useState<MotionTab>(p.motionView ?? 'motion');
-  const [viewLanded, setViewLanded] = useState(p.motionView);
-  if (p.motionView !== viewLanded) {
-    setViewLanded(p.motionView);
-    if (p.motionView) setMotionTab(p.motionView);
-  }
+  const [motionTab, setMotionTab] = useState<MotionTab>('motion');
   if (p.motionRow !== landed) {
     setLanded(p.motionRow);
     if (p.motionRow) {
       setSel(p.motionRow);
-      if (!p.motionView) setMotionTab('motion');
+      setMotionTab('motion');
     }
   }
   const [modes, setModes] = useState(ONCE);
@@ -133,6 +127,9 @@ export function Operator(p: OperatorProps) {
     toast: p.toast,
     reported: transport.progress,
   });
+  useEffect(() => {
+    if (m.refused) p.toast(m.refused.text, { severity: 'danger' });
+  }, [m.refused]);
   looping.current = m.play?.loop === true;
   const look = useLook();
   useRosterFollowsLook(look.id);
@@ -242,7 +239,6 @@ export function Operator(p: OperatorProps) {
         ]
       : [
           { id: 'motion', label: t('operator.tab.library'), icon: 'motions' },
-          { id: 'switches', label: t('operator.tab.switches'), icon: 'switches' },
           { id: 'expression', label: t('common:nav.expressions'), icon: 'expression' },
         ];
   const tab = pane === 'look' ? lt : pane === 'motion' ? motionTab : pane;
@@ -250,8 +246,7 @@ export function Operator(p: OperatorProps) {
     if (at === 'look') setLookTab(id as LookTab);
     else {
       setMotionTab(id as MotionTab);
-      // A link's `?view=` goes with the user's own pick, so the same link opens its tab again.
-      if (pane !== 'motion' || p.motionView) go({ pane: 'motion' });
+      if (pane !== 'motion') go({ pane: 'motion' });
     }
   };
 
@@ -301,14 +296,11 @@ export function Operator(p: OperatorProps) {
       library={library}
       onImport={() => p.onImportPackage()}
       onRemove={removeMotions}
+      value={m.value}
+      onToggle={m.apply}
     />
   );
-  const switchRows = unread || (
-    <MotionSwitches groups={groups} value={m.value} refused={m.refused} onToggle={m.apply} offline={p.offline} lock={switching} sel={p.motionView === 'switches' ? p.motionRow : undefined} />
-  );
-
   const motionTabs: Record<Exclude<MotionTab, 'motion'>, { label: string; node: ReactNode }> = {
-    switches: { label: t('operator.switches'), node: switchRows },
     expression: {
       label: t('common:nav.expressions'),
       node: <ExpressionList character={p.current} playing={playingFacial} onPlaying={(id) => setFacial({ character: p.current, id })} toast={p.toast} />,

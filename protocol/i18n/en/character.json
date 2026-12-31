@@ -472,7 +472,6 @@
       "bgm": "Music"
     },
     "missing": "Missing Files",
-    "required": "Required",
     "all": "All motions",
     "search": "Search",
     "filter": "Filter motions",
@@ -485,7 +484,6 @@
       "imported": "Imported",
       "generated": "Generated"
     },
-    "when": "Trigger timing",
     "importedTrigger": "Imported {{format}} · Play manually",
     "generatedTrigger": "Generated · Play manually",
     "lasting": "Ongoing",
@@ -592,8 +590,7 @@
       "outfits": "Outfits",
       "mods": "Mod Switches",
       "chain": "Motion editor",
-      "library": "Library",
-      "switches": "On / Off"
+      "library": "Library"
     },
     "switches": "Motion switches",
     "generate": "Generate and try",

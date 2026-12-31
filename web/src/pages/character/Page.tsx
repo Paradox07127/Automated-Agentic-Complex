@@ -78,7 +78,6 @@ export function CharacterPage() {
   const fb = useFeedback();
   const params = usePageParams();
   const row = params.get('row');
-  const view = params.get('view');
   const requested = params.get('pane');
   const bridge = getBridge();
   const host = useHostCharacter();
@@ -336,7 +335,6 @@ export function CharacterPage() {
           pane={isPane(pane) ? pane : 'overview'}
           motionRow={(pane === 'motion' && row) || undefined}
           personaOpen={params.get('edit')}
-          motionView={pane === 'motion' && view === 'switches' ? view : undefined}
           voiceTab={params.get('tab') === 'cfg' || row ? 'cfg' : undefined}
           toast={fb.toast}
           ask={fb.ask}

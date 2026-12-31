@@ -1,8 +1,9 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import type { AvatarAction, ImportedMotionEntry } from '../../bridge';
-import { Btn, Empty, Pill, SearchField, SecHead, SRow, SRowFoot, SRowFootScope, Switch } from '../../ui';
-import { DarkRow, FootBar, GameSeg, PickBar, PickBox } from '../../ui/game';
+import { Btn, Empty, Pill, SearchField, Switch } from '../../ui';
+import { DarkRow, GameSeg, PickBar, PickBox } from '../../ui/game';
 import { useCompact } from './compact';
 import { MotionEditDialog, type MotionEdit } from '../../features/character/MotionEditDialog';
 import { motionWarnings } from '../../features/character/labels';
@@ -33,6 +34,9 @@ interface MotionTableProps {
   library: MotionLibrary;
   onImport: () => void;
   onRemove: (ids: string[]) => void;
+  /** Whether she makes the motion of her own accord. */
+  value: (a: AvatarAction) => boolean;
+  onToggle: (a: AvatarAction, on: boolean) => void;
 }
 
 type Source = 'own' | 'imported' | 'generated';
@@ -75,11 +79,21 @@ interface LineProps {
   compact: boolean;
   multi: boolean;
   onPick: (id: string) => void;
+  on: boolean;
+  onToggle: (a: AvatarAction, on: boolean) => void;
+  /** Why no switch turns now. */
+  off: string | undefined;
+}
+
+/** When she makes the motion; the package keeps an imported or generated one's line in Chinese (import_vmd.py, motion_import), whatever the interface language. */
+function triggerOf(a: AvatarAction, t: TFunction<'character'>) {
+  const format = /^导入 (.+) · 手动播放$/.exec(a.trigger ?? '')?.[1];
+  return format ? t('motionTable.importedTrigger', { format }) : /^生成 · 手动播放$/.test(a.trigger ?? '') ? t('motionTable.generatedTrigger') : a.trigger;
 }
 
 /** One motion row; memo, so a new selection draws only the rows it changes. */
-const Line = memo(function Line({ first, a, figure, selected, src, warnings, section, compact, multi, onPick }: LineProps) {
-  const { t } = useTranslation('character');
+const Line = memo(function Line({ first, a, figure, selected, src, warnings, section, compact, multi, onPick, on, onToggle, off }: LineProps) {
+  const { t, i18n } = useTranslation('character');
   const { ref, near } = useNear(first);
   const notes = warnings?.length ? motionWarnings(warnings) : null;
   const noted = notes && t('look.warnings', { count: notes.length });
@@ -89,7 +103,7 @@ const Line = memo(function Line({ first, a, figure, selected, src, warnings, sec
     ? undefined
     : (['face', 'bgm'] as const).filter((k) => a.media?.[k]).map((k) => ({ label: t(`motionTable.media.${k}`) }));
   return (
-    <div ref={ref} className={styles.r} data-theme="dark" role="row" aria-selected={selected} aria-disabled={locked || undefined} title={locked ? t('motionTable.ownLocked') : undefined} data-motion={a.id} data-source={src} data-locked={locked || undefined}>
+    <div ref={ref} className={styles.r} data-theme="dark" role="row" aria-selected={selected} aria-disabled={locked || undefined} title={locked ? t('motionTable.ownLocked') : undefined} data-motion={a.id} data-source={src} data-off={!on || undefined} data-locked={locked || undefined}>
       <div role="gridcell">
         {near && <DarkRow
           kind="motion"
@@ -97,7 +111,7 @@ const Line = memo(function Line({ first, a, figure, selected, src, warnings, sec
           selected={selected}
           lead={multi ? <PickBox picked={selected} locked={locked} /> : figure && <MotionFigure figure={figure} size={compact ? 30 : 32} />}
           onPress={locked ? undefined : () => onPick(a.id)}
-          title={<span title={a.label}>{a.label}</span>}
+          title={<span title={[a.label, triggerOf(a, t)].filter(Boolean).join('\n')}>{a.label}</span>}
           tag={<Pill tone={TONE[src]}>{t(`motionTable.source.${src}`)}</Pill>}
           label={
             notes && (
@@ -109,6 +123,7 @@ const Line = memo(function Line({ first, a, figure, selected, src, warnings, sec
           meta={compact ? undefined : <span title={section}>{section}</span>}
           chips={chips}
           len={len}
+          end={multi ? undefined : <Switch size="xs" width={i18n.resolvedLanguage?.startsWith('zh') ? 64 : 84} label={a.label} checked={on} disabled={a.requiredReason != null || off != null} disabledReason={a.requiredReason ?? off} onChange={(v) => onToggle(a, v)} />}
         />}
       </div>
     </div>
@@ -136,7 +151,7 @@ export function MotionTable(p: MotionTableProps) {
   const all = useMemo(
     () =>
       p.groups
-        .flatMap((g) => g.rows.filter((r) => !r.a.missing && r.a.playable !== false).map((r) => ({ a: r.a, section: g.name, no: r.no, src: sourceOf(lib[r.a.id]) })))
+        .flatMap((g) => g.rows.filter((r) => !r.a.missing).map((r) => ({ a: r.a, section: g.name, no: r.no, src: sourceOf(lib[r.a.id]) })))
         .sort((x, y) => x.no - y.no),
     [p.groups, lib],
   );
@@ -157,6 +172,7 @@ export function MotionTable(p: MotionTableProps) {
   });
   const pick = useCallback((id: string) => latest.current.onSel(id), []);
   const toggle = useCallback((id: string) => setPicked((s) => new Set(s.has(id) ? [...s].filter((x) => x !== id) : [...s, id])), []);
+  const flip = useCallback((a: AvatarAction, on: boolean) => latest.current.onToggle(a, on), []);
   const any = all.length > 0;
   useEffect(() => {
     if (any && p.reveal) [...(listRef.current?.querySelectorAll<HTMLElement>('[data-motion]') ?? [])].find((e) => e.dataset.motion === p.reveal)?.scrollIntoView({ block: 'center' });
@@ -230,79 +246,14 @@ export function MotionTable(p: MotionTableProps) {
             compact={compact}
             multi={multi}
             onPick={multi ? toggle : pick}
+            on={p.value(a)}
+            onToggle={flip}
+            off={p.offline ? t('commit.offline') : p.lock ? t('shared.switchLock') : undefined}
           />
         ))}
         {any && shown.length === 0 && <Empty size="compact" title={t('motionTable.none.match')} />}
       </div>
       {dialog && <MotionEditDialog edit={dialog} removeNote={t('importPane.removeNote')} onEdit={setDialog} library={p.library} />}
     </div>
-  );
-}
-
-interface MotionSwitchesProps {
-  groups: MotionGroup[];
-  value: (a: AvatarAction) => boolean;
-  /** The switch whose last flip was not taken, and why. */
-  refused: { id: string; text: string } | null;
-  onToggle: (a: AvatarAction, on: boolean) => void;
-  offline: boolean;
-  lock: boolean;
-  sel?: string | undefined;
-}
-
-export function MotionSwitches(p: MotionSwitchesProps) {
-  const { t } = useTranslation(['character', 'common']);
-  const listRef = useRef<HTMLDivElement>(null);
-  const groups = useMemo(() => p.groups.map((g) => ({ ...g, rows: g.rows.filter((r) => !r.a.missing) })).filter((g) => g.rows.length > 0), [p.groups]);
-  const lockReason = p.offline ? t('commit.offline') : p.lock ? t('shared.switchLock') : undefined;
-  const any = groups.length > 0;
-  useEffect(() => {
-    if (any && p.sel) listRef.current?.querySelector(`[data-motion-switch="${CSS.escape(p.sel)}"]`)?.scrollIntoView({ block: 'nearest' });
-  }, [any, p.sel]);
-
-  return (
-    <SRowFootScope>
-      <div className={styles.sw} data-motion-switches="">
-        <div className={styles.rules} ref={listRef}>
-          {groups.map((g) => (
-            <section key={g.key} className={styles.grp} aria-label={g.name}>
-              <SecHead title={g.name} />
-              {g.rows.map(({ a }) => {
-                const on = p.value(a);
-                // The package keeps these two lines in Chinese (import_vmd.py, motion_import), whatever the interface language.
-                const format = /^导入 (.+) · 手动播放$/.exec(a.trigger ?? '')?.[1];
-                const trigger = format ? t('motionTable.importedTrigger', { format }) : /^生成 · 手动播放$/.test(a.trigger ?? '') ? t('motionTable.generatedTrigger') : a.trigger;
-                const why = [trigger, a.requiredReason].filter(Boolean).join(' │ ');
-                const refused = p.refused?.id === a.id && p.refused.text;
-                return (
-                  <SRow
-                    key={a.id}
-                    id={`motion-${a.id}`}
-                    title={a.label}
-                    desc={refused || why || undefined}
-                    descTone={refused ? 'bad' : undefined}
-                    data-keep-description={!!refused || undefined}
-                    selected={p.sel === a.id}
-                    control={
-                      a.requiredReason ? (
-                        <span className={styles.req} data-stub="ReqMark" tabIndex={0}>
-                          {t('motionTable.required')}
-                        </span>
-                      ) : (
-                        <Switch label={a.label} checked={on} disabled={lockReason != null} disabledReason={lockReason} onChange={(v) => p.onToggle(a, v)} />
-                      )
-                    }
-                    tone="dark"
-                    data-motion-switch={a.id}
-                    data-off={!on || undefined}
-                  />
-                );
-              })}
-            </section>
-          ))}
-        </div>
-        <FootBar label={t('motionTable.when')} hint={<SRowFoot />} />
-      </div>
-    </SRowFootScope>
   );
 }

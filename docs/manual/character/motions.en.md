@@ -11,8 +11,7 @@ See which motions and expressions she has, turn off the ones you don't like, and
 
 | Tab | What it does |
 | --- | --- |
-| Library | Preview, import, rename, delete |
-| On / Off | Decides whether she does a motion on her own |
+| Library | Preview, import, rename, delete, and decide whether she does a motion on her own |
 | Expressions | Preview her expressions |
 
 When the window isn't wide enough, the tabs that don't fit go into a button such as "+1" on the far right. Click it, then choose.
@@ -35,13 +34,12 @@ When there are many motions, find a name with the search box at the top. Once yo
 
 ## Turn off motions you don't like
 
-1. Click "On / Off". Motions are grouped as "Talk", "Reactions", "Idle", "Greetings & Responses" and so on.
-2. Hover over a row, and the bottom says when she does it.
-3. Turn it off. One flip saves it; there is no need to click save.
+1. Find it in "Library". Hover over its name to see when she does it.
+2. Turn off the switch at the right of its row. One flip saves it; there is no need to click save.
 
 She won't do this motion on her own anymore. Turn it on again to undo.
 
-Motions marked "Required" can't be turned off: they are her base motions. You can turn off every other motion in a group.
+A switch that doesn't move belongs to one of her base motions, which can't be turned off. You can turn off every other motion.
 
 "Motion switches" in the [Motion Editor](motion-graph.en.md) is the same switch: flip it in either place, and both change at once.
 
@@ -49,7 +47,7 @@ Motions marked "Required" can't be turned off: they are her base motions. You ca
 
 Click one under "Expressions", and she keeps that expression in the view. Click it again, or click "Stop Expression", to let go. "Light", "Medium" and "Strong" after a name are the strength.
 
-This is only a preview. It doesn't change her usual expressions, and there are no switches here.
+This is only a preview. It doesn't change her usual expressions.
 
 ## Import motion files
 

@@ -465,7 +465,6 @@
       "bgm": "BGM"
     },
     "missing": "リソース不足",
-    "required": "必須",
     "all": "すべてのモーション",
     "search": "検索",
     "filter": "モーションを絞り込む",
@@ -478,7 +477,6 @@
       "imported": "インポート",
       "generated": "生成"
     },
-    "when": "再生タイミング",
     "importedTrigger": "{{format}} をインポート · 手動再生",
     "generatedTrigger": "生成 · 手動再生",
     "lasting": "継続",
@@ -579,8 +577,7 @@
       "outfits": "衣装",
       "mods": "MODスイッチ",
       "chain": "モーション編成",
-      "library": "ライブラリ",
-      "switches": "ON/OFF"
+      "library": "ライブラリ"
     },
     "switches": "モーションの切り替え",
     "generate": "生成して試す",

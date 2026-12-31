@@ -465,7 +465,6 @@
       "bgm": "背景音乐"
     },
     "missing": "缺少资源",
-    "required": "必需",
     "all": "全部动作",
     "search": "搜索动作",
     "filter": "筛选动作",
@@ -478,7 +477,6 @@
       "imported": "导入",
       "generated": "{{ta}}做的"
     },
-    "when": "触发时机",
     "importedTrigger": "导入 {{format}} · 手动播放",
     "generatedTrigger": "生成 · 手动播放",
     "lasting": "持续",
@@ -579,8 +577,7 @@
       "outfits": "服装",
       "mods": "模组开关",
       "chain": "动作编排",
-      "library": "动作库",
-      "switches": "开关"
+      "library": "动作库"
     },
     "switches": "动作开关",
     "generate": "生成试播",

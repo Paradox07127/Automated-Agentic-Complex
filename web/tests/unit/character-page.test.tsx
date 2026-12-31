@@ -36,7 +36,7 @@ async function mount(search = '') {
 
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 const head = async (name: string) => within(await screen.findByRole('group', { name: '角色头像' })).getByRole('button', { name });
-const switchRow = (id: string) => document.querySelector<HTMLElement>(`[data-motion-switch="${id}"]`);
+const switchRow = (id: string) => document.querySelector<HTMLElement>(`[data-motion="${id}"]`);
 /** Pushes the avatar process's state as the shell does. */
 const avatarPushes = () => {
   const heard = new Set<(s: RuntimeSnapshot) => void>();
@@ -259,7 +259,6 @@ it('shows a character package import with its stage and percent, and holds the h
 it('keeps a motion switch the host turned back on, and says why', async () => {
   const set = vi.spyOn(bridge.avatar, 'setActionSwitches').mockResolvedValue({ switches: { nod: true }, adjusted: [{ id: 'nod', reason: 'required' }] });
   await mount('&pane=motion');
-  await click(await screen.findByRole('tab', { name: /开关/ }));
   await click(await screen.findByRole('switch', { name: '点头附和' }));
   expect(set).toHaveBeenCalledWith('si', { nod: false });
   expect(await screen.findByText(/核心必需动作/)).toBeTruthy();

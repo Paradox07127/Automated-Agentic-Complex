@@ -16,12 +16,7 @@ async function mount(search = '&pane=motion') {
 }
 
 const click = (el: Element) => act(async () => void fireEvent.click(el));
-const panel = () => screen.getByRole('tabpanel');
-const switchRow = (id: string) => document.querySelector<HTMLElement>(`[data-motion-switch="${id}"]`);
-const openSwitches = async () => {
-  await click(within(screen.getByRole('tablist', { name: '角色页签' })).getByRole('tab', { name: /开关/ }));
-  return within(panel()).findByRole('region', { name: '动作开关' });
-};
+const row = (id: string) => document.querySelector<HTMLElement>(`[data-motion="${id}"]`);
 
 beforeEach(() => {
   bridge = createFakeBridge({ surface: 'main', still: true });
@@ -39,9 +34,9 @@ describe('动作开关', () => {
     setDevMode(true);
     const set = vi.spyOn(bridge.avatar, 'setActionSwitches');
     await mount();
-    await openSwitches();
-    await click(within(switchRow('nod')!).getByRole('switch', { name: '点头附和' }));
+    await screen.findByRole('switch', { name: '点头附和' });
+    await click(within(row('nod')!).getByRole('switch', { name: '点头附和' }));
     expect(set).toHaveBeenCalledWith(expect.any(String), { nod: false });
-    await waitFor(() => expect(within(switchRow('nod')!).getByRole('switch', { name: '点头附和' }).getAttribute('aria-checked')).toBe('false'));
+    await waitFor(() => expect(within(row('nod')!).getByRole('switch', { name: '点头附和' }).getAttribute('aria-checked')).toBe('false'));
   });
 });

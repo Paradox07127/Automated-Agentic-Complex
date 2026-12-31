@@ -385,7 +385,7 @@ describe('动作编排 › 动作开关', () => {
     expect((await own()).at.getAttribute('aria-checked')).toBe('false');
   });
 
-  it('flips her action at once: 动作开关 shows the same, and a flip there is the one shown here', async () => {
+  it('flips her action at once: 动作库 shows the same, and a flip there is the one shown here', async () => {
     const set = vi.spyOn(bridge.avatar, 'setActionSwitches');
     const { router } = mountPage(CharacterPage, '/?still=1&pane=chain');
     setNavRouter(router);
@@ -398,8 +398,8 @@ describe('动作编排 › 动作开关', () => {
     expect(set).toHaveBeenCalledExactlyOnceWith('si', { wave: false });
     await act(async () => void fireEvent.keyDown(window, { key: 'Escape' }));
     await act(async () => void router.navigate({ search: { still: '1', pane: 'motion' } as never }));
-    await click(await screen.findByRole('tab', { name: /开关/ }));
-    const row = () => within(document.querySelector<HTMLElement>('[data-motion-switch="wave"]')!).getByRole('switch');
+    await screen.findByRole('switch', { name: '挥手' });
+    const row = () => within(document.querySelector<HTMLElement>('[data-motion="wave"]')!).getByRole('switch');
     await waitFor(() => expect(row().getAttribute('aria-checked')).toBe('false'));
     await click(row());
     await act(async () => void router.navigate({ search: { still: '1', pane: 'chain' } as never }));

@@ -320,6 +320,11 @@ button.hit:focus-visible {
   margin-left: auto;
 }
 
+/* Beside a switch the name gives way first. */
+.row[data-kind='motion'][data-end] .title {
+  flex: 0 1 auto;
+}
+
 /* The compact plate's 6 px end and 6 more keep the length's words 12 px in from the key's edge. */
 .row[data-kind='motion'][data-compact] .len {
   margin-right: var(--ef-sp-6);
