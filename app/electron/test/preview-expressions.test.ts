@@ -82,6 +82,17 @@ test('avatar.preview.playGenerated plays the files agentd holds of the clip', as
   }
 });
 
+test('avatar.preview.sequence passes on only what a renderer plays as it comes', async () => {
+  const played: unknown[] = [];
+  const ctx = context({ sequence: async (...s: unknown[]) => { played.push(s); } } as unknown as OpsContext['preview']);
+  const sequence = (clips: string[], blend_s: number[]) => call(ctx, 'avatar.preview.sequence', [{ clips, blend_s }]) as Promise<{ ok: boolean; error?: { code: string } }>;
+  assert.equal((await sequence(['A_idle', 'A_wave'], [2])).ok, true);
+  for (const [clips, blends] of [[[], []], [Array(33).fill('A_idle'), Array(32).fill(0)], [['A_idle', 'A_wave'], []], [['A_idle', 'A_wave'], [2.1]]] as [string[], number[]][]) {
+    assert.equal((await sequence(clips, blends)).error?.code, 'invalid_args', `${clips.length} clips, blends ${blends}`);
+  }
+  assert.deepEqual(played, [[['A_idle', 'A_wave'], [2]]]);
+});
+
 test('the dance page has her without her own room, before a dance is picked as well, and a dance repeats when asked to', async () => {
   const sent: Record<string, unknown>[] = [];
   const session = new PreviewSession<string>({ transport: { start() {}, stop() {}, send: (m: Record<string, unknown>) => sent.push(m) > 0 }, presenter: { active: true, clear() {}, present() {} }, log() {} });

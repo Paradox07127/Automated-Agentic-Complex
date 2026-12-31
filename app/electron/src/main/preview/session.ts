@@ -79,7 +79,7 @@ const DEFAULT_VIEW: CameraView = { turn: 0, tilt: 0, zoom: 1, pan: [0, 0], frame
 const OUTPUT_MAX = { w: 4096, h: 1728 };
 const OUTPUT_MIN = 240;
 /** The device pixels `rect` (CSS px) takes at `scale` (device px per CSS px), in its shape within OUTPUT_MAX. The width is a multiple
- *  of 4, as the macOS service would make it. */
+ *  of 4, as the service would make it. */
 export function previewOutput(rect: { w: number; h: number }, scale: number): [number, number] {
   const k = Math.min(scale, OUTPUT_MAX.w / rect.w, OUTPUT_MAX.h / rect.h);
   return [Math.max(OUTPUT_MIN, Math.floor((rect.w * k) / 4) * 4), Math.max(OUTPUT_MIN, Math.round(rect.h * k))];
