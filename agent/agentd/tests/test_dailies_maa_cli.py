@@ -118,6 +118,27 @@ class MaaCliTests(unittest.TestCase):
         self.at(1)
         self.assertEqual(self.refused(lambda: self.game.change("Fight", on=False)), "running")
 
+    def test_a_run_under_way_is_shown_without_starting_maa_cli_and_its_end_reads_it_anew(self):
+        self.own_list("我的日常", ("Fight", None))
+        self.fake(hold=1)
+        self.game.start()
+        self.at(1)
+        began = len(self.calls())
+        self.own_list("周本", ("Fight", None))
+        for _ in range(5):
+            self.assertEqual(self.game.public()["run"]["done"], 1)
+        self.assertEqual([call["args"] for call in self.calls()[began:]], [])
+        self.game.choose(stage="CE-6", connection="ADB", config="删掉的")
+        shown = self.game.public()
+        self.assertEqual([shown[key] for key in ("stage", "connection", "config", "problem")], ["CE-6", "ADB", "删掉的", "config_gone"])
+        self.assertEqual(self.calls()[began:], [])
+        self.game.choose(program=str(self.folder / "gone"))
+        self.assertEqual(self.game.public()["problem"], "not_found")
+        self.game.choose(program=str(self.program), config="周本")
+        self.go()
+        self.end()
+        self.assertEqual((self.game.public()["configs"], self.game.public()["problem"]), (["周本", "我的日常"], None))
+
     def test_an_end_is_that_of_the_last_task_begun_and_a_cut_summary_is_no_success(self):
         self.fake(quiet=0, ends={"1": "Error"}, hold=2, cut=1)
         self.game.start()

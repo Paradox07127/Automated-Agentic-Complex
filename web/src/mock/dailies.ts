@@ -37,6 +37,7 @@ const change = (game: Game, to: object, tell_progress = saved.tell_progress) => 
 
 export const routes: MockRoute[] = [
   { method: 'GET', path: '/dailies', handler: () => ok(saved) },
+  { method: 'GET', path: '/dailies/run', handler: () => ok({ endfield: saved.endfield.run, arknights: saved.arknights.run }) },
   {
     method: 'PUT',
     path: '/dailies',

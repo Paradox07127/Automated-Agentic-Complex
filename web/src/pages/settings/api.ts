@@ -4,7 +4,7 @@ import { getBridge } from '../../bridge';
 import type { PickedHandle } from '../../bridge/protocol';
 import type {
   AgentScopeRevokedResponse, AgentScopesResponse, AttentionDeleteResponse, BlacklistAddResponse, BlacklistDefaultsResponse, BlacklistRemoveResponse,
-  ChatgptLogoutResponse, DailiesResponse, HooksDisconnectResponse, LiveKeyResponse, LiveModelsResponse, LiveStateResponse, LiveTestResponse, MocapHealthResponse, MocapSettingsResponse,
+  ChatgptLogoutResponse, DailiesResponse, DailiesRunsResponse, HooksDisconnectResponse, LiveKeyResponse, LiveModelsResponse, LiveStateResponse, LiveTestResponse, MocapHealthResponse, MocapSettingsResponse,
   MotionSettingsResponse, ObservationBriefsSettingsResponse, ProactiveSettingsResponse, ProactiveStatsResponse,
   SettingsResetResponse,
 } from '../../bridge/agentd-routes.generated';
@@ -63,6 +63,8 @@ export const readMocap = () => get<MocapSource>('/mocap/settings');
 export const saveMocap = (body: Partial<Omit<MocapSource, 'token_set' | 'token_elsewhere'>> & { token?: string }) => put<MocapSource>('/mocap/settings', body);
 export const testMocap = () => get<MocapHealthResponse>('/mocap/health');
 export const DAILIES_QUERY = queryOptions({ queryKey: ['settings', 'dailies'], queryFn: () => get<DailiesResponse>('/dailies') });
+/** The runs under way; unlike `GET /dailies`, it starts no program. */
+export const readDailyRuns = () => get<DailiesRunsResponse>('/dailies/run');
 type Arknights = DailiesResponse['arknights'];
 /** Picks the game, with any of its settings; `program` null: the one agentd finds. */
 export type DailiesChange = { tell_progress?: boolean } & (

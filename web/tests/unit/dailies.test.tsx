@@ -36,6 +36,7 @@ async function page(now: () => DailiesResponse, save: (body: unknown) => void = 
   const ask = (what: string) => <T,>(answer: () => T) => (asked.push(what), answer());
   const bridge = createFakeBridge({ surface: 'main', still: true, routes: [
     { method: 'GET', path: '/dailies', handler: () => ask('GET')(() => ({ status: 200, body: now() })) },
+    { method: 'GET', path: '/dailies/run', handler: () => ask('RUNS')(() => ({ status: 200, body: { endfield: now().endfield.run, arknights: now().arknights.run } })) },
     { method: 'PUT', path: '/dailies', handler: ({ body }) => ask('PUT')(() => (save(body), { status: 200, body: now() })) },
     { method: 'POST', path: '/dailies/run', handler: ({ body }) => ask('POST')(() => run(body)) },
   ] });
@@ -99,7 +100,7 @@ it('opens the official download page', async () => {
   expect(open).toHaveBeenCalledWith('https://github.com/MaaEnd/MaaEnd/releases/latest');
 });
 
-it('starts a game, follows it until it is over, and tells what did not work', async () => {
+it('starts a game, follows it by its run alone until it is over, and then reads everything anew', async () => {
   const names = ['开始游戏', '基建换班'];
   const run = (state: 'preparing' | 'running', stop_asked = false): DailiesResponse['arknights']['run'] => ({
     config: '标准日常', state, stop_asked, done: state === 'running' ? 1 : 0, total: 2,
@@ -116,13 +117,15 @@ it('starts a game, follows it until it is over, and tells what did not work', as
   await game.findByText('正在连接游戏');
   arknights = { run: run('running') };
   await game.findByText('正在做：基建换班（第 2 项，共 2 项）', undefined, { timeout: 4000 });
+  expect(asked).toEqual(['GET', 'POST', ...asked.slice(2).map(() => 'RUNS')]);
   await act(async () => fireEvent.click(game.getByRole('button', { name: '停下' })));
   await waitFor(() => expect(game.getByRole('button', { name: '正在停下' }).getAttribute('aria-busy')).toBe('true'));
-  arknights = { last: { config: '标准日常', state: 'failed', done: 2, total: 2, at: Date.now() / 1000, tasks: names.map((name, i) => ({ name, state: i ? 'failed' : 'succeeded' })) } };
+  arknights = { configs: ['我的日常', '周本'], last: { config: '标准日常', state: 'failed', done: 2, total: 2, at: Date.now() / 1000, tasks: names.map((name, i) => ({ name, state: i ? 'failed' : 'succeeded' })) } };
   await game.findByText(/^今天 .*，2 项里有 1 项没做成$/, undefined, { timeout: 4000 });
   fireEvent.click(game.getByRole('button', { name: /上次每一项的结果/ }));
   within(game.getByRole('group', { name: '基建换班' })).getByText('没做成');
-  expect(asked.filter((a) => a === 'POST')).toHaveLength(2);
+  expect(asked.filter((a) => a !== 'RUNS')).toEqual(['GET', 'POST', 'POST', 'GET']);
+  await pick('任务清单', '周本');
 }, 15_000);
 
 it('starts only after the changes made before it are saved', async () => {

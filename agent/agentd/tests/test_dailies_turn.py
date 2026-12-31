@@ -1,4 +1,5 @@
 """The games' dailies as the user meets them: asked for in chat, on the status column, on a card and in the settings page."""
+import sys
 from unittest.mock import Mock, patch
 
 from support import enable_plugins, until
@@ -62,6 +63,17 @@ class DailiesTurnTests(integration.IntegrationFixture):
         [picked] = self.asks(('start',))
         start.assert_called_once_with()
         self.assertEqual(list(picked['runs']), ['arknights'])
+
+    def test_a_page_that_follows_one_game_starts_no_program_of_the_other(self):
+        enable_plugins(self, 'game_dailies')
+        run = self.ran('running', ('收取邮件', 'succeeded'), ('基建收菜', 'running'))
+        self.game('endfield', current=lambda: run)
+        self.server.dailies['arknights'].choose(program=sys.executable)
+        with patch.object(maa_cli, 'ask', return_value=None) as ask:
+            self.assertEqual(self.request('GET', '/dailies/run'), (200, {'endfield': run.public(), 'arknights': None}))
+            ask.assert_not_called()
+            self.request('GET', '/dailies')
+            ask.assert_called()
 
     def test_a_stop_without_a_game_named_stops_what_runs(self):
         [refused] = self.asks(('stop',))

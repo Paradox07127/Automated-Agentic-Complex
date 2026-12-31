@@ -1429,6 +1429,26 @@ export interface DailiesResponse {
   };
 }
 
+/** protocol/C6-agentd-api/schemas/dailies-runs.json */
+export interface DailiesRunsResponse {
+  endfield: {
+    config: string;
+    state: 'opening' | 'preparing' | 'running';
+    stop_asked: boolean;
+    done: number;
+    total: number;
+    tasks: Array<{ name: string; state: 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelled' }>;
+  } | null;
+  arknights: {
+    config: string;
+    state: 'opening' | 'preparing' | 'running';
+    stop_asked: boolean;
+    done: number;
+    total: number;
+    tasks: Array<{ name: string; state: 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelled' }>;
+  } | null;
+}
+
 /** protocol/C6-agentd-api/schemas/capabilities.json */
 export interface CapabilitiesResponse {
   plugins: {
@@ -2587,6 +2607,7 @@ export interface AgentdResponses {
   'GET /mocap/settings': MocapSettingsResponse;
   'GET /mocap/health': MocapHealthResponse;
   'GET /dailies': DailiesResponse;
+  'GET /dailies/run': DailiesRunsResponse;
   'GET /capabilities': CapabilitiesResponse;
   'GET /plugins': PluginsTableResponse;
   'POST /plugins': PluginUserResponse;

@@ -12,7 +12,7 @@ import { settled } from '../../../shell/toast';
 import { Btn, Field, Fold, ReadIssue, Select, SRow, StatusTag, Switch } from '../../../ui';
 import { GameSeg } from '../../../ui/game';
 import { stamp } from '../../memory/model';
-import { DAILIES_QUERY, type DailiesChange, failure, runDailies, saveDailies } from '../api';
+import { DAILIES_QUERY, type DailiesChange, failure, readDailyRuns, runDailies, saveDailies } from '../api';
 import { useSettings } from '../ctx';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
@@ -143,11 +143,19 @@ export function DailiesRows() {
   const { t } = useTranslation('settingsGroups');
   const { model, agentdOff } = useSettings();
   const enabled = usePlugins().game_dailies && !agentdOff;
-  const q = useQuery({
-    ...DAILIES_QUERY, enabled,
-    refetchInterval: ({ state: { data } }) => (data?.endfield.run || data?.arknights.run ? POLL_MS : false),
-  });
   const qc = useQueryClient();
+  const q = useQuery({ ...DAILIES_QUERY, enabled });
+  const running = !!(q.data?.endfield.run || q.data?.arknights.run);
+  const follow = useQuery({
+    queryKey: [...DAILIES_QUERY.queryKey, 'runs'], enabled: enabled && running, refetchInterval: POLL_MS,
+    queryFn: async ({ signal }) => {
+      const runs = await readDailyRuns(), was = qc.getQueryData(DAILIES_QUERY.queryKey)!;
+      signal.throwIfAborted(); // put() cancelled it for a newer state
+      if (GAMES.some((game) => was[game].run && !runs[game])) await qc.invalidateQueries({ queryKey: DAILIES_QUERY.queryKey, exact: true });
+      else qc.setQueryData(DAILIES_QUERY.queryKey, { ...was, endfield: { ...was.endfield, run: runs.endfield }, arknights: { ...was.arknights, run: runs.arknights } });
+      return runs;
+    },
+  });
   // The programs may have been set up, or a run begun in chat, since the window was last in front; the query itself sees only the page hidden and shown.
   useEffect(() => {
     if (!enabled) return;
@@ -224,7 +232,7 @@ export function DailiesRows() {
   );
   return (
     <>
-      {enabled && <ReadIssue q={q} what={labelOf('plugins.game_dailies')} />}
+      {enabled && <ReadIssue q={running && follow.isError ? follow : q} what={labelOf('plugins.game_dailies')} />}
       <SetRow
         id="dailiesGame"
         title={labelOf('dailiesGame')}

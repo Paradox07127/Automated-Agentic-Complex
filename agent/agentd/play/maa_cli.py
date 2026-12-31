@@ -95,23 +95,29 @@ class MaaCli(Game):
         super().__init__(*args)
         self.folder = folder
         self._proc = None
+        self._looked = None  # (the picked program, _look() at it): the one before a start serves until the run is over
 
-    def _shown(self, row):
-        picked, configs, own, problem = row["program"], [], False, None
+    @staticmethod
+    def _look(picked):
+        """What maa-cli is started for: (its file, the user's lists, whether they have a profile, why it cannot run)"""
         places = environment()["PATH"]
         found = next(filter(None, (shutil.which(name, path=places) for name in (MAA_NAMES if picked is None else (picked,)))), None)
         if found is None:
-            problem = "no_program" if picked is None else "not_found"
-        elif not (config := ask(found, "dir", "config")):
-            problem = "not_maa"
-        else:
-            own = any(Path(config.strip(), "profiles").glob("default.*"))
-            # macOS keeps a .DS_Store beside the lists.
-            configs = sorted({name for name in (ask(found, "list") or "").splitlines() if name and not name.startswith(".")})
-            if ask(found, "dir", "library") is None:
-                problem = "no_core"
-            elif row["config"] is not None and row["config"] not in configs:
-                problem = "config_gone"
+            return None, [], False, "no_program" if picked is None else "not_found"
+        if not (config := ask(found, "dir", "config")):
+            return found, [], False, "not_maa"
+        own = any(Path(config.strip(), "profiles").glob("default.*"))
+        # macOS keeps a .DS_Store beside the lists.
+        configs = sorted({name for name in (ask(found, "list") or "").splitlines() if name and not name.startswith(".")})
+        return found, configs, own, "no_core" if ask(found, "dir", "library") is None else None
+
+    def _shown(self, row):
+        picked = row["program"]
+        if self.current() is None or (looked := self._looked)[0] != picked:
+            looked = self._looked = picked, self._look(picked)
+        found, configs, own, problem = looked[1]
+        if problem is None and row["config"] is not None and row["config"] not in configs:
+            problem = "config_gone"
         connection = row["connection"] or (OWN if own else MAA_PRESETS[0])
         # maa-cli knows no PlayCover app of this server; a list of the user's own names its server itself.
         if problem is None and row["config"] is None and (row["server"], connection) == ("Bilibili", "PlayCover"):

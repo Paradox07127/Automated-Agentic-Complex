@@ -1,0 +1,17 @@
+{
+  "description": "The run under way of each game.",
+  "type": "object",
+  "properties": {
+    "endfield": {
+      "$ref": "dailies.json#/properties/endfield/properties/run"
+    },
+    "arknights": {
+      "$ref": "dailies.json#/properties/arknights/properties/run"
+    }
+  },
+  "required": [
+    "endfield",
+    "arknights"
+  ],
+  "additionalProperties": false
+}

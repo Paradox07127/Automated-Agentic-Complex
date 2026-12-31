@@ -56,6 +56,7 @@
   {"method": "GET", "path": "/mocap/settings", "surfaces": ["main"], "plugin": "motion_capture", "response": "mocap-settings.json"},
   {"method": "GET", "path": "/mocap/health", "surfaces": ["main"], "plugin": "motion_capture", "response": "mocap-health.json"},
   {"method": "GET", "path": "/dailies", "surfaces": ["main"], "plugin": "game_dailies", "response": "dailies.json"},
+  {"method": "GET", "path": "/dailies/run", "surfaces": ["main"], "plugin": "game_dailies", "response": "dailies-runs.json"},
   {"method": "GET", "path": "/mocap/live/stream", "surfaces": [], "plugin": "motion_capture"},
   {"method": "GET", "path": "/capabilities", "surfaces": ["main", "onboarding"], "response": "capabilities.json"},
   {"method": "GET", "path": "/plugins", "surfaces": ["main", "stack", "onboarding"], "response": "plugins-table.json"},

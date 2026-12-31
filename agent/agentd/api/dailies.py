@@ -5,6 +5,11 @@ def show(h):
     h.json(200, {"game": picked(h.server.memory), "tell_progress": tells_progress(h.server.memory), **{name: game.public() for name, game in h.server.dailies.items()}})
 
 
+def runs(h):
+    """For a page that follows a run: show() starts maa-cli."""
+    h.json(200, {name: (run := game.current()) and run.public() for name, game in h.server.dailies.items()})
+
+
 def choose(h):
     changes = h.body()
     game = changes.pop("game")

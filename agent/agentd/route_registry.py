@@ -180,6 +180,7 @@ REGISTRY = (
     Route("GET", "/mocap/health", UI, ("main",), plugins=("motion_capture",), owner=MOCAP, action="health",
           response="mocap-health.json"),
     Route("GET", "/dailies", UI, ("main",), plugins=("game_dailies",), owner=DAILIES, action="show", response="dailies.json"),
+    Route("GET", "/dailies/run", UI, ("main",), plugins=("game_dailies",), owner=DAILIES, action="runs", response="dailies-runs.json"),
     Route("GET", "/mocap/live/stream", UI, (), plugins=("motion_capture",), owner=MOCAP, action="live_stream"),
     Route("GET", "/capabilities", UI, ("main", "onboarding"), plugins=(), action="_capabilities",
           response="capabilities.json"),
