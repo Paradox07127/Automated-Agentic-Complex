@@ -352,19 +352,25 @@ def fetch(opener, url, partial, total, stop, on_bytes):
         try:
             with _open(opener, request, TIMEOUT_S) as response:
                 _check_cancelled(stop)
-                # A server that ignores Range answers 200 with the whole file, of which the partial's part is passed
-                # over; a 206 that does not start at the partial's end cannot be appended, so the partial starts over.
+                # A server that ignores Range answers 200 with the whole file: the partial stays as far as it is that
+                # file's beginning. A 206 that does not start at the partial's end cannot be appended, so it starts over.
                 resumed = response.status == 206
                 if resumed and _range_start(response.headers.get("Content-Range")) != have:
                     partial.unlink(missing_ok=True)
                 else:
                     if not have:
                         partial.unlink(missing_ok=True)  # a link there is replaced
-                    elif not resumed:
-                        with open(os.devnull, "wb") as passed:
-                            copy_blocks(response, passed, have, stop, lambda done: None)
-                    with os.fdopen(open_private_file(partial, os.O_WRONLY | os.O_CREAT | os.O_APPEND), "ab") as out:
-                        copy_blocks(response, out, total, stop, on_bytes, have)
+                    with os.fdopen(open_private_file(partial, os.O_RDWR | (0 if have else os.O_CREAT | os.O_EXCL)), "r+b") as out:
+                        done, same = out.seek(have if resumed else 0), True
+                        while same and done < have and (block := response.read(min(CHUNK, have - done))):
+                            _check_cancelled(stop)
+                            same = out.read(len(block)) == block
+                            if not same:
+                                out.seek(done)
+                                out.truncate()
+                                out.write(block)
+                            done += len(block)
+                        copy_blocks(response, out, total, stop, on_bytes, done)
         except urllib.error.HTTPError as e:
             e.close()
             _check_cancelled(stop)

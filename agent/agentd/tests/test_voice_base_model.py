@@ -11,6 +11,8 @@ import shutil
 import sys
 import tarfile
 import tempfile
+import threading
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 import urllib.error
@@ -157,6 +159,40 @@ class CancellationTest(unittest.TestCase):
                     with self.assertRaises(transfer.Cancelled):
                         transfer.fetch(opener, "https://example.org/model", partial, 6, worker.stop, lambda n: None)
                     self.assertEqual(partial.read_bytes(), b"abc")
+
+    def test_a_whole_file_from_a_server_that_ignores_range_is_taken_over_what_is_on_disk(self):
+        whole, reads = bytes(range(250)) * 4, []
+        def answers(*bodies):
+            bodies = list(bodies)
+            return SimpleNamespace(open=lambda request, timeout: reads.append(request.get_header("Range")) or urllib.response.addinfourl(
+                io.BytesIO(bodies.pop(0)), {}, request.full_url, 200))
+        fetch = lambda opener, partial, told=lambda n: None: transfer.fetch(opener, "https://example.org/model", partial, len(whole), threading.Event(), told)  # noqa: E731
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(transfer, "CHUNK", 100), mock.patch.object(transfer, "BACKOFF_S", 0):
+            partial = Path(directory) / "model.partial"
+            for name, old in (("another file's", b"x" * 550), ("another one's end", whole[:350] + b"x" * 200), ("its own", whole[:550])):
+                with self.subTest(name):
+                    partial.write_bytes(old)
+                    self.assertTrue(fetch(answers(whole), partial))
+                    self.assertEqual(partial.read_bytes(), whole)
+            partial.write_bytes(whole[:550])
+            self.assertFalse(fetch(answers(*[whole[:300]] * transfer.RETRIES), partial))
+            self.assertEqual(partial.read_bytes(), whole[:550], "an answer that breaks off costs nothing of it")
+
+    def test_a_new_download_does_not_write_into_the_file_another_one_just_began(self):
+        whole = bytes(range(250)) * 4
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(transfer, "BACKOFF_S", 0):
+            partial, asked = Path(directory) / "model.partial", []
+            def answer(request, timeout):
+                asked.append(request.get_header("Range"))
+                return urllib.response.addinfourl(io.BytesIO(whole), {}, request.full_url, 200)
+            real = transfer.open_private_file
+            def begun(path, flags):
+                if len(asked) == 1:
+                    partial.write_bytes(whole[:400])
+                return real(path, flags)
+            with mock.patch.object(transfer, "open_private_file", begun):
+                self.assertTrue(transfer.fetch(SimpleNamespace(open=answer), "https://example.org/model", partial, len(whole), threading.Event(), lambda n: None))
+            self.assertEqual((partial.read_bytes(), asked), (whole, [None, "bytes=400-"]))
 
     def test_cancellation_stops_the_host_probe_and_verification(self):
         with tempfile.TemporaryDirectory() as directory:
