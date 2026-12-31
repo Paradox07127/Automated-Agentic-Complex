@@ -9,7 +9,7 @@ import unicodedata
 import zipfile
 import zlib
 
-from character_library import PackageError, extract_zip, need_space
+from character_library import PackageError, extract_zip, need_space, open_zip
 from motion import lyrics
 
 MAX_ZIP_BYTES = 512 * 1024 ** 2
@@ -51,7 +51,7 @@ def skipped(name):
 def extract(zip_path: Path, dest: Path) -> list[Path]:
     try:
         if Path(zip_path).stat().st_size > MAX_ZIP_BYTES: fail("bad_zip", "the ZIP is over %d MiB" % (MAX_ZIP_BYTES // 1024 ** 2))
-        with zipfile.ZipFile(zip_path) as archive: infos = archive.infolist()
+        with open_zip(zip_path) as archive: infos = archive.infolist()
         if len(infos) > MAX_FILES: fail("bad_zip", "the ZIP holds more than %d files" % MAX_FILES)
         # zipfile stops each entry at its declared size, so the declared sizes bound what is written.
         size = sum(info.file_size for info in infos)

@@ -21,6 +21,7 @@ from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 import re
 import shutil
 import stat
+import struct
 import sys
 import tempfile
 import time
@@ -182,11 +183,30 @@ def relative(value):
     return value
 
 
+def open_zip(source: Path) -> zipfile.ZipFile:
+    """The ZIP at source to read. The names of one that marks them as UTF-8 while they are not lose the mark: some Japanese archivers write cp932 so."""
+    try: return zipfile.ZipFile(source)
+    except UnicodeDecodeError: data = io.BytesIO(Path(source).read_bytes())
+    with data.getbuffer() as view:
+        try:
+            end = bytes(view[-65557:]).rindex(b"PK\5\6") + max(len(view) - 65557, 0)
+            count, size, offset = struct.unpack_from("<10xHLL", view, end)
+            at = end - size; ahead = at - offset
+            for _ in range(count):
+                if view[at:at + 4] != b"PK\1\2": raise zipfile.BadZipFile("Bad magic number for central directory")
+                *lengths, header = struct.unpack_from("<28x3H8xL", view, at)
+                # Bit 11 of the flags, here and in the file's own header.
+                view[at + 9] &= ~8; view[ahead + header + 7] &= ~8
+                at += 46 + sum(lengths)
+        except (ValueError, IndexError, struct.error) as error: raise zipfile.BadZipFile(str(error)) from error
+    return zipfile.ZipFile(data)
+
+
 def extract_zip(source: Path, stage: Path, *, decode_cp932: bool = False, skip=None, extracted=None) -> list[Path]:
     """The files of the archive at source extracted under stage but those skip(name) accepts; extracted(item) after each
     member. Nothing is written for an encrypted member or two files a volume that ignores case would merge."""
     items, seen, files = [], set(), []
-    with zipfile.ZipFile(source) as archive:
+    with (open_zip if decode_cp932 else zipfile.ZipFile)(source) as archive:
         for item in archive.infolist():
             # zipfile reads a name without the UTF-8 flag as cp437; macOS writes UTF-8, Japanese archivers cp932, Chinese ones GBK.
             if decode_cp932 and not item.flag_bits & 0x800:

@@ -23,6 +23,7 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
+import zipfile
 
 if os.name == "nt":
     import _winapi
@@ -391,6 +392,15 @@ def link_file(case, link, target):
     """Makes link a symlink to the file target; skips the test where this Windows account may not make one."""
     if not linked_file(link, target):
         case.skipTest("this Windows account may not create symlinks")
+
+
+def zip_said_utf8(path, files):
+    """A ZIP at path of files {name: bytes} whose names are cp932 and are marked as UTF-8, as some Japanese archivers write them."""
+    class Marked(zipfile.ZipInfo):
+        def _encodeFilenameFlags(self): return self.filename.encode("cp932"), self.flag_bits | 0x800
+    with zipfile.ZipFile(path, "w") as archive:
+        for name, data in files.items(): archive.writestr(Marked(name), data)
+    return path
 
 
 # For a test of what one file's mode, owner or type (a FIFO) does.

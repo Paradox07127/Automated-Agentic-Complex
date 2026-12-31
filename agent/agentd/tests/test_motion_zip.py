@@ -10,7 +10,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from motion import zip_import
-from support import link_file
+from support import link_file, zip_said_utf8
 
 
 class ZipImportTests(unittest.TestCase):
@@ -35,6 +35,16 @@ class ZipImportTests(unittest.TestCase):
         with self.assertRaises(zip_import.Failure) as caught: zip_import.extract(path, self.dest)
         self.assertEqual(caught.exception.reason, "bad_zip")
         self.assertFalse(self.dest.exists() and any(self.dest.iterdir()))
+
+    def test_japanese_names_marked_as_utf8_are_read(self):
+        path = zip_said_utf8(self.root / "motion.zip", {"踊り/モーション.vmd": b"a", "readme.txt": b"b"})
+        found = zip_import.extract(path, self.dest)
+        self.assertEqual({file.relative_to(self.dest).as_posix(): file.read_bytes() for file in found}, {"踊り/モーション.vmd": b"a", "readme.txt": b"b"})
+
+    def test_such_names_in_a_damaged_directory_are_a_damaged_zip(self):
+        path = zip_said_utf8(self.root / "motion.zip", {"踊り.vmd": b"a", "b.vmd": b"b"}); data = bytearray(path.read_bytes())
+        data[data.rindex(b"PK\x01\x02")] = 0; path.write_bytes(data)
+        self.refused(path)
 
     def test_a_zip_past_the_byte_or_file_limit_writes_nothing(self):
         path = self.archive([(name, bytes(600)) for name in ("a.vmd", "b.vmd", "c.vmd")])

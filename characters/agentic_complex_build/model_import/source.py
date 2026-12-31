@@ -12,6 +12,8 @@ from urllib.parse import quote
 import zipfile
 import zlib
 
+from character_library import open_zip
+
 from . import pmx
 from .model import bad_model
 
@@ -145,7 +147,7 @@ def folder(root):
 
 
 def archive(path, wanted=MODELS):
-    try:z = zipfile.ZipFile(path); items = z.infolist()
+    try:z = open_zip(path); items = z.infolist()
     except (zipfile.BadZipFile, ValueError, NotImplementedError, OSError) as e:raise bad_model('archive', path.name) from e
     try:
         if len(items) > MAX_FILES:raise bad_model('too_many_files', len(items))

@@ -19,7 +19,7 @@ from test_motion_tool import motion_fixture, needs_numpy
 import character_library
 import model_tool
 from character_library import Library, read_json, write_json
-from support import pack
+from support import pack, zip_said_utf8
 
 
 @needs_numpy
@@ -258,6 +258,12 @@ class ModelToolTests(unittest.TestCase):
         self.assertEqual(held("Rain/mod.ini", "a.vmd"), ("dance", ["outfit"]))
         self.assertEqual(held("Rain/mod.ini", "a.vmd", "Box.vrm"), ("model", ["dance", "outfit"]))
         self.assertEqual(held("Rain/DISABLED.ini", "Rain/desktop.ini"), (None, []))
+
+    def test_a_zip_of_japanese_names_marked_as_utf8_is_known_for_what_it_holds(self):
+        self.base(); vrm = self.vrm().read_bytes()
+        for files, kind, member in (({"踊り.vmd": b""}, "dance", None), ({"踊り.vmd": b"", "箱.vrm": vrm}, "model", "箱.vrm")):
+            code, told = self.run_tool("inspect", zip_said_utf8(self.root / "a.zip", files), "--library", self.library.root, "--scratch", self.scratch)
+            self.assertEqual((code, told["kind"], told.get("member")), (0, kind, member))
 
     def test_a_model_whose_animation_cannot_be_read_is_still_a_model(self):
         import struct

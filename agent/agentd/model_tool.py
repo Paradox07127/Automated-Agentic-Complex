@@ -24,7 +24,7 @@ import zlib
 
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
-from character_library import OTHER_VERSION, SUFFIX, Library, Package, PackageError, _plain_entry, not_worn, own_model, package_failure, read_json, version_key, write_json
+from character_library import OTHER_VERSION, SUFFIX, Library, Package, PackageError, _plain_entry, not_worn, open_zip, own_model, package_failure, read_json, version_key, write_json
 from character_tool import BAD_PACKAGE, MAX_PICTURE
 from infra.platform import long_path, machine_memory, own_memory, plain_path
 from motion.zip_import import AUDIO, Failure, fail
@@ -82,7 +82,7 @@ def inventory(path):
                 if len(found) > source.MAX_FILES: fail("unsupported_model:too_many_files", len(found))
         return found
     try:
-        with zipfile.ZipFile(path) as archive: items = [item for item in archive.infolist() if not item.is_dir()]
+        with open_zip(path) as archive: items = [item for item in archive.infolist() if not item.is_dir()]
     except zipfile.BadZipFile as error: fail("unsupported_model:archive", error)
     for item in items:
         name = item.filename
