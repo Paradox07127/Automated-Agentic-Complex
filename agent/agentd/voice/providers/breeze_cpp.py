@@ -7,6 +7,7 @@ import http.client
 import io
 import json
 import logging
+import math
 import os
 from pathlib import Path
 import secrets
@@ -15,6 +16,7 @@ import time
 import wave
 
 from infra.platform import plain_path
+from voice.pacing import QUIET
 from voice.providers.base import AudioChunk, EngineError, pcm_chunks
 from voice.providers.gsv_cpp_proc import GsvCppStatus
 from voice.providers.local_engine import HEALTH_S, REASON_CHARS, LocalEngine, LocalStream, refused
@@ -29,6 +31,13 @@ CONFLICT_S = 1.5  # seconds a request breeze-server answers 409 is sent again
 CONFLICT_POLL = 0.1  # seconds between those
 REFERENCE_DB = -16.9  # dB of full scale the speech in a reference clip is brought to: about -18 LUFS
 SPEAKING_POLL = 0.1  # seconds between looks whether a line is still on its way or spoken
+FRAME = SAMPLE_RATE // 100
+SPEECH_DB = -18.0  # dB of full scale Even brings speech to: what the model gives on average for a clip at REFERENCE_DB
+EVEN_DB = 3.0  # the most it turns speech up or down
+EVEN_RATE = 2.0  # dB a second it does so by
+EVEN_AFTER_S = 0.4  # seconds of speech it hears first, counted by FADE: about 0.47 s of sound
+FADE = 0.5 ** (1 / 100)  # a frame of speech counts half as much once 1 s more was heard
+KNEE = 0.9 * 32768  # samples above it are bent to stay below full scale
 
 
 def speech_fields(tuning, request):
@@ -88,6 +97,42 @@ def as_loud(clip):
         wav.setparams(params)
         wav.writeframes((pcm * gain).astype("<i2").tobytes())
     return out.getvalue()
+
+
+class Even:
+    """Brings the speech of one request to SPEECH_DB as it streams. A sample's gain follows from the frames before its own:
+    no audio is held back, and the pieces it comes in make no difference."""
+
+    def __init__(self):
+        self.tail = b""  # the end of the audio so far that does not fill a frame
+        self.gains = [0.0, 0.0]  # dB where that frame begins and where it ends
+        self.power = self.frames = 0.0  # sums over the frames of speech heard, each times its FADE
+
+    def feed(self, pcm):
+        import numpy as np  # not at module level: it slows agentd's start
+        audio = self.tail + pcm
+        samples = np.frombuffer(audio, "<i2").astype(float)
+        whole = len(samples) // FRAME
+        for power in np.mean(samples[:whole * FRAME].reshape(-1, FRAME) ** 2, axis=1).tolist():
+            self.gains.append(self._next(power))
+        at = np.arange(len(self.tail) // 2, len(samples))
+        out = samples[at] * 10 ** (np.interp(at, np.arange(len(self.gains)) * FRAME, self.gains) / 20)
+        self.tail, self.gains = audio[2 * whole * FRAME:], self.gains[whole:]
+        over = abs(out) > KNEE
+        room = 32767 - KNEE
+        out[over] = np.sign(out[over]) * (KNEE + room * np.tanh((abs(out[over]) - KNEE) / room))
+        return np.rint(out).astype("<i2").tobytes()
+
+    def _next(self, power):
+        """The gain a frame ends with when the one before it has power."""
+        if power > QUIET ** 2:
+            self.power, self.frames = self.power * FADE + power, self.frames * FADE + 1
+        gain = self.gains[-1]
+        if self.frames * FRAME < EVEN_AFTER_S * SAMPLE_RATE:
+            return gain
+        off = SPEECH_DB - 10 * math.log10(self.power / self.frames / 32768 ** 2)
+        step = EVEN_RATE * FRAME / SAMPLE_RATE
+        return min(gain + step, max(gain - step, min(EVEN_DB, max(-EVEN_DB, off))))
 
 
 class BreezeCppEngine(LocalEngine):
@@ -207,6 +252,7 @@ class _Stream(LocalStream):
     def __init__(self, engine, request):
         super().__init__(engine, request)
         self._chunks = None
+        self._even = Even()
 
     def _read(self):
         if self._response is None:
@@ -219,7 +265,7 @@ class _Stream(LocalStream):
             # clause boundaries by the audio at hand needs all of it.
             while self._response.chunked and self._response.chunk_left:
                 pcm += next(self._chunks).pcm
-            return AudioChunk(pcm, SAMPLE_RATE)
+            return AudioChunk(self._even.feed(pcm), SAMPLE_RATE)
         except StopIteration:
             self._keep(self._response)
             self._response = None

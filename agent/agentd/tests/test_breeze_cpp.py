@@ -1,5 +1,7 @@
 """The Breeze engines against a breeze-server double: her chosen reference clip is the one spoken, a voice the server
 forgot is uploaded again, and close() ends a blocked read."""
+from array import array
+import base64
 import contextlib
 import copy
 from dataclasses import replace
@@ -40,6 +42,16 @@ from voice.voice_provider import EngineVoice  # noqa: E402
 
 FIXTURE = TESTS.parents[2] / "protocol" / "character-library" / "fixtures" / "voice-model-package"
 TOKEN = "fake-token"
+
+
+def square(seconds, peak):
+    """The PCM of a 240 Hz square wave, as loud as peak."""
+    return array("h", (peak if i // 50 % 2 else -peak for i in range(round(seconds * 24000)))).tobytes()
+
+
+def turned(before, after):
+    """What after's samples are turned up or down against before's, in dB."""
+    return [20 * math.log10(b / a) for a, b in zip(array("h", before), array("h", after), strict=True)]
 
 
 class BreezeServer:
@@ -390,6 +402,50 @@ class BreezeEngineTest(unittest.TestCase):
             wav.setparams((1, 2, 24000, 0, "NONE", ""))
             wav.writeframes(bytes(48000))
         self.assertEqual(as_loud(out.getvalue()), out.getvalue())
+
+    def test_a_line_is_brought_slowly_to_one_loudness_without_a_step_or_a_wait(self):
+        for peak, end in ((1500, 3), (3000, 2.77), (4125, 0), (9000, -3)):
+            pcm = square(4, peak)
+            said = []
+            for size in (len(pcm), 3840, 1002):
+                splits = [size] * (len(pcm) // size) + [len(pcm) % size] * (len(pcm) % size > 0)
+                stream = self.engine(BreezeServer(self, pcm=pcm, splits=splits), self.resolver).synthesize_clause(self.request())
+                chunks = [chunk.pcm for chunk in stream]
+                self.assertEqual([len(chunk) for chunk in chunks], splits, "a piece waits for the next")
+                said.append(b"".join(chunks))
+            self.assertEqual(said, said[:1] * 3, "the pieces it comes in are heard")
+            gain = turned(pcm, said[0])
+            with self.subTest(peak=peak):
+                self.assertEqual(said[0][:19200], pcm[:19200], "0.4 s are heard first")
+                self.assertAlmostEqual(gain[-1], end, delta=0.02)
+                self.assertLessEqual(max(map(abs, gain)), 3.01)
+                self.assertLess(max(abs(b - a) for a, b in zip(gain, gain[1:])), 0.012, "a step")
+                self.assertLess(max(abs(b - a) for a, b in zip(gain, gain[2400:])), 0.22, "over 2 dB a second")
+
+    def test_a_loud_word_in_a_quiet_line_is_not_clipped(self):
+        pcm = square(3, 1500) + square(0.1, 30000)
+        said = array("h", self.speak(self.engine(BreezeServer(self, pcm=pcm), self.resolver)))
+        self.assertGreater(turned(pcm, said.tobytes())[71000], 2.9)
+        for before, after in zip(array("h", pcm)[-2400:], said[-2400:]):
+            self.assertGreater(before * after, 0)
+            self.assertLess(abs(after), 32767)
+
+    def test_what_a_line_was_turned_by_ends_with_it_and_the_users_own_loudness_stays(self):
+        pcm = square(3, 1500)
+        engine = self.engine(BreezeServer(self, TOKEN, pcm=pcm), self.resolver)
+        relay = support.speech_relay(None, 1, engine=lambda _: engine)
+        relay.gain = lambda: 1.5
+        for turn in ("one", "two"):
+            line = relay.begin_utterance(turn)
+            relay.add_clause(line, "你好。")
+            relay.end_utterance(line)
+            support.until(self, lambda: relay.utterance(line)[0]["state"] == "ready")
+        for turn in ("one", "two"):
+            lines = [item["data"] for item in relay.lines.since(0) if item["data"]["turn_id"] == turn]
+            self.assertEqual(lines[0]["gain"], 1.5)
+            said = array("h", b"".join(base64.b64decode(line["pcm_base64"]) for line in lines if line["event"] == "audio"))
+            peaks = [max(said[at:at + 4800]) for at in (4800, len(said) - 9600)]
+            self.assertAlmostEqual(20 * math.log10(peaks[1] / peaks[0]), 3, delta=0.1)
 
     def test_the_text_ends_in_a_line_break_that_lets_the_last_sound_finish(self):
         server = BreezeServer(self, TOKEN)
