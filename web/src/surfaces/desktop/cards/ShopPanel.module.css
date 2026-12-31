@@ -5,6 +5,7 @@
   --ink-2: var(--ef-hud-ink-2);
   --plate: color-mix(in srgb, var(--ef-hud-card) 88%, transparent);
   --edge: color-mix(in srgb, var(--ef-hud-ink) 14%, transparent);
+  --ground: color-mix(in srgb, var(--ef-g-state-ink) 82%, transparent);
   position: absolute;
   inset: 0;
   z-index: 3;
@@ -22,7 +23,15 @@
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 13));
   background:
     linear-gradient(0deg, color-mix(in srgb, var(--ef-g-state-ink) 94%, transparent) calc(var(--u) * 100), transparent calc(var(--u) * 100)),
-    var(--grid), color-mix(in srgb, var(--ef-g-state-ink) 82%, transparent);
+    var(--grid), var(--ground);
+  /* The ground goes on past the window: the blur under a dialog would else mix the bare desktop in along the edges. */
+  box-shadow: 0 0 0 24px var(--ground);
+}
+
+/* Under a dialog's lighter dim no window of the desktop shows through. */
+[data-veil] > .shop {
+  --ground: color-mix(in srgb, var(--ef-g-state-ink) 97%, transparent);
+  transition: background-color var(--ef-dur-g-panel-in) var(--ef-ease-g-enter);
 }
 
 /* ---- Top bar ---- */

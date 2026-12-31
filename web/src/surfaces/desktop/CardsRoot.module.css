@@ -23,6 +23,29 @@
   inset: 0;
 }
 
+/* What a dialog lies over. */
+.under {
+  position: absolute;
+  inset: 0;
+}
+
+/* A dialog blurs what is under it here: as its own backdrop-filter, the blur would be drawn anew for the whole window with each frame
+   of the cards in the dialog. */
+.root [data-veil] {
+  filter: blur(6px);
+  animation: veil var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) backwards;
+}
+
+.root [data-veil='guide'] {
+  filter: blur(8px);
+}
+
+@keyframes veil {
+  from {
+    filter: none;
+  }
+}
+
 .hud img {
   user-select: none;
 }
@@ -121,6 +144,10 @@
   position: absolute;
   inset: 0;
   z-index: 8;
+}
+
+.leaving > [data-stub='Dialog'] {
+  backdrop-filter: none;
 }
 
 /* A refused step while the table's band is hidden or covered, over the shop panel's top bar and over every dialog. */

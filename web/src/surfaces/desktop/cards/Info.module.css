@@ -5,7 +5,6 @@
   inset: 0;
   z-index: 6;
   background: color-mix(in srgb, var(--ef-hud-shade) 72%, transparent);
-  backdrop-filter: blur(6px);
   --fade-ease: var(--ef-ease-g-fade);
 }
 

@@ -17,6 +17,9 @@ interface PendingProps {
   faces: CardFaces | null;
   busy: boolean;
   onPick: (choice: Choice) => void;
+  /** Put away to look at the table. */
+  folded: boolean;
+  onFold: (folded: boolean) => void;
 }
 
 export function Pending(p: PendingProps) {
@@ -56,28 +59,26 @@ function Key({ k, busy }: { k: KeySpec; busy: boolean }) {
   );
 }
 
-interface FrameProps {
+interface FrameProps extends Pick<PendingProps, 'busy' | 'folded' | 'onFold'> {
   kind: string;
   title: string;
   line: string;
-  busy: boolean;
   children: ReactNode;
   keys: KeySpec[];
 }
 
 function Frame(p: FrameProps) {
   const { t } = useTranslation('play');
-  const [folded, setFolded] = useState(false);
   const unfold = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (folded) unfold.current!.focus({ preventScroll: true });
-  }, [folded]);
-  if (folded) return <button ref={unfold} type="button" className={styles.unfold} data-region onClick={() => setFolded(false)}>{t('pick.unfold')}</button>;
-  return <Panel {...p} onFold={() => setFolded(true)} />;
+    if (p.folded) unfold.current!.focus({ preventScroll: true });
+  }, [p.folded]);
+  if (p.folded) return <button ref={unfold} type="button" className={styles.unfold} data-region onClick={() => p.onFold(false)}>{t('pick.unfold')}</button>;
+  return <Panel {...p} />;
 }
 
 /** Apart from Frame, so that it lets the keyboard go while it is folded. */
-function Panel({ kind, title, line, busy, children, keys, onFold }: FrameProps & { onFold: () => void }) {
+function Panel({ kind, title, line, busy, children, keys, onFold }: FrameProps) {
   const ref = useRef<HTMLElement>(null);
   const trap = useOverlayFocus(ref, undefined);
   const { t } = useTranslation('play');
@@ -88,7 +89,7 @@ function Panel({ kind, title, line, busy, children, keys, onFold }: FrameProps &
           <h2>{title}</h2>
           <p>{line}</p>
         </header>
-        <button type="button" className={styles.fold} onClick={onFold}>{t('pick.fold')}</button>
+        <button type="button" className={styles.fold} onClick={() => onFold(true)}>{t('pick.fold')}</button>
         <div className={styles.body}>{children}</div>
         <footer className={styles.keys}>
           {keys
@@ -109,7 +110,7 @@ function Panel({ kind, title, line, busy, children, keys, onFold }: FrameProps &
 }
 
 /** A card pack's 3 cards (one goes into the deck, or none) or a look at 3 cards (one is this draw). */
-function PickCard({ offer, kind, pending, faces, busy, onPick }: PendingProps & { offer: WireCard[]; kind: 'pack' | 'peek' }) {
+function PickCard({ offer, kind, pending, faces, onPick, ...frame }: PendingProps & { offer: WireCard[]; kind: 'pack' | 'peek' }) {
   const { t } = useTranslation('play');
   const [at, setAt] = useState<number | null>(null);
   const [opened, setOpened] = useState(kind !== 'pack');
@@ -117,7 +118,7 @@ function PickCard({ offer, kind, pending, faces, busy, onPick }: PendingProps & 
   const confirm: KeySpec = { tone: 'go', label: t('pick.confirm'), need: at == null ? t('pick.chooseCard') : null, onPress: () => onPick(at) };
   const skip: KeySpec = { tone: 'skip', label: t('pick.skip'), onPress: () => onPick(null) };
   return (
-    <Frame kind={kind} title={t(`pick.${kind}.title`)} line={t(`pick.${kind}.line`, { n: 1 })} busy={busy} keys={kind === 'pack' ? [skip, confirm] : [confirm]}>
+    <Frame kind={kind} title={t(`pick.${kind}.title`)} line={t(`pick.${kind}.line`, { n: 1 })} {...frame} keys={kind === 'pack' ? [skip, confirm] : [confirm]}>
       {icon && <Unwrap icon={icon} />}
       <ol className={styles.cards} data-unwrapped={icon ? '' : undefined} onAnimationEnd={() => setOpened(true)}>
         {offer.map((c, i) => (
@@ -151,7 +152,7 @@ function changes(option: ChangeOption, card: WireCard): boolean {
 
 /** A card change: one of its options down the left, then one of the deck cards; an option that would not change the picked
  *  card is off. */
-function Change({ pending, deck, faces, busy, onPick }: PendingProps & { pending: Extract<WirePending, { kind: 'change' }> }) {
+function Change({ pending, deck, faces, onPick, ...frame }: PendingProps & { pending: Extract<WirePending, { kind: 'change' }> }) {
   const { t } = useTranslation('play');
   const art = faces?.shop ?? null;
   const [card, setCard] = useState<number | null>(null);
@@ -165,7 +166,7 @@ function Change({ pending, deck, faces, busy, onPick }: PendingProps & { pending
     { tone: 'go', label: t('pick.confirm'), need: card == null || option == null ? t('pick.change.need') : null, onPress: () => onPick({ card: card!, option: option! }) },
   ];
   return (
-    <Frame kind="change" title={t('pick.change.title', { n: pending.options.length })} line={t('pick.change.line')} busy={busy} keys={keys}>
+    <Frame kind="change" title={t('pick.change.title', { n: pending.options.length })} line={t('pick.change.line')} {...frame} keys={keys}>
       <div className={styles.options} role="radiogroup" aria-label={t('pick.change.options')}>
         {pending.options.map((o, i) => (
           <button key={i} type="button" role="radio" aria-checked={option === i} disabled={!usable(o)} title={usable(o) ? undefined : t('pick.change.same')} onClick={() => setOption(i)}>
@@ -250,13 +251,13 @@ function OptionMark({ o, art }: { o: ChangeOption; art: CardFaces['shop'] | null
 }
 
 /** A relic's suit: the four suits with the deck's count of each, and the last pick. */
-function PickSuit({ pending, faces, busy, onPick }: PendingProps & { pending: Extract<WirePending, { kind: 'suit' }> }) {
+function PickSuit({ pending, faces, onPick, ...frame }: PendingProps & { pending: Extract<WirePending, { kind: 'suit' }> }) {
   const { t } = useTranslation('play');
   const [suit, setSuit] = useState<CardSuit | null>(null);
   const relic = entryOf(faces?.shop, 'relic', pending.relic);
   const keys: KeySpec[] = [{ tone: 'go', label: t('pick.confirm'), need: suit ? null : t('pick.suit.need'), onPress: () => onPick(suit) }];
   return (
-    <Frame kind="suit" title={t('pick.suit.title')} line={relic?.name ?? t('shop.kind.relic')} busy={busy} keys={keys}>
+    <Frame kind="suit" title={t('pick.suit.title')} line={relic?.name ?? t('shop.kind.relic')} {...frame} keys={keys}>
       <div className={styles.suitRelic}>
         <span className={styles.relicIcon}>
           <ItemIcon entry={relic} kind="relic" />
@@ -278,14 +279,14 @@ function PickSuit({ pending, faces, busy, onPick }: PendingProps & { pending: Ex
 }
 
 /** A drawn rewind card: keep it in the hand or discard it. */
-function Rewind({ card, faces, busy, onPick }: PendingProps & { card: WireCard }) {
+function Rewind({ card, faces, onPick, ...frame }: PendingProps & { card: WireCard }) {
   const { t } = useTranslation('play');
   const keys: KeySpec[] = [
     { tone: 'alt', label: t('pick.rewind.discard'), icon: 'icon_card_game_hud_delete', onPress: () => onPick('discard') },
     { tone: 'go', label: t('pick.rewind.keep'), onPress: () => onPick('keep') },
   ];
   return (
-    <Frame kind="rewind" title={t('pick.rewind.title')} line={t('pick.rewind.line')} busy={busy} keys={keys}>
+    <Frame kind="rewind" title={t('pick.rewind.title')} line={t('pick.rewind.line')} {...frame} keys={keys}>
       <ol className={styles.cards}>
         <li>
           <span className={styles.still}>

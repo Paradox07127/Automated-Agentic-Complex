@@ -367,7 +367,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 #### `cards`
 
-- Does: cards with the character. A HUD over the table, one for blackjack (`TwentyOneTable`: hand fan, seats, settlement, shop and relic reports) and one for Dou Dizhu (`LandlordTable`). Its parts are in `surfaces/desktop/cards/` and `GameCard.tsx`.
+- Does: cards with the character. A HUD over the table, one for blackjack (`TwentyOneTable`: hand fan, seats, settlement, shop and relic reports) and one for Dou Dizhu (`LandlordTable`). Its parts are in `surfaces/desktop/cards/` and `GameCard.tsx`. While a choice, a player's details, the tutorial or the question before leaving is open, the layer under it carries the blur (`data-veil`), not a `backdrop-filter` of the dialog, and that layer's cards stop flowing (`CardsStill` in `cards/cardLayers.ts`).
 - Entry: `stack.html#/cards`, `CardsRoot.tsx`.
 - Data: agentd `/play/table` (opens the table), `/play/landlord/start`, `/play/landlord/act`, `/play/blackjack` (reads the game in progress, of either kind), `/play/blackjack/start`, `/play/blackjack/act`, `/play/blackjack/leave`, `/play/blackjack/shop` (`cards/api.ts`); the step announcements come on `/feed`; bridge `cards.onSeat`, `feed.subscribe`, `character.list` (her name, head and portrait); `data/runtimeSnapshot`.
 - Tests: unit `cards-overlay`, `card-sound`; e2e `cards-rainbow`.

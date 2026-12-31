@@ -212,7 +212,7 @@ class Game {
 /** `demo=peek`: her second draw waits on a relic's look at three cards. */
 function peek(): Game {
   const g = new Game();
-  const hands: Record<Who, WireCard[]> = { user: [card(9, 'hearts'), card(4, 'spades')], character: [card(13, 'clubs'), card(3, 'diamonds')] };
+  const hands: Record<Who, WireCard[]> = { user: [card(9, 'hearts'), { ...card(4, 'spades'), enh: 'colorful' }], character: [card(13, 'clubs'), card(3, 'diamonds')] };
   const held = [...hands.user, ...hands.character];
   for (const who of SEATS) {
     const s = g.sides[who];

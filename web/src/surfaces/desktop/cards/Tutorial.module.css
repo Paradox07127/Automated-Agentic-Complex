@@ -7,7 +7,6 @@
   display: grid;
   place-items: center;
   background: color-mix(in srgb, var(--ef-hud-shade) 70%, transparent);
-  backdrop-filter: blur(8px);
 }
 
 .pop {

@@ -28,8 +28,6 @@ interface ShopPanelProps {
   onLeave: () => void;
   onHelp: () => void;
   onInfo: (who: Who, tab?: Tab) => void;
-  /** Under a dialog: no focus and no clicks. */
-  inert: boolean;
 }
 
 interface SlotView {
@@ -41,7 +39,7 @@ interface SlotView {
   off: number;
 }
 
-export function ShopPanel({ shop, events, round, maxHp, sides, faces, seats, busy, onShop, onLeave, onInfo, onHelp, inert }: ShopPanelProps) {
+export function ShopPanel({ shop, events, round, maxHp, sides, faces, seats, busy, onShop, onLeave, onInfo, onHelp }: ShopPanelProps) {
   const me = sides.user;
   const { t } = useTranslation('play');
   const art = faces?.shop ?? null;
@@ -59,7 +57,7 @@ export function ShopPanel({ shop, events, round, maxHp, sides, faces, seats, bus
   const regular = me.relics.filter((r) => !isExtra(me.slotless_relics, r));
   const waiting = busy != null;
   return (
-    <div className={styles.shop} role="dialog" aria-label={t('shop.title')} data-region inert={inert || undefined}>
+    <div className={styles.shop} role="dialog" aria-label={t('shop.title')} data-region>
       <header className={styles.top}>
         <span className={styles.leave}>
           <GameKey label={t('key.leave')} busy={busy === 'leave'} off={waiting ? t('reason.busy') : null} onPress={onLeave}>

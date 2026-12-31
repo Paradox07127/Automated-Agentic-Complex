@@ -367,7 +367,7 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 #### `cards`
 
-- 作用：和角色打牌。桌上的 HUD，二十一点（`TwentyOneTable`：手牌扇面、座位、结算、商店和遗物报告）和斗地主（`LandlordTable`）各一套。部件在 `surfaces/desktop/cards/` 和 `GameCard.tsx`。
+- 作用：和角色打牌。桌上的 HUD，二十一点（`TwentyOneTable`：手牌扇面、座位、结算、商店和遗物报告）和斗地主（`LandlordTable`）各一套。部件在 `surfaces/desktop/cards/` 和 `GameCard.tsx`。选牌、玩家信息、教程和离场确认打开时，模糊加在被盖住的那一层（`data-veil`），不用弹窗自己的 `backdrop-filter`；那一层的牌同时停止流光（`cards/cardLayers.ts` 的 `CardsStill`）。
 - 入口：`stack.html#/cards`，`CardsRoot.tsx`。
 - 数据：agentd `/play/table`（开桌）、`/play/landlord/start`、`/play/landlord/act`、`/play/blackjack`（读当前对局，两种都用它）、`/play/blackjack/start`、`/play/blackjack/act`、`/play/blackjack/leave`、`/play/blackjack/shop`（`cards/api.ts`）；每一步的播报来自 `/feed`；桥 `cards.onSeat`、`feed.subscribe`、`character.list`（她的名字、头像和立绘）；`data/runtimeSnapshot`。
 - 测试：单测 `cards-overlay`、`card-sound`；e2e `cards-rainbow`。

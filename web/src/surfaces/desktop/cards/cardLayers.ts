@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useSyncExternalStore, type RefObject } from 'react';
 import type { CardFaces, CardParallax, CardRainbow, CardStyle } from '../../../bridge';
 import { glProgram, srgbLinear } from '../gl';
 import type { WireCard } from './api';
@@ -208,6 +208,9 @@ function tick(ms: number) {
   if (flowing.size > 0) frame = requestAnimationFrame(tick);
 }
 
+/** Whether the cards inside hold their picture: under a dialog each new one would have the whole table blurred again. */
+export const CardsStill = createContext(false);
+
 /** Draws the layers of `look` over the whole card into `ref`'s canvas: `card`'s face, or the back without a card. */
 export function useCardLayers(ref: RefObject<HTMLCanvasElement | null>, faces: CardFaces, look: CardStyle, card?: WireCard) {
   const suit = card ? faces.suit[card.suit][String(card.rank)]! : null;
@@ -215,6 +218,7 @@ export function useCardLayers(ref: RefObject<HTMLCanvasElement | null>, faces: C
   const rankColor = card ? faces.rankColor[card.suit] : faces.rankColor.spades;
   const face = card !== undefined;
   const lost = useSyncExternalStore(watchLosses, () => losses);
+  const still = useContext(CardsStill);
   useEffect(() => {
     const { rainbow } = look, parallax = look.parallax?.[face ? 'front' : 'back'];
     if (!rainbow && !parallax) return;
@@ -233,7 +237,7 @@ export function useCardLayers(ref: RefObject<HTMLCanvasElement | null>, faces: C
     void r.load(spec).then((t) => {
       if (!alive) return;
       tex = t;
-      if (!rainbow?.flow && !parallax?.loop) return paint(performance.now() / 1000);
+      if (still || (!rainbow?.flow && !parallax?.loop)) return paint(performance.now() / 1000);
       flowing.add(paint);
       if (!frame) frame = requestAnimationFrame(tick);
     }, () => {});
@@ -246,5 +250,5 @@ export function useCardLayers(ref: RefObject<HTMLCanvasElement | null>, faces: C
         frame = 0;
       }
     };
-  }, [ref, look, face, suit, rank, rankColor, lost]);
+  }, [ref, look, face, suit, rank, rankColor, lost, still]);
 }

@@ -9,6 +9,7 @@ import { hud, useCardArt } from './cards/gameUi';
 import { tableView, type Key } from './cards/model';
 import { tableStyle } from './cards/table';
 import { EffectReport } from './cards/EffectReport';
+import { CardsStill } from './cards/cardLayers';
 import { InfoPanel, type Tab } from './cards/InfoPanel';
 import { Pending } from './cards/Pending';
 import { Settle } from './cards/Settle';
@@ -192,6 +193,7 @@ function TwentyOne({ faces, missing, position, game: latest, read, failure, help
   const settleLeft = useCountdown(game?.settle_left_s == null ? null : Math.ceil(game.settle_left_s));
   const [info, setInfo] = useState<{ who: Who; tab?: Tab | undefined } | null>(null);
   const [asking, setAsking] = useState(false);
+  const [folded, setFolded] = useState(false);
   const laying = useLaying(game);
   const v = tableView(game, before);
   // A game still being played is lost by leaving, so 离场 asks first.
@@ -210,31 +212,37 @@ function TwentyOne({ faces, missing, position, game: latest, read, failure, help
   useEffect(() => {
     setInfo(null);
     setHelping(false);
+    setFolded(false);
   }, [v.phase, v.pending != null, final, settling]);
   const count = game?.settle_count_s ?? null;
   const infoSide = info && v.sides?.[info.who];
   // Under an open dialog the table and the shop take no focus and no clicks.
   const covered = v.pending != null || infoSide != null || leaving || helping;
+  const veil = helping ? 'guide' : leaving ? 'leave' : infoSide || (v.pending && !folded) ? 'panel' : undefined;
   return (
     <div ref={ref} className={styles.root} style={BACKDROP_STYLE} data-surface-root="cards" data-theme="dark" data-phase={v.phase} data-status={v.status} data-art={missing ? 'missing' : undefined}>
-      {!shelf && !final && !settling && (
-        <section className={styles.hud} aria-label={t('aria.table')} style={position} inert={covered || undefined}>
-          <TwentyOneTable view={laying ? { ...v, main: null } : v} game={game} seats={seats} faces={faces} missing={missing} busy={busy ?? (deciding ? 'decide' : null)} deciding={deciding} read={read} failure={failure}
-            retry={failure && stale ? (helps ? retry : null) : undefined} onKey={press} onLeave={() => setAsking(true)} onInfo={(who, tab) => setInfo({ who, tab })} onHelp={() => setHelping(true)} />
-        </section>
-      )}
+      <CardsStill value={veil !== undefined}>
+        <div className={styles.under} data-veil={veil} inert={covered || undefined}>
+          {!shelf && !final && !settling && (
+            <section className={styles.hud} aria-label={t('aria.table')} style={position}>
+              <TwentyOneTable view={laying ? { ...v, main: null } : v} game={game} seats={seats} faces={faces} missing={missing} busy={busy ?? (deciding ? 'decide' : null)} deciding={deciding} read={read} failure={failure}
+                retry={failure && stale ? (helps ? retry : null) : undefined} onKey={press} onLeave={() => setAsking(true)} onInfo={(who, tab) => setInfo({ who, tab })} onHelp={() => setHelping(true)} />
+            </section>
+          )}
+          {settling && (
+            <Settle view={v} faces={faces} seats={seats} next={v.phase === 'over' ? 'over' : 'shop'} left={settleLeft} count={count} />
+          )}
+          {final && user && (
+            <FinalSettle sides={v.sides!} faces={faces} seats={seats} winner={game?.winner ?? null} rank={game?.user_place ?? null} places={game?.places ?? {}}
+              busy={busy != null || stale} onLobby={() => void run('lobby', openTable)} onAgain={() => press('again')} />
+          )}
+          {shelf && v.sides && (
+            <ShopPanel shop={shelf} events={game?.events ?? []} round={v.round} maxHp={v.maxHp} sides={v.sides} faces={faces} seats={seats} busy={busy ?? (stale || deciding ? 'stale' : null)} onShop={shop} onLeave={() => setAsking(true)} onInfo={(who, tab) => setInfo({ who, tab })} onHelp={() => setHelping(true)} />
+          )}
+          {!final && <EffectReport game={game} faces={faces} held={v.pending != null} names={seats} />}
+        </div>
+      </CardsStill>
       {helping && <Tutorial mode="blackjack" onClose={() => setHelping(false)} />}
-      {settling && (
-        <Settle view={v} faces={faces} seats={seats} next={v.phase === 'over' ? 'over' : 'shop'} left={settleLeft} count={count} />
-      )}
-      {final && user && (
-        <FinalSettle sides={v.sides!} faces={faces} seats={seats} winner={game?.winner ?? null} rank={game?.user_place ?? null} places={game?.places ?? {}}
-          busy={busy != null || stale} onLobby={() => void run('lobby', openTable)} onAgain={() => press('again')} />
-      )}
-      {shelf && v.sides && (
-        <ShopPanel shop={shelf} events={game?.events ?? []} round={v.round} maxHp={v.maxHp} sides={v.sides} faces={faces} seats={seats} busy={busy ?? (stale || deciding ? 'stale' : null)} onShop={shop} onLeave={() => setAsking(true)} onInfo={(who, tab) => setInfo({ who, tab })} onHelp={() => setHelping(true)} inert={covered} />
-      )}
-      {!final && <EffectReport game={game} faces={faces} held={v.pending != null} names={seats} />}
       {v.pending && user && (
         <Pending
           pending={v.pending}
@@ -242,6 +250,8 @@ function TwentyOne({ faces, missing, position, game: latest, read, failure, help
           faces={faces}
           busy={busy != null || stale || deciding}
           onPick={(choice) => shop({ action: 'pick', choice }, 'pick')}
+          folded={folded}
+          onFold={setFolded}
         />
       )}
       {infoSide && (

@@ -5,7 +5,6 @@
   inset: 0;
   z-index: 4;
   background: var(--grid), color-mix(in srgb, var(--ef-hud-shade) 74%, transparent);
-  backdrop-filter: blur(6px);
 }
 
 .pop {

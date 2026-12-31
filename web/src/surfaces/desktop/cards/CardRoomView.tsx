@@ -59,7 +59,7 @@ export function CardRoomView({ room, faces, missing, position, backdrops, busy, 
         <h3>{t('ddz.finished', { name: names[room.winner!]! })}</h3>
         <Cards cards={room.target} faces={faces} width={58} step={29} />
       </section>
-    </FinalResult> : <section className={h.hud} style={position} aria-label={t('aria.table')} inert={modal !== null}>
+    </FinalResult> : <section className={h.hud} style={position} aria-label={t('aria.table')} data-veil={modal === 'guide' || modal === 'leave' ? modal : undefined} inert={modal !== null}>
       {room.mode === 'lobby' ? <Lobby off={busy ? t('reason.busy') : null} startOff={room.seated ? null : t('reason.sitting')} leaveOff={leaving ? t('reason.busy') : null} onLeave={leave}
         onTwenty={(players, level) => void run('start', () => startGame({ players, level }))} onLandlord={deal} />
         : <LandlordTable key={room.deal} game={room} busy={busy} leaving={leaving} run={run} faces={faces} names={names} heads={heads}
