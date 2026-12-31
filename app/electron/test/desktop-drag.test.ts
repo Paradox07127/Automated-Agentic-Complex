@@ -57,7 +57,7 @@ test('the panel window: a press in a drag region that travels 4 pt or less reach
   p.onResetOffset = () => { resets += 1; };
   p.start();
   p.setInteractiveRegions([{ x: 0, y: 0, width: 300, height: 200, drag: true }], []);
-  p.move(r(400, 600, 300, 200), false);
+  p.move(r(400, 600, 300, 200), 'set');
   const placed = setBounds.length;
   const event = (type: string, x: number, y: number, clickCount = 1, button = 'left') => {
     let prevented = false;
@@ -95,15 +95,34 @@ test('the panel window: a new place during a glide is where the glide ends, with
   const p = panelOn(win, { cursor: () => ({ x: 5000, y: 5000 }), mouse: () => ({ x: 5000, y: 5000 }) });
   p.start();
   p.setInteractiveRegions([{ x: 0, y: 0, width: 100, height: 100, drag: false }], []);
-  p.move(r(1000, 0, 100, 100), false);
-  p.move(r(800, 0, 100, 100), true);
+  p.move(r(1000, 0, 100, 100), 'set');
+  p.move(r(800, 0, 100, 100), 'glide');
   while (setBounds.at(-1)!.x === 1000) await new Promise((done) => setTimeout(done, 1));
   const from = setBounds.at(-1)!.x;
-  p.move(r(790, 0, 100, 100), false);
+  p.move(r(790, 0, 100, 100), 'set');
   assert.ok(setBounds.at(-1)!.x > from - 60, `it jumped from ${from} to ${setBounds.at(-1)!.x}`);
   await new Promise((done) => setTimeout(done, 300));
   p.stop();
   assert.equal(setBounds.at(-1)!.x, 790);
+});
+
+test('the panel window: a long way is gone out of sight, to where it is wanted by then', async () => {
+  const { win, contents, setBounds } = fakeWindow(), seen: string[] = [];
+  Object.assign(contents, { insertCSS: async (text: string) => { seen.push(`${text} at ${setBounds.at(-1)!.x}`); return 'k'; },
+    removeInsertedCSS: async () => { seen.push(`in at ${setBounds.at(-1)!.x}`); } });
+  const p = panelOn(win, { cursor: () => ({ x: 5000, y: 5000 }), mouse: () => ({ x: 5000, y: 5000 }) });
+  p.start();
+  p.setInteractiveRegions([{ x: 0, y: 0, width: 100, height: 100, drag: false }], []);
+  p.move(r(1000, 0, 100, 100), 'set');
+  const placed = setBounds.length;
+  p.move(r(100, 0, 100, 100), 'fade');
+  p.move(r(90, 0, 100, 100), 'set');
+  assert.equal(setBounds.length, placed, 'it goes once it is out');
+  await new Promise((done) => setTimeout(done, 200));
+  p.move(r(80, 0, 100, 100), 'set');
+  p.stop();
+  assert.deepEqual(setBounds.slice(placed).map((b) => b.x), [90, 80]);
+  assert.deepEqual(seen, ['html { opacity: 0 !important; } at 1000', 'in at 90']);
 });
 
 test('the panel window: a pointer that moves onto a region takes the next click at once, and one that moves off gives it back, before any tick', () => {
@@ -114,7 +133,7 @@ test('the panel window: a pointer that moves onto a region takes the next click 
   const p = panelOn(win, { cursor: () => cursor });
   p.start();
   p.setInteractiveRegions([{ x: 10, y: 10, width: 200, height: 100, drag: false }], []);
-  p.move(r(100, 100, 300, 200), false);
+  p.move(r(100, 100, 300, 200), 'set');
   const moveTo = (x: number, y: number) => {
     cursor = { x: 100 + x, y: 100 + y };
     contents.emit('before-mouse-event', { preventDefault() {} }, { type: 'mouseMove', x, y });
@@ -136,7 +155,7 @@ test('the panel window: while click-through-all is on the pointer over a region 
   const p = panelOn(win, { cursor: () => ({ x: 150, y: 150 }), passAll: () => passAll });
   p.start();
   p.setInteractiveRegions([{ x: 10, y: 10, width: 200, height: 100, drag: false }], []);
-  p.move(r(100, 100, 300, 200), false);
+  p.move(r(100, 100, 300, 200), 'set');
   assert.deepEqual(ignored, [true, false], 'the pointer is over the region');
   passAll = true;
   p.tick();
@@ -160,7 +179,7 @@ test('a window she is drawn behind cuts the bubble out where it lies over the bu
   const p = panelOn(win, { cursor: () => ({ x: 250, y: 250 }), covers: () => covers });
   p.start();
   p.setInteractiveRegions([{ x: 0, y: 0, width: 300, height: 200, drag: false }], []);
-  p.move(r(200, 200, 300, 200), false);
+  p.move(r(200, 200, 300, 200), 'set');
   const under = async (rects: Rect[]) => {
     covers = rects;
     p.tick();
@@ -202,7 +221,7 @@ test('the blur under the page leaves out a window she is drawn behind, and goes 
   const p = panelOn(win, { covers: () => covers, blur: (_win, blur, holes) => { drawn.push(blur && holes); } });
   p.start();
   p.setInteractiveRegions([{ x: 0, y: 0, width: 300, height: 200, drag: false }], []);
-  p.move(r(200, 200, 300, 200), false);
+  p.move(r(200, 200, 300, 200), 'set');
   const box = { x: 0, y: 50, width: 300, height: 150 };
   p.setBlur({ ...box, alpha: 1, clip: { ...box, radius: 0 } });
   covers = [r(0, 150, 300, 200)];

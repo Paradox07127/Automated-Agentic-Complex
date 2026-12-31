@@ -12,6 +12,9 @@ import {
 import { maxX, maxY, midX, midY, type Point, type Rect, sameRect, type ScreenInfo } from './placement.ts';
 import { sameList } from './surfaces.ts';
 
+/** `fade` goes out where it is and comes in at its new place. */
+export type MoveBy = 'set' | 'glide' | 'fade';
+
 export interface FollowPanel {
   readonly isShown: boolean;
   readonly isFrozen: boolean;
@@ -23,7 +26,7 @@ export interface FollowPanel {
   readonly clicks: readonly CardInsets[];
   /** Where it is now, on its way too. */
   readonly frame: Rect | null;
-  move(frame: Rect, animated: boolean): void;
+  move(frame: Rect, by: MoveBy): void;
   pushAnchor(anchor: AnchorPayload): void;
   takeKey(): void;
   releaseKey(): void;
@@ -58,6 +61,8 @@ const CONSOLE_SIZE_WAIT = 0.3;
 const SNAP_DISTANCE = 12;
 const PIN_DISTANCE = 400;
 const MAX_USER_GAP = 240;
+/** Points: a longer way, or one to another screen, is not flown across. */
+const FADE_DISTANCE = 240;
 const KINDS: PanelKind[] = ['bubble', 'chip', 'dock', 'mood', 'cmd', 'console'];
 
 const near = (a: Rect, b: Rect) => Math.abs(a.x - b.x) < TOLERANCE && Math.abs(a.y - b.y) < TOLERANCE && Math.abs(a.w - b.w) < TOLERANCE
@@ -289,7 +294,9 @@ export class DesktopFollow {
       }
     }
     const consoleWaits = this.consoleOpen && this.consoleOldSize !== null;
-    const shown = KINDS.filter((k) => this.panels[k]?.isShown && this.panels[k]!.contentSize !== null && !(k === 'console' && consoleWaits));
+    // Until she is first heard there is no place beside her: only what the user opened shows.
+    const unplaced = (k: PanelKind) => !docked && !snapshot.box && k !== 'console' && k !== 'cmd' && !(k === 'bubble' && this.input);
+    const shown = KINDS.filter((k) => this.panels[k]?.isShown && this.panels[k]!.contentSize !== null && !(k === 'console' && consoleWaits) && !unplaced(k));
     for (const kind of KINDS) {
       if (shown.includes(kind)) continue;
       delete this.applied[kind];
@@ -337,13 +344,17 @@ export class DesktopFollow {
     }
     // The settled panels wait for her box to hold, so they never go to one it passed.
     if (input.placement && now - this.anchorSince < ANCHOR_SETTLE && (next === 'settled' || next === 'glide')) follow = false;
-    if (!box || !this.followed || docked || next === 'dragging' || (follow && this.leavesDeadZone(box, shown, screens, now))) {
+    // On another screen the panels go there at once, on her way too; so they do after a leap. Her sway over the seam is neither.
+    const on = (head: Rect | null) => layoutScreen({ head, screen: snapshot.screen?.id ?? null, lastScreen: snapshot.lastScreen?.id ?? null, screens, mouse })?.id;
+    const crosses = !!box && !!this.followed && shift(box, this.followed) > headRadius(box.h, this.unit) && on(this.head(box)) !== on(lastHead);
+    const leaps = !!this.faceTarget && !!snapshot.face && shift(this.faceTarget, snapshot.face) > FADE_DISTANCE * this.unit;
+    if (!box || !this.followed || docked || next === 'dragging' || crosses || (follow && this.leavesDeadZone(box, shown, screens, now))) {
       this.followed = box;
       this.headDX = box && snapshot.face ? midX(snapshot.face) - midX(box) : 0;
     }
     const faceWas = this.face, liveHead = snapshot.face;
     if (!liveHead || !this.followed) this.face = this.faceTarget = null;
-    else if (!this.face || !this.faceTarget || docked || next === 'dragging') this.face = this.faceTarget = liveHead;
+    else if (!this.face || !this.faceTarget || docked || next === 'dragging' || crosses || leaps) this.face = this.faceTarget = liveHead;
     else if (!frozen && !snapshot.stalled) {
       const t = this.faceTarget;
       if (Math.hypot(midX(liveHead) - midX(t), midY(liveHead) - midY(t)) > headRadius(this.followed.h, this.unit)) this.faceTarget = liveHead;
@@ -396,18 +407,19 @@ export class DesktopFollow {
       if (current) {
         if (resized.has(kind)) {
           if (now - (this.movedAt[kind] ?? -Infinity) < RESIZE_INTERVAL) continue;
-          panel.move(target, true);
+          panel.move(target, this.far(current, target, screens) ? 'fade' : 'glide');
         } else {
           const along = eases && byFace(kind);
           if ((!follow && !along && !carried.has(kind) && !(yields && kind === 'chip')) || near(current, target)) continue;
-          if (next === 'dragging' || (along && placement.side === this.sides[kind])) panel.move(target, false);
+          if (this.far(current, target, screens)) panel.move(target, 'fade');
+          else if (next === 'dragging' || (along && placement.side === this.sides[kind])) panel.move(target, 'set');
           else {
-            panel.move(target, true);
+            panel.move(target, 'glide');
             glided = true;
           }
         }
       } else {
-        panel.move(target, false);
+        panel.move(target, 'set');
       }
       this.applied[kind] = target;
       this.placedSize[kind] = this.size(kind);
@@ -539,6 +551,11 @@ export class DesktopFollow {
 
   private head(box: Rect): Rect { return { x: midX(box) + this.headDX, y: maxY(box), w: 0, h: 0 }; }
 
+  private far(a: Rect, b: Rect, screens: ScreenInfo[]): boolean {
+    const on = (r: Rect) => screens.find((s) => boxContains(s.frame, { x: midX(r), y: midY(r) }))?.id;
+    return Math.hypot(midX(a) - midX(b), midY(a) - midY(b)) > FADE_DISTANCE * this.unit || on(a) !== on(b);
+  }
+
   private get frozen(): boolean {
     return KINDS.some((k) => this.panels[k]?.isShown && this.held(k));
   }
@@ -580,7 +597,8 @@ export class DesktopFollow {
     if (shift(box, this.followed) > followRadius(box.h, this.unit)) return true;
     const head = this.head(box);
     if (this.faceSince !== null && now - this.faceSince >= FACE_HOLD) return true;
-    const screen = screens.find((s) => boxContains(s.frame, head));
+    // On the seam of two screens her sway changes the one under her head, not the one her panels are on.
+    const screen = screens.find((s) => boxContains(s.frame, this.head(this.followed!)));
     const p = this.attachedBubble(shown);
     if (!screen || !p) return false;
     const u = this.unit, v = inset(screen.visibleFrame, EDGE * u);

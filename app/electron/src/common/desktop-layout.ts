@@ -267,7 +267,16 @@ class Pass {
       }
     }
     this.memory = { side: 'corner', hiddenAt };
-    return this.noRoom(r);
+    return r.kind === 'bubble' ? this.close(r, k, maxY(head)) : this.noRoom(r);
+  }
+
+  /** She fills the screen: clear of `k` as near it as there is room, else over it. */
+  private close(r: PanelRequest, k: Rect, top: number): PanelPlacement {
+    const { w, h } = r.size, i = r.cardInsets, v = this.v, g = GAP * this.u;
+    const x = maxX(v) - maxX(k) >= k.x - v.x ? maxX(k) + g - i.left : k.x - g + i.right - w;
+    const from = { x: clamp(x, v.x, Math.max(v.x, maxX(v) - w)), y: clamp(top + i.top - h, Math.min(v.y, maxY(v) - h), maxY(v) - h), w, h };
+    const f = this.nearest(r, from, [], k) ?? from;
+    return this.placed(f, Pass.sideOf(cardIn(i, f), k));
   }
 
   /** The spot nearest `from` where `r`'s card is on screen and `GAP` clear of `taken` and of the keep-out `k`. */
@@ -287,7 +296,7 @@ class Pass {
     const left = at('left'), right = at('right');
     const side: PanelSide = left && right ? 'split' : left ? 'left' : right ? 'right' : 'above';
     const f = left && right ? { ...left, w: maxX(right) - left.x } : left ?? right ?? at('above');
-    return f ? this.placed(f, side) : this.noRoom(r);
+    return f ? this.placed(f, side) : this.close(r, k, top);
   }
 
   /** `k` as wide as all of her: a card below her face would lie on her arms and body else. Her body comes along with her face. */

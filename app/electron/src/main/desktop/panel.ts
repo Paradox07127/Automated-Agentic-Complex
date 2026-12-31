@@ -1,5 +1,5 @@
 import type { BrowserWindow, Rectangle, WebContents } from 'electron';
-import type { FollowPanel } from '../../common/desktop-follow.ts';
+import type { FollowPanel, MoveBy } from '../../common/desktop-follow.ts';
 import { type AnchorPayload, type CardInsets, insetsOf, type PanelKind } from '../../common/desktop-layout.ts';
 import type { Cancel, PageSession } from '../../common/page.ts';
 import { windowPage } from '../page-session.ts';
@@ -58,6 +58,8 @@ const CLOSED_SIZE = 100;
 /** ms per DIP of the largest change. macOS's own animated setBounds blocks the main process for its whole length. */
 const GLIDE_MS_PER_DIP = 0.9;
 const GLIDE_STEP_MS = 1000 / 60;
+/** As long as base.css's transition of the page's opacity. */
+const FADE_MS = 120;
 
 export class DesktopPanel implements FollowPanel {
   readonly pointer = new PushSource('pointer');
@@ -103,6 +105,8 @@ export class DesktopPanel implements FollowPanel {
   private glideTimer: ReturnType<typeof setInterval> | null = null;
   /** Where the running glide ends. */
   private glideTo: Rect | null = null;
+  /** The page is out while it changes its place. */
+  private faded: { css: Promise<string>; timer: ReturnType<typeof setTimeout> } | null = null;
   private clipPath = '';
   private clipCss: Promise<string> | null = null;
 
@@ -289,7 +293,8 @@ export class DesktopPanel implements FollowPanel {
   setBlur(blur: Blur | null): void {
     const win = this.win, drawn = this.blur !== null;
     this.blur = blur;
-    if (win && !win.isDestroyed() && (blur || drawn)) this.o.blur?.(win, blur, blur ? this.holes(win.getBounds()) : []);
+    const seen = this.faded ? null : blur;
+    if (win && !win.isDestroyed() && (blur || drawn)) this.o.blur?.(win, seen, seen ? this.holes(win.getBounds()) : []);
   }
 
   setContentSize(size: { w: number; h: number }, failed = false): void {
@@ -346,10 +351,10 @@ export class DesktopPanel implements FollowPanel {
     this.lastPollKey = null;
   }
 
-  move(frame: Rect, animated: boolean): void {
+  move(frame: Rect, by: MoveBy): void {
     const win = this.win;
     if (!win || win.isDestroyed()) return;
-    if (!animated && this.glideTimer) {
+    if (this.faded || (by === 'set' && this.glideTimer)) {
       this.glideTo = frame;
       return;
     }
@@ -370,7 +375,8 @@ export class DesktopPanel implements FollowPanel {
       }
       return;
     }
-    if (animated && from) this.glide(win, from, frame);
+    if (by === 'fade' && from) this.fade(win, frame);
+    else if (by === 'glide' && from) this.glide(win, from, frame);
     else {
       this.frame = frame;
       win.setBounds(bounds, false);
@@ -399,9 +405,39 @@ export class DesktopPanel implements FollowPanel {
     }, GLIDE_STEP_MS);
   }
 
+  /** Out here, in at `glideTo`, which later moves set. */
+  private fade(win: BrowserWindow, to: Rect): void {
+    const contents = win.webContents;
+    this.glideTo = to;
+    const css = contents.insertCSS('html { opacity: 0 !important; }').catch((e: unknown) => {
+      this.desk(`fade failed: ${errorText(e)}`);
+      return '';
+    });
+    this.faded = { css, timer: setTimeout(() => {
+      this.frame = this.glideTo!;
+      win.setBounds(this.o.toDip(this.frame), false);
+      this.endFade();
+      if (this.isShown) this.poll();
+    }, FADE_MS) };
+    this.setBlur(this.blur);
+  }
+
+  private endFade(): void {
+    const { faded, win } = this;
+    if (!faded) return;
+    clearTimeout(faded.timer);
+    this.faded = null;
+    if (!win || win.isDestroyed()) return;
+    const contents = win.webContents;
+    void faded.css.then((key) => key && !contents.isDestroyed() ? contents.removeInsertedCSS(key) : undefined)
+      .catch((e: unknown) => this.desk(`fade in failed: ${errorText(e)}`));
+    this.setBlur(this.blur);
+  }
+
   private endGlide(): void {
     if (this.glideTimer) clearInterval(this.glideTimer);
     this.glideTimer = null;
+    this.endFade();
   }
 
   pushAnchor(anchor: AnchorPayload): void {

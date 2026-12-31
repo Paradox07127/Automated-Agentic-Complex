@@ -33,7 +33,7 @@ test('overlay: on Windows her bubble shows without taking focus; 快速输入 tu
   const b = panel('bubble', bubble.win);
   b.start();
   b.setInteractiveRegions([{ x: 0, y: 0, width: 380, height: 60, drag: false }], []);
-  b.move(frame, false);
+  b.move(frame, 'set');
   assert.deepEqual(bubble.calls, ['made focusable false', 'focusable false', 'showInactive']);
   b.stop();
 
@@ -42,7 +42,7 @@ test('overlay: on Windows her bubble shows without taking focus; 快速输入 tu
   q.start();
   q.takeKey();
   q.setInteractiveRegions([{ x: 0, y: 0, width: 380, height: 60, drag: false }], []);
-  q.move(frame, false);
+  q.move(frame, 'set');
   assert.deepEqual(input.calls, ['made focusable false', 'focusable false', 'page focus', 'showInactive', 'focusable true', 'focus']);
   q.stop();
 });
@@ -72,7 +72,7 @@ test('overlay: on Windows a panel is forwarded the pointer\'s moves only while i
     // The region is x 400 to 500 of the screen, in a window that goes on to 780.
     for (let i = 0; i < 2; i += 1) {
       b.setInteractiveRegions([{ x: 0, y: 0, width: 100, height: 60, drag: false }], []);
-      b.move({ x: 400, y: 600, w: 380, h: 200 }, false);
+      b.move({ x: 400, y: 600, w: 380, h: 200 }, 'set');
       assert.equal(at(199), away, 'shown, the pointer far');
       assert.equal(at(201), true, 'it comes near');
       assert.equal(at(161), true, 'it moves about at the edge');
@@ -114,7 +114,7 @@ test('overlay: how near the pointer is counts in points, on a display of another
   b.start();
   b.setInteractiveRegions([{ x: 0, y: 0, width: 100, height: 60, drag: false }], []);
   // Physical pixels, y up: 100 points right of the edge between the two, 100 under the top.
-  b.move({ x: 2120, y: -600, w: 760, h: 400 }, false);
+  b.move({ x: 2120, y: -600, w: 760, h: 400 }, 'set');
   assert.deepEqual(win.getBounds(), { x: 2020, y: 100, width: 380, height: 200 });
   assert.deepEqual([1819, 1821].map(at), [false, true], 'from the other display');
   assert.deepEqual([2500, 2321, 2319].map(at), [false, false, true], 'on its own display');
@@ -153,7 +153,7 @@ test('overlay: on Windows the wheel that took key gives the foreground back to t
   q.start();
   q.takeKey();
   q.setInteractiveRegions([{ x: 0, y: 0, width: 380, height: 60, drag: false }], []);
-  q.move(frame, false);
+  q.move(frame, 'set');
   input.calls.length = 0;
   q.releaseKey();
   // Hidden first: a visible window that turns unfocusable as it loses the foreground would hand it to the next window down.

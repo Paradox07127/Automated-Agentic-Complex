@@ -1,7 +1,7 @@
 // Where the desktop panels stand (src/common/desktop-layout.ts) and how they follow her (src/common/desktop-follow.ts).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DesktopFollow, type FollowPanel, type OffsetStore } from '../src/common/desktop-follow.ts';
+import { DesktopFollow, type FollowPanel, type MoveBy, type OffsetStore } from '../src/common/desktop-follow.ts';
 import { type AnchorPayload, anchorPayload, cardIn, type CardInsets, fallbackInsets, inside, inset, insetsOf, overlaps,
   type PanelKind, type PanelRequest, place, placementToCss, type SideMemory, type UserOffset } from '../src/common/desktop-layout.ts';
 import type { Rect, ScreenInfo } from '../src/common/placement.ts';
@@ -215,13 +215,13 @@ class Panel implements FollowPanel {
   contentSize: { w: number; h: number } | null;
   cardInsets: CardInsets | null = null;
   clicks: CardInsets[] = [];
-  moves: { frame: Rect; animated: boolean }[] = [];
+  moves: { frame: Rect; by: MoveBy }[] = [];
   anchors: AnchorPayload[] = [];
   tookKey = 0;
   released = 0;
   constructor(size: { w: number; h: number }) { this.contentSize = size; }
   get frame() { return this.moves.at(-1)?.frame ?? null; }
-  move(frame: Rect, animated: boolean) { this.moves.push({ frame, animated }); }
+  move(frame: Rect, by: MoveBy) { this.moves.push({ frame, by }); }
   pushAnchor(anchor: AnchorPayload) { this.anchors.push(anchor); }
   takeKey() { this.tookKey += 1; }
   releaseKey() { this.released += 1; }
@@ -374,6 +374,59 @@ test('while she walks the bubble comes along; the buttons wait until she has sto
     const ended = run(2, at);
     assert.ok(Math.abs(ended.x - stood.x - 500) < 25, `${kind} from ${stood.x} to ${ended.x}`);
   }
+});
+
+test('as she walks onto another screen her words and the icons go there with her at once, faded over the seam, and her sway on it moves nothing', () => {
+  const left: ScreenInfo = { id: 8, frame: r(-1920, 0, 1920, 1080), visibleFrame: r(-1920, 0, 1920, 1080) };
+  const chip = new Panel({ w: 120, h: 60 }), bubble = new Panel({ w: 380, h: 200 }), panels = { chip, bubble };
+  const f = new DesktopFollow(panels, () => {}, () => {}, () => {}, memoryStore(), () => 1);
+  let now = 0;
+  const at = (x: number, moving: boolean) => f.tick({ ...sample(r(x - 100, 100, 200, 400), now += 1 / 30, false, moving), screens: [wide, left] }, { x: 0, y: 0 });
+  for (let i = 0; i < 30; i += 1) at(600, false);
+  for (let x = 600; x > -700; x -= 6) {
+    at(x, true);
+    if (x > -40 && x < 20) continue;
+    for (const [kind, { frame }] of Object.entries(panels)) {
+      const on = x < 0 ? left : wide;
+      assert.ok(inside(frame!, on.visibleFrame), `${kind} is off her screen with her at ${x}: ${JSON.stringify(frame)}`);
+      assert.ok(Math.abs(frame!.x + frame!.w / 2 - x) < 420, `${kind} is at ${frame!.x} with her at ${x}`);
+    }
+  }
+  for (const [kind, { moves }] of Object.entries(panels)) {
+    const over = moves.filter((m, i) => i > 0 && (m.frame.x + m.frame.w / 2 < 0) !== (moves[i - 1]!.frame.x + moves[i - 1]!.frame.w / 2 < 0));
+    assert.deepEqual(over.map((m) => m.by), ['fade'], kind);
+  }
+  for (let i = 0; i < 60; i += 1) at(-2, false);
+  const moves = chip.moves.length + bubble.moves.length;
+  for (let i = 0; i < 120; i += 1) at(-2 + 6 * Math.sin(i / 5), false);
+  assert.equal(chip.moves.length + bubble.moves.length, moves, 'she sways on the seam');
+});
+
+test('with her head over the top edge and her feet under the bottom one her words stay by her', () => {
+  const b = new Panel({ w: 380, h: 200 }), f = new DesktopFollow({ bubble: b }, () => {}, () => {}, () => {}, memoryStore(), () => 1);
+  for (let i = 0; i < 30; i += 1) f.tick(sample(r(600, -200, 260, 1300), i / 30), { x: 0, y: 0 });
+  assert.deepEqual([b.anchors.at(-1)?.docked, b.anchors.at(-1)?.side], [null, 'right']);
+  for (let i = 30; i < 60; i += 1) f.tick(sample(r(600, 1000, 260, 1300), i / 30), { x: 0, y: 0 });
+  assert.equal(b.anchors.at(-1)?.docked, 'offscreen', 'none of her shows');
+});
+
+test('before she is first heard only the box the user opened has a place', () => {
+  const chip = new Panel({ w: 120, h: 60 }), bubble = new Panel({ w: 380, h: 200 });
+  const f = new DesktopFollow({ chip, bubble }, () => {}, () => {}, () => {}, memoryStore(), () => 1);
+  f.tick(sample(null, 0), { x: 0, y: 0 });
+  assert.deepEqual([chip.moves.length, bubble.moves.length], [0, 0]);
+  f.openQuickInput({ kind: 'open', mode: 'input', inputId: 'a' });
+  f.tick(sample(null, 0.1), { x: 0, y: 0 });
+  assert.deepEqual([chip.moves.length, bubble.moves.length], [0, 1]);
+  f.tick(sample(r(600, 100, 200, 400), 0.4), { x: 0, y: 0 });
+  assert.deepEqual([chip.moves.length, chip.anchors.at(-1)?.docked], [1, null]);
+});
+
+test('when she fills the screen her words and her buttons lie by her face and her chest, not in the corner', () => {
+  const body = r(-300, -900, 2100, 1900), face = r(500, 500, 500, 380);
+  const p = place({ body, head: r(750, 1000, 0, 0), screen: 1, lastScreen: 1, screens: [main], docked: null, mouse: { x: 0, y: 0 },
+    requests: [talkOnly, request('dock', 700, 188)], memory: null, now: 0, reserved: [], scale: 3, bust: null, face, holdSides: false, pixelsPerDip: () => 1 }).placements;
+  for (const kind of ['bubble', 'dock'] as const) assert.ok(p[kind]!.docked === null && inside(p[kind]!.frame, main.visibleFrame), `${kind}: ${JSON.stringify(p[kind])}`);
 });
 
 test('at the card table the face and the status icons go to her corner and stay through the results, come back as she leaves, and keep where the user put them', () => {

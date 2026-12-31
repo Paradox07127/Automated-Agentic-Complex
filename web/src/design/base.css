@@ -198,6 +198,8 @@ html[data-window-glass] body {
 /* The desktop panels are sized to their content, which the line box under an inline-flex root outgrows by a few px. */
 html[data-surface='stack'] {
   overflow: hidden;
+  /* The shell takes a panel's opacity to 0 while it goes a long way (`DesktopPanel.fade`). */
+  transition: opacity 120ms linear;
 }
 
 #root {

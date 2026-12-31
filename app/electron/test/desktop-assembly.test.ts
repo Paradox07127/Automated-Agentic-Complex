@@ -18,7 +18,8 @@ import { settle } from './wait.ts';
 
 /** `shown` gets `show <route>` at each showInactive, `hide <route>` at each hide and `focus <route>` at each focus, `moved` each setBounds. */
 function fakeWindow(route: string, id: number, shown: (route: string) => void, moved: (route: string, b: Rectangle) => void) {
-  const contents = Object.assign(new EventEmitter(), { id, send() {}, isDestroyed: () => false, setWindowOpenHandler() {}, focus() {} });
+  const contents = Object.assign(new EventEmitter(), { id, send() {}, isDestroyed: () => false, setWindowOpenHandler() {}, focus() {},
+    insertCSS: async () => '', removeInsertedCSS: async () => {} });
   let bounds = { x: 0, y: 0, width: 100, height: 100 };
   const events = new EventEmitter();
   return Object.assign(events, {
