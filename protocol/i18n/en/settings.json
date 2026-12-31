@@ -1127,12 +1127,12 @@
       },
       "motion_generation": {
         "rail": "$t(common:nav.generate) cell on the right rail",
-        "ring": "$t(surfaces:ring.play) › $t(surfaces:ring.goGenerate)",
+        "ring": "$t(common:nav.features) › $t(surfaces:ring.goGenerate)",
         "palette": "$t(plugins:motion_generation)"
       },
       "motion_capture": {
         "rail": "$t(common:nav.mocap) cell on the right rail (pick a video)",
-        "ring": "$t(surfaces:ring.play) › $t(surfaces:ring.goMocap)",
+        "ring": "$t(common:nav.features) › $t(surfaces:ring.goMocap)",
         "palette": "$t(surfaces:ring.goMocap)"
       },
       "dance": {
@@ -1144,14 +1144,14 @@
       },
       "card_game": {
         "home": "The $t(surfaces:ring.goPlay) button",
-        "ring": "$t(surfaces:ring.play) › $t(surfaces:ring.goPlay) (opens the card table)"
+        "ring": "$t(common:nav.features) › $t(surfaces:ring.goPlay) (opens the card table)"
       },
       "game_dailies": {
         "none": "“Start” under Settings on this page, or say “do my dailies” in chat"
       },
       "screen_live": {
         "home": "The $t(surfaces:ring.collaborate) button",
-        "ring": "$t(surfaces:ring.play) › $t(surfaces:ring.collaborate) (start sharing); “$t(surfaces:ring.stopShare)” while it is on"
+        "ring": "$t(common:nav.features) › $t(surfaces:ring.collaborate) (start sharing); “$t(surfaces:ring.stopShare)” while it is on"
       },
       "watch_together": {
         "ring": "$t(common:nav.features) › $t(plugins:watch_together) (to pick a window); while watching, $t(surfaces:ring.stopWatch)"

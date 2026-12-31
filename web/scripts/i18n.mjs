@@ -1,5 +1,5 @@
 // protocol/i18n: checks that every language has the same namespaces, keys (plural suffixes aside) and {{placeholders}}, no value is
-// empty, zh-Hans errors.json holds the codes of the failure table, and no module under src writes Chinese or Japanese text of its own.
+// empty or takes in a text ($t(namespace:key)) that is not there, zh-Hans errors.json holds the codes of the failure table, and no module under src writes Chinese or Japanese text of its own.
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -51,6 +51,14 @@ function tableFaults(file, tables) {
     for (const key of other.keys()) if (!source.has(key)) faults.push(`${lng}/${file} has ${key}, which ${SOURCE} lacks`);
   }
   return faults;
+}
+
+/** Faults of the texts that take in another one: `$t(namespace:key)` of a key `tables` (parsed, by file) lacks shows as the bare key. */
+function referenceFaults(lng, tables) {
+  const keys = new Set(Object.entries(tables).flatMap(([file, table]) => leaves(table).map(([key]) => `${basename(file, '.json')}:${key.replace(PLURAL, '')}`)));
+  return Object.entries(tables).flatMap(([file, table]) => leaves(table).flatMap(([key, value]) =>
+    [...value.matchAll(/\$t\(\s*([\w:.-]+)/g)].map(([, to]) => (to.includes(':') ? to : `${basename(file, '.json')}:${to}`))
+      .filter((to) => !keys.has(to)).map((to) => `${lng}/${file} ${key} takes in ${to}, which is not there`)));
 }
 
 const CJK = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/;
@@ -115,6 +123,7 @@ function main() {
     for (const f of files.filter((f) => !have.includes(f))) faults.push(`${lng}/${f} missing`);
     for (const f of have.filter((f) => !files.includes(f))) faults.push(`${lng}/${f} has no ${SOURCE} table`);
   }
+  for (const lng of LANGUAGES) faults.push(...referenceFaults(lng, Object.fromEntries(namespaces(lng).map((f) => [f, read(lng, f)]))));
   for (const file of files) {
     faults.push(...tableFaults(file, Object.fromEntries(LANGUAGES.filter((l) => namespaces(l).includes(file)).map((l) => [l, read(l, file)]))));
   }

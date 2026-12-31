@@ -1120,12 +1120,12 @@
       },
       "motion_generation": {
         "rail": "右側の「$t(common:nav.generate)」セル",
-        "ring": "「$t(surfaces:ring.play) › $t(surfaces:ring.goGenerate)」",
+        "ring": "「$t(common:nav.features) › $t(surfaces:ring.goGenerate)」",
         "palette": "「$t(plugins:motion_generation)」"
       },
       "motion_capture": {
         "rail": "右側の「$t(common:nav.mocap)」セル（動画を選択）",
-        "ring": "「$t(surfaces:ring.play) › $t(surfaces:ring.goMocap)」",
+        "ring": "「$t(common:nav.features) › $t(surfaces:ring.goMocap)」",
         "palette": "「$t(surfaces:ring.goMocap)」"
       },
       "dance": {
@@ -1137,14 +1137,14 @@
       },
       "card_game": {
         "home": "「$t(surfaces:ring.goPlay)」ボタン",
-        "ring": "「$t(surfaces:ring.play) › $t(surfaces:ring.goPlay)」（テーブルを開く）"
+        "ring": "「$t(common:nav.features) › $t(surfaces:ring.goPlay)」（テーブルを開く）"
       },
       "game_dailies": {
         "none": "このページの「設定」で「開始」を押すか、会話で「デイリーをやって」と頼む"
       },
       "screen_live": {
         "home": "「$t(surfaces:ring.collaborate)」ボタン",
-        "ring": "「$t(surfaces:ring.play) › $t(surfaces:ring.collaborate)」で開始、共有中は「$t(surfaces:ring.stopShare)」"
+        "ring": "「$t(common:nav.features) › $t(surfaces:ring.collaborate)」で開始、共有中は「$t(surfaces:ring.stopShare)」"
       },
       "watch_together": {
         "ring": "「$t(common:nav.features) › $t(plugins:watch_together)」でウィンドウを選択、見ている間は「$t(surfaces:ring.stopWatch)」"

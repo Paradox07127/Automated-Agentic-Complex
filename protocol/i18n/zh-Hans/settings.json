@@ -1120,12 +1120,12 @@
       },
       "motion_generation": {
         "rail": "右侧的「$t(common:nav.generate)」格",
-        "ring": "「$t(surfaces:ring.play) › $t(surfaces:ring.goGenerate)」",
+        "ring": "「$t(common:nav.features) › $t(surfaces:ring.goGenerate)」",
         "palette": "「$t(plugins:motion_generation)」"
       },
       "motion_capture": {
         "rail": "右侧的「$t(common:nav.mocap)」格（选视频提取）",
-        "ring": "「$t(surfaces:ring.play) › $t(surfaces:ring.goMocap)」",
+        "ring": "「$t(common:nav.features) › $t(surfaces:ring.goMocap)」",
         "palette": "「$t(surfaces:ring.goMocap)」"
       },
       "dance": {
@@ -1137,14 +1137,14 @@
       },
       "card_game": {
         "home": "「$t(surfaces:ring.goPlay)」键",
-        "ring": "「$t(surfaces:ring.play) › $t(surfaces:ring.goPlay)」（摆出桌面牌桌）"
+        "ring": "「$t(common:nav.features) › $t(surfaces:ring.goPlay)」（摆出桌面牌桌）"
       },
       "game_dailies": {
         "none": "在本页「设置」里按「开始」，或在对话里说「帮我清日常」"
       },
       "screen_live": {
         "home": "「$t(surfaces:ring.collaborate)」键",
-        "ring": "「$t(surfaces:ring.play) › $t(surfaces:ring.collaborate)」（开始共享），协作中可点「$t(surfaces:ring.stopShare)」"
+        "ring": "「$t(common:nav.features) › $t(surfaces:ring.collaborate)」（开始共享），协作中可点「$t(surfaces:ring.stopShare)」"
       },
       "watch_together": {
         "ring": "「$t(common:nav.features) › $t(plugins:watch_together)」（去选窗口），看的时候可点「$t(surfaces:ring.stopWatch)」"
