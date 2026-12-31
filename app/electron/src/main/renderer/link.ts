@@ -127,6 +127,9 @@ const controlFields = (c: PlayControl) => {
     default: return { op: c.op };
   }
 };
+/** The anchor (`x` and `y` together), the scale and/or `ground`, points from the bottom of the visible frame up to her floor's
+ *  front line. */
+type PlacementAsk = Omit<C2a['set_placement'], 'v' | 'type' | 'req'>;
 /** A message that takes a `req`, without it: command() numbers it. */
 type Command = { [K in keyof C2a]: 'req' extends keyof C2a[K] ? Omit<C2a[K], 'req'> : never }[keyof C2a];
 /** What the renderer plays her motions by of agentd's GET /behavior/motion_edits. */
@@ -234,6 +237,9 @@ class Connection {
   /** When the last `camera.live` sample went out, and the newest one waiting for its turn. */
   cameraLiveAt = -Infinity;
   cameraLivePending: C2a['set_render'] | null = null;
+  /** A `set_placement` is out and not answered, and what was asked since, which goes out as one then. */
+  placing = false;
+  placeNext: { place: PlacementAsk; asked: ((r: CommandResult) => void)[] } | null = null;
   /** `turn_generation` of each behavior whose last receipt was not terminal. */
   readonly openBehaviors = new Map<string, number>();
   /** The last `playback` of each speech `started` and not yet ended. */
@@ -924,11 +930,26 @@ export class HostLink {
     if (this.conn !== null && !this.hidden) this.command(this.conn, { v: 1, type: 'set_visible', visible: false, leave: true });
   }
 
-  /** The anchor (`x` and `y` together), the scale and/or `ground`, points from the bottom of the visible frame up to her
-   *  floor's front line; false when not sent. */
-  sendSetPlacement(p: { x?: number; y?: number; scale?: number; ground?: number }, onResult?: (r: CommandResult) => void): boolean {
+  /** One is out at a time: what is asked before her answer goes out as one after it, with the newest of each value, and
+   *  each of those asks gets that one's result. False without an avatar. */
+  sendSetPlacement(place: PlacementAsk, onResult: (r: CommandResult) => void = () => {}): boolean {
     const c = this.conn;
-    return c !== null && this.command(c, { v: 1, type: 'set_placement', ...p }, onResult);
+    if (c === null) return false;
+    if (c.placing) {
+      c.placeNext = { place: { ...c.placeNext?.place, ...place }, asked: [...c.placeNext?.asked ?? [], onResult] };
+      return true;
+    }
+    c.placing = true;
+    return this.command(c, { v: 1, type: 'set_placement', ...place }, (r) => {
+      const next = c.placeNext;
+      c.placing = false;
+      c.placeNext = null;
+      if (next) {
+        const told = (result: CommandResult) => next.asked.forEach((asked) => asked(result));
+        if (!this.sendSetPlacement(next.place, told)) told({ ok: false, reason: 'disconnected' });
+      }
+      onResult(r);
+    });
   }
 
   /** Waits while the avatar restarts for her hello, at most LINK_TIMING.relink seconds. */

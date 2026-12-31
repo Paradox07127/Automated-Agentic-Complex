@@ -370,6 +370,35 @@ test('requests she never answers end as timeouts, a character switch too', async
   });
 });
 
+test('while a placement waits for her answer, what is asked meanwhile goes out as one after it, with the newest of each value', async () => {
+  const heard: string[] = [];
+  await withLink({}, async (link) => {
+    const a = await attach(link, {});
+    const ask = (name: string, p: Parameters<HostLink['sendSetPlacement']>[0]) =>
+      assert.ok(link.sendSetPlacement(p, (r) => heard.push(`${name} ${r.ok ? 'ok' : r.reason}`)));
+    const placed = () => a.got.filter((m) => m.type === 'set_placement').map(({ v: _v, type: _type, req: _req, ...p }) => p);
+    const answer = (ok: boolean) => a.send({ type: 'ack', req: a.last('set_placement')!.req, ok, ...(!ok && { error: 'busy' }) });
+    ask('first', { scale: 1.1, ground: 10 });
+    ask('place', { x: 400, y: 100 });
+    for (const n of [2, 3, 4]) ask(`size ${n}`, { scale: 1 + n / 10, ground: 10 * n });
+    // A message she got after them: whatever was sent before it is there too.
+    link.sendQuit('mark');
+    assert.ok(await until(2, () => a.last('quit') !== undefined));
+    assert.deepEqual(placed(), [{ scale: 1.1, ground: 10 }]);
+    answer(false);
+    assert.ok(await until(2, () => placed().length > 1));
+    assert.deepEqual(placed().slice(1), [{ x: 400, y: 100, scale: 1.4, ground: 40 }]);
+    answer(true);
+    assert.ok(await until(2, () => heard.length === 5));
+    assert.deepEqual(heard.splice(0).sort(), ['first busy', 'place ok', 'size 2 ok', 'size 3 ok', 'size 4 ok']);
+    ask('last', { scale: 1 });
+    ask('after it', { scale: 1.2 });
+    a.close();
+    assert.ok(await until(2, () => heard.length === 2));
+    assert.deepEqual(heard.sort(), ['after it disconnected', 'last disconnected']);
+  });
+});
+
 test('while she takes no clicks her renderer, which tests the pointer too, lets it through everywhere, one that connects then as well', async () => {
   await withLink({}, async (link) => {
     const near = [{ x: 1140, y: 1190, w: 20, h: 20 }];

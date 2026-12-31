@@ -5,18 +5,19 @@ import type { CommandResult, LinkEvent } from '../src/main/renderer/link.ts';
 
 type Asked = { x?: number; y?: number; scale?: number; ground?: number };
 
-/** Her on the Mac's renderer, which takes one `set_placement` a frame: the newest. One it had waiting is answered `busy`. */
+/** Her behind the link, which has one `set_placement` out at a time and sends what was asked since as one after its answer. */
 export function macFrames(supportDir: string, screen: ScreenInfo, start: { x: number; scale: number }) {
   const her = { scale: start.scale, ground: 0 }, listeners = new Set<(e: LinkEvent) => void>();
-  let waiting: { asked: Asked; done?: (r: CommandResult) => void } | null = null;
+  type Out = { asked: Asked; done: ((r: CommandResult) => void)[] };
+  let out: Out | null = null, next: Out | null = null;
   const report = () => listeners.forEach((l) => l({ kind: 'message', message: { v: 1, type: 'placement', x: start.x,
     y: screen.visibleFrame.y + her.ground, scale: her.scale, display_id: screen.id, reason: 'set_placement' } as A2cMessage }));
   const link: PlacementLink & { currentCharacter: string | null } = {
     capabilities: [], currentCharacter: 'aster', hidden: false, send: () => true,
     on: (l) => { listeners.add(l); return () => listeners.delete(l); },
-    sendSetPlacement: (asked, done) => {
-      waiting?.done?.({ ok: false, reason: 'busy' });
-      waiting = { asked, done };
+    sendSetPlacement: (asked, done = () => {}) => {
+      if (out === null) out = { asked, done: [done] };
+      else next = { asked: { ...next?.asked, ...asked }, done: [...next?.done ?? [], done] };
       return true;
     },
   };
@@ -33,14 +34,16 @@ export function macFrames(supportDir: string, screen: ScreenInfo, start: { x: nu
       listeners.forEach((l) => l({ kind: 'character', event: { kind: 'changed', id: character } }));
       listeners.forEach((l) => l({ kind: 'message', message: { v: 1, type: 'character_changed', req: 1, id: character, ms: 1 } as A2cMessage }));
     },
-    /** The renderer's next frame. */
+    /** The renderer's next frames, one for each `set_placement`, until none is out. */
     frame: () => {
-      const taken = waiting;
-      if (!taken) return;
-      waiting = null;
-      her.scale = taken.asked.scale ?? her.scale;
-      her.ground = taken.asked.ground ?? her.ground;
-      report();
-      taken.done?.({ ok: true });
+      while (out) {
+        const taken = out;
+        out = next;
+        next = null;
+        her.scale = taken.asked.scale ?? her.scale;
+        her.ground = taken.asked.ground ?? her.ground;
+        report();
+        for (const done of taken.done) done({ ok: true });
+      }
     } };
 }

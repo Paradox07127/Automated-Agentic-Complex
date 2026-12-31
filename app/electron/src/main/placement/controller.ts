@@ -169,7 +169,7 @@ export class AvatarPlacer {
     if (character !== null) saveGround(this.o.supportDir, character, this.ground ?? 0);
   }
 
-  /** In one message: of two in a frame the Mac's renderer takes only the newer. */
+  /** In one message: of two she draws a frame at the new size on the old line. */
   resizePreview(scale: number, ground: number): void {
     this.ground = ground;
     this.sendGround({ scale, ground });
