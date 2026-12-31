@@ -26,6 +26,8 @@ export interface RenderRequest {
   purpose: 'desktop' | 'control';
   generation: number;
   force?: boolean;
+  /** Tell once (`MEDIA_CHANGED`) when the screen no longer is as this desktop picture. */
+  watch?: boolean;
 }
 
 /** A part of a picture: its left, top, right and bottom, as fractions of the whole. */
@@ -113,6 +115,8 @@ export interface MediaReader {
   sources(ids: string[], fps: number, sharing: number | null, motion: string | null): Promise<void>;
   read(request: RenderRequest): Promise<Picture | null>;
   motion(request: MotionRequest): Promise<MotionPicture>;
+  /** Called when the screen has changed since a picture whose request asked to `watch` it. */
+  changed: (() => void) | null;
   dispose(): void;
 }
 
@@ -172,6 +176,7 @@ export function withinView(rect: Rect, source: Rect, view: Rect): Rect {
 
 export const MEDIA_REQUEST = 'collaboration:media';
 export const MEDIA_REPLY = 'collaboration:picture';
+export const MEDIA_CHANGED = 'collaboration:changed';
 /** What the shell asks of the media page: its sources, a picture, or a pushed feed's next key frame (null ends the feed). */
 export type MediaMessage = RenderRequest | MotionRequest | { ids: string[]; fps: number; sharing: number | null; motion: string | null }
   | { push: string; frame: VideoPicture | null };

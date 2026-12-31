@@ -58,6 +58,9 @@ export class HelperDisplays implements MediaReader {
 
   motion(request: MotionRequest) { return this.p.page.motion(request); }
 
+  get changed() { return this.p.page.changed; }
+  set changed(told) { this.p.page.changed = told; }
+
   dispose() {
     this.stopDesktop();
     this.p.page.dispose();

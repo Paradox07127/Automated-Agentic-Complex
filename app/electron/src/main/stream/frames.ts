@@ -42,6 +42,8 @@ export interface Share {
 const TRACK_FPS = 10;
 /** Between two pictures while a request runs, and while the session waits for one. */
 const BUSY_MS = 100, IDLE_MS = 500;
+/** This many changes in a row are looked at as they come; a screen that never rests gets one look each BUSY_MS or IDLE_MS. */
+const AT_ONCE = 5;
 /** Longer than a change on the screen takes to arrive here, three frames as for a track. */
 const PUSH_LAG_MS = 3000 / TRACK_FPS;
 /** A still screen gives no other picture, and a busy computer gives it late: without one for this long after an input, the last one is
@@ -406,6 +408,16 @@ export class FrameHub {
     let input: { at: number } | null = null, came = false, seen = '';
     /** When the last picture of each display was captured. */
     const pushed = new Map<string, number>();
+    const pace = () => o.busy() ? BUSY_MS : IDLE_MS;
+    /** `stirred`: the screen has changed since the last look. `spent`: the time up to which one look each `pace` makes up for those that
+     *  changes have had. */
+    let stirred = false, spent = 0;
+    const spare = (now: number) => spent - now <= (AT_ONCE - 1) * pace();
+    const due = () => stirred && spare(performance.now());
+    const changed = this.p.reader.changed = () => {
+      stirred = true;
+      if (due()) next?.();
+    };
     // The picture that shows an input is read as soon as it is here.
     const drawn = this.p.reader.drawn = (id: string, at: number) => {
       pushed.set(id, at);
@@ -420,6 +432,7 @@ export class FrameHub {
       this.p.sharing(false);
       clearTimeout(timer);
       if (this.p.reader.drawn === drawn) this.p.reader.drawn = null;
+      if (this.p.reader.changed === changed) this.p.reader.changed = null;
       this.focus = this.aside = null;
       this.only = false;
       this.desktop = null;
@@ -470,7 +483,6 @@ export class FrameHub {
         }
         return view;
       };
-      const pace = () => o.busy() ? BUSY_MS : IDLE_MS;
       const schedule = (delay: number) => {
         if (!current()) return;
         next = () => {
@@ -478,7 +490,7 @@ export class FrameHub {
           next = null;
           void tick().catch(error);
         };
-        timer = setTimeout(next, came ? 0 : delay);
+        timer = setTimeout(next, came || due() ? 0 : delay);
       };
       const lost = (reason: string) => {
         force = true;
@@ -496,6 +508,8 @@ export class FrameHub {
         if (!current()) return;
         came = false;
         const start = performance.now(), wait = () => schedule(Math.max(0, pace() - (performance.now() - start)));
+        if (stirred) spent = Math.max(spent, start) + pace();
+        stirred = false;
         const chosen = o.chosen(), wanted = chosen && tiles.find(t => sameBounds(t.bounds, chosen));
         if (JSON.stringify(chosen) !== picked) {
           // agentd asked for this change and dropped the old view itself.
@@ -542,10 +556,15 @@ export class FrameHub {
           force = true;
           last = '';
         }
+        // Watching costs the media page a comparison: none while a change would bring no look sooner.
+        const watch = spare(start);
         const pending = input, asked = Date.now(), steady = this.p.reader.steady?.() ?? 0, newest = pushed.get(active.id) ?? 0;
         const picture = await this.p.reader.read({ tiles: ordered, crop: null, masks: before.masks, allowed: before.allowed, shown: before.shown,
-          side: o.side, patches: o.patches, generation: epoch, purpose: 'desktop', force: !!pending || force || key !== last || masks !== covered });
+          side: o.side, patches: o.patches, generation: epoch, purpose: 'desktop', force: !!pending || force || key !== last || masks !== covered,
+          watch: watch && !pending });
         if (!current()) return;
+        // Told before this picture was drawn: it shows that change. One that nobody watched for counts at the next look.
+        stirred = !watch && !!picture;
         if (picture && pending === input) {
           // A track gives the time its picture is read, not when it was taken.
           // A display can push one more picture after an input before the app has drawn what the input did.

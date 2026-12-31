@@ -3,15 +3,16 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
-import { coverFor, type Mask, type MediaMessage, noteCover, type Picture } from '../src/common/capture.ts';
+import { coverFor, MEDIA_CHANGED, type Mask, type MediaMessage, noteCover, type Picture } from '../src/common/capture.ts';
 
 /** A track of the fake `getUserMedia`. */
 class FakeTrack {
   stopped = false; muted = false;
   stop() { this.stopped = true; }
 }
-/** How the next `getUserMedia` of a source answers; each track it gave, by source; the size of the next pushed picture. */
-const media = { open: async (_id: string) => {}, tracks: [] as [string, FakeTrack][], pushed: { width: 100, height: 100 } };
+/** How the next `getUserMedia` of a source answers; each track it gave, by source; the size of the next pushed picture; whether pictures
+ *  differ, how often the page told of a change, and who waits for the next frame of a track. */
+const media = { open: async (_id: string) => {}, tracks: [] as [string, FakeTrack][], pushed: { width: 100, height: 100 }, differs: false, told: 0, waiting: [] as (() => void)[] };
 
 // Electron's Chromium has it; Node 24, which runs the tests on Windows, has not.
 Uint8Array.fromBase64 ??= text => Uint8Array.from(Buffer.from(text, 'base64'));
@@ -24,7 +25,7 @@ const mediaPage = (() => {
     const replies = new Map<number, (reply: unknown[]) => void>();
     (globalThis as Record<string, unknown>).__fakeElectron = { ipcRenderer: {
       on: (_: string, fn: (event: unknown, n: number, request: MediaMessage) => void) => handlers.push(fn),
-      send: (_: string, n: number, ...reply: unknown[]) => replies.get(n)!(reply) } };
+      send: (channel: string, n: number, ...reply: unknown[]) => { if (channel === MEDIA_CHANGED) media.told++; else replies.get(n)!(reply); } } };
     registerHooks({ resolve: (specifier, context, next) => specifier === 'electron'
       ? { url: `data:text/javascript,${encodeURIComponent('export const ipcRenderer = globalThis.__fakeElectron.ipcRenderer;')}`, shortCircuit: true }
       : next(specifier, context) });
@@ -36,13 +37,14 @@ const mediaPage = (() => {
     };
     Object.defineProperty(globalThis, 'navigator', { value: { mediaDevices: { getUserMedia } }, configurable: true });
     const document = { createElement: (tag: string) => tag === 'canvas' ? new Canvas(0, 0) : ({ muted: false, playsInline: false, srcObject: null, videoWidth: 100, videoHeight: 100,
-      readyState: 4, play: async () => {} }) };
+      readyState: 4, play: async () => {}, requestVideoFrameCallback: (fn: () => void) => { media.waiting.push(fn); } }) };
     // Each encoded picture is the list of rectangles its last paint filled: the background, then the masks.
     class Canvas {
       width: number; height: number; fills: number[][] = [];
       constructor(width: number, height: number) { this.width = width; this.height = height; }
       getContext() {
         return { fillRect: (...r: number[]) => this.fills.push(r), beginPath() {}, rect() {}, clip() {}, save() {}, restore() {},
+          getImageData: (_x: number, _y: number, width: number, height: number) => ({ width, height, data: new Uint8Array(width * height * 4).fill(media.differs ? 255 : 0) }),
           drawImage: (source: unknown) => { if (source instanceof Canvas) this.fills.push(...source.fills.splice(0)); } };
       }
       toDataURL(type: string) { return `data:${type};base64,${btoa(JSON.stringify(this.fills.splice(0)))}`; }
@@ -126,6 +128,50 @@ test('a control crop of an older pushed picture keeps the masks the desktop drew
   const [control, error] = await ask({ tiles: [tile], crop: tile.bounds, masks: [], shown: [], side: 2560, purpose: 'control', generation: 0 });
   assert.equal(error, undefined);
   assert.deepEqual(fills(control), [[8, 8, 25, 25], [58, 8, 25, 25]], 'the picture predates both masks, so both cover it');
+});
+
+test('a pushed picture with a change is told once until the desktop is read again, and only to one who watches', async () => {
+  const ask = await mediaPage();
+  const tile = { id: 'display:3', bounds: { x: 0, y: 0, width: 100, height: 100 }, points: 100 };
+  const push = async () => { await ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at: Date.now(), excluded: [] } }); return media.told; };
+  const desktop = async (watch: boolean, force = false) => (await ask({ tiles: [tile], crop: null, masks: [], shown: [], side: 100, purpose: 'desktop', generation: 3, force, watch }))[0] as Picture | null;
+  await ask({ ids: [tile.id], fps: 1, sharing: 3, motion: null });
+  media.told = 0;
+  await push();
+  await desktop(true, true);
+  assert.equal(await push(), 0, 'an unchanged one');
+  media.differs = true;
+  assert.equal(await push(), 1);
+  assert.equal(await push(), 1);
+  assert.ok(await desktop(true), 'what it told of gives a new picture');
+  assert.equal(await push(), 2);
+  await desktop(false);
+  assert.equal(await push(), 2);
+  media.differs = false;
+  await ask({ ids: [], fps: 1, sharing: null, motion: null });
+});
+
+test('a track tells of a change as well, and nobody waits for its frames while the shell does not watch', async () => {
+  const ask = await mediaPage();
+  const tile = { id: 'screen:4', bounds: { x: 0, y: 0, width: 100, height: 100 }, points: 100 };
+  const desktop = (watch: boolean, force = false) => ask({ tiles: [tile], crop: null, masks: [], shown: [], side: 100, purpose: 'desktop', generation: 4, force, watch });
+  const frame = () => { for (const fn of media.waiting.splice(0)) fn(); return media.told; };
+  media.waiting = [];
+  media.told = 0;
+  await ask({ ids: [tile.id], fps: 10, sharing: 4, motion: null });
+  await desktop(true, true);
+  assert.equal(frame(), 0, 'an unchanged one');
+  media.differs = true;
+  assert.equal(frame(), 1);
+  await desktop(true);
+  assert.equal(media.waiting.length, 1, 'once for each frame');
+  await desktop(false);
+  frame();
+  assert.equal(media.waiting.length, 0);
+  await desktop(true);
+  assert.equal(frame(), 2, 'watched again');
+  media.differs = false;
+  await ask({ ids: [], fps: 1, sharing: null, motion: null });
 });
 
 test("a control read between two desktop pictures leaves the desktop's own masks on the next pushed picture", async () => {

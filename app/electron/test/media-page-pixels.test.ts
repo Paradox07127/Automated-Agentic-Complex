@@ -21,9 +21,10 @@ test('a tick, a full stop, a pale row, a lone l that comes or goes and a moved t
     await build({ ...shared, entryPoints: [join(ROOT, 'src/preload/index.ts')], format: 'cjs', outfile: join(dir, 'preload.cjs') });
     const binary = join(ROOT, 'node_modules/electron/dist', readFileSync(PATH_FILE, 'utf8').trim()), out = join(dir, 'given.json');
     await promisify(execFile)(binary, [join(dir, 'main.mjs'), join(dir, 'preload.cjs'), join(dir, 'data'), out], { timeout: 60_000 });
-    const { squares, busy } = JSON.parse(readFileSync(out, 'utf8')) as Given;
+    const { squares, told, busy } = JSON.parse(readFileSync(out, 'utf8')) as Given;
     const given = Object.keys(squares).filter(step => squares[step as keyof typeof squares] !== null);
     assert.deepEqual(given, ['tick', 'stop', 'row', 'letter', 'gone', 'caret', 'down', 'bar', 'ring', 'menu']);
+    assert.deepEqual(told, given.slice(0, -3), 'the page tells of each once, by itself');
     // MOVING in agent/agentd/live/turn.py.
     assert.deepEqual(given.slice(-3).filter(step => squares[step as keyof typeof squares]! >= 18), ['menu'], JSON.stringify(squares));
     assert.ok(busy < 500, `a picture of a page that is never idle took ${Math.round(busy)} ms`);

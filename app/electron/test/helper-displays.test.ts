@@ -17,6 +17,7 @@ function fixture() {
       async read() { return null; },
       async motion() { throw new Error('unused'); },
       async push(id, frame) { h.pushed.push([id, frame]); if (frame) await h.draw(); },
+      changed: null,
       dispose() {},
     },
     helper: { async request(op, params) {

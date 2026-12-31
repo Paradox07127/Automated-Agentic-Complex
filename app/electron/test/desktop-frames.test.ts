@@ -36,6 +36,7 @@ function fixture(panelBounds: () => typeof target | null = () => null) {
     stopDesktop() {},
     steady: () => h.steady,
     drawn: null,
+    changed: null,
     async read(req) {
       h.maskedWindows.push(req.masks.map(m => m.windowId));
       requests.push({ ...req, masks: places(req.masks) });
@@ -160,6 +161,66 @@ test('the picture that shows an input goes out as soon as it is drawn, and no ot
     assert.equal(sent.length, 2);
   } finally { share.stop(); }
   assert.equal(reader.drawn, null);
+});
+
+test('a change of the screen is looked at as it comes, and one that never ends no more often than a still screen', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
+  t.mock.method(performance, 'now', () => Date.now());
+  const { h, hub, reader, requests } = fixture();
+  let busy = false;
+  h.still = true;
+  const share = hub.share({ side: 2560, only: false, chosen: () => null, busy: () => busy }, async () => true, () => {});
+  /** The looks in each of `seconds`, while the screen changes every 100 ms, which only a watched one tells, or never. */
+  const looks = async (seconds: number, changing: boolean) => {
+    const counts: number[] = [];
+    h.still = !changing;
+    for (let s = 0; s < seconds; s++) {
+      const before = requests.length;
+      for (let i = 0; i < 10; i++) {
+        t.mock.timers.tick(100);
+        if (changing && requests.at(-1)?.watch) reader.changed?.();
+        await settle();
+      }
+      counts.push(requests.length - before);
+    }
+    return counts;
+  };
+  try {
+    await settle();
+    assert.equal(requests.at(-1)?.watch, true);
+    assert.deepEqual(await looks(3, false), [2, 2, 2]);
+    t.mock.timers.tick(20);
+    const before = requests.length;
+    reader.changed?.();
+    await settle();
+    assert.equal(requests.length, before + 1, 'at once');
+    const [first, ...rest] = await looks(8, true);
+    assert.ok(first <= 6 && rest.slice(1).every(n => n === 2), String([first, ...rest]));
+    assert.ok(requests.slice(-8).every(r => !r.watch), 'nobody compares for looks that would come no sooner');
+    await looks(3, false);
+    assert.equal(requests.at(-1)?.watch, true, 'watched again once it rests');
+    h.onDraw = () => { reader.changed?.(); };
+    assert.deepEqual(await looks(2, false), [2, 2], 'a change told before the picture is drawn is on it');
+    h.onDraw = () => {};
+    h.hidden = true;
+    reader.changed?.();
+    const seen = requests.length;
+    await looks(2, true);
+    assert.equal(requests.length, seen, 'none while she is hidden');
+    h.hidden = false;
+    busy = true;
+    assert.deepEqual((await looks(3, false)).slice(1), [10, 10]);
+    t.mock.timers.tick(20);
+    const working = requests.length;
+    reader.changed?.();
+    await settle();
+    assert.equal(requests.length, working + 1, 'at once while she works too');
+    assert.deepEqual((await looks(4, true)).slice(1), [10, 10, 10]);
+    share.beforeInput();
+    await looks(1, false);
+    assert.equal(requests.at(-1)?.watch, false, 'what her input changes is told by the picture that shows it');
+  } finally { share.stop(); }
+  assert.equal(reader.changed, null);
 });
 
 for (const held of ['', 'the step before']) test(`a picture that comes late on a busy computer is waited for, not the ${held ? 'unsent' : 'sent'} one from before the input`, async t => {

@@ -6,9 +6,11 @@ import { SCHEME } from '../src/common/ui.ts';
 import { ScreenReader } from '../src/main/stream/media.ts';
 
 const STEPS = ['tick', 'stop', 'row', 'still', 'letter', 'gone', 'caret', 'blink', 'down', 'bar', 'ring', 'menu'] as const;
-/** The squares that each step changed (`changed` in capture.ts), null without a new picture, and
+/** The steps whose size is asked for: the page does not watch for them. */
+const SIZED: readonly string[] = ['bar', 'ring', 'menu'];
+/** The squares that each step changed (`changed` in capture.ts), null without a new picture; the steps the page told of by itself; and
  *  the milliseconds of the fastest of three pictures while the page has no idle moment. */
-export interface Given { squares: Record<typeof STEPS[number], number | null>; busy: number }
+export interface Given { squares: Record<typeof STEPS[number], number | null>; told: typeof STEPS[number][]; busy: number }
 
 const [preload, data, out] = process.argv.slice(-3);
 for (const event of ['uncaughtException', 'unhandledRejection']) process.on(event, (e) => { console.error(e); app.exit(1); });
@@ -64,10 +66,12 @@ void app.whenReady().then(async () => {
   const run = (code: string) => page.executeJavaScriptInIsolatedWorld(PRELOAD_WORLD, [{ code }]);
   await run(DESKTOP);
   await reader.sources([tile.id], 10, 1, null);
-  const read = (force: boolean) => reader.read({ tiles: [tile], crop: null, masks: [], shown: [], side: 2576, patches: 4784, generation: 1, purpose: 'desktop', force });
-  const squares: Partial<Given['squares']> = {};
+  const read = (force: boolean, watch = true) => reader.read({ tiles: [tile], crop: null, masks: [], shown: [], side: 2576, patches: 4784, generation: 1, purpose: 'desktop', force, watch });
+  const squares: Partial<Given['squares']> = {}, told: Given['told'] = [];
   let before = (await read(true))!.data;
   for (const step of STEPS) {
+    if (SIZED.includes(step)) await read(true, false);
+    reader.changed = () => told.push(step);
     await run(`change('${step}')`);
     // Longer than a frame takes to be sent and to show on the page's <video>; the letter stays away longer than a caret does.
     await new Promise(resolve => setTimeout(resolve, step === 'gone' ? 2000 : 300));
@@ -83,6 +87,6 @@ void app.whenReady().then(async () => {
     await read(true);
     busy = Math.min(busy, performance.now() - start);
   }
-  writeFileSync(out!, JSON.stringify({ squares, busy }));
+  writeFileSync(out!, JSON.stringify({ squares, told, busy }));
   app.exit(0);
 });

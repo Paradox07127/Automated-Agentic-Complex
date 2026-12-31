@@ -1,6 +1,6 @@
 // The sandboxed media page: its own non-persistent session, no page script, no main-window bridge.
 import { BrowserWindow, desktopCapturer, screen, session } from 'electron';
-import { MEDIA_REPLY, MEDIA_REQUEST, MEDIA_ROLE, PANEL_ROLE, type MediaMessage, type MediaReader, type MotionPicture, type MotionRequest, type Picture, type RenderRequest, type VideoPicture } from '../../common/capture.ts';
+import { MEDIA_CHANGED, MEDIA_REPLY, MEDIA_REQUEST, MEDIA_ROLE, PANEL_ROLE, type MediaMessage, type MediaReader, type MotionPicture, type MotionRequest, type Picture, type RenderRequest, type VideoPicture } from '../../common/capture.ts';
 import { ORIGIN, SCHEME } from '../../common/ui.ts';
 import { captureBounds, overlayOptions } from '../platform/index.ts';
 
@@ -46,6 +46,7 @@ export class ScreenReader implements MediaReader {
   private ready: Promise<void> | null = null;
   private next = 0;
   private pending = new Map<number, (picture: unknown, error?: string) => void>();
+  changed: (() => void) | null = null;
 
   constructor(preload: string) { this.preload = preload; }
 
@@ -55,6 +56,7 @@ export class ScreenReader implements MediaReader {
       win.webContents.ipc.on(MEDIA_REPLY, (_e, n: number, result: unknown, error?: string) => {
         this.pending.get(n)?.(result, error);
       });
+      win.webContents.ipc.on(MEDIA_CHANGED, () => this.changed?.());
       const lost = () => { if (this.win === win) this.dispose(); };
       win.webContents.once('render-process-gone', lost);
       win.once('closed', lost);

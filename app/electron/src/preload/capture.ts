@@ -4,7 +4,7 @@
 import { ipcRenderer } from 'electron';
 import type { Rect } from '../common/attention.ts';
 import { VideoTrack } from './video.ts';
-import { coverFor, desktopLayout, extent, MEDIA_REPLY, MEDIA_REQUEST, noteCover, project, PUSHED_FEED, pushTo, withinView, type Cover, type MediaMessage, type MotionPicture, type MotionRequest, type Picture, type RenderRequest, type VideoPicture } from '../common/capture.ts';
+import { coverFor, desktopLayout, extent, MEDIA_CHANGED, MEDIA_REPLY, MEDIA_REQUEST, noteCover, project, PUSHED_FEED, pushTo, withinView, type Cover, type MediaMessage, type MotionPicture, type MotionRequest, type Picture, type RenderRequest, type VideoPicture } from '../common/capture.ts';
 
 /** A display's current picture: a Chromium track, or the last key frame the shell pushed (`PUSHED_FEED`). */
 interface Feed {
@@ -14,6 +14,8 @@ interface Feed {
   picture(): { source: CanvasImageSource; width: number; height: number; at: number; excluded?: number[] } | null;
   close(): void;
   push?(frame: VideoPicture | null): Promise<void>;
+  /** Has the next frame of a track compared. */
+  watch?(): void;
   /** When its picture was captured at the earliest, which its masks go by; a pushed feed's, when it opened before the first. */
   captured(): number;
 }
@@ -40,6 +42,7 @@ async function sources(ids: string[], fps: number, owner: number | null, motion:
     // A motion consumer may outlive sharing. Its surface cannot retain desktop content.
     sharing = owner;
     layout = undefined;
+    watched = null;
     buffers.clear();
   }
   for (const [id, feed] of feeds) {
@@ -65,7 +68,19 @@ async function sources(ids: string[], fps: number, owner: number | null, motion:
       if (mine !== asked) throw new Error('stream_ended');
       // The <video> shows a frame some time after it was captured, and does not say when: read it as that much older.
       const captured = () => Date.now() - Math.max(TRACK_LAG_MS, 3000 / fps);
-      feeds.set(id, { fps, open: () => stream.active, captured,
+      // Chromium gives no frame while the screen stays as it is, and one that is waited for costs a pass of the page.
+      let waiting = false;
+      const watch = () => {
+        if (waiting) return;
+        waiting = true;
+        video.requestVideoFrameCallback(() => {
+          waiting = false;
+          if (!watched || !stream.active) return;
+          notice();
+          watch();
+        });
+      };
+      feeds.set(id, { fps, watch, open: () => stream.active, captured,
         picture: () => !stream.active || stream.getVideoTracks()[0]?.muted || video.readyState < 2 ? null
           : { source: video, width: video.videoWidth, height: video.videoHeight, at: Date.now() },
         close: () => {
@@ -158,6 +173,7 @@ function pushed(fps: number): Feed {
       surface = next;
       at = frame.at;
       excluded = frame.excluded;
+      notice();
     } };
 }
 
@@ -195,6 +211,9 @@ let caret: number[] = [];
 let matched = 0;
 /** Longer than half a blink of a text caret and the wait between two looks (`IDLE_MS` in frames.ts) together. */
 const BLINK_MS = 1500;
+/** The last desktop request, when it asked to watch the screen; the size of the change the shell was told of since, null: none; and whether
+ *  a frame has come after that change. */
+let watched: RenderRequest | null = null, told: number | null = null, newer = false;
 /** `changed` of a picture (see Picture) for the one on `newest` after `sent`, both as large as the model gets them; null: nothing changed,
  *  and a text caret that goes on blinking at its place is nothing. Leaves their difference on `newest`. The graphics card compares:
  *  only a sixteenth of the pixels is read back. */
@@ -224,7 +243,18 @@ function difference(newest: OffscreenCanvasRenderingContext2D, sent: OffscreenCa
   return squares;
 }
 
-function draw(request: RenderRequest): Picture | null {
+/** Tells the shell once when the screen no longer is as the last desktop picture. */
+function notice() {
+  newer = true;
+  if (!watched || told !== null || !watched.tiles.every(t => feeds.get(t.id)?.picture())) return;
+  const { width, height, views, paint } = compose(watched);
+  told = difference(paint(canvas('newest', width, height)), canvas('desktop', width, height), views![0]);
+  newer = false;
+  if (told !== null) ipcRenderer.send(MEDIA_CHANGED);
+}
+
+/** The size of the picture `request` asks for, when it was taken, its views, and what paints it. */
+function compose(request: RenderRequest) {
   const { tiles, crop, purpose, side, patches, masks, allowed } = request;
   const pictures = tiles.map(tile => {
     const picture = feeds.get(tile.id)?.picture();
@@ -285,18 +315,27 @@ function draw(request: RenderRequest): Picture | null {
     }
     return ctx;
   };
+  return { width, height, at, views: desktop?.views, paint };
+}
+
+function draw(request: RenderRequest): Picture | null {
+  const { purpose } = request, { width, height, at, views, paint } = compose(request);
   const surface = canvas(purpose, width, height);
   let changed: number | undefined;
   if (purpose === 'desktop') {
-    const [large] = desktop!.views, squares = generation === request.generation && !request.force
-      ? difference(paint(canvas('newest', width, height)), surface, large) : Math.ceil(large.width * large.height / 1024);
+    // What the shell was told of counts even when a second look finds nothing, as with a caret at a new place, which it takes for a blink.
+    const [large] = views!, squares = generation !== request.generation || request.force ? Math.ceil(large.width * large.height / 1024)
+      : told !== null && !newer ? told : difference(paint(canvas('newest', width, height)), surface, large) ?? told;
+    watched = request.watch ? request : null;
+    if (watched) for (const { id } of request.tiles) feeds.get(id)!.watch?.();
+    told = null;
     if (squares === null) return null;
     changed = squares;
     generation = request.generation;
     matched = performance.now();
   }
   paint(surface);
-  return { width, height, at, data: encode(surface, purpose === 'control' ? 'image/png' : 'image/jpeg', .84), views: desktop?.views, changed };
+  return { width, height, at, data: encode(surface, purpose === 'control' ? 'image/png' : 'image/jpeg', .84), views, changed };
 }
 
 let sent: MotionPicture | null = null;
