@@ -10,7 +10,7 @@ import { PLAY_REFUSED } from '../../src/features/character/labels';
 import { MmdPage, type MmdShell } from '../../src/pages/mmd/Page';
 import type { DanceSound } from '../../src/pages/mmd/useSound';
 import { pluginKey } from '../../src/shell/plugins';
-import { isDisabled } from './dom';
+import { isDisabled, whyOff } from './dom';
 import { mountPage } from './mountPage';
 import { pluginsReset, setPlugins } from './plugins';
 import { shelf } from './shelfStandIn';
@@ -258,7 +258,9 @@ describe('舞蹈 page', () => {
     expect(isDisabled(here())).toBe(true);
     fireEvent.focus(here());
     expect(document.body.textContent).toContain('当前未在页内预览中播放该舞蹈');
+    for (const key of ['重复一段', '退一帧', '进一帧']) expect(whyOff(screen.getByRole('button', { name: key }))).toContain('当前未在页内预览中播放该舞蹈');
     await s.at(6, false);
+    expect(whyOff(screen.getByRole('button', { name: '进一帧' }))).not.toContain('当前未在');
     expect(isDisabled(here())).toBe(false);
     await click(here());
     await waitFor(() => expect(set).toHaveBeenLastCalledWith('mmd_a', { trim: { from: 6, to: 12.5 } }));

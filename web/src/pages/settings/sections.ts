@@ -93,10 +93,10 @@ export const SHOWN_WHEN: Readonly<Record<string, (saved: Readonly<Record<string,
 const firstOff = (...ids: string[]) => (saved: Readonly<Record<string, unknown>>) => ids.find((id) => saved[id] === false) ?? false;
 const outfield = (saved: Readonly<Record<string, unknown>>) => saved['rnd.outfield'] === true && 'rnd.outfield';
 
-/** Drawn but taking no change while this holds; a string is the row to turn on or off first, or to set to something else. 半身 always stays in place; the enhanced physics
+/** Drawn but taking no change while this gives a row: the one to turn on or off first, or to set to something else. 半身 always stays in place; the enhanced physics
  *  and 自带物理的晃动幅度 need 头发与衣物物理模拟, and 衣物轻盈度 both. */
-export const OFF_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, unknown>>) => boolean | string>> = {
-  'beh.stay': bust,
+export const OFF_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, unknown>>) => string | false>> = {
+  'beh.stay': (saved) => bust(saved) && 'beh.framing',
   'rnd.lineWidth': firstOff('rnd.line'),
   // The rim lights are among the extra lights, and the outfield light has neither them nor a colour in the shade.
   'rnd.rim': (saved) => outfield(saved) || firstOff('rnd.lights')(saved),
@@ -119,10 +119,10 @@ export const OFF_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, u
   'rnd.bustReach': firstOff('rnd.bustWindow'),
   'rnd.bustHand': firstOff('rnd.bustWindow', 'rnd.bustReach'),
   // A window has its own frame below.
-  'rnd.bustEdge': (saved) => bust(saved) && saved['rnd.bustWindow'] === true,
+  'rnd.bustEdge': (saved) => bust(saved) && saved['rnd.bustWindow'] === true && 'rnd.bustWindow',
   'beh.stepsVolume': firstOff('beh.steps'),
   'beh.stepsGround': firstOff('beh.steps'),
-  'cardVolume': (saved) => saved.cardSounds === false && saved.cardMusic !== true,
+  'cardVolume': (saved) => saved.cardSounds === false && saved.cardMusic !== true && 'cardSounds',
 };
 
 const textOf = (table: 'rowDesc' | 'rowTip') => (id: string): string | undefined =>

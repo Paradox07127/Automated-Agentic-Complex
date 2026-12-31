@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import i18next from '../../../i18n';
 import { settled } from '../../../shell/toast';
 import { Btn, IconBtn, Switch, TimeField } from '../../../ui';
 import { failure, readProactiveSettings, saveProactiveSettings, type ProactiveSettings, type QuietRange } from '../api';
@@ -32,7 +33,7 @@ export function QuietHoursRow({ saved, save, disabled }: { saved: ProactiveSetti
   const { quiet_enabled: on, quiet_ranges: ranges } = saved;
   // A PUT replaces the ranges whole and each control names its range by row: the controls are locked while one is out.
   const [saving, setSaving] = useState(false);
-  const off = disabled || saving;
+  const off = disabled || saving, full = ranges.length >= MAX_RANGES;
   const put = (body: Partial<ProactiveSettings>) => {
     setSaving(true);
     void save(body)
@@ -52,7 +53,7 @@ export function QuietHoursRow({ saved, save, disabled }: { saved: ProactiveSetti
         indent
         control={
           <>
-            <Btn disabled={off || !on || ranges.length >= MAX_RANGES} onClick={() => put({ quiet_ranges: [...ranges, [from, (from + 60) % DAY]] })}>
+            <Btn disabled={off || !on || full} disabledReason={on ? full ? t('quiet.max', { max: MAX_RANGES }) : undefined : i18next.t('character:rows.offWhy', { name: labelOf('quiet_hours') })} onClick={() => put({ quiet_ranges: [...ranges, [from, (from + 60) % DAY]] })}>
               {t('quiet.add')}
             </Btn>
             <Switch checked={on} label={labelOf('quiet_hours')} disabled={off} onChange={(next) => put({ quiet_enabled: next })} />
@@ -72,7 +73,7 @@ export function QuietHoursRow({ saved, save, disabled }: { saved: ProactiveSetti
                 <TimeField label={t('quiet.rangeStart', { n: i + 1 })} value={start} exclude={end} disabled={off} onChange={(m) => setRange(i, [m, end])} />
                 <span className={styles.t3}>–</span>
                 <TimeField label={t('quiet.rangeEnd', { n: i + 1 })} value={end} exclude={start} disabled={off} onChange={(m) => setRange(i, [start, m])} />
-                <IconBtn icon="close" label={t('quiet.rangeDelete', { n: i + 1 })} disabled={off || ranges.length === 1} onClick={() => put({ quiet_ranges: ranges.filter((_, j) => j !== i) })} />
+                <IconBtn icon="close" label={t('quiet.rangeDelete', { n: i + 1 })} disabled={off || ranges.length === 1} disabledReason={ranges.length === 1 ? t('quiet.keepOne', { name: labelOf('quiet_hours') }) : undefined} onClick={() => put({ quiet_ranges: ranges.filter((_, j) => j !== i) })} />
               </>
             }
           />

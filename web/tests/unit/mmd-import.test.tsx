@@ -4,6 +4,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { MmdPage, type MmdShell } from '../../src/pages/mmd/Page';
 import { useMmdImport } from '../../src/pages/mmd/useMmdImport';
+import { isDisabled, whyOff } from './dom';
 import { mountPage } from './mountPage';
 
 vi.mock('../../src/pages/mmd/Shelf', () => import('./shelfStandIn'));
@@ -277,6 +278,14 @@ it('the dances of a folder go into a list of its name, the one there is when it 
   await click(third.getByRole('button', { name: '导入 1 支' }));
   await waitFor(async () => expect((await bridge.mmd.list() as { entries: { id: string }[] }).entries.some((e) => e.id === 'mmd_dance_3')).toBe(true));
   expect(await made()).toEqual([['サンプル曲集', ['mmd_dance_1', 'mmd_dance_2']]]);
+});
+
+it('says what the offset and the vocal of a dance without music wait for', async () => {
+  const sheet = await open();
+  await click(sheet.getByRole('button', { name: '伴奏' }));
+  await click(within(screen.getByRole('listbox', { name: '伴奏' })).getByRole('option', { name: '无' }));
+  for (const held of [sheet.getByRole('textbox', { name: '音乐偏移' }), sheet.getByRole('checkbox', { name: '人声单独一个文件' })])
+    expect([isDisabled(held), whyOff(held)]).toEqual([true, '请先选择「音频」']);
 });
 
 it('a folder with one song offers its list once two of its dancers are ticked', async () => {

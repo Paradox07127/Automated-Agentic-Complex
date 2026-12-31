@@ -59,6 +59,7 @@ export function WatchRow() {
             value={watch ? keyOf(watch.window) : chosen ? picked : ''}
             options={[...(watch ? [] : [{ value: '', label: t('watch.pick') }]), ...windows.map((w) => ({ value: keyOf(w), label: nameOf(w) }))]}
             disabled={off !== null || watch !== null}
+            disabledReason={off ?? t('watch.stopFirst')}
             {...(!compact && { width: 220 })}
             onChange={setPicked}
           />

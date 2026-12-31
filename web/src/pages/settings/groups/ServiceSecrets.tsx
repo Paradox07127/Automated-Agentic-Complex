@@ -189,7 +189,7 @@ export function MotionTokenRow({ pending, app, configured, up }: { pending: bool
         control={
           <Btn
             disabled={resetReason !== undefined || PARAMETERS.every(({ id }) => saved(id) === undefined)}
-            disabledReason={resetReason}
+            disabledReason={resetReason ?? i18next.t('character:voice.allDefault')}
             onClick={() => {
               setRefused({});
               void model.save(Object.fromEntries(PARAMETERS.map(({ id }) => [id, ''])), t('secrets.parameters')).then((ok) => ok && model.flash('svc_motion_defaults'));

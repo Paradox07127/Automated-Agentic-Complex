@@ -6,6 +6,7 @@ import { MocapTry } from '../../src/pages/character/MocapTry';
 import { useMocapVideo } from '../../src/pages/character/mocapVideo';
 import type { ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
 import { setDevMode } from '../../src/shell/devMode';
+import { isDisabled, whyOff } from './dom';
 import { pluginsOn, pluginsReset } from './plugins';
 import { WithQuery } from './withQuery';
 
@@ -78,7 +79,9 @@ it('has the video and its clip again after the section was left, a clip made mea
   render(pane(), { wrapper: WithQuery });
   await extract();
   again();
-  expect(await screen.findByText('正在提取动作')).toBeTruthy();
+  expect((await screen.findAllByText('正在提取动作')).length).toBeGreaterThan(0);
+  for (const held of [screen.getByRole('radiogroup', { name: '视频来源' }), screen.getByRole('button', { name: '选择视频' }), screen.getByRole('switch', { name: '3D 手指' })])
+    expect([isDisabled(held), whyOff(held)]).toEqual([true, '正在提取动作']);
   cleanup();
   await act(async () => finish({ ok: true, id: 'gm-1', seconds: 2 }));
   const view = again();
@@ -116,6 +119,8 @@ it('picks the screen or window whose picture is pressed, screens first, and none
   const locked = sources.getByRole('radio', { name: 'Dance' });
   fireEvent.mouseEnter(locked);
   expect(document.getElementById(locked.getAttribute('aria-describedby')!)!.textContent).toBe('实时跟跳中不可切换画面');
+  for (const held of [screen.getByRole('radiogroup', { name: '视频来源' }), screen.getByRole('button', { name: '刷新画面' })])
+    expect([isDisabled(held), whyOff(held)]).toEqual([true, '实时跟跳中不可切换画面']);
 });
 
 it('saves the hands and the face at once, for a follow under way and for the next clip', async () => {

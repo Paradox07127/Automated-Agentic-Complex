@@ -277,7 +277,7 @@ export function Deck({ entry, ...p }: DeckProps) {
         )}
         {trim && total > 0 && [[0, from], [to, total]].map(([a, b], i) => b! > a! && <i key={i} className={styles.left} style={{ left: `${share(a!) * 100}%`, width: `${((b! - a!) / view.span) * 100}%` }} aria-hidden="true" />)}
         {part && total > 0 && <PartMarks part={part} total={total} view={view} onA={setA} onB={setB} />}
-        {total > 0 && <Marks marks={marks} view={view} off={!now} onGo={seek} onMenu={(m, at) => setMenu({ ...at, t: m.t, mark: m })} />}
+        {total > 0 && <Marks marks={marks} view={view} off={idle} onGo={seek} onMenu={(m, at) => setMenu({ ...at, t: m.t, mark: m })} />}
         <i className={styles.head} aria-hidden="true" />
       </div>
       <div className={styles.about}>
@@ -321,7 +321,7 @@ export function Deck({ entry, ...p }: DeckProps) {
           data-set={part ? (part.b === null ? 'a' : 'ab') : undefined}
           aria-label={tr('timeline.part')}
           aria-pressed={part?.b != null}
-          title={part ? (part.b === null ? keyed(tr('timeline.partEnd'), 'hk_dance_part_end') : tr('timeline.partClear')) : keyed(tr('timeline.partStart'), 'hk_dance_part_start')}
+          title={part ? (part.b === null ? keyed(tr('timeline.partEnd'), 'hk_dance_part_end') : tr('timeline.partClear')) : [keyed(tr('timeline.partStart'), 'hk_dance_part_start'), idle].filter(Boolean).join('\n')}
           disabled={!now}
           onClick={nextMark}
         >
@@ -329,11 +329,11 @@ export function Deck({ entry, ...p }: DeckProps) {
           <span>B</span>
         </button>
         {key('prev', tr('deck.previous'), 'hk_dance_previous', !p.sides.previous, () => p.onStep(-1))}
-        {key('chevl', tr('timeline.frameBefore'), 'hk_dance_frame_back', !now, (shift) => (shift ? cut : frame)(-1), shots && keyed(tr('timeline.cutBefore'), 'hk_dance_cut_back'))}
+        {key('chevl', tr('timeline.frameBefore'), 'hk_dance_frame_back', !now, (shift) => (shift ? cut : frame)(-1), idle ?? (shots && keyed(tr('timeline.cutBefore'), 'hk_dance_cut_back')))}
         <span className={styles.go}>
           <PlayKey paused={now?.paused ?? true} disabled={!now} title={idle} onToggle={toggle} />
         </span>
-        {key('chev', tr('timeline.frameAfter'), 'hk_dance_frame_ahead', !now, (shift) => (shift ? cut : frame)(1), shots && keyed(tr('timeline.cutAfter'), 'hk_dance_cut_ahead'))}
+        {key('chev', tr('timeline.frameAfter'), 'hk_dance_frame_ahead', !now, (shift) => (shift ? cut : frame)(1), idle ?? (shots && keyed(tr('timeline.cutAfter'), 'hk_dance_cut_ahead')))}
         {key('next', tr('deck.next'), 'hk_dance_next', !p.sides.next, () => p.onStep(1))}
       </div>
       <div className={styles.desk}>

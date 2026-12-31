@@ -19,7 +19,7 @@ import { SettleSlider } from '../SettleSlider';
 import styles from './Character.module.css';
 
 /** 角色大小: sent once the slider rests; only the newest request rolls back. Held while she is not running: the size goes to the renderer only. */
-function SizeRow({ offline }: { offline: boolean }) {
+function SizeRow({ offline, why }: { offline: boolean; why: string }) {
   const { t } = useTranslation('settingsGroups');
   const look = useLook();
   const keys = useHotkeyLabels();
@@ -44,7 +44,7 @@ function SizeRow({ offline }: { offline: boolean }) {
       id="look-scale"
       title={t('character.size')}
       desc={i18next.t('settings:rowDesc.lookScale', { key: keys.hk_figure ?? '' })}
-      control={<SettleSlider label={t('character.size')} min={50} max={200} step={5} value={look.scale} defaultValue={100} unit="%" disabled={offline} onSettle={setSize} />}
+      control={<SettleSlider label={t('character.size')} min={50} max={200} step={5} value={look.scale} defaultValue={100} unit="%" disabled={offline} disabledReason={why} onSettle={setSize} />}
     />
   );
 }
@@ -53,7 +53,7 @@ function SizeRow({ offline }: { offline: boolean }) {
 const NO_LINE = { at: 0, min: -1, max: 1 };
 
 /** 地面高度: her standing line, sent once the slider rests. Its ends come from the screen she is on. */
-function GroundRow() {
+function GroundRow({ why }: { why: string }) {
   const { t } = useTranslation('settingsGroups');
   const line = useRuntimeSnapshot()?.avatar.ground;
   const title = t('character.ground');
@@ -71,7 +71,7 @@ function GroundRow() {
       id="look-ground"
       title={title}
       desc={i18next.t('settings:rowDesc.lookGround')}
-      control={<SettleSlider label={title} min={min} max={max} step={1} value={at} defaultValue={0} unit="px" disabled={!line} onSettle={setGround} />}
+      control={<SettleSlider label={title} min={min} max={max} step={1} value={at} defaultValue={0} unit="px" disabled={!line} disabledReason={why} onSettle={setGround} />}
     />
   );
 }
@@ -84,6 +84,8 @@ export function CharGroup({ tab }: { tab: CharTab }) {
   const roster = useRoster(tab !== 'desktop').data;
   const plain = drawnPlain(currentOf(roster, host.current), useRuntimeSnapshot()?.avatar.appearance ?? null);
   const offline = host.avatar != null && RUNTIME_DOWN.has(host.avatar.state);
+  // Hiding her stops her process; in any other state it went down by itself.
+  const why = offline && host.avatar?.state !== 'stopped' ? t('character.restartFirst', { name: t('character.restartProcess') }) : t('character.notOut');
 
   // While these rows are open she walks clear of the main window, so a change shows on her.
   useEffect(() => {
@@ -144,8 +146,8 @@ export function CharGroup({ tab }: { tab: CharTab }) {
         lead={
           tab === 'render' ? (
             <>
-              <SizeRow offline={offline} />
-              {SHOWN_WHEN['look-ground']!(n.saved) && <GroundRow />}
+              <SizeRow offline={offline} why={why} />
+              {SHOWN_WHEN['look-ground']!(n.saved) && <GroundRow why={why} />}
             </>
           ) : undefined
         }

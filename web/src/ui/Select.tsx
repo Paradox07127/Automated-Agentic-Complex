@@ -22,6 +22,7 @@ export interface SelectProps {
   label: string;
   prefix?: string;
   disabled?: boolean;
+  disabledReason?: string | undefined;
   /** 宽度 px，默认填满控件列；max-content 和 dark 款默认按字宽 */
   width?: number | 'max-content';
   /** light 浅色胶囊（默认）；dark 深色小胶囊（顶栏上的图名，.mg-gname）：28 高、#2c2c2c 底、浅灰细描边、14 px 白字、小三角 */
@@ -29,7 +30,7 @@ export interface SelectProps {
   onChange?: (value: string) => void;
 }
 
-export function Select({ value, options, label, prefix, disabled, width, look = 'light', onChange }: SelectProps) {
+export function Select({ value, options, label, prefix, disabled, disabledReason, width, look = 'light', onChange }: SelectProps) {
   const compact = useCompact();
   // md 27 high; in an SRowCompactScope xs: 22 high, 12 px text, as wide as its words within 96–150 (.fc-dd).
   const size = compact ? 'xs' : 'md';
@@ -57,7 +58,7 @@ export function Select({ value, options, label, prefix, disabled, width, look = 
         type="button"
         className={styles.head}
         aria-label={label}
-        title={text || prefix}
+        title={(disabled && disabledReason) || text || prefix}
       >
         {prefix && (
           <span className={styles.prefix} aria-hidden="true">

@@ -17,6 +17,7 @@ import { Btn } from '../../src/ui';
 import { setDevMode } from '../../src/shell/devMode';
 import { pluginKey } from '../../src/shell/plugins';
 import { toast as shellToast } from '../../src/shell/toast';
+import { isDisabled, whyOff } from './dom';
 import { pluginsReset, setPlugins } from './plugins';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
@@ -163,7 +164,9 @@ describe('CharGroup', () => {
     await getBridge().settings.save({ 'rnd.outfield': true, 'rnd.filter': 'cold' });
     view('render');
     await waitFor(() => expect(document.querySelector<HTMLElement>('[data-row="rnd.outfield"]')?.title).toContain('没有带游戏的画面素材'));
-    expect(document.querySelector('[data-row="rnd.filter"]')!.getAttribute('aria-disabled')).toBe('true');
+    // The dropdown has a tip of its own, what it is set to.
+    const filter = screen.getByRole('button', { name: '拍照滤镜' });
+    expect([isDisabled(filter), whyOff(filter)]).toEqual([true, expect.stringContaining('没有带游戏的画面素材')]);
     expect(document.querySelector<HTMLElement>('[data-row="rnd.lights"]')!.title).toBe('');
   });
 
@@ -173,13 +176,39 @@ describe('CharGroup', () => {
     expect(volume.disabled).toBe(false);
     fireEvent.click(screen.getByRole('switch', { name: '牌局音效' }));
     await waitFor(() => expect(volume.disabled).toBe(true));
+    expect(whyOff(volume)).toBe('请先开启「牌局音效」');
+  });
+
+  it('says what in half body holds the rows that do nothing there', async () => {
+    await getBridge().settings.save({ 'beh.framing': 'bust', 'rnd.bustWindow': true });
+    view('desktop');
+    const stay = await screen.findByRole('radiogroup', { name: '活动模式' });
+    expect([isDisabled(stay), whyOff(stay)]).toEqual([true, '「展示方式」选「半身」时用不到']);
+    cleanup();
+    view('render');
+    fireEvent.click(await screen.findByRole('button', { name: /^更多/ }));
+    const edge = screen.getByRole('radiogroup', { name: '下沿' });
+    expect([isDisabled(edge), whyOff(edge)]).toEqual([true, '「立体窗口」打开时用不到']);
+  });
+
+  it.each([
+    ['stopped', '角色现在不在桌面上，显示出来才能调'],
+    ['failed', '角色画面未运行，请先点「重启角色画面」'],
+  ] as const)('says why her size and standing line cannot be set while her process is %s', async (state, why) => {
+    const now = await getBridge().app.runtime();
+    vi.spyOn(getBridge().app, 'onRuntime').mockImplementation((cb) => (cb({ ...now, processes: { ...now.processes, avatar: { ...now.processes.avatar, state } }, avatar: { ...now.avatar, ground: null } }), () => {}));
+    view('render');
+    for (const name of ['角色大小', '地面高度']) {
+      const slider = await screen.findByRole('slider', { name });
+      expect([isDisabled(slider), whyOff(slider)]).toEqual([true, why]);
+    }
   });
 
   it('puts every picture effect back to the game\'s look with one button and undoes it, and leaves the other picture settings', async () => {
     const save = vi.spyOn(getBridge().settings, 'save');
     view('render');
     const back = await screen.findByRole('button', { name: '恢复成游戏的样子' });
-    expect(back.getAttribute('aria-disabled')).toBe('true');
+    expect([isDisabled(back), whyOff(back)]).toEqual([true, '当前均为默认值']);
     for (const name of ['描边', '附加灯光', '自动近景切换']) fireEvent.click(screen.getByRole('switch', { name }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(3));
     await waitFor(() => expect((screen.getByRole('slider', { name: '描边粗细' }) as HTMLInputElement).disabled).toBe(true));

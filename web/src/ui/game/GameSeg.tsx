@@ -15,12 +15,13 @@ export interface GameSegProps {
   label: string;
   caption?: string;
   disabled?: boolean;
+  disabledReason?: string | undefined;
   onChange: (value: string) => void;
 }
 
 const NEXT: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
-export function GameSeg({ options, value, size: asked, width: askedWidth, tone, label, caption, disabled, onChange }: GameSegProps) {
+export function GameSeg({ options, value, size: asked, width: askedWidth, tone, label, caption, disabled, disabledReason, onChange }: GameSegProps) {
   const compact = useCompact();
   const size = asked ?? (compact ? 'xs' : 'md');
   const width = askedWidth ?? (compact ? 'auto' : undefined);
@@ -59,7 +60,7 @@ export function GameSeg({ options, value, size: asked, width: askedWidth, tone, 
   const wide = width ?? (options.length > 2 ? 220 : 120);
   const place = { '--gs-from': from.current, width: wide } as CSSProperties;
   return (
-    <div className={styles.seg} data-stub="GameSeg" data-size={size} data-tone={tone} aria-disabled={disabled || undefined}>
+    <div className={styles.seg} data-stub="GameSeg" data-size={size} data-tone={tone} aria-disabled={disabled || undefined} title={disabled ? disabledReason : undefined}>
       {caption && (
         <span className={styles.cap} aria-hidden="true">
           {caption}

@@ -9,6 +9,7 @@
     "site": "去官网下载",
     "choose": "选择文件夹",
     "pick": "请选择",
+    "folderFirst": "先选好 MaaEnd 所在的文件夹",
     "configDesc": "在 MaaEnd 里配好的任务清单，{{ta}}只运行这一份",
     "problem": {
       "not_found": "这个文件夹里没有找到 MaaEnd：{{folder}}",
@@ -134,6 +135,7 @@
     "start": "开始一起看",
     "now": "正在一起看 · {{window}}",
     "paused": "已暂停，窗口回来就接着看 · {{window}}",
+    "stopFirst": "结束这次一起看才能换窗口",
     "sees": {
       "words": "现在用的后台模型不能看图，{{ta}}只读字幕 · {{window}}",
       "black": "画面是黑的，{{ta}}看不到内容 · {{window}}",
@@ -200,7 +202,7 @@
     "testDesc": "仅检查连接，不共享画面或声音。",
     "testing": "正在测试实时连接…",
     "tested": "连接成功，未开始协作。",
-    "stopToTest": "请先结束当前协作。",
+    "stopFirst": "请先结束当前协作。",
     "session": "协作会话",
     "storageError": "无法访问系统凭据库，请解锁后重试。",
     "limit": "额度不足或请求过快，请检查用量。",
@@ -399,6 +401,8 @@
     "restartFailed": "未能重启角色画面：{{ta}}没有响应。请稍后再试；仍不行请在「设置 › 关于」复制诊断信息",
     "desktopOperator": "桌面角色",
     "offline": "角色画面未运行，修改将在重启角色画面后生效",
+    "notOut": "{{ta}}现在不在桌面上，显示出来才能调",
+    "restartFirst": "角色画面未运行，请先点「{{name}}」",
     "restartProcess": "重启角色画面",
     "toGame": "画面效果已恢复成游戏的样子"
   },
@@ -1166,7 +1170,9 @@
     "range": "时段 {{n}}",
     "rangeStart": "时段 {{n}} 开始",
     "rangeEnd": "时段 {{n}} 结束",
-    "rangeDelete": "删除时段 {{n}}"
+    "rangeDelete": "删除时段 {{n}}",
+    "max": "最多 {{max}} 段",
+    "keepOne": "至少留一段；不想用就关掉「{{name}}」"
   },
   "voiceTest": {
     "bad_stream": "返回值非有效语音流",

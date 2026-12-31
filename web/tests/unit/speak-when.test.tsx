@@ -6,6 +6,7 @@ import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { demoNative } from '../../src/mock/settings';
 import type { ProactiveSettings, QuietRange } from '../../src/pages/settings/api';
 import { ProactiveRows } from '../../src/pages/settings/groups/SpeakWhen';
+import { isDisabled, whyOff } from './dom';
 import { SettingsHost, type SettingsHostProps } from './settingsHarness';
 import type { Native } from '../../src/pages/settings/native';
 
@@ -81,7 +82,8 @@ describe('a level and the rows under it', () => {
   it('adds, edits and deletes ranges, sending the whole list each time; the last one cannot be deleted', async () => {
     quiet.enabled = true;
     await start(false, true);
-    expect(screen.getByRole('button', { name: '删除时段 1' }).hasAttribute('disabled')).toBe(true);
+    const last = screen.getByRole('button', { name: '删除时段 1' });
+    expect([isDisabled(last), whyOff(last)]).toEqual([true, '至少留一段；不想用就关掉「免打扰时段」']);
     await click(screen.getByRole('button', { name: '添加时段' }));
     expect(request).toHaveBeenCalledWith('PUT', '/proactive/settings', { quiet_ranges: [[22 * 60, 8 * 60], [12 * 60, 13 * 60]] }, undefined);
     await click(screen.getByRole('button', { name: '选择时段 2 结束' }));
@@ -91,6 +93,16 @@ describe('a level and the rows under it', () => {
     await click(screen.getByRole('button', { name: '删除时段 1' }));
     expect(request).toHaveBeenCalledWith('PUT', '/proactive/settings', { quiet_ranges: [[12 * 60, 14 * 60 + 30]] }, undefined);
     expect(screen.getByRole('group', { name: '时段 1 开始' }).textContent).toContain('12:00');
+  });
+
+  it('says why no range can be added while the hours are off or full', async () => {
+    await start(false, true);
+    const add = () => screen.getByRole('button', { name: '添加时段' });
+    expect([isDisabled(add()), whyOff(add())]).toEqual([true, '请先开启「免打扰时段」']);
+    cleanup();
+    quiet = { enabled: true, ranges: Array.from({ length: 8 }, (_, i): QuietRange => [i * 60, (i + 1) * 60]) };
+    await start(false, true);
+    expect([isDisabled(add()), whyOff(add())]).toEqual([true, '最多 8 段']);
   });
 
   it('keeps an edited range when another is deleted before its save answers', async () => {

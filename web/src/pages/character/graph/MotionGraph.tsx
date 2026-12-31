@@ -380,7 +380,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
           look="editor"
         />
       </div>
-      <GraphTimeline character={id} g={g} ix={ix} blends={over.blend_in} nodes={laid.nodes} chain={chainOfSel} picked={sel} nameOf={nameOf} blocked={offline || switching} toast={toast} />
+      <GraphTimeline character={id} g={g} ix={ix} blends={over.blend_in} nodes={laid.nodes} chain={chainOfSel} picked={sel} nameOf={nameOf} blocked={lock} toast={toast} />
       <aside className={styles.ins} aria-label={t('graph.inspector')}>
         {side === 'check' ? (
           <div data-check-list="">

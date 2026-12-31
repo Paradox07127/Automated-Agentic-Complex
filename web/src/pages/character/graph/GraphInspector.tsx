@@ -208,6 +208,7 @@ function TriggerPane({ c, pool }: { c: GraphCtx; pool: Pool }) {
           prefix={full ? t('shared.poolFull', { max: MAX_ENTRIES }) : more.length === 0 ? t('pool.noCandidates') : t('pool.add')}
           options={more.map((k) => ({ value: k, label: c.nameOf(k) }))}
           disabled={c.lock != null || full || more.length === 0}
+          disabledReason={lockWhy}
           onChange={(k) => put([...entries, { clip: k, weight: 1 }])}
         />
       )}
@@ -360,6 +361,7 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
                         label={t('graph.by')}
                         value={unit}
                         disabled={!len}
+                        disabledReason={`${t('graph.length')} ${t('graph.unknownTime')}`}
                         options={[
                           { value: 'sec', label: t('graph.bySec') },
                           { value: 'loop', label: t('graph.byLoop') },

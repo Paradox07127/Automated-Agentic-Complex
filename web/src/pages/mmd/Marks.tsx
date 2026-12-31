@@ -9,7 +9,7 @@ import type { TimeView } from './useTimeView';
 import styles from './Deck.module.css';
 
 /** The user's flags on the bar: a click goes there. */
-export function Marks({ marks, view, off, onGo, onMenu }: { marks: DanceMark[]; view: TimeView; off: boolean; onGo: (at: number) => void; onMenu: (mark: DanceMark, at: { x: number; y: number }) => void }) {
+export function Marks({ marks, view, off, onGo, onMenu }: { marks: DanceMark[]; view: TimeView; off: string | undefined; onGo: (at: number) => void; onMenu: (mark: DanceMark, at: { x: number; y: number }) => void }) {
   return marks.filter((m) => m.t >= view.from && m.t <= view.from + view.span).map((m) => (
     <button
       key={m.t}
@@ -18,8 +18,8 @@ export function Marks({ marks, view, off, onGo, onMenu }: { marks: DanceMark[]; 
       style={{ '--f': (m.t - view.from) / view.span } as CSSProperties}
       tabIndex={-1}
       aria-label={m.name || minSec(m.t)}
-      title={m.name ? `${m.name}  ${minSec(m.t)}` : minSec(m.t)}
-      disabled={off}
+      title={[m.name ? `${m.name}  ${minSec(m.t)}` : minSec(m.t), off].filter(Boolean).join('\n')}
+      disabled={off !== undefined}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={() => onGo(m.t)}
       onContextMenu={(e) => {

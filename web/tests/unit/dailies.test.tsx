@@ -5,6 +5,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { demoNative } from '../../src/mock/settings';
 import { DailiesRows } from '../../src/pages/settings/groups/Dailies';
 import { SRowCompactScope } from '../../src/ui';
+import { isDisabled, whyOff } from './dom';
 import { pluginsOn, pluginsReset, setPlugins } from './plugins';
 import { InFeatures, SettingsHost } from './settingsHarness';
 
@@ -72,6 +73,8 @@ it('hands the picked folder on as a handle and shows what is in it', async () =>
   const handle = { handle: 'H', displayName: 'MaaEnd' };
   const pick = vi.spyOn(bridge.files, 'pickFolder').mockResolvedValue(handle as never);
   await screen.findByText('还没选；先从官网下载 MaaEnd，解压后选它所在的文件夹');
+  const config = screen.getByRole('button', { name: '运行的配置' });
+  expect([isDisabled(config), whyOff(config)]).toEqual([true, '先选好 MaaEnd 所在的文件夹']);
   await act(async () => fireEvent.click(screen.getByRole('button', { name: '选择文件夹' })));
   await screen.findByText('/Games/MaaEnd');
   screen.getByText('MaaEnd 里有几份配置，请选一份');

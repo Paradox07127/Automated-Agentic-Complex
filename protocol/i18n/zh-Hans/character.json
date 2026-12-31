@@ -345,6 +345,7 @@
     "mode": "播放方式",
     "once": "一次",
     "loop": "循环",
+    "whilePlaying": "停下后才能改",
     "selected": "选中<b>{{name}}</b>",
     "noSel": "没有选中动作"
   },
@@ -657,7 +658,8 @@
       "note": "以下是导入的内容，不想导出的可以取消勾选。角色自带的外观和动作都会导出。",
       "outfit": "外观",
       "motion": "动作",
-      "music": "音乐"
+      "music": "音乐",
+      "withMotion": "勾选同名的动作才能带上"
     },
     "empty": "当前无可用角色",
     "importOperator": "导入",

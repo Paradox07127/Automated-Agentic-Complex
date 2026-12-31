@@ -9,7 +9,7 @@ import { ChipRoot } from '../../src/surfaces/desktop/ChipRoot';
 import { playItems } from '../../src/surfaces/desktop/cmd/actions';
 import { runCmdAction, type RunItem } from '../../src/surfaces/desktop/cmd/ring/run';
 import { desktopHarness, state } from './desktopHarness';
-import { isDisabled } from './dom';
+import { isDisabled, whyOff } from './dom';
 import { stubMatchMedia } from './mediaStub';
 import { pluginsOn, pluginsReset } from './plugins';
 import { SettingsHost } from './settingsHarness';
@@ -49,7 +49,7 @@ it('starts with the picked window alone, shows it, and ends', async () => {
   await click(button('开始一起看'));
   expect(posts()).toEqual([['/watch/start', { window: FILM }]]);
   await screen.findByText('正在一起看 · 星际穿越.mkv');
-  expect(isDisabled(screen.getByRole('button', { name: '看的窗口' }))).toBe(true);
+  expect([isDisabled(button('看的窗口')), whyOff(button('看的窗口'))]).toEqual([true, '结束这次一起看才能换窗口']);
   await click(button('结束一起看'));
   expect(posts().at(-1)![0]).toBe('/watch/stop');
   await waitFor(() => expect(isDisabled(button('开始一起看'))).toBe(true));

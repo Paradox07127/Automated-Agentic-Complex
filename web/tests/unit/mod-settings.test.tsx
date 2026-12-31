@@ -8,7 +8,7 @@ import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { OperatorProps } from '../../src/pages/character/Operator';
 import { toast as pushToast, ToastHost } from '../../src/shell/toast';
 import { OperatorPage } from './operatorPage';
-import { isDisabled } from './dom';
+import { isDisabled, whyOff } from './dom';
 import { WithQuery } from './withQuery';
 
 let bridge: AgenticComplexBridge;
@@ -51,7 +51,7 @@ describe('角色页 · 模组设置', () => {
     fireEvent.click(await screen.findByRole('tab', { name: '模组开关' }));
     const bar = await screen.findByRole('alert');
     expect(bar.textContent).toContain('读取模组设置失败：与角色的连接已断开');
-    expect(isDisabled(choice('裙长', '短'))).toBe(true);
+    expect([isDisabled(choice('裙长', '短')), whyOff(choice('裙长', '短'))]).toEqual([true, '与角色的连接已断开']);
     pick('裙长', '短');
     expect(set).not.toHaveBeenCalled();
     expect(within(bar).queryByRole('button')).toBeNull();

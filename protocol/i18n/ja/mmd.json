@@ -133,6 +133,7 @@
     "backing": "伴奏",
     "vocal": "ボーカル",
     "vocalApart": "ボーカルは別のファイル",
+    "fileFirst": "先に「{{name}}」を選んでください",
     "otherVocal": "ほかのボーカルを選択",
     "otherLyrics": "ほかの歌詞を選択",
     "offset": "音楽オフセット",

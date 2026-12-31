@@ -133,6 +133,7 @@
     "backing": "伴奏",
     "vocal": "人声",
     "vocalApart": "人声单独一个文件",
+    "fileFirst": "请先选择「{{name}}」",
     "otherVocal": "选择其他人声文件",
     "otherLyrics": "选择其他歌词",
     "offset": "音乐偏移",

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PreviewPlacement } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
+import { isDisabled, whyOff } from './dom';
 import { OperatorPage } from './operatorPage';
 import { WithQuery } from './withQuery';
 
@@ -43,6 +44,7 @@ describe('播放方式', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: /桌面预览/ })));
     expect(play).toHaveBeenCalledWith('nod', 1, { loop: true });
+    expect([isDisabled(mode('一次')), whyOff(mode('一次'))]).toEqual([true, '停下后才能改']);
     const stage = document.querySelector('[data-stage]') as HTMLElement;
     await act(() => vi.advanceTimersByTimeAsync(5000));
     vi.useRealTimers();

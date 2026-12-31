@@ -76,7 +76,7 @@ export function SettingRows({ n, tab, set, setMany, pending, lead, plain = false
     const by = OFF_WHEN[id]?.(drawn) ?? false;
     const off = offOf(id);
     const held = off !== null || none || artless || by !== false;
-    const why = off ? pluginOffText(off) : none ? t('rows.offPlain') : artless ? filters === null ? t('rows.offArt') : undefined : typeof by !== 'string' ? undefined
+    const why = off ? pluginOffText(off) : none ? t('rows.offPlain') : artless ? filters === null ? t('rows.offArt') : undefined : by === false ? undefined
       : n.saved[by] === false ? t('rows.offWhy', { name: n.rows[by]!.label })
       : n.saved[by] === true ? t('rows.offWhile', { name: n.rows[by]!.label })
       : t('rows.offWith', { name: n.rows[by]!.label, value: n.rows[by]!.options?.find((o) => o.value === n.saved[by])?.label ?? valueText(n.rows[by]!, n.saved[by]) });
@@ -114,7 +114,7 @@ export function SettingRows({ n, tab, set, setMany, pending, lead, plain = false
           control={
             <>
               {cost && <Pill title={t('renderLoad.impactTip', { what: cost })}>{cost}</Pill>}
-              <RowControl row={r} value={value} disabled={held} onChange={save} />
+              <RowControl row={r} value={value} disabled={held} disabledReason={why} onChange={save} />
             </>
           }
         />
@@ -160,7 +160,7 @@ export function SettingRows({ n, tab, set, setMany, pending, lead, plain = false
     const customRows = key === CUSTOM_ROWS.section ? ids.filter((id) => id in CUSTOM_ROWS.rows) : [];
     const more = ids.filter((id) => MORE_ROWS.has(id));
     const own = key === 'render/effects' ? ids.filter((id) => isChanged(n, id)) : [];
-    const back = key === 'render/effects' && toGame && <Btn size="sm" disabled={own.length === 0} onClick={() => toGame(own)}>{t('rows.toGame')}</Btn>;
+    const back = key === 'render/effects' && toGame && <Btn size="sm" disabled={own.length === 0} disabledReason={t('voice.allDefault')} onClick={() => toGame(own)}>{t('rows.toGame')}</Btn>;
     return (
       <SetSection key={key} title={title} right={back}>
         {first}

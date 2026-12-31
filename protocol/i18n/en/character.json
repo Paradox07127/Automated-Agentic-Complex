@@ -347,6 +347,7 @@
     "mode": "Play Mode",
     "once": "Once",
     "loop": "Loop",
+    "whilePlaying": "Stop the motion to change this",
     "selected": "Selected <b>{{name}}</b>",
     "noSel": "No motion selected"
   },
@@ -675,7 +676,8 @@
       "note": "These were imported. Clear anything you don’t want to export. The Operator’s own appearances and motions are always exported.",
       "outfit": "Appearances",
       "motion": "Motions",
-      "music": "Music"
+      "music": "Music",
+      "withMotion": "Select the motion of the same name to include it"
     },
     "empty": "No Operators available",
     "importOperator": "Import",

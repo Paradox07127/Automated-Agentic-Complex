@@ -9,6 +9,7 @@
     "site": "Get MaaEnd",
     "choose": "Choose Folder",
     "pick": "Choose one",
+    "folderFirst": "Choose the folder of MaaEnd first",
     "configDesc": "A task list you set up in MaaEnd; the Operator runs only this one",
     "problem": {
       "not_found": "No MaaEnd in this folder: {{folder}}",
@@ -137,6 +138,7 @@
     "start": "Start Watching",
     "now": "Watching together · {{window}}",
     "paused": "Paused until the window is back · {{window}}",
+    "stopFirst": "Stop watching together to choose another window",
     "sees": {
       "words": "The background model can’t see images, so only subtitles are read · {{window}}",
       "black": "The picture is black, so there is nothing to see · {{window}}",
@@ -203,7 +205,7 @@
     "testDesc": "Checks access without sharing audio or images.",
     "testing": "Testing the connection…",
     "tested": "Connected successfully. Collaboration not started.",
-    "stopToTest": "End the collaboration before testing.",
+    "stopFirst": "End the collaboration first.",
     "session": "Collaboration session",
     "storageError": "Unlock your system credential store and try again.",
     "limit": "Out of quota or sending requests too fast. Check your usage.",
@@ -403,6 +405,8 @@
     "restartFailed": "Couldn’t restart the Operator view: the Operator isn’t responding. Try again later; if it keeps failing, copy diagnostic info in Settings › About",
     "desktopOperator": "Desktop Operator",
     "offline": "The Operator view isn’t running; changes take effect after it restarts",
+    "notOut": "The Operator isn’t on the desktop; show the Operator to change this",
+    "restartFirst": "The Operator view isn’t running; click “{{name}}” first",
     "restartProcess": "Restart Operator View",
     "toGame": "Visual effects are back to the game’s look"
   },
@@ -1173,7 +1177,9 @@
     "range": "Range {{n}}",
     "rangeStart": "Range {{n}} start",
     "rangeEnd": "Range {{n}} end",
-    "rangeDelete": "Delete range {{n}}"
+    "rangeDelete": "Delete range {{n}}",
+    "max": "{{max}} time ranges at most",
+    "keepOne": "One range has to stay; to use none, turn off “{{name}}”"
   },
   "voiceTest": {
     "bad_stream": "The response isn’t a valid audio stream",

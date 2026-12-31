@@ -169,7 +169,7 @@ export function LiveScreen() {
   };
 
   const seg = (id: string, value: string, off = false) => (
-    <GameSeg label={labelOf(id)} value={value} options={native?.rows[id]?.options ?? []} disabled={off || ro || !enabled || !native}
+    <GameSeg label={labelOf(id)} value={value} options={native?.rows[id]?.options ?? []} disabled={off || ro || !enabled || !native} disabledReason={off ? t('liveScreen.stopFirst') : offReason}
       onChange={async (v) => {
         // One write at a time. The control stays on meanwhile: turning it off would drop the keyboard's focus.
         if (writing) return;
@@ -208,7 +208,7 @@ export function LiveScreen() {
   return (
     <>
       <SRow data-keep-description id="liveModel" indent title={labelOf('liveModel')} marks={<SavedMark id="liveModel" />} desc={modelWhy ? <>{modelWhy}{(signedOut || named) && <> <Btn variant="link" size="sm" onClick={() => goRow('kcur')}>{t('settings:feature.action.account')}</Btn></>}</> : t('liveScreen.modelDesc')} tip={account ? t('liveScreen.modelTipPlan', { account }) : t('liveScreen.modelTip')}
-        control={c.select('liveModel', modelRows, !enabled || active || testing || writing, undefined, (id) => void pick(id))} />
+        control={c.select('liveModel', modelRows, !enabled || active || testing || writing, undefined, (id) => void pick(id), undefined, active ? t('liveScreen.stopFirst') : offReason)} />
       {byKey && <SRow data-keep-description id="live-key" indent wrap title="OpenAI API Key" desc={t(payer !== 'key' ? 'liveScreen.keyDesc' : saved ? 'liveScreen.keyOwn' : 'liveScreen.keyShared')} tip={t('liveScreen.keyTip')}
         control={<KeyEditor key={String(enabled)} label="OpenAI API Key" onEdit={setEditing} name={t('liveScreen.keyName')} saved={saved}
           locked={!enabled || ro || writing || testing || credential.isPending || phase === 'starting' || phase === 'stopping'}
@@ -220,7 +220,7 @@ export function LiveScreen() {
         desc={testing ? t('liveScreen.testing') : tested && !needsKey ? t('liveScreen.tested') : t('liveScreen.testDesc')}
         descTone={tested && !needsKey ? 'ok' : undefined}
         control={<Btn loading={testing} disabled={ro || needsKey || testing || writing || active}
-          disabledReason={active ? t('liveScreen.stopToTest') : offReason} onClick={() => void test()}>{t('shared.testConnection')}</Btn>} />
+          disabledReason={active ? t('liveScreen.stopFirst') : offReason} onClick={() => void test()}>{t('shared.testConnection')}</Btn>} />
       <SRow data-keep-description id="liveScope" indent title={labelOf('liveScope')} marks={<SavedMark id="liveScope" />} desc={t('liveScreen.scopeDesc')}
         control={seg('liveScope', scope)} />
       <SetRow id="liveOpenMic" keepDesc indent title={labelOf('liveOpenMic')} desc={t('liveScreen.openMicDesc')} info={t('liveScreen.openMicTip')} disabled={!enabled} disabledReason={offReason}

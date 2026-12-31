@@ -53,6 +53,7 @@ interface TracksProps {
 export function Tracks({ sound, audio, voices, lyrics, onChange, onPick }: TracksProps) {
   const { t } = useTranslation('mmd');
   const vocal = hasVocal(sound);
+  const noAudio = sound.audio === NONE ? t('import.fileFirst', { name: t('import.audio') }) : undefined;
   const file = (track: Track, label: string, files: { name: string }[]) => (
     <div className={styles.audio}>
       <Select label={label} prefix={label} value={sound[track]} options={[{ value: NONE, label: t('import.none') }, ...files.map((f, i) => ({ value: String(i), label: f.name }))]}
@@ -63,9 +64,9 @@ export function Tracks({ sound, audio, voices, lyrics, onChange, onPick }: Track
   return (
     <>
       {file('audio', t(vocal ? 'import.backing' : 'import.audio'), audio)}
-      <OffsetField label={t('import.offset')} value={sound.offset} off={sound.audio === NONE} onChange={(offset) => onChange({ offset })} />
-      <label className={styles.apart}>
-        <input type="checkbox" className={styles.box} checked={vocal} disabled={sound.audio === NONE}
+      <OffsetField label={t('import.offset')} value={sound.offset} off={noAudio} onChange={(offset) => onChange({ offset })} />
+      <label className={styles.apart} title={noAudio}>
+        <input type="checkbox" className={styles.box} checked={vocal} disabled={noAudio !== undefined}
           // A vocal most often comes from the same recording session as the music, and starts where it does.
           onChange={(e) => onChange({ apart: e.currentTarget.checked, ...(sound.voice === NONE && { voiceOffset: sound.offset }) })} />
         <span>{t('import.vocalApart')}</span>
@@ -81,7 +82,7 @@ export function Tracks({ sound, audio, voices, lyrics, onChange, onPick }: Track
         </>
       )}
       {file('lyrics', t('library.lyrics'), lyrics)}
-      <OffsetField label={t('import.lyricsOffset')} value={sound.lyricsOffset} off={sound.lyrics === NONE} onChange={(lyricsOffset) => onChange({ lyricsOffset })} />
+      <OffsetField label={t('import.lyricsOffset')} value={sound.lyricsOffset} off={sound.lyrics === NONE ? t('import.fileFirst', { name: t('library.lyrics') }) : undefined} onChange={(lyricsOffset) => onChange({ lyricsOffset })} />
     </>
   );
 }
@@ -112,13 +113,14 @@ export function StagePick({ value, stages, onChange, onPick }: StagePickProps) {
   );
 }
 
-function OffsetField({ label, value, off = false, onChange }: { label: string; value: string; off?: boolean; onChange: (v: string) => void }) {
+/** `off`: why it cannot be set now. */
+function OffsetField({ label, value, off, onChange }: { label: string; value: string; off?: string | undefined; onChange: (v: string) => void }) {
   const { t } = useTranslation('mmd');
   const id = useId();
   return (
-    <div className={styles.offset}>
+    <div className={styles.offset} title={off}>
       <label className={styles.cap} htmlFor={id}>{label}</label>
-      <Field id={id} label={label} size="sm" inputMode="decimal" mono value={value} placeholder="0" disabled={off} invalid={!off && offsetOf(value) === undefined} suffix={t('import.seconds')} onChange={onChange} />
+      <Field id={id} label={label} size="sm" inputMode="decimal" mono value={value} placeholder="0" disabled={off !== undefined} invalid={!off && offsetOf(value) === undefined} suffix={t('import.seconds')} onChange={onChange} />
     </div>
   );
 }

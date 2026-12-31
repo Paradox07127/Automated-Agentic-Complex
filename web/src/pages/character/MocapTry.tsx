@@ -339,6 +339,8 @@ export function MocapTry(p: MocapTryProps) {
 
   const busy = now.phase === 'busy';
   const file = sourceMode === 'file';
+  const following = liveActive || starting;
+  const held = pluginOff ?? (busy ? t('mocap.extracting') : following ? t('mocap.lockedSource') : undefined);
   const cut = !ready ? null : health.isError ? errorReason(health.error, 'unreachable')
     : health.data?.ok === false ? mocapReason(health.data.reason ?? '', 'unreachable') : null;
   const noFaceModel = health.data?.face_ready === false;
@@ -348,7 +350,7 @@ export function MocapTry(p: MocapTryProps) {
     </SRow>
   );
   const toggle = (id: string, title: string, desc: string, key: 'include_hands' | 'include_face') =>
-    row(id, title, desc, <Switch checked={options?.[key] ?? true} label={title} disabled={options == null || pluginOff != null || (file && busy)} disabledReason={pluginOff ?? undefined} onChange={setOption(key)} />);
+    row(id, title, desc, <Switch checked={options?.[key] ?? true} label={title} disabled={options == null || pluginOff != null || (file && busy)} disabledReason={busy ? held : pluginOff ?? undefined} onChange={setOption(key)} />);
   const live = (
     <>
       {liveActive && picture && <MocapView picture={picture} className={styles.preview} label={t('mocap.previewAria')} />}
@@ -411,7 +413,8 @@ export function MocapTry(p: MocapTryProps) {
               { value: 'live', label: t('mocap.live') },
               { value: 'file', label: t('mocap.file') },
             ]}
-            disabled={pluginOff != null || busy || liveActive || starting}
+            disabled={held !== undefined}
+            disabledReason={held}
             onChange={(v) => useMocapVideo.setState({ mode: v as 'live' | 'file' })}
           />,
         )}
@@ -420,7 +423,7 @@ export function MocapTry(p: MocapTryProps) {
               'mocap_video',
               t('mocap.video'),
               video ? video.displayName : t('mocap.noVideo'),
-              <Btn size="sm" disabled={pluginOff != null || busy} disabledReason={pluginOff ?? undefined} onClick={pickVideo}>
+              <Btn size="sm" disabled={pluginOff != null || busy} disabledReason={held} onClick={pickVideo}>
                 {t('mocap.pickVideo')}
               </Btn>,
             )
@@ -428,7 +431,7 @@ export function MocapTry(p: MocapTryProps) {
               'mocap_screen',
               t('mocap.screen'),
               sources?.length === 0 && !loadingSources && !liveError && pluginOff == null ? t('mocap.noSources') : t('mocap.screenDesc'),
-              <Btn size="sm" disabled={pluginOff != null || liveActive || starting || loadingSources} disabledReason={pluginOff ?? undefined} onClick={() => setRefresh((n) => n + 1)}>
+              <Btn size="sm" disabled={pluginOff != null || following || loadingSources} disabledReason={held} onClick={() => setRefresh((n) => n + 1)}>
                 {t(loadingSources ? 'mocap.refreshing' : 'mocap.refresh')}
               </Btn>,
               !!sources?.length && (
@@ -439,7 +442,7 @@ export function MocapTry(p: MocapTryProps) {
                       <span key={kind} role="group" aria-label={label} className={styles.group}>
                         <span className={styles.kind} aria-hidden="true">{label}</span>
                         {list.map((src) => (
-                          <SourceCard key={src.id} source={src} selected={selectedSourceId === src.id} locked={liveActive || starting ? t('mocap.lockedSource') : undefined} onPick={() => setSelectedSourceId(src.id)} />
+                          <SourceCard key={src.id} source={src} selected={selectedSourceId === src.id} locked={following ? t('mocap.lockedSource') : undefined} onPick={() => setSelectedSourceId(src.id)} />
                         ))}
                       </span>
                     );

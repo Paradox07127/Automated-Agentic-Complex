@@ -6,7 +6,7 @@ import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { MOTION_GRAPH } from '../../src/mock/motionGraph';
 import { CharacterPage } from '../../src/pages/character/Page';
-import { isDisabled } from './dom';
+import { isDisabled, whyOff } from './dom';
 import type { ConfirmSpec, Toast } from '../../src/shell/feedback';
 import { setNavRouter } from '../../src/shell/nav';
 import { toast as pushToast, ToastHost } from '../../src/shell/toast';
@@ -238,11 +238,14 @@ describe('动作编排 › 触发和播放参数', () => {
     await waitFor(async () => expect((await stored()).pools).toEqual({}));
   });
 
-  it.each([{ offline: true }, { switching: true }])('locks every write with %o, and can still be browsed', async (o) => {
+  it.each([
+    [{ offline: true }, '角色未在桌面上运行，请先启动角色'],
+    [{ switching: true }, '角色切换中'],
+  ])('locks every write with %o, says why, and can still be browsed', async (o, why) => {
     await mountGraph(toast, o);
     await toView('思考');
     await pick(trigger('思考中'));
-    expect((often('思考中', THINK) as HTMLInputElement).disabled).toBe(true);
+    for (const el of [often('思考中', THINK), screen.getByRole('button', { name: '向「思考中」添加动作链' })]) expect([isDisabled(el), whyOff(el)]).toEqual([true, why]);
   });
 
   it('keeps the last motion of a pool', async () => {

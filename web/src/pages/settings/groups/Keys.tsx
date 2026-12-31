@@ -97,6 +97,7 @@ export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
   // Only the shell's status names the refused key (a refused key reads as none); it marks one refused for want of Input Monitoring.
   const noListen = native?.statusActions?.[id]?.includes('open_permissions') === true;
   const why = noListen ? t('keys.noInputMonitoring') : null;
+  const held = { disabled: ro || recording !== null, disabledReason: recording ? t('keys.recording') : t('keys.readOnly') };
   // 27 px like the settings row's other inline keys; the narrow column's own default (xs) where the row is compact.
   const key = useCompact() ? undefined : 'sm';
   return (
@@ -110,26 +111,26 @@ export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
         <>
           <KeyCell keys={unset ? undefined : capsOf(hotkeyText(combo))} warn={clash} recording={recording === id} />
           {clash && (
-            <Btn size={key} disabled={ro || recording !== null} onClick={() => void use(id, label, INPUT_SWITCH_FIX)}>
+            <Btn size={key} {...held} onClick={() => void use(id, label, INPUT_SWITCH_FIX)}>
               {t('keys.useFix', { combo: hotkeyText(INPUT_SWITCH_FIX) })}
             </Btn>
           )}
           <Btn
             size={key}
             loading={recording === id}
-            disabled={ro || (recording !== null && recording !== id)}
-            disabledReason={recording ? t('keys.recording') : t('keys.readOnly')}
+            {...held}
+            disabled={held.disabled && recording !== id}
             onClick={() => void record(id, label)}
           >
             {t('keys.change')}
           </Btn>
           {combo !== first && first !== '' && (
-            <Btn size={key} disabled={ro || recording !== null} onClick={() => void use(id, label, first)}>
+            <Btn size={key} {...held} onClick={() => void use(id, label, first)}>
               {t('keys.reset')}
             </Btn>
           )}
           {!unset && (
-            <Btn size={key} disabled={ro || recording !== null} onClick={() => model.set(id, '')}>
+            <Btn size={key} {...held} onClick={() => model.set(id, '')}>
               {t('common:actions.clear')}
             </Btn>
           )}
@@ -207,7 +208,7 @@ export function KeysGroup() {
       </Fold>
 
       <div className={styles.keysFoot}>
-        <Btn variant="secondary" size="sm" disabled={ro || !changed} onClick={() => void model.save(defaults, t('settings:groups.keys.label'))}>{t('keys.resetAll')}</Btn>
+        <Btn variant="secondary" size="sm" disabled={ro || !changed} disabledReason={ro ? t('keys.readOnly') : i18next.t('character:voice.allDefault')} onClick={() => void model.save(defaults, t('settings:groups.keys.label'))}>{t('keys.resetAll')}</Btn>
       </div>
     </>
   );

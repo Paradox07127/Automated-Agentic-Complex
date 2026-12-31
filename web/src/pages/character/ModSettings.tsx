@@ -128,6 +128,7 @@ export function ModSettings({ character, appearance: { id }, settings, ro, toast
         row={{ id: s.id, label: s.name, kind: two ? 'toggle' : 'select', default: s.default, restart: 'none', options }}
         value={two ? value(s) === two.on : value(s)}
         disabled={off}
+        disabledReason={lockWhy ?? undefined}
         onChange={(picked) => {
           const v = two ? (picked ? two.on : two.off) : Number(picked);
           return send({

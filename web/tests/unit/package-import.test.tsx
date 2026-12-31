@@ -10,6 +10,7 @@ import { CharacterPage } from '../../src/pages/character/Page';
 import type { Toast } from '../../src/shell/feedback';
 import { setNavRouter } from '../../src/shell/nav';
 import { ToastHost } from '../../src/shell/toast';
+import { whyOff } from './dom';
 
 const noop = () => {};
 const src = (file: string) => ({ source: `/picked/${file}`, file });
@@ -273,7 +274,7 @@ describe('the character page', () => {
     await click(outfit!);
     await click(motion!);
     // No motion, no music to it.
-    expect([music!.checked, music!.disabled]).toEqual([false, true]);
+    expect([music!.checked, music!.disabled, whyOff(music!)]).toEqual([false, true, '勾选同名的动作才能带上']);
     await click(dialog.getByRole('button', { name: '导出' }));
     expect(save.mock.lastCall![1]).toEqual([{ kind: 'outfit', id: 'mod_1' }, { kind: 'motion', id: 'bvh_1' }]);
     expect(await screen.findByText('已导出到 /out.acchar')).toBeTruthy();

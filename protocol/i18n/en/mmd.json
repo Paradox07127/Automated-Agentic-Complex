@@ -138,6 +138,7 @@
     "backing": "Backing",
     "vocal": "Vocal",
     "vocalApart": "Vocal in a separate file",
+    "fileFirst": "Choose “{{name}}” first",
     "otherVocal": "Choose Other Vocal",
     "otherLyrics": "Choose Other Lyrics",
     "offset": "Music Offset",

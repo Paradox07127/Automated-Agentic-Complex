@@ -26,7 +26,7 @@ export function ExportRows({ items, onChange }: { items: ExportItem[]; onChange:
             <ul className={rows.bodies}>
               {of.map((x) => (
                 <li key={x.id} className={rows.body}>
-                  <label className={rows.pick}>
+                  <label className={rows.pick} title={silenced(x) ? t('page.export.withMotion') : undefined}>
                     <input type="checkbox" className={rows.box} checked={!left.includes(x) && !silenced(x)} disabled={silenced(x)} onChange={() => toggle(x)} />
                     <span className={rows.label}>{x.name}</span>
                   </label>

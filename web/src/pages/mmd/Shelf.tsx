@@ -509,6 +509,7 @@ export function Shelf(p: ShelfProps) {
                 width="auto"
                 value={e.footIk}
                 disabled={editOff != null}
+                disabledReason={editOff ?? undefined}
                 options={[{ value: 'file', label: t('shelf.ikFile') }, { value: 'off', label: t('shelf.ikNone') }]}
                 onChange={(v) => p.onOption(e.id, { footIk: v as MmdEntry['footIk'] })}
               />

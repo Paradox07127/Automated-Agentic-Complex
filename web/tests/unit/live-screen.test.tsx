@@ -5,7 +5,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { LiveModelsResponse } from '../../src/bridge/agentd-routes.generated';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { LiveScreen } from '../../src/pages/settings/groups/LiveScreen';
-import { isDisabled } from './dom';
+import { isDisabled, whyOff } from './dom';
 import { demoNative } from '../../src/mock/settings';
 import { pluginsOn, pluginsReset } from './plugins';
 import { SettingsHost } from './settingsHarness';
@@ -56,6 +56,13 @@ it('keeps its own key: never shown, sent only to /live/key, and removed only aft
 it('a jump from the settings search finds each of its rows', () => {
   draw();
   for (const id of ['liveModel', 'liveAppearance', 'liveScope', 'liveOpenMic']) expect(document.querySelector(`[data-nav-target="set-${id}"]`)?.id).toBe(`set-${id}`);
+});
+
+it('says why the model and the look of the notes stay as they are while it runs', async () => {
+  keyed(() => true);
+  draw();
+  await screen.findByRole('button', { name: '结束协作' });
+  for (const held of [button('协作模型'), screen.getByRole('radiogroup', { name: '桌面说明风格' })]) expect([isDisabled(held), whyOff(held)]).toEqual([true, '请先结束当前协作。']);
 });
 
 it('starts on the AI engine\'s OpenAI key, says so, and still takes a key of its own', async () => {

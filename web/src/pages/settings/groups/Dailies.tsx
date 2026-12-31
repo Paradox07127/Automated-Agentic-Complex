@@ -266,7 +266,7 @@ export function DailiesRows() {
             title={labelOf('dailiesConfig')}
             desc={configBad ? t(`dailies.problem.${problem as 'no_config'}`) : t('dailies.configDesc')}
             {...(configBad && { descTone: 'attention' as const, keepDesc: true })}
-            control={<Select label={labelOf('dailiesConfig')} value={config} options={configs} disabled={!mine || mine.configs.length === 0} onChange={(name) => name && save('dailiesConfig', { game: 'endfield', config: name })} />}
+            control={<Select label={labelOf('dailiesConfig')} value={config} options={configs} disabled={!mine || mine.configs.length === 0} disabledReason={folderBad ? t('dailies.folderFirst') : undefined} onChange={(name) => name && save('dailiesConfig', { game: 'endfield', config: name })} />}
           />
         </>
       ) : (

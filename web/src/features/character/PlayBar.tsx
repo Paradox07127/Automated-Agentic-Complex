@@ -28,7 +28,7 @@ export function PlayBar({ modes, onModes, label, playing, off, variant = 'ghost'
       {modes && onModes && (
         <>
           <span className={styles.speed}>
-            <Slider label={t('character:commit.speed')} min={SPEED_MIN} max={SPEED_MAX} step={0.05} defaultValue={1} unit="×" value={modes.speed} disabled={off != null && !playing} onChange={(speed) => onModes({ ...modes, speed })} />
+            <Slider label={t('character:commit.speed')} min={SPEED_MIN} max={SPEED_MAX} step={0.05} defaultValue={1} unit="×" value={modes.speed} disabled={off != null && !playing} disabledReason={off ?? undefined} onChange={(speed) => onModes({ ...modes, speed })} />
           </span>
           <GameSeg
             size="md"
@@ -40,6 +40,7 @@ export function PlayBar({ modes, onModes, label, playing, off, variant = 'ghost'
               { value: 'one', label: t('character:commit.loop') },
             ]}
             disabled={off != null || playing}
+            disabledReason={playing ? t('character:commit.whilePlaying') : off ?? undefined}
             onChange={(v) => onModes({ ...modes, loop: v as PlayModes['loop'] })}
           />
         </>

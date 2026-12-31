@@ -19,7 +19,7 @@ const dropWidth = (options: Opt[]) => Math.max(DROP_W, Math.ceil(Math.max(0, ...
 const SEG_MAX = 340;
 
 /** One of `options`: up to four as a segment while their labels fit in SEG_MAX, else a dropdown. `width`: px in place of GameSeg's own. `listed`: options read at run time, always a dropdown. */
-function Choice({ options, width, listed, onChange, ...rest }: { label: string; value: string; options: Opt[]; width?: number; listed?: boolean; disabled?: boolean; onChange: (v: string) => void }) {
+function Choice({ options, width, listed, onChange, ...rest }: { label: string; value: string; options: Opt[]; width?: number; listed?: boolean; disabled?: boolean; disabledReason?: string | undefined; onChange: (v: string) => void }) {
   // The narrow column's segments and dropdowns are as wide as their words.
   const compact = useCompact();
   const longest = Math.max(0, ...options.map((o) => wide(o.label)));
@@ -51,11 +51,12 @@ interface RowProps {
   value: SettingValue | undefined;
   label?: string;
   disabled?: boolean;
+  disabledReason?: string | undefined;
   onChange: (v: SettingValue) => void | Promise<boolean>;
 }
 
 /** A slider row's control: its range, step and unit from the schema; a typed value is kept as typed. */
-function RowSlider({ row, value, label = row?.label ?? '', disabled, onChange }: RowProps) {
+function RowSlider({ row, value, label = row?.label ?? '', disabled, disabledReason, onChange }: RowProps) {
   return (
     <SettleSlider
       label={label}
@@ -66,6 +67,7 @@ function RowSlider({ row, value, label = row?.label ?? '', disabled, onChange }:
       defaultValue={row?.default == null ? undefined : shown(row, row.default)}
       unit={UNIT[row?.format ?? '']}
       disabled={disabled}
+      disabledReason={disabledReason}
       onSettle={(n) => onChange(Number((n / scale(row)).toFixed(6)))}
     />
   );
@@ -73,10 +75,10 @@ function RowSlider({ row, value, label = row?.label ?? '', disabled, onChange }:
 
 /** The control of a schema row: a switch, a slider, or a choice. */
 export function RowControl(props: RowProps & { row: SchemaRow }) {
-  const { row, value, disabled, onChange } = props;
-  if (row.kind === 'toggle') return <Switch label={row.label} checked={value === true} disabled={disabled} onChange={onChange} />;
+  const { row, value, disabled, disabledReason, onChange } = props;
+  if (row.kind === 'toggle') return <Switch label={row.label} checked={value === true} disabled={disabled} disabledReason={disabledReason} onChange={onChange} />;
   if (row.kind === 'slider') return <RowSlider {...props} />;
-  return <Choice label={row.label} value={String(value)} options={optionsOf(row)} listed={row.kind === 'text'} disabled={disabled} onChange={onChange} />;
+  return <Choice label={row.label} value={String(value)} options={optionsOf(row)} listed={row.kind === 'text'} disabled={disabled} disabledReason={disabledReason} onChange={onChange} />;
 }
 
 /** Control factories bound to the settings model; a row agentd has not answered for is read-only and reads「未读到」. */
@@ -105,16 +107,17 @@ export function useControls() {
     /** A row whose options are fixed. */
     choice: (id: string, given?: Opt[], dis?: boolean, label = labelOf(id), width?: number, set?: (v: string) => void) =>
       unread(id) ? unreadMark(label) : (
-        <Choice label={label} value={String(v(id) ?? '')} options={opts(id, given)} width={width} disabled={lock(id) || dis} onChange={set ?? ((x) => model.set(id, x))} />
+        <Choice label={label} value={String(v(id) ?? '')} options={opts(id, given)} width={width} disabled={lock(id) || dis} disabledReason={why(id)} onChange={set ?? ((x) => model.set(id, x))} />
       ),
     /** A row whose options are listed at run time (models, devices, accounts). `fit`: as wide as its longest option. */
-    select: (id: string, given: Opt[], dis?: boolean, label = labelOf(id), set?: (v: string) => void, fit?: boolean) => unread(id) ? unreadMark(label) : (
+    select: (id: string, given: Opt[], dis?: boolean, label = labelOf(id), set?: (v: string) => void, fit?: boolean, reason?: string) => unread(id) ? unreadMark(label) : (
       <Select
         label={label}
         width={compact ? undefined : fit ? dropWidth(given) : DROP_W}
         value={String(v(id) ?? '')}
         options={given}
         disabled={lock(id) || dis}
+        disabledReason={why(id, reason)}
         onChange={set ?? ((x) => model.set(id, x))}
       />
     ),
@@ -147,7 +150,7 @@ export function useControls() {
       );
     },
     slider: (id: string, dis?: boolean, label = labelOf(id)) => (
-      <RowSlider row={native?.rows[id] ?? schema?.[id]} value={v(id)} label={label} disabled={lock(id) || dis} onChange={(n) => model.set(id, n)} />
+      <RowSlider row={native?.rows[id] ?? schema?.[id]} value={v(id)} label={label} disabled={lock(id) || dis} disabledReason={why(id)} onChange={(n) => model.set(id, n)} />
     ),
   };
 }

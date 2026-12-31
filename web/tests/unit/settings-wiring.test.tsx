@@ -21,6 +21,7 @@ import { AgentActSection } from '../../src/pages/settings/groups/WebAccess';
 import { ScopeList } from '../../src/pages/settings/ScopeList';
 import type { Native } from '../../src/pages/settings/native';
 import type { WireModelSettings, WireScope } from '../../src/pages/settings/wire';
+import { isDisabled, whyOff } from './dom';
 import { pluginsOn, pluginsReset } from './plugins';
 import { FeatureRows, InFeatures, SettingsHost, type SettingsHostProps } from './settingsHarness';
 
@@ -301,6 +302,17 @@ it('says in the interface language why the approval hook stayed', async () => {
 });
 
 describe('hot keys', () => {
+  it('says why the keys of every row wait while one is recorded, and why nothing is left to reset', async () => {
+    vi.spyOn(window.agenticComplex!.settings, 'recordHotkey').mockReturnValue(new Promise(() => {}));
+    render(<Harness d={d}><KeysGroup /></Harness>);
+    const reset = screen.getByRole('button', { name: '快捷键全部恢复默认' });
+    expect([isDisabled(reset), whyOff(reset)]).toEqual([true, '当前均为默认值']);
+    const row = (id: string) => within(document.querySelector<HTMLElement>(`[data-row="${id}"]`)!);
+    await click(row('hk_hide').getByRole('button', { name: '更改' }));
+    for (const key of [row('hk_hide').getByRole('button', { name: '清除' }), row('hk_quick').getByRole('button', { name: '清除' })])
+      expect([isDisabled(key), whyOff(key)]).toEqual([true, '正在录制快捷键']);
+  });
+
   const record = async (combo: string) => {
     const { settings } = window.agenticComplex!;
     vi.spyOn(settings, 'recordHotkey').mockResolvedValue(combo);

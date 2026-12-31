@@ -25,7 +25,8 @@ interface GraphTimelineProps {
   chain: string | null;
   picked: string | null;
   nameOf: (clip: string) => string;
-  blocked: boolean;
+  /** Why she cannot be shown here now; null when she can. */
+  blocked: string | null;
   toast: Toast;
 }
 
@@ -52,7 +53,7 @@ export function GraphTimeline({ character, g, ix, blends, nodes, chain, picked, 
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
   // A new request shows her idle again: the shell has no pause for a sequence, so this is what stops one.
   const [request, setRequest] = useState(0);
-  const live = useLivePreview(stage, { character, action: undefined, request, blocked });
+  const live = useLivePreview(stage, { character, action: undefined, request, blocked: blocked !== null });
   const [now, setNow] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [loop, setLoop] = useState(true);
@@ -219,7 +220,7 @@ export function GraphTimeline({ character, g, ix, blends, nodes, chain, picked, 
       {preview}
       <div className={styles.tlm}>
         <div className={styles.tlh}>
-          <IconBtn icon={playing ? 'stop' : 'play'} shape="round" label={playing ? t('graph.tl.stop') : t('graph.tl.play')} disabled={blocked || unready} onClick={play} />
+          <IconBtn icon={playing ? 'stop' : 'play'} shape="round" label={playing ? t('graph.tl.stop') : t('graph.tl.play')} disabled={blocked !== null || unready} disabledReason={blocked ?? undefined} onClick={play} />
           <IconBtn icon="sync" shape="disc" label={t('graph.tl.loop')} pressed={loop} onClick={() => setLoop(!loop)} />
           <span className={styles.tlPath} title={path.join(' › ')}>
             {path.map((x, i) => (
