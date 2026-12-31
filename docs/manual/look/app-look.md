@@ -18,7 +18,7 @@ related: picture, reply-language, settings-search, switch-character
 | [界面主题](app:settings/general/appTheme) | 「浅色」「深色」，或「跟随系统」：电脑变深，应用也变深。主窗口、气泡和菜单一起变 | 跟随系统 |
 | [窗口背景](app:settings/general/winBg) | 「磨砂」透出窗口后面的桌面；「不透明」更省电，字也更清楚 | 磨砂 |
 | [磨砂强度](app:settings/general/glassAlpha) | 35% 到 75%。数值越大，底色盖得越厚，透出来的桌面越少。选了不透明就调不了 | 55% |
-| [界面缩放](app:settings/general/uiZoom) | 90% 到 125%，主窗口里的字和按钮一起变 | 100% |
+| [界面缩放](app:settings/general/uiZoom) | 90% 到 125%，主窗口里的字和按钮一起变；窗口太小放不下时，会跟着变大 | 100% |
 | [减弱动态效果](app:settings/general/reduceMotion) | 「跟随系统」，或「开」：切换页面和按钮的动画少很多 | 跟随系统 |
 | [界面音效](app:settings/general/uiSounds) | 在主窗口里点按钮、切换标签和开关时，播放游戏里的声音。应用里没有游戏素材时没有这一行 | 关 |
 

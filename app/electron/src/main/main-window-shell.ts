@@ -2,7 +2,7 @@
 import { app, BrowserWindow, type Rectangle, screen, type WebContents } from 'electron';
 import type { PageSession } from '../common/page.ts';
 import { ORIGIN } from '../common/ui.ts';
-import { closesOnceGone, hideOnClose, mainWindowOpener, mainWindowSize, openBounds, reloadOnceGone } from './main-window.ts';
+import { closesOnceGone, grownTo, hideOnClose, mainWindowOpener, mainWindowSize, openBounds, reloadOnceGone } from './main-window.ts';
 import { closeShortcut, pageShortcut } from './menus/app.ts';
 import type { OnboardingWindowOptions } from './onboarding/window.ts';
 import { windowPage } from './page-session.ts';
@@ -10,6 +10,8 @@ import { insertPageChrome, shellPlatform, traits } from './platform/index.ts';
 import { guardWebContents } from './web-guard.ts';
 
 interface MainWindowOptions extends Pick<OnboardingWindowOptions, 'keys' | 'ground' | 'pagePreferences' | 'appearance' | 'unregister' | 'activate' | 'guard' | 'companionLog'> {
+  /** 界面缩放 as it is saved now, a factor. */
+  zoom(): number;
   /** The page in place of the web UI, which gets no bridge; null with a web UI. */
   missingPage(): string | null;
   register(contents: WebContents, page: PageSession): void;
@@ -25,6 +27,8 @@ interface MainWindow {
   /** Brings it front, on `route` (without `#`) when given. `activate: false` is the agent's entry: shown without taking the
    *  focus, and a focused main window keeps its page. */
   open(route?: string, activate?: boolean): void;
+  /** Gives the open window the least size 界面缩放 needs on its display, and grows one that is smaller. */
+  fit(): void;
 }
 
 /** The work area of the display the pointer is on. */
@@ -40,7 +44,7 @@ export function shellMainWindow(o: MainWindowOptions): MainWindow {
   app.on('before-quit', () => { quitting = true; });
   const make = (route: string): BrowserWindow => {
     const platform = shellPlatform(), missing = o.missingPage();
-    const area = pointerArea(), size = mainWindowSize(area);
+    const area = pointerArea(), size = mainWindowSize(area, o.zoom());
     const win = new BrowserWindow({
       ...size, ...openBounds(place?.bounds ?? null, size, area),
       show: false, title: 'Agentic Complex', ...traits().pageWindow, ...o.ground(), webPreferences: { ...o.pagePreferences(), backgroundThrottling: true },
@@ -91,11 +95,19 @@ export function shellMainWindow(o: MainWindowOptions): MainWindow {
     const win = current?.win;
     // A closed one is only hidden for a while. setBounds() would end a maximized window's state on Windows.
     if (win && !win.isVisible() && !win.isMinimized() && !win.isMaximized()) {
-      const area = pointerArea(), { minWidth, minHeight } = mainWindowSize(area);
+      const area = pointerArea(), { minWidth, minHeight } = mainWindowSize(area, o.zoom());
       win.setMinimumSize(minWidth, minHeight);
       win.setBounds(openBounds(win.getBounds(), win.getBounds(), area));
+      fit();
     }
     opener.open(activate, route);
   }
-  return { get window() { return current?.win ?? null; }, open };
+  function fit(): void {
+    if (!current) return;
+    const { win } = current, bounds = win.getBounds(), area = screen.getDisplayMatching(bounds).workArea, size = mainWindowSize(area, o.zoom());
+    win.setMinimumSize(size.minWidth, size.minHeight);
+    const to = grownTo(bounds, size, area);
+    if (to) win.setBounds(to);
+  }
+  return { get window() { return current?.win ?? null; }, open, fit };
 }

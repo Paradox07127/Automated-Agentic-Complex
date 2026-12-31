@@ -18,7 +18,7 @@ These settings change the app's own windows. To set how finely she is drawn, see
 | [Theme](app:settings/general/appTheme) | **Light**, **Dark**, or **System**: when your computer turns dark, the app turns dark too. The main window, bubbles and menus change together | System |
 | [Window Background](app:settings/general/winBg) | **Frosted** lets the desktop behind the window show through; **Opaque** saves more power and makes text clearer | Frosted |
 | [Frosted Glass Strength](app:settings/general/glassAlpha) | 35% to 75%. The higher the value, the thicker the backing color and the less of the desktop shows through. Not available with Opaque | 55% |
-| [Interface Scale](app:settings/general/uiZoom) | 90% to 125%. Text and buttons in the main window change together | 100% |
+| [Interface Scale](app:settings/general/uiZoom) | 90% to 125%. Text and buttons in the main window change together, and a window too small for them grows | 100% |
 | [Reduce Motion](app:settings/general/reduceMotion) | **System**, or **On**: far fewer animations when you switch pages and press buttons | System |
 | [Interface Sounds](app:settings/general/uiSounds) | Plays the game's sounds when you press buttons and change tabs or switches in the main window. An app without the game's art has no such row | Off |
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test, type TestContext } from 'node:test';
 import type { BrowserWindow } from 'electron';
-import { closesOnceGone, hideOnClose, mainWindowOpener, mainWindowSize, openBounds, reloadOnceGone } from '../src/main/main-window.ts';
+import { closesOnceGone, grownTo, hideOnClose, mainWindowOpener, mainWindowSize, openBounds, reloadOnceGone } from '../src/main/main-window.ts';
 import { settle } from './wait.ts';
 
 /** `calls` has what a user would see of it: shown, hidden, gone, its page loaded again or sent to a route. */
@@ -128,8 +128,25 @@ test('a page whose process ended loads again in place; one that keeps ending, or
 });
 
 test('the main window keeps its size on a roomy screen and fits a small one, its least size too', () => {
-  assert.deepEqual(mainWindowSize({ width: 1920, height: 1055 }), mainWindowSize({ width: 3840, height: 2100 }));
-  assert.deepEqual(mainWindowSize({ width: 800, height: 450 }), { width: 800, height: 450, minWidth: 800, minHeight: 450 });
+  assert.deepEqual(mainWindowSize({ width: 1920, height: 1055 }, 1), mainWindowSize({ width: 3840, height: 2100 }, 1));
+  assert.deepEqual(mainWindowSize({ width: 800, height: 450 }, 1), { width: 800, height: 450, minWidth: 800, minHeight: 450 });
+});
+
+test('at a larger interface scale the least window keeps the page as large as at 100 %, a small screen allowing; a smaller scale changes nothing', () => {
+  const roomy = { width: 1920, height: 1055 }, least = (zoom: number, area = roomy) => {
+    const { minWidth, minHeight } = mainWindowSize(area, zoom);
+    return [minWidth, minHeight];
+  };
+  assert.deepEqual([least(1), least(1.13), least(1.25), least(0.9)], [[900, 600], [1017, 678], [1125, 750], [900, 600]]);
+  assert.deepEqual(least(1.25, { width: 1280, height: 672 }), [1125, 672]);
+});
+
+test('an open window under its least size grows to it and stays on its screen; one large enough stays as it is', () => {
+  const area = { x: 0, y: 25, width: 1440, height: 800 }, size = mainWindowSize(area, 1.25);
+  assert.deepEqual(grownTo({ x: 100, y: 60, width: 900, height: 600 }, size, area), { x: 100, y: 60, width: 1125, height: 750 });
+  assert.deepEqual(grownTo({ x: 540, y: 225, width: 900, height: 600 }, size, area), { x: 315, y: 75, width: 1125, height: 750 });
+  assert.deepEqual(grownTo({ x: 900, y: 60, width: 1200, height: 600 }, size, area), { x: 900, y: 60, width: 1200, height: 750 }, 'the way it does not grow');
+  assert.equal(grownTo({ x: 900, y: 500, width: 1125, height: 750 }, size, area), null);
 });
 
 test('the main window opens on the display it is asked for on: at its last place there, else in the middle', () => {

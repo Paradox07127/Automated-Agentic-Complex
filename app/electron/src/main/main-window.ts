@@ -155,9 +155,20 @@ export function openBounds(last: Rectangle | null, size: { width: number; height
   return { x: Math.round(area.x + (area.width - width) / 2), y: Math.round(area.y + (area.height - height) / 2), width, height };
 }
 
-/** The main window's size and least size, its frame included, on a display whose work area is `area`. */
-export function mainWindowSize(area: { width: number; height: number }): WindowSize {
-  return fitArea({ width: 1385, height: 770, minWidth: 900, minHeight: 600 }, area);
+/** The main window's size and least size, its frame included, on a display whose work area is `area`. `zoom`, 界面缩放 as a
+ *  factor, takes room from the page: the least size grows with it. */
+export function mainWindowSize(area: { width: number; height: number }, zoom: number): WindowSize {
+  const grown = Math.max(zoom, 1);
+  return fitArea({ width: 1385, height: 770, minWidth: Math.round(900 * grown), minHeight: Math.round(600 * grown) }, area);
+}
+
+/** `bounds` grown to the least size of `size`, and moved where that reaches past `area`; null when it is large enough. */
+export function grownTo(bounds: Rectangle, size: WindowSize, area: Rectangle): Rectangle | null {
+  const width = Math.max(bounds.width, size.minWidth), height = Math.max(bounds.height, size.minHeight);
+  if (width === bounds.width && height === bounds.height) return null;
+  return { width, height,
+    x: width === bounds.width ? bounds.x : Math.max(area.x, Math.min(bounds.x, area.x + area.width - width)),
+    y: height === bounds.height ? bounds.y : Math.max(area.y, Math.min(bounds.y, area.y + area.height - height)) };
 }
 
 type StartupWindow = { open: 'main'; route: string } | { open: 'onboarding' } | { open: 'none' };

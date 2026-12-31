@@ -1357,6 +1357,7 @@ const applyGuideAppearance = () => applyAppearance({ ...appearanceNow(), zoom: 1
 const isPanel = (contents: WebContents) => contents !== mainWindow.window?.webContents && contents !== guide.window?.webContents;
 const applyAppearanceNow = () => {
   applyAppearance(appearanceNow(), shellPlatform(), { theme: nativeTheme, window: mainWindow.window, panels: webContents.getAllWebContents().filter(isPanel) });
+  mainWindow.fit();
   applyGuideAppearance();
 };
 app.on('web-contents-created', (_e, contents) => contents.on('dom-ready', () => {
@@ -1378,7 +1379,7 @@ const pageWindow = {
 };
 const mainWindow = shellMainWindow({
   keys: () => windowHotkeys(peekObject(), shellPlatform()),
-  ...pageWindow, appearance: applyAppearanceNow,
+  ...pageWindow, appearance: applyAppearanceNow, zoom: () => appearanceNow().zoom,
   missingPage: () => (serve ? null : webMissingPage()),
   register: (contents, page) => pages.set(contents.id, { surface: 'main', page }),
   ending: endLiveFollows, closes: () => mocap.active, closed: () => installs.told(),

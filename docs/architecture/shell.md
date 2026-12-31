@@ -7,6 +7,7 @@
 ## 外壳做什么
 
 - 页面经自定义协议 `agentic-complex-ui://app/` 提供，CSP 在 `src/common/ui.ts`。主窗口加载 `main.html`，桌面浮层加载 `stack.html`。找不到页面文件时，打包的 app 在主窗口显示「启动准备失败」页，从仓库启动的显示「界面资源缺失」页；托盘仍在。
+- 主窗口最小 900 × 600，「界面缩放」大于 100% 时按比例变大，不超过屏幕的工作区；改缩放时，已经打开而小于它的窗口一起放大（`src/main/main-window.ts`）。
 - 主窗口第一次打开时才创建。关闭只是隐藏，2 分钟后释放；页面里有没发出的文字、打开的对话框或进行中的导入时（`web/src/shell/pageInUse.ts`），每 2 分钟再问一次。
 - 点菜单栏图标打开的控制台列出后台服务、角色和语音的状态，平台 helper 出问题时多一格「系统联动」；缺组件时界面上的文字见[发行组件 §3](../components.md#3-缺组件时)。
 - 页面里的 `window.agenticComplex` 把每个 op 经 IPC 送到主进程。主进程按 `protocol/ui-bridge/ops.json` 核对面板和 op 名，再交给 `src/main/ops/` 里的处理函数。不许这个面板用的 op 回 `op_not_allowed`，没有处理函数的回 `not_implemented`。处理函数回什么由页面的桥类型定（`web/src/bridge/protocol.ts`，经 `src/common/op-types.ts`），编译器核对。
