@@ -268,6 +268,17 @@ it('shows the song that came with a motion, starts with it, without it once remo
   await starts(false);
 });
 
+it('starts as a dance when a ZIP holds one and its model has no body, and as the character where it can be one', async () => {
+  const stage = held({ file: 'stage.zip', also: ['dance'], error: { code: 'unsupported_model:missing_bone', detail: 'hips' } });
+  const { calls, unmount } = await open(stage, () => ({ ok: true, drop: 'd1' }));
+  await press(key('导入'));
+  expect(calls).toHaveBeenLastCalledWith({ step: 'start', task: 't1', indices: [0], as: 'dance' });
+  unmount();
+  const { calls: hers } = await open(held({ file: 'girl.zip', also: ['dance'] }));
+  await press(key('导入'));
+  expect(hers).toHaveBeenLastCalledWith(expect.objectContaining({ step: 'start', as: 'model' }));
+});
+
 it('says in words what of a motion it left out', async () => {
   const action = { id: 'vrma_wave', title: '挥手', durationS: 2, hasBgm: false, format: 'vrma', warnings: ['expressions_not_applied', 'translation_ignored'] };
   const { toast } = await open(held({ kind: 'motion', file: 'wave.vrma', model: null }), () => ({ ok: true, actions: [action], failed: [] }));

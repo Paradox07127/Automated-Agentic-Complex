@@ -38,8 +38,8 @@ const stem = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/(.
 const replaceable = (c: Readable) => c.relation !== 'new' && c.relation !== 'same';
 
 export const firstChoice = (f: HeldFile, look = false): FileChoice => ({
-  // A song came with it: it is meant as a motion.
-  as: f.bgm === undefined ? f.kind : 'motion',
+  // A song came with it: it is meant as a motion. A dance's own stage is a model that cannot be a character.
+  as: f.bgm !== undefined ? 'motion' : f.error && f.also.includes('dance') ? 'dance' : f.kind,
   name: f.model ? letters(f.model.info.name?.trim() || stem(f.model.member)).slice(0, NAME_MAX).join('') : '',
   look: look && Boolean(f.model?.base),
   base: f.model?.base ?? '',
