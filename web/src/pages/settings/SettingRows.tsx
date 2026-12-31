@@ -9,7 +9,7 @@ import { Btn, DevMark, Fold, OrbitPad, Pill, SRow, type OrbitAxis } from '../../
 import type { Native, SchemaRow } from './native';
 import { SettingsCtx } from './ctx';
 import { SoundOutputRow } from './groups/Speak';
-import { DEV_ROWS, rowOf, useRowShown } from './registry';
+import { DEV_ROWS, pluginOffText, rowOf, useRowOff, useRowShown } from './registry';
 import { SavedMark } from './SetRow';
 import { SetSection } from './SetSection';
 import { CHAR_SECTIONS, CUSTOM_ROWS, MORE_ROWS, NOT_PLAIN, OFF_WHEN, PADS, type Pad, PICTURE_ROWS, rowDesc, rowTip, SHOWN_WHEN, type CharTab } from './sections';
@@ -61,7 +61,7 @@ export function SettingRows({ n, tab, set, setMany, pending, lead, plain = false
   // Without the art the page's light stays, whatever is saved.
   const drawn = filters === null || plain ? { ...n.saved, 'rnd.outfield': false } : n.saved;
   const hl = useContext(SettingsCtx)?.hl;
-  const shown = useRowShown();
+  const shown = useRowShown(), offOf = useRowOff();
   const row = (id: string) => {
     if (id === 'soundOutput') return <SoundOutputRow key={id} />;
     const sw = onOff(n.rows[id]!);
@@ -74,8 +74,9 @@ export function SettingRows({ n, tab, set, setMany, pending, lead, plain = false
     const none = plain && NOT_PLAIN.has(id);
     const artless = PICTURE_ROWS.has(id) && !filters;
     const by = OFF_WHEN[id]?.(drawn) ?? false;
-    const held = none || artless || by !== false;
-    const why = none ? t('rows.offPlain') : artless ? filters === null ? t('rows.offArt') : undefined : typeof by !== 'string' ? undefined
+    const off = offOf(id);
+    const held = off !== null || none || artless || by !== false;
+    const why = off ? pluginOffText(off) : none ? t('rows.offPlain') : artless ? filters === null ? t('rows.offArt') : undefined : typeof by !== 'string' ? undefined
       : n.saved[by] === false ? t('rows.offWhy', { name: n.rows[by]!.label })
       : n.saved[by] === true ? t('rows.offWhile', { name: n.rows[by]!.label })
       : t('rows.offWith', { name: n.rows[by]!.label, value: n.rows[by]!.options?.find((o) => o.value === n.saved[by])?.label ?? valueText(n.rows[by]!, n.saved[by]) });
@@ -148,7 +149,7 @@ export function SettingRows({ n, tab, set, setMany, pending, lead, plain = false
   };
 
   const section = (key: string, title: string, all: string[], first?: ReactNode) => {
-    const ids = all.filter(shown);
+    const ids = all.filter((id) => shown(id) || offOf(id));
     if (ids.length === 0 && !first) return null;
     const pads = PADS.filter((p) => ids.includes(p.yaw) && ids.includes(p.pitch));
     const inPad = new Set(pads.map((p) => p.pitch));

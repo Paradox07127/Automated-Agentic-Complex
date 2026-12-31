@@ -8,7 +8,8 @@ import { CharGroup } from '../../src/pages/settings/groups/Character';
 import { GeneralGroup } from '../../src/pages/settings/groups/General';
 import { KeysGroup } from '../../src/pages/settings/groups/Keys';
 import { setDevMode } from '../../src/shell/devMode';
-import { pluginsOn, pluginsReset } from './plugins';
+import { pluginKey } from '../../src/shell/plugins';
+import { pluginsOn, pluginsReset, setPlugins } from './plugins';
 import { SettingsHost } from './settingsHarness';
 
 beforeEach(() => {
@@ -38,6 +39,21 @@ it.each([
     cleanup();
     await open(id);
     expect(document.getElementById(`set-${id}`), id).not.toBeNull();
+  }
+});
+
+it('shows the keys of 舞蹈 while it is off, and takes no change of them', async () => {
+  const native = await demoNative();
+  for (const on of [true, false]) {
+    setPlugins({ [pluginKey('dance')]: on });
+    render(<SettingsHost native={{ ...native, saved: { ...native.saved, [pluginKey('dance')]: on } }} hl="hk_dance_play"><KeysGroup /></SettingsHost>);
+    await screen.findByText((_, e) => e?.id === 'set-hk_dance_play');
+    for (const id of ['hk_song_toggle', 'hk_dance_play']) {
+      const row = document.getElementById(`set-${id}`)!;
+      expect([row.getAttribute('aria-disabled'), row.title.includes('「舞蹈」已关闭')], id).toEqual(on ? [null, false] : ['true', true]);
+    }
+    expect(document.getElementById('set-hk_quick')!.getAttribute('aria-disabled')).toBeNull();
+    cleanup();
   }
 });
 

@@ -11,7 +11,7 @@ import { Btn, Fold, Kbd, useCompact } from '../../../ui';
 import { FeatureJumpRow } from '../FeatureJumpRow';
 import { useControls } from '../controls';
 import { KeyCell } from '../kit';
-import { cardOf, labelOf, useRowShown } from '../registry';
+import { cardOf, labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import { Slab } from '../Slab';
@@ -156,7 +156,6 @@ export function KeysGroup() {
   const { t } = useTranslation(['settingsGroups', 'settings']);
   const { native, goRow, hl, model, ro } = useSettings();
   const { choice } = useControls();
-  const shown = useRowShown();
   const rec = useHotkeyRecorder();
   // A plug-in's key the shell refused for want of Input Monitoring, said on its jump as HotkeyRow says it.
   const noListen = (owner: string) => GLOBAL.some((id) => cardOf(id) === owner && native?.statusActions?.[id]?.includes('open_permissions') === true);
@@ -167,7 +166,7 @@ export function KeysGroup() {
   const changed = Object.keys(defaults).some((id) => model.value(id) !== defaults[id]);
   const section = (label: string, ids: string[], fixed?: ReactNode) => (
     <Fold variant="head" label={label} autoOpen={ids.some((id) => id === hl)}>
-      <div className={styles.keyRows}>{ids.filter(shown).map((id) => <HotkeyRow key={id} id={id} rec={rec} />)}</div>
+      <div className={styles.keyRows}>{ids.map((id) => <HotkeyRow key={id} id={id} rec={rec} />)}</div>
       {fixed}
     </Fold>
   );

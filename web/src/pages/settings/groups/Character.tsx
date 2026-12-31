@@ -10,6 +10,7 @@ import i18next from '../../../i18n';
 import { toast } from '../../../shell/toast';
 import { Skel, SRow } from '../../../ui';
 import { PowerState } from '../../../ui/game';
+import { QUALITY_ROWS } from '../../../../../protocol/settings/quality.mts';
 import { type CharTab, SHOWN_WHEN } from '../sections';
 import { isChanged, SettingRows, tabRows } from '../SettingRows';
 import { useLook } from '../../../features/character/useLook';
@@ -125,7 +126,9 @@ export function CharGroup({ tab }: { tab: CharTab }) {
     });
 
   const toGame = async (ids: string[]) => {
-    const was = Object.fromEntries(ids.map((id) => [id, n.saved[id]!]));
+    // A row of the quality tiers takes the tier with it.
+    const tier = ids.some((id) => id in QUALITY_ROWS) ? ['rnd.quality'] : [];
+    const was = Object.fromEntries([...ids, ...tier].map((id) => [id, n.saved[id]!]));
     if (!(await model.resetTo(Object.fromEntries(ids.map((id) => [id, n.rows[id]!.default]))))) return;
     toast(t('character.toGame'), { action: { label: t('common:actions.undo'), onClick: () => void model.save(was, i18next.t('character:sections.render.effects')) } });
   };

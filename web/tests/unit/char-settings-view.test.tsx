@@ -15,7 +15,9 @@ import { SettingsCtx, type PageReset, type SettingsCtxValue } from '../../src/pa
 import { CharGroup } from '../../src/pages/settings/groups/Character';
 import { Btn } from '../../src/ui';
 import { setDevMode } from '../../src/shell/devMode';
+import { pluginKey } from '../../src/shell/plugins';
 import { toast as shellToast } from '../../src/shell/toast';
+import { pluginsReset, setPlugins } from './plugins';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 
@@ -28,6 +30,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  pluginsReset();
   delete window.agenticComplex;
   vi.useRealTimers();
   localStorage.clear();
@@ -185,6 +188,34 @@ describe('CharGroup', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith('画面效果已恢复成游戏的样子', { action: expect.objectContaining({ label: '撤销' }) }));
     (toast.mock.calls.at(-1)![1] as { action: { onClick: () => void } }).action.onClick();
     await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.line': false, 'rnd.lights': false }));
+  });
+
+  it('undoes the game\'s look with the quality tier it left', async () => {
+    const saved = async () => (await getBridge().settings.read()).saved;
+    await getBridge().settings.save({ 'rnd.quality': 'low' });
+    const before = await saved();
+    view('render');
+    fireEvent.click(await screen.findByRole('button', { name: '恢复成游戏的样子' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('画面效果已恢复成游戏的样子', expect.anything()));
+    expect(await saved()).toMatchObject({ 'rnd.rimShadow': true, 'rnd.quality': 'custom' });
+    (toast.mock.calls.at(-1)![1] as { action: { onClick: () => void } }).action.onClick();
+    await waitFor(async () => expect(await saved()).toEqual(before));
+  });
+
+  it('shows the rows of 舞蹈 and 和角色打牌 while those are off, and takes no change of them', async () => {
+    const held = (id: string) => document.getElementById(`set-${id}`)!.getAttribute('aria-disabled');
+    const rows = { desktop: ['beh.danceBar'], behavior: ['cardSounds', 'cardMusic', 'cardVolume'] } as const;
+    for (const tab of ['desktop', 'behavior'] as const) {
+      for (const on of [true, false]) {
+        setPlugins({ [pluginKey('dance')]: on, [pluginKey('card_game')]: on });
+        await getBridge().settings.save({ [pluginKey('dance')]: on, [pluginKey('card_game')]: on });
+        view(tab);
+        await waitFor(() => expect(document.getElementById(`set-${rows[tab][0]}`)).not.toBeNull());
+        expect(rows[tab].map(held)).toEqual(rows[tab].map(() => (on ? null : 'true')));
+        if (!on) expect(document.getElementById(`set-${rows[tab][0]}`)!.title).toMatch(/已关闭，在「功能」开启$/);
+        cleanup();
+      }
+    }
   });
 
   it('holds the effects a model in the app\'s own style has none of, and says why', async () => {

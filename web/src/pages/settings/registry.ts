@@ -222,9 +222,11 @@ const TABLE: ReadonlyMap<string, Raw> = new Map(SETTINGS.flatMap((s): [string, R
 
 const DELETES = new Set([...SETTINGS.filter((s) => s.revoke).map((s) => s.id), 'delrecent', 'delact', 'delall']);
 
-/** Rows a plug-in owns: the `<group>.<row>` entries of its `web.settings` in protocol/plugins/plugins.json (a dotless entry names a group), and the engine's own rows. */
+/** Rows a plug-in owns: the `<group>.<row>` entries of its `web.settings` in protocol/plugins/plugins.json (a dotless entry names a group), and those of other groups that work for it alone. */
 const ROW_PLUGIN: Readonly<Record<string, PluginId>> = {
   ...Object.fromEntries(['acpAgent', 'acct', 'kernelLogin', 'mainModel', 'mainEffort', 'background', 'backgroundModel'].map((id) => [id, 'light_ai' as const])),
+  ...Object.fromEntries(SETTINGS.filter((s) => s.page === 'keys/dance' || s.id.startsWith('hk_song_')).map((s) => [s.id, 'dance' as const])),
+  'beh.danceBar': 'dance', cardSounds: 'card_game', cardMusic: 'card_game', cardVolume: 'card_game', voiceOwnSounds: 'voice',
   ...Object.fromEntries(PLUGINS.flatMap((p) => (p.web.settings as readonly string[]).flatMap((s) => (s.includes('.') ? [[s.slice(s.indexOf('.') + 1), p.id]] : [])))),
 };
 
