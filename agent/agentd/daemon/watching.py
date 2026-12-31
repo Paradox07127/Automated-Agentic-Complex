@@ -11,6 +11,8 @@ from infra.localtime import wall
 
 
 def viewer(server, changed):
+    said = set()  # line ids of her remarks
+
     def persona():
         card, _ = bound(server.characters.load_card(server.character), effective(server, server.character))
         return thought_persona(called(localized(card, server.word_language()), server.memory.title()))
@@ -26,12 +28,14 @@ def viewer(server, changed):
         server.gate.report(PURPOSE, "P2", None, ident)
         server._proactive_publish("thought", {"id": ident, "text": text, "offer": None, "reply": None, "emotion": emotion, "reason": PURPOSE,
                                               "session_id": None, "at": wall(server.clock())})
+        said.add(ident)
         return True
 
     def end():
         server.proactive_log.forget_trigger(PURPOSE)
+        server.feed.redact(lambda item: None if item["data"].get("line_id") in said else item)
 
     return Viewer(talk=lambda: WatchTalk(server.character_agent.engine, server.usage), persona=persona, user=server.user_title,
-                  language=lambda: SUPPORTED.get(server.word_language()), masked=lambda text: server.egress.observed(text),
+                  language=lambda: SUPPORTED.get(server.word_language()), masked=lambda text: server.egress.kept(text),
                   react=server.first_face, say=say, alone=lambda: server.gate.enabled and server.character is not None and not server.spatial.at_table(),
                   changed=changed, ended=end)

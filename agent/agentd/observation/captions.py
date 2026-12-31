@@ -17,6 +17,10 @@ def _same(a, b):
     return len(a) >= PART * len(b) and (a in b or len(x & y) >= LIKE * len(x))
 
 
+def _letters(text):
+    return "".join(filter(str.isalnum, text)).casefold()
+
+
 def _grows(part, whole):
     """A line that is typed out or fades in is read from its start, after a mark misread for a character or two."""
     part, whole = "".join(part.split()), "".join(whole.split())
@@ -25,25 +29,42 @@ def _grows(part, whole):
 
 class Captions:
     def __init__(self):
-        self._standing = []  # [text in its longest reading, first seen, last seen, told, the row above it or None]
+        self._standing = []  # [text in its longest reading, first seen, last seen, told, the row above it or None, letters of each reading]
+        self._read_at = 0
 
     def read(self, at, lines):
         """lines: what stands on the picture at `at` seconds, from the top. [(first seen, text)] of each line that has now been read whole; a
         name above it that stands on, or was told before, goes with it."""
-        above = None
-        last = max((row[2] for row in self._standing), default=at)
+        above, last, self._read_at = None, self._read_at, at
+        # each stands for one line of this picture at most; a line that is gone comes back in the same letters, one that stands may be misread
+        before = [row for row in self._standing if at - row[2] < AGAIN]
+        tests = (lambda row, text: _letters(text) in row[5], lambda row, text: row[2] >= last and _same(row[0], text),
+                 lambda row, text: not row[3] and _grows(row[0], text))
         for text in (line.strip() for line in lines):
             if not any(map(str.isalpha, text)):
                 continue
-            row = next((row for row in self._standing if _same(row[0], text) or not row[3] and row[2] >= last and _grows(row[0], text)), None)
-            if row is None:
-                row = [text, at, at, False, above]
+            found = next((k for test in tests for k, row in enumerate(before) if test(row, text)), None)
+            if found is None:
+                row = [text, at, at, False, above, {_letters(text)}]
                 self._standing.append(row)
             else:
+                row = before.pop(found)
                 row[2] = at
+                row[5].add(_letters(text))
                 if not row[3] and len(text) > len(row[0]):
                     row[0] = text
             above = row
+        return self._whole(at)
+
+    def stay(self, at):
+        """The picture has not moved since it was last read, so what stood on it stands on. As read()."""
+        for row in self._standing:
+            if row[2] >= self._read_at:
+                row[2] = at
+        self._read_at = at
+        return self._whole(at)
+
+    def _whole(self, at):
         read = [row for row in self._standing if not row[3] and (row[2] < at or at - row[1] >= STANDS)]
         whole = []
         for row in read:

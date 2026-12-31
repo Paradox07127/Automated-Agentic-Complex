@@ -35,7 +35,7 @@ SUM_UP = """Leave the three lines this once. {user} may ask you about this part 
 PICTURED = ", and one picture with up to four moments, numbered 1 to 4 in the order of time"
 NOTHING_NEXT = {"on": False, "read": False, "now": False, "moments": []}
 NOTHING = ("无", "none", "なし", "null")  # what small models write for the -
-_LINE = re.compile(r"^\W*(seen|feel|say)\W*[:：]\W*?(\S.*?)\s*$", re.I | re.M)
+_LINE = re.compile(r"^[^\w\n]*(seen|feel|say)[^\w\n]*[:：][^\w\n]*?(\S.*?)[^\S\n]*$", re.I | re.M)
 
 
 def parse(text):
@@ -55,7 +55,7 @@ def _clock(seconds):
 
 class Viewer:
     """talk() -> a new WatchTalk. persona() -> who she is, for the model. user(), language() -> their name; how her replies' language is named, or None. masked(text) -> text without secrets. react(emotion) shows a feeling; say(text, emotion, still) voices a remark.
-    alone() -> whether she may look and speak without being asked. changed() is called after `sees` changed, ended() after what she watched is over."""
+    alone() -> whether she may look and speak without being asked. changed() is called after `sees` changed, ended() after what she watched is over, and again after a remark that was let out meanwhile."""
 
     def __init__(self, talk, persona, user, language, masked, react, say, alone, changed, ended, clock=time.monotonic):
         self._talk, self._persona, self._user, self._language = talk, persona, user, language
@@ -65,10 +65,10 @@ class Viewer:
         self._live = None
         self.sees = None  # "pictures", "words" for a model that takes none, "black", "no_model"; None: not known yet
 
-    def begin(self, window):
+    def begin(self, watch_id, window):
         self.end()
         with self._lock:
-            self._live = _Live(window, self._clock(), self._talk())
+            self._live = _Live(watch_id, window, self._clock(), self._talk())
 
     def end(self):
         with self._lock:
@@ -78,11 +78,11 @@ class Viewer:
             threading.Thread(target=live.talk.close, name="watch-close", daemon=True).start()
             self._ended()
 
-    def frame(self, seq, gray):
+    def frame(self, watch_id, seq, gray):
         """gray: a small gray picture (uint8) of the window now. What the shell does next: read the words on it, send the whole picture of now,
         and send the pictures of these seqs as one."""
         with self._lock:
-            live, now = self._live, self._clock()
+            live, now = self._of(watch_id), self._clock()
             if live is None:
                 return dict(NOTHING_NEXT)
             if gray.max() < BLACK:
@@ -97,6 +97,8 @@ class Viewer:
             settled = live.picture.see(gray, now)
             if live.picture.stirred and live.frames:
                 live.stirred, live.moved = True, now
+            if not live.picture.stirred:
+                self._read(live, live.captions.stay(now))
             live.frames.append((seq, now, live.picture.moving))
             live.happened |= settled
             due = self._due(live, now)
@@ -109,20 +111,27 @@ class Viewer:
                 live.times = [at for seq, at, _ in live.frames if seq in moments]
             return {"on": True, "read": live.picture.stirred, "now": live.wanted, "moments": moments}
 
-    def words(self, lines):
+    def words(self, watch_id, lines):
         with self._lock:
-            live = self._live
-            if live is None:
-                return
-            for since, text in live.captions.read(self._clock(), lines):
-                live.words.append((since, self._masked(text)))
-                live.happened = True
+            live = self._of(watch_id)
+            if live is not None:  # masked as one text: a label and its secret may be lines of their own
+                self._read(live, live.captions.read(self._clock(), self._masked("\n".join(lines)).split("\n")))
+
+    def _read(self, live, lines):
+        """The caller holds the lock."""
+        if lines:
+            live.words += lines
+            live.happened = True
             del live.words[:-WORDS]
 
-    def picture(self, jpeg, now):
+    def _of(self, watch_id):
+        """What she watches, if that is still watch_id. The caller holds the lock."""
+        return self._live if self._live is not None and self._live.watch_id == watch_id else None
+
+    def picture(self, watch_id, jpeg, now):
         """jpeg: base64, the picture of now or the moments that frame() asked for."""
         with self._lock:
-            live = self._live
+            live = self._of(watch_id)
             if live is None:
                 return
             if now:
@@ -153,24 +162,31 @@ class Viewer:
         """The caller holds the lock."""
         now = self._clock()
         words, live.words = live.words, []
+        live.asked = words
         since, live.looked, live.happened, live.stirred, live.asking = live.looked, now, False, False, True
         threading.Thread(target=self._look, args=(live, jpeg, words, since, now, live.times), name="watch-look", daemon=True).start()
 
-    def _look(self, live, jpeg, words, since, now, times):
+    def _look(self, live, *look):
+        try:
+            self._take_in(live, *look)
+        finally:
+            with self._lock:
+                live.asking = False
+
+    def _take_in(self, live, jpeg, words, since, now, times):
         try:
             seen, emotion, strength, say = parse(live.talk.answer(lambda pictures: self._rules(live, pictures), lambda: self._recap(live),
                                                                   lambda pictures: self._news(live, words, since, now, times if pictures else ()), jpeg))
         except Exception as error:
             code = str(error) if isinstance(error, ValueError) else type(error).__name__
             with self._lock:
-                live.asking = False
                 if live is not self._live:
                     return
                 if isinstance(error, ValueError):
                     LOG.info("a look at the window was not answered: %s", code)
                 else:
                     LOG.exception("watch_look_failed")
-                live.words[:0] = words
+                live.words[:0], live.asked = words, []
                 if code != "invalid_look":
                     live.not_before = self._clock() + AGAIN
                     self._see("no_model")
@@ -181,18 +197,21 @@ class Viewer:
             silent = self._clock() - (live.began if live.said is None else live.said)
             speaks = (strength >= SAID or strength >= SHOWN and silent >= SILENCE) and say is not None and self._clock() - now <= STALE
             live.log.append((now - live.began, seen))
+            live.asked = []
             if self.sees != "black":
                 self._see("pictures" if live.talk.takes_pictures else "words")
-        if speaks and self._say(say, emotion, lambda: live is self._live and self._clock() - now <= STALE):
+        may = lambda: live is self._live and self._alone()  # noqa: E731
+        if speaks and may() and self._say(say, emotion, lambda: may() and self._clock() - now <= STALE):
             with self._lock:
                 live.said = self._clock()
                 live.log.append((live.said - live.began, f"(You said: {say})"))
-        elif strength >= SHOWN and emotion is not None and live is self._live:
+                over = live is not self._live
+            if over:
+                self._ended()
+        elif strength >= SHOWN and emotion is not None and may():
             self._react(emotion)
-        if live.talk.full():
+        if live.talk.full() and may():
             self._sum_up(live, now)
-        with self._lock:
-            live.asking = False
 
     def _sum_up(self, live, now):
         """The lines of her log become one part of the story; they stay when the model fails."""
@@ -256,12 +275,12 @@ class Viewer:
             if live is None:
                 return ""
             now, window = self._clock(), live.window
-            told = f"\nYou are watching {window['app']}" + (f" \"{window['title']}\"" if window["title"] else "") \
+            told = f"\nYou are watching {window['app']}" + (f" \"{self._masked(window['title'])}\"" if window["title"] else "") \
                 + f" together with {self._user()}; it is {_clock(now - live.began)} since you began. Speak of it as one who sits there and watches too."
             if notes := self._notes(live):
                 told += "\nWhat you saw, by minutes and seconds since you began" + notes
-            if live.words:
-                told += "\nWords that stood on the picture since then, each from the time given and mostly gone again:" + "".join(f"\n{_clock(at - live.began)} {text}" for at, text in sorted(live.words, key=lambda word: word[0]))
+            if words := live.asked + live.words:
+                told += "\nWords that stood on the picture since then, each from the time given and mostly gone again:" + "".join(f"\n{_clock(at - live.began)} {text}" for at, text in sorted(words, key=lambda word: word[0]))
             return told
 
     def show(self, wait):
@@ -278,12 +297,13 @@ class Viewer:
 
 
 class _Live:
-    def __init__(self, window, now, talk):
+    def __init__(self, watch_id, window, now, talk):
         from observation.watch_moments import WatchMoments  # numpy slows agentd's start
-        self.window, self.began, self.looked, self.talk = window, now, now, talk
+        self.watch_id, self.window, self.began, self.looked, self.talk = watch_id, window, now, now, talk
         self.picture, self.captions = WatchMoments(), Captions()
         self.frames = collections.deque(maxlen=64)  # (seq, when, share of the picture that moved)
         self.words = []  # (when, line) read since the last look
+        self.asked = []  # those the model is at now
         self.story = []  # (from, until, what happened) of each part summed up, in seconds since it began
         self.log = collections.deque(maxlen=LOGGED)  # (seconds since it began, what she saw or said) after the story
         self.shown = None  # the picture of the moment a chat turn asked for it

@@ -1,6 +1,5 @@
 import base64
 
-from character.viewer import NOTHING_NEXT
 from observation.capture import image_size
 
 GRAY = 128, 72  # pixels of the small gray picture
@@ -37,20 +36,16 @@ def frame(h, body):
     gray, (width, height) = _bytes(body["gray"]), GRAY
     if len(gray) != width * height:
         return h.json(400, {"error": "invalid_payload"})
-    watch = h.server.watch
-    h.json(200, watch.viewer.frame(body["seq"], numpy.frombuffer(gray, numpy.uint8).reshape(height, width)) if watch.is_on(body["id"])
-           else NOTHING_NEXT)
+    h.json(200, h.server.watch.viewer.frame(body["id"], body["seq"], numpy.frombuffer(gray, numpy.uint8).reshape(height, width)))
 
 
 def words(h, body):
-    if h.server.watch.is_on(body["id"]):
-        h.server.watch.viewer.words(body["lines"])
+    h.server.watch.viewer.words(body["id"], body["lines"])
     h.json(200, {})
 
 
 def picture(h, body):
     if image_size(_bytes(body["jpeg"])) is None:
         return h.json(400, {"error": "invalid_payload"})
-    if h.server.watch.is_on(body["id"]):
-        h.server.watch.viewer.picture(body["jpeg"], body["now"])
+    h.server.watch.viewer.picture(body["id"], body["jpeg"], body["now"])
     h.json(200, {})

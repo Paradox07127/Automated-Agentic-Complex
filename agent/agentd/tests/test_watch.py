@@ -99,10 +99,11 @@ class WatchTest(unittest.TestCase):
     def test_she_speaks_over_the_full_screen_film_they_watch_but_not_over_a_meeting(self):
         server, viewer = self.server, self.server.watch.viewer
         self.start()
+        line = "原来是他！"
 
         def say(**user):
             server.gate.user = lambda: {**UNSEEN, **user}
-            return viewer._say("原来是他！", "surprised", lambda: True)
+            return viewer._say(line, "surprised", lambda: True)
         full = {"stage": "quiet", "doing": "watching", "flags": {"fullscreen": True, "user_speaking": False}}
         self.assertTrue(say(**full))
         self.assertEqual(server.gate.check("thought"), "quiet")
@@ -114,6 +115,7 @@ class WatchTest(unittest.TestCase):
         self.assertEqual(said(), ["原来是他！"])
         server.watch.stop("user")
         self.assertEqual(said(), [""])
+        self.assertNotIn(line, str(server.feed.since(0)), "nor in what a page that opens later is sent")
 
     def test_what_she_said_over_a_film_is_gone_at_the_start_after_a_kill(self):
         self.server.proactive_log.shown("w1", "thought", "watch", None, "原来是他！", None, None, time.time())

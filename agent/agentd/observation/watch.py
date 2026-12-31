@@ -19,7 +19,7 @@ class WatchTogether:
             if why is None:
                 self._now = {"id": secrets.token_hex(8), "window": window, "paused": False, "front": False}
                 self._ended = None
-                self.viewer.begin(window)
+                self.viewer.begin(self._now["id"], window)
                 self._changed()
             return why
 
@@ -61,7 +61,3 @@ class WatchTogether:
         with self._lock:
             now = self._now
             return {"watch": now and {**{key: now[key] for key in ("id", "window", "paused")}, "sees": self.viewer.sees}, "ended": self._ended}
-
-    def is_on(self, watch_id):
-        now = self._now
-        return now is not None and now["id"] == watch_id
