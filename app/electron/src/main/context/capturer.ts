@@ -14,7 +14,7 @@ import {
 } from '../../common/screen-context.ts';
 import type { AxWatchMux } from '../attention/ax-watch.ts';
 import type { UserAnswer } from '../attention/sampler.ts';
-import { WindowReader } from './window-read.ts';
+import { MODEL_SIDE, WindowReader } from './window-read.ts';
 
 export interface ContextPorts {
   helper: HelperPort;
@@ -620,7 +620,7 @@ export class ContextCapturer {
 
   private async answerWithImage(request: FeedRequest, window: CaptureWindow): Promise<void> {
     const generation = this.generation;
-    const shot = await this.windows.shoot(request.windowId);
+    const shot = await this.windows.shoot(request.windowId, MODEL_SIDE);
     if (this.dropped(request, generation)) return;
     if (!shot.ok) return this.refuse(request, 'request_failed', `image ${shot.error.code}`, captureFailure(shot.error.code));
     this.sendChecked(request, window, generation, (why) => this.refuse(request, 'image_dropped', why, why), async () => {

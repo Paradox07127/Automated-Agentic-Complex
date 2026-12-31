@@ -295,7 +295,7 @@ test('image request: a browser picture is captured and sent only while its front
     let asked = 0;
     s.helper['browser.front_tab'] = () => tab(asked++ === 0 ? before : after);
     await s.request('image', 90, 'look');
-    assert.equal(s.ops().includes('capture.window'), captured, `${before} ${after}`);
+    assert.deepEqual(s.requests.filter(([op]) => op === 'capture.window').map(([, p]) => p.max_long_side), captured ? [1280] : [], `${before} ${after}`);
     assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 90, ...body }], `${before} ${after}`);
     assert.equal(asked, captured ? 2 : 1);
   }
@@ -948,8 +948,8 @@ test('a picked window: a change before, during or after its capture gives its re
       s.helper['capture.window'] = () => { if (moment === 'during') change(s); return shot; };
       const picture = await s.c.windows.picture(PICKED, () => true);
       assert.deepEqual(picture, why === null || moment === 'send' ? { image: 'SlBFRw==' } : { why }, where);
-      const captures = s.requests.filter(([op]) => op === 'capture.window').map(([, p]) => p.window_id);
-      assert.deepEqual(captures, why !== null && moment === 'before' ? [] : [640], where);
+      const captures = s.requests.filter(([op]) => op === 'capture.window').map(([, p]) => [p.window_id, p.max_long_side]);
+      assert.deepEqual(captures, why !== null && moment === 'before' ? [] : [[640, 1920]], where);
       if (moment !== 'send') continue;
       change(s);
       assert.equal(await s.c.windows.refusal(PICKED, () => true), why, where);

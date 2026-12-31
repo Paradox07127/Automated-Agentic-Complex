@@ -7,7 +7,7 @@ import { captureBlockReason } from '../../common/capture-rules.ts';
 import type { StreamEvent } from '../../common/page.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
 import { type AgentdReply, decodeWindows, windowNow } from '../../common/screen-context.ts';
-import { grayOf, type Images, momentOf, together, wordsOf } from './moments.ts';
+import { grayOf, type Images, momentOf, together, wholeOf, wordsOf } from './moments.ts';
 import type { WindowReader } from './window-read.ts';
 
 interface WatchPorts {
@@ -140,7 +140,7 @@ export class CompanionWatch {
     if (!current() || next.status !== 200) return;
     const { on, read, now, moments } = next.body as unknown as { on: boolean; read: boolean; now: boolean; moments: number[] };
     if (!on) return this.load();
-    if (now) await this.ports.agentd('POST', '/watch/picture', { id, jpeg: taken.image, now });
+    if (now) await this.ports.agentd('POST', '/watch/picture', { id, jpeg: wholeOf(image), now });
     if (read && !this.reading) void this.read(id, image, current);
     const asked = moments.flatMap((n) => this.moments.get(n) ?? []);
     if (asked.length > 0 && current()) await this.ports.agentd('POST', '/watch/picture', { id, jpeg: together(this.ports.images, asked), now: false });

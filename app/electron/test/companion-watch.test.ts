@@ -22,16 +22,17 @@ function plain(width: number, height: number, bitmap: Buffer = Buffer.alloc(widt
     resize: (to: { width: number; height: number }) => plain(to.width, to.height, Buffer.alloc(to.width * to.height * 4, bitmap[0])),
     crop: (to: { width: number; height: number }) => plain(to.width, to.height, Buffer.alloc(to.width * to.height * 4, bitmap[0])) } as unknown as NativeImage;
 }
-const IMAGES = { createFromBuffer: (b: Buffer) => plain(1280, 720, Buffer.alloc(1280 * 720 * 4, b[0])),
+const IMAGES = { createFromBuffer: (b: Buffer) => plain(1920, 1080, Buffer.alloc(1920 * 1080 * 4, b[0])),
   createFromBitmap: (b: Buffer<ArrayBufferLike>, size: { width?: number; height?: number }) => plain(size.width!, size.height!, b) };
 
 function setup() {
   const s = { windows: [FILM] as C12Window[] | null, front: { pid: 701, windowId: 1 }, dead: false, now: 0, rules: parseBlacklist({ app_names: ['Secret'], titles: ['bank'] }),
     timers: [] as (() => void)[], told: [] as string[], agentd: { watch: null, ended: null } as WatchState,
-    shows: { why: 'paused' } as Awaited<ReturnType<WindowReader['picture']>>, next: { on: true, read: false, now: false, moments: [] as number[] }, indicatorRead: null as number | null, ocr: Promise.resolve(), sent: [] as [string, Record<string, unknown>][] };
+    shows: { why: 'paused' } as Awaited<ReturnType<WindowReader['picture']>>, next: { on: true, read: false, now: false, moments: [] as number[] }, indicatorRead: null as number | null, ocr: Promise.resolve(), readFrom: [] as unknown[], sent: [] as [string, Record<string, unknown>][] };
   const c = new CompanionWatch({
-    helper: { request: async (op) => {
+    helper: { request: async (op, params) => {
       if (op !== 'ocr.recognize') return s.windows ? ok({ windows: s.windows }) : err('helper_exited');
+      s.readFrom.push(params!.image);
       await s.ocr;
       return ok({ lines: [{ text: 'a line' }] });
     } },
@@ -125,7 +126,7 @@ test('一起看 leaves no timer behind once its program quits, agentd ends it or
   }
 });
 
-test('一起看 gives agentd a small gray picture a second, and the words and the moments only when it asks', async () => {
+test('一起看 gives agentd a small gray picture a second, and the words, read at full size, and the smaller pictures only when it asks', async () => {
   const { s, start, second } = setup();
   s.shows = { image: Buffer.from([10]).toString('base64') };
   await start();
@@ -135,7 +136,8 @@ test('一起看 gives agentd a small gray picture a second, and the words and th
   s.next = { on: true, read: true, now: true, moments: [0, 2, 999] };
   await second();
   assert.deepEqual(s.sent.slice(3).map(([path, body]) => [path, body.lines ?? Buffer.from(body.jpeg as string, 'base64').toString()]),
-    [['/watch/picture', '\n'], ['/watch/picture', '640x360:10'], ['/watch/words', ['a line']]]);
+    [['/watch/picture', '1280x720:10'], ['/watch/picture', '640x360:10'], ['/watch/words', ['a line']]]);
+  assert.deepEqual(s.readFrom, [{ format: 'jpeg', width: 1920, height: 432, data: Buffer.from('1920x432:10').toString('base64') }]);
 });
 
 test('一起看 goes on taking pictures while the words of one are still being read, and reads one at a time', async () => {

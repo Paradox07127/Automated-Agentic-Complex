@@ -1,5 +1,6 @@
-// The pictures of 一起看: a small gray one agentd tells changes by, the part with the words, and four moments in one.
+// The pictures of 一起看: a small gray one agentd tells changes by, the part with the words, the whole for a model, and four moments in one.
 import type { NativeImage, nativeImage } from 'electron';
+import { MODEL_SIDE } from './window-read.ts';
 
 export type Images = Pick<typeof nativeImage, 'createFromBuffer' | 'createFromBitmap'>;
 
@@ -16,9 +17,20 @@ export function grayOf(image: NativeImage): string {
   return gray.toString('base64');
 }
 
-export function momentOf(image: NativeImage): NativeImage {
-  const { width, height } = image.getSize(), scale = Math.sqrt(MOMENT_AREA / (width * height));
+function shrunk(image: NativeImage, scale: number): NativeImage {
+  const { width, height } = image.getSize();
   return scale < 1 ? image.resize({ width: Math.round(width * scale), height: Math.round(height * scale), quality: 'best' }) : image;
+}
+
+export function momentOf(image: NativeImage): NativeImage {
+  const { width, height } = image.getSize();
+  return shrunk(image, Math.sqrt(MOMENT_AREA / (width * height)));
+}
+
+/** As a JPEG (base64). */
+export function wholeOf(image: NativeImage): string {
+  const { width, height } = image.getSize();
+  return shrunk(image, MODEL_SIDE / Math.max(width, height)).toJPEG(80).toString('base64');
 }
 
 export function wordsOf(image: NativeImage): { format: 'jpeg'; width: number; height: number; data: string } {

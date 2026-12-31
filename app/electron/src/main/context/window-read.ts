@@ -29,6 +29,9 @@ type Found = NonNullable<ReturnType<typeof windowNow>>;
 type PictureRefusal = NonNullable<ReturnType<typeof captureBlockReason>> | ReturnType<typeof captureFailure>
   | 'blacklist_unreadable' | 'unidentified' | 'browser' | 'paused';
 
+/** The long side, in pixels, of a picture at most: one for a model, and one whose small writing is read on this computer. */
+export const MODEL_SIDE = 1280, WORDS_SIDE = 1920;
+
 export class WindowReader {
   private readonly ports: WindowReadPorts;
   private readonly own = new OwnCapture();
@@ -42,12 +45,12 @@ export class WindowReader {
     return this.own.recent(this.ports.now());
   }
 
-  /** A small picture of `picked`, allowed both before and after its capture, or why there is none. `current`: the caller
+  /** A picture of `picked` to read words from, allowed both before and after its capture, or why there is none. `current`: the caller
    *  still wants it. Call `refusal` again right before the picture is sent. */
   async picture(picked: PickedWindow, current: () => boolean): Promise<{ image: string } | { why: PictureRefusal }> {
     const before = await this.refusal(picked, current);
     if (before !== null) return { why: before };
-    const shot = await this.shoot(picked.window_id);
+    const shot = await this.shoot(picked.window_id, WORDS_SIDE);
     if (!shot.ok) return { why: captureFailure(shot.error.code) };
     const after = await this.refusal(picked, current);
     return after === null ? { image: shot.result.image.data } : { why: after };
@@ -141,8 +144,8 @@ export class WindowReader {
     return r.ok ? r.result.accessibility === 'granted' || r.result.accessibility === 'notApplicable' : null;
   }
 
-  shoot(windowId: number): Promise<HelperAnswer<'capture.window'>> {
-    return this.capture('capture.window', { window_id: windowId, format: 'jpeg', max_long_side: 1280 });
+  shoot(windowId: number, longSide: number): Promise<HelperAnswer<'capture.window'>> {
+    return this.capture('capture.window', { window_id: windowId, format: 'jpeg', max_long_side: longSide });
   }
 
   /** A capture of ours (screenshot or OCR) lights the capture indicator, which the attention sampler must not count. */
