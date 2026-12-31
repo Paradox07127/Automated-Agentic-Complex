@@ -263,6 +263,7 @@ SIGTERM 和 SIGINT 每次收到都调 `app.quit()`，和托盘的「退出 Agent
 - 渲染器是 `efw.exe`。Windows 上没有 app 包，从仓库启动时要显示角色画面，config.json 必须写 `avatar_executable`。外壳连渲染器建的命名管道，经 `--agentic-complex-host-socket` 告诉它管道名。
 - 用角色库（`character_catalog`）时，外壳启动只读 `current.json` 条目里的 `name`、`gender`、`render`、`vulkan_frame`，包由渲染器自己打开；其余角色资料由 agentd 的 `GET /characters` 给，agentd 重启时外壳沿用上一次的回答。`vulkan_frame` 为假的角色在 Windows 上不渲染，和纯文字角色一样。
 - 切角色：外壳给渲染器传 `--character-catalog <库>/current.json`，渲染器每次 `set_character` 时重读它，在进程内换角色，不重启；切到或切出纯文字角色时重启。当前角色的包变了（导入、删除动作或外观，换新版），外壳发带 `reload` 的 `set_character`：旧的一份画到新的一份就绪，再淡出淡入（各 0.2 秒）；载入失败才重启渲染器。
+- 来到和离开桌面（两个系统相同）：从菜单或页面隐藏她时，`set_visible` 带 `leave`，渲染器先画完她离开的效果（最多 0.5 秒），再隐藏窗口、处理后面的 `quit`。按快捷键隐藏，或因录屏、开会隐藏时不带它，马上消失。换成另一个角色时，旧角色离开、新角色出现用同样的效果；切到纯文字角色时，外壳在 `quit` 之前也发带 `leave` 的 `set_visible`，但不算她被隐藏。模型画不了这些效果，或**溶解和成形特效**关闭时，隐藏就是直接消失，换角色是淡出淡入（各 0.2 秒）。
 - 用自己的模型做的外观是角色库里单独的一个包，`current.json` 的条目用 `worn_by` 写明归哪个角色，不列进角色。穿上它时渲染器载入这个包，外壳在与渲染器的消息里互换两个 id（`src/main/renderer/link.ts`），其余各处仍用角色的 id；agentd 从 `body_id` 得知现在是哪个身体，动作从那个包里取。载入失败时她换回自己的样子。
 - 「录屏或共享屏幕时把她藏起来」（`hide_on_screen_capture`）有三档：`always`（macOS 默认）、`together`（只有 Windows 有，也是它的默认）、`never`。Windows 上改它经 `set_render` 的 `hide_on_capture` 马上生效；`together` 只在实时桌面协作共享屏幕期间排除她（`src/main/renderer/captures.ts`），渲染器确认之前遮住她；`never` 时整个协作期间都遮住她。
 - 不带 `--config` 时的默认目录：支持目录 `%APPDATA%\local.agenticcomplex.companion`，agentd 状态目录 `%LOCALAPPDATA%\Agentic Complex\agentd`，页面日志 `%LOCALAPPDATA%\Agentic Complex\Logs`。

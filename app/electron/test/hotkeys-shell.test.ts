@@ -56,6 +56,13 @@ test('the dance keys are left to other programs while the dance plug-in is off, 
   assert.equal(s.held.size, 0);
 });
 
+test('her hot key hides her at once', () => {
+  const hides: unknown[] = [];
+  const s = setup({ hotkey_toggle_avatar: 'control+option+h' }, { setHidden: (hidden, reason, atOnce) => { hides.push([hidden, reason, atOnce]); } });
+  s.held.get('Control+Alt+H')!();
+  assert.deepEqual(hides, [[true, 'user', true]]);
+});
+
 test('the keys that read the screen say so while no plug-in can answer, and are left to other programs with 屏幕识读 off', () => {
   let said = 0;
   const keys = { hotkey_look: 'control+option+l', hotkey_selection: 'control+option+s' };

@@ -18,7 +18,7 @@ export interface ShellHotkeysOptions {
   /** 屏幕识读 is on but no plug-in that answers: both keys register without `context` and their press says so. */
   unanswered?(): void;
   avatarHidden(): boolean;
-  setHidden(hidden: boolean, reason: string): void;
+  setHidden(hidden: boolean, reason: string, atOnce: boolean): void;
   /** The desktop panels' 快速输入 open, with what it opens with; null without the panels. */
   quickInput(): ((first?: SelectionCommand) => void) | null;
   toggleClickThrough(): void;
@@ -65,7 +65,7 @@ export function shellHotkeys(o: ShellHotkeysOptions): ShellHotkeys {
   const { context, unanswered } = o;
   if (context) register('hotkey_look', () => { void context.look(); });
   else if (unanswered) register('hotkey_look', unanswered);
-  register('hotkey_toggle_avatar', () => o.setHidden(!o.avatarHidden(), 'user'));
+  register('hotkey_toggle_avatar', () => o.setHidden(!o.avatarHidden(), 'user', true));
   register('hotkey_click_through', () => o.toggleClickThrough());
   // Without the panels there is no wheel to toggle.
   register('hotkey_radial_menu', () => {

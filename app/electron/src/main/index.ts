@@ -1642,9 +1642,10 @@ function runtimeChanged(): void {
   menus.refreshIcon();
 }
 
-function setAvatarHidden(hidden: boolean, reason = 'user'): void {
+/** `atOnce`: gone without her effect, where the user counts on her being off the screen now. */
+function setAvatarHidden(hidden: boolean, reason = 'user', atOnce = reason !== 'user'): void {
   const wasHidden = hostLink.hidden;
-  hostLink.setVisible(!hidden, hidden || !wasHidden);
+  hostLink.setVisible(!hidden, hidden || !wasHidden, hidden && !wasHidden && !atOnce);
   placer.syncVisibility();
   hideReason = reason;
   reports.visibility(hidden, reason);
@@ -1906,7 +1907,7 @@ function syncHotkeys(): void {
       said.on('click', () => openMainAt('/features'));
       said.show();
     } }),
-    avatarHidden: () => hostLink.hidden, setHidden: (hidden, reason) => { setAvatarHidden(hidden, reason); },
+    avatarHidden: () => hostLink.hidden, setHidden: setAvatarHidden,
     quickInput: () => desktop && ((first) => desktop!.openQuickInput(first)),
     toggleClickThrough: () => {
       hostLink.clickThroughAll = !hostLink.clickThroughAll;

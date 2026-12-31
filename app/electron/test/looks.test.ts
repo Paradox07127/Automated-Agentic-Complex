@@ -97,7 +97,7 @@ function fakeAgentd() {
 
 /** A support dir and config.json, the host link, her looks, the switch and the bridge ops. The link keeps C3's deadlines
  *  unless `waitsOut` names the one the test means the renderer to miss. */
-async function stack(o: { state?: Record<string, unknown>; config?: Record<string, unknown>; waitsOut?: string; worn?: WornModel[] } = {}) {
+async function stack(o: { state?: Record<string, unknown>; config?: Record<string, unknown>; waitsOut?: string; worn?: WornModel[]; textOnly?: string } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'l-')), support = join(dir, 's');
   mkdirSync(support);
   const configPath = join(dir, 'config.json');
@@ -113,7 +113,7 @@ async function stack(o: { state?: Record<string, unknown>; config?: Record<strin
   looks.start();
   const agentd = fakeAgentd();
   const switcher = new CharacterSwitch(linkSwitchPorts({ link, supportDir: support, agentd, agentdRunning: () => true,
-    restartAvatar: () => {}, restartAgentd: () => {}, passOver: (id) => id, renderable: () => true, known: () => true, log }));
+    restartAvatar: () => { link.sendQuit('halt'); }, restartAgentd: () => {}, passOver: (id) => id, renderable: (id) => id !== o.textOnly, known: () => true, log }));
   link.on((e) => { if (e.kind === 'character') switcher.avatar(e.event); });
   await link.start();
   link.rendererStarted();
@@ -150,6 +150,20 @@ test("a switch the renderer refuses, or does not answer, keeps the character and
     // An answer after the timeout: she is put back on the current character.
     a.send({ type: 'character_changed', req: a.sent('set_character').at(-1)!.req, id: 'birch', ms: 9000 });
     assert.ok(await until(2, () => a.sent('set_character').at(-1)!.id === 'aster'), s.lines.join('\n'));
+  } finally {
+    s.done();
+  }
+});
+
+test('a switch to a text-only character lets the one on the desktop leave before the renderer quits', async () => {
+  const s = await stack({ state: { last_character: 'aster' }, textOnly: 'birch' });
+  try {
+    const a = await s.avatar(), from = a.got.length;
+    assert.deepEqual(await s.call('character.switchTo', 'birch'), { ok: true, value: { ok: true } });
+    assert.ok(await until(2, () => a.sent('quit').length > 0), s.lines.join('\n'));
+    assert.deepEqual(a.got.slice(from).filter((m) => ['set_visible', 'quit'].includes(m.type)).map((m) => [m.type, m.visible, m.leave]),
+      [['set_visible', false, true], ['quit', undefined, undefined]]);
+    assert.equal(s.link.hidden, false);
   } finally {
     s.done();
   }

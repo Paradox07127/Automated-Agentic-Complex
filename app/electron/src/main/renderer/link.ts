@@ -909,14 +909,19 @@ export class HostLink {
     return this.send({ v: 1, type: 'stop_speech', reason: 'barge_in', turn_generation: turnGeneration });
   }
 
-  /** Kept for the next connection; false when not sent. */
-  setVisible(visible: boolean, send = true): boolean {
+  /** Kept for the next connection; false when not sent. `leave`: hidden, she leaves with her effect first, for which she is not paused. */
+  setVisible(visible: boolean, send = true, leave = false): boolean {
     this.hidden = !visible;
     this.syncLinkTimers();
     if (!send || this.conn === null) return false;
-    this.command(this.conn, { v: 1, type: 'set_visible', visible }, (r) => { if (visible && r.ok) this.options.onAvatarShown?.(); });
-    this.fpsSettingsChanged();
+    this.command(this.conn, { v: 1, type: 'set_visible', visible, ...(leave && { leave }) }, (r) => { if (visible && r.ok) this.options.onAvatarShown?.(); });
+    if (!leave) this.fpsSettingsChanged();
     return true;
+  }
+
+  /** Before a quit after which no one is drawn: she leaves with her effect, and the shell does not count her as hidden. */
+  leave(): void {
+    if (this.conn !== null && !this.hidden) this.command(this.conn, { v: 1, type: 'set_visible', visible: false, leave: true });
   }
 
   /** The anchor (`x` and `y` together), the scale and/or `ground`, points from the bottom of the visible frame up to her

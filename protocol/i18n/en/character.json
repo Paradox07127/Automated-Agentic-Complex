@@ -143,7 +143,7 @@
       "grading": "How vivid colors and how deep shadows are; unchanged at 0%",
       "emission": "How bright the lit parts of clothes and weapons are; the added light effects of a full-potential (满潜) outfit do not change",
       "glow": "How strong the soft glow around bright areas is",
-      "materialEffects": "Weapons take shape, and parts of the outfit come and go, along an edge of light; off, they change at once",
+      "materialEffects": "Light effects when the Operator comes, leaves or is switched, and when weapons or parts of the outfit appear or vanish",
       "outfield": "Use the light of the game’s world map instead of the Operator page’s",
       "outfieldClock": "Its color and height change slowly through morning, noon, evening and night",
       "filter": "A filter from the game’s photo mode, over the character only",

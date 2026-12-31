@@ -784,7 +784,7 @@
       "grading": "color grading filter saturation vivid contrast post-processing",
       "emission": "glow glowing emission light lamp weapon clothes",
       "glow": "bloom glow halo strength",
-      "materialEffects": "dissolve appear disappear weapon edge light effect",
+      "materialEffects": "dissolve appear disappear weapon edge light effect switch operator come leave hide desktop flash",
       "faceShadow": "hair eye bangs shadow face",
       "ground": "shadow contact shadow real-time shadow ground feet render quality",
       "weather": "weather weather effects rain snow clear wet snow cover",

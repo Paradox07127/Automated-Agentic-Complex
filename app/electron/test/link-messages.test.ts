@@ -81,6 +81,23 @@ test('a renderer that connects again is hidden, paused and dressed as the one be
   });
 });
 
+test('one who leaves with her effect is not paused before it is over; a hide at once pauses her', async () => {
+  await withLink({}, async (link) => {
+    const a = await attach(link, { pid: 99 });
+    assert.ok(await until(2, () => a.last('fps_tier') !== undefined));
+    const sent = async (hide: () => void) => {
+      const from = a.got.length;
+      hide();
+      link.sendQuit('halt');
+      assert.ok(await until(2, () => a.types().slice(from).includes('quit')), `${a.types()}`);
+      return a.got.slice(from).filter((m) => ['set_visible', 'fps_tier'].includes(m.type)).map((m) => m.type === 'fps_tier' ? m.tier : [m.visible, m.leave]);
+    };
+    assert.deepEqual(await sent(() => link.setVisible(false, true, true)), [[false, true]]);
+    assert.deepEqual(await sent(() => { link.setVisible(true); link.setVisible(false); }), [[true, undefined], 'interactive', [false, undefined], 'paused']);
+    a.close();
+  });
+});
+
 test('a preview opened before the new renderer connects never asks for the uninstalled character or her outfit', async () => {
   await withLink({}, async (link) => {
     const avatar = await attach(link, { appearance: 'coat', hidden_layers: ['hat'] });

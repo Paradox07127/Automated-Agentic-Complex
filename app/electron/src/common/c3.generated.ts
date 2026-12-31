@@ -542,7 +542,7 @@ export interface C2a {
     };
     hide_on_capture?: boolean;
   };
-  set_visible: { v: 1; type: 'set_visible'; visible: boolean; req?: number };
+  set_visible: { v: 1; type: 'set_visible'; visible: boolean; leave?: boolean; req?: number };
   stop_action: { v: 1; type: 'stop_action'; play_id: string };
   stop_speech: { v: 1; type: 'stop_speech'; reason: 'barge_in'; turn_generation?: number };
   surface: {

@@ -41,14 +41,18 @@ export function rememberedLooks(supportDir: string, configPath: string): Remembe
 
 /** The character switch's ports over the host link, the support dir and agentd's HTTP API. */
 export function linkSwitchPorts(o: {
-  link: Pick<HostLink, 'sendSetCharacter'>; supportDir: string;
+  link: Pick<HostLink, 'sendSetCharacter' | 'leave'>; supportDir: string;
   agentd: Pick<AgentdApi, 'json'> | null;
   agentdRunning(): boolean; restartAvatar(id: string): void; restartAgentd(): void; passOver: SwitchPorts['passOver'];
   renderable(id: string): boolean; known(id: string): boolean; log(line: string): void;
 }): SwitchPorts {
   const agentd = agentdSwitchPorts(o.agentd ?? { json: async () => { throw new Error(i18n.t('appCommon:look.offline')); } });
   return {
-    ...agentd, agentdRunning: o.agentdRunning, restartAvatar: o.restartAvatar, restartAgentd: o.restartAgentd, passOver: o.passOver,
+    ...agentd, agentdRunning: o.agentdRunning, restartAgentd: o.restartAgentd, passOver: o.passOver,
+    restartAvatar: (id) => {
+      if (!o.renderable(id)) o.link.leave();
+      o.restartAvatar(id);
+    },
     renderable: o.renderable, known: o.known,
     setCharacter: (id, reload) => o.link.sendSetCharacter(id, lastAppearance(o.supportDir, id), reload),
     persist: (id) => {
