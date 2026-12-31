@@ -50,7 +50,7 @@ related: import-pack, ai-chat, voice, hotkeys, menu-icon
 
 ## 说第一句话
 
-1. 按 {key:hk_quick}，或者把鼠标停在她身上，点浮出的「对她说点什么」。
+1. 按 {key:hk_quick}，或者把鼠标停在她身上，点浮出的「对话」。
 2. 写一句话，按回车。
 
 回答出现在她身边的气泡里，就说明对话已接通。设置好「按住说话」后，也可以按住 {key:hk_ptt} 直接开口，见[语音](../talk/voice.md)。

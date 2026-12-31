@@ -84,15 +84,15 @@ export function DockRoot() {
     label: t(live ? (held ? 'dock.talkHoldDraft' : 'dock.talkTapDraft') : held ? 'dock.talkHold' : 'dock.talkTap'),
   } : {
     id: 'talk', icon: 'voice', live: false,
-    label: t(live ? 'dock.collabVoice' : 'dock.holdToTalk'),
+    ...(live ? { label: t('dock.collabVoice') } : { label: t('dock.speak'), hint: t('dock.holdToTalk') }),
     off: away ?? (state?.voice === 'denied' ? t('dock.micDenied') : state?.voice === 'off' ? t('dock.voiceOff') : undefined),
   };
   // While she records only 说话 is left.
   const items: OptionStackItem[] = talk ? [voice] : [
-    { id: 'quickInput', label: t('dock.say'), icon: 'g-chat', off: away },
+    { id: 'quickInput', label: t('dock.chat'), hint: t('dock.say'), icon: 'g-chat', off: away },
     voice,
     live ? { id: 'focus', label: t('dock.openPanel'), icon: 'awareness', off: away }
-      : { id: 'look', label: t('dock.lookScreen'), icon: 'awareness', off: away ?? (canLook ? undefined : t('dock.lookOff')) },
+      : { id: 'look', label: t('dock.show'), hint: t('dock.lookScreen'), icon: 'awareness', off: away ?? (canLook ? undefined : t('dock.lookOff')) },
   ];
 
   const dock = state?.dock;

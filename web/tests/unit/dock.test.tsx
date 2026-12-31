@@ -19,7 +19,7 @@ const STATE: DesktopState = {
   pips: { voice: 'on' },
   plugins: ['light_ai', 'screen_reading'],
 };
-const TALK = '按住说话', LOOK = '让角色看屏幕';
+const TALK = '说话', LOOK = '看屏幕';
 
 /** The buttons with every row 200 × 40 at the page's top left; `talking` is the shell's word that 说话 records. */
 async function mount(state: Partial<DesktopState> = {}, presence: unknown = {}) {

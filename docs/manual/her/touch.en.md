@@ -16,7 +16,7 @@ When you click the Operator or pat her head, she moves and also says something.
 | Double-click | Opens your [Chat](app:chat) with her |
 | Hold her cheek and drag | Pinches her cheek |
 | Right-click | Opens the [Quick Wheel](wheel.en.md) |
-| Rest the mouse on her | Buttons such as **Say something to the Operator** appear beside her, unless they would cover the chat panel or a card there |
+| Rest the mouse on her | Buttons such as **Chat** appear beside her, unless they would cover the chat panel or a card there |
 
 The exact motions and lines come from the Operator Pack. Some Operators have many reactions, some have few.
 

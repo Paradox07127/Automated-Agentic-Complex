@@ -95,7 +95,7 @@ No note under the engine cards asks you to fix something, the test row says “C
 | What you want | How |
 | --- | --- |
 | Say something quickly | Press {key:hk_quick}. Enter sends, Shift+Enter starts a new line, Esc closes (your draft is kept) |
-| Open the input box with the mouse | Hold the pointer over her for 0.3 seconds and click “Say something to the Operator” |
+| Open the input box with the mouse | Hold the pointer over her for 0.3 seconds and click “Chat” |
 | Talk out loud | Hold {key:hk_ptt}. See [Voice](voice.en.md) |
 | Long messages, or past chats | Open the “Chat” page in the main window |
 

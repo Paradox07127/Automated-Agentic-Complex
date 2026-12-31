@@ -1,8 +1,8 @@
-/* The dialogue options at half size: the rim is the plate, the fill the row's ::before, the pointed row's triangle its ::after.
-   Dark in both themes, as the game's. */
+/* The dialogue options (dialogpanel's PanelOptionCell) at two fifths: the rim is the plate, the fill the row's ::before, the
+   pointed row's triangle its ::after. Dark in both themes, as the game's; the fill is denser, for no scene is dimmed behind it. */
 .stack {
-  --os-fill: rgb(46 46 46 / 80%);
-  --os-rim: rgb(255 255 255 / 55%);
+  --os-fill: rgb(46 46 46 / 88%);
+  --os-rim: rgb(255 255 255 / 17%);
   --os-shade: rgb(18 18 18 / 70%);
   --os-icon: rgb(238 238 238 / 50%);
   --os-hot: #fff;
@@ -17,7 +17,7 @@
 
   position: relative;
   display: grid;
-  row-gap: var(--ef-sp-4);
+  row-gap: 3px;
   justify-items: stretch;
   width: max-content;
 }
@@ -27,17 +27,18 @@
 }
 
 .stack[data-compact] {
+  --os-rim: rgb(255 255 255 / 55%);
+
   row-gap: 0;
 }
 
 .opt {
   position: relative;
   display: flex;
-  gap: var(--ef-sp-10);
+  gap: 7px;
   align-items: center;
-  min-width: 256px;
-  height: var(--ef-sp-46);
-  padding: 0 var(--ef-sp-60) 0 var(--ef-sp-26);
+  height: 36px;
+  padding: 0 38px 0 13px;
   border: 0;
   background: none;
   color: var(--os-hot);
@@ -49,7 +50,7 @@
 
 .stack[data-side='left'] .opt {
   flex-direction: row-reverse;
-  padding: 0 var(--ef-sp-26) 0 var(--ef-sp-60);
+  padding: 0 13px 0 38px;
   text-align: right;
 }
 
@@ -71,7 +72,7 @@
 
 .opt::before {
   content: '';
-  inset: 2px;
+  inset: 1px;
   background: var(--os-fill);
 }
 
@@ -102,11 +103,11 @@
 }
 
 :global(html[data-kit]) .stack:not([data-compact]) .plate {
-  mask: url('/game-ui/kit/dialog_option_line2.png') 0 0 / 100% 100% no-repeat;
+  -webkit-mask-box-image: url('/game-ui/kit/dialog_option_line2.png') 0 240 0 92 fill / 0 48px 0 36px stretch;
 }
 
 :global(html[data-kit]) .stack:not([data-compact]) .opt::before {
-  mask: url('/game-ui/kit/dialog_option_bg2.png') 0 0 / 100% 100% no-repeat;
+  -webkit-mask-box-image: url('/game-ui/kit/dialog_option_bg2.png') 0 240 0 84 fill / 0 48px 0 34px stretch;
 }
 
 :global(html[data-kit]) .stack:not([data-compact]) .opt::after {
@@ -122,8 +123,8 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 19px;
+  height: 19px;
   border-radius: 50%;
 }
 
@@ -133,7 +134,8 @@
 }
 
 .name {
-  font: var(--ef-fw-regular) var(--ef-fs-text) / var(--ef-lh-text) var(--ef-font-sans);
+  font: var(--ef-fw-medium) 14px / 1.5 var(--ef-font-sans);
+  letter-spacing: 0.03em;
   white-space: nowrap;
 }
 

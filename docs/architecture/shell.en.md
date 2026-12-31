@@ -200,7 +200,7 @@ An empty value registers nothing. Names that fail to register (taken by another 
 
 ## Read My Screen
 
-`hotkey_look`, the hover button “Let the Operator see the screen”, the Read My Screen key on Home and Search (⌘K) all go through `ContextCapturer.look`. They need Read My Screen on, not Screen Awareness:
+`hotkey_look`, the hover button “Show Screen”, the Read My Screen key on Home and Search (⌘K) all go through `ContextCapturer.look`. They need Read My Screen on, not Screen Awareness:
 
 - It reads the front window from the helper at the press; with a window of the shell's own in front, it takes the first window behind it in `windows.list`.
 - `lookRefusal` first judges whether the window may be read. The blacklist and secure input always refuse. Controls go through `control.observe`, which needs the Accessibility grant and which this look does not use on a browser. Without controls it takes Attach Screenshots on and no private browser window (or one that cannot be told apart). Paused observation (Do Not Disturb, she is hidden) does not stop a read the user asks for; a locked screen or a sleeping display does. The browser is asked for its window's address and private state at that moment, because a tab switch keeps the window number; the window is checked again after the text or the picture is read, and a change drops it. A refusal sends nothing: the desktop entries say why in the bubble, the main window in a toast.

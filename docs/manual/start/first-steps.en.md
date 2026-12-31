@@ -50,7 +50,7 @@ Review the results. To change anything, click the button in that row or the step
 
 ## Say your first words
 
-1. Press {key:hk_quick}, or rest the mouse on her and click **Say something to the Operator** when it appears.
+1. Press {key:hk_quick}, or rest the mouse on her and click **Chat** when it appears.
 2. Type a sentence and press Enter.
 
 When her answer appears in the bubble next to her, chat is connected. After setting up **Hold to Talk**, hold {key:hk_ptt} to speak to her. See [Voice](../talk/voice.en.md).

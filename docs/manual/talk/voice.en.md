@@ -58,7 +58,7 @@ After that, you can talk with the keyboard or with a button on the screen:
 
 There are four such buttons. They all work the same way; only where your words go differs:
 
-- “Hold to Talk”, which appears when you keep the pointer over her for 0.3 seconds: straight to her.
+- “Talk”, which appears when you keep the pointer over her for 0.3 seconds: straight to her.
 - The microphone on the Chat page, in [Quick Input](../her/quick-input.en.md) and in the [collaboration bar](../sense/screen-live.en.md): into that input box. The first two write at the cursor, keep the text, quote and attachments already there, and send nothing until you press Return. The collaboration bar sends each sentence when it ends.
 
 If you hold while she is speaking, she goes quiet; once you speak, she drops that answer and listens. If you say nothing, or only used the key for another shortcut, she says the cut sentence again and goes on. A short press alone (under 0.3 seconds) is not speech: it only stops her. While the microphone cannot be used, holding does not interrupt her.
@@ -66,7 +66,7 @@ If you hold while she is speaking, she goes quiet; once you speak, she drops tha
 Speech recognition understands Chinese, English and Japanese. On macOS 26 or later it listens for one language at a time: with a fixed Reply Language, that one; with “Follow the Chat”, it switches only after two typed messages in a row in the same language, and uses the Display Language until then; with “Per AI Engine Settings”, the Display Language. To speak another language, switch to it in [Reply Language](reply-language.en.md) first. The first switch downloads the recognition model for that language. On macOS 15 to 25 and on Windows you can mix all three.
 
 > [!NOTE]
-> When [Read My Screen](../sense/screen-reading.en.md) is on, and what you say with the two shortcuts or the “Hold to Talk” button is about the screen, she first reads the window that was in front at that moment, so you can simply ask “What does this button do?”. For something like “What time is it?” she reads no window.
+> When [Read My Screen](../sense/screen-reading.en.md) is on, and what you say with the two shortcuts or the “Talk” button is about the screen, she first reads the window that was in front at that moment, so you can simply ask “What does this button do?”. For something like “What time is it?” she reads no window.
 
 ## Which voice to use
 

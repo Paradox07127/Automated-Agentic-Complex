@@ -42,7 +42,7 @@ The quickest way: bring the window to the front and press {key:hk_look} once. Sh
 All of the ways below do the same thing. She reads the window once and tells you in a few sentences what is in it and what to watch for. You can then ask more:
 
 - Press {key:hk_look}.
-- Hold the pointer over her for 0.3 seconds and click “Let the Operator see the screen”.
+- Hold the pointer over her for 0.3 seconds and click “Show Screen”.
 - In the main window, click “Read My Screen” on [Home](app:home), or press {key:hk_cmdk} and search for “Read My Screen”. In this case she reads the front-most window **behind** the main window.
 
 Each press sends one request to your model. When a window cannot be read, the reason appears on screen and no request is sent.

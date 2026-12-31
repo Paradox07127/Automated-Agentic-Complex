@@ -95,7 +95,7 @@ related: voice, reply-language, other-kernels, model-offline
 | 想做什么 | 怎么做 |
 | --- | --- |
 | 随手说一句 | 按 {key:hk_quick}，回车发送，Shift+回车换行，Esc 关闭（草稿会留着） |
-| 用鼠标打开输入框 | 停在她身上 0.3 秒，点「对她说点什么」 |
+| 用鼠标打开输入框 | 停在她身上 0.3 秒，点「对话」 |
 | 直接说话 | 按住 {key:hk_ptt}，见[语音](voice.md) |
 | 聊长内容、看以前的对话 | 打开主窗口的「对话」页 |
 

@@ -12,6 +12,8 @@ export interface OptionStackItem {
   id: string;
   label: string;
   icon: IconName;
+  /** 悬停时的说明 */
+  hint?: string;
   off?: string;
   live?: boolean;
 }
@@ -75,7 +77,7 @@ export function OptionStack({ items, side = 'right', compact, note, onPick, onPi
           data-live={it.live || undefined}
           aria-label={it.label}
           aria-disabled={it.off ? true : undefined}
-          title={compact ? [it.label, it.off].filter(Boolean).join('  ') : it.off}
+          title={compact ? [it.label, it.off].filter(Boolean).join('  ') : (it.off ?? it.hint)}
           onClick={() => {
             if (releasedOff.current) return void (releasedOff.current = false);
             if (it.off) onPickOff?.(it.id);

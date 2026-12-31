@@ -853,7 +853,7 @@
       "tip": "Everyday chat, memory and proactive interaction all depend on this switch (whichever AI engine you choose). Chat content is sent to the selected AI engine and model and billed by the model’s actual usage; set up a model account first. When off, the Operator can’t chat."
     },
     "voice": {
-      "desc": "Hear the Operator speak replies aloud, and hold your shortcut or the “Hold to Talk” hover button to talk.",
+      "desc": "Hear the Operator speak replies aloud, and hold your shortcut or the “Talk” hover button to talk.",
       "tip": "The Operator's voice is made by the provider chosen in Features › Voice, shared by all Operators; Hold to Talk needs microphone permission. When off, only text is shown."
     },
     "screen_awareness": {
@@ -862,7 +862,7 @@
       "tipWindows": "When on, the front window and an activity summary are read on this computer continuously, using little CPU; each chat turn sends the model your kind of activity and inferred state, today’s computer time and breaks, and the names of your 5 most used apps. The front app’s name, the kinds and shortcut keys of your latest actions, window titles, web pages, typed text and anything more are sent only when the matching item below is on. When off, there are fewer moments for proactive interaction and the Daily Report has no computer or app time."
     },
     "screen_reading": {
-      "desc": "Press the shortcut or the hover button “Let the Operator see the screen”, and the Operator reads the front window once and answers. Selected text and the clipboard work too.",
+      "desc": "Press the shortcut or the hover button “Show Screen”, and the Operator reads the front window once and answers. Selected text and the clipboard work too.",
       "tip": "Reads the front window, selected text or clipboard only when you press the shortcut or a button, or ask about the screen while holding to talk; nothing is collected continuously. Each read uses the model at least once; when your model can’t see pictures, the “Model for Background Work” looks at the screenshot, which is one more use. Reading text and buttons needs Accessibility permission; without it, window text can’t be read. With “Attach Screenshots” on, a window without readable text is sent as a screenshot: that needs Screen Recording permission and uses 1 of the daily screenshots.",
       "tipWindows": "Reads the front window, selected text or clipboard only when you press the shortcut or a button, or ask about the screen while holding to talk; nothing is collected continuously. Each read uses the model at least once; when your model can’t see pictures, the “Model for Background Work” looks at the screenshot, which is one more use. With “Attach Screenshots” on, a window without readable text is sent as a screenshot: that uses 1 of the daily screenshots."
     },
@@ -1094,7 +1094,7 @@
         "mic": "Mic button beside the input",
         "pane": "$t(common:nav.voice) pane (preview & tune)",
         "quick": "Mic button (voice input)",
-        "dock": "“$t(surfaces:dock.holdToTalk)” button (hold or tap)",
+        "dock": "“$t(surfaces:dock.speak)” button (hold or tap)",
         "stop": "The $t(common:nav.voice) and $t(home:right.stopSpeech) buttons",
         "hotkey": "Hold to Talk / Tap to Talk",
         "palette": "$t(common:nav.voice)"
@@ -1107,7 +1107,7 @@
       },
       "screen_reading": {
         "home": "The $t(plugins:screen_reading) button",
-        "dock": "“$t(surfaces:dock.lookScreen)” button (hover the Operator)",
+        "dock": "“$t(surfaces:dock.show)” button (hover the Operator)",
         "quick": "$t(surfaces:quickInput.attachWindow) toggle",
         "palette": "$t(plugins:screen_reading)",
         "hotkey": "Read the screen, read the selection"
@@ -1277,7 +1277,7 @@
         },
         "b": {
           "k": "Talk",
-          "v": "Hold the shortcut or the “$t(surfaces:dock.holdToTalk)” button, and let go to send; recordings become text on this computer only"
+          "v": "Hold the shortcut or the “$t(surfaces:dock.speak)” button, and let go to send; recordings become text on this computer only"
         }
       },
       "personal_agent": {

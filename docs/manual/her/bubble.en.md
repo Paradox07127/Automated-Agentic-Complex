@@ -127,9 +127,9 @@ Hold the mouse over her for a moment and three buttons appear. Her face moves as
 
 | Button | What it does |
 | --- | --- |
-| Say something to the Operator | Opens the input box |
-| Hold to Talk | Hold it and speak, release to send. You can also click it once: it listens and sends when you stop talking for a moment. Click again to send right away, or press Esc to cancel. It is grey without microphone permission; click it to go and grant permission |
-| Let the Operator see the screen | She reads the window in front of you once. It is grey while [Read My Screen](../sense/screen-reading.en.md) is off; click it to go and turn it on |
+| Chat | Opens the input box |
+| Talk | Hold it and speak, release to send. You can also click it once: it listens and sends when you stop talking for a moment. Click again to send right away, or press Esc to cancel. It is grey without microphone permission; click it to go and grant permission |
+| Show Screen | She reads the window in front of you once. It is grey while [Read My Screen](../sense/screen-reading.en.md) is off; click it to go and turn it on |
 
 These buttons do not appear while she is walking, while the Quick Wheel is open, while [click-through](click-through.en.md) is on, or when they would cover the chat panel or a card beside her. During Live Desktop Collaboration, the third button becomes **Collaboration Bar**.
 
