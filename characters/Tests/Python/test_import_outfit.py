@@ -2,6 +2,7 @@
 from array import array
 import copy
 import dataclasses
+import json
 from pathlib import Path
 import struct
 import sys
@@ -453,6 +454,59 @@ class ImportOutfitTests(unittest.TestCase):
         self.assertEqual(result.replacement.channels[1], blobs['words'])
 
 
+class EffectDrawTests(unittest.TestCase):
+    """A package whose mesh Body has, between its own draw and Hat's, one of a material effect with a vertex channel and a texture of its own."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(); self.addCleanup(folder.cleanup); self.root, self.mod = Path(folder.name)/'package', Path(folder.name)/'mod'; self.mod.mkdir()
+        def image(name, binding, side):
+            return dict(set=1, binding=binding, category='separate_images', names=[name], file=name, texture=dict(name=name, width=side, height=side, mip_count=1, rd_format_name='R8G8B8A8_UNORM',
+                        mips=[dict(level=0, width=side, height=side, offset=0, size=4*side*side)]))
+        def draw(mesh):
+            return dict(mesh=mesh, material='M', pass_name='ForwardLit', queue=2000, index_component_bytes=2, index_count=3, vertex_count=3, indices=dict(file=mesh+'.idx'), resources=[image('_BaseMap', 1, 4)],
+                        attributes=[dict(source_channel=0, file='positions', stride=12, format='R32G32B32_SFLOAT')])
+        effect = dict(draw('Body'), material_effect='melts'); effect['resources'].append(image('_DissolveTex', 2, 2)); effect['attributes'].append(dict(source_channel=5, file='uv1', stride=8, format='R32G32_SFLOAT'))
+        self.draws = [draw('Body'), effect, draw('Hat')]
+        documents = dict(native={k: dict(file=k+'.json') for k in ('source', 'graph', 'presentation', 'actor_archive')}, source=dict(draws=self.draws), rig=dict(nodes=[]), actor_archive=dict(rig=dict(file='rig.json')),
+                         graph=dict(passes=[dict(id='main', draws=[0, 1, 2])], sampler_overrides={}, frame_inputs=dict(visible_draws=[0, 1, 2], overrides=[], state_overrides=[])),
+                         presentation=dict(animation=dict(palette_contract=dict(file='palette.json')), appearances=[dict(id='default', name='Default')]), palette=dict(meshes=[dict(mesh=m, bones=[]) for m in ('Body', 'Hat')]))
+        self.files = {'Body.idx': struct.pack('<3H', 0, 1, 2), 'Hat.idx': struct.pack('<3H', 2, 1, 0), 'positions': struct.pack('<9f', *range(9)), 'uv1': struct.pack('<6f', *range(6)), '_BaseMap': bytes([1])*64, '_DissolveTex': bytes([2])*16,
+                      **{k+'.json': json.dumps(d).encode() for k, d in documents.items()}}
+        (self.root/'provenance').mkdir(parents=True)
+        for name, data in self.files.items():(self.root/name).write_bytes(data)
+        self.package = SimpleNamespace(id='someone', version='1', root=self.root, overlay=self.root, native_ref=dict(file='native.json'))
+        header = bytearray(124); struct.pack_into('<7I', header, 0, 124, 0x100f, 2, 2, 8, 0, 1); struct.pack_into('<2I4s', header, 72, 32, 0x4, b'DX10')
+        (self.mod/'new.dds').write_bytes(b'DDS '+bytes(header)+struct.pack('<5I', 28, 3, 0, 1, 0)+bytes([9])*16)
+
+    def worn(self, source):
+        """The outfit's one draw: (its place, vertex channels, texture -> its first byte); the package's own draws are as they were."""
+        self.assertEqual(source['draws'][:3], self.draws)
+        [(n, d)] = [(n, d) for n, d in enumerate(source['draws']) if d['mesh'].startswith('outfit:')]
+        return n, [a['source_channel'] for a in d['attributes']], {r['names'][0]: (self.root/r['file']).read_bytes()[0] for r in d['resources']}
+
+    def test_a_mod_is_fitted_to_the_mesh_s_own_draw_beside_that_of_an_effect(self):
+        ini = (f'[TextureOverrideBody]\nhash = {efmi_geometry.crc32c(self.files["Body.idx"]):08x}\nhandling = skip\n{{buffers}}ps-t9 = ResourceNew\ndrawindexed = 3, 0, 0\n[ResourceNew]\nfilename = new.dds\n'
+               '[ResourceIB]\nformat = R16_UINT\nfilename = body.ib\n[ResourceVB]\nstride = 12\nfilename = body.vb\n')
+        (self.mod/'body.ib').write_bytes(self.files['Hat.idx']); (self.mod/'body.vb').write_bytes(struct.pack('<9f', *range(1, 10)))
+        for buffers in ('ib = ResourceIB\nvb0 = ResourceVB\n', ''):
+            with self.subTest(buffers=buffers):
+                for name in ('source.json', 'graph.json', 'presentation.json', 'palette.json'):(self.root/name).write_bytes(self.files[name])
+                (self.mod/'mod.ini').write_text(ini.format(buffers=buffers), encoding='utf-8')
+                import_outfit.import_outfit(self.package, self.mod)
+                source, graph = (json.loads((self.root/name).read_bytes()) for name in ('source.json', 'graph.json'))
+                self.assertEqual(self.worn(source), (3, [0], {'_BaseMap': 9}))
+                self.assertEqual((sorted(graph['passes'][0]['draws']), graph['frame_inputs']['visible_draws']), ([0, 1, 2, 3], [0, 1, 2, 3]))
+
+    def test_an_eff_part_is_fitted_to_the_mesh_s_own_draw_beside_that_of_an_effect(self):
+        texture = eff_mod.Texture(self.mod/'new.dds', True)
+        part = eff_mod.Part('part', None, eff_mod.Material('M', {'_BaseMap': texture}), 0, '1')
+        mod = SimpleNamespace(root=self.mod, id='mod', warnings=[], defaults={}, switches=[], textures={'new': texture}, replaces=[SimpleNamespace(target_asset='Body', skip=False, parts=[part])])
+        mesh = eff_mod.EffMesh(3, {0: eff_mod.Channel(0, 3, struct.pack('<9f', *range(1, 10)))}, [np.uint32([0, 1, 2])], [], [], 0)
+        work = import_outfit.Copy(self.package)
+        with mock.patch.object(eff_mod, 'read_mesh', lambda path: mesh):import_outfit.compose_eff(mod, work, None)
+        self.assertEqual(self.worn(work.source), (3, [0], {'_BaseMap': 9}))
+
+
 FEATURES = {'Plain': [], 'Coat': ['_ANISOTROPY_SPECULAR_ON'], 'Veil': ['_ALPHABLEND_ON', '_CLEARCOAT'], 'Gem': ['_EMISSION'], 'Glass': ['_ALPHABLEND_ON']}
 GAME = dict(shaders=dict(Cloth=dict(srgb=[], defaults={'_Cull': [2.], '_SrcBlend': [1.], '_DstBlend': [0.], '_AlphaSrcBlend': [1.], '_AlphaDstBlend': [0.],
                                                         '_SurfaceType': [0.], '_AlphaClipThreshold': [.5], '_Metallic': [0.], '_AnisotropyColorAdditional': [.25, .25, .25, 1.]})),
@@ -535,6 +589,23 @@ class MaterialLookTests(unittest.TestCase):
         outfit_compose.remove_draws(self.source, self.graph, lambda d: d['mesh'] == 'Hem' or d is self.source['draws'][0])
         kept = next(c for c in passes[1]['geometry'] if 'source_draw' in c)
         self.assertEqual((kept['source_draw'], self.source['draws'][0]['material_effect']), (0, 'melts'))
+
+    def test_an_outfit_moves_to_a_package_with_new_effects_and_is_made_again_for_one_that_lights_the_mesh_otherwise(self):
+        """What is lit otherwise: another pass that the mesh casts a shadow in, or another texture or sampler for its draw."""
+        self.graph['passes'][0]['texture_bindings'] = {'draw:0:separate_images:1:7': 'white'}; self.graph['passes'][0]['sampler_overrides'] = {'draw:0:0:6': dict(mag_filter='nearest')}
+        fresh = [copy.deepcopy(d) for d in (self.source, self.graph, self.palette)]; packs = [dict(appearances=[dict(id='default')]) for _ in range(2)]
+        self.dressed('Coat'); packs[0]['appearances'].append(dict(id='mod', kind='imported')); old = self.source, self.graph, self.palette, packs[0]
+        def grafted(change):
+            source, graph, palette = copy.deepcopy(fresh); change(source, graph['passes'])
+            outfit_compose.graft_appearance(source, graph, palette, copy.deepcopy(packs[1]), old, 'mod', None, None); return source, graph
+        def effect(source, passes):
+            source['draws'].append(dict(copy.deepcopy(source['draws'][0]), material_effect='melts')); passes[0]['draws'].append(3)
+            passes[0]['texture_bindings']['draw:3:separate_images:1:7'] = 'noise'; passes[1]['geometry'].append(dict(copy.deepcopy(passes[1]['geometry'][0]), source_draw=3))
+        source, graph = grafted(effect); [n] = [n for n, d in enumerate(source['draws']) if d['mesh'].startswith('outfit:')]
+        self.assertEqual((n, graph['passes'][0]['texture_bindings'][f'draw:{n}:separate_images:1:7'], [e['mesh'] for e in graph['passes'][1]['geometry']]), (4, 'white', ['Dress', 'Dress', 'outfit:mod/Dress']))
+        for name, change in dict(caster=lambda _, passes: passes.append(dict(copy.deepcopy(passes[1]), id='lamp')), texture=lambda _, passes: passes[0]['texture_bindings'].update({'draw:0:separate_images:1:7': 'lamp'}),
+                                 sampler=lambda _, passes: passes[0]['sampler_overrides']['draw:0:0:6'].update(mag_filter='linear')).items():
+            with self.subTest(name), self.assertRaisesRegex(ValueError, '^template_changed:Dress$'):grafted(change)
 
     def test_a_part_in_a_borrowed_material_casts_one_shadow_in_that_material_s_textures(self):
         casters = self.graph['passes'][1]['geometry']; casters.append(dict(copy.deepcopy(casters[0]), material='Lace'))

@@ -39,6 +39,11 @@ LEAST_MOVE = (.02, 1.)
 class Copy(import_outfit.Copy):
     """A copy of the base that writes in its stage alone, though the base's documents name most of what is written."""
 
+    def __init__(self, package):
+        super().__init__(package)
+        # A model takes no part in the base's material effects.
+        outfit_compose.remove_draws(self.source, self.graph, lambda d: 'material_effect' in d)
+
     def place(self, name):
         need(container.name_ok(name), 'unsupported_base:entry_name:'+name); path = self.stage/name; path.parent.mkdir(parents=True, exist_ok=True); return path
 

@@ -275,6 +275,14 @@ def remove_draws(source, graph, gone):
         inputs[field] = [dict(o, draw_index=index[o['draw_index']]) for o in inputs[field] if o['draw_index'] in index]
 
 
+def without_effects(source, graph):
+    """(source, graph) to read an outfit's templates from: without the draws of material effects, so with draw numbers of their own. They share the
+    rest with the documents, which stay as they are."""
+    source, graph = dict(source), dict(graph, passes=[dict(p) for p in graph['passes']], frame_inputs=dict(graph['frame_inputs']))
+    remove_draws(source, graph, lambda d: 'material_effect' in d)
+    return source, graph
+
+
 def remove_meshes(source, graph, palette, gone):
     remove_draws(source, graph, lambda d: gone(d['mesh']))
     palette['meshes'] = [m for m in palette['meshes'] if not gone(m['mesh'])]
@@ -360,17 +368,22 @@ def graft_appearance(source, graph, palette, pack, old, appearance_id, mod_setti
     hidden = [m['mesh'] for m in old_palette['meshes'] if not m['mesh'].startswith('outfit:') and m.get('appearances') is not None
               and appearance_id not in m['appearances'] and 'default' in m['appearances']]
     def bare(entry):return {k: v for k, v in entry.items() if k != 'appearances'}
-    def own(doc, mesh):return [d for d in doc['draws'] if d['mesh'] == mesh and 'material_effect' not in d]
+    def draw_keys(table, index):return rekey_draws({k: v for k, v in table.items() if k.startswith('draw:')}, index)
+    def own(source, graph, mesh):
+        """The mesh's draws but those of effects, their samplers, and pass -> its draws, their textures and samplers, and its shadow casters."""
+        index = {i: n for n, i in enumerate(i for i, d in enumerate(source['draws']) if d['mesh'] == mesh and 'material_effect' not in d)}
+        passes = {p['id']: ([index[i] for i in p.get('draws', []) if i in index], *(draw_keys(p.get(f, {}), index) for f in ('texture_bindings', 'sampler_overrides')),
+                            [e for e in p.get('geometry', []) if e['mesh'] == mesh and 'source_draw' not in e]) for p in graph['passes']}
+        return [source['draws'][i] for i in index], draw_keys(graph['sampler_overrides'], index), {k: v for k, v in passes.items() if any(v)}
     for mesh in [m['mesh'][len(prefix):] for m in clones]+hidden:
         if mesh not in meshes or mesh not in old_meshes:raise ValueError('template_missing:'+mesh)
-        if bare(meshes[mesh]) != bare(old_meshes[mesh]) or own(source, mesh) != own(old_source, mesh):raise ValueError('template_changed:'+mesh)
+        if bare(meshes[mesh]) != bare(old_meshes[mesh]) or own(source, graph, mesh) != own(old_source, old_graph, mesh):raise ValueError('template_changed:'+mesh)
     moved = [i for i, d in enumerate(old_source['draws']) if d['mesh'].startswith(prefix)]
     index = {i: len(source['draws'])+k for k, i in enumerate(moved)}
     passes = {p['id']: p for p in graph['passes']}
-    def draw_keys(table):return rekey_draws({k: v for k, v in table.items() if k.startswith('draw:')}, index)
     for p in old_graph['passes']:
         entries = [e for e in p.get('geometry', []) if e['mesh'].startswith(prefix)]
-        if any(i in index for i in p.get('draws', [])) or entries or any(draw_keys(p.get(f, {})) for f in ('texture_bindings', 'sampler_overrides')):
+        if any(i in index for i in p.get('draws', [])) or entries or any(draw_keys(p.get(f, {}), index) for f in ('texture_bindings', 'sampler_overrides')):
             if p['id'] not in passes:raise ValueError('pass_missing:'+p['id'])
     source['draws'] += [copy.deepcopy(old_source['draws'][i]) for i in moved]
     for p in old_graph['passes']:
@@ -379,10 +392,10 @@ def graft_appearance(source, graph, palette, pack, old, appearance_id, mod_setti
         for n in [index[i] for i in p.get('draws', []) if i in index]:
             schedule_draw(source, schedule, n)
         for field in ('texture_bindings', 'sampler_overrides'):
-            if keys := draw_keys(p.get(field, {})):schedule.setdefault(field, {}).update(copy.deepcopy(keys))
+            if keys := draw_keys(p.get(field, {}), index):schedule.setdefault(field, {}).update(copy.deepcopy(keys))
         entries = [copy.deepcopy(e) for e in p.get('geometry', []) if e['mesh'].startswith(prefix)]
         if entries:schedule['geometry'] += entries
-    graph['sampler_overrides'].update(copy.deepcopy(draw_keys(old_graph['sampler_overrides'])))
+    graph['sampler_overrides'].update(copy.deepcopy(draw_keys(old_graph['sampler_overrides'], index)))
     inputs, old_inputs = graph['frame_inputs'], old_graph['frame_inputs']
     inputs['visible_draws'] += [index[i] for i in old_inputs['visible_draws'] if i in index]
     for field in ('state_overrides', 'overrides'):

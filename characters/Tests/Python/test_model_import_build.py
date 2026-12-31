@@ -31,7 +31,8 @@ class ModelImportBuild(unittest.TestCase):
         nodes, slots = rig(); fit = skeleton.Fit(nodes, slots, box.ModelImport().model())
         held = SimpleNamespace(path=stage, entries=set(entries), read=lambda name: RAW)
         entry = {k: dict(file=k+'.json') for k in ('source', 'graph', 'presentation', 'actor_archive')}
-        for name, doc in dict(native=entry, source={}, graph={}, presentation=dict(animation=dict(palette_contract=dict(file='palette.json'))), palette={}, rig=dict(nodes=nodes),
+        for name, doc in dict(native=entry, source=dict(draws=[dict(mesh='face'), dict(mesh='face', material_effect='melts'), dict(mesh='hair')]),
+                              graph=dict(passes=[dict(id='main', draws=[0, 1, 2])], sampler_overrides={}, frame_inputs=dict(visible_draws=[], state_overrides=[], overrides=[])), presentation=dict(animation=dict(palette_contract=dict(file='palette.json'))), palette={}, rig=dict(nodes=nodes),
                               actor_archive=dict(rig=dict(file='rig.json'), clips=[dict(name='a', file='a.json', curve_count=1)]), a=dict(keys=dict(file=keys))).items():
             (stage/(name+'.json')).write_text(json.dumps(doc), encoding='utf-8')
         work = build.Copy(SimpleNamespace(root=PackagePath(held, stage), overlay=stage, native_ref=dict(file='native.json')))
@@ -46,6 +47,10 @@ class ModelImportBuild(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, '^unsupported_base:entry_name:'):move()
             with self.assertRaisesRegex(ValueError, '^unsupported_base:entry_name:'):work.write((outside/'doc.json').as_posix(), {})
             self.assertEqual(list(outside.iterdir()), [])
+
+    def test_a_model_is_fitted_to_none_of_the_base_s_effect_draws(self):
+        with tempfile.TemporaryDirectory() as folder:
+            work, _ = self.copy(Path(folder), 'a.keys', []); self.assertEqual((work.source['draws'], work.graph['passes'][0]['draws']), ([dict(mesh='face'), dict(mesh='hair')], [0, 1]))
 
 
     def test_a_switch_draws_what_it_hides_while_off_and_what_it_shows_while_on(self):

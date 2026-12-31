@@ -320,7 +320,7 @@ def evaluate(mod, source, by_component, hints, base, values=LOD0, table=None):
             key = json.dumps([cid, sorted(slots.items()), sizes], sort_keys=True)
             if key not in runs:runs[key] = efmi_mod.components(mod, values, slots, sizes, cids={cid})
             if cid in runs[key]:passes[program] = runs[key][cid]
-        out[cid] = pass_segments(out[cid], passes, any(pass_program(table, d) is None for d in source['draws'] if d['mesh'] == mesh and 'material_effect' not in d))
+        out[cid] = pass_segments(out[cid], passes, any(pass_program(table, d) is None for d in source['draws'] if d['mesh'] == mesh))
     return out
 
 
@@ -992,6 +992,7 @@ def eff_geometry(mesh, meshes, source, palette, read_blob, rig_ids, bones):
 def compose_eff(mod, copy, name):
     """(appearance, cloned meshes, hidden meshes, warnings)."""
     source, palette, pack, read_blob = copy.source, copy.palette, copy.pack, copy.read_blob
+    plain, plain_graph = outfit_compose.without_effects(source, copy.graph)
     meshes = [m['mesh'] for m in palette['meshes'] if not m['mesh'].startswith('outfit:')]
     bones = rig_bones(copy.rig)
     warnings = list(mod.warnings)
@@ -1010,16 +1011,16 @@ def compose_eff(mod, copy, name):
         if r.skip or not parts:hidden.add(r.target_asset); continue
         found = [(p, eff_mod.read_mesh(p.mesh)) for p in parts]
         if any(m.shape_count for _, m in found):warnings.append('shapekey_ignored')
-        result = eff_geometry(r.target_asset, [(p.name, m) for p, m in found], source, palette, read_blob, copy.rig_ids, bones)
+        result = eff_geometry(r.target_asset, [(p.name, m) for p, m in found], plain, palette, read_blob, copy.rig_ids, bones)
         groups, looks[r.target_asset] = [], []
         for (p, _), g in zip(found, result.replacement.groups):
-            look = material_look.look(source, copy.graph, r.target_asset, p.material, read_blob) if p.material else None
+            look = material_look.look(plain, plain_graph, r.target_asset, p.material, read_blob) if p.material else None
             partial = p.material and (look is None or look.partial)
             if partial:warnings.append('eff_material_other:'+p.name)
-            look = look or material_look.Look(r.target_asset, material_look.in_slot(source, r.target_asset, p.slot))
+            look = look or material_look.Look(r.target_asset, material_look.in_slot(plain, r.target_asset, p.slot))
             looks[r.target_asset].append((p.name, look))
             bound = {(m, slot): blob for m in look.materials for slot, blob in (look.textures or {}).items()}
-            variants = material_variants(source, look.mesh)
+            variants = material_variants(plain, look.mesh)
             for slot, t in (p.material.textures if p.material else {}).items():
                 file = t.dds.relative_to(mod.root).as_posix()
                 held = {m: v for m, v in variants.get(slot, {}).items() if m in look.materials}
@@ -1098,6 +1099,7 @@ def import_outfit(package, mod_dir, name=None, progress=None):
     if eff:return write_package(package, copy, *compose_eff(mod, copy, name), progress)
     source, graph, pack, palette = copy.source, copy.graph, copy.pack, copy.palette
     read_blob, rig_ids, put = copy.read_blob, copy.rig_ids, copy.put
+    plain, plain_graph = outfit_compose.without_effects(source, graph)
     switches = mod_settings.Switches(mod)
     values = efmi_mod.with_values(mod.defaults, LOD0)
     tables = copy.root, pack
@@ -1105,14 +1107,14 @@ def import_outfit(package, mod_dir, name=None, progress=None):
     base, programs = efmi_mod.components(mod, LOD0), config_table(PASS_FILE, *tables).get('programs', {})
     # Only a stream override with no draw needs to look for a switch that draws it.
     switched = functools.cache(lambda: switches.drawing(LOD0))
-    rows, hidden, by_component = match_components(mod, source, palette, read_blob, values, base, switched)
-    components = evaluate(mod, source, by_component, hints, base, LOD0, programs)
+    rows, hidden, by_component = match_components(mod, plain, palette, read_blob, values, base, switched)
+    components = evaluate(mod, plain, by_component, hints, base, LOD0, programs)
     if any(base[c].pass_dependent for c in by_component):
-        rows, hidden, by_component = match_components(mod, source, palette, read_blob, values, components, switched)
+        rows, hidden, by_component = match_components(mod, plain, palette, read_blob, values, components, switched)
     bones = bone_sources(components, by_component, rows, config_table(LOD1_FILE, *tables)['characters'].get(package.id, {}))
     shown = {r['component']: r['mesh'] for r in rows if (r['action'] == 'kept' or r.get('reason') == 'switch_only') and r.get('component') is not None}
     templates = {cid: by_component[cid] for cid in shown}
-    plan = switches.plan(LOD0, components, shown, lambda v: evaluate(mod, source, templates, hints, efmi_mod.components(mod, v, cids=shown), v, programs))
+    plan = switches.plan(LOD0, components, shown, lambda v: evaluate(mod, plain, templates, hints, efmi_mod.components(mod, v, cids=shown), v, programs))
     planned = set(plan.used())
     for cid in {c for c, _ in plan.split}:
         components[cid] = dataclasses.replace(components[cid], segments=[dataclasses.replace(s, split=plan.split.get((cid, (s.first, s.count)), ()))
@@ -1130,12 +1132,12 @@ def import_outfit(package, mod_dir, name=None, progress=None):
     appearance = new_appearance(pack, name or mod.name or mod.root.name, 'efmi', mod.name, mod.root.name)
     if 'compute' in mod.custom_shaders.values():mod.worn = efmi_geometry.own_meshes(mod, {cid: components[cid] for cid in shown if cid in components})
     mod = hung(mod, copy, appearance['id'], components, bones)
-    results = geometries(mod, rows, components, source, palette, read_blob, rig_ids, bones)
+    results = geometries(mod, rows, components, plain, palette, read_blob, rig_ids, bones)
     geometry_warnings = [r.warnings for r in results.values() if r is not None]
     own = {c: len(r.replacement.groups) for c, r in results.items() if r is not None}
     drawn_with = dict(components)
     for cid, extra in sorted(added.items()):
-        union = results.get(cid) and switch_geometry(mod, components[cid], extra, results[cid], shown[cid], source, palette, read_blob, rig_ids,
+        union = results.get(cid) and switch_geometry(mod, components[cid], extra, results[cid], shown[cid], plain, palette, read_blob, rig_ids,
                                                     local_bones(mod, cid, bones))
         if union is None:
             plan.warn('segment_unmappable:'+components[cid].section)
@@ -1146,7 +1148,7 @@ def import_outfit(package, mod_dir, name=None, progress=None):
         union, parts = results.get(cid), []
         for v, c in sorted(found.items()):
             part = dataclasses.replace(c, segments=[marked(s, {sid: [v]}) for s in efmi_geometry.kept_segments(mod, c)])
-            try:own_geometry = union and efmi_geometry.component_geometry(mod, part, shown[cid], source, palette, read_blob, rig_ids, local_bones(mod, cid, bones))
+            try:own_geometry = union and efmi_geometry.component_geometry(mod, part, shown[cid], plain, palette, read_blob, rig_ids, local_bones(mod, cid, bones))
             except ValueError:own_geometry = None
             bone_count = len(next(m for m in palette['meshes'] if m['mesh'] == shown[cid])['bones'])
             union = own_geometry and joined(union, own_geometry, bone_count); parts.append(part)
@@ -1157,7 +1159,7 @@ def import_outfit(package, mod_dir, name=None, progress=None):
         moved_layouts[cid] = [g for p in parts for g in mod_settings.groups(mod, p, {}, plan.warn)]
     geometric = {c: r for c, r in results.items() if r is not None}
     filled = {}
-    texture_rows, assigned, warnings = match_textures(mod, source, read_blob, hidden, by_component, hints, filled,
+    texture_rows, assigned, warnings = match_textures(mod, plain, read_blob, hidden, by_component, hints, filled,
                                                       components, {c: r.group_textures[:own[c]] for c, r in geometric.items()}, programs)
     warnings = mod.warnings+warnings
     cloned = {p[0] for p in assigned} | {r.replacement.mesh for r in geometric.values()}
@@ -1209,12 +1211,12 @@ def import_outfit(package, mod_dir, name=None, progress=None):
             if len(set(at.values())) != 1:plan.warn('variant_unplaced:'+filename); continue
             resource = next(iter(at.values()))
             default_file = next((b for b in at if placed(b)), next(iter(at)))
-            fmt = texture(default_file).rd_format_name if placed(default_file) else material_textures(source, mesh)[resource]['rd_format_name']
+            fmt = texture(default_file).rd_format_name if placed(default_file) else material_textures(plain, mesh)[resource]['rd_format_name']
             try:blob = texture(filename)
             except ValueError:blob = None
             if blob is not None and fmt == blob.rd_format_name:out[resource] = blob; files[resource] = filename
             else:plan.warn('variant_unplaced:'+filename)
-        levels, short, unfilled = material_textures(source, mesh), {}, []
+        levels, short, unfilled = material_textures(plain, mesh), {}, []
         for resource, blob in out.items():
             if len(blob.mips) == 1 and (n := levels[resource]['mip_count']) > 1:short.setdefault((files[resource], n), []).append((out, resource))
         fill_mips(short, texture, unfilled, filled)
@@ -1239,7 +1241,7 @@ def import_outfit(package, mod_dir, name=None, progress=None):
         mesh, section = shown[cid], components[cid].section
         first_index = next((o.keys.get('match_first_index') for o in mod.overrides if o.section == section), None) or '0'
         found = mod_settings.block_runs(mod, components[cid], int(first_index) if first_index.isdigit() else 0,
-                                        [d for d in source['draws'] if d['mesh'] == mesh], read_blob, spans, plan.warn)
+                                        [d for d in plain['draws'] if d['mesh'] == mesh], read_blob, spans, plan.warn)
         if found is not None:template_runs[cid] = found; cloned.add(mesh)
     if not cloned and not hidden and not cut_blocks:raise ValueError('unsupported_mod:nothing_to_import')
     if not cloned and not any(r.get('geometry') in ('subset_of_original', 'modified') for r in rows):
@@ -1258,10 +1260,10 @@ def import_outfit(package, mod_dir, name=None, progress=None):
                 shared = textures if k < own[c] else {key: b for key, b in textures.items() if key[1] not in bound}
                 bound, state = {**shared, **bound}, mod.shader_states.get(r.group_states[k])
                 if state == 'blend':
-                    other = other or blend_template(source, graph, mesh)
+                    other = other or blend_template(plain, plain_graph, mesh)
                     approximated.append(('blend' if other else 'none', r.group_states[k]))
                 if state == 'blend' and other:
-                    program = pass_program(programs, next(d for d in source['draws'] if d['mesh'] == mesh and d['pass_name'] == 'ForwardLit'))
+                    program = pass_program(programs, next(d for d in plain['draws'] if d['mesh'] == mesh and d['pass_name'] == 'ForwardLit'))
                     bound = {(key[1] if isinstance(key, tuple) else key): b for key, b in
                              {**bound, **assigned.get((mesh, None, program), {}), **assigned.get((mesh, (c, k), program), {})}.items()}
                 groups.append(dataclasses.replace(g, textures=bound, condition=layouts[c][k][0], runs=layouts[c][k][1],
@@ -1290,7 +1292,7 @@ def import_outfit(package, mod_dir, name=None, progress=None):
     @functools.cache
     def own_programs(mesh):
         """(the programs of the template mesh's draws, that of its lit one)."""
-        found = [(d['pass_name'], pass_program(programs, d)) for d in source['draws'] if d['mesh'] == mesh and 'material_effect' not in d]
+        found = [(d['pass_name'], pass_program(programs, d)) for d in plain['draws'] if d['mesh'] == mesh]
         return {p for _, p in found}, next((p for name, p in found if name == 'ForwardLit'), None)
     def program_of(d):
         found, lit = own_programs(d['mesh'].split('/', 1)[1]); program = pass_program(programs, d)
@@ -1311,7 +1313,7 @@ def import_outfit(package, mod_dir, name=None, progress=None):
         else:segments += [dict(mesh=new, indices=block, first=f, count=n, visible_when=w) for f, n, w in runs]
     def template_texture(mesh, resource, default_file):
         """None for a resource of no encoded template texture."""
-        records = [r for d in source['draws'] if d['mesh'] == mesh for r in d['resources'] if r['category'] == 'separate_images'
+        records = [r for d in plain['draws'] if d['mesh'] == mesh for r in d['resources'] if r['category'] == 'separate_images'
                    and r.get('file') and r.get('texture', {}).get('rd_format_name') and resource in r['names']]
         if not records:return None
         want = texture(default_file)
