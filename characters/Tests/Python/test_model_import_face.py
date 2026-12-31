@@ -80,6 +80,10 @@ class Faces(unittest.TestCase):
         for name, weight in shown.items():at, moves = mesh.morphs[name]; want[at] += moves@skeleton.RIG*weight
         return np.linalg.norm(got[-1]-want, axis=1).max()
 
+    def test_a_mouth_that_only_opens_opens_for_every_vowel(self):
+        model = patch(self.model()); model.expressions['Mouth_Open'] = model.expressions.pop('aa'); _, _, posed, _, _ = fitted(model); rest = posed()
+        for vowel, wide in (('a', 1), ('i', .35)):self.assertLess(self.off(model, posed(**{f'mouth_{vowel}_normal_ctrl': 1}), rest, aa=wide), 1e-3, vowel)
+
     def test_the_controls_show_the_shape_keys(self):
         model = patch(self.model()); controls, _, posed, palette, _ = fitted(model); rest = posed(); body = [m.positions@skeleton.RIG for m in model.meshes]
         np.testing.assert_allclose(rest[-1]-rest[-1].mean(0), body[-1]-body[-1].mean(0), atol=1e-6)

@@ -20,6 +20,9 @@ DELTA = np.dtype([('vertex', '<u4'), ('position', '<f4', 3), ('normal', '<f4', 3
 POSITIONS = 0, 9
 CONTROL = re.compile(r'(brow|eye|mouth)_(.+?)(?:_([LRM]))?_ctrl')
 VOWELS = tuple(MAP['vowels'].values())
+# How far a mouth that only opens does so for each vowel, and the names that say it opens.
+OPENS = dict(a=1., i=.35, u=.35, e=.55, o=.7)
+OPEN = re.compile(r'(?i)mouth_?open|open_?mouth|jaw_?open|口開|口开|張嘴|张嘴')
 BLINKS = 'blinkLeft', 'blinkRight'
 EYES = 'leftEye', 'rightEye'
 MOODS = 'happy', 'angry', 'sad', 'relaxed', 'surprised'
@@ -328,7 +331,9 @@ class Face:
             # A file may give each eye the blink of both.
             d = both if (d := self.shown(name)) is None else d; d = None if d is None else d*self.sides[k][:, None]
             if d is not None and (np.linalg.norm(d, axis=1) > STILL).any():out[name] = d
-        return out
+        # Of a mouth with some of the vowels the widest stands for the others.
+        wide = out[VOWELS[0]] if VOWELS[0] in out else next((d for n in self.model.expressions if OPEN.search(n) and (d := self.shown(n)) is not None), None)
+        return out if wide is None else {**{name: wide*OPENS[v] for v, name in MAP['vowels'].items()}, **out}
 
     def eye(self, k, slot):
         """The place of eye k: the middle of its iris, else of what blinks, else its bone's."""
@@ -508,6 +513,7 @@ def fit(work, model, body):
         blink = sum(face.moves[n] for n in BLINKS if n in names); closed = {n: float((face.moves[n]*blink).sum()/max((blink*blink).sum(), 1e-12)) for n in MOODS if n in names}; closed['blink'] = 1.
     closed.update({n: 1e9 for n in MOODS if n in names and model.expressions[n].blocks_blink})
     if not names and not model.morphs:model.left_out.append('expressions')
+    elif not any(n in names for n in VOWELS):model.left_out.append('lips')
     if not any(face.irises):model.left_out.append('gaze')
     for j, n in enumerate(names):
         # What the body carries is no part of the face; one whose vertices the face bones cannot take shows nothing.
