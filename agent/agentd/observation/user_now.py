@@ -78,8 +78,8 @@ def _in_window(typing, beat, gpu_busy, front, ts):
 
 def _signals(state):
     flags, overrides = state["flags"], state["overrides"]
-    values = {"presence": state["presence"], "doing": state["doing"], "input_active": state["input_active"],
-              "typing": state["typing"], "absent": state["absence"] is not None, **{k: flags[k] for k in FLAGS},
+    values = {"presence": state["presence"], "doing": state["doing"], "typing": state["typing"],
+              "absent": state["absence"] is not None, **{k: flags[k] for k in FLAGS},
               "dnd": overrides["dnd_until"] is not None, "hidden": overrides["hidden"]}
     return {key: "unknown" if value is None else value for key, value in values.items()}
 

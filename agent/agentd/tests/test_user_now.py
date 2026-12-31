@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character.gate import Gate  # noqa: E402
 from character.moment import TIMED, moment  # noqa: E402
 from observation.user_now import UserNow, judge  # noqa: E402
+from traces.motion_lane import MotionLane  # noqa: E402
 
 
 def window(kind, wid=1, since=0.0):
@@ -48,6 +49,17 @@ class UserNowTest(unittest.TestCase):
             now.tick(self.ts + 60)
         self.assertEqual(now.snapshot()["presence"], "unknown")
         self.assertIn("user.enter.unknown", [e["name"] for e in seen])
+
+    def test_the_trace_keeps_what_the_user_does_and_not_each_pause_of_the_keyboard(self):
+        kept = []
+        now = UserNow(clock=lambda: self.ts, lane=MotionLane(lambda kind, trace_id, attrs, **_: kept.append((attrs["key"], attrs["value"])) if kind == "signal.changed" else None))
+        active = []
+        for idle in (0, 4, 0, 4, 200):
+            self.ts += 1
+            now.coarse({"ts": self.ts, "idle_s": idle, "edge": "lock" if idle == 200 else None})
+            active.append(now.snapshot()["input_active"])
+        self.assertEqual(active, [True, False, True, False, False])
+        self.assertEqual(kept, [("presence", "present"), ("presence", "locked"), ("doing", "away"), ("absent", True)])
 
     def returns(self):
         return [e["data"] for e in self.events if e["name"] == "user.return"]
