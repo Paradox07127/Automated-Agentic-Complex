@@ -120,17 +120,6 @@
   display: contents;
 }
 
-/* ✕ on the top right corner (Talk places it), over the time line; it shows with the actions. */
-.close {
-  composes: reveal from './TimerLine.module.css';
-}
-
-.close,
-.closeKey {
-  position: absolute;
-  z-index: 4;
-}
-
 /* Under the card, so hovering does not change its size; keyboard focus inside shows them too. Over everything else. */
 .acts {
   composes: reveal from './TimerLine.module.css';

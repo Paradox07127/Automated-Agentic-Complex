@@ -36,8 +36,8 @@ function LineEnd({ bar, go, retry, onRead }: { bar: Bar; go: (to: NavTarget) => 
       {fail && <p className={styles.err} data-why="">{fail.reason}</p>}
       {fail && (next || retry || onRead) && (
         <span className={styles.acts}>
-          {next && <Btn variant="ghost" size="sm" onClick={() => go(next.to)}>{next.label}</Btn>}
-          {retry && <Btn variant="ghost" size="sm" onClick={retry}>{t('common:actions.retry')}</Btn>}
+          {next && <Btn variant="secondary" size="sm" onClick={() => go(next.to)}>{next.label}</Btn>}
+          {retry && <Btn variant="secondary" size="sm" onClick={retry}>{t('common:actions.retry')}</Btn>}
           {onRead && <Btn variant="text" size="sm" onClick={onRead}>{t('common:actions.viewDetails')}</Btn>}
         </span>
       )}
@@ -111,7 +111,7 @@ export function Speech({ bar, thinks, onOpen, go, retry, onRead }: { bar: Bar; t
       <LineEnd bar={bar} go={go} retry={retry} onRead={onRead} />
       {thinks && bar.offer && bar.reply && <Offer id={bar.id} offer={bar.offer} reply={bar.reply} />}
       {onOpen && clamped && !live && (
-        <span className={styles.more} data-region=""><Btn size="sm" onClick={onOpen}>{t('bubble.expand')}</Btn></span>
+        <span className={styles.more} data-region=""><Btn size="sm" variant="secondary" onClick={onOpen}>{t('bubble.expand')}</Btn></span>
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Btn, IconBtn, type IconName } from '../../../ui';
-import { CloseKey, CommKey } from '../../../ui/game';
+import { CloseKey } from '../../../ui/game';
 import styles from './Bubble.module.css';
 
 /** The votes 有用 and 少说点 post as POST /feedback `value`. */
@@ -17,34 +17,36 @@ export interface ActsProps {
   vote: { sent: Vote | null; send: (value: Vote) => void } | null;
   /** 停止, while her foreground turn thinks or streams or her voice plays; null hides it. */
   onStop: (() => void) | null;
+  /** ✕, last in the row, for a line in no card with a head. */
+  onClose?: (() => void) | null | undefined;
 }
 
 /** 停止, beside 回复 or alone while she thinks. */
 export function StopAct({ onStop }: { onStop: () => void }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   return (
-    <Btn variant="ghost" size="sm" onClick={onStop}>
+    <Btn variant="secondary" size="sm" onClick={onStop}>
       {t('common:actions.stop')}
     </Btn>
   );
 }
 
-/** 关闭, only the line or thought shown now. */
-export function CloseAct({ onClose }: { onClose: () => void }) {
+/** ✕ at the right end of a card's head. */
+export function CloseAct({ onClose, label }: { onClose: () => void; label?: string }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   return (
     <span className={styles.x} data-region="">
-      <CloseKey box={{ width: 22, height: 22 }} label={t('common:actions.close')} onClick={onClose} />
+      <CloseKey box={{ width: 22, height: 22 }} label={label ?? t('common:actions.close')} onClick={onClose} />
     </span>
   );
 }
 
-/** `win`: 回复 is the window's white key, and all stand in its foot. */
-export function Acts({ onReply, vote, onStop, win }: ActsProps & { win?: boolean }) {
+/** `win`: 回复 is the window's wide key, and all stand in its foot. */
+export function Acts({ onReply, vote, onStop, onClose, win }: ActsProps & { win?: boolean }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const keys = (
     <>
-      {win ? <CommKey icon="send" onClick={onReply}>{t('bubble.reply')}</CommKey> : <Btn variant="ghost" size="sm" onClick={onReply}>{t('bubble.reply')}</Btn>}
+      <Btn variant="secondary" size={win ? 'md' : 'sm'} minWidth={win ? 180 : undefined} tail={win ? 'send' : false} onClick={onReply}>{t('bubble.reply')}</Btn>
       {onStop && <StopAct onStop={onStop} />}
       {vote &&
         VOTES.map(({ value, icon }) => {
@@ -54,6 +56,7 @@ export function Acts({ onReply, vote, onStop, win }: ActsProps & { win?: boolean
               disabled={vote.sent != null} pressed={vote.sent === value} onClick={() => vote.send(value)} />
           );
         })}
+      {onClose && <IconBtn icon="close" shape="round" label={t('common:actions.close')} onClick={onClose} />}
     </>
   );
   return win ? keys : <div className={styles.acts}>{keys}</div>;

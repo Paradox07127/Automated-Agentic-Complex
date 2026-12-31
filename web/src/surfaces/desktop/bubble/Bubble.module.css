@@ -151,6 +151,7 @@
 .acts {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px var(--ef-sp-8);
 }
 
@@ -158,7 +159,6 @@
   align-self: flex-start;
 }
 
-/* 关闭: the game's close key; Talk puts it on the card's top right corner. */
 .x {
   display: grid;
 }

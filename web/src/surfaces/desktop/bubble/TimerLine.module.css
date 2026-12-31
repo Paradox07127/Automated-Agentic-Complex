@@ -73,12 +73,3 @@
   pointer-events: auto;
   transition-delay: 0s;
 }
-
-/* ✕ centred on the top right corner. */
-.corner {
-  composes: reveal;
-  position: absolute;
-  top: 0;
-  right: 0;
-  translate: 50% -50%;
-}

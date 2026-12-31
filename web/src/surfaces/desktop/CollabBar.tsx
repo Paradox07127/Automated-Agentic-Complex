@@ -5,7 +5,6 @@ import type { PressPhase } from '../../../../protocol/ui-bridge/desktop.mts';
 import { unmasked } from '../../i18n/unmask';
 import { Btn } from '../../ui/Btn';
 import { IconBtn } from '../../ui/IconBtn';
-import { CloseKey } from '../../ui/game/CloseKey';
 import { InputCapsule } from './cmd/input/InputCapsule';
 import styles from './CollabBar.module.css';
 
@@ -168,7 +167,7 @@ function Card({ view }: { view: BarView }) {
           />
         </div>
       )}
-      {!small && <span id="end" className={styles.x} data-solid=""><CloseKey box={{ width: 22, height: 22 }} label={t(view.ended ? 'dismiss' : 'stop')} onClick={() => act('end')} /></span>}
+      {!small && <span className={styles.x}><IconBtn id="end" icon="close" shape="bare" label={t(view.ended ? 'dismiss' : 'stop')} onClick={() => act('end')} /></span>}
     </section>
   );
 }

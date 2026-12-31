@@ -18,10 +18,8 @@ interface SubtitleProps {
   go: (to: NavTarget) => void;
   /** 重试 of a failed line of hers; undefined hides it. */
   retryOf: (bar: Bar) => (() => void) | undefined;
-  /** 回复 · 停止 · the votes, on hover under the band. */
+  /** 回复 · 停止 · the votes · ✕, on hover under the band. */
   acts: ReactNode;
-  /** ✕, on the band's right end, on hover. */
-  close: ReactNode;
   timer: CollapseTimer | null;
   speaking: boolean;
   hovered: boolean;
@@ -31,10 +29,10 @@ interface SubtitleProps {
  * 字幕: while she is hidden or full screen covers her, the game's dialogue subtitle (dialogsubtitlepanel) under the menu
  * bar, with no card: white words over a feathered dark shade that fades out on every side, a thin rule with a dot at each
  * end down their left, her name small and yellow over her line, and her line before it in grey above. Dark in both themes,
- * so it reads on a light or a dark desktop. The hover row, ✕ and the time line under the words are the bubble's. It stays
+ * so it reads on a light or a dark desktop. The hover row and the time line under the words are the bubble's. It stays
  * where native puts it.
  */
-export function Subtitle({ bar, side, prev, name, onOpen, go, retryOf, acts, close, timer, speaking, hovered }: SubtitleProps) {
+export function Subtitle({ bar, side, prev, name, onOpen, go, retryOf, acts, timer, speaking, hovered }: SubtitleProps) {
   const [focused, setFocused] = useState(false);
   const open = hovered || focused;
   return (
@@ -59,7 +57,6 @@ export function Subtitle({ bar, side, prev, name, onOpen, go, retryOf, acts, clo
             ),
         )}
         <Foot speaking={speaking} timer={timer} styles={styles} />
-        {close && <div className={styles.close}>{close}</div>}
       </div>
       {acts && <div className={styles.acts} data-region={open ? '' : undefined}>{acts}</div>}
     </div>

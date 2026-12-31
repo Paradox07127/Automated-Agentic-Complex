@@ -24,15 +24,11 @@ const TAIL_H = 12;
 const TAIL_TOP = 20;
 /** The window's corner radius. */
 const WINDOW_R = 10;
-/** Out past the send key at the capsule's end, as the collaboration bar's. */
-const CAPSULE_CLOSE = { top: -11, right: -10 };
-/** Where the 22 px ✕ goes: its centre on the corner's arc at 45°, so half of it reaches out past the corner. */
-const closeAt = (r: number) => r * (1 - Math.SQRT1_2) - 11;
 /** With her last line ended, nothing typed or recording and no pointer on it, the open input closes after this long. */
 const IDLE_MS = 30_000;
 /** The bubble grows into the window on the game panel's own easing. */
 const GROW: KeyframeAnimationOptions = { duration: 320, easing: 'cubic-bezier(0.333, 0, 0, 1)' };
-/** What the window draws past its box: ✕, the shadow and the line marks. */
+/** What the window draws past its box: the shadow and the line marks. */
 const OUTSET = 28;
 
 /** A line that reads better wide: a table, code, or more than about ten lines of the window (a wide character counts two). */
@@ -75,7 +71,7 @@ export interface TalkProps {
   timer: CollapseTimer | null;
   /** Her voice plays: a wave takes the time line's place. */
   speaking: boolean;
-  /** The pointer is on it, by the mouse or native's pointer: the bubble's actions and ✕ show. */
+  /** The pointer is on it, by the mouse or native's pointer: the bubble's actions show, ✕ last among them. */
   hovered: boolean;
   /** The desktop is blurred under the window's glass. */
   blur: boolean;
@@ -217,7 +213,6 @@ export function Talk(p: TalkProps) {
 
   const now = rows.find((row): row is HerRow => row.kind === 'her' && rowId(row) === current);
   const { vote, onStop, onReply, onClose } = p;
-  const corner = closeAt(win ? WINDOW_R : R);
   return (
     <section
       ref={ref}
@@ -248,7 +243,7 @@ export function Talk(p: TalkProps) {
           <path d={d} />
         </svg>
       )}
-      {win && <CommTitle name={name} speaking={p.speaking} />}
+      {win && <CommTitle name={name} speaking={p.speaking} close={onClose && <CloseAct onClose={onClose} />} />}
       {failed && (
         <p className={styles.kind}>
           <Icon name="warn" size={14} />
@@ -280,7 +275,7 @@ export function Talk(p: TalkProps) {
             {input || (
               <>
                 {wide && now?.of === 'line' && (
-                  <Btn size="sm" icon="g-chat" onClick={() => p.onRead(now.bar.id)}>
+                  <Btn size="sm" variant="secondary" icon="g-chat" onClick={() => p.onRead(now.bar.id)}>
                     {t('bubble.openInChat')}
                   </Btn>
                 )}
@@ -291,15 +286,10 @@ export function Talk(p: TalkProps) {
         )}
       </div>
       {size === 'bubble' && <Foot speaking={p.speaking} timer={p.timer} styles={styles} />}
-      {onClose && (
-        <div className={size === 'bubble' ? styles.close : styles.closeKey} style={size === 'capsule' ? CAPSULE_CLOSE : { top: corner, right: corner }}>
-          <CloseAct onClose={onClose} />
-        </div>
-      )}
       {/* Shown, the row with its gap to the card is one region, so the pointer crosses into it without leaving the panel. */}
       {size === 'bubble' && (onReply || onStop) && (
         <div className={styles.acts} data-region={open ? '' : undefined}>
-          {onReply ? <Acts onReply={onReply} vote={vote} onStop={onStop} /> : <StopAct onStop={onStop!} />}
+          {onReply ? <Acts onReply={onReply} vote={vote} onStop={onStop} onClose={onClose} /> : <StopAct onStop={onStop!} />}
         </div>
       )}
     </section>

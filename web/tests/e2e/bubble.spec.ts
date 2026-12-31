@@ -93,3 +93,18 @@ test('a long title gives way to the countdown beside it', async ({ page }) => {
   expect(timer!.x + timer!.width).toBeLessThanOrEqual(win!.x + win!.width);
   expect(await band.evaluate((b) => b.scrollWidth <= b.clientWidth)).toBe(true);
 });
+
+for (const [what, params, frame, name] of [
+  ['the talk window', { demo: 'passage' }, '[data-talk="window"]', '关闭'],
+  ['the input alone', { mode: 'input' }, '[data-talk="capsule"]', '关闭'],
+  ['an approval', { demo: 'confirm-danger' }, '[data-stub="PopWin"] section', '收起'],
+] as const)
+  test(`the whole ✕ of ${what} stands inside its card`, async ({ page }) => {
+    await open(page, params);
+    const card = page.locator(frame);
+    await expect(card).toBeVisible();
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
+    const [box, x] = (await Promise.all([card.boundingBox(), card.getByRole('button', { name }).boundingBox()])) as { x: number; y: number; width: number; height: number }[];
+    expect(x!.y).toBeGreaterThanOrEqual(box!.y);
+    expect(x!.x + x!.width).toBeLessThanOrEqual(box!.x + box!.width);
+  });

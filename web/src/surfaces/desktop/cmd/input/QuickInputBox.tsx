@@ -136,11 +136,12 @@ export function QuickInputBox(p: QuickInputBoxProps) {
               )
             }
             send={inRow || !said ? undefined : { label: t('quickInput.sendMessage'), disabled: p.sending, onSend: press }}
+            close={inRow ? undefined : { label: t('common:actions.close'), onClose: p.onClose }}
           />
         </PowerState>
         {p.stop}
         {inRow && (
-          <Btn size="sm" tail="close" onClick={p.onEnd}>
+          <Btn size="sm" variant="secondary" tail="close" onClick={p.onEnd}>
             {t('quickInput.end')}
           </Btn>
         )}
@@ -158,7 +159,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
       {err?.reason === 'kernel' && !p.unlinked && (
         <div className={styles.err} data-theme="dark">
           <ErrBar tone="warning" message={t('agentd.kernelNotReady')} detail={err.detail ?? (err.code ? refusalText(err) : t('quickInput.kept'))}
-            actions={<Btn variant="ghost" size="sm" icon="refresh" onClick={p.onRecheck}>{t('quickInput.retrySend')}</Btn>} />
+            actions={<Btn variant="secondary" size="sm" icon="refresh" onClick={p.onRecheck}>{t('quickInput.retrySend')}</Btn>} />
         </div>
       )}
       {err?.reason === 'rejected' && (

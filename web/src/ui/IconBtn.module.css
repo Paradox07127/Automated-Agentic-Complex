@@ -80,6 +80,8 @@
 }
 
 .btn[data-shape='round'] {
+  --plate: var(--ef-btn-dark);
+  color: var(--ef-btn-dark-text);
   width: 24px;
   height: 24px;
 }
@@ -127,7 +129,7 @@
   transition-duration: var(--ef-dur-g-btn-hover);
 }
 
-.btn[data-icon='close']:hover:not(:disabled, [aria-disabled='true']) {
+.btn[data-icon='close']:not([data-shape='round']):hover:not(:disabled, [aria-disabled='true']) {
   color: var(--ef-text-1);
 }
 

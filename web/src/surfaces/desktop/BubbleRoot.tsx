@@ -61,20 +61,20 @@ const DONE_MS = 4000;
 /** How long the last card stays, then fades (`.leaving`), once there is nothing left to say. */
 const LEAVE_MS = 500;
 
-/** `.root`'s padding: room for the tail, ✕ on the card's corner (6 px out) and a notice strip's (11 px out). */
+/** `.root`'s padding: room for the tail and the keys' shadows. */
 const PAD_X = 16;
 const PAD_TOP = 22;
 const PAD_BOTTOM = 16;
-/** The talk window's: the short lines under its plate reach 24 px down, and its ✕ 8 px out of the corner. */
+/** The talk window's: the short lines under its plate reach 24 px down. */
 const WINDOW_PAD_BOTTOM = 26;
 /** The panel's px per mode, for its tallest card; the input alone and the window share one size, so 回复 does not resize the panel. */
 const CARD_MAX_H = { text: 202, talk: 460, long: 640 };
 type Mode = keyof typeof CARD_MAX_H;
 /** What waits for the user has its own room: alone, or under the open input. */
 const ASK_MAX_H = { confirm: 300, question: 420 };
-/** `.both`'s gap: ✕ of the lower card reaches 11 px into it. */
+/** `.both`'s gap. */
 const ASK_GAP = 22;
-/** The hover actions' room under the text card, or over it while the tail is at its bottom; ✕ reaches 6 px into it. */
+/** The hover actions' room under the text card, or over it while the tail is at its bottom. */
 const ACTS_H = 40;
 const PANEL_W = CARD_W + 2 * PAD_X;
 /** The talk panel's inner width, which the input alone fills, and a passage's. */
@@ -748,8 +748,7 @@ export function BubbleRoot() {
             onOpen={() => input.unfold()}
             go={go}
             retryOf={retryOf}
-            acts={<Acts key={bar.id} onReply={answer} vote={vote} onStop={stop} />}
-            close={say?.onClose && <CloseAct onClose={say.onClose} />}
+            acts={<Acts key={bar.id} onReply={answer} vote={vote} onStop={stop} onClose={say?.onClose} />}
             timer={line ? timer : null}
             speaking={playing}
             hovered={subHover.hovered}

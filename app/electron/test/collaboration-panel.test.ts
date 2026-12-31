@@ -354,7 +354,7 @@ test('a text and an approval queued before a pause never reach agentd, not even 
 test('ending stops the local share after acknowledgement or one retry, leaving a newer bar alone', options, async () => {
   const ends = async (from: number) => (await phases()).slice(from).filter(p => p === 'end' || p.startsWith('withdraw'));
   // End destroys the page: click after this script has answered.
-  const end = () => page(`setTimeout(() => document.querySelector('#end button').click(), 0)`);
+  const end = () => page(`setTimeout(() => document.querySelector('#end').click(), 0)`);
   await open();
   await panel.send({ op: 'answer', phase: 'end', status: 503 });
   let before = (await phases()).length;
@@ -391,7 +391,7 @@ test('the talk key goes to the bar as soon as it is there, and to chat once the 
   await panel.send({ op: 'show', standby: true });
   assert.ok(await until(3, () => shown('#restart')));
   assert.equal(await panel.send({ op: 'routes' }), false);
-  await page(`setTimeout(() => document.querySelector('#end button').click(), 0)`);
+  await page(`setTimeout(() => document.querySelector('#end').click(), 0)`);
   assert.ok(await until(3, async () => await frame().then(f => f.frame === null)));
   assert.equal(await panel.send({ op: 'routes' }), false);
 });

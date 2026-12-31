@@ -1,5 +1,5 @@
-/* The collaboration bar: its card at the foot of its own clear window, with room round it for the ✕ (ROOM in the
-   shell's panel.ts). The card is dragged by everything on it that is no control. */
+/* The collaboration bar: its card at the foot of its own clear window, with room round it (ROOM in the shell's
+   panel.ts). The card is dragged by everything on it that is no control. */
 .bar {
   position: fixed;
   inset: auto 0 0;
@@ -38,7 +38,6 @@
 
 .card[data-pill='ended'] {
   min-height: 38px;
-  padding-right: var(--ef-sp-18);
   border-radius: 19px;
 }
 
@@ -132,10 +131,10 @@
   overflow-wrap: anywhere;
 }
 
-/* Clear of the ✕ on the corner. */
-.card:not([data-pill]) .doing > button,
-.card:not([data-pill]) .doing .status:last-child {
-  margin-right: var(--ef-sp-12);
+/* Clear of ✕ at the end of the first row. */
+.card:not([data-pill='works']) > :first-child:not(.above),
+.above > :first-child {
+  margin-right: 28px;
 }
 
 .field {
@@ -205,10 +204,15 @@
   background: currentColor;
 }
 
-/* Rides on the card's corner. */
+/* In the round of the card's corner, whatever the first row is. */
 .x {
   position: absolute;
-  top: -11px;
-  right: -10px;
+  top: 7px;
+  right: 7px;
   display: grid;
+}
+
+.card[data-pill='ended'] > .x {
+  top: 5px;
+  right: 5px;
 }

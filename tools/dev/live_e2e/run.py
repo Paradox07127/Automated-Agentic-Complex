@@ -310,7 +310,7 @@ class Harness:
     def end_session(self):
         if self.bar:
             try:
-                self.bar.evaluate("document.querySelector('#end button').click()")
+                self.bar.evaluate("document.querySelector('#end').click()")
             except (OSError, RuntimeError):
                 pass
             wait(lambda: not (self.live_state() or {}).get('on'), 10, 0.2)
@@ -621,7 +621,7 @@ class Harness:
             if 'bar' not in times:
                 if self.attach_bar():
                     times['bar'] = now
-            if 'bar' in times and 'ready' not in times and self.bar.evaluate("!!document.querySelector('#end button')?.getAttribute('aria-label')"):
+            if 'bar' in times and 'ready' not in times and self.bar.evaluate("!!document.querySelector('#end')?.getAttribute('aria-label')"):
                 times['ready'] = time.time()
             if 'on' not in times and (self.live_state() or {}).get('on'):
                 times['on'] = time.time()

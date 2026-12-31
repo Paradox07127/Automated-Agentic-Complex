@@ -129,6 +129,19 @@
     url('/game-ui/kit/deco_sns_tweet_decorate_05.png') right 21px top 30px / 10px 10px no-repeat;
 }
 
+/* ✕ takes the bar code's place on the tab. */
+.block[data-close]::after {
+  mask:
+    url('/game-ui/kit/deco_sns_tweet_decorate_05.png') right 21px top -3px / 10px 10px no-repeat,
+    url('/game-ui/kit/deco_sns_tweet_decorate_05.png') right 21px top 30px / 10px 10px no-repeat;
+}
+
+.close {
+  position: absolute;
+  top: 9.5px;
+  right: 1.5px;
+}
+
 /* While she speaks the two figures blink: the light pair and the dark pair take turns. */
 .block[data-speaking] > .figures::before {
   animation: cf-hide 900ms steps(1) infinite;
@@ -314,42 +327,4 @@
   width: 11px;
   height: 2px;
   background: rgb(255 255 255 / 0.2);
-}
-
-/* The white capsule, words centred, the dark disc at its right end. */
-.key {
-  position: relative;
-  flex: 0 1 220px;
-  min-width: 0;
-  height: 32px;
-  padding: 0 34px;
-  border: 0;
-  border-radius: 16px;
-  background: #fff;
-  box-shadow: 1px 3px 5px var(--ef-k-b30);
-  color: #000;
-  font: var(--ef-fw-medium) var(--ef-fs-title-2) / 32px var(--ef-font-sans);
-  white-space: nowrap;
-}
-
-.key:hover {
-  background: #e6e6e6;
-}
-
-.key:active {
-  translate: 0 1px;
-  box-shadow: none;
-}
-
-.disc {
-  position: absolute;
-  top: 6.5px;
-  right: 7px;
-  display: grid;
-  place-items: center;
-  width: 19px;
-  height: 19px;
-  border-radius: 50%;
-  background: #444;
-  color: #fff;
 }

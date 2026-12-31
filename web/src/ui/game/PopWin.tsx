@@ -23,9 +23,9 @@ export function PopWin({ title, aside, children, actions, close, tail }: PopWinP
             {title}
           </span>
           {aside != null && <span className={styles.aside}>{aside}</span>}
+          {close && <span className={styles.close}>{close}</span>}
         </p>
         <div className={styles.body}>{children}</div>
-        {close && <span className={styles.close}>{close}</span>}
       </section>
       {actions && <div className={styles.acts}>{actions}</div>}
     </div>

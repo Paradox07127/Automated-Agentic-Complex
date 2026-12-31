@@ -2,6 +2,7 @@ import { Component, useEffect, useRef, type ErrorInfo, type ReactNode } from 're
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { reportPageException } from '../../shell/pageException';
+import { Btn } from '../../ui/Btn';
 import { ErrBar } from '../../ui/ErrBar';
 import styles from './StackErrorBoundary.module.css';
 
@@ -31,7 +32,7 @@ function Crashed({ onRetry }: { onRetry: () => void }) {
   return (
     <div className={styles.root}>
       <div ref={ref} className={styles.line} data-region data-theme="dark">
-        <ErrBar message={t('stack.crashed')} onRetry={onRetry} />
+        <ErrBar message={t('stack.crashed')} actions={<Btn size="sm" variant="secondary" icon="refresh" onClick={onRetry}>{t('common:actions.retry')}</Btn>} />
       </div>
     </div>
   );

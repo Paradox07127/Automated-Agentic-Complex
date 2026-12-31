@@ -2,9 +2,10 @@ import { useTranslation } from 'react-i18next';
 import type { DropItem } from '../../../bridge';
 import { Btn } from '../../../ui/Btn';
 import { Icon } from '../../../ui/Icon';
-import { CloseKey, PopWin } from '../../../ui/game';
+import { PopWin } from '../../../ui/game';
 import type { DropAct, DropKind } from './drop';
 import { MAX_MESSAGE } from '../../../../../protocol/ui-bridge/desktop.mts';
+import { CloseAct } from './Acts';
 import { Tail, type TailSide } from './ConfirmCard';
 import confirm from './ConfirmCard.module.css';
 import styles from './DropCard.module.css';
@@ -79,11 +80,7 @@ export function DropCard({ kind, items, truncated, acts, tail, busy, waiting = f
       <PopWin
         title={t('bubble.drop.tag')}
         tail={<Tail to={tail} />}
-        close={
-          <span data-region="">
-            <CloseKey box={{ width: 22, height: 22 }} label={t('common:actions.close')} onClick={onClose} />
-          </span>
-        }
+        close={<CloseAct onClose={onClose} />}
         actions={
           <div className={styles.keys}>
             <Btn variant="secondary" size="sm" loading={busy === 'ask'} disabled={waiting || (busy != null && busy !== 'ask')} onClick={() => onAct('ask')}>

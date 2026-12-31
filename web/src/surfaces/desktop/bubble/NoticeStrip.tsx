@@ -5,7 +5,6 @@ import { Icon, type IconName } from '../../../ui/Icon';
 import { TimerLine } from './TimerLine';
 import type { CollapseTimer } from './useCollapse';
 import styles from './NoticeStrip.module.css';
-import foot from './TimerLine.module.css';
 
 /** The colour of a strip's kind: 任务蓝 a reminder, yellow a result, red a failure, 红点橙 usage and voice. */
 export type NoticeTone = 'remind' | 'done' | 'error' | 'warn';
@@ -26,7 +25,7 @@ interface NoticeStripProps {
   tag?: string | undefined;
   /** Its one action (打开, 查看详情), beside the words or, where they leave no room, under them. */
   one: ReactNode;
-  /** ✕, on the top right corner, on hover only; always on a due reminder, which has no time of its own. */
+  /** ✕, at the head's right end. */
   close: ReactNode;
   /** The time line along the bottom. */
   timer: CollapseTimer | null;
@@ -50,7 +49,7 @@ export function NoticeStrip({ tone, icon: sprite, word, time, title, sub, tag, o
     return () => document.removeEventListener('visibilitychange', shown);
   }, [entry]);
   return (
-    <div ref={ref} className={styles.strip} data-strip="" data-tone={tone} data-peek="" data-open={tone === 'remind' ? '' : undefined} data-region="" data-theme="dark" role={tone === 'error' ? 'alert' : 'status'} data-g="toast">
+    <div ref={ref} className={styles.strip} data-strip="" data-tone={tone} data-region="" data-theme="dark" role={tone === 'error' ? 'alert' : 'status'} data-g="toast">
       <div className={styles.head}>
         <span className={styles.icon} aria-hidden="true">
           <Icon name={sprite} size={16} />
@@ -58,6 +57,7 @@ export function NoticeStrip({ tone, icon: sprite, word, time, title, sub, tag, o
         <b data-g="label">{word}</b>
         {tag && <i className={styles.tag}>{tag}</i>}
         {time && <span className={styles.time}>{time}</span>}
+        {close && <span className={styles.close}>{close}</span>}
       </div>
       <div className={styles.body}>
         <div className={styles.words}>
@@ -68,7 +68,6 @@ export function NoticeStrip({ tone, icon: sprite, word, time, title, sub, tag, o
         {one && <span className={styles.one}>{one}</span>}
       </div>
       {timer && <TimerLine timer={timer} className={styles.timer} />}
-      {close && <div className={foot.corner}>{close}</div>}
     </div>
   );
 }

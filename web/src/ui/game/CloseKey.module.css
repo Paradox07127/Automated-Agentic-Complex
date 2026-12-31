@@ -87,10 +87,12 @@
   --quit-red: var(--ef-danger-vivid);
 }
 
-/* The sprite has the disc, the ✕ and the shadow in the picture. */
+/* The sprite has the disc and the shadow, with the ✕ cut out: ink behind it shows through on any ground. */
 :global(html[data-kit]) .close[data-icon='close']:not([data-danger]) {
   border: 0;
-  background: url('/game-ui/kit/close_btn_bg.png') center / 100% 100% no-repeat;
+  background:
+    url('/game-ui/kit/close_btn_bg.png') center / 100% 100% no-repeat,
+    radial-gradient(circle, var(--ef-g-state-ink) 34%, transparent 36%);
   box-shadow: none;
 }
 

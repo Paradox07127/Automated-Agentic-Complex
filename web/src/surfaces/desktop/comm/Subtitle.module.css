@@ -88,15 +88,7 @@
   text-align: start;
 }
 
-/* ✕ at the band's right end, and the hover row under it: they show on hover or keyboard focus. */
-.close {
-  composes: reveal from '../bubble/TimerLine.module.css';
-  position: absolute;
-  z-index: 2;
-  top: 0;
-  right: 0;
-  display: grid;
-}
+/* It shows on hover or keyboard focus. */
 
 .acts {
   composes: reveal from '../bubble/TimerLine.module.css';

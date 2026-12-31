@@ -75,12 +75,14 @@
   padding-bottom: var(--ef-sp-16);
 }
 
+/* As far from the band's right end as from its top. */
 .close {
-  position: absolute;
-  z-index: 1;
-  top: 0;
-  right: 0;
-  translate: 40% -40%;
+  flex: none;
+  margin: 0 calc(-1 * var(--ef-sp-10)) 0 auto;
+}
+
+.aside + .close {
+  margin-left: 0;
 }
 
 /* 13 of the keys' 32 px over the window, 19 under it. */

@@ -9,7 +9,7 @@
   --grant-pad: calc(var(--ef-sp-12) + var(--ef-sp-2));
   gap: var(--grant-pad);
   min-width: 300px;
-  padding: var(--grant-pad) calc(var(--ef-sp-20) + var(--ef-sp-2)) var(--grant-pad) var(--grant-pad);
+  padding: var(--grant-pad);
   /* Solid: it may stand over the list's rows. */
   background: var(--ef-hud-band);
   transform-origin: 50% 50%;
@@ -194,6 +194,11 @@
   to {
     stroke-dashoffset: 0;
   }
+}
+
+.close {
+  flex: none;
+  margin-left: auto;
 }
 
 .words {

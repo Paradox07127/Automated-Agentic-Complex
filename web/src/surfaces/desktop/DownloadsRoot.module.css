@@ -17,8 +17,18 @@
   }
 }
 
+.top {
+  composes: head from './DeskPanel.module.css';
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  padding: 0 5px 0 14px;
+  font: 600 13px / 1.4 var(--ef-font-sans);
+}
+
 .list {
-  max-height: 356px;
+  max-height: 340px;
   margin: 0;
   padding: 0 14px;
   overflow-y: auto;
@@ -84,11 +94,4 @@
   padding: 0 14px 10px;
   color: var(--ef-danger-vivid);
   font: 400 12px / 1.4 var(--ef-font-sans);
-}
-
-/* On the card's outer edge, as the bubble's. */
-.close {
-  position: absolute;
-  top: -11px;
-  right: -11px;
 }

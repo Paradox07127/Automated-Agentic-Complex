@@ -38,15 +38,16 @@ export function DownloadsRoot() {
     <div ref={ref} className={panel.cover} data-theme="dark">
       {items.length > 0 && (
         <section className={styles.card} data-region="" aria-label={t('downloads.title')}>
+          <div className={styles.top}>
+            <b>{t('downloads.title')}</b>
+            <CloseAct onClose={() => run(downloads.close())} />
+          </div>
           <ul className={styles.list}>
             {items.map((item) => (
               <Row key={item.id} item={item} onCancel={() => run(downloads.cancel(item.id))} onRestart={() => run(app.action('install_update'))} onOpen={() => win.openMain(navRoute(pageOf(item)))} />
             ))}
           </ul>
           {note && <p className={styles.note} role="alert">{note}</p>}
-          <div className={styles.close}>
-            <CloseAct onClose={() => run(downloads.close())} />
-          </div>
         </section>
       )}
     </div>

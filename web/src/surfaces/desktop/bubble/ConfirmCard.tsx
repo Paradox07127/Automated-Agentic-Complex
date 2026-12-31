@@ -7,8 +7,9 @@ import { dangerRuleText, useApprove, useSessionScope, type ApprovalStackItem } f
 import { isUrgent } from '../../../domain';
 import { navRoute } from '../../../shell/nav';
 import { Btn } from '../../../ui/Btn';
-import { CloseKey, PopWin } from '../../../ui/game';
+import { PopWin } from '../../../ui/game';
 import { useCountdown } from '../../../ui/useCountdown';
+import { CloseAct } from './Acts';
 import styles from './ConfirmCard.module.css';
 import { unmasked } from '../../../i18n/unmask';
 
@@ -24,11 +25,7 @@ export const Tail = ({ to }: { to: TailSide }) => to && (
 /** ✕ that folds the card into the status mark. */
 export function FoldKey({ onClick }: { onClick: () => void }) {
   const { t } = useTranslation('surfaces');
-  return (
-    <span data-region="">
-      <CloseKey box={{ width: 22, height: 22 }} label={t('confirm.fold')} onClick={onClick} />
-    </span>
-  );
+  return <CloseAct label={t('confirm.fold')} onClose={onClick} />;
 }
 
 interface ConfirmCardProps {

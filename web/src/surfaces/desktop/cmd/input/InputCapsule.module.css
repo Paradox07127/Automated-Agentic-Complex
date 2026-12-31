@@ -123,3 +123,10 @@
   margin-bottom: 1.5px;
   animation: var(--fade-in) 160ms linear;
 }
+
+/* A 14 px sign in its 28: the gap before it is part of it. */
+.close {
+  display: inline-flex;
+  flex: none;
+  margin: 0 0 1px calc(-1 * var(--ef-sp-6));
+}

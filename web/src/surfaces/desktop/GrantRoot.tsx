@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { fxCalm } from '../../ui/fx/motion';
 import { CloseAct } from './bubble/Acts';
-import foot from './bubble/TimerLine.module.css';
 import panel from './DeskPanel.module.css';
 import { useBrief } from '../../ui/useBrief';
 import { useOwnSize } from './hooks/useOwnSize';
@@ -85,7 +84,6 @@ export function GrantRoot() {
       <section
         ref={card}
         className={`${panel.panel} ${styles.card}`}
-        data-peek=""
         data-region={state.shown && state.phase === 'wait' ? '' : undefined}
         data-hidden={state.shown ? undefined : ''}
         data-granted={granted ? '' : undefined}
@@ -129,11 +127,9 @@ export function GrantRoot() {
           {!granted && drop && <span>{t('grant.listed')}</span>}
           {!granted && dragError && <span className={panel.err} role="alert">{t('grant.dragFailed')}</span>}
         </div>
-        {waiting && (
-          <div className={foot.corner}>
-            <CloseAct onClose={() => void getBridge().grant.close().catch((e: unknown) => console.error('grant: close failed', e))} />
-          </div>
-        )}
+        <span className={styles.close} style={waiting ? undefined : { visibility: 'hidden' }}>
+          <CloseAct onClose={() => void getBridge().grant.close().catch((e: unknown) => console.error('grant: close failed', e))} />
+        </span>
       </section>
     </div>
   );
