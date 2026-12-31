@@ -6,7 +6,7 @@ import { WaterRoot } from '../../src/surfaces/desktop/WaterRoot';
 import { WaterScene } from '../../src/surfaces/desktop/water/scene';
 import { stubMatchMedia } from './mediaStub';
 
-// 滋水's page: what the pointer and the keys do to the drone, and what the shell is told. The drawing itself needs a graphics card.
+// 射流无人机's page: what the pointer and the keys do to the drone, and what the shell is told. The drawing itself needs a graphics card.
 
 vi.mock('../../src/surfaces/desktop/water/sound', () => ({ WaterSound: class { play() {} spraying() {} landing() {} stop() {} } }));
 stubMatchMedia();
@@ -38,7 +38,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   delete window.agenticComplex;
 });
-const field = () => screen.getByRole('application', { name: '滋水' });
+const field = () => screen.getByRole('application', { name: '射流无人机' });
 /** jsdom's pointer events carry no place. */
 const pointer = (type: 'pointerMove' | 'pointerDown' | 'pointerUp', x: number, y: number, button = 0) => act(async () => {
   const e = createEvent[type](field(), { button });

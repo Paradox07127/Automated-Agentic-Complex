@@ -1,4 +1,4 @@
-// 滋水 drawn over the desktop, in page points: the drone that keeps beside the pointer, its jet, and the spray where the jet ends. One
+// 射流无人机 drawn over the desktop, in page points: the drone that keeps beside the pointer, its jet, and the spray where the jet ends. One
 // canvas, one frame loop, both only while the page is open.
 import { clamp } from '../../../../../protocol/ui-bridge/values.mts';
 import { glProgram } from '../gl';

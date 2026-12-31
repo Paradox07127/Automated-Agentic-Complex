@@ -47,7 +47,7 @@ export const ROWS = {
   motion_capture: { group: 'feature', icon: 'mocap', name: plugin('motion_capture') },
   dance: { group: 'feature', icon: 'dance', name: plugin('dance') },
   card_game: { group: 'feature', icon: 'cards', name: plugin('card_game') },
-  water_play: { group: 'feature', icon: 'drop', name: plugin('water_play') },
+  water_play: { group: 'feature', icon: 'drone', name: plugin('water_play') },
   game_dailies: { group: 'feature', icon: 'dailies', name: plugin('game_dailies') },
 } satisfies Record<string, RowSpec>;
 

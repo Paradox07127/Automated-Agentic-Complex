@@ -23,7 +23,7 @@ This manual explains what each feature of the app does, where it is, how to turn
 - [When she sleeps](her/sleep.en.md)
 - [Drop files, text or links on her](her/drop-file.en.md)
 - [Playing cards with her](her/card-game.en.md)
-- [Spraying water at her](her/water-play.en.md)
+- [Jet Drone](her/water-play.en.md)
 - [What she does on her own](her/behavior.en.md)
 - [The bubbles and icons beside her](her/bubble.en.md)
 

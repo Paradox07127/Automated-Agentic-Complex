@@ -97,7 +97,7 @@ class RitualsGlueMixin:
         return 202, {"line_id": line_id, "kind": "tap"}
 
     def sprayed(self, seconds):
-        """How long the user has sprayed her in this Water Play, which each one counts from 0."""
+        """How long the user has sprayed her since the drone came out; it counts from 0 each time."""
         before, self._sprayed = self._sprayed if seconds > self._sprayed else 0, seconds
         if before < SPRAYED_SAYS <= seconds:
             self.soaked()

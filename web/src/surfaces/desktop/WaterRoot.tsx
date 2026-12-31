@@ -10,8 +10,8 @@ import { WaterSound } from './water/sound';
 import panel from './DeskPanel.module.css';
 import styles from './WaterRoot.module.css';
 
-/** `stack.html#/water`: 滋水. The game's spray drone keeps beside the pointer and sprays where it aims while the left button is down. Native
- *  covers her screen with the page while it is open; Esc, the right button, 收起 and the wheel's 滋水 put the drone away. */
+/** `stack.html#/water`: 射流无人机. The game's spray drone keeps beside the pointer and sprays where it aims while the left button is down. Native
+ *  covers her screen with the page while it is open; Esc, the right button, 收起 and the wheel's 射流无人机 put the drone away. */
 export function WaterRoot() {
   const { t } = useTranslation('surfaces');
   const water = getBridge().water;

@@ -1,4 +1,4 @@
-// The overlay windows over the desktop: 调整全身 / 调整半身, 拍照, her annotations, 桌面打牌, the dance player's strip and lyrics, the downloads, the dragon that looks in, 滋水 and 拖进系统设置.
+// The overlay windows over the desktop: 调整全身 / 调整半身, 拍照, her annotations, 桌面打牌, the dance player's strip and lyrics, the downloads, the dragon that looks in, 射流无人机 and 拖进系统设置.
 import { app, type BrowserWindow, clipboard, ClipboardItem, nativeImage, type Rectangle, screen, shell } from 'electron';
 import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';

@@ -281,7 +281,7 @@ export const PLUGINS = [
     "id": "water_play",
     "default": true,
     "restart": "none",
-    "icon": "drop",
+    "icon": "drone",
     "section": "create",
     "entries": [
       "ring.ring"

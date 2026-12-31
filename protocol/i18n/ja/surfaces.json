@@ -222,7 +222,7 @@
     "revealWindows": "エクスプローラーで表示"
   },
   "water": {
-    "area": "水かけ",
+    "area": "噴射ドローン",
     "close": "ドローンをしまう"
   },
   "grant": {
@@ -341,8 +341,8 @@
     "goMocapDesc": "動画からモーションを抽出",
     "goPlay": "トランプ",
     "goPlayDesc": "ブラックジャックと闘地主",
-    "water": "水かけ",
-    "waterDesc": "放水ドローンでオペレーターに水をかける",
+    "water": "噴射ドローン",
+    "waterDesc": "ドローンを飛ばしてオペレーターに水をかける",
     "moreFeatures": "その他の機能",
     "moreFeaturesDesc": "各機能のON/OFFを切り替え",
     "goMmd": "ダンスページを開く",

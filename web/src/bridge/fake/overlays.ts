@@ -143,7 +143,7 @@ export function fakeCamera(): CameraOps {
   };
 }
 
-/** 滋水 on the page: she stands in the middle. */
+/** 射流无人机 on the page: she stands in the middle. */
 export function fakeWater(): WaterOps {
   const listeners = new Set<(s: WaterState) => void>();
   let state: WaterState = { her: { x: 0, y: 0, width: 184, height: 540 }, landing: false };

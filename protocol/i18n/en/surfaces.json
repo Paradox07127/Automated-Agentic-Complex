@@ -227,7 +227,7 @@
     "revealWindows": "Show in File Explorer"
   },
   "water": {
-    "area": "Water Play",
+    "area": "Jet Drone",
     "close": "Put the drone away"
   },
   "grant": {
@@ -347,7 +347,7 @@
     "goMocapDesc": "Take a motion from a video",
     "goPlay": "Cards",
     "goPlayDesc": "Twenty-one or Dou Dizhu",
-    "water": "Water Play",
+    "water": "Jet Drone",
     "waterDesc": "Send out a drone and spray the Operator",
     "moreFeatures": "More Features",
     "moreFeaturesDesc": "Turn features on or off",

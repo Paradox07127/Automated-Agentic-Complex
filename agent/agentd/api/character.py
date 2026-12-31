@@ -314,7 +314,7 @@ class CharacterMixin:
                 self.json(500, {"error": "not_stored", "detail": str(failure)})
 
     def _record(self, body):
-        seconds = body.get("seconds", 0)  # of being sprayed in this Water Play
+        seconds = body.get("seconds", 0)  # of being sprayed since the drone came out
         if body["kind"] == "spraying":
             self.server.sprayed(seconds)
             return self._no_content()

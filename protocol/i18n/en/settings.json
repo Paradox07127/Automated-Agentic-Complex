@@ -538,7 +538,7 @@
       "motion_generation": "Kimodo motion generate GPU",
       "motion_capture": "video motion capture mocap hands face eyes",
       "card_game": "cards twenty-one blackjack dou dizhu game play",
-      "water_play": "water spray splash drone wet squirt",
+      "water_play": "jet drone water spray splash wet squirt",
       "game_dailies": "Endfield Arknights dailies daily tasks auto MaaEnd MAA maa-cli",
       "dance": "dance MMD VMD import music camera",
       "screen_awareness": "observe screen activity attention window text timeline browser",
@@ -658,7 +658,7 @@
     "cardSounds": "cards blackjack dou dizhu sound effects voice mute",
     "cardMusic": "cards background music soundtrack",
     "cardVolume": "cards volume loudness",
-    "waterVolume": "water spray drone volume loudness mute",
+    "waterVolume": "jet drone water spray volume loudness mute",
     "hk_quick": "shortcut input",
     "hk_look": "screenshot shortcut read",
     "hk_hide": "shortcut",
@@ -900,7 +900,7 @@
       "tip": "Game rules run locally with no model account needed. If a model is set up, it gets the game as the Operator sees it when you talk at the table or the Operator speaks up at a key moment, such as a bomb or a bust (billed by model usage); in Dou Dizhu that never includes your hand. Turning it off ends the current game."
     },
     "water_play": {
-      "desc": "Once on, pick Features › Water Play on the Quick Wheel and spray the Operator with a water drone.",
+      "desc": "Once on, pick Features › Jet Drone on the Quick Wheel and spray the Operator with water.",
       "tip": "Hold the left mouse button to spray. The Operator dodges, and hair and clothes get wet and dry again over time. It all runs on this computer; if a model is set up, the Operator may say something after about 10 seconds of it (billed by model usage)."
     },
     "game_dailies": {

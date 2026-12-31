@@ -1,4 +1,4 @@
-// 滋水's window over the screen under her foot: `stack.html#/water` aims the drone's water at the pointer, this side tells the renderer while it
+// 射流无人机's window over the screen under her foot: `stack.html#/water` aims the drone's water at the pointer, this side tells the renderer while it
 // lands on her. The page closes it once the drone has left.
 import type { WaterState } from '../../../../protocol/ui-bridge/desktop.mts';
 import { BridgeFailure } from '../common/bridge.ts';

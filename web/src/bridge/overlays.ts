@@ -74,7 +74,7 @@ export interface PhotoOps {
   close(): Promise<void>;
 }
 
-// `water.*`: 滋水's aiming page.
+// `water.*`: 射流无人机's aiming page.
 export type { WaterState };
 
 export interface WaterOps {

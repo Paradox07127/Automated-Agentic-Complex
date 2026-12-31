@@ -1,4 +1,4 @@
-// The drone's and the water's sounds under game-ui/water/ (audio.json), at 滋水音量.
+// The drone's and the water's sounds under game-ui/water/ (audio.json), at 射流无人机音量.
 import { getBridge } from '../../../bridge';
 import { playOnSpeaker } from '../../../data/speaker';
 

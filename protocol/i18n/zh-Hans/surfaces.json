@@ -222,7 +222,7 @@
     "revealWindows": "在资源管理器中显示"
   },
   "water": {
-    "area": "滋水",
+    "area": "射流无人机",
     "close": "收起无人机"
   },
   "grant": {
@@ -341,8 +341,8 @@
     "goMocapDesc": "在角色页从视频提取动作",
     "goPlay": "打牌",
     "goPlayDesc": "与{{ta}}玩 21 点或斗地主",
-    "water": "滋水",
-    "waterDesc": "放出射流无人机，对准{{ta}}滋水",
+    "water": "射流无人机",
+    "waterDesc": "放出无人机，对准{{ta}}喷水",
     "moreFeatures": "更多功能",
     "moreFeaturesDesc": "在功能页开关各项功能",
     "goMmd": "打开舞蹈页",

@@ -116,7 +116,7 @@ export function playItems(s: DesktopState | null): CmdItem[] {
     on('motion_generation') && { id: 'goGenerate', label: t('surfaces:ring.goGenerate'), icon: 'motion-new', desc: t('surfaces:ring.goGenerateDesc'), to: { page: 'character', pane: 'generate' } },
     on('motion_capture') && { id: 'goMocap', label: t('surfaces:ring.goMocap'), icon: 'mocap', desc: t('surfaces:ring.goMocapDesc'), to: { page: 'character', pane: 'mocap' } },
     on('card_game') && { id: 'playCards', label: t('surfaces:ring.goPlay'), icon: 'cards', desc: t('surfaces:ring.goPlayDesc') },
-    on('water_play') && { id: 'water', label: t('surfaces:ring.water'), icon: 'drop', desc: t('surfaces:ring.waterDesc'), ...(off && { off }) },
+    on('water_play') && { id: 'water', label: t('surfaces:ring.water'), icon: 'drone', desc: t('surfaces:ring.waterDesc'), ...(off && { off }) },
     on('screen_live') && { id: 'collaborate', label: t('surfaces:ring.collaborate'), icon: 'together', desc: t('surfaces:ring.shareHint'), ...(off && { off }) },
     on('watch_together') && (s?.watch?.watch
       ? { id: 'stopWatch', label: t('surfaces:ring.stopWatch'), icon: 'stop', desc: ellipsize(watchedName(s.watch.watch.window), 32), on: true }

@@ -59,7 +59,7 @@ describe('what 总览 stands for', () => {
     await waitFor(() => expect(row('shell')?.textContent).toContain('开发版'));
     const names = [...document.querySelectorAll('[data-row]')].map((x) => x.querySelector('b')!.textContent);
     expect(names.slice(0, 10)).toEqual(['后台服务', 'AI 引擎', '模型服务', '语音', 'GPT-SoVITS 接口', 'OpenAI 兼容接口', 'Breeze 服务', '角色画面', '应用界面', '系统助手']);
-    expect(names.slice(10).sort()).toEqual(['派发任务与定时任务', '电脑操作', '滋水', '屏幕识读', '屏幕感知', '实时桌面协作', '一起看', '每日简报', '智能体会话', '外部智能体接入', '动作生成', '视频动捕', '舞蹈', '和角色打牌', '游戏日常'].sort());
+    expect(names.slice(10).sort()).toEqual(['派发任务与定时任务', '电脑操作', '射流无人机', '屏幕识读', '屏幕感知', '实时桌面协作', '一起看', '每日简报', '智能体会话', '外部智能体接入', '动作生成', '视频动捕', '舞蹈', '和角色打牌', '游戏日常'].sort());
     expect(screen.queryByRole('group', { name: '未开启' })).toBeNull();
   });
 

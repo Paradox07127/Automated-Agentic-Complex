@@ -11,7 +11,7 @@ export const DESKTOP_ACTIONS = [
   'freeRoam', 'resetPosition',
   /** Her wheel's 拍照: the photo bar under her. */
   'photo',
-  /** Her wheel's 滋水: opens the aiming page over her screen, or puts it away. */
+  /** Her wheel's 射流无人机: opens the aiming page over her screen, or puts it away. */
   'water',
   'quit', 'resetBoxes', 'openStack', 'quickInput',
   /** 说话 on her hover buttons, `arg` a PressPhase. */

@@ -180,7 +180,7 @@ class FirstGreetingTest(test_server.FeedServerCase):
 
     def test_sprayed_for_a_while_she_says_a_line_unless_she_dances_or_has_no_model(self):
         def soak():
-            """One Water Play long enough for a line."""
+            """One outing of the drone long enough for a line."""
             return [self.request("POST", "/interaction/record", {"kind": "spraying", "seconds": n})[0] for n in (5, 10, 15)][-1]
         with patch.object(self.server.spatial, "dancing", lambda: True):
             self.assertEqual((soak(), self.said()), (204, []))
