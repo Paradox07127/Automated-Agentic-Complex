@@ -139,6 +139,13 @@ it('leaves out of the background lane what only the chat engine sees', () => {
   expect(shot(['computer_use'], 'codex')).toEqual(['屏幕上的文字和窗口标题']);
 });
 
+it('sends what is watched to the background engine only while she may speak up by herself', () => {
+  const watch = i18n.t('settings:feature.outbound.watch');
+  const lanes = (speakUp: boolean) => ['模型服务', '后台用的模型'].map((dest) => to(sent(['watch_together', 'light_ai'], { speakUp }, engines({})), dest).includes(watch));
+  expect(lanes(true)).toEqual([true, true]);
+  expect(lanes(false)).toEqual([true, false]);
+});
+
 it('says nothing goes to an engine that is not ready', () => {
   const out = { ready: false, error: 'native_login_required' };
   let list = sent(['light_ai', 'screen_awareness'], {}, engines(out));
