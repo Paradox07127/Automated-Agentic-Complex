@@ -41,7 +41,7 @@
     "char": {
       "label": "Operator",
       "title": "Choose an Operator",
-      "lead": "Choose an Operator. When she appears on the desktop, hover to interact or right-click for the Quick Wheel.",
+      "lead": "Choose an Operator. When the Operator appears on the desktop, hover to interact or right-click for the Quick Wheel.",
       "info": "You can also import your own model (VRM, PMX, GLB, glTF, FBX). You can skip this and choose later on the Operator page."
     },
     "chat": {

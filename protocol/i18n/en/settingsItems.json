@@ -306,7 +306,7 @@
     },
     "render_camera_auto_closeup": {
       "off": "Off",
-      "events": "Moves In When You Pat or Pinch Her, or She Speaks Up"
+      "events": "Moves In on a Pat, a Pinch, or When the Operator Speaks Up"
     },
     "render_camera_track": {
       "off": "In Place",

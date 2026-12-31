@@ -257,11 +257,11 @@
       "reply": "the conversation",
       "live": "the live desktop collaboration",
       "task": "a task",
-      "coding": "a coding session",
+      "coding": "an agent session",
       "dailies": "the game dailies",
       "service": "the work that keeps the background service busy"
     },
-    "note": " Switching it restarts the background service for a few seconds; a conversation, task or coding session in progress finishes first. A feature that reads or sends content stops as soon as you turn it off.",
+    "note": " Switching it restarts the background service for a few seconds; a conversation, task or agent session in progress finishes first. A feature that reads or sends content stops as soon as you turn it off.",
     "restartNow": "Restart Now",
     "switchOn": "turn on “{{name}}”",
     "switchOff": "turn off “{{name}}”",
@@ -1240,7 +1240,7 @@
         "personal_agent": "The report says what background tasks finished",
         "screen_reading": "The report can name the sites you visited",
         "screen_awareness": "The report can say which apps you used and for how long",
-        "coding_sessions": "The report says how coding sessions went"
+        "coding_sessions": "The report says how agent sessions went"
       }
     },
     "does": {
