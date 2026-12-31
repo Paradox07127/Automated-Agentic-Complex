@@ -77,6 +77,16 @@ class PlayRoutesTest(unittest.TestCase):
             self.assertEqual(self.call("POST", path, body), (409, {"error": "character_hidden"}))
         self.assertIsNone(self.server.card_table.game)
 
+    def test_the_deal_to_go_on_from_is_that_of_the_last_game_that_began(self):
+        support.enable_plugins(self, "card_game")
+        self.call("POST", "/play/blackjack/start", {"players": 3, "level": "hard"})
+        self.server.avatar["visible"] = False
+        self.assertEqual(self.call("POST", "/play/landlord/start", {"level": "easy"})[0], 409)
+        self.assertEqual(self.server.card_dealt, {"game": "twenty_one", "level": "hard", "players": 3})
+        self.server.avatar["visible"] = True
+        self.call("POST", "/play/landlord/start", {"level": "easy"})
+        self.assertEqual(self.server.card_dealt, {"game": "dou_dizhu", "level": "easy", "players": 3})
+
     def test_she_leaves_the_table_once_the_user_did_nothing_for_ten_minutes(self):
         support.enable_plugins(self, "card_game")
         start(self.server)

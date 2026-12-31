@@ -104,6 +104,14 @@ class RemarkTest(Seated):
                     self.assertNotIn("x 10", said[0], "history keeps this text; her hand is in the material alone")
                     self.assertIn("4 x 10", self.said.call_args.kwargs["material"])
 
+    def test_a_remark_on_one_game_is_not_made_in_the_next(self):
+        game = self.lay(dealt(user="33334567"))
+        self.plays(game, game.hands[0][:4])
+        recheck = self.said.call_args.kwargs["recheck"]
+        self.assertTrue(recheck())
+        self.lay(dealt())
+        self.assertFalse(recheck())
+
     def test_she_keeps_quiet_when_muted_or_told_not_to_speak_up(self):
         for quiet in (lambda: setattr(self.server, "muted", True), lambda: setattr(self.server.gate, "enabled", False),
                       lambda: setattr(self.server.gate, "dnd", True)):

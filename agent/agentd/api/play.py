@@ -40,12 +40,17 @@ def _answer(h, begins):
         h.json(409, {"error": "character_hidden"})
 
 
-def begin(server, game, level, players=2, answer=lambda view: None):
-    """Deals a game to her and the user, over the one on the table; False while she is hidden. answer: gets it before she sits."""
-    server.card_dealt = {"game": game, "level": level, "players": players}
+def begin(server, game, level, players=None, answer=lambda view: None):
+    """Deals a game to her and the user, over the one on the table; False while she is hidden. players: None: as many as last time. answer: gets it
+    before she sits."""
+    players = players or (getattr(server, "card_dealt", None) or {"players": 2})["players"]
+
+    def dealt(view):
+        server.card_dealt = {"game": game, "level": level, "players": players}
+        answer(view)
     if game == "dou_dizhu":
-        return _start(server, partial(Landlord, level=level), 1, answer=answer)
-    return _start(server, partial(Game, extras=players - 2, level=level), players - 2, answer=answer)
+        return _start(server, partial(Landlord, level=level), 1, answer=dealt)
+    return _start(server, partial(Game, extras=players - 2, level=level), players - 2, answer=dealt)
 
 
 def landlord(h, body):
@@ -227,9 +232,10 @@ def _moment(game):
 
 def _say(server, facts, aim):
     """A line of her own at the table, unless something else is being said."""
-    if server.character is not None and _may_say(server):
+    game = server.card_table.game
+    if game is not None and server.character is not None and _may_say(server):
         server.claim_line(f"cardgame-{secrets.token_hex(6)}", cue("card_game", facts, aim.format(user=server.user_title())),
-                          recheck=lambda: _may_say(server) and server.card_table.game is not None,
+                          recheck=lambda: _may_say(server) and server.card_table.game is game,
                           reason={"code": "card_game"}, material=doing.told(server))
 
 
