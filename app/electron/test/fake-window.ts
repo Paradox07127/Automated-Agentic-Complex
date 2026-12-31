@@ -16,7 +16,7 @@ export function fakeWindow(id: number, calls: string[] = [], handlers = new Map<
     hide: () => calls.push('hide'),
     focus: () => calls.push('focus'),
     setFocusable: (on: boolean) => calls.push(`focusable ${on}`),
-    setIgnoreMouseEvents: (on: boolean) => calls.push(`ignore ${on}`),
+    setIgnoreMouseEvents: (on: boolean, o?: { forward?: boolean }) => calls.push(`ignore ${on}${on && o?.forward ? ' forward' : ''}`),
     getBounds: () => bounds,
     setBounds: (b: typeof bounds) => {
       bounds = b;

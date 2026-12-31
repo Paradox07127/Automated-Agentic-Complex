@@ -136,7 +136,7 @@ test('a drag that leaves the bar keeps the pointer until it is let go', () => {
     assert.equal(s.made[0]!.at(-1), 'ignore false');
     s.emit('before-mouse-event', {}, { type: 'mouseUp', button: 'left', x: 580, y: 2 });
     s.overlay.tick();
-    assert.equal(s.made[0]!.at(-1), 'ignore true');
+    assert.equal(s.made[0]!.at(-1), 'ignore true forward');
     // Let go where the page does not hear it.
     Object.assign(s.cursor, { x: 700, y: 780 });
     s.overlay.tick();
@@ -147,7 +147,7 @@ test('a drag that leaves the bar keeps the pointer until it is let go', () => {
     assert.equal(s.made[0]!.at(-1), 'ignore false');
     s.emit('before-mouse-event', {}, { type: 'mouseMove', modifiers: [], x: 580, y: 2 });
     s.overlay.tick();
-    assert.equal(s.made[0]!.at(-1), 'ignore true');
+    assert.equal(s.made[0]!.at(-1), 'ignore true forward');
   } finally {
     s.overlay.stop();
   }

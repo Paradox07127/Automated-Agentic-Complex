@@ -157,7 +157,7 @@ export class CollaborationPanel {
 
   private reach() {
     const win = this.open();
-    if (!win || this.pressed) return;
+    if (!win || !this.ready || this.pressed) return;
     const b = win.getBounds(), at = screen.getCursorScreenPoint(), card = this.card();
     const under = !!card && this.targets.some(t => overlaps(card, t));
     const through = !this.held && (under || !!this.slide || !this.solid.some(r => within(r, at.x - b.x, at.y - b.y)));

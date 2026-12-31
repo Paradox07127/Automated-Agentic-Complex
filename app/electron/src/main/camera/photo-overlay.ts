@@ -136,11 +136,15 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
         this.picking = true;
         // The folder's window is under this one's level.
         win.hide();
+        win.setIgnoreMouseEvents(true);
         try {
           if (await this.o.pickFolder()) this.push({ folder: this.o.folder() });
         } finally {
           this.picking = false;
-          if (this.state && this.win === win) win.showInactive();
+          if (this.state && this.win === win) {
+            win.showInactive();
+            this.setClicksAgain();
+          }
         }
         return null;
       },
@@ -168,6 +172,10 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
         return null;
       },
     };
+  }
+
+  override tick(): void {
+    if (!this.picking) super.tick();
   }
 
   protected cancel(): void {

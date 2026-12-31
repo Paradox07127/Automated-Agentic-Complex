@@ -83,8 +83,8 @@ export class DesktopPanel implements FollowPanel {
   private thawFrom: number | null = null;
   private pointerOutside = false;
   private pressedInRegion = false;
-  /** Whether clicks pass through; null when something else may have changed it. */
-  private ignoring: boolean | null = true;
+  /** Whether clicks pass through; null while it is hidden, and when something else may have changed it. */
+  private ignoring: boolean | null = null;
   private hideTimer: ReturnType<typeof setTimeout> | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private commandRequested = false;
@@ -254,7 +254,7 @@ export class DesktopPanel implements FollowPanel {
     if (this.idleTimer !== null) clearTimeout(this.idleTimer);
     this.hideTimer = this.idleTimer = null;
     this.isShown = this.isHeld = this.awaitingFrame = this.keyOnShow = this.commandRequested = false;
-    this.ignoring = true;
+    this.ignoring = null;
     this.pageFailed = false;
     this.frame = this.preferredSize = null;
     this.clearRegions();
@@ -544,8 +544,9 @@ export class DesktopPanel implements FollowPanel {
     if (this.isCommand && this.win) this.win.setBounds({ ...this.win.getBounds(), width: CLOSED_SIZE, height: CLOSED_SIZE }, false);
     this.awaitingFrame = false;
     this.isShown = false;
-    if (!this.ignoring) this.win?.setIgnoreMouseEvents(true, { forward: true });
-    this.ignoring = true;
+    this.win?.setIgnoreMouseEvents(true);
+    this.ignoring = null;
+    this.lastPollKey = null;
     this.pressedInRegion = false;
     this.drag = this.press = null;
     this.frozen = false;

@@ -120,11 +120,11 @@ test('the panel window: a pointer that moves onto a region takes the next click 
     contents.emit('before-mouse-event', { preventDefault() {} }, { type: 'mouseMove', x, y });
   };
   moveTo(5, 5);
-  assert.deepEqual(ignored, []);
+  assert.deepEqual(ignored, [true]);
   moveTo(20, 20);
-  assert.deepEqual(ignored, [false]);
+  assert.deepEqual(ignored, [true, false]);
   moveTo(250, 20);
-  assert.deepEqual(ignored, [false, true]);
+  assert.deepEqual(ignored, [true, false, true]);
   p.stop();
 });
 
@@ -137,17 +137,17 @@ test('the panel window: while click-through-all is on the pointer over a region 
   p.start();
   p.setInteractiveRegions([{ x: 10, y: 10, width: 200, height: 100, drag: false }], []);
   p.move(r(100, 100, 300, 200), false);
-  assert.deepEqual(ignored, [false], 'the pointer is over the region');
+  assert.deepEqual(ignored, [true, false], 'the pointer is over the region');
   passAll = true;
   p.tick();
-  assert.deepEqual(ignored, [false, true]);
+  assert.deepEqual(ignored, [true, false, true]);
   passAll = false;
   p.tick();
-  assert.deepEqual(ignored, [false, true, false]);
+  assert.deepEqual(ignored, [true, false, true, false]);
   // Moving/resizing the interactive region while keeping the same count must still update ignoreMouseEvents.
   p.setInteractiveRegions([{ x: 300, y: 10, width: 100, height: 100, drag: false }], []);
   p.tick();
-  assert.deepEqual(ignored, [false, true, false, true]);
+  assert.deepEqual(ignored, [true, false, true, false, true]);
 });
 
 test('a window she is drawn behind cuts the bubble out where it lies over the bubble, and clicks there pass through', async () => {

@@ -434,6 +434,8 @@ export function releaseKeyWindow(win: BrowserWindow): void {
  * passing through until the pointer reaches an interactive region, and on macOS clicks in it never activating the app
  * (`_setPreventsActivation:`; on Windows `overlayOptions` already made it unfocusable, each show or focus raises
  * the shown overlays, and one that hides while it holds the foreground gives it back); `addon` is the macOS one, null elsewhere.
+ * Only a window that shows asks for `forward`: on Windows Electron then hooks the whole system's mouse on this thread, and
+ * the pointer stalls in every app while this thread is busy.
  */
 export function makeOverlay(win: BrowserWindow, overlay: Overlay, addon: Pick<MacAddon, 'setPreventsActivation'> | null,
   platform: ShellPlatform = shellPlatform()): void {
@@ -451,7 +453,7 @@ export function makeOverlay(win: BrowserWindow, overlay: Overlay, addon: Pick<Ma
     win.on('closed', () => windowsOverlays.delete(win));
   }
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
-  win.setIgnoreMouseEvents(true, { forward: true });
+  win.setIgnoreMouseEvents(true);
   if (mac) win.setHiddenInMissionControl(true);
   if (mac && addon) addon.setPreventsActivation(win.getNativeWindowHandle(), overlay === 'annotate');
 }

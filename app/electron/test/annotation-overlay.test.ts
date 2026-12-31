@@ -60,16 +60,21 @@ test('a label stays private while it may still be on the compositor, even after 
   } finally { overlay.stop(); }
 });
 
-test('while she acts one window serves every step, stays out of her pictures between them and takes no click', (t) => {
+test('while she acts one window serves every step, hears no pointer until its first mark, stays out of her pictures between them and takes no click', (t) => {
   const o = overlayWith();
   t.after(() => o.overlay.stop());
   const destroyed = () => o.calls.filter((c) => c === 'destroy').length;
   o.overlay.prepareAction(true);
+  // What its page reports as it loads, and a step of hers before the first mark.
+  o.call('window.setInteractiveRegions', []);
+  o.overlay.setClicksAgain();
+  assert.deepEqual(o.calls.filter((c) => c.endsWith('forward')), []);
   o.overlay.set(BOX);
+  assert.equal(o.calls.at(-1), 'ignore true forward');
   o.call('window.setInteractiveRegions', [{ x: 0, y: -50, width: 50, height: 100 }]);
   assert.equal(o.calls.filter((c) => c.startsWith('ignore')).at(-1), 'ignore false');
   o.overlay.set([]);
-  assert.equal(o.calls.filter((c) => c.startsWith('ignore')).at(-1), 'ignore true');
+  assert.equal(o.calls.filter((c) => c.startsWith('ignore')).at(-1), 'ignore true forward');
   assert.equal(o.overlay.drawingWindow, 720);
   assert.deepEqual(o.overlay.occupied(), []);
   o.overlay.set(BOX);

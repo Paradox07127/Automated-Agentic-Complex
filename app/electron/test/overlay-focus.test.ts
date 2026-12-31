@@ -46,6 +46,26 @@ test('overlay: on Windows her bubble shows without taking focus; 快速输入 tu
   q.stop();
 });
 
+test('overlay: a panel is forwarded the pointer\'s moves only while it shows, also when it shows again where it was: on Windows the shell stands in every mouse move of the computer while one window is', () => {
+  const { win } = fakeWindow(overlayOptions('windows'));
+  let forwarded: boolean | undefined;
+  Object.assign(win, { setAlwaysOnTop() {}, setVisibleOnAllWorkspaces() {}, setHiddenInMissionControl() {}, isVisible: () => false,
+    setIgnoreMouseEvents: (ignore: boolean, o?: { forward?: boolean }) => { forwarded = ignore && o?.forward === true; } });
+  makeOverlay(win, 'bubble', null, 'windows');
+  const b = panel('bubble', win);
+  b.start();
+  assert.equal(forwarded, false, 'made');
+  for (let i = 0; i < 2; i += 1) {
+    b.setInteractiveRegions([{ x: 0, y: 0, width: 380, height: 60, drag: false }], []);
+    b.move({ x: 400, y: 600, w: 380, h: 200 }, false);
+    assert.equal(forwarded, true, 'shown');
+    b.close();
+    assert.equal(forwarded, false, 'hidden');
+  }
+  b.stop();
+  win.emit('closed');
+});
+
 /** An HWND as `getNativeWindowHandle` gives it on Windows. */
 function hwnd(n: number): Buffer {
   const b = Buffer.alloc(8);

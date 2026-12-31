@@ -58,8 +58,8 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
   /** A press that began in a region is not let go yet. */
   private readonly held = new Set<Electron.MouseInputEvent['button']>();
   protected get pressing(): boolean { return this.held.size > 0; }
-  /** Whether clicks pass through; null when something else may have changed it. */
-  private ignoring: boolean | null = true;
+  /** Whether clicks pass through; null before it shows, and when something else may have changed it. */
+  private ignoring: boolean | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private unpress: (() => void) | null = null;
 
@@ -98,10 +98,10 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
 
   stop(): void { this.end(); }
 
-  /** Flips click-through over the regions. */
+  /** Flips click-through over the regions, while it shows. */
   tick(): void {
     const win = this.win;
-    if (!win || win.isDestroyed() || this.dragging) return;
+    if (!win || win.isDestroyed() || !this.timer || this.dragging) return;
     const b = win.getBounds(), m = this.o.cursor();
     const interactive = this.open && !this.o.through?.() && this.regions.some((r) => within(r, m.x - b.x, m.y - b.y));
     if (this.ignoring === !interactive) return;
@@ -180,8 +180,8 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
     this.win = null;
     if (!win || win.isDestroyed()) return;
     win.setFocusable(false);
-    if (!this.ignoring) win.setIgnoreMouseEvents(true, { forward: true });
-    this.ignoring = true;
+    win.setIgnoreMouseEvents(true);
+    this.ignoring = null;
     win.destroy();
   }
 

@@ -21,10 +21,10 @@ test('桌面打牌 covers the screen but takes clicks only over its keys, and a 
   ops.get('window.setInteractiveRegions')!([[{ x: 1200, y: 800, width: 100, height: 36 }]], undefined as never);
   cursor = { x: 600, y: 400 };
   t.mock.timers.tick(40);
-  assert.deepEqual(calls, ['ignore false', 'ignore true']);
+  assert.deepEqual(calls, ['ignore false', 'ignore true forward']);
   // The helper may have changed the window for a step of hers.
   overlay.setClicksAgain();
-  assert.deepEqual(calls.slice(2), ['ignore true']);
+  assert.deepEqual(calls.slice(2), ['ignore true forward']);
   emit('render-process-gone');
   assert.equal(calls.at(-1), 'destroy');
 });

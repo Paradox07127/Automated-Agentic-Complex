@@ -16,10 +16,10 @@ import { sleep, until } from './wait.ts';
 
 const MAIN: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } };
 
-function overlayWith(ports: PhotoPorts) {
+function overlayWith(ports: PhotoPorts, calls: string[] = []) {
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
   const overlay = new PhotoOverlayWindow({
-    url: 'agentic-complex-ui://app/stack.html#/photo', makeWindow: () => fakeWindow(43).win,
+    url: 'agentic-complex-ui://app/stack.html#/photo', makeWindow: () => fakeWindow(43, calls).win,
     // Main screen 900 high, y down.
     toDip: (r) => ({ x: r.x, y: 900 - (r.y + r.h), width: r.w, height: r.h }),
     fromC3: (b) => b, screens: () => [MAIN], cursor: () => ({ x: 0, y: 0 }),
@@ -35,20 +35,26 @@ test('over C3: a picture goes into the chosen folder; her pose and filter last u
     fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
   await link.start();
   link.rendererStarted();
-  const saved: string[] = [], poses: (string | null)[] = [];
+  const saved: string[] = [], poses: (string | null)[] = [], calls: string[] = [];
+  const clicks = () => calls.filter((c) => c.startsWith('ignore')).at(-1);
   const captureDir = join(dir, 'Pictures', 'Agentic Complex');
   let chosen = join(dir, 'chosen');
   mkdirSync(chosen);
   let held: string | null = 'sit', posed = Promise.resolve();
   const o = overlayWith({
     link, captureDir, captureSaved: (path) => saved.push(path), log: () => {}, filter: () => 'warm',
-    folder: () => photoFolder(dir) ?? captureDir, pickFolder: async () => { savePhotoFolder(dir, chosen); return true; },
+    folder: () => photoFolder(dir) ?? captureDir, pickFolder: async () => {
+      o.overlay.setClicksAgain();
+      assert.equal(clicks(), 'ignore true', 'hidden behind the folder\'s window');
+      savePhotoFolder(dir, chosen);
+      return true;
+    },
     poses: { list: () => [{ id: 'sit', title: '坐' }, { id: 'pose', title: '拍照姿势' }], current: () => held, set: async (id) => {
       poses.push(id);
       await posed;
       held = id;
     } },
-  });
+  }, calls);
   try {
     const a = new FakeAvatar(link);
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 3, character: 'aster', capabilities: ['capture'] });
@@ -58,6 +64,7 @@ test('over C3: a picture goes into the chosen folder; her pose and filter last u
     await o.call('photo.pose', 'pose');
     await o.call('photo.filter', 'cold');
     await o.call('photo.folder');
+    assert.equal(clicks(), 'ignore true forward', 'back');
     const file = 'Endfield-aster-20261120-101010.png', second = 'Endfield-aster-20261120-101010-2.png';
     const shoot = async (name: string, meanwhile = async () => {}) => {
       a.got.length = 0;
