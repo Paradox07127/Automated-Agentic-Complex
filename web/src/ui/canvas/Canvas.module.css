@@ -53,6 +53,12 @@
   transform-origin: 0 0;
 }
 
+/* Every node is painted anew in each frame of a pan, unless the world has a layer. Only while it moves: the layer takes memory, and
+   at a zoom between two whole ones it draws the words softer. */
+.root:is([data-panning], [data-wheeling]) .world {
+  backface-visibility: hidden;
+}
+
 .foot {
   position: absolute;
   inset: auto var(--ef-sp-20) var(--ef-sp-16);
