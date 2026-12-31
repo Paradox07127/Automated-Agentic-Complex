@@ -1,6 +1,6 @@
 import { lazy, startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Outlet, useRouterState } from '@tanstack/react-router';
+import { Outlet, rootRouteId, useRouterState } from '@tanstack/react-router';
 import { presses } from '../bridge/platformText';
 import { FindKey, MODAL_ROOT_ID, overlayOpen } from '../ui';
 import { useHotkeyNames } from './hotkeys';
@@ -65,7 +65,8 @@ export function Layout() {
   const [right, setRight] = useState<HTMLDivElement | null>(null);
   const [action, setAction] = useState<HTMLDivElement | null>(null);
   const [bottom, setBottom] = useState<HTMLDivElement | null>(null);
-  const content = useRef<HTMLDivElement>(null);
+  // `route` is the next page already while <Outlet> still draws the last one, until the next has loaded.
+  const outlet = useRouterState({ select: (s) => s.matches.at(-1)?.routeId === (route ? `/${route.id}` : rootRouteId) });
   const [bars, setBars] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!bars) return;
@@ -202,14 +203,14 @@ export function Layout() {
             {slot.deco && <DecoLayer {...slot.deco} />}
             {!guide && <ComputerUseBanner />}
             <div ref={setBars} className={styles.bars} data-slot="bars" />
-            <div ref={content} className={styles.content} data-shell="content">
-              <PageExit host={content} id={route?.id ?? 'not-found'}>
-                <PageReads page={route?.id}>
-                  <FindKey value={names.hk_find ?? ''}>
-                    <Outlet />
-                  </FindKey>
-                </PageReads>
-              </PageExit>
+            <div className={styles.content} data-shell="content">
+              <PageReads page={route?.id}>
+                <FindKey value={names.hk_find ?? ''}>
+                  <PageExit id={route?.id ?? 'not-found'} underTop={!!underTop}>
+                    {outlet && <Outlet />}
+                  </PageExit>
+                </FindKey>
+              </PageReads>
             </div>
             <div ref={setBottom} className={styles.bottomBar} data-shell="bottom-bar" data-slot="bottom" />
           </main>

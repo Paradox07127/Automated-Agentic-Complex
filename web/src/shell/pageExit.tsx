@@ -1,87 +1,76 @@
-import { Component, type ReactNode, type RefObject } from 'react';
+import { Component, createRef, type ReactNode } from 'react';
 import { gameClips } from '../design/gameClips.generated';
 import { fxCalm, playOnce } from '../ui/fx';
 import { runsEnd, startClip } from '../ui/fx/ToggleClip';
+import styles from './pageExit.module.css';
 import { findRoute } from './registry';
 
 /** Pages without a clip, or whose clip finds none of its nodes, fade with missionOut's timing. */
 const FADE = gameClips.missionOut;
-/** SVG attributes that name another node by url(#id). */
-const URL_ATTRS = ['fill', 'stroke', 'mask', 'clip-path', 'filter'] as const;
-const URL_REFS = URL_ATTRS.map((a) => `[${a}^="url(#"]`).join(',');
-/** Copies made so far; it tells each copy's ids apart. */
-let copies = 0;
 
 export interface PageExitProps {
   /** Route id of the location; a change of search params alone keeps it. */
   id: string;
-  /** The scrolling `.content` box the pages render into. */
-  host: RefObject<HTMLElement | null>;
+  /** The page's own ground starts at the window's top edge, under the top. */
+  underTop: boolean;
   children: ReactNode;
 }
 
-interface Copy {
+interface Leaving {
   id: string;
-  box: HTMLElement;
-  ghost: HTMLElement;
+  page: HTMLElement;
+  scrollTop: number;
 }
 
-/**
- * When the route id changes, the page that leaves stays on screen as an inert copy while its out clip plays.
- * The copy is taken before React commits the change: the leaving page already re-renders with the next location's
- * search params while the next page's beforeLoad settles.
- */
+/** The box of the page on screen. When the route id changes, the page that leaves stays, inert, while its out clip plays over the next one. */
 export class PageExit extends Component<PageExitProps> {
-  override getSnapshotBeforeUpdate(prev: Readonly<PageExitProps>): Copy | null {
-    const box = this.props.host.current;
-    if (prev.id === this.props.id || !box || fxCalm()) return null;
-    return copy(prev.id, box);
+  private readonly page = createRef<HTMLDivElement>();
+
+  /** Before React commits the change: the leaving page still has the place, the size and the search params it was shown with. */
+  override getSnapshotBeforeUpdate(prev: Readonly<PageExitProps>): Leaving | null {
+    if (prev.id === this.props.id || fxCalm()) return null;
+    const page = this.page.current!;
+    const box = page.parentElement!;
+    // The scroll box is not positioned, so the page is placed in its offsetParent and does not scroll with the next one; it stays
+    // inside the box in the tree so its @container page queries still match.
+    Object.assign(page.style, { top: `${box.offsetTop}px`, left: `${box.offsetLeft}px`, width: `${box.clientWidth}px`, height: `${box.clientHeight}px` });
+    // The next page may have no top, or other bars under it.
+    const shown = getComputedStyle(page);
+    for (const v of ['--shell-top-h', '--bars-h']) page.style.setProperty(v, shown.getPropertyValue(v));
+    // React takes the page out in this commit. It stays in this once: a copy of it, or the page put back, would be drawn anew.
+    box.removeChild = (node) => {
+      Reflect.deleteProperty(box, 'removeChild');
+      return node;
+    };
+    return { id: prev.id, page, scrollTop: box.scrollTop };
   }
 
-  override componentDidUpdate(_prev: Readonly<PageExitProps>, _state: unknown, snapshot: Copy | null) {
-    if (snapshot) leave(snapshot);
+  override componentDidUpdate(_prev: Readonly<PageExitProps>, _state: unknown, leaving: Leaving | null) {
+    if (leaving) leave(leaving);
   }
 
   override render() {
-    return this.props.children;
+    const { id, underTop, children } = this.props;
+    return (
+      <div key={id} ref={this.page} className={styles.page} data-under-top={underTop || undefined}>
+        {children}
+      </div>
+    );
   }
 }
 
-function copy(id: string, box: HTMLElement): Copy | null {
-  const nodes = [...box.children].filter((n) => !n.hasAttribute('data-page-exit'));
-  if (nodes.length === 0) return null;
-  const ghost = document.createElement('div');
-  ghost.setAttribute('data-page-exit', id);
-  ghost.setAttribute('aria-hidden', 'true');
-  ghost.inert = true;
-  // The scroll box is not positioned, so the copy is placed in its offsetParent and does not scroll with the next page;
-  // it stays inside the box in the tree so the pages' @container page queries still match.
-  // Contained and on its own layer: the next page's layout and paint in the same frames leave it alone.
-  ghost.style.cssText = `position:absolute;top:${box.offsetTop}px;left:${box.offsetLeft}px;width:${box.clientWidth}px;height:${box.clientHeight}px;overflow:hidden;contain:strict;will-change:transform;pointer-events:none;z-index:calc(var(--ef-z-sticky) + 1)`;
-  // Stands in for the scroll box: page heights in % resolve against it, and its old offset stays in view.
-  const page = document.createElement('div');
-  page.style.cssText = `display:flow-root;height:100%;translate:0 ${-box.scrollTop}px`;
-  for (const n of nodes) page.appendChild(n.cloneNode(true));
-  // Ids are renamed, not dropped: the copy's SVG paints, masks and clips name theirs by url(#…), and the live page keeps
-  // the old ids until it unmounts.
-  const tag = `-exit${++copies}`;
-  for (const n of page.querySelectorAll('[id]')) n.id += tag;
-  for (const n of page.querySelectorAll(URL_REFS))
-    for (const a of URL_ATTRS) {
-      const v = n.getAttribute(a);
-      if (v?.startsWith('url(#')) n.setAttribute(a, `${v.slice(0, -1)}${tag})`);
-    }
-  ghost.appendChild(page);
-  return { id, box, ghost };
-}
-
-function leave({ id, box, ghost }: Copy) {
-  box.appendChild(ghost);
+function leave({ id, page, scrollTop }: Leaving) {
+  page.dataset.pageExit = id;
+  page.ariaHidden = 'true';
+  page.inert = true;
+  // `inert` takes the focus away only in the next frame; Layout looks for a lost focus before that.
+  if (page.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+  page.scrollTop = scrollTop;
   const exit = findRoute(`/${id}`)?.exit;
-  const runs = exit ? startClip(gameClips[exit], ghost) : [];
+  const runs = exit ? startClip(gameClips[exit], page) : [];
   if (runs.length === 0) {
     const ease = FADE.tracks.find((t) => t.property === 'opacity')?.keyframes[0]?.easing;
-    const a = playOnce(ghost, [{ opacity: 1 }, { opacity: 0 }], { duration: FADE.duration, easing: ease ?? 'linear' });
+    const a = playOnce(page, [{ opacity: 1 }, { opacity: 0 }], { duration: FADE.duration, easing: ease ?? 'linear' });
     if (a) runs.push(a);
   }
   // The clip starts in the frame that first draws the next page, every track at once; left pending, each track would start
@@ -89,5 +78,5 @@ function leave({ id, box, ghost }: Copy) {
   requestAnimationFrame((now) => {
     for (const a of runs) a.startTime = now;
   });
-  void runsEnd(runs).then(() => ghost.remove());
+  void runsEnd(runs).then(() => page.remove());
 }

@@ -119,7 +119,7 @@ export function useLandingFocus(focus: string | null, search: string, still: boo
     let el: HTMLElement | null = null;
     let fade = 0;
     const clear = () => el?.removeAttribute('data-nav-hl');
-    // The leaving page's copy and the page itself, until it unmounts, can hold the same target as the landing page.
+    // The page that leaves can hold the same target as the landing page.
     const mark = () => {
       if (el?.isConnected && !el.closest('[data-page-exit]')) return;
       el = [...document.querySelectorAll<HTMLElement>(selector)].find((n) => !n.closest('[data-page-exit]')) ?? null;

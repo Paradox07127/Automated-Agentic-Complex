@@ -22,7 +22,7 @@ export interface Page<Icon = string, Clip = string> {
   underTop?: true;
   /** false: no lattice in the window's corner; its half-clear boxes reach there and would show it through. */
   lattice?: false;
-  /** The clip its leaving copy plays; without one it fades. */
+  /** The clip it plays as it leaves; without one it fades. */
   exit?: Clip;
 }
 

@@ -92,7 +92,7 @@
   margin: 0 0 calc(-1 * var(--bars-h, 0px));
 }
 
-.main[data-under-top] > .content > :not([data-page-exit]) {
+.content > [data-under-top] > * {
   /* --under-top-pad: the page's own room above its content, on top of the top's height. */
   padding-top: calc(var(--shell-top-h) + var(--bars-h, 0px) + var(--under-top-pad, 0px));
 }

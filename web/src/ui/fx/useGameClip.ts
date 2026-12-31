@@ -47,7 +47,10 @@ export function delayClip(clip: GameClip, ms: number): GameClip {
 }
 
 export function keyframes(track: GameClip['tracks'][number]): Keyframe[] {
-  return track.keyframes.map((k) => ({ offset: k.offset, easing: k.easing, [track.property]: k.value }));
+  // Every layer of the home face lies under `watch`: moved by the compositor, Chromium draws them all anew at the scale of the move,
+  // and again when it ends. `add`, on a node that has no translate of its own, is the same move made by the page.
+  const composite = track.key === 'watch' ? 'add' : 'auto';
+  return track.keyframes.map((k) => ({ offset: k.offset, easing: k.easing, composite, [track.property]: k.value }));
 }
 
 /**

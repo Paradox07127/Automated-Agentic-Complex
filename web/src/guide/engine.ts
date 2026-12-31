@@ -34,7 +34,7 @@ function shownOf(sel: string): HTMLElement | null {
   return null;
 }
 
-/** The page's `[data-guide]` element, or for `set-<row id>` the settings row, on screen; the leaving page's copy does not count. */
+/** The page's `[data-guide]` element, or for `set-<row id>` the settings row, on screen; the page that leaves does not count. */
 export function anchorOf(id: string): HTMLElement | null {
   return shownOf(`[data-guide="${CSS.escape(id)}"]`) ?? (id.startsWith('set-') ? shownOf(`[data-nav-target="${CSS.escape(id)}"]`) : null);
 }

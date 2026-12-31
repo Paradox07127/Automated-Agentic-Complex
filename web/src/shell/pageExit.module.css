@@ -1,0 +1,14 @@
+.page {
+  display: flow-root;
+  height: 100%;
+}
+
+/* Contained and on its own layer: the next page's layout and paint in the same frames leave it alone. */
+.page[data-page-exit] {
+  position: absolute;
+  z-index: calc(var(--ef-z-sticky) + 1);
+  overflow: hidden;
+  contain: strict;
+  will-change: transform;
+  pointer-events: none;
+}

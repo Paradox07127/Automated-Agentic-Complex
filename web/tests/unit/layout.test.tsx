@@ -1,5 +1,5 @@
 import { QueryClientProvider, QueryObserver } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider, type AnyRouter, type RouteComponent } from '@tanstack/react-router';
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider, useRouterState, type AnyRouter, type RouteComponent } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
@@ -18,7 +18,16 @@ afterEach(() => {
   pluginsReset();
   vi.unstubAllGlobals();
   delete window.agenticComplex;
+  delete (Element.prototype as Partial<Element>).animate;
 });
+
+/** With motion on, every run lasts until the returned call. */
+function holdRuns(): () => void {
+  let end = () => {};
+  const finished = new Promise<void>((resolve) => (end = resolve));
+  Object.assign(Element.prototype, { animate: () => ({ finished, play() {}, cancel() {}, effect: { target: null } }) });
+  return end;
+}
 
 /** The main window's frame over these pages, by path. */
 function mount(pages: Record<string, RouteComponent>, start: string, client = createQueryClient()): AnyRouter {
@@ -74,6 +83,22 @@ it('功能 says that the switches could not be read while agentd runs, 重试 re
   await waitFor(() => expect(getPlugins().personal_agent).toBe(false));
 });
 
+it('the page that leaves stays on screen as it was shown until its clip ends, itself and not a copy, while the next one is up', async () => {
+  window.agenticComplex = createFakeBridge({ surface: 'main' });
+  const end = holdRuns();
+  const Tasks = () => <p>{useRouterState({ select: (s) => (s.location.search as { tab?: string }).tab ?? 'no tab' })}</p>;
+  const router = mount({ '/tasks': Tasks, '/diag': () => <p>next page</p> }, '/tasks?tab=run');
+  const page = await screen.findByText('run');
+  await act(() => router.navigate({ to: '/diag' }));
+  await screen.findByText('next page');
+  expect(page.isConnected).toBe(true);
+  expect(page.textContent).toBe('run');
+  expect(page.closest('[data-page-exit="tasks"]')).toHaveProperty('inert', true);
+  await act(async () => end());
+  expect(page.isConnected).toBe(false);
+  expect(screen.getByText('next page')).toBeTruthy();
+});
+
 const STATE: DesktopState = {
   freeRoam: false, quiet: false, quietUntil: null,
   dock: { open: false, side: 'right', compact: false }, hidden: false, gpuLoad: null, tts: 'ready', character: null, characters: [], hotkeys: {},
@@ -102,8 +127,9 @@ it.each([
   await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(n + 1));
 });
 
-it('a page opened by a key press is named in its heading, which takes the focus, and in the window title', async () => {
-  window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+it('a page opened by a key press is named in its heading, which takes the focus while the page with the key leaves, and in the window title', async () => {
+  window.agenticComplex = createFakeBridge({ surface: 'main' });
+  holdRuns();
   const router = mount({ '/home': () => <button type="button" onClick={() => void router.navigate({ to: '/memory' })}>open</button>, '/memory': () => <p>memory</p> }, '/home');
   const key = await screen.findByRole('button', { name: 'open' });
   key.focus();
