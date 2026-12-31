@@ -6,7 +6,6 @@ On success stdout ends with one JSON result line, after import's progress lines;
 import argparse
 import contextlib
 import filecmp
-import json
 import os
 from pathlib import Path
 import re
@@ -21,7 +20,7 @@ from character_library import Library, PackageError, PackagePath, file_manager_f
 from fsutil import replace
 from infra.platform import long_path
 from motion.zip_import import Failure, fail
-from motion_tool import Progress, content_module, now, publishing, unexpected
+from motion_tool import Progress, content_module, now, publishing, tool_main
 from package_format import blob_names, file_names
 from resource_store import clone_or_copy
 
@@ -364,13 +363,7 @@ def main():
     sub.add_argument("--library", type=Path, required=True)
     sub.add_argument("--character", required=True); sub.add_argument("--appearance", required=True)
     args = parser.parse_args()
-    try:
-        print(json.dumps({"import": run_import, "remove": run_remove}[args.command](args), ensure_ascii=False))
-        return 0
-    except Failure as error: reason, detail = error.reason, str(error)
-    except Exception as error: reason, detail = unexpected(error)
-    print(json.dumps(dict(ok=False, reason=reason, detail=detail), ensure_ascii=False), file=sys.stderr)
-    return 2
+    return tool_main(lambda: {"import": run_import, "remove": run_remove}[args.command](args))
 
 
 if __name__ == "__main__":

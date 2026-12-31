@@ -1,6 +1,7 @@
 """model_tool and what the library does with a character of the user's own model. The conversion itself is stood in for by a small
 package (characters/Tests/Python has its tests)."""
 import contextlib
+import errno
 import io
 import json
 from pathlib import Path
@@ -113,6 +114,12 @@ class ModelToolTests(unittest.TestCase):
             return done.returncode, json.loads(done.stderr.splitlines()[-1])["reason"]
         self.assertEqual(ended("model_tool.SECONDS['inspect'] = 1", "sum(1 for _ in iter(int, 1))"), (2, "unsupported_model:timeout"))
         self.assertEqual(ended("model_tool.MAX_MEMORY = 300 * 1024**2", "held = b'1' * 400 * 1024**2; time.sleep(50)"), (2, "unsupported_model:too_large"))
+
+    def test_a_full_disk_is_named(self):
+        full = OSError(errno.ENOSPC, "No space left on device")
+        with mock.patch.object(model_tool.content_module("model_import.own_build"), "write", side_effect=full):
+            code, result = self.run_tool("build", self.vrm(), "--name", "Box", "--library", self.library.root, "--scratch", self.scratch, "--out", self.scratch / "made.acchar")
+        self.assertEqual((code, result["reason"]), (2, "disk_full"))
 
     def test_a_failed_install_leaves_neither_package_nor_source(self):
         index = self.installed(); before = tree(self.library.root)

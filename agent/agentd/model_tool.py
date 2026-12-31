@@ -28,7 +28,7 @@ from character_library import OTHER_VERSION, SUFFIX, Library, Package, PackageEr
 from character_tool import BAD_PACKAGE, MAX_PICTURE
 from infra.platform import long_path, machine_memory, own_memory, plain_path
 from motion.zip_import import AUDIO, Failure, fail
-from motion_tool import Progress, content_module, motion_import, now
+from motion_tool import Progress, content_module, motion_import, now, unexpected
 
 STAGES = (("read", .15), ("textures", .25), ("motions", .4), ("package", .2))
 SCHEMA = "endfield-model-import/v1"
@@ -55,7 +55,7 @@ def failure(error):
         own, _, detail = rest.partition(":")
         return ("unsupported_texture", detail or own) if own in TEXTURE else (code + ":" + own, detail)
     if isinstance(error, PackageError): code, detail = package_failure(error); return code, detail or ""
-    return "internal", "%s: %s" % (type(error).__name__, error)
+    return unexpected(error)
 
 
 def opened(path):
