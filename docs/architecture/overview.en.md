@@ -19,7 +19,7 @@ See the [product guide](../product.en.md) for features and interaction design.
 | `mocap/` | The video motion capture service (off by default; its code ships in the app, its runtime and models are the downloadable component `service.mocap`): an HTTP service for following a dance live from the screen or a window, taking motion from a video, and capturing hands and facial expressions. See [Character package tools and motion generation](characters.en.md#video-motion-capture-service-optional-add-on). |
 | `voice/` | Patches and build scripts of the voice engines that ship with the app (`gsv/`, `breeze/`) and the MLX gsv service (`mlx/`). See [Speech synthesis service](voice.en.md). |
 | `protocol/` | Interfaces between components: the process protocols C1, C2, C3, C6, C8, C9, and C12, the shared file C10, `ui-bridge` (app host ↔ web UI), and the character library format. It contains registries, validators, and test fixtures. |
-| `tools/` | `dev/` provides the Dev Console, `qa/` gates and path checks, `release/` releases, packaging, and gate receipts, and `platform/` GPU locking and signing. See [Development](../development.en.md) for commands. |
+| `tools/` | `dev/` provides the Dev Console, `qa/` gates and path checks, `release/` releases, packaging, and gate receipts, `platform/` GPU locking and signing, and `report-server/` the service that receives error reports. See [Development](../development.en.md) for commands. |
 | `docs/` | Current architecture, development, and design documentation; `manual/` is the source of the in-app manual. |
 | `docs-site/` | The Astro project that turns `docs/` into the documentation site and the in-app manual. It holds no text of its own; the site opens on `docs/index.md`, and `docs/README.md` is only the index GitHub shows. |
 | `private` | Local content, not in the public repository. |
@@ -33,7 +33,7 @@ Git excludes these generated or machine-local directories.
 | `app/build/` | Release output under `releases/` as configured by `output_root` in `release.json`. |
 | `app/helpers/mac/.build/` | SwiftPM build directories. |
 | `app/electron/node_modules/`, `app/electron/dist/` | The Electron shell's dependencies and build output. |
-| `web/node_modules/`, `dist/`, `test-results/`, `playwright-report/`, `.shots/` | Web dependencies, builds, and test artifacts. |
+| `web/node_modules/`, `dist/`, `dist-docs/`, `test-results/`, `playwright-report/`, `.shots/` | Web dependencies, builds, and test artifacts. |
 | `agent/.venv/` | agentd's Python environment; release builds take the interpreter and dependencies from it. |
 
 ## Runtime processes

@@ -19,7 +19,7 @@
 | `mocap/` | 视频动捕服务（默认关闭；代码随 app 打包，运行环境和模型是可下载组件 `service.mocap`）：实时屏幕/窗口跟跳与视频动作、手部和表情捕捉的 HTTP 服务，见[角色包工具与动作生成](characters.md#视频动捕服务可选扩展) |
 | `voice/` | 随包的语音引擎的补丁和构建脚本（`gsv/`、`breeze/`）和 MLX 版 gsv 服务（`mlx/`），见[语音合成服务](voice.md) |
 | `protocol/` | 组件之间的接口：进程协议 C1、C2、C3、C6、C8、C9、C12，共享文件 C10，`ui-bridge`（应用宿主 ↔ 网页），以及角色库的文件格式；目录内含登记表、校验器与测试夹具 |
-| `tools/` | `dev/`（开发控制台）、`qa/`（门禁、路径检查）、`release/`（发行、打包、门禁回执）、`platform/`（GPU 锁、签名），命令见 [development.md](../development.md) |
+| `tools/` | `dev/`（开发控制台）、`qa/`（门禁、路径检查）、`release/`（发行、打包、门禁回执）、`platform/`（GPU 锁、签名）、`report-server/`（接收错误报告的服务），命令见 [development.md](../development.md) |
 | `docs/` | 本目录：现行架构、开发和设计文档，`manual/` 是应用内手册的来源 |
 | `docs-site/` | 把 `docs/` 做成文档网站和应用内手册的 Astro 工程，不放正文；网站首页是 `docs/index.md`，`docs/README.md` 只是 GitHub 上的索引 |
 | `private` | 本机内容，不在公开仓库 |
@@ -33,7 +33,7 @@
 | `app/build/` | 发行输出 `releases/`（`release.json` 的 `output_root`） |
 | `app/helpers/mac/.build/` | SwiftPM 构建目录 |
 | `app/electron/node_modules/`、`app/electron/dist/` | Electron 外壳的依赖和构建产物 |
-| `web/node_modules/`、`dist/`、`test-results/`、`playwright-report/`、`.shots/` | 网页依赖、构建和测试产物 |
+| `web/node_modules/`、`dist/`、`dist-docs/`、`test-results/`、`playwright-report/`、`.shots/` | 网页依赖、构建和测试产物 |
 | `agent/.venv/` | agentd 的 Python 环境；发行构建从这里取解释器和依赖 |
 
 ## 运行时进程

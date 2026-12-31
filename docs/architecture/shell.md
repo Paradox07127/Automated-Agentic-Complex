@@ -33,13 +33,13 @@
 | `src/preload/` | 在页面世界里装桥；主窗口里还接收预览帧 |
 | `test/` | `node --test` 单测；`e2e-headless.test.ts` 只在设了 `AAC_ELECTRON_E2E=1` 时运行 |
 
-`tools/qa/layer_guard.py` 检查两条分层规则：`src/common/` 不 import `electron` 和 `node:*`；只有 `src/main/platform/` 读当前平台。
+`tools/qa/layer_guard.py` 检查分层：`src/common/` 不 import `electron`、`node:*`、`src/main/` 和 `src/preload/`；`src/preload/` 不 import `src/main/`；只有 `src/main/platform/` 写平台名，只有它的 `index.ts` 读当前平台。它也检查 agentd 各包之间的 import 方向。
 
 ## 构建产物
 
-`npm --prefix app/electron run build` 先跑 `tsc --noEmit`，再由 `build.mjs` 用 esbuild 打出 `dist/main.mjs`（ESM）和 `dist/preload.cjs`（沙盒里的 preload 只能是一个 CommonJS 文件）。在 macOS 上它还编出预览插件 `dist/native/preview.node`。
+`npm --prefix app/electron run build` 先跑 `tsc --noEmit`，再由 `build.mjs` 用 esbuild 打出 `dist/main.mjs`（ESM）和 `dist/preload.cjs`（沙盒里的 preload 只能是一个 CommonJS 文件）。它还编出当前系统的预览插件 `dist/native/preview.node`。
 
-`build.mjs` 往 `dist/main.mjs` 里写三个值：检出的提交（`git rev-parse --short HEAD`）和发行 profile 的 `ui_art`、`game_ui` 目录。C3 `hello.build.git` 取第一个，没有时为 `unknown`。`agentic-complex-ui://app/art/` 从第二个读。`agentic-complex-ui://app/game-ui/` 是游戏界面贴图（界面零件的贴图、牌桌的牌面、商店图标和 HUD 件）：仓库启动时从第三个读，app 里从页面的 `game-ui/` 读；没有时零件是平面方块，牌桌不显示牌。公开 profile 两者都不带。
+`build.mjs` 往 `dist/main.mjs` 里写构建时的值：检出的提交（`git rev-parse --short HEAD`）、发行 profile 的 `ui_art` 和 `game_ui` 目录、更新用的仓库地址、错误报告发往的地址，和报告里可以写出的 agentd 文件、异常、路由和模型名。C3 `hello.build.git` 取提交，没有时为 `unknown`。`agentic-complex-ui://app/art/` 从 `ui_art` 读。`agentic-complex-ui://app/game-ui/` 是游戏界面贴图（界面零件的贴图、牌桌的牌面、商店图标和 HUD 件）：仓库启动时从 `game_ui` 读，app 里从页面的 `game-ui/` 读；没有时零件是平面方块，牌桌不显示牌。公开 profile 只有 `ui_art`。
 
 牌桌、椅子这些各角色共用的 3D 道具在一个道具包 `cardtable.acchar` 里，不在角色包里，也不在安装包里。打包版里它是可下载组件 `props.cardtable` 载荷里的 `cardtable.acchar`；仓库启动时是环境变量 `AAC_PROPS` 指的文件，没设时是 `<检出>/.local/props/cardtable.acchar`。这个文件在时，外壳每次启动渲染器都带上 `--agentic-complex-props <绝对路径>`，agentd 开牌桌时外壳发 C3 `room`（`open: true`），渲染器打开这个道具包里的牌桌；牌桌的浮层同时出现，她坐好前页面不让开局。文件不在时不带这个参数，开牌桌的回执是失败。
 
@@ -61,7 +61,7 @@
 
 1. config.json 在支持目录里。
 2. 第一次启动写一个空角色库 `character-libraries/seed-<构建号>/current.json`，构建号取自 `distribution.json` 的 `buildVersion`。以后每次启动，agentd 就绪后在后台删掉角色库里没有角色用到的文件；上次有导入中途停下时，外壳先用 `character_tool.py prune` 把它收拾好再启动别的。
-3. config.json 新建时设置都用默认值；已有时保留用户设置。app 自带部分的路径不写进去，每次启动由 `src/main/components.ts` 给出；早先版本写下的删掉。整份先按 `parseConfig` 校验，变了才原子替换（权限 0600）。
+3. config.json 新建时设置都用默认值；已有时保留用户设置。app 自带部分的路径不写进去，每次启动由 `src/main/components.ts` 给出；早先版本写下的删掉。整份先按 `parseConfig` 校验，变了才原子替换（权限 0600）。读不成 JSON 的旧文件先复制成 `config.json.unreadable`，再用默认值写一份新的。
 4. 页面从 web-ui 组件的 `ui/` 提供，helper 是 `Contents/MacOS/ac-helper`。
 
 ## 桌面浮层
@@ -75,7 +75,6 @@
 | 命令层 | `#/cmd` | 弹出菜单一级 | 快捷轮盘、镜头与动作，一次一层 |
 | 控制台 | `#/console` | 弹出菜单一级 | 菜单栏图标下的卡片 |
 | 头顶气泡 | `#/mood` | 1 | feed 的 `mood` 事件（agentd `character/mood_bubble.py`）给出的表情，贴着她头顶；不接收指针，头顶没有空位时不显示；「头顶气泡」关着时不建 |
-| 傻龙串门 | `#/visitor` | 1 | feed 的 `visitor` 事件（agentd `character/visitor.py`）叫来的小龙，在她那块屏幕离她远的下角；点它就走，不取键盘；「傻龙串门」关着、她隐藏或有全屏应用时不来 |
 | 状态小图标 | `#/chip` | 1 | 气泡旁的圆点；她隐藏或「状态图标」关着时不建 |
 
 其余的只在用到时出现：
@@ -90,6 +89,7 @@
 | `#/collab` | `stream/panel.ts` | 实时桌面协作时；它有自己的桥，碰不到别的功能 |
 | `#/grant` | `grant/guide.ts` | macOS 上带用户给系统权限时 |
 | `#/title` | `title/overlay.ts` | 换角色时；没有桥，名字写在 URL 里 |
+| `#/visitor` | `visitor-overlay.ts` | feed 的 `visitor` 事件（agentd `character/visitor.py`）叫来小龙时，在她那块屏幕离她远的下角；点它就走，不取键盘；「傻龙串门」关着、她隐藏或有全屏应用时不来 |
 
 - macOS 上面板是 `type: 'panel'` 加 `setPreventsActivation`，显示在所有 Space 和全屏 app 之上（`platform/index.ts` 的 `overlayOptions`、`makeOverlay`）。
 - 面板平时点穿，显示着时带 `forward`（`setIgnoreMouseEvents(true, {forward: true})`），系统把鼠标移动也转发给它；藏着时不带。Windows 上只要有一个窗口带 `forward`，整台电脑的每次鼠标移动都要先经过主进程的主线程，它一忙，用户在别的程序里的鼠标也会顿，所以那里显示着的面板也只在指针离它的交互区 200 点以内时才带，离开到 240 点外去掉；它不接点击时（全部点穿、头顶的心情）不带。指针在页面报的交互区里才接点击：主进程在跟随时钟每跳一次时查（每秒至少 30 次），带 `forward` 时在转发来的每次鼠标移动时也查，点得再快也接得住。页面经 `window.setInteractiveRegions`、`window.setContentSize` 报交互区和内容大小。
@@ -100,7 +100,7 @@
 
 ## 托盘与菜单
 
-macOS 菜单栏图标和 Windows 托盘图标都由左键开关控制台，提供对话、消息和角色切换。桌面浮层中，只有已显示的控制台能调用 `character.switchTo`。右键先收起控制台，再打开原生菜单，提供显隐、恢复、设置、更新和退出等操作。没有桌面浮层时，左键也打开原生菜单（`desktop/tray.ts`）。
+macOS 菜单栏图标和 Windows 托盘图标都由左键开关控制台，提供对话、消息和角色切换。桌面浮层中，只有显示着的控制台和快捷轮盘能调用 `character.switchTo`。右键先收起控制台，再打开原生菜单，提供显隐、恢复、设置、更新和退出等操作。没有桌面浮层时，左键也打开原生菜单（`desktop/tray.ts`）。
 
 ## 角色页预览
 
@@ -122,7 +122,7 @@ macOS 上主窗口的角色页的预览由桌面渲染器进程（`MacOS/Agentic
 ## 平台 helper 与权限
 
 - 系统的权限框写的是 app（helper 的责任进程），不是 helper。从终端启动 helper 时，授权算在终端上。
-- `permissions.status` 把 helper 的读数换成网页的取值（`src/main/ops/permissions.ts`）：`notApplicable` 换成 `unsupported`；屏幕录制和辅助功能没允许时一律是 `notDetermined`，因为系统分不出拒绝和没问过。通知权限 Electron 读不到，由 helper 读：macOS 上是 app 的通知授权，`permissions.request` 由 helper 弹出系统询问（helper 不在 `.app` 里运行时读数是 `notApplicable`）；Windows 上是 app 的 toast 设置，关掉时是 `denied`，`permissions.request` 回 `unsupported`，只能在系统设置里改。Windows 上网页只列麦克风和通知两项。
+- `permissions.status` 把 helper 的读数换成网页的取值（`src/main/ops/permissions.ts`）：`notApplicable` 换成 `unsupported`；系统分不出屏幕录制和辅助功能是被拒绝还是没问过，所以没允许时，这次运行里问过的是 `denied`，没问过的是 `notDetermined`。通知权限 Electron 读不到，由 helper 读：macOS 上是 app 的通知授权，`permissions.request` 由 helper 弹出系统询问（helper 不在 `.app` 里运行时读数是 `notApplicable`）；Windows 上是 app 的 toast 设置，关掉时是 `denied`，`permissions.request` 回 `unsupported`，只能在系统设置里改。Windows 上网页只列麦克风和通知两项。
 - `permissions.openSettings` 打开系统设置的对应页。macOS 上屏幕录制和辅助功能两页先调一次 helper 的 `permissions.request`，app 才会出现在那一页的列表里。Windows 上只有麦克风（`ms-settings:privacy-microphone`）和通知（`ms-settings:notifications`）两页，其他页回 `failed`。
 
 ## 坐标系
@@ -133,7 +133,7 @@ macOS 上主窗口的角色页的预览由桌面渲染器进程（`MacOS/Agentic
 
 ## 隐私规则
 
-attention 采样（每秒一拍，读前台窗口、标题和输入计数）：
+attention 采样（每 2 秒一拍，读前台窗口、标题和输入计数）：
 
 - 黑名单 `<agentd_state_dir>/blacklist.json` 按 bundle、app 名、域名及子域、标题里的词过滤。外壳自己的进程和自己的 bundle 总是隐藏。
 - 平时只问 Chrome（Windows 上还有 Edge）的网址和无痕状态。可能无痕的窗口不带标题：别的浏览器，和认不出程序的 Windows 商店应用；前台是无痕窗口时整个前台记为 `<hidden>`；无痕状态未知的浏览器只发 app 和 bundle id。
@@ -157,7 +157,7 @@ attention 采样（每秒一拍，读前台窗口、标题和输入计数）：
 `src/common/computer-control.ts` 是插件开关、快照和请求检查的纯规则，`src/main/control/` 调 helper。agentd 一侧的租约和撤销见[工具网关](tool-gateway.md)。外壳一侧的规则：
 
 - 打开「屏幕识读」或「电脑操作」就是同意，不逐窗口或逐会话授权：任一项开着就能读（观察、读值），「电脑操作」开着才能动手。窗口图片另要 `share_screenshots`（「附带截图」）开着，关着时 `desktop_observe` 只回控件，带 `image_withheld: "screenshots_off"`；用户正在共享的窗口用共享画面，不看这个开关。功能关着时回 `disabled`，文案说明去「功能」打开哪一项；同时在执行的请求超过 4 个时回 `bridge_busy`。
-- 快照 60 s 过期、最多留 16 张，绑定会话和窗口，每次动作后全部作废，两次动作至少隔 250 ms。
+- 快照 60 s 过期，绑定会话和窗口，每个会话对一个窗口只留最近一张；每次动作后，这个会话的全部快照和各会话对这个窗口的快照都作废。
 - 浏览器窗口每次读和每次动手前都用带 `window_id` 的 `browser.front_tab` 重新问网页：确定是无痕窗口回 `private_window`，读不到网址回 `page_unreadable`，读得到网址而无痕状态未知时照常。桌面协作的画面用同一条规则决定遮不遮一个浏览器窗口。黑名单里的 app、网站和窗口标题回 `blacklisted`；有标题规则而读不到标题时也回 `blacklisted`。外壳自己的进程不能当目标。窗口变了回 `target_changed`。
 - 用户自己按键、点击或滚动时手上的动作立即中止（`user_paused`）、快照作废，下一次动作要先重新观察。helper 不给输入监控时不执行动作（`input_monitor_unavailable`）。密码控件、安全输入、前台和遮挡由 helper 判断。
 - 停止（主窗口顶栏的「停止」）、agentd 的 `desktop_cancel` 和用户接管立即打断：在途请求回 `stopped`，已发给 helper 的 `control.act` 收到 C12 `cancel`；停止之前开始的 run 到结束为止、own 会话到 agentd 释放它为止，一律回 `stopped`。
@@ -201,7 +201,7 @@ attention 采样（每秒一拍，读前台窗口、标题和输入计数）：
 `hotkey_look`、悬停键「让她看屏幕」、主页上的「屏幕识读」键和 ⌘K 的「搜索」 都走 `ContextCapturer.look`，只要「屏幕识读」开着，不需要「屏幕感知」：
 
 - 当场向助手读一次前台窗口；前台是外壳自己的窗口时，取 `windows.list` 里它后面的第一个窗口。
-- `lookRefusal` 先判断能不能读：黑名单和安全输入一律拒绝；控件走 `control.observe`，要辅助功能权限，屏幕识读不用它读浏览器；控件读不了时要「附带截图」开着、不是无痕（或分不清是不是无痕的）浏览器窗口。观察暂停（免打扰、她被隐藏）不挡用户主动发起的识读；锁屏或显示器睡眠时不读。「屏幕感知」开着时，浏览器窗口的网址和无痕状态取按下后新采的一拍，因为换标签页不换窗口号；读到文字或截到图之后再取一拍，变了就不发。拒绝时不发请求：桌面入口在气泡里写原因，主窗口用提示条写。
+- `lookRefusal` 先判断能不能读：黑名单和安全输入一律拒绝；控件走 `control.observe`，要辅助功能权限，屏幕识读不用它读浏览器；控件读不了时要「附带截图」开着、不是无痕（或分不清是不是无痕的）浏览器窗口。观察暂停（免打扰、她被隐藏）不挡用户主动发起的识读；锁屏或显示器睡眠时不读。浏览器窗口的网址和无痕状态当场问浏览器，因为换标签页不换窗口号；读到文字或截到图之后再查一次这个窗口，变了就不发。拒绝时不发请求：桌面入口在气泡里写原因，主窗口用提示条写。
 - 能读就发 `POST /say`：`text` 是「请查看当前窗口」，`look: true`，`look_window` 带窗口号、pid、应用和标题。agentd 先读控件，读不到再要这个窗口的截图；应用和标题只用来对黑名单，不写进轨迹。
 - 对话页的「附带当前屏幕识读」和要屏幕的插件动作（快速输入的「/」和 ⌘K）发送前经 `app.lookTarget` 取同一个窗口，随这一句的 `look_window` 发出；同样的规则拒绝时这一句不发，写明原因。快速输入附着窗口时，插件动作带的是附着的那个窗口，由 agentd 和读屏路径判断能不能读。
 
@@ -263,13 +263,13 @@ SIGTERM 和 SIGINT 每次收到都调 `app.quit()`，和托盘的「退出 Agent
 ## Windows 差异
 
 - 渲染器是 `efw.exe`。Windows 上没有 app 包，从仓库启动时要显示角色画面，config.json 必须写 `avatar_executable`。外壳连渲染器建的命名管道，经 `--agentic-complex-host-socket` 告诉它管道名。
-- 用角色库（`character_catalog`）时，外壳启动只读 `current.json` 条目里的 `name`、`gender`、`render`、`vulkan_frame`，包由渲染器自己打开；其余角色资料由 agentd 的 `GET /characters` 给，agentd 重启时外壳沿用上一次的回答。`vulkan_frame` 为假的角色在 Windows 上不渲染，和纯文字角色一样。
+- 用角色库（`character_catalog`）时，外壳启动只读 `current.json` 条目里的 `name`、`gender`、`render`、`vulkan_frame`、`worn_by`，包由渲染器自己打开；其余角色资料由 agentd 的 `GET /characters` 给，agentd 重启时外壳沿用上一次的回答。`vulkan_frame` 为假的角色在 Windows 上不渲染，和纯文字角色一样。
 - 切角色：外壳给渲染器传 `--character-catalog <库>/current.json`，渲染器每次 `set_character` 时重读它，在进程内换角色，不重启；切到或切出纯文字角色时重启。当前角色的包变了（导入、删除动作或外观，换新版），外壳发带 `reload` 的 `set_character`：旧的一份画到新的一份就绪，再淡出淡入（各 0.2 秒）；载入失败才重启渲染器。
 - 换角色不留空帧（两个系统相同，`hc_switch`）：旧角色照常画、动、说话，直到新角色完全就绪，连第一帧也在屏幕外画过；这时她手上的动作才结束（`character_switch`），她离开，她最后一帧的下一帧就是新角色。新角色 18 秒内没有就绪，或载入失败，旧角色原样留在桌面上。
 - 提前加载：在角色页点一个头像，确认框还没打开，外壳就发 `prepare_character`（`character.prepare`），内容与 `set_character` 里的外观部分相同；渲染器在屏幕外把她做好，不作回答，agentd 不变。确认后，外观一样就用这一份，还没做完就等它做完。取消、离开页面、改点别人（不带 `id`，或换成那一位）、她被隐藏、渲染器断开连接，或 60 秒没有人用，这一份就释放。纯文字角色、正在显示的角色和换角色进行中不提前加载；加载失败不提示，确认后照常报告。圆环、控制台、对话和托盘没有确认这一步，切换时才加载。
 - 来到和离开桌面（两个系统相同）：从菜单或页面隐藏她时，`set_visible` 带 `leave`，渲染器先画完她离开的效果（最多 0.5 秒），再隐藏窗口、处理后面的 `quit`。按快捷键隐藏，或因录屏、开会隐藏时不带它，马上消失。换成另一个角色时，旧角色离开、新角色出现用同样的效果；切到纯文字角色时，外壳在 `quit` 之前也发带 `leave` 的 `set_visible`，但不算她被隐藏。模型画不了这些效果，或**溶解和成形特效**关闭时，隐藏就是直接消失，换角色是淡出淡入（各 0.2 秒，最淡时仍看得见）。
 - 用自己的模型做的外观是角色库里单独的一个包，`current.json` 的条目用 `worn_by` 写明归哪个角色，不列进角色。穿上它时渲染器载入这个包，外壳在与渲染器的消息里互换两个 id（`src/main/renderer/link.ts`），其余各处仍用角色的 id；渲染器自己连 agentd 时也用角色的 id，从包里 `character.json` 的 `origin.worn_by` 读到，所以她照常说话、做动作。agentd 从 `body_id` 得知现在是哪个身体，动作从那个包里取。载入失败时她换回自己的样子。
-- 「录屏或共享屏幕时把她藏起来」（`hide_on_screen_capture`）有三档：`always`（macOS 默认）、`together`（只有 Windows 有，也是它的默认）、`never`。Windows 上改它经 `set_render` 的 `hide_on_capture` 马上生效；`together` 只在实时桌面协作共享屏幕期间排除她（`src/main/renderer/captures.ts`），渲染器确认之前遮住她；`never` 时整个协作期间都遮住她。
+- 「录屏或共享屏幕时把她藏起来」（`hide_on_screen_capture`）有三档：`always`（macOS 默认）、`together`（只有 Windows 有，也是它的默认）、`never`。Windows 上改它经 `set_render` 的 `hide_on_capture` 马上生效；`together` 只在实时桌面协作共享屏幕期间排除她（`src/main/renderer/captures.ts`），渲染器确认之前遮住她；`never` 时整个协作期间都遮住她。「游戏日常」用 MaaEnd 时，不管选哪一档都排除她：它看着整个屏幕玩。
 - 不带 `--config` 时的默认目录：支持目录 `%APPDATA%\local.agenticcomplex.companion`，agentd 状态目录 `%LOCALAPPDATA%\Agentic Complex\agentd`，页面日志 `%LOCALAPPDATA%\Agentic Complex\Logs`。
 - Windows helper 用 Win32/UI Automation 实现全部 op 类别，包括按住说话（`ops_voice.cpp`）、电脑控制（`ops_control.cpp`）、辅助功能读取（`ops_uia.cpp`）和 OCR（`ops_ocr.cpp`）。
 - 角色页预览走 C3 的 `preview` 消息，帧是共享纹理，句柄由 `native/win/preview.cpp` 复制过来；安装器和更新由 Velopack（`vpk pack`）生成，不签名。
@@ -288,4 +288,4 @@ Windows（`app/helpers/windows`）：
 2. 加进 `find_handler` 的表。从此 `hello` 列出它；在此之前它回 `unsupported`。
 3. 回放按 `ops.json` 里每个 op 的 `platforms` 取 op 列表。
 4. `ops.json` 改了时用 `python3 -I protocol/tools/gen_all.py --write` 重新生成 `src/ops_table.generated.h`。
-5. 碰 UI Automation 的 op 在一个 MTA 线程上跑并自己设超时；打开监听或设备的 op 在回 `shutdown` 之前停掉。
+5. 碰 UI Automation 的 op 在 `src/uia.h` 的两个 MTA 线程上跑（一个读窗口、收事件，一个只读焦点）并自己设超时；打开监听或设备的 op 在回 `shutdown` 之前停掉。
