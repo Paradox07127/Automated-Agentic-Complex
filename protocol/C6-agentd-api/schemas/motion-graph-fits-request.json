@@ -1,0 +1,34 @@
+{
+  "type": "object",
+  "properties": {
+    "package_key": {
+      "type": "string"
+    },
+    "edits": {
+      "type": "array",
+      "items": {
+        "$ref": "behavior-motion-edits-request.json#/properties/chain/properties/edits/items"
+      },
+      "maxItems": 2048,
+      "description": "changes of her chains the page may offer, each by itself on the chains of now"
+    }
+  },
+  "required": [
+    "package_key",
+    "edits"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "package_key": "aster@1.0.0#0",
+      "edits": [
+        {
+          "op": "insert",
+          "chain": "shrug",
+          "index": 1,
+          "clip": "stretch"
+        }
+      ]
+    }
+  ]
+}

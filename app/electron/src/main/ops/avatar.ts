@@ -62,7 +62,7 @@ export async function libraryMotion(ctx: OpsContext, action: string): Promise<{ 
 /** MOTION_EDITS' answer (protocol/C6-agentd-api/schemas/behavior-motion-edits.json). */
 interface MotionEditsReply extends MotionEdits {
   switches: Record<string, boolean>;
-  adjusted: { kind: string; key: string; reason: string }[];
+  adjusted: { kind: string; key: string; clip?: string; reason: string }[];
   motion_overrides: OpAnswer<'avatar.motionOverrides.get'>;
   chain_links: OpAnswer<'avatar.motionChain.apply'>;
   clips: Record<string, string[]>;

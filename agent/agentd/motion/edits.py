@@ -71,6 +71,12 @@ def changed_links(package, links, edits):
     return content_module("motion_import.chain_edit").change(package, links, edits)
 
 
+def edits_taken(package, links, edits):
+    """Whether changed_links takes each of the page's edits, one at a time."""
+    from motion_tool import content_module
+    return content_module("motion_import.chain_edit").taken(package, links, edits)
+
+
 def _base(pack, key):
     return dict(pack.base_pool(key)) if pack.pool_posture(key) is not None else {}
 

@@ -4,7 +4,6 @@ import type { MotionGraph } from './graph';
 
 const MATCH_CM = 8;
 const HARD_CM = 40;
-const CAP = 12;
 
 export interface Junction {
   from: string;
@@ -46,6 +45,7 @@ interface Ghost {
   at: number;
 }
 
+/** The clips whose first pose is within MATCH_CM of where one of `clips` is left, the nearest first. */
 export function ghosts(g: MotionGraph, ix: GraphIndex, clips: string[]): Ghost[] {
   const inChain = new Set(clips);
   const last = clips.length - 1;
@@ -60,5 +60,5 @@ export function ghosts(g: MotionGraph, ix: GraphIndex, clips: string[]): Ghost[]
     }
     if (best && best.gap <= MATCH_CM) outs.push(best);
   }
-  return outs.sort((a, b) => a.gap - b.gap || (a.clip < b.clip ? -1 : 1)).slice(0, CAP);
+  return outs.sort((a, b) => a.gap - b.gap || (a.clip < b.clip ? -1 : 1));
 }

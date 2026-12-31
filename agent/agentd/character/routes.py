@@ -7,7 +7,7 @@ from character.binding import temper
 from character.mood import Temper
 from character_library import PackageError, read_json
 from motion.chooser import Pack
-from motion.edits import motion_graph
+from motion.edits import edits_taken, motion_graph
 from motion.editor import shown
 from motion_tool import content_module
 
@@ -126,12 +126,32 @@ def figures(server, package):
     return answer
 
 
+def _has_graph(package):
+    return package.native_entry is not None and (package.root / "animation" / "motion-graph.json").is_file()
+
+
 @_packaged
 def graph(server, package):
-    links = server.motion_edits.links(package.id)
-    package = server.characters.body(package.id)
-    if package.native_entry is None or not (package.root / "animation" / "motion-graph.json").is_file():
+    # Her edits are kept under her own id, whatever model she wears.
+    character = package.id
+    links = server.motion_edits.links(character)
+    package = server.characters.body(character)
+    if not _has_graph(package):
         return None
     drawn = motion_graph(package, links)
-    return {**shown(drawn, Pack(package.root, links, drawn), server.characters.motion_titles(package.id)),
-            "package_key": package.key_text, "chain_links": links}
+    return {**shown(drawn, Pack(package.root, links, drawn), server.characters.motion_titles(package.id),
+                    {row["clip"] for row in server.characters.tabled_motions(package.id).values()}),
+            "character": character, "package_key": package.key_text, "chain_links": links}
+
+
+def chain_fits(h, cid, body):
+    """Which edits of her chains the page may offer."""
+    try:
+        package = h.server.characters.body(cid)
+    except ValueError:
+        return h.json(404, {"error": "unknown_character"})
+    if not _has_graph(package):
+        return h.json(404, {"error": "motion_graph_missing"})
+    if body["package_key"] != package.key_text:
+        return h.json(409, {"error": "stale"})
+    h.json(200, {"taken": edits_taken(package, h.server.motion_edits.links(cid), body["edits"])})

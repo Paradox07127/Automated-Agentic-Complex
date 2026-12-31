@@ -14,13 +14,6 @@
   },
   "settings": {
     "characterChanged": "当前角色已切换",
-    "adjusted": {
-      "unknown_pool": "角色包中不存在该动作池，或该动作池不可修改",
-      "unknown_clip": "存在角色包未包含的动作片段",
-      "excluded_family": "部分片段的起始或结束姿态不受支持，不会播放",
-      "no_return": "部分动作链末端无法回到基础站姿",
-      "stance_mismatch": "部分动作片段的姿态与动作池不一致"
-    },
     "noPlay": "当前版本暂不支持桌面播放",
     "noGraph": "该角色包没有动作图，请导入新版角色包",
     "loading": "正在读取动作",
@@ -28,8 +21,7 @@
     "skipped_other": "{{count}} 项未生效",
     "playing": "正在桌面上播放「{{name}}」",
     "playFailed": "播放失败：{{reason}}",
-    "keepOne": "动作池至少须保留一条动作链",
-    "noRepeat_other": "最近 {{count}} 条不重复"
+    "keepOne": "动作池至少须保留一条动作链"
   },
   "candidates": {
     "hold": "保持",
@@ -61,7 +53,14 @@
     "every": "每 {{range}}"
   },
   "pool": {
-    "adjusted": "没有生效：{{reason}}",
+    "adjusted": "没有生效：角色包里没有这个触发，或者它不能改",
+    "wontPlay": "不会播：{{reason}}",
+    "refused": {
+      "unknown_clip": "她没有这个动作",
+      "excluded_family": "它开头或结尾的姿势接不上站姿",
+      "no_return": "播完回不到原来的姿势",
+      "stance_mismatch": "它开头的姿势和这里不一样"
+    },
     "addLabel": "向「{{name}}」添加动作链",
     "noCandidates": "无可用的同姿态动作链起始项",
     "add": "添加同姿态动作链起始项",
@@ -164,22 +163,22 @@
   },
   "reasons": {
     "stale": "角色包刚被别处改过，已重新读取，请再改一次",
-    "unknown_clip": "角色包中不存在动作片段 {{x}}",
-    "unknown_chain": "角色包中不存在以 {{x}} 起始的动作链",
-    "bad_index": "位置无效：动作链首段不可替换或前置插入",
-    "bad_hold": "保持时长仅适用于循环段，且不可小于 0",
-    "source_return": "{{x}} 的后续衔接由片段自带回位动作决定，不可在此修改",
-    "cycle": "以 {{x}} 起始的动作链会形成自身闭环",
-    "no_return": "以 {{x}} 起始的动作链末端无法回到起始站姿",
-    "stance_breaks": "{{x}} 与 {{y}} 的姿态无法连续衔接",
-    "chain_key_lost": "手动动作使用的 {{x}} 不再是动作链起始项",
-    "pool_pose_unmeasured": "动作池中的 {{x}} 尚未测量姿态数据",
-    "pool_start_family_unbridged": "动作池中的 {{x}} 起始姿态与基础站姿间缺少过渡",
-    "pool_chain_end_off_base": "动作池中 {{x}} 所在的动作链末端未回到基础站姿",
+    "unknown_clip": "她没有「{{x}}」这个动作",
+    "unknown_chain": "她没有从「{{x}}」开始的动作",
+    "bad_index": "一条动作链的第一段不能换，也不能在它前面插入",
+    "bad_hold": "只有循环的一段能设停留多久，而且不能小于 0 秒",
+    "source_return": "「{{x}}」播完会自己回到站姿，后面接什么不能改",
+    "cycle": "这样接，从「{{x}}」开始的动作会绕回自己，停不下来",
+    "no_return": "这样接，从「{{x}}」开始的动作播完回不到开始时的姿势",
+    "stance_breaks": "「{{x}}」播完的姿势接不上「{{y}}」开头的姿势",
+    "chain_key_lost": "这样接，「{{x}}」会变成别的动作里的一段，不能再单独播放",
+    "pool_pose_unmeasured": "「{{x}}」没有姿势数据，不知道接不接得上",
+    "pool_start_family_unbridged": "没有动作能把她从站姿带到「{{x}}」开头的姿势",
+    "pool_chain_end_off_base": "这样接，从「{{x}}」开始的动作播完回不到站姿",
     "game_clip": "「{{x}}」是游戏片段，按游戏原本的时间播放",
-    "held_reentry": "{{x}} 循环结束后会进入收尾，收尾途中不能再接另一段一直循环的动作，否则动作停不下来",
-    "variant_return": "{{x}} 是待机循环中穿插的小动作，播完必须直接回到原来的循环，后面不能接别的动作",
-    "resting_loop": "{{x}} 是动作结束后停留的站姿，会一直播放，后面不能再接动作，也不能设保持时长"
+    "held_reentry": "「{{x}}」循环结束后会进入收尾，收尾途中不能再接另一段一直循环的动作，否则动作停不下来",
+    "variant_return": "「{{x}}」是待机循环中穿插的小动作，播完必须直接回到原来的循环，后面不能接别的动作",
+    "resting_loop": "「{{x}}」是动作结束后停留的站姿，会一直播放，后面不能再接动作，也不能设停留多久"
   },
   "graph": {
     "title": "动作编排",
@@ -240,8 +239,9 @@
     "notChainStart": "「{{name}}」不是动作链起点，无法添加到触发器",
     "already": "「{{pool}}」已包含「{{name}}」",
     "inChain": "「{{name}}」已存在于当前动作链中",
-    "wrongPose": "「{{name}}」的起始姿态与「{{pool}}」不匹配",
+    "wontPlay": "「{{name}}」加到「{{pool}}」里不会播：{{reason}}",
     "draws": "触发候选链",
+    "off": "已关",
     "often": {
       "label": "「{{pool}}」中「{{name}}」出现多少",
       "rare": "少见",
@@ -275,6 +275,7 @@
     "insert": "插入",
     "hub": "主站姿",
     "clipName": "片段名",
+    "partOf": "{{name}} · {{part}}",
     "returnTag": "回到",
     "via": "经过",
     "resident": "常驻",

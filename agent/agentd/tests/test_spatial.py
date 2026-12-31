@@ -668,6 +668,11 @@ class MotionEditsServerTest(ServerCase):
         self.assertEqual((status, reply["adjusted"]), (200, [{"kind": "pool", "key": "no.such", "reason": "unknown_pool"}]))
         self.assertEqual(reply["motion_overrides"], self.OVERRIDES)
         self.assertEqual(dict(spatial.chooser.pool_overrides["idle.t1"]), {"stretch": 2.5, "wave": 1})
+        seated = {**self.OVERRIDES, "pools": {"idle.t1": [*self.OVERRIDES["pools"]["idle.t1"], {"clip": "sit_loop", "weight": 3}]}}
+        self.assertEqual(self.put(motion_overrides=seated)[1]["adjusted"],
+                         [{"kind": "pool", "key": "idle.t1", "clip": "sit_loop", "reason": "stance_mismatch"}])
+        self.assertEqual(dict(spatial.chooser.pool_overrides["idle.t1"]), {"stretch": 2.5, "wave": 1})
+        self.put(motion_overrides=self.OVERRIDES)
         self.assertEqual(spatial.chooser.pool_overrides["user.hover"], [], "an emptied list draws nothing")
         self.assertEqual(self.put("aster", motion_overrides=self.OVERRIDES), (409, {"error": "character_changed"}))
         self.become("aster")

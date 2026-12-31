@@ -1,5 +1,5 @@
-import type { ChainLinks, MotionPoolEntry } from '../../../bridge';
-import { AgentdCallError, get } from '../../../bridge/agentd';
+import type { ChainEdit, ChainLinks, MotionPoolEntry } from '../../../bridge';
+import { AgentdCallError, get, post } from '../../../bridge/agentd';
 import { labelTable } from '../../../features/labelTable';
 import i18next from '../../../i18n';
 import type { Base, GraphIndex } from './chainPath';
@@ -10,8 +10,10 @@ export interface GraphClip {
   length_s?: number;
   loop?: boolean;
   origin?: 'game' | 'imported' | 'generated';
-  /** The name of the action that plays it. */
-  title: string | null;
+  /** agentd's name for it (motion/editor.py). */
+  title: string;
+  /** Which part it is of the motion `title` names; null when it is the whole of it. */
+  part?: 'start' | 'loop' | 'end' | null;
   /** No switch stops it: she stands on it or passes through it. */
   fixed: boolean;
   stance?: { start?: string; end?: string };
@@ -47,7 +49,12 @@ export interface GraphPool {
   /** An idle tier's later draws, every this many seconds (low, high). */
   interval_s?: [number, number];
   no_repeat?: number | null;
+  /** The table of `MotionGraph.refusals` that holds for it; only a pool the user can change has one. */
+  refusals?: string;
 }
+
+/** Why a pool never plays a chain put into it. */
+export type PoolRefusal = 'unknown_clip' | 'excluded_family' | 'no_return' | 'stance_mismatch';
 
 export interface GraphEdge {
   from: string;
@@ -64,6 +71,8 @@ export interface MotionGraph {
   crossfade_s?: number;
   clips: GraphClip[];
   pools: GraphPool[];
+  /** Table → chain key → why the pools of that table never play it. */
+  refusals: Record<string, Record<string, PoolRefusal>>;
   bases: Base[];
   /** Bridge clip → the base it ends on. */
   bridges: Record<string, string>;
@@ -90,6 +99,10 @@ export async function readGraph(character: string): Promise<MotionGraph | null> 
   }
 }
 
+/** Which of the changes of her chains, each by itself, agentd would take. */
+export const readFits = (g: MotionGraph, edits: ChainEdit[]) =>
+  post<{ taken: boolean[] }>(`/characters/${g.character}/motion-graph/fits`, { package_key: g.package_key, edits }).then((r) => r.taken);
+
 /** The parts of the editor, in the order of its list (agentd motion/editor.py GROUPS). */
 export const GROUPS = [
   'base',
@@ -112,6 +125,11 @@ export const groupName = (id: string) => GROUP[id] ?? id;
 
 export const shortName = (clip: string) => clip.replace(/^(SourceUI_)?A_(actor|monster|clip)_[a-z0-9]+_/, '');
 
+/** The motion's name alone, for a place that says which part of a chain the clip is. */
+export const clipTitle = (ix: GraphIndex, clip: string) => ix.clips.get(clip)?.title ?? shortName(clip);
+
 export function clipName(ix: GraphIndex, clip: string): string {
-  return ix.clips.get(clip)?.title ?? shortName(clip);
+  const part = ix.clips.get(clip)?.part;
+  const name = clipTitle(ix, clip);
+  return part ? i18next.t('motions:graph.partOf', { name, part: i18next.t(`motions:path.role.${part}`) }) : name;
 }

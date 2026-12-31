@@ -29,17 +29,23 @@ Read it from left to right: when it starts → which motions she does → which 
 | "Trigger" with a lightning bolt | When she does it, such as after being idle for a while, when clicked, or when a task is done |
 | A box marked "Resident" | How she usually stands or sits |
 | A row of motion boxes | A motion chain, played from start to end |
-| A box with a lock | A clip that comes with the Operator. Its length and speed can't be changed |
+| A box with a lock | A clip that comes with the Operator. Its length and speed can't be changed; the transitions put between two clips count too |
 | Orange "Hard cut" | The two poses are far apart, so she jumps when they connect |
 | Red "Missing transition" | One is sitting and one is standing, and a stand-up or sit-down clip is missing in between |
+
+"Start", "Loop" or "End" after a name is that part of the motion; motions of one name in the Operator pack are numbered.
 
 Only one group of motions is shown at a time; switch groups in the drop-down at the top. Drag an empty spot or scroll to move the canvas; pinch, or hold ⌘ (Ctrl on Windows) and scroll, to zoom; click "Fit" to see everything. You can drag boxes apart to see better; this doesn't affect the motions. They stay where you put them; click "Tidy up" to put them back.
 
 ## Have her do a motion on her own
 
 1. Choose a group in the drop-down at the top and click a trigger, such as "Idle tier 1".
-2. On the right, under "Candidate chains", choose your motion from "Add a Same-Posture Chain Start". You can also drag a motion from the "Clip library" on the left onto the trigger.
-3. Drag the slider under it towards "Rare" or "Often"; "Normal" is in the middle. You can also click the number and type 1 to 9. The percentage is shown next to the name. A trigger with only one chain has no slider, because it always draws that one.
+2. On the right, under "Candidate chains", choose your motion from "Add a Same-Posture Chain Start"; it lists only the ones that really play there. You can also drag a motion from the "Clip library" on the left onto the trigger.
+3. Drag the slider under it towards "Rare" or "Often"; "Normal" is in the middle. You can also click the number and type 1 to 9. The percentage next to the name counts only the motions that are on and play; one turned off under "Motion switches" says "Off". A trigger with only one chain has no slider, because it always draws that one.
+
+A motion in the list that never plays there says "Won’t play" and why.
+
+The triggers for patting her head, pinching her cheek, greeting and pointing at her are in the group "Clicks and entrance"; the one for showing something is in "Speaking gestures".
 
 A trigger holds at most 64 chains. If you don't want her to do one, click delete next to it.
 
@@ -53,8 +59,8 @@ Click a motion box, and its settings appear on the right:
 | --- | --- | --- |
 | Blend in | How long it takes to move over from the previous pose, 0 to 2 seconds | Clips you imported or generated |
 | Hold | How long it stays, in seconds or loops. Only looping clips have it | Same as above |
-| Replace, Insert before | Swap out this clip, or add one before it. Not for the first clip | All clips |
-| Insert After | Add a clip with a similar pose after it | All clips |
+| Replace, Insert before | Swap out this clip, or add one before it. Not for the first clip | The clips listed under "Swap or insert before", which all connect |
+| Insert After | Add a clip with a similar pose after it | The clips listed under "Can follow", which all connect; the list is absent when none does |
 | What starts this chain | Change how often it comes in each trigger | Triggers you can change |
 | Motion switches | When off, no trigger draws it. Takes effect at once. For a motion that is also under "On / Off" in [Motions](motions.en.md), it is the same switch | Except the ones marked "Base motion, can’t be turned off" |
 | Remove from graph | Takes this chain out of the triggers you can change. The motion itself stays | |
@@ -87,9 +93,10 @@ The app checks each change first. If it can't work, nothing is changed, and the 
 
 | Message | Meaning |
 | --- | --- |
-| …can’t connect without a posture break | One is standing and one is sitting. Add a transition in between |
-| …can’t get back to its starting stance at the end | The last clip ends in another pose. Add a clip after it that brings her back |
-| …would loop back on itself | The chain goes back to itself. Remove the repeated clip |
+| The pose … ends in doesn’t join | One is standing and one is sitting. Add a transition in between |
+| …doesn’t get back to the pose it started in, or to standing | The last clip ends in another pose. Add a clip after it that brings her back |
+| …would run back into itself and never stop | Choose a clip the chain doesn’t have yet |
+| …could no longer play by itself | That clip also plays alone, so it can’t become a mere part of another motion. Choose another clip |
 | Game clips keep the game’s timing | Built-in clips can't change how long they hold |
 | Something else just changed the Operator Pack | Motions were imported or deleted in the meantime. Make the change once more |
 
@@ -97,8 +104,8 @@ The app checks each change first. If it can't work, nothing is changed, and the 
 
 ## Common problems
 
-**Nothing happens when I drag**: read the message that pops up. If it says the starting pose doesn't match, a motion that starts standing can only go into a standing trigger.
+**Nothing happens when I drag**: read the message that pops up. If it says "won’t play", the reason follows; for example, a motion that starts standing can only go into a standing trigger.
 
 **Nothing can be changed**: she isn't running, or Operators are switching.
 
-**It says the Operator pack has no motion graph yet**: this Operator pack is too old. Install a newer Operator pack.
+**It says the Operator Pack has no motion graph**: this Operator pack is too old. Install a newer Operator pack.

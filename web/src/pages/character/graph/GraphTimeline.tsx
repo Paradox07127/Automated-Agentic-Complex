@@ -2,12 +2,13 @@ import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } fr
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import type { Toast } from '../../../shell/feedback';
+import { useWidth } from '../../../charts/useWidth';
 import { useLivePreview } from '../../../features/character/usePreview';
 import { Btn, Icon, IconBtn } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
 import { baseLabel, type GraphIndex } from './chainPath';
 import { BLEND_MAX } from './chainEdit';
-import { DEFAULT_CROSSFADE_S, type GraphSeg, type MotionGraph } from './graph';
+import { clipTitle, DEFAULT_CROSSFADE_S, type GraphSeg, type MotionGraph } from './graph';
 import { cm, endName } from './GraphNodes';
 import { chainJoints } from './joints';
 import type { GraphNode } from './layout';
@@ -45,11 +46,18 @@ interface Block {
   clip: string;
 }
 
+/** Least px between two labels of the ruler. */
+const LABEL_ROOM = 20;
+const LABEL_STEPS = [1, 2, 5, 10, 20, 30, 60];
+/** What `.tl` leaves beside the lane (--lane). */
+const LANE_BESIDE = 110;
+
 const at = (t: number, span: number): CSSProperties => ({ '--f': t / span }) as CSSProperties;
 const wide = (t: number, span: number): CSSProperties => ({ '--w': t / span }) as CSSProperties;
 
 export function GraphTimeline({ character, g, ix, blends, nodes, chain, picked, nameOf, blocked, toast }: GraphTimelineProps) {
   const { t } = useTranslation(['motions', 'character']);
+  const [box, width] = useWidth();
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
   // A new request shows her idle again: the shell has no pause for a sequence, so this is what stops one.
   const [request, setRequest] = useState(0);
@@ -133,7 +141,7 @@ export function GraphTimeline({ character, g, ix, blends, nodes, chain, picked, 
     head.current?.style.setProperty('--f', '0');
   }, [chain, plan]);
   const picked0 = nodes.find((n) => n.id === picked)?.ref;
-  const tag = picked0?.kind === 'seg' && picked0.chain === chain ? t('graph.tl.stageTag', { name: nameOf(picked0.seg.clip), role: picked0.role }) : chain ? nameOf(chain) : null;
+  const tag = picked0?.kind === 'seg' && picked0.chain === chain ? t('graph.tl.stageTag', { name: clipTitle(ix, picked0.seg.clip), role: picked0.role }) : chain ? nameOf(chain) : null;
   const preview = (
     // The shell draws the preview into this cell, not into the page's layer under the editor (usePreview.ts).
     <div ref={setStage} className={styles.pv} data-preview-stage="" data-preview-layer="">
@@ -158,7 +166,7 @@ export function GraphTimeline({ character, g, ix, blends, nodes, chain, picked, 
     return (
       <section className={styles.tl} aria-label={t('graph.timeline')} data-timeline="">
         {preview}
-        <div className={styles.tlm}>
+        <div ref={box} className={styles.tlm}>
           <p className={styles.tlNone}>{t('graph.playPick')}</p>
         </div>
       </section>
@@ -166,6 +174,8 @@ export function GraphTimeline({ character, g, ix, blends, nodes, chain, picked, 
   }
 
   const { blocks, total, totalText, joints, span, ticks, path, note, sequence } = lanes;
+  const second = (width - LANE_BESIDE) / span;
+  const every = LABEL_STEPS.find((n) => n * second >= LABEL_ROOM) ?? span;
   // The shell refuses a sequence until her load is drawn: after a stop it loads her idle anew.
   const unready = !playing && (live.phase === 'loading' || live.phase === 'failed');
 
@@ -218,7 +228,7 @@ export function GraphTimeline({ character, g, ix, blends, nodes, chain, picked, 
   return (
     <section className={styles.tl} aria-label={t('graph.timeline')} data-timeline="">
       {preview}
-      <div className={styles.tlm}>
+      <div ref={box} className={styles.tlm}>
         <div className={styles.tlh}>
           <IconBtn icon={playing ? 'stop' : 'play'} shape="round" label={playing ? t('graph.tl.stop') : t('graph.tl.play')} disabled={blocked !== null || unready} disabledReason={blocked ?? undefined} onClick={play} />
           <IconBtn icon="sync" shape="disc" label={t('graph.tl.loop')} pressed={loop} onClick={() => setLoop(!loop)} />
@@ -242,7 +252,7 @@ export function GraphTimeline({ character, g, ix, blends, nodes, chain, picked, 
         <div className={styles.rul}>
           {ticks.map((s) => (
             <span key={s} style={at(s, span)} data-half={s % 1 !== 0 || undefined}>
-              {s % 1 === 0 && <b>{s === span ? t('shared.sec', { n: s }) : s}</b>}
+              {(s === span || (s % every === 0 && (span - s) * second >= LABEL_ROOM)) && <b>{s === span ? t('shared.sec', { n: s }) : s}</b>}
             </span>
           ))}
         </div>

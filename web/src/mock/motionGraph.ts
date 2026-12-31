@@ -1,4 +1,5 @@
 // GET /characters/:character_id/motion-graph (C6): a small `endfield-motion-graph/v1` for `si`; `voice_a` has a pack without one.
+import type { ChainEdit } from '../bridge/protocol';
 import { CHARACTERS } from './fixtures';
 import type { MockRoute } from './types';
 
@@ -29,33 +30,34 @@ export const MOTION_GRAPH = {
   chain_links: {},
   crossfade_s: 0.25,
   clips: [
-    { name: IDLE, group: 'base', title: null, fixed: true, length_s: 4, loop: true, origin: 'game', stance: STAND },
-    { name: THINK, group: 'session.thinking', title: null, fixed: false, length_s: 1.2, loop: false, next: IDLE, origin: 'game', stance: STAND },
-    { name: RELAX, group: 'base', title: null, fixed: true, length_s: 3, loop: true, origin: 'game', stance: STAND },
-    { name: TO_RELAX, group: 'base', title: null, fixed: true, length_s: 0.8, loop: false, next: RELAX, origin: 'game', stance: STAND },
-    { name: PONDER, group: 'session.thinking', title: null, fixed: false, length_s: 1.5, loop: false, next: PONDER_LOOP, origin: 'game', stance: STAND },
-    { name: PONDER_LOOP, group: 'session.thinking', title: null, fixed: false, length_s: 2, loop: true, next: PONDER_END, origin: 'game', stance: STAND },
-    { name: PONDER_END, group: 'session.thinking', title: null, fixed: false, length_s: 1.1, loop: false, origin: 'game', stance: STAND },
-    { name: PAT, group: 'click', title: null, fixed: false, length_s: 2.2, loop: false, origin: 'imported', stance: STAND },
+    { name: IDLE, group: 'base', title: IDLE, fixed: true, length_s: 4, loop: true, origin: 'game', stance: STAND },
+    { name: THINK, group: 'session.thinking', title: THINK, fixed: false, length_s: 1.2, loop: false, next: IDLE, origin: 'game', stance: STAND },
+    { name: RELAX, group: 'base', title: RELAX, fixed: true, length_s: 3, loop: true, origin: 'game', stance: STAND },
+    { name: TO_RELAX, group: 'base', title: TO_RELAX, fixed: true, length_s: 0.8, loop: false, next: RELAX, origin: 'game', stance: STAND },
+    { name: PONDER, group: 'session.thinking', title: PONDER, fixed: false, length_s: 1.5, loop: false, next: PONDER_LOOP, origin: 'game', stance: STAND },
+    { name: PONDER_LOOP, group: 'session.thinking', title: PONDER_LOOP, fixed: false, length_s: 2, loop: true, next: PONDER_END, origin: 'game', stance: STAND },
+    { name: PONDER_END, group: 'session.thinking', title: PONDER_END, fixed: false, length_s: 1.1, loop: false, origin: 'game', stance: STAND },
+    { name: PAT, group: 'click', title: PAT, fixed: false, length_s: 2.2, loop: false, origin: 'imported', stance: STAND },
     { name: WAVE, group: 'click', title: '挥手', fixed: false, length_s: 1.9, loop: false, origin: 'game', stance: STAND },
-    { name: FIDGET, group: 'idle', title: null, fixed: false, length_s: 2.6, loop: false, origin: 'game', stance: STAND },
+    { name: FIDGET, group: 'idle', title: FIDGET, fixed: false, length_s: 2.6, loop: false, origin: 'game', stance: STAND },
     // Sitting down by the window ends on a standing clip with no stand-up between: the gap the editor asks to fill.
-    { name: SIT, group: 'base', title: null, fixed: true, length_s: 3, loop: true, origin: 'game', stance: SEATED },
-    { name: SIT_DOWN, group: 'seat', title: null, fixed: false, length_s: 1.6, loop: false, next: SIT, origin: 'game', stance: { start: 'stand', end: 'sit' } },
-    { name: HEART, group: 'seat', title: null, fixed: false, length_s: 3.2, loop: false, origin: 'imported', stance: STAND },
-    { name: STAND_UP, group: 'seat', title: null, fixed: false, length_s: 1.1, loop: false, origin: 'game', stance: { start: 'sit', end: 'stand' } },
-    { name: SPIN, group: 'idle', title: null, fixed: false, length_s: 2.6, loop: false, origin: 'generated', stance: STAND },
+    { name: SIT, group: 'base', title: SIT, fixed: true, length_s: 3, loop: true, origin: 'game', stance: SEATED },
+    { name: SIT_DOWN, group: 'seat', title: SIT_DOWN, fixed: false, length_s: 1.6, loop: false, next: SIT, origin: 'game', stance: { start: 'stand', end: 'sit' } },
+    { name: HEART, group: 'seat', title: HEART, fixed: false, length_s: 3.2, loop: false, origin: 'imported', stance: STAND },
+    { name: STAND_UP, group: 'seat', title: STAND_UP, fixed: false, length_s: 1.1, loop: false, origin: 'game', stance: { start: 'sit', end: 'stand' } },
+    { name: SPIN, group: 'idle', title: SPIN, fixed: false, length_s: 2.6, loop: false, origin: 'generated', stance: STAND },
   ],
   pools: [
-    { kind: 'event', key: 'session.thinking', group: 'session.thinking', posture: 'stand', clips: [{ clip: THINK, weight: 1 }, { clip: PONDER, weight: 2 }] },
-    { kind: 'event', key: 'click.head', group: 'click', posture: 'stand', clips: [{ clip: PAT, weight: 1 }] },
-    { kind: 'event', key: 'click.cheek', group: 'click', posture: 'stand', clips: [] },
-    { kind: 'tier', key: 'idle.t1', group: 'idle', posture: 'stand', clips: [{ clip: FIDGET, weight: 1 }] },
+    { kind: 'event', key: 'session.thinking', group: 'session.thinking', posture: 'stand', refusals: 'stand', clips: [{ clip: THINK, weight: 1 }, { clip: PONDER, weight: 2 }] },
+    { kind: 'event', key: 'click.head', group: 'click', posture: 'stand', refusals: 'stand', clips: [{ clip: PAT, weight: 1 }] },
+    { kind: 'event', key: 'click.cheek', group: 'click', posture: 'stand', refusals: 'stand', clips: [] },
+    { kind: 'tier', key: 'idle.t1', group: 'idle', posture: 'stand', refusals: 'stand', clips: [{ clip: FIDGET, weight: 1 }] },
     { kind: 'activity', key: 'think', group: 'session.thinking', posture: 'stand', clips: [{ clip: PONDER, weight: 1 }] },
     { kind: 'activity', key: 'seat', group: 'seat', posture: 'stand', clips: [{ clip: SIT_DOWN, weight: 1 }] },
     { kind: 'speech', key: 'talk.happy', group: 'speech', posture: 'stand', clips: [{ clip: WAVE, weight: 1 }] },
     { kind: 'speech', key: 'talk.explain', group: 'speech', posture: 'stand', clips: [{ clip: PAT, weight: 1 }] },
   ],
+  refusals: { stand: { [SIT_DOWN]: 'no_return' } } as Record<string, Record<string, string>>,
   bases: [
     { clip: IDLE, family: 'dialog', hub: true },
     { clip: RELAX, family: 'relax', hub: false },
@@ -113,6 +115,16 @@ export const routes: MockRoute[] = [
       if (params.character_id !== MOTION_GRAPH.character) return { status: 404, body: { error: 'motion_graph_missing' } };
       // A copy: the fake chain edits change the graph in place.
       return { status: 200, body: structuredClone(MOTION_GRAPH) };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/characters/:character_id/motion-graph/fits',
+    handler: ({ body }) => {
+      const { package_key, edits } = body as { package_key: string; edits: ChainEdit[] };
+      if (package_key !== MOTION_GRAPH.package_key) return { status: 409, body: { error: 'stale' } };
+      // agentd draws every chain anew; the mock takes what does not loop.
+      return { status: 200, body: { taken: edits.map((e) => !MOTION_GRAPH.clips.find((c) => c.name === e.clip)?.loop) } };
     },
   },
 ];

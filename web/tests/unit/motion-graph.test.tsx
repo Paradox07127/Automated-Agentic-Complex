@@ -2,7 +2,7 @@ import { focusManager } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { AgenticComplexBridge } from '../../src/bridge/protocol';
+import type { AgenticComplexBridge, ChainPlacement } from '../../src/bridge/protocol';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { MOTION_GRAPH } from '../../src/mock/motionGraph';
 import { CharacterPage } from '../../src/pages/character/Page';
@@ -13,6 +13,7 @@ import { toast as pushToast, ToastHost } from '../../src/shell/toast';
 import { FIDGET, IDLE, PAT, PONDER, PONDER_END, PONDER_LOOP, THINK, WAVE, canvas, click, inspector, mount as mountGraph, node, nodes, openFold, pick, pose, still, toView, trigger } from './graphPage';
 import { mountPage } from './mountPage';
 
+const TO_RELAX = 'relax_in_a';
 const KEY = 'si@1.2.42#0';
 const POSES = {
   [IDLE]: still(0),
@@ -138,10 +139,27 @@ describe('动作编排 › 改结构', () => {
     expect(MOTION_GRAPH.chain_links).not.toHaveProperty(WAVE);
   });
 
+  it('offers only the clips agentd would take, each with the changes it would take', async () => {
+    const real = bridge.agentd.request;
+    vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, ...rest) => {
+      if (!path.endsWith('/fits')) return real(method, path, ...rest);
+      const { edits } = rest[0] as { edits: ChainPlacement[] };
+      return { status: 200, body: { taken: edits.map((e) => e.index === 1 && e.op === 'insert' && e.clip === FIDGET) } };
+    });
+    await mount();
+    await toView('思考');
+    await pick(node(PONDER_LOOP));
+    await openFold('替换或前插');
+    await waitFor(() => expect(cand(FIDGET)).not.toBeNull());
+    expect([...inspector().querySelectorAll('[data-cand]')]).toEqual([cand(FIDGET)]);
+    expect(within(cand(FIDGET)).getAllByRole('button').map((b) => b.textContent)).toEqual(['前插']);
+    expect(within(inspector()).queryByRole('button', { name: /^可衔接片段/ })).toBeNull();
+  });
+
   it('leaves the chain as it was when an edit is refused, and says why under its button', async () => {
-    vi.spyOn(bridge.avatar.motionChain, 'apply').mockRejectedValueOnce({ code: 'chain_refused', detail: JSON.stringify([{ edit: 0, reason: `stance_breaks:${FIDGET}>${PONDER_LOOP}` }]) });
+    vi.spyOn(bridge.avatar.motionChain, 'apply').mockRejectedValueOnce({ code: 'chain_refused', detail: JSON.stringify([{ edit: 0, reason: `stance_breaks:${FIDGET}>${WAVE}` }]) });
     await insertFidget();
-    expect(within(cand(FIDGET)).getByRole('alert').textContent).toBe('没有改成：fidget_a 与 ponder_loop 的姿态无法连续衔接');
+    expect(within(cand(FIDGET)).getByRole('alert').textContent).toBe('没有改成：「fidget_a」播完的姿势接不上「挥手」开头的姿势');
     expect(toast).not.toHaveBeenCalled();
     expect(ponderNodes()).toEqual([PONDER, PONDER_LOOP, PONDER_END]);
     expect(isDisabled(screen.getByRole('button', { name: '撤销' }))).toBe(true);
@@ -246,6 +264,48 @@ describe('动作编排 › 触发和播放参数', () => {
     await toView('思考');
     await pick(trigger('思考中'));
     for (const el of [often('思考中', THINK), screen.getByRole('button', { name: '向「思考中」添加动作链' })]) expect([isDisabled(el), whyOff(el)]).toEqual([true, why]);
+  });
+
+  /** The rows of the open trigger's motions: name, share, why it never plays. */
+  const rows = () => [...inspector().querySelectorAll<HTMLElement>('[data-entry]')].map((x) => [x.dataset.entry, /(\d+%|已关)/.exec(x.textContent!)?.[0], /不会播：.*/.exec(x.textContent!)?.[0]]);
+
+  it('says of a motion its trigger never plays why, leaves it out of the shares, and offers none like it', async () => {
+    MOTION_GRAPH.refusals.stand![THINK] = 'stance_mismatch';
+    try {
+      await bridge.avatar.motionOverrides.set('si', { pools: { 'idle.t1': [FIDGET, THINK, PAT].map((clip) => ({ clip, weight: 1 })) }, blend_in: {} });
+      await mount();
+      await pick(trigger('空闲 · 第 1 档'));
+      expect(rows()).toEqual([[FIDGET, '50%', undefined], [THINK, undefined, '不会播：它开头的姿势和这里不一样'], [PAT, '50%', undefined]]);
+      await click(within(inspector()).getByRole('button', { name: /^向.*添加/ }));
+      expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([TO_RELAX, PONDER, '挥手']);
+    } finally {
+      delete MOTION_GRAPH.refusals.stand![THINK];
+    }
+  });
+
+  it('shares the draws among the motions that are on, and says which is off', async () => {
+    await bridge.avatar.setActionSwitches('si', { [PONDER]: false });
+    await mount();
+    await toView('思考');
+    await pick(trigger('思考中'));
+    await waitFor(() => expect(rows()).toEqual([[THINK, '100%', undefined], [PONDER, '已关', undefined]]));
+  });
+
+  it('says once how many draws a trigger does not repeat, and names a part after its motion', async () => {
+    const tier = MOTION_GRAPH.pools.find((p) => p.key === 'idle.t1') as { no_repeat?: number };
+    const clip = MOTION_GRAPH.clips.find((c) => c.name === FIDGET) as { title: string; part?: string };
+    tier.no_repeat = 3;
+    Object.assign(clip, { title: '挠头', part: 'start' });
+    try {
+      await mount();
+      const pane = await pick(trigger('空闲 · 第 1 档'));
+      expect(within(pane).getAllByText(/最近 3 条/)).toHaveLength(1);
+      expect(within(pane).getByText('挠头 · 起')).toBeTruthy();
+    } finally {
+      delete tier.no_repeat;
+      delete clip.part;
+      clip.title = FIDGET;
+    }
   });
 
   it('keeps the last motion of a pool', async () => {

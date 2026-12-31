@@ -14,13 +14,6 @@
   },
   "settings": {
     "characterChanged": "The current Operator has changed",
-    "adjusted": {
-      "unknown_pool": "This motion pool isn’t in the Operator Pack, or it can’t be changed",
-      "unknown_clip": "Some motion clips aren’t in the Operator Pack",
-      "excluded_family": "Some clips start or end in an unsupported pose and won’t play",
-      "no_return": "Some motion chains can’t get back to the base stance at the end",
-      "stance_mismatch": "Some motion clips don’t match the motion pool’s posture"
-    },
     "noPlay": "Playing on the desktop isn’t supported in this version",
     "noGraph": "This Operator Pack has no motion graph. Import a newer version of the pack.",
     "loading": "Loading motions",
@@ -29,9 +22,7 @@
     "skipped_other": "{{count}} changes not applied",
     "playing": "Playing “{{name}}” on the desktop",
     "playFailed": "Couldn’t play: {{reason}}",
-    "keepOne": "A motion pool must keep at least one motion chain",
-    "noRepeat_one": "Last {{count}} not repeated",
-    "noRepeat_other": "Last {{count}} not repeated"
+    "keepOne": "A motion pool must keep at least one motion chain"
   },
   "candidates": {
     "hold": "Hold",
@@ -63,7 +54,14 @@
     "every": "Every {{range}}"
   },
   "pool": {
-    "adjusted": "Not applied: {{reason}}",
+    "adjusted": "Not applied: the Operator Pack doesn’t have this trigger, or it can’t be changed",
+    "wontPlay": "Won’t play: {{reason}}",
+    "refused": {
+      "unknown_clip": "she doesn’t have this motion",
+      "excluded_family": "the pose it starts or ends in doesn’t join her standing pose",
+      "no_return": "it doesn’t get back to the pose she was in",
+      "stance_mismatch": "it starts in another pose than the one here"
+    },
     "addLabel": "Add a chain to “{{name}}”",
     "noCandidates": "No chain starts with the same posture are available",
     "add": "Add a Same-Posture Chain Start",
@@ -166,22 +164,22 @@
   },
   "reasons": {
     "stale": "Something else just changed the Operator Pack. It was read again; make the change once more.",
-    "unknown_clip": "The Operator Pack has no motion clip {{x}}",
-    "unknown_chain": "The Operator Pack has no motion chain starting with {{x}}",
-    "bad_index": "Invalid position: the first segment of a motion chain can’t be replaced or have clips inserted before it",
-    "bad_hold": "A hold applies only to loop segments and can’t be below 0",
-    "source_return": "What follows {{x}} is set by the clip’s own return motion and can’t be changed here",
-    "cycle": "The motion chain starting with {{x}} would loop back on itself",
-    "no_return": "The motion chain starting with {{x}} can’t get back to its starting stance at the end",
-    "stance_breaks": "{{x}} and {{y}} can’t connect without a posture break",
-    "chain_key_lost": "{{x}}, used by a manual motion, no longer starts a motion chain",
-    "pool_pose_unmeasured": "{{x}} in the motion pool has no measured pose yet",
-    "pool_start_family_unbridged": "{{x}} in the motion pool has no transition between its starting pose and the base stance",
-    "pool_chain_end_off_base": "The motion chain of {{x}} in the motion pool doesn’t end on the base stance",
+    "unknown_clip": "She doesn’t have the motion “{{x}}”",
+    "unknown_chain": "She has no motion that starts with “{{x}}”",
+    "bad_index": "The first segment of a motion chain can’t be replaced, and nothing can go before it",
+    "bad_hold": "Only a looping segment can be held, and not for less than 0 seconds",
+    "source_return": "“{{x}}” goes back to the standing pose by itself, so what follows it can’t be changed",
+    "cycle": "Joined like this, the motion that starts with “{{x}}” would run back into itself and never stop",
+    "no_return": "Joined like this, the motion that starts with “{{x}}” doesn’t get back to the pose it started in",
+    "stance_breaks": "The pose “{{x}}” ends in doesn’t join the pose “{{y}}” starts in",
+    "chain_key_lost": "Joined like this, “{{x}}” would become a part of another motion and could no longer play by itself",
+    "pool_pose_unmeasured": "“{{x}}” has no pose data, so nobody knows whether it joins",
+    "pool_start_family_unbridged": "No motion takes her from standing to the pose “{{x}}” starts in",
+    "pool_chain_end_off_base": "Joined like this, the motion that starts with “{{x}}” doesn’t get back to standing",
     "game_clip": "“{{x}}” is a game clip and keeps the game’s timing",
-    "held_reentry": "After {{x}} stops looping, the motion is closing; another motion that loops until told to end can’t follow, or it would never finish",
-    "variant_return": "{{x}} is a small motion played during an idle loop. It must go straight back to that loop, so nothing else can follow it",
-    "resting_loop": "{{x}} is the stance held once a motion is over. It keeps playing, so nothing can follow it and it can’t take a hold time"
+    "held_reentry": "After “{{x}}” stops looping, the motion is closing; another motion that loops until told to end can’t follow, or it would never finish",
+    "variant_return": "“{{x}}” is a small motion played during an idle loop. It must go straight back to that loop, so nothing else can follow it",
+    "resting_loop": "“{{x}}” is the stance held once a motion is over. It keeps playing, so nothing can follow it and it can’t take a hold time"
   },
   "graph": {
     "title": "Motion Editor",
@@ -244,8 +242,9 @@
     "notChainStart": "“{{name}}” does not start a chain, so it can’t be added to a trigger",
     "already": "“{{pool}}” already includes “{{name}}”",
     "inChain": "“{{name}}” is already in this chain",
-    "wrongPose": "“{{name}}” does not start in the pose required by “{{pool}}”",
+    "wontPlay": "“{{name}}” won’t play in “{{pool}}”: {{reason}}",
     "draws": "Candidate chains",
+    "off": "Off",
     "often": {
       "label": "How often “{{name}}” comes in “{{pool}}”",
       "rare": "Rare",
@@ -279,6 +278,7 @@
     "insert": "Insert",
     "hub": "Main stance",
     "clipName": "Clip name",
+    "partOf": "{{name}} · {{part}}",
     "returnTag": "Returns to",
     "via": "Via",
     "resident": "Resident",

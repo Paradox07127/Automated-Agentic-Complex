@@ -381,6 +381,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 她坐在牌桌时（`Spatial.at_table()`，从开桌到她起身离桌；结算和选玩法时她还在桌上，用户离场或十分钟不动、插件关闭、她被隐藏才离桌）只打牌。坐下时，她主动说的话停下，实时协作和实时跟跳结束（跟跳由外壳停）。除了牌局里的关键时刻（`api/play.py` 的 `_moment`、`_bought`），她不主动开口，也不看屏幕，不记窗口文字和操作；用户要她看的照看。后台的模型调用（`semantic` 里有每日次数的几种）不开始，正在跑的取消，离桌后再做；到时间的定时工作也等到离桌。结果、提醒和智能体会话的事离桌后再说，卡片也到那时才出现；待批准的事和她的提问照常显示，响不响按跳舞时的办法。用户写的和说的照常回答并出声；说到每一句时她看向用户，意图是想和拿不准时看自己的牌（`Director.speaks`），表情跟着这一句的情绪；出牌动作照常，已经在跑的任务不停。
 - 用户对她动作的改动只存一份：`<状态目录>/motion-edits/<角色>.json`（`motion/edits.py`），里面是动作开关 `switches`（`clips` 记着每个动作当时的片段）、触发里的动作 `lists`、进入混合 `blend` 和链的衔接 `links`，各只记与角色包不同的部分，选段器读角色包时叠上去，换新版角色包也留着。它经 `GET`、`PUT /behavior/motion_edits` 读写，动作页和动作编排用的都是它；外壳把 `links` 和 `blend` 转给渲染器（C3 `set_motion_overrides`）。改了马上生效，不重建角色包，也不重启渲染器。关掉的动作所在的链不再被抽到；`required` 的动作不能关。不属于任何动作的链按它的第一个片段单独记。开关按这些片段跟着动作走：新版角色包给这个动作换了编号、把编号给了别的动作，或把它拆成几个动作，开关就作用在以这些片段开头的每个动作上；没有动作以它开头的片段，直接关它的链。早先的开关没记片段的，agentd 读角色包时补记。用户再改其中一个动作时，那一个以新改的为准。角色包里暂时没有的都留着：动作的开关，以及从触发里拿掉的动作（权重 0），直到用户把它加回来或恢复那个触发。`look_cursor`、`drag_sway` 两行是设置 `look_at_cursor`、`drag_inertia`，由外壳存在 config.json。
 - 循环片段每播完一圈，渲染器回一条 `cycle_end`，选段器据此知道什么时候能离开循环，Spatial 不把它写进 `trace_events`。
+- 动作编排页列出的都先由 agentd 查过。`GET /characters/:id/motion-graph` 按触发写明哪些链放进去不会播（`motion/editor.py` 的 `refusals`，和选段器同一个判断），片段的名字也由它给；`PUT /behavior/motion_edits` 对 `lists` 里不会播的动作逐条在 `adjusted` 里报原因。角色包自己放在那个触发里的动作照常播，不查。`POST /characters/:id/motion-graph/fits` 答一组衔接改动里哪些会被接受，和保存时同一个检查（`chain_edit.py`）。
 - 渲染器回报的 `unsupported`、她是否在说话、是否在让路，各由 Spatial 判断一次，Director 直接问 Spatial。
 
 ## 权限与生命周期

@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "properties": {
+    "taken": {
+      "type": "array",
+      "items": {
+        "type": "boolean"
+      },
+      "description": "for each edit, in order, whether PUT /behavior/motion_edits would take it"
+    }
+  },
+  "required": [
+    "taken"
+  ],
+  "additionalProperties": false
+}

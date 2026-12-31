@@ -2,7 +2,7 @@ import i18next from '../../../i18n';
 import { labelTable } from '../../../features/labelTable';
 import type { CanvasGroupProps, CanvasNodeSpec, CanvasWire } from '../../../ui/canvas';
 import { baseLabel, lengthText, type GraphIndex } from './chainPath';
-import type { MotionGraph } from './graph';
+import { clipTitle, type MotionGraph } from './graph';
 import { stanceWord, triggerName, triggerWhen, type GraphLayout, type GraphNode } from './layout';
 import { rangeText, secText, segTime } from './timing';
 import styles from './MotionGraph.module.css';
@@ -87,7 +87,7 @@ function spec(n: GraphNode, x: NodeText): CanvasNodeSpec {
   }
   if (r.kind === 'seg') {
     const clip = x.ix.clips.get(r.seg.clip);
-    const name = x.nameOf(r.seg.clip);
+    const name = clipTitle(x.ix, r.seg.clip);
     const len = lengthText(r.seg);
     const origin = clip?.origin ?? 'game';
     const start = clip?.stance?.start;

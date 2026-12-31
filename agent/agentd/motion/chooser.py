@@ -167,7 +167,7 @@ class Pack:
         m = laid(table("animation/intent-motion-map.json"), links or {}, self.lengths.keys())
         # What each clip the user changed leads on to and how long it holds now, for the renderer.
         self.links = {clip: {f: m["clips"][clip][f] for f in CHAIN_LINKS if m["clips"][clip].get(f) is not None}
-                      for clip in links or () if clip in self.lengths}
+                      for clip in links or () if clip in self.lengths and clip in m["clips"]}
         kept = lambda clips: [c for c in clips if c in self.lengths]  # noqa: E731
         self.entries = {c: Entry.load(row) for c, row in m["clips"].items() if c in self.lengths}
         for entry in self.entries.values():
@@ -371,16 +371,18 @@ class Pack:
             return rows
         return list(self.events[key].pool) if key in self.events else []
 
+    def _draws(self, rows, posture="stand"):
+        """{clip: weight} of rows, a pool's of her package in posture, that she can draw."""
+        found = {c: w for c, w in rows if w > 0 and c not in self.excluded and (
+            posture == "stand" or self.start_posture(c) == posture and self.requested_loop(c) is None)}
+        return {c: found[c] for c in self.lengths if c in found}
+
     def pools(self):
         """Every pool her motions are drawn from, {"kind", "key", "posture", "clips": {clip: weight}}, with the clips she can draw
         there; an event's stays without one."""
-        def may(rows, posture="stand"):
-            found = {c: w for c, w in rows if w > 0 and c not in self.excluded and (
-                posture == "stand" or self.start_posture(c) == posture and self.requested_loop(c) is None)}
-            return {c: found[c] for c in self.lengths if c in found}
         own = lambda context: [(c, self.weight(c, context)) for c in self.contexts.get(context, ())]  # noqa: E731
         drawn = lambda kind, key, rows, **more: dict(kind=kind, key=key, posture=self.pool_posture(key),  # noqa: E731
-                                                     clips=may(rows, self.pool_posture(key)), **more)
+                                                     clips=self._draws(rows, self.pool_posture(key)), **more)
         pools = [drawn("event", key, self.base_pool(key), no_repeat=self.events[key].no_repeat) if key in self.events
                  else drawn("event", key, ()) for key in EVENT_RULES]
         pools += [drawn("tier", "idle.t%d" % i, self.base_pool("idle.t%d" % i), after_s=t.after_s, interval_s=t.interval_s, no_repeat=t.no_repeat)
@@ -392,11 +394,11 @@ class Pack:
             for mood in (*moods, None):  # None last: a row's weight is the one without a mood
                 pool = self.held_pool(name, mood, fit)
                 rows.update(zip(*(pool if pool[0] else self.shot_pool(name, mood, fit))[:2]))
-        pools += [dict(kind="activity", key=name, posture="stand", clips=may(rows.items())) for name, rows in activities.items()]
+        pools += [dict(kind="activity", key=name, posture="stand", clips=self._draws(rows.items())) for name, rows in activities.items()]
         for name in dict.fromkeys([i for entry in self.entries.values() for i in entry.intents]
                                   + [c.removeprefix("intent.") for c in self.contexts if c.startswith("intent.")]):
-            pools.append(dict(kind="intent", key=name, posture="stand", clips=may(own("intent." + name) or [(self.primary(name), 1)])))
-        pools += [dict(kind="speech", key=key, posture="stand", clips=may(own(key)), interval_s=self.gesture_interval_s)
+            pools.append(dict(kind="intent", key=name, posture="stand", clips=self._draws(own("intent." + name) or [(self.primary(name), 1)])))
+        pools += [dict(kind="speech", key=key, posture="stand", clips=self._draws(own(key)), interval_s=self.gesture_interval_s)
                   for key in self.contexts if key.startswith("talk.") or key == "speech.gesture"]
         return [p for p in pools if p["clips"] or p["kind"] == "event"]
 
@@ -464,14 +466,23 @@ class Pack:
             return "stand"
         return next((t.posture for i, t in enumerate(self.tiers) if "idle.t%d" % (i + 1) == key), None)
 
-    def pool_rejection(self, clip, posture, key=None):
-        """The reason the pool `key` in `posture` may not draw clip; None when it may. A grounded posture's detour plays back to
-        the loop it left, so there its own chain is checked, not a held loop's exit."""
+    def pool_refusals(self, key, clips):
+        """{clip: why} of those of clips the pool `key` never draws. What her package has her draw there she draws, in a list the
+        user changed too; only what the user puts in is checked."""
+        posture = self.pool_posture(key)
+        own = self._draws(self.base_pool(key), posture)
+        return {c: why for c in clips if c not in own and (why := self._pool_rejection(c, posture, key))}
+
+    def _pool_rejection(self, clip, posture, key):
+        """The reason clip does not fit into the pool `key` in `posture`; None when it does. A grounded posture's detour plays back
+        to the loop it left, so there its own chain is checked, not a held loop's exit, and a loop held until asked never does."""
         if clip not in self.rules:
             return "unknown_clip"
         if self.start_posture(clip) != posture and key not in ARRIVALS:
             return "stance_mismatch"
         grounded = posture != "stand" and posture not in LIFTED
+        if grounded and self.requested_loop(clip) is not None:
+            return "no_return"
         rest = self.chain(clip)[-1] if grounded else self.rest_clip(clip)
         if not grounded and self._excluded_family(clip, rest):
             return "excluded_family"
@@ -619,20 +630,18 @@ class MotionChooser:
         return adjusted
 
     def set_motion_overrides(self, pools, blend_in):
-        """The renderer blends: a refused blend_in is only told here."""
+        """What is left out, each with its reason. The renderer blends: a refused blend_in is only told here."""
         p, adjusted = self.pack, []
         self.pool_overrides = {}
         for key, rows in sorted(pools.items()):
-            posture = p.pool_posture(key)
-            if posture is None:
+            if p.pool_posture(key) is None:
                 adjusted.append({"kind": "pool", "key": key, "reason": "unknown_pool"})
                 continue
-            reasons = [p.pool_rejection(r["clip"], posture, key) for r in rows]
-            kept = [(r["clip"], r["weight"]) for r, reason in zip(rows, reasons) if reason is None]
+            refused = p.pool_refusals(key, [r["clip"] for r in rows])
+            kept = [(r["clip"], r["weight"]) for r in rows if r["clip"] not in refused]
             if kept or not rows:
                 self.pool_overrides[key] = kept
-            else:
-                adjusted.append({"kind": "pool", "key": key, "reason": reasons[0]})
+            adjusted += [{"kind": "pool", "key": key, "clip": clip, "reason": reason} for clip, reason in refused.items()]
         adjusted += [{"kind": "blend_in", "key": clip, "reason": "unknown_clip" if clip not in p.rules else "game_clip"}
                      for clip in sorted(blend_in) if clip not in p.rules or clip in p.game_clips]
         p.fill_events(self.pool_overrides)

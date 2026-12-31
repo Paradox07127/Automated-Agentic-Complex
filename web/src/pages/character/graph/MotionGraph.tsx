@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AvatarAction, type ChainEdit, type MotionOverrides } from '../../../bridge';
@@ -24,7 +24,7 @@ import { GraphTimeline } from './GraphTimeline';
 import { layoutView, triggerName, viewsOf, type GraphRef } from './layout';
 import { chainJoints, type Junction } from './joints';
 import { libraryItems, type LibraryItem } from './library';
-import { candidates, poolsOf, type Pool } from './pools';
+import { poolsOf, refusal, type Pool } from './pools';
 import { useGraphEdit, withValue } from './useGraphEdit';
 import { useMotions } from '../useMotions';
 import styles from './MotionGraph.module.css';
@@ -118,10 +118,12 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
   const [positions, setPositions] = useKept<Record<string, Record<string, CanvasPoint>>>(`ef.graph.places.${id}`, {});
   const [noPlay, setNoPlay] = useState(false);
   const cvRef = useRef<HTMLDivElement>(null);
+  const nameOf = useCallback((c: string) => clipName(ix, c), [ix]);
   const save = useGraphEdit({
     character: id,
     over: stored,
     g,
+    nameOf,
     toast,
     onOver: (o) => qc.setQueryData(['character', 'motion-overrides', id], o),
     reread: () => {
@@ -131,7 +133,6 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
   });
   const over = save.over;
 
-  const nameOf = (c: string) => clipName(ix, c);
   const entriesOf = (pool: Pool) => over.pools[pool.key] ?? pool.clips;
   const chainOn = (chain: string) => {
     const a = actionOf(chain);
@@ -140,7 +141,10 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
   const lock = offline ? t('shared.processNotRunning') : switching ? t('shared.switching') : null;
 
   const layoutFor = (v: string) => layoutView(g, ix, pools, v, entriesOf);
-  const laid = useMemo(() => layoutFor(view), [g, ix, pools, view, over.pools]);
+  // The graph shows which chains a trigger draws, not how often, and which are off: a dragged weight draws it no more.
+  const listed = JSON.stringify(pools.map((p) => entriesOf(p).map((e) => e.clip)));
+  const offs = JSON.stringify(Object.keys(g.chains).filter((k) => !chainOn(k)));
+  const laid = useMemo(() => layoutFor(view), [g, ix, pools, view, listed]);
   const placed = positions[view] ?? NO_POSITIONS;
   const picked = laid.nodes.find((n) => n.id === sel) ?? null;
   const pickedWire = laid.wires.find((w) => `${w.from}>${w.to}` === wire) ?? null;
@@ -156,7 +160,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
   const drawn = useMemo(() => {
     const c = canvasOf(laid, text, chainOfSel);
     return { ...c, nodes: c.nodes.map((n) => ({ ...n, ...placed[n.id] })) };
-  }, [laid, placed, chainOfSel, actionOf, switches.value]);
+  }, [laid, placed, chainOfSel, offs]);
   const { problems, fine } = useMemo(() => {
     const joints = Object.keys(g.chains).flatMap((chain) => chainJoints(g, ix, chain).junctions.map((j) => ({ chain, j })));
     const faulty = joints.filter((x) => x.j.fault);
@@ -221,7 +225,8 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
       if (!g.chains[clip]) return toast(t('graph.notChainStart', { name: item.name }), { severity: 'warning' });
       if (entries.some((e) => e.clip === clip)) return toast(t('graph.already', { name: item.name, pool: triggerName(pool) }), { severity: 'warning' });
       if (entries.length >= MAX_ENTRIES) return toast(t('shared.poolFull', { max: MAX_ENTRIES }), { severity: 'warning' });
-      if (!candidates(g, ix, pool.posture, entries).includes(clip)) return toast(t('graph.wrongPose', { name: item.name, pool: triggerName(pool) }), { severity: 'warning' });
+      const why = refusal(g, ix, pool, clip);
+      if (why !== null) return toast(t('graph.wontPlay', { name: item.name, pool: triggerName(pool), reason: why }), { severity: 'warning' });
       return save.change(null, withValue(over, 'pools', pool.key, [...entries, { clip, weight: 1 }]));
     }
     toast(t('graph.pickTarget'), { severity: 'warning' });
@@ -276,6 +281,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
     entriesOf,
     actionOf,
     isOn: switches.value,
+    chainOn,
     onSwitch: switches.apply,
     change: save.change,
     edit,

@@ -595,7 +595,7 @@ export interface PlayBlackjackResponse {
 export interface BehaviorMotionEditsResponse {
   character_id: string;
   switches: Record<string, boolean>;
-  adjusted: Array<{ kind: 'switch' | 'pool' | 'blend_in'; key: string; reason: string }>;
+  adjusted: Array<{ kind: 'switch' | 'pool' | 'blend_in'; key: string; clip?: string; reason: string }>;
   motion_overrides: { pools: Record<string, Array<{ clip: string; weight: number }>>; blend_in: Record<string, number> };
   links: Record<string, { next?: string; exit?: string; hold_seconds?: number }>;
   chain_links: Record<string, { next?: string | null; exit?: string | null; hold_seconds?: number | null }>;
@@ -2314,6 +2314,9 @@ export interface ReleaseMailSyncResponse {
 /** protocol/C6-agentd-api/schemas/voice-test-result.json */
 export interface VoiceTestResultResponse { ok: boolean; first_audio_ms: number | null; total_ms: number | null; reason: string | null }
 
+/** protocol/C6-agentd-api/schemas/motion-graph-fits.json */
+export interface MotionGraphFitsResponse { taken: boolean[] }
+
 /** protocol/C6-agentd-api/schemas/voice-reference.json */
 export interface VoiceReferenceResponse {
   id: string;
@@ -2672,6 +2675,7 @@ export interface AgentdResponses {
   'POST /play/blackjack/leave': PlayBlackjackResponse;
   'POST /dailies/run': DailiesResponse;
   'POST /voice/test': VoiceTestResultResponse;
+  'POST /characters/:character_id/motion-graph/fits': MotionGraphFitsResponse;
   'POST /characters/:character_id/voice/references': VoiceReferenceResponse;
   'POST /voice/token': OkResponse;
   'POST /turn/cancel': TurnCancelResponse;
@@ -2939,6 +2943,12 @@ export interface VoicePreviewRequestRequest {
     loudness_db: number | null;
   };
   emotion?: 'happy' | 'sad' | 'angry' | 'surprised' | 'afraid' | 'shy' | 'worried' | 'puzzled' | 'serious' | 'confident' | 'sulky' | 'disdain' | 'hurt' | 'sleepy' | 'calm';
+}
+
+/** protocol/C6-agentd-api/schemas/motion-graph-fits-request.json */
+export interface MotionGraphFitsRequestRequest {
+  package_key: string;
+  edits: Array<{ op: 'set'; clip: string; hold: number | null } | { op: 'replace'; chain: string; index: number; clip: string } | { op: 'insert'; chain: string; index: number; clip: string }>;
 }
 
 /** protocol/C6-agentd-api/schemas/voice-reference-request.json */
@@ -3595,6 +3605,7 @@ export interface AgentdRequests {
   'POST /dailies/run': DailiesRunRequestRequest;
   'POST /voice/test': VoiceTestRequest;
   'POST /voice/preview': VoicePreviewRequestRequest;
+  'POST /characters/:character_id/motion-graph/fits': MotionGraphFitsRequestRequest;
   'POST /characters/:character_id/voice/references': VoiceReferenceRequestRequest;
   'POST /voice/token': VoiceTokenRequestRequest;
   'POST /turn/cancel': TurnCancelRequestRequest;

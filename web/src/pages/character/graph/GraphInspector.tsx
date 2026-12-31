@@ -1,22 +1,25 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type AvatarAction, type ChainEdit, type MotionOverrides, type MotionPoolEntry } from '../../../bridge';
+import { getBridge, type AvatarAction, type ChainEdit, type ChainPlacement, type MotionOverrides, type MotionPoolEntry } from '../../../bridge';
 import type { Toast } from '../../../shell/feedback';
-import { Btn, Fold, Icon, IconBtn, KV, Pill, SecHead, Select, Slider, Switch, type SliderProps } from '../../../ui';
+import { Btn, Fold, Icon, IconBtn, KV, Pill, ReadIssue, SecHead, Select, Skel, Slider, Switch, type SliderProps } from '../../../ui';
 import { GameSeg } from '../../../ui/game';
 import { BLEND_MAX, candidates, fixBlend, poseGap, worst } from './chainEdit';
 import { baseLabel, gapBand, lengthText, type GraphIndex } from './chainPath';
-import { DEFAULT_CROSSFADE_S, groupName, shortName, type MotionGraph } from './graph';
+import { DEFAULT_CROSSFADE_S, groupName, readFits, shortName, type MotionGraph } from './graph';
 import { cm, endName } from './GraphNodes';
 import { chainJoints, ghosts, type Junction } from './joints';
 import { stanceWord, triggerName, triggerWhen, type GraphRef, type GraphWire } from './layout';
-import { candidates as poolCandidates, OFTEN, oftenOf, weightOf, type Pool } from './pools';
+import { candidates as poolCandidates, OFTEN, oftenOf, refusal, weightOf, type Pool } from './pools';
 import { rangeText, secText } from './timing';
 import { editMark, withValue, type Marks } from './useGraphEdit';
 import { failed } from '../operatorScene';
 import styles from './MotionGraph.module.css';
 
 export const MAX_ENTRIES = 64;
+/** Clips offered to follow one. */
+const FOLLOW_MAX = 12;
 /** 单独预览 and 从图里拿掉 split the 224 px under the inspector's padding. */
 const ACT_W = 108;
 
@@ -33,6 +36,8 @@ export interface GraphCtx {
   /** The action whose switch stops the chain; the chain itself when no action holds it. */
   actionOf: (chain: string) => AvatarAction | undefined;
   isOn: (a: AvatarAction) => boolean;
+  /** Whether the switch that stops the chain is on; a chain without one is. */
+  chainOn: (chain: string) => boolean;
   onSwitch: (a: AvatarAction, on: boolean) => void;
   /** useGraphEdit's. */
   change: (mark: string | null, next: MotionOverrides, drag?: boolean) => void;
@@ -82,14 +87,33 @@ function Clips<T extends { clip: string }>({ c, of, mark, children }: { c: Graph
   );
 }
 
-/** `clip`'s part of `entries`' draws. */
-const share = (entries: MotionPoolEntry[], clip: string) =>
-  `${Math.round((entries.find((e) => e.clip === clip)!.weight / entries.reduce((s, e) => s + e.weight, 0)) * 100)}%`;
+/** Which of `edits`, the ones offered at `at` of `g`, agentd would take. */
+function useFits(g: MotionGraph, at: string, edits: ChainEdit[]) {
+  const q = useQuery({
+    queryKey: ['character', 'motion-graph', g.character, 'fits', g.package_key, g.chain_links, at],
+    queryFn: () => readFits(g, edits),
+    enabled: edits.length > 0,
+    staleTime: Infinity,
+  });
+  const taken = useMemo(() => new Set(q.data && edits.flatMap((e, i) => (q.data[i] ? [editMark(e)] : []))), [q.data, edits]);
+  return { issue: q, answered: edits.length === 0 || q.data !== undefined, has: (e: ChainEdit) => taken.has(editMark(e)) };
+}
 
-/** How often `pool` draws `clip`; nothing where it is the only one. */
+/** `clip`'s part of what `pool` draws, else that it is off; nothing where the pool never plays it. */
+function Share({ c, pool, clip }: { c: GraphCtx; pool: Pool; clip: string }) {
+  const { t } = useTranslation('motions');
+  if (refusal(c.g, c.ix, pool, clip) !== null) return null;
+  const drawn = c.entriesOf(pool).filter((e) => c.chainOn(e.clip) && refusal(c.g, c.ix, pool, e.clip) === null);
+  const mine = drawn.find((e) => e.clip === clip);
+  return <span className={styles.share}>{mine ? `${Math.round((mine.weight / drawn.reduce((s, e) => s + e.weight, 0)) * 100)}%` : t('graph.off')}</span>;
+}
+
+/** How often `pool` draws `clip`, or why it never does; nothing where it is the only one. */
 function Often({ c, pool, clip }: { c: GraphCtx; pool: Pool; clip: string }) {
   const { t } = useTranslation('motions');
   const entries = c.entriesOf(pool);
+  const why = refusal(c.g, c.ix, pool, clip);
+  if (why !== null) return <p className={styles.bad}>{t('pool.wontPlay', { reason: why })}</p>;
   if (entries.length === 1) return null;
   const pack = pool.clips.find((e) => e.clip === clip);
   const lockWhy = c.lock ?? pool.locked ?? undefined;
@@ -153,7 +177,7 @@ function TriggerPane({ c, pool }: { c: GraphCtx; pool: Pool }) {
   const off = lockWhy != null;
   const mark = `pools\n${pool.key}`;
   const put = (next: MotionPoolEntry[] | null) => c.change(mark, withValue(c.over, 'pools', pool.key, next));
-  const more = poolCandidates(c.g, c.ix, pool.posture, entries);
+  const more = poolCandidates(c.g, c.ix, pool, entries);
   const full = entries.length >= MAX_ENTRIES;
   return (
     <div data-inspector="trigger">
@@ -171,23 +195,20 @@ function TriggerPane({ c, pool }: { c: GraphCtx; pool: Pool }) {
         </>
       )}
       {pool.locked && <p className={styles.note}>{pool.locked}</p>}
-      <SecHead
-        title={t('graph.draws')}
-        count={pool.no_repeat ? t('settings.noRepeat', { count: pool.no_repeat }) : undefined}
-        right={
-          c.over.pools[pool.key] && !off && (
-            <Btn size="xs" icon="refresh" onClick={() => put(null)}>
-              {t('common:actions.resetToDefault')}
-            </Btn>
-          )
-        }
-      />
+      <SecHead title={t('graph.draws')} />
+      {c.over.pools[pool.key] && !off && (
+        <div>
+          <Btn size="xs" icon="refresh" onClick={() => put(null)}>
+            {t('common:actions.resetToDefault')}
+          </Btn>
+        </div>
+      )}
       <Mark c={c} at={mark} />
       <div className={styles.list}>
         {entries.map((e) => (
           <div key={e.clip} className={styles.entry} data-entry={e.clip}>
             <span className={styles.ename}>{c.nameOf(e.clip)}</span>
-            <span className={styles.share}>{share(entries, e.clip)}</span>
+            <Share c={c} pool={pool} clip={e.clip} />
             <IconBtn
               icon="del"
               size="sm"
@@ -226,6 +247,9 @@ function Band({ gap }: { gap: number | null | undefined }) {
   );
 }
 
+const SWAPS = ['replace', 'insert'] as const;
+const after = (chain: string, x: { at: number; clip: string }): ChainPlacement => ({ op: 'insert', chain, index: x.at + 1, clip: x.clip });
+
 function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: string; index: number; count: number; role: string; seg: Extract<GraphRef, { kind: 'seg' }>['seg'] }) {
   const { t } = useTranslation(['motions', 'character', 'common']);
   const [unit, setUnit] = useState<'sec' | 'loop'>('sec');
@@ -244,9 +268,15 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
   const origin = meta?.origin ?? 'game';
   const game = origin === 'game';
   const lock = <Icon name="lock" size={12} />;
-  const now = c.g.chains[chain]!.map((s) => s.clip);
-  const options = index > 0 ? candidates(c.g, c.ix, now, index) : [];
-  const after = ghosts(c.g, c.ix, now.slice(0, count)).filter((x) => x.at === index);
+  const { near, follow, edits } = useMemo(() => {
+    const now = c.g.chains[chain]!.map((s) => s.clip);
+    const near = index > 0 ? candidates(c.g, c.ix, now, index) : [];
+    const follow = ghosts(c.g, c.ix, now.slice(0, count)).filter((x) => x.at === index);
+    return { near, follow, edits: [...near.flatMap((o) => SWAPS.map((op) => ({ op, chain, index, clip: o.clip }))), ...follow.map((x) => after(chain, x))] };
+  }, [c.g, c.ix, chain, index, count]);
+  const fits = useFits(c.g, `${chain}/${index}`, edits);
+  const options = near.filter((o) => SWAPS.some((op) => fits.has({ op, chain, index, clip: o.clip })));
+  const next = follow.filter((x) => fits.has(after(chain, x))).slice(0, FOLLOW_MAX);
   const roleAt = (i: number) => path.segs[i]?.role ?? '';
   const inName = into && (into.where === 'inner' ? t('graph.fromRole', { role: roleAt(index - 1) }) : t('graph.fromBase', { name: endName(into.from, c) }));
   const outName = out && (out.where === 'inner' ? t('graph.toRole', { role: roleAt(index + 1) }) : t('graph.toBase', { name: endName(out.to, c) }));
@@ -382,34 +412,38 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
             ...(out ? [{ key: outName, value: <b>{cm(out.gap)}</b>, end: <Band gap={out.gap} /> }] : []),
           ]}
         />
-        {options.length > 0 && (
-          <Fold label={t('graph.swap')} count={options.length}>
+        <ReadIssue q={fits.issue} what={t('graph.title')} />
+        {(fits.answered ? options : near).length > 0 && (
+          <Fold label={t('graph.swap')} count={fits.answered ? options.length : undefined}>
+            {!fits.answered && <Skel rows={2} still={fits.issue.isError} />}
             <Clips c={c} of={options} mark="cand">
               {(o) => (
                 <>
                   <Gap gap={worst(o) === Infinity ? null : worst(o)} />
-                  <Btn size="sm" variant="ghost" disabled={off} disabledReason={lockWhy} onClick={() => void c.edit({ op: 'replace', chain, index, clip: o.clip })}>
-                    {t('candidates.replace')}
-                  </Btn>
-                  <Btn size="sm" variant="ghost" disabled={off} disabledReason={lockWhy} onClick={() => void c.edit({ op: 'insert', chain, index, clip: o.clip })}>
-                    {t('graph.insertBefore')}
-                  </Btn>
-                  {(['replace', 'insert'] as const).map((op) => <Mark key={op} c={c} at={editMark({ op, chain, index, clip: o.clip })} />)}
+                  {SWAPS.map((op) => ({ op, chain, index, clip: o.clip })).filter(fits.has).map((e) => (
+                    <Fragment key={e.op}>
+                      <Btn size="sm" variant="ghost" disabled={off} disabledReason={lockWhy} onClick={() => void c.edit(e)}>
+                        {t(e.op === 'replace' ? 'candidates.replace' : 'graph.insertBefore')}
+                      </Btn>
+                      <Mark c={c} at={editMark(e)} />
+                    </Fragment>
+                  ))}
                 </>
               )}
             </Clips>
           </Fold>
         )}
-        {after.length > 0 && (
-          <Fold label={t('graph.follow')} count={after.length}>
-            <Clips c={c} of={after} mark="ghost">
+        {(fits.answered ? next : follow).length > 0 && (
+          <Fold label={t('graph.follow')} count={fits.answered ? next.length : undefined}>
+            {!fits.answered && <Skel rows={2} still={fits.issue.isError} />}
+            <Clips c={c} of={next} mark="ghost">
               {(x) => (
                 <>
                   <Gap gap={x.gap} />
-                  <Btn size="sm" variant="ghost" disabled={off} disabledReason={lockWhy} onClick={() => void c.edit({ op: 'insert', chain, index: x.at + 1, clip: x.clip })}>
+                  <Btn size="sm" variant="ghost" disabled={off} disabledReason={lockWhy} onClick={() => void c.edit(after(chain, x))}>
                     {t('candidates.insertAfter')}
                   </Btn>
-                  <Mark c={c} at={editMark({ op: 'insert', chain, index: x.at + 1, clip: x.clip })} />
+                  <Mark c={c} at={editMark(after(chain, x))} />
                 </>
               )}
             </Clips>
@@ -420,7 +454,7 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
           {drawers.map((p) => (
             <div key={p.key} className={styles.entry}>
               <span className={styles.ename}>{triggerName(p)}</span>
-              <span className={styles.share}>{share(c.entriesOf(p), chain)}</span>
+              <Share c={c} pool={p} clip={chain} />
               <Often c={c} pool={p} clip={chain} />
             </div>
           ))}
@@ -467,10 +501,15 @@ function GapPane({ c, gap }: { c: GraphCtx; gap: Extract<GraphRef, { kind: 'gap'
   const j = gap.junction;
   const from = c.ix.clips.get(j.from)?.stance?.end;
   const to = c.ix.clips.get(j.to)?.stance?.start;
-  const inChain = new Set(c.g.chains[gap.chain]!.map((s) => s.clip));
-  const fixes = c.g.clips
-    .filter((x) => !c.ix.bases.has(x.name) && !inChain.has(x.name) && x.stance?.start === from && x.stance?.end === to)
-    .map((x) => ({ clip: x.name, a: poseGap(c.g, c.ix, j.from, x.name), b: poseGap(c.g, c.ix, x.name, j.to) }))
+  const edits = useMemo(() => {
+    const inChain = new Set(c.g.chains[gap.chain]!.map((s) => s.clip));
+    return gap.index === 0 ? [] : c.g.clips
+      .filter((x) => !c.ix.bases.has(x.name) && !inChain.has(x.name) && x.stance?.start === from && x.stance?.end === to)
+      .map((x): ChainPlacement => ({ op: 'insert', chain: gap.chain, index: gap.index, clip: x.name }));
+  }, [c.g, c.ix, gap.chain, gap.index, from, to]);
+  const fits = useFits(c.g, `${gap.chain}/${gap.index}/${from}/${to}`, edits);
+  const fixes = edits.filter(fits.has)
+    .map((edit) => ({ clip: edit.clip, edit, a: poseGap(c.g, c.ix, j.from, edit.clip), b: poseGap(c.g, c.ix, edit.clip, j.to) }))
     .sort((p, q) => Math.max(p.a ?? Infinity, p.b ?? Infinity) - Math.max(q.a ?? Infinity, q.b ?? Infinity) || (p.clip < q.clip ? -1 : 1));
   return (
     <div data-inspector="gap">
@@ -480,18 +519,20 @@ function GapPane({ c, gap }: { c: GraphCtx; gap: Extract<GraphRef, { kind: 'gap'
         <p className={styles.note}>{t('reasons.bad_index')}</p>
       ) : (
         <>
-          <SecHead title={t('graph.fixes')} count={fixes.length} />
-          {fixes.length === 0 && <p className={styles.note}>{t('graph.noFix', { pose: `${stanceWord(from)} › ${stanceWord(to)}` })}</p>}
+          <SecHead title={t('graph.fixes')} count={fits.answered ? fixes.length : undefined} />
+          <ReadIssue q={fits.issue} what={t('graph.title')} />
+          {!fits.answered && <Skel rows={2} still={fits.issue.isError} />}
+          {fits.answered && fixes.length === 0 && <p className={styles.note}>{t('graph.noFix', { pose: `${stanceWord(from)} › ${stanceWord(to)}` })}</p>}
           <Clips c={c} of={fixes} mark="fix">
             {(f) => (
               <>
                 <span className={styles.share}>
                   {cm(f.a)} / {cm(f.b)}
                 </span>
-                <Btn size="sm" variant="ghost" disabled={c.lock != null} disabledReason={c.lock ?? undefined} onClick={() => void c.edit({ op: 'insert', chain: gap.chain, index: gap.index, clip: f.clip })}>
+                <Btn size="sm" variant="ghost" disabled={c.lock != null} disabledReason={c.lock ?? undefined} onClick={() => void c.edit(f.edit)}>
                   {t('graph.insert')}
                 </Btn>
-                <Mark c={c} at={editMark({ op: 'insert', chain: gap.chain, index: gap.index, clip: f.clip })} />
+                <Mark c={c} at={editMark(f.edit)} />
               </>
             )}
           </Clips>

@@ -26,10 +26,12 @@ class MotionEditorTest(test_spatial.ServerCase):
         test_spatial.add_clips(self.pack, {"blink": (1.0, False, "stand", "stand", {"interruptible": True})})
         test_spatial.edit(self.pack, "presentation.json", lambda d: d.update(id="hero"))
         self.graph()
-        self.titles = {}
+        self.titles, self.imported, self.look = {}, {}, None  # look: the id of the imported model she wears
         self.server.motion_edits = MotionEdits(self.root / "edits")
-        package = lambda cid: SimpleNamespace(id=cid, root=self.pack, key_text="hero@1", native_entry={})  # noqa: E731
-        self.server.characters = SimpleNamespace(motion_titles=lambda cid: self.titles, package=package, body=package)
+        package = lambda cid: SimpleNamespace(id=cid, root=self.pack, key_text="hero@1", resolve=lambda entry: self.pack / entry["file"], native_entry={
+            "presentation": {"file": "presentation.json"}, "actor_archive": {"file": "actor/manifest.json"}})  # noqa: E731
+        self.server.characters = SimpleNamespace(motion_titles=lambda cid: self.titles, tabled_motions=lambda cid: self.imported,
+                                                 package=package, body=lambda cid: package(self.look or cid))
 
     def graph(self, **fields):
         (self.pack / "animation/motion-graph.json").write_text(json.dumps({**GRAPH, **fields}), encoding="utf-8")
@@ -90,6 +92,78 @@ class MotionEditorTest(test_spatial.ServerCase):
         self.titles = {"blink_row": "Wink"}
         self.assertEqual(self.read()["clips"][1]["title"], "Wink")
 
+    def test_a_motion_it_offers_for_a_pool_is_one_she_draws_there_and_the_others_come_with_a_reason(self):
+        test_spatial.add_clips(self.pack, {
+            "lounge_loop": (2.0, True, "sit", "sit", {"hold_policy": "while_requested"}), "sip": (1.0, False, "sit", "sit", {}),
+            "stroll": (1.0, False, "stand", "stand", {}), "flop": (1.0, False, "stand", "floor", {})})
+        test_spatial.edit(self.pack, "animation/pose-families.json", lambda d: d["clips"].update(
+            {c: d["clips"]["nod"] for c in ("blink", "flop")}))
+        test_spatial.edit(self.pack, "animation/intent-motion-map.json", lambda m: m["events"].update(
+            {"session.thinking@sit": {"pool": [{"clip": "sip"}], "interrupt": "mid"},
+             "user.greet": {"pool": [{"clip": "stroll"}, {"clip": "blink"}], "interrupt": "mid"}}))
+        starts = [r["name"] for r in json.loads((self.pack / "actor/manifest.json").read_text(encoding="utf-8"))["clips"]]
+        self.graph(clips=[{"name": c} for c in starts], chains={c: [{"clip": c}] for c in starts})
+        body, chooser = self.read(), MotionChooser(self.pack)
+        for pool in (p for p in body["pools"] if p["kind"] in ("event", "tier", "mood")):
+            refused = body["refusals"][pool["refusals"]]
+            for clip in starts:
+                left_out = chooser.set_motion_overrides({pool["key"]: [{"clip": clip, "weight": 1}]}, {})
+                self.assertEqual([(a["clip"], a["reason"]) for a in left_out], [(clip, refused[clip])] if clip in refused else [])
+        of = {p["key"]: body["refusals"].get(p.get("refusals")) for p in body["pools"]}
+        # What her package has her draw she draws, and goes on to once the user changes that list.
+        own = {p["key"]: {e["clip"]: e["weight"] for e in p["clips"]} for p in body["pools"] if "refusals" in p}
+        self.assertEqual({key: [c for c in clips if c in of[key]] for key, clips in own.items()}, dict.fromkeys(own, []))
+        self.assertEqual(chooser.set_motion_overrides({"user.greet": [{"clip": c, "weight": 2} for c in own["user.greet"]]}, {}), [])
+        self.assertEqual(dict(chooser.pool("user.greet")), {"stroll": 2, "blink": 2})
+        self.assertEqual({c: of["idle.t1"].get(c) for c in ("blink", "stroll", "flop", "sip")},
+                         {"blink": None, "stroll": "no_return", "flop": "no_return", "sip": "stance_mismatch"})
+        # Her seat gives way to no loop that is held until it is asked to end.
+        self.assertEqual({c: of["session.thinking@sit"].get(c) for c in ("sip", "lounge_loop")}, {"sip": None, "lounge_loop": "no_return"})
+
+    def test_a_clip_without_an_action_is_named_by_its_description_else_after_the_motion_it_is_part_of(self):
+        parts = ("purr_start", "purr_loop", "purr_end")
+        test_spatial.add_clips(self.pack, {**{c: (1.0, c == "purr_loop", "stand", "stand", {}) for c in parts},
+                                           "over": (1.0, False, "stand", "stand", {"next": "blink"}), **{c: (1.0, False, "stand", "stand", {}) for c in ("lone", "hum", "SourceUI_hum")}})
+        test_spatial.edit(self.pack, "interaction/motion-metadata.json", lambda d: d["clips"]["over"].update(transition_from="nod"))
+        test_spatial.edit(self.pack, "animation/intent-motion-map.json", lambda m: m["motion_library"].update(
+            purr_start={"name": "Purr", "phase": "start"}, nod={"name": "Slow nod"}, SourceUI_hum={"name": "Hum"}))
+        test_spatial.edit(self.pack, "animation/actions.json", lambda d: d["actions"].extend([
+            {"id": "blink_row", "name": "Blink", "clips": ["blink"]}, {"id": "nods", "name": "Nods", "clips": ["nod", "wave"]}]))
+        chains = {"purr_start": parts, "over": ("over", "blink"), "blink": ["blink"], "nod": ["nod"], "wave": ["wave"], "lone": ["lone"]}
+        self.graph(clips=[{"name": c, "loop": c == "purr_loop"} for c in (*parts, "over", "blink", "nod", "wave", "lone", "hum")],
+                   chains={start: [{"clip": c} for c in clips] for start, clips in chains.items()})
+        named = lambda: {c["name"]: (c["title"], c["part"]) for c in self.read()["clips"]}  # noqa: E731
+        self.assertEqual(named(), {"purr_start": ("Purr", None), "purr_loop": ("Purr", "loop"), "purr_end": ("Purr", "end"),
+                                   "over": ("Slow nod → Blink", None), "blink": ("Blink", None), "nod": ("Slow nod", None),
+                                   "wave": ("Nods", None), "lone": ("lone", None), "hum": ("Hum", None)})
+        self.titles = {"nods": "Yes"}
+        self.assertEqual(named()["nod"], ("Yes", None))
+
+    def test_two_motions_of_one_name_say_which_part_starts_them(self):
+        test_spatial.edit(self.pack, "animation/intent-motion-map.json", lambda m: m["motion_library"].update(
+            nod={"name": "Sit", "phase": "start"}, wave={"name": "Sit", "phase": "loop"}, blink={"name": "Sit", "phase": "single"}))
+        self.graph(clips=[{"name": c} for c in ("nod", "wave", "blink")], chains={c: [{"clip": c}] for c in ("nod", "wave", "blink")})
+        self.assertEqual([(c["title"], c["part"]) for c in self.read()["clips"]], [("Sit", "start"), ("Sit", "loop"), ("Sit", None)])
+
+    def test_motions_of_one_name_are_numbered_with_the_parts_that_are_named_after_them(self):
+        test_spatial.edit(self.pack, "animation/intent-motion-map.json", lambda m: m["motion_library"].update(
+            nod={"name": "Fidget"}, wave={"name": "Fidget"}, stroll={"name": "Walk"}))
+        self.graph(clips=[{"name": c} for c in ("nod", "blink", "wave", "stroll")],
+                   chains={"nod": [{"clip": "nod"}, {"clip": "blink"}], "wave": [{"clip": "wave"}], "stroll": [{"clip": "stroll"}]})
+        self.assertEqual([(c["title"], c["part"]) for c in self.read()["clips"]],
+                         [("Fidget · 1", None), ("Fidget · 1", "end"), ("Fidget · 2", None), ("Walk", None)])
+
+    def test_only_what_the_user_had_made_is_theirs(self):
+        self.graph(clips=[{"name": c, "origin": origin} for c, origin in (("nod", "generated"), ("blink", "generated"), ("wave", "imported"))])
+        self.imported = {"kept": {"action": "blink_row", "clip": "blink"}}
+        self.assertEqual({c["name"]: c["origin"] for c in self.read()["clips"]}, {"nod": "game", "blink": "generated", "wave": "imported"})
+
+    def test_what_the_user_does_to_her_is_not_among_what_she_does_idle(self):
+        groups = {key: pool["group"] for key, pool in self.pools().items()}
+        for key in ("pat.head", "pinch.cheek", "pinch.annoyed", "user.greet", "user.hover"):
+            self.assertEqual(groups[key], "click", key)
+        self.assertEqual((groups["present.snap"], groups["idle.t1"]), ("speech", "idle"))
+
     def test_the_parts_an_older_package_wrote_into_its_graph_say_nothing(self):
         clip = {"name": "blink", "length_s": 1.0}
         self.graph(clips=[clip])
@@ -99,14 +173,30 @@ class MotionEditorTest(test_spatial.ServerCase):
         old = self.read()
         self.assertEqual((old["pools"], old["clips"][0]["group"]), (now["pools"], now["clips"][0]["group"]))
 
-    def test_the_graph_is_drawn_under_the_user_s_links_and_names_them(self):
+    def test_the_graph_and_the_edits_it_offers_are_under_the_user_s_links_whatever_body_she_wears(self):
         self.assertEqual(self.read()["chain_links"], {})
         self.server.motion_edits.put_links("hero", {"wave": {"next": "blink", "exit": None}, "nod": {"hold_seconds": 2}})
-        asked = []
-        def drawn(package, links):
-            asked.append(links)
-            return {**GRAPH, "chains": {"wave": []}}
-        with mock.patch("character.routes.motion_graph", drawn):
+        links, self.look, asked = self.server.motion_edits.links("hero"), "hero-look", []
+        def answer(what):
+            def answered(package, links, *_):
+                asked.append((package.id, links))
+                return what
+            return answered
+        with mock.patch("character.routes.motion_graph", answer({**GRAPH, "character": "hero-look", "chains": {"wave": []}})), \
+                mock.patch("character.routes.edits_taken", answer([True])):
             body = self.read()
-        links = self.server.motion_edits.links("hero")
-        self.assertEqual((body["chains"], body["chain_links"], asked), ({"wave": []}, links, [links]))
+            fits = self.request("POST", f"/characters/{body['character']}/motion-graph/fits",
+                                {"package_key": body["package_key"], "edits": [{"op": "insert", "chain": "wave", "index": 1, "clip": "nod"}]})
+        self.assertEqual((body["chains"], body["chain_links"], fits), ({"wave": []}, links, (200, {"taken": [True]})))
+        self.assertEqual(asked, [("hero-look", links)] * 2)
+
+    def test_it_says_which_edits_of_her_chains_would_be_taken(self):
+        clips = {r["name"] for r in json.loads((self.pack / "actor/manifest.json").read_text(encoding="utf-8"))["clips"]}
+        self.graph(clips=[{"name": c, "origin": "game"} for c in clips], chains={c: [] for c in clips})
+        edits = [{"op": "insert", "chain": "nod", "index": 1, "clip": clip} for clip in ("blink", "shrug", "sit_loop")]
+        test_spatial.edit(self.pack, "animation/actions.json", lambda d: d["actions"].append({"id": "shrug", "name": "Shrug", "clips": ["shrug"]}))
+        test_spatial.edit(self.pack, "animation/intent-motion-map.json", lambda m: m["idle_tiers"][0].update(pool=[{"clip": "nod"}]))
+        test_spatial.edit(self.pack, "animation/pose-families.json", lambda d: d["clips"].update(blink=d["clips"]["nod"]))
+        body = {"package_key": "hero@1", "edits": edits}
+        self.assertEqual(self.request("POST", "/characters/hero/motion-graph/fits", body), (200, {"taken": [True, False, False]}))
+        self.assertEqual(self.request("POST", "/characters/hero/motion-graph/fits", {**body, "package_key": "hero@2"}), (409, {"error": "stale"}))

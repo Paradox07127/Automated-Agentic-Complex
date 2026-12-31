@@ -84,25 +84,28 @@
 
 .legend {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   /* 12 on the board; 1 less absorbs the 12 px text floor (11.5 there), so the bar keeps its length. */
-  gap: var(--ef-sp-4) var(--ef-sp-11);
-  /* Left of the minimap; past that it wraps into more rows, and an entry longer than the whole bar wraps its words. */
-  max-width: calc(100% - 156px);
+  gap: var(--ef-sp-11);
   min-height: 22px;
   padding: var(--ef-sp-2) var(--ef-sp-12);
   background: var(--ef-cv-hud);
   color: color-mix(in srgb, var(--ef-cv-white) 62%, transparent);
   font: var(--ef-fw-regular) var(--ef-fs-caption) / normal var(--ef-font-sans);
+  white-space: nowrap;
   cursor: default;
+}
+
+/* Out of the row, so the keys on the right keep their place. */
+.legend[data-folded] {
+  position: absolute;
+  visibility: hidden;
 }
 
 .entry {
   display: flex;
   align-items: center;
   gap: var(--ef-sp-5);
-  max-width: 100%;
 }
 
 .mark {
@@ -144,8 +147,7 @@
   box-shadow: inset 0 0 0 1.5px var(--ef-cv-white);
 }
 
-/* Inside the entry that starts a set, so a wrap never leaves it at a line's end; with the entry's gap it keeps the legend's
-   column gap. */
+/* With the entry's gap it keeps the legend's gap. */
 .sep {
   flex: none;
   width: var(--ef-lw-hair);

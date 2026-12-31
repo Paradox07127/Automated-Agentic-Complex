@@ -368,6 +368,8 @@ REGISTRY = (
           request="voice-test.json", response="voice-test-result.json", needs_character=True),
     Route("POST", "/voice/preview", UI, ("main",), plugins=("voice",), action="_voice_preview",
           request="voice-preview-request.json"),
+    Route("POST", "/characters/:character_id/motion-graph/fits", UI, ("main",), plugins=(), owner=CHARACTER, action="chain_fits",
+          request="motion-graph-fits-request.json", response="motion-graph-fits.json"),
     Route("POST", "/characters/:character_id/voice/references", UI, ("main",), plugins=(), action="_voice_references_add",
           request="voice-reference-request.json", response="voice-reference.json"),
     Route("POST", "/voice/token", UI, ("main", "onboarding"), plugins=("voice",), action="_voice_token",

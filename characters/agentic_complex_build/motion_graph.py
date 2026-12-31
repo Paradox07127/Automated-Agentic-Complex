@@ -38,6 +38,34 @@ def r1(x):
     return None if x is None else round(float(x), 1)
 
 
+def chain_with_exits(pack, start):
+    """The policy chain from `start`, then the chain from each held clip's exit."""
+    out, todo = [], [start]
+    while todo:
+        for x in pack.chain(todo.pop(0)):
+            if x not in out:
+                out.append(x)
+                e = pack.entries.get(x)
+                if e and e.held and e.exit and e.exit not in out:
+                    todo.append(e.exit)
+    return out
+
+
+def chain_starts(pack, clips, metadata, drawn):
+    """The clips a chain of the graph starts from. drawn: motion_families.pooled of pack's motion map."""
+    # What a pool, a seat, her bases or a held loop plays by itself starts a chain, though another clip leads to it too.
+    starts = drawn | pack.fixed_clips | {pack.point_clip}
+    starts |= {x for c, e in pack.entries.items() for x in [*e.idle_variants, *([c] if e.intents else ())]}
+    starts |= {c for u in pack.uses for c in [u.get('enter'), u['loop'], u.get('exit'), *(v['clip'] for v in u.get('variants', ()))]}
+    reached = set()
+    for c in clips:
+        e = pack.entries.get(c)
+        # A directed handoff only runs from its named source, so its destination stays a start of its own.
+        successor = None if metadata.get(c, {}).get('transition_from') else pack.next_clip(c)
+        reached.update(x for x in [successor, *([e.exit, *e.idle_variants] if e else ())] if x != c)
+    return [c for c in clips if c not in reached or c in starts and len(chain_with_exits(pack, c)) > 1]
+
+
 def pack_graph(character, root, links=None, previous=None, frames=None):
     """The graph of the package at root, a Path or a character_library PackagePath, under the user's links (agentd's motion.edits).
     With `previous`, its graph before an edit that left every clip's frames as they were, clip poses come from it; a clip it lacks
@@ -138,18 +166,6 @@ def pack_graph(character, root, links=None, previous=None, frames=None):
     for c in pack.entries:
         if held(c) and posture(c) != 'stand':
             seat_loops.setdefault(posture(c), {}).setdefault(c, False)
-
-    def chain_with_exits(start):
-        """The policy chain from `start`, then the chain from each held clip's exit."""
-        out, todo = [], [start]
-        while todo:
-            for x in pack.chain(todo.pop(0)):
-                if x not in out:
-                    out.append(x)
-                    ex = entry_of(x).exit
-                    if ex and held(x) and ex not in out:
-                        todo.append(ex)
-        return out
 
     # ---- edges ----
     edges = {}
@@ -296,7 +312,7 @@ def pack_graph(character, root, links=None, previous=None, frames=None):
 
     def chain_doc(start):
         segs, prev = [], None
-        for c in chain_with_exits(start):
+        for c in chain_with_exits(pack, start):
             hold = hold_range(c)
             seg = dict(clip=c, length_s=r3(pack.lengths[c]), loop=loops(c), hold_range_s=[r3(x) for x in hold] if hold else None)
             if prev is not None:
@@ -307,22 +323,7 @@ def pack_graph(character, root, links=None, previous=None, frames=None):
             prev = c
         return segs
 
-    # What a pool, a seat, her bases or a held loop plays by itself starts a chain, though another clip leads to it too.
-    starts = motion_families.pooled(doc(MOTION_MAP)) | pack.fixed_clips | {pack.point_clip}
-    starts |= {x for c, e in pack.entries.items() for x in [*e.idle_variants, *([c] if e.intents else ())]}
-    starts |= {c for u in pack.uses for c in [u.get('enter'), u['loop'], u.get('exit'), *(v['clip'] for v in u.get('variants', ()))]}
-    chains = {}
-    reached = set()
-    for c in clips:
-        e = entry_of(c)
-        # A directed handoff only runs from its named source, so its destination stays a start of its own.
-        successor = None if metadata.get(c, {}).get('transition_from') else pack.next_clip(c)
-        reached.update(x for x in [successor, e.exit, *e.idle_variants] if x != c)
-    for s in (c for c in clips if c in starts or c not in reached):
-        segs = chain_doc(s)
-        if len(segs) == 1 and s in reached:
-            continue
-        chains[s] = segs
+    chains = {s: chain_doc(s) for s in chain_starts(pack, clips, metadata, motion_families.pooled(doc(MOTION_MAP)))}
 
     # ---- clips ----
     media = root/'animation/motion-media.json'

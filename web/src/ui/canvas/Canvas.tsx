@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { Icon } from '../Icon';
 import { CanvasGroup, placeFrame, type CanvasGroupProps } from './CanvasGroup';
 import { CanvasJoin, joinAt } from './CanvasJoin';
-import { CanvasLegendKey } from './CanvasLegendKey';
+import { CanvasLegendKey, CanvasLegendSample } from './CanvasLegendKey';
 import { CanvasMinimap } from './CanvasMinimap';
 import { CanvasNode, type CanvasNodeProps } from './CanvasNode';
 import { CanvasWireHits, CanvasWires, slotAt } from './CanvasWires';
@@ -106,6 +106,8 @@ const WHEEL_IDLE = 200;
 type Drag =
   | { kind: 'node'; pointer: number; id: string; sx: number; sy: number; from: CanvasPoint; last: CanvasPoint; moved: boolean; paint?: (p: CanvasPoint | null) => void }
   | { kind: 'pan'; pointer: number; sx: number; sy: number; from: CanvasView; moved: boolean; wire: string | null };
+/** Kept clear of the editor's legend row, for the minimap. */
+const MAP_ROOM = 156;
 /** Room kept between the editor's fit and the legend along the bottom: the legend's own inset. */
 const LEGEND_GAP = 16;
 /** The tree's fit: the margin round the frames, and the height kept clear for the keys along the bottom. */
@@ -115,23 +117,23 @@ const DOCK_ROW = 46;
 const clearOf = (size: { w: number; h: number }) => ({ w: size.w, h: size.h - DOCK_ROW });
 const revealInTree = (view: CanvasView, rect: CanvasRect, size: { w: number; h: number }) => revealView(view, rect, clearOf(size), FIT_PAD);
 
-function Legend({ items, box }: { items: CanvasLegendItem[]; box: Ref<HTMLDivElement> }) {
+function EditorMark({ it }: { it: CanvasLegendItem }) {
+  if (it.mark === 'lock') return <Icon name="lock" size={12} />;
+  const shape = SHAPE_MARKS.has(it.mark);
+  return <i className={styles.mark} data-mark={shape ? it.mark : 'tone'} data-tone={shape ? it.tone : undefined} style={toneStyle(shape ? it.tone : (it.mark as CanvasTone))} />;
+}
+
+/** The editor's legend in one row; `folded`, a round key opens it and the row stays, unseen, to be measured. */
+function Legend({ items, box, folded }: { items: CanvasLegendItem[]; box: Ref<HTMLDivElement>; folded: boolean }) {
   return (
-    <div ref={box} className={styles.legend} data-dock="" data-legend="">
-      {items.map((it) => {
-        const shape = SHAPE_MARKS.has(it.mark);
-        return (
-          <span key={it.label} className={styles.entry}>
-            {it.sep && <i className={styles.sep} />}
-            {it.mark === 'lock' ? (
-              <Icon name="lock" size={12} />
-            ) : (
-              <i className={styles.mark} data-mark={shape ? it.mark : 'tone'} data-tone={shape ? it.tone : undefined} style={toneStyle(shape ? it.tone : (it.mark as CanvasTone))} />
-            )}
-            {it.label}
-          </span>
-        );
-      })}
+    <div ref={box} className={styles.legend} data-dock="" data-legend="" data-folded={folded || undefined}>
+      {items.map((it) => (
+        <span key={it.label} className={styles.entry}>
+          {it.sep && <i className={styles.sep} />}
+          <EditorMark it={it} />
+          {it.label}
+        </span>
+      ))}
     </div>
   );
 }
@@ -201,7 +203,7 @@ export function Canvas({
   /** The node picked here last: the focus that comes back to it from its details pans nothing. */
   const picked = useRef<string | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const [legendH, setLegendH] = useState(0);
+  const [legendBox, setLegendBox] = useState({ w: 0, h: 0 });
   const lastSize = useRef(size);
   const [panning, setPanning] = useState(false);
   const [dropping, setDropping] = useState(false);
@@ -244,7 +246,7 @@ export function Canvas({
   const slots = useMemo(() => new Map(wires.flatMap((w) => (w.slot == null ? [] : [[`${w.from}>${w.to}`, w.slot] as const]))), [wires]);
   const fitAll = () => {
     const all = [...nodes, ...geo.frames.values()];
-    if (look === 'editor') return fitView(all, { w: size.w, h: size.h - legendH - LEGEND_GAP });
+    if (look === 'editor') return fitView(all, { w: size.w, h: size.h - legendBox.h - LEGEND_GAP });
     const b = boundsOf(all);
     return b.x >= 0 && b.y >= 0 && b.x + b.w <= size.w && b.y + b.h <= size.h ? HOME : fitView(all, clearOf(size), FIT_PAD);
   };
@@ -264,7 +266,7 @@ export function Canvas({
     if (!el) return;
     const measure = () => {
       setSize({ w: el.clientWidth, h: el.clientHeight });
-      setLegendH(legendRef.current?.offsetHeight ?? 0);
+      setLegendBox({ w: legendRef.current?.offsetWidth ?? 0, h: legendRef.current?.offsetHeight ?? 0 });
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -470,6 +472,7 @@ export function Canvas({
     commitView(zoomAt(v, Math.round(v.zoom * 10 + s) / 10, { x: size.w / 2, y: size.h / 2 }));
   };
 
+  const legendFolded = !tree && legendBox.w > size.w - MAP_ROOM;
   const zoomBar = <CanvasZoomBar look={look} zoom={shown.zoom} onZoom={zoomStep} onArrange={onArrange} onFit={fit} />;
 
   const world = useMemo(
@@ -531,15 +534,18 @@ export function Canvas({
         </div>
       )}
       <div className={styles.foot}>
-        {!tree && <Legend items={legend} box={legendRef} />}
+        {!tree && <Legend items={legend} box={legendRef} folded={legendFolded} />}
         <div className={styles.dock} data-dock="">
           {tree ? (
             <>
-              <CanvasLegendKey items={legend} />
+              <CanvasLegendKey items={legend} mark={(it) => <CanvasLegendSample mark={it.mark} />} />
               {zoomBar}
             </>
           ) : (
-            <CanvasMinimap items={nodes} view={shown} size={size} selected={sel} />
+            <>
+              {legendFolded && <CanvasLegendKey items={legend} mark={(it) => <EditorMark it={it} />} />}
+              <CanvasMinimap items={nodes} view={shown} size={size} selected={sel} />
+            </>
           )}
         </div>
       </div>

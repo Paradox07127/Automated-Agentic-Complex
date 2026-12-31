@@ -4,15 +4,15 @@ import i18next from '../../../i18n';
 import type { Toast } from '../../../shell/feedback';
 import { changedRows, settled } from '../../../shell/toast';
 import { editFailure } from './chainReasons';
-import { shortName, type MotionGraph } from './graph';
+import type { MotionGraph } from './graph';
 
 /** Changes of one value closer than this, in ms, are one undo step: a slider's drag. */
 const ONE_STEP = 1000;
-const adjustedText = (a: MotionOverrideAdjusted) =>
+const adjustedText = (a: MotionOverrideAdjusted, nameOf: (clip: string) => string) =>
   a.kind === 'pool'
-    ? i18next.t('motions:pool.adjusted', { reason: i18next.t(`motions:settings.adjusted.${a.reason}`) })
+    ? i18next.t('motions:pool.adjusted')
     : a.reason === 'game_clip'
-      ? i18next.t('motions:reasons.game_clip', { x: shortName(a.key) })
+      ? i18next.t('motions:reasons.game_clip', { x: nameOf(a.key) })
       : i18next.t('motions:shared.noClip');
 
 /** What did not come of a change, under the control that made it: `often\n<pool>\n<clip>`, `pools\n<pool>`, `blend\n<clip>`,
@@ -49,6 +49,7 @@ interface GraphEditDeps {
   character: string;
   over: MotionOverrides;
   g: MotionGraph;
+  nameOf: (clip: string) => string;
   toast: Toast;
   onOver: (o: MotionOverrides) => void;
   /** Reads the graph again. */
@@ -71,7 +72,7 @@ export function useGraphEdit(d: GraphEditDeps) {
   };
   /** The marks that say a change was refused: at `mark`, or none and the toast, which stays until `about` is saved. */
   const refused = (e: unknown, mark: string | null, about: string[]): Marks => {
-    const text = i18next.t('motions:graph.refused', { reason: editFailure(e) });
+    const text = i18next.t('motions:graph.refused', { reason: editFailure(e, deps.current.nameOf) });
     if (mark !== null) return { [mark]: text };
     deps.current.toast(text, { severity: 'danger', about });
     return {};
@@ -121,13 +122,14 @@ export function useGraphEdit(d: GraphEditDeps) {
         const sent = latest.current;
         const sentAt = hist.current;
         const rows = changedRows(`graph:${d.character}`, taken, sent);
-        skipped = (await getBridge().avatar.motionOverrides.set(d.character, sent)).adjusted;
+        // A chain its pool never plays says so in its own row (GraphInspector).
+        skipped = (await getBridge().avatar.motionOverrides.set(d.character, sent)).adjusted.filter((a) => a.kind !== 'pool' || a.reason === 'unknown_pool');
         taken = sent;
         takenAt = sentAt;
         settled(rows);
         deps.current.onOver(taken);
       }
-      const marks: Marks = Object.fromEntries(skipped.map((a) => [`${a.kind === 'pool' ? 'pools' : 'blend'}\n${a.key}`, adjustedText(a)]));
+      const marks: Marks = Object.fromEntries(skipped.map((a) => [`${a.kind === 'pool' ? 'pools' : 'blend'}\n${a.key}`, adjustedText(a, deps.current.nameOf)]));
       setOverMarks(marks);
       if (skipped.length > 0 && JSON.stringify(marks) !== JSON.stringify(overMarks)) d.toast(i18next.t('motions:settings.skipped', { count: skipped.length }), { severity: 'warning' });
     } catch (e) {

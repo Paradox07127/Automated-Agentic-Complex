@@ -10,6 +10,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+NOTHING_DRAWN = {"events": {}, "idle_tiers": [], "motion_library": {}, "activities": {}, "speech_gestures": {"interval_seconds": [180, 360]}}
+
 
 class ChainProposalTest(unittest.TestCase):
     """chain_edit.change on a package of three standing clips, a→b→c, and two loops: game_loop the game's, own_loop imported,
@@ -20,11 +22,15 @@ class ChainProposalTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.root)
         names = ["a", "b", "c", "game_loop", "own_loop", "hub_loop"]
         documents = {
-            "presentation.json": {"animation": {"data": [{"file": "animation/pose-families.json"}], "palette_contract": {"file": "animation/palette-contract.json"}}},
+            "presentation.json": {"id": "demo", "interaction": {"data": []}, "animation": {
+                "data": [{"file": "animation/pose-families.json"}], "palette_contract": {"file": "animation/palette-contract.json"}}},
             "actor/manifest.json": {"clips": [{"name": n, "length": 1.0, "loop": n.endswith("_loop")} for n in names]},
-            "animation/palette-contract.json": {"clips": [{"name": n} for n in names]},
-            "animation/intent-motion-map.json": {"clips": {"a": {"next": "b"}, "b": {"next": "c"}}},
-            "animation/pose-families.json": {"schema": "endfield-pose-families/v1", "hub": "dialog", "bases": {"dialog": "hub_loop"}},
+            "animation/palette-contract.json": {"clips": [{"name": n, "loop": n.endswith("_loop")} for n in names]},
+            "animation/supplemental-clips.json": {"clips": []},
+            "animation/intent-motion-map.json": {**NOTHING_DRAWN, "clips": {"a": {"next": "b"}, "b": {"next": "c"}}},
+            "animation/motion-bindings.json": {"overview": "hub_loop", "relax": "hub_loop", "from_overview": "hub_loop"},
+            "animation/pose-families.json": {"schema": "endfield-pose-families/v1", "hub": "dialog", "bases": {"dialog": "hub_loop"},
+                                             "bridges": {}, "clips": {}},
             "interaction/blend-times.json": {"clips": {}},
             "interaction/motion-metadata.json": {"clips": {n: {"stance_start": "stand", "stance_end": "stand"} for n in names}},
             "animation/actions.json": {"actions": []},
@@ -34,19 +40,21 @@ class ChainProposalTest(unittest.TestCase):
         for name, document in documents.items():
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             (self.root / name).write_text(json.dumps(document), encoding="utf-8")
-        self.graph = dict(chains={n: {} for n in names},
+        self.graph = dict(edges=[], chains={n: {} for n in names},
                           clips=[{"name": n, "origin": "imported" if n == "own_loop" else "game"} for n in names])
         (self.root / "animation/motion-graph.json").write_text(json.dumps(self.graph), encoding="utf-8")
+
+    def package(self):
+        return SimpleNamespace(id="demo", key_text="k", root=self.root, version=1, native_entry={
+            "presentation": {"file": "presentation.json"}, "actor_archive": {"file": "actor/manifest.json"}},
+            resolve=lambda entry: self.root / entry["file"])
 
     def change(self, links, *edits):
         """The links after edits, else the refusal's reasons."""
         from agentic_complex_build.motion_import import chain_edit
-        package = SimpleNamespace(id="demo", key_text="k", root=self.root, version=1, native_entry={
-            "presentation": {"file": "presentation.json"}, "actor_archive": {"file": "actor/manifest.json"}},
-            resolve=lambda entry: self.root / entry["file"])
         with mock.patch.object(chain_edit, "graph", lambda *a: self.graph):
             try:
-                return chain_edit.change(package, links, list(edits))
+                return chain_edit.change(self.package(), links, list(edits))
             except chain_edit.Refused as error:
                 return [p["reason"] for p in error.problems]
 
@@ -67,6 +75,16 @@ class ChainProposalTest(unittest.TestCase):
                                  "game_loop": {"next": "c"}, "own_loop": {"next": "c"}})
         self.assertEqual(self.change(links, {"op": "set", "clip": "own_loop", "hold": 2}), {**links, "own_loop": {"next": "c", "hold_seconds": 2}})
 
+    def test_a_clip_that_would_be_no_motion_of_its_own_any_more_is_not_taken(self):
+        """The renderer refuses an action row whose first clip starts no chain."""
+        from agentic_complex_build.motion_import import chain_edit
+        rows = {"actions": [{"id": "sway", "clips": ["own_loop"]}]}
+        (self.root / "animation/actions.json").write_text(json.dumps(rows), encoding="utf-8")
+        edits = [{"op": "insert", "chain": "a", "index": 3, "clip": clip} for clip in ("own_loop", "game_loop", "b")]
+        self.assertEqual(chain_edit.taken(self.package(), {}, edits), [False, True, False])
+        self.assertEqual([self.change({}, edit) for edit in edits],
+                         [["chain_key_lost:own_loop"], {"c": {"next": "game_loop"}}, ["cycle:b"]])
+
     def test_inserting_a_clip_the_chain_already_plays_is_a_cycle(self):
         self.assertEqual(self.change({}, {"op": "insert", "chain": "a", "index": 3, "clip": "b"}), ["cycle:b"])
 
@@ -78,7 +96,7 @@ class ChainProposalTest(unittest.TestCase):
 
     def edited(self, clips, *edits):
         path = self.root / "animation/intent-motion-map.json"
-        path.write_text(json.dumps({"clips": clips}), encoding="utf-8")
+        path.write_text(json.dumps({**NOTHING_DRAWN, "clips": clips}), encoding="utf-8")
         return self.change({}, *edits)
 
     def test_a_change_the_renderer_refuses_to_load_is_refused(self):

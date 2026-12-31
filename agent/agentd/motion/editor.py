@@ -1,9 +1,11 @@
 """What the motion editor shows of a package beside its motion graph."""
+import re
 
 # The parts of the editor; what belongs to several is in the first of them.
 GROUPS = ("base", "session.thinking", "session.tool", "session.subagent", "session.approval", "session.input", "session.done",
           "session.error", "click", "idle", "speech", "seat", "rest", "unwired")
-EVENTS = {"session": "session.thinking", "click": "click", "drag": "click", "character": "click", "rest": "rest"}
+EVENTS = {"session": "session.thinking", **dict.fromkeys(("click", "pat", "pinch", "drag", "character", "user"), "click"), "present": "speech",
+          "rest": "rest"}
 ACTIVITIES = {"relax": "rest", "sleep": "rest", "yawn": "rest", "think": "session.thinking", "wait": "speech", "react": "speech",
               "welcome_back": "click", "seat": "seat"}
 
@@ -28,9 +30,51 @@ def _groups(parts, chains):
     return first()
 
 
-def shown(graph, pack, titles):
+def _names(graph, pack, titles):
+    """{clip: (its name, the part "start", "loop" or "end" of the motion of that name it is, else None)}. A name is the user's, else
+    that of the action whose only motion it is, else its description's, its action's or that of the motion whose chain plays it.
+    Chains the package gives one name are numbered."""
+    given, action, own = {}, {}, {c: row["name"] for c, row in pack.library.items() if row.get("name")}
+    # The game's own screens carry copies of her clips, SourceUI_<clip>; a package describes one of the two.
+    copies = {c: c.removeprefix("SourceUI_") if c.startswith("SourceUI_") else "SourceUI_" + c for c in (clip["name"] for clip in graph["clips"])}
+    own.update({clip: own[copy] for clip, copy in copies.items() if clip not in own and copy in own})
+    for row in pack.actions:
+        clips = row.get("clips") or ()
+        for clip in (*clips, *(row.get("required_clips") or ())):
+            if row["id"] in titles:
+                given.setdefault(clip, titles[row["id"]])
+            elif row["name"] != row["id"] and (clip not in own or [*clips] == [clip]):
+                action.setdefault(clip, row["name"])
+    names, parts, after = {**own, **action, **given}, {}, {}
+    ways = {via: (source, dest) for (source, dest), via in pack.moves.items() if via not in own and via not in given}
+    names.update({via: f"{names[a]} → {names[b]}" for via, (a, b) in ways.items() if a in names and b in names})
+    loops = {clip["name"] for clip in graph["clips"] if clip.get("loop")}
+    for segs in graph["chains"].values():
+        clips = [seg["clip"] for seg in segs]
+        head = next((i for i, clip in enumerate(clips) if clip in names and clip not in parts), None)
+        for i, clip in enumerate(clips) if head is not None else ():
+            if clip not in names:
+                after[clip] = clips[head]
+                names[clip], parts[clip] = names[clips[head]], "loop" if clip in loops else "start" if i < head else "end"
+    starts = [names[clip] for clip in graph["chains"] if clip in names]
+    for clip, name in names.items():
+        phase = pack.library.get(clip, {}).get("phase")
+        if phase in ("start", "loop", "end") and (clip not in graph["chains"] or starts.count(name) > 1):
+            parts.setdefault(clip, phase)
+    alike = {}
+    for clip in graph["chains"]:
+        if clip in names and clip not in given:
+            alike.setdefault((names[clip], parts.get(clip)), []).append(clip)
+    numbers = {clip: n for clips in alike.values() if len(clips) > 1 for n, clip in enumerate(clips, 1)}
+    numbers.update({clip: numbers[head] for clip, head in after.items() if head in numbers and clip not in numbers})
+    names.update({clip: f"{names[clip]} · {n}" for clip, n in numbers.items()})
+    return {clip["name"]: (names.get(clip["name"]) or re.sub(r"^(SourceUI_)?A_(actor|monster|clip)_[a-z0-9]+_", "", clip["name"]),
+                           parts.get(clip["name"])) for clip in graph["clips"]}
+
+
+def shown(graph, pack, titles, made):
     """graph with the pools she draws from, her base loops, and each clip's part of the editor, name and whether a switch can stop it.
-    titles: {action id: the name the user gave it}."""
+    titles: {action id: the name the user gave it}; made: the clips generated for the user, every other one of hers being her package's."""
     pools = [{**pool, "group": _group(pool["kind"], pool["key"])} for pool in pack.pools()]
     played = [(pool["group"], pool["clips"]) for pool in pools]
     played += [("base", pack.fixed_clips), ("click", [pack.point_clip]), ("rest", [v for e in pack.entries.values() for v in e.idle_variants])]
@@ -42,14 +86,21 @@ def shown(graph, pack, titles):
     named += [(_context_group(context), clips) for context, clips in pack.contexts.items()]
     named += [("speech", [c for c, e in pack.entries.items() if e.intents])]
     group = {**_groups(named, graph["chains"]), **_groups(played, graph["chains"])}
-    names = {}
-    for row in pack.actions:
-        for clip in (*(row.get("clips") or ()), *(row.get("required_clips") or ())):
-            names.setdefault(clip, titles.get(row["id"], row["name"]))
+    names = _names(graph, pack, titles)
+    # A pool the user may change names the table of the chains it does not take, {the clip each starts with: why not}, the key of the
+    # first pool it holds for.
+    refusals = {}
+    for pool in pools:
+        if pool["kind"] in ("event", "tier", "mood"):
+            refused = pack.pool_refusals(pool["key"], graph["chains"])
+            pool["refusals"] = next((key for key, table in refusals.items() if table == refused), pool["key"])
+            refusals.setdefault(pool["refusals"], refused)
     bases = pack.families.bases
-    return {**graph, "clips": [{**clip, "group": group.get(clip["name"], "unwired"), "title": names.get(clip["name"]),
+    return {**graph, "clips": [{**clip, "group": group.get(clip["name"], "unwired"), **dict(zip(("title", "part"), names[clip["name"]])),
+                                "origin": "game" if clip.get("origin") == "generated" and clip["name"] not in made else clip.get("origin"),
                                 "fixed": clip["name"] in pack.fixed_clips} for clip in graph["clips"]],
             "pools": [{**pool, "clips": [{"clip": c, "weight": w} for c, w in pool["clips"].items()]} for pool in pools],
+            "refusals": refusals,
             "bases": [{"clip": clip, "family": name, "hub": name == pack.families.hub} for name, clip in bases.items()],
             # Bridge clip → the base it ends on.
             "bridges": {clip: bases[ends.partition(">")[2]] for ends, clip in pack.families.bridges.items()}}

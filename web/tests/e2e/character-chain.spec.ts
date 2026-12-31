@@ -16,3 +16,17 @@ test('a stand-up clip dragged from the library onto the missing transition fills
   await page.getByRole('button', { name: '重做' }).click();
   await expect(gap).toHaveCount(0);
 });
+
+test('at the smallest window no two seconds of the ruler touch and the legend leaves the canvas free', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await page.goto('main.html#/character?still=1&pane=chain');
+  const graph = page.getByRole('group', { name: '动作图' });
+  await graph.locator('[data-node^="seg/"]').first().click();
+  const marks = page.locator('[data-timeline] b', { hasText: /^\d+( 秒)?$/ });
+  await expect(marks.last()).toBeVisible();
+  const boxes = await marks.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => [r.left, r.right] as const));
+  for (const [i, [left]] of boxes.slice(1).entries()) expect(left).toBeGreaterThan(boxes[i]![1]);
+  await expect(graph.locator('[data-legend]')).toBeHidden();
+  await graph.getByRole('button', { name: '图例' }).click();
+  await expect(graph.getByRole('group', { name: '图例' }).getByText('缺过渡')).toBeInViewport({ ratio: 1 });
+});

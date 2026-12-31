@@ -157,6 +157,7 @@
   {"method": "POST", "path": "/dailies/run", "surfaces": ["main"], "plugin": "game_dailies", "response": "dailies.json"},
   {"method": "POST", "path": "/voice/test", "surfaces": ["main", "onboarding"], "plugin": "voice", "response": "voice-test-result.json"},
   {"method": "POST", "path": "/voice/preview", "surfaces": ["main"], "plugin": "voice"},
+  {"method": "POST", "path": "^/characters/([a-z0-9_-]{1,64})/motion-graph/fits$", "surfaces": ["main"], "templates": ["/characters/:character_id/motion-graph/fits"], "response": "motion-graph-fits.json"},
   {"method": "POST", "path": "^/characters/([a-z0-9_-]{1,64})/voice/references$", "surfaces": ["main"], "templates": ["/characters/:character_id/voice/references"], "response": "voice-reference.json"},
   {"method": "POST", "path": "/voice/token", "surfaces": ["main", "onboarding"], "plugin": "voice", "response": "ok.json"},
   {"method": "POST", "path": "/turn/cancel", "surfaces": ["main", "stack"], "plugin": "light_ai", "response": "turn-cancel.json"},

@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from 'react';
+import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAway } from '../popup';
 import type { CanvasLegendItem } from './Canvas';
@@ -8,7 +8,8 @@ import type { CanvasNodeState, CanvasWireState } from './geometry';
 import wires from './CanvasWires.module.css';
 import styles from './CanvasLegendKey.module.css';
 
-function Sample({ mark }: { mark: CanvasLegendItem['mark'] }) {
+/** A tree's node, join, wire or link, as its legend shows it. */
+export function CanvasLegendSample({ mark }: { mark: CanvasLegendItem['mark'] }) {
   if (mark.startsWith('node:')) return <CanvasMark state={mark.slice(5) as CanvasNodeState} />;
   if (mark === 'join') return <i className={styles.join} />;
   return (
@@ -18,8 +19,8 @@ function Sample({ mark }: { mark: CanvasLegendItem['mark'] }) {
   );
 }
 
-/** A tree's legend: a round key that opens it over the canvas. */
-export function CanvasLegendKey({ items }: { items: CanvasLegendItem[] }) {
+/** A legend as a round key that opens it over the canvas; `mark` draws an entry's sample. */
+export function CanvasLegendKey({ items, mark }: { items: CanvasLegendItem[]; mark: (it: CanvasLegendItem) => ReactNode }) {
   const { t } = useTranslation('ui');
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
@@ -36,7 +37,7 @@ export function CanvasLegendKey({ items }: { items: CanvasLegendItem[] }) {
             <Fragment key={it.mark}>
               {it.sep && <hr />}
               <span className={styles.entry}>
-                <Sample mark={it.mark} />
+                {mark(it)}
                 <span>{it.label}</span>
               </span>
             </Fragment>

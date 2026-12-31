@@ -26,6 +26,10 @@
           "key": {
             "type": "string"
           },
+          "clip": {
+            "type": "string",
+            "description": "the motion of the pool `key` she does not draw; none where the pool itself is not known"
+          },
           "reason": {
             "type": "string"
           }
