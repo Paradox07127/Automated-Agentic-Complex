@@ -126,6 +126,12 @@ export class DesktopPanel implements FollowPanel {
     return this.isShown && !this.awaitingFrame && f !== null && boxContains(f, p);
   }
 
+  /** What the user can click in it lies under `p`. */
+  takes(p: Point): boolean {
+    const at = this.pagePoint(p);
+    return at !== null && this.regions.some((r) => within(r, at.x, at.y));
+  }
+
   pagePoint(p: Point): Point | null {
     const win = this.win;
     if (!win || win.isDestroyed() || !this.isShown || this.awaitingFrame) return null;

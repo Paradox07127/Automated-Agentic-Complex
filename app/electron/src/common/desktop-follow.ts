@@ -41,6 +41,7 @@ export interface OffsetStore {
 /** `at`, `x` and `y` are CSS px from the page's top-left; `ms` counts from the press. */
 export type InputOpen = { kind: 'open'; mode: 'input'; inputId: string };
 export type DesktopCommand = { kind: 'open'; mode: 'ring'; id: number; at?: Point } | InputOpen | { kind: 'closeInput'; inputId: string }
+  | { kind: 'leaveInput'; inputId: string; from: 'outside' | 'hotkey' }
   | { kind: 'close' } | { kind: 'openConsole'; id: number }
   | { kind: 'scope'; scopeId: string; files: number } | SelectionCommand | { kind: 'expandStack' } | { kind: 'notice'; text: string }
   | { kind: 'reopen'; item: UnreadItem }
@@ -187,7 +188,7 @@ export class DesktopFollow {
 
   get wheelOpen(): boolean { return this.openCommand !== null; }
 
-  get closesOnOutsideClick(): boolean { return this.consoleOpen || this.wheelOpen; }
+  get closesOnOutsideClick(): boolean { return this.consoleOpen || this.wheelOpen || this.input !== null; }
 
   /** Kept on `centre`'s screen; with `at` the page gets `centre` as the wheel's centre. */
   openWheel(centre: Point, screens: ScreenInfo[], at: boolean): void {
@@ -253,6 +254,11 @@ export class DesktopFollow {
     this.input = null;
     this.command({ kind: 'closeInput', inputId });
     this.panels.bubble?.releaseKey();
+  }
+
+  /** The page closes it, as Esc does; for a click elsewhere only while nothing is written, attached or said in it. */
+  leaveQuickInput(from: 'outside' | 'hotkey'): void {
+    if (this.input) this.command({ kind: 'leaveInput', inputId: this.input.inputId, from });
   }
 
   tick(input: AnchorInput, mouse: Point): void {

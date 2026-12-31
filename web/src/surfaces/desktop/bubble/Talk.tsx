@@ -24,6 +24,8 @@ const TAIL_H = 12;
 const TAIL_TOP = 20;
 /** The window's corner radius. */
 const WINDOW_R = 10;
+/** Out past the send key at the capsule's end, as the collaboration bar's. */
+const CAPSULE_CLOSE = { top: -11, right: -10 };
 /** Where the 22 px ✕ goes: its centre on the corner's arc at 45°, so half of it reaches out past the corner. */
 const closeAt = (r: number) => r * (1 - Math.SQRT1_2) - 11;
 /** With her last line ended, nothing typed or recording and no pointer on it, the open input closes after this long. */
@@ -289,8 +291,8 @@ export function Talk(p: TalkProps) {
         )}
       </div>
       {size === 'bubble' && <Foot speaking={p.speaking} timer={p.timer} styles={styles} />}
-      {onClose && size !== 'capsule' && (
-        <div className={win ? styles.closeKey : styles.close} style={{ top: corner, right: corner }}>
+      {onClose && (
+        <div className={size === 'bubble' ? styles.close : styles.closeKey} style={size === 'capsule' ? CAPSULE_CLOSE : { top: corner, right: corner }}>
           <CloseAct onClose={onClose} />
         </div>
       )}

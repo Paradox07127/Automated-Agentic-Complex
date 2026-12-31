@@ -163,6 +163,14 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
 
   useEffect(() => forgetRequest, [attachment, attach, look]);
 
+  const leave = useRef((_from: 'outside' | 'hotkey') => {});
+  leave.current = (from) => {
+    if (from === 'hotkey' || (kind === 'capsule' && !text && !attachment && !attachOn && !failure && !mic.live.current)) onClose();
+  };
+  useEffect(() => bridge.desktop.onCommand((c) => {
+    if (c.kind === 'leaveInput') leave.current(c.from);
+  }), []);
+
   /** Sends the box by `go`; it stays with its reason when that fails. `said`: the line for the log. */
   const deliver = async (said: string, go: () => Promise<SayResult>, request?: SayRequest, apart?: boolean) => {
     if (useSend.getState().sending) return;

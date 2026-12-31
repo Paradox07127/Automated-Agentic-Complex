@@ -31,7 +31,7 @@ function fakeWindow(route: string, id: number, shown: (route: string) => void, m
 }
 
 /** An assembly on fake windows until `done`, with config.json in a temporary support dir. */
-function setup(o: { mouseDowns?: DesktopOptions['mouseDowns']; request?: AgentdApi['text']; feed?: EventSource; makeWindow?: (kind: string) => void;
+function setup(o: { mouseDowns?: DesktopOptions['mouseDowns']; buttonsDown?: () => boolean; request?: AgentdApi['text']; feed?: EventSource; makeWindow?: (kind: string) => void;
   unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget']; systemPaused?: () => boolean; idleSeconds?: () => number; hover?: DesktopOptions['hover']; reserved?: DesktopOptions['reserved']; config?: object; body?: () => Rect; moving?: () => boolean; appHidden?: () => boolean; performing?: () => boolean; mouse?: DesktopOptions['mouse']; blacklist?: object;
   group?: (make: (kind: string) => BrowserWindow) => DesktopOptions['group'] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'desktop-assembly-'));
@@ -69,7 +69,7 @@ function setup(o: { mouseDowns?: DesktopOptions['mouseDowns']; request?: AgentdA
     cursorDip: () => ({ x: 0, y: 0 }), mouse: o.mouse ?? (() => ({ x: 0, y: 0 })), clickThroughAll: () => false, systemPaused: o.systemPaused ?? (() => false),
     idleSeconds: o.idleSeconds ?? (() => 0),
     trayBounds: () => null,
-    mouseDowns: o.mouseDowns ?? (() => () => {}),
+    mouseDowns: o.mouseDowns ?? (() => () => {}), buttonsDown: o.buttonsDown ?? (() => false),
     unread: o.unread ?? (() => null),
     dockChanged() {},
     appHidden: o.appHidden ?? (() => false), performing: o.performing ?? (() => false),
@@ -485,6 +485,48 @@ test('only the input opened by the first click closes on a double click, with no
   assert.ok(h.desktop.quickInputOpen);
   h.call('/bubble', 'window.releaseKey', ['reply']);
   assert.ok(!h.desktop.quickInputOpen);
+  h.done();
+});
+
+test('a click outside of quick input tells its page, not one on her, on a panel of hers or the start of a drag; its shortcut closes it only with the keyboard in it', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  let press = (_at: { x: number; y: number }) => {}, down = false, mouse = { x: 0, y: 0 }, onHer = false;
+  const h = setup({ mouseDowns: (listener) => { press = listener; return () => { press = () => {}; }; }, buttonsDown: () => down, mouse: () => mouse,
+    hover: () => ({ present: true, within: () => onHer }), reserved: () => [{ x: 1200, y: 16, w: 300, h: 100 }] });
+  h.desktop.start();
+  h.desktop.openQuickInput();
+  h.call('/bubble', 'window.setContentSize', [{ width: 352, height: 280 }]);
+  h.call('/bubble', 'window.setInteractiveRegions', [[{ x: 16, y: 22, width: 320, height: 44 }]]);
+  const commands = h.watch('/bubble', 'desktop.onCommand') as { kind: string; from?: string }[];
+  const click = (at: { x: number; y: number }, to = at) => {
+    commands.length = 0;
+    [mouse, down] = [at, true];
+    press(at);
+    t.mock.timers.tick(100);
+    mouse = to;
+    t.mock.timers.tick(100);
+    assert.equal(commands.length, 0, 'nothing before the button is up');
+    down = false;
+    t.mock.timers.tick(100);
+    return commands.filter((c) => c.kind === 'leaveInput').map((c) => c.from);
+  };
+  t.mock.timers.tick(100);
+  const box = h.bounds.get('/bubble')!, inBox = { x: box.x + 30, y: 1000 - box.y - 40 };
+  assert.deepEqual(click({ x: 60, y: 900 }), ['outside']);
+  assert.deepEqual(click({ x: 60, y: 900 }, { x: 200, y: 700 }), [], 'a drag');
+  assert.deepEqual(click(inBox), [], 'the box');
+  assert.deepEqual(click({ x: inBox.x, y: 1000 - box.y - 200 }), ['outside'], 'the clear part of its window');
+  assert.deepEqual(click({ x: 1300, y: 60 }), [], 'the downloads');
+  onHer = true;
+  assert.deepEqual(click({ x: 700, y: 300 }), [], 'her');
+  const shortcut = () => {
+    commands.length = 0;
+    h.desktop.toggleQuickInput();
+    return commands.map((c) => c.from ?? c.kind).at(-1);
+  };
+  assert.equal(shortcut(), 'open', 'another app has the keyboard: the box gets it');
+  Object.assign(h.windows.get('/bubble')!, { isFocused: () => true });
+  assert.equal(shortcut(), 'hotkey');
   h.done();
 });
 

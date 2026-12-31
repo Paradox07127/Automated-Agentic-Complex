@@ -57,6 +57,8 @@ export interface DesktopOptions {
   notifier: ConstructorParameters<typeof StackSource>[0]['notifier'];
   feed: EventSource | null;
   mouseDowns(listener: (at: Point) => void): () => void;
+  /** A mouse button is down. */
+  buttonsDown(): boolean;
   sample(): AnchorSample;
   avatarHidden(): boolean;
   frontFullscreen(): boolean;
@@ -88,6 +90,8 @@ export interface DesktopOptions {
 type Reads = Pick<DesktopOptions, 'sample' | 'mouse'>;
 
 const TICK_MS = 1000 / 30;
+/** Points. */
+const CLICK_SLOP = 6;
 const FRAME_MS = 1000 / 60;
 /** Without input this long, the user is not at the computer. */
 const AWAY_S = 60;
@@ -172,6 +176,8 @@ export class DesktopAssembly {
   private moodShown = true;
   private openCards = new Set<string>();
   /** What is stuck until the user answers: agentd's count (`asked`) and a collaboration step to confirm. */
+  /** Where the user pressed outside of 快速输入, until the button is up. */
+  private pressedOutside: Point | null = null;
   private waiting = 0;
   private asked = 0;
   onWaiting: (n: number) => void = () => {};
@@ -501,6 +507,12 @@ export class DesktopAssembly {
     return input.inputId;
   }
 
+  /** The shortcut closes the box it opened; one that has not the keyboard gets it instead. */
+  toggleQuickInput(): void {
+    if (this.quickInputOpen && this.panels.bubble.isKey) this.follow.leaveQuickInput('hotkey');
+    else this.openQuickInput();
+  }
+
   closeQuickInput(inputId: string): void {
     if (this.follow.input?.inputId !== inputId) return;
     this.bubbleStartup = [];
@@ -533,10 +545,26 @@ export class DesktopAssembly {
   /** A press on the menu bar button is left to its click, which closes the console. */
   private mouseDown(at: Point): void {
     if (!this.follow.closesOnOutsideClick) return;
+    this.pressedOutside = this.quickInputOpen && !this.onHers(at) ? at : null;
     if (this.follow.consoleOpen && this.overTray(at)) return;
     if (!this.panels.console.contains(at)) this.follow.closeConsole('outside');
     if (!this.panels.cmd.contains(at)) this.follow.close('outside');
     this.kick();
+  }
+
+  /** On her, a panel of hers, the downloads or the menu bar button. */
+  private onHers(at: Point): boolean {
+    return this.overTray(at) || this.o.hover().within(0) || Object.values(this.panels).some((p) => p.takes(at)) || this.o.reserved().some((r) => boxContains(r, at));
+  }
+
+  /** A press elsewhere counts once it is let go where it was: a drag brings a file or marks text for the box. */
+  private outsideTick(mouse: Point): void {
+    const at = this.pressedOutside;
+    if (!at) return;
+    if (!this.o.buttonsDown()) {
+      this.pressedOutside = null;
+      this.follow.leaveQuickInput('outside');
+    } else if (Math.hypot(mouse.x - at.x, mouse.y - at.y) > CLICK_SLOP * this.unitAt(at)) this.pressedOutside = null;
   }
 
   private pushed(ids: string[]): void {
@@ -741,6 +769,7 @@ export class DesktopAssembly {
     const panels = Object.values(this.panels);
     const cursor = panels.some((p) => p.isShown) ? this.o.cursorDip() : undefined;
     for (const p of panels) p.tick(cursor);
+    this.outsideTick(reads.mouse());
     this.follow.bust = this.o.bust();
     this.follow.reserve(this.o.reserved());
     const s = reads.sample();

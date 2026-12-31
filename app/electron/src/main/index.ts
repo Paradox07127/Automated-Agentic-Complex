@@ -1806,6 +1806,7 @@ function startDesktop(): void {
     },
     feed: store,
     mouseDowns: (listener) => presses((at) => listener(space.pointFromC3(at))),
+    buttonsDown: () => watchers?.buttonsDown ?? false,
     notifier: new SystemNotifier({ supported: () => Notification.isSupported(), create: (c) => new Notification(c),
       notificationPath: (id) => desktop?.source.notificationPath(id) ?? null, openMain: openMainAt, recent: inbox,
       granted: async () => (await helperStatus({ helper, log }, ['notifications']))?.notifications === 'granted' }),
@@ -1918,7 +1919,7 @@ function syncHotkeys(): void {
       said.show();
     } }),
     avatarHidden: () => hostLink.hidden, setHidden: setAvatarHidden,
-    quickInput: () => desktop && ((first) => desktop!.openQuickInput(first)),
+    quickInput: () => desktop && ((first) => (first ? desktop!.openQuickInput(first) : desktop!.toggleQuickInput())),
     toggleClickThrough: () => {
       hostLink.clickThroughAll = !hostLink.clickThroughAll;
       companionLog(`CLICK_THROUGH ${hostLink.clickThroughAll ? 'on' : 'off'}`);

@@ -59,6 +59,8 @@ export type DesktopCommand =
   | { kind: 'open'; mode: 'ring'; id: number; at?: { x: number; y: number } }
   | { kind: 'open'; mode: 'input'; inputId: string; prefill?: string }
   | { kind: 'closeInput'; inputId: string }
+  /** The user clicked elsewhere (`outside`, which closes only an empty box) or pressed 快速输入's shortcut again; the page closes it. */
+  | { kind: 'leaveInput'; inputId: string; from: 'outside' | 'hotkey' }
   /** The console page's own channel (`#/console`) opens with it; the other pages never get it. */
   | { kind: 'openConsole'; id: number }
   | { kind: 'close' }

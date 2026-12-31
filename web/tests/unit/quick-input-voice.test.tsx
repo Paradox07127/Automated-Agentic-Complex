@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import type { DesktopCommand } from '../../src/bridge/desktop';
 import type { DesktopState } from '../../src/bridge/protocol';
 import { useSend } from '../../src/surfaces/desktop/cmd/input/sendStore';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
@@ -22,6 +23,8 @@ const STATE: DesktopState = {
   plugins: ['light_ai', 'screen_reading'],
 };
 
+const tell = new Set<(c: DesktopCommand) => void>();
+
 async function mount() {
   const bridge = createFakeBridge({ surface: 'stack', still: true });
   window.agenticComplex = bridge;
@@ -31,6 +34,13 @@ async function mount() {
     queueMicrotask(() => cb(STATE));
     return () => watchers.delete(cb);
   });
+  tell.clear();
+  const onCommand = bridge.desktop.onCommand.bind(bridge.desktop);
+  vi.spyOn(bridge.desktop, 'onCommand').mockImplementation((cb) => {
+    tell.add(cb);
+    const off = onCommand(cb);
+    return () => (tell.delete(cb), off());
+  });
   window.location.hash = '#/bubble?mode=input&still=1';
   render(<BubbleRoot />);
   await screen.findByRole('dialog', { name: '快速输入' });
@@ -39,6 +49,11 @@ async function mount() {
     dictate: vi.spyOn(bridge.desktop, 'dictate'),
     push: (s: DesktopState) => act(async () => watchers.forEach((cb) => cb(s))),
   };
+}
+/** The shell's word that the user clicked elsewhere or pressed the shortcut again; whether the box is still there. */
+async function leave(from: 'outside' | 'hotkey') {
+  await act(async () => tell.forEach((cb) => cb({ kind: 'leaveInput', inputId: 'any', from })));
+  return screen.queryByRole('dialog', { name: '快速输入' }) !== null;
 }
 const field = () => screen.getByRole<HTMLTextAreaElement>('textbox');
 const press = (name: string) => act(async () => fireEvent.click(screen.getByRole('button', { name })));
@@ -54,6 +69,30 @@ it('附上当前窗口 sends the window with the line, and not once 屏幕识读
     expect(say).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: '这是什么', attachWindow: allowed }));
     cleanup();
   }
+});
+
+it('a click elsewhere closes an empty box alone; the shortcut and ✕ close it with a draft, which stays', async () => {
+  await mount();
+  expect(await leave('outside')).toBe(false);
+  cleanup();
+  for (const how of ['shortcut', '✕']) {
+    await mount();
+    fireEvent.change(field(), { target: { value: '写了一半' } });
+    expect(await leave('outside')).toBe(true);
+    if (how === '✕') await press('关闭');
+    else await leave('hotkey');
+    expect(screen.queryByRole('dialog', { name: '快速输入' })).toBeNull();
+    expect(useSend.getState().draft).toBe('写了一半');
+    cleanup();
+    useSend.setState({ draft: '' });
+  }
+  const { dictate } = await mount();
+  await press('附上当前窗口');
+  expect(await leave('outside')).toBe(true);
+  await press('附上当前窗口');
+  dictate.mockReturnValue(new Promise(() => {}));
+  fireEvent.pointerDown(screen.getByRole('button', { name: '语音输入' }), { button: 0, pointerId: 1 });
+  expect(await leave('outside')).toBe(true);
 });
 
 it('语音输入 tells its press and release and puts the words at the cursor; Enter while it records ends it and sends nothing yet', async () => {
