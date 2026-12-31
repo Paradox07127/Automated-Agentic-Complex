@@ -2028,7 +2028,7 @@ void app.whenReady().then(async () => {
           if (!canceled) throw new BridgeFailure('failed', '');
         } },
       photo: { link: hostLink, captureDir: CAPTURE_DIR, folder: () => photoFolder(config.supportDir) ?? CAPTURE_DIR, log: companionLog,
-        poses: { list: () => photoPoses(camera.poses), current: () => camera.poses.current, set: (id) => camera.poses.set(id) },
+        poses: { list: () => photoPoses(camera.poses, readObject().framing === 'bust'), current: () => camera.poses.current, set: (id) => camera.poses.set(id) },
         filter: () => settingsNow().render_photo_filter as string,
         pickFolder: async () => {
           const folder = await pick('photo', ['openDirectory'], i18n.t('appMain:picker.folders.photo'));

@@ -82,9 +82,9 @@ export class AvatarPoses {
   }
 }
 
-/** The poses 拍照 offers: those she can take now. */
-export const photoPoses = (poses: AvatarPoses): PhotoPose[] => poses.slots
-  .filter((s) => s.id !== null && s.reason === null && (s.slot !== WEAPON || !poses.weaponHidden))
+/** The poses 拍照 offers: those she can take now. In `bust` framing the renderer refuses the seated ones. */
+export const photoPoses = (poses: AvatarPoses, bust: boolean): PhotoPose[] => poses.slots
+  .filter((s) => s.id !== null && s.reason === null && (s.slot !== WEAPON || !poses.weaponHidden) && !(bust && (s.slot === 'sit' || s.slot === 'floor')))
   .map((s) => ({ id: s.id!, title: i18n.t(`appMain:pose.titles.${s.slot}`) }));
 
 /** `desktop.onState` `poses` for the desktop wheel; null when no slot has a row, as the avatar then did not list `poses`. */

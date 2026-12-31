@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { AvatarPoses, desktopPoses } from '../src/main/camera/pose.ts';
+import { AvatarPoses, desktopPoses, photoPoses } from '../src/main/camera/pose.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { until } from './wait.ts';
@@ -25,9 +25,10 @@ test('she is offered to draw her weapon and, holding it, to put it away; hiding 
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 3, character: 'aster', capabilities: ['actions', 'poses'],
       layers: [{ id: 'weapon', name: '武器' }], hidden_layers: [] });
     assert.ok(await until(2, () => link.connected && a.got.length > 0));
-    a.send({ type: 'actions', character: 'aster', switches: {}, actions: [row('stand', 'stand'), row('draw', 'weapon')] });
+    a.send({ type: 'actions', character: 'aster', switches: {}, actions: [row('stand', 'stand'), row('chair', 'sit'), row('ground', 'floor'), row('draw', 'weapon')] });
     assert.ok(await until(2, () => poses!.weapon() !== undefined));
     assert.deepEqual(weapon(), [{ title: '拿出武器', id: 'draw', reason: null }]);
+    assert.deepEqual([false, true].map((bust) => photoPoses(poses!, bust).map((p) => p.id)), [['stand', 'chair', 'ground', 'draw'], ['stand', 'draw']], 'she sits in no bust picture');
 
     await poses.set('draw');
     a.send({ type: 'pose_state', character: 'aster', id: 'draw', locked: false });
