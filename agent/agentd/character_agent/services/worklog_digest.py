@@ -8,16 +8,7 @@ LONG = 90 * 60
 SMALL_SPAN, SMALL_ENTRIES = 3 * 60, 10
 WORKER_SPAN = 15 * 60
 WORKTREE = re.compile(r"/\.claude/worktrees/.*$")
-AGENT_WORKTREE = re.compile(r"/\.claude/worktrees/agent-[0-9a-f]+(?:/|$)")
 LIMIT = 24000  # most characters of a digest as JSON
-PREVIOUS_TEXT = 200
-TOOLS_KEPT = 20
-CMD_CHARS = 3000  # of the plain commands together; checks, failures and edits have lines of their own
-LOOK = re.compile(r"\s*(?:cat|sed -n|r?grep|rg|git (?:grep|show|log|diff|status|blame)|ls|head|tail|nl|find|wc|pwd|echo|sleep|wait-for)\b"
-                  r"(?!.*(?:[^&\d]>| -delete\b))")  # a command that only reads
-JOINED = re.compile(r"&&|;|\n")
-DROP_ORDER = ("cmd", "edit", "fail", "check", "agent", "orchestrator", "user")
-PROMPT_TAGS = ("user", "orchestrator")
 
 
 def _dump(value):
@@ -119,63 +110,37 @@ def segments(entries, attention_runs, now, offstage=lambda at: False):
     return sorted(result, key=lambda s: (s["start"], s["session_key"]))
 
 
-def _kept(lines):
-    """Without the earlier edits of a file edited again."""
-    kept, edited = [], set()
-    for line in reversed(lines):
-        if line["tag"] == "edit":
-            if line["text"] in edited:
-                continue
-            edited.add(line["text"])
-        kept.append(line)
-    return kept[::-1]
+def share(lengths, most):
+    """The length to which texts of these lengths are cut to be at most most together: the short ones stay whole."""
+    for n, length in enumerate(sorted(lengths)):
+        each = most // (len(lengths) - n)
+        if length > each:
+            return each
+        most -= length
+    return max(lengths, default=0)
 
 
-def _commands(lines):
-    """lines with at most CMD_CHARS of plain commands: those that only read go first, then the oldest."""
-    commands = [line for line in lines if line["tag"] == "cmd"]
-    size, dropped = sum(len(line["text"]) for line in commands), set()
-    for line in sorted(commands, key=lambda line: not all(LOOK.match(part) for part in JOINED.split(line["text"]) if part.strip())):
-        if size <= CMD_CHARS:
-            break
-        size -= len(line["text"])
-        dropped.add(id(line))
-    return [line for line in lines if id(line) not in dropped]
-
-
-def _fit(made, limit):
-    lines = made["lines"]
-    first = next((line for line in lines if line["tag"] in PROMPT_TAGS), None)
-    order = [line for tag in DROP_ORDER for line in lines if line["tag"] == tag and line is not first]
-    order += [first] if first is not None else []
-    size, dropped = len(_dump(made)), set()
-    for line in order:
-        if size <= limit:
-            break
-        size -= len(_dump(line)) + 2  # the ", " after it
-        dropped.add(id(line))
-    return {**made, "lines": [line for line in lines if id(line) not in dropped]}
-
-
-def _in_worktree(cwd):
-    return bool(cwd) and bool(AGENT_WORKTREE.search(_posix(cwd)))
-
-
-def digest(segment, previous, limit=LIMIT):
-    lines, tools, subagents = [], {}, 0
+def digest(segment, limit=LIMIT):
+    """The last answer of each session in the segment, with its last test run; None when none answered."""
+    answers = {}
     for entry in segment["entries"]:
-        if entry["tool"]:
-            tools[entry["tool"]] = tools.get(entry["tool"], 0) + 1
-        subagents += entry["role"] == "subagent_stop"
-        if entry["tag"] is not None:
-            tag = "orchestrator" if entry["tag"] == "user" and _in_worktree(entry["cwd"]) else entry["tag"]
-            lines.append({"tag": tag, "text": entry["text"]})
-    if previous is not None:
-        previous = {"title": previous["title"][:PREVIOUS_TEXT], "status": previous["status"],
-                    "next_steps": [text[:PREVIOUS_TEXT] for text in previous["next_steps"]]}
+        told = answers.setdefault(entry["session"], {"text": ""})
+        if entry["tag"] == "check":
+            told["last_check"] = entry["text"]
+        elif entry["tag"] == "agent" and entry["role"] == "stop":
+            told["text"] = entry["text"]
+    answers = [told for told in answers.values() if told["text"]]
+    if not answers:
+        return None
     iso = lambda at: datetime.datetime.fromtimestamp(at).isoformat(timespec="minutes")  # noqa: E731
-    return _fit({"kind": segment["kind"], "agent": segment["agent"], "project": segment["project"],
-                 "start": iso(segment["start"]), "end": iso(segment["end"]), "away": segment["away"],
-                 "sessions": segment["sessions"], "subagents": subagents,
-                 "tools": dict(sorted(tools.items(), key=lambda kv: -kv[1])[:TOOLS_KEPT]),
-                 "lines": _commands(_kept(lines)), "previous": previous}, limit)
+    made = {"kind": segment["kind"], "agent": segment["agent"], "project": segment["project"],
+            "start": iso(segment["start"]), "end": iso(segment["end"]),
+            "answers": [{**told, "text": ""} for told in answers]}
+    most = share([len(told["text"]) for told in answers], limit - len(_dump(made)))
+    return {**made, "answers": [{**told, "text": told["text"][:most]} for told in answers]}
+
+
+def unanswered(segment):
+    """Whether the user's last words in it have no answer yet."""
+    said = [entry["role"] for entry in segment["entries"] if entry["role"] in ("prompt_submit", "stop")]
+    return bool(said) and said[-1] == "prompt_submit"

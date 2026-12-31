@@ -106,11 +106,9 @@ class SemanticTests(unittest.TestCase):
         self.assertAlmostEqual(meter.today()['cost_usd'], .30)
         self.assertEqual([run['state'] for run in self.c.store.list()], ['completed'] * 2)
 
-    def test_the_summaries_that_come_all_day_are_long_enough_to_have_their_instructions_kept(self):
-        for purpose, instructions in ((worklog.FAST, worklog.INSTRUCTIONS), ('observation_summary', summary.INSTRUCTIONS)):
-            with self.subTest(purpose=purpose):
-                self.c.semantic.run(purpose, instructions, {}, schema=worklog.SCHEMA)
-                self.assertGreaterEqual(len(self.sessions[-1].calls[-1]['system_prompt']), SHORTEST)
+    def test_the_screen_summaries_are_long_enough_to_have_their_instructions_kept(self):
+        self.c.semantic.run('observation_summary', summary.INSTRUCTIONS, {}, schema=summary.SCHEMA)
+        self.assertGreaterEqual(len(self.sessions[-1].calls[-1]['system_prompt']), SHORTEST)
 
     def test_the_call_that_keeps_the_instructions_is_counted_and_takes_none_of_the_days_runs(self):
         self.c.semantic.run('thought', '返回JSON', {})

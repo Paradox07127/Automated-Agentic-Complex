@@ -15,7 +15,7 @@ from personal.worklog import WorkLog
 T0 = datetime.datetime(2026, 11, 4, 10, 0).timestamp()
 TODAY = "2026-11-04"
 TABLES = ("session_summaries", "day_summaries")
-L1 = {"title": "修 HostLink 断线重连", "goal": "断线后自动恢复会话", "goal_authority": "user_said", "did": [],
+L1 = {"title": "修 HostLink 断线重连", "goal": "断线后自动恢复会话", "did": [],
       "outcome": "swift test 通过", "status": "done", "next_steps": [], "task_hint": "HostLink",
       "project": "Endfield"}
 

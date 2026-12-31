@@ -54,7 +54,7 @@ PURPOSES = {
     "approval_check": Purpose("low", priority=0),
     "observation_summary": Purpose("low", tools=("observation_image",), day=144, caches=False, warms=True),
     "memory_extract": Purpose("medium", priority=2, day=40),
-    "worklog_fast": Purpose("low", day=120, caches=False, warms=True),
+    "worklog_fast": Purpose("low", day=120, caches=False),
     "worklog_deep": Purpose("medium", day=41, caches=False),
 }
 BACKGROUND = frozenset(name for name, row in PURPOSES.items() if row.day is not None)

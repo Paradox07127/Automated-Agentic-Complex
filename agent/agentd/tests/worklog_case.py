@@ -55,7 +55,7 @@ class Client:
 
 
 def summary(title, status="ongoing"):
-    return {"title": title, "goal": "", "goal_authority": "", "did": [], "outcome": "", "status": status,
+    return {"title": title, "goal": "", "did": [], "outcome": "", "status": status,
             "next_steps": [], "task_hint": title, "project": "Endfield"}
 
 

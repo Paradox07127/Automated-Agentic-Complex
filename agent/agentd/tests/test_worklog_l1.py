@@ -13,7 +13,7 @@ MIN, HOUR = 60, 3600
 
 
 def summary(**fields):
-    return {"title": "修 HostLink 断线重连", "goal": "断线后自动恢复会话", "goal_authority": "user_said", "did": [],
+    return {"title": "修 HostLink 断线重连", "goal": "断线后自动恢复会话", "did": [],
             "outcome": "swift test 通过", "status": "done", "next_steps": [],
             "task_hint": "HostLink 断线", "project": "Endfield", **fields}
 
@@ -53,7 +53,9 @@ class WorkLogL1Test(worklog_case.WorkLogCase):
         for self.now in (T0 + 40 * MIN, T0 + 41 * MIN):
             self.service.tick(self.now)
         self.assertEqual([c["purpose"] for c in self.service.client.calls], ["worklog_fast"])
-        self.assertIn("请修好 HostLink 断线重连", self.service.client.calls[0]["messages"][0]["content"])
+        told = self.service.client.calls[0]["messages"][0]["content"]
+        self.assertIn("加了指数退避重连，测试通过", told)
+        self.assertNotIn("请修好 HostLink 断线重连", told)
         self.assertEqual([r["state"] for r in self.rows()], ["completed"])
 
     def test_a_summary_with_a_longer_title_than_asked_for_is_kept(self):
@@ -62,6 +64,14 @@ class WorkLogL1Test(worklog_case.WorkLogCase):
         self.now = T0 + 30 * MIN
         self.service.tick(self.now)
         self.assertEqual([(r["state"], r["body"]["title"]) for r in self.rows()], [("completed", "修重连" * 40)])
+
+    def test_words_of_the_user_s_that_got_no_answer_keep_the_work_open(self):
+        self.session()
+        self.obs.add(T0 + 6 * MIN, "prompt_submit", {"prompt": "再加一个超时"})
+        self.service.client = Client([summary(status="done")])
+        self.now = T0 + 40 * MIN
+        self.service.tick(self.now)
+        self.assertEqual([r["status"] for r in self.rows()], ["ongoing"])
 
     def test_a_segment_that_waits_alone_holds_no_other_one(self):
         self.session()
@@ -91,11 +101,22 @@ class WorkLogL1Test(worklog_case.WorkLogCase):
     def test_an_item_without_words_is_left_out(self):
         self.session()
         self.service.client = Client([summary(did=[
-            {"text": "加了指数退避重连", "verified": True}, {"text": "说是都改好了", "verified": False},
-            {"text": " ", "verified": True}])])
+            {"text": "加了指数退避重连"}, {"text": "说是都改好了"}, {"text": " "}])])
         self.now = T0 + 30 * MIN
         self.service.tick(self.now)
         self.assertEqual([item["text"] for item in self.rows()[0]["body"]["did"]], ["加了指数退避重连", "说是都改好了"])
+
+    def test_a_segment_that_ended_without_an_answer_is_kept_in_the_user_s_words_and_asks_no_model(self):
+        self.obs.add(T0, "prompt_submit", {"prompt": "请修好断线重连\n先写测试"})
+        self.obs.add(T0 + 5 * MIN, "tool_end", {"tool_input": {"command": "swift build"}}, tool="Bash")
+        self.obs.add(T0 + 6 * MIN, "tool_end", {"tool_input": {"command": "ls"}}, "s2", tool="Bash")
+        self.obs.add(T0 + 12 * MIN, "tool_end", {"tool_input": {"command": "ls"}}, "s2", tool="Bash")
+        self.service.client = Client([])
+        self.now = T0 + 90 * MIN
+        self.service.tick(self.now)
+        self.assertEqual(self.service.client.calls, [])
+        [row] = self.rows()
+        self.assertEqual((row["state"], row["title"], row["status"], row["body"]["outcome"]), ("completed", "请修好断线重连 先写测试", "unknown", ""))
 
     def test_after_a_restart_a_completed_segment_is_not_resummarized_from_expired_text(self):
         self.session()
@@ -140,16 +161,10 @@ class WorkLogL1Test(worklog_case.WorkLogCase):
     def test_a_row_written_from_an_earlier_row_takes_its_consents(self):
         log = self.service.log
         self.session()
-        self.service.client = Client([summary(status="ongoing"), summary(title="HostLink 重连收尾")])
+        self.service.client = Client([summary(status="ongoing")])
         self.now = T0 + 30 * MIN
         self.service.tick(self.now)
-        # The next segment of the session has no prompt of its own; its material embeds the summary before it.
-        self.obs.add(T0 + 40 * MIN, "tool_end", {"tool_input": {"command": "swift test"}}, tool="Bash")
-        self.obs.add(T0 + 45 * MIN, "stop", {"last_assistant_message": "收尾完成"})
-        self.now = T0 + 70 * MIN
-        self.service.tick(self.now)
-        self.assertIn('"previous": {"title": "修 HostLink 断线重连"', self.service.client.calls[1]["messages"][0]["content"])
-        self.assertEqual([r["requires"] for r in self.rows()], [["agent_sessions"]] * 2)
+
         def day(period, date, requires):
             log.put_day(period, date, {"headline": "前一天", "body": {"projects": [], "open_loops": []},
                                        "inject": "", "partial": False, "sources": [], "requires": requires})
@@ -169,6 +184,6 @@ class WorkLogL1Test(worklog_case.WorkLogCase):
         self.assertEqual(log.day("2026-11-04"), None)
         # The user's words to a coding tool are governed by agent_sessions alone.
         log.delete_permissions({"typed_text"})
-        self.assertEqual(len(self.rows()), 2)
+        self.assertEqual(len(self.rows()), 1)
         log.delete_permissions({"agent_sessions"})
         self.assertEqual(self.rows(), [])

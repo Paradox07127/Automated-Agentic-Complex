@@ -396,7 +396,7 @@ class WorkLogL3Test(worklog_case.WorkLogCase):
         def session(n, done):
             ident = self.log.add_segment("agent_session", f"s{n}", T0 + n * MIN, T0 + (n + 1) * MIN, input_sha256="h",
                                          requires=["agent_sessions"], sources=["obs-1"], agent="claude", project="Endfield", cwd="/w")
-            self.log.complete_segment(ident, {**summary(f"会话{n}"), "did": [{"text": done, "verified": True}]})
+            self.log.complete_segment(ident, {**summary(f"会话{n}"), "did": [{"text": done}]})
         for n in range(80):
             session(n, f"做完{n}。" + "改" * 300 + "完")
         self.now = T0 + 24 * HOUR
@@ -510,6 +510,8 @@ class ReportSwitchTest(ServerFixture):
         self.assertEqual(s.coding.entries(s.character, T0), [])
         s.set_quiet_until(None)
         s.record_agent_event(event, body)
+        body = {"hook_event_name": "Stop", "session_id": "s1", "cwd": "/w/Endfield", "last_assistant_message": "修好了 token=PRIVATE"}
+        s.record_agent_event(replace(normalize_claude(body), ts=T0 + MIN), body)
         service.tick(T0 + 23 * HOUR)
         self.assertEqual([c["purpose"] for c in client.calls], ["worklog_fast", "worklog_deep"])
         self.assertNotIn("PRIVATE", str(client.calls))

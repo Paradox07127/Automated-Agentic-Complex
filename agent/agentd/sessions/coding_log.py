@@ -14,8 +14,7 @@ KEEP_S = 50 * 3600  # the work record cuts yesterday's sessions from their first
 OUTPUTS = ("tool_response", "tool_output", "result")
 FIELDS = ("prompt", "tool_input", *OUTPUTS, "last_assistant_message")
 OUTPUT_EDGE = 2048  # characters kept of each end of a tool's output before it is read
-PROMPT_HEAD, PROMPT_TAIL = 1500, 500
-AGENT_TEXT = 1500
+HEAD, TAIL = 1500, 500  # characters kept of each end of what the user or the agent said
 SESSION_TITLE = 256  # characters kept of a name
 COMMAND_TEXT = 160
 LINE_TEXT = 300
@@ -237,17 +236,19 @@ def _short(tool, content):
     return ": ".join(part for part in (tool, ", ".join(paths)) if part)[:LINE_TEXT]
 
 
+def _ends(text):
+    return text if len(text) <= HEAD + TAIL else text[:HEAD] + "…" + text[-TAIL:]
+
+
 def line(role, tool, content):
     """(tag, text) of one step in the work record, or None."""
     if role == "prompt_submit" and isinstance(content.get("prompt"), str):
-        prompt = content["prompt"]
-        return "user", prompt if len(prompt) <= PROMPT_HEAD + PROMPT_TAIL else (
-            prompt[:PROMPT_HEAD] + "…" + prompt[-PROMPT_TAIL:])
+        return "user", _ends(content["prompt"])
     if role in ("stop", "subagent_stop"):
         message = content.get("last_assistant_message") or content.get("result")
         if role == "subagent_stop" and isinstance(message, str) and message.startswith(VERDICT):
             return None
-        return ("agent", message[:AGENT_TEXT]) if isinstance(message, str) and message else None
+        return ("agent", _ends(message)) if isinstance(message, str) and message else None
     if not tool:
         return None
     inputs = content.get("tool_input")

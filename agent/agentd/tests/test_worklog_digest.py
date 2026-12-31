@@ -46,8 +46,6 @@ class WorkLogDigestTest(unittest.TestCase):
         cwd = "C:\\Users\\me\\src\\Endfield\\.claude\\worktrees\\agent-abc123"
         cut = segments(self.work(T0, 30, cwd=cwd), [], T0 + 120 * MIN)
         self.assertEqual(cut[0]["project"], "Endfield")
-        self.assertEqual([line["tag"] for line in digest(cut[0], None)["lines"] if line["text"] == "修重连"],
-                         ["orchestrator"])
         cut = segments(self.short("s1", cwd=cwd) + self.short("s2", cwd=cwd), [], T0 + 120 * MIN)
         self.assertEqual([(s["kind"], s["project"]) for s in cut], [("worker_batch", "Endfield")])
 
@@ -70,31 +68,36 @@ class WorkLogDigestTest(unittest.TestCase):
         rows.append(self.entry(T0 + 63 * MIN, "session_end", {}, session="s2"))
         self.assertEqual(told(64), [("worker_batch", 2)])
 
-    def test_plain_commands_take_a_bounded_part_and_those_that_only_read_go_first(self):
-        rows = [self.entry(T0, "prompt_submit", {"prompt": "修重连"})]
-        for i in range(60):
-            rows += [self.entry(T0 + i, "tool_end", bash(f"cd /w && {command} f{i}" + "x" * 90, "ok"), tool="Bash")
-                     for command in ("sed -n 1,9p", "git status && git commit -m", "cat > ")]
+    def test_the_model_reads_only_the_last_answer_and_the_last_check(self):
+        rows = [self.entry(T0, "prompt_submit", {"prompt": "修重连"}),
+                self.entry(T0 + MIN, "tool_end", bash("swift test", "Executed 12 tests, with 0 failures"), tool="Bash"),
+                self.entry(T0 + 2 * MIN, "stop", {"last_assistant_message": "先查到原因"}),
+                self.entry(T0 + 3 * MIN, "tool_end", bash("pytest -q", "3 failed, 12 passed in 2s"), tool="Bash"),
+                self.entry(T0 + 4 * MIN, "subagent_stop", {"last_assistant_message": "子任务的话"}),
+                self.entry(T0 + 10 * MIN, "stop", {"last_assistant_message": "全部改好了"})]
         [cut] = segments(rows, [], T0 + 120 * MIN)
-        told = [each["text"] for each in digest(cut, None)["lines"] if each["tag"] == "cmd"]
-        self.assertLessEqual(sum(map(len, told)), 3000)
-        self.assertEqual({text.split(" f")[0].strip() for text in told}, {"git status && git commit -m", "cat >"}, told)
-        self.assertIn("f59", told[-1])
+        told = digest(cut)
+        self.assertEqual(told["answers"], [{"text": "全部改好了", "last_check": "pytest -q → 3 failed, 12 passed in 2s"}])
+        self.assertNotIn("修重连", json.dumps(told, ensure_ascii=False))
 
-    def test_every_prompt_is_told_and_what_does_not_fit_goes_the_least_useful_first(self):
-        rows = [self.entry(T0 + i * MIN, "prompt_submit", {"prompt": f"第 {i} 件事"}) for i in range(30)]
-        rows += [self.entry(T0 + 30 * MIN + i, "tool_end", bash(f"echo {i}", "ok"), tool="Bash") for i in range(60)]
+    def test_a_batch_tells_the_last_answer_of_each_session_within_the_limit(self):
+        rows = [row for n in range(20) for row in (
+            self.entry(T0, "prompt_submit", {"prompt": "查"}, session=f"s{n}"),
+            self.entry(T0 + MIN, "stop", {"last_assistant_message": f"{n:02}" + "长" * 1400}, session=f"s{n}"))]
         [cut] = segments(rows, [], T0 + 120 * MIN)
-        tags = lambda lines: [line["tag"] for line in lines]  # noqa: E731
-        self.assertEqual(tags(digest(cut, None)["lines"]), ["user"] * 30 + ["cmd"] * 60)
-        pressed = digest(cut, None, 1800)
-        self.assertEqual((tags(pressed["lines"]).count("user"), pressed["lines"][-1]["text"]), (30, "echo 59"))
-        self.assertLessEqual(len(json.dumps(pressed, ensure_ascii=False)), 1800)
+        told = digest(cut, 6000)
+        self.assertEqual([each["text"][:2] for each in told["answers"]], [f"{n:02}" for n in range(20)])
+        self.assertLessEqual(len(json.dumps(told, ensure_ascii=False)), 6000)
+
+    def test_a_segment_without_an_answer_has_no_material(self):
+        rows = [self.entry(T0 + i * MIN, "tool_end", bash(f"echo {i}", "ok"), tool="Bash") for i in range(20)]
+        [cut] = segments(rows, [], T0 + 120 * MIN)
+        self.assertIsNone(digest(cut))
 
     def test_each_step_is_the_line_the_record_needs_whatever_the_size_of_what_it_said(self):
         long = "x" * 9000
         steps = (("prompt_submit", None, {"prompt": "a" * 1500 + long + "b" * 500}, ("user", "a" * 1500 + "…" + "b" * 500)),
-                 ("stop", None, {"last_assistant_message": "c" * 1500 + long}, ("agent", "c" * 1500)),
+                 ("stop", None, {"last_assistant_message": "c" * 1500 + long + "d" * 500}, ("agent", "c" * 1500 + "…" + "d" * 500)),
                  ("tool_end", "Bash", bash("pytest -q", long + "\n3 failed, 12 passed in 2s\n"), ("check", "pytest -q → 3 failed, 12 passed in 2s")),
                  ("tool_end", "Bash", bash("make", "Exit code 2\n" + long + "no rule"), ("fail", f"Bash: make → {('x' * 200 + 'no rule')[-160:]}")),
                  ("tool_end", "Edit", {"tool_input": {"file_path": "/w/a.py", "new_string": long}}, ("edit", "/w/a.py")),
