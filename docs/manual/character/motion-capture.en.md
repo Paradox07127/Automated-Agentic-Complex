@@ -109,9 +109,11 @@ When extracting, the **whole video file** is sent to the motion capture service;
 | Can’t reach the motion capture service | See whether the service is running and whether the address and token are right |
 | The motion capture service timed out | Use a shorter video |
 | Unknown cause. Try again later; if it keeps failing, copy diagnostic info from Settings › About | The token may be wrong, or the service itself failed. Check the token, then click "Test" |
-| Couldn’t capture the screen or window | On a Mac, see whether "Screen Recording" is granted. If the window was closed or changed, click "Refresh" and choose again |
+| No screen recording permission | Click "Open system permissions", grant "Screen Recording" in System Settings, then click "Refresh" |
+| Couldn’t capture the screen or window | If the window was closed or changed, click "Refresh" and choose again |
 | Looking for a person | No person was found in the picture. Make the person bigger and fully visible, and don't cover the window playing the video completely |
-| No shareable screens or windows found | Show her first, end Do Not Disturb, then click "Refresh" |
+| Show the Operator first; End Do Not Disturb first | Live Follow doesn't work while she is hidden or Do Not Disturb is on. Show her, end Do Not Disturb, then click "Refresh" |
+| No shareable screens or windows found | Open the video to follow without minimizing its window, then click "Refresh" |
 | Analysis only | The motion is recognized but didn't reach her on the desktop. See whether she is shown |
 
 **She follows the wrong person**: when two people overlap, she may follow the wrong one, and switches back to the one who moves the most within a few seconds. It's best to have only one person in the picture.

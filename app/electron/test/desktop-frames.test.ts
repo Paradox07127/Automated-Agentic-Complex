@@ -760,11 +760,11 @@ test('she hidden, the screen is not shared and no window title is read; do not d
 });
 
 test('only windows in the latest successful refresh can start a live follow', async (t) => {
-  const fake = 'export const desktopCapturer = {}, BrowserWindow = { getAllWindows: () => [] };';
+  const fake = 'export const desktopCapturer = {}, systemPreferences = {}, BrowserWindow = { getAllWindows: () => [] };';
   const hooks = registerHooks({ resolve: (id, context, next) => id === 'electron'
     ? { url: 'data:text/javascript,' + encodeURIComponent(fake), shortCircuit: true } : next(id, context) });
   t.after(() => hooks.deregister());
-  const { desktopCapturer } = await import('electron');
+  const { desktopCapturer, systemPreferences } = await import('electron');
   const { MocapLive } = await import('../src/main/stream/mocap.ts');
   const { h, hub } = fixture();
   let enabled = true;
@@ -791,8 +791,12 @@ test('only windows in the latest successful refresh can start a live follow', as
   await assert.rejects(live.start('c', fresh));
   h.onList = () => {};
   await live.listSources();
-  Object.assign(desktopCapturer, { getSources: async () => { throw new Error('offline'); } });
-  await assert.rejects(live.listSources());
+  // Electron says no more than this whatever the cause.
+  Object.assign(desktopCapturer, { getSources: async () => { throw new Error('Failed to get sources.'); } });
+  for (const [grant, code] of [['denied', 'permission_denied'], ['granted', 'capture_unavailable']] as const) {
+    Object.assign(systemPreferences, { getMediaAccessStatus: (kind: string) => (kind === 'screen' ? grant : 'unknown') });
+    await assert.rejects(live.listSources(), { code });
+  }
   await assert.rejects(live.start('d', fresh));
 
   // A follow under way has her body only while agentd says so, and however it ends she is free.

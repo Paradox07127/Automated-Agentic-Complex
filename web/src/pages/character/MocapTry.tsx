@@ -3,10 +3,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
   getBridge,
+  type DesktopState,
   type MocapPicture,
   type MocapScreenSource,
 } from '../../bridge';
 import { bridgeFailure, failureLine, shellReason } from '../../domain/errorText';
+import { FixActions } from '../../features/fix';
 import { toast } from '../../shell/toast';
 import i18next from '../../i18n';
 import { useDevMode } from '../../shell/devMode';
@@ -113,7 +115,7 @@ function SourceCard({ source: src, selected, locked, onPick }: { source: MocapSc
 }
 
 export function MocapTry(p: MocapTryProps) {
-  const { t } = useTranslation(['mmd', 'common', 'features', 'plugins', 'character']);
+  const { t } = useTranslation(['mmd', 'common', 'features', 'plugins', 'character', 'settings', 'settingsGroups']);
   const { mode: sourceMode, video, made } = useMocapVideo();
   const [sources, setSources] = useState<MocapScreenSource[] | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -121,7 +123,9 @@ export function MocapTry(p: MocapTryProps) {
   const [loadingSources, setLoadingSources] = useState(false);
   const [starting, setStarting] = useState(false);
   const [liveActive, setLiveActive] = useState(false);
-  const [liveError, setLiveError] = useState<string | null>(null);
+  /** Why nothing can be followed, or what ended the follow that `began`. */
+  const [fault, setFault] = useState<{ code: string; began: boolean } | null>(null);
+  const [desk, setDesk] = useState<DesktopState | null>(null);
   const [liveStats, setLiveStats] = useState<LiveStats | null>(null);
   const [picture, setPicture] = useState<MocapPicture | null>(null);
   // The stream id of the follow the shell was told of and not yet of its end; the loop of an ended one stops when it is another.
@@ -168,6 +172,7 @@ export function MocapTry(p: MocapTryProps) {
   });
 
   useEffect(() => () => stopLiveStream(), [p.character]);
+  useEffect(() => getBridge().desktop.onState(setDesk), []);
 
   useEffect(() => {
     const held = useMocapVideo.getState().made;
@@ -183,6 +188,7 @@ export function MocapTry(p: MocapTryProps) {
 
   const choosing = ready && sourceMode === 'live';
   useEffect(() => {
+    setFault(null);
     if (!choosing) {
       stopLiveStream();
       setSources(null);
@@ -191,7 +197,6 @@ export function MocapTry(p: MocapTryProps) {
     }
     let current = true;
     setLoadingSources(true);
-    setLiveError(null);
     void getBridge()
       .mocap.listSources()
       .then(
@@ -205,7 +210,7 @@ export function MocapTry(p: MocapTryProps) {
           if (!current) return;
           setSources(null);
           setLoadingSources(false);
-          setLiveError(errorReason(e));
+          setFault({ code: bridgeFailure(e).code ?? '', began: false });
         },
       );
     return () => { current = false; };
@@ -218,15 +223,17 @@ export function MocapTry(p: MocapTryProps) {
     const streamId = crypto.randomUUID();
     const mine = () => stream.current === streamId;
     stream.current = streamId;
-    setLiveError(null);
+    setFault(null);
     setStarting(true);
+    let began = false;
     try {
       const opened = await getBridge().mocap.startLive({ streamId, sourceId: selectedSourceId });
       if (!mine()) return;
       if (!opened.ok) {
-        setLiveError(mocapReason(opened.reason ?? 'capture_unavailable'));
+        setFault({ code: opened.reason ?? 'capture_unavailable', began });
         return stopLiveStream();
       }
+      began = true;
       setLiveActive(true);
       setStarting(false);
       while (mine()) {
@@ -234,7 +241,7 @@ export function MocapTry(p: MocapTryProps) {
         if (!mine()) return;
         if (!result.ok) {
           if (result.reason === 'no_service') noService();
-          setLiveError(mocapReason(result.reason));
+          setFault({ code: result.reason, began });
           return stopLiveStream();
         }
         if (result.picture) setPicture(result.picture);
@@ -256,7 +263,7 @@ export function MocapTry(p: MocapTryProps) {
       }
     } catch (e) {
       if (mine()) {
-        setLiveError(errorReason(e));
+        setFault({ code: bridgeFailure(e).code ?? '', began });
         stopLiveStream();
       }
     }
@@ -343,6 +350,9 @@ export function MocapTry(p: MocapTryProps) {
   const held = pluginOff ?? (busy ? t('mocap.extracting') : following ? t('mocap.lockedSource') : undefined);
   const cut = !ready ? null : health.isError ? errorReason(health.error, 'unreachable')
     : health.data?.ok === false ? mocapReason(health.data.reason ?? '', 'unreachable') : null;
+  // The shell offers no picture while she is hidden or 免打扰 is on.
+  const away = desk?.hidden ? t('settingsGroups:watch.why.hidden') : desk?.quiet ? t('settingsGroups:watch.why.quiet') : null;
+  const faulty = fault && mocapReason(fault.code), denied = fault?.code === 'permission_denied';
   const noFaceModel = health.data?.face_ready === false;
   const row = (id: string, title: string, desc: string | undefined, control: ReactNode, children?: ReactNode) => (
     <SRow tone="dark" id={id} title={title} desc={desc} className={`${rowStyles.row} ${styles.row}`} control={control}>
@@ -360,7 +370,7 @@ export function MocapTry(p: MocapTryProps) {
             {t('mocap.stopLive')}
           </Btn>
         ) : (
-          <Btn variant={pluginOff ? 'secondary' : 'primary'} tail="bolt" loading={starting} disabled={pluginOff != null || cut != null || loadingSources || !sources?.length} disabledReason={pluginOff ?? cut ?? (loadingSources ? t('mocap.refreshing') : t('mocap.noSources'))} onClick={() => void startLive()}>
+          <Btn variant={pluginOff ? 'secondary' : 'primary'} tail="bolt" loading={starting} disabled={pluginOff != null || cut != null || away != null || loadingSources || !sources?.length} disabledReason={pluginOff ?? cut ?? away ?? (loadingSources ? t('mocap.refreshing') : faulty ?? t('mocap.noSources'))} onClick={() => void startLive()}>
             {t('mocap.startLive')}
           </Btn>
         )}
@@ -380,9 +390,9 @@ export function MocapTry(p: MocapTryProps) {
           {dev && <DarkRow mark="ok" title={t('mocap.statsTitle', { fps: liveStats.fps.toFixed(1), ms: liveStats.totalMs })} sub={t('mocap.faceControls', { n: liveStats.faceControls })} />}
         </div>
       )}
-      {liveError && (
+      {fault && !denied && (
         <div role="alert">
-          <DarkRow mark="warn" title={t('mocap.liveStopped')} sub={liveError} />
+          <DarkRow mark="warn" {...(fault.began ? { title: t('mocap.liveStopped'), sub: faulty } : { title: <span className={styles.whole}>{faulty}</span> })} />
         </div>
       )}
     </>
@@ -396,6 +406,11 @@ export function MocapTry(p: MocapTryProps) {
       )}
       {cut && (
         <PowerState state="unlinked" mode="block" title={t('plugins:motion_capture')} reason={t('mocap.unreachableNow', { reason: cut })} action={{ label: t('mocap.connect'), onClick: () => navigate({ page: 'features', item: 'svc_mocap' }) }}>
+          {null}
+        </PowerState>
+      )}
+      {!file && denied && (
+        <PowerState state="off" mode="block" title={t('settings:perms.screenRecording.label')} reason={faulty} more={<FixActions code="permission_denied" />}>
           {null}
         </PowerState>
       )}
@@ -430,7 +445,7 @@ export function MocapTry(p: MocapTryProps) {
           : row(
               'mocap_screen',
               t('mocap.screen'),
-              sources?.length === 0 && !loadingSources && !liveError && pluginOff == null ? t('mocap.noSources') : t('mocap.screenDesc'),
+              sources?.length === 0 && !loadingSources ? away ?? t('mocap.noSources') : t('mocap.screenDesc'),
               <Btn size="sm" disabled={pluginOff != null || following || loadingSources} disabledReason={held} onClick={() => setRefresh((n) => n + 1)}>
                 {t(loadingSources ? 'mocap.refreshing' : 'mocap.refresh')}
               </Btn>,

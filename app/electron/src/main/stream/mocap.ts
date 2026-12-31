@@ -1,5 +1,7 @@
 // Motion capture from the screen as ops/character.ts drives it: the sources offered, the picture taken and her live pose.
-import { BrowserWindow, desktopCapturer } from 'electron';
+import { BrowserWindow, desktopCapturer, systemPreferences } from 'electron';
+import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
+import { BridgeFailure } from '../../common/bridge.ts';
 import type { Part } from '../../common/capture.ts';
 import type { HostLink, LivePosePayload } from '../renderer/link.ts';
 import type { FrameHub } from './frames.ts';
@@ -37,7 +39,11 @@ export class MocapLive {
     const { frames } = this;
     if (!frames) return [];
     const current = () => offered === this.offered && this.frames === frames;
-    const sources = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 240, height: 150 }, fetchWindowIcons: false });
+    const sources = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 240, height: 150 }, fetchWindowIcons: false })
+      .catch((e: unknown) => {
+        // Electron's error is the same without the grant.
+        throw new BridgeFailure(systemPreferences.getMediaAccessStatus('screen') === 'granted' ? 'capture_unavailable' : 'permission_denied', errorText(e), e);
+      });
     if (!current()) return [];
     const avatarWindow = this.o.link.avatarWindowNumber;
     const own = [...BrowserWindow.getAllWindows().map((w) => w.getMediaSourceId()), ...(avatarWindow != null ? [`window:${avatarWindow}:0`] : [])];

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import type { DesktopState } from '../../src/bridge';
 import type { AgenticComplexBridge, MocapCaptureResult } from '../../src/bridge/protocol';
 import { MocapTry } from '../../src/pages/character/MocapTry';
 import { useMocapVideo } from '../../src/pages/character/mocapVideo';
@@ -41,6 +42,7 @@ afterEach(() => {
   setDevMode(true);
   delete window.agenticComplex;
   vi.restoreAllMocks();
+  window.location.hash = '';
 });
 
 const extract = async () => {
@@ -213,7 +215,7 @@ it('does not offer a former window for capture after a failed refresh', async ()
   await screen.findByRole('radio', { name: 'Bilibili Dance' });
   vi.mocked(bridge.mocap.listSources).mockRejectedValueOnce(new Error('offline'));
   await click(screen.getByRole('button', { name: '刷新画面' }));
-  await screen.findByRole('alert');
+  expect((await screen.findByRole('alert')).textContent).not.toContain('已停止');
   expect(screen.queryByRole('radio', { name: 'Bilibili Dance' })).toBeNull();
   expect(screen.getByRole('button', { name: /开始实时跟跳/ }).matches(':disabled,[aria-disabled=true]')).toBe(true);
   await click(screen.getByRole('button', { name: '刷新画面' }));
@@ -221,17 +223,52 @@ it('does not offer a former window for capture after a failed refresh', async ()
   await screen.findByRole('button', { name: /停止跟跳/ });
 });
 
-it.each<[string, (m: AgenticComplexBridge['mocap']) => unknown]>([
-  ['does not open', (m) => vi.spyOn(m, 'startLive').mockResolvedValue({ ok: false, streamId: 's', reason: 'permission_denied' })],
-  ['ends by itself', (m) => vi.spyOn(m, 'pushFrame').mockResolvedValue({ ok: false, streamId: 's', reason: 'offline' })],
-  ['breaks off', (m) => vi.spyOn(m, 'pushFrame').mockRejectedValue({ code: 'offline' })],
-])('a follow that %s says so, closes its capture and asks for no more frames', async (_, fail) => {
+const start = () => screen.getByRole('button', { name: /开始实时跟跳/ });
+
+it('without the screen recording grant names it and leads to it, before any follow and at a refused start; the local video needs none', async () => {
+  vi.mocked(bridge.mocap.listSources).mockRejectedValueOnce({ code: 'permission_denied' });
+  render(pane(), { wrapper: WithQuery });
+  const said = '未获得屏幕录制权限：请在系统设置的隐私设置中允许本应用录制屏幕，然后重试';
+  const need = () => screen.queryByRole('status', { name: '屏幕录制' });
+  await waitFor(() => expect(need()?.textContent).toContain(said));
+  expect([screen.queryByText('实时跟跳已停止'), isDisabled(start()), whyOff(start())]).toEqual([null, true, said]);
+  await click(screen.getByRole('button', { name: '打开系统权限' }));
+  expect(window.location.hash).toContain('group=privacy');
+  await click(screen.getByRole('radio', { name: '本地视频' }));
+  expect(need()).toBeNull();
+
+  await click(screen.getByRole('radio', { name: '实时跟跳' }));
+  vi.spyOn(bridge.mocap, 'startLive').mockResolvedValue({ ok: false, streamId: 's', reason: 'permission_denied' });
+  await begin();
+  await waitFor(() => expect(need()?.textContent).toContain(said));
+  expect(screen.queryByText('实时跟跳已停止')).toBeNull();
+});
+
+it('names what keeps the list of screens and windows empty: she is hidden, 免打扰 is on, or there is none', async () => {
+  let tell!: (s: DesktopState) => void;
+  vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => ((tell = cb), () => {}));
+  vi.mocked(bridge.mocap.listSources).mockResolvedValue([]);
+  render(pane(), { wrapper: WithQuery });
+  const row = () => document.getElementById('set-mocap_screen')!.textContent;
+  await waitFor(() => expect(row()).toContain('未检测到可共享的屏幕或窗口'));
+  for (const [state, why] of [[{ hidden: true, quiet: false }, '请先显示角色'], [{ hidden: false, quiet: true }, '请先结束免打扰']] as const) {
+    act(() => tell(state as DesktopState));
+    expect(row()).toContain(why);
+    expect([isDisabled(start()), whyOff(start())]).toEqual([true, why]);
+  }
+});
+
+it.each<[string, string, (m: AgenticComplexBridge['mocap']) => unknown]>([
+  ['does not open', '未能获取屏幕或窗口画面', (m) => vi.spyOn(m, 'startLive').mockResolvedValue({ ok: false, streamId: 's', reason: 'capture_unavailable' })],
+  ['ends by itself', '实时跟跳已停止后台服务未运行', (m) => vi.spyOn(m, 'pushFrame').mockResolvedValue({ ok: false, streamId: 's', reason: 'offline' })],
+  ['breaks off', '实时跟跳已停止后台服务未运行', (m) => vi.spyOn(m, 'pushFrame').mockRejectedValue({ code: 'offline' })],
+])('a follow that %s says so, closes its capture and asks for no more frames', async (_, said, fail) => {
   fail(bridge.mocap);
   const push = vi.spyOn(bridge.mocap, 'pushFrame');
   const stop = vi.spyOn(bridge.mocap, 'stopLive');
   render(pane(), { wrapper: WithQuery });
   await begin();
-  await screen.findByRole('alert');
+  expect((await screen.findByRole('alert')).textContent).toMatch(new RegExp(`^${said}`));
   expect(stop).toHaveBeenCalled();
   expect(screen.getByRole('button', { name: /开始实时跟跳/ })).toBeTruthy();
   push.mockClear();
