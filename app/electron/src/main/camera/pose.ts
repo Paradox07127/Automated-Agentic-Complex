@@ -13,8 +13,9 @@ interface PoseSlot {
   slot: (typeof POSE_SLOTS)[number];
   /** The pose row's action id; null when the character has no row for this slot. */
   id: string | null;
-  /** Why the slot cannot be chosen; null when it can. */
+  /** Why the slot cannot be chosen in any framing; null when it can. */
   reason: string | null;
+  fitsBust: boolean;
 }
 
 const failureText = (reason: string): string => {
@@ -64,7 +65,7 @@ export class AvatarPoses {
     this.character = character;
     this.slots = POSE_SLOTS.map((slot) => {
       const row = actions.find((a) => a.pose === slot);
-      return row ? { slot, id: row.id, reason: row.missing } : { slot, id: null, reason: i18n.t('appMain:pose.noRow') };
+      return row ? { slot, id: row.id, reason: row.missing, fitsBust: row.fits_bust } : { slot, id: null, reason: i18n.t('appMain:pose.noRow'), fitsBust: false };
     });
   }
 
@@ -82,20 +83,23 @@ export class AvatarPoses {
   }
 }
 
-/** The poses 拍照 offers: those she can take now. In `bust` framing the renderer refuses the seated ones. */
+/** Why the renderer refuses the slot's pose, in `bust` framing or not; null when it takes it. */
+const refused = (s: PoseSlot, bust: boolean): string | null => s.reason ?? (bust && !s.fitsBust ? i18n.t('appMain:pose.notInBust') : null);
+
+/** The poses 拍照 offers: those she can take now. */
 export const photoPoses = (poses: AvatarPoses, bust: boolean): PhotoPose[] => poses.slots
-  .filter((s) => s.id !== null && s.reason === null && (s.slot !== WEAPON || !poses.weaponHidden) && !(bust && (s.slot === 'sit' || s.slot === 'floor')))
+  .filter((s) => s.id !== null && refused(s, bust) === null && (s.slot !== WEAPON || !poses.weaponHidden))
   .map((s) => ({ id: s.id!, title: i18n.t(`appMain:pose.titles.${s.slot}`) }));
 
 /** `desktop.onState` `poses` for the desktop wheel; null when no slot has a row, as the avatar then did not list `poses`. */
-export function desktopPoses(poses: AvatarPoses): { slots: { title: string; id: string | null; reason: string | null }[]; current: string | null } | null {
+export function desktopPoses(poses: AvatarPoses, bust: boolean): { slots: { title: string; id: string | null; reason: string | null }[]; current: string | null } | null {
   if (!poses.slots.some((s) => s.id !== null)) return null;
   const armed = poses.weaponHidden ? undefined : poses.weapon();
   return {
     slots: poses.slots.filter((s) => s.slot !== WEAPON || s === armed).map((s) => (s === armed && s.id === poses.current
       // Automatic again, she puts it away.
       ? { title: i18n.t('appMain:pose.stow'), id: null, reason: null }
-      : { title: i18n.t(`appMain:pose.titles.${s.slot}`), id: s.id, reason: s.reason })),
+      : { title: i18n.t(`appMain:pose.titles.${s.slot}`), id: s.id, reason: refused(s, bust) })),
     current: poses.current,
   };
 }

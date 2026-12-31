@@ -68,7 +68,7 @@ test('shellCamera over HostLink: gesture saved and sent, poses are temporary, po
       assert.deepEqual([saved.render_camera_yaw, saved.render_camera_pitch, saved.render_camera_zoom], [4, 0, 1.5]);
 
       a.send({ type: 'actions', character: 'aster', switches: {}, actions: [{ id: 'pose_sit', name: '坐', section: 'idle', duration: null,
-        trigger: '', required_reason: null, missing: null, pose: 'sit' }] });
+        trigger: '', required_reason: null, missing: null, fits_bust: false, pose: 'sit' }] });
       assert.ok(await until(2, () => camera!.poses.slots.length > 0));
       await camera.poses.set('pose_sit');
       assert.deepEqual({ ...a.last('set_pose'), req: 0 }, { v: 1, type: 'set_pose', character: 'aster', id: 'pose_sit', lock: false, req: 0 });

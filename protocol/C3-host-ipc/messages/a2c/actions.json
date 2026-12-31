@@ -78,6 +78,10 @@
             "minLength": 1,
             "maxBytes": 256
           },
+          "fits_bust": {
+            "type": "boolean",
+            "description": "Whether a play of it is taken in the bust framing, whichever framing she is in now."
+          },
           "media": {
             "type": "object",
             "properties": {
@@ -117,7 +121,8 @@
           "section",
           "duration",
           "required_reason",
-          "missing"
+          "missing",
+          "fits_bust"
         ]
       }
     },

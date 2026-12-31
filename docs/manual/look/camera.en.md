@@ -94,7 +94,7 @@ Both Settings and the **Adjust Upper Body** panel have a **Camera Distance** sli
 ## Take a photo
 
 1. Right-click her, choose **Camera & Spot**, then **Take Photo**.
-2. In the panel beside her, pick a pose and a filter. **Photo Pose** is her own pose for the camera. She holds it until you pick another or close the panel. An Operator who has none does not show it.
+2. In the panel beside her, pick a pose and a filter. **Photo Pose** is her own pose for the camera. She holds it until you pick another or close the panel. An Operator who has none does not show it. In upper-body view, only the poses that fit in the picture are listed.
 3. Pick a size. 1× is as sharp as on your screen; 2× is twice as wide and twice as high. If the graphics card cannot hold that, the photo comes out smaller, and the panel shows its real size.
 4. Click the yellow shutter. When **Saved** appears, you are done. You can click **Copy** and paste it straight into the chat, or open the folder it is in.
 

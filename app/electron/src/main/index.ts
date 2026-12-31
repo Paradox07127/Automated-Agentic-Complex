@@ -1627,7 +1627,7 @@ function desktopState(): Record<string, unknown> {
     ...(live && { live: live.status() }),
     ...(companion && { watch: companion.shown() }),
     plugins: PLUGIN_IDS.filter((id) => on[id]),
-    playing: play.id, poses: desktopPoses(camera.poses), playback: reports.playback(), downloads: downloads.running,
+    playing: play.id, poses: desktopPoses(camera.poses, s.framing === 'bust'), playback: reports.playback(), downloads: downloads.running,
     capture: hostLink.capabilities.includes('capture') === true,
     blur: blurs,
   };

@@ -19,7 +19,7 @@ import { opsContext } from './ops-context.ts';
 import { settle, sleep, until } from './wait.ts';
 
 const WAITS_OUT = "play_action's busy window";
-const row = (id: string) => ({ id, name: id, section: 'idle', duration: 10, trigger: '', required_reason: null, missing: null });
+const row = (id: string) => ({ id, name: id, section: 'idle', duration: 10, trigger: '', required_reason: null, missing: null, fits_bust: true });
 
 function random(seed: number): () => number {
   let s = seed >>> 0;

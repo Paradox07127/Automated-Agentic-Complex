@@ -99,6 +99,7 @@
     },
     "stow": "Put Weapon Away",
     "noRow": "This Operator has no original motion for this pose",
+    "notInBust": "Doesn’t fit in Upper Body. Switch to Full Body first",
     "unsupported": "This Operator version doesn’t support poses",
     "invalid": "The Operator doesn’t support this pose",
     "failed": "Couldn’t switch to this pose"

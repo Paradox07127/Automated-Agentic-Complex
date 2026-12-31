@@ -14,7 +14,7 @@ function shellWith(t: TestContext, avatar_click: string) {
     currentCharacter: 'a', performing: false,
     actions: async (character: string): Promise<Actions> => ({
       v: 1, type: 'actions', character, switches: {},
-      actions: [{ id: GIFT_IDS[0]!, name: 'Gift', trigger: '', section: 'react', duration: 1, required_reason: null, missing: null }],
+      actions: [{ id: GIFT_IDS[0]!, name: 'Gift', trigger: '', section: 'react', duration: 1, required_reason: null, missing: null, fits_bust: true }],
     }),
     playAction: async () => {},
   };
