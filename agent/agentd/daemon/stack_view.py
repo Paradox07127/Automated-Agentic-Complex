@@ -104,7 +104,7 @@ class StackView:
                 del self._entries[ident]
                 continue
             if kept != revisions:
-                title = "\n".join(current[k][1]["text"] for k in kept)
+                title = "\n".join(e["texts"].get(k, current[k][1]["text"]) for k in kept)
                 e["card"] = {**e["card"], "timed_revisions": kept, "title": title}
                 if "note" in e:
                     e["note"] = _note("reminder", redact(title, contacts=False)[0])
@@ -183,7 +183,8 @@ class StackView:
             until = now + BRIEF_LIFE
         if kind != "error" and a.get("detail") is not None:
             card["body"] = a["detail"]
-        self._entries[ident] = {"card": card, "part": "announce", "at": ms(now), "until": until, "level": kind, "mode": mode, "collapsed": False}
+        self._entries[ident] = {"card": card, "part": "announce", "at": ms(now), "until": until, "level": kind, "mode": mode, "collapsed": False,
+                                "texts": a.get("timed_texts", {})}
         if noted:
             self._entries[ident]["note"] = _note(kind, redact(a["headline"], contacts=False)[0], a.get("session_id"), **task)
 

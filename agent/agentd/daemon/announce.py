@@ -48,7 +48,7 @@ RESTARTED = ("shutdown", "process_restarted")  # why a job was cut off, which th
 HEADLINES = {
     'zh-Hans': {'task_interrupted': '「{title}」因为应用重启停在了半路，和我说一声就接着做',
                 'work_done': '「{title}」做完了，结果在任务页', 'work_failed': '「{title}」没有做成，原因在任务页',
-                'missed_time': '未触发的提醒：{text}（原定时间：{time}）',
+                'missed': '未触发的提醒：{items}', 'missed_time': '{text}（原定时间：{time}）',
                 'due': '日程提醒：{items}', 'separator': '；',
                 'store_restored': '存放对话和记忆的文件损坏了，已经换成 {time} 的备份。那之后的对话、记忆、提醒和任务都没有了',
                 'missed_approval': '没等到你的批准：{agent} 想做「{what}」。它已在自己的窗口里问你',
@@ -56,7 +56,7 @@ HEADLINES = {
                 'missed_memory': '没等到你的批准：{agent} 想让我记住「{what}」。这一条没有记下'},
     'en': {'task_interrupted': '"{title}" stopped halfway when the app restarted; tell me and I go on with it',
            'work_done': '"{title}" is done; the result is on the Tasks page', 'work_failed': '"{title}" did not work out; the reason is on the Tasks page',
-           'missed_time': 'Missed reminder: {text} (was set for {time})',
+           'missed': 'Missed reminder: {items}', 'missed_time': '{text} (was set for {time})',
            'due': 'Reminder: {items}', 'separator': '; ',
            'store_restored': 'The file with your conversations and memories was damaged, so the backup from {time} took its place. '
                              'Conversations, memories, reminders and tasks from after that are gone',
@@ -65,7 +65,7 @@ HEADLINES = {
            'missed_memory': 'You did not answer in time: {agent} wanted me to remember "{what}". It was not kept'},
     'ja': {'task_interrupted': '「{title}」はアプリの再起動で途中で止まりました。言ってくれれば続けます',
            'work_done': '「{title}」が終わりました。結果はタスクのページにあります', 'work_failed': '「{title}」はうまくいきませんでした。理由はタスクのページにあります',
-           'missed_time': 'リマインダーを逃しました：{text}（予定 {time}）',
+           'missed': 'リマインダーを逃しました：{items}', 'missed_time': '{text}（予定 {time}）',
            'due': 'リマインダーです：{items}', 'separator': '、',
            'store_restored': '会話と記憶を保存するファイルが壊れていたため、{time} のバックアップに置き換えました。'
                              'それより後の会話、記憶、リマインダー、タスクはなくなりました',
@@ -407,13 +407,15 @@ class AnnounceMixin:
             if not self._announce_slots or self._switching or self._streaming_lines or self.sounding() \
                     or self.spatial.dancing() or self.spatial.at_table() or self.live.active():
                 return
-            key, (_, seq, headline, kind, revisions, level) = next(iter(self._announce_slots.items()))
+            key, (_, seq, headline, kind, revisions, texts, level) = next(iter(self._announce_slots.items()))
             refused = self.gate.check(kind, level)
             if refused == "user_speaking":
                 return
             del self._announce_slots[key]
-            if refused is None and not (kind.startswith("reminder_") and self._reminders_off()) \
-                    and not (revisions and not self._unhandled(revisions)):
+            left = {item["id"] for item in self._unhandled(revisions)} if revisions else ()
+            if refused is None and not (kind.startswith("reminder_") and self._reminders_off()) and not (revisions and not left):
+                if texts:
+                    headline = self._missed_headline(text for ident, text in texts.items() if ident in left)
                 self._voice_announcement(seq, headline, kind)
 
     def approval_missed(self, request, line):
@@ -481,7 +483,8 @@ class AnnounceMixin:
                 return False
             if waits or self._switching or self._streaming_lines or self.spatial.at_table() \
                     or not due and (self.sounding() or self.live.active()):
-                self._announce_slots[key] = (now, item["seq"], announcement["headline"], kind, announcement.get("timed_revisions"), level)
+                self._announce_slots[key] = (now, item["seq"], announcement["headline"], kind, announcement.get("timed_revisions"),
+                                             announcement.get("timed_texts"), level)
             else:
                 self._voice_announcement(item["seq"], announcement["headline"], kind)
         return True

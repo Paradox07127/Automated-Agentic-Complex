@@ -56,7 +56,7 @@ To put off a reminder that is due, click “Snooze 15 Min” in the bubble, or s
 | The computer is asleep | The reminder does not wake your computer. If the app stays open, she reminds you as soon as the computer wakes, even if more than 10 minutes have passed |
 
 > [!WARNING]
-> When the app is not running, reminders do not go off. More than 10 minutes late counts as missed. The next time you open the app, the bubble shows “Missed reminder” and the time it was set for. You can also see it under “Messages” in the [Mailbox](app:inbox). For anything important, also set a system alarm.
+> When the app is not running, reminders do not go off. More than 10 minutes late counts as missed. The next time you open the app, the bubble shows “Missed reminder” and the time it was set for. Several missed ones come together, and she says them once. The buttons on the bubble act on all of them; to put off just one, tell her. You can also see it under “Messages” in the [Mailbox](app:inbox). For anything important, also set a system alarm.
 
 ## Change how reminders reach you
 

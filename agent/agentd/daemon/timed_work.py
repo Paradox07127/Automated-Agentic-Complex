@@ -35,9 +35,10 @@ class TimedMixin:
         items, missed, work = self.timed.due(not plugins.on("personal_agent") or controller.jobs is not None and not self.jobs_held
                                               and not self.spatial.at_table())
         words = self._headlines()
-        for item in missed:
-            self._announce_reminders("reminder_missed", RESULT, words["missed_time"].format(
-                text=item["text"], time=time.strftime("%H:%M", time.localtime(item["at"]))), [item])
+        if missed:
+            texts = {item["id"]: words["missed_time"].format(text=item["text"], time=time.strftime("%H:%M", time.localtime(item["at"])))
+                     for item in missed}
+            self._announce_reminders("reminder_missed", RESULT, self._missed_headline(texts.values()), missed, timed_texts=texts)
         if items:
             now = {item["id"]: reminder_revision(item) for item in self.timed.list(("due", "done", "on"))}
             items = [item for item in items if now.get(item["id"]) == item["revision"]]  # its card may be seen already
@@ -54,10 +55,14 @@ class TimedMixin:
             with FAILURES("run_timed"), suppress(ValueError):  # its entry keeps why
                 self.run_timed(item)
 
-    def _announce_reminders(self, kind, level, headline, items):
+    def _missed_headline(self, texts):
+        words = self._headlines()
+        return words["missed"].format(items=words["separator"].join(texts))
+
+    def _announce_reminders(self, kind, level, headline, items, **more):
         return self.announce({"ts": time.time(), "level": level, "kind": kind, "headline": headline, "project": None,
                               "session_id": None, "detail": None, "origin": items[0]["id"],
-                              "timed_revisions": {item["id"]: item["revision"] for item in items},
+                              "timed_revisions": {item["id"]: item["revision"] for item in items}, **more,
                               **({"silent": True} if self._reminders_off() else {})})
 
     def _say_later(self):

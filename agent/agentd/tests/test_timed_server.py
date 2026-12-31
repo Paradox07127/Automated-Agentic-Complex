@@ -22,6 +22,10 @@ from support import give_stores, serve_in_thread, local, user  # noqa: E402
 HOOK, UI = "hook-token", "ui-token"
 
 
+def clock(at):
+    return time.strftime("%H:%M", time.localtime(at))
+
+
 class AnnouncementTests(unittest.TestCase):
     def test_a_session_failure_waits_between_reply_clauses(self):
         spoken = []
@@ -164,13 +168,13 @@ class TimedServerTest(unittest.TestCase):
         self.server.gate.user = lambda: user(user_speaking=True)
         settled, open_ = self.due("吃药", late=7200), self.due("喝水", late=7200)
         self.server._timed_due()
-        self.assertEqual([a["kind"] for a in self.feed("announce")], ["reminder_missed"] * 2)
+        self.assertEqual([a["kind"] for a in self.feed("announce")], ["reminder_missed"])
         self.server.timed.complete(settled["id"])
         self.server.gate.user = user
         for _ in range(3):
             self.server._announce_due()
         [said] = [c[2] for c in self.server.speech.calls if c[0] == "speak"]
-        self.assertIn(open_["text"], said)
+        self.assertEqual(said, f"未触发的提醒：喝水（原定时间：{clock(open_['at'])}）")
 
     def test_a_result_that_waits_when_she_is_muted_is_not_said_once_she_is_unmuted(self):
         self.server.character_agent = None
@@ -438,7 +442,30 @@ class TimedServerTest(unittest.TestCase):
             self.server._timed_due()
         self.assertEqual([(a["kind"], a["origin"]) for a in self.feed("announce")],
                          [("reminder_due", item["id"]), ("reminder_missed", item["id"])])
+        self.assertEqual(self.feed("announce")[-1]["headline"], f"未触发的提醒：喝水（原定时间：{clock(item['at'])}）")
         self.assertEqual(self.server.timed.get(item["id"])["state"], "missed")
+
+    def test_reminders_missed_while_closed_are_said_in_one_sentence_and_settled_one_by_one(self):
+        items = [self.server.timed.add(f"事项{n}", at=self.now + 60 * n) for n in range(1, 10)]
+        items.append(self.server.timed.add("吃药", clock="10:30"))
+        told = [f"{item['text']}（原定时间：{clock(item['at'])}）" for item in items]
+        self.now += 7200
+        self.server.timed = Timed(self.server.timed.db, clock=lambda: self.now)
+        self.server._timed_due()
+        for _ in items:
+            self.server._announce_due()
+        [missed] = self.feed("announce")
+        self.assertEqual([c[2] for c in self.server.speech.calls if c[0] == "speak"], ["未触发的提醒：" + "；".join(told)])
+        self.server.stack_view.announce(missed)
+        revisions = missed["timed_revisions"]
+        self.assertEqual(list(revisions), [item["id"] for item in items])
+        put_off, done = items[0]["id"], items[1]["id"]
+        self.assertEqual(self.request("POST", f"/timed/{put_off}/snooze", {"minutes": 15, "revision": revisions[put_off]})[0], 200)
+        self.assertEqual(self.request("POST", f"/timed/{done}/complete", {"revision": revisions[done]})[0], 200)
+        self.server.stack_view.refresh()
+        [card] = self.server.stack_view.view()["cards"]
+        self.assertEqual((card["title"], list(card["timed_revisions"])), ("\n".join(told[2:]), [item["id"] for item in items[2:]]))
+        self.assertEqual([self.server.timed.get(item["id"])["state"] for item in items], ["on", "done"] + ["missed"] * 7 + ["on"])
 
     def test_a_reminder_over_ten_minutes_late_while_closed_is_missed_on_restart(self):
         due_at = self.now + 600
@@ -449,10 +476,9 @@ class TimedServerTest(unittest.TestCase):
         self.now = due_at + 700
         self.server.timed = Timed(self.server.timed.db, clock=lambda: self.now)
         self.server._timed_due()
-        at = lambda t: time.strftime('%H:%M', time.localtime(t))  # noqa: E731
         self.assertEqual([(a["kind"], a["level"], a["headline"], a["origin"]) for a in self.feed("announce")],
-                         [("reminder_missed", "P1", f"未触发的提醒：喝水（原定时间：{at(due_at)}）", once["id"]),
-                          ("reminder_missed", "P1", f"未触发的提醒：吃药（原定时间：{at(due_at + 60)}）", daily["id"]),
+                         [("reminder_missed", "P1",
+                           f"未触发的提醒：喝水（原定时间：{clock(due_at)}）；吃药（原定时间：{clock(due_at + 60)}）", once["id"]),
                           ("reminder_due", "P0", "日程提醒：开会", soon["id"])])
         states = {c["id"]: (c["state"], c["at"]) for c in self.server.timed.list()}
         self.assertEqual(states, {once["id"]: ("missed", due_at), daily["id"]: ("on", local(24, 10, 11)),
