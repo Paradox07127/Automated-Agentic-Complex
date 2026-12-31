@@ -6,6 +6,7 @@ from character.focus import Focus
 from character.proactive_log import ProactiveLog
 from character_agent.services.jobs import encode
 from character_agent.services.store import RunStore
+from character_agent.services.watch_talk import PURPOSE as WATCH
 from daemon.announce import told_id
 from daemon.error_record import RESTARTED
 from daemon.lifecycle import forget_workspace
@@ -169,6 +170,7 @@ def open_stores(server, store_db, memory, lists):
     server.summaries = Summaries(store_db, lists, server.kept_allowed)
     server.summaries.retention = server.history_retention
     server.proactive_log = ProactiveLog(store_db)
+    server.proactive_log.forget_trigger(WATCH)  # a kill came before the end of what they watched
     server.episodes = Episodes(store_db, blacklist=lists)
     server.worklog = WorkLog(store_db, lambda: server.character, blacklist=lists)
     server.worklog.on_gone = lambda: server.feed.publish("observation_brief", {"state": "deleted"})

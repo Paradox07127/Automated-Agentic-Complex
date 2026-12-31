@@ -1387,7 +1387,7 @@ class CharacterAgentController:
             cancel.end_glance("first_token")
 
         def look(takes_pictures):
-            pictures, words, ident = server.looked(wait, takes_pictures, current, cancel.look_deadline)
+            pictures, words, ident = server.looked(wait, takes_pictures, current, cancel.look_deadline, asked=source != "proactive")
             if ident:
                 cancel.kinds.add("view")
                 knowledge.pictured(ident)

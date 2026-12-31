@@ -115,6 +115,21 @@ class WatchTest(unittest.TestCase):
         server.watch.stop("user")
         self.assertEqual(said(), [""])
 
+    def test_what_she_said_over_a_film_is_gone_at_the_start_after_a_kill(self):
+        self.server.proactive_log.shown("w1", "thought", "watch", None, "原来是他！", None, None, time.time())
+        again = AgentdServer(("127.0.0.1", 0), support.HOOK, support.UI)
+        self.addCleanup(again.server_close)
+        support.give_stores(self, again, self.server.state_dir)
+        self.assertEqual(again.proactive_log.recent(5), [])
+
+    def test_no_model_looks_at_the_window_while_they_play_cards(self):
+        alone, table = self.server.watch.viewer._alone, self.server.spatial.table
+        self.assertTrue(alone())
+        table(())
+        self.assertFalse(alone())
+        table(None)
+        self.assertTrue(alone())
+
     def test_a_window_the_user_excludes_is_let_go_and_its_title_not_shown(self):
         self.start()
         self.server.watch.leave(lambda window: window["title"] == "another")

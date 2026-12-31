@@ -17,7 +17,7 @@ class WatchTalk:
 
     def __init__(self, engine, usage):
         self._engine, self._usage, self._over = engine, usage, threading.Event()
-        self._session = self._config = self._rules = None
+        self._session = self._route = self._rules = None
         self._looks = 0
         self.takes_pictures = True  # until a model has said otherwise
 
@@ -25,9 +25,10 @@ class WatchTalk:
         """The model's words. rules(pictures) -> its instructions, news(pictures) -> what is new, for a model that takes pictures or not; recap() -> what
         a new conversation begins with. ValueError with the code of a failure; after any failure the next answer begins a new conversation."""
         def opened(config):
-            if self._session is None or self._config != config or self._looks >= LOOKS or not self._session.running:
+            route = self._leads(config)
+            if self._session is None or self._route != route or self._looks >= LOOKS or not self._session.running:
                 self._hang_up()
-                self._config, self._looks = config, 0
+                self._route, self._looks = route, 0
                 session = self._session = self._engine._session_factory([], {**config, "effort": "low"}, actor_id="watch-" + secrets.token_hex(8),
                                                                         native_tools=False)
                 self.takes_pictures = session.takes_pictures(rules(True), self._over.is_set)
@@ -45,11 +46,19 @@ class WatchTalk:
         return self._session is not None and self._looks >= LOOKS
 
     def sum_up(self, request):
-        """The model's words about the whole conversation, which ends with them. Fails as answer() does."""
+        """The model's words about the whole conversation, which ends with them. Fails as answer() does, and when the connection is another one by now."""
+        def opened(config):
+            if self._leads(config) != self._route:
+                raise ValueError("connection_changed")
+            return self._session, request, ()
         try:
-            return self._run(lambda config: (self._session, request, ()))
+            return self._run(opened)
         finally:
             self._hang_up()
+
+    def _leads(self, config):
+        """The settings with the model and the API connection they stand for now: a conversation goes on only with the same."""
+        return config, self._engine._model(config), self._engine._pi_connection(config) if config["backend"] == "pi" else None
 
     def _run(self, opened):
         """opened(config) -> (session, what it is told, images)."""

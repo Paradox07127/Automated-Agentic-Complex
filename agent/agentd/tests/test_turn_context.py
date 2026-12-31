@@ -216,6 +216,20 @@ class TurnContextTests(unittest.TestCase):
         self.assertFalse([e['data']['text_delta'] for e in s.feed.since(0) if e['event'] == 'line' and e['data']['text_delta']])
         describe.assert_not_called()
 
+    def test_the_window_they_watch_is_looked_at_for_a_question_alone_and_no_other_picture_takes_its_place(self):
+        self.capture()
+        self.look()
+        viewer = self.server.watch.viewer
+        sent = lambda: next(call['images'] for session in self.sessions for call in session.calls if call['run_id'] == f'turn-{self.index}')  # noqa: E731
+        with patch.object(viewer, 'watching', return_value=True), patch.object(viewer, 'show', return_value='now') as show:
+            self.prepare('打个招呼', source='proactive')
+            self.assertEqual((sent(), show.call_count), ([picture(self.PNG)], 0))
+            self.prepare('他是谁')
+            self.assertEqual((sent(), show.call_count), ([{'mimeType': 'image/jpeg', 'data': 'now'}], 1))
+        with patch.object(viewer, 'watching', side_effect=(True, False)):  # it ends while the engine starts
+            self.prepare('他是谁')
+        self.assertFalse(sent())
+
     def test_title_deletion_removes_the_picture_of_the_new_document(self):
         self.capture()
         capture, frames = self.server.capture, self.server.frames

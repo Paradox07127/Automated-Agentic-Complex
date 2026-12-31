@@ -251,10 +251,11 @@ class ContextMixin:
         if view and time.time() - view["ts"] <= VIEW_FRESH and not self.screen_paused():
             return view
 
-    def looked(self, look, takes_pictures, current, deadline):
+    def looked(self, look, takes_pictures, current, deadline, asked=False):
         """(pictures, words, id) that the engine which answers gets of a look: its picture, stored under id, or, when it takes none, a
-        description by the model for background work. For a proactive line (look is None) only a picture already seen."""
-        if look is None and self.watch.viewer.watching():
+        description by the model for background work. Without a look, a message of the user's (asked) gets the window they two watch as it is now, a
+        proactive line only a picture already seen."""
+        if look is None and asked:
             shown = self.watch.viewer.show(WATCH_WAIT) if takes_pictures() else None
             return ([{"mimeType": "image/jpeg", "data": shown}], WATCHED, None) if shown else ([], "", None)
         if look is None:

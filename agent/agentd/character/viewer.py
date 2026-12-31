@@ -231,7 +231,8 @@ class Viewer:
     def _rules(self, live, pictures):
         window, language = live.window, self._language()
         return self._persona() + "\n\n" + RULES.format(
-            user=self._user(), what=f'"{window["title"]}" ({window["app"]})' if window["title"] else window["app"], pictures=PICTURED if pictures else "",
+            user=self._user(), what=self._masked(f'"{window["title"]}" ({window["app"]})' if window["title"] else window["app"]),
+            pictures=PICTURED if pictures else "",
             emotions=", ".join(sorted(EMOTIONS)), language=f"\nWrite seen and say in {language}; the labels and the word after feel stay English." if language else "")
 
     def _see(self, sees):

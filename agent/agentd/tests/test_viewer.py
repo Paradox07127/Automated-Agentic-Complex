@@ -26,6 +26,7 @@ class Session:
         self.engine = engine
 
     def takes_pictures(self, rules, cancelled):
+        self.engine.rules = rules
         return self.engine.pictures
 
     def stream(self, news, *, images=(), **_):
@@ -40,13 +41,16 @@ class Session:
 
 
 class Engine:
-    full = False
+    full, backend, connection = False, "claude", None
 
     def __init__(self):
         self.pictures, self.asked, self.answers, self.opened, self.closed, self.metered = True, [], [], 0, 0, 0
 
     def config(self, background):
-        return {"backend": "claude", "model": "m"}
+        return {"backend": self.backend, "model": "m"}
+
+    def _pi_connection(self, config):
+        return self.connection
 
     def route_error(self, config):
         return None
@@ -99,6 +103,26 @@ class ViewerTest(unittest.TestCase):
         for thread in sorted(threading.enumerate(), key=lambda thread: thread.name, reverse=True):
             if thread.name in ("watch-look", "watch-close"):
                 thread.join(5)
+
+    def test_the_model_is_told_which_window_it_is_without_the_secrets_in_its_title(self):
+        self.viewer.begin({**FILM, "title": "hunter2.mkv"})
+        self.watch(int(LATEST))
+        self.assertIn('"***.mkv" (IINA)', self.engine.rules)
+
+    def test_a_changed_api_address_gets_a_new_conversation_and_the_old_one_not_a_word_more(self):
+        self.engine.backend, first, second = "pi", {"base_url": "https://one.example"}, {"base_url": "https://two.example"}
+        talk = WatchTalk(self.engine, self.engine)
+        look = lambda: talk.answer(lambda pictures: "", lambda: "So far. ", lambda pictures: "News.", None)  # noqa: E731
+        self.engine.connection = first
+        look(), look()
+        self.assertEqual((self.engine.opened, self.engine.closed), (1, 0))
+        self.engine.connection = second
+        look()
+        self.assertEqual((self.engine.opened, self.engine.closed, self.engine.asked[-1][0]), (2, 1, "So far. News."))
+        self.engine.connection = first
+        with self.assertRaises(ValueError):
+            talk.sum_up("Sum up.")
+        self.assertEqual((len(self.engine.asked), self.engine.closed), (3, 2))
 
     def test_a_still_picture_costs_nothing(self):
         self.watch(3)

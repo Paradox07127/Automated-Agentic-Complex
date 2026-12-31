@@ -33,4 +33,5 @@ def viewer(server, changed):
 
     return Viewer(talk=lambda: WatchTalk(server.character_agent.engine, server.usage), persona=persona, user=server.user_title,
                   language=lambda: SUPPORTED.get(server.word_language()), masked=lambda text: server.egress.observed(text),
-                  react=server.first_face, say=say, alone=lambda: server.gate.enabled and server.character is not None, changed=changed, ended=end)
+                  react=server.first_face, say=say, alone=lambda: server.gate.enabled and server.character is not None and not server.spatial.at_table(),
+                  changed=changed, ended=end)
