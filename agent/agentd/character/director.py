@@ -670,18 +670,20 @@ class Director:
         return self.favourite(lambda spec: self.port.submit(spec, s, now)[:2])
 
     def _sit_from_cover(self, s, now):
-        """From behind a window she sits on its top."""
-        rim, capabilities = self._rim, self.port.capabilities
+        """From behind a window she sits on its top; also True until the renderer tells that her walk there is over."""
+        rim, capabilities, places = self._rim, self.port.capabilities, self.port.body_state.places
         if (rim is None or capabilities is None or now - rim[1] < RIM_SETTLE or now - rim[2] > RIM_LEASE
                 or self.port.stage() != "normal" or self.port.held() or self.port.body_taken() or self.port.performing() or _speech(s)
                 or self._meeting or s.get("activity") == "gaming"
-                or self.routine.plan is not None and self.routine.plan["name"] != "idle"
+                or self.routine.plan is not None and self.routine.plan["name"] != "idle" and self._playing() is not None
                 or any(set(r["behavior"]["channels"]) & {"full_body", "contact"}
-                       and (r["behavior"]["type"] != "idle" or r["behavior"]["priority"] > 0 or r.get("exiting"))
+                       and (r["behavior"]["type"] != "idle" and not r["spec"].get("chosen") or r["behavior"]["priority"] > 0 or r.get("exiting"))
                        for r in self.port.active.values())
                 or not self.routine.wants(WINDOW_TOP)):
             return False
         target = _window(rim[0][0])
+        if places is not None and any(t["window_id"] == target["window_id"] and t["why"] == "busy" for t in places["window_tops"]):
+            return True
         if not self._free(s, now, "sit", target):
             return False
         channels, exits = TICKED["sit"]
@@ -1217,7 +1219,7 @@ class Director:
             elif record is not None:
                 self.port.cancel(record, "expired", "on_loop")
         if self.level in ("routine", "idle") and not self.port.body_taken() \
-                and self._playing() is None:
+                and self._playing() is None and not self._sit_from_cover(s, now):
             self._follow_routine(s, now, False, self._facts, self.port.posture() in SEATED_POSTURES)
 
     def _moment(self, s, working, seated, present):

@@ -104,6 +104,28 @@ class DayTest(unittest.TestCase):
         return Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: 1, 7, clock=lambda: self.now,
                        rng=rng, routine=Routine(rng=rng))
 
+    def test_she_goes_up_on_the_window_she_has_walked_behind_before_she_takes_up_anything_else(self):
+        def report(rev, holder, sit, why):
+            sp.body_state.update({**test_spatial.BODY, "rev": rev, "holder": holder, "places": {
+                **test_spatial.BODY["places"], "window_tops": [{"window_id": 202, "generation": 1, "sit": sit, "why": why}]}})
+        for walked in ("asked", "of her own"):
+            with self.subTest(walked=walked):
+                sp = self.spatial(random.Random(3))
+                sp.capabilities = {"sit": True, "short_walk": True, "idle": True}
+                sp.director.level = "routine"
+                if walked == "of her own":
+                    sp.director.routine.take(self.now, "walk", "b-walk")
+                    sp.director.routine.needs["boredom"] = .5
+                report(1, "walk", False, "busy")
+                sp.window_rim({"window_id": 202, "generation": 1})
+                self.now += 2
+                # Her walk has ended; what the renderer said last is from before.
+                sp.director.on_loop(self.now, dict(self.s))
+                report(2, None, True, None)
+                sp.director.on_loop(self.now, dict(self.s))
+                self.assertEqual([(m["type"], m["target"]) for m in self.registry.intents_since(0) if "behavior_id" in m],
+                                 [("sit", {"kind": "window", "window_id": 202, "side": None})])
+
     def test_she_goes_up_on_a_window_only_while_it_is_open_and_the_user_is_not_busy(self):
         tops = [{"window_id": 202, "generation": 1, "sit": True, "why": None}]
         for barrier in (None, "typing", "fullscreen", "user_speaking", "closed", "disabled"):

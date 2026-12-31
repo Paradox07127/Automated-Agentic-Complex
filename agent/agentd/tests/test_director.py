@@ -311,6 +311,27 @@ class GuideUnitTest(DirectedCase):
         self.assertValid()
 
 
+class WindowTopTest(DirectedCase):
+    def test_from_behind_a_window_she_goes_up_as_soon_as_the_renderer_tells_that_her_walk_there_is_over(self):
+        def tops(rev, sit, why):
+            self.spatial.body_state.update({**body(rev=rev), "places": {**body()["places"], "window_tops": [
+                {"window_id": 202, "generation": 1, "sit": sit, "why": why}]}})
+        self.wear(MotionChooser(PACK))
+        self.run_clock(2)
+        tops(2, False, "busy")
+        self.spatial.capabilities = {"sit": True}
+        self.routine.needs["boredom"] = .5
+        self.step()
+        self.spatial.window_rim({"window_id": 202, "generation": 1})
+        self.now += director.RIM_SETTLE
+        self.do("quiet_sit", 0)
+        # Only her standing motions so far: they keep her neither from waiting nor from going up.
+        self.assertEqual({m["type"] for m in self.sent}, {"perform"})
+        tops(3, True, None)
+        self.step(.25)
+        self.assertEqual([m["target"] for m in self.sent if m["type"] == "sit"], [{"kind": "window", "window_id": 202, "side": None}])
+
+
 WALK_S = 2.0  # seconds her guide walk takes in GuideRiseTest's act
 
 
