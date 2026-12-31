@@ -56,7 +56,7 @@ The app keeps your token when you select "Off" or "Built-In". It reuses the toke
 
 Each generation makes about 4 seconds of motion. The service has at most 30 seconds to make it; past that, it fails. It takes longer when the service must start first.
 
-Being specific works better: say which hand and which direction. Describe one motion at a time: it often gets an order wrong and cannot count. English descriptions are more exact than Chinese and Japanese ones.
+Being specific works better: say which hand and which direction. Describe one motion at a time: it often gets an order wrong and cannot count. English descriptions are more exact than Chinese and Japanese ones: for a full turn write "does one full twirl on the spot"; the Chinese for "turns once around" mostly gives half a turn.
 
 ## Keep the ones you like
 

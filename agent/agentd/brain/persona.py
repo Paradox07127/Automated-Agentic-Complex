@@ -139,13 +139,13 @@ def manner_of(card, sounds=None, spoken_zh=False):
 
 
 def render_persona(card, motion=False, motion_phrases=None, language=None, embodied=False, sounds=None, own_model=False,
-                   spoken_zh=False, on_event=False, motion_english=False, answers_user=False, mood=True, stickers=()):
-    """motion_english: the motion model reads English best; on_event: only a line she opens on an <event>, which holds no list or code;
+                   spoken_zh=False, on_event=False, answers_user=False, mood=True, stickers=()):
+    """on_event: only a line she opens on an <event>, which holds no list or code;
     answers_user: only a reply to the user's own words; mood: what happens to her changes her mood; stickers: as
     Package.stickers gives them."""
     card = localized(card, language)
     name = card["name"]
-    rules = {name: kind.rule(motion, motion_phrases or (), motion_english, stickers, answers_user and mood) for name, kind in KINDS.items()}
+    rules = {name: kind.rule(motion, motion_phrases or (), stickers, answers_user and mood) for name, kind in KINDS.items()}
     if sounds in SOUND_RULES:
         rules["emotion"] += "\n" + SOUND_RULES[sounds]
     if answers_user:

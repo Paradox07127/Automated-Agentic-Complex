@@ -36,8 +36,13 @@ class MotionMarkerTest(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertEqual(run([f"[motion:{marker}]好"]), ("好", [], [made]))
 
+    def test_an_act_without_seconds_is_made_and_does_not_cost_her_the_others(self):
+        for marker, made in (("does one full twirl on the spot > bows deeply|4", [("does one full twirl on the spot", 3.0), ("bows deeply", 4.0)]),
+                             ("waves her right hand", [("waves her right hand", 3.0)])):
+            with self.subTest(marker=marker):
+                self.assertEqual(run([f"[motion:{marker}]好"]), ("好", [], [made]))
+
     def test_a_bad_motion_marker_is_dropped_and_still_stripped(self):
-        for marker in ("[motion:" + "a" * 161 + "|3]", "[motion:waves her right hand|x]", "[motion:waves her right hand]",
-                       "[motion:|3]"):
+        for marker in ("[motion:" + "a" * 161 + "|3]", "[motion:waves her right hand|x]", "[motion:|3]"):
             with self.subTest(marker=marker):
                 self.assertEqual(run([f"[intent:acknowledge]{marker}好的。"]), ("好的。", ["acknowledge"], []))

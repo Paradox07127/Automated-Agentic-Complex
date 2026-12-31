@@ -23,8 +23,9 @@ MAX_LINK_TARGET = 300  # longest "(target)" held back as a Markdown link's; a lo
 _ELEMENT = re.compile(r"^#\d{1,4}$")
 _STICKER = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 MOTION_TEXT = re.compile(r"[^\[\]|>\n]{1,160}")  # an act in words, or the name of one of her motions
-_MOTION = re.compile(rf"^({MOTION_TEXT.pattern})\|(\d+(?:\.\d+)?)$")
+_MOTION = re.compile(rf"^({MOTION_TEXT.pattern})(?:\|(\d+(?:\.\d+)?))?$")
 MOTION_SECONDS = (1, 6)
+UNTIMED = 3  # s of an act whose seconds she left out
 _SPARING = ("Motions give a line weight: give one to a line that carries a clear feeling or gesture, such as a greeting, "
             "good news, comfort, embarrassment or a goodbye, and match it to that feeling; ordinary answers, explanations "
             "and reports get none. ")
@@ -46,9 +47,9 @@ FELT_RULE = ("When the user's message does something to you, put one marker [fel
 MOTION_RULE = ("You also have a body on the desktop: a marker [motion:what you do|seconds] makes your whole body act, "
                "e.g. [motion:thinks with a hand on the chin|3] (this shows the format; pick the act from this "
                "line's feeling). " + _SPARING + "Write what a silent video of you would show, as its caption: one or two simple "
-               "actions in plain words, {}, with left, right, up, down, forward or backward where it matters. Act on the spot: turn, "
+               "actions in plain words, in English whatever language you speak, with left, right, up, down, forward or backward where it matters. Act on the spot: turn, "
                "crouch, jump or dance as you like; only avatar_move takes you to another place. No angles or distances, single "
-               "fingers, faces or speech. Seconds 1 to 6. Join up to three acts that follow each other with >, each a verb first "
+               "fingers, faces or speech. Seconds 1 to 6, at least 3 for a full twirl. Join up to three acts that follow each other with >, each a verb first "
                "and its own seconds last, at most 10 seconds together: [motion:stretches both arms up|2 > waves with the right "
                "hand|2]. At most one marker per reply, after the intent marker.")
 MOTION_PHRASES = (" Motions you already know: {}. When the one you want means the same as one of these, copy it "
@@ -78,7 +79,7 @@ def _motions(value):
         return None
     found, left = [], MOTION_TOTAL
     for part in parts[:MOTION_PARTS]:
-        seconds = min(max(float(part.group(2)), MOTION_SECONDS[0]), MOTION_SECONDS[1], left)
+        seconds = min(max(float(part.group(2) or UNTIMED), MOTION_SECONDS[0]), MOTION_SECONDS[1], left)
         if seconds < MOTION_SECONDS[0]:
             break
         found.append((part.group(1).strip(), seconds))
@@ -91,23 +92,22 @@ def _felt(value):
     return (kind, int(strength)) if kind in FELT and strength in ("1", "2", "3") else None
 
 
-def _motion_rule(motion, phrases, english, *_):
+def _motion_rule(motion, phrases, *_):
     if not motion or motion == "game" and not phrases:
         return ""
     known = "; ".join(phrases)
     if motion == "game":
         rule = GAME_MOTION_RULE.format(phrases[0], known)
     else:
-        rule = MOTION_RULE.format("in English whatever language you speak" if english else "in the language of your reply or in English") \
-            + (MOTION_PHRASES.format(known) if phrases else "") + MOTION_OWN.format("; ".join(act for act in ACTS if act not in phrases))
+        rule = MOTION_RULE + (MOTION_PHRASES.format(known) if phrases else "") + MOTION_OWN.format("; ".join(act for act in ACTS if act not in phrases))
     return rule + (MOTION_SIT if "sits down" in phrases else "")
 
 
 def _sticker_rule(*given):
-    return STICKER_RULE.format("; ".join(f"{one['name']} ({one['means']})" for one in given[3])) if given[3] else ""
+    return STICKER_RULE.format("; ".join(f"{one['name']} ({one['means']})" for one in given[2])) if given[2] else ""
 
 
-# rule: render_persona's (motion, motion_phrases, motion_english, her stickers, whether her mood takes the message) -> the prompt's rule, "" while the
+# rule: render_persona's (motion, motion_phrases, her stickers, whether her mood takes the message) -> the prompt's rule, "" while the
 # feature is off; read: the text after "name:" -> its value, None for a marker to drop; refusal: what the trace calls a dropped one.
 Kind = namedtuple("Kind", "rule read refusal limit", defaults=("invalid", MAX_MARKER))
 KINDS = {  # in the order of their rules in the prompt
