@@ -50,13 +50,18 @@ function useNoModel() {
   return { why, recheck: () => probe(true).then(setWhy) };
 }
 
+/** The actions whose name a 「/」 line starts with, the longest name first, with the words after it. */
+function namedBy(actions: readonly PluginAction[], text: string): Array<{ action: PluginAction; typed: string }> {
+  const body = text.slice(1);
+  return actions.filter((a) => body === a.label || body.startsWith(`${a.label} `) || body.startsWith(`${a.label}\n`))
+    .sort((a, b) => b.label.length - a.label.length).map((action) => ({ action, typed: body.slice(action.label.length).trim() }));
+}
+
 /** A 「/」 line's actions: those whose name it starts with, the longest name first, with the words after the name as the typed
  *  text; else those whose name or plug-in holds what follows the 「/」. */
 function slashed(actions: readonly PluginAction[], text: string): Array<{ action: PluginAction; typed: string }> {
-  const body = text.slice(1);
-  const named = actions.filter((a) => body === a.label || body.startsWith(`${a.label} `) || body.startsWith(`${a.label}\n`));
-  named.sort((a, b) => b.label.length - a.label.length);
-  if (named.length) return named.map((action) => ({ action, typed: body.slice(action.label.length).trim() }));
+  const named = namedBy(actions, text), body = text.slice(1);
+  if (named.length) return named;
   const q = body.trim().toLowerCase();
   return actions.filter((a) => a.label.toLowerCase().includes(q) || a.pluginName.toLowerCase().includes(q)).map((action) => ({ action, typed: '' }));
 }
@@ -238,7 +243,12 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
         setFolded(true);
         return true;
       }
-      if (!matches.length) return false;
+      if (!matches.length) {
+        // Meant for a plug-in that is off, it goes nowhere: `runAction` says why.
+        const off = key === 'Enter' && namedBy(pluginActions(table), text)[0];
+        if (off) runAction(off);
+        return !!off;
+      }
       if (key === 'ArrowDown' || key === 'ArrowUp') setPick(Math.min(Math.max(picked + (key === 'ArrowDown' ? 1 : -1), 0), matches.length - 1));
       else if (key === 'Enter') runAction(matches[picked]!);
       else return false;

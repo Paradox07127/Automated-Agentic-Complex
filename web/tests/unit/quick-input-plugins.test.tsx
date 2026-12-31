@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { pluginsBody, STAGED_PLUGIN, USER_PLUGIN } from '../../src/mock/plugins';
 import type { MockResponse, MockRoute } from '../../src/mock/types';
-import type { UserPlugin } from '../../src/shell/pluginTable';
+import { localized, type UserPlugin } from '../../src/shell/pluginTable';
 import { QuickInput } from '../../src/surfaces/desktop/cmd/input/QuickInput';
 import type { Attachment } from '../../src/surfaces/desktop/cmd/input/selection';
 
@@ -92,6 +92,17 @@ describe('快速输入 「/」', () => {
     await failed.enter();
     expect(await options()).toEqual([expect.stringContaining('翻一句话')]);
     expect(failed.say).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing for the action of a plug-in that is off, says so, and as plain words only once Escape shut the list', async () => {
+    const q = await typed(`/${localized(STAGED_PLUGIN.actions[0]!.title)} hello`, SELECTION);
+    await screen.findByRole('listbox', { name: '插件' });
+    await q.enter();
+    expect(await screen.findByText(`「${localized(STAGED_PLUGIN.name)}」已关闭`)).toBeTruthy();
+    expect([q.say.mock.calls, q.posted]).toEqual([[], []]);
+    await flush(async () => void fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' }));
+    await q.enter();
+    expect(q.say).toHaveBeenCalledOnce();
   });
 
   it('says why agentd refused the action', async () => {
