@@ -122,6 +122,7 @@
     "badLyricsOffset": "歌词偏移须为数字（秒）",
     "needVocal": "请选择人声文件，或取消勾选「人声单独一个文件」",
     "none": "无",
+    "inBody": "在身体动作里",
     "title": "导入 MMD",
     "name": "舞蹈名称",
     "body": "身体动作",

@@ -34,6 +34,7 @@ async function open() {
 it('imports the bodies ticked with the names, camera, music and vocal chosen, then changes the music of the new dance', async () => {
   const imp = vi.spyOn(bridge.mmd, 'importScan');
   const sheet = await open();
+  expect(sheet.getByRole('button', { name: '口型' }).textContent).toContain('在身体动作里');
   await click(sheet.getAllByRole('checkbox')[1]!);
   fireEvent.change(sheet.getByRole('textbox', { name: '舞蹈名称' }), { target: { value: ' サンプル ' } });
   await click(sheet.getByRole('button', { name: '镜头' }));
@@ -238,6 +239,7 @@ it('a folder of songs imports every song ticked, each as it was edited, and one 
   await click(songs.getByRole('checkbox', { name: 'サンプルソング 3' }));
   await click(songs.getByRole('checkbox', { name: 'サンプルソング 5' }));
   await click(songs.getByRole('button', { name: /サンプルソング 5/ }));
+  expect(sheet.getByRole('button', { name: '口型' }).textContent).toBe('口型无');
   const title = sheet.getByRole('textbox', { name: '舞蹈名称' });
   fireEvent.change(title, { target: { value: ' ' } });
   const key = sheet.getByRole('button', { name: '导入 2 支' });

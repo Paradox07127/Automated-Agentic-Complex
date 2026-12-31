@@ -127,6 +127,7 @@
     "badLyricsOffset": "The lyrics offset must be a number (seconds)",
     "needVocal": "Choose the vocal file, or clear “Vocal in a separate file”",
     "none": "None",
+    "inBody": "In the Body Motion",
     "title": "Import MMD",
     "name": "Dance Name",
     "body": "Body Motion",

@@ -232,7 +232,7 @@ function SongForm({ song, draft, onChange, onMedia, onPickTrack, onPickStage }: 
   const media = draft.media[dancer]!, set = (to: Partial<Media>) => onMedia(dancer, to);
   const ofEach = draft.bodies.length > 1 && (song.faces.length > 0 || draft.bodies.some((b) => JSON.stringify(draft.media[b]) !== JSON.stringify(media)));
   const toggle = (i: number, on: boolean) => onChange({ bodies: on ? [...draft.bodies, i].sort((a, b) => a - b) : draft.bodies.filter((x) => x !== i) });
-  const options = (list: Array<{ name: string }>) => [{ value: NONE, label: t('import.none') }, ...list.map((f, i) => ({ value: String(i), label: f.name }))];
+  const options = (list: Array<{ name: string }>, none: string = t('import.none')) => [{ value: NONE, label: none }, ...list.map((f, i) => ({ value: String(i), label: f.name }))];
   return (
     <>
       <div className={styles.song}>
@@ -291,7 +291,7 @@ function SongForm({ song, draft, onChange, onMedia, onPickTrack, onPickStage }: 
       )}
       <div className={styles.media}>
         {song.faces.length < 2 && (
-          <Select label={t('library.lipSync')} prefix={t('library.lipSync')} value={choice(media.faces[0] ?? null)} options={options(song.faces)} onChange={(face) => set({ faces: face === NONE ? [] : [Number(face)] })} />
+          <Select label={t('library.lipSync')} prefix={t('library.lipSync')} value={choice(media.faces[0] ?? null)} options={options(song.faces, song.bodies[dancer]!.hasMorph ? t('import.inBody') : undefined)} onChange={(face) => set({ faces: face === NONE ? [] : [Number(face)] })} />
         )}
         <Select label={t('library.camera')} prefix={t('library.camera')} value={media.camera} options={options(song.cameras)} onChange={(camera) => set({ camera })} />
         <StagePick value={media.stage} stages={song.stages} onChange={(stage) => set({ stage })} onPick={(folder) => onPickStage(dancer, folder)} />
