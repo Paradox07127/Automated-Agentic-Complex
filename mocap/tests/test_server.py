@@ -258,6 +258,28 @@ class MocapServerTests(unittest.TestCase):
             self.assertEqual(answers[-1], {'status': 400, 'error': 'broken'})
 
 
+    def test_a_pose_that_waits_for_the_next_picture_is_sent_at_the_end(self):
+        """With the time its own steps took, and before what ended the stream."""
+        find, work = MockBackend.find, MockBackend.pose
+
+        def pose(backend, stream, frame):
+            held, stream['held'] = stream.get('held'), frame
+            return work(backend, stream, held) if held else []
+        for end in ('picture', 'message'):
+            def slow_first(backend, stream, picture, **more):
+                if picture == b'bad':
+                    raise ValueError('broken')
+                time.sleep(0.05 if stream['step'] < 0 else 0)
+                return find(backend, stream, picture, **more)
+            with self.subTest(end=end), mock.patch.multiple(MockBackend, pose=pose, find=slow_first), self._stream() as ws:
+                ws.send(FRAME)
+                ws.send(FRAME)
+                ws.send(FRAME[:server.HEAD.size] + b'bad' if end == 'picture' else b'broken')
+                answers = [a for a in self._answers(ws) if 'region' not in a]
+            self.assertEqual([a.get('new_person') for a in answers], [True, False] + [None] * (end == 'picture'))
+            self.assertGreater(answers[0]['timing_ms']['find'], 40)
+            self.assertLess(answers[1]['timing_ms']['find'], 40)
+
     def _answers(self, ws):
         """What comes until the stream closes."""
         answers = []
@@ -306,7 +328,7 @@ class MocapServerTests(unittest.TestCase):
         pose, fit = MockBackend.pose, MockBackend.fit
 
         def nobody_at_first(backend, stream, frame):
-            return pose(backend, stream, frame) | ({'detected_person': False} if frame['step'] == 0 else {})
+            return [answer | ({'detected_person': False} if frame['step'] == 0 else {}) for answer in pose(backend, stream, frame)]
 
         def slow(backend, stream, frame, **options):
             time.sleep(0.2 if frame['step'] == 1 else 0)

@@ -10,43 +10,126 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from mocap import smoothing  # noqa: E402
+from mocap.backend_instant import InstantHmrBackend  # noqa: E402
+from mocap.tests.mock_service import _pose  # noqa: E402
 
 DT = 1 / 30
-
-
-def facing(angles):
-    """Where the front of a body turned by these Euler angles points."""
-    return smoothing._from_euler(np.asarray(angles, float))[:, 2]
+SHOULDER, ELBOW, WRIST, ARM = 5, 7, 62, [7, *range(42, 63)]  # the left ones
 
 
 def degrees(a, b):
     return np.degrees(np.arccos(np.clip(a @ b, -1, 1)))
 
 
-def smooth(turns):
-    """The Euler angles that come out for a body with these going in."""
-    smoother, out = smoothing.PoseSmoother(), []
-    for turn in turns:
-        params = np.zeros(204, np.float32)
-        params[smoothing.ROOT] = turn
-        out.append(smoother(params, np.zeros(45), DT)[0][smoothing.ROOT])
-    return out
+def body(turn, arm):
+    """The 70 joints of a standing body turned by these Euler angles, its left arm raised sideways by `arm` radians."""
+    joints = _pose(0).astype(float)
+    joints[ARM] = (joints[ARM] - joints[SHOULDER]) @ smoothing._matrix(np.array([0, 0, arm])).T + joints[SHOULDER]
+    return joints @ smoothing._from_euler(turn).T
+
+
+def parameters(turn, arm):
+    params = np.zeros(204, np.float32)
+    params[smoothing.ROOT], params[6] = turn, arm
+    return params
+
+
+def live(poses, joints, rate=30, flat=None, camera=None):
+    """The answers of a live follow to these going in, a picture each: the parameters and the joints they give, and where those are in the picture."""
+    backend, them = InstantHmrBackend(weights_dir=ROOT / 'none'), iter(joints)
+    backend._joints = lambda params, shape: next(them)
+    stream, answers = backend.new_stream(), []
+    for k, params in enumerate(poses):
+        answers += backend.pose(stream, dict(
+            t=(k + 1) / rate, dt=1 / rate, box=np.array([0, 0, 1, 1]), new=k == 0, still=False, camera=camera, aspect=1.0, face=None,
+            flat=np.zeros((70, 2)) if flat is None else flat[k], seen=np.ones(70, bool), pose=(params, np.zeros(45, np.float32))))
+    return answers + backend.pose(stream, None)
+
+
+def follow(turns, arms, rate=30):
+    """The joints that a live follow answers for a body with these going in, a picture each."""
+    poses = [parameters(*pose) for pose in zip(turns, arms)]
+    return np.array([a['joints3d'] for a in live(poses, [body(p[smoothing.ROOT].astype(float), float(p[6])) for p in poses], rate)])
+
+
+def facing(joints):
+    """Where the front of the body points, by its hips and shoulders."""
+    across = joints[..., 5, :] - joints[..., 6, :] + joints[..., 9, :] - joints[..., 10, :]
+    front = np.cross(across, [0, 1, 0])
+    return front / np.linalg.norm(front, axis=-1, keepdims=True)
+
+
+def turned(joints):
+    """The degrees the body turned from each picture to the next."""
+    front = facing(joints)
+    return np.array([degrees(a, b) for a, b in zip(front, front[1:])])
+
+
+STANDS, HANGS = [[0, 0, 0]], [0.0]
+REACH = np.linalg.norm(body([0, 0, 0], 0)[WRIST] - body([0, 0, 0], 0)[SHOULDER])
 
 
 class SmoothingTests(unittest.TestCase):
+    def test_an_arm_that_leaves_for_one_picture_was_never_there(self):
+        """The picture before it is told while it may still have gone for good."""
+        way = np.linalg.norm(body([0, 0, 0], 2.0)[WRIST] - body([0, 0, 0], 0)[WRIST])
+        for rate in (24, 30, 60):
+            out = follow(STANDS * 30, HANGS * 15 + [2.0] + HANGS * 14, rate)
+            off = np.linalg.norm(out[:, WRIST] - out[0, WRIST], axis=-1)
+            self.assertLess(off[14], .4 * way, rate)
+            self.assertLess(off[15:].max(), .01, rate)
+
+    def test_a_quick_move_keeps_most_of_its_way(self):
+        """An arm thrown up and down again four times a second."""
+        for rate in (24, 30, 60):
+            swing = .4 * np.sin(8 * np.pi * np.arange(2 * rate) / rate)
+            real = np.array([body([0, 0, 0], a) for a in swing])
+            out = follow(STANDS * len(swing), swing, rate)
+            went, goes = (np.ptp(j[rate // 2:-rate // 4, WRIST, 0]) for j in (out, real))
+            self.assertGreater(went, .6 * goes, rate)
+
     def test_an_even_turn_stays_even_where_its_euler_angles_jump(self):
         leaning = smoothing._from_euler(np.array([.1, 0, 0]))
-        turns = [smoothing._to_euler(smoothing._matrix(np.array([0, a, 0])) @ leaning) for a in np.arange(0, 2 * np.pi, .1)]
+        turns = []
+        for m in (smoothing._matrix(np.array([0, a, 0])) @ leaning for a in np.arange(0, 6 * np.pi, .4)):  # nearly two rounds a second
+            turns.append([np.arctan2(m[2, 1], m[2, 2]), np.arcsin(-m[2, 0]), np.arctan2(m[1, 0], m[0, 0])])
         self.assertGreater(np.abs(np.diff(turns, axis=0)).max(), 1)  # they do jump
-        for given, got in zip(turns, smooth(turns)):
-            self.assertLess(degrees(facing(given), facing(got)), 15)
+        real, out = (facing(j)[5:-5] for j in (np.array([body(turn, 0) for turn in turns]), follow(turns, HANGS * len(turns))))
+        self.assertLess(max(map(degrees, real, out)), 15)
 
     def test_front_taken_for_back_for_a_moment_does_not_turn_the_body(self):
-        front, back = [0, 0, 0], [0, 3, 0]
-        out = smooth([front] * 10 + [back] * 2 + [front] * 5)
-        self.assertLess(max(degrees(facing(front), facing(got)) for got in out), 1)
-        stays = smooth([front] * 10 + [back] * 10)
-        self.assertLess(degrees(facing(back), facing(stays[-1])), 1)
+        for pictures in (1, 3):
+            out = follow(STANDS * 10 + [[0, 3, 0]] * pictures + STANDS * 10, HANGS * (20 + pictures))
+            self.assertLess(turned(out).max(), 1, pictures)
+
+    def test_front_taken_for_back_for_a_moment_throws_no_arm_about(self):
+        swing = .8 * np.sin(4 * np.pi * np.arange(40) / 30)
+        for at in range(10, 25):
+            out = follow(STANDS * at + [[0, 3, 0]] * 3 + STANDS * (37 - at), swing)
+            self.assertLess(np.linalg.norm(out[:, WRIST] - out[:, SHOULDER], axis=1).max(), 1.05 * REACH, at)
+
+    def test_front_taken_for_back_for_good_turns_the_body_and_its_arms_there_without_a_jump(self):
+        out = follow(STANDS * 10 + [[0, 3, 0]] * 20, HANGS * 10 + [1.0] * 20)
+        steps = turned(out)
+        self.assertLess(steps.max(), 1.2 * np.degrees(smoothing.TURNING * DT))
+        self.assertEqual(steps[:12].max(), 0)  # not before it is believed
+        there = body([0, 3, 0], 1.0)
+        there -= there[[9, 10]].mean(axis=0)
+        self.assertLess(np.abs(out[-5:] - there).max(), .02)
+        self.assertLess(np.linalg.norm(np.diff(out[:, WRIST], axis=0), axis=1).max(), .35)  # of the 1.2 m there
+
+    def test_the_foot_that_carries_changes_with_the_step(self):
+        """A camera goes along with a walk of two steps a second, 1.2 m/s."""
+        for rate in (24, 30, 60):
+            phase = np.arange(4 * rate) / rate * 2 % 2  # the left foot stands in the first half and swings in the second
+            joints = np.array([body([0, 0, 0], 0) for _ in phase])
+            for foot, p in (([13, 15, 16, 17], phase), ([14, 18, 19, 20], (phase + 1) % 2)):
+                joints[:, foot, 0] += np.where(p < 1, .3 - .6 * p, .6 * p - .9)[:, None]
+                joints[:, foot, 1] += .03 * np.sin(np.pi * np.maximum(p - 1, 0))[:, None]
+            answers = live([parameters([0, 0, 0], 0)] * len(phase), joints, rate, joints[:, :, :2] * [.4, -.4] + [.8, .5], np.array([[1, 0, -.4 * 1.2 / rate], [0, 1, 0]]))
+            carries = np.array([a['foot_contacts'] for a in answers])[:, [0, 2]] > .5
+            late = (carries[rate:, 0] != (phase < 1)[rate:]).sum() / 6 / rate  # seconds a step, of the last six
+            self.assertLess(late, .045, rate)
 
     def test_a_leg_outside_the_picture_keeps_still_and_one_inside_moves(self):
         limbs, seen = smoothing.LimbSmoother(), np.ones(70, bool)
@@ -99,10 +182,14 @@ class SmoothingTests(unittest.TestCase):
         self.assertLess(max(map(degrees, ways[1:], ways)), 40)
         self.assertLess(degrees(ways[-1], np.array([0.04, 1, 0])), 2)
 
-    def test_a_finished_clip_has_no_lag(self):
-        bend = np.linspace(0, 1.5, 60)
-        steady = smoothing.steady_whole([(np.full(204, b), np.zeros(45)) for b in bend], DT)
-        self.assertLess(np.abs(np.array([pose[0][80] for pose in steady])[10:-10] - bend[10:-10]).max(), .02)
+    def test_a_finished_clip_has_no_lag_and_neither_a_lone_arm_nor_a_short_turn_of_its_body(self):
+        arm = np.linspace(0, 1.0, 60)
+        turns, seen = [np.zeros(3)] * 60, arm.copy()
+        turns[20:27], seen[40] = [np.array([0, 3, 0])] * 7, -1
+        steady = smoothing.steady_whole([(parameters(*pose), body(*pose)) for pose in zip(turns, seen)], DT)
+        real = np.array([body([0, 0, 0], a) for a in arm])
+        real -= real[:, [9, 10]].mean(axis=1, keepdims=True)
+        self.assertLess(np.abs(np.array(steady) - real)[5:-5].max(), .03)
 
 
 if __name__ == '__main__':

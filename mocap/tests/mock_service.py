@@ -64,10 +64,12 @@ class MockBackend:
         return dict(frame, face=include_face)
 
     def pose(self, stream, frame):
+        if frame is None:
+            return []
         step, include_face = frame['step'], frame['face']
-        return {'ok': True, 'joints3d': _pose(0.25 * step).tolist(), 'foot_contacts': [1.0] * 4,
+        return [{'ok': True, 'joints3d': _pose(0.25 * step).tolist(), 'foot_contacts': [1.0] * 4,
                 'face_semantic': _face(0.25 * step) if include_face else {}, 'detected_person': True, 'new_person': step == 0, 'dt': frame['dt'],
-                'joints2d': [[0.5 + x / 4, 1 - y / 2, 1] for x, y, _ in _pose(0.25 * step).tolist()], 'legs': 1.0, 'detected_face': include_face}
+                'joints2d': [[0.5 + x / 4, 1 - y / 2, 1] for x, y, _ in _pose(0.25 * step).tolist()], 'legs': 1.0, 'detected_face': include_face}]
 
 
 if __name__ == '__main__':

@@ -8,10 +8,11 @@ Origin, or one naming a Host other than loopback to a service listening on loopb
 - GET /v1/stream (WebSocket): live frames. The client sends a frame as a binary message, HEAD then the
   JPEG, and the next once it has this one's region; the text message {"face": bool} sets the option of the
   frames after it. A frame is answered with {"region"}, the part of the picture to send next, as soon as the person in it is
-  found, and then with its pose and the milliseconds each step took, or with {"status", "error"}, after which the service
-  closes the stream. Each stream tracks on its own.
+  found, and then with its pose and the milliseconds each step took, once the frame after it is worked out too, or with
+  {"status", "error"}, after which the service closes the stream. Each stream tracks on its own.
 """
 import argparse
+from collections import deque
 import contextlib
 from concurrent.futures import ThreadPoolExecutor, wait
 import hmac
@@ -133,6 +134,7 @@ def _answer_frames(ws, workers, backend):
     pose of the one before that is worked out."""
     stream, face, posed = backend.new_stream(), True, False
     finder, fitter, poser = workers
+    untold = deque()  # of the frames whose pose is not sent yet: the ms of each step, and when it came
     sending = threading.Lock()  # held from an error to the end of the stream
 
     def timed(spent, step, fn):
@@ -162,26 +164,36 @@ def _answer_frames(ws, workers, backend):
             status, result = fitter.run(lambda: timed(spent, 'fit', lambda: backend.fit(stream, found[1], include_face=face)), timeout)
         if answered is not None and not answered.result():
             return False
-        answered = answers.submit(answer, status, result, spent, begun, until)
+        if status == 200:
+            untold.append((spent, begun))
+        answered = answers.submit(answer, status, result, spent, until)
         return status == 200
 
-    def answer(status, frame, spent, begun, until):
-        """Sends the pose of `frame`, else the error; whether it was a pose."""
+    def answer(status, frame, spent, until):
+        """Sends the poses that are ready with `frame`, None for the end of the pictures; else the one that still waits and the error. Whether
+        there was none."""
         nonlocal posed
         if ws.state is not State.OPEN:
             return False
-        result, until = frame, min(until, time.perf_counter() + limit())
+        result, until, error = frame, min(until, time.perf_counter() + limit()), None
+
+        def poses(frame):
+            return poser.run(lambda: timed(spent, 'pose', lambda: backend.pose(stream, frame)), until - time.perf_counter())
         if status == 200:
-            status, result = poser.run(lambda: timed(spent, 'pose', lambda: backend.pose(stream, frame)), until - time.perf_counter())
-        if status == 200:
-            spent['wait'] = (time.perf_counter() - begun) * 1000.0 - sum(spent.values())
-            result['timing_ms'] = {step: round(ms, 2) for step, ms in spent.items()}
-            posed = posed or result['detected_person']
+            status, result = poses(frame)
+        if status != 200:
+            error = {'status': status, **result}
+            status, result = poses(None)
         with contextlib.suppress(ConnectionClosed), sending:
-            ws.send(json.dumps(result if status == 200 else {'status': status, **result}))
-            if status != 200:
+            for pose in result if status == 200 else ():
+                steps, came = untold.popleft()
+                steps['wait'] = (time.perf_counter() - came) * 1000.0 - sum(steps.values())
+                ws.send(json.dumps({**pose, 'timing_ms': {step: round(ms, 2) for step, ms in steps.items()}}))
+                posed = posed or pose['detected_person']
+            if error:
+                ws.send(json.dumps(error))
                 ws.close()
-        return status == 200
+        return error is None
 
     with ThreadPoolExecutor(1, 'mocap-answers') as answers, ThreadPoolExecutor(1, 'mocap-fits') as fits:
         fitted = answered = None
@@ -201,8 +213,8 @@ def _answer_frames(ws, workers, backend):
                 if not (math.isfinite(dt) and 0 <= left < right <= 1 and 0 <= top < bottom <= 1):
                     raise ValueError('dt or region')
             except (ValueError, KeyError, TypeError, struct.error) as exc:
-                if fitted is not None and fitted.result():
-                    answered.result()
+                if fitted is not None and fitted.result() and answered.result():
+                    answer(200, None, spent, begun + limit())
                 ws.close(1007, type(exc).__name__)
                 return
             found = finder.run(lambda: find(spent, message[HEAD.size:], min(max(dt, 1.0 / 120.0), 0.25), (left, top, right, bottom)), limit())

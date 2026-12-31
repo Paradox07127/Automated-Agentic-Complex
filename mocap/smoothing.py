@@ -1,80 +1,35 @@
-"""Steadies the pose of one person from picture to picture."""
+"""Steadies the pose of one person by the pictures before and after each."""
+from collections import deque
+from itertools import takewhile
+
 import numpy as np
 
-ROOT, BODY = slice(3, 6), slice(6, 68)  # of the MHR parameters: the turn of the whole body as Euler angles, then the joints'
-# (cutoff in Hz of somebody who stands still, how much it grows with speed): radians, except the last.
-TURN, JOINTS, REST, SHAPE = (2.0, 0.7), (3.0, 1.2), (2.4, 1.0), (0.2, 0.0)
+ROOT = slice(3, 6)  # of the MHR parameters: the turn of the whole body as Euler angles
+HIPS = [9, 10]
+SPREAD = 0.065  # seconds: the sigma of the Gaussian by which the pictures around one count
+AROUND = 0.35  # seconds from a picture beyond which others say nothing about it; more than the longest doubt of a turn, see BELIEVED
+# A joint goes along a parabola through its places around a picture. The parabola pays to leave their mean: STILL while the joint is still, LEAST
+# while it is quick, and at QUICK m/s all but 1/e of the way from the one to the other.
+STILL, LEAST, QUICK = 10.0, 0.1, 0.33
+SPIKE = 0.12, 1.5  # metres, and shares of the way between the pictures around it: a limb further off for one picture was not there
+SUDDEN = 0.8, 12.0  # radians and radians a second: a turn beyond their sum is front taken for back, not a turn
+BELIEVED, BELIEVED_WHOLE = 0.12, 0.30  # seconds after which such a turn is taken for true, live and in a video that is all there
+TURNING = 12.0  # radians a second in which the body then turns there
 UNSEEN_LEG, UNSEEN_ARM = 0.3, 0.1  # cutoff in Hz of a limb outside the picture, which is a guess that changes with every picture
 SEEN = 1000.0  # and of one inside, which PoseSmoother has steadied already
 LET_GO = 12.0  # how fast the first grows to the second, as an exponent a second
-SPEED_CUTOFF = 1.0
 # Of the left and right leg, upper arm, and forearm with its hand: the joint it hangs from, its own, those of which one in the
 # picture shows it, and its cutoff while none is.
 LIMBS = ((9, [11, 13, 15, 16, 17], [11, 13], UNSEEN_LEG), (10, [12, 14, 18, 19, 20], [12, 14], UNSEEN_LEG),
          (5, [7], [7, 62], UNSEEN_ARM), (6, [8], [8, 41], UNSEEN_ARM),
          (7, [62, *range(42, 62)], [62], UNSEEN_ARM), (8, [41, *range(21, 41)], [41], UNSEEN_ARM))
-SUDDEN = 0.8, 12.0  # radians and radians a second: a turn beyond their sum is front taken for back, not a turn
-BELIEVED = 0.12  # seconds after which such a turn is taken for true
+ENDS = ((62, slice(42, 62)), (41, slice(21, 41)), (13, slice(15, 18)), (14, slice(18, 21)))  # each wrist with its fingers, each ankle with its sole
+# Whole legs and arms: the middle joint and the end one, then what hangs from the end.
+WHOLE_LIMBS = [LIMBS[0][1], LIMBS[1][1], LIMBS[2][1] + LIMBS[4][1], LIMBS[3][1] + LIMBS[5][1]]
 
 
 def _share(cutoff, dt):
     return 1 / (1 + 1 / (2 * np.pi * cutoff * dt))
-
-
-class _OneEuro:
-    """The 1 Euro filter (Casiez, Roussel and Vogel, CHI 2012): steady while slow, quick while fast."""
-
-    def __init__(self, setting):
-        self.cutoff, self.growth = setting
-        self.x = None
-
-    def __call__(self, x, dt):
-        x = np.asarray(x, float)
-        if self.x is None:
-            self.x, self.speed = x, np.zeros_like(x)
-        step = self.step(x)
-        self.speed = self.speed + _share(SPEED_CUTOFF, dt) * (step / dt - self.speed)
-        self.x = self._moved(_share(self.cutoff + self.growth * self._size(self.speed), dt) * step)
-        return self.x
-
-    def step(self, x):
-        return x - self.x
-
-    def _moved(self, step):
-        return self.x + step
-
-    @staticmethod
-    def _size(speed):
-        return np.abs(speed)
-
-
-class _Angles(_OneEuro):
-    def step(self, x):
-        return (x - self.x + np.pi) % (2 * np.pi) - np.pi
-
-
-class _Turn(_OneEuro):
-    """Of rotations, as 3x3 matrices. Euler angles jump while a body turns evenly, and a filter of them passes through wrong poses."""
-
-    def __init__(self, setting):
-        super().__init__(setting)
-        self.speed = np.zeros(3)
-
-    def __call__(self, x, dt):
-        if self.x is None:
-            self.x = x
-            return x
-        return super().__call__(x, dt)
-
-    def step(self, x):
-        return _vector(x @ self.x.T)
-
-    def _moved(self, step):
-        return _matrix(step) @ self.x
-
-    @staticmethod
-    def _size(speed):
-        return np.linalg.norm(speed)
 
 
 def _matrix(vector):
@@ -107,34 +62,121 @@ def _from_euler(angles):
                      [-sy, cy * sx, cy * cx]])
 
 
-def _to_euler(m):
-    return np.array([np.arctan2(m[2, 1], m[2, 2]), np.arcsin(np.clip(-m[2, 0], -1, 1)), np.arctan2(m[1, 0], m[0, 0])])
+class _Picture:
+    def __init__(self, t, turn, joints):
+        self.t, self.turn, self.joints = t, turn, joints
+        self.facing = 0  # which of the ways the body faced, counted: it changes with a sudden turn that was believed
+        self.believed = True
+        self.held = np.ones(70, bool)  # the joints that did not leave for this picture alone
 
 
 class PoseSmoother:
-    def __init__(self):
-        self._shape = _OneEuro(SHAPE)
-        self._start()
+    """Takes the pictures of one person in turn with add and gives the steady joints of each with tell, best once the next was added."""
 
-    def _start(self):
-        self._turn, self._joints, self._rest = _Turn(TURN), _Angles(JOINTS), _OneEuro(REST)
-        self._waited = 0.0
+    def __init__(self, believed=BELIEVED):
+        self._believed = believed
+        self._pictures, self._untold = deque(), deque()
+        self._last = None  # the last picture whose turn was believed
+        self._told = None  # (its time, the way it faced, its joints, the turn of the whole body in them)
+        # The last sudden turn: the way back to before it, what else differed there, as the joints lie now, and the share of both still to go.
+        self._back, self._change, self._left = np.zeros(3), 0.0, 0.0
 
-    def __call__(self, params, shape, dt):
-        """The MHR parameters and the shape, each steadied; dt is in seconds since the call before."""
-        turn = _from_euler(np.asarray(params[ROOT], float))
-        self._waited += dt
-        if self._turn.x is not None and np.linalg.norm(self._turn.step(turn)) > SUDDEN[0] + SUDDEN[1] * dt:
-            if self._waited > BELIEVED:
-                self._start()
-        else:
-            self._waited = 0.0
-        if self._waited == 0:
-            self._params = np.array(params, float)
-            self._params[ROOT] = _to_euler(self._turn(turn, dt))
-            self._params[BODY] = self._joints(params[BODY], dt)
-            self._params[BODY.stop:] = self._rest(params[BODY.stop:], dt)
-        return self._params.astype(np.float32), self._shape(shape, dt).astype(np.float32)
+    def add(self, t, params, joints):
+        """The pose in the picture at t seconds: its MHR parameters and the 70 joints in metres."""
+        new = _Picture(t, _from_euler(np.asarray(params[ROOT], float)), _apart(joints - joints[HIPS].mean(0)))
+        if self._last is not None:
+            most = SUDDEN[0] + SUDDEN[1] * (t - self._pictures[-1].t)
+            new.facing = self._last.facing
+            new.believed = _angle(new.turn, self._last.turn) <= most
+            waited = self._pictures[-1].t - self._last.t > self._believed
+            # While it still turns there it may be back where it was.
+            if not new.believed and (waited or self._left and _angle(new.turn, self._told[3]) <= most):
+                new.facing += 1
+                for picture in (new, *takewhile(lambda p: p is not self._last, reversed(self._pictures))):
+                    if _angle(picture.turn, new.turn) <= most:
+                        picture.facing, picture.believed = new.facing, True
+        if new.believed:
+            self._find_spike(new)
+            self._last = new
+        self._pictures.append(new)
+        self._untold.append(new)
+
+    def _find_spike(self, after):
+        """Whether a limb was elsewhere in the one picture before `after`."""
+        lately = takewhile(lambda p: p.t > after.t - AROUND, reversed(self._pictures))
+        near = [p for p in lately if p.believed and p.facing == after.facing]
+        for limb in WHOLE_LIMBS:
+            before = next((p for p in near[1:] if p.held[limb[0]]), None)
+            if before is None:
+                continue
+            a, b, c = (p.joints[limb[:2]] for p in (before, near[0], after))
+            middle = a + (near[0].t - before.t) / (after.t - before.t) * (c - a)
+            if (np.linalg.norm(b - middle, axis=1) > SPIKE[0] + SPIKE[1] * np.linalg.norm(c - a, axis=1)).any():
+                near[0].held[limb] = False
+
+    def tell(self):
+        """The steady joints of the oldest picture added and not yet told, from between the hips."""
+        picture = self._untold.popleft()
+        t, facing = picture.t, picture.facing
+        while self._pictures[0].t < t - AROUND:
+            self._pictures.popleft()
+        around = takewhile(lambda p: p.t <= t + AROUND, self._pictures)
+        near = [p for p in around if p.believed and p.facing == facing]
+        now = min(t, near[-1].t)  # while a turn is doubted the pose stays: past its places a parabola runs away
+        joints = _together(_place(np.array([p.t - now for p in near]), np.array([p.joints for p in near]), np.array([p.held for p in near])))
+        turn = next(p.turn for p in reversed(near) if p.t <= t)
+        if self._told is not None:
+            at, faced, before, turned = self._told
+            if faced != facing:
+                self._back, self._left = _vector(turned @ turn.T), 1.0
+                self._change = before @ _matrix(self._back) - joints
+            self._left = max(0.0, self._left - TURNING * (t - at) / max(np.linalg.norm(self._back), 1e-6))
+        back = _matrix(self._left * self._back)
+        joints = (joints + self._left * self._change) @ back.T
+        self._told = t, facing, joints, back @ turn
+        return joints
+
+
+def _angle(a, b):
+    """The radians between two rotations."""
+    return np.arccos(np.clip((np.vdot(a, b) - 1) / 2, -1, 1))
+
+
+def _apart(joints):
+    """The joints with fingers and soles from their wrist and ankle, whose own shaking and speed they do not have."""
+    out = joints.copy()
+    for end, hung in ENDS:
+        out[hung] -= joints[end]
+    return out
+
+
+def _together(joints):
+    """The inverse of _apart, in place."""
+    for end, hung in ENDS:
+        joints[hung] += joints[end]
+    return joints
+
+
+def _place(ago, joints, held):
+    """Where each joint was, by its places in the pictures `ago` seconds from then."""
+    ago = ago / SPREAD
+    weight = np.where(held, 1, 1e-9) * np.exp(-0.5 * ago ** 2)[:, None]  # not 0: at times none is held
+    weight /= weight.sum(axis=0)
+    powers = np.stack([np.ones_like(ago), ago, ago ** 2], axis=1)
+    normal = np.einsum('nj,na,nb->jab', weight, powers, powers)
+    moments = np.einsum('nj,na,njk->jak', weight, powers, joints)
+    middle = normal[:, 0, 1]
+    slope = (moments[:, 1] - middle[:, None] * moments[:, 0]) / np.maximum(normal[:, 1, 1] - middle ** 2, 1e-6)[:, None]
+    normal[:, [1, 2], [1, 2]] += LEAST + STILL * np.exp(-np.linalg.norm(slope, axis=1, keepdims=True) / (SPREAD * QUICK))
+    return np.linalg.solve(normal, moments)[:, 0]
+
+
+def steady_whole(poses, dt):
+    """The steady joints of the poses [(params, joints)] of a finished video."""
+    smoother = PoseSmoother(BELIEVED_WHOLE)
+    for k, pose in enumerate(poses):
+        smoother.add(k * dt, *pose)
+    return [smoother.tell() for _ in poses]
 
 
 def _between(a, b):
@@ -177,11 +219,3 @@ class LimbSmoother:
             limb.cutoff = min(SEEN, limb.cutoff * np.exp(LET_GO * dt)) if shown else unseen
             out[below] = out[parent] + (limb.x if still and not shown else limb(joints[below] - joints[parent], dt))
         return out
-
-
-def steady_whole(poses, dt):
-    """The poses [(params, shape)] of a finished video, steadied forwards and then backwards, which leaves no lag."""
-    for _ in range(2):
-        smoother = PoseSmoother()
-        poses = [smoother(*pose, dt) for pose in poses][::-1]
-    return poses

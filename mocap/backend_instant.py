@@ -1,4 +1,5 @@
 """InstantHMR-Medium ONNX (CoreML / CUDA / CPU) + Head-ROI MediaPipe facial tracker backend."""
+from collections import deque
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -403,7 +404,8 @@ class InstantHmrBackend:
         joints3d, contacts = [], []
         for part in parts:
             limbs = LimbSmoother()
-            steady = [(limbs(self._joints(*pose), seen, dt), seen) for pose, (_, _, seen, _) in zip(steady_whole([frame[0] for frame in part], dt), part)]
+            poses = steady_whole([(pose[0], self._joints(*pose)) for pose, *_ in part], dt)
+            steady = [(limbs(joints, seen, dt), seen) for joints, (_, _, seen, _) in zip(poses, part)]
             first = Ground()
             for frame in steady:
                 first(*frame, dt)
@@ -424,6 +426,7 @@ class InstantHmrBackend:
             'person': {},
             'track': None,  # the box of the joints last fitted, in fractions, their time and what the detector's box adds to it
             'body': None,  # of the person whose pose was last asked for
+            'waiting': deque(),  # the frames whose pose waits for the picture after them, one at most between two calls of pose()
             'face': None,
             'video': None,
             'whole': None,
@@ -545,16 +548,36 @@ class InstantHmrBackend:
         return dict(frame, pose=pose, flat=flat, seen=seen, face=face)
 
     def pose(self, st, frame):
-        """The answer to one picture, from its fit()."""
-        if frame['box'] is None:
-            return {'ok': True, 'detected_person': False, 'detected_face': False}
-        t, pose, flat, seen, face = (frame[k] for k in ('t', 'pose', 'flat', 'seen', 'face'))
+        """The answers that are ready with one picture, from its fit(), in the order of the pictures. A pose waits for the picture after
+        its own, which tells shaking from moving, unless that shows nobody or somebody else or its own is still; None in place of a picture ends the wait."""
+        waiting, answers = st['waiting'], []
+
+        def told(ahead):
+            while len(waiting) > ahead:
+                answers.append(self._pose_answer(st['body'], waiting.popleft()))
+        if frame is None or frame['box'] is None:
+            told(0)
+            return answers if frame is None else [*answers, {'ok': True, 'detected_person': False, 'detected_face': False}]
+        joints = self._joints(*frame['pose'])
         if frame['new']:
-            st['body'] = dict(smoother=PoseSmoother(), limbs=LimbSmoother(), ground=Ground(), steps=Steps(), at=t - frame['dt'])
+            told(0)
+            st['body'] = dict(smoother=PoseSmoother(), limbs=LimbSmoother(), ground=Ground(), steps=Steps(), at=frame['t'] - frame['dt'])
         body = st['body']
+        body['smoother'].add(frame['t'], frame['pose'][0], joints)
+        # The speed is an average over the pictures before, so that of this picture tells better which foot carries in the one that waits.
+        since = frame['t'] - (waiting[-1]['t'] if waiting else body['at'])
+        body['speed'] = body['steps'](frame['flat'] * [frame['aspect'], 1], joints, frame['camera'], since)
+        waiting.append(frame)
+        told(0 if frame['still'] else 1)
+        return answers
+
+    @staticmethod
+    def _pose_answer(body, frame):
+        """The answer to the oldest picture that waits, `frame`."""
+        t, flat, seen, face = (frame[k] for k in ('t', 'flat', 'seen', 'face'))
         since, body['at'] = t - body['at'], t
-        joints = body['limbs'](self._joints(*body['smoother'](*pose, since)), seen, since, still=frame['still'])
-        joints, down = body['ground'](joints, seen, since, body['steps'](flat * [frame['aspect'], 1], joints, frame['camera'], since))
+        joints = body['limbs'](body['smoother'].tell(), seen, since, still=frame['still'])
+        joints, down = body['ground'](joints, seen, since, body['speed'])
 
         semantic = face.result() if face else None
         return {

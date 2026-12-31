@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from mocap.backend_instant import WHOLE, Ground, InstantHmrBackend, LimbSmoother, PoseSmoother  # noqa: E402
+from mocap.backend_instant import WHOLE, Ground, InstantHmrBackend, LimbSmoother  # noqa: E402
 
 SIZE = 416
 DANCER = (100, 100, 60, 140)  # centre x, centre y, width, height
@@ -59,8 +59,10 @@ class FollowPersonTests(unittest.TestCase):
         self.stream = self.be.new_stream()
 
     def step(self, bgr, **picture):
+        """The answer to one picture, which does not wait for the next."""
         found = self.be.find(self.stream, bgr, **picture)
-        return dict(self.be.pose(self.stream, self.be.fit(self.stream, found, include_face=False)), region=found['region'])
+        answers = self.be.pose(self.stream, self.be.fit(self.stream, found, include_face=False)) + self.be.pose(self.stream, None)
+        return dict(answers[-1], region=found['region'])
 
     def show(self, *people, seconds=1 / 30):
         """Plays the scene for `seconds`; returns the last answer and the centre of the last fitted box."""
@@ -219,7 +221,7 @@ class FollowPersonTests(unittest.TestCase):
 
     def test_the_smoothing_and_the_answer_go_by_the_seconds_since_the_pose_before(self):
         picture, seconds = np.zeros((SIZE, SIZE, 3), np.uint8), []
-        for spied in (PoseSmoother, LimbSmoother, Ground):
+        for spied in (LimbSmoother, Ground):
             def spy(*args, call=spied.__call__, **more):
                 seconds.append(args[3])
                 return call(*args, **more)
@@ -232,7 +234,29 @@ class FollowPersonTests(unittest.TestCase):
             answers.append(self.step(picture, dt=1 / 60, region=region).get('dt'))
         self.assertIsNone(answers.pop(2))
         np.testing.assert_allclose(answers, [1 / 60, 1 / 60, 2 / 60])
-        np.testing.assert_allclose(seconds, np.repeat(answers, 3))
+        np.testing.assert_allclose(seconds, np.repeat(answers, 2))
+
+    def test_a_pose_comes_with_the_picture_after_it_and_waits_for_no_picture_that_cannot_help(self):
+        still, picture, told = [False], np.zeros((SIZE, SIZE, 3), np.uint8), []
+        self.be._unchanged = lambda st, patches, region: still[0]
+
+        def seen(*people, dt=0.125):
+            self.be.scene = people
+            answers = self.be.pose(self.stream, self.be.fit(self.stream, self.be.find(self.stream, picture, dt=dt), include_face=False))
+            told.append([a['detected_person'] and (a['new_person'], a['dt']) for a in answers])
+        for _ in range(3):
+            seen((DANCER, 0.9))
+        self.assertEqual(told, [[], [(True, 0.125)], [(False, 0.125)]])
+        still[0] = True
+        seen((DANCER, 0.9))
+        seen((DANCER, 0.9))
+        self.assertEqual(told[3:], [[(False, 0.125)] * 2, [(False, 0.125)]])
+        still[0] = False
+        seen((DANCER, 0.9))
+        seen()
+        self.assertEqual(told[5:], [[], [(False, 0.125), False]])
+        seen((MIRROR, 0.9), dt=1.5)
+        self.assertEqual([told[7], [a['new_person'] for a in self.be.pose(self.stream, None)], self.be.pose(self.stream, None)], [[], [True], []])
 
     def test_nobody_in_the_picture_gives_no_joints(self):
         answer, _ = self.show()
