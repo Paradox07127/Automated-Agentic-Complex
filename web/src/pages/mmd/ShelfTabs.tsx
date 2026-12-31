@@ -51,7 +51,7 @@ export function ShelfTabs({ place, lists, count, name, naming, to, onOpen, onNam
 
   return (
     <div className={styles.line}>
-      <div ref={strip} className={styles.strip} role="tablist" aria-label={t('shelf.tabs')} onKeyDown={onKey} onWheel={(e) => void (e.currentTarget.scrollLeft += e.deltaY)}>
+      <div ref={strip} className={styles.strip} role="tablist" aria-label={t('shelf.tabs')} data-page-tabs="" onKeyDown={onKey} onWheel={(e) => void (e.currentTarget.scrollLeft += e.deltaY)}>
         {tabs.map((tab) => {
           const list = lists.find((l) => l.id === tab), n = count(tab);
           if (list && naming === tab)

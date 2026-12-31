@@ -45,7 +45,26 @@ test('⌘F goes to the search box of the page that is open', async ({ page }) =>
   }
 });
 
-test('功能 in the smallest window at 125% keeps keyboard targets clear of the details and the keys below', async ({ page }) => {
+test('Q and E step through the tabs in the panels of 角色, and are letters in a field there', async ({ page }) => {
+  for (const [hash, name] of [['character?pane=voice', '角色页签'], ['character?pane=motion', '角色页签'], ['character?pane=mmd&songs=12', '列表']] as const) {
+    await open(page, `${hash}&plugins=all&still=1`);
+    const selected = page.getByRole('tablist', { name }).getByRole('tab', { selected: true });
+    const first = await selected.textContent();
+    await page.keyboard.press('e');
+    await expect(selected, hash).not.toHaveText(first!);
+    await page.keyboard.press('q');
+    await expect(selected, hash).toHaveText(first!);
+    const field = page.getByRole('textbox').first();
+    if (await field.count()) {
+      await field.fill('');
+      await field.press('e');
+      await expect(field).toHaveValue('e');
+      await expect(selected, hash).toHaveText(first!);
+    }
+  }
+});
+
+test('功能 on a small screen at 125% keeps keyboard targets clear of the details and the keys below', async ({ page }) => {
   await page.setViewportSize({ width: 720, height: 480 });
   await open(page, 'features?plugins=all&still=1');
   const nodes = page.locator('[data-node]');

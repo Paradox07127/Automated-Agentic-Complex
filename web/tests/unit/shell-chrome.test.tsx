@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Panel } from '../../src/pages/character/Panel';
 import { CommandBar } from '../../src/shell/CommandBar';
 import { HeaderSlotContext, PageHeaderSlot } from '../../src/shell/headerSlot';
 import { pageTitle } from '../../src/shell/nav';
@@ -86,6 +87,19 @@ describe('CommandBar', () => {
       {field}
     </>
   );
+
+  it("steps through the tabs of a character's panel, which are not in the bar, and leaves them alone while a field is typed into", async () => {
+    const onTab = vi.fn();
+    const tabs = ['动作库', '开关', '表情'].map((label, i) => ({ id: String(i + 1), label, icon: 'check' as const }));
+    await mountCommandBar('character', () => <Panel tabs={tabs} value="2" onTab={onTab}><input aria-label="搜索" /></Panel>);
+    fireEvent.keyDown(document.body, { key: 'e' });
+    fireEvent.keyDown(document.body, { key: 'q' });
+    expect(onTab.mock.calls).toEqual([['3'], ['1']]);
+    const field = screen.getByRole('textbox', { name: '搜索' });
+    field.focus();
+    fireEvent.keyDown(field, { key: 'e' });
+    expect(onTab).toHaveBeenCalledTimes(2);
+  });
 
   it('leaves the tab alone when Q or E is typed into a field', async () => {
     const onChange = vi.fn();

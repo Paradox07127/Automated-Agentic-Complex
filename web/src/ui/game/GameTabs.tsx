@@ -139,7 +139,7 @@ export function GameTabs({ tabs, value: current, label, onChange }: GameTabsProp
   return (
     <div className={styles.root} data-stub="GameTabs">
       <div ref={head} className={styles.head}>
-        <div ref={bar} role="tablist" aria-label={label} className={styles.bar} onKeyDown={onKeyDown}>
+        <div ref={bar} role="tablist" aria-label={label} className={styles.bar} data-page-tabs="" onKeyDown={onKeyDown}>
           {tabs.map((t, i) => {
             const on = i === sel;
             return (
