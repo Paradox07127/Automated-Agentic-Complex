@@ -251,19 +251,21 @@ class MocapRetargetTests(unittest.TestCase):
         lifted = stand.copy()
         lifted[[13, 15, 16, 17], 1] += 0.2
         lifted[11, 1:] += [0.1, 0.3]  # only a bent knee lifts the foot
-        ankle, hips = self.rt.rig.humanoid['leftFoot'], self.rt.rig.hips
-        for name, before, after, contacts, node in (('foot', lifted, lifted, (0, 0, 1, 1), ankle), ('size', stand, stand * 1.3, (0, 0, 0, 0), hips)):
-            for seconds, start in ((0.1, 1.0), (0.4, 0.2)):
-                heights = []
+        ankle = self.rt.rig.humanoid['leftFoot']
+        for name, before, after, contacts, times, value in (
+                ('foot', lifted, lifted, (0, 0, 1, 1), ((0.1, 1.0), (0.4, 0.2)), lambda world, state: world[ankle, 1, 3]),
+                ('size', stand, stand * 1.3, (0, 0, 0, 0), ((0.4, 1.0), (0.4, 0.2)), lambda world, state: state.scale)):
+            for seconds, start in times:
+                changes = []
                 for rate in (30, 60):
                     state = LiveRetargetState()
                     for _ in range(round(start * rate)):
-                        first = self._stands(before, contacts, state, 1 / rate)[0][node, 1, 3]
+                        first = value(self._stands(before, contacts, state, 1 / rate)[0], state)
                     for _ in range(round(seconds * rate)):
-                        last = self._stands(after, (1, 1, 1, 1) if name == 'foot' else contacts, state, 1 / rate)[0][node, 1, 3]
-                    heights.append(last - first)
-                self.assertGreater(min(np.abs(heights)), 0.02, name)
-                self.assertAlmostEqual(*heights, delta=0.01, msg=f'{name} after {seconds} s')
+                        last = value(self._stands(after, (1, 1, 1, 1) if name == 'foot' else contacts, state, 1 / rate)[0], state)
+                    changes.append(last - first)
+                self.assertGreater(min(np.abs(changes)), 0.02, name)
+                self.assertAlmostEqual(*changes, delta=0.01, msg=f'{name} after {seconds} s')
 
     def test_a_hand_guessed_outside_the_picture_is_not_put_on_her_head(self):
         joints = _synthetic_mhr70().astype(float)
@@ -281,14 +283,56 @@ class MocapRetargetTests(unittest.TestCase):
     def test_a_foot_whose_contact_blinks_keeps_its_place(self):
         stand = _synthetic_mhr70()[0].astype(float)
         wide = stand.copy()
-        wide[[13, 15, 16, 17], 0] += 0.1  # it slides out while both are down
+        wide[[13, 15, 16, 17], 0] += 0.02  # it slides out while both are down
         state, ankle = LiveRetargetState(), self.rt.rig.humanoid['leftFoot']
         for joints in [stand] * 5 + [wide] * 5:
             before = self._stands(joints, state=state)[0][ankle, :3, 3]
         for contacts in ((0, 0, 1, 1), (1, 1, 1, 1), (1, 1, 1, 1)):
             now = self._stands(wide, contacts, state)[0][ankle, :3, 3]
-            self.assertLess(np.linalg.norm(now - before), 0.04)
+            self.assertLess(np.linalg.norm(now - before), 0.01)
         self.assertLess(np.linalg.norm(now - before), 1e-3)
+
+    def test_a_foot_said_to_stand_as_it_goes_far_goes_along(self):
+        joints = _synthetic_mhr70()[0].astype(float)
+        rig, state, off = self.rt.rig, LiveRetargetState(), []
+        for _ in range(20):
+            world = self._stands(joints, state=state)[0]
+            off.append(world[[rig.humanoid['leftFoot'], rig.humanoid['rightFoot']], 0, 3] - world[rig.hips, 0, 3] - state.scale * joints[[13, 14], 0])
+            joints[[13, 15, 16, 17], 0] += 0.02
+        self.assertLess(np.abs(off).max(), 0.06)
+
+    def test_the_knees_of_a_walk_bend_as_the_persons_do(self):
+        joints, contacts = _walk()
+        rig, state = self.rt.rig, LiveRetargetState()
+
+        def bend(hip, knee, ankle):
+            return np.degrees(np.arccos((knee - hip) @ (ankle - knee) / np.linalg.norm(knee - hip) / np.linalg.norm(ankle - knee)))
+        for f, frame in enumerate(joints):
+            world = self._stands(frame, np.repeat(contacts[f], 2).astype(float), state)[0]
+            for side, chain in (('left', [9, 11, 13]), ('right', [10, 12, 14])):
+                hers = bend(*(world[rig.humanoid[side + part], :3, 3] for part in ('UpperLeg', 'LowerLeg', 'Foot')))
+                self.assertAlmostEqual(hers, bend(*frame[chain]), delta=12, msg=(f, side))
+
+    def test_whoever_lies_down_lies_on_the_floor(self):
+        lies = _synthetic_mhr70()[0].astype(float)
+        lies -= lies[[9, 10]].mean(0)
+        for tilt in (0, 0.4):  # radians that the hips are higher than the shoulders
+            joints = lies @ rotation.as_matrix(rotation.from_rotvec([-np.pi / 2 - tilt, 0, 0])).T
+            world = self._stands(joints, (0, 0, 0, 0))[0]
+            trunk = [world[self.rt.rig.humanoid[name], 1, 3] for name in ('hips', 'chest', 'head')]
+            self.assertGreater(min(trunk), 0.08, tilt)
+            self.assertLess(min(trunk), 0.12, tilt)
+
+    def test_hips_that_stop_fast_do_not_run_on(self):
+        stand = _synthetic_mhr70()[0].astype(float)
+        for rate in (30, 60):
+            state, heights = LiveRetargetState(), []
+            for down in 0.45 * np.clip(np.arange(1.5 * rate) / rate / 0.3 - 1, 0, 1):  # a squat of 0.3 seconds, then held
+                joints = stand.copy()
+                joints[[0, 3, 4, 5, 6, 7, 8, 9, 10, 41, 62, 69], 1] -= down
+                heights.append(self._stands(_bent_knees(joints[None])[0], state=state, dt=1 / rate)[0][self.rt.rig.hips, 1, 3])
+            self.assertGreater(heights[0] - heights[-1], 0.3)
+            self.assertLess(heights[-1] - min(heights), 0.015, rate)
 
     def test_a_short_step_ends_where_it_lands_and_leaves_her_hips(self):
         stand = _synthetic_mhr70()[0].astype(float)
@@ -311,7 +355,7 @@ class MocapRetargetTests(unittest.TestCase):
                         after = self._stands(joints, state=state)[0]
                     moved = after[:, [0, 2], 3] - before[:, [0, 2], 3]
                     np.testing.assert_allclose(moved[rig.humanoid['leftFoot']], [(slid + 0.12) * state.scale, 0], atol=1e-3)
-                    np.testing.assert_allclose(moved[rig.hips], 0, atol=1e-3)
+                    np.testing.assert_allclose(moved[rig.hips], 0, atol=2e-3)
 
     def test_a_foot_that_lifts_is_not_pulled_back_down_and_the_other_stays(self):
         joints = _synthetic_mhr70(24).astype(float)

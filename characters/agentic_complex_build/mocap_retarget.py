@@ -27,8 +27,14 @@ SIZE_SECONDS = 0.5  # of a live person's leg lengths, whose median is their size
 SIZE_FIRST, SIZE_LATER = 0.12, 1.65  # seconds in which she covers all but 1/e of the way to it: for the first SIZE_SECONDS, then
 ROOM = 0.45  # metres from her place that steps carry her before they turn into steps on the spot
 CLAVICLE = 0.7  # share of the source's shoulder turn that her collar bone takes; the skin of the rest is her upper arm's
+# Metres from a joint to the floor that the body lies on there.
+THICK = dict(hips=0.09, spine=0.09, chest=0.09, upperChest=0.09, neck=0.05, head=0.10, leftLowerLeg=0.05, rightLowerLeg=0.05, leftLowerArm=0.04, rightLowerArm=0.04)
+HAND = 0.015  # metres from a finger's joints to the floor
 LOWEST = 0.30  # metres: no foot out of reach brings her hips lower
-PRESS = 0.08  # metres: farthest a foot that carries her is brought down to the floor; one that is higher swings, and its contact is wrong
+PRESS = 0.025  # metres: farthest a foot that carries her is brought down to the floor; one that is higher swings, and its contact is wrong
+SLACK = 0.03  # metres that a foot holds its place away from where the person has theirs; past it, it goes along
+GIVE = 0.02  # metres that the hips come down for a foot to keep her knee as bent as the person's; its hold gives way for the rest
+STEADY, BRISK = 0.10, 0.5  # seconds over which hips that stand are steadied, and m/s at which over half as long; else they run on past a sudden stop
 SWING = 4.0  # m/s: fastest a foot that lifts leaves its place; a leg taken for the other jumps faster
 RUNS = 0.40  # m/s, slower than a walk: where the floor of a clip runs faster under a foot, the foot goes with it
 TOUCH = (0.16, 0.34)  # metres from a wrist to the middle of the head: within the first the hand keeps its place on her head
@@ -260,6 +266,11 @@ class MocapRetarget:
             ahead = units((toe - ankle) * [1, 0, 1])
             soles.append([[toe[0] - ankle[0], -ankle[1], toe[2] - ankle[2]], [0, -ankle[1], 0] - 0.03 * ahead])
         self.sole = np.array(soles)
+        self.lying = [self.body.at[name] for name in THICK if name in self.body.at]
+        self.thick = np.array([THICK[self.body.names[k]] for k in self.lying])
+        # In each hand's local frame, from the wrist to the middle joints of its fingers held straight.
+        self.palms = np.array([[rig.restR[hand].T @ (rest[hand if joint is None else joint] - rest[hand]) for joint in (rig.finger(side, digit)[1] for digit in range(1, 5))]
+                               for side, hand in (('L', ids['leftHand']), ('R', ids['rightHand']))])
         self.rig_forward = units((self.sole[:, 0] - self.sole[:, 1]).sum(0) * [1, 0, 1])
 
         self.rig_legs = np.array([_leg_length({name: rest[i] for name, i in ids.items()}, side) for side in 'LR'])
@@ -286,17 +297,13 @@ class MocapRetarget:
         """How high each ankle stands over the floor (F, 2) with the feet turned from rest by turns (F, 2, 3, 3)."""
         return -(turns @ self.sole.swapaxes(-1, -2))[:, :, 1].min(-1)
 
-    def _path(self, p, own, over, contacts, weights, scale, state, dt):
+    def _path(self, p, high, rise, contacts, weights, scale, state, dt):
         """(where her hips are (F, 3), where each foot holds (F, 2, 3): its ankle's x and z, and between them its sole's height over the floor).
-        own (F, 2): from her hips up to her soles as the turns of her legs have them; over is _feet's. The feet that carry her stay where they
-        came down and the hips move over them, so neither the camera nor the person's place in the picture moves her; what touches lowest stands on the floor."""
+        high (F,): her hips over the floor that the lowest part of her lies on; rise (F, 2): each sole over it. The feet that carry her stay where they
+        came down and the hips move over them, so neither the camera nor the person's place in the picture moves her."""
         out, held = np.empty_like(p['hips']), np.zeros((len(p['hips']), 2, 3))
-        lowest = [(p['hips'] - p[bone(side, 'Foot')])[:, 1] * scale + over[:, k] for k, side in enumerate('LR')]
-        # Hands and knees that somebody rests on, by how far their bones lie from the floor.
-        lowest += [(p['hips'] - p[bone(side, part)])[:, 1] * scale + high for side in 'LR' for part, high in (('Hand', 0.02), ('LowerLeg', 0.05))]
-        out[:, 1] = np.maximum(np.max(lowest, axis=0), 0.12)
+        out[:, 1] = high
         level = np.stack([((p['hips'] - p[bone(side, 'Foot')]) * scale)[:, [0, 2]] for side in 'LR'], 1)
-        rise = np.maximum(out[:, 1, None] + own, 0.0)
         between = (p[bone('L', 'Foot')] - p[bone('R', 'Foot')])[:, [0, 2]]
         for f in range(len(out)):
             stands = [k for k in (0, 1) if contacts[f, k]]
@@ -334,6 +341,9 @@ class MocapRetarget:
                     way *= min(1.0, SWING * dt / max(np.linalg.norm(way), 1e-9))
                     state.anchor[k] = state.anchor[k] + way[[0, 2]]
                     state.high[k] = max(state.high[k] + way[1], 0.0)
+                if state.anchor[k] is not None:
+                    off = state.anchor[k] - free
+                    state.anchor[k] = free + off * min(1.0, SLACK / max(np.linalg.norm(off), 1e-9))
                 x, z = free if state.anchor[k] is None else state.anchor[k]
                 held[f, k] = x, state.high[k], z
                 if k in stands:
@@ -380,9 +390,14 @@ class MocapRetarget:
             W[:, nodes] = np.where(flat[..., None, None], seen @ self.wrist_turns, W[:, nodes])
 
         X = body.places(W, np.zeros((F, 3)))
-        t[:, rig.hips], held = self._path(pts, X[:, soles, 1] - X[:, 0, None, 1] - over, over, contacts, weights, scale, state, dt)
+        # How high each wrist stands with its hand on the floor.
+        palms = -np.minimum((W[:, hands] @ self.palms.swapaxes(-1, -2))[:, :, 1].min(-1), 0.0) + HAND
+        under = X[:, soles, 1] - over
+        others = np.concatenate([X[:, self.lying, 1] - self.thick, X[:, hands, 1] - palms], 1).min(1)
+        low = np.minimum(under.min(1), others)
+        t[:, rig.hips], held = self._path(pts, X[:, 0, 1] - low, under - low[:, None], contacts, weights, scale, state, dt)
         X += np.matvec(body.root[:3, :3], t[:, rig.hips])[:, None]
-        t[:, rig.hips, 1] -= self._plant_feet(W, X, over, weights, held)
+        t[:, rig.hips] += np.matvec(np.linalg.inv(body.root[:3, :3]), self._plant_feet(W, X, over, others - low, weights, held, state, dt))
         self._place_hands(W, X, pts, head_turn, touch, scale)
         self._clear_hands(W, X)
         self._bend_on_hinges(W, X)
@@ -438,25 +453,33 @@ class MocapRetarget:
             world[:, slot] = over @ frame @ rotation.as_matrix(local)
         return tracked
 
-    def _plant_feet(self, W, X, over, weights, held):
+    def _plant_feet(self, W, X, over, clear, weights, held, state, dt):
         """Leg IK that brings each foot to where _path holds it, as firmly as weights say, standing on its sole, heel or toes as its turn has it,
-        and keeps the others over the floor. How far the hips came down for it (F,)."""
+        and keeps the others over the floor; the hips come down for it as far as her legs need, but no more than
+        clear (F,), what lies between the floor and the lowest of her but the feet. How far the hips went (F, 3)."""
         hip, knee, foot = self.body.limbs[LEGS].T
         knee_forward = W[:, 0] @ self.idle_R['hips'].T @ self.rig_forward
         goal, firm = X[:, foot].copy(), weights > 0
         goal[..., 1] = np.maximum(goal[..., 1], over)
         goal += weights[..., None] * (held + over[..., None] * [0, 1, 0] - goal)
-        # How far the hips have to come down for the legs to reach.
-        flat = np.linalg.norm((goal - X[:, hip])[..., [0, 2]], axis=-1)
-        reach = np.sqrt(np.maximum((0.999 * self.rig_legs) ** 2 - flat ** 2, 0.0))
-        down = np.where(firm, X[:, hip, 1] - goal[..., 1] - reach, 0.0).max(1).clip(0, np.maximum(X[:, 0, 1] - LOWEST, 0.0))
-        X[..., 1] -= down[:, None]
+        way = np.array([state.steady(at, dt) for at in X[:, 0]]) - X[:, 0]
+        from_goal = X[:, hip] + way[:, None] - goal
+        flat = np.linalg.norm(from_goal[..., [0, 2]], axis=-1)
+        most = 0.999 * self.rig_legs
+        own = np.minimum(np.linalg.norm(X[:, foot] - X[:, hip], axis=-1), most)
+        # How far the hips have to come down for legs of that length to reach. They give a little rather than straighten a knee that the person bends.
+        far, bent = (np.where(firm, from_goal[..., 1] - np.sqrt(np.maximum(leg ** 2 - flat ** 2, 0.0)), 0.0).max(1).clip(0) for leg in (most, own))
+        way[:, 1] -= np.maximum(far, np.minimum(bent, GIVE)).clip(0, np.maximum(X[:, 0, 1] + way[:, 1] - LOWEST, 0.0))
+        way[:, 1] = np.maximum(way[:, 1], -clear)
+        X += way[:, None]
+        goal += (1 - weights[..., None]) * way[:, None]
+        goal[..., 1] = np.maximum(goal[..., 1], over)
         line = units(X[:, foot] - X[:, hip])
         bend = X[:, knee] - X[:, hip]
         bend = bend - np.vecdot(bend, line)[..., None] * line
         # A straight knee has no side of its own.
         self.body.reach(W, X, np.arange(len(W))[:, None], LEGS, goal, bend + 0.02 * knee_forward[:, None])
-        return down
+        return way
 
     def _place_hands(self, W, X, pts, head_turn, touch, scale):
         """A hand at the head keeps its place on it: her arms and head have other proportions than the person's."""
@@ -619,3 +642,16 @@ class LiveRetargetState:
         self.level = self.rise = None  # in the frame before, from each of the person's ankles to the hips, x and z, and their soles' heights over the floor
         self.stood = [False, False]  # whether each foot carried her in the frame before
         self.apart = [None, None]  # from the source's right ankle to its left when each foot last carried it, x and z
+        self.hips = None  # where they were drawn in the frame before, and how fast they went
+
+    def steady(self, at, dt):
+        """The hips at `at` (3,), metres, without the shaking of the feet they are placed over: what moves evenly is not held back."""
+        if self.hips is None:
+            self.hips = at, np.zeros(3)
+            return at
+        before, speed = self.hips
+        kept = np.exp(-dt / STEADY * (1 + np.abs(speed) / BRISK))
+        ahead = before + speed * dt
+        off = at - ahead
+        self.hips = ahead + (1 - kept * kept) * off, speed + (1 - kept) ** 2 / dt * off
+        return self.hips[0]
