@@ -24,7 +24,7 @@ SAME_IOU = 0.70  # the detector gives several boxes of one person, which overlap
 OUTDONE = 4.0
 CUT = 30.0  # mean change of a pixel, of 255, from one camera to another; dancing in front of one stays below 13
 BOX_SECONDS = 0.056  # in which the followed person's box covers all but 1/e of the way to their last one
-LOST_SECONDS = 1.0  # how long the followed person may be missing before somebody else is taken
+LOST_SECONDS = 0.5  # how long the followed person may be missing before somebody else is taken
 REGION_MARGIN = 0.35  # of the person's longer side, left free around them in the next picture
 VIDEO_GAP = 0.2  # seconds between two looks at the whole picture until they agree on where the video in it is
 VIDEO_CHECK = 2.0  # and once it is
@@ -286,7 +286,7 @@ class InstantHmrBackend:
             same = before[0] == shown[0] and before[1].shape == shown[1].shape
             moved = np.abs(shown[1] - before[1]) if same else np.ones(shown[1].shape)
             person['shown'] = shown
-            if moved.mean() > CUT:
+            if (moved.mean() if same else self._shared_change(before, shown)) > CUT:
                 # Another camera: whoever stands where the person stood is somebody new.
                 person.clear()
                 st['change'] = None  # of the camera before
@@ -311,6 +311,18 @@ class InstantHmrBackend:
         raw = (raw + origin) / size
         person.update(raw=raw, bbox=self._smoothed(person, raw, t) if person else raw, smoothed=t, at=t, seen=t, missed=False, shown=shown)
         return True
+
+    def _shared_change(self, *pictures):
+        """The mean change of a pixel between two pictures (region, luma), in the part of the window that both show."""
+        regions = np.array([region for region, _ in pictures])
+        shared, looks = np.r_[regions[:, :2].max(axis=0), regions[:, 2:].min(axis=0)], []
+        for region, (_, luma) in zip(regions, pictures):
+            size = np.tile(luma.shape[::-1], 2) / np.tile(region[2:] - region[:2], 2)
+            x0, y0, x1, y1 = ((shared - np.tile(region[:2], 2)) * size).round().astype(int)
+            if x1 <= x0 or y1 <= y0:
+                return 0.0
+            looks.append(self._cv2.resize(luma[y0:y1, x0:x1].astype(np.float32), (64, 64), interpolation=self._cv2.INTER_AREA))
+        return np.abs(looks[0] - looks[1]).mean()
 
     def _smoothed(self, person, raw, t):
         if self._bbox_iou(person['bbox'], raw[None])[0] < 0.30:

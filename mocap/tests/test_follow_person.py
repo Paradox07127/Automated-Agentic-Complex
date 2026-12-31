@@ -149,12 +149,22 @@ class FollowPersonTests(unittest.TestCase):
 
     def test_takes_another_person_only_after_the_followed_one_stays_away(self):
         self.show((DANCER, 0.9))
-        answer, centre = self.show((MIRROR, 0.9), seconds=0.5)
+        answer, centre = self.show((MIRROR, 0.9), seconds=0.4)
         self.assertFalse(answer['detected_person'])
         np.testing.assert_allclose(centre, DANCER[:2], atol=1)
-        answer, centre = self.show((MIRROR, 0.9), seconds=1)
+        answer, centre = self.show((MIRROR, 0.9), seconds=0.2)
         self.assertTrue(answer['detected_person'])
         np.testing.assert_allclose(centre, MIRROR[:2], atol=1)
+
+    def test_another_camera_is_told_from_the_part_that_two_pictures_share(self):
+        """A cut may come where the whole window follows a part of it, or a part the whole."""
+        self.be._cv2.resize = lambda img, size, interpolation=None: np.broadcast_to(img.mean((0, 1)), (size[1], size[0]) + img.shape[2:])
+        self.be.scene = [(DANCER, 0.9)]
+        part = (0.0, 0.0, 0.5, 1.0)
+        told = []
+        for region, light in ((WHOLE, 40), (part, 40), (WHOLE, 140), (part, 40), (part, 40), (WHOLE, 40)):
+            told.append(self.step(np.full((SIZE, round(SIZE * region[2]), 3), light, np.uint8), dt=1 / 30, region=region)['new_person'])
+        self.assertEqual(told, [True, False, True, True, False, False])
 
     def test_between_two_looks_the_box_goes_with_the_joints(self):
         self.show((DANCER, 0.9))
@@ -275,7 +285,7 @@ class FollowPersonTests(unittest.TestCase):
 
     def test_a_clip_says_where_somebody_else_comes(self):
         npz = self.clip((), *[((DANCER, 0.9),)] * 5, *[((MIRROR, 0.9),)] * 40)
-        self.assertEqual((len(npz['joints3d']), npz['cuts'].tolist()), (46, [36]))
+        self.assertEqual((len(npz['joints3d']), npz['cuts'].tolist()), (46, [21]))
 
     def test_a_clip_keeps_up_with_somebody_quick(self):
         at = [100 + 15 * n for n in range(16)]
