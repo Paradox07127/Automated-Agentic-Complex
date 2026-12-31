@@ -19,7 +19,7 @@ class RefusedTest(unittest.TestCase):
     def test_a_post_refusal_does_not_log_a_key_cut_in_the_middle(self):
         body = b" " * 770 + b"retry later sk-proj-abcdefghijklmnopqrstuvwxyz0123"
         relay = support.speech_relay("http://localhost", 1,
-                                     engine=lambda r: BreezeApiEngine(r, Mock(), lambda *_: (Path(__file__), "ref", Path(__file__))))
+                                     engine=lambda r: BreezeApiEngine(r, Mock(), lambda *_: (Path(__file__), "ref")))
         processes = Mock()
         processes.wait_for.return_value = Mock(state=READY, url="http://localhost", token=None)
         local = GsvCppEngine(Mock(), processes, None)

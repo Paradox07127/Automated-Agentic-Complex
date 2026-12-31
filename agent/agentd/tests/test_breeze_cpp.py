@@ -2,12 +2,14 @@
 forgot is uploaded again, and close() ends a blocked read."""
 import contextlib
 import copy
+from dataclasses import replace
 import email
 import email.policy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import itertools
 import json
+import math
 from pathlib import Path
 import shutil
 import sys
@@ -201,7 +203,7 @@ class BreezeEngineTest(unittest.TestCase):
         self.tuning = VoiceTuning(self.dir)
 
     def resolver(self, character, package, language, emotion):
-        return self.clip, "参考文本。", self.clip
+        return self.clip, "参考文本。"
 
     def engine(self, server, reference):
         engine = BreezeCppEngine(Ready(server.url), self.tuning, reference)
@@ -227,7 +229,7 @@ class BreezeEngineTest(unittest.TestCase):
 
         def reference(character, package, language, emotion):
             self.assertEqual((character, package, language), ("voiced", "voiced", "zh"))
-            return self.clip, clips.get(emotion, clips[None]), self.clip
+            return self.clip, clips.get(emotion, clips[None])
         engine = BreezeCppEngine(Starting(self.dir / "run", server.url), self.tuning, reference)
         relay = support.speech_relay(None, 1, engine=lambda _: engine, voice=("voiced", "zh", "voiced"))
         relay.on_screen = lambda: "voiced"
@@ -364,7 +366,7 @@ class BreezeEngineTest(unittest.TestCase):
         self.assertEqual(stream._conn.sock.gettimeout(), STREAM_S, "her next line waits as long as any other")
         stream.close()
 
-    def test_an_emotion_s_quieter_clip_is_registered_as_loud_as_her_usual_one(self):
+    def test_every_clip_is_registered_equally_loud_her_usual_one_too(self):
         def tone(name, peak):
             path = self.dir / name
             with wave.open(str(path), "wb") as clip:
@@ -372,22 +374,22 @@ class BreezeEngineTest(unittest.TestCase):
                 clip.writeframes(b"".join((peak if i // 50 % 2 else -peak).to_bytes(2, "little", signed=True)
                                           for i in range(24000)))
             return path
-        usual, sad = tone("usual.wav", 8000), tone("sad.wav", 2000)
+        clips = {None: tone("usual.wav", 8000), "sad": tone("sad.wav", 800)}
         server = BreezeServer(self, TOKEN)
-        self.speak(self.engine(server, lambda *_: (sad, "难过的一段。", usual)))
-        with wave.open(io.BytesIO(server.voices[0][1])) as sent:
-            samples = memoryview(sent.readframes(sent.getnframes())).cast("h")
-        self.assertAlmostEqual(max(samples), 8000, delta=2)
+        engine = self.engine(server, lambda *asked: (clips[asked[3]], f"{asked[3]}。"))
+        for emotion in clips:
+            list(engine.synthesize_clause(replace(self.request(), emotion=emotion)))
+        for _, sent in server.voices:
+            with wave.open(io.BytesIO(sent)) as clip:
+                samples = memoryview(clip.readframes(clip.getnframes())).cast("h")
+            self.assertAlmostEqual(20 * math.log10(max(samples) / 32768), breeze_cpp.REFERENCE_DB, delta=0.05)
 
-    def test_a_silent_clip_changes_no_loudness(self):
-        def clip(peak):
-            out = io.BytesIO()
-            with wave.open(out, "wb") as wav:
-                wav.setparams((1, 2, 24000, 0, "NONE", ""))
-                wav.writeframes(peak.to_bytes(2, "little") * 24000)
-            return out.getvalue()
-        silent, spoken = clip(0), clip(2000)
-        self.assertEqual((as_loud(silent, spoken) == silent, as_loud(spoken, silent) == spoken), (True, True))
+    def test_a_silent_clip_goes_out_as_it_is(self):
+        out = io.BytesIO()
+        with wave.open(out, "wb") as wav:
+            wav.setparams((1, 2, 24000, 0, "NONE", ""))
+            wav.writeframes(bytes(48000))
+        self.assertEqual(as_loud(out.getvalue()), out.getvalue())
 
     def test_the_text_ends_in_a_line_break_that_lets_the_last_sound_finish(self):
         server = BreezeServer(self, TOKEN)

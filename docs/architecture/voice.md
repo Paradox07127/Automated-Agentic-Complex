@@ -55,7 +55,7 @@ Breeze 按一段参考音（24 kHz 单声道 WAV 加它说的原话）克隆声�
 
 - 包里的：角色包 `components.voice.model.languages.<语言>.references`，只读。可选 `default_for` 列出把这段当默认的 provider（见[角色包合同](../../protocol/character-library/README.md)）。
 - 用户的：`<角色库>/user/<角色>/imports/voice-refs/<user-xxxxxxxx>/`，里面是 24 kHz 16 bit 单声道的 `audio.wav` 和 `ref.json`（原话、语言、时长）。`imports/` 在包更新后保留，导出角色包时不带。页面自己解码选中的文件（WAV、MP3、M4A、OGG、FLAC），把 24 kHz 单声道 16 bit 采样以 base64 发来。上传要求 2 到 30 秒、原话非空，失败原因 `too_short`、`too_long`、`no_text`。
-- 当前参考音：只看这个声线语言下的参考音，包里的在前、用户的在后。默认是第一段 `default_for` 含 `breeze_cpp` 的包内参考音，没有就是第一段；角色的 Breeze 参数里有 `reference_id` 且这段还在时用它，否则用默认。没有选择时，没有分给情绪的第一段用户参考音先于默认。带情绪的一句用 `emotion_references` 给这个情绪的那段（`null` 表示就用当前这段）；没给时，当前这段来自包就用包里第一段 `emotions` 含这个情绪的，来自用户就仍用当前这段。情绪参考音登记前把音量调到和当前这段一样，因为模型按参考音的响度说话。删掉用户参考音会清掉指向它的选择。
+- 当前参考音：只看这个声线语言下的参考音，包里的在前、用户的在后。默认是第一段 `default_for` 含 `breeze_cpp` 的包内参考音，没有就是第一段；角色的 Breeze 参数里有 `reference_id` 且这段还在时用它，否则用默认。没有选择时，没有分给情绪的第一段用户参考音先于默认。带情绪的一句用 `emotion_references` 给这个情绪的那段（`null` 表示就用当前这段）；没给时，当前这段来自包就用包里第一段 `emotions` 含这个情绪的，来自用户就仍用当前这段。每段参考音登记前都把人声调到同一响度（−16.9 dB，约 −18 LUFS；会削波时少调一些），包里的、用户的、带情绪的都一样，因为模型按参考音的响度说话：这样换角色、换情绪、换参考音时音量接近。用户给角色设的响度补偿在这之后照旧起作用。删掉用户参考音会清掉指向它的选择。
 - 一段也没有时，`unsupported:no_reference`，这个角色在 Breeze 下只出文字。角色是当前角色时，加上第一段或删去最后一段，她的语音随之重建。
 - 路由：`GET /characters/<id>/voice/references?language=`、`POST` 同路径、`DELETE /characters/<id>/voice/references/<ref id>`；`language` 取 `zh` 或 `en`。
 

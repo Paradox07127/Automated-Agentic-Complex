@@ -27,6 +27,7 @@ from voice.tuning import BREEZE_INSTRUCTIONS, breeze_clause_cfg
 SAMPLE_RATE = 24000  # the stream's PCM is 24 kHz mono s16le
 CONFLICT_S = 1.5  # seconds a request breeze-server answers 409 is sent again
 CONFLICT_POLL = 0.1  # seconds between those
+REFERENCE_DB = -16.9  # dB of full scale the speech in a reference clip is brought to: about -18 LUFS
 SPEAKING_POLL = 0.1  # seconds between looks whether a line is still on its way or spoken
 
 
@@ -60,7 +61,7 @@ def form(fields, clip=None):
     return b"".join(parts) + f"--{boundary}--\r\n".encode(), f"multipart/form-data; boundary={boundary}"
 
 
-def _samples(clip):
+def read_clip(clip):
     """(wave parameters, samples, RMS of its speech) of the 16-bit WAV bytes clip."""
     import numpy as np  # not at module level: it slows agentd's start
     with wave.open(io.BytesIO(clip)) as wav:
@@ -72,16 +73,16 @@ def _samples(clip):
     return params, pcm, np.sqrt(np.mean(power[power >= np.percentile(power, 95) / 100]))  # frames within 20 dB
 
 
-def as_loud(clip, like):
-    """The 16-bit WAV bytes clip with its speech as loud as that of like, short of clipping: the model speaks as loud as
-    its reference. Without speech in either, or in another format, clip as it is."""
+def as_loud(clip):
+    """The 16-bit WAV bytes clip with its speech at REFERENCE_DB, short of clipping: the model speaks as loud as its
+    reference. Without speech, or in another format, clip as it is."""
     try:
-        (params, pcm, level), wanted = _samples(clip), _samples(like)[2]
+        params, pcm, level = read_clip(clip)
     except (wave.Error, EOFError):
         return clip
-    if not level or not wanted:
+    if not level:
         return clip
-    gain = min(wanted / level, 32767 / abs(pcm).max())
+    gain = min(32768 * 10 ** (REFERENCE_DB / 20) / level, 32767 / abs(pcm).max())
     out = io.BytesIO()
     with wave.open(out, "wb") as wav:
         wav.setparams(params)
@@ -93,13 +94,13 @@ class BreezeCppEngine(LocalEngine):
     provider, wire_provider = "breeze_cpp", "local-breeze"
 
     def __init__(self, processes, tuning, reference):
-        """tuning: the VoiceTuning; reference: reference(character, package, language, emotion), the (wav path, text,
-        wav path of the clip to be as loud as) of the clip to clone, None without one."""
+        """tuning: the VoiceTuning; reference: reference(character, package, language, emotion), the (wav path, text)
+        of the clip to clone, None without one."""
         super().__init__(processes)
         self.tuning, self.reference = tuning, reference
         self._preparing = None  # what the last prepare() goes by
         self._ahead = threading.Lock()  # held by the thread of a prepare(): one registers at a time
-        self._voices = {}  # (clip path, its mtime, text, path it is as loud as, that one's mtime) -> the voice id the server gave it
+        self._voices = {}  # (clip path, its mtime, text) -> the voice id the server gave it
 
     def _forget(self):
         self._voices = {}
@@ -272,16 +273,13 @@ class _Stream(LocalStream):
             self.engine._refused = None
         return response
 
-    def _voice(self, server, path, text, like):
-        """The voice id of the clip at path saying text, registered with the server as loud as the clip at like unless it
-        is; None when closed first."""
+    def _voice(self, server, path, text):
+        """The voice id of the clip at path saying text, registered with the server unless it is; None when closed first."""
         try:
-            key = (plain_path(Path(path)), os.stat(path).st_mtime_ns, text, str(like), os.stat(like).st_mtime_ns)
+            key = (plain_path(Path(path)), os.stat(path).st_mtime_ns, text)
             if key in self.engine._voices:
                 return self.engine._voices[key]
-            clip = Path(path).read_bytes()
-            if like != path:
-                clip = as_loud(clip, Path(like).read_bytes())
+            clip = as_loud(Path(path).read_bytes())
         except OSError as e:
             raise EngineError(UNSUPPORTED_NO_REFERENCE) from e
         response = self._post(server, "/v1/voices", *form({"ref_text": text}, clip))

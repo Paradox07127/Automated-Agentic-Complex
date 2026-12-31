@@ -144,14 +144,13 @@ class References:
         return clip["package"].unpacked_path(clip["reference"]), clip["text"]
 
     def current(self, cid, package, language, emotion=None):
-        """(wav path, text, the wav path of the clip it is to sound as loud as) of the clip a line of cid with emotion is
-        spoken in; None without one."""
+        """(wav path, text) of the clip a line of cid with emotion is spoken in; None without one."""
         clips = self._clips(cid, package, language)
         if not clips:
             return None
         current = self._current(cid, clips)[1]
         spoken = self._of_emotions(cid, clips, current).get(emotion, current)
-        return (*self._file(spoken), self._file(current)[0])
+        return self._file(spoken)
 
     def add(self, cid, pcm, name, text, language, base, emotions):
         """The entry of a new clip of cid named name from pcm (RATE Hz mono s16le), said as text in language. From now on
