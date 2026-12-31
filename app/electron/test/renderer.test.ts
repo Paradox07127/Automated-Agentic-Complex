@@ -99,8 +99,11 @@ test('a page that asks for a restart of her hears once she runs again, and hears
   try {
     r.start();
     assert.ok(await until(5, () => s.count() === 1));
+    const first = r.pid;
     await restart();
-    assert.equal(s.count(), 2);
+    assert.ok(r.state.kind === 'running' && r.pid !== undefined && r.pid !== first, `${first} -> ${r.pid}, ${r.state.kind}`);
+    // The new process counts once its script runs, after its spawn.
+    assert.ok(await until(5, () => s.count() === 2));
     r.setEnabled(false);
     await assert.rejects(async () => restart(), { code: 'op_failed' });
     assert.ok(await until(5, () => r.state.kind === 'stopped'));
