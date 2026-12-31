@@ -93,7 +93,7 @@ This works as soon as the motion generation component is installed, or your own 
 | --- | --- | --- |
 | [Live Motion Generation in Chat](app:features/motionBackend) | While chatting, when none of her existing motions fits, she makes one on the spot | On |
 
-A motion in chat must be ready within 4 seconds. If it isn't, she uses one of her existing motions, so you never wait. The model loads when you talk with her, and after 5 minutes without use its memory is given back; the first motion after that is more likely to come too late. If the same description was made before, the finished one is used.
+A motion in chat must be ready within 4 seconds. If it isn't, she leaves it out this time and speaks as usual, so you never wait and never get another motion in its place. It is then made and saved in "Operator’s Motions", ready for the next time. The model loads when you talk with her, and after 5 minutes without use its memory is given back; the first motion after that is more likely to come too late, most of all with HY-Motion. If the same description was made before, the finished one is used.
 
 While she is idle, she sometimes does one of the motions in your favorites.
 
@@ -114,7 +114,7 @@ While she is idle, she sometimes does one of the motions in your favorites.
 
 **She only does her existing motions while chatting**: see whether "Live Motion Generation in Chat" is on. If it is, there are two possible reasons:
 
-- The service is too slow and took over 4 seconds.
+- The service is too slow and took over 4 seconds. The motion is then made and saved in "Operator’s Motions".
 - A Windows computer with about 8 GB of video memory can't hold both the built-in Breeze voice and motion generation on this computer. While she speaks she uses only the motions she has. When she is done, the new ones she wanted are made and saved in "Operator’s Motions", ready for the next time.
 
 **Her next line comes a little later after a motion was generated (Windows)**: on a graphics card with about 8 GB of video memory, the voice gives up its video memory while this computer generates a motion, and loads again when she next speaks. This doesn't happen when the motion generation service runs on another computer.

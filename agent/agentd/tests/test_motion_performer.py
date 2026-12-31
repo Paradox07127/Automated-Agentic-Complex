@@ -17,7 +17,7 @@ from infra.secrets import MemorySecrets
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.start_motion import HandedOff  # noqa: E402
 from motion import stage  # noqa: E402
-from motion.performer import Performer, ServiceError  # noqa: E402
+from motion.performer import TRY_BUDGET, Performer, ServiceError  # noqa: E402
 from motion.provider import HttpMotionProvider  # noqa: E402
 from motion.settings import MotionSettings  # noqa: E402
 import support  # noqa: E402
@@ -236,6 +236,49 @@ class PerformerTest(MotionCase):
         time.sleep(0.2)
         self.assertEqual((self.client.calls, performer.library()), ([], []))
 
+    def slow(self):
+        """A performer whose service needs longer than a line leaves it."""
+        performer, generate = self.performer(), self.client.generate
+
+        def late(*args, timeout, **options):
+            made = generate(*args, timeout=timeout, **options)
+            if timeout < TRY_BUDGET:
+                raise ServiceError("timeout")
+            return made
+        self.client.generate = late
+        self.enterContext(patch("motion.performer.OWED_POLL", 0.01))
+        return performer
+
+    def test_a_motion_that_came_too_late_is_made_once_afterwards_and_offered_to_her_for_the_next_time(self):
+        performer, texts = self.slow(), [("spins around once", 3.0)]
+        with patch("motion.performer.OWED_POLL", 0.2):
+            for _ in range(2):
+                performer.start(texts, 4, "turn-1")
+                self.assertTrue(wait_for(lambda: self.traced))
+                self.assertEqual([(kind, attrs["reason"]) for kind, _, attrs in self.traced], [("motion.fallback", "timeout")])
+                self.assertEqual(performer.recent_prompts(), [])  # the user did not see it: she may do it now
+                self.traced.clear()
+            self.assertTrue(wait_for(performer.library))
+        self.assertTrue(wait_for(lambda: not performer.generating()))
+        self.assertEqual((len(self.client.calls), performer.library_prompts()), (3, ["spins around once"]))
+        performer.start(texts, 4, "turn-2")
+        self.assertEqual([(kind, attrs.get("cached")) for kind, _, attrs in self.traced], [("motion.published", True)])
+        self.assertEqual(performer.recent_prompts(), ["spins around once"])
+
+    def test_a_motion_that_came_too_late_is_not_made_once_she_hides_or_the_feature_goes_off(self):
+        performer = self.slow()
+        for end, again in ((lambda: performer.show(False), lambda: performer.show(True)),
+                           (lambda: performer.serve(None), lambda: performer.serve(SERVICE_URL)),
+                           (lambda: setattr(self.settings, "backend", "game"), lambda: None)):  # motion_realtime off
+            self.traced.clear(), self.client.calls.clear()
+            with patch("motion.performer.OWED_POLL", 0.1):
+                performer.start([("spins around once", 3.0)], 4, "turn-1")
+                self.assertTrue(wait_for(lambda: self.traced))
+                self.assertEqual(len(performer._owed), 1)
+                end(), again()
+                time.sleep(0.3)
+            self.assertEqual((len(self.client.calls), performer.library()), (1, []))
+
     def test_a_motion_she_does_is_recorded_as_done_when_the_library_cannot_be_trimmed(self):
         performer = self.performer()
         performer.tried.trim = Mock(side_effect=OSError("disk full"))
@@ -290,6 +333,7 @@ class PerformerTest(MotionCase):
         self.assertEqual((kind, trace_id, attrs["reason"], attrs["checks"]), ("motion.fallback", "trace-1", "quality", ["skin"]))
         self.assertEqual(len(self.client.calls), 3)
         self.assertEqual(self.behaviors(), [])
+        self.assertEqual(performer.recent_prompts(), ["waves her right hand happily"])  # she is to pick another one next
 
     def test_an_act_that_ends_low_is_played_as_it_is_when_standing_up_after_it_does_not_come_out(self):
         performer = self.performer()

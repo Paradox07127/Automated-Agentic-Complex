@@ -49,7 +49,7 @@ FAVOURITE_SHARE = 0.5
 RECEIPT_WAIT = 1.0  # s the user's play of a library motion waits for the renderer's first receipt of it
 TRY_BUDGET = 30.0  # s for a try's generate: the motion service's own timeout
 WARM_TIMEOUT = 5.0  # s for POST /v1/warm, which answers before the encoder loads
-OWED, OWED_POLL = 4, 1.0  # the most motions kept for when she no longer speaks; s between two looks
+OWED, OWED_POLL = 4, 1.0  # the most motions kept to be made after their time; s between two looks
 TRIED_DIR = "motion-tried"
 MOTION_TOOL_SCRIPT = Path(__file__).resolve().parents[1] / "motion_tool.py"
 TEST_PROMPT, TEST_SECONDS, TEST_SEED = "A person waves with the right hand.", 2.0, 0
@@ -192,13 +192,14 @@ class Performer:
         prompt = written(parts)
         texts = {"prompt": prompt} if remember else {}
         try:
-            draft = self.tried.begin(self.package, parts, texts.get("prompt"))
+            draft = self.tried.begin(self.package, parts)
         except ServiceError as error:
             self.trace("motion.fallback", trace_id, attrs={"reason": error.reason}, texts={})
             return
         hit = catalog.named(*parts[0], self._hers(draft.package)) if len(parts) == 1 else None
         if hit is not None:
-            self._play(*hit, parts[0][1], generation, trace_id, texts, asked=asked)
+            if self._play(*hit, parts[0][1], generation, trace_id, texts, asked=asked)[0] is not None:
+                self.tried.did(draft, **texts)
             return
         if self._reuse(draft, generation, trace_id, texts, asked, ended):
             return
@@ -295,6 +296,7 @@ class Performer:
         if not admitted:
             self.trace("motion.fallback", trace_id, attrs={"reason": refused, **attrs}, texts=texts)
             return True
+        self.tried.did(draft, **texts)
         self.trace("motion.published", trace_id, texts=texts,
                    attrs={"motion_id": row["id"], "behavior_id": spec["behavior_id"], **attrs})
         if variants < VARIANTS and "prompt" in texts:
@@ -359,7 +361,8 @@ class Performer:
 
     def _variant(self, draft, generation, ended, owed):
         def wanted():
-            return self._active(ended) and (owed is None or self._owed.get(owed) is draft) and self.tried.current(draft)
+            return self._active(ended) and self.settings.backend == "generated" \
+                and (owed is None or self._owed.get(owed) is draft) and self.tried.current(draft)
         reason = None
         try:
             if not wanted() or self.service_url is None:
@@ -789,6 +792,7 @@ class Performer:
             token = self.settings.token()
             self._this_turn(generation)
             package = draft.package
+            self._start_service(ended, self._timeout(began, PERFORM_BUDGET))
             retarget, model = self._retarget_for(package, token, ended)
             self._in_time(began, PERFORM_BUDGET)
             stage = "generate"
@@ -804,6 +808,7 @@ class Performer:
             self._in_time(began, PERFORM_BUDGET)
             quality = clip.quality
             if checks:
+                self.tried.did(draft, **texts)
                 self.trace("motion.fallback", trace_id, texts=texts, attrs={
                     "reason": "quality", "checks": checks, "toe_min_cm": quality["toe_min_cm"],
                     "target_toe_min_cm": quality["target_toe_min_cm"], "pelvis_end": quality["pelvis_end"],
@@ -839,12 +844,13 @@ class Performer:
             admitted, reason = False, _reason(error, f"{stage}_failed")
             if not self.tried.current(draft):
                 texts = {}
-            elif reason == "busy" and "prompt" in texts:
+            elif reason in ("busy", "timeout") and "prompt" in texts:
                 self._owe(draft, generation, ended)
         if not admitted:
             self.trace("motion.fallback", trace_id, texts=texts,
                        attrs={"reason": reason, "total_ms": ms_between(began, self.clock())})
             return
+        self.tried.did(draft, **texts)
         self.trace("motion.published", trace_id, texts=texts, attrs={
             "motion_id": clip.id, "behavior_id": spec["behavior_id"], "made_ms": ms_between(called, offered),
             "tries": tries, "skin_offset_ratio": quality["skin_offset_ratio"],
@@ -978,7 +984,7 @@ class TriedStore:
     def _dir(self, package):
         return self.root / package.id
 
-    def begin(self, read_package, parts=(), recent=None):
+    def begin(self, read_package, parts=()):
         # Read the package outside the store lock. A removal during that read invalidates this draft too.
         owners = self._owners
         try:
@@ -990,9 +996,14 @@ class TriedStore:
         draft = Draft(package, parts, owners.get(package.id))
         with self._lock:
             self.check(draft)
-            if recent is not None:
-                self.recent = (*self.recent, (package.id, recent))[-RECENT:]
         return draft
+
+    def did(self, draft, prompt=None):
+        """She did it, or it does not come out, so she is to pick another in her next turns; prompt: None for one that is not
+        remembered."""
+        with self._lock:
+            if prompt is not None and self.current(draft):
+                self.recent = (*self.recent, (draft.package.id, prompt))[-RECENT:]
 
     def current(self, draft):
         return self._owners.get(draft.package.id) is draft.owner

@@ -166,6 +166,33 @@ class InstalledMotionTest(base.MotionCase):
             support.until(self, lambda: before)
         self.assertEqual(before, [True])
 
+    def test_the_first_motion_waits_for_a_service_that_starts_for_longer_than_a_question_to_it_may_take(self):
+        self.install()
+        motion = self.server.motion = Performer(self.settings, lambda *args: None, lambda: base.fixture_package(self.state / "pkg"),
+                                                self.state / "cache", offer=lambda spec: (True, None), client=self.provider, trace=self.trace,
+                                                retarget=base.FakeRetarget, installed=self.installed, service_url=COMPONENT,
+                                                generation=lambda: 4)
+        motion.show(True)
+        with mock.patch("motion.provider.DOCUMENT_TIMEOUT", 0.25), mock.patch("motion.performer.PERFORM_BUDGET", 20.0):
+            motion.start([("waves", 2.0)], 4, "trace-1")
+            support.until(self, lambda: self.traced)
+        self.assertEqual([(kind, attrs.get("reason")) for kind, _, attrs in self.traced], [("motion.published", None)])
+
+    def test_a_motion_the_user_tries_is_made_when_she_hides_while_the_service_still_starts(self):
+        self.install()
+        motion = self.server.motion = Performer(self.settings, lambda *args: None, lambda: base.fixture_package(self.state / "pkg"),
+                                                self.state / "cache", offer=lambda spec: (True, None), client=self.provider,
+                                                retarget=base.FakeRetarget, installed=self.installed, service_url=COMPONENT)
+        motion.show(True)
+        made = []
+        trying = threading.Thread(target=lambda: made.append(motion.try_motion("waves", 2.0)), daemon=True)
+        with mock.patch("motion.provider.DOCUMENT_TIMEOUT", 0.25):
+            trying.start()
+            support.until(self, lambda: self.installed.status().state == "starting")
+            motion.show(False)
+            trying.join(20)
+        self.assertEqual(len(made), 1)
+
     def test_an_update_ends_the_service_that_runs_from_the_old_files_and_the_next_request_runs_the_new_ones(self):
         self.install()
         data, entry = packages.archive(COMPONENT, "1.10", COMPONENT_PLATFORM, setup="")
