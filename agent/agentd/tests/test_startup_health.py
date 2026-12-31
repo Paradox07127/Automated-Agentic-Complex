@@ -128,6 +128,11 @@ class MainStartupTest(unittest.TestCase):
             time.sleep(.02)
         self.fail(f"agentd did not become ready: {body}")
 
+    def test_starting_loads_no_numpy(self):
+        # The app holds no bytecode of numpy, so each start would compile it again.
+        code = f"import sys; sys.path.insert(0, {str(AGENTD)!r}); import daemon.main; sys.exit('numpy' in sys.modules)"
+        self.assertEqual(subprocess.run([sys.executable, "-I", "-c", code], timeout=30).returncode, 0)
+
     def test_a_file_no_character_names_leaves_the_library_after_the_start(self):
         library = Path(tempfile.mkdtemp()) / "character-libraries/main"
         self.addCleanup(shutil.rmtree, library.parents[1])

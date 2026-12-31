@@ -17,8 +17,6 @@ import threading
 import time
 import zlib
 
-import numpy
-
 from brain.egress import redact, tagged_tree, untagged
 from infra.control_generated import ACTIONS, KEYS, MODIFIERS
 from infra.mcp_stdio import schema
@@ -574,6 +572,7 @@ def png(image):
 
 def pixels(image, left, top, right, bottom):
     """The bytes of a part of a PNG that is not interlaced."""
+    import numpy  # not at module level: it slows agentd's start
     data, width, height = png(image)
     packed, at = b"", 8
     while at < len(data):
