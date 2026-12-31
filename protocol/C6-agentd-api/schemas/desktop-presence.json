@@ -382,10 +382,22 @@
       "properties": {
         "until": {
           "type": "number"
+        },
+        "round": {
+          "type": "integer"
+        },
+        "rounds": {
+          "type": "integer"
+        },
+        "resting": {
+          "type": "boolean"
         }
       },
       "required": [
-        "until"
+        "until",
+        "round",
+        "rounds",
+        "resting"
       ],
       "additionalProperties": false
     },

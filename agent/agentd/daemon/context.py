@@ -58,7 +58,7 @@ class ContextMixin:
         since = user["absence"]["since"] if presence == "afk" else self._presence[1]
         jobs = self.character_agent.jobs
         return {"focus_state": focus["state"], "pending": len(self.broker.pending()), "presence": presence,
-                "presence_s": now - since, "focus": self.focus.running(), "busy_since": focus["busy_since"], "tool_since": focus["tool_since"],
+                "presence_s": now - since, "focus": self.focus.focusing(), "busy_since": focus["busy_since"], "tool_since": focus["tool_since"],
                 "own_job": bool(jobs and jobs.store.list(states=("queued", "running"), limit=1, coding=False)),
                 "doing": user["doing"], "meeting": user["doing"] in ("meeting", "sharing"),
                 "typing": user["typing"]}

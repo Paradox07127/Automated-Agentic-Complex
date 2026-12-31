@@ -16,6 +16,6 @@ When you leave the computer for a while, the Operator sits down and sleeps for a
 
 Touch the keyboard or mouse and she wakes up a few seconds later.
 
-**She does not sleep when**: you are watching a video, your microphone or camera is on, you are playing a full-screen game, or you are talking with her; a focus session has not ended; a task is running, or something waits for your approval.
+**She does not sleep when**: you are watching a video, your microphone or camera is on, you are playing a full-screen game, or you are talking with her; you are in a focus session (not in a break between rounds); a task is running, or something waits for your approval.
 
 This is part of her daily life and has no switch. If you only want her to be quiet, set [Proactive Interaction](app:features/speakWhen) to **Only When Asked**, or press {key:hk_hide} to hide her.

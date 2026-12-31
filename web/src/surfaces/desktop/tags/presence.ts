@@ -210,6 +210,14 @@ interface ColumnInput {
   auto: boolean;
 }
 
+/** The round or the break of the focus session and the minutes left in it, null when none runs. */
+export function focusLine(p: DesktopPresence | null, now: number): string | null {
+  if (!p?.focus) return null;
+  const { until, round, rounds, resting } = p.focus, minutes = Math.ceil((until * 1000 - now) / 60_000);
+  if (minutes <= 0) return null;
+  return rounds === 1 ? i18next.t('surfaces:chip.focus', { minutes }) : i18next.t(resting ? 'surfaces:chip.focusBreak' : 'surfaces:chip.focusRound', { round, rounds, minutes });
+}
+
 const PRIMARY_MAX = 3;
 const DOING_MAX = 3;
 /** The marks under her face that CHIP_COLUMN has room for. */
@@ -257,7 +265,7 @@ export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number
     const word = words[key];
     return word ? [{ key, label: t(word[0] as 'surfaces:presence.task.look'), shape: word[1], work: true }] : [];
   });
-  const minutes = p?.focus ? Math.ceil((p.focus.until * 1000 - now) / 60_000) : 0;
+  const focus = focusLine(p, now);
   const dailies = (p?.dailies ?? []).map(({ game: id, task, done, total, stopping }): Doing => {
     const game = t(`surfaces:chip.dailiesGame.${id}`);
     return {
@@ -268,7 +276,7 @@ export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number
   const shows = eye === 'glance' ? 'observe' : activity;
   // Beside work of hers her pose tells nothing, and her company nothing beside what she keeps company to.
   // 一起看's own mark tells what she looks at.
-  const body = shows !== null && shows !== 'cards' && !(shows === 'observe' && watch) && !run.work && !speaking && !(shows === 'accompany' && (agents.length > 0 || minutes > 0));
+  const body = shows !== null && shows !== 'cards' && !(shows === 'observe' && watch) && !run.work && !speaking && !(shows === 'accompany' && (agents.length > 0 || focus !== null));
   // The order is the priority: what she does for the user now, what works for them behind, what she does by herself.
   const going = [
     eye === 'read' && { ...bodyOf('observe'), key: 'look' as const },
@@ -282,7 +290,7 @@ export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number
     ...feature(eye === 'read' ? { ...ASKED, look: undefined } : ASKED),
     downloads > 0 && { key: 'downloads' as const, label: t('surfaces:presence.downloads', { count: downloads }), shape: 'download' as const, work: true },
     !collaboration && body && bodyOf(shows),
-    minutes > 0 && { key: 'focus' as const, label: t('surfaces:chip.focus', { minutes }), shape: 'timer' as const, work: false },
+    focus !== null && { key: 'focus' as const, label: focus, shape: 'timer' as const, work: false },
     ...feature(UPKEEP),
   ].filter((d) => d !== false && d.shape !== null && (!auto || d.key === 'look')) as Doing[];
   const signs = ([

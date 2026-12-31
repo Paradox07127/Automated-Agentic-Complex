@@ -1184,7 +1184,7 @@ export interface DesktopPresenceResponse {
     waiting: number;
   };
   agent: { state: string; since: number | null };
-  focus: { until: number } | null;
+  focus: { until: number; round: number; rounds: number; resting: boolean } | null;
   dailies: Array<{ game: 'endfield' | 'arknights'; task: string | null; done: number; total: number; stopping: boolean }>;
   voice: { muted: boolean };
 }
@@ -2738,6 +2738,9 @@ export interface AgentdResponses {
 /** protocol/C6-agentd-api/schemas/desktop-sessions-seen-request.json */
 export interface DesktopSessionsSeenRequestRequest { session_id: string; updated_at?: number | null }
 
+/** protocol/C6-agentd-api/schemas/focus-extend-request.json */
+export interface FocusExtendRequestRequest { minutes: number }
+
 /** protocol/C6-agentd-api/schemas/desktop-inbox-unread-request.json */
 export interface DesktopInboxUnreadRequestRequest { kind: 'line' | 'thought'; id: string; text: string; conversation_id?: string }
 
@@ -3536,6 +3539,7 @@ export interface BlacklistRemoveRequestRequest { field: 'bundle_ids' | 'app_name
 /** The body type of each route with a request schema. */
 export interface AgentdRequests {
   'POST /desktop/sessions/seen': DesktopSessionsSeenRequestRequest;
+  'POST /focus/extend': FocusExtendRequestRequest;
   'POST /desktop/inbox/unread': DesktopInboxUnreadRequestRequest;
   'POST /desktop/inbox/notice': DesktopInboxNoticeRequestRequest;
   'POST /desktop/inbox/read': DesktopInboxReadRequestRequest;

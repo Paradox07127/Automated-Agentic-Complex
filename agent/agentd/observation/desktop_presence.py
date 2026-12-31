@@ -20,7 +20,7 @@ _KINDS = {
     'outfit': ('avatar_outfit', 'avatar_outfits_list'),
     'remember': ('memory_propose',),
     'schedule': ('timed',),
-    'focus': ('focus_start', 'focus_stop', 'focus_status'),
+    'focus': ('focus_start', 'focus_extend', 'focus_skip_break', 'focus_stop', 'focus_status'),
     'dailies': ('game_dailies', 'game_dailies_setup'),
     'cards': ('card_table',),
     'dispatch': ('work_start', 'work_manage'),
@@ -191,12 +191,11 @@ def snapshot(server, now=None):
     pending['waiting'] = len(waiting) + sum(s['status'] == 'needs_you' and s['id'] not in asking for s in shown)
     ended = [(row['effective_state'], row['since']) for row in work if row['effective_state'] in ('done', 'error')]
     agent = agent_state({'sessions': work}, waiting, ended, now)
-    focus = server.focus.presence()
     return {'sampled_at': now, 'role': role, 'agents': _agents(sessions), 'tasks': _tasks(server),
             'sessions': shown[:SESSIONS_SHOWN], 'pending': pending,
             # The page tells one failure or end from the next by its time; another state's moves with every tool.
             'agent': {'state': agent['state'], 'since': agent['since'] if agent['state'] in ('failed', 'done') else None},
-            'focus': focus and {'until': focus['until']}, 'dailies': _dailies(server), 'voice': {'muted': server.muted}}
+            'focus': server.focus.presence(), 'dailies': _dailies(server), 'voice': {'muted': server.muted}}
 
 
 class PresenceFeed:

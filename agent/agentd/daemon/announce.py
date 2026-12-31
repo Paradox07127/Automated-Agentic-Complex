@@ -36,7 +36,9 @@ ANNOUNCE_TTL = 15.0  # seconds what she wants to say waits in its slot for speec
 CARD_TELLS = ("dnd", "meeting", "fullscreen")  # the user is there and sees the card
 TERMINAL = frozenset({"session_failed", "task_interrupted", "reminder_due", "reminder_missed", "timed_failed"})
 # A line of hers in the conversation, by what its history says of it.
-TOLD = {"focus_done": "The focus session ended; its recap was told.", **dict.fromkeys(
+TOLD = {"focus_done": "The focus session ended; its recap was told.",
+        "focus_round": "A round of the focus session ended and a break began; the round's recap was told.",
+        "focus_back": "The break of the focus session ended and the next round began; the user was called back.", **dict.fromkeys(
     ("dailies_done", "dailies_failed"), "The run of the game's dailies ended; how it ended was told.")}
 ANSWER_AFTER = 3.0  # seconds she is free before a waiting answer goes on: that the user speaks is reported up to 2 s late
 REPORT_RETRY = 30.0  # seconds
@@ -429,7 +431,8 @@ class AnnounceMixin:
         """True when it is said, now or when she is free, or its card alone tells it."""
         kind, level = announcement["kind"], announcement["level"]
         later = None  # why a due reminder waits for _say_later
-        if level == TIMED and not announcement.get("silent") and self._announces_aloud():
+        due = level == TIMED and "timed_revisions" in announcement
+        if due and not announcement.get("silent") and self._announces_aloud():
             refused = self.gate.check(kind, level)
             if refused in (None, *SOON_OVER):
                 later = refused or ("busy" if self._streaming_lines or self.talks() or self.sounding() else None)
@@ -454,7 +457,7 @@ class AnnounceMixin:
                         and self.start_line(f"announce-{item['seq']}", TOLD[kind],
                                             source="announce", scripted=(kind, announcement["headline"])) is not False:
                     return True
-        waits = reason in SOON_OVER and level == RESULT
+        waits = reason in SOON_OVER and level != OWN and not due
         if not (speak or waits) or not self._announces_aloud():
             if speak and not self.closing:
                 self._text_announcement(item["seq"], announcement["headline"], kind)
@@ -477,7 +480,7 @@ class AnnounceMixin:
             if self.spatial.dancing():  # it began since
                 return False
             if waits or self._switching or self._streaming_lines or self.spatial.at_table() \
-                    or level != TIMED and (self.sounding() or self.live.active()):
+                    or not due and (self.sounding() or self.live.active()):
                 self._announce_slots[key] = (now, item["seq"], announcement["headline"], kind, announcement.get("timed_revisions"), level)
             else:
                 self._voice_announcement(item["seq"], announcement["headline"], kind)
@@ -528,25 +531,35 @@ class AnnounceMixin:
         self.announce({"ts": time.time(), "level": OWN, "kind": "store_restored", "project": None, "session_id": None,
                        "headline": self._headlines()["store_restored"].format(time=at), "detail": None, "origin": None, "silent": True})
 
-    def focus_start(self, minutes):
-        started = self.focus.start(minutes)
+    def focus_start(self, minutes, **rounds):
+        started = self.focus.start(minutes, **rounds)
         self.focus.sync_gate(self.gate)
         return started
 
+    def focus_skip_break(self):
+        now = self.focus.skip_break()
+        self.focus.sync_gate(self.gate)
+        return now
+
     def focus_stop(self):
-        session = self.focus.stop()
-        if session is not None:
-            self._focus_ended(session)
-        return session is not None
+        ended = self.focus.stop()
+        if ended is not None:
+            self.focus.sync_gate(self.gate)
+            self._tell_focus(ended, stopped=True)
+        return ended is not None
 
     def _focus_due(self):
-        session = self.focus.due()
-        if session is not None:
-            self._focus_ended(session)
+        ended = self.focus.due()
+        if ended:
+            self.focus.sync_gate(self.gate)
+            if len(ended) == 1:  # what passed while the computer slept is not told
+                self._tell_focus(ended[0])
 
-    def _focus_ended(self, session):
-        self.focus.sync_gate(self.gate)
-        self.announce({"ts": time.time(), "level": RESULT, "kind": "focus_done", "headline": self.focus.recap(session),
+    def _tell_focus(self, ended, stopped=False):
+        """ended: the round or the break that is over."""
+        kind, headline = self.focus.recap(ended, stopped)
+        # The user may be away from the computer in a break: as a reminder, the call back does not wait for them.
+        self.announce({"ts": time.time(), "level": TIMED if kind == "focus_back" else RESULT, "kind": kind, "headline": headline,
                        "project": None, "session_id": None, "detail": None, "origin": None})
 
     def tell_dailies(self, run):

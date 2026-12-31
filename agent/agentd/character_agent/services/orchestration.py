@@ -12,7 +12,7 @@ from tool_gateway.registry import ToolSource, tool
 
 def _starts(name, args):
     """Whether the call starts or adds something, which the harness may send again."""
-    return name == 'work_start' or name == 'timed' and args.get('action') in ('add', 'run_now') \
+    return name in ('work_start', 'focus_extend') or name == 'timed' and args.get('action') in ('add', 'run_now') \
         or name == 'game_dailies' and args.get('action') == 'start' or name == 'card_table' and args.get('action') == 'deal'
 
 

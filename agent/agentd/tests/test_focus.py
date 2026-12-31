@@ -1,4 +1,5 @@
 """Focus suppresses interruptions until it ends, including across restarts."""
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -37,7 +38,7 @@ class FocusTest(unittest.TestCase):
             focus = Focus(path)
             with patch("character.focus.atomic_write_json", side_effect=OSError), self.assertRaises(OSError):
                 focus.start(25)
-            self.assertFalse(focus.running())
+            self.assertIsNone(focus.public())
             self.assertEqual(focus.start(25), Focus(path).public())
 
     def test_a_failed_stop_or_expiry_can_be_retried_once(self):
@@ -48,7 +49,7 @@ class FocusTest(unittest.TestCase):
                 focus = Focus(path, clock=lambda: now)
                 started = focus.start(25)
                 now += (26 if expired else 10) * 60
-                end = focus.due if expired else focus.stop
+                end = (lambda: next(iter(focus.due()), None)) if expired else focus.stop
                 with patch.object(Path, "unlink", side_effect=OSError), self.assertRaises(OSError):
                     end()
                 self.assertEqual(focus.public(), started)
@@ -65,8 +66,112 @@ class FocusTest(unittest.TestCase):
             first.session_done("claude:A")
             now[0] += 600
             again = Focus(path, clock=lambda: now[0])
-            self.assertTrue(again.running())
+            self.assertTrue(again.focusing())
             self.assertEqual(again.public(), started)
             self.assertEqual(again.session["counts"]["sessions"], 1)
             now[0] += 1200
-            self.assertFalse(Focus(path, clock=lambda: now[0]).running())  # its window ended while agentd was down
+            self.assertIsNone(Focus(path, clock=lambda: now[0]).public())  # its window ended while agentd was down
+
+
+class RoundsTest(unittest.TestCase):
+    """Rounds of 25 minutes with breaks of 5, by the minute since they began."""
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path, self.minute, self.told = Path(tmp.name) / "focus.json", 0, []
+        self.server = AnnounceMixin()
+        self.server.gate = Gate(enabled=True)
+        self.server.announce = lambda said: self.told.append((said["kind"], said["headline"]))
+        self.restart()
+
+    def restart(self):
+        self.server.focus = Focus(self.path, clock=lambda: self.minute * 60, language=lambda: "zh-Hans")
+        self.server.focus.sync_gate(self.server.gate)
+
+    def at(self, minute):
+        """(round, whether a break runs, minutes left, why she holds back her own line), or None once it is over."""
+        self.minute = minute
+        self.server._focus_due()
+        now = self.server.focus.public()
+        return now and (now["round"], now["resting"], now["until"] / 60 - minute, self.server.gate.check("back"))
+
+    def test_each_round_ends_with_its_recap_each_break_with_a_call_back_and_the_last_round_ends_it(self):
+        self.server.focus_start(25, rounds=2, break_minutes=5)
+        self.assertEqual(self.at(24), (1, False, 1, "focus"))
+        self.server.focus.count("reminders")
+        self.assertEqual(self.at(25), (1, True, 5, None))
+        self.server.focus.count("approvals")  # in the break: of no round
+        self.assertEqual(self.at(30), (2, False, 25, "focus"))
+        self.assertIsNone(self.at(55))
+        self.assertIsNone(self.server.gate.check("back"))
+        self.assertEqual(self.told, [
+            ("focus_round", "第 1 轮专注了 25 分钟：送达了 1 条提醒。休息 5 分钟，还有 1 轮。"),
+            ("focus_back", "休息结束，第 2 轮开始，一共 2 轮。"),
+            ("focus_done", "第 2 轮专注了 25 分钟。2 轮都做完了，好好休息一下。")])
+        self.assertFalse(self.path.exists())
+
+    def test_time_in_a_break_counts_for_no_kind_of_app(self):
+        self.server.focus_start(25, rounds=2, break_minutes=5)
+        self.at(25)
+        for second in range(0, 120, 4):
+            self.server.focus.beat("coding", self.minute * 60 + second, True)
+        self.at(30)
+        self.assertEqual(self.server.focus.session["categories"], {})
+
+    def test_added_minutes_move_only_what_runs_now(self):
+        with self.assertRaisesRegex(ValueError, "no_focus"):
+            self.server.focus.extend(10)
+        self.server.focus_start(25, rounds=2, break_minutes=5)
+        self.server.focus.extend(10)
+        self.assertEqual(self.at(34), (1, False, 1, "focus"))
+        self.assertEqual(self.at(35), (1, True, 5, None))
+        self.server.focus.extend(3)
+        self.assertEqual(self.at(42), (1, True, 1, None))
+        self.assertEqual(self.at(43), (2, False, 25, "focus"))
+        self.restart()
+        self.assertEqual(self.at(44), (2, False, 24, "focus"))
+        self.assertEqual(self.told[0][1], "第 1 轮专注了 35 分钟。休息 5 分钟，还有 1 轮。")
+
+    def test_a_skipped_break_begins_the_next_round_now(self):
+        self.server.focus_start(25, rounds=2, break_minutes=5)
+        with self.assertRaisesRegex(ValueError, "no_break"):
+            self.server.focus_skip_break()
+        self.at(25)
+        self.minute = 27
+        self.server.focus_skip_break()
+        self.assertEqual(self.at(27), (2, False, 25, "focus"))
+        self.assertEqual([kind for kind, _ in self.told], ["focus_round"])
+
+    def test_the_user_ends_all_rounds_at_once(self):
+        for minute, line in ((10, "第 1 轮专注了 10 分钟。专注到这里结束。"), (27, "专注结束了，3 轮做完了 1 轮。")):
+            with self.subTest(minute):
+                self.minute = 0
+                self.server.focus_start(25, rounds=3, break_minutes=5)
+                self.at(minute)
+                self.assertTrue(self.server.focus_stop())
+                self.assertEqual(self.told[-1], ("focus_done", line))
+                self.assertIsNone(self.at(minute))
+
+    def test_after_a_sleep_over_several_stages_it_goes_on_at_the_right_one_and_tells_nothing_missed(self):
+        self.server.focus_start(25, rounds=4, break_minutes=5)
+        self.assertEqual(self.at(57), (2, True, 3, None))
+        self.assertEqual(self.at(119), None)
+        self.assertEqual(self.told, [])
+        self.assertIsNone(self.server.gate.check("back"))
+
+    def test_a_restart_goes_on_at_the_round_or_break_of_the_time_and_tells_nothing_missed(self):
+        self.server.focus_start(25, rounds=2, break_minutes=5)
+        for minute, stage in ((26, (1, True, 4, None)), (31, (2, False, 24, "focus")), (56, None)):
+            self.minute = minute
+            self.restart()
+            self.assertEqual(self.server.gate.focus, stage is not None and not stage[1])
+            self.assertEqual(self.at(minute), stage)
+        self.assertEqual(self.told, [])
+
+    def test_a_session_saved_before_there_were_rounds_is_one_round(self):
+        self.path.write_text(json.dumps({"start": 0, "end": 1500, "minutes": 25, "started_by": "user", "categories": {},
+                                         "counts": {"sessions": 0, "approvals": 0, "reminders": 0}}), encoding="utf-8")
+        self.restart()
+        self.assertEqual(self.at(24), (1, False, 1, "focus"))
+        self.assertIsNone(self.at(25))
+        self.assertEqual(self.told, [("focus_done", "这次专注了 25 分钟。休息 5 分钟？")])

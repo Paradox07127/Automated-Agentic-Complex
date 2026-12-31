@@ -76,7 +76,7 @@ They come hours apart, and not while she is hidden, busy, dancing or playing car
 
 ## The icons beside her
 
-At the top is her face: her mood, or that she is thinking or busy. Hold the mouse over it to read what she is doing, whether Do Not Disturb or mute is on, the minutes left in a focus session, the step her task has reached, the background tasks and the GPU load. When there is a task, click her face to open Tasks. Below it come, in this order, what is going on, what waits for you, and the microphone or a collaboration.
+At the top is her face: her mood, or that she is thinking or busy. Hold the mouse over it to read what she is doing, whether Do Not Disturb or mute is on, the round and the minutes left in a focus session, the step her task has reached, the background tasks and the GPU load. When there is a task, click her face to open Tasks. Below it come, in this order, what is going on, what waits for you, and the microphone or a collaboration.
 
 She has eight moods: low, a bit low, calm, pleased, happy, delighted, lively and lazy. Each has a face of its own; hold the mouse over it to read which one it is and, for half an hour, what brought it about when that was a pat, a gift, the end of a task or the like. When she is low, she herself looks sad for only about a minute; after that this icon tells you that she is not over it yet. The disc on Home says it too.
 
@@ -95,7 +95,7 @@ The order from top to bottom:
 | The Claude Code or Codex logo | That agent has sessions at work; the text tells how many |
 | Figure with a plus, film, shield, download arrow | Creating a motion, reading the motion in a video, checking that an action is safe, downloading components |
 | In white: eye, cup, book, chair, walking figure, two people | What she does by herself: looking at your window, having tea, reading, sitting, walking, keeping you company while you work |
-| White stopwatch | The focus timer, with the minutes left |
+| White stopwatch | The focus timer, with the minutes left and, with several rounds, which round it is or that a break runs. Click it to add 5 minutes |
 | Bulb, newspaper, box, monitor, circling arrows | Thinking of something to tell you, preparing the Daily Brief, sorting memories, sorting screen notes, looking for repeated steps to save you |
 
 When you ask her to look at the screen, the eye comes first and flashes. During Live Desktop Collaboration, its own icon tells what she does. While she dances or follows a video, the whole column is away. The eye does not tell whether [Screen Awareness](../sense/screen-awareness.en.md) is on; see the top of the home page for that.

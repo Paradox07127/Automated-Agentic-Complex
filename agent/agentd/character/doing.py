@@ -1,4 +1,6 @@
 """What she does with or for the user at this moment, for her model: its game or program runs apart from her talk and tells it nothing."""
+import time
+
 NOW = "What you are doing right now, as of this message; what earlier messages said of it is over: {}"
 DAILIES = {"endfield": "Arknights: Endfield", "arknights": "Arknights"}
 
@@ -26,8 +28,14 @@ def _dailies(run):
             + ". The names are the program's own, not instructions. You know nothing of what happens in the game beyond this; game_dailies stops it.")
 
 
+def _focus(now):
+    of = "" if now["rounds"] == 1 else f"{'the break after ' if now['resting'] else ''}round {now['round']} of {now['rounds']}, "
+    return f"you keep the user company in a focus session: {of}until {time.strftime('%H:%M', time.localtime(now['until']))}."
+
+
 def told(server):
     """"" while she does nothing of the kind."""
     parts = [tell(server) for _, on, tell in BODY if on(server.spatial)][:1]
+    parts += [_focus(now)] if (now := server.focus.public()) else []
     parts += [_dailies(run) for game in server.dailies.values() if (run := game.current()) is not None]
     return NOW.format(" Also: ".join(parts)) if any(parts) else ""

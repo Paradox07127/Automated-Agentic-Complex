@@ -124,7 +124,7 @@ it('of all that goes on shows what matters most to the user first, and folds the
   const t = Date.now() / 1000;
   const busy: DesktopPresence = {
     sampled_at: t, role: role({ state: 'running_tool', tool: 'web', background: [{ run_id: 'b', title: '写周报', tool: 'write' }], body: { activity: 'sit', mood: null, mood_why: null } }),
-    agents: [{ agent: 'claude', sessions: 2, titles: ['修登录'], session_id: null }, { agent: 'codex', sessions: 1, titles: [], session_id: null }], tasks: ['memory', 'motion'], focus: { until: t + 90 },
+    agents: [{ agent: 'claude', sessions: 2, titles: ['修登录'], session_id: null }, { agent: 'codex', sessions: 1, titles: [], session_id: null }], tasks: ['memory', 'motion'], focus: { until: t + 90, round: 1, rounds: 1, resting: false },
   };
   await h.push.presence(busy);
   expect(marks()).toEqual(['上网查资料中', '后台任务 1 个', 'Claude Code 工作中 │ 会话 2 个']);
@@ -150,6 +150,29 @@ it('tells how far the game dailies are, and the task under way in the tip', asyn
   expect(await told([endfield, { game: 'arknights', task: '刷理智', done: 4, total: 6, stopping: true }])).toEqual(['终末地日常 1/3', '正在停下明日方舟日常']);
   expect(tipOf('dailies:endfield')).toEqual(['终末地日常 1/3', '信用商店']);
   expect(await told([])).toEqual([]);
+});
+
+it('tells the round or the break of the focus session, and a press on its mark adds five minutes', async () => {
+  const h = mount();
+  const request = vi.spyOn(h.bridge.agentd, 'request').mockResolvedValue({ status: 200, body: { ok: true } } as never);
+  const notice = vi.spyOn(h.bridge.desktop, 'notice');
+  const t = Date.now() / 1000;
+  const focus = { until: t + 12 * 60 - 30, round: 2, rounds: 4, resting: false };
+  const says = async (now: DesktopPresence['focus']) => {
+    await h.push.presence({ sampled_at: t, role: role(), focus: now });
+    return [tipOf('focus'), tipOf('mood').at(-1)];
+  };
+  expect(await says(focus)).toEqual([['专注第 2/4 轮 │ 剩余 12 分钟'], '专注第 2/4 轮 │ 剩余 12 分钟']);
+  expect(await says({ ...focus, resting: true })).toEqual([['第 2/4 轮后休息 │ 剩余 12 分钟'], '第 2/4 轮后休息 │ 剩余 12 分钟']);
+  // The capsule says what the press does, only under the pointer.
+  expect(screen.queryByText('+5 分钟')).toBeNull();
+  tipOf('focus');
+  screen.getByText('+5 分钟');
+  await press(marks()[0]!);
+  expect(request.mock.calls.filter(([method]) => method === 'POST')).toEqual([['POST', '/focus/extend', { minutes: 5 }, undefined]]);
+  request.mockResolvedValue({ status: 409, body: { error: 'no_focus' } } as never);
+  await press(marks()[0]!);
+  expect(notice.mock.lastCall![0]).toMatch(/^操作失败/);
 });
 
 it('tells that she speaks while her voice plays, but for her work', async () => {
@@ -195,9 +218,9 @@ it('tells in the tip of her face her states that hold no icon', async () => {
   const h = mount();
   const t = Date.now() / 1000;
   await h.push.presence({ sampled_at: t, role: { state: 'running_tool', tool: 'read', run_id: 'r1', since: t, background: [{ run_id: 'b', title: null, tool: null }], failed: [], body: { activity: null, mood: null, mood_why: null } },
-    sessions: [{ id: 's1', status: 'done', own_app: false, updated_at: t }], focus: { until: t + 90 }, voice: { muted: true } });
+    sessions: [{ id: 's1', status: 'done', own_app: false, updated_at: t }], focus: { until: t + 90, round: 1, rounds: 1, resting: false }, voice: { muted: true } });
   await h.push.state(state({ quiet: true, gpuLoad: 'background' }));
-  expect(marks()).toEqual(['读取文件中', '后台任务 1 个', '专注 剩余 2 分钟']);
+  expect(marks()).toEqual(['读取文件中', '后台任务 1 个', '专注 剩余 2 分钟\n+5 分钟']);
   fireEvent.mouseEnter(document.querySelector('[data-item="mood"]')!);
   expect(Array.from(screen.getByRole('tooltip').children, (line) => line.textContent)).toEqual(
     ['在处理任务：读取文件中', '免打扰中', '已静音', '专注 剩余 2 分钟', '后台任务 1 个', '其他程序显卡占用较高，画面可能卡顿']);

@@ -38,6 +38,7 @@
   {"method": "GET", "path": "/blacklist", "surfaces": ["main"], "response": "blacklist.json"},
   {"method": "GET", "path": "/desktop/presence", "surfaces": ["main"], "response": "desktop-presence.json"},
   {"method": "POST", "path": "/desktop/sessions/seen", "surfaces": ["main", "stack"], "plugin": "coding_sessions"},
+  {"method": "POST", "path": "/focus/extend", "surfaces": ["stack"], "plugin": "light_ai"},
   {"method": "GET", "path": "/desktop/inbox", "surfaces": ["main", "stack"], "response": "desktop-inbox.json"},
   {"method": "POST", "path": "/desktop/inbox/unread", "surfaces": ["stack"], "response": "desktop-inbox.json"},
   {"method": "POST", "path": "/desktop/inbox/unread/open", "surfaces": [], "response": "desktop-inbox-unread-open.json"},

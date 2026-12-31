@@ -144,18 +144,21 @@ class TimedServerTest(unittest.TestCase):
                     if doing != "idle" or dnd:
                         self.assertEqual(card["presentation"]["mode"], "card" if dnd else "sound")
 
-    def test_a_result_that_ends_while_the_user_speaks_is_said_after(self):
+    def test_a_result_and_a_break_that_end_while_the_user_speaks_are_said_after(self):
         self.server.character_agent = None
-        self.server.gate.user = lambda: user(user_speaking=True)
-        self.server.announce({"ts": self.now, "level": "P1", "kind": "session_failed", "headline": "出错了", "project": None,
-                              "session_id": None, "detail": None, "origin": None})
-        self.now += 20
-        self.server._announce_due()
-        self.assertEqual(self.server.speech.calls, [])
-        self.server.gate.user = user
-        self.server._cut("barge_in")  # the talk key again
-        self.server._announce_due()
-        self.assertEqual([c[2] for c in self.server.speech.calls if c[0] == "speak"], ["出错了"])
+        for level, kind in (("P1", "session_failed"), ("P0", "focus_back")):
+            with self.subTest(kind):
+                self.server.speech.calls.clear()
+                self.server.gate.user = lambda: user(user_speaking=True)
+                self.server.announce({"ts": self.now, "level": level, "kind": kind, "headline": kind, "project": None,
+                                      "session_id": None, "detail": None, "origin": None})
+                self.now += 20
+                self.server._announce_due()
+                self.assertEqual(self.server.speech.calls, [])
+                self.server.gate.user = user
+                self.server._cut("barge_in")  # the talk key again
+                self.server._announce_due()
+                self.assertEqual([c[2] for c in self.server.speech.calls if c[0] == "speak"], [kind])
 
     def test_a_missed_reminder_that_the_user_settles_before_it_can_be_said_is_not_said(self):
         self.server.gate.user = lambda: user(user_speaking=True)

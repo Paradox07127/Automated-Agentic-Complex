@@ -150,6 +150,8 @@ REGISTRY = (
           response="desktop-presence.json"),
     Route("POST", "/desktop/sessions/seen", UI, ("main", "stack"), plugins=("coding_sessions",),
           action="_desktop_session_seen", request="desktop-sessions-seen-request.json"),
+    Route("POST", "/focus/extend", UI, ("stack",), plugins=("light_ai",), action="_focus_extend",
+          request="focus-extend-request.json", neutral=True),
     Route("GET", "/desktop/inbox", UI, ("main", "stack"), plugins=(), owner=INBOX, action="show",
           response="desktop-inbox.json"),
     Route("POST", "/desktop/inbox/unread", UI, ("stack",), plugins=(), owner=INBOX, action="add_unread",

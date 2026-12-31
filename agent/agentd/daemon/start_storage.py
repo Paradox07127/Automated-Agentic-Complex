@@ -209,7 +209,7 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
         server.character_since = memory.character_came(server.character)
     server.focus = Focus(paths.focus(state_dir), clock=lambda: server.clock(),
                          language=server.word_language)
-    server.gate.focus = server.focus.running()
+    server.focus.sync_gate(server.gate)
     server.load_receipts(store_db)
     server.load_quiet()
     server.desk = DeskLog(store_db, retention=server.history_retention)

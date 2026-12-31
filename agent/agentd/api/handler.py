@@ -321,6 +321,14 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         self.server.presence_feed.poke()
         return self.json(200, {'seen': seen})
 
+    def _focus_extend(self, body):
+        try:
+            self.server.focus.extend(body['minutes'])
+        except ValueError as error:
+            return self.json(409, {'error': str(error)})
+        self.server.presence_feed.poke()
+        return self.json(200, {'ok': True})
+
     def _state(self):
         return self.json(200, {"epoch": self.server.registry.epoch,
                                 "character": self.server.character,

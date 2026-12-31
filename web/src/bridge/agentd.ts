@@ -85,6 +85,9 @@ export const del = <T>(path: string, body?: unknown) => call<T>('DELETE', path, 
 /** 免打扰 until `untilMs`, Infinity for until it is ended; null ends it (main and stack). */
 export const setQuiet = (untilMs: number | null) => put<ObservationQuietResponse>('/observation/quiet', quiet(untilMs));
 
+/** Adds minutes to the round or the break of the focus session that runs now (stack surface only). */
+export const extendFocus = (minutes: number) => post<{ ok: boolean }>('/focus/extend', { minutes });
+
 /** 一起看 of `window`, in place of the one before; refused 409 `hidden` or `quiet`. */
 export const startWatch = (window: WatchWindow) => post<WatchStateResponse>('/watch/start', { window });
 export const stopWatch = () => post<WatchStateResponse>('/watch/stop');

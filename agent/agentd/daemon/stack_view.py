@@ -150,10 +150,11 @@ class StackView:
 
     def _place(self, a, now):
         ident, terminal, reminder = f"announce-{a['seq']}", a.get("state") == "terminal", a["kind"].startswith("reminder_")
-        kind = "reminder" if reminder else "done" if a["kind"] in ("focus_done", "dailies_done") else "error" if a["level"] == "P1" \
+        kind = "reminder" if reminder else "done" if a["kind"] in ("focus_done", "focus_round", "focus_back", "dailies_done") else "error" if a["level"] == "P1" \
             else "done" if terminal else "external" if a["kind"].startswith("integration_") else "brief"
         settings = self._notify()
-        mode = "card" if kind == "external" else settings["modes"].get(kind, "silent")
+        # The end of a break calls the user back, as a reminder does.
+        mode = "card" if kind == "external" else settings["modes"].get("reminder" if a["kind"] == "focus_back" else kind, "silent")
         if mode == "silent" or reminder and a.get("silent"):
             return
         noted = settings["system"] and kind not in ("brief", "external")

@@ -58,8 +58,8 @@ BUILTIN = {
     # side: the reply to what the user says while she works; it may set down what needs no file and no screen.
     **_family("memory", ("actions", "side"), ("memory_propose",)),
     **_family("orchestration", ("actions", "side"), (
-        "timed", "focus_start", "focus_stop", "focus_status", "game_dailies",
-        "card_table")),
+        "timed", "focus_start", "focus_extend", "focus_skip_break", "focus_stop", "focus_status",
+        "game_dailies", "card_table")),
     **_family("orchestration", ("actions",), (
         "desktop_live", "work_start", "work_manage", "game_dailies_setup")),
     **_family("interaction", ("actions", "background"), ("ask_user",)),

@@ -293,7 +293,7 @@ class ServerTest(unittest.TestCase):
         for session, end in (("A", "Stop"), ("A", "Stop"), ("B", "Stop"), ("C", "StopFailure")):
             self.log("UserPromptSubmit", session, prompt="go")
             self.log(end, session)
-        self.assertIn("完成了 2 个智能体会话", self.server.focus.recap(self.server.focus.stop()))
+        self.assertIn("完成了 2 个智能体会话", self.server.focus.recap(self.server.focus.stop())[1])
 
     def test_forwarder_prints_the_card_decision(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as tmp:

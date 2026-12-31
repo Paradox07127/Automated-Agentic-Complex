@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CHIP_COLUMN, CHIP_PANEL, watchedName } from '../../../../protocol/ui-bridge/desktop.mts';
 import { getBridge, type DesktopAnchor, type DesktopState } from '../../bridge';
+import { extendFocus } from '../../bridge/agentd';
 import type { StackPayload } from '../../bridge/protocol';
 import { watchStack } from '../../bridge/stackWatch';
 import { useBackendRecovering } from '../../data/runtimeSnapshot';
@@ -24,12 +25,14 @@ import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
 import { reasonOrOff } from './reason';
 import { MoodMark, moodWord } from './tags/MoodMark';
-import { ACTIVE, columnOf, count, type Doing, doingOf, type PrimaryMark, sessionTarget, toolWord, uncarded } from './tags/presence';
+import { ACTIVE, columnOf, count, type Doing, doingOf, focusLine, type PrimaryMark, sessionTarget, toolWord, uncarded } from './tags/presence';
 import { taskLines, usePlans } from './tags/usePlans';
 import styles from './ChipRoot.module.css';
 
 /** A screen read lights the eye this long, and a glance shows it at least so long. */
 const LOOK_MS = 2000;
+/** What a press on the focus session's mark adds to its round or break. */
+const ADD_MINUTES = 5;
 
 /** Up to the first 。！？!? or the line's end: the tip of 未读. */
 function firstSentence(text: string): string {
@@ -76,6 +79,8 @@ interface Item {
   /** A line each. */
   tip: string[];
   cap?: string;
+  /** What a press does, on the capsule while the pointer is over the mark. */
+  does?: string;
   count?: number;
   flash?: boolean;
   work?: boolean;
@@ -221,7 +226,6 @@ export function ChipRoot() {
   const mirror = tipSide === 'left';
   const primaries = column.primary.map(primary);
   const mood = auto ? null : column.mood;
-  const focusLeft = presence?.focus ? Math.ceil((presence.focus.until * 1000 - now) / 60_000) : 0;
   const role = presence?.role, background = role?.background ?? [];
   const agent = plugins.personal_agent;
   // Her own run's plan, else the first background task.
@@ -230,6 +234,9 @@ export function ChipRoot() {
   const openTasks = own || behind ? () => bridge.window.openMain(navRoute({ page: 'tasks' })) : undefined;
   const isLine = (line: string | false | null | undefined) => typeof line === 'string';
   const going = (d: Doing): Item => {
+    if (d.key === 'focus') {
+      return { key: d.key, shape: d.shape!, label: d.label, tip: [d.label], does: t('chip.focusAdd', { minutes: ADD_MINUTES }), onClick: () => void extendFocus(ADD_MINUTES).catch(failNotice) };
+    }
     const lines = d.key === 'run' && own ? taskLines(null, own)
       : d.key === 'jobs' && agent ? background.map((b) => [...taskLines(b.title, plans[b.run_id]), b.tool && toolWord(b.tool)].filter(isLine).join(' │ ')).filter((line) => line !== '')
       : d.more ?? [];
@@ -257,7 +264,7 @@ export function ChipRoot() {
     ...(own ? taskLines(null, own) : []),
     state?.quiet && t('chip.quiet'),
     presence?.voice?.muted && t('chip.muted'),
-    focusLeft > 0 && t('chip.focus', { minutes: focusLeft }),
+    focusLine(presence, now),
     background.length > 0 && t('chip.background', { count: background.length }),
     ...(behind ? taskLines(behind.title, plans[behind.run_id]) : []),
     gpuLoad && t(gpuLoad === 'settings' ? 'chip.loadSettings' : 'chip.loadBackground'),
@@ -285,7 +292,7 @@ export function ChipRoot() {
           {items.map((it) => (
             <div key={it.key} className={styles.slot}>
               <span className={styles.hit} data-region="" {...hover(it.key)}>
-                <StatusMark shape={it.shape} label={it.label} cap={it.cap} count={it.count} flash={it.flash} work={it.work} mirror={mirror} onClick={it.onClick} />
+                <StatusMark shape={it.shape} label={it.does ? `${it.label}\n${it.does}` : it.label} cap={hovered === it.key && it.does || it.cap} count={it.count} flash={it.flash} work={it.work} mirror={mirror} onClick={it.onClick} />
               </span>
               {hovered === it.key && (
                 // Not `ref={keepIn}`: a new function has each draw place it again.
