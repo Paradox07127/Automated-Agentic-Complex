@@ -34,7 +34,7 @@ it('a consent change drops what the pages cached under the old consent and reads
   const observer = new QueryObserver(client, { queryKey: ['today', 'l1', '2026-10-31'], queryFn: async () => rows });
   const off = observer.subscribe(() => {});
   await waitFor(() => expect(observer.getCurrentResult().data).toEqual(['写了 HostLink 重连']));
-  const cached = [['memory', 'run', 'r1'], ['brief', 'day', '2026-10-31'], ['observe', 'evidence', 'e1'], DIAG_STATE_KEY];
+  const cached = [['memory', 'run', 'r1'], ['brief', 'day', '2026-10-31'], ['observe', 'evidence', 'e1'], DIAG_STATE_KEY, [...DIAG_STATE_KEY, 'context']];
   for (const key of cached) client.setQueryData(key, '引用');
   push({ ids: ['beh.window'] });
   for (const key of cached) expect(client.getQueryData(key)).toBe('引用');

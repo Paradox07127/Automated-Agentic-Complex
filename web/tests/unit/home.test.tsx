@@ -3,6 +3,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge, type DesktopState } from '../../src/bridge';
+import type { StreamEvent } from '../../src/bridge/protocol';
 import type { DesktopPresenceResponse, DiagStateResponse } from '../../src/bridge/agentd-routes.generated';
 import { createQueryClient } from '../../src/data/queryClient';
 import i18n from '../../src/i18n';
@@ -191,57 +192,91 @@ describe('功能 among the main pages', () => {
   });
 });
 
-it('names the app in front and what she does within seconds of a change, and says the backend is lost with no plug-in on', async () => {
-  setPlugins(Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), false])));
-  const { app, agentd } = getBridge();
+it('reads the app in front every 5 s and what she does once, then as agentd tells it, and says the backend is lost', async () => {
+  const { app, agentd, feed } = getBridge();
   const snap = await app.runtime();
   let push = (_: typeof snap) => {};
   vi.spyOn(app, 'onRuntime').mockImplementation((cb) => ((push = cb), cb(snap), () => {}));
+  const followers = new Set<{ event: (e: StreamEvent) => void; reload: () => void }>();
+  vi.spyOn(feed, 'subscribe').mockImplementation((event, reload) => {
+    const f = { event, reload };
+    followers.add(f);
+    return () => void followers.delete(f);
+  });
   const real = agentd.request;
-  let front = 'Figma', role: Partial<DesktopPresenceResponse['role']> = { body: { activity: 'accompany', mood: null, mood_why: null } };
-  const reading = async (method: Parameters<typeof real>[0], path: string, body?: unknown): Promise<never> => {
+  let front = 'Figma';
+  const presence = (await real<DesktopPresenceResponse>('GET', '/desktop/presence')).body!;
+  let role: DesktopPresenceResponse['role'] = { ...presence.role, body: { activity: 'accompany', mood: 'low', mood_why: null } };
+  const tell = (data: object) => act(() => {
+    followers.forEach((f) => f.event({ event: 'presence', id: null, data: JSON.stringify(data) }));
+    return vi.advanceTimersByTimeAsync(0);
+  });
+  let answer = async (): Promise<object> => ({ status: 200, body: { ...presence, role } });
+  const asked: string[] = [];
+  vi.spyOn(agentd, 'request').mockImplementation((async (method: 'GET', path: string, body?: unknown) => {
+    asked.push(path);
+    if (path === '/desktop/presence') return answer();
     const res = await real(method, path, body);
-    if (path === '/desktop/presence') return { ...res, body: { ...(res.body as DesktopPresenceResponse), role: { ...(res.body as DesktopPresenceResponse).role, ...role } } } as never;
-    if (path !== '/diag/state') return res as never;
-    const state = res.body as DiagStateResponse;
-    return { ...res, body: { ...state, context: { ...state.context, window: { ...state.context.window!, app: front } }, body: { ...state.body, activity: 'think' } } } as never;
-  };
-  vi.spyOn(agentd, 'request').mockImplementation(reading);
+    if (!path.startsWith('/diag/state')) return res;
+    const whole = res.body as DiagStateResponse;
+    const context = { ...whole.context, window: { ...whole.context.window!, app: front } };
+    return { ...res, body: path === '/diag/state' ? { ...whole, context } : { context } };
+  }) as never);
+  const reads = (path: string) => asked.filter((x) => x === path).length;
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
   mount();
   await act(() => vi.advanceTimersByTimeAsync(100));
   const card = () => document.querySelector('[data-stub="CharCard"]')!.textContent;
   expect(card()).toContain('Figma│陪你忙');
+  expect(document.body.textContent).toContain(i18n.t('home:page.mood', { mood: '低落' }));
   // Her own frame, not the one of a character that has none.
   expect(document.querySelector<HTMLElement>('[data-stub="CharCard"] [data-framed] i')!.style.backgroundImage).not.toContain('default');
   front = 'Blender';
-  role = { state: 'running_tool', tool: 'web' };
-  await act(() => vi.advanceTimersByTimeAsync(5_000));
+  await tell({ ...presence, role: { ...role, state: 'running_tool', tool: 'web' } });
+  expect(card()).toContain('Figma│上网查资料中');
+  // The feed's replay blanks the older ones.
+  await tell({ seq: 3 });
+  await act(() => vi.advanceTimersByTimeAsync(10_000));
   expect(card()).toContain('Blender│上网查资料中');
-  // Another character's activity is not hers, nor is the last one read hers once agentd stops answering.
-  const waiting: Array<(r: never) => void> = [];
-  vi.mocked(agentd.request).mockImplementation(async (method, path, body) => (path === '/desktop/presence' ? new Promise((r) => waiting.push(r)) : real(method, path, body)));
+  expect([reads('/desktop/presence'), reads('/diag/state'), reads('/diag/state?block=context')]).toEqual([1, 0, 3]);
+  // Events were lost: it is read again.
+  role = { ...role, body: { ...role.body, activity: null } };
+  await act(async () => followers.forEach((f) => f.reload()));
+  await act(() => vi.advanceTimersByTimeAsync(100));
+  expect(card()).not.toContain('│');
+  // A read on its way is older than what agentd tells meanwhile.
+  const waiting: Array<(r: object) => void> = [];
+  answer = () => new Promise((done) => waiting.push(done));
+  await act(async () => followers.forEach((f) => f.reload()));
+  await tell({ ...presence, role: { ...role, state: 'running_tool', tool: 'web' } });
+  waiting.splice(0).forEach((done) => done({ status: 200, body: { ...presence, role } }));
+  await act(() => vi.advanceTimersByTimeAsync(100));
+  expect(card()).toContain('上网查资料中');
+  // Another character's activity is not hers, nor is the last one heard hers once agentd is gone.
   act(() => push({ ...snap, character: { ...snap.character, current: 'another' } }));
   expect(card()).not.toContain('上网查资料中');
   act(() => push(snap));
   expect(card()).toContain('上网查资料中');
-  waiting.forEach((r) => r({ status: 0, body: null, error: { code: 'offline' } } as never));
+  act(() => push({ ...snap, visibility: { hidden: true } }));
+  expect(card()).not.toContain('上网查资料中');
+  waiting.forEach((done) => done({ status: 0, body: null, error: { code: 'offline' } }));
+  act(() => push({ ...snap, agentd_connection: 'offline' }));
   await act(() => vi.advanceTimersByTimeAsync(100));
   expect(card()).not.toContain('上网查资料中');
-  const asked = () => vi.mocked(agentd.request).mock.calls.filter(([, path]) => path === '/desktop/presence').length;
-  act(() => push({ ...snap, visibility: { hidden: true } }));
-  const before = asked();
-  await act(() => vi.advanceTimersByTimeAsync(11_000));
-  expect(asked()).toBe(before);
-  act(() => push(snap));
-  vi.mocked(agentd.request).mockImplementation(reading);
-  role = { state: 'idle', body: { activity: null, mood: null, mood_why: null } };
-  await act(() => vi.advanceTimersByTimeAsync(5_000));
-  expect(card()).toContain('Blender');
-  expect(card()).not.toMatch(/Blender│|空闲/);
-  act(() => push({ ...snap, agentd_connection: 'offline' }));
   expect(screen.getByRole('group', { name: '组件状态' }).textContent).toContain(i18n.t('home:status.conn.lost'));
+  // Back again, what changed meanwhile is read.
+  answer = async () => ({ status: 200, body: { ...presence, role } });
+  act(() => push(snap));
+  await act(() => vi.advanceTimersByTimeAsync(100));
+  expect(card()).not.toContain('│');
   vi.useRealTimers();
+});
+
+it('neither reads nor names the app in front while 屏幕感知 is off', async () => {
+  setPlugins(Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), false])));
+  const request = vi.spyOn(getBridge().agentd, 'request');
+  await mountRead();
+  expect(request.mock.calls.filter(([, path]) => path.startsWith('/diag/state'))).toEqual([]);
 });
 
 describe('home quit', () => {

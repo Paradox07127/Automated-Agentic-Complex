@@ -17,7 +17,7 @@ import type { ConfirmSpec, Toast } from '../../shell/feedback';
 import { settled } from '../../shell/toast';
 import { CharKeys, HeadStrip, packBusy } from './HeadStrip';
 import { motionImportReason } from '../../features/character/labels';
-import { useDoing } from '../../features/character/useDoing';
+import { useHerNow } from '../../features/character/useHerNow';
 import { ExpressionList } from './ExpressionList';
 import { GenerateTry } from './GenerateTry';
 import { LookPane, useModTable, type LookTab } from './LookPane';
@@ -203,7 +203,7 @@ export function Operator(p: OperatorProps) {
   const overview = at === 'overview';
   const mode: StageMode = overview ? 'overview' : 'detail';
   const isBare = canRender && bare && pane === 'overview';
-  const doing = useDoing(overview && canRender && !p.offline);
+  const { doing } = useHerNow(overview && canRender && !p.offline);
   const plate = pane === 'persona' || pane === 'voice';
   // The binding key is the 声线 pane's: its import and save read it again.
   const voice = useQuery({ queryKey: ['character', 'voice', p.current, 'binding'], queryFn: () => readVoiceBinding(p.current), enabled: (overview || plate) && p.current !== '' }).data ?? null;

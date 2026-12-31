@@ -3,13 +3,18 @@ import { get } from '../bridge/agentd';
 import { reread } from './queryClient';
 import type { WireDiagState } from '../domain/wire';
 
-/** The one cache entry for `GET /diag/state`: the memory page's 回顾, settings, the overview's 应用 tab and the diag page read it. */
+/** The one cache entry for `GET /diag/state`: settings, the overview's 应用 tab and the diag page read it. */
 export const DIAG_STATE_KEY = ['diag', 'state'] as const;
 
 export const readDiagState = () => get<WireDiagState>('/diag/state');
 
 export function useDiagState<T = WireDiagState>(opts: Omit<UseQueryOptions<WireDiagState, Error, T, typeof DIAG_STATE_KEY>, 'queryKey' | 'queryFn'> = {}) {
   return useQuery({ ...opts, queryKey: DIAG_STATE_KEY, queryFn: readDiagState });
+}
+
+/** Its `context` block alone, for a page that reads it again and again. Its key lies under the whole's, so what drops or rereads that one does the same here. */
+export function useDiagContext<T>(opts: Pick<UseQueryOptions<WireDiagState['context'], Error, T>, 'enabled' | 'refetchInterval' | 'select'>) {
+  return useQuery({ ...opts, queryKey: [...DIAG_STATE_KEY, 'context'], queryFn: () => get<Pick<WireDiagState, 'context'>>('/diag/state?block=context').then((s) => s.context) });
 }
 
 /** A diag stream item: `state`, the whole entry, replaces it; `blocks` holds the blocks that changed. */

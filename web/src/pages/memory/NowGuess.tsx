@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { useDiagState } from '../../data/diag';
+import { useDiagContext } from '../../data/diag';
 import { TASK_KEY } from '../../data/accessReset';
 import { activityLabel, CORRECTABLE_ACTIVITIES } from '../../domain';
 import { Btn, KV, type KVProps, Menu, ReadIssue } from '../../ui';
@@ -9,14 +9,14 @@ import { nowOf, readTask } from '../../features/observe/data';
 import { useActions } from '../../features/observe/useActions';
 import styles from './Cols.module.css';
 
-/** No event marks a new guess, task or context item. */
+/** No event marks a new guess or context item, nor a task that is over or may no longer be read. */
 const POLL_MS = 30_000;
 
 /** What she takes the user to be doing now, each line with its way to put it right; nothing while she takes nothing. */
 export function NowGuess() {
   const { t } = useTranslation(['observe', 'common']);
   const act = useActions();
-  const now = useDiagState({ refetchInterval: POLL_MS, select: nowOf }).data;
+  const now = useDiagContext({ refetchInterval: POLL_MS, select: nowOf }).data;
   const task = useQuery({ queryKey: TASK_KEY, queryFn: readTask, refetchInterval: POLL_MS });
   const guess = task.data;
   const activity = now?.activity;

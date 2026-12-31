@@ -272,7 +272,7 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 - 作用：游戏式的手表菜单：她的状态、第一条审批、待处理数、通往主要页面的大按键、动作和页面按键、时钟条和横幅。
 - 入口：`main.html#/home`；`order` 5。
-- 数据：第一条审批和待处理数来自 `data/overview`（`/agent/snapshot`），审批经 `features/approval/useOverviewActions` 决定；当前应用和心情每 5 秒读一次 `/diag/state`（`data/diag`），她在做什么每 5 秒读一次 `/desktop/presence`（`features/character/useDoing`，和状态列同一份数据、同一套文字，角色页也用它）；桥 `desktop.onState`、`capabilities.avatar`；`data/diag`、`data/memory`、`data/releaseMail`、`data/roster`、`data/runtimeSnapshot`、`data/settings`。
+- 数据：第一条审批和待处理数来自 `data/overview`（`/agent/snapshot`），审批经 `features/approval/useOverviewActions` 决定；当前应用每 5 秒读一次 `/diag/state?block=context`（`data/diag`，「屏幕感知」关着时不读）；她在做什么和心情先读一次 `/desktop/presence`，之后由 `/feed` 的 `presence` 事件更新（`features/character/useHerNow`，和状态列同一份数据、同一套文字，角色页也用它）；桥 `desktop.onState`、`feed.subscribe`、`capabilities.avatar`；`data/diag`、`data/memory`、`data/releaseMail`、`data/roster`、`data/runtimeSnapshot`、`data/settings`。
 - 测试：单测 `home`、`home-list`、`home-onboarding-fixes`、`fx-idle`；e2e `home`、`today`、`inbox`；`e2e:smoke`。
 
 ### `pages/inbox/`（信箱）
@@ -337,7 +337,7 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 - 作用：主窗口的框架：布局、命令栏、底栏、⌘K 面板、hash 路由（TanStack Router）、页面注册表、导航和页标题、演示参数 `useDemo`、提示条、快捷键、插件开关、开发者模式、系统主题、`LanguageRoot`、`ErrorPage` 和 `ComputerUseBanner`。
 - 入口：`main.html` 加载 `main.tsx`，它调 `shell/router.ts` 的 `createAppRouter()`。`shell/registry.ts` 用 `import.meta.glob` 收集 `pages/*/route.ts`。
-- 数据：agentd `/work`、`/sessions`、`/memory`、`/conversations`（⌘K 搜索），`/observation/quiet`、`/character/runtime`、`/capabilities`、`/say`、`/work/:id/stop`、`POST /plugins/:id/actions/:action`（⌘K 动作），`/capabilities`（`Layout.tsx`，结果交给 `plugins.ts`；免打扰变化时，它让主页重读 `/diag/state`），`/plugins`（`pluginTable.ts`）；桥 `window.onRoute`、`desktop.onState`、`app.look`、`app.lookTarget`、`app.openQuickInput`、`app.onRuntime`、`computerUse.stop`、`avatar.stopSpeech`、`clipboard.writeText`；设置 `dev_mode`（`shell/devMode.ts`）；URL 参数见「URL 状态」。
+- 数据：agentd `/work`、`/sessions`、`/memory`、`/conversations`（⌘K 搜索），`/observation/quiet`、`/character/runtime`、`/capabilities`、`/say`、`/work/:id/stop`、`POST /plugins/:id/actions/:action`（⌘K 动作），`/capabilities`（`Layout.tsx`，结果交给 `plugins.ts`；免打扰变化时，它让主页重读 `/diag/state?block=context`），`/plugins`（`pluginTable.ts`）；桥 `window.onRoute`、`desktop.onState`、`app.look`、`app.lookTarget`、`app.openQuickInput`、`app.onRuntime`、`computerUse.stop`、`avatar.stopSpeech`、`clipboard.writeText`；设置 `dev_mode`（`shell/devMode.ts`）；URL 参数见「URL 状态」。
 - 测试：单测 `shell-chrome`、`shell-live-state`、`command-palette-shell`、`layout`、`error-page`、`native-route`、`computer-use-banner`；e2e `nav`、`command-palette`、`shell-appearance`。
 
 ### `surfaces/desktop/`：各面板

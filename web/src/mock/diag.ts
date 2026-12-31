@@ -293,20 +293,22 @@ const MOOD: DiagMoodResponse = {
 
 const OFFLINE = { status: 0, body: null, error: { code: 'offline' } };
 
-const PRESENCE: DesktopPresenceResponse = {
+type Body = DesktopPresenceResponse['role']['body'];
+
+const presence = (mood: Body['mood']): DesktopPresenceResponse => ({
   sampled_at: NOW / 1000,
-  role: { state: 'idle', tool: null, run_id: null, since: null, background: [], failed: [], body: { activity: 'sit', mood: 'normal', mood_why: null } },
+  role: { state: 'idle', tool: null, run_id: null, since: null, background: [], failed: [], body: { activity: 'sit', mood, mood_why: null } },
   agents: [], tasks: [], sessions: [],
   pending: { questions: [], approvals: [], questions_more: 0, approvals_more: 0, reminders: [], waiting: 0 },
   agent: { state: 'idle', since: null }, focus: null, dailies: [], voice: { muted: false },
-};
+});
 
 export const routes: MockRoute[] = [
-  { method: 'GET', path: '/desktop/presence', handler: () => (hashQuery().get('state') === 'error' ? OFFLINE : ok(PRESENCE)) },
+  { method: 'GET', path: '/desktop/presence', handler: () => (hashQuery().get('state') === 'error' ? OFFLINE : ok(presence((hashQuery().get('mood') ?? DIAG_STATE.body.mood) as Body['mood']))) },
   {
     method: 'GET',
     path: '/diag/state',
-    handler: () => (hashQuery().get('state') === 'error' ? OFFLINE : ok({ ...DIAG_STATE, body: { ...DIAG_STATE.body, mood: hashQuery().get('mood') ?? DIAG_STATE.body.mood } })),
+    handler: () => (hashQuery().get('state') === 'error' ? OFFLINE : ok(DIAG_STATE)),
   },
   { method: 'GET', path: '/diag/mood', handler: () => ok(MOOD) },
   {

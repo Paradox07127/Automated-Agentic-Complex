@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerE
 import { useTranslation } from 'react-i18next';
 import { useHotkeyLabels } from '../../shell/hotkeys';
 import { getBridge, type AgentdConnection, type DesktopState } from '../../bridge';
-import { useDiagState } from '../../data/diag';
+import { useDiagContext } from '../../data/diag';
 import { useTourSeen } from '../../data/guide';
 import { useMessages } from '../../data/messages';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
@@ -15,7 +15,7 @@ import { gameClips } from '../../design/gameClips.generated';
 import { localMidnight, sortPending, unhidden, versionOf, type WireDiagState } from '../../domain';
 import { DAY, isoToMs } from '../../domain/units';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { useDoing } from '../../features/character/useDoing';
+import { useHerNow } from '../../features/character/useHerNow';
 import { moodWord, type MoodKey } from '../../surfaces/desktop/tags/MoodMark';
 import { noticeText, openHelp } from '../../features/help';
 import i18next, { language } from '../../i18n';
@@ -101,8 +101,7 @@ function reminderTime(due: number, now: number): string {
 const nextReminder = (rs: OverviewSnapshot['reminders'], now: number): OverviewSnapshot['reminders'][number] | null =>
   rs.filter((r) => r.at > now).sort((a, b) => a.at - b.at)[0] ?? null;
 
-/** The foreground app she reads, and her mood. */
-const nowOf = (s: WireDiagState) => ({ app: s.context?.window?.app ?? null, mood: s.body.mood });
+const frontApp = (c: WireDiagState['context']) => c.window?.app ?? null;
 
 export function HomePage() {
   const { t } = useTranslation(['home', 'common', 'character', 'surfaces']);
@@ -128,9 +127,10 @@ export function HomePage() {
   const remindersOn = plugins.light_ai;
   const deliveriesOn = plugins.personal_agent;
   const { q, data: snap } = useOverview(pendingOn);
-  // The shell reads it again when quiet, 开会 or the pause changes.
-  const nowQ = useDiagState({ refetchInterval: 5_000, select: nowOf });
-  const herDoing = useDoing();
+  // The app she reads in front, which no event names. agentd reads none while 屏幕感知 is off.
+  const front = useDiagContext({ enabled: plugins.screen_awareness, refetchInterval: 5_000, select: frontApp }).data;
+  const app = plugins.screen_awareness && front;
+  const { doing: herDoing, mood } = useHerNow();
   const now = useNow();
   const act = useOverviewActions(() => void q.refetch());
   const [quitting, setQuitting] = useState(false);
@@ -274,7 +274,6 @@ export function HomePage() {
   }, [lookForUpdates, sync, syncNotices]);
   // agentd keeps her body's state while the shell hides her.
   const hidden = canRender && shell?.visibility.hidden === true;
-  const { app, mood } = nowQ.data ?? {};
   const acting = !canRender ? null : hidden ? t('status.process.hidden') : herDoing;
   const doing = [app ? t('page.currentApp', { app: unhidden(app) }) : null, acting].filter(Boolean).join(' │ ');
   const herNow = [acting, mood ? (mood === 'pleased' ? t('page.moodPleased') : t('page.mood', { mood: moodWord(mood as MoodKey) })) : null].filter((x) => x != null);

@@ -16,10 +16,7 @@ export interface NowData {
   items: Array<{ type: string; label: string; clearable: boolean }>;
 }
 
-/** Null when the reply has no context block. */
-export function nowOf(w: Partial<WireDiagState> | undefined): NowData | null {
-  const c = w?.context;
-  if (!c) return null;
+export function nowOf(c: WireDiagState['context']): NowData {
   return {
     activity: c.activity && { code: c.activity.activity, label: activityLabel(c.activity.activity), corrected: c.activity.corrected },
     items: c.items.filter((i) => !i.expired).map(({ type }) => ({ type, label: itemLabel(type), clearable: CLEARABLE.has(type) })),
