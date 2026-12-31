@@ -74,7 +74,7 @@ class PlainLook(unittest.TestCase):
     def test_a_package_without_a_lut_or_light_bins_gets_a_table(self):
         folder = tempfile.TemporaryDirectory(); self.addCleanup(folder.cleanup); root = Path(folder.name)
         model = formats.read(box.write_vrm(root/'box.vrm', False)); rig = own_rig.OwnRig(model); chosen, _ = kit.parts(model, parts.decide(model)); work = Work(root/'package')
-        record = plain_look.write(work, model, rig, chosen, {})
+        record = plain_look.write(work, model, rig, chosen, {}, {})
         for name, doc in (('palette.json', work.palette), ('presentation.json', work.pack), ('actor.json', dict(rig=dict(file='rig.json'))), ('rig.json', dict(nodes=rig.rest))):work.write(name, doc)
         record.update(presentation=dict(file='presentation.json'), actor_archive=dict(file='actor.json'), vulkan_frame=dict(file=fmt.VULKAN[1]))
         table = vf.rebuild(work.root, record, work.put, plain_look.spirv); _, t = fmt.read_table(table)

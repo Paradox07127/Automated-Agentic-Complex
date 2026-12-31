@@ -151,11 +151,12 @@ def frame(solid, lines, blended, casters):
                         whole('straight', 'plain_straight', 'layers', 'hdr'), whole('uber-post', 'plain_post', 'hdr', 'l1')])
 
 
-def write(work, model, fit, chosen, faces):
+def write(work, model, fit, chosen, faces, conditions):
     """Write the documents of the plain look into the package copy `work` and its meshes into its palette; returns the bundle's references to them;
-    work.source has its draws then, and work.vertices part_mesh()'s of each mesh. chosen: kit.parts()'s Parts; faces: mesh index -> (rig nodes, weights) of the meshes the face bones move."""
+    work.source has its draws then, work.vertices part_mesh()'s of each mesh and work.segments what only some values of its switches draw. chosen: kit.parts()'s Parts; faces: mesh index -> (rig nodes, weights) of the meshes the face bones move;
+    conditions: material -> its settings' values, all 0 at first."""
     smooth = smooth_normals(model); carried = [held(*faces[i] if i in faces else fit.bound(m)) for i, m in enumerate(model.meshes)]; made = {}
-    top = max(float(fit.placed(model.meshes[i])[np.unique(model.meshes[i].triangles[mask]), 1].max()) for p in chosen for i, mask, _ in p.pieces); draws, casters, solid, lines, blended = [], [], [], [], []; work.palette['meshes'] = []; work.vertices = {}
+    top = max(float(fit.placed(model.meshes[i])[np.unique(model.meshes[i].triangles[mask]), 1].max()) for p in chosen if all(0 in v for v in conditions.get(p.material, {}).values()) for i, mask, _ in p.pieces); draws, casters, solid, lines, blended = [], [], [], [], []; work.palette['meshes'] = []; work.vertices, work.segments = {}, []
     def put(raw, name):
         if raw not in made:made[raw] = work.put(raw, FOLDER+name)
         return made[raw]
@@ -171,6 +172,7 @@ def write(work, model, fit, chosen, faces):
         blob = kit.texture(pixels, True, 3 if cutoff == .5 else None)
         color = dict(put(blob.data, 'textures/'+part.name+'.tex'), texture=dict(name=part.name, dimension='2D', width=blob.width, height=blob.height, depth=1, mip_count=len(blob.mips), rd_format_name=blob.rd_format_name, mips=blob.mips))
         settings = put(np.array([cutoff, SHADE.get(kind, 1.), LINE*top, 0], '<f4').tobytes(), 'materials/'+part.name+'.bin'); index = put(indices.astype('<u4').tobytes(), folder+'indices.bin')
+        if when := conditions.get(part.material):work.segments.append(dict(mesh=name, indices=index['file'], first=0, count=int(indices.size), visible_when=when))
         own = {'instance': place, 'skins': put(bytes(48+96*len(nodes)), 'skins%d.bin' % len(nodes)), 'material': settings, 'color': color}
         two = BOTH_SIDES if material.two_sided or any(sheet[mask].any() for _, mask, sheet in part.pieces) else OUTSIDE
         def draw(step, entries, culling, test=ALWAYS, writes=False, over=OPAQUE):

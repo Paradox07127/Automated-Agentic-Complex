@@ -43,7 +43,7 @@ class OwnRig(Fit):
 
     @functools.cached_property
     def drawn(self):
-        """Without what only a switch of the file shows, for the plain look has none."""
+        """Without what only a switch of the file shows, which is off at first."""
         off = {m for s in self.model.switches for m in s.shows}; return [m for m in super().drawn if m.material not in off]
 
     def held(self, slot):

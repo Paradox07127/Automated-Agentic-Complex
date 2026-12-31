@@ -133,10 +133,8 @@ def write(model, character, name, card, out, version='1.0.0', tell=lambda stage:
     """Write the package of `model` to the file `out`; returns build.write's report."""
     tell('textures'); chains.grow(model); decisions = parts.decide(model)
     with tempfile.TemporaryDirectory(prefix='model-import-') as folder:
-        work = Work(Path(folder), character); rig = OwnRig(model); chosen, _ = kit.parts(model, decisions); _, conditions = switches.read(model)
-        # What only a switch of the file shows stays off, for the plain look has none.
-        shown = [p for p in chosen if (when := conditions.get(p.material, {})) is not False and all(0 in v for v in when.values())]; model.left_out += ['material_morph:'+s.name for s in model.switches]
-        looks = face.Face(model, rig, np.eye(3)); entry = dict(format=package_format.VERSION, **plain_look.write(work, model, rig, shown, own_face.carried(rig, looks))); own_face.write(work, model, rig, looks)
+        work = Work(Path(folder), character); rig = OwnRig(model); chosen, _ = kit.parts(model, decisions); settings, conditions = switches.read(model); chosen = [p for p in chosen if conditions.get(p.material) is not False]
+        looks = face.Face(model, rig, np.eye(3)); entry = dict(format=package_format.VERSION, **plain_look.write(work, model, rig, chosen, own_face.carried(rig, looks), conditions)); own_face.write(work, model, rig, looks); switches.write(work, dict(id='default'), settings, work.segments)
         tell('motions'); bones = dict(schema='metal-actor-rig-v1', nodes=rig.rest); work.write(RIG, bones); profile(work, rig); ends, documents = motions(work, rig); behavior(work, name)
         rigid.write(work, model, rig) if model.rigid else cloth.write(work, model, rig)
         work.add('animation/pose-families.json', pose_family.families(bones, ends, dict(stand=STAND), 'stand', {}, {}, read_json(work.root/'animation/humanoid.json'))); work.write(PALETTE, work.palette); work.write(PACK, work.pack)
@@ -151,5 +149,5 @@ def write(model, character, name, card, out, version='1.0.0', tell=lambda stage:
         work.place(package_format.VULKAN[1]).write_bytes(vulkan_frame.rebuild(work.root, entry, work.put, plain_look.spirv))
         container.write(out, {n: work.root/n for n in package_format.package_files(work.root)})
     return dict(scale=round(float(rig.scale), 4), left_out=model.left_out, license=model.info.license,
-                parts=[dict(name=p.name, kind=p.kind, material=model.materials[p.material].name, triangles=int(sum(m.sum() for _, m, _ in p.pieces))) for p in shown],
+                parts=[dict(name=p.name, kind=p.kind, material=model.materials[p.material].name, triangles=int(sum(m.sum() for _, m, _ in p.pieces))) for p in chosen],
                 pieces=[dict(mesh=model.meshes[d.mesh].name, reason=d.reason) for d in decisions])

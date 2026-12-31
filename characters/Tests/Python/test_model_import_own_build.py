@@ -9,6 +9,7 @@ import numpy as np
 import test_model_import as box
 from agentic_complex_build import import_vmd, mocap_retarget
 from agentic_complex_build.model_import import formats, own_build, own_face
+from agentic_complex_build.model_import.model import Switch
 from api import character
 from character_library import Package
 from motion import catalog
@@ -18,9 +19,9 @@ CARD = dict(name='Box', identity='', personality='', relationship='', knowledge=
 
 
 class OwnBuildTest(unittest.TestCase):
-    def built(self, edit=lambda doc: None):
+    def built(self, edit=lambda doc: None, switches=()):
         folder = tempfile.TemporaryDirectory(); self.addCleanup(folder.cleanup); root = Path(folder.name)
-        own_build.write(formats.read(box.write_vrm(root/'box.vrm', edit=edit)), 'box', 'Box', CARD, root/'box.acchar'); return Package(root/'box.acchar')
+        model = formats.read(box.write_vrm(root/'box.vrm', edit=edit)); model.switches = [*switches]; own_build.write(model, 'box', 'Box', CARD, root/'box.acchar'); return Package(root/'box.acchar')
 
     def test_a_model_makes_a_whole_character(self):
         package = self.built(); pack = Pack(package.root); pools = {(p['kind'], p['key']): list(p['clips']) for p in pack.pools()}; read = lambda name: json.loads((package.root/name).read_text(encoding='utf-8'))
@@ -50,6 +51,14 @@ class OwnBuildTest(unittest.TestCase):
             for material in doc['materials']:material.update(alphaMode='BLEND'); material['pbrMetallicRoughness']['baseColorFactor'] = [1, 1, 1, .5]
         frame = json.loads((self.built(glass).root/'graph/frame-graph.json').read_text(encoding='utf-8'))
         self.assertTrue(next(p['geometry'] for p in frame['passes'] if p['id'] == 'character-atlas'))
+
+    def test_the_file_s_switches_show_and_hide_its_parts(self):
+        package = self.built(switches=[Switch('coat off', [], [1]), Switch('mask', [0], [])]); read = lambda name: json.loads((package.root/name).read_text(encoding='utf-8'))
+        table = read('interaction/mod-settings.json')['appearances']['default']; coat, mask = (s['id'] for s in table['settings']); self.assertEqual([s['default'] for s in table['settings']], [0, 0])
+        blocks = {(d['mesh'], d['indices']['file'], d['index_count']) for d in read('source/manifest.json')['draws']}
+        # The renderer turns the whole table down for a segment that is no draw's.
+        self.assertLessEqual({(s['mesh'], s['indices'], s['count']) for s in table['segments']}, blocks)
+        self.assertEqual({json.dumps(s['visible_when']) for s in table['segments']}, {json.dumps({coat: [0]}), json.dumps({mask: [1]})})
 
     def test_a_model_without_expressions_talks_with_a_closed_mouth(self):
         def bare(doc):
