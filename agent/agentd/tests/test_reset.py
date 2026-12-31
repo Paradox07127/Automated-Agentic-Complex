@@ -142,13 +142,16 @@ class ResetTest(unittest.TestCase):
             path.write_bytes(b"private")
             support.link_dir(directory / "link", outside.parent)
         self.server.memory.set_setting("agent_memory_history_cursor", "15")
+        met = {"characters_met": '["aster"]', "character_came": '[[0, "aster"]]', "agent_memory_day_cursor": '{"aster": "2026-12-01"}'}
+        for key, value in met.items():
+            self.server.memory.set_setting(key, value)
         self.server.memory.set_setting("dailies_endfield", json.dumps({"tasks": ["mail"], "last": {"state": "done"}, "running": 1}))
         self.stop()
         code, line = reset_local_data(self.state)
         self.assertEqual(code, 0, line)
         with closing(sqlite3.connect(self.db)) as db:
             settings = dict(db.execute("SELECT key, value FROM memory_settings"))
-        self.assertNotIn("agent_memory_history_cursor", settings)
+        self.assertEqual(settings.keys() & {"agent_memory_history_cursor", *met}, set())
         self.assertEqual(json.loads(settings["dailies_endfield"]), {"tasks": ["mail"]})
         self.assertEqual({path.name for path in stores}, {"agentd.sqlite", "activity.sqlite", "attention.sqlite", "timeline.sqlite",
                                                           "runs.sqlite", "character-workspace.sqlite"})
