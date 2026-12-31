@@ -508,6 +508,7 @@ const tableGuests = new TableGuests({
   launch: () => ({
     config, settings: readObject, state: () => configStore.read(join(supportDir, 'state.json')) ?? {},
     placement: () => placer.launchPlacement(shownCharacter() ?? childCharacter(config)), captureDir: CAPTURE_DIR, platform: shellPlatform(), props: propsFile,
+    picture: rendererArt('picture'),
   }),
   changed: () => helper.ownPidsChanged(),
   failed: () => desktop?.notice(i18n.t('appMain:desktop.tableGuestFailed')),

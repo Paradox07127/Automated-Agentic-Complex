@@ -7,7 +7,7 @@ import { RendererSupervisor, type RendererOptions } from './supervisor.ts';
 
 interface Options {
   host: Pick<LinkOptions, 'transport' | 'pid' | 'build' | 'fps' | 'log'>;
-  launch(): Pick<RendererOptions, 'config' | 'settings' | 'state' | 'platform' | 'placement' | 'captureDir' | 'props'>;
+  launch(): Pick<RendererOptions, 'config' | 'settings' | 'state' | 'platform' | 'placement' | 'captureDir' | 'props'> & Required<Pick<RendererOptions, 'picture'>>;
   window(): number | null;
   captureMode?: () => CaptureMode;
   changed(): void;

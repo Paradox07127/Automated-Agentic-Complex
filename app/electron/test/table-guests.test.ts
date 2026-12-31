@@ -14,7 +14,7 @@ import { connect } from 'node:net';
 const arg = (name) => process.argv[process.argv.indexOf('--agentic-complex-' + name) + 1];
 const socket = connect(arg('host-socket')), send = (m) => socket.write(JSON.stringify({ v: 1, ...m }) + '\\n');
 send({ type: 'hello', role: 'avatar', pid: process.pid, protocol: 3, character: arg('character'), capabilities: ['room'] });
-appendFileSync(${JSON.stringify(got)}, 'wears ' + arg('character') + '\\n');
+appendFileSync(${JSON.stringify(got)}, 'wears ' + arg('character') + '\\npicture ' + arg('picture') + '\\n');
 let rest = '';
 socket.on('data', (d) => {
   const lines = (rest + d).split('\\n');
@@ -34,7 +34,7 @@ test('a guest who wears an imported model takes the seat in it',
     writeFileSync(script, renderer(got));
     const config = { supportDir: dir, agentdStateDir: dir, avatarExecutable: process.execPath, characters: [{ id: 'birch', name: 'Birch', renderEnabled: true }],
       worn: [{ id: 'robe', name: 'Robe', by: 'birch' }] } as unknown as Config;
-    const launch = { config, settings: () => ({}), state: () => ({ last_appearance: { birch: 'robe' } }), platform: 'mac' as const, captureDir: dir, prefix: [script] };
+    const launch = { config, settings: () => ({}), state: () => ({ last_appearance: { birch: 'robe' } }), platform: 'mac' as const, captureDir: dir, picture: () => '/art/picture', prefix: [script] };
     let failed = 0;
     const guests = new TableGuests({ host: { transport: 'unix', pid: 1, build: { git: 't', version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => log.push(l) },
       launch: () => launch, window: () => 7, changed: () => {}, failed: () => { failed += 1; } });
@@ -45,7 +45,7 @@ test('a guest who wears an imported model takes the seat in it',
       const seated = () => existsSync(got) && readFileSync(got, 'utf8').includes('"type":"room"');
       await until(10, () => failed > 0 || seated());
       assert.deepEqual([failed, seated()], [0, true], log.join('\n'));
-      assert.match(readFileSync(got, 'utf8'), /^wears robe$/m);
+      assert.match(readFileSync(got, 'utf8'), /^wears robe\npicture \/art\/picture$/m);
       const tiers = readFileSync(got, 'utf8').split('\n').flatMap((l) => (l.includes('"fps_tier"') ? [JSON.parse(l)] : []));
       assert.ok(tiers.length > 0 && tiers.every((m) => m.tier === 'paused'), JSON.stringify(tiers));
     } finally {
@@ -61,7 +61,7 @@ test('a guest stays seated for the results and goes as the lobby opens',
     const config = { supportDir: dir, agentdStateDir: dir, avatarExecutable: process.execPath, characters: [{ id: 'birch', name: 'Birch', renderEnabled: true }],
       worn: [] } as unknown as Config;
     const guests = new TableGuests({ host: { transport: 'unix', pid: 1, build: { git: 't', version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} },
-      launch: () => ({ config, settings: () => ({}), state: () => ({}), platform: 'mac' as const, captureDir: dir, prefix: [script] }),
+      launch: () => ({ config, settings: () => ({}), state: () => ({}), platform: 'mac' as const, captureDir: dir, picture: () => null, prefix: [script] }),
       window: () => 7, changed: () => {}, failed: () => {} });
     try {
       guests.sync({ mode: 'landlord', phase: 'trick', guests: ['birch'] });
