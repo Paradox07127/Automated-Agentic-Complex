@@ -43,6 +43,7 @@ test('the tray menu brings her back while hidden and hides her while she is ther
   click(find(menu({ avatarConnected: true }), '隐藏角色'));
   assert.deepEqual(asked, [false, true]);
   assert.equal(find(menu({}), '隐藏角色').enabled, false);
+  assert.deepEqual(menu({}).filter((i) => i.accelerator), [], 'the page keys work in the main window alone');
 });
 
 test('reconnecting keeps cleared chat badges clear and recovers missed messages after a failed read', async () => {

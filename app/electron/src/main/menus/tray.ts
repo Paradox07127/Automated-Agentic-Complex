@@ -36,9 +36,6 @@ function trayMenu(s: MenuState, ports: TrayPorts, keys: Keys): MenuItem[] {
 }
 
 export function trayContextMenu(platform: ShellPlatform, s: MenuState, ports: TrayPorts, keys: Keys): MenuItem[] {
-  if (traits(platform).menuBarKeys) return trayMenu(s, ports, keys);
-  return trayMenu(s, ports, keys).map((i) => {
-    const { accelerator, ...rest } = i;
-    return accelerator?.startsWith('Command+') ? rest : i;
-  });
+  const menu = trayMenu(s, ports, keys);
+  return traits(platform).menuBarKeys ? menu : menu.map(({ accelerator: _, ...rest }) => rest);
 }
