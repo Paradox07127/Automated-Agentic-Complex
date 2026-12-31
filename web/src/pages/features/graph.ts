@@ -3,9 +3,9 @@ import type { CanvasFramePad, CanvasPoint, CanvasRect, CanvasTone, CanvasWireSta
 
 /** The frames round features that go together. */
 export const FRAMES: ReadonlyArray<{ id: 'create' | 'chat' | 'sense'; members: readonly string[]; tone: CanvasTone }> = [
-  { id: 'create', members: ['motion_generation', 'motion_capture', 'dance', 'card_game'], tone: 'orange' },
+  { id: 'create', members: ['motion_generation', 'motion_capture', 'dance', 'card_game', 'water_play'], tone: 'orange' },
   { id: 'chat', members: ['voice'], tone: 'accent' },
-  { id: 'sense', members: ['watch_together', 'screen_awareness', 'coding_sessions'], tone: 'green' },
+  { id: 'sense', members: ['watch_together', 'screen_awareness'], tone: 'green' },
 ];
 
 export interface FeatureItem {
@@ -93,14 +93,14 @@ const PLACE: Readonly<Record<string, readonly [col: number, row: number]>> = {
   computer_use: [1, 3],
   watch_together: [1, 4],
   game_dailies: [2, 0],
-  water_play: [2, 2],
+  coding_sessions: [2, 2],
   daily_brief: [2, 3],
   motion_generation: [3, 0],
   motion_capture: [3, 1],
   dance: [3, 2],
   card_game: [3, 3],
+  water_play: [3, 4],
   screen_awareness: [2, 4],
-  coding_sessions: [3, 4],
 };
 const LAST = 4, PLUGIN_COL = 2;
 const TRUNK = 'light_ai';
