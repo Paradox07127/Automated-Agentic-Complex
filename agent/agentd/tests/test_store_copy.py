@@ -31,7 +31,7 @@ from personal.timed import Timed  # noqa: E402
 from personal.worklog import WorkLog  # noqa: E402
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from sessions.own import LINES_KEPT, OwnSession, SessionManager  # noqa: E402
-from support import add_episode, add_session, old_delivery, old_task  # noqa: E402
+from support import add_episode, add_session, clock_tick, old_delivery, old_task  # noqa: E402
 
 AGENTD = Path(__file__).resolve().parents[1]
 WORD = "zqdeletedword"
@@ -70,6 +70,7 @@ class StoreCopyCase(unittest.TestCase):
         copies.tick()
         if copies.thread is not None:
             copies.thread.join(20)
+        clock_tick()  # the next tick is after the copy's time, which can be ahead of time.time() on Windows
 
     def holding(self, word=WORD):
         return sorted(path.name for path in self.state.rglob("*") if path.is_file() and word.encode() in path.read_bytes())
@@ -310,7 +311,6 @@ class DeletionTest(StoreCopyCase):
                 w.worklog.put_day("day", "2026-11-20", {"headline": "旧", "body": {}, "inject": "旧", "partial": False, "sources": [], "requires": []})
                 w.item = w.timed.add("喝水", at=w.now + 600)["id"]
                 self.tick(w.copies)
-                os.utime(self.copy, (time.time() - 60,) * 2)  # within one clock tick on Windows, rounding can put a new file ahead of time.time()
                 made = self.copy.stat().st_mtime
                 w.db.truncate_wal()
                 damage(self.path, w.db.execute("SELECT rootpage FROM sqlite_master WHERE name = 'episodes'").fetchone()[0])
