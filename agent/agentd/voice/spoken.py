@@ -1,8 +1,13 @@
-"""The text of a clause as its voice gets it. spoken_breeze, for a voice that reads English itself: as written, without
-Markdown marks and emoji. spoken_zh, for a Chinese voice: rewritten into text it reads better than the written one; each
-rule here read fewer words wrong than leaving the text to the TTS frontend, which reads other digits, dates, % and ℃
-correctly. That TTS server cuts a clause at every : and . before the frontend sees it (gsv.cpp svc_core.h is_punct),
-digits on both sides too, so times and decimals are spelled out here."""
+"""The text of a clause as its voice gets it.
+
+spoken_breeze, for a voice that reads English itself: without Markdown marks, emoji and faces, and with the notations of
+RULES in words. Breeze reads each of those wrong as written; plain numbers, 2026 年 1 月 5 日, 85%, 16GB and most English
+words it reads right, so they stay.
+
+spoken_zh, for a Chinese voice: rewritten into text it reads better than the written one; each rule here read fewer words
+wrong than leaving the text to the TTS frontend, which reads other digits, dates, % and ℃ correctly. That TTS server cuts
+a clause at every : and . before the frontend sees it (gsv.cpp svc_core.h is_punct), digits on both sides too, so times
+and decimals are spelled out here."""
 import json
 from pathlib import Path
 import re
@@ -25,6 +30,18 @@ DIGITS = "零一二三四五六七八九"
 CURRENCY = {"$": "美元", "¥": "元", "￥": "元", "€": "欧元", "£": "英镑"}
 UNITS = {"k": "千", "w": "万", "W": "瓦", "km": "公里", "kg": "公斤", "cm": "厘米", "mm": "毫米",
          "ms": "毫秒", "s": "秒", "min": "分钟", "h": "小时", "KB": "开", "MB": "兆", "GB": "吉", "TB": "提"}
+# For Breeze, which reads K, G, GB, MB, W and dB itself.
+MEASURES = {"km/h": "公里每小时", "m/s": "米每秒", "km": "公里", "cm": "厘米", "mm": "毫米", "m²": "平方米", "m³": "立方米",
+            "m": "米", "kg": "公斤", "mg": "毫克", "g": "克", "L": "升", "mL": "毫升", "ml": "毫升", "ms": "毫秒", "s": "秒",
+            "min": "分钟", "h": "小时", "fps": "帧", "Hz": "赫兹", "GHz": "G赫兹", "Mbps": "兆", "℃": "度", "°C": "度", "°": "度"}
+SIGNS = {"*": "乘", "×": "乘", "/": "除以", "÷": "除以", "+": "加", "-": "减", "=": "等于", "==": "等于", "!=": "不等于",
+         "≠": "不等于", ">": "大于", "<": "小于", ">=": "大于等于", "≥": "大于等于", "<=": "小于等于", "≤": "小于等于",
+         "≈": "约等于", "→": "，"}
+# English words that Breeze garbles as written, and a spelling of each that it says right.
+RESPELLED = {"macOS": "Mac OS", "JSON": "J S O N", "json": "J S O N", "YAML": "Y A M L", "yaml": "Y A M L", "SQL": "S Q L",
+             "MySQL": "My S Q L", "C#": "C sharp", "Esc": "E S C", "Cmd": "CMD", "Android": "安卓", "deploy": "Deploy"}
+# Units of which a range may join two: 30分钟-1小时, 1月3日-2月5日.
+KINDS = ("秒|分钟?|刻钟|个?小时|天|周|个?星期|个月|年", "年|月|日|号", "点半?|分", "毫米|厘米|米|公里|千米", "克|斤|公斤|千克|吨", "毫升|升", "元|百|千|万|亿")
 SEPARATORS = {"-": "杠", ".": "点", "_": ""}
 SUITS = {"♠": "黑桃", "♥": "红桃", "♣": "梅花", "♦": "方块"}
 
@@ -34,10 +51,11 @@ _MARKDOWN = re.compile(r"[*`#]+")
 # A heading or list mark, a backtick, and stars other than between two letters or digits or two spaces.
 _MARKS = re.compile(r"(?m:^[ \t]*(?:#{1,6}|\*)[ \t]+)|`+"
                     r"|(?!(?<=[A-Za-z0-9])\*+[A-Za-z0-9]|(?<!\S)\*+(?!\S))(?<!\*)\*+")
-_SYMBOL = re.compile(r"[♠♥♣♦]|([★☆])\1*")
+_SYMBOL = re.compile(r"[♠♥♣♦]|[★☆]+")
 _EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿️‍]")
-_CURRENCY = re.compile(r"([$¥￥€£])\s?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
-                       r"(?:\s?([kw](?![A-Za-z])|[十百千万亿兆]+))?")
+_CURRENCY = re.compile(r"([$¥￥€£])\s?((?:\d+(?:\.\d+)?到)?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?))"
+                       r"(?:\s?([kwKMB](?![A-Za-z])|[十百千万亿兆]+))?")
+_MILLIONS = {"M": (100, "万"), "B": (10, "亿")}  # $1.5M is 150万
 # 1990s, '90s and a bare 50s to 90s are decades unless a timer word stands beside them; every other Ns is seconds.
 _TIMER = r"(?:等待?|倒计时|超时|(?i:wait|timer|timeout))"
 _DECADE = re.compile(rf"({_TIMER}\s?)?(?<![A-Za-z0-9.])['’]?((?:1\d|20)\d0|[5-9]0|(?<=['’])\d0)s(?![A-Za-z])(\s?{_TIMER})?")
@@ -55,6 +73,19 @@ _DURATION = re.compile(_CLOCK + r":([0-5]\d)(?![\d:])")
 _TIME = re.compile(_CLOCK + r"(?![\d:])")
 _DOTTED = re.compile(r"(?<![\d.])\d+(?:\.\d+){2,}(?!\.?\d)")  # 1.2.3, 127.0.0.1
 _DECIMAL = re.compile(r"(?:(?<![\d.])(-))?(?<![\d.])(\d+)\.(\d+)(?![.\d])(%|℃)?")
+_WORDS = r"A-Za-z0-9\u4e00-\u9fff"
+# A face, as (^_^), ╮(╯▽╰)╭ or T_T: brackets round marks without a word (kana one by one are marks), with the odd marks
+# that touch them (_JOINED), or one of the common ones without brackets.
+_JOINED = rf"[^\s{_WORDS}，。！？、；：…—“”「」『』《》()（）\"'@#$%&+*/=<>.,!?;:~～-]"
+FACE = re.compile(rf"[ \t]*(?:{_JOINED}{{0,2}}[(（](?=[^)）]*[^\w\s.…)）])(?![^)）]*[ぁ-んァ-ヶ]{{2}})[^()（）{_WORDS}\n]+[)）]"
+                   rf"(?:[od](?![A-Za-z]))?{_JOINED}*(?:[ \t][✧✿♡])?"
+                   r"|(?<![A-Za-z0-9])(?:[Tt]_[Tt]|[QqTt][AaWw][QqTt]|[Oo]rz|>_?<|-_?-|\^_?\^)(?![A-Za-z0-9-]))[ \t]*")
+_GROUPED = re.compile(r"(?<![\d,])\d{1,3}(?:,\d{3})+(?![\d,])")
+_MEASURE = "|".join(sorted(MEASURES, key=len, reverse=True))
+_RESPELLED = re.compile(r"(?<![A-Za-z0-9])(?:" + "|".join(sorted(RESPELLED, key=len, reverse=True)) + r")(?![A-Za-z0-9])")
+_TO = r" ?[-~～–—] ?"
+_NUMBER = r"第?\s?\d[\d.,:]*\s?"
+_HAN = re.compile(r"[\u4e00-\u9fff]")
 _SOUNDED = re.compile(r"[A-Za-z0-9\u3400-\u9fff]")
 # Words Breeze garbles, as its model holds each as one token; the space in each splits it into parts it says right.
 BREEZE_BREAKS = Path(__file__).with_name("breeze_breaks.json")
@@ -63,13 +94,17 @@ _GARBLED = re.compile("|".join(sorted(_BROKEN, key=len, reverse=True)))
 
 
 def spoken_breeze(written):
-    text = _symbols(_MARKS.sub("", written))
+    text = _symbols(FACE.sub(_face, _MARKS.sub("", written)))
+    for pattern, said in RULES:
+        text = pattern.sub(said, text)
     return text if _SOUNDED.search(text) else written
 
 
 def broken(text):
-    """text for breeze-server's request, with a space in each word it garbles whole."""
-    return _GARBLED.sub(lambda m: _BROKEN[m[0]], text)
+    """text for breeze-server's request, with what it garbles whole spelled so that it says it right in a Chinese sentence."""
+    if not _HAN.search(text):
+        return text
+    return _GARBLED.sub(lambda m: _BROKEN[m[0]], _RESPELLED.sub(lambda m: RESPELLED[m[0]], text))
 
 
 def spoken_zh(written):
@@ -92,21 +127,71 @@ def _symbols(text):
 
 def _amount(m):
     currency, magnitude = CURRENCY[m[1]], m[3] or ""
-    amount = m[2].replace(",", "") + UNITS.get(magnitude, magnitude)
+    amount = re.sub(r"(\.\d*?)0+$", lambda z: z[1].rstrip("."), _GROUPED.sub(_grouped, m[2]))
+    if magnitude in _MILLIONS:
+        times, magnitude = _MILLIONS[magnitude]
+        amount = re.sub(r"\d+(?:\.\d+)?", lambda n: f"{float(n[0]) * times:g}", amount)
+    amount += UNITS.get(magnitude.lower(), magnitude)
     return amount if m.string.startswith(currency, m.end()) else amount + currency
 
 
 def _symbol(m):
-    if m[1] is None:
+    if m[0] in SUITS:
         return SUITS[m[0]]
-    return "星" if len(m[0]) == 1 else f"{len(m[0])}星"
+    return "星" if len(m[0]) == 1 else f"{m[0].count('★') or len(m[0])}星"
+
+
+def _face(m):
+    beside = m.string[m.start() - 1:m.start()], m.string[m.end():m.end() + 1]
+    return "，" if all(map(_SOUNDED.match, beside)) else ""
+
+
+def _grouped(m):
+    """1,299 as 1299, 12,846 as 一万二千八百四十六: Breeze loses its way in more than four digits."""
+    number = int(m[0].replace(",", ""))
+    return str(number) if number < 10000 or re.match(r"\.\d", m.string[m.end():]) else _count(number)
+
+
+def _count(number):
+    said, gap = "", False
+    for size, name in ((10**8, "亿"), (10**4, "万"), (1000, "千"), (100, "百"), (10, "十"), (1, "")):
+        times, number = divmod(number, size)
+        if times:
+            said += "零" * gap + (re.sub("^一十", "十", _count(times)) if times > 9 else DIGITS[times]) + name
+        gap = not times and said != ""
+    return said
+
+
+def _decimals(m):
+    """99.99% as 百分之99点九九: Breeze repeats or drops a digit after the point."""
+    return ("百分之" if m[3] else "") + m[1] + "点" + _digits(m[2])
+
+
+def _minus(m):
+    return "零下" if re.match(r"\d+(?:\.\d+)?(?:到[-−]\d+(?:\.\d+)?)?\s?(?:℃|°C)", m.string[m.end():]) else "负"
+
+
+def _range(m):
+    first, unit, mark, second = m.groups()
+    if mark == "-" and ":" not in first:  # after a hyphen the larger number, and a short one: 2-1 is a score
+        low, high = (float(n.replace(":", ".")) for n in (first, second))
+        if re.match(r"0\d", first) or len(second) > 5 or low >= high:
+            return m[0]
+    shared = unit and unit != "%" and m.string.startswith(unit, m.end())  # 3km-5km
+    return first + ("" if shared else unit) + "到" + second
+
+
+def _countdown(m):
+    if int(m[1]) + int(m[2]) == 100:  # 50:50
+        return f"{m[1]}比{m[2]}"
+    return m[1] + "分" + (f"{int(m[2])}秒" if int(m[2]) else "钟")
 
 
 def _time(m):
-    minutes = m[2]
+    hours, minutes = int(m[1]), m[2]
     if minutes in ("00", "30"):
-        return m[1] + "点" + ("半" if minutes == "30" else "")
-    return m[1] + "点" + (_digits(minutes) if minutes[0] == "0" else minutes) + "分"
+        return f"{hours}点" + ("半" if minutes == "30" else "")
+    return f"{hours}点" + (_digits(minutes) if minutes[0] == "0" else minutes) + "分"
 
 
 def _decimal(m):
@@ -152,3 +237,50 @@ def _word(word):
     if word.isupper() or len(word) == 1:
         return "".join(LETTERS[c] for c in word.upper())
     return word  # a word WORDS lacks stays as written: dropping it changes what the sentence says
+
+
+# What Breeze reads wrong as written, and its words, in order: a rule gets the text as those before it left it.
+RULES = tuple((re.compile(pattern), said) for pattern, said in (
+    (r"(?m)^(\s*)【([^【】\n]*)】[ \t：:，]*(?=\S)", r"\1\2，"),  # 【提醒】 at the start of a line
+    (r"([①-⑳])\s*", lambda m: f"{ord(m[1]) - 0x245F}、"),
+    (r"#(\d+)", r"\1号"),
+    (r"(?<![\w-])7-11(?=\s?便利店)", "Seven Eleven"),
+    # a telephone number: 400-820-8820, 010-62345678
+    (r"(?<![\w-])(?:0\d{2,3}-\d{7,8}|\d{3,4}-\d{3,4}-\d{4})(?![\w-])", lambda m: m[0].replace("-", "")),
+    (r"(?<![\d./-])((?:19|20)\d\d)([-/.])(0?[1-9]|1[0-2])\2(0?[1-9]|[12]\d|3[01])日?(?![\d/-]|\.\d)",
+     lambda m: f"{m[1]}年{int(m[3])}月{int(m[4])}日"),
+    *((rf"(?<=[\d半])(\s?(?:{kind})){_TO}(?={_NUMBER}(?:{kind}))", r"\1到") for kind in KINDS),
+    (rf"(?<=\d)(\s?([\u4e00-\u9fff]{{1,4}})){_TO}(?={_NUMBER}\2)", r"\1到"),  # 1楼-3楼, not 3栋-502
+    # 周一-周五, 9点-下午5点, 10,000-20,000, -10~-5℃
+    (rf"(?<=[周期拜][一二三四五六日天]){_TO}(?=周|星期|礼拜)|(?<=[\d点半分]){_TO}(?=(?:上午|下午|早上|晚上|中午|傍晚|凌晨|次日|第二天)\s?\d)"
+     rf"|(?<=,\d{{3}}){_TO}(?=\d{{1,3}},\d{{3}})|(?<=[\d℃C%度]) ?[~～–—] ?(?=[-−]\d)", "到"),
+    # -12, 降到-5, 体力-1, 气温-3.5℃; after another word a hyphen belongs to a name: 歼-20
+    (r"(?:(?<![A-Za-z\d)）%℃°²³.\u4e00-\u9fff])|(?<=[到是为于力量值数偏差跌降]))[-−](?=[$¥￥€£]?\d)"
+     r"|(?<=[\u4e00-\u9fff])[-−](?=[$¥￥€£]|\d+(?:\.\d+)?\s?(?:℃|°C|度|%))", _minus),
+    (r"(?<![$¥￥€£])" + _GROUPED.pattern, _grouped),
+    # 3-5 天, 90%-95%, 3:30-4:15
+    (rf"(?<![A-Za-z0-9_./:-])(\d+(?::\d\d|\.\d+)?)\s?((?:%|[kKwWMGTB]B?|{_MEASURE})?)\s?([-~～–—])\s?[$¥￥€£]?"
+     r"(\d+(?::\d\d|\.\d+)?)(?![\d/:-]|\s?=)", _range),
+    (r"(?<![\d.])100%", "百分之百"),
+    (_CURRENCY, _amount),
+    (_DURATION, lambda m: (f"{int(m[1])}小时" if int(m[1]) else "") + f"{int(m[2])}分{int(m[3])}秒"),
+    (r"(?<![\d:])(2[5-9]|[3-5]\d):([0-5]\d)(?![\d:])", _countdown),  # 25:00 is no time of day
+    (_TIME, _time),
+    (r"(?<![\d:.])(\d+):(\d(?:\.\d+)?)(?![\d:])", r"\1比\2"),  # 16:9
+    # 1990s, '80s, 90s 的歌
+    (r"(?<![A-Za-z0-9.])(?:['’](\d0)|((?:1\d|20)\d0|[5-9]0(?=s\s?[的风])))s(?![A-Za-z])", r"\1\2年代"),
+    (rf"(?<![A-Za-z0-9.])(\d+(?:\.\d+)?)\s?({_MEASURE})(?![A-Za-z²³/]|(?<=g)\s?的?[内显运]存)", lambda m: m[1] + MEASURES[m[2]]),
+    (r"(?<=\d[KMGT]B)/s(?![A-Za-z])", "每秒"),
+    (r"(?<![\w/.])([1-9]\d?)/([1-9]\d{0,2})(?![\d/.])",
+     lambda m: f"{m[2]}分之{m[1]}" if int(m[1]) < int(m[2]) else m[0]),
+    (r"(?<![\d.])(\d+)\.(\d{2,})(%?)(?![\d.])", _decimals),
+    # x = 5, n >= 10, a + b, 1+1=2, 设置 → 语音. Between words a sign is none: iOS / Android, File > Open, a title - a name.
+    (r"(?<=[\d)）]) ([-/]) (?=[\d(（])|(?<=[\d)）]) (\*|\+|==?|>=?|<=?|!=) (?=[\w(（])|(?<=\w) (\*|\+|==?|>=?|<=?|!=) (?=[\d(（])"
+     r"|(?<=(?<![A-Za-z0-9])[A-Za-z]) (\*|\+|-|==?|>=?|<=?|!=) (?=[A-Za-z](?![A-Za-z0-9]))"
+     r"|(?<=[\d)）])([+=×÷]|-(?=\d+\s?=)) ?(?=[\d(（负])|\s?([×÷≥≤≠≈→])\s?", lambda m: SIGNS[m[m.lastindex]]),
+    # getUserInfo(), src/main, ~/Desktop, 0.10.0-beta
+    (r"(?<![A-Za-z0-9])([a-z]{2,}(?:[A-Z][a-z]+)+)(?:\(\))?",
+     lambda m: re.sub(r"[A-Z]", lambda c: " " + c[0].lower(), m[1])),
+    (r"~/(?=\w)", ""),
+    (r"(?<=[A-Za-z])/(?=[A-Za-z])|(?<=\d)-(?=[A-Za-z]{2})", " "),
+))
