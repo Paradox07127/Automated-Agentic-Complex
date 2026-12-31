@@ -322,6 +322,14 @@ class FollowPersonTests(unittest.TestCase):
         seen((MIRROR, 0.9), dt=1.5)
         self.assertEqual([told[7], [a['new_person'] for a in self.be.pose(self.stream, None)], self.be.pose(self.stream, None)], [[], [True], []])
 
+    def test_a_pose_waits_about_as_long_in_a_video_of_more_pictures(self):
+        self.be._unchanged = lambda st, patches, region: False
+        self.be.scene, picture = [(DANCER, 0.9)], np.zeros((SIZE, SIZE, 3), np.uint8)
+        for rate, waits in ((24, 1), (30, 1), (60, 2)):
+            stream = self.be.new_stream()
+            told = [len(self.be.pose(stream, self.be.fit(stream, self.be.find(stream, picture, dt=1 / rate), include_face=False))) for _ in range(6)]
+            self.assertEqual(told, [0] * waits + [1] * (6 - waits), rate)
+
     def test_nobody_in_the_picture_gives_no_joints(self):
         answer, _ = self.show()
         self.assertFalse(answer['detected_person'])

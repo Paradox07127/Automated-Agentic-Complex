@@ -39,6 +39,7 @@ MOTION_SIDE = 480  # longer side, in pixels, of the pictures kept to find the vi
 PATCH = 8  # side, in pixels of those pictures, of the patches whose means tell a still picture from one that moves
 STILL = 3.0  # most that a patch's mean, of 255, changes by the JPEG alone; a person moves it by far more
 STILL_SECONDS = 0.1  # for which a picture stands before it is still: a video slower than the window's pictures repeats its own
+AHEAD = 0.025  # seconds from a picture to the one that its pose waits for: the next one up to 40 of them a second, further on of a quicker video
 SEEN_MARGIN = 0.015  # of the picture's sides
 WHOLE = (0.0, 0.0, 1.0, 1.0)  # left, top, right and bottom, as fractions of the whole picture
 
@@ -425,9 +426,9 @@ class InstantHmrBackend:
                     continue
                 if 'known' not in person:
                     person['known'] = True
-                    parts.append([])
                     if parts:
                         cuts.append(i)
+                    parts.append([])
                     timed = TimedFit()
                 if found:  # else the pose before stays
                     pose, flat, seen = self._frame_pose(bgr, person['bbox'], timed, i * dt)
@@ -461,7 +462,7 @@ class InstantHmrBackend:
             'person': {},
             'track': None,  # the box of the joints last fitted, in fractions, their time and what the detector's box adds to it
             'body': None,  # of the person whose pose was last asked for
-            'waiting': deque(),  # the frames whose pose waits for the picture after them, one at most between two calls of pose()
+            'waiting': deque(),  # the frames whose pose waits for a picture AHEAD of them
             'face': None,
             'video': None,
             'whole': None,
@@ -607,8 +608,8 @@ class InstantHmrBackend:
         return dict(frame, pose=pose, flat=flat, seen=seen, face=face)
 
     def pose(self, st, frame):
-        """The answers that are ready with one picture, from its fit(), in the order of the pictures. A pose waits for the picture after
-        its own, which tells shaking from moving, unless that shows nobody or somebody else or its own is still; None in place of a picture ends the wait."""
+        """The answers that are ready with one picture, from its fit(), in the order of the pictures. A pose waits for the picture
+        AHEAD of its own, which tells shaking from moving, unless one shows nobody or somebody else or its own is still; None in place of a picture ends the wait."""
         waiting, answers = st['waiting'], []
 
         def told(ahead):
@@ -627,7 +628,7 @@ class InstantHmrBackend:
         since = frame['t'] - (waiting[-1]['t'] if waiting else body['at'])
         body['speed'] = body['steps'](frame['flat'] * [frame['aspect'], 1], joints, frame['camera'], since)
         waiting.append(frame)
-        told(0 if frame['still'] else 1)
+        told(0 if frame['still'] else sum(frame['t'] - w['t'] < AHEAD for w in waiting))
         return answers
 
     @staticmethod
