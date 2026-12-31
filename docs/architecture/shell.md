@@ -93,7 +93,7 @@
 
 - macOS 上面板是 `type: 'panel'` 加 `setPreventsActivation`，显示在所有 Space 和全屏 app 之上（`platform/index.ts` 的 `overlayOptions`、`makeOverlay`）。
 - 面板平时点穿，显示着时带 `forward`（`setIgnoreMouseEvents(true, {forward: true})`），系统把鼠标移动也转发给它；藏着时不带。Windows 上只要有一个窗口带 `forward`，整台电脑的每次鼠标移动都要先经过主进程的主线程，它一忙，用户在别的程序里的鼠标也会顿，所以那里显示着的面板也只在指针离它的交互区 200 点以内时才带，离开到 240 点外去掉；它不接点击时（全部点穿、头顶的心情）不带。指针在页面报的交互区里才接点击：主进程在跟随时钟每跳一次时查（每秒至少 30 次），带 `forward` 时在转发来的每次鼠标移动时也查，点得再快也接得住。页面经 `window.setInteractiveRegions`、`window.setContentSize` 报交互区和内容大小。
-- 位置跟着她走：身体框和脸来自 C3 的 `hit_capsules`，是否在走来自 `moving`；她在走、被拖或镜头在转时跟随时钟每秒 60 次，其余时候 30 次；规则在 `common/desktop-follow.ts` 和 `common/desktop-layout.ts`，算出的锚点推给页面的 `window.onAnchor`。
+- 位置跟着她走：身体框和脸来自 C3 的 `hit_capsules`，是否在走来自 `moving`；她在走、被拖或镜头在转时跟随时钟每秒 60 次，其余时候 30 次；规则在 `common/desktop-follow.ts` 和 `common/desktop-layout.ts`，算出的锚点推给页面的 `window.onAnchor`。状态列给别的浮层让位：它自己的位置（包括用户拖到的位置）压着气泡、悬停按钮、协作面板、标注或下载小窗时，它去最近的空位，用户正在对话窗里打字时也一样；让开后回到原位。气泡不会因此离开她：她身边的位置压着协作面板、标注或下载小窗时，它最多滑开 240 点，再不够就留在她身边。
 - 卡片由 agentd 出（`daemon/stack_view.py`：审批、提醒和各类提示），页面读 `GET /stack`，之后跟 feed 的 `stack` 事件；普通问题只计数，在任务页处理，新完成的结果另给外壳一行标题，用于提示音和系统通知。feed 里只留最新一份 `stack`。外壳的 `common/stack-source.ts` 也读 `GET /stack`，只管菜单栏计数、提示音和系统通知，并自己发几种卡（按住说话的提示、拖给她的东西、通知）。读取期间来了 `stack` 事件时，读到的旧结果丢弃。
 - 键盘：面板平时不取焦点；打开命令层时面板直接成为 key。成为 key 用面板窗口的 `focus()`，不激活本 app，前台 app 不变。她的提问卡的输入框用 `window.takeKey` 取键盘，不算打开快速输入。`window.releaseKey` 交还键盘。
 - 拖动：页面报 `drag: true` 的交互区可以拖动面板。松手时离默认位置不到 12 pt 回到默认位置；离她的身体框超过 400 pt 就钉在那里；否则记下相对她的一侧和间距（最多 240 pt），之后跟着她走都保持这个偏移。偏移跨启动保留，按 `desktopPanelOffset.v3.<面板>` 存在支持目录的 `desktop-offsets.json`。

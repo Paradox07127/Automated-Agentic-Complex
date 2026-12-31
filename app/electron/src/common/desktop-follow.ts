@@ -369,7 +369,9 @@ export class DesktopFollow {
     this.lastInput = layout;
     const dockEnded = this.chipWaits && this.anchors.chip!.docked !== 'noroom';
     const pending = resized.size > 0 || this.placeNow.size > 0 || dockEnded || shown.some((k) => !this.applied[k]);
-    if (follow || eases || pending) {
+    // What the user holds stays where it is, and the column goes out of its way.
+    const yields = frozen && shown.includes('chip') && !this.held('chip') && !snapshot.stalled;
+    if (follow || eases || pending || yields) {
       const last = this.laidOut;
       if (!pending && last !== null && last.memory === this.memory && last.resting && sameLayout(last.input, layout)) placements = last.placements;
       else {
@@ -378,6 +380,7 @@ export class DesktopFollow {
         this.laidOut = { input: layout, placements, memory: result.memory, resting: resting(this.memory, result.memory) };
         this.memory = result.memory;
       }
+      if (!follow && !eases && !pending) placements = { chip: placements.chip };
     }
 
     if (this.presented?.side && !this.panels.bubble?.isShown) this.dismissPresent();
@@ -396,7 +399,7 @@ export class DesktopFollow {
           panel.move(target, true);
         } else {
           const along = eases && byFace(kind);
-          if ((!follow && !along && !carried.has(kind)) || near(current, target)) continue;
+          if ((!follow && !along && !carried.has(kind) && !(yields && kind === 'chip')) || near(current, target)) continue;
           if (next === 'dragging' || (along && placement.side === this.sides[kind])) panel.move(target, false);
           else {
             panel.move(target, true);
@@ -537,12 +540,17 @@ export class DesktopFollow {
   private head(box: Rect): Rect { return { x: midX(box) + this.headDX, y: maxY(box), w: 0, h: 0 }; }
 
   private get frozen(): boolean {
-    return KINDS.some((k) => this.panels[k]?.isShown && (this.panels[k]!.isFrozen || this.panels[k]!.isKey));
+    return KINDS.some((k) => this.panels[k]?.isShown && this.held(k));
+  }
+
+  private held(kind: PanelKind): boolean {
+    const panel = this.panels[kind];
+    return !!panel && (panel.isFrozen || panel.isKey);
   }
 
   private request(kind: PanelKind): PanelRequest {
     const panel = this.panels[kind], size = this.size(kind), ratio = this.ratios[kind] ?? 1, at = panel?.frame;
-    const held = !!panel && (panel.isFrozen || panel.isKey);
+    const held = this.held(kind);
     const stays = held && at && Math.abs(at.w - size.w) < SIZE_STEP * ratio && Math.abs(at.h - size.h) < SIZE_STEP * ratio ? at : null;
     return { kind, size, cardInsets: this.insets(kind), clicks: (panel?.clicks ?? []).map((i) => scaled(i, ratio)), stays,
       side: (held && this.sides[kind]) || null, pixelsPerCss: ratio,

@@ -1812,7 +1812,7 @@ function startDesktop(): void {
     systemNotes: () => readObject().system_notifications !== false,
     covers: () => (watchers?.covers ?? []).map((b) => space.rectFromC3(b)),
     ...(blurAddon && { blur: (win, blur, holes) => blurAddon.setBlur(win.getNativeWindowHandle(), JSON.stringify(blur && { ...blur, holes, mask: glassMask() })) }),
-    reserved: () => collaborationAreas().map(area => area.frame),
+    reserved: () => [...collaborationAreas().map(area => area.frame), ...overlays.downloads?.occupied() ?? []],
     bust: () => {
       const c = hostLink.lastPipeline?.render.camera;
       return c?.framing === 'bust' ? { face: (c.face as [number, number] | undefined) ?? null } : null;

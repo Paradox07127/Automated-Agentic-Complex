@@ -111,6 +111,48 @@ test('while her hover buttons are open the status marks stay, on screen, off the
   }
 });
 
+test('the status marks give way to the talk window and her hover buttons, also while the user types and from where the user put them', () => {
+  const inFrame = insetsOf(r(324, 4, 34, 118), { w: 682, h: 256 });
+  for (const put of [null, { side: 'above', gap: -277, along: -426 }] as const) {
+    for (const [typing, dock] of [[false, false], [true, false], [false, true]] as const) {
+      for (let x = 0; x <= 1332; x += 111) {
+        const chip = new Panel({ w: 682, h: 256 }), talk = new Panel(talkSize), rows = new Panel(dockSize), offsets = memoryStore();
+        chip.cardInsets = inFrame;
+        talk.cardInsets = talkClicks[0]!;
+        talk.isShown = rows.isShown = false;
+        if (put) offsets.set('chip', put);
+        const f = new DesktopFollow({ chip, bubble: talk, dock: rows }, () => {}, () => {}, () => {}, offsets, () => 1);
+        let now = 0;
+        const run = () => { for (const end = now + 1; now < end; now += 1 / 30) f.tick(sample(r(x, 0, 180, 460), now), { x: 0, y: 0 }); };
+        run();
+        talk.isShown = true;
+        talk.isKey = typing;
+        rows.isShown = dock;
+        run();
+        const marks = f.placedCard('chip')!.card, card = f.placedCard('dock')?.card, w = dockSize.w - 32;
+        const columns = card ? [{ ...card, w }, { ...card, x: card.x + card.w - w, w }] : [];
+        const where = `x ${x} put ${!!put} typing ${typing}: ${JSON.stringify(marks)}`;
+        assert.equal(chip.anchors.at(-1)!.docked, null, where);
+        assert.ok(inside(marks, main.visibleFrame) && ![f.placedCard('bubble')!.card, ...columns].some((c) => overlaps(marks, c)), where);
+      }
+    }
+  }
+});
+
+test('the talk window stays by her while a full list of downloads stands in the corner beside her', () => {
+  const reserved = [r(1184, 16, 312, 388)], talk = { ...talkOnly, cardInsets: talkClicks[0]! };
+  for (const [w, h] of [[180, 460], [300, 300], [180, 700]] as const) {
+    for (let x = 0; x <= 1512 - w; x += 12) {
+      const face = r(x + w / 2 - 30, h - 60, 60, 60);
+      const p = place({ body: r(x, 0, w, h), head: r(x + w / 2, h, 0, 0), screen: null, lastScreen: null, screens: [main], docked: null, mouse: { x: 0, y: 0 },
+        requests: [talk], memory: null, now: 0, reserved, scale: 1, bust: null, face, holdSides: false, pixelsPerDip: () => 1 }).placements.bubble!;
+      const card = cardIn(talk.cardInsets, p.frame);
+      const apart = Math.hypot(Math.max(0, card.x - face.x - face.w, face.x - card.x - card.w), Math.max(0, card.y - face.y - face.h, face.y - card.y - card.h));
+      assert.ok(p.docked === null && apart < 250 && inside(p.frame, main.visibleFrame), `${w}x${h} at ${x}: ${Math.round(apart)} from her face`);
+    }
+  }
+});
+
 test('the dock never covers her torso or face and stays on screen', () => {
   const dock = request('dock', 212, 188), w = 180;
   for (const h of [300, 520, 760]) {
@@ -171,7 +213,7 @@ class Panel implements FollowPanel {
   isKey = false;
   isDragging = false;
   contentSize: { w: number; h: number } | null;
-  cardInsets = null;
+  cardInsets: CardInsets | null = null;
   clicks: CardInsets[] = [];
   moves: { frame: Rect; animated: boolean }[] = [];
   anchors: AnchorPayload[] = [];

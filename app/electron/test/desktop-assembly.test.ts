@@ -31,7 +31,7 @@ function fakeWindow(route: string, id: number, shown: (route: string) => void, m
 
 /** An assembly on fake windows until `done`, with config.json in a temporary support dir. */
 function setup(o: { mouseDowns?: DesktopOptions['mouseDowns']; request?: AgentdApi['text']; feed?: EventSource; makeWindow?: (kind: string) => void;
-  unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget']; systemPaused?: () => boolean; idleSeconds?: () => number; hover?: DesktopOptions['hover']; config?: object; body?: () => Rect; moving?: () => boolean; appHidden?: () => boolean; performing?: () => boolean; mouse?: DesktopOptions['mouse']; blacklist?: object;
+  unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget']; systemPaused?: () => boolean; idleSeconds?: () => number; hover?: DesktopOptions['hover']; reserved?: DesktopOptions['reserved']; config?: object; body?: () => Rect; moving?: () => boolean; appHidden?: () => boolean; performing?: () => boolean; mouse?: DesktopOptions['mouse']; blacklist?: object;
   group?: (make: (kind: string) => BrowserWindow) => DesktopOptions['group'] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'desktop-assembly-'));
   writeFileSync(join(dir, 'config.json'), JSON.stringify(o.config ?? {}));
@@ -74,7 +74,7 @@ function setup(o: { mouseDowns?: DesktopOptions['mouseDowns']; request?: AgentdA
     appHidden: o.appHidden ?? (() => false), performing: o.performing ?? (() => false),
     ringOpened() {},
     notifier: { post: async (note) => { calls.push(`note ${note.text}`); return true; }, withdraw: (ids) => { if (ids.length > 0) calls.push(`withdraw ${ids.join()}`); } }, systemNotes: () => true,
-    covers: () => [], reserved: () => [], bust: () => null,
+    covers: () => [], reserved: o.reserved ?? (() => []), bust: () => null,
     guard: { origin: 'app://x', openExternal() {}, popUpMenu() {}, uiLog: join(dir, 'ui.log'), recordError() {} },
     register: (contents, page, ops) => {
       pages.set(routes.get(contents.id)!, { page, ops });
@@ -506,7 +506,8 @@ test('beside a card that leaves the status column no room it goes once and stays
   let now = 0;
   t.mock.method(performance, 'now', () => now);
   let hidden = false, y = 20;
-  const h = setup({ hidden: () => hidden, body: () => ({ x: 600, y, w: 300, h: 900 }), unread: () => ({ count: 1, text: '第一句。' }) });
+  // Her other side is taken too.
+  const h = setup({ hidden: () => hidden, body: () => ({ x: 600, y, w: 300, h: 900 }), reserved: () => [{ x: 0, y: 0, w: 690, h: 982 }], unread: () => ({ count: 1, text: '第一句。' }) });
   h.desktop.start();
   h.desktop.inboxChanged();
   h.desktop.notice('开始');

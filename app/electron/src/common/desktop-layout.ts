@@ -97,6 +97,8 @@ export const GAP = 8;
 const ACTS_ROW = 32;
 const SIDE_MEMORY = 600;
 const KEEP_OUT_MARGIN = 8;
+/** Points: how far the bubble goes off its spot beside her for what is reserved. */
+const BUBBLE_SLIDE = 240;
 const FACE_HALF_WIDTH = 60;
 /** Share of her box's height from its bottom. */
 export const CHEST = 0.57;
@@ -179,7 +181,7 @@ export function place(input: LayoutInput): { placements: Partial<Record<PanelKin
   for (const kind of KINDS) {
     const request = requests.find((r) => r.kind === kind);
     if (!request) continue;
-    pass.out[kind] = pass.place(request);
+    pass.out[kind] = kind === 'chip' ? pass.clear(request, pass.place(request)) : pass.place(request);
     if (kind === 'dock') pass.clearBubble(request);
   }
   return { placements: pass.out, memory: pass.memory };
@@ -240,7 +242,8 @@ class Pass {
   }
 
   /** The side it was on while it fits there, else the other, the one with more room first without one; the bubble leaves a side
-   *  without room for the status column too, unless the sides are held. Then above her or below. */
+   *  without room for the status column too, unless the sides are held. Then above her or below. The bubble never leaves her for
+   *  what is reserved: it goes a little way off it, or lies on it. */
   column(r: PanelRequest, k: Rect, head: Rect): PanelPlacement {
     const v = this.v, hiddenAt = this.memory?.hiddenAt ?? null, kept = this.memory?.side;
     const chip = r.kind === 'bubble' ? this.input.requests.find((x) => x.kind === 'chip' && !x.pin && !x.userOffset) : undefined;
@@ -254,8 +257,26 @@ class Pass {
       this.memory = { side, hiddenAt };
       return this.placed(f, side);
     }
+    if (r.kind === 'bubble') {
+      for (const side of [...sides, 'above', 'below'] as PanelSide[]) {
+        const f = this.beside(side, r, k, maxY(head), midX(head));
+        if (!f) continue;
+        const to = this.nearest(r, f, this.input.reserved, k);
+        this.memory = { side, hiddenAt };
+        return this.placed(to && Math.hypot(to.x - f.x, to.y - f.y) <= BUBBLE_SLIDE * this.u ? to : f, side);
+      }
+    }
     this.memory = { side: 'corner', hiddenAt };
     return this.noRoom(r);
+  }
+
+  /** The spot nearest `from` where `r`'s card is on screen and `GAP` clear of `taken` and of the keep-out `k`. */
+  private nearest(r: PanelRequest, from: Rect, taken: readonly Rect[], k: Rect): Rect | null {
+    const i = r.cardInsets, card = cardIn(i, from), around = [...taken, k].map((t) => boxGrow(t, GAP * this.u - 0.001));
+    const xs = [card.x, ...around.flatMap((t) => [t.x - card.w, maxX(t)])], ys = [card.y, ...around.flatMap((t) => [t.y - card.h, maxY(t)])];
+    const far = (f: Rect) => Math.hypot(f.x - from.x, f.y - from.y);
+    return xs.flatMap((x) => ys.map((y) => ({ ...from, x: from.x + x - card.x, y: from.y + y - card.y })))
+      .filter((f) => inside(f, this.v) && !around.some((t) => overlaps(t, cardIn(i, f)))).sort((a, b) => far(a) - far(b))[0] ?? null;
   }
 
   /** `r.size` is one column's page: split, a column each side of her, the frame spanning both. */
@@ -301,6 +322,24 @@ class Pass {
       if (f && this.out.dock && over + r.size.h <= maxY(this.v) && !this.blocked(r, { ...f, y: over })) return this.placed({ ...f, y: over }, by.side);
     }
     return this.above(r, k, head);
+  }
+
+  /** The chip gives way to every other panel, also from where the user put it: to the nearest spot clear of them, of her face and
+   *  of what is reserved; without a place of its own, to the one nearest her head. */
+  clear(r: PanelRequest, p: PanelPlacement): PanelPlacement {
+    if (p.docked !== null && p.docked !== 'noroom') return p;
+    const { bubble, dock } = this.out, b = this.request('bubble'), d = this.request('dock'), i = r.cardInsets, taken = [...this.input.reserved];
+    if (b && bubble) {
+      const card = cardIn(b.cardInsets, b.stays ?? bubble.frame), row = ACTS_ROW * b.pixelsPerCss;
+      taken.push({ ...card, y: card.y - row, h: card.h + row });
+    }
+    if (d && dock) taken.push(...this.columns(d, dock).map((c) => cardIn(d.cardInsets, c.frame)));
+    const head = this.headOf('chip')!, from = p.docked ? { ...p.frame, x: midX(head) - r.size.w / 2, y: maxY(head) + i.top - r.size.h } : p.frame;
+    const card = cardIn(i, from);
+    if (!p.docked && !taken.some((t) => overlaps(t, card))) return p;
+    const k = keepOutOf('chip', this.input.body!, head, this.input.scale, this.input.bust, this.input.face, this.u);
+    const spot = this.nearest(r, from, taken, k);
+    return spot ? this.placed(spot, Pass.sideOf(cardIn(i, spot), k)) : this.noRoom(r);
   }
 
   above(r: PanelRequest, k: Rect, head: Rect): PanelPlacement {
@@ -360,7 +399,7 @@ class Pass {
     const b = this.out.bubble, r = this.request('bubble');
     if (!b || !r || r.pin) return;
     const f = this.overDock(r, b.frame, b.side);
-    if (f !== b.frame) this.out.bubble = this.blocked(r, f) ? this.noRoom(r) : this.placed(f, b.side);
+    if (f !== b.frame && !this.blocked(r, f)) this.out.bubble = this.placed(f, b.side);
   }
 
   dragged(r: PanelRequest, o: UserOffset, k: Rect, head: Rect): Rect | null {

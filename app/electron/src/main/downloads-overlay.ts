@@ -27,6 +27,11 @@ export class DownloadsOverlayWindow extends InteractiveOverlay<DownloadsOverlayO
   private look: ReturnType<typeof setInterval> | null = null;
 
   get open(): boolean { return this.visible !== null; }
+  /** Its card, for her panels to keep off, as `visible` is. */
+  occupied(): Rect[] {
+    const v = this.visible, k = this.scale();
+    return v ? this.regions.map((r) => ({ x: v.x + r.x * k, y: v.y + v.h - (r.y + r.height) * k, w: r.width * k, h: r.height * k })) : [];
+  }
   /** The user's typing stays with the app in front. */
   protected override get keyed(): boolean { return false; }
 

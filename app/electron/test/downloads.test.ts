@@ -121,13 +121,14 @@ test('what never began to download is not listed: no network at the start, an up
 
 test('the window stands in the bottom right corner over the Dock and makes way for a full-screen app', (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] });
+  let ops: Parameters<ConstructorParameters<typeof DownloadsOverlayWindow>[0]['register']>[2] = new Map();
   const made: string[][] = [], asked: string[] = [], kept = { quiet: false };
   const overlay = new DownloadsOverlayWindow({
     url: 'agentic-complex-ui://app/stack.html#/downloads', cursor: () => ({ x: 0, y: 0 }),
     makeWindow: () => { const w = fakeWindow(70 + made.length); made.push(w.calls); return w.win; },
     toDip: (r) => ({ x: r.x, y: 900 - (r.y + r.h), width: r.w, height: r.h }), fromC3: (b) => b,
     screens: () => [{ id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 70, w: 1440, h: 805 } }],
-    register: () => {}, unregister: () => {}, baseOps: new Map(),
+    register: (_c, _p, own) => { ops = own; }, unregister: () => {}, baseOps: new Map(),
     quiet: () => kept.quiet, cancel: async (id) => { asked.push(id); }, close: () => {}, openMain: () => {},
   });
   const item: DownloadItem = { id: DOWNLOAD_ID.app, of: 'app', state: 'downloading', fraction: 0, bytes: 1, version: '2', reason: null, why: null };
@@ -138,9 +139,11 @@ test('the window stands in the bottom right corner over the Dock and makes way f
     kept.quiet = false;
     t.mock.timers.tick(1000);
     assert.ok(made[0]!.includes('bounds 1080,410 360x420'));
+    void ops.get('window.setInteractiveRegions')!([[{ x: 32, y: 304, width: 312, height: 100 }]], null as never);
+    assert.deepEqual(overlay.occupied(), [{ x: 1112, y: 86, w: 312, h: 100 }], 'her panels keep off its card');
     kept.quiet = true;
     t.mock.timers.tick(1000);
-    assert.equal(overlay.open, false);
+    assert.deepEqual([overlay.open, overlay.occupied()], [false, []]);
     kept.quiet = false;
     t.mock.timers.tick(1000);
     assert.deepEqual([overlay.open, made.length], [true, 2]);
