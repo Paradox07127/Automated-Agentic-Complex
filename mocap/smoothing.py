@@ -18,7 +18,7 @@ LATELY = 0.15  # seconds before such a turn that tell how fast the body turned
 LONE = 0.5, 1.5  # radians, and shares of the turn between the pictures around it: a body turned further off for one picture was not
 BELIEVED, BELIEVED_WHOLE = 0.12, 0.30  # seconds of pictures that agree on such a turn until it is true, live and in a video that is all there
 TURNING = 12.0  # radians a second in which the body then turns there
-LEAP = 0.3, 10.0  # metres and m/s: an ankle that goes further than their sum from one picture to the next is that of the other leg
+LEAP = 0.3, 10.0  # metres and m/s: an ankle that goes further than their sum from one picture to the next may be that of the other leg
 LEAPT = 0.35  # seconds after which it is there all the same; if it leapt within BELIEVED of the first picture, once it is there for longer than it was elsewhere
 UNSEEN_LEG, UNSEEN_ARM = 0.3, 0.1  # cutoff in Hz of a limb outside the picture, which is a guess that changes with every picture
 SEEN = 1000.0  # and of one inside, which PoseSmoother has steadied already
@@ -134,11 +134,13 @@ class PoseSmoother:
                 lone.believed, self._last, self._since = False, before, lone.t
 
     def _keep_legs(self, new):
-        """Legs that leap are the left one taken for the right one: until they are back they stay where they were."""
+        """A leg that leaps to about where the other one was is taken for that one: until it is back both stay where they were."""
         legs = self._legs
         seen = 0.0 if legs is None else legs.t - self._began
         if legs is not None and legs.facing == new.facing and new.t - legs.t < (LEAPT if seen >= BELIEVED else seen):
-            if (np.linalg.norm(new.joints[ANKLES] - legs.joints[ANKLES], axis=1) > LEAP[0] + LEAP[1] * (new.t - self._pictures[-1].t)).any():
+            now, before = new.joints[ANKLES], legs.joints[ANKLES]
+            way, other = (np.linalg.norm(now - at, axis=1) for at in (before, before[::-1]))
+            if (way > np.maximum(LEAP[0] + LEAP[1] * (new.t - self._pictures[-1].t), other)).any():
                 new.joints[BOTH_LEGS] = legs.joints[BOTH_LEGS]
                 return
         self._legs = new

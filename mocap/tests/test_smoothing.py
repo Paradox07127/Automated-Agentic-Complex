@@ -161,6 +161,31 @@ class SmoothingTests(unittest.TestCase):
                         out.append(smoother.tell())
                 self.assertLess(np.abs(np.array(out[2 * wrong:]) - stands).max(), .1, (rate, wrong))
 
+    def test_a_leg_up_does_not_come_down_for_one_misread_picture(self):
+        """The leg is told beside the other one, and the body turned away in the next two pictures, which then say nothing about it."""
+        stands = body([0, 0, 0], 0) - body([0, 0, 0], 0)[[9, 10]].mean(axis=0)
+        up, left = stands.copy(), [11, 13, 15, 16, 17]
+        up[left] = stands[9] + (stands[left] - stands[9]) @ smoothing._matrix(np.array([0, 0, 2.2])).T
+        for rate in (24, 30):
+            smoother, out = smoothing.PoseSmoother(), []
+            for k in range(rate):
+                smoother.add(k / rate, parameters([0, 0, 2.5 if k in (13, 14) else 0], 0), stands if k == 12 else up)
+                out.append(smoother.tell())
+            self.assertLess(np.abs(out[12] - up)[13].max(), .1, rate)
+
+    def test_a_leg_thrown_up_is_not_held_down(self):
+        """As in a cartwheel: it leaps further than legs do, but not to where the other one was."""
+        stands = body([0, 0, 0], 0) - body([0, 0, 0], 0)[[9, 10]].mean(axis=0)
+        left = [11, 13, 15, 16, 17]
+        up = stands.copy()
+        up[left] = stands[9] + (stands[left] - stands[9]) @ smoothing._matrix(np.array([0, 0, 2.2])).T
+        for rate in (24, 30, 60):
+            smoother, out = smoothing.PoseSmoother(), []
+            for k in range(2 * rate):
+                smoother.add(k / rate, parameters([0, 0, 0], 0), stands if k < rate else up)
+                out.append(smoother.tell())
+            self.assertLess(np.abs(out[rate + rate // 8] - up).max(), .05, rate)
+
     def test_an_arm_seen_elsewhere_for_good_goes_there_and_does_not_leap(self):
         for rate in (24, 30, 60):
             out = follow(STANDS * 2 * rate, HANGS * rate + [2.6] * rate, rate)
