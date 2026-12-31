@@ -123,6 +123,12 @@ function eventFailure(m: Record<string, unknown>, generic: Failure): Failure {
 }
 
 const sameSelection = (a: PreviewSelection, b: PreviewSelection | null) => b !== null && JSON.stringify(a) === JSON.stringify(b);
+const lookLine = (look: Record<string, unknown>) => ({ v: 1, type: 'set_render', ...look });
+/** The same picture but for `keys`. */
+const sameBut = (a: PreviewSelection, b: PreviewSelection | null, ...keys: ('look' | 'output')[]) => {
+  const without = Object.fromEntries(keys.map((key) => [key, undefined]));
+  return b !== null && sameSelection({ ...a, ...without }, { ...b, ...without });
+};
 /** The same playback asked for again: only her look or output differ. */
 const samePlayback = (a: PreviewSelection, b: PreviewSelection) =>
   a.character === b.character && a.clip === b.clip && a.generated?.take === b.generated?.take && a.loop === b.loop && a.request === b.request;
@@ -187,8 +193,14 @@ export class PreviewSession<S> {
     this.outdated = false;
     const changed = !sameSelection(value, this.selection);
     if (changed) this.recoveredAcks = false;
+    // The service changes the character it has; it makes one anew for another `build`.
+    if (changed && this.connected && value.look !== undefined && sameBut(value, this.selection, 'look')
+      && JSON.stringify(value.look.build) === JSON.stringify(this.selection?.look?.build) && this.send({ op: 'look', look: lookLine(value.look) })) {
+      this.selection = value;
+      return this.settled();
+    }
     if (!this.connected || changed) {
-      const goesOn = this.connected && value.dance !== undefined && sameSelection({ ...value, output: undefined }, this.selection && { ...this.selection, output: undefined });
+      const goesOn = this.connected && value.dance !== undefined && sameBut(value, this.selection, 'look', 'output');
       // The service keeps a view across loads and connections (a reload can reuse it), so a new connection sets this session's
       // first; a service that starts with it applies it to the actor its load builds.
       if (this.connect()) {
@@ -211,7 +223,7 @@ export class PreviewSession<S> {
       if (value.appearance !== null) message.appearance = value.appearance;
       if (value.modSettings !== null) message.mod_settings = value.modSettings;
       if (value.loop && !idle) message.loop = true;
-      if (value.look !== undefined) message.look = { v: 1, type: 'set_render', ...value.look };
+      if (value.look !== undefined) message.look = lookLine(value.look);
       if (value.output !== undefined) message.output = value.output;
       if (value.hiddenLayers !== undefined) message.hidden_layers = value.hiddenLayers;
       if (value.dance !== undefined) Object.assign(message, { dance: value.dance.folder, rate: this.rate });

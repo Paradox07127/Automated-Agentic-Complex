@@ -190,6 +190,31 @@ test('a stage plays at the speed and level the page set, also the next one and o
   s.disconnect();
 });
 
+test('a new look goes to the character already loaded, playing on; one she is built with loads her again where she was', async () => {
+  const { s, transport, presenter } = session();
+  const look = (yaw: number, bloom = true) => ({ build: { bloom }, light: { yaw } });
+  const dance = (o: Partial<PreviewSelection>) => selection({ dance: { id: 'mmd_a', folder: '/cache/mmd_a' }, ...o });
+  const sent = (run: () => void) => {
+    const from = transport.sent.length;
+    run();
+    return transport.sent.slice(from).filter((m) => m.op !== 'view' && m.op !== 'volume');
+  };
+  const load = (yaw: number, bloom = true) => sent(() => { void s.load(dance({ look: look(yaw, bloom) })).catch(() => {}); });
+  load(0);
+  const live = (yaw: number) => ({ op: 'look', look: { v: 1, type: 'set_render', ...look(yaw) } });
+  assert.deepEqual(load(5), [live(5)], 'behind the load that is under way');
+  transport.emit({ event: 'frame', load_id: 1 }, 'surface', 1);
+  presenter.finish();
+  s.control({ op: 'resume' });
+  transport.emit({ event: 'position', load_id: 1, t: 12.5, duration: 60, playing: true });
+  assert.deepEqual([load(10), load(20)], [[live(10)], [live(20)]]);
+  await s.load(dance({ look: look(20) }));
+  const [again, ...goesOn] = load(20, false);
+  assert.equal(again!.op, 'load');
+  assert.deepEqual(goesOn, [{ op: 'pause' }, { op: 'seek', at: 12.5 }, { op: 'resume' }]);
+  s.disconnect();
+});
+
 test('the preview is drawn at the pixels it takes on screen, a tall or wide one at the most the service draws, in its shape', () => {
   assert.deepEqual(previewOutput({ w: 1385, h: 770 }, 2), [2768, 1540]);
   assert.deepEqual(previewOutput({ w: 1920, h: 1080 }, 2), [3072, 1728]);
