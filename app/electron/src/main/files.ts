@@ -1,5 +1,6 @@
 // Whole-file writes the shell's readers never see half done.
 import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
 
@@ -21,6 +22,17 @@ export function writeAtomic(path: string, content: string | Uint8Array, mode?: n
     rmSync(temp, { force: true });
     throw e;
   }
+}
+
+const saving = new Map<string, Promise<void>>();
+
+/** Writes a file where the user chose, which can be a slow drive, without holding the main loop. A second write of the same
+ *  file starts once the first ended: two at once would mix their bytes. */
+export function saveAt(path: string, content: Uint8Array): Promise<void> {
+  const saved: Promise<void> = Promise.allSettled([saving.get(path)]).then(() => writeFile(path, content, { mode: 0o600 }))
+    .finally(() => { if (saving.get(path) === saved) saving.delete(path); });
+  saving.set(path, saved);
+  return saved;
 }
 
 /** `renameSync`, tried up to 5 times 100 ms apart while the file (or one in the directory) is held: on Windows a virus scanner or

@@ -1,8 +1,8 @@
 // `character.*` and `mmd.*`: the roster with its art, switching, packages, motions, dances and outfits; `motion.tryGenerate`
 // and `mocap.*`.
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { letters, type MmdScan, type MmdSong, NAME_MAX } from '../../../../../protocol/ui-bridge/motion.mts';
 import { i18n } from '../../common/i18n.ts';
@@ -162,7 +162,7 @@ async function openPanel(supportDir: string, o: Omit<PickOptions, 'extensions'> 
   properties: ('openFile' | 'openDirectory' | 'multiSelections')[]): Promise<string[]> {
   const { app, BrowserWindow, dialog } = await import('electron');
   const options = { title: o.title, message: o.message, properties, filters: o.extensions && [fileFilter(o.title, o.extensions)],
-    defaultPath: o.fromDownloads ? app.getPath('downloads') : pickFolder(supportDir, o.kind) };
+    defaultPath: o.fromDownloads ? app.getPath('downloads') : await pickFolder(supportDir, o.kind) };
   const window = BrowserWindow.getFocusedWindow();
   const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
   if (result.canceled) return [];
@@ -1019,11 +1019,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       return answered(ctx.switcher.hold(async () => {
         try {
           await run(ctx, 'character_tool', ['export', id, '--library', dirname(catalog), '--output', partial, ...without as string[]], undefined, quitting.signal);
-          renameSync(partial, file);
+          await rename(partial, file);
           return { ok: true as const, file };
         } finally {
           try {
-            rmSync(partial, { force: true });
+            await rm(partial, { force: true });
           } catch (error) {
             ctx.log(`character export temporary package cleanup failed: ${(error as NodeJS.ErrnoException).code}`);
           }

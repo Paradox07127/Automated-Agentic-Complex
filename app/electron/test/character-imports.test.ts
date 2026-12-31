@@ -18,7 +18,7 @@ import { Dances } from '../src/main/dances.ts';
 import { characterOps, dropImportFiles, handDroppedDance, handDroppedImport, importMotion, type ImportPicker, mmdOps, stopTools } from '../src/main/ops/character.ts';
 import type { OpsContext, ToolResult } from '../src/main/ops/context.ts';
 import { activeToolCount, runAgentdTool } from '../src/main/ops/tools.ts';
-import { lastCharacter, pickFolder, saveLastCharacter, savePickFolder } from '../src/main/placement/store.ts';
+import { lastCharacter, pickFolder, type PickKind, saveLastCharacter, savePickFolder } from '../src/main/placement/store.ts';
 import { catalogPackage, UnloadablePackages } from '../src/main/renderer/unloadable.ts';
 import { type Character, Roster } from '../src/main/roster.ts';
 import { opsContext, supervisor } from './ops-context.ts';
@@ -375,12 +375,13 @@ over('a picker opens where the last one of its kind picked, music in the dances\
   mkdirSync(dances);
   mkdirSync(music);
   savePickFolder(f.dir, 'dance', [join(dances, 'a.vmd'), join(f.dir, 'b.vmd')]);
-  assert.deepEqual([pickFolder(f.dir, 'dance'), pickFolder(f.dir, 'music'), pickFolder(f.dir, 'mod')], [dances, dances, undefined]);
+  const folders = (...kinds: PickKind[]) => Promise.all(kinds.map((kind) => pickFolder(f.dir, kind)));
+  assert.deepEqual(await folders('dance', 'music', 'mod'), [dances, dances, undefined]);
   savePickFolder(f.dir, 'music', [join(music, 'a.mp3')]);
   savePickFolder(f.dir, 'dance', []);
-  assert.deepEqual([pickFolder(f.dir, 'dance'), pickFolder(f.dir, 'music')], [dances, music]);
+  assert.deepEqual(await folders('dance', 'music'), [dances, music]);
   rmSync(dances, { recursive: true });
-  assert.equal(pickFolder(f.dir, 'dance'), undefined);
+  assert.deepEqual(await folders('dance'), [undefined]);
 });
 
 over('舞蹈 turned off while a dance panel is open runs no tool on what was picked', async (f) => {

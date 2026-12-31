@@ -1,5 +1,6 @@
 // 拍照's window over the screen under her foot; Esc and a press outside its panel close it.
-import { constants, copyFileSync, mkdirSync, rmSync } from 'node:fs';
+import { constants, mkdirSync } from 'node:fs';
+import { copyFile, rm } from 'node:fs/promises';
 import { basename, join, parse } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
@@ -85,19 +86,19 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
 
   /** Puts the capture `file`, a name in the capture folder, into `folder`, under the next free name when that one is
    *  taken; it stays where it is when that fails. */
-  private store(file: string, folder: string): string {
+  private async store(file: string, folder: string): Promise<string> {
     const from = join(this.o.captureDir, file), { name, ext } = parse(file);
     if (folder === this.o.captureDir) return from;
     for (let n = 1; ; n++) {
       const to = join(folder, n === 1 ? file : `${name}-${n}${ext}`);
       try {
-        copyFileSync(from, to, constants.COPYFILE_EXCL);
+        await copyFile(from, to, constants.COPYFILE_EXCL);
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code === 'EEXIST') continue;
         this.o.log(`photo: ${from} not moved: ${errorText(e)}`);
         throw new BridgeFailure('failed', i18n.t('appMain:photo.notMoved', { folder: this.o.captureDir }));
       }
-      rmSync(from);
+      await rm(from);
       return to;
     }
   }
@@ -144,13 +145,14 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
         return null;
       },
       'photo.capture': async ([scale]) => {
-        const { folder } = opened();
+        const { folder } = opened(), { before } = this;
         if (!Number.isInteger(scale) || (scale as number) < 100 || (scale as number) > 200) throw new BridgeFailure('invalid_args', 'scale');
         mkdirSync(this.o.captureDir, { recursive: true });
         const { file, width, height } = await this.o.link.capture(scale as number);
-        const path = this.store(file, folder);
+        const path = await this.store(file, folder);
         this.o.captureSaved(path);
-        if (this.state) this.shot = path;
+        // Each opening has its own `before`: a slow drive can end after this page closed and another opened.
+        if (this.before === before) this.shot = path;
         return { file: basename(path), width, height };
       },
       'photo.copy': async () => {

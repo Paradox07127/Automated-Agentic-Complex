@@ -1,6 +1,6 @@
 // The overlay windows over the desktop: 调整全身 / 调整半身, 拍照, her annotations, 桌面打牌, the dance player's strip and lyrics, the downloads, the dragon that looks in and 拖进系统设置.
 import { app, type BrowserWindow, clipboard, ClipboardItem, nativeImage, type Rectangle, screen, shell } from 'electron';
-import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import type { Annotation } from '../common/annotations.ts';
 import type { Handler } from '../common/bridge.ts';
@@ -73,7 +73,7 @@ export class Overlays {
       copyCapture: async (path: string) => {
         let png: Buffer;
         try {
-          png = readFileSync(path);
+          png = await readFile(path);
         } catch {
           return false;
         }

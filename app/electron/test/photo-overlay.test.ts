@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import type { BridgeFailure } from '../src/common/bridge.ts';
 import { PageSession } from '../src/common/page.ts';
 import { photoFolder, savePhotoFolder } from '../src/main/placement/store.ts';
@@ -11,7 +12,7 @@ import { PhotoOverlayWindow, type PhotoPorts } from '../src/main/camera/photo-ov
 import { HostLink } from '../src/main/renderer/link.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { fakeWindow } from './fake-window.ts';
-import { until } from './wait.ts';
+import { sleep, until } from './wait.ts';
 
 const MAIN: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } };
 
@@ -101,6 +102,42 @@ test('over C3: a picture goes into the chosen folder; her pose and filter last u
   } finally {
     o.overlay.stop();
     link.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a slow drive holds up only its own picture: the page closes and opens meanwhile, and does not take that one for its own', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'photo-s-')), captureDir = join(dir, 'captures'), folder = join(dir, 'drive'), file = 'a.png';
+  for (const d of [captureDir, folder]) mkdirSync(d);
+  writeFileSync(join(captureDir, file), 'picture');
+  const { copyFileSync } = fs, { copyFile } = fs.promises;
+  mock.method(fs, 'copyFileSync', (...a: Parameters<typeof copyFileSync>) => {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
+    copyFileSync(...a);
+  });
+  mock.method(fs.promises, 'copyFile', (...a: Parameters<typeof copyFile>) => sleep(300).then(() => copyFile(...a)));
+  syncBuiltinESMExports();
+  const o = overlayWith({
+    link: { capabilities: ['capture'], on: () => () => {}, sendSetRender: () => {}, capture: async () => ({ file, width: 1080, height: 1920 }) } as unknown as PhotoPorts['link'],
+    captureDir, captureSaved: () => {}, log: () => {}, filter: () => 'warm', folder: () => folder, pickFolder: async () => false,
+    poses: { list: () => [], current: () => null, set: async () => {} },
+  });
+  let beats = 0;
+  const heart = setInterval(() => { beats += 1; }, 10);
+  try {
+    o.overlay.begin();
+    const shot = o.call('photo.capture', 100);
+    await o.call('photo.close');
+    o.overlay.begin();
+    await shot;
+    assert.ok(beats >= 5, `the main loop ran ${beats} times in the 300 ms`);
+    assert.deepEqual([readFileSync(join(folder, file), 'utf8'), existsSync(join(captureDir, file))], ['picture', false]);
+    assert.throws(() => o.call('photo.reveal'), (e: BridgeFailure) => e.code === 'failed');
+  } finally {
+    clearInterval(heart);
+    mock.restoreAll();
+    syncBuiltinESMExports();
+    o.overlay.stop();
     rmSync(dir, { recursive: true, force: true });
   }
 });

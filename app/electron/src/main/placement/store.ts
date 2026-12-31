@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { access } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { decodePlaces, type SavedPlace, type SavedPlaces } from '../../common/placement.ts';
 import { isObject } from '../../common/json.ts';
@@ -78,9 +78,9 @@ export function forgetRemovedCharacter(supportDir: string, installed: readonly s
 export type PickKind = 'character' | 'dance' | 'music' | 'stage' | 'lyrics' | 'mod' | 'video' | 'model' | 'program' | 'scope' | 'plugin' | 'workspace' | 'photo';
 
 /** Where the window of `kind` opens: its last folder, for music, stages and lyrics the dances' before their first; undefined when it is gone. */
-export function pickFolder(supportDir: string, kind: PickKind): string | undefined {
+export async function pickFolder(supportDir: string, kind: PickKind): Promise<string | undefined> {
   const folders = asObject(readState(supportDir).pick_folders), last = folders?.[kind] ?? (kind === 'music' || kind === 'stage' || kind === 'lyrics' ? folders?.dance : undefined);
-  return typeof last === 'string' && existsSync(last) ? last : undefined;
+  return typeof last === 'string' ? access(last).then(() => last, () => undefined) : undefined;
 }
 
 /** Keeps the folder that holds the first of `picked`. */

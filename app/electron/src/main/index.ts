@@ -6,7 +6,7 @@ import {
   type NativeImage, type Rectangle, type WebContents,
 } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { constants, cpus, homedir, release, totalmem } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import routes from '../../../../protocol/ui-bridge/routes.json' with { type: 'json' };
@@ -75,6 +75,7 @@ import { DesktopAssembly } from './desktop/assembly.ts';
 import { type GroupPorts, PanelGroup } from './desktop/group.ts';
 import { trayClick } from './desktop/tray.ts';
 import { devWebResponse } from './dev-web.ts';
+import { saveAt } from './files.ts';
 import { DropHandover, opsDance } from './handover/drop.ts';
 import { dragRelease } from './handover/window.ts';
 import { HotkeyRecorder } from './hotkeys/record.ts';
@@ -1404,7 +1405,7 @@ async function confirm(text: string): Promise<boolean> {
 
 async function pick(kind: PickKind, properties: ('openFile' | 'openDirectory')[], message: string, filters?: { name: string; extensions: string[] }[]) {
   // macOS shows the message, Windows only the title.
-  const options = { properties, title: message, message, buttonLabel: i18n.t('appMain:picker.choose'), filters, defaultPath: pickFolder(config.supportDir, kind) };
+  const options = { properties, title: message, message, buttonLabel: i18n.t('appMain:picker.choose'), filters, defaultPath: await pickFolder(config.supportDir, kind) };
   // A sheet on a hidden main window never shows; a desktop card asks while the main window may be hidden.
   const parent = mainWindow.window?.isVisible() ? mainWindow.window : null;
   const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options);
@@ -1504,7 +1505,7 @@ function opsContext(surface: Surface): OpsContext {
         const options = { defaultPath: suggestedName };
         const result = mainWindow.window?.isVisible() ? await dialog.showSaveDialog(mainWindow.window, options) : await dialog.showSaveDialog(options);
         if (result.canceled || !result.filePath) return false;
-        writeFileSync(result.filePath, data, { mode: 0o600 });
+        await saveAt(result.filePath, data);
         return true;
       },
     },
