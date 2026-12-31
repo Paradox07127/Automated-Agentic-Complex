@@ -31,6 +31,12 @@ Open [Settings › Desktop › Movement Mode](app:settings/desktop/beh.stay):
 
 When you right-click her, **Free Roam** under **Camera & Spot** is the same switch. When she walks around by herself, she does not step in front of the window you are using; if that window fills the screen, she does not walk around.
 
+## How she walks
+
+- For a longer way she turns as she sets off, walks there and turns back to you. For a few steps she walks sideways and keeps facing you.
+- When you call her over, or a window or the box you type in is in her way, she runs if the way is long enough.
+- On a very long way, such as to another screen, she sometimes sprints; some Operators have a sprint of their own. Some also have a walking habit of their own, which you will often see on a way that is not too short.
+
 ## Motion sounds
 
 When she walks, turns, changes her pose or makes a gesture, her shoes, clothes and accessories make sounds. In [Settings › Operator › Motion Sounds](app:settings/behavior/beh.steps) you can turn them off. The [volume](app:settings/behavior/beh.stepsVolume) and the [floor](app:settings/behavior/beh.stepsGround), wood or concrete, are right below it. Choose the device they play on in [Sound Output](app:settings/behavior/soundOutput) on the same page.

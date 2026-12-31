@@ -96,6 +96,7 @@ def stops(body, document, anew=False):
         low = soles(clip, np.array([phase]))[1][0].min(1); return max([0., *(low[k] for k, side in enumerate('LR') if any(a <= 0 <= b for a, b in stop['contacts'].get(side, ())))])
 
     def measured(p):
+        if 'gait' in p:return p  # its root motion is the game's, and its stops are where the game has them
         one = not p.get('stops'); rows = [dict(p['stop'], phase=p['stop_phase'])] if one and p.get('stop') else p.get('stops', [])
         lifts = [lift(p['clip'], s['phase'], s) for s in rows]
         rows = [s if 'travel' in s and not anew else dict(s, rate_hz=p['rate_hz'], travel=travel(s, p['direction'], p['rate_hz'])) for s in rows]

@@ -1656,6 +1656,8 @@ class Spatial:
                     "replaces": named and named["behavior"]["behavior_id"], "trace_id": trace_id}
         if 'facing_yaw' in spec:
             behavior.update(facing_yaw=spec['facing_yaw'],decision_reason=spec['decision_reason'])
+        if spec["type"] == "short_walk" and _of_user(spec):
+            behavior["hurry"] = True
         behavior.update({key: spec[key] for key in c1.PAYLOADS + c1.PLAY_FIELDS + c1.UNIT_FIELDS if key in spec})
         for record in gone:
             if record is not named:

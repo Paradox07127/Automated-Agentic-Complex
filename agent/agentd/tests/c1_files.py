@@ -78,6 +78,8 @@ def _behavior(m):
             problems.append("face uses full_body only")
     elif m.get("facing_yaw") is not None:
         problems.append("facing_yaw is only valid on face")
+    if "hurry" in m and kind != "short_walk":
+        problems.append("hurry is only valid on short_walk")
     if kind == "perform":
         payloads = [k for k in PAYLOADS if k in m]
         if len(payloads) != 1:

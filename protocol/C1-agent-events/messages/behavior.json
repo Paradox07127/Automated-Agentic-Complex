@@ -499,6 +499,9 @@
     },
     "returns": {
       "type": "boolean"
+    },
+    "hurry": {
+      "type": "boolean"
     }
   },
   "required": [

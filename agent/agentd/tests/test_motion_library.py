@@ -222,6 +222,21 @@ class ReuseTest(base.MotionCase):
         fits, walks = performer.walks(package)["imported_generated_walk"]
         self.assertTrue(fits() and walks(performer.offer)["accepted"])
 
+    def test_she_hurries_only_where_the_user_called_her(self):
+        stage = {"x_m": 0, "depth_m": 0, "near_m": -3, "far_m": 3, "width_m": 9, "z0_m": 5, "least_m": 0.2}
+        spatial = self.server.spatial
+        spatial.set_capabilities("pkg", {"short_walk@stage": True})
+        spatial.body_report({**base.BODY, "places": {**base.BODY["places"], "stage": stage}})
+        offers = {"user": lambda walk: spatial.offer({**walk, "asked": True}), "herself": spatial.offer,
+                  "program": lambda walk: spatial.offer_outside(walk, lambda *phase: None)}
+        for who, offer in offers.items():
+            with self.subTest(who):
+                walk = move_spec("right", spatial.motion_stage(), self.server.turn_generation, spatial.trace_id(), {}, False)
+                self.assertTrue(offer(walk)[0])
+                self.assertEqual([b.get("hurry", False) for b in self.behaviors() if b["behavior_id"] == walk["behavior_id"]], [who == "user"])
+                spatial.receipt({"behavior_id": walk["behavior_id"], "turn_generation": walk["turn_generation"], "at_ms": base.BODY["at_ms"],
+                                 "phase": "completed"})
+
     def test_a_walking_motion_of_the_user_s_that_waits_for_her_walk_stays_undone_once_she_shall_stay_in_place(self):
         self.enterContext(patch("motion.performer.RECEIPT_WAIT", 0))
         stage = {"x_m": 0, "depth_m": 0, "near_m": -3, "far_m": 3, "width_m": 9, "z0_m": 5, "least_m": 0.2}
