@@ -65,7 +65,7 @@ APP_VERSION = re.compile(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)')
 BUILD_VERSION = re.compile(r'(0|[1-9]\d*)(\.(0|[1-9]\d*))*')
 # What agentd imports from runtime.python.
 RUNTIME_IMPORTS = ('ssl, sqlite3, ctypes, httpx, jwt.algorithms, mcp_types, numpy, win32api, win32com.client, '
-                   'pypdfium2, docx, openpyxl, lxml.html, trafilatura, dateparser')
+                   'pypdfium2, docx, openpyxl, lxml.html')
 # The voice text frontend's imports, but g2p_en: its import downloads NLTK data that is not there.
 VOICE_IMPORTS = ('onnxruntime, opencc, fasttext, jieba.posseg, pyopenjtalk, nltk, pypinyin, cn2an, ToJyutping, wordsegment, '
                  'inflect, fast_langdetect, split_lang, requests')

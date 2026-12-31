@@ -99,14 +99,12 @@ component; app/packaging/requirements-voice-frontend.lock: the voice.gsv compone
   CPython. Python Software Foundation License 2.0.
   annotated-types, anyio, charset-normalizer, cn2an, colorlog, et_xmlfile, fast-langdetect, fasttext-predict, h11,
     inflect, jaraco.functools, jieba, mcp-types, more-itertools, onnxruntime, openpyxl, proces, pydantic,
-    pydantic_core, PyJWT, pyopenjtalk, pypinyin, python-docx, pytz, split-lang, typeguard, typing-inspection, tzlocal,
-    urllib3. MIT.
+    pydantic_core, PyJWT, pyopenjtalk, pypinyin, python-docx, split-lang, typeguard, typing-inspection, urllib3. MIT.
   cffi. MIT-0.
-  dateparser, httpcore, httpx, idna, lxml, pycparser, python-dateutil, websockets. BSD 3-Clause.
+  httpcore, httpx, idna, lxml, pycparser, websockets. BSD 3-Clause.
   ToJyutping. BSD 2-Clause.
   colorama (Windows only). BSD.
-  budoux, courlan, g2p-en, htmldate, nltk, OpenCC, requests, robust-downloader, trafilatura, tzdata, wordsegment.
-    Apache-2.0.
+  budoux, g2p-en, nltk, OpenCC, requests, robust-downloader, wordsegment. Apache-2.0.
   regex. Apache-2.0 and CNRI-Python.
   cryptography. Apache-2.0 or BSD 3-Clause.
   defusedxml, typing_extensions, pywin32 (Windows only). Python Software Foundation License.
