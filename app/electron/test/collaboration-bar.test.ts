@@ -364,6 +364,10 @@ test('a second sentence waits for the user once the microphone was off while the
   first.resolve({ status: 200, body: {} });
   await s.advance(5000);
   assert.deepEqual([s.posts.filter((p) => p.phase === 'text').map((p) => p.text), s.view!.text], [['第一句'], '第二句']);
+  // The next one does not take it along.
+  await hold(s, '，第三句');
+  await s.advance(5000);
+  assert.deepEqual([s.posts.filter((p) => p.phase === 'text').map((p) => p.text), s.view!.text], [['第一句'], '第二句，第三句']);
 });
 
 test('agentd gets the newest words while the user speaks, one call at a time, and none once the sentence is over', async () => {

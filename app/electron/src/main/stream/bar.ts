@@ -101,7 +101,7 @@ export class Bar {
   private waiting: (() => void) | null = null;
   /** `auto` `held`: it goes back into the field if agentd has not got it yet. `next`: what follows them goes out once these are taken, by itself or since the user sent it all.
    *  `rest`: what followed them when the user sent it all. `again`: agentd may have taken it before. */
-  private sending: { id: string; field: string; draft?: string; auto?: 'queued' | 'held'; next?: 'auto' | 'asked'; rest: string; again: boolean } | null = null;
+  private sending: { id: string; field: string; draft?: string; auto?: 'queued' | 'held'; next?: 'auto' | 'asked'; rest: string; again: boolean; held?: boolean } | null = null;
   /** The request whose answer the bar shows. */
   private submitted = '';
   /** The request ended: a late notice of it changes nothing. */
@@ -146,7 +146,7 @@ export class Bar {
     if (!allowed || this.muted || this.inField || rest !== 'awake') {
       if (this.take?.phase === 'finishing' && !this.take.asked) this.take.cut = true;
       if (this.overheard) {
-        if (this.sending?.next === 'auto') this.sending.next = undefined;
+        if (this.sending?.next === 'auto') this.hold();
         this.holdBack();
       }
       if (this.sending?.auto) this.sending.auto = 'held';
@@ -366,7 +366,7 @@ export class Bar {
   /** From now on only the user sends what is in the field. */
   private hold(): void {
     this.typed = this.text !== '';
-    if (this.sending) this.sending.next = undefined;
+    if (this.sending) Object.assign(this.sending, { next: undefined, held: true });
   }
 
   /** Keeps the words due to go out; false when there are none. */
@@ -424,11 +424,11 @@ export class Bar {
   }
 
   private sent(how: 'accepted' | 'failed' | 'uncertain'): void {
-    const { id, field, draft, auto, next, rest, again } = this.sending!, { typed } = this;
+    const { id, field, draft, auto, next, rest, again, held } = this.sending!, { typed } = this;
     this.sending = null;
     if (how === 'accepted') {
       // What was said meanwhile stays.
-      this.typed = typed && next === 'asked';
+      this.typed = typed && (next === 'asked' || !!held);
       this.set(this.text.slice(field.length).trimStart());
       if (this.draft) this.draft.before = '';
       if (this.status.text === this.words.sending) this.say('responding', 'progress');
