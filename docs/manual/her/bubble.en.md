@@ -90,11 +90,10 @@ The order from top to bottom:
 | --- | --- |
 | In blue: three dots, a file, a pencil, a globe, a hand, a gear and others | She is answering you: thinking, reading or editing files, searching the web, using the computer, changing a setting and so on. With a plan, the text names the task and its step, and a click opens Tasks |
 | Speaker | She is speaking |
-| Playing cards | She is playing cards with you |
 | Task board | Her background tasks. The text names each task and what it does now; click it to open Tasks |
 | The Claude Code or Codex logo | That agent has sessions at work; the text tells how many |
 | Figure with a plus, film, shield, download arrow | Creating a motion, reading the motion in a video, checking that an action is safe, downloading components |
-| In white: eye, cup, book, chair, walking figure, two people | What she does by herself: looking at your window, having tea, reading, sitting, walking, keeping you company while you work |
+| White eye | She is looking at your window. Sitting, walking, having tea or playing cards has no icon: you see it on her |
 | White stopwatch | The focus timer, with the minutes left and, with several rounds, which round it is or that a break runs. Click it to add 5 minutes |
 | Bulb, newspaper, box, monitor, circling arrows | Thinking of something to tell you, preparing the Daily Brief, sorting memories, sorting screen notes, looking for repeated steps to save you |
 
