@@ -61,8 +61,9 @@ class Clause(str):
 
 
 class ClauseSplitter:
-    def __init__(self, language, breeze=False, sounds=False):
-        """breeze: clauses for a Breeze voice; sounds: inline sounds stay in the clauses, else they go."""
+    def __init__(self, language, breeze=False, sounds=False, quick=True):
+        """breeze: clauses for a Breeze voice; sounds: inline sounds stay in the clauses, else they go; quick: a Breeze
+        voice's first clause may end at a pause."""
         self.shortest = MIN_CLAUSE[language]
         self._breeze = breeze
         self._sounds = sounds
@@ -81,7 +82,7 @@ class ClauseSplitter:
         # those counts before _text.
         self._counts = []
         self._counted = self._cut_at = (0, 0)
-        self._first = True  # no clause was given out yet
+        self._first = quick  # the next clause may end at its first pause
 
     def feed(self, text, emotions=()):
         """Clauses this piece of the reply completes; emotions: (offset in text, emotion) of each emotion marker taken

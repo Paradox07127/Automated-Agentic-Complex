@@ -909,6 +909,33 @@ const TABLE = [
     "restart": "none"
   },
   {
+    "key": "voice_save_memory",
+    "id": "voiceSaveMemory",
+    "page": "features/chat",
+    "kind": "choice",
+    "options": [
+      "auto",
+      "on",
+      "off"
+    ],
+    "default": "auto",
+    "restart": "none"
+  },
+  {
+    "key": "voice_phrasing",
+    "id": "voicePhrasing",
+    "page": "features/chat",
+    "kind": "choice",
+    "options": [
+      "auto",
+      "quick",
+      "sentence",
+      "whole"
+    ],
+    "default": "auto",
+    "restart": "none"
+  },
+  {
     "key": "voice_own_sounds",
     "id": "voiceOwnSounds",
     "page": "features/chat",

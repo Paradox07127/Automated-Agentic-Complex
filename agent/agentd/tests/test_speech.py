@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from voice import pacing, speech as speech_module  # noqa: E402
-from voice.pacing import Cuts  # noqa: E402
+from voice.pacing import Cuts, sounding  # noqa: E402
 from voice.providers.base import AudioChunk, EngineError  # noqa: E402
 from voice.providers.gsv_api import HttpStream  # noqa: E402
 from voice.reasons_generated import BAD_STREAM  # noqa: E402
@@ -622,7 +622,7 @@ class BreezePacingTest(unittest.TestCase):
         self.assertEqual({index for index, _ in out + cuts.end()}, {0, 1})
 
     def test_silence_in_the_last_clause_is_not_heard_as_speech_however_its_audio_is_split(self):
-        cuts, audio = Cuts([1.0], RATE, 0.8), tone(1.0) + bytes(2 * RATE)
+        cuts, audio = Cuts([1.0], RATE, 0.8), tone(1.0) + bytes(2 * round(0.6 * RATE))
         out = [piece for at in range(0, len(audio), 3334) for piece in cuts.feed(audio[at:at + 3334])] + cuts.end()
         self.assertEqual(b"".join(pcm for _, pcm in out), audio)
         self.assertAlmostEqual(cuts.heard_pace(), 1.0, delta=0.02)
@@ -651,6 +651,187 @@ class BreezePacingTest(unittest.TestCase):
         self.assertEqual([speech_id for speech_id, _ in events], said[3:5])
         self.assertLess(events[0][1], 0.5)
         self.assertGreater(events[1][1], 2)
+
+    def test_a_pause_the_engine_makes_too_long_is_shortened_and_no_word_is_lost(self):
+        cuts, audio = Cuts([1.0], RATE, 0.8), tone(1.0) + bytes(2 * round(1.6 * RATE)) + tone(0.5)
+        out = [piece for at in range(0, len(audio), 3334) for piece in cuts.feed(audio[at:at + 3334])] + cuts.end()
+        said = b"".join(pcm for _, pcm in out)
+        self.assertAlmostEqual(len(said) / 2 / RATE, 1.0 + 0.8 + 0.5, delta=0.03)
+        self.assertEqual((said[:len(tone(1.0))], said[-len(tone(0.4)):]), (audio[:len(tone(1.0))], audio[-len(tone(0.4)):]))
+
+    def slow_relay(self, texts, phrasing, pace, provider="breeze_cpp"):
+        """A relay on a fake clock whose engine takes pace() seconds for each second it speaks, giving pieces that grow, as
+        Breeze does; the (clock time, seconds) of each audio line it sends, by speech_id."""
+        engine, now, given = FakeBreeze(texts), [100.0], {}
+        engine.provider, synthesize = provider, engine.synthesize_clause
+
+        def slowly(request):
+            def chunks():
+                pcm, size = synthesize(request).pcm, 3840
+                while pcm:
+                    now[0] += pace() * len(pcm[:size]) / 2 / RATE
+                    yield speech_module.AudioChunk(pcm[:size], RATE)
+                    pcm, size = pcm[size:], min(96000, size * 4 // 6 * 2)
+            return chunks()
+        engine.synthesize_clause = slowly
+        relay = support.speech_relay(None, 1, engine=lambda _: engine)
+        relay.clock, relay.phrasing = lambda: now[0], lambda: phrasing
+        publish = relay.lines.publish
+
+        def heard(event, line, *rest, **named):
+            if line["event"] == "audio":
+                given.setdefault(line["speech_id"], []).append((now[0], len(base64.b64decode(line["pcm_base64"])) / 2 / 48000))
+            return publish(event, line, *rest, **named)
+        relay.lines.publish = heard
+        return relay, engine, now, given
+
+    def say(self, relay, texts, emotions=None):
+        utterance = relay.begin_utterance("line")
+        ids = [relay.add_clause(utterance, text, emotion=(emotions or {}).get(text)) for text in texts]
+        relay.end_utterance(utterance)
+        self.assertEqual(self.settled(relay, utterance), ["ready"] * len(texts))
+        self.assertTrue(relay._utterances[utterance].finished.wait(5))
+        return ids
+
+    @staticmethod
+    def ran_dry(pieces):
+        """Seconds the player had nothing to play between the pieces."""
+        silent, end = 0.0, pieces[0][0]
+        for at, seconds in pieces:
+            silent, end = silent + max(0.0, at - end), max(end, at) + seconds
+        return silent
+
+    def test_a_whole_reply_begins_once_all_its_audio_is_made_and_never_stops_midway(self):
+        texts = ["嗯，我现在就回来了，", "刚才那个问题，我看了一下。", "真是的！"] + [f"还要再从头到尾仔细地查第{n}遍吗？" for n in "一二三四五六七八"]
+        for provider in ("breeze_cpp", "breeze_api"):
+            with self.subTest(provider=provider):
+                relay, engine, now, given = self.slow_relay(texts, "whole", lambda: 1.4, provider)
+                ids = self.say(relay, texts, {"真是的！": "worried"})
+                self.assertGreater(len(engine.texts), 3)
+                self.assertEqual("".join(engine.texts), "".join(texts), "each clause is synthesized once")
+                pieces = [piece for sid in ids for piece in given[sid]]
+                self.assertEqual({at for at, _ in pieces}, {now[0]})
+
+    def test_what_fails_while_a_whole_reply_is_made_is_made_again_before_she_begins(self):
+        texts = ["第一句话在这里。", "第二句话在这里。"]
+        engine, tries = FakeBreeze(texts), []
+        synthesize = engine.synthesize_clause
+
+        def breaks_once(request):
+            stream = synthesize(request)
+            tries.append(request.text)
+            if len(tries) > 1:
+                return stream
+
+            def chunks():
+                yield next(stream)
+                raise EngineError("stream_closed")
+            return chunks()
+        engine.synthesize_clause = breaks_once
+        relay, events = support.speech_relay(None, 1, engine=lambda _: engine), []
+        relay.phrasing, relay.on_event = lambda: "whole", lambda kind, *rest: events.append(kind)
+        ids = self.say(relay, texts)
+        self.assertEqual(tries, ["".join(texts)] * 2)
+        self.assertNotIn("speech.failed", events)
+        self.assertAlmostEqual(sum(len(self.audio(self.streams(relay)[sid])) for sid in ids),
+                               sum(SpeechRelay._estimated_samples(text) for text in texts), delta=8)
+
+    def test_a_whole_reply_that_lost_words_is_made_again_and_the_likelier_take_is_heard(self):
+        text = "文件我已经整理好了，等你有空再看。"
+        usual = pacing.PACE * pacing.sounding(text)
+        engine, takes = FakeBreeze([text]), iter([1.0, 0.4, 1.0, 0.5, 0.4])
+        engine.synthesize_clause = lambda request: _BreezeStream(tone(next(takes) * usual), None)
+        relay = support.speech_relay(None, 1, engine=lambda _: engine)
+        relay.phrasing = lambda: "whole"
+        said = [self.say(relay, [text])[0] for _ in range(3)]
+        lengths = [len(self.audio(self.streams(relay)[sid])) / 48000 / usual for sid in said]
+        for length, take in zip(lengths, (1.0, 1.0, 0.5)):
+            self.assertAlmostEqual(length, take, delta=0.02)
+
+    def test_automatic_waits_for_the_whole_reply_after_her_voice_ran_dry_and_starts_early_again_once_it_keeps_up(self):
+        texts, pace = ["嗯，我现在就回来了，", "刚才那个问题，我看了一下，还得再想一想。"], [0.5]
+        relay, _, now, given = self.slow_relay(texts, "auto", lambda: pace[0])
+
+        def line():
+            now[0] += 60  # the line before was heard
+            ids = self.say(relay, texts)
+            pieces = [piece for sid in ids for piece in given[sid]]
+            return self.ran_dry(pieces), {at for at, _ in pieces} == {now[0]}
+        self.assertEqual(line(), (0.0, False))
+        pace[0] = 1.6
+        dry, waited = line()
+        self.assertGreater(dry, 0.3)
+        self.assertFalse(waited)
+        for _ in range(3):
+            self.assertEqual(line(), (0.0, True))
+        pace[0] = 0.5
+        early = [not line()[1] for _ in range(speech_module.SMOOTH_REQUESTS + 1)]
+        self.assertEqual((early[0], early[-1]), (False, True))
+
+    def test_automatic_counts_a_wait_between_two_requests_but_not_one_before_her_first_word(self):
+        texts = ["嗯，我现在就回来了，", "刚才那个问题，我看了一下，还得再想一想。"]
+        for slow, waits in ((texts[0], False), (texts[1], True)):
+            with self.subTest(slow=slow):
+                relay, engine, now, _ = self.slow_relay(texts, "auto", lambda: 0.1)
+                synthesize = engine.synthesize_clause
+
+                def late(request):
+                    now[0] += 8 if request.text == slow else 0
+                    return synthesize(request)
+                engine.synthesize_clause = late
+                self.say(relay, texts)
+                self.assertEqual(relay._utterance.whole, False)
+                self.say(relay, texts)
+                self.assertEqual(relay._utterance.whole, waits)
+
+    def test_a_whole_reply_cut_while_it_is_made_ends_the_request_and_frees_the_voice(self):
+        texts = ["第一句话在这里。", "第二句话在这里。"]
+        engine = FakeBreeze(texts)
+        engine.hold[0] = threading.Event()
+        relay = support.speech_relay(None, 1, engine=lambda _: engine)
+        relay.phrasing = lambda: "whole"
+        utterance = relay.begin_utterance("line")
+        for text in texts:
+            relay.add_clause(utterance, text)
+        relay.end_utterance(utterance)
+        self.assertTrue(wait_for(lambda: engine.streams and engine.streams[0].at))
+        relay.cancel_utterance(utterance)
+        self.assertTrue(engine.streams[0].closed.is_set())
+        self.assertEqual(self.settled(relay, utterance), ["cancelled"] * 2)
+        self.assertEqual(self.streams(relay), {})
+        self.say(relay, texts[:1])
+
+    def test_a_whole_reply_held_while_it_is_made_is_said_after_the_hold(self):
+        texts = ["第一句话在这里。", "真是的！"]
+        engine = FakeBreeze(texts)
+        engine.hold[1] = threading.Event()
+        relay = support.speech_relay(None, 1, engine=lambda _: engine)
+        relay.phrasing = lambda: "whole"
+        utterance = relay.begin_utterance("line")
+        for text, emotion in zip(texts, (None, "worried")):
+            relay.add_clause(utterance, text, emotion=emotion)
+        relay.end_utterance(utterance)
+        self.assertTrue(wait_for(lambda: len(engine.streams) == 2 and engine.streams[1].at))
+        self.assertEqual(len(relay.hold(60)), 2)
+        self.assertTrue(engine.streams[1].closed.is_set())
+        self.assertEqual(self.streams(relay), {})
+        relay.release()
+        self.assertEqual(self.settled(relay, utterance), ["ready"] * 2)
+        self.assertEqual(engine.texts, [texts[0], texts[1], texts[1]], "what was made before the hold is kept")
+
+    def test_a_whole_reply_is_requested_only_once_it_is_all_written(self):
+        texts = ["第一句。", "第二句。", "第三句。"]
+        engine = FakeBreeze(texts)
+        relay = support.speech_relay(None, 1, engine=lambda _: engine)
+        relay.phrasing = lambda: "whole"
+        utterance = relay.begin_utterance("line")
+        for text in texts:
+            relay.add_clause(utterance, text)
+        time.sleep(0.1)
+        self.assertEqual(engine.texts, [])
+        relay.end_utterance(utterance)
+        self.assertEqual(self.settled(relay, utterance), ["ready"] * 3)
+        self.assertEqual(engine.texts, ["".join(texts)])
 
     def test_a_clause_with_another_emotion_goes_alone_and_the_group_before_it_ends_with_a_sentence_pause(self):
         texts = ["好的，我看看。", "这个文件有问题，", "得改一下。", "真是的！"]

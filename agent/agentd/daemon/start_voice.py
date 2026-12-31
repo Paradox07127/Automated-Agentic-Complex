@@ -57,6 +57,7 @@ def use_voice(server, args, cid):
             relay.text_language = lambda: TEXT_LANGUAGES.get(server.reply_language_now())
             relay.on_screen = lambda: server.character
             relay.gain = lambda: spoken_gain(server)
+            relay.phrasing = lambda: saved_value(args.privacy_config, "voice_phrasing")
     if not start_optional(server, "speech", build):
         server.voice = NoVoice(START_FAILED)
     with server._voiced_lock:

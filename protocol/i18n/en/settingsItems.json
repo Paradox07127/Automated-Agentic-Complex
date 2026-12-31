@@ -115,6 +115,8 @@
     "voice_provider": "Voice Synthesis",
     "voice_model_source": "Model Download Source",
     "voice_unload_after": "Free the Voice Model When Idle",
+    "voice_save_memory": "Save Graphics Memory for Speech",
+    "voice_phrasing": "Speech Phrasing",
     "voice_own_sounds": "The Operator’s Own Short Sounds",
     "voice_inline_sounds": "Sounds in Speech",
     "share_screen_text": "Read Text on Screen",
@@ -326,6 +328,17 @@
       "15": "After 15 minutes",
       "60": "After 1 hour",
       "never": "Never (keep loaded)"
+    },
+    "voice_save_memory": {
+      "auto": "Automatic",
+      "on": "On",
+      "off": "Off"
+    },
+    "voice_phrasing": {
+      "auto": "Automatic",
+      "quick": "Start Early",
+      "sentence": "Full Sentence",
+      "whole": "Whole Reply"
     },
     "motion_model": {
       "ardy": "ARDY",

@@ -110,6 +110,8 @@ related: breeze-voice, ai-chat, reply-language, no-voice
 | [麦克风](app:features/micDevice) | 用哪个麦克风；没接上时改用系统默认的 | 跟随系统 |
 | [句中声音](app:features/voiceInlineSounds) | Breeze 会在话里带上笑声、叹气 | 开 |
 | [空闲后释放语音模型](app:features/voiceUnload) | 多久不说话就释放语音模型占的内存和显存；也可以选不释放 | 5 分钟后 |
+| [语音省显存](app:features/voiceSaveMemory) | 只在 Windows 上有。朗读前读文字的一步改用 CPU，少占约 1 GB 显存，每次开口稍慢，音色不变 | 自动：显存不超过 8 GB 时打开 |
+| [断句方式](app:features/voicePhrasing) | 「先说半句」开口最快；「整句开口」更连贯；「完整播放」等整段声音做好才播，中间不断；「自动」平时尽快开口，电脑跟不上时改用「完整播放」 | 自动 |
 | [情绪强度、响度补偿](app:character/voice) | 在「声线」里，每个角色分开调 | 1.5、0 |
 
 改「语音」总开关时，后台服务会自己重启，等几秒；其他改了就生效。
@@ -138,6 +140,10 @@ related: breeze-voice, ai-chat, reply-language, no-voice
 | 服务返回错误 400 或 404 | OpenAI 兼容接口：多半是服务不认「声线」里填的模型或音色，或那个模型已经停用，照服务商的说明改。GPT-SoVITS 接口：核对权重和参考音频的路径，要写服务所在那台电脑上的 |
 
 **反复失败，又没写原因**：多半是内存或显存不够。换「精简」模型，或关掉别的占显存的程序。
+
+**说话断断续续**：多半是显存不够。8 GB 显存的电脑先把[语音省显存](app:features/voiceSaveMemory)留在「自动」或选「开」；还断，就换「精简」模型，或关掉别的占显存的程序。[断句方式](app:features/voicePhrasing)留在「自动」时，断过一次以后，下一段回复起会等整段声音做好才播；想一次都不断，就选「完整播放」，只是开口晚一些。
+
+**两句之间空了好几秒**：她可能正在查资料，还没写出下一句。把[断句方式](app:features/voicePhrasing)改成「完整播放」，就会一口气念完，只是开口晚一些。
 
 **按住说话没反应**：Mac 先看「输入监控」给了没有。写着「按住语音输入快捷键注册失败」时，换一个键。
 

@@ -265,7 +265,8 @@ def make_provider(args, bindings, character, epoch, token, *, models=None, tunin
     base = processes = None
     if provider == "breeze_cpp":
         # One server for every character: a switch keeps this provider, and with it the server.
-        processes = BreezeCppProcesses(args.breeze_server, models.root / model / MODEL_FILE, args.state_dir, idle_s)
+        processes = BreezeCppProcesses(args.breeze_server, models.root / model / MODEL_FILE, args.state_dir, idle_s,
+                                       lambda: saved_value(args.privacy_config, "voice_save_memory"))
         engine = lambda relay: BreezeCppEngine(processes, tuning, References(repository, tuning).current)  # noqa: E731
     elif provider == "gsv_cpp":
         base = gsv_base(args)

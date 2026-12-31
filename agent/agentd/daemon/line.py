@@ -19,7 +19,7 @@ from infra import plugins
 from infra.fault import fault
 from infra.localtime import ms_since
 from infra.secrets import ModelError
-from observation.privacy import saved_switch
+from observation.privacy import saved_switch, saved_value
 from personal.memory import mentions
 from sessions.registry import remember
 from traces.trace_format import OBSERVATION_STATES
@@ -347,7 +347,8 @@ class Line(threading.Event):
             language = daemon.reply_language_now() or getattr(voice_now, "language", None)
             breeze = voice_now is not None and ENGINE_INFO[voice_now.engine.provider].breeze
             splitter = ClauseSplitter(language if language in MIN_CLAUSE else "zh",
-                                      breeze, breeze and saved_switch(daemon.privacy_config, "voice_inline_sounds"))
+                                      breeze, breeze and saved_switch(daemon.privacy_config, "voice_inline_sounds"),
+                                      quick=saved_value(daemon.privacy_config, "voice_phrasing") in ("auto", "quick"))
             shown_text = Unsounded()
 
             def cue(start, end):

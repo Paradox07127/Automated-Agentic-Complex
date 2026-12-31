@@ -30,9 +30,10 @@ import support  # noqa: E402
 from brain.characters import Repository  # noqa: E402
 from character_library import Library  # noqa: E402
 from voice.references import References  # noqa: E402
-from voice.providers import breeze_cpp, local_engine  # noqa: E402
+from voice.providers import breeze_cpp, breeze_cpp_proc, local_engine  # noqa: E402
 from voice.providers.base import AudioChunk, ClauseRequest, EngineError  # noqa: E402
 from voice.providers.breeze_cpp import BreezeApiEngine, BreezeCppEngine, as_loud  # noqa: E402
+from voice.providers.breeze_cpp_proc import BreezeCppProcesses, Device  # noqa: E402
 from voice.providers.gsv_cpp_proc import GsvCppStatus  # noqa: E402
 from voice.providers.local_engine import STREAM_S  # noqa: E402
 from voice.providers.local_proc import READY, STOPPED, Supervisor  # noqa: E402
@@ -194,6 +195,24 @@ class Starting(Supervisor):
         self.load.wait(10)
         self._set(server_pid=next(self.pids))
         self._watch(procs, ready_at, self.url, TOKEN)
+
+
+class PlacementTest(unittest.TestCase):
+    def test_the_text_encoder_leaves_a_small_graphics_card_or_where_the_user_says_so(self):
+        small, large, shared = (Device("GPU", "Vulkan0", "RTX 3070", 7.0, 8.0), Device("GPU", "Vulkan0", "RTX 3060", 11.0, 12.0),
+                                Device("iGPU", "Vulkan0", "Radeon", 7.0, 8.0))
+        for memory, choice, card, moved in (("win_vram_gib", "auto", small, True), ("win_vram_gib", "auto", large, False),
+                                            ("win_vram_gib", "auto", shared, False), ("win_vram_gib", "off", small, False),
+                                            ("win_vram_gib", "on", large, True), ("mac_ram_gib", "on", small, False)):
+            with self.subTest(memory=memory, choice=choice, card=card), tempfile.TemporaryDirectory() as tmp, \
+                    mock.patch.object(breeze_cpp_proc, "MODEL_MEMORY", memory), \
+                    mock.patch.object(breeze_cpp_proc, "list_devices", return_value=[card]):
+                processes = BreezeCppProcesses("breeze-server", "model.gguf", tmp, lambda: None, lambda: choice)
+                started = processes._spawn = Mock(side_effect=InterruptedError)
+                with self.assertRaises(InterruptedError):
+                    processes._run({}, [])
+                _, argv, env = started.call_args.args
+                self.assertEqual(("--te-cpu" in argv, "BREEZE_TE_EMBED_CPU" in env), (moved, memory == "win_vram_gib"))
 
 
 class BreezeEngineTest(unittest.TestCase):

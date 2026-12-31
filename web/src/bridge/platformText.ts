@@ -55,6 +55,11 @@ export function memoryGibText(gib: number): string {
   return i18next.t('settingsGroups:breeze.memory', { gb: gib.toFixed(1) });
 }
 
+/** Whether a graphics card here has memory of its own, which moving part of a model to the CPU saves; Apple silicon's is the computer's. */
+export function hasCardMemory(platform: ShellPlatform = shellPlatform()): boolean {
+  return platform === 'windows';
+}
+
 /** Whether built-in GPT-SoVITS' speaking memory is known here: measured on Windows only. */
 export function knowsGsvMemory(platform: ShellPlatform = shellPlatform()): boolean {
   return platform === 'windows';

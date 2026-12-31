@@ -115,6 +115,8 @@
     "voice_provider": "音声合成",
     "voice_model_source": "モデルのダウンロード元",
     "voice_unload_after": "待機後に音声モデルを解放",
+    "voice_save_memory": "音声の VRAM 節約",
+    "voice_phrasing": "話し始めと区切り",
     "voice_own_sounds": "オペレーター自身の短い声",
     "voice_inline_sounds": "笑い声などの音",
     "share_screen_text": "画面の文字を読み取る",
@@ -326,6 +328,17 @@
       "15": "15分後",
       "60": "1時間後",
       "never": "解放しない（常駐）"
+    },
+    "voice_save_memory": {
+      "auto": "自動",
+      "on": "オン",
+      "off": "オフ"
+    },
+    "voice_phrasing": {
+      "auto": "自動",
+      "quick": "早く話す",
+      "sentence": "一文ずつ",
+      "whole": "全文を待つ"
     },
     "motion_model": {
       "ardy": "ARDY",

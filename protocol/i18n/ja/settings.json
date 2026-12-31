@@ -615,6 +615,8 @@
     "voiceProvider": "音声サービス TTS GPT-SoVITS API OpenAI 互換API アプリ内蔵 エンジン ローカルエンジン プロバイダー 実行方法 ボイスモデル ベースモデル",
     "voiceModelSource": "ダウンロード元 ミラー hf-mirror Hugging Face Breeze 音声モデル ダウンロード",
     "voiceUnload": "音声モデル 自動 解放 アンロード メモリ VRAM 常駐 待機 Breeze GPT-SoVITS",
+    "voiceSaveMemory": "音声 VRAM 節約 メモリ 8GB CPU 途切れ Breeze",
+    "voicePhrasing": "区切り 間 途切れ 文 話し始め 音声 Breeze",
     "voiceOwnSounds": "短い声 笑い声 ため息 挨拶 プレゼント なでる 録音 音声",
     "voiceInlineSounds": "笑い声 ため息 せき Breeze 音声",
     "svc_tts": "tts TTS ボイス 音声サービス GPT-SoVITS API OpenAI URL ローカル コマンド 詳細設定 ログ トークン API Key テスト",

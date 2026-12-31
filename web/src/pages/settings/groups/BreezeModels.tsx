@@ -5,7 +5,7 @@ import { getBridge } from '../../../bridge';
 import {
   activateVoiceModel, cancelVoiceBase, cancelVoiceModel, del, downloadVoiceModel, importVoiceBase, post, readVoiceBase, readVoiceModels, retryVoiceBase, seg,
 } from '../../../bridge/agentd';
-import { memoryGibText } from '../../../bridge/platformText';
+import { hasCardMemory, memoryGibText } from '../../../bridge/platformText';
 import { reread } from '../../../data/queryClient';
 import { PLUGIN_TABLE_KEY } from '../../../shell/pluginTable';
 import type { VisualStateKey } from '../../../domain/states';
@@ -376,6 +376,8 @@ export function BreezeRows({ b, v, breeze, local, sounds, voiceOn, gsvEstimate, 
         />
       )}
       {local && <SetRow id="voiceUnload" title={labelOf('voiceUnload')} desc={t('breeze.unloadDesc')} info={t('breeze.unloadInfo')} control={c.choice('voiceUnload')} />}
+      {breeze && local && hasCardMemory() && <SetRow id="voiceSaveMemory" title={labelOf('voiceSaveMemory')} desc={t('breeze.saveMemoryDesc')} info={t('breeze.saveMemoryInfo')} control={c.choice('voiceSaveMemory')} />}
+      {sounds && <SetRow id="voicePhrasing" title={labelOf('voicePhrasing')} desc={t('breeze.phrasingDesc')} info={t('breeze.phrasingInfo')} control={c.choice('voicePhrasing')} />}
       {sounds && <SetRow id="voiceInlineSounds" title={labelOf('voiceInlineSounds')} desc={t('breeze.soundsDesc')} info={t('breeze.soundsInfo')} control={c.toggle('voiceInlineSounds')} />}
     </div>
   );

@@ -71,3 +71,7 @@ class BreezePolicyTest(unittest.TestCase):
                     splitter = ClauseSplitter("zh", breeze=True)
                     clauses = [clause for at in range(0, len(text), size) for clause in splitter.feed(text[at:at + size])]
                     self.assertEqual(clauses + splitter.close(), expected)
+
+    def test_the_first_sentence_stays_whole_unless_she_is_to_start_early(self):
+        text = "你终于肯休息一下了，明天再继续吧。"
+        self.assertEqual(ClauseSplitter("zh", breeze=True, quick=False).feed(text), [text])

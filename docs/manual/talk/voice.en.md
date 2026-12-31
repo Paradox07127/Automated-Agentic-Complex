@@ -110,6 +110,8 @@ To hear Japanese, choose the GPT-SoVITS API with “Built-In”. The voice engin
 | [Microphone](app:features/micDevice) | Which microphone to use; when it is not connected, the system default is used | System default |
 | [Sounds in Speech](app:features/voiceInlineSounds) | Breeze adds laughs and sighs to what she says | On |
 | [Free the Voice Model When Idle](app:features/voiceUnload) | How long without speech until the memory of the voice model is freed; you can also keep it loaded | After 5 minutes |
+| [Save Graphics Memory for Speech](app:features/voiceSaveMemory) | Windows only. The CPU reads the text before each line, which frees about 1 GB of graphics memory; speech starts a little later and the voice stays the same | Automatic: on with up to 8 GB |
+| [Speech Phrasing](app:features/voicePhrasing) | “Start Early” speaks soonest; “Full Sentence” sounds smoother; “Whole Reply” waits until all of the speech is made and never breaks up; “Automatic” starts early, or uses “Whole Reply” when the computer cannot keep up | Automatic |
 | [Emotion Strength, Loudness Adjustment](app:character/voice) | In “Voice Style”, set for each Operator | 1.5, 0 |
 
 When you change the main “Voice” switch, the background service restarts by itself. Wait a few seconds. Other changes take effect at once.
@@ -138,6 +140,10 @@ When you change the main “Voice” switch, the background service restarts by 
 | Service returned error 400 or 404 | OpenAI-compatible API: most likely the service does not know the model or voice in “Voice Style”, or that model has been shut down. Change it as the provider’s documentation says. GPT-SoVITS API: check the paths of the weights and the reference audio; they are paths on the computer the service runs on |
 
 **It keeps failing and gives no reason**: most likely there is not enough memory or graphics memory. Switch to the “Compact” model, or close other programs that use graphics memory.
+
+**Her speech breaks up**: most likely there is not enough graphics memory. On a computer with 8 GB of it, leave [Save Graphics Memory for Speech](app:features/voiceSaveMemory) at “Automatic” or turn it on. If that is not enough, switch to the “Compact” model, or close other programs that use graphics memory. With [Speech Phrasing](app:features/voicePhrasing) at “Automatic”, once speech has broken up, the next replies wait until all of their speech is made. To have it never break up, choose “Whole Reply”; it only starts later.
+
+**Several seconds pass between two sentences**: she may be looking something up and has not written the next one yet. Set [Speech Phrasing](app:features/voicePhrasing) to “Whole Reply”: she then says it all in one go, only later.
 
 **Nothing happens when I hold to talk**: on a Mac, first check that “Input Monitoring” is granted. If it says “Hold to Talk Shortcut Not Registered”, choose a different key.
 

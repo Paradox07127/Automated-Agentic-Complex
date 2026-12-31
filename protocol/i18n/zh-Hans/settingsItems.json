@@ -115,6 +115,8 @@
     "voice_provider": "语音合成",
     "voice_model_source": "模型下载来源",
     "voice_unload_after": "空闲后释放语音模型",
+    "voice_save_memory": "语音省显存",
+    "voice_phrasing": "断句方式",
     "voice_own_sounds": "{{ta}}自己的短声",
     "voice_inline_sounds": "句中声音",
     "share_screen_text": "读取屏幕文字",
@@ -326,6 +328,17 @@
       "15": "15 分钟后",
       "60": "1 小时后",
       "never": "不释放（常驻）"
+    },
+    "voice_save_memory": {
+      "auto": "自动",
+      "on": "开",
+      "off": "关"
+    },
+    "voice_phrasing": {
+      "auto": "自动",
+      "quick": "先说半句",
+      "sentence": "整句开口",
+      "whole": "完整播放"
     },
     "motion_model": {
       "ardy": "ARDY",

@@ -15,7 +15,7 @@ TRAILING = "」』”’）)\"' \n\t"
 FRAME_S = 0.01
 QUIET = 328  # frame RMS below -40 dBFS of full scale counts as silence
 GAP_FRAMES = 4  # a silent run this long is a pause a clause may end in
-LONG_FRAMES = 80  # a longer pause is no likelier a clause's end
+LONGEST_FRAMES = 80  # Breeze stops for up to 1.6 s after a sentence: what a silent run has beyond this is left out
 EARLIEST = 0.5  # no clause sounds shorter than this times its estimate
 PACE = 0.8  # seconds a voice sounds for a second of sounding(), until it was heard
 OFF_PACE = 1.4  # times longer or shorter than at her usual pace from which a request likely lost words or ran on
@@ -55,10 +55,13 @@ class Cuts:
         """[(clause index, pcm)] this audio completes, in order. need: seconds of audio to give out now if at hand, with
         boundaries placed by what was heard so far."""
         self.held.frombytes(pcm)
-        for at in range(len(self.sounded) - 1, (self.given + len(self.held)) // self.frame):
+        while (at := len(self.sounded) - 1) < (self.given + len(self.held)) // self.frame:
             begin = at * self.frame - self.given
             frame = self.held[begin:begin + self.frame]
             loud = sum(s * s for s in frame) >= QUIET * QUIET * len(frame)
+            if not loud and self.pauses and self.pauses[-1][1] == at and at - self.pauses[-1][0] >= LONGEST_FRAMES:
+                del self.held[begin:begin + self.frame]
+                continue
             self.sounded.append(self.sounded[-1] + loud)
             if not loud and self.pauses and self.pauses[-1][1] == at:
                 self.pauses[-1][1] += 1
@@ -119,7 +122,7 @@ class Cuts:
                 elif clause == len(sizes) - 1:
                     best = max(best, (score - abs(off(size, begin, whole)), first), key=lambda way: way[0])
                 for n in range(0 if at is None else at + 1, len(pauses)):
-                    length = min(pauses[n][1] - pauses[n][0], LONG_FRAMES)
+                    length = pauses[n][1] - pauses[n][0]
                     gone = off(size, begin, self.sounded[pauses[n][0]])
                     way = score - abs(gone) * (1 if over else 2) + 0.5 * math.log(length / 12)
                     if n not in following or way > following[n][0]:

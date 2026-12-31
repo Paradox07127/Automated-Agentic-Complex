@@ -5,6 +5,7 @@ import type { PermRow } from './perms';
 import type { RuntimeService } from '../../bridge/runtimeSnapshot';
 import { voiceInterface, VOICES } from '../../../../protocol/ui-bridge/services.mts';
 import { getBridge } from '../../bridge';
+import { hasCardMemory } from '../../bridge/platformText';
 import type { WireRuntimePublic } from '../../domain/wire';
 import { SETTING_GROUPS, type GroupId } from '../../domain/pageTabs';
 import i18next, { tKey } from '../../i18n';
@@ -177,7 +178,7 @@ const RAW: (string | Raw)[] = [
   ['capTokens', 'kernel', 'usageLimit'],
   ['workspace', 'kernel', 'run'],
   ['exe', 'kernel', 'run'],
-  'voiceProvider', 'voiceModelSource', 'voiceUnload', 'voiceInlineSounds',
+  'voiceProvider', 'voiceModelSource', 'voiceUnload', 'voiceSaveMemory', 'voicePhrasing', 'voiceInlineSounds',
   ['svc_tts', 'features', 'chat', 'settingsItems:items.voice_provider'],
   ['svc_motion', 'features', 'create'],
   'motionModel', 'motionBackend', 'motionSteps', 'motionTextWeight', 'motionPathWeight',
@@ -300,7 +301,7 @@ export const rowOf = (id: string): string => WRITTEN_BY[id] ?? id;
 /** The rows a plug-in's card on 功能 holds under 细项 first, before those plugins.json gives it (its switch is the card itself). */
 const CARD_ROWS: Readonly<Partial<Record<PluginId, readonly string[]>>> = {
   light_ai: ['speakWhen', 'quiet_hours', 'scope'],
-  voice: ['mute', 'voice_volume', 'voiceOwnSounds', 'micDevice', 'tts', 'svc_tts', 'voiceProvider', 'voiceModelSource', 'voiceUnload', 'voiceInlineSounds', 'svc_tts_api', 'svc_tts_openai', 'svc_tts_breeze'],
+  voice: ['mute', 'voice_volume', 'voiceOwnSounds', 'micDevice', 'tts', 'svc_tts', 'voiceProvider', 'voiceModelSource', 'voiceUnload', 'voiceSaveMemory', 'voicePhrasing', 'voiceInlineSounds', 'svc_tts_api', 'svc_tts_openai', 'svc_tts_breeze'],
   screen_reading: ['shot'],
   computer_use: ['shot', 'actMarks'],
   screen_live: ['actMarks', 'liveAppearance', 'liveModel', 'liveScope', 'liveOpenMic'],
@@ -374,7 +375,8 @@ type ServiceModes = Record<'motion' | 'mocap', Pick<RuntimeService, 'mode'>>;
 /** A disabled card and search list only the settings its chosen service will draw. */
 export function featureRowShown(id: string, vals: Vals, services: ServiceModes | undefined): boolean {
   if (id === 'voiceUnload') return vals.voiceProvider === VOICES.breeze.builtin || vals.voiceProvider === VOICES.gsv.builtin;
-  if (id === 'voiceInlineSounds') return voiceInterface(vals.voiceProvider) === 'breeze';
+  if (id === 'voiceSaveMemory') return vals.voiceProvider === VOICES.breeze.builtin && hasCardMemory();
+  if (id === 'voiceInlineSounds' || id === 'voicePhrasing') return voiceInterface(vals.voiceProvider) === 'breeze';
   if (id === 'motionToken' || id === 'mocapToken') {
     const mode = services?.[id === 'motionToken' ? 'motion' : 'mocap'].mode;
     return mode === 'url' || mode === 'local';
