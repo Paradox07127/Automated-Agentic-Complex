@@ -190,7 +190,7 @@ OS permissions bound what the app can access; in-app plug-ins and privacy switch
 
 ## Keyboard Shortcuts
 
-All global shortcuts can be customized under **Settings › Shortcuts**:
+Everything below except `Esc` can be changed under **Settings › Shortcuts**. The first seven rows work in any app, the others in the main window. The manual lists every key under [Shortcuts](manual/start/hotkeys.en.md):
 
 | macOS | Windows | Action |
 | --- | --- | --- |
@@ -202,7 +202,8 @@ All global shortcuts can be customized under **Settings › Shortcuts**:
 | `⌃⌥P` | `Ctrl+Alt+P` | Temporarily toggle click-through on the Operator & overlays |
 | `⌃⌥R` | `Ctrl+Alt+R` | Open or close the Quick Wheel |
 | `⌘0`–`⌘6` / `⌘,` | `Ctrl+0`–`Ctrl+6` / `Ctrl+,` | Switch main window pages / open Settings |
-| `⌘K` / `Q` `E` / `Esc` | `Ctrl+K` / `Q` `E` / `Esc` | Search / switch page tabs / return Home |
+| `⌘K` / `Q` `E` / `Esc` | `Ctrl+K` / `Q` `E` / `Esc` | Search / switch page tabs / go up a level, or home from the top |
+| `⌘N` / `⌘F` / `⌘W` | `Ctrl+N` / `Ctrl+F` / `Ctrl+W` | Assign a task / search this page / close the window |
 
 ---
 
