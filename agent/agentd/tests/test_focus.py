@@ -152,6 +152,23 @@ class RoundsTest(unittest.TestCase):
                 self.assertEqual(self.told[-1], ("focus_done", line))
                 self.assertIsNone(self.at(minute))
 
+    def test_a_round_stopped_within_its_first_minute_is_told_without_a_number_or_a_break(self):
+        for language, rounds, line in (
+                ("zh-Hans", 3, "第 2 轮刚开始就停了。专注到这里结束。"), ("zh-Hans", 1, "这次专注刚开始就停了。"),
+                ("en", 3, "Round 2 ended right after it began. The focus session ends here."),
+                ("en", 1, "The focus session ended right after it began."),
+                ("ja", 3, "2 回目は始めてすぐに終わったね。集中はここまで。"), ("ja", 1, "今回は始めてすぐに終わったね。")):
+            with self.subTest(language, rounds=rounds):
+                self.minute = 0
+                self.server.focus.language = lambda: language
+                self.server.focus_start(25, rounds=rounds, break_minutes=5)
+                if rounds > 1:
+                    self.at(25)
+                    self.server.focus_skip_break()
+                self.minute += 50 / 60
+                self.server.focus_stop()
+                self.assertEqual(self.told[-1], ("focus_done", line))
+
     def test_after_a_sleep_over_several_stages_it_goes_on_at_the_right_one_and_tells_nothing_missed(self):
         self.server.focus_start(25, rounds=4, break_minutes=5)
         self.assertEqual(self.at(57), (2, True, 3, None))

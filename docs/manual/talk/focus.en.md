@@ -14,7 +14,7 @@ While you concentrate, she keeps you quiet company and tells you how long you wo
 2. When she says yes, it has started. A stopwatch appears beside her; hold the mouse over it to see the minutes left.
 3. When the time is up, she gives a short summary and asks whether you want a break.
 
-To end early, say “I’m done” or “Stop focusing”. You still get a summary, and any rounds still to come are dropped.
+To end early, say “I’m done” or “Stop focusing”. You still get a summary, and any rounds still to come are dropped. If you stop within a minute, she only says that it ended right after it began.
 
 ## Several rounds in a row
 

@@ -11,8 +11,9 @@ MINUTES = range(1, 481)
 COUNTS = ("sessions", "approvals", "reminders")
 RECAP = {"zh-Hans": {"sessions": "完成了 {} 个智能体会话", "approvals": "处理了 {} 张审批", "reminders": "送达了 {} 条提醒",
                      "app": "{} {} 分钟", "and": "，", "then": "；", "apps": "、", "done": "：{}",
-                     "line": "这次专注了 {ran} 分钟{done}。休息 5 分钟？",
-                     "round": "第 {round} 轮专注了 {ran} 分钟{done}。", "rest": "休息 {break_minutes} 分钟，还有 {left} 轮。",
+                     "line": "这次专注了 {ran} 分钟{done}。休息 5 分钟？", "line_brief": "这次专注刚开始就停了。",
+                     "round": "第 {round} 轮专注了 {ran} 分钟{done}。", "round_brief": "第 {round} 轮刚开始就停了。",
+                     "rest": "休息 {break_minutes} 分钟，还有 {left} 轮。",
                      "last": "{rounds} 轮都做完了，好好休息一下。", "stopped": "专注到这里结束。",
                      "back": "休息结束，第 {next} 轮开始，一共 {rounds} 轮。", "stopped_resting": "专注结束了，{rounds} 轮做完了 {round} 轮。",
                      "names": {"coding": "写代码", "terminal": "终端", "browsing": "浏览网页", "assistant": "用 AI 助手",
@@ -22,14 +23,17 @@ RECAP = {"zh-Hans": {"sessions": "完成了 {} 个智能体会话", "approvals":
          "en": {"sessions": "agent sessions done: {}", "approvals": "approvals handled: {}",
                 "reminders": "reminders delivered: {}", "app": "{} {} min", "and": ", ", "then": "; ", "apps": ", ",
                 "done": ": {}", "line": "Focused for {ran} min{done}. Take a 5-minute break?",
-                "round": "Round {round}: focused for {ran} min{done}. ", "rest": "Take {break_minutes} min off. Rounds to go: {left}.",
+                "line_brief": "The focus session ended right after it began.",
+                "round": "Round {round}: focused for {ran} min{done}. ", "round_brief": "Round {round} ended right after it began. ",
+                "rest": "Take {break_minutes} min off. Rounds to go: {left}.",
                 "last": "All {rounds} rounds are done. Have a good rest.", "stopped": "The focus session ends here.",
                 "back": "The break is over. Round {next} of {rounds} starts now.",
                 "stopped_resting": "The focus session ends after round {round} of {rounds}.", "names": CATEGORY_NAMES},
          "ja": {"sessions": "エージェントセッション {} 件完了", "approvals": "承認 {} 件処理", "reminders": "リマインド {} 件送信",
                 "app": "{} {} 分", "and": "、", "then": "；", "apps": "、", "done": "：{}",
-                "line": "今回は {ran} 分集中したね{done}。5 分休憩する？",
-                "round": "{round} 回目は {ran} 分集中したね{done}。", "rest": "{break_minutes} 分休憩しよう。残りは {left} 回。",
+                "line": "今回は {ran} 分集中したね{done}。5 分休憩する？", "line_brief": "今回は始めてすぐに終わったね。",
+                "round": "{round} 回目は {ran} 分集中したね{done}。", "round_brief": "{round} 回目は始めてすぐに終わったね。",
+                "rest": "{break_minutes} 分休憩しよう。残りは {left} 回。",
                 "last": "{rounds} 回ぜんぶ終わったよ。ゆっくり休んで。", "stopped": "集中はここまで。",
                 "back": "休憩はおしまい。{rounds} 回のうち {next} 回目を始めよう。",
                 "stopped_resting": "集中はここまで。{rounds} 回のうち {round} 回終わったよ。",
@@ -207,11 +211,13 @@ class Focus:
                                   for m, c in minutes[:CATEGORIES_SHOWN] if m >= 1)
         done = words["and"].join(parts) + (words["then"] if parts and apps else "") + apps
         told = {"ran": round((session["end"] - session["start"]) / 60), "done": words["done"].format(done) if done else ""}
+        # Only a stop ends one so soon.
+        brief = "_brief" if session["end"] - session["start"] < 60 else ""
         if rounds == 1:
-            return "focus_done", words["line"].format(**told)
+            return "focus_done", words["line" + brief].format(**told)
         kind, then = ("focus_done", "stopped") if stopped else ("focus_done", "last") if number == rounds else ("focus_round", "rest")
-        return kind, (words["round"] + words[then]).format(**told, round=number, rounds=rounds, left=rounds - number,
-                                                           break_minutes=session["break_minutes"])
+        return kind, (words["round" + brief] + words[then]).format(**told, round=number, rounds=rounds, left=rounds - number,
+                                                                   break_minutes=session["break_minutes"])
 
     def _keep(self, session):
         """Makes session the one that runs, None for none."""
