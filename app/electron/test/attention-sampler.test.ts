@@ -679,16 +679,20 @@ test('frontNow while agentd\'s answer says paused: one sample without titles; no
   t.sampler.agentd(false);
 });
 
-test('on Windows a video in front puts the reflex on its window, and the helper is not asked where the video is', async (t) => {
+test('on Windows too, a video in front puts the reflex on the rect the helper finds, else on its window', async (t) => {
   const here = Object.getOwnPropertyDescriptor(process, 'platform')!;
   t.after(() => Object.defineProperty(process, 'platform', here));
   Object.defineProperty(process, 'platform', { ...here, value: 'win32' });
-  const s = setup({ helper: { 'attention.sample': ok(sampleResult({ video_pids: [702] })) } });
-  s.sampler.agentd(true);
-  await s.second();
-  assert.deepEqual(s.sampler.reflex, { kind: 'video', rect: { x: 200, y: 180, w: 900, h: 600 } });
-  assert.equal(s.ops().includes('ax.video_rect'), false);
-  s.sampler.agentd(false);
+  for (const [rect, reflex] of [
+    [{ x: 240, y: 220, width: 640, height: 360 }, { x: 240, y: 320, w: 640, h: 360 }],
+    [null, { x: 200, y: 180, w: 900, h: 600 }],
+  ] as const) {
+    const s = setup({ helper: { 'attention.sample': ok(sampleResult({ video_pids: [702] })), 'ax.video_rect': ok({ rect }) } });
+    s.sampler.agentd(true);
+    await s.second();
+    assert.deepEqual(s.sampler.reflex, { kind: 'video', rect: reflex });
+    s.sampler.agentd(false);
+  }
 });
 
 test('an indicator read while a capture of ours lit it tells of no one else\'s, also in a later beat that does not read it again', async () => {

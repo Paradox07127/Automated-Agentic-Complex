@@ -50,8 +50,6 @@ interface Traits {
   helperSharesDisplays: boolean;
   /** The helper's `screen_mode` decides `fullscreen`; else the bounds of `screens.list` do. */
   screenModeDecidesFullscreen: boolean;
-  /** The helper finds the video in the front window (`ax.video_rect`); else the window stands for it. */
-  helperFindsVideo: boolean;
   /** The helper can ask for the system's privacy grants, each prompting once. */
   grantPrompts: boolean;
   /** C3: the shell listens on a Unix socket, or connects to the renderer's named pipe. */
@@ -77,12 +75,12 @@ interface Traits {
 const TRAITS: Readonly<Record<ShellPlatform, Readonly<Traits>>> = {
   mac: {
     osName: 'macOS', themedTrayIcon: false, menuBarKeys: true, loneRightControl: false, rendererNeedsVulkanFrame: false, rendererExcludesCapture: false,
-    helperSharesDisplays: true, screenModeDecidesFullscreen: false, helperFindsVideo: true, grantPrompts: true, c3Transport: 'unix', agentdStopsByStdin: false,
+    helperSharesDisplays: true, screenModeDecidesFullscreen: false, grantPrompts: true, c3Transport: 'unix', agentdStopsByStdin: false,
     helperY: appKitY, chromiumSwitches: [['disable-gpu-rasterization'], ['max-untiled-layer-width', '1024'], ['max-untiled-layer-height', '1024']], preparingWindow: {}, forwardHooksMouse: false, pageWindow: { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 17 } },
   },
   windows: {
     osName: 'Windows', themedTrayIcon: true, menuBarKeys: false, loneRightControl: true, rendererNeedsVulkanFrame: true, rendererExcludesCapture: true,
-    helperSharesDisplays: false, screenModeDecidesFullscreen: true, helperFindsVideo: false, grantPrompts: false, c3Transport: 'pipe', agentdStopsByStdin: true,
+    helperSharesDisplays: false, screenModeDecidesFullscreen: true, grantPrompts: false, c3Transport: 'pipe', agentdStopsByStdin: true,
     helperY, chromiumSwitches: [['force_high_performance_gpu']], preparingWindow: { type: 'toolbar', skipTaskbar: true }, forwardHooksMouse: true, pageWindow: {},
   },
 };

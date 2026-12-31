@@ -29,6 +29,7 @@ Outcome input_actions(const json::Value& params);
 Outcome ax_dialog_buttons(const json::Value& params);
 Outcome ax_overlays(const json::Value& params);
 Outcome ax_hit_chain(const json::Value& params);
+Outcome ax_video_rect(const json::Value& params);
 Outcome ax_window_text(const json::Value& params);
 Outcome ax_window_tree(const json::Value& params);
 Outcome browser_front_tab(const json::Value& params);
@@ -43,6 +44,7 @@ using Microsoft::WRL::ComPtr;
 
 // Waits for a UIA thread, inside the ops' timeout_ms of ops.json.
 constexpr DWORD kProbeMs = 800;
+constexpr DWORD kVideoMs = 950;
 constexpr DWORD kWatchMs = 1500;
 constexpr DWORD kTextMs = 2500;
 constexpr DWORD kWatchReadMs = 300;

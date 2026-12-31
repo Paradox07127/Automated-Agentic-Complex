@@ -17,15 +17,16 @@ inline std::wstring visible(std::wstring text) {
     return text;
 }
 
+inline const std::wstring kDashes = L"-\u2013\u2014";
+
 // What follows the browser's name where it is the last part of text; nullopt when another part is.
 inline std::optional<std::wstring> after(const std::wstring& text, const std::wstring& browser) {
     const size_t at = text.rfind(browser);
-    const std::wstring dashes = L"-\u2013\u2014";
-    if (at == std::wstring::npos || (at && (at < 2 || text[at - 1] != L' ' || dashes.find(text[at - 2]) == std::wstring::npos))) {
+    if (at == std::wstring::npos || (at && (at < 2 || text[at - 1] != L' ' || kDashes.find(text[at - 2]) == std::wstring::npos))) {
         return std::nullopt;
     }
     std::wstring rest = text.substr(at + browser.size());
-    return rest.find_first_of(dashes) == std::wstring::npos ? std::optional<std::wstring>(rest) : std::nullopt;
+    return rest.find_first_of(kDashes) == std::wstring::npos ? std::optional<std::wstring>(rest) : std::nullopt;
 }
 
 // The word of "$1 (Incognito)" at the end of text, lower case; empty without one.
@@ -78,7 +79,20 @@ inline std::optional<bool> decide(bool gecko, const std::wstring& exe, std::wstr
     const std::wstring word = mark(name);
     if (word == L"inprivate" || std::find(words.begin(), words.end(), word) != words.end()) return true;
     if (after(title, edge) || after(name, edge)) return false;
+    // Chrome puts what the tab does before its own name ("Page - Audio playing - Google Chrome"), the profile's behind a dash.
+    const std::wstring chrome = L"Google Chrome";
+    const size_t at = exe == L"chrome.exe" ? name.rfind(chrome) : std::wstring::npos;
+    if (at != std::wstring::npos) {
+        const auto rest = after(name.substr(0, name.find_first_of(kDashes, at)), chrome);
+        if (rest == L"" || rest == L" ") return false;
+    }
     return std::nullopt;
+}
+
+// app_id: of win32::app_id_of, a packaged app's with its package's name before the "_".
+inline bool listed(const std::wstring& app_id) {
+    const auto& all = c12_generated::browsers();
+    return std::find(all.begin(), all.end(), win32::lower(app_id.substr(0, app_id.find(L'_')))) != all.end();
 }
 
 // Of a page's address or an address bar's text: empty for an empty bar and pages without a site; nullopt for other text,

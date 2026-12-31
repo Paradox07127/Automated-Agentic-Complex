@@ -1,4 +1,4 @@
-// ax.dialog_buttons, ax.overlays, ax.hit_chain, ax.window_text, ax.window_tree and browser.front_tab.
+// ax.dialog_buttons, ax.overlays, ax.hit_chain, ax.video_rect, ax.window_text, ax.window_tree and browser.front_tab.
 #include "uia.h"
 #include "browser_private.h"
 #include "tree.h"
@@ -17,6 +17,9 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+#include <oleacc.h>
+#include <servprov.h>
 
 namespace {
 
@@ -196,6 +199,183 @@ Outcome hit_read(IUIAutomation* automation, HWND hwnd, DWORD pid, POINT p) {
     }
     if (reads.timed_out) return uia::timeout();
     return success(json::object({{"pid", json::integer(pid)}, {"chain", std::move(chain)}}));
+}
+
+// ---- whether a browser's window is private
+
+struct Frame {
+    ComPtr<IUIAutomationElement> window;
+    std::wstring name;     // the browser's of the window
+    bool browser = false;  // it has Chromium's view of a browser, which an Electron app's window has not
+    bool unnamed = true;   // the name, which tells a private window, was not read
+};
+
+// Found by Chromium's view class name, which no language changes.
+Frame frame_read(IUIAutomation* automation, HWND hwnd, Reads& reads) {
+    static const auto cache = make_cache(automation, {UIA_NamePropertyId}, AutomationElementMode_None);
+    static const uia::Condition root = condition(automation, UIA_ClassNamePropertyId, L"BrowserRootView");
+    Frame frame;
+    ComPtr<IUIAutomationElement> view;
+    if (!reads.ok(automation->ElementFromHandle(hwnd, &frame.window)) || !frame.window) return frame;
+    const bool looked = reads.ok(frame.window->FindFirstBuildCache(TreeScope_Children, root.Get(), cache.Get(), &view));
+    frame.browser = view != nullptr;
+    if (view) frame.name = uia::cached_wide(view.Get(), UIA_NamePropertyId).value_or(L"");
+    frame.unnamed = !looked || (view && frame.name.empty());
+    return frame;
+}
+
+// name: the Frame's. nullopt: unknown.
+std::optional<bool> is_private(HWND hwnd, const std::wstring& name) {
+    wchar_t type[32] = {};
+    GetClassNameW(hwnd, type, 32);
+    return browser_private::decide(std::wcscmp(type, L"MozillaWindowClass") == 0, uia::exe_name(win32::owner_pid(hwnd)),
+                                   win32::wide(win32::window_title(hwnd)), name);
+}
+
+bool is_browser(DWORD pid) {
+    win32::Handle process = win32::open_process(pid);
+    return browser_private::listed(win32::app_id_of(process.Get(), win32::base_name(win32::image_path(process.Get()))));
+}
+
+// ---- ax.video_rect
+
+constexpr ULONGLONG kBoxesMs = 500;  // for one call to the browser
+constexpr ULONGLONG kBuildMs = 400;  // for a browser to build the tree of a page, which it does once a client reads it
+constexpr LONG kVideoSide = 100;     // a smaller one is not watched
+
+// IAccessible2, whose proxy comes with Windows (ia2comproxy.dll).
+struct __declspec(uuid("E89F726E-C4F4-4C19-BB19-B647D7FA8478")) __declspec(novtable) Accessible2 : IAccessible {
+    virtual void STDMETHODCALLTYPE nRelations() = 0;
+    virtual void STDMETHODCALLTYPE relation() = 0;
+    virtual void STDMETHODCALLTYPE relations() = 0;
+    virtual void STDMETHODCALLTYPE role() = 0;
+    virtual void STDMETHODCALLTYPE scrollTo() = 0;
+    virtual void STDMETHODCALLTYPE scrollToPoint() = 0;
+    virtual void STDMETHODCALLTYPE groupPosition() = 0;
+    virtual void STDMETHODCALLTYPE states() = 0;
+    virtual void STDMETHODCALLTYPE extendedRole() = 0;
+    virtual void STDMETHODCALLTYPE localizedExtendedRole() = 0;
+    virtual void STDMETHODCALLTYPE nExtendedStates() = 0;
+    virtual void STDMETHODCALLTYPE extendedStates() = 0;
+    virtual void STDMETHODCALLTYPE localizedExtendedStates() = 0;
+    virtual void STDMETHODCALLTYPE uniqueID() = 0;
+    virtual void STDMETHODCALLTYPE windowHandle() = 0;
+    virtual void STDMETHODCALLTYPE indexInParent() = 0;
+    virtual void STDMETHODCALLTYPE locale() = 0;
+    virtual HRESULT STDMETHODCALLTYPE get_attributes(BSTR* attributes) = 0;
+};
+
+// Chromium's UIA property with an element's child id in IAccessible.
+PROPERTYID child_id_property() {
+    static const PROPERTYID id = [] {
+        const UIAutomationPropertyInfo info{{0xcc7eeb32, 0x4b62, 0x4f4c, {0xaf, 0xf6, 0x1c, 0x2e, 0x57, 0x52, 0xad, 0x8e}},
+                                            L"UniqueId", UIAutomationType_String};
+        ComPtr<IUIAutomationRegistrar> registrar;
+        PROPERTYID made = 0;
+        CoCreateInstance(CLSID_CUIAutomationRegistrar, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&registrar));
+        if (registrar) registrar->RegisterProperty(&info, &made);
+        return made;
+    }();
+    return id;
+}
+
+struct Page {
+    ComPtr<IAccessible> root;
+    RECT bounds{};
+};
+
+std::vector<Page> pages_of(HWND hwnd) {
+    std::vector<Page> pages;
+    EnumChildWindows(hwnd, [](HWND child, LPARAM into) -> BOOL {
+        wchar_t type[32] = {};
+        Page page;
+        GetClassNameW(child, type, 32);
+        if (std::wcscmp(type, L"Chrome_RenderWidgetHostHWND") == 0 && IsWindowVisible(child) && uia::answers(child) &&
+            GetWindowRect(child, &page.bounds) &&
+            SUCCEEDED(AccessibleObjectFromWindow(child, static_cast<DWORD>(OBJID_CLIENT), IID_PPV_ARGS(&page.root))) && page.root) {
+            reinterpret_cast<std::vector<Page>*>(into)->push_back(page);
+        }
+        return TRUE;
+    }, reinterpret_cast<LPARAM>(&pages));
+    return pages;
+}
+
+// Null when the element is no <video>.
+const Page* page_with_video(const std::vector<Page>& pages, long child_id) {
+    for (const Page& page : pages) {
+        ComPtr<IDispatch> child;
+        ComPtr<IServiceProvider> services;
+        ComPtr<Accessible2> element;
+        BSTR attributes = nullptr;
+        if (SUCCEEDED(page.root->get_accChild(_variant_t(child_id), &child)) && child && SUCCEEDED(child.As(&services)) &&
+            SUCCEEDED(services->QueryService(__uuidof(Accessible2), IID_PPV_ARGS(&element))) && element &&
+            SUCCEEDED(element->get_attributes(&attributes))) {
+            return (L";" + uia::take_wide(attributes)).find(L";tag:video;") == std::wstring::npos ? nullptr : &page;
+        }
+    }
+    return nullptr;
+}
+
+// The largest <video> in a Chromium window. UI Automation shows one as a group, as it does any box of a page (HTML-AAM), so
+// IAccessible2 tells which it is. A <video> has nothing in it, or has the browser's own controls and takes the focus.
+std::optional<RECT> video_in(IUIAutomation* automation, HWND hwnd, IUIAutomationElement* window, Reads& reads) {
+    static const uia::Condition box = uia::all_of(
+        automation, {uia::of_type(automation, UIA_GroupControlTypeId), condition(automation, UIA_IsOffscreenPropertyId, false),
+                     condition(automation, UIA_FrameworkIdPropertyId, uia::kPageFrameworks[0])});
+    static const auto cache = [automation] {
+        auto made = make_cache(automation, {UIA_BoundingRectanglePropertyId, UIA_IsKeyboardFocusablePropertyId, child_id_property()});
+        uia::Condition raw;
+        automation->get_RawViewCondition(&raw);
+        made->put_TreeFilter(raw.Get());
+        made->put_TreeScope(static_cast<TreeScope>(TreeScope_Element | TreeScope_Children));
+        return made;
+    }();
+    struct Box {
+        long child_id;
+        RECT bounds;
+        double area() const { return double(bounds.right - bounds.left) * (bounds.bottom - bounds.top); }
+    };
+    std::vector<Box> boxes;
+    ComPtr<IUIAutomationElementArray> found;
+    if (!reads.ok(window->FindAllBuildCache(TreeScope_Descendants, box.Get(), cache.Get(), &found))) return std::nullopt;
+    for (const auto& element : elements(found.Get())) {
+        RECT r{};
+        ComPtr<IUIAutomationElementArray> inside;
+        element->get_CachedBoundingRectangle(&r);
+        element->GetCachedChildren(&inside);
+        if (std::min(r.right - r.left, r.bottom - r.top) >= kVideoSide &&
+            (elements(inside.Get()).empty() || uia::cached_bool(element.Get(), UIA_IsKeyboardFocusablePropertyId) == true)) {
+            boxes.push_back({std::wcstol(uia::cached_wide(element.Get(), child_id_property()).value_or(L"").c_str(), nullptr, 10), r});
+        }
+    }
+    std::sort(boxes.begin(), boxes.end(), [](const Box& a, const Box& b) { return a.area() > b.area(); });
+    const std::vector<Page> pages = boxes.empty() ? std::vector<Page>() : pages_of(hwnd);
+    for (const Box& b : boxes) {
+        // The part of it scrolled out of the page is not on the screen.
+        RECT shown{};
+        const Page* page = b.child_id ? page_with_video(pages, b.child_id) : nullptr;
+        if (page && IntersectRect(&shown, &b.bounds, &page->bounds)) return shown;
+    }
+    return std::nullopt;
+}
+
+// A browser's window is not searched unless it is known to be a normal one.
+Outcome video_read(IUIAutomation* automation, DWORD pid) {
+    Reads reads;  // the app is not backed off from: a long page only takes longer to search
+    uia::Patience patience(automation, kBoxesMs);
+    HWND hwnd = uia::front_window(pid);
+    const Frame frame = hwnd ? frame_read(automation, hwnd, reads) : Frame();
+    std::optional<RECT> video;
+    if (!frame.unnamed && (!(frame.browser || is_browser(pid)) || is_private(hwnd, frame.name) == false)) {
+        for (const ULONGLONG until = GetTickCount64() + kBuildMs;; Sleep(50)) {
+            video = video_in(automation, hwnd, frame.window.Get(), reads);
+            if (video || reads.timed_out || GetTickCount64() >= until) break;
+        }
+    }
+    if (reads.timed_out) return uia::timeout();
+    // Another window of the app may have come to the front meanwhile.
+    const bool shows = video && uia::front_window(pid) == hwnd;
+    return success(json::object({{"rect", shows ? win32::rect(*video) : json::null()}}));
 }
 
 // ---- ax.window_text
@@ -447,26 +627,23 @@ struct Tab {
     std::optional<std::wstring> host;
 };
 
-// Found by Chromium's view class names, which no language changes; pages: else by the pages in the window.
+// The host is the address bar's, found by its view class name; pages: else by the pages in the window.
 void tab_read(IUIAutomation* automation, HWND hwnd, DWORD pid, bool pages, Tab& tab) {
     Reads reads{pid};
-    auto cache = make_cache(automation, {UIA_NamePropertyId, UIA_ValueValuePropertyId, UIA_IsPasswordPropertyId},
-                            AutomationElementMode_None);
-    uia::Condition root = condition(automation, UIA_ClassNamePropertyId, L"BrowserRootView");
+    const Frame frame = frame_read(automation, hwnd, reads);
+    tab.name = frame.name;
+    tab.unnamed = frame.unnamed;
+    if (!frame.window || reads.timed_out) return;
+    auto cache = make_cache(automation, {UIA_ValueValuePropertyId, UIA_IsPasswordPropertyId}, AutomationElementMode_None);
     uia::Condition bar = condition(automation, UIA_ClassNamePropertyId, L"OmniboxViewViews");
-    ComPtr<IUIAutomationElement> window, view, omnibox;
-    if (!reads.ok(automation->ElementFromHandle(hwnd, &window)) || !window) return;
-    const bool looked = reads.ok(window->FindFirstBuildCache(TreeScope_Children, root.Get(), cache.Get(), &view));
-    if (view) tab.name = uia::info(view.Get()).name;
-    tab.unnamed = !looked || (view && tab.name.empty());
-    if (reads.timed_out) return;
+    ComPtr<IUIAutomationElement> omnibox;
     // Without Chromium's view the search would go through a whole page for nothing.
-    if (view || !pages) reads.ok(window->FindFirstBuildCache(TreeScope_Descendants, bar.Get(), cache.Get(), &omnibox));
+    if (frame.browser || !pages) reads.ok(frame.window->FindFirstBuildCache(TreeScope_Descendants, bar.Get(), cache.Get(), &omnibox));
     if (omnibox && uia::cached_bool(omnibox.Get(), UIA_IsPasswordPropertyId) == false) {
         const auto address = uia::cached_wide(omnibox.Get(), UIA_ValueValuePropertyId);
         if (address) tab.host = browser_private::host(*address);
     }
-    if (pages && !tab.host && !reads.timed_out) tab.host = page_host(automation, window.Get(), reads);
+    if (pages && !tab.host && !reads.timed_out) tab.host = page_host(automation, frame.window.Get(), reads);
 }
 
 }  // namespace
@@ -532,6 +709,13 @@ Outcome ax_hit_chain(const json::Value& params) {
                            IUIAutomation* automation) { return hit_read(automation, hwnd, pid, p); });
 }
 
+Outcome ax_video_rect(const json::Value& params) {
+    DWORD pid = uia::live_pid(*params.get("pid"));
+    if (!pid) return uia::gone();
+    // Also right after a read of the tab that timed out: the shell asks again only once the window changes.
+    return uia::on_uia(uia::kVideoMs, 0, [pid](IUIAutomation* automation) { return video_read(automation, pid); });
+}
+
 Outcome ax_window_text(const json::Value& params) {
     TextParams p;
     p.pid = uia::live_pid(*params.get("pid"));
@@ -570,7 +754,6 @@ Outcome browser_front_tab(const json::Value& params) {
     if (asked && !window_of(hwnd, app)) return success(std::move(result));
     DWORD pid = win32::owner_pid(hwnd);
     if (uia::skipped(pid) || !uia::available()) return success(std::move(result));
-    std::wstring title = win32::wide(win32::window_title(hwnd));
     std::shared_ptr<Request> request = this_request();
     std::shared_ptr<Tab> tab;
     // A browser builds the tree of its pages once a client reads it.
@@ -584,10 +767,7 @@ Outcome browser_front_tab(const json::Value& params) {
         if (!asked || tab->host || !request->open || GetTickCount64() + 2 * kPageMs > until) break;
     }
     result.set("window_id", win32::handle_id(hwnd));
-    wchar_t type[32] = {};
-    GetClassNameW(hwnd, type, 32);
-    const std::wstring exe = win32::lower(win32::base_name(win32::image_path(win32::open_process(pid).Get())));
-    std::optional<bool> known = browser_private::decide(std::wcscmp(type, L"MozillaWindowClass") == 0, exe, title, tab->name);
+    std::optional<bool> known = is_private(hwnd, tab->name);
     if (tab->unnamed && !known) tab->host.reset();
     // Every normal window has an address bar: without a readable one the state is unknown.
     if (!tab->host && known == false) known.reset();

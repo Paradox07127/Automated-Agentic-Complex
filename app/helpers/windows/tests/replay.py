@@ -452,12 +452,13 @@ def recorded(helper):
     return found
 
 
-def silence(path, seconds=1):
+def silence(path, seconds=1, level=0):
+    """level: of a tone in it, of 32767; a browser says of a page that it plays sound from about 10 on."""
     with wave.open(str(path), 'wb') as out:
         out.setnchannels(1)
         out.setsampwidth(2)
         out.setframerate(16000)
-        out.writeframes(b'\0\0' * 16000 * seconds)
+        out.writeframes((struct.pack('<h', level) * 8 + struct.pack('<h', -level) * 8) * 1000 * seconds)
     return str(path)
 
 
@@ -1269,31 +1270,32 @@ def browser(checks, helper, exe, *flags):
 
 def browsers(checks, scratch, desktop):
     """The page of a browser window is read, in front or behind another, and nothing of a private one; typed line breaks send
-    nothing on a page; a video in front is noticed."""
+    nothing on a page; a video in front is noticed, and found but in a window that is or may be private."""
     with Window('C12 replay browsers', 0, 0, 200, 100) as window, session(checks, 'browsers') as helper:
-        def front_tab(exe, opened):
-            """browser.front_tab once opened has the front, handed on by the replay's window."""
+        def front(exe, opened):
+            """The replay's window hands the front on to opened."""
             if user.GetForegroundWindow() != opened['window_id'] and not (bring_front(window.hwnd) and bring_front(opened['window_id'])):
                 raise RuntimeError(f'the {exe} window did not come to the front')
+
+        def front_tab(exe, opened):
+            front(exe, opened)
             return helper.ask('browser.front_tab', app_id=exe)
 
         address = 'http://c12-replay.invalid/tab?q=1'  # never resolves (RFC 6761)
-        # Chrome adds to an error page's name, which leaves a plain window's state unknown.
-        for exe, private, plain_page, host in (('msedge.exe', '--inprivate', address, 'c12-replay.invalid'),
-                                               ('chrome.exe', '--incognito', 'about:blank', None)):
+        for exe, private in (('msedge.exe', '--inprivate'), ('chrome.exe', '--incognito')):
             with browser(checks, helper, exe) as open_window:
                 if not open_window:
                     continue
-                plain = open_window('--new-window', plain_page)
+                plain = open_window('--new-window', address)
                 got = front_tab(exe, plain)
-                checks.expect(got == {'url_host': host, 'incognito': False, 'window_id': plain['window_id']},
+                checks.expect(got == {'url_host': 'c12-replay.invalid', 'incognito': False, 'window_id': plain['window_id']},
                               f'browser.front_tab reads the host of a plain {exe} window', got)
                 hidden = open_window(private, address)
                 got = front_tab(exe, hidden)
                 checks.expect(got.get('incognito') is True and got['url_host'] is None and got['window_id'] in (hidden['window_id'], None),
                               f'browser.front_tab gives no host of a private {exe} window', got)
                 got = helper.ask('browser.front_tab', app_id=exe, window_id=plain['window_id'])
-                checks.expect(got == {'url_host': host or '', 'incognito': False, 'window_id': plain['window_id']},
+                checks.expect(got == {'url_host': 'c12-replay.invalid', 'incognito': False, 'window_id': plain['window_id']},
                               f'browser.front_tab reads the page of a {exe} window behind another', got)
 
         page = scratch / 'form.html'
@@ -1331,16 +1333,31 @@ def browsers(checks, scratch, desktop):
         site.shutdown()
 
         page = scratch / 'video.html'
-        silence(scratch / 'video.wav', 30)
-        page.write_text('<!doctype html><title>C12 replay video</title><body style="margin:0">'
-                        '<video src="video.wav" autoplay loop style="width:100vw;height:100vh"></video>', encoding='utf-8')
-        with browser(checks, helper, 'msedge.exe', '--start-fullscreen', '--autoplay-policy=no-user-gesture-required') as open_window:
-            if open_window:
+        silence(scratch / 'video.wav', 30, level=33)
+        # Beside it an empty box of the page that is larger.
+        page.write_text('<!doctype html><title>C12 replay video</title><style>*{margin:0;position:absolute}</style>'
+                        '<div onclick="0" style="top:400px;width:900px;height:300px"></div><div style="left:120px;top:20px">'
+                        '<video src="video.wav" autoplay loop style="width:640px;height:360px"></video></div>', encoding='utf-8')
+        # Chrome calls a guest's window by a word that is not a private one's.
+        for exe, unsearched in (('msedge.exe', {'private': '--inprivate'}), ('chrome.exe', {'private': '--incognito', 'guest\'s': '--guest'})):
+            with browser(checks, helper, exe, '--start-fullscreen', '--autoplay-policy=no-user-gesture-required') as open_window:
+                if not open_window:
+                    continue
                 video = open_window('--new-window', page.as_uri())
-                front_tab('msedge.exe', video)
+                front(exe, video)
+                scale, at = user.GetDpiForWindow(video['window_id']) / 96, rect(video['window_id'])
+                want = [at['x'] + 120 * scale, at['y'] + 20 * scale, 640 * scale, 360 * scale]
+                # Asked once, as the shell does, of a browser that no client has read.
+                got = helper.ask('ax.video_rect', pid=video['pid']).get('rect')
+                checks.expect(got and all(abs(got[k] - w) <= 1 for k, w in zip(('x', 'y', 'width', 'height'), want)),
+                              f'ax.video_rect finds the video of a page in a plain {exe} window', f'{got}, want {want}')
                 got = soon(lambda: (s := helper.ask('attention.sample'))['screen_mode'] == 'fullscreen'
                            and video['pid'] in (s['video_pids'] or []), 5)
-                checks.expect(got, 'attention.sample notices the fullscreen window and the video that plays')
+                checks.expect(got, f'attention.sample notices the fullscreen {exe} window and the video that plays')
+                for name, flag in unsearched.items():
+                    front(exe, other := open_window(flag, page.as_uri()))
+                    got = soon(lambda: helper.ask('ax.video_rect', pid=other['pid']).get('rect'), 1)
+                    checks.expect(not got, f'ax.video_rect does not search a {name} {exe} window')
 
 
 ALWAYS = (protocol, crash, program_update, control_pipe, microphone, models, fixtures)

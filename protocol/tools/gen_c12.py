@@ -180,6 +180,8 @@ def render_cpp(spec):
             *cpp_list("const wchar_t*", "secure_words", [f'L"{k}"' for k in spec["secure_keywords"]["words"]]),
             '// ops.json "incognito_words": the word in brackets behind the name of a private window of Chrome.',
             *cpp_list("const wchar_t*", "incognito_words", [f'L"{k}"' for k in spec["incognito_words"]["words"]]),
+            '// ops.json "browsers" of Windows: executable names and package names, lower case.',
+            *cpp_list("const wchar_t*", "browsers", [f'L"{k}"' for app in spec["browsers"]["apps"] for k in app.get("windows", [])]),
             '// ops.json "terminal_words": a page\'s field whose Name, HelpText or class name holds one anywhere is a terminal.',
             *cpp_list("const wchar_t*", "terminal_words", [f'L"{k}"' for k in spec["terminal_words"]["words"]]),
             '// ops.json "refused_keys" of Windows: control.act refuses a key whose modifiers hold all of one\'s and whose key is its',

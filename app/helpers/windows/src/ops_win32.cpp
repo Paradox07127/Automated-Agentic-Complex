@@ -572,6 +572,7 @@ Handler find_handler(const std::string& name) {
         {"ax.dialog_buttons", ax_dialog_buttons},
         {"ax.overlays", ax_overlays},
         {"ax.hit_chain", ax_hit_chain},
+        {"ax.video_rect", ax_video_rect},
         {"ax.window_text", ax_window_text},
         {"ax.window_tree", ax_window_tree},
         {"ax.selected_text", ax_selected_text},

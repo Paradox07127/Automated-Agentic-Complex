@@ -129,6 +129,12 @@ inline const std::vector<const wchar_t*>& incognito_words() {
     return table;
 }
 
+// ops.json "browsers" of Windows: executable names and package names, lower case.
+inline const std::vector<const wchar_t*>& browsers() {
+    static const std::vector<const wchar_t*> table = {L"chrome.exe", L"msedge.exe", L"brave.exe", L"arc.exe", L"thebrowsercompany.arc", L"thebrowsercompany.dia", L"vivaldi.exe", L"opera.exe", L"browser.exe", L"duckduckgo.desktopbrowser", L"firefox.exe", L"mozilla.firefox", L"mozilla.firefoxbeta", L"mozilla.mozillafirefox", L"zen.exe", L"waterfox.exe", L"librewolf.exe", L"floorp.exe", L"360se.exe", L"360chrome.exe", L"qqbrowser.exe", L"sogouexplorer.exe"};
+    return table;
+}
+
 // ops.json "terminal_words": a page's field whose Name, HelpText or class name holds one anywhere is a terminal.
 inline const std::vector<const wchar_t*>& terminal_words() {
     static const std::vector<const wchar_t*> table = {L"terminal", L"xterm", L"终端", L"終端", L"ターミナル", L"터미널", L"терминал"};

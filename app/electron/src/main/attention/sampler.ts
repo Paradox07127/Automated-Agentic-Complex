@@ -547,7 +547,7 @@ export class AttentionSampler {
     if (sample.frontVideo !== true) {
       this.videoActive = false;
       this.videoRect = null;
-    } else if (front && traits().helperFindsVideo && (full || !this.videoActive)) {
+    } else if (front && (full || !this.videoActive)) {
       this.videoActive = true;
       const video = await this.ports.helper.request('ax.video_rect', { pid: front.pid });
       this.videoRect = video.ok ? video.result.rect : null;

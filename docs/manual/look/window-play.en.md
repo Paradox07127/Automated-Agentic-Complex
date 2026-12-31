@@ -60,6 +60,8 @@ When [Movement Mode](app:settings/desktop/beh.stay) is **Free Roam**, she gets o
 | Input fields, the cursor, input method candidates | Waits until you stop typing for a moment, then moves away |
 | Videos, game screens | Moves away; if there is no room, she stands at the edge of the screen |
 
+For a video on a web page, she clears only the picture; when she cannot find where it is, she clears the whole window. On Windows, she looks for the picture in normal Chrome and Edge windows and in apps made from web pages, whether [Screen Awareness](../sense/screen-awareness.en.md) is on or off. For private windows, other browsers and video players, she clears the whole window.
+
 On a Mac, she only knows where input fields and buttons are if you allow **Accessibility**.
 
 With **Stay in Place** or [Upper Body](camera.en.md), she does not get out of the way. To click something behind her for a moment, press {key:hk_pass} to turn on [Click-through](../her/click-through.en.md), or just drag her away.
