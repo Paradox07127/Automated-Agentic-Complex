@@ -52,6 +52,23 @@ for (const lang of ['en', 'ja'])
     expect(over, 'names that run under their value').toEqual([]);
   });
 
+for (const lang of ['zh-Hans', 'en', 'ja'])
+  test(`no icon on a Home key covers the key's name (${lang})`, async ({ page }) => {
+    await open(page, 'home?plugins=all', lang);
+    const keys = page.locator('main [data-stub="WatchKey"]');
+    await expect(keys.first()).toBeVisible();
+    // The keys are tilted, so their layout boxes tell, not their boxes on screen.
+    const over = await keys.evaluateAll((all) =>
+      all.flatMap((k) => {
+        const icon = k.querySelector<HTMLElement>('[data-g="icon"]')!;
+        const name = k.querySelector<HTMLElement>('[data-g="label"]')!;
+        const past = icon.offsetTop + parseFloat(getComputedStyle(icon.querySelector('svg')!).height) - name.offsetTop;
+        return past > 0 ? [`${name.textContent}: ${past}`] : [];
+      }),
+    );
+    expect(over).toEqual([]);
+  });
+
 test('诊断\'s 总览 scrolls in its own area, and fits 1280 × 800 with the features that are on by default', async ({ page }) => {
   const scrolls = () => page.locator('main').evaluate((main) => [main, main.querySelector('[data-row="agentd"]')!.parentElement!.parentElement!].map((e) => e.scrollHeight > e.clientHeight + 1));
   await open(page, 'diag?tab=overview', 'zh-Hans');

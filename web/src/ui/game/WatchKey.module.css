@@ -128,7 +128,7 @@
   visibility: hidden;
 }
 
-.icon > [data-stub='Icon'] {
+.key[data-big]:not([data-dormant]) .icon > [data-stub='Icon'] {
   min-width: 34px;
   min-height: 34px;
 }
