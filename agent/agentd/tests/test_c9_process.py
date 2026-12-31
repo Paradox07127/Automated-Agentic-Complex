@@ -38,7 +38,8 @@ class StopTest(unittest.TestCase):
     def agentd_args(self, tmp):
         state = Path(tmp) / "state"
         return state, ["--port", "0", "--state-dir", str(state), "--character", "aster",
-                       *support.saved_config(tmp, proactive_speech=False, mute=True), "--plugin-off", "screen_awareness"]
+                       *support.saved_config(tmp, proactive_speech=False, mute=True), "--plugin-off", "screen_awareness",
+                       "--plugin-off", "light_ai"]  # with it on, a Codex installed here still writes to tmp when agentd has ended
 
     def test_a_real_agentd_writes_the_examples_files_and_a_stop_request_shuts_it_down_cleanly(self):
         """The Companion asks for a stop with SIGTERM, or on Windows, which has none, by closing agentd's stdin."""

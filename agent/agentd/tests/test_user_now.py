@@ -40,19 +40,13 @@ class UserNowTest(unittest.TestCase):
     def test_a_listener_that_fails_stops_neither_the_clock_nor_the_other_listeners(self):
         def broken(event):
             raise OSError("disk I/O error")
-        now, seen, turns = UserNow(clock=lambda: self.ts), [], []
+        now, seen = UserNow(clock=lambda: self.ts), []
         now.subscribe(broken)
         now.subscribe(seen.append)
-
-        class Stopped:
-            def wait(stopped, seconds):
-                self.ts += 60
-                turns.append(self.ts)
-                return len(turns) > 3
         with self.assertLogs("observation.user_now", "ERROR"):
             now.coarse({"ts": self.ts, "idle_s": 0})
-            now.run(Stopped())
-        self.assertEqual((len(turns), now.snapshot()["presence"]), (4, "unknown"))
+            now.tick(self.ts + 60)
+        self.assertEqual(now.snapshot()["presence"], "unknown")
         self.assertIn("user.enter.unknown", [e["name"] for e in seen])
 
     def returns(self):

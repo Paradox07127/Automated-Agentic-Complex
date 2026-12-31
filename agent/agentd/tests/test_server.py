@@ -179,6 +179,24 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(beat(102.0), ["sync_privacy", "each beat"])
             self.assertEqual(beat(160.0), ["sync_privacy", "broken", "each beat"])
 
+    def test_a_user_whose_beats_stop_coming_is_not_taken_to_be_there(self):
+        self.server.user_now.coarse({"ts": self.server.clock() - 60, "idle_s": 0})
+        self.assertEqual(self.server.user_now.snapshot()["presence"], "present")
+        self.server._beat(time.monotonic(), {})
+        self.assertEqual(self.server.user_now.snapshot()["presence"], "unknown")
+
+    def test_a_server_nobody_asks_sleeps_and_still_stops_at_once(self):
+        server, woke = AgentdServer(("127.0.0.1", 0), HOOK, UI), []
+        self.addCleanup(server.server_close)
+        server.service_actions = lambda: woke.append(time.monotonic())  # after each wait of serve_forever
+        serving = threading.Thread(target=server.serve_forever, daemon=True)
+        serving.start()
+        time.sleep(1.2)
+        self.assertEqual(woke, [])
+        server.shutdown()
+        serving.join(support.HANG)
+        self.assertFalse(serving.is_alive())
+
     def ask_in_background(self, command, suggestions, session="A"):
         self.server.broker.window = 5.0
         result = {}

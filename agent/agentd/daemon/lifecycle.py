@@ -2,6 +2,7 @@ from contextlib import closing
 import logging
 from pathlib import Path
 import shutil
+import socket
 import sqlite3
 import threading
 import time
@@ -213,9 +214,16 @@ class LifecycleMixin:
         if not relays:
             redact_speech(self.speech_lines, turn_ids)
 
-    def serve_forever(self, poll_interval=0.5):
+    def serve_forever(self, poll_interval=None):
         self._served = True  # shutdown() waits for ever on a server that never served
         super().serve_forever(poll_interval)
+
+    def shutdown(self):
+        # serve_forever() sleeps until a connection comes: one made after it is told to end wakes it
+        if not self._BaseServer__is_shut_down.is_set():
+            self._BaseServer__shutdown_request = True
+            socket.create_connection(self.server_address).close()
+        super().shutdown()
 
     def server_close(self):
         if self._ticker is threading.current_thread():

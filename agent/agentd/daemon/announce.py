@@ -82,6 +82,7 @@ def _look_around(server):
 ROWS = (
     # each second: a lost notification would leave a revoked permission in force
     ("sync_privacy", 1.0, lambda s: s.sync_privacy()),
+    ("user_now", 1.0, lambda s: s.user_now.tick(s.clock())),
     ("quiet", 1.0, lambda s: s.quiet_tick()),
     ("answer_due", 1.0, lambda s: s._answer_due(time.monotonic())),
     ("sessions.reap", 1.0, lambda s: s.sessions and s.sessions.reap()),

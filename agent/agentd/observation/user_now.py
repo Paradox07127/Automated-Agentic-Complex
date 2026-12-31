@@ -24,7 +24,6 @@ SUSTAINED = 60.0  # without key counts, a run of input this long is typing
 STAGE_ENTER, QUIET_LEAVE = 3.0, 5.0
 READ_DWELL = 20.0  # seconds on one browser window without a key before it counts as reading
 SOUND_KEYS_IDLE = 10.0  # seconds without a key before sound alone counts as watching
-TICK = 1.0
 FLAGS = ("fullscreen", "music", "user_speaking")
 SET = ("dnd", "hidden")
 
@@ -183,10 +182,6 @@ class UserNow:
                 self._forget(state)
             events = self._judge(state, now)
         self._notify(events)
-
-    def run(self, stopped):
-        while not stopped.wait(TICK):
-            self.tick(self.clock())
 
     def set_overrides(self, **changes):
         """dnd_until (clock time or None) and hidden: each one given changes."""

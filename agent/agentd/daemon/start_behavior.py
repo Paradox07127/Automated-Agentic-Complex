@@ -86,4 +86,3 @@ def start(server, store_db):
                                              daemon=True)
     server.spatial_thread.start()
     threading.Thread(target=server.presence_feed.run, args=(server._stopped,), daemon=True).start()
-    threading.Thread(target=server.user_now.run, args=(server._stopped,), daemon=True).start()

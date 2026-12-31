@@ -36,6 +36,7 @@ from infra.store_copy import StoreCopy  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.summary import Summarizer
 from observation.timeline import Timeline  # noqa: E402
+from observation.user_now import UserNow  # noqa: E402
 from support import HANG, add_episode, add_session, enable_plugins, serve_in_thread, wait_for  # noqa: E402
 from test_character_agent_runtime import FakeSession  # noqa: E402
 
@@ -444,8 +445,8 @@ LATE = {"late_chat": ("zqlatesaid", "zqlatereply"), "late_extract": ("zqlateread
 
 class ClearProperties(unittest.TestCase):
     def setUp(self):
-        # The day's report (from 09:00 local) and the ten-minute summary start by the wall clock and would write rows between two clears.
-        for service, tick in ((WorkLogService, lambda service, now: None), (Summarizer, lambda service: None)):
+        # The day's report (from 09:00 local), the ten-minute summary and a user whose beats stop coming go by the wall clock and would write rows between two clears.
+        for service, tick in ((WorkLogService, lambda service, now: None), (Summarizer, lambda service: None), (UserNow, lambda service, now: None)):
             scheduled = mock.patch.object(service, "tick", tick)
             scheduled.start()
             self.addCleanup(scheduled.stop)

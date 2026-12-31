@@ -5,6 +5,7 @@ from pathlib import Path
 import secrets
 import shutil
 import signal
+import socket
 import sqlite3
 import sys
 import threading
@@ -179,8 +180,17 @@ def run(args, secret_store, stages, errors):
     runtime_files = (paths.ui_runtime(state_dir), paths.events_runtime(state_dir), paths.integration_runtime(state_dir))
     for stale in runtime_files:
         stale.unlink(missing_ok=True)
-    serving = threading.Thread(target=server.serve_forever, daemon=True)
-    serving.start()
+    woken, waker = socket.socketpair()  # a byte comes with each signal and once serving has ended
+    waker.setblocking(False)  # as set_wakeup_fd wants it
+    served = threading.Event()
+
+    def serve():
+        try:
+            server.serve_forever()
+        finally:
+            served.set()  # before the byte: the main thread reads it while this one is still ending
+            waker.send(b"\0")
+    threading.Thread(target=serve, daemon=True).start()
     enter("storage")
     start_storage.start(server, args, store_db, memory, models, factory if light else None, secret_store)
     if (made := memory.setting(RESTORED)) is not None:
@@ -221,8 +231,12 @@ def run(args, secret_store, stages, errors):
     enter("behavior")
     start_sessions.follow_clients(server)
     start_behavior.start(server, store_db)
-    # shutdown_cleanly waits for serve_forever to return, so it cannot run inside the handler
-    stop = lambda *_: threading.Thread(target=server.shutdown_cleanly).start()  # noqa: E731
+    asked = threading.Event()  # to stop, which begins once the start is over: its last steps read the stores a stop closes
+
+    def stop(*_):
+        asked.set()
+        waker.send(b"\0")  # the byte of set_wakeup_fd can be read before this runs
+    signal.set_wakeup_fd(waker.fileno())
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     if light and args.character is not None:
@@ -278,8 +292,11 @@ def run(args, secret_store, stages, errors):
     if args.character_catalog is not None:
         threading.Thread(target=Library.prune, args=(args.character_catalog, LOG.info), name="library-prune", daemon=True).start()
     try:
-        while serving.is_alive():  # a timed join lets the main thread take signals
-            serving.join(0.5)
+        while not served.is_set():
+            woken.recv(1)  # no wait for a thread or an event: on Windows a signal does not end one
+            if asked.is_set():
+                asked.clear()
+                threading.Thread(target=server.shutdown_cleanly).start()  # it waits for serve() to return, which ends this loop
     except KeyboardInterrupt:
         pass
     finally:

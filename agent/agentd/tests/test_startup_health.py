@@ -22,14 +22,13 @@ from support import home_env, saved_config, wait_for  # noqa: E402
 
 # Runs main() with a task recovery that waits for a file, and a memory pipeline and a voice that fail to start, as asked by env.
 MAIN = """
-import os, sys, time
+import os, signal, sys, time
 sys.path.insert(0, os.environ["TEST_AGENTD"])
 import server
 server.watch_parent()
 import daemon.main
 from character_agent.services.memory_pipeline import MemoryPipeline
 from daemon.agentd_server import AgentdServer
-AgentdServer.serve_forever.__defaults__ = (.01,)  # seconds a stop waits for its next poll
 from character_agent.harness.discovery import DiscoveryService
 # A Codex installed here would go on writing to the home the test deletes.
 DiscoveryService._local_candidates = lambda self: []
@@ -56,6 +55,13 @@ if os.environ.get("TEST_LATE_DAMAGE"):  # as when the file is damaged only after
     daemon.main.restore = lambda *_: None
 if os.environ.get("TEST_KILLED"):  # once the store is open
     daemon.main.start_storage.start = lambda *_: os._exit(9)
+if os.environ.get("TEST_STOPPED"):  # once ui-runtime.json is there, with time to end before the start goes on
+    apply = AgentdServer.apply_saved_settings
+    def stopped(self, language):
+        signal.raise_signal(signal.SIGTERM)
+        self._shut.wait(1)
+        return apply(self, language)
+    AgentdServer.apply_saved_settings = stopped
 daemon.main.main()
 """
 
@@ -135,6 +141,15 @@ class MainStartupTest(unittest.TestCase):
         # The app holds no bytecode of numpy, so each start would compile it again.
         code = f"import sys; sys.path.insert(0, {str(AGENTD)!r}); import daemon.main; sys.exit('numpy' in sys.modules)"
         self.assertEqual(subprocess.run([sys.executable, "-I", "-c", code], timeout=30).returncode, 0)
+
+    def test_a_stop_while_the_start_still_reads_the_stores_ends_it_cleanly(self):
+        with tempfile.TemporaryDirectory() as home:
+            state = Path(home) / "state"
+            ended = subprocess.run([sys.executable, "-I", "-c", MAIN, "--port", "0", "--state-dir", str(state)],
+                                   env=home_env(home, TEST_AGENTD=str(AGENTD), TEST_STOPPED="1"), stdin=subprocess.DEVNULL,
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
+            self.assertEqual((ended.returncode, b"agentd: shut down cleanly" in ended.stdout, (state / "ui-runtime.json").exists()),
+                             (0, True, False), ended.stdout.decode(errors="replace"))
 
     def test_a_file_no_character_names_leaves_the_library_after_the_start(self):
         library = Path(tempfile.mkdtemp()) / "character-libraries/main"
