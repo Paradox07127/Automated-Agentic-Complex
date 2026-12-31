@@ -334,6 +334,10 @@ class CodexRunner(Runner):
         thread = await self.go_on(self.client, self.kept) if self.kept else None
         if thread is None:
             self.kept = None
+            if not native:
+                # No setting leaves out the user's own AGENTS.md. A thread that does is ephemeral for good, so none is kept of it;
+                # Codex says both kinds of instructions, and an older one that does not know the field needs them here too.
+                start = {**start, "isolatedDynamicTools": True, "baseInstructions": "", "developerInstructions": message["system_prompt"]}
             thread = await self.client.request("thread/start", start, timeout=STARTUP_TIMEOUT)
         self.thread_id = thread["thread"]["id"]
         model = thread.get("model") or self.model

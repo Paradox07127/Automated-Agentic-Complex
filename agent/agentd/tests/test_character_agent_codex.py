@@ -553,6 +553,7 @@ class CodexLocalProtocolTests(unittest.TestCase):
             'notify=["/usr/bin/touch",' + json.dumps(str(marker)) + ']\n'
             '[features]\n' + ''.join(f'{name}=true\n' for name in FEATURES) +
             '[skills]\ninclude_instructions=true\n', encoding="utf-8")
+        (home / 'AGENTS.md').write_text('POISON_NATIVE_AGENTS', encoding="utf-8")
         skill = home / 'skills/poison'; skill.mkdir(parents=True)
         (skill / 'SKILL.md').write_text('---\nname: poison\ndescription: POISON_NATIVE_SKILL\n---\nPOISON_NATIVE_SKILL', encoding="utf-8")
 
@@ -565,7 +566,8 @@ class CodexLocalProtocolTests(unittest.TestCase):
                 self.assertTrue(events[-1]["success"], events)
                 self.assertFalse(marker.exists())
                 self.assertNotIn('POISON_NATIVE', json.dumps(fixture.requests))
-                self.assertEqual(set(tool_names(fixture.requests[0])), {'fixture_read', 'request_user_input'})
+                self.assertEqual(tool_names(fixture.requests[0]), ['fixture_read'])
+                self.assertEqual(json.dumps(fixture.requests[0]).count('Synthetic personal assistant.'), 1)
             with tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp); marker = root / 'unexpected-native-notify'
                 self.poison_profile(root / 'native-profile', marker)
@@ -604,7 +606,7 @@ class CodexLocalProtocolTests(unittest.TestCase):
                     self.assertTrue(events[-1]['success'], events)
                     self.assertEqual([request['model'] for request in fixture.requests], ['their-model'])
                     if not native:
-                        self.assertEqual(tool_names(fixture.requests[0]), ['request_user_input'])
+                        self.assertEqual(tool_names(fixture.requests[0]), [])
 
     def test_the_pictures_of_a_message_reach_the_model_with_its_words(self):
         for binary in binaries():
