@@ -100,8 +100,8 @@ export class Bar {
   /** Ends the wait of words due to go out. */
   private waiting: (() => void) | null = null;
   /** `auto` `held`: it goes back into the field if agentd has not got it yet. `next`: what follows them goes out once these are taken, by itself or since the user sent it all.
-   *  `again`: agentd may have taken it before. */
-  private sending: { id: string; field: string; draft?: string; auto?: 'queued' | 'held'; next?: 'auto' | 'asked'; again: boolean } | null = null;
+   *  `rest`: what followed them when the user sent it all. `again`: agentd may have taken it before. */
+  private sending: { id: string; field: string; draft?: string; auto?: 'queued' | 'held'; next?: 'auto' | 'asked'; rest: string; again: boolean } | null = null;
   /** The request whose answer the bar shows. */
   private submitted = '';
   /** The request ended: a late notice of it changes nothing. */
@@ -235,6 +235,7 @@ export class Bar {
         this.submitted = id;
         this.retry = null;
         this.set(this.text.slice(field.length).trimStart());
+        if (this.draft) this.draft.before = '';
       }
       if (request.token !== this.submitted) return;
       this.finished = true;
@@ -396,33 +397,34 @@ export class Bar {
     this.say('');
   }
 
-  private send(automatic = false): void {
-    this.stopWaiting();
+  /** `text`: the field, or its beginning that the user sent before more was heard, which keeps its own check. */
+  private send(automatic = false, text = this.text): void {
+    if (text === this.text) this.stopWaiting();
     if (this.sending && this.sending.next !== 'asked') this.sending.next = automatic ? 'auto' : undefined;
     if (this.sending || this.take?.begun || this.card || !this.text.trim()) return;
     this.finished = false;
     this.say('sending', 'progress');
-    this.submitted = this.submit(automatic);
+    this.submitted = this.submit(automatic, true, text);
   }
 
-  /** Sends the field, or only the words in it that agentd may have taken. */
-  private submit(automatic: boolean, asked = true): string {
-    const { retry } = this, { id, field } = retry ?? { id: randomUUID(), field: this.text };
+  /** Sends `text` of the field, or only the words in it that agentd may have taken. */
+  private submit(automatic: boolean, asked = true, text = this.text): string {
+    const { retry } = this, { id, field } = retry ?? { id: randomUUID(), field: text };
     // agentd refuses the draft before the newest one, and any text ends the newest: neither is named any more.
-    if (retry && this.draft && this.draft.id !== retry.draft) {
+    if (this.draft && (retry ? this.draft.id !== retry.draft : text !== this.text)) {
       this.post('draft_discard', { draft_id: this.draft.id });
       this.draft = null;
     }
     const draft = this.draft?.id;
     this.retry = null;
     this.sending = { id, field, draft, auto: automatic && this.overheard ? 'queued' : undefined, again: !!retry,
-      next: field === this.text ? undefined : automatic ? 'auto' : 'asked' };
+      next: field === this.text ? undefined : automatic || text !== this.text ? 'auto' : 'asked', rest: text.slice(field.length).trimStart() };
     this.post('text', { text: field.trim(), request_id: id, ...(draft && { draft_id: draft }) }, asked);
     return id;
   }
 
   private sent(how: 'accepted' | 'failed' | 'uncertain'): void {
-    const { id, field, draft, auto, next, again } = this.sending!, { typed } = this;
+    const { id, field, draft, auto, next, rest, again } = this.sending!, { typed } = this;
     this.sending = null;
     if (how === 'accepted') {
       // What was said meanwhile stays.
@@ -431,8 +433,9 @@ export class Bar {
       if (this.draft) this.draft.before = '';
       if (this.status.text === this.words.sending) this.say('responding', 'progress');
       if (!this.text) return;
-      if (next === 'asked') this.send();
-      else if (next && !typed) this.release();
+      if (next === 'asked') this.send(false, rest);
+      // A check of what was heard since goes on.
+      else if (next && !typed && !this.waiting) this.release();
     } else {
       if (how === 'uncertain' || again) this.retry = { id, field, draft };
       if (auto === 'held') this.typed = true;
@@ -570,10 +573,9 @@ export class Bar {
   private begin(t: Take): void {
     t.begun = true;
     t.late = this.stopWaiting();
-    if (this.retry && !this.typed && !this.inField && !this.card) this.submit(true, t.asked);
+    this.submitted = this.retry && !this.typed && !this.inField && !this.card ? this.submit(true, t.asked) : '';
     // agentd keeps the newest draft only.
     this.draft = null;
-    this.submitted = '';
     this.finished = false;
     this.say(t.asked ? 'preparing' : 'listening', t.asked ? 'progress' : '');
     this.post('draft_begin', { draft_id: t.id }, t.asked);

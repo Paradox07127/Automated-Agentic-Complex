@@ -248,6 +248,61 @@ test('a lost text the user typed, stopped or paused goes again only when the use
   }
 });
 
+test('words heard after the user sent the field wait for their own check, though what was sent goes in two', async () => {
+  for (const may of [true, false]) {
+    const s = setup({ always: true });
+    const texts = () => s.posts.filter((p) => p.phase === 'text').map((p) => p.text);
+    let answer = Promise.withResolvers<AgentdReply>();
+    s.reply = (phase) => (phase === 'text' ? answer.promise : { status: 200, body: {} });
+    await settle(5);
+    await s.say('第一句');
+    await s.advance(0);
+    s.checked = 0;
+    await s.say('第二句');
+    answer.reject(new Error('reply lost'));
+    await settle(5);
+    answer = Promise.withResolvers<AgentdReply>();
+    s.bar.act('send', {});
+    await settle(5);
+    await s.say('第三句');
+    s.reply = () => ({ status: 200, body: {} });
+    answer.resolve({ status: 200, body: {} });
+    await settle(5);
+    assert.deepEqual([texts(), s.view!.text], [['第一句', '第一句', '第二句'], '第三句']);
+    s.may = may;
+    s.checked = Infinity;
+    await s.advance(200);
+    assert.deepEqual([texts().slice(3), s.view!.text], may ? [['第三句'], ''] : [[], '第三句']);
+  }
+});
+
+test('an answer to words whose reply was lost shows, and undo does not bring them back', async () => {
+  const s = setup();
+  s.reply = (phase) => { if (phase === 'text') throw new Error('reply lost'); return { status: 200, body: {} }; };
+  await hold(s, '第一句');
+  s.bar.notice('interrupted');
+  await hold(s, '第二句');
+  assert.equal(s.view!.text, '第一句第二句');
+  s.bar.notice('answer', { token: s.posts.find((p) => p.phase === 'text')!.request_id as string, label: '好了' });
+  assert.deepEqual([s.view!.text, s.view!.status], ['第二句', '好了']);
+  s.bar.act('undo', {});
+  assert.equal(s.view!.text, '');
+
+  const noise = setup({ always: true });
+  let lost = 1;
+  noise.reply = (phase) => { if (phase === 'text' && lost-- > 0) throw new Error('reply lost'); return { status: 200, body: {} }; };
+  await settle(5);
+  await noise.say('第一句');
+  await noise.advance(0);
+  await noise.tell('speech.partial', { text: '嗯' });
+  noise.hears = '';
+  await noise.tell('mic.silence', { heard: true });
+  const [first, again] = noise.posts.filter((p) => p.phase === 'text');
+  assert.equal(again!.request_id, first!.request_id);
+  noise.bar.notice('answer', { token: first!.request_id as string, label: '一共 320 元' });
+  assert.deepEqual([noise.view!.text, noise.view!.status, noise.view!.tone], ['', '一共 320 元', 'reply']);
+});
+
 test('a sentence lost while the next one is spoken, or lost twice, does not get either refused', async () => {
   for (const losses of [1, 2]) {
     const s = setup({ always: true }), first = Promise.withResolvers<void>(), taken: unknown[] = [];
