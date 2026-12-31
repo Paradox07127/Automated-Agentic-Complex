@@ -415,6 +415,21 @@ class OwnTurnTests(WorkReportCase):
         self.beat(1)
         self.assertEqual((len(turns), self.said().count('构建好了')), (0, 1))
 
+    def test_one_only_written_while_the_disk_is_full_is_written_once_there_is_room(self):
+        said, _ = self.line('把服务跑起来')
+        conversation = self.server.history.conversations.active
+        until(self, lambda: not self.server._live_lines, HANG)
+        self.server.gate.dnd = True
+        with patch.object(self.server.history, 'record', side_effect=sqlite3.OperationalError('database or disk is full')), \
+                self.assertLogs('daemon.line', 'ERROR'):
+            self.ended('构建好了，没有报错。', said['line_id'])
+            self.beat()
+        turns = self.controller.runtime.own_turns
+        self.assertEqual((self.own(conversation), len(turns)), ([], 1))
+        turns[0].pop('again')  # the wait before it is told again is over
+        self.beat()
+        self.assertEqual((self.own(conversation), len(turns)), (['构建好了，没有报错。'], 0))
+
     def restart(self):
         self.controller.close(); self.server.runs.close()
         self.server.runs = self.server.memory.runs = RunStore(paths.runs_db(self.root))
