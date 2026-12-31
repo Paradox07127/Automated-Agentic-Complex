@@ -154,7 +154,8 @@ class DanceToolTests(unittest.TestCase):
         two = size(songs[0]) * 2 + size(songs[0]) // 2
         self.bake(songs[3], "fixture", two, "--keep", songs[0])
         self.assertEqual(held(), {songs[0], songs[3]}, "the first plays")
-        os.utime(self.cache / songs[0], (1, 1)); self.bake(songs[0], "fixture", two); self.bake(songs[1], "fixture", two)
+        for n, song in enumerate((songs[0], songs[3])): os.utime(self.cache / song, (n + 1, n + 1))
+        self.bake(songs[0], "fixture", two); self.bake(songs[1], "fixture", two)
         self.assertEqual(held(), {songs[0], songs[1]}, "playing a song keeps it")
         self.tool("trim", "--limit", 0, "--keep", songs[1]); self.assertEqual(held(), {songs[1]})
         self.assertEqual(set(self.listed()), set(songs))
