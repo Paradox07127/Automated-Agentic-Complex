@@ -19,7 +19,7 @@ def usable(record):
 
 def voices(at):
     """The voice names of the service at the Endpoint or relay at, as GET /v1/audio/voices answers them ({"voices":
-    [...]}, Kokoro-FastAPI's shape); [] when that fails or answers another shape."""
+    [...]}, Kokoro-FastAPI's shape: names or objects with an id); [] when that fails or answers another shape."""
     conn = connect(at, LIST_S)
     try:
         response = get(conn, at, "/v1/audio/voices")
@@ -28,8 +28,9 @@ def voices(at):
         return []
     finally:
         conn.close()
-    names = listed.get("voices") if isinstance(listed, dict) else None
-    return names if isinstance(names, list) and all(isinstance(name, str) for name in names) else []
+    rows = listed.get("voices") if isinstance(listed, dict) else None
+    names = [row.get("id") if isinstance(row, dict) else row for row in rows] if isinstance(rows, list) else []
+    return names if all(isinstance(name, str) for name in names) else []
 
 
 class OpenAiSpeechEngine:

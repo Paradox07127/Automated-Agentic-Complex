@@ -10,7 +10,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from voice.providers.base import AudioChunk, ClauseRequest, EngineError  # noqa: E402
-from voice.providers.openai_speech import OpenAiSpeechEngine  # noqa: E402
+from voice.providers.openai_speech import OpenAiSpeechEngine, voices  # noqa: E402
 import support  # noqa: E402
 from support import serve_in_thread  # noqa: E402
 
@@ -23,6 +23,7 @@ class FakeService(ThreadingHTTPServer):
         self.parts = [b"\x01\x00\x02", b"\x00\x03\x00"]  # the speech body, one write each
         self.hold = None  # an Event the speech reply waits on after its parts
         self.kind = "audio/pcm"  # the speech reply's Content-Type
+        self.listed = {"data": []}  # the answer to every GET
         super().__init__(("127.0.0.1", 0), _Handler)
 
 
@@ -34,10 +35,11 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.server.requests.append(("GET", self.path, None, self.headers.get("Authorization")))
+        body = json.dumps(self.server.listed).encode()
         self.send_response(200)
-        self.send_header("Content-Length", "11")
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(b'{"data":[]}')
+        self.wfile.write(body)
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -97,6 +99,13 @@ class SpeechTest(unittest.TestCase):
                 self.assertEqual(failed.exception.code, "bad_stream")
         self.service.kind = "application/octet-stream"
         self.assertEqual(b"".join(c.pcm for c in self.speak()), b"\x01\x00\x02\x00\x03\x00")
+
+    def test_the_voices_of_a_service_are_read_as_names_or_as_objects_with_an_id(self):
+        for listed in (["af_heart", "zf_xiaoxiao"], [{"id": "af_heart", "name": "Heart"}, {"id": "zf_xiaoxiao", "name": "Xiaoxiao"}]):
+            self.service.listed = {"voices": listed}
+            self.assertEqual(voices(self.engine.endpoint), ["af_heart", "zf_xiaoxiao"])
+        self.service.listed = {"voices": [{"name": "Heart"}]}
+        self.assertEqual(voices(self.engine.endpoint), [])
 
     def test_close_ends_a_waiting_stream_and_it_yields_no_more(self):
         self.service.hold = hold = threading.Event()
