@@ -611,6 +611,7 @@ function syncPlugins(): void {
   const running = agentdState.kind === 'running', talks = running && plan().has('pushToTalk');
   pushToTalk?.agentd(talks);
   hotkeys?.talk(talks && pushToTalk !== null);
+  hotkeys?.dance(pluginsNow().dance);
   desktop?.pushState();
   syncAttentionDemand();
   context?.agentd(running && plan().has('context'));
@@ -1919,6 +1920,7 @@ function syncHotkeys(): void {
     log: companionLog, notify: (title, body) => new Notification({ title, body }).show(),
   });
   hotkeys?.talk(agentdState.kind === 'running' && plan().has('pushToTalk') && pushToTalk !== null);
+  hotkeys?.dance(pluginsNow().dance);
 }
 
 let childrenStopped = false;

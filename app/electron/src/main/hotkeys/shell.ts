@@ -5,8 +5,8 @@ import { shellPlatform } from '../platform/index.ts';
 import { GlobalHotkeys, type HotkeyPorts, type SelectionCommand, selectionCommand } from '../../common/desktop-hotkey.ts';
 import type { ContextCapturer } from '../context/capturer.ts';
 
-const DANCE_HOTKEYS = ['toggle', 'next', 'previous', 'stop', 'page'] as const;
-export type DanceHotkey = typeof DANCE_HOTKEYS[number];
+const DANCE_HOTKEYS = ['toggle', 'next', 'previous', 'stop'] as const;
+export type DanceHotkey = typeof DANCE_HOTKEYS[number] | 'page';
 
 export interface ShellHotkeysOptions {
   /** globalShortcut. */
@@ -40,6 +40,8 @@ export interface ShellHotkeys {
   saved(key: string, name: string): void;
   /** Voice can record now (its plug-in on and agentd running): 按一下说话's key is registered only then. */
   talk(on: boolean): void;
+  /** The dance plug-in is on: the dance keys are registered only then, but for the page's. */
+  dance(on: boolean): void;
   /** The names that did not register (no hot key, or another program holds it), by config.json key. */
   failed(): Record<string, string>;
   stop(): void;
@@ -52,12 +54,14 @@ const DEFAULTS = current({}, null, shellPlatform()).values;
 export function shellHotkeys(o: ShellHotkeysOptions): ShellHotkeys {
   const keys = new GlobalHotkeys({ ...o.shortcut, log: o.log, notify: o.notify, platform: shellPlatform(),
     kept: (key, name) => {
-      if (key === 'hotkey_talk') talkName = name;
+      if (names.has(key)) names.set(key, name);
       o.kept(key, name);
     } });
   const saved = o.settings();
   const nameOf = (key: string) => (typeof saved[key] === 'string' ? saved[key] : DEFAULTS[key]) as string;
   const register = (key: string, action: () => void) => keys.register(key, nameOf(key), action);
+  /** The saved names of the keys held only while their plug-in works. */
+  const danceKeys = DANCE_HOTKEYS.map((what) => `hotkey_dance_${what}`), names = new Map(['hotkey_talk', ...danceKeys].map((key) => [key, nameOf(key)]));
   const { context, unanswered } = o;
   if (context) register('hotkey_look', () => { void context.look(); });
   else if (unanswered) register('hotkey_look', unanswered);
@@ -81,22 +85,30 @@ export function shellHotkeys(o: ShellHotkeysOptions): ShellHotkeys {
       void context.readSelection().then(({ decision, app }) => open(selectionCommand(decision, app)));
     });
   } else if (unanswered) register('hotkey_selection', unanswered);
-  for (const what of DANCE_HOTKEYS) register(`hotkey_dance_${what}`, () => o.dance(what));
+  let danceOn = settingValues(saved)['plugins.dance'] !== false;
+  for (const what of DANCE_HOTKEYS) keys.register(`hotkey_dance_${what}`, danceOn ? nameOf(`hotkey_dance_${what}`) : '', () => o.dance(what));
+  register('hotkey_dance_page', () => o.dance('page'));
   register('hotkey_quick_input', () => o.quickInput()?.());
-  let talkName = nameOf('hotkey_talk'), talkOn = false;
+  let talkOn = false;
   // Claimed for a moment, so that the one notification names it too; `talk` holds it while voice can record.
-  keys.register('hotkey_talk', settingValues(saved)['plugins.voice'] === false ? '' : talkName, () => o.talk());
+  keys.register('hotkey_talk', settingValues(saved)['plugins.voice'] === false ? '' : nameOf('hotkey_talk'), () => o.talk());
   keys.tell();
   keys.update('hotkey_talk', '');
   return {
     saved: (key, name) => {
-      if (key === 'hotkey_talk') talkName = name;
-      if (keys.has(key) && (key !== 'hotkey_talk' || talkOn)) keys.saved(key, name);
+      if (names.has(key)) names.set(key, name);
+      if (keys.has(key) && (!names.has(key) || (key === 'hotkey_talk' ? talkOn : danceOn))) keys.saved(key, name);
     },
     talk: (on) => {
       if (on === talkOn) return;
       talkOn = on;
-      keys.update('hotkey_talk', on ? talkName : '');
+      keys.update('hotkey_talk', on ? names.get('hotkey_talk')! : '');
+      keys.tell();
+    },
+    dance: (on) => {
+      if (on === danceOn) return;
+      danceOn = on;
+      for (const key of danceKeys) keys.update(key, on ? names.get(key)! : '');
       keys.tell();
     },
     failed: () => Object.fromEntries(keys.failed),

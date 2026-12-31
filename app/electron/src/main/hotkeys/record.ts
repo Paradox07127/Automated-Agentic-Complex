@@ -78,7 +78,8 @@ export class HotkeyRecorder {
           finish(null);
           return true;
         }
-        const recorded = recordedHotkey(input, rule);
+        // macOS's helper takes the talk key's letter as a place on the ANSI keyboard.
+        const recorded = recordedHotkey(rule === 'hold' && this.o.platform === 'mac' ? { ...input, key: '' } : input, rule);
         if (recorded !== null) finish(recorded);
         return true;
       };

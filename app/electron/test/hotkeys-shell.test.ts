@@ -34,6 +34,28 @@ test('按一下说话\'s key opens the microphone only while voice can record; a
   assert.equal(s.held.size, 0);
 });
 
+test('the dance keys are left to other programs while the dance plug-in is off, but for the one that opens its page', () => {
+  const pressed: string[] = [], names = { toggle: 'f1', next: 'f2', previous: 'f3', stop: 'f4', page: 'f5' };
+  const settings = Object.fromEntries(Object.entries(names).map(([what, key]) => [`hotkey_dance_${what}`, `control+option+${key}`]));
+  const s = setup({ ...settings, plugins: { dance: false } }, { dance: (what) => pressed.push(what) });
+  const held = () => [...s.held.keys()].filter((accel) => /^Control\+Alt\+F\d$/.test(accel)).map((accel) => accel.slice(-2)).sort();
+  assert.deepEqual(held(), ['F5']);
+  s.hotkeys.saved('hotkey_dance_next', 'control+option+f6');
+  assert.deepEqual(held(), ['F5'], 'saved while off');
+  s.hotkeys.dance(true);
+  assert.deepEqual(held(), ['F1', 'F3', 'F4', 'F5', 'F6']);
+  for (const press of s.held.values()) press();
+  assert.deepEqual(pressed.sort(), ['next', 'page', 'previous', 'stop', 'toggle']);
+  s.taken.add('Control+Alt+F7');
+  s.hotkeys.saved('hotkey_dance_next', 'control+option+f7');
+  s.hotkeys.dance(false);
+  assert.deepEqual([held(), s.hotkeys.failed()], [['F5'], {}]);
+  s.hotkeys.dance(true);
+  assert.deepEqual(held(), ['F1', 'F3', 'F4', 'F5', 'F6'], 'the name kept');
+  s.hotkeys.stop();
+  assert.equal(s.held.size, 0);
+});
+
 test('the keys that read the screen say so while no plug-in can answer, and are left to other programs with 屏幕识读 off', () => {
   let said = 0;
   const keys = { hotkey_look: 'control+option+l', hotkey_selection: 'control+option+s' };

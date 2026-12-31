@@ -10,6 +10,16 @@ import { closeShortcut, pageShortcut } from '../src/main/menus/app.ts';
 
 const KEYS = windowHotkeys({}, 'windows');
 
+test('on macOS the talk key is recorded by its place, as the helper registers it; every other key by the letter it types', async () => {
+  for (const [platform, rule, name] of [['mac', 'hold', 'control+q'], ['mac', 'global', 'control+a'], ['windows', 'hold', 'control+a']] as const) {
+    const contents = Object.assign(new EventEmitter(), { isDestroyed: () => false });
+    const recording = new HotkeyRecorder({ helper: null, platform, pause: () => {} }).record(rule, contents as unknown as WebContents);
+    // AZERTY.
+    contents.emit('before-input-event', { preventDefault() {} }, { type: 'keyDown', code: 'KeyQ', key: 'a', control: true, alt: false, shift: false, meta: false });
+    assert.equal(await recording, name, `${platform} ${rule}`);
+  }
+});
+
 test('while a hot key is recorded our own hot keys reach the recording, and work again however it ends', { timeout: 10_000 }, async () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   const system = new Map<string, () => void>(), fired: string[] = [], talk: boolean[] = [];
