@@ -11,6 +11,7 @@
 from contextlib import ExitStack, contextmanager, suppress
 import errno
 import filecmp
+import hashlib
 from importlib.resources.abc import Traversable
 import io
 import json
@@ -25,6 +26,7 @@ import tempfile
 import time
 import unicodedata
 import zipfile
+import zlib
 import fsutil
 from infra.errors_generated import DETAIL_MAX, ERRORS
 from infra.platform import lock_file, long_path, open_private_file, plain_path, plain_text, sync_directory
@@ -39,6 +41,7 @@ ID = re.compile(r"^[a-z0-9_]+$")
 NEW, LAST = "new", "last"  # undo: a change of its own, or one with the last
 VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 CURRENT_CATALOG = "current.json"
+SHARED = ".shared"  # in a library that several builders install into
 STAGE, STAGE_LOCK = ".stage", ".stage.lock"
 SCHEMA = "endfield-character-library/v2"
 SUFFIX = ".acchar"
@@ -437,6 +440,15 @@ class Package:
         """What tells the package from what another change makes of it: its file, whose name a removed one frees, and its overlay."""
         file = self.path.stat()
         return (*self.key, file.st_size, file.st_mtime_ns)
+
+    def content_mark(self):
+        """What tells its files, the overlay's in place of the package file's, from those of another build of the character."""
+        with zipfile.ZipFile(self.path) as archive: files = {i.filename: (i.CRC, i.file_size) for i in archive.infolist()}
+        if self.has_overlay():
+            for path in self.overlay.rglob("*"):
+                if path.is_file() and not file_manager_file(path.name):
+                    data = path.read_bytes(); files[path.relative_to(self.overlay).as_posix()] = (zlib.crc32(data), len(data))
+        return hashlib.sha256(json_bytes(files)).hexdigest()[:16]
 
     def shipped(self, name):
         """The JSON document name without the overlay's."""
@@ -929,7 +941,8 @@ class Library:
         """progress(stage, fraction): the fraction of the whole import at which the stage is; replace: the installed
         package of the same ID gives way, whatever its version and damaged or not; model: the directory
         model_tool made with this package, kept as its imports/model, both or neither; expect: the ID the user
-        confirmed; expect_installed: check's installed_package, which the user agreed to replace; undo: NEW keeps what this change starts from,
+        confirmed; expect_installed: check's installed_package, which the user agreed to replace; without it a library with the
+        file SHARED takes only a package that was built from the installed one; undo: NEW keeps what this change starts from,
         LAST makes it one change with the last. Returns the catalog snapshot and the names of the user's imports that were in the replaced
         package and not in this one, where they wait for the next."""
         source = Path(source)
@@ -953,6 +966,9 @@ class Library:
                 need(kept["replaces"] is None or target is not None and target["package"] == kept["replaces"], "upgrade_base_changed")
             current, damaged = self.load_or_damage(target) if target is not None else (None, None)
             others = [entry for entry in before["characters"] if entry is not target]
+            if current is not None and model is None and expect_installed is None and (self.root / SHARED).exists():
+                need(current.content_mark() in (package.content_mark(), *package.document.get("built_from", ())), "upgrade_base_changed: "
+                     f"{package.id} {current.version} was installed after this package was built, or it was not built from it; build it again from the installed one")
             if current is not None and not replace:
                 if filecmp.cmp(current.path, source, shallow=False): return before, []
                 need(current.version != package.version, "same_version_different_content")
