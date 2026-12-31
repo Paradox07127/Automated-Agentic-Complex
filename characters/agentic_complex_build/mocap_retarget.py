@@ -592,11 +592,13 @@ class MocapRetarget:
         for vowel in 'aouie':
             if value('vowel_' + vowel) > 0.05 and vowel in self.vowels:
                 pose(self.vowels[vowel], min(1.0, value('vowel_' + vowel)), 'mouth_')
-        happy = 'happyl' if value('happy') > 0.55 else 'happym'
-        for key, name, least in (('happy', happy, 0.20), ('surprised', 'surprisedsa', 0.25), ('angry', 'angrym', 0.25), ('sad', 'sads', 0.25)):
-            if value(key) > least:
-                for prefix in ('eye_', 'brow_', 'face_'):
-                    pose('data_facialmorph_emotion_' + name, value(key), prefix)
+        # Each comes in over a range, for a face that shakes about a limit would switch it on and off; the smile goes over into the laugh.
+        comes = lambda key, start, end: min(max((value(key) - start) / (end - start), 0.0), 1.0)
+        laugh = comes('happy', 0.45, 0.65)
+        for key, name, start, end, share in (('happy', 'happym', 0.10, 0.30, 1 - laugh), ('happy', 'happyl', 0.10, 0.30, laugh),
+                                             ('surprised', 'surprisedsa', 0.15, 0.35, 1), ('angry', 'angrym', 0.15, 0.35, 1), ('sad', 'sads', 0.15, 0.35, 1)):
+            for prefix in ('eye_', 'brow_', 'face_'):
+                pose('data_facialmorph_emotion_' + name, value(key) * comes(key, start, end) * share, prefix)
         return {name: float(np.clip(weight, 0.0, 1.0)) for name, weight in out.items() if np.isfinite(weight)}
 
     def step_live(self, frame_doc, state, *, include_hands=True, include_face=True):

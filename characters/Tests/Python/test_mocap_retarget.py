@@ -22,8 +22,11 @@ from test_motion_tool import motion_fixture  # noqa: E402
 from support import pack  # noqa: E402
 from character_library import Package  # noqa: E402
 
-FACE = dict(schema='endfield-original-face-controls-v2', controls=[dict(name='mouth_A_ctrl', bones=['b'])],
-            poses=[dict(name='A', weights=[dict(control='mouth_A_ctrl', weight=.5)])],
+FACE = dict(schema='endfield-original-face-controls-v2', controls=[dict(name=name, bones=['b']) for name in ('mouth_A_ctrl', 'brow_ctrl', 'eye_ctrl')],
+            poses=[dict(name='A', weights=[dict(control='mouth_A_ctrl', weight=.5)]),
+                   dict(name='data_facialmorph_emotion_happym', weights=[dict(control='brow_ctrl', weight=1)]),
+                   dict(name='data_facialmorph_emotion_happyl', weights=[dict(control='eye_ctrl', weight=1)]),
+                   dict(name='data_facialmorph_emotion_angrym', weights=[dict(control='brow_ctrl', weight=1)])],
             lipsync_groups=[dict(label='normal', vowels=dict(a='A'))])
 
 
@@ -216,6 +219,15 @@ class MocapRetargetTests(unittest.TestCase):
         self.assertEqual(self.rt.step_live(live_frame(joints, dict(vowel_a=0.0)), state)['face'], [])
         self.assertNotIn('face', self.rt.step_live(live_frame(joints), state))
         self.assertNotIn('face', self.rt.step_live(live_frame(joints, dict(vowel_a=1.0)), state, include_face=False))
+
+    def test_an_expression_grows_and_goes_without_a_step(self):
+        """A face that shakes about a limit would switch its brows and eyes on and off."""
+        for key in ('happy', 'angry'):
+            faces = [self.rt._controls({key: k / 100}) for k in range(101)]
+            for name in ('brow_ctrl', 'eye_ctrl'):
+                self.assertLess(np.abs(np.diff([face.get(name, 0) for face in faces])).max(), 0.08, (key, name))
+            self.assertAlmostEqual(max(faces[-1].values()), 1.0)
+            self.assertFalse(any(faces[5].values()))
 
     def _stands(self, joints, contacts=(1, 1, 1, 1), state=None, dt=1 / 30):
         """(world (N, 4, 4) of the live pose of joints (70, 3), the pose)."""
