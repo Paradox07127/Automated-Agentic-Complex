@@ -86,9 +86,12 @@ Switching to “Built-In” keeps the saved address and its token or API key. Ch
 
 Any online service that offers an OpenAI-compatible voice API (`/v1/audio/speech`) connects the same way:
 
-1. In [Voice interface](app:features/voiceProvider), choose “OpenAI-Compatible API”. Set “Run Mode” to “Address”, enter the provider’s web address without a path (for OpenAI, `https://api.openai.com`; a trailing `/v1` is also fine and is removed when you save), and click “Save” next to it.
+1. In [Voice interface](app:features/voiceProvider), choose “OpenAI-Compatible API”. Set “Run Mode” to “Address”, enter the provider’s web address without a path (for example `https://api.example.com`; a trailing `/v1` is also fine and is removed when you save), and click “Save” next to it.
 2. Paste the key from the provider into “API Key” and click “Save”.
-3. Click “Choose a Voice” and enter the model and the voice in the Operator’s “Voice Style”; they are saved as you fill them in. OpenAI models include `tts-1` and `gpt-4o-mini-tts`, and voices include `alloy` and `nova`. For other providers, see their documentation.
+3. Click “Choose a Voice” and enter the model and the voice in the Operator’s “Voice Style”; they are saved as you fill them in. Take both names from the provider’s documentation.
+
+> [!WARNING]
+> From January 6, 2027, OpenAI’s own `tts-1`, `tts-1-hd` and `gpt-4o-mini-tts` [no longer work](https://developers.openai.com/api/docs/deprecations). The model it suggests instead does not support this API, so from that day she can no longer speak with OpenAI’s own service. If you use it, change to another provider, or go back to Breeze in [Voice interface](app:features/voiceProvider). Other providers’ own models, and a service you host yourself (such as Kokoro), are not affected.
 
 Before a voice is chosen, “Test” checks only that the address can be reached. “No voice chosen” means the address answered; the key is only verified when you test again after choosing a voice. “No API Key saved” or “Invalid token” means you should paste the key again.
 
@@ -132,6 +135,7 @@ When you change the main “Voice” switch, the background service restarts by 
 | Invalid token | Check the service address, enter the token again and click “Save” |
 | No voice style chosen for the GPT-SoVITS API yet | In “Voice Style” on [Operator › Voice](app:character/voice), fill in GPT Weights, SoVITS Weights and Reference Audio |
 | No voice chosen for the OpenAI-compatible API yet | Click “Choose a Voice” and enter the model and voice in “Voice Style” |
+| Service returned error 400 or 404 | OpenAI-compatible API: most likely the service does not know the model or voice in “Voice Style”, or that model has been shut down. Change it as the provider’s documentation says. GPT-SoVITS API: check the paths of the weights and the reference audio; they are paths on the computer the service runs on |
 
 **It keeps failing and gives no reason**: most likely there is not enough memory or graphics memory. Switch to the “Compact” model, or close other programs that use graphics memory.
 
@@ -221,7 +225,7 @@ Fill it in under “Voice Style” on [Operator › Voice](app:character/voice);
 | --- | --- |
 | Breeze | Nothing. It uses the Operator’s own reference audio |
 | GPT-SoVITS API | GPT weights, SoVITS weights, a reference audio and exactly what it says. Write paths as they are **on the computer the service runs on** |
-| OpenAI-Compatible API | Model and voice, for example `kokoro` and `af_heart` for Kokoro, or `tts-1` and `alloy` for OpenAI |
+| OpenAI-Compatible API | Model and voice. For Kokoro, the model is `kokoro`, and the voice depends on the language she speaks: `zf_xiaoxiao` for Chinese, `af_heart` for English, `jf_alpha` for Japanese. For other services, see their documentation |
 
 When it is filled in, click a line in the “Audio Log” (or type a line and click “Preview”). When you hear her, you are done.
 

@@ -86,9 +86,12 @@ related: breeze-voice, ai-chat, reply-language, no-voice
 
 提供 OpenAI 兼容语音接口（`/v1/audio/speech`）的在线服务，接法都一样：
 
-1. 在[语音接口](app:features/voiceProvider)里选「OpenAI 兼容接口」，「运行方式」选「地址」，填服务商的网址，不带路径（OpenAI 是 `https://api.openai.com`；末尾带着 `/v1` 也行，保存时会去掉），点旁边的「保存」。
+1. 在[语音接口](app:features/voiceProvider)里选「OpenAI 兼容接口」，「运行方式」选「地址」，填服务商的网址，不带路径（例如 `https://api.example.com`；末尾带着 `/v1` 也行，保存时会去掉），点旁边的「保存」。
 2. 在「API Key」里粘贴服务商给的 Key，点「保存」。
-3. 点「选择音色」，在角色的「声线」里填模型和音色，填好就保存。OpenAI 的模型如 `tts-1`、`gpt-4o-mini-tts`，音色如 `alloy`、`nova`；别家看它的说明。
+3. 点「选择音色」，在角色的「声线」里填模型和音色，填好就保存。两个名字都照服务商的说明填。
+
+> [!WARNING]
+> OpenAI 官方的 `tts-1`、`tts-1-hd` 和 `gpt-4o-mini-tts` 从 2027 年 1 月 6 日起[停用](https://developers.openai.com/api/docs/deprecations)。它推荐的替代型号不支持这个接口，所以从那天起，她不能再用 OpenAI 官方的配音。正在用的话，换一家服务，或在[语音接口](app:features/voiceProvider)里换回 Breeze。别家自己的模型，和你自己部署的服务（例如 Kokoro），不受影响。
 
 还没选音色时，「测试」只检查地址能否连上：写「尚未选择音色」说明地址连上了，Key 要选好音色后再测一次才算验证；写「未保存 API Key」或「令牌无效」就重新粘贴 Key。
 
@@ -132,6 +135,7 @@ related: breeze-voice, ai-chat, reply-language, no-voice
 | 令牌无效 | 检查服务地址，重新填写令牌并点「保存」 |
 | 尚未指定 GPT-SoVITS 接口的声线 | 到[角色 › 语音](app:character/voice)的「声线」里填 GPT 权重、SoVITS 权重和参考音频 |
 | 尚未选择 OpenAI 兼容接口的音色 | 点「选择音色」，在「声线」里填模型和音色 |
+| 服务返回错误 400 或 404 | OpenAI 兼容接口：多半是服务不认「声线」里填的模型或音色，或那个模型已经停用，照服务商的说明改。GPT-SoVITS 接口：核对权重和参考音频的路径，要写服务所在那台电脑上的 |
 
 **反复失败，又没写原因**：多半是内存或显存不够。换「精简」模型，或关掉别的占显存的程序。
 
@@ -221,7 +225,7 @@ docker run -p 127.0.0.1:8880:8880 ghcr.io/remsky/kokoro-fastapi-cpu:latest
 | --- | --- |
 | Breeze | 不用填，用角色原来的参考音频 |
 | GPT-SoVITS 接口 | GPT 权重、SoVITS 权重、参考音频和它的原话。路径写**服务所在那台电脑**上的 |
-| OpenAI 兼容接口 | 模型和音色，比如 Kokoro 填 `kokoro` 和 `af_heart`，OpenAI 填 `tts-1` 和 `alloy` |
+| OpenAI 兼容接口 | 模型和音色。Kokoro 的模型填 `kokoro`，音色按她说的语言选：中文 `zf_xiaoxiao`，英文 `af_heart`，日文 `jf_alpha`。别的服务看它的说明 |
 
 填好后在「语音记录」里点一句台词（或输入一句再点「试听」），听到声音就完成了。
 

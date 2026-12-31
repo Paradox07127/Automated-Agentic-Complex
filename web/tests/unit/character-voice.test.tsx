@@ -231,9 +231,9 @@ describe('声线 tab on each voice interface', () => {
   it('OpenAI 兼容接口: a voice without a model name stays on the page and is not sent, other rows are', async () => {
     await open({ tab: 'cfg', provider: 'openai_speech' });
     const model = await screen.findByRole('textbox', { name: '模型' });
-    await change(model, 'tts-1');
+    await change(model, 'kokoro');
     await act(async () => void fireEvent.blur(model));
-    expect(puts().at(-1)!.openai_speech).toEqual({ model: 'tts-1', voice: '' });
+    expect(puts().at(-1)!.openai_speech).toEqual({ model: 'kokoro', voice: '' });
     await change(model, ' ');
     await act(async () => void fireEvent.blur(model));
     await change(screen.getByRole('slider', { name: '响度补偿' }), '6');
