@@ -25,6 +25,10 @@
   color: var(--ef-text-1);
 }
 
+:global([data-theme='light']) .page {
+  --page-ground: var(--ef-k-gf);
+}
+
 /* What stands behind her fills the window: the page's own ground covers it under the header, the list, the rail and the player, whose words would not
    read on it. */
 .top {
@@ -34,17 +38,16 @@
   background: var(--ef-base);
 }
 
+:global([data-theme='light']) .top {
+  background: var(--ef-k-gf);
+}
+
 .frame {
   position: absolute;
   inset: 0 var(--beside) var(--foot) 0;
   background: linear-gradient(270deg, var(--page-ground), transparent 72px);
   box-shadow: 0 0 0 100vmax var(--page-ground);
   pointer-events: none;
-}
-
-/* The light ground is one grey all over, and the words beside her stand on plates. */
-:global([data-theme='light']) :is(.top, .frame) {
-  display: none;
 }
 
 /* The stage: the shell draws the live preview in this rect, so nothing here is a control while she is drawn. */

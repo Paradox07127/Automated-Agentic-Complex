@@ -103,3 +103,17 @@ for (const at of PAGES) {
     expect([...best].filter(([, ratio]) => ratio < 1.3).map(([text, ratio]) => `${text} (${ratio.toFixed(2)})`)).toEqual([]);
   });
 }
+
+test('the stage behind a dance stays out from under the words beside her in the light theme', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await page.goto('main.html#/character?pane=mmd&plugins=all&still=1&theme=light');
+  await page.getByRole('button', { name: '导入 MMD' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '导入', exact: true }).click();
+  await expect(page.locator('[data-dance="mmd_dance_1"]')).toBeVisible();
+  // The shell draws a dance's stage over the whole of this layer.
+  await page.addStyleTag({ content: '[data-preview-layer] { background: #202020 }' });
+  await page.waitForTimeout(500);
+  const texts = (await contrasts(page)).filter(({ text }) => ['收藏', '全部', '舞蹈'].includes(text));
+  expect(texts.map(({ text }) => text)).toEqual(expect.arrayContaining(['收藏', '全部']));
+  expect(texts.filter(({ ratio }) => ratio < 3)).toEqual([]);
+});
