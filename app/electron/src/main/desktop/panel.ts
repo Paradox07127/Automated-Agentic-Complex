@@ -7,8 +7,10 @@ import { boxContains, boxUnion } from '../../common/c3.ts';
 import type { Point, Rect } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
 import { within } from '../interactive-overlay.ts';
+import { traits } from '../platform/index.ts';
 import { guardWebContents, type WebGuardPorts } from '../web-guard.ts';
 import type { PanelGroup } from './group.ts';
+import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 export interface Region { x: number; y: number; width: number; height: number; drag: boolean }
@@ -32,12 +34,16 @@ export interface PanelOptions {
   unregister(id: number): void;
   log(line: string): void;
   guard: WebGuardPorts;
+  platform?: ShellPlatform;
   covers?(): Rect[];
   /** Draws `blur` under the page without its `holes`; null takes it away. */
   blur?(win: BrowserWindow, blur: Blur | null, holes: Rectangle[]): void;
 }
 
 const FREEZE_SLOP = 12;
+/** Points round her regions: a pointer that came within the first is forwarded until it is out of the second (`Traits.forwardHooksMouse`).
+ *  Between two ticks it must not get from outside the first to a click: that click would go to the window behind. */
+const FORWARD_NEAR = 200, FORWARD_FAR = 240;
 const HIDE_DELAY_MS = 1000;
 const IDLE_WINDOW_MS = 12_000;
 /** The wheel and the console open often. */
@@ -83,8 +89,8 @@ export class DesktopPanel implements FollowPanel {
   private thawFrom: number | null = null;
   private pointerOutside = false;
   private pressedInRegion = false;
-  /** Whether clicks pass through; null while it is hidden, and when something else may have changed it. */
-  private ignoring: boolean | null = null;
+  /** Whether clicks pass through, `'forward'` with the pointer's moves forwarded; null while it is hidden, and when something else may have changed it. */
+  private ignoring: boolean | 'forward' | null = null;
   private hideTimer: ReturnType<typeof setTimeout> | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private commandRequested = false;
@@ -207,8 +213,8 @@ export class DesktopPanel implements FollowPanel {
           e.preventDefault();
           this.dragMoved();
         }
-        // Moves come while clicks pass through too: at the next poll, a quick click would already have gone to the window behind.
-        if (this.isShown && this.regions.some((r) => within(r, mouse.x, mouse.y)) === this.ignoring) this.poll();
+        // Forwarded moves come while clicks pass through: at the next poll, a quick click would already have gone to the window behind.
+        if (this.isShown && this.regions.some((r) => within(r, mouse.x, mouse.y)) === (this.ignoring !== false)) this.poll();
       }
       if (mouse.type === 'mouseUp' && mouse.button === 'left') {
         this.pressedInRegion = false;
@@ -427,9 +433,12 @@ export class DesktopPanel implements FollowPanel {
     const x = m.x - b.x, y = m.y - b.y;
     const inside = this.regions.some((r) => within(r, x, y)) && !holes.some((h) => within(h, x, y));
     const interactive = !passAll && (inside || this.pressedInRegion);
-    if (this.ignoring !== !interactive) {
-      this.ignoring = !interactive;
-      win.setIgnoreMouseEvents(!interactive, { forward: true });
+    const slop = this.ignoring === 'forward' ? FORWARD_FAR : FORWARD_NEAR;
+    const forward = !traits(this.o.platform).forwardHooksMouse || (!passAll && this.regions.some((r) => within(r, x, y, slop)));
+    const ignoring = !interactive && (forward ? 'forward' : true);
+    if (this.ignoring !== ignoring) {
+      this.ignoring = ignoring;
+      win.setIgnoreMouseEvents(!interactive, { forward: ignoring === 'forward' });
     }
     const inPanel = x >= 0 && y >= 0 && x < b.width && y < b.height;
     if (inPanel || !this.pointerOutside) this.pointer.send({ x, y, inside });

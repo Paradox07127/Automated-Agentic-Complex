@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
-import type { BrowserWindow, BrowserWindowConstructorOptions } from 'electron';
-import { DesktopPanel } from '../src/main/desktop/panel.ts';
+import type { BrowserWindow, BrowserWindowConstructorOptions, Display, Rectangle } from 'electron';
+import { DesktopPanel, type PanelOptions } from '../src/main/desktop/panel.ts';
 import { makeOverlay, type Overlay, overlayOptions, protectOverlays, watchForeground } from '../src/main/platform/index.ts';
+import { dipRect } from '../src/main/platform/screens.ts';
 
 /** A window made with `options`, recording its focusable state and the calls that show or focus it. */
 function fakeWindow(options: BrowserWindowConstructorOptions) {
@@ -19,11 +20,11 @@ function fakeWindow(options: BrowserWindowConstructorOptions) {
   return { win: win as unknown as BrowserWindow, calls };
 }
 
-function panel(kind: 'bubble' | 'cmd', win: BrowserWindow) {
+function panel(kind: 'bubble' | 'cmd', win: BrowserWindow, o: Partial<PanelOptions> = {}) {
   return new DesktopPanel({ kind, url: 'app://x', group: { request: (_kind, _url, take) => { take(win, false); return () => {}; }, opens: () => null },
     toDip: (f) => ({ x: f.x, y: 1000 - f.y - f.h, width: f.w, height: f.h }),
     cursor: () => ({ x: 0, y: 0 }), mouse: () => ({ x: 0, y: 0 }), passAll: () => false, appHidden: () => false, register() {}, unregister() {}, log() {},
-    guard: { origin: 'app://x', openExternal() {}, popUpMenu() {}, uiLog: '/nonexistent/ui.log', recordError() {} } });
+    guard: { origin: 'app://x', openExternal() {}, popUpMenu() {}, uiLog: '/nonexistent/ui.log', recordError() {} }, ...o });
 }
 
 test('overlay: on Windows her bubble shows without taking focus; 快速输入 turns focusable to take the keyboard, its page focused before it shows so the caret stays in the field', () => {
@@ -46,22 +47,77 @@ test('overlay: on Windows her bubble shows without taking focus; 快速输入 tu
   q.stop();
 });
 
-test('overlay: a panel is forwarded the pointer\'s moves only while it shows, also when it shows again where it was: on Windows the shell stands in every mouse move of the computer while one window is', () => {
-  const { win } = fakeWindow(overlayOptions('windows'));
+/** A panel's window as `makeOverlay` leaves it, and whether it is forwarded the pointer's moves now. */
+function forwardedWindow(platform: 'mac' | 'windows') {
+  const { win } = fakeWindow(overlayOptions(platform));
   let forwarded: boolean | undefined;
   Object.assign(win, { setAlwaysOnTop() {}, setVisibleOnAllWorkspaces() {}, setHiddenInMissionControl() {}, isVisible: () => false,
     setIgnoreMouseEvents: (ignore: boolean, o?: { forward?: boolean }) => { forwarded = ignore && o?.forward === true; } });
-  makeOverlay(win, 'bubble', null, 'windows');
-  const b = panel('bubble', win);
-  b.start();
-  assert.equal(forwarded, false, 'made');
-  for (let i = 0; i < 2; i += 1) {
-    b.setInteractiveRegions([{ x: 0, y: 0, width: 380, height: 60, drag: false }], []);
-    b.move({ x: 400, y: 600, w: 380, h: 200 }, false);
-    assert.equal(forwarded, true, 'shown');
-    b.close();
-    assert.equal(forwarded, false, 'hidden');
+  makeOverlay(win, 'bubble', null, platform);
+  return { win, forwarded: () => forwarded };
+}
+
+test('overlay: on Windows a panel is forwarded the pointer\'s moves only while it shows and the pointer is near what it can click there: the shell stands in every mouse move of the computer while one window is; on the Mac all the time it shows', () => {
+  for (const platform of ['windows', 'mac'] as const) {
+    const { win, forwarded } = forwardedWindow(platform), away = platform === 'mac';
+    let cursor = { x: 0, y: 0 }, passAll = false;
+    const b = panel('bubble', win, { platform, cursor: () => cursor, passAll: () => passAll });
+    const at = (x: number) => {
+      cursor = { x, y: 230 };
+      b.tick();
+      return forwarded();
+    };
+    b.start();
+    assert.equal(forwarded(), false, 'made');
+    // The region is x 400 to 500 of the screen, in a window that goes on to 780.
+    for (let i = 0; i < 2; i += 1) {
+      b.setInteractiveRegions([{ x: 0, y: 0, width: 100, height: 60, drag: false }], []);
+      b.move({ x: 400, y: 600, w: 380, h: 200 }, false);
+      assert.equal(at(199), away, 'shown, the pointer far');
+      assert.equal(at(201), true, 'it comes near');
+      assert.equal(at(161), true, 'it moves about at the edge');
+      assert.equal(at(159), away, 'it leaves');
+      assert.equal(at(199), away, 'it moves about at the edge again');
+      assert.equal(at(450), false, 'over the region the window has the pointer itself');
+      assert.equal(at(510), true, 'just off it');
+      assert.equal(at(750), away, 'over the window, far from the region');
+      at(510);
+      passAll = true;
+      assert.equal(at(511), away, 'no click is taken anywhere');
+      passAll = false;
+      assert.equal(at(510), true);
+      b.close();
+      assert.equal(forwarded(), false, 'hidden');
+      b.tick();
+      assert.equal(forwarded(), false, 'hidden, the pointer near');
+      cursor = { x: 0, y: 0 };
+    }
+    b.stop();
+    win.emit('closed');
   }
+});
+
+test('overlay: how near the pointer is counts in points, on a display of another scale and from one display to the next', () => {
+  const display = (id: number, bounds: Rectangle) => ({ id, bounds, workArea: bounds }) as Display;
+  // A display at 100 % and right of it one at 200 %.
+  const primary = display(1, { x: 0, y: 0, width: 1920, height: 1080 }), second = display(2, { x: 1920, y: 0, width: 1280, height: 720 });
+  const { win, forwarded } = forwardedWindow('windows');
+  let cursor = { x: 0, y: 0 };
+  const b = panel('bubble', win, { platform: 'windows', cursor: () => cursor,
+    toDip: dipRect({ getAllDisplays: () => [primary, second], getPrimaryDisplay: () => primary,
+      screenToDipRect: (_w, r) => ({ x: 1920 + (r.x - 1920) / 2, y: r.y / 2, width: r.width / 2, height: r.height / 2 }) }, 'windows') });
+  const at = (x: number) => {
+    cursor = { x, y: 110 };
+    b.tick();
+    return forwarded();
+  };
+  b.start();
+  b.setInteractiveRegions([{ x: 0, y: 0, width: 100, height: 60, drag: false }], []);
+  // Physical pixels, y up: 100 points right of the edge between the two, 100 under the top.
+  b.move({ x: 2120, y: -600, w: 760, h: 400 }, false);
+  assert.deepEqual(win.getBounds(), { x: 2020, y: 100, width: 380, height: 200 });
+  assert.deepEqual([1819, 1821].map(at), [false, true], 'from the other display');
+  assert.deepEqual([2500, 2321, 2319].map(at), [false, false, true], 'on its own display');
   b.stop();
   win.emit('closed');
 });

@@ -67,6 +67,9 @@ interface Traits {
   chromiumSwitches: readonly (readonly [name: string, value?: string])[];
   /** 正在准备角色资源's window: a tool window (`WS_EX_TOOLWINDOW`) stays out of the taskbar and Alt+Tab. */
   preparingWindow: BrowserWindowConstructorOptions;
+  /** While a window is forwarded the moves that pass through it (`forward`), Electron hooks the whole system's mouse on this thread:
+   *  the pointer stalls in every app while this thread is busy. */
+  forwardHooksMouse: boolean;
   /** The main window's and the guide's frame: the page draws up to the top edge, around the traffic lights; else the system's frame. */
   pageWindow: BrowserWindowConstructorOptions;
 }
@@ -75,12 +78,12 @@ const TRAITS: Readonly<Record<ShellPlatform, Readonly<Traits>>> = {
   mac: {
     osName: 'macOS', themedTrayIcon: false, menuBarKeys: true, loneRightControl: false, rendererNeedsVulkanFrame: false, rendererExcludesCapture: false,
     helperSharesDisplays: true, screenModeDecidesFullscreen: false, helperFindsVideo: true, grantPrompts: true, c3Transport: 'unix', agentdStopsByStdin: false,
-    helperY: appKitY, chromiumSwitches: [['disable-gpu-rasterization'], ['max-untiled-layer-width', '1024'], ['max-untiled-layer-height', '1024']], preparingWindow: {}, pageWindow: { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 17 } },
+    helperY: appKitY, chromiumSwitches: [['disable-gpu-rasterization'], ['max-untiled-layer-width', '1024'], ['max-untiled-layer-height', '1024']], preparingWindow: {}, forwardHooksMouse: false, pageWindow: { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 17 } },
   },
   windows: {
     osName: 'Windows', themedTrayIcon: true, menuBarKeys: false, loneRightControl: true, rendererNeedsVulkanFrame: true, rendererExcludesCapture: true,
     helperSharesDisplays: false, screenModeDecidesFullscreen: true, helperFindsVideo: false, grantPrompts: false, c3Transport: 'pipe', agentdStopsByStdin: true,
-    helperY, chromiumSwitches: [['force_high_performance_gpu']], preparingWindow: { type: 'toolbar', skipTaskbar: true }, pageWindow: {},
+    helperY, chromiumSwitches: [['force_high_performance_gpu']], preparingWindow: { type: 'toolbar', skipTaskbar: true }, forwardHooksMouse: true, pageWindow: {},
   },
 };
 export const traits = (platform: ShellPlatform = shellPlatform()): Readonly<Traits> => TRAITS[platform];
@@ -434,8 +437,7 @@ export function releaseKeyWindow(win: BrowserWindow): void {
  * passing through until the pointer reaches an interactive region, and on macOS clicks in it never activating the app
  * (`_setPreventsActivation:`; on Windows `overlayOptions` already made it unfocusable, each show or focus raises
  * the shown overlays, and one that hides while it holds the foreground gives it back); `addon` is the macOS one, null elsewhere.
- * Only a window that shows asks for `forward`: on Windows Electron then hooks the whole system's mouse on this thread, and
- * the pointer stalls in every app while this thread is busy.
+ * Only a window that shows asks for `forward` (`Traits.forwardHooksMouse`).
  */
 export function makeOverlay(win: BrowserWindow, overlay: Overlay, addon: Pick<MacAddon, 'setPreventsActivation'> | null,
   platform: ShellPlatform = shellPlatform()): void {
