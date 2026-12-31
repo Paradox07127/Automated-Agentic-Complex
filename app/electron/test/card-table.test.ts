@@ -26,7 +26,7 @@ const SEAT_PAGE = { head: { x: 300, y: 282.5, width: 30, height: 35 }, hand: { x
 
 /** A link with a fake renderer, the cards overlay over fake windows and a CardTable on a fake agentd. */
 async function withTable(body: (t: {
-  a: FakeAvatar; table: CardTable; overlay: CardsOverlayWindow; posted: [string, unknown][]; log: string[]; calls: string[];
+  a: FakeAvatar; follows: { live: boolean }; table: CardTable; overlay: CardsOverlayWindow; posted: [string, unknown][]; log: string[]; calls: string[];
   notified: string[]; seats: unknown[];
   pushed: unknown[]; subscribe(): void; setGame(g: unknown): void;
 }) => Promise<void>, props: string | null = '/props/cardtable.acchar'): Promise<void> {
@@ -44,8 +44,8 @@ async function withTable(body: (t: {
     screens: () => [{ id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } }], figure: () => null,
   });
   let game: unknown = { phase: 'player_turn' };
-  const seats: unknown[] = [];
-  const table = new CardTable({ link, overlay: () => overlay, character: () => link.currentCharacter,
+  const seats: unknown[] = [], follows = { live: true };
+  const table = new CardTable({ link, endFollow: () => { follows.live = false; }, overlay: () => overlay, character: () => link.currentCharacter,
     guests: { sync: (g, actions) => seats.push([g.guests, actions]), stop: async () => { seats.length = 0; } },
     props: () => props, needProps: () => { notified.push('needProps'); }, fromC3: (b) => b, post: async (path, b) => { posted.push([path, b]); return { status: 200 }; },
     get: async () => ({ status: game === undefined ? 500 : 200, body: { game } }), log: (l) => log.push(l), notify: (t) => notified.push(t) });
@@ -57,7 +57,7 @@ async function withTable(body: (t: {
     a.send({ type: 'window_frame', frame: FRAME, window_number: 7, scale: 2 });
     assert.ok(await until(2, () => link.avatarFrame !== null), log.join('\n'));
     const page = new PageSession((_sub, _stream, _kind, payload) => { if (payload) pushed.push(JSON.parse(payload.data)); });
-    await body({ a, table, overlay, posted, log, calls, notified, pushed, seats,
+    await body({ a, follows, table, overlay, posted, log, calls, notified, pushed, seats,
       subscribe: () => { ops.get('cards.onSeat')!([1], page); },
       setGame: (g) => { game = g; } });
   } finally {
@@ -77,9 +77,10 @@ async function ackRoom(a: FakeAvatar, seen: number, extra: Record<string, unknow
 }
 
 test('start: the overlay up while she still sits down, her seat in its page and the receipt once she has; leave closes both', async () => {
-  await withTable(async ({ a, table, overlay, posted, calls, notified, pushed, subscribe, seats }) => {
+  await withTable(async ({ a, follows, table, overlay, posted, calls, notified, pushed, subscribe, seats }) => {
     table.feed(event(OPEN));
     assert.equal(overlay.open, true, 'the choice of games shows at once');
+    assert.equal(follows.live, false, 'she cannot follow a video and sit down');
     subscribe();
     assert.ok(await until(2, () => rooms(a) === 1));
     assert.deepEqual([posted, pushed], [[], []], 'agentd and the page hear nothing before the ack');
@@ -148,10 +149,11 @@ test('an open the renderer refuses as busy: the overlay goes and the user is tol
 });
 
 test('an open without the table\'s art asks to download it instead of only saying so', async () => {
-  await withTable(async ({ table, overlay, posted, notified }) => {
+  await withTable(async ({ follows, table, overlay, posted, notified }) => {
     table.feed(event(OPEN));
     assert.ok(await until(2, () => posted.length === 1));
     assert.equal((posted[0]![1] as { ok: boolean }).ok, false);
+    assert.equal(follows.live, true, 'no table, so she goes on with the video');
     assert.equal(overlay.open, false);
     assert.deepEqual(notified, ['needProps']);
   }, null);

@@ -2091,6 +2091,7 @@ void app.whenReady().then(async () => {
     character: () => shownCharacter(),
     props: propsFile,
     needProps: () => openMainAt(`/features?item=use_${CARD_TABLE}`),
+    endFollow: () => endLiveFollows('stream_ended'),
     fromC3: (b) => space.rectFromC3(b),
     post: (path, body) => agentdClient.request('POST', path, body), get: (path) => agentdClient.json('GET', path),
     log: companionLog, notify: (text) => desktop?.notice(text) });

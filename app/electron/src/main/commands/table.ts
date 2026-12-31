@@ -57,6 +57,8 @@ interface CardTableOptions {
   props(): string | null;
   /** The app has no art for the table: asks the user to download it. */
   needProps(): void;
+  /** She stops following a video. */
+  endFollow(): void;
   fromC3(b: Box): Rect;
   post(path: string, body: unknown): Promise<{ status: number }>;
   get(path: string): Promise<{ status: number; body: Record<string, unknown> | null }>;
@@ -139,6 +141,7 @@ export class CardTable {
       this.push();
     };
     this.waiting = true;
+    this.o.endFollow();
     // The page keeps the start of a game off until agentd says she sits.
     this.o.overlay()?.start(() => this.quit());
     void this.left.then(() => {

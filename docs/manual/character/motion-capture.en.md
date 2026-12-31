@@ -70,7 +70,7 @@ She goes on following while the main window is minimized or covered. Click "Stop
 
 - You leave this page, or close the main window.
 - You switch Operators, or hide her.
-- You have her [dance](mmd.en.md).
+- You have her [dance](mmd.en.md), or [play cards](../her/card-game.en.md) with her.
 - You turn on Do Not Disturb, or the computer locks or sleeps.
 
 The images are used only to read the motion, and aren't saved. The app's own windows aren't in the list.

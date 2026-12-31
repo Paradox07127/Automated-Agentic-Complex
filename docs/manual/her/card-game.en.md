@@ -153,7 +153,7 @@ Shuffling and playing cards make a sound, and she says a recorded line as a game
 
 ## Other things wait while she plays
 
-From sitting down to leaving the table, she only plays: she speaks up about nothing but the game and does not look at the screen, and a live collaboration ends. Results, reminders and news of agent sessions are told once she has left. Approvals and her questions still show. She still answers when you talk to her, and still watches your mouse.
+From sitting down to leaving the table, she only plays: she speaks up about nothing but the game and does not look at the screen, and a live collaboration or a [live follow](../character/motion-capture.en.md) ends. Results, reminders and news of agent sessions are told once she has left. Approvals and her questions still show. She still answers when you talk to her, and still watches your mouse. If you start a dance, a live follow or a collaboration during the game, she does it, and the game stays open.
 
 ## Leave or play again
 
