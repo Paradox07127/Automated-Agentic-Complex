@@ -18,11 +18,11 @@ export type Vec3 = [number, number, number];
 
 export const get = (name: string) => fetch(BASE + name).then((r) => (r.ok ? r : Promise.reject(new Error(`${name}: ${r.status}`))));
 
-export async function loadTexture(gl: WebGL2RenderingContext, name: string, repeat: boolean): Promise<WebGLTexture> {
+export async function loadTexture(gl: WebGL2RenderingContext, name: string, repeat: boolean, srgb = false): Promise<WebGLTexture> {
   const image = await get(name).then((r) => r.blob()).then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, image);
+  gl.texImage2D(gl.TEXTURE_2D, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, image);
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
@@ -34,8 +34,8 @@ export async function loadTexture(gl: WebGL2RenderingContext, name: string, repe
 // The drone's axes are Unity's: x right, y up, z ahead; the view's are the same, z into the screen. `rows`: 3x4 bone matrices by rows.
 const VERT = `#version 300 es
 layout(location = 0) in vec3 pos; layout(location = 1) in vec3 normal; layout(location = 2) in vec2 uv; layout(location = 3) in float bone;
-uniform vec4 rows[45]; uniform mat3 turn; uniform vec3 middle; uniform float reach;
-out vec3 vPos; out vec3 vNormal; out vec2 vUv;
+uniform vec4 rows[45]; uniform mat3 turn; uniform vec3 middle; uniform float reach, heart;
+out vec3 vPos; out vec3 vNormal; out vec2 vUv; out float vAhead;
 void main() {
   int b = int(bone) * 3;
   vec4 p = vec4(pos, 1.0);
@@ -43,6 +43,7 @@ void main() {
   vec3 at = vec3(dot(rows[b], p), dot(rows[b + 1], p), dot(rows[b + 2], p));
   vNormal = turn * vec3(dot(rows[b].xyz, n), dot(rows[b + 1].xyz, n), dot(rows[b + 2].xyz, n));
   vPos = turn * at - middle;
+  vAhead = at.z - heart;
   vUv = vec2(uv.x, 1.0 - uv.y);
   float w = 1.0 + vPos.z * 0.35;
   gl_Position = vec4(vPos.xy / reach, vPos.z * 0.5 * w, w);
@@ -50,8 +51,8 @@ void main() {
 
 const FRAG = `#version 300 es
 precision highp float;
-in vec3 vPos; in vec3 vNormal; in vec2 vUv;
-uniform sampler2D base, bump, glow, metal; uniform float time;
+in vec3 vPos; in vec3 vNormal; in vec2 vUv; in float vAhead;
+uniform sampler2D base, bump, glow, metal; uniform float time, formed;
 out vec4 color;
 vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
 // The room it hovers in: a pale sky over dark ground, with a soft window in front.
@@ -61,6 +62,9 @@ vec3 room(vec3 r, float rough) {
   return mix(vec3(0.05, 0.06, 0.07), vec3(0.62, 0.7, 0.76), up) + window;
 }
 void main() {
+  // It forms along its length in 0.35 s behind an edge of green light, as in the game.
+  float edge = mix(-0.3, 0.3, formed / 0.35) - vAhead;
+  if (edge < 0.0) discard;
   vec3 N = normalize(vNormal), px = dFdx(vPos), py = dFdy(vPos);
   vec2 ux = dFdx(vUv), uy = dFdy(vUv);
   vec3 T = normalize(px * uy.y - py * ux.y + 1e-9), B = normalize(cross(N, T));
@@ -75,10 +79,11 @@ void main() {
   vec3 f0 = mix(vec3(0.05), albedo, metallic), f = f0 + (1.0 - f0) * pow(1.0 - facing, 5.0) * (1.0 - rough);
   vec3 c = albedo * (1.0 - metallic) * (key * 1.5 + mix(vec3(0.16, 0.18, 0.2), vec3(0.42, 0.46, 0.5), N.y * 0.5 + 0.5)) + f * room(reflect(-V, N), rough);
   c += lin(texture(glow, vUv).rgb) * vec3(1.0, 1.0, 0.9) * 5.0 * (0.75 + 0.25 * sin(time * 6.2831853));
+  c = mix(c, vec3(0.6, 1.2, 0.66), (1.0 - smoothstep(0.1, 0.55, formed)) * 0.8) + vec3(0.8, 2.2, 0.8) * (1.0 - smoothstep(0.0, 0.12, edge)) * step(formed, 0.55);
   color = vec4(pow(c / (1.0 + c * 0.25), vec3(1.0 / 2.2)), 1.0);
 }`;
 
-const UNIFORMS = ['rows', 'turn', 'middle', 'reach', 'base', 'bump', 'glow', 'metal', 'time'] as const;
+const UNIFORMS = ['rows', 'turn', 'middle', 'reach', 'heart', 'base', 'bump', 'glow', 'metal', 'time', 'formed'] as const;
 /** Metres from its middle to the edge of its picture, and the picture's side in pixels. */
 export const REACH = 0.46;
 const SIDE = 768;
@@ -159,7 +164,7 @@ export class Drone {
     for (let n = 0; n < size; n++) this.rows[n]! += (a[n]! + (b[n]! - a[n]!) * k - this.rows[n]!) * share;
   }
 
-  /** Draws its picture in `poses`, one over the other; it looks along `ahead` (view axes). */
+  /** Draws its picture in `poses`, one over the other; it looks along `ahead` (view axes). `time`: seconds since it began to form. */
   draw(poses: readonly Pose[], ahead: Vec3, time: number): DroneView {
     const { gl, rows, program: { program, at: u } } = this;
     for (const p of poses) this.pose(p.clip, p.at, p.share);
@@ -182,7 +187,9 @@ export class Drone {
     gl.uniformMatrix3fv(u.turn, false, [...right, ...up, ...ahead]);
     gl.uniform3fv(u.middle, middle);
     gl.uniform1f(u.reach, REACH);
+    gl.uniform1f(u.heart, rows[m + 11]! - rows[m + 10]! * NOZZLE);
     gl.uniform1f(u.time, time);
+    gl.uniform1f(u.formed, Math.min(time, 1));
     (['base', 'bump', 'glow', 'metal'] as const).forEach((name, i) => {
       gl.activeTexture(gl.TEXTURE0 + i);
       gl.bindTexture(gl.TEXTURE_2D, this.tex[name]);

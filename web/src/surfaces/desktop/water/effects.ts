@@ -6,15 +6,16 @@ import { get, loadTexture } from './drone';
 type Range = [number, number];
 type Keys = number[][];
 type Role = 'main' | 'disturb' | 'mask' | 'blend' | 'dissolve';
-interface Slot { image: string; colour: boolean; alpha: boolean; disturbed: boolean; scale: number[]; turn: number[]; speed: number[] }
+/** `srgb`: the game reads the picture's levels, also a mask's, as those of a screen and works in linear light. */
+interface Slot { image: string; srgb: boolean; alpha: boolean; disturbed: boolean; scale: number[]; turn: number[]; speed: number[] }
 interface Material { slots: Partial<Record<Role, Slot>>; adds: boolean; tint: number[]; blend: number[]; bright: Range; disturb: number[]; dissolve: Range }
 interface Particles {
   loops: boolean; delay: number; lasts: number; most: number; life: Range; speed: Range; size: Range; height?: Range; gravity: Range; turn: Range; colour: [number[], number[]];
   rate: number; bursts: Range[]; stretch: number; shape?: { cone: boolean; angle: number; radius: number }; grows?: Keys; rgb?: Keys; alpha?: Keys; spin?: Keys;
-  tiles?: Range; plays?: boolean; drag?: [number, number, number]; dissolves?: Keys;
+  tiles?: Range; frames?: Keys; drag?: [number, number, number]; dissolves?: Keys;
 }
 interface Layer { material: string; line?: { width: number; curve: Keys; rgb: Keys; alpha: Keys }; particles?: Particles }
-export type LayerName = 'dark' | 'bright' | 'veil' | 'streaks' | 'slow' | 'quick' | 'sparks' | 'twinkles' | 'gone';
+export type LayerName = 'dark' | 'bright' | 'halo' | 'veil' | 'streaks' | 'slow' | 'quick' | 'sparks' | 'twinkles' | 'gone';
 interface EffectsFile {
   materials: Record<string, Material>;
   layers: Record<LayerName, Layer>;
@@ -30,11 +31,11 @@ const GRAVITY = 9.81;
 /** How far light that only adds covers what is behind it: on a pale desktop it would not show. */
 const COVER = 0.55;
 
-// A corner: page point, texture place in the whole picture, and in its tile; colour; how far it is dissolved, and how much of it shows.
+// A corner: page point, texture place; colour; how far it is dissolved, and how much of it shows.
 const VERT = `#version 300 es
-layout(location = 0) in vec2 at; layout(location = 1) in vec4 uv; layout(location = 2) in vec4 tint; layout(location = 3) in vec2 gone;
+layout(location = 0) in vec2 at; layout(location = 1) in vec2 uv; layout(location = 2) in vec4 tint; layout(location = 3) in vec2 gone;
 uniform vec2 page;
-out vec4 vUv; out vec4 vTint; out vec2 vGone;
+out vec2 vUv; out vec4 vTint; out vec2 vGone;
 void main() {
   vUv = uv; vTint = tint; vGone = gone;
   gl_Position = vec4(at.x / page.x * 2.0 - 1.0, 1.0 - at.y / page.y * 2.0, 0.0, 1.0);
@@ -43,20 +44,18 @@ void main() {
 // i: 0 main, 1 disturb, 2 mask, 3 blend, 4 dissolve. how[i]: there, its red is its alpha, disturbed. The game works in linear light.
 const FRAG = `#version 300 es
 precision highp float;
-in vec4 vUv; in vec4 vTint; in vec2 vGone;
+in vec2 vUv; in vec4 vTint; in vec2 vGone;
 uniform sampler2D t0, t1, t2, t3, t4;
-uniform vec4 scale[5], turn[5]; uniform vec3 how[5]; uniform vec2 speed[5]; uniform float colour[5];
+uniform vec4 scale[5], turn[5]; uniform vec3 how[5]; uniform vec2 speed[5];
 uniform vec4 tint, blend; uniform vec3 disturb; uniform vec2 bright, dissolve; uniform float time, adds;
 out vec4 color;
 vec2 place(int i, vec2 off) {
-  vec2 uv = i == 4 ? vUv.zw : vUv.xy;
-  uv += speed[i] * time - 0.5;
+  vec2 uv = vUv + speed[i] * time - 0.5;
   uv = (vec2(dot(turn[i].xy, uv), dot(turn[i].zw, uv)) + 0.5) * scale[i].xy + scale[i].zw + off * how[i].z;
   return vec2(uv.x, 1.0 - uv.y);
 }
 vec4 look(int i, vec4 t) {
   if (how[i].x < 0.5) return vec4(1.0);
-  if (colour[i] > 0.5) t.rgb = pow(t.rgb, vec3(2.2));
   return how[i].y > 0.5 ? vec4(1.0, 1.0, 1.0, t.r) : t;
 }
 void main() {
@@ -86,11 +85,11 @@ void main() {
   color = vec4(seen, max(t.a, ${COVER} * max(seen.r, max(seen.g, seen.b))));
 }`;
 
-const NAMES = ['page', 'time', 'tint', 'blend', 'disturb', 'bright', 'dissolve', 'adds', ...ROLES.flatMap((_, i) => [`t${i}`, `scale[${i}]`, `turn[${i}]`, `how[${i}]`, `speed[${i}]`, `colour[${i}]`])];
+const NAMES = ['page', 'time', 'tint', 'blend', 'disturb', 'bright', 'dissolve', 'adds', ...ROLES.flatMap((_, i) => [`t${i}`, `scale[${i}]`, `turn[${i}]`, `how[${i}]`, `speed[${i}]`])];
 /** Pixels a page point the light is gathered in, at most: eight bytes each. */
 const FINE = 1.5;
 /** Floats a corner. */
-const STRIDE = 12;
+const STRIDE = 10;
 
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const within = ([a, b]: Range) => mix(a, b, Math.random());
@@ -140,7 +139,7 @@ export class Effects {
     gl.bindVertexArray(this.vao);
     this.corners = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.corners);
-    [[2, 0], [4, 8], [4, 24], [2, 40]].forEach(([size, from], i) => {
+    [[2, 0], [2, 8], [4, 16], [2, 32]].forEach(([size, from], i) => {
       gl.enableVertexAttribArray(i);
       gl.vertexAttribPointer(i, size!, gl.FLOAT, false, STRIDE * 4, from!);
     });
@@ -149,9 +148,8 @@ export class Effects {
 
   static async load(gl: WebGL2RenderingContext): Promise<Effects> {
     const file = await get('fx.json').then((r) => r.json() as Promise<EffectsFile>);
-    const images = [...new Set(Object.values(file.materials).flatMap((m) => Object.values(m.slots).map((s) => s.image)))];
-    const tex = await Promise.all(images.map((name) => loadTexture(gl, `fx/${name}.png`, true)));
-    return new Effects(gl, file, new Map(images.map((name, i) => [name, tex[i]!])));
+    const images = new Map(Object.values(file.materials).flatMap((m) => Object.values(m.slots).map((s) => [s.image, s.srgb] as const)));
+    return new Effects(gl, file, new Map(await Promise.all([...images].map(async ([name, srgb]) => [name, await loadTexture(gl, `fx/${name}.png`, true, srgb)] as const))));
   }
 
   /** Starts to gather the light of the layers that are drawn until `end`. */
@@ -257,7 +255,7 @@ export class Effects {
       const u = i / last, a = way[Math.max(0, i - 1)]!, b = way[Math.min(last, i + 1)]!, long = Math.hypot(b.x - a.x, b.y - a.y) || 1;
       const half = width * at(curve, u) * metre * mix(1, far, u) / 2, nx = -(b.y - a.y) / long * half, ny = (b.x - a.x) / long * half;
       const tint = [at(rgb, u, 1), at(rgb, u, 2), at(rgb, u, 3), at(alpha, u)];
-      const pair = [-1, 1].map((v) => [p.x + nx * v, p.y + ny * v, u, v / 2 + 0.5, u, v / 2 + 0.5, ...tint, 0, share]);
+      const pair = [-1, 1].map((v) => [p.x + nx * v, p.y + ny * v, u, v / 2 + 0.5, ...tint, 0, share]);
       if (before) out.push(...before[0]!, ...before[1]!, ...pair[0]!, ...before[1]!, ...pair[1]!, ...pair[0]!);
       before = pair;
     });
@@ -269,7 +267,7 @@ export class Effects {
     const p = this.file.layers[layer].particles!, out: number[] = [], [across, down] = p.tiles ?? [1, 1], cells = across * down;
     for (const b of this.bits) {
       if (b.layer !== layer) continue;
-      const age = (now - b.born) / b.life, grows = at(p.grows, age), cell = Math.min(cells - 1, Math.floor((p.plays ? age : b.cell) * cells));
+      const age = (now - b.born) / b.life, grows = at(p.grows, age), cell = Math.min(cells - 1, Math.floor((p.frames ? at(p.frames, age) : b.cell) * cells));
       const tint = [0, 1, 2].map((i) => b.tint[i]! * at(p.rgb, age, i + 1)).concat(b.tint[3]! * at(p.alpha, age));
       const turn = p.stretch ? Math.atan2(b.vy, b.vx) + Math.PI / 2 : b.turn;
       out.push(...this.quad(b.x, b.y, b.size * grows / 2, b.height * grows * (p.stretch || 1) / 2, turn, tile(cell % across, down - 1 - Math.floor(cell / across), across, down),
@@ -278,10 +276,16 @@ export class Effects {
     this.paint(layer, out, page, time);
   }
 
+  /** The one bit of an emitter that stays, `share` of its light. */
+  hold(layer: LayerName, p: Point, metre: number, share: number, page: Point, time: number): void {
+    const { size, colour } = this.file.layers[layer].particles!, half = size[0] * metre / 2;
+    this.paint(layer, this.quad(p.x, p.y, half, half, 0, [0, 0, 1, 1], colour[0], 0, share), page, time);
+  }
+
   private quad(x: number, y: number, w: number, h: number, turn: number, [u, v, du, dv]: number[], tint: number[], gone: number, share: number): number[] {
     const c = Math.cos(turn), s = Math.sin(turn);
     const [a, b, d, e] = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([i, j]) => [x + i! * w * c - j! * h * s, y + i! * w * s + j! * h * c,
-      u! + (i! / 2 + 0.5) * du!, v! + (0.5 - j! / 2) * dv!, i! / 2 + 0.5, 0.5 - j! / 2, ...tint, gone, share]);
+      u! + (i! / 2 + 0.5) * du!, v! + (0.5 - j! / 2) * dv!, ...tint, gone, share]);
     return [...a!, ...b!, ...d!, ...b!, ...e!, ...d!];
   }
 
@@ -307,7 +311,6 @@ export class Effects {
       gl.uniform4fv(u[`scale[${i}]`]!, s.scale);
       gl.uniform4fv(u[`turn[${i}]`]!, s.turn);
       gl.uniform2fv(u[`speed[${i}]`]!, s.speed);
-      gl.uniform1f(u[`colour[${i}]`]!, Number(s.colour));
     });
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.corners);

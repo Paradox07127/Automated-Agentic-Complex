@@ -25,8 +25,10 @@ const PAST = 0.7;
 const RUNS_DRY = 0.06;
 /** The jet's width against the drone's, and the splash's: both are further from the user. */
 const JET = 0.55, SPLASH_FAR = 0.33;
-/** How much of the splash's light shows: she is to be seen through it. */
-const SPLASH_LIGHT = 0.55;
+/** How much of the splash comes out to the user: half of its lumps fly into her, out of sight. */
+const OUTWARD = { veil: 1, slow: 0.5, quick: 0.5, streaks: 1 };
+/** How much of its light shows: she is to be seen through it, and its lumps are nearer here than in the game, where they are too small to tell. */
+const SPRAY_LIGHT = { veil: 1, slow: 0.2, quick: 0.35, streaks: 0.6 };
 /** The game's own scale of the splash. */
 const SPLASH = 0.87;
 /** Points a second at which one of the drone's motions of flight shows in full. */
@@ -194,6 +196,7 @@ export class WaterScene {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.effects.begin(page);
+    if (this.charge > 0.01) this.effects.hold('halo', spot(seen.middle), m, this.charge, page, now - this.started);
     this.water(now, dt, spot(seen.muzzle), m, page);
     this.effects.end();
     const c = spot(seen.middle), r = REACH * m, left = this.clip === 'leave' ? clamp(1 - (now - this.clipAt) / GONE, 0, 1) : 1;
@@ -274,7 +277,7 @@ export class WaterScene {
         const way = curve(run);
         fx.line('dark', way, m * JET * 1.15, 0.75, 1, page, time);
         fx.line('dark', way, m * JET * 0.6, 0.75, 1, page, time * 1.3 + 5);
-        fx.line('bright', way, m * JET * 0.8, 0.75, 0.75, page, time);
+        fx.line('bright', way, m * JET * 0.8, 0.75, 0.4, page, time);
       }
       run = [];
     };
@@ -290,9 +293,9 @@ export class WaterScene {
   private splash(end: Aim | null, ux: number, uy: number, now: number, dt: number, page: Aim): void {
     const fx = this.effects, s = this.metre * SPLASH_FAR * SPLASH, time = now - this.started;
     for (const layer of ['veil', 'streaks', 'slow', 'quick'] as const) {
-      if (end) fx.emit(layer, { at: end, x: { x: s, y: 0 }, y: { x: 0, y: -s }, z: { x: ux * -0.45 * s, y: uy * -0.45 * s } }, now, dt);
+      if (end) fx.emit(layer, { at: end, x: { x: s, y: 0 }, y: { x: 0, y: -s }, z: { x: ux * -0.45 * s, y: uy * -0.45 * s } }, now, dt, OUTWARD[layer]);
     }
     fx.step(now, dt);
-    for (const layer of ['veil', 'streaks', 'slow', 'quick'] as const) fx.drawBits(layer, now, page, time, SPLASH_LIGHT);
+    for (const layer of ['veil', 'streaks', 'slow', 'quick'] as const) fx.drawBits(layer, now, page, time, SPRAY_LIGHT[layer]);
   }
 }

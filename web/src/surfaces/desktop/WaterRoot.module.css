@@ -24,51 +24,15 @@
   filter: drop-shadow(0 0 1px rgb(0 0 0 / 90%)) drop-shadow(0 0 2px rgb(0 0 0 / 50%));
 }
 
-/* She stands at the screen's foot, so the strip hangs from its top. */
+/* She stands at the screen's foot, so it hangs from its top. */
 .bar {
   composes: frame from './DeskPanel.module.css';
   position: absolute;
   top: 24px;
   left: 50%;
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  display: grid;
+  place-items: center;
+  width: 44px;
   height: 44px;
-  padding: 0 8px 0 16px;
   transform: translateX(-50%);
-  font: 500 13px / 1.3 var(--ef-font-sans);
-  white-space: nowrap;
-}
-
-.wet {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.wet::before,
-.wet i {
-  width: 140px;
-  height: 4px;
-  border-radius: 2px;
-}
-
-.wet::before {
-  content: '';
-  background: rgb(255 255 255 / 0.2);
-}
-
-.wet i {
-  position: absolute;
-  left: 0;
-  background: var(--ef-accent);
-  transform-origin: left;
-}
-
-.wet b {
-  min-width: 4ch;
-  font: var(--ef-t-num);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
 }

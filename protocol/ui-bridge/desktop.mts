@@ -98,8 +98,6 @@ export interface PhotoOverlayState {
 export interface WaterState {
   /** Her figure as the page opened, in page points. */
   her: { x: number; y: number; width: number; height: number };
-  /** How wet the water left her, 0 to 1. */
-  wet: number;
   /** The water reaches her now. */
   landing: boolean;
 }

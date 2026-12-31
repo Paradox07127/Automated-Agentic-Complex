@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import type { WaterState } from '../../bridge/overlays';
-import { Icon, IconBtn } from '../../ui';
+import { IconBtn } from '../../ui';
 import { useRegions } from './hooks/useRegions';
 import type { Aim } from './water/hover';
 import { WaterScene } from './water/scene';
@@ -22,7 +22,6 @@ export function WaterRoot() {
   const aim = useRef<Aim | null>(null);
   /** The left button is down, also while the drone still loads. */
   const pressed = useRef(false);
-  const [sprayed, setSprayed] = useState(false);
   const [leaving, setLeaving] = useState(false);
   useRegions(root);
   useEffect(() => water.onState(setState), [water]);
@@ -70,7 +69,6 @@ export function WaterRoot() {
     if (leaving || !scene.current) return;
     scene.current.pressing = on;
     sound.current?.spraying(on);
-    if (on) setSprayed(true);
   };
   const leave = () => {
     if (leaving) return;
@@ -101,7 +99,6 @@ export function WaterRoot() {
     mark.current.style.transform = `translate(${at.x}px, ${at.y}px)`;
     mark.current.style.visibility = 'visible';
   };
-  const wet = Math.round((state?.wet ?? 0) * 100);
   return (
     <div ref={root} className={panel.cover} data-theme="dark">
       <canvas ref={canvas} className={styles.canvas} aria-hidden="true" />
@@ -123,13 +120,6 @@ export function WaterRoot() {
       {!leaving && <img ref={mark} className={styles.mark} src="/game-ui/water/aim.png" alt="" draggable={false} />}
       {state && !leaving && (
         <section className={styles.bar} data-region aria-label={t('water.area')}>
-          <Icon name="drop" size={16} />
-          {sprayed && wet > 0
-            ? <span className={styles.wet} role="meter" aria-valuenow={wet} aria-valuemin={0} aria-valuemax={100} aria-label={t('water.wet', { n: wet })}>
-                <i style={{ transform: `scaleX(${wet / 100})` }} />
-                <b>{wet}%</b>
-              </span>
-            : <span>{t('water.hint')}</span>}
           <IconBtn icon="close" label={t('water.close')} onClick={leave} />
         </section>
       )}

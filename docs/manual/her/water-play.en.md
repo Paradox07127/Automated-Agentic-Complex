@@ -15,14 +15,14 @@ Send out a water drone and spray the Operator. She steps aside, and her hair and
 1. Right-click her and choose **Features › Water Play**. The drone flies in and the pointer becomes a sight.
 2. Move the mouse to aim. The drone follows.
 3. Hold the left button to spray, and let go to stop.
-4. When you have had enough, press Esc, right-click, or click ✕ on the strip at the top of the screen, and the drone flies off. Choosing **Water Play** on the wheel again does the same.
+4. When you have had enough, press Esc, right-click, or click ✕ at the top of the screen, and the drone flies off. Choosing **Water Play** on the wheel again does the same.
 
 While the drone is out, the mouse only aims on the screen she is on. It does not reach other windows there.
 
 ## What she does
 
 - When the water reaches her, she steps away from the jet, or to the other side when there is no room. She does not dodge while she sits, dances or is busy with another motion.
-- The longer the water is on her, the wetter she gets. About 6 seconds in all make her wet through. The strip at the top shows how wet she is.
+- The longer the water is on her, the wetter she gets. About 6 seconds in all make her wet through.
 - After about 10 seconds of spraying, counted from the first hit, she may say something about it.
 - After about 45 seconds she has had enough and is put out.
 - She dries slowly afterwards. After a minute there is little left to see.

@@ -451,7 +451,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 #### `water`
 
-- Does: Water Play. The whole page aims: the drone follows the pointer and sprays while the left button is down; the strip at the top first tells how, then how wet she is. The shell tells by her outline whether the water reaches her and adds up how long she is sprayed, and the renderer wets her and has her dodge.
+- Does: Water Play. The whole page aims: the drone follows the pointer and sprays while the left button is down, and the top holds nothing but a close button. The shell tells by her outline whether the water reaches her and adds up how long she is sprayed, and the renderer wets her and has her dodge.
 - Entry: `stack.html#/water`, `WaterRoot.tsx`; directory `water/` (`scene.ts` moves the water and the drone, `hover.ts` says where the drone hovers, `drone.ts` draws the model, `effects.ts` the water, `sound.ts` plays the sounds).
 - Data: bridge `water.onState`, `water.spray`, `water.close`, `settings.read`. It does not call agentd.
 - Tests: unit `water-root`, `water-hover`; the shell's `water-overlay.test.ts`.

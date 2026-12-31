@@ -26,10 +26,9 @@ function setup() {
     welcome: () => now.welcome, tell: (kind, seconds) => told.push([kind, seconds]),
   });
   const call = (op: string, ...args: unknown[]) => ops.get(op)!(args, new PageSession(() => {}));
-  const wet = (amount: number) => hear({ kind: 'message', message: { v: 1, type: 'wetness', amount } });
   const swap = () => hear({ kind: 'message', message: { type: 'character_changed' } } as LinkEvent);
   const state = () => (overlay as unknown as { state: WaterState | null }).state;
-  return { overlay, call, wet, swap, lose: () => hear({ kind: 'lost', reason: 'x' }), sent, told, now, state };
+  return { overlay, call, swap, lose: () => hear({ kind: 'lost', reason: 'x' }), sent, told, now, state };
 }
 
 test('the water lands while it is on her, by where she is now, and stops with the press, the page and the renderer', () => {
@@ -69,13 +68,9 @@ test('an outline the renderer no longer sends is not hit', () => {
   t.overlay.stop();
 });
 
-test('a page opened later shows how wet she still is', () => {
+test('it is for a character on the screen', () => {
   const t = setup();
-  t.wet(0.5);
   t.overlay.toggle();
-  assert.equal(t.state()?.wet, 0.5);
-  t.wet(1);
-  assert.deepEqual([t.state()?.wet, t.told], [1, []], 'how wet she is is no spraying');
   t.now.welcome = false;
   t.overlay.changed();
   assert.equal(t.overlay.open, false);

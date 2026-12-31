@@ -10,7 +10,7 @@ import { stubMatchMedia } from './mediaStub';
 
 vi.mock('../../src/surfaces/desktop/water/sound', () => ({ WaterSound: class { play() {} spraying() {} landing() {} stop() {} } }));
 stubMatchMedia();
-const STATE: WaterState = { her: { x: 700, y: 300, width: 200, height: 500 }, wet: 0, landing: false };
+const STATE: WaterState = { her: { x: 700, y: 300, width: 200, height: 500 }, landing: false };
 const scene = { aim: { x: 0, y: 0 }, landing: false, pressing: false, leave: vi.fn(), stop: vi.fn() };
 let push: (s: Partial<WaterState>) => Promise<void>, reaching: Parameters<typeof WaterScene.open>[3], left: () => void;
 let spray: ReturnType<typeof vi.fn>, close: ReturnType<typeof vi.fn>;
@@ -63,13 +63,10 @@ it('tells the shell of the water where it is, once a place, and of its end', () 
   expect(spray.mock.calls).toEqual([[{ x: 510, y: 410, from: 'left' }], [{ x: 520, y: 410, from: 'left' }], [null]]);
 });
 
-it('tells how to spray until she is wet, then how wet she is', async () => {
-  expect(screen.getByText('按住左键喷水')).toBeTruthy();
-  await pointer('pointerDown', 510, 410);
-  await push({ wet: 0.42, landing: true });
+it('shows nothing but the way out, and where the water lands', async () => {
+  expect([...document.querySelectorAll('section')].map((e) => [e.textContent, e.querySelectorAll('button').length])).toEqual([['', 1]]);
+  await push({ landing: true });
   expect(scene.landing).toBe(true);
-  expect(screen.getByRole('meter').getAttribute('aria-valuenow')).toBe('42');
-  expect(screen.queryByText('按住左键喷水')).toBeNull();
 });
 
 it('Esc has the drone leave with the clicks let through at once, and the page closes when it is gone', async () => {

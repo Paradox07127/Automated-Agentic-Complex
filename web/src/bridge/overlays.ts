@@ -78,7 +78,7 @@ export interface PhotoOps {
 export type { WaterState };
 
 export interface WaterOps {
-  /** Her figure and how wet she is first, then each change. */
+  /** Her figure first, then each change. */
   onState(cb: (s: WaterState) => void): Unsubscribe;
   /** Where the water goes now, in page points, and the side it comes from; null: none comes out. */
   spray(at: { x: number; y: number; from: 'left' | 'right' } | null): Promise<void>;

@@ -143,10 +143,10 @@ export function fakeCamera(): CameraOps {
   };
 }
 
-/** 滋水 on the page: she stands in the middle and gets wet while the water is on her. */
+/** 滋水 on the page: she stands in the middle. */
 export function fakeWater(): WaterOps {
   const listeners = new Set<(s: WaterState) => void>();
-  let state: WaterState = { her: { x: 0, y: 0, width: 184, height: 540 }, wet: 0, landing: false }, timer: ReturnType<typeof setInterval> | undefined;
+  let state: WaterState = { her: { x: 0, y: 0, width: 184, height: 540 }, landing: false };
   const push = (next: Partial<WaterState>) => {
     state = { ...state, ...next };
     listeners.forEach((l) => l(state));
@@ -160,10 +160,8 @@ export function fakeWater(): WaterOps {
       return () => void listeners.delete(cb);
     },
     spray: async (at) => {
-      clearInterval(timer);
       const { her } = state, landing = at !== null && at.x > her.x && at.x < her.x + her.width && at.y > her.y && at.y < her.y + her.height;
       if (landing !== state.landing) push({ landing });
-      if (landing) timer = setInterval(() => push({ wet: Math.min(1, state.wet + 0.02) }), 100);
     },
     close: done,
   };

@@ -228,8 +228,6 @@
   },
   "water": {
     "area": "Water Play",
-    "hint": "Hold the left button to spray",
-    "wet": "{{n}}% wet",
     "close": "Put the drone away"
   },
   "grant": {

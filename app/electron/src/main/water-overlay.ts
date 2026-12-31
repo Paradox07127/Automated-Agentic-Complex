@@ -47,20 +47,13 @@ export class WaterOverlayWindow extends InteractiveOverlay<WaterOverlayOptions> 
   private sprayed = 0;
   private hitAt = -Infinity;
   private tickedAt = 0;
-  /** How wet she is, also while this is closed: she dries by herself. */
-  private wet = 0;
 
   constructor(options: WaterOverlayOptions) {
     super(options);
     options.link.on((e) => {
-      if (e.kind === 'message' && e.message.type === 'wetness') this.wetted(e.message.amount);
-      else if (e.kind === 'message' && e.message.type === 'character_changed') {
-        this.begin();
-        this.wetted(0);
-      }
+      if (e.kind === 'message' && e.message.type === 'character_changed') this.begin();
       else if (e.kind === 'lost') {
         this.sent = null;
-        this.wetted(0);
         if (this.open) this.end();
       }
     });
@@ -76,7 +69,7 @@ export class WaterOverlayWindow extends InteractiveOverlay<WaterOverlayOptions> 
     const win = this.window();
     this.visible = v;
     this.begin();
-    this.push({ her: this.toPage(this.o.fromC3(figure))!, wet: this.wet, landing: false });
+    this.push({ her: this.toPage(this.o.fromC3(figure))!, landing: false });
     this.show(win, v);
     // Esc is the page's before the first press, too.
     win.setFocusable(true);
@@ -94,11 +87,6 @@ export class WaterOverlayWindow extends InteractiveOverlay<WaterOverlayOptions> 
 
   private push(state: WaterState): void {
     this.states.send(this.state = state);
-  }
-
-  private wetted(amount: number): void {
-    this.wet = amount;
-    if (this.state) this.push({ ...this.state, wet: amount });
   }
 
   /** She moves under a pointer that rests, so this goes by the clock, not by the page's word. */
