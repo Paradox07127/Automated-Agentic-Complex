@@ -410,7 +410,8 @@ class InstantHmrBackend:
 
     def analyze(self, video_path, *, max_seconds):
         self._ensure_loaded()
-        parts, filled = [], []  # the poses, apart for each person followed, and for each frame whether somebody is followed
+        # The poses, apart for each person followed, the frames at which that is somebody else, and for each frame whether somebody is followed.
+        parts, cuts, filled = [], [], []
         st = {'person': {}, 'change': None, 'track': None}
         backdrop = Backdrop()
         fps, dt = FPS, 1.0 / FPS
@@ -425,6 +426,8 @@ class InstantHmrBackend:
                 if 'known' not in person:
                     person['known'] = True
                     parts.append([])
+                    if parts:
+                        cuts.append(i)
                     timed = TimedFit()
                 if found:  # else the pose before stays
                     pose, flat, seen = self._frame_pose(bgr, person['bbox'], timed, i * dt)
@@ -448,7 +451,7 @@ class InstantHmrBackend:
                 contacts.append([down[0], down[0], down[1], down[1]])
         # A frame without anybody repeats the pose before it, and those at the start the first one.
         at = np.maximum(np.cumsum(filled) - 1, 0)
-        return pack_sequence(np.stack(joints3d)[at], np.array(contacts, np.float32)[at], fps)
+        return pack_sequence(np.stack(joints3d)[at], np.array(contacts, np.float32)[at], fps, cuts)
 
     @staticmethod
     def new_stream():

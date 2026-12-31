@@ -90,7 +90,7 @@ def _stand_then_walk():
         joints[:, list(foot), 1] += lift[:, None]
         joints[:, knee, 2] += 0.5 * (hips_z + z)
     buf = io.BytesIO()
-    np.savez(buf, fps=np.int32(30), joints3d=joints, foot_contacts=contacts)
+    np.savez(buf, fps=np.int32(30), joints3d=joints, foot_contacts=contacts, cuts=[])
     return buf.getvalue(), F
 
 
@@ -189,7 +189,7 @@ class MocapRetargetTests(unittest.TestCase):
         no_data = self.rt.step_live(live_frame(_synthetic_mhr70()), LiveRetargetState())
         self.assertEqual(tracked(off), tracked(no_data))
         buffer = io.BytesIO()
-        np.savez(buffer, fps=30, joints3d=joints, foot_contacts=np.ones((len(joints), 4)))
+        np.savez(buffer, fps=30, joints3d=joints, foot_contacts=np.ones((len(joints), 4)), cuts=[])
         clips = [self.rt.retarget_npz(buffer.getvalue(), 'gm-1122334455667788', include_hands=enabled)[1] for enabled in (False, True)]
         self.assertNotEqual(*clips)
 
@@ -458,13 +458,26 @@ class MocapRetargetTests(unittest.TestCase):
     def test_the_feet_of_a_clip_of_a_walk_swing_as_the_persons_do(self):
         joints, contacts = _walk()
         buffer = io.BytesIO()
-        np.savez(buffer, fps=30, joints3d=joints, foot_contacts=np.repeat(contacts, 2, 1))
+        np.savez(buffer, fps=30, joints3d=joints, foot_contacts=np.repeat(contacts, 2, 1), cuts=[])
         world = self._world(*self.rt.retarget_npz(buffer.getvalue(), 'gm-3344556677889900', include_hands=True), len(joints))
         rig = self.rt.rig
         scale = self.rt.rig_leg / 0.8
         for side, ankle in (('left', 13), ('right', 14)):
             hers = world[:, rig.humanoid[side + 'Foot'], 2, 3] - world[:, rig.hips, 2, 3]
             np.testing.assert_allclose(np.diff(hers)[12:-12], scale * np.diff(joints[:, ankle, 2])[12:-12], atol=0.06, err_msg=side)
+
+    def test_she_goes_over_to_another_shot_of_a_clip_and_does_not_leap_there(self):
+        joints = _synthetic_mhr70(40).astype(float)
+        other = joints[20:]
+        for wrist, elbow, shoulder, side in ((62, 7, 5, 1), (41, 8, 6, -1)):
+            other[:, [elbow, wrist]] = other[:, [shoulder]] + np.array([[side * 0.3, 0, 0], [side * 0.55, 0, 0]])
+        buffer = io.BytesIO()
+        np.savez(buffer, fps=30, joints3d=joints, foot_contacts=np.ones((40, 4)), cuts=[20])
+        world = self._world(*self.rt.retarget_npz(buffer.getvalue(), 'gm-4455667788990011', include_hands=True), 40)
+        hand = world[:, self.rt.rig.humanoid['leftHand'], :3, 3]
+        self.assertGreater(np.linalg.norm(hand[-1] - hand[0]), 0.4)
+        self.assertLess(np.linalg.norm(np.diff(hand, axis=0), axis=1).max(), 0.15)
+        np.testing.assert_allclose(hand[32:], hand[[-1] * 8], atol=1e-3)
 
     def test_walking_on_after_standing_keeps_the_standing_feet_and_hips_still_and_ends_in_place(self):
         npz, F = _stand_then_walk()

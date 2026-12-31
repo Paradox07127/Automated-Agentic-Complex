@@ -267,10 +267,15 @@ class FollowPersonTests(unittest.TestCase):
     def test_a_clip_stays_with_the_person_whom_the_detector_misses_for_a_moment(self):
         here, away = ((DANCER, 0.9), (MIRROR, 0.6)), ((MIRROR, 0.6),)
         npz = self.clip((), *[here] * 5, *[away] * 5, *[here] * 5)
+        self.assertEqual(npz['cuts'].tolist(), [])
         self.assertEqual(len(npz['joints3d']), 16)  # one pose for each frame, also for the first, which shows nobody
         self.assertEqual(len(self.be.fitted), 10)  # what the box holds without them is nobody's pose
         for box in self.be.fitted:
             self.assertLess(abs((box[0] + box[2]) / 2 - DANCER[0]), 20)
+
+    def test_a_clip_says_where_somebody_else_comes(self):
+        npz = self.clip((), *[((DANCER, 0.9),)] * 5, *[((MIRROR, 0.9),)] * 40)
+        self.assertEqual((len(npz['joints3d']), npz['cuts'].tolist()), (46, [36]))
 
     def test_a_clip_keeps_up_with_somebody_quick(self):
         at = [100 + 15 * n for n in range(16)]

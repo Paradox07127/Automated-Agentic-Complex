@@ -45,6 +45,7 @@ REST = {0: (0, 1.588, .155), 3: (.075, 1.597, .027), 4: (-.075, 1.597, .027), 5:
         9: (.082, .906, .005), 10: (-.082, .906, .005), 15: (.178, .018, .123), 16: (.241, .012, .079), 17: (.185, .027, -.094),
         18: (-.179, .018, .124), 19: (-.242, .012, .079), 20: (-.185, .027, -.093), 69: (0, 1.466, .014)}
 TRAVEL_WINDOW = 31  # frames of the moving average that tells the hips' travel from their sway
+JOIN_FRAMES = 9  # in which she goes over to somebody else in a clip, from how she was
 MAX_NPZ_MEMBERS = 64
 MAX_NPZ_UNCOMPRESSED_BYTES = 128 * 1024**2
 # Each digit's four joints from the hand out, the thumb first; MHR-70 lists a digit from its tip in.
@@ -528,7 +529,7 @@ class MocapRetarget:
         """(clip document, keys bytes) of an endfield-mocap-sequence/v1 NPZ."""
         _check_npz_bytes(npz_bytes)
         with np.load(io.BytesIO(npz_bytes), allow_pickle=False) as data:
-            need({'fps', 'joints3d', 'foot_contacts'} <= set(data), 'invalid_mocap_npz')
+            need({'fps', 'joints3d', 'foot_contacts', 'cuts'} <= set(data), 'invalid_mocap_npz')
             need(int(data['fps']) == FPS, 'unsupported_motion_fps')
             joints = np.asarray(data['joints3d'], dtype=float)
             _check_joints(joints, 3)
@@ -537,6 +538,7 @@ class MocapRetarget:
             need(F <= 180 * FPS + 1, 'motion_range_limit_180_seconds')
             touching = data['foot_contacts'] > 0.5
             need(touching.shape == (F, 4), 'invalid_mocap_npz')
+            cuts = data['cuts'].tolist()
 
         rig = self.rig
         scale = self.rig_leg / max(float(np.median(_source_leg(_body_points(joints)))), 0.2)
@@ -561,6 +563,11 @@ class MocapRetarget:
                 ankle = worlds[:, legs[side][2], :3, 3][:, [0, 2]]
                 intervals[side] = [(a, b) for a, b in contact_intervals(x) if np.linalg.norm(ankle[b] - ankle[a]) * FPS < RUNS * (b - a)]
             lock_ankles(rig, Q, T, worlds, legs, intervals)
+        for f in cuts:
+            before = 1 - style_retarget.smoothstep(np.arange(1, JOIN_FRAMES + 1) / (JOIN_FRAMES + 1))[:F - f]
+            after = slice(f, f + len(before))
+            Q[after] = rotation.slerp_quat(Q[after], Q[f - 1], before[:, None, None])
+            T[after] += before[:, None, None] * (T[f - 1] - T[after])
         q, t = rig.unity_pose(Q, T)
         names = secondary_fit.node_names(self.rig_doc)
         q, t = secondary_fit.follow(self.secondary, self.rig_doc, q, t, {names[j] for j in self.shared})
