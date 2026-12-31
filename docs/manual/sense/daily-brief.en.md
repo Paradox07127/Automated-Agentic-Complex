@@ -32,7 +32,7 @@ If the app is not open at the set time, it writes the report the next time you o
 
 She does not write at these times, and writes once they are over:
 
-- She is hidden, or in DND
+- She is hidden, or in Do Not Disturb
 - She is busy with another task
 
 While “Auto Record” on the [Memory](app:memory) page is off, she still writes, only without the chats of that time.

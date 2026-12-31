@@ -45,7 +45,7 @@ To put off a reminder that is due, click “Snooze 15 Min” in the bubble, or s
 | At that moment | How she reminds you |
 | --- | --- |
 | Normally | The reminder appears in a bubble with a sound; with voice on, she also says it |
-| DND is on, also during Do Not Disturb hours | Bubble only |
+| Do Not Disturb is on, also during Do Not Disturb hours | Bubble only |
 | You are in a meeting or sharing the screen | Bubble with a sound; she does not say it |
 | You watch a video or play a game in full screen | A system notification with a sound; she does not say it. [Use System Notifications](app:settings/general/sysnotify) must be on |
 | Another app is full screen | A system notification (“Use System Notifications” must be on); she says it as usual |

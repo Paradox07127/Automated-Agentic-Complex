@@ -17,7 +17,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 | 包 | 内容 |
 |---|---|
 | `api/` | `handler.py` 的 `parse_request` 检查请求，`_dispatch` 把请求交给 `route_registry.py` 登记的处理函数。按用途拆分的模块包括 `hooks`、`sessions`、`memory`、`observation`、`speech`、`settings`、`plugins` 和 `inbox`。`views.py` 提供共用视图与字段检查。`integration.py` 处理外部智能体的 `/integration/*`，`play.py` 处理 `/play/*` |
-| `daemon/` | `main.py`（启动顺序、服务循环）、`arguments.py`（命令行参数），以及每个启动部分一个的 `start_*.py`；`agentd_server.py` 的 `AgentdServer`；按关注点分开的 mixin，例如 `announce`、`turns`、`speech_control`、`context`、`switches`、`ingest`、`character_switch`、`rituals_glue`、`memory_sync`、`tracing`、`diagnostics`、`lifecycle`；桌面的未读与最近消息（`inbox`）和卡片栈（`stack_view`）；`agentd-error.jsonl` 的写入（`error_record`）；共用常量 `constants.py` |
+| `daemon/` | `main.py`（启动顺序、服务循环）、`arguments.py`（命令行参数），以及每个启动部分一个的 `start_*.py`；`agentd_server.py` 的 `AgentdServer`；按关注点分开的 mixin，例如 `announce`、`turns`、`speech_control`、`context`、`switches`、`ingest`、`character_switch`、`rituals_glue`、`memory_sync`、`tracing`、`diagnostics`、`lifecycle`；桌面的未读与信箱里的消息（`inbox`）和卡片栈（`stack_view`）；`agentd-error.jsonl` 的写入（`error_record`）；共用常量 `constants.py` |
 | `infra/` | SQLite 存储、表结构与重置策略（`store`）、0600 令牌文件（`tokens`）、系统凭据存放（`secrets`）、状态路径（`paths`）、动作与动捕服务的 HTTP 请求（`service_http`）、提示里的本地时间（`localtime`）、平台差异（`platform/`） |
 | `sessions/` | 会话日志（`logs`、`claude_log`、`codex_log`）、事件归一化（`events`）、会话登记（`registry`）、审批与危险判定（`approvals`、`danger`）和自有会话（`own`）。派活入口在 `character_agent/job_runner.py` |
 | `observation/` | 注意力时间线与黑名单、截图与看图（`capture`）、隐私与授权（`privacy`）、用户此刻在做什么的唯一判断，连同用户是否在场和角色舞台（`user_now`），它所在的窗口与会话（`activity`）、桌面时间线（`timeline`）、「一起看」选中的窗口（`watch`，只在内存里；窗口还在不在由外壳经 `POST /watch/seen` 报）、画面何时换了一场（`watch_moments`）、反复识别出的字幕怎么合成一句（`captions`）、桌面呈现、空间行为与朝向 |
@@ -113,7 +113,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会全部打开；功能关着时不写新的，已有的照样能看、能删。
 
-- `agentd.sqlite`：用户不能丢的东西：对话、记忆、提醒、任务、项目、日报、每十分钟的摘要、每天的用量。更新时原地迁移（`infra/store.py`），不清空；迁移前要改的表另存一份 `agentd.before-update.sqlite`，留 14 天。每天另存一份 `agentd.backup.sqlite`（`infra/store_copy.py`），检查完好才替换上一份；启动时主文件损坏，就把它改名留 14 天、换上这份，并告诉用户。`infra.store.FORGETS` 里的触发器在删掉或清空用户的内容时，先在同一个事务里删掉这份和留下的损坏文件，下一次 tick（一分钟内）重新做。其中有文件被别的程序占用、删不掉时，先写下标记 `agentd.backup.sqlite.stale` 再删内容：启动时不用这份备份恢复，每次启动和 tick 都再试着删掉它。到期的内容（`StoreConnection.expiring`）和用户改的设置（`WISHES`）也这样，但主文件已经损坏时不删：下次启动要靠这份恢复。存用户文字的新表要加进 `FORGETS`。
+- `agentd.sqlite`：用户不能丢的东西：对话、记忆、提醒、任务、项目、每日和每周简报、每十分钟的摘要、每天的用量。更新时原地迁移（`infra/store.py`），不清空；迁移前要改的表另存一份 `agentd.before-update.sqlite`，留 14 天。每天另存一份 `agentd.backup.sqlite`（`infra/store_copy.py`），检查完好才替换上一份；启动时主文件损坏，就把它改名留 14 天、换上这份，并告诉用户。`infra.store.FORGETS` 里的触发器在删掉或清空用户的内容时，先在同一个事务里删掉这份和留下的损坏文件，下一次 tick（一分钟内）重新做。其中有文件被别的程序占用、删不掉时，先写下标记 `agentd.backup.sqlite.stale` 再删内容：启动时不用这份备份恢复，每次启动和 tick 都再试着删掉它。到期的内容（`StoreConnection.expiring`）和用户改的设置（`WISHES`）也这样，但主文件已经损坏时不删：下次启动要靠这份恢复。存用户文字的新表要加进 `FORGETS`。
 - `activity.sqlite`：追踪事件和屏幕记录。版本变了就清空重来。删除时先删这里并提交，再删 `agentd.sqlite`。
 - `character-agent/runs.sqlite`：每次模型运行一条 `character_runs`：状态、起止时间、用途、AI 引擎、模型和用量；整理记忆的运行和对话里记下的事实另带读到的原文（`detail`），留 48 小时，它引用的内容一删就清掉。
 - `attention.sqlite` 和 `timeline.sqlite`：应用使用时间，和用户做过、读到、输入过什么的唯一一份记录（留 24 小时）。`AgentdServer.seen_stores` 列出所有存这类内容的库，删除时逐个清。
@@ -273,7 +273,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 任务存在 `observation_analyses`，按角色分开，每条记着写出它的十分钟小结；其中任何一份小结没了，任务就不再读出。任务最后一次有进展后 8 小时不再给出。用户改过的标题以后的小结不改（任务停下 24 小时后不再记着），否认过的任务 24 小时内不再出现。小结晚于那段时间结束 5 分钟才写成时，只更新列表，不通知主动开口。
 - 用户在做什么只有一份判断：`observation/user_now.py` 的 `judge()`，取值 `away`、`sharing`、`meeting`、`gaming`、`watching`、`coding`、`typing`、`reading`、`other`，并记下依据（`why`）。它由外壳每拍的 `/user/coarse`、最前面的窗口、浏览器当前页和用户的更正算出，不读自己上一次的结论；新结论持续 3 秒才生效，离开、共享屏幕、开会和用户的更正立即生效。被排除的窗口和密码框不给出种类，更正也不改变它们。更正针对最近一个可以读的窗口（用户在应用自己的页面上更正，那时最前面的是应用自己），只对那个窗口有效，不盖过离开、共享屏幕和开会。最前面的窗口不可读时，`GET /diag/state` 给出的是那个最近可读窗口的判断。用户在应用自己的页面上发来的一句，材料里也用那个窗口的判断、项目和刚输入的话，前提是它紧接在这一页之前、10 分钟内还在最前面；中间隔着被排除的窗口或密码框就不给。她自己的想法和离开前的记录仍按最前面的窗口算。
 - 会话在等批准、命令失败是附在判断旁边的事实，不是一种活动。`GET /diag/state` 的 `context.activity` 给出当前判断和依据。
-- `share_screen_text`：现场情况里带上焦点窗口最近 300 s 内收到的文字。图片请求按原因看两个开关：用户要看的（`look`、`look_window`）看 `share_screenshots`，后台的（`judge`）看 `share_background_screenshots`，后者只在「屏幕感知」开着时有效。用户要看的那张图随这一轮的提示直接交给作答的内核；作答的模型不收图时，由后台用的模型先描述成文字。之后 300 s 内的轮次得到这张图的观察编号，用 `observation_image` 再打开；没存下的图（暂停时、「屏幕感知」关着时）只给那一轮。`share_screenshots` 关着时要看的窗口记为 `vision_off`，改要窗口文字。存下的每帧截图记着它靠哪个开关，关掉那个开关后不再可读，由它得出的摘要一并删除。撤回任一共享权限会清空截图、推断的任务和原始屏幕时间线。十分钟小结、衍生记忆、日报和周报按各自用到的权限删除。只有撤回 `agent_sessions` 才会清除智能体会话的步骤。仅关闭「屏幕感知」会保留已有记录，关闭期间撤回权限仍会清理。
+- `share_screen_text`：现场情况里带上焦点窗口最近 300 s 内收到的文字。图片请求按原因看两个开关：用户要看的（`look`、`look_window`）看 `share_screenshots`，后台的（`judge`）看 `share_background_screenshots`，后者只在「屏幕感知」开着时有效。用户要看的那张图随这一轮的提示直接交给作答的内核；作答的模型不收图时，由后台用的模型先描述成文字。之后 300 s 内的轮次得到这张图的观察编号，用 `observation_image` 再打开；没存下的图（暂停时、「屏幕感知」关着时）只给那一轮。`share_screenshots` 关着时要看的窗口记为 `vision_off`，改要窗口文字。存下的每帧截图记着它靠哪个开关，关掉那个开关后不再可读，由它得出的摘要一并删除。撤回任一共享权限会清空截图、推断的任务和原始屏幕时间线。十分钟小结、衍生记忆、每日和每周简报按各自用到的权限删除。只有撤回 `agent_sessions` 才会清除智能体会话的步骤。仅关闭「屏幕感知」会保留已有记录，关闭期间撤回权限仍会清理。
 
 ## 交互档位
 
@@ -464,12 +464,12 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 她交出去的活（后台任务、定时任务、Claude Code 和 Codex 的任务）完成、失败或被应用重启打断后，由 `daemon/announce.py` 的 `_tell_work` 告诉用户：每次结束只说一次（记在 `JobStore.told`），用她自己的话写进那件活所在的对话。静音、免打扰、开会和隐藏只决定出不出声；免打扰、开会和隐藏时 `line` 事件带 `quiet`，桌面不出气泡。她或用户在说话时先等着；用户离开、锁屏、电脑睡眠，或全屏看视频、玩游戏时，等他回来或看完再写、再说（`Moment.waits`）。没有模型可用、或没允许把会话内容给模型、或用户隐藏了那个会话时，写一句固定的话。那个角色已经换下时，这句只写进她的对话，不由现在的角色说。
 - 屏幕协作交出去的活挂在当前话题上，做完在那里汇报。
 
-### 日报和周报
+### 每日和每周简报
 
-- `services/worklog.py` 一次模型调用写一天：材料是当天的十分钟小结、智能体会话小结、对话事项和她自己在后台做的任务；周报由那一周的日报写成。没有材料时不调用模型。报告存在 `day_summaries`，包含一句概括、各项目进展、未完成的事和下一步建议；同一份也是聊天里的工作记忆：今天各项目的进展和没做完的事，今天还没有时用最近 7 天里最后一份。
+- `services/worklog.py` 一次模型调用写一天：材料是当天的十分钟小结、智能体会话小结、对话事项和她自己在后台做的任务；每周简报由那一周的每日简报写成。没有材料时不调用模型。简报存在 `day_summaries`，包含一句概括、各项目进展、未完成的事和下一步建议；同一份也是聊天里的工作记忆：今天各项目的进展和没做完的事，今天还没有时用最近 7 天里最后一份。
 - 每段智能体会话有一份会话小结（`session_summaries`）。给模型的只有每个会话在这一段里最后的回答和最后一次测试的结果；没有回答的一段不调用模型，只记用户的话。`GET /memory/projects` 按项目列出每天的进展、会话数和最后一段会话留下的下一步，`GET /memory/sessions` 按 `day` 或 `project` 列会话。
-- 从系统时区的设定时刻（默认 09:00）起写前一天，最多补前 7 天；当天还有十分钟小结没写完时先等它，周报在那一周的日报都写完后写。被每日上限挡住的报告，上限允许后就写。失败后隔 10 分钟再试，共 3 次；内核用不了的那几次不算。某一天单独失败 3 次、每两次之间内核都答过别的调用时，周报不再等它，这一天照常再试。模型看到当天的每份小结、每段会话和每件对话事项；合起来太长时，把最长的几份截到同一长度。当天的小结随新材料更新，每天最多 6 次，不出现在报告列表里。
-- 每份报告记下来源和所用权限：删除来源、撤回权限或排除窗口时，报告和含它的周报一起删；来源只是改动时保留。用户点「不再显示」的只留一行空记录，不再重写。报告最多保留 30 天。暂停自动记忆时照常写。
+- 从系统时区的设定时刻（默认 09:00）起写前一天，最多补前 7 天；当天还有十分钟小结没写完时先等它，每周简报在那一周的每日简报都写完后写。被每日上限挡住的简报，上限允许后就写。失败后隔 10 分钟再试，共 3 次；内核用不了的那几次不算。某一天单独失败 3 次、每两次之间内核都答过别的调用时，每周简报不再等它，这一天照常再试。模型看到当天的每份小结、每段会话和每件对话事项；合起来太长时，把最长的几份截到同一长度。当天的小结随新材料更新，每天最多 6 次，不出现在简报列表里。
+- 每份简报记下来源和所用权限：删除来源、撤回权限或排除窗口时，简报和含它的每周简报一起删；来源只是改动时保留。用户点「不再显示」的只留一行空记录，不再重写。简报最多保留 30 天。暂停自动记忆时照常写。
 
 ### 记忆与生成日志
 

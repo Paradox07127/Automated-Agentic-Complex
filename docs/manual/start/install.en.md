@@ -41,7 +41,7 @@ Files with other extensions are for automatic updates; you do not need to downlo
 
 ## Update
 
-While [Check for Updates Automatically](app:settings/about/update) is on, the app checks once after it starts and then every 6 hours. It tells you of each new version once, in Recent Messages, and does not download by itself:
+While [Check for Updates Automatically](app:settings/about/update) is on, the app checks once after it starts and then every 6 hours. It tells you of each new version once, in Mailbox, and does not download by itself:
 
 1. Click that message, or open [Settings › About](app:settings/about/update), then click **Download**.
 2. When the download is done, click **Restart and Update**, or let it install the next time you open the app.

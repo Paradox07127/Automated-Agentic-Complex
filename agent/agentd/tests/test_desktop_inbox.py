@@ -1,4 +1,4 @@
-"""The desktop's 未读 and 最近消息 (daemon.inbox, api.inbox): its routes, and the file that keeps
+"""The desktop's 未读 and the messages of 信箱 (daemon.inbox, api.inbox): its routes, and the file that keeps
 them over an agentd restart only."""
 from pathlib import Path
 import sys

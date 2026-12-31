@@ -150,7 +150,7 @@
       "expired": "Expired"
     },
     "sched": {
-      "lastFailed": "Last Run Not Done",
+      "lastFailed": "Last Run Didn’t Finish",
       "on": "On",
       "next": "Next {{when}}",
       "afterSession": "Runs after a session ends"
@@ -248,7 +248,7 @@
     "last": "Last <b>{{when}}</b>",
     "openJob": "View That Run",
     "neverRun": "Hasn’t run yet",
-    "lastFailed": "Last run not done",
+    "lastFailed": "Last run didn’t finish",
     "lastFailedNote": "The last run couldn’t be submitted; retry, or see the Diagnostics page for details",
     "repick": "Choose Folders Again",
     "next": "Next <b>{{when}}</b>",

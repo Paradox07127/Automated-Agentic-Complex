@@ -61,7 +61,7 @@ it('with 每日简报 off shows the statistics, reads no report, and one key tur
   const request = vi.spyOn(getBridge().agentd, 'request');
   mount();
   expect(await events()).toBeTruthy();
-  fireEvent.click(within(screen.getByRole('region', { name: '日报' })).getByRole('button', { name: '开启日报' }));
+  fireEvent.click(within(screen.getByRole('region', { name: '每日简报' })).getByRole('button', { name: '开启每日简报' }));
   await waitFor(() => expect(save).toHaveBeenCalledWith({ 'plugins.daily_brief': true }));
   expect(request.mock.calls.filter(([, path]) => String(path).startsWith('/observation'))).toEqual([]);
 });

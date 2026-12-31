@@ -70,7 +70,7 @@ She goes on following while the main window is minimized or covered. Click "Stop
 
 - You leave this page, or close the main window.
 - You switch Operators, or hide her.
-- You turn on DND, or the computer locks or sleeps.
+- You turn on Do Not Disturb, or the computer locks or sleeps.
 
 The images are used only to read the motion, and aren't saved. The app's own windows aren't in the list.
 
@@ -110,7 +110,7 @@ When extracting, the **whole video file** is sent to the motion capture service;
 | Unknown cause. Try again later; if it keeps failing, copy diagnostic info from Settings › About | The token may be wrong, or the service itself failed. Check the token, then click "Test" |
 | Couldn’t capture the screen or window | On a Mac, see whether "Screen Recording" is granted. If the window was closed or changed, click "Refresh" and choose again |
 | Looking for a person | No person was found in the picture. Make the person bigger and fully visible, and don't cover the window playing the video completely |
-| No shareable screens or windows found | Show her first, end DND, then click "Refresh" |
+| No shareable screens or windows found | Show her first, end Do Not Disturb, then click "Refresh" |
 | Analysis only | The motion is recognized but didn't reach her on the desktop. See whether she is shown |
 
 **She follows the wrong person**: when two people overlap, she may follow the wrong one, and switches back to the one who moves the most within a few seconds. It's best to have only one person in the picture.

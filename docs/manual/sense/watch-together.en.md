@@ -53,7 +53,7 @@ To end it, click “Stop Watching” on the card, or right-click her and choose 
 
 - Closing that window or its program (the app waits a few seconds to be sure the window does not come back)
 - Hiding her, or switching Operators
-- Locking the screen, or turning on DND
+- Locking the screen, or turning on Do Not Disturb
 - Turning off Watch Together or AI Chat
 
 It does not start again by itself, not even when that window is opened again.

@@ -92,11 +92,11 @@ In [Features › Agent Sessions](app:features/plugins.coding_sessions), turn off
 - The feature itself uses no model usage. But when you chat with her, or when she writes reports or organizes projects, session content is sent to the model you chose.
 - Agent Sessions controls what the app records from your conversations with coding tools. Turning off [Read What I Type](app:features/typing) clears raw screen records and deletes summaries, memories and reports that used that option. Session records stay, including any that she has yet to organize.
 - Exclude by window title in the [Exclusion List](../privacy/filters.en.md), and sessions whose title or project folder matches are not recorded.
-- While DND is on, she does not read sessions either.
+- While Do Not Disturb is on, she does not read sessions either.
 
 ## Common questions
 
-**A session is running but is not under “Sessions”**: while DND is on, she does not read sessions; they come back when it ends. Sessions on the [Exclusion List](../privacy/filters.en.md) are not listed either.
+**A session is running but is not under “Sessions”**: while Do Not Disturb is on, she does not read sessions; they come back when it ends. Sessions on the [Exclusion List](../privacy/filters.en.md) are not listed either.
 
 **It says “Couldn’t find the record of this session”**: Claude Code’s or Codex’s own record was deleted or moved.
 

@@ -62,7 +62,7 @@ When the menu bar icon changes to its Do Not Disturb look, it is on. Hold the mo
 | Custom | 1 to 1440 minutes | Same as above |
 | Until I End It | Until you click "End DND" | Same as above |
 
-To end it early, click "End DND" on the wheel, or press {key:hk_cmdk} in the main window and choose "End DND".
+To end it early, click "End DND" on the wheel, or press {key:hk_cmdk} in the main window and choose "End Do Not Disturb".
 
 After the app restarts, Do Not Disturb continues until its planned end, or until you end it.
 

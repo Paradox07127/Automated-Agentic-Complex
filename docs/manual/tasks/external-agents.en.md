@@ -36,7 +36,7 @@ They cannot read your chats with her, control your computer, or change settings.
 
 What you do yourself always comes first: while you drag her, play a dance or play cards with her, a motion from a program stops or is refused, and it cannot take the place of a motion you asked for that still waits. A program cannot have her dance while she talks to you or does what you asked. She does not speak while she dances; what a program has her say then shows as a card.
 
-When she is in DND, muted, hidden by you or keeping you company in a focus session, while you are in a meeting or use an app in full screen, and when Proactive Interaction is set to “Only When Asked” or no voice is available, messages passed on are not spoken. They become a card instead.
+When she is in Do Not Disturb, muted, hidden by you or keeping you company in a focus session, while you are in a meeting or use an app in full screen, and when Proactive Interaction is set to “Only When Asked” or no voice is available, messages passed on are not spoken. They become a card instead.
 
 > [!WARNING]
 > Once it is on, connected programs can look up two things **directly**, without asking you again:
@@ -46,7 +46,7 @@ When she is in DND, muted, hidden by you or keeping you company in a focus sessi
 >
 > Keys, email addresses, phone numbers, card numbers and ID numbers are masked first. Window titles can still contain file names, email subjects or chat contacts. Once read, they go with that program to its own model.
 
-What is never given out: what you type, the keys you press, and the body text of windows and web pages. Apps and websites on the [Exclusion List](../privacy/filters.en.md) and private windows do not appear either. While DND is on, nothing can be looked up.
+What is never given out: what you type, the keys you press, and the body text of windows and web pages. Apps and websites on the [Exclusion List](../privacy/filters.en.md) and private windows do not appear either. While Do Not Disturb is on, nothing can be looked up.
 
 If you do not want them to see window titles, turn off [Read Text on Screen](app:features/wintext). Everything else still works.
 
@@ -76,7 +76,7 @@ Delete it yourself from any other program, or when a settings file cannot be rea
 
 **It says the motion was not done**: she does no motions while she is hidden or a focus session is running, or while you are in a meeting or watching something full screen. She does not get up from a place you put her either.
 
-**It says app usage cannot be found**: “Screen Awareness” or “Read Text on Screen” is not on, or DND is on.
+**It says app usage cannot be found**: “Screen Awareness” or “Read Text on Screen” is not on, or Do Not Disturb is on.
 
 **A suggested memory does not show up**: if you rejected or deleted the same content before, it is turned down at once. When “Auto Record” is off, no new ones are taken either.
 

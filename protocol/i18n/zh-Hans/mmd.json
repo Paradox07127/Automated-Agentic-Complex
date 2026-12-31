@@ -57,7 +57,7 @@
       "new": "最近导入",
       "name": "名称",
       "length": "时长",
-      "played": "最近跳过"
+      "played": "最近跳的"
     },
     "only": {
       "all": "都显示",
@@ -297,7 +297,7 @@
     "bodyLocked": "已找到人物",
     "bodySearching": "正在寻找人物",
     "noLegs": "腿没拍到",
-    "faceControls": "面部 {{n}} 控",
+    "faceControls": "面部控制项 {{n}} 个",
     "faceFound": "已见正脸",
     "noFace": "未见正脸",
     "noFaceModel": "没有安装表情模型",

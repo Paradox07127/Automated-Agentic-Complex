@@ -36,7 +36,7 @@ When you are away for a long time, she falls asleep. See [When she sleeps](sleep
 | Camera or microphone on, for example in a meeting | She walks to the edge of the screen and stays there, and does not start a conversation. If she is sitting, or you chose **Stay in Place**, she stays where she is |
 | Watching a video, playing a full-screen game | Same as above |
 | A [focus session](../talk/focus.en.md) is running | She does not start small talk |
-| You turned on **DND** | She does not start a conversation or look at the screen; she still sits, reads and walks as usual. See [Quick Wheel](wheel.en.md) |
+| You turned on **Do Not Disturb** | She does not start a conversation or look at the screen; she still sits, reads and walks as usual. See [Quick Wheel](wheel.en.md) |
 | Recording or sharing the screen, or in a meeting app’s call on a Mac | See [Show or hide her](hide.en.md) |
 
 For how she gets out of your way when she covers something, see [Playing with windows](../look/window-play.en.md). To change how often she starts talking, see [AI Chat](../talk/ai-chat.en.md).
@@ -99,6 +99,6 @@ None of this goes into her long-term memory. What you did not talk about, she fo
 
 **She always stands still**: First check whether Movement Mode is **Stay in Place** and whether Framing is **Upper Body**. If neither, you are most likely typing, watching a video or in a meeting, and she is staying out of your way.
 
-**Her walking around distracts me**: Switch to **Stay in Place**. **DND** only stops her from starting to talk; she still walks.
+**Her walking around distracts me**: Switch to **Stay in Place**. **Do Not Disturb** only stops her from starting to talk; she still walks.
 
 **She did not greet me when I came back**: Being away for less than two or three minutes does not count. Time with the screen locked or the computer asleep counts as time away.

@@ -16,7 +16,7 @@ Set up a card table on the desktop and play twenty-one or Dou Dizhu with the Ope
 2. The first time, you are asked to download the card table art. Once it is installed, choose **Cards** again.
 3. The choices show while she sits down. Choose **Twenty-one** or **Dou Dizhu**. Choose 2, 3 or 4 players for twenty-one; Dou Dizhu always has 3. Then choose **Easy** or **Hard**. **Start** works once she is seated. Choosing **Cards** again keeps a game in progress.
 
-You and the current Operator always play. The game randomly invites other installed characters with 3D models, without repeats. In immersive view the first guest sits on the left of the screen and the second on the right. Players marked CPU fill any empty seats and have no 3D model. The lineup stays the same until the next game.
+You and the current Operator always play. The game randomly invites other installed Operators with 3D models, without repeats. In immersive view the first guest sits on the left of the screen and the second on the right. Players marked CPU fill any empty seats and have no 3D model. The lineup stays the same until the next game.
 
 ## Dou Dizhu
 
@@ -75,7 +75,7 @@ All players tied for first get the gold for a win. The summary shows for about 7
 
 Click an item to select it, then click **Buy**.
 
-| Item | Price (witch gold) | What you get |
+| Item | Price (Witchgeld) | What you get |
 | --- | --- | --- |
 | Witch blessing | 6; the first one on each visit costs only 3 | Stays in effect |
 | Card pack | 1 | Pick 1 of 3 cards to add to your deck |

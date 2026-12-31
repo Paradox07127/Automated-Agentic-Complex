@@ -1,4 +1,4 @@
-// 最近消息: what the app announced (a task done, a reminder due), for 信箱 and the menu bar popover.
+// What the app announced (a task done, a reminder due), for 信箱 and the menu bar popover.
 import { useEffect, useState } from 'react';
 import { getBridge } from '../bridge';
 import { get, post } from '../bridge/agentd';

@@ -89,7 +89,7 @@ To stop her from recording an app, add it to the [Exclusion List](../privacy/fil
 
 **It says “No work segments organized yet”**: first look in “Observations” for content. If there is some, wait a little longer. If there is none, check the options under Screen Awareness. With only Screen Awareness on and everything else off, this stays empty.
 
-**It says “No readable screen observations right now”**: nothing was read in the last 24 hours. Check whether she is hidden or in DND, or whether the app is on the Exclusion List.
+**It says “No readable screen observations right now”**: nothing was read in the last 24 hours. Check whether she is hidden or in Do Not Disturb, or whether the app is on the Exclusion List.
 
 **Projects is empty**: after all three features are on, do some work with Claude Code or Codex, then stop and wait for her to organize it. Work done only in ordinary apps appears once that day’s report is written.
 

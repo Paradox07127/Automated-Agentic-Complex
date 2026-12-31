@@ -56,7 +56,7 @@ it('记忆 with AI 对话 off still reads the facts already stored, and no conso
 // AI 对话 keeps approvals, her questions and its own memory reads. Saved summaries and episodes remain accessible.
 const OFF_READS = /^GET \/(agent\/(runs|scopes)|work|sessions|observation\/(sources|briefs)|attention\/summary|task-understanding|episodes\/[^/]+\/evidence)(\/|\?|$)/;
 
-it('对话 with the plug-ins at their defaults reads nothing of 派发任务与定时任务, 屏幕感知 or 日报与简报', async () => {
+it('对话 with the plug-ins at their defaults reads nothing of 派发任务与定时任务, 屏幕感知 or 每日简报', async () => {
   const { reads } = await open(ChatPage, '消息', 'region');
   expect(reads.length).toBeGreaterThan(0);
   expect(reads.filter((r) => OFF_READS.test(r))).toEqual([]);

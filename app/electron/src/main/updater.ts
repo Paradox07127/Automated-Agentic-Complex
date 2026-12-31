@@ -60,7 +60,7 @@ export interface UpdaterOptions {
   preserveChannel?(channel: UpdateChannel): void;
   /** The version last told of, over restarts. */
   told: { read(): string | undefined; write(version: string): void };
-  /** Puts the new version into 最近消息; false when agentd did not take it. */
+  /** Puts the new version into 信箱; false when agentd did not take it. */
   tell(version: string): Promise<boolean>;
   /** What 关于 offers now. */
   offer(update: UpdateOffer | null): void;

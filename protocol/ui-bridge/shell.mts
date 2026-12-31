@@ -51,7 +51,7 @@ export interface UpdateOffer { version: string; state: 'found' | 'downloading' |
 /** agentd's `GET /running`: what a restart of it would cut off; `service`: it did not answer in time. */
 export type RestartWait = 'reply' | 'live' | 'task' | 'coding' | 'dailies' | 'service';
 
-/** The id of the 最近消息 entry that tells of a new version; it opens 关于. */
+/** The id of the 信箱 entry that tells of a new version; it opens 关于. */
 export const UPDATE_MESSAGE = 'app-update';
 
 export type LogSourceId = 'agentd' | 'companion' | 'avatar' | 'helper' | 'services' | 'voiceBreeze' | 'voice' | 'voiceText' | 'ui';

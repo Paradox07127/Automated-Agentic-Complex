@@ -6,7 +6,7 @@
   },
   "reports": {
     "title": "Help Fix Errors in the App",
-    "what": "When the app fails, it sends us where and why. A failure that depends on the computer also has its hardware, how full the memory was and the version of the model that failed. A report has no chat text, names of your files, character names or accounts. ",
+    "what": "When the app fails, it sends us where and why. A failure that depends on the computer also has its hardware, how full the memory was and the version of the model that failed. A report has no chat text, names of your files, Operator names or accounts. ",
     "where": "You can turn this off at any time in Settings › About, and see what was sent.",
     "off": "Don’t Send",
     "ok": "OK",

@@ -81,12 +81,12 @@ describe('简报 section', () => {
     const spy = install();
     mountObserve();
     const sec = await screen.findByRole('region', { name: '简报' });
-    const rows = await within(sec).findAllByRole('button', { name: /^(日报|周报) │ / });
+    const rows = await within(sec).findAllByRole('button', { name: /^每[日周]简报 │ / });
     expect(rows).toHaveLength(2);
     fireEvent.click(rows[1]!);
     await act(async () => fireEvent.click(await within(sec).findByRole('button', { name: '不再显示' })));
     await waitFor(() => expect(sent(spy, 'DELETE', '/observation/briefs/weekly-2026-10-19')).toHaveLength(1));
-    await waitFor(() => expect(within(sec).getAllByRole('button', { name: /^(日报|周报) │ / })).toHaveLength(1));
+    await waitFor(() => expect(within(sec).getAllByRole('button', { name: /^每[日周]简报 │ / })).toHaveLength(1));
   });
 
   /** The section over a list the test changes, and the feed that says it changed. */
@@ -129,14 +129,14 @@ describe('简报 section', () => {
   const ask = async (sec: HTMLElement) => act(async () => fireEvent.click(within(sec).getByRole('button', { name: '立即生成' })));
 
   it.each([
-    ['written', { attempts: [] }, '前一日的日报已写好'],
-    ['failed', { reports: [], attempts: [attempt('failed')] }, '已开始生成前一日的日报'],
+    ['written', { attempts: [] }, '前一日的简报已写好'],
+    ['failed', { reports: [], attempts: [attempt('failed')] }, '已开始生成前一日的简报'],
   ])('shows the report 立即生成 asked for as being written until it is %s', async (end, ended, words) => {
     const page = await mountList({ reports: [], attempts: [attempt('running')] });
     const sec = within(page.sec);
-    const report = { name: /^日报 │ 10月28日/ };
+    const report = { name: /^每日简报 │ 10月28日/ };
     await ask(page.sec);
-    await waitFor(() => expect(last()).toContain('已开始生成前一日的日报'));
+    await waitFor(() => expect(last()).toContain('已开始生成前一日的简报'));
     expect(sec.getByText('生成中')).toBeTruthy();
     expect(sec.queryByRole('button', report)).toBeNull();
     const done = observeRoutes.find((r) => r.method === 'GET' && r.path === '/observation/briefs')!.handler({} as never) as { body: ObservationBriefsResponse };
@@ -149,7 +149,7 @@ describe('简报 section', () => {
   });
 
   it.each([
-    ['completed', '前一日的日报已写好'],
+    ['completed', '前一日的简报已写好'],
     ['empty', '前一天没有记下可写的内容'],
   ])('says at once when the answer is %s', async (state, words) => {
     const page = await mountList({ reports: [] }, state);
@@ -164,7 +164,7 @@ it('asks for a failed report again only once however often its retry is pressed'
   const onRetry = vi.fn(() => new Promise<void>(() => {}));
   render(<BriefHealth attempts={[failed]} onRetry={onRetry} />);
   const bar = screen.getByRole('alert');
-  expect(bar.textContent).toContain('周报 10月29日起一周 │ 生成失败 │ 已尝试 2 次 │ 原因未知');
+  expect(bar.textContent).toContain('每周简报 10月29日起一周 │ 生成失败 │ 已尝试 2 次 │ 原因未知');
   const retry = within(bar).getByRole('button', { name: '重新生成本期' });
   fireEvent.click(retry);
   fireEvent.click(retry);

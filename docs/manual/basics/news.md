@@ -68,7 +68,7 @@ related: install, main-window, copy-diagnostics, settings-search
 
 ## 检查和安装更新
 
-[自动检查更新](app:settings/about/update)默认打开：启动后查一次，之后每 6 小时一次。每个新版本只在「最近消息」里提示一次，不会自己下载。
+[自动检查更新](app:settings/about/update)默认打开：启动后查一次，之后每 6 小时一次。每个新版本只在「信箱」里提示一次，不会自己下载。
 
 1. 点那条消息，或打开[设置 › 关于](app:settings/about/update)，点「下载」。屏幕右下角的小窗会显示进度和速度，那一行也有。
 2. 下载完，在小窗或那一行点「立即重启更新」。不点也会在下次打开时更新。

@@ -91,7 +91,7 @@ Turn on [Keep Listening While Collaborating](app:features/liveOpenMic) and you n
 
 Hiding her, switching Operators, and connecting or unplugging a display also end the collaboration.
 
-In DND and in a meeting, the collaboration goes on: she does not come to you on her own, but she answers what you ask aloud. If others in the meeting should not hear her, turn off [Operator Voice Output](app:features/mute) first.
+In Do Not Disturb and in a meeting, the collaboration goes on: she does not come to you on her own, but she answers what you ask aloud. If others in the meeting should not hear her, turn off [Operator Voice Output](app:features/mute) first.
 
 ## Standby and reconnecting
 

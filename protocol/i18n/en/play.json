@@ -2,7 +2,7 @@
   "group": {
     "choose": "Choose the number of players",
     "players": "{{n}} players",
-    "extra": "You and the current Operator play together. Other installed characters join at random. Computer players fill any remaining seats.",
+    "extra": "You and the current Operator play together. Other installed Operators join at random. Computer players fill any remaining seats.",
     "wait": "Waiting for the other players.",
     "watch": "You are out. You can watch the rest of the game."
   },
@@ -165,17 +165,17 @@
   "artMissing": "This app doesn’t include card artwork, so hands are shown as text.",
   "shop": {
     "title": "Shop",
-    "sub": "Spend witch gold here",
-    "goldHave": "{{n}} witch gold",
+    "sub": "Spend Witchgeld here",
+    "goldHave": "{{n}} Witchgeld",
     "refresh": "Refresh",
-    "refreshCost": "Refresh, {{n}} witch gold",
+    "refreshCost": "Refresh, {{n}} Witchgeld",
     "finish": "Finish shopping",
     "buy": "Buy",
     "pick": "Select an item",
     "lock": "Lock",
     "lockLabel": "Lock {{name}}",
     "sold": "Sold",
-    "poor": "Not enough witch gold",
+    "poor": "Not enough Witchgeld",
     "full": "Blessings full",
     "off": "-{{n}}%",
     "relics": "Witch blessings",
@@ -190,7 +190,7 @@
     "extraRelic": "Extra blessing",
     "relicBar": "Witch blessings {{n}}/{{max}}, open player info",
     "deckOpen": "Deck of {{n}}, open player info",
-    "goodLabel": "{{name}}, {{n}} witch gold",
+    "goodLabel": "{{name}}, {{n}} Witchgeld",
     "kind": {
       "relic": "Witch blessing",
       "pack": "Card pack",
@@ -205,7 +205,7 @@
     "deckNow": "Cards in deck:",
     "pack": {
       "title": "Card pack",
-      "line": "Select {{n}} card to add to your deck"
+      "line": "Cards to add to your deck: {{n}}"
     },
     "peek": {
       "title": "Select a card",

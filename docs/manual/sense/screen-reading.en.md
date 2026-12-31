@@ -128,7 +128,7 @@ How it differs from the other features:
 | A browser window needs “Attach Screenshots” on | Turn on [Attach Screenshots](app:features/shot) |
 | The front window is on the exclusion list | This app is on the [Exclusion List](../privacy/filters.en.md) |
 | The front window is a private browser window | Private windows are never read |
-| The screen is locked or asleep, Read My Screen is off, or its settings just changed | Unlock the screen and turn on Read My Screen. If you just changed a setting, wait a few seconds and try again. While she is hidden, or in DND, the window you ask about is still read but not added to the screen records |
+| The screen is locked or asleep, Read My Screen is off, or its settings just changed | Unlock the screen and turn on Read My Screen. If you just changed a setting, wait a few seconds and try again. While she is hidden, or in Do Not Disturb, the window you ask about is still read but not added to the screen records |
 | Secure input is on | You are typing a password. Leave the password field and try again |
 | Couldn’t tell whether this browser window is private | In Chrome (and Edge on Windows): on the Mac allow “Automation (Browser)” first, then bring the window you want read to the front, or right behind this app’s window, and try again. In other browsers, copy the text and paste it to her |
 

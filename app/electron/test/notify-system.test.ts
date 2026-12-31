@@ -49,7 +49,7 @@ const note = (o: Partial<SystemNote> = {}): SystemNote => ({
   id: 'announce-1', kind: 'done', text: '周报整理好了', sound: false, sessionId: null, ...o,
 });
 
-test('click: its 最近消息 entry first, marked read, selecting its session; one without a session or gone falls through', async () => {
+test('click: its 信箱 entry first, marked read, selecting its session; one without a session or gone falls through', async () => {
   const h = new Harness();
   const row = (seq: number, session: string | null) => ({ id: `announce-${seq}`, text: `第 ${seq} 条`, at: 0, session_id: session, unread: true });
   h.recent.receive({ event: 'inbox', id: '1', data: JSON.stringify({ seq: 1, unread: null, recent: [row(2, null), row(1, 's 1')] }) });

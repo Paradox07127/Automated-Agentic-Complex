@@ -134,7 +134,7 @@ it.each([[false], [true]])('shows the figures of a follow only in developer mode
   await begin();
   const live = (await screen.findByRole('status', { name: '实时动捕状态' })).textContent!;
   for (const found of ['已找到人物', '桌面上的角色正在跟着动']) expect(live).toContain(found);
-  for (const figure of ['FPS', 'ms', '18 控']) expect(live.includes(figure)).toBe(dev);
+  for (const figure of ['FPS', 'ms', '面部控制项 18 个']) expect(live.includes(figure)).toBe(dev);
 });
 
 it('says that the legs are not in the picture', async () => {

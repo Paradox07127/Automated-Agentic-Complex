@@ -1680,7 +1680,7 @@ function setAvatarHidden(hidden: boolean, reason = 'user', atOnce = reason !== '
 
 const inbox = new Inbox(agentdClient, log);
 inbox.onChange = () => desktop?.inboxChanged();
-// agentd keeps 最近消息 and 未读 over its own restarts and drops them at a new launch of the shell.
+// agentd keeps the messages of 信箱 and 未读 over its own restarts and drops them at a new launch of the shell.
 process.env.AGENTD_SHELL_LAUNCH = randomUUID();
 const menus = shellMenus({
   configError: configError !== null,

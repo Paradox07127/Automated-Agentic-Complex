@@ -49,7 +49,7 @@ export function savedDisplayKeys(supportDir: string): { read(): DisplayKey[]; wr
   };
 }
 
-/** The newest version 最近消息 told of. */
+/** The newest version 信箱 told of. */
 export const updateTold = (supportDir: string) => readState(supportDir).update_told as string | undefined;
 export const saveUpdateTold = (supportDir: string, version: string) =>
   updateState(supportDir, (state) => ({ ...state, update_told: version }));

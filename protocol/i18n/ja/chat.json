@@ -73,7 +73,7 @@
     "label": "トピック",
     "titleField": "トピック名",
     "home": "デフォルト",
-    "homeNote": "デスクトップも",
+    "homeNote": "デスクトップの会話",
     "messages_other": "{{count}} ターン",
     "contactTitle": "{{name}}、{{messages}}",
     "unread_other": "未読 {{count}} 件",

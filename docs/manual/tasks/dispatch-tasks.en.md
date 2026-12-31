@@ -102,7 +102,7 @@ A scheduled task with “Folder Access” pauses by itself when the access ends.
 | You turn off “Tasks & Schedules” | At once, running tasks pause. They go on when you turn it on again, with any note they had not read yet. Cards that still ask you to start work go away and come back then |
 | The app quits | Running tasks are marked “Interrupted”. She tells you in the chat the next time you open the app, and goes on when you say so. Tasks in line continue the next time you open the app, and cards that still ask you to start work come back |
 | The computer is asleep when a scheduled task is due | If the app stays open, the task runs once when the computer wakes, however many runs fell in the sleep |
-| The app is not open when a scheduled task is due | If you open it within 6 hours, the task runs once to catch up. After more than 6 hours, this run is skipped, and the list shows “Last Run Not Done” with the reason |
+| The app is not open when a scheduled task is due | If you open it within 6 hours, the task runs once to catch up. After more than 6 hours, this run is skipped, and the list shows “Last Run Didn’t Finish” with the reason |
 | “Tasks & Schedules” is off when a scheduled task is due | This run is skipped and is not done later when you turn it on again |
 
 ## Cost and limits

@@ -41,7 +41,7 @@ related: first-steps, menu-icon, local-data
 
 ## 更新
 
-打开着[自动检查更新](app:settings/about/update)时，应用启动后查一次，之后每 6 小时查一次。每个新版本只在「最近消息」里提示一次，不会自己下载：
+打开着[自动检查更新](app:settings/about/update)时，应用启动后查一次，之后每 6 小时查一次。每个新版本只在「信箱」里提示一次，不会自己下载：
 
 1. 点那条消息，或打开[设置 › 关于](app:settings/about/update)，点「下载」。
 2. 下好后点「立即重启更新」，或者留到下次打开时再装。

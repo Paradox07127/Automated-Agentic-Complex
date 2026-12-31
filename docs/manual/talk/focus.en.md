@@ -48,4 +48,4 @@ It does not turn on the system’s Do Not Disturb. Other apps’ notifications s
 - With [Screen Awareness](app:features/plugins.screen_awareness) on, the summary also shows how long you spent in each kind of app.
 - If you reopen the app during focus and the time is not up, it carries on counting. If the time has already passed, there is no summary for that session. With several rounds, it goes on at the round or break that the time has reached.
 - The timer keeps running while the computer sleeps. If several rounds and breaks have passed when it wakes, she goes straight to the one that is due now and does not tell you what was missed.
-- When she is hidden, DND is on, or you are in a meeting or in a full-screen video or game, the summary and the call back are only shown, not spoken.
+- When she is hidden, Do Not Disturb is on, or you are in a meeting or in a full-screen video or game, the summary and the call back are only shown, not spoken.

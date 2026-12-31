@@ -44,7 +44,7 @@ Run records and logs are kept forever by default. You can change this to 7 or 30
 | Deleted | Kept |
 | --- | --- |
 | All chats and memories | Settings, lists, API Keys and sign-ins |
-| Tasks, reminders, daily reports and activity records; cards on the desktop, unread and recent messages | Operators, appearance and dances |
+| Tasks, reminders, daily and weekly reports, and activity records; cards on the desktop, unread and Mailbox messages | Operators, appearance and dances |
 | Generated and captured motions | Downloaded voice models |
 | Folders you gave access to; you have to give access again | Files she already finished and handed to you |
 | Run records and logs | |
@@ -87,7 +87,7 @@ What an error report has:
 | It has | It does not have |
 | --- | --- |
 | The app version and the system version | Chats, memories and screen content |
-| Which part failed, the error code and the cause | Names and paths of your files, character names, accounts |
+| Which part failed, the error code and the cause | Names and paths of your files, Operator names, accounts |
 | The file and line of the app's own code that failed | The text of the error, and logs |
 | Roughly how often (1, 2–9, 10–99, 100 or more) | When it happened and what you did before |
 

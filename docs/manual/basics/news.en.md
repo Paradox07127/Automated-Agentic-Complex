@@ -68,7 +68,7 @@ The letters come from the release notes on GitHub, fetched at most once an hour.
 
 ## Check for and install updates
 
-[Check for Updates Automatically](app:settings/about/update) is on by default: it checks once at startup, then every 6 hours. It tells you of each new version once, in Recent Messages, and doesn't download anything by itself.
+[Check for Updates Automatically](app:settings/about/update) is on by default: it checks once at startup, then every 6 hours. It tells you of each new version once, in Mailbox, and doesn't download anything by itself.
 
 1. Click that message, or open [Settings › About](app:settings/about/update), then click "Download". A small window at the bottom right of the screen shows the progress and speed, and so does the row.
 2. When the download finishes, click "Restart and Update" in the window or the row. If you don't, it installs the next time you open the app.

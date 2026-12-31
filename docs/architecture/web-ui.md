@@ -307,8 +307,8 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 ### `pages/overview/`（每日简报）
 
-- 作用：类似屏幕使用时间的统计页，分一天、7 天、30 天。URL 带 `range=` 和 `date=`。页内嵌入日报和片段时间线。
-- 入口：`main.html#/overview`；`order` 10。不属于任何插件；`daily_brief` 只管日报那一块，关着时那里是开启它的键。
+- 作用：类似屏幕使用时间的统计页，分一天、7 天、30 天。URL 带 `range=` 和 `date=`。页内嵌入每日简报和片段时间线。
+- 入口：`main.html#/overview`；`order` 10。不属于任何插件；`daily_brief` 只管写出的简报那一块，关着时那里是开启它的键。
 - 数据：agentd `/brief/day`、`/brief/range`、`/memory/sessions`、`/agent/snapshot`、`/agent/runs`、`/sessions`、`/diag/state`、`/attention/summary`、`/observation/briefs`、`DELETE /observation/briefs/:id`（`useBriefs.ts`）、`GET /episodes/:id/evidence`；桥 `feed.subscribe`；`data/conversations`、`data/diag`、`data/episodes`、`data/memory`、`data/roster`、`data/runTools`、`data/runtime`、`data/runtimeSnapshot`。
 - 测试：单测 `overview-page`、`overview-wiring`、`briefs`、`episode-sheet`、`today`；e2e `overview`、`today`、`command-palette`、`nav`、`shell-appearance`；`e2e:smoke`。
 
@@ -388,7 +388,7 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 #### `console`
 
-- 作用：菜单栏图标下的「Agentic Complex 菜单」，自己是一个面板，由原生命令打开和关闭。内容在 `cmd/console`（`ConsoleSlot`、`Tiles`、`Parts`、`model`），最近消息来自 `data/messages.ts`。
+- 作用：菜单栏图标下的「Agentic Complex 菜单」，自己是一个面板，由原生命令打开和关闭。内容在 `cmd/console`（`ConsoleSlot`、`Tiles`、`Parts`、`model`），信箱里的消息来自 `data/messages.ts`。
 - 入口：`stack.html#/console`，`ConsoleRoot.tsx`。
 - 数据：agentd `/desktop/inbox/read`、`/desktop/inbox`、`/stack`、`/sessions`（在自己的应用里等待的会话的名字）；`/desktop/presence` 由原生经桥 `desktop.onPresence` 推来（`hooks/usePresence`）；桥 `feed.subscribe`、`character.list`、`desktop.action`、`window.close`、`window.onVisibility`、`window.openMain`；`data/runtimeSnapshot`。
 - 测试：单测 `console-nav`。

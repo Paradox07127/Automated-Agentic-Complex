@@ -212,7 +212,7 @@ it('sorts and filters 全部 and a list each in its own way', async () => {
   };
   await choose('时长', '时长');
   expect(shown()).toEqual(['乙', '丙', '甲', '丁']);
-  await choose('最近跳过', '最近跳过');
+  await choose('最近跳的', '最近跳的');
   expect(shown()[0]).toBe('丁');
   await openList();
   await choose('有镜头', '有镜头');

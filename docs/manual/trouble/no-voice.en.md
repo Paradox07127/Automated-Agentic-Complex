@@ -36,7 +36,7 @@ When she can’t say a line aloud, a red card beside her gives the reason. It st
 In these cases there is only text, and that is normal:
 
 - When she is hidden, what she says on her own, and reminders, make no sound. When you ask her something, she still speaks.
-- When DND is on, or you are in a meeting or sharing the screen, she does not say greetings, her reactions when you click her, reminders or task results.
+- When Do Not Disturb is on, or you are in a meeting or sharing the screen, she does not say greetings, her reactions when you click her, reminders or task results.
 - While you watch a video or play a game in full screen, she does not say reminders or task results.
 - The first line after a long silence must load the model first, so it is a little slower.
 
