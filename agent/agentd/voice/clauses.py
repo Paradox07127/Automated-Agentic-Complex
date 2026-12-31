@@ -3,27 +3,30 @@ from bisect import bisect_right
 import re
 
 from brain.markers import SOUND, SOUNDS
+from voice.spoken import FACE
 
 CLOSERS = "」』”’）)"
 PUNCT = "。！？!?…" + "，、；：,;:" + CLOSERS  # sentence ends, clause pauses, closers; a clause keeps its punctuation
 QUOTES = "\"'"  # straight quotes: closers after a sentence end only, as elsewhere they may open a quote
 # A shorter clause joins the next: zh (under about 0.8 s of audio leaves a gap); ja (a 1-4 kana clause alone
-# leaves at most 0.07 s); en (about 0.8 s of letters). Counted in characters other than punctuation and
-# spaces; for ja a kanji counts as one kana.
+# leaves at most 0.07 s); en (about 0.8 s of letters). Counted in letters, digits, Han and kana; for ja
+# a kanji counts as one kana.
 MIN_CLAUSE = {"zh": 5, "zh-Hans": 5, "ja": 4, "en": 12}
 # A sentence end, with the closers fed along with it, is a boundary at once, whatever follows goes to the next
 # clause; a full stop is one with the space after it, unless it ends a decimal (1.2.); a run of pauses (and …)
-# is one once a character other than punctuation or space follows it. A , or : between digits (1,024, 3:30) is none.
+# is one once a character other than punctuation or space follows it. A , or : between digits (1,024, 3:30) is none, nor
+# is a 、 after one (1、2、3, and the mark of a list).
 _CLOSER = f"[{CLOSERS}]"
-_PAUSE = r"(?:[，、；：;]|(?<![0-9])[,:]|[,:](?![0-9]))"
+_PAUSE = r"(?:[，；：;]|(?<![0-9])[,:、]|[,:](?![0-9]))"
 _SENTENCE_END = rf"[。！？!?][{CLOSERS}{QUOTES}]*|(?<![0-9]\.[0-9])\.[{CLOSERS}{QUOTES}]*\s+"
 _BOUNDARY = re.compile(_SENTENCE_END + rf"|(?:…|{_PAUSE})[…，、；：,;:{CLOSERS}\s]*(?=[^{PUNCT}\s])")
 # For Breeze: clause 0 may end at its first pause once long enough (FIRST_CLAUSE_CJK / FIRST_CLAUSE_NON_CJK), to cut
-# time-to-first-audio; any clause ends at a sentence end, where the emotion changes, and, once longer than LONGEST
+# time-to-first-audio, and once enough of its sentence for a clause has come after it, as Breeze adds stray sounds to a
+# request of a word or two; any clause ends at a sentence end, where the emotion changes, and, once longer than LONGEST
 # characters, at its last pause before LONGEST, else at its first pause after it; a pause keeps the closers after it.
 _SENTENCE = re.compile(_SENTENCE_END)
 _PAUSE_END = re.compile(rf"{_PAUSE}{_CLOSER}*(?!{_CLOSER}|$)")
-_FIRST_PAUSE_END = re.compile(rf"(?:{_PAUSE}|—+){_CLOSER}*(?!—|{_CLOSER}|$)")
+_FIRST_PAUSE_END = re.compile(rf"(?:{_PAUSE}|—+(?![0-9])){_CLOSER}*(?!—|{_CLOSER}|$)")
 FIRST_CLAUSE_CJK = 8
 FIRST_CLAUSE_NON_CJK = 18
 LONGEST = 60
@@ -37,7 +40,7 @@ _PLAIN = re.compile(r"[^`*_\[(h\n]+")
 
 
 def _sounded(char):
-    return char not in PUNCT and char not in QUOTES and char != "—" and not char.isspace()
+    return char.isalnum() or char in "★☆♠♥♣♦"  # the symbols that spoken.py says
 
 
 def _cjk(char):
@@ -95,7 +98,8 @@ class ClauseSplitter:
         """What is left once the reply is over, however short."""
         self._clean(final=True)
         out = self._cut()
-        if not self._count(len(self._text))[0]:  # spaces and closers only: they belong to the clause before
+        # Spaces, closers, emoji or a face: they belong to the clause before, as a request of their own is said as a noise.
+        if not self._count(len(self._text))[0] or FACE.fullmatch(self._text):
             return out
         return out + [self._take(len(self._text))]
 
@@ -260,7 +264,8 @@ class ClauseSplitter:
         return next((m.end() for m in boundary.finditer(self._text) if self._long_enough(m.end())), None)
 
     def _breeze_end(self):
-        ends = [self._end(_SENTENCE)]
+        sentence = self._end(_SENTENCE)
+        ends = [sentence]
         # A change whose place is cleaned: the clause before it ends there, before an inline sound it falls in.
         while self._changes and self._changes[0] <= self._fed:
             at = bisect_right(self._ends, self._changes[0])
@@ -270,8 +275,9 @@ class ClauseSplitter:
                 break
             self._changes.pop(0)
         if self._first:
-            ends.append(next((m.end() for m in _FIRST_PAUSE_END.finditer(self._text)
-                              if self._long_enough(m.end(), first=True)), None))
+            come = self._count(sentence or len(self._text))[0]
+            ends.append(next((m.end() for m in _FIRST_PAUSE_END.finditer(self._text) if self._long_enough(m.end(), first=True)
+                              and come - self._count(m.end())[0] >= self.shortest), None))
         if len(self._text) > LONGEST:
             pauses = [m.end() for m in _PAUSE_END.finditer(self._text) if self._long_enough(m.end())]
             early = [end for end in pauses if end <= LONGEST]
