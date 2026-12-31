@@ -37,7 +37,9 @@ GIVE = 0.02  # metres that the hips come down for a foot to keep her knee as ben
 STEADY, BRISK = 0.10, 0.5  # seconds over which hips that stand are steadied, and m/s at which over half as long; else they run on past a sudden stop
 SWING = 4.0  # m/s: fastest a foot that lifts leaves its place; a leg taken for the other jumps faster
 RUNS = 0.40  # m/s, slower than a walk: where the floor of a clip runs faster under a foot, the foot goes with it
-TOUCH = (0.16, 0.34)  # metres from a wrist to the middle of the head: within the first the hand keeps its place on her head
+# Metres from the person's wrist to the middle of the head, to the line from hips to neck, to the other wrist and to a knee:
+# within the first of a pair the hand keeps its place there on her, past the second it only points the same way.
+TOUCH, AT_TRUNK, TOGETHER, AT_KNEE = (0.16, 0.34), (0.18, 0.30), (0.16, 0.40), (0.14, 0.28)
 # The body model at rest, RH Y-up metres, x to its left: what the turns of the trunk, head and feet are measured from.
 REST = {0: (0, 1.588, .155), 3: (.075, 1.597, .027), 4: (-.075, 1.597, .027), 5: (.176, 1.419, -.032), 6: (-.176, 1.419, -.032),
         9: (.082, .906, .005), 10: (-.082, .906, .005), 15: (.178, .018, .123), 16: (.241, .012, .079), 17: (.185, .027, -.094),
@@ -275,6 +277,7 @@ class MocapRetarget:
 
         self.rig_legs = np.array([_leg_length({name: rest[i] for name, i in ids.items()}, side) for side in 'LR'])
         self.rig_leg = self.rig_legs[0]
+        self.rig_arm = sum(float(np.linalg.norm(rest[ids['left' + b]] - rest[ids['left' + a]])) for a, b in (('UpperArm', 'LowerArm'), ('LowerArm', 'Hand')))
         self.neck = self.body.at.get('neck', self.body.at['head'])
         self.ends = rig.restR[[ids[limb[2]] for limb in LIMBS]]
         # Per side the hand's turn from the basis of the index's and the little finger's directions; those sides that lack either are left out.
@@ -398,7 +401,7 @@ class MocapRetarget:
         t[:, rig.hips], held = self._path(pts, X[:, 0, 1] - low, under - low[:, None], contacts, weights, scale, state, dt)
         X += np.matvec(body.root[:3, :3], t[:, rig.hips])[:, None]
         t[:, rig.hips] += np.matvec(np.linalg.inv(body.root[:3, :3]), self._plant_feet(W, X, over, others - low, weights, held, state, dt))
-        self._place_hands(W, X, pts, head_turn, touch, scale)
+        self._place_hands(W, X, pts, head_turn, touch, scale, palms)
         self._clear_hands(W, X)
         self._bend_on_hinges(W, X)
         q[:, body.nodes] = body.local(W)
@@ -481,15 +484,28 @@ class MocapRetarget:
         self.body.reach(W, X, np.arange(len(W))[:, None], LEGS, goal, bend + 0.02 * knee_forward[:, None])
         return way
 
-    def _place_hands(self, W, X, pts, head_turn, touch, scale):
-        """A hand at the head keeps its place on it: her arms and head have other proportions than the person's."""
-        off = np.stack([pts['leftHand'], pts['rightHand']], 1) - pts['head'][:, None]
-        share = touch * np.clip((TOUCH[1] - np.linalg.norm(off, axis=-1)) / (TOUCH[1] - TOUCH[0]), 0.0, 1.0)
-        frames, arms = np.nonzero(share)
+    def _place_hands(self, W, X, pts, head_turn, touch, scale, palms):
+        """A hand at the head, the trunk, a knee or the other hand keeps its place there: her arms, trunk and head have other proportions than
+        the person's, and hands that only point the same way would miss each other or cross."""
+        shoulders, elbows, hands, knees = (np.stack([pts[bone(side, part)] for side in 'LR'], 1) for part in ('UpperArm', 'LowerArm', 'Hand', 'LowerLeg'))
+        upper, _, ends = self.body.limbs[ARMS].T
+        now = X[:, ends]
+        size = self.rig_arm / (np.linalg.norm(elbows - shoulders, axis=-1) + np.linalg.norm(hands - elbows, axis=-1)).mean(1)[:, None, None]
+        trunk = np.linalg.norm(hands - style_retarget.segment_closest(hands, pts['hips'][:, None], pts['neck'][:, None]), axis=-1)
+        apart = np.linalg.norm(hands[:, :1] - hands[:, 1:], axis=-1)
+        near = lambda far, reach: np.clip((reach[1] - far) / (reach[1] - reach[0]), 0.0, 1.0)
+        ears = X[:, None, self.body.at['head']] + np.matvec(head_turn, self.ears)[:, None]
+        # Of each: how firmly, where on her, and from where on the person at what size.
+        spots = [(near(np.linalg.norm(hands - pts['head'][:, None], axis=-1), TOUCH), ears, pts['head'][:, None], scale),
+                 (np.maximum(near(trunk, AT_TRUNK), near(apart, TOGETHER)), X[:, upper].mean(1, keepdims=True), shoulders.mean(1, keepdims=True), size)]
+        spots += [(near(np.linalg.norm(hands - knees[:, k, None], axis=-1), AT_KNEE), X[:, self.body.limbs[LEGS[k], 1], None], knees[:, k, None], scale) for k in (0, 1)]
+        shares = np.array([share for share, *_ in spots])
+        off = sum(share[..., None] * (hers + (hands - his) * by - now) for share, hers, his, by in spots) / np.maximum(shares.sum(0), 1.0)[..., None]
+        goal = now + touch[..., None] * off
+        goal[..., 1] = np.maximum(goal[..., 1], palms)
+        frames, arms = np.nonzero((goal != now).any(-1))
         if len(frames):
-            ears = X[frames, self.body.at['head']] + np.matvec(head_turn[frames], self.ears)
-            now = X[frames, self.body.limbs[arms, 2]]
-            self.body.reach(W, X, frames, arms, now + share[frames, arms, None] * (ears + off[frames, arms] * scale - now))
+            self.body.reach(W, X, frames, arms, goal[frames, arms])
 
     def _clear_hands(self, W, X):
         """Arm IK that moves the hands out of the torso capsule, then apart."""

@@ -274,7 +274,7 @@ class MocapRetargetTests(unittest.TestCase):
         for unseen in ((), (62,)):
             pose = self.rt.step_live(live_frame(joints, unseen=unseen), LiveRetargetState())
             turns[unseen] = {node: q for node, *q in pose['bones']}[self.rt.rig.humanoid['leftUpperArm']]
-        with mock.patch.object(mocap_retarget, 'TOUCH', (0.0, 0.001)):  # no hand is near her head
+        with mock.patch.multiple(mocap_retarget, **dict.fromkeys(('TOUCH', 'AT_TRUNK', 'TOGETHER', 'AT_KNEE'), (0.0, 0.001))):  # no hand is near anything
             pose = self.rt.step_live(live_frame(joints), LiveRetargetState())
         free = {node: q for node, *q in pose['bones']}[self.rt.rig.humanoid['leftUpperArm']]
         self.assertGreater(np.abs(np.subtract(turns[()], free)).max(), 0.01)
@@ -322,6 +322,27 @@ class MocapRetargetTests(unittest.TestCase):
             trunk = [world[self.rt.rig.humanoid[name], 1, 3] for name in ('hips', 'chest', 'head')]
             self.assertGreater(min(trunk), 0.08, tilt)
             self.assertLess(min(trunk), 0.12, tilt)
+
+    def test_hands_that_meet_do_so_on_her(self):
+        rig, joints = self.rt.rig, _synthetic_mhr70()[0].astype(float)
+        joints[[7, 8]] = [[0.30, 1.14, 0.05], [-0.30, 1.14, 0.05]]
+        joints[[62, 41]] = [[0.03, 1.15, 0.30], [-0.03, 1.15, 0.30]]
+        joints[[5, 6], 0] *= 1.5  # a person of far wider shoulders than hers
+        world = self._stands(joints)[0]
+        left, right = (world[rig.humanoid[side + 'Hand'], 0, 3] for side in ('left', 'right'))
+        self.assertGreater(left - right, 0)
+        self.assertLess(left - right, 0.08)
+
+    def test_a_hand_that_rests_on_the_knee_does_so_on_her(self):
+        """Somebody who squats and leans over their knees."""
+        rig, state, joints = self.rt.rig, LiveRetargetState(), _synthetic_mhr70()[0].astype(float)
+        joints[[0, 3, 4, 5, 6, 7, 8, 41, 62, 69], 1:] += [-0.45, 0.25]
+        joints[[9, 10], 1] -= 0.40
+        joints[[11, 12]] += [0, 0, 0.38]
+        joints[[7, 62]] = [[0.30, 0.75, 0.33], [0.12, 0.55, 0.42]]
+        world = self._stands(joints, state=state)[0]
+        off = world[rig.humanoid['leftHand'], :3, 3] - world[rig.humanoid['leftLowerLeg'], :3, 3]
+        np.testing.assert_allclose(off, state.scale * (joints[62] - joints[11]), atol=0.02)
 
     def test_hips_that_stop_fast_do_not_run_on(self):
         stand = _synthetic_mhr70()[0].astype(float)
