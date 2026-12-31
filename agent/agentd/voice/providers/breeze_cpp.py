@@ -21,6 +21,7 @@ from voice.providers.local_engine import HEALTH_S, REASON_CHARS, LocalEngine, Lo
 from voice.providers.local_proc import READY
 from voice.reasons_generated import BAD_STREAM, ENGINE_NOT_READY, UNREACHABLE, UNSUPPORTED_NO_REFERENCE
 from voice.speech import auth_headers, connect, endpoint, get, read_capped
+from voice.spoken import broken
 from voice.tuning import BREEZE_INSTRUCTIONS, breeze_clause_cfg
 
 SAMPLE_RATE = 24000  # the stream's PCM is 24 kHz mono s16le
@@ -42,7 +43,7 @@ def speech_fields(tuning, request):
     # breeze-server's own seed is a fixed 42, which would say each line alike.
     seed = secrets.randbelow(2**31) if tuning["seed"] is None else tuning["seed"]
     # Without the line break the model often stops while the last sound is still going.
-    fields = {"text": request.text + "\n", "instruction": instruction, "cfg_scale": str(cfg), "seed": str(seed)}
+    fields = {"text": broken(request.text) + "\n", "instruction": instruction, "cfg_scale": str(cfg), "seed": str(seed)}
     fields.update({name: str(tuning[name]) for name in ("temperature", "top_k") if tuning[name] is not None})
     return fields
 

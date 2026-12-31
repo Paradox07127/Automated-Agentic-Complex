@@ -394,6 +394,22 @@ class BreezeEngineTest(unittest.TestCase):
         self.speak(self.engine(server, self.resolver))
         self.assertEqual(server.speeches[0]["text"].replace("\r\n", "\n"), "你好。\n")
 
+    def test_a_word_the_model_says_wrong_whole_goes_out_with_a_space_in_it_and_is_reported_as_written(self):
+        texts = ["先看一下环境变量，", "再把环境变量和字符串改掉。", "全局变量不用动。"]
+        server = BreezeServer(self, TOKEN)
+        relay = support.speech_relay(None, 1, engine=lambda _: self.engine(server, self.resolver))
+        relay.hold(60)
+        utterance = relay.begin_utterance("line")
+        for text in texts:
+            relay.add_clause(utterance, text)
+        relay.end_utterance(utterance)
+        relay.release()
+        support.until(self, lambda: all(c["state"] == "ready" for c in relay.utterance(utterance)))
+        self.assertEqual([fields["text"].strip() for fields in server.speeches],
+                         ["先看一下环境 变量，", "再把环境 变量和字符 串改掉。全局变量不用动。"])
+        self.assertEqual([c["text"] for c in relay.utterance(utterance)], texts)
+        self.assertEqual([item["data"]["norm_text"] for item in relay.lines.since(0) if item["data"]["event"] == "segment"], texts)
+
     def test_a_new_choice_or_clip_is_spoken_from_the_next_clause_on(self):
         library = Library(self.dir / "library")
         library.install(support.pack(FIXTURE, self.dir / "voiced.acchar"))

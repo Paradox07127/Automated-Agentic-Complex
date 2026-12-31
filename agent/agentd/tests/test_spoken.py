@@ -11,7 +11,7 @@ class SpokenTest(unittest.TestCase):
     def test_a_voice_that_reads_english_gets_the_text_as_written(self):
         as_written = ("16GB 内存，MP3，3:20 出发，90s 的歌，v1.2.3，config.json", "$1,299，¥1.5万，-3.5℃，127.0.0.1，等 30s，跑了 5km",
                       "用 VS Code 看 GitHub 的 PR #12", "2 * 3，a*b，2**3，C# 和 F#", "真好笑[笑]，(laugh)要3.5 GB[叹气](clears throat)。",
-                      "🎉", "**")
+                      "🎉", "**", "先把环境变量改一下")
         for written, said in (*((text, text) for text in as_written),
                               ("## 标题\n* 用 `MP3` 和 **16GB**🎉", "标题\n用 MP3 和 16GB"),
                               ("♠A，★★★ 和 ☆", "黑桃A，3星 和 星")):

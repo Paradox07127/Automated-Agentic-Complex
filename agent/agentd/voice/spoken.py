@@ -3,6 +3,8 @@ Markdown marks and emoji. spoken_zh, for a Chinese voice: rewritten into text it
 rule here read fewer words wrong than leaving the text to the TTS frontend, which reads other digits, dates, % and ℃
 correctly. That TTS server cuts a clause at every : and . before the frontend sees it (gsv.cpp svc_core.h is_punct),
 digits on both sides too, so times and decimals are spelled out here."""
+import json
+from pathlib import Path
 import re
 
 WORDS = {  # lower case, separators removed
@@ -54,11 +56,20 @@ _TIME = re.compile(_CLOCK + r"(?![\d:])")
 _DOTTED = re.compile(r"(?<![\d.])\d+(?:\.\d+){2,}(?!\.?\d)")  # 1.2.3, 127.0.0.1
 _DECIMAL = re.compile(r"(?:(?<![\d.])(-))?(?<![\d.])(\d+)\.(\d+)(?![.\d])(%|℃)?")
 _SOUNDED = re.compile(r"[A-Za-z0-9\u3400-\u9fff]")
+# Words Breeze garbles, as its model holds each as one token; the space in each splits it into parts it says right.
+BREEZE_BREAKS = Path(__file__).with_name("breeze_breaks.json")
+_BROKEN = {word.replace(" ", ""): word for word in json.loads(BREEZE_BREAKS.read_text(encoding="utf-8"))}
+_GARBLED = re.compile("|".join(sorted(_BROKEN, key=len, reverse=True)))
 
 
 def spoken_breeze(written):
     text = _symbols(_MARKS.sub("", written))
     return text if _SOUNDED.search(text) else written
+
+
+def broken(text):
+    """text for breeze-server's request, with a space in each word it garbles whole."""
+    return _GARBLED.sub(lambda m: _BROKEN[m[0]], text)
 
 
 def spoken_zh(written):
