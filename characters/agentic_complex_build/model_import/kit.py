@@ -3,7 +3,7 @@
 _MetallicGlossMap: red metal, green reflectance, blue occlusion, alpha smoothness; on hair green masks the highlight and alpha the
 second one."""
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import functools
 import hashlib
 import re
@@ -335,6 +335,38 @@ def painted_hair():
     return {'_LineMap': solid((36, 36, 36, 255)), '_MetallicGlossMap': solid((0, 53, 248, SECOND_HIGHLIGHT))}
 
 
+def varied(model, materials, made):
+    """The Parts `made`, each before those of its material's Variants. The model takes their materials, meshes and switches in here, after it is measured,
+    for a look that is off must not change the others."""
+    switches, copies, repainted = model.switches, [], {}
+    for v in model.variants:
+        at = len(model.materials); copies.append((v, at)); repainted.setdefault(v.material, set()).update(v.on); model.materials.append(v.made)
+        if materials is not model.materials:materials.append(v.made)
+        for s in switches:
+            for held in (s.shows, s.hides):held += [at]*(v.material in held)
+        for k in v.on:switches[k].shows.append(at)
+        for k in v.off:switches[k].hides.append(at)
+    for i, on in repainted.items():
+        for k in sorted(on):switches[k].hides.append(i)
+    @functools.cache
+    def copy(i, n):
+        """Mesh i as the n-th of the copies has it."""
+        v, at = copies[n]; mesh = model.meshes[i]; model.meshes.append(replace(mesh, material=at, uvs=v.uvs.get(i, mesh.uvs), like=i))
+        for e in model.expressions.values():e.binds += [(len(model.meshes)-1, key, weight) for j, key, weight in e.binds if j == i]
+        return len(model.meshes)-1
+    out = []
+    for p in made:
+        out.append(p)
+        for n, (v, at) in enumerate(copies):
+            if v.material != p.material:continue
+            kind = p.kind
+            if v.made.alpha == 'blend' and kind in ('face', 'brow'):kind = 'overlay'
+            elif v.made.alpha == 'blend' and kind in ('skin', *CLOTHS):kind = 'glass'
+            elif kind in ('cloth', 'cut'):kind = 'cloth' if cutout.alpha(v.made) is None else 'cut'
+            out.append(Part(f'{kind}{at}', kind, at, [(copy(i, n), mask, sheet) for i, mask, sheet in p.pieces]))
+    return out
+
+
 def parts(model, decisions):
     """(the model's Parts in the order they are drawn, what paint() gives them their textures by); lifts the see-through layers off the face."""
     materials = settled(model); measured = levels(model, materials, decisions); out = {}
@@ -345,7 +377,7 @@ def parts(model, decisions):
             kind = 'cut' if KINDS[k] == 'cloth' and cutout.alpha(materials[material]) is not None else KINDS[k]
             part = out.setdefault((kind, material), Part(f'{kind}{material}', kind, material)); part.pieces.append((d.mesh, d.kinds == k, d.sheet))
     layers = sorted((p for p in out.values() if p.kind == 'overlay'), key=lambda p: materials[p.material].order); cutout.lift(model, layers)
-    return layers+[p for p in out.values() if p.kind != 'overlay'], (materials, measured, [*out.values()])
+    made = varied(model, materials, layers+[p for p in out.values() if p.kind != 'overlay']); return made, (materials, measured, made)
 
 
 def paint(model, told, shade=lambda part: None, source=None, read=None):

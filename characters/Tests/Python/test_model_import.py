@@ -25,9 +25,10 @@ for _side, _x in (('left', 1), ('right', -1)):
                  _side+'UpperLeg': ('hips', (.07*_x, .75, 0)), _side+'LowerLeg': (_side+'UpperLeg', (.07*_x, .4, 0)), _side+'Foot': (_side+'LowerLeg', (.07*_x, .06, 0))})
 
 
-def png(rgb):
+def png(left, right=None):
+    """Two texels by two of one colour, or of one a column; with an alpha where they have one."""
     def chunk(kind, data):return struct.pack('>I', len(data))+kind+data+struct.pack('>I', zlib.crc32(kind+data))
-    return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR', struct.pack('>IIBBBBB', 2, 2, 8, 2, 0, 0, 0))+chunk(b'IDAT', zlib.compress((b'\0'+bytes(rgb)*2)*2))+chunk(b'IEND', b'')
+    return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR', struct.pack('>IIBBBBB', 2, 2, 8, 6 if len(left) == 4 else 2, 0, 0, 0))+chunk(b'IDAT', zlib.compress((b'\0'+bytes(left)+bytes(right or left))*2))+chunk(b'IEND', b'')
 
 
 def write_vrm(path, legacy=False, edit=lambda doc: None):

@@ -75,6 +75,8 @@ class Mesh:
     morphs: dict[str, tuple[np.ndarray, np.ndarray]] = field(default_factory=dict)
     # How far the gaze moves each vertex, in metres; only irises move. check() fills it.
     gaze: np.ndarray | None = None
+    # The mesh it is the copy of in another Variant, as an index into Model.meshes.
+    like: int | None = None
 
 
 @dataclass
@@ -137,6 +139,18 @@ class Switch:
 
 
 @dataclass
+class Variant:
+    """What a material turns into while some switches are on; kit.parts() draws its pieces once more for it."""
+    material: int
+    made: Material
+    # Those of its meshes' vertices by mesh, where they are others.
+    uvs: dict[int, np.ndarray]
+    # Indices into Model.switches: those that are on, and those that are off.
+    on: list[int]
+    off: list[int]
+
+
+@dataclass
 class Constraint:
     """A bone that takes a share of another's turn from its rest: twist and fold bones."""
     bone: int
@@ -188,6 +202,7 @@ class Model:
     colliders: list[Collider] = field(default_factory=list)
     constraints: list[Constraint] = field(default_factory=list)
     switches: list[Switch] = field(default_factory=list)
+    variants: list[Variant] = field(default_factory=list)
     # What the file has and the import leaves out: codes for the report.
     left_out: list[str] = field(default_factory=list)
     # A file's own name of a morph -> (its key in Mesh.morphs, the part of the face it is listed under), of a file for MMD.

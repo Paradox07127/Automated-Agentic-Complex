@@ -11,9 +11,10 @@ def read(model):
     """([the settings], material -> the condition it is drawn under, False for never)."""
     settings, conditions, taken = [], {}, set()
     for s in model.switches:
-        part = OFF.sub('', s.name.split('·')[-1]).strip(' _-') if s.hides and not s.shows else ''
+        if not (s.shows or s.hides):continue
+        named = s.name.split('·')[-1]; part = OFF.sub('', named).strip(' _-')
         # Named for the part, it is on while the part shows; else on is what the file's own switch does.
-        names_part = part and part != s.name.split('·')[-1]; name = mod_settings.label(part if names_part else s.name)
+        names_part = part and s.hides and not s.shows and OFF.search(named); name = mod_settings.label(part if names_part else s.name)
         if name is None:name = mod_settings.label(model.materials[(s.shows or s.hides)[0]].name) or '#%d' % (len(settings)+1)
         key = mod_settings.setting_id(s.name, taken); taken.add(key); setting = mod_settings.Setting(key, name, {}, [{}, {}])
         settings.append(dict(id=key, name=name, category=mod_settings.category(setting, [dict(mesh='')]), default=0, values=[dict(value=v, **(dict(hidden=True) if v == int(bool(names_part)) else {})) for v in (0, 1)]))

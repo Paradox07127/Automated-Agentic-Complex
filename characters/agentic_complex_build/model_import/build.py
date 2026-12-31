@@ -75,11 +75,13 @@ def tangents(p, normal, uv, triangles):
 
 
 def smooth_normals(model):
-    p, n = (np.concatenate([getattr(m, a) for m in model.meshes]) for a in ('positions', 'normals'))
+    own = [m for m in model.meshes if m.like is None]; p, n = (np.concatenate([getattr(m, a) for m in own]) for a in ('positions', 'normals'))
     _, first, place = np.unique(np.round(p, 5), axis=0, return_index=True, return_inverse=True); place = place.reshape(-1)
     group = 2*place+((n*n[first][place]).sum(1) < -.2); total = np.zeros((2*len(first), 3)); np.add.at(total, group, n); out = total[group]
     size = np.linalg.norm(out, axis=1, keepdims=True); out = np.where(size > 1e-6, out/np.maximum(size, 1e-6), n)
-    return np.split(out, np.cumsum([len(m.positions) for m in model.meshes])[:-1])
+    out = iter(np.split(out, np.cumsum([len(m.positions) for m in own])[:-1])); made = []
+    for m in model.meshes:made.append(next(out) if m.like is None else made[m.like])
+    return made
 
 
 def strands(p, normal, tangent, head):

@@ -120,10 +120,11 @@ class Shade:
         value = self.values[curve]
         if all(getattr(self.model.materials[part.material], a) is None for a in ('color', 'metal_map', 'normal', 'emission')):
             for i, mask, _ in part.pieces:
-                mesh = self.model.meshes[i]; at = np.unique(mesh.triangles[mask]); mesh.uvs = mesh.uvs.copy(); mesh.uvs[at] = np.stack([(value[self.first[i]+at]+.5)/256*.96+.02, np.full(len(at), .5)], 1)
+                mesh = self.model.meshes[i]; at = np.unique(mesh.triangles[mask]); mesh.uvs = mesh.uvs.copy(); mesh.uvs[at] = np.stack([(value[self.first[i if mesh.like is None else mesh.like]+at]+.5)/256*.96+.02, np.full(len(at), .5)], 1)
             return np.tile(((np.arange(256)+.5)/256-.02)/.96*256-.5, (4, 1)).clip(0, 255)
-        t = np.concatenate([self.model.meshes[i].triangles[mask]+self.first[i] for i, mask, _ in part.pieces])
-        p, uv = self.places[t], self.uvs[t]; area = np.linalg.norm(np.cross(p[:, 1]-p[:, 0], p[:, 2]-p[:, 0]), axis=1); a, b = uv[:, 1]-uv[:, 0], uv[:, 2]-uv[:, 0]
+        # The copy of a mesh in another look lies where the mesh does.
+        meshes = [(self.model.meshes[i], i if self.model.meshes[i].like is None else self.model.meshes[i].like, mask) for i, mask, _ in part.pieces]
+        t = np.concatenate([m.triangles[mask]+self.first[i] for m, i, mask in meshes]); p, uv = self.places[t], np.concatenate([m.uvs[m.triangles[mask]] for m, _, mask in meshes]); area = np.linalg.norm(np.cross(p[:, 1]-p[:, 0], p[:, 2]-p[:, 0]), axis=1); a, b = uv[:, 1]-uv[:, 0], uv[:, 2]-uv[:, 0]
         side = np.sqrt(area.sum()/max(abs(a[:, 0]*b[:, 1]-a[:, 1]*b[:, 0]).sum(), 1e-9))/(TEXEL*self.unit)
         if side > CRAMPED*SIDES[1]:return None
         side = int(np.clip(2**np.ceil(np.log2(max(side, 1))), *SIDES))

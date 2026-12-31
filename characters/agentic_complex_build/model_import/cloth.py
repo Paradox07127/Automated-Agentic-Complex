@@ -175,6 +175,8 @@ def body(model, fit, moves):
     for b, bone in enumerate(model.bones):swings[b] = b in moves or b in fit.follows or b in fit.copies or bone.parent >= 0 and swings[bone.parent] and b in fit.own
     points, nodes = [], []
     for m in model.meshes:
+        # A copy in another look would count her body once more.
+        if m.like is not None:continue
         most = np.take_along_axis(m.joints, m.weights.argmax(1)[:, None], 1)[:, 0]; on = (m.weights.max(1) > .5) & ~swings[most]; points.append(fit.placed(m)[on]); nodes.append(carrier[most[on]])
     return np.concatenate(points), np.concatenate(nodes)
 
@@ -185,6 +187,7 @@ def hems(model, fit):
     for b, bone in enumerate(model.bones):
         if b in fit.own and bone.parent >= 0:under.setdefault(bone.parent, []).append(b)
     for m in model.meshes:
+        if m.like is not None:continue
         most = np.take_along_axis(m.joints, m.weights.argmax(1)[:, None], 1)[:, 0]; p = fit.placed(m)
         for b in np.unique(most):
             if int(b) in fit.own:held.setdefault(int(b), []).append(p[most == b])

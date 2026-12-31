@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 import heapq
 from importlib import resources
+from itertools import combinations
 import json
 import posixpath
 import re
@@ -13,7 +14,7 @@ import numpy as np
 from ..mmd.rotation import as_matrix, qmul
 from . import images
 from .bone_names import ancestors
-from .model import REQUIRED, Bone, Collider, Constraint, Expression, Info, Material, Mesh, Model, Painted, Rigid, Spring, Switch, bad_model, check, known, normals
+from .model import REQUIRED, Bone, Collider, Constraint, Expression, Info, Material, Mesh, Model, Painted, Rigid, Spring, Switch, Variant, bad_model, check, known, normals
 from .parts import linear
 
 # Metres in the file's unit, and the height in metres of a model that comes out no person's size with it.
@@ -23,6 +24,10 @@ HEIGHTS = .3, 3.
 AXES = np.array([1., 1, -1])
 # The most rows of a file's group morphs, those of the morphs in them counted again for each group.
 MAX_SPREAD = 2**26
+# Up to this many switches that repaint one material mix: each doubles its copies.
+MIXED = 3
+# Copies of materials a model has at most: the player takes 1024 pieces, and a copy may be one more in the outlines.
+MAX_COPIES = 384
 # The part of the face each of the file's lists of morphs is for; what is in no such list, such as a blush, goes with the brows, which speech leaves alone.
 PANELS = {1: 'brow', 2: 'eye', 3: 'mouth'}
 # Bone flags.
@@ -185,17 +190,18 @@ class File:
         self.materials = [(*m[:4], within(m[4], len(self.textures), m[0]), *m[5:]) for m in self.materials]
         for k, (name, kind, rows) in enumerate(self.morphs):
             # A group may hold none, and a change of a material may be one of all.
-            least, count = {0: (-1, len(self.morphs)), 1: (0, len(self.positions)), 2: (0, n), 8: (-1, len(self.materials))}.get(kind, (None, 0))
+            least, count = {0: (-1, len(self.morphs)), 1: (0, len(self.positions)), 2: (0, n), 3: (0, len(self.positions)), 8: (-1, len(self.materials))}.get(kind, (None, 0))
             if least is None or not len(rows):continue
             sound = (rows['i'] >= least) & (rows['i'] < count)
             for column in set(rows.dtype.names)-{'i', 'adds'}:sound &= np.isfinite(rows[column]).reshape(len(rows), -1).all(1)
             if not sound.all():self.damaged.append(name); self.morphs[k] = name, kind, rows[sound]
 
     def read_material(self):
-        """(name, diffuse RGBA, ambient RGB, whether two-sided, texture, how many corners it draws, whether it has an outline, how strongly it shines)."""
+        """(name, diffuse RGBA, ambient RGB, whether two-sided, texture, how many corners it draws, whether it has an outline, how strongly it shines,
+        specular RGB and power, its line's RGBA and width)."""
         d = self.d; name, english = self.text(), self.text()
-        diffuse = np.array(d.one('4f')); shine = d.one('4f'); ambient = np.array(d.one('3f')); flags = d.one('B'); d.one('5f'); texture = self.index(self.texture)
-        self.index(self.texture); d.one('B'); shared = d.one('B'); d.one('B') if shared else self.index(self.texture); self.text(); return name or english, diffuse, ambient, bool(flags & 1), texture, d.one('i'), bool(flags & OUTLINED), float(np.clip(max(shine[:3]), 0, 1))
+        diffuse = np.array(d.one('4f')); shine = d.one('4f'); ambient = np.array(d.one('3f')); flags = d.one('B'); line = d.one('5f'); texture = self.index(self.texture)
+        self.index(self.texture); d.one('B'); shared = d.one('B'); d.one('B') if shared else self.index(self.texture); self.text(); return name or english, diffuse, ambient, bool(flags & 1), texture, d.one('i'), bool(flags & OUTLINED), float(np.clip(max(shine[:3]), 0, 1)), shine, line
 
     def read_bone(self):
         d = self.d; name, english = self.text(), self.text(); head = np.array(d.one('3f')); parent = self.index(self.bone); d.one('i'); flags = d.one('H')
@@ -403,6 +409,8 @@ def displacements(file, left_out):
     out, rows_left = {}, MAX_SPREAD; total = np.zeros_like(file.positions)
     for i, (name, kind, rows) in enumerate(file.morphs):
         if kind == 8:continue
+        # Those of a picture's places are switches.
+        if kind == 3:continue
         if kind > 2:left_out.append(('uv_morph:' if kind < 8 else 'physics_morph:' if kind == 10 else 'flip_morph:')+name); continue
         bones, touched = [], np.zeros(len(total), bool)
         shares = spread(file.morphs, i) if kind == 0 else {i: 1.}; rows_left -= sum(len(file.morphs[j][2]) for j in shares) if kind == 0 else 0
@@ -422,25 +430,93 @@ def displacements(file, left_out):
     return out
 
 
+def changes(file, k):
+    """(material -> (what the morph k multiplies its 28 numbers by, what it adds to them), (the vertices whose place on their picture it moves,
+    how far), None where it moves none): diffuse RGBA, specular RGB and power, ambient RGB, the line's RGBA and width, then an RGBA of its picture, sphere and ramp."""
+    marks, moved = {}, None
+    for j, share in (spread(file.morphs, k) if file.morphs[k][1] == 0 else {k: 1.}).items():
+        _, kind, rows = file.morphs[j]
+        if kind == 3 and len(rows):
+            if moved is None:moved = np.zeros_like(file.uvs)
+            np.add.at(moved, rows['i'], rows['v'][:, :2]*share)
+        elif kind == 8:
+            for r in rows:
+                for i in range(len(file.materials)) if r['i'] < 0 else [int(r['i'])]:
+                    factors, sums = marks.setdefault(i, (np.ones(28), np.zeros(28)))
+                    if r['adds']:sums += share*r['v']
+                    else:factors *= 1-share+share*r['v']
+    # A picture repeats: a move by whole ones shows nothing.
+    if moved is not None:at = np.flatnonzero((abs(moved-np.rint(moved)) > 1e-5).any(1)); moved = (at, moved[at]) if len(at) else None
+    return marks, moved
+
+
+def dressed(row, marks):
+    """(a material's record after changes(), what multiplies its picture, what is added to it)."""
+    name, diffuse, ambient, both, texture, corners, outlined, _, specular, line = row
+    factors, sums = np.prod([f for f, _ in marks], 0)*np.ones(28), np.sum([s for _, s in marks], 0)+np.zeros(28); v = np.r_[diffuse, specular, ambient, line]*factors[:16]+sums[:16]
+    # A file may leave the line's numbers empty and still ask for one.
+    outlined = outlined and not min(v[14:]) <= 1e-3 < min(line[3:]); return (name, v[:4], v[8:11], both, texture, corners, outlined, float(np.clip(max(v[4:7]), 0, 1)), v[4:8], v[11:]), factors[16:20], sums[16:20]
+
+
+def repainted(pixels, factor, added):
+    """A picture as MikuMikuDance shows it once a morph changes it: the alphas are how much of the picture, and how much more of it, is left."""
+    out = 1+(pixels[..., :3]/255*factor[:3]-1)*factor[3]; out = np.clip(out+(out-1)*added[3], 0, 1)+added[:3]
+    return np.concatenate([np.rint(255*out.clip(0, 1)).astype(np.uint8), pixels[..., 3:]], -1)
+
+
 def switches(file, left_out):
-    """(the Switches of the morphs that show or hide materials, material -> its alpha once one shows it)."""
-    out, alphas, before = [], {}, [float(m[1][3]) for m in file.materials]
+    """(the Switches of the morphs that show, hide or repaint materials, material -> what the switch that shows it changes of it,
+    material -> [(the number of a switch that repaints it, what that changes of it or None, (vertices, how far it moves them on their picture) or None)])."""
+    found, shown, before = [], {}, [float(m[1][3]) for m in file.materials]; who = np.repeat(np.arange(len(before)), [m[5]//3 for m in file.materials])
+    def alpha(i, *marks):
+        marks = [*([shown[i]] if i in shown else []), *marks]; return before[i]*np.prod([f[3] for f, _ in marks])+sum(s[3] for _, s in marks)
+    def seen(i, *marks):
+        """What a material looks like: its colour, how clear it is, its line and what becomes of its picture."""
+        row, factor, added = dressed(file.materials[i], [*([shown[i]] if i in shown else []), *marks])
+        return np.r_[np.clip(row[1][:3]*LIGHT+row[2], 0, 1), np.clip(row[1][3], 0, 1), row[6], *((factor, added) if row[4] >= 0 else ())]
     # A thing's own switch before those of the groups it is in.
-    for k, (name, kind, _) in sorted(enumerate(file.morphs), key=lambda m: m[1][1] != 8):
-        if kind not in (0, 8):continue
-        after = list(before)
-        for r, share in ((r, share) for j, share in spread(file.morphs, k).items() if file.morphs[j][1] == 8 for r in file.morphs[j][2]):
-            for i in range(len(before)) if r['i'] < 0 else [int(r['i'])]:after[i] = after[i]+share*float(r['v'][3]) if r['adds'] else after[i]*(1-share+share*float(r['v'][3]))
-        shows, hides = ([i for i, (a, b) in enumerate(zip(before, after)) if (a <= 0 < b if shown else b <= 1e-3 < a)] for shown in (True, False))
-        if any((s.shows, s.hides) == (shows, hides) for s in out):continue
+    for k, (name, kind, _) in sorted(enumerate(file.morphs), key=lambda m: m[1][1] == 0):
+        if kind not in (0, 3, 8):continue
+        marks, moved = changes(file, k); all_shown = [i for i, m in sorted(marks.items()) if before[i] <= 0 < before[i]*m[0][3]+m[1][3]]; shows = [i for i in all_shown if i not in shown]
         # Two that show one material would each have to show it alone: the first has it.
-        if kind == 0 and any(i in alphas for i in shows):continue
-        shows = [i for i in shows if i not in alphas]
-        if not shows and not hides:
-            if kind == 8:left_out.append('material_morph:'+name)
+        if kind == 0 and len(shows) < len(all_shown):continue
+        shown.update((i, marks[i]) for i in shows); found.append((k, marks, moved, all_shown, shows))
+    out, repaints, taken = [], {}, []
+    for k, marks, moved, all_shown, shows in found:
+        name, kind, rows = file.morphs[k]; mine = [i for i in sorted(marks) if i not in all_shown and alpha(i) > 1e-3]; hides = [i for i in mine if alpha(i, marks[i]) <= 1e-3]
+        looks = {i: (marks[i], None) for i in mine if i not in hides and abs(seen(i, marks[i])-seen(i)).max() > 1e-3}
+        if moved is not None:
+            on = np.zeros(len(file.uvs), bool); on[moved[0]] = True
+            for i in np.unique(who[on[file.triangles[:len(who)]].any(1)]).tolist():
+                if i not in all_shown+hides and alpha(i) > 1e-3 and file.materials[i][4] >= 0:looks[i] = marks.get(i), moved
+        # What a group repaints has its own switch, unless the group does it by another share.
+        if kind == 0 and not shows and not hides and all(share == 1 for j, share in spread(file.morphs, k).items() if file.morphs[j][1] in (3, 8)):continue
+        same = shows, hides, [(i, m and [n.tolist() for n in m], t and [n.tobytes() for n in t]) for i, (m, t) in looks.items()]
+        if same in taken:continue
+        if not (shows or hides or looks):
+            # One of nothing is a heading of the list.
+            if kind and len(rows) and not all_shown:left_out.append(('material_morph:' if kind == 8 else 'uv_morph:')+name)
             continue
-        out.append(Switch(name, shows, hides)); alphas.update((i, min(after[i], 1.)) for i in shows)
-    return out, alphas
+        for i, look in looks.items():repaints.setdefault(i, []).append((len(out), *look))
+        taken.append(same); out.append(Switch(name, shows, hides))
+    return out, shown, repaints
+
+
+def together(count, mixed):
+    """[(the switches that are on, those that are off)] of the looks `count` switches give one material besides its own: up to `mixed` in every mix, of more the first that is on."""
+    if count > mixed:return [((k,), tuple(range(k))) for k in range(count)]
+    return [(on, tuple(k for k in range(count) if k not in on)) for n in range(1, count+1) for on in combinations(range(count), n)]
+
+
+def mixes(repaints, turned_on, left_out):
+    """Material -> together() of the switches that repaint it, within MAX_COPIES; the last switches that find no place in it repaint nothing."""
+    def made(mixed):return {i: together(len(rows), mixed) for i, rows in repaints.items()}
+    def fits(mixed):return sum(map(len, made(mixed).values())) <= MAX_COPIES
+    while not fits(1):
+        last = max(k for rows in repaints.values() for k, *_ in rows); code = 'material_morph:' if all(moved is None for rows in repaints.values() for k, _, moved in rows if k == last) else 'uv_morph:'
+        left_out.append(code+turned_on[last].name)
+        for rows in repaints.values():rows[:] = [r for r in rows if r[0] != last]
+    return made(next(n for n in range(MIXED, 0, -1) if fits(n)))
 
 
 def expressions(moves):
@@ -615,8 +691,9 @@ def pictures(file, source, member):
     finish(); return decoded, errors
 
 
-def material(file, i, decoded, errors, left_out):
-    name, diffuse, ambient, both, texture, corners, outlined, shine = file.materials[i]; pixels = game = None
+def material(file, i, decoded, errors, left_out, row=None):
+    """row: its record as a switch leaves it, None for the file's own."""
+    name, diffuse, ambient, both, texture, corners, outlined, shine, *_ = file.materials[i] if row is None else row; pixels = game = None
     if texture >= 0 and corners and diffuse[3] > 0:
         left_out += [errors.pop(k) for k in (texture, *((texture, slot) for slot in MAPS)) if k in errors]; pixels = decoded.get(texture)
         if found := GAME.search(file.textures[texture]):game = Painted(found[1]+'D', found[2].lower(), {slot: decoded[texture, slot] for slot in MAPS if (texture, slot) in decoded})
@@ -643,30 +720,46 @@ def model(source, member, data):
     skeleton = Skeleton(file, place, left_out); colliders, springs = physics(file, skeleton, place, unit)
     # Vertex morphs and pictures read disjoint records. Keep their reports in file order.
     changes = images.workers().submit(displacements, file, left_out)
-    skipped = []; turned_on, alphas = switches(file, skipped)
-    for i, alpha in alphas.items():file.materials[i][1][3] = alpha
+    skipped = []; turned_on, waiting, repaints = switches(file, skipped); looks = mixes(repaints, turned_on, skipped); original = file.materials
+    file.materials = [dressed(m, [waiting[i]])[0] if i in waiting else m for i, m in enumerate(original)]
     decoded, errors = pictures(file, source, member)
     found = changes.result(); left_out.extend(skipped); called = expressions(found)
     moves = {called[n]: (at, place(way)) for n, (at, way) in found.items()}; positions, uvs = place(file.positions), known(file.uvs); joints = skeleton.to[np.maximum(file.joints, 0)]
     # A bone left out moves nothing, and what it holds stays with the root.
     joints = np.maximum(joints, 0)
-    materials, meshes = [], []
-    for i, (name, *_) in enumerate(file.materials):
-        # The mirror to the Model's axes turns the triangles over.
-        triangles = parts[i][:, ::-1]; m = material(file, i, decoded, errors, left_out); materials.append(m)
-        if m.factor[3] <= 0:left_out.append('hidden_material:'+name); continue
-        if not len(triangles):continue
+    materials, meshes, variants = [], [], []
+    def painted(i, *marks):
+        """(material i after what shows it and the changes `marks`)."""
+        marks = [*([waiting[i]] if i in waiting else []), *marks]; row, factor, added = dressed(original[i], marks) if marks else (original[i], np.ones(4), np.zeros(4)); m = material(file, i, decoded, errors, left_out, row)
+        if m.color is not None and ((factor != 1).any() or added.any()):m.color = repainted(m.color, factor, added)
+        return m
+    def finish(m, i, uvs, triangles):
         if m.alpha == 'opaque' and m.color is not None:m.alpha = seen_through(m, uvs, triangles)
         # What waits to be shown is painted over what is always there, up to its soft edge.
-        if i in alphas and m.alpha == 'mask':m.alpha = 'blend'
-        used, local = np.unique(triangles, return_inverse=True); local = local.reshape(-1, 3); p = positions[used]
+        if i in waiting and m.alpha == 'mask':m.alpha = 'blend'
+        return m
+    for i, (name, *_) in enumerate(file.materials):
+        # The mirror to the Model's axes turns the triangles over.
+        triangles = parts[i][:, ::-1]; m = painted(i); materials.append(m)
+        if m.factor[3] <= 0:left_out.append('hidden_material:'+name); continue
+        if not len(triangles):continue
+        finish(m, i, uvs, triangles); used, local = np.unique(triangles, return_inverse=True); local = local.reshape(-1, 3); p = positions[used]
         mesh = Mesh(name, i, p, normals(p, file.normals[used]*AXES, local), uvs[used], joints[used], file.weights[used], local); new = np.full(len(positions), -1); new[used] = np.arange(len(used)); meshes.append(mesh)
         for n, (at, way) in moves.items():
             if (here := new[at] >= 0).any():mesh.morphs[n] = new[at][here], way[here]
+        mine = repaints.get(i, [])
+        for on, off in looks.get(i, ()):
+            made = painted(i, *(mine[k][1] for k in on if mine[k][1] is not None)); places = uvs.copy()
+            for k in on:
+                if mine[k][2] is not None:places[mine[k][2][0]] += mine[k][2][1]
+            # Two that are both on may leave nothing of it.
+            if made.factor[3] <= 1e-3:continue
+            # What is soft or has holes stays so where the picture under it is not: the same material draws it.
+            finish(made, i, places, triangles); made.alpha = max(m.alpha, made.alpha, key=('opaque', 'mask', 'blend').index); variants.append(Variant(i, made, {len(meshes)-1: places[used]}, [mine[k][0] for k in on], [mine[k][0] for k in off]))
     shown = {n: [(i, n, 1.) for i, m in enumerate(meshes) if n in m.morphs] for n in moves}
     shapes = {n: Expression(binds, blocks(moves, n, len(positions))) for n, binds in shown.items() if binds}
     return Model(Info(name=file.name.strip() or None, comment=file.comment.strip() or None), skeleton.bones, skeleton.humanoid, materials, meshes,
-                 shapes, None, springs, colliders, skeleton.constraints, turned_on, left_out,
+                 shapes, None, springs, colliders, skeleton.constraints, turned_on, variants, left_out,
                  {n: (called[n], file.panels.get(n, 'brow')) for n in found if called[n] in shapes}, rigid(file, skeleton, place, unit))
 
 
