@@ -1,5 +1,5 @@
 // The media page (src/preload/capture.ts) over a fake ipcRenderer, Chromium's media and canvases: which masks a picture is
-// painted under when what they hide moved after it was captured, and which tracks stay open. Nothing here captures the real screen.
+// painted under when what they hide moved after it was captured, how large it is, and which tracks stay open. Nothing here captures the real screen.
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
@@ -10,8 +10,8 @@ class FakeTrack {
   stopped = false; muted = false;
   stop() { this.stopped = true; }
 }
-/** How the next `getUserMedia` of a source answers; each track it gave, by source. */
-const media = { open: async (_id: string) => {}, tracks: [] as [string, FakeTrack][] };
+/** How the next `getUserMedia` of a source answers; each track it gave, by source; the size of the next pushed picture. */
+const media = { open: async (_id: string) => {}, tracks: [] as [string, FakeTrack][], pushed: { width: 100, height: 100 } };
 
 /** Sends the media page one request; its reply is `[result, error]`. */
 const mediaPage = (() => {
@@ -56,7 +56,7 @@ const mediaPage = (() => {
       state = 'configured'; output: (frame: unknown) => void;
       constructor(init: { output: (frame: unknown) => void }) { this.output = init.output; }
       configure() {}
-      decode() { this.output({ displayWidth: 100, displayHeight: 100, close() {} }); }
+      decode() { this.output({ displayWidth: media.pushed.width, displayHeight: media.pushed.height, close() {} }); }
       flush() { return Promise.resolve(); }
       close() { this.state = 'closed'; }
     }
@@ -74,7 +74,7 @@ const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 test('a control crop of a pushed picture keeps the mask of a refused window that has moved off it since the last desktop picture', async () => {
   const ask = await mediaPage();
-  const tile = { id: 'display:11', bounds: { x: 0, y: 0, width: 100, height: 100 } };
+  const tile = { id: 'display:11', bounds: { x: 0, y: 0, width: 100, height: 100 }, points: 100 };
   const control = async () => {
     const [picture, error] = await ask({ tiles: [tile], crop: tile.bounds, masks: [], shown: [], side: 2560, purpose: 'control', generation: 11 });
     assert.equal(error, undefined);
@@ -96,7 +96,7 @@ test('a control crop of a pushed picture keeps the mask of a refused window that
 
 test('a display track lags its capture: a picture drawn just after a refused window moved keeps its old place masked too, and only then', async () => {
   const ask = await mediaPage();
-  const tile = { id: 'screen:12', bounds: { x: 0, y: 0, width: 100, height: 100 } };
+  const tile = { id: 'screen:12', bounds: { x: 0, y: 0, width: 100, height: 100 }, points: 100 };
   const desktop = async (masks: typeof tile.bounds[]) => {
     const [picture, error] = await ask({ tiles: [tile], crop: null, masks, shown: [], side: 100, purpose: 'desktop', generation: 12, force: true });
     assert.equal(error, undefined);
@@ -115,7 +115,7 @@ test('a display track lags its capture: a picture drawn just after a refused win
 
 test('a control crop of an older pushed picture keeps the masks the desktop drew it under', async () => {
   const ask = await mediaPage();
-  const tile = { id: 'display:1', bounds: { x: 0, y: 0, width: 100, height: 100 } };
+  const tile = { id: 'display:1', bounds: { x: 0, y: 0, width: 100, height: 100 }, points: 100 };
   const push = () => ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at: Date.now(), excluded: [] } });
   const desktop = (masks: typeof tile.bounds[]) => ask({ tiles: [tile], crop: null, masks, shown: [], side: 100, purpose: 'desktop', generation: 0, force: true });
   await ask({ ids: [tile.id], fps: 1, sharing: 1, motion: null });
@@ -135,7 +135,7 @@ test('a control crop of an older pushed picture keeps the masks the desktop drew
 
 test("a control read between two desktop pictures leaves the desktop's own masks on the next pushed picture", async () => {
   const ask = await mediaPage();
-  const tile = { id: 'display:2', bounds: { x: 0, y: 0, width: 100, height: 100 } };
+  const tile = { id: 'display:2', bounds: { x: 0, y: 0, width: 100, height: 100 }, points: 100 };
   const desktop = (masks: typeof tile.bounds[]) => ask({ tiles: [tile], crop: null, masks, shown: [], side: 100, purpose: 'desktop', generation: 1, force: true });
   await ask({ ids: [tile.id], fps: 1, sharing: 2, motion: null });
   await ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at: Date.now() - 1000, excluded: [] } });
@@ -152,7 +152,7 @@ test("a control read between two desktop pictures leaves the desktop's own masks
 
 test('a picture that leaves a window out is not covered where that window was, and a window it shows still is', async () => {
   const ask = await mediaPage();
-  const tile = { id: 'display:4', bounds: { x: 0, y: 0, width: 100, height: 100 } };
+  const tile = { id: 'display:4', bounds: { x: 0, y: 0, width: 100, height: 100 }, points: 100 };
   const push = (at: number, excluded: number[]) => ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at, excluded } });
   const desktop = async (masks: Mask[], shown: number[] = []) =>
     fills((await ask({ tiles: [tile], crop: null, masks, shown, side: 100, purpose: 'desktop', generation: 4, force: true }))[0]);
@@ -169,6 +169,55 @@ test('a picture that leaves a window out is not covered where that window was, a
   await push(taken + 1, [7]);
   assert.deepEqual(await desktop([]), [[8, 8, 25, 25]]);
   assert.deepEqual(await desktop([], [7]), [[-2, -2, 105, 105], [8, 8, 25, 25]], 'a window that may show now is not in this picture: what was under it stays covered');
+  await ask({ ids: [], fps: 1, sharing: null, motion: null });
+});
+
+/** Displays as [their pixels, their bounds as captured, the longer side in points]: macOS captures in points, Windows in pixels. */
+const MACBOOK = [[3024, 1964], [0, 0, 1512, 982], 1512] as const;
+const QHD = [[2560, 1440], [0, 0, 2560, 1440], 2560] as const;
+const UHD_200 = [[3840, 2160], [0, 0, 3840, 2160], 1920] as const;
+const UHD_100 = [[3840, 2160], [0, 0, 3840, 2160], 3840] as const;
+const BESIDE = [[1920, 1080], [-1920, 200, 1920, 1080], 1920] as const;
+const CLAUDE = { side: 2576, patches: 4784 }, OLDER_CLAUDE = { side: 1568, patches: 1568 }, OPENAI = { side: 2560 };
+
+test('the large view has the pixels its text needs, the picture is no larger than the model takes, and its masks lie where they belong', async () => {
+  const ask = await mediaPage();
+  let generation = 20;
+  for (const [displays, limit, size, large] of [
+    [[MACBOOK], CLAUDE, [1588, 1031], [1588, 1031]],
+    [[MACBOOK], OPENAI, [1588, 1031], [1588, 1031]],
+    [[MACBOOK], OLDER_CLAUDE, [1372, 891], [1372, 891]],
+    [[QHD], CLAUDE, [2560, 1440], [2560, 1440]],
+    [[QHD], OPENAI, [2560, 1440], [2560, 1440]],
+    [[QHD], OLDER_CLAUDE, [1456, 819], [1456, 819]],
+    [[UHD_200], CLAUDE, [2016, 1134], [2016, 1134]],
+    [[UHD_200], OPENAI, [2016, 1134], [2016, 1134]],
+    [[UHD_100], CLAUDE, [2576, 1449], [2576, 1449]],
+    [[UHD_100], OPENAI, [2560, 1440], [2560, 1440]],
+    [[MACBOOK, BESIDE], CLAUDE, [1908, 1031], [1588, 1031]],
+    [[MACBOOK, BESIDE], OPENAI, [1908, 1031], [1588, 1031]],
+    [[QHD, BESIDE], CLAUDE, [2576, 1269], [2256, 1269]],
+    [[QHD, BESIDE], OPENAI, [2560, 1260], [2240, 1260]],
+  ] as const) {
+    generation++;
+    const tiles = displays.map(([, [x, y, width, height], points], i) => ({ id: `display:${generation}${i}`, bounds: { x, y, width, height }, points }));
+    await ask({ ids: tiles.map(t => t.id), fps: 1, sharing: generation, motion: null });
+    for (const [i, [[width, height]]] of displays.entries()) {
+      media.pushed = { width, height };
+      await ask({ push: tiles[i].id, frame: { avc: '', width, height, at: Date.now(), excluded: [] } });
+    }
+    const last = tiles.at(-1)!.bounds, mask = { x: last.x + 700, y: last.y + 500, width: 90, height: 30 };
+    const [reply, error] = await ask({ tiles, crop: null, masks: [mask], shown: [], ...limit, purpose: 'desktop', generation, force: true });
+    assert.equal(error, undefined);
+    const picture = reply as Picture, view = picture.views!.at(-1)!, name = JSON.stringify([displays, limit]);
+    assert.deepEqual([picture.width, picture.height], size, name);
+    assert.deepEqual([picture.views![0].width, picture.views![0].height], large, name);
+    // Each display's own fills follow its drawing: the last one's come last.
+    const [x, y, width, height] = fills(picture).at(-1)!, zoom = view.width / last.width;
+    const left = view.x + 700 * zoom, top = view.y + 500 * view.height / last.height;
+    assert.ok(x <= left && y <= top && x + width >= left + 90 * zoom && y + height >= top + 30 * zoom && width <= 90 * zoom + 6 && height <= 30 * zoom + 6, name);
+  }
+  media.pushed = { width: 100, height: 100 };
   await ask({ ids: [], fps: 1, sharing: null, motion: null });
 });
 

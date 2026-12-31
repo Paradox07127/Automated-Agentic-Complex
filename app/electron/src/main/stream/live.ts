@@ -3,7 +3,7 @@ import type { CollaborationState } from '../../../../../protocol/ui-bridge/deskt
 import { collaborationState, interruptDone } from './summary.ts';
 import { actionsOn, watchActions } from './activity.ts';
 import type { PageAnchor, PageFit, PageSurface } from './page-surface.ts';
-import { type FrameHub, type DesktopFrame, type Share } from './frames.ts';
+import { type FrameHub, type DesktopFrame, type Share, type ShareOptions } from './frames.ts';
 import { type AttentionSample, type BlacklistRules, decodeRect, type Rect, type Tab } from '../../common/attention.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { contains, type PanelRequest, RESPONDING_PHASES } from '../../common/capture.ts';
@@ -65,7 +65,8 @@ export class LiveStream {
   private failed: 'connection_failed' | 'permission_denied' | 'capture_failed' | 'stopped' | null = null;
   private helperUp = false;
   private grant: BlacklistRules | null = null;
-  private frameSide: number | null = null;
+  /** The largest picture the model takes as it is. */
+  private limit: Pick<ShareOptions, 'side' | 'patches'> | null = null;
   private sample: AttentionSample | null = null;
   /** agentd's live session; null while none is on. */
   private sessionId: string | null = null;
@@ -481,7 +482,7 @@ export class LiveStream {
       const standby = !id && ['connection_failed', 'connection_lost', 'response_failed', 'provider_error'].includes(s.ended as string);
       this.ports.panel(id, this.scope, standby);
     }
-    if (typeof s.frame_side === 'number') this.frameSide = s.frame_side;
+    if (typeof s.frame_side === 'number') this.limit = { side: s.frame_side, ...(typeof s.frame_patches === 'number' && { patches: s.frame_patches }) };
     if (on !== was) {
       this.ports.log(on ? 'LIVE session on' : `LIVE session off ended=${typeof s.ended === 'string' ? s.ended : 'none'}`);
     }
@@ -524,7 +525,7 @@ export class LiveStream {
     this.own.note(1, this.ports.now());
     this.ports.log('LIVE share on scope=' + this.scope);
     void watchActions(this.ports.helper, 'live', true);
-    this.share = frames.share({ side: this.frameSide ?? 2560, only: this.scope === 'window', chosen: () => this.display,
+    this.share = frames.share({ ...this.limit!, only: this.scope === 'window', chosen: () => this.display,
       busy: () => this.panelPhase !== null },
     async frame => capture === this.captureId && this.send(frame), reason => {
       if (capture === this.captureId) this.lost(reason);

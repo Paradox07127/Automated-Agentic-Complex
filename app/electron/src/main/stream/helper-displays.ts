@@ -12,8 +12,8 @@ interface DisplayPage extends MediaReader {
 interface Ports {
   page: DisplayPage;
   helper: HelperPort;
-  /** Each display's CGDirectDisplayID and its bounds in capture coordinates. */
-  screens(): { id: number; bounds: Rect }[];
+  /** Each display's CGDirectDisplayID, its bounds in capture coordinates and its longer side in points. */
+  screens(): { id: number; bounds: Rect; points: number }[];
   log(line: string): void;
 }
 
@@ -39,7 +39,7 @@ export class HelperDisplays implements MediaReader {
   constructor(p: Ports) { this.p = p; }
 
   async displays(): Promise<SourceTile[]> {
-    return this.p.screens().map(s => ({ id: PUSHED_FEED + s.id, bounds: s.bounds }));
+    return this.p.screens().map(s => ({ ...s, id: PUSHED_FEED + s.id }));
   }
 
   async sources(ids: string[], fps: number, sharing: number | null, motion: string | null) {

@@ -1160,7 +1160,7 @@ const collaborate = collaborationEntry({
 const media = new ScreenReader(PRELOAD);
 const helperDisplays = traits().helperSharesDisplays ? new HelperDisplays({
   page: media, helper,
-  screens: () => screen.getAllDisplays().map(d => ({ id: d.id, bounds: captureBounds(screen, d.bounds) })),
+  screens: () => screen.getAllDisplays().map(d => ({ id: d.id, bounds: captureBounds(screen, d.bounds), points: Math.max(d.bounds.width, d.bounds.height) })),
   log: companionLog,
 }) : null;
 const leftOut = () => (traits().rendererExcludesCapture ? captureMode(readObject(), shellPlatform()) : 'never');

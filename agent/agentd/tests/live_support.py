@@ -143,7 +143,7 @@ class Collaboration:
         self.controller = SimpleNamespace(tools=SimpleNamespace(desktop=self.desktop), jobs=None,
                                           server=SimpleNamespace(usage=None))
         self.hidden = False
-        self.chat = SimpleNamespace(talk=self._talk, frame_side=1568)
+        self.chat = SimpleNamespace(talk=self._talk, picture_limit=(2576, 4784))
         # over() sends a picture every few ms: its screen is never still, so each look at it would take all of SETTLE.
         for change in (patch.dict(plugins.resolved, computer_use=True), patch("live.turn.QUIET", .01), patch("live.turn.SETTLE", .03)):
             change.start()

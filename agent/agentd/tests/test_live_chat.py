@@ -310,6 +310,22 @@ class ServingTest(unittest.TestCase):
         self.assertEqual(chat.serving(Engine(), lambda: "sk", "key/gpt-6.1-terra")[0], "key")
 
 
+class PictureLimitTest(unittest.TestCase):
+    def test_no_picture_is_made_smaller_on_the_way_to_the_model(self):
+        """A smaller one would put each click beside its target."""
+        newer, older, openai, unknown = (2576, 4784), (1568, 1568), (2560, None), (1568, None)
+        for backend, model, limit in (("claude", "sonnet", newer), ("claude", "claude", newer), ("claude", "claude-opus-4-7", newer), ("claude", "claude-sonnet-5", newer),
+                                      ("claude", "claude-opus-4-6", older), ("claude", "claude-haiku-4-5-20251001", older), ("claude", "claude-sonnet-4-20250514", older),
+                                      ("claude", "claude-3-5-sonnet-20241022", older), ("codex", "gpt-6.1-terra", openai), ("codex", "default", openai),
+                                      ("codex", "gpt-5.2", unknown), ("codex", "qwen3.8-max", unknown),
+                                      ("pi", "gpt-6.1-terra", (2000, None)), ("pi", "anthropic/claude-sonnet-4.5", older), ("pi", "claude-haiku-5-5", (2000, 4784)),
+                                      ("pi", "gpt-4o", unknown), ("pi", "qwen3.8-max", unknown), ("acp", "anthropic/claude-sonnet-5.5", (1568, 4784))):
+            with self.subTest(backend=backend, model=model):
+                self.assertEqual(chat.picture_limit(backend, model), limit)
+        self.assertEqual([chat.ChatModel(Engine(accounts=("claude", "codex")), payer, model).picture_limit
+                          for payer, model in (("claude", "claude-opus-4-6"), ("chatgpt", "gpt-6.1-terra"))], [older, openai])
+
+
 class Socket:
     def __init__(self, *events):
         self.events, self.sent = [json.dumps(e) for e in events], []

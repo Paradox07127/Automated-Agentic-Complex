@@ -46,6 +46,8 @@ No list, private window, password field or secure input holds her back. The pict
 
 The conversation lives in the engine or at the provider, so each reply adds only one picture and a few lines. After a lost connection or a new engine session it is rebuilt from what was said last, and the open request goes on.
 
+Both sides set the size of a picture. In `/live/state` agentd gives the largest one that reaches the picked model as it is (`frame_side`, `frame_patches`, from `picture_limit` in `live/chat.py`). A larger one is made smaller on the way, and the clicks miss. Within this limit the shell takes the size that the text on the screen needs, see [the shell](shell.en.md).
+
 The bar sends the whole transcript so far as `draft_words` between `draft_begin` and `draft_ready` on `POST /live/input`. Once the words rest, agentd asks the model ahead and carries out none of it. When the final `text` agrees, the reply received so far is carried out; changed words discard it and ask anew. A stop recognized locally takes effect at once.
 
 Words said during the work void the steps not yet taken. They go to the model with the steps taken and the request they came into, and the model decides whether they are a question, a correction or another task. `live.step` events in `activity.sqlite` keep the time to the first word and the whole time of each reply, and the result of each step.

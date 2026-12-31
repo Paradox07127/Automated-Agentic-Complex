@@ -4,8 +4,8 @@ import type { VideoPicture } from '../src/common/capture.ts';
 import { HelperDisplays } from '../src/main/stream/helper-displays.ts';
 import { settle } from './wait.ts';
 
-const main = { id: 1, bounds: { x: 0, y: 0, width: 1512, height: 982 } };
-const side = { id: 3, bounds: { x: 1512, y: 0, width: 1920, height: 1080 } };
+const main = { id: 1, bounds: { x: 0, y: 0, width: 1512, height: 982 }, points: 1512 };
+const side = { id: 3, bounds: { x: 1512, y: 0, width: 1920, height: 1080 }, points: 1920 };
 
 function fixture() {
   const h = { starts: [] as Record<string, unknown>[], active: false, pushed: [] as [string, VideoPicture | null][],
@@ -38,7 +38,7 @@ function fixture() {
 test('the desktop is shared from the helper with her window left out, once each display has a picture', async () => {
   const { displays, h, video, leftOut } = fixture();
   const tiles = await displays.displays();
-  assert.deepEqual(tiles, [{ id: 'display:1', bounds: main.bounds }, { id: 'display:3', bounds: side.bounds }]);
+  assert.deepEqual(tiles, [{ ...main, id: 'display:1' }, { ...side, id: 'display:3' }]);
   let opened = false;
   const opening = displays.sources(['display:1', 'display:3', 'screen:9:0'], 30, -1, null).then(() => { opened = true; });
   await settle();

@@ -47,6 +47,7 @@ class Ended:
 TERRA = "gpt-6.1-terra"
 LUNA = "gpt-6-luna"
 CLOUD = (TERRA, LUNA)
+OPENAI_SIDE = 2560  # pixels of a picture's longer side at most: the models take more as it is, but text reads no better and costs more
 FATAL = ("invalid_key", "model_denied", "quota", "chat_unavailable")  # what a new connection or another question cannot get past
 
 

@@ -21,7 +21,12 @@
       ]
     },
     "frame_side": {
-      "type": "integer"
+      "type": "integer",
+      "description": "Pixels of the longer side of the largest picture that reaches the model as it is."
+    },
+    "frame_patches": {
+      "type": "integer",
+      "description": "Squares of 28 by 28 pixels, begun ones too, that picture has at most. Absent: any number."
     },
     "receiving": {
       "type": "boolean"

@@ -13,7 +13,7 @@ from live.provider import Ended, FATAL, ProviderError, ReplyEnd
 
 URL = "wss://api.openai.com/v1/responses"
 _WIRE_LOG = logging.Logger("live.socket", level=logging.WARNING)
-CONTEXT_LIMIT = 60_000  # input tokens, about 25 pictures: then the conversation starts anew from what was said and done
+CONTEXT_LIMIT = 60_000  # input tokens, 12 of the largest pictures: then the conversation starts anew from what was said and done
 RECAP = 6000  # characters of that
 PART = 1500  # characters of one message in it: its beginning and its end
 LANES = tuple(f"live-{n}" for n in range(32))  # names per connection

@@ -14,7 +14,7 @@ export async function displays() {
   return screens.map(d => {
     const source = sources.find(s => s.display_id === String(d.id));
     if (!source) throw new Error('capture_failed');
-    return { id: source.id, bounds: captureBounds(screen, d.bounds) };
+    return { id: source.id, bounds: captureBounds(screen, d.bounds), points: Math.max(d.bounds.width, d.bounds.height) };
   });
 }
 

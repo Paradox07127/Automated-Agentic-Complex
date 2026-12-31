@@ -6,6 +6,8 @@ export const PUSHED_FEED = 'display:';
 export interface SourceTile {
   id: string;
   bounds: Rect;
+  /** Its longer side in points, what a pixel is at 100 % scaling: the size its text is laid out for. */
+  points: number;
 }
 
 /** `windowId`: the one window it hides; a picture that left this window out needs no mask for it. */
@@ -19,6 +21,8 @@ export interface RenderRequest {
   /** The windows that may show now: a picture taken without one of them keeps its mask over what was under it. */
   shown: number[];
   side: number;
+  /** Squares of 28 by 28 pixels, begun ones too, that a desktop picture has at most; absent: any number. */
+  patches?: number;
   purpose: 'desktop' | 'control';
   generation: number;
   force?: boolean;
@@ -127,14 +131,26 @@ export function project(b: Rect, area: Rect, width: number, height: number): Rec
   return { x: (b.x - area.x) * sx, y: (b.y - area.y) * sy, width: b.width * sx, height: b.height * sy };
 }
 
-/** Display coordinates stay native. A compact strip leaves the large view legible at dissimilar DPI. */
-export function desktopLayout(sizes: { width: number; height: number }[], side: number) {
-  const active = sizes[0], count = sizes.length - 1;
-  const rail = count ? Math.floor(side / 5) : 0;
-  const scale = Math.min(1, (side - rail) / active.width, side / active.height);
-  const main = { x: 0, y: 0, width: Math.max(1, Math.floor(active.width * scale)),
-    height: Math.max(1, Math.floor(active.height * scale)) };
-  const column = Math.min(rail, Math.max(1, Math.round(main.width / 4)));
+/** Pixels of the large view for each point of its display: text of 11 points reads, and with more pixels hardly better. */
+const DENSITY = 1.05;
+/** The longer side of the large view at least, where its display has the pixels and the limit leaves them. */
+const LEAST_SIDE = 1568;
+/** The width of the strip with the other displays at most. */
+const STRIP = 320;
+
+/** The desktop picture of displays with these pixels, the first as the large view, `points` on its longer side. The picture stays within
+ *  `side` and `patches` (see RenderRequest): the model would get a larger one made smaller, and its places in it would be off. */
+export function desktopLayout(sizes: { width: number; height: number }[], points: number, side: number, patches = Infinity) {
+  const active = sizes[0], count = sizes.length - 1, longest = Math.max(active.width, active.height);
+  const sized = (long: number) => {
+    const main = { x: 0, y: 0, width: Math.max(1, Math.floor(active.width * long / longest)),
+      height: Math.max(1, Math.floor(active.height * long / longest)) };
+    const column = count ? Math.min(STRIP, Math.max(1, Math.round(main.width / 4))) : 0, width = main.width + column;
+    return { main, column, fits: Math.max(width, main.height) <= side && Math.ceil(width / 28) * Math.ceil(main.height / 28) <= patches };
+  };
+  let long = Math.min(longest, Math.max(LEAST_SIDE, Math.round(points * DENSITY)));
+  while (!sized(long).fits) long--;
+  const { main, column } = sized(long);
   const slot = count ? Math.floor(main.height / count) : 0;
   if (count && !slot) throw new Error('capture_failed');
   const views = [main, ...sizes.slice(1).map((s, i) => {

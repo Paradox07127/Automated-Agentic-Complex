@@ -6,6 +6,9 @@ import unittest
 from unittest.mock import patch
 
 from live_support import Collaboration, ProviderError, until
+from live.commands import Command
+from live.geometry import pixel
+from live.turn import step_of
 
 DONE = '["done","好了"]\n'
 
@@ -34,6 +37,21 @@ class WorkTest(unittest.TestCase):
         self.c.say("往下翻", '["scroll",100,50,300]\n["scroll",100,50,-300,40]\n', DONE)
         self.c.over()
         self.assertEqual([(s["dx"], s["dy"]) for s in self.c.desktop.inputs], [(0, -600), (-80, 600)])
+
+    def test_a_place_in_a_picture_of_any_size_is_the_same_place_on_the_screen(self):
+        state = self.c.live.state()
+        self.assertEqual((state["frame_side"], state["frame_patches"]), self.c.chat.picture_limit)
+        side = {"x": -1920, "y": 200, "width": 1920, "height": 1080}
+        for name, screen, large in (("1512x982 points at 2x", (1512, 982), (1588, 1031)), ("1440p at 100 %, in pixels", (2560, 1440), (2256, 1269)),
+                                    ("4K at 200 %, in pixels", (3840, 2160), (2016, 1134)), ("4K at 100 %", (3840, 2160), (2576, 1449)), ("an older Claude", (2560, 1440), (1456, 819))):
+            with self.subTest(name):
+                screen, large = ({"x": 0, "y": 0, "width": w, "height": h} for w, h in (screen, large))
+                small = {"x": large["width"] + 1, "y": 40, "width": 318, "height": 178}
+                frame = {"screens": [screen, side], "views": [large, small]}
+                for x, y in ((3, 3), (screen["width"] // 3, screen["height"] // 2), (screen["width"] - 4, screen["height"] - 4)):
+                    step = step_of(Command("click", pixel(screen, large, x, y)), frame)
+                    self.assertAlmostEqual(step["x"], x, delta=screen["width"] / large["width"] + .1)
+                    self.assertAlmostEqual(step["y"], y, delta=screen["height"] / large["height"] + .1)
 
     def test_every_kind_of_input_is_written_as_the_helper_reads_it(self):
         self.c.say("都做一遍", '["double",10,20,"a"]\n["click",10,20,"b","cmd"]\n["right",1,2]\n["move",3,4]\n["drag",10,20,100,50,"alt"]\n'

@@ -113,6 +113,15 @@ class LiveRoutesTest(unittest.TestCase):
         frame = frame_body(1, session_id=state["session_id"], capture_id=state["capture_id"])
         self.assertTrue(self.request("POST", "/live/frame", frame)[1]["taken"])
 
+    def test_the_largest_picture_a_model_takes_is_taken(self):
+        self.provide(provider.LUNA)
+        self.server.avatar["visible"] = True
+        state = self.request("POST", "/live/start")[1]
+        for seq, (width, height) in enumerate(((2576, 1449), (1449, 2576)), 1):
+            frame = frame_body(seq, session_id=state["session_id"], capture_id=state["capture_id"], width=width, height=height,
+                               jpeg_base64=base64.b64encode(jpeg(width, height)).decode())
+            self.assertEqual(self.request("POST", "/live/frame", frame), (200, {"taken": True, "reason": None}))
+
     def test_a_request_waits_for_the_picture_of_the_capture_it_began(self):
         self.server.avatar["visible"] = True
         self.provide(provider.LUNA)

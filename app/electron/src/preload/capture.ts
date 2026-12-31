@@ -182,7 +182,7 @@ function canvas(key: string, w: number, h: number) {
 }
 
 async function draw(request: RenderRequest): Promise<Picture | null> {
-  const { tiles, crop, purpose, side, masks, allowed } = request;
+  const { tiles, crop, purpose, side, patches, masks, allowed } = request;
   const pictures = tiles.map(tile => {
     const picture = feeds.get(tile.id)?.picture();
     if (!picture) throw new Error('no_frames');
@@ -205,9 +205,9 @@ async function draw(request: RenderRequest): Promise<Picture | null> {
   // until the display order, agreed bounds or session changes. drawImage scales the incoming texture.
   let desktop: ReturnType<typeof desktopLayout> | undefined;
   if (purpose === 'desktop') {
-    const key = JSON.stringify([request.generation, side, tiles]);
+    const key = JSON.stringify([request.generation, side, patches, tiles]);
     if (!layout || layout.key !== key) {
-      layout = { key, value: desktopLayout(pictures.map(v => ({ width: v.width, height: v.height })), side) };
+      layout = { key, value: desktopLayout(pictures.map(v => ({ width: v.width, height: v.height })), tiles[0].points, side, patches) };
     }
     desktop = layout.value;
   }

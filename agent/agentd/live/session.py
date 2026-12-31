@@ -13,13 +13,12 @@ from live.guidance import localized
 from live.intent import no_view, stop_word, stops
 from live.journal import Journal
 from live.metrics import Timings
-from live.provider import Config, Ended, FATAL, ProviderError, ReplyEnd, open_session
+from live.provider import Config, Ended, FATAL, OPENAI_SIDE, ProviderError, ReplyEnd, open_session
 from live.reactor import Reactor
 from live.turn import Turn, message
 
 LOG = logging.getLogger(__name__)
 IDLE_SECONDS = 60
-FRAME_SIDE = 2560  # long side, in pixels, of the frames the shell sends at most
 PROMPT = ("The user has started a session to work with you on {scope}. Answer briefly in {language}. "
           "Black areas are what the user keeps from you or gaps between displays: never guess what is in them.")
 STABLE = .25  # seconds the recognizer leaves a draft unchanged
@@ -742,11 +741,12 @@ class LiveSessions:
         if live is None:
             phase = "starting" if self._starting_scope else "idle" if not self._ended else \
                 "stopped" if self._ended == "stopped" else "failed"
-            return {"on": False, "wanted": False, "reason": "no_session", "ended": self._ended, "frame_side": FRAME_SIDE,
+            return {"on": False, "wanted": False, "reason": "no_session", "ended": self._ended, "frame_side": OPENAI_SIDE,
                     "receiving": False, "phase": phase, "pending": 0,
                     **({"scope": self._starting_scope} if self._starting_scope else {})}
         reason = "paused" if self._paused() else None
         receiving = not reason and live.view is not None
+        side, patches = live.config.chat.picture_limit if live.config.chat else (OPENAI_SIDE, None)
         notice = live.notice and live.notice["code"]
         phase = reason or ("reconnecting" if live.reopening and notice != "review" else notice) or (
             "dormant" if live.dormant else "listening" if live.drafting else "responding" if live.turn else "sharing" if receiving else "waiting")
@@ -756,7 +756,7 @@ class LiveSessions:
                 **({"capture_id": live.capture_id} if live.capture_id and not reason else {}),
                 **({"display": live.display} if live.display and not reason else {}),
                 **({"capture_error": live.capture_error} if live.capture_error == "capture_failed" else {}),
-                "frame_side": live.config.chat and live.config.chat.frame_side or FRAME_SIDE, "scope": live.scope,
+                "frame_side": side, **({"frame_patches": patches} if patches else {}), "scope": live.scope,
                 "session_id": live.session_id,
                 **({"watch_input": True} if plugins.on("computer_use") else {}),
                 **({"page_text": True} if live.reactor.page_text else {})}

@@ -27,8 +27,8 @@ function fixture(panelBounds: () => typeof target | null = () => null) {
   const h = { cursor: right, panel: false, locked: false, paused: false, hidden: false, probe: true, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
     avatar: null as DesktopFrame['target'], leftOut: [] as number[], maskedWindows: [] as (number | undefined)[][], asked: [] as number[][], onDraw: () => {}, captured: () => Date.now(), steady: 0, still: false, data: '', onList: () => {}, onMotion: () => {},
     rules: parseBlacklist({ bundle_ids: ['secret'] }),
-    displays: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }], ops: [] as string[], avatarExcluded: false, shares: [] as boolean[],
-    screens: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }],
+    displays: [{ id: 'one', bounds: left, points: 1280 }, { id: 'two', bounds: right, points: 1920 }], ops: [] as string[], avatarExcluded: false, shares: [] as boolean[],
+    screens: [{ id: 'one', bounds: left, points: 1280 }, { id: 'two', bounds: right, points: 1920 }],
     front: { front: { windowId: 42, pid: 10, bundleId: 'editor' } } as AttentionSample, bar: null as number | null,
     browserTab: { ok: true, result: { url_host: 'example.com', incognito: false } } as Tab | ((windowId: unknown) => Tab | Promise<Tab>) };
   const reader: ConstructorParameters<typeof FrameHub>[0]['reader'] = {
@@ -68,7 +68,7 @@ function fixture(panelBounds: () => typeof target | null = () => null) {
   });
   /** Shares until its `stop`; pictures come at a request's pace. */
   const share = (send: (frame: DesktopFrame) => Promise<void>, failed: (reason: string) => void, over: Partial<ShareOptions> = {}) =>
-    hub.share({ side: 2560, only: false, chosen: () => null, busy: () => true, ...over },
+    hub.share({ side: 2576, patches: 4784, only: false, chosen: () => null, busy: () => true, ...over },
       async frame => { await send(frame); return true; }, failed).stop;
   return { hub, reader, h, share, tracks, requests, motions };
 }
@@ -220,6 +220,7 @@ test('two displays, a track of its own for pose and a native-scale window crop f
     const d = await first.promise;
     assert.deepEqual(d.screens, [right, left], 'the display under the pointer first');
     assert.deepEqual(requests[0].masks, [left]);
+    assert.deepEqual([requests[0].side, requests[0].patches], [2576, 4784]);
     await hub.startMotion('follow', 'two');
     await hub.motionFrame('follow', [.25, 0, .5, 1]);
     assert.deepEqual(motions, [{ motion: [.25, 0, .5, 1], side: 640, whole: false, masks: [], bounds: right }]);

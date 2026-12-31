@@ -2335,6 +2335,7 @@ export interface LiveStateResponse {
   reason: 'no_session' | 'paused' | null;
   ended: string | null;
   frame_side: number;
+  frame_patches?: number;
   receiving: boolean;
   phase: string;
   pending: number;

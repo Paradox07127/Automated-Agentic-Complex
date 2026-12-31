@@ -13,7 +13,7 @@ import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { settle } from './wait.ts';
 
 const OWN = 4000;
-const ON = { session_id: 'session', capture_id: 'view', on: true, wanted: true, reason: null, ended: null, frame_side: 2560 };
+const ON = { session_id: 'session', capture_id: 'view', on: true, wanted: true, reason: null, ended: null, frame_side: 2576, frame_patches: 4784 };
 const OFF = { on: false, wanted: false, reason: 'no_session', ended: 'stopped', frame_side: 2560 };
 const BOUNDS = { x: 200, y: 120, width: 900, height: 600 };
 const SCREEN = { x: 0, y: 0, width: 1920, height: 1080 };
@@ -391,6 +391,7 @@ test('the window scope shows only the window in front, the display scope whole d
   h.live({ ...idle, scope: 'window', capture_id: 'work' });
   h.live({ ...idle, capture_id: 'whole' });
   assert.deepEqual(h.shares.map(share => [share.options.only, share.stopped]), [[true, true], [false, false]]);
+  assert.deepEqual([h.shares[1].options.side, h.shares[1].options.patches], [2576, 4784]);
   stream.agentd(false);
 });
 

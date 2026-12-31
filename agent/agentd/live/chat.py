@@ -1,5 +1,6 @@
 """Collaboration on a signed-in account or the chat's engine: one engine session for the whole conversation. Never persist media."""
 import logging
+import re
 import secrets
 import threading
 import time
@@ -8,7 +9,7 @@ from character_agent.harness import acp_agents, deepseek
 from character_agent.harness.transport import HarnessError
 from character_agent.services.semantic import failure_code
 from live import stream
-from live.provider import CLOUD, ProviderError, TERRA
+from live.provider import CLOUD, OPENAI_SIDE, ProviderError, TERRA
 
 LOG = logging.getLogger(__name__)
 LIMITED = 3  # seconds before a reply the rate limit holds is asked anew: at once it is refused again, and Codex itself waits 17-43 s
@@ -90,14 +91,24 @@ def _destination(checked):
     return *(config.get(key) for key in ("backend", "auth_source", "provider", "acp_agent")), *((connection or {}).get(key) for key in ("provider", "auth_source", "base_url"))
 
 
+def picture_limit(backend, model):
+    """(pixels of the longer side, squares of 28 by 28 pixels or None for any number) of the largest picture that reaches the model as it
+    is. A larger one is made smaller on the way, and the places the model writes for it are off."""
+    side, patches = 1568, None  # small enough for the models whose limit is not known
+    if backend == "claude" or "claude" in model:  # https://platform.claude.com/docs/en/build-with-claude/vision: those before 4.7 take less
+        side, patches = (1568, 1568) if re.search(r"claude-(3|[a-z]+-4(?![-.][7-9]))", model) else (2576, 4784)
+    elif (backend, model) == ("codex", "default") or re.match(r"gpt-(5\.[5-9]|[6-9])", model):
+        side = OPENAI_SIDE
+    return min(side, {"pi": 2000, "acp": 1568}.get(backend, side)), patches  # Pi itself makes one over 2000 smaller
+
+
 class ChatModel:
     def __init__(self, engine, payer=None, model=None):
         """payer, model: a signed-in account of `serving` and its model; None: the chat's engine and model."""
         self.account = engine, payer, model
         self._began = _destination(_checked(engine, payer, model))
         self.name = model or engine._model(engine.config()) or engine.config()["backend"]
-        # Long side in pixels, None: the shell's. Claude hits small controls in this as in a larger one, for fewer tokens.
-        self.frame_side = None if payer == "chatgpt" else 1568
+        self.picture_limit = picture_limit(ACCOUNTS[payer] if payer else engine.config()["backend"], self.name)
 
     def talk(self, rules):
         return ChatTalk(*self.account, self._began, rules)

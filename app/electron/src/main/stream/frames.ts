@@ -20,6 +20,8 @@ export interface DesktopFrame {
 export interface ShareOptions {
   /** Pixels of a picture's long side at most. */
   side: number;
+  /** As RenderRequest's. */
+  patches?: number;
   /** Only the front window shows, not whole displays. */
   only: boolean;
   /** The bounds of the display the model chose as the large view; null: the one under the pointer. */
@@ -525,7 +527,7 @@ export class FrameHub {
         }
         const pending = input, asked = Date.now(), steady = this.p.reader.steady?.() ?? 0, newest = pushed.get(active.id) ?? 0;
         const picture = await this.p.reader.read({ tiles: ordered, crop: null, masks: before.masks, allowed: before.allowed, shown: before.shown,
-          side: o.side, generation: epoch, purpose: 'desktop', force: !!pending || force || key !== last || masks !== covered });
+          side: o.side, patches: o.patches, generation: epoch, purpose: 'desktop', force: !!pending || force || key !== last || masks !== covered });
         if (!current()) return;
         if (picture && pending === input) {
           // A track gives the time its picture is read, not when it was taken.
