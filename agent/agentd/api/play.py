@@ -133,6 +133,7 @@ def _hold(server, held):
     """At the table she only plays: every other source asks Spatial.at_table()."""
     server.spatial.table(ACTIONS if held else None)
     server.stack_view.hold(held)
+    server.character_agent.semantic.recheck()
 
 
 _changing = threading.RLock()  # which game is on the table, and her seat at it

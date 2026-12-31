@@ -38,6 +38,7 @@ STARTUP_TIMEOUT = 120.0
 # What Pi and ACP agents call them, lowest first.
 EFFORT_LEVELS = ("off", "minimal", "low", "medium", "high", "xhigh", "max")
 STOP_WAIT = 3  # seconds an engine has to end its turn after a stop before its program is ended
+RECHECK = 0.5  # seconds between two looks at a run without output, for what its session is not told: its program died, `cancelled` answers otherwise
 
 
 class HarnessConfig:
@@ -593,7 +594,7 @@ class ManagedRunnerSession:
                 return
             ready = self._ensure(system_prompt, cancelled=cancelled)
             yield {**ready, "run_id": run_id, "session_id": self.session_id}
-            deadline = None if timeout is None else time.monotonic() + timeout
+            deadline = float("inf") if timeout is None else time.monotonic() + timeout
             if cancelled_now(cancelled):
                 yield stopped
                 return
@@ -620,13 +621,13 @@ class ManagedRunnerSession:
                         self.interrupt()
                     elif time.monotonic() - interrupted_at > STOP_WAIT:
                         break
-                if deadline is not None and time.monotonic() > deadline:
+                if time.monotonic() > deadline:
                     self.interrupt()
                     self.close()
                     raise HarnessError("run_timeout")
                 gone = not link.running  # read first: its last words may still be on their way
                 try:
-                    event = self._events.get(timeout=0.05)
+                    event = self._events.get(timeout=min(RECHECK if interrupted_at is None else 0.05, max(deadline - time.monotonic(), 0)))
                 except queue.Empty:
                     if gone:
                         raise HarnessError("runner_disconnected")
@@ -732,7 +733,12 @@ class ManagedRunnerSession:
                 return
             active["cancelled"] = True
             self._drop_steers(active)
+            self.recheck()
         link.stop_run(active["id"])
+
+    def recheck(self):
+        """What the `cancelled` of the run under way goes by has changed: stream() asks it now."""
+        self._events.put({"type": "recheck", "run_id": ""})  # of no run, so only its coming counts
 
     def stop_beside(self):
         """Ends what the engine does without a run; a run's own stop ends that too."""
@@ -759,6 +765,7 @@ class ManagedRunnerSession:
             if self._active:
                 self._active["cancelled"] = True
                 self._drop_steers(self._active)
+                self.recheck()
             self._ready = None
             self.session_id = None
             if link is not None:

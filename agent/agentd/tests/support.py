@@ -628,7 +628,8 @@ class KernelLines:
             public=lambda discover=False, *, wait=True: {**ready, "routes": {"chat": ready, "background": ready}},
             capability=lambda route="chat": {"state": "unavailable", "reason": None}, mended=lambda: None)
         self.reply_language = ReplyLanguage()
-        self.semantic = SimpleNamespace(reply=lambda: self.reply_language.current(self.settings.snapshot()["reply_language"]))
+        self.semantic = SimpleNamespace(reply=lambda: self.reply_language.current(self.settings.snapshot()["reply_language"]),
+                                        recheck=lambda: None)  # no request under way
         self.interactions = SimpleNamespace(list=lambda: [], held=lambda: [])
         from tool_gateway.desktop import DesktopLeases
         self.tools = SimpleNamespace(desktop=DesktopLeases(lambda: None, lambda: None, lambda *args: None))

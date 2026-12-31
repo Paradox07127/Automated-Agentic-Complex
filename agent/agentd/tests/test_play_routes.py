@@ -29,6 +29,8 @@ class PlayRoutesTest(unittest.TestCase):
         server.card_table = Table(random.Random(7), timer=self.turns)
         self.server = server
         self.call = partial(support.fetch, server)
+        support.give_stores(self, server)
+        server.character_agent = support.KernelLines(server)
         self.addCleanup(server.server_close)
         play_api.director(server, timer=Timers())
 

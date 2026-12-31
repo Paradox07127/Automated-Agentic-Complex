@@ -138,7 +138,7 @@ class PermissionCase(InteractionCase):
         self.addCleanup(self.approvals.cancel)
         self.controller = SimpleNamespace(runtime=None,
             store=self.store, approvals=self.approvals, workspace=self.workspace, server=server, jobs=None,
-            settings=SimpleNamespace(snapshot=lambda: {'approval_mode': self.mode}), semantic=SimpleNamespace(run=self.look),
+            settings=SimpleNamespace(snapshot=lambda: {'approval_mode': self.mode}), semantic=SimpleNamespace(run=self.look, recheck=lambda: None),
             engine=SimpleNamespace(approval_in_force=lambda source, chosen: self.in_force or chosen),
             _decided=lambda request, source, tool, **answer: self.decided.append((tool, answer)))
         for method in ('_user_words', 'judge_act', '_look_at_words', '_native', '_settle_act', '_card', '_handed_over', '_she_asked'):

@@ -44,7 +44,7 @@ class LiveSettingsTest(unittest.TestCase):
         self.addCleanup(server._stopped.set)
         server.egress = EgressPolicy()
         server.thoughts = Thoughts(server.gate, lambda *_: None, None, egress=server.egress, log=support.NO_LOG)
-        server.character_agent = SimpleNamespace(semantic=object(), jobs=None, runtime=None, cancel=lambda reason: None, busy=lambda: False, close=lambda: None,
+        server.character_agent = SimpleNamespace(semantic=SimpleNamespace(recheck=lambda: None), jobs=None, runtime=None, cancel=lambda reason: None, busy=lambda: False, close=lambda: None,
                                                  follow_choices=lambda choices: None, retention=lambda: None,
                                                  refresh_presentation=lambda: None,  # the ticker's
                                                  interactions=SimpleNamespace(held=lambda resuming=False: []))

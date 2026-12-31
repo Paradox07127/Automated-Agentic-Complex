@@ -344,6 +344,8 @@ class SwitchesMixin:
         self.guide.clear(reason)
         if self.capture is not None:
             self.capture.withdraw("paused" if reason == "hidden" else reason)
+        if self.character_agent is not None:
+            self.character_agent.semantic.recheck()
         line = self._line
         if line.source == "proactive" and "view" in line.kinds:
             self.cancel_turn("context_cleared", line_id=line.line_id)

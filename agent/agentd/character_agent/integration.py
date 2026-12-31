@@ -366,10 +366,14 @@ class CharacterAgentController:
     def _look_at_words(self, instructions, valid, evidence, **fields):
         """What a small model answers about the user's own words, None without a usable answer. fields: the name and the schema of each part."""
         until, schema = time.monotonic() + LOOK_SECONDS, closed(stated={"type": "boolean"}, **fields)
+        limit = threading.Timer(LOOK_SECONDS, self.semantic.recheck)  # without output the run asks `valid` only now and then
+        limit.start()
         try:
             answer = self.semantic.run("approval_check", instructions, evidence, valid=lambda: valid() and time.monotonic() < until, schema=schema)["value"]
         except ValueError:
             answer = None
+        finally:
+            limit.cancel()
         if answer is not None and (time.monotonic() >= until or any(problems(schema, answer))):
             answer = None
         came = ("stated" if answer["stated"] else "not_stated") if answer else "timed_out" if time.monotonic() >= until else "failed"
@@ -829,6 +833,7 @@ class CharacterAgentController:
             spare.close()
 
     def restart_lines(self):
+        self.semantic.recheck()
         self._drop_embodied()
         if self.on_configured:
             self.on_configured()
@@ -1026,6 +1031,7 @@ class CharacterAgentController:
         told, self.told_thoughts = self.told_thoughts, set()
         for runtime in self._line_runtimes():
             runtime.renew(told)
+        self.semantic.recheck()
 
     def forget_facts(self, fact_ids):
         """The user deleted these facts: background work, and a question that waits, stop when they read one, and go on without it
@@ -1177,6 +1183,7 @@ class CharacterAgentController:
             self._closing = True
         self.interactions.close()
         self.approvals.cancel()
+        self.semantic.cancel()  # the two below wait a second for a request of theirs
         if self.memory_pipeline: self.memory_pipeline.close()
         if self.worklog: self.worklog.close()
         if self.observations: self.observations.close()

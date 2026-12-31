@@ -43,6 +43,9 @@ class FakeSemantic:
     def reply(self):
         return self.language
 
+    def recheck(self):
+        pass  # run() asks `valid` by itself
+
     def run(self, purpose, instructions, evidence, *, valid=lambda: True, validate_output=None, **_):
         self.queued()
         if not valid():

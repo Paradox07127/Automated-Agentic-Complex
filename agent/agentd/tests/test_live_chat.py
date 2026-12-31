@@ -19,6 +19,7 @@ class Session:
     def __init__(self, engine):
         self.engine, self.running, self.closed, self.prompts, self.images = engine, True, False, [], []
         self.starting, self.session_id = False, "s1"
+        self.rechecked = threading.Event()
 
     def takes_pictures(self, rules, cancelled=None):
         return True
@@ -32,6 +33,9 @@ class Session:
         self.prompts.append(prompt)
         self.images.append([i["data"] for i in images])
         yield from self.engine.answers.pop(0)(cancelled)
+
+    def recheck(self):
+        self.rechecked.set()
 
     def close(self):
         self.closed, self.running = True, False
@@ -217,6 +221,20 @@ class AccountTest(Conversation):
         self.ended(n)
         self.assertEqual([e.args for e in self.got if getattr(e, "op", "") and e.serial == n], [("新",)])
         self.assertEqual(len(self.engine.sessions), 1)
+
+    def test_a_reply_that_says_nothing_yet_hears_at_once_that_it_is_not_wanted(self):
+        def silent(cancelled):
+            session = self.engine.sessions[0]
+            while not cancelled():
+                session.rechecked.wait(support.HANG)
+                session.rechecked.clear()
+            yield {"type": "result", "success": False, "subtype": "cancelled"}
+        s = self.open(silent, silent, says('["done"]\n'))
+        for n, end in ((1, s.cut), (2, lambda: None)):  # the second is not cut: the next request takes its place
+            s.ask("one")
+            until(lambda: len(self.engine.sessions[0].prompts) == n)
+            end()
+        self.assertEqual(self.ended(s.ask("two")).reason, "completed")
 
     def test_a_session_that_closed_or_grew_too_long_starts_anew_with_what_was_said(self):
         for how in ("closed", "restarted", "long"):

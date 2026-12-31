@@ -157,6 +157,11 @@ class ChatTalk:
     def settle(self):
         return False  # a reply that is cut has its bill by the end of `reply`
 
+    def recheck(self):
+        """The reply under way asks now whether it is still wanted."""
+        if session := self._session:
+            session.recheck()
+
     def reset(self):
         with self._lock:
             session, self._session = self._session, None

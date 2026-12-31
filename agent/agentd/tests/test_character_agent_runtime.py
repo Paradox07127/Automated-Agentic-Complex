@@ -37,6 +37,7 @@ class FakeSession:
         self.interrupted = 0
         self.closed = 0
         self.interrupt_hook = None
+        self.rechecked = threading.Event()
         self.steers = []
         self.prewarmed = []  # the instructions of each time
         self.approval_modes = []
@@ -86,6 +87,9 @@ class FakeSession:
     def interrupt(self):
         self.interrupted += 1
         if self.interrupt_hook: self.interrupt_hook()
+
+    def recheck(self):
+        self.rechecked.set()
 
     def steer(self, text, *, run_id=None, material=()):
         self.steers.append((text, run_id))

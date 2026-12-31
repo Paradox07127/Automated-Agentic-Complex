@@ -66,6 +66,9 @@ class KeyTalk:
     def reset(self):
         self._head = None
 
+    def recheck(self):
+        pass  # reply() looks every POLL seconds
+
     def close(self):
         self._ws.close()
 
@@ -172,12 +175,14 @@ class Stream:
             self._wanted = self._serial
             self._next = self._serial, text, picture, revision, goal, unseen
             self._ready.notify_all()
+            self._talk.recheck()
             return self._serial
 
     def cut(self):
         """Nothing more of the reply under way is wanted."""
         with self._ready:
             self._wanted, self._next = 0, None
+            self._talk.recheck()
 
     def history(self):
         return list(self._said)

@@ -340,6 +340,62 @@ else:
             link.at_work = False
             until(self, lambda: not session.running, timeout=HANG)
 
+    def silent_run(self, **options):
+        """(session, the thread that follows its run, the run's events) with an engine that says nothing, to a stop and at its end either."""
+        class Link:
+            running, at_work = True, False
+            def start(self, receive):
+                self.receive = receive
+            def send(self, message):
+                if message["type"] == "init": self.receive({"type": "ready", "session_id": None})
+                if message["type"] == "query": self.asked.set()
+            def stop_run(self, run_id):
+                pass
+            def close(self):
+                self.running = False
+        link, session, events = Link(), self.session(), []
+        link.asked, session._open = threading.Event(), lambda env: link
+
+        def follow():
+            try:
+                events.extend(session.stream("work", system_prompt="persona", run_id="silent", **options))
+            except HarnessError as error:
+                events.append(error.code)
+        run = threading.Thread(target=follow, daemon=True)
+        run.start()
+        self.assertTrue(link.asked.wait(HANG))
+        return session, run, events
+
+    def test_a_silent_run_is_looked_at_a_few_times_a_second(self):
+        looks = []
+        session, run, _ = self.silent_run(cancelled=lambda: looks.append(1) and False)
+        time.sleep(.2)
+        before = len(looks)
+        time.sleep(1)
+        self.assertLessEqual(len(looks) - before, 3)
+        session.close()
+        run.join(HANG)
+
+    def test_what_ends_a_silent_run_wakes_it(self):
+        over = threading.Event()
+        ends = {"a stop": (lambda session: session.interrupt(), "cancelled"),
+                "its caller, which wants it no more": (lambda session: (over.set(), session.recheck()), "cancelled"),
+                "the close of its session": (lambda session: session.close(), "runner_disconnected")}
+        with patch("character_agent.harness.transport.RECHECK", HANG), patch("character_agent.harness.transport.STOP_WAIT", .05):
+            for name, (end, how) in ends.items():
+                with self.subTest(name):
+                    session, run, events = self.silent_run(cancelled=over)
+                    time.sleep(.05)
+                    end(session)
+                    run.join(5)
+                    self.assertFalse(run.is_alive())
+                    self.assertEqual(events[-1] if isinstance(events[-1], str) else events[-1]["subtype"], how)
+                    over.clear()
+            with self.subTest("its own time limit"):
+                _, run, events = self.silent_run(timeout=.1)
+                run.join(5)
+                self.assertEqual(events[-1], "run_timeout")
+
     def test_a_cancel_during_startup_ends_the_wait_for_ready(self):
         cancel = threading.Event()
         session = self.session()

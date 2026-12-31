@@ -30,6 +30,9 @@ class Talk:
     def __init__(self):
         self.replies, self.asked, self.pictures, self.resets, self.closed = [], [], [], 0, False
 
+    def recheck(self):
+        pass  # reply() looks all the time
+
     def reply(self, text, jpeg, cancelled, billed):
         self.asked.append(text)
         self.pictures.append(jpeg)

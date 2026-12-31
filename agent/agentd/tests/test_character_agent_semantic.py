@@ -8,7 +8,8 @@ import time
 import unittest
 from unittest.mock import patch
 
-from support import clock_tick, open_timeline, give_stores, enable_plugins, dev_character, model_services, wait_for
+from support import HANG, clock_tick, open_timeline, give_stores, enable_plugins, dev_character, model_services, wait_for
+from api.play import _hold
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent.harness.codex_prefix import SHORTEST
@@ -323,6 +324,34 @@ class SemanticTests(unittest.TestCase):
         self.assertIsNone(capture.describe(ident, lambda: bool(going)))
         self.assertNotIn('content', answers[0])
         self.assertEqual(capture.budget.today()['used'], 1)
+
+    def test_what_voids_a_request_whose_engine_is_silent_wakes_it(self):
+        def silent(session, prompt, options):
+            session.interrupt_hook = session.rechecked.set
+            asked.set()
+            while not options['cancelled']() and session.rechecked.wait(HANG):
+                session.rechecked.clear()
+            yield {'type':'result','success':False,'subtype':'cancelled'}
+        self.c.engine.session_factory_override = lambda definitions: FakeSession(silent)
+        s, asked, kept = self.server, threading.Event(), [True]
+        def look():
+            with patch('character_agent.integration.LOOK_SECONDS',.2): self.c._look_at_words('',lambda:True,{})
+        def analyse(valid=lambda:True):
+            with suppress(ValueError): self.c.semantic.run('worklog_deep','',{},valid=valid)
+        cases = {'the time an approval waits for it': (look, lambda:None),
+                 'the card table': (analyse, lambda:_hold(s,True)),
+                 'another character': (analyse, lambda:s.set_character('birch')),
+                 'words taken back': (lambda:analyse(lambda:bool(kept)), lambda:(kept.clear(),s.forget_said())),
+                 'her hiding': (lambda:analyse(lambda:not s.screen_paused()), lambda:s.set_avatar(False,'user'))}
+        for name, (request, void) in cases.items():
+            with self.subTest(name):
+                self.c.semantic.cancel(); _hold(s,False)  # what the case before left
+                asked.clear()
+                under_way = threading.Thread(target=request,daemon=True); under_way.start()
+                self.assertTrue(asked.wait(HANG))
+                void()
+                under_way.join(5)
+                self.assertFalse(under_way.is_alive())
 
     def test_the_engine_or_else_the_instructions_carry_the_answers_schema(self):
         from infra.schema import TEXT, closed

@@ -189,6 +189,11 @@ class SemanticService:
         with self.scheduler.condition: self.scheduler.condition.notify_all()
         for session in sessions: session.interrupt()
 
+    def recheck(self):
+        """What a request's `valid` goes by has changed: those under way ask it now."""
+        with self.lock: sessions = list(self.sessions.values())
+        for session in sessions: session.recheck()
+
     def run(self, purpose, instructions, evidence, *, schema=None, valid=lambda: True, image=None, validate_output=None, character_id=None, asked=False, item=None):
         """asked: the user waits for it, so it does not wait for an engine that was away. item: which piece of the purpose's work this is.
         image: bytes the work is about, sent with the prompt; an engine that takes no pictures gets a tool that returns it."""

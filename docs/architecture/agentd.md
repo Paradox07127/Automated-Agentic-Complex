@@ -487,7 +487,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 ### 新内核适配器
 
-适配器实现 `stream(prompt, system_prompt, history, cancelled, run_id, tool_handler)`，返回事件 `ready`、`text_delta`、`tool_started`、`tool_finished`、`result`、`error`，并实现 `interrupt`、`invalidate`、`close`。`tool_started` 用 `args` 字段，`tool_finished` 用 `result`，两者保留真实的 `tool_call_id`，随 `tool_handler(name, args, tool_call_id=…, run_id=…)` 交给产品服务。停止的 run 也以 `result` 结尾；没有它就离开的流会关掉会话。取消不能阻塞在等用户授权的工具锁上；迟到的工具写入按 run 和代际再检查。自有会话的恢复机制不能是产品记忆的唯一副本。
+适配器实现 `stream(prompt, system_prompt, history, cancelled, run_id, tool_handler)`，返回事件 `ready`、`text_delta`、`tool_started`、`tool_finished`、`result`、`error`，并实现 `interrupt`、`recheck`、`close`。引擎没有输出时，`stream` 每半秒才问一次 `cancelled`：要马上停下这一轮，调 `interrupt`；要它马上再问一次 `cancelled`，调 `recheck`。`tool_started` 用 `args` 字段，`tool_finished` 用 `result`，两者保留真实的 `tool_call_id`，随 `tool_handler(name, args, tool_call_id=…, run_id=…)` 交给产品服务。停止的 run 也以 `result` 结尾；没有它就离开的流会关掉会话。取消不能阻塞在等用户授权的工具锁上；迟到的工具写入按 run 和代际再检查。自有会话的恢复机制不能是产品记忆的唯一副本。
 
 新增适配器还要写明：模型和 provider 范围、入口版本、鉴权来源、工具限制能否验证、取消协议、能否限制费用、打包依赖与许可。
 
