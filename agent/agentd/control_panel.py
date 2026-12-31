@@ -194,8 +194,15 @@ def update(h, ident):
 
 
 @_answers
-@_switch_held
 def delete(h, ident):
+    said = h.server.history.conversations.users_words(ident)
+    h.server.character_agent.end_waiting(ident)  # before the switch lock, which other requests need: it can take 3 s
+    return _delete(h, ident, said)
+
+
+@_switch_held
+def _delete(h, ident, said):
+    """said: the user's words in it when they asked. With later ones it stays."""
     server, body, store = h.server, h.body(), h.server.history.conversations
     item = store.get(ident)
     if item is None:
@@ -203,8 +210,9 @@ def delete(h, ident):
             raise OSError("the inbox file still holds this topic")
         return 200, {'deleted': True}  # a retry after a lost answer
     present = item['character_id'] == server.character
-    server.character_agent.end_waiting(ident)
     with server._write_lock:
+        busy = present and _busy(server)
+        if not busy and store.users_words(ident) != said: raise ValueError('version_conflict')
         marked = set()
 
         def before_delete():
@@ -212,7 +220,7 @@ def delete(h, ident):
             forget_extractions(server, ident)
 
         deleted, found = store.delete(ident, body, runs=server.runs, traces=server.trace, before_delete=before_delete,
-                                      busy_character=server.character if present and _busy(server) else None)
+                                      busy_character=server.character if busy else None)
         # A stopped reply can still have words on their way to the feed.
         for line in tuple(server._live_lines):
             if line.trace.get('conversation_id') == ident or line.conversation_id == ident or line.line_id in deleted:

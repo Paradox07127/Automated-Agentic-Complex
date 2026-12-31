@@ -1137,11 +1137,11 @@ class CharacterAgentController:
         if self.takes_work:
             for work in work_list.page(self.server, conversation_id=conversation_id, limit=100)['work']:
                 if work['engine'] and work['state'] == 'waiting': self.jobs.cancel(work['id'])
-        runs = self.approvals.waiting(conversation_id)
+        runs, runtime = self.approvals.waiting(conversation_id), self.runtime  # read once: another thread sets it to None
         for run_id in runs:
             job_id = self._job_of(run_id)
             if job_id: self.jobs.cancel(job_id)
-            elif self.runtime: self.runtime.cancel('client_cancel', run_id=run_id)
+            elif runtime: runtime.cancel('client_cancel', run_id=run_id)
         deadline = time.monotonic() + 3
         while time.monotonic() < deadline and any(
                 self.jobs and run_id in self.jobs.cancels or (self.store.get(run_id) or {}).get('state') == 'running' for run_id in runs):

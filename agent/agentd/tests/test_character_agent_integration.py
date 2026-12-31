@@ -1359,6 +1359,46 @@ class IntegrationTests(IntegrationFixture):
                                               {'decision': 'allow', 'generation': card['generation']})[0], 409)
                 until(self, lambda: not self.server._live_lines)
 
+    def test_a_deletion_holds_up_nobody_while_work_stops_and_leaves_a_conversation_the_user_wrote_in_meanwhile(self):
+        stops, talked = threading.Event(), threading.Event()
+        self.addCleanup(stops.set); self.addCleanup(talked.set)
+        def script(session, prompt, options):
+            if options['run_id'].startswith('bg-'):
+                self.controller.approvals.ask(options['run_id'], 'write', 'plan.md', valid=lambda: not options['cancelled']())
+                stops.wait(HANG)
+            elif '后台' in prompt:
+                yield from session.use(options, 'work_start', {'title': '计划', 'instruction': '写一份计划'})
+            else:
+                talked.wait(HANG)
+            yield from chat(session, prompt, options)
+        waiting = lambda: self.request('GET', '/approvals')[1]['approvals']  # noqa: E731
+        quiet = lambda: not self.server._live_lines  # noqa: E731
+        for answered, refusal in ((False, 'busy'), (True, 'version_conflict')):
+            with self.subTest(answered=answered):
+                stops.clear(); talked.clear()
+                talk, answers = self.server.history.conversations.active, []
+                self.script = script
+                self.assertEqual(self.request('POST', '/say', {'text': '在后台写一份计划'})[0], 202)
+                until(self, waiting, HANG)
+                until(self, quiet, HANG)
+                version = {'expected_version': self.server.history.conversations.get(talk)['revision']}
+                deleting = threading.Thread(target=lambda: answers.append(self.request('DELETE', '/conversations/' + talk, version)))
+                deleting.start()
+                until(self, lambda: not waiting(), HANG)
+                said = self.request('POST', f'/conversations/{talk}/messages', {'text': '等等，先别删'})
+                if answered:
+                    talked.set()
+                    until(self, quiet, HANG)
+                self.assertEqual((said[0], answers), (202, []))
+                stops.set()
+                deleting.join(HANG)
+                self.assertEqual(answers, [(409, {'error': refusal})])
+                talked.set()
+                until(self, quiet, HANG)
+                self.assertEqual([turn['user_text'] for turn in self.request('GET', f'/conversations/{talk}/turns')[1]['turns']],
+                                 ['在后台写一份计划', '等等，先别删'])
+                self.delete_topic(talk)
+
     def test_an_answer_that_cannot_go_out_leaves_the_question_open_with_it(self):
         card, prompts = self.ask_first()
         until(self, lambda: not self.server._live_lines)
