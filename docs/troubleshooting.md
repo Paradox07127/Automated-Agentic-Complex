@@ -19,7 +19,7 @@ config.json 在应用数据目录里；它的 `support_dir`、`agentd_state_dir`
 
 | 文件 | 写入方 | 内容 |
 |---|---|---|
-| `companion.log` | 外壳 | 外壳的运行日志：子进程启停、与角色画面的连接、桥接 op |
+| `companion.log` | 外壳 | 外壳的运行日志：子进程启停、与角色画面的连接、桥接 op；角色每显示满 5 分钟写一行 `frames`：帧率、每帧用时和 GPU 用时 |
 | `agentd.log` | 后台服务 | 后台服务的标准输出和标准错误 |
 | `avatar.log` | 角色画面 | 角色画面的输出；非 0 退出前最后一行是 `error: <码>: <详情>` |
 | `helper.log` | 系统助手 | 平台 helper 的标准错误 |

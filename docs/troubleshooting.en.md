@@ -19,7 +19,7 @@ In `<app data directory>/logs/`:
 
 | File | Written by | Content |
 |---|---|---|
-| `companion.log` | shell | The shell's log: child processes starting and stopping, the link to the Operator view, bridge ops |
+| `companion.log` | shell | The shell's log: child processes starting and stopping, the link to the Operator view, bridge ops; one `frames` line for every five minutes the Operator is shown, with the frame rate, the time of a frame and the GPU time |
 | `agentd.log` | backend (agentd) | agentd's stdout and stderr |
 | `avatar.log` | Operator view | The Operator view's output; before a non-zero exit its last line is `error: <code>: <detail>` |
 | `helper.log` | platform helper | The helper's stderr |

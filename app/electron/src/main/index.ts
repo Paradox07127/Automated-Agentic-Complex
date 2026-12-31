@@ -127,6 +127,7 @@ import { loadMotionLibrary } from './preview/library.ts';
 import { activeDevice, PipeTransport } from './preview/pipe.ts';
 import { macTransport, WindowPreview } from './preview/window.ts';
 import { LookThumbs } from './renderer/look-thumbs.ts';
+import { logFrames } from './renderer/frame-log.ts';
 import { HostLink, hostPipePath, hostSocketPath } from './renderer/link.ts';
 import { AvatarLooks, linkSwitchPorts, rememberedLooks } from './renderer/looks.ts';
 import { rendererReports } from './renderer/reports.ts';
@@ -479,6 +480,7 @@ const hostLink = new HostLink({
   },
   ...(readsUser && { onSurfaceTrack: (e): void => watchers?.track(e) }),
 });
+logFrames(hostLink, () => settingsNow().render_quality as string, hostlinkLog);
 hostLink.on(reports.linkEvent);
 hostLink.on((e) => { if (e.kind === 'lost') forwarding.linkLost(); });
 const looks = new AvatarLooks({ link: hostLink, supportDir, configPath,
