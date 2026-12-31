@@ -553,6 +553,17 @@ def crash(checks, scratch, desktop):
                   'a crash ends the helper and leaves its line and a minidump', f'exit {code}, helper.log {line!a:.400}')
 
 
+def program_update(checks, scratch, desktop):
+    """An app's name is the one in its program's file, also after an update of the file while the helper runs."""
+    program, built = scratch / 'program.exe', 'Agentic Complex Helper'
+    with session(checks, 'program update') as helper:
+        for name in (built, 'Agentic Complex Update'):  # as long, so that the version resource stays whole
+            program.write_bytes(EXE.read_bytes().replace(built.encode('utf-16-le'), name.encode('utf-16-le')))
+            with subprocess.Popen([str(program)], stdin=subprocess.PIPE) as running:
+                got = [app['name'] for app in helper.ask('apps.running', pid=running.pid)['apps']]
+            checks.expect(got == [name], f'the name of a program that calls itself {name}', got)
+
+
 def control_pipe(checks, scratch, desktop):
     """A client's request goes through and its answer comes back."""
     name = rf'\\.\pipe\c12-replay-{os.getpid()}-control'
@@ -1332,7 +1343,7 @@ def browsers(checks, scratch, desktop):
                 checks.expect(got, 'attention.sample notices the fullscreen window and the video that plays')
 
 
-ALWAYS = (protocol, crash, control_pipe, microphone, models, fixtures)
+ALWAYS = (protocol, crash, program_update, control_pipe, microphone, models, fixtures)
 DESKTOP = (secrets, keys, windows, pictures, hung_app, control, direct, refusals, dialog_buttons, consoles, browsers)
 
 

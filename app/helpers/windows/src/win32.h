@@ -19,6 +19,7 @@
 #include <cwchar>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <string>
@@ -188,6 +189,29 @@ inline std::wstring file_description(const std::wstring& path) {
     return last == std::wstring::npos ? std::wstring() : description.substr(0, last + 1);
 }
 
+// file_description, kept across requests until the file changes.
+inline std::wstring kept_description(const std::wstring& path) {
+    struct Kept {
+        uint64_t modified;
+        std::wstring text;
+    };
+    static std::mutex lock;  // each request has its own thread; free while a file is read, which can take long
+    static std::map<std::wstring, Kept> all;
+    WIN32_FILE_ATTRIBUTE_DATA file{};
+    GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &file);
+    const uint64_t modified = ticks(file.ftLastWriteTime);
+    {
+        std::lock_guard<std::mutex> hold(lock);
+        auto found = all.find(path);
+        if (found != all.end() && found->second.modified == modified) return found->second.text;
+    }
+    Kept read{modified, file_description(path)};
+    std::lock_guard<std::mutex> hold(lock);
+    // Programs that ended leave with all the others, and those still running are read again.
+    if (all.size() >= 256) all.clear();
+    return (all[path] = std::move(read)).text;
+}
+
 // The AUMID of a packaged app, else the lower-case executable name.
 inline std::wstring app_id_of(HANDLE process, const std::wstring& exe) {
     std::wstring id = package_app_id(process);
@@ -231,6 +255,9 @@ struct App {
 
 class Apps {
 public:
+    // Without names App::name is null, which spares a look at every program's file.
+    explicit Apps(bool names = true) : names_(names) {}
+
     // exe: the executable name when the caller has it (a process this helper may not open still has one).
     const App& get(DWORD pid, const std::wstring& exe = {}) {
         auto found = apps_.find(pid);
@@ -267,20 +294,15 @@ private:
         if (!exe.empty()) app.exe = json::str(utf8(exe));
         const std::wstring id = app_id_of(process.Get(), exe);
         if (!id.empty()) app.app_id = json::str(utf8(id));
-        std::wstring name = description(path);
+        if (!names_) return app;
+        std::wstring name = kept_description(path);
         if (name.empty()) name = stem(exe);
         if (!name.empty()) app.name = json::str(utf8(name));
         return app;
     }
 
-    std::wstring description(const std::wstring& path) {
-        auto found = descriptions_.find(path);
-        if (found != descriptions_.end()) return found->second;
-        return descriptions_[path] = file_description(path);
-    }
-
+    bool names_;
     std::map<DWORD, App> apps_;
-    std::map<std::wstring, std::wstring> descriptions_;
 };
 
 // The key is down now; every key reads up while another desktop (the lock screen, a UAC prompt) has the input.

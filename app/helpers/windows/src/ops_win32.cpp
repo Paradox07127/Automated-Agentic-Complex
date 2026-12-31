@@ -163,7 +163,7 @@ Outcome screens_list(const json::Value&) {
 Outcome windows_list(const json::Value& params) {
     const json::Value* pid = params.get("pid");
     bool layer0 = flag(params, "layer0_only"), titles = flag(params, "include_titles");
-    Apps apps;
+    Apps apps(titles);
     json::Value windows = json::array();
     for (const Window& w : screen_windows()) {
         if ((pid && w.pid != pid->i) || (layer0 && w.layer != 0)) continue;
