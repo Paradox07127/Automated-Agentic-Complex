@@ -143,7 +143,7 @@ def look(bones, frames, face_controls):
     for side, name in (('L', '左目'), ('R', '右目')):
         x, y, z = qrot(qmul(tracks.get(name, still), tracks.get('両目', still)), np.array([0, 0, 1.0])).T
         left, up = np.degrees(np.arctan2(x, z)) / LOOK_DEGREES, np.degrees(np.arctan2(y, np.hypot(x, z))) / LOOK_DEGREES
-        # The largest weights are those of her own gaze (face_driver.cpp's rows).
+        # The weights at LOOK_DEGREES.
         for way, turn, most in (('l', left, .65), ('r', -left, .65), ('u', up, .25), ('d', -up, .6)):
             control, weights = f'eye_offset_{way}_{side}_ctrl', np.clip(turn, 0, 1) * most
             if control in usable and weights.max() > TOLERANCE: out[control] = weights
