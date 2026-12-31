@@ -91,10 +91,9 @@ export function PhotoRoot() {
             options={SIZES.map((s) => ({ value: String(s), label: t('photo.times', { n: s / 100 }) }))} />
         } />
         <DeskRow label={t('photo.folder')} value={
-          <button type="button" className={styles.folder} title={state.folder} onClick={() => act(photo.folder(), 'changeFailed')}>
-            <span>{state.folder.split(/[\\/]/).pop()}</span>
-            <Icon name="chev" size={12} />
-          </button>
+          <Btn size="sm" variant="secondary" tip={state.folder} onClick={() => act(photo.folder(), 'changeFailed')}>
+            <span className={styles.folder}>{state.folder.split(/[\\/]/).pop()}</span>
+          </Btn>
         } />
         <NoteLine note={note} />
         <div className={styles.shoot}>

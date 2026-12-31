@@ -53,23 +53,29 @@
 }
 
 /* Close button: no plate; the X sits in a round hit area. */
-.btn[data-icon='close'] {
+.btn:is([data-icon='close'], [data-shape='bare']) {
   --plate: transparent;
   width: 32px;
   color: var(--ef-text-2);
+}
+
+.btn[data-shape='bare'] {
+  width: 28px;
+  height: 28px;
+  color: inherit;
 }
 
 .btn[data-icon='close'][data-size='sm'] {
   width: 24px;
 }
 
-.btn:is([data-icon='close'], [data-shape='round'], [data-shape='disc'])::before,
-.btn:is([data-icon='close'], [data-shape='round'], [data-shape='disc'])::after {
+.btn:is([data-icon='close'], [data-shape='round'], [data-shape='disc'], [data-shape='bare'])::before,
+.btn:is([data-icon='close'], [data-shape='round'], [data-shape='disc'], [data-shape='bare'])::after {
   inset: 0;
   border-radius: 50%;
 }
 
-.btn[data-icon='close']::after {
+.btn:is([data-icon='close'], [data-shape='bare'])::after {
   background-color: var(--ef-overlay-hover);
 }
 
@@ -94,7 +100,13 @@
   color: var(--ef-btn-light-text);
 }
 
-/* It records. */
+.btn[data-shape='bare'][aria-pressed='true'] {
+  --plate: transparent;
+  color: var(--ef-accent);
+}
+
+/* It sends, or it records. */
+.btn[data-primary],
 .btn[data-icon='mic'][aria-pressed='true'] {
   --plate: var(--ef-accent);
   color: var(--ef-on-accent);

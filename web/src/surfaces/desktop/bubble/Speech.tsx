@@ -111,9 +111,7 @@ export function Speech({ bar, thinks, onOpen, go, retry, onRead }: { bar: Bar; t
       <LineEnd bar={bar} go={go} retry={retry} onRead={onRead} />
       {thinks && bar.offer && bar.reply && <Offer id={bar.id} offer={bar.offer} reply={bar.reply} />}
       {onOpen && clamped && !live && (
-        <button type="button" className={styles.more} data-region="" onClick={onOpen}>
-          {t('bubble.expand')}
-        </button>
+        <span className={styles.more} data-region=""><Btn size="sm" onClick={onOpen}>{t('bubble.expand')}</Btn></span>
       )}
     </div>
   );

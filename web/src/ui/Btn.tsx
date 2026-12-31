@@ -1,4 +1,4 @@
-import { useContext, useImperativeHandle, useRef, type AriaAttributes, type ReactNode, type Ref } from 'react';
+import { useContext, useImperativeHandle, useRef, type AriaAttributes, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { BtnSizeCtx, useCompact } from './compact';
 import { Icon, type IconName } from './Icon';
 import { Kbd } from './Kbd';
@@ -27,7 +27,7 @@ export interface BtnProps {
   disabledReason?: string;
   tip?: string;
   tabIndex?: number;
-  onClick?: () => void;
+  onClick?: (e: MouseEvent<HTMLButtonElement>) => void;
   children: ReactNode;
   'aria-haspopup'?: AriaAttributes['aria-haspopup'];
   'aria-expanded'?: boolean;
@@ -82,8 +82,8 @@ export function Btn({ variant: v = 'ghost', size: asked, minWidth, dense, icon, 
       {...reason.hover}
       {...reason.focus}
       title={disabled ? undefined : tip}
-      onClick={() => {
-        if (!inactive) onClick?.();
+      onClick={(e) => {
+        if (!inactive) onClick?.(e);
       }}
     >
       <span className={styles.face} aria-hidden="true">

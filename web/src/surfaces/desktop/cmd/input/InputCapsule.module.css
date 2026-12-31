@@ -118,25 +118,8 @@
 }
 
 .send {
-  display: grid;
+  display: inline-flex;
   flex: none;
-  place-items: center;
-  width: 27px;
-  height: 27px;
   margin-bottom: 1.5px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--ef-accent);
-  color: var(--ef-on-accent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ef-k-pp-text) 25%, transparent);
   animation: var(--fade-in) 160ms linear;
-}
-
-.send:hover {
-  background: var(--ef-accent-press);
-}
-
-.send:disabled {
-  opacity: 0.5;
 }

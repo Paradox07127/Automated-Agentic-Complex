@@ -6,7 +6,7 @@ import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { minSec } from '../../domain/time';
 import { motionImportReason } from '../../features/character/labels';
 import { useDances } from '../../features/character/useDances';
-import { Icon, SearchField } from '../../ui';
+import { Btn, Icon, IconBtn, SearchField } from '../../ui';
 import { useAway } from '../../ui/popup';
 import { useBrief } from '../../ui/useBrief';
 import { reasonText } from './reason';
@@ -145,10 +145,9 @@ export const DancePanel = memo(function DancePanel({ now, paused }: { now: strin
           <SearchField value={filter} label={t('dance.search')} placeholder={t('dance.search')} onChange={setFilter} />
         </div>
         {shelf && (
-          <button type="button" className={styles.loop} aria-haspopup="menu" aria-expanded={menu?.of === 'loop'} aria-label={t('dance.loop', { loop: t(`dance.loops.${shelf.loop}`) })} onClick={(e) => open(e, 'loop')}>
+          <Btn size="sm" variant="secondary" tail="chevd" aria-haspopup="menu" aria-expanded={menu?.of === 'loop'} label={t('dance.loop', { loop: t(`dance.loops.${shelf.loop}`) })} onClick={(e) => open(e, 'loop')}>
             {t(`dance.loops.${shelf.loop}`)}
-            <Icon name="chevd" size={14} />
-          </button>
+          </Btn>
         )}
       </header>
       <div role="tablist" aria-label={t('dance.lists')} className={styles.tabs} onWheel={(e) => void (e.currentTarget.scrollLeft += e.deltaY)}>
@@ -169,12 +168,8 @@ export const DancePanel = memo(function DancePanel({ now, paused }: { now: strin
                 <span className={styles.name} title={[e.title, off].filter(Boolean).join('\n')}>{e.title}</span>
                 <span className={styles.length}>{minSec(e.durationS)}</span>
               </button>
-              <button type="button" className={styles.key} data-star="" aria-pressed={liked} aria-label={t('dance.favorites')} title={t(liked ? 'dance.unfavorite' : 'dance.favorite')} onClick={() => favorite(e)}>
-                <Icon name="star" size={16} />
-              </button>
-              <button type="button" className={styles.key} aria-haspopup="menu" aria-expanded={menu?.dance === e} aria-label={t('dance.more', { name: e.title })} onClick={(ev) => open(ev, 'dance', e)}>
-                <Icon name="more" size={16} />
-              </button>
+              <IconBtn icon="star" shape="bare" pressed={liked} label={t('dance.favorites')} onClick={() => favorite(e)} />
+              <IconBtn icon="more" shape="bare" aria-haspopup="menu" expanded={menu?.dance === e} label={t('dance.more', { name: e.title })} onClick={(ev) => open(ev, 'dance', e)} />
             </li>
           );
         })}
@@ -182,7 +177,7 @@ export const DancePanel = memo(function DancePanel({ now, paused }: { now: strin
       {note && (
         <div role="status" className={styles.note}>
           <span title={note.text}>{note.text}</span>
-          {note.undo && <button type="button" onClick={() => (tell(null), void note.undo!().catch(failed))}>{t('common:actions.undo')}</button>}
+          {note.undo && <Btn size="sm" variant="primary" onClick={() => (tell(null), void note.undo!().catch(failed))}>{t('common:actions.undo')}</Btn>}
         </div>
       )}
       {menu && shelf && <PanelMenu label={menu.dance?.title ?? t('dance.loop', { loop: t(`dance.loops.${shelf.loop}`) })} at={menu.at} opener={opener} onClose={() => setMenu(null)}

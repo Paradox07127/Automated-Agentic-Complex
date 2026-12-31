@@ -1,5 +1,5 @@
 import type { KeyboardEventHandler, ReactNode, Ref } from 'react';
-import { Icon } from '../../../../ui/Icon';
+import { IconBtn } from '../../../../ui/IconBtn';
 import styles from './InputCapsule.module.css';
 
 /** 白色输入胶囊 */
@@ -47,9 +47,7 @@ export function InputCapsule({ id, size, value, onChange, placeholder, label, re
       </span>
       {keys}
       {send && (
-        <button id={send.id} type="button" className={styles.send} aria-label={send.label} title={send.label} disabled={send.disabled} onClick={send.onSend}>
-          <Icon name="send" size={15} />
-        </button>
+        <span className={styles.send}><IconBtn id={send.id} icon="send" shape="disc" primary label={send.label} disabled={send.disabled} onClick={send.onSend} /></span>
       )}
     </div>
   );

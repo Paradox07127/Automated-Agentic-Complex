@@ -154,23 +154,6 @@
   gap: 6px var(--ef-sp-8);
 }
 
-/* The votes and 更多 on the band: a thin pill shell. */
-.act,
-.more {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--ef-sp-4);
-  min-height: 24px;
-  padding: 0 10px;
-  border: 1px solid color-mix(in srgb, var(--bubble-t1) 28%, transparent);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--bubble-t1) 8%, transparent);
-  color: var(--bubble-t1);
-  font: var(--ef-fw-regular) 13px / 1 var(--ef-font-sans);
-  text-shadow: inherit;
-}
-
 .more {
   align-self: flex-start;
 }
@@ -180,24 +163,8 @@
   display: grid;
 }
 
-.act:focus-visible,
-.more:focus-visible,
 .say:focus-visible {
   outline-offset: -3px;
-}
-
-.act:hover,
-.more:hover {
-  background: color-mix(in srgb, var(--bubble-t1) 18%, transparent);
-}
-
-.act:disabled {
-  opacity: 0.6;
-}
-
-.vote[aria-pressed='true'] {
-  opacity: 1;
-  background: color-mix(in srgb, var(--bubble-t1) 24%, transparent);
 }
 
 /* A new thought, line, reminder or 正在做 phrase fades in instead of swapping in place. */

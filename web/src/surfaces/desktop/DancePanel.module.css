@@ -18,29 +18,6 @@
   padding: 0 16px;
 }
 
-.loop {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px 0 13px;
-  border: 0;
-  border-radius: 14px;
-  background: rgb(255 255 255 / 0.11);
-  color: inherit;
-  font: 500 13px / 1 var(--ef-font-sans);
-}
-
-.loop:hover {
-  background: rgb(255 255 255 / 0.2);
-}
-
-.loop[aria-expanded='true'] {
-  background: var(--ef-paper);
-  color: var(--ef-paper-text);
-}
-
 .search {
   --ef-kit-input: rgb(255 255 255 / 0.11);
   --ef-kit-input-ink: var(--ef-hud-ink);
@@ -193,40 +170,15 @@
   opacity: 0.8;
 }
 
-.key {
-  position: relative;
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  color: inherit;
-  opacity: 0.75;
+/* The star is only its outline until the dance is kept. */
+.rows button[data-icon='star']:not([aria-pressed='true']) {
+  opacity: 0.45;
 }
 
-.key:is(:hover, [aria-expanded='true']) {
-  background: rgb(136 136 136 / 0.45);
-  opacity: 1;
-}
-
-/* Only its outline until it is kept. */
-.key[data-star]:not([aria-pressed='true']) {
-  opacity: 0.4;
-}
-
-.key[data-star]:not([aria-pressed='true']) path {
+.rows button[data-icon='star']:not([aria-pressed='true']) path {
   fill: none;
   stroke: currentcolor;
   stroke-width: 1.8;
-}
-
-.key[data-star][aria-pressed='true'] {
-  color: var(--ef-accent);
-  opacity: 1;
 }
 
 /* Over the wave of the dance that plays. */
@@ -243,7 +195,7 @@
 }
 
 .rows li:has([aria-current]) .no,
-.rows li:has([aria-current]) .key[data-star][aria-pressed='true'] {
+.rows li:has([aria-current]) button[data-icon='star'][aria-pressed='true'] {
   color: inherit;
 }
 
@@ -331,17 +283,6 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-}
-
-.note button {
-  flex: none;
-  height: 28px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 14px;
-  background: var(--ef-accent);
-  color: var(--ef-on-accent);
-  font: 600 13px / 1 var(--ef-font-sans);
 }
 
 .menu {

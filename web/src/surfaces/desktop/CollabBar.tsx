@@ -129,8 +129,7 @@ function Card({ view }: { view: BarView }) {
           {small ? <button id="status" type="button" className={styles.status} role="status" title={status} data-tone={view.tone || undefined} onClick={open}>{status}</button>
             : <span id="status" className={styles.status} role="status" title={status} data-tone={view.tone || undefined}>{status}</span>}
           {view.stops && (
-            <button id="interrupt" type="button" className={styles.stop} aria-label={t('interrupt')} title={view.escapes ? t('escapeTwice') : t('interrupt')}
-              onClick={() => act('stop')}><i /></button>
+            <IconBtn id="interrupt" icon="stop" shape="disc" label={t(view.escapes ? 'escapeTwice' : 'interrupt')} onClick={() => act('stop')} />
           )}
           {view.ended && <Btn id="restart" size="sm" variant="primary" loading={view.ended === 'starting'} onClick={() => act('restart')}>{t('restart')}</Btn>}
         </div>
@@ -213,11 +212,11 @@ function Mic({ view, connects }: { view: BarView; connects: boolean }) {
       }}
     >
       {take && !opening ? (
-        <button id="mic" type="button" className={styles.talk} aria-label={label} title={label} aria-pressed="true">
+        <Btn id="mic" size="sm" variant="primary" label={label} tip={label} pressed>
           <span id="meter" className={styles.wave} aria-hidden="true">
             {[-4, -3, -2, -1].map((i) => <i key={i} style={{ height: 3 + Math.round((take.levels.at(i) ?? 0) * 15) }} />)}
           </span>
-        </button>
+        </Btn>
       ) : <IconBtn id="mic" shape="disc" icon="mic" label={label} pressed={mic === 'press' ? false : mic === 'open'} disabled={mic === 'press' && view.sending} />}
     </span>
   );

@@ -133,31 +133,9 @@
 }
 
 /* Clear of the ✕ on the corner. */
-.card:not([data-pill]) .doing .stop,
+.card:not([data-pill]) .doing > button,
 .card:not([data-pill]) .doing .status:last-child {
   margin-right: var(--ef-sp-12);
-}
-
-.stop {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 27px;
-  height: 27px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--ef-k-pp-text);
-}
-
-.stop:hover {
-  background: var(--ef-danger-vivid);
-}
-
-.stop i {
-  width: 9px;
-  height: 9px;
-  background: var(--ef-paper);
 }
 
 .field {
@@ -181,15 +159,6 @@
 
 .mic[data-mic='open'] {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ef-accent) 45%, transparent);
-}
-
-.talk {
-  height: 27px;
-  padding: 0 var(--ef-sp-12);
-  border: 0;
-  border-radius: 14px;
-  background: var(--ef-accent);
-  color: var(--ef-on-accent);
 }
 
 /* The microphone is off: a line through it. */
@@ -226,6 +195,8 @@
   gap: 2px;
   align-items: center;
   height: 18px;
+  /* Btn's label sits low for its letters. */
+  margin-top: -4px;
 }
 
 .wave i {

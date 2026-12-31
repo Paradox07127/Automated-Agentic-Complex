@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Btn, Icon, type IconName } from '../../../ui';
+import { Btn, IconBtn, type IconName } from '../../../ui';
 import { CloseKey, CommKey } from '../../../ui/game';
 import styles from './Bubble.module.css';
 
@@ -50,19 +50,8 @@ export function Acts({ onReply, vote, onStop, win }: ActsProps & { win?: boolean
         VOTES.map(({ value, icon }) => {
           const label = t(`bubble.vote.${value}`);
           return (
-            <button
-              key={value}
-              type="button"
-              className={`${styles.act} ${styles.vote}`}
-              data-region=""
-              title={label}
-              disabled={vote.sent != null}
-              aria-pressed={vote.sent === value}
-              aria-label={vote.sent === value ? t('bubble.vote.sent', { label }) : label}
-              onClick={() => vote.send(value)}
-            >
-              <Icon name={icon} size={14} />
-            </button>
+            <IconBtn key={value} icon={icon} shape="round" label={vote.sent === value ? t('bubble.vote.sent', { label }) : label}
+              disabled={vote.sent != null} pressed={vote.sent === value} onClick={() => vote.send(value)} />
           );
         })}
     </>
