@@ -323,7 +323,6 @@
       "unknown_action": "The current Operator doesn’t have this motion",
       "wrong_character": "The loaded Operator doesn’t match this motion",
       "switching": "Switching Operators; you can play it when that’s done",
-      "releasing": "Switching Operators; you can play it when that’s done",
       "busy": "The Operator can’t change motion right now; try again shortly",
       "not_ready": "The Operator’s motions are still loading; try again shortly",
       "not_implemented": "Live preview isn’t supported in this version yet",

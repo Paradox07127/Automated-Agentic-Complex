@@ -1,0 +1,47 @@
+{
+  "type": "object",
+  "description": "Build a character off the frame for a set_character that may follow with the same look; nothing on the screen changes and nothing answers. Another one takes the place of the last, and no id releases it.",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "prepare_character"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "appearance": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 256
+    },
+    "hidden_layers": {
+      "$ref": "../hidden_layers.json"
+    },
+    "mod_settings": {
+      "$ref": "../mod_table.json"
+    }
+  },
+  "required": [
+    "v",
+    "type"
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "prepare_character",
+      "id": "birch",
+      "appearance": "default",
+      "hidden_layers": [
+        "coat"
+      ]
+    },
+    {
+      "v": 1,
+      "type": "prepare_character"
+    }
+  ]
+}

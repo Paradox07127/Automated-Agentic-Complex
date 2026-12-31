@@ -463,6 +463,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         desktop.publish();
         return { ok: true };
       },
+      prepare: async () => null,
       ...importing.ops,
       removePackage: async (id) => {
         removed.add(id);

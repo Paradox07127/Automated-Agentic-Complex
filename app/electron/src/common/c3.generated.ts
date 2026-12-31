@@ -435,6 +435,14 @@ export interface C2a {
     kind: 'alert';
     rect: { x: number; y: number; w: number; h: number } | null;
   };
+  prepare_character: {
+    v: 1;
+    type: 'prepare_character';
+    id?: string;
+    appearance?: string;
+    hidden_layers?: string[];
+    mod_settings?: Record<string, Record<string, number>>;
+  };
   present: { v: 1; type: 'present'; token: string; side: 'left' | 'right'; phase: 'open' | 'close' };
   preview: { v: 1; type: 'preview'; message: Record<string, unknown> };
   quit: { v: 1; type: 'quit'; reason: string };
@@ -600,7 +608,7 @@ export type C2aMessage = C2a[keyof C2a];
 
 const A2C: Record<string, Shape> = {
   'ack': {"type":"object","required":["v","type","req","ok"],"properties":{"v":{"const":1},"type":{"const":"ack"},"req":{"type":"integer"},"ok":{"type":"boolean"},"error":{"enum":["invalid","busy","unsupported","failed"]},"head":{"type":"object","required":["x","y","width","height"],"properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}}},"hand":{"type":"object","required":["x","y","width","height"],"properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}}}},"anyOf":[{"properties":{"ok":{"const":true}}},{"required":["error"],"properties":{"ok":{"const":false}}}]},
-  'action_played': {"type":"object","required":["v","type","play_id","id","phase","reason"],"properties":{"v":{"const":1},"type":{"const":"action_played"},"play_id":{"type":"string"},"id":{"type":"string"},"phase":{"enum":["started","completed","interrupted","rejected"]},"reason":{"type":["string","null"]},"chain":{"type":"string"}},"anyOf":[{"properties":{"phase":{"enum":["started","completed"]}}},{"properties":{"phase":{"const":"rejected"},"reason":{"enum":["missing","unknown_action","not_playable","wrong_character","releasing","switching","busy"]}}},{"properties":{"phase":{"const":"interrupted"},"reason":{"enum":["character_switch","superseded","behavior","drag","connection_lost","stopped"]}}}]},
+  'action_played': {"type":"object","required":["v","type","play_id","id","phase","reason"],"properties":{"v":{"const":1},"type":{"const":"action_played"},"play_id":{"type":"string"},"id":{"type":"string"},"phase":{"enum":["started","completed","interrupted","rejected"]},"reason":{"type":["string","null"]},"chain":{"type":"string"}},"anyOf":[{"properties":{"phase":{"enum":["started","completed"]}}},{"properties":{"phase":{"const":"rejected"},"reason":{"enum":["missing","unknown_action","not_playable","wrong_character","switching","busy"]}}},{"properties":{"phase":{"const":"interrupted"},"reason":{"enum":["character_switch","superseded","behavior","drag","connection_lost","stopped"]}}}]},
   'action_progress': {"type":"object","required":["v","type","play_id","t_s","duration_s","paused"],"properties":{"v":{"const":1},"type":{"const":"action_progress"},"play_id":{"type":"string"},"t_s":{"type":"number"},"duration_s":{"type":"number"},"paused":{"type":"boolean"}}},
   'action_switches': {"type":"object","required":["v","type","req","character","switches","adjusted"],"properties":{"v":{"const":1},"type":{"const":"action_switches"},"req":{"type":"integer"},"character":{"type":"string"},"switches":{"type":"object","additionalProperties":{"type":"boolean"}},"adjusted":{"type":"array","items":{"type":"object","required":["id","reason"],"properties":{"id":{"type":"string"},"reason":{"enum":["required","missing"]}}}},"error":{"enum":["wrong_character","switching","not_ready"]}},"anyOf":[{"properties":{}},{"properties":{"adjusted":{}}}]},
   'actions': {"type":"object","required":["v","type","character","actions","switches"],"properties":{"v":{"const":1},"type":{"const":"actions"},"character":{"type":"string"},"behavior_capabilities":{"type":"object","additionalProperties":{"type":"boolean"}},"actions":{"type":"array","items":{"type":"object","required":["id","name","trigger","section","duration","required_reason","missing"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"trigger":{"type":"string"},"section":{"enum":["talk","react","idle","move","touch","battle"]},"duration":{"type":["number","null"]},"required_reason":{"type":["string","null"]},"missing":{"type":["string","null"]},"media":{"type":"object","required":["bgm","face"],"properties":{"bgm":{"type":"boolean"},"face":{"type":"boolean"}}},"pose":{"enum":["stand","akimbo","sit","floor","lie","photo","weapon"]},"default_enabled":{"const":false}}}},"switches":{"type":"object","additionalProperties":{"type":"boolean"}},"error":{"enum":["not_ready","too_large"]}}},

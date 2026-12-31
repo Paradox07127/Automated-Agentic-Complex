@@ -268,6 +268,26 @@ test('a switch sends her remembered looks and keeps the other state.json and con
   }
 });
 
+test('a character is prepared in the look a switch to her asks for, and nothing else of the switch happens before it is confirmed', async () => {
+  const s = await stack({ state: { hidden_layers: { birch: ['weapon'] }, last_appearance: { birch: 'mod_1' }, last_character: 'aster' }, textOnly: 'cedar',
+    config: { mod_settings: { birch: { mod_1: { coat: 1 } } } } });
+  try {
+    const a = await s.avatar(), prepared = () => a.sent('prepare_character');
+    assert.deepEqual(await s.call('character.prepare', 'birch'), { ok: true, value: null });
+    assert.ok(await until(1, () => prepared().length === 1));
+    assert.deepEqual([s.agentd.calls, s.switcher.current, readState(s.support).last_character, a.sent('set_character').length], [[], 'aster', 'aster', 0]);
+    await s.call('character.switchTo', 'birch');
+    const { req: _req, type: _type, ...look } = a.sent('set_character')[0]!, { type: _t, ...held } = prepared()[0]!;
+    assert.deepEqual(held, look);
+    // Not for one without a picture, nor for the one shown; each releases the last.
+    for (const id of ['cedar', 'birch', null]) await s.call('character.prepare', id);
+    assert.ok(await until(1, () => prepared().length === 4));
+    assert.deepEqual(prepared().slice(1), Array(3).fill({ v: 1, type: 'prepare_character' }));
+  } finally {
+    s.done();
+  }
+});
+
 test("a model of the user's worn as a look is drawn in her place, and she stays who she is", async () => {
   const s = await stack({ config: { mod_settings: { aster: { default: { coat: 2 } } } }, worn: [{ id: 'robe', name: '袍子', by: 'aster' }] });
   try {

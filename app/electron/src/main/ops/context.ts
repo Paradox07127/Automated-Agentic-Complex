@@ -92,7 +92,7 @@ export interface OpsContext {
   /** Her appearance, weapon and mod settings. */
   looks: Pick<AvatarLooks, 'setAppearance' | 'setWeapon' | 'modSettings' | 'saveModSettings'>;
   /** The character switch, its hold and the import under way; one for every surface. */
-  switcher: Pick<CharacterSwitch, 'taken' | 'current' | 'hold' | 'switchOutcome' | 'reload' | 'imports'> &
+  switcher: Pick<CharacterSwitch, 'taken' | 'current' | 'hold' | 'switchOutcome' | 'prepare' | 'reload' | 'imports'> &
     Partial<Pick<CharacterSwitch, 'emptied'>>;
   /** The songs every character shares; null without a library. */
   dances?: Pick<Dances, keyof Dances> | null;

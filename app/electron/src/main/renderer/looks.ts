@@ -41,7 +41,7 @@ export function rememberedLooks(supportDir: string, configPath: string): Remembe
 
 /** The character switch's ports over the host link, the support dir and agentd's HTTP API. */
 export function linkSwitchPorts(o: {
-  link: Pick<HostLink, 'sendSetCharacter' | 'leave'>; supportDir: string;
+  link: Pick<HostLink, 'sendSetCharacter' | 'sendPrepareCharacter' | 'leave'>; supportDir: string;
   agentd: Pick<AgentdApi, 'json'> | null;
   agentdRunning(): boolean; restartAvatar(id: string): void; restartAgentd(): void; passOver: SwitchPorts['passOver'];
   renderable(id: string): boolean; known(id: string): boolean; log(line: string): void;
@@ -55,6 +55,7 @@ export function linkSwitchPorts(o: {
     },
     renderable: o.renderable, known: o.known,
     setCharacter: (id, reload) => o.link.sendSetCharacter(id, lastAppearance(o.supportDir, id), reload),
+    prepareCharacter: (id) => o.link.sendPrepareCharacter(id, id === null ? null : lastAppearance(o.supportDir, id)),
     persist: (id) => {
       saveLastCharacter(o.supportDir, id);
       return lastCharacter(o.supportDir) === id;

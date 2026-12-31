@@ -53,6 +53,7 @@ function fixture(extra: Partial<OpsContext> = {}) {
   const switcher: Switcher = {
     busy: false, held: false, current: 'si',
     get taken() { return this.busy || this.held; },
+    prepare: () => { throw new Error('unused'); },
     switchOutcome: async (): Promise<SwitchOutcome> => { throw new Error('unused'); },
     reload: async () => { f.restarts.push(`reload held=${switcher.held}`); },
     imports: new ImportTracker(),

@@ -9,7 +9,7 @@ related: import-pack, look-and-motion, profile, memory
 
 One Operator is on the desktop at a time. You can switch at any time.
 
-**On the Operator page**: open [Operator](app:character), click a portrait in the row at the top, then click "Switch". When you have many Operators, click "All Operators" at the bottom left.
+**On the Operator page**: open [Operator](app:character), click a portrait in the row at the top, then click "Switch". She starts to load at the click on the portrait, so the switch itself is quick. When you have many Operators, click "All Operators" at the bottom left.
 
 **On the desktop**: right-click her, choose **Switch** and pick an Operator. The 7 you used last are there.
 

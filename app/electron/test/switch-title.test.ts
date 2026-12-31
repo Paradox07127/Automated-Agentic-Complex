@@ -25,7 +25,7 @@ function switching() {
     names: (id) => ({ name: id, en: '' }), enabled: () => options.enabled && !options.hidden, log() {} });
   const sw = new CharacterSwitch({
     agentdRunning: () => false, setAgentdCharacter: async () => ({ kind: 'changed', changed: true }), readAgentd: async () => null,
-    setCharacter: () => true, restartAvatar() {}, restartAgentd() {}, persist: () => true, remembered: () => null, passOver: id => id,
+    setCharacter: () => true, prepareCharacter() {}, restartAvatar() {}, restartAgentd() {}, persist: () => true, remembered: () => null, passOver: id => id,
     renderable: () => !options.hidden, known: () => true, log() {}, record() {},
   });
   sw.onUserSwitch = (id) => void title.open(id);

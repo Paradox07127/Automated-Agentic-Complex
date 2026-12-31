@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { getBridge } from '../../bridge';
 import type { CharacterProfile } from '../../domain';
 import i18next from '../../i18n';
 import { switchCharacter, type SwitchFailure } from '../../features/character/switchCharacter';
@@ -15,7 +16,7 @@ export const pendingHead = (s: SwitchState, switching: boolean): string | null =
 
 interface SwitchOptions {
   runningTasks: () => Promise<ReadonlyArray<{ title: string }>>;
-  ask: (spec: { title: string; note: string; confirmLabel: string; cancelLabel: string; onConfirm: () => void }) => void;
+  ask: (spec: { title: string; note: string; confirmLabel: string; cancelLabel: string; onConfirm: () => void; onCancel: () => void }) => void;
   onDone: (target: CharacterProfile) => void;
 }
 
@@ -23,10 +24,19 @@ export function useSwitch(o: SwitchOptions) {
   const [state, setState] = useState<SwitchState>({ phase: 'idle' });
   // Only the last head clicked gets its confirm; an earlier task read that answers later is dropped.
   const asked = useRef(0);
+  // Her head is clicked and the switch not confirmed: she loads meanwhile, and is released when it is not.
+  const prepares = useRef(false);
+  const release = () => {
+    if (!prepares.current) return;
+    prepares.current = false;
+    void getBridge().character.prepare(null);
+  };
+  useEffect(() => release, []);
 
   const start = (target: CharacterProfile) => {
     // A head's task read still out would open its confirm during this run.
     asked.current++;
+    prepares.current = false;
     setState({ phase: 'running', target });
     void switchCharacter(target.id).then((f) => {
       if (f) return setState({ ...f, phase: 'failed', target, stage: f.stage && SWITCH_STAGES.indexOf(f.stage) });
@@ -42,6 +52,7 @@ export function useSwitch(o: SwitchOptions) {
       confirmLabel: i18next.t('character:switch.confirm'),
       cancelLabel: i18next.t('character:switch.cancel'),
       onConfirm: () => start(target),
+      onCancel: release,
     });
 
   const request = (target: CharacterProfile, current: string, currentName: string) => {
@@ -49,6 +60,8 @@ export function useSwitch(o: SwitchOptions) {
     const swap = current === '' ? i18next.t('character:switch.first', { name: target.name })
       : i18next.t('character:switch.swap', { current: currentName, name: target.name });
     const n = ++asked.current;
+    prepares.current = true;
+    void getBridge().character.prepare(target.id);
     o.runningTasks().then(
       (tasks) => n === asked.current && confirm(target, tasks.length === 0 ? swap : i18next.t('character:switch.tasks', {
         swap,

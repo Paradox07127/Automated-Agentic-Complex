@@ -9,7 +9,7 @@ function setup(over: Partial<SwitchPorts> = {}) {
   const sw = new CharacterSwitch({
     agentdRunning: () => true,
     setAgentdCharacter: async (id) => { now.agentd = id; return { kind: 'changed', changed: true }; },
-    readAgentd: async () => null, setCharacter: () => false, restartAvatar: (id) => { now.renderer = id; }, persist: (id) => { now.saved = id; return true; }, remembered: () => now.saved,
+    readAgentd: async () => null, setCharacter: () => false, prepareCharacter: () => {}, restartAvatar: (id) => { now.renderer = id; }, persist: (id) => { now.saved = id; return true; }, remembered: () => now.saved,
     restartAgentd: () => {}, passOver: (id) => id, renderable: () => true, known: () => true, log: () => {}, record: () => {}, ...over,
   });
   return { sw, now };

@@ -29,6 +29,8 @@ export interface SwitchPorts {
   readAgentd(): Promise<{ character: string | null; notLoaded?: Failure & { id: string } } | null>;
   /** Sends `set_character`, with `reload` for the one shown, whose package changed; false without a handshaken avatar. */
   setCharacter(id: string, reload: boolean): boolean;
+  /** Sends `prepare_character`; null releases the one prepared. */
+  prepareCharacter(id: string | null): void;
   /** Restarts the renderer as the remembered last character. */
   restartAvatar(id: string): void;
   /** Starts agentd again as the character the next launch takes. */
@@ -180,6 +182,13 @@ export class CharacterSwitch {
   async switchOutcome(id: string): Promise<SwitchOutcome> {
     if (this.held) return heldFailure();
     return this.choose(id);
+  }
+
+  /** `character.prepare`: the renderer builds `id` while the user still confirms the switch to her; null, or one it cannot build
+   *  now, releases the last. A switch without it loads as ever, so nothing here answers. */
+  prepare(id: string | null): void {
+    const { current } = this.values, can = (c: string) => this.ports.known(c) && this.ports.renderable(c);
+    this.ports.prepareCharacter(id !== null && id !== current && !this.busy && !this.holding && current !== null && can(current) && can(id) ? id : null);
   }
 
   private async choose(id: string): Promise<SwitchOutcome> {

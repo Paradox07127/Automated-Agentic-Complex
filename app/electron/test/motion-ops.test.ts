@@ -26,7 +26,7 @@ async function shell(run: (f: { sent: [string, unknown][]; put: unknown[]; held:
       switcher.held = true;
       try { return await body(async () => assert.fail('unused')); } finally { switcher.held = false; }
     },
-    switchOutcome: async () => assert.fail('unused'), reload: async () => void held.push(switcher.held) };
+    switchOutcome: async () => assert.fail('unused'), prepare: () => assert.fail('unused'), reload: async () => void held.push(switcher.held) };
   const link = { hello: { capabilities: ['actions'] }, currentCharacter: 'si', dressed: (c: string) => c, on: () => () => {},
     playAction: async (...args: unknown[]) => void f.played.push(args),
     saveMotionEdits: (character: string, edits: unknown) => f.sent.push([character, edits]) } as unknown as AvatarHost;

@@ -155,6 +155,33 @@ it('switches only after the confirm, and says where a refused switch stopped', a
   expect((await screen.findByText(/^未能切换至 佩丽卡/)).closest('[role="alert"]')!.textContent).toContain('角色包缺少它要用的动作文件');
 });
 
+it('loads her from the click on her head, before the running tasks are read, and releases her when the switch is not confirmed', async () => {
+  const prepare = vi.spyOn(bridge.character, 'prepare'), asked = () => prepare.mock.calls.map(([id]) => id);
+  vi.spyOn(bridge.character, 'switchTo').mockResolvedValue({ ok: true });
+  await mount();
+  await click(await head('佩丽卡'));
+  expect(asked()).toEqual(['voice_a']);
+  await click(within(await screen.findByRole('dialog', { name: '切换至 佩丽卡？' })).getByRole('button', { name: '暂不切换' }));
+  expect(asked()).toEqual(['voice_a', null]);
+  await click(await head('佩丽卡'));
+  await act(async () => void fireEvent.keyDown(await screen.findByRole('dialog', { name: '切换至 佩丽卡？' }), { key: 'Escape' }));
+  expect(asked()).toEqual(['voice_a', null, 'voice_a', null]);
+  await click(await head('佩丽卡'));
+  await click(within(await screen.findByRole('dialog', { name: '切换至 佩丽卡？' })).getByRole('button', { name: '切换' }));
+  expect(asked()).toEqual(['voice_a', null, 'voice_a', null, 'voice_a']);
+  cleanup();
+  expect(asked()).toHaveLength(5);
+});
+
+it('loads the head clicked last, and releases her when the page goes', async () => {
+  const prepare = vi.spyOn(bridge.character, 'prepare');
+  const { result, unmount } = renderHook(() => useSwitch({ runningTasks: () => new Promise(() => {}), ask: vi.fn(), onDone: () => {} }));
+  act(() => result.current.request({ id: 'voice_a', name: '佩丽卡', en: '', active: false }, 'si', '祀'));
+  act(() => result.current.request({ id: 'cedar', name: '陈千语', en: '', active: false }, 'si', '祀'));
+  unmount();
+  expect(prepare.mock.calls.map(([id]) => id)).toEqual(['voice_a', 'cedar', null]);
+});
+
 it('asks only about the head clicked last when an earlier task read answers later', async () => {
   const reads: Array<(t: Array<{ title: string }>) => void> = [];
   const ask = vi.fn();

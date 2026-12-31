@@ -33,7 +33,7 @@ export function opsContext(dir: string, extra: Partial<OpsContext> = {}): OpsCon
     avatar: { hello: null, hidden: false, currentCharacter: null, currentAppearance: null, appearances: [], layers: [], hiddenLayers: [], livePlays: [],
       on: () => () => {} } as unknown as OpsContext['avatar'],
     lookThumbs: { urls: () => ({}), events: silentSource }, looks: { modSettings: () => null } as unknown as OpsContext['looks'],
-    switcher: { taken: false, current: null, imports: new ImportTracker(), reload: async () => {}, switchOutcome: async () => ({ kind: 'noAvatar' }),
+    switcher: { taken: false, current: null, imports: new ImportTracker(), reload: async () => {}, prepare: () => {}, switchOutcome: async () => ({ kind: 'noAvatar' }),
       hold: (body) => body(async () => ({ kind: 'noAvatar' })) },
     placement: {} as OpsContext['placement'], helper: { request: async () => ({ ok: false, error: { code: 'helper_exited', message: 'no helper' } }) },
     dropped: new Map(), openQuickInput: () => {}, reports: { view: () => ({ available: true, due: false, sent: [] }), told: () => {}, clear: () => {} },

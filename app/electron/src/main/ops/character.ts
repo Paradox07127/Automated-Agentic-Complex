@@ -957,6 +957,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         case 'noAvatar': throw new BridgeFailure('unavailable', NOT_LINKED());
       }
     },
+    'character.prepare': ([id]) => {
+      if (id !== null && (typeof id !== 'string' || id === '')) throw new BridgeFailure('invalid_args', 'character id');
+      ctx.switcher.prepare(id);
+      return null;
+    },
     /** `inspect` tells what each file holds, by a panel (`folder`), a drop on her (`drop`, its token), a drop on the page (`paths`,
      *  from the preload), the source kept of an installed character (`rebuild`, its id) or another model file of an inspected one
      *  (`task`, `index`, `member`). `music` picks a motion's music. `start` imports: startImport. `cancel` stops a model's conversion. */

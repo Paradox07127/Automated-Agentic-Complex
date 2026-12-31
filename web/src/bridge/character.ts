@@ -219,6 +219,8 @@ export type CharacterOps = ImportStateOps & {
   /** New wardrobe pictures of `character`'s looks are on disk: list again to get their `thumb`. */
   onLooks(cb: (e: { character: string }) => void): Unsubscribe;
   switchTo(id: string): Promise<CharacterSwitchResult>;
+  /** Starts to load `id` while the user still confirms the switch to her; another takes her place, null releases her. */
+  prepare(id: string | null): Promise<null>;
   /** The one import of any file: tells what each file holds and writes nothing. `files` are those of a drop on the page.
    *  A `folder` request answers the panel's choice unread, as the `drop` to inspect next. */
   import(request: { step: 'inspect'; task: string; index: number; member: string } | { step: 'inspect'; folder?: never }, files?: File[]): Promise<ImportInspection>;

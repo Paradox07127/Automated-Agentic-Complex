@@ -1183,29 +1183,41 @@ export class HostLink {
     return setTimeout(fn, seconds * 1000 * (this.options.timeScale ?? 1));
   }
 
+  /** Whose package `id` is drawn from and in which look: her remembered one, which may be a model she wears. */
+  private lookOf(id: string, appearance: string | null): Omit<C2a['set_character'], 'req' | 'v' | 'type' | 'reload'> {
+    const shown = appearance !== null && this.options.worn?.by(appearance) === id ? appearance : id, model = shown !== id;
+    const look: ReturnType<HostLink['lookOf']> = { id: shown };
+    if (appearance !== null && !model) look.appearance = appearance;
+    const hidden = model ? null : this.options.remembered?.hiddenLayers(id);
+    if (hidden) look.hidden_layers = hidden;
+    // Every remembered appearance of the new character, left out when the line of a set_character would not fit.
+    const mods = packageSettings(this.options.remembered?.modSettings(id) ?? {}, id, shown, (worn) => this.options.worn?.by(worn) === id);
+    if (Object.keys(mods).length > 0) {
+      look.mod_settings = mods;
+      // `command` adds the req, encodeLine the newline.
+      if (Buffer.byteLength(JSON.stringify({ v: 1, type: 'set_character', ...look, reload: true, req: this.conn?.nextReq })) >= MAX_LINE) {
+        this.options.log(`set_character id=${id} mod_settings left out: over ${MAX_LINE} bytes`);
+        delete look.mod_settings;
+      }
+    }
+    return look;
+  }
+
+  /** The renderer builds her off the screen, in the look a switch to her would ask for; null releases the last. Nothing answers. */
+  sendPrepareCharacter(id: string | null, appearance: string | null): void {
+    this.send({ v: 1, type: 'prepare_character', ...(id !== null && this.lookOf(id, appearance)) });
+  }
+
   /** Asks her to switch, or with `reload` to load the package of the one she shows again, with the character's remembered look, which may be a model she wears; the reply or the LINK_TIMING.character timeout comes as a `character` event. */
   sendSetCharacter(id: string, appearance: string | null, reload = false): boolean {
     const c = this.conn;
     if (c === null) return false;
-    const shown = appearance !== null && this.options.worn?.by(appearance) === id ? appearance : id, model = shown !== id;
-    const m: Omit<C2a['set_character'], 'req'> = { v: 1, type: 'set_character', id: shown, ...(reload && shown === this.shownPackage && { reload }) };
+    const look = this.lookOf(id, appearance), shown = look.id, model = shown !== id;
+    const m: Omit<C2a['set_character'], 'req'> = { v: 1, type: 'set_character', ...look, ...(reload && shown === this.shownPackage && { reload }) };
     // Her list is the old package's.
     if (reload || shown !== this.shownPackage) {
       this.latestActions.delete(id);
       this.loading = id;
-    }
-    if (appearance !== null && !model) m.appearance = appearance;
-    const hidden = model ? null : this.options.remembered?.hiddenLayers(id);
-    if (hidden) m.hidden_layers = hidden;
-    // Every remembered appearance of the new character, left out when the line would not fit.
-    const mods = packageSettings(this.options.remembered?.modSettings(id) ?? {}, id, shown, (look) => this.options.worn?.by(look) === id);
-    if (Object.keys(mods).length > 0) {
-      m.mod_settings = mods;
-      // `command` adds the req, encodeLine the newline.
-      if (Buffer.byteLength(JSON.stringify({ ...m, req: c.nextReq })) >= MAX_LINE) {
-        this.options.log(`set_character id=${id} mod_settings left out: over ${MAX_LINE} bytes`);
-        delete m.mod_settings;
-      }
     }
     return this.command(c, m, (r, answer) => {
       this.loading = null;
