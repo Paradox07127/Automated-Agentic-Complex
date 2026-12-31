@@ -30,6 +30,9 @@ import daemon.main
 from character_agent.services.memory_pipeline import MemoryPipeline
 from daemon.agentd_server import AgentdServer
 AgentdServer.serve_forever.__defaults__ = (.01,)  # seconds a stop waits for its next poll
+from character_agent.harness.discovery import DiscoveryService
+# A Codex installed here would go on writing to the home the test deletes.
+DiscoveryService._local_candidates = lambda self: []
 if os.environ.get("TEST_LOCK_WAIT"):
     daemon.main.LOCK_WAIT = float(os.environ["TEST_LOCK_WAIT"])
 release = os.environ.get("TEST_RELEASE")
