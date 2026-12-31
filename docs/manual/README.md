@@ -76,6 +76,7 @@
 - [她什么时候会睡](her/sleep.md)
 - [把文件、文字或链接拖给她](her/drop-file.md)
 - [和她打牌](her/card-game.md)
+- [朝她滋水](her/water-play.md)
 - [她平时会做什么](her/behavior.md)
 - [她身边的气泡和图标](her/bubble.md)
 

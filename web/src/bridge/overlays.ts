@@ -1,5 +1,5 @@
 // The overlay pages' own state and input; each page is served only its ops.
-import type { CameraValue, DanceBarState, DownloadItem, PhotoOverlayState, VisitorState } from '../../../protocol/ui-bridge/desktop.mts';
+import type { CameraValue, DanceBarState, DownloadItem, PhotoOverlayState, VisitorState, WaterState } from '../../../protocol/ui-bridge/desktop.mts';
 import type { GrantGuideState } from '../../../protocol/ui-bridge/shell.mts';
 import type { Region } from './desktop';
 import type { Unsubscribe } from './protocol';
@@ -71,6 +71,18 @@ export interface PhotoOps {
   /** Shows this opening's last capture in the file manager. */
   reveal(): Promise<void>;
   /** Hides the overlay. */
+  close(): Promise<void>;
+}
+
+// `water.*`: 滋水's aiming page.
+export type { WaterState };
+
+export interface WaterOps {
+  /** Her figure and how wet she is first, then each change. */
+  onState(cb: (s: WaterState) => void): Unsubscribe;
+  /** Where the water goes now, in page points, and the side it comes from; null: none comes out. */
+  spray(at: { x: number; y: number; from: 'left' | 'right' } | null): Promise<void>;
+  /** Hides the page. */
   close(): Promise<void>;
 }
 

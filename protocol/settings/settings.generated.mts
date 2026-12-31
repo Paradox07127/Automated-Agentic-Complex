@@ -1858,6 +1858,18 @@ const TABLE = [
     "restart": "none"
   },
   {
+    "key": "water_volume",
+    "id": "waterVolume",
+    "page": "behavior/sound",
+    "kind": "slider",
+    "min": 0,
+    "max": 1,
+    "step": 0.05,
+    "format": "percent",
+    "default": 1,
+    "restart": "none"
+  },
+  {
     "key": "step_sounds",
     "id": "beh.steps",
     "page": "behavior/sound",

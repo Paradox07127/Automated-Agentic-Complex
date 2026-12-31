@@ -244,8 +244,9 @@
     },
     "touch": {
       "drag": "Drag",
-      "pat": "Head pat",
-      "pinch": "Cheek pinch"
+      "pat": "Pat",
+      "pinch": "Pinch",
+      "splash": "Spray"
     }
   },
   "events": {

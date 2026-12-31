@@ -11,6 +11,8 @@ export const DESKTOP_ACTIONS = [
   'freeRoam', 'resetPosition',
   /** Her wheel's 拍照: the photo bar under her. */
   'photo',
+  /** Her wheel's 滋水: opens the aiming page over her screen, or puts it away. */
+  'water',
   'quit', 'resetBoxes', 'openStack', 'quickInput',
   /** 说话 on her hover buttons, `arg` a PressPhase. */
   'talk',
@@ -90,6 +92,16 @@ export interface PhotoOverlayState {
   filter: string;
   /** Where the pictures go. */
   folder: string;
+}
+
+/** `water.onState`. */
+export interface WaterState {
+  /** Her figure as the page opened, in page points. */
+  her: { x: number; y: number; width: number; height: number };
+  /** How wet the water left her, 0 to 1. */
+  wet: number;
+  /** The water reaches her now. */
+  landing: boolean;
 }
 
 /** One of `PICTURE_FILE`'s `filters`, in the order they show; `id` is render_photo_filter's value. */

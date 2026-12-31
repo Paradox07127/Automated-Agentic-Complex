@@ -120,7 +120,7 @@ class BriefDayTest(unittest.TestCase):
     def test_a_right_click_that_opened_the_wheel_is_no_touch(self):
         for kind in ('pat', 'wheel', 'wheel'):
             self.db.execute('INSERT INTO desk_log (kind, at) VALUES (?, ?)', (kind, self.clock(9)))
-        self.assertEqual(self.brief()['her']['touch'], {'pat': 1, 'pinch': 0, 'drag': 0})
+        self.assertEqual(self.brief()['her']['touch'], {'pat': 1, 'pinch': 0, 'drag': 0, 'splash': 0})
 
     def test_with_the_daily_brief_off_the_day_still_shows_what_is_stored(self):
         self.server.memory.clock = lambda: self.clock(9)

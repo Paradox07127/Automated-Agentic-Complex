@@ -124,6 +124,7 @@ const RAW: (string | Raw)[] = [
   ['maaConnection', 'features', 'act'],
   ['maaAddress', 'features', 'act'],
   ['plugins.card_game', 'features', 'act', 'plugins:card_game'],
+  ['plugins.water_play', 'features', 'act', 'plugins:water_play'],
   ['plugins.motion_generation', 'features', 'create', 'plugins:motion_generation'],
   ['plugins.motion_capture', 'features', 'create', 'plugins:motion_capture'],
   ['plugins.dance', 'features', 'create', 'plugins:dance'],
@@ -208,7 +209,7 @@ const RAW: (string | Raw)[] = [
   'beh.pinch', 'beh.greet', 'beh.moods', 'beh.face', 'beh.faceLife', 'beh.fanStickers', 'beh.rail', 'beh.mood', 'beh.visitor', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint', 'beh.danceBar', 'rnd.yaw', 'rnd.pitch',
   'rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength', 'rnd.outfield', 'rnd.outfieldClock', 'rnd.line', 'rnd.lineWidth', 'rnd.outline', 'rnd.highlight', 'rnd.eyeHighlight', 'rnd.rim', 'rnd.rimShadow', 'rnd.footShade', 'rnd.shadeColor', 'rnd.shade', 'rnd.grading', 'rnd.emission', 'rnd.glow', 'rnd.materialEffects', 'rnd.filter', 'rnd.faceShadow', 'rnd.ground', 'rnd.weather', 'rnd.batt', 'rnd.scale', 'rnd.autoScale', 'rnd.detail',
   'rnd.texLimit', 'rnd.selfShadow', 'rnd.lights', 'rnd.bloom', 'rnd.particles', 'rnd.aa', 'rnd.shadow', 'rnd.texture', 'rnd.quality', 'rnd.sharpen',
-  'beh.physics', 'beh.wind', 'beh.importedPhysics', 'beh.clothLightness', 'beh.mmdSwing', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'cardSounds', 'cardMusic', 'cardVolume', 'soundOutput', 'rnd.zoom', 'rnd.sway',
+  'beh.physics', 'beh.wind', 'beh.importedPhysics', 'beh.clothLightness', 'beh.mmdSwing', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'cardSounds', 'cardMusic', 'cardVolume', 'waterVolume', 'soundOutput', 'rnd.zoom', 'rnd.sway',
   'rnd.closeup', 'rnd.track', 'danceVolume', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov', 'rnd.bustHead', 'rnd.bustSize', 'rnd.bustRise',
   'rnd.bustCover', 'rnd.bustEdge', 'rnd.bustWindow', 'rnd.bustScene', 'rnd.bustDepth', 'rnd.bustTurn', 'rnd.bustBody', 'rnd.bustReach', 'rnd.bustHand',
   ['about-you', '@memory', 'memoryProfile'],
@@ -226,7 +227,7 @@ const DELETES = new Set([...SETTINGS.filter((s) => s.revoke).map((s) => s.id), '
 const ROW_PLUGIN: Readonly<Record<string, PluginId>> = {
   ...Object.fromEntries(['acpAgent', 'acct', 'kernelLogin', 'mainModel', 'mainEffort', 'background', 'backgroundModel'].map((id) => [id, 'light_ai' as const])),
   ...Object.fromEntries(SETTINGS.filter((s) => s.page === 'keys/dance' || s.id.startsWith('hk_song_')).map((s) => [s.id, 'dance' as const])),
-  'beh.danceBar': 'dance', cardSounds: 'card_game', cardMusic: 'card_game', cardVolume: 'card_game', voiceOwnSounds: 'voice',
+  'beh.danceBar': 'dance', cardSounds: 'card_game', cardMusic: 'card_game', cardVolume: 'card_game', waterVolume: 'water_play', voiceOwnSounds: 'voice',
   ...Object.fromEntries(PLUGINS.flatMap((p) => (p.web.settings as readonly string[]).flatMap((s) => (s.includes('.') ? [[s.slice(s.indexOf('.') + 1), p.id]] : [])))),
 };
 

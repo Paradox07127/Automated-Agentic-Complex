@@ -98,6 +98,7 @@
       "pat": "a head pat from you",
       "pinch": "a cheek pinch from you",
       "drag": "a lift from you",
+      "splash": "a spray of water from you",
       "gift": "a gift from you",
       "back": "you came back",
       "done": "a task just finished",
@@ -220,6 +221,12 @@
     "reveal": "Show in Finder",
     "revealWindows": "Show in File Explorer"
   },
+  "water": {
+    "area": "Water Play",
+    "hint": "Hold the left button to spray",
+    "wet": "{{n}}% wet",
+    "close": "Put the drone away"
+  },
   "grant": {
     "drag": "Drag {{app}} into the list above",
     "add": "Click + under the list and choose {{app}}",
@@ -337,6 +344,8 @@
     "goMocapDesc": "Take a motion from a video",
     "goPlay": "Cards",
     "goPlayDesc": "Twenty-one or Dou Dizhu",
+    "water": "Water Play",
+    "waterDesc": "Send out a drone and spray the Operator",
     "moreFeatures": "More Features",
     "moreFeaturesDesc": "Turn features on or off",
     "goMmd": "Open Dance",

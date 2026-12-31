@@ -280,8 +280,8 @@ class MoodSourcesTest(test_server.FeedServerCase):
     def tap(self, region):
         self.request("POST", "/interaction/tap", {"character_id": "aster", "region": region})
 
-    def record(self, kind):
-        self.assertEqual(self.request("POST", "/interaction/record", {"kind": kind})[0], 204)
+    def record(self, kind, **more):
+        self.assertEqual(self.request("POST", "/interaction/record", {"kind": kind, **more})[0], 204)
 
     def test_a_touch_counts_once_whoever_tells_of_it_and_none_while_she_is_hidden(self):
         self.server.set_avatar(False, "user")
@@ -295,7 +295,9 @@ class MoodSourcesTest(test_server.FeedServerCase):
         self.tap("cheek_l")
         self.tap("arm")
         self.record("drag")
-        self.assertEqual(self.habits(), {"pat": 1, "pinch": 1, "chat": 1, "drag": 1})
+        self.record("splash")
+        self.record("spraying", seconds=5)  # tells of the splash before it, not of one more
+        self.assertEqual(self.habits(), {"pat": 1, "pinch": 1, "chat": 1, "drag": 1, "splash": 1})
 
     def looks(self):
         """What her face and the bubble over her head show at once, taken."""
@@ -322,6 +324,23 @@ class MoodSourcesTest(test_server.FeedServerCase):
         with unittest.mock.patch.object(self.server, "talks", lambda: True):
             self.record("pat")
         self.assertEqual(self.looks(), ([], ["sulky"]), "her words have her face")
+
+    def test_water_surprises_her_and_too_much_of_it_puts_her_out(self):
+        self.seen = self.server.feed.seq
+        for _ in range(4):
+            self.record("splash")
+        self.assertEqual((self.looks(), self.server.mood.word()), ((["surprised"] * 4, ["surprised"] * 4), "pleased"))
+        self.record("spraying", seconds=40)
+        self.assertEqual(self.looks(), ([], []))
+        for seconds in (45, 50):
+            self.record("spraying", seconds=seconds)
+        self.record("splash", seconds=52)
+        self.assertEqual((self.looks(), self.server.mood.word()), ((["sulky"], ["sulky"]), "down"), "put out once, and more water is no more fun")
+        self.assertIsNone(self.server.mood.why())
+        self.server.mood.reset()
+        self.server.mood.take_temper("aster", Temper(reactions={"splash": "happy"}))
+        self.record("splash")
+        self.assertEqual(self.looks(), (["happy"], ["happy"]), "her nature names another")
 
     def test_a_gift_and_a_return_count_and_a_clear_of_her_memory_takes_her_back_to_usual(self):
         for path in ("/memory?scope=facts", "/memory?scope=character_facts&character=aster"):

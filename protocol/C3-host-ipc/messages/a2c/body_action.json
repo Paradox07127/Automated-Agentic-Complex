@@ -22,7 +22,8 @@
         "peek",
         "turn",
         "auto_facing",
-        "window_hit"
+        "window_hit",
+        "splash"
       ]
     },
     "phase": {

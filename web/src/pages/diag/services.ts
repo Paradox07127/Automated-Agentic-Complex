@@ -122,6 +122,7 @@ const REPORT: Readonly<Record<Feature, ((r: Reads, d: DiagStateResponse) => Read
   external_access: null,
   dance: null,
   card_game: null,
+  water_play: null,
   game_dailies: null,
   watch_together: null,
   screen_reading: (_, { observation: { recent } }) => {

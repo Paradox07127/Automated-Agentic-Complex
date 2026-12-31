@@ -160,7 +160,7 @@ Each line `events` prints is a JSON object; `event` is its kind:
 | `said` | A line a program had her say begins or ends | `line_id`, the one `character-say` returned; `phase` is `running`, `completed` or `cancelled` |
 | `moved` | A motion a program asked for goes on | `behavior_id`, the one `character-motion` or `character-move` returned; `phase` ends as `completed`, `cancelled` or `rejected`, the last two with a `reason` |
 | `danced` | A dance a program asked for begins or ends | `dance_id`, the one `character-dance` returned; `phase` is `running`, `completed`, `cancelled` or `rejected`, with a `reason` when it did not go through |
-| `touched` | You pat, pinch or drag her | `kind` is `pat`, `pinch` or `drag` |
+| `touched` | You pat, pinch or drag her, or spray water at her | `kind` is `pat`, `pinch`, `drag` or `splash` |
 | `visible` | She is shown or hidden | `on` |
 | `character` | The Operator changed | `id` |
 | `held` | A program begins or stops controlling her | `on` |

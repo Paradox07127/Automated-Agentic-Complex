@@ -178,6 +178,21 @@ class FirstGreetingTest(test_server.FeedServerCase):
         self.assertEqual(self.said(), [("tap", None)])
         self.assertEqual(self.returns(9), [("ritual", "morning")])
 
+    def test_sprayed_for_a_while_she_says_a_line_unless_she_dances_or_has_no_model(self):
+        def soak():
+            """One Water Play long enough for a line."""
+            return [self.request("POST", "/interaction/record", {"kind": "spraying", "seconds": n})[0] for n in (5, 10, 15)][-1]
+        with patch.object(self.server.spatial, "dancing", lambda: True):
+            self.assertEqual((soak(), self.said()), (204, []))
+        with patch.object(self.server, "_line_lane", lambda: False):
+            self.assertEqual((soak(), self.said()), (204, []))
+        self.assertEqual((soak(), self.said()), (204, [("tap", None)]))
+        self.assertIn("water drone", str(self.server.mouth.calls))
+        seen = self.server.feed.seq
+        for line in (self.server._water_line, "another"):
+            self.server._clause_intent(line, "reassure", "surprised", 0, "t", None)
+        self.assertEqual([item["data"]["face"] for item in self.server.feed.since(seen) if item["event"] == "mood"], ["surprised", "love"])
+
     def test_without_a_model_the_card_says_it_and_a_probe_still_running_is_waited_for(self):
         card = {"lines": {"greeting_morning": [{"zh-Hans": "早上好。"}]}}
         for route, said in (({"ready": False, "error": "runtime_pending"}, []),

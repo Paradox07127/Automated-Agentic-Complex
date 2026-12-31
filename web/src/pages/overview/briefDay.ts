@@ -70,7 +70,7 @@ export interface BriefDay {
     said: { total: number; self: number };
     /** 最多 3 句：self、reply、miss 各一句，缺哪类就少一句。 */
     lines: BriefLine[];
-    touch: { pat: number; pinch: number; drag: number };
+    touch: { pat: number; pinch: number; drag: number; splash: number };
     /** 她主动说话的缘由，按次数降序。 */
     why: Array<{ key: string; count: number }>;
     /** 给前台窗口让路的次数。 */

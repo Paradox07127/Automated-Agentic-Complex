@@ -1,0 +1,29 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "wetness"
+    },
+    "amount": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "amount"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "v": 1,
+      "type": "wetness",
+      "amount": 0.42
+    }
+  ]
+}

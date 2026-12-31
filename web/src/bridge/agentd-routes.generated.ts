@@ -1169,7 +1169,7 @@ export interface DesktopPresenceResponse {
     body: {
       activity: 'cards' | 'dance' | 'mimic' | 'observe' | 'tea' | 'read' | 'accompany' | 'sit' | 'window_top' | 'short_walk' | 'sleep' | null;
       mood: string | null;
-      mood_why: 'pat' | 'pinch' | 'drag' | 'gift' | 'back' | 'done' | 'failed' | 'game' | null;
+      mood_why: 'pat' | 'pinch' | 'drag' | 'splash' | 'gift' | 'back' | 'done' | 'failed' | 'game' | null;
     };
   };
   agents: Array<{ agent: string; sessions: number; titles: string[]; session_id: string | null }>;
@@ -1465,6 +1465,7 @@ export interface CapabilitiesResponse {
     motion_capture: boolean;
     dance: boolean;
     card_game: boolean;
+    water_play: boolean;
     game_dailies: boolean;
     screen_live: boolean;
     watch_together: boolean;
@@ -3167,7 +3168,7 @@ export type BehaviorBodyStateRequestRequest = {
 /** protocol/C6-agentd-api/schemas/behavior-body-action-request.json */
 export interface BehaviorBodyActionRequestRequest {
   at_ms: number;
-  kind: 'seat' | 'window_seat' | 'walk' | 'walk_back' | 'give_way' | 'give_way_stand' | 'peek' | 'turn' | 'auto_facing' | 'window_hit';
+  kind: 'seat' | 'window_seat' | 'walk' | 'walk_back' | 'give_way' | 'give_way_stand' | 'peek' | 'turn' | 'auto_facing' | 'window_hit' | 'splash';
   phase: 'started' | 'ended' | 'refused';
   behavior_id: string | null;
   window_id: number | null;
@@ -3263,7 +3264,7 @@ export interface GiftRequestRequest {
 }
 
 /** protocol/C6-agentd-api/schemas/interaction-record.json */
-export interface InteractionRecordRequest { kind: 'pat' | 'pinch' | 'drag' }
+export interface InteractionRecordRequest { kind: 'pat' | 'pinch' | 'drag' | 'splash' | 'spraying'; seconds?: number }
 
 /** protocol/C6-agentd-api/schemas/model-settings-request.json */
 export interface ModelSettingsRequestRequest {

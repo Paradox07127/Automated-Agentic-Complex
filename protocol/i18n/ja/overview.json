@@ -239,7 +239,8 @@
     "touch": {
       "drag": "ドラッグ",
       "pat": "なでる",
-      "pinch": "ほっぺをつまむ"
+      "pinch": "つまむ",
+      "splash": "水かけ"
     }
   },
   "events": {

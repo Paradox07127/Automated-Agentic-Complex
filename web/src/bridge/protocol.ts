@@ -15,7 +15,7 @@ import type { DancesOps, MmdOps } from './mmd';
 import type { ServicesOps } from './services';
 import type { SettingsOps } from './settings';
 import type { StackPayload } from './stackCards';
-import type { CameraOps, DanceOps, DownloadsOps, GrantOps, PhotoOps, VisitorOps } from './overlays';
+import type { CameraOps, DanceOps, DownloadsOps, GrantOps, PhotoOps, VisitorOps, WaterOps } from './overlays';
 import type { RuntimeSnapshot } from './runtimeSnapshot';
 
 export type { AppInfo, SentReport };
@@ -278,6 +278,7 @@ export interface AgenticComplexBridge {
   /** The 调整全身 / 调整半身 and 拍照 overlay pages' own. */
   camera: CameraOps;
   photo: PhotoOps;
+  water: WaterOps;
   dance: DanceOps;
   downloads: DownloadsOps;
   visitor: VisitorOps;

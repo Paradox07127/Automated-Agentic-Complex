@@ -36,7 +36,7 @@ export function agentdForwarding(o: ForwardPorts) {
     const sentLink = link;
     void inOrder(() => (sentLink === link && o.agentdRunning() ? post(path, body, 204, what) : undefined));
   };
-  const record = (kind: ReactionTrigger | 'drag') => { void post('/interaction/record', { kind }, 204, `record forward kind=${kind}`); };
+  const record = (kind: ReactionTrigger | 'drag' | 'splash' | 'spraying', more: { seconds?: number } = {}) => { void post('/interaction/record', { kind, ...more }, 204, `record forward kind=${kind}`); };
   return {
     onBehaviorReceipt: (m: Body<A2c['behavior_receipt']>) =>
       queued('/behavior/receipts', m, 200, `behavior receipt forward behavior_id=${m.behavior_id}`),
@@ -65,6 +65,7 @@ export function agentdForwarding(o: ForwardPorts) {
       void post('/motions/generate', m, 202, `motion request forward request_id=${m.request_id}`);
     },
     onReaction: record,
+    onSpray: (kind: 'splash' | 'spraying', seconds: number) => record(kind, { seconds }),
     onDragBegin: () => record('drag'),
     stop: () => {
       stopped = true;

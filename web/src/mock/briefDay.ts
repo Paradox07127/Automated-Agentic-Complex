@@ -120,7 +120,7 @@ function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
         { at: day0 + 11.37 * 3600, kind: 'reply', text: 'pypdfium2 是 Apache-2.0，商用没问题。我记在笔记里了。' },
         { at: day0 + 15.33 * 3600, kind: 'miss', text: '坐了一个半小时了，起来走两步？' },
       ].filter((l) => l.at <= end) as BriefDay['her']['lines'],
-      touch: { pat: 3, pinch: 1, drag: 3 },
+      touch: { pat: 3, pinch: 1, drag: 3, splash: 2 },
       why: [
         { key: 'succeeded', count: 1 },
         { key: 'interrupted', count: 1 },

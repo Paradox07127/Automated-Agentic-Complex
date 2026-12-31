@@ -2,7 +2,7 @@
 id: bubble
 group: her
 title: 她身边的气泡和图标
-order: 11
+order: 12
 target: {"page":"settings","group":"desktop","item":"beh.bubble"}
 related: quick-input, notifications, reminders, dispatch-tasks, hide
 ---

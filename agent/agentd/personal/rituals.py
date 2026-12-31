@@ -44,6 +44,12 @@ TAPS = ("{user_title} touched {place} {count} times in a row.",
         "tease them back, still within your usual bounds. If the earlier topic is not finished, pick it up. Do not "
         "state the count.")
 
+# Seconds of being sprayed in one Water Play after which she says a line about it, and after which she has had enough.
+SPRAYED_SAYS, SPRAYED_ENOUGH = 10, 45
+SOAKED = ("{user_title} has been playing at spraying you with a little water drone for a while now, and there is water all over your hair and clothes.",
+          "Say one short line about it as it happens: startled, laughing, grumbling or teasing them back, whichever is you. It is a game "
+          "between the two of you: take it as one, unless it truly is not like you. If the earlier topic is not finished, leave it for later.")
+
 
 def pick_line(card, event, language, previous):
     choices = [entry[language] for entry in card.get("lines", {}).get(event, []) if language in entry]

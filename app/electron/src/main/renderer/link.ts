@@ -1353,6 +1353,11 @@ export class HostLink {
     return this.send({ v: 1, type: 'window_hit', ...hit });
   }
 
+  /** Whether the water of 滋水 lands on her, and the side it comes from. */
+  sendSpray(spray: Omit<C2a['spray'], 'v' | 'type'>): boolean {
+    return this.send({ v: 1, type: 'spray', ...spray });
+  }
+
   sendWindowPlay(pose: WindowPose): boolean {
     return this.send({ v: 1, type: 'window_play', ...pose });
   }

@@ -165,6 +165,7 @@ export function FeatureSettings({ plugin, services, components }: FeatureSetting
       return <RowSource of="agentd"><DailiesRows /></RowSource>;
     case 'external_access':
     case 'card_game':
+    case 'water_play':
       return null;
   }
 }

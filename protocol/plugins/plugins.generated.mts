@@ -276,6 +276,31 @@ export const PLUGINS = [
     }
   },
   {
+    "id": "water_play",
+    "default": true,
+    "restart": "none",
+    "icon": "drop",
+    "section": "create",
+    "entries": [
+      "ring.ring"
+    ],
+    "permissions": [],
+    "asks_permissions": [],
+    "required_services": [],
+    "requires": [],
+    "works_with": [],
+    "cost": "model_partial",
+    "outbound": [
+      "kernel"
+    ],
+    "shell": {
+      "subsystems": []
+    },
+    "web": {
+      "settings": []
+    }
+  },
+  {
     "id": "game_dailies",
     "default": false,
     "restart": "none",

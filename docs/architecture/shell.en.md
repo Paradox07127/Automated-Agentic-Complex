@@ -86,6 +86,7 @@ The others are there only when needed:
 | `#/cards` | `cards-overlay.ts` | the card table is open |
 | `#/dance` | `dance-overlay.ts` | she dances on the desktop |
 | `#/downloads` | `downloads-overlay.ts` | a download runs, at the bottom right of the main display |
+| `#/water` | `water-overlay.ts` | the user sprays water at her with the drone; it covers the screen she is on |
 | `#/collab` | `stream/panel.ts` | live desktop collaboration runs; it has a bridge of its own, which reaches nothing else |
 | `#/grant` | `grant/guide.ts` | the user is guided to a system permission, on macOS |
 | `#/title` | `title/overlay.ts` | the character switches; it has no bridge, and the names come in its URL |

@@ -10,6 +10,7 @@ from character.pack_rows import listed
 from character_library import DAMAGE, PackageError, package_failure, read_json
 from infra.platform import plain_path
 from motion.edits import NotStored, changed_links
+from personal.rituals import SPRAYED_ENOUGH
 
 
 def _segments_ok(scene):
@@ -313,8 +314,13 @@ class CharacterMixin:
                 self.json(500, {"error": "not_stored", "detail": str(failure)})
 
     def _record(self, body):
+        seconds = body.get("seconds", 0)  # of being sprayed in this Water Play
+        if body["kind"] == "spraying":
+            self.server.sprayed(seconds)
+            return self._no_content()
         self.server.desk.count(body["kind"])
-        self.server.touched(body["kind"])
+        if seconds < SPRAYED_ENOUGH:
+            self.server.touched(body["kind"])
         self.server.outside.publish("touched", kind=body["kind"])
         self._no_content()
 

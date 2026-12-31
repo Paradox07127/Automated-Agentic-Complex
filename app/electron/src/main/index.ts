@@ -905,6 +905,7 @@ function settingsKeysChanged(keys: string[]): void {
   if (keys.includes('render_camera_auto_closeup')) camera.closeup.end();
   if (keys.includes('switch_title') && peekObject().switch_title === false) titleOverlay.stop();
   if (keys.includes('desktop_visitor')) overlays.visitor?.changed();
+  if (keys.includes('plugins.water_play')) overlays.water?.changed();
   if (keys.includes('dance_volume')) {
     preview?.setVolume(danceVolume());
   }
@@ -1664,6 +1665,7 @@ function setAvatarHidden(hidden: boolean, reason = 'user', atOnce = reason !== '
     titleOverlay.stop();
     overlays.dance?.stop();
     overlays.visitor?.changed();
+    overlays.water?.changed();
     camera.closeup.end();
     // The service revokes sharing on hide. Drop the window immediately so an outstanding
     // draft_begin reply cannot open the microphone after the character disappears.
@@ -1827,6 +1829,7 @@ function startDesktop(): void {
       setHidden: (hidden) => { setAvatarHidden(hidden); },
       resetPosition: menus.resetPosition,
       photo: () => { overlays.photo?.begin(); },
+      water: () => { overlays.water?.toggle(); },
       adjustCamera: () => { camera.camera.begin(); },
       quit: () => app.quit(),
       stopPlay: () => {
@@ -2026,6 +2029,8 @@ void app.whenReady().then(async () => {
         settingsKeysChanged(['dance_volume']);
       } },
       visitor: { welcome: () => !quitting && !hostLink.hidden && !(attention?.frontFullscreen ?? false) && readObject().desktop_visitor !== false },
+      water: { link: hostLink, outline: (at, grow) => placer.hoverSample(at, grow), welcome: () => !quitting && !hostLink.hidden && pluginsNow().water_play,
+        tell: forwarding.onSpray },
       downloads: { quiet: () => quitting || appHidden() || (attention?.frontFullscreen ?? false) || guide.window !== null, close: () => downloads.close(), openMain: openMainAt,
         cancel: async (id) => {
           const path = id === DOWNLOAD_ID.breeze ? '/voice/models/cancel' : id === DOWNLOAD_ID.base ? '/voice/base/cancel' : null;

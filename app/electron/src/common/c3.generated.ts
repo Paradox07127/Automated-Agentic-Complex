@@ -75,7 +75,7 @@ export interface A2c {
     v: 1;
     type: 'body_action';
     at_ms: number;
-    kind: 'seat' | 'window_seat' | 'walk' | 'walk_back' | 'give_way' | 'give_way_stand' | 'peek' | 'turn' | 'auto_facing' | 'window_hit';
+    kind: 'seat' | 'window_seat' | 'walk' | 'walk_back' | 'give_way' | 'give_way_stand' | 'peek' | 'turn' | 'auto_facing' | 'window_hit' | 'splash';
     phase: 'started' | 'ended' | 'refused';
     behavior_id: string | null;
     window_id: number | null;
@@ -321,6 +321,7 @@ export interface A2c {
     point: number[];
   };
   untrack_surface: { v: 1; type: 'untrack_surface'; track_id: string };
+  wetness: { v: 1; type: 'wetness'; amount: number };
   window_frame: {
     v: 1;
     type: 'window_frame';
@@ -553,6 +554,7 @@ export interface C2a {
     hide_on_capture?: boolean;
   };
   set_visible: { v: 1; type: 'set_visible'; visible: boolean; leave?: boolean; req?: number };
+  spray: { v: 1; type: 'spray'; landing: boolean; from: 'left' | 'right' };
   stop_action: { v: 1; type: 'stop_action'; play_id: string };
   stop_speech: { v: 1; type: 'stop_speech'; reason: 'barge_in'; turn_generation?: number };
   surface: {
@@ -618,7 +620,7 @@ const A2C: Record<string, Shape> = {
   'appearance_changed': {"type":"object","required":["v","type","req","id"],"properties":{"v":{"const":1},"type":{"const":"appearance_changed"},"req":{"type":"integer"},"id":{"type":"string"}}},
   'attach': {"type":"object","required":["v","type","track_id"],"properties":{"v":{"const":1},"type":{"const":"attach"},"track_id":{"type":["string","null"]},"window_id":{"type":"integer"}}},
   'behavior_receipt': {"type":"object","required":["v","type","behavior_id","phase","reason","at_ms","turn_generation"],"properties":{"v":{"const":1},"type":{"const":"behavior_receipt"},"behavior_id":{"type":"string"},"phase":{"enum":["prepared","rejected","running","completed","blocked","cancelled","expired"]},"reason":{"type":["string","null"]},"at_ms":{"type":"integer"},"turn_generation":{"type":"integer"},"detail":{"type":"string"}},"anyOf":[{"properties":{"phase":{"enum":["prepared","running","completed","cancelled","expired"]}}},{"properties":{"reason":{"type":"string"}}}]},
-  'body_action': {"type":"object","required":["v","type","at_ms","kind","phase","behavior_id","window_id","reason","from_x","to_x"],"properties":{"v":{"const":1},"type":{"const":"body_action"},"at_ms":{"type":"integer"},"kind":{"enum":["seat","window_seat","walk","walk_back","give_way","give_way_stand","peek","turn","auto_facing","window_hit"]},"phase":{"enum":["started","ended","refused"]},"behavior_id":{"type":["string","null"]},"window_id":{"type":["integer","null"]},"reason":{"type":["string","null"]},"from_x":{"type":["number","null"]},"to_x":{"type":["number","null"]}}},
+  'body_action': {"type":"object","required":["v","type","at_ms","kind","phase","behavior_id","window_id","reason","from_x","to_x"],"properties":{"v":{"const":1},"type":{"const":"body_action"},"at_ms":{"type":"integer"},"kind":{"enum":["seat","window_seat","walk","walk_back","give_way","give_way_stand","peek","turn","auto_facing","window_hit","splash"]},"phase":{"enum":["started","ended","refused"]},"behavior_id":{"type":["string","null"]},"window_id":{"type":["integer","null"]},"reason":{"type":["string","null"]},"from_x":{"type":["number","null"]},"to_x":{"type":["number","null"]}}},
   'body_state': {"type":"object","required":["v","type","rev","at_ms","holder","user_dances","blocks","places"],"properties":{"v":{"const":1},"type":{"const":"body_state"},"rev":{"type":"integer"},"at_ms":{"type":"integer"},"facing_yaw":{"type":"number"},"holder":{"enum":[null,"agent","local","user","drag","pose","give_way","seat","window_seat","walk","turn"]},"user_dances":{"type":"boolean"},"blocks":{"type":"array","items":{"enum":["local_holds","body_locked:pose","body_locked:give_way","user_plays","framing_fixed","framing_locked","dragging"]}},"places":{"type":"object","required":["floor_seat","window_tops","walk"],"properties":{"floor_seat":{"type":"boolean"},"window_tops":{"type":"array","items":{"type":"object","required":["window_id","generation","why","sit"],"properties":{"window_id":{"type":"integer"},"generation":{"type":"integer"},"why":{"type":["string","null"]},"sit":{"type":"boolean"}}}},"walk":{"type":"object","required":["left_pt","right_pt","free_left","free_right"],"properties":{"left_pt":{"type":"number"},"right_pt":{"type":"number"},"free_left":{"type":"number"},"free_right":{"type":"number"}}},"stage":{"type":"object","required":["x_m","depth_m","near_m","far_m","width_m","z0_m","least_m"],"properties":{"x_m":{"type":"number"},"depth_m":{"type":"number"},"near_m":{"type":"number"},"far_m":{"type":"number"},"width_m":{"type":"number"},"z0_m":{"type":"number"},"least_m":{"type":"number"}}}}}}},
   'camera_gesture': {"type":"object","required":["v","type","phase","dx","dy","zoom","size","rise"],"properties":{"v":{"const":1},"type":{"const":"camera_gesture"},"phase":{"enum":["began","changed","ended"]},"dx":{"type":"number"},"dy":{"type":"number"},"zoom":{"type":"number"},"size":{"type":"number"},"rise":{"type":"number"}}},
   'captured': {"type":"object","required":["v","type","req","file","width","height"],"properties":{"v":{"const":1},"type":{"const":"captured"},"req":{"type":"integer"},"file":{"type":"string"},"width":{"type":"integer"},"height":{"type":"integer"}}},
@@ -651,6 +653,7 @@ const A2C: Record<string, Shape> = {
   'track_surface': {"type":"object","required":["v","type","track_id","window_id"],"properties":{"v":{"const":1},"type":{"const":"track_surface"},"track_id":{"type":"string"},"window_id":{"type":"integer"},"generation":{"type":"integer"}}},
   'unit_state': {"type":"object","required":["v","type","behavior_id","phase","at_ms","point"],"properties":{"v":{"const":1},"type":{"const":"unit_state"},"behavior_id":{"type":"string"},"phase":{"enum":["arrived","acted"]},"at_ms":{"type":"integer"},"point":{"length":2,"type":"array","items":{"type":"number"}}}},
   'untrack_surface': {"type":"object","required":["v","type","track_id"],"properties":{"v":{"const":1},"type":{"const":"untrack_surface"},"track_id":{"type":"string"}}},
+  'wetness': {"type":"object","required":["v","type","amount"],"properties":{"v":{"const":1},"type":{"const":"wetness"},"amount":{"type":"number"}}},
   'window_frame': {"type":"object","required":["v","type","frame","scale","window_number"],"properties":{"v":{"const":1},"type":{"const":"window_frame"},"frame":{"type":"object","required":["x","y","w","h"],"properties":{"x":{"type":"number"},"y":{"type":"number"},"w":{"type":"number"},"h":{"type":"number"}}},"scale":{"type":"number"},"window_number":{"type":"integer"},"display_id":{"type":"integer"}}},
 };
 

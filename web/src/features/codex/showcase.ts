@@ -25,6 +25,9 @@ const SHOWCASE_META: Record<PluginId, ShowcaseMeta> = {
   card_game: {
     docId: 'card-game',
   },
+  water_play: {
+    docId: 'water-play',
+  },
   screen_reading: {
     docId: 'screen-reading',
   },

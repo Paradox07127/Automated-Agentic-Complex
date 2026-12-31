@@ -4,3 +4,5 @@
 {"v":1,"type":"covered","window_id":4021,"generation":1,"frame":{"x":100,"y":400,"w":400,"h":500}}
 {"v":1,"type":"covered","window_id":null}
 {"v":1,"type":"window_hit","window_id":4021,"from":"right","fast":true}
+{"v":1,"type":"spray","landing":true,"from":"right"}
+{"v":1,"type":"spray","landing":false,"from":"right"}

@@ -26,7 +26,7 @@ type SectionKey = Dotted<SectionId>;
 export const CHAR_SECTIONS: readonly CharSection[] = [
   section('behavior', 'behavior/touch', ['avatar_click', 'beh.touch', 'beh.pinch', 'beh.greet', 'beh.mouse']),
   section('behavior', 'behavior/show', ['beh.moods', 'beh.watch', 'beh.inertia', 'beh.physics', 'beh.wind', 'beh.importedPhysics', 'beh.clothLightness', 'beh.mmdSwing', 'beh.face', 'beh.faceLife', 'beh.fanStickers'], 'behavior/expression'),
-  section('behavior', 'behavior/sound', ['soundOutput', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'cardSounds', 'cardMusic', 'cardVolume']),
+  section('behavior', 'behavior/sound', ['soundOutput', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'cardSounds', 'cardMusic', 'cardVolume', 'waterVolume']),
   section('desktop', 'desktop/common', ['beh.stay', 'beh.framing', 'beh.window', 'capHide']),
   section('desktop', 'desktop/overlay', ['beh.rail', 'beh.mood', 'beh.visitor', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint', 'beh.danceBar', 'switchTitle'], 'desktop/overlays'),
   section('render', 'render/quality', ['rnd.quality', 'rnd.fps', 'rnd.batt', 'rnd.scale', 'rnd.autoScale', 'rnd.aa', 'rnd.detail', 'rnd.texLimit', 'rnd.bloom', 'rnd.particles', 'rnd.ground',

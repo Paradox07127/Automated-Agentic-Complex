@@ -160,7 +160,7 @@ make && "$AC" --source build character-notify "编译完成，没有报错"
 | `said` | 程序让她说的话开始、结束 | `line_id`，和 `character-say` 返回的一样；`phase` 是 `running`、`completed` 或 `cancelled` |
 | `moved` | 程序让她做的动作有进展 | `behavior_id`，和 `character-motion`、`character-move` 返回的一样；`phase` 最后是 `completed`、`cancelled` 或 `rejected`，后两种的原因在 `reason` |
 | `danced` | 程序让她跳的舞开始、结束 | `dance_id`，和 `character-dance` 返回的一样；`phase` 是 `running`、`completed`、`cancelled` 或 `rejected`，没跳成的原因在 `reason` |
-| `touched` | 你摸了、捏了、拖了她 | `kind` 是 `pat`、`pinch` 或 `drag` |
+| `touched` | 你摸了、捏了、拖了她，或朝她滋了水 | `kind` 是 `pat`、`pinch`、`drag` 或 `splash` |
 | `visible` | 她显示或隐藏 | `on` |
 | `character` | 换了角色 | `id` |
 | `held` | 有程序开始或不再控制她 | `on` |

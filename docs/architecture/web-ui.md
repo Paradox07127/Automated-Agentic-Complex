@@ -449,6 +449,13 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 - 数据：桥 `photo.onState`、`photo.pose`、`photo.filter`、`photo.folder`、`photo.capture`、`photo.copy`、`photo.reveal`、`photo.close`。不调 agentd。
 - 测试：单测 `photo-overlay`。
 
+#### `water`
+
+- 作用：滋水。整页是瞄准区：无人机跟着指针，按住左键喷水；上方小条先写操作，喷湿后显示湿了多少。水是否落在她身上由外壳按她的轮廓判断，喷了多久也由外壳累计，渲染器据此让她变湿和躲闪。
+- 入口：`stack.html#/water`，`WaterRoot.tsx`；子目录 `water/`（`scene.ts` 管水流和无人机的运动，`hover.ts` 定无人机停在哪，`drone.ts` 画模型，`effects.ts` 画水，`sound.ts` 放声音）。
+- 数据：桥 `water.onState`、`water.spray`、`water.close`、`settings.read`。不调 agentd。
+- 测试：单测 `water-root`、`water-hover`；外壳 `water-overlay.test.ts`。
+
 #### `title`
 
 - 作用：换角色时，用游戏的大区域标题样式显示新角色的名字。不接收指针，不调任何接口。

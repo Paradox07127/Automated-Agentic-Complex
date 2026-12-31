@@ -24,6 +24,7 @@ export interface DesktopActionPorts {
   openUnread(): void;
   collaborate?(request: CollaborationAction): Promise<void>;
   photo(): void;
+  water?(): void;
   talk?(phase: PressPhase, page: unknown): void;
   stopPlay?(): void;
   /** `id` null: 自动. */
@@ -84,6 +85,7 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
       case 'openStack': ports.openStack(); break;
       case 'openUnread': ports.openUnread(); break;
       case 'photo': ports.photo(); break;
+      case 'water': given(ports.water)(); break;
       case 'resetPosition': await ports.resetPosition(); break;
       case 'quit': ports.quit(); break;
       case 'resetBoxes': ports.resetBoxes(); break;

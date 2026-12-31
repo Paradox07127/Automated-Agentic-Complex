@@ -8,6 +8,7 @@ export const ICON_SPRITES: ReadonlySet<IconName> = new Set<IconName>([
   'character',
   'dailies',
   'del',
+  'drop',
   'expression',
   'folder',
   'g-chat',

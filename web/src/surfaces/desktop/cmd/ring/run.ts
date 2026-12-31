@@ -50,6 +50,7 @@ export async function runCmdAction(item: RunItem, state: RunState, switching: bo
       case 'hide':
       case 'show':
       case 'photo':
+      case 'water':
       case 'adjustCamera':
         await desktop.action(item.id);
         return;

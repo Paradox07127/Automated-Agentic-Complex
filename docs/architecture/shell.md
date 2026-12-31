@@ -86,6 +86,7 @@
 | `#/cards` | `cards-overlay.ts` | 牌桌开着时 |
 | `#/dance` | `dance-overlay.ts` | 她在桌面上跳舞时 |
 | `#/downloads` | `downloads-overlay.ts` | 有下载在进行时，在主显示器右下角 |
+| `#/water` | `water-overlay.ts` | 用户在用无人机朝她滋水时，盖住她所在的那块屏幕 |
 | `#/collab` | `stream/panel.ts` | 实时桌面协作时；它有自己的桥，碰不到别的功能 |
 | `#/grant` | `grant/guide.ts` | macOS 上带用户给系统权限时 |
 | `#/title` | `title/overlay.ts` | 换角色时；没有桥，名字写在 URL 里 |

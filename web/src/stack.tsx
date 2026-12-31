@@ -13,7 +13,7 @@ import { StackErrorBoundary } from './surfaces/desktop/StackErrorBoundary';
 import { applyInitialTheme } from './shell/useSystemTheme';
 
 // Native loads each desktop panel with its own hash path: `#/bubble`, `#/chip`, `#/dock`, `#/mood`, `#/cmd`, `#/console`,
-// `#/camera`, `#/photo`, `#/annotate`, `#/title`, `#/grant`, `#/cards`, `#/dance`, `#/downloads`, `#/collab`. Each panel loads only its own Root's chunk.
+// `#/camera`, `#/photo`, `#/annotate`, `#/title`, `#/grant`, `#/cards`, `#/dance`, `#/water`, `#/downloads`, `#/collab`. Each panel loads only its own Root's chunk.
 const path = window.location.hash.replace(/^#/, '').split('?')[0];
 
 await loadFakeBridge();
@@ -39,6 +39,7 @@ const ROOTS: Record<string, () => RootModule> = {
   '/grant': () => import('./surfaces/desktop/GrantRoot').then((m) => ({ default: m.GrantRoot })),
   '/cards': () => import('./surfaces/desktop/CardsRoot').then((m) => ({ default: m.CardsRoot })),
   '/dance': () => import('./surfaces/desktop/DanceRoot').then((m) => ({ default: m.DanceRoot })),
+  '/water': () => import('./surfaces/desktop/WaterRoot').then((m) => ({ default: m.WaterRoot })),
   '/downloads': () => import('./surfaces/desktop/DownloadsRoot').then((m) => ({ default: m.DownloadsRoot })),
   '/visitor': () => import('./surfaces/desktop/VisitorRoot').then((m) => ({ default: m.VisitorRoot })),
   '/collab': () => import('./surfaces/desktop/CollabBar').then((m) => ({ default: m.CollabBar })),

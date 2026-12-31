@@ -89,6 +89,7 @@
     "cardSounds": "Play shuffling, card and result sounds, and the Operator’s lines at the start and on a win",
     "cardMusic": "Play the game's card table music",
     "cardVolume": "How loud card game sounds and music are",
+    "waterVolume": "How loud the drone and the water are; all the way left is silent",
     "beh": {
       "pinch": "Hold a cheek and drag to pinch it",
       "greet": "A glance when you are back after a few minutes, a greeting after more than 10",

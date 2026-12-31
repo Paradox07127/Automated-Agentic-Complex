@@ -7,6 +7,7 @@ LASTS = 60 * 60.0  # seconds one is told
 KEPT = 6  # of the latest, for each character
 MERGES = 10 * 60.0  # seconds after the last of a kind in which one more counts with it
 DID = {"pat": "the user patted your head", "pinch": "the user pinched your cheek", "drag": "the user picked you up and moved you",
+       "splash": "the user sprayed you with water in play",
        "gift": "the user gave you a gift"}
 # without the first half of the second sentence she takes it as something the user's message did to her, and marks it [felt:]
 TOLD = "What you and the user did together in the last hour, besides talking: {}. It has had its effect on you already, and you remember it as " \

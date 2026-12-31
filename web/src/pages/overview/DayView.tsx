@@ -195,7 +195,7 @@ function whyNote(why: BriefDay['her']['why']): string {
 
 function HerRows({ day }: { day: BriefDay }) {
   const her = day.her;
-  const touches = (['drag', 'pat', 'pinch'] as const).filter((k) => her.touch[k] > 0);
+  const touches = (['drag', 'pat', 'pinch', 'splash'] as const).filter((k) => her.touch[k] > 0);
   const voice = day.items.voice;
   return (
     <>

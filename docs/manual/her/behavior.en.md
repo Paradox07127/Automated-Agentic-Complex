@@ -2,7 +2,7 @@
 id: behavior
 group: her
 title: What she does on her own
-order: 10
+order: 11
 target: {"page":"settings","group":"desktop","item":"beh.stay"}
 related: move, touch, sleep, window-play, focus
 ---
@@ -85,7 +85,7 @@ Each Operator has her own mood. It does not change while she is hidden. After yo
 
 ## What she remembers of just now
 
-For an hour she remembers that you patted her head, pinched her cheek, dragged her, which gift you gave her, that you had her dance or played cards with her. You can ask "Why did you smile just now?" or "Who won the last game?". She usually brings it up only when you ask or talk about it.
+For an hour she remembers that you patted her head, pinched her cheek, dragged her, sprayed water at her, which gift you gave her, that you had her dance or played cards with her. You can ask "Why did you smile just now?" or "Who won the last game?". She usually brings it up only when you ask or talk about it.
 
 None of this goes into her long-term memory. What you did not talk about, she forgets after an hour, when you clear the memory, and when you quit the app.
 

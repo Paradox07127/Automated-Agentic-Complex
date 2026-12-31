@@ -67,7 +67,7 @@ class SpeechControlMixin(RecordedMixin):
                 self._played_turn = relay.turn_of(speech_id)
                 said = self._clause_intents.get((relay.clause_ref(speech_id) or {}).get("clause_id"))
                 if said is not None:
-                    self.mood_bubble.said(said["intent"], said["emotion"])
+                    self._bubble_said(said["line_id"], said["intent"], said["emotion"])
                 self._look_up(said["intent"] if said is not None else "none")
                 self.spatial.wake()
         utterance_id = relay.utterance_of(speech_id)
@@ -135,6 +135,10 @@ class SpeechControlMixin(RecordedMixin):
         if self.spatial.at_table() and (director := getattr(self, "card_director", None)) is not None:
             director.speaks(intent)
 
+    def _bubble_said(self, line_id, intent, emotion):
+        """Of her line about the user's water only what she feels shows: letting the user off is no heart."""
+        self.mood_bubble.said("none" if line_id == self._water_line else intent, emotion)
+
     def _clause_intent(self, line_id, intent, emotion, generation, trace_id, clause):
         """clause None: a line shown only as text. While she dances it carries no intent or emotion."""
         clause = clause or dict.fromkeys(("utterance_id", "clause_id", "spoken_text_revision"))
@@ -145,7 +149,7 @@ class SpeechControlMixin(RecordedMixin):
         self.registry.publish_event("clause_intent", event)
         remember(self._clause_intents, clause["clause_id"], event, SPEECH_TRACES)
         if clause["clause_id"] is None:
-            self.mood_bubble.said(intent, emotion)
+            self._bubble_said(line_id, intent, emotion)
             self._look_up(intent)
         self.spatial.motion_clause((clause["utterance_id"], clause["clause_id"]), intent, emotion)
 

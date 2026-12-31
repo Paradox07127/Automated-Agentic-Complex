@@ -93,6 +93,7 @@
       "pat": "刚才你摸了{{ta}}的头",
       "pinch": "刚才你捏了{{ta}}的脸",
       "drag": "刚才你把{{ta}}拎了起来",
+      "splash": "刚才你朝{{ta}}滋了水",
       "gift": "刚才收到了你的礼物",
       "back": "你回来了",
       "done": "刚才有个任务完成了",
@@ -215,6 +216,12 @@
     "reveal": "在 Finder 中显示",
     "revealWindows": "在资源管理器中显示"
   },
+  "water": {
+    "area": "滋水",
+    "hint": "按住左键喷水",
+    "wet": "湿润 {{n}}%",
+    "close": "收起无人机"
+  },
   "grant": {
     "drag": "将 {{app}} 拖入上方列表",
     "add": "点击列表下方的 + 并选择 {{app}}",
@@ -331,6 +338,8 @@
     "goMocapDesc": "在角色页从视频提取动作",
     "goPlay": "打牌",
     "goPlayDesc": "与{{ta}}玩 21 点或斗地主",
+    "water": "滋水",
+    "waterDesc": "放出射流无人机，对准{{ta}}滋水",
     "moreFeatures": "更多功能",
     "moreFeaturesDesc": "在功能页开关各项功能",
     "goMmd": "打开舞蹈页",

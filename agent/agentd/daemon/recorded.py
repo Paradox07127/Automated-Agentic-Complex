@@ -12,7 +12,9 @@ from observation.user_now import ABSENT
 from traces.trace_store import new_trace_id
 
 # touch -> the emotion of its sound where her nature names none
-TOUCH_FELT = {"pat": "happy", "pinch": "surprised", "drag": "surprised"}
+TOUCH_FELT = {"pat": "happy", "pinch": "surprised", "drag": "surprised", "splash": "surprised", "splash_annoyed": "sulky"}
+# of these, the touches that put it on her face as well
+TOUCH_FACE = {"splash", "splash_annoyed"}
 RECORDED = "recorded."  # the event of a recorded line is this and what it answers
 RESTS = 3  # lines about resting in a day
 AWAY = 600.0  # seconds away from which she greets the user's return

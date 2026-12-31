@@ -1,0 +1,138 @@
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { getBridge } from '../../bridge';
+import type { WaterState } from '../../bridge/overlays';
+import { Icon, IconBtn } from '../../ui';
+import { useRegions } from './hooks/useRegions';
+import type { Aim } from './water/hover';
+import { WaterScene } from './water/scene';
+import { WaterSound } from './water/sound';
+import panel from './DeskPanel.module.css';
+import styles from './WaterRoot.module.css';
+
+/** `stack.html#/water`: 滋水. The game's spray drone keeps beside the pointer and sprays where it aims while the left button is down. Native
+ *  covers her screen with the page while it is open; Esc, the right button, 收起 and the wheel's 滋水 put the drone away. */
+export function WaterRoot() {
+  const { t } = useTranslation('surfaces');
+  const water = getBridge().water;
+  const root = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), mark = useRef<HTMLImageElement>(null);
+  const scene = useRef<WaterScene | null>(null), sound = useRef<WaterSound | null>(null);
+  const [state, setState] = useState<WaterState | null>(null);
+  /** Where the pointer was last; null until it first moves over the page. */
+  const aim = useRef<Aim | null>(null);
+  /** The left button is down, also while the drone still loads. */
+  const pressed = useRef(false);
+  const [sprayed, setSprayed] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  useRegions(root);
+  useEffect(() => water.onState(setState), [water]);
+
+  const ready = state !== null;
+  useEffect(() => {
+    if (!state) return;
+    const { her } = state;
+    let live = true;
+    const sounds = sound.current = new WaterSound();
+    let told = '';
+    // The jet needs a moment to get there: she is told of it when it does.
+    const reaching = (at: Aim | null, from: 'left' | 'right') => {
+      const next = at && { x: Math.round(at.x), y: Math.round(at.y), from }, key = JSON.stringify(next);
+      if (key === told) return;
+      told = key;
+      void water.spray(next).catch((e: unknown) => console.warn('the water was not told', e));
+    };
+    void WaterScene.open(canvas.current!, aim.current ?? { x: her.x + her.width / 2, y: her.y + her.height * 0.3 }, her.height, reaching).then((opened) => {
+      if (!live) return opened.stop();
+      scene.current = opened;
+      if (aim.current) opened.aim = aim.current;
+      sounds.play('enter');
+      press(pressed.current);
+    }, (e: unknown) => {
+      console.error('the water cannot be drawn', e);
+      if (live) void water.close();
+    });
+    return () => {
+      live = false;
+      scene.current?.stop();
+      scene.current = null;
+      sounds.stop();
+    };
+  }, [ready]);
+
+  useEffect(() => {
+    if (!state || !scene.current) return;
+    scene.current.landing = state.landing;
+    sound.current?.landing(state.landing);
+  }, [state?.landing]);
+
+  const press = (on: boolean) => {
+    pressed.current = on;
+    if (leaving || !scene.current) return;
+    scene.current.pressing = on;
+    sound.current?.spraying(on);
+    if (on) setSprayed(true);
+  };
+  const leave = () => {
+    if (leaving) return;
+    press(false);
+    setLeaving(true);
+    sound.current?.play('leave');
+    void (scene.current?.leave() ?? Promise.resolve()).then(() => water.close());
+  };
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      leave();
+    };
+    const off = () => press(false);
+    window.addEventListener('keydown', key);
+    window.addEventListener('blur', off);
+    return () => {
+      window.removeEventListener('keydown', key);
+      window.removeEventListener('blur', off);
+    };
+  });
+
+  const move = (e: { clientX: number; clientY: number }) => {
+    const at = aim.current = { x: e.clientX, y: e.clientY };
+    if (scene.current) scene.current.aim = at;
+    if (!mark.current) return;
+    mark.current.style.transform = `translate(${at.x}px, ${at.y}px)`;
+    mark.current.style.visibility = 'visible';
+  };
+  const wet = Math.round((state?.wet ?? 0) * 100);
+  return (
+    <div ref={root} className={panel.cover} data-theme="dark">
+      <canvas ref={canvas} className={styles.canvas} aria-hidden="true" />
+      {state && (
+        <div className={styles.field} data-region={leaving ? undefined : true} role="application" aria-label={t('water.area')}
+          onPointerMove={move} onPointerEnter={move}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            move(e);
+            press(true);
+          }}
+          onPointerUp={(e) => { if (e.button === 0) press(false); }} onPointerCancel={() => press(false)}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            leave();
+          }} />
+      )}
+      {!leaving && <img ref={mark} className={styles.mark} src="/game-ui/water/aim.png" alt="" draggable={false} />}
+      {state && !leaving && (
+        <section className={styles.bar} data-region aria-label={t('water.area')}>
+          <Icon name="drop" size={16} />
+          {sprayed && wet > 0
+            ? <span className={styles.wet} role="meter" aria-valuenow={wet} aria-valuemin={0} aria-valuemax={100} aria-label={t('water.wet', { n: wet })}>
+                <i style={{ transform: `scaleX(${wet / 100})` }} />
+                <b>{wet}%</b>
+              </span>
+            : <span>{t('water.hint')}</span>}
+          <IconBtn icon="close" label={t('water.close')} onClick={leave} />
+        </section>
+      )}
+    </div>
+  );
+}

@@ -2,7 +2,7 @@
 id: bubble
 group: her
 title: The bubbles and icons beside her
-order: 11
+order: 12
 target: {"page":"settings","group":"desktop","item":"beh.bubble"}
 related: quick-input, notifications, reminders, dispatch-tasks, hide
 ---

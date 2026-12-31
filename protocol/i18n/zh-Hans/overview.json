@@ -239,7 +239,8 @@
     "touch": {
       "drag": "拖",
       "pat": "摸头",
-      "pinch": "捏脸"
+      "pinch": "捏脸",
+      "splash": "滋水"
     }
   },
   "events": {

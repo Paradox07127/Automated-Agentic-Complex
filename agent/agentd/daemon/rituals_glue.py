@@ -15,8 +15,8 @@ from character.moment import OWN
 from character.thoughts import THOUGHTS
 from character_agent.services.semantic import room
 from daemon.line import TEXT_HOLD_MAX_MS
-from daemon.recorded import RECORDED, TOUCH_FELT
-from personal.rituals import TAP, TAPS, TEMPLATES, month_day, pick_line
+from daemon.recorded import RECORDED, TOUCH_FACE, TOUCH_FELT
+from personal.rituals import SOAKED, SPRAYED_ENOUGH, SPRAYED_SAYS, TAP, TAPS, TEMPLATES, month_day, pick_line
 from infra import plugins
 from traces.trace_store import new_trace_id
 from voice.speech import TEXT_LANGUAGES
@@ -95,6 +95,24 @@ class RitualsGlueMixin:
                                reason={"code": "tap"}, source="tap", scripted=scripted) is False:
                 return 409, {"error": "busy", "while": "dancing"}
         return 202, {"line_id": line_id, "kind": "tap"}
+
+    def sprayed(self, seconds):
+        """How long the user has sprayed her in this Water Play, which each one counts from 0."""
+        before, self._sprayed = self._sprayed if seconds > self._sprayed else 0, seconds
+        if before < SPRAYED_SAYS <= seconds:
+            self.soaked()
+        if before < SPRAYED_ENOUGH <= seconds:
+            self.touched("splash_annoyed")
+
+    def soaked(self):
+        """The user has sprayed her for a while: she says a line about it where a tap would have been answered."""
+        with self._switch_lock:
+            if self.character is None or self.mouth is None or not self._line_lane() or self.live.active() or self.spatial.dancing() \
+                    or self.busy() or self._live_lines:
+                return
+            facts, aim = SOAKED
+            self._water_line = secrets.token_hex(6)
+            self.start_line(self._water_line, cue("soaked", facts.format(user_title=self.user_title()), aim), reason={"code": "tap"}, source="tap")
 
     def own_birthday(self):
         """Whether today is the birthday in the game's profile of the character shown."""
@@ -188,7 +206,7 @@ class RitualsGlueMixin:
         if not self.mood.felt(kind, character=character):
             return
         self.together.did(kind)
-        emotion = self.mood.temper().reactions.get(kind)
+        emotion = self.mood.temper().reactions.get(kind, TOUCH_FELT[kind] if kind in TOUCH_FACE else None)
         if kind in TOUCH_FELT:
             self.sound_of_touch(kind, emotion)
         if emotion is not None:

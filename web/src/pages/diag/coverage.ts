@@ -47,6 +47,7 @@ export const ROWS = {
   motion_capture: { group: 'feature', icon: 'mocap', name: plugin('motion_capture') },
   dance: { group: 'feature', icon: 'dance', name: plugin('dance') },
   card_game: { group: 'feature', icon: 'cards', name: plugin('card_game') },
+  water_play: { group: 'feature', icon: 'drop', name: plugin('water_play') },
   game_dailies: { group: 'feature', icon: 'dailies', name: plugin('game_dailies') },
 } satisfies Record<string, RowSpec>;
 
@@ -92,6 +93,7 @@ export const PLUGIN_ROW: Readonly<Record<PluginId, RowId>> = {
   motion_capture: 'motion_capture',
   dance: 'dance',
   card_game: 'card_game',
+  water_play: 'water_play',
   game_dailies: 'game_dailies',
   coding_sessions: 'coding_sessions',
   external_access: 'external_access',
@@ -129,6 +131,7 @@ const CALL_ROW: Readonly<Record<string, RowId>> = {
   voice: 'voice',
   speech: 'voice',
   play: 'card_game',
+  water: 'water_play',
   dailies: 'game_dailies',
   live: 'screen_live',
   watch: 'watch_together',

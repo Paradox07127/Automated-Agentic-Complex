@@ -335,6 +335,8 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.stage_times = StageTimes()
         self._turn_trace = None
         self._speech_traces = OrderedDict()
+        self._sprayed = 0  # the seconds of being sprayed last told
+        self._water_line = None  # the id of her latest line about being sprayed
         self._clause_intents = OrderedDict()  # by clause_id: the event told of it
         self._early_speech = OrderedDict()
         self._speech_trace_lock = threading.Lock()

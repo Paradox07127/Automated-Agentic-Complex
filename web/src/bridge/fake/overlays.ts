@@ -1,5 +1,5 @@
 // What the fake bridge shows on the 调整全身, 拍照, annotation, 拖进系统设置 and 桌面打牌 pages, which native fills with its own state.
-import type { CameraOps, CameraOverlayState, CameraValue, DanceBarState, DanceOps, DownloadItem, DownloadsOps, GrantOps, PhotoOps, PhotoOverlayState } from '../overlays';
+import type { CameraOps, CameraOverlayState, CameraValue, DanceBarState, DanceOps, DownloadItem, DownloadsOps, GrantOps, PhotoOps, PhotoOverlayState, WaterOps, WaterState } from '../overlays';
 import type { AvatarOps } from '../avatar';
 import type { CardsOps, CardsSeat } from '../cards';
 import type { AnnotateOps, AnnotateOverlayState, Region } from '../desktop';
@@ -140,5 +140,31 @@ export function fakeCamera(): CameraOps {
       push();
     },
     act: done,
+  };
+}
+
+/** 滋水 on the page: she stands in the middle and gets wet while the water is on her. */
+export function fakeWater(): WaterOps {
+  const listeners = new Set<(s: WaterState) => void>();
+  let state: WaterState = { her: { x: 0, y: 0, width: 184, height: 540 }, wet: 0, landing: false }, timer: ReturnType<typeof setInterval> | undefined;
+  const push = (next: Partial<WaterState>) => {
+    state = { ...state, ...next };
+    listeners.forEach((l) => l(state));
+  };
+  return {
+    onState: (cb) => {
+      const { her } = state;
+      state = { ...state, her: { ...her, x: (window.innerWidth - her.width) / 2, y: window.innerHeight - her.height - 40 } };
+      listeners.add(cb);
+      cb(state);
+      return () => void listeners.delete(cb);
+    },
+    spray: async (at) => {
+      clearInterval(timer);
+      const { her } = state, landing = at !== null && at.x > her.x && at.x < her.x + her.width && at.y > her.y && at.y < her.y + her.height;
+      if (landing !== state.landing) push({ landing });
+      if (landing) timer = setInterval(() => push({ wet: Math.min(1, state.wet + 0.02) }), 100);
+    },
+    close: done,
   };
 }

@@ -275,7 +275,7 @@ def _traces(rows, switches, spatial, since, start, stop, now):
 
 def _desk_log(rows, running, start, stop, end):
     """(her touches by kind, the minutes she was on the desktop: None without a record)"""
-    touch, visible = dict.fromkeys(('pat', 'pinch', 'drag'), 0), []
+    touch, visible = dict.fromkeys(('pat', 'pinch', 'drag', 'splash'), 0), []
     for row, kind, at, until in rows("SELECT id,kind,at,until FROM desk_log WHERE at<? AND (kind='visible' OR at>=?)", (stop, start)):
         if kind in touch:
             touch[kind] += 1
