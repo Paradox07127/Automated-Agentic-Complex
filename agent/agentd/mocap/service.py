@@ -269,10 +269,15 @@ class MocapService:
                     package = self.package()
                     rt = self._retarget_for(package)
                     if package.key != key or frame["new_person"]:
+                        before, stays = state, held and package.key == key
                         key, state = package.key, importlib.import_module(type(rt).__module__).LiveRetargetState()
+                        if stays:  # she goes over to somebody else where she stands
+                            state.at = before.at
                     pose = rt.step_live(frame, state, **live)
                     if self.package().key != key:
                         pose = None
+                    elif frame["new_person"]:
+                        pose["new_person"] = True
             except Exception as err:
                 LOG.warning("mocap retarget failed: %s", type(err).__name__, extra=fault(err, req="engine mocap"))
                 raise ServiceError("retarget_failed") from err

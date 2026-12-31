@@ -14,6 +14,9 @@
     "time": {
       "type": "number"
     },
+    "new_person": {
+      "type": "boolean"
+    },
     "hips_node": {
       "type": "integer",
       "minimum": 0

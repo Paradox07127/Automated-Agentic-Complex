@@ -274,6 +274,21 @@ class MocapRoutesTests(unittest.TestCase):
             self._poses(pose, gone, another)
         self.assertEqual(self.held, [True, False])
 
+    def test_somebody_else_in_the_picture_takes_her_over_where_she_stands(self):
+        """The renderer is told, or she would leap into the other pose; a person's own later poses do not say so."""
+        told, places = [], []
+        ws = SimpleNamespace(send=lambda message: told.append(json.loads(message)), close=lambda: None, state=State.OPEN)
+
+        def step(retarget, frame, state, **live):
+            places.append(state.at.tolist())
+            state.at = state.at + 0.25
+            return {"active": True}
+        same = {"detected_person": True, "detected_face": False, "new_person": False, "dt": 0.04}
+        with patch.object(MocapRetarget, "step_live", step):
+            self._poses(same | {"new_person": True}, same, same | {"new_person": True}, same, ws=ws)
+        self.assertEqual([doc["pose"].get("new_person", False) for doc in told if "pose" in doc], [True, False, True, False])
+        self.assertEqual(places, [[0, 0], [0.25, 0.25], [0.5, 0.5], [0.75, 0.75]])
+
     def test_a_live_stream_says_why_it_ended(self):
         with patch.dict(plugins.resolved, motion_capture=True):
             ws = self._live()  # no token saved: the service refuses it
@@ -343,7 +358,7 @@ class MocapRoutesTests(unittest.TestCase):
                 return json.dumps(answer)
         mocap = self.server.mocap
         with patch.dict(plugins.resolved, motion_capture=True), patch.object(mocap.client, "stream", lambda *args: Upstream()), \
-                patch.object(MocapRetarget, "step_live", return_value=None):
+                patch.object(MocapRetarget, "step_live", return_value={"active": True}):
             ws = self._live()
             ws.send(FRAME)
             ws.send(FRAME)
