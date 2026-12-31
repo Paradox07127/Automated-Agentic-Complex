@@ -67,7 +67,7 @@ Replacing doesn't touch her memories or your chats.
 
 Both are in [Manage Operators](app:character/manage).
 
-- Click "Export" to save an Operator Pack. Operators made from your own models can be rebuilt but can't be exported. Imported [appearances](look-and-motion.en.md), motions and music are included by default. Clear the ones you want to leave out. Shared [dances](mmd.en.md) and voices with reference audio are excluded.
+- Click "Export" to save an Operator Pack. Operators made from your own models can be rebuilt but can't be exported. Imported [appearances](look-and-motion.en.md), motions and music are included by default. Clear the ones you want to leave out. The reference audio that came with the Operator Pack is included too. Shared [dances](mmd.en.md) and reference audio you added yourself are excluded.
 - **Uninstall**: deletes the Operator pack and the appearances made for her from your own models. Her memories, her settings and the appearances and motions you imported are kept by default; when you confirm, you can choose to delete them too. Click "Select" to uninstall several at once.
 - **Undo**: after an import, an update, an uninstall, or a change to appearances or motions, click "···" of the Operator Pack in the overview to take the last change back. The pack, appearances, motions and switches are as they were; motions she generated or you kept do not come back once deleted. Only the last change can be undone, until the next one and for 7 days at most; the old pack takes disk space until then, and the menu says how much. Memories you deleted with her do not come back.
 

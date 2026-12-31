@@ -259,20 +259,20 @@ class CharacterLibraryTests(unittest.TestCase):
             Library.prune(library.root / "current.json", self.fail)
             self.assertEqual([*user.glob(".import-*")], [])
 
-    def test_export_copies_the_file_or_writes_the_merged_entries_without_the_voice(self):
+    def test_export_copies_the_file_or_writes_the_merged_entries_with_her_voice(self):
         library = Library(self.root / "library")
         source = published(self.root / "base"); library.install(source)
         plain = self.root / "plain" / ("fixture" + SUFFIX)
         export_package(library.package("fixture"), plain, {})
         self.assertEqual(plain.read_bytes(), source.read_bytes())
-        library.install(published(self.root / "voiced", "1.0.1", voice=True), replace=True)
+        voiced = published(self.root / "voiced", "1.0.1", voice=True); library.install(voiced, replace=True)
         library.publish_overlay("fixture", imported_overlay(library.package("fixture"), self.root / "stage", "mod_a"))
         merged = self.root / "merged" / ("fixture" + SUFFIX)
         export_package(library.package("fixture"), merged, {})
         exported = Package(merged)
-        self.assertEqual((exported.version, exported.voice_enabled), ("1.0.1", False))
+        self.assertEqual((exported.version, exported.voice_references), ("1.0.1", Package(voiced).voice_references))
         self.assertIn("mod_a", [a["id"] for a in read_json(exported.root / "presentation.json")["appearances"]])
-        self.assertFalse(any(name.startswith("voice/") for name in container.Package(merged).names()))
+        self.assertEqual([exported.root.joinpath(r["file"]).read_bytes() for r in exported.voice_references["zh"]], [b"ref"])
 
     def test_an_outfit_built_before_another_publish_is_refused_and_the_other_overlay_stays(self):
         import outfit_tool

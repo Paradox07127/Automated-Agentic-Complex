@@ -191,7 +191,7 @@ def main():
             library = Library(args.library); package = library.package(args.character)
             need(package is not None, "unknown_character: " + args.character)
             if args.command == "export-list":
-                result = dict(items=additions(library, package), recordings=bool(package.voice_references))
+                result = dict(items=additions(library, package))
             else:
                 with tempfile.TemporaryDirectory(prefix="endfield-export-") as temporary:
                     package = without(package, Path(temporary), args.without)

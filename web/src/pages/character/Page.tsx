@@ -243,7 +243,7 @@ export function CharacterPage() {
       if (!holds.ok) return refused(holds);
       const save = async (leftOut: ExportItem[]) => {
         const r = await character.exportPackage(c.id, leftOut.map(({ kind, id }) => ({ kind, id })));
-        if (r.ok) fb.toast(t(holds.voice ? 'page.exportedNoVoice' : 'page.exported', { file: r.file }));
+        if (r.ok) fb.toast(t('page.exported', { file: r.file }));
         else if (r.reason !== 'cancelled') refused(r);
       };
       if (holds.items.length === 0) return await save([]);

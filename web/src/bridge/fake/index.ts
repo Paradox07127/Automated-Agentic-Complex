@@ -479,7 +479,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       exportContents: async (id) => {
         const moves = id !== character ? [] : [...EXPORT_SAMPLE, ...imports.actions().map((a) => ({ kind: 'motion' as const, id: a.id, name: a.label }))];
         const looks = [...CHARACTER_LOOKS[id] ?? [], ...outfit.looks(id)].filter((l) => l.kind === 'imported').map((l) => ({ kind: 'outfit' as const, id: l.id, name: l.name }));
-        return { ok: true, items: [...looks, ...moves], voice: true };
+        return { ok: true, items: [...looks, ...moves] };
       },
       exportPackage: async (id) => ({ ok: true, file: `/Users/demo/Downloads/${id}-${FAKE_VERSIONS[id] ?? ''}.acchar` }),
       ...imports.motions,

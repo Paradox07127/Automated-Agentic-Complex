@@ -879,11 +879,11 @@ over('an export leaves out what the user unticked and nothing a page makes up', 
   catalog(f, ['si']);
   const items = [{ kind: 'outfit', id: 'mod_1', name: '夏装' }, { kind: 'music', id: 'mmd_1', name: '极乐净土' }];
   f.tool = (_script, args) => {
-    if (args[0] === 'export-list') return done({ items, recordings: true });
+    if (args[0] === 'export-list') return done({ items });
     writeFileSync(arg(args, '--output'), 'new');
     return done({});
   };
-  assert.deepEqual(await f.call('character.exportContents', 'si'), { ok: true, items, voice: true });
+  assert.deepEqual(await f.call('character.exportContents', 'si'), { ok: true, items });
   f.picks = [join(f.dir, 'out.acchar')];
   await f.call('character.exportPackage', 'si', [{ kind: 'outfit', id: 'mod_1' }, { kind: 'music', id: 'mmd_1' }]);
   assert.deepEqual(f.ran('export')[0]!.filter((a) => a.startsWith('--without')), ['--without=outfit:mod_1', '--without=music:mmd_1']);

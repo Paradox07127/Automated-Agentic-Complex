@@ -123,7 +123,7 @@ Background observation, daily/weekly reports, proactive speech, background tasks
 
 The **Operator** page (`⌘4` / `Ctrl+4`) shows a top head strip for rapid switching, with a right-hand rail and management views:
 
-- **Overview & Operator management**: view profile details, outfit, and pack size; open **Manage Operators** to import, export, multi-select, and batch-uninstall Operator Packs. Exports exclude locally imported appearances and voice overrides; uninstalling keeps memories and state by default unless you opt to delete them.
+- **Overview & Operator management**: view profile details, outfit, and pack size; open **Manage Operators** to import, export, multi-select, and batch-uninstall Operator Packs. Exports include the pack's own reference audio and, by default, imported appearances, motions and music, but not reference audio you added yourself; uninstalling keeps memories and state by default unless you opt to delete them.
 - **Appearance**: switch built-in outfits, import EFMI appearance mods, and toggle individual parts and colors live.
 - **Motions**: browse, preview in live 3D (when the Operator view is connected), and toggle Operator motions and expressions.
   - **Import**: import VMD, BVH, glTF, GLB, VRMA, FBX, and motion ZIP archives (or drag a `.vmd` onto the desktop Operator for the Dance Library, or a `.bvh` / `.vrma` to import it as an Operator motion). See [Importing external motion](guides/motion-import.en.md).

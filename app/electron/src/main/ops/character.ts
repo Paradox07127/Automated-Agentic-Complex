@@ -997,7 +997,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (id === null) throw new BridgeFailure('bad_args', 'character.exportContents');
       return replying(async () => {
         const line = await run(ctx, 'character_tool', ['export-list', id, '--library', libraryDir(ctx)]);
-        return { ok: true as const, items: line.items as Extract<OpAnswer<'character.exportContents'>, { ok: true }>['items'], voice: line.recordings as boolean };
+        return { ok: true as const, items: line.items as Extract<OpAnswer<'character.exportContents'>, { ok: true }>['items'] };
       });
     },
     /** Writes `id`'s package where the user chooses, without the additions `leftOut`. */

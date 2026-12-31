@@ -248,7 +248,7 @@ export type CharacterOps = ImportStateOps & {
   /** Of the change `id` alone: `nothing_to_undo` once another is the last. */
   undo(id: string): Promise<{ ok: true } | { ok: false; reason: string; detail?: string }>;
   /** What the user added to `id`, each of which the export can leave out; `voice`: her voice is never exported. */
-  exportContents(id: string): Promise<{ ok: true; items: ExportItem[]; voice: boolean } | { ok: false; reason: string; detail?: string }>;
+  exportContents(id: string): Promise<{ ok: true; items: ExportItem[] } | { ok: false; reason: string; detail?: string }>;
   /** Writes `id`'s package where the user picks, without the additions `leftOut`. */
   exportPackage(id: string, leftOut: Pick<ExportItem, 'kind' | 'id'>[]): Promise<{ ok: true; file: string } | { ok: false; reason: string; detail?: string }>;
   /** Her library motion `id` (agentd's `/motions/library`) joins `character`'s motion table; `title` names it while it runs. Resolves once the avatar is back with it; `already_imported` when it is there. */

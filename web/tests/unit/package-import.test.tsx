@@ -262,7 +262,7 @@ describe('the character page', () => {
 
   it('an export lists what the user added, all ticked, and leaves out what is unticked; without any it asks nothing', async () => {
     const items = [{ kind: 'outfit' as const, id: 'mod_1', name: '夏装' }, { kind: 'motion' as const, id: 'bvh_1', name: '鞠躬' }, { kind: 'music' as const, id: 'bvh_1', name: '鞠躬' }];
-    const contents = vi.spyOn(bridge.character, 'exportContents').mockResolvedValue({ ok: true, items, voice: true });
+    const contents = vi.spyOn(bridge.character, 'exportContents').mockResolvedValue({ ok: true, items });
     const save = vi.spyOn(bridge.character, 'exportPackage').mockResolvedValue({ ok: true, file: '/out.acchar' });
     const pane = await openManage();
     const start = pane.getAllByRole('button', { name: /^导出 / })[0]!;
@@ -276,8 +276,8 @@ describe('the character page', () => {
     expect([music!.checked, music!.disabled]).toEqual([false, true]);
     await click(dialog.getByRole('button', { name: '导出' }));
     expect(save.mock.lastCall![1]).toEqual([{ kind: 'outfit', id: 'mod_1' }, { kind: 'motion', id: 'bvh_1' }]);
-    expect(await screen.findByText('已导出到 /out.acchar，不含声线')).toBeTruthy();
-    contents.mockResolvedValue({ ok: true, items: [], voice: false });
+    expect(await screen.findByText('已导出到 /out.acchar')).toBeTruthy();
+    contents.mockResolvedValue({ ok: true, items: [] });
     await click(start);
     expect(save).toHaveBeenCalledTimes(2);
     expect(save.mock.lastCall![1]).toEqual([]);
