@@ -67,13 +67,13 @@ class ModelImportBuild(unittest.TestCase):
                 self.assertEqual(keys_v2.unpacked((Path(folder)/'a.keys').read_bytes())[1]['node'].tolist(), kept)
 
     def test_a_switch_draws_what_it_hides_while_off_and_what_it_shows_while_on(self):
-        model = box.ModelImport().model(); model.switches = [Switch('脱外套', [], [1]), Switch('照れ', [0], [])]; settings, conditions = switches.read(model)
+        model = box.ModelImport().model(); model.switches = [Switch('脱外套', [], [1]), Switch('照れ', [0], [])]; settings, conditions, _ = switches.read(model)
         self.assertEqual([(s['name'], [v.get('hidden', False) for v in s['values']]) for s in settings], [('外套', [False, True]), ('照れ', [True, False])])
         self.assertEqual(conditions, {1: {settings[0]['id']: [0]}, 0: {settings[1]['id']: [1]}})
 
     def test_a_hidden_part_without_a_place_among_the_switches_stays_hidden(self):
-        model = box.ModelImport().model(); model.switches = [Switch('  ', [0], [])]; settings, conditions = switches.read(model); self.assertEqual(settings[0]['name'], model.materials[0].name); self.assertEqual(conditions[0], {settings[0]['id']: [1]})
-        model.switches = [Switch('s%d' % k, [k], []) for k in range(65)]; model.materials = model.materials[:1]*65; settings, conditions = switches.read(model); self.assertEqual((len(settings), conditions[64], len(conditions[0])), (64, False, 1))
+        model = box.ModelImport().model(); model.switches = [Switch('  ', [0], [])]; settings, conditions, _ = switches.read(model); self.assertEqual(settings[0]['name'], model.materials[0].name); self.assertEqual(conditions[0], {settings[0]['id']: [1]})
+        model.switches = [Switch('s%d' % k, [k], []) for k in range(65)]; model.materials = model.materials[:1]*65; settings, conditions, _ = switches.read(model); self.assertEqual((len(settings), conditions[64], len(conditions[0])), (64, False, 1))
 
     def test_a_model_without_feet_stands_where_the_rig_does(self):
         """Files with long boots or a gown may give the feet no skin at all."""

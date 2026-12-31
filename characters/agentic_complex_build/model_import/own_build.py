@@ -133,8 +133,8 @@ def write(model, character, name, card, out, version='1.0.0', tell=lambda stage:
     """Write the package of `model` to the file `out`; returns build.write's report."""
     tell('textures'); chains.grow(model); decisions = parts.decide(model)
     with tempfile.TemporaryDirectory(prefix='model-import-') as folder:
-        work = Work(Path(folder), character); rig = OwnRig(model); chosen, _ = kit.parts(model, decisions); settings, conditions = switches.read(model); chosen = [p for p in chosen if conditions.get(p.material) is not False]
-        looks = face.Face(model, rig, np.eye(3)); entry = dict(format=package_format.VERSION, **plain_look.write(work, model, rig, chosen, own_face.carried(rig, looks), conditions)); own_face.write(work, model, rig, looks); switches.write(work, dict(id='default'), settings, work.segments)
+        work = Work(Path(folder), character); rig = OwnRig(model); chosen, _ = kit.parts(model, decisions); settings, conditions, raises = switches.read(model); chosen = [p for p in chosen if conditions.get(p.material) is not False]
+        looks = face.Face(model, rig, np.eye(3)); entry = dict(format=package_format.VERSION, **plain_look.write(work, model, rig, chosen, own_face.carried(rig, looks), conditions)); own_face.write(work, model, rig, looks); switches.write(work, dict(id='default'), settings, work.segments, switches.grounded(model, rig, chosen, conditions, raises))
         tell('motions'); bones = dict(schema='metal-actor-rig-v1', nodes=rig.rest); work.write(RIG, bones); profile(work, rig); ends, documents = motions(work, rig); behavior(work, name)
         rigid.write(work, model, rig) if model.rigid else cloth.write(work, model, rig)
         work.add('animation/pose-families.json', pose_family.families(bones, ends, dict(stand=STAND), 'stand', {}, {}, read_json(work.root/'animation/humanoid.json'))); work.write(PALETTE, work.palette); work.write(PACK, work.pack)

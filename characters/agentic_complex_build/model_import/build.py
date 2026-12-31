@@ -80,7 +80,10 @@ def smooth_normals(model):
     group = 2*place+((n*n[first][place]).sum(1) < -.2); total = np.zeros((2*len(first), 3)); np.add.at(total, group, n); out = total[group]
     size = np.linalg.norm(out, axis=1, keepdims=True); out = np.where(size > 1e-6, out/np.maximum(size, 1e-6), n)
     out = iter(np.split(out, np.cumsum([len(m.positions) for m in own])[:-1])); made = []
-    for m in model.meshes:made.append(next(out) if m.like is None else made[m.like])
+    for m in model.meshes:
+        if m.like is None:made.append(next(out)); continue
+        # Where a copy has another shape its line turns with its normals.
+        turned = made[m.like]+m.normals-model.meshes[m.like].normals; made.append(turned/np.maximum(np.linalg.norm(turned, axis=1, keepdims=True), 1e-9))
     return made
 
 
@@ -336,7 +339,7 @@ def write(base, model, character, name, card, out, version='1.0.0', lore=None, v
             b['position'] = {k: new[c]+float(fit.scale)*(b['position'][k]-old[c]) for c, k in enumerate('xyz')}
         # The pictures and her face have nothing of each other's.
         with ThreadPoolExecutor(1) as beside:painting = beside.submit(kit.paint, model, told, shades, work.source if materials else None, work.read_blob); faces = face.fit(work, model, fit)
-        painting.result(); offered(work); settings, conditions = switches.read(model)
+        painting.result(); offered(work); settings, conditions, raises = switches.read(model)
         clones, drawn, fronts, segments, vertices = add_meshes(work, model, fit, chosen, faces, conditions); cutout.write(work, model, drawn); outline(work, model, drawn, fronts, segments)
         items = {m['mesh'] for m in work.palette['meshes'] if item(m)}
         outfit_compose.remove_meshes(work.source, work.graph, work.palette, lambda mesh: mesh not in items and not mesh.startswith(('outfit:'+APPEARANCE+'/', 'desktop-weather-')))
@@ -352,7 +355,7 @@ def write(base, model, character, name, card, out, version='1.0.0', lore=None, v
         tell('motions'); contacts = soles(fit, fit.carriers()); before = base_soles(read_json(work.root/'interaction/rig-profile.json'), fit)
         retold(work, character, model, fit, contacts, list(names.values()))
         if model.morphs:face.shapes(work, model, fit, {names[c]: v for c, v in vertices.items()}, MESH.T)
-        switches.write(work, dict(id='default'), settings, segments); rigid.write(work, model, fit) if model.rigid else cloth.write(work, model, fit); move_clips(work, fit, before, contacts)
+        switches.write(work, dict(id='default'), settings, segments, switches.grounded(model, fit, chosen, conditions, raises)); rigid.write(work, model, fit) if model.rigid else cloth.write(work, model, fit); move_clips(work, fit, before, contacts)
         body = clip_measure.Body(work.root); work.write(clip_measure.WALKS, clip_measure.stops(body, body.read(clip_measure.WALKS), anew=True))
         definition = dict(schema='endfield-character-definition', schema_version=1, id=character, version=version, display=dict(name={'zh-Hans': name}), aliases=[],
                           origin=dict(kind='model', base=base.id, author=model.info.author, version=model.info.version, license=model.info.license, **(dict(worn_by=base.id) if worn else {})),

@@ -329,6 +329,45 @@ class PmxImport(unittest.TestCase):
                 model, conditions, made = self.looks(*(self.moved(f'柄{k}', .1*k, 0) for k in range(1, 4))); self.assertEqual((len(model.variants), model.left_out), (mixes, told))
                 self.assertEqual(len(switches.read(model)[0]), 3-len(told))
 
+    def shod(self, *more):
+        """(the model of a figure in flat shoes, whose heels need the foot their group gives her, what draws each look)."""
+        figure = Figure(); foot = [figure.names.index(n) for n in ('左足首', '右足首')]; first = [len(figure.vertices)-8*(len(NAMES)-list(NAMES.values()).index(n)) for n in ('左足首', '右足首')]
+        for side in '左右':figure.box(side+'足首')
+        for side in '左右':start = figure.box(side+'足首'); figure.vertices[start:] = [((x, y-.5, z), held) for (x, y, z), held in figure.vertices[start:]]
+        figure.more = [('鞋', 24, 1), ('高跟鞋', 24, 0)]; shown = lambda name, m, alpha: (name, 8, [figure.index(m, 2)+struct.pack('<B28f', 1, *[0]*3, alpha, *[0]*24)])
+        figure.morphs = [shown('鞋 off', 1, -1), shown('高跟鞋+', 2, 1), ('足', 1, [figure.vertex(f+k)+struct.pack('<3f', 0, -.5, 0) for f in first for k in range(8)]), ('上移', 2, [figure.index(0, 3)+struct.pack('<7f', 0, .1, 0, 0, 0, 0, 1)]),
+                         ('[HighHeels]', 0, [figure.index(i, 4)+struct.pack('<f', w) for i, w in ((0, 1), (1, 1), (2, 1), (3, 4))]), *more]
+        model = self.read(figure); decided = (chains.grow(model), parts.decide(model))[1]; made, _ = kit.parts(model, decided); settings, conditions, raises = switches.read(model); ids = {s['name']: s['id'] for s in settings}
+        def drawn(*on):
+            on = {ids[n] for n in on}; chosen = [p for p in made if all((k in on) in v for k, v in conditions.get(p.material, {}).items())]; looks = {p.material for p in chosen}; self.assertEqual(len({model.materials[m].name for m in looks}), len(looks))
+            return {n: round(float(min(model.meshes[i].positions[model.meshes[i].triangles[mask]][..., 1].min() for p in chosen if model.materials[p.material].name == n for i, mask, _ in p.pieces))/.08, 3) for n in {model.materials[p.material].name for p in chosen}}
+        return model, drawn, switches.grounded(model, SimpleNamespace(placed=lambda m: m.positions), made, conditions, raises)
+
+    def test_a_group_that_raises_her_gives_her_the_foot_its_shoes_need(self):
+        model, drawn, raises = self.shod(); flat = drawn()['服']; heels = {'服': flat-.5, '高跟鞋': flat-.5}
+        self.assertEqual(drawn(), {'服': flat, '鞋': flat}); self.assertEqual(drawn('高跟鞋+'), {'服': flat, '鞋': flat, '高跟鞋': flat-.5})
+        # Whether the heels' own switch is on too: they are drawn once.
+        for on in (['[HighHeels]'], ['[HighHeels]', '高跟鞋+']):self.assertEqual(drawn(*on), heels)
+        self.assertEqual([(k, round(up/.08, 3)) for k, up in raises], [('highheels', .5)]); self.assertEqual(model.left_out, [])
+
+    def test_of_two_groups_that_raise_her_the_first_that_is_on_counts(self):
+        row = lambda i, w: struct.pack('<bf', i, w)
+        model, drawn, raises = self.shod(('[FlatFoot]', 0, [row(2, -1), row(3, -4)])); flat = drawn()['服']
+        self.assertEqual([drawn(*on)['服'] for on in (['[FlatFoot]'], ['[HighHeels]', '[FlatFoot]'])], [flat+.5, flat-.5]); self.assertEqual([k for k, _ in raises], ['highheels', 'flatfoot'])
+
+    def test_a_group_that_only_poses_her_is_no_switch(self):
+        # The last lowers her too, to sit: her motions pose her, so its pose may not stay in her shape.
+        legs = '膝', 2, [struct.pack('<b7f', Figure().names.index('左足'), 0, 0, 0, .7, 0, 0, .7)]
+        model, *_ = self.shod(('姿勢', 0, [struct.pack('<bf', 2, 1)]), legs, ('座る', 0, [struct.pack('<bf', 3, -4), struct.pack('<bf', 6, 1)]))
+        self.assertEqual([s.name for s in model.switches], ['鞋 off', '高跟鞋+', '[HighHeels]'])
+
+    def test_a_group_may_turn_her_feet_as_it_lowers_her(self):
+        ankles = '平足', 2, [struct.pack('<b7f', Figure().names.index(n), 0, 0, 0, np.sin(.25), 0, 0, np.cos(.25)) for n in ('左足首', '右足首')]
+        model, drawn, raises = self.shod(ankles, ('[FlatFoot]', 0, [struct.pack('<bf', i, w) for i, w in ((3, -4), (5, 1), (0, 1))])); first = drawn()['服']
+        # A box of half a unit's half edge turned by half a radian about its middle.
+        self.assertEqual(drawn('[FlatFoot]'), {'服': round(first+.5-.5*(np.sin(.5)+np.cos(.5)), 3)}); copy = [m for m in model.meshes if m.like is not None and len(m.positions) > 100][-1]
+        self.assertEqual(sorted({*copy.normals[:, 1].round(3).tolist()}), [round(float(np.cos(.5)), 3), 1.])
+
     def test_expressions_are_known_in_the_languages_authors_name_them_in(self):
         order = ('blink', 'blinkLeft', 'blinkRight', 'aa', 'ih', 'ou', 'ee', 'oh', 'happy', 'angry', 'sad', 'relaxed', 'surprised')
         for named in (('まばたき', 'ウィンク２', 'ｳｨﾝｸ２右', 'あ', 'い', 'う', 'え', 'お', '笑い', '怒り', '困る', 'なごみ', 'びっくり'),

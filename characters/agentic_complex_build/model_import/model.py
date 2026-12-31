@@ -136,6 +136,8 @@ class Switch:
     # Indices into Model.materials; those shown are hidden while it is off.
     shows: list[int]
     hides: list[int]
+    # Metres it raises her whole body, below 0 to lower it; of two that do the first that is on.
+    raises: float = 0.
 
 
 @dataclass
@@ -148,6 +150,10 @@ class Variant:
     # Indices into Model.switches: those that are on, and those that are off.
     on: list[int]
     off: list[int]
+    # How far it moves those vertices by mesh, in metres, and their normals then.
+    shapes: dict[int, tuple[np.ndarray, np.ndarray]] = field(default_factory=dict)
+    # It shows whether the switches that show its material are on or off.
+    alone: bool = False
 
 
 @dataclass

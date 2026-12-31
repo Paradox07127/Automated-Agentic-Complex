@@ -343,7 +343,7 @@ def varied(model, materials, made):
         at = len(model.materials); copies.append((v, at)); repainted.setdefault(v.material, set()).update(v.on); model.materials.append(v.made)
         if materials is not model.materials:materials.append(v.made)
         for s in switches:
-            for held in (s.shows, s.hides):held += [at]*(v.material in held)
+            for held in (s.hides, *(() if v.alone else (s.shows,))):held += [at]*(v.material in held)
         for k in v.on:switches[k].shows.append(at)
         for k in v.off:switches[k].hides.append(at)
     for i, on in repainted.items():
@@ -351,7 +351,7 @@ def varied(model, materials, made):
     @functools.cache
     def copy(i, n):
         """Mesh i as the n-th of the copies has it."""
-        v, at = copies[n]; mesh = model.meshes[i]; model.meshes.append(replace(mesh, material=at, uvs=v.uvs.get(i, mesh.uvs), like=i))
+        v, at = copies[n]; mesh = model.meshes[i]; moves, normals = v.shapes.get(i, (0, mesh.normals)); model.meshes.append(replace(mesh, material=at, uvs=v.uvs.get(i, mesh.uvs), positions=mesh.positions+moves, normals=normals, like=i))
         for e in model.expressions.values():e.binds += [(len(model.meshes)-1, key, weight) for j, key, weight in e.binds if j == i]
         return len(model.meshes)-1
     out = []
