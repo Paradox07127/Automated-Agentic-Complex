@@ -73,6 +73,15 @@ class ModelCutout(unittest.TestCase):
             m.shine = shine; made = kit.textures(m, 'glass', None, 1., 255.)
             self.assertEqual([np.frombuffer(made[slot].data, np.uint8)[:4].tolist() for slot in ('_MetallicGlossMap', '_ClearCoatMask')], [gloss, [coat]*4], shine)
 
+    def test_a_see_through_part_gives_no_light_where_it_is_clear(self):
+        """The empty part of a card would show as a white patch on what is behind her."""
+        a = np.full((4, 4), 76); a[0] = 0; m = self.model().materials[1]; m.alpha, m.color = 'blend', picture(a)
+        for shine, gloss, coat in ((None, [0, 255, 255, 235], 255), (0., [0, 0, 255, kit.DARK], 0)):
+            m.shine = shine; made = kit.textures(m, 'glass', None, 1., 255.)
+            for slot, clear, seen in (('_BaseMap', [0]*4, [40, 60, 160, 76]), ('_MetallicGlossMap', [255, 0, 255, kit.DARK], gloss), ('_ClearCoatMask', [0]*4, [coat]*4)):
+                raw = np.frombuffer(made[slot].data, np.uint8)[:made[slot].mips[0]['size']].reshape(made[slot].height, -1, 4)[::-1]
+                np.testing.assert_allclose((raw[0, 0], raw[-1, -1]), (clear, seen), atol=1, err_msg=f'{slot} {shine}')
+
     def test_only_lamps_glow(self):
         def kinds(light, glow, small=False, skin=False):
             model = self.model(); m = model.materials[1]; m.emission, m.emission_factor = light, np.array(glow, float); body = model.meshes[1]

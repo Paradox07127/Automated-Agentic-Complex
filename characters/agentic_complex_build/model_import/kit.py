@@ -37,6 +37,8 @@ BLACK, WHITE = 22., 214.
 # How smooth the game paints dark cloth, other cloth and metal, medians of its characters', and the least of realistic materials.
 DARK, PALE, METAL, ROUGHEST = 76, 94, 138, 60
 SECOND_HIGHLIGHT = 59
+# The game's cloth takes its highlight whole however clear it is. Black metal alone has none, and a see-through piece is that where its alpha is 0, itself from CLEAR.
+CLEAR, CLEAR_CLOTH = 26, np.array((255, 0, 255, DARK), np.float32)
 # A toon material whose file makes it shine this strongly is polished, and one it makes shine less than MATTE is cloth, gold as it may look.
 MATTE, SHINY = .1, .3
 FLAT_NORMAL = (128, 128, 255, 255)
@@ -173,6 +175,11 @@ def texture(pixels, color, holes=None):
     return TextureBlob(raw, lies['width'], lies['height'], lies['rd_format_name'], lies['mips'])
 
 
+def light_taken(material):
+    """(height, width, 1): how much of the light each texel of a see-through piece takes, by its picture: a lens is as clear all over."""
+    return np.ones((4, 4, 1), np.float32) if material.color is None else (material.color[..., 3:].astype(np.float32)/CLEAR).clip(0, 1)
+
+
 @functools.cache
 def solid(rgba, color=False):return texture(np.tile(np.array(rgba, np.float32), (4, 4, 1)), color)
 
@@ -274,7 +281,7 @@ def textures(material, kind, skin, pale, white, shade=None, made=None, bake=text
         elif kind == 'hair':pixels = a if toned else muted(a, .86, 12)
         elif kind in ('glass', 'overlay'):
             opacity = np.full((*a.shape[:2], 1), 255, np.float32) if material.color is None else material.color[..., 3:].astype(np.float32)
-            pixels = np.concatenate([a if toned or kind == 'glass' else a*.9, opacity*material.factor[3]], -1)
+            pixels = np.concatenate([a*light_taken(material) if kind == 'glass' else a if toned else a*.9, opacity*material.factor[3]], -1)
         else:
             cloth = a if toned else muted(a, (WHITE-BLACK)/white, BLACK)
             if mask is not None:alpha = resized(mask, *a.shape[:2])
@@ -292,8 +299,11 @@ def textures(material, kind, skin, pale, white, shade=None, made=None, bake=text
     elif kind == 'overlay':out['_MetallicGlossMap'] = solid((0, 255, 255, 0))
     elif kind == 'glass':
         # The lent gauze has an iridescent highlight, which its reflectance lets through at any smoothness.
-        dull = material.shine is not None and material.shine < SHINY; out['_MetallicGlossMap'] = solid((0, 0, 255, DARK) if dull else (0, 255, 255, 235))
-        if dull:out['_ClearCoatMask'] = solid((0, 0, 0, 0))
+        dull = material.shine is not None and material.shine < SHINY; key = 'sheen', source, dull
+        if key not in made:
+            share = light_taken(material); full, coat = ((0, 0, 255, DARK), 0) if dull else ((0, 255, 255, 235), 255)
+            made[key] = (solid(full), solid((coat,)*4)) if (share == 1).all() else (bake(CLEAR_CLOTH+share*(np.array(full, np.float32)-CLEAR_CLOTH), False), bake(np.repeat(share*coat, 4, -1), False))
+        out['_MetallicGlossMap'], out['_ClearCoatMask'] = made[key]
     elif kind in ('cloth', 'cut', 'emit'):
         finish = (material.name, material.shine) if material.toon else (material.metallic, material.roughness, id(material.metal_map))
         size = (8, 8) if material.color is None else material.color.shape[:2]
