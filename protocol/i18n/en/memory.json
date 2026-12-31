@@ -112,7 +112,7 @@
   },
   "plate": {
     "label": "Profile: {{name}}",
-    "noName": "Your name isn’t recorded yet",
+    "noName": "No name recorded yet",
     "nameNote": "What the Operator calls you",
     "noNameHint": "Mention it once in a chat to record it"
   },

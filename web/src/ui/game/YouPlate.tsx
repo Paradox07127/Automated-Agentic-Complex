@@ -21,7 +21,7 @@ export function YouPlate({ name, note, empty, label, pressed, onClick, avatar, a
     <span className={styles.plate} data-stub="YouPlate" data-none={name == null || undefined}>
       <button type="button" aria-pressed={pressed} aria-label={label} onClick={onClick}>
         <span className={styles.who}>
-          <b title={name ?? undefined}>{name ?? empty}</b>
+          <b title={name ?? empty}>{name ?? empty}</b>
           {note != null && <span title={typeof note === 'string' ? note : undefined}>{note}</span>}
         </span>
       </button>
