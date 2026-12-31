@@ -1308,13 +1308,13 @@ class MotionChooser:
         if clip is None:
             return None
         steps, hold, _ = self._steps(clip)
-        out = self._legs_to(steps[-1], play.lands) or []
+        into, out = self._legs_to(play.hold, clip) or [], self._legs_to(steps[-1], play.lands) or []
         if hold is None or hold == play.hold:
             hold, steps = play.hold, [c for c in steps if c != play.hold]
             steps += [*(self._legs_to(steps[-1], hold) or []), hold]
             out = play.after(hold)
             fields["until"] = play.until
-        return self._whole([], steps, out, why=pool, kind=play.kind, clip=clip, pool=pool, hold=hold, lands=play.lands,
+        return self._whole(into, steps, out, why=pool, kind=play.kind, clip=clip, pool=pool, hold=hold, lands=play.lands,
                             detour=detour, **fields)
 
     def action_chain(self, action_id, length_s):
@@ -1569,10 +1569,10 @@ class MotionChooser:
     def path(self, frm, clip):
         """[] when frm ends where clip starts; None without a path."""
         p, f = self.pack, self.pack.families
-        via = p.moves.get((frm, clip))
+        at, to = self._place(frm), self._start_place(clip)
+        via = p.moves.get((frm, clip)) or p.moves.get((f.bases.get(at[0]), clip))
         if via and self._enabled(via) and self._enabled(clip):
             return [via]
-        at, to = self._place(frm), self._start_place(clip)
         if to is not None and at == to:
             return []
         legs = self._legs(frm)

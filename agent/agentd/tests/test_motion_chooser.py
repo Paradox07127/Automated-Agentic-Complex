@@ -717,6 +717,25 @@ class MotionRuleTest(unittest.TestCase):
         show.send(kind="activity", activity="idle")
         self.assertEqual(show.run(5)[:3], ["doze_end", "rise", "base_loop"])
 
+    def test_an_idle_motion_out_of_a_loop_she_holds_begins_and_ends_by_the_clips_that_lead_there(self):
+        clips = {"rest_loop": (2.0, True, "stand", "stand", {"hold_policy": "while_requested"}, ("dialog", "dialog", 0, 0)),
+                 "hop_in": (1.0, False, "stand", "stand", {"next": "hop"}, ("dialog", "other", 0, 49.6)),
+                 "hop": (1.0, False, "stand", "stand", {}, ("other", "other", 49.6, 49.6)),
+                 "hop_out": (1.0, False, "stand", "stand", {"next": "base_loop"}, ("other", "dialog", 49.6, 0))}
+
+        def held(pack):
+            add_clips(pack, clips)
+            edit(pack, "animation/pose-families.json", lambda d: d["clips"].update(poses(clips)))
+            edit(pack, "interaction/motion-metadata.json", lambda d: [
+                d["clips"][via].update(transition_from=source) for via, source in (("hop_in", "base_loop"), ("hop_out", "hop"))])
+            edit(pack, "animation/intent-motion-map.json", lambda m: (
+                m["activities"].update(relax={"*": ["rest_loop"]}), m["idle_tiers"][0].update(pool=[{"clip": "hop"}])))
+        show = self.show(held)
+        show.send(kind="activity", activity="relax")
+        shown = show.run(300)
+        ways = {tuple(shown[i - 2:i + 3]) for i, clip in enumerate(shown[:-2]) if clip == "hop"}
+        self.assertEqual(ways, {("rest_loop", "hop_in", "hop", "hop_out", "rest_loop")})
+
     def test_a_clip_in_a_stance_she_has_no_way_into_is_left_out(self):
         show = self.show()
         self.work(show, None, "uncertain")
