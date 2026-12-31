@@ -85,7 +85,6 @@
       "sleep": "Sleeping",
       "yawn": "Yawning",
       "fidget": "Fidgeting",
-      "fidget_held": "Fidget in pose",
       "think": "Thinking",
       "wait": "Waiting",
       "react": "Reacting",

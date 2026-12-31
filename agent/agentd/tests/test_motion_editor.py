@@ -55,7 +55,7 @@ class MotionEditorTest(test_spatial.ServerCase):
             blink={"reviewed": True, "contexts": [event], "weight": 1}))
         self.assertEqual(self.pools()[event]["clips"], [])
 
-    def test_an_activity_shows_the_motions_she_begins_it_with_and_apart_those_she_goes_into_from_one_she_holds(self):
+    def test_an_activity_shows_the_motions_she_draws_for_it(self):
         self.pack = armed_pack(self.root)
         self.graph()
         test_spatial.edit(self.pack, "animation/intent-motion-map.json", lambda m: (
@@ -63,8 +63,8 @@ class MotionEditorTest(test_spatial.ServerCase):
             m["motion_library"].update({clip: {"reviewed": True, "contexts": [context], "weight": 2} for clip, context in (
                 ("tap", "activity.guard"), ("nod", "activity.fidget"))})))
         shown = {key: [row["clip"] for row in pool["clips"]] for key, pool in self.pools().items()}
-        self.assertEqual({key: shown.get(key) for key in ("guard", "fidget", "fidget_held")},
-                         {"guard": ["draw"], "fidget": ["draw"], "fidget_held": ["nod"]})
+        self.assertEqual({key: shown.get(key) for key in ("guard", "fidget")},
+                         {"guard": ["draw"], "fidget": ["nod", "draw"]})
         show = Show(MotionChooser(self.pack))
         for name in ("guard", "fidget") * 6:
             show.send(kind="activity", activity=name)

@@ -172,7 +172,7 @@ class Pack:
         self.entries = {c: Entry.load(row) for c, row in m["clips"].items() if c in self.lengths}
         for entry in self.entries.values():
             entry.next, entry.exit = (c if c in self.lengths else None for c in (entry.next, entry.exit))
-        # The loops with a weapon in her hands (an event's 1: shown, 4: also outside fights): she holds them until asked.
+        # The loops with a weapon in her hands (an event's 1: shown, 4: also outside fights): in a guard she holds them until asked.
         shown = _optional(lambda: pack_rows.find(root, pack, "interaction", "weapon-visibility-events.json"))
         self.armed = {c["name"] for c in shown.get("clips", []) if any(e["parameter"] & 5 == 5 for e in c["events"])
                       and c["name"] in self.entries and self.entries[c["name"]].exit and self.loop(c["name"])}
@@ -294,15 +294,25 @@ class Pack:
         return bool(lists.get(mood)) if rows is None else \
             bool(lists) and any(mood in (self.library.get(c, {}).get("moods") or []) for c in rows if c not in self.excluded)
 
+    def _activity_clips(self, name, mood, ok):
+        """The clips of name's list and of her library that ok allows, and their weights."""
+        listed, rows = self.activity_list(name, mood), self.contexts.get("activity." + name, [])
+        clips = [c for c in dict.fromkeys([*listed, *rows]) if ok(c)]
+        return clips, [self.weight(c, "activity." + name, mood) if c in rows else 1 for c in clips]
+
     def held_pool(self, name, mood, ok):
         """(clips, weights, how many of the last it does not repeat) of those ok allows that lead to a loop she keeps name with:
-        she draws from no others while there is one."""
-        listed, rows = self.activity_list(name, mood), self.contexts.get("activity." + name, [])
-        clips = [c for c in dict.fromkeys([*listed, *rows]) if ok(c) and self.requested_loop(c)]
-        return clips, [1 if c in listed else self.weight(c, "activity." + name, mood) for c in clips], 2
+        she draws from no others while there is one. She keeps nothing for a fidget."""
+        if name == "fidget":
+            return [], [], 0
+        return *self._activity_clips(name, mood, lambda c: ok(c) and self.requested_loop(c)), 2
+
+    def shot_pool(self, name, mood, ok):
+        """The same of what she does once for name from her rest: for a fidget, any small act of hers."""
+        return (*self._activity_clips(name, mood, ok), 3) if name == "fidget" else self.activity_pool(name, mood, ok)
 
     def activity_pool(self, name, mood, ok):
-        """The same of what she does once for name."""
+        """The same of what she does once for name, a fidget out of a loop she holds and back to it."""
         context = "activity." + name
         if name not in self.activities:
             return [], [], 0
@@ -315,10 +325,6 @@ class Pack:
     def posture_only(self, posture):
         return lambda c: self.requested_loop(c) is None and c in self.stances and self.stances[c][0] == posture \
             and self.posture(c) == posture
-
-    def detours(self, loop):
-        fits = self.posture_only(self.posture(loop))
-        return lambda c: fits(c) and not self.loop(c)
 
     def rest_clip(self, clip):
         seen = set()
@@ -346,7 +352,9 @@ class Pack:
         return next((k for k in keys if k in self.events), None)
 
     def family(self, clip):
-        return self.library.get(clip, {}).get("family") or clip
+        """What counts as the same motion where none shall follow itself. The game has a relax motion twice, the one of its menu
+        with ui_ in its name."""
+        return re.sub(r"^SourceUI_|(?<=_)ui_(?=relax_)", "", self.library.get(clip, {}).get("family") or clip)
 
     def weight(self, clip, context, mood=None):
         e = self.library.get(clip, {})
@@ -378,16 +386,12 @@ class Pack:
         pools += [drawn("tier", "idle.t%d" % i, self.base_pool("idle.t%d" % i), after_s=t.after_s, interval_s=t.interval_s, no_repeat=t.no_repeat)
                   for i, t in enumerate(self.tiers, 1)]
         pools += [drawn("mood", key, self.base_pool(key)) for key in dict.fromkeys(MOOD_POOLS.values()) if key in self.contexts]
-        activities, loops, fit = {}, set(), lambda c: c not in self.excluded
+        activities, fit = {}, lambda c: c not in self.excluded
         for name, moods in self.activities.items():
             rows = activities[name] = {}
             for mood in (*moods, None):  # None last: a row's weight is the one without a mood
                 pool = self.held_pool(name, mood, fit)
-                loops.update(map(self.requested_loop, pool[0]))
-                rows.update(zip(*(pool if pool[0] else self.activity_pool(name, mood, fit))[:2]))
-        # What she fidgets with only on the way out of a loop she holds and back to it.
-        activities["fidget_held"] = {c: w for loop in loops for c, w in zip(*self.activity_pool("fidget", "normal", self.detours(loop))[:2])
-                                     if c not in activities["fidget"]}
+                rows.update(zip(*(pool if pool[0] else self.shot_pool(name, mood, fit))[:2]))
         pools += [dict(kind="activity", key=name, posture="stand", clips=may(rows.items())) for name, rows in activities.items()]
         for name in dict.fromkeys([i for entry in self.entries.values() for i in entry.intents]
                                   + [c.removeprefix("intent.") for c in self.contexts if c.startswith("intent.")]):
@@ -822,7 +826,7 @@ class MotionChooser:
         if play.clip is not None and play.pool is not None:
             self.drawn.append(play.clip)
             del self.drawn[:-HISTORY]
-            self.drawn_at[play.clip] = self.now
+            self.drawn_at[self.pack.family(play.clip)] = self.now
         if play.tier is not None:
             self.shown_tier, self.tier_last[play.tier[0]] = play.tier, play.clip
             if play.clip == self.mood_drawn:
@@ -1053,7 +1057,7 @@ class MotionChooser:
                 return play
         if self.shot is not None:
             name, mood = self.shot
-            if play := self._pick(name, self.pack.activity_pool(name, mood, self.open)):
+            if play := self._pick(name, self.pack.shot_pool(name, mood, self._follows if name == "fidget" else self.open)):
                 return play
             self.shot = None
         return self._intent(self.intent_due) if self.intent_due is not None else None
@@ -1433,19 +1437,14 @@ class MotionChooser:
                 return clip, interval
 
         def ok(c):
-            at = self.drawn_at.get(c)
+            at = self.drawn_at.get(p.family(c))
             return (allowed is None or allowed(c)) and not (
                 at is not None and self.now - at < max(t.after_s[0], t.min_gap_s.get(c, 0.0)))
         clips, weights = self._pool("idle.t%d" % (i + 1), ok)
         others = [0 if c == self.tier_last.get(i) else w for c, w in zip(clips, weights)]
         weights = others if any(others) else weights
-        now = p.families.family(self.clip)
-        if now is not None:
-            recent = {p.family(c) for c in self.drawn[-max(1, t.no_repeat):]}
-            same = [w if (p.families.start_family(c) == now or p.library.get(c, {}).get("unbridged"))
-                    and p.family(c) not in recent else 0 for c, w in zip(clips, weights)]
-            if any(w > 0 for w in same):
-                weights = same
+        near = [w if self._follows(c) else 0 for c, w in zip(clips, weights)]
+        weights = near if allowed is None or any(near) else weights
         clip = self._draw(clips, weights, t.no_repeat, "tier")
         if clip is not None:
             return clip, interval
@@ -1525,6 +1524,12 @@ class MotionChooser:
             return False
         return posture is not None or not self._crosses(self.clip, clip) or self.path(self.clip, clip) is not None
 
+    def _follows(self, clip):
+        """She may draw clip and has a way into it: it begins in the pose she is in, or a clip leads there."""
+        p = self.pack
+        return self.open(clip) and (p.families.start_family(clip) == p.families.family(self.clip) or p.library.get(clip, {}).get("unbridged")
+                                    or self.path(self.clip, clip) is not None)
+
     def _seated_blocks(self, clip, posture):
         p, posture = self.pack, posture or self.posture
         return posture != "stand" and clip in p.stances and p.stances[clip][0] == "stand" and not (
@@ -1549,8 +1554,8 @@ class MotionChooser:
         return self._drawable(clip) and (not self._crosses(normal, clip) or self.path(normal, clip) is not None)
 
     def _detours(self, loop):
-        fits = self.pack.detours(loop)
-        return lambda c: fits(c) and self.open(c)
+        fits = self.pack.posture_only(self.pack.posture(loop))
+        return lambda c: fits(c) and not self.pack.loop(c) and self.open(c)
 
     # Ways between poses
 

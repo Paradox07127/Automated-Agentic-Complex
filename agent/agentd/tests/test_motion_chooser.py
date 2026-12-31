@@ -28,6 +28,18 @@ class ChooserTest(unittest.TestCase):
                 pool=[{"clip": c, "weight": .25} for c in clips]))
             self.assertEqual(set(clips) - set(Show(MotionChooser(pack)).run(9000)), set())
 
+    def test_a_listed_small_act_comes_up_by_the_weight_written_for_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pack = Path(tmp) / "pack"
+            shutil.copytree(PACK, pack)
+            add_clips(pack, {c: (1.0, False, "stand", "stand", {"interruptible": True}) for c in ("often", "seldom", "plain")})
+            edit(pack, "animation/intent-motion-map.json", lambda m: (
+                m["activities"].update(fidget={"*": ["often", "seldom", "plain"]}),
+                m["motion_library"].update({c: {"reviewed": True, "contexts": ["activity.fidget"], "context_weights": {"activity.fidget": w}}
+                                            for c, w in (("often", 3), ("seldom", .5))})))
+            clips, weights, _ = MotionChooser(pack).pack.shot_pool("fidget", None, lambda clip: True)
+            self.assertEqual(dict(zip(clips, weights)), {"often": 3, "seldom": .5, "plain": 1})
+
     def test_a_mood_adds_its_own_idle_motions_now_and_then_and_takes_none_away(self):
         with tempfile.TemporaryDirectory() as tmp:
             pack = Path(tmp) / "pack"
@@ -193,6 +205,20 @@ class ArmedGuardTest(unittest.TestCase):
                 self.assertEqual(show.run(30)[-2:], ["draw", "armed_loop"])
                 show.send(kind="activity", activity="idle")
                 self.assertEqual(show.run(6)[0], "stow")
+
+    def test_a_fidget_is_any_small_act_of_hers_and_a_weapon_shown_in_one_is_put_away(self):
+        pack = armed_pack(self.root)
+        edit(pack, "animation/intent-motion-map.json", lambda m: (
+            m["activities"].update(fidget={"*": ["draw", "wave"]}),
+            m["motion_library"].update(nod={"reviewed": True, "contexts": ["activity.fidget"]})))
+        show = Show(MotionChooser(pack))
+        for _ in range(12):
+            show.send(kind="activity", activity="fidget", mood="normal")
+            shown = show.run(12)
+            self.assertTrue("draw" not in shown or "stow" in shown, shown)
+            show.send(kind="activity", activity="idle")
+            show.run(6)
+        self.assertEqual({p.clip for p in show.plays if p.kind == ("activity", "fidget")}, {"draw", "wave", "nod"})
 
     def test_a_guard_without_a_weapon_in_hand_is_not_offered(self):
         self.assertFalse(MotionChooser(armed_pack(self.root, shown=0)).offers("guard"))
@@ -616,6 +642,30 @@ class RestTest(unittest.TestCase):
                     if (activity, name) == ("idle", "nap"):  # it ends in the base she relaxes in: no other clip leads back there
                         self.assertEqual({clips[i + 2] for i in at if i + 2 < len(clips)}, {"relax_loop"})
                 self.assertTrue(activity == "idle" or all(a[0] != b[0] for a, b in zip(loops, loops[1:])), loops)
+
+    def test_an_idle_motion_begins_in_her_pose_or_after_the_clip_that_leads_there(self):
+        """Of an hour at rest, as often one as the other, and never one she would have to jump to."""
+        own = {"sway": RELAX, "beckon": ("dialog", "dialog", 0, 0), "leap": ("other", "relax", 60, 0)}
+        pack = acting_pack(self.root)
+        add_clips(pack, {c: (1.0, False, "stand", "stand", {}) for c in own})
+        edit(pack, "animation/pose-families.json", lambda d: d["clips"].update(poses({c: [r] for c, r in own.items()})))
+        edit(pack, "animation/intent-motion-map.json", lambda m: m["idle_tiers"][0].update(pool=[{"clip": c} for c in own]))
+        show = Show(MotionChooser(pack))
+        clips = [c for c, _ in self.shown(show)]
+        self.assertEqual(clips.count("leap"), 0)
+        self.assertGreater(min(clips.count("sway"), clips.count("beckon")), 20)
+        self.assertEqual({clips[i - 1] for i, c in enumerate(clips) if c == "beckon"} - {"base_loop"}, {"rise"})
+        show.chooser.set_unplayable({"sway", "beckon"})
+        self.assertNotIn("leap", [c for c, _ in self.shown(show)], "her only one left")
+
+    def test_the_two_copies_of_a_relax_motion_never_follow_each_other(self):
+        pack, copies = acting_pack(self.root), ("A_actor_x_relax_sp_01", "SourceUI_A_actor_x_ui_relax_sp_01")
+        add_clips(pack, {c: (1.0, False, "stand", "stand", {}) for c in (*copies, "sway")})
+        edit(pack, "animation/pose-families.json", lambda d: d["clips"].update(poses({c: [RELAX] for c in (*copies, "sway")})))
+        edit(pack, "animation/intent-motion-map.json", lambda m: m["idle_tiers"][0].update(pool=[{"clip": c} for c in (*copies, "sway")]))
+        drawn = [c in copies for c, _ in self.shown(Show(MotionChooser(pack))) if c in copies or c == "sway"]
+        self.assertGreater(len(drawn), 40)
+        self.assertFalse(any(a and b for a, b in zip(drawn, drawn[1:])))
 
     def test_a_pose_in_another_posture_is_no_other_pose_of_her_activity(self):
         pack = self.napping("squat", {"start": ("stand", "sit"), "loop": ("sit", "sit"), "end": ("sit", "stand")})

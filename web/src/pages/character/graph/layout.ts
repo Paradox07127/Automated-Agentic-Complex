@@ -110,7 +110,7 @@ const EVENT: Record<string, string> = labelTable(
   (id) => i18next.t(`motions:pool.event.${id}`),
 );
 
-const ACTIVITY: Record<string, string> = labelTable(['relax', 'sleep', 'yawn', 'fidget', 'fidget_held', 'think', 'wait', 'react', 'welcome_back', 'seat'] as const, (id) =>
+const ACTIVITY: Record<string, string> = labelTable(['relax', 'sleep', 'yawn', 'fidget', 'think', 'wait', 'react', 'welcome_back', 'seat'] as const, (id) =>
   i18next.t(`motions:pool.activity.${id}`),
 );
 const MOOD: Record<string, string> = labelTable(['mood.low', 'mood.lively'] as const, (id) => i18next.t(`motions:pool.${id}`));
