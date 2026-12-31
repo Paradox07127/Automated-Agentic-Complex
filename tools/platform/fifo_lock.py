@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """First come, first served machine locks shared by the main checkout and its worktrees; a waiter never times out.
 
-Usage: fifo_lock.py run [--yield] <name> <label> <command...>
+Usage: fifo_lock.py run [--yield | --shared] <name> <label> <command...>
        fifo_lock.py status
 A lock is <lock dir>/<name>.queue/ with one ticket file per participant, named by arrival time and pid. The first
 live ticket holds it. A lock in BY_LOAD (`gate`) admits its first waiter when nothing holds, or when the
 1-min load is under LOAD_MAX and the newest admission ADMIT_S old; <ticket>.held marks a holder.
+A lock in SHARED serves up to that many --shared tickets at once, still in arrival order; any other ticket has it alone.
 A ticket's process locks the file with flock or a Windows byte lock. An unlocked ticket is dead, whatever its pid.
 run sets LOCK_HELD_<name>=1 for <command>, and with it already 1 runs <command> directly. --yield stops the command while
 a ticket without --yield waits, and starts it again after.
@@ -24,6 +25,7 @@ import sys
 import time
 
 BY_LOAD = {'gate'}
+SHARED = {'runner-win': 3}
 LOAD_MAX = os.cpu_count()
 ADMIT_S = 30
 POLL_S = 1
@@ -154,7 +156,7 @@ def read_queue(name, folder):
             continue
         found.append(dict(ticket, ticket=path.name))
     # A ticket that acquired the lock holds it until it leaves, under whatever rule the process reading it follows.
-    held = sum(1 for ticket in found if ticket.get('acquired'))
+    holders, blocked = [ticket for ticket in found if ticket.get('acquired')], False
     for position, ticket in enumerate(found, 1):
         if name in BY_LOAD:
             try:
@@ -164,9 +166,10 @@ def read_queue(name, folder):
                 ticket.update(position=position, holding=False)
             continue
         holding = ticket.get('acquired', False)
-        if not holding:
-            holding = not held
-            held += holding
+        if not holding and not blocked:
+            holding = not holders or len(holders) < SHARED.get(name, 1) and all(t.get('shared') for t in [ticket, *holders])
+            holders += [ticket] * holding
+            blocked = not holding
         ticket.update(position=position, holding=holding)
     return found
 
@@ -195,7 +198,7 @@ def entering(folder):
         yield
 
 
-def enter(folder, label, yields):
+def enter(folder, label, yields, shared=False):
     """Writes this process's ticket at the end of the queue, or with $AAC_LOCK_FIRST ahead of the other waiters."""
     name = folder.name[:-len('.queue')]
     first = name in os.environ.get(FIRST_ENV, '').split(',')
@@ -215,7 +218,7 @@ def enter(folder, label, yields):
         path = folder / f'{stamp:020d}-{os.getpid()}'
         partial = folder / f'.{path.name}'
         partial.write_text(json.dumps({'pid': os.getpid(), 'label': label, 'since': utc(), 'yield': yields,
-                                       'first': first}), encoding='utf-8')
+                                       'first': first, 'shared': shared}), encoding='utf-8')
         # Windows readers take the directory lock. POSIX readers need a ticket locked before publication.
         if os.name == 'nt':
             os.replace(partial, path)
@@ -279,13 +282,13 @@ def wait(name, directory, path, label, on_wait, stop=None):
 
 
 @contextlib.contextmanager
-def held(name, label, directory=None, on_wait=None, stop=None):
+def held(name, label, directory=None, on_wait=None, stop=None, shared=False):
     """Holds the lock and yields the seconds waited; None without the lock once stop() is true at a poll."""
     if os.environ.get(variable(name)) == '1':
         yield 0.0
         return
     folder = lock_dir(directory) / f'{name}.queue'
-    path = enter(folder, label, False)
+    path = enter(folder, label, False, shared)
     try:
         waited = wait(name, folder.parent, path, label, on_wait, stop)
         if waited is None:
@@ -295,7 +298,7 @@ def held(name, label, directory=None, on_wait=None, stop=None):
         leave(path)
 
 
-def run(name, label, argv, yields):
+def run(name, label, argv, yields, shared=False):
     key = variable(name)
     if os.environ.get(key) == '1':
         os.execvp(argv[0], argv)
@@ -333,7 +336,7 @@ def run(name, label, argv, yields):
     signal.signal(signal.SIGTERM, on_signal)
     signal.signal(signal.SIGINT, on_signal)
     try:
-        state['path'] = enter(folder, label, yields)
+        state['path'] = enter(folder, label, yields, shared)
         wait(name, folder.parent, state['path'], label, tell)
         while True:
             # A signal while it starts is only noted: the loop below stops the child once state has it.
@@ -387,12 +390,10 @@ def main(argv):
         return status()
     if argv[:1] == ['run']:
         rest = argv[1:]
-        yields = rest[:1] == ['--yield']
-        if yields:
-            rest.pop(0)
+        option = rest.pop(0) if rest[:1] in (['--yield'], ['--shared']) else None
         if len(rest) >= 3:
-            return run(rest[0], rest[1], rest[2:], yields)
-    print('usage: fifo_lock.py run [--yield] <name> <label> <command...> | fifo_lock.py status',
+            return run(rest[0], rest[1], rest[2:], option == '--yield', option == '--shared')
+    print('usage: fifo_lock.py run [--yield | --shared] <name> <label> <command...> | fifo_lock.py status',
           file=sys.stderr)
     return 2
 

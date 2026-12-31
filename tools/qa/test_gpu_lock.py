@@ -101,6 +101,32 @@ class FifoLock(unittest.TestCase):
         self.assertEqual(self.order(), ['holder', 'w1', 'w2', 'w3'])
         self.assertEqual(self.labels(), [])
 
+    def test_shared_tickets_hold_together_and_pass_nobody_who_waits_for_the_lock_alone(self):
+        def ticket(label, shared):
+            path = fifo_lock.enter(self.dir / 'runner-win.queue', label, False, shared)
+            self.addCleanup(fifo_lock.leave, path)
+            return path
+
+        def holding():
+            tickets = fifo_lock.queue('runner-win', self.dir)
+            for held in (t for t in tickets if t['holding'] and not t.get('acquired')):
+                fifo_lock.acquire(self.dir / 'runner-win.queue' / held['ticket'])
+            return [t['label'] for t in tickets if t['holding']]
+        first, second = ticket('a', True), ticket('b', True)
+        self.assertEqual(holding(), ['a', 'b'])
+        alone = ticket('alone', False)
+        ticket('c', True)
+        self.assertEqual(holding(), ['a', 'b'])
+        fifo_lock.leave(first)
+        self.assertEqual(holding(), ['b'])
+        fifo_lock.leave(second)
+        self.assertEqual(holding(), ['alone'])
+        for label in ('d', 'e', 'f'):
+            ticket(label, True)
+        self.assertEqual(holding(), ['alone'])
+        fifo_lock.leave(alone)
+        self.assertEqual(holding(), ['c', 'd', 'e'])
+
     def test_a_ticket_nobody_locks_is_removed_though_its_pid_lives(self):
         folder = self.dir / 'gate.queue'
         folder.mkdir()
