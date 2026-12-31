@@ -57,10 +57,6 @@
     "importing": "导入中",
     "switchTo": "切换到 {{name}}"
   },
-  "stationCard": {
-    "label": "{{name}}：{{state}}",
-    "labelWhy": "{{name}}：{{state}}，{{why}}"
-  },
   "statusRow": {
     "label": "组件状态"
   }

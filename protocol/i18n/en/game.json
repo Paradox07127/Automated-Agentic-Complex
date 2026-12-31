@@ -58,10 +58,6 @@
     "importing": "Importing",
     "switchTo": "Switch to {{name}}"
   },
-  "stationCard": {
-    "label": "{{name}}: {{state}}",
-    "labelWhy": "{{name}}: {{state}}, {{why}}"
-  },
   "statusRow": {
     "label": "Component Status"
   }

@@ -1,7 +1,6 @@
 {
   "shared": {
-    "listSep": "、",
-    "clauseSep": "；"
+    "listSep": "、"
   },
   "approval": {
     "cardLabel": "审批：{{title}}",
@@ -93,10 +92,6 @@
     }
   },
   "kernel": {
-    "label": "{{name}} 就绪状态",
-    "notDetected": "未检测到",
-    "noLogin": "无需登录",
-    "signedIn": "已登录",
     "reason": {
       "notInstalled": "未检测到可执行文件，安装后请点击「重新检测」",
       "noEntry": "本应用无法使用这个命令行工具，请在终端里更新它后点击「重新检测」",
@@ -133,8 +128,6 @@
   "character": {
     "quoted": "「{{names}}」",
     "quoteJoin": "」「",
-    "notSupported": "当前版本暂不支持",
-    "rendererNoResponse": "{{ta}}没有回应，请确认{{ta}}在桌面上运行后重试",
     "doing": {
       "sit": "坐着待机",
       "observe": "观察屏幕",

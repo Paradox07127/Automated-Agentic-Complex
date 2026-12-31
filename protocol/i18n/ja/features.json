@@ -1,7 +1,6 @@
 {
   "shared": {
-    "listSep": "、",
-    "clauseSep": "；"
+    "listSep": "、"
   },
   "approval": {
     "cardLabel": "承認：{{title}}",
@@ -93,10 +92,6 @@
     }
   },
   "kernel": {
-    "label": "{{name}} の準備状況",
-    "notDetected": "未検出",
-    "noLogin": "ログイン不要",
-    "signedIn": "ログイン済み",
     "reason": {
       "notInstalled": "実行ファイルが見つかりません。インストール後に「再チェック」をクリックしてください",
       "noEntry": "このコマンドラインツールはアプリで使用できません。ターミナルで更新してから「再チェック」をクリックしてください",
@@ -133,8 +128,6 @@
   "character": {
     "quoted": "「{{names}}」",
     "quoteJoin": "」「",
-    "notSupported": "このバージョンではまだ対応していません",
-    "rendererNoResponse": "オペレーターが応答しません。デスクトップで動作していることを確認してから、もう一度お試しください",
     "doing": {
       "sit": "座って待機",
       "observe": "画面を観察",

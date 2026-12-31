@@ -1,7 +1,6 @@
 {
   "shared": {
-    "listSep": ", ",
-    "clauseSep": "; "
+    "listSep": ", "
   },
   "approval": {
     "cardLabel": "Approval: {{title}}",
@@ -93,10 +92,6 @@
     }
   },
   "kernel": {
-    "label": "{{name}} readiness",
-    "notDetected": "Not found",
-    "noLogin": "No sign-in needed",
-    "signedIn": "Signed in",
     "reason": {
       "notInstalled": "No executable found. Install it, then click “Check Again”",
       "noEntry": "The app can’t use this command-line tool. Update it in a terminal, then click “Check Again”",
@@ -135,8 +130,6 @@
   "character": {
     "quoted": "“{{names}}”",
     "quoteJoin": "”, “",
-    "notSupported": "Not supported in this version yet",
-    "rendererNoResponse": "The Operator did not respond. Make sure the Operator is running on the desktop, then try again",
     "doing": {
       "sit": "Sitting idle",
       "observe": "Watching the screen",

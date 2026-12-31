@@ -251,7 +251,6 @@
     "token": "令牌",
     "notReadBackend": "尚未读取后台服务配置",
     "readBackendFailed": "未能读取后台服务配置：{{error}}。离开此页再回来即可重试",
-    "model": "模型",
     "table": {
       "status": "状态"
     },
@@ -710,7 +709,6 @@
       "notReady": "未就绪"
     },
     "install": "未检测到 {{name}}，现在还选不了。在终端运行下面的命令安装（需要先装好 Node.js），装好后点「重新检测」。",
-    "noLogin": "无需登录",
     "acct": {
       "dshKey": "使用下方保存的 DeepSeek API Key",
       "dshLogin": "使用 DeepSeek 客户端中的已登录账号",
@@ -851,10 +849,8 @@
     "recording": "正在录制快捷键",
     "readOnly": "设置当前不可写",
     "change": "更改",
-    "mainSection": "主窗口内",
     "herSection": "在{{ta}}身上",
     "herLabel": "固定的手势",
-    "danceSection": "舞蹈页",
     "listLabel": "列表里的固定键",
     "otherSection": "其他页面",
     "otherLabel": "其他页面的固定键",

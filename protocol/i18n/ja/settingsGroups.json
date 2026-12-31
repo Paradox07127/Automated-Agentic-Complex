@@ -251,7 +251,6 @@
     "token": "トークン",
     "notReadBackend": "バックグラウンドサービスの設定をまだ読み込んでいません",
     "readBackendFailed": "バックグラウンドサービスの設定を読み込めませんでした：{{error}}。このページを離れてから戻ると再試行します",
-    "model": "モデル",
     "table": {
       "status": "状態"
     },
@@ -710,7 +709,6 @@
       "notReady": "準備未完了"
     },
     "install": "このPCで {{name}} が見つからないため、まだ選べません。ターミナルで下のコマンドを実行してインストールし（先に Node.js が必要です）、終わったら「再チェック」を押してください。",
-    "noLogin": "ログイン不要",
     "acct": {
       "dshKey": "下に保存した DeepSeek API Key を使います",
       "dshLogin": "DeepSeek アプリでログイン済みのアカウントを使います",
@@ -851,10 +849,8 @@
     "recording": "ショートカットを記録中",
     "readOnly": "現在は設定を書き込めません",
     "change": "変更",
-    "mainSection": "メインウィンドウ内",
     "herSection": "オペレーター上の操作",
     "herLabel": "固定の操作",
-    "danceSection": "ダンスページ",
     "listLabel": "リストの固定キー",
     "otherSection": "その他のページ",
     "otherLabel": "その他のページの固定キー",

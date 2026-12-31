@@ -255,7 +255,6 @@
     "token": "Token",
     "notReadBackend": "The background service’s settings haven’t been read yet",
     "readBackendFailed": "Couldn’t read the background service’s settings: {{error}}. Leave this page and come back to try again",
-    "model": "Model",
     "table": {
       "status": "Status"
     },
@@ -716,7 +715,6 @@
       "notReady": "Not ready"
     },
     "install": "{{name}} wasn’t found on this computer, so it can’t be picked yet. Install it by running the command below in a terminal (Node.js must be installed first), then click “Check Again”.",
-    "noLogin": "No sign-in needed",
     "acct": {
       "dshKey": "Uses the DeepSeek API Key saved below",
       "dshLogin": "Uses the account signed in to the DeepSeek app",
@@ -857,10 +855,8 @@
     "recording": "Recording a shortcut",
     "readOnly": "Settings can’t be written right now",
     "change": "Change",
-    "mainSection": "In the Main Window",
     "herSection": "On the Operator",
     "herLabel": "Fixed gestures",
-    "danceSection": "Dance Page",
     "listLabel": "Fixed keys in the list",
     "otherSection": "Other Pages",
     "otherLabel": "Fixed keys on other pages",
