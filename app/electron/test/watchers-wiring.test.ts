@@ -10,9 +10,10 @@ import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { HelperConnection } from '../src/main/helper/client.ts';
 import { MouseDowns } from '../src/main/attention/mouse-downs.ts';
-import { shellRecorders } from '../src/main/attention/watchers.ts';
+import { shellRecorders, shellWatchers, windowsOnlyOf } from '../src/main/attention/watchers.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
-import { settle } from './wait.ts';
+import type { LinkEvent } from '../src/main/renderer/link.ts';
+import { settle, sleep, until } from './wait.ts';
 
 test('nothing is watched without screen awareness, before agentd first answers or while it says paused; its answer that intake is on starts the recorder', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'recorders-'));
@@ -129,4 +130,32 @@ test('replayed presses do not click twice and another button cannot end a drag',
   feed(2, 1, 10);
   assert.equal(mouse.press, null);
   assert.deepEqual(hit, [-50, 10]);
+});
+
+test('a run given one process of its own meets that process\'s windows and asks the helper nothing else of the user\'s', async () => {
+  const requests: [string, Record<string, unknown>][] = [], listeners = new Set<(e: LinkEvent) => void>();
+  const helper = { request: async (op: string, params: Record<string, unknown> = {}): Promise<FakeAnswer> => {
+    requests.push([op, params]);
+    return ok({ watching: true, front_pid: 702, screens: [{ display_id: 1, frame: { x: 0, y: 0, width: 1440, height: 900 },
+      visible: { x: 0, y: 25, width: 1440, height: 875 }, scale: 2, primary: true }], windows: [] });
+  } };
+  const sent = () => true;
+  const watchers = shellWatchers({
+    helper: windowsOnlyOf(helper, 42), workspace: new WorkspaceWatch(helper), saved: () => null,
+    link: { hidden: false, hello: { v: 1, type: 'hello', role: 'avatar', pid: 4100, capabilities: [] } as never, on: (l) => { listeners.add(l); return () => listeners.delete(l); },
+      sendSurfaces: sent, sendSurface: sent, sendCovered: sent, sendPassThrough: sent, sendWindowPlay: sent, sendWindowHit: sent },
+    cursor: () => ({ x: 350, y: 500 }), inputTime: () => 0, mainHeight: () => 900, unitAt: () => 1, ownPids: () => [77], attention: () => null,
+    windowScene: async () => ({ status: 0, body: null }), avatarHidden: () => false, collaborating: () => false, setHidden() {}, log() {}, linkLog() {},
+  });
+  try {
+    watchers.helper(true);
+    for (const e of [{ kind: 'hello', hello: { pid: 4100 } }, { kind: 'message', message: { type: 'window_frame', display_id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 } } },
+      { kind: 'message', message: { type: 'hit_capsules', space: 'global', capsules: [{ a: [350, 500], b: [350, 680], r: 50 }] } }]) for (const l of listeners) l(e as never);
+    await until(2, () => requests.some(([op]) => op === 'windows.list'));
+    await sleep(100);
+    assert.deepEqual([...new Set(requests.map((r) => JSON.stringify(r)))].sort(),
+      ['["screens.list",{}]', '["windows.list",{"pid":42}]', '["workspace.watch",{"enabled":true}]']);
+  } finally {
+    watchers.stop();
+  }
 });

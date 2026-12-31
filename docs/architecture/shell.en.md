@@ -54,7 +54,7 @@ The card table's 3D props that every character shares (the table, the chairs) ar
 - Vite's answers carry a dev CSP: scripts and styles allow `'unsafe-inline'`, and `connect-src` admits vite's HMR websocket. Start vite with `EF_DEV_HMR_PORT=<port>` (`web/vite.config.ts`), because the scheme URL has no port.
 - Each page document logs one line `DEV_WEB <page> <- <vite url> <status>` in `companion.log`.
 
-`--quit-after <seconds>` (1–600) logs a `QUIT_AFTER …` line when the time is up, then quits as the tray's **Quit Agentic Complex** does. `--no-push-to-talk` builds no push-to-talk; `--no-attention` samples none of the user's windows, registers no global hot key and builds no computer control; with `--control` beside it computer control is still built (it reads only the window agentd names). The Dev Console passes both by default; see [Development](../development.en.md#local-development-dev-console).
+`--quit-after <seconds>` (1–600) logs a `QUIT_AFTER …` line when the time is up, then quits as the tray's **Quit Agentic Complex** does. `--no-push-to-talk` builds no push-to-talk; `--no-attention` samples none of the user's windows, registers no global hot key and builds no computer control; with `--control` beside it computer control is still built (it reads only the window agentd names), and with `--windows-of <process id>` beside it she steps out of the way of, and sits on, the windows of that process alone. The Dev Console passes both by default; see [Development](../development.en.md#local-development-dev-console).
 
 ## Launch from the app bundle
 
@@ -152,7 +152,7 @@ Screen context (reading the front window's text, OCR, screenshots):
 - When reading the selection, clipboard items marked concealed or transient are not read.
 - The shell checks for a pause before and after each text, OCR or screenshot read and before each post; a pause in between drops that result. A Read My Screen the user asks for is not held back by paused observation.
 
-With `--no-attention` none of these samplers is built, and the helper gets no window-reading requests.
+With `--no-attention` none of these samplers is built, and the helper gets no window-reading requests; with `--windows-of <process id>` beside it only the window scene is sampled, from that process's windows, and no title, control or input is read.
 
 ## Computer control
 

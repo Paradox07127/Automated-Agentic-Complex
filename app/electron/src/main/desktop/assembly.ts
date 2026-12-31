@@ -290,8 +290,7 @@ export class DesktopAssembly {
   }
 
   start(): void {
-    const test = this.o.argv.map((a) => TEST_COMMAND.exec(a)).find((m) => m !== null);
-    if (test) {
+    for (const test of this.o.argv.map((a) => TEST_COMMAND.exec(a)).filter((m) => m !== null)) {
       setTimeout(() => {
         if (!this.started) return;
         if (test[1] === 'input') this.openQuickInput();

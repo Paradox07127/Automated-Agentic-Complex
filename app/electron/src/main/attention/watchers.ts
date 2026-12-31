@@ -64,6 +64,14 @@ interface ShellWatchers {
   stop(): void;
 }
 
+/** `helper` for a test run whose own window she is to meet: of the desktop it tells where the displays and the windows of `pid` are,
+ *  and refuses every read of other windows, controls and input. */
+export function windowsOnlyOf(helper: HelperPort, pid: number): HelperPort {
+  return { request: (op, params, ...rest) => op === 'windows.list' ? helper.request(op, { ...params, pid }, ...rest)
+    : op === 'screens.list' || op === 'workspace.watch' || op === 'windows.nudge' ? helper.request(op, params, ...rest)
+      : Promise.resolve({ ok: false, error: { code: 'permission_denied', message: 'a test run' } }) };
+}
+
 export function shellWatchers(o: WatcherOptions): ShellWatchers {
   const y = traits().helperY;
   const link = o.link;

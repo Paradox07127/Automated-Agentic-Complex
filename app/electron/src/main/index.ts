@@ -49,7 +49,7 @@ import { annotationFeed } from './annotation-overlay.ts';
 import { AxWatchMux } from './attention/ax-watch.ts';
 import { BlacklistFile, stopAwarenessOfOnlyListed } from './attention/blacklist.ts';
 import { shellAttention } from './attention/shell.ts';
-import { shellRecorders, shellWatchers } from './attention/watchers.ts';
+import { shellRecorders, shellWatchers, windowsOnlyOf } from './attention/watchers.ts';
 import { desktopPoses, photoPoses } from './camera/pose.ts';
 import { shellCamera } from './camera/shell.ts';
 import { type DanceCommands, danceCommands } from './commands/dance.ts';
@@ -58,7 +58,7 @@ import { settingsCommands } from './commands/settings.ts';
 import { CardTable, propsPackage } from './commands/table.ts';
 import { compose, type Composition } from './components.ts';
 import {
-  configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, drawn, loadConfig, quitAfterFromArgs, supportDirOf, unloadedConfig, watchConfig,
+  configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, drawn, loadConfig, quitAfterFromArgs, supportDirOf, unloadedConfig, watchConfig, windowsOfFromArgs,
 } from './config.ts';
 import { CompanionWatch } from './context/companion-watch.ts';
 import { agentdPost, lookReceipt, shellContext } from './context/shell.ts';
@@ -212,6 +212,8 @@ const glassMask = () => ({ file: join(gameUiDir() ?? '', 'kit/bg_sns_tweet_decor
 const after = (ms: number, fn: () => void) => afterSeconds(ms / 1000, fn);
 /** Off with `--no-attention` (test and host runs): no window, input or screen of the user's is read, no hot key taken. */
 const readsUser = !process.argv.includes('--no-attention');
+/** `--windows-of <pid>` beside `--no-attention`: she meets the windows of that process and no others. */
+const windowsOf = readsUser ? null : windowsOfFromArgs(process.argv);
 const PYTHON_FLAGS = pythonFlags(CONTENTS !== null);
 const DEV_WEB = devWebServer(process.argv, CONTENTS !== null);
 const WEB_SRC = resolve(import.meta.dirname, '../../../web');
@@ -478,7 +480,7 @@ const hostLink = new HostLink({
       if (restart) void renderer.restart();
     },
   },
-  ...(readsUser && { onSurfaceTrack: (e): void => watchers?.track(e) }),
+  ...((readsUser || windowsOf !== null) && { onSurfaceTrack: (e): void => watchers?.track(e) }),
 });
 logFrames(hostLink, () => settingsNow().render_quality as string, hostlinkLog);
 hostLink.on(reports.linkEvent);
@@ -974,7 +976,7 @@ const placer: AvatarPlacer = new AvatarPlacer({
   log: hostlinkLog,
 });
 axWatch = readsUser ? new AxWatchMux(helper) : null;
-workspaceWatch = readsUser ? new WorkspaceWatch(helper) : null;
+workspaceWatch = readsUser || windowsOf !== null ? new WorkspaceWatch(helper) : null;
 const processHistory = new ProcessHistory();
 
 function savedVoiceHotkey(): string {
@@ -1074,7 +1076,7 @@ const sceneClient = new AgentdClient(agentdClient.runtimePath, 0.75);
 /** This process to agentd, whose scene seq starts over with it. */
 const sceneSession = randomUUID();
 const watchers = workspaceWatch ? shellWatchers({
-  helper, workspace: workspaceWatch, link: hostLink, saved: peekObject,
+  helper: windowsOf === null ? helper : windowsOnlyOf(helper, windowsOf), workspace: workspaceWatch, link: hostLink, saved: peekObject,
   cursor: c3Pointer, inputTime: nativeAddon.inputTime,
   mainHeight: () => screen.getPrimaryDisplay().bounds.height,
   unitAt: (p) => unitAt(space.pointFromC3(p)),

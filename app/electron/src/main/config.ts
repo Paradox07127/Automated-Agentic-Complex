@@ -20,11 +20,21 @@ export function configPathFromArgs(argv: readonly string[]): string {
   return i >= 0 && i + 1 < argv.length ? resolve(argv[i + 1]!) : join(DEFAULT_SUPPORT_DIR, 'config.json');
 }
 
+/** The whole number after `flag`, NaN without one. */
+function numberFromArgs(argv: readonly string[], flag: string): number {
+  const i = argv.indexOf(flag);
+  return i >= 0 && i + 1 < argv.length && /^\d+$/.test(argv[i + 1]!) ? Number(argv[i + 1]) : NaN;
+}
+
 /** The seconds after `--quit-after` (1–600) for a test run that quits by itself, else null. */
 export function quitAfterFromArgs(argv: readonly string[]): number | null {
-  const i = argv.indexOf('--quit-after');
-  const seconds = i >= 0 && i + 1 < argv.length && /^\d+$/.test(argv[i + 1]!) ? Number(argv[i + 1]) : NaN;
+  const seconds = numberFromArgs(argv, '--quit-after');
   return seconds >= 1 && seconds <= 600 ? seconds : null;
+}
+
+/** The process after `--windows-of`, for a test run with `--no-attention` that opens a window of its own for her, else null. */
+export function windowsOfFromArgs(argv: readonly string[]): number | null {
+  return numberFromArgs(argv, '--windows-of') || null;
 }
 
 /**
