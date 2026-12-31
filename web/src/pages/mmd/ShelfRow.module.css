@@ -230,16 +230,12 @@
   opacity: 0.8;
 }
 
-.key,
-.none {
-  flex: none;
-  width: 28px;
-  height: 28px;
-}
-
 .key {
   display: grid;
+  flex: none;
   place-items: center;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -256,6 +252,12 @@
 
 .camera[aria-pressed='false'] {
   opacity: 0.26;
+}
+
+.none,
+.none:hover {
+  background: none;
+  opacity: 0.12;
 }
 
 .star {

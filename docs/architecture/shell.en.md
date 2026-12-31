@@ -114,6 +114,10 @@ The preview draws at the desktop's render scale. It releases the connection 20 s
 
 A changed picture setting does not load her again: the main process sends `look`, and the renderer puts it on the character already loaded while the dance goes on (`src/main/preview/session.ts`). Only a setting she is loaded with (`look.build`) loads her again; the preview then returns to the same position, playing or paused as before.
 
+## Dances on the desktop
+
+When a dance's own camera is switched partway, `mmd.setMedia` sends `camera` to the desktop and the preview as well, and the renderer moves from one camera to the other in 0.8 seconds.
+
 ## Platform helper
 
 `ac-helper` is the layer between the shell and the system: the macOS one is `app/helpers/mac` in Swift, the Windows one is `app/helpers/windows` (`ac-helper.exe`) in C++. The main process starts it and talks to it over stdin and stdout with the NDJSON protocol of C12; stderr is its log. The helper only calls system APIs and returns raw readings; policy stays in the main process.

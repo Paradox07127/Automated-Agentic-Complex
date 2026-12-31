@@ -105,7 +105,7 @@ To do without the bar, turn off "Dance Player Bar" in [Settings › Desktop](app
 
 Dances are shared by all Operators, and you can keep as many as you like. When there are many, use the search box, or "Sort and filter" next to it: by recently imported, name, length or recently played, or only those with or without a camera. Dances she can't do are grey; rest the pointer on one to see why.
 
-Each line has three buttons at its right. The camera chooses whether the dance's own camera is used, from the next time it plays; the star keeps the dance in Favorites; "···" holds the rest, as does a right-click on the line.
+Each line has three buttons at its right. The camera chooses whether the dance's own camera is used: click it halfway through a dance and the picture moves over smoothly. It is grey for a dance without a camera; the star keeps the dance in Favorites; "···" holds the rest, as does a right-click on the line.
 
 | In "···" | Effect |
 | --- | --- |

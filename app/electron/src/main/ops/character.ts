@@ -1258,6 +1258,11 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
     if (!ctx.dances) throw fail('failed', NO_LIBRARY());
     return ctx.dances;
   };
+  /** The dance `id` is seen through its own camera or not, in the preview and on the desktop, where it plays there. */
+  const seenThroughOwn = (id: string, on: boolean) => {
+    ctx.preview?.camera(id, on);
+    if (ctx.avatar.actionProgress?.id === id) ctx.avatar.controlAction({ op: 'camera', on }).catch((e: unknown) => ctx.log(`dances: the camera of ${id} not switched: ${errorText(e)}`));
+  };
   const danceArg = (value: unknown, op: string) => {
     const id = motionID(value);
     if (id === null) throw new BridgeFailure('bad_args', op);
@@ -1480,7 +1485,15 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
       if (change.marks !== undefined) args.push(`--marks=${JSON.stringify(change.marks.map(({ t, name }) => ({ t, name })))}`);
       return replying(async () => {
         needDance(ctx);
-        return { ok: true as const, action: importedDance(await dances().change('media', id, args)) };
+        const { useCamera } = change;
+        // Not once the tool has ended: that takes a moment.
+        if (useCamera !== undefined) seenThroughOwn(id, useCamera);
+        try {
+          return { ok: true as const, action: importedDance(await dances().change('media', id, args)) };
+        } catch (e) {
+          if (useCamera !== undefined) seenThroughOwn(id, !useCamera);
+          throw e;
+        }
       });
     },
     'mmd.rename': ([value, title]) => {

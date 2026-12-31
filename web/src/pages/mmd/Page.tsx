@@ -392,7 +392,8 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     await sound.saved();
     const reason = await refused(getBridge().mmd.setMedia(id, o));
     if (reason !== null) toast(t('inspector.offsetFailed', { reason }), { severity: 'danger' });
-    else if (staged.current === id) replay();
+    // The stage takes the camera up as it plays.
+    else if (staged.current === id && o.footIk !== undefined) replay();
     setSaving(false);
     await refresh();
   };

@@ -88,13 +88,11 @@ export const ShelfRow = memo(function ShelfRow({ e, n, count, on, playing, selec
           {e.title}
         </span>
         {e.ikOff && <span className={styles.ik}>{t('shelf.ikOff')}</span>}
-        {e.hasCamera ? (
-          <RowKey className={`${styles.key} ${styles.camera}`} label={t('shelf.camera')} pressed={e.useCamera} off={editOff} onClick={() => act.camera(e)}>
-            <ShelfGlyph name="camera" />
-          </RowKey>
-        ) : (
-          <span className={styles.none} />
-        )}
+        <RowKey className={`${styles.key} ${e.hasCamera ? styles.camera : styles.none}`} label={t('shelf.camera')} {...(e.hasCamera && { pressed: e.useCamera })}
+          off={e.hasCamera ? editOff : t('shelf.hasNoCamera')} onClick={() => act.camera(e)}
+        >
+          <ShelfGlyph name="camera" />
+        </RowKey>
         <span className={styles.length}>{minSec(e.durationS)}</span>
         <RowKey className={`${styles.key} ${styles.star}`} label={t('shelf.favorite')} pressed={favorite} onClick={() => act.favorite(e.id)}>
           <ShelfGlyph name="star" />

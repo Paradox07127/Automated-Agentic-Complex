@@ -22,7 +22,8 @@
         "seek",
         "rate",
         "loop",
-        "shift"
+        "shift",
+        "camera"
       ]
     },
     "at_s": {
@@ -46,6 +47,9 @@
       "type": "number",
       "minimum": -3600,
       "maximum": 3600
+    },
+    "on": {
+      "type": "boolean"
     }
   },
   "required": [
@@ -65,7 +69,8 @@
         "rate": false,
         "from_s": false,
         "to_s": false,
-        "by_s": false
+        "by_s": false,
+        "on": false
       },
       "required": [
         "at_s"
@@ -79,7 +84,8 @@
         "at_s": false,
         "from_s": false,
         "to_s": false,
-        "by_s": false
+        "by_s": false,
+        "on": false
       },
       "required": [
         "rate"
@@ -92,7 +98,8 @@
         },
         "at_s": false,
         "rate": false,
-        "by_s": false
+        "by_s": false,
+        "on": false
       },
       "required": [
         "from_s",
@@ -107,10 +114,26 @@
         "at_s": false,
         "rate": false,
         "from_s": false,
-        "to_s": false
+        "to_s": false,
+        "on": false
       },
       "required": [
         "by_s"
+      ]
+    },
+    {
+      "properties": {
+        "op": {
+          "const": "camera"
+        },
+        "at_s": false,
+        "rate": false,
+        "from_s": false,
+        "to_s": false,
+        "by_s": false
+      },
+      "required": [
+        "on"
       ]
     },
     {
@@ -126,7 +149,8 @@
         "rate": false,
         "from_s": false,
         "to_s": false,
-        "by_s": false
+        "by_s": false,
+        "on": false
       }
     }
   ],
@@ -154,6 +178,14 @@
       "play_id": "e-4242-mmd-1",
       "op": "shift",
       "by_s": -0.1
+    },
+    {
+      "v": 1,
+      "type": "control_action",
+      "req": 6,
+      "play_id": "e-4242-mmd-1",
+      "op": "camera",
+      "on": false
     }
   ]
 }

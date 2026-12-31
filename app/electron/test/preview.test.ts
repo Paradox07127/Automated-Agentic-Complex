@@ -212,6 +212,7 @@ test('a new look goes to the character already loaded, playing on; one she is bu
   const [again, ...goesOn] = load(20, false);
   assert.equal(again!.op, 'load');
   assert.deepEqual(goesOn, [{ op: 'pause' }, { op: 'seek', at: 12.5 }, { op: 'resume' }]);
+  assert.deepEqual(sent(() => { s.camera('mmd_b', false); s.camera('mmd_a', false); }), [{ op: 'camera', on: false }], 'only the dance it shows');
   s.disconnect();
 });
 

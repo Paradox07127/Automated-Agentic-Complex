@@ -87,6 +87,7 @@
     "deleteList": "リストを削除",
     "camera": "ダンス付属のカメラを使う",
     "noCamera": "ダンス付属のカメラを使わない",
+    "hasNoCamera": "このダンスにはカメラが付いていません",
     "ikOff": "IKオフ",
     "footIk": "足IK",
     "ikFile": "ファイルに従う",

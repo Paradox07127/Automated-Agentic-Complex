@@ -40,7 +40,7 @@ test('her progress of the play reaches the page until its end; pause and seek na
     a.send({ type: 'ack', req: a.last('control_action')!.req, ok: false, error: 'busy' });
     await assert.rejects(seek, { code: 'busy' });
     for (const [control, sent] of [[{ op: 'rate', rate: 0.75 }, { op: 'rate', rate: 0.75 }], [{ op: 'loop', part: [4, 8.5] }, { op: 'loop', from_s: 4, to_s: 8.5 }],
-      [{ op: 'loop', part: null }, { op: 'loop' }], [{ op: 'shift', by: -0.1 }, { op: 'shift', by_s: -0.1 }]] as const) {
+      [{ op: 'loop', part: null }, { op: 'loop' }], [{ op: 'camera', on: false }, { op: 'camera', on: false }], [{ op: 'shift', by: -0.1 }, { op: 'shift', by_s: -0.1 }]] as const) {
       const before = a.got.length, done = link.controlAction(control.op === 'loop' && control.part ? { op: 'loop', part: [4, 8.5] } : control as PlayControl);
       assert.ok(await until(2, () => a.got.length > before));
       const { v: _v, type: _type, req, play_id: _play, ...rest } = a.last('control_action')!;

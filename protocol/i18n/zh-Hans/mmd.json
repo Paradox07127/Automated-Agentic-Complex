@@ -87,6 +87,7 @@
     "deleteList": "删除列表",
     "camera": "用舞蹈自带的镜头",
     "noCamera": "不用舞蹈自带的镜头",
+    "hasNoCamera": "这支舞没有自带镜头",
     "ikOff": "IK 关",
     "footIk": "脚部 IK",
     "ikFile": "跟随文件",

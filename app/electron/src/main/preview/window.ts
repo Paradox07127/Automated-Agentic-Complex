@@ -99,6 +99,8 @@ export class WindowPreview {
 
   control(c: PlayControl): void { this.session?.control(c); }
 
+  camera(id: string, on: boolean): void { this.session?.camera(id, on); }
+
   setVolume(gain: number): void {
     this.volume = gain;
     this.session?.setVolume(gain);

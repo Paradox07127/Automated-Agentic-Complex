@@ -91,6 +91,7 @@
     "deleteList": "Delete List",
     "camera": "Use the dance’s own camera",
     "noCamera": "Don’t use the dance’s own camera",
+    "hasNoCamera": "This dance has no camera of its own",
     "ikOff": "IK off",
     "footIk": "Foot IK",
     "ikFile": "As in File",

@@ -8,3 +8,4 @@
 {"v":1,"type":"control_action","req":8,"play_id":"e-4242-mmd-1","op":"loop","from_s":12.5,"to_s":20.25}
 {"v":1,"type":"control_action","req":9,"play_id":"e-4242-mmd-1","op":"loop"}
 {"v":1,"type":"control_action","req":10,"play_id":"e-4242-mmd-1","op":"shift","by_s":-0.1}
+{"v":1,"type":"control_action","req":11,"play_id":"e-4242-mmd-1","op":"camera","on":false}

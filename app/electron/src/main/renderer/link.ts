@@ -118,12 +118,15 @@ export interface CameraGesture { phase: 'began' | 'changed' | 'ended'; dx: numbe
 type TouchSettings = Omit<C2a['touch_settings'], 'v' | 'type'>;
 /** The `ack` of a command, or `timeout` / `disconnected`. */
 export type CommandResult = { ok: true } | { ok: false; reason: string };
-const controlFields = (c: PlayControl) => {
+/** `camera`: whether a dance is seen through its own camera; the page saves it (`mmd.setMedia`) instead of asking for it. */
+type StageControl = PlayControl | { op: 'camera'; on: boolean };
+const controlFields = (c: StageControl) => {
   switch (c.op) {
     case 'seek': return { op: c.op, at_s: c.at };
     case 'rate': return { op: c.op, rate: c.rate };
     case 'loop': return { op: c.op, ...(c.part && { from_s: c.part[0], to_s: c.part[1] }) };
     case 'shift': return { op: c.op, by_s: c.by };
+    case 'camera': return { op: c.op, on: c.on };
     default: return { op: c.op };
   }
 };
@@ -1055,7 +1058,7 @@ export class HostLink {
   private get newest(): SentPlay | undefined { return [...this.sent.values()].at(-1); }
 
   /** Acts on the play shown; resolves on her `ack` ok. */
-  controlAction(control: PlayControl): Promise<void> {
+  controlAction(control: StageControl): Promise<void> {
     const c = this.listing('actions'), shown = this.shown;
     if (c === null) return Promise.reject(unsupported());
     if (shown === null) return Promise.reject(new ActionFailure('not_playing', i18n.t('appMain:link.notPlaying')));

@@ -16,7 +16,7 @@ import { codeFault, type Fault } from '../../../../../protocol/errors/fault.ts';
 /** A generated clip's files, which agentd may delete at any time. */
 export interface GeneratedFiles { meta: string; keys: string }
 
-export type PreviewView = Pick<WindowPreview, 'place' | 'load' | 'sequence' | 'view' | 'hide' | 'control' | 'setVolume' | 'onReload' | 'packagesChanged'>
+export type PreviewView = Pick<WindowPreview, 'place' | 'load' | 'sequence' | 'view' | 'hide' | 'control' | 'camera' | 'setVolume' | 'onReload' | 'packagesChanged'>
   & { readonly progress: EventSource; readonly position: EventSource };
 
 interface PreviewControllerOptions {
@@ -201,6 +201,8 @@ export class PreviewController {
   view(v: CameraView): void { this.options.view.view(v); }
 
   control(c: PlayControl): void { this.options.view.control(c); }
+
+  camera(id: string, on: boolean): void { this.options.view.camera(id, on); }
 
   setVolume(gain: number): void { this.options.view.setVolume(gain); }
 }

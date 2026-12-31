@@ -353,7 +353,8 @@ export function Shelf(p: ShelfProps) {
     const out = place === 'all' ? [] : [{ kind: 'item' as const, label: t('shelf.takeOutOf', { list: name(place) }), icon: 'close' as const, hint: 'Delete', onSelect: () => void takeOut(ids) }];
     const own: MenuItem[] = ids.length > 1 ? [] : [
       { kind: 'sep' },
-      ...(first.hasCamera ? [{ kind: 'item' as const, label: t(first.useCamera ? 'shelf.noCamera' : 'shelf.camera'), ...edit, onSelect: () => p.onOption(first.id, { useCamera: !first.useCamera }) }] : []),
+      { kind: 'item', label: t(first.hasCamera && first.useCamera ? 'shelf.noCamera' : 'shelf.camera'), ...(first.hasCamera ? edit : { disabled: true, reason: t('shelf.hasNoCamera') }),
+        onSelect: () => p.onOption(first.id, { useCamera: !first.useCamera }) },
       { kind: 'item', label: t('shelf.adjust'), icon: 'tune', onSelect: () => setAdjusted(adjusted === first.id ? null : first.id) },
       { kind: 'item', label: t('shelf.files'), icon: 'file', ...edit, onSelect: () => p.onMedia(first) },
       { kind: 'item', label: t('shelf.rename'), hint: 'F2', ...edit, onSelect: () => p.onRename(first) },

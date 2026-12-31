@@ -369,12 +369,13 @@ export interface C2a {
     type: 'control_action';
     req: number;
     play_id: string;
-    op: 'pause' | 'resume' | 'seek' | 'rate' | 'loop' | 'shift';
+    op: 'pause' | 'resume' | 'seek' | 'rate' | 'loop' | 'shift' | 'camera';
     at_s?: number;
     rate?: number;
     from_s?: number;
     to_s?: number;
     by_s?: number;
+    on?: boolean;
   };
   covered: {
     v: 1;

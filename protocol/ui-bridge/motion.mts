@@ -78,7 +78,7 @@ export interface MmdMedia {
   vocal?: { file?: string; offsetS?: number; volume?: number } | null;
   stage?: { file: string } | null;
   lyrics?: { file?: string; offsetS?: number; shown?: boolean } | null;
-  /** Whether she is seen through the dance's own camera from its next play on. */
+  /** Whether she is seen through the dance's own camera, also in the play under way. */
   useCamera?: boolean;
   footIk?: FootIk;
   /** What she dances of it, null for all. */

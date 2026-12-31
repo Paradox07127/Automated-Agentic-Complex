@@ -114,6 +114,10 @@ macOS 上主窗口的角色页的预览由桌面渲染器进程（`MacOS/Agentic
 
 画面设置改了，预览不重新装载她：主进程发 `look`，渲染端给已经装好的她换上，舞接着跳（`src/main/preview/session.ts`）。她装载时才用得上的设置（`look.build`）改了才重新装载，装好后回到原来的位置，播放或暂停照旧。
 
+## 桌面上的舞
+
+跳到一半开关舞蹈自带的镜头时，`mmd.setMedia` 同时给桌面和预览发 `camera`，渲染端用 0.8 秒从一个镜头过到另一个。
+
 ## 平台 helper
 
 `ac-helper` 是外壳和系统之间的一层：macOS 版是 Swift 写的 `app/helpers/mac`，Windows 版是 C++ 写的 `app/helpers/windows`（`ac-helper.exe`）。主进程启动它，经 stdin 和 stdout 用 C12 的 NDJSON 协议对话；stderr 是它的日志。helper 只调系统 API、回原始读数，策略都在主进程。

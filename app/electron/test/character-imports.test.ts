@@ -249,6 +249,26 @@ over('mmd.setMedia sets how a dance is played: its own camera, its foot IK, its 
   for (const media of [{ useCamera: 1 }, { useCamera: null }, { footIk: 'on' }, { footIk: null }, { trim: { from: 3, to: 2 } }, { faceWeight: 1.2 }, { marks: [{ t: -1, name: '' }] }]) assert.deepEqual(await f.call('mmd.setMedia', 'mmd_a', media), { error: 'bad_args' });
 });
 
+over('the camera of a dance is switched at once where it is shown, and back when that is not saved', async (f) => {
+  const seen: unknown[] = [];
+  Object.assign(f.link, { actionProgress: { id: 'mmd_a' }, controlAction: async (c: unknown) => { seen.push(['desk', c]); } });
+  f.ctx.preview = { camera: (id: string, on: boolean) => { seen.push([id, on]); } } as unknown as NonNullable<OpsContext['preview']>;
+  f.tool = () => {
+    seen.push('saved');
+    return done({ ok: true, id: 'mmd_a', title: 'a', duration_s: 1, has_bgm: true, warnings: [], stage_left_out: [] });
+  };
+  await f.call('mmd.setMedia', 'mmd_a', { useCamera: true });
+  assert.deepEqual(seen, [['mmd_a', true], ['desk', { op: 'camera', on: true }], 'saved']);
+  seen.length = 0;
+  await f.call('mmd.setMedia', 'mmd_b', { useCamera: false });
+  assert.deepEqual(seen, [['mmd_b', false], 'saved'], 'the desktop plays another dance');
+  f.tool = () => refused('no');
+  seen.length = 0;
+  await f.call('mmd.setMedia', 'mmd_a', { useCamera: false });
+  assert.deepEqual(seen.filter((s) => (s as unknown[])[0] === 'mmd_a'), [['mmd_a', false], ['mmd_a', true]]);
+  assert.deepEqual(seen.filter((s) => (s as unknown[])[0] === 'desk'), [false, true].map((on) => ['desk', { op: 'camera', on }]));
+});
+
 over('a stage picked anywhere is one of the song\'s to import with, and one of its own panel changes a dance\'s', async (f) => {
   const tool = danceTool(), found = (model: string) => ({ path: '/my stages', model, name: model.split('/').at(-1) });
   let dances: (Dance & { stage: object })[] = [];

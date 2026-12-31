@@ -680,7 +680,7 @@ describe('舞蹈 page', () => {
     await waitFor(() => expect(control.mock.calls.map(([c]) => c)).toContainEqual({ op: 'resume' }));
   });
 
-  it('loads the dance on the stage again where it was once its camera is switched', async () => {
+  it('loads the dance on the stage again where it was once its feet are set otherwise, and not for its camera', async () => {
     const { show, control, at } = stage();
     const set = vi.spyOn(bridge.mmd, 'setMedia').mockResolvedValue(SAVED);
     await mount();
@@ -690,6 +690,9 @@ describe('舞蹈 page', () => {
     control.mockClear();
     await act(async () => shelf.props.onOption('mmd_a', { useCamera: false }));
     expect(set).toHaveBeenCalledWith('mmd_a', { useCamera: false });
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect([show.mock.calls.length, control.mock.calls]).toEqual([before, []]);
+    await act(async () => shelf.props.onOption('mmd_a', { footIk: 'off' }));
     await waitFor(() => expect(show.mock.calls.length).toBeGreaterThan(before));
     await waitFor(() => expect(control.mock.calls.map(([c]) => c)).toEqual([{ op: 'seek', at: 7 }, { op: 'resume' }]));
   });

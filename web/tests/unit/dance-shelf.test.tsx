@@ -10,6 +10,7 @@ import { useDances } from '../../src/features/character/useDances';
 import { Shelf, type ShelfHandle, type ShelfProps } from '../../src/pages/mmd/Shelf';
 import { dropBefore } from '../../src/pages/mmd/shelfRows';
 import { ToastHost } from '../../src/shell/toast';
+import { isDisabled, whyOff } from './dom';
 
 const dance = (id: string, title: string, more: Partial<MmdEntry> = {}): MmdEntry => ({
   id, title, durationS: 100, bgm: null, vocal: null, stage: null, lyrics: null, hasCamera: false, useCamera: true, ikOff: false, footIk: 'file', trim: null, faceWeight: 1, marks: [], importedAt: 0, hasFace: false, project: null, role: null, failed: {}, ...more,
@@ -217,6 +218,18 @@ it('sorts and filters 全部 and a list each in its own way', async () => {
   await openList();
   await choose('有镜头', '有镜头');
   expect(shown()).toEqual(['甲']);
+});
+
+it('turns the camera of a dance on and off, and says that a dance has none', async () => {
+  await mount();
+  const own = within(row('甲')).getByRole('button', { name: '用舞蹈自带的镜头' }), none = within(row('乙')).getByRole('button', { name: '用舞蹈自带的镜头' });
+  fireEvent.click(own);
+  expect(calls.onOption).toHaveBeenCalledWith('a', { useCamera: false });
+  fireEvent.click(none);
+  expect(calls.onOption).toHaveBeenCalledTimes(1);
+  expect([isDisabled(own), isDisabled(none), whyOff(none)]).toEqual([false, true, '这支舞没有自带镜头']);
+  fireEvent.contextMenu(row('乙'));
+  expect(isDisabled(await screen.findByRole('menuitem', { name: /用舞蹈自带的镜头/ }))).toBe(true);
 });
 
 it('leaves its keys to a field being typed in', async () => {

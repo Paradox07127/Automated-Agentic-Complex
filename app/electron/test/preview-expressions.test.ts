@@ -29,6 +29,7 @@ class FakeView implements PreviewView {
   view(): void {}
   hide(): void {}
   control(): void {}
+  camera(): void {}
   setVolume(): void {}
   onReload(): void {}
   packagesChanged(): void {}

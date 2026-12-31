@@ -307,6 +307,11 @@ export class PreviewSession<S> {
     if (this.connected) this.send({ op: 'volume', gain });
   }
 
+  /** The dance `id`, where it is the stage, is seen through its own camera or through the one that follows her. */
+  camera(id: string, on: boolean): void {
+    if (this.connected && this.selection?.dance?.id === id) this.send({ op: 'camera', on });
+  }
+
   /** What the page does to a stage load; nothing without one but its speed, which the next one takes. */
   control(c: PlayControl): void {
     if (c.op === 'rate') this.rate = c.rate;
