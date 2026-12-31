@@ -20,7 +20,6 @@ let sharing: number | null = null;
 const feeds = new Map<string, Feed>();
 let layout: { key: string; value: ReturnType<typeof desktopLayout> } | undefined;
 let generation = -1;
-let last: Uint8ClampedArray | undefined;
 
 /** A Chromium track of a window or display. */
 function open(id: string, fps: number): Promise<MediaStream> {
@@ -40,7 +39,6 @@ async function sources(ids: string[], fps: number, owner: number | null, motion:
     // A motion consumer may outlive sharing. Its surface cannot retain desktop content.
     sharing = owner;
     layout = undefined;
-    last = undefined;
     buffers.clear();
   }
   for (const [id, feed] of feeds) {
@@ -162,14 +160,6 @@ function pushed(fps: number): Feed {
     } };
 }
 
-function changed(pixels: Uint8ClampedArray): boolean {
-  if (!last || pixels.length !== last.length) return true;
-  for (let i = 0; i < pixels.length; i += 4) {
-    if (Math.abs(pixels[i] - last[i]) + Math.abs(pixels[i + 1] - last[i + 1]) + Math.abs(pixels[i + 2] - last[i + 2]) > 18) return true;
-  }
-  return false;
-}
-
 const buffers = new Map<string, OffscreenCanvas>();
 /** Per purpose, the masks and allowed areas it drew under since the oldest pushed picture was captured. */
 const covers = new Map<string, Cover[]>();
@@ -179,6 +169,50 @@ function canvas(key: string, w: number, h: number) {
   const surface = new OffscreenCanvas(w, h);
   buffers.set(key, surface);
   return surface;
+}
+
+/** Where the red, green and blue of a pixel together are over `level`: its left, top, width and height; null: nowhere. */
+function marked({ data, width }: ImageData, level: number) {
+  let left = width, right = -1, top = -1, bottom = -1;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i] + data[i + 1] + data[i + 2] <= level) continue;
+    const x = i / 4 % width;
+    bottom = Math.floor(i / 4 / width);
+    if (top < 0) top = bottom;
+    left = Math.min(left, x);
+    right = Math.max(right, x);
+  }
+  return top < 0 ? null : { left, top, width: right - left + 1, height: bottom - top + 1 };
+}
+
+/** Left, top and height of the last lone thin bar that gave a new picture: a text caret may blink there. */
+let caret: number[] = [];
+/** When the model's picture was last sent or found to be still the screen. */
+let matched = 0;
+/** Longer than half a blink of a text caret and the wait between two looks (`IDLE_MS` in frames.ts) together. */
+const BLINK_MS = 1500;
+/** Whether the picture on `newest` shows a change since `sent`, both as large as the model gets them; a text caret that goes on
+ *  blinking at its place is none. Leaves their difference on `newest`. The graphics card compares: only a sixteenth of the pixels is read back. */
+function differs(newest: OffscreenCanvasRenderingContext2D, sent: OffscreenCanvas): boolean {
+  const { width, height } = sent, half = canvas('difference', Math.ceil(width / 2), Math.ceil(height / 2));
+  newest.globalCompositeOperation = 'difference';
+  newest.drawImage(sent, 0, 0);
+  newest.globalCompositeOperation = 'source-over';
+  // Halved exactly twice, each pixel is the mean of 4 by 4: a larger step at once skips pixels, and with them a letter.
+  const means = half.getContext('2d', { alpha: false })!;
+  means.globalCompositeOperation = 'copy';
+  means.drawImage(newest.canvas, 0, 0, width / 2, height / 2);
+  means.drawImage(half, 0, 0, width / 2, height / 2, 0, 0, width / 4, height / 4);
+  const change = marked(means.getImageData(0, 0, Math.ceil(width / 4), Math.ceil(height / 4)), 18);
+  if (!change) matched = performance.now();
+  if (!change || change.width > 2) return !!change;
+  const bar = marked(newest.getImageData(change.left * 4, change.top * 4, change.width * 4, change.height * 4), 60);
+  if (!bar || bar.width > 3 || bar.height < 12) return true;
+  // An l or a caret on another line looks the same: only a bar at the last one's place that goes away again in time is a blink.
+  const place = [change.left * 4 + bar.left, change.top * 4 + bar.top, bar.height];
+  if (performance.now() - matched < BLINK_MS && place.every((v, i) => Math.abs(v - caret[i]) < 2)) return false;
+  caret = place;
+  return true;
 }
 
 async function draw(request: RenderRequest): Promise<Picture | null> {
@@ -214,7 +248,7 @@ async function draw(request: RenderRequest): Promise<Picture | null> {
   const width = desktop ? desktop.width : Math.max(1, Math.round(area.width * scale));
   const height = desktop ? desktop.height : Math.max(1, Math.round(area.height * scale));
   const paint = (surface: OffscreenCanvas) => {
-    const ctx = surface.getContext('2d', { alpha: false, willReadFrequently: surface.width <= 160 })!;
+    const ctx = surface.getContext('2d', { alpha: false })!;
     ctx.fillStyle = '#101214';
     ctx.fillRect(0, 0, surface.width, surface.height);
     for (const [i, source] of bounds.entries()) {
@@ -242,14 +276,12 @@ async function draw(request: RenderRequest): Promise<Picture | null> {
     }
     return ctx;
   };
-  if (purpose === 'desktop') {
-    const grid = canvas('grid', 128, Math.max(1, Math.round(height / width * 128)));
-    const pixels = paint(grid).getImageData(0, 0, grid.width, grid.height).data;
-    if (generation === request.generation && !request.force && !changed(pixels)) return null;
-    last = pixels;
-    generation = request.generation;
-  }
   const surface = canvas(purpose, width, height);
+  if (purpose === 'desktop') {
+    if (generation === request.generation && !request.force && !differs(paint(canvas('newest', width, height)), surface)) return null;
+    generation = request.generation;
+    matched = performance.now();
+  }
   paint(surface);
   return { width, height, at, data: await encodeImage(surface, purpose), views: desktop?.views };
 }

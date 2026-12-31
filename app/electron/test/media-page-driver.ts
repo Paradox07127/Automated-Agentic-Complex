@@ -1,0 +1,75 @@
+// Electron main for media-page-pixels.test.ts: the shell's real media page on a display track that shows a drawn desktop. Its window
+// never shows and the app takes no Dock icon. It writes which changes gave a new picture to the last argument and quits.
+import { writeFileSync } from 'node:fs';
+import { app, protocol, type BrowserWindow } from 'electron';
+import { SCHEME } from '../src/common/ui.ts';
+import { ScreenReader } from '../src/main/stream/media.ts';
+
+const STEPS = ['tick', 'stop', 'row', 'still', 'letter', 'gone', 'caret', 'blink', 'down'] as const;
+/** Whether each step gave a new picture. */
+export type Given = Record<typeof STEPS[number], boolean>;
+
+const [preload, data, out] = process.argv.slice(-3);
+for (const event of ['uncaughtException', 'unhandledRejection']) process.on(event, (e) => { console.error(e); app.exit(1); });
+app.setPath('userData', data!);
+app.dock?.hide();
+protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+
+/** In the preload's own world: `getUserMedia` gives a track of this canvas, sent ten times a second, and `change` draws a step on it. */
+const DESKTOP = `{
+  const c = new OffscreenCanvas(1280, 800).getContext('2d', { willReadFrequently: true });
+  const track = new MediaStreamTrackGenerator({ kind: 'video' }), writer = track.writable.getWriter();
+  const steps = {
+    start() { c.fillStyle = '#fff'; c.fillRect(0, 0, 1280, 800); c.fillStyle = '#222'; c.font = '13px sans-serif';
+      for (let y = 60; y < 800; y += 20) c.fillText('Send the report to everyone before noon', 220, y); c.strokeRect(700.5, 300.5, 13, 13); },
+    tick() { c.lineWidth = 1.6; c.beginPath(); c.moveTo(703, 308); c.lineTo(706, 311); c.lineTo(711, 304); c.stroke(); },
+    // A full stop, across the corners of four blocks of 4 by 4 pixels.
+    stop() { c.fillRect(483, 419, 2, 2); },
+    row() { c.globalCompositeOperation = 'multiply'; c.fillStyle = '#f2f2f2'; c.fillRect(210, 506, 300, 20); c.globalCompositeOperation = 'source-over'; },
+    still() {},
+    // As thin and as high as a text caret.
+    letter() { c.fillStyle = '#000'; c.font = '20px sans-serif'; c.fillText('l', 900, 300); },
+    gone() { c.fillStyle = '#fff'; c.fillRect(890, 280, 20, 30); },
+    caret() { c.fillStyle = '#000'; c.fillRect(480, 409, 2, 16); },
+    blink() { c.fillStyle = '#fff'; c.fillRect(480, 409, 2, 16); },
+    down() { c.fillStyle = '#000'; c.fillRect(480, 429, 2, 16); },
+  };
+  // Brightness, then colour, of which there is none. A frame made from the canvas itself is never sent in a Windows session without a desktop.
+  const i420 = new Uint8Array(1280 * 800 * 1.5).fill(128);
+  globalThis.change = step => {
+    steps[step]();
+    const { data } = c.getImageData(0, 0, 1280, 800);
+    for (let i = 0; i < 1280 * 800; i++) i420[i] = 16 + data[i * 4] * 219 / 255;
+  };
+  let at = 0;
+  navigator.mediaDevices.getUserMedia = async () => {
+    change('start');
+    setInterval(() => void writer.write(new VideoFrame(i420, { format: 'I420', codedWidth: 1280, codedHeight: 800, timestamp: at += 100000 })), 100);
+    return new MediaStream([track]);
+  };
+}
+null`;
+const PRELOAD_WORLD = 999;
+
+void app.whenReady().then(async () => {
+  const reader = new ScreenReader(preload!), tile = { id: 'screen:1', bounds: { x: 0, y: 0, width: 1280, height: 800 }, points: 1280 };
+  await reader.sources([], 10, null, null);
+  const page = (reader as unknown as { win: BrowserWindow }).win.webContents;
+  const run = (code: string) => page.executeJavaScriptInIsolatedWorld(PRELOAD_WORLD, [{ code }]);
+  await run(DESKTOP);
+  await reader.sources([tile.id], 10, 1, null);
+  const read = (force: boolean) => reader.read({ tiles: [tile], crop: null, masks: [], shown: [], side: 2576, patches: 4784, generation: 1, purpose: 'desktop', force });
+  const given: Partial<Given> = {};
+  let before = (await read(true))!.data;
+  for (const step of STEPS) {
+    await run(`change('${step}')`);
+    // Longer than a frame takes to be sent and to show on the page's <video>; the letter stays away longer than a caret does.
+    await new Promise(resolve => setTimeout(resolve, step === 'gone' ? 2000 : 300));
+    given[step] = await read(false) !== null;
+    const now = (await read(true))!.data;
+    if (now === before && step !== 'still') throw new Error(step + ' did not reach the page');
+    before = now;
+  }
+  writeFileSync(out!, JSON.stringify(given));
+  app.exit(0);
+});
