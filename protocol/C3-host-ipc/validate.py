@@ -98,6 +98,8 @@ RULES = {
     m["t_s"] > m["duration_s"] else [],
     ("c2a", "surfaces"): surfaces_rules,
     ("c2a", "surface"): lambda m: segments_rules(m["window"], "surface.window") if m["state"] == "tracking" else [],
+    ("c2a", "live_pose"): lambda m: ["live_pose.time, the seconds of its picture, comes with active true"] if
+    m["active"] and "time" not in m else [],
     ("c2a", "capture_looks"): lambda m: ["capture_looks.looks ids must be distinct"] if
     repeated(look["id"] for look in m["looks"]) else [],
 }

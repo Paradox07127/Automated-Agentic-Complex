@@ -630,7 +630,7 @@ export class FrameHub {
     void this.sync().catch(() => {});
   }
 
-  /** The followed window's next picture, or only its `part`, and the seconds since the one before; with `whole`, all of it too. */
+  /** The followed window's next picture, or only its `part`, its `time` and the seconds since the one before; with `whole`, all of it too. */
   async motionFrame(stream: string, part: Part, whole = false) {
     const { at, time, ...pictures } = await this.motionPicture(stream, { motion: part, side: MOTION_SIDE, whole });
     const ticket = this.motion!;
@@ -638,7 +638,7 @@ export class FrameHub {
     const passed = !ticket.at ? 1000 / 30 : time > ticket.time ? time - ticket.time : at - ticket.at;
     ticket.time = ticket.at && time <= ticket.time ? ticket.time + passed : time;
     ticket.at = at;
-    return { ...pictures, at, dt: passed / 1000 };
+    return { ...pictures, at, time: ticket.time / 1000, dt: passed / 1000 };
   }
 
   private async motionPicture(stream: string, request: Pick<MotionRequest, 'motion' | 'side' | 'whole'>) {

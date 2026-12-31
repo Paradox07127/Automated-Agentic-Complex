@@ -13,6 +13,8 @@ interface Picture {
   dt: number;
   /** When it was taken, in ms since the epoch. */
   at: number;
+  /** When its frame was captured, in seconds; only the time between two pictures of a follow counts. */
+  time: number;
 }
 
 interface Ports {
@@ -111,7 +113,7 @@ export class LiveFollow {
     if (Array.isArray(body.next)) return void this.picture(body.next as Part);
     const picture = this.sent.shift();
     if (!picture) return;
-    const pose = isObject(body.pose) ? body.pose as unknown as LivePosePayload : null;
+    const pose = isObject(body.pose) ? { ...body.pose as unknown as LivePosePayload, time: picture.time } : null;
     const delivered = pose !== null && this.p.deliver(pose);
     this.give({ ok: true, picture, body, pose, delivered, latencyMs: Date.now() - picture.at });
   }

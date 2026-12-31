@@ -58,7 +58,7 @@ export class MocapLive {
     await this.frames.startMotion(stream, id);
   }
 
-  async frame(stream: string, part: Part, whole: boolean): Promise<{ jpeg: Uint8Array; whole?: Uint8Array; dt: number; at: number }> {
+  async frame(stream: string, part: Part, whole: boolean): Promise<{ jpeg: Uint8Array; whole?: Uint8Array; dt: number; at: number; time: number }> {
     if (!this.frames) throw new Error('stream_ended');
     return this.frames.motionFrame(stream, part, whole);
   }

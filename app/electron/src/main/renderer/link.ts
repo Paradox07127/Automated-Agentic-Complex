@@ -144,6 +144,8 @@ export interface LooksRequest { package: string; overlay: string | null; charact
   looks: { id: string; file: string }[] }
 export interface LivePosePayload {
   active: boolean;
+  /** Of the picture an active one shows, in seconds. */
+  time?: number;
   hips_node?: number;
   hips_pos?: [number, number, number];
   bones?: [number, number, number, number, number][];

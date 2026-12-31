@@ -136,7 +136,7 @@ test('of two generated clips clicked in a row the second plays, though the first
   assert.deepEqual(view.loads.map((s) => s.generated?.meta), [undefined, files('b').meta]);
 });
 
-/** The ops over sockets the test answers by hand; each picture is its number, the whole of it that plus 8. */
+/** The ops over sockets the test answers by hand; each picture is its number, the whole of it that plus 8, taken 40 ms after the one before. */
 function liveOps() {
   const sockets: FakeLiveSocket[] = [], poses: unknown[] = [], active: boolean[] = [], stopped: string[] = [];
   let pictures = 0;
@@ -154,7 +154,7 @@ function liveOps() {
       frame: async (_stream, _part, whole) => {
         if (h.gone) throw new Error('stream_ended');
         const jpeg = new Uint8Array([++pictures]);
-        return { jpeg, ...(whole && { whole: jpeg.map(n => n + 8) }), dt: .04, at: Date.now() - 5 };
+        return { jpeg, ...(whole && { whole: jpeg.map(n => n + 8) }), dt: .04, at: Date.now() - 5, time: 60 + pictures / 25 };
       },
       listSources: async () => [],
       sendLivePose: (pose) => { poses.push(pose); return true; },
@@ -191,7 +191,7 @@ test('a live follow sends a picture each time agentd asks and every pose to her,
   await turn();
   socket.say({ detected_person: true, pose: pose(2) });
   socket.say({ detected_person: true, pose: pose(3) });
-  assert.deepEqual(poses, [pose(1), pose(2), pose(3)]);
+  assert.deepEqual(poses, [1, 2, 3].map((n) => ({ ...pose(n), time: 60 + n / 25 })), 'each with the time of its own picture');
   assert.equal((await push()).value.dt, .04);
   // The preview the page did not take in time stays, with the joints of its own picture.
   await new Promise((resolve) => setTimeout(resolve, 40));
@@ -256,7 +256,7 @@ test('a pose agentd sends after mocap.stopLive does not reach her; the next foll
   await turn();
   sockets[1].say({ detected_person: true, pose });
   assert.equal((await next).value.delivered, true);
-  assert.deepEqual(poses, [{ active: false }, pose]);
+  assert.deepEqual(poses, [{ active: false }, { ...pose, time: 60.08 }]);
 });
 
 test('a lock, pause or display change ends the live follow at once: a pose agentd sends after it does not reach her', async () => {
@@ -274,7 +274,7 @@ test('a lock, pause or display change ends the live follow at once: a pose agent
       assert.deepEqual([stopped, poses, active, sockets[0].readyState], [['live-1'], [{ active: false }], [true, false], WebSocket.CLOSED]);
     } else {
       assert.equal((await waiting).value.delivered, true);
-      assert.deepEqual(poses, [pose]);
+      assert.deepEqual(poses, [{ ...pose, time: 60.04 }]);
       await run('mocap.stopLive', [{ streamId: 'live-1' }]);
     }
   }

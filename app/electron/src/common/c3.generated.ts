@@ -410,6 +410,7 @@ export interface C2a {
     v: 1;
     type: 'live_pose';
     active: boolean;
+    time?: number;
     hips_node?: number;
     hips_pos?: number[];
     bones?: Array<[number, number, number, number, number]>;

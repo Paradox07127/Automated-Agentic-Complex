@@ -11,6 +11,9 @@
       "type": "boolean"
     },
     "req": false,
+    "time": {
+      "type": "number"
+    },
     "hips_node": {
       "type": "integer",
       "minimum": 0
@@ -122,6 +125,7 @@
       "v": 1,
       "type": "live_pose",
       "active": true,
+      "time": 812.433,
       "hips_node": 2,
       "hips_pos": [
         0,
