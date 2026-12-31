@@ -9,11 +9,11 @@ import { type Fault, faultOf, Refusal } from '../../../../protocol/errors/fault.
 export type { Surface };
 
 /** protocol.ts `BridgeError`. */
-export interface BridgeError { code: string; detail: string }
+interface BridgeError { code: string; detail: string }
 
 export type Reply = { ok: true; value: unknown } | { ok: false; error: BridgeError };
 
-export interface Kinds { watch: string[]; sync: string[]; stream: string[] }
+interface Kinds { watch: string[]; sync: string[]; stream: string[] }
 
 /** What the preload hands the shim: the page's surface, the platform, its capability bits and every bridge member. */
 export interface Boot {

@@ -25,7 +25,7 @@ export interface AnchorInput extends Omit<AnchorSample, 'placement'> {
   placement: Rect | null;
 }
 
-export type DockPhase = 'hidden' | 'fullscreen' | 'offscreen' | 'stale';
+type DockPhase = 'hidden' | 'fullscreen' | 'offscreen' | 'stale';
 
 interface AnchorSnapshot {
   docked: DockPhase | null;

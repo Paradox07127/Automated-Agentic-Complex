@@ -67,7 +67,7 @@ export const MENU_ROUTES = {
 
 type MenuBarLevel = 'running' | 'recovering' | 'failed';
 
-export function childLevel(s: ChildState): MenuBarLevel {
+function childLevel(s: ChildState): MenuBarLevel {
   switch (s.kind) {
     case 'running': return 'running';
     case 'stopped': case 'starting': case 'backoff': return 'recovering';

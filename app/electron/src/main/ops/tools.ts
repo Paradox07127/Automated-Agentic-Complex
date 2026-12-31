@@ -51,10 +51,6 @@ process.once('exit', () => {
   }
 });
 
-export function activeToolCount(): number {
-  return activeTools.size;
-}
-
 /** Ends every running tool and what it started, SIGKILL after `timeoutMs`. */
 export async function stopTools(timeoutMs = STOP_TIMEOUT_MS): Promise<void> {
   for (const [signal, ms] of [['SIGTERM', timeoutMs], ['SIGKILL', KILL_WAIT_MS]] as const) {

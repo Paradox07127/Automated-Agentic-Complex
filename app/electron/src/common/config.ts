@@ -103,7 +103,7 @@ const services = (warnings: string[]): Check<Record<ServiceId, ServiceRecord>> =
 export class ConfigError extends Error {}
 
 /** A character library that does not validate; `reason` is CharacterAssets' code, e.g. `unsupported_catalog_schema`. */
-export class CatalogError extends Error {}
+class CatalogError extends Error {}
 
 interface AvatarCharacter {
   id: string;

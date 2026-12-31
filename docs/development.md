@@ -88,6 +88,7 @@ AGENTD_DEV_CATALOG="$PWD/fixtures/characters/current.json" ../../.venv/bin/pytho
 ```sh
 npm --prefix app/electron ci
 npm --prefix app/electron run build   # tsc --noEmit，再 node build.mjs
+npm --prefix app/electron run check   # tsc --noEmit + 下面的 check:unused，用 web/ 装的 knip，先装好 web/ 的依赖
 npm --prefix app/electron test        # node --test
 AAC_ELECTRON_E2E=1 npm --prefix app/electron test   # 另跑无头端到端测试
 ```
@@ -145,7 +146,7 @@ e2e 的端口默认是 `4317`，并行的工作树各设一个 `EF_WEB_PORT`。�
 清掉的东西不该再长回来。下面几项各管一类，红了时按它打印的提示改：
 
 - 演示代码（mock 数据、假桥、演示预设）进了 app 的包：`npm --prefix web run build -- --mode app` 失败并打印那个文件。红了：把要用的东西挪出演示目录，或改成不经演示代码。
-- `check:unused`：没人用的文件或导出（knip，入口配置在 `scripts/knip.jsonc`）。红了：删掉它，或用上它。
+- `check:unused`：没人用的文件或导出（knip，网页的配置在 `web/scripts/knip.jsonc`，外壳的在 `app/electron/knip.jsonc`）。红了：删掉它，或用上它；只在自己文件里用的，去掉 `export`。
 - `check:dup`：`src/` 里的复制代码（jscpd，配置在 `scripts/jscpd.json`；ts、tsx 里名字一一改过的副本也算；测试、生成文件、演示和 mock 数据、语言表不查）。红了：只留一份，挪到最近的共用模块；碰巧相同的两段用 `jscpd:ignore-start` 和 `jscpd:ignore-end` 围住并注明理由。
 
 ## Windows

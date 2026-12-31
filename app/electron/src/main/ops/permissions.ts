@@ -76,7 +76,7 @@ const PANES: Record<ShellPlatform, Record<string, string>> = {
 
 /** Opens a protocol.ts `SystemSettingsPane`; throws when there is none or it did not open. Without `ask` the screen
  *  recording and accessibility panes open without the app asking first, which the guide's drag stands in for. */
-export async function openSettings(ctx: OpsContext, pane: string, ask = true): Promise<void> {
+async function openSettings(ctx: OpsContext, pane: string, ask = true): Promise<void> {
   const platform = ctx.platform, url = PANES[platform][pane];
   // These two panes list the app only after it asked once.
   if (ask && traits(platform).grantPrompts && (pane === 'screenRecording' || pane === 'accessibility')) await helperRequest(ctx, pane);

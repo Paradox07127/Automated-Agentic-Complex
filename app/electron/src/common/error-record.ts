@@ -7,7 +7,7 @@ import type { Fault, Link } from '../../../../protocol/errors/fault.ts';
 type ErrorComponent = 'shell' | 'renderer-link' | 'bridge' | 'page' | 'agentd' | 'host' | 'helper';
 
 /** Every `code` a record may carry, and what its `message` is; a writer uses only these. */
-export const ERROR_CODES = {
+const ERROR_CODES = {
   op_failed: 'a bridge op answered the page with an error: `<op> <bridge code>`, `detail` the i18n key of the reason when it is a fixed sentence of the shell, `req` the op',
   host_exit: 'the renderer exited on its own: `status=<n>` or `signal=<name>`, `detail` its last `error:` line',
   host_message_rejected: 'the host link dropped a C3 message against the contract: `type=<type> why=<field or reason>`',
@@ -25,7 +25,7 @@ export const ERROR_CODES = {
   import_failed: 'a character package was not imported: `<code>` from protocol/errors/errors.json, `detail` its detail',
 } as const;
 
-export type ErrorCode = keyof typeof ERROR_CODES;
+type ErrorCode = keyof typeof ERROR_CODES;
 
 export interface ErrorInput {
   component: ErrorComponent;

@@ -30,7 +30,8 @@ type PictureRefusal = NonNullable<ReturnType<typeof captureBlockReason>> | Retur
   | 'blacklist_unreadable' | 'unidentified' | 'browser' | 'paused';
 
 /** The long side, in pixels, of a picture at most: one for a model, and one whose small writing is read on this computer. */
-export const MODEL_SIDE = 1280, WORDS_SIDE = 1920;
+export const MODEL_SIDE = 1280;
+const WORDS_SIDE = 1920;
 
 export class WindowReader {
   private readonly ports: WindowReadPorts;

@@ -7,7 +7,7 @@ import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** The longest line in bytes, its `\n` included; a longer one closes the connection. */
 export const MAX_LINE = 65536;
-export const PROTOCOL = 3;
+const PROTOCOL = 3;
 
 /** A line as decodeLine reads it, before its definition is checked: `v` 1 and a `type`; unknown fields are kept and ignored. */
 export interface C3Message { v: 1; type: string; [field: string]: unknown }

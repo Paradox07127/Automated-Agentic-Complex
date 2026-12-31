@@ -9,7 +9,7 @@ export interface KeepClearRect { kind: KeepClearKind; frame: Rect }
 type KeepClearOutput = { send: { id: string; kind: KeepClearKind; rects: Rect[] } } | 'drop';
 
 /** Seconds and points (times `unit`, the placement units per point). */
-export const KEEP_CLEAR = { settle: 1.2, typingPause: 1.5, cooldown: 8, margin: 8, maxRects: 8, idGrid: 32, rememberedIds: 32 } as const;
+const KEEP_CLEAR = { settle: 1.2, typingPause: 1.5, cooldown: 8, margin: 8, maxRects: 8, idGrid: 32, rememberedIds: 32 } as const;
 
 /** A half goes away from zero. */
 const round = (v: number) => Math.sign(v) * Math.round(Math.abs(v));

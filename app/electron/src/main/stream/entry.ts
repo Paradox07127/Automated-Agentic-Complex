@@ -9,7 +9,7 @@ import type { AgentdReply } from '../../common/screen-context.ts';
 
 export type Scope = 'display' | 'window';
 /** What a session runs on: a signed-in Claude or ChatGPT account, an OpenAI key, or the chat's own model where there is none. */
-export type Payer = 'claude' | 'chatgpt' | 'key' | 'chat';
+type Payer = 'claude' | 'chatgpt' | 'key' | 'chat';
 type SharingIssue = 'disabled' | 'paused' | 'grants' | 'key' | 'connection' | 'limit' | 'busy' | 'ended' | 'denied' | 'model';
 interface Ports {
   client: Pick<AgentdApi, 'json'>;

@@ -88,6 +88,7 @@ AGENTD_DEV_CATALOG="$PWD/fixtures/characters/current.json" ../../.venv/bin/pytho
 ```sh
 npm --prefix app/electron ci
 npm --prefix app/electron run build   # tsc --noEmit, then node build.mjs
+npm --prefix app/electron run check   # tsc --noEmit + check:unused below, with web/'s knip: install web/'s dependencies first
 npm --prefix app/electron test        # node --test
 AAC_ELECTRON_E2E=1 npm --prefix app/electron test   # also runs the headless end-to-end tests
 ```
@@ -145,7 +146,7 @@ The parts the pages share are in `web/src/ui/` (the game-styled ones in `web/src
 What was cleared out should not grow back. Each of these stops one kind; when one is red, do what it prints:
 
 - Demo code (mock data, the fake bridge, demo presets) in the app's bundle: `npm --prefix web run build -- --mode app` fails and prints the file. When red: move what is needed out of the demo directories, or stop going through demo code.
-- `check:unused`: a file or export nothing uses (knip; entries configured in `scripts/knip.jsonc`). When red: delete it, or use it.
+- `check:unused`: a file or export nothing uses (knip; configured in `web/scripts/knip.jsonc` for the web UI and `app/electron/knip.jsonc` for the shell). When red: delete it, or use it; drop the `export` of what only its own file uses.
 - `check:dup`: copied code in `src/` (jscpd, configured in `scripts/jscpd.json`; in ts and tsx a copy whose names are renamed one to one still counts; tests, generated files, demo and mock data and locale tables are left out). When red: keep one copy and move it to the nearest shared module; put two pieces that only happen to match between `jscpd:ignore-start` and `jscpd:ignore-end` with the reason.
 
 ## Windows

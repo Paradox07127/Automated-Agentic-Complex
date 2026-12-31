@@ -8,8 +8,10 @@
     "node": ">=24.22.1"
   },
   "scripts": {
-    "check": "node ../../web/scripts/i18n-types.mjs && tsc --noEmit",
-    "build": "npm run -s check && node build.mjs",
+    "check": "npm run -s check:types && npm run -s check:unused",
+    "check:types": "node ../../web/scripts/i18n-types.mjs && tsc --noEmit",
+    "check:unused": "node ../../web/node_modules/knip/bin/knip.js --no-progress --include files,exports,nsExports,types,nsTypes",
+    "build": "npm run -s check:types && node build.mjs",
     "test": "node --test 'test/**/*.test.ts'",
     "start": "electron ."
   },

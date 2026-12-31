@@ -6,10 +6,10 @@ import faults from '../../../../protocol/errors/faults.json' with { type: 'json'
 import { BRIDGE_OPS } from '../../../../protocol/ui-bridge/ops.mts';
 import { isObject } from './json.ts';
 
-export const REPORT_SCHEMA = 1;
+const REPORT_SCHEMA = 1;
 export const REPORT_BYTES = 16 * 1024;
 
-export interface ReportLink { type: string; at: string[] }
+interface ReportLink { type: string; at: string[] }
 
 export interface Report {
   schema: typeof REPORT_SCHEMA;
@@ -42,10 +42,10 @@ export interface Machine { cpu?: string; gpu?: string; driver?: string; ram?: nu
 
 /** Just before the failure, in percent of the machine's: what was free, what the app held, and what the failed process held;
  *  `rising`: whether that had grown while it ran. */
-export interface Memory { free: string; app: string; held?: string; rising?: boolean; gpu_free?: string; gpu_held?: string }
+interface Memory { free: string; app: string; held?: string; rising?: boolean; gpu_free?: string; gpu_held?: string }
 
 /** The local model that failed: its installed component's version, the model (`custom`: a file of the user's) and what it ran on. */
-export interface Engine { version?: string; model?: string; device?: string }
+interface Engine { version?: string; model?: string; device?: string }
 
 /** What a report's Memory is made of, as shares from 0 to 1. */
 export interface Reading { free: number; app: number; held?: number; rising?: boolean; gpuFree?: number; gpuHeld?: number }
@@ -90,7 +90,7 @@ const PLACE = /^(.+):(\d{1,6}):(\d{1,7})$/, NATIVE = /^(.+)\+0x([0-9a-f]{1,9})$/
 const COUNTS = ['1', '2-9', '10-99', '100+'];
 const SAME = 3;
 
-export const isBuild = (v: unknown): v is string => typeof v === 'string' && BUILD.test(v);
+const isBuild = (v: unknown): v is string => typeof v === 'string' && BUILD.test(v);
 
 /** `27.3.0` of a Mac or `10.0.26100` of Windows as a report names it; null for another version. */
 export function osName(system: 'mac' | 'windows', version: string): string | null {

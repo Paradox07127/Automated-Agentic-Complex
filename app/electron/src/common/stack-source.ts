@@ -48,7 +48,7 @@ const DRAWN = [...PRESENTS, 'error'];
 const firingsOf = (c: AgentdCard): string[] => Object.entries(c.timed_revisions ?? {}).map(([id, revision]) => `${id}-${revision}`);
 
 /** Null for a value no route can name. /sessions matches `own:…` unescaped, so a session id cannot go here. */
-export function segment(value: string): string | null {
+function segment(value: string): string | null {
   if (value === '' || utf8Bytes(value) > 2048) return null;
   return encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 }

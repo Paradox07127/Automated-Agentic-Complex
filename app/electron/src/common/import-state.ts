@@ -25,7 +25,7 @@ export function parseProgress(line: string): ImportProgress | null {
 }
 
 /** Whether a bar showing `stage` at `fraction` should move to `p`: a new stage, or a change of 0.01 or more. */
-export function moves(p: ImportProgress, stage: string | null, fraction: number): boolean {
+function moves(p: ImportProgress, stage: string | null, fraction: number): boolean {
   return p.stage !== stage || Math.abs(p.fraction - fraction) >= 0.01;
 }
 

@@ -14,7 +14,7 @@ import type { PageOps } from '../ops/context.ts';
 import type { PhotoOverlayState, PhotoPose } from '../../../../../protocol/ui-bridge/desktop.mts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
-export type PhotoTarget = Pick<HostLink, 'capabilities' | 'capture' | 'on' | 'sendSetRender'>;
+type PhotoTarget = Pick<HostLink, 'capabilities' | 'capture' | 'on' | 'sendSetRender'>;
 
 export interface PhotoPorts {
   link: PhotoTarget;

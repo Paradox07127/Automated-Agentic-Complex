@@ -46,7 +46,7 @@ export function itemLabel(key: string): string {
 }
 
 /** An option's name in the display language. */
-export function optionLabel(key: string, value: string): string {
+function optionLabel(key: string, value: string): string {
   return tKey(optionKey(key, value));
 }
 
@@ -92,7 +92,7 @@ export const ruleOf = (row: Setting): HotkeyRule => row.scope ?? (row.id === 'hk
 
 // MARK: hot keys
 
-export const HOTKEY_KEYS: ReadonlySet<string> = new Set(['space', ...'abcdefghijklmnopqrstuvwxyz', ...'0123456789', ...Array.from({ length: 12 }, (_, i) => `f${i + 1}`)]);
+const HOTKEY_KEYS: ReadonlySet<string> = new Set(['space', ...'abcdefghijklmnopqrstuvwxyz', ...'0123456789', ...Array.from({ length: 12 }, (_, i) => `f${i + 1}`)]);
 
 /** The one check of a hot key's name. Lower case, full modifier names in a fixed order, each once; null for a name it refuses:
  *  one without ⌃, ⌥ or ⌘ unless the key is a function key or the rule `page`, and a right key alone without `hold`. `right_control` is

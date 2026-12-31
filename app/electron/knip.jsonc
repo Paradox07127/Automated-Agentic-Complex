@@ -1,0 +1,22 @@
+// Paths here are from app/electron/. package.json's build script names build.mjs, which leads to sources.mjs and native/.
+{
+  "$schema": "../../web/node_modules/knip/schema-jsonc.json",
+  "entry": [
+    // What build.mjs bundles into dist/main.mjs and dist/preload.cjs.
+    "src/main/entry.ts",
+    "src/preload/index.ts",
+    "test/**/*.test.ts",
+    // The gate runs the tests through it (tools/qa/suites.json).
+    "test/count.mjs"
+  ],
+  // This plugin takes every file under test/ for an entry, and an entry's unused exports are not reported.
+  "node": false,
+  "ignoreIssues": {
+    // tsc reads each as the types of the .mjs beside it, which build.mjs and the tests import.
+    "**/*.d.mts": ["files"],
+    // gen_c12.py exports every type of ops.json; HelperResults in the same file uses those the shell does not import.
+    "src/common/ops.generated.ts": ["types"],
+    // Only `browserOf` in the same file uses `isBrowser`, so its `export` can go, and this line with it.
+    "src/common/attention.ts": ["exports"]
+  }
+}

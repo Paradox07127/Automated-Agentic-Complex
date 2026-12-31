@@ -42,7 +42,7 @@ export const drawn = ({ render, vulkan_frame }: Pick<CatalogEntry, 'render' | 'v
   render && traits(platform).rendererNeedsVulkanFrame ? vulkan_frame : render;
 
 /** A library's characters by its catalog alone: a package that does not load is found out by the renderer and agentd. */
-export function readCatalog(path: string, platform: ShellPlatform): Catalog | null {
+function readCatalog(path: string, platform: ShellPlatform): Catalog | null {
   if (!existsSync(path)) return null;
   const { entries, defaultCharacter } = readCatalogDocument(path);
   return { characters: entries.filter((e) => e.worn_by === undefined).map((e) => ({ id: e.id, name: e.name, gender: e.gender, renderEnabled: drawn(e, platform) })),

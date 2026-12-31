@@ -10,11 +10,11 @@ import { readTail } from './ops/logs.ts';
 
 const FRAMES = 32;
 /** Seconds ReportCrash is given for its report. */
-export const REPORT_WAIT = 20;
-export const MAC_REPORTS = join(homedir(), 'Library/Logs/DiagnosticReports');
+const REPORT_WAIT = 20;
+const MAC_REPORTS = join(homedir(), 'Library/Logs/DiagnosticReports');
 
 /** The crash of an .ips report (its first line is a header) of the process `pid`; null for another process or any other text. */
-export function macCrash(text: string, pid: number): Link | null {
+function macCrash(text: string, pid: number): Link | null {
   const body = parseJson(text.slice(text.indexOf('\n') + 1));
   if (!isObject(body) || body.pid !== pid || !Array.isArray(body.threads) || !Array.isArray(body.usedImages)) return null;
   const thread: unknown = body.threads[body.faultingThread as number], images = body.usedImages as { name?: string }[];
@@ -25,7 +25,7 @@ export function macCrash(text: string, pid: number): Link | null {
 }
 
 /** The crash crash.cpp printed last in `log`. */
-export function windowsCrash(log: string): Link | null {
+function windowsCrash(log: string): Link | null {
   const code = [...log.matchAll(/^\S+: crash \w+ code=(0x[0-9A-F]{8}) /gm)].at(-1), stack = [...log.matchAll(/^\S+: crash stack=(.*)$/gm)].at(-1);
   return code && stack ? { type: code[1]!, at: stack[1]!.trim().split(' ').slice(0, FRAMES).map((at) => at.replace(/0x[0-9A-F]+$/, (x) => x.toLowerCase())) } : null;
 }

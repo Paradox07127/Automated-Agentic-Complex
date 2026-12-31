@@ -17,8 +17,9 @@ import { DropHandover } from '../src/main/handover/drop.ts';
 import { Dances } from '../src/main/dances.ts';
 import { characterOps, dropImportFiles, handDroppedDance, handDroppedImport, importMotion, type ImportPicker, mmdOps, stopTools } from '../src/main/ops/character.ts';
 import type { OpsContext, ToolResult } from '../src/main/ops/context.ts';
-import { activeToolCount, runAgentdTool } from '../src/main/ops/tools.ts';
+import { runAgentdTool } from '../src/main/ops/tools.ts';
 import { lastCharacter, pickFolder, type PickKind, saveLastCharacter, savePickFolder } from '../src/main/placement/store.ts';
+import { processAlive } from '../src/main/platform/index.ts';
 import { catalogPackage, UnloadablePackages } from '../src/main/renderer/unloadable.ts';
 import { type Character, Roster } from '../src/main/roster.ts';
 import { opsContext, supervisor } from './ops-context.ts';
@@ -931,7 +932,7 @@ over('cancelling a model\'s conversion ends every process and deletes every file
   mkdirSync(tools);
   catalog(f, ['si', 'aster']);
   // A conversion that never ends, with a process of its own that ignores SIGTERM, holds its pipes and writes while it lives.
-  const lives = join(f.dir, 'lives');
+  const lives = join(f.dir, 'lives'), pid = join(f.dir, 'pid');
   writeFileSync(join(tools, 'model_tool.mjs'), `
     import { spawn } from 'node:child_process';
     import { writeFileSync } from 'node:fs';
@@ -940,6 +941,7 @@ over('cancelling a model\'s conversion ends every process and deletes every file
     if (args[0] === 'inspect') console.log(${JSON.stringify(JSON.stringify(modelLine()))});
     else if (args[0] === 'build') {
       writeFileSync(join(scratch, 'half'), 'x');
+      writeFileSync(${JSON.stringify(pid)}, String(process.pid));
       spawn(process.execPath, ['-e', 'process.on("SIGTERM", () => {}); console.log(JSON.stringify({ event: "progress", stage: "textures", fraction: 0.2 })); setInterval(() => require("node:fs").appendFileSync(process.argv[1], "."), 20)', ${JSON.stringify(lives)}],
         { stdio: 'inherit' });
       setInterval(() => {}, 1000);
@@ -954,7 +956,7 @@ over('cancelling a model\'s conversion ends every process and deletes every file
   assert.ok(await until(10, () => existsSync(lives)));
   assert.deepEqual([f.switcher.held, await f.call('character.switchTo', 'aster')], [false, { ok: true }]);
   assert.deepEqual(await f.import({ step: 'cancel', task }), { ok: true });
-  assert.deepEqual([readdirSync(MODELS(f)), activeToolCount(), (await state()).running, (await start).reason], [[], 0, false, 'cancelled']);
+  assert.deepEqual([readdirSync(MODELS(f)), processAlive(Number(readFileSync(pid, 'utf8'))), (await state()).running, (await start).reason], [[], false, false, 'cancelled']);
   const written = () => readFileSync(lives).length;
   assert.ok(await until(5, async () => { const before = written(); await sleep(200); return written() === before; }), 'the process the tool started is gone');
   assert.deepEqual(f.ran('install'), []);
