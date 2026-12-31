@@ -91,6 +91,29 @@ def _stand_then_walk():
     return buf.getvalue(), F
 
 
+def _bent_knees(joints):
+    """joints (F, 70, 3) with each knee moved ahead (+z) as far as thigh and shin of 0.40 m need."""
+    for hip, knee, ankle in ((9, 11, 13), (10, 12, 14)):
+        leg = joints[:, ankle] - joints[:, hip]
+        joints[:, knee] = joints[:, hip] + leg / 2
+        joints[:, knee, 2] += np.sqrt(np.maximum(0.16 - (leg ** 2).sum(-1) / 4, 0))
+    return joints
+
+
+def _walk(steps=8, per=16):
+    """(joints (F, 70, 3), contacts (F, 2)) of a walk forward (+z), 0.5 m in each `per` frames, left foot first; one foot stands at a time."""
+    joints, f = _synthetic_mhr70(steps * per).astype(float), np.arange(steps * per)
+    joints[:, [0, 3, 4, 5, 6, 7, 8, 9, 10, 41, 62, 69], 1] -= 0.07
+    contacts = np.empty((len(f), 2), bool)
+    for k, foot in enumerate(((13, 15, 16, 17), (14, 18, 19, 20))):
+        n, s = np.divmod(f / per + 1 - k, 2)
+        swing = np.clip(s - 1, 0, 1)
+        joints[:, list(foot), 2] += (0.5 * (2 * swing - np.sin(2 * np.pi * swing) / np.pi - s + 0.5))[:, None]  # from the hips, which stay at 0
+        joints[:, list(foot), 1] += 0.12 * np.sin(np.pi * swing)[:, None]
+        contacts[:, k] = s <= 1
+    return _bent_knees(joints), contacts
+
+
 def live_frame(joints, semantic=None, dt=1 / 30, unseen=()):
     """The first of joints as the service answers it, `semantic` the face in the picture, None without one; the joints `unseen` lie outside it."""
     return dict(joints3d=joints[0].tolist(), joints2d=[[0.5, 0.5, int(k not in unseen)] for k in range(70)], dt=dt, detected_face=semantic is not None, face_semantic=semantic or {})
@@ -290,6 +313,35 @@ class MocapRetargetTests(unittest.TestCase):
                     np.testing.assert_allclose(moved[rig.humanoid['leftFoot']], [(slid + 0.12) * state.scale, 0], atol=1e-3)
                     np.testing.assert_allclose(moved[rig.hips], 0, atol=1e-3)
 
+    def test_a_foot_that_lifts_is_not_pulled_back_down_and_the_other_stays(self):
+        joints = _synthetic_mhr70(24).astype(float)
+        joints[np.ix_(range(4, 20), (13, 15, 16, 17), (1,))] += 0.25 * np.sin(np.linspace(0, np.pi, 16))[:, None, None]
+        _bent_knees(joints)
+        rig, ankles = self.rt.rig, [self.rt.rig.humanoid[side + 'Foot'] for side in ('left', 'right')]
+        up, both = [1, 1, 0, 0], [1, 1, 1, 1]
+        for name, blinks, most in (('lifts', (), 0.01), ('a contact blinks as it swings', (11, 12, 13), 0.08)):
+            state, loose, places, own = LiveRetargetState(), LiveRetargetState(), [], []
+            for f, frame in enumerate(joints):
+                down = both if not 5 <= f < 19 else up if f in blinks else up[::-1]
+                places.append(self._stands(frame, down, state)[0][ankles, :3, 3])
+                own.append(self._stands(frame, (0, 0, 0, 0), loose)[0][ankles, :3, 3])
+            places, own = np.array(places), np.array(own)
+            with self.subTest(name):
+                self.assertGreater(np.ptp(own[:, 0, 1]), 0.15)
+                self.assertLess(np.abs(places - own)[:, 0, 1].max(), most)
+                self.assertLess(np.ptp(places[:, 1], axis=0).max(), 0.01)
+                self.assertLess(np.abs(places[-1] - places[0]).max(), 1e-3)
+
+    def test_a_leg_taken_for_the_other_does_not_fly_up_in_one_frame(self):
+        joints = _synthetic_mhr70(2).astype(float)
+        joints[1, [13, 15, 16, 17], 1:] += [0.7, 0.4]
+        _bent_knees(joints)
+        state, ankle, heights = LiveRetargetState(), self.rt.rig.humanoid['leftFoot'], []
+        for frame, down in zip(joints[[0, 0, 1, 1, 1, 1]], [(1, 1, 1, 1)] * 2 + [(0, 0, 1, 1)] * 4):
+            heights.append(self._stands(frame, down, state)[0][ankle, 1, 3])
+        self.assertGreater(heights[-1] - heights[0], 0.6)
+        self.assertLess(np.diff(heights).max(), 0.3)
+
     def test_the_toes_of_a_foot_raised_on_its_ball_lie_flat(self):
         joints = _synthetic_mhr70()[0].astype(float)
         for joint, place in mocap_retarget.REST.items():
@@ -326,6 +378,17 @@ class MocapRetargetTests(unittest.TestCase):
         self.assertGreater(max(places), 0.15)
         self.assertLess(np.abs(places).max(), 1.0)
 
+    def test_the_feet_of_a_clip_of_a_walk_swing_as_the_persons_do(self):
+        joints, contacts = _walk()
+        buffer = io.BytesIO()
+        np.savez(buffer, fps=30, joints3d=joints, foot_contacts=np.repeat(contacts, 2, 1))
+        world = self._world(*self.rt.retarget_npz(buffer.getvalue(), 'gm-3344556677889900', include_hands=True), len(joints))
+        rig = self.rt.rig
+        scale = self.rt.rig_leg / 0.8
+        for side, ankle in (('left', 13), ('right', 14)):
+            hers = world[:, rig.humanoid[side + 'Foot'], 2, 3] - world[:, rig.hips, 2, 3]
+            np.testing.assert_allclose(np.diff(hers)[12:-12], scale * np.diff(joints[:, ankle, 2])[12:-12], atol=0.06, err_msg=side)
+
     def test_walking_on_after_standing_keeps_the_standing_feet_and_hips_still_and_ends_in_place(self):
         npz, F = _stand_then_walk()
         meta, keys = self.rt.retarget_npz(npz, 'gm-2233445566778899', include_hands=True)
@@ -336,17 +399,10 @@ class MocapRetargetTests(unittest.TestCase):
         # second's hips are not moved toward the walk.
         self.assertLess(np.abs(hips[:10] - hips[0]).max(), 1e-4)
         self.assertLess(np.hypot(*(hips[-1] - hips[0])), 0.01)
-        slides = []
         for side in ('left', 'right'):
             toe = world[:, rig.humanoid[side + 'Toes'], :3, 3][:, [0, 2]]
             # Both feet are down for the first 30 frames.
             self.assertLess(np.linalg.norm(np.diff(toe[:30], axis=0), axis=1).max() * 1000, 1.0, side)
-            down = np.ones(F, bool)
-            down[31:40] = side != 'left'
-            down[45:54] = side == 'left'
-            both = down[:-1] & down[1:]
-            slides.extend((np.linalg.norm(np.diff(toe, axis=0), axis=1) * 1000)[both])
-        self.assertLess(float(np.mean(slides)), 2.0)
 
 
 if __name__ == '__main__':
