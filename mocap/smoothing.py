@@ -11,7 +11,7 @@ AROUND = 0.35  # seconds from a picture beyond which others say nothing about it
 # A joint goes along a parabola through its places around a picture. The parabola pays to leave their mean: STILL while the joint is still, LEAST
 # while it is quick, and at QUICK m/s all but 1/e of the way from the one to the other.
 STILL, LEAST, QUICK = 10.0, 0.1, 0.33
-SPIKE = 0.12, 1.5  # metres, and shares of the way between the pictures around it: a limb further off for one picture was not there
+SPIKE = 0.3, 1.0  # metres, and shares of the way between the pictures around it: a limb further off for one picture was not there
 SUDDEN = 0.8, 12.0  # radians and radians a second: a turn beyond their sum is front taken for back, not a turn
 AGAIN = 0.5  # radians from where the body was, or would be had it gone on turning, within which it is taken to be back
 LATELY = 0.15  # seconds before such a turn that tell how fast the body turned
@@ -19,10 +19,11 @@ LONE = 0.5, 1.5  # radians, and shares of the turn between the pictures around i
 BELIEVED, BELIEVED_WHOLE = 0.12, 0.30  # seconds of pictures that agree on such a turn until it is true, live and in a video that is all there
 TURNING = 12.0  # radians a second in which the body then turns there
 LEAP = 0.3, 10.0  # metres and m/s: an ankle that goes further than their sum from one picture to the next is that of the other leg
-LEAPT = 0.35  # seconds after which it is there all the same
+LEAPT = 0.35  # seconds after which it is there all the same; if it leapt within BELIEVED of the first picture, once it is there for longer than it was elsewhere
 UNSEEN_LEG, UNSEEN_ARM = 0.3, 0.1  # cutoff in Hz of a limb outside the picture, which is a guess that changes with every picture
 SEEN = 1000.0  # and of one inside, which PoseSmoother has steadied already
 LET_GO = 12.0  # how fast the first grows to the second, as an exponent a second
+FASTEST = 20.0  # radians a second: a limb whose place in the pictures leaps turns there no faster
 # Of the left and right leg, upper arm, and forearm with its hand: the joint it hangs from, its own, those of which one in the
 # picture shows it, and its cutoff while none is.
 LIMBS = ((9, [11, 13, 15, 16, 17], [11, 13], UNSEEN_LEG), (10, [12, 14, 18, 19, 20], [12, 14], UNSEEN_LEG),
@@ -85,6 +86,7 @@ class PoseSmoother:
         self._last = None  # the last picture whose turn was believed
         self._since = 0.0  # when the pictures doubted since then began to agree on a turn
         self._legs = None  # the last picture whose legs had not leapt
+        self._began = None  # when the first picture was
         self._told = None  # (its time, the way it faced, its joints, the turn of the whole body in them)
         # The last sudden turn: the way back to before it, what else differed there, as the joints lie now, and the share of both still to go.
         self._back, self._change, self._left = np.zeros(3), 0.0, 0.0
@@ -92,7 +94,9 @@ class PoseSmoother:
     def add(self, t, params, joints):
         """The pose in the picture at t seconds: its MHR parameters and the 70 joints in metres."""
         new = _Picture(t, _from_euler(np.asarray(params[ROOT], float)), _apart(joints - joints[HIPS].mean(0)))
-        if self._last is not None:
+        if self._last is None:
+            self._began = t
+        else:
             self._find_lone(new)
             before, off = self._pictures[-1], _angle(new.turn, self._last.turn)
             most = SUDDEN[0] + SUDDEN[1] * (t - before.t)
@@ -132,7 +136,8 @@ class PoseSmoother:
     def _keep_legs(self, new):
         """Legs that leap are the left one taken for the right one: until they are back they stay where they were."""
         legs = self._legs
-        if legs is not None and legs.facing == new.facing and new.t - legs.t < LEAPT:
+        seen = 0.0 if legs is None else legs.t - self._began
+        if legs is not None and legs.facing == new.facing and new.t - legs.t < (LEAPT if seen >= BELIEVED else seen):
             if (np.linalg.norm(new.joints[ANKLES] - legs.joints[ANKLES], axis=1) > LEAP[0] + LEAP[1] * (new.t - self._pictures[-1].t)).any():
                 new.joints[BOTH_LEGS] = legs.joints[BOTH_LEGS]
                 return
@@ -236,7 +241,8 @@ class _Limb:
     def __call__(self, x, dt):
         if self.x is None:
             self.x = x
-        share, turn = _share(self.cutoff, dt), _between(self.x[0], x[0])
+        turn = _between(self.x[0], x[0])
+        share = min(_share(self.cutoff, dt), FASTEST * dt / max(np.linalg.norm(turn), 1e-9))
         self.x = (self.x + share * (x @ _matrix(turn) - self.x)) @ _matrix(share * turn).T
         return self.x
 

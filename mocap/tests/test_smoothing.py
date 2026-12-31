@@ -144,6 +144,33 @@ class SmoothingTests(unittest.TestCase):
                 out.append(smoother.tell())
             self.assertLess(np.abs(np.array(out) - stands).max(), .02, rate)
 
+    def test_legs_taken_for_each_other_at_first_do_not_stay_crossed(self):
+        """They are held where they were for no longer than they had been there."""
+        stands = body([0, 0, 0], 0) - body([0, 0, 0], 0)[[9, 10]].mean(axis=0)
+        left, right = [11, 13, 15, 16, 17], [12, 14, 18, 19, 20]
+        stands[left] += [.2, 0, 0]
+        stands[right] -= [.2, 0, 0]
+        crossed = stands.copy()
+        crossed[left], crossed[right] = stands[right], stands[left]
+        for rate in (24, 30, 60):
+            for wrong in (1, 3):
+                smoother, out = smoothing.PoseSmoother(), []
+                for k in range(rate):
+                    smoother.add(k / rate, parameters([0, 0, 0], 0), crossed if k < wrong else stands)
+                    if k:
+                        out.append(smoother.tell())
+                self.assertLess(np.abs(np.array(out[2 * wrong:]) - stands).max(), .1, (rate, wrong))
+
+    def test_an_arm_seen_elsewhere_for_good_goes_there_and_does_not_leap(self):
+        for rate in (24, 30, 60):
+            out = follow(STANDS * 2 * rate, HANGS * rate + [2.6] * rate, rate)
+            way = out[:, ELBOW] - out[:, SHOULDER]
+            way /= np.linalg.norm(way, axis=-1, keepdims=True)
+            steps = np.radians([degrees(a, b) for a, b in zip(way, way[1:])])
+            self.assertLess(steps.max(), 1.01 * smoothing.FASTEST / rate, rate)
+            there = body([0, 0, 0], 2.6)[ELBOW] - body([0, 0, 0], 2.6)[SHOULDER]
+            self.assertLess(degrees(way[-1], there / np.linalg.norm(there)), 4, rate)
+
     def test_a_sudden_turn_that_is_true_does_not_cross_the_legs(self):
         """Each foot of a wide stance rightly changes sides with it, as far as if it were taken for the other one."""
         wide = body([0, 0, 0], 0)
