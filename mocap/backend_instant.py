@@ -10,6 +10,7 @@ import numpy as np
 
 from .backdrop import Backdrop
 from .face_mapper import FaceModel, HeadRoiFaceTracker
+from .fit import INNER, TimedFit, with_outputs
 from .ground import Ground, Steps
 from .sequence import pack_sequence
 from .smoothing import LimbSmoother, PoseSmoother, steady_whole
@@ -90,6 +91,7 @@ class InstantHmrBackend:
         self._loaded, self._loading = False, threading.Lock()
         self._face_model = FaceModel(self.weights_dir / 'face_landmarker.task')
         self._face_pool = ThreadPoolExecutor(1, 'mocap-face')
+        self._mirror_pool = ThreadPoolExecutor(1, 'mocap-mirror')
 
     @property
     def weights_ready(self):
@@ -106,7 +108,7 @@ class InstantHmrBackend:
         blank = np.zeros((MOTION_SIDE, MOTION_SIDE, 3), np.uint8)
         whole = np.array(WHOLE) * MOTION_SIDE
         self._detect_person(blank, None, whole, lambda box: 1.0)
-        self._fit_body(blank, whole, whole)
+        self._fit_views(blank, whole, whole, True)
 
     def _ensure_loaded(self):
         with self._loading:
@@ -165,8 +167,11 @@ class InstantHmrBackend:
         self._strides = np.concatenate(strides)
 
         hmr = object.__new__(InstantHMR)
-        # The worker thread alone runs the network: a captured CUDA graph may not be run from several threads.
-        hmr.network = ort.InferenceSession(str(self.onnx_path), options(2), providers=network_providers)
+        # With CUDA the worker thread alone runs the network: a captured graph may not be run from several threads.
+        network = with_outputs(self.onnx_path, INNER)
+        hmr.network = ort.InferenceSession(network, options(2), providers=network_providers)
+        # One session works on two pictures at once slower than two do.
+        self._mirror_network = hmr.network if self.device == 'cuda' else ort.InferenceSession(network, options(2), providers=network_providers)
         meta = hmr.network.get_modelmeta().custom_metadata_map
         hmr.input_size = int(meta['image_size'])
         hmr.cliff_focal = meta.get('cliff_focal', 'true') == 'true'
@@ -177,6 +182,8 @@ class InstantHmrBackend:
         hmr.provider = hmr.network.get_providers()[0]
         if hmr.provider == 'CUDAExecutionProvider':
             hmr._bind_cuda_graph(ort)
+            for name in INNER:
+                hmr._binding.bind_output(name, 'cuda', 0)
 
         hmr.body = ort.InferenceSession(str(self.mhr_body_path), options(4, batch=1), providers=['CPUExecutionProvider'])
         self._joints_only = ort.RunOptions()
@@ -229,7 +236,7 @@ class InstantHmrBackend:
         area = (a[2:] - a[:2]).prod() + (boxes[:, 2:] - boxes[:, :2]).prod(axis=1) - inter
         return inter / np.maximum(area, 1e-12)
 
-    def _fit_body(self, bgr, box, camera):
+    def _fit_body(self, network, bgr, box, camera):
         """InstantHMR's _estimate_fit of the person in `box`, filmed by the camera of the picture whose box is `camera`; both are
         in pixels of `bgr`, which may show a part of that picture or more than it."""
         size, principal = camera[2:] - camera[:2], (camera[:2] + camera[2:]) / 2
@@ -237,9 +244,27 @@ class InstantHmrBackend:
         centre, half = (box[:2] + box[2:]) / 2, (box[2:] - box[:2]) * self._gt_box / 2
         crop, cliff, square = self._hmr._crop(bgr, np.r_[centre - half, centre + half], self._hmr.scales[0], focal)
         cliff[:2] = np.arctan((centre - principal) / focal)
-        return self._hmr._run_fit({
-            'image': np.ascontiguousarray(crop[None, ..., ::-1]), 'cliff_cond': cliff[None],
-            'crop_box': np.array([square], np.float32), 'cam': np.array([[focal, *principal]], np.float32)})
+        feeds = {'image': np.ascontiguousarray(crop[None, ..., ::-1]), 'cliff_cond': cliff[None],
+                 'crop_box': np.array([square], np.float32), 'cam': np.array([[focal, *principal]], np.float32)}
+        names, binding = ['mhr_params', 'shape_params', 'cam_trans', 'joints_2d', *INNER], self._hmr._binding
+        if binding is None:
+            return dict(zip(names, network.run(names, feeds)))
+        for name, value in feeds.items():
+            self._hmr._inputs[name].update_inplace(value)
+        network.run_with_iobinding(binding)
+        return dict(zip(names, (out.numpy() for out in binding.get_outputs())))
+
+    def _fit_views(self, bgr, box, camera, both):
+        """_fit_body of the picture and of its mirror image, with the joints of that where they are in the picture; None for it unless `both`."""
+        def mirrored():
+            view = self._fit_body(self._mirror_network, bgr[:, ::-1], *((b * [-1, 1, -1, 1] + [bgr.shape[1], 0] * 2)[[2, 1, 0, 3]] for b in (box, camera)))
+            return dict(view, joints_2d=view['joints_2d'] * [-1, 1] + [bgr.shape[1], 0])
+        if not both:
+            return self._fit_body(self._hmr.network, bgr, box, camera), None
+        if self.device == 'cuda':
+            return self._fit_body(self._hmr.network, bgr, box, camera), mirrored()
+        other = self._mirror_pool.submit(mirrored)  # Core ML works on two at once in little more time than on one
+        return self._fit_body(self._hmr.network, bgr, box, camera), other.result()
 
     def _find_person(self, bgr, st, t, region=WHOLE, video=WHOLE):
         """Whether the followed person is in `bgr`, the part `region` of the whole picture. st['person'] is {} at first and again
@@ -328,18 +353,18 @@ class InstantHmrBackend:
         size = np.array([w / (region[2] - region[0]), h / (region[3] - region[1])] * 2)
         return size, np.array([region[0], region[1]] * 2) * size
 
-    def _frame_pose(self, bgr, box, region=WHOLE, video=WHOLE):
-        """((MHR parameters, shape), where the 70 joints are, which of them are in the picture) of the person in `box`; `box`, `region`,
-        `video` and the joints' places are in fractions of the whole picture, `bgr` is its part `region` and `video` the part that
-        the camera filmed."""
+    def _frame_pose(self, bgr, box, timed, t, region=WHOLE, video=WHOLE):
+        """((MHR parameters, shape), where the 70 joints are, which of them are in the picture) of the person in `box` at t seconds, by
+        their TimedFit; `box`, `region`, `video` and the joints' places are in fractions of the whole picture, `bgr` is its part `region`
+        and `video` the part that the camera filmed."""
         size, origin = self._scale(bgr, region)
-        est = self._fit_body(bgr, box * size - origin, video * size - origin)
-        flat = (est['joints_2d'][0] + origin[:2]) / size[:2]
+        views = self._fit_views(bgr, box * size - origin, video * size - origin, timed.wants_mirror(t))
+        params, shape, flat = timed(t, *(view and dict(view, joints_2d=(view['joints_2d'] + origin[:2]) / size[:2]) for view in views))
         shown = np.r_[np.maximum(video[:2], region[:2]), np.minimum(video[2:], region[2:])]
         # A joint guessed beyond the edge lies just within it at times.
         inner = SEEN_MARGIN * (shown[2:] - shown[:2])
         seen = ((flat >= shown[:2] + inner) & (flat <= shown[2:] - inner)).all(axis=1)
-        return (est['mhr_params'][0], est['shape_params'][0]), flat, seen
+        return (params, shape), flat, seen
 
     def _joints(self, params, shape):
         """The MHR-70 joints in RH Y-up metres, in the camera's axes."""
@@ -394,8 +419,9 @@ class InstantHmrBackend:
                 if 'known' not in person:
                     person['known'] = True
                     parts.append([])
+                    timed = TimedFit()
                 if found:  # else the pose before stays
-                    pose, flat, seen = self._frame_pose(bgr, person['bbox'])
+                    pose, flat, seen = self._frame_pose(bgr, person['bbox'], timed, i * dt)
                     flat = flat * [bgr.shape[1] / bgr.shape[0], 1]
                 parts[-1].append((pose, flat, seen, backdrop(bgr, WHOLE, person['bbox']) if found else None))
         if not parts:
@@ -434,6 +460,7 @@ class InstantHmrBackend:
             'backdrop': Backdrop(),
             'doubt': None,  # where else a video was found at the last look
             'part': WHOLE,  # what was asked for when it was last not the whole for the video's sake
+            'timed': None,  # the TimedFit of the followed person
             'fitted': None,  # the last _frame_pose
             'looks': {},  # how each part looked since the followed person last changed, by its region
             'looked': 0.0,  # when that was
@@ -530,6 +557,8 @@ class InstantHmrBackend:
         if box is None:
             return frame
         face = None
+        if frame['new']:
+            st['timed'] = TimedFit()
         if frame['new'] and st['face'] is not None:
             self._face_pool.submit(st['face'].reset)  # after the face of the picture before
         if include_face:
@@ -539,7 +568,7 @@ class InstantHmrBackend:
             face = self._face_pool.submit(st['face'].step_bgr, bgr, person_bbox=box * size - origin, dt=dt)
 
         if not frame['still']:
-            st['fitted'] = _, flat, _ = self._frame_pose(bgr, box, region, video)
+            st['fitted'] = _, flat, _ = self._frame_pose(bgr, box, st['timed'], frame['t'], region, video)
             inside = np.clip(flat, video[:2], video[2:])
             joints = np.r_[inside.min(axis=0), inside.max(axis=0)]
             around = st['track']['around'] if frame['detected'] is None else frame['detected'] - joints

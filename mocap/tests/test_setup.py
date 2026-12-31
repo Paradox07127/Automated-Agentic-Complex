@@ -7,8 +7,10 @@ import types
 import unittest
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from mocap import setup_mac, setup_windows  # noqa: E402
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT), str(ROOT / 'tools/release')]
+import build_mocap_component  # noqa: E402
+from mocap import backend_instant, setup_mac, setup_windows  # noqa: E402
 
 
 class SetupTests(unittest.TestCase):
@@ -53,6 +55,18 @@ class SetupTests(unittest.TestCase):
                 exec(setup_windows.LOAD, {})
             if not needs_torch:
                 self.assertFalse(ended.exception.code)
+
+    def test_a_built_component_is_tried_out_on_the_backend_as_it_is(self):
+        """The script runs in the component's own Python: a call that the backend no longer takes shows nowhere else before a build ends."""
+        backend = mock.create_autospec(backend_instant.InstantHmrBackend, instance=True, _hmr=types.SimpleNamespace(provider='GPU'),
+                                       _face_model=mock.Mock())
+        backend._frame_pose.return_value = ('parameters', 'shape'), 'places', 'seen'
+        with mock.patch.object(backend_instant, 'InstantHmrBackend', return_value=backend), \
+                mock.patch.object(sys, 'argv', ['-c', '', '', '']), mock.patch.object(sys, 'path', sys.path[:]), \
+                self.assertRaises(SystemExit) as ended:
+            exec(build_mocap_component.LOAD, {})
+        self.assertFalse(ended.exception.code)
+        backend._joints.assert_called_once_with('parameters', 'shape')
 
 
 if __name__ == '__main__':

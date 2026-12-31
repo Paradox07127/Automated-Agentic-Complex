@@ -13,6 +13,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from mocap.backend_instant import WHOLE, Ground, InstantHmrBackend, LimbSmoother  # noqa: E402
+from mocap.fit import INNER, SIDES  # noqa: E402
 
 SIZE = 416
 DANCER = (100, 100, 60, 140)  # centre x, centre y, width, height
@@ -32,17 +33,20 @@ def _backend():
             row[:6] = [x, y, np.log(w), np.log(h), 1.0, score]
         return [pred]
 
-    def fit(bgr, box, camera):
+    def fit(bgr, box, camera, both):
         be.fitted.append(box)
         flat = be.joints(box).reshape(2, 2)
-        return {'joints_2d': np.concatenate([np.repeat(flat[:1], 35, 0), np.repeat(flat[1:], 35, 0)])[None], 'mhr_params': np.zeros((1, 204)), 'shape_params': np.zeros((1, 4)), 'cam_trans': np.zeros((1, 3))}
+        flat = np.concatenate([np.repeat(flat[:1], 35, 0), np.repeat(flat[1:], 35, 0)])
+        return [{'joints_2d': joints[None], 'mhr_params': np.zeros((1, 204)), 'shape_params': np.zeros((1, 4)),
+                 **{name: np.zeros((1, *shape)) for name, shape in zip(INNER, ((68,), (60, 68), (60,)))}}
+                for joints in (flat, flat[SIDES])]
     be._det = types.SimpleNamespace(get_inputs=lambda: [types.SimpleNamespace(name='images')], run=detect)
     be._det_size, be._grid, be._strides = SIZE, np.zeros((8, 2)), np.ones((8, 1))
     be._cv2 = types.SimpleNamespace(resize=lambda img, size, interpolation=None: np.zeros((size[1], size[0]) + img.shape[2:]),
                                     INTER_AREA=None)
     be._hmr = types.SimpleNamespace(focal_px=lambda h, w: 100.0, body=types.SimpleNamespace(
         run=lambda names, feeds, opts: [np.zeros((1, 70, 3), np.float32)]))
-    be._fit_body = fit
+    be._fit_views = fit
     be._unchanged = lambda st, patches, region: False  # the scene changes, its pictures do not
     be._look_for_video = lambda st, bgr: st.update(be.video)
     be._joints_only = None
