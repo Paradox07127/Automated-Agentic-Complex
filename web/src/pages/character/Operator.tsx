@@ -28,7 +28,7 @@ import { MotionSwitches, MotionTable } from './MotionTable';
 import { Panel } from './Panel';
 import { PersonaPane } from './PersonaPane';
 import { Rail, type RailItem } from './Rail';
-import { failed, firstPick, useSceneReport, type SceneReport } from './operatorScene';
+import { failed, firstPick, showHer, useSceneReport, type SceneReport } from './operatorScene';
 import { herMotionReason, playHerMotion } from './api';
 import { go, goTo } from './Side';
 import { Stage, StageSkel, type StageMode } from './Stage';
@@ -280,10 +280,9 @@ export function Operator(p: OperatorProps) {
   };
   const library = removing ? { ...p.library, busy: true } : p.library;
 
-  // A hidden avatar owns no renderer process: showing her starts it, a restart does nothing.
   const hidden = look.visible === false;
   const wake = hidden
-    ? { label: t('name.show'), onClick: () => void getBridge().avatar.setVisible(true).catch(failed(t('name.show'), p.toast)) }
+    ? { label: t('name.show'), onClick: () => showHer(p.toast) }
     : { label: t('name.restart'), onClick: p.onRestart };
   const unread = p.actions == null && <Skel rows={8} still={p.motionsUnread} />;
   const table = unread || (

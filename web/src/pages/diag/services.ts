@@ -30,6 +30,8 @@ interface Reads {
   /** agentd is gone: the time of the last data (0 when nothing was read). */
   staleAt: number | null;
   runtime: RuntimeSnapshot;
+  /** useOffDesktop's: a restart cannot bring her. */
+  away: 'hidden' | 'noModel' | 'none' | null;
   health: Health;
   /** The engine's own read is on its way. */
   engineReading: boolean;
@@ -61,6 +63,8 @@ interface Reading {
   to?: NavTarget;
   /** The process a restart of it restarts. */
   restart?: SupervisorTarget;
+  /** She is hidden: a restart does nothing, 显示角色 starts her. */
+  hidden?: true;
 }
 
 export interface ServiceRow extends Reading {
@@ -189,7 +193,7 @@ function avatar(r: Reads): Reading {
   const { fps, p95, scale, over, why } = r.frames;
   const seen = !fps ? why : over === 0 ? t('diag:overview.avatar.steady') : r.dev ? t('diag:overview.avatar.overBudget', { count: over }) : null;
   return {
-    ...fromProcess(p, p.tone === 'running' ? seen : t('diag:overview.avatar.hidden')),
+    ...fromProcess(p, p.tone === 'running' ? seen : t(r.away === 'none' ? 'character:page.empty' : r.away === 'noModel' ? 'character:name.noModel' : 'diag:overview.avatar.hidden')),
     sub: r.dev && fps != null ? joined(`${Math.round(fps)} fps`, p95 != null ? `P95 ${p95.toFixed(1)} ms` : null, scale != null ? t('diag:overview.avatar.scale', { scale }) : null) : null,
   };
 }
@@ -250,7 +254,7 @@ export function servicesOf(r: Reads): { rows: ServiceRow[]; off: PluginId[] } {
   const helper = processesOf(r.runtime, null, null).find((p) => p.key === 'helper');
   const read = {
     agentd: () => ({ ...agentd(r), ...restart('agentd') }),
-    avatar: () => ({ ...avatar(r), ...restart('avatar') }),
+    avatar: () => ({ ...avatar(r), ...(r.away === 'hidden' ? { hidden: true as const } : r.away === null && restart('avatar')) }),
     shell: () => ({
       ...ok(t('common:status.running')),
       sub: r.dev && r.app ? joined(r.app.build ? t('diag:overview.source.packaged') : t('diag:overview.source.development'), r.app.buildGit.slice(0, 9)) : null,

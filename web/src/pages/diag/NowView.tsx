@@ -12,7 +12,7 @@ import type { RenderSample, WireDiagState, WireVoice } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { ttsText, voiceLamp, voiceState } from '../../domain/voiceState';
 import { HOUR } from '../../domain/units';
-import { Btn, ReadIssue, Kbd, type KbdItem, Menu, pageKeysOff } from '../../ui';
+import { Btn, ReadIssue, Kbd, type KbdItem, Menu, type MenuItem, pageKeysOff } from '../../ui';
 import { StatusLamp } from '../../ui/game';
 import { AwayKeys } from '../../features/fix';
 import { Confirm } from '../../shell/feedback';
@@ -21,7 +21,9 @@ import { toast } from '../../shell/toast';
 import { navigate as go, useParam } from '../../shell/nav';
 import { useNow } from '../../shell/clock';
 import { usePlugins } from '../../shell/plugins';
+import { useOffDesktop } from '../../features/character/useHostCharacter';
 import { useOverview } from '../../data/overview';
+import { showHer } from '../character/operatorScene';
 import type { RowId } from './coverage';
 import { ErrorsView } from './ErrorsView';
 import { Overview } from './Overview';
@@ -63,7 +65,7 @@ export interface NowViewProps {
 
 /** The tabs that show how things stand now, under one live lamp; each reads only what it shows. */
 export function NowView({ tab, tabs, count, dev }: NowViewProps) {
-  const { t } = useTranslation(['diag', 'common', 'settings']);
+  const { t } = useTranslation(['diag', 'common', 'settings', 'character']);
   const qc = useQueryClient();
   const item = useParam('item');
   const turn = useParam('turn');
@@ -83,6 +85,7 @@ export function NowView({ tab, tabs, count, dev }: NowViewProps) {
   const renderAvailable = getBridge().capabilities.avatar;
   const samples = useRenderStats(renderAvailable && overview && !paused, overviewReads);
   const runtime = useRuntimeSnapshot();
+  const away = useOffDesktop();
   const act = useDiagActions(now);
 
   const turnsRead = useRef<{ at: number; timer?: ReturnType<typeof setTimeout> }>({ at: -TURNS_READ_MS });
@@ -172,6 +175,7 @@ export function NowView({ tab, tabs, count, dev }: NowViewProps) {
           now,
           staleAt,
           runtime,
+          away,
           health,
           engineReading: plugins.light_ai && engine.isPending,
           model: engine.data?.model ?? null,
@@ -192,6 +196,13 @@ export function NowView({ tab, tabs, count, dev }: NowViewProps) {
   const bad = services?.rows.filter((r) => r.state === 'failed').length ?? 0;
   const log = (id: RowId) => logOf(id, runtime, d);
   const hourTurns = (turns.data ?? []).filter((x) => x.started_at >= now - HOUR);
+
+  // A restart does nothing for one who is hidden or cannot be drawn.
+  const hers: MenuItem[] = away === 'hidden' ? [{ kind: 'item', label: t('character:name.show'), onSelect: () => showHer(toast) }] : away ? [] : [
+    { kind: 'item', label: t('shared.restartAvatar'), onSelect: () => setConfirm('avatar') },
+    { kind: 'sep' },
+    { kind: 'item', label: t('now.restartAll'), danger: true, onSelect: () => setConfirm('all') },
+  ];
 
   useEffect(() => {
     if (!dev) return;
@@ -278,9 +289,7 @@ export function NowView({ tab, tabs, count, dev }: NowViewProps) {
               align="right"
               items={[
                 { kind: 'item', label: t('common:actions.restartBackgroundService'), onSelect: () => setConfirm('agentd') },
-                { kind: 'item', label: t('shared.restartAvatar'), onSelect: () => setConfirm('avatar') },
-                { kind: 'sep' },
-                { kind: 'item', label: t('now.restartAll'), danger: true, onSelect: () => setConfirm('all') },
+                ...hers,
               ]}
             />
           </>

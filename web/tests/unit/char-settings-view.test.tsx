@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
+import type { RuntimeProcess, RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { CharTab } from '../../src/pages/settings/sections';
 import { useNative } from '../../src/data/settings';
@@ -191,17 +192,63 @@ describe('CharGroup', () => {
     expect([isDisabled(edge), whyOff(edge)]).toEqual([true, '「立体窗口」打开时用不到']);
   });
 
-  it.each([
-    ['stopped', '角色现在不在桌面上，显示出来才能调'],
-    ['failed', '角色画面未运行，请先点「重启角色画面」'],
-  ] as const)('says why her size and standing line cannot be set while her process is %s', async (state, why) => {
+  /** Her renderer in this state; `hidden`: by the user, `model`: false for a character without one, `told`: false before agentd
+   *  says who is current, `library`: false for one without characters. */
+  const drawn = async (state: RuntimeProcess['state'], { hidden = false, model = true, told = true, library = true } = {}) => {
     const now = await getBridge().app.runtime();
-    vi.spyOn(getBridge().app, 'onRuntime').mockImplementation((cb) => (cb({ ...now, processes: { ...now.processes, avatar: { ...now.processes.avatar, state } }, avatar: { ...now.avatar, ground: null } }), () => {}));
+    const readers: ((s: RuntimeSnapshot) => void)[] = [];
+    const at = (state: RuntimeProcess['state'], hidden: boolean) => ({ ...now, visibility: { hidden }, processes: { ...now.processes, avatar: { ...now.processes.avatar, state } },
+      character: { ...now.character, ...((!told || !library) && { current: null }) }, avatar: { ...now.avatar, ground: null, ...(!library && { character: null }) } });
+    vi.spyOn(getBridge().app, 'onRuntime').mockImplementation((cb) => (readers.push(cb), cb(at(state, hidden)), () => {}));
+    const roster = await getBridge().character.list();
+    vi.spyOn(getBridge().character, 'list').mockResolvedValue(library ? roster.map((c) => ({ ...c, active: c.active && told, renderEnabled: model })) : []);
+    vi.spyOn(getBridge().avatar, 'setVisible').mockImplementation(async (on) => readers.forEach((cb) => cb(at(on ? 'running' : 'stopped', !on))));
+  };
+
+  it.each([
+    ['stopped', { hidden: true }, '角色现在不在桌面上，显示出来才能调'],
+    ['stopped', { model: false }, '无桌面形象'],
+    ['stopped', { library: false }, '当前无可用角色'],
+    ['failed', {}, '角色画面未运行，请先点「重启角色画面」'],
+  ] as const)('says why her size and standing line cannot be set while her process is %s, %o', async (state, how, why) => {
+    await drawn(state, how);
     view('render');
     for (const name of ['角色大小', '地面高度']) {
       const slider = await screen.findByRole('slider', { name });
-      expect([isDisabled(slider), whyOff(slider)]).toEqual([true, why]);
+      await waitFor(() => expect([isDisabled(slider), whyOff(slider)]).toEqual([true, why]));
     }
+  });
+
+  const strip = () => screen.queryByRole('status', { name: '桌面角色' });
+
+  it.each(['behavior', 'desktop', 'render'] as const)('says on %s that she is hidden, and 显示角色 brings her back and takes the strip away', async (tab) => {
+    await drawn('stopped', { hidden: true });
+    const restart = vi.spyOn(getBridge().supervisor, 'restart');
+    view(tab);
+    await waitFor(() => expect(strip()?.textContent).toContain('角色已隐藏'));
+    fireEvent.click(within(strip()!).getByRole('button', { name: '显示角色' }));
+    await waitFor(() => expect(strip()).toBeNull());
+    expect(restart).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ hidden: true, model: false }, '无桌面形象'],
+    [{ hidden: true, model: false, told: false }, '无桌面形象'],
+    [{ library: false }, '当前无可用角色'],
+  ])('offers neither 显示角色 nor a restart where nothing can be drawn: %o', async (how, why) => {
+    await drawn('stopped', how);
+    view('render');
+    await waitFor(() => expect(strip()?.textContent).toContain(why));
+    expect(within(strip()!).queryByRole('button')).toBeNull();
+  });
+
+  it.each(['failed', 'port_in_use', 'backoff'] as const)('offers a restart while her process is %s', async (state) => {
+    await drawn(state);
+    const restart = vi.spyOn(getBridge().supervisor, 'restart');
+    view('render');
+    await waitFor(() => expect(strip()?.textContent).toContain('角色画面未运行'));
+    fireEvent.click(within(strip()!).getByRole('button', { name: '重启角色画面' }));
+    expect(restart).toHaveBeenCalledWith('avatar');
   });
 
   it('puts every picture effect back to the game\'s look with one button and undoes it, and leaves the other picture settings', async () => {

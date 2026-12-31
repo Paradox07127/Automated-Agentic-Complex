@@ -176,6 +176,27 @@ describe('diag restart', () => {
     await screen.findByText('后台服务正在重启');
   });
 
+  it.each([['hidden', '当前未显示角色'], ['without a model', '无桌面形象'], ['not there', '当前无可用角色']] as const)('offers no restart of a character that is %s, and shows the hidden one', async (is, why) => {
+    const hidden = is === 'hidden', none = is === 'not there';
+    const { app, character, avatar } = window.agenticComplex!;
+    const now = await app.runtime(), roster = await character.list();
+    vi.spyOn(app, 'onRuntime').mockImplementation((on) => (on({ ...now, visibility: { hidden: !none }, processes: { ...now.processes, avatar: { ...now.processes.avatar, state: 'stopped', pid: null } },
+      ...(none && { character: { ...now.character, current: null }, avatar: { ...now.avatar, character: null } }) }), () => {}));
+    vi.spyOn(character, 'list').mockResolvedValue(none ? [] : roster.map((c) => ({ ...c, renderEnabled: hidden })));
+    const show = vi.spyOn(avatar, 'setVisible');
+    mount('item=avatar');
+    const row = () => within(document.querySelector<HTMLElement>('[data-row="avatar"]')!);
+    await waitFor(() => expect(row().getByText(why)).toBeTruthy());
+    expect(row().queryByRole('button', { name: '重启' })).toBeNull();
+    fireEvent.click(screen.getAllByRole('button', { name: '重启' }).find((b) => b.getAttribute('aria-haspopup') === 'menu')!);
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['重启后台服务', ...(hidden ? ['显示角色'] : [])]);
+    expect(row().queryAllByRole('button', { name: '显示角色' })).toHaveLength(hidden ? 1 : 0);
+    if (!hidden) return;
+    fireEvent.click(screen.getByRole('menuitem', { name: '显示角色' }));
+    fireEvent.click(row().getByRole('button', { name: '显示角色' }));
+    expect(show.mock.calls).toEqual([[true], [true]]);
+  });
+
   it('keeps the meeting state received while the first status is on its way', async () => {
     const api = window.agenticComplex!.agentd;
     const request = api.request.bind(api);

@@ -265,7 +265,7 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 - 作用：页签「总览」（每个服务和功能一条设备牌）「发言与用量」「错误」（按服务分组），以及复制诊断信息和重启，所有人都能用；`?item=` 标出一条，`?item=usage` 打开「发言与用量」，`?turn=` 打开那一轮的错误。开发者模式下多出页签「对话轮次」「日志」和内部数字。
 - 覆盖：`coverage.ts` 的 `PROCESS_ROW`、`SERVICE_ROW`、`PLUGIN_ROW` 写明每个进程、外置服务和插件归哪一行，少写一个就编译不过；`services.ts` 算出各行的状态。
 - 入口：`main.html#/diag`；`order` 110，`devOnly`。它挂 `pages/trace` 的 `TraceView`。
-- 数据：agentd `/diag/state`、`/diag/mood`、`/proactive/stats`、`/trace/turns`、`/trace/turns/:id`、`/capabilities`、`/plugins`、`/motion/settings`、`/mocap/health`（只问已经在运行的服务）、`/live/state`、`POST /voice/reset`；桥 `diag.subscribe`、`supervisor.state`、`supervisor.usage`、`supervisor.restart`、`avatar.onStats`、`avatar.details`、`permissions.status`、`app.info`、`logs.errors`、`app.onRuntime`、`clipboard.writeText`；`data/runtimeSnapshot`、`data/diag`、`data/runtime`。
+- 数据：agentd `/diag/state`、`/diag/mood`、`/proactive/stats`、`/trace/turns`、`/trace/turns/:id`、`/capabilities`、`/plugins`、`/motion/settings`、`/mocap/health`（只问已经在运行的服务）、`/live/state`、`POST /voice/reset`；桥 `diag.subscribe`、`supervisor.state`、`supervisor.usage`、`supervisor.restart`、`avatar.onStats`、`avatar.details`、`avatar.setVisible`、`permissions.status`、`app.info`、`logs.errors`、`app.onRuntime`、`clipboard.writeText`；`data/runtimeSnapshot`、`data/diag`、`data/roster`、`data/runtime`。
 - 测试：单测 `diag-*`；e2e `light-text`、`overflow-guard`、`small-window`；`e2e:smoke`。
 
 ### `pages/features/`（功能）

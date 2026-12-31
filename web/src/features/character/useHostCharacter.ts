@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getBridge, type CharacterEntry } from '../../bridge';
 import type { RuntimeProcess, RuntimeSnapshot } from '../../bridge/runtimeSnapshot';
+import { useRoster } from '../../data/roster';
 import { renderedCharacter, useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 
 interface HostCharacter {
@@ -28,6 +29,17 @@ export function useHostCharacter(): HostCharacter & { confirm: (id: string) => v
 }
 
 export const currentOf = (roster: CharacterEntry[] | undefined, host: string | null) => roster?.find((c) => c.id === host) ?? roster?.find((c) => c.active) ?? roster?.[0];
+
+/** Why a restart cannot bring her: there is no character to draw (`none`), she has no model, or the user hid her. Hidden stays set
+ *  in the first two, where showing her does nothing either. */
+export function useOffDesktop(): 'hidden' | 'noModel' | 'none' | null {
+  const snapshot = useRuntimeSnapshot(), roster = useRoster().data;
+  if (!snapshot) return null;
+  const id = snapshot.character.current ?? snapshot.avatar.character;
+  if (id === null) return 'none';
+  if (roster?.find((c) => c.id === id)?.renderEnabled === false) return 'noModel';
+  return snapshot.visibility.hidden ? 'hidden' : null;
+}
 
 /** Whether she shows a model of the user's drawn with the app's own shaders and light, not a game character's: hers, or the one she wears as `look`. */
 export function drawnPlain(of: CharacterEntry | undefined, look: string | null): boolean {

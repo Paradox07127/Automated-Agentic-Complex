@@ -56,7 +56,7 @@ It also shows how long this answer took, what it cost and which model it used. T
 
 1. Open "Overview" on the Diagnostics page. Every service with its own process shows its processor and memory use in the list.
 2. Find the row with the largest numbers, and see whether its curve keeps rising. Switch between processor and memory at the top right.
-3. Click "Logs" to see what it is busy with. You can restart the Background Service and the Operator view here.
+3. Click "Logs" to see what it is busy with. You can restart the Background Service and the Operator view here; while the Operator is hidden, the Operator view's row has "Show Operator" instead.
 
 ## Extra settings
 

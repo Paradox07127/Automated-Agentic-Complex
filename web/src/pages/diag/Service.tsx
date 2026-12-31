@@ -5,8 +5,10 @@ import type { LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
 import { LineChart, type Pt } from '../../charts';
 import { failureLine } from '../../domain/errorText';
 import { navigate as go } from '../../shell/nav';
+import { toast } from '../../shell/toast';
 import { Btn } from '../../ui';
 import { LoadBar, ReadTick } from '../../ui/game';
+import { showHer } from '../character/operatorScene';
 import { ROWS } from './coverage';
 import { DeviceRow, type DeviceRowProps } from './DeviceRow';
 import { cpuParts, memParts, memText } from './procText';
@@ -49,7 +51,7 @@ export interface ServiceProps {
 
 /** One service on its device plate: lamp and reason, its processes' curve, the keys that fix it, CPU and memory, the way to its settings. */
 export function Service({ row, child, target, highlight, dev, procs, metric, samples, mins, stale, log, action, onRestart, onVoiceReset }: ServiceProps) {
-  const { t } = useTranslation(['diag', 'common']);
+  const { t } = useTranslation(['diag', 'common', 'character']);
   const { icon, name } = ROWS[row.id];
   const busy = action?.phase === 'busy';
   const pid = procs.length === 1 && procs[0]!.pid != null ? `pid ${procs[0]!.pid}` : null;
@@ -73,6 +75,11 @@ export function Service({ row, child, target, highlight, dev, procs, metric, sam
           {row.restart && (
             <Btn size="sm" variant="secondary" icon="refresh" disabled={busy} disabledReason={t('proc.restarting')} onClick={() => onRestart(row.restart!)}>
               {t('shared.restart')}
+            </Btn>
+          )}
+          {row.hidden && (
+            <Btn size="sm" variant="secondary" onClick={() => showHer(toast)}>
+              {t('character:name.show')}
             </Btn>
           )}
           {dev && (procs.length > 0 || row.cause || row.state === 'failed') && (

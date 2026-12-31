@@ -34,7 +34,7 @@ import { useNow } from '../../shell/clock';
 import { isExpired } from '../../features/approval';
 import { useOverview, type OverviewSnapshot } from '../../data/overview';
 import { useOverviewActions } from '../../features/approval/useOverviewActions';
-import { failed, needsModel } from '../character/operatorScene';
+import { needsModel, showHer } from '../character/operatorScene';
 import { useLook } from '../../features/character/useLook';
 import { noteTitle } from '../inbox/notes';
 import { dayText } from '../inbox/when';
@@ -347,7 +347,7 @@ export function HomePage() {
               // Over the card's face, which a hover lifts 12 px.
               <div className={styles.layer} style={z(56)}>
                 <span className={styles.show} style={at(SHOW)}>
-                  <Btn variant="primary" size="xs" label={t('character:name.show')} onClick={() => void getBridge().avatar.setVisible(true).catch(failed(t('character:name.show'), toast))}>
+                  <Btn variant="primary" size="xs" label={t('character:name.show')} onClick={() => showHer(toast)}>
                     {t('page.show')}
                   </Btn>
                 </span>

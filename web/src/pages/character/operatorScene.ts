@@ -1,5 +1,5 @@
 import { useLayoutEffect, type RefObject } from 'react';
-import type { AvatarAction } from '../../bridge';
+import { type AvatarAction, getBridge } from '../../bridge';
 import { shellReason } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { useCompactScene } from './compact';
@@ -18,6 +18,9 @@ export const firstPick = (actions: AvatarAction[]) => actions.find((a) => !a.req
 export const failed = (what: string, toast: Toast, about?: readonly string[]) => (e: unknown) => {
   toast(i18next.t('character:scene.failed', { what, reason: shellReason(e) }), { severity: 'danger', ...(about && { about }) });
 };
+
+/** 显示角色. A hidden character has no renderer process: showing her starts it, a restart does nothing. */
+export const showHer = (toast: Toast) => void getBridge().avatar.setVisible(true).catch(failed(i18next.t('character:name.show'), toast));
 
 export function useSceneReport(scene: RefObject<HTMLElement | null>, deck: boolean, report: ((s: SceneReport) => void) | undefined) {
   const compact = useCompactScene(scene);

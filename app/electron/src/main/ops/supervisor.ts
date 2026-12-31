@@ -141,14 +141,15 @@ export class ProcessHistory {
   }
 }
 
-/** `restart`s a child and resolves once it runs as a new process; rejects when it fails to start, or after RESTART_WAIT_MS. */
-async function back(state: () => ChildState, pid: () => number | undefined, restart: () => void): Promise<null> {
+/** `restart`s a child and resolves once it runs as a new process; rejects when it comes to one of `ends`, or after RESTART_WAIT_MS. */
+async function back(state: () => ChildState, pid: () => number | undefined, restart: () => void, ends: readonly ChildState['kind'][]): Promise<null> {
   const before = pid();
   restart();
-  for (const end = performance.now() + RESTART_WAIT_MS; performance.now() < end; await sleep(100)) {
+  for (const end = performance.now() + RESTART_WAIT_MS; performance.now() < end;) {
+    await sleep(100);
     const now = state();
     if (now.kind === 'running' && pid() !== before) return null;
-    if (now.kind === 'failed' || now.kind === 'portInUse') throw new BridgeFailure('op_failed', stateText(now));
+    if (ends.includes(now.kind)) throw new BridgeFailure('op_failed', stateText(now));
   }
   throw new BridgeFailure('op_failed', 'timeout');
 }
@@ -160,13 +161,9 @@ export function supervisorOps(ctx: OpsContext): PageOps {
     'supervisor.usage': () => history.read(ctx),
     'supervisor.restart': async ([target]) => {
       const s = ctx.supervisor;
-      if (target === 'agentd') return back(s.state, s.pid, () => s.restart());
-      // Stopped, she has nothing to draw: she is hidden, or has no picture.
-      if (s.avatar().kind === 'stopped') {
-        s.restartAvatar();
-        return null;
-      }
-      return back(s.avatar, s.avatarPid, () => s.restartAvatar());
+      if (target === 'agentd') return back(s.state, s.pid, () => s.restart(), ['failed', 'portInUse']);
+      // Still stopped after it, she has nothing to draw: she is hidden, or has no model.
+      return back(s.avatar, s.avatarPid, () => s.restartAvatar(), ['failed', 'portInUse', 'stopped']);
     },
   };
 }

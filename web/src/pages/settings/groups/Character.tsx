@@ -5,11 +5,12 @@ import { useHotkeyLabels } from '../../../shell/hotkeys';
 import { useRoster } from '../../../data/roster';
 import { useRuntimeSnapshot } from '../../../data/runtimeSnapshot';
 import { bridgeFailure, shellReason } from '../../../domain/errorText';
-import { currentOf, drawnPlain, RUNTIME_DOWN, useHostCharacter } from '../../../features/character/useHostCharacter';
+import { currentOf, drawnPlain, RUNTIME_DOWN, useHostCharacter, useOffDesktop } from '../../../features/character/useHostCharacter';
 import i18next from '../../../i18n';
 import { toast } from '../../../shell/toast';
 import { Skel, SRow } from '../../../ui';
 import { PowerState } from '../../../ui/game';
+import { showHer } from '../../character/operatorScene';
 import { QUALITY_ROWS } from '../../../../../protocol/settings/quality.mts';
 import { type CharTab, SHOWN_WHEN } from '../sections';
 import { isChanged, SettingRows, tabRows } from '../SettingRows';
@@ -78,14 +79,15 @@ function GroundRow({ why }: { why: string }) {
 
 /** One group's rows; each saves at once and the desktop character takes it live. */
 export function CharGroup({ tab }: { tab: CharTab }) {
-  const { t } = useTranslation(['settingsGroups', 'common', 'settings']);
+  const { t } = useTranslation(['settingsGroups', 'common', 'settings', 'character']);
   const { native: n, nativeErr, setPageReset, model } = useSettings();
   const host = useHostCharacter();
-  const roster = useRoster(tab !== 'desktop').data;
+  const roster = useRoster().data;
   const plain = drawnPlain(currentOf(roster, host.current), useRuntimeSnapshot()?.avatar.appearance ?? null);
   const offline = host.avatar != null && RUNTIME_DOWN.has(host.avatar.state);
-  // Hiding her stops her process; in any other state it went down by itself.
-  const why = offline && host.avatar?.state !== 'stopped' ? t('character.restartFirst', { name: t('character.restartProcess') }) : t('character.notOut');
+  const away = useOffDesktop();
+  const undrawn = away === 'none' ? t('character:page.empty') : away === 'noModel' ? t('character:name.noModel') : null;
+  const why = undrawn ?? (offline && !away ? t('character.restartFirst', { name: t('character.restartProcess') }) : t('character.notOut'));
 
   // While these rows are open she walks clear of the main window, so a change shows on her.
   useEffect(() => {
@@ -138,7 +140,13 @@ export function CharGroup({ tab }: { tab: CharTab }) {
   return (
     <>
       {offline && (
-        <PowerState state="unlinked" mode="block" title={t('character.desktopOperator')} reason={t('character.offline')} action={{ label: t('character.restartProcess'), onClick: restart }}>
+        <PowerState
+          state="unlinked"
+          mode="block"
+          title={t('character.desktopOperator')}
+          reason={undrawn ?? t(away ? 'character:name.hidden' : 'character.offline')}
+          action={undrawn ? undefined : away ? { label: t('character:name.show'), onClick: () => showHer(toast) } : { label: t('character.restartProcess'), onClick: restart }}
+        >
           {null}
         </PowerState>
       )}

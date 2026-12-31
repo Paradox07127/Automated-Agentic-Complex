@@ -13,7 +13,7 @@ import i18next, { pronounOf } from '../../i18n';
 import { firstChoice, firstChoices, genderOf, ImportWindow, inGuide, type Choices, type FileChoice, type Held, type ImportPlan, type Made, MadeWindow, madeText, type Readable, ReadingWindow, RunningWindow, switchText, withChoice, withFolder } from './ImportWindow';
 import { importReason, leftOutGroups, type ImportFailure } from './importText';
 import { motionDone, outfitDone } from './labels';
-import { failed as sceneFailed } from './operatorScene';
+import { showHer } from './operatorScene';
 import type { NewOutfit } from './useOutfitImport';
 
 /** `look`: a model someone wears as a look, no character. */
@@ -47,7 +47,6 @@ const thrown = (e: unknown) => {
 const lostText = ({ lost, gone }: Pick<Made, 'lost' | 'gone'>) =>
   lost.map((name) => i18next.t('character:packages.sum.lost', { name })).join('') +
   gone.map((name) => i18next.t('character:packages.sum.gone', { name })).join('');
-const showHer = (toast: Toast) => void getBridge().avatar.setVisible(true).catch(sceneFailed(i18next.t('character:name.show'), toast));
 const importedDesk = async (id: string): Promise<Desk> => {
   const { app, character } = getBridge();
   const s = await app.runtime();

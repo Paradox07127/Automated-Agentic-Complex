@@ -15,11 +15,12 @@ import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdSupervisor } from '../src/main/agentd/supervisor.ts';
 import { loadConfig } from '../src/main/config.ts';
 import { avatarOps } from '../src/main/ops/avatar.ts';
+import { supervisorOps } from '../src/main/ops/supervisor.ts';
 import { HostLink, type LinkEvent } from '../src/main/renderer/link.ts';
 import { rendererArguments, type RendererLink, RendererSupervisor } from '../src/main/renderer/supervisor.ts';
 import { captureMode } from '../src/common/settings.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
-import { opsContext } from './ops-context.ts';
+import { opsContext, supervisor as fakeSupervisor } from './ops-context.ts';
 import { sleep, until } from './wait.ts';
 
 /** A fake renderer: a Node script that appends its pid and arguments to `launches`, then runs `body` (JavaScript). */
@@ -89,6 +90,25 @@ test('a restart starts her with the new config when she is hidden and shown agai
       await r.stop();
       s.done();
     }
+  }
+});
+
+test('a page that asks for a restart of her hears once she runs again, and hears no success while she is hidden', async () => {
+  const s = setup(STAY), r = s.supervisor(1);
+  const restart = () => supervisorOps(opsContext(s.dir, { supervisor: fakeSupervisor({ avatar: () => r.state, avatarPid: () => r.pid, restartAvatar: () => void r.restart() }) }))['supervisor.restart']!(['avatar'], undefined as never);
+  try {
+    r.start();
+    assert.ok(await until(5, () => s.count() === 1));
+    await restart();
+    assert.equal(s.count(), 2);
+    r.setEnabled(false);
+    await assert.rejects(async () => restart(), { code: 'op_failed' });
+    assert.ok(await until(5, () => r.state.kind === 'stopped'));
+    await assert.rejects(async () => restart(), { code: 'op_failed' });
+    assert.equal(s.count(), 2);
+  } finally {
+    await r.stop();
+    s.done();
   }
 });
 
