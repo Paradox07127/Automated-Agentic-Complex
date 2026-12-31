@@ -215,7 +215,7 @@ function differs(newest: OffscreenCanvasRenderingContext2D, sent: OffscreenCanva
   return true;
 }
 
-async function draw(request: RenderRequest): Promise<Picture | null> {
+function draw(request: RenderRequest): Picture | null {
   const { tiles, crop, purpose, side, patches, masks, allowed } = request;
   const pictures = tiles.map(tile => {
     const picture = feeds.get(tile.id)?.picture();
@@ -283,7 +283,7 @@ async function draw(request: RenderRequest): Promise<Picture | null> {
     matched = performance.now();
   }
   paint(surface);
-  return { width, height, at, data: await encodeImage(surface, purpose), views: desktop?.views };
+  return { width, height, at, data: encode(surface, purpose === 'control' ? 'image/png' : 'image/jpeg', .84), views: desktop?.views };
 }
 
 let sent: MotionPicture | null = null;
@@ -294,7 +294,7 @@ async function nextMotion(request: MotionRequest): Promise<MotionPicture> {
   do picture = await drawMotion(request);
   while (sent && equal(picture.jpeg, sent.jpeg) && performance.now() - start < STILL_MS);
   const { preview, ...motion } = picture;
-  return sent = { ...motion, ...(preview && { whole: await preview() }) };
+  return sent = { ...motion, ...(preview && { whole: preview() }) };
 }
 
 function equal(a: Uint8Array, b: Uint8Array): boolean {
@@ -317,21 +317,20 @@ async function drawMotion({ motion, masks, bounds, side, whole: shown }: MotionR
       const b = withinView(r, bounds!, view);
       context.fillRect(b.x - 2, b.y - 2, b.width + 4, b.height + 4);
     }
-    return async () => new Uint8Array(await (await surface.convertToBlob({ type: 'image/jpeg', quality: .95 })).arrayBuffer());
+    return () => Uint8Array.fromBase64(encode(surface, 'image/jpeg', .95));
   };
   // Both are painted before anything is awaited: the next frame to arrive closes this one.
-  const encode = paint('motion', motion), preview = shown ? paint('preview', [0, 0, 1, 1]) : null;
-  return { jpeg: await encode(), at, time, preview };
+  const picture = paint('motion', motion), preview = shown ? paint('preview', [0, 0, 1, 1]) : null;
+  return { jpeg: picture(), at, time, preview };
 }
 
-async function encodeImage(surface: OffscreenCanvas, purpose: RenderRequest['purpose']) {
-  const blob = await surface.convertToBlob({ type: purpose === 'control' ? 'image/png' : 'image/jpeg', quality: .84 });
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(reader.error);
-    reader.onload = () => resolve(String(reader.result).split(',')[1]);
-    reader.readAsDataURL(blob);
-  });
+const encoders = new WeakMap<OffscreenCanvas, HTMLCanvasElement>();
+/** `surface` as base64. `convertToBlob` and `toBlob` wait up to a second for the page to be idle, and a hidden page may never be. */
+function encode(surface: OffscreenCanvas, type: 'image/jpeg' | 'image/png', quality: number): string {
+  let element = encoders.get(surface);
+  if (!element) encoders.set(surface, element = Object.assign(document.createElement('canvas'), { width: surface.width, height: surface.height }));
+  element.getContext('2d', { alpha: false })!.drawImage(surface, 0, 0);
+  return element.toDataURL(type, quality).slice(`data:${type};base64,`.length);
 }
 
 export function installCapture() {
@@ -339,7 +338,7 @@ export function installCapture() {
     try {
       const result = 'ids' in request ? await sources(request.ids, request.fps, request.sharing, request.motion)
         : 'motion' in request ? await nextMotion(request)
-        : 'push' in request ? await pushTo(feeds.get(request.push), request.frame) : await draw(request);
+        : 'push' in request ? await pushTo(feeds.get(request.push), request.frame) : draw(request);
       ipcRenderer.send(MEDIA_REPLY, n, result);
     } catch (error) {
       ipcRenderer.send(MEDIA_REPLY, n, null, error instanceof DOMException && error.name === 'NotAllowedError'

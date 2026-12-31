@@ -1,13 +1,13 @@
 // Electron main for media-page-pixels.test.ts: the shell's real media page on a display track that shows a drawn desktop. Its window
-// never shows and the app takes no Dock icon. It writes which changes gave a new picture to the last argument and quits.
+// never shows and the app takes no Dock icon. It writes which changes gave a new picture, and how long one takes, to the last argument and quits.
 import { writeFileSync } from 'node:fs';
 import { app, protocol, type BrowserWindow } from 'electron';
 import { SCHEME } from '../src/common/ui.ts';
 import { ScreenReader } from '../src/main/stream/media.ts';
 
 const STEPS = ['tick', 'stop', 'row', 'still', 'letter', 'gone', 'caret', 'blink', 'down'] as const;
-/** Whether each step gave a new picture. */
-export type Given = Record<typeof STEPS[number], boolean>;
+/** Whether each step gave a new picture, and the milliseconds of the fastest of three pictures while the page has no idle moment. */
+export type Given = Record<typeof STEPS[number], boolean> & { busy: number };
 
 const [preload, data, out] = process.argv.slice(-3);
 for (const event of ['uncaughtException', 'unhandledRejection']) process.on(event, (e) => { console.error(e); app.exit(1); });
@@ -59,7 +59,7 @@ void app.whenReady().then(async () => {
   await run(DESKTOP);
   await reader.sources([tile.id], 10, 1, null);
   const read = (force: boolean) => reader.read({ tiles: [tile], crop: null, masks: [], shown: [], side: 2576, patches: 4784, generation: 1, purpose: 'desktop', force });
-  const given: Partial<Given> = {};
+  const given: Partial<Given> = { busy: Infinity };
   let before = (await read(true))!.data;
   for (const step of STEPS) {
     await run(`change('${step}')`);
@@ -69,6 +69,12 @@ void app.whenReady().then(async () => {
     const now = (await read(true))!.data;
     if (now === before && step !== 'still') throw new Error(step + ' did not reach the page');
     before = now;
+  }
+  await run('{ const { port1, port2 } = new MessageChannel(); port1.onmessage = () => port2.postMessage(0); port2.postMessage(0); } null');
+  for (let i = 0; i < 3; i++) {
+    const start = performance.now();
+    await read(true);
+    given.busy = Math.min(given.busy!, performance.now() - start);
   }
   writeFileSync(out!, JSON.stringify(given));
   app.exit(0);

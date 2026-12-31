@@ -35,25 +35,17 @@ const mediaPage = (() => {
       return { getTracks: () => [track], getVideoTracks: () => [track], get active() { return !track.stopped; } };
     };
     Object.defineProperty(globalThis, 'navigator', { value: { mediaDevices: { getUserMedia } }, configurable: true });
-    const document = { createElement: () => ({ muted: false, playsInline: false, srcObject: null, videoWidth: 100, videoHeight: 100,
+    const document = { createElement: (tag: string) => tag === 'canvas' ? new Canvas(0, 0) : ({ muted: false, playsInline: false, srcObject: null, videoWidth: 100, videoHeight: 100,
       readyState: 4, play: async () => {} }) };
     // Each encoded picture is the list of rectangles its last paint filled: the background, then the masks.
     class Canvas {
       width: number; height: number; fills: number[][] = [];
       constructor(width: number, height: number) { this.width = width; this.height = height; }
       getContext() {
-        return { fillRect: (...r: number[]) => this.fills.push(r), beginPath() {}, rect() {}, clip() {}, save() {}, restore() {}, drawImage() {},
-          getImageData: () => ({ data: new Uint8ClampedArray(this.width * this.height * 4) }) };
+        return { fillRect: (...r: number[]) => this.fills.push(r), beginPath() {}, rect() {}, clip() {}, save() {}, restore() {},
+          drawImage: (source: unknown) => { if (source instanceof Canvas) this.fills.push(...source.fills.splice(0)); } };
       }
-      async convertToBlob() {
-        const fills = this.fills;
-        this.fills = [];
-        return new Blob([JSON.stringify(fills)]);
-      }
-    }
-    class Reader {
-      result: string | null = null; onload?: () => void; onerror?: () => void;
-      readAsDataURL(blob: Blob) { void blob.text().then(text => { this.result = 'data:;base64,' + btoa(text); this.onload?.(); }); }
+      toDataURL(type: string) { return `data:${type};base64,${btoa(JSON.stringify(this.fills.splice(0)))}`; }
     }
     class Decoder {
       state = 'configured'; output: (frame: unknown) => void;
@@ -63,7 +55,7 @@ const mediaPage = (() => {
       flush() { return Promise.resolve(); }
       close() { this.state = 'closed'; }
     }
-    Object.assign(globalThis, { window: { addEventListener() {} }, document, OffscreenCanvas: Canvas, FileReader: Reader, VideoDecoder: Decoder,
+    Object.assign(globalThis, { window: { addEventListener() {} }, document, OffscreenCanvas: Canvas, VideoDecoder: Decoder,
       EncodedVideoChunk: class {} });
     const { installCapture } = await import('../src/preload/capture.ts');
     installCapture();

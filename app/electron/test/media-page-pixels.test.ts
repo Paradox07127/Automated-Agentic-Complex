@@ -12,7 +12,7 @@ import type { Given } from './media-page-driver.ts';
 
 const ROOT = resolve(import.meta.dirname, '..'), PATH_FILE = join(ROOT, 'node_modules/electron/path.txt');
 
-test('a tick, a full stop, a pale row, a lone l that comes or goes and a moved text caret each give a new picture; a still screen and a blink of the caret do not', {
+test('a tick, a full stop, a pale row, a lone l that comes or goes and a moved text caret each give a new picture, a still screen and a blink of the caret do not, and a busy page is no slower', {
   skip: existsSync(PATH_FILE) ? false : 'no Electron runtime; run node node_modules/electron/install.js' }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'mpp-'));
   try {
@@ -21,6 +21,8 @@ test('a tick, a full stop, a pale row, a lone l that comes or goes and a moved t
     await build({ ...shared, entryPoints: [join(ROOT, 'src/preload/index.ts')], format: 'cjs', outfile: join(dir, 'preload.cjs') });
     const binary = join(ROOT, 'node_modules/electron/dist', readFileSync(PATH_FILE, 'utf8').trim()), out = join(dir, 'given.json');
     await promisify(execFile)(binary, [join(dir, 'main.mjs'), join(dir, 'preload.cjs'), join(dir, 'data'), out], { timeout: 60_000 });
-    assert.deepEqual(JSON.parse(readFileSync(out, 'utf8')) as Given, { tick: true, stop: true, row: true, still: false, letter: true, gone: true, caret: true, blink: false, down: true });
+    const { busy, ...given } = JSON.parse(readFileSync(out, 'utf8')) as Given;
+    assert.deepEqual(given, { tick: true, stop: true, row: true, still: false, letter: true, gone: true, caret: true, blink: false, down: true });
+    assert.ok(busy < 500, `a picture of a page that is never idle took ${Math.round(busy)} ms`);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
