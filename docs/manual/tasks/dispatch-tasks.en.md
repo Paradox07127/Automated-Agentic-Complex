@@ -91,7 +91,7 @@ After you change the time, press Enter or click somewhere else, and “Next” s
 > [!WARNING]
 > Deleting a scheduled task cannot be undone. Tasks it already assigned are not deleted. They stay in “In Progress” and “History”. If you only want it off for now, turn off the switch.
 
-A scheduled task with “Folder Access” pauses by itself when the access ends. Material you dragged in and folders added in [Folders with Access](app:features/scope) have no time limit and work until you revoke them. Material you dragged in and used in one chat only also ends when you delete that chat.
+A scheduled task with “Folder Access” pauses by itself when the access ends. Material you dragged in and folders added in [Folders with Access](app:features/scope) work until you revoke them. Material you dragged in and used in one chat only also ends when you delete that chat, and with History Retention at 7 or 30 days, material used only in chat expires with it.
 
 ## When she is not around
 

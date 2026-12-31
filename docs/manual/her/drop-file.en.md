@@ -30,7 +30,7 @@ To have the Operator look at a file, a piece of text or a web page, drag it onto
 | PDF, Word, Excel, PowerPoint | Up to 50 MB. A long one is read in parts of at most 32,000 characters, to its end |
 | Images (`.png`, `.jpg`, `.gif`, `.webp`) | The model must support images |
 
-At most 16 at a time. Files and folders you drop on her have no time limit: she can read them until you [revoke the access](app:features/scope) or delete that chat. To have her read files in a zip, unzip it first, then drop them: a `.zip` counts as an Operator Pack, see the next section.
+At most 16 at a time. She can read the files and folders you drop on her until you [revoke the access](app:features/scope) or delete that chat. With History Retention at 7 or 30 days, those used only in chat expire together with that part of the chat; those you gave her a task with do not. To have her read files in a zip, unzip it first, then drop them: a `.zip` counts as an Operator Pack, see the next section.
 
 ## Operator, motion and dance files
 
