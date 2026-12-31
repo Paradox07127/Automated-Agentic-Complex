@@ -96,13 +96,16 @@ const tipOf = (item: string) => {
   return Array.from(screen.getByRole('tooltip').children, (line) => line.textContent);
 };
 
-it('gives each tool, feature and act of hers a mark of its own', async () => {
+it('gives each tool and feature of hers a mark of its own, and what the user sees her body do none', async () => {
   const h = mount();
+  for (const activity of ['cards', 'tea', 'read', 'sit', 'window_top', 'short_walk', 'accompany'] as const) {
+    await h.push.presence(body(activity));
+    expect(marks(), activity).toEqual([]);
+  }
   const shapes = new Map<string, string>();
   const tools = ['command', 'read', 'write', 'search', 'web', 'recall', 'control', 'guide', 'move', 'outfit', 'remember', 'schedule', 'dispatch', 'manual', 'settings', 'mcp', 'other'] as const;
   const cases: DesktopPresence[] = [
     body(null, 'thinking'), body(null, 'compacting'), ...tools.map((tool) => body(null, 'running_tool', tool)),
-    ...(['cards', 'tea', 'read', 'sit', 'short_walk', 'accompany'] as const).map((activity) => body(activity)),
     ...(['motion', 'capture', 'check', 'thought', 'brief', 'memory', 'screen_log', 'habits'] as const).map((task) => ({ role: role(), tasks: [task] })),
     { role: role({ background: [{ run_id: 'b', title: '查资料', tool: null }] }) },
     { role: role(), agents: [{ agent: 'claude', sessions: 1, titles: [], session_id: null }] }, { role: role(), agents: [{ agent: 'codex', sessions: 1, titles: [], session_id: null }] },
@@ -238,10 +241,10 @@ it('with 有事才显示 draws nothing until something needs the user, then only
 
 it('keeps the marks, and only them, while her hover buttons are open', async () => {
   const h = mount();
-  await h.push.presence(body('tea'));
+  await h.push.presence({ role: role(), tasks: ['motion'] });
   await h.push.state(state({ waiting: 1, dock: { open: true, side: 'right', compact: false } }));
   screen.getByRole('button', { name: '待处理 1 项' });
-  screen.getByRole('img', { name: '喝茶' });
+  screen.getByRole('img', { name: '生成动作中' });
   expect(screen.queryByRole('img', { name: '平静' })).toBeNull();
 });
 

@@ -14,7 +14,7 @@ export const ACTIVE: ReadonlySet<string> = new Set(['thinking', 'running_tool', 
 
 /** One thing that goes on now: her run, a feature of the app or what her body does. */
 export interface Doing {
-  key: 'look' | 'run' | 'speaking' | 'cards' | 'jobs' | `agent:${string}` | Task | 'downloads' | 'body' | 'focus' | `dailies:${'endfield' | 'arknights'}`;
+  key: 'look' | 'run' | 'speaking' | 'jobs' | `agent:${string}` | Task | 'downloads' | 'body' | 'focus' | `dailies:${'endfield' | 'arknights'}`;
   label: string;
   /** Null: the column has no mark for it, as her face or another mark shows it. */
   shape: MarkShape | null;
@@ -72,21 +72,20 @@ const TOOL = {
   other: STATE.running_tool,
 } as const satisfies Record<Tool, Word>;
 
-/** What her body does while she has no run (desktop_presence.py `_activity`). */
+/** What her body does while she has no run (desktop_presence.py `_activity`). The user sees it on her: only a look at the screen has a mark. */
 const ACTIVITY = {
-  cards: ['features:character.doing.cards', 'cards'],
-  // The column is away while she dances or follows a video.
-  dance: ['features:character.doing.dance', null],
-  mimic: ['features:character.doing.mimic', null],
-  observe: ['features:character.doing.observe', 'watching'],
-  tea: ['features:character.doing.tea', 'tea'],
-  read: ['features:character.doing.read', 'book'],
-  accompany: ['features:character.doing.accompany', 'company'],
-  sit: ['features:character.doing.sit', 'seat'],
-  window_top: ['features:character.doing.window_top', 'seat'],
-  short_walk: ['features:character.doing.short_walk', 'walking'],
-  sleep: ['features:character.doing.sleep', null],
-} as const satisfies Record<Activity, Word>;
+  cards: 'features:character.doing.cards',
+  dance: 'features:character.doing.dance',
+  mimic: 'features:character.doing.mimic',
+  observe: 'features:character.doing.observe',
+  tea: 'features:character.doing.tea',
+  read: 'features:character.doing.read',
+  accompany: 'features:character.doing.accompany',
+  sit: 'features:character.doing.sit',
+  window_top: 'features:character.doing.window_top',
+  short_walk: 'features:character.doing.short_walk',
+  sleep: 'features:character.doing.sleep',
+} as const satisfies Record<Activity, string>;
 
 /** The app's features at work (desktop_presence.py `TASKS`): first what the user started or waits for, then her own upkeep. */
 const ASKED = {
@@ -111,10 +110,8 @@ const runOf = (state: string, tool: Tool | null): Doing => {
   const [label, shape] = (state === 'running_tool' && tool && TOOL[tool]) || (Object.hasOwn(STATE, state) ? STATE[state as keyof typeof STATE] : (['surfaces:presence.state.unknown', null] as const));
   return { key: 'run', label: i18next.t(label), shape, work: shape !== null };
 };
-const bodyOf = (activity: Activity): Doing => {
-  const [label, shape] = ACTIVITY[activity];
-  return { key: activity === 'cards' ? 'cards' : 'body', label: i18next.t(label), shape, work: false };
-};
+const bodyOf = (activity: Activity): Doing =>
+  ({ key: 'body', label: i18next.t(ACTIVITY[activity]), shape: activity === 'observe' ? 'watching' : null, work: false });
 
 /** What a tool of hers does. */
 export const toolWord = (tool: Tool): string => runOf('running_tool', tool).label;
@@ -273,23 +270,20 @@ export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number
       label: stopping ? t('surfaces:chip.dailiesStopping', { game }) : total > 0 ? t('surfaces:chip.dailies', { game, done, total }) : t('surfaces:chip.dailiesOpening', { game }),
     };
   });
-  const shows = eye === 'glance' ? 'observe' : activity;
-  // Beside work of hers her pose tells nothing, and her company nothing beside what she keeps company to.
   // 一起看's own mark tells what she looks at.
-  const body = shows !== null && shows !== 'cards' && !(shows === 'observe' && watch) && !run.work && !speaking && !(shows === 'accompany' && (agents.length > 0 || focus !== null));
+  const looks = (eye === 'glance' || activity === 'observe') && !watch && !run.work && !speaking;
   // The order is the priority: what she does for the user now, what works for them behind, what she does by herself.
   const going = [
     eye === 'read' && { ...bodyOf('observe'), key: 'look' as const },
     // A collaboration's own mark tells what she does in it.
     !collaboration && run.work && run,
     !collaboration && !run.work && speaking && { key: 'speaking' as const, label: t('surfaces:presence.speaking'), shape: 'speaking' as const, work: false },
-    activity === 'cards' && bodyOf('cards'),
     ...dailies,
     background.length > 0 && { key: 'jobs' as const, label: t('surfaces:chip.background', { count: background.length }), shape: 'job' as const, work: true },
     ...agents,
     ...feature(eye === 'read' ? { ...ASKED, look: undefined } : ASKED),
     downloads > 0 && { key: 'downloads' as const, label: t('surfaces:presence.downloads', { count: downloads }), shape: 'download' as const, work: true },
-    !collaboration && body && bodyOf(shows),
+    !collaboration && looks && bodyOf('observe'),
     focus !== null && { key: 'focus' as const, label: focus, shape: 'timer' as const, work: false },
     ...feature(UPKEEP),
   ].filter((d) => d !== false && d.shape !== null && (!auto || d.key === 'look')) as Doing[];

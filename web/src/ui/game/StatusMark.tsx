@@ -12,7 +12,7 @@ export type MarkShape =
   | 'thinking' | 'tidying' | 'assigning' | 'command' | 'file' | 'editing' | 'searching'
   | 'web' | 'recall' | 'hand' | 'pointer' | 'gesture' | 'outfit' | 'bookmark' | 'clock' | 'timer' | 'help' | 'settings' | 'addon'
   | 'job' | 'claude' | 'codex' | 'motion' | 'film' | 'shield' | 'download' | 'idea' | 'brief' | 'memory' | 'screen' | 'repeat' | 'dailies'
-  | 'speaking' | 'cards' | 'tea' | 'book' | 'company' | 'seat' | 'walking';
+  | 'speaking' | 'cards';
 
 /** A shape the pages draw too. */
 const icon = (name: IconName) => <path d={ICON_PATHS[name]} fill="currentColor" fillRule="evenodd" stroke="none" />;
@@ -70,11 +70,6 @@ const SHAPE: Record<Exclude<MarkShape, 'waiting'>, ReactNode> = {
   dailies: <path d="M4 6h16v14.5H4zM4 10.5h16M8.5 3.5V8M15.5 3.5V8M8.6 15.3l2.4 2.4 4.4-4.6" />,
   speaking: icon('sound'),
   cards: <path d="M4 7.6l8.2-2.8 4.4 12.6-8.2 2.8zM14.5 5.2l5.6 1.4-2.6 10.6" />,
-  tea: <path d="M4.5 9.5h12v5a4.5 4.5 0 0 1-4.5 4.5H9a4.5 4.5 0 0 1-4.5-4.5zM16.5 11h1.3a2.3 2.3 0 0 1 0 4.6h-1.4M8.3 3.5v2.8M12.7 3.5v2.8" />,
-  book: <path d="M12 6.8C10 5.2 7 4.7 3.5 5v13.2c3.5-.3 6.5.2 8.5 1.8 2-1.6 5-2.1 8.5-1.8V5c-3.5-.3-6.5.2-8.5 1.8zM12 6.8V20" />,
-  company: <path d="M11.7 8a3.2 3.2 0 1 1-6.4 0 3.2 3.2 0 0 1 6.4 0zM3 19.5c0-3.4 2.4-5.3 5.5-5.3s5.5 1.9 5.5 5.3M15.2 5.6a2.7 2.7 0 1 1 .2 5.2M17 14.4c2.3.4 4 2.2 4 5.1" />,
-  seat: <path d="M7 3.5v17M7 13.5h10.5v7M7 8.5h3" />,
-  walking: <path d="M14.8 4.6a1.7 1.7 0 1 1-3.4 0 1.7 1.7 0 0 1 3.4 0zM12.3 9l-1.1 5.6 3.6 2.2.9 4M11 15.2l-1.2 2.9-3 2.6M12.2 9l-3.6 1.8-.6 3M13 9.6l2 2.6 2.9.5" />,
 };
 
 /** 状态圆标（游戏主界面右上图标列 bg_blackbtn + StateNode 胶囊） */
