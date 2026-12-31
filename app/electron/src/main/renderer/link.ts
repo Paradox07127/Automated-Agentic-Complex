@@ -861,10 +861,11 @@ export class HostLink {
     else this.settle(m.req, open, m.ok ? { ok: true } : { ok: false, reason: m.error ?? '' }, m);
   }
 
-  /** Ends the request `m` names; false when none is open for it, as after its timeout or for her own `mod_settings` report. */
+  /** Ends the request `m` names; false when none is open for it, as after its timeout, or for her own `mod_settings` report. */
   private handleReply(m: A2cMessage & { req: number | null }): boolean {
-    const open = m.req === null ? undefined : this.requests.get(m.req);
-    if (m.req === null || !open?.reply?.includes(m.type) || !(open.acked || open.unacked)) {
+    if (m.req === null) return false;
+    const open = this.requests.get(m.req);
+    if (!open?.reply?.includes(m.type) || !(open.acked || open.unacked)) {
       this.options.log(`${m.type} req=${m.req} ignored: no request for it is open`);
       return false;
     }
