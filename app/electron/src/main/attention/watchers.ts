@@ -167,6 +167,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     },
     event(name, data) {
       mouse.event(name, data);
+      giveWay.event(name, data);
     },
     sampled(s, freshWorkspace = true) {
       giveWay.sampled(s, freshWorkspace);

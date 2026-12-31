@@ -24,12 +24,20 @@ interface GiveWayPorts {
   unitAt(p: Point): number;
 }
 
+/** The longest wait, in seconds, before an app that does not answer for its focus is asked again. */
+const SILENT_MAX = 10;
+
 export class GiveWay {
   private readonly ports: GiveWayPorts;
   private rects: KeepClearRect[] = [];
   private feeding = false;
   private revision = 0;
   private focusFailures = 0;
+  private frontPid: number | null = null;
+  /** The front app timed out on `misses` reads of its focus in a row and is not asked before `until`, ms. */
+  private silent: { misses: number; until: number } | null = null;
+  /** The last read was left out in that wait: nothing new may come after it, so a later sample makes it. */
+  private owed = false;
   private feedAgain = false;
   private running = false;
   private readonly hider = new CaptureHider();
@@ -70,15 +78,22 @@ export class GiveWay {
     }
   }
 
+  /** A helper event: an app that reports a new focus or window answers again. */
+  event(name: string, data: Record<string, unknown>): void {
+    if (name === 'ax.notification' && data.pid === this.frontPid && (data.notification === 'focus' || data.notification === 'window')) this.silent = null;
+  }
+
   sampled(s: AttentionSample, freshWorkspace: boolean): void {
-    const p = this.ports;
+    const p = this.ports, frontPid = s.front?.pid ?? null;
+    if (frontPid !== this.frontPid) this.silent = null;
+    this.frontPid = frontPid;
     const step = this.hider.sampled(s, p.avatarHidden() || p.collaborating(), p.hideOnScreenCapture);
     if (step !== null) {
       p.setHidden(step.hide, step.hide ? 'capture' : 'capture_end');
       p.log(step.hide ? 'CAPTURE hide' : 'CAPTURE show');
     }
     if (s.locked || s.asleep || step?.hide) this.suspend();
-    else if (freshWorkspace) void this.feed();
+    else if (freshWorkspace || (this.owed && !this.waiting())) void this.feed();
   }
 
   userSetHidden(): void {
@@ -156,10 +171,20 @@ export class GiveWay {
     }
   }
 
+  private waiting(): boolean {
+    return this.silent !== null && performance.now() < this.silent.until;
+  }
+
   /** `app_pid` is there even without a focused control; Windows leaves it out and the focus's pid stands in. */
   private async focus(revision: number): Promise<{ focus: C12Focus | null; buttons: Rect[] } | null> {
+    this.owed = this.waiting();
+    if (this.owed) return { focus: null, buttons: [] };
     const r = await this.ports.helper.request('ax.focused', {});
     if (!this.current(revision)) return null;
+    const misses = r.ok || r.error.code !== 'ax_timeout' ? 0 : (this.silent?.misses ?? 0) + 1;
+    // An app that was only busy answers the next read: the waits begin at the second miss in a row, each twice the last.
+    const wait = misses < 2 ? 0 : Math.min(2 ** (misses - 1), SILENT_MAX);
+    this.silent = misses === 0 ? null : { misses, until: performance.now() + wait * 1000 };
     if (!this.answered('ax.focused', r)) {
       // Unknown focus cannot authorize reuse of a dialog from the previous sample.
       ++this.focusFailures;
