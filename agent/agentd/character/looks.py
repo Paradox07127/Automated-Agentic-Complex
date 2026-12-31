@@ -28,6 +28,12 @@ def package_appearances(pack):
     return [{k: a[k] for k in ("id", "name", "kind", "desc") if k in a} for a in pack.get("appearances", [])]
 
 
+def _switches(mods, listed):
+    """{switch id: its values} of the appearance whose mods a change sets."""
+    return {s["id"]: [v["value"] for v in s["values"]]
+            for s in listed["mod_settings"].get(mods["appearance"], {}).get("settings", [])}
+
+
 def _refusal(change, listed):
     """The reason a change does not fit the character's list; None when it fits."""
     appearances = {a["id"] for a in listed["appearances"]}
@@ -37,10 +43,10 @@ def _refusal(change, listed):
         mods = change["mod_settings"]
         if mods["appearance"] not in appearances:
             return "unknown_appearance"
-        settings = {s["id"]: s for s in listed["mod_settings"].get(mods["appearance"], {}).get("settings", [])}
-        if not set(mods["values"]) <= set(settings):
+        switches = _switches(mods, listed)
+        if not mods["values"].keys() <= switches.keys():
             return "unknown_mod_setting"
-        if any(value not in {v["value"] for v in settings[switch]["values"]} for switch, value in mods["values"].items()):
+        if any(value not in switches[switch] for switch, value in mods["values"].items()):
             return "invalid_mod_value"
     return None
 
@@ -80,6 +86,8 @@ class Looks:
         reason = _refusal(change, listed)
         if reason is not None:
             return {"ok": False, "reason": reason}
+        if "mod_settings" in change:
+            change["mod_settings"] = {**change["mod_settings"], "switches": _switches(change["mod_settings"], listed)}
         receipt = self.server.shell.ask("looks", {"character": listed["character"], **change}, WAIT_S)
         if receipt is None:
             return {"ok": False, "reason": "timeout"}

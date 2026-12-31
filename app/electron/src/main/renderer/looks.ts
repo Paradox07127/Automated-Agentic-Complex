@@ -4,7 +4,7 @@ import { i18n } from '../../common/i18n.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import type { WornModel } from '../../common/config.ts';
 import {
-  type AppearanceOption, type ModReceipt, type ModValues, storedModSettings, settingRows, withModSettings, modArgument,
+  type AppearanceOption, type ModReceipt, type ModValues, modValues, storedModSettings, settingRows, withModSettings, modArgument,
 } from '../../common/looks.ts';
 import { savedAppearance, savedHiddenLayers, WEAPON } from '../../common/placement.ts';
 import { agentdSwitchPorts, type SwitchPorts } from '../../common/switch.ts';
@@ -103,11 +103,11 @@ export class AvatarLooks {
     if (e.kind === 'appearance') {
       const a = e.event;
       if (a.kind === 'list') {
-        const remembered = lastAppearance(supportDir, a.character);
-        if (a.atHello && remembered !== null && remembered !== a.current && a.options.some((x) => x.id === remembered)) {
+        const remembered = lastAppearance(supportDir, a.character), has = a.options.some((x) => x.id === remembered);
+        if (a.atHello && remembered !== null && remembered !== a.current && has) {
           this.o.log(`AVATAR hello appearance=${a.current ?? '-'} differs from remembered ${remembered}`);
           void link.sendSetAppearance(remembered);
-        } else if (a.current !== null) {
+        } else if (a.current !== null && (remembered === null || has)) {  // one her package lacks waits for a version that has it
           saveLastAppearance(supportDir, a.character, a.current);
         }
       } else if (a.kind === 'changed' && link.currentCharacter !== null) {
@@ -179,12 +179,13 @@ export class AvatarLooks {
     return storedModSettings(configStore.read(this.o.configPath) ?? {}, character);
   }
 
-  /** Sends one appearance's whole set and stores what she reports drawing, unless the character's sets would no longer fit
-   *  one line. */
+  /** Sends one appearance's whole set and stores what she reports drawing over the switches her package lacks for now, unless the
+   *  character's sets would no longer fit one line. */
   async saveModSettings(character: string, appearance: string, values: ModValues): Promise<ModReceipt> {
     const receipt = await this.o.link.setModSettings(character, appearance, values);
     configStore.update(this.o.configPath, (doc) => {
-      const all = { ...storedModSettings(doc, receipt.character), [receipt.appearance]: receipt.values };
+      const stored = storedModSettings(doc, receipt.character);
+      const all = { ...stored, [receipt.appearance]: modValues({ ...stored[receipt.appearance], ...receipt.values }) ?? receipt.values };
       return modArgument(all) === null ? null : withModSettings(doc, receipt.character, all);
     });
     return receipt;

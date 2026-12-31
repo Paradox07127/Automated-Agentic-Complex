@@ -9,11 +9,12 @@ import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json'
 import { handle } from '../src/common/bridge.ts';
 import type { C3Message } from '../src/common/c3.ts';
 import type { WornModel } from '../src/common/config.ts';
-import { storedModSettings } from '../src/common/looks.ts';
+import { type AppearanceOption, storedModSettings } from '../src/common/looks.ts';
 import { PageSession } from '../src/common/page.ts';
 import { CharacterSwitch, type SwitchPorts } from '../src/common/switch.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
+import { looksCommands } from '../src/main/commands/looks.ts';
 import { avatarOps } from '../src/main/ops/avatar.ts';
 import { characterOps } from '../src/main/ops/character.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
@@ -34,6 +35,7 @@ const MOD_TABLES: Record<string, Record<string, number>> = { default: { coat: 0 
 class LooksAvatar extends FakeAvatar {
   character: string;
   appearance = 'default';
+  appearances: AppearanceOption[] = APPEARANCES;
   hidden: string[] = [];
   readonly ignore = new Set<string>();
 
@@ -47,7 +49,7 @@ class LooksAvatar extends FakeAvatar {
 
   private looks(): Record<string, unknown> {
     if (this.character !== 'aster' && this.character !== 'birch') return { appearance: 'default', appearances: [{ id: 'default', name: this.character }] };
-    return { appearance: this.appearance, appearances: APPEARANCES, layers: LAYERS, hidden_layers: this.hidden };
+    return { appearance: this.appearance, appearances: this.appearances, layers: LAYERS, hidden_layers: this.hidden };
   }
 
   private answer(m: C3Message): void {
@@ -55,7 +57,7 @@ class LooksAvatar extends FakeAvatar {
     if (m.type === 'set_character') {
       if (m.id === 'cedar') return this.send({ type: 'character_change_failed', req: m.req, id: m.id, reason: 'load_failed', detail: 'missing clip idle' });
       this.character = m.id as string;
-      this.appearance = typeof m.appearance === 'string' ? m.appearance : 'default';
+      this.appearance = this.appearances.find((x) => x.id === m.appearance)?.id ?? 'default';
       this.hidden = Array.isArray(m.hidden_layers) ? m.hidden_layers as string[] : [];
       this.send({ type: 'character_changed', req: m.req, id: m.id, ms: 100, ...this.looks() });
     } else if (m.type === 'set_appearance') {
@@ -66,10 +68,9 @@ class LooksAvatar extends FakeAvatar {
       this.hidden = hidden;
       this.send({ type: 'layers_changed', req: m.req, hidden });
     } else if (m.type === 'set_mod_settings') {
-      const table = MOD_TABLES[m.appearance as string];
-      if (!table) return this.send({ type: 'ack', req: m.req, ok: false, error: 'invalid' });
+      const table = MOD_TABLES[m.appearance as string], values = m.values as Record<string, number>;
+      if (!table || Object.keys(values).some((k) => !(k in table))) return this.send({ type: 'ack', req: m.req, ok: false, error: 'invalid' });
       this.send({ type: 'ack', req: m.req, ok: true });
-      const values = m.values as Record<string, number>;
       const drawn = Object.fromEntries(Object.entries(table).map(([k, d]) => [k, values[k] ?? d]));
       const adjusted = Object.keys(table).filter((k) => !(k in values)).map((id) => ({ id, reason: 'defaulted' }));
       this.send({ type: 'mod_settings', req: m.req, character: m.character, appearance: m.appearance, values: drawn,
@@ -134,7 +135,7 @@ async function stack(o: { state?: Record<string, unknown>; config?: Record<strin
     looks.stop();
     rmSync(dir, { recursive: true, force: true });
   };
-  return { support, lines, link, switcher, agentd, call, avatar, done,
+  return { support, lines, link, looks, switcher, agentd, call, avatar, done,
     config: () => JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, unknown> };
 }
 
@@ -331,6 +332,46 @@ test('a worn model that does not load leaves her in her own look, now and at the
     assert.equal((await s.call('avatar.setAppearance', 'cedar')).ok, false);
     assert.deepEqual([s.link.currentCharacter, s.link.currentAppearance, s.switcher.busy], ['aster', 'default', false]);
     assert.deepEqual(readState(s.support).last_appearance, { aster: 'default' });
+  } finally {
+    s.done();
+  }
+});
+
+test('a look a new version of her package lacks is worn again once a version has it, unless she was dressed in another since', async () => {
+  const s = await stack({ state: { last_appearance: { aster: 'summer' } } });
+  try {
+    const a = await s.avatar();
+    // Each version loads as after an import; the renderer wears the default when it does not have the look asked for.
+    const load = async (appearances: AppearanceOption[]) => {
+      a.appearances = appearances;
+      await s.switcher.reload();
+      return [s.link.currentAppearance, readState(s.support).last_appearance];
+    };
+    const plain = APPEARANCES.filter((x) => x.id !== 'summer'), spare = { id: 'spare', name: '素' };
+    assert.deepEqual(await load(APPEARANCES), ['summer', { aster: 'summer' }]);
+    assert.deepEqual(await load(plain), ['default', { aster: 'summer' }]);
+    assert.deepEqual(await load(APPEARANCES), ['summer', { aster: 'summer' }]);
+    assert.deepEqual(await load([...plain, spare]), ['default', { aster: 'summer' }]);
+    assert.equal((await s.call('avatar.setAppearance', 'spare')).ok, true);
+    assert.deepEqual(await load([...APPEARANCES, spare]), ['spare', { aster: 'spare' }]);
+  } finally {
+    s.done();
+  }
+});
+
+test('a mod switch a new version lacks keeps its value while she and the user set the others', async () => {
+  const s = await stack({ config: { mod_settings: { aster: { summer: { coat: 1, color: 1, hood: 1 } } } } }), receipts: unknown[] = [];
+  try {
+    await s.avatar();
+    const hers = looksCommands({ looks: s.looks, link: s.link, log: () => {}, post: async (_path, body) => { receipts.push(body); return { status: 200 }; } });
+    hers({ event: 'looks', id: '1', data: JSON.stringify({ request_id: '0', character: 'aster',
+      mod_settings: { appearance: 'summer', values: { coat: 0 }, switches: { coat: [0, 1], color: [0, 1, 2] } } }) });
+    assert.ok(await until(2, () => receipts.length === 1));
+    assert.equal((receipts[0] as { ok: boolean }).ok, true, JSON.stringify(receipts[0]));
+    assert.deepEqual(s.config().mod_settings, { aster: { summer: { coat: 0, color: 1, hood: 1 } } });
+    assert.deepEqual(await s.call('avatar.modSettings.set', { character: 'aster', appearance: 'summer', values: { coat: 0, color: 2 } }),
+      { ok: true, value: { values: { coat: 0, color: 2 }, adjusted: [] } });
+    assert.deepEqual(s.config().mod_settings, { aster: { summer: { coat: 0, color: 2, hood: 1 } } });
   } finally {
     s.done();
   }

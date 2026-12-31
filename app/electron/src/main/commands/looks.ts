@@ -13,12 +13,12 @@ interface LooksCommandOptions {
 }
 
 /** agentd's `/feed` `looks` event: her own change of appearance or one appearance's mod switches, checked by agentd
- *  against `character`; with neither, only the question what she wears. */
+ *  against `character`; with neither, only the question what she wears. `switches`: every switch her package has there → its values. */
 interface FeedLooks {
   request_id: string;
   character: string;
   appearance?: string;
-  mod_settings?: { appearance: string; values: ModValues };
+  mod_settings?: { appearance: string; values: ModValues; switches: Record<string, number[]> };
 }
 
 async function run(o: LooksCommandOptions, c: FeedLooks): Promise<void> {
@@ -29,9 +29,10 @@ async function run(o: LooksCommandOptions, c: FeedLooks): Promise<void> {
     try {
       if (c.appearance !== undefined) await o.looks.setAppearance(c.appearance);
       if (c.mod_settings !== undefined) {
-        const { appearance, values } = c.mod_settings;
-        // The switches she leaves out keep what the user or she chose before.
-        drawn = await o.looks.saveModSettings(character, appearance, { ...o.looks.modSettings(character)[appearance], ...values });
+        const { appearance, values, switches } = c.mod_settings;
+        // The switches she leaves out keep what the user or she chose before; the renderer refuses a set with one her package lacks.
+        const chosen = Object.entries(o.looks.modSettings(character)[appearance] ?? {}).filter(([id, value]) => switches[id]?.includes(value));
+        drawn = await o.looks.saveModSettings(character, appearance, { ...Object.fromEntries(chosen), ...values });
       }
     } catch (error) {
       reason = errorText(error).slice(0, 200);

@@ -44,7 +44,7 @@ class AvatarOutfitToolTest(integration.IntegrationFixture):
         self.assertRegex(event["request_id"], r"^[0-9a-f]{16}$")
         self.assertEqual(event, {"seq": event["seq"], "request_id": event["request_id"], "character": "fixture",
                                  "appearance": "mod_a",
-                                 "mod_settings": {"appearance": "mod_a", "values": {"coat": 1}}})
+                                 "mod_settings": {"appearance": "mod_a", "values": {"coat": 1}, "switches": {"coat": [0, 1], "color": [0, 1, 2]}}})
         receipt = {"request_id": event["request_id"], "ok": True, "result": {"appearance": "mod_a", "values": {"coat": 1, "color": 0}}}
         self.assertEqual(self.request("POST", "/shell/receipts", receipt), (200, {"applied": True}))
         self.assertEqual(joined(), {"ok": True, "appearance": "mod_a", "values": {"coat": 1, "color": 0}})

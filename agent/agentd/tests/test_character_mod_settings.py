@@ -64,5 +64,5 @@ class ModSettingsRouteTest(BindingCase):
                     patch.object(agentic_complex.Client, "call", client):
                 agentic_complex.main(["--state-dir", str(self.state_dir), "character-outfit", "--mods", json.dumps(mods)])
             return json.loads(out.getvalue()), [call.args[1] for call in ask.call_args_list]
-        self.assertEqual(run(worn), ({"ok": True, **worn}, [{"character": "fixture", "mod_settings": worn}]))
+        self.assertEqual(run(worn), ({"ok": True, **worn}, [{"character": "fixture", "mod_settings": {**worn, "switches": {"coat": [0, 1], "color": [0, 1, 2]}}}]))
         self.assertEqual(run({"appearance": "mod_a", "values": {"coat": 7}}), ({"ok": False, "reason": "invalid_mod_value"}, []))
