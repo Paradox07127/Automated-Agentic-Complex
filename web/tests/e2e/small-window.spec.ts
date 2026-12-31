@@ -241,3 +241,15 @@ test('the smallest page on Windows keeps what a step waits for on one row with i
   const [waits, count] = await page.locator('[role="listitem"][data-cur] :is(em, em + small)').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().top));
   expect(waits).toBe(count);
 });
+
+test('a step of 首次设置 scrolled in a low window stays under the header', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 560 });
+  await open(page, 'onboarding?demo=chat-key', 'zh-Hans');
+  const top = await page.getByRole('heading', { name: '配置 AI 引擎' }).evaluate((e) => {
+    let box = e.parentElement!;
+    while (getComputedStyle(box).overflowY !== 'auto') box = box.parentElement!;
+    return box.scrollHeight > box.clientHeight ? box.getBoundingClientRect().top : null;
+  });
+  const tab = (await page.getByRole('tab', { selected: true }).boundingBox())!;
+  expect(top, 'the top of what scrolls').toBeGreaterThanOrEqual(tab.y + tab.height);
+});
