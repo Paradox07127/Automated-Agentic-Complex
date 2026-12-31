@@ -92,7 +92,7 @@ An extracted motion is with the motions she makes, in [Operator › Generate](ap
 | 3D Fingers | Follows finger moves. When off, the hands keep a natural shape, and it's a bit faster | On |
 | Expressions & Gaze | Follows expressions and gaze. Live Follow only | On |
 
-Both are saved as soon as you change them, and a change during Live Follow applies right away. While the video shows no face, she keeps her own expression and blinks.
+Both are saved as soon as you change them, and a change during Live Follow applies right away. When the video stops showing a face, she keeps the last expression for half a second, then eases back to her own expression and blinks.
 
 ## Cost
 
