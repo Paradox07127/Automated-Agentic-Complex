@@ -120,11 +120,12 @@ class Ground:
         self._apart.append((0.0, apart))
         over = height - min(height.min(), joints[HANDS, 1].min() + 0.05, joints[HIPS + KNEES, 1].min() - 0.05)
         # A foot lifted a little looks like one further back on the floor: which of them moves tells better than which is lower.
+        # Nothing tells of legs that are not in the picture: their feet let go together.
         still = height if steps is None else np.linalg.norm(steps, axis=1)
         self._jump(steps if self._there else None, dt)
         for k in (0, 1):
             most, fastest = OFF if self._down[k] else DOWN
-            self._down[k] = bool(not self._air[k] and over[k] < most and (speed < fastest or still[k] <= still[1 - k]))
+            self._down[k] = bool(not self._air[k] and over[k] < most and (speed < fastest or self._there and still[k] <= still[1 - k]))
         return list(self._down)
 
     def _jump(self, steps, dt):

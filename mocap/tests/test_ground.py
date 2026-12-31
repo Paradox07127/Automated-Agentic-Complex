@@ -135,6 +135,17 @@ class GroundTests(unittest.TestCase):
         np.testing.assert_allclose(speed, 0)
         self.assertGreater(stand.up[1], 0.99)
 
+    def test_made_up_feet_let_go_together_when_the_body_turns(self):
+        """What the picture says of them is a guess too: by it she stood now on one foot and now on the other."""
+        seen, stand, downs = SEEN.copy(), ground.Ground(), []
+        seen[11:21] = False
+        for k in range(60):
+            joints = _pose(0).astype(float)
+            joints[:, [0, 2]] = joints[:, [0, 2]] @ np.array([[np.cos(a := 0.1 * max(k - 20, 0)), np.sin(a)], [-np.sin(a), np.cos(a)]])
+            downs.append(stand(joints, seen, DT, np.array([[0.1 + k % 2, 0], [1.1 - k % 2, 0]]))[1])
+        self.assertEqual({tuple(down) for down in downs[:20]}, {(True, True)})
+        self.assertEqual({tuple(down) for down in downs[22:]}, {(False, False)})
+
     def test_made_up_legs_hang_from_the_hips_whichever_way_the_body_lies(self):
         seen = SEEN.copy()
         seen[11:21] = False
