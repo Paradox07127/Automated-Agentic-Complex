@@ -34,22 +34,23 @@ def parameters(turn, arm):
     return params
 
 
-def live(poses, joints, rate=30, flat=None, camera=None):
+def live(poses, joints, rate=30, flat=None, camera=None, times=None):
     """The answers of a live follow to these going in, a picture each: the parameters and the joints they give, and where those are in the picture."""
+    times = (np.arange(len(poses)) + 1) / rate if times is None else times
     backend, them = InstantHmrBackend(weights_dir=ROOT / 'none'), iter(joints)
     backend._joints = lambda params, shape: next(them)
     stream, answers = backend.new_stream(), []
     for k, params in enumerate(poses):
         answers += backend.pose(stream, dict(
-            t=(k + 1) / rate, dt=1 / rate, box=np.array([0, 0, 1, 1]), new=k == 0, still=False, camera=camera, aspect=1.0, face=None,
+            t=times[k], dt=times[k] - times[k - 1] if k else 1 / rate, box=np.array([0, 0, 1, 1]), new=k == 0, still=False, camera=camera, aspect=1.0, face=None,
             flat=np.zeros((70, 2)) if flat is None else flat[k], seen=np.ones(70, bool), pose=(params, np.zeros(45, np.float32))))
     return answers + backend.pose(stream, None)
 
 
-def follow(turns, arms, rate=30):
+def follow(turns, arms, rate=30, times=None):
     """The joints that a live follow answers for a body with these going in, a picture each."""
     poses = [parameters(*pose) for pose in zip(turns, arms)]
-    return np.array([a['joints3d'] for a in live(poses, [body(p[smoothing.ROOT].astype(float), float(p[6])) for p in poses], rate)])
+    return np.array([a['joints3d'] for a in live(poses, [body(p[smoothing.ROOT].astype(float), float(p[6])) for p in poses], rate, times=times)])
 
 
 def facing(joints):
@@ -101,6 +102,62 @@ class SmoothingTests(unittest.TestCase):
         for pictures in (1, 3):
             out = follow(STANDS * 10 + [[0, 3, 0]] * pictures + STANDS * 10, HANGS * (20 + pictures))
             self.assertLess(turned(out).max(), 1, pictures)
+
+    def test_a_body_is_not_turned_by_half_a_mistake_on_the_way_back_whatever_pictures_are_left_out(self):
+        """The service takes a video of 24 a second at a display's 60 and skips the pictures it has no time for."""
+        shown = np.ceil(np.arange(48) / 24 * 60) / 60
+        for mistake, most in (([3, 2.9, 1.0], 1), ([3, 1.4, 3, 1.0], 1), ([-1.75, -.54], 25), ([1.0], 25)):
+            turns = np.zeros((48, 3))
+            turns[20:20 + len(mistake), 1] = mistake
+            for left_out in ([], [19], [21], [23], [18, 19], [19, 24], range(1, 48, 4)):
+                kept = np.setdiff1d(np.arange(48), left_out)
+                out = follow(turns[kept], HANGS * len(kept), times=shown[kept])
+                off = max(degrees(facing(out[0]), front) for front in facing(out))
+                self.assertLess(off, most, (mistake, left_out))
+
+    def test_a_spin_goes_on_after_pictures_that_show_it_wrongly(self):
+        """The body is found where its turn has led it meanwhile, not doubted a second time."""
+        for rate in (24, 30, 60):
+            turns = np.zeros((2 * rate, 3))
+            turns[:, 1] = 6 * np.clip(np.arange(2 * rate) / rate - .4, 0, 1)
+            real, wrong = facing(np.array([body(turn, 0) for turn in turns])), round(.8 * rate)
+            turns[wrong:wrong + 3, 1] += 3
+            out = facing(follow(turns, HANGS * len(turns), rate))
+            self.assertLess(max(map(degrees, real[wrong + 3:], out[wrong + 3:])), 10, rate)
+
+    def test_a_turn_no_two_pictures_agree_on_leaves_the_pose_as_it_was(self):
+        out = follow(STANDS * 10 + [[0, a, 0] for a in [3, -1.5] * 8] + STANDS * 5, HANGS * 31)
+        self.assertLess(turned(out).max(), 1)
+
+    def test_a_raised_leg_taken_for_the_other_one_stays_up(self):
+        """For a third of a second at the most, as in a dark picture: she crouched, for both feet came to the middle."""
+        stands = body([0, 0, 0], 0) - body([0, 0, 0], 0)[[9, 10]].mean(axis=0)
+        left, right = [11, 13, 15, 16, 17], [12, 14, 18, 19, 20]
+        stands[left] = stands[9] + (stands[left] - stands[9]) @ smoothing._matrix(np.array([0, 0, 2.2])).T
+        other = stands.copy()
+        other[left], other[right] = stands[right], stands[left]
+        for rate in (24, 30, 60):
+            pictures = [stands] * rate + [other] * (rate // 4) + [stands] * rate
+            smoother, out = smoothing.PoseSmoother(), []
+            for k, joints in enumerate(pictures):
+                smoother.add(k / rate, parameters([0, 0, 0], 0), joints)
+                out.append(smoother.tell())
+            self.assertLess(np.abs(np.array(out) - stands).max(), .02, rate)
+
+    def test_a_sudden_turn_that_is_true_does_not_cross_the_legs(self):
+        """Each foot of a wide stance rightly changes sides with it, as far as if it were taken for the other one."""
+        wide = body([0, 0, 0], 0)
+        wide[[11, 13, 15, 16, 17]] += [.3, 0, 0]
+        wide[[12, 14, 18, 19, 20]] -= [.3, 0, 0]
+        for rate in (24, 30, 60):
+            smoother, apart = smoothing.PoseSmoother(), []
+            for k in range(rate):
+                turn = np.array([0, 3.05 * (k >= rate // 3), 0])
+                smoother.add(k / rate, parameters(turn, 0), wide @ smoothing._from_euler(turn).T)
+                out = smoother.tell()
+                across = out[9] - out[10]
+                apart.append((out[13] - out[14]) @ across / np.linalg.norm(across))
+            np.testing.assert_allclose(apart, .78, atol=.01, err_msg=str(rate))
 
     def test_front_taken_for_back_for_a_moment_throws_no_arm_about(self):
         swing = .8 * np.sin(4 * np.pi * np.arange(40) / 30)

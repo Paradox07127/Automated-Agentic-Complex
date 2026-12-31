@@ -7,14 +7,19 @@ import numpy as np
 ROOT = slice(3, 6)  # of the MHR parameters: the turn of the whole body as Euler angles
 HIPS = [9, 10]
 SPREAD = 0.065  # seconds: the sigma of the Gaussian by which the pictures around one count
-AROUND = 0.35  # seconds from a picture beyond which others say nothing about it; more than the longest doubt of a turn, see BELIEVED
+AROUND = 0.35  # seconds from a picture beyond which others say nothing about it
 # A joint goes along a parabola through its places around a picture. The parabola pays to leave their mean: STILL while the joint is still, LEAST
 # while it is quick, and at QUICK m/s all but 1/e of the way from the one to the other.
 STILL, LEAST, QUICK = 10.0, 0.1, 0.33
 SPIKE = 0.12, 1.5  # metres, and shares of the way between the pictures around it: a limb further off for one picture was not there
 SUDDEN = 0.8, 12.0  # radians and radians a second: a turn beyond their sum is front taken for back, not a turn
-BELIEVED, BELIEVED_WHOLE = 0.12, 0.30  # seconds after which such a turn is taken for true, live and in a video that is all there
+AGAIN = 0.5  # radians from where the body was, or would be had it gone on turning, within which it is taken to be back
+LATELY = 0.15  # seconds before such a turn that tell how fast the body turned
+LONE = 0.5, 1.5  # radians, and shares of the turn between the pictures around it: a body turned further off for one picture was not
+BELIEVED, BELIEVED_WHOLE = 0.12, 0.30  # seconds of pictures that agree on such a turn until it is true, live and in a video that is all there
 TURNING = 12.0  # radians a second in which the body then turns there
+LEAP = 0.3, 10.0  # metres and m/s: an ankle that goes further than their sum from one picture to the next is that of the other leg
+LEAPT = 0.35  # seconds after which it is there all the same
 UNSEEN_LEG, UNSEEN_ARM = 0.3, 0.1  # cutoff in Hz of a limb outside the picture, which is a guess that changes with every picture
 SEEN = 1000.0  # and of one inside, which PoseSmoother has steadied already
 LET_GO = 12.0  # how fast the first grows to the second, as an exponent a second
@@ -26,6 +31,7 @@ LIMBS = ((9, [11, 13, 15, 16, 17], [11, 13], UNSEEN_LEG), (10, [12, 14, 18, 19, 
 ENDS = ((62, slice(42, 62)), (41, slice(21, 41)), (13, slice(15, 18)), (14, slice(18, 21)))  # each wrist with its fingers, each ankle with its sole
 # Whole legs and arms: the middle joint and the end one, then what hangs from the end.
 WHOLE_LIMBS = [LIMBS[0][1], LIMBS[1][1], LIMBS[2][1] + LIMBS[4][1], LIMBS[3][1] + LIMBS[5][1]]
+ANKLES, BOTH_LEGS = [13, 14], LIMBS[0][1] + LIMBS[1][1]
 
 
 def _share(cutoff, dt):
@@ -65,7 +71,7 @@ def _from_euler(angles):
 class _Picture:
     def __init__(self, t, turn, joints):
         self.t, self.turn, self.joints = t, turn, joints
-        self.facing = 0  # which of the ways the body faced, counted: it changes with a sudden turn that was believed
+        self.facing = 0  # which of the ways the body faced, counted: it changes with a doubted turn that was believed
         self.believed = True
         self.held = np.ones(70, bool)  # the joints that did not leave for this picture alone
 
@@ -77,6 +83,8 @@ class PoseSmoother:
         self._believed = believed
         self._pictures, self._untold = deque(), deque()
         self._last = None  # the last picture whose turn was believed
+        self._since = 0.0  # when the pictures doubted since then began to agree on a turn
+        self._legs = None  # the last picture whose legs had not leapt
         self._told = None  # (its time, the way it faced, its joints, the turn of the whole body in them)
         # The last sudden turn: the way back to before it, what else differed there, as the joints lie now, and the share of both still to go.
         self._back, self._change, self._left = np.zeros(3), 0.0, 0.0
@@ -85,21 +93,50 @@ class PoseSmoother:
         """The pose in the picture at t seconds: its MHR parameters and the 70 joints in metres."""
         new = _Picture(t, _from_euler(np.asarray(params[ROOT], float)), _apart(joints - joints[HIPS].mean(0)))
         if self._last is not None:
-            most = SUDDEN[0] + SUDDEN[1] * (t - self._pictures[-1].t)
+            self._find_lone(new)
+            before, off = self._pictures[-1], _angle(new.turn, self._last.turn)
+            most = SUDDEN[0] + SUDDEN[1] * (t - before.t)
             new.facing = self._last.facing
-            new.believed = _angle(new.turn, self._last.turn) <= most
-            waited = self._pictures[-1].t - self._last.t > self._believed
-            # While it still turns there it may be back where it was.
-            if not new.believed and (waited or self._left and _angle(new.turn, self._told[3]) <= most):
-                new.facing += 1
-                for picture in (new, *takewhile(lambda p: p is not self._last, reversed(self._pictures))):
-                    if _angle(picture.turn, new.turn) <= most:
+            new.believed = off <= most if before.believed else min(off, _angle(new.turn, self._led_to(t))) <= AGAIN
+            if not new.believed:
+                if before.believed or _angle(new.turn, before.turn) > most:
+                    self._since = t
+                # While it still turns there it may be back where it was.
+                if t - self._since > self._believed or self._left and _angle(new.turn, self._told[3]) <= most:
+                    new.facing += 1
+                    for picture in (new, *takewhile(lambda p: p.t >= self._since, reversed(self._pictures))):
                         picture.facing, picture.believed = new.facing, True
         if new.believed:
+            self._keep_legs(new)
             self._find_spike(new)
             self._last = new
         self._pictures.append(new)
         self._untold.append(new)
+
+    def _led_to(self, t):
+        """The turn at t seconds of a body that goes on as it did in the LATELY before its last believed one."""
+        last = self._last
+        first = next(p for p in self._pictures if p.t >= last.t - LATELY and p.believed and p.facing == last.facing)
+        return _matrix((t - last.t) / max(last.t - first.t, 1e-6) * _vector(last.turn @ first.turn.T)) @ last.turn
+
+    def _find_lone(self, after):
+        """Whether the whole body was turned elsewhere in the one picture before `after`."""
+        lone = self._pictures[-1]
+        before = next((p for p in reversed(self._pictures) if p is not lone and p.believed), None)
+        if lone.believed and before is not None and before.facing == lone.facing:
+            way = _vector(after.turn @ before.turn.T)
+            middle = _matrix((lone.t - before.t) / (after.t - before.t) * way) @ before.turn
+            if _angle(lone.turn, middle) > LONE[0] + LONE[1] * np.linalg.norm(way):
+                lone.believed, self._last, self._since = False, before, lone.t
+
+    def _keep_legs(self, new):
+        """Legs that leap are the left one taken for the right one: until they are back they stay where they were."""
+        legs = self._legs
+        if legs is not None and legs.facing == new.facing and new.t - legs.t < LEAPT:
+            if (np.linalg.norm(new.joints[ANKLES] - legs.joints[ANKLES], axis=1) > LEAP[0] + LEAP[1] * (new.t - self._pictures[-1].t)).any():
+                new.joints[BOTH_LEGS] = legs.joints[BOTH_LEGS]
+                return
+        self._legs = new
 
     def _find_spike(self, after):
         """Whether a limb was elsewhere in the one picture before `after`."""
@@ -118,13 +155,13 @@ class PoseSmoother:
         """The steady joints of the oldest picture added and not yet told, from between the hips."""
         picture = self._untold.popleft()
         t, facing = picture.t, picture.facing
-        while self._pictures[0].t < t - AROUND:
+        while self._pictures[0].t < min(t, self._last.t) - AROUND:
             self._pictures.popleft()
         around = takewhile(lambda p: p.t <= t + AROUND, self._pictures)
         near = [p for p in around if p.believed and p.facing == facing]
         now = min(t, near[-1].t)  # while a turn is doubted the pose stays: past its places a parabola runs away
         joints = _together(_place(np.array([p.t - now for p in near]), np.array([p.joints for p in near]), np.array([p.held for p in near])))
-        turn = next(p.turn for p in reversed(near) if p.t <= t)
+        turn = next((p.turn for p in reversed(near) if p.t <= t), near[0].turn)  # after a long doubt only the picture that ended it is near
         if self._told is not None:
             at, faced, before, turned = self._told
             if faced != facing:
