@@ -17,7 +17,7 @@ ALLOWED_PORTS = {80, 443}
 REDIRECT_CODES = {301, 302, 303, 307, 308}
 FAKE_IPS = ipaddress.ip_network("198.18.0.0/15")  # a TUN proxy's DNS answers these for names it will reach
 
-FetchResult = namedtuple("FetchResult", "url status content_type body")
+FetchResult = namedtuple("FetchResult", "url status content_type body charset", defaults=(None,))  # charset: as the server says it
 
 
 class NetGuardError(ValueError):
@@ -166,7 +166,7 @@ def fetch(url, *, max_bytes, max_pdf_bytes=None, timeout=15.0):
                     continue
                 ctype = (response.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
                 limit = max_pdf_bytes if max_pdf_bytes and ctype == "application/pdf" else max_bytes
-                return FetchResult(str(response.url), response.status_code, ctype, read_body(response, limit))
+                return FetchResult(str(response.url), response.status_code, ctype, read_body(response, limit), response.charset_encoding)
     except httpx.TimeoutException as exc:
         raise NetGuardError("timeout") from exc
     except httpx.InvalidURL as exc:

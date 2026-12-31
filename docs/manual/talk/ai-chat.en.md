@@ -150,6 +150,8 @@ To answer something she said on her own, just go on talking; you need not click 
 
 With the app’s built-in Pi engine, web search also needs a search service (Brave, Tavily, Exa or SearXNG) set up under “Allow the Operator Online”. Claude Code and Codex have their own search, and open web pages with “Search Only” too.
 
+With Pi she reads the whole page except its menus: the article, the replies in a thread, and the parts that are folded away. She takes a long page in parts. She cannot read a page that first asks for a sign-in, checks that you are a person, or only shows its text in a browser. She tells you so, and you can open it in your browser yourself.
+
 ## Data and cost
 
 - What you say, her persona, related memories and what you did with her in the last hour (head pats, which gifts, the title of a dance, the result of a card game) are sent to the model you chose. What you say goes as you wrote it; in text read from the screen, things like keys are masked first.

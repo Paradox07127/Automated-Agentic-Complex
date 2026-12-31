@@ -150,7 +150,6 @@ flowchart LR
 - **[Electron](https://github.com/electron/electron)** & **[Velopack](https://github.com/velopack/velopack)**：跨平台桌面外壳、Windows 安装向导与双平台应用内增量更新方案。
 - **[opensky](https://github.com/saadkamal/opensky)**：实时桌面协作断线重连的做法参考。
 - **[N.E.K.O.](https://github.com/Project-N-E-K-O/N.E.K.O)**：角色长期记忆的强化与衰减算法参考。
-- **[Trafilatura](https://github.com/adbar/trafilatura)**：联网阅读时的网页正文提取。
 
 ### 语音合成与语音识别
 

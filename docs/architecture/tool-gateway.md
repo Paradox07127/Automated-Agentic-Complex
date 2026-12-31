@@ -12,7 +12,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | [desktop.py](../../agent/agentd/tool_gateway/desktop.py) | `DesktopLeases`（角色 run 的桌面租约）；own 会话用的 `release_session` / `status`；唯一构造 `ComputerControlClient` 的地方 |
 | [gateway.py](../../agent/agentd/tool_gateway/gateway.py) | `ToolGateway`（每个 `CharacterAgentController` 一个，即 `self.tools`） |
 | [computer_use.py](../../agent/agentd/tool_gateway/computer_use.py) | `ComputerControlClient`：桌面工具的参数校验、经外壳执行，和给模型看的观察文字；被拒或结果不明的动作不重试 |
-| [web.py](../../agent/agentd/tool_gateway/web.py)、[net_guard.py](../../agent/agentd/tool_gateway/net_guard.py) | 联网搜索和读网页；`net_guard` 检查地址、跳转和解析到的 IP |
+| [web.py](../../agent/agentd/tool_gateway/web.py)、[net_guard.py](../../agent/agentd/tool_gateway/net_guard.py)、[page_text.py](../../agent/agentd/tool_gateway/page_text.py) | 联网搜索和读网页；`net_guard` 检查地址、跳转和解析到的 IP；`page_text` 从网页取文字，见[读网页](#读网页) |
 
 规则本身是 [danger.py](../../agent/agentd/sessions/danger.py) 里的一张表：每行一个规则名和一个正则，在整条命令里找，引号里碰巧出现也算；文件看路径。它只把卡片标红，并告诉自动模式哪些调用要多看一眼，不拦任何命令。每张审批卡都由 [approvals.py](../../agent/agentd/sessions/approvals.py) 的 `ApprovalBroker` 持有；她自己工作的审批经 [services/approvals.py](../../agent/agentd/character_agent/services/approvals.py) 交给它。网页卡片是 [ApprovalCard.tsx](../../web/src/features/approval/ApprovalCard.tsx)。
 
@@ -164,6 +164,18 @@ Pi 会在有待载入工具时提供 `tool_search`。关闭任务功能后，它
 | `product_guide` | `app_config_change` | `none` | `actions` |
 
 角色的 `desktop_act` 进账本。
+
+## 读网页
+
+引擎自己不会读网页时（例如 Pi）用 `web_fetch`。它只请求这一个地址，不跑脚本。
+
+- 网页（`page_text.py`）按原来的顺序整页读。每一段文字都在结果里，没打开的标签页、折叠段、页脚和菜单里的也在。结果是 Markdown，保留标题、嵌套列表和编号、表格、代码的换行和缩进、上标、公式。
+- 只去掉这些：没有成段文字、大半是链接的部分，而且链接有三个以上、都很短（菜单）；给脚本用的数据和表格排序用的隐藏数字；同一部分的第二份，它是收起的，或紧跟在第一份后面（手机版和电脑版各一份）。较长的链接（例如新闻标题）列成的表照读，导航和页脚里的除外。
+- 装着大部分段落的最小一块连短链接也保留：在那里它们是文章的一部分。段落很少的页（列表、表格、商品），这一块就是整页。
+- 编码依次看 UTF-8、服务器说的、网页自己写的。没有写类型的网页按 HTML 读。
+- PDF 读全部文字。
+- 一次给 `max_chars` 个字符（默认 20,000，最多 50,000），断在行尾。没给完时，`notice` 写明这是第几到第几个字符、一共多少、从哪个 `start_index` 接着读。同一次 run 里接着读时用已经取到的页面，不再请求。
+- 页面几乎没有文字又带脚本时，`notice` 说明可能的原因：要浏览器跑脚本，或先要登录或验证是真人。
 
 ## 电脑操作
 

@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import patch
 from urllib.parse import urlparse
@@ -160,14 +161,223 @@ class FetchTests(unittest.TestCase):
         body = (Path(__file__).parent / 'fixtures/documents/three-pages.pdf').read_bytes()
         result = turn(fetch=lambda url, **_: FetchResult(url, 200, 'application/pdf', body)).call(
             'web_fetch', {'url': 'https://lake.example/notes.pdf'})
-        self.assertEqual((result['title'], result['truncated']), ('Quarterly notes', False))
+        self.assertEqual(result['title'], 'Quarterly notes')
         self.assertIn('Charlie page three', result['content'])
+
+    def test_a_long_pdf_is_read_to_its_end(self):
+        text = b''.join(b'(Line %d of the report.) Tj T* ' % i for i in range(6000))
+        body = (b'%%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n'
+                b'3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 8000]/Contents 4 0 R/Resources<</Font<</F '
+                b'<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>>>endobj\n'
+                b'4 0 obj<</Length %d>>stream\nBT /F 1 Tf 1 TL 9 7990 Td %sET\nendstream endobj\ntrailer<</Root 1 0 R>>' % (len(text) + 27, text))
+        result = turn(fetch=lambda url, **_: FetchResult(url, 200, 'application/pdf', body)).call(
+            'web_fetch', {'url': 'https://lake.example/long.pdf', 'start_index': 130_000})
+        self.assertIn('Line 5999 of the report.', result['content'])
 
     def test_an_address_of_unknown_origin_passes_redact_before_it_leaves(self):
         fetch = FakeFetch()
         turn(fetch=fetch).call('web_fetch', {'url': 'https://lake.example/a?' + KEY})
         self.assertNotIn('sk-aaaa', fetch.urls[0])
         self.assertIn('[已遮蔽:密钥]', fetch.urls[0])
+
+
+def filler(topic, count=6):
+    return ''.join(f'<p>Paragraph {i} about the {topic}, the tent and the long walk around the water in the rain.</p>' for i in range(count))
+
+
+def site(body):
+    """A page of a site that writes its menu without any tag that says so and lists other articles in its footer."""
+    links = ''.join(f'<li><a href="/{i}">Section {i}</a></li>' for i in range(9))
+    more = ''.join(f'<li><a href="/m{i}">Another headline number {i} that has nothing to do with this page</a></li>' for i in range(9))
+    return (f'<html><head><title>Our trip to the lake - Example</title></head><body><div class="top"><ul>{links}</ul></div>{body}'
+            f'<footer><ul>{more}</ul></footer></body></html>').encode()
+
+
+class PageTextTests(unittest.TestCase):
+    def read(self, body, **result):
+        page = FetchResult('https://lake.example/a', 200, 'text/html', body)._replace(**result)
+        return turn(fetch=lambda url, **_: page).call('web_fetch', {'url': 'https://lake.example/a', 'max_chars': web.MAX_FETCH_CHARS})
+
+    def lines(self, body):
+        return self.read(body)['content'].split('\n')[1:-1]
+
+    def assertInOrder(self, parts, text):
+        places = [text.find(part) for part in parts]
+        self.assertNotIn(-1, places, parts)
+        self.assertEqual(places, sorted(places))
+
+    def test_a_thread_is_read_with_the_post_it_answers_and_every_reply(self):
+        replies = ''.join(f'<div class="comment"><a href="/u{i}">user{i}</a><p>Reply {i} says what the tent cost and where the boat was kept that summer.</p></div>'
+                          for i in range(60))
+        table = f'<table><tr><td>Which tent keeps the rain out for a week by the lake, and who has tried it?</td></tr></table>' \
+                f'<table class="comment-tree"><tr><td>{replies}</td></tr></table>'
+        posts = ''.join(f'<div class="post"><p>Post {i} tells how the walk went.</p>{filler("lake", 40)}</div>' for i in range(10))
+        with self.subTest('replies in comment blocks'):
+            text = self.read(site(f'<div>{table}</div>'))['content']
+            self.assertInOrder(['Which tent keeps', 'Reply 0 says', 'user59', 'Reply 59 says'], text)
+            self.assertNotIn('Another headline', text)
+        with self.subTest('the title is a link'):
+            text = self.read(site(f'<div><div><a href="/t">Our trip to the lake</a> (lake.example)</div><div>{replies}</div></div>'))['content']
+            self.assertInOrder(['Our trip to the lake (lake.example)', 'Reply 0 says'], text)
+        with self.subTest('one block a post'):
+            self.assertInOrder(['Post 0 tells', 'Post 5 tells', 'Post 9 tells'], self.read(site(f'<div>{posts}</div>'))['content'])
+
+    def test_a_small_section_named_content_does_not_stand_for_a_long_document(self):
+        sections = ''.join(f'<div><section id="{name}"><h2>{name}</h2>{filler(name, 40)}</section></div>' for name in ('scope', 'content', 'caching', 'security'))
+        text = self.read(site(f'<h1>Our trip to the lake</h1><div>{sections}</div>'))['content']
+        self.assertInOrder(['## scope', 'about the scope', 'about the content', '## security', 'Paragraph 39 about the security'], text)
+
+    def test_an_article_is_read_with_its_comments_and_without_the_menus_around_it(self):
+        comments = '<div id="comments"><p>I liked the part about the boat, it was the same for us last year.</p></div>'
+        text = self.read(site(f'<div class="page"><div><h1>Our trip to the lake</h1><span>31 December</span></div><div>{filler("lake")}{filler("boat")}{comments}</div></div>'))['content']
+        self.assertInOrder(['# Our trip to the lake', '31 December', 'Paragraph 5 about the boat', 'I liked the part'], text)
+        for other in ('Section 3', 'Another headline'):
+            self.assertNotIn(other, text)
+        contents = ''.join(f'<li><a href="/c{i}">Chapter {i}</a></li>' for i in range(900))
+        for heading in ('Our trip to the lake', 'Day 1'):
+            text = self.read(site(f'<div><a href="/">the lake - Example</a><ul>{contents}</ul></div><div><h1>{heading}</h1>{filler("lake")}</div>'))['content']
+            self.assertInOrder([f'# {heading}', 'Paragraph 5 about the lake'], text)
+            self.assertNotIn('Chapter', text)
+
+    def test_a_shop_page_and_a_list_of_links_are_read_whole(self):
+        goods = ''.join(f'<li><a href="/{i}">Tent {i}</a><span>€{i}9.50</span></li>' for i in range(30))
+        sizes = ''.join(f'<li><a href="/s{i}">Size {i}</a></li>' for i in range(9))
+        text = self.read(site(f'<div><ul>{goods}</ul><ul>{sizes}</ul></div><div><p>Every tent is sent by post within three days and can be returned for a month.</p></div>'))['content']
+        self.assertInOrder(['Tent 0', '€09.50', 'Tent 29', '€299.50', 'Size 0', 'Every tent is sent'], text)
+        news = ''.join(f'<li><a href="/{i}">Storm number {i} reaches the coast in the night</a></li>' for i in range(30))
+        text = self.read(site(f'<div><ul>{news}</ul></div><div>{filler("paper")}</div>'))['content']
+        self.assertInOrder(['Storm number 0', 'Storm number 29', 'Paragraph 5 about the paper'], text)
+
+    def test_every_paragraph_is_read_wherever_it_stands(self):
+        menu = '<ul>' + '<li><a href="/x">Prices</a></li>' * 9 + '</ul>'
+        holders = ('<nav>', '<div role="navigation">', '<footer>', '<aside>', '<header>', '<dialog>', '<menu>', '<form>', '<noscript>', '<template>',
+                   '<div hidden>', '<div hidden="until-found">', '<div role="region" hidden>', '<section style="display: none">')
+        for around in ('{article}{part}', '{part}{article}', '<div>{part}</div><div>{article}</div>', '<div>{article}<div>{part}</div></div>'):
+            for holder in holders:
+                with self.subTest(holder=holder, around=around):
+                    part = f'{holder}{menu}<div><p>The boat may be used by everyone who rents a tent for a week or for longer.</p><p>Bring a lamp.</p></div>' \
+                           f'</{holder[1:].split()[0].rstrip(">")}>'
+                    text = self.read(site(around.format(article=f'<div>{filler("lake", 40)}</div>', part=part)))['content']
+                    self.assertInOrder(['The boat may be used by everyone', 'Bring a lamp.'], text)
+                    self.assertIn('Paragraph 39 about the lake', text)
+                    self.assertNotIn('Prices', text)
+        loose = 'The boat may be used by everyone who rents a tent for a week or for longer.'
+        self.assertIn(loose, self.read(f'<table><tr><td>Boat</td>{loose}</tr></table>'.encode())['content'])
+
+    def test_links_that_are_no_menu_are_read(self):
+        places = ''.join(f'<li><a href="/{i}">Pier {i}</a></li>' for i in range(9))
+        goods = ''.join(f'<li><a href="/g{i}">Tent {i}</a><span>€{i}9.50</span></li>' for i in range(9))
+        table = '<table><tr><td>For a week by the lake</td><td>For a night</td></tr>' \
+                '<tr><td><a href="/a">Tent</a></td><td><a href="/b">Boat</a></td><td><a href="/c">Lamp</a></td></tr></table>'
+        text = self.read(site(f'<div>{filler("lake", 40)}<ul>{places}</ul></div><div><p><a href="/m">Map</a></p><p><a href="/k">Key</a></p></div>'
+                              f'<ul>{goods}</ul>{table}'))['content']
+        self.assertInOrder(['Paragraph 39', 'Pier 0', 'Pier 8', 'Map', 'Key', 'Tent 0', '€89.50', '| Tent | Boat | Lamp |'], text)
+
+    def test_answers_and_tables_beside_the_text_are_read(self):
+        questions = [f'Question {i} about the boat?' for i in range(8)]
+        folded = ''.join(f'<div><div>{q}</div><nav class="list"><div><p>{"Yes." if i % 2 else "It lies at the pier from May on, and the key is kept in the house by the gate."} ({i})</p></div></nav></div>'
+                         for i, q in enumerate(questions))
+        closed = ''.join(f'<h3><button>{q}</button></h3><div role="region" hidden><p>It lies at the pier in month {i}, and the key is kept in the house by the gate.</p></div>'
+                         for i, q in enumerate(questions))
+        rows = ''.join(f'<tr><td>Plan {i}</td><td>{i}0 euro a month</td></tr>' for i in range(8))
+        for body, wanted in ((f'<h1>Our trip to the lake</h1>{filler("lake")}<div>{folded}</div>', ['Question 0', '(0)', 'Question 1', 'Yes. (1)', '(7)']),
+                             (f'<div><h1>Our trip to the lake</h1>{filler("lake")}</div><div>{closed}</div>', ['Question 0', 'month 0', 'Question 7', 'month 7']),
+                             (f'<div hidden><table>{rows}</table></div><div>{filler("lake")}</div>', ['| Plan 0 | 00 euro a month |', '| Plan 7 | 70 euro a month |', 'Paragraph 5']),
+                             (f'<div>{filler("lake", 40)}</div><table>{rows}</table>', ['Paragraph 39', '| Plan 0 | 00 euro a month |', '| Plan 7 | 70 euro a month |'])):
+            with self.subTest(wanted[1]):
+                self.assertInOrder(wanted, self.read(site(body))['content'])
+
+    def test_two_collapsed_answers_that_differ_in_two_digits_are_both_read(self):
+        answer = 'A tent for two costs %d euro a night, with breakfast and a warm shower and a boat costs %d euro a day in the high season.'
+        camps = [answer % (20, 31), answer % (28, 30)]  # the same modulo 2 ** 61 - 1
+        text = self.read(site(filler('lake') + ''.join(f'<h2>Camp</h2><div hidden><p>{camp}</p></div>' for camp in camps)))['content']
+        self.assertEqual([camp in text for camp in camps], [True, True])
+
+    def test_a_second_copy_for_another_screen_is_left_out_but_not_the_same_words_under_another_heading(self):
+        part = f'<h2>Prices</h2>{filler("price", 3)}<p>Free.</p>'
+        for copies in (f'<div class="wide"><div>{part}</div></div><div class="narrow">{part}</div>', f'<div>{part}</div><p>Then.</p><div hidden>{part}</div>'):
+            text = self.read(site(filler('lake') + copies))['content']
+            self.assertEqual([text.count(words) for words in ('## Prices', 'Paragraph 2 about the price', 'Free.')], [1, 1, 1])
+        rule = '<p>The server should send the address of the page in the header of its answer.</p>'
+        self.assertEqual(self.read(site(f'<h2>301</h2>{rule}<h2>302</h2>{rule}'))['content'].count('The server should'), 2)
+
+    def test_the_shape_of_the_text_is_kept(self):
+        self.assertEqual(self.lines(
+            b'<h2>Set <b>up</b></h2><ul><li>first<ul><li>inner</li></ul></li><li><p>second</p><p>more of it</p></li></ul><pre>if a:\n    b()\n</pre>'
+            b'<table><tr><th>Name</th><th>Price</th></tr><tr><td><a href="/x">Tent</a></td><td><span style="display:none">0007</span>10<sup>6</sup></td></tr></table>'
+            b'<blockquote>quoted<br>twice</blockquote><p>10<sup>6</sup> as before<sup>[2]</sup></p><math alttext="x^2"><mi>x</mi></math>'
+            b'<div>def a():</div><div>    return 1</div><ol start="3"><li>third</li><li>fourth<ul><li>any</li></ul></li><li>fifth</li></ol>'),
+            ['## Set up', '- first', '  - inner', '- second', '  more of it', '```', 'if a:', '    b()', '```', '| Name | Price |', '| Tent | 10^6 |',
+             '> quoted', '> twice', '10^6 as before[2]', 'x^2', 'def a():', '    return 1', '3. third', '4. fourth', '  - any', '5. fifth'])
+
+    def test_code_keeps_its_lines_however_the_page_ends_them(self):
+        for code in ('<pre>if a:\n    b()\n\nc()</pre>', '<div><code>if a:\n    b()\n\nc()</code></div>',
+                     '<pre><code><span>if a:<br></span><span>    b()<br></span><span><br></span><span>c()<br></span></code></pre>',
+                     '<pre><div>if a:</div><div>    b()\n</div><div><br></div><div>c()</div></pre>'):
+            with self.subTest(code):
+                self.assertEqual(self.lines(f'<p>Run this.</p>{code}<p>Done.</p>'.encode()), ['Run this.', '```', 'if a:', '    b()', '', 'c()', '```', 'Done.'])
+        self.assertEqual(self.lines(b'<p>Call <code>run(a,\n  b)</code> first.</p>'), ['Call run(a, b) first.'])
+        started = time.process_time()
+        self.assertEqual(self.lines(b'<div>' + b'<code>a\nb</code> ' * 8000 + b'</div>'), [('a b ' * 8000).strip()])
+        self.assertLess(time.process_time() - started, 5)  # with a look at the whole block for each piece it takes 20
+
+    def test_the_closed_parts_of_an_article_are_read_but_not_what_only_a_script_reads(self):
+        menu = '<li><a href="/x">Another place</a></li>' * 3
+        tabs = ''.join(f'<div role="tabpanel"><div hidden><pre>setup{i}.exe{" --quiet" * 400}</pre></div></div>' for i in range(5))
+        article = f'<div>{filler("lake", 40)}{tabs}<div hidden="until-found">Only for members.</div>' \
+                  f'<div style="display: none">It costs nothing.</div><ul hidden>{menu}</ul>' \
+                  '<div hidden>{"id": "wind"}</div><template>{"id": "wind"}</template><pre hidden>{"id": "tent"}</pre>' \
+                  '<p>It cost us <span>...</span><span style="display:none">only 40 euro.</span></p>' \
+                  '<p>A tent is <span>$12</span> <span style="display:none">$10</span> a night.</p>' \
+                  '<include-fragment src="/more"><div hidden>There was an error while loading.</div></include-fragment></div>'
+        for body in (article, f'<div style="display: none">{article}</div>'):
+            text = self.read(site(body))['content']
+            self.assertInOrder(['Paragraph 39 about the lake', 'setup0.exe', 'setup4.exe', 'Only for members.', 'It costs nothing.', '{"id": "tent"}', 'only 40 euro.', '$12 $10 a night'], text)
+            for other in ('Another place', 'There was an error', 'Section 3', 'wind'):
+                self.assertNotIn(other, text)
+
+    def test_a_large_page_built_to_be_slow_is_read_in_a_moment(self):
+        said = [f'<p>Paragraph {i:05d} about the lake, the tent and the long walk around the water.</p>' for i in range(24_000)]
+        deep = '<div hidden>x' * 1000 + ''.join(said[:12_000]) + '{}' + '</div>' * 1000
+        for name, body in (('two closed parts, a thousand deep, that differ in their last word', deep.format('One.') + deep.format('Two.')),
+                           ('closed parts of one length', ''.join(f'<div hidden>x{words}</div>' for words in said)),
+                           ('a thousand sup', '<sup>' * 1000 + 'word ' * 400_000),
+                           ('a thousand closed numbers', '<table><tr><td>' + '<span hidden>' * 1000 + '1234 ' * 400_000 + 'a'),
+                           ('a thousand code', '<code>' * 1000 + '<b>x</b>' * 100_000), ('a thousand blocks of code', '<pre>' + '<div>' * 1000 + '<b>x</b>' * 100_000)):
+            with self.subTest(name):
+                started = time.process_time()
+                self.assertGreaterEqual(self.read(body.encode())['total_chars'], 100_000)
+                self.assertLess(time.process_time() - started, 5)  # a look at all the words of each part takes 8 or more
+
+    def test_a_page_in_an_older_encoding_is_read_as_its_server_says(self):
+        for content_type in ('text/html', 'text/plain'):
+            text = self.read('湖边的帐篷和船'.encode('gbk'), content_type=content_type, charset='gbk')['content']
+            self.assertIn('湖边的帐篷和船', text)
+        for body, charset in (('<?xml version="1.0" encoding="gbk"?><p>湖边的帐篷和船</p>'.encode('gbk'), None),
+                              ('<meta charset="gbk"><p>湖边的帐篷和船</p>'.encode('gbk'), 'undefined')):
+            self.assertIn('湖边的帐篷和船', self.read(body, charset=charset)['content'])
+        damaged = '<meta charset="gbk"><p>湖边的帐篷和船</p>'.encode() + b'\xff'
+        self.assertIn('湖边的帐篷和船', self.read(damaged, charset='utf-8')['content'])
+
+    def test_a_page_that_needs_a_browser_says_so(self):
+        check = b'<!DOCTYPE html><html><head><title>Lake</title></head><body>Loading<script>check()</script></body></html>'
+        for content_type in ('text/html', ''):
+            self.assertIn('Almost no text', self.read(check, content_type=content_type)['notice'])
+        for body in (PAGE, PAGE.replace(b'</body>', b'<script>count()</script></body>'), b'<p>Gone fishing.</p>'):
+            self.assertEqual(self.read(body)['notice'], web.NOTICE)
+
+    def test_a_long_page_says_what_is_left_and_reads_on_from_there_without_fetching_again(self):
+        fetch = FakeFetch(site(f'<div>{filler("lake", 400)}</div>'))
+        session, start, text = turn(fetch=fetch), 0, ''
+        while start is not None:
+            page = session.call('web_fetch', {'url': 'https://lake.example/a', 'start_index': start, 'max_chars': 10_000})
+            part = page['content'].partition('\n')[2].removesuffix('\n</external_content>')
+            text, start = text + part, page['next_index']
+            self.assertEqual(f'start_index {start}' in page['notice'], start is not None)
+            self.assertTrue(part.startswith('Paragraph') and part.rstrip('\n').endswith('rain.'), part[-80:])
+        self.assertEqual((text.count('Paragraph'), len(text), len(fetch.urls)), (400, page['total_chars'], 1))
+        session.call('web_fetch', {'url': 'https://lake.example/a'})
+        self.assertEqual(len(fetch.urls), 2)
 
 
 class SearchTests(unittest.TestCase):

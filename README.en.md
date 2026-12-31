@@ -150,7 +150,6 @@ This project builds on, integrates, or takes inspiration from the following open
 - **[Electron](https://github.com/electron/electron)** & **[Velopack](https://github.com/velopack/velopack)**: Cross-platform desktop shell, Windows setup installer, and in-app delta updates for macOS and Windows.
 - **[opensky](https://github.com/saadkamal/opensky)**: Reference for reconnecting live desktop collaboration after a lost connection.
 - **[N.E.K.O.](https://github.com/Project-N-E-K-O/N.E.K.O)**: Reference for how the character's long-term memories gain and lose strength.
-- **[Trafilatura](https://github.com/adbar/trafilatura)**: Main-text extraction for web reading.
 
 ### Voice (TTS & Speech Recognition)
 

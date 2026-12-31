@@ -12,7 +12,7 @@ For each tool call offered to a model, `agent/agentd/tool_gateway/` selects the 
 | [desktop.py](../../agent/agentd/tool_gateway/desktop.py) | `DesktopLeases` for character runs, plus `release_session` and `status` for app-owned sessions. This module is the only constructor of `ComputerControlClient`. |
 | [gateway.py](../../agent/agentd/tool_gateway/gateway.py) | `ToolGateway` (one per `CharacterAgentController`, as `self.tools`). |
 | [computer_use.py](../../agent/agentd/tool_gateway/computer_use.py) | `ComputerControlClient`: checks the arguments of the desktop tools, runs them through the shell and words what the model sees; it never retries a denied or ambiguous action. |
-| [web.py](../../agent/agentd/tool_gateway/web.py), [net_guard.py](../../agent/agentd/tool_gateway/net_guard.py) | Web search and page reading; `net_guard` checks the address, the redirects and the IP it resolves to. |
+| [web.py](../../agent/agentd/tool_gateway/web.py), [net_guard.py](../../agent/agentd/tool_gateway/net_guard.py), [page_text.py](../../agent/agentd/tool_gateway/page_text.py) | Web search and page reading; `net_guard` checks the address, the redirects and the IP it resolves to; `page_text` takes the text out of a page, see [Reading a page](#reading-a-page). |
 
 The rules are one table in [danger.py](../../agent/agentd/sessions/danger.py): a rule name and a regular expression a row, searched in the whole command, in quotes too; a file is judged by its path. It marks a card red and tells the automatic mode which calls to look at twice; it blocks no command. `ApprovalBroker` in [approvals.py](../../agent/agentd/sessions/approvals.py) holds every approval card; approvals of her own work reach it through [services/approvals.py](../../agent/agentd/character_agent/services/approvals.py). The web card is [ApprovalCard.tsx](../../web/src/features/approval/ApprovalCard.tsx).
 
@@ -164,6 +164,18 @@ The table lists the modes each tool permits. A session only gets a tool if one o
 | `product_guide` | `app_config_change` | `none` | `actions` |
 
 The character's `desktop_act` is recorded in the ledger.
+
+## Reading a page
+
+An engine without a page reader of its own (Pi, for one) uses `web_fetch`. It requests this one address and runs no scripts.
+
+- A web page (`page_text.py`) is read whole, in its own order. Every paragraph is in the result, also one in a closed tab, a collapsed section, a footer or a menu. The result is Markdown with headings, nested and numbered lists, tables, code with its lines and indent, superscripts and formulas.
+- Only this is left out: a part without a paragraph that is mostly links, when there are three links or more and they are short (a menu); data for scripts and the hidden numbers that put a table in order; and a second copy of a part that is closed or stands right after the first (one for phones, one for computers). Lists of longer links, such as headlines, are read, except in navigation and footers.
+- The smallest part that holds most of the paragraphs keeps its short links too: there they are part of the article. On a page with few paragraphs (a list, a table, a shop page) that part is the whole page.
+- The encoding is UTF-8, else what the server says, else what the page says. A page without a type is read as HTML.
+- A PDF is read with all its text.
+- One call returns `max_chars` characters (20,000 by default, at most 50,000) and stops at the end of a line. When there is more, `notice` says which characters these are, how many there are in total, and the `start_index` to read on from. Reading on in the same run uses the page already fetched and sends no new request.
+- When a page has almost no text but has scripts, `notice` gives the likely reasons: a browser has to run the scripts, or the site first asks for a sign-in or a check that a person is there.
 
 ## Computer control
 
