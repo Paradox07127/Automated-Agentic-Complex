@@ -129,7 +129,7 @@ export class AttentionSampler {
   private workspaceTitled = false;
   /** `ts`: the helper's time of the read, which beats that reuse the signals judge them by. */
   private mediaSample: { signals: MediaSignals; frontPid: number | null; at: number; ts: number; own: boolean } | null = null;
-  /** When the capture indicator was last read without a capture of ours lighting it, Unix ms; null where it cannot be read. */
+  /** When the capture indicator was last read without a capture of ours lighting it, Unix ms; null where it never can. */
   indicatorRead: number | null = null;
   private mediaDue = false;
   private workspaceTimer: (() => void) | null = null;
@@ -483,8 +483,7 @@ export class AttentionSampler {
       const frontPid = revision === this.workspaceRevision ? front?.pid ?? null : null;
       this.mediaSample = { signals: { audio_clients, camera_active, mic_active, video_pids, front_gpu_busy, capture_indicator },
         frontPid, at: askedAt, ts: signals.ts, own: this.ports.ownCaptureRecent() };
-      if (capture_indicator === null) this.indicatorRead = null;
-      else if (!this.mediaSample.own) this.indicatorRead = askedAt;
+      if (capture_indicator !== null && !this.mediaSample.own) this.indicatorRead = askedAt;
     }
     if (revision !== this.workspaceRevision) return null;
     if (full && this.running) {

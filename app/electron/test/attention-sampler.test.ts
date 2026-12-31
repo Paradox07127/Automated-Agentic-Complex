@@ -703,6 +703,10 @@ test('an indicator read while a capture of ours lit it tells of no one else\'s, 
   assert.equal(t.samples.at(-1)!.screenCaptured, null);
   await t.second();
   assert.equal(t.samples.at(-1)!.screenCaptured, true);
-  assert.notEqual(t.sampler.indicatorRead, null);
+  const read = t.sampler.indicatorRead;
+  assert.notEqual(read, null);
+  t.helper['attention.sample'] = ok(sampleResult({ capture_indicator: null }));
+  await t.second();
+  assert.deepEqual([t.samples.at(-1)!.screenCaptured, t.sampler.indicatorRead], [null, read], 'one that cannot be read leaves the time of the last');
   t.sampler.agentd(false);
 });

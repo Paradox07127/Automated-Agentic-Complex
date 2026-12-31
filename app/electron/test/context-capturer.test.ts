@@ -174,6 +174,13 @@ test('secure input or a focused password field lets no picture, text, look or se
       assert.equal(await leaves(s), known, `${entry} reading ${i}`);
     }
   }
+  // Without Accessibility the macOS helper vouches for no focus; only a known refusal of it lets the picture out.
+  const unvouched = ok({ ts: 0, locked: false, ...field, focus_clear: false, front: TEXTEDIT_FRONT });
+  for (const [entry, leaves] of entries) {
+    assert.equal(await leaves(await running({ policy: ALL_ON, helper: { 'attention.sample': unvouched, 'permissions.status': err('timeout'),
+      'ax.selected_text': ok({ text: 'balance' }) } })), false, `${entry} with the permission unread`);
+  }
+  assert.equal(await entries[0]![1](await running({ policy: ALL_ON, helper: { 'attention.sample': unvouched, 'permissions.status': ok({ accessibility: 'denied' }) } })), true);
 });
 
 test('text request: consent revoked during the read drops the text; the settings save owns the revocation', async () => {

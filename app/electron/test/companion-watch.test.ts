@@ -30,12 +30,16 @@ function setup() {
     timers: [] as (() => void)[], told: [] as string[], agentd: { watch: null, ended: null } as WatchState,
     shows: { why: 'paused' } as Awaited<ReturnType<WindowReader['picture']>>, next: { on: true, read: false, now: false, moments: [] as number[] }, indicatorRead: null as number | null, ocr: Promise.resolve(), sent: [] as [string, Record<string, unknown>][] };
   const c = new CompanionWatch({
-    helper: { request: async () => (s.windows ? ok({ windows: s.windows }) : err('helper_exited')) },
+    helper: { request: async (op) => {
+      if (op !== 'ocr.recognize') return s.windows ? ok({ windows: s.windows }) : err('helper_exited');
+      await s.ocr;
+      return ok({ lines: [{ text: 'a line' }] });
+    } },
     blacklist: () => s.rules, ownPids: () => [799], alive: () => !s.dead,
     front: () => ({ ...attentionSample().front!, ...s.front }),
     images: IMAGES,
     indicatorRead: () => s.indicatorRead,
-    reader: { picture: async () => s.shows, capture: (async () => { await s.ocr; return ok({ lines: [{ text: 'a line' }] }); }) as unknown as WindowReader['capture'] },
+    reader: { picture: async () => s.shows },
     agentd: async (method, path, body) => {
       if (path === '/watch/frame' || path === '/watch/words' || path === '/watch/picture') {
         s.sent.push([path, body!]);

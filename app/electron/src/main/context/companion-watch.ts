@@ -17,7 +17,7 @@ interface WatchPorts {
   /** The last attention beat's front window. */
   front(): AttentionSample['front'];
   alive(pid: number): boolean;
-  reader: Pick<WindowReader, 'picture' | 'capture'>;
+  reader: Pick<WindowReader, 'picture'>;
   images: Images;
   /** When the capture indicator was last read without a capture of ours lighting it, as `now`; null where it cannot be read. */
   indicatorRead(): number | null;
@@ -149,7 +149,7 @@ export class CompanionWatch {
   /** Beside the look, not in it: the system's first reading can take many seconds. */
   private async read(id: string, image: NativeImage, current: () => boolean): Promise<void> {
     this.reading = true;
-    const words = await this.ports.reader.capture('ocr.recognize', { image: wordsOf(image) });
+    const words = await this.ports.helper.request('ocr.recognize', { image: wordsOf(image) });
     this.reading = false;
     if (words.ok && current()) await this.ports.agentd('POST', '/watch/words', { id, lines: words.result.lines.map((l) => l.text) });
   }

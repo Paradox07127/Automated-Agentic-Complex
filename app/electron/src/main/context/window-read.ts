@@ -123,17 +123,22 @@ export class WindowReader {
 
   /** A guarded `attention.sample` answer in secure input: `secure_input` not known false, or, with Accessibility granted, a
    *  focus the helper does not vouch for as no password field (`focus_clear`). Without Accessibility the macOS helper vouches
-   *  for none. */
+   *  for none; a permission that could not be read counts as granted. */
   async focusSecure(r: HelperAnswer<'attention.sample'> & { ok: true }): Promise<boolean> {
     if (r.result.secure_input !== false) return true;
     if (r.result.focus_clear === true) return false;
-    return await this.axTrusted();
+    return await this.accessibility() !== false;
   }
 
   /** AXIsProcessTrusted: `permissions.status`'s accessibility (Windows has none to grant). */
   async axTrusted(): Promise<boolean> {
+    return await this.accessibility() === true;
+  }
+
+  /** Null when it could not be read. */
+  private async accessibility(): Promise<boolean | null> {
     const r = await this.ports.helper.request('permissions.status', { kinds: ['accessibility'] });
-    return r.ok && (r.result.accessibility === 'granted' || r.result.accessibility === 'notApplicable');
+    return r.ok ? r.result.accessibility === 'granted' || r.result.accessibility === 'notApplicable' : null;
   }
 
   shoot(windowId: number): Promise<HelperAnswer<'capture.window'>> {
