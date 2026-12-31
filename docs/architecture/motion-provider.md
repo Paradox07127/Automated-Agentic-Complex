@@ -65,7 +65,7 @@
 | `foot_contacts` | `[1, frames, 4]`，大于 0.5 表示接触 |
 | `smooth_root_pos` | `[1, frames, 3]`，平滑的根轨迹，走路使用 X/Z |
 
-参考实现见 [motion/server.py](../../motion/server.py)。`--text-model` 是文本编码器 [Multilingual-kimodo](https://huggingface.co/Iridium-193/Multilingual-kimodo) 的目录：它直接读中文、日文和英文，不用先翻译，给出 ARDY 和 Kimodo 训练所用的 4096 维 LLM2Vec 空间里的向量，并判断一个动作是否走动、是否转身（`--backend both` 和多段动作按它选模型、决定要不要先停步）。它用 torch 跑在动作模型所在的显卡上：层按 fp16，词表留在内存里保持 8 位，只展开一句话用到的几行。在 Apple M5 Max 上约多占 0.33 GB 内存，加载约 0.2 秒，一句约 5 毫秒。
+参考实现见 [motion/server.py](../../motion/server.py)。`--text-model` 是文本编码器 [Multilingual-kimodo](https://huggingface.co/Iridium-193/Multilingual-kimodo) 的目录：它直接读中文、日文和英文，不用先翻译，给出 ARDY 和 Kimodo 训练所用的 4096 维 LLM2Vec 空间里的向量。一个动作是否走动、是否转身，中文和日文由它判断，英文按用词判断（[motion/acts.py](../../motion/acts.py)）；`--backend both` 和多段动作按这个选模型、决定要不要先停步。它用 torch 跑在动作模型所在的显卡上：层按 fp16，词表留在内存里保持 8 位，只展开一句话用到的几行。在 Mac 上约多占 0.4 GB 内存，加载不到 1 秒，读一句约 5 毫秒。
 
 Mac 先用 Python 3.12 运行一次 [motion/setup_mac.py](../../motion/setup_mac.py) `<部署目录>`，它建虚拟环境、下载 ARDY 和文本编码器，最后打印本机命令，可作为外壳的本机命令：[motion/run_mac.sh](../../motion/run_mac.sh) `<python> <模型目录> <令牌文件> <端口> [server.py 选项]`。加 `--kimodo` 会再装 Kimodo（1.1 GB），`run_mac.sh … --backend both` 就同时加载两个模型，多占约 1.5 GB 内存：站着做的单个动作和没有路线约束的连续几个动作由 Kimodo 生成，它在原地动作上更贴合描述；走路、转身的单个动作和带约束的动作由 ARDY 生成。
 
@@ -81,5 +81,5 @@ Windows（NVIDIA 显卡，驱动 580 或更新）先用 Python 3.12 运行一次
 
 ## 重定向到角色
 
-角色自己的自然站姿是姿势基准（`characters/agentic_complex_build/style_retarget.py`）。躯干、手臂和动作的首尾照模型给出的样子，由渲染器混合进出；重定向只做这些：把脚锁定在着地处，直立时收回过度前倾的脖子，把甩得太快的手臂放慢到袖子布料跟得上的速度，把穿进躯干、头或大腿的手转出来。
+角色自己的自然站姿是姿势基准（`characters/agentic_complex_build/style_retarget.py`）。躯干、手臂和动作的首尾照模型给出的样子，由渲染器混合进出；重定向只做这些：把脚锁定在着地处，两脚分得太开时把着地的脚向中线收，直立时收回过度前倾的脖子，把甩得太快的手臂放慢到袖子布料跟得上的速度，把穿进躯干、头或大腿的手转出来。
 

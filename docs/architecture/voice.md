@@ -65,7 +65,7 @@ Breeze 按一段参考音（24 kHz 单声道 WAV 加它说的原话）克隆声�
 
 - 分句没有情绪或是 `calm` 时是纯克隆：`instruction` 为空，`cfg_scale` 为 1。其他情绪取指令：文本语言以 `zh` 开头的用中文表，否则用英文表，都在 `breeze_instructions.json`。`cfg_scale` 是角色的情绪强度，没设置时 1.5，范围 1 到 3、步长 0.1；带行内声音、其余字数不超过 12（不含标点和空格）的短分句最多用 1。
 - `seed` 用角色设的，没设则每个请求随机取一个，免得 `breeze-server` 默认的固定种子让每句都说得一样。
-- 角色的 Breeze 参数存在状态目录的 `voice-tuning.json` 的 `breeze` 下，路由是 `GET`/`PUT /characters/<id>/voice/breeze`：`reference_id`、`emotion_references`（情绪到参考音 id，只记用户改过的）、`emotion_strength`、`temperature`（0.1 到 2）、`top_k`（1 到 100）、`seed`（0 到 2^31−1）；`GET` 同时回引擎的默认值。以前存的 `instructions` 不读，也不删。
+- 角色的 Breeze 参数存在状态目录的 `voice-tuning.json` 的 `breeze` 下，路由是 `GET`/`PUT /characters/<id>/voice/breeze`：`reference_id`、`emotion_references`（情绪到参考音 id，只记用户改过的）、`emotion_strength`、`temperature`（0.1 到 2）、`top_k`（1 到 100）、`seed`（0 到 2^31−1）；`GET` 同时回引擎的默认值。
 
 ### 分句和行内声音
 
@@ -93,7 +93,7 @@ Breeze 只说 `zh` 和 `en`。声线语言是别的（如 `ja`）时，`unsuppor
 
 ### 与本机动作生成的显存交接
 
-Windows 上，同时满足以下条件时动作生成走 `daemon/start_motion.py` 的 `HandedOff`：`motion_generation` 插件开着，动作服务的地址是回环地址，provider 是 `breeze_cpp`，且有 `--breeze-server`。没有 Breeze 声音时它不读设备也不卸载；`breeze-server --list-devices` 读一次，它用的卡（第一块独显，没有就第一块集显）总显存超过 8.5 GiB 时也直接生成。在这个端口上应答的程序是 SSH 客户端（`ssh.exe`、`plink.exe`、`putty.exe`）时，服务在另一台电脑上，也直接生成；别的转发工具认不出来，按本机处理。小卡上，她要念的一轮还没结束、声音还没放完或用户正在试听时，`generate` 以 `busy` 失败，她用现成的动作；被拒的描述最多留 4 个，她说完后由 `Performer` 逐个做进动作库，用户停止、切换角色或清除上下文时丢掉；其余时候先停 Breeze 的进程再生成，期间来的句子等到生成结束，或等到过期，以 `engine_not_ready` 失败。读设备失败时按小卡处理，下次再读。生成结束后由等着的或下一句话再起进程。macOS 不交接。`/diag/state` 的 `connections.tts.unloaded` 告诉是否让出了显存。
+Windows 上，同时满足以下条件时动作生成走 `daemon/start_motion.py` 的 `HandedOff`：`motion_generation` 插件开着，动作服务是 agentd 自己运行的组件，或地址是回环地址，provider 是 `breeze_cpp`，且有 `--breeze-server`。没有 Breeze 声音时它不读设备也不卸载；`breeze-server --list-devices` 读一次，它用的卡（第一块独显，没有就第一块集显）总显存超过当前动作模型的阈值（ARDY 8.5 GiB、HY-Motion Lite 12.5 GiB、HY-Motion 13.5 GiB）时也直接生成。地址由用户填写、在这个端口上应答的程序又是 SSH 客户端（`ssh.exe`、`plink.exe`、`putty.exe`）时，服务在另一台电脑上，也直接生成；别的转发工具认不出来，按本机处理。小卡上，她要念的一轮还没结束、声音还没放完或用户正在试听时，`generate` 以 `busy` 失败，她用现成的动作；被拒的描述最多留 4 个，她说完后由 `Performer` 逐个做进动作库，用户停止、切换角色或清除上下文时丢掉；其余时候先停 Breeze 的进程再生成，期间来的句子等到生成结束，或等到过期，以 `engine_not_ready` 失败。读设备失败时按小卡处理，下次再读。生成结束后由等着的或下一句话再起进程。macOS 不交接。`/diag/state` 的 `connections.tts.unloaded` 告诉是否让出了显存。
 
 ### 请求冲突
 
