@@ -1,5 +1,5 @@
-"""The two platform helpers' C12 op tables and params checks, the main process's result types, and agentd's
-names of a control action, from protocol/C12-platform-helper/ops.json."""
+"""The two platform helpers' C12 op tables and params checks, the main process's result types, agentd's names of a
+control action, and the browsers each of them knows, from protocol/C12-platform-helper/ops.json."""
 
 from pathlib import Path
 import json
@@ -48,6 +48,8 @@ def load():
         raise SystemExit("secure_keywords: substrings are lower case, words lower-case ASCII letters and digits")
     if any(w != w.lower() for key in ("incognito_words", "terminal_words") for w in spec[key]["words"]):
         raise SystemExit("incognito_words, terminal_words: lower case")
+    if any(name != name.lower() for app in spec["browsers"]["apps"] for name in app.get("windows", [])):
+        raise SystemExit("browsers: the windows names are lower case")
     return {**spec, "ops": ops, "events": events, "limits": limits}
 
 
@@ -128,6 +130,10 @@ def render_swift(spec):
             f"    static let incognitoWords = [{quoted(spec['incognito_words']['words'])}]",
             '    /// ops.json "terminal_words": a page\'s field whose title, description or class holds one anywhere is a terminal.',
             f"    static let terminalWords = [{quoted(spec['terminal_words']['words'])}]", "",
+            '    /// ops.json "browsers" whose macOS app is made from Chromium.',
+            "    static let chromiumBrowsers: Set<String> = [",
+            *(f"        {quoted(app['macos'])}," for app in spec["browsers"]["apps"] if app.get("chromium")),
+            "    ]", "",
             '    /// ops.json "refused_keys" of macOS: control.act refuses a key whose modifiers hold all of one\'s and whose key is',
             "    /// its key, or any key when it names none.",
             f"    static let refusedKeys = [{quoted(spec['refused_keys']['macos'])}]", "",
@@ -198,22 +204,38 @@ def render_ts(spec):
     out += ["", '/** ops.json "ops" by name: the result each answers. */', "export interface HelperResults {"]
     for name, _, _, result in spec["ops"]:
         out.append(f"  {ts_str(name)}: {ts_type(result, '  ', ts_name)};")
-    out += ["}", "", "export type HelperOp = keyof HelperResults;", ""]
+    out += ["}", "", "export type HelperOp = keyof HelperResults;", "",
+            '/** ops.json "browsers" of both systems: bundle ids, and lower-case executable and package names. */',
+            "export const BROWSERS: ReadonlySet<string> = new Set(["]
+    for app in spec["browsers"]["apps"]:
+        out.append(f"  {', '.join(map(ts_str, app.get('macos', []) + app.get('windows', [])))},")
+    out += ["]);", ""]
     return "\n".join(out)
 
 
-def render_py():
-    spec = json.loads((ROOT / OPS).read_text(encoding="utf-8"))
-    types = spec["types"]
-    lists = {"ACTIONS": spec["ops"]["control.act"]["params"]["properties"]["action"]["enum"], "KEYS": types["control_key"]["enum"],
-             "MODIFIERS": types["control_modifiers"]["items"]["enum"]}
+def py_text(lists):
     return f"# {NOTICE}\n" + "".join(f"{name} = {pprint.pformat(tuple(values), width=110, compact=True)}\n"
                                      for name, values in lists.items())
 
 
+def render_control_py():
+    spec = json.loads((ROOT / OPS).read_text(encoding="utf-8"))
+    types = spec["types"]
+    lists = {"ACTIONS": spec["ops"]["control.act"]["params"]["properties"]["action"]["enum"], "KEYS": types["control_key"]["enum"],
+             "MODIFIERS": types["control_modifiers"]["items"]["enum"]}
+    return py_text(lists)
+
+
+def render_browsers_py(spec):
+    apps = spec["browsers"]["apps"]
+    return py_text({name: [i for app in apps for i in app.get(system, [])]
+                    for name, system in {"MACOS": "macos", "WINDOWS": "windows"}.items()})
+
+
 def outputs():
     spec = load()
-    return {"agent/agentd/infra/control_generated.py": render_py(),
+    return {"agent/agentd/infra/control_generated.py": render_control_py(),
+            "agent/agentd/infra/browsers_generated.py": render_browsers_py(spec),
             "app/helpers/mac/Sources/HelperCore/OpTable.generated.swift": render_swift(spec),
             "app/helpers/windows/src/ops_table.generated.h": render_cpp(spec),
             "app/electron/src/common/ops.generated.ts": render_ts(spec)}

@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from character.behavior import category  # noqa: E402
 from infra import plugins  # noqa: E402
 from infra.store import truncate_owed  # noqa: E402
 from observation.activity import read  # noqa: E402
@@ -123,6 +124,14 @@ class AttentionTest(unittest.TestCase):
         [(_, _, data)] = self.store._range("window", T0, self.now)
         self.assertNotIn("title", data)
         self.assertEqual(data["app"], "Safari")
+
+    def test_every_browser_counts_as_browsing_also_a_channel_a_small_one_and_one_from_the_store(self):
+        for bundle in ("com.google.Chrome", "com.apple.Safari", "com.apple.SafariTechnologyPreview", "com.kagi.kagimacOS",
+                       "app.zen-browser.zen", "com.operasoftware.OperaGX", "org.mozilla.nightly", "net.librewolf.librewolf",
+                       "firefox.exe", "zen.exe", "librewolf.exe", "Mozilla.Firefox_n80bbvh6b1yt2!App",
+                       "TheBrowserCompany.Dia_ttt1ap7aakyb4!Dia"):
+            with self.subTest(bundle):
+                self.assertEqual(category({"bundle_id": bundle}), "browsing")
 
     def test_url_host_never_keeps_a_path(self):
         self.feed(T0, 3, {**SAFARI, "url_host": "github.com/me/secret"})

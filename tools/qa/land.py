@@ -46,8 +46,9 @@ GENERATED = {name: [[VENV, '-I', f'protocol/tools/{script}.py', '--write']] for 
     'gen_settings': ['agent/agentd/infra/settings_generated.py', 'protocol/settings/settings.generated.mts'],
     'gen_routes': ['protocol/ui-bridge/routes.json', 'web/src/bridge/agentd-routes.generated.ts',
                    'agent/agentd/infra/request_schemas_generated.py'],
-    'gen_c12': ['agent/agentd/infra/control_generated.py', 'app/helpers/mac/Sources/HelperCore/OpTable.generated.swift',
-                'app/helpers/windows/src/ops_table.generated.h', 'app/electron/src/common/ops.generated.ts'],
+    'gen_c12': ['agent/agentd/infra/control_generated.py', 'agent/agentd/infra/browsers_generated.py',
+                'app/helpers/mac/Sources/HelperCore/OpTable.generated.swift', 'app/helpers/windows/src/ops_table.generated.h',
+                'app/electron/src/common/ops.generated.ts'],
     'gen_errors': ['protocol/errors/errors.generated.ts', 'agent/agentd/infra/errors_generated.py'],
     'gen_reasons': ['agent/agentd/voice/reasons_generated.py', 'web/src/domain/voiceReasons.generated.ts'],
 }.items() for name in names}

@@ -21,6 +21,34 @@
     "description": "How both helpers tell a terminal in a web page, which runs each line it is given: a field whose title, description or class holds one of these anywhere, lower case and matched case-blind. xterm is the class xterm.js gives its field in every language.",
     "words": ["terminal", "xterm", "终端", "終端", "ターミナル", "터미널", "терминал"]
   },
+  "browsers": {
+    "description": "Every app that is a browser; one that is missing counts as an app whose windows are known not private, and its time as no browsing. macos: bundle ids, matched as written, each channel's own one too. windows: executable names, and for one that comes as a package the package's name, which its AUMID holds before the _; both lower case; Chromium's is Chrome's, Opera GX's is Opera's and Tor Browser's is Firefox's. chromium: its macOS app is made from Chromium, so the macOS helper turns its accessibility tree on.",
+    "apps": [
+      {"name": "Safari", "macos": ["com.apple.Safari", "com.apple.SafariTechnologyPreview"]},
+      {"name": "Orion", "macos": ["com.kagi.kagimacOS", "com.kagi.kagimacOS.RC"]},
+      {"name": "Google Chrome", "chromium": true, "macos": ["com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.dev", "com.google.Chrome.canary"], "windows": ["chrome.exe"]},
+      {"name": "Chromium", "chromium": true, "macos": ["org.chromium.Chromium"]},
+      {"name": "Microsoft Edge", "chromium": true, "macos": ["com.microsoft.edgemac", "com.microsoft.edgemac.Beta", "com.microsoft.edgemac.Dev", "com.microsoft.edgemac.Canary"], "windows": ["msedge.exe"]},
+      {"name": "Brave", "chromium": true, "macos": ["com.brave.Browser", "com.brave.Browser.beta", "com.brave.Browser.nightly"], "windows": ["brave.exe"]},
+      {"name": "Arc", "chromium": true, "macos": ["company.thebrowser.Browser"], "windows": ["arc.exe", "thebrowsercompany.arc"]},
+      {"name": "Dia", "chromium": true, "macos": ["company.thebrowser.dia"], "windows": ["thebrowsercompany.dia"]},
+      {"name": "Vivaldi", "chromium": true, "macos": ["com.vivaldi.Vivaldi", "com.vivaldi.Vivaldi.snapshot"], "windows": ["vivaldi.exe"]},
+      {"name": "Opera", "chromium": true, "macos": ["com.operasoftware.Opera", "com.operasoftware.OperaNext", "com.operasoftware.OperaDeveloper"], "windows": ["opera.exe"]},
+      {"name": "Opera GX", "chromium": true, "macos": ["com.operasoftware.OperaGX"]},
+      {"name": "Yandex Browser", "chromium": true, "macos": ["ru.yandex.desktop.yandex-browser"], "windows": ["browser.exe"]},
+      {"name": "DuckDuckGo", "macos": ["com.duckduckgo.macos.browser"], "windows": ["duckduckgo.desktopbrowser"]},
+      {"name": "Firefox", "macos": ["org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition", "org.mozilla.nightly"], "windows": ["firefox.exe", "mozilla.firefox", "mozilla.firefoxbeta", "mozilla.mozillafirefox"]},
+      {"name": "Tor Browser", "macos": ["org.torproject.torbrowser"]},
+      {"name": "Zen", "macos": ["app.zen-browser.zen"], "windows": ["zen.exe"]},
+      {"name": "Waterfox", "macos": ["net.waterfox.waterfox"], "windows": ["waterfox.exe"]},
+      {"name": "LibreWolf", "macos": ["net.librewolf.librewolf", "io.gitlab.librewolf-community.librewolf"], "windows": ["librewolf.exe"]},
+      {"name": "Floorp", "windows": ["floorp.exe"]},
+      {"name": "360 Secure Browser", "windows": ["360se.exe"]},
+      {"name": "360 Extreme Browser", "windows": ["360chrome.exe"]},
+      {"name": "QQ Browser", "windows": ["qqbrowser.exe"]},
+      {"name": "Sogou Explorer", "windows": ["sogouexplorer.exe"]}
+    ]
+  },
   "refused_keys": {
     "macos": ["cmd+q", "cmd+tab", "cmd+space", "cmd+shift+q", "ctrl+cmd+q", "cmd+alt+escape"],
     "windows": ["alt+f4", "alt+tab", "cmd", "ctrl+alt+delete", "ctrl+shift+escape"]

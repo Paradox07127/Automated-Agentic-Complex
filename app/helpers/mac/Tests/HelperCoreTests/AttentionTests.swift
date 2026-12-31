@@ -53,6 +53,7 @@ final class AttentionTests: XCTestCase {
             (chrome, "DevTools - example.com/ (Incognito)", true),
             (edge, "New Tab - [InPrivate] - Microsoft\u{200b} Edge", true), (edge, "Page - Microsoft Edge (InPrivate)", true), (brave, "Page - Brave (Private)", true),
             (firefox, "Page — Private Browsing", true), (firefox, "页面 — 隐私浏览", true), (firefox, "頁面 — 隱私瀏覽模式", true),
+            ("net.librewolf.librewolf", "Page — Private Browsing", true),
             (chrome, "Page - Google Chrome", false), (chrome, "What is (Incognito) mode - Google Chrome", false), (chrome, "Page - Google Chrome – Work (DE)", false),
             (chrome, "InPrivate - Google Search - Google Chrome", false), (chrome, "Page - Google Chrome (Guest)", false), (chrome, "페이지 - Chrome", false),
             (edge, "What is InPrivate browsing? - Microsoft Edge", false), (edge, "Page - Profile 1 - Microsoft Edge", false),

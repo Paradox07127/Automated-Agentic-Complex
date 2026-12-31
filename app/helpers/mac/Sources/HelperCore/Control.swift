@@ -83,9 +83,6 @@ enum AccessibilitySwitch {
 
     /// Upper bound for the first accessibility tree to become usable.
     static let settleSeconds: TimeInterval = 2.2
-    private static let browserIds: Set<String> = ["com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.canary",
-                                                  "com.microsoft.edgemac", "com.brave.Browser", "company.thebrowser.Browser",
-                                                  "com.vivaldi.Vivaldi", "com.operasoftware.Opera", "org.chromium.Chromium"]
     private static let lock = NSLock()
     /// The launch time of each process that took the switch or that a call is telling.
     private static var told: [Int32: Double] = [:]
@@ -96,7 +93,7 @@ enum AccessibilitySwitch {
     static func settling(_ pid: Int32) -> Date? { lock.withLock { building[pid].flatMap { $0 > Date() ? $0 : nil } } }
 
     static func kind(_ app: NSRunningApplication?) -> Kind {
-        if let id = app?.bundleIdentifier, browserIds.contains(id) { return .browser }
+        if let id = app?.bundleIdentifier, C12Ops.chromiumBrowsers.contains(id) { return .browser }
         guard let url = app?.bundleURL else { return .other }
         let framework = url.appendingPathComponent("Contents/Frameworks/Electron Framework.framework").path
         return FileManager.default.fileExists(atPath: framework) ? .electron : .other

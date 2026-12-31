@@ -137,6 +137,7 @@ attention 采样（每秒一拍，读前台窗口、标题和输入计数）：
 
 - 黑名单 `<agentd_state_dir>/blacklist.json` 按 bundle、app 名、域名及子域、标题里的词过滤。外壳自己的进程和自己的 bundle 总是隐藏。
 - 平时只问 Chrome（Windows 上还有 Edge）的网址和无痕状态。可能无痕的窗口不带标题：别的浏览器，和认不出程序的 Windows 商店应用；前台是无痕窗口时整个前台记为 `<hidden>`；无痕状态未知的浏览器只发 app 和 bundle id。
+- 哪些应用算浏览器只有一份名单：`protocol/C12-platform-helper/ops.json` 的 `browsers`，外壳、agentd 的「浏览网页」分类和 macOS helper 都用它生成的表。要加一个浏览器就加在那里；名单里没有的应用，它的窗口当作不是无痕的。
 - 安全输入时不发标题。标题原样发给 agentd，由它遮蔽、截短后再存（见 [agentd](agentd.md)）。
 - 被隐藏的前台窗口在鼠标下时，鼠标下的窗口也隐藏。
 - agentd 回答屏幕采集开着之前、以及回答暂停之后，外壳只发粗粒度一拍，不读标题、不装 AX 监听、不录时间线。

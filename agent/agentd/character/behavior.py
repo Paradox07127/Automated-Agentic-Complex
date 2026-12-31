@@ -3,6 +3,8 @@ import secrets
 import threading
 import time
 
+from infra import browsers_generated as browsers
+
 POINTS = ("_state_pointfront_start", "_state_point3_start", "_state_pointsword_start")
 RECORD_AGAIN = 1800.0  # seconds after which an unchanged behavior.ticked is recorded again
 EVENT_FRESH = 60.0  # seconds a result may still cause a react
@@ -26,15 +28,7 @@ APPS = (
     ("terminal", ("com.github.wez.wezterm",), ("wezterm-gui.exe",)),
     ("terminal", ("net.kovidgoyal.kitty", "com.mitchellh.ghostty", "org.alacritty"), ("alacritty.exe",)),
     ("terminal", ("dev.warp.Warp-Stable",), ("warp.exe",)),
-    ("browsing", ("com.google.Chrome",), ("chrome.exe",)),
-    ("browsing", ("com.microsoft.edgemac",), ("msedge.exe",)),
-    ("browsing", ("org.mozilla.firefox",), ("firefox.exe",)),
-    ("browsing", ("company.thebrowser.Browser", "company.thebrowser.dia"), ("thebrowsercompany.arc", "arc.exe")),
-    ("browsing", ("com.brave.Browser",), ("brave.exe",)),
-    ("browsing", ("com.vivaldi.Vivaldi",), ("vivaldi.exe",)),
-    ("browsing", ("com.operasoftware.Opera",), ("opera.exe",)),
-    ("browsing", ("com.apple.Safari",), ()),
-    ("browsing", (), ("360se.exe", "360chrome.exe", "qqbrowser.exe", "sogouexplorer.exe")),
+    ("browsing", browsers.MACOS, browsers.WINDOWS),
     ("assistant", ("com.anthropic.claudefordesktop",), ("claude.exe", "claude")),
     ("assistant", ("com.openai.chat",), ("chatgpt.exe",)),
     ("assistant", ("com.openai.codex",), ("codex.exe",)),

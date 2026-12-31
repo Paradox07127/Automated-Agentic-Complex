@@ -488,7 +488,7 @@ enum Browser {
         let title = visible(title), own = visible(own)
         func has(_ pattern: String) -> Bool { title.range(of: pattern, options: .regularExpression) != nil }
         if appId == safari { return SafariWords.shared.titles.contains { title == $0.whole || title.hasPrefix($0.before) && title.hasSuffix($0.after) } }
-        if ["org.mozilla.", "org.torproject.", "app.zen-browser.", "net.waterfox.", "io.gitlab.librewolf"].contains(where: appId.hasPrefix) {
+        if ["org.mozilla.", "org.torproject.", "app.zen-browser.", "net.waterfox.", "net.librewolf.", "io.gitlab.librewolf"].contains(where: appId.hasPrefix) {
             // browser-main-private-suffix-for-content in Firefox's browser.ftl: en, zh-CN, zh-TW, ja.
             return ["Private Browsing", "隐私浏览", "隱私瀏覽模式", "プライベートブラウジング"].contains { title.hasSuffix(" — " + $0) }
         }

@@ -223,3 +223,30 @@ export interface HelperResults {
 }
 
 export type HelperOp = keyof HelperResults;
+
+/** ops.json "browsers" of both systems: bundle ids, and lower-case executable and package names. */
+export const BROWSERS: ReadonlySet<string> = new Set([
+  'com.apple.Safari', 'com.apple.SafariTechnologyPreview',
+  'com.kagi.kagimacOS', 'com.kagi.kagimacOS.RC',
+  'com.google.Chrome', 'com.google.Chrome.beta', 'com.google.Chrome.dev', 'com.google.Chrome.canary', 'chrome.exe',
+  'org.chromium.Chromium',
+  'com.microsoft.edgemac', 'com.microsoft.edgemac.Beta', 'com.microsoft.edgemac.Dev', 'com.microsoft.edgemac.Canary', 'msedge.exe',
+  'com.brave.Browser', 'com.brave.Browser.beta', 'com.brave.Browser.nightly', 'brave.exe',
+  'company.thebrowser.Browser', 'arc.exe', 'thebrowsercompany.arc',
+  'company.thebrowser.dia', 'thebrowsercompany.dia',
+  'com.vivaldi.Vivaldi', 'com.vivaldi.Vivaldi.snapshot', 'vivaldi.exe',
+  'com.operasoftware.Opera', 'com.operasoftware.OperaNext', 'com.operasoftware.OperaDeveloper', 'opera.exe',
+  'com.operasoftware.OperaGX',
+  'ru.yandex.desktop.yandex-browser', 'browser.exe',
+  'com.duckduckgo.macos.browser', 'duckduckgo.desktopbrowser',
+  'org.mozilla.firefox', 'org.mozilla.firefoxdeveloperedition', 'org.mozilla.nightly', 'firefox.exe', 'mozilla.firefox', 'mozilla.firefoxbeta', 'mozilla.mozillafirefox',
+  'org.torproject.torbrowser',
+  'app.zen-browser.zen', 'zen.exe',
+  'net.waterfox.waterfox', 'waterfox.exe',
+  'net.librewolf.librewolf', 'io.gitlab.librewolf-community.librewolf', 'librewolf.exe',
+  'floorp.exe',
+  '360se.exe',
+  '360chrome.exe',
+  'qqbrowser.exe',
+  'sogouexplorer.exe',
+]);

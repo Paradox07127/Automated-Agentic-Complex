@@ -155,7 +155,8 @@ test('browserState: the url_host is put in agentd\'s normal form, the lower-case
 test('a background read asks only the browsers that tell a private window; every other browser stays unknown', () => {
   assert.deepEqual(['com.google.Chrome', 'chrome.exe', 'msedge.exe', 'com.apple.Safari', 'org.mozilla.firefox', 'com.microsoft.edgemac', 'firefox.exe', null].map(browserAsks),
     [true, true, true, false, false, false, false, false]);
-  for (const appId of ['com.apple.Safari', 'org.mozilla.firefox', 'firefox.exe']) assert.deepEqual(browserState({ appId }, null, 3), { host: null, incognito: null });
+  for (const appId of ['com.apple.Safari', 'org.mozilla.firefox', 'net.librewolf.librewolf', 'com.vivaldi.Vivaldi.snapshot', 'firefox.exe'])
+    assert.deepEqual(browserState({ appId }, null, 3), { host: null, incognito: null }, appId);
   assert.equal(browserState({ appId: 'com.apple.TextEdit' }, null, 3).incognito, false);
 });
 
@@ -164,7 +165,7 @@ test('Windows: a packaged app reads like any other app, unless its program is a 
   for (const [appId, exe, unknown] of [
     [notepad, 'Notepad.exe', false], ['Microsoft.WindowsTerminal_8wekyb3d8bbwe!App', 'WindowsTerminal.exe', false], [notepad, null, true], [notepad, undefined, true],
     ['Mozilla.Firefox_n80bbvh6b1yt2!App', 'firefox.exe', true], ['TheBrowserCompany.Arc_ttt1ap7aakyb4!Arc', 'Arc.exe', true],
-    ['DuckDuckGo.DesktopBrowser_ya2fgkz3nks94!App', 'DuckDuckGo.exe', true], ['Contoso.Store_8abcdefgh1234!App', 'Brave.exe', true],
+    ['TheBrowserCompany.Dia_ttt1ap7aakyb4!Dia', 'Dia.exe', true], ['DuckDuckGo.DesktopBrowser_ya2fgkz3nks94!App', 'DuckDuckGo.exe', true], ['Contoso.Store_8abcdefgh1234!App', 'Brave.exe', true],
   ] as const) {
     const browser = browserState({ appId, exe }, null, 3), at = `${appId} ${exe}`;
     assert.deepEqual(browser, { host: null, incognito: unknown ? null : false }, at);

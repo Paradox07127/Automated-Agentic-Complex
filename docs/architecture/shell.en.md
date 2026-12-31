@@ -137,6 +137,7 @@ Attention sampling (one tick per second; reads the front window, titles and inpu
 
 - The blacklist `<agentd_state_dir>/blacklist.json` filters by bundle, app name, domain and subdomain, and words in the title. The shell's own processes and its own bundle are always hidden.
 - In the background only Chrome (and Edge on Windows) is asked for its site and private state. A window that may be private carries no title: any other browser, and a Windows Store app whose program is unknown; a private front window is recorded as `<hidden>` as a whole; a browser whose private state is unknown sends only the app and bundle id.
+- One list says which apps are browsers: `browsers` in `protocol/C12-platform-helper/ops.json`. The shell, agentd's “browsing the web” category and the macOS helper use the tables generated from it. Add a new browser there; the windows of an app that is not on the list count as not private.
 - Secure input sends no title. Titles go to agentd as they are; it masks and cuts them before it keeps them (see [agentd](agentd.en.md)).
 - When a hidden front window is under the mouse, the window under the mouse is hidden too.
 - Until agentd answers that its screen intake is on, and after it answers paused, the shell posts only the coarse beat: it reads no title, installs no AX watch and runs no timeline recorder.

@@ -100,6 +100,20 @@ enum C12Ops {
     /// ops.json "terminal_words": a page's field whose title, description or class holds one anywhere is a terminal.
     static let terminalWords = ["terminal", "xterm", "终端", "終端", "ターミナル", "터미널", "терминал"]
 
+    /// ops.json "browsers" whose macOS app is made from Chromium.
+    static let chromiumBrowsers: Set<String> = [
+        "com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.dev", "com.google.Chrome.canary",
+        "org.chromium.Chromium",
+        "com.microsoft.edgemac", "com.microsoft.edgemac.Beta", "com.microsoft.edgemac.Dev", "com.microsoft.edgemac.Canary",
+        "com.brave.Browser", "com.brave.Browser.beta", "com.brave.Browser.nightly",
+        "company.thebrowser.Browser",
+        "company.thebrowser.dia",
+        "com.vivaldi.Vivaldi", "com.vivaldi.Vivaldi.snapshot",
+        "com.operasoftware.Opera", "com.operasoftware.OperaNext", "com.operasoftware.OperaDeveloper",
+        "com.operasoftware.OperaGX",
+        "ru.yandex.desktop.yandex-browser",
+    ]
+
     /// ops.json "refused_keys" of macOS: control.act refuses a key whose modifiers hold all of one's and whose key is
     /// its key, or any key when it names none.
     static let refusedKeys = ["cmd+q", "cmd+tab", "cmd+space", "cmd+shift+q", "ctrl+cmd+q", "cmd+alt+escape"]

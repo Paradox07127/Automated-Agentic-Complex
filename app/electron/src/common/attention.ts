@@ -1,6 +1,6 @@
 // The attention heartbeat's rules: the platform helper's `attention.sample` reading in, the body of agentd's `POST /user/coarse` and the derived scene state out.
 import { asObject, finiteNumber } from '../../../../protocol/ui-bridge/values.mts';
-import type { C12AudioClient, C12InputCounters, C12InputIdles, HelperResults } from './ops.generated.ts';
+import { BROWSERS, type C12AudioClient, type C12InputCounters, type C12InputIdles, type HelperResults } from './ops.generated.ts';
 import type { Box } from './c3.ts';
 import { contains } from './capture.ts';
 import type { HelperAnswer, HelperPort } from './push-to-talk.ts';
@@ -67,26 +67,9 @@ export interface AttentionSample {
   frontBounds: Rect | null;
 }
 
-// The Chromium, Firefox and WebKit browsers in common use, with their beta and developer channels: a browser missing here
-// counts as an app whose windows are known not private. The Windows ids are lower-case executable names; a
-// Store-packaged browser has an AUMID instead, which starts with its package's name (PACKAGED_BROWSER).
-const BROWSERS = new Set([
-  'com.apple.Safari', 'com.apple.SafariTechnologyPreview', 'com.kagi.kagimacOS',
-  'com.google.Chrome', 'com.google.Chrome.beta', 'com.google.Chrome.dev', 'com.google.Chrome.canary', 'org.chromium.Chromium',
-  'com.microsoft.edgemac', 'com.microsoft.edgemac.Beta', 'com.microsoft.edgemac.Dev', 'com.microsoft.edgemac.Canary',
-  'com.brave.Browser', 'com.brave.Browser.beta', 'com.brave.Browser.nightly', 'company.thebrowser.Browser',
-  'company.thebrowser.dia', 'com.vivaldi.Vivaldi', 'com.operasoftware.Opera', 'com.operasoftware.OperaGX',
-  'com.duckduckgo.macos.browser', 'ru.yandex.desktop.yandex-browser',
-  'org.mozilla.firefox', 'org.mozilla.firefoxdeveloperedition', 'org.mozilla.nightly', 'org.torproject.torbrowser',
-  'app.zen-browser.zen', 'net.waterfox.waterfox', 'io.gitlab.librewolf-community',
-  'chrome.exe', 'msedge.exe', 'brave.exe', 'arc.exe', 'vivaldi.exe', 'opera.exe', 'browser.exe', '360se.exe',
-  '360chrome.exe', 'qqbrowser.exe', 'sogouexplorer.exe', 'firefox.exe', 'waterfox.exe', 'librewolf.exe', 'zen.exe',
-  'floorp.exe',
-]);
-const PACKAGED_BROWSER = /^(Mozilla\.(Mozilla)?Firefox|TheBrowserCompany\.|DuckDuckGo\.DesktopBrowser)[^!]*!/;
-
-export function isBrowser(bundleId: string | null | undefined): boolean {
-  return bundleId != null && (BROWSERS.has(bundleId) || PACKAGED_BROWSER.test(bundleId));
+/** The id of a Windows packaged app is an AUMID, which starts with its package's name. */
+function isBrowser(bundleId: string | null | undefined): boolean {
+  return bundleId != null && BROWSERS.has(bundleId.includes('!') ? bundleId.split('_')[0]!.toLowerCase() : bundleId);
 }
 
 /** An app as the helper names it: `exe` is its program's file name on Windows, where a packaged app's id names none. */
