@@ -444,10 +444,10 @@ test('displays that stand as they were saved have their keys before the helper a
   const frame = (r: { x: number; y: number; width: number; height: number }) => ({ x: r.x, y: r.y, w: r.width, h: r.height });
   const saved = [{ frame: frame(PRIMARY_C3), key: MONITOR_A }, { frame: frame(SECOND_C3), key: MONITOR_B }], now = saved.map((k) => k.frame);
   const launch = (answer: string[]) => {
-    const written: unknown[] = [];
+    const written: unknown[] = [], lines: string[] = [];
     let late = 0;
-    const keys = new DisplayKeys(screensList(answer), () => {}, { read: () => saved, write: (k) => written.push(k) });
-    return { keys, written, late: () => late, ready: (frames: { x: number; y: number; w: number; h: number }[]) => keys.ready(10, frames, () => { late += 1; }) };
+    const keys = new DisplayKeys(screensList(answer), (line) => lines.push(line), { read: () => saved, write: (k) => written.push(k) });
+    return { keys, written, lines, late: () => late, ready: (frames: { x: number; y: number; w: number; h: number }[]) => keys.ready(10, frames, () => { late += 1; }) };
   };
   const same = launch([MONITOR_A, MONITOR_B]);
   assert.equal(await same.ready(now), true);
@@ -459,10 +459,14 @@ test('displays that stand as they were saved have their keys before the helper a
   const swapped = launch(waking);
   await swapped.ready(now);
   await swapped.keys.read();
+  await swapped.keys.read();
   assert.deepEqual([swapped.late(), swapped.written, swapped.keys.at(now[1]!)], [0, [], MONITOR_B]);
   waking.push(MONITOR_B, MONITOR_A);
   await swapped.keys.read();
   assert.deepEqual([swapped.late(), swapped.written.length, swapped.keys.at(now[1]!)], [1, 1, MONITOR_A]);
+  await swapped.keys.read();
+  assert.deepEqual(swapped.lines.filter((line) => line.endsWith('no stable key')), ['PLACEMENT 2 of 2 displays have no stable key', 'PLACEMENT 0 of 2 displays have no stable key'],
+    'told once each time the number changes');
   const moved = launch([MONITOR_A, MONITOR_B]);
   assert.equal(await moved.ready([now[0]!, { ...now[1]!, y: -300 }]), false, 'waits for the helper');
   assert.equal(moved.keys.at(now[1]!), null);

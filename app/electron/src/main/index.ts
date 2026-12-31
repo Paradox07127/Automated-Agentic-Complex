@@ -939,6 +939,8 @@ const helper = new HelperSupervisor({
       delete e.data.x;
       delete e.data.y;
     }
+    // Electron can tell of a display before the helper's own list has it.
+    if (e.event === 'workspace.changed' && e.data.reason === 'screens') void screenKeys.read();
     workspaceWatch?.event(e.event, e.data);
     axWatch?.event(e.event, e.data);
     pushToTalk?.event(e.event, e.data);
@@ -2055,7 +2057,9 @@ void app.whenReady().then(async () => {
     screen.on('display-removed', () => screensChanged());
     // A Dock or menu bar that shows or hides changes only the work area: the displays being shared stay as they were.
     screen.on('display-metrics-changed', (_e, display, changed) => {
-      if (changed.length) log(`display ${display.id} metrics changed: ${changed.join(',')}`);
+      // Electron tells a change it has no name for, such as the HDR headroom's, with an empty list.
+      if (!changed.length) return;
+      log(`display ${display.id} metrics changed: ${changed.join(',')}`);
       screensChanged(changed.some(m => m !== 'workArea'));
     });
     await hostLink.start();

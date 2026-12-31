@@ -47,6 +47,8 @@ export class DisplayKeys {
   private readonly log: (line: string) => void;
   private readonly saved: SavedKeys;
   private keys: DisplayKey[] = [];
+  /** The displays without a key in the last answer. */
+  private unnamed = 0;
   private answered = false;
   private readonly waiting = new Set<() => void>();
   /** ready's `late` while the launch has no answer to go by, until a read answers. */
@@ -76,7 +78,9 @@ export class DisplayKeys {
       if (![f.x, f.y, f.width, f.height].every(Number.isFinite) || !s.stable_key) return [];
       return [{ frame: { x: f.x, y: f.y, w: f.width, h: f.height }, key: s.stable_key }];
     });
-    if (keys.length < list.length) this.log(`PLACEMENT ${list.length - keys.length} of ${list.length} displays have no stable key`);
+    const unnamed = list.length - keys.length;
+    if (unnamed !== this.unnamed) this.log(`PLACEMENT ${unnamed} of ${list.length} displays have no stable key`);
+    this.unnamed = unnamed;
     // Windows can keep the desktop while all monitor paths are asleep. Let launch proceed, but keep
     // the last identified frames and let the first named answer correct the placement after wake.
     const changed = keys.length > 0 && JSON.stringify(keys) !== JSON.stringify(this.keys);
