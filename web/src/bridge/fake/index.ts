@@ -447,8 +447,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     },
     character: {
       list: async () => pageAsks('character', 'state') === 'loading' ? new Promise<never>(() => {}) : [...CHARACTERS.filter((c) => !removed.has(c.id)).map((c) => ({
-        ...c, version: FAKE_VERSIONS[c.id], bytes: FAKE_BYTES[c.id], ...PACKAGE_FACTS[c.id], gender: GENDERS[c.id], active: c.id === character, voice: !NO_VOICE.has(c.id), stage: c.id === 'si',
-        ...art(c.id, 'head'), ...art(c.id, 'portrait'), ...art(c.id, 'silhouette', 'webp'), ...art(c.id, 'card', 'webp'),
+        ...c, version: FAKE_VERSIONS[c.id], bytes: FAKE_BYTES[c.id], ...PACKAGE_FACTS[c.id], gender: GENDERS[c.id], active: c.id === character, voice: !NO_VOICE.has(c.id),
+        ...art(c.id, 'head'), ...art(c.id, 'portrait'), ...art(c.id, 'card', 'webp'),
         appearances: [...(CHARACTER_LOOKS[c.id] ?? []).map((l) => ({ ...l, ...(l.kind === 'imported' ? { warnings: [] } : {}), ...thumb(c.id, l.id) })), ...outfit.looks(c.id)],
         ...(c.id === character && outfit.missing.size > 0 ? { missingOutfits: [...outfit.missing.values()] } : {}),
         ...(c.id === character && !outfit.models.some((m) => m.id === avatar.appearance) ? { weaponShown: !weaponHidden.has(c.id) } : {}),

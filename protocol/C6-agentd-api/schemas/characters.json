@@ -153,9 +153,6 @@
                   "additionalProperties": false
                 }
               },
-              "stage": {
-                "type": "boolean"
-              },
               "expressions": {
                 "type": "array",
                 "items": {
@@ -239,9 +236,6 @@
                   "portrait": {
                     "$ref": "character-image.json"
                   },
-                  "silhouette": {
-                    "$ref": "character-image.json"
-                  },
                   "card": {
                     "$ref": "character-image.json"
                   }
@@ -280,7 +274,6 @@
               "kept_bytes",
               "origin",
               "appearances",
-              "stage",
               "expressions",
               "imports",
               "outfits",

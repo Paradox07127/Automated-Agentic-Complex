@@ -4,7 +4,7 @@ documents those the Windows one opens."""
 import numpy as np
 
 from . import cutout, kit
-from .build import held, smooth_normals
+from .build import capsules, held, smooth_normals
 from .parts import base_color, lit, settled
 from .skeleton import RIG
 
@@ -192,6 +192,6 @@ def write(work, model, fit, chosen, faces, conditions):
     order = {'plain/'+p.name: (model.materials[p.material].order, k) for k, p in enumerate(chosen)}; blended.sort(key=lambda i: order[draws[i]['mesh']])
     work.source = dict(draws=draws); camera = dict(follow=[0, top/2, 0], look_at=[0, top/2, 0], distance=2.35*top, vertical_fov=27., pitch=0., y_axis_value=1.5, reference_aspect=16/9, near=.1, far=100.)
     for name, doc in ((SOURCE, work.source), (FOLDER+'programs.json', programs()), (GRAPH, frame(solid, lines, blended, casters)), (FOLDER+'camera.json', dict(camera=dict(show_cam=camera)))):work.write(name, doc)
-    lighting = light(work.write, work.pack['id']); work.write(FOLDER+'light/spheres.json', dict(spheres=spheres(model, fit, carried)))
+    lighting = light(work.write, work.pack['id']); work.write(FOLDER+'light/spheres.json', dict(spheres=spheres(model, fit, carried), capsules=capsules(fit)))
     work.pack['render'] = dict(manifest=dict(file=SOURCE), config=dict(file=FOLDER+'camera.json'))
     return dict(source=dict(file=SOURCE), graph=dict(file=GRAPH), library_ssaa1=dict(file=FOLDER+'programs.json'), lighting=dict(file=lighting))

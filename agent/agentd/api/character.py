@@ -85,11 +85,10 @@ def _listed(library, row, package, refusal):
             LOG.warning("%s: %s not read: %r", package.id, name, error)
             return otherwise
     entry["appearances"] = part("appearances", lambda: package_appearances(_presentation(package)), [])
-    entry["stage"] = part("stage", lambda: listed(_presentation(package), "interaction", "stage.json"), False)
     entry["expressions"] = part("expressions", lambda: _expressions(package), [])
     entry["imports"] = part("imports", lambda: dict(zip(("outfits", "motions"), library.import_counts(package))), None)
     entry["outfits"] = part("outfits", lambda: _outfits(library, package), [])
-    for kind in ("head", "portrait", "silhouette", "card"):
+    for kind in ("head", "portrait", "card"):
         if art := part(kind, lambda: _art(package, kind), None): entry["art"][kind] = art
     entry["stickers"] = part("stickers", lambda: {one["name"]: _picture(package, one) for one in package.stickers()}, {})
     entry["fan_stickers"] = part("stickers", lambda: [one["name"] for one in package.stickers() if one.get("fan")], [])

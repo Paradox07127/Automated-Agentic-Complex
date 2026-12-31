@@ -204,7 +204,7 @@ export class PreviewSession<S> {
       this.phase = { kind: 'loading' };
       const expected = this.nextLoad();
       const message: Record<string, unknown> = { op: 'load', package: value.package, overlay: value.overlay, character: value.character,
-        load_id: expected, ...(!value.stage && { scene_stage: 'charinfo' }) };
+        load_id: expected, ...(!value.stage && { room: true }) };
       if (value.clip !== null && !idle) message.clip = value.clip;
       if (value.generated !== undefined && !idle) message.generated = { meta: value.generated.meta, keys: value.generated.keys };
       if (value.expression !== null) message.expression = value.expression;

@@ -650,7 +650,6 @@ export interface CharactersResponse {
     kept_bytes: number;
     origin: Record<string, unknown> | null;
     appearances: Array<{ id: string; name?: string; kind?: string; desc?: string }>;
-    stage: boolean;
     expressions: Array<{ id: string; name: string }>;
     imports: { outfits: number; motions: number } | null;
     outfits: Array<{ id: string; name: string; created_at: string; folder: boolean }>;
@@ -658,7 +657,6 @@ export interface CharactersResponse {
     art: {
       head?: { file: string; offset: number; size: number; mark: string };
       portrait?: { file: string; offset: number; size: number; mark: string };
-      silhouette?: { file: string; offset: number; size: number; mark: string };
       card?: { file: string; offset: number; size: number; mark: string };
     };
     stickers?: Record<string, { file: string; offset: number; size: number; mark: string }>;

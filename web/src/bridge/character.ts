@@ -49,14 +49,10 @@ export interface CharacterEntry {
   renderEnabled?: boolean | undefined;
   /** The package has a voice profile; without one she only shows text and never speaks (agentd `voice_enabled`). */
   voice: boolean;
-  /** The package has the game's 3D stage (`interaction/stage.json`): the live preview draws the room behind her. */
-  stage?: boolean;
   /** `agentic-complex-ui://app/characters/<id>/head.png`; absent when the package has no head. */
   head?: string;
   /** `agentic-complex-ui://app/characters/<id>/portrait.png` (the package's own file); absent when the package has no portrait. */
   portrait?: string;
-  /** `agentic-complex-ui://app/characters/<id>/silhouette.webp`, her side view behind her on 总览; absent when the package has none. */
-  silhouette?: string;
   /** `…/card.webp`, the framed ground of 主页's card, dark on its left; absent when the package has none. */
   card?: string;
   /** The pictures she sends in the chat by name, `…/stickers/<name>.webp`; `fan`: not drawn by the game's makers. */

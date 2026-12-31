@@ -103,7 +103,7 @@ test('the dance page has her without her own room, before a dance is picked as w
     void c.show(rect, action, true, 0, stage).catch(() => {});
     await settle();
   }
-  assert.deepEqual(sent.filter((m) => m.op === 'load').map((m) => [m.dance, m.scene_stage, m.loop]), [[undefined, 'charinfo', undefined], [undefined, undefined, undefined], ['/cache', undefined, true]]);
+  assert.deepEqual(sent.filter((m) => m.op === 'load').map((m) => [m.dance, m.room, m.loop]), [[undefined, true, undefined], [undefined, undefined, undefined], ['/cache', undefined, true]]);
   session.disconnect();
 });
 

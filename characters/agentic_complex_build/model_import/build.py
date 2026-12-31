@@ -26,6 +26,9 @@ DROPPED = ('actor-cloth.json', 'animated-shader-properties.json', 'efmi-lod1-bon
 BONES = 256
 # The most spheres that stand for the model's own hair, cloth and props in its shadows; a game character has about 30 in all.
 SPHERES = 24
+# What darkens the floor under her: (from this bone, to that, metres of radius, share of the light it takes), of a game character's size.
+SHADING = [(s+a, s+b, .07, k) for s in skeleton.SIDES for a, b, k in (('UpperLeg', 'LowerLeg', 1.), ('LowerLeg', 'Foot', .75), ('UpperArm', 'Hand', 1.))]
+SHADING += [(s+'Foot', s+'Toes', .05, .75) for s in skeleton.SIDES]+[('hips', 'neck', .15, 1.), ('neck', 'head', .15, 1.)]
 LENGTHS = {'locomotion.json': ('walk_loop_speed_mps', 'distance_to_cut_m', 'distance_m', 'full_walk_min_m', 'short_walk_min_m'),
            'directional-locomotion.json': ('travel', 'speed_mps', 'sole_height_range_m', 'minimum_move_m', 'minimum_route_m'),
            'affordance-uses.json': ('height_range', 'headroom', 'min_segment'),
@@ -253,6 +256,18 @@ def shadow_spheres(doc, model, fit):
     return [dict(s, index=k) for k, s in enumerate(out)]
 
 
+def capsules(fit):
+    """The capsule records that darken the floor under her on the character page."""
+    out = []; factor = float(fit.scale)
+    for start, end, radius, intensity in SHADING:
+        if start not in fit.slots or end not in fit.slots:continue
+        i = fit.slots[start]; a, b = fit.bind[i][:3, 3], fit.bind[fit.slots[end]][:3, 3]; local = np.linalg.inv(fit.bind[i])
+        middle, axis = local[:3, :3]@((a+b)/2)+local[:3, 3], local[:3, :3]@(b-a); axis = axis/np.linalg.norm(axis)
+        out.append(dict(source_transform_id=fit.rest[i]['source_id'], source_transform_path=fit.rest[i]['path'].split('/', 1)[1], radius=radius*factor, height=float(np.linalg.norm(b-a)),
+                        intensity=intensity, local_offset=dict(zip('xyz', middle.tolist())), local_axis=dict(zip('xyz', axis.tolist()))))
+    return out
+
+
 def offered(work):
     """Offer the expressions that move her face; one that is the base's plain face stays as the base has it."""
     doc = read_json(work.root/face.CONTROLS); poses = {p['name']: p['weights'] for p in doc['poses']}
@@ -266,7 +281,7 @@ def offered(work):
 
 
 def retold(work, character, model, fit, contacts, names):
-    interaction = work.pack['interaction']; factor = float(fit.scale)
+    interaction = work.pack['interaction']; factor = float(fit.scale); interaction.pop('side_view', None)
     for section in (interaction, work.pack['animation']):section['data'] = [r for r in section['data'] if r['file'].rsplit('/', 1)[-1] not in DROPPED]
     for r in interaction['data']:
         base = r['file'].rsplit('/', 1)[-1]
@@ -290,7 +305,7 @@ def retold(work, character, model, fit, contacts, names):
     for r in work.pack['animation']['data']:
         if r['file'].endswith('.json') and 'character' in (doc := read_json(work.root/r['file'])):work.write(r['file'], dict(doc, character=character))
     lighting = read_json(work.root/work.entry['lighting']['file']); name = lighting['sphere_source']['file']
-    doc = read_json(work.root/name); doc['spheres'] = shadow_spheres(doc, model, fit); work.write(name, doc)
+    doc = read_json(work.root/name); doc.update(spheres=shadow_spheres(doc, model, fit), capsules=capsules(fit)); work.write(name, doc)
 
 
 def base_soles(doc, fit):

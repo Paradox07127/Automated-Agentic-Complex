@@ -63,7 +63,7 @@ export function mmdEntries(line: Json): MmdEntry[] {
 }
 
 /** The pictures of a package, each at `characters/<id>/<kind>.<its type>`. */
-export const ART_TYPES = { head: 'png', portrait: 'png', silhouette: 'webp', card: 'webp' } as const;
+export const ART_TYPES = { head: 'png', portrait: 'png', card: 'webp' } as const;
 export type ArtKind = keyof typeof ART_TYPES;
 /** A picture of hers under `characters/<id>/`, without its type. */
 export type PictureName = ArtKind | `stickers/${string}`;

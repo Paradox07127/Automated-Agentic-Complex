@@ -366,17 +366,16 @@ export function CharacterPage() {
       {mmd ? (
         <div ref={setGround} className={styles.ground} />
       ) : (
-        <TrainingRoom stage={her?.stage} silhouette={her?.silhouette} />
+        <TrainingRoom />
       )}
       <ReadIssue shell q={list} what={t('reads.list')} />
       <ReadIssue shell q={motions} what={t('reads.motions')} />
       <ReadIssue shell q={library.list} what={t('reads.imported')} />
-      {!mmd && !her?.stage && <EdgeDeco />}
       {/* The shell draws the live preview in here: over the room, under every part of the page (usePreview.ts). 动作编排 covers
           the page and gives its timeline's stage cell instead. */}
       {pane !== 'chain' && <div className={styles.layer} data-preview-layer="" aria-hidden="true" />}
-      {/* Her 3D stage is opaque: the ornaments lie on it. */}
-      {!mmd && her?.stage && <EdgeDeco />}
+      {/* The live preview is opaque: the ornaments lie on it. */}
+      {!mmd && <EdgeDeco />}
       {fb.node}
       {packages.node}
       {over && (
