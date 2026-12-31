@@ -521,7 +521,7 @@ class MemoryPipeline:
             renamed = None
             supported = {ref['source_id'] for ref in item['evidence']}
             sightings = [src for src in sources if src['source_id'] in supported]
-            said = max(src['at'] for src in sightings)
+            said = max(src['at'] for src in sightings if item['source'] not in TRUSTED or src['kind'] == 'conversation')
             if old is None and named:
                 current = current_name(db)
                 if current and current[3] > said:
@@ -557,8 +557,10 @@ class MemoryPipeline:
                 if any(ref.startswith(QUOTE) for ref in prior): quotes = []
                 # A confirmed fact what was seen only reinforced stays when that is forgotten.
                 if trust in TRUSTED: evidence = [ref for ref in evidence if ref.startswith('agent_run:')]
+                # Nor does what was seen make it newer than a correction by the user.
+                since = 0 if trust in TRUSTED and item['source'] not in TRUSTED else said
                 db.execute("UPDATE facts SET evidence=?,occurred_at=MAX(COALESCE(occurred_at,recorded_at),?) WHERE fact_id=? AND state='active'",
-                           (json.dumps(list(dict.fromkeys(prior+evidence+quotes)),ensure_ascii=False), said, ident))
+                           (json.dumps(list(dict.fromkeys(prior+evidence+quotes)),ensure_ascii=False), since, ident))
             else:
                 ident, version, kind = (renamed[0], renamed[1]+1, renamed[2]) if renamed else (str(uuid.uuid4()), 1, item['kind'])
                 if renamed: memory._supersede(ident)

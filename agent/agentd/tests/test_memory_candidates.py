@@ -1,5 +1,6 @@
 """What the daily pass reads, keeps and leaves alone."""
 import datetime
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -325,6 +326,23 @@ class DailyPassTests(unittest.TestCase):
         result = self.run_previous_day()
         self.assertEqual([f['text'] for f in self.memory.active()], ['喜欢深色主题'])
         self.assertEqual([r['reason'] for r in result['rejected']], ['stale_supersede'])
+
+    def test_what_was_only_seen_later_does_not_outdate_what_the_user_says_in_between(self):
+        self.now = self.day
+        coffee, running = (self.memory.add(text, 'asserted_by_user', kind='preference') for text in ('我爱喝咖啡', '我爱跑步'))
+        self.turn('again', '我爱跑步', self.day + 60)
+        self.turn('tea', '我改喝茶了', self.day + 3600)
+        self.turn('swim', '我改游泳了', self.day + 3660)
+        seen = {'source_id': self.summary(self.day + 7200, '购物', '咖啡豆和跑鞋'), 'quote': '咖啡豆和跑鞋'}
+        self.caught_up()
+        said = lambda turn_id, text: {'source_id': f'history:{turn_id}', 'quote': text}  # noqa: E731
+        item = lambda text, *evidence, **more: {'scope': 'shared', 'kind': 'preference', 'text': text, 'evidence': evidence, **more}  # noqa: E731
+        self.reply = {'no_new_knowledge': False, 'memories': [json.loads(json.dumps(row)) for row in (
+            item('爱喝咖啡', seen, same_as=coffee), item('我爱跑步', said('again', '我爱跑步'), seen, same_as=running),
+            item('我改喝茶了', said('tea', '我改喝茶了'), supersedes=coffee), item('我改游泳了', said('swim', '我改游泳了'), supersedes=running))]}
+        result = self.run_previous_day()
+        self.assertEqual(result['rejected'], [])
+        self.assertCountEqual([f['text'] for f in self.memory.active()], ['我改喝茶了', '我改游泳了'])
 
     def test_days_read_late_keep_the_order_the_user_said_things_in(self):
         said = lambda turn_id, kind, text, **more: {'no_new_knowledge': False, 'memories': [  # noqa: E731
