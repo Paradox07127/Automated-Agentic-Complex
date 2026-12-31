@@ -45,8 +45,8 @@
   width: 1800px;
   height: 1200px;
   background:
-    repeating-linear-gradient(0deg, color-mix(in srgb, var(--ef-g-watch-ink) 14%, transparent) 0 1px, transparent 1px 200px),
-    repeating-linear-gradient(90deg, color-mix(in srgb, var(--ef-g-watch-ink) 14%, transparent) 0 1px, transparent 1px 200px),
+    linear-gradient(0deg, color-mix(in srgb, var(--ef-g-watch-ink) 14%, transparent) 0 1px, transparent 1px) 0 0 / 200px 200px,
+    linear-gradient(90deg, color-mix(in srgb, var(--ef-g-watch-ink) 14%, transparent) 0 1px, transparent 1px) 0 0 / 200px 200px,
     linear-gradient(0deg, color-mix(in srgb, var(--ef-g-watch-ink) 6%, transparent) 0 1px, transparent 1px) 0 0 / 40px 40px,
     linear-gradient(90deg, color-mix(in srgb, var(--ef-g-watch-ink) 6%, transparent) 0 1px, transparent 1px) 0 0 / 40px 40px;
   background-position: 100px 0;
