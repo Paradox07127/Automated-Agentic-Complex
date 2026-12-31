@@ -1,7 +1,8 @@
 """What the user changed of each character's motions, kept apart from her package and laid over it: <state directory>/motion-edits/
-<character>.json, {"switches", "lists", "blend", "links"}, each only what differs from her package. switches: {id: on}, an id an action's,
-or the first clip of a chain that no action holds. lists: {pool: {clip: weight}}, a clip the package's pool lacks being added, 0 taking one
-out. blend: {clip: seconds into it}. links: {clip: {"next", "exit", "hold_seconds"}}, None for none."""
+<character>.json, {"switches", "clips", "lists", "blend", "links"}, each only what differs from her package. switches: {id: on}, an id an
+action's, or the first clip of a chain that no action holds. clips: {id of switches: the clips it switched}. lists: {pool: {clip: weight}},
+a clip the package's pool lacks being added, 0 taking one out. blend: {clip: seconds into it}. links: {clip: {"next", "exit",
+"hold_seconds"}}, None for none."""
 import logging
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from fsutil import atomic_write_json
 from infra.set_aside import load_json
 
 LOG = logging.getLogger(__name__)
-KEYS = ("switches", "lists", "blend", "links")
+KEYS = ("switches", "clips", "lists", "blend", "links")
 
 
 def _object(value):
@@ -74,15 +75,35 @@ def _base(pack, key):
     return dict(pack.base_pool(key)) if pack.pool_posture(key) is not None else {}
 
 
-def _differs(pack, pools):
-    """lists of the whole pools {key: [{"clip", "weight"}]}."""
+def _differs(pack, pools, saved):
+    """lists of the whole pools {key: [{"clip", "weight"}]}; what saved, the lists before, takes out of a pool that lacks it in pack stays out."""
     lists = {}
     for key, rows in pools.items():
         base, now = _base(pack, key), {r["clip"]: r["weight"] for r in rows}
-        changed = {**{c: 0 for c in base if c not in now}, **{c: w for c, w in now.items() if base.get(c) != w}}
+        out = {c for c, w in saved.get(key, {}).items() if not w}
+        changed = {**{c: 0 for c in {*base, *out} - now.keys()}, **{c: w for c, w in now.items() if base.get(c) != w}}
         if changed:
             lists[key] = changed
     return lists
+
+
+def _held(pack):
+    """{action id: its clips}."""
+    return {r["id"]: r.get("clips") or [] for r in pack.actions}
+
+
+def _found(i, clips, pack):
+    """{id: which of clips} of the motion switched as i in pack. Another version may give i to another motion, which then has none of the
+    clips, or make several motions of it: each clip is looked for, the ones pack lacks last, and one that no action begins with goes with
+    the first found, or is the id itself."""
+    held = _held(pack)
+    begins = {has[0]: action for action, has in held.items() if has}
+    same = i in held and (not clips or clips[0] not in begins or not set(clips).isdisjoint(held[i]))
+    found = {i: []} if same else {}
+    for clip in sorted(clips, key=lambda clip: clip not in pack.rules):
+        holder = next((at for at in found if clip in held.get(at, ())), None)
+        found.setdefault(holder or begins.get(clip) or next(iter(found), clip), []).append(clip)
+    return found
 
 
 class NotStored(Exception):
@@ -129,35 +150,65 @@ class MotionEdits:
         """Sets character's new chooser, made with her links, as the user left the rest."""
         try:
             self._take_over(character, chooser.pack)
+            saved, held = self._load(character), _held(chooser.pack)
+            unnoted = {i: held[i] for i in saved["switches"] if i not in saved["clips"] and held.get(i)}
+            if unnoted:
+                self._put(character, clips={**saved["clips"], **unnoted})
         except (OSError, ValueError, NotStored) as error:
-            LOG.warning("motion edits of %s not read from config.json: %r", character, error)
-        chooser.set_action_switches(self._load(character)["switches"])
+            LOG.warning("motion edits of %s not read from config.json or not kept: %r", character, error)
+        chooser.set_action_switches(self._table(self._switched(character, chooser.pack), chooser.pack))
         chooser.set_motion_overrides(**self.overrides(character, chooser.pack))
 
+    def _switched(self, character, pack):
+        """{id: (on, the clips it switched)}."""
+        saved, held = self._load(character), _held(pack)
+        return {i: (on, saved["clips"].get(i, held.get(i, [i]))) for i, on in saved["switches"].items()}
+
+    @staticmethod
+    def _table(switched, pack):
+        """{id or clip in pack: on}; of two switches of one motion, off counts."""
+        table = {}
+        for i, (on, clips) in switched.items():
+            table.update((at, on and table.get(at, True)) for at in (*_found(i, clips, pack), *clips))
+        return table
+
+    def _after(self, switched, changes, pack):
+        """switched after changes, {id: on}, each in place of what was kept of the same motion; what they leave of one goes on under the
+        ids it has in pack. A motion pack lacks is forgotten when it is switched on, else its switch waits for it."""
+        held, kept = _held(pack), {}
+        for i, (on, clips) in switched.items():
+            found = _found(i, clips, pack)
+            if changes.keys().isdisjoint((i, *found, *clips)):
+                kept[i] = on, clips
+            elif i in held or i not in changes:
+                kept.update((at, (on, [c for c in has if c not in changes])) for at, has in found.items() if at not in changes)
+        return {**kept, **{i: (on, held.get(i, [i])) for i, on in self._changed(changes, pack).items()}}
+
     def put_switches(self, character, spatial, changes):
-        """Keeps changes, {id: on}, and puts them in effect; the refused ones as [{"id", "reason"}]. A motion she no longer has
-        is forgotten when it is switched on, and one she lacks for a while keeps its switch."""
-        saved, before = self._load(character)["switches"], spatial.chooser.switches
-        refused = [a for a in spatial.set_action_switches({**saved, **changes}) if a["id"] in changes]
-        out = {a["id"] for a in refused}
+        """Keeps changes, {id: on}, and puts them in effect; the refused ones as [{"id", "reason"}]."""
+        pack, before = spatial.chooser.pack, spatial.chooser.switches
+        switched = self._switched(character, pack)
+        after = self._after(switched, changes, pack)
+        refused = [a for a in spatial.set_action_switches({**self._table(after, pack), **changes}) if a["id"] in changes]
+        if refused:
+            after = self._after(switched, {i: on for i, on in changes.items() if i not in {a["id"] for a in refused}}, pack)
         try:
-            self._put(character, switches=self._switches(saved, {i: on for i, on in changes.items() if i not in out},
-                                                         spatial.chooser.pack))
+            self._put(character, switches={i: on for i, (on, _) in after.items()}, clips={i: clips for i, (_, clips) in after.items() if clips})
         except NotStored:
             spatial.set_action_switches(before)
             raise
         return refused
 
     @staticmethod
-    def _switches(saved, changes, pack):
-        """Changes over saved, without the package's own defaults. A saved id the package lacks stays: Library.install publishes a
-        new package before it imports the user's motions into it again."""
+    def _changed(switches, pack):
+        """switches without the package's own defaults."""
         default = {r["id"]: default_enabled(r) for r in pack.actions}
-        return {i: on for i, on in {**saved, **changes}.items() if on != default.get(i, True if i in changes else None)}
+        return {i: on for i, on in switches.items() if on != default.get(i, True)}
 
     def put_overrides(self, character, spatial, overrides):
         """Keeps the whole {"pools", "blend_in"} and puts it in effect; what her package cannot take as [{"kind", "key", "reason"}]."""
-        self._put(character, lists=_differs(spatial.chooser.pack, overrides["pools"]), blend=overrides["blend_in"])
+        self._put(character, lists=_differs(spatial.chooser.pack, overrides["pools"], self._load(character)["lists"]),
+                  blend=overrides["blend_in"])
         return spatial.set_motion_overrides(overrides)
 
     def put_links(self, character, links):
@@ -176,7 +227,7 @@ class MotionEdits:
             switches = {i: on for i, on in held("action_switches").items() if type(on) is bool}
             for start in [c for c, on in _object(old.get("chains")).items() if on is False]:
                 switches.update(dict.fromkeys([r["id"] for r in pack.actions if start in (r.get("clips") or ())] or [start], False))
-            edits["switches"] = self._switches(switches, {}, pack)
+            edits["switches"] = self._changed(switches, pack)
         if "lists" not in saved:
             number = lambda value: type(value) in (int, float)  # noqa: E731
             normal = old.get("normal")  # what an earlier version stored for the package's weight 1
@@ -184,6 +235,6 @@ class MotionEdits:
             pools = {key: [{**r, "weight": r["weight"] / normal} for r in rows] for key, rows in _object(old.get("pools")).items()
                      if isinstance(rows, list) and all(isinstance(r, dict) and isinstance(r.get("clip"), str) and number(r.get("weight"))
                                                        for r in rows)}
-            edits.update(lists=_differs(pack, pools), blend={c: s for c, s in _object(old.get("blend_in")).items() if number(s)})
+            edits.update(lists=_differs(pack, pools, {}), blend={c: s for c, s in _object(old.get("blend_in")).items() if number(s)})
         if any(edits.values()):
             self._put(character, **edits)

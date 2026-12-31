@@ -8,8 +8,10 @@ import unittest
 
 import support  # noqa: F401
 
+from character_library import Library  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 from motion.edits import MotionEdits  # noqa: E402
+from test_character_library import fixture, tool_command  # noqa: E402
 from test_motion_chooser import edit, prefs_pack  # noqa: E402
 
 
@@ -40,6 +42,8 @@ class MotionEditsTest(unittest.TestCase):
         self.assertFalse(chooser.open("crouch"))
         again = self.chooser()
         self.assertEqual(again.switches, chooser.switches)
+        edit(self.pack, "interaction/actions.json", lambda d: d["actions"][0].update(id="ui_tap"))
+        self.assertFalse(self.chooser().switches["ui_tap"])
         self.assertEqual(self.put(again, crouch=True), [])
         self.assertTrue(again.open("crouch"))
         self.assertNotIn("crouch", self.chooser().switches)
@@ -114,3 +118,128 @@ class MotionEditsTest(unittest.TestCase):
             self.assertTrue(self.chooser().switches["touch_tap"])
         self.config.write_text(json.dumps({"action_switches": {"aster": {"touch_tap": False}}}), encoding="utf-8")
         self.assertFalse(self.chooser().switches["touch_tap"])
+
+
+class NewVersionTest(unittest.TestCase):
+    """A new version of her package, installed as the app's import does it, under what the user changed of her motions."""
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.edits = MotionEdits(self.root / "edits")
+
+    def install(self, version, change=lambda pack: None):
+        """Her chooser of the version whose motion entries change(pack) edits."""
+        source = self.root / f"source-{len(list(self.root.iterdir()))}"
+        fixture(source / "aster", "aster")
+        pack = prefs_pack(source)
+        self.rows(lambda rows: [r for r in rows if r["id"] != "idle_ghost"])(pack)  # its clip is missing: always off
+        change(pack)
+        motions = json.loads((pack / "presentation.json").read_text(encoding="utf-8"))
+        (pack / "presentation.json").unlink()
+        shutil.copytree(pack, source / "aster", dirs_exist_ok=True)
+        edit(source / "aster", "presentation.json", lambda d: d.update(animation=motions["animation"], interaction=motions["interaction"]))
+        edit(source / "aster", "character.json", lambda d: d.update(version=version))
+        done = tool_command("character_tool.py", "install", support.pack(source / "aster"), "--library", self.root / "library", "--replace", "--expect", "aster")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        return self.started()
+
+    def started(self):
+        package = Library(self.root / "library").package("aster")
+        chooser = MotionChooser(package.root)
+        self.edits.apply("aster", chooser)
+        return chooser
+
+    def switch(self, chooser, **changes):
+        spatial = SimpleNamespace(chooser=chooser, set_action_switches=chooser.set_action_switches)
+        self.assertEqual(self.edits.put_switches("aster", spatial, changes), [])
+
+    def put_pools(self, chooser, pools):
+        spatial = SimpleNamespace(chooser=chooser, set_motion_overrides=lambda o: chooser.set_motion_overrides(**o))
+        self.assertEqual(self.edits.put_overrides("aster", spatial, {"pools": pools, "blend_in": {}}), [])
+
+    @staticmethod
+    def rows(change):
+        return lambda pack: edit(pack, "animation/actions.json", lambda d: d.update(actions=change(d["actions"])))
+
+    def test_a_motion_switched_off_stays_off_under_another_id_and_without_one(self):
+        def renamed(rows):  # nod and wave have other ids, wave's old id is another motion's, and no action holds point
+            ids = {"idle_nod": "ui_nod", "react_wave": "ui_wave", "react_cheer": "react_wave"}
+            return [{**r, "id": ids.get(r["id"], r["id"])} for r in rows if r["id"] != "talk_point"]
+        old = self.install("1.0.0")
+        self.switch(old, idle_nod=False, react_wave=False, talk_point=False)
+        new = self.install("1.0.1", self.rows(renamed))
+        self.assertEqual(new.disabled, {"nod", "wave", "point"})
+        self.assertEqual((new.switches["ui_nod"], new.switches["react_wave"]), (False, True))
+        self.switch(new, touch_tap=False)
+        self.assertEqual(self.started().disabled, {"nod", "wave", "point", "tap"})
+        self.assertEqual(self.install("1.0.0").disabled, {"nod", "wave", "point", "tap"})
+        # what the user says of the same motion in the new version is what counts from then on, in the old one too
+        new = self.install("1.0.1", self.rows(renamed))
+        self.switch(new, ui_nod=True, point=True, react_wave=False)
+        self.assertEqual((new.disabled, self.started().disabled), ({"wave", "cheer", "tap"},) * 2)
+        self.assertEqual(self.install("1.0.0").disabled, {"wave", "cheer", "tap"})
+
+    def test_two_motions_a_version_makes_one_of_are_both_off_again_in_the_old_version(self):
+        old = self.install("1.0.0")
+        self.switch(old, idle_nod=False, idle_shrug=False)
+        one = self.install("1.0.1", self.rows(lambda rows: [{**r, "clips": ["nod"]} if r["id"] == "idle_shrug" else r for r in rows if r["id"] != "idle_nod"]))
+        self.assertFalse(one.switches["idle_shrug"])
+        self.switch(one, touch_tap=False)
+        self.assertEqual(self.install("1.0.0").disabled, {"nod", "shrug", "tap"})
+
+    def test_a_motion_switched_off_before_its_clips_were_kept_stays_off_under_another_id(self):
+        (self.root / "edits").mkdir()
+        (self.root / "edits/aster.json").write_text(json.dumps({"switches": {"idle_nod": False}}), encoding="utf-8")
+        self.install("1.0.0")
+        new = self.install("1.0.1", self.rows(lambda rows: [{**r, "id": "ui_nod"} if r["id"] == "idle_nod" else r for r in rows]))
+        self.assertEqual((new.switches["ui_nod"], new.disabled), (False, {"nod"}))
+
+    def test_each_motion_a_version_makes_of_one_stays_off_until_the_user_switches_that_one_on(self):
+        def one(rows):  # react_wave holds the clips of two others, too
+            return [{**r, "clips": ["wave", "cheer", "point"]} if r["id"] == "react_wave" else r for r in rows if r["id"] not in ("react_cheer", "talk_point")]
+        old = self.install("1.0.0", self.rows(one))
+        self.switch(old, react_wave=False)
+        self.assertEqual(old.disabled, {"wave", "cheer", "point"})
+
+        def split(pack):  # its first clip is gone, and the other two are motions of their own
+            self.rows(lambda rows: [r for r in rows if r["id"] != "react_wave"])(pack)
+            edit(pack, "actor/manifest.json", lambda d: d.update(clips=[c for c in d["clips"] if c["name"] != "wave"]))
+        new = self.install("1.0.1", split)
+        self.assertEqual((new.disabled, new.switches["react_cheer"], new.switches["talk_point"]), ({"cheer", "point"}, False, False))
+        self.switch(new, talk_point=True)
+        self.assertEqual((new.disabled, self.started().disabled), ({"cheer"},) * 2)
+        self.switch(new, react_cheer=True)
+        self.assertEqual((new.disabled, self.started().disabled, self.install("1.0.0", self.rows(one)).disabled), (set(),) * 3)
+
+    def test_what_the_user_says_of_a_motion_counts_for_the_clips_a_version_left_without_one(self):
+        self.switch(self.install("1.0.0"), idle_nod=False)
+        other = self.rows(lambda rows: [{**r, "clips": ["cheer"]} if r["id"] == "idle_nod" else r for r in rows if r["id"] != "react_cheer"])
+        new = self.install("1.0.1", other)  # idle_nod begins with another clip now, and nod is no action's
+        self.assertEqual(new.disabled, {"nod", "cheer"})
+        self.switch(new, idle_nod=True)
+        self.assertEqual((new.disabled, self.started().disabled, self.install("1.0.0").disabled), (set(),) * 3)
+        self.switch(self.started(), idle_nod=False)
+        new = self.install("1.0.1", other)
+        self.switch(new, nod=True)
+        self.assertEqual((new.disabled, self.started().disabled), ({"cheer"},) * 2)
+
+    def test_of_two_actions_that_begin_with_one_clip_only_the_one_switched_off_is_off(self):
+        double = self.rows(lambda rows: [*rows, {"id": "idle_nod_twice", "section": "idle", "clips": ["nod", "shrug"]}])
+        self.switch(self.install("1.0.0", double), idle_nod=False)
+        for version, change in (("1.0.1", double), ("1.0.2", self.rows(lambda rows: rows))):
+            chooser = self.install(version, change)
+            self.assertEqual((chooser.disabled, [i for i, on in chooser.switches.items() if not on]), ({"nod"}, ["idle_nod"]))
+
+    def test_a_motion_taken_out_of_a_list_stays_out_while_a_version_has_none_of_it(self):
+        old = self.install("1.0.0")
+        self.put_pools(old, {"click.single": [{"clip": "tap", "weight": 1}]})
+        without = lambda pack: edit(pack, "animation/intent-motion-map.json", lambda m: m["events"]["click.single"].update(pool=[{"clip": "tap"}]))  # noqa: E731
+        self.put_pools(self.install("1.0.1", without), {"click.single": [{"clip": "tap", "weight": 3}]})
+        self.assertEqual(self.install("1.0.2").pool_overrides["click.single"], [("tap", 3)])
+        # put back in, or the list as the package has it
+        for pools in ({"click.single": [{"clip": "tap", "weight": 3}, {"clip": "nod", "weight": 1}]}, {}):
+            self.put_pools(self.install("1.0.2"), {"click.single": [{"clip": "tap", "weight": 3}]})
+            self.put_pools(self.install("1.0.1", without), pools)
+            chooser = self.install("1.0.2")
+            self.assertIn("nod", dict(chooser.pool_overrides.get("click.single", chooser.pack.base_pool("click.single"))))
