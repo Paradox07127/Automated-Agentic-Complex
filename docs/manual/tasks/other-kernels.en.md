@@ -137,7 +137,7 @@ A common split: a smart model for chat, and a cheap one for the background.
 ## How much it can do
 
 > [!WARNING]
-> An external AI engine brings its own file and command tools into chat, and also uses the plug-ins and instructions you set up for it. Whether it asks you first depends on [Whether the Operator Asks Before Acting](app:settings/kernel/approvalMode) below.
+> An external AI engine brings its own file and command tools into chat, and also uses the plug-ins you set up for it. It follows the coding instructions you wrote for it (`CLAUDE.md`) only in tasks you hand over, not in chat; `AGENTS.md` of Codex cannot be turned off, so chat still reads it. Whether it asks you first depends on [Whether the Operator Asks Before Acting](app:settings/kernel/approvalMode) below.
 
 In a task you gave files or folders, Claude Code first reads the `CLAUDE.md` of the workspace and of those folders and follows it; in chat it does not read them. When a service you connected needs you to open a web page, a card asks you first. When it needs you to fill in a form, the app cannot do that: it declines for you and has her tell you.
 

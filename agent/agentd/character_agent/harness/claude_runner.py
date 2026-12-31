@@ -20,6 +20,10 @@ CLI_ENV = {**TURN_ENV, "CLAUDE_CODE_SKIP_PROMPT_HISTORY": "1", "CLAUDE_CODE_DISA
            "CLAUDE_CODE_RETRY_WATCHDOG": "1", "CLAUDE_CODE_RETRY_WATCHDOG_MAX_WAIT_MS": "160000",
            "CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS": "1"}
 ISOLATED_ENV = {"ENABLE_TOOL_SEARCH": "false"}
+# A chat goes without the user's CLAUDE.md, rules for coding, and without the CLI's tools for coding work alone, whose
+# descriptions are longer than all of hers. A task keeps both.
+CHAT_ENV = {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"}
+CODING_TOOLS = ("Artifact", "Workflow", "ScheduleWakeup", "ReportFindings", "ListAgents")
 # A write for an hour costs twice the input, one for 5 minutes 1.25 times. The messages of a session with one question come again only
 # within its run. The CLI does not document the setting for them; one that does not know it keeps them as long as the instructions.
 CACHE_ENV = {"all": {}, "instructions": {"CLAUDE_CODE_MESSAGES_PROMPT_CACHE_TTL": "5m"}, "off": {"DISABLE_PROMPT_CACHING": "1"}}
@@ -48,7 +52,8 @@ def cli_argv(cli, config):
     argv = [cli, *STREAM_ARGS, "--include-partial-messages", "--allowedTools", "mcp__" + SERVER]
     if config.get("native_tools"):
         # Claude's own question tool would reach the user only as an allow/deny card; it asks through ask_user.
-        blocked = ["AskUserQuestion", *(("WebSearch", "WebFetch") if config.get("web_access", "off") == "off" else ())]
+        blocked = ["AskUserQuestion", *(("WebSearch", "WebFetch") if config.get("web_access", "off") == "off" else ()),
+                   *(() if config.get("awaits_agents") else CODING_TOOLS)]
         # User settings only: a project's could run its hooks without a card, and in a chat override the character persona.
         argv += ["--permission-mode", PERMISSION_MODES[config["approval_mode"]], "--permission-prompt-tool", "stdio",
                  "--setting-sources", "user", "--disallowedTools", ",".join(blocked)]
@@ -227,7 +232,8 @@ class ClaudeRunner(McpRunner):
         return bool(self.turns.agents) or not self.turns.idle
 
     async def start_client(self):
-        env = {**self.env, **CLI_ENV, **({} if self.native else ISOLATED_ENV), **CACHE_ENV[self.config.get("cache", "all")]}
+        env = {**self.env, **CLI_ENV, **(ISOLATED_ENV if not self.native else {} if self.config.get("awaits_agents") else CHAT_ENV),
+               **CACHE_ENV[self.config.get("cache", "all")]}
         self.client = ClaudeCli(cli_argv(str(Path(self.config["cli_path"]).resolve()), self.config), env, self.work_dir(),
                                 self.cli_message, self.exited, on_request=self.cli_request)
         await self.client.start()

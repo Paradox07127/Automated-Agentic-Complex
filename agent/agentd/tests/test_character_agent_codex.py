@@ -608,6 +608,23 @@ class CodexLocalProtocolTests(unittest.TestCase):
                     if not native:
                         self.assertEqual(tool_names(fixture.requests[0]), [])
 
+    def test_a_chat_leaves_out_codexs_own_instructions_and_memories_and_a_task_keeps_them(self):
+        for binary in binaries():
+            for task in (False, True):
+                with self.subTest(binary=binary, task=task), tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, \
+                        ResponsesFixture() as fixture:
+                    home = Path(tmp) / 'state/codex'
+                    (home / 'memories').mkdir(parents=True)
+                    (home / 'config.toml').write_text('[features]\nmemories=true\n', encoding='utf-8')
+                    (home / 'memories/memory_summary.md').write_text('CODING_MEMORY', encoding='utf-8')
+                    config = CodexConfig(Path(tmp) / 'state', 'gpt-6.1-sol', 'synthetic-fixture-key', cli_path=binary, base_url=fixture.url,
+                                         awaits_agents=task, workspace_dir=tmp, native_tools=True)
+                    with closing(ManagedCodexSession(config, [])) as session:
+                        self.assertTrue(list(session.stream('Hello.', system_prompt='Synthetic persona.'))[-1]['success'])
+                    sent = json.dumps(fixture.requests[0])
+                    self.assertEqual(sent.count('Synthetic persona.'), 1)
+                    self.assertEqual(['You are Codex' in sent, 'CODING_MEMORY' in sent], [task, task])
+
     def test_the_pictures_of_a_message_reach_the_model_with_its_words(self):
         for binary in binaries():
             with self.subTest(binary=binary), tempfile.TemporaryDirectory() as tmp, ResponsesFixture() as fixture:

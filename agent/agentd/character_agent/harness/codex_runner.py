@@ -48,6 +48,8 @@ def policy_settings(root, shared, catalog, config, mcp_names=()):
     if config.get("native_tools"):
         # web_access decides over the user's config; live searches the web now, not a cached index.
         settings["web_search"] = "disabled" if config["web_access"] == "off" else "live"
+        if not config.get("awaits_agents"):
+            settings["features.memories"] = False  # a chat has her own memory; Codex's is of coding work
     else:
         settings.update({
             "model_catalog_json": str(catalog), "web_search": "disabled",
@@ -315,8 +317,10 @@ class CodexRunner(Runner):
             start["serviceTier"] = config["service_tier"]
         if native:
             workspace, self.approval_mode = config["workspace_dir"], config["approval_mode"]
-            start.update(POLICIES[config["approval_mode"]], cwd=workspace, developerInstructions=message["system_prompt"],
-                         runtimeWorkspaceRoots=[workspace])
+            # In a chat hers take the place of Codex's own, which give it another character and tell it how to do long work.
+            says = {"developerInstructions": message["system_prompt"]} if config.get("awaits_agents") else \
+                {"baseInstructions": message["system_prompt"], "developerInstructions": ""}
+            start.update(POLICIES[config["approval_mode"]], cwd=workspace, runtimeWorkspaceRoots=[workspace], **says)
         else:
             start.update(cwd=str(Path(config["state_dir"]).resolve() / "workspace"),
                          baseInstructions=message["system_prompt"],

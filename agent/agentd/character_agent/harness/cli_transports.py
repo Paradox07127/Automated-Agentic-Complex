@@ -36,7 +36,7 @@ class ClaudeConfig(LocalConfig):
     output_schema: dict | None = None
     # What of the prompt comes again and is worth its price in the provider's cache, one of claude_runner.CACHE_ENV.
     cache: str = "all"
-    # A run lasts until none of its sub-agents works, and answers with what the CLI says last.
+    # A task, not a chat: a run lasts until none of its sub-agents works, and answers with what the CLI says last.
     awaits_agents: bool = False
 
 

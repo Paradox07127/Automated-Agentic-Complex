@@ -126,6 +126,14 @@ class ClaudeRunnerTest(unittest.TestCase):
             runner.cli_message({"type": "system", "subtype": "init", "permissionMode": told})
         self.assertEqual([(e["type"], e["mode"]) for e in emitted], [("approval_mode", mode) for mode in ("auto", "ask", "ask")])
 
+    def test_a_task_keeps_the_tools_for_coding_that_a_chat_goes_without(self):
+        blocked = lambda task: cli_argv("/fixture/claude", {"native_tools": True, "approval_mode": "auto", "web_access": "search",  # noqa: E731
+                                                            "awaits_agents": task})
+        chat, task = (set(argv[argv.index("--disallowedTools") + 1].split(",")) for argv in map(blocked, (False, True)))
+        self.assertEqual(task, {"AskUserQuestion"})
+        self.assertTrue({"Artifact", "Workflow"} <= chat)
+        self.assertFalse(chat & {"Bash", "Read", "Edit", "Write", "Skill", "ToolSearch", "Agent", "WebSearch"})
+
     def test_a_new_approval_mode_reaches_the_turn_under_way_and_a_cli_that_cannot_let_all_through_asks_the_app(self):
         for started, changes in (("ask", (("auto", "auto"), ("all", "default"), ("ask", "default"))), ("all", (("ask", "default"), ("all", "bypassPermissions")))):
             with self.subTest(started):
