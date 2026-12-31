@@ -32,7 +32,7 @@ python3 packaging/native_bundle.py verify DIRECTORY
 
 `motion/` 提供 NVIDIA ARDY（默认，`ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60`）、Kimodo 和腾讯 HY-Motion 1.0 的参考实现，按文字描述生成 SOMA-30 动作。agentd 的「动作生成」功能可接入兼容服务。[外接动作生成接口](motion-provider.md)
 
-`services.motion` 默认是 `app`：agentd（`agent/agentd/motion/installed.py`）用组件 `service.motion` 里的 Python 和模型，运行 app 自带的 `motion/server.py`（在 agentd 组件的 `payload/services/motion`），后端是 ARDY。它在第一次用到时启动，最后一次用完 15 分钟后停下，监听一个空闲的本机端口，每次启动换一个令牌。组件没装，或已装的版本低于 `installed.py` 的 `OLDEST` 时，原因是 `no_service`，启动失败是 `ensure_failed`。它的输出在状态目录的 `motion-run/logs/server.out`，「清除本地数据」会删掉。
+`services.motion` 默认是 `app`：agentd（`agent/agentd/motion/installed.py`）用组件 `service.motion` 里的 Python 和模型，运行 app 自带的 `motion/server.py`（在 agentd 组件的 `payload/services/motion`），后端是「动作模型」里选的那个，默认 ARDY。它在用到时启动，5 分钟没用到或她被隐藏时停下，监听一个空闲的本机端口，每次启动换一个令牌。组件没装，或已装的版本低于 `installed.py` 的 `OLDEST` 时，原因是 `no_service`，启动失败是 `ensure_failed`。它的输出在状态目录的 `motion-run/logs/server.out`，「删除所有本地数据」会删掉。
 
 | 文件 | 内容 |
 |---|---|
@@ -60,7 +60,7 @@ Apple Silicon Mac 上用 Python 3.12 运行一次 `motion/setup_mac.py <部署�
 
 ## 视频动捕服务（可选扩展）
 
-`mocap/` 是视频动作捕捉服务，插件 `motion_capture` 默认关闭。`services.mocap` 默认是 `app`：agentd（`agent/agentd/mocap/installed.py`）用组件 `service.mocap` 里的 Python 和模型，运行 app 自带的 `mocap/server.py`（在 agentd 组件的 `payload/services/mocap`）。它在第一次用到时启动，边监听边加载模型，最后一次用完 5 分钟后停下，监听一个空闲的本机端口。组件装好后也启动一次：系统要为新装的模型编译一遍，Mac 上约半分钟。组件没装时原因是 `no_service`。也可以像 `tts` 与 `motion` 一样改成直连地址或本机命令，连自己部署的服务。角色页「舞蹈 → 视频动捕」支持实时屏幕/窗口共享跟跳与本地视频。
+`mocap/` 是视频动作捕捉服务，插件 `motion_capture` 默认关闭。`services.mocap` 默认是 `app`：agentd（`agent/agentd/mocap/installed.py`）用组件 `service.mocap` 里的 Python 和模型，运行 app 自带的 `mocap/server.py`（在 agentd 组件的 `payload/services/mocap`）。它在第一次用到时启动，边监听边加载模型，最后一次用完 5 分钟后停下，监听一个空闲的本机端口。组件装好后也启动一次：系统要为新装的模型编译一遍，Mac 上约半分钟。组件没装时原因是 `no_service`。也可以像 `tts` 与 `motion` 一样改成直连地址或本机命令，连自己部署的服务。「角色 › 动捕」支持实时屏幕/窗口共享跟跳与本地视频。
 
 | 文件 | 内容 |
 |---|---|

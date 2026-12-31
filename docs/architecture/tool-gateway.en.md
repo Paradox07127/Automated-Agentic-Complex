@@ -100,7 +100,7 @@ A desktop session ends in one of two native calls: `desktop_release` ends the se
 | `user_spoke` | `desktop_cancel` | The user's next words end the request a desktop collaboration is working on. |
 | `stop_keep` | `desktop_cancel` | The user says a stop word or presses stop while a side answer is live: the side answer and the desktop work of every run stop, the runs themselves go on. |
 | `plugin_off` | `desktop_cancel` | Computer Control is switched off: app-owned sessions, and character runs that have used a window (any desktop tool but `desktop_status`; `DesktopLeases.stop_working`), also between two acts and while a card waits, which closes. |
-| `context_changed`, `scope_revoked`, `memory_changed`, `runtime_changed` | `desktop_cancel` | Changes that invalidate a character run via `close_all` or individual `close`. A run that goes on still sends `run_end` when it ends. |
+| `context_changed`, `scope_revoked`, `memory_changed`, `runtime_changed` | `desktop_cancel` | Changes that invalidate a character run via `DesktopLeases.release_all` or individual `release`. A run that goes on still sends `run_end` when it ends. |
 | `own_delete`, `own_interrupt`, `own_stop` | `desktop_cancel` | App-owned session is deleted, interrupted, or stopped. |
 
 ### Character desktop leases

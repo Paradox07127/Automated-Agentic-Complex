@@ -15,7 +15,7 @@ related: memory, screen-awareness, daily-brief, coding-sessions, local-data
 | 页签 | 要打开 |
 | --- | --- |
 | [回顾](app:memory/activity) | [屏幕感知](app:features/plugins.screen_awareness)，再打开它下面至少一项，例如[读取屏幕文字](app:features/wintext) |
-| [项目](app:memory/projects) | 打开记忆页顶部的「自动记录」和[每日简报](app:features/plugins.daily_brief)。要整理新的编程会话，还要打开[屏幕感知](app:features/plugins.screen_awareness)和[智能体会话](app:features/plugins.coding_sessions) |
+| [项目](app:memory/projects) | 打开记忆页顶部的「自动记录」和[每日简报](app:features/plugins.daily_brief)。要整理新的智能体会话，还要打开[屏幕感知](app:features/plugins.screen_awareness)和[智能体会话](app:features/plugins.coding_sessions) |
 
 关掉「自动记录」会暂停自动记忆和整理项目。**屏幕感知仍会记录并整理工作片段**。要停止后台观察，请关掉[屏幕感知](app:features/plugins.screen_awareness)。这两个开关都不会删除已有记录。
 
@@ -93,4 +93,4 @@ related: memory, screen-awareness, daily-brief, coding-sessions, local-data
 
 **项目里什么都没有**：三个功能都打开后，要用 Claude Code 或 Codex 做一段事，停下来等她整理。只在普通应用里做的事，要等当天的日报写出来才会出现。
 
-**清空了活动记录，项目还在**：编程会话的记录是分开存的。要删掉它，按上面的表操作。
+**清空了活动记录，项目还在**：智能体会话的记录是分开存的。要删掉它，按上面的表操作。

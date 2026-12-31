@@ -100,7 +100,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | `user_spoke` | `desktop_cancel` | 用户的下一句话结束桌面协作里正在做的一项请求 |
 | `stop_keep` | `desktop_cancel` | 旁路回答还在时，用户说停止口令或按停止：旁路回答和所有 run 的桌面操作停下，run 本身继续 |
 | `plugin_off` | `desktop_cancel` | 关掉「电脑操作」：own 会话，以及用过窗口（`desktop_status` 以外的任何桌面工具）的角色 run（`DesktopLeases.stop_working`），两步之间和等确认卡时也算，卡片随之关掉 |
-| `context_changed`, `scope_revoked`, `memory_changed`, `runtime_changed` | `desktop_cancel` | 失效角色 run 的变更（`close_all` 或逐个 `close`）；仍在继续的 run 结束时照样发 `run_end` |
+| `context_changed`, `scope_revoked`, `memory_changed`, `runtime_changed` | `desktop_cancel` | 失效角色 run 的变更（`DesktopLeases.release_all` 或逐个 `release`）；仍在继续的 run 结束时照样发 `run_end` |
 | `own_delete`, `own_interrupt`, `own_stop` | `desktop_cancel` | 删除、打断、停止 own 会话 |
 
 ### 角色的桌面租约
@@ -139,7 +139,7 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 
 `runtime.offer(mode, knowledge, …)` 按固定顺序合并各个 `ToolSource` 提供的工具，丢弃未注册的名字，再根据 `ToolSpec` 中的模式筛选提供给模型的定义。`Offer.admit` 按同一注册表核对模型的调用。`check` 按工具的参数格式检查输入，出错时返回 `invalid_arguments` 和原因。桌面工具由 `computer_use.validate` 检查参数。后台整理模块 `semantic.py` 也使用 `check`。
 
-对话（`actions`）和后台任务（`background`）开始时载入 `STARTS` 中当前可用的工具。引擎按需载入标为 `deferred` 的其余工具。Claude Code 使用工具搜索，并给常用工具标上 `anthropic/alwaysLoad`。Codex 对目录内的模型使用命名空间里的 `deferLoading`。ACP 智能体、Codex 目录外的模型和其他运行模式一开始就载入全部可用工具。应用内创建的编程会话通过 MCP 列出 `computer_use.TOOLS`。
+对话（`actions`）和后台任务（`background`）开始时载入 `STARTS` 中当前可用的工具。引擎按需载入标为 `deferred` 的其余工具。Claude Code 使用工具搜索，并给常用工具标上 `anthropic/alwaysLoad`。Codex 对目录内的模型使用命名空间里的 `deferLoading`。ACP 智能体、Codex 目录外的模型和其他运行模式一开始就载入全部可用工具。应用内创建的智能体会话通过 MCP 列出 `computer_use.TOOLS`。
 
 Pi 会在有待载入工具时提供 `tool_search`。关闭任务功能后，它只能查找本次会话可用的应用工具，Pi 自带的文件工具、命令行、技能和 MCP 服务保持关闭。这样能减少首个请求的输入量。首次查找可能多调用一次模型，找到的工具在本次会话中可以继续使用。
 

@@ -15,7 +15,7 @@ Besides “Profile”, the [Memory](app:memory) page has two more tabs. “Recap
 | Tab | Turn on |
 | --- | --- |
 | [Recap](app:memory/activity) | [Screen Awareness](app:features/plugins.screen_awareness), and at least one option under it, such as [Read Text on Screen](app:features/wintext) |
-| [Projects](app:memory/projects) | Turn on “Auto Record” at the top of Memory and [Daily Report](app:features/plugins.daily_brief). To organize new coding sessions, also turn on [Screen Awareness](app:features/plugins.screen_awareness) and [Agent Sessions](app:features/plugins.coding_sessions) |
+| [Projects](app:memory/projects) | Turn on “Auto Record” at the top of Memory and [Daily Report](app:features/plugins.daily_brief). To organize new agent sessions, also turn on [Screen Awareness](app:features/plugins.screen_awareness) and [Agent Sessions](app:features/plugins.coding_sessions) |
 
 Turning off “Auto Record” pauses automatic memory and project updates. **Screen Awareness still records activity and writes segments.** To stop background observation, turn off [Screen Awareness](app:features/plugins.screen_awareness). Both switches leave existing records in place.
 

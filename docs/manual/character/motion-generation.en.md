@@ -40,7 +40,7 @@ The download size and the space it takes are shown when you install. The softwar
 
 The component stays only in the app's own folder and doesn't change other software on your computer. If you don't want it anymore, click "Remove" on the same row. ARDY, the model that makes the motions, is from NVIDIA and is used under the NVIDIA Open Model Agreement; the model that reads the text is one we trained from a Jina AI model, and is used under CC BY-NC 4.0, for non-commercial use only.
 
-If you run your own motion generation service, click “Use my own service address” in that note, then choose "Address", enter it and click "Save". Paste the service's token into [Motion Generation Service Token](app:features/motionToken) and click "Save". Use `https://` unless the service is on this computer, the local network, a `.local` address or Tailscale.
+If you run your own motion generation service, click “Use your own service address” in that note, then choose "Address", enter it and click "Save". Paste the service's token into [Motion Generation Service Token](app:features/motionToken) and click "Save". Use `https://` unless the service is on this computer, the local network, a `.local` address or Tailscale.
 
 The app keeps your token when you select "Off" or "Built-In". It reuses the token when you return to the original address or change only the path. If the protocol, host or port changes, the app won't send the old token. Saving a new token replaces the old one. To delete it, click "Remove" next to "Token" and confirm before disconnecting.
 
@@ -70,6 +70,20 @@ All generated motions are under "Operator’s Motions" below. Click one to see i
 
 > [!WARNING]
 > Motions in "Recent" are deleted automatically. Add the ones you like to favorites right away.
+
+## Adjust the result
+
+These three rows are under [Features › Motion Generation](app:features/plugins.motion_generation). They also apply to the motions she makes while chatting:
+
+| Setting | When you raise it |
+| --- | --- |
+| [Denoising Steps](app:features/motionSteps) | Finer motion, and a longer wait. A motion in chat must be ready within 4 seconds, so with too many steps it comes too late |
+| [Follow the Description](app:features/motionTextWeight) | Closer to what you wrote; too high looks stiff |
+| [Follow the Path](app:features/motionPathWeight) | She keeps more exactly to the path when she walks across the desktop; too high makes her steps unnatural. Only ARDY has it: with HY-Motion the row is gray |
+
+The ⓘ of each row gives its range and default. When all three are gray and say "The motion generation service isn’t connected", click "Test Connection" once.
+
+To go back, click "Reset to Default" on the "Motion Generation Values" row. A change of motion model also puts the three back to the defaults of the new model.
 
 ## Motions on her own while chatting
 

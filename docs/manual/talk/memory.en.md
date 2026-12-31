@@ -25,6 +25,8 @@ On the [Memory](app:memory) page, click the circle beside your name at the top l
 
 An uploaded picture stays on this computer, cut to the square in its middle. When you change to another, that copy is deleted; your original file is not touched.
 
+The same window also has a "Frame" that goes round your picture in chat; pick "No Frame" to have none. Some builds have no ready-made pictures or frames; use an image of your own then.
+
 ## When she remembers by herself
 
 | When | What she looks at | What is kept |

@@ -37,7 +37,7 @@ The software packages and the other models come from their publishers’ own add
 
 The component stays only in the app's own folder and doesn't change other software on your computer. It runs only while you use motion capture, and quits by itself after 5 minutes unused. If you don't want it anymore, click "Remove" on the same row. The pose model in it may only be used for non-commercial purposes.
 
-If you run your own motion capture service, click “Use my own service address” in that note, then choose "Address", enter it and click "Save". If the service has a token, paste it into [Motion Capture Service Token](app:features/mocapToken) and click "Save". Otherwise, leave it empty. Use `https://` unless the service is on this computer, the local network, a `.local` address or Tailscale.
+If you run your own motion capture service, click “Use your own service address” in that note, then choose "Address", enter it and click "Save". If the service has a token, paste it into [Motion Capture Service Token](app:features/mocapToken) and click "Save". Otherwise, leave it empty. Use `https://` unless the service is on this computer, the local network, a `.local` address or Tailscale.
 
 The app keeps your token when you select "Off" or "Built-In". It reuses the token when you return to the original address or change only the path. If the protocol, host or port changes, the app won't send the old token. Saving a new token replaces the old one. To delete it, click "Remove" next to "Token" and confirm before disconnecting.
 

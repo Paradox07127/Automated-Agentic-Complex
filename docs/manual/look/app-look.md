@@ -31,7 +31,7 @@ related: picture, reply-language, settings-search, switch-character
 | 设置 | 管什么 | 默认 |
 | --- | --- | --- |
 | [界面语言](app:settings/general/uiLang) | 主窗口、气泡和菜单上的字：简体中文、English、日本語 | 跟随系统 |
-| [回复语言](app:settings/general/replyLang) | 她用什么语言回你、说话，见[回复语言](../talk/reply-language.md) | 跟随对话 |
+| [她回复用的语言](app:settings/general/replyLang) | 她用什么语言回你、说话，见[回复语言](../talk/reply-language.md) | 跟随对话 |
 
 「跟随系统」会用系统首选语言里第一个支持的。一个都不支持时，用 English。
 
@@ -45,4 +45,4 @@ related: picture, reply-language, settings-search, switch-character
 
 **选了磨砂还是不透明**：看系统设置。Mac 上打开了「降低透明度」，或 Windows 上关掉了「透明效果」，就会变成不透明。
 
-**改了界面语言，她还说原来的语言**：她说什么语言由「回复语言」决定。
+**改了界面语言，她还说原来的语言**：她说什么语言由「她回复用的语言」决定。

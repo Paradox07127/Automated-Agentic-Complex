@@ -63,6 +63,10 @@ Detection depends on the format.
 
 What you write in a chat, a task or an answer goes to the model service you chose exactly as you wrote it, so she can use it. So does a phone number or email address you asked her to remember. In the title and notifications of a task, and in what she passes on to Claude Code or Codex, keys and labeled passwords are masked. Do not send her a password that service should not see.
 
+## Counting key presses and clicks
+
+[Count Keyboard and Mouse Activity](app:settings/privacy/keys) is on by default, also while Screen Awareness is off. It only counts key presses and changes of app, and how long ago you last pressed a key, clicked or scrolled; it never notes which key. It tells her that you are typing, so she does not walk past in front of that window. With it off, she takes you to be typing only after a minute of steady use.
+
 ## See what gets sent out
 
 [Where Data Goes](app:settings/privacy/out) shows it as a diagram: on the left is what she reads, in the middle are redaction and the lists, on the right is the service it goes to. Gray items say **Off**. Clicking any item takes you to the setting that controls it.

@@ -99,13 +99,13 @@ You can install these in the terminal with npm, which needs Node.js:
 
 For DeepSeek Harness, install its desktop app on a Mac; on Windows, the terminal must be able to run `dsh`. The app also knows these: Amp, Google Antigravity, Auggie CLI, Autohand Code, Bob, Codebuddy Code, Cortex Code, Corust Agent, crow-cli, Cursor, DeepAgents, Devin, DimCode, Dirac, Factory Droid, fast-agent, GLM Agent, goose, Grok Build, Harn, Junie, Kimchi, Kiro CLI, MiniMax Code, Minion Code, Mistral Vibe, Muse Code, Nova, pi ACP, Qoder CLI, siGit Code, Stakpak, VT Code.
 
-“Not on this computer” marks an agent you picked that is not installed here. One you used through “Download and Run” before shows this too, as it was never installed. Install it as above, or pick another one.
+“Not on this computer” marks an agent you picked that is not installed here. Install it as above, or pick another one.
 
 ## Account and model
 
 | Setting | How to choose |
 | --- | --- |
-| [Account or API key](app:settings/kernel/acct) | A choice for Codex and DeepSeek Harness only; this describes Codex. “ChatGPT Account” uses whichever sign-in works, see below. “OpenAI API” is pay as you go, and supports only official OpenAI keys |
+| [Account Source](app:settings/kernel/acct) | An account or an API key. A choice for Codex and DeepSeek Harness only; this describes Codex. “ChatGPT Account” uses whichever sign-in works, see below. “OpenAI API” is pay as you go, and supports only official OpenAI keys |
 | [Sign In](app:settings/kernel/kernelLogin) | Sign in to Codex or Claude Code, or out of it, in the browser here. The sign-in in the terminal is not affected. If you do not finish signing in within 5 minutes, start again. With a sign-in made here, the MCP servers and other settings you set up for it yourself have no effect; to use them, sign in in the terminal |
 | [Model for Chat](app:settings/kernel/mainModel) | If you choose none, the AI engine’s own default model is used (“Engine Default”); for Codex, that is the one you chose in its configuration file. For newly released models, click “Refresh List” |
 | [Thinking Level for Chat](app:settings/kernel/mainEffort) | The engine and the model decide which levels there are. Higher means she thinks longer, and uses more quota; ultra uses the most of your plan. **App Default**: chats and lines she starts herself use Low, which is faster and cheaper; with **Tasks & Schedules** on, or on the built-in engine Pi, chats use the engine's own setting |

@@ -22,7 +22,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 | `sessions/` | 会话日志（`logs`、`claude_log`、`codex_log`）、事件归一化（`events`）、会话登记（`registry`）、审批与危险判定（`approvals`、`danger`）和自有会话（`own`）。派活入口在 `character_agent/job_runner.py` |
 | `observation/` | 注意力时间线与黑名单、截图与看图（`capture`）、隐私与授权（`privacy`）、用户此刻在做什么的唯一判断，连同用户是否在场和角色舞台（`user_now`），它所在的窗口与会话（`activity`）、桌面时间线（`timeline`）、「一起看」选中的窗口（`watch`，只在内存里；窗口还在不在由外壳经 `POST /watch/seen` 报）、画面何时换了一场（`watch_moments`）、反复识别出的字幕怎么合成一句（`captions`）、桌面呈现、空间行为与朝向 |
 | `personal/` | 事实记忆、个人时段、聊天记录与对话、提醒和定时任务（`timed.py`）、早安与生日问候、工作记忆、按意思比较两段文字（`meaning.py`） |
-| `character/` | 行为 tick（`behavior`）、她的心情（`mood`）、她和用户最近一起做了什么（`together`）、此刻能不能说、响、看屏幕（`moment`，各处都问它）、某一类话现在能不能说（`gate`）、她主动说的一切（`thoughts`，编程会话和重复的事由 `signals` 告诉它）、她看「一起看」的窗口（`viewer`：外壳每秒报一张 128×72 灰度图，它决定何时要字幕、何时要一张四格图去问模型，并记下看到的，供表情、开口和对话用；只在内存里）、互动档位（`interactions`）、给外壳的编号事件（`feed`）、给外部程序的事件和控制（`outside`）、角色绑定和动作图、mod 设置路由 |
+| `character/` | 行为 tick（`behavior`）、她的心情（`mood`）、她和用户最近一起做了什么（`together`）、此刻能不能说、响、看屏幕（`moment`，各处都问它）、某一类话现在能不能说（`gate`）、她主动说的一切（`thoughts`，智能体会话和重复的事由 `signals` 告诉它）、她看「一起看」的窗口（`viewer`：外壳每秒报一张 128×72 灰度图，它决定何时要字幕、何时要一张四格图去问模型，并记下看到的，供表情、开口和对话用；只在内存里）、互动档位（`interactions`）、给外壳的编号事件（`feed`）、给外部程序的事件和控制（`outside`）、角色绑定和动作图、mod 设置路由 |
 | `voice/` | C2 语音转发（`speech`）、按分句切回复（`clauses`）、声音来源、语音测试 |
 | `components/` | 可下载组件：目录（`index`）、已装组件的存放处与安装任务（`store`）；路由在 `api/components.py` |
 | `plugins/` | 用户自己的声明式插件：`plugin.json` 检查与 agentd 由它推出的字段（`manifest`）、已装的插件包及其开关、设置和导入暂存（`store`）、把一个动作当作她的一句来跑（`actions`）；路由在 `api/plugins.py`。内置插件的开关在 `infra/plugins.py` |
@@ -89,7 +89,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 同一用户的任意进程都能读这些文件，这不是沙箱。
 
-终端里的 Claude Code 的审批卡在 55 s 后到期（`sessions/approvals.py` 的 `HOOK_TIMEOUT` 60 s 减 5 s），必须短于 Claude 配置里 PermissionRequest hook 的 timeout；到期后请求回到终端，消息页留一行，会话登记里仍是「等批准」，直到这个会话有新的事件，或 30 分钟没有事件。她自己的工作、派活和自有会话的审批卡没有截止时间，等到用户回答，或这件事结束。
+终端里的 Claude Code 的审批卡在 55 s 后到期（`sessions/approvals.py` 的 `HOOK_TIMEOUT` 60 s 减 5 s），必须短于 Claude 配置里 PermissionRequest hook 的 timeout；到期后请求回到终端，消息页留一行，会话登记里仍是「待批准」，直到这个会话有新的事件，或 30 分钟没有事件。她自己的工作、派活和自有会话的审批卡没有截止时间，等到用户回答，或这件事结束。
 
 ## 退出
 
@@ -134,7 +134,7 @@ agentd 在 `--state-dir` 下存这些库，不管哪些功能开着都会全部�
 
 - agentd 运行时不检查原作台词；构建角色包时的检查在构建工具里。
 - 外壳送来的窗口标题、窗口文字、输入记录和随消息引用的选中文字在进入 agentd 时就遮蔽，存盘、日志和比较用的都是遮蔽后的文字；排除名单按原来的标题判。`desktop_observe` 的文字树和选中文字也在这里遮蔽，不看设置。
-- 发给模型前再遮蔽一次（设置 `redact_sensitive`，默认开；进入时那次也看它）：用户自己的话、写的任务和回答原样发，但任务标题、存下的引文、事件记录和转给编程会话的话遮密钥和写明的密码；屏幕内容、观察结果和重发的她的台词遮 API key、令牌、私钥、写明的密码（含连接串里的）、邮箱、电话、银行卡号、身份证号和美国社会安全号。电话只认带 + 号的国际号码和中国大陆手机号（可带 86），不带 + 号的其他号码（如座机）不遮。遮蔽次数按类累计，供诊断页读。
+- 发给模型前再遮蔽一次（设置 `redact_sensitive`，默认开；进入时那次也看它）：用户自己的话、写的任务和回答原样发，但任务标题、存下的引文、事件记录和转给智能体会话的话遮密钥和写明的密码；屏幕内容、观察结果和重发的她的台词遮 API key、令牌、私钥、写明的密码（含连接串里的）、邮箱、电话、银行卡号、身份证号和美国社会安全号。电话只认带 + 号的国际号码和中国大陆手机号（可带 86），不带 + 号的其他号码（如座机）不遮。遮蔽次数按类累计，供诊断页读。
 
 ## 角色与对话请求
 
@@ -266,12 +266,12 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 窗口事件触发文本更新，显式识读按需查询。文本变化、窗口得到焦点后，agentd 按固定规则（`need_image`）判断是否需要图像：AX 和 OCR 的可读文字都少于 200 字时升级，画布、视频、远程桌面、游戏和图形设计类窗口不论文字多少都升级，每个窗口的每个文档先要一张；之后这个窗口仍在最前面、仍需要图像且用户在场时，每 5 分钟再要一张，留给那段时间的十分钟小结看。`share_screen_text` 关着而 `share_background_screenshots` 开着时没有文字可判断，每个前台窗口都要。外壳读完整窗后，按 16 单位的格子算出有文字的叶子节点（有 label 或 value 的无子节点）盖住窗口面积的比例，和窗口面积一起作为 `text_area_ratio`（0–1）、`window_area` 随 `/context/text` 发来（两个都给或都不给；OCR 不给）；比例低于 0.35 且窗口面积不小于 640×480（macOS 为点，Windows 为物理像素）时也升级，字再多也一样，用于边栏字多、主体是画布、图片、视频或地图的窗口。
 - 截图上限：滚动 24 小时内用户要看的和后台的合计 ≤ 1500 张；后台的另外要求和上一张间隔 ≥ 5 s。
 - 用户做过、读到和输入过的东西只存一份：`timeline.sqlite` 的 `timeline` 表（`observation/timeline.py`），整行留 24 小时。这里和下面两条的时限在功能关着时照样到点清（`daemon/announce.py` 的 `expire_stored`）。外壳的 `TimelineRecorder` 是唯一的记录者，经 `POST /context/timeline` 送来窗口、点击、快捷键、输入位置（`focus`）、输入的文字和选中的文字；`/context/text` 的窗口文字由 agentd 写进同一张表。`share_screen_text` 关着时只留 `focus`、`text_input` 和 `selection`，不带窗口标题、网址、文档和控件文字，也不改「现在在哪个窗口」。摘要、当前窗口、手头的项目和刚输入的话、搜索和回顾都读这张表。
-- 用户的编程会话每一步在 `activity.sqlite` 的 `coding_entries` 里记一行（`sessions/coding_log.py`）：谁说的、哪个工具、一行摘要。文字留 24 小时，行留 50 小时，工作记录从这些行写出。密钥先遮住再截短。她用 `coding_sessions` 工具（`services/coding_sessions.py`）列出和阅读用户自己的会话：正文由 `sessions/transcript.py` 从 Claude Code、Codex 自己的记录倒着读，不另存，只到这个会话在 `coding_entries` 里最早一行为止，所以清除记录、关掉分享后都读不到。她主动说的话记着是哪个会话（`proactive_log.subject`），用户回复那句话时把这个 id 交给模型。
+- 用户的智能体会话每一步在 `activity.sqlite` 的 `coding_entries` 里记一行（`sessions/coding_log.py`）：谁说的、哪个工具、一行摘要。文字留 24 小时，行留 50 小时，工作记录从这些行写出。密钥先遮住再截短。她用 `coding_sessions` 工具（`services/coding_sessions.py`）列出和阅读用户自己的会话：正文由 `sessions/transcript.py` 从 Claude Code、Codex 自己的记录倒着读，不另存，只到这个会话在 `coding_entries` 里最早一行为止，所以清除记录、关掉分享后都读不到。她主动说的话记着是哪个会话（`proactive_log.subject`），用户回复那句话时把这个 id 交给模型。
 - 截图存在 `activity.sqlite` 的 `observation_frames`：图片 2 小时，行 24 小时。每 10 分钟的一次小结（`observation/summary.py`，用途 `observation_summary`）读时间线的记录、这段时间最多 4 张截图和她手上的任务列表，写出小结，同时返回有变化的任务（标题、状态 `working|blocked|waiting|result`、进展、下一步）；不为任务另外调用模型。
 - 任务存在 `observation_analyses`，按角色分开，每条记着写出它的十分钟小结；其中任何一份小结没了，任务就不再读出。任务最后一次有进展后 8 小时不再给出。用户改过的标题以后的小结不改（任务停下 24 小时后不再记着），否认过的任务 24 小时内不再出现。小结晚于那段时间结束 5 分钟才写成时，只更新列表，不通知主动开口。
 - 用户在做什么只有一份判断：`observation/user_now.py` 的 `judge()`，取值 `away`、`sharing`、`meeting`、`gaming`、`watching`、`coding`、`typing`、`reading`、`other`，并记下依据（`why`）。它由外壳每拍的 `/user/coarse`、最前面的窗口、浏览器当前页和用户的更正算出，不读自己上一次的结论；新结论持续 3 秒才生效，离开、共享屏幕、开会和用户的更正立即生效。被排除的窗口和密码框不给出种类，更正也不改变它们。更正针对最近一个可以读的窗口（用户在应用自己的页面上更正，那时最前面的是应用自己），只对那个窗口有效，不盖过离开、共享屏幕和开会。最前面的窗口不可读时，`GET /diag/state` 给出的是那个最近可读窗口的判断。用户在应用自己的页面上发来的一句，材料里也用那个窗口的判断、项目和刚输入的话，前提是它紧接在这一页之前、10 分钟内还在最前面；中间隔着被排除的窗口或密码框就不给。她自己的想法和离开前的记录仍按最前面的窗口算。
 - 会话在等批准、命令失败是附在判断旁边的事实，不是一种活动。`GET /diag/state` 的 `context.activity` 给出当前判断和依据。
-- `share_screen_text`：现场情况里带上焦点窗口最近 300 s 内收到的文字。图片请求按原因看两个开关：用户要看的（`look`、`look_window`）看 `share_screenshots`，后台的（`judge`）看 `share_background_screenshots`，后者只在「屏幕感知」开着时有效。用户要看的那张图随这一轮的提示直接交给作答的内核；作答的模型不收图时，由后台用的模型先描述成文字。之后 300 s 内的轮次得到这张图的观察编号，用 `observation_image` 再打开；没存下的图（暂停时、「屏幕感知」关着时）只给那一轮。`share_screenshots` 关着时要看的窗口记为 `vision_off`，改要窗口文字。存下的每帧截图记着它靠哪个开关，关掉那个开关后不再可读，由它得出的摘要一并删除。撤回任一共享权限会清空截图、推断的任务和原始屏幕时间线。十分钟小结、衍生记忆、日报和周报按各自用到的权限删除。只有撤回 `agent_sessions` 才会清除编程会话的步骤。仅关闭「屏幕感知」会保留已有记录，关闭期间撤回权限仍会清理。
+- `share_screen_text`：现场情况里带上焦点窗口最近 300 s 内收到的文字。图片请求按原因看两个开关：用户要看的（`look`、`look_window`）看 `share_screenshots`，后台的（`judge`）看 `share_background_screenshots`，后者只在「屏幕感知」开着时有效。用户要看的那张图随这一轮的提示直接交给作答的内核；作答的模型不收图时，由后台用的模型先描述成文字。之后 300 s 内的轮次得到这张图的观察编号，用 `observation_image` 再打开；没存下的图（暂停时、「屏幕感知」关着时）只给那一轮。`share_screenshots` 关着时要看的窗口记为 `vision_off`，改要窗口文字。存下的每帧截图记着它靠哪个开关，关掉那个开关后不再可读，由它得出的摘要一并删除。撤回任一共享权限会清空截图、推断的任务和原始屏幕时间线。十分钟小结、衍生记忆、日报和周报按各自用到的权限删除。只有撤回 `agent_sessions` 才会清除智能体会话的步骤。仅关闭「屏幕感知」会保留已有记录，关闭期间撤回权限仍会清理。
 
 ## 交互档位
 
@@ -288,12 +288,12 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 | 种类 | 触发 | 谁写这句话 |
 |---|---|---|
-| `back` | 离开满 10 分钟后回来；没有编程会话的消息时，2 小时内只问候一次 | 模型；没有可用的模型时用角色卡的 `greeting_back`，再没有就用[她自己的录音](voice.md#她自己的录音) |
+| `back` | 离开满 10 分钟后回来；没有智能体会话的消息时，2 小时内只问候一次 | 模型；没有可用的模型时用角色卡的 `greeting_back`，再没有就用[她自己的录音](voice.md#她自己的录音) |
 | `stuck` | 十分钟小结发现一件事卡住；卡没卡住只由小结判断 | 模型 |
 | `result` | 十分钟小结发现等的事有了结果 | 模型 |
 | `comment` | 在同一个窗口停留 3 分钟，每次停留一次 | 模型 |
-| `activity`、`started`、`needs_input`、`error` | 换了一类活动；编程会话开始、等人、出错 | 模型 |
-| `check_failed`、`session_error`、`turn_done`、`approval_wait`、`run_quiet`、`repeat` | 编程会话的结果与等待、重复做的事 | 现成的句子 |
+| `activity`、`started`、`needs_input`、`error` | 换了一类活动；智能体会话开始、等人、出错 | 模型 |
+| `check_failed`、`session_error`、`turn_done`、`approval_wait`、`run_quiet`、`repeat` | 智能体会话的结果与等待、重复做的事 | 现成的句子 |
 
 - 选了「仅响应对话」、这一组被静音、到了当天上限，或 `moment` 说现在不合适时，`gate.check` 会拦下这句话，不调用模型。
 - 现在不合适的先放着，过 2 分钟作废（回来的问候 10 分钟；用户不在时结束的会话等到他回来）。时机一到 `tick` 一件一件地说：各个会话和各件有结果的事都说，其余每类只说最新一件，用户不在时结束的会话也只说最新一个。
@@ -371,10 +371,10 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 她坐着时，选段器的动作都带 `within: <坐姿的 id>`，在坐姿里播，不结束坐姿；她要起身时不再选新的。坐着说话时不做手势；叠加层上只有用户回来时的问候，她被用户放到座位上时，这个问候不带 `within`。
 - 用户离开 2 分钟以上再回来：站着时她转向用户，照选段器的问候和说明动作演；坐着时抬头看用户并打招呼（有招手的角色招手），没有问候片段就点头。
 - 一次性片段的结束以渲染器回执为准：收到 `running` 后按片段长度计时，过了长度再加 1 s 仍没有 `completed`，agentd 发 `behavior_cancel`（`expired`）。
-- 说话开始时，正在播的一次性片段先播完，再换到她的说话手势所用的站姿（`pose-families.json` 的 `dialog`，角色包没有时用平时的站姿），说完留在这个站姿，直到该放松；说话手势用全身播，和游戏一样，手势里的循环段播一遍；从别的站姿起手的手势先接重心转移片段，接不上的和播完会坐下的不选。手势跟着这一句的情绪：agentd 从角色包的 `talk.<情绪>` 池里按权重抽。没写情绪的句子按意图对应的情绪抽（`motion/chooser.py` 的 `INTENT_FEELINGS`），再没有就用平常说话的 `talk.explain`；问候和点头各有自己的池 `intent.greet`、`intent.acknowledge`。编程会话的状态（在想、在跑工具、出错、等批准）也从这些池抽，但不抽点头和问候，也不退到 `talk.explain`。没有 `talk.` 池的角色包，每种意图一个池，两句之间用 `speech.gesture`。只要还有别的手势，就不连着做同一个。下一句的手势等正在播的动作播完，等着的只留最新的一个，那一句说完还没轮到就不播。没有句子手势时，两个手势之间隔角色包写的 `speech_gestures.interval_seconds`，从上一个播完算起；这时的情绪沿用最近一句标了情绪或意图的话，直到她说完；这种情绪只有一个手势的角色不重复做它。
+- 说话开始时，正在播的一次性片段先播完，再换到她的说话手势所用的站姿（`pose-families.json` 的 `dialog`，角色包没有时用平时的站姿），说完留在这个站姿，直到该放松；说话手势用全身播，和游戏一样，手势里的循环段播一遍；从别的站姿起手的手势先接重心转移片段，接不上的和播完会坐下的不选。手势跟着这一句的情绪：agentd 从角色包的 `talk.<情绪>` 池里按权重抽。没写情绪的句子按意图对应的情绪抽（`motion/chooser.py` 的 `INTENT_FEELINGS`），再没有就用平常说话的 `talk.explain`；问候和点头各有自己的池 `intent.greet`、`intent.acknowledge`。智能体会话的状态（在想、在跑工具、出错、等批准）也从这些池抽，但不抽点头和问候，也不退到 `talk.explain`。没有 `talk.` 池的角色包，每种意图一个池，两句之间用 `speech.gesture`。只要还有别的手势，就不连着做同一个。下一句的手势等正在播的动作播完，等着的只留最新的一个，那一句说完还没轮到就不播。没有句子手势时，两个手势之间隔角色包写的 `speech_gestures.interval_seconds`，从上一个播完算起；这时的情绪沿用最近一句标了情绪或意图的话，直到她说完；这种情绪只有一个手势的角色不重复做它。
 - 她坐着时，回复的全身动作不演，这一轮的提示也不要求模型写 `[motion:]`。用户开口的那一轮例外：地上的座位（角色有起身片段时）、她自己的例行活动选的窗顶，她先起身或下来，渲染器报告她站好后，`avatar_move` 的走路或 `[motion:]` 的动作才发出；用户把她放上去的座位她不离开。她自己在走路时，不论谁开口，走路和动作都等那段路走完。
 - 她的身体能不能用，以渲染器的 `body_state` 为准：`blocks` 含 `body_locked:give_way` 时，凡要她身体的提议都按 `give_way` 拒；选段器的取景在 `blocks` 含 `framing_fixed` 时为半身，否则（包括没有 `body_state` 时）为全身；`user_dances` 为真时她在跳用户放的舞或实时跟跳（跟跳由外壳并进去：`HostLink.performing`），别的动作等它结束，她不出声：提醒和待批准的事由外壳发系统通知，用户写的话只回文字；渲染器断开时外壳发 `null`，之前的状态作废；她原地转身（holder `turn`）时选段器的片段照常下发。
-- 她坐在牌桌时（`Spatial.at_table()`，从开桌到她起身离桌；结算和选玩法时她还在桌上，用户离场或十分钟不动、插件关闭、她被隐藏才离桌）只打牌。坐下时，她主动说的话停下，实时协作结束。除了牌局里的关键时刻（`api/play.py` 的 `_moment`、`_bought`），她不主动开口，也不看屏幕，不记窗口文字和操作；用户要她看的照看。后台的模型调用（`semantic` 里有每日次数的几种）不开始，正在跑的取消，离桌后再做；到时间的定时工作也等到离桌。结果、提醒和编程会话的事离桌后再说，卡片也到那时才出现；待批准的事和她的提问照常显示，响不响按跳舞时的办法。用户写的和说的照常回答并出声；说到每一句时她看向用户，意图是想和拿不准时看自己的牌（`Director.speaks`），表情跟着这一句的情绪；出牌动作照常，已经在跑的任务不停。
+- 她坐在牌桌时（`Spatial.at_table()`，从开桌到她起身离桌；结算和选玩法时她还在桌上，用户离场或十分钟不动、插件关闭、她被隐藏才离桌）只打牌。坐下时，她主动说的话停下，实时协作结束。除了牌局里的关键时刻（`api/play.py` 的 `_moment`、`_bought`），她不主动开口，也不看屏幕，不记窗口文字和操作；用户要她看的照看。后台的模型调用（`semantic` 里有每日次数的几种）不开始，正在跑的取消，离桌后再做；到时间的定时工作也等到离桌。结果、提醒和智能体会话的事离桌后再说，卡片也到那时才出现；待批准的事和她的提问照常显示，响不响按跳舞时的办法。用户写的和说的照常回答并出声；说到每一句时她看向用户，意图是想和拿不准时看自己的牌（`Director.speaks`），表情跟着这一句的情绪；出牌动作照常，已经在跑的任务不停。
 - 用户对她动作的改动只存一份：`<状态目录>/motion-edits/<角色>.json`（`motion/edits.py`），里面是动作开关 `switches`、触发里的动作 `lists`、进入混合 `blend` 和链的衔接 `links`，各只记与角色包不同的部分，选段器读角色包时叠上去，换新版角色包也留着。它经 `GET`、`PUT /behavior/motion_edits` 读写，动作页和动作编排用的都是它；外壳把 `links` 和 `blend` 转给渲染器（C3 `set_motion_overrides`）。改了马上生效，不重建角色包，也不重启渲染器。关掉的动作所在的链不再被抽到；`required` 的动作不能关。不属于任何动作的链按它的第一个片段单独记。角色包里暂时没有的动作，开关留着。`look_cursor`、`drag_sway` 两行是设置 `look_at_cursor`、`drag_inertia`，由外壳存在 config.json。
 - 循环片段每播完一圈，渲染器回一条 `cycle_end`，选段器据此知道什么时候能离开循环，Spatial 不把它写进 `trace_events`。
 - 渲染器回报的 `unsupported`、她是否在说话、是否在让路，各由 Spatial 判断一次，Director 直接问 Spatial。
@@ -400,7 +400,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 ### 数据与执行边界
 
 - `integration.py` 把当前角色卡、设定、记忆、历史、时段、提醒、行为观察、文件范围和桌面权限接入运行时。`engine.py` 选择 AI 引擎、给出它是否可用和登录状态，并打开它的会话；`job_runner.py` 运行、继续和恢复后台任务；任务和对话一样，每次开始时带上记忆，删掉其中一条会停下还没做完的任务。
-- `runtime.py` 管理角色执行的生命周期、任务与检查点；Codex、Claude Code 和 ACP 智能体的命令行程序由 agentd 直接起，经标准输入输出说各自的协议，都在一个 asyncio 线程上（`harness/stdio.py`；一个引擎出错只结束它自己的会话）：`codex_client.py` 是 Codex 唯一的客户端，对话、编程会话、登录和模型列表共用，`granted` 一处决定 Codex 的哪些请求出批准卡；`claude_runner.py` 的 `ClaudeCli` 同样由对话和编程会话共用，她的工具由 agentd 在同一条管道里提供。对话和任务里，用户自己的 MCP 服务在 Codex 或 Claude Code 的一次调用中请求打开网页或只问一个是否时，出批准卡，允许后在浏览器里打开网页，打不开就回拒绝；要填表的由应用回拒绝，并告诉模型这是应用拒绝的、用户没看到。ACP 智能体经 `tool_bridge.py` 进程调用她的工具；Pi 跑在自己的 Node 进程 `pi_runner.mjs` 里，经 C8 帧（`pi_transport.py`）通信。agentd 无论怎么退出，这些程序连同它们起的进程都会结束：macOS 上由一个 `/bin/sh` 守护进程、Windows 上由作业对象负责。设了环境变量 `AGENTD_FRAME_LOG` 时，`harness/transport.py` 把 agentd 和引擎之间收发的每条消息追加到这个 JSONL 文件（`api_key`、`token` 等键的值和 Codex 回的整份用户配置换成 `[redacted]`，超过 262144 个字符的字符串截断；文件超过 64 MiB 时改名为 `.1` 再记新文件），写失败只丢这一条记录；只有开发控制台设它，安装版不设。
+- `runtime.py` 管理角色执行的生命周期、任务与检查点；Codex、Claude Code 和 ACP 智能体的命令行程序由 agentd 直接起，经标准输入输出说各自的协议，都在一个 asyncio 线程上（`harness/stdio.py`；一个引擎出错只结束它自己的会话）：`codex_client.py` 是 Codex 唯一的客户端，对话、智能体会话、登录和模型列表共用，`granted` 一处决定 Codex 的哪些请求出批准卡；`claude_runner.py` 的 `ClaudeCli` 同样由对话和智能体会话共用，她的工具由 agentd 在同一条管道里提供。对话和任务里，用户自己的 MCP 服务在 Codex 或 Claude Code 的一次调用中请求打开网页或只问一个是否时，出批准卡，允许后在浏览器里打开网页，打不开就回拒绝；要填表的由应用回拒绝，并告诉模型这是应用拒绝的、用户没看到。ACP 智能体经 `tool_bridge.py` 进程调用她的工具；Pi 跑在自己的 Node 进程 `pi_runner.mjs` 里，经 C8 帧（`pi_transport.py`）通信。agentd 无论怎么退出，这些程序连同它们起的进程都会结束：macOS 上由一个 `/bin/sh` 守护进程、Windows 上由作业对象负责。设了环境变量 `AGENTD_FRAME_LOG` 时，`harness/transport.py` 把 agentd 和引擎之间收发的每条消息追加到这个 JSONL 文件（`api_key`、`token` 等键的值和 Codex 回的整份用户配置换成 `[redacted]`，超过 262144 个字符的字符串截断；文件超过 64 MiB 时改名为 `.1` 再记新文件），写失败只丢这一条记录；只有开发控制台设它，安装版不设。
 - `services/knowledge.py` 按来源与权限检索个人档案和历史知识。记忆、经历、聊天记录和定时任务按意思找：每次从存储读出字面命中的和最新的，含有查询里全部实义词的排最前，其余按意思最近的一句排；屏幕记录等其他来源按字面找。用户发来的每句话都和经历比一次，最接近的一段够近（`RECALLED_CLOSE`）就放进这一轮的材料；话里有「上次」「还记得」这类词时，不用那么近也放（`ASKED_SCORE`）。她自己开口时不放。向量由 `personal/meaning.py` 在本机算，只放在内存里。它的词表随应用发布；在检出里由开发控制台生成，也可以运行 `agent/.venv/bin/python3 -I tools/release/meaning_model.py`；没有词表时全部按字面找，话里有这类词才带经历，日志记一行。依赖带版本，读过的内容被删除、撤权或隐藏后，旧上下文失效。
 - `services/workspace.py` 只访问用户在设置里选的输入目录和输出目录；输入目录里只收 `READ_SUFFIXES` 列出的文件（UTF-8 文本、PDF、docx、xlsx、pptx 和图片），由内核用自己的工具读；`artifact_write` 只写 `TEXT_SUFFIXES` 里的 UTF-8 文本格式，拒绝目录逃逸、符号链接和覆盖原文件。run 成功后，内核用自己的工具写进这次 run 目录的文件（格式和大小不限，空文件、隐藏文件和符号链接除外）也记为产物，一次 run 的产物最多 100 个。内核报告用自己的工具写在别处的文件（它的子智能体在这一轮结束前写的也算）当时就按绝对路径记下（`harness/` 的 `files` 事件）：和其他文件一起列出，中途停下也在；没有上一版，不交给续接的 run，命令行生成的文件不在内。任务插件关着时也记。产物归属某次 run，记录校验结果；删掉话题时记录一起删，文件留着。
 - `services/store.py` 保存独立的 Run、Event、Effect、Checkpoint。角色、产品历史、长期记忆和任务 ID 不属于任何厂商 transcript；厂商原生会话不跨内核迁移。
@@ -463,8 +463,8 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 ### 日报和周报
 
-- `services/worklog.py` 一次模型调用写一天：材料是当天的十分钟小结、编程会话小结、对话事项和她自己在后台做的任务；周报由那一周的日报写成。没有材料时不调用模型。报告存在 `day_summaries`，包含一句概括、各项目进展、未完成的事和下一步建议；同一份也是聊天里的工作记忆：今天各项目的进展和没做完的事，今天还没有时用最近 7 天里最后一份。
-- 每段编程会话有一份会话小结（`session_summaries`）。给模型的只有每个会话在这一段里最后的回答和最后一次测试的结果；没有回答的一段不调用模型，只记用户的话。`GET /memory/projects` 按项目列出每天的进展、会话数和最后一段会话留下的下一步，`GET /memory/sessions` 按 `day` 或 `project` 列会话。
+- `services/worklog.py` 一次模型调用写一天：材料是当天的十分钟小结、智能体会话小结、对话事项和她自己在后台做的任务；周报由那一周的日报写成。没有材料时不调用模型。报告存在 `day_summaries`，包含一句概括、各项目进展、未完成的事和下一步建议；同一份也是聊天里的工作记忆：今天各项目的进展和没做完的事，今天还没有时用最近 7 天里最后一份。
+- 每段智能体会话有一份会话小结（`session_summaries`）。给模型的只有每个会话在这一段里最后的回答和最后一次测试的结果；没有回答的一段不调用模型，只记用户的话。`GET /memory/projects` 按项目列出每天的进展、会话数和最后一段会话留下的下一步，`GET /memory/sessions` 按 `day` 或 `project` 列会话。
 - 从系统时区的设定时刻（默认 09:00）起写前一天，最多补前 7 天；当天还有十分钟小结没写完时先等它，周报在那一周的日报都写完后写。被每日上限挡住的报告，上限允许后就写。失败后隔 10 分钟再试，共 3 次；内核用不了的那几次不算。某一天单独失败 3 次、每两次之间内核都答过别的调用时，周报不再等它，这一天照常再试。模型看到当天的每份小结、每段会话和每件对话事项；合起来太长时，把最长的几份截到同一长度。当天的小结随新材料更新，每天最多 6 次，不出现在报告列表里。
 - 每份报告记下来源和所用权限：删除来源、撤回权限或排除窗口时，报告和含它的周报一起删；来源只是改动时保留。用户点「不再显示」的只留一行空记录，不再重写。报告最多保留 30 天。暂停自动记忆时照常写。
 
@@ -485,7 +485,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 ### 新内核适配器
 
-适配器实现 `stream(prompt, system_prompt, history, cancelled, run_id, tool_handler)`，返回事件 `ready`、`text_delta`、`tool_started`、`tool_finished`、`result`、`error`，并实现 `interrupt`、`invalidate`、`close`。`tool_started` 用 `args` 字段，`tool_finished` 用 `result`，两者保留真实的 `tool_call_id`，经 `tool_handler.call_with_context` 交给产品服务。停止的 run 也以 `result` 结尾；没有它就离开的流会关掉会话。取消不能阻塞在等用户授权的工具锁上；迟到的工具写入按 run 和代际再检查。自有会话的恢复机制不能是产品记忆的唯一副本。
+适配器实现 `stream(prompt, system_prompt, history, cancelled, run_id, tool_handler)`，返回事件 `ready`、`text_delta`、`tool_started`、`tool_finished`、`result`、`error`，并实现 `interrupt`、`invalidate`、`close`。`tool_started` 用 `args` 字段，`tool_finished` 用 `result`，两者保留真实的 `tool_call_id`，随 `tool_handler(name, args, tool_call_id=…, run_id=…)` 交给产品服务。停止的 run 也以 `result` 结尾；没有它就离开的流会关掉会话。取消不能阻塞在等用户授权的工具锁上；迟到的工具写入按 run 和代际再检查。自有会话的恢复机制不能是产品记忆的唯一副本。
 
 新增适配器还要写明：模型和 provider 范围、入口版本、鉴权来源、工具限制能否验证、取消协议、能否限制费用、打包依赖与许可。
 

@@ -43,16 +43,16 @@ Each capability is a plug-in with its own switch, managed on the separate **Feat
 
 | Group | What It Controls |
 | --- | --- |
-| **General** | Light/dark theme, reduce motion, UI zoom, reply language, launch at login, and notification delivery (the app uses the system proxy settings) |
-| **Operator** | Click action, touch & gaze, drag inertia, facing, hair and clothing physics, motion sounds, sound output device, and expressions synced with voice (shared across Operators) |
-| **Desktop** | Movement mode & framing (full/upper body), hiding while recording, window interaction, and desktop overlays (status icons, mood bubble, speech bubble, hover hints, switch animation) (shared across Operators) |
+| **General** | Light/dark theme, window background and frosted glass, reduce motion, interface scale, interface sounds, display language, reply language, open at login, a desktop shortcut (Windows), and notification delivery (the app uses the system proxy settings) |
+| **Operator** | Click action, touch & cheek pinch, greeting on wake or unlock, gaze, mood changes, drag inertia, facing, hair and clothing physics and wind, expressions synced with voice, small face movements, fan-made stickers, sound output device, motion sounds, and card game sounds and music (shared across Operators) |
+| **Desktop** | Movement mode & framing (full/upper body), hiding while recording, window interaction, and desktop overlays (status icon, mood bubble, visiting dragons, speech bubble, hover hints, dance player bar, switch animation) (shared across Operators) |
 | **Graphics** | Quality presets, FPS and battery limits, anti-aliasing (SSAA / temporal TAA / off), visual effects (outlines, highlights, color grading and more), key and outdoor light, photo filters, ground shadow, camera, and weather (shared across Operators) |
-| **AI Engine** | AI engine choice, accounts & API Keys, OpenAI-compatible LLM service, model & the model for background work, question card toggle, web access mode & search backend, Pi per-run cap, and global daily usage caps |
+| **AI Engine** | AI engine choice, accounts & API Keys, OpenAI-compatible LLM service, model & the model for background work, whether she asks before acting, question card toggle, web access mode & search backend, Pi per-run cap, and global daily usage caps |
 | **Privacy & Data** | Outbound data overview, system permissions, sensitive redaction (the exclusion list and the clearing of observation records are under **Features › Screen Awareness**, with a link here), retention periods and the data folder, and deleting all local data |
 | **Shortcuts** | Global shortcut bindings and conflict indicators (with links to **Features** for the voice and Read My Screen shortcuts) and a list of the main-window shortcuts |
-| **About** | Version info and updates, downloadable components, reset to default settings, copy structured diagnostic summary, re-run first-run setup, font licenses, and developer mode toggle |
+| **About** | Version info, the GitHub link, updates and the update channel, downloadable components, error reports, reset to default settings, copy structured diagnostic summary, re-run first-run setup, font licenses, and developer mode toggle |
 
-Only troubleshooting rows are limited to developer mode: Runtime Source, Executable, Service Provider, API URL and similar rows under AI Engine, and Log Folder, Background Service and Launch Parameters under About. Turn developer mode on under **Settings › About › Troubleshooting**.
+Only troubleshooting rows are limited to developer mode: Runtime Source, Executable, API URL and Pi Built-in Tools under AI Engine, and Log Folder, Background Service and Launch Parameters under About. Turn developer mode on under **Settings › About › Troubleshooting**.
 
 ---
 
@@ -89,7 +89,7 @@ Configure online access under **Settings › AI Engine › Allow the Operator On
 Background observation, daily/weekly reports, proactive speech, background tasks, and Computer Control trigger recurring model requests:
 
 - Set daily cost and token caps under **Settings › AI Engine › Usage Limit**. All model calls count toward them, but reaching one pauses only background work such as tidying memory, speaking up unprompted and writing reports; chat and dispatched tasks go on. When using Pi, **Settings › AI Engine › Run** also offers the per-run cost cap. Models without a published price are counted at a fixed estimate of $3 per million input tokens, $0.30 per million cached tokens and $15 per million output tokens; Pi on a ChatGPT subscription counts as free.
-- Review today's call counts, verifiable estimated costs, and turn context sizes in **Diagnostics** (developer mode).
+- Click **Service** at the top of Home and open **Remarks & Usage** in **Diagnostics** to see today's cost, model calls and tokens. Developer mode adds the usage by kind and by channel there and, under **Chat Turns**, the context size of each turn.
 - Pick a lighter model for background jobs such as the proactive judge and screen understanding with **Model for Background Work** under **Settings › AI Engine › Model**, and turn off unused plug-ins on **Features**.
 
 ### Memory
@@ -113,7 +113,7 @@ Background observation, daily/weekly reports, proactive speech, background tasks
 
 - **Transparent desktop overlays**: the borderless Operator pairs with floating speech bubbles, card stack, hover icon ring, Quick Wheel, tray console, and status chip for replies, reminders, approvals, and questions. Panels can be dragged to remember custom offsets.
 - **Movement & window interaction**: configure full-body vs. upper-body framing under **Settings › Desktop** and click behavior (Operator interaction vs. quick input) under **Settings › Operator**. Supports automatic step-aside when covered (turn off Free Roam under Camera & Spot on the Quick Wheel to pin position), window occlusion & peeking past edges, sitting on top of windows and moving with them, edge leaning, gentle window nudging, and dodging a window that runs into her (see [Desktop window motion](guides/motion-import.en.md#desktop-window-motion)).
-- **Fullscreen & recording protection**: stays visible over a fullscreen app but stops walking and starting conversations, and keeps to the edge of the screen for fullscreen video or games. Under **Settings › Desktop**, adjust **Hide While Screen Recording or Sharing** (macOS hides once when recording/sharing starts—press `⌃⌥H` to restore; Windows enables capture protection for the Operator view so the Operator stays visible to you while hidden from captures/shares).
+- **Fullscreen & recording protection**: stays visible over a fullscreen app but stops walking and starting conversations, and keeps to the edge of the screen for fullscreen video or games. Under **Settings › Desktop**, adjust **Hide While Screen Recording or Sharing**. On macOS the default is **Always**: she hides when recording or sharing starts and comes back when it ends; press `⌃⌥H` to bring her back sooner. On Windows the default is **Only in Collaboration**; with **Always** she stays visible on your own screen and is left out of screenshots, recordings and shares.
 - **Click-through & Photo Mode**: `⌃⌥P` / `Ctrl+Alt+P` temporarily lets all clicks pass through the Operator and overlays. Choose **Take Photo** from the Quick Wheel, pick a pose, a filter and a size, and save the Operator as a transparent-background PNG.
 - **Live visual tuning**: under **Settings › Graphics**, adjust quality presets, FPS and battery limits, a lower render scale while the GPU is busy, anti-aliasing (SSAA / temporal TAA / off), key light direction, an outdoor light that can follow the time of day, photo filters, ground shadow, camera orbit/zoom/closeup/sway, and weather effects for all Operators. The Operator reloads when required. Outlines, highlights, rim light, shade, self shadows, extra lights, color grading and bloom strength can each be turned off, weakened or strengthened at once, and one button restores the game's look. On a base M1 try Low first, then Light if needed. You can also adjust desktop render scale, model triangles, texture resolution, bloom and Operator particles separately. See [Picture quality, frame rate, visual effects and weather](manual/look/picture.en.md) for how the presets differ.
 
@@ -125,14 +125,14 @@ The **Operator** page (`⌘4` / `Ctrl+4`) shows a top head strip for rapid switc
 
 - **Overview & Operator management**: view profile details, outfit, and pack size; open **Manage Operators** to import, export, multi-select, and batch-uninstall Operator Packs. Exports include the pack's own reference audio and, by default, imported appearances, motions and music, but not reference audio you added yourself; uninstalling keeps memories and state by default unless you opt to delete them.
 - **Appearance**: switch built-in outfits, import EFMI appearance mods, and toggle individual parts and colors live.
-- **Motions**: browse, preview in live 3D (when the Operator view is connected), and toggle Operator motions and expressions.
+- **Motions**: browse, preview in live 3D (when the Operator view is connected), and toggle the Operator's own, imported and saved motions and expressions.
   - **Import**: import VMD, BVH, glTF, GLB, VRMA, FBX, and motion ZIP archives (or drag a `.vmd` onto the desktop Operator for the Dance Library, or a `.bvh` / `.vrma` to import it as an Operator motion). See [Importing external motion](guides/motion-import.en.md).
   - **Motion editor**: inspect and edit motion orchestration chains.
-- **Generate** (requires the **Motion Generation** plug-in): test text-to-motion synthesis live. See [External motion generation service](architecture/motion-provider.en.md).
+- **Generate** (requires the **Motion Generation** plug-in): test text-to-motion synthesis live, favorite what you like and add it to the motion library. See [External motion generation service](architecture/motion-provider.en.md).
 - **Voice**: play her fixed lines or any line you type; on the **Voice Style** tab, check voice status and adjust per-Operator loudness compensation.
-- **Dance** (shown when the Operator view is available):
-  - **Dance Library**: shared across all Operators; supports multi-file MMD project import (body, facial/lip-sync, camera VMD, and audio with `[fN]` offset alignment), audio swapping, renaming, deletion, a play queue, favorites and lists of your own, and in-place or centered fullscreen playback.
-  - **Video Motion Capture** (requires the **Video Motion Capture** plug-in): extract body, 3D finger, facial, and gaze motion from video via a local or remote motion capture service.
+- **Persona**: read and change her name, identity, personality, relationship with you, way of speaking and catchphrases; each one can go back to the text of the pack.
+- **Dance** (shown when the Operator view is available): a dance library shared across all Operators; supports multi-file MMD project import (body, facial/lip-sync, camera VMD, and audio with `[fN]` offset alignment), audio swapping, renaming, deletion, a play queue, favorites and lists of your own, and in-place or centered fullscreen playback.
+- **Mocap** (requires the **Video Motion Capture** plug-in): extract body, 3D finger, facial, and gaze motion from video via a local or remote motion capture service.
 
 Renderable packs supply 3D models and motion assets; text-only packs still work for conversations.
 
@@ -211,7 +211,7 @@ All global shortcuts can be customized under **Settings › Shortcuts**:
 When diagnosing rendering issues, unwired controls, AI Engine errors, or unexpected token usage (ideally alongside an AI coding assistant):
 
 - **Developer Mode**: enable under **Settings › About › Troubleshooting** to unlock the internal numbers, Chat Turns and Logs of **Diagnostics**, and advanced options such as Runtime Source. You can also re-run **First-Time Setup** from the same section.
-- **Diagnostics**: which parts run, recent errors and today's cost, with copy and restart; in developer mode also subprocess health, connections, today's model call counts and estimated cost, recent turns, failures, and detailed turn/log views.
+- **Diagnostics**: whether each part works, recent errors, and today's cost, model calls and tokens, with copy and restart; in developer mode also the CPU and memory of each service's process, model usage by kind and by channel, the chat turns and failures of the last hour, why she isn't starting conversations, the original text of each error, and the detailed Chat Turns and Logs.
 - **Standard troubleshooting tools** (no developer mode required): **Copy Diagnostics** (version, platform, process states, and error-code counts only—no raw logs, chat text, or memories) under **Settings › About › Troubleshooting**. The Log Folder row that opens the logs directory shows only in developer mode.
 
 See [Components and installation](components.en.md) and [Repository and runtime architecture](architecture/overview.en.md) for bundle layout, upgrades, and degraded behavior.
