@@ -12,12 +12,15 @@ interface PlaylistPorts {
   /** A play the user picked after the play `playId` waits to follow it. */
   yields(playId: string): boolean;
   started(id: string): void;
-  ended(): void;
+  /** What the pages are told of the queue is another now. */
+  changed(): void;
 }
 
 interface Play {
   id: string;
   playId: string;
+  /** What she dances of it, as her renderer took it at the start. */
+  trim: DanceTrim | null;
   started: boolean;
   repeating: boolean;
   time: number;
@@ -80,7 +83,8 @@ export class PlaylistPlayer {
     return this.send(first) ? { ok: true } : { ok: false, reason: 'not_started' };
   }
 
-  edit(shelf: DanceShelf, next?: string[], songs = this.songs): void {
+  /** `undone`: the queue is as it was before, and of the dances put next only those still right after this one stay so. */
+  edit(shelf: DanceShelf, next?: string[], songs = this.songs, undone = false): void {
     const id = this.current;
     if (id === null) return;
     const before = this.after, items = shelf.queue.filter((item) => songs.has(item) && !this.lost.has(item));
@@ -108,6 +112,13 @@ export class PlaylistPlayer {
       for (const item of put) this.danced.delete(item);
       this.priority = [...put, ...this.priority.filter((item) => !put.includes(item))];
     }
+    this.priority = this.priority.filter((item) => items.includes(item));
+    if (undone) {
+      const rest = items.slice(items.includes(id) ? items.indexOf(id) + 1 : this.gap), end = rest.findIndex((item) => !this.priority.includes(item));
+      const kept = end < 0 ? rest : rest.slice(0, end);
+      if (this.priority.some((item) => item === this.shuffled && !kept.includes(item))) this.shuffled = null;
+      this.priority = kept;
+    }
     if (this.loop === 'shuffle') this.pick();
     const after = this.after;
     if (this.now && after !== before && after && after !== id) this.ports.ahead(after);
@@ -119,7 +130,7 @@ export class PlaylistPlayer {
   progress(playId: string, time: number, duration: number): void {
     const p = this.play;
     if (!p?.repeating || p.playId !== playId) return;
-    const { from, to } = this.songs.get(p.id) ?? { from: 0, to: duration };
+    const { from, to } = p.trim ?? { from: 0, to: duration };
     const wrapped = time < from + WRAP_S && p.time > to - WRAP_S && time < p.time;
     p.time = time;
     if (!wrapped) return;
@@ -162,7 +173,7 @@ export class PlaylistPlayer {
   private passed(): void {
     if (this.left === null) return;
     this.left -= 1;
-    this.ports.ended();
+    this.ports.changed();
   }
 
   stop(): void {
@@ -176,7 +187,7 @@ export class PlaylistPlayer {
     this.stoppedAt = this.play.id;
     this.play = null;
     this.left = null;
-    this.ports.ended();
+    this.ports.changed();
   }
 
   private get after(): string | null {
@@ -232,20 +243,22 @@ export class PlaylistPlayer {
       this.stoppedAt = over ? this.after : next;
       this.left = null;
       this.play = null;
-      this.ports.ended();
+      this.ports.changed();
     }
   }
 
   private send(id: string, onward = true): boolean {
-    const repeating = this.loop === 'one', { now, resume } = this;
+    const repeating = this.loop === 'one';
     // Sending gives up a play that still waits: its answer is no end of the show.
     this.play = null;
     this.refused = null;
     const playId = this.ports.send(id, this.speed, repeating);
-    this.play = playId === null ? null : { id, playId, repeating, started: false, time: 0 };
+    this.play = playId === null ? null : { id, playId, trim: this.songs.get(id) ?? null, repeating, started: false, time: 0 };
     this.stoppedAt = playId === null ? id : null;
-    if (now !== null || resume !== null || playId === null) this.ports.ended();
-    if (playId === null) return false;
+    if (playId === null) {
+      this.ports.changed();
+      return false;
+    }
     this.priority = this.priority.filter((item) => item !== id);
     if (this.loop === 'shuffle') {
       if (onward && this.shuffled === id && this.danced.has(id)) this.danced.clear();
@@ -253,6 +266,7 @@ export class PlaylistPlayer {
       this.shuffled = null;
       this.pick();
     }
+    this.ports.changed();
     return true;
   }
 }

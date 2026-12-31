@@ -80,8 +80,8 @@ class PlaylistHost {
   private character: string | null;
   /** A newer start, stop, play of its own or lost character wins while the library loads. */
   private starts = 0;
-  /** The dance counted in before it is sent. */
-  private counted: { id: string; at: number; over: (go: boolean) => void } | null = null;
+  /** The dance counted in before it is sent, and the ones put next meanwhile. */
+  private counted: { id: string; at: number; next: string[]; over: (go: boolean) => void } | null = null;
   /** `DancesState.library`. */
   private library = 0;
   /** Reads of the changed library: the latest counts. */
@@ -97,11 +97,15 @@ class PlaylistHost {
       yields: (playId) => link.playWaits(playId),
       ahead: (id) => void ctx.dances!.ahead(link.dressed(this.character!), id),
       started: (id) => this.played(id),
-      ended: () => this.tell(),
+      changed: () => this.changed(),
     });
     link.on((e) => {
       if (e.kind === 'lost' || e.kind === 'character') this.follow(e.kind === 'lost');
-      if (e.kind === 'actionProgress' && e.progress) player.progress(e.progress.playId, e.progress.t, e.progress.duration);
+      if (e.kind === 'actionProgress' && e.progress) {
+        // The end of a part the user repeats is none of the dance.
+        if (e.progress.part) player.sought();
+        else player.progress(e.progress.playId, e.progress.t, e.progress.duration);
+      }
       if (e.kind !== 'message' || e.message.type !== 'action_played') return;
       this.follow();
       player.received(e.message as ActionPlayed);
@@ -110,27 +114,38 @@ class PlaylistHost {
 
   /** Gives up the start under way; the new one is under way while `under` says so. */
   begin(): number {
+    const { counted } = this;
     this.starts += 1;
-    this.counted?.over(false);
+    this.counted = null;
+    counted?.over(false);
     return this.starts;
   }
   get started(): number { return this.starts; }
   under(start: number): boolean { return this.starts === start; }
   get counting(): boolean { return this.counted !== null; }
 
-  /** Counts `id` in; false when something else came meanwhile. */
-  async countIn(id: string, seconds: number): Promise<boolean> {
+  /** Counts `id` in and starts the queue with it, as the queue and the library are by then. What comes of it shows in the state. */
+  async countIn(character: string, id: string, seconds: number, resume: boolean): Promise<void> {
+    const ticket = this.starts;
     let timer: ReturnType<typeof setTimeout>;
     const go = await new Promise<boolean>((over) => {
-      this.counted = { id, at: Date.now() + seconds * 1000, over };
+      this.counted = { id, at: Date.now() + seconds * 1000, next: [], over };
       timer = setTimeout(over, seconds * 1000, true);
       this.changed();
     });
     clearTimeout(timer!);
-    this.counted = null;
-    // The play that follows tells of itself.
-    if (!go) this.changed();
-    return go;
+    const songs = go ? await this.songs(character).catch((e: unknown) => {
+      this.ctx.log(`dances: library not read: ${errorText(e)}`);
+      return null;
+    }) : null;
+    if (this.under(ticket)) {
+      const { id: first, next } = this.counted!, state = this.seen();
+      this.counted = null;
+      const played = songs ? this.player.start(state, songs, first, resume) : { ok: false, reason: 'not_started' } as const;
+      if (!played.ok) this.player.refused = { id: first, reason: played.reason };
+      else if (next.length > 0) this.player.edit(state, next, songs!, true);
+    }
+    this.changed();
   }
 
   private changed(): void {
@@ -170,17 +185,19 @@ class PlaylistHost {
     this.tell();
   }
 
-  private tell(): void {
-    this.events.send(this.state(savedDances(configStore.peek(this.ctx.config.path) ?? {})));
-  }
+  /** `state`, by what the file last held where it cannot be read. */
+  private seen(): DancesState { return this.state(savedDances(configStore.peek(this.ctx.config.path) ?? {})); }
+
+  tell(): void { this.events.send(this.seen()); }
 
   change(change: DancesChange): DancesState {
     if (change.op === 'left') this.player.left = change.count;
-    let saved: SavedDances, queueChanged = false;
+    let saved: SavedDances, before: string[], queueChanged = false;
     configStore.update(this.ctx.config.path, (config) => {
       const { shelf, played } = savedDances(config);
-      const result = changedShelf(shelf, change, this.player.current, change.op === 'next' ? this.player.following(change.ids) : null);
+      const result = changedShelf(shelf, change, this.player.current ?? this.counted?.id ?? null, change.op === 'next' ? this.player.following(change.ids) : null);
       saved = { shelf: result, played };
+      before = shelf.queue;
       if (result === shelf) return null;
       queueChanged = result.queue !== shelf.queue || result.loop !== shelf.loop;
       const { queue: items, from, loop, speed, countIn, favorites, lists } = result;
@@ -188,7 +205,15 @@ class PlaylistHost {
     });
     if (change.op === 'speed') this.player.setSpeed(change.speed);
     if (queueChanged || change.op === 'next') {
-      this.player.edit(saved!.shelf, change.op === 'next' ? change.ids : undefined);
+      this.player.edit(saved!.shelf, change.op === 'next' ? change.ids : undefined, undefined, change.op === 'restore');
+      if (this.counted) {
+        const { shelf } = saved!, kept: Songs = new Map(shelf.queue.map((id) => [id, null]));
+        // Taken out, it leaves its place to the one after it.
+        const first = this.player.first({ ...shelf, queue: before! }, kept, this.counted.id);
+        if (first === undefined) this.begin();
+        else this.counted.id = first;
+        if (change.op === 'next') this.counted?.next.push(...change.ids);
+      }
       this.ctx.queueChanged?.();
     }
     const state = this.state(saved!);
@@ -230,6 +255,7 @@ export async function danceLibraryChanged(ctx: OpsContext): Promise<void> {
   const songs = await host.songs(character);
   if (!host.under(ticket) || read !== host.reads || host.player.current === null) return;
   host.player.edit(host.state(), undefined, songs);
+  host.tell();
 }
 
 /** Which dances of the queue are beside the one it plays; none for a dance played alone. */
@@ -295,22 +321,23 @@ async function playDances(ctx: OpsContext, o: DancesPlay): Promise<DancesPlayRes
     const first = host.player.first(state, songs, start);
     if (first === undefined) return { ok: false, reason: 'empty' };
     void ctx.dances.ahead(ctx.avatar.dressed(character), first);
-    // Stopped by the user: nothing failed.
-    if (!await host.countIn(first, countIn)) return { ok: true };
-    // The queue may have changed meanwhile.
-    return host.player.start(host.state(), songs, first, resume);
+    void host.countIn(character, first, countIn, resume);
+    return { ok: true };
   }
   return host.player.start(state, songs, start, resume);
 }
 
-/** What a dance hot key does with the desktop's dance; with none on stage, `toggle` goes on with the queue or starts it. */
+/** What a dance hot key does with the desktop's dance; with none on stage, `toggle` goes on with the queue or starts it, but leaves one
+ *  counted in, made or just sent alone, as the dance page's play key does. */
 export async function danceKey(ctx: OpsContext, what: 'toggle' | 'next' | 'previous' | 'stop'): Promise<void> {
   needDance(ctx);
   const on = ctx.avatar.actionProgress;
   if (what === 'stop') return endDances(ctx);
   if (what !== 'toggle') return void playlistOf(ctx).player.skip(what === 'next' ? 1 : -1);
   if (on && isDance(on.id)) return void await ctx.avatar.controlAction({ op: on.paused ? 'resume' : 'pause' });
-  const resumed = playlistOf(ctx).state().resume !== null;
+  const host = playlistOf(ctx);
+  if (host.counting || host.player.current !== null || ctx.avatar.livePlays.some((p) => isDance(p.id))) return;
+  const resumed = host.state().resume !== null;
   const played = await playDances(ctx, resumed ? { resume: true } : { ids: undefined, from: null, start: undefined });
   if (!played.ok) throw new BridgeFailure('failed', i18n.t(played.reason === 'empty' ? 'appMain:desktop.danceNone' : 'appMain:desktop.danceNoAnswer'));
 }

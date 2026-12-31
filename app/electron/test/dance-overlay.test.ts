@@ -196,6 +196,19 @@ test('one strip stays through the dances of a list and goes after the last; swit
   }
 });
 
+test('a count that is over takes its window along: the page of the dance after it shows the strip for its first seconds', () => {
+  const s = strip();
+  try {
+    s.overlay.plays(DANCE, Date.now() + 5000);
+    s.overlay.plays(null);
+    assert.equal(s.overlay.open, false);
+    s.overlay.plays(DANCE);
+    assert.equal(s.made.length, 2);
+  } finally {
+    s.overlay.stop();
+  }
+});
+
 /** What the page asks for with its lists open, and without. */
 const LISTS = { width: 510, height: 760 }, STRIP = { width: 510, height: 68 };
 
