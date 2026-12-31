@@ -166,7 +166,7 @@ export const DancePanel = memo(function DancePanel({ now, paused }: { now: strin
             <li key={e.id} onContextMenu={(ev) => open(ev, 'dance', e)}>
               <button type="button" className={styles.play} aria-current={e.id === now || undefined} aria-disabled={off !== null || undefined} aria-description={off ?? undefined} onClick={() => play(e)}>
                 <span className={styles.no}>{e.id === now ? <span className={styles.bars} data-paused={paused || undefined} aria-hidden="true"><i /><i /><i /></span> : i + 1}</span>
-                <span className={styles.name} title={e.title}>{e.title}</span>
+                <span className={styles.name} title={[e.title, off].filter(Boolean).join('\n')}>{e.title}</span>
                 <span className={styles.length}>{minSec(e.durationS)}</span>
               </button>
               <button type="button" className={styles.key} data-star="" aria-pressed={liked} aria-label={t('dance.favorites')} title={t(liked ? 'dance.unfavorite' : 'dance.favorite')} onClick={() => favorite(e)}>

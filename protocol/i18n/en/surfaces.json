@@ -159,6 +159,8 @@
     "title": "Dance Player Bar",
     "previous": "Previous Dance",
     "next": "Next Dance",
+    "noPrevious": "No dance before this one",
+    "noNext": "No dance after this one",
     "stop": "Stop Dancing",
     "failed": "That didn’t work: {{reason}}",
     "open": "Show Lists",

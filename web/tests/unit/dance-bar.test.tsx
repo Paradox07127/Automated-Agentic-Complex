@@ -4,6 +4,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { ActionProgress, MmdEntry } from '../../src/bridge';
 import type { DanceBarState } from '../../src/bridge/overlays';
 import { DanceRoot } from '../../src/surfaces/desktop/DanceRoot';
+import { isDisabled, whyOff } from './dom';
 import { stubMatchMedia } from './mediaStub';
 
 // The dance's bar on the desktop, the level's slider and the lists it opens, and the lyrics over it.
@@ -51,6 +52,13 @@ it('shows as a dance begins, near the pointer and while paused, and hides otherw
   expect(on()).toBe(false);
   await plays(true);
   expect(on()).toBe(true);
+});
+
+it('says why the key to the dance before or after is off', async () => {
+  const side = (name: string) => screen.getByRole('button', { name, hidden: true });
+  expect([isDisabled(side('下一支')), isDisabled(side('上一支')), whyOff(side('上一支'))]).toEqual([false, true, '前面没有舞蹈了']);
+  await push({ previous: true, next: false });
+  expect([isDisabled(side('上一支')), whyOff(side('下一支'))]).toEqual([false, '后面没有舞蹈了']);
 });
 
 it('hides after a press on it that was let go outside the window', async () => {
@@ -275,9 +283,9 @@ async function lists(entries: MmdEntry[] = LIBRARY, state: Partial<DanceBarState
 }
 const click = (name: string, role = 'button') => act(async () => void fireEvent.click(screen.getByRole(role, { name })));
 /** The key of a dance's row, which plays it. */
-const dance = (title: string) => within(screen.getByRole('list')).getByTitle(title).closest('button')!;
+const dance = (title: string) => within(screen.getByRole('list')).getByText(title).closest('button')!;
 const press = (title: string) => act(async () => void fireEvent.click(dance(title)));
-const rows = () => [...screen.getByRole('list').children].map((li) => li.querySelector('[title]')!.getAttribute('title'));
+const rows = () => [...screen.getByRole('list').children].map((li) => li.querySelector('[title]')!.textContent);
 const more = async (name: string, item: string) => {
   await click(`${name}：更多操作`);
   await click(item, 'menuitem');
@@ -344,6 +352,9 @@ it('says why a dance does not play, that a list is empty and that the dances wer
   const { play } = await lists(LIBRARY.map((e) => (e.id === 'mmd_b' ? { ...e, failed: { [her]: 'too_long' } } : e)));
   await press('乙');
   expect([note()?.startsWith('乙 未能播放：'), play.mock.calls]).toEqual([true, []]);
+  const why = dance('乙').getAttribute('aria-description')!;
+  expect(note()).toContain(why);
+  expect(within(dance('乙')).getByText('乙').title, 'said before the press too').toBe(`乙\n${why}`);
   play.mockResolvedValue({ ok: false, reason: 'not_started' });
   await press('甲');
   expect(note()).toContain('未响应播放请求');

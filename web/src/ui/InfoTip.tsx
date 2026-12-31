@@ -25,8 +25,10 @@ export function useTip(anchor: RefObject<HTMLElement | null>, text: string | und
     const put = () => {
       const r = anchor.current!.getBoundingClientRect();
       const h = tip.current!.getBoundingClientRect().height;
-      const below = r.bottom + 4;
-      setPlace({ top: below + h > window.innerHeight - 8 ? r.top - 4 - h : below, left: Math.max(8, Math.min(r.left, window.innerWidth - TIP_MAX - 8)) });
+      const below = r.bottom + 4, above = r.top - 4 - h, left = Math.max(8, Math.min(r.left, window.innerWidth - TIP_MAX - 8));
+      if (below + h <= window.innerHeight - 8) setPlace({ top: below, left });
+      // With no room above either it lies over its anchor, whose hover keeps it open: the pointer goes through.
+      else setPlace(above < 0 ? { top: 0, left, pointerEvents: 'none' } : { top: above, left });
     };
     // Capture: Esc closes the tip wherever focus is, before a surrounding Dialog or Sheet sees the key.
     const onKey = (e: KeyboardEvent) => {

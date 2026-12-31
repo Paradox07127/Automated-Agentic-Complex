@@ -154,6 +154,8 @@
     "title": "舞蹈播放条",
     "previous": "上一支",
     "next": "下一支",
+    "noPrevious": "前面没有舞蹈了",
+    "noNext": "后面没有舞蹈了",
     "stop": "停止跳舞",
     "failed": "没有成功：{{reason}}",
     "open": "展开列表",

@@ -86,8 +86,8 @@ export function DanceRoot() {
               progress={shown}
               seeking={seeking}
               onControl={control}
-              previous={(state.previous || state.next) && <IconBtn icon="prev" label={t('dance.previous')} disabled={!state.previous} onClick={() => run(dances.skip(-1))} />}
-              next={(state.previous || state.next) && <IconBtn icon="next" label={t('dance.next')} disabled={!state.next} onClick={() => run(dances.skip(1))} />}
+              previous={(state.previous || state.next) && <IconBtn icon="prev" label={t('dance.previous')} disabled={!state.previous} disabledReason={t('dance.noPrevious')} onClick={() => run(dances.skip(-1))} />}
+              next={(state.previous || state.next) && <IconBtn icon="next" label={t('dance.next')} disabled={!state.next} disabledReason={t('dance.noNext')} onClick={() => run(dances.skip(1))} />}
             />
             <Volume value={state.volume} onOpen={setLevel} onChange={(v) => dance.setVolume(v).catch((e: unknown) => tell(t('dance.failed', { reason: reasonText(e) })))} />
             <IconBtn icon="stop" label={t('dance.stop')} onClick={() => run(avatar.stopAction())} />
