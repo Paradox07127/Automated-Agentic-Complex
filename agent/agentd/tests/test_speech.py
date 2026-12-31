@@ -15,7 +15,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from voice import speech as speech_module  # noqa: E402
+from voice import pacing, speech as speech_module  # noqa: E402
 from voice.pacing import Cuts  # noqa: E402
 from voice.providers.base import AudioChunk, EngineError  # noqa: E402
 from voice.providers.gsv_api import HttpStream  # noqa: E402
@@ -636,6 +636,21 @@ class BreezePacingTest(unittest.TestCase):
         self.assertGreater(len(given), len(group) - 2 * 0.01 * RATE)
         self.assertEqual(given, group[:len(given)])
         self.assertEqual((cuts.index, len(cuts.pauses)), (0, 1))
+
+    def test_a_line_that_sounds_far_longer_or_shorter_than_its_text_at_her_usual_pace_is_told_once(self):
+        text = "文件我已经整理好了，等你有空再看。"
+        engine, paces = FakeBreeze([text]), iter([1.0, 1.0, 1.3, 0.4, 2.0, 1.0])
+        engine.synthesize_clause = lambda request: _BreezeStream(tone(next(paces) * pacing.PACE * pacing.sounding(text)), None)
+        relay, events = support.speech_relay(None, 1, engine=lambda _: engine), []
+        relay.clock = lambda: 50 * time.monotonic()  # each line waits until the one before was heard
+        relay.on_event = lambda kind, speech_id, attrs: kind == "speech.off_pace" and events.append((speech_id, attrs["ratio"]))
+        said = []
+        for _ in range(6):
+            said.append(support.say_line(relay, "turn", text))
+            self.assertTrue(wait_for(lambda: not relay.busy()))
+        self.assertEqual([speech_id for speech_id, _ in events], said[3:5])
+        self.assertLess(events[0][1], 0.5)
+        self.assertGreater(events[1][1], 2)
 
     def test_a_clause_with_another_emotion_goes_alone_and_the_group_before_it_ends_with_a_sentence_pause(self):
         texts = ["好的，我看看。", "这个文件有问题，", "得改一下。", "真是的！"]

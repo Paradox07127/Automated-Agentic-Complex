@@ -18,6 +18,7 @@ GAP_FRAMES = 4  # a silent run this long is a pause a clause may end in
 LONG_FRAMES = 80  # a longer pause is no likelier a clause's end
 EARLIEST = 0.5  # no clause sounds shorter than this times its estimate
 PACE = 0.8  # seconds a voice sounds for a second of sounding(), until it was heard
+OFF_PACE = 1.4  # times longer or shorter than at her usual pace from which a request likely lost words or ran on
 SPARE_S = 0.4  # seconds of audio to have still to play when the engine's next audio comes
 
 

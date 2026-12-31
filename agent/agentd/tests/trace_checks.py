@@ -73,7 +73,7 @@ KINDS = frozenset({
     "input.received", "context.assembled", "observation.requested", "observation.settled", "egress.checked",
     "model.started", "model.first_token", "model.finished", "model.usage", "thought.dropped", "tool.started",
     "tool.settled", "turn.settled", "line.parsed", "marker.dropped", "speech.requested", "speech.first_audio",
-    "speech.finished", "body.state", "motion.core", "cancel.requested", "cancel.acked", "steer.settled",
+    "speech.finished", "speech.off_pace", "body.state", "motion.core", "cancel.requested", "cancel.acked", "steer.settled",
     "gate.decided", "behavior.ticked", "mood.changed", "behavior.dispatched", "behavior.receipt",
     "behavior.refused", "behavior.refused_repeats", "behavior.cancelled", "behavior.unit_state",
     "signal.changed", "stage.changed", "director.level", "glance", "quiet.changed",

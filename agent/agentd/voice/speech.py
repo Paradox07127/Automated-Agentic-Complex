@@ -967,7 +967,11 @@ class SpeechRelay:
                 pause = write.silence(round(pacing.pause_s(speech.text) * rate)) \
                     if not over and index == len(group) - 1 and write.rate is not None else []
                 if put(pause) and put(write.finish()):
-                    _remember(self._paces, pace_key, min(2.0, max(0.5, 0.7 * pace + 0.3 * cuts.heard_pace())))
+                    heard = cuts.heard_pace()
+                    if pace_key in self._paces and not 1 / pacing.OFF_PACE < heard / pace < pacing.OFF_PACE:
+                        self.on_event("speech.off_pace", speech.speech_id,
+                                      {"ratio": round(heard / pace, 2), "clauses": len(group)})
+                    _remember(self._paces, pace_key, min(2.0, max(0.5, 0.7 * pace + 0.3 * heard)))
         except EngineError as e:
             failure = e.code
         except OSError:
