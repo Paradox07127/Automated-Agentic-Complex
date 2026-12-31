@@ -26,11 +26,15 @@ CUT = 30.0  # mean change of a pixel, of 255, from one camera to another; dancin
 BOX_SECONDS = 0.056  # in which the followed person's box covers all but 1/e of the way to their last one
 LOST_SECONDS = 1.0  # how long the followed person may be missing before somebody else is taken
 REGION_MARGIN = 0.35  # of the person's longer side, left free around them in the next picture
-VIDEO_GAP = 0.2  # seconds between the two whole pictures that show where the video is
+VIDEO_GAP = 0.2  # seconds between two looks at the whole picture until they agree on where the video in it is
+VIDEO_CHECK = 2.0  # and once it is
+VIDEO_LOOKS = 10  # looks whose changes together show the video: its still parts are drawn anew only now and then
+VIDEO_OFTEN = 0.4  # of those looks at which a part of the video has changed
 VIDEO_SIDE = 0.10  # of the window's; what changes in a smaller part is no video but a cursor or a counter
-SAME_VIDEO = 0.50
-FILLED = 0.85  # of its box: a video changes all over, someone moving in front of a still background does not
-VIDEO_CHECK = 2.0  # seconds until the video is looked for again
+REACHED = 0.25  # of a row or column of the video changes at least; beyond its edge a JPEG changes in spots
+RECTANGLE = 0.90  # of the box of all that changes: such rows and columns fill it in a video, not where someone moves in front of a still background
+VIDEO_SAME = 0.01  # of the window's sides: most that two looks at one video differ by
+VIDEO_MOVED = 0.03  # of the window's sides, beyond the video: what changes there is not the video's edge
 MOTION_SIDE = 480  # longer side, in pixels, of the pictures kept to find the video and who moves; body and face use the full one
 PATCH = 8  # side, in pixels of those pictures, of the patches whose means tell a still picture from one that moves
 STILL = 3.0  # most that a patch's mean, of 255, changes by the JPEG alone; a person moves it by far more
@@ -331,7 +335,7 @@ class InstantHmrBackend:
 
     @staticmethod
     def _movement(box, change):
-        """How much moved in `box`, in fractions, by `change` as _find_video gives it; its area without one, which also
+        """How much moved in `box`, in fractions, by `change` since the look before; its area without one, which also
         sets apart those who stand still."""
         area = np.prod(box[2:] - box[:2])
         if change is None:
@@ -372,24 +376,26 @@ class InstantHmrBackend:
         # InstantHMR MHR-70 uses camera space (y down, z away)
         return xyz * [1.0, -1.0, -1.0]
 
-    def _find_video(self, before, luma, known):
-        """The box, in fractions, of the largest part that differs between two pictures of one window, and how much each pixel
-        does; None without one. The page around a video is the same in both, to the last bit, and at times so is the background
-        in it: then the video is still in `known`, its box so far, else anywhere in the window."""
-        change = self._cv2.absdiff(before, luma)
-        changed = (change > 1).astype(np.uint8)
-        changed = self._cv2.morphologyEx(changed, self._cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
-        n, _, stats, _ = self._cv2.connectedComponentsWithStats(changed)
-        height, width = luma.shape
-        parts = [s for s in stats[1:].tolist() if s[2] >= VIDEO_SIDE * width and s[3] >= VIDEO_SIDE * height]
-        if not parts:
-            return None, None
-        x, y, w, h, area = max(parts, key=lambda s: s[2] * s[3])
-        box = np.array([x / width, y / height, (x + w) / width, (y + h) / height])
-        if area < FILLED * w * h:
-            held = known is not None and (box[:2] >= known[:2] - 0.01).all() and (box[2:] <= known[2:] + 0.01).all()
-            return known if held else np.array(WHOLE), change
-        return box, change
+    def _find_video(self, moved):
+        """(the box, in fractions, of the largest part of the window in which `moved` is set, whether it has the shape of a video);
+        (None, False) without one. The page around a video is the same in every picture, to the last bit."""
+        moved = self._cv2.morphologyEx(moved.astype(np.uint8), self._cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+        n, parts, stats, _ = self._cv2.connectedComponentsWithStats(moved)
+        height, width = moved.shape
+        large = [k for k in range(1, n) if stats[k][2] >= VIDEO_SIDE * width and stats[k][3] >= VIDEO_SIDE * height]
+        if not large:
+            return None, False
+        k = max(large, key=lambda k: stats[k][2] * stats[k][3])
+        x, y, w, h = stats[k][:4]
+        part, (top, bottom), (left, right) = parts[y:y + h, x:x + w] == k, (0, h), (0, w)
+        rows = np.flatnonzero(part.mean(axis=1) >= REACHED)
+        if len(rows):
+            top, bottom = rows[0], rows[-1] + 1
+        columns = np.flatnonzero(part[top:bottom].mean(axis=0) >= REACHED)
+        if len(columns):
+            left, right = columns[0], columns[-1] + 1
+        box = np.array([(x + left) / width, (y + top) / height, (x + right) / width, (y + bottom) / height])
+        return box, (bottom - top) * (right - left) >= RECTANGLE * w * h
 
     @staticmethod
     def _around(box, aspect, region):
@@ -458,7 +464,9 @@ class InstantHmrBackend:
             'whole': None,
             'change': None,
             'backdrop': Backdrop(),
-            'doubt': None,  # where else a video was found at the last look
+            'moves': deque(maxlen=VIDEO_LOOKS),  # what changed at each look
+            'doubt': False,  # whether something moved beyond the video at the last look
+            'agreed': False,  # whether the last look left the video where it was
             'part': WHOLE,  # what was asked for when it was last not the whole for the video's sake
             'timed': None,  # the TimedFit of the followed person
             'fitted': None,  # the last _frame_pose
@@ -492,32 +500,51 @@ class InstantHmrBackend:
         luma = self._shrink(self._cv2.cvtColor(bgr, self._cv2.COLOR_BGR2YCrCb)[..., 0])
         t, before = st['whole'] or (None, None)
         if before is None or before.shape != luma.shape:
-            st.update(video=None, change=None, doubt=None)
+            st.update(video=None, change=None, moves=deque(maxlen=VIDEO_LOOKS), doubt=False, agreed=False)
         elif st['t_sim'] - t < VIDEO_GAP:
             return
         else:
-            found, change = self._find_video(before, luma, st['video'])
-            # A page may repaint a still picture once; a video that has moved is found there again at the next look.
-            known = [box for box in (st['video'], st['doubt']) if box is not None]
-            sure = found is not None and bool(known) and self._bbox_iou(found, np.array(known)).max() >= SAME_VIDEO
-            st['doubt'] = None if sure else found
-            if not sure:
-                st['person'].pop('outdone', None)
-            else:
-                person, first = st['person'], st['video'] is None
-                st.update(video=found, change=change)
-                if person and first:
-                    # Taken before it was known who moves: kept only when they are the one who moves most.
-                    size, _ = self._scale(bgr, WHOLE)
-                    mover = self._detect_person(bgr, None, found * size, lambda box: self._movement(box / size, change))
-                    if mover is None or self._bbox_iou(person['raw'], mover[None] / size)[0] < FOLLOWED_IOU:
-                        person.clear()
-                elif person:
-                    # Two checks in a row: a dancer may stand still for a moment, an onlooker taken by mistake stays still.
-                    person['outdone'] = person.get('outdone', 0) + 1 if self._outdone(bgr, person, found, change) else 0
-                    if person['outdone'] >= 2:
-                        person.clear()
+            change = self._cv2.absdiff(before, luma)
+            now, _ = self._find_video(change > 0)
+            if now is not None:
+                self._take_change(st, bgr, change, now)
         st['whole'] = st['t_sim'], luma
+
+    def _take_change(self, st, bgr, change, now):
+        """Takes in how much each pixel of the window changed since the look before, in the box `now` for the most part."""
+        moves, known = st['moves'], st['video']
+        beyond = known is not None and bool((now[:2] < known[:2] - VIDEO_MOVED).any() or (now[2:] > known[2:] + VIDEO_MOVED).any())
+        if beyond and not st['doubt'] and ((now[:2] > known[:2] + VIDEO_MOVED).any() or (now[2:] < known[2:] - VIDEO_MOVED).any()):
+            moves.clear()  # it is elsewhere now, not only larger than thought
+        st.update(doubt=beyond, agreed=st['agreed'] and not beyond)
+        moves.append(change > 0)
+        # A page draws all of itself anew now and then.
+        box, sure = self._find_video(np.sum(moves, axis=0) >= max(2, VIDEO_OFTEN * len(moves)))
+        if sure:
+            st['doubt'] = beyond = False
+            st['agreed'] = known is not None and np.abs(box - known).max() <= VIDEO_SAME
+            if not st['agreed']:
+                st['video'] = box
+        elif beyond and len(moves) > 1:
+            st.update(video=None, doubt=False)
+        person, first = st['person'], st['change'] is None
+        if beyond:
+            person.pop('outdone', None)
+            return
+        st['change'] = change
+        video = np.array(WHOLE) if st['video'] is None else st['video']
+        if person and first:
+            # Taken before it was known who moves: kept only when they are the one who moves most.
+            size, _ = self._scale(bgr, WHOLE)
+            mover = self._detect_person(bgr, None, video * size, lambda box: self._movement(box / size, change))
+            if mover is None or self._bbox_iou(person['raw'], mover[None] / size)[0] < FOLLOWED_IOU:
+                person.clear()
+        elif person and self._outdone(bgr, person, video, change):
+            # Only after a while: a dancer may stand still for a moment, an onlooker taken by mistake stays still.
+            if st['t_sim'] - person.setdefault('outdone', st['t_sim']) >= VIDEO_CHECK:
+                person.clear()
+        else:
+            person.pop('outdone', None)
 
     def find(self, st, bgr, *, dt, region=WHOLE):
         """Where the followed person is, for fit() to go on from; its `region` is the part to send next. `st` is the stream's
@@ -540,7 +567,7 @@ class InstantHmrBackend:
             person.update(smoothed=t, seen=t)
         found = still or self._find_person(bgr, st, t, region, video)
         aspect = bgr.shape[1] / (region[2] - region[0]) / (bgr.shape[0] / (region[3] - region[1]))
-        if st['video'] is None or st['doubt'] is not None or t - st['whole'][0] >= VIDEO_CHECK:
+        if t - st['whole'][0] >= (VIDEO_CHECK if st['agreed'] else VIDEO_GAP):
             wanted = WHOLE
         else:
             wanted = st['part'] = self._around(person['bbox'], aspect, st['part'] if still else region) if found else video

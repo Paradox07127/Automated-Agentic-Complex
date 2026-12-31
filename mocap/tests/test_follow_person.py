@@ -23,7 +23,7 @@ MIRROR = (300, 110, 50, 120)
 def _backend():
     """A backend whose detector sees `be.scene`, a list of (box, score), and which records the box each pose is fitted in."""
     be = InstantHmrBackend(weights_dir=ROOT / 'none')
-    be.scene, be.fitted, be.video, be.looks = [], [], {}, 0
+    be.scene, be.fitted, be.video, be.looks = [], [], {'whole': (-9.0, None)}, 0  # asks for the whole picture each time
     be.joints = lambda box: box  # the box of the joints fitted in a box
 
     def detect(names, feeds):
@@ -52,6 +52,61 @@ def _backend():
     be._joints_only = None
     be._loaded = True
     return be
+
+
+class VideoInWindowTests(unittest.TestCase):
+    """Where in a window the video is, by looks 0.25 s apart. A picture is 0 but for its video."""
+    VIDEO = (40, 20, 140, 80)  # left, top, right, bottom
+
+    def setUp(self):
+        self.be = _backend()
+        del self.be._look_for_video
+        self.be._cv2 = types.SimpleNamespace(cvtColor=lambda bgr, code: bgr.copy(), COLOR_BGR2YCrCb=None, absdiff=lambda a, b: np.abs(a.astype(int) - b).astype(np.uint8))
+        self.be._shrink = lambda luma: luma
+
+        def find(moved):  # one part of the window at a time
+            if not moved.any():
+                return None, False
+            ys, xs = np.flatnonzero(moved.any(axis=1)), np.flatnonzero(moved.any(axis=0))
+            box = np.array([xs[0], ys[0], xs[-1] + 1, ys[-1] + 1])
+            return box / [200, 100, 200, 100], moved.sum() >= .9 * (box[2] - box[0]) * (box[3] - box[1])
+        self.be._find_video = find
+        self.stream, self.window = self.be.new_stream(), np.zeros((100, 200, 3), np.uint8)
+
+    def look(self, *changed):
+        """The box of the video, in pixels, after a look at which the parts `changed` differ from the look before."""
+        for x0, y0, x1, y1 in changed:
+            self.window[y0:y1, x0:x1] += 1
+        self.be._look_for_video(self.stream, self.window)
+        self.stream['t_sim'] += .25
+        return None if self.stream['video'] is None else tuple(np.round(self.stream['video'] * [200, 100, 200, 100]).astype(int).tolist())
+
+    def test_a_video_whose_still_parts_are_drawn_anew_now_and_then_is_found_from_several_looks(self):
+        x0, y0, x1, y1 = self.VIDEO
+        middle, edges = (x0 + 20, y0, x1 - 20, y1), [(x0, y0, x0 + 20, y1), (x1 - 20, y0, x1, y1)]
+        found = [self.look()] + [self.look(middle, *(edges if n % 2 else ())) for n in range(13)]
+        self.assertEqual(found[-1], self.VIDEO)
+
+    def test_a_page_that_draws_itself_anew_now_and_then_is_not_taken_for_the_video(self):
+        for moved in ((), self.VIDEO, (0, 0, 200, 100), *[self.VIDEO] * 4):
+            found = self.look(*[moved] if moved else [])
+        self.assertEqual(found, self.VIDEO)
+        self.assertEqual([self.look((0, 0, 200, 100)), self.look(self.VIDEO)], [self.VIDEO] * 2)
+
+    def test_somebody_who_moves_in_front_of_a_still_background_is_no_video(self):
+        self.look()
+        for n in range(12):
+            x = 60 + 20 * (n // 3)
+            found = self.look((x, 30, x + 10, 80), (x - 5, 40, x + 15, 45))
+        self.assertIsNone(found)
+
+    def test_a_video_that_was_scrolled_is_found_where_it_is_now(self):
+        self.look()
+        for _ in range(3):
+            self.look(self.VIDEO)
+        self.look((40, 0, 140, 80))
+        found = [self.look((40, 0, 140, 60)) for _ in range(3)]
+        self.assertEqual(found[-1], (40, 0, 140, 60))
 
 
 class FollowPersonTests(unittest.TestCase):
