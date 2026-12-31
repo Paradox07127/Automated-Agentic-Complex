@@ -42,7 +42,30 @@ const TONE = { own: 'neutral', imported: 'info', generated: 'made' } as const;
 
 const sourceOf = (e: ImportedMotionEntry | undefined): Source => (e == null ? 'own' : e.format === 'generated' ? 'generated' : 'imported');
 
+/** The rows drawn with the list itself, a window's worth. Each other one is drawn once it nears the view. */
+const FIRST = 20;
+const NEAR = '400px 0px';
+const rowsOf = new WeakMap<Element, (near: boolean) => void>();
+let watch: IntersectionObserver | undefined;
+
+/** Whether the row is in view or near it; under another tab it stays as it was. */
+function useNear(first: boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(first);
+  useEffect(() => {
+    const el = ref.current!;
+    watch ??= new IntersectionObserver((seen) => {
+      for (const e of seen) if (e.boundingClientRect.height > 0) rowsOf.get(e.target)?.(e.isIntersecting);
+    }, { rootMargin: NEAR, scrollMargin: NEAR });
+    rowsOf.set(el, setNear);
+    watch.observe(el);
+    return () => watch!.unobserve(el);
+  }, []);
+  return { ref, near };
+}
+
 interface LineProps {
+  first: boolean;
   a: AvatarAction;
   figure: Figure | undefined;
   selected: boolean;
@@ -55,8 +78,9 @@ interface LineProps {
 }
 
 /** One motion row; memo, so a new selection draws only the rows it changes. */
-const Line = memo(function Line({ a, figure, selected, src, warnings, section, compact, multi, onPick }: LineProps) {
+const Line = memo(function Line({ first, a, figure, selected, src, warnings, section, compact, multi, onPick }: LineProps) {
   const { t } = useTranslation('character');
+  const { ref, near } = useNear(first);
   const notes = warnings?.length ? motionWarnings(warnings) : null;
   const noted = notes && t('look.warnings', { count: notes.length });
   const locked = multi && src === 'own';
@@ -65,9 +89,9 @@ const Line = memo(function Line({ a, figure, selected, src, warnings, section, c
     ? undefined
     : (['face', 'bgm'] as const).filter((k) => a.media?.[k]).map((k) => ({ label: t(`motionTable.media.${k}`) }));
   return (
-    <div className={styles.r} data-theme="dark" role="row" aria-selected={selected} aria-disabled={locked || undefined} title={locked ? t('motionTable.ownLocked') : undefined} data-motion={a.id} data-source={src} data-locked={locked || undefined}>
+    <div ref={ref} className={styles.r} data-theme="dark" role="row" aria-selected={selected} aria-disabled={locked || undefined} title={locked ? t('motionTable.ownLocked') : undefined} data-motion={a.id} data-source={src} data-locked={locked || undefined}>
       <div role="gridcell">
-        <DarkRow
+        {near && <DarkRow
           kind="motion"
           compact={compact}
           selected={selected}
@@ -85,7 +109,7 @@ const Line = memo(function Line({ a, figure, selected, src, warnings, section, c
           meta={compact ? undefined : <span title={section}>{section}</span>}
           chips={chips}
           len={len}
-        />
+        />}
       </div>
     </div>
   );
@@ -192,10 +216,11 @@ export function MotionTable(p: MotionTableProps) {
         </div>
       )}
       <div className={styles.list} ref={listRef} role="grid" aria-label={t('motionTable.all')} aria-multiselectable={multi || undefined}>
-        {shown.map(({ a, section, src }) => (
+        {shown.map(({ a, section, src }, i) => (
           <Line
             // A row out of view keeps the height it was last drawn at: the compact size draws every row anew.
             key={compact ? `compact ${a.id}` : a.id}
+            first={i < FIRST}
             a={a}
             figure={p.figures[a.id]}
             selected={multi ? picked.has(a.id) : p.sel === a.id}

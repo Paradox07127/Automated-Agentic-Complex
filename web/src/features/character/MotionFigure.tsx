@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { Figure } from './figures';
 import styles from './MotionFigure.module.css';
 
@@ -52,12 +52,17 @@ type Point = { x: number; y: number };
 
 export function MotionFigure({ figure, size }: { figure: Figure; size: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const colors = useRef({ body: '', line: '' });
+  // Every figure of a list reads its colours before any of them is drawn: sizing a canvas makes the next read compute styles again.
+  useLayoutEffect(() => {
+    const css = getComputedStyle(ref.current!);
+    colors.current = { body: css.getPropertyValue('--figure-body').trim(), line: css.getPropertyValue('--figure-line').trim() };
+  }, [figure, size]);
   useEffect(() => {
     const canvas = ref.current!, ctx = canvas.getContext('2d');
     if (!ctx) return;
     canvas.width = canvas.height = Math.round(size * window.devicePixelRatio);
-    const color = (name: string) => getComputedStyle(canvas).getPropertyValue(name).trim();
-    draw(ctx, canvas.width, figure, { body: color('--figure-body'), line: color('--figure-line') });
+    draw(ctx, canvas.width, figure, colors.current);
   }, [figure, size]);
   return <canvas ref={ref} className={styles.figure} style={{ width: size, height: size }} aria-hidden="true" />;
 }

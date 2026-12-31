@@ -61,10 +61,12 @@
   padding: 0 0 var(--ef-sp-6);
 }
 
-/* Rows out of view skip style, layout and paint; the height they hold is a row's, so scrolling and reveals land the same. */
+/* Rows out of view skip style, layout and paint, and those far from it are empty; the height they hold is a row's, so scrolling and reveals land the same. */
 .r {
+  flex: none;
+  min-height: 38px;
   content-visibility: auto;
-  contain-intrinsic-height: 36px;
+  contain-intrinsic-height: 38px;
   /* Room for what a row draws past its edges (the selected ring, focus rings), which the containment would clip. */
   overflow-clip-margin: 16px;
 }
@@ -84,6 +86,7 @@
 /* Compact: the 34 px rows. The limits are useCompactScene's. */
 @container op (max-width: 1100px) or (max-height: 560px) {
   .r {
+    min-height: 34px;
     contain-intrinsic-height: 34px;
   }
 }
