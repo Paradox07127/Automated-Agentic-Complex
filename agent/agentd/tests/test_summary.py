@@ -48,6 +48,15 @@ class SummaryTest(unittest.TestCase):
         self.timeline.ingest([{**rec(segment + i, app), **fields} for i in range(summary.MIN_RECORDS)])
         return summary.summarize(self.timeline, segment, self.run_model(title))
 
+    def test_a_single_character_is_found_inside_a_word_and_alone_rules_out_what_lacks_it(self):
+        for n, title in enumerate(("买了猫粮和 food 盆", "只有 food 盆", "小狗看见猫")):
+            self.summarize(T0 + n * SEGMENT_S, title)
+        for query, found in (("猫 food", [0]), ("food", [1, 0]), ("猫粮 盆", [0]), ("猫", [2, 0]), ("狗 猫", [2]), ("鱼 food", []),
+                             ("鱼", []), ("！", [])):
+            with self.subTest(query=query):
+                self.assertEqual([(row["segment"] - T0) // SEGMENT_S for row in self.summaries.search(query)], found)
+        self.assertEqual([row["segment"] for row in self.summaries.search("猫 food", limit=1)], [T0])
+
     def test_summaries_go_with_a_hidden_window_after_its_records_expired(self):
         self.summarize(T0, "bankMarker", app="Bank", url_host="bank.com")
         self.summarize(T0 + SEGMENT_S, "code")

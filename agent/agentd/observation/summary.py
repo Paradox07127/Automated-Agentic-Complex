@@ -11,7 +11,7 @@ from observation.blacklist import judges
 from observation.now import CLICKS, target_label
 from observation.privacy import saved_switch
 from observation.timeline import FROM_PICTURE, FROM_SCREEN, KEEP_S, MODES, READ, SEGMENT_S, TYPES, made_from, made_hidden, summary_requires
-from personal.history import match_query, terms
+from personal.history import TOKEN, match_query, terms
 
 TASK_STATES = ("working", "blocked", "waiting", "result")
 MAX_TASKS = 6  # a summary may return
@@ -120,24 +120,27 @@ class Summaries:
                            float("inf") if before is None else before), limit)
 
     def search(self, query, limit=10, own_page=False, *, since=None, before=(float("inf"), "")):
-        match = match_query(query, " AND ")
-        if query.strip() and not match:
+        words = set(TOKEN.findall(query.lower()))
+        if query.strip() and not words:
             return []
+        # The index has a run in pairs of characters: one alone is looked for in the text.
+        alone = {word for word in words if len(word) == 1 and not word.isascii()}
+        match = match_query(" ".join(words - alone), " AND ")
         # Ordering by the FTS rowid lets SQLite read the matching time range backwards without sorting the texts.
         key = "f.rowid" if match else "segment"
         span = f"{key} >= ? AND ({key}, 'tl-' || {key}) < (?, ?) ORDER BY {key} DESC"
         args = (float("-inf") if since is None else since, *before)
         if match:
             return self._read("body MATCH ? AND " + span, (match, *args), limit,
-                              " JOIN screen_summaries_fts f ON f.rowid = segment", own_page)
-        return self._read(span, args, limit, own_page=own_page)
+                              " JOIN screen_summaries_fts f ON f.rowid = segment", own_page, alone)
+        return self._read(span, args, limit, own_page=own_page, alone=alone)
 
-    def _read(self, where, args, limit=None, join="", own_page=False):
+    def _read(self, where, args, limit=None, join="", own_page=False, alone=()):
         with self.lock:
             rows = self.db.execute(f"SELECT segment, text, windows, screen, typed FROM screen_summaries{join} WHERE {where}", args)
             hides, _ = judges(self.blacklist)
             shown = ({"segment": segment, "text": text} for segment, text, windows, screen, typed in rows
-                     if not made_hidden(hides, windows) and (own_page or self.allowed(summary_requires(screen, typed))))
+                     if all(word in text for word in alone) and not made_hidden(hides, windows) and (own_page or self.allowed(summary_requires(screen, typed))))
             return list(itertools.islice(shown, limit))
 
     def expire(self, now):
