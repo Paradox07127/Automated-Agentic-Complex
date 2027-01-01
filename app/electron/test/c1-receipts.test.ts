@@ -7,14 +7,15 @@ import { mock, test } from 'node:test';
 import { agentdForwarding } from '../src/main/agentd/forward.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
-import { until } from './wait.ts';
+import { settle, until } from './wait.ts';
 
 const PROTOCOL = resolve(import.meta.dirname, '../../../protocol');
 type Message = Record<string, unknown>;
+const characters = () => ({ shown: 'aster', agentd: 'aster' });
 
 async function linked(run: (a: FakeAvatar, posted: [string, unknown][]) => Promise<void>): Promise<void> {
   const posted: [string, unknown][] = [];
-  const { stop, onBehaviorReceipt, onBodyState, onBodyAction, onActionPlayed } = agentdForwarding({ agentdRunning: () => true, log: () => {}, post: async (path, body) => {
+  const { stop, onBehaviorReceipt, onBodyState, onBodyAction, onActionPlayed } = agentdForwarding({ characters, agentdRunning: () => true, log: () => {}, post: async (path, body) => {
     posted.push([path, body]);
     return { status: path === '/behavior/receipts' ? 200 : 204, body: null };
   } });
@@ -71,7 +72,7 @@ test('body_state and body_action lines reach their routes unchanged and in order
 test('how long she has been sprayed reaches agentd in the order it was counted', async () => {
   const got: number[] = [];
   const first = Promise.withResolvers<void>();
-  const f = agentdForwarding({ agentdRunning: () => true, log: () => {}, post: async (_path, body) => {
+  const f = agentdForwarding({ characters, agentdRunning: () => true, log: () => {}, post: async (_path, body) => {
     const { seconds } = body as { seconds: number };
     if (seconds === 10) await first.promise;
     got.push(seconds);
@@ -82,6 +83,37 @@ test('how long she has been sprayed reaches agentd in the order it was counted',
   setTimeout(first.resolve, 20);
   assert.ok(await until(2, () => got.length === 2));
   assert.deepEqual(got, [10, 15]);
+  f.stop();
+});
+
+test('a touch still waiting when another character takes her place counts for neither', async () => {
+  const got: unknown[] = [], now = { shown: 'aster', agentd: 'aster' as string | null };
+  let held = Promise.withResolvers<void>();
+  const f = agentdForwarding({ characters: () => ({ ...now }), agentdRunning: () => true, log: () => {}, post: async (path, body) => {
+    if (path !== '/interaction/record') await held.promise;
+    else got.push([now.agentd, (body as { kind: string }).kind]);
+    return { status: 204, body: null };
+  } });
+  /** What of `touches` is counted when `then` happens before agentd has answered the post before them. */
+  const counted = async (touches: () => void, then: () => void) => {
+    got.length = 0;
+    held = Promise.withResolvers<void>();
+    f.onUserPlay(true);
+    await settle();
+    touches();
+    then();
+    held.resolve();
+    await settle();
+    return [...got];
+  };
+  const touch = () => { f.onReaction('pat'); f.onDragBegin(); f.onSpray('splash', 0); };
+  assert.deepEqual(await counted(touch, () => {}), [['aster', 'pat'], ['aster', 'drag'], ['aster', 'splash']]);
+  assert.deepEqual(await counted(touch, () => f.linkLost()), [['aster', 'pat'], ['aster', 'drag'], ['aster', 'splash']], 'her renderer started again');
+  assert.deepEqual(await counted(touch, () => { now.shown = 'si'; }), [], 'shown, and agentd is on its way to her');
+  now.agentd = 'si';
+  assert.deepEqual(await counted(touch, () => { now.agentd = 'aster'; }), [], 'agentd first, as one with no picture is switched to');
+  now.agentd = null;
+  assert.equal((await counted(touch, () => {})).length, 3, 'agentd has not said who it runs as');
   f.stop();
 });
 
@@ -97,7 +129,7 @@ test('how a play of the user went on reaches agentd by its action and phase', as
 test('her capabilities go after the states she sent before, with the latest; a lost renderer\'s state goes nowhere and is taken back', async () => {
   const posted: unknown[] = [];
   let running = false;
-  const f = agentdForwarding({ agentdRunning: () => running, log: () => {}, post: async (_path, body) => {
+  const f = agentdForwarding({ characters, agentdRunning: () => running, log: () => {}, post: async (_path, body) => {
     posted.push((body as { rev: number } | null)?.rev ?? null);
     return { status: 204, body: null };
   } });

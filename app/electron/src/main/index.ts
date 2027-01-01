@@ -393,6 +393,7 @@ const roster = new Roster(agentdClient, rosterRead);
 const agentdRunning = (): boolean => supervisor.ready;
 const forwarding = agentdForwarding({
   post: agentdPost(agentdClient), log: hostlinkLog, agentdRunning,
+  characters: () => ({ shown: hostLink.currentCharacter, agentd: switcher.view.agentd }),
 });
 const space = c3Space(screen), toDip = dipRect(screen, shellPlatform());
 /** The pointer, in the placement space and in C3. */

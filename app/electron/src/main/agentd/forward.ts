@@ -8,6 +8,8 @@ interface ForwardPorts {
   /** The hostlink log. */
   log(line: string): void;
   agentdRunning(): boolean;
+  /** The character on screen, and the one agentd is known to run as. */
+  characters(): { shown: string | null; agentd: string | null };
 }
 
 /** The receivers of HostLink's messages for agentd. */
@@ -36,7 +38,15 @@ export function agentdForwarding(o: ForwardPorts) {
     const sentLink = link;
     void inOrder(() => (sentLink === link && o.agentdRunning() ? post(path, body, 204, what) : undefined));
   };
-  const record = (kind: ReactionTrigger | 'drag' | 'splash' | 'spraying', more: { seconds?: number } = {}) => queued('/interaction/record', { kind, ...more }, 204, `record forward kind=${kind}`);
+  /** agentd counts it for the character it runs as, so it goes nowhere once that is not the one touched. */
+  const record = (kind: ReactionTrigger | 'drag' | 'splash' | 'spraying', more: { seconds?: number } = {}) => {
+    const touched = o.characters().shown;
+    void inOrder(() => {
+      const { shown, agentd } = o.characters();
+      return shown === touched && (agentd ?? touched) === touched
+        ? post('/interaction/record', { kind, ...more }, 204, `record forward kind=${kind}`) : undefined;
+    });
+  };
   return {
     onBehaviorReceipt: (m: Body<A2c['behavior_receipt']>) =>
       queued('/behavior/receipts', m, 200, `behavior receipt forward behavior_id=${m.behavior_id}`),
