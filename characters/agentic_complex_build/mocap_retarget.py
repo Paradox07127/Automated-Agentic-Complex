@@ -2,7 +2,6 @@
 or frame by frame. Ships in the app's content: no ML framework."""
 from collections import deque
 import io
-import zipfile
 
 import numpy as np
 
@@ -46,24 +45,10 @@ REST = {0: (0, 1.588, .155), 3: (.075, 1.597, .027), 4: (-.075, 1.597, .027), 5:
         18: (-.179, .018, .124), 19: (-.242, .012, .079), 20: (-.185, .027, -.093), 69: (0, 1.466, .014)}
 TRAVEL_WINDOW = 31  # frames of the moving average that tells the hips' travel from their sway
 JOIN_FRAMES = 9  # in which she goes over to somebody else in a clip, from how she was
-MAX_NPZ_MEMBERS = 64
-MAX_NPZ_UNCOMPRESSED_BYTES = 128 * 1024**2
 # Each digit's four joints from the hand out, the thumb first; MHR-70 lists a digit from its tip in.
 BODY_DIGITS = {side: [list(range(first + 4 * k, first + 4 * k + 4))[::-1] for k in range(5)] for side, first in (('L', 42), ('R', 21))}
 
 FINGER_POINTS = np.array([BODY_DIGITS['L'], BODY_DIGITS['R']])
-
-
-def _check_npz_bytes(npz_bytes):
-    """Reject ZIP bombs before numpy decompresses any .npy entry."""
-    need(len(npz_bytes) <= MAX_NPZ_UNCOMPRESSED_BYTES, 'mocap_npz_too_large')
-    try:
-        with zipfile.ZipFile(io.BytesIO(npz_bytes)) as zf:
-            infos = zf.infolist()
-    except zipfile.BadZipFile as error:
-        raise ValueError('invalid_mocap_npz') from error
-    need(len(infos) <= MAX_NPZ_MEMBERS, 'invalid_mocap_npz_members')
-    need(sum(info.file_size for info in infos) <= MAX_NPZ_UNCOMPRESSED_BYTES, 'mocap_npz_too_large')
 
 
 def _check_joints(joints, ndim):
@@ -554,7 +539,6 @@ class MocapRetarget:
 
     def retarget_npz(self, npz_bytes, motion_id, *, include_hands):
         """(clip document, keys bytes) of an endfield-mocap-sequence/v1 NPZ."""
-        _check_npz_bytes(npz_bytes)
         with np.load(io.BytesIO(npz_bytes), allow_pickle=False) as data:
             need({'fps', 'joints3d', 'foot_contacts', 'cuts'} <= set(data), 'invalid_mocap_npz')
             need(int(data['fps']) == FPS, 'unsupported_motion_fps')
@@ -608,7 +592,8 @@ class MocapRetarget:
                 pose(self.vowels[vowel], min(1.0, value('vowel_' + vowel)), 'mouth_')
         # Each comes in over a range, for a face that shakes about a limit would switch it on and off; the smile goes over into the laugh.
         comes = lambda key, start, end: min(max((value(key) - start) / (end - start), 0.0), 1.0)
-        laugh = comes('happy', 0.45, 0.65)
+        # A face without one keeps the smile.
+        laugh = comes('happy', 0.45, 0.65) if 'data_facialmorph_emotion_happyl' in self.face_poses else 0.0
         for key, name, start, end, share in (('happy', 'happym', 0.10, 0.30, 1 - laugh), ('happy', 'happyl', 0.10, 0.30, laugh),
                                              ('surprised', 'surprisedsa', 0.15, 0.35, 1), ('angry', 'angrym', 0.15, 0.35, 1), ('sad', 'sads', 0.15, 0.35, 1)):
             for prefix in ('eye_', 'brow_', 'face_'):

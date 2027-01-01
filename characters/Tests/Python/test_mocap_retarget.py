@@ -222,6 +222,9 @@ class MocapRetargetTests(unittest.TestCase):
 
     def test_an_expression_grows_and_goes_without_a_step(self):
         """A face that shakes about a limit would switch its brows and eyes on and off."""
+        with mock.patch.dict(self.rt.face_poses):
+            del self.rt.face_poses['data_facialmorph_emotion_happyl']
+            self.assertEqual(self.rt._controls({'happy': 1}), {'brow_ctrl': 1})
         for key in ('happy', 'angry'):
             faces = [self.rt._controls({key: k / 100}) for k in range(101)]
             for name in ('brow_ctrl', 'eye_ctrl'):
