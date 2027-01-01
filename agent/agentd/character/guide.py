@@ -54,7 +54,7 @@ class Guide:
         self._pressed = []
 
     def on_change(self, callback):
-        """callback({window_id, rect (window-local), target, act: True for an act's place} or None) at each change."""
+        """callback({window_id, rect (window-local), target, act: press or hover for an act's place} or None) at each change."""
         self._listeners.append(callback)
 
     def listen(self, callback):
@@ -147,8 +147,8 @@ class Guide:
         self._tell()
 
     def mark(self, owner, key, kind, window_id, rect, text=None, start=None, closed=None, target=None,
-             points=None, angles=None, duration=None, pressed=False, gesture=None, breaks=(), typography=None):
-        """rect: points of window_id from its top left."""
+             points=None, angles=None, duration=None, act=None, gesture=None, breaks=(), typography=None):
+        """rect: points of window_id from its top left. act: what her unit does there, press or hover; None points."""
         with self._lock:
             kept = [m for m in self._marks if m["owner"] is not owner or m["key"] != key]
             mark = {"n": next(self._ids), "owner": owner, "key": key, "kind": kind, "window_id": window_id,
@@ -167,7 +167,7 @@ class Guide:
                 gesture = "look"
             if target is not None and not self._places and not accompanying:
                 self._change({"window_id": window_id, "rect": dict(rect), "target": target,
-                              **({"gesture": gesture} if gesture else {}), **({"act": True} if pressed else {})}, mark["n"])
+                              **({"gesture": gesture} if gesture else {}), **({"act": act} if act else {})}, mark["n"])
             else:
                 self._forget_removed_mark()
         self._tell()
@@ -184,7 +184,7 @@ class Guide:
             self._send()
 
             # Hold the target until the unit can press: a cold overlay may load before it paints.
-            pressing = self._pointed_mark in ids and self._target and self._target.get("act")
+            pressing = self._pointed_mark in ids and self._target and self._target.get("act") == "press"
 
         def expire():
             with self._lock:
@@ -307,7 +307,7 @@ class Guide:
                 self._arm(UNSETTLED_HOLD)
             self._send()
             self._change({"window_id": place["window_id"], "rect": dict(rect), "target": target,
-                          **({"act": True, **({"gesture": "look"} if self._cursor() else {})} if act else {})})
+                          **({"act": "press", **({"gesture": "look"} if self._cursor() else {})} if act else {})})
         self._tell()
         return place
 

@@ -78,7 +78,7 @@ UNIT_EXITS = ("target_gone",)
 UNIT_TTL = 30.0  # seconds a unit is out for one place at most, C1's most for ttl_s
 UNIT_RENEW = 5.0  # seconds before its time a unit at a place that still holds is renewed
 INK_TTL = 30.0  # seconds, renewed before its clips after the hold would run out
-UNIT_POINT_HOLD = 1.0  # seconds of a unit's point once it arrived, after which it stays until called back or its time
+UNIT_POINT_HOLD = 1.0  # seconds of a unit's point or hover once it arrived, after which it stays until called back or its time
 UNIT_PRESS_HOLD = 0.3  # seconds of a press's hold, C1's least
 
 
@@ -367,7 +367,7 @@ class Director:
         guiding["unit"] = False
         if outcome != "done":
             self.arrived(guiding["place"], unit=True, why=reason or outcome)
-        elif guiding["place"].get("act"):
+        elif guiding["place"].get("act") == "press":
             guiding["walked"] = guiding["pointed"] = True
 
     def on_unit(self, record, phase):
@@ -726,7 +726,7 @@ class Director:
         if place is not None:
             self._end_guided("replaced", "dispatch_unit")
             if guiding is not None and _same_place(place, guiding["place"]):
-                guiding.update(place=place, unit=guiding["unit"] and None)
+                guiding.update(place=place, unit=None)
                 return
             self._end_guided("expired", "short_walk")
             self._guiding = {"place": place, "since": now, "first": guiding is None, "walked": False,
@@ -877,10 +877,11 @@ class Director:
         if chooser is None or capabilities is None or not capabilities.get("dispatch_unit", False):
             return None
         place = self._guiding["place"]
-        press = bool(place.get("act"))
+        act = place.get("act", "point")
+        press = act == "press"
         spec = _spec("dispatch_unit", _spot_rect(scene, window, place["rect"]), *GUIDE, GUIDE_PRIORITY, UNIT_CHANNELS,
                      UNIT_EXITS, UNIT_TTL)
-        spec.update(act="press" if press else "point", hold_s=UNIT_PRESS_HOLD if press else UNIT_POINT_HOLD,
+        spec.update(act=act, hold_s=UNIT_PRESS_HOLD if press else UNIT_POINT_HOLD,
                     returns=press, ttl_s=UNIT_TTL)
         admitted, _, behavior_id = self._offer(spec, s, now)
         if not admitted:

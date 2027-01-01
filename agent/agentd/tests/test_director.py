@@ -18,6 +18,7 @@ from character.guide import Guide  # noqa: E402
 from character.interactions import PRESETS  # noqa: E402
 from character.mood import Mood, Temper  # noqa: E402
 from character.routine import Routine  # noqa: E402
+from live.reactor import Reactor  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 from observation import spatial  # noqa: E402
 from test_guide import FakeClient, FakeTimer, observed  # noqa: E402
@@ -293,7 +294,7 @@ class GuideUnitTest(DirectedCase):
                        "frame": {"x": 500, "y": 100, "w": 400, "h": 300}}
         self.screen = {"display_id": 1, "y_down": True, "body": {"x": 20, "y": 500, "w": 60, "h": 160}}
         self.scene({**self.screen, "windows": [self.window]})
-        guide = Guide(lambda event, data: None)
+        guide = self.guide = Guide(lambda event, data: None)
         guide.on_change(self.spatial.director.guided)
         guide.mark(self, "target", "box", 101, {"x": 100, "y": 40, "width": 40, "height": 20},
                    target={"window_id": 101, "bounds": {"x": 500, "y": 100, "width": 400, "height": 300}}, gesture="live")
@@ -308,6 +309,38 @@ class GuideUnitTest(DirectedCase):
         self.step(0.5)
         self.step(25)
         self.assertEqual(sent(), [600, 700, 700])
+        self.assertValid()
+
+    def test_the_unit_hovers_through_a_countdown_and_presses_there_only_when_the_act_follows(self):
+        self.guide.unmark(self, "target")
+        reactor = Reactor(None, self.guide, *[None] * 8)
+        bounds = {"x": 500, "y": 100, "width": 400, "height": 300}
+        frame = {"window_id": 101, "pid": 1, "focus": bounds, "screens": [bounds],
+                 "views": [{"x": 0, "y": 0, "width": 800, "height": 600}]}
+        orders = lambda: [(m["act"], m["returns"], m["target"]) for m in self.sent if m["type"] == "dispatch_unit"]  # noqa: E731
+        for told in (False, True):  # whether the renderer tells of the hover's end before the act
+            with self.subTest(told=told):
+                self.sent.clear()
+                reactor.hold(frame, 400, 300, 5)
+                self.step()
+                self.step(4)
+                [(act, returns, place)] = orders()
+                self.assertEqual((act, returns), ("hover", False))
+                reactor.unmark(("action", "hold"))
+                if told:
+                    self.receipt(next(m for m in self.sent if m["type"] == "dispatch_unit")["behavior_id"], "expired")
+                reactor.press(frame, 400, 300)
+                self.step(.1)
+                self.assertEqual(orders()[1:], [("press", True, place)])
+                reactor.unmark(("action", "press"))
+                self.step()
+        self.sent.clear()
+        reactor.hold(frame, 400, 300, 5)
+        self.step()
+        reactor.unmark(("action", "hold"))
+        self.step()
+        self.assertEqual([act for act, *_ in orders()], ["hover"])
+        self.assertFalse(any(r["behavior"]["type"] == "dispatch_unit" for r in self.spatial.active.values()))
         self.assertValid()
 
 

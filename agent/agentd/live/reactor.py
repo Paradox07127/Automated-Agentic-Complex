@@ -135,19 +135,19 @@ class Reactor:
 
     def press(self, frame, x, y):
         """Where her next input goes."""
-        self._act("press", "ring", frame, x, y, 480)
+        self._act("press", "press", "ring", frame, x, y, 480)
 
     def hold(self, frame, x, y, seconds):
         """The countdown on the control her next steps begin with."""
-        self._act("hold", "hold", frame, x, y, int(seconds * 1000))
+        self._act("hold", "hover", "hold", frame, x, y, int(seconds * 1000))
 
-    def _act(self, name, kind, frame, x, y, duration):
+    def _act(self, name, act, kind, frame, x, y, duration):
         placed = self._place(Mark("@" + name, kind, {"x": x - 14, "y": y - 14, "width": 28, "height": 28}), frame, {"x": x, "y": y})
         if placed:
             window_id, _, rect, _ = placed
             self._turn_to(frame, x, y)
             self._guide.mark(self, ("action", name), kind, window_id, rect, duration=duration, gesture="live",
-                             target=_window(frame) if window_id else None, pressed=True)
+                             target=_window(frame) if window_id else None, act=act)
 
     def draw(self, command, frame, *, with_speech=False):
         """False for a mark outside the frame, None for a new one past the most that stay up."""

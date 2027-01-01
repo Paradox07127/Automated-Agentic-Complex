@@ -335,7 +335,7 @@ class ActTest(unittest.TestCase):
         self.guide.before_act("snap-1", "3")
         self.assertLess(time.monotonic() - start, 0.2)
         self.assertEqual(self.log, [[42, 42]])
-        self.assertEqual((self.told[-1]["window_id"], self.told[-1]["act"]), (42, True))
+        self.assertEqual((self.told[-1]["window_id"], self.told[-1]["act"]), (42, "press"))
 
     def test_with_the_mouse_pointer_she_looks_at_an_act_and_neither_draws_nor_sends_her_unit(self):
         self.guide.before_act("snap-1", "3")
@@ -343,7 +343,17 @@ class ActTest(unittest.TestCase):
         self.guide.clear("user_spoke")
         self.guide.dress(lambda: {"stroke": "cursor"})
         self.guide.before_act("snap-1", "3")
-        self.assertEqual((self.told[-1]["act"], self.told[-1]["gesture"]), (True, "look"))
+        self.assertEqual((self.told[-1]["act"], self.told[-1]["gesture"]), ("press", "look"))
+
+    def test_the_marks_of_a_request_wait_for_its_press_and_not_for_a_countdown(self):
+        owner, rect, waits = object(), dict(x=1, y=1, width=14, height=14), []
+        for acts in ((("hold", "hover"), ("press", "press")), (("hold", "hover"),)):
+            for name, act in acts:
+                self.guide.mark(owner, ("action", name), "ring", 42, rect, target={"window_id": 42}, act=act, gesture="live")
+            self.guide.fade_actions(owner)
+            waits.append(FakeTimer.made[-1].seconds)
+            FakeTimer.made[-1].fn()
+        self.assertEqual(waits, [2.6, 1.65])
 
     def test_her_place_outlasts_its_box_while_she_is_on_her_way_and_a_clear_ends_it_at_once(self):
         self.guide.before_act("snap-1", "3")
