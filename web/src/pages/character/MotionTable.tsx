@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Trans, useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { AvatarAction, ImportedMotionEntry } from '../../bridge';
@@ -49,8 +50,18 @@ const sourceOf = (e: ImportedMotionEntry | undefined): Source => (e == null ? 'o
 /** The rows drawn with the list itself, a window's worth. Each other one is drawn once it nears the view. */
 const FIRST = 20;
 const NEAR = '400px 0px';
-const rowsOf = new WeakMap<Element, (near: boolean) => void>();
+const rowsOf = new Map<Element, (near: boolean) => void>();
 let watch: IntersectionObserver | undefined;
+
+/** The observer tells of the rows a jump shows only after the frame that shows them: these are drawn in the frame of the scroll itself. */
+function jumped() {
+  const empty = [...rowsOf].filter(([el]) => {
+    if (el.firstElementChild!.hasChildNodes()) return false;
+    const r = el.getBoundingClientRect();
+    return r.height > 0 && r.bottom > 0 && r.top < window.innerHeight;
+  });
+  if (empty.length > 0) flushSync(() => empty.forEach(([, setNear]) => setNear(true)));
+}
 
 /** Whether the row is in view or near it; under another tab it stays as it was. */
 function useNear(first: boolean) {
@@ -58,12 +69,18 @@ function useNear(first: boolean) {
   const [near, setNear] = useState(first);
   useEffect(() => {
     const el = ref.current!;
-    watch ??= new IntersectionObserver((seen) => {
-      for (const e of seen) if (e.boundingClientRect.height > 0) rowsOf.get(e.target)?.(e.isIntersecting);
-    }, { rootMargin: NEAR, scrollMargin: NEAR });
+    if (!watch) {
+      watch = new IntersectionObserver((seen) => {
+        for (const e of seen) if (e.boundingClientRect.height > 0) rowsOf.get(e.target)?.(e.isIntersecting);
+      }, { rootMargin: NEAR, scrollMargin: NEAR });
+      document.addEventListener('scroll', jumped, { capture: true, passive: true });
+    }
     rowsOf.set(el, setNear);
     watch.observe(el);
-    return () => watch!.unobserve(el);
+    return () => {
+      watch!.unobserve(el);
+      rowsOf.delete(el);
+    };
   }, []);
   return { ref, near };
 }

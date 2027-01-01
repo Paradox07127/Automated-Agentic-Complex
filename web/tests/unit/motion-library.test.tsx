@@ -133,6 +133,11 @@ describe('motion library', () => {
     expect(within(last as HTMLElement).queryByRole('switch')).not.toBeNull();
     await report(false);
     expect(within(last as HTMLElement).queryByRole('switch')).toBeNull();
+    // A jump: the scroll event comes in the frame that first shows the row, the observer's word only after it.
+    last.getBoundingClientRect = () => ({ top: 100, bottom: 138, height: 38 }) as DOMRect;
+    act(() => void last.parentElement!.dispatchEvent(new Event('scroll')));
+    expect(within(last as HTMLElement).queryByRole('switch')).not.toBeNull();
+    expect(within(document.querySelector<HTMLElement>('[data-motion="m40"]')!).queryByRole('switch')).toBeNull();
     vi.unstubAllGlobals();
   });
 
