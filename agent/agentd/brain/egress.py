@@ -6,6 +6,7 @@ import hmac
 import itertools
 import json
 import bisect
+import operator
 import re
 import secrets
 import threading
@@ -518,12 +519,16 @@ def _line_up(text, out):
     return [(*stretch, a, b) for stretch, a, b in zip(stretches, early, late)]
 
 
-def _hide_also(text, out, read, other):
-    """`out`, with what `other`, the redaction of the text as `read`, a character for each of `text`, may hide hidden too; and
-    how many markers that added."""
+def _hides(text, out):
+    """For each character of text, whether `out`, its redaction, may hide it."""
     hides = bytearray(b"\1" * len(text))
-    for stretch, _, early, late in _line_up(read, other):
+    for stretch, _, early, late in _line_up(text, out):
         hides[late:early + len(stretch)] = bytes(max(0, early + len(stretch) - late))
+    return hides
+
+
+def _hide_also(text, out, hides):
+    """`out`, the redaction of text, with the characters of text that `hides` names hidden too; and how many markers that added."""
     before = [0, *itertools.accumulate(hides)]
     spans = []
     for stretch, at, early, late in _line_up(text, out):
@@ -544,7 +549,7 @@ def _redact_text(text, contacts=True, read=None):
     read = text if read is None else read
     for other in dict.fromkeys((text.translate(_APART), read, read.translate(_APART))):
         if other != text:
-            masked, added = _hide_also(text, masked, other, _read(other, contacts)[0])
+            masked, added = _hide_also(text, masked, _hides(other, _read(other, contacts)[0]))
             counts["key"] += added
     return masked, counts
 
@@ -568,6 +573,12 @@ _COUNT_KEY = re.compile(
 
 class _ObjectPairs(list):
     pass
+
+
+def _secret_member(name, value):
+    # Only None, a flag or an empty string holds no secret; a count name keeps only a count.
+    return _SECRET_MEMBER.search(name) and value not in (None, '', '[已遮蔽:密钥]') and not isinstance(value, bool) \
+        and not (_COUNT_KEY.search(name) and re.fullmatch(r'[0-9]+', str(value)))
 
 
 def redact(text, contacts=True):
@@ -594,9 +605,7 @@ def _redact(text, contacts, tags):
         return json.dumps(masked, ensure_ascii=False)
 
     def member(name, value):
-        # Only None, a flag or an empty string holds no secret; a count name keeps only a count.
-        if _SECRET_MEMBER.search(name) and value not in (None, '', '[已遮蔽:密钥]') and not isinstance(value, bool) \
-                and not (_COUNT_KEY.search(name) and re.fullmatch(r'[0-9]+', str(value))):
+        if _secret_member(name, value):
             counts['key'] += 1
             return json.dumps('[已遮蔽:密钥]', ensure_ascii=False)
         return encode(value)
@@ -627,21 +636,56 @@ def _by_names(text):
         return named if named[0] not in (text, _redact_text(text)[0]) else None
 
 
+_JSON_LEAF = re.compile(r'"([^"\\]*(?:\\.[^"\\]*)*)"(\s*:\s*)?|-?[0-9][-+.0-9eE]*')  # with a colon after it, a name
+_JSON_CHARACTER = re.compile(r"\\u[dD][89abAB]..\\u[dD][c-fC-F]..|\\u....|\\.|.", re.S)
+
+
+def _field_hides(text):
+    """For each character of text, whether redact hides it because text is JSON, which it reads leaf by leaf."""
+    hides, pos = bytearray(len(text)), 0
+    if text.lstrip()[:1] not in ("{", "["):
+        return hides
+    try:
+        json.loads(text)
+    except (ValueError, RecursionError):
+        return hides
+    while leaf := _JSON_LEAF.search(text, pos):
+        pos, value = leaf.end(), json.loads(text[leaf.start():leaf.end(1) + 1] if leaf[1] is not None else leaf[0])
+        if leaf[1] is None:
+            number = json.dumps(value)
+            hides[leaf.start():pos] = bytes([_redact_text(number)[0] != number]) * (pos - leaf.start())
+            continue
+        words = _hides(value, _redact_text(value)[0])
+        for written, *hidden in zip(_JSON_CHARACTER.finditer(text, *leaf.span(1)), words, _field_hides(value)):
+            if any(hidden):
+                hides[written.start():written.end()] = b"\1" * len(written[0])
+        if leaf[2]:
+            member, end = json.JSONDecoder().raw_decode(text, pos)
+            if _secret_member(value, member):
+                hides[pos:end], pos = b"\1" * (end - pos), end
+    return hides
+
+
 def _redact_parts(parts):
-    named = [_by_names(part) for part in parts]
-    parts = [found[0] if found else part for part, found in zip(parts, named)]
+    """What hides the parts read as one text or each read alone is hidden."""
     text = "\n".join(parts)
     masked, counts = _redact_text(text)
-    counts = {kind: n + sum(found[1][kind] for found in named if found) for kind, n in counts.items()}
-    if masked == text:
-        return parts, counts
-    stretches, cuts, at = _line_up(text, masked), [0], 0
-    for part in parts[:-1]:
-        at += len(part) + 1
-        i = bisect.bisect_right(stretches, at, key=lambda found: found[2]) - 1
-        stretch, place, early, _ = stretches[i]
-        cuts.append(place + at - early if at <= early + len(stretch) else stretches[i + 1][1])
-    return [masked[a:b].removesuffix("\n") for a, b in zip(cuts, cuts[1:])] + [masked[cuts[-1]:]], counts
+    alone = [_redact_text(part)[0] for part in parts]
+    fields = bytes(map(operator.or_, _field_hides(text), b"\0".join(map(_field_hides, parts))))
+    if any(fields) or "\n".join(alone) != masked:
+        words = b"\0".join(map(_hides, parts, alone))
+        masked, added = _hide_also(text, masked, map(operator.or_, fields, words))
+        masked = re.sub(r"(\[已遮蔽:密钥\])\1+", r"\1", masked)
+        counts["key"] += added
+    if masked != text:
+        stretches, cuts, at = _line_up(text, masked), [0], 0
+        for part in parts[:-1]:
+            at += len(part) + 1
+            i = bisect.bisect_right(stretches, at, key=lambda found: found[2]) - 1
+            stretch, place, early, _ = stretches[i]
+            cuts.append(place + at - early if at <= early + len(stretch) else stretches[i + 1][1])
+        parts = [masked[a:b].removesuffix("\n") for a, b in zip(cuts, cuts[1:])] + [masked[cuts[-1]:]]
+    return parts, counts
 
 
 _TREE_HEAD = re.compile(r"[~+-]?\t*(?:[0-9]+ )?")
@@ -668,7 +712,7 @@ def redact_tree(tree):
         text += tree[at:end]
         out = _redact_text(text)[0]
         if "\\n" in text:
-            out = _hide_also(text, out, text, _redact_text(text.replace("\\n", "\n"))[0].replace("\n", "\\n"))[0]
+            out = _hide_also(text, out, _hides(text, _redact_text(text.replace("\\n", "\n"))[0].replace("\n", "\\n")))[0]
         lines.append(head + out)
         start = end + 1
     return "\n".join(lines)

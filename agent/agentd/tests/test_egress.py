@@ -1,5 +1,7 @@
 import json
 from pathlib import Path
+import random
+import re
 import sys
 import subprocess
 import unittest
@@ -39,6 +41,29 @@ class RedactTest(unittest.TestCase):
                 with self.subTest(value=value):
                     self.assertEqual(redact(value)[0], f"[已遮蔽:{label}]")
         self.assertEqual(redact('Authorization: Negotiate YIIabc\nnext')[0], "Authorization: [已遮蔽:密钥]\nnext")
+
+    def test_parts_hide_what_the_whole_or_a_part_alone_hides(self):
+        from brain.egress import EgressPolicy, redact
+        lines = ("%s", "Password: %s", "Password:", "Authorization: Basic", "Authorization: %s %s", "token=", "token=%s %s", "Basic %s",
+                 "-----BEGIN PRIVATE KEY-----", "-----END PRIVATE KEY-----", 'api_key = "%s', '%s"', "mail %s@example.com %s")
+        fields = ('{"token": {"v": "%s"}, "n": "%s"}', '{"token": "-----BEGIN PRIVATE KEY-----"}', '{"password": ["%s"], "n": "%s"}', '{"n": "%s"}')
+        rng, policy = random.Random(7), EgressPolicy()
+        words = lambda text: set(re.findall(r"ab[0-9]{4}", text))
+        for _ in range(3000):
+            parts = [rng.choice(fields) if rng.random() < .2 else "\n".join(rng.choices(lines, k=rng.randint(1, 3))) for _ in range(rng.randint(2, 4))]
+            numbers = iter(range(1000, 2000))
+            if rng.random() < .3:  # a JSON text that runs over the parts
+                inner = {rng.choice(("v", "token", "n")): rng.choice(("%s", ["%s", "%s"], "Password:\n%s", '{"api_key": ["%s"]}')) for _ in range(2)}
+                text = json.dumps({rng.choice(("password", "api_key", "n")): rng.choice((inner, ["%s", inner])), "m": "%s"}, indent=1).split("\n")
+                cuts = [0, *sorted(rng.sample(range(1, len(text)), 2)), len(text)]
+                parts = ["\n".join(text[a:b]) for a, b in zip(cuts, cuts[1:])]
+            parts = [re.sub("%s", lambda _: f"ab{next(numbers)}", part) for part in parts]
+            whole = "\n".join(parts)
+            left = words(redact(whole)[0]) - {word for part in parts for word in words(part) - words(redact(part)[0])}
+            with self.subTest(parts=parts):
+                masked = policy.observed_parts(parts)
+                self.assertEqual(len(masked), len(parts))
+                self.assertLessEqual(words("\n".join(masked)), left)
 
     def test_json_redaction_preserves_escapes_and_is_idempotent(self):
         from brain.egress import redact

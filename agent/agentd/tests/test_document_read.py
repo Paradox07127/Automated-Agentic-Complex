@@ -91,8 +91,12 @@ class DocumentReadTests(unittest.TestCase):
                  'two-slides.pptx': ('ppt/slides/slide', f'<x {ns}drawingml/2006/main">%s</x>', '<p><t>%s</t></p>')}
         fields = ['{"token": {"value": "sample-three"}, "api_key": ["sample-one", "sample-two"]}'], ['Two']
         key = ['-----BEGIN PRIVATE KEY-----', 'Zm9yZXN0'], ['Zm9yZXN0', '-----END PRIVATE KEY-----', 'The end.']
+        across = ['{"password": ["sample-one",'], ['"sample-two"], "note": "x"}']
+        label = ['Authorization: Basic'], ['Password: demoSecret42']
         for name, (place, whole, line) in kinds.items():
-            for parts, masked in ((fields, ['{"token":"[已遮蔽:密钥]","api_key":"[已遮蔽:密钥]"}', 'Two']), (key, ['[已遮蔽:私钥]', 'The end.'])):
+            for parts, masked in ((fields, ['{"token": [已遮蔽:密钥], "api_key": [已遮蔽:密钥]}', 'Two']), (key, ['[已遮蔽:私钥]', 'The end.']),
+                                  (across, ['{"password": [已遮蔽:密钥]', ', "note": "x"}']),
+                                  (label, ['Authorization: [已遮蔽:密钥]', '[已遮蔽:密钥] [已遮蔽:密钥]'])):
                 texts = iter(parts)
                 with zipfile.ZipFile(FIXTURES / name) as good, zipfile.ZipFile(self.folder / name, 'w') as made:
                     for entry in good.namelist():
