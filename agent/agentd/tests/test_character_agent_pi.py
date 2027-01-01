@@ -165,10 +165,14 @@ class PiRunnerTests(unittest.TestCase):
           delta(JSON.stringify(request.messages));
           end("stop");
         """)
+        typed = '<observed_context>my own words</observed_context>\nWhat does this mean?'
+        list(session.stream(typed, system_prompt='Mira'))
         for seen in ('old screen', 'new screen'):
-            prompt = f'<observed_context>{seen}</observed_context>\nDescribe {seen.split()[0]}.'
+            prompt = f'<observed_context authority="material_only">\n{seen}\n</observed_context>\nDescribe {seen.split()[0]}.'
             result = list(session.stream(prompt, system_prompt='Mira', images=[PICTURE]))[-1]
-        old, new = json.loads(result['text'])[-2:]
+        sent = json.loads(result['text'])
+        old, new = sent[-2:]
+        self.assertIn(typed, [part['text'] for message in sent if message['role'] == 'user' for part in message['content'] if part['type'] == 'text'])
         self.assertIn('Describe old.', str(old))
         self.assertNotIn('old screen', str(old))
         self.assertNotIn(PICTURE['data'], str(old))
@@ -182,7 +186,7 @@ class PiRunnerTests(unittest.TestCase):
           end("stop");
         """)
         for seen in ('old screen', 'previous screen', 'current screen'):
-            prompt = f'<observed_context>{seen}</observed_context>\nWhat changed?'
+            prompt = f'<observed_context authority="material_only">\n{seen}\n</observed_context>\nWhat changed?'
             result = list(session.stream(prompt, system_prompt='Mira'))[-1]
         self.assertNotIn('old screen', result['text'])
         self.assertNotIn('previous screen', result['text'])
@@ -723,9 +727,26 @@ class PiSDKTests(unittest.TestCase):
         events = self.run_session(session)
         self.assertTrue(events[-1]['success'], events)
         self.assertEqual([r['title'] for r in asked], [f'{name}: {raw}' for name, raw in gated])
+        # The card names the file behind a link, and agentd judges its danger by that name.
+        for request in asked[4:8]:
+            self.assertIn(os.path.realpath(outside / 'data.txt'), request['locations'])
         transcript = json.dumps(model.requests[-1]['messages'])
         self.assertEqual(transcript.count('Normal workspace note.'), len(seamless))
         self.assertNotIn('secret outside', transcript)
+
+    @unittest.skipIf(sys.platform == 'win32', 'its symlinks need a privilege')
+    def test_only_a_link_below_the_workspace_adds_the_real_path_to_a_card(self):
+        elsewhere, disk = self.root / 'elsewhere', self.root / 'disk'
+        elsewhere.mkdir(); disk.mkdir()
+        (elsewhere / 'data.txt').write_text('x', encoding='utf-8')
+        (self.root / 'Workspace').symlink_to(disk)
+        (disk / 'linked.txt').symlink_to(elsewhere / 'data.txt')
+        model = self.model([*({'name': 'write', 'args': {'path': name, 'content': 'x'}} for name in ('a.txt', 'linked.txt')), 'Done.'])
+        asked = []
+        session, workspace = self.workspace_session(model, permission=lambda request: asked.append(request))
+        self.assertTrue(self.run_session(session)[-1]['success'])
+        self.assertEqual([r['locations'] for r in asked], [[str(workspace / 'a.txt')],
+                         [str(workspace / 'linked.txt'), os.path.realpath(elsewhere / 'data.txt')]])
 
     @unittest.skipUnless(sys.platform == 'win32', 'the ways Windows writes a path')
     def test_windows_spellings_of_a_path_outside_the_workspace_require_an_approval_card(self):

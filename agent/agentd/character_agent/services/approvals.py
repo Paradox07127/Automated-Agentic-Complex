@@ -145,8 +145,9 @@ class Call(NamedTuple):
                 return ("command", *kept), shlex.join(kept) + " …"
             return ("exactly", self.text), self.text
         if self.kind in ("read", "edit") and self.paths:
-            [folder, *others] = {path if os.path.isdir(path) else os.path.dirname(path) for path in self.paths}
-            return None if others or not os.path.isabs(folder) else ((self.kind, folder), folder)
+            folders = [path if os.path.isdir(path) else os.path.dirname(path) for path in self.paths]
+            [real, *others] = set(map(os.path.realpath, folders))  # Pi names a file behind a link by both of its paths
+            return None if others or not os.path.isabs(folders[0]) else ((self.kind, real), folders[0])
         return (("tool", self.text), self.text) if self.kind == "tool" else None
 
 

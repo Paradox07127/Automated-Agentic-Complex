@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 import sys
+import tempfile
 import threading
 import time
 import unittest
@@ -102,6 +103,17 @@ class ApprovalBrokerTest(unittest.TestCase):
         self.assertEqual(session_grant("Edit", {"file_path": tree + "/a.py"}, [tree])[0], ("edit", tree))
         self.assertIsNone(session_grant("Edit", {"file_path": tree + "/.claude/settings.json"}, [tree]))
         self.assertIsNone(session_grant("Edit", {"file_path": tree + "/a.py"}, [os.path.realpath("/x")]))
+
+    @unittest.skipIf(sys.platform == "win32", "its symlinks need a privilege")
+    def test_a_folder_reached_through_a_link_is_one_folder_to_allow(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "real").mkdir()
+            (root / "link").symlink_to(root / "real")
+            grant = lambda *paths: Call.of({"kind": "edit", "title": "write", "locations": [str(root / path) for path in paths]}).grant()  # noqa: E731
+            self.assertEqual(grant("link/a.txt", "real/a.txt"), (("edit", str(root / "real")), str(root / "link")))
+            self.assertEqual(grant("real/b.txt")[0], grant("link/a.txt")[0])
+            self.assertIsNone(grant("link/a.txt", "other/a.txt"))
 
     def test_a_yes_covers_a_later_call_that_differs_only_in_plain_words_or_numbers(self):
         key = lambda tool, tool_input: (session_grant(tool, tool_input, []) or [None])[0]  # noqa: E731
