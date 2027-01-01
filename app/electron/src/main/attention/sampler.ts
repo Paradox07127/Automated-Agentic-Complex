@@ -544,7 +544,7 @@ export class AttentionSampler {
       screenModeDecides: traits().screenModeDecidesFullscreen,
     });
     const callMic = this.callMic.update(raw.ts, raw.mic_active, raw.audio_clients, this.ports.ownPids());
-    if (sample.frontVideo !== true) {
+    if (sample.frontVideo !== true || this.paused || this.ports.hidden()) {
       this.videoActive = false;
       this.videoRect = null;
     } else if (front && (full || !this.videoActive)) {

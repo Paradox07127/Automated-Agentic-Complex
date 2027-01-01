@@ -296,7 +296,7 @@ SIGTERM 和 SIGINT 每次收到都调 `app.quit()`，和托盘的「退出 Agent
 - 「录屏或共享屏幕时把她藏起来」（`hide_on_screen_capture`）有三档：`always`（macOS 默认）、`together`（只有 Windows 有，也是它的默认）、`never`。Windows 上改它经 `set_render` 的 `hide_on_capture` 马上生效；`together` 只在实时桌面协作共享屏幕期间排除她（`src/main/renderer/captures.ts`），渲染器确认之前遮住她；`never` 时整个协作期间都遮住她。「游戏日常」用 MaaEnd 时，不管选哪一档都排除她：它看着整个屏幕玩。
 - 不带 `--config` 时的默认目录：支持目录 `%APPDATA%\local.agenticcomplex.companion`，agentd 状态目录 `%LOCALAPPDATA%\Agentic Complex\agentd`，页面日志 `%LOCALAPPDATA%\Agentic Complex\Logs`。
 - Windows helper 用 Win32/UI Automation 实现全部 op 类别，包括按住说话（`ops_voice.cpp`）、电脑控制（`ops_control.cpp`）、辅助功能读取（`ops_uia.cpp`）和 OCR（`ops_ocr.cpp`）。
-- 前台在放视频时，外壳用 `ax.video_rect` 问视频在窗口里的哪一块，她只让开那一块，两个系统相同，和「屏幕感知」开没开无关；答 null 时按整扇窗算。Windows helper 只认 Chromium 内核的网页（Chrome、Edge、Electron 应用）：UI Automation 不区分视频和网页里别的方块，它用 IAccessible2 的标签名辨认。前台窗口是浏览器的，它先用 `browser.front_tab` 的同一套判断（`browser_private.h`）看浏览器给窗口起的名字：是无痕窗口或认不出时不找，答 null；找完前台换了窗口也答 null。
+- 前台在放视频时，外壳用 `ax.video_rect` 问视频在窗口里的哪一块，她只让开那一块，两个系统相同，和「屏幕感知」开没开无关；她隐藏、锁屏或睡眠时不问。答 null 时按整扇窗算。Windows helper 只认 Chromium 内核的网页（Chrome、Edge、Electron 应用）：UI Automation 不区分视频和网页里别的方块，它用 IAccessible2 的标签名辨认。前台窗口是浏览器的，它先用 `browser.front_tab` 的同一套判断（`browser_private.h`）看浏览器给窗口起的名字：是无痕窗口或认不出时不找，答 null；找完前台换了窗口也答 null。
 - 角色页预览走 C3 的 `preview` 消息，帧是共享纹理，句柄由 `native/win/preview.cpp` 复制过来；安装器和更新由 Velopack（`vpk pack`）生成，不签名。
 
 ## 给 helper 加 op

@@ -695,6 +695,28 @@ test('on Windows too, a video in front puts the reflex on the rect the helper fi
   }
 });
 
+test('while she is hidden nothing looks for the video in the front window, and the first beat she is shown again does', async () => {
+  let hidden = true, hides = () => {};
+  const t = setup({ hidden: () => hidden, helper: { 'attention.sample': ok(sampleResult({ video_pids: [702] })),
+    'screens.list': () => { hides(); return SCREENS; }, 'ax.video_rect': ok({ rect: { x: 240, y: 220, width: 640, height: 360 } }) } });
+  const looks = () => t.ops().filter((op) => op === 'ax.video_rect').length;
+  t.sampler.agentd(true);
+  await t.second();
+  t.sampler.refresh();
+  await t.debounce();
+  assert.equal(looks(), 0);
+  hidden = false;
+  t.sampler.refresh();
+  await t.debounce();
+  assert.deepEqual([looks(), t.sampler.reflex?.rect.w], [1, 640]);
+  // Hidden while the beat reads the screens.
+  hides = () => { hidden = true; };
+  t.sampler.event('workspace.changed', { reason: 'screens' });
+  await t.debounce();
+  assert.deepEqual([hidden, looks()], [true, 1]);
+  t.sampler.agentd(false);
+});
+
 test('an indicator read while a capture of ours lit it tells of no one else\'s, also in a later beat that does not read it again', async () => {
   let own = true;
   const t = setup({ ownCaptureRecent: () => own, helper: { 'attention.sample': ok(sampleResult({ mic_active: false, camera_active: false, capture_indicator: true })) } });
