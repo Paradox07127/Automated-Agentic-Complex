@@ -111,7 +111,7 @@ static int decode(const wchar_t *path, uint64_t first, uint64_t end, FILE *out, 
 	if (SUCCEEDED(hr)) hr = partial->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
 	if (SUCCEEDED(hr)) hr = partial->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_Float);
 	if (SUCCEEDED(hr)) hr = reader->SetCurrentMediaType(AUDIO, nullptr, partial.Get());
-	if (FAILED(hr)) {
+	if (partial && FAILED(hr)) {
 		hr = partial->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_PCM);
 		if (SUCCEEDED(hr)) hr = reader->SetCurrentMediaType(AUDIO, nullptr, partial.Get());
 	}
@@ -212,7 +212,7 @@ static int decode(const wchar_t *path, uint64_t first, uint64_t end, FILE *out, 
 			hr = pull();
 			if (FAILED(hr)) return pulled(hr);
 		}
-		if (flags & MF_SOURCE_READERF_ENDOFSTREAM) break;
+		if ((flags & MF_SOURCE_READERF_ENDOFSTREAM) || at >= end) break;
 	}
 	hr = resampler->ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0);
 	if (SUCCEEDED(hr)) hr = resampler->ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0);

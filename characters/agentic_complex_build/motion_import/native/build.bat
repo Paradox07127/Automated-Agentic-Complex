@@ -30,7 +30,8 @@ rem Through a file: for /f would hand the quoted path with (x86) in it to cmd /c
 set "VS="
 set /p VS=<"%WORK%\vs-path.txt"
 if not defined VS (echo build.bat: no Visual Studio with the C++ x64 tools & rmdir /s /q "%WORK%" & exit /b 1)
-set "VSCMD_START_DIR=%WORK%"
+rem Left in the scratch directory, vcvars would keep rmdir from removing it.
+set "VSCMD_START_DIR=%CD%"
 call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
 if errorlevel 1 (echo build.bat: vcvars64.bat failed & rmdir /s /q "%WORK%" & exit /b 1)
 pushd "%WORK%" || (echo build.bat: cannot enter "%WORK%" & rmdir /s /q "%WORK%" & exit /b 1)
@@ -71,3 +72,4 @@ if "%CODE%"=="0" copy /y "%WORK%\%BUILT%" "%OUT%" >nul || set "CODE=1"
 rmdir /s /q "%WORK%"
 if not "%CODE%"=="0" (echo build.bat: cl failed with %CODE% & exit /b 1)
 echo build.bat: built "%OUT%"
+exit /b 0
