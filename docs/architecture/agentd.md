@@ -225,7 +225,7 @@ python3 agent/agentd/tools/install_hooks.py --uninstall   # 只拿掉它加的�
 - 给了 `--hook-script <路径>`（文件名必须是 macOS 的 `agentic-complex-hook`、Windows 的 `agentic-complex-hook.cmd`）时，命令用这个脚本代替 Python 和转发器，参数不变。外壳给用户的安装命令都这样装，指向 `<支持目录>/bin/` 下的脚本，并在每次启动 agentd 前把脚本改写成调用当前 agentd 的转发器，所以 agentd 换了位置 hook 照样能用。
 - macOS 上 Claude 用 `sh -c` 跑命令，按 `shlex` 转义；Windows 上这一组加 `"shell": "powershell"`。
 - 只认自己的组：在 `PermissionRequest` 上，组里只有一个命令型 hook，用这次的 `--url` 和 `--endpoint /hook/claude` 跑转发器（或 `agentic-complex-hook` 脚本）。用户自己的键、组和 hook 都不动、不换顺序；自己更早的审批组原地换新。`--uninstall` 删掉这一组。
-- 写法：经同目录临时文件改名替换，保留原权限；新建的文件为 0600。JSON 读不出或形状不对时退出 2，哪个文件都不改。`--dry-run` 打印自己的组的 diff，每加一组一行 `+ <事件>`、每删一组一行 `- <事件>`，再加上数目。
+- 写法：经同目录临时文件改名替换，保留原权限；新建的文件为 0600。JSON 读不出、形状不对，或别的程序在读和写之间改了它时退出 2，文件不动。`--dry-run` 打印自己的组的 diff，每加一组一行 `+ <事件>`、每删一组一行 `- <事件>`，再加上数目。
 - 功能页「Claude Code 桌面审批」的「卸载」走 `POST /integrations/hooks/disconnect`，`target` 只收 `"claude"`，回 `{"target", "installed": false}`；`/diag/state` 的 `hooks.claude.installed` 表示 Claude Code 设置里有没有审批 hook。外壳经 `app.info` 的 `hookInstallSteps` 把安装命令交给网页功能页，命令用宿主解析出的 Python 和 agentd 组件里的 `tools/install_hooks.py`。
 
 ### 手动接 hook 测试

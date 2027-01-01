@@ -1,4 +1,5 @@
 import contextlib
+import copy
 import http.server
 import io
 import json
@@ -9,7 +10,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD / "tools"))
@@ -144,7 +147,36 @@ class DisconnectTest(InstallerCase):
         self.assertEqual(real.read_bytes(), unchanged)
 
 
+    def test_a_setting_saved_while_the_hook_is_put_in_or_taken_out_is_kept(self):
+        self.write_json(self.settings, USER_SETTINGS)
+        self.run_tool()
+        installed = self.read_json(self.settings)
+        for start, change in ((USER_SETTINGS, lambda: self.run_tool()[0]), (installed, lambda: self.run_tool("--uninstall")[0]),
+                              (installed, lambda: install_hooks.disconnect(self.settings, URL))):
+            self.write_json(self.settings, start)
+            saved = {**start, "model": "sonnet"}
+
+            def copied(value):  # both ways copy the settings they read before they change them
+                self.write_json(self.settings, saved)
+                return copy.deepcopy(value)
+
+            with patch.object(install_hooks, "copy", SimpleNamespace(deepcopy=copied)):
+                try:
+                    self.assertEqual(change(), 2)
+                except install_hooks.Refused:
+                    pass
+            self.assertEqual(self.read_json(self.settings), saved)
+
+
 class ClaudeInstallTest(InstallerCase):
+    def test_a_second_copy_of_the_hook_that_goes_is_counted(self):
+        self.write_json(self.settings, USER_SETTINGS)
+        self.run_tool()
+        twice = self.read_json(self.settings)
+        twice["hooks"]["PermissionRequest"] *= 2
+        self.write_json(self.settings, twice)
+        self.assertIn("0 added, 1 removed", self.run_tool()[1])
+
     def test_install_appends_the_one_approval_group_and_keeps_everything_else(self):
         original = self.write_json(self.settings, USER_SETTINGS)
         before = access(self.settings)

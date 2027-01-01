@@ -5,6 +5,7 @@ The one hook is a synchronous PermissionRequest hook: Claude waits for the deskt
 file stays.
 """
 import argparse
+from collections import Counter
 import copy
 import difflib
 import json
@@ -82,28 +83,27 @@ def report(path, before, after, url):
                                       str(path), str(path), lineterm=""))
     event = approval_hooks.APPROVAL_EVENT
     was, now = old.get(event, []), new.get(event, [])
-    removed, added = sum(g not in now for g in was), sum(g not in was for g in now)
+    kept = sum((Counter(map(json.dumps, was)) & Counter(map(json.dumps, now))).values())
+    removed, added = len(was) - kept, len(now) - kept
     lines += [f"- {event}"] * removed + [f"+ {event}"] * added
     print("\n".join([*lines, f"{path}: {added} added, {removed} removed"]) if lines else f"{path}: no change")
 
 
-def write(path, data):
+def write(path, before, after):
+    """before: what load gave; a file that another program changed since then is left alone."""
+    if load(path) != before:
+        raise Refused(f"{path}: another program changed it at the same moment, try again")
     mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o600
-    atomic_write_json(path, data, mode, newline=True, indent=2)
+    atomic_write_json(path, after, mode, newline=True, indent=2)
 
 
 def disconnect(path, url):
     path = Path(path).expanduser().resolve()
-    original = path.read_bytes() if path.exists() else None
     before = load(path)
     after = copy.deepcopy(before or {})
     approval_hooks.remove_groups(after, url)
-    if after == (before or {}):
-        return
-    # Refuse to overwrite settings another application edited during preparation.
-    if path.read_bytes() != original:
-        raise Refused("hook settings changed; retry after refreshing")
-    write(path, after)
+    if after != (before or {}):
+        write(path, before, after)
 
 
 def main(argv=None):
@@ -141,14 +141,14 @@ def main(argv=None):
             approval_hooks.remove_groups(after, args.url)
         else:
             install(after, hook_entry(args), args.url, path)
+        report(path, before, after, args.url)
+        if not args.dry_run and after != (before or {}):
+            write(path, before, after)
+            print(f"wrote {path}")
     except Refused as e:
         print(f"{e}; nothing changed", file=sys.stderr)
         return 2
 
-    report(path, before, after, args.url)
-    if not args.dry_run and after != (before or {}):
-        write(path, after)
-        print(f"wrote {path}")
     if args.dry_run:
         print("dry run: nothing written")
     return 0
