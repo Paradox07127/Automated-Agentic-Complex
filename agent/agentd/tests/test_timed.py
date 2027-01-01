@@ -138,6 +138,14 @@ class TimedTest(unittest.TestCase):
         kept = self.timed.get(item["id"])
         self.assertEqual((kept["last_error"], kept["state"], kept["at"], kept["last_run_at"]), ("missed", "on", item["at"] + 86400, None))
 
+    def test_a_missed_time_does_not_take_the_next_one_that_is_minutes_old_with_it(self):
+        self.now = at(5, 12)
+        tell, work = self.timed.add("吃药", clock="09:00", days=EVERY_DAY), self.work(clock="09:00", days=EVERY_DAY)
+        self.now = at(7, 9, minute=4)
+        timed = self.start()
+        self.assertEqual([item["id"] for item in timed.due()[1]], [tell["id"]])
+        self.assertEqual([[item["id"] for item in found] for found in timed.due()], [[tell["id"]], [], [work["id"]]])
+
     def test_what_waits_for_a_session_comes_due_only_for_the_one_it_names(self):
         def waits(text, **event):
             return self.timed.add(text, event={"kind": "session_done", **event})["id"]

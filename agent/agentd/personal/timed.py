@@ -276,18 +276,20 @@ class Timed:
                         self._set(item["id"], at=now)
 
     def due(self, ready=True):
-        """(reminders to tell now, reminders missed, work to start now). Missed work is only marked; without ready no work is."""
+        """(reminders to tell now, reminders missed, work to start now). Missed work is only marked; without ready no work is.
+        What is missed moves on to its first time that is not, which may have come too: the next call finds it."""
         tell, missed, work = [], [], []
         with self.lock:
             now = self.clock()
             for item in self._items("state = 'on' AND at <= ? AND (does = 'tell' OR ?)", now, ready):
-                late = now - item["at"] > LATE[item["does"]] and not self.sleep[0] <= item["at"] <= self.sleep[1]
+                oldest = now - LATE[item["does"]]
+                late = item["at"] < oldest and not self.sleep[0] <= item["at"] <= self.sleep[1]
                 if item["does"] == "work" and not late:
                     work.append(item)
                     continue
                 with self._writing():
                     if item["does"] == "work":
-                        self._lapse(item, now, OVER)
+                        self._lapse(item, oldest, OVER)
                         continue
                     (missed if late else tell).append(self._set(item["id"], state="missed" if late else "due", last_run_at=now,
                                                                 seen_at=None, handled_at=None))
@@ -299,7 +301,7 @@ class Timed:
                                         (f"timed:{item['id']}:{item['at']}", item["id"],
                                          json.dumps("missed" if late else "done"), item["at"]))
                         if late:
-                            self._set(item["id"], **self._after(item, now))
+                            self._set(item["id"], **self._after(item, oldest))
         return tell, missed, work
 
     def skip_due(self):

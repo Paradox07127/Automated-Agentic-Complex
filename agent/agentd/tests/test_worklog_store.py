@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import datetime
 import json
 from pathlib import Path
+import sqlite3
 import sys
 import tempfile
 from types import SimpleNamespace as NS
@@ -37,6 +38,17 @@ class WorkLogStoreTest(unittest.TestCase):
     def segment(self, key="s1", start=T0, requires=("window_text",)):
         return self.log.add_segment("agent_session", key, start, start + 600, input_sha256="h", requires=requires,
                                     sources=["obs-1"], agent="claude", project="Endfield", cwd="/w")
+
+    def test_a_report_that_cannot_be_dismissed_leaves_its_week_and_the_store_as_they_were(self):
+        report = {"headline": "h", "body": {}, "inject": "", "partial": False, "requires": []}
+        self.log.put_day("day", TODAY, {**report, "sources": [self.segment()]})
+        self.log.put_day("week", "2026-11-02", {**report, "sources": [f"aster-day-{TODAY}"]})
+        before = self.db.execute("SELECT * FROM day_summaries ORDER BY id").fetchall()
+        self.db.execute("CREATE TEMP TRIGGER full BEFORE INSERT ON day_summaries BEGIN SELECT RAISE(ABORT, 'full'); END")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.log.dismiss_day(TODAY)
+        self.assertFalse(self.db.in_transaction)
+        self.assertEqual(self.db.execute("SELECT * FROM day_summaries ORDER BY id").fetchall(), before)
 
     def test_the_words_said_to_a_coding_tool_no_longer_tie_a_record_to_typed_text(self):
         both, summaries = ["agent_sessions", "typed_text"], "tl-1793800200"

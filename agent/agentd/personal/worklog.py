@@ -34,12 +34,6 @@ def _row(columns, row):
     return item
 
 
-def _day_row(row):
-    day = _row(DAY_COLUMNS, row)
-    day["partial"] = bool(day["partial"])
-    return day
-
-
 def _strings(value):
     if isinstance(value, str):
         yield value
@@ -83,7 +77,7 @@ class WorkLog:
         windows = made_from(body.pop("windows", []), json.loads(requires))
         texts = [headline, inject, *_strings(body), *(window["title"] for window in windows)]
         made_of = [(windows, [])] + [
-            self._judged("session_summaries" if source.startswith("ses-") else "day_summaries", source)
+            self._judged("day_summaries" if "-day-" in source else "session_summaries", source)
             for source in json.loads(sources) if period == "week" or source.startswith("ses-")]
         return ([source for sources, _ in made_of for source in sources],
                 texts + [text for _, more in made_of for text in more])
@@ -123,7 +117,7 @@ class WorkLog:
                "end": end, "status": "unknown", "title": "", "body": "{}", "requires": _dump(sorted(set(requires))),
                "sources_sha256": digest(list(sources)), "input_sha256": input_sha256, "state": "pending", "created_at": now,
                "updated_at": now}
-        with self.lock:
+        with self.lock, self.db:
             if self._stale(generation):
                 return None
             self.db.execute(
@@ -132,7 +126,6 @@ class WorkLog:
                 " requires = excluded.requires, sources_sha256 = excluded.sources_sha256,"
                 " state = CASE WHEN input_sha256 = excluded.input_sha256 THEN state ELSE 'pending' END,"
                 " input_sha256 = excluded.input_sha256, updated_at = excluded.updated_at", tuple(row.values()))
-            self.db.commit()
         return ident
 
     def session_hidden(self, kind, session_key, start):
@@ -150,7 +143,7 @@ class WorkLog:
     def complete_segment(self, session_id, result, state="completed", model=None, generation=None):
         """result None: state is failed or skipped."""
         now = self.clock()
-        with self.lock:
+        with self.lock, self.db:
             if self._stale(generation):
                 return False
             if result is None:
@@ -161,7 +154,6 @@ class WorkLog:
                     "UPDATE session_summaries SET title = ?, status = ?, body = ?, state = ?, attempts = attempts + 1,"
                     " model = ?, updated_at = ? WHERE id = ?",
                     (result["title"], result.get("status") or "unknown", _dump(result), state, model, now, session_id))
-            self.db.commit()
         return cursor.rowcount == 1
 
     def _sessions(self, where, *args):
@@ -193,18 +185,18 @@ class WorkLog:
                "inject": summary["inject"], "partial": int(summary["partial"]), "sources": _dump(summary["sources"]),
                "requires": _dump(sorted(set(summary["requires"]))), "state": state, "model": model,
                "generated_at": self.clock()}
-        with self.lock:
+        with self.lock, self.db:
             if self._stale(generation):
                 return None
             self.db.execute(f"INSERT OR REPLACE INTO day_summaries ({', '.join(row)})"
                             f" VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
-            self.db.commit()
         return ident
 
     def _days(self, where, args, character_id=None):
-        return [_day_row(row) for row in self._shown("day_summaries", self.db.execute(
+        days = [_row(DAY_COLUMNS, row) for row in self._shown("day_summaries", self.db.execute(
             f"SELECT {', '.join(DAY_COLUMNS)} FROM day_summaries WHERE character_id = ? AND state = 'completed' AND {where}",
             (character_id or self.character(), *args)).fetchall())]
+        return [{**day, "partial": bool(day["partial"])} for day in days]
 
     def day(self, date, period="day"):
         with self.lock:
@@ -229,7 +221,7 @@ class WorkLog:
 
     def dismiss_day(self, date, period="day"):
         """Its text goes; the row stays, so it is not written again."""
-        with self.lock:
+        with self.lock, self.db:
             self.generation += 1
             self._hand_over("character_id = ? AND period = ? AND date = ?", (self.character(), period, date))
             self.put_day(period, date, {"headline": "", "body": {}, "inject": "", "partial": False,
