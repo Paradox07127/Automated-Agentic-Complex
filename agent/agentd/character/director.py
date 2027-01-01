@@ -738,7 +738,7 @@ class Director:
         if place == (guiding and guiding["place"]):
             return
         at_user = place is not None and place.get("gesture") == "user"
-        if place is None or at_user:
+        if place is None or place.get("act") or place.get("gesture") in ("user", "look", "think"):
             ink, self._ink = self._running(self._ink), None
             if ink is not None:
                 self.port.request_end(ink, "_follow_guide")
@@ -781,7 +781,7 @@ class Director:
             return
         if gesture == "unit" or gesture == "live" and not self._reaches(scene, found[0]):
             self._keep_unit(s, now, found[0])
-            if guiding["unit"]:
+            if guiding["unit"] and not guiding["place"].get("act"):
                 self._draw(s, now)
             return
         stands = found is None or gesture == "live" or self._ink is not None \
@@ -931,7 +931,7 @@ class Director:
 
     def _point(self, s, now):
         guiding, chooser = self._guiding, self.port.chooser
-        drawing = self._draw(s, now)
+        drawing = None if guiding["place"].get("act") else self._draw(s, now)
         if drawing is not None:
             guiding["pointed"] = drawing
             return

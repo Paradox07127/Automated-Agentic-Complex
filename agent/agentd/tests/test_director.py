@@ -536,33 +536,64 @@ class ThinkingTest(DirectedCase):
 
 
 class InkTest(DirectedCase):
-    def test_her_drawing_motion_closes_a_while_after_her_explanation_and_the_strokes_stay(self):
+    def start(self, **units):
         root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, root)
         pack = acting_pack(root)
         edit(pack, "animation/intent-motion-map.json", lambda d: d.update(ink_clip="doze_start"))
-        self.connect("demo", {"perform": True})
+        self.connect("demo", {"perform": True, **units})
         self.wear(MotionChooser(pack))
+        self.spatial.chooser.pack.unit = bool(units)
         self.spatial._enter = False  # no entrance
         self.directed()
-        frame, drawn, time = GuideUnitTest.shared(), [], Timers()
         self.scene({"display_id": 1, "y_down": True, "body": {"x": 560, "y": 200, "w": 60, "h": 160}, "windows": [
             {"window_id": 101, "generation": 1, "display_id": 1, "order": 0, "edges": [], "frame": {"x": 500, "y": 100, "w": 400, "h": 300}}]})
+        drawn, time = [], Timers()
         guide = Guide(lambda event, data: drawn.append(data["annotations"]), timer=time)
         guide.on_change(self.spatial.director.guided)
         reactor = Reactor(lambda: None, guide, lambda *_: None, "en", None, lambda: 0, False, None, lambda: False, None)
         self.run_clock(3)
-        reactor.draw(Command("note", ("a", 600, 200, 80, 40, "June")), frame)
+        return reactor, drawn, time
+
+    def test_her_drawing_motion_closes_a_while_after_her_explanation_and_the_strokes_stay(self):
+        reactor, drawn, time = self.start()
+        reactor.draw(Command("note", ("a", 600, 200, 80, 40, "June")), GuideUnitTest.shared())
         reactor.ended("answer")
         for _ in range(4):
             self.step(1)
-        [ink] = [m for m in self.performs() if m["clip"]["id"] == "doze_start"]
+        [ink] = self.inks()
         self.assertEqual(self.cancels(), [])
         time.go(LINGER + 1)
         self.step(1)
-        self.assertEqual(([c for c in self.cancels() if c[0] == ink["behavior_id"]], [a["kind"] for a in drawn[-1]]),
-                         ([(ink["behavior_id"], "exit", "request_end")], ["note"]))
+        self.assertEqual(([c for c in self.cancels() if c[0] == ink], [a["kind"] for a in drawn[-1]]),
+                         ([(ink, "exit", "request_end")], ["note"]))
         self.assertValid()
+
+    def inks(self):
+        return [m["behavior_id"] for m in self.performs() if m["clip"]["id"] == "doze_start"]
+
+    def test_a_click_far_or_near_gets_no_drawing_motion_as_that_holds_her_head(self):
+        reactor, _, _ = self.start(dispatch_unit=True)
+        for x in (880, 600):
+            reactor.press(GuideUnitTest.shared(), x, 200)
+            for _ in range(3):
+                self.step(1)
+            self.assertEqual((len([m for m in self.sent if m["type"] == "dispatch_unit"]), self.inks()), (1, []), x)
+        self.assertValid()
+
+    def test_a_click_or_the_next_request_after_she_drew_ends_her_drawing_motion(self):
+        frame = GuideUnitTest.shared()
+        for name, then in (("click", lambda r: r.press(frame, 640, 260)), ("request", lambda r: r.listen(frame, lambda: True))):
+            with self.subTest(name):
+                self.setUp()
+                reactor, _, _ = self.start()
+                reactor.draw(Command("note", ("a", 600, 200, 80, 40, "June")), frame)
+                self.step(1)
+                [ink] = self.inks()
+                then(reactor)
+                self.step(1)
+                self.assertEqual([c for c in self.cancels() if c[0] == ink], [(ink, "exit", "request_end")])
+                self.assertValid()
 
 
 class WindowTopTest(DirectedCase):
