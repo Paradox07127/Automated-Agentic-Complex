@@ -459,12 +459,11 @@ class SpeechRelay:
             if utterance is None:
                 return ""
             clauses = [self._played_as(c) for c in utterance.clauses]
+            began = max((n for n, c in enumerate(clauses) if c.began), default=-1)
             for n, clause in enumerate(clauses):
                 # The host plays them in order: one it was playing when a later one began playing was played whole,
                 # though its own end receipt was lost or is still on its way. A later one with no playback proves nothing.
-                over = clause.played in PLAYING and any(
-                    later.began or later.played_samples > 0
-                    for later in clauses[n + 1:])
+                over = n < began and (clause.played in PLAYING or clause.played == "unknown" and clause.receipt_at is None)
                 if over or clause.played == "ended":
                     parts.append(unsounded(clause.text))
                 elif clause.interrupted or clause.played in ("unknown", "interrupted", "failed") or clause.replaces is not None:
@@ -627,11 +626,12 @@ class SpeechRelay:
             return [clauses for clauses in left if clauses]
 
     def busy(self):
-        """Whether the latest speech or a clause of the latest utterance streams, plays or waits to."""
+        """Whether the latest speech, or a clause of the latest utterance or of one that may play to its end, streams,
+        plays or waits to."""
         with self._lock:
-            utterance = self._utterance
-            return self._playing(self._current) \
-                or utterance is not None and any(self._playing(c) for c in utterance.clauses)
+            return self._playing(self._current) or any(
+                self._playing(c) for u in self._utterances.values()
+                if u is self._utterance or u.policy == "clause_end" for c in u.clauses)
 
     def played(self):
         """The avatar host's latest receipt state for the latest speech; None before any."""
@@ -674,8 +674,8 @@ class SpeechRelay:
                 speech.interrupted = True
             elif state == "ended":
                 speech.interrupted = False  # it played to its end before a cut that marked it
-            speech.played, speech.receipt_at = state, self.clock()
             speech.played_samples = round(sample * SAMPLE_RATE / rate)
+            speech.played, speech.receipt_at = state, self.clock()
             speech.began = speech.began or state in PLAYING or speech.played_samples > 0
             if speech.replaced_by is not None and not self._utterances[speech.v2["utterance_id"]].cut \
                     and not (state == "ended" and self._drop_repeat(speech)):
@@ -695,6 +695,7 @@ class SpeechRelay:
         for clause in utterance.queue:
             clause.v2["clause_index"] -= 1
         repeat.state, repeat.prepared = "ready", None
+        repeat.played, repeat.receipt_at, repeat.began = speech.played, speech.receipt_at, True
         repeat.done.set()
         self._wake.notify_all()
         return True

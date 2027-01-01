@@ -383,6 +383,39 @@ class UtteranceTest(unittest.TestCase):
                                  [(text, n, 2) for n, text in enumerate(texts[1:])])
                 self.assertEqual((relay.heard_utterance(utterance_id), relay.interrupted()), (texts[0], None))
 
+    def test_a_clause_the_user_heard_whole_settles_as_that_whatever_receipt_was_lost(self):
+        now = [0.0]
+        _, relay = self.relay()
+        relay.clock = lambda: now[0]
+        with self.subTest("its end was never told and the next one plays"):
+            utterance_id, ids = self.spoken(relay, ["第一句。", "第二句。"])
+            self.states(relay, utterance_id, 2)
+            relay.receipt(ids[0], "started", 24000, 48000)
+            now[0] += 60
+            self.assertFalse(relay.busy())
+            relay.receipt(ids[1], "started", 0, 48000)
+            relay.receipt(ids[1], "ended", 89600, 48000)
+            self.assertEqual(relay.heard_utterance(utterance_id), "第一句。第二句。")
+        with self.subTest("its end was told once its repeat was queued, in a line whose stream broke"):
+            utterance_id, ids = self.spoken(relay, ["第一句。", "第二句。"])
+            self.states(relay, utterance_id, 2)
+            relay.receipt(ids[0], "interrupted", 24000, 48000, "speech_stream_cancelled")
+            relay.receipt(ids[1], "started", 0, 48000)
+            relay.hold(60)
+            self.assertFalse(relay.was_cut(utterance_id))
+            self.assertEqual(relay.receipt(ids[1], "ended", 89600, 48000), (True, None))
+            self.assertTrue(relay.was_cut(utterance_id))
+
+    def test_she_talks_while_a_clause_of_the_line_before_still_plays_to_its_end(self):
+        _, relay = self.relay()
+        before, ids = self.spoken(relay, ["第一句。", "第二句。"], interrupt_policy="clause_end")
+        self.states(relay, before, 2)
+        relay.receipt(ids[0], "started", 0, 48000)
+        relay.begin_utterance("line-2")
+        self.assertTrue(relay.busy())
+        relay.receipt(ids[0], "ended", 89600, 48000)
+        self.assertFalse(relay.busy())
+
     def test_a_long_reply_can_be_held_and_stopped_while_the_first_clause_plays(self):
         tts, relay, _ = self.held(1)
         first = "先读完这一句。"
