@@ -16,7 +16,7 @@ import styles from './ModSettings.module.css';
 
 interface ModSettingsProps {
   character: string;
-  appearance: { id: string; name: string };
+  appearance: string;
   settings: ModSettingRow[];
   /** Why it is read only (角色未运行, 切换中); null when it is not. */
   ro: string | null;
@@ -53,7 +53,7 @@ const valuesQuery = (character: string) => ({
   gcTime: 0,
 });
 
-export function ModSettings({ character, appearance: { id }, settings, ro, toast }: ModSettingsProps) {
+export function ModSettings({ character, appearance, settings, ro, toast }: ModSettingsProps) {
   const { t } = useTranslation(['character', 'common']);
   const qc = useQueryClient();
   const stored = useQuery(valuesQuery(character));
@@ -86,15 +86,15 @@ export function ModSettings({ character, appearance: { id }, settings, ro, toast
   const groupRefs = useRef<Record<string, HTMLElement | null>>({});
 
   if (stored.isPending) return null;
-  const values: ModSettingValues = Object.assign({}, stored.data?.appearances[id], ...pending.filter((c) => c.character === character && c.appearance === id).map((c) => c.values));
+  const values: ModSettingValues = Object.assign({}, stored.data?.appearances[appearance], ...pending.filter((c) => c.character === character && c.appearance === appearance).map((c) => c.values));
   const value = (s: ModSettingRow) => values[s.id] ?? s.default;
   const moved = (s: ModSettingRow) => value(s) !== s.default;
   const failedRead = stored.isError ? shellReason(stored.error) : null;
   const lockWhy = ro ?? failedRead;
   const off = lockWhy != null;
-  const adjusted = change.variables?.appearance === id ? change.data?.adjusted : undefined;
+  const adjusted = change.variables?.appearance === appearance ? change.data?.adjusted : undefined;
 
-  const send = (c: Pick<Change, 'values' | 'done' | 'fail'>) => change.mutateAsync({ character, appearance: id, settings, ...c }).then(() => true, () => false);
+  const send = (c: Pick<Change, 'values' | 'done' | 'fail'>) => change.mutateAsync({ character, appearance, settings, ...c }).then(() => true, () => false);
 
   const reset = (title: string, rows: ModSettingRow[]) => (
     <Btn

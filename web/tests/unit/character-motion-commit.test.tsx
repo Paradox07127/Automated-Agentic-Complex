@@ -5,6 +5,7 @@ import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { MOTIONS } from '../../src/mock/character';
 import type { Toast } from '../../src/shell/feedback';
 import { useMotions } from '../../src/pages/character/useMotions';
+import { WithQuery } from './withQuery';
 
 let bridge: AgenticComplexBridge;
 
@@ -21,7 +22,8 @@ afterEach(() => {
 describe('her motions on the page', () => {
   const nod = MOTIONS.find((a) => a.id === 'nod')!;
   const hook = (toast: Toast = () => {}) =>
-    renderHook(({ character }) => useMotions({ character, actions: MOTIONS, toast }), { initialProps: { character: 'si' } });
+    renderHook(({ character, actions }) => useMotions({ character, actions, toast }),
+      { initialProps: { character: 'si', actions: MOTIONS }, wrapper: WithQuery });
 
   it('keeps the newer flip when the answer to an older one lands after it', async () => {
     const answers: Array<(r: { switches: Record<string, boolean>; adjusted: [] }) => void> = [];
@@ -53,7 +55,7 @@ describe('her motions on the page', () => {
     const { result, rerender } = hook(toast);
     act(() => result.current.apply(nod, !nod.enabled));
     act(() => result.current.apply(nod, !nod.enabled));
-    rerender({ character: 'wei' });
+    rerender({ character: 'wei', actions: MOTIONS });
     await act(async () => answers[0]!.taken({ switches: { nod: !nod.enabled }, adjusted: [{ id: 'nod', reason: 'required' }] }));
     await act(async () => answers[1]!.failed(new Error('offline')));
     expect(result.current.value(nod)).toBe(nod.enabled);

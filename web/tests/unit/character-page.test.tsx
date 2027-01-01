@@ -96,6 +96,13 @@ it('keeps a damaged package manageable without letting the user activate it', as
   await mount('&pkg=damaged');
   await click(await screen.findByRole('button', { name: '全部角色' }));
   expect(isDisabled(await within(screen.getByRole('dialog', { name: '全部角色' })).findByRole('button', { name: '未命名角色包' }))).toBe(true);
+  // By keyboard: 全部角色, its cards, then 隐藏界面; a pick leaves the focus on 全部角色.
+  const key = screen.getByRole('button', { name: '全部角色' }), cards = screen.getByRole('dialog', { name: '全部角色' });
+  expect(cards.compareDocumentPosition(screen.getByRole('button', { name: '隐藏界面' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const card = cards.querySelector<HTMLElement>('[aria-current="true"]')!;
+  card.focus();
+  await click(card);
+  expect([screen.queryByRole('dialog', { name: '全部角色' }), document.activeElement]).toEqual([null, key]);
 });
 
 it('asks before 卸载 and stops reading the removed operator’s profile', async () => {

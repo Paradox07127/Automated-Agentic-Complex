@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CharacterEntry } from '../../src/bridge';
-import { HeadStrip as CharacterHeadStrip, type HeadStripProps as CharacterHeadStripProps } from '../../src/pages/character/HeadStrip';
+import { HeadStrip as CharacterHeadStrip } from '../../src/pages/character/HeadStrip';
 import { HeadStrip, type HeadStripProps } from '../../src/ui/game';
 import { isDisabled } from './dom';
 
@@ -57,7 +58,7 @@ describe('the character page header', () => {
     { id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: [] },
     { id: 'voice_a', name: '示例甲', en: 'VOICE_A', active: false, voice: true, appearances: [] },
   ];
-  const page = (p: Partial<CharacterHeadStripProps> = {}) =>
+  const page = (p: Partial<ComponentProps<typeof CharacterHeadStrip>> = {}) =>
     render(<CharacterHeadStrip roster={ROSTER} current="si" pending={null} offline={false} importing={false} onPick={() => {}} onImport={() => {}} onExport={() => {}} onRemove={() => {}} {...p} />);
   const item = (name: string) => screen.getByRole('menuitem', { name: new RegExp(`^${name}`) });
 

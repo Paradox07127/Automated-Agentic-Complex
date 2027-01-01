@@ -1,10 +1,11 @@
 // 角色页「外观 → 模组设置」: the current appearance's switches from agentd's mod-settings table, one row each under its category, set through avatar.modSettings.set.
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18next from '../../src/i18n';
 import { MOD_SETTINGS } from '../../src/mock/fixtures';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
+import { useModTable } from '../../src/pages/character/LookPane';
 import type { OperatorProps } from '../../src/pages/character/Operator';
 import { toast as pushToast, ToastHost } from '../../src/shell/toast';
 import { OperatorPage } from './operatorPage';
@@ -43,6 +44,22 @@ async function wear(appearance: string, toast?: OperatorProps['toast']) {
 }
 
 describe('角色页 · 模组设置', () => {
+  it('reads the table again after a later read failed: at once, then when 外观 opens again', async () => {
+    const table = { appearances: { summer: { settings: [{ id: 'coat', name: '外套', category: 'clothing', default: 1, values: [] }] } } };
+    const get = vi.spyOn(bridge.agentd, 'request').mockResolvedValue({ status: 200, body: table } as never);
+    const { result, rerender } = renderHook(({ on }) => useModTable('si', on), { initialProps: { on: true } });
+    await waitFor(() => expect(Object.keys(result.current.looks)).toEqual(['summer']));
+    get.mockResolvedValue({ status: 503, body: {} } as never);
+    await act(async () => void (await result.current.reload()));
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(3));
+    expect(result.current.failed).not.toBeNull();
+    get.mockResolvedValue({ status: 200, body: { appearances: { ...table.appearances, winter: table.appearances.summer } } } as never);
+    rerender({ on: false });
+    rerender({ on: true });
+    await waitFor(() => expect(Object.keys(result.current.looks)).toEqual(['summer', 'winter']));
+    expect([result.current.failed, get.mock.calls.length]).toEqual([null, 4]);
+  });
+
   it('changes nothing while the stored values cannot be read, without a retry key, and reads them again when the tab opens again', async () => {
     const get = vi.spyOn(bridge.avatar.modSettings, 'get').mockRejectedValueOnce({ code: 'failed', detail: '与角色的连接已断开' });
     const set = vi.spyOn(bridge.avatar.modSettings, 'set');

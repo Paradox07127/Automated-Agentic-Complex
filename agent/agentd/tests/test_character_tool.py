@@ -44,3 +44,12 @@ class InstallTests(unittest.TestCase):
         write_json(source / "animation/expression-availability.json", dict(poses=[
             dict(name="face_emotion_smile", adaptable=True), dict(name="face_emotion_cry", adaptable=False), dict(name="face_mouth_a", adaptable=True)]))
         self.assertEqual(character_tool.contents(Package(pack(source)), self.root / "scratch")["expressions"], 1)
+
+    def test_the_import_window_gets_her_identity_as_text_whatever_the_card_holds(self):
+        source = self.root / "base"; published(source)
+        path = source / "persona/card.json"
+        def identity(value):
+            write_json(path, dict(read_json(path), identity=value))
+            return character_tool.contents(Package(pack(source)), self.root / "scratch")["persona"]
+        self.assertIsInstance(identity(dict(job="guard")), str)
+        self.assertEqual(identity(None), "")

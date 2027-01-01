@@ -1,5 +1,5 @@
-import { useContext, useEffect, useRef, useState } from 'react';
-import { QueryClientContext } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import { pad2 } from '../../../../protocol/ui-bridge/time.mts';
 import { getBridge, type CharacterAppearance, type CharacterEntry } from '../../bridge';
@@ -85,7 +85,7 @@ export function useModTable(character: string, on: boolean): { looks: ModLooks; 
       },
     );
   };
-  const settled = have && !read.unreadable;
+  const settled = have && !read.unreadable && failedOf?.character !== character;
   useEffect(() => {
     if (on && character && !settled) void reload();
   }, [character, on, settled]);
@@ -158,9 +158,9 @@ export function LookPane(p: LookPaneProps) {
   const shown = waiting ? undefined : (p.appearances.find((l) => l.id === picked?.id) ?? worn);
   const shownImported = shown?.kind === 'imported';
   // The thumbnails are taken after an import or on first open: the roster is read again on entering and when the shell says hers changed.
-  const qc = useContext(QueryClientContext);
+  const qc = useQueryClient();
   useEffect(() => {
-    const reread = () => void qc?.invalidateQueries({ queryKey: ROSTER_KEY });
+    const reread = () => void qc.invalidateQueries({ queryKey: ROSTER_KEY });
     reread();
     return getBridge().character.onLooks((e) => e.character === p.character && reread());
   }, [qc, p.character]);
@@ -288,7 +288,7 @@ export function LookPane(p: LookPaneProps) {
       {p.tab === 'mod' && p.mods && (
         <>
           {landed && landedOnMod && <Landed outfit={landed} switches={p.mods.length} onDismiss={p.onDismiss} />}
-          <ModSettings character={p.character} appearance={worn ?? { id: p.lookId, name: p.lookId }} settings={p.mods} ro={p.ro} toast={p.toast} />
+          <ModSettings character={p.character} appearance={p.lookId} settings={p.mods} ro={p.ro} toast={p.toast} />
         </>
       )}
       {p.tab === 'mod' && !p.mods && p.modsFailed != null && <ErrBar message={t('look.modsFailed', { error: p.modsFailed })} />}

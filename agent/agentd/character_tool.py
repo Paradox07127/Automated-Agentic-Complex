@@ -42,7 +42,7 @@ def contents(package, scratch):
                 motions=sum(len(rows(section, "actions.json", "actions")) for section in ("animation", "interaction")),
                 expressions=len(pack_rows.emotions(rows("animation", "expression-availability.json", "poses"))),
                 voice_languages=sorted(voice["model"]["languages"]) if "model" in voice else [voice["language"]] if voice else [],
-                persona=package.card()["identity"], bytes=package.path.stat().st_size, origin=package.document.get("origin"))
+                persona=str(package.card()["identity"] or ""), bytes=package.path.stat().st_size, origin=package.document.get("origin"))
 
 
 def package_files(path):

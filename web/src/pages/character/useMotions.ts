@@ -1,5 +1,5 @@
-import { createElement, Fragment, useContext, useEffect, useRef, useState } from 'react';
-import { QueryClientContext } from '@tanstack/react-query';
+import { createElement, Fragment, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { getBridge, type ActionProgress, type AvatarAction } from '../../bridge';
 import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
@@ -108,7 +108,7 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
   const progress = reported ? reported.tS / reported.durationS : null;
   const clock = play && !reported && !o.playing && dur != null ? { t0: play.t0, ms: dur } : null;
 
-  const qc = useContext(QueryClientContext);
+  const qc = useQueryClient();
 
   useEffect(() => {
     if (!play || play.loop || play.reported || o.playing) return;
@@ -131,7 +131,7 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
       .avatar.setActionSwitches(o.character, { [a.id]: on })
       .then(
         (r) => {
-          void qc?.invalidateQueries({ queryKey: ['character', 'motions'] });
+          void qc.invalidateQueries({ queryKey: ['character', 'motions'] });
           if (shown.current !== of) return;
           // agentd's table is the truth: it may keep a required or missing action as it was. Each answer has all of it.
           if (n > flips.current.landed) {

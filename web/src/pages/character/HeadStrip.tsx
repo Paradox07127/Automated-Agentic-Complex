@@ -10,7 +10,7 @@ import type { ImportState } from '../../../../protocol/ui-bridge/motion.mts';
 import styles from './HeadStrip.module.css';
 import pop from './RosterPop.module.css';
 
-export interface HeadStripProps {
+interface HeadStripProps {
   roster: CharacterEntry[];
   current: string;
   pending: string | null;
@@ -113,14 +113,6 @@ export function CharKeys(p: CharKeysProps) {
   return (
     <div ref={boxRef} className={styles.keys} data-g="bottomMenu" data-char-keys="">
       <CornerKey ref={gridKey} kind="list" label={t('manage.all')} expanded={open} onClick={() => setOpen((v) => !v)} data-guide="char-manage" />
-      {p.onBare && (
-        <>
-          <span className={styles.pv}>
-            <CornerKey ref={bareKey} kind="preview" label={t('keys.hideUi')} onClick={() => (setOpen(false), p.onBare?.(true))} />
-          </span>
-          <span className={styles.hint}>{t('keys.camera')}</span>
-        </>
-      )}
       {open && (
         <div className={pop.pop} role="dialog" aria-label={t('manage.all')} data-theme="dark">
           <div className={pop.hd}>
@@ -142,7 +134,7 @@ export function CharKeys(p: CharKeysProps) {
                   data-target={p.pending === c.id || undefined}
                   disabled={h.disabled}
                   title={h.title}
-                  onClick={() => (setOpen(false), !h.on && p.onPick(c))}
+                  onClick={() => (setOpen(false), gridKey.current?.focus({ preventScroll: true }), !h.on && p.onPick(c))}
                 >
                   <span className={pop.art} aria-hidden="true">
                     {c.damaged ? <Icon name="warn" size={24} /> : <CharacterArt src={c.head} name={c.name} kind="head" shape="square" w={62} h={62} framed={c.id} />}
@@ -153,6 +145,14 @@ export function CharKeys(p: CharKeysProps) {
             })}
           </nav>
         </div>
+      )}
+      {p.onBare && (
+        <>
+          <span className={styles.pv}>
+            <CornerKey ref={bareKey} kind="preview" label={t('keys.hideUi')} onClick={() => (setOpen(false), p.onBare?.(true))} />
+          </span>
+          <span className={styles.hint}>{t('keys.camera')}</span>
+        </>
       )}
       {p.run && (
         <div className={styles.run}>
