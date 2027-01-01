@@ -34,7 +34,7 @@ She takes it as a game: the first hit startles her, and her [mood](bubble.en.md)
 Set **Jet Drone Volume** in [Settings › Operator](app:settings/behavior/waterVolume). All the way left is silent.
 
 > [!NOTE]
-> The water, the dodging and the wet clothes are worked out on your computer. Only the line she says after about 10 seconds of spraying asks the model once, which costs a little. She stays quiet with no model connected, while she speaks or dances, and during live collaboration.
+> The water, the dodging and the wet clothes are worked out on your computer. Only the line she says after about 10 seconds of spraying asks the model once, which costs a little. She stays quiet with no model connected, while she speaks, dances or plays cards, and during live collaboration.
 
 ## Common questions
 

@@ -51,6 +51,8 @@ GIFT_NAMED = {"zh-Hans": ("（送了你{}）", "「{}」", ""), "en": ("(gave yo
 
 
 class RitualsGlueMixin:
+    _sprayed_of = None  # whom the drone that is out has hit
+
     def _scripted_line(self, event):
         """None when this card has no matching translation."""
         if self.character is None:
@@ -96,24 +98,32 @@ class RitualsGlueMixin:
                 return 409, {"error": "busy", "while": "dancing"}
         return 202, {"line_id": line_id, "kind": "tap"}
 
+    def spray_begins(self):
+        """The first water of a drone that came out reached her."""
+        with self._switch_lock:
+            self._sprayed_of, self._sprayed = self.character, 0
+
     def sprayed(self, seconds):
-        """How long the user has sprayed her since the drone came out; it counts from 0 each time."""
-        before, self._sprayed = self._sprayed if seconds > self._sprayed else 0, seconds
-        if before < SPRAYED_SAYS <= seconds:
-            self.soaked()
+        """How long the user has sprayed her since then. Told of another character, or after a later time, it changes nothing."""
+        with self._switch_lock:
+            if self.character != self._sprayed_of or seconds <= self._sprayed:
+                return
+            before, self._sprayed = self._sprayed, seconds
+            if before < SPRAYED_SAYS <= seconds:
+                self.soaked()
         if before < SPRAYED_ENOUGH <= seconds:
             self.touched("splash_annoyed")
 
     def soaked(self):
         """The user has sprayed her for a while: she says a line about it where a tap would have been answered."""
+        may = lambda: not (self.hidden() or self.spatial.dancing() or self.spatial.at_table())  # noqa: E731
         with self._switch_lock:
-            if self.character is None or self.mouth is None or not self._line_lane() or self.live.active() or self.boarded is not None \
-                    or self.spatial.dancing() \
-                    or self.busy() or self._live_lines:
+            if self.character is None or self.mouth is None or not may() or not self._line_lane() or self.live.active() \
+                    or self.boarded is not None or self.busy() or self._live_lines:
                 return
             facts, aim = SOAKED
             self._water_line = secrets.token_hex(6)
-            self.start_line(self._water_line, cue("soaked", facts.format(user_title=self.user_title()), aim), reason={"code": "tap"}, source="tap")
+            self.start_line(self._water_line, cue("soaked", facts.format(user_title=self.user_title()), aim), may, {"code": "tap"}, "tap")
 
     def own_birthday(self):
         """Whether today is the birthday in the game's profile of the character shown."""

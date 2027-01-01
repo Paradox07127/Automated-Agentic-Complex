@@ -332,7 +332,7 @@ class MoodSourcesTest(test_server.FeedServerCase):
         self.assertEqual((self.looks(), self.server.mood.word()), ((["surprised"] * 4, ["surprised"] * 4), "pleased"))
         self.record("spraying", seconds=40)
         self.assertEqual(self.looks(), ([], []))
-        for seconds in (45, 50):
+        for seconds in (50, 45, 50):
             self.record("spraying", seconds=seconds)
         self.record("splash", seconds=52)
         self.assertEqual((self.looks(), self.server.mood.word()), ((["sulky"], ["sulky"]), "down"), "put out once, and more water is no more fun")

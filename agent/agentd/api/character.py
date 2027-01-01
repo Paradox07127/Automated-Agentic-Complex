@@ -317,6 +317,8 @@ class CharacterMixin:
         if body["kind"] == "spraying":
             self.server.sprayed(seconds)
             return self._no_content()
+        if body["kind"] == "splash" and seconds == 0:
+            self.server.spray_begins()
         self.server.desk.count(body["kind"])
         if seconds < SPRAYED_ENOUGH:
             self.server.touched(body["kind"])

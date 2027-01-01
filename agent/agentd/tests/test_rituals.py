@@ -179,14 +179,36 @@ class FirstGreetingTest(test_server.FeedServerCase):
         self.assertEqual(self.returns(9), [("ritual", "morning")])
 
     def test_sprayed_for_a_while_she_says_a_line_unless_she_dances_or_has_no_model(self):
+        def spray(*seconds):
+            return [self.request("POST", "/interaction/record", {"kind": "spraying" if n else "splash", "seconds": n})[0] for n in seconds][-1]
+
         def soak():
             """One outing of the drone long enough for a line."""
-            return [self.request("POST", "/interaction/record", {"kind": "spraying", "seconds": n})[0] for n in (5, 10, 15)][-1]
+            return spray(0, 5, 10, 15)
         with patch.object(self.server.spatial, "dancing", lambda: True):
             self.assertEqual((soak(), self.said()), (204, []))
         with patch.object(self.server, "_line_lane", lambda: False):
             self.assertEqual((soak(), self.said()), (204, []))
+        with patch.object(self.server.spatial, "at_table", lambda: True):
+            self.assertEqual((soak(), self.said()), (204, []))
+        self.server.set_avatar(False, "user")
+        with patch.object(self.server, "_line_lane", side_effect=AssertionError("asked for a model while hidden")):
+            self.assertEqual((soak(), self.said()), (204, []))
+        self.server.set_avatar(True, "user")
+        run = Line.run
+
+        def hidden(line, **asked):
+            self.server.set_avatar(False, "user")
+            run(line, **asked)
+        with patch.object(Line, "run", hidden):
+            self.assertEqual((soak(), self.said(), self.server.mouth.calls), (204, [], []), "hidden before the model was asked")
+        self.server.set_avatar(True, "user")
+        spray(0, 5)
+        self.server.character = "birch"
+        self.assertEqual((spray(10, 15), self.said()), (204, []), "the water fell on the one before her")
+        self.server.character = "aster"
         self.assertEqual((soak(), self.said()), (204, [("tap", None)]))
+        self.assertEqual((spray(5, 10), self.said()), (204, []), "overtaken by a later report")
         self.assertIn("water drone", str(self.server.mouth.calls))
         seen = self.server.feed.seq
         for line in (self.server._water_line, "another"):
