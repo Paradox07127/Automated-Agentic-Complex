@@ -9,11 +9,10 @@ shared library `images.py` loads; the app names its own build in `AAC_IMAGE_LIB`
 - Source: https://github.com/nothings/stb, `stb_image.h` v2.34 at commit `1da9ade`
 - License: public domain or MIT, at the end of the file
 - sha256 of the upstream file: `dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020`
-- sha256 of the file here, with the local changes: `f9a9075f97f0c66e1805b9ba36d2ace2f392f5d62e4943eaca340b211d714829`
-- Local changes: 8, each after a comment that starts `Agentic Complex change`; apply them again to a newer upstream file
-- The change that drops the `nomore` test in progressive scans undoes upstream's guard against JPEGs with many tiny scans;
-  `image.c` limits the scans instead (`JPEG_SCANS`). When updating, check whether upstream has fixed the lost last block of a
-  progressive scan on its own: if so, take upstream's text there back, and keep no difference from it beyond that scan limit.
+- sha256 of the file here, with the local changes: `f5838efff247d762a199a08e72667cbcc4c67dca47f782ca37b8c1e297558455`
+- Local changes: 11, each after a comment that starts `Agentic Complex change`; apply them again to a newer upstream file
+- The change that drops the `nomore` test in progressive scans undoes upstream's guard against JPEGs with many tiny scans. When
+  updating, check whether upstream has fixed the lost last block of a progressive scan on its own: if so, take its text there back.
 
 ## bc7enc
 

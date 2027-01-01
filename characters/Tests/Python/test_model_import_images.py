@@ -103,6 +103,8 @@ class ModelImages(unittest.TestCase):
     def test_a_tga_is_read_in_every_layout_it_states(self):
         self.assertPixels(targa(2, 2, 1, 24, 0x30, BLUE+RED), [[[255, 0, 0, 255], [0, 0, 255, 255]]])
         self.assertPixels(targa(1, 2, 1, 8, 0x20, b'\0\1', RED+BLUE), [[[255, 0, 0, 255], [0, 0, 255, 255]]])
+        # A palette that holds the colours from index 1 on.
+        self.assertPixels(targa(1, 2, 1, 8, 0x20, b'\1\2', RED+BLUE, first=1), [[[255, 0, 0, 255], [0, 0, 255, 255]]])
         self.assertPixels(targa(10, 3, 1, 24, 0x20, b'\x81'+RED+b'\0'+BLUE), [[[255, 0, 0, 255]]*2+[[0, 0, 255, 255]]])
         # A 32-bit TGA that declares no alpha bits and leaves the fourth byte 0 is opaque; one with alpha in that byte keeps it.
         self.assertPixels(targa(2, 2, 1, 32, 0x20, RED+b'\0'+BLUE+b'\0'), [[[255, 0, 0, 255], [0, 0, 255, 255]]])
@@ -124,10 +126,20 @@ class ModelImages(unittest.TestCase):
         v3 = struct.pack('<IiiHHIIiiII', 56, 1, 1, 1, 32, 3, 4, 2835, 2835, 0, 0)+struct.pack('<IIII', 0xff0000, 0xff00, 0xff, 0xff000000)
         self.assertPixels(bitmap(v3, b'\0\0\xff\x80'), [[[255, 0, 0, 128]]])
         self.assertPixels(bitmap(info(2, 1, 8), b'\1\0\0\0', RED+b'\0'+BLUE+b'\0'), [[[0, 0, 255, 255], [255, 0, 0, 255]]])
+        # A full palette with a gap between it and the pixels.
+        self.assertPixels(bitmap(info(2, 1, 8), b'\0\xff\0\0', (RED+b'\0')*255+BLUE+bytes(5)), [[[255, 0, 0, 255], [0, 0, 255, 255]]])
         # A 32-bit BI_RGB BMP keeps its fourth byte as alpha, and reads opaque when that byte is 0 throughout.
         self.assertPixels(bitmap(info(1, 1, 32), RED+b'\x80'), [[[255, 0, 0, 128]]]); self.assertPixels(bitmap(info(1, 1, 32), RED+b'\0'), [[[255, 0, 0, 255]]])
         # Only the padding of the last row missing loses no pixel.
         self.assertPixels(bitmap(info(2, 1, 24), RED+BLUE+b'\0\0')[:-2], [[[255, 0, 0, 255], [0, 0, 255, 255]]])
+
+    def test_a_jpeg_with_half_as_many_colour_columns_keeps_the_colour_of_its_right_edge(self):
+        def part(marker, body):return b'\xff'+bytes((marker,))+struct.pack('>H', len(body)+2)+body
+        # 18x1, two luma columns for each column of colour: grey, then from column 16 on a Cb 40 higher.
+        jpeg = (b'\xff\xd8'+part(0xdb, b'\0'+b'\x08'*64)+part(0xc0, struct.pack('>BHHB', 8, 1, 18, 3)+b'\1\x21\0\2\x11\0\3\x11\0')
+                +part(0xc4, b'\0\1\1'+bytes(14)+b'\0\6'+b'\x10\1'+bytes(15)+b'\0')+part(0xda, b'\3\1\0\2\0\3\0\0\x3f\0')+b'\0\x0a\x81\xff\xd9')
+        # Each column lies a quarter of the way from the nearest sample of colour to the next, and the last one is that sample.
+        np.testing.assert_allclose(images.decode(jpeg, 'x')[0, 13:, 2], 128+1.772*np.array([0, 0, 10, 30, 40]), atol=1)
 
     def test_pictures_over_the_limits_are_refused_before_anything_is_allocated(self):
         wide = bytearray(vrm_box.png((1, 2, 3))); wide[16:20] = struct.pack('>I', 16385); huge = tga(np.zeros((1, 1, 4), np.uint8), 10); huge = huge[:12]+b'\xff\xff\xff\xff'+huge[16:]; small = tga(np.zeros((4, 4, 4), np.uint8))
