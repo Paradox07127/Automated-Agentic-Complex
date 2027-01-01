@@ -12,6 +12,7 @@ import { GenerateTry } from '../../src/pages/character/GenerateTry';
 import { HerMotions } from '../../src/pages/character/HerMotions';
 import { toast as pushToast, ToastHost } from '../../src/shell/toast';
 import { hashQuery } from '../../src/ui/pageQuery';
+import { isDisabled } from './dom';
 import { pluginsOn, pluginsReset } from './plugins';
 import type { StartInstalls, WireComponentJob } from '../../../protocol/ui-bridge/components.mts';
 import type { ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
@@ -170,6 +171,21 @@ describe('角色的动作', () => {
     await show('收藏');
     await rename();
     await waitFor(() => expect(failure()).toHaveLength(0));
+  });
+
+  it('puts a recent motion into her table without making it a favorite, and holds its other keys until it is there', async () => {
+    const id = 'gm-000000000000000c';
+    let done!: (r: Awaited<ReturnType<typeof bridge.character.addHerMotion>>) => void;
+    vi.spyOn(bridge.character, 'addHerMotion').mockReturnValue(new Promise((r) => (done = r)));
+    render(<Her />);
+    await list();
+    await open(id, /A girl waves/);
+    await click(within(item(id)).getByRole('button', { name: '放进…' }));
+    const off = () => ['收藏', '重命名', '删除'].map((name) => isDisabled(within(item(id)).getByRole('button', { name })));
+    expect(off()).toEqual([true, true, true]);
+    await act(async () => done({ ok: false, reason: 'internal', detail: '' }));
+    expect(off()).toEqual([false, false, false]);
+    expect(calls).toEqual([]);
   });
 
   it('leaves a motion made for an older body only to delete', async () => {

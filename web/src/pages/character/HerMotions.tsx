@@ -94,7 +94,6 @@ export function HerMotions(p: HerMotionsProps) {
     if (m.action !== null) return go({ pane: 'chain', sel: m.action });
     setAddingId(m.id);
     try {
-      if (!m.kept) await keepHerMotion(m.id, true);
       const r = await getBridge().character.addHerMotion(p.character, m.id, m.title);
       if (!r.ok) return fail('add', motionImportReason(r.reason, r.detail), m.id);
       settled([rowOf('add', m.id)]);
@@ -144,12 +143,12 @@ export function HerMotions(p: HerMotionsProps) {
   const sub = (...parts: (string | false)[]) => parts.filter(Boolean).join(' │ ');
   const seconds = (s: number) => t('generate.seconds', { seconds: s.toFixed(1) });
   /** Rename and delete, on her own row and on an imported one alike. */
-  const keys = (id: string, title: string, off: boolean): ReactNode => (
+  const keys = (id: string, title: string, off: boolean, why?: string): ReactNode => (
     <>
-      <Btn size="sm" disabled={off} onClick={() => setDialog({ kind: 'rename', id, title })}>
+      <Btn size="sm" disabled={off || why !== undefined} disabledReason={why} onClick={() => setDialog({ kind: 'rename', id, title })}>
         {t('importPane.rename')}
       </Btn>
-      <IconBtn icon="del" size="sm" label={t('common:actions.delete')} disabled={off} onClick={() => setDialog({ kind: 'remove', id })} />
+      <IconBtn icon="del" size="sm" label={t('common:actions.delete')} disabled={off || why !== undefined} disabledReason={why} onClick={() => setDialog({ kind: 'remove', id })} />
     </>
   );
   const editing = dialog && rows.find((m) => m.id === dialog.id);
@@ -202,8 +201,8 @@ export function HerMotions(p: HerMotionsProps) {
                   <Btn size="sm" disabled={offFor(m) != null || addingId != null || busyId === m.id} disabledReason={offFor(m) ?? (addingId != null ? t('herMotions.adding') : undefined)} onClick={() => void putInto(m)}>
                     {t('herMotions.putInto')}
                   </Btn>
-                  <IconBtn icon="star" size="sm" label={m.kept ? t('herMotions.unkeep') : t('herMotions.keep')} pressed={m.kept} disabled={!m.playable || busyId === m.id} disabledReason={m.playable ? undefined : t('herMotions.oldBody')} onClick={() => keep(m)} />
-                  {keys(m.id, m.title, busyId === m.id || (m.action !== null && library.busy))}
+                  <IconBtn icon="star" size="sm" label={m.kept ? t('herMotions.unkeep') : t('herMotions.keep')} pressed={m.kept} disabled={!m.playable || busyId === m.id || addingId === m.id} disabledReason={!m.playable ? t('herMotions.oldBody') : addingId === m.id ? t('herMotions.adding') : undefined} onClick={() => keep(m)} />
+                  {keys(m.id, m.title, busyId === m.id || (m.action !== null && library.busy), addingId === m.id ? t('herMotions.adding') : undefined)}
                 </div>
               )}
             </div>
