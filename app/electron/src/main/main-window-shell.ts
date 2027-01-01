@@ -54,12 +54,12 @@ export function shellMainWindow(o: MainWindowOptions): MainWindow {
     contents.on('dom-ready', () => o.appearance());
     // Windows shows no menu bar to hold the app menu's page and close keys.
     contents.on('before-input-event', (e, input) => {
-      if (closeShortcut(platform, input, o.keys())) {
+      if (closeShortcut(platform, input, o.keys)) {
         e.preventDefault();
         win.close();
         return;
       }
-      const route = pageShortcut(platform, input, o.keys());
+      const route = pageShortcut(platform, input, o.keys);
       if (route === null) return;
       e.preventDefault();
       open(route);

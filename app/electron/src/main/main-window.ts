@@ -26,6 +26,7 @@ interface ReloadedWindow extends Pick<BrowserWindow, 'isDestroyed' | 'destroy'> 
   on(event: 'closed', listener: () => void): unknown;
   webContents: {
     on(event: 'render-process-gone', listener: (e: unknown, details: { reason: string; exitCode: number }) => void): unknown;
+    on(event: 'did-start-loading', listener: () => void): unknown;
     getURL(): string;
     reload(): void;
     loadURL(url: string): Promise<void>;
@@ -55,6 +56,7 @@ export function reloadOnceGone(win: ReloadedWindow, home: string, log: (line: st
       else win.webContents.reload();
     }, next.retry * 1000);
   });
+  win.webContents.on('did-start-loading', () => clearTimeout(timer));
   win.on('closed', () => clearTimeout(timer));
 }
 

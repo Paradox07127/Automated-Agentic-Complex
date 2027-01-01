@@ -90,7 +90,7 @@ export function onboardingWindow(o: OnboardingWindowOptions): OnboardingWindow {
       o.register(contents, page, ops);
       guardWebContents(contents, 'main', o.guard);
       contents.on('before-input-event', (e, input) => {
-        if (!closeShortcut(platform, input, o.keys())) return;
+        if (!closeShortcut(platform, input, o.keys)) return;
         e.preventDefault();
         w.close();
       });

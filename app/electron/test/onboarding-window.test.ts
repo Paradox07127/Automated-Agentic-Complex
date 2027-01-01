@@ -58,7 +58,7 @@ test('完成 that cannot write config.json keeps the guide open and says so', as
   try {
     const g = closing(dir, { mute: false });
     // The temporary file config.json is written through cannot be made.
-    mkdirSync(join(dir, `config.json.${process.pid}.tmp`));
+    mkdirSync(join(dir, `config.json.tmp`));
     assert.deepEqual(await call(g.ops, 'onboarding.finish', [true]),
       { ok: false, error: { code: 'failed', detail: '配置未能保存，请检查配置文件写入权限后重试' } });
     assert.deepEqual(g.ends, []);

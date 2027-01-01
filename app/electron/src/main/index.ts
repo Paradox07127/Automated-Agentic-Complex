@@ -1692,6 +1692,7 @@ function setAvatarHidden(hidden: boolean, reason = 'user', atOnce = reason !== '
   renderer.setEnabled(!hidden);
   if (hidden) {
     annotations.clear();
+    dances?.hidden();
     titleOverlay.stop();
     overlays.dance?.stop();
     overlays.visitor?.changed();
@@ -2093,6 +2094,8 @@ void app.whenReady().then(async () => {
       }
       cardTable?.screensChanged();
       overlays.dance?.screensChanged();
+      overlays.water?.screensChanged();
+      mainWindow.fit();
     };
     screen.on('display-added', () => screensChanged());
     screen.on('display-removed', () => screensChanged());

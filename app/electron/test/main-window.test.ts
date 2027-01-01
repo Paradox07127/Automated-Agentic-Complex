@@ -127,6 +127,14 @@ test('a page whose process ended loads again in place; one that keeps ending, or
   assert.equal(made.length, 3);
 });
 
+test('a page that loads again before its turn is left alone', async (t) => {
+  const { win, tick } = shown(t);
+  win.crash();
+  win.webContents.reload();
+  await tick(1000);
+  assert.deepEqual(win.calls, ['reload']);
+});
+
 test('the main window keeps its size on a roomy screen and fits a small one, its least size too', () => {
   assert.deepEqual(mainWindowSize({ width: 1920, height: 1055 }, 1), mainWindowSize({ width: 3840, height: 2100 }, 1));
   assert.deepEqual(mainWindowSize({ width: 800, height: 450 }, 1), { width: 800, height: 450, minWidth: 800, minHeight: 450 });

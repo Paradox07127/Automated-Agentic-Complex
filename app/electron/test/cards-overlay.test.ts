@@ -67,11 +67,14 @@ test('the window closed by the system ends the game, a stop does not', (t) => {
   emit('win:closed');
   assert.deepEqual([gone, overlay.open], [1, false]);
   const next = fakeWindow(53);
-  const again = overlayOn(() => next.win).overlay;
+  const windows = [next.win, fakeWindow(56).win];
+  const again = overlayOn(() => windows.shift()!).overlay;
   again.start(() => { gone += 1; });
   again.stop();
+  again.start(() => { gone += 1; });
   next.emit('win:closed');
-  assert.equal(gone, 1);
+  assert.deepEqual([gone, again.open], [1, true]);
+  again.stop();
 });
 
 test('a new game over the last results covers the display she is on now', (t) => {

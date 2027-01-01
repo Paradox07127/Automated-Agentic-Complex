@@ -208,7 +208,7 @@ test('settings.save writes only what changed, says what was not applied, and a f
   await save({ wintext: true });
   assert.ok(!('settings_defaulted' in configOf(dir)));
   // The temporary file config.json is written through cannot be made.
-  const tmp = join(dir, `config.json.${process.pid}.tmp`);
+  const tmp = join(dir, `config.json.tmp`);
   mkdirSync(tmp);
   assert.equal(errorOf(await save({ mute: false })), 'write_failed');
   rmSync(tmp, { recursive: true });
@@ -321,9 +321,9 @@ test('a voice service at another address loses the token installed for the old o
     const before = configOf(dir), written = statSync(path).ino;
     rmSync(join(dir, `${id}-token.revoked`));
     // The temporary file config.json is written through cannot be made.
-    mkdirSync(`${path}.${process.pid}.tmp`);
+    mkdirSync(`${path}.tmp`);
     assert.equal(errorOf(await call('services.save', id, { mode: 'url', url: other })), 'write_failed');
-    rmSync(`${path}.${process.pid}.tmp`, { recursive: true });
+    rmSync(`${path}.tmp`, { recursive: true });
     mkdirSync(join(dir, `${id}-token.revoked`, 'x'), { recursive: true });
     assert.equal(errorOf(await call('services.save', id, { mode: 'url', url: other })), 'token_not_cleared');
     assert.deepEqual([configOf(dir), statSync(path).ino, readFileSync(token(id), 'utf8')], [before, written, id]);

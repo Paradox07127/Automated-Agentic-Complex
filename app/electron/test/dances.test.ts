@@ -152,6 +152,15 @@ over('new songs are made one after another for whoever is on, past one that fail
   assert.equal(runs.length, 3);
 });
 
+over('while she is hidden no song is made ahead, and one somebody waits for goes on', async ({ dances, runs, logs }) => {
+  const all = dances.imported(() => 'si', ['mmd_1', 'mmd_2']);
+  void dances.folder('si', 'mmd_3', patience().signal);
+  await settle();
+  dances.hidden();
+  await all;
+  assert.deepEqual([runs.map((r) => r.signal.aborted), logs], [[true, false], []]);
+});
+
 over('turning Dance off cancels the next song and the timeline read without logging a bake failure', async ({ library, dances, runs, logs }) => {
   dances.ahead('si', 'mmd_next');
   const reading = assert.rejects(dances.detail('si', 'mmd_1'), { code: 'plugin_off' });

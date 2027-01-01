@@ -60,6 +60,7 @@ export class WaterOverlayWindow extends InteractiveOverlay<WaterOverlayOptions> 
   }
 
   get open(): boolean { return this.state !== null; }
+  protected override get dragging(): boolean { return this.pressing; }
 
   /** Opens it, or puts it away. */
   toggle(): void {
@@ -78,6 +79,15 @@ export class WaterOverlayWindow extends InteractiveOverlay<WaterOverlayOptions> 
 
   /** She left, or the plug-in went off. */
   changed(): void { if (this.open && !this.o.welcome()) this.end(); }
+
+  /** Over the display she is on now. */
+  screensChanged(): void {
+    if (!this.open) return;
+    const v = this.underFoot(this.o.figure(), this.o.screens())?.visibleFrame;
+    if (!v) return this.end();
+    this.visible = v;
+    this.window().setBounds(this.o.toDip(v));
+  }
 
   private begin(): void {
     this.sprayed = 0;
@@ -100,18 +110,20 @@ export class WaterOverlayWindow extends InteractiveOverlay<WaterOverlayOptions> 
       landing = hit && age !== null && age < UNHEARD;
     }
     this.land(landing && aim ? aim.from : null);
+    // The link can go as it is told.
+    if (!this.open) return;
     if (landing !== state.landing) this.push({ ...state, landing });
     this.count(landing);
   }
 
   private count(landing: boolean): void {
-    const now = performance.now(), passed = now - this.tickedAt;
+    const now = performance.now(), passed = now - this.tickedAt, anew = now - this.hitAt > DODGES_MS;
     this.tickedAt = now;
     if (landing) {
-      if (now - this.hitAt > DODGES_MS) this.o.tell('splash', Math.floor(this.sprayed / 1000));
+      if (anew) this.o.tell('splash', Math.floor(this.sprayed / 1000));
       this.hitAt = now;
     }
-    if (!this.aim || now - this.hitAt > DODGES_MS) return;
+    if (!this.aim || anew) return;
     const step = REPORTS_S * 1000, before = Math.floor(this.sprayed / step);
     this.sprayed += passed;
     const after = Math.floor(this.sprayed / step);
@@ -119,9 +131,10 @@ export class WaterOverlayWindow extends InteractiveOverlay<WaterOverlayOptions> 
   }
 
   private land(from: C2a['spray']['from'] | null): void {
-    if (from === this.sent) return;
-    this.o.link.sendSpray({ landing: from !== null, from: from ?? this.sent! });
+    const before = this.sent;
+    if (from === before) return;
     this.sent = from;
+    this.o.link.sendSpray({ landing: from !== null, from: from ?? before! });
   }
 
   protected ops(): PageOps {

@@ -42,15 +42,15 @@ export function appMenu(ports: Pick<MenuPorts, 'openMain' | 'quit'> & Pick<TrayP
 type KeyInput = Pick<Input, 'type' | 'key' | 'code' | 'control' | 'alt' | 'shift' | 'meta'>;
 
 /** Windows shows no menu bar, so the main window asks this for the menu's keys: the id in `keys` of the one pressed. */
-function pressed(platform: ShellPlatform, input: KeyInput, keys: Keys): string | null {
+function pressed(platform: ShellPlatform, input: KeyInput, keys: () => Keys): string | null {
   if (hotkeysPaused || traits(platform).menuBarKeys || input.type !== 'keyDown') return null;
   const name = pressName(input);
-  return Object.keys(keys).find((id) => keys[id] === name) ?? null;
+  return Object.entries(keys()).find(([, key]) => key === name)?.[0] ?? null;
 }
 
-export function pageShortcut(platform: ShellPlatform, input: KeyInput, keys: Keys): string | null {
+export function pageShortcut(platform: ShellPlatform, input: KeyInput, keys: () => Keys): string | null {
   const id = pressed(platform, input, keys);
   return id?.startsWith('hk_page_') ? `/${id.slice('hk_page_'.length)}` : null;
 }
 
-export const closeShortcut = (platform: ShellPlatform, input: KeyInput, keys: Keys): boolean => pressed(platform, input, keys) === 'hk_close';
+export const closeShortcut = (platform: ShellPlatform, input: KeyInput, keys: () => Keys): boolean => pressed(platform, input, keys) === 'hk_close';

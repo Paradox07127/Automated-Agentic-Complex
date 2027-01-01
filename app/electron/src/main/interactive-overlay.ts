@@ -38,7 +38,7 @@ const POLL_MS = 1000 / 30;
 /** `x, y` is in `r` grown by `slop` on each side. */
 export const within = (r: Region, x: number, y: number, slop = 0) =>
   x >= r.x - slop && x < r.x + r.width + slop && y >= r.y - slop && y < r.y + r.height + slop;
-export const finite = (...v: unknown[]) => v.every((n) => typeof n === 'number' && Number.isFinite(n));
+export const finite = (...v: unknown[]) => v.every((n) => Number.isFinite(n));
 
 /** `window.setInteractiveRegions`' rects; anything else throws `invalid_args`. */
 export function parseRegions(list: unknown): Region[] {
@@ -177,12 +177,12 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
     this.unpress?.();
     this.unpress = null;
     this.held.clear();
+    this.ignoring = null;
     const win = this.win;
     this.win = null;
     if (!win || win.isDestroyed()) return;
     win.setFocusable(false);
     win.setIgnoreMouseEvents(true);
-    this.ignoring = null;
     win.destroy();
   }
 

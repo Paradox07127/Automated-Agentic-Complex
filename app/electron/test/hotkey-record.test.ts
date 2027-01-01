@@ -47,12 +47,12 @@ test('while a hot key is recorded our own hot keys reach the recording, and work
       fired.length = talk.length = 0;
       const recording = recorder.record('global', contents as unknown as WebContents);
       assert.deepEqual([system.size, talk], [0, [true]], name);
-      assert.equal(pageShortcut('windows', ctrl('4'), KEYS), null);
-      assert.equal(closeShortcut('windows', ctrl('w'), KEYS), false);
+      assert.equal(pageShortcut('windows', ctrl('4'), () => KEYS), null);
+      assert.equal(closeShortcut('windows', ctrl('w'), () => KEYS), false);
       end();
       assert.equal(await recording, recorded, name);
-      assert.equal(pageShortcut('windows', ctrl('4'), KEYS), '/character');
-      assert.equal(closeShortcut('windows', ctrl('w'), KEYS), true);
+      assert.equal(pageShortcut('windows', ctrl('4'), () => KEYS), '/character');
+      assert.equal(closeShortcut('windows', ctrl('w'), () => KEYS), true);
       assert.deepEqual([fired, talk], [[], [true, false]], name);
       press('KeyS');
       assert.deepEqual(fired, ['selection'], name);

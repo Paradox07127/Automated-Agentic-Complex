@@ -95,9 +95,9 @@ test('menus: ⌘W closes the focused window, never a desktop overlay', () => {
 test('menus: a page opens with its saved key and no other, from the Mac menu and in the Windows window', () => {
   const key = (k: string, mods: object = { control: true }) => ({ type: 'keyDown', key: k, code: '', control: false, alt: false, shift: false, meta: false, ...mods });
   const keys = windowHotkeys({ key_page_chat: 'control+shift+j', key_page_memory: '' }, 'windows');
-  assert.deepEqual(['1', '5', ',', '9'].map((k) => pageShortcut('windows', key(k), keys)), ['/overview', '/tasks', '/settings', null]);
-  assert.deepEqual([key('2'), key('3'), key('1', { control: true, alt: true }), key('J', { control: true, shift: true })].map((k) => pageShortcut('windows', k, keys)), [null, null, null, '/chat']);
-  assert.equal(pageShortcut('mac', key('1'), keys), null);
+  assert.deepEqual(['1', '5', ',', '9'].map((k) => pageShortcut('windows', key(k), () => keys)), ['/overview', '/tasks', '/settings', null]);
+  assert.deepEqual([key('2'), key('3'), key('1', { control: true, alt: true }), key('J', { control: true, shift: true })].map((k) => pageShortcut('windows', k, () => keys)), [null, null, null, '/chat']);
+  assert.equal(pageShortcut('mac', key('1'), () => keys), null);
   const go = appMenu(ports(), windowHotkeys({ key_page_chat: 'command+shift+bracketleft', key_page_memory: '' }, 'mac'))[3]!.submenu as MenuItem[];
   assert.deepEqual(['go.chat', 'go.memory', 'go.tasks'].map((id) => go.find((i) => i.id === id)!.accelerator), ['Shift+Command+[', undefined, 'Command+5']);
 });

@@ -189,6 +189,15 @@ test('调整全身: a press outside undoes size, height and camera as 取消 doe
   assert.deepEqual(seen(o), { scale: HER.scale, ground: 0, camera: [6, -2, 1.5] });
 });
 
+test('调整全身: the window closed by the system undoes what was not saved', (t) => {
+  const o = cameraRig(t, SAVED);
+  for (const edit of ['size', 'height', 'camera'] as const) o.call(...EDITS[edit]);
+  o.frame();
+  o.emit('win:closed');
+  o.frame();
+  assert.deepEqual([seen(o), o.overlay.open], [{ scale: HER.scale, ground: 0, camera: [6, -2, 1.5] }, false]);
+});
+
 test('调整全身: 恢复默认 puts size and height back and leaves the camera; 复位 the other way round', (t) => {
   const o = cameraRig(t, SAVED);
   const value = () => (o.pushed.at(-1) as { value: { zoom: number }; standing: { scale: number; ground: number } });

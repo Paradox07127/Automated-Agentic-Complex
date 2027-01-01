@@ -68,6 +68,23 @@ test('body_state and body_action lines reach their routes unchanged and in order
   });
 });
 
+test('how long she has been sprayed reaches agentd in the order it was counted', async () => {
+  const got: number[] = [];
+  const first = Promise.withResolvers<void>();
+  const f = agentdForwarding({ agentdRunning: () => true, log: () => {}, post: async (_path, body) => {
+    const { seconds } = body as { seconds: number };
+    if (seconds === 10) await first.promise;
+    got.push(seconds);
+    return { status: 204, body: null };
+  } });
+  f.onSpray('spraying', 10);
+  f.onSpray('spraying', 15);
+  setTimeout(first.resolve, 20);
+  assert.ok(await until(2, () => got.length === 2));
+  assert.deepEqual(got, [10, 15]);
+  f.stop();
+});
+
 test('how a play of the user went on reaches agentd by its action and phase', async () => {
   await linked(async (a, posted) => {
     const phases = [['started', null], ['interrupted', 'stopped'], ['started', null], ['completed', null]];

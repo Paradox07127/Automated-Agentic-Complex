@@ -15,20 +15,21 @@ function setup() {
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
   let hear: (e: LinkEvent) => void = () => {};
   const sent: Omit<C2a['spray'], 'v' | 'type'>[] = [], told: [string, number][] = [];
-  const now = { her: HER, welcome: true, age: 0 as number | null };
+  const now = { her: HER, welcome: true, age: 0 as number | null, screens: [MAIN], full: false };
+  const window = fakeWindow(44);
   const overlay = new WaterOverlayWindow({
-    url: 'agentic-complex-ui://app/stack.html#/water', makeWindow: () => fakeWindow(44).win,
+    url: 'agentic-complex-ui://app/stack.html#/water', makeWindow: () => window.win,
     toDip: (r) => ({ x: r.x, y: 900 - (r.y + r.h), width: r.w, height: r.h }),
-    fromC3: (b) => b, screens: () => [MAIN], cursor: () => ({ x: 0, y: 0 }),
+    fromC3: (b) => b, screens: () => now.screens, cursor: () => ({ x: 0, y: 0 }),
     register: (_c, _p, m) => { ops = m; }, unregister: () => {}, baseOps: new Map(), figure: () => now.her,
-    link: { on: (l: typeof hear) => { hear = l; return () => {}; }, sendSpray: (s: typeof sent[number]) => { sent.push(s); } } as unknown as Pick<HostLink, 'on' | 'sendSpray'>,
+    link: { on: (l: typeof hear) => { hear = l; return () => {}; }, sendSpray: (s: typeof sent[number]) => { sent.push(s); if (now.full) hear({ kind: 'lost', reason: 'x' }); } } as unknown as Pick<HostLink, 'on' | 'sendSpray'>,
     outline: ({ x, y }) => ({ hit: x >= now.her.x && x < now.her.x + now.her.w && y >= now.her.y && y < now.her.y + now.her.h, age: now.age }),
     welcome: () => now.welcome, tell: (kind, seconds) => told.push([kind, seconds]),
   });
   const call = (op: string, ...args: unknown[]) => ops.get(op)!(args, new PageSession(() => {}));
   const swap = () => hear({ kind: 'message', message: { type: 'character_changed' } } as LinkEvent);
   const state = () => (overlay as unknown as { state: WaterState | null }).state;
-  return { overlay, call, swap, lose: () => hear({ kind: 'lost', reason: 'x' }), sent, told, now, state };
+  return { overlay, window, call, swap, lose: () => hear({ kind: 'lost', reason: 'x' }), sent, told, now, state };
 }
 
 test('the water lands while it is on her, by where she is now, and stops with the press, the page and the renderer', () => {
@@ -57,6 +58,26 @@ test('the water lands while it is on her, by where she is now, and stops with th
   const before = t.sent.length;
   t.lose();
   assert.deepEqual([t.overlay.open, t.sent.length], [false, before], 'nobody hears it');
+
+  // The link can go as the water is told.
+  t.told.length = 0;
+  t.overlay.toggle();
+  t.now.full = true;
+  t.call('water.spray', { x: 710, y: 600, from: 'left' });
+  assert.deepEqual([t.overlay.open, t.told], [false, []]);
+});
+
+test('it goes with her to another display, and away with the last one', () => {
+  const t = setup();
+  t.overlay.toggle();
+  t.now.screens = [{ id: 2, frame: { x: 0, y: 0, w: 1200, h: 900 }, visibleFrame: { x: 0, y: 100, w: 1200, h: 775 } }];
+  t.overlay.screensChanged();
+  assert.deepEqual(t.window.win.getBounds(), { x: 0, y: 25, width: 1200, height: 775 });
+  t.call('water.spray', { x: 710, y: 600, from: 'left' });
+  assert.equal(t.state()?.landing, true);
+  t.now.screens = [];
+  t.overlay.screensChanged();
+  assert.equal(t.overlay.open, false);
 });
 
 test('an outline the renderer no longer sends is not hit', () => {
@@ -94,6 +115,8 @@ test('the time she is sprayed adds up from the first hit, also while she dodges,
   t.call('water.spray', off);
   pass(20);
   assert.deepEqual(heard(), [], 'beside her it never counts');
+  // A clock that stood still before the first hit.
+  now += 12_000;
   t.call('water.spray', on);
   pass(4);
   // The next water needs longer to reach her: it is the same splash.

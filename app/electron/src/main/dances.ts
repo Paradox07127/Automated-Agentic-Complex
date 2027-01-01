@@ -211,6 +211,11 @@ export class Dances {
     if (existsSync(join(this.library, 'mmd-library', 'cache'))) await this.tool(['trim', '--library', this.library, ...this.cacheArgs()]);
   }
 
+  /** She is hidden: nothing is made ahead. A song somebody waits for goes on. */
+  hidden(): void {
+    for (const b of this.bakes.values()) if (b.waiters === 0) b.stop.abort();
+  }
+
   /** When Dance is switched off or the app quits. */
   stop(): void {
     this.reading?.abort();
