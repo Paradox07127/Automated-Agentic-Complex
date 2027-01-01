@@ -111,17 +111,23 @@ class TimedMixin:
             entry.update(conversation_id=conversation_id, scope_id=scope_id)
         return self.timed.add(**entry)
 
-    def change_timed(self, ident, changes, scope_id=None):
-        """A reminder that becomes work gets its place as new work does: this conversation and scope_id."""
+    def change_timed(self, ident, changes, scope_id=None, editor=False):
+        """A reminder that becomes work gets its place as new work does: this conversation and scope_id.
+        editor: changes are what the user changed in a form that may have opened before the entry was last changed."""
         item = self.timed.get(ident)
         if changes.get("does") == "work" and item["does"] == "tell":
             if not plugins.on("personal_agent"):
                 raise ValueError("plugin_off")
             changes = {"conversation_id": self.history.conversations.active, "scope_id": scope_id, **changes}
         if {**item, **changes}["does"] == "work":
-            place = item if changes.get("state") == "on" else {}
+            place = item if changes.get("state", "on" if editor else None) == "on" else {}
             self._work_place(*({**place, **changes}.get(name) for name in ("conversation_id", "scope_id")))
-        return self.timed.update(ident, changes)
+        with self.timed.lock:
+            item = self.timed.get(ident)
+            if editor and (({**item, **changes}["does"] == "tell" and changes.keys() & {"instruction", "conversation_id", "scope_id"})
+                           or (item["clock"] is None and len(changes.keys() & {"clock", "days"}) == 1)):
+                raise ValueError("timed_changed")
+            return self.timed.update(ident, changes)
 
     def delete_timed(self, ident):
         """The entry it was. Its receipt goes too."""

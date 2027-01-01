@@ -193,7 +193,8 @@ export function SessionKeys({ s, now, onJump, onAsk, askOff, reminders, writes }
   const set = reminders?.find((r) => r.state === 'on' && r.event?.kind === 'session_done' && !r.event.every && r.event.agent === event.agent && r.event.session_id === event.session_id);
   const remind = async () => {
     setSaving(true);
-    await writes.save(null, { does: 'tell', text: t('coding.doneText', { title: ellipsize(title, 60) }), event });
+    const text = t('coding.doneText', { title: ellipsize(title, 60) });
+    await writes.save(null, text, { does: 'tell', text, event });
     // Until the list has it, the key would make a second one.
     await client.invalidateQueries({ queryKey: ['timed'] });
     setSaving(false);

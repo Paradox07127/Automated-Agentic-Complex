@@ -83,7 +83,7 @@ export const problemOf = (d: EditDraft, now: number): string | null =>
     : d.trig === 'once' && !unmoved(d) && !(onceAt(d) > now) ? i18next.t('tasks:draft.timePassed')
     : null;
 
-function timeOf(d: EditDraft): Pick<TimedPayload, 'at' | 'clock' | 'days' | 'event'> {
+function timeOf(d: EditDraft): TimedPayload {
   const project = d.project.trim();
   return d.trig === 'session_done' ? { event: { kind: d.trig, every: true, ...(d.target && { agent: d.target }), ...(project && { project }) } }
     : d.trig === 'days' ? { clock: d.at, days: d.weekdays }
@@ -91,18 +91,19 @@ function timeOf(d: EditDraft): Pick<TimedPayload, 'at' | 'clock' | 'days' | 'eve
     : {};
 }
 
+const workOf = (d: EditDraft): TimedPayload =>
+  d.does === 'work' ? { does: d.does, instruction: d.brief.trim(), scope_id: d.scopeId, conversation_id: d.conversationId } : { does: d.does };
+
 /**
- * What saving `d` sends. Of a stored entry's time only what differs from `opened`: agentd keeps the rest, which may have changed in chat since.
- * It can keep the days or the clock time only while the entry still has them: when `listed`, the entry as it is now, repeats no more, both go.
+ * What saving `d` sends. Of a stored entry only what differs from `opened`: agentd keeps the rest, which may have changed in chat since.
+ * It can keep the other part of a time or of work only while the entry still has one: when `listed`, the entry as it is now, does not, all of it goes.
  */
 export function payloadOf(d: EditDraft, opened: EditDraft, listed: Timed | undefined): TimedPayload {
-  const before: Record<string, unknown> = d.id ? timeOf(opened) : {};
-  const time = timeOf(d);
-  const edited = Object.entries(time).filter(([name, value]) => JSON.stringify(value) !== JSON.stringify(before[name]));
-  return {
-    does: d.does,
-    text: d.title.trim(),
-    ...(edited.length > 0 && !listed?.clock ? time : Object.fromEntries(edited)),
-    ...(d.does === 'work' && { instruction: d.brief.trim(), scope_id: d.scopeId, conversation_id: d.conversationId }),
+  const changed = (part: (of: EditDraft) => TimedPayload, kept: boolean): TimedPayload => {
+    const now = part(d);
+    const before: Record<string, unknown> = d.id ? part(opened) : {};
+    const edited = Object.entries(now).filter(([name, value]) => JSON.stringify(value) !== JSON.stringify(before[name]));
+    return edited.length > 0 && !kept ? now : Object.fromEntries(edited);
   };
+  return { ...changed((of) => ({ text: of.title.trim() }), true), ...changed(workOf, listed?.does === 'work'), ...changed(timeOf, !!listed?.clock) };
 }

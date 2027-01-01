@@ -289,9 +289,20 @@ class TimedWorkTests(unittest.TestCase):
         [kept] = fetch(self.server, 'GET', '/timed')[1]['timed']
         self.assertEqual((kept['last_error'], kept['state']), ('scope_revoked', 'off'))
         self.assertEqual(fetch(self.server, 'POST', f"/timed/{item['id']}/run"), (409, {'error': 'scope_revoked'}))
+        self.assertEqual(fetch(self.server, 'PUT', f"/timed/{item['id']}", {'text': '周报'}), (400, {'error': 'scope_revoked'}))
+        self.assertEqual(self.timed.get(item['id'])['text'], '日报')
         self.assertEqual(fetch(self.server, 'PUT', f"/timed/{item['id']}", {'scope_id': None})[0], 200)
         self.assertEqual(fetch(self.server, 'POST', f"/timed/{item['id']}/run")[0], 202)
         self.assertIsNone(self.timed.get(item['id'])['last_error'])
+
+    def test_an_edit_that_needs_what_the_entry_no_longer_is_changes_nothing(self):
+        entry = self.timed.add(text='喝水', at=self.now + 60)
+        for changes in ({'clock': '19:00'}, {'days': [6]}, {'instruction': '买水'}, {'scope_id': None}, {'conversation_id': None}):
+            with self.subTest(changes):
+                self.assertEqual(fetch(self.server, 'PUT', '/timed/' + entry['id'], changes), (409, {'error': 'timed_changed'}))
+        self.assertEqual(self.timed.list(), [entry])
+        whole = {'clock': '19:00', 'days': [6], 'does': 'work', 'instruction': '买水'}
+        self.assertEqual(fetch(self.server, 'PUT', '/timed/' + entry['id'], whole)[0], 200)
 
     def test_deleting_an_entry_deletes_its_receipt(self):
         self.server.load_receipts(self.db)

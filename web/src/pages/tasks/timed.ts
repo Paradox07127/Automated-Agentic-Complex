@@ -68,7 +68,7 @@ export function useScopeChoices(enabled: boolean) {
 /** The conversations a schedule may report to. */
 export const convChoices = (list: WireConversation[]) => list.filter((c) => !c.archived).map((c): Choice => ({ id: c.id, label: c.title || i18next.t('tasks:schedules.untitledConv') }));
 
-export type TimedPayload = Partial<Pick<Timed, 'clock' | 'days' | 'scope_id' | 'conversation_id'>> & Pick<Timed, 'does' | 'text'> & { at?: number; event?: TimedEvent; instruction?: string };
+export type TimedPayload = Partial<Pick<Timed, 'does' | 'text' | 'clock' | 'days' | 'scope_id' | 'conversation_id'>> & { at?: number; event?: TimedEvent; instruction?: string };
 
 /** The writes of the list; each toasts its outcome and reads the list again, failed or not. */
 export function useTimedWrites() {
@@ -109,7 +109,7 @@ export function useTimedWrites() {
             ? i18next.t('tasks:reminders.cancelGone', { text: e.text })
             : i18next.t('tasks:reminders.cancelFailed', { text: e.text, reason: errMsg(err).replace(/[。.]+$/, '') }))),
     /** Resolves with the entry's id; null when it failed. */
-    save: async (id: string | null, body: TimedPayload) => {
+    save: async (id: string | null, title: string, body: TimedPayload) => {
       const create = async () => {
         // agentd answers a resent key with its first reply, so a create it did take is not made twice.
         const text = JSON.stringify(body);
@@ -128,7 +128,7 @@ export function useTimedWrites() {
       };
       const r = await run(
         () => (id ? put<TimedEntryResponse>(`/timed/${seg(id)}`, body) : create()),
-        i18next.t(id ? 'tasks:schedules.updated' : 'tasks:schedules.created', { title: body.text }),
+        i18next.t(id ? 'tasks:schedules.updated' : 'tasks:schedules.created', { title }),
       );
       return r ? r.entry.id : null;
     },

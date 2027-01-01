@@ -135,7 +135,7 @@ class SessionsMixin:
         return _answer(lambda: server.add_timed(stored=stored, **body), 201)
 
     def _timed_put(self, ident):
-        return self._timed(lambda _: self.server.change_timed(ident, self.body(), self._chosen_scope()))
+        return self._timed(lambda _: self.server.change_timed(ident, self.body(), self._chosen_scope(), editor=True))
 
     def _timed_complete(self, ident, body):
         return self._timed(lambda store: store.complete(ident, revision=body["revision"]))

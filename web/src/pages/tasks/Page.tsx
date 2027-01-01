@@ -247,7 +247,7 @@ export function TasksPage() {
     setBusy(true);
     const session = editor.current;
     const body = payloadOf(draft, base, edited);
-    const id = await writes.save(draft.id, body);
+    const id = await writes.save(draft.id, draft.title.trim(), body);
     setBusy(false);
     if (!id || !root.current || session !== editor.current || !latest.current.draft) return;
     if (latest.current.draft === draft && !latest.current.leave) {
