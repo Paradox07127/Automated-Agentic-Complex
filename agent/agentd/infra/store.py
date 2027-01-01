@@ -274,6 +274,8 @@ class StoreConnection(sqlite3.Connection):
         self.copies_gone = False  # what drop_copies takes, and no copy was made since
         self.damaged = False  # the user's store was, when last looked at
         self._expiring = False
+        # [the time before which memory has read every job that ended]; a new list for one finished again, which a read under way leaves alone
+        self.unread_from = [0]
 
     def watch(self, path):
         """From here on what takes words out of the user's store takes its copies first, before the change is committed."""

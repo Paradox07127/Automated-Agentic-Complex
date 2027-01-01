@@ -113,7 +113,7 @@ class DailyPassTests(unittest.TestCase):
             {'run_id': None, 'at': self.day + 7200, 'said': '用蓝色'}]}
         jobs = [{**asked, 'job_id': name, 'run_id': name, 'created_at': at, 'payload': payload}
                 for name, at in (('before', self.day), ('after', self.day + 7000))]
-        store = SimpleNamespace(unread_from=0, list=lambda **_: jobs, results_since=lambda since: jobs)
+        store = SimpleNamespace(list=lambda **_: jobs, results_since=lambda since: jobs)
         self.server.characters.entries = lambda: []
         with patch.object(self.pipeline.controller, 'jobs', SimpleNamespace(store=store), create=True):
             self.assertEqual({s['source_id']: s['task'] for s in self.pipeline.day_sources(day_span(datetime.date(2026, 12, 16)), 10**6, 'c1')},
@@ -144,6 +144,29 @@ class DailyPassTests(unittest.TestCase):
         self.pipeline.controller.semantic.run = deleted_first
         self.run_previous_day()
         self.assertEqual(still, [True, False])
+
+    def test_a_day_that_waits_for_the_model_is_not_sent_once_the_user_pauses_or_switches_off_what_it_holds(self):
+        changes = {'paused': {'observation_paused': lambda: True}, 'switched off': {'kept_allowed': lambda requires: not requires}}
+        for held in ('a summary', 'a known fact', 'chat alone'):
+            for name, change in changes.items():
+                with self.subTest(held=held, change=name):
+                    self.setUp()
+                    if held == 'a summary':
+                        self.summary(self.day, '写作', '小说写到第三章')
+                    elif held == 'a known fact':
+                        self.memory.add('写长篇小说', 'observed_context', evidence=['requires:window_text'])
+                    self.turn('said', '我住在杭州', self.day)
+                    self.caught_up()
+                    still, run = [], self.pipeline.controller.semantic.run
+
+                    def changed_first(*args, valid, **options):
+                        still.append(valid())
+                        with patch.multiple(self.server, **change):
+                            still.append(valid())
+                        return run(*args, valid=valid, **options)
+                    self.pipeline.controller.semantic.run = changed_first
+                    self.run_previous_day()
+                    self.assertEqual(still, [True, held == 'chat alone'])
 
     def test_a_forgotten_turn_is_not_read_again(self):
         self.turn('forgotten', '我住在杭州', self.day)

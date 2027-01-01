@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import control_panel
+from character_agent.services.jobs import JobStore
 from character_agent.services.memory_pipeline import MemoryPipeline, source_version
 from support import clock_tick
 import test_character_agent_semantic as semantic_fixture
@@ -121,8 +122,23 @@ class MemoryCursorTests(unittest.TestCase):
         # So is one that was to go on with words now taken back: it has its earlier end again.
         jobs.resume(idents[-2], text='再加一段', said_in='taken-back')
         read()
-        with jobs.lock, jobs.db: jobs.take_back({'taken-back'})
+        # The conversation with them is deleted through a store of its own, before a scan and during one.
+        taken_back = JobStore(self.server.history.conversations)
+        with jobs.lock, jobs.db: taken_back.take_back({'taken-back'})
         self.assertEqual([item['source_id'] for item in self.pipeline.candidates()], ['job:' + idents[-2]])
+        clock_tick()
+        idents.append(jobs.submit('周报', {'character_id': 'aster', 'user_request': '写周报', 'instruction': '写周报'})['job_id'])
+        jobs.claim(); jobs.settle(idents[-1], 'succeeded', {})
+        jobs.resume(idents[-3], text='再加一段', said_in='taken-back-later')
+        results = jobs.results_since
+
+        def deleted_meanwhile(since):
+            found = results(since)
+            with jobs.lock, jobs.db: taken_back.take_back({'taken-back-later'})
+            return found
+        with patch.object(jobs, 'results_since', deleted_meanwhile):
+            self.assertNotIn('job:' + idents[-3], [item['source_id'] for item in self.pipeline.candidates()])
+        self.assertIn('job:' + idents[-3], [item['source_id'] for item in self.pipeline.candidates()])
 
     def test_old_history_is_paged_oldest_first_and_cursor_survives_restart(self):
         now=time.time()

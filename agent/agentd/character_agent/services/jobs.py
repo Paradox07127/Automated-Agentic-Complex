@@ -101,7 +101,6 @@ class JobStore:
         self.db, self.lock, self.clock = memory.db, memory.lock, clock
         self.changed = threading.Condition()
         self.revision = 0
-        self.unread_from = 0  # memory has read every job that ended before this time
 
     def _remember_run(self, job_id, run_id, generation, conversation_id, payload, at):
         self.db.execute('INSERT OR IGNORE INTO personal_job_runs VALUES(?,?,?,?,?,?,?,0)',
@@ -297,7 +296,7 @@ class JobStore:
                 # A run names its task by the whole request, the taken-back words with it.
                 self._rename('task', tasks, job['title'])
                 found.append((job, tasks, read and state in ('running', 'waiting_user')))
-            if found: self.unread_from = 0  # one finished again has its earlier end
+            if found: self.db.unread_from = [0]  # one finished again has its earlier end
             if found and runs is not None: runs.redact_extractions({'job:' + job['job_id'] for job, *_ in found})
         return found
 

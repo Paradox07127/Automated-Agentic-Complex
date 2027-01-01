@@ -177,8 +177,8 @@ class MemoryPipeline:
             s.memory.set_setting('agent_memory_history_cursor', str(reach))
         ended, later = [], []
         if c.jobs:
-            store = c.jobs.store
-            jobs = store.results_since(max(cutoff, store.unread_from))
+            unread_from = s.memory.db.unread_from
+            jobs = c.jobs.store.results_since(max(cutoff, unread_from[0]))
             for job in reversed(jobs):
                 if not job['payload'] or job['payload'].get('engine'): continue  # what a coding session said is no source
                 if job['created_at'] < cutoff: continue  # it was asked for while nothing was recorded
@@ -192,7 +192,7 @@ class MemoryPipeline:
                 ended.append(knowledge.sanitize({'source_id':'job:'+job['job_id'], 'user':job['payload']['user_request'],
                     'character_id':job['payload'].get('character_id'), 'content':{key: value for key, value in (job['result'] or {}).items() if key not in left_out}, 'at':job['updated_at'], 'verified':job['state']=='succeeded', 'kind':'role_task', 'requires':[], 'scope_id':scope}, complete=True))
             ended = self._open(ended)
-            if jobs: store.unread_from = min([*later, *(item['at'] for item in ended)], default=jobs[0]['updated_at'])
+            if jobs: unread_from[0] = min([*later, *(item['at'] for item in ended)], default=jobs[0]['updated_at'])
         return result+ended
 
     def sources(self):
@@ -364,8 +364,12 @@ class MemoryPipeline:
             nonlocal findings
             try: findings = self.validate_day(value, sources)
             except ValueError as exc: findings = exc
-        facts = [f for f in memory.visible(character) if c._permitted('memory', f)]
-        existing = [{'fact_id':f['fact_id'], 'kind':f['kind'], 'text':f['text']} for f in sorted(facts, key=lambda f: f['recorded_at'])[-100:]]
+        facts = sorted((f for f in memory.visible(character) if c._permitted('memory', f)), key=lambda f: f['recorded_at'])[-100:]
+        existing = [{'fact_id':f['fact_id'], 'kind':f['kind'], 'text':f['text']} for f in facts]
+        needed = {r for item in sources for r in item.get('requires', ())}.union(*(memory.requires(f) for f in facts))
+        if needed or any(item['kind'] == 'summary' for item in sources):
+            unchanged = valid
+            valid = lambda: unchanged() and not s.observation_paused() and s.kept_allowed(needed)
         shown = [{k:v for k,v in source.items() if k not in ('version','requires','windows','words')} for source in sources]
         run = None
         try:
