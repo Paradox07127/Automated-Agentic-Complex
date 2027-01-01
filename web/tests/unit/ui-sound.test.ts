@@ -4,8 +4,13 @@ import type { SettingsChange } from '../../src/bridge/settings';
 import { followUiSounds } from '../../src/shell/uiSound';
 import { FakeAudio, played } from './fakeAudio';
 
+const contexts: Audio[] = [];
 /** A sound's name is its path, which its buffer keeps. */
 class Audio extends FakeAudio {
+  constructor() {
+    super();
+    contexts.push(this);
+  }
   decodeAudioData = async (data: ArrayBuffer) => new TextDecoder().decode(data);
 }
 const heard = () => played.splice(0).map(({ source }) => (source as unknown as { buffer: string }).buffer);
@@ -47,6 +52,11 @@ it('sounds what the user clicks while 界面音效 is on, and nothing once it is
   await vi.waitFor(() => { click('#press i'); expect(heard()).toEqual(['press']); });
   for (const at of ['#dead', 'p', '#tab', '#switch', '#switch', '#back']) click(at);
   expect(heard()).toEqual(['tab', 'on', 'off', 'back']);
+  // The system stopped the sound: after sleep, or without an output.
+  await contexts.at(-1)!.suspend();
+  click('#press');
+  expect(contexts.at(-1)!.state).toBe('running');
+  heard();
 
   saved = { uiSounds: false };
   changed({ ids: ['uiSounds'] } as SettingsChange);

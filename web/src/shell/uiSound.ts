@@ -28,6 +28,7 @@ async function load(audio: AudioContext) {
   const paths = [...new Set(Object.values(sounds).flat(2))];
   const buffers = new Map(await Promise.all(paths.map(async (p) => [p, await audio.decodeAudioData(await (await get(p)).arrayBuffer())] as const)));
   return (cue: Cue) => {
+    if (audio.state === 'suspended') void audio.resume();
     for (const takes of sounds[cue]) {
       const source = audio.createBufferSource(), gain = audio.createGain();
       source.buffer = buffers.get(takes[Math.floor(Math.random() * takes.length)]!)!;
