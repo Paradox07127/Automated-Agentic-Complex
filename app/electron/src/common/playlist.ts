@@ -299,6 +299,7 @@ export class PlaylistPlayer {
     this.stoppedAt = playId === null ? id : null;
     if (playId === null) {
       this.refused = { id, reason: 'not_started' };
+      this.left = null;
       this.ports.changed();
       return false;
     }

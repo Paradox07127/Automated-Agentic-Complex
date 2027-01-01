@@ -84,6 +84,8 @@ class PlaylistHost {
   private character: string | null;
   /** A newer start, stop, play of its own or lost character wins while the library loads. */
   private starts = 0;
+  /** A start of the queue has yet to send its first dance: `left` is for that show. */
+  private opening = false;
   /** The dance counted in before it is sent, and the ones put next meanwhile. */
   private counted: { id: string; at: number; next: string[]; over: (go: boolean) => void } | null = null;
   /** Her renderer was asked to end for a restart; `at`: where she is in the user's dance on stage. */
@@ -158,11 +160,11 @@ class PlaylistHost {
     });
   }
 
-  /** Gives up the start under way; the new one is under way while `under` says so. */
-  begin(): number {
+  /** Gives up the start under way; the new one is under way while `under` says so. `opening`: it starts the queue, and ends with `opened`. */
+  begin(opening = false): number {
     const { cut } = this;
     this.cut = null;
-    this.giveUp();
+    this.giveUp(opening);
     if (cut) {
       clearTimeout(cut.over);
       if (!cut.sent) this.player.end();
@@ -171,11 +173,27 @@ class PlaylistHost {
     return this.starts;
   }
 
-  private giveUp(): void {
-    const { counted } = this;
+  private giveUp(opening = false): void {
+    const { counted } = this, dropped = this.opening && !opening;
     this.starts += 1;
     this.counted = null;
+    this.opening = opening;
     counted?.over(false);
+    if (dropped) this.dropLimit();
+  }
+
+  /** The start `ticket` of the queue has sent its first dance or come to nothing. */
+  opened(ticket: number): void {
+    if (!this.under(ticket)) return;
+    this.opening = false;
+    this.dropLimit();
+  }
+
+  /** No limit is left to the next show by one that never came on stage. */
+  private dropLimit(): void {
+    if (this.player.current !== null || this.player.left === null) return;
+    this.player.left = null;
+    this.changed();
   }
 
   /** `p` when it is of a dance the user has her do. Another program hears that its dance ended with the restart: sent again, no stop of
@@ -254,6 +272,7 @@ class PlaylistHost {
       const played = songs ? this.player.start(state, songs, first, resume) : { ok: false, reason: 'not_started' } as const;
       if (!played.ok) this.player.refused = { id: first, reason: played.reason };
       else if (next.length > 0) this.player.edit(state, next, songs!, true);
+      this.opened(ticket);
     }
     this.changed();
   }
@@ -438,7 +457,15 @@ const playsAlone = (a: ActionRow): boolean => a.missing === null && a.section !=
 
 async function playDances(ctx: OpsContext, o: DancesPlay): Promise<DancesPlayResult> {
   needDance(ctx);
-  const host = playlistOf(ctx), ticket = host.begin();
+  const host = playlistOf(ctx), ticket = host.begin(true);
+  try {
+    return await openShow(ctx, host, ticket, o);
+  } finally {
+    if (!host.counting) host.opened(ticket);
+  }
+}
+
+async function openShow(ctx: OpsContext, host: PlaylistHost, ticket: number, o: DancesPlay): Promise<DancesPlayResult> {
   if ('ids' in o && o.ids) host.change({ op: 'restore', shelf: { queue: o.ids, from: o.from ?? null } });
   const character = ctx.avatar.currentCharacter, notStarted = { ok: false, reason: 'not_started' } as const;
   if (character === null || ctx.avatar.hello === null || !ctx.dances) return notStarted;

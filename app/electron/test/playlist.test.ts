@@ -362,6 +362,45 @@ test('a dance played alone before any queue opens goes into the same history', a
   assert.equal(state.now, null);
 });
 
+test('a start that came to nothing leaves no limit to the next one', async () => {
+  for (const [how, end] of [['a stop', (s) => s.call('dances.stop')], ['a stop on the desktop', (s) => s.call('avatar.stopAction')],
+    ['a failure', async (s) => {
+      const { playListed } = s.link;
+      s.link.playListed = () => { throw new Error('ENOENT'); };
+      await s.call('dances.change', { op: 'countIn', seconds: 0 });
+      await s.call('dances.play');
+      s.link.playListed = playListed;
+    }], ['another character', (s) => s.comes('current', 'pelica')], ['a renderer that ended', async (s) => s.lost()],
+    ['a dance played alone', (s) => s.call('avatar.playAction', 'mmd_e')], ['a queue emptied', (s) => s.call('dances.change', { op: 'remove', from: 'queue', ids: IDS })],
+    ['a start that finds no library', async (s) => {
+      s.dances.list = async () => { throw new Error('no library'); };
+      await s.call('dances.play');
+    }]] as [string, (s: ReturnType<typeof show>) => Promise<unknown>][]) {
+    const s = show({});
+    await s.call('dances.onChange', 1);
+    await s.call('dances.change', { op: 'left', count: 1 });
+    await s.call('dances.change', { op: 'countIn', seconds: 3 });
+    await s.call('dances.play');
+    await end(s);
+    assert.deepEqual([(await s.get()).left, s.states.at(-1)!.left, s.states.at(-1)!.coming], [null, null, null], how);
+  }
+});
+
+test('a limit holds for the show it was set for: kept by a stop before it and by another start of it, gone with a start that is stopped', async () => {
+  const s = show({ count_in: 3 });
+  await s.call('dances.change', { op: 'left', count: 2 });
+  await s.call('dances.stop');
+  await s.call('dances.play');
+  await s.call('dances.play', { start: 'mmd_b' });
+  assert.deepEqual([(await s.get()).left, (await s.get()).coming], [2, 'mmd_b']);
+  await s.call('dances.stop');
+  await s.call('dances.change', { op: 'left', count: 2 });
+  const starting = s.call('dances.play');
+  await s.call('dances.stop');
+  await starting;
+  assert.equal((await s.get()).left, null);
+});
+
 test('a stop or newer start while the library loads cancels the older start', async () => {
   const s = show({});
   const pending = Promise.withResolvers<Awaited<ReturnType<typeof s.dances.list>>>();
@@ -908,12 +947,13 @@ test('every window and the bar hear which dance is counted in or made, and why n
   s.dances.list = async () => ({ entries: [] });
   await s.over();
   await told({ coming: null, startsAt: null, refused: { id: 'mmd_a', reason: 'empty' } });
+  await s.call('dances.change', { op: 'left', count: 1 });
 
   s.dances.list = async () => ({ entries: IDS.map((id) => ({ id, failed: {} })) });
   await s.call('dances.play');
   s.dances.list = async () => { throw new Error('no library'); };
   await s.over();
-  await told({ coming: null, startsAt: null, refused: { id: 'mmd_a', reason: 'not_started' } });
+  await told({ coming: null, startsAt: null, left: null, refused: { id: 'mmd_a', reason: 'not_started' } });
 
   s.dances.list = async () => ({ entries: IDS.map((id) => ({ id, failed: {} })) });
   await s.call('dances.play');
