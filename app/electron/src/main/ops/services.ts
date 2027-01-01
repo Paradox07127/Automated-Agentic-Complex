@@ -71,12 +71,15 @@ export function servicesOps(ctx: OpsContext): PageOps {
     }
     // The token installed for the old voice service is not sent to another one: it is set aside before config.json names the
     // new one, then revoked, or put back when the write fails.
-    const ttsTokenCleared = isVoice(id) && old.mode !== 'off' && place(old) !== place(record);
+    const moves = isVoice(id) && place(old) !== place(record), ttsTokenCleared = moves && old.mode !== 'off';
     let token = '', setAside: string | null = null;
-    if (ttsTokenCleared) {
+    if (moves) {
       try {
         token = serviceTokenFile(ctx.config.supportDir, id);
-        if (existsSync(token + '.ref')) {
+        // One still set aside for the new service was cleared when that was left: `finishSaves` would put it back.
+        const cleared = setAsideFile(token, place(record));
+        if (existsSync(cleared)) renameSync(cleared, token + '.revoked');
+        if (ttsTokenCleared && existsSync(token + '.ref')) {
           const aside = setAsideFile(token, place(old));
           renameSync(token + '.ref', aside);
           setAside = aside;

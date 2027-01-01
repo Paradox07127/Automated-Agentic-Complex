@@ -363,6 +363,25 @@ test('a save that the app did not live to end leaves the token with the service 
   }
 });
 
+test('a token that could not be revoked when its service was left does not come back with that service', async (t) => {
+  const id = 'tts_api', on = { mode: 'url', url: 'http://127.0.0.1:19888' }, others = [{ ...on, mode: 'off' }, { ...on, url: 'http://127.0.0.1:19889' }];
+  for (const other of others) {
+    const dir = scratch(t, { services: { [id]: on } }), save = caller(opsContext(dir)), revoked = join(dir, `${id}-token.revoked`);
+    writeFileSync(join(dir, `${id}-token.ref`), 'old');
+    // Nothing can be renamed to it.
+    mkdirSync(join(revoked, 'x'), { recursive: true });
+    assert.equal(errorOf(await save('services.save', id, other)), undefined);
+    const left = configOf(dir);
+    assert.equal(errorOf(await save('services.save', id, on)), 'token_not_cleared', other.mode);
+    assert.deepEqual(configOf(dir), left);
+    rmSync(revoked, { recursive: true });
+    assert.equal(errorOf(await save('services.save', id, on)), undefined);
+    finishSaves({ path: join(dir, 'config.json'), supportDir: dir });
+    assert.deepEqual(readdirSync(dir).filter((f) => f.includes('-token')), [`${id}-token.revoked`]);
+    assert.equal(readFileSync(revoked, 'utf8'), 'old');
+  }
+});
+
 test('where config.json did not load a page still gets the logs, the file and why; every other op says no_config and does nothing', async (t) => {
   const dir = scratch(t), opened: string[] = [], did: string[] = [];
   writeFileSync(join(dir, 'config.json'), 'not json');
