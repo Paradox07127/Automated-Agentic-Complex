@@ -330,10 +330,16 @@ class StoreConnection(sqlite3.Connection):
             return super().__exit__(*args)
 
     def truncate_wal(self):
-        """After a delete: no copy of the rows stays in the WAL. False while a reader's snapshot holds it."""
+        """After a delete: no copy of the rows stays in the WAL. False while a reader's snapshot holds it, or a read of this connection
+        that is not at its end: it stays owed then."""
         with self.lock:
             _owed.add(self)
-            done = super().execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0] == 0
+            try:
+                done = super().execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0] == 0
+            except sqlite3.OperationalError as error:
+                if error.sqlite_errorcode != sqlite3.SQLITE_LOCKED:
+                    raise
+                return False
             if done:
                 _owed.discard(self)
             return done

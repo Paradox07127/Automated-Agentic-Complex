@@ -669,15 +669,19 @@ class UserStoreMigrationsTest(unittest.TestCase):
     def test_a_checkpoint_a_reader_blocks_is_retried_until_the_deleted_text_is_off_disk(self):
         marker = "wal-marker-" + "5e17c0" * 8
         wal = Path(f"{self.path}-wal")
-        for retry in ("idle", "close", "relaunch"):
+        for retry in ("idle", "own read", "close", "relaunch"):
             with self.subTest(retry=retry):
                 db = open_store(self.path)
                 db.execute("PRAGMA busy_timeout=50")
                 db.execute("INSERT INTO memory_settings VALUES ('note', ?)", (marker,))
                 db.commit()
-                reader = sqlite3.connect(self.path)
-                reader.execute("BEGIN")
-                reader.execute("SELECT COUNT(*) FROM memory_settings").fetchone()  # its snapshot holds the marker
+                if retry == "own read":  # a list another thread still takes row by row
+                    reader = db.execute("SELECT name FROM sqlite_master")
+                    reader.fetchone()
+                else:
+                    reader = sqlite3.connect(self.path)
+                    reader.execute("BEGIN")
+                    reader.execute("SELECT COUNT(*) FROM memory_settings").fetchone()  # its snapshot holds the marker
                 db.execute("DELETE FROM memory_settings")
                 db.commit()
                 self.assertFalse(store.checkpoint(types.SimpleNamespace(db=db, lock=db.lock)))
@@ -690,7 +694,7 @@ class UserStoreMigrationsTest(unittest.TestCase):
                         shutil.copy(f"{self.path}{suffix}", f"{path}{suffix}")
                     db.close()
                     db = open_store(path)
-                elif retry == "idle":
+                elif retry != "close":
                     store.truncate_owed()  # as the daemon does each minute
                 if retry != "close":
                     other = None
