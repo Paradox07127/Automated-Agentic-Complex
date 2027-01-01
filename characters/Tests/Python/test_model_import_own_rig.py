@@ -53,7 +53,7 @@ class OwnRigTest(unittest.TestCase):
                 low = min(float(m.positions[:, 1].min()) for m in rig.model.meshes); self.assertAlmostEqual(rig.origin[1], low, places=5)
                 self.assertAlmostEqual(rig.leg, .69, places=5); self.assertAlmostEqual(rig.ankle, .06-low, places=5)
                 top = max(float(m.positions[:, 1].max()) for m in rig.model.meshes); self.assertAlmostEqual(rig.height, top-low, places=5)
-                np.testing.assert_allclose(rig.at['head'], (0, 1.2-low, 0), atol=1e-5); self.assertEqual(rig.lacks, ['fingers', 'toes'])
+                np.testing.assert_allclose(rig.at['head'], (0, 1.2-low, 0), atol=1e-5)
 
     def test_a_tall_and_a_long_legged_model_keep_their_proportions(self):
         def tall(slot, place):return place*1.5
@@ -79,11 +79,10 @@ class OwnRigTest(unittest.TestCase):
                 del NAMES['leftLowerLeg']; self.rig(kind)
 
     def test_what_a_file_leaves_out_gets_a_place_on_her(self):
-        whole = self.rig('pmx'); self.assertNotIn('gaze', whole.lacks)
         with without('leftEye', 'rightEye'), mock.patch.dict(NAMES):
             for s in ('leftEye', 'rightEye'):del NAMES[s]
             rig = self.rig('pmx')
-        self.assertIn('gaze', rig.lacks); place = {s: rig.bind[i, :3, 3] for s, i in rig.slots.items()}
+        place = {s: rig.bind[i, :3, 3] for s, i in rig.slots.items()}
         self.assertLess(place['leftEye'][0], 0); self.assertAlmostEqual(place['leftEye'][0], -place['rightEye'][0], places=5)
         self.assertGreater(place['leftEye'][2], place['head'][2]); self.assertTrue(place['head'][1] < place['leftEye'][1] < rig.height)
         torso = [place[s][1] for s in ('hips', 'spine', 'chest', 'upperChest', 'neck', 'head')]; self.assertEqual(torso, sorted(torso)); self.assertEqual(len(set(torso)), 6)
@@ -91,6 +90,16 @@ class OwnRigTest(unittest.TestCase):
             self.assertTrue(0 < place[side+'Shoulder'][0]*sign < place[side+'UpperArm'][0]*sign)
             toes, foot = place[side+'Toes'], place[side+'Foot']; front = max(p[2] for m in rig.model.meshes for p in rig.placed(m) if p[1] < foot[1] and p[0]*sign > 0)
             self.assertTrue(foot[2] < toes[2] < front); self.assertTrue(0 < toes[1] < foot[1])
+
+    def test_eyes_over_the_head_and_a_foot_behind_its_ankle_get_their_places(self):
+        """The player needs the eyes ahead of the head, and the toes need a number."""
+        level = lambda slot, place: np.array([place[0], *box.BODY['head'][1][1:]]) if slot.endswith('Eye') else place
+        with shaped(level):model = self.read('vrm1')
+        for m in model.meshes:
+            m.gaze = np.zeros(len(m.positions)); foot = (m.weights*np.isin(m.joints, [model.humanoid[s+'Foot'] for s in skeleton.SIDES])).sum(1) > .5; m.positions[foot, 2] -= .5
+        rig = own_rig.OwnRig(model)
+        at = np.array([rig.stood[rig.slots[s+'Toes'], :3, 3]-rig.stood[rig.slots[s+'Foot'], :3, 3] for s in skeleton.SIDES]); self.assertTrue((at[:, 2] > 0).all(), at)
+        ahead = (rig.at['leftEye']+rig.at['rightEye'])/2-rig.at['head']; self.assertGreater(ahead[2], .01)
 
     def test_her_own_hair_keeps_its_bones(self):
         figure = Figure(); figure.bone('髪1', (0, 17, 1), NAMES['head']); figure.bone('髪2', (0, 14, 1), '髪1'); figure.box('髪1'); figure.box('髪2')

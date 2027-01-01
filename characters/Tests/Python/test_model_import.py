@@ -197,6 +197,8 @@ class ModelImport(unittest.TestCase):
                            (None, lambda doc: doc.update(scene=0, scenes=[dict(nodes=[*range(len(doc['nodes']))]), dict(nodes=[gone])])), ('damaged:', lambda doc: doc['materials'][0]['pbrMetallicRoughness'].update(baseColorFactor=[1, 1, 1]))):
             with self.subTest(told, line=edit.__code__.co_firstlineno, name=edit.__name__):
                 model = self.model(edit=edit); self.assertEqual(any(told and l.startswith(told) for l in model.left_out), told is not None, model.left_out); self.assertEqual(len(model.meshes), 2)
+        # Two slots on one bone: the one she cannot do without keeps it, and the other is told.
+        model = self.model(edit=lambda doc: doc['extensions']['VRMC_vrm']['humanoid']['humanBones'].update(jaw=dict(node=head))); self.assertEqual((model.humanoid.get('jaw'), model.left_out.count('damaged:jaw')), (None, 1))
         # A bind that names nothing leaves the others of its expression.
         def half(doc):binds = doc['extensions']['VRMC_vrm']['expressions']['preset']['lookLeft']['morphTargetBinds']; binds.insert(0, dict(index=0))
         self.assertEqual(self.model(edit=half).expressions['lookLeft'].binds, self.model().expressions['lookLeft'].binds)

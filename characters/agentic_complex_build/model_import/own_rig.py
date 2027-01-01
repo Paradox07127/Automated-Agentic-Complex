@@ -1,7 +1,7 @@
 """The rig of a model that borrows no character's: VRM's humanoid bones at the model's own joints, in the form skeleton.Fit gives a borrowed one."""
 import numpy as np
 
-from .bone_names import ABOVE, CENTRE, FINGERS
+from .bone_names import ABOVE, CENTRE
 from .model import turned
 from .skeleton import SIDES, Fit
 
@@ -29,12 +29,9 @@ def figure():
 
 class OwnRig(Fit):
     """height: the top of what her head carries, over the ground. leg: from the hip joint along the bones to the ankle, and ankle: its height, the
-    mean of both sides; all in metres. The ground lies at origin[1] in the model. lacks: what her file has nothing for: 'gaze', 'fingers', 'toes'."""
+    mean of both sides; all in metres. The ground lies at origin[1] in the model."""
 
     def __init__(self, model):
-        has = model.humanoid.keys()
-        self.lacks = [name for name, there in (('gaze', any(m.gaze.any() for m in model.meshes)), ('fingers', all(any(s+f in has for f in FINGERS) for s in SIDES)),
-                                               ('toes', all(s+'Toes' in has for s in SIDES))) if not there]
         super().__init__(*figure(), model)
         def length(a, b):return np.mean([np.linalg.norm(self.at[s+a]-self.at[s+b]) for s in SIDES])
         self.leg = float(length('UpperLeg', 'LowerLeg')+length('LowerLeg', 'Foot')); self.ankle = float(np.mean([self.at[s+'Foot'][1] for s in SIDES]))
@@ -52,11 +49,14 @@ class OwnRig(Fit):
         skull = self.held('head'); self.height = float(skull[:, 1].max() if len(skull) else at['head'][1]+self.scale*(CROWN-plain['head'][1]))
         # By the size of the head, for a small figure's is large.
         size = (self.height-at['head'][1])/(CROWN-plain['head'][1])
+        # The player faces her from the head to the eyes across, which needs them ahead of it.
+        above = all(s+'Eye' in at for s in SIDES) and np.hypot(*(at['leftEye']+at['rightEye']-2*at['head'])[[0, 2]]) < 1e-3
         for slot in ('jaw', 'leftEye', 'rightEye'):
-            if slot not in at:at[slot] = at['head']+size*(plain[slot]-plain['head'])
+            if slot not in at or above and slot != 'jaw':at[slot] = at['head']+size*(plain[slot]-plain['head'])
         for side in SIDES:
             if side+'Shoulder' not in at:between(side+'Shoulder', 'neck', side+'UpperArm')
-            if side+'Toes' in at or not len(foot := self.held(side+'Foot')):continue
-            ankle = at[side+'Foot']; front = foot[:, 2].max(); tip = foot[foot[:, 2] >= front-.1*(front-ankle[2])].mean(0); ball = plain[side+'Toes']
+            ankle = at[side+'Foot']
+            if side+'Toes' in at or not len(foot := self.held(side+'Foot')) or (front := foot[:, 2].max()) <= ankle[2]:continue
+            tip = foot[foot[:, 2] >= front-.1*(front-ankle[2])].mean(0); ball = plain[side+'Toes']
             at[side+'Toes'] = ankle+(tip-ankle)*ball[2]/TOE_TIP; at[side+'Toes'][1] = self.scale*ball[1]
         super().eyes()
