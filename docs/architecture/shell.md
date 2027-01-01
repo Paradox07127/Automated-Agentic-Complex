@@ -248,7 +248,7 @@ TTS（`tts_api` GPT-SoVITS 接口、`tts_openai` OpenAI 兼容接口、`tts_bree
 - `<支持目录>/logs/` 下的 `.log` 超过 20 MiB 时移到 `.log.1`（只留一代）：外壳启动时看一次，运行中至多每分钟看一次；子进程开着的（`avatar.log`、`agentd.log` 等）复制到 `.1` 后原地清空，子进程接着从头写。
 - 错误记录 `logs/error.jsonl`（`src/common/error-record.ts`），每行一个 JSON：`{t, component, code, message, detail?, turn_id?, trace_id?, req?, stage?, exit?, cause?, errno?, errors?, pid?, up?, engine?, build?, count}`。`t` 是 ISO 时间；`component` 是 `shell`、`renderer-link`、`bridge`、`page`、`agentd`、`host`、`helper` 之一；`message` 截到 300 字符，`detail` 截到 500。不写提示词、工具输入、op 参数和密钥。
 - 出错的位置和原因（`protocol/errors/fault.ts`，agentd 的是 `infra/fault.py`）：`errors` 是异常链，根因在前，每段 `{type, at}`，`at` 是应用自己代码的 `文件:行:列`，原生代码是 `模块+0x偏移`，最里层在前；`cause`、`stage` 取自 `protocol/errors/faults.json`；`errno` 是系统或 SQLite 的错误名；`exit` 是退出码或信号；`build` 是 `<版本>[-<构建>]+<提交>`。
-- 同一 (`component`, `code`, `message`, `stage`, 位置) 第一次出现时立即写一行，`count` 为 1；之后 60 s 内的重复在这一分钟结束时合成一行，`count` 是重复次数，持续重复时每分钟一行。一种错误的总次数是各行 `count` 之和。外壳退出时写出还没写的次数。
+- 同一 (`component`, `code`, `message`, `stage`, `exit`, `cause`, 位置) 第一次出现时立即写一行，`count` 为 1；之后 60 s 内的重复在这一分钟结束时合成一行，`count` 是重复次数，持续重复时每分钟一行。一种错误的总次数是各行 `count` 之和。外壳退出时写出还没写的次数。
 - `code` 只用下表（`ERROR_CODES`）：
 
 | code | 谁写 | message |

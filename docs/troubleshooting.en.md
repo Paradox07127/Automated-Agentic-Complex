@@ -55,7 +55,7 @@ Each line of `error.jsonl` and `agentd-error.jsonl` is one JSON object:
 | `pid`, `up` | Optional: the process that failed and how many seconds it had run |
 | `engine` | Optional: the local model that failed: its component's version, the model and the device it ran on |
 | `build` | The version and commit that ran |
-| `count` | How many occurrences the line stands for. Repeats of the same `component`, `code`, `message`, `stage` and place within a minute fold into one line with a count; agentd's records that carry a `turn_id` are not folded |
+| `count` | How many occurrences the line stands for. Repeats of the same `component`, `code`, `message`, `stage`, `exit`, `cause` and place within a minute fold into one line with a count; agentd's records that carry a `turn_id` are not folded |
 
 The shell and the backend write separate error records. Exception and exit details may contain user content. Review those details before sharing them, or start with Copy Diagnostics.
 

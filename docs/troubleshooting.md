@@ -55,7 +55,7 @@ config.json 在应用数据目录里；它的 `support_dir`、`agentd_state_dir`
 | `pid`、`up` | 可选，出错的进程和它运行了多少秒 |
 | `engine` | 可选，出错的本地模型：组件版本、模型、在哪种设备上跑 |
 | `build` | 出错时运行的版本和提交 |
-| `count` | 这一行代表几次。同一 `component`、`code`、`message`、`stage` 和位置在一分钟内重复时合成一行并计数；后台服务带 `turn_id` 的记录不合并 |
+| `count` | 这一行代表几次。同一 `component`、`code`、`message`、`stage`、`exit`、`cause` 和位置在一分钟内重复时合成一行并计数；后台服务带 `turn_id` 的记录不合并 |
 
 外壳和后台服务各写一份错误记录。异常和退出详情可能包含用户内容，分享前请检查原文。求助时优先用「复制诊断信息」。
 

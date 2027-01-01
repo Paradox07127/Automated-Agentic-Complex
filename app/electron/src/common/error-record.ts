@@ -57,10 +57,10 @@ interface ErrorRecord extends Omit<ErrorInput, 'fault' | 'at'>, Partial<Fault> {
   errors?: Link[];
 }
 
-/** `windowMs`: repeats of a (component, code, message, place) within it fold into one count line; message and detail are cut to these. */
+/** `windowMs`: repeats of a (component, code, message, stage, exit, cause, place) within it fold into one count line; message and detail are cut to these. */
 export const ERROR_LOG = { windowMs: 60_000, maxMessage: 300, maxDetail: 500 } as const;
 
-/** The first occurrence of a (component, code, message, place) is written at once; its repeats are one line with their count when
+/** The first occurrence of a (component, code, message, stage, exit, cause, place) is written at once; its repeats are one line with their count when
  *  its minute is over, and while they go on, one line a minute. `flush` is to be called at least once a minute. */
 export class ErrorLog {
   private readonly write: (line: string) => void;
@@ -79,7 +79,7 @@ export class ErrorLog {
     this.flush();
     const e: ErrorInput = { ...input, message: cut(input.message, ERROR_LOG.maxMessage),
       ...(input.detail !== undefined && { detail: cut(input.detail, ERROR_LOG.maxDetail) }) };
-    const key = JSON.stringify([e.component, e.code, e.message, e.stage, e.fault?.errors]);
+    const key = JSON.stringify([e.component, e.code, e.message, e.stage, e.exit, e.fault?.cause, e.fault?.errors]);
     const held = this.open.get(key);
     if (held) {
       held.repeats += 1;

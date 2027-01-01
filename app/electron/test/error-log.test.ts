@@ -81,3 +81,13 @@ test('a failure told late keeps the time it happened at', () => {
   new ErrorLog((line) => lines.push(line), () => 5000).record({ component: 'host', code: 'host_exit', message: 'signal=SIGSEGV', at: 1000 });
   assert.equal((JSON.parse(lines[0]!) as { t: string }).t, '1970-01-01T00:00:01.000Z');
 });
+
+test('within a minute two ways one process ended are two lines, a repeat of one is a count', () => {
+  const lines: string[] = [], log = new ErrorLog((line) => lines.push(line), () => 0);
+  const helper = { component: 'helper', code: 'helper_exit', message: 'helper stopped' } as const;
+  for (const exit of ['signal=SIGSEGV', 'status=1', 'status=1']) log.record({ ...helper, exit });
+  for (const cause of ['crashed', 'version_mismatch'] as const) log.record({ ...helper, fault: { cause } });
+  log.flush(true);
+  assert.deepEqual(lines.map((line) => JSON.parse(line) as { exit?: string; cause?: string; count?: number }).map(({ exit, cause, count }) => [exit ?? cause, count]),
+    [['signal=SIGSEGV', 1], ['status=1', 1], ['crashed', 1], ['version_mismatch', 1], ['status=1', 1]]);
+});
