@@ -3,7 +3,7 @@ import io
 
 import numpy as np
 from .common import need
-from .import_generated import KIND, FPS, STAND_M, SomaToRig, check_skeleton, read_motion
+from .import_generated import AIR_M, BODY_M, KIND, FPS, STAND_M, SomaToRig, check_skeleton, held, hover, read_motion, stances
 from .import_vmd import encode_clip, package_rig
 from . import secondary_fit, style_retarget
 from .mmd import rotation
@@ -17,6 +17,8 @@ MIRROR = np.array([-1., 1, 1])
 SPREADS = dict(turn=('turn-stance', 1.45, .10), walk=('walk-stance', 1.40, .08))
 PATH_MIN_M, PATH_MIN_DEG = 0.05, 5.0  # a perform whose feet go and turn no farther than this stays in place
 STILL_SPEED = 0.15  # m/s
+STILL_DEG, STILL_S = 10.0, 0.5  # where a standing foot turns farther than this, each part of its stand that does not and lasts this long is a contact
+LET_GO = 3  # frames between two such parts, for the player to see the foot free
 HEADING_BLUR_S = 0.15  # s, sigma: a path's heading follows her turns and leaves the pelvis its sway
 
 
@@ -41,24 +43,29 @@ def _heading(xyz, si):
     theta = np.unwrap(np.arctan2(d[:, 2], -d[:, 0])); return theta-theta[0]
 
 
-def footing(xyz, rot, soles, stand):
-    """Of the left and the right foot: the ankles (F, 2, 3) of xyz, the headings (F, 2) in radians, positive to her left, about Kimodo
-    +Y, and which of them (2,) she stands on at the end. soles: their ankle and toe joints, stand: the heights of these as she stands.
-    A foot's sideways axis tells its heading: its toes point down or back as she kneels or lifts it behind her."""
-    height = (xyz[-1, soles, 1]-stand).min(1); side = rot[:, soles[:, 0]][..., 0]
-    return xyz[:, soles[:, 0]], np.arctan2(-side[..., 2], side[..., 0]), height <= height.min()+STAND_M
+def footing(xyz, rot, hips, soles, stand):
+    """Of the left and the right foot: the ankles (F, 2, 3) of xyz, still while they stand as SomaToRig.bake holds them, the headings (F, 2) in
+    radians, positive to her left, about Kimodo +Y, and which of them (2,) she stands on at the end, none in the air or over her hips.
+    hips: that joint, soles: their ankle and toe joints, stand: the heights of these as she stands. A foot's sideways axis tells its
+    heading: its toes point down or back as she kneels or lifts it behind her."""
+    high = hover(xyz, soles.ravel(), stand.ravel()); feet = xyz[:, soles]; feet[..., 1] -= high[:, None, None]
+    off = np.stack([held(feet[:, k, 0], feet[:, k, 1], np.zeros(len(xyz)), runs, ()) for k, runs in enumerate(stances(feet, stand))], 1)
+    height = (feet[-1, ..., 1]-stand).min(1); side = rot[:, soles[:, 0]][..., 0]
+    down = min(height.min(), xyz[-1, :, 1].min()-high[-1]-BODY_M) <= AIR_M
+    return xyz[:, soles[:, 0]]+off, np.arctan2(-side[..., 2], side[..., 0]), down & (height <= height.min()+STAND_M) & (xyz[-1, soles[:, 0], 1] < xyz[-1, hips, 1])
 
 
 def path_of(root, theta, ankles, facing, stands):
     """(path, yaw) of a motion that goes somewhere, None for one whose feet stay in place. root (F, 3): the smoothed root's
     travel from frame 0 in the rig root, metres; theta: _heading's; ankles (F, 2, 2): x and z of the ankles there; facing, stands:
     footing's. path (F, 2): that travel's x and z; yaw (F,): theta without the pelvis's sway, 0 at frame 0. Both end where the feet
-    she then stands on have gone and turned to: what her hips are off them by is her pose."""
+    she then stands on have gone and turned to: what her hips are off them by is her pose. In the air they end where her hips do."""
     gone = ankles-ankles[0]; turned = theta[:, None]+(facing-facing[0]-theta[:, None]+np.pi) % (2*np.pi)-np.pi
     if np.hypot(*np.moveaxis(gone, -1, 0)).max() <= PATH_MIN_M and np.degrees(abs(turned)).max() <= PATH_MIN_DEG: return None
     path = root[:, [0, 2]]
     k = np.arange(-round(3*HEADING_BLUR_S*FPS), round(3*HEADING_BLUR_S*FPS)+1); w = np.exp(-.5*(k/(HEADING_BLUR_S*FPS))**2)
     yaw = np.convolve(np.pad(theta, len(k)//2, mode='edge'), w/w.sum(), 'valid'); yaw = yaw-yaw[0]
+    if not stands.any(): return path, yaw
     share = style_retarget.smoothstep(np.linspace(0, 1, len(yaw)))
     end = turned[-1, stands].mean(); c, s = np.cos(end), np.sin(end)
     place = (ankles[-1]-ankles[0]@[[c, s], [-s, c]])[stands].mean(0)
@@ -67,14 +74,21 @@ def path_of(root, theta, ankles, facing, stands):
 
 def still_feet(rig, Q, T, stances):
     """A track's contacts, seconds: when a foot stands and neither moves nor turns, which the player holds in place and heading."""
+    def unturned(yaw, first, last):
+        begin = first
+        while begin <= last:
+            turned = np.flatnonzero(abs(yaw[begin:last+1]-yaw[begin]) > np.radians(STILL_DEG)); end = begin+int(turned[0])-1 if len(turned) else last
+            if (begin, end) == (first, last) or end-begin >= STILL_S*FPS: yield [begin/FPS, end/FPS]; begin = end+LET_GO
+            else: begin += 1
     out = {}
     for side, runs in zip('LR', stances):
         nodes = [rig.humanoid[bone(side, n)] for n in ('Foot', 'Toes')]
-        step = np.linalg.norm(np.diff(rig.fk(Q, T, nodes)[:, nodes][..., :3, 3], axis=0), axis=-1).max(1)*FPS
+        world = rig.fk(Q, T, nodes)[:, nodes]; across = world[:, 0, :3, :3]@rig.restR[nodes[0]].T[:, 0]; yaw = np.unwrap(np.arctan2(-across[:, 2], across[:, 0]))
+        step = np.linalg.norm(np.diff(world[..., :3, 3], axis=0), axis=-1).max(1)*FPS
         stands = np.zeros(len(Q), bool)
         for first, last in runs: stands[first:last+1] = True
         still = stands & (np.maximum(np.r_[step[:1], step], np.r_[step, step[-1:]]) < STILL_SPEED)
-        out[side] = [[first/FPS, last/FPS] for first, last in contact_intervals(still)]
+        out[side] = [part for first, last in contact_intervals(still) for part in unturned(yaw, first, last)]
     return out
 
 
@@ -114,7 +128,7 @@ class LiveRetarget:
             root = ret.scale*step@ret.C.T*MIRROR
         moving, idle = None, ((), ())
         if kind == 'perform':
-            ankles, facing, stands = footing(xyz, rot, self.convert.soles, self.convert.soles_y)
+            ankles, facing, stands = footing(xyz, rot, self.convert.hips, self.convert.soles, self.convert.soles_y)
             ankles = (ankles-xyz[0, self.convert.hips])@(ret.scale*ret.C.T)*MIRROR
             moving = path_of(root, _heading(xyz, ret.si), ankles[..., [0, 2]], facing, stands)
         if kind == 'perform' and self.reference:

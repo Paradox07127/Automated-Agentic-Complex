@@ -18,7 +18,7 @@
 
 ### 走位与重做
 
-标记生成的动作里，两脚若离开起点或转动超过阈值（挥手时上身转过去、脚没动的不算），重定向器另出一份 tracks（`GET /motions/<id>/tracks`）：`path` 是每帧相对起点的 `[x, z]`（米，+x 为她的右手侧，+z 为她的正前方），`yaw` 是每帧相对起始朝向的角度（度，正值朝她的右侧），两者都停在动作结束时着地的脚所在的位置和朝向，抬着的脚不算；`meta.json`、`keys.bin` 中的姿势不含这段位移和转向。perform 的 `motion` 此时带 `travels: true`，渲染器按 tracks 移动她；原地动作没有 tracks，也没有 `travels`。
+标记生成的动作里，两脚若离开起点或转动超过阈值（挥手时上身转过去、脚没动的不算，站着的脚被模型慢慢带偏的也不算），重定向器另出一份 tracks（`GET /motions/<id>/tracks`）：`path` 是每帧相对起点的 `[x, z]`（米，+x 为她的右手侧，+z 为她的正前方），`yaw` 是每帧相对起始朝向的角度（度，正值朝她的右侧），两者都停在动作结束时着地的脚所在的位置和朝向，抬着的脚不算，结束时人在空中就按髋部算；`meta.json`、`keys.bin` 中的姿势不含这段位移和转向。perform 的 `motion` 此时带 `travels: true`，渲染器按 tracks 移动她；原地动作没有 tracks，也没有 `travels`。
 
 能走到哪里由渲染器在 `body_state` 中报告的舞台决定（`agent/agentd/motion/stage.py`）：路径的每一点都要在可站的深度和该深度的可见宽度之内。对话、试播和后台变体生成后都检查质量，不合格就在时间预算内重做，连第一次最多生成 3 次：
 
@@ -71,7 +71,7 @@ Mac 先用 Python 3.12 运行一次 [motion/setup_mac.py](../../motion/setup_mac
 
 Windows（NVIDIA 显卡，驱动 580 或更新）先用 Python 3.12 运行一次 [motion/setup_windows.py](../../motion/setup_windows.py) `<部署目录>`：它在 `<部署目录>\venv` 建虚拟环境，按 hash 装 `motion/requirements-windows.lock`（含 PyTorch 官方的 CUDA 版 torch）和 ARDY，把 ARDY 权重和文本编码器下载到 `<部署目录>\models`；再次运行保留已下载的文件，失败时说明是哪一步、哪个地址，最后打印本机命令。设置中本机命令一栏填 `"<仓库>\motion\run_windows.bat" "<部署目录>\venv\Scripts\python.exe" "<部署目录>\models" "<令牌文件>" 48830`，路径带引号；令牌文件只写一行令牌，与设置中填的令牌相同。ARDY 约占 1.0 GB 显存。
 
-`--backend hymotion` 和 `--backend hymotion-lite` 用腾讯的 HY-Motion 1.0 和 1.0 Lite（[motion/hymotion.py](../../motion/hymotion.py) 是它的网络和两个文本编码器，[motion/backend_hymotion.py](../../motion/backend_hymotion.py) 把它的 22 个关节转成 SOMA-30），`--hymotion` 是放它们文件的目录，不用 `--text-model`。它们读中文和英文；默认 50 步，跟随提示词的强度默认 5；一次请求的几段各自生成（同时算），后一段从前一段结束的位置和朝向开始，两段用 12 帧淡接；不接受 `constraints`，health 声明 `root: false`，也不声明 `path_weight`；手指不动。每一段都站在原地做时，着地的脚做完偏掉的朝向在整段动作里慢慢转回起始方向；有一段走动、转身，或是没法判断的中文，就不动它。宿主请求的走路和转身都带路线，所以用这两个模型时由角色自己的动作来做。HY-Motion 的许可不适用于欧盟、英国和韩国，它的输出不能用来改进别的 AI 模型。
+`--backend hymotion` 和 `--backend hymotion-lite` 用腾讯的 HY-Motion 1.0 和 1.0 Lite（[motion/hymotion.py](../../motion/hymotion.py) 是它的网络和两个文本编码器，[motion/backend_hymotion.py](../../motion/backend_hymotion.py) 把它的 22 个关节转成 SOMA-30），`--hymotion` 是放它们文件的目录，不用 `--text-model`。它们读中文和英文；默认 50 步，跟随提示词的强度默认 5；一次请求的几段各自生成（同时算），后一段从前一段结束的位置和朝向开始，两段用 12 帧淡接；不接受 `constraints`，health 声明 `root: false`，也不声明 `path_weight`；手指不动。每一段都站在原地做时，着地的脚做完偏掉的朝向在整段动作里慢慢转回起始方向，结束时人在空中或脚高过髋部就不转；有一段走动、转身，或是没法判断的中文，就不动它。宿主请求的走路和转身都带路线，所以用这两个模型时由角色自己的动作来做。HY-Motion 的许可不适用于欧盟、英国和韩国，它的输出不能用来改进别的 AI 模型。
 
 服务开始监听后先自己生成一秒没有提示词的动作，让显卡完成初始化；它不加载编码器，也不占请求的排队名额，这时到的请求排在它后面。
 

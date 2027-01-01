@@ -1,17 +1,21 @@
-"""Unit tests for live_motion.path_of and the twist spread on synthetic rigs: no model or game assets."""
+"""Unit tests for live_motion and the twist spread on synthetic rigs: no model or game assets."""
+import io
 from pathlib import Path
 import sys
+import tempfile
 from types import SimpleNamespace
 import unittest
 
 import numpy as np
 
 CHARACTERS = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(CHARACTERS), str(CHARACTERS.parent / 'agent/agentd')]
+sys.path[:0] = [str(CHARACTERS), str(CHARACTERS / 'Tests/Python'), str(CHARACTERS.parent / 'agent/agentd'), str(CHARACTERS.parent / 'agent/agentd/tests')]
 
-from agentic_complex_build.live_motion import FPS, footing, path_of  # noqa: E402
+from agentic_complex_build.live_motion import FPS, LiveRetarget, footing, path_of  # noqa: E402
 from agentic_complex_build.mmd import rotation  # noqa: E402
 from agentic_complex_build.mmd.rig_math import spread_twists  # noqa: E402
+from test_import_generated import PARENTS, SOMA, rotvec_matrix, soma_skeleton  # noqa: E402
+from test_mocap_retarget import mocap_package, seed_secondary  # noqa: E402
 
 
 def steps_deg(q):
@@ -52,8 +56,9 @@ class PathTest(unittest.TestCase):
         pitch = np.radians([[0, 0], [170, 170], [120, 0]]); c, s, one = np.cos(pitch), np.sin(pitch), np.ones((3, 2))
         turn = np.stack([one, 0*c, 0*c, 0*c, c, -s, 0*c, s, c], -1).reshape(3, 2, 3, 3); toe = turn@[0, -.065, .13]
         xyz = np.zeros((3, 4, 3)); xyz[:, [0, 2], 1] = [[.08, .08], [.05, .05], [.4, .08]]; xyz[:, [1, 3]] = xyz[:, [0, 2]]+toe
+        xyz, turn = np.insert(xyz, 4, [0, .8, 0], 1), np.insert(turn.repeat(2, 1), 4, np.eye(3), 1)  # her hips
         for frames, stands in ((2, [True, True]), (3, [False, True])):
-            _, facing, on = footing(xyz[:frames], turn.repeat(2, 1)[:frames], soles, stand)
+            _, facing, on = footing(xyz[:frames], turn[:frames], 4, soles, stand)
             np.testing.assert_allclose(facing, 0, atol=1e-9); self.assertEqual(on.tolist(), stands)
 
     @staticmethod
@@ -61,6 +66,37 @@ class PathTest(unittest.TestCase):
         """footing's of feet flat under root (F, 3) that face theta (F,), positive to her left, -x."""
         side = .1*np.stack([np.cos(theta), np.sin(theta)], -1)
         return root[:, None, [0, 2]]+np.stack([-side, side], 1), np.repeat(theta[:, None], 2, 1), np.array([True, True])
+
+
+class ClipTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup); package = mocap_package(Path(tmp.name)/'pkg'); seed_secondary(package, Path(tmp.name)/'cache')
+        self.live = LiveRetarget(package, Path(tmp.name)/'cache'); sk = soma_skeleton(self.live.rig); self.live.skeleton(sk)
+        self.neutral = np.array(sk['neutral_joints']); self.neutral -= [0, self.neutral[sk['foot_indices'], 1].min(), 0]
+
+    def tracks(self, rot, way):
+        """The tracks of her pose turned by rot (F, 30, 3, 3), her hips going way (F, 3) from where she stands."""
+        xyz = np.zeros(rot.shape[:3]); xyz[:, 0] = self.neutral[0]+way
+        for j in range(1, len(SOMA)): xyz[:, j] = xyz[:, PARENTS[j]]+rot[:, PARENTS[j]]@(self.neutral[j]-self.neutral[PARENTS[j]])
+        out = io.BytesIO(); np.savez(out, fps=FPS, posed_joints=xyz[None], global_rot_mats=rot[None], smooth_root_pos=xyz[None, :, 0])
+        return self.live.clip(out.getvalue(), 'x', model=None)[2]
+
+    def test_a_body_that_drifts_over_feet_that_stand_goes_nowhere(self):
+        frames = 2*FPS; still = np.broadcast_to(np.eye(3), (frames, 30, 3, 3)); share = np.linspace(0, 1, frames)[:, None]
+        self.assertIsNone(self.tracks(still, share*[0, 0, .1]))
+
+    def test_feet_thrown_forward_in_a_jump_at_the_end_are_no_way_gone(self):
+        frames, up = 2*FPS, 12; rot = np.broadcast_to(np.eye(3), (frames, 30, 3, 3)).copy(); share = np.clip((np.arange(frames)-frames+up)/(up-1), 0, 1)[:, None]
+        rot[:, [SOMA.index(side+part) for side in ('Left', 'Right') for part in ('Leg', 'Shin', 'Foot', 'ToeBase')]] = rotvec_matrix(share*[-.6, 0, 0])[:, None]
+        tracks = self.tracks(rot, share*[0, .5, 0])
+        self.assertLess(np.abs(tracks['path']).max(), .02)
+
+    def test_a_foot_is_held_only_while_it_does_not_turn(self):
+        frames = 5*FPS; turn = np.radians(90)*np.clip((np.arange(frames)/FPS-1)/2, 0, 1)  # one second still, two in which she turns, two still
+        tracks = self.tracks(np.broadcast_to(rotvec_matrix(turn[:, None]*[0, 1, 0])[:, None], (frames, 30, 3, 3)), np.zeros((frames, 3)))
+        for side in 'LR':
+            (first, before), (after, last) = tracks['contacts'][side]
+            self.assertEqual((first, last), (0, (frames-1)/FPS)); self.assertAlmostEqual(before, 1, delta=.3); self.assertAlmostEqual(after, 3, delta=.3)
 
 
 class SpreadTwistsTest(unittest.TestCase):
