@@ -17,19 +17,18 @@ const Value* Value::get(const std::string& key) const {
     return nullptr;
 }
 
-Value& Value::set(const std::string& key, Value value) {
-    for (size_t k = 0; k < keys.size(); ++k) {
-        if (keys[k] == key) return values[k] = std::move(value);
+void Value::set(const std::string& key, Value value) {
+    for (size_t k = keys.size(); k-- > 0;) {
+        if (keys[k] == key) {
+            values[k] = std::move(value);
+            return;
+        }
     }
     keys.push_back(key);
     values.push_back(std::move(value));
-    return values.back();
 }
 
-Value& Value::push(Value value) {
-    values.push_back(std::move(value));
-    return values.back();
-}
+void Value::push(Value value) { values.push_back(std::move(value)); }
 
 Value null() { return Value(); }
 
@@ -221,7 +220,7 @@ private:
             }
         }
         out = json::number(std::strtod(literal.c_str(), nullptr));
-        return true;
+        return std::isfinite(out.n);
     }
 
     bool value(Value& out) {

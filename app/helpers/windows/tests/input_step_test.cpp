@@ -20,6 +20,7 @@ int main() {
           click.points[0].x == -1201 && click.points[0].y == 40 && click.button == "right" && click.count == 2 && click.modifiers.size() == 1);
     check("a scroll past any page", read(R"({"kind":"scroll","x":1,"y":2,"dx":-3,"dy":1e300})", scroll).empty() && scroll.dx == -3 && scroll.dy == 10000);
     check("a drag", read(R"({"kind":"drag","points":[[0,0],[160,0],[160,8]]})", drag).empty() && drag.points.size() == 3);
+    check("a number past any double is not JSON", read(R"({"kind":"scroll","x":1e999,"y":2})", bad) == "not JSON");
     const std::vector<POINT> path = win32::drag_path(drag.points);
     check("a drag passes every point given and ends on the last", path.size() == 11 && path[9].x == 160 && path[9].y == 0 && path[10].y == 8);
     for (const char* text : {R"({"kind":"click","x":1})", R"({"kind":"click","x":1,"y":1,"count":4})", R"({"kind":"drag","points":[[1,2]]})",

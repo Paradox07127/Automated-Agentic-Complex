@@ -22,8 +22,8 @@ struct Value {
     bool is_number() const { return type == Type::Int || type == Type::Num; }
     // The last field named key (a repeated key keeps its last value, as Python's json does), or nullptr.
     const Value* get(const std::string& key) const;
-    Value& set(const std::string& key, Value value);
-    Value& push(Value value);
+    void set(const std::string& key, Value value);
+    void push(Value value);
 };
 
 // mutable: object() moves it out of the list.
