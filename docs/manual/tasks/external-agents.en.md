@@ -244,7 +244,7 @@ Each message is one JSON-RPC 2.0 object. What happens to her has no `id`; its `m
 
 | Method | Parameters |
 | --- | --- |
-| `hello` | `name`, what your program is called; letters, digits, `.`, `_` and `-` only, and not just `.` or `..` |
+| `hello` | `name`, what your program is called; letters, digits, `.`, `_` and `-` only, not just `.`, and no two dots in a row |
 | `notify` | `text` |
 | `say` | `text`; `emotion` is optional |
 | `motions`, `outfits`, `dances`, `stop` | None |

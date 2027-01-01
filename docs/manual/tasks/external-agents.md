@@ -244,7 +244,7 @@ with connect(address, additional_headers=key, proxy=None) as ws:
 
 | 方法 | 参数 |
 | --- | --- |
-| `hello` | `name` 你的程序叫什么，只用字母、数字、`.`、`_`、`-`，不能只是 `.` 或 `..` |
+| `hello` | `name` 你的程序叫什么，只用字母、数字、`.`、`_`、`-`，不能只是 `.`，也不能有两个连着的点 |
 | `notify` | `text` |
 | `say` | `text`，`emotion` 可不写 |
 | `motions`、`outfits`、`dances`、`stop` | 无 |

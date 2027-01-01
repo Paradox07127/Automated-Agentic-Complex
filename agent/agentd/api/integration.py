@@ -408,8 +408,8 @@ class Socket(Pilot):
         return answers[0]
 
     def _hello(self, params):
-        name = params.get("name")  # "." and ".." are no part of an address: Settings could not take its key back
-        if first_problem(REQUEST_SCHEMAS["integration-say-request.json"]["properties"]["source"], name) is not None or name in (".", ".."):
+        name = params.get("name")  # "." alone and ".." anywhere are no part of an address: Settings could not take its key back
+        if first_problem(REQUEST_SCHEMAS["integration-say-request.json"]["properties"]["source"], name) is not None or name == "." or ".." in name:
             return 400, {"error": "invalid_payload", "path": "$.name"}
         if self.server.boarded is self or self._asks:  # the user allowed it by the name it had
             return 409, {"error": "already_asked"}

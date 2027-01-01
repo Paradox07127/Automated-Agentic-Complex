@@ -372,7 +372,7 @@ class PilotTest(PilotCase):
 
     def test_a_name_settings_could_not_take_back_is_refused_and_every_other_one_may_ask(self):
         program = support.Program(self, self.server, KEY)
-        for name in (".", ".."):
+        for name in (".", "..", "demo..bot"):
             self.assertEqual(program.ask("hello", name=name)["error"]["message"], "invalid_payload", name)
         self.assertEqual(program.ask("pilot")["error"]["message"], "hello_first")
         program.ask("hello", name="external")
