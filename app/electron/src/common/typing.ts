@@ -45,9 +45,9 @@ export function decodeElement(raw: unknown, pid: number, app: string | null, bun
   };
 }
 
-/** The last sample before something was gathered and the first one taken after it, null until it came. `last`: when the
- *  last of what these two share was gathered. */
-interface Around { before: AttentionSample | null; after: AttentionSample | null; last: number }
+/** The samples around something gathered: the last one that came before it, if any, those taken before it that came after it
+ *  and, once `closed`, the first one taken after it. `last`: when the last of what these share was gathered. */
+interface Around { samples: AttentionSample[]; closed: boolean; last: number }
 interface TypedRun { element: FocusedField; first: number; last: number; count: boolean; around: Around }
 interface Gathered { record: TimelineRecord; around: Around }
 
@@ -59,8 +59,8 @@ export class TypingCoalescer {
   static readonly VALUE_MAX_SPAN = 10;
   static readonly SELECTION_QUIET = 0.8;
 
-  /** Those without an `after`; the last one takes what is gathered now. */
-  private arounds: Around[] = [{ before: null, after: null, last: 0 }];
+  /** Those not closed; the last one takes what is gathered now. */
+  private arounds: Around[] = [{ samples: [], closed: false, last: 0 }];
   private outbox: Gathered[] = [];
   private run: TypedRun | null = null;
   private focusedKey: string | null = null;
@@ -70,8 +70,11 @@ export class TypingCoalescer {
   private lastPlace: Place | null = null;
 
   sampled(s: AttentionSample): void {
-    for (const a of this.arounds) if (a.last <= s.ts) a.after = s;
-    this.arounds = [...this.arounds.filter((a) => a.after === null), { before: s, after: null, last: 0 }];
+    for (const a of this.arounds) {
+      a.samples.push(s);
+      a.closed = a.last <= s.ts;
+    }
+    this.arounds = [...this.arounds.filter((a) => !a.closed), { samples: [s], closed: false, last: 0 }];
   }
 
   private around(ts: number): Around {
@@ -134,9 +137,9 @@ export class TypingCoalescer {
           around: pending.around });
       }
     }
-    const waits = this.outbox.findIndex((e) => e.around.after === null);
-    return this.outbox.splice(0, waits === -1 ? this.outbox.length : waits).flatMap(({ record, around: { before, after } }) => {
-      const window = gatheredWindow(record, before, after!);
+    const waits = this.outbox.findIndex((e) => !e.around.closed);
+    return this.outbox.splice(0, waits === -1 ? this.outbox.length : waits).flatMap(({ record, around }) => {
+      const window = gatheredWindow(record, around.samples);
       return window === null ? [] : [{ record, window }];
     });
   }
@@ -156,16 +159,17 @@ type Source = Pick<TimelineRecord, 'app' | 'bundle_id' | 'pid' | 'window_title'>
 const ofApp = (r: Source, front: AttentionWindow | null): front is AttentionWindow => front?.pid === r.pid && front.bundleId === r.bundle_id;
 const showsTitle = (r: Source, front: AttentionWindow | null): front is AttentionWindow => ofApp(r, front) && (r.window_title === null || r.window_title === front.title);
 
-/** The window `r` was gathered in, from the samples before and after it. Null where a browser showed two sites under this
- *  title, or a window that may be private and so has no title to tell it by, or `r` has no title once the browser was left. */
-function gatheredWindow(r: Source, before: AttentionSample | null, after: AttentionSample): CaptureWindow | null {
-  const by = (s: AttentionSample) => captureWindow(r, s.front, s.frontIncognito, s.secureInput);
-  const then = before !== null && showsTitle(r, before.front) ? by(before) : null, now = by(after);
-  const both = then !== null && showsTitle(r, after.front), w = both ? now : then ?? now;
-  const hidden = [before, after].some((s) => s !== null && ofApp(r, s.front) && s.frontIncognito !== false);
+/** The window `r` was gathered in, from the samples around it. Null where they show two pages it can be of, and for a browser
+ *  also where one shows a window that may be private and so has no title to tell it by, or `r` has no title and not all show
+ *  the browser. */
+function gatheredWindow(r: Source, samples: readonly AttentionSample[]): CaptureWindow | null {
+  const shown = samples.filter((s) => showsTitle(r, s.front)), s = shown.at(-1) ?? samples.at(-1)!;
+  const w = captureWindow(r, s.front, s.frontIncognito, s.secureInput);
+  if (shown.some(({ front }) => front!.urlHost !== w.window.urlHost || front!.title !== w.window.title)) return null;
   if (mayBePrivate(w.window.bundleId, w.window.exe)
-    && (hidden || (both ? then.window.urlHost !== now.window.urlHost : r.window_title === null))) return null;
-  return both ? { ...now, secureInput: then.secureInput || now.secureInput } : w;
+    && (samples.some((x) => ofApp(r, x.front) && x.frontIncognito !== false)
+      || (r.window_title === null && (samples.length < 2 || shown.length < samples.length)))) return null;
+  return { ...w, secureInput: w.secureInput || shown.some((x) => x.secureInput) };
 }
 
 /** The sampled front window's state with the record's own window title, which may be

@@ -71,9 +71,9 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
   /** What the sampler sees, sent each second from start as a sample taken then. */
   let current: AttentionSample | null = null;
   const started = clock;
-  const show = (s: AttentionSample) => {
+  const show = (s: AttentionSample, ago = 0) => {
     current = s;
-    recorder.update({ ...s, ts: clock / 1000 });
+    recorder.update({ ...s, ts: clock / 1000 - ago });
   };
   const notify = (notification: string, el: unknown = area(), over: Record<string, unknown> = {}) => {
     axWatch.event('ax.notification', { pid: 702, notification, element: el, ...over });
@@ -89,7 +89,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     },
     set policy(p: TimelinePolicy) { policy = p; },
     async start(s: AttentionSample | null = attentionSample()) { recorder.start(); await settle(20); if (s) show(s); await settle(20); },
-    /** A sample of `s` now, and each second after. */
+    /** A sample of `s`, taken `ago` seconds before it arrives now, and one each second after. */
     show,
     /** 100 ms steps for `ms`. */
     async run(ms: number) {
@@ -158,27 +158,43 @@ test('what was typed goes with the page it was typed on, and not at all when tha
   // A sample names no title for a window that may be private.
   const hidden = (frontIncognito: true | null) => attentionSample({ front: { ...chrome, title: null, urlHost: null }, frontIncognito });
   const mail = page('Inbox', 'mail.example.com'), vault = page('Vault', 'vault.example.com');
-  for (const [name, on, title, then, hosts] of [
+  const notes = attentionSample({ front: NOTES });
+  // `late`: a sample taken before the edit that arrives after it. `was`: the title at the focus, before the edit's own.
+  const rows: [string, AttentionSample, string | null, AttentionSample, string[], { late?: AttentionSample; was?: string }?][] = [
     ['the same page', mail, 'Inbox', mail, ['mail.example.com']],
     ['a page of another title', mail, 'Inbox', page('Bank', 'bank.example.com'), ['mail.example.com']],
-    ['another app', mail, 'Inbox', attentionSample({ front: NOTES }), ['mail.example.com']],
+    ['another app', mail, 'Inbox', notes, ['mail.example.com']],
     ['another site under the same title', mail, 'Inbox', page('Inbox', 'bank.example.com'), []],
     ['from a private window', hidden(true), 'Inbox', mail, []],
     ['from a window of unknown private state', hidden(null), 'Inbox', mail, []],
     ['a private window next, which may have the same title', mail, 'Inbox', hidden(true), []],
     ['from an excluded site', vault, 'Vault', mail, []],
     ['from an excluded site, title unread', vault, null, mail, []],
-    ['another app, title unread', mail, null, attentionSample({ front: NOTES }), []],
-  ] as const) {
-    const t = setup({ policy: { ...ON, allowText: false }, blacklist: parseBlacklist({ domains: ['vault.example.com'] }),
+    ['another app, title unread', mail, null, notes, []],
+    ['the same page, seen late too', mail, 'Inbox', notes, ['mail.example.com'], { late: mail }],
+    ['a private window seen late', mail, 'Inbox', notes, [], { late: hidden(true) }],
+    ['an excluded site of the same title seen late', mail, 'Inbox', notes, [], { late: page('Inbox', 'vault.example.com') }],
+    ['an excluded site seen late, title unread', mail, null, mail, [], { late: vault }],
+    ['a new title the samples did not show', page('Public', 'docs.example.com'), 'Payroll', notes, [], { was: 'Public' }],
+    ['a new excluded title', page('Public', 'docs.example.com'), 'Payroll', page('Payroll', 'docs.example.com'), [], { was: 'Public' }],
+    ['a new title, excluded before', page('Payroll', 'docs.example.com'), 'Public', page('Public', 'docs.example.com'), ['docs.example.com'], { was: 'Payroll' }],
+    ['an excluded title on the same site, title unread', page('Payroll', 'docs.example.com'), null, page('Public', 'docs.example.com'), []],
+  ];
+  for (const [name, on, title, then, hosts, { late, was = title } = {}] of rows) {
+    const t = setup({ policy: { ...ON, allowText: false }, blacklist: parseBlacklist({ domains: ['vault.example.com'], titles: ['Payroll'] }),
       helper: { 'attention.sample': frontOf({ pid: 702, name: 'Google Chrome', app_id: 'com.google.Chrome' }) } });
     await t.start(on);
     const field = (over = {}) => area({ window_title: title, doc: null, ...over });
-    t.notify('focus', field());
+    t.notify('focus', field({ window_title: was }));
+    await t.run(200);
     t.notify('value', field({ value_length: 4, value: 'milk' }));
+    t.notify('selection', field({ selected_text: 'milk' }));
+    if (late) t.show(late, 0.1);
     t.show(then);
     await t.run(8000);
-    assert.deepEqual(t.records().filter((r) => r.kind === 'text_input').map((r) => r.url_host), hosts, name);
+    for (const kind of ['text_input', 'selection']) {
+      assert.deepEqual(t.records().filter((r) => r.kind === kind).map((r) => [r.url_host, r.window_title]), hosts.map((h) => [h, title]), `${name}: ${kind}`);
+    }
   }
 });
 

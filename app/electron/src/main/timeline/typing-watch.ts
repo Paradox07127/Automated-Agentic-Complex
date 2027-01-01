@@ -214,10 +214,12 @@ export class TypingWatch {
       case 'selection': {
         if (!fromFocused || !focused || !element) return;
         const policy = this.ports.policy(), typed = this.watched && policy.allowTypedText;
+        // The window's title can change before its own notification.
+        const { windowTitle, doc } = element;
         if (data.notification === 'selection') {
-          this.coalescer.selectionChanged({ ...focused, selectedText: typed ? element.selectedText : null }, now, policy.senseCounts);
+          this.coalescer.selectionChanged({ ...focused, windowTitle, doc, selectedText: typed ? element.selectedText : null }, now, policy.senseCounts);
         } else {
-          this.focused = { ...focused, valueLength: element.valueLength, value: typed ? element.value : null };
+          this.focused = { ...focused, windowTitle, doc, valueLength: element.valueLength, value: typed ? element.value : null };
           this.coalescer.valueChanged(this.focused, now, policy.senseCounts);
         }
       }
