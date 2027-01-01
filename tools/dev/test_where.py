@@ -30,6 +30,17 @@ class WhereTest(unittest.TestCase):
                 f.write("print('line\\n' * 20 + 'win: abc FAIL')\n")
             self.assertIn("win: abc FAIL", where.report(repo))
 
+    def test_a_merged_worktree_whose_changes_git_cannot_count_is_not_called_unchanged(self):
+        with tempfile.TemporaryDirectory() as d:
+            repo = make_repo(d)
+            for name in ("clean", "broken"):
+                g(repo, "worktree", "add", "-q", "-b", name, f"{repo}/{name}")
+            with open(f"{repo}/.git/worktrees/broken/index", "wb") as f:
+                f.write(b"not an index")
+            report = where.report(repo)
+        self.assertIn("已合入无改动 1 个（可能仍有会话在用）: clean", report)
+        self.assertRegex(report, r"broken .*未提交\?")
+
 
 if __name__ == "__main__":
     unittest.main()

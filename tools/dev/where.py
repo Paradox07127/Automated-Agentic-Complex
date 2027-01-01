@@ -24,7 +24,7 @@ def git(repo, *args):
 
 
 def count_lines(text):
-    return len([l for l in (text or "").splitlines() if l.strip()])
+    return "?" if text is None else len([l for l in text.splitlines() if l.strip()])
 
 
 def worktrees(repo):
@@ -45,17 +45,16 @@ RUNNER = {os.path.join(".claude", "worktrees", name) for name in ("gr", "gw", "p
 
 
 def worktree_line(repo, wt):
+    """(path from repo, the line of the report, whether it is on main with nothing uncommitted)"""
     path = wt.get("worktree", "")
     branch = wt.get("branch", "").replace("refs/heads/", "") or "(detached)"
     lr = git(path, "rev-list", "--left-right", "--count", "main...HEAD")
     behind, ahead = (lr.split() + ["?", "?"])[:2] if lr else ("?", "?")
-    on_main = run(["git", "-C", path, "merge-base", "--is-ancestor", "HEAD", "main"], path)[0] == 0
+    on_main = ahead == "0"
     dirty = count_lines(git(path, "--no-optional-locks", "status", "--porcelain"))
-    parts = [os.path.relpath(path, repo), branch, f"领先{ahead}/落后{behind}",
-             "已在main" if on_main else "未合入", f"未提交{dirty}"]
-    if on_main and dirty == 0:
-        parts.append("已合入无改动")
-    return "  ".join(parts)
+    name = os.path.relpath(path, repo)
+    return name, "  ".join([name, branch, f"领先{ahead}/落后{behind}",
+                            "已在main" if on_main else "未合入", f"未提交{dirty}"]), on_main and dirty == 0
 
 
 def landed_section(repo):
@@ -83,8 +82,8 @@ def report(repo, show_all=False):
         # gr, gw and pk are the gate runner's own checkouts, never a session's.
         mine = [w for w in worktrees(repo)[1:] if os.path.relpath(w.get("worktree", ""), repo) not in RUNNER]
         rows = list(pool.map(lambda w: worktree_line(repo, w), mine))
-    clean = [r.split("  ")[0] for r in rows if r.endswith("已合入无改动")]
-    out += ["  " + r for r in rows if not r.endswith("已合入无改动")] or ["  (无)"]
+    clean = [name for name, _, done in rows if done]
+    out += ["  " + line for _, line, done in rows if not done] or ["  (无)"]
     if clean:
         out.append(f"  已合入无改动 {len(clean)} 个（可能仍有会话在用）: " + " ".join(os.path.basename(c) for c in clean))
     rc, status = run([sys.executable, "-I", os.path.join(repo, "tools/qa/gate_daemon.py"), "status"], repo)
