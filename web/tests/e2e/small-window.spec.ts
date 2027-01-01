@@ -120,11 +120,12 @@ test('诊断\'s 总览 scrolls in its own area, and fits 1280 × 800 with the fe
   // The least window at larger interface scales.
   for (const width of [800, 720]) {
     await page.setViewportSize({ width, height: 600 });
-    const past = await page.locator('main [data-stub="DeviceRow"]').evaluateAll((rows) =>
+    const past = () => page.locator('main [data-stub="DeviceRow"]').evaluateAll((rows) =>
       rows.filter((row) => [...row.children].some((cell) => cell.getBoundingClientRect().right > row.getBoundingClientRect().right + 1 || cell.scrollWidth > cell.clientWidth + 1))
         .map((row) => row.textContent),
     );
-    expect(past, `past the end of a row or cell at ${width}`).toEqual([]);
+    // A curve takes the new width of its cell in the frame after (charts/useWidth.ts).
+    await expect.poll(past, `past the end of a row or cell at ${width}`).toEqual([]);
   }
 });
 
