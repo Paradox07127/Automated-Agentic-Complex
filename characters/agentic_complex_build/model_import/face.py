@@ -317,12 +317,12 @@ class Face:
         out[np.linalg.norm(out, axis=1) < STILL] = 0; return out if out.any() else None
 
     def iris(self, k, slot):
-        """(the vertices of the iris of eye k, the weight with which each vertex turns with the gaze), None when it has none."""
+        """(the vertices of the iris of eye k that are drawn, the weight with which each vertex turns with the gaze), None when it has none."""
         if self.turned:
-            at = (self.weights*(turned(self.model, slot)[self.joints] & self.on_head)).sum(1) if slot in self.model.humanoid else np.zeros(len(self.p)); at = at*self.drawn; mine = at > max(at.max()/2, .3)
+            at = (self.weights*(turned(self.model, slot)[self.joints] & self.on_head)).sum(1) if slot in self.model.humanoid else np.zeros(len(self.p)); far, least = at, .3
         else:
-            at = self.most; far = np.max([np.zeros(len(self.p)), *(np.linalg.norm(d, axis=1) for n in GAZE if (d := self.shown(n)) is not None)], 0)*(self.sides[k] > .5)*(at > .02)*self.drawn; mine = far > max(far.max()/2, 5e-4)
-        return (np.flatnonzero(mine), np.where(mine | self.turned, at, 0)) if mine.any() else None
+            at = self.most; far = np.max([np.zeros(len(self.p)), *(np.linalg.norm(d, axis=1) for n in GAZE if (d := self.shown(n)) is not None)], 0)*(self.sides[k] > .5)*(at > .02); least = 5e-4
+        mine = far > max((far*self.drawn).max()/2, least); core = np.flatnonzero(mine & self.drawn); return (core, np.where(mine | self.turned, at, 0)) if len(core) else None
 
     def expressions(self):
         """Name -> (n, 3) moves, of the NAMES the model has."""

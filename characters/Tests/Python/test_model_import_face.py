@@ -11,7 +11,7 @@ import numpy as np
 
 import test_model_import as fixture
 from agentic_complex_build.model_import import face, skeleton
-from agentic_complex_build.model_import.model import Bone, Constraint, Expression, Look, Mesh, Spring, check
+from agentic_complex_build.model_import.model import Bone, Constraint, Expression, Look, Mesh, Spring, Switch, check
 
 SIDES = 'L', 'R'
 CONTROLS = [*(f'{part}_{family}_{side}_ctrl' for part in ('brow', 'eye') for family in ('happy_m', 'happy_l', 'relax_a', 'thinkcloseeyes_a') for side in SIDES),
@@ -73,6 +73,17 @@ def fitted(model, base=None):
 
 class Faces(unittest.TestCase):
     def model(self):return fixture.ModelImport().model()
+
+    def test_an_iris_that_only_a_switch_shows_turns_with_the_gaze_and_does_not_move_the_eye(self):
+        def places(other):
+            model = patch(self.model()); eye = model.humanoid['leftEye']; x, y, z = model.bones[eye].head; mesh = model.meshes[-1]; model.materials.append(copy.copy(model.materials[0]))
+            box = np.array([[a, b, c] for a in (-1, 1) for b in (-1, 1) for c in (-1, 1)])*.01; sides = np.array([[0, 1, 3], [4, 7, 6], [0, 5, 4], [2, 3, 7]])
+            for material, up in ((0, 0), (len(model.materials)-1, .1)) if other else ((0, 0),):
+                weights = np.zeros((8, 4)); weights[:, 0] = 1
+                model.meshes.append(Mesh('iris', material, box+(x, y+up, z), mesh.normals[:8], np.zeros((8, 2)), np.full((8, 4), eye), weights, sides, {}))
+            if other:model.switches.append(Switch('目替え', [len(model.materials)-1], []))
+            nodes, slots = fixture.base_rig(); body = skeleton.Fit(nodes, slots, check(model)); shown = face.Face(model, body, np.eye(3)); return body.at['leftEye'], shown.eyes[0], shown.irises[0][1][-8:]
+        for seen, alone in zip(places(True), places(False)):np.testing.assert_allclose(seen, alone, atol=1e-6)
 
     def off(self, model, got, rest, **shown):
         """How far the patch is from the shape keys, in metres."""
