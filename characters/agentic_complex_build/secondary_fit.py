@@ -223,13 +223,14 @@ def _spaced(rows, most):
 
 
 def weights(x, query, low, high):
-    """Normalised Gaussian kernel weights (queries, samples) of the samples x (S, D) at the queries (F, D) clamped to the
-    box [low, high]; the bandwidth is BANDWIDTH or, wider, the query's distance to its nearest sample."""
+    """(normalised Gaussian kernel weights (queries, samples) of the samples x (S, D) at the queries (F, D) clamped to the
+    box [low, high], each clamped query's squared distance to its nearest sample); the bandwidth is BANDWIDTH or, wider,
+    that distance."""
     query = np.clip(query, low, high)
     d2 = np.maximum((query*query).sum(1)[:, None]+(x*x).sum(1)[None]-2*query@x.T, 0)
     near = d2.min(1, keepdims=True)
     w = np.exp(-(d2-near)/(2*np.maximum(BANDWIDTH**2, near)))
-    return w/w.sum(1, keepdims=True)
+    return w/w.sum(1, keepdims=True), near[:, 0]
 
 
 def _blend(w, t, r):
@@ -380,7 +381,8 @@ def fit_data(data):
     held-out clips relative to each output's variance."""
     pose, groups, names, rest = data['pose'], data['groups'], data['names'], data['rest']
     column = {n: k for k, n in enumerate(names)}
-    bones = [n for n in names if data['kinds'].get(n) in ('corrective', 'twist')]
+    # One that no body bone carries has nothing to follow and rests.
+    bones = [n for n in names if data['kinds'].get(n) in ('corrective', 'twist') and drivers(data['rig'], n, data['body'], True)]
 
     def inputs(driver, rows):
         return np.concatenate([as_rotvec(_turn(pose[rows, column[d]], rest[column[d]])) for d in driver], 1)
@@ -394,7 +396,7 @@ def fit_data(data):
         users = [n for n, c in choices.items() if len(c) > 1 and driver in c]
         k = [column[n] for n in users]
         x = inputs(driver, train)
-        t, r = _blend(weights(x, inputs(driver, test), x.min(0), x.max(0)), pose[train][:, k, :3],
+        t, r = _blend(weights(x, inputs(driver, test), x.min(0), x.max(0))[0], pose[train][:, k, :3],
                       _turn(pose[train][:, k], rest[k]))
         outputs = lambda p: np.concatenate([p[..., :3], as_rotvec(_turn(p, rest[k]))], -1)
         got, spread = np.concatenate([t, as_rotvec(r)], -1), outputs(pose[:, k]).var(0)
@@ -444,9 +446,7 @@ def apply(model, rig_doc, q, t):
             query's squared distance to its nearest sample."""
             pick = first[frames] ^ swap
             query = np.take_along_axis(candidate[frames], pick[..., None, None], 2)[:, :, 0].reshape(len(frames), -1)
-            clamped = np.clip(query, low, high)
-            near = np.maximum((clamped*clamped).sum(1)[:, None]+(x*x).sum(1)[None]-2*clamped@x.T, 0).min(1)
-            return weights(x, query, low, high), near, penalty[frames][:, swap].sum(1)
+            return *weights(x, query, low, high), penalty[frames][:, swap].sum(1)
         def fill(s):
             block = np.arange(s, min(s+FRAME_BLOCK, len(q)))
             w, near, _ = kernel(block, np.zeros(len(group['drivers']), bool))

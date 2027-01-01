@@ -4,6 +4,7 @@ import math
 from pathlib import Path
 import sys
 import tempfile
+import types
 import unittest
 from unittest import mock
 
@@ -12,6 +13,7 @@ CHARACTERS=Path(__file__).resolve().parents[2]
 sys.path[:0]=[str(CHARACTERS),str(Path(__file__).resolve().parent)]
 from agentic_complex_build import secondary_fit
 from agentic_complex_build import import_generated
+from agentic_complex_build import style_retarget
 from agentic_complex_build.import_generated import SomaToRig
 from agentic_complex_build.import_vmd import encode_clip
 from agentic_complex_build.live_motion import still_feet
@@ -161,6 +163,17 @@ class GeneratedImportTests(unittest.TestCase):
         low,high=truth[:,:3].min(0),truth[:,:3].max(0)
         self.assertTrue(np.all((t[:,j]>=low-1e-6)&(t[:,j]<=high+1e-6)),t[:,j])
         self.assertLessEqual(rotation_angles(q[:,j],rest_q).max(),rotation_angles(truth[:,3:7],rest_q).max()+1e-4)
+    def testAHelperThatNoBodyBoneCarriesIsLeftOutOfTheFit(self):
+        data=self.secondary_data();n='Bip001_SkirtTwist';hips=humanoid_map(self.doc)['bones']['hips']
+        data['rig']=dict(data['rig'],nodes=data['rig']['nodes']+[dict(data['rig']['nodes'][-1],index=len(data['rig']['nodes']),path=hips+'/'+n,
+            parent=next(k['index']for k in data['rig']['nodes']if k['path']==hips))])
+        data.update(names=data['names']+[n],kinds={**data['kinds'],n:'twist'},rest=np.concatenate([data['rest'],data['rest'][-1:]]),
+                    pose=np.concatenate([data['pose'],data['pose'][:,-1:]],1))
+        model=secondary_fit.fit_data(data)
+        self.assertEqual(['Bip001_R_ForeTwist'],[b for group in model['groups']for b in group['bones']if b in(n,'Bip001_R_ForeTwist')])
+    def testHipsOneAboveTheOtherGiveNumbers(self):
+        world=np.repeat(np.eye(4)[None,None],2,1);world[0,1,1,3]=.2
+        for got in style_retarget.hip_frame(types.SimpleNamespace(humanoid=dict(leftUpperLeg=0,rightUpperLeg=1)),world):self.assertTrue(np.isfinite(got).all())
     def testADanceKeepsItsOwnTwistAndFingers(self):
         data=self.secondary_data();model=secondary_fit.fit_data(data);model['fingers']=dict(default={'Bip001_R_Finger1':[0,0,1,0]})
         q,t=self.forearm_pose(np.array([[.6,.6,0]]*3));twist=self.rig.ids['Bip001_R_ForeTwist'];finger=self.rig.ids['Bip001_R_Finger1']

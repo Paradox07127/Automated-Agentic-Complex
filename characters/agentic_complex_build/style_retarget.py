@@ -79,8 +79,8 @@ def smoothstep(x):
 def hip_frame(rig, world):
     """Per frame: the horizontal unit L->R Thigh axis, the hip centre and the hip-joint distance."""
     hl, hr = world[:, rig.humanoid['leftUpperLeg'], :3, 3], world[:, rig.humanoid['rightUpperLeg'], :3, 3]
-    lat = hr-hl; lat[:, 1] = 0; lat /= np.linalg.norm(lat, axis=-1, keepdims=True)
-    return lat, (hl+hr)/2, np.linalg.norm(hr-hl, axis=-1)
+    lat = hr-hl; lat[:, 1] = 0
+    return units(lat), (hl+hr)/2, np.linalg.norm(hr-hl, axis=-1)
 
 
 def stand_reference(skeleton_doc, npz_paths):
