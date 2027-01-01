@@ -27,6 +27,7 @@ from sessions import tail, transcript  # noqa: E402
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from sessions.claude_log import epoch  # noqa: E402
 from sessions.coding_log import CodingLog  # noqa: E402
+from sessions.events import normalize_claude  # noqa: E402
 from sessions.logs import SessionLogs  # noqa: E402
 from support import clock_tick, enable_plugins, fetch, give_stores  # noqa: E402
 from test_external_history_isolation import lines  # noqa: E402
@@ -192,7 +193,7 @@ class SessionLogTitleTest(unittest.TestCase):
         self.assertEqual(self.titles(), {"claude:n": "Upload work"})
 
     def reader(self):
-        turn = CodingSessionsTurn(self.server, SimpleNamespace(saw=False))
+        turn = CodingSessionsTurn(self.server, SimpleNamespace(saw=False), lambda: None, lambda: True)
         turn.open(lambda: True)
         return turn
 
@@ -228,9 +229,19 @@ class SessionLogTitleTest(unittest.TestCase):
         self.assertEqual(detail["turn"], answer["turn"])
         self.server.coding.clear()
         self.assertEqual(self.detail("claude:a")["unread"], "nothing_shared")
+        answer = self.read(id="claude:a")
+        self.assertEqual((answer.get("unread"), "to_go_on" in answer), ("nothing_shared", False))
         self.write(path, claude("a", "new"))
         path.unlink()
         self.assertEqual(self.detail("claude:a")["unread"], "no_log")
+
+    def test_the_list_finds_words_of_a_title_or_folder_and_tells_where_a_session_waits(self):
+        started = {"hook_event_name": "SessionStart", "session_id": "a", "cwd": "/work/demo"}
+        self.server.observe_agent_event(normalize_claude(started), started, logged=True)
+        found = lambda query: [(row["id"], row["title"]) for row in self.read(query=query)["sessions"]]  # noqa: E731
+        self.assertEqual((found("DEMO"), found("none")), ([("claude:a", None)], []))
+        with mock.patch.object(self.server.broker, "pending", lambda: [{"display_session": "claude:a"}]):
+            self.assertIn("card on the desktop", self.read()["sessions"][0]["state"])
 
     def test_a_pause_whose_start_could_not_be_stored_is_not_shared(self):
         coding = self.server.coding

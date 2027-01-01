@@ -332,6 +332,8 @@ class SwitchesMixin:
         self.gate.dnd = until is not None
         if until is not None:
             self._withdraw_screen("quiet")
+            if self.character_agent is not None:
+                self.character_agent.forget_sessions()
         if self.memory is not None:
             # a restart finds what the quiet hours turned on in the hours themselves
             self.memory.set_setting("quiet_until", None if until is None or by_hours else repr(until))

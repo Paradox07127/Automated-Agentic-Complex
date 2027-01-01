@@ -162,6 +162,7 @@ class CharacterAgentController:
         self.workspace = WorkspaceService(paths.character_files(self.state_dir), egress=server.egress, pasted=paths.pasted(self.state_dir))
         self.runtime = None
         self.told_thoughts = set()  # the turns that were told a line she said on her own
+        self.read_sessions = set()  # the turns that read the user's coding sessions
         self._closing = False
         self.store = server.runs
         self.tools = ToolGateway(self.store, computer_control=lambda: server.computer_control,
@@ -1020,11 +1021,18 @@ class CharacterAgentController:
             return {runtime for runtime in (self.runtime, self._embodied, *(side for _, side in self._side_runtimes.values())) if runtime}
 
     def forget_thoughts(self):
-        """No engine session goes on that was told a line she said on her own."""
+        """No engine session goes on that was told a line she said on her own, and none that read the user's coding sessions takes another turn."""
         told, self.told_thoughts = self.told_thoughts, set()
         for runtime in self._line_runtimes():
             runtime.renew(told)
+        self.forget_sessions()
         self.semantic.recheck()
+
+    def forget_sessions(self):
+        """No engine session that read the user's coding sessions takes another turn; work it still does goes on."""
+        read, self.read_sessions = self.read_sessions, set()
+        for runtime in self._line_runtimes():
+            runtime.part(read)
 
     def forget_facts(self, fact_ids):
         """The user deleted these facts: background work, and a question that waits, stop when they read one, and go on without it
@@ -1313,8 +1321,15 @@ class CharacterAgentController:
                                  trace.get("conversation_id") or server.history.conversations.active, current, server.egress,
                                  engine=config['backend'] if native and own_tools(config) else None, read_url=read_url,
                                  said=trace.get("shown", text) if source in ("text", "voice") else "")
-        sessions = CodingSessionsTurn(server, knowledge) if trace.get("remember", True) else None
-        return knowledge, memory, runtime.offer(mode, knowledge, memory, orchestration, question, product_guide, web, sessions)
+
+        def read_sessions():
+            if not trace.get("read_sessions"):  # a second read must not hide that forget_sessions() ran after the first
+                self.read_sessions.add(line_id)
+                trace["read_sessions"] = True
+        sessions = CodingSessionsTurn(server, knowledge, read_sessions,
+            lambda: any(d["name"] == "work_start" for d in offer.definitions)) if trace.get("remember", True) else None
+        offer = runtime.offer(mode, knowledge, memory, orchestration, question, product_guide, web, sessions)
+        return knowledge, memory, offer
 
     def _prepare(self, line_id, text, cancel, generation, source, trace, *, scope_id=None,
                  wait=None, refused=None, resume_run_id=None, runtime=None, side=False, look_wait_ms=0, read_url=None):
@@ -1405,8 +1420,11 @@ class CharacterAgentController:
                     setup_ms={"context_build_ms": round((time.monotonic() - building) * 1000),
                               "lock_wait_ms": lock_wait_ms, "look_wait_ms": look_wait_ms})
         finally:
-            if trace.get("told_thoughts") and line_id not in self.told_thoughts:  # forgotten before the session took this turn
+            # Forgotten before the session took this turn.
+            if trace.get("told_thoughts") and line_id not in self.told_thoughts:
                 runtime.renew({line_id})
+            if trace.get("read_sessions") and line_id not in self.read_sessions:
+                runtime.part({line_id})
             # `busy` turns false when the run lets go of the runtime, after its last event.
             self.engine._runtime_changed()
         result = answer.result or {}

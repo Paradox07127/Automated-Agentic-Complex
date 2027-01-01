@@ -481,6 +481,25 @@ class OwnTurnTests(WorkReportCase):
         self.beat()
         self.assertEqual(self.own(conversation), ['查完了，一共三处。'])
 
+    def test_work_of_a_session_that_read_coding_sessions_outlives_a_pause_and_its_results_are_told(self):
+        said, _ = self.line('在后台查一下')
+        conversation = self.server.history.conversations.active
+        until(self, lambda: not self.server._live_lines, HANG)
+        [session] = [session for session in self.sessions if session.calls]
+        session.at_work = True
+        self.controller.read_sessions.add(said['line_id'])
+        self.server.gate.user = lambda: user(presence='away', stage='offstage')
+        self.ended('查完了，一共三处。', said['line_id'], self.sessions.index(session))
+        self.server.set_quiet_until(self.server.clock() + 60)
+        self.server.set_quiet_until(None)
+        self.ended('测试也过了。', said['line_id'], self.sessions.index(session))
+        self.server.gate.user = user
+        self.beat()
+        self.assertCountEqual(self.own(conversation), ['查完了，一共三处。', '测试也过了。'])
+        self.line('先说别的')
+        self.assertEqual((len(session.calls), session.closed, session.left), (1, 0, 1))
+        session.at_work = False
+
     def test_a_reply_under_way_is_interrupted_when_its_runtime_is_replaced(self):
         self.line('你好')
         until(self, lambda: not self.server._live_lines, HANG)

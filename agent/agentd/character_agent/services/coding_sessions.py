@@ -17,8 +17,8 @@ DEFINITION = tool(
     "coding_sessions", "Read the sessions the user runs in Claude Code or Codex themselves. Without id: which there are, the last active first, "
     "with title, folder and state (stale: nothing new for a while; it may be stuck, or a long command runs). With id: the last turn and what was said "
     "and done in it, oldest step first; to read further back, give earlier as before. Read a session before you say what it does, why it "
-    "stopped or why a test failed. The user answers in the original app. To continue in a new session, pass the id to work_start as "
-    "from_session. To the user, name a session by its title, not its id.",
+    "stopped or why a test failed. The user answers in the original app. To the user, name a session by its title, "
+    "not its id.",
     {"id": {"type": "string", "minLength": 1, "maxLength": 200, "description": "From the list or the turn's material."},
      "query": {"type": "string", "minLength": 1, "maxLength": 200, "description": "With id: only steps that hold these words, such as a test's "
                "name. Without id: only sessions whose title or folder does."},
@@ -123,8 +123,9 @@ def session_brief(server, ident):
 
 
 class CodingSessionsTurn(ToolSource):
-    def __init__(self, server, knowledge):
-        self.server, self.knowledge = server, knowledge
+    def __init__(self, server, knowledge, on_read, hands_over):
+        """hands_over(): whether this run has work_start."""
+        self.server, self.knowledge, self.on_read, self.hands_over = server, knowledge, on_read, hands_over
 
     def tool_definitions(self):
         return [DEFINITION] if plugins.on("coding_sessions") and self.server.consent.snapshot()[0]["agent_sessions"] else []
@@ -135,22 +136,26 @@ class CodingSessionsTurn(ToolSource):
         if not self.server.external_session_activity_allowed():
             return tool_error("source_unavailable")
         self.knowledge.saw = True
+        self.on_read()
         sessions, query = coding_sessions(self.server), args.get("query", "")
         if "id" not in args:
             rows = [self._public(ident, row) for ident, row in sessions.items()]
-            rows = [row for row in rows if query.casefold() in f"{row['title']} {row['folder']}".casefold()]
+            rows = [row for row in rows if query.casefold() in f"{row['title'] or ''} {row['folder'] or ''}".casefold()]
             return {"sessions": rows[:LISTED], **({"not_listed": len(rows) - LISTED} if len(rows) > LISTED else {})}
         row = sessions.get(args["id"])
         if row is None:
             return tool_error("unknown_session")
         detail = read_session(self.server, row, before=args.get("before"), query=query)
         return {**self._public(args["id"], row), "turn": detail["turn"],
-                "to_go_on": f'When the user asks to go on with this session, call work_start with from_session "{args["id"]}".',
+                **({"unread": detail["unread"]} if not detail["turn"] else
+                   {"to_go_on": f'When the user asks to go on with this session, call work_start with from_session "{args["id"]}".'}
+                   if self.hands_over() else {}),
                 "steps": [{**step, "at": _time(step["at"])} for step in detail["steps"]],
                 **({"earlier": detail["earlier"]} if detail["earlier"] is not None else {})}
 
     def _public(self, ident, row):
-        wait = row["waiting_in"] == "app" and own_app_wait(row["live"])
+        wait = "waiting for the user's answer on a card on the desktop" if row["waiting_in"] == "desktop" else \
+            row["waiting_in"] and own_app_wait(row["live"])
         return {"id": ident, "title": row["title"], "app": APPS[row["agent"]], "folder": row["folder"],
                 "state": wait or row["state"], "last_active": _time(row["at"])}
 

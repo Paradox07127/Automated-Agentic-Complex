@@ -37,7 +37,7 @@ class SettingsToolTests(unittest.TestCase):
         self.server.gate.set_muted(['break'])
         self.runtime = {'reply_language': 'auto'}
         self.controller = self.server.character_agent = SimpleNamespace(
-            jobs=None, server=self.server, close=lambda: None, semantic=SimpleNamespace(recheck=lambda: None),
+            jobs=None, server=self.server, close=lambda: None, forget_sessions=lambda: None, semantic=SimpleNamespace(recheck=lambda: None),
             settings=SimpleNamespace(snapshot=lambda: dict(self.runtime)), reply_language=ReplyLanguage(),
             store=Mock(), configure=Mock(), follow_choices=self.runtime.update,
             knowledge=lambda: SimpleNamespace(sanitize=lambda value, **kw: value))

@@ -683,6 +683,9 @@ class KernelLines:
     def forget_thoughts(self):
         pass
 
+    def forget_sessions(self):
+        pass
+
     def busy(self):
         return False
 

@@ -181,6 +181,7 @@ class SessionKeeper:
 
     def _begin(self, key, system_prompt, fixed, manner):
         self.key = key  # None: the next run begins a new session
+        self.spent = False  # it takes no more runs, and ends what it is at
         self.system_prompt = system_prompt  # what it began with
         self.fixed, self.manner = fixed, manner  # as PersonalAgentRuntime.run takes them, of the last run the engine heard
         self.knowledge = None
@@ -194,7 +195,7 @@ class SessionKeeper:
         if self.knowledge is not None and not self.knowledge.valid(self.dependencies):
             self.key = None
         key, added = digest([character_id, conversation_id, masks, definitions, harness_tools]), _added_lines(self.fixed, fixed)
-        reused = self.session is not None and self.key == key and self.session.running and added is not None \
+        reused = self.session is not None and self.key == key and not self.spent and self.session.running and added is not None \
             and resume_run_id in (None, *self.runs)
         if not reused:
             if self.session is not None and self.warm == harness_tools:
@@ -987,6 +988,12 @@ class PersonalAgentRuntime:
             self._kept.end_left(run_ids)
             if (self._kept.runs | self._kept.told) & run_ids:
                 self._take_back()
+
+    def part(self, run_ids):
+        """As renew, but what its engine still does goes on and is told."""
+        with self._lock:
+            if (self._kept.runs | self._kept.told) & run_ids:
+                self._kept.spent = True
 
     def close(self):
         with self._lock:

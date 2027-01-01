@@ -496,6 +496,55 @@ class TurnContextTests(unittest.TestCase):
         self.prepare('什么意思？', reply_to={'kind': 'line', 'id': 'written'})
         self.assertIn('report written', self.sessions[-1].calls[-1]['prompt'])
 
+    def test_no_engine_session_goes_on_that_read_the_users_coding_sessions_before_an_exclusion_or_a_pause(self):
+        forget = lambda: None  # noqa: E731
+        def reads(session, prompt, options):
+            result = yield from session.use(options, 'coding_sessions', {})
+            self.assertEqual(result, {'sessions': []})
+            forget()
+            yield from session.use(options, 'coding_sessions', {})
+            yield from chat(session, prompt, options)
+        self.enterContext(patch.object(self.server, 'external_session_activity_allowed', lambda: True))
+        self.enterContext(patch('character_agent.services.coding_sessions.coding_sessions', lambda server: {}))
+        self.server.share_agent_sessions = True
+        pause = lambda: self.server.set_quiet_until(self.server.clock() + 60)  # noqa: E731
+        for name, taken in (('exclusion', self.server.forget_said), ('pause', pause)):
+            for when in ('after', 'during'):
+                with self.subTest(name, when=when):
+                    self.prepare('你好')
+                    kept = self.sessions[-1]
+                    kept.script, forget = reads, taken if when == 'during' else lambda: None
+                    self.prepare('那个会话怎么样了')
+                    kept.script = chat
+                    if when == 'after':
+                        self.prepare('好')
+                        self.assertIs(self.sessions[-1], kept, 'one engine session goes on')
+                        taken()
+                    self.prepare('好')
+                    self.assertIsNot(self.sessions[-1], kept)
+                    self.server.set_quiet_until(None)
+        kept = self.sessions[-1]
+        pause()
+        self.prepare('好')
+        self.assertIs(self.sessions[-1], kept, 'that session had read none')
+
+    def test_she_is_told_how_to_go_on_with_a_coding_session_only_where_she_can_hand_work_over(self):
+        answers = []
+        def reads(session, prompt, options):
+            answers.append((yield from session.use(options, 'coding_sessions', {'id': 'claude:a'})))
+            yield from chat(session, prompt, options)
+        row = {'title': 'Fix the upload', 'agent': 'claude', 'folder': '/work', 'waiting_in': None, 'state': 'done', 'at': 0}
+        for name, value in (('coding_sessions', {'claude:a': row}),
+                            ('read_session', {'turn': {'asked': 'Fix it'}, 'steps': [], 'earlier': None})):
+            self.enterContext(patch('character_agent.services.coding_sessions.' + name, lambda *_, value=value, **__: value))
+        self.enterContext(patch.object(self.server, 'external_session_activity_allowed', lambda: True))
+        self.server.share_agent_sessions, self.fixture.script = True, reads
+        for on in (True, False):
+            self.c.take_jobs(on)
+            self.prepare('那个会话怎么样了')
+            offered = 'work_start' in [definition['name'] for definition in self.definitions[-1]]
+            self.assertEqual((offered, 'to_go_on' in answers[-1]), (on, on))
+
     def test_a_chat_turn_is_told_what_she_said_on_her_own_since_the_last_one(self):
         log, now = self.server.proactive_log, time.time()
         record = lambda ident, at, state='completed': self.server.history.record(turn_id=ident, source='text', character_id=self.server.character,  # noqa: E731
