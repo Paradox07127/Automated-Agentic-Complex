@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 import { Backoff } from '../../common/agentd.ts';
 import type { PictureEffects } from '../../common/camera-model.ts';
 import { PushSource } from '../../common/push.ts';
@@ -34,6 +35,8 @@ interface LookThumbsOptions {
   log(line: string): void;
 }
 
+/** C3's limit of `capture_looks`. */
+const LOOKS_AT_ONCE = 32;
 const DIR_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const hash = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 /** A look id that stays one path part of the address. */
@@ -105,31 +108,54 @@ export class LookThumbs {
     } catch {
       return;
     }
-    for (const dir of names.map((name) => join(root, name))) if (dir !== keep && dir !== this.drawing) rmSync(dir, { recursive: true, force: true });
+    for (const dir of names.map((name) => join(root, name))) if (dir !== keep && dir !== this.drawing) this.drop(dir);
+  }
+
+  /** A folder that stays, as another program holds one of its files, goes with a later change. */
+  private drop(dir: string): void {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch (e) {
+      this.o.log(`look thumbs: old pictures stay: ${errorText(e)}`);
+    }
   }
 
   /** One request at a time, only while the renderer shows her, is linked and she is not hidden. */
   private draw(s: LookSource, dir: string, looks: { id: string; file: string }[]): void {
     const link = this.o.link;
     if (this.drawing !== null || this.failed.has(dir) || Date.now() < (this.retries.get(dir)?.at ?? 0) || !link.connected || link.hidden || link.currentCharacter !== s.of) return;
+    const asked = looks.slice(0, LOOKS_AT_ONCE);
+    /** The page is to read again: for new pictures, or for a request it could not make meanwhile. */
+    let again = false;
     this.drawing = dir;
-    mkdirSync(dir, { recursive: true });
-    link.captureLooks({ package: s.package, overlay: s.overlay, character: s.character, effects: this.o.effects(), ...LOOK_THUMB_SIZE, looks }).then((written) => {
-      this.o.log(`look thumbs ${s.character}: ${written.length} of ${looks.length} drawn`);
+    (async () => {
+      mkdirSync(dir, { recursive: true });
+      return link.captureLooks({ package: s.package, overlay: s.overlay, character: s.character, effects: this.o.effects(), ...LOOK_THUMB_SIZE, looks: asked });
+    })().then((written) => {
+      this.o.log(`look thumbs ${s.character}: ${written.length} of ${asked.length} drawn`);
       this.retries.delete(dir);
-      if (written.length > 0) this.events.send({ character: s.of });
+      again = written.length > 0;
     }, (e: unknown) => {
       const { code, message } = e as { code?: unknown; message?: unknown };
       this.o.log(`look thumbs ${s.character}: not drawn (${String(code)}${message !== code ? ` ${String(message)}` : ''})`);
       // `failed` is the renderer's ack refusing this package and looks, or the link lost (link.ts `disconnected`), which passes.
       if (code === 'failed' && message !== 'disconnected') return void this.failed.add(dir);
       const count = (this.retries.get(dir)?.count ?? 0) + 1;
-      if (count < Backoff.crashLimit) return void this.retries.set(dir, { count, at: Date.now() + Backoff.delay(count) * 1000 });
+      if (count < Backoff.crashLimit) {
+        const wait = Backoff.delay(count) * 1000;
+        this.retries.set(dir, { count, at: Date.now() + wait });
+        setTimeout(() => this.events.send({ character: s.of }), wait).unref();
+        return;
+      }
       this.retries.delete(dir);
       this.failed.add(dir);
     }).finally(() => {
       this.drawing = null;
-      if (this.current.get(s.character) !== dir) rmSync(dir, { recursive: true, force: true });
+      if (this.current.get(s.character) !== dir) {
+        this.drop(dir);
+        again = true;
+      }
+      if (again) this.events.send({ character: s.of });
     });
   }
 }

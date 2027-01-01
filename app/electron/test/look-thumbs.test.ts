@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { PictureEffects } from '../src/common/camera-model.ts';
 import { LookThumbs } from '../src/main/renderer/look-thumbs.ts';
-import { until } from './wait.ts';
+import { settle, until } from './wait.ts';
 
 test('another package version, an imported look and another picture effect draw her again and drop the old pictures; a refused package is asked once', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'thumbs-'));
@@ -73,6 +73,50 @@ test('an effect changed while her pictures are drawn lets the drawing end, then 
     effects = {};
     assert.ok(await shown());
     assert.deepEqual(drawn, [{}, { highlight: 0 }, {}]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a page that reads again on each event gets every picture: of a long wardrobe, after a renderer busy once, and after a change meanwhile', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const dir = mkdtempSync(join(tmpdir(), 'thumbs-'));
+  let effects: PictureEffects = {}, asked = 0;
+  const thumbs = new LookThumbs({ dir, log: () => {}, effects: () => effects, link: { connected: true, hidden: false, currentCharacter: 'si',
+    captureLooks: async (r) => {
+      if (r.looks.length > 32) throw Object.assign(new Error('invalid'), { code: 'failed' });
+      asked += 1;
+      if (asked === 1) throw Object.assign(new Error('busy'), { code: 'busy' });
+      if (asked === 2) {
+        effects = { rim: 0 };
+        read();
+        throw Object.assign(new Error('not written'), { code: 'failed' });
+      }
+      for (const l of r.looks) writeFileSync(l.file, l.id);
+      return r.looks.map((l) => l.id);
+    } } });
+  const source = { of: 'si', character: 'si', package: join(dir, 'a.acchar'), overlay: null, looks: Array.from({ length: 40 }, (_, i) => ({ id: `mod_${i}` })) };
+  let shown = 0;
+  const read = () => { shown = Object.keys(thumbs.urls(source)).length; };
+  thumbs.events.subscribe(() => setImmediate(read));
+  try {
+    read();
+    await settle(5);
+    t.mock.timers.tick(5000);
+    await settle(20);
+    assert.deepEqual([shown, asked], [40, 4]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a pictures\' folder that cannot be made does not fail the list of her looks', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'thumbs-'));
+  try {
+    writeFileSync(join(dir, 'si'), '');
+    const thumbs = new LookThumbs({ dir, log: () => {}, effects: () => ({}), link: { connected: true, hidden: false, currentCharacter: 'si', captureLooks: async () => [] } });
+    assert.deepEqual(thumbs.urls({ of: 'si', character: 'si', package: join(dir, 'a.acchar'), overlay: null, looks: [{ id: 'default' }] }), {});
+    await settle(2);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

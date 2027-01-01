@@ -497,7 +497,7 @@ const hostLink = new HostLink({
   },
   ...((readsUser || windowsOf !== null) && { onSurfaceTrack: (e): void => watchers?.track(e) }),
 });
-logFrames(hostLink, () => settingsNow().render_quality as string, hostlinkLog);
+logFrames(hostLink, settingsNow, hostlinkLog);
 hostLink.on(reports.linkEvent);
 hostLink.on((e) => { if (e.kind === 'lost') forwarding.linkLost(); });
 const looks = new AvatarLooks({ link: hostLink, supportDir, configPath,
@@ -545,6 +545,7 @@ const renderer = new RendererSupervisor({
   bustScenes: rendererArt('bust-window'), picture: rendererArt('picture'),
   onStatus: (state) => {
     rendererState = state;
+    if (state.kind === 'running') captures?.started();
     helper.ownPidsChanged();
     syncAttentionDemand();
     runtimeChanged();

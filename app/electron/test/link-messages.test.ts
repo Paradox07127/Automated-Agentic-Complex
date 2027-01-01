@@ -5,12 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { BodyState } from '../src/common/c3.ts';
-import { HostLink, type LinkOptions } from '../src/main/renderer/link.ts';
+import { HostLink, LINK_TIMING, type LinkOptions } from '../src/main/renderer/link.ts';
 import { playChain } from '../src/main/renderer/play-chain.ts';
 import { rendererReports } from '../src/main/renderer/reports.ts';
 import { currentCharacterOf } from '../src/main/wiring.ts';
 import { FakeAvatar, linkEnd, WAIT_OUT_SCALE } from './fake-avatar.ts';
-import { sleep, until } from './wait.ts';
+import { settle, sleep, until } from './wait.ts';
 
 /** A second peer reaches only a link that listens: on Windows the link dials the renderer's pipe, one connection at a time. */
 const LISTENING_LINK = process.platform === 'win32' ? "only macOS's link listens for connections; on Windows it dials the renderer's pipe" : false;
@@ -447,7 +447,7 @@ test('the shell takes the pointer for hers only while her renderer says so, and 
   });
 });
 
-test('a chain she answers busy, getting up from a sit, is asked again with its id until she starts it; a refused one is not', async () => {
+test('a chain she answers busy, getting up from a sit, is asked again with its id until she starts it; a refused one is not, and one without an answer is given up', async (t) => {
   const userPlays: boolean[] = [];
   await withLink({ onUserPlay: (playing) => userPlays.push(playing) }, async (link) => {
     const a = await attach(link, { capabilities: ['actions'] });
@@ -475,6 +475,19 @@ test('a chain she answers busy, getting up from a sit, is asked again with its i
     assert.deepEqual([link.playingAction, userPlays], ['wave', [true]]);
     assert.deepEqual(await playChain(link, 'aster', 'gone'), { kind: 'refused', reason: 'invalid' });
     assert.deepEqual([a.got.filter((m) => m.type === 'play_chain').length, link.playingAction], [3, 'wave']);
+    let taken = false;
+    link.on((e) => { if (e.kind === 'message' && e.message.type === 'body_state') taken = true; });
+    a.onReceive = (m) => {
+      if (m.type !== 'play_chain') return;
+      a.send({ type: 'ack', req: m.req, ok: true });
+      state(4, null);
+    };
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const silent = playChain(link, 'aster', 'sit');
+    for (let n = 0; n < 1000 && !taken; n += 1) await settle();
+    t.mock.timers.tick(LINK_TIMING.playStart * 1000);
+    t.mock.timers.reset();
+    assert.deepEqual([await silent, link.livePlays.map((p) => p.id)], [{ kind: 'timeout' }, ['wave']]);
     a.close();
   });
 });

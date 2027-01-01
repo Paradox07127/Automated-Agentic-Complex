@@ -105,7 +105,10 @@ export class TableGuests {
     };
     const renderer = new RendererSupervisor({ ...launch, link, character: () => id,
       tableSeat: { side: index === 0 ? 'left' : 'right', window: o.window() ?? 0 },
-      onStatus: o.changed, onFailed: fail });
+      onStatus: (state) => {
+        if (state.kind === 'running') captures?.started();
+        o.changed();
+      }, onFailed: fail });
     const captures = o.captureMode ? new CaptureExclusion(link, o.captureMode, () => fail('capture exclusion')) : null;
     captures?.share(this.sharing);
     const seating = new Seating(link);

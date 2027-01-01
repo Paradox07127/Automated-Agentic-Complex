@@ -40,10 +40,7 @@ export class UnloadablePackages {
   /** Why the renderer did not load `id` from the package file `pkg`; null when it was not told so of that file. */
   of(id: string, pkg: string): Failure | null {
     const kept = this.failed.get(id);
-    if (kept === undefined) return null;
-    if (kept.package === pkg) return kept.failure;
-    this.failed.delete(id);
-    return null;
+    return kept?.package === pkg ? kept.failure : null;
   }
 
   private rendererSaid(id: string, failure: Failure): void {

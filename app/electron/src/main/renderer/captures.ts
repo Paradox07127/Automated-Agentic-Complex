@@ -13,8 +13,10 @@ export class CaptureExclusion {
   private readonly restart: () => void;
   private sharing = false;
   private driven = false;
-  /** What the running renderer was last told, first by its launch argument. */
-  private told = false;
+  /** What the running renderer was last told, first by its launch argument; null when a lost link leaves that unknown. */
+  private told: boolean | null = null;
+  /** She answered that she could not do what she was last told. */
+  private refused = false;
   private held = false;
   private turn = 0;
 
@@ -23,11 +25,22 @@ export class CaptureExclusion {
     this.mode = mode;
     this.restart = restart;
     link.on((e) => {
-      if (e.kind !== 'hello' && e.kind !== 'lost') return;
-      this.turn += 1;
-      this.told = this.held = mode() === 'always';
-      if (e.kind === 'hello') this.saved();
+      if (e.kind === 'lost') this.begin(null);
+      else if (e.kind === 'hello') {
+        this.held = this.told === true;
+        this.saved();
+      }
     });
+  }
+
+  /** A renderer was launched just now, with the setting as it is. */
+  started(): void { this.begin(this.mode() === 'always'); }
+
+  private begin(told: boolean | null): void {
+    this.turn += 1;
+    this.told = told;
+    this.held = told === true;
+    this.refused = false;
   }
 
   /** No capture has her in it. */
@@ -46,16 +59,25 @@ export class CaptureExclusion {
   /** The setting may have changed. */
   saved(): void {
     const mode = this.mode(), on = mode === 'always' || this.driven || (this.sharing && mode === 'together');
-    if (on === this.told) return;
+    if (on === this.told) {
+      // A new start takes the setting or shows no window, so it helps only where the setting asks for the same. A share goes on with her masked.
+      if (this.refused && !this.sharing && on === (mode === 'always')) {
+        this.refused = false;
+        this.restart();
+      }
+      return;
+    }
+    const was = this.told, turn = ++this.turn;
     this.told = on;
-    this.held = false;
-    const turn = ++this.turn;
+    this.held = this.refused = false;
     const sent = this.link.sendSetRender({ hide_on_capture: on }, (r) => {
       if (r.ok) setTimeout(() => { if (turn === this.turn) this.held = on; }, SETTLE_MS);
-      // A new start takes the setting or shows no window; a share goes on with her masked.
-      else if (r.reason !== 'timeout' && r.reason !== 'disconnected' && !this.sharing) this.restart();
+      else if (turn === this.turn && r.reason !== 'timeout' && r.reason !== 'disconnected') {
+        this.refused = true;
+        this.saved();
+      }
     });
-    // Her next start takes the setting.
-    if (!sent) this.told = !on;
+    // Her hello sends it.
+    if (!sent) this.told = was;
   }
 }
