@@ -1360,6 +1360,8 @@ def carry(library, base, previous, progress, unread=False):
     known = {e["appearance"]: e for e in live["outfit"]}
     unknown = [e for e in outfit_tool.records(previous) if e["appearance"] not in known] if previous is not None else []
     records["outfit"]["imports"] += unknown; known.update((e["appearance"], e) for e in unknown)
+    # Before their files are kept: the prune deletes what no record names, also when settle() cannot write.
+    if unknown: write_json(library.import_index(base.id, "outfit"), records["outfit"])
     actions = {row["id"] for row in read_json(motion_tool.pack_folder(base)[1] / "animation/actions.json")["actions"]} if live["motion"] and base.render_enabled else ()
     outfits = [e for a, e in known.items() if a not in held]
     # One that has an id keeps it, unless base came with another motion of that id; one that waited gets the id it had when that is still free.

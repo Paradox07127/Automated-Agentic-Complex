@@ -110,6 +110,22 @@ class CharacterUpdateTests(unittest.TestCase):
                 if left: self.assertEqual(self.run_tool("import", "--appearance", "mod_a", "--source", self.mod("a"))["appearance"], dict(id="mod_a", name="雨衣"))
                 self.assertEqual((self.library.install(update, replace=True)[1], self.worn()), ([], ["mod_a"]))
 
+    def test_an_outfit_her_package_came_with_outlives_an_update_whose_records_are_not_written(self):
+        self.dress(); shared = self.root / "shared.acchar"
+        export_package(self.library.package("fixture"), shared, {})
+        for written in (0, 1):
+            with self.subTest(written=written):
+                self.library = Library(self.root / ("full-%d" % written)); self.library.install(shared)
+                self.index = self.library.import_index("fixture", "outfit")
+                self.dress("mod_b", "Snow")
+                left = itertools.count(1)
+                def full(path, document):
+                    if path == self.index and next(left) > written: raise OSError(errno.ENOSPC, "No space left on device")
+                    write_json(path, document)
+                with mock.patch("character_library.write_json", full), contextlib.suppress(OSError): self.update("1.0.1", bones=3)
+                self.update("1.0.2")
+                self.assertCountEqual(self.worn(), ["mod_a", "mod_b"])
+
     def test_an_outfit_that_waits_outlives_a_package_that_comes_with_one_of_its_id(self):
         other = Library(self.root / "other"); other.install(self.package("1.0.2"))
         with other.staging() as stages, outfit_tool.publishing(other, other.package("fixture"), stages) as (staged, _): wear(staged, texture=b"theirs")
