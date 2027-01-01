@@ -216,6 +216,37 @@ class PlacementTest(unittest.TestCase):
                                  (saves, saves, memory == "win_vram_gib"))
 
 
+class MemoryChoiceTest(unittest.TestCase):
+    def test_another_memory_choice_replaces_the_server_once_no_line_uses_it_and_no_line_meets_the_old_one(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        choice, runs = ["off"], []
+
+        class Processes(BreezeCppProcesses):
+            def _run(self, procs, ready_at):
+                self._saves = self.save_memory()
+                runs.append(self._saves)
+                self._watch(procs, ready_at, f"http://run-{len(runs)}")
+        processes = Processes("breeze-server", "model.gguf", directory.name, lambda: None, lambda: choice[0])
+        self.addCleanup(processes.close)
+        ready = lambda: processes.wait_for(lambda s: s.state == READY, 5).url  # noqa: E731
+        processes.start()
+        self.assertEqual(ready(), "http://run-1")
+        processes.stream(1)
+        choice[0] = "on"
+        processes.start()  # the next turn begins while she still speaks
+        time.sleep(0.1)
+        self.assertEqual((ready(), runs), ("http://run-1", ["off"]), "the line under way was cut")
+        processes.stream(-1)
+        processes.start()
+        processes.start()
+        self.assertIsNone(processes.status().url, "a line that begins now would be cut")
+        processes.stream(1)
+        self.assertEqual((ready(), runs), ("http://run-2", ["off", "on"]))
+        time.sleep(0.1)
+        self.assertEqual((ready(), runs), ("http://run-2", ["off", "on"]))
+
+
 class BreezeEngineTest(unittest.TestCase):
     def test_a_reference_unpack_error_finishes_the_group(self):
         reference = Mock(side_effect=OSError("disk full"))

@@ -6,11 +6,10 @@ import os
 from pathlib import Path
 import re
 import secrets
-import threading
 
 from infra.platform import MODEL_MEMORY, child_environment, plain_path
 from voice.providers.gsv_cpp_proc import GsvCppStatus, VoiceSpeed, slow_card
-from voice.providers.local_proc import HOST, READY, STOPPED, Supervisor, _free_port, component_version, listing
+from voice.providers.local_proc import HOST, READY, STARTING, STOPPED, Supervisor, _free_port, component_version, listing
 
 # One device of `breeze-server --list-devices`; type: its ggml type (CPU, GPU, iGPU, ACCEL, META).
 Device = namedtuple("Device", "type name description free_gib total_gib")
@@ -76,14 +75,11 @@ class BreezeCppProcesses(Supervisor):
                 self.start()
 
     def start(self):
-        """A server that runs by another save_memory() than now is replaced."""
-        if self.status().state == READY and self._saves != self.save_memory():
-            threading.Thread(target=self._replace, name="breeze-replace", daemon=True).start()
-        else:
-            super().start()
-
-    def _replace(self):
-        with self.pause():
+        """A server that runs by another save_memory() than now is replaced, unless a line is under way: then by a later start()."""
+        with self._cond:
+            if self._status.state == READY and not self._streams and self._saves != self.save_memory():
+                self._ending = True
+                self._set(state=STARTING, url=None, token=None)
             super().start()
 
     def _placement(self, env):
