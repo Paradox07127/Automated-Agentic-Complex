@@ -145,7 +145,7 @@ test('a run given one process of its own meets that process\'s windows and asks 
     link: { hidden: false, hello: { v: 1, type: 'hello', role: 'avatar', pid: 4100, capabilities: [] } as never, on: (l) => { listeners.add(l); return () => listeners.delete(l); },
       sendSurfaces: sent, sendSurface: sent, sendCovered: sent, sendPassThrough: sent, sendWindowPlay: sent, sendWindowHit: sent },
     cursor: () => ({ x: 350, y: 500 }), inputTime: () => 0, mainHeight: () => 900, unitAt: () => 1, ownPids: () => [77], attention: () => null,
-    windowScene: async () => ({ status: 0, body: null }), avatarHidden: () => false, collaborating: () => false, setHidden() {}, log() {}, linkLog() {},
+    windowScene: async () => ({ status: 0, body: null }), collaborating: () => false, setHidden() {}, log() {}, linkLog() {},
   });
   try {
     watchers.helper(true);

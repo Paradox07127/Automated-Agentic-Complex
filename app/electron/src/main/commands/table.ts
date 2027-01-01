@@ -212,10 +212,7 @@ export class CardTable {
       if (seat === null) return this.o.log(`rejected type=${ROOM_SEAT} why=rects`);
       this.seat = seat;
       this.push();
-    } else if (e.message.type === 'window_frame') {
-      this.o.overlay()?.place();
-      this.push();
-    }
+    } else if (e.message.type === 'window_frame') this.screensChanged();
   }
 
   private push(): void {

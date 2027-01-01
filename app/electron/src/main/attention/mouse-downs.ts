@@ -31,6 +31,8 @@ export class MouseDowns {
   /** A second button cannot steal or finish the drag that started first. */
   get press(): Point | null { return this.down.values().next().value ?? null; }
 
+  get heard(): boolean { return this.listeners.size > 0; }
+
   helper(running: boolean): void {
     this.running = running;
     if (!running) {

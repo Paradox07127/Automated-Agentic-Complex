@@ -1101,7 +1101,7 @@ const watchers = workspaceWatch ? shellWatchers({
   // Not posted before agentd runs: the scene heartbeat sends the latest one then.
   windowScene: async (seq, scene) => agentdState.kind === 'running'
     ? agentdPost(sceneClient)('/behavior/window_scene', { session: sceneSession, seq, scene }) : { status: 0, body: null },
-  avatarHidden: () => hostLink.hidden, collaborating: () => collaborating, setHidden: (hidden, reason) => { setAvatarHidden(hidden, reason); },
+  collaborating: () => collaborating, setHidden: (hidden, reason) => { setAvatarHidden(hidden, reason); },
   log: companionLog,
   linkLog: (line) => appendLog(supportDir, 'hostlink', line),
 }) : null;

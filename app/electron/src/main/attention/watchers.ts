@@ -35,7 +35,6 @@ interface WatcherOptions {
   /** The attention sampler; null without one. */
   attention(): { readonly reflex: ReflexState | null; readonly systemPaused: boolean } | null;
   windowScene: SurfacePorts['windowScene'];
-  avatarHidden(): boolean;
   collaborating(): boolean;
   /** setAvatarHidden with the capture rule's reason. */
   setHidden(hidden: boolean, reason: 'capture' | 'capture_end'): void;
@@ -69,7 +68,7 @@ interface ShellWatchers {
  *  and refuses every read of other windows, controls and input. */
 export function windowsOnlyOf(helper: HelperPort, pid: number): HelperPort {
   return { request: (op, params, ...rest) => op === 'windows.list' ? helper.request(op, { ...params, pid }, ...rest)
-    : op === 'screens.list' || op === 'workspace.watch' || op === 'windows.nudge' ? helper.request(op, params, ...rest)
+    : op === 'screens.list' || op === 'windows.nudge' ? helper.request(op, params, ...rest)
       : Promise.resolve({ ok: false, error: { code: 'permission_denied', message: 'a test run' } }) };
 }
 
@@ -83,7 +82,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
   let ticking = false;
   let readCachedCursor: (() => { x: number; y: number }) | null = null;
   const readCursor = (): { x: number; y: number } => (readCachedCursor ? readCachedCursor() : o.cursor());
-  const isPaused = (): boolean => link.hidden || o.avatarHidden() || (o.attention()?.systemPaused ?? false);
+  const isPaused = (): boolean => link.hidden || (o.attention()?.systemPaused ?? false);
   const stopClock = (): void => {
     clockCancel?.();
     clockCancel = null;
@@ -108,7 +107,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     keepClear: (next) => { rects = next; },
     // A fullscreen app is given way to, not hidden from.
     hideOnScreenCapture: () => !traits().rendererExcludesCapture && captureMode(o.saved() ?? {}, shellPlatform()) === 'always',
-    avatarHidden: o.avatarHidden, collaborating: o.collaborating, systemPaused: () => o.attention()?.systemPaused ?? false,
+    avatarHidden: () => link.hidden, collaborating: o.collaborating, systemPaused: () => o.attention()?.systemPaused ?? false,
     setHidden: (hidden, reason) => {
       o.setHidden(hidden, reason);
       syncClock();
@@ -125,9 +124,8 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
   const unwatchWorkspace = o.workspace.subscribe(() => syncClock());
   const mouse = new MouseDowns({ helper: o.helper, inputTime: o.inputTime, log: o.log,
     fromHelper: (point) => ({ x: point.x, y: y(point.y, 0, o.mainHeight()) }) });
-  let outsideListeners = 0;
   function syncMouseDemand(): void {
-    mouse.setWanted(link.hello !== null || outsideListeners > 0);
+    mouse.setWanted(link.hello !== null || mouse.heard);
   }
   syncMouseDemand();
   function runSharedTick(): void {
@@ -198,12 +196,10 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
       syncClock();
     },
     onMouseDown(listener) {
-      outsideListeners += 1;
-      syncMouseDemand();
       const cancel = mouse.on(listener);
+      syncMouseDemand();
       return () => {
         cancel();
-        outsideListeners -= 1;
         syncMouseDemand();
       };
     },
