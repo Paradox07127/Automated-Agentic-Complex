@@ -31,6 +31,13 @@ async function open() {
   return within(await screen.findByRole('dialog', { name: '导入 MMD' }));
 }
 
+it('opens the files it could not use where the user can do something about one, and says what', async () => {
+  const sheet = await open();
+  const files = within(sheet.getByRole('list', { name: '未使用的文件' }));
+  expect(files.getByText('light.vmd').parentElement!.textContent).toContain('暂时用不上');
+  expect(files.getByText('stage_old.x').parentElement!.textContent).toContain('PMX');
+});
+
 it('imports the bodies ticked with the names, camera, music and vocal chosen, then changes the music of the new dance', async () => {
   const imp = vi.spyOn(bridge.mmd, 'importScan');
   const sheet = await open();

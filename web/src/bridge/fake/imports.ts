@@ -48,6 +48,8 @@ const sampleScan = (folder: boolean): MmdScan => ({
   ignored: [
     { name: 'Readme.txt', reason: 'not_motion' },
     { name: 'pose_start.vmd', reason: 'no_keys' },
+    { name: 'light.vmd', reason: 'light' },
+    { name: 'stage_old.x', reason: 'x_file' },
   ],
 });
 

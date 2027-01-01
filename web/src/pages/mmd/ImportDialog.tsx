@@ -5,6 +5,7 @@ import { Pop } from '../../ui/game';
 import { minSec } from '../../domain/time';
 import i18next from '../../i18n';
 import { TITLE, titleOk } from '../../features/character/MotionEditDialog';
+import { MMD_UNREAD } from '../../features/character/labels';
 import { MMD_IGNORED_REASON } from './labels';
 import { hasVocal, NONE, offsetOf, soundFault, StagePick, Tracks, type Sound, type Track } from './Tracks';
 import type { MmdImportPlan, MmdScan, MmdSong } from '../../../../protocol/ui-bridge/motion.mts';
@@ -199,12 +200,12 @@ export function ImportDialog({ token, scan, folder, onImport, onCancel, onPickFi
           </label>
         )}
         {scan.ignored.length > 0 && (
-          <Fold label={t('import.unused')} count={scan.ignored.length}>
+          <Fold label={t('import.unused')} count={scan.ignored.length} autoOpen={scan.ignored.some((f) => f.reason in MMD_UNREAD)}>
             <ul className={styles.ignored} aria-label={t('import.unused')}>
               {scan.ignored.map((f, i) => (
                 <li key={i}>
                   <span className={styles.file} title={f.name}>{f.name}</span>
-                  <span className={styles.reason}>{MMD_IGNORED_REASON[f.reason] ?? f.reason}</span>
+                  <span className={styles.reason}>{MMD_UNREAD[f.reason] ?? MMD_IGNORED_REASON[f.reason] ?? f.reason}</span>
                 </li>
               ))}
             </ul>

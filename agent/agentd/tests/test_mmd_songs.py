@@ -16,7 +16,7 @@ def read(path):
     kind, _, seconds = path.read_text(encoding="utf-8").partition(" ")
     if not seconds: raise ValueError(kind + ": detail")
     frames = round(float(seconds) * 30)
-    return dict(bones=100 * (kind in ("body", "both")), cameras=kind in ("camera", "both"), morphs=kind == "face", gaze=False, prop=False, model="", frames=frames,
+    return dict(bones=100 * (kind in ("body", "both")), cameras=kind in ("camera", "both"), morphs=kind == "face", lights=5 * (kind == "light"), gaze=False, prop=False, model="", frames=frames,
                 camera_frames=frames)
 
 
@@ -200,6 +200,13 @@ class MmdSongsTests(unittest.TestCase):
         self.put({"Song/orange.lrc": line}); self.assertEqual(suggested("Song"), {"Song": "orange.lrc"}, "the very name")
         self.put({"Pack/gift.vmd": "body 90", "Pack/gift.wav": "", "Pack/motion2.vmd": "body 60", "Pack/moon.vmd": "body 70", "Pack/moon.mp3": "", "Pack/gift lyrics.ass": "Dialogue: 0,0:00:01.00,0:00:02.00,,,0,0,0,,a"})
         self.assertEqual(suggested("Pack"), {"gift": "gift lyrics.ass", "motion2": None, "moon": None}, "of several songs, the one it speaks of")
+
+    def test_a_file_of_a_known_kind_that_no_dance_can_use_says_which(self):
+        self.put({"Song/dance.vmd": "body 200", "Song/light.vmd": "light 200", "Song/pose.vmd": "none 1", "Song/miku.pmd": "x", "Song/hall.X": "x", "Song/song.ogg": "x"})
+        self.assertEqual({i["name"]: i["reason"] for i in self.scan()["ignored"]}, {"light.vmd": "light", "pose.vmd": "no_keys", "miku.pmd": "pmd", "hall.X": "x_file", "song.ogg": "ogg"})
+        for name, reason in (("light.vmd", "light"), ("song.ogg", "ogg")):
+            with self.assertRaises(Failure) as caught: self.scan("Song/" + name)
+            self.assertEqual(caught.exception.reason, reason, "picked alone, the import says so itself")
 
     def test_an_archive_that_does_not_open_leaves_the_others(self):
         self.root.mkdir()

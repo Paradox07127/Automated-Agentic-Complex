@@ -320,6 +320,15 @@ class VmdImportTests(unittest.TestCase):
         for bones,morphs,found in ((('センター','移動1'),['閉じる','base'],'not_dancer'),(('センター','前髪1'),['お','笑い'],'face'),(('センター','左足IK'),[],'body')):
             write_vmd(Vmd(bones=keys(*bones),morphs=[MorphKey(n,0,1.) for n in morphs]),path);item=sort(path,vmd_info)
             self.assertEqual(item.get('kind',item.get('reason')),found)
+    def testAFileOfLightAloneIsToldFromAnEmptyOne(self):
+        from agentic_complex_build.import_vmd import vmd_info
+        sys.path.insert(0,str(CHARACTERS.parent/'agent/agentd'))
+        from motion.zip_import import sort
+        empty=write_vmd(Vmd());path=self.root/'x.vmd'
+        for lights,reason in (([],'no_keys'),([0,30],'light')):
+            light=b''.join(struct.pack('<I6f',frame,.6,.6,.6,-.5,-1,.5) for frame in lights)
+            path.write_bytes(empty[:62]+struct.pack('<I',len(lights))+light+empty[66:])
+            self.assertEqual(sort(path,vmd_info)['reason'],reason)
     def testTheImportRefusesWhatTheBakeWouldAndCountsTheSameSeconds(self):
         from agentic_complex_build.import_vmd import dance_info
         path=self.root/'x.vmd'

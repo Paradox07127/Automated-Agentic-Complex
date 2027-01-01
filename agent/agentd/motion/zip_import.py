@@ -18,6 +18,8 @@ MAX_WALK = 10000
 MAX_BYTES = 1024 ** 3
 AUDIO = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".aif", ".aiff"}
 OTHER_ARCHIVES = {".rar", ".7z", ".lzh"}
+# What an MMD dance may come with and no import reads, by its reason.
+UNREAD = {".pmd": "pmd", ".x": "x_file", ".ogg": "ogg"}
 FPS = 30
 PLACE = re.compile(r"\[f(-?\d+)\]$")
 SEPARATORS = "_ -."
@@ -130,7 +132,7 @@ def sort(path, read):
         except (OSError, ValueError): return dict(name=path.name, reason="bad_lyrics")
         return dict(item, kind="lyrics")
     if suffix in OTHER_ARCHIVES: return dict(name=path.name, reason="other_archive")
-    if suffix != ".vmd": return dict(name=path.name, reason="not_motion")
+    if suffix != ".vmd": return dict(name=path.name, reason=UNREAD.get(suffix, "not_motion"))
     try: info = read(path)
     except ValueError as error:
         reason = str(error).split(":")[0]
@@ -142,7 +144,7 @@ def sort(path, read):
     if info["cameras"]: return dict(item, kind="camera", place_frame=placed(path)[1])
     if info["prop"]: return dict(name=path.name, reason="not_dancer")
     if info["morphs"] or info["gaze"]: return dict(item, kind="face", morphs=info["morphs"])
-    return dict(name=path.name, reason="no_keys")
+    return dict(name=path.name, reason="light" if info["lights"] else "no_keys")
 
 
 def near(a, b): return abs(a["duration_s"] - b["duration_s"]) <= 1

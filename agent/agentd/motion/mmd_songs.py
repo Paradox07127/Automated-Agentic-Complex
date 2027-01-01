@@ -4,7 +4,7 @@ from itertools import count
 import os
 
 from motion import lyrics
-from motion.zip_import import Failure, alike, extract, fail, near, song, sort, stem, track, walk
+from motion.zip_import import UNREAD, Failure, alike, extract, fail, near, song, sort, stem, track, walk
 
 TITLE = 64
 # Dancers of one song fill a folder up to here; more files that share no name are as many songs.
@@ -138,7 +138,9 @@ def scan(paths, unpack, read, look):
         elif path.is_file(): add(root, path, path)
         else: fail("bad_source", "no such file or folder: " + str(path))
     if not root.bodies():
-        broken = [item for item in ignored if item["reason"] not in ("not_motion", "no_keys", "not_dancer", "bad_stage", "bad_lyrics")]
+        unread = {"light", *UNREAD.values()}
+        if len(ignored) == 1 and not root.all() and ignored[0]["reason"] in unread: fail(ignored[0]["reason"], ignored[0]["name"])
+        broken = [item for item in ignored if item["reason"] not in {"not_motion", "no_keys", "not_dancer", "bad_stage", "bad_lyrics"} | unread]
         if len(broken) == 1: fail(broken[0]["reason"], broken[0]["name"])
         fail("no_body", ", ".join(item["name"] for item in broken) or "no body motion")
     songs = [dict(title=s.title.strip()[:TITLE].strip(), **song(s.items, s.offered, s.preferred)) for s in split(root, None)]

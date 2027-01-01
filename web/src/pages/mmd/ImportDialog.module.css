@@ -210,7 +210,7 @@
 
 .file {
   flex: 1;
-  min-width: 0;
+  min-width: 30%;
   overflow: hidden;
   color: var(--ef-text-1);
   white-space: nowrap;
@@ -218,7 +218,6 @@
 }
 
 .reason {
-  flex: none;
   color: var(--ef-text-2);
 }
 

@@ -55,7 +55,7 @@ export interface MmdSong {
 /** What motion_tool mmd-scan makes of the files, folders and ZIPs picked: at least one song, and the files it left out. */
 export interface MmdScan {
   songs: MmdSong[];
-  /** `reason`: `not_motion`, `not_dancer`, `no_keys`, `bad_vmd`, `vmd_incomplete`, `vmd_old`, `bad_stage`, `bad_lyrics`, `bad_zip`, `zip_locked`, `other_archive`, `disk_full`. */
+  /** `reason`: `not_motion`, `not_dancer`, `no_keys`, `light`, `pmd`, `x_file`, `ogg`, `bad_vmd`, `vmd_incomplete`, `vmd_old`, `bad_stage`, `bad_lyrics`, `bad_zip`, `zip_locked`, `other_archive`, `disk_full`. */
   ignored: Array<{ name: string; reason: string }>;
 }
 

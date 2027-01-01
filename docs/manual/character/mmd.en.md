@@ -47,6 +47,15 @@ When you choose a folder with more than one dance, the window has the box "Add t
 
 You can click "Stop importing" during the import; the dances already imported stay. When some dances can't be imported, the others still are, and the app says which ones were left out and why.
 
+When some files weren't used, "Unused Files" at the bottom of the window says why for each. These can't be used for now; here is what to do:
+
+| File | What to do |
+| --- | --- |
+| Light motion (`.vmd`) | Set the light yourself under "Graphics" on the Dance page |
+| PMD model | Open it in PMXEditor, save it as PMX and import that |
+| `.x` model | Use a PMX version of it |
+| OGG music | Convert it to MP3 or WAV |
+
 The file window opens in the folder you last chose dances from.
 
 When it says "Imported" and the dance is in the list, it worked. She carries on as usual during the import, and can dance meanwhile.

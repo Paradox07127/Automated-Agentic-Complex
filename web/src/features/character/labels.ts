@@ -4,6 +4,9 @@ import { labelTable } from '../labelTable';
 
 export const hostReason = (reason: string | undefined): string => failureLine(parseFailure(reason), 'renderer');
 
+/** What an MMD dance may come with and no import reads (motion/zip_import.py UNREAD), with what to do about it. */
+export const MMD_UNREAD: Record<string, string> = labelTable(['light', 'pmd', 'x_file', 'ogg'] as const, (id) => i18next.t(`features:character.mmdIgnored.${id}`));
+
 /** motion_tool's reason codes for a VMD it did not import. */
 const MOTION_IMPORT_REASON: Record<string, string> = labelTable(
   [
@@ -17,7 +20,7 @@ const MOTION_IMPORT_REASON: Record<string, string> = labelTable(
 
 /** A motion import failure in words; `internal` shows motion_tool's detail, the only place it says the cause, `failed` the shell's sentence. */
 export const motionImportReason = (reason: string, detail: string | undefined): string =>
-  MOTION_IMPORT_REASON[reason] ?? ((reason === 'internal' || reason === 'failed') && detail ? detail : hostReason(reason));
+  MOTION_IMPORT_REASON[reason] ?? MMD_UNREAD[reason] ?? ((reason === 'internal' || reason === 'failed') && detail ? detail : hostReason(reason));
 
 /** The tool's own text of a failure, without its code in front; undefined where `text`, the failure in words, says it already. */
 export const rawReason = (reason: string, detail: string | undefined, text: string): string | undefined => {

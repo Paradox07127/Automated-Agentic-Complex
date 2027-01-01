@@ -75,7 +75,7 @@ def vmd_info(path):
     dancer = any(wide_key(decode_name(n)) in dancer_keys() for n in found)
     faces = {morph_key(decode_name(n)) for n in np.unique(column(1, 23, 'S15', 0))}
     last = lambda *columns: max((int(c.max()) for c in columns if len(c)), default=0)
-    return dict(bones=len(bones) - eyes if dancer else 0, gaze=eyes > 0, cameras=len(cameras), morphs=len(faces),
+    return dict(bones=len(bones) - eyes if dancer else 0, gaze=eyes > 0, cameras=len(cameras), morphs=len(faces), lights=len(column(3, 28, '<u4', 0)),
                 prop=len(bones) > eyes and not dancer and len(load_slots().keys() & faces) < 2,
                 model=decode_name(data[30:50]), frames=last(bones, morphs) if len(bones) or len(morphs) else last(cameras), camera_frames=last(cameras))
 
