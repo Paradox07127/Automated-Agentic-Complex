@@ -68,9 +68,8 @@ export class StackSource implements EventSource {
   /** The ids of agentd's cards, and their firings. */
   private known = new Set<string>();
   private notified = new Set<string>();
-  /** The one notification of each firing: the card it was posted for, and whether the system took it. back: the one that
-   *  was to take its place was refused. */
-  private readonly fired = new Map<string, { id: string; posted: Promise<boolean>; back?: boolean }>();
+  /** The one notification of each firing: the card it was posted for, and whether the system took it. by: the last card it tells. */
+  private readonly fired = new Map<string, { id: string; posted: Promise<boolean>; by: string }>();
   /** Reminder ids include the firing revision. Only the receipt is retried. */
   private readonly receipts = new Map<string, { timer: ReturnType<typeof setTimeout>; retry(): void }>();
   private notes: string[] = [];
@@ -92,7 +91,8 @@ export class StackSource implements EventSource {
   /** The card id of the voice that fails; null once the voice works. A card the user closed keeps it, so the failure is told once. */
   private voiceFault: string | null = null;
   private voiceNotedAt = -Infinity;
-  private failures = 0;
+  /** Numbers the shell's own cards and notifications. */
+  private serial = 0;
 
   constructor(options: StackSourceOptions) {
     this.options = options;
@@ -155,16 +155,20 @@ export class StackSource implements EventSource {
       .flatMap((c) => [c.id, ...firingsOf(c).map((f) => this.fired.get(f)?.id ?? c.id)]);
     const gone = [...open, ...this.notes.filter((id) => !view.notes.includes(id))].filter((id) => this.notified.delete(id));
     if (gone.length > 0) this.options.notifier.withdraw(gone);
-    for (const [firing, { id, back }] of this.fired) {
-      if (firings.has(firing) || view.notes.includes(id)) continue;
+    for (const [firing, { id, by }] of this.fired) {
+      if (firings.has(firing) || view.notes.includes(id) || view.notes.includes(by)) continue;
       this.fired.delete(firing);
-      // No card tells of this one any more.
-      if (back && ![...this.fired.values()].some((t) => t.id === id) && this.notified.delete(id)) this.options.notifier.withdraw([id]);
+      this.settle(id);
     }
     this.notes = view.notes;
     this.agentd = view.cards;
     if (sound) this.options.playSound();
     this.publish();
+  }
+
+  /** Takes back the notification `id` once it tells no firing any more. */
+  private settle(id: string): void {
+    if (![...this.fired.values()].some((t) => t.id === id) && this.notified.delete(id)) this.options.notifier.withdraw([id]);
   }
 
   /** As a dance or a live follow takes away the cards that were up: notifies of each that waits for the user, once. The card stays in the
@@ -194,15 +198,21 @@ export class StackSource implements EventSource {
   private async tell(card: AgentdCard, sound: boolean): Promise<boolean> {
     const { id } = card, note = card.presentation.note!, firings = firingsOf(card);
     const before = new Map(firings.flatMap((f) => { const t = this.fired.get(f); return t ? [[f, t] as const] : []; })), told = [...before.values()];
+    for (const t of told) t.by = id;
     if (told.length > 0 && told.length === firings.length) return (await Promise.all(told.map((t) => t.posted))).every(Boolean);
     this.notified.add(id);
     if (note.kind === 'reminder') this.awayPaths.set(id, '/tasks?tab=sched');
     else if (note.task_id !== undefined) this.awayPaths.set(id, sessionsRoute(note.task_id));
     const posted = this.options.notifier.post({ id, kind: note.kind, text: note.text, sound, sessionId: note.session_id }).catch(() => false);
-    for (const f of firings) this.fired.set(f, { id, posted });
+    for (const f of firings) this.fired.set(f, { id, posted, by: id });
     void posted.then((ok) => {
       if (!ok) {
-        for (const [f, t] of before) if (this.fired.get(f)?.posted === posted) this.fired.set(f, { ...t, back: true });
+        for (const f of firings.filter((x) => this.fired.get(x)?.posted === posted)) {
+          const t = before.get(f);
+          if (t) this.fired.set(f, t);
+          else this.fired.delete(f);
+        }
+        for (const t of told) this.settle(t.id);
         return;
       }
       // The new one tells the firings of these too.
@@ -300,11 +310,11 @@ export class StackSource implements EventSource {
   }
 
   addLookReceipt(title: string): void {
-    this.addNotice(`look-${Date.now()}`, 'look', i18n.t('appCommon:stack.lookReceipt', { title }), {}, LOOK_LIFE_MS);
+    this.addNotice(`look-${++this.serial}`, 'look', i18n.t('appCommon:stack.lookReceipt', { title }), {}, LOOK_LIFE_MS);
   }
 
   addDrop(items: HandedItem[], truncated: boolean): void {
-    this.addNotice(`drop-${Date.now()}`, 'drop', `${i18n.t('appCommon:stack.drop')} · ${i18n.t('appCommon:stack.dropItems', { count: items.length })}`, { items: dropItems(items), truncated });
+    this.addNotice(`drop-${++this.serial}`, 'drop', `${i18n.t('appCommon:stack.drop')} · ${i18n.t('appCommon:stack.dropItems', { count: items.length })}`, { items: dropItems(items), truncated });
   }
 
   addNotice(id: string, variant: string, title: string, extra: Json = {}, lifeMs: number | null = null): void {
@@ -316,7 +326,7 @@ export class StackSource implements EventSource {
   addFailure(kind: string, title: string): void {
     this.clear(kind);
     this.publish();
-    this.tellFailure(title, () => this.addNotice(`${kind}-${++this.failures}`, 'failed', title, {}, FAILED_LIFE_MS));
+    this.tellFailure(title, () => this.addNotice(`${kind}-${++this.serial}`, 'failed', title, {}, FAILED_LIFE_MS));
   }
 
   private clear(kind: string): void {
@@ -326,7 +336,7 @@ export class StackSource implements EventSource {
   /** Tells a failure by a system notification while her panels would not show it; `draw`s it otherwise, or when the system shows none. */
   tellFailure(text: string, draw: () => void, path?: string): void {
     if (!this.covered() || !this.options.systemNotes()) return draw();
-    const id = `failure-${++this.failures}`;
+    const id = `failure-${++this.serial}`;
     if (path !== undefined) this.awayPaths.set(id, path);
     void this.options.notifier.post({ id, kind: 'error', text, sound: false, sessionId: null })
       .catch(() => false).then((posted) => { if (!posted) draw(); });
@@ -336,7 +346,7 @@ export class StackSource implements EventSource {
   speechFailed(data: string): void {
     const fresh = this.voiceFault === null;
     if (fresh) this.clear('speech-failed');
-    const id = this.voiceFault ??= `speech-failed-${++this.failures}`;
+    const id = this.voiceFault ??= `speech-failed-${++this.serial}`;
     // The page has the words for `code`.
     const code = String((parseJson(data) as { reason?: unknown } | null)?.reason);
     if (fresh || this.entries.has(id)) this.put(id, { kind: 'notice' }, { id, kind: 'notice', variant: 'failed', title: '', code });

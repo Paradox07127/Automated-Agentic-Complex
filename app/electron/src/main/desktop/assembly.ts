@@ -617,10 +617,10 @@ export class DesktopAssembly {
     this.syncClock();
   }
 
-  /** A reminder, a failure, what the talk key has to say and what is told about her voice show in a bubble not loaded yet too. */
+  /** A reminder, a failure, a drop on her, what the talk key has to say and what is told about her voice show in a bubble not loaded yet too. */
   private wakeForNotice(): void {
     if (!this.panels.bubble.loaded && !this.o.avatarHidden()
-      && this.source.snapshot().cards.some((c) => (c.variant === 'reminder' || c.variant === 'failed' || TOLD_IDS.includes(c.id)) && c.collapsed !== true)) this.wakeBubble();
+      && this.source.snapshot().cards.some((c) => (c.variant === 'reminder' || c.variant === 'failed' || c.variant === 'drop' || TOLD_IDS.includes(c.id)) && c.collapsed !== true)) this.wakeBubble();
   }
 
   private wakeForLine(): void {

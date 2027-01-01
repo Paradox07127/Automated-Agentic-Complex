@@ -1198,11 +1198,12 @@ test('the menu counts requests from before the first feed connection and collabo
   h.done();
 });
 
-test('what the talk key has to say, and a failure, open a bubble not loaded yet, unless she is hidden', () => {
-  for (const hidden of [false, true]) for (const failure of [false, true]) {
+test('what the talk key has to say, a failure and a dropped file open a bubble not loaded yet, unless she is hidden', () => {
+  for (const hidden of [false, true]) for (const told of ['hint', 'failure', 'drop']) {
     const kinds: string[] = [], h = setup({ makeWindow: (kind) => kinds.push(kind), hidden: () => hidden });
     h.desktop.start();
-    if (failure) h.desktop.source.addFailure('stand-in', 'damaged');
+    if (told === 'failure') h.desktop.source.addFailure('stand-in', 'damaged');
+    else if (told === 'drop') h.desktop.source.addDrop([{ kind: 'text', text: '这段话' }], false);
     else h.desktop.source.setVoiceHint({ kind: 'downloadAsk', bytes: null, source: 'apple' });
     assert.equal(kinds.includes('bubble'), !hidden);
     h.done();

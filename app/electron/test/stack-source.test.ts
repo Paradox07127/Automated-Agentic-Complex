@@ -308,6 +308,38 @@ test('one firing of a reminder is one notification, whichever card carries it, a
   assert.deepEqual([h.posted.slice(3).map((n) => n.id), h.withdrawn], [['announce-9', 'rem-d-3'], [['rem-a-2', 'rem-b-2'], ['rem-c-2'], ['announce-9']]]);
 });
 
+test('the notifications a group of reminders stands for stay until the group is settled', async () => {
+  const h = new Harness();
+  const card = (id: string, ...ids: string[]) => ({ ...reminder(id), timed_revisions: Object.fromEntries(ids.map((x) => [x, 2])) });
+  h.source.start(h.feed);
+  h.hidden = true;
+  h.feed.push(view([card('rem-a-2', 'a'), card('rem-b-2', 'b')]));
+  h.feed.push(view([card('announce-7', 'a', 'b')]));
+  await flush();
+  h.feed.push(view([], { notes: ['announce-7'] }));
+  assert.deepEqual(h.withdrawn, []);
+  h.feed.push(view([]));
+  assert.deepEqual(h.withdrawn.flat(), ['rem-a-2', 'rem-b-2']);
+});
+
+test('a reminder settled while the notification to replace its own is refused leaves none, and the other is told once one can be shown', async () => {
+  const h = new Harness();
+  const card = (id: string, ...ids: string[]) => ({ ...reminder(id), timed_revisions: Object.fromEntries(ids.map((x) => [x, 2])) });
+  h.source.start(h.feed);
+  h.hidden = true;
+  h.feed.push(view([card('rem-a-2', 'a')]));
+  await flush();
+  h.granted = false;
+  h.feed.push(view([card('announce-7', 'a', 'b')]));
+  h.feed.push(view([card('announce-8', 'b')]));
+  await flush();
+  assert.ok(h.withdrawn.flat().includes('rem-a-2'));
+  h.granted = true;
+  h.feed.push(view([card('announce-9', 'b')]));
+  await flush();
+  assert.equal(h.posted.at(-1)!.id, 'announce-9');
+});
+
 test('a card that tells a reminder already told and a new one takes the place of its notification; one that comes back is told again', async () => {
   const h = new Harness();
   const card = (id: string, ...ids: string[]) => ({ ...reminder(id), timed_revisions: Object.fromEntries(ids.map((x) => [x, 2])) });
