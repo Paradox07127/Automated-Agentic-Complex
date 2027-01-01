@@ -110,7 +110,7 @@ export function useChatFeed(conv: string | null, running: readonly RunningTurn[]
       const text = w.reply + rest.text;
       setReplies((rs) => (rs.some((r) => r.line_id === w.turn_id)
         ? rs.map((r) => (r.line_id === w.turn_id && !r.final ? { ...r, text } : r))
-        : [...rs, { line_id: w.turn_id, conversation_id: convRef.current, run_id: w.turn_id, generation: w.generation, said: w.user_text, options: { look: false, ...(w.emote ? { emote: w.emote } : {}) }, at: secToMs(w.started_at), side: w.side, items: '', final: false, error: null, cancelled: false, ...rest, text }]));
+        : [...rs, { line_id: w.turn_id, conversation_id: convRef.current, run_id: w.turn_id, generation: w.generation, said: w.user_text, options: { look: false, ...(w.emote ? { emote: w.emote } : {}) }, at: secToMs(w.started_at), side: w.side, final: false, error: null, cancelled: false, ...rest, text }]));
     }
   };
 
@@ -131,7 +131,6 @@ export function useChatFeed(conv: string | null, running: readonly RunningTurn[]
         heard.current.clear();
         setReplies((rs) => rs.map(endWith(LOST)));
       }
-      if (e.event === 'reset' || e.event === 'gap') return lost();
       if (!EVENTS.has(e.event)) return;
       if (e.event === 'agent_item') return setTools((was) => toolsAfter(was, e.data));
       let d: Data;
@@ -157,6 +156,7 @@ export function useChatFeed(conv: string | null, running: readonly RunningTurn[]
           on.current.memory();
           return;
         case 'conversation':
+          if (d.action === 'deleted') setReplies((rs) => rs.filter((r) => r.conversation_id !== d.conversation_id));
           on.current.list();
           return;
         case 'agent_run': {
@@ -212,9 +212,9 @@ export function useChatFeed(conv: string | null, running: readonly RunningTurn[]
   const settle = useCallback((id: string, r: Partial<LiveReply> | null) => {
     if (r == null || r.line_id || r.note != null) pendingSends.current.delete(id);
     const beforeAck = r?.line_id ? joined((heard.current.get(r.line_id) ?? []).map(([, part]) => part)) : undefined;
-    if (pendingSends.current.size === 0) for (const [line, parts] of heard.current) if (parts.at(-1)![1].final) heard.current.delete(line);
     setReplies((rs) => (r ? rs.map((x) => (x.line_id === id ? { ...x, ...r, ...beforeAck, key: id, final: x.final || r.note != null || beforeAck?.final === true } : x)) : rs.filter((x) => x.line_id !== id)));
     adopt();
+    if (pendingSends.current.size === 0) for (const [line, parts] of heard.current) if (parts.at(-1)![1].final) heard.current.delete(line);
   }, []);
 
   const drop = useCallback((ids: ReadonlySet<string>) => setReplies((rs) => rs.filter((r) => !ids.has(r.line_id))), []);

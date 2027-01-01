@@ -38,17 +38,21 @@ export function chatBridge(routes: MockRoute[] = [], over: (base: AgenticComplex
   vi.setSystemTime(NOW);
   const base = createFakeBridge({ surface: 'main', still: true, routes });
   const calls: Array<{ method: string; path: string; body: unknown }> = [];
-  const subs: Array<(e: StreamEvent) => void> = [];
+  const subs: Array<[on: (e: StreamEvent) => void, onReload: () => void]> = [];
   window.agenticComplex = {
     ...base,
     agentd: { ...base.agentd, request: (method, path, body, headers) => (calls.push({ method, path, body }), base.agentd.request(method, path, body, headers)) },
-    feed: { subscribe: (e) => (subs.push(e), () => {}) },
+    feed: { subscribe: (...sub) => (subs.push(sub), () => {}) },
     ...over(base),
   };
   return {
     calls,
     of: (method: string, path: string) => calls.filter((c) => c.method === method && c.path === path).map((c) => c.body),
-    emit: (event: string, data: unknown) => act(() => subs.forEach((s) => s({ event, id: null, data: JSON.stringify(data) }))),
+    emit: (event: string, data: unknown) => act(() => subs.forEach(([on, onReload]) => {
+      on({ event, id: null, data: JSON.stringify(data) });
+      // The shell tells of lost events both ways (app/electron/src/main/agentd/store.ts).
+      if (event === 'gap' || event === 'reset') onReload();
+    })),
   };
 }
 

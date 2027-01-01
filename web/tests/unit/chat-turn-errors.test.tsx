@@ -31,6 +31,22 @@ describe('a failed reply says why and what to do', () => {
     expect(window.location.hash).toContain('item=apikey');
   });
 
+  it('before the line ends, with no empty bubble', async () => {
+    const b = chatBridge([takesLines()]);
+    const row = await sendLive(await mountChat(), '你好', 'line-1');
+    b.emit('agent_run', { run_id: 'run-1', phase: 'failed', conversation_id: C1, work_kind: 'foreground', error: 'network', code: 'network' });
+    expect(await within(row).findByText(/连不上需要的网络服务/)).toBeTruthy();
+    expect(within(row).getByRole('button', { name: '重试' })).toBeTruthy();
+    expect(row.querySelectorAll('[data-g="cell"]')).toHaveLength(1);
+  });
+
+  it('a side answer with no words says so', async () => {
+    const b = chatBridge([takesLines(true)]);
+    const row = await sendLive(await mountChat(), '你好', 'line-1');
+    b.emit('line', { line_id: 'line-1', text_delta: '', final: true, conversation_id: C1, run_id: 'run-1', error: null, cancelled: false });
+    expect(await within(row).findByText(/这次没有回答/)).toBeTruthy();
+  });
+
   it('shows a stored failure and retries only the user’s words, once until cancelled', async () => {
     const at = NOW / 1000 - 60;
     const turn = { event_id: 'e', character_id: 'aster', persona_revision: null, started_at: at, ended_at: at + 2, conversation_id: C1, reply: '', state: 'failed', failure: { code: 'network', detail: 'ECONNRESET' } };
@@ -143,6 +159,15 @@ it('the sticker she sent stands under its words, live and stored; a fan-made one
   await waitFor(() => expect(pictures()).toHaveLength(2));
   act(() => client.setQueryData<SettingsSnapshot>(SAVED_QUERY.queryKey, (s) => s && { ...s, saved: { ...s.saved, 'beh.fanStickers': false } }));
   await waitFor(() => expect(pictures()).toEqual([]));
+});
+
+it('the sticker of a side answer shows while it is live', async () => {
+  const b = chatBridge([takesLines(true)], (base) => ({
+    character: { ...base.character, list: async () => (await base.character.list()).map((c) => ({ ...c, stickers: { hi: { src: '/hi.webp', fan: false } } })) },
+  }));
+  const row = await sendLive(await mountChat(), '谢谢', 'line-1');
+  b.emit('line', { line_id: 'line-1', text_delta: '不客气。', final: true, conversation_id: C1, error: null, cancelled: false, sticker: 'hi' });
+  expect(await within(row).findByRole('img', { name: /的表情/ })).toBeTruthy();
 });
 
 it('an undo pressed once stays used up after leaving the page and coming back', async () => {

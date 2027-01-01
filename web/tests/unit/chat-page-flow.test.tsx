@@ -44,7 +44,7 @@ describe('a line and its files are never lost or sent unasked', () => {
   });
 
   it('to a character off the desktop: 取消 sends nothing and keeps the draft; 切换并发送 makes the scope once and sends', async () => {
-    const b = chatBridge([{ method: 'POST', path: '/agent/scopes', handler: () => ({ status: 201, body: { scope_id: 'scope-1' } }) }], files);
+    const b = chatBridge([{ method: 'POST', path: '/agent/scopes', handler: () => ({ status: 201, body: { scope_id: 'scope-1', unsupported: [] } }) }], files);
     let thread = await mountChat();
     await goToHer(thread);
     await attach(thread);
@@ -75,6 +75,26 @@ describe('a line and its files are never lost or sent unasked', () => {
     await sendLive(thread, '不带了', 'line-1');
     expect(b.of('POST', '/agent/scopes')).toEqual([]);
     expect(b.of('POST', `/conversations/${C1}/messages`)).toEqual([{ text: '不带了' }]);
+  });
+
+  it('files agentd left out of the line are counted once it is sent', async () => {
+    chatBridge([takesLines(), { method: 'POST', path: '/agent/scopes', handler: () => ({ status: 201, body: { scope_id: 'scope-1', unsupported: [{ path: '/b.bin', reason: 'unsupported_type' }] } }) }], files);
+    const thread = await mountChat();
+    await attach(thread);
+    await sendLive(thread, '看看', 'line-1');
+    expect(await within(thread).findByText('1 个文件未能附加')).toBeTruthy();
+  });
+
+  it('files agentd left out are still counted when the line goes only on 重新发送', async () => {
+    let n = 0;
+    chatBridge([{ method: 'POST', path: MESSAGES, handler: () => (n++ === 0 ? { status: 500, body: { error: 'internal_error' } } : { status: 202, body: { line_id: 'line-1', generation: 1, run_id: 'run-1' } }) },
+      { method: 'POST', path: '/agent/scopes', handler: () => ({ status: 201, body: { scope_id: 'scope-1', unsupported: [{ path: '/b.bin', reason: 'unsupported_type' }] } }) }], files);
+    const thread = await mountChat();
+    await attach(thread);
+    type(thread, '看看');
+    press(thread);
+    fireEvent.click(await within(thread).findByRole('button', { name: '重新发送' }));
+    expect(await within(thread).findByText('1 个文件未能附加')).toBeTruthy();
   });
 
   it('files agentd refuses stay in the tray with the text, and no line goes', async () => {
@@ -311,6 +331,26 @@ describe('the turn agentd is answering', () => {
     running = [answering('', 0), { ...answering('', 0), turn_id: 'line-8', user_text: '快速输入说的' }];
     b.emit('turn_accepted', { line_id: 'line-8', conversation_id: C1 });
     expect(await within(thread).findByText('快速输入说的')).toBeTruthy();
+  });
+
+  it('is read again once when the feed lost events', async () => {
+    const b = chatBridge([{ method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { turns: C1_TURNS, before: null, running: [] } }) }]);
+    await mountChat();
+    const reads = () => b.of('GET', `/conversations/${C1}/turns`).length;
+    const before = reads();
+    await act(async () => b.emit('gap', {}));
+    await act(async () => {});
+    expect(reads() - before).toBe(1);
+  });
+
+  it('leaves the page when its topic is deleted', async () => {
+    const b = chatBridge([takesLines()]);
+    const thread = await mountChat();
+    await sendLive(thread, '悄悄话', 'line-1');
+    b.emit('conversation', { action: 'deleted', conversation_id: C2 });
+    expect(live(thread)).toHaveLength(1);
+    b.emit('conversation', { action: 'deleted', conversation_id: C1 });
+    await waitFor(() => expect(live(thread)).toHaveLength(0));
   });
 
   it('is over when it ended while the topic was first read', async () => {

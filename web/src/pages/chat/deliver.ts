@@ -1,12 +1,11 @@
 import { AgentdCallError, get, post, seg } from '../../bridge/agentd';
 import { isConflict } from '../../domain/errorText';
-import type { ConversationsResponse } from '../../bridge/agentd-routes.generated';
+import type { AgentScopeResponse, ConversationsResponse } from '../../bridge/agentd-routes.generated';
 import { appNow } from '../../bridge/clock';
 import { switchCharacter } from '../../features/character/switchCharacter';
 import i18next from '../../i18n';
 import { conversationCreate, conversationDelete, fromConversation, type Conversation, type WireConversation } from '../../domain';
 import { lookTarget } from '../../shell/desktopOps';
-import type { WireScope } from '../settings/wire';
 import type { ChatDeps, SendTarget } from './actions';
 import { moveDraft, type SendOptions, type SendResult } from './Composer';
 import { reasonOf } from './reasons';
@@ -37,6 +36,9 @@ async function activate(id: string, character: string | null) {
   if (row && !row.active) await postActivate(fromConversation(row));
 }
 
+/** How many files agentd left out of a scope whose line has not gone yet. */
+const leftOut = new Map<string, number>();
+
 /** Refusals after which the page's list of topics is wrong. */
 const STALE_LIST = new Set(['archived', 'conversation_not_active']);
 
@@ -62,7 +64,9 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
     // The handles are spent here, after the user has agreed to the swap.
     if (!scope_id && options.files?.length) {
       try {
-        scope_id = (await post<WireScope>('/agent/scopes', { files: options.files })).scope_id;
+        const scope = await post<AgentScopeResponse>('/agent/scopes', { files: options.files });
+        scope_id = scope.scope_id;
+        if (scope.unsupported.length > 0) leftOut.set(scope_id, scope.unsupported.length);
       } catch (e) {
         if (here()) d.setNotice(i18next.t('chat:send.attachFailed', { reason: reasonOf(e) }));
         // The shell gives the handles back on an HTTP refusal; on a failed connection it may have sent them already.
@@ -112,7 +116,9 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
           if (r.line_id) d.settleReply(local, { line_id: r.line_id, conversation_id: convId, run_id: r.run_id ?? null, generation: r.generation, side: r.side === true });
           // An emote she answers without a model: her sound and her face are the answer.
           else d.settleReply(local, { conversation_id: convId, note: r.command === 'emote' ? '' : i18next.t('chat:command.handled') });
-          if (here()) d.setNotice(r.scope_warning ? i18next.t('chat:send.scopeGone') : null);
+          const missing = leftOut.get(scope_id ?? '');
+          if (here()) d.setNotice(r.scope_warning ? i18next.t('chat:send.scopeGone') : missing ? i18next.t('chat:composer.notAttached', { count: missing }) : null);
+          leftOut.delete(scope_id ?? '');
           return 'sent';
         } catch (e) {
           if (!(e instanceof AgentdCallError && e.code === 'character_not_present') || swapped || !who) throw e;

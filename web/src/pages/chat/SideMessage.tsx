@@ -5,6 +5,7 @@ import { MessageText } from '../../features/message';
 import { useMessageMenu, type MessageMenuProps } from './MessageMenu';
 import { useRowIn } from './motion';
 import { Who } from './TextMessage';
+import type { Stickers } from './useChatData';
 import styles from './Messages.module.css';
 
 interface SideMessageProps extends MessageMenuProps {
@@ -21,10 +22,12 @@ interface SideMessageProps extends MessageMenuProps {
   queueOff?: string | null;
   /** Her head picture; without it a grey square. */
   headUrl?: string;
+  /** The sticker she sent with it. */
+  sticker?: Stickers[string];
 }
 
 /** Side answer while the foreground runs: the 「旁路」 tag and a link up to the task over her bubble, 「派发任务」 under it. */
-export function SideMessage({ at, text, streaming, roleName, frontTitle, onFront, onQueue, queueOff, headUrl, ...menuProps }: SideMessageProps) {
+export function SideMessage({ at, text, streaming, roleName, frontTitle, onFront, onQueue, queueOff, headUrl, sticker, ...menuProps }: SideMessageProps) {
   const { t } = useTranslation(['chat', 'common']);
   const { onContextMenu, onKeyDown, menu } = useMessageMenu(text, undefined, menuProps);
   const row = useRowIn<HTMLDivElement>(true);
@@ -39,9 +42,12 @@ export function SideMessage({ at, text, streaming, roleName, frontTitle, onFront
           </Btn>
         )}
       </span>
-      <Bubble head={headUrl} name={roleName} first tabIndex={-1} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
-        <MessageText text={text} streaming={streaming} />
-      </Bubble>
+      {text && (
+        <Bubble head={headUrl} name={roleName} first tabIndex={-1} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
+          <MessageText text={text} streaming={streaming} />
+        </Bubble>
+      )}
+      {sticker && !streaming && <img className={styles.sticker} src={sticker.src} alt={t('message.sticker', { name: roleName })} draggable={false} />}
       <div className={`${styles.foot} ${styles.actions}`}>
         {onQueue && (
           <Btn size="sm" variant="ghost" icon="plus" disabled={queueOff != null} disabledReason={queueOff ?? undefined} onClick={onQueue}>

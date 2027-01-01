@@ -92,7 +92,7 @@ export function LiveTail({ replies, tools, roleName, headUrl, stickers, emotes, 
     <>
       {replies.map((r, i) => {
         const text = r.text;
-        const failed = !r.cancelled && r.error ? failedOf(r) : null;
+        const failed = !r.cancelled && (r.error || (r.failure && !r.final)) ? failedOf(r) : null;
         const thinking = r.note == null && !r.final && !text && !r.failure;
         const tool = r.run_id == null ? undefined : toolOf(tools, r.run_id);
         const doing = r.offline ? t('domain:reply.reconnecting') : tool ? t('tasks:board.toolRunning', { tool: toolName(tool) }) : null;
@@ -104,14 +104,14 @@ export function LiveTail({ replies, tools, roleName, headUrl, stickers, emotes, 
             {r.note != null ? (
               r.note && <p className={styles.note}>{r.note}</p>
             ) : r.side ? (
-              <SideMessage at={r.at} text={text} streaming={!r.final} roleName={roleName} headUrl={headUrl} frontTitle={frontTitle} onFront={onFront} onQueue={onQueue && (() => onQueue(r.said))} queueOff={queueOff} onOpenTrace={onOpenTrace} {...quote('reply')} />
+              <SideMessage at={r.at} text={text} streaming={!r.final} roleName={roleName} headUrl={headUrl} frontTitle={frontTitle} onFront={onFront} onQueue={onQueue && (() => onQueue(r.said))} queueOff={queueOff} sticker={r.sticker ? stickers?.[r.sticker] : undefined} onOpenTrace={onOpenTrace} {...quote('reply')} />
             ) : (
-              !thinking && (text || !r.final || !!r.guide_actions?.length || !!r.sticker) && <TextMessage mine={false} fresh at={r.at} text={text} roleName={roleName} headUrl={headUrl} streaming={!r.final} turnId={r.line_id} textOnly={!!textOnly && i === replies.length - 1 && r.final && !r.error && !r.cancelled && text.trim() !== ''} guideActions={r.guide_actions} sticker={r.sticker ? stickers?.[r.sticker] : undefined} onOpenTrace={onOpenTrace} {...quote('reply')} />
+              !thinking && (text || !!r.guide_actions?.length || !!r.sticker) && <TextMessage mine={false} fresh at={r.at} text={text} roleName={roleName} headUrl={headUrl} streaming={!r.final} turnId={r.line_id} textOnly={!!textOnly && i === replies.length - 1 && r.final && !r.error && !r.cancelled && text.trim() !== ''} guideActions={r.guide_actions} sticker={r.sticker ? stickers?.[r.sticker] : undefined} onOpenTrace={onOpenTrace} {...quote('reply')} />
             )}
             {thinking && <Thinking headUrl={headUrl} roleName={roleName} since={r.at} doing={doing} />}
             {!thinking && !r.final && doing && <p className={styles.note} role="status">{doing}</p>}
             {r.cancelled && <p className={styles.note}>■ {t('common:status.canceled')}</p>}
-            {r.final && !r.cancelled && !r.error && !r.asking && r.note == null && !r.side && !text.trim() && !r.guide_actions?.length && !r.sticker && <p className={styles.note}>■ {t('domain:reply.empty')}</p>}
+            {r.final && !r.cancelled && !r.error && !r.asking && r.note == null && !text.trim() && !r.guide_actions?.length && !r.sticker && <p className={styles.note}>■ {t('domain:reply.empty')}</p>}
             {failed && (
               <p className={styles.note}>
                 <ReplyFailure
