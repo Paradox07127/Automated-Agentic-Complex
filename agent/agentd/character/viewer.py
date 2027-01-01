@@ -67,9 +67,10 @@ class Viewer:
         self.sees = None  # "pictures", "words" for a model that takes none, "black", "no_model"; None: not known yet
 
     def begin(self, watch_id, window):
+        live = _Live(watch_id, window, self._clock(), self._talk())
         self.end()
         with self._lock:
-            self._live = _Live(watch_id, window, self._clock(), self._talk())
+            self._live = live
 
     def end(self):
         with self._lock:

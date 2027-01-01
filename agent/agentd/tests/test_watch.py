@@ -64,6 +64,15 @@ class WatchTest(unittest.TestCase):
         self.assertEqual(presence(), "present")
         self.assertEqual(held(), ["quiet", None, None])
 
+    def test_a_watch_that_cannot_begin_is_not_shown_as_begun(self):
+        with mock.patch.object(self.server.watch.viewer, "_talk", side_effect=OSError("no engine")), self.assertRaises(OSError):
+            self.server.watch.start(WINDOW)
+        self.assertIsNone(self.server.watch.state()["watch"])
+        begun = self.start()
+        with mock.patch.object(self.server.watch.viewer, "_talk", side_effect=OSError("no engine")), self.assertRaises(OSError):
+            self.server.watch.start(WINDOW)
+        self.assertEqual((self.server.watch.state()["watch"]["id"], self.server.watch.viewer.watching()), (begun, True))
+
     def test_her_eyes_are_on_the_window_while_it_shows_and_leave_it_for_good_once_it_is_gone(self):
         self.server.spatial.body_report(body())
         watch_id = self.start()

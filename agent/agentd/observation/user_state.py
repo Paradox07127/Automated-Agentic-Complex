@@ -1,4 +1,3 @@
-import functools
 import os
 import re
 
@@ -38,7 +37,6 @@ def _kind(record, focus, kind):
     return category({"bundle_id": bundle})
 
 
-@functools.lru_cache(maxsize=256)
 def _git_root(doc):
     path = os.path.dirname(doc)
     for _ in range(THREAD_DEPTH):

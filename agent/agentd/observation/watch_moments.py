@@ -27,7 +27,7 @@ class WatchMoments:
                           for row in np.array_split(np.abs(frame - previous), GRID)])
         changing = cells > CELL_CHANGE
         self.moving, self.stirred = float(changing.mean()), bool(cells.max() > STIR)
-        if changing.mean() > BUSY_SHARE:
+        if self.moving > BUSY_SHARE:
             self.changed |= changing
             self.busy_at = now
             return False

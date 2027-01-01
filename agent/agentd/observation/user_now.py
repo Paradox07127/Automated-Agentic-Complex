@@ -90,6 +90,8 @@ class UserNow:
         self.lane = lane or MotionLane()
         self._lock = threading.Lock()
         self._subscribers = []
+        self._events = deque()
+        self._delivering = False
         self.film = lambda: False  # -> Viewer.moving(); called with the lock held, so it takes none
         self._boot = int(clock() * 1000)  # absence ids stay unique across restarts
         self._absences = 0
@@ -143,28 +145,28 @@ class UserNow:
                 asleep = self._sleep_edge = edge == "sleep"
                 self._slept_at = ts if asleep else None
             if edge != "sleep" and self._slept_at is not None and idle is not None and ts - idle > self._slept_at:
-                asleep, self._slept_at = False, None
+                asleep = False
             self._locked, self._asleep = locked, asleep
             self._lock_edge &= locked
             self._sleep_edge &= asleep
             self._gpu.append((beat.get("front_gpu") or 0) >= GPU_BUSY)
-            events = self._judge(state, ts)
-        self._notify(events)
+            self._judge(state, ts)
+        self._deliver()
 
     def look(self, ts, front):
         """The front window at the beat of ts."""
         with self._lock:
             self._front = (ts, front)
-            events = self._judge(deepcopy(self._state), ts, "content")
-        self._notify(events)
+            self._judge(deepcopy(self._state), ts, "content")
+        self._deliver()
 
     def correct(self, activity, until=None):
         """The user's own word, until then, for what they do in the last window that may be read, or None. They say it on
         her own page, which is in front by then."""
         with self._lock:
             self.correction = activity and {"activity": activity, "until": until, "window": self._read and self._read[0]}
-            events = self._judge(deepcopy(self._state), self.clock(), "override")
-        self._notify(events)
+            self._judge(deepcopy(self._state), self.clock(), "override")
+        self._deliver()
 
     def shown(self):
         """(doing, why, window) as her page shows it: of the window correct() is about while the one in front may not be read;
@@ -180,22 +182,22 @@ class UserNow:
             state = deepcopy(self._state)
             if self._beat is not None and now - self._beat["ts"] > GAP:
                 self._forget(state)
-            events = self._judge(state, now)
-        self._notify(events)
+            self._judge(state, now)
+        self._deliver()
 
     def set_overrides(self, **changes):
         """dnd_until (clock time or None) and hidden: each one given changes."""
         with self._lock:
             self._overrides.update(changes)
-            events = self._judge(deepcopy(self._state), self.clock())
-        self._notify(events)
+            self._judge(deepcopy(self._state), self.clock())
+        self._deliver()
 
     def user_turn(self, live):
         """live() -> whether the turn still runs; until TURN_PRESENT seconds past it HID idle alone is not away."""
         with self._lock:
             self._turn = [live, None]
-            events = self._judge(deepcopy(self._state), self.clock(), "turn")
-        self._notify(events)
+            self._judge(deepcopy(self._state), self.clock(), "turn")
+        self._deliver()
 
     def _turning(self, ts):
         turn = self._turn
@@ -205,9 +207,18 @@ class UserNow:
             turn[1] = ts
         return turn[1] is None or ts - turn[1] <= TURN_PRESENT
 
-    def _notify(self, events):
-        subscribers = tuple(self._subscribers)
-        for event in events:
+    def _deliver(self):
+        """One thread at a time tells the subscribers, in order; a call meanwhile leaves its events to it and does not wait."""
+        with self._lock:
+            if self._delivering:
+                return
+            self._delivering = True
+        while True:
+            with self._lock:
+                if not self._events:
+                    self._delivering = False
+                    return
+                event, subscribers = self._events.popleft(), tuple(self._subscribers)
             for fn in subscribers:
                 with FAILURES(fn):
                     fn(deepcopy(event))
@@ -218,8 +229,7 @@ class UserNow:
         self._gpu.clear()
         self._pending.clear()
         self._input_since, self._typing = None, False
-        if not (state["presence"] in ("locked", "asleep") and (self._lock_edge or self._sleep_edge)):
-            state["presence"] = "unknown"
+        state["presence"] = "asleep" if self._sleep_edge else "locked" if self._lock_edge else "unknown"
         state.update(doing="other", why=None, input_active=False, typing=False)
         state["flags"].update(fullscreen=False, music=False, user_speaking=False)
 
@@ -240,7 +250,7 @@ class UserNow:
         dnd = self._overrides["dnd_until"]
         state["overrides"] = {**self._overrides, "dnd_until": dnd if dnd is not None and ts < dnd else None}
         state["stage"] = self._settle(state["stage"], *self._stage(state), ts)
-        return self._commit(state, ts, source)
+        self._commit(state, ts, source)
 
     def _observe(self, state, ts):
         beat = self._beat
@@ -319,7 +329,7 @@ class UserNow:
     def _commit(self, state, ts, source):
         before = self._state
         if state == before:
-            return []
+            return
         revision = state["revision"] = before["revision"] + 1
         changes = []
         for key in ("presence", "doing"):
@@ -334,10 +344,9 @@ class UserNow:
                     if before["flags"][key] and not state["flags"][key]]
         if state["stage"] != before["stage"]:
             changes.append((f"stage.{state['stage']}", {}))
-        events = [{"revision": revision, "ts": ts, "name": name, "data": data} for name, data in changes]
+        self._events.extend({"revision": revision, "ts": ts, "name": name, "data": data} for name, data in changes)
         self._state, self._snapshot = state, _freeze(state)
         self._trace(before, state, revision, source)
-        return events
 
     def _trace(self, before, state, revision, source):
         old, last = _signals(before), None

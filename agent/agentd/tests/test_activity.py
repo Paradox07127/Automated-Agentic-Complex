@@ -17,7 +17,7 @@ from observation.activity import assemble  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from observation.user_now import UserNow  # noqa: E402
-from observation.user_state import BeforeAway  # noqa: E402
+from observation.user_state import BeforeAway, derive  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
 
@@ -178,6 +178,19 @@ class ScenarioTest(unittest.TestCase):
             for check, scene in replay(scenario):
                 with self.subTest(scenario["name"], t=check["t"]):
                     self.assertEqual({"t": check["t"], **{key: scene[key] for key in check if key != "t"}}, check)
+
+
+class ThreadTest(unittest.TestCase):
+    def test_a_folder_that_becomes_a_repository_names_the_open_document(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as tmp:
+            ledger = Path(tmp) / "ledger"
+            window = {"app": "Code", "bundle_id": "com.microsoft.VSCode", "window_id": 2}
+            record = {**window, "kind": "focus", "doc": str(ledger / "main.py"), "text": None, "target": None, "ts": T0}
+            thread = lambda: derive([record], [], window, None, T0)["thread"]  # noqa: E731
+            ledger.mkdir()
+            self.assertIsNone(thread())
+            (ledger / ".git").mkdir()
+            self.assertEqual(thread(), "ledger")
 
 
 class WindowsTerminalTest(unittest.TestCase):

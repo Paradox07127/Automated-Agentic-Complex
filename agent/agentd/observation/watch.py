@@ -17,9 +17,9 @@ class WatchTogether:
         with self._lock:
             why = self._refused()
             if why is None:
-                self._now = {"id": secrets.token_hex(8), "window": window, "paused": False, "front": False}
-                self._ended = None
-                self.viewer.begin(self._now["id"], window)
+                watch_id = secrets.token_hex(8)
+                self.viewer.begin(watch_id, window)
+                self._now, self._ended = {"id": watch_id, "window": window, "paused": False, "front": False}, None
                 self._changed()
             return why
 

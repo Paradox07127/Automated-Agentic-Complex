@@ -2,6 +2,7 @@ import datetime
 from pathlib import Path
 import math
 import sys
+import threading
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -49,6 +50,32 @@ class UserNowTest(unittest.TestCase):
             now.tick(self.ts + 60)
         self.assertEqual(now.snapshot()["presence"], "unknown")
         self.assertIn("user.enter.unknown", [e["name"] for e in seen])
+
+    def test_what_two_threads_find_is_told_in_the_order_it_happened(self):
+        now, seen = UserNow(clock=lambda: self.ts), []
+
+        def slow(event):
+            if event["name"] == "user.enter.present":
+                other = threading.Thread(target=now.coarse, args=({"ts": self.ts + 1, "idle_s": 0, "edge": "lock"},))
+                other.start()
+                other.join(5)
+                self.assertFalse(other.is_alive())
+            seen.append((event["revision"], event["name"]))
+        now.subscribe(slow)
+        now.coarse({"ts": self.ts, "idle_s": 0})
+        self.assertEqual(seen, sorted(seen, key=lambda event: event[0]))
+        self.assertIn("user.enter.locked", [name for _, name in seen])
+
+    def test_input_ends_a_sleep_whose_wake_was_missed(self):
+        self.beat(edge="sleep", asleep=True)
+        self.assertEqual(self.beat(4, idle_s=10, asleep=True)["presence"], "asleep")
+        self.assertEqual([self.beat(1, idle_s=0, asleep=True)["presence"] for _ in range(3)], ["present"] * 3)
+        self.assertEqual(self.beat(1, edge="sleep", asleep=True)["presence"], "asleep")
+
+    def test_without_beats_only_what_an_edge_told_still_holds(self):
+        self.beat(edge="lock", locked=True)
+        self.assertEqual(self.beat(1, locked=True, asleep=True)["presence"], "asleep")
+        self.assertEqual(self.tick(60)["presence"], "locked")
 
     def test_the_trace_keeps_what_the_user_does_and_not_each_pause_of_the_keyboard(self):
         kept = []
