@@ -5,6 +5,7 @@ import threading
 
 from brain.markers import Unsounded
 from character.guide import MARKS
+from infra.fault import fault
 from live.commands import PAGE_LAYOUTS, SHAPES
 from live.geometry import contains, projection
 from live.guidance import localized
@@ -59,8 +60,8 @@ class Reactor:
                 ready = relay.prepare_local(text, valid)
                 if ready and valid():
                     self._prepared = (ticket, relay, text, ready)
-            except Exception:
-                LOG.warning("live acknowledgement unavailable")
+            except Exception as error:
+                LOG.warning("live acknowledgement unavailable", extra=fault(error))
         threading.Thread(target=prepare, name="live-voice-cue", daemon=True).start()
 
     def cue(self):

@@ -9,6 +9,7 @@ import sqlite3
 import tempfile
 
 from fsutil import atomic_write_json, read_json
+from infra.fault import slip
 from infra.platform import lock_file
 
 from . import codex_prefix
@@ -722,6 +723,7 @@ class CodexRunner(Runner):
             self.emit({"type": "error", "run_id": run["id"], "code": "cancelled"})
         except Exception as error:
             code = str(error) if isinstance(error, RunnerFailure) else type(error).__name__
+            LOG.info("run failed: %s", code, extra=slip(error))
             exited = None
             if code == "codex_exited":
                 for _ in range(20):  # its exit is reaped a moment after its stdout closes

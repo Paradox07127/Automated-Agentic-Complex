@@ -10,6 +10,7 @@ import threading
 import time
 import traceback
 
+from infra.errors_generated import OUTSIDE_EXITS
 from infra.fault import cause_of, errno_of, located
 
 WINDOW_S = 60
@@ -87,7 +88,10 @@ class ErrorLog:
 
     def record(self, code, message, detail=None, turn_id=None, trace_id=None, req=None, component="agentd", error=None,
                cause=None, stage=None, exit=None, errors=None, engine=None, pid=None, up=None):  # noqa: A002
-        """error: the exception behind it, which is recorded once however many places tell of it on its way up."""
+        """error: the exception behind it, which is recorded once however many places tell of it on its way up.
+        The end of a process that the system or the user ended is no error."""
+        if exit in OUTSIDE_EXITS:
+            return
         if error is not None:
             if getattr(error, "_recorded", False):
                 return
@@ -138,7 +142,7 @@ class _Raised(logging.Handler):
     """Records what is logged as an error with its exception, and what is logged with infra.fault's `fault`."""
 
     def __init__(self, errors):
-        super().__init__(logging.WARNING)
+        super().__init__(logging.INFO)
         self.errors = errors
 
     def emit(self, record):

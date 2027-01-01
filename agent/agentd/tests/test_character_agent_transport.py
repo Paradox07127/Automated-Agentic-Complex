@@ -174,6 +174,18 @@ class ManagedTransportTests(unittest.TestCase):
         self.assertEqual([e["result"] for e in second if e["type"] == "tool_finished"], [{"scope": "two"}])
         self.assertTrue(second[-1]["success"])
 
+    def test_a_tool_that_breaks_is_logged_with_its_error_and_a_refusal_without(self):
+        def broken(error):
+            def handler(*_, **__):
+                raise error
+            return handler
+        session = self.session()
+        for error, told in ((KeyError("row"), "KeyError"), (ValueError("bad_arguments"), None)):
+            with self.subTest(error), self.assertLogs("character_agent.harness.transport", "WARNING") as logs:
+                list(session.stream("tool", system_prompt="persona", tool_handler=broken(error)))
+            fault = getattr(logs.records[0], "fault", None)
+            self.assertEqual(fault and type(fault["error"]).__name__, told)
+
     def test_pictures_go_to_an_engine_that_takes_them_and_asking_first_starts_it_once(self):
         for prompt, takes in (("persona", True), ("text-only", False)):
             with self.subTest(prompt):

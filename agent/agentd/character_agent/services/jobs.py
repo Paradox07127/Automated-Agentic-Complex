@@ -11,7 +11,7 @@ import traceback
 import uuid
 
 from brain.egress import redact
-from infra.fault import fault
+from infra.fault import fault, slip
 
 
 def encode(value):
@@ -428,7 +428,9 @@ class JobCoordinator:
         with self.lock:
             for event in self.store.pending_events():
                 try: self.emit(event)
-                except Exception: return False  # durable event remains pending for retry
+                except Exception as error:  # durable event remains pending for retry
+                    LOG.info('job event not told yet: %s', type(error).__name__, extra=slip(error))
+                    return False
                 self.store.acknowledged(event['event_id'])
         return True
 

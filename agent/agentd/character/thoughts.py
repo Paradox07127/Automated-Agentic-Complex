@@ -16,6 +16,7 @@ from brain.persona import MOOD_RULE, PROMPT_USER, USER_SLOT
 from character.gate import GROUPS, WAITS_FOR
 from character_agent.services.observation import task_id
 from character_agent.services.semantic import room
+from infra.fault import slip
 from infra.localtime import wall
 from infra.schema import TEXT, closed, nullable
 from observation.blacklist import HIDDEN
@@ -458,7 +459,7 @@ class Thoughts:
             words = parse(result["value"], language)
         except Exception as error:
             failed = str(error) if str(error).isidentifier() else type(error).__name__
-            LOG.info("a line of her own (%s) was not worded: %s: %s", trigger.kind, type(error).__name__, error)
+            LOG.info("a line of her own (%s) was not worded: %s: %s", trigger.kind, type(error).__name__, error, extra=slip(error))
         finally:
             if over is not None:
                 over()

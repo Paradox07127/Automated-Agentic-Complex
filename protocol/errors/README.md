@@ -15,7 +15,7 @@
 
 ## 为什么失败
 
-`faults.json`（`schema` `endfield-faults/v1`）是错误记录和错误报告用的固定名字：`causes` 是失败的原因，`stages` 是做到哪一步，`not_reported` 是不发报告的原因（网络、对方服务、用户给的内容、磁盘满、没权限、应用有意拒绝），`reported` 是会发报告的 `code`，没列出的不发。判断不出原因就写 `unknown`，不猜。agentd 记日志时用 `extra=fault(error, …)`（`infra/fault.py`）带上异常，记录器取它的位置和原因；同一个异常只记一次。外壳用 `faultOf(error)`（`fault.ts`），只有码没有异常时用 `codeFault(code)`。改表后跑 `gen_errors.py --write`。
+`faults.json`（`schema` `endfield-faults/v1`）是错误记录和错误报告用的固定名字：`causes` 是失败的原因，`stages` 是做到哪一步，`outside_exits` 是系统或用户结束一个进程时它的退出方式（信号名、Python 的负数、Windows 的退出码），这样的退出不记也不发，`not_reported` 是不发报告的原因（网络、对方服务、用户给的内容、磁盘满、没权限、应用有意拒绝），`reported` 是会发报告的 `code`，没列出的不发。判断不出原因就写 `unknown`，不猜。agentd 记日志时用 `extra=fault(error, …)`（`infra/fault.py`）带上异常，记录器取它的位置和原因；同一个异常只记一次。模型、服务或用户也会引起的失败用 `extra=slip(error)`，只有程序自己的错才记。外壳用 `faultOf(error)`（`fault.ts`），只有码没有异常时用 `codeFault(code)`。改表后跑 `gen_errors.py --write`。
 
 ## 各层怎么引用
 

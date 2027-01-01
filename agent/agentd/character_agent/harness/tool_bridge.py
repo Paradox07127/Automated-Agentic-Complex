@@ -5,6 +5,7 @@ import asyncio
 from contextlib import suppress
 import hmac
 import json
+import logging
 import os
 from pathlib import Path
 import secrets
@@ -13,6 +14,7 @@ import threading
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from infra.fault import slip
 from infra.mcp_stdio import Later, serve_stdio
 from infra.platform import connect_ipc, serve_ipc
 
@@ -52,7 +54,8 @@ class BridgeServer:
         async def call(request):
             try:
                 await reply({"id": request["id"], "result": await self.call(request["name"], request["arguments"])})
-            except Exception:
+            except Exception as error:
+                logging.getLogger(__name__).info("tool call failed: %s", type(error).__name__, extra=slip(error))
                 try:
                     await reply({"id": request["id"], "result": error_result("tool_failed")})
                 except Exception:

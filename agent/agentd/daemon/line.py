@@ -16,7 +16,7 @@ from daemon.constants import LINE_ENTRIES, LOOK_WAIT
 from daemon.error_record import failure
 from daemon.lifecycle import line_end
 from infra import plugins
-from infra.fault import fault
+from infra.fault import fault, slip
 from infra.localtime import ms_since
 from infra.secrets import ModelError
 from observation.privacy import saved_switch, saved_value
@@ -286,7 +286,7 @@ class Line(threading.Event):
             try:
                 reply = prepare()
             except Exception as error:
-                LOG.info("result told in plain words: %s", type(error).__name__)
+                LOG.info("result told in plain words: %s", type(error).__name__, extra=slip(error))
                 return None, None
             return None if reply.error or not reply.text.strip() else reply, None
         from character_agent.presentation import StreamedReply

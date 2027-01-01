@@ -1,9 +1,11 @@
 import asyncio
 import json
+import logging
 import os
 from pathlib import Path
 import uuid
 
+from infra.fault import slip
 from infra.mcp_stdio import initialized
 
 from .runner import PERMISSION_OPTIONS, McpRunner, form_declined, unchecked_words
@@ -195,7 +197,8 @@ class ClaudeCli(StdioChild):
     async def answer(self, request_id, request):
         try:
             answer = {"subtype": "success", "response": await self.on_request(request)}
-        except Exception:
+        except Exception as error:
+            logging.getLogger(__name__).info("request not answered: %s", type(error).__name__, extra=slip(error))
             answer = {"subtype": "error", "error": "Agentic Complex does not answer this request"}
         finally:
             self.asked.pop(request_id, None)
@@ -642,6 +645,7 @@ class ClaudeRunner(McpRunner):
             self.emit({"type": "error", "run_id": run["id"], "code": "cancelled"})
         except Exception as error:
             code = str(error) if isinstance(error, RunnerFailure) else type(error).__name__
+            logging.getLogger(__name__).info("run failed: %s", code, extra=slip(error))
             self.emit({"type": "error", "run_id": run["id"], "code": code, "failure": classify_failure(code),
                        "message": "Claude Code character harness failed"})
         finally:

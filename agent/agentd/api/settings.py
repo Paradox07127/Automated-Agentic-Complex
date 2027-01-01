@@ -1,5 +1,6 @@
 from datetime import date
 from functools import wraps
+import logging
 import time
 import uuid
 
@@ -7,6 +8,7 @@ from api.views import _query_date
 from character_agent.services.product_guide import apply_config_changes
 from character.gate import NO_QUIET
 from infra import proxies
+from infra.fault import slip
 from infra.secrets import ModelError
 from personal.brief_day import DAYS_BACK, brief_day, brief_range
 
@@ -35,6 +37,7 @@ def _model_route(action):
             detail = getattr(error, "detail", None)
             return h.json(400, {"error": str(error), **({"detail": detail} if detail else {})})
         except Exception as error:
+            logging.getLogger(__name__).info("model settings request failed: %s", type(error).__name__, extra=slip(error))
             detail = failure_detail(f"{type(error).__name__}: {str(error).splitlines()[0] if str(error) else ''}")
             return h.json(502, {"error": "provider_unreachable" if isinstance(error, httpx.HTTPError) else "provider_request_failed",
                                 "detail": detail})

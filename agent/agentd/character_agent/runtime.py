@@ -3,6 +3,7 @@ from contextlib import closing
 from dataclasses import dataclass, field
 from functools import partial
 import json
+import logging
 from pathlib import Path
 import re
 import threading
@@ -17,6 +18,7 @@ from brain.language import localized
 from brain.markers import MARKER
 from tool_gateway.registry import BUILTIN, Offer
 from infra.canonical_json import digest
+from infra.fault import slip
 
 
 def _tool_failed(value):
@@ -1084,6 +1086,7 @@ class PersonalAgentRuntime:
             if run.suspended: raise ValueError("interaction_pending")
             reply = run.complete(language)
         except Exception as error:
+            logging.getLogger(__name__).info('run ended early: %s', type(error).__name__, extra=slip(error))
             reply = run.fail(error)
         finally:
             try:

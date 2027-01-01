@@ -39,6 +39,7 @@ from character_agent.services.workspace import WorkspaceError, WorkspaceService,
 from character.looks import OUTFITS_LIST_TOOL, Looks
 from daemon.line import Message
 from infra import paths, plugins
+from infra.fault import fault, slip
 from infra.schema import closed, problems
 from infra.secrets import MemorySecrets
 from live.desktop import EFFECTS, Refused, evidence, settled, unsettled
@@ -682,7 +683,7 @@ class CharacterAgentController:
             try:
                 self._go_on(card['request_id'], waited=True)
             except Exception as error:  # the user has its question again
-                logging.getLogger(__name__).warning('waiting answer not continued: %s', getattr(error, 'code', error))
+                logging.getLogger(__name__).warning('waiting answer not continued: %s', getattr(error, 'code', error), extra=slip(error))
 
     def answer_over(self, ident, state, error):
         """The line that went on with the answer to a question of hers ended: before she had begun on it, the user has it back."""
@@ -911,9 +912,9 @@ class CharacterAgentController:
                 if before != identity():
                     return
                 self.server.registry.set_role_focus(focus, generation=before[1])
-            except Exception:
+            except Exception as error:
                 # A read model: its failure cannot fail a tool or a turn. The exception's text may hold private content.
-                logging.getLogger(__name__).warning('role_presentation_unavailable')
+                logging.getLogger(__name__).warning('role_presentation_unavailable', extra=fault(error))
                 self.server.registry.set_role_focus(None, generation=self.server.turn_generation)
 
     def _user_stop(self, runtime, **identity):

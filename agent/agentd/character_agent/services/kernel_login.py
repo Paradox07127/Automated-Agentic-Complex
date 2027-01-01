@@ -1,6 +1,7 @@
 """The kernels store the credentials: nothing here reads them."""
 import asyncio
 import json
+import logging
 from pathlib import Path
 import subprocess
 import threading
@@ -13,6 +14,7 @@ from character_agent.harness.discovery import _probe
 from character_agent.harness.stdio import RpcError, RunnerFailure, on_loop, refuse
 from character_agent.harness.transport import NATIVE_HOME_VAR, runner_environment
 from fsutil import atomic_write_json, read_json
+from infra.fault import slip
 from infra.platform import make_private_dir, new_group_options, release_group, signal_group, track_group
 
 TIMEOUT = 300  # seconds a sign-in waits for the browser
@@ -130,7 +132,8 @@ class KernelLogin:
             target(*args)
         except LoginFailed as failure:
             error, detail = failure.code, failure.detail
-        except Exception:
+        except Exception as failure:
+            logging.getLogger(__name__).info("sign-in failed: %s", type(failure).__name__, extra=slip(failure))
             error = "login_failed"
         finally:
             with self.lock:

@@ -2,6 +2,7 @@
 import json
 import logging
 from pathlib import Path
+import sqlite3
 import threading
 import time
 import unittest
@@ -13,7 +14,8 @@ import httpx
 import support
 from daemon.agentd_server import AgentdServer
 from daemon.error_record import WINDOW_S, ErrorLog, appender, exception_detail, failure, record_unhandled
-from infra.fault import cause_of, fault, located, told_by
+from infra.fault import cause_of, fault, located, slip, told_by
+from infra.secrets import ModelError
 import test_trace_server
 
 HOOK, UI = "hook-token", support.UI
@@ -118,6 +120,20 @@ class UnhandledTest(unittest.TestCase):
                          ("internal_error", "job failed", "job", "file_missing", "ENOENT"))
         self.assertEqual([e["type"] for e in found["errors"]], ["FileNotFoundError", "ValueError"])
         self.assertNotIn("Secret", self.lines[0])
+
+    def test_an_error_a_model_or_the_user_can_cause_too_is_recorded_only_when_the_program_made_it(self):
+        log = logging.getLogger("fixture")
+        self.addCleanup(log.setLevel, log.level)
+        log.setLevel(logging.INFO)  # as agentd's root
+        for error in (ValueError("no such file"), ModelError("rate_limited"), ConnectionError(), KeyError("x"), sqlite3.OperationalError("no such table")):
+            log.info("not done: %s", type(error).__name__, extra=slip(error))
+        self.assertEqual([r["message"] for r in records(self.lines)], ["not done: KeyError", "not done: OperationalError"])
+
+    def test_an_engine_the_system_or_the_user_ended_is_no_error(self):
+        log = logging.getLogger("fixture")
+        for code in (-15, 1073807364, 3221225786, -11, 1, None):
+            log.warning("engine %s", code, extra=fault(code="engine_failed", exit=code))
+        self.assertEqual([r["message"] for r in records(self.lines)], ["engine -11", "engine 1", "engine None"])
 
     def test_the_place_is_agentds_own_file_line_and_column_from_the_inside_out(self):
         try:

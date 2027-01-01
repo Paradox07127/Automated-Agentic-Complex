@@ -36,6 +36,12 @@ def fault(error=None, code="internal_error", stage=None, cause=None, exit=None, 
                       "errors": errors, "engine": engine, "pid": pid, "up": up}}
 
 
+def slip(error, **fields):
+    """fault's `extra` for an error that a model, a service or the user can cause as well, kept from the error record unless the
+    program made it."""
+    return fault(error, **fields) if isinstance(error, (*SLIPS, sqlite3.Error)) else None
+
+
 def told_by(lines, folder=None, name=""):
     """{cause, errors} as far as a process's own output lines tell them, by its last traceback or else its last lines; folder:
     where its script is, whose files are named `services/<name>/<file>:<line>:0`."""

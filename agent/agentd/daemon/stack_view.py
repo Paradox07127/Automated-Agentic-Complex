@@ -3,6 +3,7 @@ import threading
 import time
 
 from brain.egress import redact
+from infra.fault import fault
 from personal.timed import reminder_revision
 
 LOG = logging.getLogger(__name__)
@@ -56,8 +57,8 @@ class StackView:
                     rows = getattr(self._sources, read)(*([self._news_from(now)] if read == "work" else []))
                 except Unavailable:
                     continue
-                except Exception:
-                    LOG.warning("stack: %s not read", read, exc_info=True)
+                except Exception as error:
+                    LOG.warning("stack: %s not read", read, exc_info=True, extra=fault(error))
                     continue
                 sync(rows or [], now)
             self._let_go("announce-", self._entries)
@@ -219,8 +220,8 @@ class StackView:
                 for timed, rev in e["card"].get("timed_revisions", {}).items():
                     try:
                         self._sources.seen(timed, rev)
-                    except Exception:
-                        LOG.warning("stack: reminder %s not marked seen", timed, exc_info=True)
+                    except Exception as error:
+                        LOG.warning("stack: reminder %s not marked seen", timed, exc_info=True, extra=fault(error))
             self._changed()
             return True
 

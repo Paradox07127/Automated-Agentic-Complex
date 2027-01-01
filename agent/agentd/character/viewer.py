@@ -7,6 +7,7 @@ import threading
 import time
 
 from brain.markers import EMOTIONS
+from infra.fault import slip
 from observation.captions import Captions
 
 LOG = logging.getLogger(__name__)
@@ -219,7 +220,8 @@ class Viewer:
         try:
             text = live.talk.sum_up(SUM_UP.format(user=self._user(), since=_clock(since), now=_clock(now - live.began)))
         except Exception as error:
-            LOG.info("a part of what she watched was not summed up: %s", error if isinstance(error, ValueError) else type(error).__name__)
+            LOG.info("a part of what she watched was not summed up: %s", error if isinstance(error, ValueError) else type(error).__name__,
+                     extra=slip(error))
             return
         with self._lock:
             live.story.append((since, now - live.began, " ".join(text.split())))

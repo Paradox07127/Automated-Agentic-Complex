@@ -1,11 +1,14 @@
 """The link of a session to an engine whose program agentd speaks to itself: it runs on the engines' loop."""
 import asyncio
 import json
+import logging
 import os
 from pathlib import Path
 import secrets
 import shutil
 import threading
+
+from infra.fault import slip
 
 from .stdio import RunnerFailure, on_loop
 from .tool_bridge import error_result
@@ -128,6 +131,7 @@ class Runner:
                     self.client.serve(self.apply_approval_mode())
         except Exception as error:
             code = str(error) if isinstance(error, RunnerFailure) else type(error).__name__
+            logging.getLogger(__name__).info("engine link failed: %s", code, extra=slip(error))
             self.emit({"type": "error", "code": code, "failure": classify_failure(code),
                        "message": "Character harness could not start"})
 

@@ -16,6 +16,7 @@ from sessions.approval_hooks import APPROVAL_EVENT, ENDPOINT
 from sessions.danger import grave_command, private
 from sessions.events import approval_targets, command_text, fingerprint, tool_summary
 from sessions.registry import APPS
+from infra.fault import slip
 from infra.tokens import write_secret
 from tool_gateway.computer_use import ComputerControlClient, ComputerUseError, SERVER_NAME, validate as validate_desktop
 from tool_gateway import desktop
@@ -939,6 +940,7 @@ class SessionManager:
             self.turn_ended(session, "interrupted", None, run=run)
             return "interrupted"
         except Exception as e:
+            log.info("own session %s did not start: %s", session.session_id, type(e).__name__, extra=slip(e))
             tail = ""
             if created:
                 with self.lock:  # its exit is this failure, ended here: exited() leaves a backend no session holds

@@ -1,4 +1,7 @@
 import asyncio
+import logging
+
+from infra.fault import slip
 
 from .codex_client import CLIENT_INFO
 from .runner import McpRunner
@@ -248,6 +251,7 @@ class AcpRunner(McpRunner):
             self.emit({"type": "error", "run_id": run["id"], "code": "cancelled"})
         except Exception as error:
             code = str(error) if isinstance(error, RunnerFailure) else type(error).__name__
+            logging.getLogger(__name__).info("run failed: %s", code, extra=slip(error))
             if code == AcpAgent.REJECTED:  # the agent answered, so its session goes on
                 self.emit({"type": "result", "run_id": run["id"], "success": False, "subtype": "failed", "error": "acp_prompt_failed",
                            "failure": classify_failure("acp_prompt_failed", [error.detail])})

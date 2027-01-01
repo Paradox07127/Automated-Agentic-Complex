@@ -10,6 +10,7 @@ from character_agent.services import work_list
 from character_agent.services.semantic import room
 from character_agent.services.worklog_digest import LIMIT, digest, segments, share, unanswered
 from infra import canonical_json
+from infra.fault import fault
 from infra.localtime import day_span
 from infra.schema import TEXT, array_of, closed
 from models.usage import CAPS, DEFERRED, UNSURE
@@ -138,7 +139,7 @@ class WorkLogService:
                 try:
                     self.tick(self.clock())
                 except Exception as exc:
-                    LOG.warning("tick raised %s, will retry next tick", type(exc).__name__)
+                    LOG.warning("tick raised %s, will retry next tick", type(exc).__name__, extra=fault(exc, stage="job"))
         self.worker = threading.Thread(target=loop, name="worklog", daemon=True)
         self.worker.start()
 

@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 
 from brain.egress import redact
 from infra import paths
+from infra.fault import fault, slip
 from infra.localtime import wall
 from infra.loop_failures import LoopFailures
 from infra.platform import child_environment, make_private_dir, open_private_file
@@ -435,7 +436,7 @@ class ManagedRunnerSession:
                 code = "interaction_pending" if str(error) == "interaction_pending" else getattr(error, "code", "tool_failed")
                 if code == 'tool_failed':
                     kinds = filter(None, (type(error).__name__, getattr(error, 'sqlite_errorname', None)))
-                    logging.getLogger(__name__).warning('character tool %s failed: %s', name, '/'.join(kinds))
+                    logging.getLogger(__name__).warning('character tool %s failed: %s', name, '/'.join(kinds), extra=slip(error))
                 result, failed = {"error": code}, True
             if 'item_id' in fields:
                 fields.update(item_id=fields['item_id'] + ':result', kind='tool_result', status='completed',
@@ -473,7 +474,7 @@ class ManagedRunnerSession:
                 try:
                     option_id = self.permission_handler({**request, "asked": asked})
                 except Exception as error:
-                    logging.getLogger(__name__).warning("approval card failed: %s", type(error).__name__)
+                    logging.getLogger(__name__).warning("approval card failed: %s", type(error).__name__, extra=fault(error))
             if isinstance(option_id, tuple):
                 option_id, message = option_id
             if not asked() or cancelled_now(active["cancel_signal"]) \

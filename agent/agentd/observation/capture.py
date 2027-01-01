@@ -1,4 +1,5 @@
 import hashlib
+import logging
 import math
 import re
 import secrets
@@ -7,6 +8,7 @@ import threading
 import time
 
 from character.behavior import category
+from infra.fault import slip
 from observation.blacklist import HIDDEN, TITLE_MAX
 
 MIN_INTERVAL = 5.0  # seconds between two background pictures
@@ -761,7 +763,8 @@ class CaptureManager:
         waiting = valid()
         try:
             text = vision.describe(seen[0], valid) if waiting else None
-        except Exception:
+        except Exception as error:
+            logging.getLogger(__name__).info("a look was not described: %s", type(error).__name__, extra=slip(error))
             text = None
         expired = not waiting or not valid()
         with self._lock:

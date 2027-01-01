@@ -1,10 +1,12 @@
 """Child processes that speak JSON lines, all of them on one asyncio thread of agentd."""
 import asyncio
 import json
+import logging
 import threading
 from urllib.parse import urlsplit
 import webbrowser
 
+from infra.fault import slip
 from infra.platform import cli_command, new_group_options, release_group, signal_group, track_group
 
 from .transport import MAX_FRAME, record_frame
@@ -128,7 +130,8 @@ class StdioChild:
                     continue
                 record_frame("in", self, self.proc, message)
                 self.dispatch(message)
-        except Exception:  # an engine that breaks the protocol ends its own session, never the loop
+        except Exception as error:  # an engine that breaks the protocol ends its own session, never the loop
+            logging.getLogger(__name__).info("engine message not read: %s", type(error).__name__, extra=slip(error))
             failure = self.INVALID
         finally:
             self.closed = self.closed or failure
@@ -207,7 +210,8 @@ class JsonRpcChild(StdioChild):
         try:
             result = await self.on_request(message["method"], message.get("params") or {})
             await self.write({"id": message["id"], "result": result})
-        except Exception:
+        except Exception as error:
+            logging.getLogger(__name__).info("request not answered: %s", type(error).__name__, extra=slip(error))
             try:
                 await self.write({"id": message["id"], "error": {"code": -32601, "message": self.REFUSAL}})
             except RunnerFailure:

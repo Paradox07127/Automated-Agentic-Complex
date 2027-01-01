@@ -9,6 +9,7 @@ from infra.errors_generated import ERRORS
 from sessions.registry import remember
 from traces.trace_format import ENDS, HEAD_MAX
 from traces.trace_store import DECISION_KINDS, DECISION_PREFIXES, new_span_id, new_trace_id
+from infra.fault import fault
 from infra.localtime import ms_since, wall
 
 LOG = logging.getLogger(__name__)
@@ -60,8 +61,8 @@ class TracingMixin:
                 event_id = self._trace(kind, found["trace_id"], causation_id=found["last"], attrs=attrs, status=status,
                                        duration_ms=ms_since(found["at"]) if kind in ENDS else None)
                 found["last"] = event_id or found["last"]
-        except Exception:
-            LOG.warning("%s not recorded", kind, exc_info=True)
+        except Exception as error:
+            LOG.warning("%s not recorded", kind, exc_info=True, extra=fault(error))
 
     def _broker_decided(self, kind, attrs, key, trace_id=None):
         if kind in ("approval.opened", "approval.decided", "approval.retired"):
