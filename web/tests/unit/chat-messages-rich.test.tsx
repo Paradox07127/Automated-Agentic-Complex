@@ -83,9 +83,10 @@ it('the settled part of a streaming reply keeps its elements as more arrives', (
 
 it('long text without an end to its marks is read at once', () => {
   const began = performance.now();
-  for (const unit of ['**a', '[a](', '```\n', '- a\n\n', '| a', '_a', '> a\n']) {
-    pieces(unit.repeat(20_000));
-    parseBlocks(unit.repeat(20_000));
+  const units = ['**a', '[a](', '```\n', '- a\n\n', '| a', '_a', '> a\n'];
+  for (const text of [...units.map((unit) => unit.repeat(20_000)), '[$a'.repeat(10_000)]) {
+    pieces(text);
+    parseBlocks(text);
   }
   expect(performance.now() - began).toBeLessThan(4000);
 });

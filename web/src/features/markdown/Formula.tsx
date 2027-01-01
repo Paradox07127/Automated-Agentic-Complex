@@ -11,8 +11,10 @@ export const Formula = memo(function Formula({ tex, display, source }: { tex: st
   const box = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const into = box.current!;
-    if (katex) katex.draw(into, tex, display, source);
-    else load().then((k) => k.draw(into, tex, display, source), () => void (into.textContent = source));
+    if (katex) return katex.draw(into, tex, display, source);
+    let gone = false;
+    load().then((k) => gone || k.draw(into, tex, display, source), () => gone || (into.textContent = source));
+    return () => void (gone = true);
   }, [tex, display, source]);
   return <span ref={box} className={styles.formula} data-formula={source} data-display={display || undefined} />;
 });

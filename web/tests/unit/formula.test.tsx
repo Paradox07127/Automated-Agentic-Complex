@@ -1,5 +1,5 @@
 import { cleanup, render, waitFor } from '@testing-library/react';
-import { afterEach, beforeAll, expect, it } from 'vitest';
+import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import table from '../../../protocol/voice/formula-cases.json';
 import { MessageText } from '../../src/features/message';
 import { type Block, parseBlocks, pieces } from '../../src/features/markdown/parse';
@@ -54,6 +54,21 @@ it.each(table.lone)('a `$` that opens no formula holds nothing back past a sente
   }
 });
 
+it.each([
+  ['This costs $10.99 each.', 'This costs $10.99 eac'],
+  ['It was $5, now it is free.', 'It was $5, now'],
+  ['**Only $20** 一个月', '**Only $20**'],
+  ['*Only $20* 一个月', '*Only $20* 一'],
+  ['Use $HOME/.config.', 'Use $HOME/'],
+  ['Open $PATH, then look.', 'Open $PATH,'],
+])('an amount or a variable in English shows as soon as it is told from a formula: %s', async (text, told) => {
+  const { container, more } = await drawn('', true);
+  for (let end = told.length; end <= text.length; end += 1) {
+    more(text.slice(0, end));
+    expect(container.textContent).toBe(text.slice(0, end).replaceAll('*', ''));
+  }
+});
+
 it('a ```math block arrives without its source and ends as a formula', async () => {
   const { container, more } = await drawn('这样：\n```math\n\\frac{a}', true);
   expect(unmathed(container)).toBe('这样：');
@@ -79,6 +94,33 @@ it('a formula stands in a heading, a list, a quote, bold text and a table cell w
   expect([...container.querySelectorAll('td')].map(sources)).toEqual([['$|x|$'], []]);
 });
 
+it('a double bar in a table cell stays a double bar', async () => {
+  const { container } = await drawn('| 范数 | 值 |\n|---|---|\n| $\\|x\\|$ | a\\|b |');
+  expect(sources(container.querySelector('td')!)).toEqual(['$\\|x\\|$']);
+  expect(container.querySelectorAll('td')[1]!.textContent).toBe('a|b');
+});
+
+it('a line that ends in $…$ takes no list or code after it', () => {
+  expect(parseBlocks('\\(x\\) and $y$\n- first\n- second').map((b) => b.kind)).toEqual(['p', 'ul']);
+  expect(parseBlocks('- \\(x\\) 和 $y$\n- 乙\n```sh\nls\n```')).toMatchObject([{ kind: 'ul', items: [{}, {}] }, { kind: 'code' }]);
+  expect(parseBlocks('它要 $5。\\[\n- x\n\\]\n- 乙').map((b) => b.kind)).toEqual(['p', 'ul']);
+});
+
+it('a formula in Greek letters or signs alone is one, and its marks pair', async () => {
+  expect(sources((await drawn('One $$α+β$$ and $$c$$, $$∀∃$$')).container)).toEqual(['$$α+β$$', '$$c$$', '$$∀∃$$']);
+  expect(sources((await drawn('| 店 | 价 |\n|---|---|\n| $$ | $$ |\n\n$$ ~ $$ 都有')).container)).toEqual([]);
+});
+
+it('a formula in emphasis, struck text or a link keeps its own marks', async () => {
+  const { container } = await drawn('_The norm $x_i$_ ~~$a~b$~~ [$x_[i]$](https://a.b)');
+  expect(['em', 'del', 'a'].map((mark) => sources(container.querySelector(mark)!))).toEqual([['$x_i$'], ['$a~b$'], ['$x_[i]$']]);
+  for (const text of ['**a $x*y', '*a $x*y', '_a $x_']) {
+    const { container: part } = await drawn(text, true);
+    expect(part.querySelector('em'), text).toBeNull();
+    expect(part.textContent, text).toBe(text.slice(0, text.indexOf('$')));
+  }
+});
+
 it('a formula is drawn with MathML for the screen reader and follows the text colour', async () => {
   const { container } = await drawn('$\\sqrt{x}$ 和 $\\nosuchcommand x$');
   expect(container.querySelector('math msqrt')).toBeTruthy();
@@ -86,11 +128,11 @@ it('a formula is drawn with MathML for the screen reader and follows the text co
 });
 
 it('a formula that is wrong, endless or too long is its source, and the next one is drawn', async () => {
-  const bad = ['$\\frac{1}{$', '$\\def\\a{\\a\\a}\\a$', `$${'x+'.repeat(3000)}x$`];
+  const bad = ['$\\frac{1}{$', '$\\genfrac{(}{)}{}{\\displaystyle}{a}{b}$', '$\\def\\a{\\a\\a}\\a$', `$${'x+'.repeat(3000)}x$`];
   const { container } = await drawn([...bad, '$y^2$'].join(' 和 '));
   const all = [...container.querySelectorAll<HTMLElement>('[data-formula]')];
-  expect(all.map((f) => f.querySelector('.katex') != null)).toEqual([false, false, false, true]);
-  expect(all.slice(0, 3).map((f) => f.textContent)).toEqual(bad);
+  expect(all.map((f) => f.querySelector('.katex') != null)).toEqual([false, false, false, false, true]);
+  expect(all.slice(0, 4).map((f) => f.textContent)).toEqual(bad);
 });
 
 it('what one formula defines, the next does not know', async () => {
@@ -98,4 +140,17 @@ it('what one formula defines, the next does not know', async () => {
   const [first, second] = container.querySelectorAll('[data-formula]');
   expect(first!.querySelector('.mathbb')).toBeTruthy();
   expect(second!.querySelector('.mathbb')).toBeNull();
+});
+
+it('a formula that is gone before KaTeX is there is not drawn', async () => {
+  vi.resetModules();
+  const draw = vi.fn();
+  vi.doMock('../../src/features/markdown/katex', () => ({ draw }));
+  const { Formula } = await import('../../src/features/markdown/Formula');
+  const formula = (tex: string) => <Formula tex={tex} display={false} source={tex} />;
+  const { rerender } = render(formula('a'));
+  rerender(formula('b'));
+  await waitFor(() => expect(draw).toHaveBeenCalled());
+  expect(draw.mock.calls.map(([, tex]) => tex)).toEqual(['b']);
+  vi.doUnmock('../../src/features/markdown/katex');
 });

@@ -27,18 +27,19 @@ const WIDE = 30;
 
 /** Draws `tex` into `into`; what cannot be drawn is its `source`. */
 export function draw(into: HTMLElement, tex: string, display: boolean, source: string) {
-  let made: Drawing | null = null;
   try {
-    // errorColor: an unknown command shows as its name, in the text's colour.
-    if (tex.length <= LONGEST) made = drawing(tex, { displayMode: display, throwOnError: false, errorColor: 'currentColor', strict: false, trust: false, maxSize: 20, maxExpand: 1000 });
-  } catch (e) {
-    // Braces nested thousands deep.
-    if (!(e instanceof RangeError)) throw e;
-  }
-  if (!made || made.classes?.includes('katex-error')) {
+    typeset(into, tex, display);
+  } catch {
+    // KaTeX throws more than its own ParseError: a plain Error for an argument of the wrong kind, a RangeError for braces thousands deep.
     into.textContent = source;
-    return;
   }
+}
+
+function typeset(into: HTMLElement, tex: string, display: boolean) {
+  if (tex.length > LONGEST) throw new RangeError('too long');
+  // errorColor: an unknown command shows as its name, in the text's colour.
+  const made = drawing(tex, { displayMode: display, throwOnError: false, errorColor: 'currentColor', strict: false, trust: false, maxSize: 20, maxExpand: 1000 });
+  if (made.classes?.includes('katex-error')) throw new Error('wrong');
   restyle(made);
   into.replaceChildren(made.toNode());
   for (const e of into.querySelectorAll<HTMLElement | SVGElement>('[data-style]')) {

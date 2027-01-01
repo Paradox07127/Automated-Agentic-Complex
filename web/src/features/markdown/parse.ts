@@ -31,62 +31,70 @@ const TARGET = String.raw`((?:[^()\s]|\([^()\s]*\))+)`;
 // Formulas, as agentd reads them (agent/agentd/brain/markers.py; protocol/voice/formula-cases.json tests both): $$…$$, \[…\]
 // and \(…\) run over line ends but not over a blank line; $…$ stays in its line, touches its marks, and is no amount (digits,
 // then Chinese or Japanese) and no prose (outside braces, two words in a row, or a word, Han or kana and then a full-width sentence mark).
+// The page alone also reads $$…$$ of Greek letters or mathematical signs, and a $…$ that closes before the `_` of italic text.
 const CJK = /[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/u.source;
 const HAN = /[\u3040-\u30ff\u3400-\u9fff]/u.source;
 const STOP = '[，。、；：！？]';
 const WORD = String.raw`(?:(?<![\\A-Za-z])[A-Za-z]{3}|${HAN})`;
 const NO_MONEY = String.raw`(?![0-9][0-9.,%\/(~+\-\u2013\u2014BbKkMmTt \t]*(?:${CJK}|\([A-Za-z]{2}\$))`;
 const NO_PROSE = String.raw`(?![^{}$\n]*?(?<![\\A-Za-z])(?:[A-Za-z]{3,} +[A-Za-z]{2,}|[A-Za-z]{2,} +[A-Za-z]{3,}))(?!(?:(?!${WORD})[^{}$\n])*${WORD}[^{}$\n]*${STOP})`;
+/** What a `$` still arriving is not held back for: an amount and then a word, Han or kana, or a word and then a sentence mark or `/`. */
+const NO_TEXT = String.raw`(?![0-9][0-9.,]*[BbKkMmTt]?[.,;:!?)*_~]*(?: *${HAN}| +(?:[A-Za-z] +)?[A-Za-z]{3})|[^{}$\n]*?(?<![\\A-Za-z])[A-Za-z]{3,}[.,;:!?/])`;
 const IN_DOLLARS = String.raw`(?:\\[^\n]|[^$\\\n])`;
 const IN_DISPLAY = String.raw`(?:\\[^$]|\\?\$(?!\$)|[^$\\\n]|\n(?![ \t]*\n))`;
 const IN_BRACKETS = String.raw`(?:\\[^()\[\]]|[^\\\n]|\n(?![ \t]*\n))`;
 const DOLLAR = String.raw`(?<![A-Za-z0-9$\\])\$`;
 const DOLLARS = String.raw`(?<![$\\])\$\$(?![$]|[ \t]*(?:${STOP}|[）」』]|${HAN}[^{}$\\\n^=]*${STOP}))`;
 const BRACKET = String.raw`(?<!\\)\\`;
+/** One of these makes $$…$$ a formula, not two price marks. */
+const MATH = String.raw`[A-Za-z0-9\\^_=\p{Script=Greek}±×÷\u2100-\u214f\u2200-\u22ff\u{1d400}-\u{1d7ff}]`;
 /** $$…$$, \[…\], \(…\) and $…$; `group` opens the group around each one's LaTeX. */
 const formulas = (group: '(' | '(?:') => [
-  String.raw`${DOLLARS}(?=[^$]*[A-Za-z0-9\\^_=])${group}${IN_DISPLAY}+?)\$\$(?!\$)`,
+  String.raw`${DOLLARS}(?=[^$]*${MATH})${group}${IN_DISPLAY}+?)\$\$(?!\$)`,
   String.raw`${BRACKET}\[${group}${IN_BRACKETS}+?)\\\]`,
   String.raw`${BRACKET}\(${group}${IN_BRACKETS}+?)\\\)`,
-  String.raw`${DOLLAR}(?![\s$])${NO_MONEY}${NO_PROSE}${group}${IN_DOLLARS}+)(?<!\s)\$(?!(?!(?:st|nd|rd|th|s)(?![A-Za-z0-9_]))[A-Za-z0-9_])`,
+  String.raw`${DOLLAR}(?![\s$])${NO_MONEY}${NO_PROSE}${group}${IN_DOLLARS}+)(?<!\s)\$(?!(?!(?:st|nd|rd|th|s)(?![A-Za-z0-9_]))(?:[A-Za-z0-9]|_[A-Za-z0-9_]))`,
 ] as const;
 const FORMULA = `(?:${formulas('(?:').join('|')})`;
-/** The start of a formula at the end of a text still arriving; $…$ waits for what follows it. */
-const OPEN = `((?:${[
-  String.raw`${DOLLARS}${IN_DISPLAY}*[\\$]?|(?<![$\\])\$\$`,
-  String.raw`${BRACKET}(?:[(\[]${IN_BRACKETS}*\\?)?`,
-  String.raw`${DOLLAR}(?:(?![\s$])${NO_MONEY}${NO_PROSE}${IN_DOLLARS}*(?:\\|\$[snrt]?[tdh]?)?)?`,
-].join('|')})$)`;
-/** What bold and italic text holds: a formula whole, else any character of the line but `*`. */
-const IN_STARS = String.raw`(?:[^*$\\\n]|${FORMULA}|(?!${FORMULA})[$\\])`;
+/** The start of a formula that may run over line ends, up to the end of the text. */
+const OPEN_BLOCK = String.raw`${DOLLARS}${IN_DISPLAY}*[\\$]?|(?<![$\\])\$\$|${BRACKET}(?:[(\[]${IN_BRACKETS}*\\?)?`;
+/** The start of any formula at the end of a text still arriving; $…$ waits for what follows it. */
+const OPEN = String.raw`${OPEN_BLOCK}|${DOLLAR}(?:(?![\s$])${NO_MONEY}${NO_PROSE}${NO_TEXT}${IN_DOLLARS}*(?:\\|\$[snrt]?[tdh]?)?)?`;
+/** What stands between two marks: a formula whole, else any character of the line but `end`. */
+const within = (end: string) => String.raw`(?:[^${end}$\\\n]|${FORMULA}|(?!${FORMULA})[$\\])`;
+/** The same between two single marks, which an `open` formula may hold itself. */
+const withinOne = (end: string, open: string) => `(?:(?!(?:${open})$)${within(end)})`;
 const [IN_2_DOLLARS, IN_SQUARE, IN_ROUND, IN_1_DOLLAR] = formulas('(');
 /** The line ends around a formula on lines of its own. */
 const ABOVE = String.raw`(?:\n[ \t]*){0,3}`;
 const BELOW = String.raw`(?:[ \t]*\n)?`;
-/** One inline mark: code, formula, `\$`, image, link, bold, strikethrough, italic (* or _), `{key:…}`, a bare web address, `<br>`. */
+/** One inline mark: code, formula, `\$`, image, link, bold, strikethrough, italic (* or _), `{key:…}`, a bare web address, `<br>`;
+ *  first, the formula the text leaves `open`. */
 const inline = (open: string) => new RegExp(
   [
     /`([^`\n]+)`/u.source,
-    open,
+    `(${ABOVE}(?:${open})$)`,
     `${ABOVE}${IN_2_DOLLARS}${BELOW}`,
     `${ABOVE}${IN_SQUARE}${BELOW}`,
     IN_ROUND,
     IN_1_DOLLAR,
     /(?<!\\)\\\$/u.source,
     String.raw`!\[([^\]\n]*)\]\(${TARGET}\)`,
-    String.raw`\[([^\]\n]+)\]\(${TARGET}\)`,
-    String.raw`\*\*(${IN_STARS}+?)\*\*`,
-    /~~([^~\n]+?)~~/u.source,
-    String.raw`\*(?!\s)(${IN_STARS}+?)\*`,
-    /(?<![\p{L}\p{N}_])_([^_\n]+?)_(?![\p{L}\p{N}_])/u.source,
+    String.raw`\[(?=[^\n]*?\]\()(${within('\\]')}+)\]\(${TARGET}\)`,
+    String.raw`\*\*(${within('*')}+?)\*\*`,
+    `~~(${within('~')}+?)~~`,
+    String.raw`\*(?!\s)(${withinOne('*', open)}+?)\*`,
+    String.raw`(?<![\p{L}\p{N}_])_(${withinOne('_', open)}+?)_(?![\p{L}\p{N}_])`,
     /\{key:([\w.]+)\}/u.source,
     `(${BARE.source})`,
     /<br ?\/?>/u.source,
   ].join('|'),
   'giu',
 );
-const INLINE = inline('(?!)()');
-const ARRIVING = inline(`${ABOVE}${OPEN}`);
+const INLINE = inline('(?!)');
+const ARRIVING = inline(OPEN);
+/** A line that the next one may go on with. */
+const UNENDED = inline(OPEN_BLOCK);
 const FORMULA_AT = new RegExp(`^${FORMULA}`, 'iu');
 const FORMULAS = new RegExp(FORMULA, 'giu');
 const BARE_AT = new RegExp(`^${BARE.source}`, 'iu');
@@ -162,7 +170,7 @@ export const plain = (of: readonly Piece[]): string =>
   of.map((p) => (typeof p === 'string' ? p : 'of' in p ? plain(p.of) : 'text' in p ? p.text : 'alt' in p ? p.alt : ' ')).join('');
 
 /** A row's cells; a `|` in a formula parts none. */
-const cellsOf = (line: string) => line.replace(FORMULAS, (formula) => formula.replace(/\\?\|/g, '\0')).trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\||\0/g, '|'));
+const cellsOf = (line: string) => line.replace(FORMULAS, (formula) => formula.replaceAll('|', '\0')).trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\||\0/g, '|'));
 
 /** The divider row under `lines[i]` when a table starts there: two or more cells, and a divider cell under each. */
 function dividerAt(lines: readonly string[], i: number): string[] | null {
@@ -179,7 +187,7 @@ function formulaEnd(lines: readonly string[], from: number) {
   let end = from;
   let line = lines[from]!;
   for (;;) {
-    const open = /\$\$|\\[([]/.test(line) ? [...line.matchAll(ARRIVING)].at(-1)?.[2] : undefined;
+    const open = /\$\$|\\[([]/.test(line) ? [...line.matchAll(UNENDED)].at(-1)?.[2] : undefined;
     if (!open) return end;
     const mark = open.startsWith('$') ? /\$\$/ : /(?<!\\)(?:\\\\)*\\[()[\]]/;
     let to = end + 1;
