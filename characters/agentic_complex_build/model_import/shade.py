@@ -90,8 +90,8 @@ def picture(texel, values, surface, side):
 class Shade:
     def __init__(self, model, fit, decisions):
         self.model, self.unit = model, float(fit.scale); self.places, self.uvs = np.concatenate([fit.placed(m) for m in model.meshes]), np.concatenate([m.uvs for m in model.meshes])
-        self.first = np.cumsum([0]+[len(m.positions) for m in model.meshes]); normals = np.concatenate([m.normals@skeleton.RIG for m in model.meshes]); carriers = fit.carriers()
-        nodes, weights = np.concatenate([carriers[m.joints] for m in model.meshes]), np.concatenate([m.weights for m in model.meshes])
+        self.first = np.cumsum([0]+[len(m.positions) for m in model.meshes]); normals = np.concatenate([m.normals@skeleton.RIG for m in model.meshes])
+        nodes, weights = (np.concatenate(c) for c in zip(*map(fit.bound, model.meshes)))
         # Where the vertices stand once the arms hang as the game's own do in the pose its artists paint in.
         moves = skeleton.world(fit.rest)@np.linalg.inv(fit.bind); stood, turned = np.zeros_like(self.places), np.zeros_like(self.places)
         for k in range(4):
