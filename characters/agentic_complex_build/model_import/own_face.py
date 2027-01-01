@@ -7,7 +7,6 @@ from .skeleton import SIDES
 
 AUDIO, SPEECH = 'animation/original-audio-face-controls.json', 'interaction/speech-expressions.json'
 LIPSYNC, AVAILABLE = 'animation/emotion-lipsync.json', 'animation/expression-availability.json'
-VOWELS = dict(a='aa', i='ih', u='ou', e='ee', o='oh')
 # What the player, dances, live capture and the list of expressions call her controls and moods; of a mood's names the list shows the first.
 LOOKS = dict(lookLeft='l', lookRight='r', lookUp='u', lookDown='d')
 POSES = {mood: ['data_facialmorph_emotion_'+n for n in names] for mood, names in
@@ -55,7 +54,7 @@ def write(work, model, rig, shown):
     gaze = {way: [f'eye_offset_{LOOKS[way]}_{side}_ctrl' for side in 'LR'] for way in GAZE}
     for way, names in gaze.items():looks += [dict(name=n, bones=face.rows([(i, t[way])] if way in t else []), blend_shapes=[]) for n, i, t in zip(names, ids, turns)]
     lids = [lid for lid, name in zip(face.LIDS, face.BLINKS) if name in moves and shapes.add(lid, moves[name])]
-    vowels = {v: ({f'mouth_{name}_ctrl': 1.} if shapes.add(f'mouth_{name}_ctrl', moves[name]) else {}) if name in moves else {} for v, name in VOWELS.items()}
+    vowels = {v: ({f'mouth_{name}_ctrl': 1.} if shapes.add(f'mouth_{name}_ctrl', moves[name]) else {}) if name in moves else {} for v, name in face.MAP['vowels'].items()}
     if not any(vowels.values()):model.left_out.append('lips')
     # Speech takes the mouth from a mood, whose lower half has a control of its own.
     speech = [np.linalg.norm(moves[n], axis=1) for n in face.VOWELS if n in moves]; lower = np.zeros((len(shown.p), 1)); eyes = [e[1] for e in shown.eyes if e is not None]

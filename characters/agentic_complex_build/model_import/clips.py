@@ -120,15 +120,18 @@ def grounded(poses, chain, fit, base_soles, soles, legs):
     return np.array(out)
 
 
+def steady(q):
+    """Quaternions (..., frames, 4) with one sign from frame to frame, for the player blends components."""
+    signs = np.where((q[..., 1:, :]*q[..., :-1, :]).sum(-1) < 0, -1., 1.); return np.concatenate([q[..., :1, :], q[..., 1:, :]*np.cumprod(signs, -1)[..., None]], -2)
+
+
 def written(header, rows, data, times, legs):
     """Append all four components of each leg, even where the clip held one at rest."""
     _, _, count, rate, length, _, _, *weights = header
     if times is not None:
         nodes, q = legs; n = len(times)
         keys_v2.need(np.isfinite(q).all(), 'unsupported_model:clip_not_finite')
-        # The player blends components: choose one sign from frame to frame within this clip.
-        signs = np.where((q[:, 1:]*q[:, :-1]).sum(2) < 0, -1., 1.)
-        q[:, 1:] *= np.cumprod(signs, 1)[..., None]
+        q = steady(q)
         # Past the frames the header counts, which its other curves of a key a frame keep, the keys go by their times.
         kind = keys_v2.CONST if n == 1 else keys_v2.UNIFORM if count in (0, n) and times[-1] == np.float32((n-1)/rate) else keys_v2.EXPLICIT
         if kind == keys_v2.UNIFORM:count = n

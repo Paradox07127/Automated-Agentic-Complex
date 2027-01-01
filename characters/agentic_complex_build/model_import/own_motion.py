@@ -9,7 +9,7 @@ from ..mmd.rotation import as_matrix, from_matrix, from_rotvec
 from ..motion_import import fbx
 from ..motion_import.take import FPS
 from .bone_names import ABOVE, FINGERS
-from .clips import matrices, posed, reached
+from .clips import reached, steady
 from .skeleton import RIG, SIDES
 
 CENTRE = dict(hips='Pelvis', spine='Spine', chest='Spine1', upperChest='Spine2', neck='Neck', head='Head')
@@ -79,7 +79,7 @@ def save(path, motions):
     """Write named Motions as differences from frame to frame, which pack small."""
     out = {}
     for name, m in motions.items():
-        q = np.array([from_matrix(m.turns[slot]) for slot in BONES]); q[:, 1:] *= np.cumprod(np.where((q[:, 1:]*q[:, :-1]).sum(2) < 0, -1, 1), 1)[..., None]
+        q = steady(np.array([from_matrix(m.turns[slot]) for slot in BONES]))
         places = np.concatenate([m.joints, m.shoulders, *m.soles])
         out[name+'.turns'] = np.diff(np.rint(q/TURN).astype('<i4'), axis=1, prepend=0).astype('<i2'); out[name+'.places'] = np.diff(np.rint(places/PLACE).astype('<i4'), axis=1, prepend=0)
     np.savez_compressed(path, **out)
@@ -133,8 +133,7 @@ def returned(motion, along=(1, 0, 1)):
 def headed(clip, rig):
     """(the clip as it is to one that turns with her hips, how far these have turned to her right since its start, in degrees)."""
     hips = rig.slots['hips']; turn = as_matrix(clip.turns[hips]); yaw = np.unwrap(np.arctan2(turn[:, 0, 2], turn[:, 2, 2])); yaw = yaw-yaw[0]; back = as_matrix(from_rotvec(np.outer(-yaw, [0., 1, 0])))
-    q = from_matrix(back@turn); q[1:] *= np.cumprod(np.where((q[1:]*q[:-1]).sum(1) < 0, -1, 1))[:, None]
-    return Clip({**clip.turns, hips: q}, np.einsum('fij,fj->fi', back, clip.hips)), np.degrees(yaw)
+    return Clip({**clip.turns, hips: steady(from_matrix(back@turn))}, np.einsum('fij,fj->fi', back, clip.hips)), np.degrees(yaw)
 
 
 def standing(source):
@@ -202,14 +201,4 @@ def fitted(motion, rig):
         # A Biped's forearm never rolls; without a share of the hand's roll her wrist would be wrung.
         fore = turns[side+'LowerArm']; along = np.array([sign, 0., 0]); roll = twist_angle(from_matrix(fore.swapaxes(1, 2)@turns[side+'Hand']), along)
         turns[side+'LowerArm'] = fore@as_matrix(from_rotvec(along*roll[:, None]/2))
-    out = {}
-    for slot, turn in turns.items():
-        q = from_matrix(turn if ABOVE[slot] is None else turns[ABOVE[slot]].swapaxes(1, 2)@turn); q[1:] *= np.cumprod(np.where((q[1:]*q[:-1]).sum(1) < 0, -1, 1))[:, None]; out[rig.slots[slot]] = q
-    return Clip(out, hips)
-
-
-def worlds(clip, rig):
-    """Every node's matrix in each frame: (nodes, frames, 4, 4)."""
-    frames = len(clip.hips); pose = np.array([n['position']+n['rotation']+n['scale'] for n in rig.rest], float)[:, None].repeat(frames, 1)
-    for i, q in clip.turns.items():pose[i, :, 3:7] = q
-    pose[rig.slots['hips'], :, :3] = clip.hips; return np.array([*posed(matrices(pose, range(len(rig.rest))), rig.rest).values()])
+    return Clip({rig.slots[slot]: steady(from_matrix(turn if ABOVE[slot] is None else turns[ABOVE[slot]].swapaxes(1, 2)@turn)) for slot, turn in turns.items()}, hips)

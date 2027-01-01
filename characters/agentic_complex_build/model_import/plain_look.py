@@ -40,7 +40,7 @@ PROGRAMS = {'plain_vertex': (0, PLACED, (0, 1, 2, 3, 4)), 'plain_outline_vertex'
             'plain_shadow_vertex': (0, ('caster', 'instance', 'skins'), (0, 2, 3, 4)), 'plain_shadow': (1, SURFACE, ()), 'plain_depth': (1, SURFACE, ()),
             'plain_color': (1, (*SURFACE, 'global', 'lights'), ()), 'plain_outline': (1, (*SURFACE, 'lights'), ()), 'plain_blend': (1, (*SURFACE, 'global', 'lights'), ()),
             'fullscreen_vertex': (0, (), ()), 'plain_straight': (1, ('scene',), ()), 'plain_post': (1, ('scene',), ())}
-# (Unity's channel, components, format, name) by location.
+# (Unity's channel, components, format, name) by location; only the outline reads the last.
 STREAMS = [(0, 3, 'R32G32B32_SFLOAT', 'position'), (1, 3, 'R32G32B32_SFLOAT', 'normal'), (4, 2, 'R32G32_SFLOAT', 'uv'), (12, 4, 'R32G32B32A32_SFLOAT', 'weights'),
            (13, 4, 'R32G32B32A32_UINT', 'bones'), (6, 3, 'R32G32B32_SFLOAT', 'outward')]
 VERTEX_BUFFER = 16
@@ -133,7 +133,7 @@ def frame(solid, lines, blended, casters):
     width, height = SIZE
     def cleared(target, clear):return dict(target=target, load='clear', store='store', clear=clear)
     def kept(target):return dict(target=target, load='load', store='store')
-    def step(id, colors, kind='render', phase=None, front='counterClockwise', **more):return dict(dict(id=id, phase=phase or id, kind=kind, colors=colors, reads=[], draws=[], front_facing=front), **more)
+    def step(id, colors, kind='render', front='counterClockwise', **more):return dict(dict(id=id, phase=id, kind=kind, colors=colors, reads=[], draws=[], front_facing=front), **more)
     def whole(id, program, read, target):return step(id, [cleared(target, [0, 0, 0, 0])], reads=[read], front='clockwise', texture_bindings={'separate_images:0:%d' % READS['scene'][1]: read},
                                                      fullscreen=[dict(vertex_adapter='unity-fullscreen-metal', stages=stages('fullscreen_vertex', program), native_state=state(BOTH_SIDES),
                                                                       resources=[dict(category='separate_images', set=0, binding=READS['scene'][1], names=['scene'])])])
@@ -165,17 +165,17 @@ def write(work, model, fit, chosen, faces, conditions):
     materials = [lit(m) if m.emission_factor.any() else m for m in settled(model)]
     for part in chosen:
         material = materials[part.material]; pixels, cutoff, thin, whole = layers(material); streams, indices, nodes, vertices = part_mesh(part, model, fit, carried, smooth)
-        name = 'plain/'+part.name; work.vertices[name] = vertices; folder = 'meshes/'+part.name+'/'; count = len(streams[0]); kind = part.kind
+        name = 'plain/'+part.name; work.vertices[name] = vertices; folder = 'meshes/'+part.name+'/'; count = len(streams[0]); kind = part.kind; lined = whole and material.outlined and kind not in UNLINED
         work.palette['meshes'].append(dict(mesh=name, bones=[dict(source_transform_id=fit.rest[n]['source_id'], bindpose_row_major=np.linalg.inv(fit.bind[n]).ravel().tolist()) for n in nodes]))
         attributes = [dict(put(s.astype('<u4' if f.endswith('UINT') else '<f4').tobytes(), folder+label+'.bin'), location=i, source_channel=channel, format=f, stride=4*size)
-                      for i, (s, (channel, size, f, label)) in enumerate(zip(streams, STREAMS))]
+                      for i, (s, (channel, size, f, label)) in enumerate(zip(streams, STREAMS if lined else STREAMS[:-1]))]
         blob = kit.texture(pixels, True, 3 if cutoff == .5 else None)
         color = dict(put(blob.data, 'textures/'+part.name+'.tex'), texture=dict(name=part.name, dimension='2D', width=blob.width, height=blob.height, depth=1, mip_count=len(blob.mips), rd_format_name=blob.rd_format_name, mips=blob.mips))
         settings = put(np.array([cutoff, SHADE.get(kind, 1.), LINE*top, 0], '<f4').tobytes(), 'materials/'+part.name+'.bin'); index = put(indices.astype('<u4').tobytes(), folder+'indices.bin')
         if when := conditions.get(part.material):work.segments.append(dict(mesh=name, indices=index['file'], first=0, count=int(indices.size), visible_when=when))
         own = {'instance': place, 'skins': put(bytes(48+96*len(nodes)), 'skins%d.bin' % len(nodes)), 'material': settings, 'color': color}
-        two = BOTH_SIDES if material.two_sided or any(sheet[mask].any() for _, mask, sheet in part.pieces) else OUTSIDE
-        def draw(step, entries, culling, test=ALWAYS, writes=False, over=OPAQUE):
+        two = BOTH_SIDES if material.two_sided else OUTSIDE
+        def draw(step, entries, culling, test, writes, over=OPAQUE):
             reads = dict.fromkeys(r for e in entries for r in PROGRAMS[e][1])
             return dict(mesh=name, material=material.name, pass_name=step, queue=2000, vertex_count=count, index_count=indices.size, index_component_bytes=4, native_state=state(culling, test, writes, over),
                         stages=stages(*entries), indices=index, attributes=attributes, source_sampler_carriers=[dict(stage=1, sampler_name='wrapped', filter='Trilinear', wrap='Repeat')],
@@ -184,7 +184,7 @@ def write(work, model, fit, chosen, faces, conditions):
         if whole:
             add(solid, 'PlainDepth', ('plain_vertex', 'plain_depth'), two, GREATER_EQUAL, True); draws.append(draw('PlainColor', ('plain_vertex', 'plain_color'), two, GREATER_EQUAL, True))
             casters.append(draw('PlainShadow', ('plain_shadow_vertex', 'plain_shadow'), BOTH_SIDES, GREATER_EQUAL, True))
-            if material.outlined and kind not in UNLINED:add(lines, 'PlainOutline', ('plain_outline_vertex', 'plain_outline'), INSIDE, GREATER_EQUAL, True)
+            if lined:add(lines, 'PlainOutline', ('plain_outline_vertex', 'plain_outline'), INSIDE, GREATER_EQUAL, True)
         # What is solid of it stands at the same depth.
         if thin:add(blended, 'PlainBlend', ('plain_vertex', 'plain_blend'), two, GREATER, False, OVER)
     # The Mac's renderer takes the caster's block from a draw, which one that is nowhere solid leaves empty.

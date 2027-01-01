@@ -335,6 +335,25 @@ def move_clips(work, fit, before, contacts):
     work.write(name, manifest); work.write(manifest['rig']['file'], dict(work.rig, nodes=fit.rest))
 
 
+def defined(work, model, character, name, version, capabilities, bundle, voice=None, **origin):
+    """The character.json of a model's package, her picture put into it."""
+    definition = dict(schema='endfield-character-definition', schema_version=1, id=character, version=version, display=dict(name={'zh-Hans': name}), aliases=[],
+                      origin=dict(kind='model', author=model.info.author, version=model.info.version, license=model.info.license, **origin), capabilities=capabilities,
+                      components=dict(persona=dict(card=dict(file='persona/card.json'), lore=dict(file='persona/lore.json')), render=dict(native_bundle=dict(file=bundle))))
+    if voice is not None:definition['components']['voice'] = voice
+    if (picture := model.info.thumbnail) is not None:
+        shown = 'ui/head'+('.png' if picture.startswith(b'\x89PNG') else '.jpg'); work.place(shown).write_bytes(picture)
+        definition['components']['ui'] = dict(head=dict(file=shown), portrait=dict(file=shown))
+    return definition
+
+
+def report(model, scale, chosen, decisions):
+    """What the import made of a model, for the one who asked."""
+    return dict(scale=round(float(scale), 4), left_out=model.left_out, license=model.info.license,
+                parts=[dict(name=p.name, kind=p.kind, material=model.materials[p.material].name, triangles=int(sum(m.sum() for _, m, _ in p.pieces))) for p in chosen],
+                pieces=[dict(mesh=model.meshes[d.mesh].name, reason=d.reason) for d in decisions])
+
+
 def write(base, model, character, name, card, out, version='1.0.0', lore=None, voice=None, worn=False, materials=False, tell=lambda stage: None):
     """Write the package of `model` from the Package `base` to the file `out`; returns the report: what each piece was taken for, and why.
     lore: its lore file's content, None for none; voice: the voice component of `base` it speaks with; worn: it is a look of `base`, not a character of its own;
@@ -373,15 +392,8 @@ def write(base, model, character, name, card, out, version='1.0.0', lore=None, v
         if model.morphs:face.shapes(work, model, fit, {names[c]: v for c, v in vertices.items()}, MESH.T)
         switches.write(work, dict(id='default'), settings, segments, switches.grounded(model, fit, chosen, conditions, raises)); rigid.write(work, model, fit) if model.rigid else cloth.write(work, model, fit); move_clips(work, fit, before, contacts)
         body = clip_measure.Body(work.root); work.write(clip_measure.WALKS, clip_measure.stops(body, body.read(clip_measure.WALKS), anew=True))
-        definition = dict(schema='endfield-character-definition', schema_version=1, id=character, version=version, display=dict(name={'zh-Hans': name}), aliases=[],
-                          origin=dict(kind='model', base=base.id, author=model.info.author, version=model.info.version, license=model.info.license, **(dict(worn_by=base.id) if worn else {})),
-                          capabilities=[c for c in base.capabilities if c.startswith(('motion.', 'render.', 'persona.'))],
-                          components=dict(persona=dict(card=dict(file='persona/card.json'), lore=dict(file='persona/lore.json')),
-                                          render=dict(native_bundle=dict(file=work.native_name))))
-        if voice is not None:definition['components']['voice'] = voice
-        if (picture := model.info.thumbnail) is not None:
-            shown = 'ui/head'+('.png' if picture.startswith(b'\x89PNG') else '.jpg'); work.place(shown).write_bytes(picture)
-            definition['components']['ui'] = dict(head=dict(file=shown), portrait=dict(file=shown))
+        definition = defined(work, model, character, name, version, [c for c in base.capabilities if c.startswith(('motion.', 'render.', 'persona.'))], work.native_name, voice,
+                             base=base.id, **(dict(worn_by=base.id) if worn else {}))
         _, frame = package_format.read_table((work.root/entry['vulkan_frame']['file']).read_bytes())
         programs = {n.rsplit('/', 1)[1][:-4]: n for b in frame['blobs'] if (n := package_format.text(frame['strings'], b['file'])).endswith('.spv')}
         import_outfit.mark_discarding(work.source, lambda program: (work.root/programs[program]).read_bytes() if program in programs else None)
@@ -390,6 +402,4 @@ def write(base, model, character, name, card, out, version='1.0.0', lore=None, v
             work.write(path, doc)
         tell('package'); work.place(entry['vulkan_frame']['file']).write_bytes(vulkan_frame.rebuild(work.root, entry, work.put))
         container.write(out, {n: p if (p := work.stage/n).is_file() else (work.root/n).read_bytes() for n in package_format.package_files(work.root)})
-    return dict(scale=round(float(fit.scale), 4), left_out=model.left_out, license=model.info.license,
-                parts=[dict(name=p.name, kind=p.kind, material=model.materials[p.material].name, triangles=int(sum(m.sum() for _, m, _ in p.pieces))) for p in chosen],
-                pieces=[dict(mesh=model.meshes[d.mesh].name, reason=d.reason) for d in decisions])
+    return report(model, fit.scale, chosen, decisions)

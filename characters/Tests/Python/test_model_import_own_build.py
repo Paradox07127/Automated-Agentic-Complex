@@ -8,7 +8,7 @@ import numpy as np
 
 import test_model_import as box
 from agentic_complex_build import import_vmd, mocap_retarget
-from agentic_complex_build.model_import import formats, own_build, own_face
+from agentic_complex_build.model_import import formats, own_build
 from agentic_complex_build.model_import.model import Switch
 from api import character
 from character_library import Package
@@ -49,8 +49,10 @@ class OwnBuildTest(unittest.TestCase):
     def test_a_model_all_of_glass_still_has_a_shadow_to_bind(self):
         def glass(doc):
             for material in doc['materials']:material.update(alphaMode='BLEND'); material['pbrMetallicRoughness']['baseColorFactor'] = [1, 1, 1, .5]
-        frame = json.loads((self.built(glass).root/'graph/frame-graph.json').read_text(encoding='utf-8'))
+        package = self.built(glass); frame, source = (json.loads((package.root/n).read_text(encoding='utf-8')) for n in ('graph/frame-graph.json', 'source/manifest.json'))
         self.assertTrue(next(p['geometry'] for p in frame['passes'] if p['id'] == 'character-atlas'))
+        # Nor a stream for the outline that glass has none of.
+        self.assertEqual([a['file'] for d in source['draws'] for a in d['attributes'] if 'outward' in a['file']], [])
 
     def test_the_file_s_switches_show_and_hide_its_parts(self):
         package = self.built(switches=[Switch('coat off', [], [1]), Switch('mask', [0], [])]); read = lambda name: json.loads((package.root/name).read_text(encoding='utf-8'))
@@ -66,7 +68,7 @@ class OwnBuildTest(unittest.TestCase):
             for mesh in doc['meshes']:
                 for p in mesh['primitives']:p.pop('targets', None)
         package = self.built(bare); self.assertEqual(Pack(package.root).missing, set())
-        self.assertEqual([p['weights'] for p in json.loads((package.root/'animation/original-face-controls.json').read_text(encoding='utf-8'))['poses'] if p['name'] in ['vowel_'+v for v in own_face.VOWELS]], [[]]*5)
+        self.assertEqual([p['weights'] for p in json.loads((package.root/'animation/original-face-controls.json').read_text(encoding='utf-8'))['poses'] if p['name'] in ['vowel_'+v for v in 'aiueo']], [[]]*5)
 
 
 if __name__ == '__main__':unittest.main()

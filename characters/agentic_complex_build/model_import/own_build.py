@@ -7,7 +7,7 @@ import numpy as np
 from .. import keys_v2, motion_graph, pose_family
 from ..mmd.rig_math import HUMANOID_SCHEMA
 from ..motion_import.take import FPS
-from . import chains, cloth, face, kit, own_face, own_motion, parts, plain_look, rigid, switches
+from . import build, chains, cloth, face, kit, own_face, own_motion, parts, plain_look, rigid, switches
 from .own_rig import OwnRig
 from .skeleton import SIDES
 from character_library import read_json, write_json
@@ -139,15 +139,9 @@ def write(model, character, name, card, out, version='1.0.0', tell=lambda stage:
         rigid.write(work, model, rig) if model.rigid else cloth.write(work, model, rig)
         work.add('animation/pose-families.json', pose_family.families(bones, ends, dict(stand=STAND), 'stand', {}, {}, read_json(work.root/'animation/humanoid.json'))); work.write(PALETTE, work.palette); work.write(PACK, work.pack)
         work.add('animation/motion-graph.json', motion_graph.pack_graph(character, work.root, frames=lambda *_: (ends, documents)))
-        definition = dict(schema='endfield-character-definition', schema_version=1, id=character, version=version, display=dict(name={'zh-Hans': name}), aliases=[],
-                          origin=dict(kind='model', author=model.info.author, version=model.info.version, license=model.info.license), capabilities=['motion.idle', 'motion.preview', 'persona.dialogue', 'render.default'],
-                          components=dict(persona=dict(card=dict(file='persona/card.json'), lore=dict(file='persona/lore.json')), render=dict(native_bundle=dict(file=BUNDLE)), voice=voiced(work, character)))
-        if (picture := model.info.thumbnail) is not None:
-            shown_as = 'ui/head'+('.png' if picture.startswith(b'\x89PNG') else '.jpg'); work.place(shown_as).write_bytes(picture); definition['components']['ui'] = dict(head=dict(file=shown_as), portrait=dict(file=shown_as))
+        definition = build.defined(work, model, character, name, version, ['motion.idle', 'motion.preview', 'persona.dialogue', 'render.default'], BUNDLE, voiced(work, character))
         tell('package'); entry.update(library=entry['library_ssaa1'], actor_archive=dict(file=ACTOR), presentation=dict(file=PACK), default_clip=STAND, vulkan_frame=dict(file=package_format.VULKAN[1]))
         for path, doc in ((PACK, work.pack), ('character.json', definition), ('persona/card.json', card), ('persona/lore.json', dict(budget_tokens=0, entries=[])), (BUNDLE, entry)):work.write(path, doc)
         work.place(package_format.VULKAN[1]).write_bytes(vulkan_frame.rebuild(work.root, entry, work.put, plain_look.spirv))
         container.write(out, {n: work.root/n for n in package_format.package_files(work.root)})
-    return dict(scale=round(float(rig.scale), 4), left_out=model.left_out, license=model.info.license,
-                parts=[dict(name=p.name, kind=p.kind, material=model.materials[p.material].name, triangles=int(sum(m.sum() for _, m, _ in p.pieces))) for p in chosen],
-                pieces=[dict(mesh=model.meshes[d.mesh].name, reason=d.reason) for d in decisions])
+    return build.report(model, rig.scale, chosen, decisions)

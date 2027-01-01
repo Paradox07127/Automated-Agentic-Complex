@@ -8,6 +8,7 @@ import numpy as np
 import test_model_import as box
 from test_model_import_own_rig import shaped
 from agentic_complex_build.model_import import formats, own_motion, own_rig
+from agentic_complex_build.model_import.clips import matrices, posed
 
 UP, DOWN, AHEAD, BACK, LEFT, RIGHT = map(np.array, ([0., 1, 0], [0., -1, 0], [0., 0, 1], [0., 0, -1], [1., 0, 0], [-1., 0, 0]))
 FINGERS = [f'Finger{i}{k}' for i in range(5) for k in ('', '1', '2')]
@@ -33,13 +34,19 @@ def standing(frames=2, body=0., feet=0., lift=0., up=0.):
         put(side+' Toe0', ball, AHEAD, UP); put(side+' Toe0Nub', ball+AHEAD*8, AHEAD, UP)
     return own_motion.biped(out)
 
+def worlds(clip, rig):
+    """Every node's matrix in each frame: (nodes, frames, 4, 4)."""
+    frames = len(clip.hips); pose = np.array([n['position']+n['rotation']+n['scale'] for n in rig.rest], float)[:, None].repeat(frames, 1)
+    for i, q in clip.turns.items():pose[i, :, 3:7] = q
+    pose[rig.slots['hips'], :, :3] = clip.hips; return np.array([*posed(matrices(pose, range(len(rig.rest))), rig.rest).values()])
+
 
 class OwnMotionTest(unittest.TestCase):
     def rig(self):
         with tempfile.TemporaryDirectory() as folder:return own_rig.OwnRig(formats.read(box.write_vrm(Path(folder)/'box.vrm', False)))
 
     def test_her_limbs_point_where_the_biped_s_do(self):
-        rig = self.rig(); at = own_motion.worlds(own_motion.fitted(standing(), rig), rig)[:, 0]
+        rig = self.rig(); at = worlds(own_motion.fitted(standing(), rig), rig)[:, 0]
         def way(a, b):v = at[rig.slots[b], :3, 3]-at[rig.slots[a], :3, 3]; return v/np.linalg.norm(v)
         # In rig axes her left is at -X. A few degrees go to keep the hand off a body of another width.
         self.assertGreater(way('leftUpperArm', 'leftHand')@[0, -1, 0], .97); self.assertGreater(way('rightUpperArm', 'rightHand')@[1, 0, 0], .97)
@@ -59,7 +66,7 @@ class OwnMotionTest(unittest.TestCase):
     def test_a_standing_foot_neither_slides_nor_sinks(self):
         # They creep while they stand flat and while the heels come up, then leave the ground.
         rig = self.rig(); creep = np.linspace(0, 8, 60); lift = np.interp(np.arange(60), [20, 45], [0, .6]); up = np.interp(np.arange(60), [47, 52], [0, 6])
-        at = own_motion.worlds(own_motion.fitted(standing(60, creep, creep, lift, up), rig), rig)[:, :46]
+        at = worlds(own_motion.fitted(standing(60, creep, creep, lift, up), rig), rig)[:, :46]
         for side in ('left', 'right'):
             foot = rig.slots[side+'Foot']; skin = rig.held(side+'Foot'); sole = np.einsum('fij,nj->fni', at[foot][:, :3, :3], skin-rig.bind[foot, :3, 3])+at[foot][:, None, :3, 3]
             self.assertGreater(sole[..., 1].min(), -1e-3); self.assertLess(sole[..., 1].min(1).max(), .012); self.assertLess(np.ptp(sole[:, skin[:, 2].argmax(), 2]), 5e-3)
