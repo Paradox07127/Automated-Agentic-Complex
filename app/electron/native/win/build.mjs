@@ -9,7 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 export function vcvars() {
   const vswhere = join(process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)', 'Microsoft Visual Studio', 'Installer', 'vswhere.exe');
   const vs = execFileSync(vswhere, ['-latest', '-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
-    '-property', 'installationPath'], { encoding: 'utf8' }).trim();
+    '-property', 'installationPath', '-utf8'], { encoding: 'utf8' }).trim();
   if (!vs) throw new Error('no Visual Studio with the C++ x64 tools');
   return join(vs, 'VC', 'Auxiliary', 'Build', 'vcvars64.bat');
 }
@@ -22,7 +22,7 @@ export function buildPreviewAddonWin(out) {
   try {
     const lib = join(work, 'node.lib');
     // Through a file: cmd /c would drop the quotes around a path with (x86) in it. The paths go in the environment, as cmd reads
-    // the file in the console's code page.
+    // the file in the console's code page; cmd gets a relative name, as an & in the temporary directory's would end its command.
     const script = join(work, 'build.bat');
     const paths = { AAC_VCVARS: vcvars(), AAC_DEF: headers.def_paths.node_api_def, AAC_NODE_LIB: lib, AAC_INCLUDE: headers.include_dir,
       AAC_SOURCE: join(import.meta.dirname, 'preview.cpp'), AAC_WORK: work, AAC_TARGET: target, AAC_IMPLIB: join(work, 'preview.lib') };
@@ -33,7 +33,7 @@ export function buildPreviewAddonWin(out) {
         + ' /I"%AAC_INCLUDE%" "%AAC_SOURCE%" /Fo"%AAC_WORK%\\\\" /LD /Fe"%AAC_TARGET%"'
         + ' /link /IMPLIB:"%AAC_IMPLIB%" "%AAC_NODE_LIB%" delayimp.lib /DELAYLOAD:node.exe comctl32.lib CoreMessaging.lib d2d1.lib dwmapi.lib dxgi.lib ole32.lib user32.lib windowscodecs.lib windowsapp.lib || exit /b 1',
     ].join('\r\n') + '\r\n');
-    execFileSync('cmd.exe', ['/d', '/c', script], { cwd: work, stdio: 'inherit', env: { ...process.env, ...paths } });
+    execFileSync('cmd.exe', ['/d', '/v:off', '/c', '.\\build.bat'], { cwd: work, stdio: 'inherit', env: { ...process.env, ...paths } });
   } finally {
     // The compiler that just exited may still hold its files for a moment (EPERM, EBUSY).
     rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });

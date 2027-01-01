@@ -10,7 +10,7 @@ import { buildPreviewAddon } from './native/mac/build.mjs';
 import { buildPreviewAddonWin } from './native/win/build.mjs';
 
 const repo = fileURLToPath(new URL('../..', import.meta.url));
-const git = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim();
+const git = execFileSync('git', ['rev-parse', '--short=10', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim();
 // The release profile's `ui_art` and `game_ui` (relative to the checkout), the profile chosen as tools/release/release.py's
 // default_profile chooses it; Node reads it because a Windows build host has no python3.
 const localProfile = join(repo, 'private/release/release.json');

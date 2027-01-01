@@ -40,7 +40,7 @@
 
 `npm --prefix app/electron run build` 先跑 `tsc --noEmit`，再由 `build.mjs` 用 esbuild 打出 `dist/main.mjs`（ESM）和 `dist/preload.cjs`（沙盒里的 preload 只能是一个 CommonJS 文件）。它还编出当前系统的预览插件 `dist/native/preview.node`。
 
-`build.mjs` 往 `dist/main.mjs` 里写构建时的值：检出的提交（`git rev-parse --short HEAD`）、发行 profile 的 `ui_art` 和 `game_ui` 目录、更新用的仓库地址、错误报告发往的地址，和报告里可以写出的 agentd 文件、异常、路由和模型名。C3 `hello.build.git` 取提交，没有时为 `unknown`。`agentic-complex-ui://app/art/` 从 `ui_art` 读。`agentic-complex-ui://app/game-ui/` 是游戏界面贴图（界面零件的贴图、牌桌的牌面、商店图标和 HUD 件）：仓库启动时从 `game_ui` 读，app 里从页面的 `game-ui/` 读；没有时零件是平面方块，牌桌不显示牌。公开 profile 只有 `ui_art`。
+`build.mjs` 往 `dist/main.mjs` 里写构建时的值：检出的提交（`git rev-parse --short=10 HEAD`）、发行 profile 的 `ui_art` 和 `game_ui` 目录、更新用的仓库地址、错误报告发往的地址，和报告里可以写出的 agentd 文件、异常、路由和模型名。C3 `hello.build.git` 取提交，没有时为 `unknown`。`agentic-complex-ui://app/art/` 从 `ui_art` 读。`agentic-complex-ui://app/game-ui/` 是游戏界面贴图（界面零件的贴图、牌桌的牌面、商店图标和 HUD 件）：仓库启动时从 `game_ui` 读，app 里从页面的 `game-ui/` 读；没有时零件是平面方块，牌桌不显示牌。公开 profile 只有 `ui_art`。
 
 牌桌、椅子这些各角色共用的 3D 道具在一个道具包 `cardtable.acchar` 里，不在角色包里，也不在安装包里。打包版里它是可下载组件 `props.cardtable` 载荷里的 `cardtable.acchar`；仓库启动时是环境变量 `AAC_PROPS` 指的文件，没设时是 `<检出>/.local/props/cardtable.acchar`。这个文件在时，外壳每次启动渲染器都带上 `--agentic-complex-props <绝对路径>`，agentd 开牌桌时外壳发 C3 `room`（`open: true`），渲染器打开这个道具包里的牌桌；牌桌的浮层同时出现，她坐好前页面不让开局。文件不在时不带这个参数，开牌桌的回执是失败。
 

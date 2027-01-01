@@ -130,6 +130,11 @@ test('the receiver takes only the shape a report has', () => {
   assert.ok(isReport(most) && JSON.stringify(most).length < REPORT_BYTES);
 });
 
+test('a report names agentd exceptions by what they come from, not by how they are called', () => {
+  assert.ok(sources.types.includes('play.landlord.CannotBeat'));
+  assert.ok(!sources.types.includes('play.maaend.MaaEnd'));
+});
+
 test('one failure has one signature whatever its count', () => {
   const [line] = lines('jane');
   const signature = (r: Report | null) => signatureOf(r!);

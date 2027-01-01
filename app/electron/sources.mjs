@@ -8,9 +8,16 @@ export function agentdSources(repo) {
   const root = join(repo, 'agent/agentd');
   const files = readdirSync(root, { recursive: true }).map((path) => path.replaceAll('\\', '/'))
     .filter((path) => path.endsWith('.py') && !/(^|\/)tests\//.test(path)).sort();
-  const types = files.flatMap((path) => [...readFileSync(join(root, path), 'utf8').matchAll(/^class (\w+)\(([^)]*)\)/gm)]
-    .filter(([, name, bases]) => /Error|Exception|Fail|Cancel|Stop|End|Refus/.test(`${name} ${bases}`))
-    .map(([, name]) => `${path.replace(/(\/__init__)?\.py$/, '').replaceAll('/', '.')}.${name}`));
+  const classes = files.flatMap((path) => [...readFileSync(join(root, path), 'utf8').matchAll(/^class (\w+)\(([^)]*)\)/gm)]
+    .map(([, name, bases]) => ({ path, name, bases: bases.split(',').map((base) => base.trim().split('.').at(-1)) })));
+  // Python's and its libraries' exceptions end in Error or Exception; agentd's are the classes that come from one, through any number of others.
+  const raised = new Set();
+  for (let had = -1; had !== raised.size;) {
+    had = raised.size;
+    for (const { name, bases } of classes) if (bases.some((base) => /(Error|Exception)$/.test(base) || raised.has(base))) raised.add(name);
+  }
+  const types = classes.filter(({ name }) => raised.has(name))
+    .map(({ path, name }) => `${path.replace(/(\/__init__)?\.py$/, '').replaceAll('/', '.')}.${name}`);
   const routes = [...readFileSync(join(root, 'route_registry.py'), 'utf8').matchAll(/Route\("([A-Z]+)", "(\/[^"]*)"/g)]
     .map(([, method, path]) => `${method} ${path}`);
   for (const service of ['motion', 'mocap']) {

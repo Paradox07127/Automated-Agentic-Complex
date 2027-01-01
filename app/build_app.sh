@@ -3,4 +3,5 @@
 set -euo pipefail
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Ignores AGENTD_PYTHON: release.py builds from this venv's Python.
-exec "$(AGENTD_PYTHON= bash "$repo/tools/platform/agentd-python.sh")" -I "$repo/tools/release/release.py" "$@"
+python="$(AGENTD_PYTHON= bash "$repo/tools/platform/agentd-python.sh")"
+exec "$python" -I "$repo/tools/release/release.py" "$@"
