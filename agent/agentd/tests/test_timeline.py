@@ -86,6 +86,7 @@ class TimelineTest(unittest.TestCase):
     def test_a_cleared_span_takes_no_late_record_even_after_a_restart(self):
         self.timeline.ingest([row(T0 - 1, app="Mail"), row(T0 + 1)])
         self.timeline.clear(since=T0 + 1)
+        self.assertEqual(self.timeline.ingest([row(self.now - 1)]), 0)
         self.timeline.close()
         self.timeline = self.open(self.timeline.blacklist)
         self.assertEqual(self.timeline.ingest([row(self.now - 1), row(self.now + 1)]), 1)

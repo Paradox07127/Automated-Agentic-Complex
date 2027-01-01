@@ -395,11 +395,12 @@ class PluginStartupTest(unittest.TestCase):
 
     def test_a_start_takes_the_pasted_entry_and_the_approval_hook_out_only_where_the_user_turned_them_off(self):
         hook = "python3 /opt/codex_hook_forward.py --endpoint /hook/claude --url http://127.0.0.1:48810"
-        for name, plugins, flags, stays in (("turned off", {"external_access": False, "coding_sessions": False}, (), False),
-                                            ("defaults for a damaged config.json", {}, ("--settings-defaulted",), True),
-                                            ("those defaults after the user saved a setting", {}, (), True),
-                                            ("AI chat off", {"external_access": True, "coding_sessions": True, "light_ai": False}, (), True),
-                                            ("a config.json that does not read", {}, ("--privacy-config", "damaged.json"), True)):
+        for name, plugins, flags, stays in (("external access off", {"external_access": False}, (), (False, True)),
+                                            ("coding sessions off", {"coding_sessions": False}, (), (True, False)),
+                                            ("defaults for a damaged config.json", {}, ("--settings-defaulted",), (True, True)),
+                                            ("those defaults after the user saved a setting", {}, (), (True, True)),
+                                            ("AI chat off", {"external_access": True, "coding_sessions": True, "light_ai": False}, (), (True, True)),
+                                            ("a config.json that does not read", {}, ("--privacy-config", "damaged.json"), (True, True))):
             with self.subTest(name), tempfile.TemporaryDirectory() as directory:
                 pasted = Path(directory) / ".cursor/mcp.json"
                 pasted.parent.mkdir()
@@ -414,8 +415,7 @@ class PluginStartupTest(unittest.TestCase):
                                       directory=directory, settings={"plugins": plugins})
                 if "damaged.json" in flags:
                     self.assertFalse(any(state["caps"]["plugins"].values()), state["caps"]["plugins"])
-                self.assertEqual("agentic-complex" in pasted.read_text(encoding="utf-8"), stays)
-                self.assertEqual(hook in claude.read_text(encoding="utf-8"), stays)
+                self.assertEqual(("agentic-complex" in pasted.read_text(encoding="utf-8"), hook in claude.read_text(encoding="utf-8")), stays)
 
     def test_what_is_saved_while_agentd_starts_holds_once_it_is_ready(self):
         run = lambda mute, saved: self.snapshot(settings={"mute": mute, "redact_sensitive": mute},  # noqa: E731

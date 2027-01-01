@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support
 from character_agent.services.jobs import JobStore
 from character_agent.services.memory_pipeline import MemoryPipeline
+from character_agent.services.semantic import SemanticScheduler
 from daemon.start_storage import remember_goals_and_candidates
 from infra.localtime import day_span
 from infra.store import open_store
@@ -40,7 +41,10 @@ class DailyPassTests(unittest.TestCase):
         self.lists = Blacklist(Path(self.tmp.name) / 'blacklist.json')
         support.open_timeline(self, Path(self.tmp.name) / 'timeline.sqlite', self.lists, self.server, clock=lambda: self.now)
         self.calls, self.reply, self.during_run, self.run_error = [], {'no_new_knowledge': True, 'memories': []}, None, None
+        queue = SemanticScheduler()
         def run(purpose, instructions, evidence, *, schema, valid, validate_output, character_id, item):
+            queue.acquire(purpose, valid)
+            queue.release(purpose)
             self.calls.append(evidence)
             if self.run_error: raise ValueError(self.run_error)
             if self.during_run: self.during_run()
@@ -133,17 +137,15 @@ class DailyPassTests(unittest.TestCase):
     def test_a_day_that_waits_for_the_model_is_not_sent_once_one_of_its_turns_is_deleted(self):
         self.turn('said', '我住在杭州', self.day)
         self.caught_up()
-        still = []
         run = self.pipeline.controller.semantic.run
 
-        def deleted_first(*args, valid, **options):
-            still.append(valid())
+        def deleted_first(*args, **options):
             self.db.execute("INSERT INTO agent_memory_processed VALUES ('history:said','forgotten')")
-            still.append(valid())
-            return run(*args, valid=valid, **options)
+            return run(*args, **options)
         self.pipeline.controller.semantic.run = deleted_first
-        self.run_previous_day()
-        self.assertEqual(still, [True, False])
+        with self.assertRaisesRegex(ValueError, 'semantic_cancelled'):
+            self.run_previous_day()
+        self.assertEqual(self.calls, [])
 
     def test_a_day_that_waits_for_the_model_is_not_sent_once_the_user_pauses_or_switches_off_what_it_holds(self):
         changes = {'paused': {'observation_paused': lambda: True}, 'switched off': {'kept_allowed': lambda requires: not requires}}
@@ -157,16 +159,19 @@ class DailyPassTests(unittest.TestCase):
                         self.memory.add('写长篇小说', 'observed_context', evidence=['requires:window_text'])
                     self.turn('said', '我住在杭州', self.day)
                     self.caught_up()
-                    still, run = [], self.pipeline.controller.semantic.run
+                    asked, run = [], self.pipeline.controller.semantic.run
 
-                    def changed_first(*args, valid, **options):
-                        still.append(valid())
+                    def changed_first(*args, **options):
+                        asked.append(args[0])
                         with patch.multiple(self.server, **change):
-                            still.append(valid())
-                        return run(*args, valid=valid, **options)
+                            return run(*args, **options)
                     self.pipeline.controller.semantic.run = changed_first
-                    self.run_previous_day()
-                    self.assertEqual(still, [True, held == 'chat alone'])
+                    if held == 'chat alone':
+                        self.run_previous_day()
+                    else:
+                        with self.assertRaisesRegex(ValueError, 'semantic_cancelled'):
+                            self.run_previous_day()
+                    self.assertEqual((len(asked), len(self.calls)), (1, int(held == 'chat alone')))
 
     def test_a_forgotten_turn_is_not_read_again(self):
         self.turn('forgotten', '我住在杭州', self.day)
