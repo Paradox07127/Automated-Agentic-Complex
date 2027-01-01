@@ -42,6 +42,9 @@ export function SceneStage({ c, scene, chain, run, onRun, place }: SceneStagePro
   const stood = useRef<Run | null>(null);
   if (live.phase === 'live') stood.current = run;
   const ready = run !== null && stood.current === run;
+  const blocks = path && (run?.whole ? path.blocks : path.blocks.filter((b) => b.seg));
+  const plan = JSON.stringify(blocks?.map((b) => [b.clip, b.blend, b.time]));
+  const asked = useRef<{ run: Run; plan: string } | null>(null);
   const sent = useRef<Promise<unknown>>(Promise.resolve());
   const staged = useRef(false);
   useEffect(() => {
@@ -50,14 +53,16 @@ export function SceneStage({ c, scene, chain, run, onRun, place }: SceneStagePro
       staged.current = false;
       return;
     }
-    if (!ready || path === null) {
+    // The motion left the stage, or is made of other parts now: what was asked for is over.
+    if (run.chain !== chain || (asked.current?.run === run && asked.current.plan !== plan)) return onRun(null);
+    asked.current = { run, plan };
+    if (!ready || blocks === null) {
       // Cut by an edge of what it scrolls in the stage shows nothing. The motion plays once she stands there.
       stage?.closest('[role="listitem"]')?.scrollIntoView({ block: 'nearest' });
       // In a low window the row is higher than the list.
       stage?.scrollIntoView({ block: 'nearest' });
       return;
     }
-    const blocks = run.whole ? path.blocks : path.blocks.filter((b) => b.seg);
     let over = false;
     let timer = 0;
     const end = () => {
@@ -81,7 +86,7 @@ export function SceneStage({ c, scene, chain, run, onRun, place }: SceneStagePro
       over = true;
       clearTimeout(timer);
     };
-  }, [run, ready]);
+  }, [run, ready, chain, plan]);
 
   const segs = path?.blocks.filter((b) => b.seg) ?? [];
   const gaps = path?.blocks.slice(1).flatMap((b) => (b.gap == null ? [] : [b.gap])) ?? [];

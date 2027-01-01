@@ -55,7 +55,6 @@ export function MotionPicker({ c, pool, swap, figureOf, tried, onTry, onTake, on
     return [...found.filter((x) => x.why === null), ...(q !== '' || kind !== 'all' ? found.filter((x) => x.why !== null) : [])];
   }, [all, kind, q, have, t]);
   const full = swap === null && have.length >= MAX_ENTRIES ? t('shared.poolFull', { max: MAX_ENTRIES }) : null;
-  const off = c.lock ?? full;
   return (
     <section className={styles.main} aria-label={t('scene.put')} data-motion-picker="">
       <header className={styles.head}>
@@ -88,7 +87,7 @@ export function MotionPicker({ c, pool, swap, figureOf, tried, onTry, onTake, on
                   onPress={x.why === null ? () => onTry(x.chain) : undefined}
                   end={
                     tried === x.chain && (
-                      <Btn size="sm" variant="primary" tail={false} disabled={off !== null} disabledReason={off ?? undefined} onClick={() => onTake(x.chain)}>
+                      <Btn size="sm" variant="primary" tail={false} disabled={(c.lock ?? x.why ?? full) !== null} disabledReason={c.lock ?? x.why ?? full ?? undefined} onClick={() => onTake(x.chain)}>
                         {swap === null ? t('scene.putIn') : t('scene.swapIn')}
                       </Btn>
                     )

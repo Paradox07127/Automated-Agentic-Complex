@@ -91,10 +91,11 @@ function Clips<T extends { clip: string }>({ c, of, mark, children }: { c: Graph
   );
 }
 
-/** Which of `edits`, the ones offered at `at` of `g`, agentd would take. */
-function useFits(g: MotionGraph, at: string, edits: ChainEdit[]) {
+/** Which of `edits`, offered in `g`, agentd would take. */
+function useFits(g: MotionGraph, edits: ChainEdit[]) {
+  const asked = useMemo(() => edits.map(editMark).join('\n\n'), [edits]);
   const q = useQuery({
-    queryKey: ['character', 'motion-graph', g.character, 'fits', g.package_key, g.chain_links, at],
+    queryKey: ['character', 'motion-graph', g.character, 'fits', g.package_key, g.chain_links, asked],
     queryFn: () => readFits(g, edits),
     enabled: edits.length > 0,
     staleTime: Infinity,
@@ -278,7 +279,7 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
     const follow = ghosts(c.g, c.ix, now.slice(0, count)).filter((x) => x.at === index);
     return { near, follow, edits: [...near.flatMap((o) => SWAPS.map((op) => ({ op, chain, index, clip: o.clip }))), ...follow.map((x) => after(chain, x))] };
   }, [c.g, c.ix, chain, index, count]);
-  const fits = useFits(c.g, `${chain}/${index}`, edits);
+  const fits = useFits(c.g, edits);
   const options = near.filter((o) => SWAPS.some((op) => fits.has({ op, chain, index, clip: o.clip })));
   const next = follow.filter((x) => fits.has(after(chain, x))).slice(0, FOLLOW_MAX);
   const roleAt = (i: number) => path.segs[i]?.role ?? '';
@@ -511,7 +512,7 @@ function GapPane({ c, gap }: { c: GraphCtx; gap: Extract<GraphRef, { kind: 'gap'
       .filter((x) => !c.ix.bases.has(x.name) && !inChain.has(x.name) && x.stance?.start === from && x.stance?.end === to)
       .map((x): ChainPlacement => ({ op: 'insert', chain: gap.chain, index: gap.index, clip: x.name }));
   }, [c.g, c.ix, gap.chain, gap.index, from, to]);
-  const fits = useFits(c.g, `${gap.chain}/${gap.index}/${from}/${to}`, edits);
+  const fits = useFits(c.g, edits);
   const fixes = edits.filter(fits.has)
     .map((edit) => ({ clip: edit.clip, edit, a: poseGap(c.g, c.ix, j.from, edit.clip), b: poseGap(c.g, c.ix, edit.clip, j.to) }))
     .sort((p, q) => Math.max(p.a ?? Infinity, p.b ?? Infinity) - Math.max(q.a ?? Infinity, q.b ?? Infinity) || (p.clip < q.clip ? -1 : 1));

@@ -6,6 +6,7 @@ import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { setNavRouter } from '../../src/shell/nav';
 import { FIDGET, IDLE, PAT, PONDER, PONDER_END, PONDER_LOOP, THINK, WAVE, click, mountScenes, nodes } from './graphPage';
+import { isDisabled, whyOff } from './dom';
 import { mountPage } from './mountPage';
 import { pluginsOn, pluginsReset } from './plugins';
 
@@ -154,13 +155,63 @@ it('sends a motion to the stage once she stands there, and only once though the 
   expect(within(card(THINK)).getByRole('button', { name: '停下' })).toBeTruthy();
 });
 
-it('offers neither a try nor the wiring of a motion she no longer has', async () => {
+it('plays nothing in the place of a motion taken out before it came to the stage, and stops one taken out while it plays', async () => {
+  const shows = vi.mocked(bridge.avatar.preview.show);
+  const look = (rect: DOMRect) => act(async () => {
+    at = rect;
+    document.dispatchEvent(new Event('scroll'));
+    await new Promise((r) => setTimeout(r, 50));
+  });
+  await mountScenes();
+  await open('思考中');
+  await look(new DOMRect());
+  await click(within(card(THINK)).getByRole('button', { name: /^试一下/ }));
+  await more(THINK, '从这里拿掉');
+  await look(new DOMRect(0, 60, 300, 260));
+  expect(played).not.toHaveBeenCalled();
+  await click(screen.getByRole('button', { name: '撤销' }));
+  await look(at);
+  expect(played).not.toHaveBeenCalled();
+  await click(within(card(THINK)).getByRole('button', { name: /^试一下/ }));
+  await waitFor(() => expect(played).toHaveBeenCalledExactlyOnceWith({ clips: [THINK], blend_s: [] }));
+  const { request = 0 } = shows.mock.lastCall![0];
+  await more(THINK, '从这里拿掉');
+  await waitFor(() => expect(shows.mock.lastCall![0].request).toBe(request + 1));
+  expect(played).toHaveBeenCalledTimes(1);
+});
+
+it('does not put in twice, or in the place of one that is gone, what an undo changed under the choice', async () => {
+  await mountScenes();
+  await open('思考中');
+  await more(THINK, '从这里拿掉');
+  await click(screen.getByRole('button', { name: '放一个动作' }));
+  await find('托腮');
+  await click(offer(THINK).getByRole('button'));
+  await click(screen.getByRole('button', { name: '撤销' }));
+  const take = offer(THINK).getByRole('button', { name: '放进来' });
+  expect([isDisabled(take), whyOff(take)]).toEqual([true, '已经有了']);
+  await find('');
+  await click(offer(FIDGET).getByRole('button'));
+  await click(offer(FIDGET).getByRole('button', { name: '放进来' }));
+  await more(FIDGET, '换掉');
+  expect(picker()).not.toBeNull();
+  await click(screen.getByRole('button', { name: '撤销' }));
+  expect(picker()).toBeNull();
+  await click(screen.getByRole('button', { name: '重做' }));
+  expect(picker()).toBeNull();
+});
+
+it('offers neither a try, the wiring, the desktop nor a switch of a motion she no longer has', async () => {
   await bridge.avatar.motionOverrides.set('si', { pools: { 'session.thinking': [{ clip: THINK, weight: 1 }, { clip: 'gone_a', weight: 1 }] }, blend_in: {} });
   await mountScenes();
   await open('思考中');
   expect(within(card('gone_a')).getByRole('button', { name: /^试一下/ }).getAttribute('aria-disabled')).toBe('true');
   await click(within(card('gone_a')).getByRole('button', { name: /的更多操作$/ }));
   expect(screen.getByRole('menuitem', { name: /^看接线/ }).getAttribute('aria-disabled')).toBe('true');
+  expect(screen.queryByRole('menuitem', { name: /^关掉/ })).toBeNull();
+  await click(card('gone_a').querySelector('[aria-pressed]')!);
+  const desk = screen.getByRole('button', { name: '桌面试播' });
+  expect([isDisabled(desk), whyOff(desk)]).toEqual([true, '她没有这个动作']);
 });
 
 it('says of a motion to put in that it is switched off', async () => {

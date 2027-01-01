@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { getBridge, type ChainEdit, type ChainLinks, type ChainPlacement, type MotionOverrideAdjusted, type MotionOverrides } from '../../../bridge';
 import i18next from '../../../i18n';
 import type { Toast } from '../../../shell/feedback';
@@ -32,6 +32,17 @@ interface History {
 }
 const NO_HISTORY: History = { steps: [], at: 0 };
 
+/** What is sent while one package of hers is installed. Another package starts a new one, and what the old one still waits for changes nothing. */
+interface Session {
+  pack: string;
+  /** The links the steps are of. */
+  links: ChainLinks;
+  /** The newest override set while one is being sent. */
+  latest: MotionOverrides | null;
+  /** Where a refusal of it is said. */
+  mark: string | null;
+}
+
 /** `o` with one value set; null gives it back to the pack. */
 export function withValue<K extends keyof MotionOverrides>(o: MotionOverrides, kind: K, key: string, value: MotionOverrides[K][string] | null): MotionOverrides {
   const { [key]: _, ...rest } = o[kind] as Record<string, unknown>;
@@ -48,6 +59,8 @@ function withHolds(on: ChainLinks, now: ChainLinks): ChainLinks {
 interface GraphEditDeps {
   character: string;
   over: MotionOverrides;
+  /** `over` is still the package's before `g`: none is changed until it is read. */
+  stale: boolean;
   g: MotionGraph;
   nameOf: (clip: string) => string;
   toast: Toast;
@@ -66,7 +79,9 @@ export function useGraphEdit(d: GraphEditDeps) {
   const deps = useRef(d);
   deps.current = d;
   const hist = useRef(h);
-  const put = (next: History) => {
+  const session = useRef<Session>({ pack: d.g.package_key, links: d.g.chain_links, latest: null, mark: null });
+  const put = (s: Session, next: History) => {
+    if (s !== session.current) return;
     hist.current = next;
     setH(next);
   };
@@ -77,23 +92,21 @@ export function useGraphEdit(d: GraphEditDeps) {
     deps.current.toast(text, { severity: 'danger', about });
     return {};
   };
-  /** The newest override set while one is being sent. */
-  const latest = useRef<MotionOverrides | null>(null);
-  /** Where a refusal of it is said. */
-  const markOf = useRef<string | null>(null);
   const over = shown ?? d.over;
-
-  /** The pack and the links the steps are of. */
-  const of = useRef({ pack: d.g.package_key, links: d.g.chain_links });
   const turn = useRef<Promise<unknown>>(Promise.resolve());
-  useEffect(() => {
+  useLayoutEffect(() => {
     const { package_key: pack, chain_links: links } = d.g;
+    const was = session.current;
+    if (pack !== was.pack) {
+      session.current = { pack, links, latest: null, mark: null };
+      setShown(null);
+    }
     // Something else changed the pack or the links: the steps were made on others.
-    if (pack !== of.current.pack || JSON.stringify(links) !== JSON.stringify(of.current.links)) put(NO_HISTORY);
-    of.current = { pack, links };
+    if (pack !== was.pack || JSON.stringify(links) !== JSON.stringify(was.links)) put(session.current, NO_HISTORY);
+    session.current.links = links;
   }, [d.g]);
 
-  const push = (key: string | null, change: Change) => {
+  const push = (s: Session, key: string | null, change: Change) => {
     const { steps, at } = hist.current;
     const top = steps[at - 1];
     const time = Date.now();
@@ -102,24 +115,27 @@ export function useGraphEdit(d: GraphEditDeps) {
     if (same && 'over' in step && 'over' in top) step = { ...step, over: [top.over[0], step.over[1]] };
     if (same && 'links' in step && 'links' in top) step = { ...step, links: [top.links[0], step.links[1]] };
     const kept = steps.slice(0, same ? at - 1 : at);
-    put({ steps: [...kept, step], at: kept.length + 1 });
+    put(s, { steps: [...kept, step], at: kept.length + 1 });
   };
 
   /** Sends the newest set until none is newer: a drag sends only what the last answer did not have. A refusal is said at `mark`, the
    *  control that made it, or in the toast where null. */
   const sendOver = async (next: MotionOverrides, mark: string | null) => {
-    const sending = latest.current !== null;
-    latest.current = next;
-    markOf.current = mark;
+    const s = session.current;
+    const sending = s.latest !== null;
+    s.latest = next;
+    s.mark = mark;
     setShown(next);
     if (sending) return;
     let taken = over;
     let takenAt = hist.current;
     let skipped: MotionOverrideAdjusted[] = [];
     try {
-      while (taken !== latest.current) {
+      while (taken !== s.latest) {
         await null; // the caller records its step first
-        const sent = latest.current;
+        // agentd keeps a whole set as what differs from her package: one made on another would take out what this one adds.
+        if (s !== session.current) throw { code: 'stale' };
+        const sent = s.latest!;
         const sentAt = hist.current;
         const rows = changedRows(`graph:${d.character}`, taken, sent);
         // A chain its pool never plays says so in its own row (GraphInspector).
@@ -127,17 +143,18 @@ export function useGraphEdit(d: GraphEditDeps) {
         taken = sent;
         takenAt = sentAt;
         settled(rows);
-        deps.current.onOver(taken);
+        if (s === session.current) deps.current.onOver(taken);
       }
+      if (s !== session.current) return;
       const marks: Marks = Object.fromEntries(skipped.map((a) => [`${a.kind === 'pool' ? 'pools' : 'blend'}\n${a.key}`, adjustedText(a, deps.current.nameOf)]));
       setOverMarks(marks);
       if (skipped.length > 0 && JSON.stringify(marks) !== JSON.stringify(overMarks)) d.toast(i18next.t('motions:settings.skipped', { count: skipped.length }), { severity: 'warning' });
     } catch (e) {
-      put(takenAt);
-      setOverMarks(refused(e, markOf.current, changedRows(`graph:${d.character}`, taken, latest.current)));
+      put(s, takenAt);
+      setOverMarks(refused(e, s === session.current ? s.mark : null, changedRows(`graph:${d.character}`, taken, s.latest!)));
     } finally {
-      latest.current = null;
-      setShown(null);
+      s.latest = null;
+      if (s === session.current) setShown(null);
     }
   };
 
@@ -160,19 +177,21 @@ export function useGraphEdit(d: GraphEditDeps) {
   };
   /** The links before and after `edits`, made on `from`, else on the ones kept now; taken whole or not at all. */
   const apply = async (edits: ChainEdit[], from?: ChainLinks): Promise<[ChainLinks, ChainLinks]> => {
-    const { pack, links: before } = of.current;
+    const s = session.current;
+    const { pack, links: before } = s;
     const after = await getBridge().avatar.motionChain.apply({ character: d.character, package_key: pack, ...(from && { links: from }), edits });
-    of.current = { pack, links: after };
+    s.links = after;
     await deps.current.reread();
     return [before, after];
   };
   const place = async (e: ChainPlacement) => {
-    const last = hist.current.steps.slice(0, hist.current.at).findLast((s) => 'links' in s && s.key === null);
+    const s = session.current;
+    const last = hist.current.steps.slice(0, hist.current.at).findLast((x) => 'links' in x && x.key === null);
     const placed = last && 'placed' in last ? last.placed : undefined;
     const again = placed && e.op === 'replace' && placed.edit.chain === e.chain && placed.edit.index === e.index;
     const edit = again ? { ...placed.edit, clip: e.clip } : e;
-    const on = again ? withHolds(placed.on, of.current.links) : of.current.links;
-    push(null, { links: await apply([edit], again ? on : undefined), placed: { on, edit } });
+    const on = again ? withHolds(placed.on, s.links) : s.links;
+    push(s, null, { links: await apply([edit], again ? on : undefined), placed: { on, edit } });
   };
 
   const blocked = () => {
@@ -181,12 +200,13 @@ export function useGraphEdit(d: GraphEditDeps) {
   };
   const move = async (by: 1 | -1) => {
     if (blocked()) return;
+    const s = session.current;
     const { steps, at } = hist.current;
     const step = steps[by > 0 ? at : at - 1]!;
     const side = by > 0 ? 1 : 0;
     if ('over' in step) void sendOver(step.over[side], null);
     else if (!(await inTurn(async () => void (await apply([], step.links[side])), null, `step\n${step.time}`))) return;
-    put({ steps, at: at + by });
+    put(s, { steps, at: at + by });
   };
 
   return {
@@ -197,18 +217,23 @@ export function useGraphEdit(d: GraphEditDeps) {
     canRedo: h.at < h.steps.length,
     /** `mark` as sendOver's; `drag`: a value a drag changes, whose steps join. */
     change: (mark: string | null, next: MotionOverrides, drag = false) => {
+      if (d.stale) return d.toast(i18next.t('motions:settings.loading'), { severity: 'warning' });
       void sendOver(next, mark);
-      push(drag ? mark : null, { over: [over, next] });
+      push(session.current, drag ? mark : null, { over: [over, next] });
     },
     /** One chain edit; an index counts in the graph shown, so only a hold waits behind another edit. */
     edit: async (e: ChainEdit, mark: string | null = editMark(e)): Promise<boolean> => {
       if (e.op !== 'set' && blocked()) return false;
       return inTurn(async () => {
         if (e.op !== 'set') return place(e);
-        push(`hold\n${e.clip}`, { links: await apply([e]) });
+        const s = session.current;
+        push(s, `hold\n${e.clip}`, { links: await apply([e]) });
       }, mark, editMark(e));
     },
-    restore: () => inTurn(async () => push(null, { links: await apply([], {}) }), null, 'restore'),
+    restore: () => inTurn(async () => {
+      const s = session.current;
+      push(s, null, { links: await apply([], {}) });
+    }, null, 'restore'),
     undo: () => void move(-1),
     redo: () => void move(1),
   };

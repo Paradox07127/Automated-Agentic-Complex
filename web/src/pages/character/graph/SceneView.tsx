@@ -55,6 +55,8 @@ export function SceneView({ c, onChain, esc, reading, pick, onPick, onWire }: Sc
   const pool = scenes.find((p) => p.key === pick.key) ?? scenes.find((p) => p.clips.length > 0) ?? scenes[0]!;
   const entries = c.entriesOf(pool);
   const asked = pick.put === null ? null : (Object.keys(c.g.chains).find((k) => c.actionOf(k)?.id === pick.put) ?? null);
+  // An undo can take away the motion whose place was to be filled.
+  if (taking?.swap != null && !entries.some((e) => e.clip === taking.swap)) setTaking(null);
   const chain = pick.put !== null ? asked : taking ? taking.tried : ((entries.find((e) => e.clip === pick.chain) ?? entries[0])?.clip ?? null);
 
   const open = (p: Pool, at: string | null) => {

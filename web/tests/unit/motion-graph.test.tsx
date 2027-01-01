@@ -5,6 +5,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, ChainPlacement } from '../../src/bridge/protocol';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { MOTION_GRAPH } from '../../src/mock/motionGraph';
+import { readFits, type MotionGraph } from '../../src/pages/character/graph/graph';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { isDisabled, whyOff } from './dom';
 import type { ConfirmSpec, Toast } from '../../src/shell/feedback';
@@ -156,6 +157,37 @@ describe('动作编排 › 改结构', () => {
     expect(within(inspector()).queryByRole('button', { name: /^可衔接片段/ })).toBeNull();
   });
 
+  it('asks again which clips fit when a package of the same version lists others', async () => {
+    const asked = () => openFold('替换或前插');
+    await mount();
+    await toView('思考');
+    await pick(node(PONDER_LOOP));
+    await asked();
+    await waitFor(() => expect(cand(FIDGET)).not.toBeNull());
+    // The nearest first: WAVE loops now, which the mock's agentd takes nowhere, and comes before FIDGET.
+    const wave = MOTION_GRAPH.clips.find((c) => c.name === WAVE)!;
+    Object.assign(wave, { loop: true });
+    Object.assign(MOTION_GRAPH, { poses: { ...POSES, [WAVE]: still(5), [FIDGET]: still(20) } });
+    try {
+      await refocus();
+      await waitFor(() => expect([cand(FIDGET), cand(WAVE)]).toEqual([expect.any(HTMLElement), null]));
+    } finally {
+      Object.assign(wave, { loop: false });
+    }
+  });
+
+  it('asks agentd about many clips in lots it takes, and keeps their order', async () => {
+    const lots: number[] = [];
+    vi.spyOn(bridge.agentd, 'request').mockImplementation(async (_method, _path, body) => {
+      const { edits } = body as { edits: ChainPlacement[] };
+      lots.push(edits.length);
+      return edits.length > 2048 ? { status: 400, body: { error: 'invalid_request' } } : { status: 200, body: { taken: edits.map((e) => e.index % 3 === 0) } };
+    });
+    const edits = Array.from({ length: 5000 }, (_, index): ChainPlacement => ({ op: 'insert', chain: PONDER, index, clip: FIDGET }));
+    expect(await readFits(MOTION_GRAPH as unknown as MotionGraph, edits)).toEqual(edits.map((e) => e.index % 3 === 0));
+    expect(lots).toEqual([2048, 2048, 904]);
+  });
+
   it('leaves the chain as it was when an edit is refused, and says why under its button', async () => {
     vi.spyOn(bridge.avatar.motionChain, 'apply').mockRejectedValueOnce({ code: 'chain_refused', detail: JSON.stringify([{ edit: 0, reason: `stance_breaks:${FIDGET}>${WAVE}` }]) });
     await insertFidget();
@@ -254,6 +286,32 @@ describe('动作编排 › 触发和播放参数', () => {
     await waitFor(() => expect(set.mock.lastCall![1].pools['session.thinking']![0]!.weight).toBe(10));
     await step('撤销');
     await waitFor(async () => expect((await stored()).pools).toEqual({}));
+  });
+
+  it('sends nothing made on her old package once it is replaced, says so, and changes the new one only from what is kept of it', async () => {
+    let first!: () => void;
+    let read!: () => void;
+    const set = vi.spyOn(bridge.avatar.motionOverrides, 'set').mockReturnValueOnce(new Promise((r) => (first = () => r({ adjusted: [] }))));
+    await mount();
+    await toView('思考');
+    await pick(trigger('思考中'));
+    const value = () => (often('思考中', THINK) as HTMLInputElement).value;
+    const drag = (v: string) => act(async () => void fireEvent.change(often('思考中', THINK), { target: { value: v } }));
+    await drag('7');
+    await drag('9');
+    const kept = { pools: { 'session.thinking': [{ clip: THINK, weight: 0.1 }, { clip: PONDER, weight: 2 }, { clip: FIDGET, weight: 1 }] }, blend_in: {} };
+    vi.spyOn(bridge.avatar.motionOverrides, 'get').mockReturnValue(new Promise((r) => (read = () => r(kept))));
+    Object.assign(MOTION_GRAPH, { package_key: 'si@1.2.43#0' });
+    await refocus();
+    await waitFor(() => expect(isDisabled(screen.getByRole('button', { name: '撤销' }))).toBe(true));
+    await drag('8');
+    await act(async () => first());
+    expect(toast).toHaveBeenCalledWith('没有改成：角色包刚被别处改过，已重新读取，请再改一次', { severity: 'danger', about: [expect.stringMatching(/^graph:/)] });
+    await act(async () => read());
+    await waitFor(() => expect(value()).toBe('1'));
+    expect(set).toHaveBeenCalledTimes(1);
+    await drag('5');
+    await waitFor(() => expect(set.mock.lastCall![1].pools['session.thinking']).toEqual([{ clip: THINK, weight: 1 }, { clip: PONDER, weight: 2 }, { clip: FIDGET, weight: 1 }]));
   });
 
   it.each([

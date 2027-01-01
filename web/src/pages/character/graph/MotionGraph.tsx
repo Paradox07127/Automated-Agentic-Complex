@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AvatarAction, type MotionOverrides } from '../../../bridge';
 import { get } from '../../../bridge/agentd';
@@ -50,7 +50,9 @@ function Reader(p: MotionGraphProps) {
   const linked = useAgentdConnection() === 'connected';
   const { shown } = useHostCharacter();
   const graph = useQuery({ queryKey: ['character', 'motion-graph', id], queryFn: () => readGraph(id), enabled: id !== '', ...KEPT });
-  const ov = useQuery({ queryKey: ['character', 'motion-overrides', id], queryFn: () => getBridge().avatar.motionOverrides.get(id), enabled: id !== '' && linked, ...KEPT });
+  const pack = graph.data?.package_key;
+  // agentd answers with her whole lists over the package installed: another package's are never shown for it, nor again once it is back.
+  const ov = useQuery({ queryKey: ['character', 'motion-overrides', id, pack], queryFn: () => getBridge().avatar.motionOverrides.get(id), enabled: pack !== undefined && linked, ...KEPT, gcTime: 0, placeholderData: keepPreviousData });
   const actions = useQuery({ queryKey: ['character', 'motions', id], queryFn: () => getBridge().avatar.actions(), enabled: id !== '' && shown === id });
   const switches = useQuery({ queryKey: ['character', 'motions', id, 'switches'], queryFn: () => get<BehaviorMotionEditsResponse>(`/behavior/motion_edits?character_id=${id}`), enabled: id !== '' });
   const back = <RoundKey kind="back" label={t('graph.back')} onClick={() => go({ pane: 'motion' })} />;
@@ -67,7 +69,7 @@ function Reader(p: MotionGraphProps) {
     return (
       <>
         {issues}
-        <Editor {...p} g={graph.data} reading={graph.isFetching} reread={async () => (await graph.refetch()).data} stored={ov.data} actions={actions.data ?? NO_ACTIONS} table={switches.data} />
+        <Editor {...p} g={graph.data} reading={graph.isFetching} reread={async () => (await graph.refetch()).data} stored={ov.data} stale={ov.isPlaceholderData} actions={actions.data ?? NO_ACTIONS} table={switches.data} />
       </>
     );
   else body = <Skel rows={6} label={t('settings.loading')} still={graph.isError || ov.isError} />;
@@ -87,12 +89,14 @@ interface EditorProps extends MotionGraphProps {
   reading: boolean;
   reread: () => Promise<Graph | null | undefined>;
   stored: MotionOverrides;
+  /** `stored` is still the package's before `g`. */
+  stale: boolean;
   actions: AvatarAction[];
   /** agentd's switches; undefined until read. */
   table: BehaviorMotionEditsResponse | undefined;
 }
 
-function Editor({ character: id, name, put, switching, offline, toast, ask, g, reading, reread, stored, actions, table }: EditorProps) {
+function Editor({ character: id, name, put, switching, offline, toast, ask, g, reading, reread, stored, stale, actions, table }: EditorProps) {
   const { t } = useTranslation(['motions', 'common']);
   const qc = useQueryClient();
   const ix = useMemo(() => indexGraph(g), [g]);
@@ -100,7 +104,7 @@ function Editor({ character: id, name, put, switching, offline, toast, ask, g, r
     const by = new Map(actions.flatMap((a) => (a.missing ? [] : (a.clips ?? []).map((c) => [c, a] as const))));
     const held = new Set(Object.values(table?.clips ?? {}).flat());
     return (chain: string): AvatarAction | undefined => {
-      if (by.has(chain) || !table || held.has(chain)) return by.get(chain);
+      if (by.has(chain) || !table || held.has(chain) || !ix.clips.has(chain)) return by.get(chain);
       return { id: chain, label: clipName(ix, chain), enabled: table.switches[chain] ?? true, ...(ix.clips.get(chain)?.fixed && { requiredReason: 'base' }) };
     };
   }, [actions, table, ix]);
@@ -117,10 +121,11 @@ function Editor({ character: id, name, put, switching, offline, toast, ask, g, r
   const save = useGraphEdit({
     character: id,
     over: stored,
+    stale,
     g,
     nameOf,
     toast,
-    onOver: (o) => qc.setQueryData(['character', 'motion-overrides', id], o),
+    onOver: (o) => qc.setQueryData(['character', 'motion-overrides', id, g.package_key], o),
     reread: () => {
       void qc.invalidateQueries({ queryKey: ['character', 'motions', id] });
       return reread();
@@ -142,7 +147,7 @@ function Editor({ character: id, name, put, switching, offline, toast, ask, g, r
     return { problems: faulty.sort((a, b) => Number(a.j.fault !== 'gap') - Number(b.j.fault !== 'gap')), fine: joints.length - faulty.length };
   }, [g, ix]);
 
-  const playBlock = offline ? t('shared.processNotRunning') : noPlay ? t('settings.noPlay') : chain === null ? t('graph.playPick') : null;
+  const playBlock = offline ? t('shared.processNotRunning') : noPlay ? t('settings.noPlay') : chain === null ? t('graph.playPick') : g.chains[chain] ? null : t('pool.refused.unknown_clip');
   const play = async () => {
     if (chain === null) return;
     try {

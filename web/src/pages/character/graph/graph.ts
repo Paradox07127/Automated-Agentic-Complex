@@ -106,9 +106,16 @@ export async function readGraph(character: string): Promise<MotionGraph | null> 
   }
 }
 
+/** The most changes one request asks about (motion-graph-fits-request.json). */
+const FITS_MAX = 2048;
+
 /** Which of the changes of her chains, each by itself, agentd would take. */
-export const readFits = (g: MotionGraph, edits: ChainEdit[]) =>
-  post<{ taken: boolean[] }>(`/characters/${g.character}/motion-graph/fits`, { package_key: g.package_key, edits }).then((r) => r.taken);
+export async function readFits(g: MotionGraph, edits: ChainEdit[]): Promise<boolean[]> {
+  const taken: boolean[] = [];
+  for (let i = 0; i < edits.length; i += FITS_MAX)
+    taken.push(...(await post<{ taken: boolean[] }>(`/characters/${g.character}/motion-graph/fits`, { package_key: g.package_key, edits: edits.slice(i, i + FITS_MAX) })).taken);
+  return taken;
+}
 
 /** The parts of the editor, in the order of its list (agentd motion/editor.py GROUPS). */
 export const GROUPS = [
