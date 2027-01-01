@@ -74,7 +74,7 @@ A row you changed has **Reset**. To change all the shortcuts back, click **Reset
 
 | Message | What to do |
 | --- | --- |
-| … is already used by “…” | Another key in the app is the same. Choose another one, or clear that one first |
+| … is already used by “…” | Another key in the app is the same. Choose another one, or clear that one first. F2 (Rename) and, in Quick Input, ⌘J and ⌃J (Ctrl+J on Windows; Go to Chat) are fixed, so choose another global shortcut |
 | Conflicts with the macOS input source switch (on Windows: Conflicts with the system’s input method switch) | Click the alternative combination shown next to it |
 | Copy, paste, undo and other keys every app uses | They cannot be used for something else |
 | … could not be registered. Another app may be using it | Choose another combination, or free the key in that app |

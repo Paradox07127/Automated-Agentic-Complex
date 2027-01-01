@@ -455,6 +455,7 @@
     "cannotSet": "“{{label}}” cannot be set to {{value}}: {{allowed}}",
     "hotkeyTaken": "{{keys}} is already used by “{{other}}”",
     "hotkeyRulePage": "Use a letter, digit, punctuation key, left or right arrow, Home, End, Space or F1–F12, with or without modifiers",
-    "hotkeyRename": "Rename"
+    "hotkeyRename": "Rename",
+    "hotkeyOpenChat": "Go to Chat"
   }
 }

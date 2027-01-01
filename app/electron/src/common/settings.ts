@@ -332,7 +332,9 @@ const EDIT_KEYS: Readonly<Record<string, string>> = { q: 'quit', z: 'undo', 'shi
 
 /** What key `name` does already where `row`'s hot key would work. */
 function fixedUse(name: string, row: Setting, platform: ShellPlatform): string | undefined {
-  if (row.scope && name === 'f2') return i18n.t('settingsItems:messages.hotkeyRename');
+  if (name === 'f2') return i18n.t('settingsItems:messages.hotkeyRename');
+  // QuickInputBox takes J with either key; on Windows `command` is no hot key at all.
+  if (!row.scope && (name === 'command+j' || name === 'control+j')) return i18n.t('settingsItems:messages.hotkeyOpenChat');
   const id = Object.entries(EDIT_KEYS).find(([key]) => {
     const parts = key.split('+'), last = parts.pop()!;
     return name === (platform === 'windows' ? ['control', ...parts, last] : [...parts, 'command', last]).join('+');

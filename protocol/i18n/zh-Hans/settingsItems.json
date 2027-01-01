@@ -455,6 +455,7 @@
     "cannotSet": "「{{label}}」不可设为 {{value}}：{{allowed}}",
     "hotkeyTaken": "{{keys}} 已被「{{other}}」占用",
     "hotkeyRulePage": "须使用字母、数字、标点、方向键左右、Home、End、空格或 F1–F12，可以加修饰键",
-    "hotkeyRename": "重命名"
+    "hotkeyRename": "重命名",
+    "hotkeyOpenChat": "转到对话页"
   }
 }
