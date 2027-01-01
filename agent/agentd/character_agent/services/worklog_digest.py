@@ -56,7 +56,7 @@ def _pieces(rows, now, offstage):
         entries = carried + piece["entries"]
         carried = []
         if piece["closed"] and _small(entries):
-            if piece["cut"] != "midnight" and index + 1 < len(pieces):
+            if index + 1 < len(pieces) and _day(pieces[index + 1]["entries"][0]["at"]) == _day(entries[0]["at"]):
                 carried = entries
             continue
         kept.append({**piece, "entries": entries})

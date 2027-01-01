@@ -61,6 +61,12 @@ class WorkLogDigestTest(unittest.TestCase):
         told = lambda s: (s["kind"], s["session_key"], s["start"], s["sources"])  # noqa: E731
         self.assertEqual((told(first), later["sources"]), (told(before), [3, 4]))
 
+    def test_a_step_late_one_day_is_no_part_of_the_next_days_work(self):
+        night = self.entry(T0 + 13 * 60 * MIN, "tool_end", bash("ls", "ok"), tool="Bash")
+        work = self.work(T0 + 24 * 60 * MIN, 30)
+        [segment] = segments([night, *work], [], T0 + 30 * 60 * MIN)
+        self.assertEqual((segment["start"], night["id"] in segment["sources"]), (work[0]["at"], False))
+
     def test_a_short_session_waits_for_the_others_of_its_hour_that_still_work(self):
         rows = self.short("s1") + [self.entry(T0 + 55 * MIN, "prompt_submit", {"prompt": "查日志"}, session="s2")]
         told = lambda now: [(s["kind"], s["sessions"]) for s in segments(rows, [], T0 + now * MIN) if s["closed"]]  # noqa: E731
