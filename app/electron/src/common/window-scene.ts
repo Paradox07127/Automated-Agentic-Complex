@@ -104,10 +104,10 @@ export class WindowSpeeds {
     const next = new Map<number, number>();
     for (const [id, reads] of this.reads) {
       const first = reads[0], last = reads.at(-1);
-      const moves = reads.filter((r, i) => i > 0 && r.left !== reads[i - 1]!.left && r.right !== reads[i - 1]!.right).length;
-      if (!first || !last || now - last.t > SPEED.over || moves < 2) continue;
+      if (!first || !last || now - last.t > SPEED.over) continue;
       const left = last.left - first.left, right = last.right - first.right;
-      if (left * right <= 0) continue;
+      const moves = reads.filter((r, i) => i > 0 && (r.left - reads[i - 1]!.left) * left > 0 && (r.right - reads[i - 1]!.right) * right > 0).length;
+      if (left * right <= 0 || moves < 2) continue;
       const v = Math.sign(left) * Math.min(Math.abs(left), Math.abs(right)) / (last.t - first.t);
       if (Math.abs(v) >= SPEED.step / 2) next.set(id, Math.round(v / SPEED.step) * SPEED.step);
     }

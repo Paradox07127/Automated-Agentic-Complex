@@ -8,7 +8,7 @@ function setup(over: Partial<SwitchPorts> = {}) {
   const now = { agentd: null as string | null, renderer: null as string | null, saved: null as string | null };
   const sw = new CharacterSwitch({
     agentdRunning: () => true,
-    setAgentdCharacter: async (id) => { now.agentd = id; return { kind: 'changed', changed: true }; },
+    setAgentdCharacter: async (id) => { now.agentd = id; return { kind: 'changed' }; },
     readAgentd: async () => null, setCharacter: () => false, prepareCharacter: () => {}, restartAvatar: (id) => { now.renderer = id; }, persist: (id) => { now.saved = id; return true; }, remembered: () => now.saved,
     restartAgentd: () => {}, passOver: (id) => id, renderable: () => true, known: () => true, log: () => {}, record: () => {}, ...over,
   });
@@ -132,7 +132,7 @@ test('agentd keeps speaking as the old character until the new one stands, and o
   const asked: string[] = [];
   let up = true;
   const { sw } = setup({ setCharacter: () => true, agentdRunning: () => up,
-    setAgentdCharacter: async (id) => { asked.push(id); return asked.length === 1 ? { kind: 'failed', reason: 'socket hang up' } : { kind: 'changed', changed: true }; } });
+    setAgentdCharacter: async (id) => { asked.push(id); return asked.length === 1 ? { kind: 'failed', reason: 'socket hang up' } : { kind: 'changed' }; } });
   sw.avatar({ kind: 'current', id: 'a' });
   sw.agentdReported('a');
   const failing = sw.switchOutcome('b');

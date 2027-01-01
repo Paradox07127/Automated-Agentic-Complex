@@ -48,8 +48,7 @@ const isAction = (r: TimelineRecord): boolean => r.kind !== 'focus' && r.kind !=
 export function toTarget(raw: unknown): TimelineTarget | null {
   const o = asObject(raw);
   if (!o) return null;
-  return { role: str(o.role), subrole: str(o.subrole), title: str(o.title) ?? str(o.label), description: str(o.description),
-    identifier: str(o.identifier), value: str(o.value) };
+  return { role: str(o.role), subrole: str(o.subrole), title: str(o.label), description: null, identifier: null, value: str(o.value) };
 }
 
 /** `allowText` is share_screen_text (the recorder runs only with plugins.screen_awareness on); `allowTypedText` share_typed_text;

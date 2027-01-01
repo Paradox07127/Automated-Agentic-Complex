@@ -8,7 +8,7 @@ import {
 } from '../../common/c3.ts';
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import {
-  aboveRects, DesktopSurfaces, DOCK_WINDOW_ID, firstInteractive, nearCapsules, PassThroughCache, readHitChain, readScreens, readWindows, sameList,
+  aboveRects, DesktopSurfaces, DOCK_WINDOW_ID, firstInteractive, keepsDown, nearCapsules, PassThroughCache, readHitChain, readScreens, readWindows, sameList,
   type SurfaceInput, type SurfaceMessage, type SurfaceScreen, type SurfaceWindow, SurfaceTracking, TRACKING,
 } from '../../common/surfaces.ts';
 import { AvatarBody } from '../renderer/body.ts';
@@ -383,7 +383,7 @@ export class SurfaceSource {
     const listed = c.coverSurfaces.all.filter((w) => w.window_id !== DOCK_WINDOW_ID);
     const windows = sceneWindows(listed, body, visual, speeds);
     const scene: WindowScene = {
-      display_id: c.displayId, y_down: y(1, 0, 0) > y(0, 0, 0), body, visual, her,
+      display_id: c.displayId, y_down: keepsDown(y), body, visual, her,
       attached_visible: attached ? visibleShare(body, above ?? []) : null,
       window_drag: pressed !== null && c.pressMoved,
       front: this.front(c, input, body),

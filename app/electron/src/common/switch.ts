@@ -18,7 +18,7 @@ export type CharacterEvent =
   | { kind: 'failed'; id: string; reason: string; detail?: string };
 
 type Refused = { kind: 'rejected'; status: number; reason: string; detail?: string } | { kind: 'failed'; reason: string };
-type SetResult = { kind: 'changed'; changed: boolean } | Refused;
+type SetResult = { kind: 'changed' } | Refused;
 
 export interface SwitchPorts {
   agentdRunning(): boolean;
@@ -69,7 +69,7 @@ export function agentdSwitchPorts(agentd: Pick<AgentdApi, 'json'>):
     setAgentdCharacter: async (id) => {
       try {
         const { status, body } = await agentd.json('POST', '/character', { id });
-        if (status === 200 && typeof body?.changed === 'boolean') return { kind: 'changed', changed: body.changed };
+        if (status === 200) return { kind: 'changed' };
         const detail = detailOf(body?.detail);
         return { kind: 'rejected', status, reason: typeof body?.error === 'string' ? body.error : '', ...(detail !== undefined && { detail }) };
       } catch (e) {

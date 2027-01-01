@@ -134,7 +134,7 @@ export class TypingCoalescer {
  *  newer than the sample's. A browser shares one pid across windows, so the sample is trusted only when the titles agree. */
 export function captureWindow(r: Pick<TimelineRecord, 'app' | 'bundle_id' | 'pid' | 'window_title'>, front: AttentionWindow | null,
   frontIncognito: boolean | null, secureInput: boolean): CaptureWindow {
-  const samePid = front?.pid === r.pid, same = samePid && (r.window_title === null || r.window_title === front.title);
+  const samePid = front?.pid === r.pid && front.bundleId === r.bundle_id, same = samePid && (r.window_title === null || r.window_title === front.title);
   const window: AttentionWindow = { app: r.app, bundleId: r.bundle_id, exe: samePid ? front.exe : null, pid: r.pid,
     windowId: samePid ? front.windowId : null, title: r.window_title ?? (same ? front.title : null), urlHost: same ? front.urlHost : null };
   return { window, incognito: same ? frontIncognito : (mayBePrivate(window.bundleId, window.exe) ? null : false), secureInput };

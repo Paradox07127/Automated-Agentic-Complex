@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { WindowSpeeds } from '../src/common/window-scene.ts';
 import { test } from 'node:test';
 import { appKitY, type AttentionSample, type HelperY, helperY } from '../src/common/attention.ts';
 import type { Box } from '../src/common/c3.ts';
@@ -269,6 +270,14 @@ test('a scene tells how fast a window moves sideways: 0 for one that grows, jump
   await run([{ x: 400 }]);
   await s.step(100);
   assert.equal(told(), 0, 'one jump');
+});
+
+test('a jump that is put right by a small step back is no movement', () => {
+  const speeds = new WindowSpeeds();
+  for (const [t, x] of [[0, 0], [0.05, 470], [0.1, 468]] as const) {
+    speeds.read([{ window_id: 640, generation: 1, frame: { x, y: 0, w: 300, h: 700 } } as SurfaceWindow], t);
+  }
+  assert.deepEqual([...speeds.at(0.1)], []);
 });
 
 test('a window that comes at her fast is in the scene before it is near her, and agentd\'s hit goes to the renderer once', async () => {

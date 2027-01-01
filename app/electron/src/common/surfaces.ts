@@ -71,7 +71,7 @@ function merge(ranges: Range[]): Range[] {
 }
 
 /** Windows keeps the helper's y pointing down. */
-const keepsDown = (y: HelperY) => y(1, 0, 0) > y(0, 0, 0);
+export const keepsDown = (y: HelperY) => y(1, 0, 0) > y(0, 0, 0);
 
 function surfaceEdges(f: Box, covers: Box[], screens: Box[], down: boolean): SurfaceWindow['edges'] {
   const lines: [SurfaceWindow['edges'][number]['side'], number, Range, boolean][] = [

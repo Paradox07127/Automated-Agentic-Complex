@@ -93,4 +93,7 @@ test('captureWindow trusts the front sample only for the same pid and title; ano
     const w = captureWindow(record({ bundle_id: 'com.apple.Safari', ...over }), tab, incognito, false);
     assert.deepEqual([w.window.title, w.window.urlHost, w.incognito], [title, host, kept], JSON.stringify(over));
   }
+  // Two Store apps run their windows under one pid.
+  const store = front({ bundleId: 'Second_1!App', exe: 'second.exe' });
+  assert.equal(captureWindow(record({ bundle_id: 'First_0!App', pid: store.pid }), store, false, false).window.exe, null);
 });

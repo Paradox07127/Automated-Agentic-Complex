@@ -24,7 +24,7 @@ function switching() {
     toDip: (r) => ({ x: r.x, y: r.y, width: r.w, height: r.h }), screen: () => ({ x: 0, y: 0, w: 1440, h: 900 }),
     names: (id) => ({ name: id, en: '' }), enabled: () => options.enabled && !options.hidden, log() {} });
   const sw = new CharacterSwitch({
-    agentdRunning: () => false, setAgentdCharacter: async () => ({ kind: 'changed', changed: true }), readAgentd: async () => null,
+    agentdRunning: () => false, setAgentdCharacter: async () => ({ kind: 'changed' }), readAgentd: async () => null,
     setCharacter: () => true, prepareCharacter() {}, restartAvatar() {}, restartAgentd() {}, persist: () => true, remembered: () => null, passOver: id => id,
     renderable: () => !options.hidden, known: () => true, log() {}, record() {},
   });
