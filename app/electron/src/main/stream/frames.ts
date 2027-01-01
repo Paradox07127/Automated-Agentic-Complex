@@ -185,6 +185,14 @@ function showing(windows: Listed, i: number, refused: number[]): Rect[] {
   return shows;
 }
 
+/** `w` over the window `of` is a part of it: what opens over a window, as a menu or a popover, has no title, and a sheet that has one
+ *  hangs centred from its window, with another width and its top no higher. Any other titled one is another document. */
+function partOf(w: Listed[number], of: Listed[number]): boolean {
+  const a = w.bounds, b = of.bounds;
+  return w.pid === of.pid && overlaps(a, b) &&
+    (!w.title || a.y >= b.y && a.width !== b.width && Math.abs(a.x + a.width / 2 - b.x - b.width / 2) <= 1);
+}
+
 /** The points `a` and `b` share. */
 function area(a: Rect, b: Rect) {
   return Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) *
@@ -214,6 +222,8 @@ class Pages {
 }
 
 interface Look {
+  /** What it is for goes on; once it does not, no page is read and no capture moved. */
+  current(): boolean;
   retained?: DesktopFrame['target'];
   pages: Pages;
   /** The browser windows a picture just taken shows: each is read anew, and no other one is read or shown. */
@@ -224,19 +234,20 @@ interface Look {
 }
 
 async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snapshot> {
-  const { retained, pages, shown: taken, only, on } = look;
+  const { current, retained, pages, shown: taken, only, on } = look;
   // Hidden before the titled window list is read; checked again after it.
   if (p.hidden()) throw new Error('paused');
   const canvas = p.drawing(), barFocused = p.panelFocused();
   const [list, lock] = await Promise.all([
     p.helper.request('windows.list', { include_titles: true }),
-    p.helper.request('attention.sample', { signals_only: true, include_media: false }),
+    // One window shows by being in front, and the last sample may still name the one before.
+    p.helper.request('attention.sample', { signals_only: !only, include_media: false }),
   ]);
   const sample = p.front();
   // The panel took or gave back the focus during the reads: which window is in front is not known for now; the caller reads again.
   if (barFocused !== p.panelFocused()) throw Object.assign(new Error('paused'), { refocused: true });
   const locked = lock.ok ? lock.result.locked : !!sample && Date.now() / 1000 - sample.ts > SAMPLE_FRESH_S;
-  if (!sample || p.hidden() || sample.locked || sample.asleep || locked || !list.ok) throw new Error('paused');
+  if (!current() || !sample || p.hidden() || sample.locked || sample.asleep || locked || !list.ok || only && !lock.ok) throw new Error('paused');
   const listed = listWindows(list.result);
   if (!listed.length || listed.length !== list.result.windows.length) throw new Error('paused');
   const drawing = p.drawing(), own = p.ownPids();
@@ -244,7 +255,8 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
   // and never use that mismatched list to decide that a window disappeared.
   if (retryCanvas && canvas !== drawing) return snapshot(p, look, false);
   const { windows, avatar } = apart(p, listed, drawing);
-  const front = sample.front;
+  const now = only && lock.ok ? lock.result.front : null;
+  const front = only ? now && { pid: now.pid, windowId: now.window?.window_id ?? null, bundleId: now.app_id } : sample.front;
   const owners = windows.map((_, i) => pageOwner(windows, i));
   // A browser's list or bubble in front is no other view than the page it belongs to.
   const at = owners[windows.findIndex(w => w.pid === front?.pid && w.windowId === front.windowId)] ?? -1;
@@ -260,7 +272,7 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
   const apps = windows.map((w, i) => ({ appId: w.appId ?? (i === at ? front!.bundleId : null), exe: w.exe }));
   const browsers = apps.map(a => browserOf(a) != null);
   /** Whether a browser window behind can show at all. */
-  const inView = (w: Listed[number], i: number) => only ? i < at && w.pid === front!.pid && overlaps(w.bounds, windows[at].bounds)
+  const inView = (w: Listed[number], i: number) => only ? i < at && partOf(w, windows[at])
     : !windows.slice(0, i).some(v => v.opaque && contains(v.bounds, w.bounds));
   const rules = p.blacklist(), unasked: Tab = { host: null, incognito: null };
   // Only the user's excluded sites need a page. Null: a window that does not show, which stays hidden unread.
@@ -270,6 +282,7 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
     if (!waited[i] && !windows.some((v, j) => owners[j] === i && inView(v, j))) return null;
     return pages.get(w) ?? pages.read(w, apps[i]);
   }));
+  if (!current()) throw new Error('paused');
   const tabs = owners.map(i => read[i]);
   const blocked: Rect[] = [], visible: Rect[] = [], refused: number[] = [], shows = new Set<number>();
   // `page` never leaves the shell. A changed tab must retire the old view even in the same browser window.
@@ -302,10 +315,10 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
   }
   const closed = refused.map(i => windows[i].bounds);
   if (only) {
-    // The front window alone, with its app's own windows over it (a menu, a sheet).
+    // The front window alone, with the parts of it that lie over it.
     const under = windows.findIndex(w => w.windowId === target?.windowId && w.pid === target.pid);
-    const shown = windows.flatMap((w, i) => target && i <= under && w.pid === target.pid && !refused.includes(i) &&
-      overlaps(w.bounds, target.bounds) ? [i] : []);
+    const shown = windows.flatMap((w, i) => !refused.includes(i) &&
+      (i === under || i < under && partOf(w, windows[under])) ? [i] : []);
     visible.splice(0, visible.length, ...shown.map(i => windows[i].bounds));
     refused.splice(0, refused.length, ...windows.flatMap((w, i) => !shown.includes(i) && visible.some(v => overlaps(w.bounds, v)) ? [i] : []));
     blocked.length = 0;
@@ -459,7 +472,7 @@ export class FrameHub {
       let canvas = this.p.drawing(), hidden: number | null = null;
       const pages = new Pages(this.p.helper);
       const desktopSnapshot = async (shown?: ReadonlySet<number>) => {
-        const read = () => snapshot(this.p, { retained: this.focus, pages, shown, only: o.only, on: this.aside });
+        const read = () => snapshot(this.p, { current, retained: this.focus, pages, shown, only: o.only, on: this.aside });
         const view = await read().catch((e: unknown) => {
           if (e instanceof Error && e.message === 'paused' && !this.p.hidden() &&
               (this.p.panelFocused() || (e as { refocused?: boolean }).refocused)) return null;
@@ -715,12 +728,13 @@ export class FrameHub {
   // unshared or spanning window requires the native single-window observation instead.
   async control(target: ControlTarget): Promise<string | null> {
     const view = this.desktop;
-    const tile = view?.tiles.find(t => contains(t.bounds, target.frame)), look = { only: this.only, on: this.aside, retained: this.focus,
+    const tile = view?.tiles.find(t => contains(t.bounds, target.frame));
+    const current = () => this.desktop === view && view?.epoch === this.epoch, look = { current, only: this.only, on: this.aside, retained: this.focus,
       pages: new Pages(this.p.helper), shown: new Set([target.windowId]) };
     if (!view || !tile || this.p.hidden()) return null;
     const valid = (s: Snapshot) => {
       const index = s.windows.findIndex(w => w.windowId === target.windowId && w.pid === target.pid);
-      return this.desktop === view && view.epoch === this.epoch && index >= 0 && s.target?.windowId === target.windowId
+      return current() && index >= 0 && s.target?.windowId === target.windowId
         && s.target.pid === target.pid && sameBounds(s.target.bounds, target.frame)
         && !s.windows.slice(0, index).some(w => overlaps(w.bounds, target.frame))
         && !s.whole.some(b => overlaps(b, target.frame));

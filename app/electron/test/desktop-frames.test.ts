@@ -29,7 +29,8 @@ function fixture(panelBounds: () => typeof target | null = () => null) {
     rules: parseBlacklist({ bundle_ids: ['secret'] }),
     displays: [{ id: 'one', bounds: left, points: 1280 }, { id: 'two', bounds: right, points: 1920 }], ops: [] as string[], avatarExcluded: false, shares: [] as boolean[],
     screens: [{ id: 'one', bounds: left, points: 1280 }, { id: 'two', bounds: right, points: 1920 }],
-    front: { front: { windowId: 42, pid: 10, bundleId: 'editor' } } as AttentionSample, bar: null as number | null,
+    /** `sampled`: the last sample of the attention beat, where it is older than `front`. */
+    front: { front: { windowId: 42, pid: 10, bundleId: 'editor' } } as AttentionSample, sampled: null as AttentionSample | null, bar: null as number | null,
     browserTab: { ok: true, result: { url_host: 'example.com', incognito: false } } as Tab | ((windowId: unknown) => Tab | Promise<Tab>) };
   const reader: ConstructorParameters<typeof FrameHub>[0]['reader'] = {
     async sources(ids) { tracks.push(ids); },
@@ -60,12 +61,14 @@ function fixture(panelBounds: () => typeof target | null = () => null) {
         return { ok: true, result: { windows } };
       }
       if (op === 'browser.front_tab') return typeof h.browserTab === 'function' ? h.browserTab(params.window_id) : h.browserTab;
-      return h.probe ? { ok: true, result: { focus_clear: false, secure_input: true, locked: h.locked } } : { ok: false, error: { code: 'timeout', message: '' } };
+      const { front } = h.front;
+      return h.probe ? { ok: true, result: { focus_clear: false, secure_input: true, locked: h.locked, front: params.signals_only || !front ? null
+        : { pid: front.pid, app_id: front.bundleId, window: { window_id: front.windowId } } } } : { ok: false, error: { code: 'timeout', message: '' } };
     } },
     ownPids: () => [process.pid, 271], drawing: () => h.drawing, avatar: () => h.avatar, uncaptured: ids => { h.asked.push(ids); return ids.filter(id => h.leftOut.includes(id)); }, avatarExcluded: () => h.avatarExcluded, sharing: on => { h.shares.push(on); }, panelBounds, panelWindow: () => h.bar,
     panelFocused: () => h.panel, paused: () => h.paused, hidden: () => h.hidden,
     blacklist: () => h.rules,
-    front: () => h.front,
+    front: () => h.sampled ?? h.front,
   });
   /** Shares until its `stop`; pictures come at a request's pace. */
   const share = (send: (frame: DesktopFrame) => Promise<void>, failed: (reason: string) => void, over: Partial<ShareOptions> = {}) =>
@@ -440,6 +443,85 @@ test('the window in front alone shows, on its own display: what is over it is ma
     assert.deepEqual(tracks, [['one'], ['two']]);
     assert.deepEqual(requests.map(r => [r.allowed, r.masks]), [[[target], [over.bounds]], [[menu.bounds, target], [over.bounds]]]);
   } finally { stop(); }
+});
+
+test('sharing one window, a look goes by the window in front now and never shows another document of the app over it', async () => {
+  const { h, hub, reader, requests } = fixture(), frames: DesktopFrame[] = [], step = Promise.withResolvers<void>(), done = Promise.withResolvers<void>();
+  const note = { ...foreground, title: 'Note' }, letter = { ...foreground, window_id: 44, title: 'Private letter', bounds: { x: 200, y: 100, width: 900, height: 400 } };
+  const sheet = { ...letter, window_id: 45, title: 'Save', bounds: { x: 350, y: 110, width: 600, height: 300 } };
+  h.windows = [note];
+  h.sampled = h.front;
+  const share = hub.share({ side: 2576, only: true, chosen: () => null, busy: () => false }, async frame => {
+    frames.push(frame);
+    if (frames.length === 1) step.resolve();
+    else done.resolve();
+    return true;
+  }, () => {});
+  try {
+    await step.promise;
+    await settle();
+    // The user goes to the other document: the screen tells of it before the next beat does.
+    h.windows = [sheet, letter, note];
+    h.front = { front: { windowId: 44, pid: 10, bundleId: 'editor' } } as AttentionSample;
+    reader.changed!();
+    await done.promise;
+    assert.deepEqual(frames.map(f => f.target?.windowId), [42, 44]);
+    assert.deepEqual(requests.at(-1)!.allowed, [sheet.bounds, letter.bounds], 'its sheet shows with it');
+  } finally { share.stop(); }
+
+  // The list already has the other document on top while the first is still said to be in front.
+  const between = fixture(), sent = Promise.withResolvers<void>();
+  between.h.windows = [letter, note];
+  const stop = between.share(async () => sent.resolve(), () => {}, { only: true });
+  try {
+    await sent.promise;
+    assert.deepEqual([between.requests[0].allowed, between.requests[0].masks], [[target], [letter.bounds]]);
+  } finally { stop(); }
+});
+
+test('sharing one window, its sheet shows with it at any size, and a larger document centred over it does not', async () => {
+  // Over the window at 10, 20 of 960 by 540.
+  for (const [bounds, shows] of [
+    [{ x: 190, y: 50, width: 600, height: 700 }, true],
+    [{ x: 0, y: 50, width: 980, height: 300 }, true],
+    [{ x: 0, y: 10, width: 980, height: 600 }, false],
+    [{ x: 10, y: 50, width: 960, height: 540 }, false],
+  ] as const) {
+    const { h, share, requests } = fixture(), sent = Promise.withResolvers<void>();
+    const over = { ...foreground, window_id: 45, title: 'Save', bounds };
+    h.windows = [over, foreground];
+    const stop = share(async () => sent.resolve(), sent.reject, { only: true });
+    try {
+      await sent.promise;
+      assert.deepEqual([requests[0].allowed, requests[0].masks], shows ? [[bounds, target], []] : [[target], [bounds]], JSON.stringify(bounds));
+    } finally { stop(); }
+  }
+});
+
+test('a look at a still screen asks the helper twice, at whole displays and at one window', async () => {
+  for (const only of [false, true]) {
+    const { h, share } = fixture(), first = Promise.withResolvers<void>();
+    const stop = share(async () => { h.still = true; first.resolve(); }, () => {}, { only });
+    await first.promise;
+    await settle();
+    h.ops.length = 0;
+    const second = Promise.withResolvers<void>();
+    h.onDraw = second.resolve;
+    await second.promise;
+    stop();
+    assert.deepEqual(h.ops, ['windows.list', 'attention.sample']);
+  }
+});
+
+test('a share that stops while the windows are read asks for no page and moves no capture', async () => {
+  const { h, share } = fixture();
+  h.rules = parseBlacklist({ domains: ['bank.example'] });
+  h.windows = [{ ...foreground, app_id: 'com.google.Chrome', app_name: 'Google Chrome' }];
+  let stop = () => {};
+  h.onList = () => stop();
+  stop = share(async () => {}, () => {});
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.deepEqual([h.ops, h.asked], [['windows.list', 'attention.sample'], []]);
 });
 
 test('a window that may not be shared is reported once and the share goes on with the next one', async () => {
