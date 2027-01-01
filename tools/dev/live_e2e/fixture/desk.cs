@@ -1,10 +1,11 @@
-// desk.swift on Windows: places the run's windows and reads them back. The only input it posts is the mouse move of nudge. Boxes are in 96-DPI pixels.
-//   desk watch                              one line {"t", "ours"} per keyboard or mouse event, ours when the helper made it; the first line has "idle"
+// desk.swift on Windows: places the run's windows and reads them back. The only input it posts is the mouse moves of nudge and shake. Boxes are in 96-DPI pixels.
+//   desk watch                              one line {"t", "ours"} per keyboard or mouse event but those of nudge and shake, ours when the helper made it; the first line has "idle"
 //   desk windows <pid>                      {"windows": [{id, title, frame}]}
 //   desk place <pid> <window> <x> <y> <w> <h>   moves, sizes and brings the window to the front
 //   desk close <pid> <window>               asks it to close
 //   desk read <pid> <window>                {"title", "texts"}: every control's name, and its value after it
-//   desk nudge                              moves the mouse as slightly as a hand may
+//   desk nudge [<x> <y>]                    moves the mouse as slightly as a hand may, or with one event to a place
+//   desk shake <seconds>                    small and large moves around where the pointer is, no button, no pause over 60 ms
 //   desk front                              {"pid", "bundle", "window", "title"} of the front window; window 0 for the desktop and the taskbar
 //   desk apps                               {"apps": {pid: executable}} of the processes with a window
 // C# 5, as Windows PowerShell's Add-Type compiles it.
@@ -28,6 +29,7 @@ public static class Desk {
     [StructLayout(LayoutKind.Sequential)]
     struct LastInput { public uint size, time; }
     [DllImport("user32.dll")] static extern void mouse_event(uint flags, int dx, int dy, uint data, UIntPtr extra);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
     [DllImport("user32.dll")] static extern uint GetDpiForSystem();
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc each, IntPtr data);
@@ -52,6 +54,9 @@ public static class Desk {
     [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
     const long MARKER = 0x44464355;  // win32::kInputMarker in app/helpers/windows
+    const uint TESTER = 0x54455354;  // on the moves of nudge and shake: to the product they are the user's, to watch nobody's
+    const uint MOVE = 1, ABSOLUTE = 0x8000, VIRTUAL_DESK = 0x4000;
+    static readonly int[,] Shaking = { { 3, 2 }, { -3, -2 }, { 90, 40 }, { -60, 30 }, { 2, -3 }, { -30, -70 } };
     const int SW_MINIMIZE = 6, SW_RESTORE = 9, CLOAKED = 14;
     const uint WM_CLOSE = 0x10, GW_OWNER = 4, NOZORDER_NOACTIVATE = 0x14;
 
@@ -136,8 +141,21 @@ public static class Desk {
     }
 
     static void Seen(int code, long extra) {
-        if (code == 0) Events.Add(new Dictionary<string, object> {
+        if (code == 0 && (extra & 0xffffffff) != TESTER) Events.Add(new Dictionary<string, object> {
             { "t", (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds }, { "ours", (extra & 0xffffffff) == MARKER } });
+    }
+
+    static void Move(int dx, int dy) {
+        mouse_event(MOVE, dx, dy, 0, new UIntPtr(TESTER));
+        Thread.Sleep(16);
+    }
+
+    // The system takes a place as 65536ths of all displays and rounds down to a pixel.
+    static int Share(double at, int origin, int size) { return (int)Math.Ceiling(Math.Floor(at - GetSystemMetrics(origin)) * 65536 / GetSystemMetrics(size)); }
+
+    // In screen pixels, by one event.
+    static void Put(double x, double y) {
+        mouse_event(MOVE | ABSOLUTE | VIRTUAL_DESK, Share(x, 76, 78), Share(y, 77, 79), 0, new UIntPtr(TESTER));
     }
 
     static List<string> Texts(IntPtr window) {
@@ -154,7 +172,8 @@ public static class Desk {
     public static int Main(string[] args) {
         SetProcessDpiAwarenessContext(new IntPtr(-4));  // per monitor, version 2
         try {
-            IntPtr window = args.Length > 2 ? new IntPtr(long.Parse(args[2])) : IntPtr.Zero;
+            IntPtr window = args.Length > 2 && args[0] != "nudge" ? new IntPtr(long.Parse(args[2])) : IntPtr.Zero;
+            double scale = GetDpiForSystem() / 96.0;
             switch (args.Length > 0 ? args[0] : "") {
                 case "watch": Watch(); break;
                 case "windows":
@@ -165,7 +184,6 @@ public static class Desk {
                     Emit(new Dictionary<string, object> { { "windows", rows } });
                     break;
                 case "place":
-                    double scale = GetDpiForSystem() / 96.0;
                     int[] box = new int[4];
                     for (int i = 0; i < 4; i++) box[i] = (int)(double.Parse(args[3 + i]) * scale);
                     SetWindowPos(window, IntPtr.Zero, box[0], box[1], box[2], box[3], NOZORDER_NOACTIVATE);
@@ -175,8 +193,23 @@ public static class Desk {
                 case "close": Emit(new Dictionary<string, object> { { "posted", PostMessageW(window, WM_CLOSE, IntPtr.Zero, IntPtr.Zero) } }); break;
                 case "read": Emit(new Dictionary<string, object> { { "title", Title(window) }, { "texts", Texts(window) } }); break;
                 case "nudge":
-                    for (int i = 0; i < 3; i++) { mouse_event(1, 3, 2, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(16); }  // MOUSEEVENTF_MOVE
+                    if (args.Length == 3)
+                        Put(double.Parse(args[1]) * scale, double.Parse(args[2]) * scale);
+                    else
+                        for (int i = 0; i < 3; i++) Move(3, 2);
                     Emit(new Dictionary<string, object> { { "nudged", true } });
+                    break;
+                case "shake":
+                    DateTime until = DateTime.UtcNow.AddSeconds(double.Parse(args[1]));
+                    while (DateTime.UtcNow < until) {
+                        System.Drawing.Point from = Cursor.Position;
+                        for (int i = 0; i < Shaking.GetLength(0); i++) Move(Shaking[i, 0], Shaking[i, 1]);
+                        // The system's pointer acceleration scales the moves apart: without this the pointer wanders off.
+                        // Farther than the moves reach, she put it there: it shakes on from that place.
+                        if (Math.Abs(Cursor.Position.X - from.X) + Math.Abs(Cursor.Position.Y - from.Y) < 200 * scale) Put(from.X, from.Y);
+                        Thread.Sleep(16);
+                    }
+                    Emit(new Dictionary<string, object> { { "shaken", true } });
                     break;
                 case "front":
                     IntPtr front = GetForegroundWindow();

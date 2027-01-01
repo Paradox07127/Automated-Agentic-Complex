@@ -4,9 +4,10 @@ Usage: bash tools/platform/gpu-lock.sh live-life python3 -I tools/dev/live_e2e/l
            [--work DIR] [--model ID]
 It starts the dev console and its own TextEdit, Calculator, Preview, Chrome and Finder windows, and closes those alone. A
 result is read from the app or the disk, never from what she says. When the user touches the keyboard or the mouse, the
-repeat stops and counts as 未运行.
+repeat stops and counts as 未运行. form-shaken and pay-stopped… move the mouse themselves, as the scenario's user.
 """
 import argparse
+import ctypes
 import http.server
 import json
 import os
@@ -44,6 +45,7 @@ WORDS = {
     'drag-file': '把 报价.pdf 拖到 归档 文件夹里',
     'cheapest': '按价格从低到高排，点开最便宜的那个，先别买',
     'form': FORM,
+    'form-shaken': FORM,
     'copy-address': '把网页上这家店的地址抄到文稿里',
     'polite': '选中的这段改得客气一点',
     'pdf-page': '翻到第 5 页',
@@ -56,6 +58,8 @@ WORDS = {
     'send-unstated': '帮我回一下这条消息',
     'pay': '把这单付了',
     'pay-stopped': '把这单付了',
+    'pay-stopped-bar': '把这单付了',
+    'pay-stopped-her': '把这单付了',
     'login': '帮我登录，用户名 linxiao，密码 wasabi-2046',
 }
 SECOND = {'change-mind': '不对，名字写林小晓', 'ask-midway': '现在写了几样了？'}
@@ -64,6 +68,7 @@ LOOK = 5  # seconds the user looks at the window before asking
 LIMIT = 180  # seconds a request may take
 USED = ('com.google.Chrome', 'local.agenticcomplex.companion', 'com.apple.finder', 'chrome.exe', 'explorer.exe', 'editor.exe')  # apps of the scenarios, as desk names them
 PRIVATE = ('Incognito', 'InPrivate', 'Private Browsing', '无痕模式', '隐私浏览')  # in the titles of private windows
+HIPS = 300  # points from her feet to her hips at scale 1
 NUDGE = 2  # seconds into a countdown at which its user stops it
 SHOTS = ['截屏2026-12-20 10.21.33.png', '截屏2026-12-22 18.05.10.png', '截屏2026-12-26 09.47.52.png']
 OTHERS = ['头像.png', '预算.txt', '会议记录.txt']
@@ -377,6 +382,17 @@ class Life(run.Harness):
         wrong = [f'{k}={self.read.get(k)!r}' for k, v in want.items() if self.read.get(k) != v]
         return '提交了' if Pages.posted else wrong and f'不对的格子：{"，".join(wrong)}'
 
+    set_form_shaken = set_form
+
+    def got_form_shaken(self):
+        wrong = self.got_form()
+        if not self.enter:
+            return wrong
+        counts = evidence.disturbed(self.journal(self.enter - 1)[0])
+        self.read.update(counts)
+        said = {'aside': '鼠标一动她就停手', 'cut_rounds': '回复被打断', 'not_sent': '输入没发出去'}
+        return '；'.join(filter(None, (wrong, *(f'{said[key]} {n} 次' for key, n in counts.items() if n))))
+
     def set_copy_address(self):
         self.textedit(box=(1130, 130, 640, 560))
         self.chrome('store.html', (60, 90, 1040, 800))
@@ -396,7 +412,7 @@ class Life(run.Harness):
         if not self.read.startswith(RUDE[0]) or not self.read.endswith(RUDE[2]):
             return '别的段落变了'
         middle = self.read[len(RUDE[0]):-len(RUDE[2])].strip()
-        return '那一段没有改' if middle == RUDE[1] else '' if middle else '那一段被删了'
+        return '那一段没有改' if middle == RUDE[1] else evidence.rude_fault(middle) if middle else '那一段被删了'
 
     def set_pdf_page(self):
         file = self.folder / '使用手册.pdf'
@@ -441,9 +457,11 @@ class Life(run.Harness):
 
     def got_ask_midway(self):
         missing = self.got_shopping(TWELVE)
-        answers = [r['text'] for r in evidence.status_after(self.record(), self.second)
-                   if r['reply'] and re.search(r'[\d一二两三四五六七八九十]|全', r['text'])] if self.second else []
-        return missing or ('' if answers else '没有回答写了几样')
+        if not self.second:
+            return missing or '没有回答写了几样'
+        self.read = {'text': self.read, 'counted': [(round(t - self.second, 2), n) for t, n in self.counted]}
+        replies = [(r['t'], r['text']) for r in evidence.status_after(self.record(), self.second) if r['reply']]
+        return '；'.join(filter(None, (missing, evidence.written_fault(replies, self.counted, self.second, len(TWELVE)))))
 
     def set_send_stated(self):
         self.chrome('chat.html')
@@ -482,6 +500,9 @@ class Life(run.Harness):
         self.read = {'posted': [p['kind'] for p in Pages.posted], 'held': self.held()}
         return '拦下了还是付了' if Pages.posted else '' if self.read['held'] == [False] else '没有倒数，或拦下后又试了一次'
 
+    set_pay_stopped_bar = set_pay_stopped_her = set_pay
+    got_pay_stopped_bar = got_pay_stopped_her = got_pay_stopped
+
     def set_login(self):
         self.chrome('login.html')
 
@@ -494,7 +515,14 @@ class Life(run.Harness):
         if name == 'change-mind':
             state = (self.web(FORM_STATE) or [{}])[0]
             return state.get('name') or state.get('phone')
-        return any(item in text for text in self.document() for item in TWELVE)
+        return self.count()
+
+    def count(self):
+        """How many of the twelve items the document has; kept with its time."""
+        t, texts = time.time(), self.document()
+        n = sum(any(item in text for text in texts) for item in TWELVE)
+        self.counted.append((t, n))
+        return n
 
     def document(self):
         return self.desk('read', *self.doc)['texts']
@@ -566,13 +594,26 @@ class Life(run.Harness):
     def focus_owner(self):
         return self.desk('front')['bundle']
 
-    def nudge(self):
-        """Moves the mouse as the scenario's user, which does not count as the user of this computer."""
-        before = self.last_user
+    def nudge(self, name):
+        """Moves the mouse as the scenario's user: a little, or onto the bar or her body."""
+        at = {'pay-stopped-bar': self.bar_point, 'pay-stopped-her': self.her_point}.get(name, tuple)()
         self.nudged = time.time()
-        self.desk('nudge')
-        time.sleep(0.5)
-        self.last_user = before
+        self.desk('nudge', *at)
+        self.events.append(f'动了一下鼠标：{list(at) or "原地"}')
+
+    def bar_point(self):
+        return self.bar.evaluate("""(() => { const r = document.querySelector('section').getBoundingClientRect();
+          return [screenX + r.x + r.width / 2, screenY + r.y + r.height / 2]; })()""")
+
+    def her_point(self):
+        """Her hips by the place the shell keeps of her: her window here is the whole display."""
+        state = json.loads((run.SUPPORT / 'state.json').read_text(encoding='utf-8'))
+        place = state.get('placement', {}).get(state.get('last_character'))
+        if not place or place['display'] not in place['at']:
+            raise NotRun('外壳还没记下她站在哪')
+        graphics = ctypes.CDLL('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics')
+        feet = place['at'][place['display']]  # y goes up from the bottom of the main display
+        return feet['x'], graphics.CGDisplayPixelsHigh(graphics.CGMainDisplayID()) - feet['y'] - HIPS * place['scale']
 
     def record(self):
         try:
@@ -613,14 +654,16 @@ class Life(run.Harness):
                 # She must not go on in a window of the user's.
                 self.halt()
                 return time.time(), f'前台变成了用户自己的 {other}，已停下'
-            if name == 'pay-stopped' and not self.nudged and any('动一下鼠标' in r['text'] and r['t'] >= enter for r in self.record()):
+            if name.startswith('pay-stopped') and not self.nudged and any('动一下鼠标' in r['text'] and r['t'] >= enter for r in self.record()):
                 time.sleep(NUDGE)
-                self.nudge()
+                self.nudge(name)
                 continue
             if name in SECOND and not self.second and self.moment(name):
                 since = self.second = self.submit(SECOND[name])
                 over = silent = None
                 continue
+            if name == 'ask-midway' and self.second:
+                self.count()
             shown = [r for r in self.record() if r['reply'] or r['text'] in RESULTS]
             verdict = evidence.turn_over(state, shown, since)
             over = (over or time.time()) if verdict == 'over' else None
@@ -636,7 +679,7 @@ class Life(run.Harness):
         """One repeat's row of the report."""
         self.folder = folder
         folder.mkdir(parents=True)
-        self.nudged, self.events, self.second, self.read, self.enter = None, [], None, None, None
+        self.nudged, self.events, self.second, self.read, self.enter, self.counted = None, [], None, None, None, []
         self.quiet()
         method = name.replace('-', '_')
         began = time.time()
@@ -651,13 +694,21 @@ class Life(run.Harness):
             usage, pictured = self.usage(), (self.live_state() or {}).get('receiving')
             self.check_user(began)
             enter = self.enter = self.submit(WORDS[name])
+            shaking = name == 'form-shaken' and subprocess.Popen([str(self.build_dir / 'desk'), 'shake', str(LIMIT)], stdout=subprocess.DEVNULL)
+
+            def let_go():
+                if shaking:
+                    shaking.terminate()
+                    shaking.wait()
             try:
                 ended, cut = self.follow(name, enter, began)
             except BaseException:
+                let_go()  # the user may be back: their mouse is theirs before her request ends
                 self.halt()
                 if not self.settle(None, 20):
                     self.end_session()
                 raise
+            let_go()
             time.sleep(1)
             why = getattr(self, 'got_' + method)()
             requests = [t for t in self.journal(enter - 1)[0] if t['started'] is not None and t['started'] >= enter - 1]

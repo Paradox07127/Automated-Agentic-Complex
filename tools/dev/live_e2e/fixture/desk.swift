@@ -1,5 +1,5 @@
-// The desktop side of life.py: starts apps of its own, places their windows and reads them back. The only input it posts is the mouse move of nudge.
-//   desk watch                              one line {"t", "ours"} per keyboard or mouse event, ours when the helper made it; the first line has "idle"
+// The desktop side of life.py: starts apps of its own, places their windows and reads them back. The only input it posts is the mouse moves of nudge and shake.
+//   desk watch                              one line {"t", "ours"} per keyboard or mouse event but those of nudge and shake, ours when the helper made it; the first line has "idle"
 //   desk launch <bundle> <file|-> [args]    a new instance of the app; {"pid"}
 //   desk windows <pid>                      {"windows": [{id, title, frame}]}
 //   desk place <pid> <window> <x> <y> <w> <h>   moves, sizes and brings the window to the front
@@ -7,7 +7,8 @@
 //   desk save <pid>                         presses the menu item whose shortcut is Command-S
 //   desk select <pid> <window> <start> <length>  selects characters of the window's text
 //   desk read <pid> <window>                {"title", "texts"}: every text of the window
-//   desk nudge                              moves the mouse as slightly as a hand may
+//   desk nudge [<x> <y>]                    moves the mouse as slightly as a hand may, or with one event to a place
+//   desk shake <seconds>                    small and large moves around where the pointer is, no button, no pause over 60 ms
 //   desk front                              {"pid", "bundle", "window"} of the front app and its focused window
 //   desk apps                               {"apps": {pid: bundle}} of the apps with a Dock icon
 import AppKit
@@ -17,10 +18,41 @@ import ApplicationServices
 func windowNumber(_ element: AXUIElement, _ number: UnsafeMutablePointer<CGWindowID>) -> AXError
 
 let marker: Int64 = 0x454E44464355  // InputWatch.marker in app/helpers/mac
+let tester: Int64 = 0x54455354  // on the moves of nudge and shake: to the product they are the user's, to watch nobody's
 
 func emit(_ value: Any) {
     FileHandle.standardOutput.write(try! JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]) + Data("\n".utf8))
 }
+
+func executable(_ pid: pid_t) -> String? {
+    var path = [CChar](repeating: 0, count: 4096)
+    return proc_pidpath(pid, &path, UInt32(path.count)) > 0 ? String(cString: path) : nil
+}
+
+/// The source's user data can be lost on the way from the HID tap; the process the event came from is not.
+func isTester(_ event: CGEvent) -> Bool {
+    if event.getIntegerValueField(.eventSourceUserData) == tester { return true }
+    let pid = pid_t(truncatingIfNeeded: event.getIntegerValueField(.eventSourceUnixProcessID))
+    return pid > 0 && executable(pid) == executable(getpid())
+}
+
+func moved(from: CGPoint, by dx: Int, _ dy: Int) -> CGEvent {
+    let source = CGEventSource(stateID: .hidSystemState)!
+    source.userData = tester
+    let event = CGEvent(mouseEventSource: source, mouseType: .mouseMoved,
+                        mouseCursorPosition: CGPoint(x: from.x + CGFloat(dx), y: from.y + CGFloat(dy)), mouseButton: .left)!
+    event.setIntegerValueField(.mouseEventDeltaX, value: Int64(dx))
+    event.setIntegerValueField(.mouseEventDeltaY, value: Int64(dy))
+    return event
+}
+
+func move(by dx: Int, _ dy: Int) {
+    moved(from: CGEvent(source: nil)!.location, by: dx, dy).post(tap: .cghidEventTap)
+    usleep(16_000)
+}
+
+/// One round comes back to where it began.
+let shaking = [(3, 2), (-3, -2), (90, 40), (-60, 30), (2, -3), (-30, -70), (-2, 3)]
 
 func fail(_ text: String) -> Never {
     FileHandle.standardError.write(Data((text + "\n").utf8))
@@ -86,7 +118,7 @@ case ("watch", 1):
                                 .leftMouseDragged, .rightMouseDragged, .scrollWheel]
     guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly,
                                       eventsOfInterest: kinds.reduce(0) { $0 | 1 << $1.rawValue }, callback: { _, type, event, _ in
-        if type != .tapDisabledByTimeout && type != .tapDisabledByUserInput {
+        if type != .tapDisabledByTimeout && type != .tapDisabledByUserInput && !isTester(event) {
             emit(["t": Date().timeIntervalSince1970, "ours": event.getIntegerValueField(.eventSourceUserData) == marker])
         }
         return nil
@@ -145,12 +177,18 @@ case ("read", 3):
     emit(["title": attribute(target, kAXTitleAttribute) as? String ?? "", "texts": texts(target)])
 case ("nudge", 1):
     let at = CGEvent(source: nil)!.location
-    for i in 1...3 {
-        CGEvent(mouseEventSource: CGEventSource(stateID: .hidSystemState), mouseType: .mouseMoved,
-                mouseCursorPosition: CGPoint(x: at.x + CGFloat(i) * 3, y: at.y + CGFloat(i) * 2), mouseButton: .left)!.post(tap: .cghidEventTap)
-        usleep(16_000)
-    }
+    for _ in 1...3 { move(by: 3, 2) }
     emit(["from": [at.x, at.y]])
+case ("nudge", 3):
+    guard let x = Double(arguments[1]), let y = Double(arguments[2]) else { fail("no place") }
+    let at = CGEvent(source: nil)!.location
+    move(by: Int((x - at.x).rounded()), Int((y - at.y).rounded()))
+    emit(["from": [at.x, at.y]])
+case ("shake", 2):
+    guard let seconds = Double(arguments[1]) else { fail("no time") }
+    let until = Date(timeIntervalSinceNow: seconds)
+    while Date() < until { for (dx, dy) in shaking { move(by: dx, dy) } }
+    emit(["shaken": seconds])
 case ("front", 1):
     let app = NSWorkspace.shared.frontmostApplication
     let focused = app.flatMap { attribute(AXUIElementCreateApplication($0.processIdentifier), kAXFocusedWindowAttribute) }

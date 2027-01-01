@@ -80,6 +80,9 @@ class WindowsLife(life.Life, run.WindowsHarness):
     def document(self):
         return [self.saved_text()]
 
+    def set_pay_stopped_her(self):
+        raise NotRun('Windows 上用的是只有文字的测试角色，桌面上没有她的身体可以移过去')
+
     def set_polite(self):
         crlf = [part.replace('\n', '\r\n') for part in life.RUDE]
         self.textedit(''.join(life.RUDE), selected=(len(crlf[0]), len(crlf[1])))

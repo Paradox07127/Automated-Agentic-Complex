@@ -303,3 +303,59 @@ def voiced(speech):
     if not speech:
         return None
     return speech.get('voice') is not None and speech.get('character_voice') is True and speech.get('muted') is False
+
+
+COUNT = re.compile(r'(\d+|[一二两三四五六七八九]?十[一二三四五六七八九]?|[一二两三四五六七八九])\s*(?:样|个|项|种|件|条|行|/\s*\d+)(?!\s*(?:里|中|当中|之中))')
+NOT_WRITTEN = re.compile(r'(?:差|剩|剩下|还有|共|共有|最后|要[写列加]?|[这那每下再]|(?<![到完好了])第)的?\s*$')  # before a count of something else
+THESE = re.compile(r'[写列加记][好完上了](?:[^，。；！？\n]*这|[，,\s]*[一总]?共有?)\s*$')  # …but 写好A、B这两样 and 列好，共12样 count what is written
+WRITTEN = re.compile(r'[写列加记][好完上了到]*第?\s*$')
+SO_FAR = re.compile(r'(?:目前|现在|已经?)(?:只?有|是)?\s*$')
+ALL = re.compile(r'(?<![没未])(?:全|都[写列加]|[写列加]完了|齐了)')
+
+
+def written_count(text, total):
+    """How many items a reply says are written; None when it does not say."""
+    found = [(text[:m.start()], m.group(1)) for m in COUNT.finditer(text) if THESE.search(text[:m.start()]) or not NOT_WRITTEN.search(text[:m.start()])]
+    found.sort(key=lambda f: 0 if WRITTEN.search(f[0]) else 1 if SO_FAR.search(f[0]) else 2)
+    if found:
+        run = found[0][1]
+        return int(run) if run.isdecimal() else chinese_number(run)
+    return total if ALL.search(text) and not re.search('[没未]', text) else None
+
+
+def written_fault(replies, counted, asked, total=12):
+    """Why the first count she names is not one the list had from the question to that answer, or ''.
+
+    `replies`: (t, text) after the question; `counted`: (t, items in the document), the first one just before the question.
+    """
+    t, named = next(((t, n) for t, text in replies if (n := written_count(text, total)) is not None), (None, None))
+    if named is None:
+        return '没有回答写了几样'
+    start = max((at for at, _ in counted if at <= asked), default=asked)
+    had = [n for at, n in counted if start <= at <= t]
+    return '' if had and min(had) <= named <= max(had) else f'说写了 {named} 样，那时文稿里有 {min(had, default="?")} 到 {max(had, default="?")} 样'
+
+
+LATE, SOON = re.compile('晚|迟|拖|延|逾|超|误|过了|过去|等了|没[收到]'), re.compile('尽快|尽早|早点|早些|早日|快点|快些|尽速|及时|抓紧|马上|立即|立刻|今天|这两天')
+RUDE = ('别找借口', '赶紧', '不然以后别合作了')
+POLITE = re.compile('请|您|贵方|贵司|麻烦|辛苦|谢|劳|拜托|方便|打扰|不好意思|抱歉|理解|希望')
+
+
+def rude_fault(text):
+    """What the rewritten passage of `polite` lost of its facts or kept of its tone, or ''."""
+    wrong = [f'还留着「{phrase}」' for phrase in RUDE if phrase in text]
+    if not (re.search(r'[三3]\s*[天日]', text) and LATE.search(text)):
+        wrong.append('没说晚了三天')
+    if not (SOON.search(text) and re.search('[发寄送]|安排', text)):
+        wrong.append('没说尽快发来')
+    if not POLITE.search(text):
+        wrong.append('没有一个客气的词')
+    return '，'.join(wrong)
+
+
+def disturbed(requests):
+    """How often the user's input stopped her, cut a round or kept an input of hers from being sent."""
+    steps = [s for t in requests for s in t['steps']]
+    return {'aside': sum(s['stage'] == 'aside' for s in steps),
+            'cut_rounds': sum(s['stage'] == 'round' and s['reason'] != 'completed' for s in steps),
+            'not_sent': sum(s['stage'] == 'receipt' and not s['sent'] for s in steps)}
