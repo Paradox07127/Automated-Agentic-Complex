@@ -5,6 +5,7 @@ import { get, seg } from '../../bridge/agentd';
 import type { TraceTurnResponse } from '../../bridge/agentd-routes.generated';
 import { appNow } from '../../bridge/clock';
 import { useDeskConversations } from '../../data/conversations';
+import { reread } from '../../data/queryClient';
 import { isoWithOffset, type VisualStateKey, type WireConversation } from '../../domain';
 import { DAY } from '../../domain/units';
 import { formatClock, pad2 } from '../../../../protocol/ui-bridge/time.mts';
@@ -35,12 +36,11 @@ export function useTraceRows() {
   });
 }
 
-export function useTraceRow(id: string | null, by: 'turn_id' | 'trace_id', enabled = true) {
+export function useTraceRow(id: string | null, by: 'turn_id' | 'trace_id', enabled: boolean) {
   return useQuery({
     queryKey: ['trace-exact', by, id],
     queryFn: async () => (await get<{ turns: WireTraceTurn[] }>(`/trace/turns?${by}=${encodeURIComponent(id ?? '')}&limit=1`)).turns[0] ?? null,
     enabled: enabled && id != null,
-    staleTime: 5_000,
   });
 }
 
@@ -49,7 +49,6 @@ export function useTurnEvents(row: WireTraceTurn | null) {
     queryKey: ['trace-turn-text', row?.trace_id ?? null],
     queryFn: () => get<TraceTurnResponse>(`/trace/turns/${seg(row?.trace_id ?? '')}?with_text=1`),
     enabled: row != null,
-    staleTime: 3_000,
   });
 }
 
@@ -59,7 +58,7 @@ export function useTurnItems(row: WireTraceTurn | null, enabled: boolean) {
   const run = enabled && row?.result === 'open' ? row.turn_id : null;
   useEffect(() => {
     if (run === null) return;
-    const read = () => void qc.invalidateQueries({ queryKey: ['chat-run-items', run] });
+    const read = () => void reread(qc, { queryKey: ['chat-run-items', run] });
     return getBridge().feed.subscribe((e) => {
       if (e.event !== 'agent_item') return;
       const item = JSON.parse(e.data) as { run_id: string; status: string };
@@ -70,7 +69,6 @@ export function useTurnItems(row: WireTraceTurn | null, enabled: boolean) {
     queryKey: ['chat-run-items', row?.turn_id ?? null],
     queryFn: async () => (await get<{ items: WireRunItem[] }>(`/agent/runs/${seg(row?.turn_id ?? '')}/items`)).items,
     enabled: enabled && row != null,
-    staleTime: 5_000,
   });
 }
 
@@ -81,7 +79,7 @@ export const useConvTitles = (enabled: boolean) => useDeskConversations({ enable
 
 type SrcWord = 'text' | 'voice' | 'desktop' | 'gift' | 'proactive' | 'tap' | 'background';
 export const SRC_WORD: Readonly<Record<string, SrcWord>> = {
-  text: 'text', voice: 'voice', desktop: 'desktop', quick: 'desktop', gift: 'gift', proactive: 'proactive', announce: 'proactive', ritual: 'proactive',
+  text: 'text', voice: 'voice', desktop: 'desktop', gift: 'gift', proactive: 'proactive', announce: 'proactive', ritual: 'proactive',
   tap: 'tap', background: 'background',
 };
 export const srcLabel = (s: string) => i18next.t(`trace:source.${SRC_WORD[s] ?? 'text'}`);
@@ -89,7 +87,7 @@ export const srcLabel = (s: string) => i18next.t(`trace:source.${SRC_WORD[s] ?? 
 /** Her cue (agentd brain/persona.py `cue`) opens a turn's text with `<event `: no one said it, so the turn goes by its source's word. */
 export const isCue = (text: string) => text.startsWith('<event ');
 export const headTitle = (r: Pick<WireTraceTurn, 'head' | 'len'>) =>
-  r.head && !isCue(r.head) ? `${r.head}${(r.len ?? 0) > r.head.length ? '…' : ''}` : null;
+  r.head && !isCue(r.head) ? `${r.head}${(r.len ?? 0) > [...r.head].length ? '…' : ''}` : null;
 
 export type SrcGroup = 'all' | 'user' | 'proactive' | 'tap' | 'background';
 export const SRC_GROUPS: readonly SrcGroup[] = ['all', 'user', 'proactive', 'tap', 'background'];
@@ -114,7 +112,6 @@ export function shapeOf(r: Pick<WireTraceTurn, 'result' | 'turn_state'>): Shape 
       return 'cut';
     case 'open':
       return 'run';
-    case 'skipped':
     case 'blocked':
       return 'skip';
     case 'text_generated':

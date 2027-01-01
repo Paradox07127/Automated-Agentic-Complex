@@ -12,6 +12,7 @@ import type { WireTraceTurn } from '../../domain/wire';
 import { intlLocale } from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
+import { reread } from '../../data/queryClient';
 import { navigate as jump, useParam } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
@@ -21,7 +22,7 @@ import { useDiagStream } from '../diag/useDiag';
 import type { WireDiagItem } from '../diag/wire';
 import { useMaxWidth } from '../../ui/useMedia';
 import { type ReadStatus, type ResFilter, shapeOf, type SrcGroup, useConvTitles, useTraceRow, useTraceRows, useTurnEvents, useTurnItems } from './data';
-import { dayRange, DEFAULT_LEVELS, filledSources, type LogFilters, LogView, shownLines } from './LogView';
+import { dayRange, DEFAULT_LEVELS, filledSources, inView, type LogFilters, LogView, shownLines } from './LogView';
 import { buildTurn } from './steps';
 import { TurnDetail } from './TurnDetail';
 import { TurnList, visibleTurns } from './TurnList';
@@ -85,20 +86,20 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
 
   const onItem = useCallback((kind: 'trace' | 'decision', it: WireDiagItem) => {
     // A decision is one of the turn's steps by its trace alone.
-    void qc.invalidateQueries({ queryKey: ['trace-turn-text', it.trace_id] });
+    void reread(qc, { queryKey: ['trace-turn-text', it.trace_id] });
     if (kind !== 'trace') return;
-    if (UPDATES_LIST.has(it.kind)) void qc.invalidateQueries({ queryKey: ['chat-trace-rows'] });
-    if (it.turn_id === selTurn && it.kind === 'turn.settled') void qc.invalidateQueries({ queryKey: ['chat-run-items', selTurn] });
+    if (UPDATES_LIST.has(it.kind)) for (const key of ['chat-trace-rows', 'trace-exact']) void reread(qc, { queryKey: [key] });
+    if (it.turn_id === selTurn && it.kind === 'turn.settled') void reread(qc, { queryKey: ['chat-run-items', selTurn] });
   }, [qc, selTurn]);
   useDiagStream(true, onItem, () => {
-    void qc.invalidateQueries({ queryKey: ['chat-trace-rows'] });
-    void qc.invalidateQueries({ queryKey: ['trace-turn-text'] });
+    void reread(qc, { queryKey: ['chat-trace-rows'] });
+    void reread(qc, { queryKey: ['trace-turn-text'] });
   });
 
-  const needsLogs = tab === 'logs' || (showsTurnDetail && selRow !== null);
-  const logs = useLogs(needsLogs, tab === 'logs' && !still, tab === 'turns' && selRow ? `${selRow.turn_id} ${shapeOf(selRow)}` : null);
-  const app = useQuery({ queryKey: ['diag', 'app'], queryFn: () => getBridge().app.info(), enabled: tab === 'logs' });
   const [f, setF] = useState<LogFilters>(() => ({ on: isLogId(srcParam) ? [srcParam] : null, levels: DEFAULT_LEVELS, q: '', win: null, follow: true, pausedAt: 0 }));
+  const needsLogs = tab === 'logs' || (showsTurnDetail && selRow !== null);
+  const logs = useLogs(needsLogs, tab === 'logs' && !still, tab === 'turns' && selRow ? `${selRow.turn_id} ${shapeOf(selRow)}` : null, f.follow ? null : (l) => inView(l, f));
+  const app = useQuery({ queryKey: ['diag', 'app'], queryFn: () => getBridge().app.info(), enabled: tab === 'logs' });
   const onF = useCallback((patch: Partial<LogFilters>) => setF((x) => ({ ...x, ...patch })), []);
   useEffect(() => {
     if (isLogId(srcParam)) onF({ on: [srcParam] });
@@ -125,22 +126,22 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
     : [];
   const toLogs = () => {
     if (!win) return;
-    setF((x) => ({ ...x, win, levels: { err: true, warn: true, info: true, dbg: true }, on: null, follow: false, pausedAt: Number.MAX_SAFE_INTEGER }));
+    setF({ win, levels: { err: true, warn: true, info: true, dbg: true }, on: null, q: '', follow: false, pausedAt: Number.MAX_SAFE_INTEGER });
+    setSel(new Set());
     put({ tab: 'logs' });
   };
-  const turnById = useMemo(() => new Map(all.map((r) => [r.turn_id, r])), [all]);
   // A log line names a turn by its id or by its trace id's prefix; each id is looked up once per list.
   const recordOf = useMemo(() => {
     const found = new Map<string, WireTraceTurn | undefined>();
     return (id: string) => {
       if (!found.has(id)) {
-        const exact = turnById.get(id) ?? all.find((x) => x.trace_id === id);
+        const exact = rows.data?.get(id) ?? all.find((x) => x.trace_id === id);
         const matches = exact ? [exact] : all.filter((x) => x.trace_id.startsWith(id));
         found.set(id, matches.length === 1 ? matches[0] : undefined);
       }
       return found.get(id);
     };
-  }, [all, turnById]);
+  }, [all, rows.data]);
   const turnNo = useCallback((id: string) => {
     const r = recordOf(id);
     return r ? (noOf.get(r.turn_id) ?? null) : null;
@@ -155,11 +156,12 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
     setDrawer(true);
   };
   const onSelect = (ks: readonly string[], range: boolean) => {
-    const shown = shownLines(logs, f).map((l) => l.key);
+    const shown = range ? shownLines(logs, f).map((l) => l.key) : [];
     const k = ks[ks.length - 1]!;
-    if (range && anchor.current) {
-      const at = [shown.indexOf(anchor.current), shown.indexOf(ks[0]!), shown.indexOf(k)].sort((x, y) => x - y);
-      if (at[0]! >= 0) setSel(new Set([...sel, ...shown.slice(at[0], at[2]! + 1)]));
+    const from = anchor.current ? shown.indexOf(anchor.current) : -1;
+    if (from >= 0 && sel.size) {
+      const at = [from, shown.indexOf(ks[0]!), shown.indexOf(k)].sort((x, y) => x - y);
+      setSel(new Set([...sel, ...shown.slice(at[0], at[2]! + 1)]));
     } else {
       setSel(sel.size === ks.length && ks.every((x) => sel.has(x)) ? new Set() : new Set(ks));
       anchor.current = k;
@@ -184,12 +186,13 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const keyed = useRef<(e: KeyboardEvent) => void>(() => {});
   keyed.current = (e: KeyboardEvent) => {
     if (e.defaultPrevented || pageKeysOff(e)) return;
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c' && tab === 'logs' && picked.length && !window.getSelection()?.toString()) {
+    const mod = (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey;
+    if (mod && e.key.toLowerCase() === 'c' && tab === 'logs' && picked.length && !window.getSelection()?.toString()) {
       e.preventDefault();
       copySel();
       return;
     }
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a' && tab === 'logs') {
+    if (mod && e.key.toLowerCase() === 'a' && tab === 'logs') {
       e.preventDefault();
       setSel(new Set(shownLines(logs, f).map((l) => l.key)));
       if (f.follow) onF({ follow: false, pausedAt: logs.last });
@@ -259,7 +262,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
           <ReadIssue q={selRow ? ev : exact} what={tr('reads.detail')} />
         </>
       ) : (
-        <ReadIssue shell q={{ status: logs.status, data: undefined, error: logs.error, refetch: logs.retry }} what={tr('reads.logs')} />
+        <ReadIssue shell q={{ status: logs.status, data: undefined, error: logs.error, refetch: () => (onF({ follow: true }), logs.retry()) }} what={tr('reads.logs')} />
       )}
       <span className={t.wm} aria-hidden="true">{tab === 'logs' ? 'LOG' : 'TRACE'}</span>
       <PageHeaderSlot

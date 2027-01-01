@@ -31,16 +31,18 @@ export function visibleTurns(rows: readonly WireTraceTurn[], noOf: ReadonlyMap<s
   const low = q.trim().toLowerCase();
   const number = Number(/^#?(\d+)$/.exec(low)?.[1]);
   const named = /^(trace_id|turn_id)=(.+)$/.exec(low);
-  return rows.filter((r) => {
+  const found = rows.filter((r) => {
     if ((group !== 'all' && groupOf(r.source) !== group) || !inFilter(res, shapeOf(r))) return false;
     if (!low) return true;
     if (named) return (named[1] === 'turn_id' ? r.turn_id : r.trace_id).toLowerCase().startsWith(named[2]!);
     if (r.head?.toLowerCase().includes(low) || noOf.get(r.turn_id) === number) return true;
-    if (r.turn_id.toLowerCase() === low || r.trace_id.toLowerCase() === low) return true;
+    if (r.turn_id.toLowerCase() === low || r.trace_id.toLowerCase() === low || r.error_code?.toLowerCase().includes(low)) return true;
     if (Number.isFinite(number) && low.length < 8) return false;
-    return r.trace_id.toLowerCase().startsWith(low) || r.turn_id.toLowerCase().startsWith(low)
-      || !!r.error_code?.toLowerCase().includes(low) || !!r.model?.toLowerCase().includes(low);
+    return r.trace_id.toLowerCase().startsWith(low) || r.turn_id.toLowerCase().startsWith(low) || !!r.model?.toLowerCase().includes(low);
   });
+  const id = named?.[2] ?? low;
+  const exact = found.filter((r) => r.turn_id.toLowerCase() === id || r.trace_id.toLowerCase() === id);
+  return exact.length ? exact : found;
 }
 
 export function TurnList({ rows, noOf, sel, st, q, group, res, searchRef, onQ, onGroup, onRes, onPick, onChat }: TurnListProps) {
@@ -75,7 +77,9 @@ export function TurnList({ rows, noOf, sel, st, q, group, res, searchRef, onQ, o
   }, [list]);
   // Also when the picked row first appears, as a link's turn does once the list has loaded; not on every refresh.
   useEffect(() => {
-    scroll.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
+    const row = scroll.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+    row?.scrollIntoView?.({ block: 'nearest' });
+    if (scroll.current?.contains(document.activeElement)) row?.focus({ preventScroll: true });
   }, [sel, drawn]);
 
   let body: ReactNode;

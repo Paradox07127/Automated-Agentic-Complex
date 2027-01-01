@@ -28,7 +28,7 @@ afterEach(() => {
 
 function mount(search: string, ...routes: MockRoute[]) {
   if (routes.length) window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes });
-  mountPage(DiagPage, `/?${search.includes('still=0') ? '' : 'still=1'}${search}`);
+  return mountPage(DiagPage, `/?${search.includes('still=0') ? '' : 'still=1'}${search}`);
 }
 
 it('under 1200 px picking a turn opens its detail in a drawer, and Esc closes it with the row still picked', async () => {
@@ -103,6 +103,10 @@ it('finds a trace, model or error without interpreting embedded digits as a turn
   for (const q of ['run-1', 'trace_id=abcd123f-cde', 'ABCD123F', ' exit_1 ', 'example-1']) expect(search(q)).toEqual([target]);
   expect(search('#0001')).toEqual([ROW]);
   expect(search('missing-1')).toEqual([]);
+  // A link's whole id is that turn alone, not every turn whose id begins with it.
+  const longer = { ...target, turn_id: 'run-12', trace_id: 'ffff', error_code: 'http_429' };
+  for (const q of ['run-1', 'turn_id=run-1']) expect(visibleTurns([longer, target], numbers, q, 'all', 'all')).toEqual([target]);
+  expect(visibleTurns([longer, target], numbers, '429', 'all', 'all')).toEqual([longer]);
 });
 
 const event = (seq: number, kind: string, attrs: Record<string, unknown>) => ({ v: 1, event_id: `e${seq}`, trace_id: 't1', turn_id: 'u1', turn_generation: null, span_id: `s${seq}`, parent_span_id: null,
@@ -122,6 +126,27 @@ it('复制 JSON keeps no text: every {len, head} head is blank and error_message
   const json = onCopy.mock.calls[0]![0] as string;
   for (const gone of ['你好世界', '小纸条', '密钥过期了', 'error_message']) expect(json).not.toContain(gone);
   expect(json).toContain('kernel_failed');
+});
+
+it('a turn that ran two models, said two lines and lost a tool tells all of it', () => {
+  const events = [
+    event(1, 'observation.requested', { request_id: 'r1', mode: 'image' }),
+    event(2, 'observation.requested', { request_id: 'r2', mode: 'text' }),
+    event(3, 'observation.settled', { request_id: 'r2', state: 'ready' }),
+    event(4, 'model.finished', { model: 'quick', stop_reason: 'handoff', input_tokens: 10, output_tokens: 1, cost_usd: 0.001 }),
+    event(5, 'tool.started', { tool: 'Bash', call_id: 'c1' }),
+    { ...event(6, 'line.parsed', {}), text: { text: '第一句' } },
+    { ...event(7, 'line.parsed', {}), text: { text: '第二句' } },
+    event(8, 'model.finished', { model: 'deep', stop_reason: 'end_turn', input_tokens: 20, output_tokens: 2, cost_usd: 0.002 }),
+  ];
+  const turn = buildTurn({ row: ROW, events });
+  const step = (id: string) => turn.steps.find((s) => s.id === id)!;
+  expect(turn).toMatchObject({ model: 'deep', tokens: { in: 30, out: 3, cache: null } });
+  expect(turn.cost).toBeCloseTo(0.003);
+  expect(step('ctx').sum.map((p) => p.t).join('')).toContain('仅文本');
+  expect(step('line').raw!.lines).toEqual(['第一句', '第二句']);
+  expect(step('tool-c1').st).toBe('unk');
+  expect(buildTurn({ row: { ...ROW, result: 'interrupted' }, events }).steps.find((s) => s.id === 'tool-c1')!.st).toBe('cut');
 });
 
 it('shows an interrupted model separately from a model failure', () => {
@@ -212,11 +237,37 @@ it('查看日志 lists a line written after the turns page read the logs', async
 it('日志 picks every line a folded row holds, so a copy leaves none out', () => {
   const line = (seq: number, text: string): Seq => ({ source: 'agentd', off: seq, at: Date.UTC(2026, 10, 23, 4, 0, seq), level: 'info', text, more: [], turn: null, seq, key: `k${seq}` });
   const logs = { status: 'success' as const, error: null, sources: [{ id: 'agentd' as const, file: 'agentd.log', bytes: 100, mtime: null, exists: true }], dirs: null, lines: [line(1, 'boom'), line(2, 'same'), line(3, 'same')],
-    last: 3, truncated: new Set<never>(), retry: () => {} };
-  const onSelect = vi.fn();
-  render(<LogView logs={logs} f={{ on: null, levels: DEFAULT_LEVELS, q: '', win: null, follow: true, pausedAt: 0 }} sel={new Set()} now={0} searchRef={createRef()} turnNo={() => null} onF={() => {}} onSelect={onSelect} onTurn={() => {}} onCopy={() => {}} />);
+    last: 3, retry: () => {} };
+  const onSelect = vi.fn(), onF = vi.fn();
+  const view = (last: number, sel: string[]) => <LogView logs={{ ...logs, last }} f={{ on: null, levels: DEFAULT_LEVELS, q: '', win: null, follow: true, pausedAt: 0 }} sel={new Set(sel)} now={0} searchRef={createRef()} turnNo={() => null} onF={onF} onSelect={onSelect} onTurn={() => {}} onCopy={() => {}} />;
+  const { rerender } = render(view(3, []));
+  fireEvent.mouseDown(screen.getByText('same'), { button: 2 });
+  expect(onSelect).not.toHaveBeenCalled();
   fireEvent.mouseDown(screen.getByText('same'));
   expect(onSelect).toHaveBeenCalledWith(['k2', 'k3'], false);
+  // A range can end inside the folded row.
+  rerender(view(3, ['k1', 'k2']));
+  expect(document.querySelectorAll('[data-sel]')).toHaveLength(2);
+  // A search typed before the first read holds no line back.
+  rerender(view(0, []));
+  fireEvent.change(screen.getByRole('textbox', { name: '搜索日志' }), { target: { value: 'x' } });
+  expect(onF).toHaveBeenLastCalledWith({ q: 'x', follow: true, pausedAt: 0 });
+});
+
+it('查看日志 starts with no search and no picked line left from before', async () => {
+  const { router } = mount('&tab=turns');
+  const open = async () => fireEvent.click(await screen.findByRole('button', { name: '查看日志' }));
+  const picked = () => document.querySelectorAll('[data-sel]').length;
+  await open();
+  await waitFor(() => {
+    fireEvent.keyDown(document.body, { key: 'a', ctrlKey: true });
+    expect(picked()).toBeGreaterThan(0);
+  });
+  fireEvent.change(screen.getByRole('textbox', { name: '搜索日志' }), { target: { value: 'no such line' } });
+  act(() => router.history.push('/?still=1&tab=turns'));
+  await open();
+  expect((await screen.findByRole<HTMLInputElement>('textbox', { name: '搜索日志' })).value).toBe('');
+  expect(picked()).toBe(0);
 });
 
 it('日志 copies only the picked lines the search still shows', async () => {

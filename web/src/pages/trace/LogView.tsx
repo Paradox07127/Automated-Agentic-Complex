@@ -31,10 +31,13 @@ const AT_TAIL_PX = 16;
 
 export const filledSources = ({ sources }: Pick<Logs, 'sources'>) => sources.filter((s) => s.exists && s.bytes > 0).map((s) => s.id);
 
+/** Before the pause and in the turn's time window. */
+export const inView = (l: Seq, f: LogFilters) => (f.follow || l.seq <= f.pausedAt) && (!f.win || (l.at != null && l.at >= f.win.t0 && l.at <= f.win.t1));
+
 export function shownLines(logs: Logs, f: LogFilters): Seq[] {
   const on = new Set(f.on ?? filledSources(logs));
   const q = f.q.toLowerCase();
-  return logs.lines.filter((l) => on.has(l.source) && f.levels[l.level] && (f.follow || l.seq <= f.pausedAt) && (!f.win || (l.at != null && l.at >= f.win.t0 && l.at <= f.win.t1))
+  return logs.lines.filter((l) => on.has(l.source) && f.levels[l.level] && inView(l, f)
     && (!q || l.text.toLowerCase().includes(q) || l.more.some((m) => m.toLowerCase().includes(q))));
 }
 
@@ -49,14 +52,14 @@ export function dayRange(at: number): [number, number] {
 const size = (b: number) => (b >= 1 << 20 ? `${(b / (1 << 20)).toFixed(1)} MB` : b >= 1024 ? `${Math.round(b / 1024)} KB` : `${b} B`);
 
 function mark(text: string, q: string): ReactNode {
-  if (!q) return text;
-  const i = text.toLowerCase().indexOf(q.toLowerCase());
-  if (i < 0) return text;
+  const m = q ? new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').exec(text) : null;
+  if (!m) return text;
+  const end = m.index + m[0].length;
   return (
     <>
-      {text.slice(0, i)}
-      <mark>{text.slice(i, i + q.length)}</mark>
-      {text.slice(i + q.length)}
+      {text.slice(0, m.index)}
+      <mark>{text.slice(m.index, end)}</mark>
+      {text.slice(end)}
     </>
   );
 }
@@ -82,7 +85,7 @@ const LogRow = memo(function LogRow({ line, times, q, selected, open, turnNoValu
   const { t: tr } = useTranslation('trace');
   const handleMouseDown = useCallback(
     (e: MouseEvent<HTMLDivElement>) => {
-      if ((e.target as Element).closest('button')) return;
+      if (e.button !== 0 || (e.target as Element).closest('button')) return;
       if (e.shiftKey) e.preventDefault();
       onSelect(line.key, e.shiftKey);
     },
@@ -199,8 +202,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
       i += times - 1;
       if (last.at != null && (last.at < day[0] || last.at >= day[1])) {
         day = dayRange(last.at);
-        const text = dayOf(last.at);
-        out.push({ kind: 'day', key: `d${text}`, day: text });
+        out.push({ kind: 'day', key: `d${last.key}`, day: dayOf(last.at) });
         prevTurn = null;
       }
       out.push({ kind: 'line', key: last.key, line: last, times, contTurn: last.turn != null && last.turn === prevTurn });
@@ -215,17 +217,19 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
   useLayoutEffect(() => {
     if (f.follow && ll.current) ll.current.scrollTop = ll.current.scrollHeight;
   }, [f.follow, tail, lines.length, logs.status]);
+  // Before the first read there is nothing to hold on to: the view goes on following.
+  const pause = { follow: f.follow && !logs.last, pausedAt: f.follow ? logs.last : f.pausedAt };
   // Scrolling up stops following, as a terminal's tail does: by wheel, scroll bar or keys.
   useEffect(() => {
     const el = ll.current;
     if (!el) return;
+    if (!f.follow || !logs.last) return; // The skeleton scrolls by itself as it gives way to the lines.
     const stop = () => onF({ follow: false, pausedAt: logs.last });
     const wheel = (e: WheelEvent) => {
-      if (e.deltaY < 0 && f.follow) stop();
+      if (e.deltaY < 0) stop();
     };
     const scroll = () => {
-      // The skeleton scrolls by itself as it gives way to the lines.
-      if (f.follow && logs.last > 0 && el.scrollHeight - el.scrollTop - el.clientHeight > AT_TAIL_PX) stop();
+      if (el.scrollHeight - el.scrollTop - el.clientHeight > AT_TAIL_PX) stop();
     };
     el.addEventListener('wheel', wheel, { passive: true });
     el.addEventListener('scroll', scroll, { passive: true });
@@ -259,7 +263,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
               line={entry.line}
               times={entry.times}
               q={f.q}
-              selected={sel.has(entry.line.key)}
+              selected={(members.current.get(entry.key) ?? [entry.key]).some((k) => sel.has(k))}
               open={folds.has(entry.line.key)}
               turnNoValue={entry.line.turn ? turnNo(entry.line.turn) : null}
               contTurn={entry.contTurn}
@@ -282,7 +286,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
   ];
   return (
     <div className={t.logs}>
-      <aside className={ra.rail} aria-label={tr('logs.view.sources')} data-hidden={hidden || undefined}>
+      <aside className={ra.rail} aria-label={tr('logs.view.sources')}>
         <SecHead title={tr('logs.view.sources')} count={on.size} right={tr('logs.view.total', { count: LOG_IDS.length })} info={tr('logs.view.altHint', { key: keyText('⌥') })} />
         <div className={ra.srcs}>
           {LOG_IDS.map((id) => {
@@ -330,7 +334,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
         <section className={g.main} data-hidden={hidden || undefined}>
           <div className={g.tool}>
             <span className={g.q}>
-              <SearchField value={f.q} label={tr('logs.view.search')} placeholder={tr('logs.view.search')} inputRef={searchRef} findKey onChange={(q) => onF({ q, follow: false, pausedAt: f.follow ? logs.last : f.pausedAt })} />
+              <SearchField value={f.q} label={tr('logs.view.search')} placeholder={tr('logs.view.search')} inputRef={searchRef} findKey onChange={(q) => onF({ q, ...pause })} />
             </span>
             <span className={g.srcdd}>
               <Menu label={tr('logs.view.sourcesShown', { on: on.size, all: LOG_IDS.length })} icon="tune" narrowed={fewer} items={[{ kind: 'head', label: tr('logs.view.sources') }, ...LOG_IDS.map((id): MenuItem => ({ kind: 'item', label: `${logName(id)} │ ${sourceById.get(id)?.file ?? id}`, checked: on.has(id), onSelect: () => toggle(id, false) }))]} />
@@ -346,7 +350,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
               label={tr('logs.view.follow')}
               value={f.follow ? 'follow' : 'pause'}
               options={[{ value: 'follow', label: tr('logs.view.followLatest') }, { value: 'pause', label: tr('common:actions.pause') }]}
-              onChange={(v) => onF(v === 'follow' ? { follow: true } : { follow: false, pausedAt: f.follow ? logs.last : f.pausedAt })}
+              onChange={(v) => onF(v === 'follow' ? { follow: true } : pause)}
             />
           </div>
           <div ref={ll} className={g.ll} role="log" aria-live="off" aria-label={tr('logs.view.lines')}>

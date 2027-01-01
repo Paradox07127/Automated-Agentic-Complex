@@ -10,7 +10,7 @@ import { SRC_WORD, type TextEvent } from './data';
 import { isOne } from '../../features/observe/data';
 import { finiteNumber, nonEmptyString } from '../../../../protocol/ui-bridge/values.mts';
 
-type StepSt = 'ok' | 'fail' | 'cut' | 'wait' | 'skip' | 'run';
+type StepSt = 'ok' | 'fail' | 'cut' | 'wait' | 'skip' | 'run' | 'unk';
 export type StepIcon = 'in' | 'ctx' | 'judge' | 'kernel' | 'tool' | 'shield' | 'say' | 'voice' | 'motion';
 /** A run of text: `d` dim, `m` code face, `b` bold. */
 export type Part = { t: string; k?: 'd' | 'm' | 'b' };
@@ -67,8 +67,7 @@ function span(list: At[]): { t0: number; end: number } | null {
   if (list.length === 0) return null;
   const end = Math.max(...list.map((x) => x.at));
   const started = list.find((x) => /\.(started|requested|opened)$/.test(x.e.kind));
-  const timed = list.find((x) => x.e.duration_ms != null);
-  const t0 = started && started.at < end ? started.at : timed ? end - (timed.e.duration_ms ?? 0) : Math.min(...list.map((x) => x.at));
+  const t0 = started && started.at < end ? started.at : Math.min(...list.map((x) => x.at - (x.e.duration_ms ?? 0)));
   // All before the turn's start (the check whether she may speak precedes its input.received): kept whole at 0, the axis has no negative side.
   if (end < 0) return { t0: 0, end: end - Math.min(t0, end) };
   return { t0: Math.max(0, Math.min(t0, end)), end };
@@ -108,8 +107,8 @@ export function buildTurn({ row, events, items = [], mems = [] }: TurnInput): Tu
   const ctx = of('context.assembled', 'observation.');
   const ctxSpan = span(ctx);
   if (ctxSpan || mems.length > 0) {
-    const req = first('observation.requested');
     const seen = evs.findLast((x) => x.e.kind === 'observation.settled');
+    const req = evs.find((x) => x.e.kind === 'observation.requested' && x.e.attrs.request_id === seen?.e.attrs.request_id);
     const read = nonEmptyString(seen?.e.attrs.state) === 'ready';
     const shot = req?.e.attrs.mode === 'image';
     const screen = i18next.t(read ? 'trace:steps.readScreen' : 'trace:steps.screenNotRead');
@@ -142,11 +141,17 @@ export function buildTurn({ row, events, items = [], mems = [] }: TurnInput): Tu
     });
   }
 
-  const fin = first('model.finished');
+  // A turn can hand over to another model: the last one settles it, and each counts only its own use.
+  const fins = of('model.finished');
+  const fin = fins.at(-1);
   const fa = fin?.e.attrs;
-  const tin = finiteNumber(fa?.input_tokens), tout = finiteNumber(fa?.output_tokens);
-  const cache = finiteNumber(fa?.cached_tokens);
-  const cost = finiteNumber(fa?.cost_usd);
+  const used = (key: string) => fins.reduce<number | null>((sum, x) => {
+    const n = finiteNumber(x.e.attrs[key]);
+    return n === null ? sum : (sum ?? 0) + n;
+  }, null);
+  const tin = used('input_tokens'), tout = used('output_tokens');
+  const cache = used('cached_tokens');
+  const cost = used('cost_usd');
   const stop = nonEmptyString(fa?.stop_reason);
   const finModel = nonEmptyString(fa?.model);
   const model = of('model.');
@@ -171,7 +176,7 @@ export function buildTurn({ row, events, items = [], mems = [] }: TurnInput): Tu
     const rec = ledger.find((r) => r.call.item_id.slice(0, 128) === id);
     const out = rec?.result?.text || rec?.result?.summary || '';
     const about = rec?.call.summary || args;
-    const st: StepSt = outcome === 'failed' ? 'fail' : outcome === 'waiting_user' ? 'wait' : !settled ? (open ? 'run' : 'ok') : 'ok';
+    const st: StepSt = outcome === 'failed' ? 'fail' : outcome === 'waiting_user' ? 'wait' : settled ? 'ok' : open ? 'run' : row.result === 'interrupted' ? 'cut' : 'unk';
     subs.push({
       id: `tool-${id || i}`, icon: 'tool', name: toolName(tool), sub: true, t0: s.t0, dur: s.end - s.t0, st,
       sum: [m(tool), ...(about ? [d(` │ ${about}`)] : []), ...(unasked ? [d(` │ ${unasked}`)] : code ? [d(' │ '), m(code)] : !settled && open ? [d(` │ ${i18next.t('common:status.working')}`)] : [])],
@@ -246,7 +251,7 @@ export function buildTurn({ row, events, items = [], mems = [] }: TurnInput): Tu
   const said = of('line.parsed');
   if (said.length) {
     const s = span(said)!;
-    const text = said.map((x) => textOf(x.e)).find((t) => t !== null) ?? null;
+    const text = said.map((x) => textOf(x.e)).filter((t) => t !== null).join('\n') || null;
     steps.push({
       id: 'line', icon: 'say', name: i18next.t('trace:steps.name.line'), sub: false, t0: s.t0, dur: s.end - s.t0, st: 'ok',
       sum: text ? [{ t: lines(text)[0] ?? '' }] : [d(i18next.t('trace:steps.lineNoText'))], kv: [],
@@ -270,7 +275,7 @@ export function buildTurn({ row, events, items = [], mems = [] }: TurnInput): Tu
     const ended = closed && (reqs.length ? reqs.every((r) => done.has(sid(r))) : first('playback.ended') != null);
     const failed = voice.some((x) => x.e.status === 'failed');
     steps.push({
-      id: 'tts', icon: 'voice', name: i18next.t('trace:steps.name.tts'), sub: false, t0: s.t0, dur: s.end - s.t0, st: failed ? 'fail' : cut ? 'cut' : 'ok',
+      id: 'tts', icon: 'voice', name: i18next.t('trace:steps.name.tts'), sub: false, t0: s.t0, dur: s.end - s.t0, st: failed ? 'fail' : cut ? 'cut' : ended || open ? 'ok' : 'unk',
       sum: [
         ...(audio && req ? rich(i18next.t('trace:steps.tts.firstAudio', { ms: formatMs(audio.at - req.at) })) : [{ t: i18next.t('trace:steps.tts.requested') }]),
         d(` │ ${cut ? i18next.t('trace:steps.tts.cut', { reason: nonEmptyString(cut.e.attrs.reason) ?? '' }) : ended ? i18next.t('trace:steps.tts.ended')
@@ -309,7 +314,7 @@ export function buildTurn({ row, events, items = [], mems = [] }: TurnInput): Tu
     steps,
     total,
     ttft: steps.find((s) => s.ttft != null)?.ttft ?? null,
-    tokens: tin != null ? { in: tin, out: tout ?? 0, cache, write: finiteNumber(fa?.cache_write_tokens) } : null,
+    tokens: tin != null ? { in: tin, out: tout ?? 0, cache, write: used('cache_write_tokens') } : null,
     cost,
     model: finModel ?? row.model ?? null,
     code: nonEmptyString(settled?.e.attrs.error_code) ?? row.error_code ?? null,

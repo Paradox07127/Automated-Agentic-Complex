@@ -23,16 +23,16 @@ export interface Logs {
   dirs: { support: string; web: string } | null;
   lines: Seq[];
   last: number;
-  /** Sources whose tail did not reach back to the file's start. */
-  truncated: ReadonlySet<LogSourceId>;
   retry: () => void;
 }
 
-/** `at`: while not polling, the new lines are read once each time it changes. */
-export function useLogs(enabled: boolean, poll: boolean, at: string | null = null): Logs {
-  const [state, setState] = useState<Omit<Logs, 'retry'>>({ status: 'pending', error: null, sources: [], dirs: null, lines: [], last: 0, truncated: new Set() });
+/** `at`: while not polling, the new lines are read once each time it changes. `held`: the lines a paused view stands on, kept past KEEP. */
+export function useLogs(enabled: boolean, poll: boolean, at: string | null = null, held: ((l: Seq) => boolean) | null = null): Logs {
+  const [state, setState] = useState<Omit<Logs, 'retry'>>({ status: 'pending', error: null, sources: [], dirs: null, lines: [], last: 0 });
   const cursor = useRef<Partial<Record<LogSourceId, number>> | null>(null);
   const seq = useRef(0);
+  const keeps = useRef(held);
+  keeps.current = held;
   const [round, setRound] = useState(0);
   const [visible, setVisible] = useState(() => !document.hidden);
   const loadedRound = useRef<number | null>(null);
@@ -62,8 +62,8 @@ export function useLogs(enabled: boolean, poll: boolean, at: string | null = nul
         loadedRound.current = round;
         cursor.current = Object.assign({}, ...reads.map((r) => r.cursor));
         const lines = reads.flatMap((r) => r.lines).sort((a, b) => (a.at ?? -Infinity) - (b.at ?? -Infinity));
-        const tagged = add(lines).slice(-KEEP);
-        setState({ status: 'success', error: null, sources: info.sources, dirs: info.dirs, lines: tagged, last: seq.current, truncated: new Set(reads.flatMap((r) => r.truncated)) });
+        const tagged = add(lines.slice(-KEEP));
+        setState({ status: 'success', error: null, sources: info.sources, dirs: info.dirs, lines: tagged, last: seq.current });
       })
       .catch(fail);
     return () => {
@@ -88,9 +88,9 @@ export function useLogs(enabled: boolean, poll: boolean, at: string | null = nul
         const lastSeq = seq.current;
         setState((s) => {
           const sources = r.sources && JSON.stringify(r.sources) !== JSON.stringify(s.sources) ? r.sources : s.sources;
-          if (!fresh.length && sources === s.sources && !r.truncated.length) return s;
-          return { ...s, sources, lines: fresh.length ? [...s.lines, ...fresh].slice(-KEEP) : s.lines, last: lastSeq,
-            truncated: r.truncated.length ? new Set([...s.truncated, ...r.truncated]) : s.truncated };
+          if (!fresh.length && sources === s.sources) return s;
+          const lines = [...s.lines, ...fresh];
+          return { ...s, sources, lines: fresh.length ? lines.filter((l, i) => i >= lines.length - KEEP || keeps.current?.(l)) : s.lines, last: lastSeq };
         });
         failures.current = 0;
       } catch (error) {
