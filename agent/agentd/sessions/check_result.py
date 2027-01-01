@@ -5,7 +5,7 @@ from sessions.events import command_output, command_text, tool_category
 # A runner's name counts where a command starts, not in what another command looks for.
 TEST_CMD = re.compile(r"(?:^|[;&|\n(]|\s-\w*c\s+['\"]?)\s*"
                       r"(?:\w+=\S*\s+|(?:env|time|nohup|timeout\s+\S+|(?:uv|poetry|pipenv)\s+run|bash|sh|zsh)\s+)*"
-                      r"(?:(?:\S*python\S*|py)\s+(?:-(?:[XW]\s+\S+|[\w.]+)\s+)*-m\s+|[^\s'\"]*[/\\])?[\w.-]*?"
+                      r"(?:(?:\S*python\S*|py)\s+(?:-(?:[XW]\s+\S+|[\w.:]+)\s+)*-m\s+|[^\s'\"]*[/\\])?[\w.-]*?"
                       r"(unittest|pytest|swift test|xcodebuild\b.*\btest|_gate\.sh|\bgate\.sh|npm (?:run )?test|cargo test|go test)"
                       r"(?:\.exe|(?<=npm run test):[\w:-]+)?(?=[\s'\";|&)]|$)")
 COUNT = re.compile(r"Ran \d+ tests?|\d+ passed|\d+ failed|\d+ errors?\b|GATE PASS|GATE FAIL|\bFAILED\b|Executed \d+ tests?|^OK\b")

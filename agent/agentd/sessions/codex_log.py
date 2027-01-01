@@ -78,13 +78,13 @@ class CodexLog:
                 return []
             source = payload.get("source")
             if isinstance(source, dict) and "subagent" in source:
-                self.session_id, self.agent_id = payload.get("session_id"), payload.get("id")
+                self.session_id, self.agent_id = _text(payload, "session_id"), _text(payload, "id")
             else:
-                self.session_id = payload.get("id") or payload.get("session_id")
+                self.session_id = _text(payload, "id") or _text(payload, "session_id")
             self.cwd, self.originator = payload.get("cwd"), payload.get("originator")
             self.began = int(epoch(payload.get("timestamp")) or 0)
             return []
-        if self.session_id is None:
+        if self.session_id is None or self.own:
             return []
         item = payload.get("type")
         if self.copied:
@@ -120,7 +120,7 @@ class CodexLog:
             tool_name = payload.get("name")
             if tool_name == "exec" and isinstance(tool_input, str):
                 tool_name, tool_input = _code_call(tool_input)
-            self.calls[payload.get("call_id")] = (tool_name, tool_input)
+            self.calls[payload.get("call_id")] = (tool_name, tool_input, base["agentd_started_at"])
             return self._start(base) + [{**base, "hook_event_name": "PreToolUse", "turn_id": self.turn_id,
                                          "tool_name": tool_name, "tool_input": tool_input}]
         if kind == "response_item" and item in ("function_call_output", "custom_tool_call_output"):
@@ -128,7 +128,7 @@ class CodexLog:
             if call is None:
                 return []
             return [{**base, "hook_event_name": "PostToolUse", "turn_id": self.turn_id, "tool_name": call[0],
-                     "tool_input": call[1], "tool_response": _output(payload.get("output"))}]
+                     "tool_input": call[1], "agentd_called_at": call[2], "tool_response": _output(payload.get("output"))}]
         if kind == "event_msg" and item == "task_complete":
             return self._start(base) + [{**base, "hook_event_name": "SubagentStop" if self.agent_id else "Stop",
                                          "turn_id": payload.get("turn_id"),

@@ -106,7 +106,9 @@ class IngestMixin:
         named = logs.title(*event.key) if logs is not None else None
         prompt = body.get("prompt") if event.kind == "prompt_submit" and not event.agent_id else None
         hidden = logged and self._log_hidden(event, clean_title(prompt))
-        secure = logged and self.attention is not None and self.attention.secure_at(event.ts)  # it can be read from the log only later
+        # A log line can be read only later, and a result repeats its command, which may have begun during secure input.
+        secure = logged and self.attention is not None and any(
+            self.attention.secure_at(at) for at in (event.ts, body.get("agentd_called_at")) if at is not None)
         if not hidden and not secure:
             self.record_agent_event(event, body)
         self.ingest(event, hidden=hidden,

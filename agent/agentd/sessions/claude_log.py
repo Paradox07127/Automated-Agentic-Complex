@@ -24,7 +24,7 @@ TITLES = {"custom-title": "customTitle", "ai-title": "aiTitle"}  # a record's ty
 def named(record):
     """(session id, the record's type, name) of the record of a name the user (custom-title) or Claude Code (ai-title)
     gave the session; None for any other record."""
-    if not isinstance(record, dict) or record.get("type") not in TITLES:
+    if not isinstance(record, dict) or _text(record, "type") not in TITLES:
         return None
     ident, name = _text(record, "sessionId"), _text(record, TITLES[record["type"]])
     return (ident, record["type"], name) if ident and name else None
@@ -80,14 +80,14 @@ class ClaudeLog:
             for block in results:
                 if not self._first(("result", block["tool_use_id"])):
                     continue
-                name, tool_input = self._tools.pop(block["tool_use_id"], (None, None))
+                name, tool_input, called = self._tools.pop(block["tool_use_id"], (None, None, None))
                 body = block.get("content")
                 response = body if isinstance(body, str) else _texts(x for x in body if isinstance(x, dict)) \
                     if isinstance(body, list) else None
                 payload = {"hook_event_name": "PostToolUseFailure" if block.get("is_error") is True else "PostToolUse",
                            **base}
                 if name is not None:
-                    payload.update(tool_name=name, tool_input=tool_input)
+                    payload.update(tool_name=name, tool_input=tool_input, agentd_called_at=called)
                 if response is not None:
                     payload["tool_response"] = response
                 out.append(payload)
@@ -111,7 +111,7 @@ class ClaudeLog:
         for block in blocks:
             if block.get("type") != "tool_use" or _text(block, "id") is None or _text(block, "name") is None:
                 continue
-            remember(self._tools, block["id"], (block["name"], block.get("input")), MEMORY)
+            remember(self._tools, block["id"], (block["name"], block.get("input"), base.get("agentd_started_at")), MEMORY)
             if self._first((*turn, block["id"])):
                 out.append({"hook_event_name": "PreToolUse", **base,
                             "tool_name": block["name"], "tool_input": block.get("input")})

@@ -263,6 +263,25 @@ class SessionLogTitleTest(unittest.TestCase):
         self.assertEqual([text for role, text in self.rows("a") if role == "prompt_submit"], ["after"])
         self.assertEqual(self.titles(), {"claude:a": "after"})
 
+    def test_a_command_begun_during_secure_input_is_not_recorded_with_its_result(self):
+        def asks(ident, command):
+            return {"type": "assistant", "sessionId": "a", "timestamp": stamp(), "message": {
+                "id": ident, "stop_reason": "tool_use", "content": [tool(ident, "Bash", command=command)]}}
+        ours, codex = self.claude_dir / "a.jsonl", self.codex_dir / "rollout-c.jsonl"
+        self.write(codex, codex_meta("c"), *codex_prompt("1", "before"))
+        self.write(ours, claude("a", "before"))
+        self.beat(False)
+        self.beat(True)
+        self.write(ours, asks("1", "pytest secret.py"))
+        self.write(codex, item("function_call", name="exec_command", call_id="1", arguments=json.dumps({"cmd": "pytest secret.py"})))
+        for secure in (False, True, False):  # a second password field before the results
+            self.beat(secure)
+        self.write(ours, claude("a", [result("1", "3 passed")]), asks("2", "pytest open.py"), claude("a", [result("2", "3 passed")]))
+        self.write(codex, item("function_call_output", call_id="1", output="3 passed"))
+        entries = str([tuple(row) for row in self.server.coding.db.execute("SELECT * FROM coding_entries")])
+        self.assertNotIn("secret", entries)
+        self.assertIn("pytest open", entries)
+
     def test_what_a_codex_turn_did_in_an_excluded_folder_is_not_read_from_the_log(self):
         def went(folder):
             return {"type": "turn_context", "timestamp": stamp(), "payload": {"cwd": folder}}

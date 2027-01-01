@@ -49,7 +49,7 @@ class AttentionStore:
         self._her = None
         self._pruned = None
         self._secure = False
-        self._secure_span = math.inf, math.inf  # the last time of secure input, with all that may belong to it
+        self._secure_spans = []  # each time of secure input, oldest first, with all that may belong to it
         self._input_at = None
         self._declared = None  # (bundle id, category) the latest beat gave its front app
         self.revision = 0  # +1 at each change of what the reads below give
@@ -94,11 +94,10 @@ class AttentionStore:
         return self._secure
 
     def secure_since(self):
-        return self._secure_span[0]
+        return self._secure_spans[-1][0]
 
     def secure_at(self, ts):
-        since, until = self._secure_span
-        return since <= ts <= until
+        return next((ts <= until for since, until in reversed(self._secure_spans) if since <= ts), False)
 
     def app_category(self, window):
         """None unless window is the latest beat's front app."""
@@ -138,9 +137,9 @@ class AttentionStore:
                 self._spread(self._beat_ts, until,
                              ("active",) if self._beat_kind is None else ("active", f"app:{self._beat_kind}"))
             if secure and not self._secure:  # it began at some time after the last beat
-                self._secure_span = max(self._beat_ts, ts - PULSE), math.inf
+                self._secure_spans.append((max(self._beat_ts, ts - PULSE), math.inf))
             elif self._secure and not secure:
-                self._secure_span = self._secure_span[0], ts + CLOCK_TICK
+                self._secure_spans[-1] = self._secure_spans[-1][0], ts + CLOCK_TICK
             self.revision += 1
             self._beat_ts, self._beat_kind, self._beat_absent = ts, kind, absent
             if idle is not None:

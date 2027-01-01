@@ -4,7 +4,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sessions.claude_log import ClaudeLog  # noqa: E402
+from sessions.claude_log import ClaudeLog, named  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 
 SESSION = "11111111-2222-3333-4444-555555555555"
@@ -74,6 +74,9 @@ class ClaudeLogTest(unittest.TestCase):
         kinds = [normalize_claude(p, now=T0_EPOCH + 100).kind for p in payloads]
         self.assertEqual(kinds, ["prompt_submit", "tool_start", "tool_end", "tool_start", "tool_failure",
                                  "stop", "compact_end"])
+
+    def test_a_record_of_an_unknown_shape_is_no_name(self):
+        self.assertIsNone(named({"type": {"a": 1}, "sessionId": SESSION}))
 
     def test_image_blocks_never_reach_a_payload(self):
         image = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "QUJD"}}

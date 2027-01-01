@@ -22,13 +22,13 @@ TOOL_CATEGORIES = {
 
 _CODEX_KINDS = {
     "UserPromptSubmit": "prompt_submit", "PreToolUse": "tool_start",
-    "PostToolUse": "tool_end", "PermissionRequest": "permission_request",
-    "Stop": "stop", "SubagentStop": "subagent_stop", "PostCompact": "compact_end", "Interrupt": "interrupt",
+    "PostToolUse": "tool_end", "Stop": "stop", "SubagentStop": "subagent_stop",
+    "PostCompact": "compact_end", "Interrupt": "interrupt",
 }
 
 _CLAUDE_KINDS = {
     **_CODEX_KINDS, "SessionEnd": "session_end", "PostToolUseFailure": "tool_failure",
-    "StopFailure": "stop_failure", "Notification": "notification",
+    "PermissionRequest": "permission_request", "StopFailure": "stop_failure", "Notification": "notification",
 }
 
 _INPUT_NOTIFICATIONS = ("idle_prompt", "elicitation", "agent_needs_input")
@@ -141,7 +141,7 @@ def _program(command, posix):
     except ValueError:
         words = command.split()
     for word in words:
-        if not re.match(r"[A-Za-z_][A-Za-z0-9_]*=", word):
+        if not re.match(r"[A-Za-z_][A-Za-z0-9_]*=|&$", word):  # & is PowerShell's call operator
             return (PurePath(word) if posix else PureWindowsPath(word.strip("\"'"))).name or None
     return None
 
@@ -154,7 +154,7 @@ def tool_target(tool_name, tool_input):
         server, _, tool = tool_name[5:].partition("__")
         if server.startswith("ccd_") or server == "agentic_complex":
             return None
-        return f"{server} · {tool}" if tool else server or None
+        return _clip(f"{server} · {tool}" if tool else server, TARGET_MAX) or None
     lowered = tool_name.lower()
     description = _text(tool_input, "description")
     if lowered in TOOL_CATEGORIES["command"]:
@@ -175,7 +175,7 @@ def tool_target(tool_name, tool_input):
             host = urlsplit(url).hostname if url else None
         except ValueError:
             return None
-        return host or None
+        return _clip(host, TARGET_MAX) if host else None
     if lowered in ("task", "agent"):
         return _clip(description, TARGET_MAX) if description else None
     return None

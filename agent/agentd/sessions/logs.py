@@ -204,13 +204,11 @@ class SessionLogs:
             mapper = CodexLog()
             if record.get("type") != "session_meta":
                 mapper.feed(_first_line(path))
-        found = mapper.feed(record)
-        if first and isinstance(mapper.session_id, str):  # else the first line is read again with the next one
+        self._found += mapper.feed(record)
+        if first and mapper.session_id is not None:  # else the first line is read again with the next one
             remember(self._codex, path, mapper, MAPPERS)
             if not mapper.own:
                 self._new_codex.add(mapper.session_id)
-        if not mapper.own:
-            self._found += found
 
     def _index_line(self, path, line):
         named = thread_name(_parse(line))

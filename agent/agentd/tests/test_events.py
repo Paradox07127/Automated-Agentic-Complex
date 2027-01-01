@@ -1,6 +1,7 @@
 from pathlib import Path
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -77,3 +78,11 @@ class ToolTargetTest(unittest.TestCase):
         self.assertEqual(self.target("WebFetch", {"url": "https://api.github.com/repos/x?token=sk-SECRET"}),
                          "api.github.com")
         self.assertIsNone(self.target("WebFetch", {"url": "not a url"}))
+
+    def test_a_long_host_or_tool_is_cut_for_the_card(self):
+        for tool, given in (("WebFetch", {"url": f"https://{'a' * 60}.example.com/"}), (f"mcp__docs__{'search_' * 9}", {})):
+            self.assertEqual(len(self.target(tool, given)), 40)
+
+    def test_a_quoted_program_run_by_powershell_is_named(self):
+        with mock.patch("sessions.events.CODEX_SHELL_POSIX", False):
+            self.assertEqual(self.target("exec_command", {"cmd": r"& 'C:\Program Files\Git\bin\git.exe' status"}), "git.exe")

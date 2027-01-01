@@ -28,6 +28,7 @@ class CheckResultTest(unittest.TestCase):
                 (["/bin/zsh", "-lc", "env MODE=ci uv run pytest -q | tail"], "pytest"),
                 ("printf x | npm run test", "npm run test"), ("bash tools/test_gate.sh", "_gate.sh"),
                 ("python3 -I -X dev -W error::EncodingWarning -m unittest discover", "unittest"),
+                ("python3 -Werror::UserWarning -m pytest", "pytest"),
                 ("py -m pytest -q", "pytest"), (r".\.venv\Scripts\pytest.exe -q", "pytest"), ("npm run test:unit", "npm run test")):
             with self.subTest(command):
                 self.assertEqual(parse("Bash", {"command": command}, {"exit_code": 1}), (label, True) if label else None)
