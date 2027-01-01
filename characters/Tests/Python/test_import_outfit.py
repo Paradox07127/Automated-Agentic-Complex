@@ -803,12 +803,41 @@ class ModSettingsTests(unittest.TestCase):
         self.assertEqual({k: e[0] for k, e in plan.extras.items()}, {(0, (0, 15)): {'outfit': [2]}})
         self.assertEqual((plan.used(), plan.warnings), (['outfit'], []))
 
-    def test_a_value_drawing_the_same_indices_of_other_vertices_is_its_own_geometry(self):
-        ini = ('[Constants]\nglobal persist $shape = 0\n'+key('S', '$shape')+COMPONENT+'\n[CommandList_Draw0]\nib = ResourceIB\nif $shape == 1\n    vb0 = ResourceB\nelse\n    vb0 = ResourceA\nendif\n'
-               'drawindexed = 3, 0, 0\n\n[ResourceIB]\nformat = DXGI_FORMAT_R32_UINT\nfilename = ib.buf\n\n[ResourceA]\nstride = 12\nfilename = a.buf\n\n[ResourceB]\nstride = 12\nfilename = b.buf\n')
-        plan = self.plan(self.mod(ini, {'ib.buf': bytes(12), 'a.buf': bytes(36), 'b.buf': bytes(36)}))
-        self.assertEqual([(cid, sid, [c.streams[0].file for c in found.values()]) for cid, (sid, found) in plan.moved.items()], [(0, 'shape', ['b.buf'])])
-        self.assertEqual((plan.controlled, plan.warnings), ({(0, (0, 3)): {'shape': [0]}}, []))
+    # $shape 1 draws the same indices of other vertices.
+    SHAPED = ('[Constants]\nglobal persist $shape = 0\nglobal persist $b = 0\n'+key('S', '$shape')+key('B', '$b')+COMPONENT+
+              '\n[CommandList_Draw0]\nib = ResourceIB\nps-t0 = ResourceT\nif $shape == 1\n    vb0 = ResourceB\nelse\n    vb0 = ResourceA\nendif\n%s'
+              '\n[ResourceIB]\nformat = DXGI_FORMAT_R32_UINT\nfilename = ib.buf\n\n[ResourceT]\nfilename = t.dds\n\n[ResourceU]\nfilename = u.dds\n'+
+              ''.join(f'\n[Resource{n}]\nstride = 12\nfilename = {n.lower()}.buf\n' for n in 'ABC'))
+
+    def shaped(self, lines):
+        plan = self.plan(self.mod(self.SHAPED % lines, {'ib.buf': bytes(36), 't.dds': b'', 'u.dds': b'', **{n+'.buf': bytes(36) for n in 'abc'}}))
+        self.assertEqual([(cid, sid, [(v, c.streams[0].file) for v, c in found.items()]) for cid, (sid, found) in plan.shapes.items()], [(0, 'shape', [(1, 'b.buf')])])
+        self.assertEqual(plan.moved, {})
+        return plan
+
+    def test_a_value_drawing_the_same_indices_of_other_vertices_is_its_own_geometry_and_the_part_keeps_its_other_switches(self):
+        plan = self.shaped('drawindexed = 3, 0, 0\nif $b == 0\n    drawindexed = 3, 3, 0\nelse\n    drawindexed = 3, 6, 0\nendif\n')
+        self.assertEqual(plan.controlled, {(0, (3, 3)): {'b': [0]}})
+        self.assertEqual({k: e[0] for k, e in plan.extras.items()}, {(0, (6, 3)): {'b': [1]}})
+        self.assertEqual((plan.used(), plan.warnings), (['shape', 'b'], []))
+
+    def test_a_second_switch_of_a_part_s_vertices_keeps_its_texture_and_says_that_its_vertices_are_left_out(self):
+        plan = self.shaped('if $b == 1\n    vb0 = ResourceC\n    ps-t0 = ResourceU\nendif\ndrawindexed = 3, 0, 0\n')
+        self.assertEqual(plan.slots, {(0, 'ps-t0'): ('t.dds', [('b', 1, 'u.dds')])})
+        self.assertEqual((plan.used(), plan.warnings), (['shape', 'b'], ['segment_unmappable:TextureOverride_Component0']))
+
+    def test_a_value_that_draws_nothing_of_a_part_and_binds_no_index_buffer_hides_the_part(self):
+        ini = ('[Constants]\nglobal persist $a = 0\n'+key('A', '$a')+COMPONENT+'\n[CommandList_Draw0]\nif $a == 0\n    ib = ResourceIB\n    drawindexed = 3, 0, 0\nendif\n'
+               '\n[ResourceIB]\nformat = DXGI_FORMAT_R32_UINT\nfilename = ib.buf\n')
+        plan = self.plan(self.mod(ini, {'ib.buf': bytes(12)}))
+        self.assertEqual((plan.controlled, plan.moved, plan.warnings), ({(0, (0, 3)): {'a': [0]}}, {}, []))
+
+    def test_a_part_drawn_twice_by_one_value_in_two_textures_is_drawn_in_both(self):
+        ini = ('[Constants]\nglobal persist $a = 0\n'+key('A', '$a')+COMPONENT+'\n[CommandList_Draw0]\ndrawindexed = 3, 0, 0\nif $a == 1\n    ps-t0 = ResourceT\n    drawindexed = 3, 3, 0\n'
+               '    ps-t0 = ResourceU\n    drawindexed = 3, 3, 0\nendif\n\n[ResourceT]\nfilename = t.dds\n\n[ResourceU]\nfilename = u.dds\n')
+        plan = self.plan(self.mod(ini, {'t.dds': b'', 'u.dds': b''}))
+        self.assertEqual([(k[:2], e[0]) for k, e in plan.extras.items()], [((0, (3, 3)), {'a': [1]})]*2)
+
     def test_a_texture_switched_by_its_hash_is_a_switch_whichever_branch_is_the_default(self):
         for first, then, otherwise in (('0', 'A', 'B'), ('1', 'B', 'A')):
             ini = ('[Constants]\nglobal persist $a = 0\n'+key('A', '$a')+f'\n[TextureOverrideT]\nhash = 0a0a0a0a\nif $a == {first}\n    this = Resource{then}\nelse\n    this = Resource{otherwise}\nendif\n'

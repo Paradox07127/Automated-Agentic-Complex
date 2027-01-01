@@ -63,6 +63,8 @@ class Plan:
     extras: dict = field(default_factory=dict)
     # Component -> (setting id, {value: Component}) of a component values of one switch draw of another index buffer.
     moved: dict = field(default_factory=dict)
+    # Component -> (setting id, {value: Component}) of a component values of one switch draw with other vertex buffers.
+    shapes: dict = field(default_factory=dict)
     # (component, slot) -> (default file, [(setting id, value, file)]) of a slot that other values bind another file at.
     slots: dict = field(default_factory=dict)
     # Default `this` file -> [(setting id, value, file)] of the texture overrides that other values switch.
@@ -77,7 +79,7 @@ class Plan:
     def used(self):
         ids = {i for when in self.controlled.values() for i in when} | {i for when, _ in self.extras.values() for i in when}
         ids |= {i for _, found in self.slots.values() for i, _, _ in found} | {i for found in self.this.values() for i, _, _ in found}
-        ids |= {x[0] for found in self.partial.values() for x in found} | {i for i, _ in self.moved.values()}
+        ids |= {x[0] for found in self.partial.values() for x in found} | {i for i, _ in (*self.moved.values(), *self.shapes.values())}
         return [s.id for s in self.settings if s.id in ids]
 
     def drop(self, sid):
@@ -90,6 +92,7 @@ class Plan:
             if 0 in when[sid] and len(when) > 1:self.extras[key] = ({i: v for i, v in when.items() if i != sid}, segment)
             else:del self.extras[key]
         self.moved = {c: m for c, m in self.moved.items() if m[0] != sid}
+        self.shapes = {c: m for c, m in self.shapes.items() if m[0] != sid}
         self.slots = {k: (f, [x for x in found if x[0] != sid]) for k, (f, found) in self.slots.items()}
         self.this = {k: [x for x in found if x[0] != sid] for k, found in self.this.items()}
         self.partial = {k: [x for x in found if x[0] != sid] for k, found in self.partial.items()}
@@ -439,13 +442,12 @@ class Switches:
         mod = self.mod
         plan = Plan(self.settings)
         sections = {cid: c.section for cid, c in default.items()}
+        def draws(components):return [((cid, (s.first, s.count)), s) for cid in shown if cid in components for s in efmi_geometry.kept_segments(mod, components[cid])]
         def drawn(components):
             out = {}
-            for cid in shown:
-                if cid in components:
-                    for s in efmi_geometry.kept_segments(mod, components[cid]):out.setdefault((cid, (s.first, s.count)), s)
+            for k, s in draws(components):out.setdefault(k, s)
             return out
-        def buffers(component):return component.ib, [(s.slot, s.file or s.base_file, s.stride, s.layout) for s in component.streams]
+        def vertices(component):return [(s.slot, s.file or s.base_file, s.stride, s.layout) for s in component.streams]
         overrides = this_files(mod, dict(mod.defaults, **base))
         # A `this` of a file switches through this_files; its segments' `hash:` slot would count the switch twice.
         covered = {'hash:'+o.hash for o in mod.overrides if o.section in overrides}
@@ -473,22 +475,30 @@ class Switches:
         for g in joint:group.update(dict.fromkeys(g, g))
         points = [{s.id: v} for s in plan.settings for v in range(1, size[s.id])]
         points += [dict(zip(g, p)) for g in joint for p in itertools.product(*(range(size[i]) for i in g)) if sum(map(bool, p)) > 1]
+        def shape_at(cid, point):
+            sid, found = plan.shapes.get(cid, (None, {}))
+            return found.get(point.get(sid), default[cid])
         seen, found, slots, this, alone = {}, {}, {}, {}, {}
         for point in points:
             values = self.at(base, {k: x for i, v in point.items() for k, x in states[i][v].items()})
             components = evaluate(values)
-            moved = {cid for cid in shown if cid in components and cid in default and buffers(components[cid]) != buffers(default[cid])}
+            # The buffers of a component the value does not draw change nothing.
+            drew = {k[0] for k, _ in draws(components)} & default.keys()
+            moved = {cid for cid in drew if components[cid].ib != default[cid].ib}
+            still = drew-moved
             if len(point) == 1:
                 [(sid, v)] = point.items()
                 for cid in sorted(moved):
                     if plan.moved.setdefault(cid, (sid, {}))[0] == sid:plan.moved[cid][1][v] = components[cid]
+                for cid in sorted(c for c in still if vertices(components[c]) != vertices(default[c])):
+                    if plan.shapes.setdefault(cid, (sid, {}))[0] == sid:plan.shapes[cid][1][v] = components[cid]
             mine = {cid for cid in moved if plan.moved.get(cid, (None,))[0] in point}
-            for cid in sorted(moved-mine):plan.warn('segment_unmappable:'+sections[cid])
+            for cid in sorted(moved-mine | {c for c in still if vertices(components[c]) != vertices(shape_at(c, point))}):plan.warn('segment_unmappable:'+sections[cid])
             now = {k: seg for k, seg in drawn(components).items() if k[0] not in moved}
             now.update({k: seg for k, seg in start.items() if k[0] in moved-mine})
             g = group[next(iter(point))]
             at = tuple(point.get(i, 0) for i in g)
-            for k, seg in now.items():
+            for k, seg in [*now.items(), *((k, s) for k, s in draws(components) if k not in start and k[0] not in moved)]:
                 # A range the defaults do not draw is one extra for each set of files it is drawn with: k, (*k, 1), (*k, 2), ...
                 files_of = efmi_geometry.slot_files(seg.textures)
                 if k not in start:k = next(i for n in itertools.count() if files_of == efmi_geometry.slot_files(found.get(i := (*k, n) if n else k, seg).textures))

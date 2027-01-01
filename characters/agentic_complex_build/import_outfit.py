@@ -1146,27 +1146,50 @@ def import_outfit(package, mod_dir, name=None, progress=None):
     geometry_warnings = [r.warnings for r in results.values() if r is not None]
     own = {c: len(r.replacement.groups) for c, r in results.items() if r is not None}
     drawn_with = dict(components)
-    for cid, extra in sorted(added.items()):
-        union = results.get(cid) and switch_geometry(mod, components[cid], extra, results[cid], shown[cid], plain, palette, read_blob, rig_ids,
+    bone_counts = {m['mesh']: len(m['bones']) for m in palette['meshes']}
+    later = {}
+    for cid, (sid, found) in sorted(plan.shapes.items()):
+        values = range(next(len(s.states) for s in plan.settings if s.id == sid))
+        def drawn_at(segments, here):
+            out = []
+            for s in segments:
+                when = dict(s.condition[1]) if s.condition[:1] == (mod_settings.MARK,) else plan.controlled.get((cid, (s.first, s.count)), {})
+                if kept := [v for v in when.get(sid, values) if v in here]:out.append(marked(s, {**when, sid: kept}))
+            return out
+        plain_segments, extra, rest = efmi_geometry.kept_segments(mod, components[cid]), added.get(cid, []), set(values)-set(found)
+        parts = [dataclasses.replace(components[cid], segments=drawn_at(plain_segments, rest)),
+                 *(dataclasses.replace(c, segments=drawn_at(plain_segments+extra, {v})) for v, c in sorted(found.items()))]
+        parts = [p for p in parts if p.segments]
+        try:shapes = [efmi_geometry.component_geometry(mod, p, shown[cid], plain, palette, read_blob, rig_ids, local_bones(mod, cid, bones)) for p in parts] \
+            if results.get(cid) and cid not in plan.moved else []
+        except ValueError:shapes = []
+        if not shapes or None in shapes or not all(joined(shapes[0], g, bone_counts[shown[cid]]) for g in shapes[1:]):
+            plan.warn('segment_unmappable:'+components[cid].section); continue
+        results[cid], drawn_with[cid], later[cid], own[cid] = shapes[0], parts[0], [*zip(parts, shapes)][1:], len(shapes[0].replacement.groups)
+        if extra:added[cid] = drawn_at(extra, rest)
+    for cid, extra in sorted((c, e) for c, e in added.items() if e):
+        union = results.get(cid) and switch_geometry(mod, drawn_with[cid], extra, results[cid], shown[cid], plain, palette, read_blob, rig_ids,
                                                     local_bones(mod, cid, bones))
         if union is None:
             plan.warn('segment_unmappable:'+components[cid].section)
             plan.extras = {k: e for k, e in plan.extras.items() if k[0] != cid}; continue
-        results[cid] = union; drawn_with[cid] = dataclasses.replace(components[cid], segments=components[cid].segments+extra)
-    moved_layouts = {}
+        results[cid] = union; drawn_with[cid] = dataclasses.replace(drawn_with[cid], segments=drawn_with[cid].segments+extra)
+    for cid, found in later.items():
+        for _, shape in found:results[cid] = joined(results[cid], shape, bone_counts[shown[cid]])
+    later = {cid: [g for p, _ in found for g in mod_settings.groups(mod, p, {}, plan.warn)] for cid, found in later.items()}
     for cid, (sid, found) in sorted(plan.moved.items()):
         union, parts = results.get(cid), []
         for v, c in sorted(found.items()):
             part = dataclasses.replace(c, segments=[marked(s, {sid: [v]}) for s in efmi_geometry.kept_segments(mod, c)])
             try:own_geometry = union and efmi_geometry.component_geometry(mod, part, shown[cid], plain, palette, read_blob, rig_ids, local_bones(mod, cid, bones))
             except ValueError:own_geometry = None
-            bone_count = len(next(m for m in palette['meshes'] if m['mesh'] == shown[cid])['bones'])
-            union = own_geometry and joined(union, own_geometry, bone_count); parts.append(part)
+            union = own_geometry and joined(union, own_geometry, bone_counts[shown[cid]]); parts.append(part)
         if union is None:
             plan.warn('segment_unmappable:'+components[cid].section); plan.unmove(cid)
             continue
         results[cid] = union
-        moved_layouts[cid] = [g for p in parts for g in mod_settings.groups(mod, p, {}, plan.warn)]
+        # Their spans are of another index buffer.
+        later[cid] = [(when, runs, []) for p in parts for when, runs, _ in mod_settings.groups(mod, p, {}, plan.warn)]
     geometric = {c: r for c, r in results.items() if r is not None}
     filled = {}
     texture_rows, assigned, warnings = match_textures(mod, plain, read_blob, hidden, by_component, hints, filled,
@@ -1201,7 +1224,10 @@ def import_outfit(package, mod_dir, name=None, progress=None):
         return row and (row['resource'] if mesh in row['meshes'] else row.get('unchanged', {}).get(mesh))
     controlled = {}
     for (cid, span), when in plan.controlled.items():controlled.setdefault(cid, {})[span] = when
-    layouts = {c: mod_settings.groups(mod, drawn_with[c], controlled.get(c, {}), plan.warn)+moved_layouts.get(c, []) for c in geometric}
+    layouts = {c: mod_settings.groups(mod, drawn_with[c], controlled.get(c, {}), plan.warn)+later.get(c, []) for c in geometric}
+    # The group whose textures a group is drawn with: a shape's is that of the defaults' vertices.
+    like = {c: [next((j for j in range(own[c]) if set(layouts[c][j][2]) & set(spans) and r.group_textures[j] == r.group_textures[k]), k)
+                for k, (_, _, spans) in enumerate(layouts[c])] for c, r in geometric.items()}
     blobs = {}
     def texture(filename):
         if filename not in blobs:blobs[filename] = efmi_mod.read_dds(mod.files[filename], mod.color_spaces.get(filename))
@@ -1267,8 +1293,8 @@ def import_outfit(package, mod_dir, name=None, progress=None):
             owners.append(c)
             groups = []
             for k, g in enumerate(r.replacement.groups):
-                bound = assigned.get((mesh, (c, k)), {}) if k < own[c] else added_textures(c, mesh, k)
-                shared = textures if k < own[c] else {key: b for key, b in textures.items() if key[1] not in bound}
+                bound = assigned.get((mesh, (c, like[c][k])), {}) if like[c][k] < own[c] else added_textures(c, mesh, k)
+                shared = textures if like[c][k] < own[c] else {key: b for key, b in textures.items() if key[1] not in bound}
                 bound, state = {**shared, **bound}, mod.shader_states.get(r.group_states[k])
                 if state == 'blend':
                     other = other or blend_template(plain, plain_graph, mesh)
@@ -1276,13 +1302,13 @@ def import_outfit(package, mod_dir, name=None, progress=None):
                 if state == 'blend' and other:
                     program = pass_program(programs, next(d for d in plain['draws'] if d['mesh'] == mesh and d['pass_name'] == 'ForwardLit'))
                     bound = {(key[1] if isinstance(key, tuple) else key): b for key, b in
-                             {**bound, **assigned.get((mesh, None, program), {}), **assigned.get((mesh, (c, k), program), {})}.items()}
+                             {**bound, **assigned.get((mesh, None, program), {}), **assigned.get((mesh, (c, like[c][k]), program), {})}.items()}
                 groups.append(dataclasses.replace(g, textures=bound, condition=layouts[c][k][0], runs=layouts[c][k][1],
                                                   draws=other if state == 'blend' else None))
             replacements.append(dataclasses.replace(r.replacement, groups=groups))
         clones.append(outfit_compose.clone_mesh(source, graph, palette, pack, put, read_blob, mesh, replacements, appearance['id'], textures,
                                                 cut_blocks.get(mesh, frozenset())))
-        group_of = {block: (c, k) for c, blocks in zip(owners, clones[-1]['blocks']) for k, block in enumerate(blocks)}
+        group_of = {block: (c, like[c][k]) for c, blocks in zip(owners, clones[-1]['blocks']) for k, block in enumerate(blocks)}
         group_blocks.update({(c, k): block for c, blocks in zip(owners, clones[-1]['blocks']) for k, block in enumerate(blocks)})
         def by_program(d):
             program = pass_program(programs, d)
@@ -1342,7 +1368,7 @@ def import_outfit(package, mod_dir, name=None, progress=None):
         if resource is None or filename is None:plan.warn('variant_unplaced:'+(filename or default_file)); continue
         new = 'outfit:'+appearance['id']+'/'+mesh
         found = [None] if part is None else [group_blocks[part[0], k] for k, layout in enumerate(layouts[part[0]])
-                                             if layout[0] is None and part[1] & set(layout[2])]
+                                             if like[part[0]][k] < own[part[0]] and part[1] & set(layout[2])]
         if mesh in program_meshes and any(mixed_files(source, mesh, new, resource, b) for b in found):plan.warn('variant_unplaced:'+filename); continue
         try:blob = texture(filename)
         except ValueError:plan.warn('variant_unplaced:'+filename); continue
