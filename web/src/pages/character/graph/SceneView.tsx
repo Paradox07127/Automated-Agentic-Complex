@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { MotionPoolEntry } from '../../../bridge';
 import { useFigures, type Figure } from '../../../features/character/figures';
 import { MotionFigure } from '../../../features/character/MotionFigure';
-import { useMaxWidth } from '../../../shell/pageHooks';
+import { useMaxWidth } from '../../../ui/useMedia';
 import { Btn, Empty, IconBtn, SearchField, Select, Skel } from '../../../ui';
 import { Menu, type MenuItem } from '../../../ui/Menu';
 import { go } from '../Side';

@@ -19,7 +19,7 @@ import { Btn, isTyping, Kbd, type KbdItem, overlayOpen, pageKeysOff, Sheet, Read
 import { StatusLamp } from '../../ui/game';
 import { useDiagStream } from '../diag/useDiag';
 import type { WireDiagItem } from '../diag/wire';
-import { useMaxWidth } from '../../shell/pageHooks';
+import { useMaxWidth } from '../../ui/useMedia';
 import { type ReadStatus, type ResFilter, shapeOf, type SrcGroup, useConvTitles, useTraceRow, useTraceRows, useTurnEvents, useTurnItems } from './data';
 import { dayRange, DEFAULT_LEVELS, filledSources, type LogFilters, LogView, shownLines } from './LogView';
 import { buildTurn } from './steps';

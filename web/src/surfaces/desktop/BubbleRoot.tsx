@@ -13,7 +13,7 @@ import { formatAgo } from '../../domain/time';
 import { ttsText } from '../../domain/voiceState';
 import { unmasked } from '../../i18n/unmask';
 import { navRoute, type NavTarget } from '../../shell/nav';
-import { useMedia } from '../../shell/pageHooks';
+import { useMedia } from '../../ui/useMedia';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
 import { type Drafts } from '../../features/approval';

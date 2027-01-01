@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { Dialog, InfoTip, SearchField, Sheet } from '../../src/ui';
+import { Dialog, InfoTip, Menu, SearchField, Sheet } from '../../src/ui';
 
 afterEach(cleanup);
 
@@ -94,4 +94,18 @@ it('focus goes back to a field that dropped it on Enter before the dialog opened
   rerender(page(true));
   rerender(page(false));
   expect(document.activeElement).toBe(field);
+});
+
+it('a menu opened again while the last one still fades is the only one with its id', async () => {
+  const real = window.getComputedStyle.bind(window);
+  const style = vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => Object.assign(real(el, pseudo), { animationName: 'out' }));
+  render(<Menu label="管理" items={[{ kind: 'item', label: '归档', onSelect: vi.fn() }]} />);
+  const key = screen.getByRole('button', { name: '管理' });
+  fireEvent.click(key);
+  const id = key.getAttribute('aria-controls')!;
+  await act(async () => void fireEvent.click(key));
+  expect(document.querySelectorAll('[data-closing]')).toHaveLength(1);
+  fireEvent.click(key);
+  expect(document.querySelectorAll(`[id="${id}"]`)).toHaveLength(1);
+  style.mockRestore();
 });

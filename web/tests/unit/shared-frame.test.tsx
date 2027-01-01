@@ -24,4 +24,12 @@ describe('Sheet', () => {
     expect(screen.getByRole('complementary', { name: '详情' }).contains(box)).toBe(true);
     expect(box.value).toBe('abc');
   });
+
+  it('stops standing beside the page when it is no longer asked to', () => {
+    stubMatchMedia(new Set(['(min-width: 1100px)']));
+    const { rerender } = render(<Sheet open={false} title="详情" dockFrom={1100} />);
+    expect(screen.getByRole('complementary', { name: '详情' })).toBeTruthy();
+    rerender(<Sheet open={false} title="详情" />);
+    expect(screen.queryByRole('complementary')).toBeNull();
+  });
 });

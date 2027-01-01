@@ -5,6 +5,7 @@ import { RoundKey } from './game/RoundKey';
 import { OverlayPortal, scrimPress, useOverlayFocus } from './Dialog';
 import { useExitFade } from './overlay';
 import { IssuesInPlace } from './PageIssues';
+import { useMedia } from './useMedia';
 import styles from './Sheet.module.css';
 
 export interface SheetProps {
@@ -25,22 +26,8 @@ function named(title: ReactNode, id: string, shown: boolean) {
   return { label: { 'aria-labelledby': id }, hidden: shown ? null : <span id={id} hidden>{title}</span> };
 }
 
-function useMinWidth(px: number | undefined): boolean {
-  const query = px == null ? null : `(min-width: ${px}px)`;
-  const [wide, setWide] = useState(() => (query ? (window.matchMedia?.(query).matches ?? true) : false));
-  useEffect(() => {
-    const mq = query ? window.matchMedia?.(query) : undefined;
-    if (!mq) return;
-    const changed = () => setWide(mq.matches);
-    changed();
-    mq.addEventListener('change', changed);
-    return () => mq.removeEventListener('change', changed);
-  }, [query]);
-  return wide;
-}
-
 export function Sheet(props: SheetProps) {
-  const docked = useMinWidth(props.dockFrom);
+  const docked = useMedia(props.dockFrom == null ? 'not all' : `(min-width: ${props.dockFrom}px)`);
   const titleId = useId();
   // The children live in one element of their own that each form's body takes in, so crossing dockFrom keeps them mounted.
   const [host] = useState(() => document.createElement('div'));

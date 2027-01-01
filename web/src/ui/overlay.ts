@@ -42,7 +42,7 @@ export function useExitFade(ref: RefObject<HTMLElement | null>, out?: GameClip) 
         ghost.setAttribute('data-closing', '');
         ghost.setAttribute('aria-hidden', 'true');
         ghost.inert = true;
-        for (const n of ghost.querySelectorAll('[id]')) n.removeAttribute('id');
+        for (const n of [ghost, ...ghost.querySelectorAll('[id]')]) n.removeAttribute('id');
         host.appendChild(ghost);
         if (out) {
           void runsEnd(startClip(out, ghost)).then(() => ghost.remove());
