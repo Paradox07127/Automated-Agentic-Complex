@@ -3,6 +3,8 @@ import json
 import sqlite3
 import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
 from unittest.mock import patch
 
@@ -215,6 +217,35 @@ class ControlPanelTest(test_server.FeedServerCase):
         self.assertNotIn('deleted item', str(self.server.feed.since(0)))
         self.assertIn('retained item', str(self.server.feed.since(0)))
         self.assertEqual(self.request('DELETE', path, body), (200, {'deleted': True}))  # a retry after a lost answer
+
+    def test_a_deletion_of_a_topic_changed_meanwhile_stops_no_work_of_it(self):
+        topic = self.conversations()[0]
+        with patch.object(self.server.character_agent, 'end_waiting') as stopped:
+            self.assertEqual(self.request('DELETE', '/conversations/' + topic['id'], {'expected_version': topic['revision'] + 1}),
+                             (409, {'error': 'version_conflict'}))
+            stopped.assert_not_called()
+
+    def test_a_topic_deleted_while_its_page_is_read_is_no_invalid_request(self):
+        self.record()
+        topic, turns = self.conversations()[0], self.history.conversations.turns
+        def read(*args):
+            page = turns(*args)
+            self.request('DELETE', '/conversations/' + topic['id'], {'expected_version': topic['revision']})
+            return page
+        with patch.object(self.history.conversations, 'turns', read):
+            self.assertEqual(self.request('GET', f"/conversations/{topic['id']}/turns")[0], 200)
+
+    def test_a_message_that_waited_while_agentd_closed_is_not_taken(self):
+        topic, answers = self.conversations()[0]['id'], []
+        sending = threading.Thread(target=lambda: answers.append(self.request('POST', f'/conversations/{topic}/messages', {'text': '你好'})))
+        with patch.object(self.server, 'say', return_value=(202, {})) as said, patch.object(self.server, 'closing', False):
+            with self.server._switch_lock:
+                sending.start()
+                time.sleep(.3)  # until the request waits for the lock
+                self.server.closing = True
+            sending.join(10)
+        said.assert_not_called()
+        self.assertEqual(answers, [(503, {'error': 'unavailable'})])
 
     def test_deleting_a_topic_removes_only_its_own_unread_report_and_replay(self):
         def report(name):

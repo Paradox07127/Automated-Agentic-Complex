@@ -33,8 +33,8 @@ def _answers(action):
             return h.json(503, {'error': 'unavailable'})
         try:
             reply = action(h, *args, **body)
-        except (ValueError, TypeError) as error:
-            code = str(error) if isinstance(error, ValueError) else 'invalid_payload'
+        except ValueError as error:
+            code = str(error)
             reply = 404 if code in ('unknown_conversation', 'unknown_character') else 409 if code in (
                 'version_conflict', 'archived', 'busy', 'conversation_not_active', 'interaction_version_changed',
                 'interaction_cancelled', 'interaction_character_changed') else 400, {'error': code}
@@ -106,6 +106,7 @@ def turns(h, ident):
         limit = int(h.arg('limit', 100))
     except ValueError:
         raise ValueError('invalid_cursor') from None
+    character = _conversation(server, ident)['character_id']
     running = server.running_turns(ident)  # first: one that ends now is in the page
     page = {**store.turns(ident, before, limit), 'running': running}
     _add_guide_actions(server, page['turns'])
@@ -113,7 +114,7 @@ def turns(h, ident):
     _add_failures(server, page['turns'])
     _add_files(server, page['turns'])
     sources = {'history:' + str(turn['turn_id'] or turn['id']): turn for turn in page['turns']}
-    for source, facts in server.memory.learned(sources, store.get(ident)['character_id']).items():
+    for source, facts in server.memory.learned(sources, character).items():
         sources[source]['learned'] = facts
     used = server.memory.used(turn['turn_id'] for turn in page['turns'])
     for turn in page['turns']:
@@ -140,6 +141,7 @@ def create(h, body):
 def message(h, ident, body):
     server, store, answered = h.server, h.server.history.conversations, None
     with server._switch_lock:
+        if server.closing: return 503, {'error': 'unavailable'}
         if 'reply_to' not in body and not say_text(body['text'], MAX_MESSAGE): raise ValueError('invalid_text')
         item = _conversation(server, ident)
         if item['character_id'] != server.character:
@@ -205,7 +207,9 @@ def update(h, ident):
 
 @_answers
 def delete(h, ident):
-    said = h.server.history.conversations.users_words(ident)
+    store = h.server.history.conversations
+    item, said = store.get(ident), store.users_words(ident)
+    if item is not None and item['revision'] != h.body()['expected_version']: raise ValueError('version_conflict')
     h.server.character_agent.end_waiting(ident)  # before the switch lock, which other requests need: it can take 3 s
     return _delete(h, ident, said)
 
