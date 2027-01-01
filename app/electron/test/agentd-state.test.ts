@@ -25,6 +25,8 @@ test('agentd uses the system proxy in place of the inherited one, and reaches lo
   const env = agentdEnv(config({ services }), inherited, 'http://proxy:8080');
   assert.deepEqual([env.PATH, env.HTTP_PROXY, env.HTTPS_PROXY, env.http_proxy, env.ALL_PROXY], ['/bin', 'http://proxy:8080', 'http://proxy:8080', undefined, undefined]);
   assert.deepEqual(env.NO_PROXY!.split(',').sort(), ['.corp', '127.0.0.1', '::1', 'gpu-box', 'localhost']);
+  const idle = agentdEnv(config({ services: { ...services, mocap: { mode: 'app', url: 'http://old-box:1' }, tts_openai: { mode: 'url', url: 'https://voice.example/v1' } } }), inherited, 'http://proxy:8080');
+  assert.equal(idle.NO_PROXY, env.NO_PROXY, 'neither the address the built-in service replaced nor a voice host, which nothing reaches through these variables');
   assert.equal(agentdEnv(config(), inherited, '').http_proxy, 'http://old:1');
   const socks = agentdEnv(config(), { ...inherited, all_proxy: 'socks5://old:3' }, 'socks5://proxy:1080');
   assert.deepEqual([socks.ALL_PROXY, socks.all_proxy, socks.HTTP_PROXY, socks.HTTPS_PROXY, socks.http_proxy], ['socks5://proxy:1080', undefined, undefined, undefined, 'http://old:1']);

@@ -4,19 +4,18 @@ import errors from '../../../../protocol/errors/errors.json' with { type: 'json'
 import type { FailureTable } from '../../../../protocol/errors/errors.generated.ts';
 import type { Failure } from './c3.ts';
 import type { AgentdApi } from './c6.ts';
-import { componentStoreDir, type Config } from './config.ts';
+import { componentStoreDir, type Config, isVoice } from './config.ts';
 import { i18n } from './i18n.ts';
 import { utf8Bytes } from './json.ts';
 import { firstVoice, type SettingValue, voiceUnset } from './settings.ts';
 import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
 import { SERVICE_IDS, type ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
-/** `code` and `detail` (protocol/errors/README.md) say why it crashed or failed, where known; `retryAt` (ms since the
- *  epoch) is when a crash loop's next start is due. */
+/** `code` and `detail` (protocol/errors/README.md) say why it crashed or failed, where known. */
 export type ChildState =
   | { kind: 'stopped' } | { kind: 'starting' } | { kind: 'running' } | { kind: 'portInUse' }
   | { kind: 'backoff'; seconds: number; code?: string; detail?: string }
-  | { kind: 'failed'; reason: string; code?: string; detail?: string; retryAt?: number };
+  | { kind: 'failed'; reason: string; code?: string; detail?: string };
 
 const FAILURES = new Map((errors as FailureTable).errors.map((e) => [e.code as string, e]));
 
@@ -111,13 +110,12 @@ export class Backoff {
   }
 }
 
-/** The state after a crash the backoff decided on: the backoff carries `cause`, the trip is `crash_loop` with it as detail
- *  and the time of its next start, Backoff.trippedRetry on. */
+/** The state after a crash the backoff decided on: the backoff carries `cause`, the trip is `crash_loop` with it as detail. */
 export function crashState(decision: BackoffDecision, cause?: Failure): ChildState {
   const detail = cause && `${cause.code}${cause.detail !== undefined ? `: ${cause.detail}` : ''}`;
   return decision === 'tripped'
     ? { kind: 'failed', reason: i18n.t('appCommon:child.crashLoop', { window: Backoff.window, count: Backoff.crashLimit }), code: 'crash_loop',
-      ...(detail !== undefined && { detail }), retryAt: Date.now() + Backoff.trippedRetry * 1000 }
+      ...(detail !== undefined && { detail }) }
     : { kind: 'backoff', seconds: decision.retry, ...cause };
 }
 
@@ -274,14 +272,16 @@ export function systemProxyUrl(resolved: string): string {
 
 /** agentd's environment: `base`, or with `proxy` (systemProxyUrl's) that as HTTP_PROXY and HTTPS_PROXY in place of the inherited
  *  proxy variables of any case; a SOCKS one, which Claude Code cannot use there, as ALL_PROXY alone. NO_PROXY keeps its hosts and
- *  adds loopback and the hosts of the services that are on, which agentd reaches directly. Caps OpenBLAS/OMP thread pools unless
+ *  adds loopback and the hosts of the services that are on, which agentd reaches directly; a voice service's stays out, as
+ *  agentd's voice requests go by no proxy variable. Caps OpenBLAS/OMP thread pools unless
  *  already set so high-core hosts do not reserve excess commit; AGENTD_ADDED_ENV names the caps, which agentd keeps from the engines. */
 export function agentdEnv(config: Config, base: Record<string, string | undefined>, proxy: string): Record<string, string | undefined> {
   const added = Object.entries({ OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '2' }).filter(([k]) => base[k] === undefined);
   const caps = { ...Object.fromEntries(added), AGENTD_ADDED_ENV: added.map(([k]) => k).join(',') };
   if (proxy === '') return { ...base, ...caps };
   const kept = Object.entries(base).filter(([k]) => k.toUpperCase() === 'NO_PROXY').flatMap(([, v]) => (v ?? '').split(','));
-  const services = SERVICE_IDS.map((id) => config.services[id]).filter((s) => s.mode !== 'off').map((s) => URL.parse(s.url)?.hostname.replace(/^\[|\]$/g, '') ?? '');
+  const services = SERVICE_IDS.filter((id) => !isVoice(id) && !['off', 'app'].includes(config.services[id].mode))
+    .map((id) => URL.parse(config.services[id].url)?.hostname.replace(/^\[|\]$/g, '') ?? '');
   const direct = [...kept.map((h) => h.trim()), 'localhost', '127.0.0.1', '::1', ...services].filter((h) => h !== '');
   const set = proxy.startsWith('socks5:') ? { ALL_PROXY: proxy } : { HTTP_PROXY: proxy, HTTPS_PROXY: proxy, ALL_PROXY: undefined };
   const env = Object.fromEntries(Object.entries(base).filter(([k]) => k.toUpperCase() !== 'NO_PROXY' && !(k.toUpperCase() in set)));
