@@ -42,7 +42,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 - Pi 和 ACP agent 每次都问应用，应用按当前的设置回答。
 - 换到 `all` 时，引擎已经在等的卡片都算允许。用户的 MCP 服务直接问用户的话（确认或打开网页，`QUESTION`）不算在内：哪一档都由用户答。
 
-用户交过来的东西，哪个引擎读都不发卡：拖进来或选中的文件，和这些文件夹里除密钥文件外的一切，用 `ls` 列出它们也算（`_handed_over`）。允许修改的文件夹算引擎干活的地方：Codex 的 `runtimeWorkspaceRoots`，Pi 当作工作区里面；不交给 Claude Code 作附加目录，否则那里的 `.env` 不出卡就会被读走。只给看的文件夹不算。
+用户交过来的东西，哪个引擎读都不发卡：拖进来或选中的文件，和这些文件夹里除 `sessions.danger.private` 认作密钥的文件外的一切，用 `ls` 列出它们也算（`_handed_over`）。只有 Pi 当作私密的名字（`PI_SECRETS`，如 `auth.json`），别的引擎在那里读不发卡；Pi 自己的读取工具碰到私密文件都按设置来，单独拖进来的也一样。允许修改的文件夹算引擎干活的地方：Codex 的 `runtimeWorkspaceRoots`，Pi 当作工作区里面；不交给 Claude Code 作附加目录，否则那里的 `.env` 不出卡就会被读走。只给看的文件夹不算。
 
 | 引擎 | `ask` | `auto`（默认） | `all` |
 |---|---|---|---|

@@ -159,11 +159,11 @@ These settings control how much she may do:
 
 | Choice | What she does |
 | --- | --- |
-| Every Time | A card appears each time. On the card you can choose “Allow similar actions for this session”, and the same thing is not asked again in this conversation. Deleting files, sending things out, opening private files such as keys and sign-ins, and dangerous actions marked in red are asked every time |
+| Every Time | A card appears each time. On the card you can choose “Allow similar actions for this session”, and the same thing is not asked again in this conversation. Deleting files, sending things out, opening private files such as keys and sign-ins (but not reading those you gave her, see below), and dangerous actions marked in red are asked every time |
 | Automatic | She goes ahead. Before she deletes, sends or pays for something you did not ask for, she asks you in the chat. Dangerous actions marked in red, such as deleting a whole folder or a forced push, and anything that touches keys go ahead when you asked for them; otherwise a card asks once. A yes to her question counts too |
 | Never Ask | She goes ahead and does not ask |
 
-It takes effect at once, also for work and tasks under way, and stops none of them. She reads the files and folders you give her without asking, except files that hold keys.
+It takes effect at once, also for work and tasks under way, and stops none of them. She reads the files and folders you give her without asking. A file in such a folder that holds keys, such as `.env`, still follows the choice above. Depending on the AI engine, she may read other sign-in files there, such as `auth.json`, and a private file you give her by itself without asking.
 
 > [!WARNING]
 > With “Never Ask”, she deletes and changes files without asking, and a file deleted by mistake may not be recoverable.

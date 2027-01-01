@@ -42,7 +42,7 @@ The rules are one table in [danger.py](../../agent/agentd/sessions/danger.py): a
 - Pi and ACP agents ask the app about each call, and it answers by the setting of that moment.
 - On a change to `all`, the engines' cards that wait count as allowed. What an MCP server of the user asks them directly (a yes, or to open a page; `QUESTION`) does not: the user answers it in every mode.
 
-What the user handed over is read without a card on every engine: files dropped or chosen, and everything but secret files in such folders, a plain `ls` of them too (`_handed_over`). A folder that may be changed is a place the engine works in: Codex's `runtimeWorkspaceRoots`, and inside the workspace for Pi; Claude Code does not get it as an additional directory, as an `.env` there would then be read without a card. A folder given only to be read is none.
+What the user handed over is read without a card on every engine: files dropped or chosen, and everything in such folders but what `sessions.danger.private` takes for a secret, a plain `ls` of them too (`_handed_over`). The names only Pi holds for private (`PI_SECRETS`, such as `auth.json`) are read there without a card on the other engines; for Pi's own read tools every private file, one dropped by itself too, goes by the setting. A folder that may be changed is a place the engine works in: Codex's `runtimeWorkspaceRoots`, and inside the workspace for Pi; Claude Code does not get it as an additional directory, as an `.env` there would then be read without a card. A folder given only to be read is none.
 
 | Engine | `ask` | `auto` (default) | `all` |
 |---|---|---|---|
