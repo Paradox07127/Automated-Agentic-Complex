@@ -47,5 +47,5 @@ It does not turn on the system’s Do Not Disturb. Other apps’ notifications s
 - The stopwatch shows while the mouse is on her, and may find no room while she does several things at once. Then just say “10 more minutes” or “How long is left?”.
 - With [Screen Awareness](app:features/plugins.screen_awareness) on, the summary also shows how long you spent in each kind of app.
 - If you reopen the app during focus and the time is not up, it carries on counting. If the time has already passed, there is no summary for that session. With several rounds, it goes on at the round or break that the time has reached.
-- The timer keeps running while the computer sleeps. If several rounds and breaks have passed when it wakes, she goes straight to the one that is due now and does not tell you what was missed.
+- The timer keeps running while the computer sleeps. If several rounds and breaks have passed when it wakes, she goes straight to the one that is due now and does not tell you what was missed. If only the end of a round has passed, she tells you how many minutes of the break are left.
 - When she is hidden, Do Not Disturb is on, or you are in a meeting or in a full-screen video or game, the summary and the call back are only shown, not spoken.

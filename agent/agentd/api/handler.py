@@ -323,7 +323,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
 
     def _focus_extend(self, body):
         try:
-            self.server.focus.extend(body['minutes'])
+            self.server.focus_extend(body['minutes'])
         except ValueError as error:
             return self.json(409, {'error': str(error)})
         self.server.presence_feed.poke()

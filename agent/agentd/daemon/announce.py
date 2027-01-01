@@ -415,6 +415,11 @@ class AnnounceMixin:
             if refused == "user_speaking":
                 return
             del self._announce_slots[key]
+            if kind.startswith("focus_"):
+                recap = self.focus.recap()
+                if recap is None or recap[0] != kind:
+                    return
+                headline = recap[1]
             left = {item["id"] for item in self._unhandled(revisions)} if revisions else ()
             if refused is None and not (kind.startswith("reminder_") and self._reminders_off()) and not (revisions and not left):
                 if texts:
@@ -538,32 +543,39 @@ class AnnounceMixin:
                        "headline": self._headlines()["store_restored"].format(time=at), "detail": None, "origin": None, "silent": True})
 
     def focus_start(self, minutes, **rounds):
+        self._focus_due()
         started = self.focus.start(minutes, **rounds)
         self.focus.sync_gate(self.gate)
         return started
 
+    def focus_extend(self, minutes):
+        self._focus_due()
+        return self.focus.extend(minutes)
+
     def focus_skip_break(self):
+        self._focus_due()
         now = self.focus.skip_break()
         self.focus.sync_gate(self.gate)
         return now
 
     def focus_stop(self):
+        self._focus_due()
         ended = self.focus.stop()
         if ended is not None:
             self.focus.sync_gate(self.gate)
-            self._tell_focus(ended, stopped=True)
+            self._tell_focus()
         return ended is not None
 
     def _focus_due(self):
-        ended = self.focus.due()
-        if ended:
+        if self.focus.due():
             self.focus.sync_gate(self.gate)
-            if len(ended) == 1:  # what passed while the computer slept is not told
-                self._tell_focus(ended[0])
+            self._tell_focus()
 
-    def _tell_focus(self, ended, stopped=False):
-        """ended: the round or the break that is over."""
-        kind, headline = self.focus.recap(ended, stopped)
+    def _tell_focus(self):
+        recap = self.focus.recap()
+        if recap is None:
+            return
+        kind, headline = recap
         # The user may be away from the computer in a break: as a reminder, the call back does not wait for them.
         self.announce({"ts": time.time(), "level": TIMED if kind == "focus_back" else RESULT, "kind": kind, "headline": headline,
                        "project": None, "session_id": None, "detail": None, "origin": None})

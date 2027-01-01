@@ -43,8 +43,7 @@ class FocusToolTests(integration.IntegrationFixture):
         # The harness may send a call again: it adds the time once.
         self.assertEqual([r['focus']['remaining_minutes'] for r in results[1:3]], [35, 35])
         self.assertEqual(results[3]['error']['code'], 'no_break')
-        with patch.object(self.server.focus, 'clock', return_value=time.time() + 36 * 60):
-            self.server._focus_due()
+        with patch.object(self.server.focus, 'clock', return_value=time.time() + 36 * 60):  # no tick has seen the end of the round
             results = self.using(('focus_status', {}), ('focus_skip_break', {}))
             self.line('不休息了，继续')
         self.assertEqual([(r['focus']['state'], r['focus']['round']) for r in results], [('break', 1), ('focus', 2)])
@@ -73,6 +72,11 @@ class FocusToolTests(integration.IntegrationFixture):
         until = self.server.focus_start(25, rounds=2)['until']
         self.assertEqual(self.request('POST', '/focus/extend', {'minutes': 5}), (200, {'ok': True}))
         self.assertEqual(self.request('GET', '/desktop/presence')[1]['focus'], {'until': until + 300, 'round': 1, 'rounds': 2, 'resting': False})
+        with patch.object(self.server.focus, 'clock', return_value=until + 11 * 60):  # the break is over, which no tick has seen
+            second = {'until': until + (5 + 5 + 25) * 60, 'round': 2, 'rounds': 2, 'resting': False}
+            self.assertEqual(self.request('GET', '/desktop/presence')[1]['focus'], second)
+            self.assertEqual(self.request('POST', '/focus/extend', {'minutes': 5}), (200, {'ok': True}))
+            self.assertEqual(self.request('GET', '/desktop/presence')[1]['focus'], {**second, 'until': second['until'] + 300})
 
     def test_a_session_that_runs_out_shows_its_recap_beside_her_on_its_card_and_in_the_conversation(self):
         self.server.gate.enabled = True

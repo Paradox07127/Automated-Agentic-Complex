@@ -55,7 +55,7 @@ class FocusTurn:
             if name == 'focus_start':
                 return {'focus': self._public(server.focus_start(**args), server.clock())}
             if name == 'focus_extend':
-                return {'focus': self._public(server.focus.extend(args['minutes']), server.clock())}
+                return {'focus': self._public(server.focus_extend(args['minutes']), server.clock())}
             if name == 'focus_skip_break':
                 return {'focus': self._public(server.focus_skip_break(), server.clock())}
             if name == 'focus_stop':

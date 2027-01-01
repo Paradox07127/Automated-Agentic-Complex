@@ -1,4 +1,5 @@
 import contextlib
+import math
 import threading
 import time
 
@@ -75,6 +76,7 @@ class Focus:
         self.session = None  # {start, end: of the round or the break that runs now, minutes: a round's planned length, break_minutes,
                              # rounds, round: from 1, a break has that of the round before it, resting: a break runs, started_by, and of
                              # the round: counts, categories: {category: seconds}, done: the coding sessions counted}
+        self._news = None  # (the round or the break that ended last, whether the user ended the session with it) while what followed it runs
         self._beat = None
         self._saved_at = None
         self._unread = path is not None
@@ -134,7 +136,7 @@ class Focus:
         with self.lock:
             if self.session is None:
                 raise ValueError("no_focus")
-            self._keep({**self.session, "end": self.session["end"] + minutes * 60})
+            self._keep({**self.session, "end": self.session["end"] + minutes * 60}, self._news)
             return self.public()
 
     def skip_break(self):
@@ -148,18 +150,18 @@ class Focus:
     def stop(self):
         """The round or the break that ended now, with all that were to come, or None when none runs."""
         with self.lock:
-            session = self.session
-            if session is not None or self._unread:
-                self._keep(None)
-            return None if session is None else {**session, "end": self.clock()}
+            ended = self.session and {**self.session, "end": self.clock()}
+            if ended is not None or self._unread:
+                self._keep(None, ended and (ended, True))
+            return ended
 
     def due(self):
         """The rounds and breaks whose time is up, oldest first: several after a sleep of the computer over them."""
         self._settle()
         with self.lock:
             ended, session = self._ahead(self.session)
-            if ended:
-                self._keep(session)
+            if ended:  # of several, none is told
+                self._keep(session, (ended[0], False) if len(ended) == 1 else None)
             return ended
 
     def count(self, kind, n=1):
@@ -188,8 +190,9 @@ class Focus:
                     self._save(self.session)
 
     def public(self):
+        """What runs now, whether or not due() has seen it begin."""
         self._settle()
-        session = self.session
+        session = self._ahead(self.session)[1]
         return None if session is None else {"started_at": session["start"], "until": session["end"],
                                              **{key: session[key] for key in ("minutes", "started_by", "rounds", "round", "break_minutes", "resting")}}
 
@@ -197,8 +200,13 @@ class Focus:
         now = self.public()
         return now and {key: now[key] for key in ("until", "round", "rounds", "resting")}
 
-    def recap(self, session, stopped=False):
-        """(the kind of its announcement, what she says) at the end of a round or a break; stopped: the user ended the session with it."""
+    def recap(self):
+        """(the kind of its announcement, what she says now) of the round or the break that ended last; None once something else runs than what followed it."""
+        with self.lock:
+            news, runs, now = self._news, self.session, self.clock()
+        if news is None or runs is not None and now >= runs["end"]:
+            return None
+        session, stopped = news
         words = localized(RECAP, self.language())
         number, rounds = session["round"], session["rounds"]
         if session["resting"]:
@@ -217,16 +225,16 @@ class Focus:
             return "focus_done", words["line" + brief].format(**told)
         kind, then = ("focus_done", "stopped") if stopped else ("focus_done", "last") if number == rounds else ("focus_round", "rest")
         return kind, (words["round" + brief] + words[then]).format(**told, round=number, rounds=rounds, left=rounds - number,
-                                                                   break_minutes=session["break_minutes"])
+                                                                   break_minutes=runs and math.ceil((runs["end"] - now) / 60))
 
-    def _keep(self, session):
+    def _keep(self, session, news=None):
         """Makes session the one that runs, None for none."""
         if session is not None:
             self._save(session)
         elif self.path is not None:
             self.path.unlink(missing_ok=True)
             self._unread = False
-        self.session, self._beat = session, None
+        self.session, self._news, self._beat = session, news, None
 
     def _save(self, session):
         if self.path is not None:

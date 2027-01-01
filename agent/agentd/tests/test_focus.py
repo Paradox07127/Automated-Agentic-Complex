@@ -24,7 +24,8 @@ class FocusTest(unittest.TestCase):
 
         def rollover():
             ended = due()
-            server.focus_start(25)
+            server.focus.start(25)
+            server.focus.sync_gate(server.gate)
             return ended
 
         with patch.object(server.focus, "due", rollover):
@@ -52,7 +53,7 @@ class FocusTest(unittest.TestCase):
                 end = (lambda: next(iter(focus.due()), None)) if expired else focus.stop
                 with patch.object(Path, "unlink", side_effect=OSError), self.assertRaises(OSError):
                     end()
-                self.assertEqual(focus.public(), started)
+                self.assertEqual(focus.public(), None if expired else started)
                 self.assertEqual(end()["end"], started["until"] if expired else now)
                 self.assertIsNone(end())
                 self.assertFalse(path.exists())
@@ -175,6 +176,11 @@ class RoundsTest(unittest.TestCase):
         self.assertEqual(self.at(119), None)
         self.assertEqual(self.told, [])
         self.assertIsNone(self.server.gate.check("back"))
+
+    def test_after_a_sleep_over_the_end_of_a_round_the_recap_tells_what_is_left_of_the_break(self):
+        self.server.focus_start(25, rounds=2, break_minutes=5)
+        self.assertEqual(self.at(29), (1, True, 1, None))
+        self.assertEqual(self.told, [("focus_round", "第 1 轮专注了 25 分钟。休息 1 分钟，还有 1 轮。")])
 
     def test_a_restart_goes_on_at_the_round_or_break_of_the_time_and_tells_nothing_missed(self):
         self.server.focus_start(25, rounds=2, break_minutes=5)

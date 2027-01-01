@@ -148,21 +148,47 @@ class TimedServerTest(unittest.TestCase):
                     if doing != "idle" or dnd:
                         self.assertEqual(card["presentation"]["mode"], "card" if dnd else "sound")
 
-    def test_a_result_and_a_break_that_end_while_the_user_speaks_are_said_after(self):
+    def test_a_result_that_ends_while_the_user_speaks_is_said_after(self):
         self.server.character_agent = None
-        for level, kind in (("P1", "session_failed"), ("P0", "focus_back")):
-            with self.subTest(kind):
-                self.server.speech.calls.clear()
-                self.server.gate.user = lambda: user(user_speaking=True)
-                self.server.announce({"ts": self.now, "level": level, "kind": kind, "headline": kind, "project": None,
-                                      "session_id": None, "detail": None, "origin": None})
-                self.now += 20
-                self.server._announce_due()
-                self.assertEqual(self.server.speech.calls, [])
-                self.server.gate.user = user
-                self.server._cut("barge_in")  # the talk key again
-                self.server._announce_due()
-                self.assertEqual([c[2] for c in self.server.speech.calls if c[0] == "speak"], [kind])
+        self.server.gate.user = lambda: user(user_speaking=True)
+        self.server.announce({"ts": self.now, "level": "P1", "kind": "session_failed", "headline": "出错了", "project": None,
+                              "session_id": None, "detail": None, "origin": None})
+        self.now += 20
+        self.server._announce_due()
+        self.assertEqual(self.server.speech.calls, [])
+        self.server.gate.user = user
+        self.server._cut("barge_in")  # the talk key again
+        self.server._announce_due()
+        self.assertEqual([c[2] for c in self.server.speech.calls if c[0] == "speak"], ["出错了"])
+
+    def test_the_end_of_a_round_or_a_break_that_waits_is_said_only_while_what_followed_it_runs(self):
+        server, last = self.server, "第 2 轮专注了 25 分钟。2 轮都做完了，好好休息一下。"
+        server.character_agent = None
+        skip, stop, again = server.focus_skip_break, server.focus_stop, lambda: server.focus_start(25)
+        # the minutes since the start at which the timer beats while she must wait, what the user does then, what she says after
+        for minutes, does, said in (((25, 28), None, ["第 1 轮专注了 25 分钟。休息 2 分钟，还有 1 轮。"]),
+                                    ((25, 30, 31), None, ["休息结束，第 2 轮开始，一共 2 轮。"]),
+                                    ((25, 30, 55, 90), None, [last]),
+                                    ((25, 26), skip, []),
+                                    ((25, 26), stop, ["专注结束了，2 轮做完了 1 轮。"]),
+                                    ((25, 30, 55, 56), again, [])):
+            with self.subTest(minutes=minutes, said=said):
+                server.focus.stop()
+                server.speech.calls.clear()
+                server.gate.user = lambda: user(user_speaking=True)
+                server.focus_start(25, rounds=2, break_minutes=5)
+                start = self.now
+                for minute in minutes:
+                    self.now = start + minute * 60
+                    server._focus_due()
+                    server._announce_due()
+                if does is not None:
+                    does()
+                self.assertEqual(server.speech.calls, [])
+                server.gate.user = user
+                for _ in range(4):
+                    server._announce_due()
+                self.assertEqual([c[2] for c in server.speech.calls if c[0] == "speak"], said)
 
     def test_a_missed_reminder_that_the_user_settles_before_it_can_be_said_is_not_said(self):
         self.server.gate.user = lambda: user(user_speaking=True)
