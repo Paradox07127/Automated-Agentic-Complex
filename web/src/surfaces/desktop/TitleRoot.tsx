@@ -30,13 +30,13 @@ export function TitleRoot() {
   }, [n, gap]);
   return (
     <div className={styles.root} data-surface-root="title">
-      <div className={styles.block} data-slot="block" style={{ '--gap': `${gap * 100}vw` } as CSSProperties}>
-        <i className={styles.shadow} data-slot="shadow" aria-hidden="true" />
-        <span ref={nameRef} className={styles.name} data-slot="name" style={size ? { fontSize: `${size}px` } : undefined}>
+      <div className={styles.block} style={{ '--gap': `${gap * 100}vw` } as CSSProperties}>
+        <i className={styles.shadow} aria-hidden="true" />
+        <span ref={nameRef} className={styles.name} style={size ? { fontSize: `${size}px` } : undefined}>
           {name}
         </span>
         {en && (
-          <span className={styles.sub} data-slot="sub">
+          <span className={styles.sub}>
             {en}
           </span>
         )}

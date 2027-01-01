@@ -5,7 +5,7 @@ import type { WireCard } from './cards/api';
 import { useCardLayers } from './cards/cardLayers';
 import styles from './GameCard.module.css';
 
-const cssColour = ([r, g, b, a]: readonly number[]) => `rgb(${Math.round(r! * 255)} ${Math.round(g! * 255)} ${Math.round(b! * 255)} / ${a})`;
+const cssColour = ([r, g, b, a]: readonly [number, number, number, number]) => `rgb(${Math.round(r * 255)} ${Math.round(g * 255)} ${Math.round(b * 255)} / ${a})`;
 const frame = (faces: CardFaces) => ({ '--w': faces.size[0], '--h': faces.size[1] }) as CSSProperties;
 
 /** The whole card with the parallax and rainbow layers, over the DOM layers that stay under it for layout and readers. */

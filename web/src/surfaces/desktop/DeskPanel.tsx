@@ -21,7 +21,7 @@ export function useAdjustmentKeys(cancel: () => void, apply: () => void) {
 
 /** A row: the label and the reading at the right; `below`, a control over the row's whole width, goes on a second line. */
 export function DeskRow({ label, value, below, ...rest }: { label: string; value?: ReactNode; below?: ReactNode }
-  & Omit<HTMLAttributes<HTMLDivElement>, 'children'>) {
+  & Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'className'>) {
   return (
     <div {...rest} className={styles.row}>
       <div className={styles.line}>
