@@ -63,7 +63,7 @@ def bones():
 
 
 # (IK bone, its position is the goal; target moved onto it; links, target side first; turns of the last link; its largest turn in radians)
-IKS = [(s + '足ＩＫ', s + '足首', (s + 'ひざ', s + '足'), 1, 2.0) for s in '左右'] + \
+IKS = [(s + '足ＩＫ', s + '足首', (s + 'ひざ', s + '足'), 2, 2.0) for s in '左右'] + \
       [(s + 'つま先ＩＫ', s + 'つま先', (s + '足首',), 3, np.pi) for s in '左右']
 # {bone: the one above it whose own turn does not reach it}: a model's 肩C and 腰キャンセル.
 CANCELS = {s + bone: source for s in '左右' for bone, source in (('腕', s + '肩P'), ('足', '腰'))}

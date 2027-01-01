@@ -49,7 +49,7 @@ KEPT = (*FILES, "stage", "lyrics")
 PLACED = dict(bgm=dict(offset_s=None), vocal=dict(offset_s=None, volume=1), lyrics=dict(offset_s=None, shown=True))
 FIELDS = {"id", "title", "duration_s", "created_at", "removed_at", *INPUTS, "bgm", "foot_lock", "has_face", "project"}
 BAKE_STAGES = (("read", .05), ("sample", .05), ("retarget", .55), ("write", .2), ("music", .1), ("stage", .05))
-BAKE = 8  # add 1 here and in dances.ts when a dance bakes to something else, and every song is made again when it is next played
+BAKE = 9  # add 1 here and in dances.ts when a dance bakes to something else, and every song is made again when it is next played
 READERS = 4  # files read, checked and packed at the same time
 STALE_S = 3600  # a folder a bake left that long ago is of one that was killed
 BINS_S = 20  # slices of the lanes in a second

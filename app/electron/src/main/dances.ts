@@ -16,7 +16,7 @@ import type { OpsContext, ToolResult } from './ops/context.ts';
 import { slip } from './log.ts';
 
 /** `BAKE` of dance_tool.py: a song of an earlier one is made again. */
-const BAKE = 8;
+const BAKE = 9;
 
 export const isDance = (id: string): boolean => id.startsWith('mmd_');
 

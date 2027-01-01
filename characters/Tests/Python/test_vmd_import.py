@@ -15,7 +15,7 @@ sys.path.insert(0,str(CHARACTERS))
 from agentic_complex_build.import_vmd import checked_vmd,prepare_music
 from agentic_complex_build.mmd.io import LINEAR,Vmd,BoneKey,MorphKey,sample_vmd
 from mmd_fixtures import write_vmd
-from agentic_complex_build.mmd import reference
+from agentic_complex_build.mmd import reference,rotation
 from agentic_complex_build.mmd.native_rig import NativeRig
 from agentic_complex_build.mmd.skeleton import MmdSkeleton
 from agentic_complex_build.mmd.retarget import VmdToNative
@@ -130,6 +130,13 @@ class VmdImportTests(unittest.TestCase):
         held,free=legs(True),legs(False)
         write_vmd(Vmd(bones=self.bones(**{'左ひざ':((1,0,0),20)}),iks=[(0,1,[(s+n,False) for s in '左右' for n in ('足ＩＫ','つま先ＩＫ')])]),path)
         self.assertNotEqual(held,free);self.assertEqual(free,legs(False))
+    def testALegReachesAFootHeldAboveTheHead(self):
+        sk=MmdSkeleton();hip,ankle,goal=(sk.idx[n]for n in('左足','左足首','左足ＩＫ'))
+        for degrees in(60,150,-150):
+            lq,lt=np.zeros((1,sk.B,4)),np.zeros((1,sk.B,3));lq[...,3]=1;wq,wp=sk.fk(lq,lt)
+            turn=rotation.as_matrix(rotation.from_rotvec(np.radians([degrees,0,0])))
+            lt[0,goal]=wp[0,hip]+.95*turn@(wp[0,ankle]-wp[0,hip])-wp[0,goal];wq,wp=sk.fk(lq,lt);sk.solve_ik(lq,lt,wq,wp,{})
+            with self.subTest(degrees):np.testing.assert_allclose(wp[0,ankle],wp[0,goal],atol=.01)
     def testAMorphRunsStraightBetweenItsKeys(self):
         path=self.root/'lips.vmd';write_vmd(Vmd(bones=self.bones(),morphs=[MorphKey('お',f,w) for f,w in ((0,0.),(15,1.),(30,0.))]),path)
         folder,_=self.baked(self.package(face=True),path)

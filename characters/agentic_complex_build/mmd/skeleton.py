@@ -106,7 +106,7 @@ class MmdSkeleton:
             eff = ik['target']
             chain = ik['chain']
             if len(chain) == 2:
-                # two-bone leg: knee from reach, then one shortest-arc turn of the hip lands the ankle on the goal
+                # two-bone leg: knee from reach, then the shortest arc of the hip lands the ankle on the goal
                 self._knee_from_reach(ik, lq, lt, wq, wp, on)
                 chain = chain[1:]
             for _ in range(ik['turns']):
