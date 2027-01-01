@@ -252,6 +252,14 @@ class CharacterUpdateTests(unittest.TestCase):
         self.assertTrue(self.run_tool("remove", "--appearance", "mod_outfit")["ok"])
         self.assertEqual(tree(self.index.parent), ["imports.json", "rain_coat", "rain_coat/cloth.dds"])
 
+    def killed_again(self):
+        """Make killed/main the library as an import of the outfit mod_rain again from the folder new leaves it, killed before its catalog."""
+        def killed(library, *args, **more):
+            shutil.copytree(self.library.root, self.root / "killed/main")
+            raise OSError(errno.ENOSPC, "full")
+        with mock.patch.object(Library, "publish", killed):
+            self.assertFalse(self.run_tool("import", "--appearance", "mod_rain", "--source", self.root / "下载/new")["ok"])
+
     def test_an_outfit_imported_again_has_a_folder_whenever_it_stops(self):
         self.assertTrue(self.run_tool("import", "--source", self.mod("rain", b"old"))["ok"])
         fixture(self.root / "other", "other"); self.library.install(pack(self.root / "other"), undo=NEW)
@@ -266,10 +274,7 @@ class CharacterUpdateTests(unittest.TestCase):
         with mock.patch("fsutil.os.replace", refused): self.assertFalse(again()["ok"])
         self.assertEqual(held(), (b"old", revision))
 
-        def killed(library, *args, **more):
-            shutil.copytree(self.library.root, self.root / "killed/main")
-            raise OSError(errno.ENOSPC, "full")
-        with mock.patch.object(Library, "publish", killed): self.assertFalse(again()["ok"])
+        self.killed_again()
         self.assertEqual(held(), (b"old", revision))
         for name, change in dict(undo=lambda left: left.undo(), removal=lambda left: left.remove("other")).items():
             with self.subTest(name):
@@ -283,6 +288,57 @@ class CharacterUpdateTests(unittest.TestCase):
         self.assertTrue(again()["ok"])
         self.assertEqual(held(), (b"new", revision + 1))
         self.assertEqual(tree(self.index.parent), ["imports.json", "rain", "rain/cloth.dds"])
+
+    def with_rain_and_another(self):
+        self.assertTrue(self.run_tool("import", "--source", self.mod("rain", b"old"))["ok"])
+        fixture(self.root / "other", "other"); self.library.install(pack(self.root / "other"))
+        self.mod("new", b"new")
+
+    def test_what_a_stopped_change_moved_out_stays_until_it_is_back_whatever_changes_meanwhile(self):
+        self.with_rain_and_another(); self.killed_again(); self.mod("Straw")
+        user = self.library.root / "user/fixture"; shutil.copytree(self.library.root, self.root / "overlay/main")
+        aside = self.root / "overlay/main/user/fixture/.import-a1b2c3d4.tmp"; aside.mkdir()
+        os.rename(aside.parent / "1.0.0", aside / "overlay")
+        wanted, rename = {path: (user / path).read_bytes() for path in ("imports/outfit/rain/cloth.dds", "1.0.0/outfits/mod_rain/cloth.tex")}, os.rename
+
+        def held(source, target):
+            if ".import-" in str(source) and "user" in Path(source).parts: raise PermissionError(13, "held", str(source), 32)
+            rename(source, target)
+        changes = dict(killed=lambda: self.library.remove("other"), overlay=lambda: self.run_tool("import", "--source", self.root / "下载/Straw"))
+        for (name, change), path in zip(changes.items(), wanted):
+            with self.subTest(name):
+                self.library = Library(self.root / name / "main")
+                with mock.patch("os.rename", held):
+                    self.library._prune_locked(lambda line: None)
+                    with contextlib.suppress(PermissionError): change()
+                self.library._prune_locked(self.fail)
+                self.assertEqual((self.library.root / "user/fixture" / path).read_bytes(), wanted[path])
+
+    def test_the_folder_of_an_outfit_that_cannot_go_back_after_a_failed_import_comes_back_at_the_next_change(self):
+        self.with_rain_and_another(); moved = os.replace
+
+        def held(source, target):
+            if Path(source).parent.name.startswith("source-"): raise OSError(errno.EIO, "no move")
+            moved(source, target)
+        with mock.patch("fsutil.os.replace", held), mock.patch.object(Library, "publish", side_effect=OSError(errno.ENOSPC, "full")):
+            self.assertFalse(self.run_tool("import", "--appearance", "mod_rain", "--source", self.root / "下载/new")["ok"])
+        self.library.remove("other")
+        self.assertEqual((outfit_tool.source_dir(self.library, "fixture", "mod_rain") / "cloth.dds").read_bytes(), b"old")
+        self.assertEqual([path.name for path in (self.library.root / "user/fixture").glob(".import-*")], [])
+
+    def test_undoing_the_first_change_after_a_stopped_import_keeps_the_folder_of_the_outfit(self):
+        self.with_rain_and_another(); self.killed_again()
+        self.library = Library(self.root / "killed/main")
+        self.assertTrue(self.run_tool("import", "--source", self.mod("Straw"))["ok"])
+        self.library.undo()
+        self.assertEqual((outfit_tool.source_dir(self.library, "fixture", "mod_rain") / "cloth.dds").read_bytes(), b"old")
+
+    def test_an_outfit_a_stopped_change_moved_out_is_not_made_twice_when_it_is_imported_again(self):
+        self.with_rain_and_another()
+        user = self.library.root / "user/fixture"; aside = user / ".import-a1b2c3d4.tmp"; aside.mkdir()
+        os.rename(user / "1.0.0", aside / "overlay")
+        self.assertFalse(self.run_tool("import", "--appearance", "mod_rain", "--source", self.root / "下载/new")["made"])
+        self.assertEqual(self.worn(), ["mod_rain"])
 
     def test_an_outfit_without_its_folder_is_made_when_the_user_chooses_it_and_no_other_takes_its_place(self):
         self.dress("mod_outfit", folder="雨衣")

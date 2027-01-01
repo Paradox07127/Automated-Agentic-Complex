@@ -301,8 +301,9 @@ def run_import(args):
     progress = Progress().span(STAGES); progress("read", 0)
     library = Library(args.library)
     package = find(library, args.character)
-    module, present = content_module("import_outfit"), {entry["appearance"]: entry for entry in records(package)}
+    module = content_module("import_outfit")
     with library.staging() as stages:
+        present = {entry["appearance"]: entry for entry in records(package)}
         zipped = args.source.is_file(); source = unpacked(args.source, stages) if zipped else Path(long_path(args.source.resolve()))
         try: mod = module.eff_mod.load_eff(source) if module.is_eff(source) else module.efmi_mod.load_mod(source)
         except ValueError as error: refused(error)

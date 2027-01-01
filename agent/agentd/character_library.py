@@ -710,11 +710,11 @@ class Library:
             except OSError as error:
                 if getattr(error, "winerror", None) not in IN_USE: report(f"library prune left {plain_path(path)}: {plain_text(str(error))}")
 
+        try: self._settle()
+        except (OSError, PackageError) as error:
+            report(f"library prune deferred: a stopped change is not settled: {plain_text(str(error))}")
+            return "skipped"
         if _plain_entry(self.undo_dir, stat.S_ISDIR):
-            try: self._settle_undo()
-            except (OSError, PackageError) as error:
-                report(f"library prune deferred: a stopped undo is not settled: {plain_text(str(error))}")
-                return "skipped"
             for path in self.undo_dir.iterdir():
                 if path.name.startswith(".new-"): continue
                 if path.name != str(current["revision"]) or (state := self._undo_state()) is not None and self._expired(state): remove(path)
@@ -722,14 +722,10 @@ class Library:
             import motion_tool
             for left in (self.root / STAGE, *self.undo_dir.glob(".new-*")): remove(left)
             motion_tool.sweep(self, report)
-        waiting = []
-        for cid, entry in installed.items():
-            if all(_plain_entry(path, stat.S_ISDIR) for path in (self.root / "user", self.root / "user" / cid)):
-                waiting += self._settle_overlay(self.root / "user" / cid, entry, remove)
-                waiting += self._settle_source(self.root / "user" / cid, current["revision"], remove)
         if current["unread"]:
             report("library prune skipped: the catalog holds a row it cannot read")
             return "skipped"
+        waiting = []
         for top, kept, keep_imports in (("packages", named, False), ("user", overlays, True)):
             if not _plain_entry(self.root / top, stat.S_ISDIR): continue
             for role in (self.root / top).iterdir():
@@ -828,10 +824,10 @@ class Library:
         """Put back what the last change, which has the id change when given, started from: packages, overlays and
         import records. Returns the catalog snapshot and the change."""
         with self._locked(), self._undone():
+            self._settle()
             self._prune_locked(lambda line: None)  # settles what a stopped publication left
             before, state = self.snapshot(), self.last_change()
             need(state is not None and change in (None, state["id"]), "nothing_to_undo")
-            self._settle_undo()
             folder, rows, moves = self.undo_dir / str(before["revision"]), {e["id"]: e for e in before["characters"]}, []
             stage = self._undo_stage(before["revision"]); stage.mkdir()
 
@@ -882,13 +878,23 @@ class Library:
     def _undo_stage(self, revision): return self.undo_dir / f".back-{revision}"
 
     def settle(self):
-        """_settle_undo, for a change that reads the import records before it publishes."""
-        if any(self.undo_dir.glob(".back-*")):
-            with self._locked(): self._settle_undo()
+        """_settle, for a change that reads the import records and the overlay before it publishes."""
+        if any(self.undo_dir.glob(".back-*")) or any(self.root.glob("user/*/.import-*.tmp")):
+            with self._locked(): self._settle()
+
+    def _settle(self):
+        """Put back what a change that stopped before its catalog was written moved out. A failure must stop the change that
+        follows: its prune would delete that."""
+        self._settle_undo()
+        current = self.snapshot()
+        for entry in current["characters"]:
+            role = self.root / "user" / entry["id"]
+            if all(_plain_entry(path, stat.S_ISDIR) for path in (role.parent, role)):
+                self._settle_overlay(role, entry)
+                self._settle_source(role, current["revision"])
 
     def _settle_undo(self):
-        """Take back the moves of an undo that stopped before its catalog was written. A failure must stop the change that
-        follows: its prune would delete what the undo moved out."""
+        """Take back the moves of an undo that stopped."""
         stage = self._undo_stage(self.snapshot()["revision"])
         if not stage.exists(): return
         for n, (name, there) in enumerate(read_json(stage / "moves.json") if (stage / "moves.json").exists() else ()):
@@ -1024,7 +1030,7 @@ class Library:
         need(expect is None or package.id == expect, "invalid_package: the source changed after it was checked")
         kept = read_json(Path(model) / "imports.json") if model is not None else None
         with self._locked(), self._undone():
-            self._settle_undo()
+            self._settle()
             self._prune_locked(lambda line: None)  # settles what a stopped publication left
             before = self.snapshot()
             target = next((entry for entry in before['characters'] if entry['id'] == package.id), None)
@@ -1116,34 +1122,28 @@ class Library:
         return aside
 
     @staticmethod
-    def _settle_overlay(role, entry, remove):
+    def _settle_overlay(role, entry):
         """Put back an overlay a publication that stopped set aside under the user directory role: one of the package file
         entry names, or one of no package named while entry's version has none. Any other was replaced and is named so: Windows
-        may refuse to delete it while a renderer maps its files. Returns every .import-*.tmp to leave there."""
-        held, waiting = role / entry["version"], []
+        may refuse to delete it while a renderer maps its files."""
+        held = role / entry["version"]
         for aside in list(role.glob(".import-*.tmp/overlay")):
             owner = aside.parent / "package"
             if owner.read_text(encoding="utf-8") != entry["package"] if owner.exists() else held.exists():
                 with suppress(OSError): os.rename(aside, aside.with_name("cleared"))
                 continue
-            if owner.exists(): remove(held)
-            try: os.rename(aside, held)
-            except OSError: waiting.append(aside.parent); continue
+            if held.exists(): shutil.rmtree(held)
+            os.rename(aside, held)
             # Empty: the package had no overlay.
             with suppress(OSError): held.rmdir()
-        return waiting
 
     @staticmethod
-    def _settle_source(role, revision, remove):
-        """Put back the mod folders that a publication over revision, stopped before its catalog, set aside under the user directory role.
-        Returns every .import-*.tmp to leave there."""
-        waiting = []
+    def _settle_source(role, revision):
+        """Put back the mod folders that a publication over revision, stopped before its catalog, set aside under the user directory role."""
         for aside in role.glob(f".import-*.tmp/source-{revision}/*"):
             held = role / "imports" / "outfit" / aside.name
-            remove(held)
-            try: os.rename(aside, held)
-            except OSError: waiting.append(aside.parents[1])
-        return waiting
+            if held.exists(): shutil.rmtree(held)
+            os.rename(aside, held)
 
     def _keep_model(self, character, destination, model, kept):
         """Copy the directory model to character's imports/model, its index kept naming the package file destination;
@@ -1230,7 +1230,7 @@ class Library:
         """Publish the catalog without character and the looks only she wears, and delete their packages, damaged or not; the default
         moves to another character. forget: her outfit and motion imports go too. undo: as install's."""
         with self._locked():
-            self._settle_undo()
+            self._settle()
             self._prune_locked(lambda line: None)  # settles what a stopped publication left
             before = self.snapshot()
             entries = before['characters']
@@ -1259,7 +1259,7 @@ class Library:
         leaves the overlay, the records and the source as they were. Returns the package with its new overlay."""
         stage = Path(stage)
         with self._locked():
-            self._settle_undo()
+            self._settle()
             self._prune_locked(lambda line: None)  # settles what a stopped publication left
             before = self.snapshot()
             target = next((entry for entry in before["characters"] if entry["id"] == character), None)
@@ -1307,7 +1307,9 @@ class Library:
                         if held.exists() and not source.exists(): fsutil.replace(held, source, MOVE_S)
                         if was.exists(): fsutil.replace(was, held, MOVE_S)
                     raise
-            finally: shutil.rmtree(work, ignore_errors=True)
+            finally:
+                # Still there, was is the only copy: the prune deletes it once the catalog is out, else _settle_source puts it back.
+                if not (was and was.exists()): shutil.rmtree(work, ignore_errors=True)
             self._prune_locked(lambda line: None)
             return self.load_entry(target)
 
