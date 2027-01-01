@@ -9,6 +9,7 @@ import numpy as np
 
 from test_model_import import BODY, SKIN, write_vrm
 from agentic_complex_build.model_import import bone_names, formats, humanoid
+from agentic_complex_build.model_import.model import Bone
 from agentic_complex_build.motion_import.humanoid_map import VRM_TO_CANONICAL, map_skeleton
 
 LIMBS = ('UpperArm', 'LowerArm', 'Hand', 'UpperLeg', 'LowerLeg', 'Foot')
@@ -84,6 +85,10 @@ class Formats(unittest.TestCase):
             with self.subTest(system):
                 names = named(system); model = self.glb(names); self.stands(model); bones = model.bones; own = np.array([b.name in names.values() for b in bones])
                 self.assertEqual(humanoid.body(bones, own, np.ones(len(bones)))[::2], (system, [])); self.assertEqual({s: bones[model.humanoid[s]].name for s in names}, names)
+
+    def test_a_named_bone_beside_an_arm_is_no_part_of_it(self):
+        slots = list(BODY); bones = [Bone(f'b{i}', slots.index(up) if up else -1, np.array(place, float)) for i, (up, place) in enumerate(BODY.values())]+[Bone('Bip001 L Clavicle', slots.index('spine'), np.array((.06, 1.1, 0)))]
+        system, found, lacks = humanoid.body(bones, np.ones(len(bones), bool), np.ones(len(bones))); self.assertEqual((system, lacks), ('structure', [])); self.assertNotIn('leftShoulder', found)
 
     def test_a_motion_of_each_system_is_mapped(self):
         slots = list(BODY); parents = [slots.index(BODY[s][0]) if BODY[s][0] else -1 for s in slots]

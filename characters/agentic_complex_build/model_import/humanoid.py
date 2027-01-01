@@ -4,7 +4,7 @@ import re
 
 import numpy as np
 
-from .bone_names import MARKS, SIDED, SIDES, ancestors, joined, known, named, nearest, required, words
+from .bone_names import MARKS, SIDED, SIDES, ancestors, joined, known, named, required, words
 from .model import REQUIRED, Expression
 from .pmx import HEIGHT, HEIGHTS, blocks
 
@@ -31,11 +31,7 @@ def body(bones, usable, weight):
     if required(slots) < len(REQUIRED):
         guess = guessed(bones, parent, usable, weight)
         if 'leftUpperLeg' in guess and known(bones[guess['leftUpperLeg']].name)[0] == 'right':guess = swapped(guess)
-        if required(guess) > required(slots):
-            for slot, b in slots.items():
-                above = nearest(slot, guess)
-                if slot not in guess and b not in guess.values() and above is not None and guess[above] in ancestors(parent, b):guess[slot] = b
-            system, slots = 'structure', guess
+        if required(guess) > required(slots):system, slots = 'structure', joined(guess, slots, parent)
         elif required(filled := joined(slots, guess, parent)) > required(slots):system, slots = 'structure', filled
     return system, slots, [s for s in REQUIRED if s not in slots]
 
@@ -119,9 +115,9 @@ def turn(bones, meshes, slots):
 
 def stand(bones, meshes, slots, left_out):
     """Turn her to face +Z and bring a height no person has to HEIGHT; returns her slots, her left at +X."""
-    way = turn(bones, meshes, slots); extent = [np.ptp(m.positions, axis=0).max() for m in meshes]
+    way = turn(bones, meshes, slots); extent = [np.ptp(m.positions, axis=0).max() for m in meshes]; least = 1e-4*max(extent)
     # A mesh of a hidden prop, shrunk to nothing and with no shape key to grow it, shows nowhere.
-    points = [m.positions[:, 1] for m, e in zip(meshes, extent) if e >= 1e-4*max(extent) or any(len(at) for at, _ in m.morphs.values())]; tall = max(p.max() for p in points)-min(p.min() for p in points); size = 1.
+    points = [m.positions[:, 1] for m, e in zip(meshes, extent) if e >= least or any(len(at) for at, _ in m.morphs.values())]; tall = max(p.max() for p in points)-min(p.min() for p in points); size = 1.
     if tall > 0 and not HEIGHTS[0] <= tall <= HEIGHTS[1]:size = HEIGHT/tall; left_out.append('height:%.3g' % tall)
     for b in bones:b.head = size*(way@b.head)
     for m in meshes:
