@@ -359,13 +359,13 @@ class IndexTest(unittest.TestCase):
 
     def test_an_app_provides_its_python_its_components_and_what_they_provide(self):
         with tempfile.TemporaryDirectory() as directory:
-            for id, provides in (("renderer", {"props-table": "1"}), ("agentd", {"C6": "1"})):
+            for id, provides in (("renderer", {"props-table": "1"}), ("agentd", {"voice-pack": "1"})):
                 (Path(directory) / id).mkdir()
                 (Path(directory) / id / "component.json").write_text(json.dumps({"id": id, "version": "7", "provides": provides}),
                                                                      encoding="utf-8")
             self.assertEqual(provided(Path(directory)), {"runtime.python": platform.python_version(), "component-setup": "1", "motion-encoder": "1",
                                                          "mocap-websockets": "17", "renderer": "7",
-                                                         "props-table": "1", "agentd": "7", "C6": "1"})
+                                                         "props-table": "1", "agentd": "7", "voice-pack": "1"})
 
 
 class RoutesTest(unittest.TestCase):
