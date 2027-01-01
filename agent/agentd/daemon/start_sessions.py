@@ -54,7 +54,7 @@ def start(server, args, store_db, hook_token):
                 now != was and (session.run is None or session.run.job is None or "waiting" in (now, was))):
             session_changed(server, session)
 
-    def give_desktop(_on=True):
+    def give_desktop():
         server.computer_control = control if plugins.on("screen_reading") or plugins.on("computer_use") else None
         if server.sessions is not None:
             server.sessions.use_desktop(control if plugins.on("computer_use") else None)
@@ -62,6 +62,13 @@ def start(server, args, store_db, hook_token):
     def switch_control(on):
         if not on:
             server.character_agent.tools.desktop.stop_working("plugin_off")
+        give_desktop()
+
+    def switch_reading(on):
+        if not on:
+            server.guide.clear("plugin_off")
+        # A turn still running holds ids of the old client's snapshots: without it they frame nothing.
+        server.guide.client = ComputerControlClient(control, GUIDE_SESSION) if on and control else None
         give_desktop()
 
     def switch_jobs(on):
@@ -78,7 +85,7 @@ def start(server, args, store_db, hook_token):
             stop_following(server)
         run_sessions()
     run_sessions()
-    server.on_switch.update(computer_use=switch_control, screen_reading=give_desktop, personal_agent=switch_jobs,
+    server.on_switch.update(computer_use=switch_control, screen_reading=switch_reading, personal_agent=switch_jobs,
                             coding_sessions=switch_coding)
 
 

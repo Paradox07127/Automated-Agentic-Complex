@@ -4,11 +4,14 @@ import math
 import sys
 import threading
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character.guide import Guide  # noqa: E402
+from daemon import start_sessions  # noqa: E402
+from infra import plugins  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 import support
@@ -178,6 +181,20 @@ class GuideTurnTest(test_server.FeedServerCase):
             self.server.on_speech_event("speech.failed", speech_id, {"reason": "timeout"})
             self.server.playback(speech_id, "started", 0, 32000, None)
         self.assertEqual(self.annotations(), [])
+
+    def test_turning_screen_reading_off_takes_its_marks_down_and_the_rest_of_the_turn_frames_nothing(self):
+        server, guide = self.server, self.server.guide
+        with patch.dict(plugins.resolved, screen_reading=True, computer_use=False, personal_agent=False, coding_sessions=False):
+            start_sessions.start(server, SimpleNamespace(computer_control_socket=None), None, "hook")
+            self.client = guide.client = FakeClient(observed(window_id=2))
+            self.client.call("desktop_observe", {})
+            guide.show("snap-1", "2")
+            self.assertEqual([a["kind"] for a in self.annotations()[-1]], ["box", "pointer"])
+            plugins.resolved["screen_reading"] = False
+            server.on_switch["screen_reading"](False)
+            self.assertEqual(self.annotations()[-1], [])
+            guide.show("snap-1", "3")
+            self.assertEqual(self.annotations()[-1], [])
 
     def test_under_do_not_disturb_the_look_reads_no_controls_and_frames_nothing(self):
         self.server.set_quiet_until(math.inf)
