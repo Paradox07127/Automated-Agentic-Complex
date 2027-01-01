@@ -58,17 +58,17 @@ export class AvatarCamera {
     return null;
   }
 
-  begin(): boolean {
+  begin(): void {
     const { link } = this.ports, visual = this.ports.figure();
-    if (!link.connected || this.overlay === null || visual === null) return false;
+    if (!link.connected || this.overlay === null || visual === null) return;
     // A dance has its own camera, which the pointer turns on her: this one would only show after it.
     if (link.lastPipeline?.render.camera?.stage) {
       const { figure, rise } = figureKeys(this.settings() ?? {}, shellPlatform());
       this.ports.notice(i18n.t('appMain:desktop.danceCamera', { key: hotkeyLabel(figure, shellPlatform(), ''), rise: hotkeyLabel(rise, shellPlatform(), '') }), true);
-      return false;
+      return;
     }
     const initial = this.initial();
-    if (!initial) return false;
+    if (!initial) return;
     const { resize } = this, standing = this.ports.standing();
     this.interrupt();
     // The renderer has not told of the size a gesture gives back yet.
@@ -76,7 +76,6 @@ export class AvatarCamera {
     this.edited = start && { character: link.currentCharacter, scale: resize?.scale ?? start.scale };
     const zoom = (link.lastPipeline?.render as { camera?: { closeup_zoom?: unknown } } | undefined)?.camera?.closeup_zoom;
     this.overlay.begin(visual, initial.value, typeof zoom === 'number' && zoom >= ZOOM[0] && zoom <= ZOOM[1] ? zoom : null, initial.framing, standing, resize?.scale);
-    return true;
   }
 
   interrupt(): void {

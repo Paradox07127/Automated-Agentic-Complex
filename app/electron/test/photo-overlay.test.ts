@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import fs, { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,6 +8,7 @@ import type { BridgeFailure } from '../src/common/bridge.ts';
 import { PageSession } from '../src/common/page.ts';
 import { photoFolder, savePhotoFolder } from '../src/main/placement/store.ts';
 import type { ScreenInfo } from '../src/common/placement.ts';
+import type { PhotoOverlayState } from '../../../protocol/ui-bridge/desktop.mts';
 import { PhotoOverlayWindow, type PhotoPorts } from '../src/main/camera/photo-overlay.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
@@ -16,13 +17,13 @@ import { sleep, until } from './wait.ts';
 
 const MAIN: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } };
 
-function overlayWith(ports: PhotoPorts, calls: string[] = []) {
+function overlayWith(ports: PhotoPorts, calls: string[] = [], presses = (_l: (at: { x: number; y: number }) => void) => {}) {
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
   const overlay = new PhotoOverlayWindow({
     url: 'agentic-complex-ui://app/stack.html#/photo', makeWindow: () => fakeWindow(43, calls).win,
     // Main screen 900 high, y down.
     toDip: (r) => ({ x: r.x, y: 900 - (r.y + r.h), width: r.w, height: r.h }),
-    fromC3: (b) => b, screens: () => [MAIN], cursor: () => ({ x: 0, y: 0 }),
+    fromC3: (b) => b, screens: () => [MAIN], cursor: () => ({ x: 0, y: 0 }), presses: (l) => { presses(l); return () => {}; },
     register: (_c, _p, m) => { ops = m; }, unregister: () => {}, baseOps: new Map(),
     figure: () => ({ x: 700, y: 300, w: 180, h: 280 }), ...ports, copyCapture: async () => true, revealCapture: () => {},
   });
@@ -115,6 +116,50 @@ test('over C3: a picture goes into the chosen folder; her pose and filter last u
   } finally {
     o.overlay.stop();
     link.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the panel follows her: a filter she refuses, a layer she takes off, another character, a press while the folder window is open', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'photo-h-')), captureDir = join(dir, 'captures'), folder = join(dir, 'chosen');
+  for (const d of [captureDir, folder]) mkdirSync(d);
+  const poses: (string | null)[] = [], sent: unknown[] = [], calls: string[] = [], shown: PhotoOverlayState[] = [];
+  let heard: (e: unknown) => void = () => {}, press: (at: { x: number; y: number }) => void = () => {};
+  let list = [{ id: 'weapon', title: '拿武器' }];
+  const o = overlayWith({
+    link: { capabilities: ['capture'], on: (l: typeof heard) => { heard = l; return () => {}; }, capture: async () => ({ file: 'a.png', width: 1, height: 1 }),
+      sendSetRender: (p: { filter: string }, done: (r: unknown) => void) => { sent.push(p.filter); done({ ok: p.filter !== 'broken', reason: 'invalid' }); } } as unknown as PhotoPorts['link'],
+    captureDir, captureSaved: () => {}, log: () => {}, filter: () => 'film', folder: () => folder,
+    pickFolder: async () => { press({ x: 1, y: 1 }); return false; },
+    poses: { list: () => list, current: () => 'sit', set: async (id) => { poses.push(id); } },
+  }, calls, (l) => { press = l; });
+  o.overlay.states.subscribe((e) => shown.push(JSON.parse(e.data) as PhotoOverlayState));
+  try {
+    o.overlay.begin();
+    await o.call('photo.filter', 'cold');
+    await o.call('photo.filter', 'broken');
+    assert.deepEqual([shown.at(-1)!.filter, sent], ['film', ['cold', 'broken', 'film']]);
+    list = [];
+    heard({ kind: 'layers', event: { kind: 'changed', hidden: ['weapon'] } });
+    assert.deepEqual(shown.at(-1)!.poses, []);
+    await o.call('photo.folder');
+    assert.equal(o.overlay.open, true);
+
+    writeFileSync(join(captureDir, 'a.png'), 'picture');
+    chmodSync(captureDir, 0o500); // a picture that cannot leave its folder is still in the chosen one
+    assert.deepEqual(await o.call('photo.capture', 100), { file: 'a.png', width: 1, height: 1 });
+    chmodSync(captureDir, 0o700);
+
+    list = [{ id: 'sit', title: '坐' }];
+    heard({ kind: 'message', message: { type: 'actions' } });
+    await o.call('photo.pose', 'sit');
+    heard({ kind: 'character', event: { kind: 'changed', id: 'birch' } });
+    press({ x: 1, y: 1 });
+    assert.equal(o.overlay.open, false);
+    assert.deepEqual(poses, ['sit'], 'the pose the first character had is not for the second');
+  } finally {
+    o.overlay.stop();
+    chmodSync(captureDir, 0o700);
     rmSync(dir, { recursive: true, force: true });
   }
 });

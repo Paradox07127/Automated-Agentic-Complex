@@ -74,7 +74,7 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
   protected get keyed(): boolean { return true; }
   /** The page's own ops, beside `window.setInteractiveRegions`. */
   protected abstract ops(): PageOps;
-  /** A press outside the regions, or a page that is gone or hung. */
+  /** A press outside the regions, or a window or page that is gone or hung. */
   protected abstract cancel(): void;
   protected abstract end(): void;
 
@@ -152,8 +152,9 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
     });
     win.on('closed', () => {
       this.o.unregister(id);
+      if (this.win !== win) return;
       this.win = null;
-      this.end();
+      this.cancel();
     });
     win.loadURL(this.o.url).catch(() => { if (this.win === win) this.cancel(); });
     return win;
@@ -185,7 +186,7 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
     win.destroy();
   }
 
-  private pressed(at: Point): void {
+  protected pressed(at: Point): void {
     const local = this.toPage(this.o.fromC3({ x: at.x, y: at.y, w: 0, h: 0 }));
     if (!local || this.regions.some((r) => within(r, local.x, local.y))) return;
     this.cancel();

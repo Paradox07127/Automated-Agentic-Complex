@@ -78,7 +78,7 @@ function cameraRig(t: TestContext, saved: Record<string, string | number> = { fr
   t.after(() => { o.overlay.stop(); shell.stop(); mac.placer.stop(); rmSync(dir, { recursive: true, force: true }); });
   saveSettings(configPath, saved);
   before(shell.camera, mac.frame);
-  assert.equal(shell.camera.begin(), true);
+  shell.camera.begin();
   return { ...o, disk, dir, configPath, changed, renders, her: mac.her, frame: mac.frame, switchTo: mac.switchTo, camera: shell.camera };
 }
 
@@ -90,7 +90,7 @@ test('during a dance 调整全身 says how to move its camera, and leaves hers',
     configPath: '/nonexistent', save: () => {}, restartAvatar: () => {}, figure: () => ({ x: 100, y: 100, w: 200, h: 400 }), standing: () => { throw new Error('no size or height gesture here'); }, log: () => {},
     notice: (text, receipt) => told.push([/⌘.*⇧|Alt.*Shift/.test(text), receipt]), overlay: () => ({ open: false, begin: (...a) => opened.push(a), leave: () => {} }),
   });
-  assert.equal(shell.camera.begin(), false);
+  shell.camera.begin();
   shell.stop();
   assert.deepEqual(told, [[true, true]], 'beside her: no system notification');
   assert.deepEqual(opened, []);
@@ -214,6 +214,16 @@ test('调整全身: a 完成 whose camera is not written saves no size or height
   assert.deepEqual([o.overlay.open, readState(o.dir).ground], [true, undefined]);
   o.call('camera.act', 'cancel');
   o.frame();
+  assert.deepEqual(seen(o), { scale: HER.scale, ground: 0, camera: [6, -2, 1.5] });
+});
+
+test('调整全身: a window that closes by itself undoes all', async (t) => {
+  const o = cameraRig(t, SAVED);
+  for (const edit of ['size', 'height', 'camera'] as const) o.call(...EDITS[edit]);
+  o.frame();
+  o.emit('win:closed');
+  o.frame();
+  assert.equal(o.overlay.open, false);
   assert.deepEqual(seen(o), { scale: HER.scale, ground: 0, camera: [6, -2, 1.5] });
 });
 

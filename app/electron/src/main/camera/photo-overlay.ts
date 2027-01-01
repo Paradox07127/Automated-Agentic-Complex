@@ -5,7 +5,7 @@ import { basename, join, parse } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { Box } from '../../common/c3.ts';
-import type { ScreenInfo } from '../../common/placement.ts';
+import type { Point, ScreenInfo } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
 import { InteractiveOverlay, type OverlayOptions } from '../interactive-overlay.ts';
 import { watch } from '../ops/events.ts';
@@ -73,7 +73,9 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
     this.states.send(this.state);
     this.unlink = this.o.link.on((e) => {
       if (e.kind === 'lost') this.end();
-      else if (e.kind === 'message' && (e.message.type === 'pose_state' || e.message.type === 'actions')) this.push({ poses: this.o.poses.list(), pose: this.o.poses.current() });
+      else if (e.kind === 'character') {
+        if (e.event.kind !== 'failed') this.before.pose = undefined;
+      } else if (e.kind === 'layers' || (e.kind === 'message' && (e.message.type === 'pose_state' || e.message.type === 'actions'))) this.push({ poses: this.o.poses.list(), pose: this.o.poses.current() });
       // A dance with a look of its own begins or ends with that look's filter.
       else if (e.kind === 'message' && e.message.type === 'action_played') {
         if (this.filter !== null) this.setFilter(this.filter);
@@ -89,7 +91,14 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
   }
 
   private setFilter(id: string): void {
-    this.o.link.sendSetRender({ filter: id }, (r) => { if (!r.ok) this.o.log(`photo: filter ${id} refused: ${r.reason}`); });
+    this.o.link.sendSetRender({ filter: id }, (r) => {
+      if (r.ok) return;
+      this.o.log(`photo: filter ${id} refused: ${r.reason}`);
+      if (this.filter !== id) return;
+      this.filter = null;
+      this.setFilter(this.o.filter());
+      this.push({ filter: this.o.filter() });
+    });
   }
 
   /** Puts the capture `file`, a name in the capture folder, into `folder`, under the next free name when that one is
@@ -106,7 +115,7 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
         this.o.log(`photo: ${from} not moved: ${errorText(e)}`);
         throw new BridgeFailure('failed', i18n.t('appMain:photo.notMoved', { folder: this.o.captureDir }));
       }
-      await rm(from);
+      await rm(from).catch((e: unknown) => this.o.log(`photo: ${from} not removed: ${errorText(e)}`));
       return to;
     }
   }
@@ -134,8 +143,8 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
         opened();
         if (typeof id !== 'string') throw new BridgeFailure('invalid_args', 'filter');
         this.filter = id;
-        this.setFilter(id);
         this.push({ filter: id });
+        this.setFilter(id);
         return null;
       },
       'photo.folder': async () => {
@@ -186,9 +195,11 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
     if (!this.picking) super.tick();
   }
 
-  protected cancel(): void {
-    if (!this.picking) this.end();
+  protected override pressed(at: Point): void {
+    if (!this.picking) super.pressed(at);
   }
+
+  protected cancel(): void { this.end(); }
 
   protected end(): void {
     this.unlink?.();
