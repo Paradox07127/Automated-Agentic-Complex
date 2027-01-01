@@ -19,7 +19,7 @@ codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Com
 
 ## 发行配置
 
-- `python3 -I tools/release/release.py --print-profile` 打印实际用的发行配置路径：`AAC_RELEASE_PROFILE` 指定的文件；没有设置时是检出里的 `private/release/release.json`，再没有时是公开的 `app/packaging/release.json`。
+- `python3 -I tools/release/release.py --print-profile` 打印实际用的发行配置路径：`AAC_RELEASE_PROFILE` 指定的文件（相对路径从检出的根目录算起）；没有设置时是检出里的 `private/release/release.json`，再没有时是公开的 `app/packaging/release.json`。
 - `output_root` 是默认输出目录的上级。`character_catalog` 指一个角色库的 `current.json`，只用于产物冒烟（打开它的默认角色），不打进 app，公开 profile 为 `null`。
 - 公开 profile 不带角色库。`ui_art` 是仓库里的 app 图标和标志 `app/packaging/ui-art`：源是 `app/packaging/ui-art-src/` 的 SVG，改完跑 `python3 -I tools/release/render_ui_art.py` 重出 PNG、`AppIcon.icns` 和 `AppIcon.ico`。
 - profile 的 `game_ui` 指游戏界面贴图目录，app 把它作为页面的 `game-ui/` 带上；它不进仓库，公开 profile 没有。profile 指的目录不存在时，出的 app 不带这部分贴图。
@@ -149,16 +149,7 @@ bash app/build_app.sh --check            # 只检查前提，不构建
 - `harness_runtime.py`：准备内核运行时（Python 依赖、Pi、Node、`rg` 与 `fd`），见下面的[内核运行时](#内核运行时)。
 - `source_fingerprint.py`、`gate_receipt.py`：发行由哪些文件构建（`shipping_path`：发行携带的文件加发行工具）、它们的源码指纹，以及 `tools/qa/gate.py` 写的门禁回执。
 
-### 发行 profile 键
-
-`release.py` 构建 `app/electron`（`npm run build`）和 `app/helpers/mac`，从锁定的 `Electron.app` 装配 host。它读发行 profile 的这些键：
-
-| 键 | 默认 | 含义 |
-|---|---|---|
-| `product_name` | `"Agentic Complex"` | `Resources/app/package.json` 的 `productName`，以及 `CFBundleName`、`CFBundleDisplayName`。app 目录名仍是 `Agentic Complex.app` |
-| `app_version` | `"0.3.5"` | `Resources/app/package.json` 的 `version` 和 `CFBundleShortVersionString` |
-
-其余键见[发行配置](#发行配置)。
+`release.py` 构建 `app/electron`（`npm run build`）和 `app/helpers/mac`，从锁定的 `Electron.app` 装配 host。
 
 ### Electron 运行时
 
@@ -191,7 +182,7 @@ python3 -I tools/release/electron_runtime.py
 - 把 `MacOS/Electron` 改名为 `MacOS/AgenticComplex`，删掉 `Resources/default_app.asar` 和 `Resources/electron.icns`。
 - 删掉中文、英文、日文以外的 `.lproj`，在留下的里面写入对应语言的权限用途说明 `InfoPlist.strings`。
 - Electron 各 helper app 的 bundle id 换成发行 id 开头。
-- 加上 `Resources/app/`（`package.json`、`dist/main.mjs`、`dist/preload.cjs`、`dist/native/preview.node`、`tray/`）、`Resources/parent_watch.py` 和 `MacOS/ac-helper`。
+- 加上 `Resources/app/`（`package.json`、`dist/main.mjs`、`dist/preload.cjs`、`dist/native/preview.node`、`tray/`）、`Resources/parent_watch.py`、`MacOS/ac-helper`、`Resources/speech/` 里的语音库和 `Resources/electron/` 里的 Electron 许可证。
 - `Info.plist` 保留 Electron 的键，去掉 `ElectronAsarIntegrity`、图标和所有 `*UsageDescription`，再写入发行身份、app 自己的权限用途说明和构建键。
 
 ### 熔丝
@@ -239,7 +230,7 @@ osx-sign 的文件取自提交 `ca7726ffb7da556a20ba95ab9c013049afdda6fb`（[ent
 - Python 依赖按 `agent/agentd/requirements-character-agent.lock` 和 `app/packaging/requirements-content.lock`（给 VMD 导入用的 numpy）安装，必须带 wheel 哈希。每个平台 wheel 另带第二个 `--hash`（`win_amd64` 的 cp312 wheel）；`pywin32`（只在 Windows 上用）带 `; sys_platform == "win32"`，macOS 上跳过。
 - 准备时总是装 Pi 锁定的 npm 依赖树（不跑生命周期脚本），用 esbuild 打包，再加上官方的独立 Node 二进制。Node 的版本和 SHA256 锁在 `app/packaging/node-runtime.lock.json`：顶层字段是 `darwin-arm64` 的 tarball，`platforms.win32-x64` 给出官方 `node-v<版本>-win-x64.zip` 的 `archive`、`url`、`sha256`。macOS 上检查版本和 Mach-O 依赖库，拒收 Homebrew 的启动器；Windows 上只查版本。
 - Pi 的 grep 和 find 工具运行的 `rg`（ripgrep）和 `fd` 取自它们 GitHub 发布页的压缩包，两个平台的地址和 SHA256 锁在 `app/packaging/search-tools.lock.json`；每个包只取出程序和许可文件。agentd 把程序所在的目录加在 Pi 的 PATH 最后，用户自己装的 `rg` 和 `fd` 优先。
-- `npm ci` 之后用 esbuild 把 `pi_runner.mjs` 用到的部分打进 `@earendil-works/pi-coding-agent/dist`（压缩空白和语法，不改名字），删掉其余的 `node_modules`，`@aws-sdk`、`@smithy`、`@google` 这些服务商 SDK 不打进去；Pi 的包目录里另外只留 `package.json` 和 `docs/codemode.md`（codemode 工具的说明叫模型去读它）。
+- `npm ci` 之后用 esbuild 把 `pi_runner.mjs` 用到的部分打进 `@earendil-works/pi-coding-agent/dist`（压缩空白和语法，不改名字），删掉其余的 `node_modules`，`@aws-sdk`、`@smithy`、`@google` 这些服务商 SDK 不打进去；Pi 的包目录里另外只留 `package.json` 和 `docs/codemode.md`（codemode 工具的说明叫模型去读它）。`quickjs-wasi` 和 `@silvia-odwyer/photon-node` 留在 `node_modules` 里，只留加载 wasm 要用的文件（`pi_install_runtime.py` 的 `KEPT`）。
 - 准备工具用一个临时的安装用 venv，不往开发用的解释器里装 pip 或包。准备好的目录记录源锁的哈希，里面有指向目录外的链接时准备失败。打包时只复制锁定的 wheel 安装生成的站点包，跳过 `build_components.py` 的 `SITE_UNUSED` 列出的部分。升级后列出的路径不在了，构建报 `site_unused_path_missing`。`runtime.python` 把启动用的纯 Python 依赖的源码与字节码放进 `site-packages/startup.zip`，由同目录的 `startup.pth` 加入搜索路径。`certifi` 和证书文件留在常规目录里。
 - 语音文本前端（gsv.cpp 文本 sidecar 的分词和 G2P 包）按 `app/packaging/requirements-voice-frontend.lock` 装进准备好的运行时的 `voice-site`，打包到 `voice.gsv/payload/text-frontend/site/`，由文本 sidecar 自己加进路径；两边都要的包只在 `runtime.python` 里带一份。安装时不解析依赖（`--no-deps`）：`g2p-en` 声明了 GPL 的 `distance`，但从不导入它。不含韩语的包。`jieba` 和 `pyopenjtalk` 在 PyPI 上只有 sdist，由 `tools/release/build_voice_wheels.py` 编成 wheel，写到 `.local/cache/voice-frontend-wheels/<平台>/`（`darwin-arm64` 或 `win32-x64`）；`app/packaging/voice-frontend-wheels.lock.json` 锁它们的版本，以及 sdist 的地址和 sha256；准备时缺这个版本的 wheel 报 `voice_wheel_missing`。文本 sidecar 本身由 voice.gsv 组件带上（`text-frontend/tools/text_sidecar.py`）。
 - 依赖原有的许可声明留在各自的包里。`release-receipt.json` 记录运行时的来源、全部组件引用和 layout。
@@ -250,7 +241,7 @@ osx-sign 的文件取自提交 `ca7726ffb7da556a20ba95ab9c013049afdda6fb`（[ent
 
 Windows 由 `tools/release/package_windows.py` 把构建产物装成目录 `Agentic Complex\`，再用 Velopack（`vpk pack`）产出 `Setup.exe`、`.nupkg`、便携 zip 和更新 feed，不签名。`--commit` 是构建所用的提交，`--publish` 标明这个包可以公开，`--trial` 标明是不在 `main` 上的试用包；三项都写进 `<output>/release-receipt.json`。
 
-`tools/release/publish_github.py` 把两个平台的包传到同一个 GitHub 草稿。它读 `releases/` 旁边的 `release-receipt.json`，拒绝自己用的包和试用包；两个平台的包必须来自同一个提交，草稿里每个平台一份 `app-<平台>.json`，记着这个提交和这个 app 能用哪些组件（取自 receipt 的 `accepts`：它提供什么、各组件最低要哪个版本）。
+`tools/release/publish_github.py` 把两个平台的包传到同一个 GitHub 草稿。它读 `releases/` 旁边的 `release-receipt.json`，拒绝自己用的包和试用包；两个平台的包必须是给定的版本、来自同一个提交，正式版和测试版的包不能进同一个草稿。下载表里链接的安装包都在草稿里，才能公开。草稿里每个平台一份 `app-<平台>.json`，记着这个提交和这个 app 能用哪些组件（取自 receipt 的 `accepts`：它提供什么、各组件最低要哪个版本）。
 
 `--publish` 公开前给草稿里的文件改名、加说明，GitHub 的列表只显示说明。四个安装文件改成 `Agentic.Complex-…`，这样按名字排在最前面；`.nupkg` 和 `releases.*.json` 只加说明，不改名，因为更新器按名字找它们。公开后删掉 `app-<平台>.json`，所以同一个版本不能再跑一次 `--publish`；要改正文用 `gh release edit`。
 
@@ -267,6 +258,6 @@ Windows 由 `tools/release/package_windows.py` 把构建产物装成目录 `Agen
 
 安装版仅为当前用户安装，默认位置为 `%LOCALAPPDATA%\AgenticComplex`。安装时可选择本机固定磁盘上的专用目录。开始菜单默认有入口，桌面快捷方式由用户选择。重跑同版本安装包可在原目录修复。系统卸载保留应用数据，也保留程序目录里不是安装放进去的文件。打包时从锁定的 Velopack 源码编译 `Setup.exe` 和 `Update.exe`，换掉 `vpk` 自带的，再由 `vpk pack` 打包。
 
-- 根目录：`Agentic Complex.exe`（改名的 `electron.exe`，删掉 `resources\default_app.asar`，`flip_fuses.mjs` 直接翻 exe 里的熔丝）、Electron 的 DLL 和资源。用户只该启动这一个 exe，所以 `bin\` 里放外壳自己启动的 `ac-helper.exe`（和它加载的两个语音 DLL）、`efw.exe`（和它从自己目录读的 `*.spv`）。`resources\` 下是 `app\`、`AppIcon.png`（免安装版登记通知用的图标）、`parent_watch.py`、`distribution.json` 和 `components\<id>\`。清单的平台是 `windows-x64`。
+- 根目录：`Agentic Complex.exe`（改名的 `electron.exe`，删掉 `resources\default_app.asar`，`flip_fuses.mjs` 直接翻 exe 里的熔丝）、Electron 的 DLL 和资源。用户只该启动这一个 exe，所以 `bin\` 里放外壳自己启动的 `ac-helper.exe`（和它加载的两个语音 DLL）、`efw.exe`（和它从自己目录读的 `*.spv`）。`resources\` 下是 `app\`、`AppIcon.png`（免安装版登记通知用的图标，有 `ui_art` 时才有）、`parent_watch.py`、`distribution.json` 和 `components\<id>\`。清单的平台是 `windows-x64`。
 - `runtime.python`：构建机上 CPython 3.12 的基础前缀（不含 `Scripts`、`Doc`、`include`、`libs`、`Tools`、`Lib\test` 和原来的 `Lib\site-packages`）。准备好的锁定站点包放进 `Lib\site-packages`，`pywin32.pth` 因此生效。入口是 `python.exe`，没有 shell 包装，`-I -B` 由外壳传。组件暂存好后只带 `SYSTEMROOT` 运行它，连同 `voice.gsv` 的站点包，导入失败或前缀、`sys.path` 落在目录外都报错。
 - `harness.pi` 的入口是 `node\node.exe`；agentd 组件的 `fbx_tool` 是 `tools\fbx-tool.exe`。

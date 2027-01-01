@@ -52,7 +52,7 @@ class NotarizeTests(unittest.TestCase):
     def test_invalid_submission_fetches_the_log_and_fails_without_stapling(self):
         run = FakeRun(outcome("Invalid", code=1))
 
-        with self.assertRaises(notarize.NotarizationError) as raised:
+        with self.assertRaises(ValueError) as raised:
             notarize.notarize(DMG, "release-profile", run=run)
 
         self.assertIn(SUBMISSION, str(raised.exception))

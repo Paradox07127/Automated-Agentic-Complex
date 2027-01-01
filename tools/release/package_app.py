@@ -39,6 +39,7 @@ def usage_descriptions(language):
     return json.loads((ROOT / 'protocol/i18n' / language / 'appMain.json').read_text(encoding='utf-8'))['permissions']['usage']
 
 
+PRODUCT_NAME = 'Agentic Complex'
 # Info.plist holds zh-Hans; <language>.lproj/InfoPlist.strings overrides it, and other languages get en (the default region).
 USAGE_DESCRIPTIONS = usage_descriptions('zh-Hans')
 # Each kept Resources/<language>.lproj and the display language of its prompts; Electron ships those directories empty.
@@ -50,19 +51,22 @@ VELOPACK_SDK_FILES = velopack_sdk_files('velopack_nodeffi_osx.node')
 SPEECH_FILES = ('libsherpa-onnx-c-api.dylib', 'libonnxruntime.dylib', 'silero_vad.onnx')
 # Electron's own app (loaded when Resources/app is missing) and its icon.
 ELECTRON_DROPPED = ('Resources/default_app.asar', 'Resources/electron.icns')
-# The .lproj languages kept in the app and in Electron Framework; Chromium names its gendered variants <language>_<GENDER>.
-ELECTRON_LANGUAGES = ('en', 'zh_CN', 'zh_TW', 'ja')
+# The licence texts beside Electron.app in its archive.
+ELECTRON_LICENSES = ('LICENSE', 'LICENSES.chromium.html')
 
 
-def stage_electron_host(host, electron_app, electron_dir, helper, identity, product_name, app_version):
+def stage_electron_host(host, electron_app, electron_dir, helper):
     """Write host, the app's new Contents, from the locked Electron.app, the built main process and the platform helper."""
     shutil.copytree(Path(electron_app) / 'Contents', host, symlinks=True)
     main = plistlib.loads((host / 'Info.plist').read_bytes()); electron_id = main['CFBundleIdentifier']
     (host / 'MacOS' / main['CFBundleExecutable']).rename(host / 'MacOS/AgenticComplex')
     for relative in ELECTRON_DROPPED: (host / relative).unlink()
+    (host / 'Resources/electron').mkdir()
+    for name in ELECTRON_LICENSES: shutil.copy2(Path(electron_app).parent / name, host / 'Resources/electron' / name)
     for resources in (host / 'Resources', host / 'Frameworks/Electron Framework.framework/Versions/A/Resources'):
         for lproj in sorted(resources.glob('*.lproj')):
-            if re.sub('_(FEMININE|MASCULINE|NEUTER)$', '', lproj.stem) not in ELECTRON_LANGUAGES: shutil.rmtree(lproj)
+            # Chromium names its gendered variants <language>_<GENDER>.
+            if re.sub('_(FEMININE|MASCULINE|NEUTER)$', '', lproj.stem) not in USAGE_LANGUAGES: shutil.rmtree(lproj)
     for lproj, language in USAGE_LANGUAGES.items():
         (host / f'Resources/{lproj}.lproj').mkdir(exist_ok=True)
         (host / f'Resources/{lproj}.lproj/InfoPlist.strings').write_bytes(plistlib.dumps(usage_descriptions(language)))
@@ -75,9 +79,9 @@ def stage_electron_host(host, electron_app, electron_dir, helper, identity, prod
         info = plistlib.loads(plist.read_bytes())
         if not info['CFBundleIdentifier'].startswith(electron_id + '.'):
             raise ValueError('electron_helper_id_unexpected: ' + info['CFBundleIdentifier'])
-        info['CFBundleIdentifier'] = identity + info['CFBundleIdentifier'][len(electron_id):]
+        info['CFBundleIdentifier'] = build_components.DEFAULT_ID + info['CFBundleIdentifier'][len(electron_id):]
         plist.write_bytes(plistlib.dumps(info))
-    build_components.stage_electron_app(host / 'Resources/app', electron_dir, VELOPACK_SDK_FILES, product_name, app_version)
+    build_components.stage_electron_app(host / 'Resources/app', electron_dir, VELOPACK_SDK_FILES, PRODUCT_NAME, build_components.DEFAULT_APP_VERSION)
     shutil.copy2(helper, host / 'MacOS/ac-helper')
     shutil.copytree(HELPER_LICENSES, host / 'Resources/speech/licenses')
     for name in SPEECH_FILES: shutil.copy2(Path(helper).parent / 'speech' / name, host / 'Resources/speech' / name)
@@ -85,24 +89,21 @@ def stage_electron_host(host, electron_app, electron_dir, helper, identity, prod
     shutil.copy2(ROOT / 'app/Resources/parent_watch.py', host / 'Resources/parent_watch.py')
 
 
-def electron_info(info, identity, product_name, app_version, common, icon):
+def electron_info(info, common, icon):
     """Electron's Info.plist as the host's: without its usage strings and its default app's asar integrity."""
     kept = {key: value for key, value in info.items()
             if key not in ('ElectronAsarIntegrity', 'CFBundleIconFile') and not key.endswith('UsageDescription')}
-    return {**kept, **common, 'CFBundleShortVersionString': app_version, 'CFBundleIdentifier': identity,
-            'CFBundleName': product_name, 'CFBundleDisplayName': product_name, 'CFBundleExecutable': 'AgenticComplex',
+    return {**kept, **common, 'CFBundleShortVersionString': build_components.DEFAULT_APP_VERSION,
+            'CFBundleIdentifier': build_components.DEFAULT_ID, 'CFBundleName': PRODUCT_NAME, 'CFBundleDisplayName': PRODUCT_NAME, 'CFBundleExecutable': 'AgenticComplex',
             **USAGE_DESCRIPTIONS, **(dict(CFBundleIconFile='AppIcon') if icon else {})}
 
 
 def stage(output, *, python, harness_runtime, web_dist, host, electron_app, electron_dir, helper, fbx_tool, image_lib,
-          build_version, commit, fingerprint, sign_identity, product_name=None, app_version=None, ui_art=None, game_ui=None, props=None,
-          game_materials=None):
+          build_version, commit, fingerprint, sign_identity, ui_art=None, game_ui=None, props=None, game_materials=None):
     """Write output/Agentic Complex.app, its components signed as sign_identity and itself not, and output/components/. host is
     the built metal-avatar-host: without it (a public checkout has no renderer) the app has no renderer component and runs
     text-only characters. Returns what the release receipt says of them."""
-    product_name = product_name or 'Agentic Complex'
-    app_version = app_version or build_components.DEFAULT_APP_VERSION
-    app = output / 'Agentic Complex.app'
+    app = output / f'{PRODUCT_NAME}.app'
     contents = app / 'Contents'; resources = contents / 'Resources'
     with tempfile.TemporaryDirectory(prefix='.components-', dir=output) as temporary:
         component_stage = Path(temporary)
@@ -110,7 +111,7 @@ def stage(output, *, python, harness_runtime, web_dist, host, electron_app, elec
             harness_runtime=harness_runtime, web_dist=web_dist, ui_art=ui_art, build_version=build_version,
             fbx_tool=fbx_tool, image_lib=image_lib, game_ui=game_ui, props=props, game_materials=game_materials)
         slim_binaries(component_stage)
-        stage_electron_host(contents, electron_app, electron_dir, helper, build_components.DEFAULT_ID, product_name, app_version)
+        stage_electron_host(contents, electron_app, electron_dir, helper)
         # The release entry refuses UI art without its icon.
         if ui_art: shutil.copy2(ui_art / 'brand/AppIcon.icns', resources / 'AppIcon.icns')
         if host:
@@ -119,7 +120,7 @@ def stage(output, *, python, harness_runtime, web_dist, host, electron_app, elec
         common = dict(CFBundlePackageType='APPL', LSMinimumSystemVersion='15.0', LSUIElement=True, CFBundleVersion=build_version,
                       AgenticComplexGitCommit=commit, AgenticComplexBuildFingerprint=fingerprint)
         (contents / 'Info.plist').write_bytes(plistlib.dumps(electron_info(plistlib.loads((contents / 'Info.plist').read_bytes()),
-            build_components.DEFAULT_ID, product_name, app_version, common, ui_art)))
+            common, ui_art)))
         fuses = flip_fuses(app)
         for component in [*components, *downloads]: sign(sign_identity, '--payload', component_stage / component['id'] / 'payload')
         write_json(resources / 'distribution.json', build_components.distribution(build_version))

@@ -84,6 +84,11 @@ class HarnessPackagingTests(unittest.TestCase):
             self.assertEqual(self.prepare(root, cache, fail=True), made)
             (root / LOCKS[0]).write_text('two', encoding='utf-8')
             self.assertNotEqual(self.prepare(root, cache), made)
+            # pi_install_runtime.py copies these two into the runtime as they are.
+            for name in ('package.json', 'RUNTIME.md'):
+                made = self.prepare(root, cache)
+                (root / 'agent/agentd/character_agent/pi-runtime' / name).write_text('two', encoding='utf-8')
+                self.assertNotEqual(self.prepare(root, cache), made, name)
             (root / LOCKS[7]).write_text(json.dumps({'wheels': [{'name': 'pkg', 'version': '2.0'}]}), encoding='utf-8')
             with self.assertRaisesRegex(ValueError, 'voice_wheel_missing: pkg 2.0 in .*build_voice_wheels.py'): self.prepare(root, cache)
 
@@ -92,7 +97,7 @@ class HarnessPackagingTests(unittest.TestCase):
         self.assertRegex(number, r'^\d+$')
         changes = {name for name in locks if pi_bundle(locks | {name: 'changed'}) != number}
         self.assertEqual({Path(name).name for name in changes}, {'package-lock.json', 'node-runtime.lock.json', 'pi_install_runtime.py',
-                                                                   'search-tools.lock.json'})
+                                                                   'search-tools.lock.json', 'package.json', 'RUNTIME.md'})
 
     def test_external_symlink_is_not_a_bundled_dependency(self):
         with tempfile.TemporaryDirectory() as temporary:

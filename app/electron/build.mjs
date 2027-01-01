@@ -2,7 +2,7 @@
 // compiles the platform's preview addon to dist/native/preview.node.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { agentdSources } from './sources.mjs';
@@ -14,7 +14,7 @@ const git = execFileSync('git', ['rev-parse', '--short=10', 'HEAD'], { cwd: repo
 // The release profile's `ui_art` and `game_ui` (relative to the checkout), the profile chosen as tools/release/release.py's
 // default_profile chooses it; Node reads it because a Windows build host has no python3.
 const localProfile = join(repo, 'private/release/release.json');
-const profile = process.env.AAC_RELEASE_PROFILE || (existsSync(localProfile) ? localProfile : join(repo, 'app/packaging/release.json'));
+const profile = resolve(repo, process.env.AAC_RELEASE_PROFILE || (existsSync(localProfile) ? localProfile : 'app/packaging/release.json'));
 const settings = JSON.parse(readFileSync(profile, 'utf8'));
 const uiArt = settings.ui_art ?? '', gameUi = settings.game_ui ?? '';
 // The GitHub repository whose stable releases update a packaged app (protocol/ids.json urls.update_repo); a test build

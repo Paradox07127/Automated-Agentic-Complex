@@ -18,7 +18,8 @@ from source_fingerprint import digest
 LOCKS = ('agent/agentd/requirements-character-agent.lock', 'app/packaging/requirements-content.lock',
          'agent/agentd/character_agent/pi-runtime/package-lock.json', 'app/packaging/node-runtime.lock.json',
          'agent/agentd/character_agent/harness/pi_install_runtime.py', 'app/packaging/search-tools.lock.json',
-         'app/packaging/requirements-voice-frontend.lock', 'app/packaging/voice-frontend-wheels.lock.json')
+         'app/packaging/requirements-voice-frontend.lock', 'app/packaging/voice-frontend-wheels.lock.json',
+         'agent/agentd/character_agent/pi-runtime/package.json', 'agent/agentd/character_agent/pi-runtime/RUNTIME.md')
 # The locks agentd's development venv holds too (tools/qa/gate_daemon.py VENV_LOCKS).
 PYTHON_LOCKS = LOCKS[:2]
 # The voice text frontend's lock, installed without dependency resolution: g2p-en declares distance (GPL), nltk joblib and
@@ -79,10 +80,10 @@ def pi_version(root=ROOT):
 
 
 def pi_bundle(locks):
-    """A number for what harness.pi holds, from a prepared runtime's `locks`: Pi's packages, Node, rg and fd, and
-    pi_install_runtime.py, which says what of Pi pi_runner.mjs finds in it. It has no order: agentd runs with the bundle of
+    """A number for what harness.pi holds, from a prepared runtime's `locks`: Pi's packages, Node, rg and fd, its
+    package.json and RUNTIME.md, and pi_install_runtime.py, which says what of Pi pi_runner.mjs finds in it. It has no order: agentd runs with the bundle of
     its own number only."""
-    return str(int(hashlib.sha256(''.join(locks[name] for name in LOCKS[2:6]).encode()).hexdigest()[:8], 16))
+    return str(int(hashlib.sha256(''.join(locks[name] for name in (*LOCKS[2:6], *LOCKS[8:])).encode()).hexdigest()[:8], 16))
 
 
 def voice_wheels(root=ROOT):

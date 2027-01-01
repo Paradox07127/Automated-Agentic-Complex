@@ -34,6 +34,15 @@ class CanonicalReleaseTests(unittest.TestCase):
             source.write_text('changed', encoding='utf-8')
             with self.assertRaisesRegex(ValueError,'Uncommitted'):releasable(root)
             self.assertFalse(source_state(root)['shipping_sources_clean'])
+    def test_a_shipping_file_counts_as_changed_under_any_name_and_when_it_moves_away(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);source=self.repo(root);new=root/'web/public/图.png';new.parent.mkdir(parents=True);new.touch()
+            self.git(root,'mv',str(source.relative_to(root)),'research.ts')
+            self.assertEqual(source_state(root)['dirty_shipping'],['app/electron/src/main/index.ts','web/public/图.png'])
+    def test_a_relative_profile_is_read_from_the_checkout(self):
+        # app/electron/build.mjs reads the same variable in its own directory.
+        with tempfile.TemporaryDirectory() as tmp,mock.patch.dict('os.environ',{'AAC_RELEASE_PROFILE':'app/packaging/release.json'}):
+            self.assertEqual(release.default_profile(tmp),Path(tmp)/'app/packaging/release.json')
     def test_unmerged_feature_head_cannot_be_released(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);source=self.repo(root);self.git(root,'switch','-c','codex/feature');source.write_text('feature', encoding='utf-8');self.git(root,'add','.');self.git(root,'commit','-m','feature')
@@ -141,8 +150,9 @@ class CanonicalReleaseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             ui=Path(tmp)
             for name in release.WEB_PAGES:(ui/name).write_text('page', encoding='utf-8')
+            (ui/'assets').mkdir();(ui/'assets/a.js.map').write_text('data:font/ttf;base64,AA', encoding='utf-8')
             release.check_web(ui)
-            (ui/'assets').mkdir();(ui/'assets/a.css').write_text('src:url(data:font/ttf;base64,AA)', encoding='utf-8')
+            (ui/'assets/a.css').write_text('src:url(data:font/ttf;base64,AA)', encoding='utf-8')
             with self.assertRaisesRegex(ValueError,'^web build inlines data:font in assets/a.css$'):release.check_web(ui)
             (ui/release.WEB_PAGES[-1]).unlink()
             with self.assertRaisesRegex(ValueError,'^web build lacks '+release.WEB_PAGES[-1]+'$'):release.check_web(ui)
@@ -150,7 +160,7 @@ class CanonicalReleaseTests(unittest.TestCase):
         identity='Developer ID Application: Example (TEAMID1234)'
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();self.release_repo(root);app=root/'out/release/Agentic Complex.app';dmg=app.with_suffix('.dmg')
-            commands,receipt,last=self.shell_release(root,identity,notary_keychain_profile='ac-notary',app_version='0.3.0')
+            commands,receipt,last=self.shell_release(root,identity,notary_keychain_profile='ac-notary')
             argvs=[argv for argv,_ in commands]
             def step(*start):
                 found=[i for i,argv in enumerate(argvs) if argv[:len(start)]==list(start)]
@@ -215,3 +225,10 @@ class PrepareVpkTests(unittest.TestCase):
             root=Path(tmp)/'checkout';cache=Path(tmp)/'cache';self.lock(root,b'sdk archive')
             with self.assertRaisesRegex(ValueError,'^download_hash_mismatch: https://example.invalid/'):self.prepare(root,cache,b'other bytes')
             self.assertEqual(sorted(p.name for p in cache.rglob('*')),['home'])
+    def test_an_install_cut_before_the_command_was_there_is_done_again(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/'checkout';cache=Path(tmp)/'cache';self.lock(root,b'sdk archive')
+            (cache/'dotnet-sdk-10.0.404-osx-arm64/sdk/10.0.404').mkdir(parents=True);(cache/'vpk-1.3.39-g8d2844f/.store/vpk/1.3.39-g8d2844f').mkdir(parents=True)
+            with mock.patch.object(release.subprocess,'run') as run:vpk,_=release.prepare_vpk(cache,root)
+            self.assertEqual(run.call_args.args[0][1:4],['tool','install','vpk'])
+            self.assertEqual(run.call_args.args[0][run.call_args.args[0].index('--tool-path')+1],str(vpk.parent))

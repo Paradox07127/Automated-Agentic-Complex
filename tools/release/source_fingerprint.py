@@ -11,7 +11,7 @@ from pathlib import Path, PurePosixPath
 
 # The renderer's sources: a local checkout has them, a public one does not and builds an app without the renderer.
 RENDERER = 'private/renderer'
-RENDERER_LIBRARIES = [f'{RENDERER}/core/src', f'{RENDERER}/core/include', f'{RENDERER}/core/shaders', f'{RENDERER}/core/third_party',
+RENDERER_LIBRARIES = [f'{RENDERER}/core/src', f'{RENDERER}/core/include', f'{RENDERER}/core/room', f'{RENDERER}/core/shaders', f'{RENDERER}/core/third_party',
     f'{RENDERER}/common/src', f'{RENDERER}/common/include']
 CONTENT_SOURCES = ('characters/agentic_complex_build/import_vmd.py', 'characters/agentic_complex_build/import_stage.py',
     'characters/agentic_complex_build/common.py',
@@ -73,11 +73,8 @@ PROFILE_DIRECTORIES = {'ui_art': '@ui-art/', 'game_ui': '@game-ui/', 'props': '@
 
 
 def digest(path):
-    result = hashlib.sha256()
     with Path(path).open('rb') as stream:
-        while chunk := stream.read(4 * 1024 * 1024):
-            result.update(chunk)
-    return result.hexdigest()
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
 def profile_inputs(root, directories=True):
@@ -94,7 +91,7 @@ def profile_inputs(root, directories=True):
         directory = Path(root) / document[key]
         if directory.is_file(): inputs[prefix + directory.name] = digest(directory)
         for path in sorted(directory.rglob('*')):
-            if path.is_file(): inputs[prefix + path.relative_to(directory).as_posix()] = digest(path)
+            if path.is_file() and path.name != '.DS_Store': inputs[prefix + path.relative_to(directory).as_posix()] = digest(path)
     return inputs
 
 

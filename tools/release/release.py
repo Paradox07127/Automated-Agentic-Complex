@@ -27,16 +27,17 @@ PROFILE_ENV='AAC_RELEASE_PROFILE'
 
 
 def default_profile(root=ROOT):
-    """$AAC_RELEASE_PROFILE, else the checkout's local release profile, else the public one."""
-    if os.environ.get(PROFILE_ENV):return Path(os.environ[PROFILE_ENV])
+    """$AAC_RELEASE_PROFILE (a relative one is the checkout's), else the checkout's local release profile, else the public one."""
+    if os.environ.get(PROFILE_ENV):return Path(root)/os.environ[PROFILE_ENV]
     local=Path(root)/'private/release/release.json'
     return local if local.is_file() else Path(root)/'app/packaging/release.json'
 
 
 def source_state(root):
     head=git(root,'rev-parse','HEAD');main=git(root,'rev-parse','refs/heads/main')
-    changed=set(git(root,'diff','--name-only','HEAD').splitlines()) | set(git(root,'ls-files','--others','--exclude-standard').splitlines())
-    dirty=sorted(p for p in changed if source_fingerprint.shipping_path(p))
+    # Without -z git quotes a name that is not ASCII; a rename would name only the new place.
+    changed=(git(root,'diff','--name-only','-z','--no-renames','HEAD')+git(root,'ls-files','-z','--others','--exclude-standard')).split('\0')
+    dirty=sorted(p for p in changed if p and source_fingerprint.shipping_path(p))
     return dict(head=head,main=main,shipping_sources_clean=not dirty,dirty_shipping=dirty)
 
 
@@ -73,7 +74,7 @@ def check_web(ui):
     missing=[name for name in WEB_PAGES if not (ui/name).is_file()]
     if missing:raise ValueError('web build lacks '+', '.join(missing))
     # The app's CSP allows fonts only from agentic-complex-ui:, so an inlined data: font would not load.
-    inline=[str(p.relative_to(ui)) for p in sorted(ui.rglob('*')) if p.is_file() and b'data:font' in p.read_bytes()]
+    inline=[str(p.relative_to(ui)) for p in sorted(ui.rglob('*')) if p.is_file() and p.suffix!='.map' and b'data:font' in p.read_bytes()]
     if inline:raise ValueError('web build inlines data:font in '+', '.join(inline))
 
 
@@ -101,7 +102,7 @@ def signing_identity(root):
     if os.environ.get('AAC_SIGN_IDENTITY'):return os.environ['AAC_SIGN_IDENTITY']
     common=Path(git(root,'rev-parse','--path-format=absolute','--git-common-dir'))
     try:return (common.parent/'.local/signing-identity').read_text(encoding='utf-8').splitlines()[0] or '-'
-    except (OSError,IndexError):return '-'
+    except (FileNotFoundError,IndexError):return '-'
 
 
 def developer_id(identity):
@@ -139,7 +140,7 @@ def prepare_vpk(cache,root=ROOT):
         archive.unlink()
         if dotnet.exists():shutil.rmtree(dotnet)
         os.replace(partial,dotnet)
-    if not (tool/'.store/vpk'/lock['version']).is_dir():
+    if not (tool/'vpk').is_file():
         if tool.exists():shutil.rmtree(tool)
         # NuGet reads only this config: nuget.org and no user or machine source.
         config=home/'nuget.config'
@@ -266,7 +267,7 @@ def build(args,root=ROOT):
     # The Windows release's pack id and version, so that both platforms publish under one tag.
     import package_windows
     build_version=args.build_version or default_build_version(datetime.datetime.now())
-    version=package_windows.release_version(profile.get('app_version') or package_windows.build_components.DEFAULT_APP_VERSION,build_version)
+    version=package_windows.release_version(package_windows.build_components.DEFAULT_APP_VERSION,build_version)
     # build_app.sh starts this with agentd's Python; its base is the CPython the app carries.
     python=Path(sys.executable)
     scratch=tempfile.TemporaryDirectory(prefix='aac-release-');work=Path(scratch.name)
@@ -303,7 +304,7 @@ def build(args,root=ROOT):
         host=binary_path(renderer)/'metal-avatar-host' if renderer.is_dir() else None,
         electron_app=electron_app,electron_dir=root/'app/electron',helper=binary_path(helper)/'ac-helper',
         fbx_tool=fbx_tool,image_lib=image_lib,build_version=build_version,commit=state['head'],fingerprint=fingerprint,
-        sign_identity=identity,product_name=profile.get('product_name'),app_version=profile.get('app_version'),ui_art=art,game_ui=game_ui,props=props,
+        sign_identity=identity,ui_art=art,game_ui=game_ui,props=props,
         game_materials=game_materials)
     app=output/staged['app'];done('staging')
     package_app.sign(identity,app);done('signing')
@@ -323,8 +324,7 @@ def build(args,root=ROOT):
     if dmg and developer_id(identity):subprocess.run(['codesign','--force','--timestamp','--sign',identity,str(dmg)],check=True)
     if notary:
         import notarize
-        try:notarization=notarize.notarize(dmg,notary)
-        except notarize.NotarizationError as e:raise ValueError(str(e)) from e
+        notarization=notarize.notarize(dmg,notary)
         done('DMG notarization')
     smoke_path=work/'artifact-smoke.json'
     package=[]

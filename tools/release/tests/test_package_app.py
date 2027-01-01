@@ -42,8 +42,7 @@ def electron_fields(test, directory):
         'echo \'{"file":"Contents/Frameworks/Electron Framework.framework/Electron Framework","fuses":{"RunAsNode":"disabled"}}\'\n', encoding='utf-8')
     node.chmod(0o755)
     test.enterContext(patch.dict(os.environ, PATH=str(directory) + os.pathsep + os.environ['PATH']))
-    return dict(electron_app=synthetic_electron_app(directory), electron_dir=synthetic_electron_dir(directory), helper=helper,
-                product_name='Agentic Complex', app_version='0.3.0')
+    return dict(electron_app=synthetic_electron_app(directory), electron_dir=synthetic_electron_dir(directory), helper=helper)
 
 
 class SingleAppStageTests(unittest.TestCase):
@@ -102,6 +101,9 @@ class SingleAppStageTests(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in speech.iterdir()), sorted((*package_app.SPEECH_FILES, 'licenses')))
         for text in ('sherpa-onnx-LICENSE.txt', 'onnxruntime-LICENSE.txt', 'onnxruntime-ThirdPartyNotices.txt', 'silero-vad-LICENSE.txt'):
             self.assertTrue((speech / 'licenses' / text).is_file(), text)
+        # NOTICE sends readers to the second for the licences of Chromium and what it bundles.
+        for text in ('LICENSE', 'LICENSES.chromium.html'):
+            self.assertEqual((self.resources / 'electron' / text).read_text(encoding='utf-8'), 'synthetic ' + text)
         # The updater omits empty directories. A missing directory would make the updated host unusable.
         self.assertFalse([p for p in self.contents.rglob('*') if p.is_dir() and not p.is_symlink() and not any(p.iterdir())])
         framework = 'Frameworks/Electron Framework.framework/Electron Framework'
@@ -188,6 +190,7 @@ def synthetic_electron_app(directory):
     def write(relative, data, mode=0o644):
         path = contents / relative; path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data); path.chmod(mode)
+    for name in ('LICENSE', 'LICENSES.chromium.html'): (Path(directory) / name).write_text('synthetic ' + name, encoding='utf-8')
     write('MacOS/Electron', b'synthetic electron', 0o755)
     write('PkgInfo', b'APPL????')
     write('Resources/default_app.asar', b'synthetic default app')

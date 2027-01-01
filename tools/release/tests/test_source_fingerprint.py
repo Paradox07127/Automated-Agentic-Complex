@@ -42,6 +42,18 @@ class SourceFingerprintTests(unittest.TestCase):
                 props.write_bytes(b'two')
                 self.assertNotEqual(source_fingerprint.compute(root)[1], first[1])
 
+    def test_what_the_finder_writes_in_a_profile_directory_is_no_content(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, AAC_RELEASE_PROFILE=''):
+            root = Path(tmp)
+            for relative in ('art/brand/emblem.png', 'art/.DS_Store', 'art/brand/.DS_Store'):
+                (root / relative).parent.mkdir(parents=True, exist_ok=True); (root / relative).touch()
+            profile = root / 'private/release/release.json'; profile.parent.mkdir(parents=True)
+            profile.write_text(json.dumps(dict(ui_art='art')), encoding='utf-8')
+            self.assertEqual(list(source_fingerprint.profile_inputs(root)), [source_fingerprint.PROFILE_KEY, '@ui-art/brand/emblem.png'])
+
+    def test_the_data_a_renderer_source_includes_ships_with_it(self):
+        for name in ('room_files.c', 'room.pack'):
+            self.assertTrue(source_fingerprint.shipping_path(f'{source_fingerprint.RENDERER}/core/room/{name}'), name)
 
     def test_the_types_a_type_check_writes_leave_the_fingerprint_as_it_was(self):
         with tempfile.TemporaryDirectory() as tmp:
