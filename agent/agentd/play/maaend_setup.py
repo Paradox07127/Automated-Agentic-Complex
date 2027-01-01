@@ -2,6 +2,7 @@
 files name and explain every task, option and choice, so that none of it is written here and an update of MaaEnd needs nothing.
 
 What the user typed in is not read out: an account, a friend's name, a path. Only a number is, which its default shows."""
+import copy
 from html import unescape
 import json
 import re
@@ -38,7 +39,8 @@ class Setup:
     def __init__(self, home, language, instance):
         """home: the folder of interface.json; language: MaaEnd's name of it."""
         about = jsonc(home / "interface.json")
-        self.words = jsonc(home / about["languages"][language])
+        words = about["languages"].get(language)  # a MaaEnd without them is told by its own names
+        self.words = jsonc(home / words) if words else {}
         self.tasks, self.options = {}, {}
         for part in (about, *(jsonc(home / path) for path in about.get("import", ()))):
             self.tasks.update({task["name"]: task for task in _rows(part, "task")})
@@ -164,7 +166,8 @@ class Setup:
 
     def change(self, key, on=None, options=()):
         """[what it was and is now, for each thing changed]"""
-        task, changed = self._find(key), []
+        saved, changed = self._find(key), []
+        task = copy.deepcopy(saved)  # a refusal tells what is saved
         if on is not None:
             changed.append({"task": key, "name": self._name(task), "before": task["enabled"], "now": on})
             task["enabled"] = on
@@ -179,10 +182,11 @@ class Setup:
             if before is None:
                 raise Refused("own_value", option=wanted["option"])
             task["optionValues"][found[0]] = self._made(*found, wanted, task)
-            changed.append({"option": wanted["option"], "name": self._shown(*found, None, task)["name"], "before": before,
+            changed.append({"option": wanted["option"], "name": self._named(self.options[found[0]], found[0])["name"], "before": before,
                             "now": self._read(*found, task)})
         for option, _, _ in self._open(task):  # one that counts only now has a value of its own, as if chosen in MaaEnd
             task["optionValues"].setdefault(option, self._default(option))
+        saved.update(task)
         return changed
 
     def _made(self, key, field, wanted, task):

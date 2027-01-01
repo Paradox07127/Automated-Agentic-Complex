@@ -101,6 +101,14 @@ class SetupTests(test_dailies.MaaEndFixture):
         self.assertEqual(str(self.refuses("Fight", options=[{"option": "Potion", "values": ["on"]}, {"option": "Limits/Most", "values": ["12"]}])), "bad_value")
         self.assertEqual(str(self.refuses("Fight", options=[{"option": "Email", "values": ["1"]}])), "own_value")
 
+    def test_a_refused_change_tells_the_task_as_it_still_is(self):
+        gone = self.refuses("Fight", on=False, options=[{"option": "Potion", "values": ["on"]}, {"option": "Nothing", "values": ["on"]}])
+        self.assertEqual((gone.detail["now"]["on"], gone.detail["now"]["options"][0]["values"]), (True, ["off"]))
+
+    def test_a_maaend_without_the_words_of_the_language_is_told_by_its_own_names(self):
+        with patch.object(self.dailies, "language", lambda: "ja"):
+            self.assertEqual([task["name"] for task in self.dailies.setup()["tasks"]], ["__MXU_PRETASK__Launch", "Fight", "Mail", "再收一次"])
+
     def test_what_the_user_wrote_where_a_number_belongs_is_not_read_out(self):
         saved = self.saved()
         saved["instances"][0]["tasks"][1]["optionValues"].update(

@@ -48,8 +48,11 @@ def find(base):
     for port in range(base, base + PORTS):
         if call(port, "GET", "/api/heartbeat"):
             about = call(port, "GET", "/api/interface")
-            if about and about["interface"]["name"] == NAME:
-                return port, about
+            try:
+                if about["interface"]["name"] == NAME:
+                    return port, about
+            except (KeyError, TypeError):  # not built on MXU
+                pass
     return None
 
 
@@ -87,7 +90,7 @@ class MaaEnd(Game):
             seen = {record["id"] for record in self._records(history)}
         except FileNotFoundError:
             seen = set()
-        except (OSError, ValueError) as error:  # an old success could later pass for this run's
+        except (OSError, ValueError, KeyError, TypeError) as error:  # an old success could later pass for this run's
             raise ValueError("unreadable") from error
         try:
             self.launch(program, ["--autostart", "--instance", run.config, "--quit-after-run"])
@@ -178,27 +181,11 @@ class MaaEnd(Game):
 
     def _watch(self, run, ident, base, history, seen, tasks):
         """How the run ended; None once it is left."""
-        began = time.monotonic()
-        while (found := find(base)) is None:
-            if time.monotonic() - began >= OPEN_LIMIT:
-                return "not_opened"
-            if run.left.wait(POLL):
-                return None
-        port, about = found
-        words = about["translations"].get(LANGUAGES[self.language()], {})
-        labels = {task["name"]: task.get("label", task["name"]) for task in about["interface"]["task"]}
-        names = {}
-        for task in tasks:
-            label = labels.get(task["taskName"], task["taskName"])
-            names[task["id"]] = plain(task["customName"] or words.get(label.removeprefix("$"), task["taskName"]))
-        path = f"/api/maa/instances/{ident}"
-        run.state = "preparing"
-        self.changed()
-        stamp, told = None, False
-        lost = idle = refused = quiet = None
-        while True:
-            now = time.monotonic()
-            # The file, not /api/history: MaaEnd quits as soon as the run is over, and its interface with it.
+        stamp = None
+
+        def ended():
+            """The result MaaEnd wrote of the run. The file, not /api/history: it quits as soon as the run is over, and its interface with it."""
+            nonlocal stamp
             try:
                 written = history.stat().st_mtime_ns
                 fresh = [] if written == stamp else [record for record in self._records(history) if record["id"] not in seen]
@@ -209,6 +196,31 @@ class MaaEnd(Game):
             if fresh and all(task["status"] != "running" for task in fresh[0]["tasks"]):
                 run.items = [{"name": plain(task["name"]), "state": task["status"]} for task in fresh[0]["tasks"]]
                 return fresh[0]["result"]
+
+        began = time.monotonic()
+        while (found := find(base)) is None:
+            if result := ended():
+                return result
+            if time.monotonic() - began >= OPEN_LIMIT:
+                return "not_opened"
+            if run.left.wait(POLL):
+                return None
+        port, about = found
+        words = about["translations"].get(LANGUAGES[self.language()], {})
+        labels = {task["name"]: task.get("label") or "" for task in about["interface"]["task"]}
+        names = {}
+        for task in tasks:
+            label = labels.get(task["taskName"], "")
+            names[task["id"]] = plain(task["customName"] or (words.get(label[1:]) if label.startswith("$") else label) or task["taskName"])
+        path = f"/api/maa/instances/{ident}"
+        run.state = "preparing"
+        self.changed()
+        told = False
+        lost = idle = refused = quiet = None
+        while True:
+            now = time.monotonic()
+            if result := ended():
+                return result
             answer = call(port, "GET", "/api/maa/state")
             if answer is None:
                 lost = lost or now

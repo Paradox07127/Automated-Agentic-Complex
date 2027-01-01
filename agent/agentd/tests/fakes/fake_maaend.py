@@ -95,7 +95,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply({"ok": True})
             elif path == "/api/interface":
                 self.reply({"interface": {"name": setup.get("name", "MaaEnd"), "task": [
-                    {"name": t["taskName"], "label": f"$task.{t['taskName']}.label"} for t in tasks]},
+                    {"name": t["taskName"], "label": dict(enumerate(setup.get("labels", []))).get(n, f"$task.{t['taskName']}.label")}
+                    for n, t in enumerate(tasks)]},
                     "translations": {"zh_cn": {f"task.{t['taskName']}.label": "🔑" + t["taskName"] + "项" for t in tasks}}})
             elif path == "/api/maa/state":
                 self.reply({"instances": {chosen["id"]: {"connected": True, "resource_loaded": True, "tasker_inited": True,

@@ -305,6 +305,23 @@ class DailiesTests(MaaEndFixture):
         support.until(self, self.port, 15)
         self.assertIsNone(maaend.find(self.base))
 
+    def test_a_program_that_is_no_mxu_does_not_hide_a_maaend_behind_it(self):
+        mine = {"interface": {"name": "MaaEnd"}}
+        for other in ({"ok": True}, {"interface": None}, [1]):
+            answers = {(self.base, "/api/interface"): other, (self.base + 1, "/api/interface"): mine}
+            with self.subTest(other), patch.object(maaend, "call", lambda port, method, path: answers.get((port, path), {"ok": True})):
+                self.assertEqual(maaend.find(self.base), (self.base + 1, mine))
+
+    def test_a_run_over_before_maaend_was_seen_is_told_from_its_history(self):
+        with patch.object(self.dailies, "launch", lambda *_: self.history("a1", "failed")):
+            self.dailies.start()
+            self.assertEqual(self.end()[0], "failed")
+
+    def test_a_task_shows_the_label_it_has_or_its_own_name(self):
+        self.fake(labels=["上门拜访", None])
+        self.begin()
+        self.assertEqual([t["name"] for t in self.dailies.run.items], ["上门拜访", "CreditShopping", "SellProduct项"])
+
     def test_switched_off_it_has_no_thread_and_sends_nothing(self):
         self.begin()
         self.dailies.switch(False)
