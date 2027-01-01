@@ -401,6 +401,17 @@ class WorkTest(unittest.TestCase):
         self.assertIn('Not carried out: click "付款", as the window there moved or changed while you counted down.', c.talk.asked[1])
         self.assertNotIn("The user stopped you", "".join(c.talk.asked))
 
+    def test_a_step_that_never_went_out_makes_no_picture_old(self):
+        c = self.c
+        c.desktop.refuse["click"] = "target_changed"
+        with patch("live.turn.HOLD", .3), patch("live.turn.FRESH_WAIT", .05):
+            c.say("付款", '["hold",100,50,"付 76 元"]\n["click",100,50,"付款"]\n', DONE)
+            until(self.held)
+            c.frame(b"covered")
+            until(lambda: not c.turn)
+        self.assertEqual(c.talk.pictures[1], b"covered")
+        self.assertIn("This is the screen now", c.talk.asked[1])
+
     def test_the_users_hands_or_words_during_a_hold_stop_the_act_for_the_rest_of_the_request(self):
         for how, told in (("aside", "used the mouse or the keyboard themselves"), ("words", "\nUser: 先看看运费")):
             with self.subTest(how):

@@ -608,6 +608,7 @@ class Turn:
                     self.live.reactor.move(self.frame, *command.args[:2])
                 elif command.op not in ("type", "key", "hold"):
                     self.live.reactor.press(self.frame, *command.args[:2])
+                last = self._last_input, self._last_op
                 self._last_input, self._last_op = (self.live.high_water, time.time()), command.op
                 self.journal.dispatched(time.monotonic())
                 if not self._sent:
@@ -623,6 +624,9 @@ class Turn:
             if code:
                 self._short(n)
                 self._unsure = error.get("dispatched") is not False and code not in WHY  # the helper finds those out before it begins
+                if not self._unsure:
+                    with self.owner._lock:
+                        self._last_input, self._last_op = last  # no picture is older than an input that never went out
                 raise Refused(code)
             with self.owner._lock:
                 self._last_input, self._menu = (self._last_input[0], result.get("input_at") or time.time()), result.get("menu", False)
