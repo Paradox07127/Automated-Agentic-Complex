@@ -3,6 +3,7 @@ import { AGENT_NAME, formatDuration, isEnded, type Approval, type Question, type
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import type { Timed } from '../../domain/timed';
 import { toolName } from '../../data/runTools';
+import { answerBy } from '../../features/approval';
 import i18next from '../../i18n';
 import type { IconName } from '../../ui';
 import { pendingOf, type TasksView } from './model';
@@ -21,10 +22,9 @@ export interface ListRow {
   shape: Shape;
   /** The row's category strip: waiting on you, she is doing it, a schedule; none once it ended. */
   category: 'yours' | 'doing' | 'timed' | 'none';
-  src: 'role' | 'code' | 'sched';
   /** The engine's own mark, in place of the mission one. */
   icon?: IconName | undefined;
-  /** Corner tag: an approval's seconds left. */
+  /** Corner tag: when an approval stops waiting (epoch ms). */
   tag?: number | null;
   /** A file the user asked for by name was not found. */
   filesMissing?: boolean;
@@ -51,8 +51,7 @@ function itemRow(p: Approval | Question): ListRow {
     sub: [p.kind === 'approval' && !p.work ? (AGENT_NAME[p.agent] ?? p.agent) : p.source],
     shape: 'trkY',
     category: 'yours',
-    src: p.kind === 'approval' && !p.work ? 'code' : 'role',
-    tag: p.kind === 'approval' ? p.seconds_left : null,
+    tag: p.kind === 'approval' ? answerBy(p) : null,
   };
 }
 
@@ -85,8 +84,7 @@ export function runGroups(view: TasksView, now: number): RowGroup[] {
           : t.started_at != null ? [formatDuration(now - t.started_at)] : [],
         shape: waiting ? 'trkY' : queued ? 'hatch' : 'trk',
         category: waiting ? 'yours' : 'doing',
-        src: t.engine ? 'code' : 'role',
-        tag: open.find((p): p is Approval => p.kind === 'approval')?.seconds_left,
+        tag: open.filter((p) => p.kind === 'approval').map(answerBy)[0],
         keys: open.map((p) => p.id),
       };
       return { row, waiting, rank: thinking && !waiting ? 1 : 0, first: t.started_at ?? t.created_at };
@@ -131,7 +129,6 @@ export function doneGroups(tasks: readonly Task[], now: number): RowGroup[] {
       sub: [t.engine ? AGENT_NAME[t.engine]! : i18next.t('tasks:rows.roleTask'), formatClock(at), ...(t.files.length ? [i18next.t('tasks:rows.outputs', { count: t.files.length })] : [])],
       shape,
       category: 'none',
-      src: t.engine ? 'code' : 'role',
       filesMissing: t.files_missing,
     });
   }
@@ -154,7 +151,6 @@ export function schedGroups(list: readonly Timed[], now: number): RowGroup[] {
       ],
       shape: e.last_error ? 'forbid' : e.state === 'on' ? 'trk' : 'hatch',
       category: 'timed',
-      src: 'sched',
     };
   };
   return [

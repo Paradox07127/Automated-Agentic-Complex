@@ -19,3 +19,10 @@ it('while agentd still has 派发任务与定时任务 off, 定时 shows no list
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.queryByRole('button', { name: '新建定时任务' })).toBeNull();
 });
+
+it('and 进行中 says there is nothing, instead of loading for good', async () => {
+  pluginsOn('personal_agent');
+  installBridge(() => ({ status: 409, body: { error: 'plugin_off' }, error: { code: 'plugin_off' } }));
+  mountTasksPage('&tab=run');
+  expect(await screen.findByText('没有进行中的任务')).toBeTruthy();
+});

@@ -2,6 +2,7 @@
 import { useTranslation } from 'react-i18next';
 import type { Approval, Question } from '../../domain';
 import { StatusTag } from '../../ui';
+import { jumpTo } from './actions';
 import { Pin } from './Glyphs';
 import { AskPaper, QuestionPaper } from './Papers';
 import type { TaskDesk } from './useTaskDesk';
@@ -39,7 +40,7 @@ export function ItemDetail({ item, desk, onOpenTurn }: ItemDetailProps) {
             key={item.id}
             item={item}
             onDecide={(v, m, r) => actions.approve(item, v, m, r)}
-            onOpenSession={session?.kind === 'ext' ? () => void actions.jumpTo(session) : undefined}
+            onOpenSession={session?.kind === 'ext' ? () => void jumpTo(session) : undefined}
             onOpenTimeline={onOpenTurn && item.kind === 'approval' && item.trace_id ? () => onOpenTurn(item.trace_id!) : undefined}
           />
         ) : (

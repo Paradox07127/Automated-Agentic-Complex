@@ -11,6 +11,7 @@ import { useKeptError } from '../../data/keptError';
 import { canContinue, StopConfirm } from '../../features/task';
 import { useDevMode } from '../../shell/devMode';
 import { openChatDraft, openTaskChat } from '../../shell/chatInput';
+import { jumpTo } from './actions';
 import { EdgeDeco } from '../../shell/EdgeDeco';
 import { Confirm } from '../../shell/feedback';
 import { PageHeaderSlot } from '../../shell/headerSlot';
@@ -93,11 +94,11 @@ export function TasksPage() {
 
   const chars = useCharacters();
   const who = (chars.data?.shown && chars.data.names[chars.data.shown]) || t('common:nav.operator');
-  // The task in the detail, known only after the desk's rows are read; the feed asks for it per event.
+  // What the detail shows, known only after the desk's rows are read; the feed asks for it per event.
   const shown = useRef<string | null>(null);
   const desk = useTaskDesk(() => shown.current, (id, keepNote) => {
-    // 会话 keeps its session open when an approval of it is decided.
-    if (latest.current.tab === 'sessions') return;
+    // 会话 keeps its session open when an approval of it is decided; 定时 lists nothing that is decided.
+    if (latest.current.tab === 'sessions' || latest.current.tab === 'sched') return;
     if (!keepNote) setNote(false);
     // A bare `sel` picks the tab it belongs to now.
     put(id === null ? { sel: undefined } : { tab: undefined, sel: id });
@@ -144,7 +145,7 @@ export function TasksPage() {
   // An explicit `sel` that is not in the tab selects nothing; the detail says so. 会话 and 已完成 know it past the search and the page shown.
   const sel = params.sel ? (keyed ?? (gone || ids.includes(params.sel) || (tab === 'sessions' && codings.some((s) => s.id === params.sel)) ? params.sel : tab === 'done' && selEnded ? (inSession ?? params.sel) : null)) : (groups[0]?.rows[0]?.id ?? ids[0] ?? null);
   const task = tab !== 'sched' && sel ? (view?.tasks.find((t) => t.id === sel) ?? gone) : null;
-  shown.current = task?.id ?? null;
+  shown.current = sel;
   noted.current = task;
   // The page's own pick of a first row would move on to another one when the list changes.
   const pin = () => {
@@ -193,14 +194,20 @@ export function TasksPage() {
   const listError = off ? null : readError;
   // A bare `sel` picks its tab only once the schedules and the rest of the list are read.
   const settling = !!params.sel && !params.tab && (timed.isLoading || coding.isLoading || !!desk.list.rest?.isPending);
-  const loading = !listError && (settling || (tab === 'sched' ? timed.isPending : tab === 'sessions' ? coding.isPending : !desk.listReady));
+  const loading = !readError && (settling || (tab === 'sched' ? timed.isPending : tab === 'sessions' ? coding.isPending
+    : !desk.listReady || (ids.length === 0 && ((tab === 'run' && desk.pend.isLoading) || !!desk.list.rest?.isLoading))));
   // A failed approvals or questions read lists none of them, and a later page that failed leaves its rows out: the list says so.
   const halfRead = desk.pend.data?.failed;
   const pend = halfRead && !desk.pend.error ? { ...desk.pend, status: 'error' as const, error: halfRead } : desk.pend;
   const pendError = tab === 'run' && !listError ? pend.error : null;
   const restError = (tab === 'run' || tab === 'done') && !listError ? desk.list.rest?.error : null;
   const unread = [listError, pendError, restError].some((e) => e && !isPluginOff(e));
-  const empty = !loading && !unread && ids.length === 0 && ((tab !== 'done' && tab !== 'sessions') || !q.trim());
+  const reading = coding.data?.reading ?? 'on';
+  const readNote = reading === 'on' ? null : t(`coding.reading.${reading}`);
+  const noMatch = (tab === 'done' || (tab === 'sessions' && !readNote)) && !!q.trim();
+  const empty = !loading && !unread && ids.length === 0 && !noMatch;
+  // What is being typed stays on the page when the list becomes empty.
+  const blank = empty && !draft && !gone;
 
   const problem = draft ? problemOf(draft, now) : null;
   const dirty = draft != null && JSON.stringify(draft) !== JSON.stringify(base);
@@ -333,15 +340,13 @@ export function TasksPage() {
       {t(agentOn ? 'page.newSchedule' : 'page.newReminder')}
     </Btn>
   ) : tab === 'sessions' || !agentOn ? null : (
-    <Btn variant="ghost" size="lg" go kbd={keys.hk_new} onClick={() => openTaskChat()}>
+    <Btn variant="ghost" size="lg" go kbd={keys.hk_new} onClick={() => (agentOn ? openTaskChat() : openChatDraft(''))}>
       {t('common:actions.assignTask')}
     </Btn>
   );
   // New tasks are told in the chat; with every chat plug-in off its key is locked and opens the first one's switch.
   const chatOff = routeOff(chatRoute, plugins);
   const chatPlugin = chatRoute.pluginsAny![0]!;
-  const reading = coding.data?.reading ?? 'on';
-  const readNote = reading === 'on' ? null : t(`coding.reading.${reading}`);
   const allowKey = reading === 'not_allowed' && (
     <Btn variant="ghost" onClick={() => go(switchRoute('coding_sessions'))}>
       {t('common:actions.goToSettings')}
@@ -353,7 +358,6 @@ export function TasksPage() {
     emptyOf === 'sessions'
       ? params.sel || readNote ? undefined : t('coding.emptyHow')
       : emptyOf === 'run' && !agentOn ? t('page.empty.code')
-      : chatOff && (emptyOf === 'run' || emptyOf === 'sched') ? t(`page.emptyChatOff.${emptyOf}`, { who, name: t(`plugins:${chatPlugin}`) })
       : t(`page.empty.${emptyOf}`, { who });
   // Coding sessions are one kind of row in 进行中 and 已完成; with 智能体会话 off that kind says 已关闭 over the list.
   const codeOff =
@@ -376,14 +380,13 @@ export function TasksPage() {
   ) : (
     <div className={styles.scroll} data-g="listBody">
       {codeOff}
-      {tab === 'sessions' && readNote && ids.length > 0 && <Empty inline title={readNote} action={allowKey} />}
       {tab !== 'sched' && agentOff}
       {reminders.length > 0 && <ReminderGroup rows={reminders} now={now} busy={writes.busy} selected={draft ? null : sel} onSelect={pick} onCancel={cancel} />}
       {groups.map((g, gi) => (
         <Group key={g.key} group={g} start={groups.slice(0, gi).reduce((n, x) => n + x.rows.length, reminders.length)} selected={draft ? null : sel} onSelect={pick} />
       ))}
       {tab === 'sched' && agentOff}
-      {(tab === 'done' || tab === 'sessions') && q.trim() && ids.length === 0 && (
+      {noMatch && ids.length === 0 && (
         <Empty
           inline
           title={t(tab === 'done' ? 'page.noMatch' : 'coding.noMatch', { q: q.trim() })}
@@ -407,7 +410,7 @@ export function TasksPage() {
 
   const jump = () => {
     const { agent, title } = codingLook(session!, now);
-    void desk.actions?.jumpTo({ id: session!.id, agent, title });
+    void jumpTo({ id: session!.id, agent, title });
   };
   const detailBody = draft ? (
     <Editor draft={draft} dirty={dirty} onChange={setDraft} scopes={scopes.data ?? (scopes.isError ? null : undefined)} conversations={convs.data ?? (convs.isError ? null : undefined)} onAddScope={() => void addScope()} problem={problem} canWork={agentOn} now={now} kept={keptTime} />
@@ -416,7 +419,7 @@ export function TasksPage() {
   ) : item && desk.actions ? (
     <ItemDetail key={item.id} item={item} desk={desk} onOpenTurn={openTurn} />
   ) : session ? (
-    <SessionDetail key={session.id} s={session} desk={desk} onJump={jump} onOpenTurn={openTurn} />
+    <SessionDetail key={session.id} s={session} desk={desk} onJump={jump} />
   ) : schedule ? (
     <ScheduleDetail
       key={schedule.id}
@@ -448,6 +451,7 @@ export function TasksPage() {
         <>
           <ReadIssue q={coding} what={t('reads.sessions')} />
           <ReadIssue q={pend} what={t('reads.pend')} onRetry={desk.reload} />
+          <ReadIssue q={timed} what={t('reads.reminders')} />
         </>
       ) : (
         <>
@@ -463,14 +467,14 @@ export function TasksPage() {
       <PageHeaderSlot
         tabs={<Tabs label={t('page.tabs.label')} value={tab} onChange={setTab} tabs={tabList.map((x) => (x.id === 'run' && waiting ? { ...x, mark: t('page.tabs.waiting') } : x))} />}
       />
-      {empty && !draft ? (
+      {blank ? (
         <PageEmpty
           mark={<TypeIcon kind={tab === 'sched' ? 'sched' : 'role'} />}
           {...((agentOn || tab !== 'run' || plugins.coding_sessions) && { title: emptyTitle, desc: emptyHow })}
         >
           {tab === 'sessions' && allowKey}
           {!off && (tab === 'sched' || (agentOn && tab === 'run')) && (
-            <Btn variant="ghost" icon={chatOff ? 'lock' : 'send'} tip={chatOff} data-dormant={chatOff ? '' : undefined} onClick={() => (chatOff ? go(switchRoute(chatPlugin)) : openTaskChat())}>
+            <Btn variant="ghost" icon="send" onClick={() => (agentOn ? openTaskChat() : openChatDraft(''))}>
               {t('page.openChat')}
             </Btn>
           )}
@@ -503,7 +507,7 @@ export function TasksPage() {
       )}
       {/* The foot bar under the list and the detail; nothing when it would be empty. */}
       <BottomBar
-        empty={(empty || off) && !draft}
+        empty={blank || (off && !draft)}
         newKey={newKey}
         draft={draft}
         problem={problem}

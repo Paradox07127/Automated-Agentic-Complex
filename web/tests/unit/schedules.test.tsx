@@ -7,6 +7,7 @@ import type { AgentdResponse } from '../../src/bridge/protocol';
 import { refetchFailedWhenAgentdUp } from '../../src/data/agentdUp';
 import { NOW } from '../../src/mock/fixtures';
 import { C1 } from '../../src/mock/fixtures/ids';
+import { useChatInput } from '../../src/shell/chatInput';
 import { navRoute } from '../../src/shell/nav';
 import { getPlugins } from '../../src/shell/plugins';
 import { resolveWorkRoute } from '../../src/shell/resolveWorkRoute';
@@ -322,10 +323,13 @@ describe('reminders', () => {
     expect(await screen.findAllByText(/记住这件事/)).not.toEqual([]);
   });
 
-  it('with none set, 定时 says how to set one', async () => {
+  it('with none set, 定时 says how to set one, and 打开对话 opens the chat', async () => {
     pluginsReset();
     installBridge((_, p) => (p === '/timed' ? { status: 200, body: { timed: [] } } : null));
     mountTasksPage('&tab=sched');
     expect(await screen.findByText(/十分钟后提醒我喝水/)).toBeTruthy();
+    useChatInput.setState({ words: null });
+    fireEvent.click(await button('打开对话'));
+    expect(useChatInput.getState().words).toBe('');
   });
 });

@@ -8,6 +8,7 @@ import type { Verdict } from './approvalView';
 import { CmdBlock } from './CmdBlock';
 import { dangerRuleText } from './dangerRule';
 import { DiffPreview } from './DiffPreview';
+import { answerBy, useLeftUntil } from './pending';
 import { useSessionScope } from './useSessionScope';
 import styles from './ApprovalCard.module.css';
 import bar from './DecisionBar.module.css';
@@ -78,7 +79,7 @@ function cwdFrom(f: NonNullable<ApprovalDispatch['cwd_from']>): string {
 /** 审批卡（主窗口，放在白纸上）：依次「详情 │ 拒绝 │ 批准」；危险时批准要按两次。 */
 export function ApprovalCard({ approval, position, sessionReason, onDecide, onOpenSession, onOpenTimeline, busy = false }: ApprovalCardProps) {
   const { t } = useTranslation(['features', 'common']);
-  const left = useCountdown(approval.seconds_left);
+  const left = useLeftUntil(answerBy(approval));
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const detailsId = useId();

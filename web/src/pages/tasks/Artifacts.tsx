@@ -40,7 +40,6 @@ export function Artifacts({ task: { files, withdrawn }, onOpened, reload }: Arti
                   key={a.absolute_path}
                   type="button"
                   className={styles.item}
-                  data-seen={a.opened ? '' : undefined}
                   aria-label={`${a.name} v${a.version}`}
                   title={tip(a)}
                   onPointerEnter={() => setHot(a.absolute_path)}

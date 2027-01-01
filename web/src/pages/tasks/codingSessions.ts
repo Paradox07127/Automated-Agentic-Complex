@@ -76,7 +76,6 @@ export function codingGroups(sessions: readonly CodingSession[], q: string, now:
       sub: [...(look.folder === null ? [] : [look.folder]), look.when],
       shape: look.shape,
       category,
-      src: 'code',
       icon: ENGINE_ICON[s.agent],
     })),
   })).filter((g) => g.rows.length > 0);

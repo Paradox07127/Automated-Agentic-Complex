@@ -18,7 +18,7 @@ export interface ActionDeps {
   setLocal: Dispatch<SetStateAction<TasksLocal>>;
   /** Task rows in drawn order, for picking the row that takes a decided item's task's place. */
   order: string[];
-  /** The task the detail shows now. */
+  /** What the detail shows now. */
   selected: () => string | null;
   /** After a decision the row that took its task's place, after a word the work that has it now. */
   select: (id: string | null, keepNote?: boolean) => void;
@@ -43,6 +43,33 @@ function unknownCause(e: unknown): boolean {
   return explain(e).code !== null;
 }
 
+const copyDiagnostics = () => ({
+  action: {
+    label: i18next.t('tasks:actions.copyCode'),
+    onClick: () =>
+      void getBridge()
+        .app.action('copy_diagnostics')
+        .then(
+          () => toast(i18next.t('tasks:actions.copiedCode')),
+          () => toast(i18next.t('tasks:actions.copyCodeFailed'), { severity: 'danger' }),
+        ),
+  },
+});
+
+function sayFailed(e: unknown, own?: Readonly<Record<string, string>>) {
+  const text = failMessage(e, own);
+  if (text !== null) toast(text, { severity: 'danger', ...(unknownCause(e) ? copyDiagnostics() : {}) });
+}
+
+/** An external session's 会话 ↗: its terminal comes forward, and agentd marks the session seen. */
+export const jumpTo = (s: Pick<Session, 'id' | 'agent' | 'title'>) =>
+  getBridge()
+    .open.jumpToSession(s.id)
+    .then(() => {
+      void post('/desktop/sessions/seen', { session_id: s.id }).catch(sayFailed);
+      toast(i18next.t('tasks:actions.jumped', { agent: s.agent, title: s.title }));
+    }, sayFailed);
+
 /** Why agentd did not pass a word on (`/work/:id/send`), where the page can say more than the shared sentence. */
 const NOT_SENT = labelTable(
   ['plugin_off', 'already_answered', 'archived', 'not_started', 'character_busy', 'session_busy', 'session_unknown', 'session_closed', 'job_not_resumable', 'unknown_work'] as const,
@@ -53,28 +80,15 @@ export type Verdict = 'allow' | 'allow_session' | 'deny';
 
 export function createTasksActions(d: ActionDeps) {
   /** Selects the row that takes the place of `itemId`'s own; an item inside a listed task leaves that task selected, or the next
-   *  message typed there would go to another one. */
-  const leave = (itemId: string) => {
+   *  message typed there would go to another one. `from` was shown when the decision was sent: another one opened since stays. */
+  const leave = (itemId: string, from: string | null) => {
+    if (d.selected() !== null && d.selected() !== from) return;
     const next = (!d.order.includes(itemId) && d.view.tasks.find((t) => d.order.includes(t.id) && pendingOf(d.view, t).some((p) => p.id === itemId))?.id) || nextAfter(d.order, itemId);
     d.select(next, next === d.selected());
   };
   const resolve = (p: PendingItem) => d.setLocal((l) => ({ ...l, resolved: { ...l.resolved, [versionOf(p)]: true } }));
-  const copyDiagnostics = {
-    action: {
-      label: i18next.t('tasks:actions.copyCode'),
-      onClick: () =>
-        void getBridge()
-          .app.action('copy_diagnostics')
-          .then(
-            () => toast(i18next.t('tasks:actions.copiedCode')),
-            () => toast(i18next.t('tasks:actions.copyCodeFailed'), { severity: 'danger' }),
-          ),
-    },
-  };
   const fail = (e: unknown, own?: Readonly<Record<string, string>>) => {
-    const text = failMessage(e, own);
-    if (text === null) return;
-    toast(text, { severity: 'danger', ...(unknownCause(e) ? copyDiagnostics : {}) });
+    sayFailed(e, own);
     if (isConflict(e)) void d.reload();
   };
 
@@ -92,6 +106,7 @@ export function createTasksActions(d: ActionDeps) {
   };
 
   const approve = async (a: Approval, decision: Verdict, mode?: string, reason?: string) => {
+    const from = d.selected();
     try {
       await sendDecision(a, decision, mode, reason);
     } catch (e) {
@@ -99,7 +114,7 @@ export function createTasksActions(d: ActionDeps) {
       return;
     }
     resolve(a);
-    leave(a.id);
+    leave(a.id, from);
     const session = d.view.sessions.find((s) => s.id === a.session_id || s.id === a.display_session)?.title || (a.work ? i18next.t('common:nav.operator') : AGENT_NAME[a.agent] ?? a.agent);
     toast(i18next.t(decision === 'deny' ? 'tasks:actions.denied' : 'tasks:actions.approved', { session }));
     void d.reload();
@@ -114,8 +129,7 @@ export function createTasksActions(d: ActionDeps) {
       return;
     }
     resolve(q);
-    // The user may have opened another task while the answer was on its way.
-    if (d.selected() === from) leave(q.id);
+    leave(q.id, from);
     toast(i18next.t('tasks:actions.answered', { answer: Object.values(answers).flat()[0] ?? '' }));
     void d.reload();
   };
@@ -125,6 +139,7 @@ export function createTasksActions(d: ActionDeps) {
     answer,
     approve,
     cancelQuestion: async (q: Question) => {
+      const from = d.selected();
       try {
         await post(`/agent/interactions/${seg(q.id)}/dismiss`, interactionDismiss(q));
       } catch (e) {
@@ -134,7 +149,7 @@ export function createTasksActions(d: ActionDeps) {
       toast(i18next.t('tasks:actions.questionCanceled'));
       void d.reload();
       resolve(q);
-      leave(q.id);
+      leave(q.id, from);
     },
     /** The user's words into the task, whatever it does now. Resolves true once agentd took them, so their composer can clear; the note closes with the selection. */
     send: async (task: Task, text: string) => {
@@ -157,13 +172,5 @@ export function createTasksActions(d: ActionDeps) {
     /** The user opened a file of the task. */
     opened: (task: Task, a: Artifact) => post(`/work/${seg(task.id)}/opened`, { path: a.path }).then(() => void d.reload()),
     reload: d.reload,
-    /** An external session's 会话 ↗: its terminal comes forward, and agentd marks the session seen. */
-    jumpTo: (s: Pick<Session, 'id' | 'agent' | 'title'>) =>
-      getBridge()
-        .open.jumpToSession(s.id)
-        .then(() => {
-          void post('/desktop/sessions/seen', { session_id: s.id }).catch(fail);
-          toast(i18next.t('tasks:actions.jumped', { agent: s.agent, title: s.title }));
-        }, fail),
   };
 }

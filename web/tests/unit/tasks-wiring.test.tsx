@@ -182,6 +182,18 @@ describe('a word to a task', () => {
     expect(screen.getByRole('heading', { name: '存成表格' })).toBeTruthy();
   });
 
+  it('keeps what is typed when the list becomes empty', async () => {
+    let rows = [pick(WIRE_WORK, T4)];
+    const { emit } = installBridge((m, p) => (isList(m, p) ? listed(rows) : null));
+    mountTasksPage(`&tab=done&sel=${T4}`);
+    fireEvent.click(await key('补充说明并继续'));
+    fireEvent.change(await screen.findByLabelText(/^补充要求/), { target: { value: '再加一列合计' } });
+    rows = [];
+    act(() => emit('work', { id: T4, state: null, run_id: null, conversation_id: null }));
+    await waitFor(() => expect(row(T4)).toBeNull());
+    expect(screen.getByLabelText<HTMLTextAreaElement>(/^补充要求/).value).toBe('再加一列合计');
+  });
+
   it.each([['named', `&sel=${T3}`], ['the first row', '&tab=run']])('stays while the work ends (%s)', async (_, search) => {
     const t3 = pick(WIRE_WORK, T3);
     let rows = [t3, pick(WIRE_WORK, T4)];
@@ -356,6 +368,29 @@ describe('approvals and questions', () => {
     expect(sel(router)).toBe(T2);
   });
 
+  it.each([
+    ['approval', A1, '/approvals/', async (): Promise<void> => {
+      fireEvent.click(await screen.findByRole('button', { name: /^批准/ }));
+      await settled();
+      fireEvent.click(screen.getByRole('button', { name: /^确认批准/ }));
+    }, /^已批准/],
+    ['question', Q1, '/agent/interactions/', async (): Promise<void> => void fireEvent.click(await screen.findByRole('button', { name: '取消请求' })), /已取消/],
+  ] as const)('one decided (%s) while another task is opened leaves that task open', async (_, id, path, decide, said) => {
+    let release = () => {};
+    const held = new Promise<never>((done) => (release = () => done(null as never)));
+    const [q] = WIRE_INTERACTIONS;
+    const { writes } = installBridge((m, p) => (m === 'POST' && p.startsWith(path) ? held
+      : m === 'GET' && p === '/agent/interactions' ? { status: 200, body: { requests: [{ ...q, run_id: 'run-gone', data: { ...q!.data, job_id: null } }] } } : null));
+    const { router } = mountTasksPage(`&sel=${id}`);
+    await decide();
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    fireEvent.click(row(T2)!);
+    await waitFor(() => expect(sel(router)).toBe(T2));
+    release();
+    await waitFor(() => expect(toasts().at(-1)).toMatch(said));
+    expect(sel(router)).toBe(T2);
+  });
+
   it('Enter in the rename dialog of a session saves its new name', async () => {
     const { writes } = installBridge();
     mountTasksPage(`&sel=${T2}`);
@@ -373,6 +408,15 @@ describe('approvals and questions', () => {
     mountTasksPage(`&sel=${Q1}`);
     fireEvent.click(await screen.findByRole('button', { name: '取消请求' }));
     await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/agent/interactions/${Q1}/dismiss`, body: { expected_version: q!.revision } }]));
+  });
+
+  it('while approvals are still being read the page does not say there is nothing', async () => {
+    const { calls } = installBridge((m, p) => (isList(m, p) ? listed([]) : p === '/approvals' ? new Promise(() => {}) : null));
+    mountTasksPage('&tab=run');
+    await waitFor(() => expect(calls.some((c) => c.path === '/approvals')).toBe(true));
+    await settled();
+    expect(screen.queryByText('没有进行中的任务')).toBeNull();
+    expect(document.querySelector('[data-g="listBody"]')).not.toBeNull();
   });
 
   it('approvals that could not be read are said to be missing', async () => {

@@ -102,7 +102,7 @@ const Steps = memo(function Steps({ steps, agent }: { steps: CodingSessionRespon
   );
 });
 
-export function SessionDetail({ s, desk, onJump, onOpenTurn }: { s: CodingSession; desk: TaskDesk; onJump: () => void; onOpenTurn?: ((trace: string) => void) | undefined }) {
+export function SessionDetail({ s, desk, onJump }: { s: CodingSession; desk: TaskDesk; onJump: () => void }) {
   const { t } = useTranslation(['tasks', 'common']);
   const q = useCodingSession(s.id);
   const look = codingLook(s, desk.now);
@@ -140,7 +140,6 @@ export function SessionDetail({ s, desk, onJump, onOpenTurn }: { s: CodingSessio
             position={asks.length > 1 ? { index: 1, total: asks.length } : undefined}
             onDecide={(v, m, r) => desk.actions!.approve(ask, v, m, r)}
             onOpenSession={s.can_jump ? onJump : undefined}
-            onOpenTimeline={onOpenTurn && ask.trace_id ? () => onOpenTurn(ask.trace_id!) : undefined}
           />
         )}
         {s.waiting_in === 'app' && <p className={styles.desc}>{t('coding.answerThere', { agent: look.agent })}</p>}
@@ -196,7 +195,7 @@ export function SessionKeys({ s, now, onJump, onAsk, askOff, reminders, writes }
     const text = t('coding.doneText', { title: ellipsize(title, 60) });
     await writes.save(null, text, { does: 'tell', text, event });
     // Until the list has it, the key would make a second one.
-    await client.invalidateQueries({ queryKey: ['timed'] });
+    await client.invalidateQueries({ queryKey: ['timed'] }, { cancelRefetch: false });
     setSaving(false);
   };
   return (

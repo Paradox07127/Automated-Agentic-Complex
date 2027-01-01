@@ -1,14 +1,11 @@
-import { useMemo } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
-import { appNow } from '../../../bridge/clock';
 import type { CardAction } from '../../../domain';
-import { dangerRuleText, useApprove, useSessionScope, type ApprovalStackItem } from '../../../features/approval';
+import { answerBy, dangerRuleText, useApprove, useLeftUntil, useSessionScope, type ApprovalStackItem } from '../../../features/approval';
 import { isUrgent } from '../../../domain';
 import { navRoute } from '../../../shell/nav';
 import { Btn } from '../../../ui/Btn';
 import { PopWin } from '../../../ui/game';
-import { useCountdown } from '../../../ui/useCountdown';
 import { CloseAct } from './Acts';
 import styles from './ConfirmCard.module.css';
 import { unmasked } from '../../../i18n/unmask';
@@ -46,10 +43,7 @@ export function ConfirmCard({ card, more, tail, act, note }: ConfirmCardProps) {
   const { allow, scope } = useSessionScope(v);
   const decide = (decision: typeof allow | 'deny') => act({ type: 'decide', id: v.id, decision, generation: v.generation });
   const dispatch = v.approval_kind === 'dispatch';
-  // agentd's stack keeps `seconds_left` as of the read that listed the card, which may be long before it shows here.
-  const deadline = v.seconds_left == null ? null : v.fetched_at + v.seconds_left * 1000;
-  const leftNow = useMemo(() => (deadline == null ? null : Math.max(0, (deadline - appNow()) / 1000)), [deadline]);
-  const secondsLeft = useCountdown(leftNow);
+  const secondsLeft = useLeftUntil(answerBy(v));
   const approve = useApprove(v.dangerous, () => decide(allow));
   return (
     <div

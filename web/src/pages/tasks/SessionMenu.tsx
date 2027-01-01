@@ -32,16 +32,17 @@ export function SessionMenu({ sessionId }: { sessionId: string }) {
     queryFn: async () => (await get<{ sessions: WireSession[] }>('/sessions')).sessions.find((s): s is Extract<WireSession, { own: true }> => s.session_id === sessionId && s.own) ?? null,
     staleTime: Number.POSITIVE_INFINITY,
   });
-  const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null);
+  const [dialog, setDialog] = useState<{ kind: 'rename' | 'delete'; revision: number } | null>(null);
   const [title, setTitle] = useState('');
   const s = row.data ?? null;
   const name = s?.title ?? t('session.current');
   const off = s?.revision == null ? { disabled: true, reason: row.isError ? t('session.readFailed') : t('session.reading') } : {};
 
-  const write = async (send: (v: number) => Promise<unknown>, done: string) => {
-    if (s?.revision == null) return;
+  /** The dialog answers for the session as it was when it opened: a change made meanwhile is a conflict, not written over. */
+  const open = (kind: 'rename' | 'delete') => setDialog({ kind, revision: s!.revision! });
+  const write = async (send: Promise<unknown>, done: string) => {
     try {
-      await send(s.revision);
+      await send;
       toast(done);
     } catch (e) {
       const text = whyNot(e);
@@ -54,7 +55,7 @@ export function SessionMenu({ sessionId }: { sessionId: string }) {
   const badTitle = !trimmed || trimmed.length > TITLE_MAX;
   const rename = () => {
     setDialog(null);
-    void write((v) => put(`/sessions/${seg(sessionId)}`, { expected_version: v, title: trimmed }), t('session.renamed', { title: trimmed }));
+    void write(put(`/sessions/${seg(sessionId)}`, { expected_version: dialog!.revision, title: trimmed }), t('session.renamed', { title: trimmed }));
   };
 
   return (
@@ -64,18 +65,18 @@ export function SessionMenu({ sessionId }: { sessionId: string }) {
         icon="more"
         align="right"
         items={[
-          { kind: 'item', label: t('session.rename'), ...off, onSelect: () => (setTitle(s?.title ?? ''), setDialog('rename')) },
+          { kind: 'item', label: t('session.rename'), ...off, onSelect: () => (setTitle(s?.title ?? ''), open('rename')) },
           {
             kind: 'item',
             label: s?.archived ? t('session.unarchive') : t('session.archive'),
             ...off,
-            onSelect: () => void write((v) => put(`/sessions/${seg(sessionId)}`, { expected_version: v, archived: !s?.archived }), s?.archived ? t('session.unarchived') : t('session.archived')),
+            onSelect: () => void write(put(`/sessions/${seg(sessionId)}`, { expected_version: s!.revision!, archived: !s?.archived }), s?.archived ? t('session.unarchived') : t('session.archived')),
           },
           { kind: 'sep' },
-          { kind: 'item', label: t('session.delete'), danger: true, ...off, onSelect: () => setDialog('delete') },
+          { kind: 'item', label: t('session.delete'), danger: true, ...off, onSelect: () => open('delete') },
         ]}
       />
-      {dialog === 'rename' && (
+      {dialog?.kind === 'rename' && (
         <Confirm title={t('session.renameTitle')} confirmLabel={t('common:actions.save')} off={badTitle ? t('session.titleLength', { max: TITLE_MAX }) : null} onCancel={() => setDialog(null)} onConfirm={rename}>
           <label className={styles.field} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && !badTitle && rename()}>
             {t('session.titleLabel')}
@@ -83,7 +84,7 @@ export function SessionMenu({ sessionId }: { sessionId: string }) {
           </label>
         </Confirm>
       )}
-      {dialog === 'delete' && (
+      {dialog?.kind === 'delete' && (
         <Confirm
           danger
           tail="del"
@@ -93,7 +94,7 @@ export function SessionMenu({ sessionId }: { sessionId: string }) {
           onCancel={() => setDialog(null)}
           onConfirm={() => {
             setDialog(null);
-            void write((v) => del(`/sessions/${seg(sessionId)}`, { expected_version: v }), t('session.deleted'));
+            void write(del(`/sessions/${seg(sessionId)}`, { expected_version: dialog.revision }), t('session.deleted'));
           }}
         />
       )}

@@ -22,10 +22,6 @@
       "done": "Completed tasks and sessions are archived here.",
       "code": "The Claude Code and Codex sessions you start in a terminal are under “Sessions”"
     },
-    "emptyChatOff": {
-      "run": "Turn on “{{name}}” in Features to assign tasks in Chat with {{who}}.",
-      "sched": "Turn on “{{name}}” in Features to propose schedules in Chat with {{who}}, or make a new scheduled task."
-    },
     "openChat": "Open Chat",
     "codeOff": "Agent Sessions isn’t on yet. Turn it on in Features › Agent Sessions to view Claude Code and Codex sessions here.",
     "agentOff": "Tasks & Schedules isn’t on yet. Turn it on in Features so the Operator can accept assigned tasks and run scheduled ones.",

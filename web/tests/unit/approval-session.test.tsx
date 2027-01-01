@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { appNow } from '../../src/bridge/clock';
 import type { Approval } from '../../src/domain';
 import { ApprovalCard } from '../../src/features/approval';
 import i18next from '../../src/i18n';
@@ -37,6 +38,11 @@ it('names what the grant covers with a hidden secret in the display language', a
 
 it('counts whole seconds down, though agentd says parts of one', () => {
   expect(renderHook(() => useCountdown(583.888)).result.current).toBe(583);
+});
+
+it('counts from when the list was read, however late the card shows', () => {
+  render(<ApprovalCard approval={{ ...pick(APPROVALS, A2), seconds_left: 50, fetched_at: appNow() - 20_000 }} />);
+  expect(screen.getByRole('timer').textContent).toMatch(/ (30|29) /);
 });
 
 it('says that agentd cut the content short, and how long it is', () => {

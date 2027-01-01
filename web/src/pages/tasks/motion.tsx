@@ -10,5 +10,5 @@ export function useClipIn<T extends Element>(clip: GameClip): RefObject<T | null
   return ref;
 }
 
-/** missionCellIn on a row (`data-g="cell"`), each row 35 ms after the one above. */
-export const useRowIn = <T extends Element>(index: number): RefObject<T | null> => useClipIn<T>(useMemo(() => delayClip(gameClips.missionCellIn, index * 35), [index]));
+/** missionCellIn on a row (`data-g="cell"`), each row 35 ms after the one above; the rows past the 20th, out of view, with it. */
+export const useRowIn = <T extends Element>(index: number): RefObject<T | null> => useClipIn<T>(useMemo(() => delayClip(gameClips.missionCellIn, Math.min(index, 20) * 35), [index]));

@@ -144,9 +144,11 @@ export function Editor({ draft: d, dirty, onChange, scopes, conversations, onAdd
             <>
               <Row label={t('editor.scope')} note={t('editor.scopeNote.repeat')}>
                 <Pick label={t('editor.scope')} value={d.scopeId} options={scopes} missing={t('editor.noScope')} onChange={(v) => set({ scopeId: v })} />
-                <Btn size="sm" variant="ghost" icon="folder" onClick={onAddScope}>
-                  {t('settings:scope.add')}
-                </Btn>
+                {canWork && (
+                  <Btn size="sm" variant="ghost" icon="folder" onClick={onAddScope}>
+                    {t('settings:scope.add')}
+                  </Btn>
+                )}
               </Row>
               <Row label={t('editor.conv')}>
                 <Pick label={t('editor.conv')} value={d.conversationId} options={conversations} missing={t('editor.noConv')} onChange={(v) => set({ conversationId: v })} />
