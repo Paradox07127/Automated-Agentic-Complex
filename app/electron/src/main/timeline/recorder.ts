@@ -2,6 +2,7 @@
 import type { AttentionSample, AttentionWindow, BlacklistRules, Rect } from '../../common/attention.ts';
 import { BoundedQueue } from '../../common/bounded-queue.ts';
 import { type CaptureWindow, captureBlockReason, readGate, type ReadRefusal } from '../../common/capture-rules.ts';
+import { str } from '../../common/json.ts';
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import {
   filterRecord, keepRecord, type TimelinePolicy, timelineRecord, type TimelineRecord, type TimelineTree, toTarget,
@@ -49,8 +50,6 @@ const unnumbered = (line: string): string => line.replace(/^(\t*)\d+ /, '$1');
 
 /** A front window as recorded: a tab switch keeps the pid and window id. */
 interface Shown { pid: number; windowId: number | null; title: string | null; urlHost: string | null; incognito: boolean | null }
-
-const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
 const sameShown = (a: Shown | null, b: Shown | null): boolean => a === b || (a !== null && b !== null && a.pid === b.pid
   && a.windowId === b.windowId && a.title === b.title && a.urlHost === b.urlHost && a.incognito === b.incognito);
@@ -400,6 +399,8 @@ export class TimelineRecorder {
   }
 
   private tick(): void {
+    // Paused, nothing is gathered: only a stop the helper refused is asked for again.
+    if (!this.on && !this.actionsFailed) return;
     this.settingsChanged();
     const s = this.latestSample;
     for (const r of s ? this.typing.tick() : []) {

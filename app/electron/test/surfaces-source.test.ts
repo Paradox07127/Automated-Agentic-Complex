@@ -32,6 +32,11 @@ function setup(o: { helperY?: HelperY } = {}) {
   const sent: Sent[] = [];
   const listeners = new Set<(e: LinkEvent) => void>();
   let paused = false;
+  let press: { x: number; y: number } | null = null;
+  const logs: string[] = [];
+  /** The ops in it wait before they answer, until `release`. */
+  const held = new Map<string, (() => void)[]>();
+  const refused = new Set<string>();
   const link: SurfaceLink & { hidden: boolean } = {
     hidden: false,
     on: (l) => { listeners.add(l); return () => listeners.delete(l); },
@@ -51,15 +56,19 @@ function setup(o: { helperY?: HelperY } = {}) {
   const helper = {
     request: async (op: string, params: Record<string, unknown> = {}): Promise<FakeAnswer> => {
       requests.push([op, params]);
+      if (refused.has(op)) return { ok: false, error: { code: 'timeout', message: '' } };
+      const list = windowList;
+      if (held.has(op)) await new Promise<void>((done) => held.get(op)!.push(done));
       if (op === 'screens.list') return SCREENS;
-      if (op === 'windows.list') return windows(windowList);
+      if (op === 'windows.list') return windows(list);
       if (op === 'workspace.watch') return ok({ watching: true });
       if (op === 'ax.hit_chain') return ok({ pid: 702, chain });
       return { ok: false, error: { code: 'unsupported', message: '' } };
     },
   };
+  const workspace = new WorkspaceWatch(helper);
   const source = new SurfaceSource({
-    helper, workspace: new WorkspaceWatch(helper),
+    helper, workspace,
     link, cursor: () => cursor, ownPids: () => [77],
     windowScene: async (seq, scene) => {
       scenes.push({ seq, scene });
@@ -67,17 +76,19 @@ function setup(o: { helperY?: HelperY } = {}) {
       const r = scene === null ? {} : decide(scene);
       return typeof r === 'number' ? { status: r, body: null } : { status: 200, body: { ...restDecision, ...r, seq } };
     },
-    pointerDown: () => false, press: () => null, systemPaused: () => paused,
+    pointerDown: () => false, press: () => press, systemPaused: () => paused,
     helperY: o.helperY ?? appKitY,
     now: () => clock,
     every: (_ms, fn) => { fire = fn; return () => { fire = null; }; },
-    log() {},
+    log: (line) => { logs.push(line); },
   });
   const hello = () => emit({ kind: 'hello', hello: { v: 1, type: 'hello', role: 'avatar', pid: 4100, capabilities: [] } as never });
   const message = (m: Record<string, unknown>) => emit({ kind: 'message', message: { v: 1, ...m } as never });
   const step = async (ms: number) => { clock += ms; fire?.(); await settle(20); };
   const ops = () => requests.map(([op]) => op);
-  return { source, sent, requests, ops, link, pause: () => { paused = true; }, hello, message, step, emit, scenes, setWindows: (l: W[]) => { windowList = l; },
+  return { source, workspace, sent, requests, ops, link, logs, refused, press: (p: typeof press) => { press = p; },
+    hold: (op: string) => { held.set(op, []); },
+    release: async (op: string) => { const waiting = held.get(op)!; held.delete(op); for (const done of waiting) done(); await settle(20); }, pause: () => { paused = true; }, hello, message, step, emit, scenes, setWindows: (l: W[]) => { windowList = l; },
     /** The windows change and the next attention sample shows it, as the front window's AX geometry notification brings. */
     moved: (l: W[]) => {
       windowList = l;
@@ -293,4 +304,115 @@ test('a window that comes at her fast is in the scene before it is near her, and
   const hits = s.sent.filter((m) => m.type === 'window_hit');
   const replies = s.scenes.filter((p) => p.scene?.windows.length).length;
   assert.deepEqual([hits.length, hits[0]?.hit], [replies, { window_id: 640, from: 'right', fast: true }], 'one for each reply that holds one');
+});
+
+test('a windows or screens reply asked for before the displays or the Space changed is not used', async () => {
+  for (const [op, reason] of [['windows.list', 'space'], ['screens.list', 'screens'], ['windows.list', 'screens']] as const) {
+    const s = setup();
+    playing(s);
+    s.setWindows([{ id: 640, x: 200, y: 100, w: 900, h: 700 }]);
+    s.hold(op);
+    await s.step(17);
+    s.setWindows([{ id: 641, x: 240, y: 100, w: 900, h: 700 }]);
+    s.workspace.event('workspace.changed', { reason });
+    await s.release(op);
+    await s.step(17);
+    await s.step(300);
+    const seen = new Set(s.scenes.flatMap((p) => p.scene?.windows.map((w) => w.window_id) ?? []));
+    assert.deepEqual([...seen], [641], `${op} ${reason}`);
+    const lists = s.ops().filter((x) => x === op).length;
+    assert.ok(lists >= 2, `${op} is asked for again`);
+  }
+});
+
+test('an element found under the pointer before the displays changed is not let through', async () => {
+  const s = setup();
+  s.setChain([{ role: 'AXButton', subrole: null, frame: { x: 330, y: 300, width: 40, height: 30 } }]);
+  playing(s);
+  await s.step(17);
+  s.setCursor({ x: 350, y: 580 });
+  s.hold('ax.hit_chain');
+  await s.step(17);
+  assert.ok(s.ops().includes('ax.hit_chain'));
+  s.workspace.event('workspace.changed', { reason: 'screens' });
+  await s.release('ax.hit_chain');
+  assert.deepEqual(s.sent.filter((m) => m.type === 'pass_through'), []);
+});
+
+test('a press on a window\'s title bar is a drag only once that window has moved', async () => {
+  const s = setup();
+  const back = { id: 640, x: 420, y: 100, w: 400, h: 400 }, other = { id: 641, x: 900, y: 500, w: 300, h: 300 };
+  s.setWindows([other, back]);
+  playing(s);
+  await s.step(200);
+  s.press({ x: 500, y: 790 });
+  s.moved([back, other]);
+  for (let i = 0; i < 30; i += 1) await s.step(17);
+  assert.ok(s.scenes.some((p) => p.scene?.windows.some((w) => w.window_id === 640 && w.order === 0)), 'the press brought it to the front');
+  assert.equal(s.scenes.some((p) => p.scene?.window_drag), false, 'raised only');
+  s.moved([{ ...back, x: 440 }, other]);
+  for (let i = 0; i < 30; i += 1) await s.step(17);
+  assert.equal(s.scenes.at(-1)?.scene?.window_drag, true);
+});
+
+test('a reply to a scene from before the character changed moves nothing', async () => {
+  const s = setup();
+  s.setWindows([{ id: 640, x: 200, y: 100, w: 900, h: 700 }]);
+  playing(s);
+  await s.step(200);
+  s.decide(() => ({ mask: [640], why: 'behind', hit: { window_id: 640, from: 'right', fast: true } }));
+  s.holdPosts();
+  s.scenes.length = 0;
+  s.moved([{ id: 640, x: 210, y: 100, w: 900, h: 700 }]);
+  await s.step(300);
+  s.message({ type: 'character_changed' });
+  await s.step(17);
+  await s.step(300);
+  assert.equal(s.scenes.length, 1);
+  await s.answer();
+  assert.deepEqual(s.sent.filter((m) => m.type === 'window_play' || m.type === 'window_hit'), []);
+  await s.answer();
+  await s.answer();
+  assert.deepEqual(s.scenes.map((p) => p.scene !== null), [true, false, true]);
+  assert.equal(s.pose()?.rects.length, 1, 'the reply to the new character\'s own scene counts');
+});
+
+test('resets while agentd is slow leave one null scene and the newest scene to post', async () => {
+  const s = setup();
+  playing(s);
+  await s.step(200);
+  s.holdPosts();
+  s.scenes.length = 0;
+  s.moved([{ id: 640, x: 210, y: 120, w: 900, h: 600 }]);
+  await s.step(300);
+  for (let i = 0; i < 4; i += 1) {
+    s.message({ type: 'character_changed' });
+    await s.step(17);
+    await s.step(300);
+  }
+  for (let i = 0; i < 3; i += 1) await s.answer();
+  assert.deepEqual(s.scenes.map((p) => p.scene !== null), [true, false, true]);
+});
+
+test('while the system is paused the element under the pointer is not asked for', async () => {
+  const s = setup();
+  playing(s);
+  await s.step(17);
+  s.pause();
+  s.setCursor({ x: 350, y: 580 });
+  s.clear();
+  await s.step(1000);
+  assert.deepEqual(s.ops(), []);
+});
+
+test('a helper op that keeps failing is logged once, whatever the other ops answer', async () => {
+  const s = setup();
+  s.refused.add('windows.list');
+  playing(s);
+  for (let i = 0; i < 4; i += 1) {
+    s.source.sampled({ front: { pid: i } } as AttentionSample, true);
+    await s.step(600);
+  }
+  assert.ok(s.ops().filter((op) => op === 'screens.list').length > 1);
+  assert.deepEqual(s.logs.filter((l) => l.includes('windows.list')), ['SURFACES windows.list failed code=timeout']);
 });

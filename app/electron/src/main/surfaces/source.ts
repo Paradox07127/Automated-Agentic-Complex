@@ -1,6 +1,6 @@
 import {
   applyDecision, type Her, pointedWindows, restDecision, restWindowPose, SCENE, sceneKey, sceneWindows,
-  visibleShare, type WindowChange, type WindowDecision, type WindowPose, type WindowScene, WindowSpeeds,
+  visibleShare, type WindowDecision, type WindowPose, type WindowScene, WindowSpeeds,
 } from '../../common/window-scene.ts';
 import type { AttentionSample, HelperY } from '../../common/attention.ts';
 import {
@@ -11,6 +11,7 @@ import {
   aboveRects, DesktopSurfaces, DOCK_WINDOW_ID, firstInteractive, keepsDown, nearCapsules, PassThroughCache, readHitChain, readScreens, readWindows, sameList,
   type SurfaceInput, type SurfaceMessage, type SurfaceScreen, type SurfaceWindow, SurfaceTracking, TRACKING,
 } from '../../common/surfaces.ts';
+import { sameRect } from '../../common/placement.ts';
 import { AvatarBody } from '../renderer/body.ts';
 import type { HostLink, LinkEvent, SurfaceTrackEvent } from '../renderer/link.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
@@ -41,7 +42,6 @@ export interface SurfacePorts {
 
 class Connection {
   readonly avatarPid: number;
-  readonly tracks = new Set<string>();
   /** The window she is attached to and follows by herself, and the rects in front of it at the last read. */
   followed: { windowId: number; above: Box[] | null } | null = null;
   readAt = -Infinity;
@@ -58,7 +58,8 @@ class Connection {
   coveredWindow: { window_id: number; generation: number; frame: Box } | null = null;
   /** A new object per press. */
   press: { x: number; y: number } | null = null;
-  pressedId: number | null = null;
+  /** The window it holds by its frame, and that frame then. */
+  pressed: { id: number; frame: Box } | null = null;
   pressMoved = false;
   readonly passThrough = new PassThroughCache();
   passSent: Box[] = [];
@@ -73,8 +74,11 @@ class Connection {
   geometryUntil = 0;
   pendingPush: { id: number; generation: number; pid: number; bounds: Box; direction: number; handY: number; due: number } | null = null;
   decision: WindowDecision = restDecision;
-  readonly changes = new Map<number, WindowChange>();
+  /** A window came, rose or moved since the last scene. */
+  windowsMoved = false;
   observed = false;
+  /** Goes up at each null scene: an answer to a scene from before it no longer counts. */
+  life = 0;
   /** The next scene is null, so agentd starts over. */
   restart = false;
   recheckAt = Infinity;
@@ -108,17 +112,19 @@ export class SurfaceSource {
   /** Read again every `snapshotInterval`: a hidden Dock or a moved taskbar changes no display. */
   private screens: { screens: SurfaceScreen[]; mainHeight: number } | null = null;
   private screensAt = -Infinity;
+  /** Goes up when the displays, the Space or the helper change: an answer asked for before it is of the old ones. */
+  private layout = 0;
   private frontPid: number | null = null;
   /** The watch gave the front app: the attention sample's no longer sets it. */
   private frontWatched = false;
   private workspaceWatched = false;
-  private failed: string | null = null;
+  private readonly failed = new Map<HelperOp, string>();
   private readonly stops: (() => void)[] = [];
   private stopTick: (() => void) | null = null;
   private frontKey: string | null = null;
   private sceneSeq = 0;
   private posting = false;
-  private waiting: { conn: Connection | null; scene: WindowScene | null; at: number }[] = [];
+  private waiting: { conn: Connection | null; life: number; scene: WindowScene | null; at: number }[] = [];
   private unansweredSince: number | null = null;
   private sceneLate = false;
   private sceneQueued: { key: string; at: number; her: Her | null } = { key: '', at: -Infinity, her: null };
@@ -158,6 +164,7 @@ export class SurfaceSource {
   helper(running: boolean): void {
     this.running = running;
     this.screens = null;
+    this.layout += 1;
     if (!running) {
       this.frontWatched = false;
       this.frontKey = null;
@@ -192,10 +199,13 @@ export class SurfaceSource {
       this.frontWatched = true;
     }
     if (data.reason === 'screens') this.screens = null;
-    if (this.conn && (data.reason === 'space' || data.reason === 'screens')) {
-      this.conn.input = null;
-      this.conn.pendingPush = null;
-      this.windowPlay(this.conn, null, this.seconds(), false);
+    if (data.reason === 'space' || data.reason === 'screens') {
+      this.layout += 1;
+      if (this.conn) {
+        this.conn.input = null;
+        this.conn.pendingPush = null;
+        this.windowPlay(this.conn, null, this.seconds(), false);
+      }
     }
     this.changed();
   }
@@ -205,7 +215,6 @@ export class SurfaceSource {
     if (!c) return;
     if (e.kind === 'untrack') {
       c.tracking.untrack(e.trackId);
-      c.tracks.delete(e.trackId);
       return;
     }
     if (e.kind === 'attach') {
@@ -215,7 +224,6 @@ export class SurfaceSource {
       return;
     }
     const replies = c.tracking.track(e.trackId, e.windowId, e.generation, this.seconds());
-    if (replies.length === 0) c.tracks.add(e.trackId);
     c.readRequested = true;
     c.readRevision += 1;
     for (const m of replies) this.send(m);
@@ -295,7 +303,7 @@ export class SurfaceSource {
       else if (c.playPose.rects.length) interval = Math.min(interval, SCENE.maskedRead);
     }
     if (c.followed) interval = Math.min(interval, SCENE.maskedRead);
-    if (c.tracks.size > 0) interval = c.tracking.interval(now, pressed);
+    if (c.tracking.any) interval = c.tracking.interval(now, pressed);
     if (now >= c.recheckAt) {
       c.recheckAt = Infinity;
       c.recheckDue = c.readRequested = true;
@@ -309,10 +317,9 @@ export class SurfaceSource {
         c.speeds.read(c.coverSurfaces.all, now);
         if (c.followed) c.followed.above = aboveRects(full, c.followed.windowId, body);
         // The first read after none, or after a null scene, has nothing to differ from.
-        if (c.observed) for (const [id, change] of c.coverSurfaces.changed) c.changes.set(id, change);
+        if (c.observed && c.coverSurfaces.changed) c.windowsMoved = true;
       }
       for (const m of c.tracking.tick(now, body, () => (c.inputRevision === c.readRevision ? full : null))) {
-        if (m.kind === 'surface' && m.update.state === 'gone') c.tracks.delete(m.update.track_id);
         this.send(m);
         if (this.conn !== c) return;
       }
@@ -329,11 +336,14 @@ export class SurfaceSource {
     if (p !== c.press) {
       c.press = p;
       c.pressMoved = false;
-      c.pressedId = p !== null && boxContains(boxGrow(body, body.h), p)
-        ? c.coverSurfaces.all.find((w) => w.window_id !== DOCK_WINDOW_ID && onFrame(w.frame, p))?.window_id ?? null : null;
+      const at = p !== null && boxContains(boxGrow(body, body.h), p)
+        ? c.coverSurfaces.all.find((w) => w.window_id !== DOCK_WINDOW_ID && onFrame(w.frame, p)) : undefined;
+      c.pressed = at ? { id: at.window_id, frame: at.frame } : null;
     }
-    const w = c.pressedId === null ? null : c.coverSurfaces.all.find((x) => x.window_id === c.pressedId) ?? null;
-    if (w !== null && c.coverSurfaces.changed.has(w.window_id)) c.pressMoved = true;
+    const held = c.pressed;
+    if (held === null) return null;
+    const w = c.coverSurfaces.all.find((x) => x.window_id === held.id) ?? null;
+    if (w !== null && !sameRect(w.frame, held.frame)) c.pressMoved = true;
     return w;
   }
 
@@ -341,18 +351,18 @@ export class SurfaceSource {
     const scene = this.scene(c, body, now);
     c.observed = scene !== null;
     if (scene === null) {
-      c.changes.clear();
-      c.dropped = c.recheckDue = false;
+      c.life += 1;
+      c.windowsMoved = c.dropped = c.recheckDue = false;
       c.recheckAt = Infinity;
       c.decision = restDecision;
     }
     const key = scene !== null && c.built?.scene === scene ? c.built.key : sceneKey(scene), last = this.sceneQueued;
     const due = scene !== null && (c.recheckDue && fresh || now - last.at >= SCENE.heartbeat);
     // While only she moves, at most every SCENE.walkGap.
-    const gap = scene !== null && (scene.window_drag || c.changes.size > 0) ? SCENE.gap : SCENE.walkGap;
+    const gap = scene !== null && (scene.window_drag || c.windowsMoved) ? SCENE.gap : SCENE.walkGap;
     const changed = key !== last.key && (now - last.at >= gap || (scene?.her ?? null) !== last.her);
     if (due || changed) {
-      c.recheckDue = false;
+      c.recheckDue = c.windowsMoved = false;
       this.queueScene(c, scene, now, key);
     }
     this.apply(c, body, now);
@@ -406,9 +416,9 @@ export class SurfaceSource {
 
   private queueScene(c: Connection | null, scene: WindowScene | null, now: number, key = sceneKey(scene)): void {
     this.sceneQueued = { key, at: now, her: scene?.her ?? null };
-    const last = this.waiting.at(-1);
-    if (last && (last.scene !== null || scene === null)) this.waiting.pop();
-    this.waiting.push({ conn: c, scene, at: now });
+    if (scene === null) this.waiting = [];
+    else if (this.waiting.at(-1)?.scene) this.waiting.pop();
+    this.waiting.push({ conn: c, life: c?.life ?? 0, scene, at: now });
     this.unansweredSince ??= now;
     this.postScene();
   }
@@ -418,27 +428,24 @@ export class SurfaceSource {
     const next = this.waiting.shift();
     if (!next) return;
     this.posting = true;
-    const c = next.conn, scene = next.scene;
-    if (c && scene) {
-      c.changes.clear();
-      if (scene.her === 'dropped') c.dropped = false;
-    }
+    const { conn: c, life, scene } = next;
+    if (c && scene?.her === 'dropped') c.dropped = false;
     this.sceneSeq += 1;
     void this.ports.windowScene(this.sceneSeq, scene).then((r) => {
       this.posting = false;
       this.unansweredSince = this.waiting[0]?.at ?? null;
-      this.sceneAnswered(c, r);
+      this.sceneAnswered(c, life, r);
       this.postScene();
     });
   }
 
-  private sceneAnswered(c: Connection | null, r: { status: number; body: unknown }): void {
+  private sceneAnswered(c: Connection | null, life: number, r: { status: number; body: unknown }): void {
     const decision = r.status === 200 ? r.body as WindowDecision : null;
     const status = String(r.status);
     if (status !== this.sceneStatus) this.ports.log(`SURFACES window_scene ${status}`);
     this.sceneStatus = status;
     if (c === null || this.conn !== c) return;
-    const d = c.observed ? decision ?? restDecision : restDecision;
+    const d = c.observed && c.life === life ? decision ?? restDecision : restDecision;
     if (d.why !== c.decision.why) this.ports.log(`SURFACES window_scene why=${d.why}`);
     c.decision = d;
     const now = this.seconds();
@@ -520,13 +527,13 @@ export class SurfaceSource {
     const near = nearCapsules(g, c.body.box, CURSOR.margin, CURSOR.near);
     c.passThrough.expire(now);
     const mainHeight = this.screens?.mainHeight;
-    if (this.running && !this.probing && mainHeight !== undefined && near && !this.ports.link.hidden && !c.dragging
-      && c.passThrough.needsProbe(g, now)) {
+    if (this.running && !this.probing && mainHeight !== undefined && near && !this.ports.link.hidden
+      && !this.ports.systemPaused() && !c.dragging && c.passThrough.needsProbe(g, now)) {
       this.probing = true;
-      const y = this.ports.helperY(g.y, 0, mainHeight);
+      const y = this.ports.helperY(g.y, 0, mainHeight), layout = this.layout;
       void this.ports.helper.request('ax.hit_chain', { point: { x: g.x, y }, exclude_pids: [...this.excluded(c)] }).then((r) => {
         this.probing = false;
-        if (this.conn !== c) return;
+        if (this.conn !== c || this.layout !== layout) return;
         c.passThrough.record(g, firstInteractive(r.ok ? readHitChain(r.result, mainHeight, this.ports.helperY) : []), now,
           !r.ok && r.error.code === 'permission_denied');
         this.sendPassThrough(c);
@@ -549,10 +556,10 @@ export class SurfaceSource {
     c.readRequested = false;
     c.readAt = now;
     // An in-flight read cannot answer a request that arrived after it was sent.
-    const revision = c.readRevision;
-    void this.readInput(c).then((input) => {
+    const revision = c.readRevision, layout = this.layout;
+    void this.readInput(c, layout).then((input) => {
       this.reading = false;
-      if (this.conn !== c || !this.running) return;
+      if (this.conn !== c || !this.running || this.layout !== layout) return;
       if (input === null) {
         c.input = null;
         this.windowPlay(c, null, this.seconds(), false);
@@ -570,11 +577,11 @@ export class SurfaceSource {
     return new Set([...this.ports.ownPids(), c.avatarPid]);
   }
 
-  private async readInput(c: Connection): Promise<SurfaceInput | null> {
+  private async readInput(c: Connection, layout: number): Promise<SurfaceInput | null> {
     const now = this.seconds();
     if (this.screens === null || now - this.screensAt >= TRACKING.snapshotInterval) {
       const r = await this.ports.helper.request('screens.list');
-      if (!this.answered('screens.list', r)) return null;
+      if (!this.answered('screens.list', r) || this.layout !== layout) return null;
       this.screens = readScreens(r.result, this.ports.helperY);
       this.screensAt = now;
     }
@@ -587,11 +594,11 @@ export class SurfaceSource {
 
   private answered<K extends HelperOp>(op: K, r: HelperAnswer<K>): r is Extract<HelperAnswer<K>, { ok: true }> {
     if (r.ok) {
-      this.failed = null;
+      this.failed.delete(op);
       return true;
     }
-    if (this.failed !== r.error.code) this.ports.log(`SURFACES ${op} failed code=${r.error.code}`);
-    this.failed = r.error.code;
+    if (this.failed.get(op) !== r.error.code) this.ports.log(`SURFACES ${op} failed code=${r.error.code}`);
+    this.failed.set(op, r.error.code);
     return false;
   }
 }

@@ -126,7 +126,8 @@ export class DesktopSurfaces {
   private dockDisplay: number | null = null;
   private last: { input: SurfaceInput; seat: Box | null } | null = null;
   all: SurfaceWindow[] = [];
-  changed = new Map<number, 'new' | 'raised' | 'moved'>();
+  /** Against the previous read: a window was not listed before, its order went down, or its frame changed. */
+  changed = false;
 
   get windows(): SurfaceWindow[] {
     return this.all.slice(0, SURFACE_LIMITS.maxWindows);
@@ -139,7 +140,7 @@ export class DesktopSurfaces {
     // An equal read keeps `all` the same array, which callers compare by identity.
     if (this.last !== null && (seat && her ? her.displayId : null) === this.dockDisplay && sameRect(seat, this.last.seat)
       && sameRead(this.last.input, input)) {
-      if (this.changed.size > 0) this.changed = new Map();
+      this.changed = false;
       return;
     }
     this.last = { input, seat };
@@ -170,13 +171,10 @@ export class DesktopSurfaces {
       window_id: k.raw.id, generation: this.generations.get(k.raw.id) ?? 1, display_id: k.display, frame: k.frame, order: docks.length + i,
       edges: surfaceEdges(k.frame, [...kept.slice(0, i).map((x) => x.frame), ...chrome], frames, down),
     }))];
-    this.changed = new Map();
-    for (const w of this.all) {
+    this.changed = this.all.some((w) => {
       const old = before.get(w.window_id);
-      const change = !old || old.generation !== w.generation ? 'new' : w.order < old.order ? 'raised'
-        : JSON.stringify(old.frame) !== JSON.stringify(w.frame) ? 'moved' : null;
-      if (change) this.changed.set(w.window_id, change);
-    }
+      return !old || old.generation !== w.generation || w.order < old.order || !sameRect(old.frame, w.frame);
+    });
   }
 
   presence(id: number): Presence {
@@ -222,6 +220,11 @@ export class SurfaceTracking {
 
   private get seat(): Track | undefined {
     return this.tracks.find((t) => t.id === this.attachedId);
+  }
+
+  /** A window is tracked or waits for its first read. */
+  get any(): boolean {
+    return this.tracks.length + this.pending.length > 0;
   }
 
   /** `pressed`: the mouse holds a window by its frame, which may move at the next tick. */

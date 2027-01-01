@@ -13,8 +13,6 @@ export interface WindowPose {
 
 export const restWindowPose: WindowPose = { rects: [], peek: 0, push: 0 };
 
-/** Against the previous read: not listed before, its order went down, or its frame changed. */
-export type WindowChange = 'new' | 'raised' | 'moved';
 export type Her = 'free' | 'dragging' | 'dropped' | 'attached';
 
 type SceneWindow = Pick<SurfaceWindow, 'window_id' | 'generation' | 'display_id' | 'order' | 'frame' | 'edges'> & {

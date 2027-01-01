@@ -38,7 +38,7 @@ function later<T>() {
 function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number>; policy?: TimelinePolicy; blacklist?: BlacklistRules } = {}) {
   let clock = 1_763_539_200_000;
   const timers: { ms: number; fn: () => void; due: number; live: boolean }[] = [];
-  let policy = o.policy ?? ON;
+  let policy = o.policy ?? ON, policyReads = 0;
   const requests: [string, Record<string, unknown>][] = [];
   const posts: TimelineRecord[][] = [];
   const logs: string[] = [];
@@ -56,7 +56,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     helper: { request }, workspace, axWatch,
     post: async (body) => { posts.push(body.records); return o.post ? o.post() : 200; },
     blacklist: () => o.blacklist ?? NO_RULES,
-    policy: () => policy,
+    policy: () => { policyReads += 1; return policy; },
     ownPids: () => [4000],
     now: () => clock,
     every: (ms, fn) => {
@@ -80,6 +80,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
   };
   return {
     recorder, helper, posts, logs, workspace, notify,
+    get policyReads() { return policyReads; },
     /** The text area gets the focus and then this text, and the text is selected. */
     type(text: string) {
       notify('focus');
@@ -264,6 +265,9 @@ test('while agentd\'s screen intake is paused input.actions is off, no tree is r
   assert.deepEqual(t.ops('ax.watch').at(-1), UNWATCH);
   assert.equal(t.ops('ax.window_tree').length, reads);
   assert.equal(t.posts.length, 1);
+  const settled = t.policyReads;
+  await t.run(6000);
+  assert.equal(t.policyReads, settled, 'the settings are not read');
   t.recorder.intake(true);
   await t.run(500);
   assert.deepEqual(t.ops('input.actions').at(-1), { enabled: true });
