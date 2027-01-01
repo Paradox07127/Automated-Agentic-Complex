@@ -265,6 +265,14 @@ class ModelToolTests(unittest.TestCase):
             code, told = self.run_tool("inspect", zip_said_utf8(self.root / "a.zip", files), "--library", self.library.root, "--scratch", self.scratch)
             self.assertEqual((code, told["kind"], told.get("member")), (0, kind, member))
 
+    def test_a_motion_of_a_single_frame_is_not_offered(self):
+        self.base(); path = self.root / "moves.gltf"
+        for lengths, offered in (((0, 1, 2), [1, 2]), ((0, 1), [1]), ((1, 0), None), ((0, 0), None)):
+            path.write_text(json.dumps(dict(accessors=[dict(min=[0], max=[length]) for length in lengths],
+                                            animations=[dict(samplers=[dict(input=i)], channels=[]) for i in range(len(lengths))])), encoding="utf-8")
+            code, told = self.run_tool("inspect", path, "--library", self.library.root, "--scratch", self.scratch); takes = told.get("takes")
+            with self.subTest(lengths=lengths): self.assertEqual((code, told["kind"], takes and [take["index"] for take in takes]), (0, "motion", offered))
+
     def test_a_model_whose_animation_cannot_be_read_is_still_a_model(self):
         import struct
         self.base(); data = self.vrm().read_bytes(); size = struct.unpack_from("<I", data, 12)[0]

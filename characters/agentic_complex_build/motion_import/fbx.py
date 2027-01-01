@@ -12,7 +12,7 @@ import numpy as np
 from .. import native_library
 from .gltf import rotations
 from .humanoid_map import canonical_arrays, finger_arrays, map_skeleton
-from .take import FPS, MotionTake, bad_source, frame_count
+from .take import FPS, MotionTake, bad_source, frame_count, moving
 
 TIMEOUT_S = 120
 
@@ -38,8 +38,8 @@ def probe(path, take=0):
         out = Path(folder) / 'takes.json'; run(_failed, 'probe', path, out)
         takes = json.loads(out.read_bytes())
     if not 0 <= take < len(takes): raise bad_source('take')
-    return {'takes': [{'index': i, 'name': t['name'], 'duration_s': t['duration'], 'frames': frame_count(t['duration']), 'frame_rate': float(FPS)}
-                      for i, t in enumerate(takes)], 'has_face': False, 'has_camera': False, 'warnings': []}
+    return {'takes': moving({'index': i, 'name': t['name'], 'duration_s': t['duration'], 'frames': frame_count(t['duration']), 'frame_rate': float(FPS)}
+                            for i, t in enumerate(takes)), 'has_face': False, 'has_camera': False, 'warnings': []}
 
 
 def sample(path, take):

@@ -12,7 +12,7 @@ import numpy as np
 
 from ..mmd import rotation
 from .humanoid_map import canonical_arrays, finger_arrays, map_skeleton
-from .take import FPS, Expression, MotionTake, bad_source, frame_count, is_int
+from .take import FPS, Expression, MotionTake, bad_source, frame_count, is_int, moving
 
 MAX_BYTES = 256 * 1024**2
 MAX_SAMPLES = 4_000_000  # frames x nodes
@@ -321,9 +321,9 @@ def load(path, take=0):
 
 def probe(path, take=0):
     doc = read(path)['json']; takes = animations(doc)
-    if not takes: raise ValueError('no_animation')
-    if not 0 <= take < len(takes): raise bad_source('take')
+    if takes and not 0 <= take < len(takes): raise bad_source('take')
     for entry in takes:
         entry.update(frames=frame_count(entry['duration_s']), frame_rate=float(FPS))
+    takes = moving(takes)
     has_face = any(c['target'].get('path') == 'weights' for c in doc['animations'][take]['channels'])
     return {'takes': takes, 'has_face': has_face, 'has_camera': False, 'warnings': []}

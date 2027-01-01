@@ -87,6 +87,10 @@ class Fbx(unittest.TestCase):
         links = [(801, 800), (802, 801), (802, 100, 'Lcl Translation'), (803, 802, 'd|X')]; edit = [('mixamorig:Spine', 'mixamorig:Neck')]; path = self.folder/'动作.fbx'
         path.write_bytes(changed(objects=objects, links=links, edit=edit)); self.assertEqual([(t['name'], t['frames']) for t in motion.probe(path)['takes']], [('Hop', 31)])
         take = motion.load(path); self.assertEqual((take.takes, len(take.xyz)), (1, 31)); np.testing.assert_allclose(take.xyz[-1, :, 0]-take.xyz[0, :, 0], moved, atol=1e-6)
+        still = 'AnimationStack: 790, "AnimStack::Still", "" {\n}\nAnimationLayer: 791, "AnimLayer::", "" {\n}\n'; layer = [(791, 790)]
+        path.write_bytes(changed(objects=still+objects, links=layer+links, edit=edit)); self.assertEqual([(t['index'], t['name']) for t in motion.probe(path)['takes']], [(1, 'Hop')])
+        path.write_bytes(changed(objects=still, links=layer, edit=edit))
+        with self.assertRaisesRegex(ValueError, '^no_animation$'):motion.probe(path)
         path.write_bytes(changed(edit=edit))
         with self.assertRaisesRegex(ValueError, '^no_animation$'):motion.load(path)
 

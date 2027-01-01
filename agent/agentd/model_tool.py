@@ -214,10 +214,10 @@ def run_inspect(args):
 
 
 def takes(path):
-    """The motions of a file that holds several."""
+    """The motions of a file, unless the first is its only one."""
     try: found = motion_import(".pipeline").probe_file(path)["takes"]
     except (*BAD_FILE, OSError): return {}  # its import says why
-    return dict(takes=[dict(index=take["index"], name=short(str(take["name"])), duration_s=take["duration_s"]) for take in found]) if len(found) > 1 else {}
+    return dict(takes=[dict(index=take["index"], name=short(str(take["name"])), duration_s=take["duration_s"]) for take in found]) if len(found) > 1 or found[0]["index"] else {}
 
 
 def inspected(args, folder):

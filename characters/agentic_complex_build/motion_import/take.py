@@ -81,6 +81,13 @@ def frame_count(duration_s, fps=FPS):
     return math.ceil(duration_s * fps - END_TOLERANCE) + 1
 
 
+def moving(takes):
+    """A probe's takes that an import accepts: of two frames and more."""
+    takes = [take for take in takes if take['frames'] > 1]
+    if not takes: raise ValueError('no_animation')
+    return takes
+
+
 def resample(take, fps=FPS):
     count = frame_count(take.duration_s, fps)
     F = len(take.xyz)
