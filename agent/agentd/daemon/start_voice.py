@@ -132,6 +132,9 @@ def start(server, args, secret_store):
     def follow(provider):
         bindings, url = server.bindings, voice_url(saved_table(args.privacy_config, "services"), provider)
         if (provider, url) == (bindings.voice_provider, bindings.voice_url):
+            with server._voice_lock:  # after a rebuild under way, which may have read the token
+                if provider in SERVICES and server.speech is not None and not server.tts_credentials[SERVICES[provider]].saved():
+                    server.speech.token = None  # set aside by the shell: another service may take this address
             return
         bindings.voice_provider, bindings.voice_url = provider, url
         server.voice_speed = voice_speed(args, provider, state_dir)

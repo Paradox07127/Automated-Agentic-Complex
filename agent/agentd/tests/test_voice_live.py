@@ -156,11 +156,24 @@ class VoiceLiveTest(HistoryServerCase):
         self.assertTrue(wait_for(lambda: self.said(moved)))
         self.assertEqual({request[3] for request in moved.requests}, {None})
 
+    def test_a_service_that_takes_the_place_of_another_at_its_address_never_gets_its_key(self):
+        self.line("你好")
+        self.assertTrue(wait_for(lambda: self.said(self.old)))
+        relay, before = self.server.speech, len(self.old.requests)
+        self.services["tts_openai"] = {**self.at(self.old), "mode": "local", "command": ["serve"]}
+        ref = self.server.tts_credentials["tts_openai"].ref
+        ref.replace(ref.with_suffix(".revoked"))  # as the shell sets it aside
+        self.change("openai_speech")
+        self.assertIs(self.server.speech, relay)
+        self.line("再说一句")
+        self.assertTrue(wait_for(lambda: len(self.said(self.old)) == 2))
+        self.assertEqual({request[3] for request in self.old.requests[before:]}, {None})
+
     def test_a_change_of_something_else_leaves_her_voice_alone(self):
         voice = self.server.voice
         self.services["tts_api"] = {"mode": "off"}
         self.change("openai_speech")
-        self.assertIs(self.server.voice, voice)
+        self.assertEqual((self.server.voice, self.server.speech.token), (voice, "openai-key"))
 
     def test_the_player_can_accept_a_live_line_after_chat_even_when_the_voice_changes(self):
         chat, _ = self.line("你好")
