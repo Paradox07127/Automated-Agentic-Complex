@@ -803,6 +803,13 @@ class ModSettingsTests(unittest.TestCase):
         self.assertEqual({k: e[0] for k, e in plan.extras.items()}, {(0, (0, 15)): {'outfit': [2]}})
         self.assertEqual((plan.used(), plan.warnings), (['outfit'], []))
 
+    def test_a_value_drawing_the_same_indices_of_other_vertices_is_its_own_geometry(self):
+        ini = ('[Constants]\nglobal persist $shape = 0\n'+key('S', '$shape')+COMPONENT+'\n[CommandList_Draw0]\nib = ResourceIB\nif $shape == 1\n    vb0 = ResourceB\nelse\n    vb0 = ResourceA\nendif\n'
+               'drawindexed = 3, 0, 0\n\n[ResourceIB]\nformat = DXGI_FORMAT_R32_UINT\nfilename = ib.buf\n\n[ResourceA]\nstride = 12\nfilename = a.buf\n\n[ResourceB]\nstride = 12\nfilename = b.buf\n')
+        plan = self.plan(self.mod(ini, {'ib.buf': bytes(12), 'a.buf': bytes(36), 'b.buf': bytes(36)}))
+        self.assertEqual([(cid, sid, [c.streams[0].file for c in found.values()]) for cid, (sid, found) in plan.moved.items()], [(0, 'shape', ['b.buf'])])
+        self.assertEqual((plan.controlled, plan.warnings), ({(0, (0, 3)): {'shape': [0]}}, []))
+
     def test_a_switch_of_any_name_is_a_setting_with_all_its_values_and_the_mods_default(self):
         ini = ('[Constants]\nglobal persist $pants = 1\n\n[KeyPants]\nkey = p\ntype = cycle\n$pants = 0,1,2\n'+COMPONENT+
                '\n[CommandList_Draw0]\ndrawindexed = 3, 0, 0\nif $pants == 1\n    drawindexed = 3, 3, 0\nendif\nif $pants == 2\n    drawindexed = 3, 6, 0\nendif\n')

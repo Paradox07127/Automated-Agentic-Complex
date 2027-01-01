@@ -429,6 +429,7 @@ class Switches:
                 if cid in components:
                     for s in efmi_geometry.kept_segments(mod, components[cid]):out.setdefault((cid, (s.first, s.count)), s)
             return out
+        def buffers(component):return component.ib, [(s.slot, s.file or s.base_file, s.stride, s.layout) for s in component.streams]
         overrides = this_files(mod, dict(mod.defaults, **base))
         # A `this` of a file switches through this_files; its segments' `hash:` slot would count the switch twice.
         covered = {'hash:'+o.hash for o in mod.overrides if o.section in overrides}
@@ -460,7 +461,7 @@ class Switches:
         for point in points:
             values = self.at(base, {k: x for i, v in point.items() for k, x in states[i][v].items()})
             components = evaluate(values)
-            moved = {cid for cid in shown if cid in components and cid in default and components[cid].ib != default[cid].ib}
+            moved = {cid for cid in shown if cid in components and cid in default and buffers(components[cid]) != buffers(default[cid])}
             if len(point) == 1:
                 [(sid, v)] = point.items()
                 for cid in sorted(moved):
