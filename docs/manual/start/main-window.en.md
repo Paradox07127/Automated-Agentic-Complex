@@ -77,7 +77,7 @@ The time and date are at the top right.
 
 ## The bottom row
 
-- **Operator card**: shows her name, the current app and her appearance; click it to open her **Persona**.
+- **Operator card**: shows her name, the current app (not while she is hidden) and her appearance; click it to open her **Persona**.
 - **Quick Input**: opens the [input box](../her/quick-input.en.md) next to her.
 - **Daily Report**: today's summary.
 - **Red power button**: quits the whole app.
