@@ -289,6 +289,115 @@ describe('动作编排 › 触发和播放参数', () => {
     await waitFor(async () => expect((await stored()).pools['session.thinking']![0]).toEqual({ clip: THINK, weight: 10 }));
   });
 
+  it('undoes only its own value when others were changed elsewhere since', async () => {
+    await mount();
+    await toView('思考');
+    await pick(trigger('思考中'));
+    fireEvent.change(often('思考中', THINK), { target: { value: '9' } });
+    await waitFor(async () => expect((await stored()).pools).toHaveProperty(['session.thinking']));
+    await bridge.avatar.motionOverrides.set('si', KEY, { ...(await stored()), blend_in: { [WAVE]: 0.5 } });
+    const read = vi.spyOn(bridge.avatar.motionOverrides, 'get');
+    await refocus();
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await act(async () => void (await read.mock.results[0]!.value));
+    await step('撤销');
+    await waitFor(async () => expect(await stored()).toEqual({ pools: {}, blend_in: { [WAVE]: 0.5 } }));
+  });
+
+  it('can still undo a chain edit made while a value was being refused, and a value set while a chain edit was being undone', async () => {
+    let refuse!: (e: unknown) => void;
+    vi.spyOn(bridge.avatar.motionOverrides, 'set').mockReturnValueOnce(new Promise((_, no) => (refuse = no)));
+    await mount();
+    await toView('思考');
+    await pick(trigger('思考中'));
+    fireEvent.change(often('思考中', THINK), { target: { value: '7' } });
+    await pick(node(PONDER_LOOP));
+    await openFold('替换或前插');
+    await click(within(cand(FIDGET)).getByRole('button', { name: '前插' }));
+    await waitFor(() => expect(ponderNodes()).toContain(FIDGET));
+    await act(async () => refuse({ code: 'failed', detail: '' }));
+    let undone!: () => void;
+    const apply = bridge.avatar.motionChain.apply;
+    vi.spyOn(bridge.avatar.motionChain, 'apply').mockImplementationOnce(async (r) => {
+      await new Promise<void>((go) => (undone = go));
+      return apply(r);
+    });
+    await step('撤销');
+    await pick(trigger('思考中'));
+    fireEvent.change(often('思考中', THINK), { target: { value: '9' } });
+    await act(async () => undone());
+    await waitFor(() => expect(ponderNodes()).not.toContain(FIDGET));
+    await waitFor(async () => expect((await stored()).pools).toHaveProperty(['session.thinking']));
+    await step('撤销');
+    await waitFor(async () => expect((await stored()).pools).toEqual({}));
+  });
+
+  it('keeps a chain edit whose undo is refused, and the value set meanwhile, each undone in its turn', async () => {
+    await mount();
+    await toView('思考');
+    await pick(node(PONDER_LOOP));
+    await openFold('替换或前插');
+    await click(within(cand(FIDGET)).getByRole('button', { name: '前插' }));
+    await waitFor(() => expect(ponderNodes()).toContain(FIDGET));
+    let refuse!: (e: unknown) => void;
+    const apply = vi.spyOn(bridge.avatar.motionChain, 'apply').mockReturnValueOnce(new Promise((_, no) => (refuse = no)));
+    await step('撤销');
+    await waitFor(() => expect(apply).toHaveBeenCalledOnce());
+    await pick(trigger('思考中'));
+    fireEvent.change(often('思考中', THINK), { target: { value: '9' } });
+    await waitFor(async () => expect((await stored()).pools).toHaveProperty(['session.thinking']));
+    await act(async () => refuse({ code: 'failed', detail: '' }));
+    await waitFor(() => expect(toast).toHaveBeenCalled());
+    await step('撤销');
+    await waitFor(async () => expect((await stored()).pools).toEqual({}));
+    expect(ponderNodes()).toContain(FIDGET);
+    await step('撤销');
+    await waitFor(() => expect(ponderNodes()).not.toContain(FIDGET));
+  });
+
+  it('offers a chain edit again whose redo is refused, and keeps the value set meanwhile', async () => {
+    await mount();
+    await toView('思考');
+    await pick(node(PONDER_LOOP));
+    await openFold('替换或前插');
+    await click(within(cand(FIDGET)).getByRole('button', { name: '前插' }));
+    await waitFor(() => expect(ponderNodes()).toContain(FIDGET));
+    await step('撤销');
+    await waitFor(() => expect(ponderNodes()).not.toContain(FIDGET));
+    let refuse!: (e: unknown) => void;
+    const apply = vi.spyOn(bridge.avatar.motionChain, 'apply').mockReturnValueOnce(new Promise((_, no) => (refuse = no)));
+    await step('重做');
+    await waitFor(() => expect(apply).toHaveBeenCalledOnce());
+    await pick(trigger('思考中'));
+    fireEvent.change(often('思考中', THINK), { target: { value: '9' } });
+    await waitFor(async () => expect((await stored()).pools).toHaveProperty(['session.thinking']));
+    await act(async () => refuse({ code: 'failed', detail: '' }));
+    await waitFor(() => expect(toast).toHaveBeenCalled());
+    await step('重做');
+    await waitFor(() => expect(ponderNodes()).toContain(FIDGET));
+    expect((await stored()).pools).toHaveProperty(['session.thinking']);
+  });
+
+  it('offers a chain edit again that was undone while a value was being refused', async () => {
+    await mount();
+    await toView('思考');
+    await pick(node(PONDER_LOOP));
+    await openFold('替换或前插');
+    await click(within(cand(FIDGET)).getByRole('button', { name: '前插' }));
+    await waitFor(() => expect(ponderNodes()).toContain(FIDGET));
+    let refuse!: (e: unknown) => void;
+    vi.spyOn(bridge.avatar.motionOverrides, 'set').mockReturnValueOnce(new Promise((_, no) => (refuse = no)));
+    await pick(trigger('思考中'));
+    fireEvent.change(often('思考中', THINK), { target: { value: '9' } });
+    await step('撤销');
+    await step('撤销');
+    await waitFor(() => expect(ponderNodes()).not.toContain(FIDGET));
+    await act(async () => refuse({ code: 'failed', detail: '' }));
+    expect(isDisabled(screen.getByRole('button', { name: '撤销' }))).toBe(true);
+    await step('重做');
+    await waitFor(() => expect(ponderNodes()).toContain(FIDGET));
+  });
+
   it('puts a value back and says why under it when it cannot be stored, and keeps the newest of a drag', async () => {
     let refuse!: (e: unknown) => void;
     const set = vi.spyOn(bridge.avatar.motionOverrides, 'set').mockReturnValueOnce(new Promise((_, no) => (refuse = no)));

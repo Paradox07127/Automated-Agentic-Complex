@@ -32,6 +32,24 @@ interface History {
 }
 const NO_HISTORY: History = { steps: [], at: 0 };
 
+/** `h` with `step`, which a move `by` put on its other side, back where it was; `from` is what was in effect after that move. What was added since stays. */
+function unmoved(h: History, step: Step, by: 1 | -1, from: number): History {
+  const rest = h.steps.filter((x) => x !== step);
+  const at = by > 0 ? h.at - 1 : Math.min(from, h.at);
+  return { steps: [...rest.slice(0, at), step, ...rest.slice(at)], at: by > 0 ? at : h.at + 1 };
+}
+
+/** The history once the values changed since `taken` were refused: the values as in `taken`, the chain edits as they are `now`. */
+function withoutValues(taken: History, now: History): History {
+  const inEffect = new Set(now.steps.slice(0, now.at));
+  const links = now.steps.filter((x) => 'links' in x);
+  const added = links.filter((x) => !taken.steps.includes(x));
+  const on = [...taken.steps.filter((x, i) => ('links' in x ? inEffect.has(x) : i < taken.at)), ...added.filter((x) => inEffect.has(x))];
+  // A chain edit made since leaves nothing undone before it to redo.
+  const off = added.length > 0 ? links.filter((x) => !inEffect.has(x)) : taken.steps.filter((x) => !on.includes(x));
+  return { steps: [...on, ...off], at: on.length };
+}
+
 /** What is sent while one package of hers is installed. Another package starts a new one, and what the old one still waits for changes nothing. */
 interface Session {
   pack: string;
@@ -41,12 +59,22 @@ interface Session {
   latest: MotionOverrides | null;
   /** Where a refusal of it is said. */
   mark: string | null;
+  /** How often its history was emptied: a step from before is put back into none. */
+  emptied: number;
 }
 
 /** `o` with one value set; null gives it back to the pack. */
 export function withValue<K extends keyof MotionOverrides>(o: MotionOverrides, kind: K, key: string, value: MotionOverrides[K][string] | null): MotionOverrides {
   const { [key]: _, ...rest } = o[kind] as Record<string, unknown>;
   return { ...o, [kind]: value === null ? rest : { ...rest, [key]: value } };
+}
+
+/** `o` with the values a step changed as they were on its `side`; what was changed elsewhere since stays. */
+function withSide(o: MotionOverrides, over: [MotionOverrides, MotionOverrides], side: 0 | 1): MotionOverrides {
+  for (const kind of ['pools', 'blend_in'] as const)
+    for (const key of Object.keys({ ...over[0][kind], ...over[1][kind] }))
+      if (JSON.stringify(over[0][kind][key]) !== JSON.stringify(over[1][kind][key])) o = withValue(o, kind, key, over[side][kind][key] ?? null);
+  return o;
 }
 
 /** The links of `on` with the holds of `now`. */
@@ -79,7 +107,7 @@ export function useGraphEdit(d: GraphEditDeps) {
   const deps = useRef(d);
   deps.current = d;
   const hist = useRef(h);
-  const session = useRef<Session>({ pack: d.g.package_key, links: d.g.chain_links, latest: null, mark: null });
+  const session = useRef<Session>({ pack: d.g.package_key, links: d.g.chain_links, latest: null, mark: null, emptied: 0 });
   const put = (s: Session, next: History) => {
     if (s !== session.current) return;
     hist.current = next;
@@ -98,11 +126,14 @@ export function useGraphEdit(d: GraphEditDeps) {
     const { package_key: pack, chain_links: links } = d.g;
     const was = session.current;
     if (pack !== was.pack) {
-      session.current = { pack, links, latest: null, mark: null };
+      session.current = { pack, links, latest: null, mark: null, emptied: 0 };
       setShown(null);
     }
     // Something else changed the pack or the links: the steps were made on others.
-    if (pack !== was.pack || JSON.stringify(links) !== JSON.stringify(was.links)) put(session.current, NO_HISTORY);
+    if (pack !== was.pack || JSON.stringify(links) !== JSON.stringify(was.links)) {
+      put(session.current, NO_HISTORY);
+      session.current.emptied++;
+    }
     session.current.links = links;
   }, [d.g]);
 
@@ -129,6 +160,7 @@ export function useGraphEdit(d: GraphEditDeps) {
     if (sending) return;
     let taken = over;
     let takenAt = hist.current;
+    let emptied = s.emptied;
     let skipped: MotionOverrideAdjusted[] = [];
     try {
       while (taken !== s.latest) {
@@ -137,11 +169,13 @@ export function useGraphEdit(d: GraphEditDeps) {
         if (s !== session.current) throw { code: 'stale' };
         const sent = s.latest!;
         const sentAt = hist.current;
+        const sentEmptied = s.emptied;
         const rows = changedRows(`graph:${d.character}`, taken, sent);
         // A chain its pool never plays says so in its own row (GraphInspector).
         skipped = (await getBridge().avatar.motionOverrides.set(d.character, s.pack, sent)).adjusted.filter((a) => a.kind !== 'pool' || a.reason === 'unknown_pool');
         taken = sent;
         takenAt = sentAt;
+        emptied = sentEmptied;
         settled(rows);
         if (s === session.current) deps.current.onOver(taken);
       }
@@ -150,7 +184,7 @@ export function useGraphEdit(d: GraphEditDeps) {
       setOverMarks(marks);
       if (skipped.length > 0 && JSON.stringify(marks) !== JSON.stringify(overMarks)) d.toast(i18next.t('motions:settings.skipped', { count: skipped.length }), { severity: 'warning' });
     } catch (e) {
-      put(s, takenAt);
+      put(s, withoutValues(s.emptied === emptied ? takenAt : NO_HISTORY, hist.current));
       setOverMarks(refused(e, s === session.current ? s.mark : null, changedRows(`graph:${d.character}`, taken, s.latest!)));
       void deps.current.reread();
     } finally {
@@ -205,12 +239,15 @@ export function useGraphEdit(d: GraphEditDeps) {
   const move = async (by: 1 | -1) => {
     if (blocked()) return;
     const s = session.current;
-    const { steps, at } = hist.current;
-    const step = steps[by > 0 ? at : at - 1]!;
+    const was = hist.current;
+    const step = was.steps[by > 0 ? was.at : was.at - 1]!;
     const side = by > 0 ? 1 : 0;
-    if ('over' in step) void sendOver(step.over[side], null);
-    else if (!(await inTurn(async (on) => void (await apply(on, [], step.links[side])), null, `step\n${step.time}`))) return;
-    put(s, { steps, at: at + by });
+    const moved = { ...was, at: was.at + by };
+    const { emptied } = s;
+    if ('over' in step) void sendOver(withSide(over, step.over, side), null);
+    // A value changed before the links are kept goes after this step.
+    put(s, moved);
+    if ('links' in step && !(await inTurn(async (on) => void (await apply(on, [], step.links[side])), null, `step\n${step.time}`)) && s.emptied === emptied) put(s, unmoved(hist.current, step, by, moved.at));
   };
 
   return {
