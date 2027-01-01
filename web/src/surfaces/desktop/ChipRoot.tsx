@@ -138,6 +138,14 @@ export function ChipRoot() {
     const timer = setTimeout(() => setWide(false), OUT_MS);
     return () => clearTimeout(timer);
   }, [over]);
+  // No push comes as the minutes of a focus session go by.
+  const counting = wide && presence?.focus != null;
+  const [, setTicks] = useState(0);
+  useEffect(() => {
+    if (!counting) return;
+    const timer = setInterval(() => setTicks((n) => n + 1), 10_000);
+    return () => clearInterval(timer);
+  }, [counting]);
   const gpuLoad = state?.gpuLoad ?? null;
 
   // agentd's clock: its time at the snapshot, plus the local time since it arrived.
@@ -268,7 +276,8 @@ export function ChipRoot() {
   const items = [...primaries, ...column.signs.map(sign), ...column.eyes.map(going)];
   // A mark clicked away under the mouse gets no mouseleave: a key no longer drawn is no hover.
   const drawn = [...(mood ? ['mood'] : []), ...[...items, ...doing].map((i) => i.key)];
-  const hovered = (mouse != null && drawn.includes(mouse) ? mouse : null) ?? pointer;
+  if (mouse != null && !drawn.includes(mouse)) setMouse(null);
+  const hovered = mouse ?? pointer;
   const why = mood && mood === presence?.role?.body.mood ? presence.role.body.mood_why : null;
   const about = mood === 'busy' ? doingOf(presence).label : why && t(`chip.moodWhy.${why}`);
   // Her face tells her mood and what brought it about, or that she works, and her states that hold no icon.

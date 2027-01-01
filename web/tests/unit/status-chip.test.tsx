@@ -185,6 +185,27 @@ it('tells the round or the break of the focus session, and a press on its mark a
   expect(notice.mock.lastCall![0]).toMatch(/^操作失败/);
 });
 
+it('counts the minutes of the focus session down while its tip shows', async () => {
+  vi.useFakeTimers();
+  const h = await mountOver();
+  const t = Date.now() / 1000;
+  await h.push.presence({ sampled_at: t, role: role(), focus: { until: t + 90, round: 2, rounds: 4, resting: false } });
+  expect(tipOf('focus')).toEqual(['专注第 2/4 轮 │ 剩余 2 分钟']);
+  await act(async () => vi.advanceTimersByTime(45_000));
+  expect(screen.getByRole('tooltip').textContent).toBe('专注第 2/4 轮 │ 剩余 1 分钟');
+});
+
+it('shows no tip on a mark that comes back after it went from under the pointer', async () => {
+  const h = mount();
+  const waits = (waiting: number) => h.push.state(state({ waiting }));
+  await waits(1);
+  tipOf('waiting');
+  await waits(0);
+  await waits(1);
+  expect(document.querySelector('[data-item="waiting"]')).not.toBeNull();
+  expect(screen.queryByRole('tooltip')).toBeNull();
+});
+
 it('tells that she speaks while her voice plays, but for her work', async () => {
   const h = await mountOver();
   await h.push.state(state({ dock: over, playback: { u1: 'playing' } }));
