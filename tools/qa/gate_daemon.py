@@ -309,8 +309,13 @@ class Daemon:
         if not gate.is_worktree(self.root, checkout):
             raise RuntimeError(f'{checkout} is not a worktree of {self.root}')
         if os.name != 'nt' and not os.path.lexists(checkout / 'agent/.venv'):
-            (checkout / 'agent').mkdir(parents=True, exist_ok=True)
-            subprocess.run(['cp', '-c', '-R', str(self.root / 'agent/.venv'), str(checkout / 'agent/.venv')], check=True)
+            # A clone cut off halfway must not pass for the environment. Git ignores it by the name .venv.
+            staging = checkout / 'agent/.venv.new'
+            shutil.rmtree(staging, ignore_errors=True)
+            staging.mkdir(parents=True)
+            subprocess.run(['cp', '-c', '-R', str(self.root / 'agent/.venv'), str(staging / '.venv')], check=True)
+            (staging / '.venv').rename(checkout / 'agent/.venv')
+            staging.rmdir()
 
     def checkout(self, checkout, sha):
         self.prepare(checkout)
