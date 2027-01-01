@@ -112,7 +112,7 @@ def wav_reply(raw):
                 return "bad_audio", None
             rate, channels, frames = clip.getframerate(), clip.getnchannels(), clip.getnframes()
             pcm = clip.readframes(frames)
-    except (wave.Error, EOFError):
+    except (wave.Error, EOFError, RuntimeError):  # RuntimeError: a chunk longer than the file
         return "bad_audio", None
     if len(pcm) != frames * channels * 2:
         return "bad_audio", None

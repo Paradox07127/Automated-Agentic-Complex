@@ -173,7 +173,8 @@ class ReferenceTest(unittest.TestCase):
         mono = struct.pack(f"<{len(left)}h", *(v + 1 for v in left))
         whole = wav(frames, channels=2)
         self.assertEqual(wav_reply(whole), (None, {"sample_rate": 24000, "pcm_base64": base64.b64encode(mono).decode()}))
-        cut = [whole[:-1], whole[:-2], wav(mono)[:-1]]  # a header promising more frames than the data holds
+        cut = [whole[:-1], whole[:-2], wav(mono)[:-1],  # a header promising more frames than the data holds
+               whole.replace(b"data", b"LIST" + struct.pack("<I", 5000) + b"data", 1)]  # a chunk longer than the file
         for broken in (b"RIFF not a wav", wav(b"\x01\x02\x03", width=1), *cut):
             self.assertEqual(wav_reply(broken), ("bad_audio", None))
 

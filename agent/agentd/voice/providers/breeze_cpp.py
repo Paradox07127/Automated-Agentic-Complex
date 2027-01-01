@@ -91,7 +91,7 @@ def as_loud(clip):
     reference. Without speech, or in another format, clip as it is: the server tells what it cannot use."""
     try:
         params, pcm, level = read_clip(clip)
-    except (wave.Error, EOFError):
+    except (wave.Error, EOFError, RuntimeError):  # RuntimeError: a chunk longer than the file
         return clip
     if not level:
         return clip
@@ -335,7 +335,7 @@ class _Stream(LocalStream):
         response = self._post(server, "/v1/voices", *form({"ref_text": text}, clip))
         if response is None:
             return None
-        raw = response.read()
+        raw = read_capped(response)
         self._keep(response)
         try:
             voice = json.loads(raw)["id"]

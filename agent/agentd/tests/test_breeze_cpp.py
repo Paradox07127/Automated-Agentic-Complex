@@ -463,7 +463,8 @@ class BreezeEngineTest(unittest.TestCase):
             return out.getvalue()
         loud = square(0.5, 8000)
         for name, wav in (("empty", clip(24000, b"")), ("5 ms", clip(24000, loud[:240])), ("50 Hz", clip(50, loud[:240])),
-                          ("cut off in a sample", clip(24000, loud)[:-1001])):
+                          ("cut off in a sample", clip(24000, loud)[:-1001]),
+                          ("a chunk longer than the file", clip(24000, loud).replace(b"data", b"LIST\xff\xff\0\0data", 1))):
             with self.subTest(name):
                 self.clip.write_bytes(wav)
                 server = BreezeServer(self, TOKEN)
