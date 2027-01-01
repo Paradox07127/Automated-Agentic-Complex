@@ -7,7 +7,7 @@ import shlex
 import time
 from typing import NamedTuple
 
-from infra.platform import CODEX_SHELL_POSIX
+from infra.platform import CODEX_SHELL_POSIX, name_alias
 from personal.history import is_conversation_id
 from sessions.danger import COMMAND_TOOLS, FILE_TOOLS, grave_command, grave_name, private, secret
 from tool_gateway.policy import POLICY, UNTIL_ANSWERED
@@ -26,6 +26,9 @@ HARMLESS = {f"{program} {command}" for program, commands in {
 }.items() for command in commands.split()}
 WORDED = {"-m", "-am", "--filter", "--"}  # what only words follow in these commands
 READS = ("read", "search", "fetch", "think")  # ACP kinds that change nothing
+# The names in pi_runner.mjs's SECRET_BASENAMES that sessions.danger.private does not take for a secret.
+PI_SECRETS = {"known_hosts", ".htpasswd", "ui-runtime.json", "hook.token", "events.token", "integration.token", "chatgpt-auth.json",
+              "model-settings.json", "tts-token", "live-key", "auth.json"}
 COMPOUND = re.compile(r"[;&|<>$`(){}\\\n\0]")  # more than one command of plain words
 
 
@@ -145,6 +148,9 @@ class Call(NamedTuple):
                 return ("command", *kept), shlex.join(kept) + " …"
             return ("exactly", self.text), self.text
         if self.kind in ("read", "edit") and self.paths:
+            files = {*self.paths, *map(os.path.realpath, self.paths)}
+            if any(private(path) or os.path.basename(name_alias(path)).casefold() in PI_SECRETS for path in files):
+                return None
             folders = [path if os.path.isdir(path) else os.path.dirname(path) for path in self.paths]
             [real, *others] = set(map(os.path.realpath, folders))  # Pi names a file behind a link by both of its paths
             return None if others or not os.path.isabs(folders[0]) else ((self.kind, real), folders[0])

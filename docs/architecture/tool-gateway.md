@@ -53,7 +53,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 - 引擎自己的审查在 `auto` 里拒掉的调用（Claude 结果里的 `permission_denials`，Codex 的 `item/autoApprovalReview/completed`），一轮结束时每个发一张卡；用户允许后，应用以用户的身份说「允许这一次」，同一个 run 接着做。
 - Claude 自己的审查没有运行时（例如网关不转发它），`auto` 会拒掉每个要审的调用（`permission_denials` 里带 `auto_mode_unchecked`）。应用随即把这个进程改成 `default`，让它把被拒的调用重做一遍，每个按普通卡片问。
 - 应用自己的工具（`mcp__agentic_complex`）用规则直接放行给 Claude Code：由网关判断，不经过 `auto` 的审查。
-- `ask` 里的卡片可以选「本会话都允许同类操作」：同一个对话（没有对话的后台任务：只那一件）、同一个引擎里，同一种动作（无害的命令按程序加子命令和同样的选项，其他命令和 PowerShell 里的命令要一字不差，改文件按文件夹，外部工具按服务和工具名）不再发卡，记一条 `approval.decided`（`by: conversation`）。危险的、删除和对外发送的、带管道、重定向或多条命令的不给选。换设置或退出应用后失效。
+- `ask` 里的卡片可以选「本会话都允许同类操作」：同一个对话（没有对话的后台任务：只那一件）、同一个引擎里，同一种动作（无害的命令按程序加子命令和同样的选项，其他命令和 PowerShell 里的命令要一字不差，改文件按文件夹，外部工具按服务和工具名）不再发卡，记一条 `approval.decided`（`by: conversation`）。危险的、删除和对外发送的、带管道、重定向或多条命令的不给选；用文件工具读写私密文件（密钥、登录信息和 `pi_runner.mjs` 名单里的其他文件名）也不给选，在已允许的文件夹里或经软链接打开时照样每次问。换设置或退出应用后失效。
 - 不会出卡片的地方，系统提示要求模型做收不回来、用户又没明说的事之前先用话问：`ask` 和 `auto` 里的 Codex（它在工作文件夹里删改不发卡），`auto` 里的 Pi 和 ACP agent（删除、发送不发卡）。其他情况由卡片或 Claude Code 自己的审查去问；`all` 里没有这一句（`turn_context.rules`）。
 - ACP agent 的请求没有「允许一次」时，卡片上写出它给的那个选项的名字，由用户选。
 - 引擎没有照所选的来（例如公司规定关掉了自动），`GET /character/runtime` 的 `approval_applied` 写它实际用的那一档。

@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+import re
 import sys
 import tempfile
 import threading
@@ -115,6 +116,26 @@ class ApprovalBrokerTest(unittest.TestCase):
             self.assertEqual(grant("link/a.txt", "real/a.txt"), (("edit", str(root / "real")), str(root / "link")))
             self.assertEqual(grant("real/b.txt")[0], grant("link/a.txt")[0])
             self.assertIsNone(grant("link/a.txt", "other/a.txt"))
+
+    @unittest.skipIf(sys.platform == "win32", "its symlinks need a privilege")
+    def test_a_yes_for_a_folder_covers_no_private_file_in_it(self):
+        pi = (Path(__file__).resolve().parents[1] / "character_agent/harness/pi_runner.mjs").read_text(encoding="utf-8")
+        listed = {name: re.findall(r'"([^"]+)"', re.search(rf"const {name} = (?:new Set\()?\[(.*?)\]", pi, re.DOTALL)[1])
+                  for name in ("HOME_SECRET_DIRS", "SECRET_SEGMENTS", "SECRET_BASENAMES", "SECRET_PREFIXES", "SECRET_EXTENSIONS")}
+        names = [*listed["SECRET_BASENAMES"], *(start + "old" for start in listed["SECRET_PREFIXES"]), *("a" + end for end in listed["SECRET_EXTENSIONS"]),
+                 *(f"{folder}/a.txt" for folder in listed["SECRET_SEGMENTS"])]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "real").mkdir()
+            (root / "link").symlink_to(root / "real")
+            (root / "real" / "plain.txt").symlink_to(root / "real" / "auth.json")
+            for kind in ("read", "edit"):
+                grant = lambda path: Call.of({"kind": kind, "title": kind, "locations": [str(root / path)]}).grant()  # noqa: B023, E731
+                self.assertEqual(grant("link/a.txt")[0], grant("real/author.json")[0])
+                for path in ("real/plain.txt", *(f"{folder}/{name}" for folder in ("real", "link") for name in (*names, "Auth.JSON")),
+                             *(Path.home() / folder / "a.txt" for folder in listed["HOME_SECRET_DIRS"])):
+                    with self.subTest(kind=kind, path=path):
+                        self.assertIsNone(grant(path))
 
     def test_a_yes_covers_a_later_call_that_differs_only_in_plain_words_or_numbers(self):
         key = lambda tool, tool_input: (session_grant(tool, tool_input, []) or [None])[0]  # noqa: E731
