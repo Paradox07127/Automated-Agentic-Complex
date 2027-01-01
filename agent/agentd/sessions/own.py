@@ -808,7 +808,8 @@ class SessionManager:
                 if "title" in body:
                     session.title = body["title"].strip()
                     with self.store.lock:  # her task has the name too; one whose words were taken back stays without
-                        self.store.execute("UPDATE personal_jobs SET title=? WHERE job_id=? AND title!=''", (session.title, session.origin))
+                        self.store.execute("UPDATE personal_jobs SET title=? WHERE job_id=? AND title!=''",
+                                           (self.egress.without_keys(session.title)[:200], session.origin))
                         self.store.commit()
                 session.pinned = body.get("pinned", session.pinned)
                 session.archived = body.get("archived", session.archived)

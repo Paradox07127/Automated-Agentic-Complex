@@ -636,8 +636,9 @@ class WorkWordsTest(WorkListCase):
         session.archived = True
         self.assertEqual(self.send(ident, 'x', status=409, reply=None), {'error': 'archived'})
         session.archived = False
-        self.server.sessions.manage(session.session_id, {'expected_version': session.revision, 'title': '改过的名字'})
-        self.assertEqual(self.work(ident)['title'], '改过的名字')
+        for name, shown in (('改过的名字', '改过的名字'), ('看看 password=sample123', '看看 password=[已遮蔽:密钥]')):
+            self.server.sessions.manage(session.session_id, {'expected_version': session.revision, 'title': name})
+            self.assertEqual(self.work(ident)['title'], shown)
         self.call('POST', f"/agent/scopes/{self.controller.workspace.folder_scope(str(self.project))['scope_id']}/revoke", status=200)
         self.assertEqual(self.send(ident, 'x', status=409, reply=None), {'error': 'scope_revoked'})
 
