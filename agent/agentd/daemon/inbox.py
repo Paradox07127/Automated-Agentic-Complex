@@ -110,6 +110,10 @@ class Inbox:
             self._changed()
             return _unread_item(item, topic)
 
+    def unread_ids(self, kind):
+        with self._lock:
+            return [x["id"] for x in self._unread if x["kind"] == kind]
+
     def drop_unread(self, *idents):
         """For good: a bubble still up may report one of them later."""
         with self._lock:
@@ -190,8 +194,8 @@ class Inbox:
     def _changed(self):
         saved = self._save()
         view = self._view()
-        # Only the newest line contributes words. Deleting its topic also removes this snapshot from /feed.
-        if self._unread and self._unread[0]["kind"] == "line":
+        # Only the newest contributes words. Deleting it or its topic also removes this snapshot from /feed.
+        if self._unread:
             newest = self._unread[0]
             if "conversation_id" in newest:
                 view["conversation_id"] = newest["conversation_id"]

@@ -39,6 +39,14 @@ class MemorySyncMixin:
         if self.character_agent is not None:
             self.character_agent.forget_thoughts()
 
+    def forget_thoughts(self, since=0):
+        """Her thoughts since then can quote what is gone: their words go from the log, the unread and the replay."""
+        gone = set(self.proactive_log.forget_texts("thought", since))
+        if not since:  # an unread one can be older than the log, which keeps 30 days
+            gone.update(self.inbox.unread_ids("thought"))
+        self.inbox.drop_unread(*gone)
+        self.feed.redact(lambda item: None if item.get("event") == "inbox" and item["data"].get("unread_line_id") in gone else item)
+
     def _facts_deleted(self, fact_ids):
         self.delete_facts(fact_ids, lambda: None)
 

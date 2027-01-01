@@ -272,7 +272,8 @@ class Run:
         self.add("job", mark)
 
     def unread(self, mark):
-        self.world.server.inbox.add_unread({"kind": "thought", "id": mark, "text": f"想到{mark}"})
+        self.world.server.proactive_log.shown("t1", "thought", "error", None, f"想到{mark}", None, None, time.time())
+        self.world.server.inbox.add_unread({"kind": "thought", "id": "t1", "text": f"想到{mark}"})
         self.add("unread", mark)
 
     def late_work(self, mark, requires):
@@ -383,6 +384,8 @@ def covered(clear, item, status, target):
         return None  # a reply that read what a memory or observation clear takes is taken back: its words stay
     if item.kind == "job" and kind != "conversation":
         return None  # a job such a reply dispatched is stopped and blanked with it
+    if item.kind == "unread":  # a thought may quote whatever she saw
+        return kind in ("attention", "range", "blacklist", "revoke")
     if kind == "conversation":
         return item.kind == "chat" and item.conversation == target
     if kind == "facts":

@@ -58,9 +58,12 @@ class ProactiveLog:
                                    (since, *triggers)).fetchone()[0]
 
     def forget_texts(self, channel, since=0):
+        """The ids of its lines since then, as forget_trigger gives them."""
         with self._lock, self.db:
             self.db.execute("UPDATE proactive_log SET text = '', offer = NULL, reply = NULL"
                             " WHERE channel = ? AND text != '' AND shown_at >= ?", (channel, since))
+            return [id for id, in self.db.execute("SELECT id FROM proactive_log WHERE channel = ? AND shown_at >= ?",
+                                                  (channel, since)).fetchall()]
 
     def forget_trigger(self, trigger):
         """The ids of its lines, also of those without words: a kill may have come before the inbox let them go."""

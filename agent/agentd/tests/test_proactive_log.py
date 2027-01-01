@@ -1,6 +1,7 @@
 import datetime
 from pathlib import Path
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -29,6 +30,17 @@ class ProactiveLoggingTest(unittest.TestCase):
         db = open_store(Path(tmp.name) / "agentd.sqlite")
         self.addCleanup(db.close)
         self.server.proactive_log = ProactiveLog(db)
+
+    def test_an_unread_thought_older_than_the_log_goes_with_the_others(self):
+        inbox, log = self.server.inbox, self.server.proactive_log
+        inbox.add_unread({"kind": "line", "id": "l1", "text": "第一句。"})
+        for ident, days in (("old", 31), ("new", 0)):
+            log.shown(ident, "thought", "back", None, f"想到{ident}", None, None, time.time() - days * 86400)
+            inbox.add_unread({"kind": "thought", "id": ident, "text": f"想到{ident}"})
+        log.prune()
+        self.server.forget_thoughts()
+        self.assertEqual(inbox.view()["unread"], {"count": 1, "text": "第一句。"})
+        self.assertNotIn("想到", str(list(self.server.feed.items)))
 
     def test_the_rows_of_an_earlier_version_take_the_names_of_today(self):
         log = self.server.proactive_log

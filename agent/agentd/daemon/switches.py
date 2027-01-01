@@ -122,7 +122,7 @@ class SwitchesMixin:
     def _forget_narrowed_thoughts(self):
         """Her thoughts can quote what a switch now off let her see."""
         if self.narrowed_since_stored():
-            self.proactive_log.forget_texts("thought")
+            self.forget_thoughts()
             checkpoint(self.memory)
 
     def forget_switched_off(self, kept, wait=True):
@@ -192,7 +192,7 @@ class SwitchesMixin:
                 if self.thoughts is not None:
                     self.thoughts.forget()
                 if self.memory is not None:
-                    self.proactive_log.forget_texts("thought")
+                    self.forget_thoughts()
                 self.forget_stored()
                 self._forget_kinds(revoked)
                 if self.memory is not None:

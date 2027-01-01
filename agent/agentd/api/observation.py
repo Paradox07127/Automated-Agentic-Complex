@@ -68,7 +68,7 @@ class ObservationMixin:
         server._memories_changed(facts, reason="observations_deleted")
         derived = server._forget_derived(ids, reason="observations_deleted")
         server.worklog.forget_days(lambda source: source.startswith("tl-") and int(source[3:]) > cutoff - SEGMENT_S)
-        server.proactive_log.forget_texts("thought", cutoff)
+        server.forget_thoughts(cutoff)
         for kind in SEEN:
             server._context_changed(kind, reason="observations_deleted", since=cutoff)
         self._deleted({"events": deleted.get("attention", 0), "observations": observations,
@@ -140,7 +140,7 @@ class ObservationMixin:
             self.server.worklog.forget_days(set(summaries).__contains__)
             self.server._forget_derived(self.server.episodes.delete_matching(hides, summaries), hides=hides)
             self.server.forget_said()
-            self.server.proactive_log.forget_texts("thought")
+            self.server.forget_thoughts()
             checkpoint(self.server.episodes)
         self.json(200, {"added": added, "deleted": deleted})
 

@@ -438,7 +438,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         server._forget_derived(None)
         server.worklog.forget_days(lambda source: True)
         server.forget_said()
-        server.proactive_log.forget_texts("thought")
+        server.forget_thoughts()
         for kind in SEEN:
             server._context_changed(kind, since=0)
         with server._write_lock:  # what was written before the +1 is cleared, what comes after it is not stored
