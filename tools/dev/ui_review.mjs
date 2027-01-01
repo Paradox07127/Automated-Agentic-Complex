@@ -18,7 +18,8 @@ const PORT = Number(process.env.EF_REVIEW_PORT ?? 48781);
 const MAIN = dirname(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: ROOT, encoding: 'utf8' }).trim());
 const OUT = join(MAIN, 'notes/ui-feedback');
 
-const clients = new Set();
+// Response of each open page -> the last frame sent to it.
+const clients = new Map();
 let session = null;
 let page = null;
 let frame = null;
@@ -29,6 +30,13 @@ const pages = (browser) => browser.contexts().flatMap((c) => c.pages());
 const isMain = (p) => p.url().includes('main.html') && !p.url().includes('#/onboarding');
 const NOTE_ID = /^\d{8}-\d{6}(?:-\d+)?$/;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Sends a page the newest frame; one that is still receiving gets it on drain, without those in between. */
+function push(res) {
+  if (res.writableNeedDrain || clients.get(res) === frame) return;
+  clients.set(res, frame);
+  res.write(`data: ${JSON.stringify(frame)}\n\n`);
+}
 
 async function attach() {
   for (;;) {
@@ -45,15 +53,17 @@ async function attach() {
       if (!main) throw new Error('no main window');
       const s = await main.context().newCDPSession(main);
       s.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
-        frame = { data, w: metadata.deviceWidth, h: metadata.deviceHeight };
-        const line = `data: ${JSON.stringify(frame)}\n\n`;
-        for (const res of clients) res.write(line);
+        frame = { data, w: metadata.deviceWidth, h: metadata.deviceHeight, hash: new URL(main.url()).hash };
+        for (const res of clients.keys()) push(res);
         s.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
       });
-      await s.send('Page.startScreencast', { format: 'jpeg', quality: 85 });
+      await s.send('Page.startScreencast', { format: 'jpeg', quality: 85 }).catch(async (e) => {
+        await s.detach().catch(() => {});
+        throw e;
+      });
       main.once('close', () => {
         session = page = frame = null;
-        for (const res of clients) res.write('data: null\n\n');
+        for (const res of clients.keys()) push(res);
         void attach();
       });
       session = s;
@@ -73,8 +83,9 @@ async function body(req) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
 }
 
-/** One saved box set: raw.png (the window as the shell draws it), marked.jpg (the frame with the boxes), note.json. */
-async function save({ note, rects, marked }) {
+/** One saved box set: raw.jpg (the frame the boxes were drawn on), marked.jpg (the same with the boxes), note.json. */
+async function save({ note, rects, marked, frame }) {
+  const look = await page.evaluate(() => ({ theme: document.documentElement.dataset.theme ?? null, lang: document.documentElement.lang }));
   const at = new Date();
   const stamp = at.toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-');
   await mkdir(OUT, { recursive: true });
@@ -89,17 +100,19 @@ async function save({ note, rects, marked }) {
     }
   }
   const dir = join(OUT, id);
-  const shot = await session.send('Page.captureScreenshot', { format: 'png' });
-  const where = await page.evaluate(() => ({ hash: location.hash, theme: document.documentElement.dataset.theme ?? null, lang: document.documentElement.lang }));
-  await writeFile(join(dir, 'raw.png'), Buffer.from(shot.data, 'base64'));
+  await writeFile(join(dir, 'raw.jpg'), Buffer.from(frame.data, 'base64'));
   await writeFile(join(dir, 'marked.jpg'), Buffer.from(marked.replace(/^data:image\/\w+;base64,/, ''), 'base64'));
-  await writeFile(join(dir, 'note.json'), JSON.stringify({ at: at.toISOString(), note, rects, viewport: { w: frame?.w, h: frame?.h }, ...where }, null, 2));
-  await appendFile(join(OUT, 'index.md'), `- [ ] ${id} \`${where.hash}\` ${note.replace(/\s+/g, ' ')} (${id}/marked.jpg)\n`);
+  await writeFile(join(dir, 'note.json'), JSON.stringify({ at: at.toISOString(), note, rects, viewport: { w: frame.w, h: frame.h }, hash: frame.hash, ...look }, null, 2));
+  await appendFile(join(OUT, 'index.md'), `- [ ] ${id} \`${frame.hash}\` ${note.replace(/\s+/g, ' ')} (${id}/marked.jpg)\n`);
   return id;
 }
 
 async function list() {
-  const names = (await readdir(OUT).catch(() => [])).filter((n) => NOTE_ID.test(n)).sort().reverse();
+  const files = await readdir(OUT).catch((e) => {
+    if (e.code !== 'ENOENT') throw e;
+    return [];
+  });
+  const names = files.filter((n) => NOTE_ID.test(n)).sort().reverse();
   const notes = await Promise.all(names.map(async (n) => {
     try {
       return { id: n, ...JSON.parse(await readFile(join(OUT, n, 'note.json'), 'utf8')) };
@@ -134,9 +147,10 @@ const server = createServer(async (req, res) => {
       res.end(PAGE);
     } else if (req.method === 'GET' && url.pathname === '/frames') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
-      clients.add(res);
-      // null tells the page the app is not connected.
-      res.write(`data: ${JSON.stringify(frame)}\n\n`);
+      clients.set(res, undefined);
+      // A null frame tells the page the app is not connected.
+      push(res);
+      res.on('drain', () => push(res));
       req.on('close', () => clients.delete(res));
     } else if (req.method === 'POST' && url.pathname === '/input') {
       const e = await body(req);
@@ -144,9 +158,11 @@ const server = createServer(async (req, res) => {
         res.writeHead(503).end();
         return;
       }
-      if (e.kind === 'mouse') await session.send('Input.dispatchMouseEvent', e.event);
-      else if (e.kind === 'key') await session.send('Input.dispatchKeyEvent', e.event);
-      else if (e.kind === 'text') await session.send('Input.insertText', { text: e.text });
+      const [method, params] = {
+        mouse: ['Input.dispatchMouseEvent', e.event], key: ['Input.dispatchKeyEvent', e.event], text: ['Input.insertText', { text: e.text }],
+      }[e.kind];
+      // Not awaited: the app answers only after a menu or drag that the input opened ends, which takes the next input.
+      session.send(method, params).catch((error) => console.log('input failed:', error.message.split('\n')[0]));
       res.writeHead(204).end();
     } else if (req.method === 'POST' && url.pathname === '/note') {
       if (!session) throw new Error('not connected to the app');
@@ -204,8 +220,14 @@ const PAGE = String.raw`<!doctype html>
 <script>
 const $ = (id) => document.getElementById(id);
 const img = $('screen'), cv = $('marks'), ctx = cv.getContext('2d'), keys = $('keys');
-let size = { w: 1, h: 1 }, rects = [], drag = null, mode = 'use', last = null;
+// shown is the frame on screen, last the newest one.
+let shown = { w: 1, h: 1 }, rects = [], drag = null, mode = 'use', last = null;
 const post = (path, data) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
+// One at a time: requests sent together can arrive in another order.
+let sent = Promise.resolve();
+const input = (data) => {
+  sent = sent.then(() => post('/input', data)).then((res) => { if (!res.ok) throw new Error(res.status); }).catch(() => { $('status').textContent = '已断开'; });
+};
 
 // The app sends a frame only when it repaints, so the newest one is kept while marking and shown on leaving.
 const frames = new EventSource('/frames');
@@ -214,9 +236,9 @@ frames.onmessage = (m) => {
   if (!last) $('status').textContent = '已断开';
   else if (mode !== 'mark') show(last);
 };
-frames.onerror = () => { $('status').textContent = '已断开'; };
+frames.onerror = () => { last = null; $('status').textContent = '已断开'; };
 function show(f) {
-  size = { w: f.w, h: f.h };
+  shown = f;
   img.src = 'data:image/jpeg;base64,' + f.data;
   $('status').textContent = '已连接 · ' + f.w + '×' + f.h;
 }
@@ -227,10 +249,10 @@ img.onload = () => {
 };
 addEventListener('resize', () => img.onload());
 
-const at = (e) => { const r = img.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * size.w, y: (e.clientY - r.top) / r.height * size.h }; };
+const at = (e) => { const r = img.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * shown.w, y: (e.clientY - r.top) / r.height * shown.h }; };
 const mods = (e) => (e.altKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.metaKey ? 4 : 0) | (e.shiftKey ? 8 : 0);
 const button = (b) => ['left', 'middle', 'right'][b] ?? 'none';
-const send = (type, e, extra = {}) => { const p = at(e); post('/input', { kind: 'mouse', event: { type, x: p.x, y: p.y, modifiers: mods(e), button: button(e.button), buttons: e.buttons, clickCount: e.detail || 1, ...extra } }); };
+const send = (type, e, extra = {}) => input({ kind: 'mouse', event: { type, ...at(e), modifiers: mods(e), button: button(e.button), buttons: e.buttons, clickCount: e.detail || 1, ...extra } });
 let lastMove = 0, pressed = false;
 img.addEventListener('mousedown', (e) => { e.preventDefault(); keys.focus(); pressed = true; send('mousePressed', e); });
 addEventListener('mouseup', (e) => { if (pressed) send('mouseReleased', e); pressed = false; });
@@ -242,27 +264,23 @@ img.draggable = false;
 // Keys: printable text goes in as text (IME too); the rest as key events with their modifiers.
 let composing = false;
 keys.addEventListener('compositionstart', () => { composing = true; });
-keys.addEventListener('compositionend', (e) => { composing = false; if (e.data) post('/input', { kind: 'text', text: e.data }); keys.value = ''; });
-keys.addEventListener('keydown', (e) => {
-  if (composing || mode !== 'use') return;
-  const printable = e.key.length === 1 && !e.metaKey && !e.ctrlKey;
-  if (printable) return;
-  e.preventDefault();
-  post('/input', { kind: 'key', event: { type: 'rawKeyDown', key: e.key, code: e.code, windowsVirtualKeyCode: e.keyCode, nativeVirtualKeyCode: e.keyCode, modifiers: mods(e) } });
-});
-keys.addEventListener('keyup', (e) => {
+keys.addEventListener('compositionend', (e) => { composing = false; if (e.data) input({ kind: 'text', text: e.data }); keys.value = ''; });
+const key = (type) => (e) => {
   if (composing || mode !== 'use' || (e.key.length === 1 && !e.metaKey && !e.ctrlKey)) return;
-  post('/input', { kind: 'key', event: { type: 'keyUp', key: e.key, code: e.code, windowsVirtualKeyCode: e.keyCode, nativeVirtualKeyCode: e.keyCode, modifiers: mods(e) } });
-});
-keys.addEventListener('input', (e) => { if (composing) return; if (keys.value) post('/input', { kind: 'text', text: keys.value }); keys.value = ''; });
+  if (type === 'rawKeyDown') e.preventDefault();
+  input({ kind: 'key', event: { type, key: e.key, code: e.code, windowsVirtualKeyCode: e.keyCode, nativeVirtualKeyCode: e.keyCode, modifiers: mods(e) } });
+};
+keys.addEventListener('keydown', key('rawKeyDown'));
+keys.addEventListener('keyup', key('keyUp'));
+keys.addEventListener('input', (e) => { if (composing) return; if (keys.value) input({ kind: 'text', text: keys.value }); keys.value = ''; });
 
 const fp = (e) => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * cv.width, y: (e.clientY - r.top) / r.height * cv.height }; };
+const box = (e) => { const p = fp(e); return { x: Math.min(drag.x, p.x), y: Math.min(drag.y, p.y), w: Math.abs(p.x - drag.x), h: Math.abs(p.y - drag.y) }; };
 cv.addEventListener('mousedown', (e) => { drag = fp(e); });
-cv.addEventListener('mousemove', (e) => { if (!drag) return; const p = fp(e); draw({ x: Math.min(drag.x, p.x), y: Math.min(drag.y, p.y), w: Math.abs(p.x - drag.x), h: Math.abs(p.y - drag.y) }); });
+cv.addEventListener('mousemove', (e) => { if (drag) draw(box(e)); });
 addEventListener('mouseup', (e) => {
   if (!drag) return;
-  const p = fp(e);
-  const r = { x: Math.min(drag.x, p.x), y: Math.min(drag.y, p.y), w: Math.abs(p.x - drag.x), h: Math.abs(p.y - drag.y) };
+  const r = box(e);
   drag = null;
   if (r.w > 4 && r.h > 4) rects.push(r);
   draw(); ready();
@@ -276,15 +294,16 @@ let saving = false;
 const ready = () => { $('save').disabled = saving || !(rects.length && $('note').value.trim()); };
 $('note').addEventListener('input', ready);
 
+const clear = () => { rects = []; drag = null; draw(); ready(); };
 function setMode(m) {
   mode = m; document.body.dataset.mode = m;
   $('use').setAttribute('aria-pressed', m === 'use'); $('mark').setAttribute('aria-pressed', m === 'mark');
   $('hint').textContent = m === 'mark' ? '画面已停住。拖出一个或几个框，写上要怎么改，再保存。按 Esc 清掉框。' : '在左边直接点、滚、打字，和用应用一样。要改的地方切到「圈选」。';
-  if (m === 'use') { rects = []; draw(); ready(); if (last) show(last); }
+  if (m === 'use') { clear(); if (last) show(last); }
 }
 $('use').onclick = () => setMode('use');
 $('mark').onclick = () => setMode('mark');
-addEventListener('keydown', (e) => { if (mode === 'mark' && e.key === 'Escape') { rects = []; draw(); ready(); } });
+addEventListener('keydown', (e) => { if (mode === 'mark' && e.key === 'Escape') clear(); });
 
 $('save').onclick = async () => {
   if (saving) return;
@@ -292,9 +311,9 @@ $('save').onclick = async () => {
   try {
     const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
     const g = c.getContext('2d'); g.drawImage(img, 0, 0); g.drawImage(cv, 0, 0);
-    const scale = size.w / cv.width;
+    const scale = shown.w / cv.width;
     const note = $('note').value;
-    const res = await post('/note', { note: note.trim(), rects: rects.map((r) => ({ x: Math.round(r.x * scale), y: Math.round(r.y * scale), w: Math.round(r.w * scale), h: Math.round(r.h * scale) })), marked: c.toDataURL('image/jpeg', 0.9) });
+    const res = await post('/note', { note: note.trim(), rects: rects.map((r) => ({ x: Math.round(r.x * scale), y: Math.round(r.y * scale), w: Math.round(r.w * scale), h: Math.round(r.h * scale) })), marked: c.toDataURL('image/jpeg', 0.9), frame: shown });
     if (!res.ok) { $('status').textContent = '保存失败：' + await res.text(); return; }
     if ($('note').value === note) $('note').value = '';
     setMode('use'); load();

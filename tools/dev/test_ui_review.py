@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import base64
 import http.client
 import json
 import os
@@ -13,13 +14,19 @@ import unittest
 
 SCRIPT = Path(__file__).resolve().parent / 'ui_review.mjs'
 
-# Stands in for playwright: one main window whose DevTools session writes every command to a log instead of the app.
+# Stands in for playwright: one main window whose DevTools session writes every command to a log instead of the app. Typed
+# text becomes the window's route and repaints it with a frame of 100,000 times that text.
 PLAYWRIGHT_STUB = r"""
 const { appendFileSync } = require('node:fs');
-const session = { on() {}, async send(method, params) {
+let route = 'home', painted;
+const session = { on(_, listener) { painted = listener; }, async send(method, params) {
   appendFileSync(process.env.UI_REVIEW_SENT, JSON.stringify({ method, params }) + '\n');
-  return method === 'Page.captureScreenshot' ? { data: '' } : {}; } };
-const page = { url: () => 'app://main.html', once() {}, evaluate: async () => ({ hash: '#/home', theme: null, lang: 'zh-Hans' }),
+  if (method === 'Input.insertText') {
+    route = params.text;
+    painted({ data: route.repeat(100000), metadata: { deviceWidth: 800, deviceHeight: 600 }, sessionId: 1 });
+  }
+  return {}; } };
+const page = { url: () => 'app://main.html#/' + route, once() {}, evaluate: async () => ({ theme: null, lang: 'zh-Hans' }),
   context: () => ({ newCDPSession: async () => session }) };
 module.exports = { chromium: { connectOverCDP: async () => ({ on() {}, contexts: () => [{ pages: () => [page] }] }) } };
 """
@@ -96,13 +103,51 @@ class UiReviewServerTest(unittest.TestCase):
         self.assertEqual(self.request('POST', '/input', text, {'Origin': own, 'Content-Type': 'application/json'})[0], 204)
         self.assertEqual(self.inputs(), [{'method': 'Input.insertText', 'params': {'text': 'x'}}])
 
+    def type(self, text):
+        self.assertEqual(self.request('POST', '/input', json.dumps({'kind': 'text', 'text': text}), {'Content-Type': 'application/json'})[0], 204)
+
+    def watch(self):
+        """The event stream of a page that shows the app; the line of each frame ends at a blank one."""
+        conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=10)
+        self.addCleanup(conn.close)
+        conn.request('GET', '/frames')
+        return conn.getresponse()
+
+    def next_frame(self, stream):
+        line = stream.readline()
+        self.assertEqual(stream.readline(), b'\n')
+        return json.loads(line.removeprefix(b'data: '))
+
+    def test_a_viewer_that_stops_reading_gets_the_newest_frame_and_not_all_it_missed(self):
+        viewer = self.watch()
+        for i in range(100, 160):
+            self.type(str(i))
+        received = []
+        while not received or received[-1] != '159':
+            frame = self.next_frame(viewer)
+            received.append(frame and frame['data'][:3])
+        self.assertLess(len(received), 40)
+
+    def test_a_note_keeps_the_frame_it_was_drawn_on_after_the_app_moves_on(self):
+        viewer = self.watch()
+        self.next_frame(viewer)
+        self.type('chat')
+        drawn_on = self.next_frame(viewer)
+        self.type('work')
+        status, body = self.request('POST', '/note', json.dumps({'note': 'n', 'rects': [], 'marked': 'data:image/jpeg;base64,', 'frame': drawn_on}),
+                                    {'Content-Type': 'application/json'})
+        self.assertEqual(status, 200, body)
+        saved = self.out / json.loads(body)['id']
+        self.assertEqual(json.loads((saved / 'note.json').read_text(encoding='utf-8'))['hash'], '#/chat')
+        self.assertEqual((saved / 'raw.jpg').read_bytes(), base64.b64decode('chat' * 100000))
+
     def test_a_save_in_a_taken_second_keeps_the_earlier_note(self):
         now = datetime.now(timezone.utc)
         taken = [(now + timedelta(seconds=s)).strftime('%Y%m%d-%H%M%S') for s in range(-1, 4)]
         for stamp in taken:
             (self.out / stamp).mkdir(parents=True)
             (self.out / stamp / 'note.json').write_text(json.dumps({'note': 'earlier'}), encoding='utf-8')
-        status, body = self.request('POST', '/note', json.dumps({'note': 'later', 'rects': [], 'marked': 'data:image/jpeg;base64,'}),
+        status, body = self.request('POST', '/note', json.dumps({'note': 'later', 'rects': [], 'marked': 'data:image/jpeg;base64,', 'frame': {'data': ''}}),
                                     {'Content-Type': 'application/json'})
         self.assertEqual(status, 200, body)
         self.assertNotIn(json.loads(body)['id'], taken)
