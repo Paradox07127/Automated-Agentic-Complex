@@ -106,19 +106,22 @@ export function Operator(p: OperatorProps) {
   const [sel, setSel] = useState(p.motionRow ?? '');
   const [landed, setLanded] = useState(p.motionRow);
   const [motionTab, setMotionTab] = useState<MotionTab>('motion');
+  // Only a click on a row plays a motion in the live preview; a new character starts on her idle.
+  const [previewAction, setPreviewAction] = useState<{ character: string; id: string; request: number }>();
+  const previewRequest = useRef(0);
   if (p.motionRow !== landed) {
     setLanded(p.motionRow);
     if (p.motionRow) {
       setSel(p.motionRow);
       setMotionTab('motion');
+      setPreviewAction(undefined);
     }
   }
   const [modes, setModes] = useState(ONCE);
   const loop = modes.loop === 'one';
-  // Only a click on a row plays a motion in the live preview; a new character starts on her idle.
-  const [previewAction, setPreviewAction] = useState<{ character: string; id: string; request: number }>();
-  const previewRequest = useRef(0);
-  const [herPick, setHerPick] = useState<{ character: string; id: string; seconds: number; prompt: string } | null>(null);
+  // A motion that left the package, or another character, ends the preview for good.
+  if (previewAction && (previewAction.character !== p.current || (p.actions && !p.actions.some((a) => a.id === previewAction.id && a.playable !== false && !a.missing)))) setPreviewAction(undefined);
+  const [herPick, setHerPick] = useState<{ character: string; id: string; prompt: string } | null>(null);
   const [herPlays, setHerPlays] = useState(0);
   // A loop draws no progress line on the deck: only its player follows her reports.
   const looping = useRef(false);
@@ -188,8 +191,9 @@ export function Operator(p: OperatorProps) {
   useCharEntrance(opRef, midRef, listRef);
   useSwitchFade(midRef, p.current);
 
-  const pick = rows.find((r) => r.a.id === sel) ?? rows.find((r) => r.a.id === firstPick(rows.map((x) => x.a)));
-  const motion = pick?.a;
+  const listed = rows.map((r) => r.a);
+  const first = firstPick(listed);
+  const motion = listed.find((a) => a.id === sel) ?? listed.find((a) => a.id === first);
   const switching = p.switching;
   const importing = importState.running || outfit.state === 'busy';
   const why = blockedReason(motion, p.offline, switching);
@@ -234,7 +238,6 @@ export function Operator(p: OperatorProps) {
       .finally(() => setHerPlays((n) => n + 1));
   const deck = mode === 'detail' && (her != null || (pane === 'motion' && motionTab === 'motion'));
   const play = m.play;
-  const asked = previewAction?.character === p.current ? previewAction : undefined;
 
   const tabs: GameTab[] =
     at === 'look'
@@ -249,10 +252,7 @@ export function Operator(p: OperatorProps) {
   const tab = pane === 'look' ? lt : pane === 'motion' ? motionTab : pane;
   const onTab = (id: string) => {
     if (at === 'look') setLookTab(id as LookTab);
-    else {
-      setMotionTab(id as MotionTab);
-      if (pane !== 'motion') go({ pane: 'motion' });
-    }
+    else setMotionTab(id as MotionTab);
   };
 
   const chain = pane === 'motion';
@@ -293,8 +293,7 @@ export function Operator(p: OperatorProps) {
       reveal={p.motionRow}
       onSel={(id) => {
         setSel(id);
-        const a = actions.find((x) => x.id === id);
-        setPreviewAction(a && a.playable !== false && !a.missing ? { character: p.current, id, request: ++previewRequest.current } : undefined);
+        setPreviewAction({ character: p.current, id, request: ++previewRequest.current });
       }}
       offline={p.offline}
       lock={switching}
@@ -473,8 +472,8 @@ export function Operator(p: OperatorProps) {
           onRetry={p.sw.retry}
           onDismiss={p.sw.dismiss}
           characterId={canRender ? p.current : null}
-          previewAction={asked?.id}
-          previewRequest={asked?.request}
+          previewAction={previewAction?.id}
+          previewRequest={previewAction?.request}
           previewAppearance={lookId}
           loop={loop}
           bare={isBare}

@@ -154,6 +154,22 @@ describe('motion library', () => {
     expect(within(rowOf()!).queryByRole('img', { name: /导入提示/ })).toBeNull();
   });
 
+  it('shows the row a link names, past an old search and once it is in the table', () => {
+    const shown: string[] = [];
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) { shown.push((this as HTMLElement).dataset.motion!); });
+    const two = [{ ...GROUPS[0]!, rows: [...GROUPS[0]!.rows, { a: { id: 'wave', label: '挥手', enabled: true, section: 'idle', durationS: 2 }, no: 2 }] }];
+    const table = (groups: MotionGroup[], reveal?: string) => <MotionTable groups={groups} figures={{}} library={lib('si')} sel="" reveal={reveal} onSel={() => {}} offline={false} lock={false} onImport={() => {}} onRemove={() => {}} value={() => true} onToggle={() => {}} />;
+    const { rerender } = render(table(two));
+    fireEvent.change(screen.getByRole('textbox', { name: '搜索动作' }), { target: { value: '挥手' } });
+    expect(rowOf()).toBeNull();
+    rerender(table(two, ID));
+    expect([rowOf() !== null, shown]).toEqual([true, [ID]]);
+    rerender(table([{ ...two[0]!, rows: two[0]!.rows.slice(0, 1) }], 'wave'));
+    expect(shown).toEqual([ID]);
+    rerender(table(two, 'wave'));
+    expect(shown).toEqual([ID, 'wave']);
+  });
+
   it('drops an open rename and the picks when the character changes, so neither acts on the new one', async () => {
     const onRemove = vi.fn();
     const table = (character: string) => <MotionTable figures={{}} groups={GROUPS} sel="" onSel={() => {}} onImport={() => {}} library={lib(character)} onRemove={onRemove} value={(a) => a.enabled} onToggle={() => {}} offline={false} lock={false} />;

@@ -85,7 +85,7 @@ const Line = memo(function Line({ first, a, figure, selected, src, warnings, sec
     ? undefined
     : (['face', 'bgm'] as const).filter((k) => a.media?.[k]).map((k) => ({ label: t(`motionTable.media.${k}`) }));
   return (
-    <div ref={ref} className={styles.r} data-theme="dark" role="row" aria-selected={selected} aria-disabled={locked || undefined} title={locked ? t('motionTable.ownLocked') : undefined} data-motion={a.id} data-source={src} data-off={!on || undefined} data-locked={locked || undefined}>
+    <div ref={ref} className={styles.r} data-theme="dark" role="row" aria-selected={selected} aria-disabled={locked || undefined} title={locked ? t('motionTable.ownLocked') : undefined} data-motion={a.id} data-source={src} data-locked={locked || undefined}>
       <div role="gridcell">
         {near && <DarkRow
           kind="motion"
@@ -127,6 +127,15 @@ export function MotionTable(p: MotionTableProps) {
     setMulti(false);
     setPicked(new Set());
   }
+  // A link to a motion shows its row, whatever was searched before.
+  const [landed, setLanded] = useState(p.reveal);
+  if (landed !== p.reveal) {
+    setLanded(p.reveal);
+    if (p.reveal) {
+      setQ('');
+      setFilter('all');
+    }
+  }
   const listRef = useRef<HTMLDivElement>(null);
   const compact = useCompact();
   const lib = p.library.byId;
@@ -156,9 +165,10 @@ export function MotionTable(p: MotionTableProps) {
   const toggle = useCallback((id: string) => setPicked((s) => new Set(s.has(id) ? [...s].filter((x) => x !== id) : [...s, id])), []);
   const flip = useCallback((a: AvatarAction, on: boolean) => latest.current.onToggle(a, on), []);
   const any = all.length > 0;
+  const there = all.some((r) => r.a.id === p.reveal);
   useEffect(() => {
-    if (any && p.reveal) [...(listRef.current?.querySelectorAll<HTMLElement>('[data-motion]') ?? [])].find((e) => e.dataset.motion === p.reveal)?.scrollIntoView({ block: 'center' });
-  }, [any, p.reveal]);
+    if (there) [...(listRef.current?.querySelectorAll<HTMLElement>('[data-motion]') ?? [])].find((e) => e.dataset.motion === p.reveal)?.scrollIntoView({ block: 'center' });
+  }, [there, p.reveal]);
   const off = p.offline ? t('shared.notRunning') : p.lock ? t('shared.switchLock') : p.library.busy ? t('importPane.busy') : undefined;
   const filters = (['all', 'own', 'imported', 'generated'] as const).filter((v) => v === 'all' || v === 'own' || sources.has(v)).map((v) => ({ value: v, label: t(`motionTable.source.${v}`) }));
   const leave = () => {

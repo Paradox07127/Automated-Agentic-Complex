@@ -13,7 +13,10 @@ import { ModSettings } from '../../src/pages/character/ModSettings';
 import type { ModSettingRow } from '../../src/pages/character/modSettingsTable';
 import { Stage } from '../../src/pages/character/Stage';
 import { useLivePreview } from '../../src/features/character/usePreview';
+import type { OperatorProps } from '../../src/pages/character/Operator';
+import { MOTIONS } from '../../src/mock/character';
 import { MODAL_ROOT_ID } from '../../src/ui';
+import { OperatorPage, SI } from './operatorPage';
 import { WithQuery } from './withQuery';
 
 function Probe() {
@@ -150,6 +153,27 @@ describe('useLivePreview', () => {
     expect(show).toHaveBeenCalledTimes(2);
     unmount();
     expect(hide).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops asking for a motion once it is deleted, and does not take it up again when the character comes back', async () => {
+    const page = (over: Partial<OperatorProps> = {}) => <><OperatorPage pane="motion" {...over} /><div data-preview-layer="" /></>;
+    const { rerender } = render(page(), { wrapper: WithQuery });
+    const pick = () => act(async () => void fireEvent.click(document.querySelector('[data-motion="nod"] button')!));
+    const asks = (action: string | undefined) => waitFor(() => expect(show.mock.calls.at(-1)?.map((at) => at.action)).toEqual([action]));
+    await pick();
+    await asks('nod');
+    rerender(page({ actions: MOTIONS.filter((a) => a.id !== 'nod') }));
+    await asks(undefined);
+    rerender(page());
+    await pick();
+    await asks('nod');
+    const other = { ...SI, id: 'other', active: false };
+    rerender(page({ roster: [SI, other], current: 'other' }));
+    await asks(undefined);
+    const before = show.mock.calls.length;
+    rerender(page());
+    await waitFor(() => expect(show.mock.calls.length).toBeGreaterThan(before));
+    await asks(undefined);
   });
 
   it('shows again once a mod switch is accepted, so the stage draws her new look', async () => {
