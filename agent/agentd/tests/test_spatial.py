@@ -380,9 +380,12 @@ def perform(generation):
 
 
 class OwnWalkTest(SpatialCase):
-    def test_an_act_of_a_line_nobody_asked_for_waits_for_the_end_of_her_own_walk(self):
-        move = {**{k: v for k, v in perform(self.generation).items() if k != "action"}, "type": "short_walk",
+    def move(self):
+        return {**{k: v for k, v in perform(self.generation).items() if k != "action"}, "type": "short_walk",
                 "target": {"kind": "stage", "across": -0.6}, "behavior_id": "b-mv-0123456789abcdef"}
+
+    def test_an_act_of_a_line_nobody_asked_for_waits_for_the_end_of_her_own_walk(self):
+        move = self.move()
         for act in (perform(self.generation), move):
             with self.subTest(act["type"]):
                 self.setUp()
@@ -402,6 +405,57 @@ class OwnWalkTest(SpatialCase):
         self.assertEqual([self.spatial.offer(act) for act in (move, perform(self.generation))], [(True, None)] * 2)
         self.flush()
         self.assertEqual(self.ids(), [move["behavior_id"]], "a motion of the same line plays when she gets there")
+
+    def test_a_motion_that_needs_room_is_measured_where_she_arrived(self):
+        """The renderer tells the end of a walk before the place she stands in."""
+        self.connect("demo", {"short_walk@stage": True})
+        arrived = []
+        act = {**perform(self.generation), "fits": lambda: bool(arrived)}
+        self.assertEqual([self.spatial.offer(offer) for offer in (self.move(), act)], [(True, None)] * 2)
+        self.flush()
+        self.spatial.body_report({**BODY, "rev": 2, "holder": "walk"})
+        self.receipt(self.move()["behavior_id"], "completed")
+        self.step()
+        self.assertEqual(self.ids(), [self.move()["behavior_id"]])
+        arrived.append(True)
+        self.spatial.body_report({**BODY, "rev": 3})
+        self.flush()
+        self.assertEqual(self.ids(), [self.move()["behavior_id"], act["behavior_id"]])
+
+    def test_a_walk_refused_as_busy_may_go_out_once_the_user_s_play_did_not_come(self):
+        for wait in (spatial.PLAY_START - 1, spatial.PLAY_START + 1):
+            with self.subTest(wait):
+                self.setUp()
+                self.connect("demo", {"short_walk@stage": True})
+                self.spatial.offer(self.move())
+                self.spatial.receipt({"behavior_id": self.move()["behavior_id"], "phase": "rejected", "reason": "busy",
+                                      "at_ms": int(self.now * 1000), "turn_generation": self.generation})
+                self.spatial.user_play(True)
+                self.now += wait
+                self.spatial.user_play(False)
+                self.assertEqual(self.spatial.offer({**self.move(), "behavior_id": "b-mv-2"}), (True, None))
+
+    def test_a_behavior_goes_out_under_the_turn_that_asked_for_it(self):
+        self.connect("demo", {"short_walk@stage": True})
+        admit = self.spatial.admit
+
+        def and_the_next_turn_begins(*args):
+            answer = admit(*args)
+            self.generation += 1
+            return answer
+        move = self.move()
+        with mock.patch.object(self.spatial, "admit", and_the_next_turn_begins):
+            self.spatial.submit(move, self.s, self.now)
+        self.flush()
+        self.assertEqual([m["turn_generation"] for m in self.sent], [move["turn_generation"]])
+
+    def test_what_a_renderer_can_no_longer_do_is_not_in_the_snapshot_it_gets(self):
+        self.connect("demo", {"short_walk@stage": True})
+        with mock.patch.object(self, "flush"):  # nothing reaches the renderer yet
+            self.spatial.offer(self.move())
+            self.spatial.set_capabilities("demo", {"short_walk@stage": False})
+        self.assertEqual([m["behaviors"] for m in self.registry.intents_since(self.seen) if m.get("event") == "snapshot"
+                          and m["behaviors"]], [])
 
 
 class ServerCase(unittest.TestCase):
@@ -534,6 +588,14 @@ class ChooserTest(SpatialCase):
         setattr(owner, name, lambda: False)
         self.run_clock(120)
         self.assertGreater(len(self.performs()), played + 1)
+
+    def test_a_new_character_does_not_make_way_for_the_window_that_covered_the_last_one(self):
+        self.spatial.window_scene.covering = lambda: True
+        self.spatial.poll()
+        del self.spatial.window_scene.covering
+        self.assertTrue(self.spatial.gave_way(self.now))
+        self.spatial.use_motion(MotionChooser(PACK))
+        self.assertFalse(self.spatial.gave_way(self.now))
 
     def test_a_clip_no_renderer_answers_makes_way_for_the_next_once_it_lapses(self):
         self.spatial.poll()
@@ -937,6 +999,11 @@ class HandoverTest(SpatialCase):
         answer(sit, "running")
         self.run_clock(1)
         self.assertEqual(within(), ["sit_sp"])
+        [record] = [r for r in self.spatial.active.values() if r["behavior"]["type"] == "sit"]
+        self.assertTrue(self.spatial.submit(record["spec"], self.s, self.now, renews=record)[0])
+        told = [b for b in self.spatial.running() if b["type"] == "sit" or "within" in b]
+        self.assertEqual([b["type"] for b in told], ["sit", "perform"], "the renderer takes a motion only after its seat")
+        self.assertEqual(told[1]["within"], told[0]["behavior_id"])
 
     def test_a_gesture_plays_to_its_end_also_when_her_speech_ends_before_it(self):
         root = tempfile.mkdtemp()

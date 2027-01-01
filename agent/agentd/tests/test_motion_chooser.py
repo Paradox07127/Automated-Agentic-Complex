@@ -8,6 +8,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from fake_body import Show  # noqa: E402
+from c1 import CHAIN_MAX  # noqa: E402
 from c1_files import check_message  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 from observation.spatial import _reactions  # noqa: E402
@@ -883,6 +884,18 @@ class MotionSettingsTest(unittest.TestCase):
                                         "reactions": reactions}), [])
         self.assertEqual([[row["clip"] for row in reactions[trigger]] for trigger in ("click", "pat")], [["tap"], ["pat_react"]])
         self.assertTrue({"nod", "shrug", "stretch"} <= (shown := self.clips(Show(chooser))) and long not in shown, shown)
+
+    def test_a_reaction_no_message_holds_leaves_the_others_alone(self):
+        row = [f"row_{i}" for i in range(CHAIN_MAX + 2)]
+        add_clips(self.pack, {"brief": (1.0, False, "stand", "stand", {"next": "nod"}),
+                              **{c: (1.0, False, "stand", "stand", {"next": to} if to else {}) for c, to in zip(row, [*row[1:], None])}})
+        edit(self.pack, "animation/pose-families.json", lambda d: d["clips"].update({c: d["clips"]["nod"] for c in ("brief", *row)}))
+        chooser = MotionChooser(self.pack, links={"brief": {"hold_seconds": 0}})
+        chooser.set_motion_overrides({"click.single": [{"clip": c, "weight": 1} for c in (row[0], "brief", "tap")]}, {})
+        reactions = _reactions(chooser, True, "stand")
+        self.assertEqual(check_message({"event": "snapshot", "epoch": 1, "seq": 1, "turn_generation": 0, "character": "demo", "behaviors": [],
+                                        "reactions": reactions}), [])
+        self.assertEqual([r["clip"] for r in reactions["click"]], ["brief", "tap"])
 
     def test_a_switched_off_action_s_clips_are_never_chosen(self):
         self.assertIn("nod", self.clips(Show(MotionChooser(self.pack))))

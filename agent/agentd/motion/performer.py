@@ -301,7 +301,7 @@ class Performer:
         spec = _perform_spec("b-ml-" + secrets.token_hex(8), "motion", _library_motion(package, row), generation, trace_id,
                              asked=asked)
         if "prompt" in texts:
-            spec["receipt"] = self._count(package, row["id"])
+            spec["receipt"] = self._count(package, row["id"], trace_id)
         spec["fits"] = self._still_fits(package, row["path"])
         self.tried.offered(row["id"])
         admitted, refused = self.offer(spec)
@@ -332,10 +332,12 @@ class Performer:
         """A spec's `fits`, which Spatial asks once what it waited for is over."""
         return lambda: self._shows(package) and self.fits(path)
 
-    def _count(self, package, motion_id):
+    def _count(self, package, motion_id, trace_id):
         def receipt(phase, reason):
             if phase == "running":
                 self.tried.played(package, motion_id)
+            elif phase == "rejected":
+                self.trace("motion.fallback", trace_id, attrs={"reason": reason}, texts={})
         return receipt
 
     def _owe(self, draft, generation, ended):
@@ -583,7 +585,7 @@ class Performer:
             return {"accepted": False, "reason": "no_room"}
         spec = _perform_spec("b-ml-" + secrets.token_hex(8), "motion", _library_motion(package, row), generation,
                              new_trace_id(), source=source)
-        heard, answered, count = [], threading.Event(), self._count(package, motion_id)
+        heard, answered, count = [], threading.Event(), self._count(package, motion_id, spec["trace_id"])
 
         def receipt(phase, reason):
             heard.append((phase, reason))
@@ -854,7 +856,7 @@ class Performer:
             if kept:
                 try:
                     self._put_row(draft, clip, "chat", trim=False)
-                    spec["receipt"] = self._count(package, clip.id)
+                    spec["receipt"] = self._count(package, clip.id, trace_id)
                 except OSError as error:  # she still does it: only its reuse is lost
                     LOG.warning("motion library write failed: %r", error)
                     kept = False

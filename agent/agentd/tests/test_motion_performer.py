@@ -191,6 +191,10 @@ class PerformerTest(MotionCase):
         performer.start([("waves her right hand happily", 3.0)], 4, "trace-2", True, True)  # the library's
         performer.start([("waves her right hand happily", 3.0)], 4, "trace-3")
         self.assertEqual([spec.get("asked") for spec in offered], [True, True, None])
+        for spec in offered:  # each was told published, and may still be refused once what it waited for is over
+            spec["receipt"]("rejected", "stage")
+        self.assertEqual([(kind, trace_id, attrs["reason"]) for kind, trace_id, attrs in self.traced[-3:]],
+                         [("motion.fallback", trace_id, "stage") for trace_id in ("trace-1", "trace-2", "trace-3")])
 
     def handed_off(self):
         """(a performer whose service shares a small graphics card with her voice, the set that is not empty while she

@@ -117,12 +117,14 @@ def _reactions(chooser, standing, posture):
             if trigger == "drag_lift" and land is not None and hold is not None:
                 chain = chain[:chain.index(hold) + 1] if hold in chain else []
                 timed = {c: t for c, t in timed.items() if c in chain}
+            if len(chain) > c1.CHAIN_MAX:
+                continue
             if chain:
                 entry["chain"] = chain
             if hold is not None:
                 entry["hold"] = hold
-            if timed:
-                entry["hold_s"] = {c: round(t, 3) for c, t in timed.items()}  # the pack's float32 seconds
+            if timed := {c: s for c, t in timed.items() if (s := round(t, 3)) > 0}:  # the pack's float32 seconds
+                entry["hold_s"] = timed
             table.setdefault(trigger, []).append(entry)
     return table
 
@@ -259,11 +261,11 @@ class Spatial:
                     self.cancel(record, reason, source)
 
     def poll(self):
-        s = self._seen = self.observe()
+        s = self.observe()
         # The director reads the registry and stores outside the lock.
         facts = None if self.dancing() or not self.director.facts else self.director.facts()
         with self._lock:
-            now = self.clock()
+            self._seen, now = s, self.clock()
             if self.chooser is not None and s["voicing"] != self._voice:
                 self.motion({"kind": "voice", "on": s["voicing"]})
             for record in list(self.active.values()):
@@ -307,6 +309,8 @@ class Spatial:
             if not stale and not expired:
                 if seat is not None and (seat["phase"] not in c1.ENDED or self.posture() != "stand"
                                          or self.body_state.holder in LEAVING) or self._held_off(deferred):
+                    return
+                if "fits" in deferred and self.body_state.holder == "walk":  # its receipt comes before the place it ended in
                     return
             del self._deferred[0]
             if stale or expired:
@@ -408,7 +412,7 @@ class Spatial:
         spec = _spec('face',None,source,event,0,('full_body',),exits,hold_seconds)
         spec.update(facing_yaw=yaw,decision_reason=reason)
         if probe:
-            admitted, refused = self.admit(spec, s, self.clock())
+            admitted, refused = self.admit(spec, s)
             if not admitted:
                 return {'accepted':False,'reason':refused}
         admitted, refused, behavior_id = self._send(spec,s,self.clock())
@@ -418,24 +422,20 @@ class Spatial:
 
     def set_capabilities(self, character, capabilities):
         """The shell tells them each time the renderer has loaded her package."""
-        def end(records, reason):
-            for record in records:
-                self.cancel(record, reason, "set_capabilities")
-
         with self._lock:
             same = self.capability_character == character and self.capabilities == capabilities
             self.body_state.lost()
+            self._unsupported.clear()
+            if not same:
+                self.capability_character = character
+                self.capabilities = dict(capabilities)
+                for record in [r for r in self.active.values() if not self.capable(r["behavior"]["type"], r["behavior"]["target"])]:
+                    self.cancel(record, "switch_off", "set_capabilities")
             if any(r["phase"] is None for r in self.active.values()):  # the renderer skips one it has and begins one it lost as it loaded
                 self.publish("snapshot", self._snapshot())
-            self._unsupported.clear()
             if self.chooser is not None:
                 self._unplayable(set())
             self.director.forget()
-            if same:
-                return dict(self.capabilities)
-            self.capability_character = character
-            self.capabilities = dict(capabilities)
-            end([r for r in self.active.values() if not self.capable(r["behavior"]["type"], r["behavior"]["target"])], "switch_off")
             return dict(self.capabilities)
 
     def capable(self, kind, target):
@@ -577,10 +577,14 @@ class Spatial:
             return
         record["ended"] = None
         self.active[behavior_id] = record
-        for key in sorted(self.active, key=lambda i: self.active[i]["behavior"]["seq"]):
-            self.active.move_to_end(key)
+        self._in_order()
         if (play := record.get("play")) is not None:
             self.chooser.back(play)
+
+    def _in_order(self):
+        """The renderer takes a motion only after the seat it is within, which may be renewed under it."""
+        for key in sorted(self.active, key=lambda i: ("within" in self.active[i]["behavior"], self.active[i]["behavior"]["seq"])):
+            self.active.move_to_end(key)
 
     def trace_link(self, behavior_id, epoch):
         """(trace_id, its dispatched event, trace turn id, type); None when it was not traced in epoch."""
@@ -605,7 +609,7 @@ class Spatial:
                     "return": self.last_return and {**self.last_return, "played": list(self.last_return["played"])},
                     "motion_package": self.chooser and self.chooser.package_key}
 
-    def admit(self, spec, s, now, lapsed=()):
+    def admit(self, spec, s, lapsed=()):
         """(True, None), or (False, the first check that fails). Changes nothing. lapsed: records owning no channel."""
         with self._lock:
             kind, target, source = spec["type"], spec["target"], spec["trigger"]["source"]
@@ -702,7 +706,7 @@ class Spatial:
                     if "chain" not in clip:
                         spec["loop"] = False  # C1 has no time for a loop without a chain: it plays once
                     del spec["action"]
-            refused = self.admit(spec, s, now)[1]
+            refused = self.admit(spec, s)[1]
             if _of_user(spec) and refused in (None, "posture", "busy") and (left := self._take_from_outside()) is not None:
                 self._defer(spec, now, left)
                 return True, None
@@ -714,7 +718,7 @@ class Spatial:
                     self._defer(spec, now, seat)
                     return True, None
             self._flush_deferred(s, now)
-            refused = self.admit(spec, s, now)[1]
+            refused = self.admit(spec, s)[1]
             if (refused == "busy" and (spec.get("asked") or not self._deferred)
                     or refused == "posture" and spec.get("asked")) and self._held_off(spec):
                 self._defer(spec, now)
@@ -864,7 +868,7 @@ class Spatial:
                 if "play" in record:
                     record["play"] = None  # of the chooser before: its late reports mean nothing to this one
             self._seated = self._voice = False
-            self._user_play_until = -math.inf
+            self._user_play_until = self._covered_at = -math.inf
             self._enter, self._act, self._user_clip = chooser is not None, None, None
             self.director.reset()
             self.window_scene.reset()
@@ -1144,7 +1148,7 @@ class Spatial:
     def user_play(self, playing):
         with self._lock:
             if not playing:
-                if self._user_plays():
+                if self._user_plays() or self._user_play_until != -math.inf:
                     self._user_play_over()
                 return
             self._user_play_until = self.clock() + PLAY_START
@@ -1210,9 +1214,9 @@ class Spatial:
     def motion_step(self):
         """What she does next, when anything changed or was due; the clock time it is due again, None while only the renderer
         or an input can bring it."""
-        if self._seen is None:
-            self._seen = self.observe()
+        first = self.observe() if self._seen is None else None
         with self._lock:
+            self._seen = self._seen or first
             if self.chooser is None or self.dancing():
                 return None
             s, now = self._seen, self.clock()
@@ -1619,7 +1623,7 @@ class Spatial:
         if renews is not None:
             lapsed = [r for r in self.active.values()
                       if r is renews or r["spec"].get("within") == renews["behavior"]["behavior_id"]]
-        admitted, reason = self.admit(spec, s, now, lapsed)
+        admitted, reason = self.admit(spec, s, lapsed)
         if not admitted:
             if reason == "busy" and spec.get("chosen") and renews is None:
                 self._latch_busy(spec)
@@ -1646,7 +1650,8 @@ class Spatial:
         gone = [r for r in gone if r not in kept]
         behavior = {"behavior_id": behavior_id, "type": spec["type"], "target": spec["target"],
                     "trigger": dict(spec["trigger"]), "display_session": spec["display_session"],
-                    "turn_id": spec["turn_id"], "turn_generation": self.generation(), "priority": spec["priority"],
+                    "turn_id": spec["turn_id"], "turn_generation": spec.get("turn_generation", self.generation()),
+                    "priority": spec["priority"],
                     "expires_at_ms": spec["expires_at_ms"] if "expires_at_ms" in spec
                     else int((now + spec["lifetime"]) * 1000),
                     "channels": list(spec["channels"]), "exit": list(spec["exit"]),
@@ -1673,6 +1678,8 @@ class Spatial:
         if play is not None:
             record["play"] = play
         self.active[behavior_id] = self.records[behavior_id] = record
+        if kept:
+            self._in_order()
         while len(self.records) > KEPT + len(self.active):
             del self.records[next(i for i in self.records if i not in self.active)]
         if play is not None and renews is None:
