@@ -105,7 +105,7 @@ if sys.platform == "win32":
         argv = [shutil.which(argv[0]) or argv[0], *argv[1:]]
         return windows_batch_line(argv) if argv[0].lower().endswith((".cmd", ".bat")) else argv
 
-    def shell_quote(arg): return subprocess.list2cmdline([arg])
+    def shell_quote(arg): return f'"{arg}"' if set(arg) & set(" \t&()^;,=") else arg
 
     def reread_timezone(): pass
 

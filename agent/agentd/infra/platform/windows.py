@@ -10,6 +10,7 @@ import _winapi
 import asyncio
 from asyncio import windows_events, windows_utils
 import base64
+from contextlib import suppress
 import ctypes
 from ctypes import wintypes
 import errno
@@ -276,9 +277,9 @@ def track_group(proc):
 def signal_group(proc, force=False):
     with _jobs_lock:
         job = _jobs.get(proc)
-    if job is None:
-        raise ProcessLookupError(errno.ESRCH, "no tracked process tree")
-    _check(_kernel32.TerminateJobObject(job, 1))
+        if job is None:
+            raise ProcessLookupError(errno.ESRCH, "no tracked process tree")
+        _check(_kernel32.TerminateJobObject(job, 1))  # under the lock, or the handle can be closed and another object's by now
 
 
 def release_group(proc):
@@ -297,6 +298,7 @@ def start_group(command, **options):
             raise OSError(f"NtResumeProcess failed: {status & 0xFFFFFFFF:#x}")
     except BaseException:
         proc.kill()
+        release_group(proc)
         raise
     return proc
 
@@ -319,10 +321,10 @@ class _PipeServer(windows_events.PipeServer):
             handle = _kernel32.CreateNamedPipeW(self._address, flags, PIPE_REJECT_REMOTE_CLIENTS,
                                                 PIPE_UNLIMITED_INSTANCES, PIPE_BUFFER, PIPE_BUFFER, 0,
                                                 ctypes.byref(attributes))
+            if handle in (None, INVALID_HANDLE_VALUE):
+                raise ctypes.WinError(ctypes.get_last_error())  # LocalFree would replace the error
         finally:
             _kernel32.LocalFree(descriptor)
-        if handle in (None, INVALID_HANDLE_VALUE):
-            raise ctypes.WinError(ctypes.get_last_error())
         pipe = windows_utils.PipeHandle(handle)
         self._free_instances.add(pipe)
         return pipe
@@ -372,7 +374,8 @@ class _PipeConnection:
         overlapped.GetOverlappedResult(True)
 
     def readline(self, limit):
-        while b"\n" not in self.buffer and len(self.buffer) < limit:
+        end = self.buffer.find(b"\n") + 1
+        while not end and len(self.buffer) < limit:
             try:
                 overlapped, _ = _winapi.ReadFile(self.handle, PIPE_BUFFER, overlapped=True)
                 overlapped.GetOverlappedResult(True)
@@ -381,8 +384,10 @@ class _PipeConnection:
             chunk = overlapped.getbuffer()
             if not chunk:
                 break
+            searched = len(self.buffer)
             self.buffer += chunk
-        end = min(self.buffer.find(b"\n") + 1 or len(self.buffer), limit)
+            end = self.buffer.find(b"\n", searched) + 1
+        end = min(end or len(self.buffer), limit)
         line, self.buffer = bytes(self.buffer[:end]), self.buffer[end:]
         return line
 
@@ -452,6 +457,8 @@ class _DeadlinePipe:
         raise socket.timeout()
 
     def send(self, data):
+        if time.monotonic() >= self.deadline:  # a write that is cancelled can have arrived
+            raise socket.timeout()
         self._finish(_winapi.WriteFile(self.handle, data, overlapped=True)[0])
 
     def recv(self, size):
@@ -504,7 +511,7 @@ def store_app_folders(prefix):
             folders = []
             for name in [winreg.EnumKey(key, i) for i in range(winreg.QueryInfoKey(key)[0])]:
                 if name.startswith(prefix):
-                    with winreg.OpenKey(key, name) as package:
+                    with suppress(OSError), winreg.OpenKey(key, name) as package:
                         folders.append(winreg.QueryValueEx(package, "PackageRootFolder")[0])
             return folders
     except OSError:
@@ -535,8 +542,6 @@ def start_menu_programs(name):
                  if item.Name.casefold() == name.casefold()]
         return sorted({os.path.basename(path).lower() for path in paths if path.lower().endswith(".exe")
                        and _file_description(path).casefold() != name.casefold()})
-    except pythoncom.com_error:
-        return []
     finally:
         pythoncom.CoUninitialize()
 

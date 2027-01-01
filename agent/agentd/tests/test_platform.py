@@ -14,7 +14,7 @@ AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
 from support import link_dir, program, wait_for  # noqa: E402
 from infra.platform import (cli_command, lock_file, make_private_dir, new_group_options, release_group,
-                            signal_group, start_menu_programs, track_group, unlock_file)
+                            shell_quote, signal_group, start_menu_programs, track_group, unlock_file)
 
 # Holds an exclusive lock on argv[1] until killed; writes argv[2] once it holds it.
 HOLDER = ("import sys,time;sys.path.insert(0,{agentd!r});from infra.platform import lock_file;"
@@ -107,6 +107,16 @@ class CliCommandTests(unittest.TestCase):
                     self.assertRaises(ValueError, cli_command, ["shown", "a\nb"])
         self.assertEqual(json.loads(out), args)
 
+    @unittest.skipUnless(sys.platform == "win32", "cmd.exe")
+    def test_a_terminal_runs_a_program_whatever_its_folder_is_called(self):
+        for folder in ("plain", "a&b", "a^b", "a(b)", "a b", "a,b;c=d"):
+            with self.subTest(folder), tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / folder).mkdir()
+                path = Path(tmp) / folder / "shown.cmd"
+                path.write_text("@echo ran %1", encoding="utf-8")
+                out = subprocess.run(f'cmd.exe /d /s /c " {shell_quote(str(path))} login"', capture_output=True, timeout=30).stdout
+                self.assertEqual(out.split(), [b"ran", b"login"])
+
 
 class ConnectTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "win32", "named pipes")
@@ -124,6 +134,19 @@ class ConnectTests(unittest.TestCase):
         with self.assertRaises(OSError):
             connect_ipc(address)
         self.assertLess(time.monotonic() - start, windows.PIPE_BUSY_WAIT_S + 5)
+
+    @unittest.skipUnless(sys.platform == "win32", "named pipes")
+    def test_a_request_whose_time_is_up_is_not_written(self):
+        import _winapi
+        import infra.platform.windows as windows
+        address = rf"\\.\pipe\agentd-test-{os.getpid()}-{time.monotonic_ns()}"
+        server = _winapi.CreateNamedPipe(address, _winapi.PIPE_ACCESS_DUPLEX, _winapi.PIPE_WAIT, 1, 65536, 65536, 0, _winapi.NULL)
+        self.addCleanup(_winapi.CloseHandle, server)
+        pipe = windows.connect_ipc_until(address, time.monotonic() + 5)
+        self.addCleanup(pipe.close)
+        pipe.deadline = time.monotonic()
+        self.assertRaises(TimeoutError, pipe.send, b"click")
+        self.assertEqual(_winapi.PeekNamedPipe(server)[0], 0)
 
 
 class ApplicationsTests(unittest.TestCase):
