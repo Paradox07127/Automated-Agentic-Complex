@@ -241,6 +241,9 @@ class ModelToolTests(unittest.TestCase):
         with mock.patch.object(kit, "lends", lambda source, model, decisions, read: source["draws"][0]["mesh"].startswith("S_actor_other")):
             code, result = self.run_tool("inspect", self.vrm(), "--library", self.library.root, "--scratch", self.scratch)
         self.assertEqual((code, {row["id"]: row["materials"] for row in result["bases"]}), (0, dict(base=False, other=True)))
+        def broken(source, model, decisions, read): raise ValueError("a UV stream that cannot be read")
+        with mock.patch.object(kit, "lends", broken): code, result = self.run_tool("inspect", self.vrm(), "--library", self.library.root, "--scratch", self.scratch)
+        self.assertEqual([(row["usable"], row["reason"], row["materials"]) for row in result["bases"]], [(True, None, False)] * 2)
 
     def test_a_character_of_another_format_is_made_again_from_her_kept_model_once_her_base_is_new(self):
         self.installed()
@@ -273,6 +276,36 @@ class ModelToolTests(unittest.TestCase):
         for files, kind, member in (({"踊り.vmd": b""}, "dance", None), ({"踊り.vmd": b"", "箱.vrm": vrm}, "model", "箱.vrm")):
             code, told = self.run_tool("inspect", zip_said_utf8(self.root / "a.zip", files), "--library", self.library.root, "--scratch", self.scratch)
             self.assertEqual((code, told["kind"], told.get("member")), (0, kind, member))
+
+    def test_a_zip_without_a_body_is_what_else_it_holds(self):
+        self.base(); path = self.root / "a.zip"; moves = json.dumps(dict(animations=[dict(channels=[], samplers=[])]))
+        with zipfile.ZipFile(path, "w") as archive: archive.writestr("a.gltf", moves); archive.writestr("a.vmd", b"")
+        code, told = self.run_tool("inspect", path, "--library", self.library.root, "--scratch", self.scratch)
+        self.assertEqual((code, told["kind"], told.get("also")), (0, "dance", []))
+
+    def test_a_zip_name_an_encoding_reads_as_hidden_is_read_in_the_next(self):
+        # In GBK the second byte of the katakana so is a separator, and the name after it begins with a dot.
+        path = self.root / "a.zip"; raw = "\uff71\u30bd.pmx".encode("cp932")
+        with zipfile.ZipFile(path, "w") as archive: archive.writestr("x" * len(raw), b"")
+        path.write_bytes(path.read_bytes().replace(b"x" * len(raw), raw))
+        self.assertEqual(model_tool.contained(path, model_tool.inventory(path)), ["model"])
+
+    def test_a_scene_not_shown_is_no_body(self):
+        self.base(); folder = self.root / "two"; folder.mkdir(); (folder / "b.vrm").write_bytes(self.vrm().read_bytes())
+        (folder / "a.gltf").write_text(json.dumps(dict(scene=0, scenes=[dict(nodes=[0]), dict(nodes=[1])], nodes=[{}, dict(mesh=0)], meshes=[dict(primitives=[])])), encoding="utf-8")
+        code, told = self.run_tool("inspect", folder, "--library", self.library.root, "--scratch", self.scratch)
+        self.assertEqual((code, told["kind"], told.get("member")), (0, "model", "b.vrm"))
+
+    def test_every_model_of_a_full_list_is_named(self):
+        files = [f"{n:03}.vrm" for n in range(model_tool.ITEMS + 1)]; self.base(); folder = self.root / "many"; folder.mkdir(); data = self.vrm().read_bytes()
+        for name in files[:-1]: (folder / name).write_bytes(data)
+        inspect = lambda *args: self.run_tool("inspect", folder, *args, "--library", self.library.root, "--scratch", self.scratch)[1]["members"]  # noqa: E731
+        self.assertEqual(inspect(), files[:-1])
+        (folder / files[-1]).write_bytes(data)
+        self.assertEqual(inspect("--member", files[-1]), files[:-2] + files[-1:])
+
+    def test_the_next_id_of_a_name_is_no_windows_device_either(self):
+        with mock.patch.object(model_tool, "taken", lambda library: {"com"}): self.assertEqual(model_tool.new_id(self.library, "COM"), "com10")
 
     def test_a_motion_an_import_refuses_for_its_length_is_not_offered(self):
         import base64, struct

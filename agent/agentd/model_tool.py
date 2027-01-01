@@ -90,7 +90,9 @@ def inventory(path):
         name = item.filename
         # Without the UTF-8 flag zipfile reads cp437, where the second byte of some Chinese and Japanese letters is a backslash.
         for encoding in source.ENCODINGS if not item.flag_bits & 0x800 else ():
-            with suppress(UnicodeError): name = item.orig_filename.split("\0")[0].encode("cp437").decode(encoding).replace("\\", "/"); break
+            with suppress(UnicodeError):
+                name = item.orig_filename.split("\0")[0].encode("cp437").decode(encoding).replace("\\", "/")
+                if not source.hidden(name): break
         if not source.hidden(name): found[name] = item.file_size
     return found
 
@@ -120,7 +122,7 @@ def holds(path, member=None):
         if body or member is not None: return Held(kind, files.models, name, also + ["motion"] * (moves and single), sum(names.values()) if path.is_dir() else path.stat().st_size)
         files.sizes.clear()
     if motion and single: return Held("motion")
-    if "outfit" in also: return Held(also[0], also=also[1:])
+    if also: return Held(also[0], also=also[1:])
     fail("unsupported_model:" + ("motion" if motion else "no_mesh"), path.name)
 
 
@@ -129,7 +131,8 @@ def carries(files, member):
     if suffix not in (".glb", ".gltf", ".fbx"): return True, False
     try: doc = (content_module("model_import.fbx").document(files.file(member)) if suffix == ".fbx" else content_module("model_import.glb").document(files, member))["json"]
     except ValueError as error: code = failure(error)[0]; return code not in ("unsupported_model:motion", "unsupported_model:no_mesh"), code == "unsupported_model:motion"
-    moves = bool(doc.get("animations")); return bool(doc.get("skins") or doc.get("meshes") and not moves), moves
+    moves, drawn = bool(doc.get("animations")), [node for node in doc.get("nodes", []) if "mesh" in node]
+    return any(not moves or "skin" in node for node in drawn), moves
 
 
 def about(files, member):
@@ -152,8 +155,9 @@ def lent(package, model=None, decisions=()):
     if own_model(package.document): return "imported", set(), 0, False
     if not package.render_enabled: return "no_body", set(), 0, False
     source, manifest = (read_json(package.resolve(package.native_entry[key])) for key in ("source", "actor_archive"))
-    kit = content_module("model_import.kit")
-    return None, set(kit.borrowed(source)), len(manifest["clips"]), model is not None and kit.lends(source, model, decisions, lambda r: package.resolve(r).read_bytes())
+    kit, materials = content_module("model_import.kit"), False
+    with suppress(*BAD_PACKAGE): materials = model is not None and kit.lends(source, model, decisions, lambda r: package.resolve(r).read_bytes())
+    return None, set(kit.borrowed(source)), len(manifest["clips"]), materials
 
 
 def bases(library, wanted, current, model=None, decisions=()):
@@ -229,7 +233,7 @@ def inspected(args, folder):
     if held.kind != "model": return dict(kind=held.kind, also=held.also, **several)
     member = held.member
     out = dict(kind=held.kind, **(dict(also=held.also) if held.also else {}), **several, format=PurePosixPath(member).suffix.lower()[1:],
-               members=sorted({member, *held.models[:ITEMS - 1]}), member=member,
+               members=sorted({member, *held.models[:ITEMS - (member not in held.models[:ITEMS])]}), member=member,
                info=dict(name=None, author=None, version=None, comment=None, license={}, may_change=None, thumbnail=None),
                body=dict(bones=False, missing=[], expressions=0, eyes=False, swings=False, physics=False), left_out=[], missing_textures=[], triangles=0, bytes=held.bytes)
     model, info, wanted, decisions, files = None, None, set(), (), opened(path)
@@ -264,7 +268,7 @@ def new_id(library, name):
     stem = re.sub("[^a-z0-9]+", "", name.lower())[:32]
     if not re.search("[a-z]", stem) or DEVICES.fullmatch(stem): stem = "model_%08x" % zlib.crc32(name.encode())
     used, n, found = taken(library), 1, stem
-    while found in used: n += 1; found = stem + str(n)
+    while found in used or DEVICES.fullmatch(found): n += 1; found = stem + str(n)
     return found
 
 
