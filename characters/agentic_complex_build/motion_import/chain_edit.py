@@ -14,7 +14,7 @@ from dataclasses import replace
 from character import pack_rows
 from character_library import CHAIN_LINKS, MOTION_MAP, PackageError, need, read_json
 from motion.chooser import Entry, Pack
-from motion.edits import in_effect, laid
+from motion.edits import laid
 from ..motion_families import check_families, pooled, walk_exits
 from ..motion_graph import FILE as GRAPH, chain_starts, pack_graph
 from ..pose_family import SCHEMA as POSE_FAMILIES
@@ -174,14 +174,25 @@ def taken(package, links, edits):
 
 def change(package, links, edits):
     """links after edits, applied in order; Refused with the problems when the chains they make do not play. The chains links make
-    are not checked again, and those that wait for a clip package lacks stay."""
+    are not checked again, and those that laid leaves out of package's stay, but for those that would take the edits' own out with them."""
     chains = Chains(package, links)
     entries, problems = chains.edited(edits)
     if problems: raise Refused(problems)
-    now = in_effect(links, chains.clips.keys())
-    changed = {clip: kept for clip, fields in links.items() if (kept := {f: v for f, v in fields.items() if f not in now.get(clip, {})})}
+    shipped, before, changed = chains.shipped['clips'], chains.mapping['clips'], {}
     for clip, row in entries.items():
-        was = chains.shipped['clips'].get(clip, {})
+        was = shipped.get(clip, {})
         fields = {field: row.get(field) for field in CHAIN_LINKS if row.get(field) != was.get(field)}
-        if fields: changed[clip] = {**changed.get(clip, {}), **fields}
-    return changed
+        if fields: changed[clip] = fields
+    def beside(waiting): return {clip: {**waiting.get(clip, {}), **changed.get(clip, {})} for clip in {**waiting, **changed}}
+    def same(waiting): return laid(chains.shipped, beside(waiting), chains.clips.keys()) == played
+    played, waiting = laid(chains.shipped, changed, chains.clips.keys()), {}
+    for clip, fields in links.items():
+        now, then = (rows.get(clip, {}) for rows in (before, entries))
+        left = {f: v for f, v in fields.items() if (clip not in chains.clips or now.get(f) != v) and then.get(f) == now.get(f)}
+        if left: waiting[clip] = left
+    if not same(waiting):
+        kept = {}
+        for clip, left in waiting.items():
+            if same({**kept, clip: left}): kept[clip] = left
+        waiting = kept
+    return beside(waiting)

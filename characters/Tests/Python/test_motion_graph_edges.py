@@ -75,6 +75,16 @@ class ChainProposalTest(unittest.TestCase):
                                  "game_loop": {"next": "c"}, "own_loop": {"next": "c"}})
         self.assertEqual(self.change(links, {"op": "set", "clip": "own_loop", "hold": 2}), {**links, "own_loop": {"next": "c", "hold_seconds": 2}})
 
+    def test_a_link_that_a_new_version_of_her_package_closes_into_a_cycle_waits(self):
+        """agentd leaves it out as long as her package leads the other way; a change made meanwhile may not delete it."""
+        links = {"b": {"next": "a"}, "own_loop": {"hold_seconds": 3}}
+        self.assertEqual(self.change(links, {"op": "set", "clip": "own_loop", "hold": 4}), {"b": {"next": "a"}, "own_loop": {"hold_seconds": 4}})
+        # Of two that agentd would leave out together the one made now counts.
+        self.assertEqual(self.change(links, {"op": "insert", "chain": "a", "index": 1, "clip": "game_loop"}),
+                         {"own_loop": {"hold_seconds": 3}, "a": {"next": "game_loop"}, "game_loop": {"next": "b"}})
+        self.assertEqual(self.change(links, {"op": "insert", "chain": "a", "index": 2, "clip": "game_loop"}),
+                         {"own_loop": {"hold_seconds": 3}, "b": {"next": "game_loop"}, "game_loop": {"next": "c"}})
+
     def test_a_clip_that_would_be_no_motion_of_its_own_any_more_is_not_taken(self):
         """The renderer refuses an action row whose first clip starts no chain."""
         from agentic_complex_build.motion_import import chain_edit
