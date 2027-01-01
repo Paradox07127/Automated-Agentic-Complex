@@ -214,21 +214,22 @@ class Scene:
     order: node -> bone index.  drawn: node -> the indices of its meshes.  world: each node's rest matrix in the file's axes."""
 
     def __init__(self, source, turn):
-        doc = self.doc = source['json']; self.turn = turn; accessors = gltf.Accessors(source); read = accessors.read; parent = gltf.parents(doc); self.world = gltf.world(doc, {}, 1)[0]; self.left_out = left_out(source)
+        doc = self.doc = source['json']; self.turn = turn; read = gltf.Accessors(source).read; parent = gltf.parents(doc); self.world = gltf.world(doc, {}, 1)[0]; self.left_out = left_out(source)
         # Parents first.
         sequence = gltf._order(doc['nodes'], parent); self.order = np.empty(len(parent), int); self.order[sequence] = np.arange(len(parent))
         self.bones = [Bone(title(doc['nodes'][i], str(i)), int(self.order[parent[i]]) if parent[i] >= 0 else -1, turn@self.world[i][:3, 3]) for i in sequence]
-        self.meshes, self.drawn, shown = [], {}, set()
+        self.meshes, self.drawn, held = [], {}, 0
         for i, node in enumerate(doc['nodes']):
             if 'mesh' not in node:continue
             mesh = doc['meshes'][node['mesh']]; primitives = [q for q in mesh['primitives'] if q.get('mode', 4) in (4, 5, 6) and 'POSITION' in q['attributes']]
             if len(primitives) < len(mesh['primitives']):self.left_out.append('primitive:'+title(mesh, ''))
-            if node['mesh'] in shown:
-                # Each node that shows a mesh holds its own copy of it, which the next read refuses past the budget; it holds the accessors once.
-                held = {k for q in primitives for k in (q.get('indices'), *q['attributes'].values(), *(k for t in q.get('targets', []) for k in t.values())) if k is not None}
-                accessors.left -= sum(doc['accessors'][k]['count']*gltf.WIDTHS[doc['accessors'][k]['type']]*8 for k in held)
-            shown.add(node['mesh']); primitives = [q for q in primitives if doc['accessors'][q.get('indices', q['attributes']['POSITION'])]['count'] >= 3]
-            new = [m for q in primitives if len((m := primitive(read, doc, i, q, self.world, self.order, turn, self.left_out)).triangles)]
+            primitives = [q for q in primitives if doc['accessors'][q.get('indices', q['attributes']['POSITION'])]['count'] >= 3]; new = []
+            for q in primitives:
+                m = primitive(read, doc, i, q, self.world, self.order, turn, self.left_out)
+                if not len(m.triangles):continue
+                # Meshes may share accessors; each holds its own copy of them.
+                new.append(m); held += sum(a.nbytes for a in (m.positions, m.normals, m.uvs, m.joints, m.weights, m.triangles, *(a for key in m.morphs.values() for a in key)))
+                if held > gltf.MAX_DECODED:raise bad_model('too_large', m.name)
             self.drawn[i] = range(len(self.meshes), len(self.meshes)+len(new)); self.meshes += new
 
     def bone(self, node):
@@ -249,11 +250,11 @@ class Scene:
         radius) a bone."""
         chain, rows = nodes[:1], values[:1]
         for b, row in zip(nodes[1:], values[1:]):
-            # A file may leave out bones between two joints.
+            # A file may leave out bones between two joints; they move as the one before them.
             between = [b]
             while self.bones[between[-1]].parent > chain[-1]:between.append(self.bones[between[-1]].parent)
             if self.bones[between[-1]].parent != chain[-1]:raise bad_model('spring', name)
-            chain += between[::-1]; rows += [row]*len(between)
+            chain += between[::-1]; rows += rows[-1:]*(len(between)-1)+[row]
         stiffness, way, power, drag, radius = (np.array(v, float) for v in zip(*rows)); return Spring(name, chain, stiffness, way@self.turn.T*power[:, None], drag, radius, colliders)
 
     def image(self, source, index):

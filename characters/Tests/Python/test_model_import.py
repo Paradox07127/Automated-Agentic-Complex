@@ -130,7 +130,7 @@ class ModelImport(unittest.TestCase):
         self.assertEqual(new.materials[0].color.shape, (2, 2, 4)); self.assertEqual(tuple(new.materials[0].color[0, 0]), (*SKIN, 255))
 
     def test_both_vrm_versions_read_one_spring_and_collider(self):
-        def swing(legacy):
+        def swing(legacy, named=(0, 1, 2), tip={}):
             def edit(doc):
                 back = 1 if legacy else -1; n = len(doc['nodes']); head = next(i for i, node in enumerate(doc['nodes']) if node['name'] == 'head')
                 doc['nodes'][head].setdefault('children', []).append(n); hair = [dict(name=f'hair{i}', translation=[0, -.07, .07*back if not i else 0]) for i in range(3)]
@@ -144,7 +144,7 @@ class ModelImport(unittest.TestCase):
                 else:
                     joint = dict(stiffness=2, gravityPower=.5, dragForce=.3, hitRadius=.01)
                     doc['extensions']['VRMC_springBone'] = dict(colliders=[dict(node=head, shape=dict(sphere=dict(offset=[0, .1, .02], radius=.09)))], colliderGroups=[dict(colliders=[0])],
-                                                                springs=[dict(joints=[dict(joint, node=n+i) for i in range(3)], colliderGroups=[0])])
+                                                                springs=[dict(joints=[dict(joint, node=n+i, **(tip if i == 2 else {})) for i in named], colliderGroups=[0])])
             return self.model(legacy, edit=edit)
         self.assertEqual(swing(True).look.inner, (90, 8))
         for model in (swing(False), swing(True)):
@@ -153,6 +153,8 @@ class ModelImport(unittest.TestCase):
             np.testing.assert_allclose(places, head+[(0, -.07*k, -.07) for k in (1, 2, 3)], atol=1e-5)
             np.testing.assert_allclose(collider.start, head+(0, .1, .02), atol=1e-5); self.assertEqual((collider.bone, spring.colliders), (model.humanoid['head'], [0]))
             np.testing.assert_allclose(np.c_[spring.stiffness, spring.gravity, spring.drag, spring.radius], np.tile((2, 0, -.5, 0, .3, .01), (3, 1)), atol=1e-6)
+        # A bone the file leaves out moves as the joint above it: the tip's own numbers move nothing.
+        np.testing.assert_allclose(swing(False, (0, 2), dict(stiffness=42)).springs[0].stiffness, (2, 2, 42))
 
     def test_what_a_vrm_file_asks_for_and_does_not_get_is_told(self):
         def aims(doc):doc['nodes'][0].setdefault('extensions', {})['VRMC_node_constraint'] = dict(constraint=dict(aim=dict(source=1)))
@@ -208,6 +210,17 @@ class ModelImport(unittest.TestCase):
         self.assertEqual(self.model(edit=lambda doc: doc['extensions']['VRMC_vrm']['meta'].update(name='a\ud800')).info.name, 'a\ufffd')
         self.assertEqual(self.model(edit=lambda doc: doc['extensions']['VRMC_vrm']['meta'].update(authors=['a\ud800'])).info.author, 'a\ufffd')
         for name, may in (('CC_BY', True), ('CC_BY_ND', False), ('CC-BY-ND-4.0', False)):self.assertIs(self.model(True, edit=lambda doc: doc['extensions']['VRM'].update(meta=dict(licenseName=name))).info.may_change, may)
+
+    def test_what_meshes_hold_is_bounded_where_they_share_their_data(self):
+        face = self.model().meshes[0]; one = sum(a.nbytes for a in (face.positions, face.normals, face.uvs, face.joints, face.weights, face.triangles))
+        def again(doc):doc['meshes'][0]['primitives'] *= 40
+        def unread(doc):
+            # A second look at a mesh with a colour nobody can read is no error either.
+            doc['accessors'].append(dict(componentType=5126, count=24, type='ODD')); doc['meshes'][0]['primitives'][0]['attributes']['COLOR_0'] = len(doc['accessors'])-1; doc['nodes'].append(dict(mesh=0, skin=0))
+        with mock.patch.object(gltf_scene.gltf, 'MAX_DECODED', 20*one):
+            self.model()
+            with self.assertRaisesRegex(ValueError, 'too_large'):self.model(edit=again)
+        self.assertEqual(len(self.model(edit=unread).meshes), 3)
 
     def test_a_strip_of_no_triangles_leaves_the_rest_of_the_model(self):
         def nothing(doc):
