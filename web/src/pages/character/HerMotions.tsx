@@ -11,7 +11,7 @@ import { Btn, Empty, IconBtn, Pill, ReadIssue, SecHead } from '../../ui';
 import { DarkRow, GameSeg } from '../../ui/game';
 import type { MotionsLibraryItemResponse } from '../../bridge/agentd-routes.generated';
 import { forgetHerMotion, herMotionReason, keepHerMotion, nameHerMotion, readHerMotions } from './api';
-import { failed } from './operatorScene';
+import { failed, playMotion } from './operatorScene';
 import { go } from './Side';
 import styles from './HerMotions.module.css';
 
@@ -20,7 +20,7 @@ interface HerMotionsProps {
   stamp: number;
   toast: Toast;
   selected: string | null;
-  onSelect: (m: { id: string; seconds: number; prompt: string } | null) => void;
+  onSelect: (m: { id: string; prompt: string } | null) => void;
   /** Shows an imported one in the motion library, which plays it. */
   onTable: (id: string) => void;
   /** Why both plug-ins that make motions are off: agentd then refuses to play or add one. */
@@ -45,7 +45,7 @@ export function HerMotions(p: HerMotionsProps) {
   useEffect(again, [p.stamp]);
   const [dialog, setDialog] = useState<MotionEdit | null>(null);
   const [addingId, setAddingId] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   // null: the first group that has any.
   const [view, setView] = useState<View | null>(null);
   const [seen, setSeen] = useState<string | null>(null);
@@ -64,49 +64,43 @@ export function HerMotions(p: HerMotionsProps) {
   }, [lost]);
 
   const show = (m: MotionsLibraryItemResponse) => {
-    p.onSelect({ id: m.id, seconds: m.length_s, prompt: m.title });
-    void getBridge().avatar.preview.playGenerated(m.id).catch((e: unknown) => {
+    p.onSelect({ id: m.id, prompt: m.title });
+    void playMotion(m.id, p.toast).catch((e: unknown) => {
       failed(t('generate.play'), p.toast)(e);
       again();
     });
   };
   const rowOf = (key: 'keep' | 'unkeep' | 'remove' | 'rename' | 'add', id: string) => `motion:${key === 'unkeep' ? 'keep' : key}:${id}`;
   const fail = (key: Parameters<typeof rowOf>[0], reason: string, id: string) => p.toast(t(`herMotions.failed.${key}`, { reason }), { severity: 'danger', about: [rowOf(key, id)] });
-  const over = (id: string) => () => {
-    setBusyId((cur) => (cur === id ? null : cur));
-    again();
+  const hold = (id: string) => setBusy((ids) => new Set(ids).add(id));
+  // Held until the list read after the change is here: its old row would send the same change again.
+  const over = (id: string) => async () => {
+    await list.refetch();
+    setBusy((ids) => new Set([...ids].filter((x) => x !== id)));
   };
   const keep = (m: MotionsLibraryItemResponse) => {
-    setBusyId(m.id);
+    hold(m.id);
     void keepHerMotion(m.id, !m.kept).then(() => settled([rowOf('keep', m.id)]), (e: unknown) => fail(m.kept ? 'unkeep' : 'keep', herMotionReason(e), m.id)).finally(over(m.id));
   };
-  const add = (m: MotionsLibraryItemResponse) => {
-    setAddingId(m.id);
-    void getBridge().character.addHerMotion(p.character, m.id, m.title).then((r) => {
-      if (!r.ok) return fail('add', motionImportReason(r.reason, r.detail), m.id);
-      settled([rowOf('add', m.id)]);
-      p.toast(t('herMotions.added', { title: r.action.title }));
-      library.refresh();
-    }, (e: unknown) => fail('add', herMotionReason(e), m.id)).finally(() => setAddingId(null));
-  };
-  /** Opens 动作编排 asking for its occasion, once it is in her table. */
-  const putInto = async (m: MotionsLibraryItemResponse) => {
-    if (m.action !== null) return go({ pane: 'chain', sel: m.action });
+  /** Puts it into her table, then `then` with its row there. */
+  const add = async (m: MotionsLibraryItemResponse, then: (action: { id: string; title: string }) => void) => {
     setAddingId(m.id);
     try {
       const r = await getBridge().character.addHerMotion(p.character, m.id, m.title);
       if (!r.ok) return fail('add', motionImportReason(r.reason, r.detail), m.id);
       settled([rowOf('add', m.id)]);
       library.refresh();
-      if (here.current) go({ pane: 'chain', sel: r.action.id });
+      then(r.action);
     } catch (e) {
       fail('add', herMotionReason(e), m.id);
     } finally {
       setAddingId(null);
     }
   };
+  /** Opens 动作编排 asking for its occasion. */
+  const chain = (sel: string) => go({ pane: 'chain', sel });
   const drop = (id: string) => {
-    setBusyId(id);
+    hold(id);
     void forgetHerMotion(id).then(() => {
       settled([rowOf('remove', id)]);
       if (id === selected.current) p.onSelect(null);
@@ -114,7 +108,7 @@ export function HerMotions(p: HerMotionsProps) {
   };
 
   const rename = (id: string, title: string) => {
-    setBusyId(id);
+    hold(id);
     void nameHerMotion(id, title).then(() => settled([rowOf('rename', id)]), (e: unknown) => fail('rename', herMotionReason(e), id)).finally(over(id));
   };
 
@@ -168,7 +162,7 @@ export function HerMotions(p: HerMotionsProps) {
       ) : (
         <div className={styles.list} role="list" aria-label={t(`herMotions.${at}`)}>
           {at === 'imported' && imported.map((m) => (
-            <div key={m.id} role="listitem" data-her-motion={m.id} data-source="imported">
+            <div key={m.id} role="listitem" data-her-motion={m.id}>
               <DarkRow
                 compact
                 title={<span className={styles.name}>{m.title}</span>}
@@ -179,7 +173,7 @@ export function HerMotions(p: HerMotionsProps) {
             </div>
           ))}
           {at !== 'imported' && (at === 'kept' ? kept : recent).map((m) => (
-            <div key={m.id} role="listitem" data-her-motion={m.id} data-source={m.source} data-kept={m.kept || undefined}>
+            <div key={m.id} role="listitem" data-her-motion={m.id}>
               <DarkRow
                 compact
                 title={<span className={styles.name} title={m.prompt}>{m.title}</span>}
@@ -194,15 +188,15 @@ export function HerMotions(p: HerMotionsProps) {
               {open === m.id && (
                 <div className={styles.keys}>
                   {m.kept && m.action === null && (
-                    <Btn size="sm" loading={addingId === m.id} disabled={offFor(m) != null || addingId != null || busyId === m.id} disabledReason={offFor(m) ?? (addingId != null ? t('herMotions.adding') : undefined)} onClick={() => add(m)}>
+                    <Btn size="sm" loading={addingId === m.id} disabled={offFor(m) != null || addingId != null || busy.has(m.id)} disabledReason={offFor(m) ?? (addingId != null ? t('herMotions.adding') : undefined)} onClick={() => void add(m, (action) => p.toast(t('herMotions.added', { title: action.title })))}>
                       {t('herMotions.addToTable')}
                     </Btn>
                   )}
-                  <Btn size="sm" disabled={offFor(m) != null || addingId != null || busyId === m.id} disabledReason={offFor(m) ?? (addingId != null ? t('herMotions.adding') : undefined)} onClick={() => void putInto(m)}>
+                  <Btn size="sm" disabled={offFor(m) != null || addingId != null || busy.has(m.id)} disabledReason={offFor(m) ?? (addingId != null ? t('herMotions.adding') : undefined)} onClick={() => (m.action !== null ? chain(m.action) : void add(m, (action) => here.current && chain(action.id)))}>
                     {t('herMotions.putInto')}
                   </Btn>
-                  <IconBtn icon="star" size="sm" label={m.kept ? t('herMotions.unkeep') : t('herMotions.keep')} pressed={m.kept} disabled={!m.playable || busyId === m.id || addingId === m.id} disabledReason={!m.playable ? t('herMotions.oldBody') : addingId === m.id ? t('herMotions.adding') : undefined} onClick={() => keep(m)} />
-                  {keys(m.id, m.title, busyId === m.id || (m.action !== null && library.busy), addingId === m.id ? t('herMotions.adding') : undefined)}
+                  <IconBtn icon="star" size="sm" label={m.kept ? t('herMotions.unkeep') : t('herMotions.keep')} pressed={m.kept} disabled={!m.playable || busy.has(m.id) || addingId === m.id} disabledReason={!m.playable ? t('herMotions.oldBody') : addingId === m.id ? t('herMotions.adding') : undefined} onClick={() => keep(m)} />
+                  {keys(m.id, m.title, busy.has(m.id) || (m.action !== null && library.busy), addingId === m.id ? t('herMotions.adding') : undefined)}
                 </div>
               )}
             </div>

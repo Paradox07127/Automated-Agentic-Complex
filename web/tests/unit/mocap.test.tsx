@@ -68,7 +68,7 @@ it('makes a clip of the picked video, plays it on the stage, and keeps it where 
   expect(row.kept).toBe(true);
   expect(made.textContent).toContain('已收藏到「生成」页');
   await click(screen.getByRole('button', { name: /前往生成/ }));
-  expect(shown).toHaveBeenCalledWith({ id: 'gm-1', seconds: 2, prompt: 'dance' });
+  expect(shown).toHaveBeenCalledWith({ id: 'gm-1', prompt: 'dance' });
   await click(screen.getByRole('button', { name: '取消收藏' }));
   expect(row.kept).toBe(false);
   expect(screen.getByRole('button', { name: '收藏' })).toBeTruthy();
@@ -171,15 +171,15 @@ it.each(['停止跟跳', 'the section is left', 'another character'])('ends the 
   expect(push).not.toHaveBeenCalled();
 });
 
-it('goes on following while the main window is hidden', async () => {
-  const stop = vi.spyOn(bridge.mocap, 'stopLive');
+it('goes on following while the main window is hidden, when the page draws no frames', async () => {
+  const pushed = bridge.mocap.pushFrame.bind(bridge.mocap);
+  const push = vi.spyOn(bridge.mocap, 'pushFrame').mockImplementation(async (a) => (await new Promise((r) => setTimeout(r, 5)), pushed(a)));
   render(pane(), { wrapper: WithQuery });
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+  vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(0);
   await begin();
   await screen.findByRole('button', { name: /停止跟跳/ });
-  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
-  await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
-  expect(stop).not.toHaveBeenCalled();
-  expect(screen.getByRole('button', { name: /停止跟跳/ })).toBeTruthy();
+  await waitFor(() => expect(push.mock.calls.length).toBeGreaterThan(2));
 });
 
 it('a capture still opening when the character changes is closed and sends no frame', async () => {
@@ -244,18 +244,33 @@ it('without the screen recording grant names it and leads to it, before any foll
   expect(screen.queryByText('实时跟跳已停止')).toBeNull();
 });
 
-it('names what keeps the list of screens and windows empty: she is hidden, 免打扰 is on, or there is none', async () => {
+it('names what keeps the list of screens and windows empty: there is none, she is hidden, or 免打扰 is on', async () => {
   let tell!: (s: DesktopState) => void;
   vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => ((tell = cb), () => {}));
-  vi.mocked(bridge.mocap.listSources).mockResolvedValue([]);
+  const list = vi.mocked(bridge.mocap.listSources).mockResolvedValue([]);
+  const request = vi.spyOn(bridge.agentd, 'request');
+  const checks = () => request.mock.calls.filter(([, path]) => path === '/mocap/health').length;
+  const say = (hidden: boolean, quiet: boolean) => act(async () => tell({ hidden, quiet } as DesktopState));
   render(pane(), { wrapper: WithQuery });
   const row = () => document.getElementById('set-mocap_screen')!.textContent;
-  await waitFor(() => expect(row()).toContain('未检测到可共享的屏幕或窗口'));
-  for (const [state, why] of [[{ hidden: true, quiet: false }, '请先显示角色'], [{ hidden: false, quiet: true }, '请先结束免打扰']] as const) {
-    act(() => tell(state as DesktopState));
+  await waitFor(() => expect(document.getElementById('set-mocap_screen')).toBeTruthy());
+  const off = (why: string) => {
     expect(row()).toContain(why);
     expect([isDisabled(start()), whyOff(start())]).toEqual([true, why]);
-  }
+  };
+  await say(true, false);
+  off('请先显示角色');
+  // A check can start the service.
+  expect([list.mock.calls.length, checks()]).toEqual([0, 0]);
+  await say(false, false);
+  await waitFor(() => off('未检测到可共享的屏幕或窗口，请点击「刷新画面」重试'));
+  expect([list.mock.calls.length, checks()]).toEqual([1, 1]);
+  list.mockResolvedValue([{ id: 'window:77:0', name: '私人窗口', kind: 'window', thumbnailDataUrl: '' }]);
+  await click(screen.getByRole('button', { name: '刷新画面' }));
+  await screen.findByRole('radio', { name: '私人窗口' });
+  await say(false, true);
+  off('请先结束免打扰');
+  expect(screen.queryByRole('radio', { name: '私人窗口' })).toBeNull();
 });
 
 it.each<[string, string, (m: AgenticComplexBridge['mocap']) => unknown]>([

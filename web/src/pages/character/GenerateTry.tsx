@@ -13,7 +13,7 @@ import { readServiceSetup } from '../settings/groups/Components';
 import { Btn, TextArea } from '../../ui';
 import { DarkRow, LoadBar, PowerState } from '../../ui/game';
 import { HerMotions } from './HerMotions';
-import { failed } from './operatorScene';
+import { failed, playMotion } from './operatorScene';
 import { SERVICE_COMPONENT } from '../../../../protocol/ui-bridge/components.mts';
 import { MOTION_PROMPT_MAX } from '../../../../protocol/ui-bridge/motion.mts';
 import styles from './GenerateTry.module.css';
@@ -23,7 +23,7 @@ interface GenerateTryProps {
   toast: Toast;
   stamp: number;
   selected: string | null;
-  onSelect: (m: { id: string; seconds: number; prompt: string } | null) => void;
+  onSelect: (m: { id: string; prompt: string } | null) => void;
   onTable: (id: string) => void;
 }
 
@@ -72,6 +72,11 @@ export function GenerateTry(p: GenerateTryProps) {
   const asked = useRef(0);
   const shown = useRef(p.character);
   shown.current = p.character;
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
   const { motion_generation: enabled, motion_capture: captures } = usePlugins();
   // Read again when an install of the component begins or ends.
   const installing = useRuntimeSnapshot()?.installs[SERVICE_COMPONENT.motion]?.state;
@@ -94,8 +99,8 @@ export function GenerateTry(p: GenerateTryProps) {
           if (!r.ok && r.reason === 'no_service') setSetup((s) => s && { ...s, off: true });
           if (r.ok) setMade((n) => n + 1);
           if (r.ok && shown.current === character) {
-            p.onSelect({ id: r.id, seconds: r.seconds, prompt });
-            if (!r.odd) void getBridge().avatar.preview.playGenerated(r.id).catch(failed(t('generate.play'), p.toast));
+            p.onSelect({ id: r.id, prompt });
+            if (!r.odd && here.current && !document.hidden) void playMotion(r.id, p.toast).catch(failed(t('generate.play'), p.toast));
           }
           setRun({ character, run: r.ok ? { phase: 'done', id: r.id, seconds: r.seconds, prompt, odd: r.odd } : { phase: 'failed', reason: tryReason(r.reason) } });
         },
@@ -123,7 +128,7 @@ export function GenerateTry(p: GenerateTryProps) {
         >
           {null}
         </PowerState>
-        <HerMotions character={p.character} stamp={p.stamp} toast={p.toast} selected={p.selected} onSelect={p.onSelect} onTable={p.onTable} off={enabled || captures ? undefined : offReason('motion_generation')} />
+        <HerMotions key={p.character} character={p.character} stamp={p.stamp} toast={p.toast} selected={p.selected} onSelect={p.onSelect} onTable={p.onTable} off={enabled || captures ? undefined : offReason('motion_generation')} />
       </div>
     );
   }
@@ -170,10 +175,10 @@ export function GenerateTry(p: GenerateTryProps) {
       ) : null}
       {now.phase === 'failed' && (
         <div role="alert">
-          <DarkRow mark="warn" title={t('generate.failed')} sub={now.reason} />
+          <DarkRow mark="warn" title={t('generate.failed')} sub={<span className={styles.whole}>{now.reason}</span>} />
         </div>
       )}
-      <HerMotions character={p.character} stamp={made + p.stamp} toast={p.toast} selected={p.selected} onSelect={p.onSelect} onTable={p.onTable} />
+      <HerMotions key={p.character} character={p.character} stamp={made + p.stamp} toast={p.toast} selected={p.selected} onSelect={p.onSelect} onTable={p.onTable} />
     </div>
   );
 }

@@ -3,7 +3,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
   getBridge,
-  type DesktopState,
   type MocapPicture,
   type MocapScreenSource,
 } from '../../bridge';
@@ -17,6 +16,7 @@ import { usePlugins } from '../../shell/plugins';
 import { herMotionReason, keepHerMotion, readHerMotions } from './api';
 import { useMocapVideo } from './mocapVideo';
 import { MocapView } from './MocapView';
+import { playMotion } from './operatorScene';
 import { readMocap, saveMocap, testMocap, type MocapSource } from '../settings/api';
 import { readServiceSetup } from '../settings/groups/Components';
 import { offReason, switchRoute } from '../../shell/switches';
@@ -29,7 +29,7 @@ interface MocapTryProps {
   /** The character the page shows; a clip made for another one is dropped. */
   character: string;
   /** Shows a kept clip among her motions. */
-  onShow: (m: { id: string; seconds: number; prompt: string }) => void;
+  onShow: (m: { id: string; prompt: string }) => void;
 }
 
 interface LiveStats {
@@ -125,7 +125,8 @@ export function MocapTry(p: MocapTryProps) {
   const [liveActive, setLiveActive] = useState(false);
   /** Why nothing can be followed, or what ended the follow that `began`. */
   const [fault, setFault] = useState<{ code: string; began: boolean } | null>(null);
-  const [desk, setDesk] = useState<DesktopState | null>(null);
+  /** Why the shell offers no picture (she is hidden, 免打扰 is on), null when it does; undefined until it told. */
+  const [away, setAway] = useState<'hidden' | 'quiet' | null>();
   const [liveStats, setLiveStats] = useState<LiveStats | null>(null);
   const [picture, setPicture] = useState<MocapPicture | null>(null);
   // The stream id of the follow the shell was told of and not yet of its end; the loop of an ended one stops when it is another.
@@ -161,18 +162,18 @@ export function MocapTry(p: MocapTryProps) {
   const ready = enabled && off === false;
   const optionsRead = useQuery({ queryKey: OPTIONS_KEY, enabled: ready, gcTime: 0, queryFn: readMocap });
   const options = optionsRead.data;
+  const choosing = ready && sourceMode === 'live';
   const noService = () => qc.setQueryData<Awaited<ReturnType<typeof readServiceSetup>>>(SERVICES_KEY, (s) => s && { ...s, off: true });
   // A health check can start the built-in service. Only the current setup on the open tab needs one.
   const health = useQuery({
     queryKey: ['mmd', 'mocap-health', services.dataUpdatedAt],
-    enabled: ready && !services.isFetching,
+    enabled: ready && !services.isFetching && (!choosing || away === null),
     gcTime: 0,
     staleTime: Infinity,
     queryFn: testMocap,
   });
 
   useEffect(() => () => stopLiveStream(), [p.character]);
-  useEffect(() => getBridge().desktop.onState(setDesk), []);
 
   useEffect(() => {
     const held = useMocapVideo.getState().made;
@@ -186,8 +187,17 @@ export function MocapTry(p: MocapTryProps) {
     }, () => {});
   }, []);
 
-  const choosing = ready && sourceMode === 'live';
   useEffect(() => {
+    if (!choosing) return;
+    const off = getBridge().desktop.onState((s) => setAway(s.hidden ? 'hidden' : s.quiet ? 'quiet' : null));
+    return () => (off(), setAway(undefined));
+  }, [choosing]);
+  useEffect(() => {
+    if (choosing && away !== null) {
+      setSources(null);
+      setLoadingSources(false);
+      return;
+    }
     setFault(null);
     if (!choosing) {
       stopLiveStream();
@@ -214,7 +224,7 @@ export function MocapTry(p: MocapTryProps) {
         },
       );
     return () => { current = false; };
-  }, [choosing, refresh]);
+  }, [choosing, away, refresh]);
 
   // Until the settings are read again, a clip made earlier shows.
   const now = made?.character === p.character && made.handle === video?.handle && (!options || made.hands === options.include_hands) ? made.run : ({ phase: 'idle' } as const);
@@ -259,7 +269,12 @@ export function MocapTry(p: MocapTryProps) {
           };
           return prev && (Object.keys(next) as (keyof LiveStats)[]).every((k) => prev[k] === next[k]) ? prev : next;
         });
-        await new Promise((resolve) => requestAnimationFrame(resolve));
+        // A hidden page draws no frame: each picture then waits for the one before it alone.
+        if (!document.hidden)
+          await new Promise((resolve) => {
+            requestAnimationFrame(resolve);
+            setTimeout(resolve, 1000);
+          });
       }
     } catch (e) {
       if (mine()) {
@@ -306,9 +321,7 @@ export function MocapTry(p: MocapTryProps) {
   };
 
   const play = (id: string) =>
-    void getBridge()
-      .avatar.preview.playGenerated(id)
-      .then((ok) => ok || toast(t('mocap.noStage'), { severity: 'warning' }), failed('playFailed'));
+    void playMotion(id, toast).catch(failed('playFailed'));
 
   const keep = (id: string, kept: boolean) =>
     void keepHerMotion(id, kept).then(
@@ -350,8 +363,7 @@ export function MocapTry(p: MocapTryProps) {
   const held = pluginOff ?? (busy ? t('mocap.extracting') : following ? t('mocap.lockedSource') : undefined);
   const cut = !ready ? null : health.isError ? errorReason(health.error, 'unreachable')
     : health.data?.ok === false ? mocapReason(health.data.reason ?? '', 'unreachable') : null;
-  // The shell offers no picture while she is hidden or 免打扰 is on.
-  const away = desk?.hidden ? t('settingsGroups:watch.why.hidden') : desk?.quiet ? t('settingsGroups:watch.why.quiet') : null;
+  const awayWhy = away ? t(`settingsGroups:watch.why.${away}`) : null;
   const faulty = fault && mocapReason(fault.code), denied = fault?.code === 'permission_denied';
   const noFaceModel = health.data?.face_ready === false;
   const row = (id: string, title: string, desc: string | undefined, control: ReactNode, children?: ReactNode) => (
@@ -370,7 +382,7 @@ export function MocapTry(p: MocapTryProps) {
             {t('mocap.stopLive')}
           </Btn>
         ) : (
-          <Btn variant={pluginOff ? 'secondary' : 'primary'} tail="bolt" loading={starting} disabled={pluginOff != null || cut != null || away != null || loadingSources || !sources?.length} disabledReason={pluginOff ?? cut ?? away ?? (loadingSources ? t('mocap.refreshing') : faulty ?? t('mocap.noSources'))} onClick={() => void startLive()}>
+          <Btn variant={pluginOff ? 'secondary' : 'primary'} tail="bolt" loading={starting} disabled={pluginOff != null || cut != null || awayWhy != null || loadingSources || !sources?.length} disabledReason={pluginOff ?? cut ?? awayWhy ?? (loadingSources ? t('mocap.refreshing') : faulty ?? t('mocap.noSources'))} onClick={() => void startLive()}>
             {t('mocap.startLive')}
           </Btn>
         )}
@@ -392,7 +404,7 @@ export function MocapTry(p: MocapTryProps) {
       )}
       {fault && !denied && (
         <div role="alert">
-          <DarkRow mark="warn" {...(fault.began ? { title: t('mocap.liveStopped'), sub: faulty } : { title: <span className={styles.whole}>{faulty}</span> })} />
+          <DarkRow mark="warn" {...(fault.began ? { title: t('mocap.liveStopped'), sub: <span className={styles.whole}>{faulty}</span> } : { title: <span className={styles.whole}>{faulty}</span> })} />
         </div>
       )}
     </>
@@ -445,8 +457,8 @@ export function MocapTry(p: MocapTryProps) {
           : row(
               'mocap_screen',
               t('mocap.screen'),
-              sources?.length === 0 && !loadingSources ? away ?? t('mocap.noSources') : t('mocap.screenDesc'),
-              <Btn size="sm" disabled={pluginOff != null || following || loadingSources} disabledReason={held} onClick={() => setRefresh((n) => n + 1)}>
+              awayWhy ?? (sources?.length === 0 && !loadingSources ? t('mocap.noSources') : t('mocap.screenDesc')),
+              <Btn size="sm" disabled={pluginOff != null || following || awayWhy != null || loadingSources} disabledReason={held ?? awayWhy ?? undefined} onClick={() => setRefresh((n) => n + 1)}>
                 {t(loadingSources ? 'mocap.refreshing' : 'mocap.refresh')}
               </Btn>,
               !!sources?.length && (
@@ -494,7 +506,7 @@ export function MocapTry(p: MocapTryProps) {
                   {t(now.kept ? 'character:herMotions.unkeep' : 'mocap.keep')}
                 </Btn>
                 {now.kept && (
-                  <Btn size="deck" tail="chev" onClick={() => p.onShow({ id: now.clip.id, seconds: now.clip.seconds, prompt: now.clip.title })}>
+                  <Btn size="deck" tail="chev" onClick={() => p.onShow({ id: now.clip.id, prompt: now.clip.title })}>
                     {t('mocap.toKept')}
                   </Btn>
                 )}
@@ -512,7 +524,7 @@ export function MocapTry(p: MocapTryProps) {
           )}
           {now.phase === 'failed' && (
             <div role="alert">
-              <DarkRow mark="warn" title={t('mocap.nothing')} sub={now.reason} />
+              <DarkRow mark="warn" title={t('mocap.nothing')} sub={<span className={styles.whole}>{now.reason}</span>} />
             </div>
           )}
         </>

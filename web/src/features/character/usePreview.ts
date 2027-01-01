@@ -11,6 +11,7 @@ let lookRevision = 0;
 const lookListeners = new Set<() => void>();
 /** The stage whose show the shell's one preview answers now: a stage that leaves after another showed hides nothing. */
 let owner: object | null = null;
+export const previewPlaced = () => owner !== null;
 /** The characters shown so far: the shell keeps their motion libraries and shows them again without agentd. */
 const known = new Set<string>();
 /** The states of agentd's process in which the shell answers `offline` at once; in the others it waits for agentd. */

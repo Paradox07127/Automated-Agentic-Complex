@@ -8,6 +8,7 @@ import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { MockRoute } from '../../src/mock';
 import type { Toast } from '../../src/shell/feedback';
 import { componentsBody } from '../../src/mock/components';
+import { useLivePreview } from '../../src/features/character/usePreview';
 import { GenerateTry } from '../../src/pages/character/GenerateTry';
 import { HerMotions } from '../../src/pages/character/HerMotions';
 import { toast as pushToast, ToastHost } from '../../src/shell/toast';
@@ -76,8 +77,14 @@ afterEach(() => {
 /** The page holds the pick, as Operator does. */
 function Her({ toast: say = toast }: { toast?: Toast }) {
   const [selected, setSelected] = useState<string | null>(null);
-  const onSelect = (m: { id: string; seconds: number; prompt: string } | null) => (picked(m), setSelected(m?.id ?? null));
+  const onSelect = (m: { id: string; prompt: string } | null) => (picked(m), setSelected(m?.id ?? null));
   return <HerMotions character="si" stamp={0} toast={say} selected={selected} onSelect={onSelect} onTable={shownInTable} />;
+}
+
+function PreviewStage() {
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  useLivePreview(el, { character: 'si', action: undefined, blocked: false });
+  return <div ref={setEl} data-preview-layer="" />;
 }
 
 const Try = ({ character = 'si' }) => <GenerateTry character={character} toast={toast} stamp={0} selected={null} onSelect={picked} onTable={shownInTable} />;
@@ -215,6 +222,50 @@ describe('角色的动作', () => {
     await waitFor(() => expect(items()).toHaveLength(1));
     expect(picked).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'gm-000000000000000b' }));
   });
+
+  it('holds the keys of each motion being changed until the list shows the change', async () => {
+    library[1]!.kept = true;
+    const held: Array<() => void> = [];
+    const request = bridge.agentd.request.bind(bridge.agentd);
+    vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) => {
+      if (method === 'PUT') await new Promise<void>((r) => held.push(r));
+      return request(method, path, body);
+    });
+    render(<Her />);
+    await show('收藏');
+    const star = () => within(region()).getByRole('button', { name: '取消收藏' });
+    await open('gm-000000000000000a', /A girl bows/);
+    await click(star());
+    await open('gm-000000000000000b', /A girl spins/);
+    await click(star());
+    await open('gm-000000000000000a', /A girl bows/);
+    expect(isDisabled(star())).toBe(true);
+    await act(async () => held[1]!());
+    await waitFor(() => expect(items()).toHaveLength(1));
+    expect(isDisabled(star())).toBe(true);
+  });
+
+  it('says when the preview is not there to play a motion, and nothing when the page or a newer one took it away', async () => {
+    const say = vi.fn();
+    const answers: Array<(on: boolean) => void> = [];
+    vi.spyOn(bridge.avatar.preview, 'playGenerated').mockImplementation(() => new Promise((r) => answers.push(r)));
+    const show = vi.spyOn(bridge.avatar.preview, 'show').mockResolvedValue(true);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 600, 360));
+    const page = (stage: boolean) => inQuery(<>{stage && <PreviewStage />}<Her toast={say} /></>, client);
+    const client = createQueryClient();
+    const { rerender } = mount(page(true));
+    await list();
+    await waitFor(() => expect(show).toHaveBeenCalled());
+    await open('gm-000000000000000c', /A girl waves/);
+    await open('gm-000000000000000b', /A girl spins/);
+    await act(async () => answers[0]!(false));
+    rerender(page(false));
+    await act(async () => answers[1]!(false));
+    expect(say).not.toHaveBeenCalled();
+    await open('gm-000000000000000b', /A girl spins/);
+    await act(async () => answers[2]!(false));
+    expect(say.mock.calls).toEqual([['舞台预览未显示，无法播放', { severity: 'warning' }]]);
+  });
 });
 
 const record = (mode: ServiceRecord['mode']): ServiceRecord => ({ mode, url: 'http://127.0.0.1:48830', command: [], cwd: '' });
@@ -307,7 +358,7 @@ describe('角色的动作 under 生成', () => {
     expect(box.value).toBe('挥'.repeat(300));
   });
 
-  it('makes a clip from the words, picks it and plays it once; one that lands after the character changed is dropped', async () => {
+  it('makes a clip from the words, picks it and plays it once; one that lands after the character changed is dropped, and one that lands in a hidden window is not played', async () => {
     motionOn();
     let answer: (r: { ok: true; id: string; seconds: number; odd: boolean }) => void = () => {};
     const generate = vi.spyOn(bridge.motion, 'tryGenerate').mockImplementation(() => new Promise((r) => (answer = r)));
@@ -320,12 +371,17 @@ describe('角色的动作 under 生成', () => {
     expect(generate).toHaveBeenCalledWith('开心地挥手');
     await act(async () => answer({ ok: true, id: 'gm-a', seconds: 4, odd: false }));
     expect(play.mock.calls).toEqual([['gm-a']]);
-    expect(picked.mock.calls).toEqual([[{ id: 'gm-a', seconds: 4, prompt: '开心地挥手' }]]);
+    expect(picked.mock.calls).toEqual([[{ id: 'gm-a', prompt: '开心地挥手' }]]);
     await click(key());
     rerender(inQuery(<Try character="voice_a" />, client));
     await act(async () => answer({ ok: true, id: 'gm-b', seconds: 4, odd: false }));
     expect(play).toHaveBeenCalledTimes(1);
     expect(picked).toHaveBeenCalledTimes(1);
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    await click(key());
+    await act(async () => answer({ ok: true, id: 'gm-c', seconds: 4, odd: false }));
+    expect(picked).toHaveBeenCalledTimes(2);
+    expect(play).toHaveBeenCalledTimes(1);
   });
 
   it('picks a clip that came out odd without playing it, says so there and in the list, and plays it by hand', async () => {
@@ -337,7 +393,7 @@ describe('角色的动作 under 生成', () => {
     fireEvent.change(await screen.findByRole('textbox', { name: '动作描述' }), { target: { value: '挥手' } });
     await click(screen.getByRole('button', { name: /(^|\s)生成$/ }));
     expect(await within(await screen.findByRole('group', { name: '生成的动作' })).findByText(/有点怪.*手动播放/)).toBeTruthy();
-    expect(picked).toHaveBeenLastCalledWith({ id: library[0]!.id, seconds: 4, prompt: '挥手' });
+    expect(picked).toHaveBeenLastCalledWith({ id: library[0]!.id, prompt: '挥手' });
     expect(play).not.toHaveBeenCalled();
     await list();
     expect(within(item(library[1]!.id)).queryByText('有点怪')).toBeNull();
