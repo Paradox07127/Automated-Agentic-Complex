@@ -34,12 +34,13 @@ export function Marks({ marks, view, off, onGo, onMenu }: { marks: DanceMark[]; 
 export function MarkName({ mark, onClose, onName }: { mark: DanceMark; onClose: () => void; onName: (name: string) => void }) {
   const { t } = useTranslation(['mmd', 'common']);
   const [name, setName] = useState(mark.name);
-  const save = () => onName([...name.trim()].slice(0, TITLE).join('').trim());
+  const cut = (to: string) => setName([...to].slice(0, TITLE).join(''));
+  const save = () => onName(name.trim());
   return (
     <Confirm title={t('timeline.markRename')} confirmLabel={t('common:actions.save')} onCancel={onClose} onConfirm={save}>
       <label className={dialog.field}>
         {t('timeline.markName')}
-        <input className={dialog.input} value={name} autoComplete="off" spellCheck={false} onChange={(e) => setName(e.currentTarget.value)} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && save()} />
+        <input className={dialog.input} value={name} autoComplete="off" spellCheck={false} onChange={(e) => ((e.nativeEvent as InputEvent).isComposing ? setName : cut)(e.currentTarget.value)} onCompositionEnd={(e) => cut(e.currentTarget.value)} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && save()} />
       </label>
     </Confirm>
   );

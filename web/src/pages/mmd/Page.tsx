@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { DanceLook, DanceLoop, DancesPlay, DanceView } from '../../../../protocol/ui-bridge/dances.mts';
@@ -28,7 +28,7 @@ import type { SwitchState } from '../character/useSwitch';
 import { useSettingsModel } from '../settings/model';
 import { SettingsOverlays } from '../settings/SettingsOverlays';
 import { motionImportReason, PLAY_REFUSED, playRefusedSeverity, playStopped } from '../../features/character/labels';
-import { MotionEditDialog, type MotionEdit } from '../../features/character/MotionEditDialog';
+import { RenameDialog, type Rename } from '../../features/character/MotionEditDialog';
 import { useDances } from '../../features/character/useDances';
 import { currentOf, drawnPlain, RUNTIME_DOWN, useHostCharacter, useMmdBakes } from '../../features/character/useHostCharacter';
 import { importStageLabel, useImportState } from '../../features/character/useImportState';
@@ -124,27 +124,28 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   useEffect(() => {
     if (!dropped || !dance || scanned.current === dropped) return;
     scanned.current = dropped;
+    // Its progress and its failure stand over the list.
+    setPanel('list');
     mmdImport.scan({ drop: dropped });
   }, [dropped]);
   const importing = useImportState();
   const [saving, setSaving] = useState(false);
-  const [edit, setEdit] = useState<MotionEdit | null>(null);
+  const [edit, setEdit] = useState<Rename | null>(null);
   const [removing, setRemoving] = useState<MmdEntry[] | null>(null);
   const [media, setMedia] = useState<MmdEntry | null>(null);
-  /** One after another up to the first that fails, which it tells of; resolves with those that went through. */
+  /** One after another; tells of the first that fails, and resolves with those that went through once the list has them. */
   const change = async (what: 'rename' | 'remove' | 'restore', ids: string[], call: (id: string) => Promise<Answer>) => {
     const done: string[] = [];
+    let failure: string | null = null;
     setSaving(true);
     for (const id of ids) {
       const reason = await refused(call(id));
-      if (reason !== null) {
-        toast(t(`page.${what}Failed`, { reason }), { severity: 'danger' });
-        break;
-      }
-      done.push(id);
+      if (reason === null) done.push(id);
+      failure ??= reason;
     }
+    if (failure !== null) toast(t(`page.${what}Failed`, { reason: failure }), { severity: 'danger' });
+    await refresh();
     setSaving(false);
-    void refresh();
     return done;
   };
   const rename = (id: string, title: string) => void change('rename', [id], () => getBridge().mmd.rename(id, title));
@@ -339,6 +340,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const round = useRef<string[]>([]);
   const step = (by: -1 | 1) => {
     if (desk) return void getBridge().dances.skip(by).catch(playFailed);
+    round.current = round.current.filter((id) => order.includes(id));
     const at = order.indexOf(picked?.id ?? '');
     let to = order[at < 0 ? (by === 1 ? 0 : order.length - 1) : (at + by + order.length) % order.length];
     if (loop === 'shuffle' && by === -1) to = round.current.pop() ?? to;
@@ -370,6 +372,8 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     if (!desk) return;
     giveWay();
     begun.current = undefined;
+    // The desktop starts through the view the dance has, whatever the stage was turned to.
+    camera.current.reset();
   }, [desk]);
   // Her renderer may not take one: this page asked for it, or another window did.
   const refusal = dances.state?.refused;
@@ -404,6 +408,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     plays.current += 1;
     void getBridge().dances.stop().catch(failed('page.stopFailed'));
   };
+  /** True once saved. */
   const option = async (id: string, o: Pick<MmdMedia, 'useCamera' | 'footIk'>) => {
     setSaving(true);
     await sound.saved();
@@ -411,8 +416,9 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     if (reason !== null) toast(t('inspector.offsetFailed', { reason }), { severity: 'danger' });
     // The stage takes the camera up as it plays.
     else if (staged.current === id && o.footIk !== undefined) replay();
-    setSaving(false);
     await refresh();
+    setSaving(false);
+    return reason === null;
   };
   /** The dance on the stage. */
   const staged = useRef<string>(undefined);
@@ -454,46 +460,61 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const failedSwitch = shell.sw.phase === 'failed' ? shell.sw : null;
   const framed = picked?.stage && playable && !desk && stageError === undefined;
   const cannot = picked && faulty != null ? t('page.notPlayable', { title: picked.title, why: faulty }) : null;
-  const withDeck = dance && entries.length > 0;
   const [zoomed, setZoomed] = useState(false);
+  const foot = picked && (zoomed ? 'tall' : 'low');
   const here = useRef<() => number | null>(() => null);
   // Through the camera the dance has, as saved; null when it has none.
   const own = picked?.hasCamera ? picked.useCamera : null;
   const kept = picked && dances.state?.views[picked.id];
   const camera = useRef<StageCamera>(NO_CAMERA);
   const [stageSeen, setStageSeen] = useState<StageSeen>(() => seenOf(restOf(undefined), false, false));
+  // The desktop takes a view only once she dances; one asked for while the dance is made waits for it.
+  const late = useRef<{ id: string; c: StageControl } | null>(null);
+  const seeOnDesk = (c: StageControl) => {
+    if (!onDesk) return;
+    if (run?.id === onDesk.id) controlDesk(c);
+    else late.current = { id: onDesk.id, c };
+  };
+  useEffect(() => {
+    const at = late.current;
+    if (at?.id === onDesk?.id && at?.id !== run?.id) return;
+    late.current = null;
+    if (at && at.id === onDesk?.id) controlDesk(at.c);
+  }, [onDesk?.id, run?.id]);
   /** The stage's view goes to the desktop while she dances there. */
   const see = (to: Partial<Camera>) => {
     camera.current.look(to);
-    if (desk) controlDesk({ op: 'view', view: camera.current.view() });
+    seeOnDesk({ op: 'view', view: camera.current.view() });
   };
   const keepFov = async (fov: number) => {
     const view = camera.current.view();
     // Another dance or view came on before the slider's rest was over.
     if (stageSeen.shot === null || view.fov !== fov) return false;
-    if (desk) controlDesk({ op: 'view', view });
+    seeOnDesk({ op: 'view', view });
     return true;
   };
   const seeSide = (side: Side) => see({ turn: SIDES[side][0], tilt: SIDES[side][1], pan: [0, 0] });
   const seeOwn = () => {
     if (!picked || own === null) return camera.current.reset();
-    if (!own) return void option(picked.id, { useCamera: true });
+    if (!own) return void (editOff === null ? option(picked.id, { useCamera: true }) : toast(editOff, { severity: 'warning' }));
     camera.current.reset();
-    if (desk) controlDesk({ op: 'camera', on: true });
+    seeOnDesk({ op: 'camera', on: true });
   };
   const backToStart = () => {
     camera.current.reset();
-    if (desk) controlDesk(own ? { op: 'camera', on: true } : { op: 'view', view: kept ?? null });
+    seeOnDesk(own ? { op: 'camera', on: true } : { op: 'view', view: kept ?? null });
   };
   const putOwn = (id: string, c: { look: DanceLook | null } | { view: DanceView | null }) => dances.change('look' in c ? { op: 'look', id, ...c } : { op: 'view', id, ...c }).then(() => true, (e: unknown) => {
     failed('inspector.offsetFailed')(e);
     return false;
   });
-  const saveOff = desk ? t('view.saveDesk') : stageSeen.shot === null ? t('view.saveOwn') : editOff;
+  // Not read, what a dance has of its own is unknown, and a change could not be undone.
+  const unread = dances.state === null && dances.error != null ? t('shelf.unread', { reason: shellReason(dances.error) }) : null;
+  const saveOff = desk ? t('view.saveDesk') : stageSeen.shot === null ? t('view.saveOwn') : (unread ?? (dances.state ? editOff : t('common:status.loading')));
   const keepView = async () => {
     const { id, title } = picked!, was = kept ?? null;
     if (!(await putOwn(id, { view: camera.current.view() }))) return;
-    if (own) await option(id, { useCamera: false });
+    if (own && !(await option(id, { useCamera: false }))) return;
     const undo = async () => void ((await putOwn(id, { view: was })) && own && (await option(id, { useCamera: true })));
     toast(t('view.saved', { title }), { action: { label: t('common:actions.undo'), onClick: () => void undo() } });
   };
@@ -507,8 +528,8 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const besides = order.some((id) => id !== picked?.id);
 
   return (
-    <div ref={opRef} className={`${opStyles.op} ${styles.sized} ${styles.page}`} data-page="mmd" data-view="mmd" data-foot={withDeck ? (zoomed ? 'tall' : 'low') : undefined}>
-      {shell.ground && createPortal(<Backdrop deck={withDeck} />, shell.ground)}
+    <div ref={opRef} className={`${opStyles.op} ${styles.sized} ${styles.page}`} data-page="mmd" data-view="mmd" data-foot={foot}>
+      {shell.ground && createPortal(<Backdrop foot={foot} />, shell.ground)}
       <ReadIssue shell q={list} what={t('reads.library')} />
       {/* The stage says that the dance is being made, which this read waits for too. */}
       {(!picked || bakes[picked.id] === undefined) && <ReadIssue shell q={detailQ} what={t('reads.detail')} />}
@@ -527,6 +548,8 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
               making={picked ? (bakes[picked.id] ?? null) : null}
               request={request}
               onLive={() => {
+                // A stage that has just opened starts at 1.
+                controlStage({ op: 'rate', rate: speed });
                 const now = `${current} ${picked?.id}`, from = placed?.trim?.from;
                 // A dance's first load stands at the file's start.
                 if (playable && begun.current !== now) {
@@ -565,7 +588,8 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
             ) : (
               <>
               <GameSeg label={t('panel.aria')} size="sm" width="auto" options={PANELS.map((value) => ({ value, label: t(`panel.${value}`) }))} value={panel} onChange={(v) => setPanel(v as Panel)} />
-              {panel === 'look' && native && <LookPanel key={picked?.id} native={native} model={settings} title={picked?.title ?? null} own={(picked && dances.state?.looks[picked.id]) ?? null} onOwn={(look) => putOwn(picked!.id, { look })} plain={plain} />}
+              {panel === 'look' && unread && <p className={styles.why}>{unread}</p>}
+              {panel === 'look' && native && (!picked || dances.state) && <LookPanel key={picked?.id} native={native} model={settings} title={picked?.title ?? null} own={(picked && dances.state?.looks[picked.id]) ?? null} onOwn={(look) => putOwn(picked!.id, { look })} plain={plain} />}
               {panel === 'camera' && picked && (
                 <CameraPanel seen={stageSeen} own={own} saved={kept} editOff={editOff} onOwn={(on) => void option(picked.id, { useCamera: on })}
                   onFov={(fov) => camera.current.look({ fov })} onFovRest={keepFov} onForget={() => void forgetView()} />
@@ -574,6 +598,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
               <Shelf
                 ref={shelf}
                 entries={ch ? list.data : undefined}
+                unread={list.isError}
                 current={current}
                 dances={dances}
                 shown={picked?.id}
@@ -600,7 +625,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
               </>
             )}
           </section>
-          {withDeck && (
+          {picked && placed && (
             <Deck
               entry={picked}
               detail={detailQ.data ?? null}
@@ -616,7 +641,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
               place={track}
               sides={desk ? (dances.state?.sides ?? { previous: false, next: false }) : { previous: besides, next: besides }}
               placed={placed}
-              onPlaced={(to) => picked && sound.set(picked, { ...sound.of(picked), ...to })}
+              onPlaced={(to) => sound.set(picked, { ...sound.of(picked), ...to })}
               editOff={editOff}
               queue={dances.state}
               onQueue={(c) => void (asking.current = dances.change(c).catch(failed('inspector.offsetFailed')))}
@@ -624,15 +649,18 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
               here={here}
               onZoomed={setZoomed}
               onStep={step}
-              onFind={() => shelf.current?.find()}
-              onPlay={() => play(shelf.current?.playOf() ?? (queued.includes(picked!.id) ? { start: picked!.id } : { ids: can, from: 'all', start: picked!.id }))}
+              onFind={() => {
+                flushSync(() => setPanel('list'));
+                shelf.current?.find();
+              }}
+              onPlay={() => play(shelf.current?.playOf() ?? (queued.includes(picked.id) ? { start: picked.id } : { ids: can, from: 'all', start: picked.id }))}
               onStop={stop}
             />
           )}
         </>
       )}
       <Rail value="mmd" onGo={goTo} />
-      {edit && <MotionEditDialog edit={edit} removeNote={t('page.removeNote')} onEdit={setEdit} library={{ rename, remove: () => {} }} />}
+      {edit && <RenameDialog edit={edit} onEdit={setEdit} rename={rename} />}
       {removing && (
         <Confirm
           danger

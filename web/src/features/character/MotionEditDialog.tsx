@@ -10,35 +10,41 @@ export const titleOk = (t: string) => {
   return n >= 1 && n <= TITLE;
 };
 
-export type MotionEdit = { kind: 'rename'; id: string; title: string } | { kind: 'remove'; id: string };
+export interface Rename { kind: 'rename'; id: string; title: string }
+export type MotionEdit = Rename | { kind: 'remove'; id: string };
 
-export function MotionEditDialog({ edit, removeNote, onEdit, library }: { edit: MotionEdit; removeNote: string; onEdit: (e: MotionEdit | null) => void; library: Pick<MotionLibrary, 'rename' | 'remove'> }) {
+export function RenameDialog({ edit, onEdit, rename }: { edit: Rename; onEdit: (e: Rename | null) => void; rename: MotionLibrary['rename'] }) {
   const { t } = useTranslation(['features', 'common']);
   const close = () => onEdit(null);
   const saveTitle = (title: string) => {
     if (!titleOk(title)) return;
     close();
-    library.rename(edit.id, title.trim());
+    rename(edit.id, title.trim());
   };
 
-  if (edit.kind === 'rename')
-    return (
-      <Confirm title={t('character.motionEdit.rename')} confirmLabel={t('common:actions.save')} off={titleOk(edit.title) ? null : t('character.motionImport.bad_title')} onCancel={close} onConfirm={() => saveTitle(edit.title)}>
-        <label className={dialog.field}>
-          {t('character.motionEdit.name')}
-          <input
-            className={dialog.input}
-            value={edit.title}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(e) => onEdit({ ...edit, title: e.currentTarget.value })}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.nativeEvent.isComposing) saveTitle(edit.title);
-            }}
-          />
-        </label>
-      </Confirm>
-    );
+  return (
+    <Confirm title={t('character.motionEdit.rename')} confirmLabel={t('common:actions.save')} off={titleOk(edit.title) ? null : t('character.motionImport.bad_title')} onCancel={close} onConfirm={() => saveTitle(edit.title)}>
+      <label className={dialog.field}>
+        {t('character.motionEdit.name')}
+        <input
+          className={dialog.input}
+          value={edit.title}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(e) => onEdit({ ...edit, title: e.currentTarget.value })}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) saveTitle(edit.title);
+          }}
+        />
+      </label>
+    </Confirm>
+  );
+}
+
+export function MotionEditDialog({ edit, removeNote, onEdit, library }: { edit: MotionEdit; removeNote: string; onEdit: (e: MotionEdit | null) => void; library: Pick<MotionLibrary, 'rename' | 'remove'> }) {
+  const { t } = useTranslation(['features', 'common']);
+  const close = () => onEdit(null);
+  if (edit.kind === 'rename') return <RenameDialog edit={edit} onEdit={onEdit} rename={library.rename} />;
   return (
     <Confirm
       danger

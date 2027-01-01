@@ -30,7 +30,7 @@ function Host(props: Partial<ShelfProps>) {
   const dances = useDances(true);
   return (
     <>
-      <Shelf entries={LIBRARY} current="her" dances={dances} shown={undefined} playing={false} desk={false} playOff={null} editOff={null} importKey={null} importFirst={null} status={null} offsets={() => null} {...calls} {...props} />
+      <Shelf entries={LIBRARY} unread={false} current="her" dances={dances} shown={undefined} playing={false} desk={false} playOff={null} editOff={null} importKey={null} importFirst={null} status={null} offsets={() => null} {...calls} {...props} />
       <ToastHost />
     </>
   );
@@ -47,8 +47,10 @@ const tab = (name: RegExp) => screen.getByRole('tab', { name });
 async function mount(props: Partial<ShelfProps> = {}) {
   await save({ op: 'create', id: 'work', name: '工作', ids: ['a', 'b', 'gone', 'c', 'd'] });
   await save({ op: 'create', id: 'girls', name: '女团', ids: ['d'] });
-  render(<QueryClientProvider client={createQueryClient()}><Host {...props} /></QueryClientProvider>);
+  const client = createQueryClient(), page = (more: Partial<ShelfProps>) => <QueryClientProvider client={client}><Host {...props} {...more} /></QueryClientProvider>;
+  const { rerender } = render(page({}));
   await screen.findByRole('tab', { name: /工作/ });
+  return (more: Partial<ShelfProps>) => rerender(page(more));
 }
 const openList = async () => {
   fireEvent.click(tab(/工作/));
@@ -140,6 +142,26 @@ it('puts the picked dances in a list and takes that back from the notice and by 
   await toGirls();
   key('z', { metaKey: true });
   await waitFor(async () => expect(await items('girls')).toEqual(['d']));
+});
+
+it('the lists to put a dance in close once the dance leaves the library', async () => {
+  const again = await mount();
+  fireEvent.contextMenu(row('乙'));
+  fireEvent.click(await screen.findByRole('menuitem', { name: '加入列表' }));
+  await screen.findByRole('menuitem', { name: '新建列表' });
+  again({ entries: LIBRARY.filter((e) => e.id !== 'b') });
+  await waitFor(() => expect(screen.queryByRole('menuitem', { name: '新建列表' })).toBeNull());
+});
+
+it('下一支播放 leaves out the dance that is counted in', async () => {
+  const change = vi.spyOn(bridge.dances, 'change');
+  vi.spyOn(bridge.dances, 'onChange').mockImplementation((cb) => (void state().then((s) => cb({ ...s, coming: 'b' })), () => {}));
+  await mount();
+  fireEvent.click(row('乙'));
+  fireEvent.click(row('甲'), { metaKey: true });
+  fireEvent.contextMenu(row('甲'));
+  fireEvent.click(await screen.findByRole('menuitem', { name: /^下一支播放/ }));
+  await waitFor(() => expect(change).toHaveBeenLastCalledWith({ op: 'next', ids: ['a'] }));
 });
 
 it('drags a dance to another place in its list, onto a list, onto ＋ and gives up on Esc', async () => {

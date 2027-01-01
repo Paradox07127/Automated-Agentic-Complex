@@ -27,6 +27,8 @@ import styles from './Deck.module.css';
 const FRAME_S = 1 / 30;
 /** What a handle stopped at PART_S may miss it by in floating point. */
 const ROUND_S = 1e-6;
+/** The renderers end a part this far before the dance does, at the latest. */
+const PART_END_S = 0.1;
 /** Reports a seek has not reached yet come within it. */
 const SEEK_MS = 400;
 /** A mark is on the place she is at within it: half a frame while she stands, and a moment while she dances. */
@@ -55,7 +57,7 @@ const LOOP_GLYPH: Record<DanceLoop, string> = {
 };
 
 interface DeckProps {
-  entry: MmdEntry | undefined;
+  entry: MmdEntry;
   detail: MmdDetail | null;
   /** The stage has this dance: the bar follows its playhead unless the desktop plays it. */
   previewing: boolean;
@@ -75,7 +77,7 @@ interface DeckProps {
   /** Whether the queue, or on the stage the list, has a dance on either side. */
   sides: DancesState['sides'];
   /** What the user set of this dance, and why it cannot be changed now. */
-  placed: Placed | undefined;
+  placed: Placed;
   onPlaced: (to: Partial<Placed>) => void;
   editOff: string | null;
   /** Null until read. */
@@ -95,7 +97,7 @@ interface DeckProps {
 export function Deck({ entry, ...p }: DeckProps) {
   const { t: tr } = useTranslation(['mmd', 'common', 'features']);
   const transport = useActionTransport(toast);
-  const id = entry?.id;
+  const id = entry.id;
   const desk = transport.progress?.id === id ? transport.progress : null;
   // The stage preview's last position; one of another dance (the load before, still reporting) is never shown.
   const [pos, setPos] = useState<PreviewPosition | null>(null);
@@ -108,13 +110,14 @@ export function Deck({ entry, ...p }: DeckProps) {
     };
   }, [p.previewing, id]);
   const stage = !desk && p.previewing && pos?.action === id ? pos : null;
-  const total = desk?.durationS ?? stage?.duration ?? entry?.durationS ?? 0;
+  const total = desk?.durationS ?? stage?.duration ?? entry.durationS ?? 0;
   const now = desk ? { t: desk.tS, paused: desk.paused } : stage ? { t: stage.t, paused: !stage.playing } : null;
   const control = (c: PlayControl) => (desk ? transport.control(c) : p.onPreview(c));
   const source = desk ? 'desk' : stage ? 'stage' : null;
   const aimed = useRef({ at: 0, until: 0, id, source });
   const seek = (at: number) => {
     aimed.current = { at, until: performance.now() + SEEK_MS, id, source };
+    seen.current = performance.now();
     follow();
     control({ op: 'seek', at });
   };
@@ -129,12 +132,13 @@ export function Deck({ entry, ...p }: DeckProps) {
   useEffect(() => p.onZoomed(zoomed), [zoomed]);
   /** Where she is, or where the seek before this one took her. */
   const here = () => (performance.now() < aimed.current.until && aimed.current.id === id && aimed.current.source === source ? aimed.current.at : t);
-  const seen = useRef({ t, at: 0 });
-  useEffect(() => void (seen.current = { t, at: performance.now() }), [t, now?.paused]);
+  /** When her place was last known. */
+  const seen = useRef(0);
+  useEffect(() => void (seen.current = performance.now()), [t, now?.paused]);
   /** `here` between two reports as well, while she dances. */
-  const heard = () => (!now || now.paused || dragging ? here() : clamp(here() + Math.min(0.5, (performance.now() - seen.current.at) / 1000) * (desk?.rate ?? p.speed), 0, total));
+  const heard = () => (!now || now.paused || dragging ? here() : clamp(here() + Math.min(0.5, (performance.now() - seen.current) / 1000) * (desk?.rate ?? p.speed), 0, total));
   p.here.current = () => (now ? heard() : null);
-  const cuts = entry?.hasCamera && entry.useCamera ? p.detail?.camera?.cuts : undefined;
+  const cuts = entry.hasCamera && entry.useCamera ? p.detail?.camera?.cuts : undefined;
   const frame = (by: -1 | 1) => {
     if (!now) return;
     if (!now.paused) control({ op: 'pause' });
@@ -165,7 +169,10 @@ export function Deck({ entry, ...p }: DeckProps) {
     setPart(next);
   };
   const setA = (at: number) => put({ a: at, b: part?.b != null && part.b - at > PART_S - ROUND_S ? part.b : null });
-  const setB = (at: number) => at - (part?.a ?? 0) > PART_S - ROUND_S && put({ a: part?.a ?? 0, b: at });
+  const setB = (end: number) => {
+    const a = part?.a ?? 0, b = Math.min(end, total - PART_END_S);
+    if (b - a > PART_S - ROUND_S) put({ a, b });
+  };
   const nextMark = () => {
     if (part?.b != null) put(null);
     else if (part && here() - part.a >= PART_S) setB(here());
@@ -175,9 +182,9 @@ export function Deck({ entry, ...p }: DeckProps) {
   useEffect(() => {
     if (desk?.part && part === null) setPart({ a: desk.part[0], b: desk.part[1] });
     else if (source !== null && part?.b != null) control({ op: 'loop', part: [part.a, part.b] });
-  }, [source]);
+  }, [source, id]);
 
-  const trim = p.placed?.trim ?? null, marks = p.placed?.marks ?? [], editable = p.placed !== undefined && p.editOff === null;
+  const { trim, marks } = p.placed, editable = p.editOff === null;
   const from = trim?.from ?? 0, to = trim ? Math.min(trim.to, total) : total;
   const setMarks = (next: DanceMark[]) => editable && p.onPlaced({ marks: next });
   const addMark = (at: number) => {
@@ -263,7 +270,7 @@ export function Deck({ entry, ...p }: DeckProps) {
           {...bar}
           onKeyDown={undefined}
           onContextMenu={(e) => {
-            if (!entry || total <= 0) return;
+            if (total <= 0) return;
             e.preventDefault();
             const r = e.currentTarget.getBoundingClientRect();
             setMenu({ x: e.clientX, y: e.clientY, t: view.from + clamp((e.clientX - r.left) / r.width, 0, 1) * view.span });
@@ -271,7 +278,7 @@ export function Deck({ entry, ...p }: DeckProps) {
         >
           {zoomed && <Lanes view={view} total={total} lanes={p.detail?.lanes} />}
           <Wave t={t} rate={!now || now.paused || dragging ? 0 : desk?.rate ?? p.speed} total={total} view={view} loudness={p.detail?.lanes.loudness ?? null} />
-          {cuts && entry?.hasCamera && entry.useCamera && total > 0 && (
+          {cuts && total > 0 && (
             <span className={styles.cuts} data-cuts={cuts.length} aria-hidden="true">
               {cuts.map((c) => <i key={c} style={{ left: `${share(c) * 100}%` }} />)}
             </span>
@@ -284,11 +291,9 @@ export function Deck({ entry, ...p }: DeckProps) {
       </div>
       <div className={styles.about}>
         <div className={styles.line}>
-          {entry && (
-            <button type="button" className={styles.name} title={tr('deck.find')} onClick={p.onFind}>
-              {entry.title}
-            </button>
-          )}
+          <button type="button" className={styles.name} title={`${entry.title}\n${tr('deck.find')}`} onClick={p.onFind}>
+            {entry.title}
+          </button>
           <button type="button" className={styles.clock} aria-label={tr('timeline.clock')} title={tr(frames ? 'timeline.asTime' : 'timeline.asFrames')} onClick={() => setFrames(!frames)}>
             {frames ? `${Math.round(t / FRAME_S)} / ${Math.round(total / FRAME_S)}` : `${now?.paused && t > 0 ? exact(t) : minSec(t)} / ${minSec(total)}`}
           </button>
@@ -390,7 +395,8 @@ function PartMarks({ part, total, view, onA, onB }: { part: Part; total: number;
   const b = drag?.end === 'b' ? drag.at : part.b;
   const share = (at: number) => (at - view.from) / view.span;
   const handle = (end: 'a' | 'b', at: number) => {
-    if (share(at) < 0 || share(at) > 1) return null;
+    // One held stays while the view moves from under it: it has the pointer.
+    if (drag?.end !== end && (share(at) < 0 || share(at) > 1)) return null;
     const read = (e: PointerEvent<HTMLElement>) => {
       const r = e.currentTarget.parentElement!.getBoundingClientRect();
       const to = view.from + clamp((e.clientX - r.left) / r.width, 0, 1) * view.span;
@@ -400,7 +406,7 @@ function PartMarks({ part, total, view, onA, onB }: { part: Part; total: number;
       <i
         className={styles.handle}
         data-end={end}
-        style={{ '--f': share(at) } as CSSProperties}
+        style={{ '--f': clamp(share(at), 0, 1) } as CSSProperties}
         aria-hidden="true"
         onPointerDown={(e) => {
           if (e.button !== 0) return;

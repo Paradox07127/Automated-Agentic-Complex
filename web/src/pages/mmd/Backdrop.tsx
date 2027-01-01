@@ -6,11 +6,11 @@ const RINGS = [1350, 1130, 1900, 2500];
 /** Each arrow's place in the stage's width, its own width, and how much of it shows. */
 const ARROWS = [[60, 26, 0.6], [65, 38, 0.4], [71.5, 44, 0.34], [79, 60, 0.3], [89, 76, 0.26]] as const;
 
-/** What lies under the preview: rings, and a band of light behind her. `deck`: the page has its player along the foot. */
-export function Backdrop({ deck }: { deck: boolean }) {
+/** What lies under the preview: rings, and a band of light behind her. `foot`: the player's height along the page's foot. */
+export function Backdrop({ foot }: { foot: 'low' | 'tall' | undefined }) {
   return (
     <div className={styles.ground} data-cut="ground" aria-hidden="true">
-      <div className={`${opStyles.op} ${page.sized} ${styles.scene}`} data-foot={deck || undefined}>
+      <div className={`${opStyles.op} ${page.sized} ${styles.scene}`} data-foot={foot}>
         {RINGS.map((size, i) => <i key={size} className={styles.ring} data-i={i} style={{ width: size, height: size }} />)}
         <div className={styles.stage}>
           <i className={styles.beam} />

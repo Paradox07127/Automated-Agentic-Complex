@@ -38,8 +38,10 @@ export function Lanes({ view, total, lanes }: { view: TimeView; total: number; l
       ctx.fillStyle = ink(lane === 'mouth' ? '--ef-accent' : '--ef-k-w82');
       ctx.beginPath();
       ctx.moveTo(0, foot);
+      const bin = (x: number) => Math.min(values.length - 1, Math.floor(((view.from + (x / w) * view.span) / total) * values.length));
       for (let x = 0; x <= w; x += 1) {
-        const v = values[Math.floor(((view.from + (x / w) * view.span) / total) * values.length)] ?? 0;
+        // The highest of all it covers: a short move is not left out of a long view.
+        const v = Math.max(0, ...values.slice(bin(x), Math.max(bin(x) + 1, bin(x + 1))));
         ctx.lineTo(x, foot - 13 * Math.min(1, v));
       }
       ctx.lineTo(w, foot);

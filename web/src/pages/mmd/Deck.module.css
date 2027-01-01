@@ -173,7 +173,6 @@
   z-index: 1;
   top: -8px;
   bottom: 6px;
-  left: calc(var(--f) * 100%);
   width: 16px;
   border-radius: var(--ef-r-g4) var(--ef-r-g4) 0;
   color: var(--ef-on-accent);

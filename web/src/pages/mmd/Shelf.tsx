@@ -8,7 +8,7 @@ import { commandKey, presses } from '../../bridge/platformText';
 import { bridgeFailure, shellReason } from '../../domain/errorText';
 import { minSec } from '../../domain/time';
 import type { Dances } from '../../features/character/useDances';
-import { useHotkeyNames } from '../../shell/hotkeys';
+import { useHotkeyLabels, useHotkeyNames } from '../../shell/hotkeys';
 import { offReason } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import { Btn, ContextMenu, Empty, Menu, pageKeysOff, SearchField, Skel, type MenuItem } from '../../ui';
@@ -34,6 +34,8 @@ export interface ShelfProps {
   ref?: Ref<ShelfHandle>;
   /** The library; undefined while it is read. */
   entries: MmdEntry[] | undefined;
+  /** The library's read failed. */
+  unread: boolean;
   /** The current character, for `MmdEntry.failed`. */
   current: string;
   dances: Dances;
@@ -75,8 +77,9 @@ interface Picked {
 
 const one = (id: string): Picked => ({ ids: new Set([id]), at: id, pivot: id });
 
-/** A menu at a point: of dances, of the lists to put them in, or of a tab. */
-type Open = { x: number; y: number } & ({ of: 'dances' | 'lists'; ids: string[] } | { of: 'tab'; tab: string });
+/** Dances a menu is open on, and its point. */
+interface OpenDances { ids: string[]; x: number; y: number }
+type Open = ({ of: 'dances' } & OpenDances) | { of: 'tab'; tab: string; x: number; y: number };
 
 /** The library, 收藏, the user's lists and the queue, one at a time. */
 export function Shelf(p: ShelfProps) {
@@ -101,7 +104,7 @@ export function Shelf(p: ShelfProps) {
   const by = sorts[place] ?? (place === 'all' ? 'new' : 'own');
   const [adjusted, setAdjusted] = useState<string | null>(null);
   const [menu, setMenu] = useState<Open | null>(null);
-  const [listMenu, setListMenu] = useState<Open | null>(null);
+  const [listMenu, setListMenu] = useState<OpenDances | null>(null);
 
   const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
   const title = (id: string) => byId.get(id)!.title;
@@ -162,7 +165,7 @@ export function Shelf(p: ShelfProps) {
   };
   const favorite = (ids: string[]) => (ids.every((id) => state.favorites.includes(id)) ? void remove(ids, 'favorites') : add(ids, 'favorites'));
   const next = (all: string[]) => {
-    const waiting = all.filter((id) => id !== state.now);
+    const waiting = all.filter((id) => id !== state.now && id !== state.coming);
     if (waiting.length === 0) return toast(t('shelf.playingNow', { what: what(all) }));
     const ids = playable(waiting.map((id) => byId.get(id)!));
     if (ids.length === 0) return toast(notPlayable(byId.get(waiting[0]!)!, current)!, { severity: 'warning' });
@@ -177,7 +180,7 @@ export function Shelf(p: ShelfProps) {
   /** Out of the list shown, or out of the library; the row after them is picked then. */
   const takeOut = async (ids: string[]) => {
     if (place === 'all') return editOff == null ? p.onRemove(ids.map((id) => byId.get(id)!)) : void toast(editOff, { severity: 'warning' });
-    const held = list.current!.contains(document.activeElement);
+    const held = list.current?.contains(document.activeElement) === true;
     const last = order.findLastIndex((id) => ids.includes(id));
     const beside = order.slice(last).find((id) => !ids.includes(id)) ?? order.findLast((id) => !ids.includes(id));
     if (!(await remove(ids, place))) return;
@@ -256,7 +259,7 @@ export function Shelf(p: ShelfProps) {
     },
   });
 
-  const names = useHotkeyNames();
+  const names = useHotkeyNames(), labels = useHotkeyLabels();
   const onKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented || pageKeysOff(e) || root.current!.closest('[hidden]')) return;
     const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
@@ -264,8 +267,9 @@ export function Shelf(p: ShelfProps) {
     const act = (): unknown => {
       if (presses(e, names.hk_dance_favorite) && ids.length > 0) return e.repeat || favorite(ids);
       if (commandKey().down(e)) {
+        if (e.shiftKey || e.altKey) return false;
         if (e.key.toLowerCase() === 'a' && order.length > 0) return setPicked({ ids: new Set(order), at: at >= 0 ? pick.at : order[0]!, pivot: order[0]! });
-        if (e.key.toLowerCase() === 'z' && !e.shiftKey && undo.current) return takeBack(undo.current);
+        if (e.key.toLowerCase() === 'z' && undo.current) return takeBack(undo.current);
         return false;
       }
       if (e.ctrlKey || e.metaKey) return false;
@@ -341,13 +345,15 @@ export function Shelf(p: ShelfProps) {
   }, [shown, p.entries === undefined]);
 
   // What a menu is open on may go from another window.
-  const menuOn = menu && (menu.of === 'tab' ? menu.tab === 'all' || itemsOf(state, menu.tab) : menu.ids.every((id) => byId.has(id))) ? menu : null;
+  const here = (m: OpenDances) => m.ids.every((id) => byId.has(id));
+  const menuOn = menu && (menu.of === 'tab' ? menu.tab === 'all' || itemsOf(state, menu.tab) : here(menu)) ? menu : null;
+  const listMenuOn = listMenu && here(listMenu) ? listMenu : null;
   const listItems = (ids: string[]): MenuItem[] => [
     { kind: 'item', label: t('shelf.favorites'), icon: 'star', onSelect: () => add(ids, 'favorites') },
     ...state.lists.map((l): MenuItem => ({ kind: 'item', label: l.name, icon: 'g-task', onSelect: () => add(ids, l.id) })),
     { kind: 'item', label: t('shelf.toNewList'), icon: 'plus', onSelect: () => void create(ids) },
   ];
-  const danceItems = (m: Open, ids: string[]): MenuItem[] => {
+  const danceItems = ({ ids, x, y }: OpenDances): MenuItem[] => {
     const first = byId.get(ids[0]!)!, off = notPlayable(first, current) ?? playOff;
     const edit = { disabled: editOff != null, reason: editOff ?? '' };
     const out = place === 'all' ? [] : [{ kind: 'item' as const, label: t('shelf.takeOutOf', { list: name(place) }), icon: 'close' as const, hint: 'Delete', onSelect: () => void takeOut(ids) }];
@@ -364,8 +370,8 @@ export function Shelf(p: ShelfProps) {
       { kind: 'item', label: t('shelf.next'), icon: 'next', onSelect: () => next(ids) },
       ...(place === 'queue' ? [] : [{ kind: 'item' as const, label: t('shelf.toQueue'), icon: 'g-task' as const, onSelect: () => add(ids, 'queue') }]),
       { kind: 'sep' },
-      { kind: 'item', label: t('shelf.toListMore'), icon: 'plus', onSelect: () => setListMenu({ of: 'lists', ids, x: m.x, y: m.y }) },
-      { kind: 'item', label: t(ids.every((id) => state.favorites.includes(id)) ? 'shelf.unfavorite' : 'shelf.favorite'), icon: 'star', hint: 'F', onSelect: () => favorite(ids) },
+      { kind: 'item', label: t('shelf.toListMore'), icon: 'plus', onSelect: () => setListMenu({ ids, x, y }) },
+      { kind: 'item', label: t(ids.every((id) => state.favorites.includes(id)) ? 'shelf.unfavorite' : 'shelf.favorite'), icon: 'star', ...(labels.hk_dance_favorite && { hint: labels.hk_dance_favorite }), onSelect: () => favorite(ids) },
       ...out,
       ...own,
       { kind: 'sep' },
@@ -538,7 +544,7 @@ export function Shelf(p: ShelfProps) {
         <ShelfTabs
           place={place}
           lists={state.lists}
-          count={(tab) => (tab === 'all' ? (p.entries?.length ?? null) : dances.state && itemsOf(state, tab)!.filter((id) => byId.has(id)).length)}
+          count={(tab) => (p.entries === undefined ? null : tab === 'all' ? p.entries.length : dances.state && itemsOf(state, tab)!.filter((id) => byId.has(id)).length)}
           name={name}
           naming={naming}
           to={to}
@@ -554,7 +560,7 @@ export function Shelf(p: ShelfProps) {
       {dances.state === null && dances.error != null && <p className={styles.unread} role="alert">{t('shelf.unread', { reason: shellReason(dances.error) })}</p>}
       <div ref={scroller} className={styles.scroll}>
         {p.entries === undefined ? (
-          <Skel rows={8} height={46} />
+          <Skel rows={8} height={46} still={p.unread} />
         ) : rows.length > 0 ? (
           <ul ref={list} className={styles.list} role="listbox" data-many={many || undefined} aria-multiselectable="true" aria-label={t('shelf.aria')}
             // Where the keyboard stood is not in the rows found: it stands on the one the focus goes to.
@@ -578,8 +584,8 @@ export function Shelf(p: ShelfProps) {
         </div>,
         document.body,
       )}
-      <ContextMenu theme="dark" label={menuOn?.of === 'tab' ? name(menuOn.tab) : t('shelf.more')} at={menuOn} items={!menuOn ? [] : menuOn.of === 'tab' ? tabItems(menuOn.tab) : danceItems(menuOn, menuOn.ids)} onClose={() => setMenu(null)} />
-      <ContextMenu theme="dark" label={t('shelf.toList')} at={listMenu} items={listMenu && listMenu.of !== 'tab' ? listItems(listMenu.ids) : []} onClose={() => setListMenu(null)} />
+      <ContextMenu theme="dark" label={menuOn?.of === 'tab' ? name(menuOn.tab) : t('shelf.more')} at={menuOn} items={!menuOn ? [] : menuOn.of === 'tab' ? tabItems(menuOn.tab) : danceItems(menuOn)} onClose={() => setMenu(null)} />
+      <ContextMenu theme="dark" label={t('shelf.toList')} at={listMenuOn} items={listMenuOn ? listItems(listMenuOn.ids) : []} onClose={() => setListMenu(null)} />
     </div>
   );
 }
