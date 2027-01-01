@@ -217,7 +217,7 @@ class CaptureManager:
             content = body["text"]
             chars = len(content.strip())
             digest = hashlib.sha256(f"{body['source']}\0{content}".encode()).hexdigest()
-            preserve_ocr = body["source"] == "ax" and digest == state.get("ax_hash") and state["ocr_chars"] > 0
+            preserve_ocr = body["source"] == "ax" and digest == state.get("ax_hash") and state.get("source") == "ocr"
             preserve_ax = body["source"] == "ocr" and not chars
             if self._allowed("window_text") and not preserve_ocr and not preserve_ax:
                 state.update(text=content, source=body["source"], text_ts=self.clock(), text_epoch=self.policy_epoch, record=None)
@@ -229,14 +229,15 @@ class CaptureManager:
                 window["category"] = self.app_category(meta)
             visual = _visual(window)
             if body["source"] == "ax":
-                if state.get("ax_hash") != digest:
-                    state["ocr_chars"] = 0
-                    state["ocr_for"] = None
-                state["ax_hash"] = digest
                 state["ax"] = {"ax_chars": chars, "first_empty": first_empty,
                                "text_area_ratio": body.get("text_area_ratio", 1.0), "window_area": body.get("window_area", 0)}
                 now = self.clock()
                 asked = state["ocr_asked"] = {h: t for h, t in state.get("ocr_asked", {}).items() if now - t < OCR_REPEAT}
+                state["ocr_read"] = {h: n for h, n in state["ocr_read"].items() if h in asked}
+                if state["ax_hash"] != digest:
+                    state["ocr_chars"] = state["ocr_read"].get(digest, 0)
+                    state["ocr_for"] = None
+                state["ax_hash"] = digest
                 if chars < AX_MIN and state["ocr_for"] != digest and not visual and not first_empty \
                         and digest not in asked:
                     if now - max(asked.values(), default=now - OCR_GAP) >= OCR_GAP:
@@ -244,7 +245,7 @@ class CaptureManager:
                     else:
                         state["ocr_retry"] = (max(asked.values()) + OCR_GAP, digest, period, self.policy_epoch)
             else:
-                state["ocr_chars"] = chars
+                state["ocr_chars"] = state["ocr_read"][state["ax_hash"]] = chars
             if (digest == state["hash"] or preserve_ocr) and not checking:
                 return {"accepted": True}
             if not preserve_ocr:
@@ -268,7 +269,7 @@ class CaptureManager:
         if state is None:
             day_ago = self.clock() - 86400
             self.windows = {w: s for w, s in self.windows.items() if s["block"] or s["seen_at"] > day_ago}
-            state = self.windows[window_id] = {"block": None}
+            state = self.windows[window_id] = {"block": None, "ocr_read": {}}
         state["seen_at"] = self.clock()
         if state.get("period") != period:
             _drop_document(state)
@@ -594,9 +595,7 @@ class CaptureManager:
                 self._view = None
             for state in self.windows.values():
                 if "text_ts" in state and state["text_ts"] >= cutoff:
-                    needs = state["need_image"]
-                    _drop_document(state)
-                    state["need_image"] = needs  # the shell sends an unchanged text once, so nothing would judge the window again
+                    _drop_text(state)
             return self._drop([r for r, record in self.observations.items()
                                if max(record["requested_at"], record["observed_at"] or 0) >= cutoff])
 
