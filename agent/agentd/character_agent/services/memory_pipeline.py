@@ -130,7 +130,7 @@ class MemoryPipeline:
 
     def close(self):
         self.stopped.set()
-        self.server.avatar_reported.set()  # only the wait of loop() reads it
+        self.server.avatar_reported.set()  # ends the wait of loop()
         if self.worker: self.worker.join(timeout=1)
 
     def _open(self, items):

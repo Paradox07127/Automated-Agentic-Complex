@@ -10,6 +10,7 @@ LOG = logging.getLogger("daemon.main")
 
 def warm_chat(agent):
     def warm():
+        agent.server.avatar_reported.wait(30)  # no shell reports in an agentd that runs on its own
         if not agent.server.avatar["visible"]:
             return
         try:

@@ -158,6 +158,7 @@ class RuntimeRouteTests(unittest.TestCase):
             return {'runtimes': [], 'scanned_at': 0}
 
         self.controller.engine.discovery.scan = scan
+        self.server.set_avatar(True, None)
         with ThreadPoolExecutor() as pool:
             warming = warm_chat(self.controller)
             try:
@@ -171,8 +172,10 @@ class RuntimeRouteTests(unittest.TestCase):
         from daemon.start_agent import warm_chat
         warmed = []
         with patch.object(self.controller, 'prewarm', lambda: warmed.append(1)):
+            starting = warm_chat(self.controller)
+            starting.join(0.1)  # what the shell shows is not known yet
             self.server.set_avatar(False, 'user')
-            warm_chat(self.controller).join()
+            starting.join()
             self.controller.on_configured().join()
             self.assertEqual(warmed, [])
             self.server.set_avatar(True, None)
