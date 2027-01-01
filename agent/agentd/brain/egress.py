@@ -20,6 +20,7 @@ _SECRET_NAME = (rf"(?i:(?:{_SECRET_WORD})"
                 rf"(?!(?:{_SECRET_WORD})(?-i:(?![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z])))"
                 r"(?-i:[A-Z]+[a-z0-9]*|[a-z0-9]+))*+|"
                 rf"access[_-]?token|refresh[_-]?token|token|{_PASSWORD}|authorization)")
+_NAME_END = rf"{_PASSWORD}|secret|token|key|authorization"
 _NAME_START = r"(?:(?<![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z]))"
 _NAMED = r"(?:(?<![A-Za-z0-9])[\"']?|(?<=[a-z0-9])(?=[A-Z]))"
 _SPACE = r"[ \t\u00a0\u2000-\u200a\u202f\u3000]"
@@ -29,7 +30,7 @@ _LINE_NAME = (r"(?<![A-Za-z0-9_])(?!gh[pousr]_|github_pat_)[A-Za-z0-9_]+"
 _GLUED = rf"{_LINE_NAME}[\"']?{_SPACE}*[:=]{_SPACE}*"
 _QUOTED = r"\"(?:\\[\s\S]|[^\"\\])*(?:\"|\\?\Z)|'(?:\\[\s\S]|[^'\\])*(?:'|\\?\Z)"
 _VALUE = (rf"(?:[^\s,;，；。、\"'<>}}]|>(?=[^\s,;，；。、\"'}}])|<(?![^<>\r\n]*>(?:(?![^\s,;，；。、\"'}}])|"
-          rf"[A-Za-z0-9_-]*(?i:{_PASSWORD}|secret|token|key|authorization)[\"']?{_SPACE}*[:=])))"
+          rf"[A-Za-z0-9_-]*(?i:{_NAME_END})[\"']?{_SPACE}*[:=])))"
           r"(?:[^\s,;，；。、\"'}]|；(?![A-Za-z0-9_-]+[:=])(?=[\x21-\x7e])(?![,;\"'}]))*"
           rf"(?:(?<=[:=：＝]){_SPACE}*(?:{_QUOTED}))?")
 _GAP = rf"(?:{_SPACE}|[\r\n\u2028\u2029])+"
@@ -51,11 +52,21 @@ _KEY = re.compile(
     r"AKIA[A-Z0-9]{16}(?![A-Za-z0-9])|xox[abprs]-[A-Za-z0-9-]+|AGE-SECRET-KEY-1[0-9A-Z]+|"
     r"eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)"
 )
-# A whole argument that the shell's quotes hold, with the quoted pieces it goes on in ('"'"'). It ends with its line at the
-# latest: one cut before its closing quote would take the text up to the next apostrophe.
+# A long option whose whole name names a secret: not --password-file, whose argument only leads to one.
+_OPTION = (rf"--(?!no-)(?=[A-Za-z0-9_-]*{_SECRET_NAME}(?![A-Za-z0-9_-]))"
+           rf"[A-Za-z0-9_-]*(?i:{_NAME_END})(?![A-Za-z0-9_-])")
+_QUOTE = r"\\*[\"']"
+_GLUED_OPTION = rf"--?[A-Za-z0-9_-]*{_SECRET_NAME}="
+# The argument after such an option, or what follows the = in an argument that quotes hold whole. Quotes hold it with the
+# quoted pieces it goes on in ('"'"'), to the end of its line at the latest: one cut before its closing quote would take the
+# text up to the next apostrophe. A quote with a space or the end of a command behind it closes a text that ends in the option.
+# Without quotes it is one word, and none that begins in Chinese or Japanese: that is a sentence.
 _ARGUMENT = re.compile(
-    rf"(?<![^\s(\[{{,;|&=`])(?P<quote>\\*[\"'])--?[A-Za-z0-9_-]*{_SECRET_NAME}=(?!(?P=quote))"
-    r"(?P<value>(?:(?!(?P=quote))(?:\\[^\r\n]|[^\\\r\n]))*(?P=quote)(?:\\'|\"(?:\\[^\r\n]|[^\"\\\r\n])*\"|'[^'\r\n]*')*|[^\r\n]+)")
+    rf"(?<![^\s(\[{{,;|&=`])(?:(?P<named>{_QUOTE})?{_OPTION}"
+    rf"(?:{_SPACE}++|(?P=named)(?:{_SPACE}++|\s*,\s*(?={_QUOTE})))(?!(?:{_QUOTE})?-)|(?={_QUOTE}{_GLUED_OPTION}))"
+    rf"(?P<quote>{_QUOTE})?+(?:{_GLUED_OPTION})?+(?!(?P=quote))(?:(?<==)|(?![;&|),\]]*+(?!\S)))(?P<value>(?(quote)"
+    r"(?:(?:(?!(?P=quote))(?:\\[^\r\n]|[^\\\r\n]))*(?P=quote)(?:\\'|\"(?:\\[^\r\n]|[^\"\\\r\n])*\"|'[^'\r\n]*')*|[^\r\n]+)|"
+    r"(?![=:\u3000-\u9fff\uff00-\uffef]|\$\()(?:[^\s\"'`\\;&|<>()，；。、]|\\+(?:[^\r\n\"'\\]|[\"'](?=\w)))+))")
 # a local part holds at most 64 characters; an address right after another is taken with it
 _EMAIL = re.compile(r"(?<![A-Za-z0-9._%+-])(?:(?=[A-Za-z0-9._%+-]{1,64}@)[A-Za-z0-9._%+-]+@"
                     r"[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63})+")
@@ -570,7 +581,7 @@ def _read(text, contacts):
     counts = {kind: counts[kind] + added[kind] for kind in KINDS}
     hides = bytearray(len(text))
     for match in _ARGUMENT.finditer(text):
-        start, end = match.start("value"), match.start("value") + len(match["value"].removesuffix(match["quote"]))
+        start, end = match.start("value"), match.start("value") + len(match["value"].removesuffix(match["quote"] or ""))
         hides[start:end] = b"\1" * (end - start)
     if any(hides):
         masked, added = _hide_also(text, masked, hides)
@@ -596,6 +607,12 @@ def _secret_member(name, value):
         and not (_COUNT_KEY.search(name) and re.fullmatch(r'[0-9]+', str(value)))
 
 
+def _secret_argument(before, value):
+    """Whether an item of a list, the arguments of a command, is what the option before it names."""
+    return isinstance(before, str) and re.fullmatch(_OPTION, before) and isinstance(value, str) \
+        and value not in ('', '[已遮蔽:密钥]') and not value.startswith('-')
+
+
 def redact(text, contacts=True):
     return _redact(text, contacts, tags=False)
 
@@ -619,17 +636,17 @@ def _redact(text, contacts, tags):
         for key, count in found.items(): counts[key] += count
         return json.dumps(masked, ensure_ascii=False)
 
-    def member(name, value):
-        if _secret_member(name, value):
+    def member(secret, value):
+        if secret:
             counts['key'] += 1
             return json.dumps('[已遮蔽:密钥]', ensure_ascii=False)
         return encode(value)
 
     def encode(value):
         if isinstance(value, _ObjectPairs):
-            return '{' + ','.join(string(k) + ':' + member(k, v) for k, v in value) + '}'
+            return '{' + ','.join(string(k) + ':' + member(_secret_member(k, v), v) for k, v in value) + '}'
         if isinstance(value, list):
-            return '[' + ','.join(encode(v) for v in value) + ']'
+            return '[' + ','.join(member(_secret_argument(before, v), v) for before, v in zip([None, *value], value)) + ']'
         if isinstance(value, str): return string(value)
         raw = json.dumps(value)
         masked, found = leaf(raw)

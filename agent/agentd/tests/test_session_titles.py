@@ -664,6 +664,7 @@ class SessionLogTitleTest(unittest.TestCase):
 
     def test_a_password_in_an_argument_is_masked_before_the_shell_quotes_break_it(self):
         for n, argument in enumerate(([json.dumps({"password": "it's-sample-pass"})], ["--password=fake sample pass"], ["--password=it's a sample"],
+                                      ["--password", "fake sample pass"], ["--password", "it's a\nfake sample"],
                                       ["-e", "DB_PASSWORD=\"fake\" sample"], ["--build-arg=API_TOKEN=fake=1 sample"])):
             with self.subTest(argument):
                 self.write(self.codex_dir / f"rollout-y{n}.jsonl", codex_meta(f"y{n}"), *codex_prompt("t", "Test it"),
@@ -676,10 +677,10 @@ class SessionLogTitleTest(unittest.TestCase):
                 self.assertNotIn("sample", json.dumps(told))
 
     def test_a_password_in_an_argument_is_not_kept_with_the_step(self):
-        for name in ("command", "cmd"):
+        for name, argument in (("command", ["--password=fake sample pass"]), ("cmd", ["--password", "fake\nsample pass"])):
             with self.subTest(name):
                 self.write(self.codex_dir / f"rollout-{name}.jsonl", codex_meta(name), *codex_prompt("t", "Test it"),
-                           item("function_call", name="shell", call_id="1", arguments=json.dumps({name: ["pytest", "--password=fake sample pass", "-x"]})),
+                           item("function_call", name="shell", call_id="1", arguments=json.dumps({name: ["pytest", *argument, "-x"]})),
                            item("function_call_output", call_id="1", output="3 passed"))
                 kept = [row[0] for row in self.server.coding.db.execute("SELECT text FROM coding_entries WHERE session = ? AND tag = 'check'", (name,))]
                 self.assertEqual(len(kept), 1)

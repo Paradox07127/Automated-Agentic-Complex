@@ -61,12 +61,44 @@ class RedactTest(unittest.TestCase):
                  # words around a secret, and quoted words that name one, stay
                  "set '--password=fake' first, then it's done": "set '--password=[已遮蔽:密钥]' first, then it's done",
                  "print('token=fake is read from env')": "print('token=[已遮蔽:密钥] is read from env')",
-                 "git commit -m '--password is gone = see notes'": "git commit -m '--password is gone = see notes'",
+                 "git commit -m '--password is gone = see notes'": "git commit -m '--password [已遮蔽:密钥] gone = see notes'",
                  "curl '--password-file=/etc/a b' 'next words'": "curl '--password-file=/etc/a b' 'next words'"}
         for text, hidden in cases.items():
             with self.subTest(text):
                 self.assertEqual(redact(text)[0], hidden)
                 self.assertEqual(redact(hidden), (hidden, dict.fromkeys(redact(hidden)[1], 0)))
+
+    def test_the_argument_after_an_option_that_names_a_secret_is_hidden(self):
+        from brain.egress import redact
+        cases = {"mysql --password abc12345 -u root": "mysql --password [已遮蔽:密钥] -u root",
+                 "x --token abc --api-key 'fake sample' --db-secret \"a b\" y":
+                     "x --token [已遮蔽:密钥] --api-key '[已遮蔽:密钥]' --db-secret \"[已遮蔽:密钥]\" y",
+                 "x --secret-key a/b+c= --clientSecret abc; ls": "x --secret-key [已遮蔽:密钥] --clientSecret [已遮蔽:密钥]; ls",
+                 shlex.join(["x", "--password", "it's a sample", "y"]): "x --password '[已遮蔽:密钥]' y",
+                 "x --password fa\\ ke\\'s y": "x --password [已遮蔽:密钥] y",
+                 'bash -c "x --password abc" y': 'bash -c "x --password [已遮蔽:密钥]" y',
+                 'bash -c "x --password \\"fake sample\\" y"': 'bash -c "x --password \\"[已遮蔽:密钥]\\" y"',
+                 "x --password 'fake sample pa\nnext line": "x --password '[已遮蔽:密钥]\nnext line",
+                 str(["x", "--password", "fake sample", "y"]): "['x', '--password', '[已遮蔽:密钥]', 'y']",
+                 'ran ["x","--password","fake sample","y"]': 'ran ["x","--password","[已遮蔽:密钥]","y"]',
+                 '{"argv": ["x", "--password", "fake \\"sample", "--token", "--user", "y"]}':
+                     '{"argv":["x","--password","[已遮蔽:密钥]","--token","--user","y"]}',
+                 # of a sentence, one word at most
+                 "Add --password to the docs, then it's done": "Add --password [已遮蔽:密钥] the docs, then it's done"}
+        for text, hidden in cases.items():
+            with self.subTest(text):
+                self.assertEqual(redact(text)[0], hidden)
+                self.assertEqual(redact(hidden), (hidden, dict.fromkeys(redact(hidden)[1], 0)))
+        for text in ("x --password --user y", "x --password", "x --password\nnext line", "x --password && ls", "x --password | cat",
+                     'bash -c "x --password" y', "x --password '' y", 'echo "x --password " && ls',
+                     'echo "x --password " && rm -r a && echo "done"', "echo 'x --password '; rm -r a; echo 'done'",
+                     'bash -c "echo \\"x --password \\"; rm -r a; echo \\"done\\""', "['x --password ', 'y z']",
+                     "x --password $(pass show x) y", "x --password-stdin y", "x --password-file /etc/a", "x --secret-file /etc/a",
+                     "x --token-type bearer", "x --api-key-id a1", "x --no-password mydb", "用 --password 参数登录会报错，改用环境变量。",
+                     "`--password` is gone", '["--password", "--user", "y"]', '["--password-file", "/etc/a", "--password"]',
+                     '{"a": "--password", "b": "y"}'):
+            with self.subTest(text):
+                self.assertEqual(redact(text)[0], text)
 
     def test_parts_hide_what_the_whole_or_a_part_alone_hides(self):
         from brain.egress import EgressPolicy, redact
@@ -142,7 +174,9 @@ for body in (%s):
              '+12345678' + '.2' * (n // 2) + 'a', '://a:' * (n // 5), '://' + 'a:' * (n // 2), '://a:' + '@' * n + '/',
              '密码：' * (n // 3), '密码：' + 'a' * n + '位', '密码是' + ' ' * n, '密钥：' * (n // 3), 'パスワード：' + 'a' * n + '位', 'api key ' * (n // 8), 'gsk_' * (n // 4), '密码："' * (n // 4), 'hf_' * (n // 3), 'glpat-' * (n // 6),
              '１－' * (n // 2), 'a+1' * (n // 3), 'password=a，' + '[已遮蔽:电话]' * (n // 9)""",
-             """"'--password=a" * (n // 13), " '--password=a b'" * (n // 17), ' "--password=' * (n // 13), "'--" + 'token-' * (n // 6), "'--token=" + "a'" * (n // 2), ' "--token=' + '\\\\"' * n,
+             """"'--password=a" * (n // 13), " '--password=a b'" * (n // 17), ' "--password=' * (n // 13), "'--" + 'token-' * (n // 6), "'--token=" + "a'" * (n // 2), ' --password a' * (n // 13), '--password ' * (n // 11),
+             ' --password "' * (n // 13), " '--password', " * (n // 15), ' --password ' + 'a\\\\' * (n // 2), " --token '" + "a'" * (n // 2),
+             ' --password' + ' ' * n, "'--password'" + ' ' * n, ' --' + 'secret-a-' * (n // 9) + ' a', ' --token \\\\"a' * (n // 11), ' "--token=' + '\\\\"' * n,
              'password:\\n' * (n // 10), 'password:' + '\\n' * n + ',', 'token:\\n' + 'a' * n, '密码：\\n' + 'a' * n + '位',
              'Authorization:\\nToken a' + ' ' * n, '- token:\\n  "' + 'a' * n, 'PuTTY-User-Key-File-2:' * (n // 22),
              '_a' * (n // 2) + 'password:\\n1', 'a.' * (n // 2) + 'password:\\n"x',
