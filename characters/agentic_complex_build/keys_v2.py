@@ -37,7 +37,7 @@ def _slopes(t, v):
 
 
 def _bits(values):
-    return values.astype(np.float32).view(np.uint32)
+    return values.astype(np.float32, copy=False).view(np.uint32)
 
 
 def _ordered(values):
@@ -59,7 +59,7 @@ def encode(efkey001, clip):
     rows, offset = [], 8
     for c in clip['curves']:
         count = c['count']
-        need(c['stride'] == 28 and c['offset'] == offset and count > 0, 'curve table does not tile the key payload in order')
+        need(c['stride'] == 28 and c['offset'] == offset and 0 < count <= len(keys)-(offset-8)//28, 'curve table does not tile the key payload in order')
         need(c['attribute'] in ATTRIBUTES and 0 <= c['node'] <= 0xffff and 0 <= c['component'] <= 3, 'curve target out of range')
         k = keys[(offset-8)//28:(offset-8)//28+count]
         offset += 28*count

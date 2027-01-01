@@ -1,4 +1,5 @@
 """Authored fixtures only."""
+import io
 import json
 import math
 from pathlib import Path
@@ -116,6 +117,11 @@ class VmdImportTests(unittest.TestCase):
             return dance_info(path)['ik_off']
         self.assertEqual([off([(0,False,feet)]),off([(0,False,feet),(10,True,feet)]),off(),off([(0,False,feet[:1])])],[True,False,False,False])
         self.assertEqual([off(keys=keys) for keys in ((),((0,3),),((0,3),(30,3)))],[True]*3)
+        # Some writers leave other bytes after the end of a name.
+        off();path=self.root/'feet.vmd';raw=path.read_bytes()
+        for name in feet:name=name.encode('cp932')+b'\0';raw=raw.replace(name+b'\0',name+b'x',1)
+        path.write_bytes(raw)
+        self.assertFalse(dance_info(path)['ik_off'])
     def testWithTheFootIkOffTheLegsGoAsTheirBonesSay(self):
         path=self.root/'legs.vmd';package=self.package()
         write_vmd(Vmd(bones=self.bones(**{'左ひざ':((1,0,0),20)})+[BoneKey('左足ＩＫ',f,(0,y,0),(0,0,0,1)) for f,y in ((0,0),(30,4))]),path)
@@ -169,6 +175,14 @@ class VmdImportTests(unittest.TestCase):
         for stand in (slice(0,18),slice(43,61)):np.testing.assert_allclose(held[stand],held[stand][:1].repeat(18,0),atol=1e-4)
         np.testing.assert_allclose(held[28:36],free[28:36],atol=1e-6)
         self.assertLess(np.linalg.norm(np.diff(held-free,axis=0),axis=1).max(),.01)
+    def testATurnOfNoLengthIsRefused(self):
+        from agentic_complex_build import import_vmd
+        q,t=np.zeros((2,1,4)),np.zeros((2,1,3))
+        with self.assertRaisesRegex(ValueError,'nonfinite_bake'):import_vmd.encode_clip(dict(nodes=[dict(index=0,position=[0,0,0],rotation=[0,0,0,1])]),'a',q,t,30,{})
+    def testAnMp3CutOffInItsFirstFrameHasNoTrim(self):
+        from agentic_complex_build.import_vmd import mp3_trim
+        frame=b'\xff\xfb\x90\0'+bytes(32)+b'Info'+struct.pack('>2I',1,10)
+        self.assertEqual([mp3_trim(io.BytesIO(frame[:n])) for n in (len(frame),len(frame)-2)],[(1152,11520),None])
     def testKeysAreDroppedWhereTheCurveComesBackWithoutThem(self):
         from agentic_complex_build import import_vmd,secondary_fit
         doc=authored_rig();rest=np.array([n['position']+n['rotation']+n['scale'] for n in doc['nodes']],float);f=np.arange(600)/30

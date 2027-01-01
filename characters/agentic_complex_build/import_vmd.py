@@ -10,7 +10,7 @@ import tempfile
 import wave
 
 from character import pack_rows
-from character_library import container, read_json, write_json, need
+from character_library import container, need, read_json, relative, write_json
 from infra.platform import plain_path
 from . import native_library
 from .common import clip_name
@@ -90,7 +90,8 @@ def foot_ik_off(body):
         on = ik_enabled(parse_vmd(data[:50] + bytes(20) + data[spans[5][0]:]), np.arange(last + 1))
         if all(foot in on and not on[foot].any() for foot in feet): return True
     names, places = (np.ndarray((count, *shape), kind, data, at + 4 + first, (111, *step)) for shape, kind, first, step in (((), 'S15', 0, ()), ((3,), '<f4', 19, (4,))))
-    return not any(np.ptp(places[names == name], axis=0).any() for name in np.unique(names) if wide_key(decode_name(name)) in feet)
+    spelled = {name: wide_key(decode_name(name)) for name in np.unique(names)}
+    return not any(np.ptp(places[np.isin(names, [name for name, key in spelled.items() if key == foot])], axis=0).any() for foot in feet & {*spelled.values()})
 
 
 def dance_info(body, morph=None, camera=None):
@@ -206,11 +207,10 @@ def encode_clip(rig_doc, name, q, t, sample_rate, provenance, tangent_mode='line
     in EFKEY002, 'linear' secants on every frame, in EFKEY001."""
     import numpy as np
     frames, nodes = q.shape[:2]; need(frames >= 2 and nodes == len(rig_doc['nodes']), 'invalid_bake_shape')
-    need(np.isfinite(q).all() and np.isfinite(t).all(), 'nonfinite_bake')
     # ActorClip samples quaternion components independently, so adjacent signs stay continuous.
-    for f in range(1, frames):
-        q[f] *= np.where(np.sum(q[f-1]*q[f], axis=1, keepdims=True) < 0, -1, 1)
-    q /= np.linalg.norm(q, axis=-1, keepdims=True)
+    q[1:] *= np.cumprod(np.where(np.sum(q[:-1]*q[1:], axis=-1, keepdims=True) < 0, -1, 1), axis=0)
+    with np.errstate(invalid='ignore'):q /= np.linalg.norm(q, axis=-1, keepdims=True)
+    need(np.isfinite(q).all() and np.isfinite(t).all(), 'nonfinite_bake')
     from . import keys_v2
     from .mmd.morph import pchip_slopes
     times = np.arange(frames)/sample_rate
@@ -314,7 +314,7 @@ def mp3_trim(f):
     if len(frame) < 4 or frame[0] != 0xFF or frame[1] & 0xE0 != 0xE0 or (frame[1]>>1) & 3 != 1 or (frame[1]>>3) & 3 == 1: return None
     mpeg1, mono = (frame[1]>>3) & 3 == 3, frame[3]>>6 == 3
     per_frame, at = (1152, 4 + (17 if mono else 32)) if mpeg1 else (576, 4 + (9 if mono else 17))
-    if frame[at:at+4] not in (b'Xing', b'Info') or len(frame) < at + 8: return None
+    if frame[at:at+4] not in (b'Xing', b'Info') or len(frame) < at + 12: return None
     flags = struct.unpack('>I', frame[at+4:at+8])[0]; at += 8
     frames = struct.unpack('>I', frame[at:at+4])[0] if flags & 1 else None
     at += 4*bool(flags & 1) + 4*bool(flags & 2) + 100*bool(flags & 4) + 4*bool(flags & 8)
@@ -626,10 +626,10 @@ def install_clips(package,stage,clips,report_name,report):
     from .mmd.native_rig import package_humanoid
     root,stage=package.root,Path(stage)
     humanoid=package_humanoid(package)
-    archive_name,pack_name=package.native_entry['actor_archive']['file'],package.native_entry['presentation']['file']
+    archive_name,pack_name=(relative(package.native_entry[key]['file']) for key in ('actor_archive','presentation'))
     rig_doc=read_json(root/read_json(root/archive_name)['rig']['file'])
     pack=read_json(root/pack_name)
-    palette_name=pack_rows.single(pack,'animation','palette_contract'); palette=read_json(pack_rows.resolve(root,palette_name))
+    palette_name=relative(pack_rows.single(pack,'animation','palette_contract')); palette=read_json(pack_rows.resolve(root,palette_name))
     def change(name,fn):
         d=read_json(root/name);fn(d);write_document(stage/name,d)
     def listed(name):
