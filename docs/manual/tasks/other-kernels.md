@@ -18,7 +18,7 @@ related: ai-chat, model-offline, coding-sessions, dispatch-tasks
 | AI 引擎 | 要准备什么 | 花谁的钱 |
 | --- | --- | --- |
 | Pi（内置） | 不用装，要接一个模型账号 | 你接的模型账号 |
-| Claude Code | 装好并登录 | Claude 账号的额度 |
+| Claude Code | 装好并登录，或填 Anthropic 的 API Key | Claude 账号的额度，或按用量付费 |
 | Codex | 装好并登录，或填 OpenAI 的 API Key | ChatGPT 账号的额度，或按用量付费 |
 | ACP | 装好一个支持 ACP 的智能体并登录 | 那个智能体自己的账号 |
 
@@ -105,10 +105,19 @@ DeepSeek Harness 在 Mac 上装好它的桌面应用就行，在 Windows 上要�
 
 | 设置 | 怎么选 |
 | --- | --- |
-| [账号来源](app:settings/kernel/acct) | 用账号还是 API Key。Codex 和 DeepSeek Harness 可以选；下面说的是 Codex。「ChatGPT 账号」用已登录的那一处，见下面；「OpenAI API」按用量付费，只支持 OpenAI 官方的 Key |
+| [账号来源](app:settings/kernel/acct) | 用账号还是 API Key。Claude Code、Codex 和 DeepSeek Harness 可以选。Claude Code 选「Anthropic API」见下面。Codex 的「ChatGPT 账号」用已登录的那一处，见下面；「OpenAI API」按用量付费，只支持 OpenAI 官方的 Key |
 | [登录](app:settings/kernel/kernelLogin) | Codex 和 Claude Code 可以在这里打开浏览器登录或退出登录，和终端里的登录互不影响。5 分钟内没登完要重来。用这里的登录时，你自己给它配的 MCP 服务器和其他设置不生效；想用它们，就在终端里登录 |
 | [对话用的模型](app:settings/kernel/mainModel) | 不选就用 AI 引擎自己的默认模型（「引擎默认」）；Codex 用你在它的配置文件里选的那个。新出的模型点「刷新列表」 |
 | [对话思考强度](app:settings/kernel/mainEffort) | 能选哪些由引擎和模型决定。越高想得越久，也越费额度，ultra 用掉的套餐额度最多。「应用默认」：聊天和她主动开口时用低强度，更快、更省；开了「派发任务与定时任务」或用内置引擎 Pi 时，聊天按 AI 引擎自己的设置 |
+
+Claude Code 可以只在应用里用 API Key，不花订阅额度：「账号来源」选「Anthropic API」，在下面填 Claude Console 里建的 Key。套餐附带的 API 额度也是这样用的。
+
+- 对话、后台、交给 Claude Code 的任务和实时桌面协作里的 Claude 都用这个 Key。电脑上其他地方的 Claude Code 照旧用你登录的账号。
+- 你给 Claude Code 配的 MCP 服务器、Skills 和其他设置照常生效。
+- Key 保存在系统的凭据库里。Claude Code 要用时才去取，它运行的命令和 MCP 服务器不会带上它。
+- Key 发往 Anthropic 官方。你在 Pi 里给 Anthropic 设过别的接口地址时，Key 的上方会显示那个地址，Key 就发到那里；可以在这里改回。
+- Key 没有填写或不被接受时，应用会说明原因，不会改用订阅。
+- 对话和后台都换成别的引擎后，交给 Claude Code 的任务又用它自己登录的账号。
 
 如果你在 Codex 的配置文件里设了别的模型服务，不用登录 ChatGPT 也能用它，账号那一行会写明。应用不会自动改用它，要你自己选 Codex。
 

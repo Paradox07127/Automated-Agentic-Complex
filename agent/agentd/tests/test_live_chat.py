@@ -59,10 +59,16 @@ def delta(text, item="m1"):
 class Engine:
     def __init__(self, *answers, accounts=("claude",), models=("gpt-6.1-terra",)):
         self.answers, self.accounts, self.models, self.sessions, self.metered = list(answers), set(accounts), models, [], []
-        self.restarts, self.pictures = False, True
+        self.restarts, self.pictures, self.claude_auth = False, True, "existing_login"
+
+    key = "first"
+
+    def claude_key(self):
+        return {"apiKeyHelper": self.key}
 
     def plan_config(self, backend, wait=False):
-        return {"backend": backend, "auth_source": "existing_login", "model": ""} if backend in self.accounts else None
+        auth = self.claude_auth if backend == "claude" else "existing_login"
+        return {"backend": backend, "auth_source": auth, "model": ""} if backend in self.accounts else None
 
     def plan_models(self, config):
         if self.models is None:
@@ -322,6 +328,23 @@ class ServingTest(unittest.TestCase):
             with self.subTest(picked):
                 engine = Engine(accounts=("claude", "codex"), models=models)
                 self.assertEqual(chat.serving(engine, lambda: "", picked, wait), served)
+
+    def test_claude_on_a_key_is_told_apart_from_the_plan(self):
+        engine = Engine(accounts=("claude", "codex"), models=("sonnet",))
+        engine.claude_auth = "api_key"
+        for picked in ("", "claude/sonnet"):
+            self.assertEqual(chat.serving(engine, lambda: "", picked), ("claude_key", "sonnet"))
+        model = chat.ChatModel(engine, "claude_key", "sonnet")
+        self.assertEqual(model.name, "sonnet")
+        for change in ({"claude_auth": "existing_login"}, {"key": "another"}):  # what was said goes to no other account or key
+            with self.subTest(change), patch.multiple(engine, **change), self.assertRaisesRegex(ProviderError, "chat_unavailable"):
+                model.talk("rules")
+        engine.claude_auth = "existing_login"  # since `serving` named the key
+        with self.assertRaisesRegex(ProviderError, "chat_unavailable"):
+            chat.ChatModel(engine, "claude_key", "sonnet").talk("rules")
+
+    def test_a_refused_key_ends_a_collaboration_as_a_lost_sign_in_does(self):
+        self.assertEqual(chat.CODES.get("credentials_rejected"), chat.CODES["auth_expired"])
 
     def test_a_signed_in_account_goes_before_a_key(self):
         self.assertEqual(chat.serving(Engine(), lambda: "sk", "")[0], "claude")

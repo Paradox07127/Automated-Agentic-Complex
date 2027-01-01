@@ -430,6 +430,21 @@ class OwnTurnsTest(unittest.TestCase):
         self.assertEqual(result["failure"], {"code": "tool_failed", "detail": "Tool failed"})
         self.assertEqual(result["usage"], {"output_tokens": 5, "input_tokens": 2})
 
+    def test_a_refused_key_is_not_told_as_an_expired_sign_in(self):
+        for mode, code in (("existing_login", "auth_expired"), ("api_key", "credentials_rejected")):
+            with self.subTest(mode):
+                runner = self.link(auth_mode=mode)
+                runner.query()
+                runner.tell(begun(), {**ends("Invalid API key"), "is_error": True, "api_error_status": 401})
+                self.assertEqual(runner.next("result")[0]["failure"]["code"], code)
+
+    def test_a_refused_key_ends_the_run_at_once_and_an_overloaded_service_does_not(self):
+        runner = self.link(auth_mode="api_key", settings={"apiKeyHelper": "print-key"})
+        runner.query()
+        retry = {"type": "system", "subtype": "api_retry", "attempt": 1, "max_retries": 10, "retry_delay_ms": 500}
+        runner.tell(begun(), {**retry, "error_status": 529}, {**retry, "error_status": 401})
+        self.assertEqual(runner.next("error", timeout=5)[0]["failure"]["code"], "credentials_rejected")
+
     def test_a_stop_while_only_a_sub_agent_works_ends_the_session(self):
         runner = self.link(awaits_agents=True)
         runner.query()

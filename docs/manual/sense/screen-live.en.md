@@ -12,7 +12,7 @@ When you start a collaboration, the Operator can watch your screen while she ans
 
 ## Before you start
 
-- An account. When this computer is signed in to Claude or ChatGPT (a sign-in in Claude Code or Codex counts), collaboration uses that account and its plan, whichever engine she chats with. When neither is signed in, it uses the key for OpenAI’s own service saved in [Settings › AI Engine](app:settings/kernel), billed by usage. Without a key, it uses the model she chats with, which must be able to view images. A model that reads text only does not work. Of the ACP agents, only OpenCode works.
+- An account. When this computer is signed in to Claude or ChatGPT (a sign-in in Claude Code or Codex counts), collaboration uses that account and its plan, whichever engine she chats with. When you [put Claude Code on an API key](../tasks/other-kernels.en.md#account-and-model), Claude in a collaboration uses that key too, billed by usage. When neither is signed in, it uses the key for OpenAI’s own service saved in [Settings › AI Engine](app:settings/kernel), billed by usage. Without a key, it uses the model she chats with, which must be able to view images. A model that reads text only does not work. Of the ACP agents, only OpenCode works.
 - On a Mac, **both** “Screen Recording” and “Accessibility” must be allowed. Grant them in [Settings › Privacy & Data › System Permissions](app:settings/privacy/perms). Windows needs neither.
 - To let her act, also turn on [Computer Control](app:features/plugins.computer_use). To only ask questions and let her show you the way, you do not need it.
 
@@ -117,7 +117,7 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 ## Privacy and cost
 
 > [!WARNING]
-> The text you send and the screen pictures needed are sent to the company of the model in use: Anthropic for Claude, OpenAI for ChatGPT or an OpenAI key, and the chat model’s when there is neither. A key is charged by usage; an account uses its plan. Text in the pictures is **not masked**. The [daily limit](../basics/usage-cap.en.md) cannot stop a collaboration, so end it when you are done.
+> The text you send and the screen pictures needed are sent to the company of the model in use: Anthropic for Claude (an account or an Anthropic key), OpenAI for ChatGPT or an OpenAI key, and the chat model’s when there is neither. A key is charged by usage; an account uses its plan. Text in the pictures is **not masked**. The [daily limit](../basics/usage-cap.en.md) cannot stop a collaboration, so end it when you are done.
 
 - While a collaboration runs, your computer keeps one picture ready and the system’s screen recording mark stays on until standby. While a draft is open or she works with the screen, pictures can be sent ahead, even before you finish speaking. Unchanged pictures are reused. She sends changing pictures ahead at most once a second and uses the latest one for a request. Saying “don’t look at the screen” excludes the picture from that request. It cannot recall a picture sent earlier.
 - The picture is as large as the text on your screen needs, so that she can read small text. The larger the display and the lower the system’s display scaling, the larger the picture and the more usage each one takes. A higher display scaling saves some of it.

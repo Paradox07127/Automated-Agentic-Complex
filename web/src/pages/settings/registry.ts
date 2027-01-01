@@ -341,7 +341,7 @@ const CARD_OWNER: ReadonlyMap<string, PluginId> = (() => {
 export function engineAccount({ kernel, acpAgent, acct }: Vals) {
   const isAcp = kernel === 'acp';
   const dsh = isAcp && acpAgent === 'deepseek-harness';
-  const acctShown = kernel === 'codex' || dsh;
+  const acctShown = kernel === 'codex' || kernel === 'claude' || dsh;
   const login = dsh ? acct === 'existing_login' : isAcp ? !!acpAgent : acct !== 'api_key';
   return { isAcp, dsh, acctShown, login, keyed: acctShown && acct === 'api_key' };
 }

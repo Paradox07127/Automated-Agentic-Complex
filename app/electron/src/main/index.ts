@@ -1186,7 +1186,7 @@ function collaborationAreas(): KeepClearRect[] {
   for (const frame of overlays.annotation?.occupied() ?? []) areas.push({ kind: 'control', frame });
   return areas;
 }
-const LIVE_CONSENT = { key: 'live_consent_displays', claude: 'live_consent_claude', chatgpt: 'live_consent_chatgpt', chat: 'live_consent_chat' };
+const LIVE_CONSENT = { key: 'live_consent_displays', claude: 'live_consent_claude', claude_key: 'live_consent_claude_key', chatgpt: 'live_consent_chatgpt', chat: 'live_consent_chat' };
 const collaborate = collaborationEntry({
   client: agentdClient,
   starting: (scope, panel) => live?.starting(scope, panel),
@@ -1198,7 +1198,7 @@ const collaborate = collaborationEntry({
   consented: payer => seenIn(configPath).includes(LIVE_CONSENT[payer]),
   notice: async (scope, payer) => {
     const copy = i18n.t('appMain:liveEntry', { returnObjects: true });
-    const button = await messageBox({ type: 'info', message: copy[scope], detail: payer === 'key' ? copy.cost : payer === 'chat' ? copy.costChat
+    const button = await messageBox({ type: 'info', message: copy[scope], detail: payer === 'key' || payer === 'claude_key' ? copy.cost : payer === 'chat' ? copy.costChat
       : i18n.t('appMain:liveEntry.costPlan', payer === 'claude' ? { company: 'Anthropic', account: 'Claude' } : { company: 'OpenAI', account: 'ChatGPT' }),
       buttons: [copy.start, i18n.t('appMain:dialog.cancel')], defaultId: 0, cancelId: 1 });
     return button === 0;

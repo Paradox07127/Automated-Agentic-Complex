@@ -50,6 +50,22 @@ OUTPUT_TOOL = "StructuredOutput"
 PERMISSION_MODES = {"auto": "auto", "ask": "default", "all": "bypassPermissions"}
 ASK_INSTEAD = {"subtype": "set_permission_mode", "mode": PERMISSION_MODES["ask"]}
 
+# Each has the CLI run on a cloud's account instead.
+CLOUDS = tuple("CLAUDE_CODE_USE_" + name for name in ("ANTHROPIC_AWS", "ANTHROPIC_GOOGLE_CLOUD", "BEDROCK", "FOUNDRY", "MANTLE", "VERTEX"))
+
+
+def key_settings(command, address):
+    """--settings for a CLI on an API key, which outrank the user's own: it runs `command` for the key, so that neither the key is in
+    its environment nor the programs it starts see it."""
+    return {"apiKeyHelper": command, "env": {**dict.fromkeys((*CLOUDS, "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"), ""), "ANTHROPIC_BASE_URL": address}}
+
+
+def key_env(env):
+    """env for a CLI with key_settings."""
+    # With the entry point of Claude's desktop app, from which agentd may have been started, the CLI takes the sign-in before the key.
+    other = (*CLOUDS, "CLAUDE_CODE_ENTRYPOINT")
+    return {name: value for name, value in env.items() if not name.startswith("ANTHROPIC_") and name not in other}
+
 
 def cli_argv(cli, config):
     # The app's gateway decides about its own tools: without the rule auto mode's check judges them too, and may refuse them.
@@ -64,6 +80,8 @@ def cli_argv(cli, config):
     else:
         # --setting-sources does not reach plugins CLAUDE_CODE_PLUGIN_DIRS loads; --safe-mode keeps them off.
         argv += [*ISOLATED_ARGS, "--safe-mode", "--permission-mode", "dontAsk", "--permission-prompts", "none"]
+    if config.get("settings"):
+        argv += ["--settings", json.dumps(config["settings"])]
     if config.get("model"):
         argv.append("--model=" + config["model"])
     if config.get("effort"):
@@ -369,7 +387,11 @@ class ClaudeRunner(McpRunner):
         elif subtype == "informational":
             self.notice = message.get("content")
         elif subtype == "api_retry":
-            if run and message["error_status"] is None:  # no HTTP response came
+            if self.config.get("settings") and message["error_status"] == 401:  # it would offer the same key for minutes
+                if run and not run["done"].done():
+                    run["done"].set_exception(RunnerFailure("credentials_rejected"))
+                self.client.abort("credentials_rejected")
+            elif run and message["error_status"] is None:  # no HTTP response came
                 self.network(run, False)
         elif run and (run["awaits_agents"] or self.turn == run["id"]):
             self.follow(run, message)
@@ -641,7 +663,7 @@ class ClaudeRunner(McpRunner):
                        "cost_usd": cost,
                        "stop_reason": stop,
                        "failure": None if success or run["cancelled"] else classify_failure(
-                           " ".join(filter(None, (terminal, stop, subtype))), errors, status),
+                           " ".join(filter(None, (terminal, stop, subtype))), errors, status, auth_source=self.config.get("auth_mode")),
                        "error": None if success else outcome})
         except asyncio.CancelledError:
             self.emit({"type": "error", "run_id": run["id"], "code": "cancelled"})

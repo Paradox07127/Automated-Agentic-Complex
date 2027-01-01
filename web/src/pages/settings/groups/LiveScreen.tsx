@@ -12,7 +12,7 @@ import { useSettings } from '../ctx';
 import { labelOf } from '../registry';
 import { useControls } from '../controls';
 import { SavedMark, SetRow } from '../SetRow';
-import { KeyEditor } from './ApiKey';
+import { anthropicRelay, KeyEditor } from './ApiKey';
 
 const keyQuery = ['settings', 'live-key'] as const;
 const modelsQuery = ['settings', 'live-models'] as const;
@@ -34,7 +34,7 @@ export const LIVE_WHY: Readonly<Record<string, 'key' | 'limit' | 'denied' | 'cap
 
 export function LiveScreen() {
   const { t } = useTranslation(['settingsGroups', 'settings']);
-  const { agentdOff, ro, native, model, runtime, goRow } = useSettings();
+  const { agentdOff, ro, native, model, models, runtime, goRow } = useSettings();
   const c = useControls();
   const appearance = String(model.value('liveAppearance') ?? native?.rows.liveAppearance?.default ?? '');
   const selected = String(model.value('liveModel') ?? '');
@@ -58,7 +58,7 @@ export function LiveScreen() {
     return { id, why, label: t(`liveScreen.accountOut.${why}`, id === 'claude' ? { account: 'Claude', program: 'Claude Code' } : { account: 'ChatGPT', program: 'Codex' }) };
   });
   const nameOf = (id: string) => names.get(id) ?? id.replace(/^claude\//, 'Claude ').replace(/^key\//, '');
-  const auto = !selected && credential.data?.model ? nameOf((payer === 'claude' ? 'claude/' : payer === 'key' ? 'key/' : '') + credential.data.model) : null;
+  const auto = !selected && credential.data?.model ? nameOf((payer?.startsWith('claude') ? 'claude/' : payer === 'key' ? 'key/' : '') + credential.data.model) : null;
   const modelRows = [{ value: '', label: auto ? t('liveScreen.modelAutoNamed', { name: auto }) : t('liveScreen.modelAuto') }, ...listed,
     ...out.map(({ id, label }) => ({ value: `out:${id}`, label, off: label })),
     ...(selected && !listed.some((o) => o.value === selected) ? [{ value: selected, label: nameOf(selected) }] : [])];
@@ -198,12 +198,13 @@ export function LiveScreen() {
   const missing = t(byKey ? 'liveScreen.keyMissing' : 'liveScreen.needKey');
   const offReason = agentdOff ? t('shared.agentdOff') : !enabled ? t('liveScreen.off') : needsKey ? missing : t('shared.cantOperate');
   const status = agentdOff ? t('shared.agentdOff') : !enabled ? t('liveScreen.off') : credential.isError ? failure(credential.error).text
-    : credential.isPending ? t('liveScreen.reading') : needsKey && !active ? missing
+    : credential.isPending || (payer === 'claude_key' && !models) ? t('liveScreen.reading') : needsKey && !active ? missing
     : error === 'paused' ? t('liveScreen.paused')
     : error === 'idle' || error === 'expired' ? t('liveScreen.ended')
     : error === 'chat_unavailable' && account ? t('liveScreen.planFailed', { account })
+    : error === 'chat_unavailable' && payer === 'claude_key' ? t('liveScreen.claudeKeyFailed')
     : error === 'missing_api_key' || error === 'chat_unavailable' ? missing
-    : error ? t(`liveScreen.${LIVE_WHY[error] ?? 'failed'}`) : phase === 'idle' ? t(scope === 'window' ? 'liveScreen.windowCost' : 'liveScreen.displayCost', { to: payer === 'claude' ? 'Anthropic' : payer === 'chat' ? t('liveScreen.chatModel') : 'OpenAI', cost: account ? t('liveScreen.inPlan', { account }) : t('liveScreen.billed') })
+    : error ? t(`liveScreen.${LIVE_WHY[error] ?? 'failed'}`) : phase === 'idle' ? t(scope === 'window' ? 'liveScreen.windowCost' : 'liveScreen.displayCost', { to: payer === 'claude_key' ? (anthropicRelay(models) ?? 'Anthropic') : payer === 'claude' ? 'Anthropic' : payer === 'chat' ? t('liveScreen.chatModel') : 'OpenAI', cost: account ? t('liveScreen.inPlan', { account }) : t('liveScreen.billed') })
     : t(`liveScreen.${phase}`);
   return (
     <>

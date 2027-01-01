@@ -227,8 +227,6 @@ class RuntimeSettings:
         if result["backend"] == "claude":
             if result["provider"] not in ("", "anthropic"):
                 raise ValueError("provider_not_supported_by_harness")
-            if result["auth_source"] not in ("existing_login", "product_login"):
-                raise ValueError("unsupported_auth_source")
         if _agent_problem(result):
             raise ValueError("invalid_acp_agent")
         if result["backend"] == "acp":

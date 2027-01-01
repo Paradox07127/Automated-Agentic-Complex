@@ -10,6 +10,7 @@ import { liveKey, readAcpAgents } from './api';
 import { useSettings } from './ctx';
 import { KERNEL_LABEL, SVC } from './fields';
 import { labelOf, REGISTRY, rowShown } from './registry';
+import { anthropicRelay } from './groups/ApiKey';
 import { Slab } from './Slab';
 import styles from './Outbound.module.css';
 
@@ -123,7 +124,7 @@ function useSources(): Source[] {
 
 /** 外部数据流向: what she reads, redaction and the lists, then one lane per service, the background engine's own while it is another one; each node opens its row. */
 export function OutboundPlate() {
-  const { diag, model, blacklist, runtime, goRow } = useSettings();
+  const { diag, model, models, blacklist, runtime, goRow } = useSettings();
   const { t } = useTranslation(['settings', 'common', 'settingsGroups']);
   const key = useQuery({ queryKey: ['settings', 'live-key'], queryFn: liveKey, enabled: usePlugins().screen_live, retry: false }).data;
   const sources = useSources();
@@ -158,7 +159,7 @@ export function OutboundPlate() {
     mocap: t('common:status.on'),
     external: t('common:status.on'),
     handoff: t('common:status.on'),
-    collaboration: key?.payer === 'chat' ? kernelName : key?.payer === 'claude' ? 'Anthropic' : key?.payer ? 'OpenAI' : null,
+    collaboration: key?.payer === 'chat' ? kernelName : key?.payer === 'claude_key' ? models && (anthropicRelay(models) ?? 'Anthropic') : key?.payer === 'claude' ? 'Anthropic' : key?.payer ? 'OpenAI' : null,
   };
 
   const mask = model.value('mask');

@@ -171,6 +171,7 @@
     "modelSignedOut": "The account that offers this model is not signed in. Sign in under AI Engine, or pick another model.",
     "modelsUnread": "The models of an account could not be read. You can use Automatic for now.",
     "accountOut": {
+      "key_missing": "{{account}} (no API Key entered)",
       "auth_required": "{{account}} ({{program}} not signed in)",
       "runtime_unavailable": "{{account}} ({{program}} not installed)",
       "plan_required": "{{account}} ({{program}} not signed in with a subscription)",
@@ -198,6 +199,7 @@
     "keyName": "Live Desktop Collaboration",
     "keyDesc": "The model you picked connects with an OpenAI API Key, billed by usage. Enter one here, or save one in AI Engine.",
     "keyShared": "Uses the OpenAI key from AI Engine. You can enter a separate one.",
+    "claudeKeyFailed": "The Anthropic API Key can’t use this collaboration model right now. Check the key in AI Engine, or pick another collaboration model.",
     "planFailed": "Your {{account}} sign-in can’t use this collaboration model right now. Pick another collaboration model, or sign in again in AI Engine.",
     "keyOwn": "Uses the separate key saved here.",
     "keyTip": "On a key, collaboration connects only to OpenAI’s own service, billed separately. The key is stored encrypted on this computer. Replacing or removing the key in use ends the current session.",
@@ -726,6 +728,8 @@
       "api_key": "Uses the API Key saved below (billed by usage)",
       "ownSetupOff": "In use is the sign-in made in this app or an API Key, so the MCP servers and other settings you set up in {{name}} have no effect here",
       "own": "Uses whichever sign-in works, and says so above",
+      "infoClaude": "A Claude account can be signed in to Claude Code in the terminal or in this app; either one is enough. The other one is used only while the one you picked is signed out, and never a pay-per-use API key.",
+      "keyInfoClaude": "While the chat or the background work runs on Claude Code, both of them, the tasks handed to Claude Code and Claude in Live Desktop Collaboration use this key, not your subscription. Claude Code outside this app is not affected. API credits that come with a plan are spent through a key from the Claude Console. The key is kept in the system’s credential store.",
       "info": "A ChatGPT account can be signed in to Codex in the terminal, to Codex in this app, or to Pi; any one of them is enough. Another one is used only while the one you picked is signed out, and never a pay-per-use API key. “OpenAI API” uses the key saved below (billed by usage)."
     },
     "acpOwnLogin": "Uses the ACP agent’s own sign-in; after picking an agent, you can sign in here",

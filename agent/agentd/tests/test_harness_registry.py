@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -7,6 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.engine import Engine
+from character_agent.harness.claude_runner import cli_argv
 from character_agent.services.settings import RuntimeSettings
 from support import enable_plugins
 
@@ -50,6 +52,27 @@ class SessionConfigTests(unittest.TestCase):
             with self.subTest(backend=backend):
                 self.engine.settings.save({"backend": backend, "runtime_source": "local", "auth_source": "product_login"})
                 self.assertEqual(self.session(backend)._environment()[variable], str(self.root / "logins" / backend))
+
+    def test_claude_code_on_a_key_goes_to_the_keys_own_address_and_keeps_the_key_to_itself(self):
+        address = "https://proxy.example/claude"
+        self.engine.server.models.key_command = lambda provider: (f"print-key-of {provider}", address)
+        self.engine.settings.save({"backend": "claude", "runtime_source": "local", "auth_source": "api_key"})
+        # A gateway, a cloud and the desktop app's sign-in, each of which the CLI would take before the key or send it to.
+        theirs = {"ANTHROPIC_BASE_URL": "https://gateway.example", "ANTHROPIC_API_KEY": "their-key", "ANTHROPIC_AUTH_TOKEN": "gateway-token",
+                  "CLAUDE_CODE_USE_BEDROCK": "1", "CLAUDE_CODE_ENTRYPOINT": "claude-desktop"}
+        own = {"CLAUDE_CONFIG_DIR": str(self.root / "own-claude")}
+        with mock.patch.dict("os.environ", {**theirs, **own}):
+            session = self.session("claude")
+            env, argv = session._environment(), cli_argv("/fixture/claude", session.config.wire())
+        self.assertEqual({name: env.get(name) for name in (*theirs, *own)}, {**dict.fromkeys(theirs), **own})
+        # A collaboration checked where its key goes: one saved since is not taken.
+        config = {**self.engine.settings.snapshot(), "_key": {"apiKeyHelper": "print-first", "env": {}}}
+        self.assertEqual(Engine._session_factory(self.engine, [], config).config.settings["apiKeyHelper"], "print-first")
+        # The same in the user's settings file, which outranks the environment.
+        ours = json.loads(argv[argv.index("--settings") + 1])
+        self.assertEqual(ours["apiKeyHelper"], "print-key-of anthropic")
+        self.assertEqual({name: ours["env"][name] for name in theirs if name != "CLAUDE_CODE_ENTRYPOINT"},
+                         {"ANTHROPIC_BASE_URL": address, "ANTHROPIC_API_KEY": "", "ANTHROPIC_AUTH_TOKEN": "", "CLAUDE_CODE_USE_BEDROCK": ""})
 
     def test_only_pi_gets_the_cost_cap(self):
         self.engine.settings.save({"max_budget_usd": 2.5})

@@ -7,7 +7,7 @@ import uuid
 from api.views import _query_date
 from character_agent.services.product_guide import apply_config_changes
 from character.gate import NO_QUIET
-from infra import proxies
+from infra import plugins, proxies
 from infra.fault import slip
 from infra.secrets import ModelError
 from personal.brief_day import DAYS_BACK, brief_day, brief_range
@@ -53,14 +53,18 @@ class SettingsMixin:
             try: return live and live.read()
             except ModelError: return None  # damaged: it stops no save, which may bring a new one
 
+        def claude_key(saved):
+            return tuple(saved["backends"]["anthropic"].get(field) for field in ("api_key", "base_url"))
+
+        on_claude = body["provider"] == "anthropic" and plugins.on("screen_live") and (self.server.live_serving() or (None,))[0] == "claude_key"
         key = live_key()
         result = models.save(body)
         if body["provider"] == "compatible" and "model" in body and models.read_abilities():
             result = models.public()
-        if live_key() != key:
-            self.server.live.stop("key_changed")
         agent = self.server.character_agent
         after = models.snapshot()
+        if live_key() != key or on_claude and claude_key(before) != claude_key(after):
+            self.server.live.stop("key_changed")
         read = _backends_read(agent, before) | {after["provider"]}
         if before["provider"] != after["provider"] or any(
                 before["backends"][name] != after["backends"][name] for name in read & after["backends"].keys()):

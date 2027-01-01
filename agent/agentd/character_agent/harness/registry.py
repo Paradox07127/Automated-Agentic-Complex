@@ -6,6 +6,7 @@ from infra.secrets import ModelError, saved_key
 from infra.urls import api_url_problem
 
 from . import acp_agents, deepseek, pi_config
+from .claude_runner import key_settings
 from .cli_transports import (AcpConfig, ClaudeConfig, CodexConfig, ManagedAcpSession, ManagedClaudeCodeSession,
                              ManagedCodexSession)
 from .pi_transport import ManagedPiSession, list_models
@@ -111,9 +112,9 @@ def _cli_common(integration, config, common):
         common["native_home"] = str(integration.logins.home(config["backend"]))
 
 
-def openai_access(integration):
-    """The saved OpenAI key and its own host or None, from one snapshot: saving another host clears the key saved for the last one."""
-    saved = integration.server.models.snapshot().get("backends", {}).get("openai") or {}
+def key_access(integration, provider):
+    """The provider's saved key and its own host or None, from one snapshot: saving another host clears the key saved for the last one."""
+    saved = integration.server.models.snapshot().get("backends", {}).get(provider) or {}
     if saved.get("base_url") and api_url_problem(saved["base_url"]):
         raise ValueError("invalid_api_url")
     if not (key := saved_key(saved)):
@@ -127,14 +128,24 @@ def _codex_session(integration, config, common, definitions):
     common["service_tier"], common["model_provider"] = config.get("service_tier"), config.get("model_provider")
     common["warms"] = config.get("_warms", False)
     if config["auth_source"] == "api_key":
-        common["api_key"], host = openai_access(integration)
+        common["api_key"], host = key_access(integration, "openai")
         if host:
             common["base_url"] = host
     return _cli_session(integration, ManagedCodexSession(CodexConfig(**common), definitions, _approvals(integration, "codex")), config)
 
 
+def claude_key(integration):
+    """The settings that have Claude Code run on the saved key."""
+    command, address = integration.server.models.key_command("anthropic")
+    if api_url_problem(address):
+        raise ValueError("invalid_api_url")
+    return key_settings(command, address)
+
+
 def _claude_session(integration, config, common, definitions):
     _cli_common(integration, config, common)
+    if config["auth_source"] == "api_key":
+        common["settings"] = config.get("_key") or claude_key(integration)
     return _cli_session(integration, ManagedClaudeCodeSession(ClaudeConfig(
         **common, cache=config.get("_cache", "all")), definitions, _approvals(integration, "claude")), config)
 

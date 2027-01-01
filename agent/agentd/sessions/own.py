@@ -23,7 +23,7 @@ from tool_gateway import desktop
 from tool_gateway.policy import POLICY, UNTIL_ANSWERED
 from brain.egress import EgressPolicy
 from brain.language import localized
-from character_agent.harness.claude_runner import ASK_INSTEAD, PERMISSION_MODES, TURN_ENV, ClaudeCli, Turns, call_words, unchecked, user_message
+from character_agent.harness.claude_runner import ASK_INSTEAD, PERMISSION_MODES, TURN_ENV, ClaudeCli, Turns, call_words, key_env, unchecked, user_message
 from character_agent.harness.codex_client import DECLINED, POLICIES, AppServer, granted, handshake, matches_turn, read_count, refused, turn_policy
 from character_agent.harness.runner import ASKED_NOW, allowed_words, unchecked_words
 from character_agent.harness.stdio import RpcError, RunnerFailure, on_loop
@@ -44,21 +44,28 @@ MODES = ("read_only", "workspace_write")
 # Ends the first words to the engine of a read-only session.
 LOOK_ONLY = ("\n\nThe user lets you only look here: read, and run what only reads, but change nothing, in files or anywhere else. "
              "Say in your answer what you found and what you would change.")
+KEY_REFUSED = "credentials_rejected"
 LIVE_STATES = ("thinking", "running_tool", "subagent", "awaiting_approval")
 TEXT = {
     "zh-Hans": {"turn_failed": "Codex 没能开始处理（{error}）", "start_failed": "{target} 启动失败（{error}）",
                 "source_unavailable": "读不到那个会话了，没有开始",
                 "config_failed": "无法读取 Codex 设置，请重试（{error}）",
+                "key_missing": "还没有填写 Anthropic API Key。请在「设置 › AI 引擎」填好后再试",
+                "key_refused": "Anthropic 不接受这个 API Key。请在「设置 › AI 引擎」检查或重新填写",
                 "missing": "这台电脑上没有找到 {target}，装好它的命令行程序后再试",
                 "session_failed": "{target} 的会话出错了", "exited": "{target} 意外退出了（代码 {code}）"},
     "en": {"turn_failed": "Codex could not start working on it ({error})", "start_failed": "{target} failed to start ({error})",
            "source_unavailable": "I couldn’t read that session anymore, so I didn’t start.",
            "config_failed": "Could not read Codex settings. Please try again ({error})",
+           "key_missing": "No Anthropic API Key is saved. Enter it in Settings › AI Engine, then try again",
+           "key_refused": "Anthropic does not accept this API Key. Check it or enter it again in Settings › AI Engine",
            "missing": "{target} was not found on this computer. Install its command line program, then try again",
            "session_failed": "{target}'s session hit an error", "exited": "{target} exited unexpectedly (code {code})"},
     "ja": {"turn_failed": "Codex が処理を開始できませんでした（{error}）", "start_failed": "{target} を起動できませんでした（{error}）",
            "source_unavailable": "そのセッションを読み取れなくなったため、作業を開始しませんでした",
            "config_failed": "Codex の設定を読み込めませんでした。もう一度お試しください（{error}）",
+           "key_missing": "Anthropic の API Key が保存されていません。「設定 › AIエンジン」で入力してから、もう一度お試しください",
+           "key_refused": "Anthropic がこの API Key を受け付けません。「設定 › AIエンジン」で確認するか、入力し直してください",
            "missing": "このコンピューターに {target} が見つかりません。コマンドラインプログラムをインストールしてから、もう一度お試しください",
            "session_failed": "{target} のセッションでエラーが起きました",
            "exited": "{target} が予期せず終了しました（コード {code}）"}}
@@ -100,6 +107,7 @@ class SessionRun:
         self.commands = {}  # item id -> thread of each command it began in Codex, its sub-agents' among them
         self.helpers = {}  # thread -> turn in transcript order, including reviews still queued
         self.refused = {}
+        self.key = None  # SessionManager.claude_key when it began
         self.waiting_for_agents = False
         self.started = threading.Event()
         self.backend = None
@@ -146,9 +154,14 @@ class Backend:
         self.manager, self.session, run = manager, session, session.run
         self.messages = queue.SimpleQueue()
         self.exit_reported = False  # set under the manager lock once exited() reports this process's end
-        self.approval = manager.approval(session)
-        argv = manager.process_argv(session, manager.argv(session.target, str(manager.settings_path), session.native_id, approval=self.approval))
-        self.client = self.connect(argv, without_own_env(), session.cwd, on_exit=lambda failure: self.messages.put(None),
+        self.approval, self.key = manager.approval(session), run.key
+        argv = manager.process_argv(session, manager.argv(session.target, str(manager.settings(self.key)), session.native_id, approval=self.approval))
+        env = without_own_env()
+        if self.key:
+            env = key_env(env)
+        if manager.ran_on_key(session, self.key):  # Claude Code refuses to go on with a session that changed from or to a key
+            env["CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG"] = "1"
+        self.client = self.connect(argv, env, session.cwd, on_exit=lambda failure: self.messages.put(None),
                                    stderr_tail=STDERR_TAIL, line_limit=sys.maxsize)
         on_loop(self.client.start()).result()
         threading.Thread(target=self._read, daemon=True).start()
@@ -276,6 +289,8 @@ class ClaudeBackend(Backend):
         elif kind == "user":
             content = event["message"]["content"]
             self.tools -= {block.get("tool_use_id") for block in content if isinstance(block, dict)}
+        elif event.get("subtype") == "api_retry" and self.key and event["error_status"] == 401:
+            self.client.abort(KEY_REFUSED)  # it would offer the same key for minutes
         elif kind == "result":
             self.tools.clear()
             held = self.result or {}
@@ -693,11 +708,13 @@ PERMISSION_TIMEOUT = 30 * 86400  # seconds Claude Code waits for the answer to a
 
 class SessionManager:
     def __init__(self, broker, announce, state_dir, hook_url, hook_token, *, store,
-                 argv=real_argv, computer_control=None, reply_language=lambda: None, egress=None, approval_mode=lambda: "auto"):
-        """reply_language() -> the reply language's code, or None for the Chinese text. approval_mode() -> the user's setting."""
+                 argv=real_argv, computer_control=None, reply_language=lambda: None, egress=None, approval_mode=lambda: "auto",
+                 claude_key=lambda: None):
+        """reply_language() -> the reply language's code, or None for the Chinese text. approval_mode() -> the user's setting.
+        claude_key() -> the settings that have Claude Code run on an API key, None on the user's sign-in."""
         self.broker, self.announce, self.argv = broker, announce, argv
         self.reply_language, self.computer_control = reply_language, computer_control
-        self.egress, self.approval_mode = egress or EgressPolicy(), approval_mode
+        self.egress, self.approval_mode, self.claude_key = egress or EgressPolicy(), approval_mode, claude_key
         self.sessions, self.lock, self.store = {}, threading.RLock(), store
         self.on_change = lambda event: None
         self.on_job_turn = lambda session, run_id, status, text, reason: None  # a turn for a run of her work is over
@@ -705,12 +722,13 @@ class SessionManager:
         self.closed = False
         # Absolute: claude runs with the project as cwd, where a relative --settings would not resolve.
         self.state_dir = state_dir.resolve()
-        self.settings_path = self.state_dir / "own-claude-settings.json"
+        self.settings_path, self.key_settings_path = self.state_dir / "own-claude-settings.json", self.state_dir / "own-claude-key-settings.json"
+        self.key_sessions_path = self.state_dir / "own-claude-key-sessions"
         hook = {"type": "http", "url": hook_url.rstrip("/") + ENDPOINT, "timeout": 3,
                 "headers": {"Authorization": f"Bearer {hook_token}"}}
-        hooks = {name: [{"hooks": [{**hook, "timeout": PERMISSION_TIMEOUT} if name == APPROVAL_EVENT else hook]}]
-                 for name in HOOK_EVENTS}
-        write_secret(self.settings_path, json.dumps({"hooks": hooks}, indent=2))
+        self.hooks = {name: [{"hooks": [{**hook, "timeout": PERMISSION_TIMEOUT} if name == APPROVAL_EVENT else hook]}]
+                      for name in HOOK_EVENTS}
+        write_secret(self.settings_path, json.dumps({"hooks": self.hooks}, indent=2))
         with store.lock:
             managed = {row[0]: row[1:] for row in store.execute(
                 "SELECT session_id, pinned, archived, revision FROM session_management")}
@@ -729,6 +747,21 @@ class SessionManager:
                 session.state = "interrupted"  # agentd ended
             self.sessions[session.session_id] = session
         self._drop_computer_configs()
+
+    def settings(self, key):
+        """The file for Claude Code's --settings."""
+        if key is None:
+            return self.settings_path
+        write_secret(self.key_settings_path, json.dumps({"hooks": self.hooks, **key}, indent=2))
+        return self.key_settings_path
+
+    def ran_on_key(self, session, key):
+        """Whether the session runs on an API key now or ever did."""
+        try: known = self.key_sessions_path.read_text(encoding="utf-8").split()
+        except FileNotFoundError: known = []
+        if key and session.session_id not in known:
+            write_secret(self.key_sessions_path, "\n".join((*known, session.session_id)))
+        return bool(key) or session.session_id in known
 
     def approval(self, session):
         """What decides about its calls, one of settings.APPROVAL_MODES; None: a read-only session, whose engine's own default
@@ -925,7 +958,8 @@ class SessionManager:
             told += LOOK_ONLY
         try:
             policy = None
-            if backend is not None and ((mode := self.approval(session)) != backend.approval or backend.untold):
+            run.key = self.claude_key() if session.target == "claude" else None
+            if backend is not None and ((mode := self.approval(session)) != backend.approval or backend.untold or backend.key != run.key):
                 if isinstance(backend, CodexBackend) and backend.at_work:
                     try:
                         policy = backend.policy(mode)
@@ -997,7 +1031,7 @@ class SessionManager:
                 cause = e.__cause__ or e
                 # On POSIX a cwd that is gone gives this error too.
                 missing = isinstance(cause, FileNotFoundError) and Path(session.cwd).is_dir()
-                line = self.text("missing" if missing else "start_failed", target=session.target, error=type(cause).__name__)
+                line = self.text("missing" if missing else "key_missing" if str(e) == "missing_provider_api_key" else "start_failed", target=session.target, error=type(cause).__name__)
                 self.error_line(session, line)
                 self.turn_ended(session, "failed", tail or line, run=run, reason="start_failed")
                 return "failed"
@@ -1182,13 +1216,14 @@ class SessionManager:
                 return
             backend.exit_reported = True
             stopped = session.busy and session.run.cancelled.is_set()
-            tail = "" if stopped else backend.stderr_tail()
+            refused = backend.client.closed == KEY_REFUSED
+            tail = "" if stopped else self.text("key_refused") if refused else backend.stderr_tail()
             self.cancel_cards(session)
             if session.busy and tail:
                 log.warning("own session %s exited (code=%s): %s", session.session_id, rc, tail)
                 self.error_line(session, tail)
         self.turn_ended(session, *(("interrupted", None) if stopped else ("failed", tail or self.text("exited", target=session.target, code=rc))),
-                        backend=backend)
+                        backend=backend, reason=KEY_REFUSED if refused else None)
 
     def cancel_cards(self, session):
         # A Claude hook opens cards under the CLI's own session id; Codex cards are opened under the own id.

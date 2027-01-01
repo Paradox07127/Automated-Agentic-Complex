@@ -48,6 +48,7 @@
       "local": "このPCにインストール済み"
     },
     "acct": {
+      "claude": "Claude アカウント",
       "deepseekLogin": "DeepSeek アカウント",
       "chatgpt": "ChatGPT アカウント"
     },

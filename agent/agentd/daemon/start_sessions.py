@@ -30,7 +30,8 @@ def start(server, args, store_db, hook_token):
                 server.broker, server.announce, server.state_dir, f"http://127.0.0.1:{server.server_port}", hook_token,
                 argv=installed_argv(server.character_agent.engine.program), store=store_db,
                 reply_language=server.word_language, egress=server.egress,
-                approval_mode=lambda: server.character_agent.settings.snapshot()["approval_mode"])
+                approval_mode=lambda: server.character_agent.settings.snapshot()["approval_mode"],
+                claude_key=server.character_agent.engine.claude_key)
             server.sessions.on_change = own_session
             server.registry.on_session = lambda ev: server.feed.publish("session", ev)
             server.sessions.on_codex_done = lambda session_id, cwd: server.timed is not None and server.timed.happened(

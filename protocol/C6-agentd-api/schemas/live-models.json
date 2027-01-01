@@ -42,10 +42,11 @@
               "status_unavailable",
               "auth_required",
               "plan_required",
+              "key_missing",
               "models_unavailable",
               null
             ],
-            "description": "Why models is empty: its program is not installed, cannot be driven, or does not say whether it is signed in; it is not signed in, or not with a subscription; the list could not be read."
+            "description": "Why models is empty: its program is not installed, cannot be driven, or does not say whether it is signed in; it is not signed in, or not with a subscription; Claude Code is on an API key and none is saved; the list could not be read."
           }
         },
         "required": [

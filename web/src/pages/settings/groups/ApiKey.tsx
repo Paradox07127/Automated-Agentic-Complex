@@ -16,6 +16,13 @@ import { keySaved } from './useModelTest';
 const keyElsewhere = (models: WireModelSettings | null, provider: ModelProvider) =>
   models?.key_elsewhere?.includes(provider) === true && !models.backends[provider]?.has_key;
 
+/** The host the Anthropic key was saved for, null for Anthropic's own. */
+export function anthropicRelay(models: WireModelSettings | null): string | null {
+  const url = models?.backends.anthropic?.base_url;
+  const host = url ? URL.parse(url)?.host : null;
+  return host && host !== 'api.anthropic.com' ? host : null;
+}
+
 export const keyNote = (models: WireModelSettings | null, provider: ModelProvider) =>
   models?.backends[provider]?.user_key ? i18next.t('settingsGroups:apiKey.fromPi') : models?.backends[provider]?.has_key ? i18next.t('settingsGroups:apiKey.stored') : keyElsewhere(models, provider) ? i18next.t('settings:model.keyElsewhere') : i18next.t('settingsGroups:apiKey.notSaved');
 

@@ -1,7 +1,12 @@
 """Runtime choice and credential-source tests; never inspect real account state."""
+from contextlib import redirect_stdout
+import io
 import json
 import os
 from pathlib import Path
+import runpy
+import shlex
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -9,7 +14,7 @@ from unittest.mock import patch
 from support import assert_private
 from character_agent.harness.acp_runner import nearest_effort
 from character_agent.harness.model_list import row
-from character_agent.services.settings import ENGINE, RuntimeSettings
+from character_agent.services.settings import ENGINE, RuntimeSettings, engine_defaults
 from daemon.lifecycle import reset_local_data
 from fsutil import atomic_write_text
 from infra.secrets import ModelError
@@ -170,6 +175,41 @@ class OldFileTests(PiConnectionCase):
         self.assertEqual(why(), ['runtime_protocol_unavailable'] * 2)
         self.rows.clear()
         self.assertEqual(why(), ['runtime_unavailable'] * 2)
+
+    def test_claude_code_on_a_key_never_goes_over_to_the_plan(self):
+        for row in self.rows:
+            row['auth_method'] = {'claude': 'claude.ai', 'codex': 'chatgpt'}.get(row['backend'])
+        self.engine.server.no_character = True  # which a collaboration does without
+        keyed = {**CLAUDE, 'auth_source': 'api_key'}
+        for name, file, on_key in (('the chat', keyed, True), ('the background work', {**CODEX, 'background': {**engine_defaults('claude'), **keyed, 'acp_agent': None}}, True),
+                                   ('no engine', CODEX, False)):
+            with self.subTest(name):
+                self.write(file); self.load()
+                self.assertEqual(self.engine.claude_key() is not None, on_key)
+                self.assertEqual(self.engine.plan_config('claude')['auth_source'], 'api_key' if on_key else 'existing_login')
+        self.write(keyed); self.load()
+        self.models.save({'provider': 'anthropic', 'clear_key': True})
+        self.assertEqual(self.engine.config()['auth_source'], 'api_key')
+        self.assertIsNone(self.engine.plan_config('claude'))
+        self.assertEqual(self.engine.no_plan('claude'), 'key_missing')
+        with self.assertRaisesRegex(ValueError, 'missing_provider_api_key'):
+            self.engine.claude_key()
+
+    def test_claude_code_gets_the_key_from_a_command_that_prints_only_the_key_it_was_made_for(self):
+        self.write({**CLAUDE, 'auth_source': 'api_key'}); self.load()
+        settings = self.engine.claude_key()
+        self.assertNotIn('fake-anthropic-key', json.dumps(settings))
+        _, *flags, script, directory, name = [part.strip('"') for part in shlex.split(settings['apiKeyHelper'], posix=sys.platform != 'win32')]
+
+        def printed():
+            with patch('infra.platform.secret_store', lambda _: self.models.secrets), patch.object(sys, 'argv', [script, directory, name]), \
+                    redirect_stdout(io.StringIO()) as out:
+                runpy.run_path(script)
+            return out.getvalue()
+        self.assertEqual(printed(), 'fake-anthropic-key')
+        self.models.save({'provider': 'anthropic', 'api_key': 'another-key', 'base_url': 'https://proxy.example'})
+        with self.assertRaises(SystemExit):
+            printed()
 
     def test_whether_pi_runs_on_this_computer_is_not_saved_before_it_is_known(self):
         models = self.pi / 'models.json'

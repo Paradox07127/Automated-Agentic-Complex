@@ -12,7 +12,7 @@ related: screen-reading, computer-use
 
 ## 开始之前
 
-- 一个账号。这台电脑上登录了 Claude 或 ChatGPT（Claude Code 或 Codex 里登录的也算），协作就用这个账号，用量算在订阅里；和她对话用的是哪个引擎都可以。都没有登录时，用你在[设置 › AI 引擎](app:settings/kernel)里存过的 OpenAI 官方密钥，按用量另外收费；也没有密钥，就用和她对话的那个模型，它要能看图片。只能读文字的模型不行；ACP 智能体里只有 OpenCode 行。
+- 一个账号。这台电脑上登录了 Claude 或 ChatGPT（Claude Code 或 Codex 里登录的也算），协作就用这个账号，用量算在订阅里；和她对话用的是哪个引擎都可以。你让 Claude Code [改用 API Key](../tasks/other-kernels.md#账号和模型)时，协作里的 Claude 也用这个 Key，按用量收费。都没有登录时，用你在[设置 › AI 引擎](app:settings/kernel)里存过的 OpenAI 官方密钥，按用量另外收费；也没有密钥，就用和她对话的那个模型，它要能看图片。只能读文字的模型不行；ACP 智能体里只有 OpenCode 行。
 - 在 Mac 上，「屏幕录制」和「辅助功能」**两项都要**允许，在[设置 › 隐私与数据 › 系统权限](app:settings/privacy/perms)里给。Windows 不用。
 - 想让她动手，再打开[电脑操作](app:features/plugins.computer_use)。只问问题、看她指路，不用打开。
 
@@ -117,7 +117,7 @@ related: screen-reading, computer-use
 ## 隐私与费用
 
 > [!WARNING]
-> 你发的文字和需要用到的画面会发给所用模型的公司：Claude 是 Anthropic，ChatGPT 和 OpenAI 密钥是 OpenAI；两样都没有时发给对话用的模型。用密钥按用量收费，用账号算在订阅的用量里。画面里的文字**不会打码**。[每日上限](../basics/usage-cap.md)拦不住协作，用完请结束它。
+> 你发的文字和需要用到的画面会发给所用模型的公司：Claude（用账号或 Anthropic 密钥）是 Anthropic，ChatGPT 和 OpenAI 密钥是 OpenAI；两样都没有时发给对话用的模型。用密钥按用量收费，用账号算在订阅的用量里。画面里的文字**不会打码**。[每日上限](../basics/usage-cap.md)拦不住协作，用完请结束它。
 
 - 协作开着时，你的电脑一直备好一张画面，系统的录屏标记会亮着，待命时才熄掉。有草稿或她正看着屏幕做事时，画面可能提前上传，包括你还没说完的时候。相同的画面会复用，变化的画面最多每秒提前发一次，每次请求都用最新画面。说「不要看屏幕」，这次请求就不带画面，之前发出的画面无法收回。
 - 画面按屏幕上文字的大小送，让她认得出小字。屏幕越大、系统的显示缩放越低，画面就越大，每张用的额度也越多；把显示缩放调大一档会省一些。

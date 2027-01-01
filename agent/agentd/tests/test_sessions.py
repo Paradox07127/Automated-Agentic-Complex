@@ -22,7 +22,7 @@ from sessions.events import normalize_claude
 from sessions.registry import Registry
 from daemon.agentd_server import AgentdServer
 from personal.memory import Memory
-from sessions.own import IDLE_AFTER, OwnSession, SessionManager
+from sessions.own import IDLE_AFTER, ClaudeBackend, OwnSession, SessionManager
 from infra.store import open_store
 
 HOOK, UI = "hook-token", "ui-token"
@@ -395,6 +395,42 @@ class SessionsTest(unittest.TestCase):
         self.assertEqual((card["dangerous"], card["danger_rule"]), (True, "rm_recursive"))
         self.assertEqual(broker.decide(card["request_id"], card["generation"], "deny"), (True, None))
         go.touch()
+
+    def test_claude_code_takes_the_key_at_its_next_turn_and_without_the_saved_key_does_not_start(self):
+        manager, key, seen = self.server.sessions, None, []
+
+        def chosen():
+            if isinstance(key, Exception):
+                raise key
+            return key
+        manager.claude_key = chosen
+        connect = ClaudeBackend.connect
+
+        def started(backend, argv, env, cwd, **options):
+            settings = json.loads(Path(argv[argv.index("--settings") + 1]).read_text(encoding="utf-8"))
+            seen.append((settings.get("apiKeyHelper"), "PermissionRequest" in settings["hooks"], "CLAUDE_CODE_ENTRYPOINT" in env,
+                         "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG" in env))
+            return connect(backend, argv, env, cwd, **options)
+        self.enterContext(unittest.mock.patch.dict("os.environ", {"CLAUDE_CODE_ENTRYPOINT": "claude-desktop"}))
+        self.enterContext(unittest.mock.patch.object(ClaudeBackend, "connect", started))
+        sid = self.create("claude", "第一问")
+        self.idle(sid)
+        key = {"apiKeyHelper": "print-key", "env": {}}
+        for text in ("第二问", "第三问"):
+            manager.message(sid, text)
+            self.idle(sid)
+        key = None
+        manager.message(sid, "回到账号")
+        self.idle(sid)
+        # Claude Code refuses to go on with a session of another account unless told.
+        self.assertEqual(seen, [(None, True, True, False), ("print-key", True, False, True), (None, True, True, True)])
+        self.idle(self.create("claude", "另一个会话"))
+        self.assertEqual(seen.pop(), (None, True, True, False), "a session that never ran on the key keeps Claude Code's check")
+        key = ValueError("missing_provider_api_key")
+        manager.message(sid, "第四问")
+        self.assertEqual(self.idle(sid)["state"], "error")
+        self.assertEqual(len(seen), 3)
+        self.assertIn("API Key", self.own(sid)["last_line"])
 
     def test_settings_file_is_private_and_child_env_is_scrubbed(self):
         self.idle(self.create("claude", "第一问"))

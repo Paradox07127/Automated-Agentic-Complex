@@ -1,6 +1,8 @@
 import copy
 import json
+from pathlib import Path
 import re
+import sys
 import threading
 
 import httpx
@@ -10,6 +12,7 @@ from models.model_auth import ChatGPTAuth, RESOURCE, read_json
 from character_agent.harness.pi_config import user_models_path
 from character_agent.harness.transport import classify_failure, failure_detail
 from character_agent.services.providers import DEEPSEEK_BASE_URL, XAI_BASE_URL
+from infra.platform import shell_quote
 from infra.secrets import ModelError, setting_secret
 from infra.paths import model_settings
 from infra.set_aside import set_aside
@@ -31,6 +34,7 @@ ABILITIES = ("supports_images", "context_window", "reasoning")
 # key_url: the address the key was saved for; key_urls: {provider of Pi: the addresses it had then}.
 PRIVATE = ("key_refs", "key_url", "key_urls", "chosen", "abilities_url")
 MIN_WINDOW = 16384  # tokens: her persona and the descriptions of her tools fit
+KEY_SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "saved_key.py"
 LIMITS = ("subscription_sharing_usage_limit_exceeded", "subscription_sharing_usage_unavailable")
 
 
@@ -134,7 +138,7 @@ def _forget_abilities(config):
 class ModelSettings:
     def __init__(self, directory, secrets, llm_url=None):
         """llm_url: the compatible API's address, None when off."""
-        self.secrets = secrets
+        self.directory, self.secrets = directory, secrets
         self.llm_url = llm_url
         self.path = model_settings(directory)
         self.lock = threading.RLock()
@@ -217,6 +221,16 @@ class ModelSettings:
         value = self.secrets.get(ref) if ref else None
         return value.decode() if value else ""
 
+    def key_command(self, provider):
+        """(a shell command that prints the key saved for the provider, the address it was saved for), for a program that runs on it.
+        It names this one key: after another is saved, for another address maybe, it prints nothing."""
+        with self.lock:
+            config = self.data["backends"][provider]
+            if not self._key(provider, config):
+                raise ValueError("missing_provider_api_key")
+            return " ".join(map(shell_quote, (sys.executable, "-I", "-B", str(KEY_SCRIPT), str(self.directory),
+                                              config["key_refs"][provider]))), config["base_url"].rstrip("/")
+
     def openai_key(self):
         """The key saved for OpenAI's own address, "" when there is none."""
         with self.lock:
@@ -277,8 +291,9 @@ class ModelSettings:
 
     def save(self, body):
         provider = body["provider"]
-        key_only = ("api_key" in body or body.get("clear_key") is True) and not any(key in body for key in (
-            "model", "base_url", "reasoning_effort", *ABILITIES))
+        # Claude Code and Codex save theirs beside Pi, whose provider stays.
+        key_only = ("api_key" in body or "base_url" in body or body.get("clear_key") is True) and not any(key in body for key in (
+            "model", "reasoning_effort", *ABILITIES)) and not (provider == "pi_catalog" and "base_url" in body)
         self._recover()
         with self.lock:
             if self.error == "credential_permissions":

@@ -125,9 +125,8 @@ def runner_environment(state_dir, *, auth_mode="api_key"):
                HOME=str(Path.home()), PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1", DISABLE_AUTOUPDATER="1")
     if auth_mode != "existing_login":
         env.update(DISABLE_TELEMETRY="1", DISABLE_ERROR_REPORTING="1")
-        # An Agentic Complex key runs in the profile its runner sets up, not in the user's native one.
-        for key in NATIVE_HOME_VAR.values():
-            env.pop(key, None)
+        # Codex on a key or the app's sign-in runs in a profile of the app's; Claude Code on a key keeps the user's.
+        env.pop("CODEX_HOME", None)
     return env
 
 

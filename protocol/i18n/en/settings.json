@@ -48,6 +48,7 @@
       "local": "Installed Locally"
     },
     "acct": {
+      "claude": "Claude Account",
       "deepseekLogin": "DeepSeek Account",
       "chatgpt": "ChatGPT Account"
     },

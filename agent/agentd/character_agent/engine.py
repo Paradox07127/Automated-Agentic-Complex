@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from character_agent.harness import acp_agents, deepseek
 from character_agent.harness.discovery import DiscoveryService, _runnable
 from character_agent.harness.pi_config import user_models_path
-from character_agent.harness.registry import HARNESSES, acp_agent, native_web
+from character_agent.harness.registry import HARNESSES, acp_agent, claude_key, native_web
 from character_agent.services.kernel_login import KernelLogin
 from character_agent.services.providers import KEYED
 from character_agent.services.settings import RuntimeSettings, engine_defaults, engine_on
@@ -26,6 +26,10 @@ WAYS = ((("codex", "existing_login"), ("codex", "product_login"), ("pi", "existi
 PLANS = ("claude.ai", "chatgpt")
 # auth_source of the connection _pi_route gives for the ChatGPT sign-in: its use costs the plan's quota and no money.
 CHATGPT_PLAN = "chatgpt_plan"
+
+
+def _claude_on_key(engine):
+    return engine["backend"] == "claude" and engine["auth_source"] == "api_key"
 
 
 def finished_attrs(answer, provider, channel):
@@ -265,21 +269,30 @@ class Engine:
 
     def plan_config(self, backend, wait=False):
         """The engine that runs `backend` on the account signed in to it now, whichever engine the chat is on; None without one, and without
-        wait also while no probe has answered."""
+        wait also while no probe has answered. Claude Code that the user put on an API key runs on that."""
         own = {**self.settings.snapshot(), **engine_on(self._engines(), backend, None), "model": ""}
+        if _claude_on_key(own):
+            return own if self.route_error(own) is None else None
         ways = ({**own, "auth_source": auth} for auth in ("existing_login", "product_login"))
         return next((config for config in ways if self._signed_in(config, wait, moved=True) is True), None)
 
     def no_plan(self, backend):
         """Why `plan_config` finds none."""
-        found = self._selected_runtime(engine_on(self._engines(), backend, None))
+        own = engine_on(self._engines(), backend, None)
+        found = self._selected_runtime(own)
         if found is None:
             return "runtime_unavailable"
         if not found["entry_supported"]:
             return "runtime_protocol_unavailable"
+        if _claude_on_key(own):
+            return "key_missing"
         if "auth_error" in found or self.logins.signed_in(backend, found["path"], True) is None:
             return "status_unavailable"
         return "plan_required" if found["authenticated"] else "auth_required"
+
+    def claude_key(self):
+        """The settings that have Claude Code run on the saved key, None on a sign-in."""
+        return claude_key(self) if _claude_on_key(engine_on(self._engines(), "claude", None)) else None
 
     def program(self, backend):
         engine = next((engine for engine in self._engines() if engine["backend"] == backend), {"backend": backend, "executable": None})
@@ -510,7 +523,7 @@ class Engine:
         with self._lock:
             self._kernel_models.clear()  # another account may have other models
         config = self.settings.snapshot()
-        if backend == config["backend"] and HARNESSES[backend].discovery_name and config["auth_source"] != "product_login":
+        if backend == config["backend"] and HARNESSES[backend].discovery_name and config["auth_source"] == "existing_login":
             self._configure({"auth_source": "product_login"})
         else:
             self.mended()
@@ -706,8 +719,8 @@ class Engine:
             raise ValueError("plugin_off")
         if self.session_factory_override:
             return self.session_factory_override(definitions)
-        # Pi's comes from _pi_access with its address: the service may change before its session has read it.
-        key = self._credential(config) if config["auth_source"] == "api_key" and config["backend"] not in ("acp", "pi") else ""
+        # Pi's comes from _pi_access with its address: the service may change before its session has read it. Claude Code asks for its own.
+        key = self._credential(config) if config["auth_source"] == "api_key" and config["backend"] not in ("acp", "pi", "claude") else ""
         runner_root = paths.runner(self.state_dir) / config["backend"]
         if actor_id: runner_root = runner_root / 'jobs' / actor_id
         if folder: Path(folder).mkdir(mode=0o700, parents=True, exist_ok=True)

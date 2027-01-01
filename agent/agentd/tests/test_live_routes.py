@@ -202,6 +202,15 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertEqual(self.request("GET", "/live/key"), (200, none))
         self.assertFalse(self.secrets._values)
 
+    def test_another_anthropic_key_ends_a_collaboration_that_runs_on_it_and_no_other(self):
+        self.server.models = ModelSettings(self.config.parent, self.secrets)
+        for payer, ends in (("claude_key", True), ("claude", False)):
+            with self.subTest(payer), patch.object(self.server, "live_serving", return_value=(payer, "sonnet")), patch.object(self.server.live, "stop") as stop:
+                for body, stops in (({"api_key": payer + "-1"}, ends), ({"model": payer + "-model"}, False), ({"api_key": "k", "base_url": f"https://{payer[-3:]}.example"}, ends)):
+                    stop.reset_mock()
+                    self.assertEqual(self.request("POST", "/model/settings", {"provider": "anthropic", **body})[0], 200)
+                    self.assertEqual(stop.called, stops, body)
+
     def test_a_key_that_does_not_read_stops_no_save_of_the_model_settings(self):
         models = self.server.models = ModelSettings(self.config.parent, self.secrets)
         self.server.live_key = LiveCredential(self.config.parent, self.secrets, models.openai_key)
@@ -225,7 +234,7 @@ class LiveRoutesTest(unittest.TestCase):
     def test_the_models_to_pick_are_those_of_each_account_and_one_without_any_says_why(self):
         self.server.live_key.save("sk")
         engine, signed = self.server.character_agent.engine, set()
-        engine.plan_config = lambda backend, wait=False: {"backend": backend} if backend in signed else None
+        engine.plan_config = lambda backend, wait=False: {"backend": backend, "auth_source": "existing_login"} if backend in signed else None
         engine.no_plan = {"claude": "runtime_unavailable", "codex": "plan_required"}.get
         lists = {"claude": [{"id": "sonnet", "name": "Sonnet"}], "codex": [{"id": "gpt-6-sol", "name": "GPT-6-Sol"}]}
         engine.plan_models = lambda config: lists[config["backend"]]

@@ -13,7 +13,7 @@ import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import type { ModelProvider, WireCatalog } from '../wire';
-import { ApiKeyControl, keyNote } from './ApiKey';
+import { anthropicRelay, ApiKeyControl, keyNote } from './ApiKey';
 import engine from './Engine.module.css';
 import { EngineLogo, hasLogo } from './EngineLogo';
 import { ChatgptRow } from './ModelChatgpt';
@@ -26,18 +26,19 @@ const ORDER = ['chatgpt', 'anthropic', 'openai', 'deepseek', 'xai'];
 /** Providers offered before 更多. */
 const SHOWN = 9;
 
-/** The key of the saved provider and, where it has one of its own, its API address: the address goes with the key, by one 保存. */
-function ApiAccount({ svc, disabled }: { svc: ModelProvider; disabled: boolean }) {
+/** The key of the saved provider and, where it has one of its own, its API address: the address goes with the key, by one 保存.
+ *  relay: the address shows, without developer mode too, only while it is not the service's own. */
+export function ApiAccount({ svc, disabled, relay }: { svc: ModelProvider; disabled?: boolean; relay?: boolean }) {
   const { model, ro, agentdOff, models } = useSettings();
   const qc = useQueryClient();
   const [typed, setTyped] = useState<string | null>(null);
-  const url = String(model.value('apiBase') ?? '');
+  const url = relay ? (models?.backends[svc]?.base_url ?? '') : String(model.value('apiBase') ?? '');
   const moved = typed !== null && typed.trim() !== url;
   return (
     <>
-      {(svc === 'anthropic' || svc === 'openai') && (
+      {(relay ? anthropicRelay(models) !== null : svc === 'anthropic' || svc === 'openai') && (
         <SetRow
-          id="apiBase"
+          id={relay ? 'acctAddress' : 'apiBase'}
           title={labelOf('apiBase')}
           desc={i18next.t('settings:rowDesc.apiBase')}
           control={<Field label={labelOf('apiBase')} size="inline" placeholder="https://…" value={typed ?? url} disabled={ro || agentdOff || !models} onChange={setTyped} />}
@@ -51,7 +52,7 @@ function ApiAccount({ svc, disabled }: { svc: ModelProvider; disabled: boolean }
         control={
           <ApiKeyControl
             provider={svc}
-            disabled={disabled}
+            disabled={disabled || (relay && !models)}
             address={moved ? typed.trim() : undefined}
             onSaved={(r) => {
               setTyped(null);

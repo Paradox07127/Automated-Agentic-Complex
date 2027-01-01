@@ -6,6 +6,7 @@ import type { LiveModelsResponse } from '../../src/bridge/agentd-routes.generate
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { LiveScreen } from '../../src/pages/settings/groups/LiveScreen';
 import { isDisabled, whyOff } from './dom';
+import { MODELS } from '../../src/mock/fixtures/modelSettings';
 import { demoNative } from '../../src/mock/settings';
 import { pluginsOn, pluginsReset } from './plugins';
 import { SettingsHost } from './settingsHarness';
@@ -89,6 +90,25 @@ it('offers the models of every signed-in account, and says which one serves and 
   expect(isDisabled(button('开始协作'))).toBe(false);
   await click(await screen.findByRole('button', { name: '协作模型' }));
   expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['自动（Claude Sonnet）', 'Claude Sonnet', 'Claude Opus', 'GPT-6.1 Terra', 'GPT-6.1 Terra（API Key）']);
+});
+
+it('says that Claude on an API key is billed by use, and names the missing key', async () => {
+  const native = await demoNative();
+  signedIn({ payer: 'claude_key', model: 'sonnet' });
+  const { unmount, rerender } = render(<SettingsHost native={native}><LiveScreen /></SettingsHost>);
+  await screen.findByText('自动（Claude Sonnet）');
+  expect(screen.queryByText(/发给 Anthropic/), 'where the key goes is not read yet').toBeNull();
+  const relay = { ...MODELS, backends: { ...MODELS.backends, anthropic: { ...MODELS.backends.anthropic, base_url: 'https://relay.example' } } };
+  rerender(<SettingsHost native={native} models={relay}><LiveScreen /></SettingsHost>);
+  await screen.findByText(/发给 relay.example.*按用量计费/);
+  rerender(<SettingsHost native={native} models={MODELS}><LiveScreen /></SettingsHost>);
+  await screen.findByText(/发给 Anthropic.*按用量计费/);
+  await screen.findByText('自动（Claude Sonnet）');
+  expect(screen.queryByText('OpenAI API Key')).toBeNull();
+  unmount();
+  signedIn({ payer: null, model: null }, [{ account: 'claude', models: [], error: 'key_missing' }, ACCOUNTS[2]!]);
+  await drawPicked('');
+  await screen.findByText(/现在用不了的账号：Claude（没有填写 API Key）。/);
 });
 
 it('greys out an account that cannot serve with the reason, and says it in the row, with the way to sign in, only while nothing serves', async () => {

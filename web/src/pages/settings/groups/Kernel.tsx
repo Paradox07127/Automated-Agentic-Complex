@@ -25,7 +25,7 @@ import { KernelLoginRow } from './KernelLogin';
 import { KernelPi, PathRow, WorkspaceRow } from './KernelPi';
 import { BackgroundRow, useKernelModels, type KernelModels } from './KernelModels';
 import { breakLabel, capOf, CommandKeys, engineStop, MORE_ENGINES, piAccount, usable, usingText, useChainFix } from './EngineState';
-import { ModelTestRow, PiSections } from './Model';
+import { ApiAccount, ModelTestRow, PiSections } from './Model';
 import { AgentActSection } from './WebAccess';
 import band from '../band.module.css';
 import engine from './Engine.module.css';
@@ -256,7 +256,8 @@ function OtherSections({ acp, background, mainKey, models: kernelModels }: { acp
     (m) => !m._meta || !('api-key' in m._meta || 'gateway' in m._meta),
   );
   const loginShown = runtime!.selected === selected && canLogin;
-  const keyProvider = dsh ? 'deepseek' : 'openai';
+  const claude = selected === 'claude';
+  const keyProvider = dsh ? 'deepseek' : claude ? 'anthropic' : 'openai';
   const list = kernelModels.lists[mainKey] ?? null;
   const mainModel = String(model.value('mainModel') ?? '');
   const cur = runtime!.runtimes.find((r) => r.id === selected);
@@ -272,8 +273,9 @@ function OtherSections({ acp, background, mainKey, models: kernelModels }: { acp
   // A sign-in made in the app and Codex with an API key run in a profile of the app's.
   const way = using ?? runtime!.wire;
   const ownSetupOff = runtime!.selected === selected && (way.auth_source === 'product_login' || (way.backend === 'codex' && way.auth_source === 'api_key'));
-  const account = i18next.t(dsh ? 'settings:fields.acct.deepseekLogin' : 'settings:fields.acct.chatgpt');
-  const api = dsh ? 'DeepSeek API' : 'OpenAI API';
+  const account = i18next.t(dsh ? 'settings:fields.acct.deepseekLogin' : claude ? 'settings:fields.acct.claude' : 'settings:fields.acct.chatgpt');
+  const accountInfo = dsh ? undefined : t(claude ? 'kernel.acct.infoClaude' : 'kernel.acct.info');
+  const api = dsh ? 'DeepSeek API' : claude ? 'Anthropic API' : 'OpenAI API';
   const login = loginShown && (
     <KernelLoginRow
       backend={dsh ? 'deepseek' : selected}
@@ -281,7 +283,7 @@ function OtherSections({ acp, background, mainKey, models: kernelModels }: { acp
       note={isAcp ? undefined : t('kernelLogin.note')}
       status={status}
       elsewhere={signedIn === true}
-      {...(acctShown && { title: account, info: dsh ? undefined : t('kernel.acct.info'), end: dot('existing_login', account) })}
+      {...(acctShown && { title: account, info: accountInfo, end: dot('existing_login', account) })}
     />
   );
   return (
@@ -289,11 +291,12 @@ function OtherSections({ acp, background, mainKey, models: kernelModels }: { acp
       <SetSection title={t('engine.account', { name })}>
         {acctShown ? (
           <div id="set-acct" data-row="acct" data-nav-target="set-acct" role="radiogroup" aria-label={labelOf('acct')}>
-            {login || <SetRow id="acctOwn" title={account} desc={t(dsh ? 'kernel.acct.dshLogin' : 'kernel.acct.own')} info={dsh ? undefined : t('kernel.acct.info')} control={dot('existing_login', account)} />}
+            {login || <SetRow id="acctOwn" title={account} desc={t(dsh ? 'kernel.acct.dshLogin' : 'kernel.acct.own')} info={accountInfo} control={dot('existing_login', account)} />}
             <SetRow
               id="acctKey"
               title={api}
               desc={t(dsh ? 'kernel.acct.dshKey' : 'kernel.acct.api_key')}
+              info={claude ? t('kernel.acct.keyInfoClaude') : undefined}
               control={
                 <>
                   <span className={engine.word}>{[models?.backends[keyProvider]?.has_key && t('engine.provider.keySaved'), t('engine.pay.use')].filter(Boolean).join(' │ ')}</span>
@@ -303,7 +306,7 @@ function OtherSections({ acp, background, mainKey, models: kernelModels }: { acp
             />
             {keyed && (
               <div className={engine.own}>
-                <SetRow id="apikey" title={labelOf('apikey')} desc={keyNote(models, keyProvider)} control={<ApiKeyControl key={keyProvider} provider={keyProvider} />} />
+                {claude ? <ApiAccount svc="anthropic" relay /> : <SetRow id="apikey" title={labelOf('apikey')} desc={keyNote(models, keyProvider)} control={<ApiKeyControl key={keyProvider} provider={keyProvider} />} />}
               </div>
             )}
           </div>

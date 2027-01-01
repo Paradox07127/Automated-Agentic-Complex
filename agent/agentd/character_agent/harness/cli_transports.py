@@ -4,7 +4,7 @@ from pathlib import Path
 
 from .acp_agents import search_path
 from .acp_runner import AcpRunner
-from .claude_runner import ClaudeRunner
+from .claude_runner import ClaudeRunner, key_env
 from .codex_runner import CodexRunner
 from .transport import STARTUP_TIMEOUT, HarnessConfig, HarnessError, ManagedRunnerSession
 
@@ -32,6 +32,8 @@ class ClaudeConfig(LocalConfig):
     backend = "claude"
     _: KW_ONLY
     cli_path: str
+    # claude_runner.key_settings on an API key; None on a sign-in.
+    settings: dict | None = None
     # JSON Schema of the final answer; None: text.
     output_schema: dict | None = None
     # What of the prompt comes again and is worth its price in the provider's cache, one of claude_runner.CACHE_ENV.
@@ -49,6 +51,10 @@ class EngineSession(ManagedRunnerSession):
 
 class ManagedClaudeCodeSession(EngineSession):
     RUNNER = ClaudeRunner
+
+    def _environment(self):
+        env = super()._environment()
+        return key_env(env) if self.config.settings else env
 
 
 @dataclass(frozen=True)

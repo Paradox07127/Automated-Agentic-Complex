@@ -126,6 +126,26 @@ it("says when the user's own set-up of the engine has no effect, and whose model
   expect(document.body.textContent).toContain(line);
 });
 
+it('puts Claude Code on the Anthropic key, which leaves the setup of its own on', async () => {
+  const claude = { ...WIRE_RUNTIME.installed_runtimes[0]!, backend: 'claude' as const, path: '/opt/claude', login_command: 'claude auth login' };
+  const wire = { ...WIRE_RUNTIME, backend: 'claude', installed_runtimes: [...WIRE_RUNTIME.installed_runtimes, claude], selected_runtime: claude,
+    available_backends: [...WIRE_RUNTIME.available_backends, { id: 'claude', title: 'Claude Code', available: true, reason: null }] } as WireRuntimePublic;
+  const { unmount } = draw(<KernelGroup />, wire);
+  expect(document.querySelector('[data-row="apikey"]')).toBeNull();
+  await click(within(document.getElementById('set-acct')!).getByRole('radio', { name: 'Anthropic API' }));
+  expect(writes).toEqual([['PUT', '/character/runtime', { auth_source: 'api_key' }]]);
+  unmount();
+  draw(<KernelGroup />, { ...wire, auth_source: 'api_key' });
+  expect(document.querySelector('[data-row="apikey"]')).not.toBeNull();
+  expect(document.body.textContent).not.toContain('在这里不生效');
+  expect(document.querySelector('[data-row="acctAddress"]')).toBeNull();
+  cleanup();
+  // A key typed here would go to the address saved for Pi: it shows, and a new one goes with the key.
+  models = { ...models, backends: { ...models.backends, anthropic: { ...models.backends.anthropic, base_url: 'https://relay.example' } } };
+  draw(<KernelGroup />, { ...wire, auth_source: 'api_key' });
+  expect(inRow('acctAddress').getByDisplayValue('https://relay.example')).toBeTruthy();
+});
+
 describe('another engine', () => {
   const OWN = { model: 'claude-opus-5', effort: 'high', auth_source: 'api_key', runtime_source: 'bundled' };
   const pick = async (name: string) => {

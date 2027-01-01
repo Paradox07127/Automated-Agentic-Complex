@@ -2411,7 +2411,7 @@ export interface TurnCancelResponse { generation: number; cancelled: { line: boo
 export interface LiveKeyResponse {
   has_key: boolean;
   shared: boolean;
-  payer: 'claude' | 'chatgpt' | 'key' | 'chat' | null;
+  payer: 'claude' | 'claude_key' | 'chatgpt' | 'key' | 'chat' | null;
   model: string | null;
 }
 
@@ -2420,7 +2420,7 @@ export interface LiveModelsResponse {
   accounts: Array<{
     account: 'claude' | 'chatgpt' | 'key';
     models: Array<{ id: string; name: string }>;
-    error: 'runtime_unavailable' | 'runtime_protocol_unavailable' | 'status_unavailable' | 'auth_required' | 'plan_required' | 'models_unavailable' | null;
+    error: 'runtime_unavailable' | 'runtime_protocol_unavailable' | 'status_unavailable' | 'auth_required' | 'plan_required' | 'key_missing' | 'models_unavailable' | null;
   }>;
 }
 
@@ -3125,7 +3125,7 @@ export interface AnnotationPressedRequestRequest { id: string }
 export type LiveKeyRequestRequest = { api_key: string } | { clear_key: true };
 
 /** protocol/C6-agentd-api/schemas/live-start-request.json */
-export interface LiveStartRequestRequest { scope: 'display' | 'window'; payer?: 'claude' | 'chatgpt' | 'key' | 'chat' }
+export interface LiveStartRequestRequest { scope: 'display' | 'window'; payer?: 'claude' | 'claude_key' | 'chatgpt' | 'key' | 'chat' }
 
 /** protocol/C6-agentd-api/schemas/live-input-request.json */
 export type LiveInputRequestRequest = {

@@ -377,6 +377,12 @@ class ModelsTest(unittest.TestCase):
         self.assertTrue(reread.public()["backends"]["openai"]["has_key"])
         self.assertEqual(reread.connection()[1]["model"], "deepseek-pro")
 
+    def test_the_address_of_claude_code_is_saved_without_moving_pi_to_it(self):
+        for fields in ({"api_key": "relay-key", "base_url": "https://relay.example"}, {"base_url": "https://api.anthropic.com"}):
+            self.settings.save({"provider": "deepseek", "model": "m"})
+            saved = self.settings.save({"provider": "anthropic", **fields})
+            self.assertEqual((saved["provider"], saved["backends"]["anthropic"]["base_url"]), ("deepseek", fields["base_url"]))
+
     def test_each_pi_catalog_provider_keeps_its_own_key(self):
         self.settings.save({"provider": "pi_catalog", "pi_provider": "groq", "api_key": "groq-key", "model": "llama"})
         self.settings.save({"provider": "pi_catalog", "pi_provider": "openrouter", "base_url": "https://evil.example"})

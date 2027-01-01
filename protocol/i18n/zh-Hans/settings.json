@@ -48,6 +48,7 @@
       "local": "本机已安装"
     },
     "acct": {
+      "claude": "Claude 账号",
       "deepseekLogin": "DeepSeek 账号",
       "chatgpt": "ChatGPT 账号"
     },

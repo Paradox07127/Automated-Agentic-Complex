@@ -18,7 +18,7 @@ If this is the first time you connect a model, read [AI Chat](../talk/ai-chat.en
 | AI Engine | What you need | Who pays |
 | --- | --- | --- |
 | Pi (Built-in) | Nothing to install. Connect a model account | The model account you connect |
-| Claude Code | Installed and signed in | Your Claude account’s quota |
+| Claude Code | Installed and signed in, or an Anthropic API key | Your Claude account’s quota, or pay as you go |
 | Codex | Installed and signed in, or an OpenAI API key | Your ChatGPT account’s quota, or pay as you go |
 | ACP | An agent that supports ACP, installed and signed in | That agent’s own account |
 
@@ -105,10 +105,19 @@ For DeepSeek Harness, install its desktop app on a Mac; on Windows, the terminal
 
 | Setting | How to choose |
 | --- | --- |
-| [Account Source](app:settings/kernel/acct) | An account or an API key. A choice for Codex and DeepSeek Harness only; this describes Codex. “ChatGPT Account” uses whichever sign-in works, see below. “OpenAI API” is pay as you go, and supports only official OpenAI keys |
+| [Account Source](app:settings/kernel/acct) | An account or an API key. A choice for Claude Code, Codex and DeepSeek Harness. For “Anthropic API” with Claude Code, see below. For Codex, “ChatGPT Account” uses whichever sign-in works, see below. “OpenAI API” is pay as you go, and supports only official OpenAI keys |
 | [Sign In](app:settings/kernel/kernelLogin) | Sign in to Codex or Claude Code, or out of it, in the browser here. The sign-in in the terminal is not affected. If you do not finish signing in within 5 minutes, start again. With a sign-in made here, the MCP servers and other settings you set up for it yourself have no effect; to use them, sign in in the terminal |
 | [Model for Chat](app:settings/kernel/mainModel) | If you choose none, the AI engine’s own default model is used (“Engine Default”); for Codex, that is the one you chose in its configuration file. For newly released models, click “Refresh List” |
 | [Thinking Level for Chat](app:settings/kernel/mainEffort) | The engine and the model decide which levels there are. Higher means she thinks longer, and uses more quota; ultra uses the most of your plan. **App Default**: chats and lines she starts herself use Low, which is faster and cheaper; with **Tasks & Schedules** on, or on the built-in engine Pi, chats use the engine's own setting |
+
+Claude Code can run on an API key in this app only, without using your subscription: set “Account Source” to “Anthropic API”, and enter a key made in the Claude Console below it. This is also how you spend API credits that come with a plan.
+
+- The chat, the background work, the tasks handed to Claude Code and Claude in Live Desktop Collaboration all use this key. Claude Code anywhere else on your computer keeps the account you signed in with.
+- The MCP servers, skills and other settings you set up for Claude Code still apply.
+- The key is kept in the system’s credential store. Claude Code fetches it when needed, and the commands and MCP servers it runs are not given the key.
+- The key goes to Anthropic itself. If you set another API address for Anthropic under Pi, that address shows above the key, and the key goes there; you can change it back here.
+- When the key is missing or not accepted, the app says so and does not move to the subscription.
+- Once both the chat and the background work run on other engines, tasks handed to Claude Code use its own sign-in again.
 
 If your Codex configuration file names another model service, Codex works without a ChatGPT sign-in, and the account row says so. The app never moves to it by itself: you pick Codex.
 

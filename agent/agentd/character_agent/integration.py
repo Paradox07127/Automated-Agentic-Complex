@@ -547,7 +547,8 @@ class CharacterAgentController:
         def merged(base):
             backend, carried = data.get("backend", base["backend"]), {}
             if backend != base["backend"]:
-                carried = {**engine_defaults(backend), "model": base["models_by_backend"].get(backend, ""),
+                runs = base["background"] if base["background"] and base["background"]["backend"] == backend != "acp" else {}
+                carried = {**engine_defaults(backend), **{key: runs[key] for key in ACCOUNT if runs}, "model": base["models_by_backend"].get(backend, ""),
                            "models_by_backend": {**base["models_by_backend"], base["backend"]: base["model"]}}
             if data.get("acp_agent", base["acp_agent"]) != base["acp_agent"]:
                 carried = {**(engine_defaults(backend) if backend == "acp" else {}), **carried}

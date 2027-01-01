@@ -18,7 +18,8 @@ KEY = "key/"  # before a model that an OpenAI key serves
 SONNET = "sonnet"
 PI_PLAN = "pi_chatgpt_plan"  # engine.account of the ChatGPT sign-in that Pi carries
 ACCOUNTS = {"claude": "claude", "chatgpt": "codex"}  # account -> the engine that runs on it
-UNUSABLE = ("auth_expired", "access_denied", "model_unavailable", "model_images_unavailable", "model_tools_unsupported",
+ENGINES = {**ACCOUNTS, "claude_key": "claude"}  # the same of each payer that is no chat and no OpenAI key
+UNUSABLE = ("auth_expired", "credentials_rejected", "access_denied", "model_unavailable", "model_images_unavailable", "model_tools_unsupported",
             "model_catalog_not_verified")
 CODES = {"quota_exhausted": "quota", "rate_limited": "rate_limit", **dict.fromkeys((*UNUSABLE, "chat_unavailable"), "chat_unavailable")}
 
@@ -31,13 +32,19 @@ def _offered(engine, config, model):
         return True
 
 
+def _payer(config):
+    """Who pays for a `plan_config`."""
+    return "chatgpt" if config["backend"] == "codex" else "claude_key" if config["auth_source"] == "api_key" else "claude"
+
+
 def usable(engine):
     return engine.capability()["state"] == "configured" and _checked(engine) is not None
 
 
 def serving(engine, key, picked, wait=False):
-    """(who serves the collaboration, its model) for the picked model, "" the best one there is: claude or chatgpt, a signed-in account; key, an
-    OpenAI key, where it was picked or no account serves; chat, the chat's own engine, which no pick names. None when nothing does.
+    """(who serves the collaboration, its model) for the picked model, "" the best one there is: claude or chatgpt, a signed-in account;
+    claude_key, the API key the user put Claude Code on; key, an OpenAI key, where it was picked or no account serves; chat, the chat's
+    own engine, which no pick names. None when nothing does.
     engine None: no character agent runs. wait: for the first answer of the sign-in probes, so that no key is taken for an account, and for the
     list of the account's models: a pick it no longer has counts as ""."""
     account = (lambda backend: engine.plan_config(backend, wait)) if engine else lambda backend: None
@@ -45,14 +52,13 @@ def serving(engine, key, picked, wait=False):
         name = picked.removeprefix(KEY)
         return ("key", name) if name in CLOUD and key() else None
     if picked:
-        payer = "claude" if picked.startswith(CLAUDE) else "chatgpt"
-        config, name = account(ACCOUNTS[payer]), picked.removeprefix(CLAUDE)
+        config, name = account("claude" if picked.startswith(CLAUDE) else "codex"), picked.removeprefix(CLAUDE)
         if config is None:
             return None
         if not wait or _offered(engine, config, name):
-            return payer, name
-    if account("claude"):
-        return "claude", SONNET
+            return _payer(config), name
+    if config := account("claude"):
+        return _payer(config), SONNET
     if account("codex"):
         return "chatgpt", TERRA
     chat = engine and usable(engine)
@@ -67,8 +73,11 @@ def _checked(engine, payer=None, model=None):
     """(the engine's config, the connection it uses now), None when its model takes no pictures or runs with its own tools on.
     payer and model: of a session that began on a signed-in account; None too once that account is signed out."""
     if payer:
-        config = engine.plan_config(ACCOUNTS[payer])
-        return config and ({**config, "model": model, **({"service_tier": "priority", "model_provider": "openai"} if payer == "chatgpt" else {})}, None)
+        config = engine.plan_config(ENGINES[payer])
+        if not config or _payer(config) != payer:
+            return None
+        own = {"service_tier": "priority", "model_provider": "openai"} if payer == "chatgpt" else {"_key": engine.claude_key()} if payer == "claude_key" else {}
+        return {**config, "model": model, **own}, None
     config, connection = engine.config(), None
     if config["backend"] == "acp":
         serves = acp_agents.lockable(config["acp_agent"]) and config["acp_agent"] != deepseek.AGENT_ID
@@ -88,7 +97,7 @@ def _destination(checked):
     if checked is None:
         return None
     config, connection = checked
-    return *(config.get(key) for key in ("backend", "auth_source", "provider", "acp_agent")), *((connection or {}).get(key) for key in ("provider", "auth_source", "base_url"))
+    return *(config.get(key) for key in ("backend", "auth_source", "provider", "acp_agent", "_key")), *((connection or {}).get(key) for key in ("provider", "auth_source", "base_url"))
 
 
 def picture_limit(backend, model):
@@ -108,7 +117,7 @@ class ChatModel:
         self.account = engine, payer, model
         self._began = _destination(_checked(engine, payer, model))
         self.name = model or engine._model(engine.config()) or engine.config()["backend"]
-        self.picture_limit = picture_limit(ACCOUNTS[payer] if payer else engine.config()["backend"], self.name)
+        self.picture_limit = picture_limit(ENGINES[payer] if payer else engine.config()["backend"], self.name)
 
     def talk(self, rules):
         return ChatTalk(*self.account, self._began, rules)

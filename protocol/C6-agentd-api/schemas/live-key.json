@@ -12,12 +12,13 @@
     "payer": {
       "enum": [
         "claude",
+        "claude_key",
         "chatgpt",
         "key",
         "chat",
         null
       ],
-      "description": "What serves a session started now: a signed-in account, an OpenAI key, or the chat's own engine. Null: nothing serves the picked model."
+      "description": "What serves a session started now: a signed-in account, the API key Claude Code is on, an OpenAI key, or the chat's own engine. Null: nothing serves the picked model."
     },
     "model": {
       "type": [

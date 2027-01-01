@@ -7,10 +7,10 @@ from infra.secrets import ModelError
 
 from . import acp_agents
 from .acp_runner import AcpAgent, selects
-from .claude_runner import CLI_ENV, ISOLATED_ARGS, ISOLATED_ENV, STREAM_ARGS, ClaudeCli
+from .claude_runner import CLI_ENV, ISOLATED_ARGS, ISOLATED_ENV, STREAM_ARGS, ClaudeCli, key_env
 from .codex_client import AppServer, app_server_argv, handshake
 from .codex_runner import api_provider_settings
-from .registry import acp_agent, acp_launch, openai_access, pi_catalog, selected_cli
+from .registry import acp_agent, acp_launch, claude_key, key_access, pi_catalog, selected_cli
 from .stdio import RunnerFailure, on_loop, refuse
 from .transport import NATIVE_HOME_VAR, runner_environment
 
@@ -70,9 +70,10 @@ def codex(cli, env, cwd, settings):
     return [row(own, None, dict.fromkeys(effort for model in rows for effort in model["efforts"]), None, True), *rows]
 
 
-def claude(cli, env, cwd):
+def claude(cli, env, cwd, settings=None):
+    """settings: key_settings on an API key, None on a sign-in."""
     async def listed():
-        client = ClaudeCli([cli, *STREAM_ARGS, *ISOLATED_ARGS], env, cwd, lambda _message: None)
+        client = ClaudeCli([cli, *STREAM_ARGS, *ISOLATED_ARGS, *(("--settings", json.dumps(settings)) if settings else ())], env, cwd, lambda _message: None)
         try:
             await client.start()
             return await client.control({"subtype": "initialize"})
@@ -82,7 +83,7 @@ def claude(cli, env, cwd):
         info = on_loop(listed()).result()
     except RunnerFailure as error:
         raise ValueError(FAILED.get(str(error), "models_unavailable")) from None
-    if (info.get("account") or {}).get("tokenSource") == "none":
+    if settings is None and (info.get("account") or {}).get("tokenSource") == "none":
         raise ValueError("auth_required")
     if not isinstance(info.get("models"), list):
         raise ValueError("models_unavailable")
@@ -149,11 +150,17 @@ def _listing(integration, config, refresh):
         env[NATIVE_HOME_VAR[kernel]] = str(integration.logins.home(kernel))
     cwd = str(root.resolve() / "workspace")
     if kernel == "claude":
-        return claude(selected["path"], {**env, **CLI_ENV, **ISOLATED_ENV}, cwd)
+        on_key = None
+        if config["auth_source"] == "api_key":
+            try:
+                on_key, env = claude_key(integration), key_env(env)
+            except ValueError:
+                raise ValueError("auth_required") from None
+        return claude(selected["path"], {**env, **CLI_ENV, **ISOLATED_ENV}, cwd, on_key)
     settings = {"log_dir": str(root.resolve() / "logs"), "check_for_update_on_startup": False, "analytics.enabled": False}
     if config["auth_source"] == "api_key":
         try:
-            key, host = openai_access(integration)
+            key, host = key_access(integration, "openai")
         except ValueError:
             raise ValueError("auth_required") from None
         (root / "codex").mkdir(mode=0o700, exist_ok=True)

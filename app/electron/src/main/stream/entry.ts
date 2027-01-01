@@ -9,8 +9,8 @@ import type { AgentdReply } from '../../common/screen-context.ts';
 import { slip } from '../log.ts';
 
 export type Scope = 'display' | 'window';
-/** What a session runs on: a signed-in Claude or ChatGPT account, an OpenAI key, or the chat's own model where there is none. */
-type Payer = 'claude' | 'chatgpt' | 'key' | 'chat';
+/** What a session runs on: a signed-in Claude or ChatGPT account, the API key Claude Code is on, an OpenAI key, or the chat's own model where there is none. */
+type Payer = 'claude' | 'claude_key' | 'chatgpt' | 'key' | 'chat';
 type SharingIssue = 'disabled' | 'paused' | 'grants' | 'key' | 'connection' | 'limit' | 'busy' | 'ended' | 'denied' | 'model';
 interface Ports {
   client: Pick<AgentdApi, 'json'>;

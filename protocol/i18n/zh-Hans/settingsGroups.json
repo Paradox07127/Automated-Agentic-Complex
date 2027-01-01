@@ -168,6 +168,7 @@
     "modelSignedOut": "没有登录提供这个模型的账号。请在「AI 引擎」里登录，或改选别的模型。",
     "modelsUnread": "有账号的模型列表读不到，可以先用「自动」。",
     "accountOut": {
+      "key_missing": "{{account}}（没有填写 API Key）",
       "auth_required": "{{account}}（{{program}} 未登录）",
       "runtime_unavailable": "{{account}}（没有安装 {{program}}）",
       "plan_required": "{{account}}（{{program}} 没有用订阅登录）",
@@ -195,6 +196,7 @@
     "keyName": "实时桌面协作",
     "keyDesc": "所选模型用 OpenAI API Key 连接，按用量计费。在这里填写，或在「AI 引擎」里保存一个。",
     "keyShared": "正在使用「AI 引擎」里的 OpenAI 密钥，也可以给协作单独填一个。",
+    "claudeKeyFailed": "Anthropic API Key 现在用不了这个协作模型。请在「AI 引擎」里检查 Key，或换一个协作模型。",
     "planFailed": "{{account}} 账号现在用不了这个协作模型。请换一个协作模型，或在「AI 引擎」里重新登录。",
     "keyOwn": "协作使用这里单独保存的密钥。",
     "keyTip": "用密钥协作时只连接 OpenAI 官方服务，按用量单独计费。密钥加密保存在本机。更换或移除正在使用的密钥会结束当前协作。",
@@ -720,6 +722,8 @@
       "api_key": "使用下方保存的 API Key（按用量计费）",
       "ownSetupOff": "当前使用应用内的登录或 API Key，你在 {{name}} 中自行配置的 MCP 服务器和其他设置在这里不生效",
       "own": "自动使用已登录的那一处，并在上方写明",
+      "infoClaude": "Claude 账号可以在终端的 Claude Code 或应用内登录，任一处登录了就能用；你选的那一处没有登录时才改用另一处，且不会改用按量计费的 API Key。",
+      "keyInfoClaude": "对话或后台用 Claude Code 时，这两处、交给 Claude Code 的任务和实时桌面协作里的 Claude 都用这个 Key，不用订阅额度。你在别处使用的 Claude Code 不受影响。套餐附带的 API 额度要用 Claude Console 里的 Key 来花。Key 保存在系统的凭据库里。",
       "info": "ChatGPT 账号可以在终端的 Codex、应用内的 Codex 或 Pi 里登录，任一处登录了就能用；你选的那一处没有登录时才改用别处，且不会改用按量计费的 API Key。「OpenAI API」使用下方保存的 API Key（按用量计费）。"
     },
     "acpOwnLogin": "使用 ACP 智能体自身登录方式；选定智能体后，可在此完成登录",

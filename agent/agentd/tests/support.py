@@ -844,7 +844,7 @@ class FakeProcess:
 
     def __init__(self, manager, session):
         self.manager, self.session, self.sent, self.interrupted, self.steerable = manager, session, [], 0, False
-        self.approval = manager.approval(session)
+        self.approval, self.key = manager.approval(session), session.run.key
 
     def alive(self):
         return True

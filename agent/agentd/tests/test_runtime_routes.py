@@ -424,6 +424,19 @@ class RuntimeRouteTests(unittest.TestCase):
         self.put({'background': {'backend': 'codex', 'acp_agent': None, 'model': 'mini'}})
         self.assertIsNone(self.put({'background': None})['background'])
 
+    def test_going_back_to_the_engine_of_the_background_work_takes_its_account(self):
+        self.put({'backend': 'claude', 'auth_source': 'api_key'})
+        self.put({'background': {'backend': 'claude', 'acp_agent': None, 'model': ''}})
+        self.assertEqual(self.put({'backend': 'codex'})['auth_source'], 'existing_login')
+        self.assertEqual(self.put({'backend': 'claude'})['auth_source'], 'api_key')
+
+    def test_a_sign_in_finished_late_does_not_replace_the_key_picked_meanwhile(self):
+        for picked, kept in (('existing_login', 'product_login'), ('api_key', 'api_key')):
+            with self.subTest(picked):
+                self.put({'backend': 'claude', 'auth_source': picked})
+                self.controller.engine._logged_in('claude')
+                self.assertEqual(self.controller.settings.snapshot()['auth_source'], kept)
+
     def test_the_background_engine_tells_its_own_way_and_a_keyless_model_on_the_local_network_runs_it(self):
         self.put({'backend': 'codex', 'background': {'backend': 'claude', 'acp_agent': None, 'model': ''}})
         self.controller.engine.logins.signed_in = lambda backend, *_: backend == 'claude'
