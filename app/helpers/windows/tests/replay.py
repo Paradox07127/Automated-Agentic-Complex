@@ -292,15 +292,16 @@ def bring_front(hwnd):
 
 class Window:
     """A top-level window of this process on a thread of its own, open for a with block. controls: {name: (window class,
-    text, style, x, y, width, height, the control it is in)}, their handles after. clicks counts those of button; buttons has
-    the left button's messages to the window itself, (message, x, y) in its client area."""
+    text, style, x, y, width, height, the control it is in)}, their handles after. owner: the handle of the window it belongs to.
+    clicks counts those of button; buttons has the left button's messages to the window itself, (message, x, y) in its client
+    area."""
 
     flyout = False  # it hides once another window comes to the front
     slow = 0  # seconds until it answers UI Automation
     base = None  # main's window: it takes the front from one that closes, else the replay could not take it back
 
-    def __init__(self, title, x=160, y=160, width=640, height=420, controls=None):
-        self.title, self.place, self.wanted = title, (x, y, width, height), controls or {}
+    def __init__(self, title, x=160, y=160, width=640, height=420, controls=None, owner=None):
+        self.title, self.place, self.wanted, self.owner = title, (x, y, width, height), controls or {}, owner
         self.controls, self.clicks, self.buttons, self.work = {}, 0, [], queue.SimpleQueue()
         ready = threading.Event()
         self.thread = threading.Thread(target=self._run, args=(ready,), daemon=True)
@@ -312,7 +313,7 @@ class Window:
         instance = kernel.GetModuleHandleW(None)
         self.proc = WNDPROC(self._message)
         user.RegisterClassW(ctypes.byref(WindowClass(proc=self.proc, instance=instance, brush=6, name=self.title)))
-        self.hwnd = user.CreateWindowExW(0, self.title, self.title, 0x00CF0000, *self.place, None, None, instance, None)
+        self.hwnd = user.CreateWindowExW(0, self.title, self.title, 0x00CF0000, *self.place, self.owner, None, instance, None)
         for name, (kind, text, style, x, y, width, height, *inside) in self.wanted.items():
             self.controls[name] = user.CreateWindowExW(
                 0, kind, text, 0x50000000 | style, x, y, width, height,  # WS_CHILD | WS_VISIBLE
@@ -787,6 +788,18 @@ def windows(checks, scratch, desktop):
                       and front['exe'] == front['window']['exe'] == Path(sys.executable).name, 'attention.sample reads the window in front',
                       front)
         checks.expect(order() == [second.hwnd, first.hwnd], 'windows.list is front to back', order())
+        with Window('C12 replay owned', 300, 260, 320, 200, owner=first.hwnd) as owned, \
+                Window('C12 replay owned by it', 340, 300, 240, 120, owner=owned.hwnd) as nested:
+            def belongs():
+                listed = {w['window_id']: w.get('belongs_to', 'absent') for w in helper.ask('windows.list', pid=me)['windows']}
+                return [listed.get(w.hwnd) for w in (first, second, owned, nested)]
+
+            soon(lambda: nested.hwnd in [w['window_id'] for w in helper.ask('windows.list', pid=me)['windows']])
+            shown = belongs()
+            user.ShowWindow(wintypes.HWND(owned.hwnd), 0)
+            hidden = belongs()
+        checks.expect(shown == [None, None, first.hwnd, owned.hwnd], 'windows.list gives the window that a window belongs to', shown)
+        checks.expect(hidden == [None, None, None, first.hwnd], 'past one that is hidden', hidden)
 
         def moves(window, steps):
             """The geometry changes that steps moves of the window give, 10 ms apart, and the seconds it took."""

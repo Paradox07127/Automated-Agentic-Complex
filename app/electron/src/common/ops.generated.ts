@@ -21,6 +21,7 @@ export type C12Window = {
   app_name?: string | null;
   app_id?: string | null;
   exe?: string | null;
+  belongs_to?: number | null;
 };
 export type C12Front = {
   pid: number;

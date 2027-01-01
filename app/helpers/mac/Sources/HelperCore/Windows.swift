@@ -115,12 +115,48 @@ enum Windows {
         return v
     }
 
+    /// The window server's own query, with what each window is attached to. AppKit tells only of the app's own windows.
+    private struct Query {
+        let connection: Int32
+        let query: @convention(c) (_ connection: Int32, _ ids: CFArray, _ count: Int32) -> Unmanaged<CFTypeRef>?
+        let windows: @convention(c) (CFTypeRef) -> Unmanaged<CFTypeRef>?
+        let advance: @convention(c) (CFTypeRef) -> Bool
+        let id: @convention(c) (CFTypeRef) -> UInt32
+        let parent: @convention(c) (CFTypeRef) -> UInt32
+    }
+    private static let server: Query? = {
+        func symbol<T>(_ name: String, _ type: T.Type) -> T? { dlsym(UnsafeMutableRawPointer(bitPattern: -2), name).map { unsafeBitCast($0, to: type) } }
+        guard let connection = symbol("CGSMainConnectionID", (@convention(c) () -> Int32).self),
+              let query = symbol("SLSWindowQueryWindows", (@convention(c) (Int32, CFArray, Int32) -> Unmanaged<CFTypeRef>?).self),
+              let windows = symbol("SLSWindowQueryResultCopyWindows", (@convention(c) (CFTypeRef) -> Unmanaged<CFTypeRef>?).self),
+              let advance = symbol("SLSWindowIteratorAdvance", (@convention(c) (CFTypeRef) -> Bool).self),
+              let id = symbol("SLSWindowIteratorGetWindowID", (@convention(c) (CFTypeRef) -> UInt32).self),
+              let parent = symbol("SLSWindowIteratorGetParentID", (@convention(c) (CFTypeRef) -> UInt32).self) else { return nil }
+        return Query(connection: connection(), query: query, windows: windows, advance: advance, id: id, parent: parent)
+    }()
+
+    /// The window that each of `ids` belongs to, as a sheet, a child window or a popover does; without those that belong to none,
+    /// and empty when this system cannot say.
+    static func parents(_ ids: [Int]) -> [Int: Int] {
+        guard let server, let found = server.query(server.connection, ids as CFArray, Int32(ids.count))?.takeRetainedValue(),
+              let each = server.windows(found)?.takeRetainedValue() else { return [:] }
+        var parents: [Int: Int] = [:]
+        while server.advance(each) {
+            let parent = server.parent(each)
+            if parent != 0 { parents[Int(server.id(each))] = Int(parent) }
+        }
+        return parents
+    }
+
     static func list(_ params: [String: Any]) -> Outcome {
         let pid = JSON.int(params["pid"])
         let layer0 = flag(params, "layer0_only"), titles = flag(params, "include_titles")
         let ids = BundleIds()
         let windows = onScreen(titles: titles).filter { (pid == nil || Int($0.pid) == pid) && (!layer0 || $0.layer == 0) }
-        return .success(["windows": windows.map { json($0, titles: titles, ids: ids) }])
+        let parents = parents(windows.map(\.id))
+        return .success(["windows": windows.map { w in
+            json(w, titles: titles, ids: ids).merging(["belongs_to": JSON.optional(parents[w.id])]) { $1 }
+        }])
     }
 
     /// A short horizontal push on a character drop. Refuse a stale or ambiguous window rather than moving a neighbour.

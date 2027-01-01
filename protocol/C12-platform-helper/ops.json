@@ -84,7 +84,8 @@
         "title": {"type": ["string", "null"]},
         "app_name": {"type": ["string", "null"]},
         "app_id": {"type": ["string", "null"]},
-        "exe": {"type": ["string", "null"], "description": "Windows only, as front's: the program's file name, null when unknown. app_id is not one for a packaged app."}
+        "exe": {"type": ["string", "null"], "description": "Windows only, as front's: the program's file name, null when unknown. app_id is not one for a packaged app."},
+        "belongs_to": {"type": ["integer", "null"], "minimum": 1, "description": "Only windows.list gives it: the window_id of the window that this one belongs to, as a sheet or a dialog does; null for none, and when the system does not say."}
       },
       "required": ["window_id", "pid", "bounds"]
     },

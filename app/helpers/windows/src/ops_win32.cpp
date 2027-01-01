@@ -164,9 +164,15 @@ Outcome windows_list(const json::Value& params) {
     bool layer0 = flag(params, "layer0_only"), titles = flag(params, "include_titles");
     Apps apps(titles);
     json::Value windows = json::array();
-    for (const Window& w : screen_windows()) {
+    const std::vector<Window> all = screen_windows();
+    for (const Window& w : all) {
         if ((pid && w.pid != pid->i) || (layer0 && w.layer != 0)) continue;
-        windows.push(window_json(w, titles, apps));
+        json::Value v = window_json(w, titles, apps);
+        // Past the hidden owners some apps put between their windows.
+        HWND owner = GetWindow(w.hwnd, GW_OWNER);
+        while (owner && std::none_of(all.begin(), all.end(), [&](const Window& o) { return o.hwnd == owner; })) owner = GetWindow(owner, GW_OWNER);
+        v.set("belongs_to", owner ? handle_id(owner) : json::null());
+        windows.push(std::move(v));
     }
     return success(json::object({{"windows", std::move(windows)}}));
 }
