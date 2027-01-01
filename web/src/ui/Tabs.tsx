@@ -13,7 +13,6 @@ export interface TabsProps {
     icon: IconName;
     /** 右上红点的原因（缺权限、未就绪）；给了才有红点 */
     mark?: string | undefined;
-    gap?: boolean;
     ariaLabel?: string;
   }>;
   variant?: 'steps';
@@ -66,7 +65,6 @@ export function Tabs({ tabs, value, label, variant, onChange }: TabsProps) {
             aria-label={t.ariaLabel}
             tabIndex={i === index ? 0 : -1}
             data-tab={t.id}
-            data-gap={t.gap || undefined}
             // The bare name: the command bar writes it after the page's name.
             title={t.label}
             onClick={() => go(i)}

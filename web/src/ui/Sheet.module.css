@@ -34,7 +34,6 @@
   animation: slide-in 360ms var(--ef-ease-mech);
 }
 
-.panel[data-closing],
 .scrim[data-closing] .panel {
   animation: slide-out var(--ef-dur-g-panel-out) var(--ef-ease-g-exit) forwards;
 }

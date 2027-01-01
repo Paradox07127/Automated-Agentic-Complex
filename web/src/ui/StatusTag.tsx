@@ -23,22 +23,19 @@ const HUE: Record<VisualTone, string> = {
 export function StatusTag({ state, label, iconOnly, wrap }: StatusTagProps) {
   const v = stateVisual(state);
   const text = label ?? v.label;
-  // A leading glyph in a custom label would duplicate the shape channel.
-  const shown = text.replace(/^[◆▲■✓□●▶]\s*/u, '');
   return (
     <span
       className={`${pill.pill} ${styles.tag}`}
       data-stub="StatusTag"
       data-tone={v.tone}
       data-hue={HUE[v.tone]}
-      data-shape={v.shape}
       data-icon-only={iconOnly || undefined}
       data-wrap={wrap || undefined}
       role={iconOnly ? 'img' : undefined}
       aria-label={iconOnly ? text : undefined}
       title={iconOnly ? text : undefined}
     >
-      {!iconOnly && <span className={styles.text}>{shown}</span>}
+      {!iconOnly && <span className={styles.text}>{text}</span>}
     </span>
   );
 }

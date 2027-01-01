@@ -34,26 +34,12 @@
   outline-offset: -3px;
 }
 
-.tab:not([data-gap], [aria-selected='true']) + .tab:not([data-gap], [aria-selected='true']) {
+.tab:not([aria-selected='true']) + .tab:not([aria-selected='true']) {
   /* No shorthand: it would take the hover's colour off every cell with a line. */
   background-image: linear-gradient(var(--ef-line-strong), var(--ef-line-strong));
   background-position: left center;
   background-size: 1px 16px;
   background-repeat: no-repeat;
-}
-
-.tab[data-gap] {
-  margin-left: var(--ef-sp-17);
-}
-
-.tab[data-gap] > .slc::before {
-  content: '';
-  position: absolute;
-  top: 11px;
-  left: -9px;
-  width: 1px;
-  height: 28px;
-  background: var(--ef-line-strong);
 }
 
 .tab:hover:not([aria-selected='true']) {
