@@ -17,6 +17,7 @@ export class WaterSound {
   private readonly ready: Promise<{ sounds: Sounds; buffers: Map<string, AudioBuffer> } | null>;
   private readonly loops = new Map<Loop, { source: AudioBufferSourceNode; gain: GainNode }>();
   private readonly wanted = new Set<Loop>();
+  private routed: Promise<void> = Promise.resolve();
   private on = false;
   private gone = false;
   private readonly offSettings: () => void;
@@ -28,7 +29,7 @@ export class WaterSound {
     const level = () => settings.read().then(({ saved }) => {
       this.out.gain.value = typeof saved.waterVolume === 'number' ? saved.waterVolume : 1;
     });
-    const speaker = () => void playOnSpeaker(this.ctx).catch((e: unknown) => console.error('setting the speaker failed', e));
+    const speaker = () => void (this.routed = playOnSpeaker(this.ctx).catch((e: unknown) => console.error('setting the speaker failed', e)));
     this.offSettings = settings.onChange(({ ids }) => {
       if (ids.includes('waterVolume')) void level();
       if (ids.includes('soundOutput')) speaker();
@@ -47,9 +48,16 @@ export class WaterSound {
     return { sounds, buffers: new Map(paths.map((p, i) => [p, buffers[i]!])) };
   }
 
+  /** Once the sounds are read and go to 声音输出设备. */
+  private when(use: (r: { sounds: Sounds; buffers: Map<string, AudioBuffer> }) => void): void {
+    void this.ready.then(async (r) => {
+      await this.routed;
+      if (r && !this.gone) use(r);
+    });
+  }
+
   play(cue: Cue): void {
-    void this.ready.then((r) => {
-      if (!r || this.gone) return;
+    this.when((r) => {
       for (const takes of r.sounds[cue]) this.source(r.buffers.get(takes[Math.floor(Math.random() * takes.length)]!)!, this.out).start();
     });
   }
@@ -81,9 +89,9 @@ export class WaterSound {
   private loop(name: Loop, on: boolean): void {
     if (on) this.wanted.add(name);
     else this.wanted.delete(name);
-    void this.ready.then((r) => {
+    this.when((r) => {
       const plays = this.loops.get(name), wanted = this.wanted.has(name);
-      if (!r || this.gone || wanted === (plays !== undefined)) return;
+      if (wanted === (plays !== undefined)) return;
       const now = this.ctx.currentTime;
       if (plays) {
         this.loops.delete(name);

@@ -22,9 +22,16 @@ export function WaterRoot() {
   const aim = useRef<Aim | null>(null);
   /** The left button is down, also while the drone still loads. */
   const pressed = useRef(false);
+  /** The shell's word, for the last place it took; while it still takes one, the word may be about that already. */
+  const landing = useRef(false), taken = useRef<Aim | null>(null), taking = useRef(0);
   const [leaving, setLeaving] = useState(false);
   useRegions(root);
-  useEffect(() => water.onState(setState), [water]);
+  const answer = () => scene.current?.answered(taken.current, landing.current);
+  useEffect(() => water.onState((s) => {
+    landing.current = s.landing;
+    if (taking.current === 0) answer();
+    setState(s);
+  }), [water]);
 
   const ready = state !== null;
   useEffect(() => {
@@ -35,21 +42,29 @@ export function WaterRoot() {
     let told = '';
     // The jet needs a moment to get there: she is told of it when it does.
     const reaching = (at: Aim | null, from: 'left' | 'right') => {
-      const next = at && { x: Math.round(at.x), y: Math.round(at.y), from }, key = JSON.stringify(next);
+      const next = at && { ...at, from }, key = JSON.stringify(next);
       if (key === told) return;
       told = key;
-      void water.spray(next).catch((e: unknown) => console.warn('the water was not told', e));
+      taking.current++;
+      void water.spray(next).then(() => {
+        taken.current = at;
+        answer();
+      }, (e: unknown) => {
+        console.warn('the water was not told', e);
+        if (told === key) told = '';
+      }).finally(() => taking.current--);
     };
-    void WaterScene.open(canvas.current!, aim.current ?? { x: her.x + her.width / 2, y: her.y + her.height * 0.3 }, her.height, reaching).then((opened) => {
+    const failed = (e: unknown) => {
+      console.error('the water cannot be drawn', e);
+      if (live) void water.close();
+    };
+    void WaterScene.open(canvas.current!, aim.current ?? { x: her.x + her.width / 2, y: her.y + her.height * 0.3 }, her.height, reaching, () => failed('its graphics were lost')).then((opened) => {
       if (!live) return opened.stop();
       scene.current = opened;
       if (aim.current) opened.aim = aim.current;
       sounds.play('enter');
       press(pressed.current);
-    }, (e: unknown) => {
-      console.error('the water cannot be drawn', e);
-      if (live) void water.close();
-    });
+    }, failed);
     return () => {
       live = false;
       scene.current?.stop();
@@ -59,9 +74,7 @@ export function WaterRoot() {
   }, [ready]);
 
   useEffect(() => {
-    if (!state || !scene.current) return;
-    scene.current.landing = state.landing;
-    sound.current?.landing(state.landing);
+    if (state && scene.current) sound.current?.landing(state.landing);
   }, [state?.landing]);
 
   const press = (on: boolean) => {
@@ -92,7 +105,9 @@ export function WaterRoot() {
     };
   });
 
-  const move = (e: { clientX: number; clientY: number }) => {
+  const move = (e: { clientX: number; clientY: number; buttons: number }) => {
+    // Let go while another button is down, the left one comes as a move.
+    if (!(e.buttons & 1)) press(false);
     const at = aim.current = { x: e.clientX, y: e.clientY };
     if (scene.current) scene.current.aim = at;
     if (!mark.current) return;
@@ -111,7 +126,7 @@ export function WaterRoot() {
             move(e);
             press(true);
           }}
-          onPointerUp={(e) => { if (e.button === 0) press(false); }} onPointerCancel={() => press(false)}
+          onPointerUp={() => press(false)} onLostPointerCapture={() => press(false)}
           onContextMenu={(e) => {
             e.preventDefault();
             leave();

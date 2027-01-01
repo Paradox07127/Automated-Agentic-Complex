@@ -6,8 +6,9 @@ import { type Clip, Drone, type Pose, REACH, type Vec3 } from './drone';
 import { Effects } from './effects';
 import { type Aim, hoverPlace, hoverSide, type Side } from './hover';
 
-/** A bit of the jet. `due`: seconds it flies to where the pointer aimed when it left; `first`: the button was pressed with it. */
-interface Parcel { x: number; y: number; vx: number; vy: number; age: number; due: number; first: boolean }
+/** A bit of the jet. `due`: seconds it flies to where the pointer aimed when it left; `nth`: one more than the bit that left before it, but for the
+ *  first of a press; `at`: the place the shell was told of when it got there; `lands`: it met her there, null until the shell says. */
+interface Parcel { x: number; y: number; vx: number; vy: number; age: number; due: number; nth: number; at: Aim | null; lands: boolean | null }
 
 /** Seconds the drone lags behind the pointer, as in the game. */
 const FOLLOW = 0.2;
@@ -21,6 +22,8 @@ const AHEAD = 0.8;
 const JET_SPEED = 4.4, FALL = 5.2;
 /** Seconds the water flies on past where it was aimed when it meets nothing. */
 const PAST = 0.7;
+/** Seconds the water still shows after it met her. */
+const MEETS = 0.02;
 /** Seconds after which water that has stopped arriving is told of. */
 const RUNS_DRY = 0.06;
 /** The jet's width against the drone's, and the splash's: both are further from the user. */
@@ -46,6 +49,8 @@ in vec2 vUv; uniform sampler2D sheet; uniform float alpha;
 out vec4 color;
 void main() { color = texture(sheet, vUv) * alpha; }`;
 
+const same = (a: Aim | null, b: Aim | null) => a?.x === b?.x && a?.y === b?.y;
+
 /** A soft curve through `points`: a jet that is swung has one a frame, far apart. */
 function curve(points: readonly Aim[]): Aim[] {
   return points.flatMap((b, i) => {
@@ -63,8 +68,9 @@ export class WaterScene {
   private readonly gl: WebGL2RenderingContext;
   private readonly drone: Drone;
   private readonly effects: Effects;
-  /** The water at the pointer and the side it comes from, null while none is there; told at every frame. */
+  /** The water at the pointer, in whole points, and the side it comes from, null while none is there; told at every frame. */
   private readonly reaching: (at: Aim | null, from: Side) => void;
+  private readonly lost: () => void;
   private readonly picture;
   private readonly corners: WebGLBuffer;
   private readonly metre: number;
@@ -75,8 +81,6 @@ export class WaterScene {
 
   /** Where the pointer aims, page points. */
   aim: Aim;
-  /** The jet meets her at the pointer. */
-  landing = false;
   /** The drone's side of the pointer. */
   side: Side;
   private pressed = false;
@@ -90,16 +94,21 @@ export class WaterScene {
   private gone: (() => void) | null = null;
   /** The water in the air, the last that left first. */
   private parcels: Parcel[] = [];
-  private flowed = false;
+  /** The next one's `nth`. */
+  private nth = 0;
+  /** The last place the shell answered for, and whether the water meets her there. */
+  private word: { at: Aim | null; lands: boolean } = { at: null, lands: false };
   /** Where and which way the water came down last. */
   private met: { at: Aim; way: Aim; when: number } | null = null;
 
-  private constructor(gl: WebGL2RenderingContext, drone: Drone, effects: Effects, aim: Aim, height: number, reaching: WaterScene['reaching']) {
+  private constructor(gl: WebGL2RenderingContext, drone: Drone, effects: Effects, aim: Aim, height: number, reaching: WaterScene['reaching'], lost: () => void) {
     this.gl = gl;
     this.drone = drone;
     this.effects = effects;
     this.aim = aim;
     this.reaching = reaching;
+    this.lost = lost;
+    gl.canvas.addEventListener('webglcontextlost', lost);
     this.metre = clamp(height / 1.65, METRE.least, METRE.most);
     this.side = aim.x > window.innerWidth / 2 ? 'left' : 'right';
     this.at = this.place();
@@ -116,18 +125,25 @@ export class WaterScene {
     this.frame = requestAnimationFrame(this.step);
   }
 
-  /** `height`: hers on the screen, which the drone's size goes by. */
-  static async open(canvas: HTMLCanvasElement, aim: Aim, height: number, reaching: (at: Aim | null, from: Side) => void): Promise<WaterScene> {
+  /** `height`: hers on the screen, which the drone's size goes by; `lost`: the graphics card dropped what it draws with. */
+  static async open(canvas: HTMLCanvasElement, aim: Aim, height: number, reaching: WaterScene['reaching'], lost: () => void): Promise<WaterScene> {
     const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
     if (!gl) throw new Error('no WebGL2');
     const [drone, effects] = await Promise.all([Drone.load(gl), Effects.load(gl)]);
-    return new WaterScene(gl, drone, effects, aim, height, reaching);
+    return new WaterScene(gl, drone, effects, aim, height, reaching, lost);
   }
 
   set pressing(on: boolean) {
     if (on === this.pressed || this.gone) return;
     this.pressed = on;
+    if (on) this.nth++;
     this.play(on ? 'spray' : 'idle');
+  }
+
+  /** The shell's answer for a place it was told of. */
+  answered(at: Aim | null, lands: boolean): void {
+    this.word = { at, lands };
+    for (const p of this.parcels) if (p.at && p.lands === null && same(p.at, at)) p.lands = lands;
   }
 
   /** The drone flies off; resolves once it is gone. */
@@ -143,6 +159,7 @@ export class WaterScene {
 
   stop(): void {
     cancelAnimationFrame(this.frame);
+    this.gl.canvas.removeEventListener('webglcontextlost', this.lost);
     this.gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
 
@@ -247,10 +264,10 @@ export class WaterScene {
     const fx = this.effects, time = now - this.started, fall = FALL * this.metre;
     if (this.pressed) {
       const dx = this.aim.x - from.x, dy = this.aim.y - from.y, due = Math.max(0.12, Math.hypot(dx, dy) / (JET_SPEED * this.metre));
-      this.parcels.unshift({ x: from.x, y: from.y, vx: dx / due, vy: dy / due - fall * due / 2, age: 0, due, first: !this.flowed });
+      this.parcels.unshift({ x: from.x, y: from.y, vx: dx / due, vy: dy / due - fall * due / 2, age: 0, due, nth: this.nth++, at: null, lands: null });
     }
-    this.flowed = this.pressed;
-    let met: Aim | null = null, way = { x: 0, y: 1 };
+    const came: Parcel[] = [];
+    let met = { x: 0, y: 0 }, way = { x: 0, y: 1 };
     this.parcels.forEach((p, i) => {
       if (i === 0 && this.pressed) return;
       p.x += p.vx * dt;
@@ -261,17 +278,22 @@ export class WaterScene {
       if (was < p.due && p.age >= p.due) {
         // Where it was when it was due, not where this frame ends.
         const over = p.age - p.due;
-        met = { x: p.x - p.vx * over, y: p.y - p.vy * over };
+        met = { x: Math.round(p.x - p.vx * over), y: Math.round(p.y - p.vy * over) };
         const v = Math.hypot(p.vx, p.vy) || 1;
         way = { x: p.vx / v, y: p.vy / v };
+        came.push(p);
       }
     });
-    if (met) this.met = { at: met, way, when: now };
+    if (came.length > 0) this.met = { at: met, way, when: now };
+    for (const p of came) {
+      p.at = met;
+      if (same(met, this.word.at)) p.lands = this.word.lands;
+    }
     const there = this.met && now - this.met.when < RUNS_DRY ? this.met : null;
     this.reaching(there && there.at, there && there.way.x < 0 ? 'right' : 'left');
-    this.parcels = this.parcels.filter((p) => p.y < page.y + 60 && p.age < (this.landing ? p.due + 0.02 : p.due + PAST));
-    // One strip for each time the button was held.
-    let run: Aim[] = [];
+    this.parcels = this.parcels.filter((p) => p.y < page.y + 60 && p.age < p.due + (p.lands ? MEETS : PAST));
+    // One strip for each stretch without a gap: between two presses, and where water met her.
+    let run: Parcel[] = [];
     const strip = () => {
       if (run.length > 2) {
         const way = curve(run);
@@ -282,11 +304,11 @@ export class WaterScene {
       run = [];
     };
     for (const p of this.parcels) {
+      if (run.length > 0 && run.at(-1)!.nth !== p.nth + 1) strip();
       run.push(p);
-      if (p.first) strip();
     }
     strip();
-    this.splash(there && this.landing ? there.at : null, there?.way.x ?? 0, there?.way.y ?? 1, now, dt, page);
+    this.splash(there && this.word.lands ? this.word.at : null, there?.way.x ?? 0, there?.way.y ?? 1, now, dt, page);
   }
 
   /** What the jet throws up at `end`, off her and back towards the drone and the user. */
