@@ -2,11 +2,12 @@ import base64
 import json
 from pathlib import Path
 import random
+import sqlite3
 import sys
 import tempfile
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -14,7 +15,7 @@ from observation.activity import assemble, snapshot  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from support import (HOOK, UI, KernelLines, Script, ScriptedMouth, budget_store, enable_plugins, give_stores, open_timeline, request,  # noqa: E402
                      serve_in_thread, until)
-from observation.capture import Budget, CaptureManager
+from observation.capture import OCR_GAP, PICTURE_REPEAT, Budget, CaptureManager
 from character.feed import Feed  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
@@ -443,6 +444,59 @@ class CaptureTest(unittest.TestCase):
         self.assertEqual([m.observation(r["request_id"]) for r in (window, image, late)], [None] * 3)
         self.assertEqual((m.view(), m.window_text()), (None, None))
         self.assertIsNotNone(m.observation(early))
+
+    def test_a_deletion_also_ends_what_the_deleted_text_still_had_to_ask_for(self):
+        m = self.manager(FakeVision())
+        m.text(text(CODE, "x" * 10))
+        m.text(text(CODE, "y" * 10))
+        m.forget_since(T0)
+        self.now += OCR_GAP + 1
+        m.tick()
+        self.assertEqual([r["mode"] for r in self.requests()], ["ocr"])
+
+    def test_a_window_in_front_keeps_its_pictures_after_a_deletion_and_after_a_day_of_the_same_text(self):
+        def pictured():
+            m.tick()
+            return [m.image(r["request_id"], CODE["window_id"], b"png")[0] for r in self.requests()].count(202)
+
+        for name, wait in (("deletion", 10), ("day", 86400)):
+            with self.subTest(name):
+                self.feed = Feed()
+                m = self.manager(FakeVision())
+                m.on_image = Mock(return_value="picture")
+                m.text(text(CODE, LONG, text_area_ratio=0.2, window_area=800 * 600))
+                self.assertEqual(pictured(), 1)
+                self.now += wait
+                pictured()
+                if name == "deletion":
+                    m.forget_since(T0)
+                m.text(text(self.NOTES, LONG))
+                self.now += PICTURE_REPEAT
+                self.assertEqual(pictured(), 1)
+
+    def test_a_revocation_saved_together_with_a_grant_ends_what_came_before_it(self):
+        m = self.manager(FakeVision())
+        scope = [{"window_text": True, "screenshots": False, "background_screenshots": False}, 0]
+        m.consent = lambda: tuple(scope)
+        m.text(text(CODE, LONG))
+        self.assertIsNotNone(m.window_text())
+        scope[:] = {**scope[0], "screenshots": True}, 0
+        self.assertIsNotNone(m.window_text(), "a grant alone keeps it")
+        scope[:] = {**scope[0], "background_screenshots": True}, 1
+        self.assertIsNone(m.window_text())
+
+    def test_a_background_picture_that_could_not_be_stored_gives_its_place_back_whatever_failed(self):
+        for error in (sqlite3.OperationalError("disk I/O error"), OSError(28, "No space left on device")):
+            with self.subTest(type(error).__name__):
+                self.feed = Feed()
+                m = self.manager(FakeVision())
+                m.on_image = Mock(side_effect=error)
+                m.text(text(CODE, ""))
+                [request] = [r for r in self.requests() if r["mode"] == "image"]
+                with self.assertRaises(type(error)):
+                    m.image(request["request_id"], CODE["window_id"], b"png")
+                self.assertEqual(m.observation(request["request_id"])["status"], "failed")
+                self.assertEqual(m.budget.today()["reserved"], 0)
 
     def test_view_is_dropped_when_the_focus_moves(self):
         m = self.manager(FakeVision())

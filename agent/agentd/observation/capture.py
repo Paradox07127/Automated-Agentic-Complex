@@ -3,7 +3,6 @@ import logging
 import math
 import re
 import secrets
-import sqlite3
 import threading
 import time
 
@@ -200,9 +199,6 @@ class CaptureManager:
                         or answered.get("_period") != period or known.get("period") != period \
                         or answered.get("_ax_hash") != known.get("ax_hash"):
                     return {"accepted": False, "reason": "stale_ocr"}
-                if self.clock() - answered["requested_at"] > OCR_TTL:
-                    self._settle(answered["request_id"], "expired")
-                    return {"accepted": False, "reason": "stale_ocr"}
             state = self._window(body)
             meta = state["meta"]
             state["block"] = "incognito" if body.get("incognito") else \
@@ -270,7 +266,10 @@ class CaptureManager:
         if not create and (state is None or state["period"] == period):
             return state
         if state is None:
+            day_ago = self.clock() - 86400
+            self.windows = {w: s for w, s in self.windows.items() if s["block"] or s["seen_at"] > day_ago}
             state = self.windows[window_id] = {"block": None}
+        state["seen_at"] = self.clock()
         if state.get("period") != period:
             _drop_document(state)
             state.update(period=period, image_at=-math.inf)
@@ -291,6 +290,7 @@ class CaptureManager:
         state = self.windows.get(window_id)
         if state is None or state["period"] != _period(focus):
             return
+        state["seen_at"] = self.clock()
         if state["judged"] is not None and self.clock() >= state["judge_at"]:
             judged, state["judged"] = state["judged"], None
             if self._blocked(window_id):
@@ -405,7 +405,7 @@ class CaptureManager:
             stored = keep and self.on_image is not None and self.on_image(
                 window_id, request_id, image, meta, consent=_image_consent(reason),
                 capture_valid=lambda: valid() and not record.get("_one_shot"))
-        except sqlite3.Error:
+        except Exception:
             if not look:
                 with self._lock:
                     self._settle(request_id, "failed", "capture_failed")
@@ -487,11 +487,9 @@ class CaptureManager:
                 state["record"] = record
 
     def forget_window_text(self):
-        if not self.share_text:
-            return False
         with self._lock:
             self._sync_policy()
-            state = self._focus_text()
+            state = self._focus_text() if self._allowed("window_text") else None
             if state is None:
                 return False
             _drop_text(state)
@@ -596,7 +594,9 @@ class CaptureManager:
                 self._view = None
             for state in self.windows.values():
                 if "text_ts" in state and state["text_ts"] >= cutoff:
-                    _drop_text(state)
+                    needs = state["need_image"]
+                    _drop_document(state)
+                    state["need_image"] = needs  # the shell sends an unchanged text once, so nothing would judge the window again
             return self._drop([r for r, record in self.observations.items()
                                if max(record["requested_at"], record["observed_at"] or 0) >= cutoff])
 
@@ -627,21 +627,9 @@ class CaptureManager:
             bump = not _widened(self._rules, rules)
             self._rules = rules
         if scope != self._consent_scope:
-            prev = self._consent_scope
+            # the epoch rises only when something was taken back
+            bump = bump or self._consent_scope is not None and scope[1] != self._consent_scope[1]
             self._consent_scope = scope
-            if prev is None:
-                perms, _ = scope
-                had_data = bool(self.observations or self.open or self._view is not None
-                                or any("text" in s for s in self.windows.values()))
-                if had_data and ((self.share_text and not perms["window_text"])
-                                 or (self.vision is not None and not (perms["screenshots"] or perms["background_screenshots"]))):
-                    bump = True
-            else:
-                prev_perms, prev_epoch = prev
-                perms, epoch = scope
-                revoked = any(prev_perms.get(k) and not perms.get(k) for k in prev_perms)
-                if revoked or (perms == prev_perms and epoch != prev_epoch):
-                    bump = True
         if bump:
             self._bump()
 
@@ -693,7 +681,7 @@ class CaptureManager:
         state = self.windows.get(window_id, {})
         meta = named or state.get("meta") or {}
         record = {
-            "request_id": request_id, "mode": mode, "purpose": "current", "window_id": window_id,
+            "request_id": request_id, "mode": mode, "window_id": window_id,
             "app": meta.get("app"), "requested_at": now, "observed_at": None,
             "expires_at": now + (OCR_TTL if mode == "ocr" else IMAGE_TTL),
             "policy_epoch": self.policy_epoch, "status": "pending", "reason": None, "text": None,

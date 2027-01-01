@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -133,6 +134,30 @@ class BlacklistTest(unittest.TestCase):
         self.path.write_text(json.dumps(DEFAULTS), encoding="utf-8")
         os.utime(self.path, ns=(self.path.stat().st_atime_ns, self.path.stat().st_mtime_ns + 10**9))
         self.assertFalse(bl.hides({"app": "TextEdit", "bundle_id": "com.apple.TextEdit", "title": "notes"}))
+
+    def test_a_file_gone_or_held_by_another_process_hides_every_window_until_it_is_back(self):
+        bl = self.recording()
+        notes = {"app": "Notes", "bundle_id": "com.apple.Notes"}
+        self.assertFalse(bl.hides(notes))
+        aside = self.path.with_name("aside.json")
+        self.path.rename(aside)
+        self.assertTrue(bl.hides(notes))
+        self.assertEqual(self.codes, ["blacklist_unreadable"])
+        aside.rename(self.path)
+        with mock.patch.object(Path, "read_text", side_effect=PermissionError(13, "held")):
+            self.assertTrue(bl.hides(notes))
+        self.assertFalse(bl.hides(notes), "the same file, readable again")
+
+    def test_a_rewrite_of_the_same_size_within_one_clock_tick_is_seen(self):
+        text = json.dumps({**DEFAULTS, "app_names": ["Notes"]})
+        self.path.write_text(text, encoding="utf-8")
+        bl = Blacklist(self.path)
+        stat, text = self.path.stat(), self.path.read_text(encoding="utf-8")
+        rules = bl.rules()
+        self.assertIs(bl.rules(), rules, "an unchanged file keeps its rules object: the caches of its readers hang on it")
+        self.path.write_text(text.replace('"Notes"', '"Slack"'), encoding="utf-8")
+        os.utime(self.path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        self.assertTrue(bl.hides({"app": "Slack"}))
 
     def test_an_unreadable_file_is_not_overwritten_by_an_edit(self):
         self.path.write_text("{not json", encoding="utf-8")

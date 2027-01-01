@@ -3,10 +3,13 @@ import json
 import os
 import re
 import threading
+import time
 
 from brain.egress import redact
 from fsutil import atomic_write_json
 from infra.paths import COMPANION_BUNDLE, COMPANION_WINDOWS_APP_ID
+from infra.platform import private_mode
+from observation.privacy import SETTLED_NS
 
 HIDDEN = {"app": "<hidden>"}
 DEFAULT_FIELDS = ("bundle_ids", "app_names", "domains")
@@ -55,7 +58,7 @@ class Blacklist:
         if not path.exists():
             with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as stream:
                 stream.write(json.dumps(DEFAULTS, ensure_ascii=False, indent=2) + "\n")
-        self._stamp = None
+        self._stamp = self.data = self._rules = None
         # One add() reads and rewrites the file at a time; a reload publishes its lists under it.
         self._lock = threading.RLock()
         self.rules()
@@ -80,15 +83,19 @@ class Blacklist:
 
     def rules(self):
         with self._lock:
-            stat = self.path.stat()
-            # size and inode too: a write within one Windows clock tick keeps the mtime; the mode: chmod may let it read
-            stamp = (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_mode)
-            if stamp == self._stamp:
-                return self._rules
-            if stat.st_mode & 0o077:  # it lists what the user hides: private like the other state files
-                self.path.chmod(0o600)
             try:
-                data = json.loads(self.path.read_text(encoding="utf-8"))
+                stat = self.path.stat()
+                stamp = (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_mode)  # the mode: chmod may let it read
+                if stamp == self._stamp:
+                    return self._rules
+                # a write within one clock tick may keep the whole stamp; a file not read is tried again each time
+                self._stamp = None
+                settled = time.time_ns() - max(stat.st_mtime_ns, stat.st_ctime_ns) > SETTLED_NS
+                if not private_mode(stat):  # it lists what the user hides: private like the other state files
+                    self.path.chmod(0o600)
+                text = self.path.read_text(encoding="utf-8")
+                self._stamp = stamp if settled else None
+                data = json.loads(text)
                 if not isinstance(data, dict):
                     raise TypeError(f"top level is {type(data).__name__}, not an object")
                 for field in FIELDS:
@@ -108,9 +115,9 @@ class Blacklist:
                                        detail=f"{self.path}: {error}", error=error,
                                        cause="file_corrupt" if isinstance(error, (ValueError, TypeError)) else None)
                 data, rules = {}, HIDE_ALL
-            self.data, self._rules = data, rules
-            self._stamp = stamp
-            return rules
+            if (data, rules) != (self.data, self._rules):  # callers compare the object to see a change
+                self.data, self._rules = data, rules
+            return self._rules
 
     def add(self, field, value):
         """Whether it was not there. Either way the file has it as the user's own from now on."""
