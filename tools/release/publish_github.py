@@ -5,7 +5,7 @@ A release goes public in three runs:
   1. macOS:   --version V --releases <release.py output>/releases --dmg <the DMG>          (creates the draft)
   2. Windows: --version V --releases <package_windows.py output>/releases --vpk <vpk>     (joins the same draft)
   3. --version V --notes <notes.md> --title <title> --publish                             (makes it public)
-The build commit must be on GitHub before --publish; land.py pushes it. The tag names its public commit (see public_commit) even if
+Every run refuses packages whose commit has not passed the checks of release.CHECKS. The build commit must be on GitHub before --publish; land.py pushes it. The tag names its public commit (see public_commit) even if
 the default branch has moved.
 The notes are the mail of this version in the app: README.md has their template, and --publish refuses notes without its marks or with
 too many entries. It adds the download table and the link to the commits itself, and gives the files the names and labels of shown.
@@ -32,6 +32,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_components
 import component_index
+import release
 from source_fingerprint import digest
 # The update repository a packaged app checks (protocol/ids.json urls.update_repo).
 DEFAULT_REPO = 'https://github.com/Paradox07127/Automated-Agentic-Complex'
@@ -235,7 +236,6 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
     if publish: text = read_notes(notes)
     env = {}
     if releases and vpk is None:
-        import release
         vpk, env = release.prepare_vpk(ROOT / '.local/cache/velopack')
     gh = os.environ | {'GH_TOKEN': os.environ['VPK_TOKEN']}
     # All built first: a directory without its feed stops the publish before any upload.
@@ -290,8 +290,10 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
         draft = assets(tag) or {}
         uploaded = {platform: json.loads(download(tag, APP.format(platform), out).read_bytes())
                     for platform in PLATFORMS.values() if APP.format(platform) in draft}
-        if publish or (apps and uploaded):
+        if publish or apps:
             commit = build_commit([*uploaded.values(), *apps.values()])
+            if missing := release.unpassed(ROOT, commit):
+                raise ValueError(f"{commit[:12]} has not passed {', '.join(missing)}; nothing was uploaded")
         if publish:
             commit = public_commit(commit)
             # GitHub ignores --target for an existing tag. Resolve annotated and lightweight tags to commits.

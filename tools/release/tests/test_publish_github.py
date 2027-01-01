@@ -94,6 +94,8 @@ class PublishGithubTests(unittest.TestCase):
     def setUp(self):
         # d…: a commit that has another id in the public repository.
         self.enterContext(mock.patch.object(publish_github, 'public_commit', lambda commit: 'c' * 40 if commit == 'd' * 40 else commit))
+        self.unpassed = []
+        self.enterContext(mock.patch.object(publish_github.release, 'unpassed', lambda root, commit: self.unpassed))
 
     def releases(self, root, channel, commit='c' * 40, publish=True, accepts=None, **receipt):
         """<root>/<channel>/releases, a release.py or package_windows.py output's, beside its receipt."""
@@ -380,6 +382,13 @@ class PublishGithubTests(unittest.TestCase):
                 with self.subTest(reason), mock.patch.dict('os.environ', {'VPK_TOKEN': 't'}), self.assertRaisesRegex(ValueError, reason):
                     publish_github.publish(VERSION, releases, vpk=Path('/tools/vpk'), run=run)
                 run.assert_not_called()
+
+    def test_packages_of_a_commit_that_has_not_passed_the_checks_upload_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            github, self.unpassed = GitHub(), ['the Windows checks']
+            with self.assertRaisesRegex(ValueError, 'has not passed the Windows checks; nothing was uploaded'):
+                self.publish(github, [self.releases(tmp, 'osx-arm64-stable')], downloads=False)
+            self.assertEqual(github.uploaded, [])
 
     def test_stable_and_beta_releases_in_one_publish_upload_nothing(self):
         # One release is regular or a prerelease, and stable updaters never see a stable feed in a prerelease.

@@ -45,14 +45,19 @@ GREEN,GREEN_MAC,GREEN_WIN='refs/endfield/green','refs/endfield/green-mac','refs/
 CHECKS={GREEN:'the commit checks',GREEN_MAC:'the GPU and window checks',GREEN_WIN:'the Windows checks'}
 
 
-def releasable(root,publish):
-    """source_state of a checkout a package may be built from; ValueError says what is missing. publish: for others, not this computer only."""
+def within(root,commit,tip):return subprocess.run(['git','-C',str(root),'merge-base','--is-ancestor',commit,tip],capture_output=True).returncode==0
+
+
+def unpassed(root,commit):
+    """The CHECKS that neither commit nor a later one of main has passed; a package of commit is published only when there is none."""
+    return [f'{name} ({ref})' for ref,name in CHECKS.items() if not within(root,commit,ref)]
+
+
+def releasable(root):
+    """source_state of a checkout a package may be built from; ValueError says what is missing."""
     state=source_state(root)
-    def within(tip):return subprocess.run(['git','-C',str(root),'merge-base','--is-ancestor',state['head'],tip],capture_output=True).returncode==0
-    if not within(state['main']):raise ValueError('Release HEAD is not on main. Integrate the feature branch first.')
+    if not within(root,state['head'],state['main']):raise ValueError('Release HEAD is not on main. Integrate the feature branch first.')
     if state['dirty_shipping']:raise ValueError('Uncommitted shipping sources; commit them before release: '+', '.join(state['dirty_shipping'][:12]))
-    missing=[f'{name} ({ref})' for ref,name in CHECKS.items() if publish and not within(ref)]
-    if missing:raise ValueError(f'{state["head"][:12]} cannot be published: it has not passed '+', '.join(missing))
     return state
 
 
@@ -239,7 +244,7 @@ def build(args,root=ROOT):
     identity=signing_identity(root)
     if notary and not developer_id(identity):
         raise ValueError('Notarization requires a Developer ID Application: identity. Set AAC_SIGN_IDENTITY to the full certificate name.')
-    state=releasable(root,publish=notary is not None)
+    state=releasable(root)
     files,fingerprint=source_fingerprint.compute(root)
     if files.get(source_fingerprint.PROFILE_KEY)!=hashlib.sha256(profile_bytes).hexdigest():
         raise ValueError('Release profile differs from the fingerprinted profile; set '+PROFILE_ENV+'='+str(profile_path))

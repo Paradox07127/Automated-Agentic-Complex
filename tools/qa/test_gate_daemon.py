@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -72,10 +73,10 @@ class GateDaemonTest(unittest.TestCase):
         for name in ('release.py', 'gate_receipt.py', 'source_fingerprint.py'):
             self.write('tools/release/' + name, (RELEASE / name).read_text(encoding='utf-8'))
         self.write('app/packaging/release.json', json.dumps(dict(
-            character_catalog='characters/library/current.json', ui_art=None)))
+            character_catalog='characters/library/current.json', ui_art=None, output_root='out')))
         self.write('characters/library/current.json', '{}')
         self.write('private/release/release.json', json.dumps(dict(character_catalog='.local/output/rel-1/library/current.json',
-            ui_art='.local/output/ui-art-1/art')))
+            ui_art='.local/output/ui-art-1/art', output_root='out')))
         self.write('agent/.venv/bin/python', 'stub')
         for path in gate_daemon.WIN_DESKTOP_SOURCES:
             self.write(path + '/source', '1\n')
@@ -413,8 +414,8 @@ class GateDaemonTest(unittest.TestCase):
         self.assertEqual(shown(), noted())
 
     def electron_pack(self):
-        """Build and host stubs that run inside the test repository."""
-        self.write('app/' + 'build_app.sh', f'touch {self.ctl}/built\n')
+        """Build and host stubs that run inside the test repository; the app is in the directory build_app.sh is given."""
+        self.write('app/' + 'build_app.sh', f'while [ "$1" != --output ]; do shift; done; mkdir -p "$2"; touch "$2/app" {self.ctl}/built\n')
         self.write(gate_daemon.WINHOST, '')
         self.commit('Add build stub')
 
@@ -431,18 +432,53 @@ class GateDaemonTest(unittest.TestCase):
         self.enterContext(mock.patch.object(self.daemon, 'win_start', win))
         self.assertEqual(gate_daemon.pack(self.daemon), 1)
         self.assertEqual((set(self.profiles()), self.ref(gate_daemon.GREEN), self.ref(gate_daemon.GREEN_MAC)), ({'dev'}, None, None))
-        self.assertFalse((self.ctl / 'built').exists())
+        apps = lambda: [*self.daemon.pk.glob('out/*/app')]
+        self.assertEqual(apps(), [])
         self.assertEqual(gate_daemon.pack(self.daemon, local=True), 0)
-        self.assertTrue((self.ctl / 'built').exists())
+        self.assertEqual(len(apps()), 1)
+        shutil.rmtree(self.daemon.pk / 'out')
         (self.repo / 'broken').unlink()
         tip = self.commit('Repair web')
-        (self.ctl / 'built').unlink()
         self.assertEqual(gate_daemon.pack(self.daemon), 1)  # the Windows host gave no verdict
         self.assertEqual((self.ref(gate_daemon.GREEN), self.ref(gate_daemon.GREEN_MAC)), (tip, tip))
-        self.assertFalse((self.ctl / 'built').exists())
+        self.assertEqual(apps(), [])
         (self.ctl / 'windows').touch()
         self.assertEqual(gate_daemon.pack(self.daemon), 0)
-        self.assertEqual((judged[-1], self.profiles().count('mac')), (tip, 1))
+        self.assertEqual((judged[-1], self.profiles().count('mac'), len(apps())), (tip, 1, 1))
+
+    def test_a_pack_builds_while_the_checks_run_and_a_red_one_stops_the_build(self):
+        self.electron_pack()
+        self.write('app/' + 'build_app.sh', f'touch {self.ctl}/built\nexec sleep 20\n')
+        self.commit('Build for long')
+
+        def daily(sha):
+            while not (self.ctl / 'built').exists():
+                time.sleep(.01)
+            return False
+        self.enterContext(mock.patch.object(self.daemon, 'daily_run', daily))
+        self.enterContext(mock.patch.object(self.daemon, 'win_start', lambda sha: mock.Mock()))
+        began = time.monotonic()
+        self.assertEqual(gate_daemon.pack(self.daemon), 1)
+        self.assertLess(time.monotonic() - began, 15)
+
+    def test_a_pack_ends_the_windows_run_serve_started_for_another_commit_and_no_other(self):
+        locks = gate_daemon.fifo_lock
+        self.enterContext(mock.patch.object(self.daemon, 'running_pid', os.getpid))
+
+        def holder(label):
+            """A process of this one that holds runner-win as label, and the process."""
+            code = (f'import sys, time; sys.path.insert(0, {str(FIFO.parent)!r}); import fifo_lock\n'
+                    f'with fifo_lock.held("runner-win", {label!r}, {str(self.daemon.locks)!r}): time.sleep(20)')
+            child = subprocess.Popen([sys.executable, '-I', '-c', code])
+            self.addCleanup(child.wait)
+            self.addCleanup(child.kill)
+            while not any(ticket['pid'] == child.pid for ticket in locks.queue('runner-win', self.daemon.locks)):
+                time.sleep(.01)
+            return child
+        own, test, other = (holder(label) for label in (f'gate-daemon win {self.c0[:12]}', 'winhost test', 'gate-daemon win 0123456789ab'))
+        self.daemon.win_clear(self.c0)
+        self.assertEqual(other.wait(timeout=5), -signal.SIGTERM)
+        self.assertEqual((own.poll(), test.poll()), (None, None))
 
     def test_a_red_daily_run_stops_a_pack_though_a_landing_moves_green_on_meanwhile(self):
         self.write('broken', 'web')
@@ -454,7 +490,7 @@ class GateDaemonTest(unittest.TestCase):
         self.enterContext(mock.patch.object(self.daemon, 'win_start', windows))
         self.git('update-ref', gate_daemon.GREEN_MAC, 'main')
         self.assertEqual(gate_daemon.pack(self.daemon), 1)
-        self.assertFalse((self.ctl / 'built').exists())
+        self.assertEqual([*self.daemon.pk.glob('out/*')], [])
 
     def test_a_pack_for_publishing_builds_both_platforms_at_once_with_one_version(self):
         self.electron_pack()
@@ -489,7 +525,7 @@ class GateDaemonTest(unittest.TestCase):
         self.assertFalse((self.ctl / 'built').exists())
 
     def test_stopping_a_pack_releases_both_builds(self):
-        self.enterContext(mock.patch.object(self.daemon, 'night', return_value=[]))
+        self.enterContext(mock.patch.object(self.daemon, 'night', lambda sha, build: build() or []))
         self.write('app/' + 'build_app.sh', f'touch "{self.ctl}/mac"\nexec sleep 8\n')
         self.write(gate_daemon.WINHOST, f'import time, pathlib\npathlib.Path("{self.ctl}/win").touch()\ntime.sleep(8)\n')
         self.commit('Build until stopped')
@@ -502,13 +538,13 @@ class GateDaemonTest(unittest.TestCase):
 
     def test_pack_prunes_only_old_releases_that_are_not_running(self):
         self.electron_pack()
-        old, running, kept = (f'20261201-12000{n}-abcd1234' for n in range(3))
+        old, running = (f'20261201-12000{n}-abcd1234' for n in range(2))
         for name in (old, running):
             self.write(f'out/{name}/source-manifest.json', '{}')
         self.write('out/drafts/keep.txt', 'mine')
         self.write('app/build/releases/old/keep.txt', 'outside')
-        self.write('app/' + 'build_app.sh', f'mkdir -p "out/{kept}/Agentic Complex.app"\n'
-                   f'echo "{{\\"release_ready\\": true, \\"app\\": \\"$PWD/out/{kept}/Agentic Complex.app\\"}}"\n')
+        self.write('app/' + 'build_app.sh', 'while [ "$1" != --output ]; do shift; done; mkdir -p "$2/Agentic Complex.app"\n'
+                   'echo "{\\"release_ready\\": true, \\"app\\": \\"$2/Agentic Complex.app\\"}"\n')
         self.commit('Build into out')
         out = self.daemon.pk / 'out'
         ps = self.tmp / 'ps'
@@ -516,6 +552,7 @@ class GateDaemonTest(unittest.TestCase):
         ps.chmod(0o755)
         with mock.patch.dict(os.environ, PATH=f'{self.tmp}:{os.environ["PATH"]}'):
             self.assertEqual(gate_daemon.pack(self.daemon, local=True), 0)
+        [kept] = [p.parent.name for p in out.glob('*/*.app')]
         self.assertEqual({p.name for p in out.iterdir()}, {running, kept, 'drafts'})
         self.assertTrue((self.daemon.pk / 'app/build/releases/old/keep.txt').is_file())
 

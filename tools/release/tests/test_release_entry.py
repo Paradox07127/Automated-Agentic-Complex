@@ -18,7 +18,7 @@ import harness_runtime
 import notarize
 import package_app
 import release
-from release import GREEN,GREEN_MAC,GREEN_WIN,releasable,source_state,sources_moved
+from release import GREEN,GREEN_MAC,GREEN_WIN,releasable,source_state,sources_moved,unpassed
 
 
 class CanonicalReleaseTests(unittest.TestCase):
@@ -30,28 +30,28 @@ class CanonicalReleaseTests(unittest.TestCase):
     def test_dirty_shipping_refused_but_unrelated_research_does_not_block(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);source=self.repo(root);(root/'research.md').write_text('unrelated', encoding='utf-8')
-            self.assertTrue(releasable(root,publish=False)['shipping_sources_clean'])
+            self.assertTrue(releasable(root)['shipping_sources_clean'])
             source.write_text('changed', encoding='utf-8')
-            with self.assertRaisesRegex(ValueError,'Uncommitted'):releasable(root,publish=False)
+            with self.assertRaisesRegex(ValueError,'Uncommitted'):releasable(root)
             self.assertFalse(source_state(root)['shipping_sources_clean'])
     def test_unmerged_feature_head_cannot_be_released(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);source=self.repo(root);self.git(root,'switch','-c','codex/feature');source.write_text('feature', encoding='utf-8');self.git(root,'add','.');self.git(root,'commit','-m','feature')
-            with self.assertRaisesRegex(ValueError,'not on main'):releasable(root,publish=False)
+            with self.assertRaisesRegex(ValueError,'not on main'):releasable(root)
     def test_publishing_needs_the_three_checks_and_names_the_ones_missing(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);source=self.repo(root);self.git(root,'update-ref',GREEN_MAC,'main')
             source.write_text('next', encoding='utf-8');self.git(root,'commit','-qam','next')
             self.git(root,'update-ref',GREEN,'main')
-            with self.assertRaisesRegex(ValueError,'has not passed the GPU and window checks .*green-mac.*, the Windows checks .*green-win'):releasable(root,publish=True)
+            tip=self.git(root,'rev-parse','main').strip()
+            self.assertEqual(unpassed(root,tip),[f'the GPU and window checks ({GREEN_MAC})',f'the Windows checks ({GREEN_WIN})'])
             source.write_text('newer', encoding='utf-8');self.git(root,'commit','-qam','newer')
             for ref in (GREEN,GREEN_MAC,GREEN_WIN):self.git(root,'update-ref',ref,'main')
-            self.git(root,'switch','-q','--detach','HEAD~1')
-            releasable(root,publish=True)
+            self.assertEqual(unpassed(root,tip),[])
     def test_build_survives_main_moving_but_not_its_own_head_or_sources(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);source=self.repo(root);self.git(root,'switch','-q','--detach')
-            before=releasable(root,publish=False)
+            before=releasable(root)
             self.git(root,'switch','-q','main');source.write_text('other session', encoding='utf-8');self.git(root,'commit','-qam','moved');self.git(root,'switch','-q','--detach','HEAD~1')
             self.assertFalse(sources_moved(before,source_state(root)))
             source.write_text('edited mid-build', encoding='utf-8')
@@ -122,9 +122,8 @@ class CanonicalReleaseTests(unittest.TestCase):
                 self.build(root,self.args(output=output),run=self.packaging(output,'FAIL'))
             self.assertNotIn('release_ready',out.getvalue())
             self.assertFalse((output/'release-receipt.json').exists())
-    def shell_release(self,root,identity,checked=(GREEN,GREEN_MAC,GREEN_WIN),local=False,**fields):
+    def shell_release(self,root,identity,local=False,**fields):
         """A full stubbed release on the fixture profile plus fields, signed as identity; returns (commands, receipt, last line)."""
-        for ref in checked:self.git(root,'update-ref',ref,'main')
         doc=json.loads((root/'app/packaging/release.json').read_text(encoding='utf-8'));doc.update(fields)
         output=root/'out/release';profile=root/'public.json';profile.write_text(json.dumps(doc), encoding='utf-8')
         commands=[];package=self.packaging(output,'PASS')
@@ -167,13 +166,10 @@ class CanonicalReleaseTests(unittest.TestCase):
             self.assertEqual(last['dmg'],str(dmg))
             self.assertEqual((receipt['dmg'],receipt['velopack']['channel']),('Agentic Complex.dmg','osx-arm64-stable'))
             self.assertEqual((receipt['commit'],receipt['publish']),(self.git(root,'rev-parse','main').strip(),True))
-    def test_a_build_for_this_mac_needs_no_check_and_one_for_publishing_stops_before_it_builds(self):
+    def test_a_build_for_this_mac_has_no_disk_image_and_is_not_for_publishing(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();self.release_repo(root)
-            with self.assertRaisesRegex(ValueError,'the Windows checks'):
-                self.shell_release(root,'Developer ID Application: Example (TEAMID1234)',checked=(GREEN,GREEN_MAC),notary_keychain_profile='ac-notary')
-            self.assertFalse((root/'out/release').exists())
-            commands,receipt,last=self.shell_release(root,'-',checked=(),local=True,notary_keychain_profile='ac-notary')
+            commands,receipt,last=self.shell_release(root,'-',local=True,notary_keychain_profile='ac-notary')
             self.assertFalse(receipt['publish'])
             self.assertTrue(Path(last['app']).is_dir())
             # No delta from an earlier release and no disk image.

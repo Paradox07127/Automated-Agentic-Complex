@@ -17,9 +17,10 @@ serve   polls every POLL_S; a FAIL reruns once:
 night   runs the three on main now, with stored results; mac and win only when their ref lacks the commit.
 link    gives a worktree the main checkout's ignored inputs and, on macOS, a cloned agent/.venv synced to the Python locks.
         On Windows only link runs locally and uses directory junctions. Run the other commands on the Mac that coordinates the two build hosts.
-pack    builds main in .claude/worktrees/pk, for publishing only when night finds nothing red, and then the Windows package on
-        its host at the same time, with the same build version. --local signs without notarizing, checks nothing and builds only
-        the app for this Mac; --beta packs on the beta update channel; --profile builds only the Mac app, with that release profile;
+pack    builds main in .claude/worktrees/pk and the Windows package on its host, with the same build version, while night checks
+        the commit; a red check stops both builds and deletes the app. Its Windows check and package go ahead of the others
+        that wait for the host, and end serve's check of another commit there. --local signs without notarizing, checks nothing
+        and builds only the app for this Mac; --beta packs on the beta update channel; --profile builds only the Mac app, with that release profile;
         --commit checks and builds that commit of main, whatever landed after it.
 State lives in <main checkout>/.local/gate-daemon/: status.json, events.jsonl, landed.jsonl, land-red.jsonl, flaky.jsonl, daemon.log,
 logs/.
@@ -231,8 +232,9 @@ class Daemon:
         self.daemon_lock = self.locks / 'gate-daemon.flock'
         # What git show main:<this file> has while this is the current one.
         self.source = git(self.root, 'hash-object', str(Path(__file__).resolve()))
-        # The gate.py or winhost.py running for this process, and serve's win process.
+        # The gate.py or winhost.py running for this process, serve's win process, and pack's builds.
         self.child = self.win = None
+        self.builds = []
         # Whether the last daily run's commit has another version of this file.
         self.renewed = False
         self.told = None  # the error of the daily step that the last notification named
@@ -291,7 +293,7 @@ class Daemon:
 
     def terminate_children(self):
         """Each runner or build starts a separate process group."""
-        for child in (self.child, self.win):
+        for child in (self.child, self.win, *self.builds):
             if child and child.returncode is None:
                 with contextlib.suppress(ProcessLookupError, PermissionError):
                     os.killpg(child.pid, signal.SIGTERM)
@@ -566,9 +568,11 @@ class Daemon:
         tip = rev(self.root, ref)
         return bool(tip) and ancestor(self.root, sha, tip)
 
-    def night(self, sha):
-        """Runs what serve does in a night on sha, a commit of main; returns the tiers that did not pass."""
+    def night(self, sha, meanwhile=lambda: None):
+        """Runs what serve does in a night on sha, a commit of main; returns the tiers that did not pass. meanwhile is called once
+        the Windows checks have started."""
         self.win = None if self.holds(GREEN_WIN, sha) else self.win_start(sha)
+        meanwhile()
         passed = self.daily_run(sha)
         if passed and not self.holds(GREEN_MAC, sha):
             self.mac_run(sha)
@@ -732,6 +736,18 @@ class Daemon:
         return subprocess.Popen([sys.executable, '-I', str(Path(__file__).resolve()), 'win', sha],
                                 stdin=subprocess.DEVNULL, start_new_session=True)
 
+    def win_clear(self, sha):
+        """Ends serve's Windows run of another commit than sha; serve starts one again WIN_RETRY_S later."""
+        serve = self.running_pid()
+        for ticket in fifo_lock.queue('runner-win', self.locks):
+            if not ticket['label'].startswith('gate-daemon win ') or ticket['label'].endswith(sha[:12]):
+                continue
+            parent = subprocess.run(['ps', '-o', 'ppid=', '-p', str(ticket['pid'])], capture_output=True, text=True, encoding='utf-8').stdout
+            if parent.strip() == str(serve):
+                print(f'pack: ends {ticket["label"]}', flush=True)
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(ticket['pid'], signal.SIGTERM)
+
     def win_tick(self):
         green, win = rev(self.root, GREEN), self.load().get('win') or {}
         if self.win or self.renewed or not green or not (self.root / WINHOST).is_file() or time.monotonic() < self.win_retry_at:
@@ -867,43 +883,56 @@ def pack(daemon, profile=None, local=False, beta=False, commit=MAIN):
     if sha is None or not ancestor(daemon.root, sha, MAIN):
         print(f'pack: {commit} is no commit of main')
         return 1
-    if not local and (failed := daemon.night(sha)):
-        print(f'pack {sha[:12]}: {", ".join(failed)} did not pass; see gate_daemon.py status. --local builds for this Mac without the checks')
-        return 1
-    if profile:  # after the checks, whose keys on this Mac and on the Windows host hold the default profile
-        os.environ[PROFILE_ENV] = str(Path(profile).resolve())
-    with fifo_lock.held('pack', f'gate-daemon pack {sha[:12]}', daemon.locks):
+    log, windows_log = daemon.state / 'pack.log', daemon.state / 'pack-win.log'
+    daemon.state.mkdir(parents=True, exist_ok=True)
+    version, output = default_build_version(now()), None
+
+    def start(log, command, **env):
+        with open(log, 'w', encoding='utf-8') as out:
+            daemon.builds.append(subprocess.Popen(command, cwd=daemon.pk, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+                                                  start_new_session=True, env=dict(os.environ, **env)))
+
+    def build():
+        nonlocal output
         daemon.checkout(daemon.pk, sha)
-        daemon.state.mkdir(parents=True, exist_ok=True)
-        version, windows, windows_log = default_build_version(now()), None, daemon.state / 'pack-win.log'
+        used = Path(profile).resolve() if profile else default_profile(daemon.pk)
+        output = daemon.pk / json.loads(used.read_text(encoding='utf-8'))['output_root'] / f'{now():%Y%m%d-%H%M%S}-{sha[:8]}'
+        start(log, ['bash', 'app/build_app.sh', '--build-version', version, '--output', str(output), *(['--skip-notarization'] if local else []),
+                    *(['--channel', 'beta'] if beta else [])], **({PROFILE_ENV: str(used)} if profile else {}))
         if not local and not profile:  # the host packs with the default profile
-            with open(windows_log, 'w', encoding='utf-8') as out:
-                windows = daemon.win = subprocess.Popen(
-                    [sys.executable, '-I', str(daemon.pk / WINHOST), 'pack', '--checkout', str(daemon.pk), '--publish',
-                     '--build-version', version, *(['--beta'] if beta else [])],
-                    cwd=daemon.pk, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+            start(windows_log, [sys.executable, '-I', str(daemon.pk / WINHOST), 'pack', '--checkout', str(daemon.pk), '--publish',
+                                '--build-version', version, *(['--beta'] if beta else [])])
+    with fifo_lock.held('pack', f'gate-daemon pack {sha[:12]}', daemon.locks):
+        failed = []
         try:
-            built = daemon.child = subprocess.Popen(
-                ['bash', 'app/build_app.sh', '--build-version', version, *(['--skip-notarization'] if local else []),
-                 *(['--channel', 'beta'] if beta else [])],
-                cwd=daemon.pk, stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace', start_new_session=True)
-            output, _ = built.communicate()
-            windows_code = windows.wait() if windows else 0
+            if local:
+                build()
+            else:
+                os.environ[fifo_lock.FIRST_ENV] = 'runner-win'
+                daemon.win_clear(sha)
+                failed = daemon.night(sha, build)
+            if failed:
+                daemon.terminate_children()
+            built, *windows = [child.wait() for child in daemon.builds]
         finally:
             daemon.terminate_children()
-            daemon.child = daemon.win = None
+            daemon.builds = []
+        if failed:
+            shutil.rmtree(output, ignore_errors=True)
+            print(f'pack {sha[:12]}: {", ".join(failed)} did not pass, so its app is deleted; see gate_daemon.py status. '
+                  '--local builds for this Mac without the checks')
+            return 1
         # One-line receipts only: a failed smoke prints its JSON across lines, opening with a lone "{".
-        receipts = [line for line in output.splitlines() if line.startswith('{') and line.endswith('}')]
-        if built.returncode == 0 and receipts:
-            prune_releases((daemon.pk / json.loads(receipts[-1])['app']).parent)
-    (daemon.state / 'pack.log').write_text(output, encoding='utf-8')
+        receipts = [line for line in log.read_text(encoding='utf-8', errors='replace').splitlines() if line.startswith('{') and line.endswith('}')]
+        if built == 0 and receipts:
+            prune_releases(output)
     if receipts:
         print(receipts[-1])
         print(f'app: {json.loads(receipts[-1]).get("app")}')
-    print(f'pack {sha[:12]} build {version}: exit {built.returncode}, output {daemon.state / "pack.log"}')
-    if windows:
-        print(f'pack {sha[:12]} build {version} on Windows: exit {windows_code}, output {windows_log}')
-    return built.returncode or windows_code
+    print(f'pack {sha[:12]} build {version}: exit {built}, output {log}')
+    for code in windows:
+        print(f'pack {sha[:12]} build {version} on Windows: exit {code}, output {windows_log}')
+    return built or sum(windows)
 
 
 def main(argv=None):

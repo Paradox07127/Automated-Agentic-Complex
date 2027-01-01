@@ -246,7 +246,7 @@ if __name__ == '__main__':
                       ('output', 'A new directory; Agentic Complex\\ is written in it')]:
         parser.add_argument('--' + key, type=Path, required=True, help=help)
     parser.add_argument('--commit', required=True, help='The commit of the sources; with --trial, the one they started from')
-    parser.add_argument('--publish', action='store_true', help='The package may be published: release.releasable holds for the commit')
+    parser.add_argument('--publish', action='store_true', help='The package is for others; publish_github.py uploads it once its commit has passed the checks')
     parser.add_argument('--trial', action='store_true', help='The sources hold uncommitted changes')
     parser.add_argument('--ui-art', type=Path, help='The UI art directory, with ' + ICON)
     parser.add_argument('--game-ui', type=Path, help="The game UI art directory, as release.py's game_ui")
