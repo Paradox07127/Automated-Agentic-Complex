@@ -2,14 +2,13 @@ import i18next from '../../../i18n';
 import { labelTable } from '../../../features/labelTable';
 import type { CanvasGroupProps, CanvasNodeSpec, CanvasWire } from '../../../ui/canvas';
 import { baseLabel, lengthText, type GraphIndex } from './chainPath';
-import { clipTitle, type MotionGraph } from './graph';
+import { clipTitle } from './graph';
 import { stanceWord, triggerName, triggerWhen, type GraphLayout, type GraphNode } from './layout';
 import { rangeText, secText, segTime } from './timing';
 import styles from './MotionGraph.module.css';
 import { Icon } from '../../../ui';
 
 interface NodeText {
-  g: MotionGraph;
   ix: GraphIndex;
   nameOf: (clip: string) => string;
   chainOn: (chain: string) => boolean;
@@ -17,7 +16,7 @@ interface NodeText {
 
 export const cm = (gap: number | null | undefined) => (gap == null ? i18next.t('motions:shared.unmeasured') : `${Math.round(gap * 10) / 10} cm`);
 
-const ORIGIN_ICON = { game: 'motions', imported: 'upload', generated: 'motion-new' } as const;
+export const ORIGIN_ICON = { game: 'motions', imported: 'upload', generated: 'motion-new' } as const;
 
 const SHORT: Record<string, string> = labelTable(['stand', 'sit', 'floor', 'lie'] as const, (id) => i18next.t(`motions:graph.stanceShort.${id}`));
 const shortStance = (s: string | undefined) => (s == null ? '—' : (SHORT[s] ?? stanceWord(s)));

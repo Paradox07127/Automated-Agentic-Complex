@@ -240,6 +240,24 @@ describe('动作编排 › 改结构', () => {
     }
   });
 
+  it('saves a hold set just before it is set by rounds, and a hold by rounds without one more', async () => {
+    Object.assign(MOTION_GRAPH.clips.find((c) => c.name === PONDER_LOOP)!, { origin: 'imported' });
+    Object.assign(MOTION_GRAPH.chains.ponder_start[1]!, { length_s: 2.333 });
+    // The fake keeps the lengths it was made over.
+    bridge = window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    const apply = vi.spyOn(bridge.avatar.motionChain, 'apply');
+    await mount();
+    await toView('思考');
+    await pick(node(PONDER_LOOP));
+    const slider = () => within(inspector()).getByRole('slider', { name: /保持秒数$/ });
+    fireEvent.change(slider(), { target: { value: '3' } });
+    await click(within(inspector()).getByRole('radio', { name: '圈数' }));
+    await waitFor(() => expect(apply.mock.lastCall?.[0].edits).toEqual([{ op: 'set', clip: PONDER_LOOP, hold: 3 }]));
+    expect(slider().getAttribute('max')).toBe('4');
+    fireEvent.change(slider(), { target: { value: '2' } });
+    await waitFor(() => expect(apply.mock.lastCall![0].edits).toEqual([{ op: 'set', clip: PONDER_LOOP, hold: 4.666 }]));
+  });
+
   it('restores the pack only once agreed, and offers it for changed chains only', async () => {
     ask.mockImplementation(() => {});
     await insertFidget();
@@ -545,10 +563,10 @@ describe('动作编排 › 触发和播放参数', () => {
   });
 
   it('saves a cleared blend over the stored set, whose other values stay', async () => {
-    await bridge.avatar.motionOverrides.set('si', KEY, { pools: {}, blend_in: { [PONDER_END]: 0.8, [IDLE]: 0.6 } });
+    await bridge.avatar.motionOverrides.set('si', KEY, { pools: {}, blend_in: { [PAT]: 0.8, [IDLE]: 0.6 } });
     await mount();
-    await toView('思考');
-    const pane = await pick(node(PONDER_END));
+    await toView('点击与进场');
+    const pane = await pick(node(PAT));
     await click(within(pane).getByRole('button', { name: '恢复默认' }));
     await waitFor(async () => expect(await stored()).toEqual({ pools: {}, blend_in: { [IDLE]: 0.6 } }));
   });

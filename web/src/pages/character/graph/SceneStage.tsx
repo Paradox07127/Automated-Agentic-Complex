@@ -4,7 +4,7 @@ import { getBridge } from '../../../bridge';
 import { useLivePreview } from '../../../features/character/usePreview';
 import { Btn, KV } from '../../../ui';
 import { failed } from '../operatorScene';
-import { chainBlocks, sequenceOf } from './chainBlocks';
+import { chainBlocks, stageRun } from './chainBlocks';
 import { gapBand } from './chainPath';
 import { clipTitle } from './graph';
 import type { EditorCtx } from './GraphInspector';
@@ -74,8 +74,9 @@ export function SceneStage({ c, scene, chain, run, onRun, place }: SceneStagePro
       if (over) return;
       staged.current = true;
       try {
-        await getBridge().avatar.preview.sequence(sequenceOf(blocks));
-        if (!over) timer = window.setTimeout(end, blocks.reduce((s, b) => s + b.time, 0) * 1000);
+        const { sequence, time } = stageRun(blocks);
+        await getBridge().avatar.preview.sequence(sequence);
+        if (!over) timer = window.setTimeout(end, time * 1000);
       } catch (e) {
         if (over) return;
         end();

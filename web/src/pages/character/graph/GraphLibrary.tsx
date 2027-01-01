@@ -2,7 +2,7 @@ import { useMemo, useState, type DragEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Btn, Icon, SearchField } from '../../../ui';
 import { ClipRow, GameSeg } from '../../../ui/game';
-import { Poses } from './GraphNodes';
+import { ORIGIN_ICON, Poses } from './GraphNodes';
 import { filterLibrary, type LibraryFilter, type LibraryItem } from './library';
 import styles from './MotionGraph.module.css';
 
@@ -10,7 +10,7 @@ const SHOWN = 3;
 export const DRAG_TYPE = 'application/x-motion-clip';
 
 const KIND = { pose: 'base', game: 'game', imported: 'own', generated: 'own', trigger: 'trig' } as const;
-const ICON = { pose: 'user', game: 'motions', imported: 'upload', generated: 'motion-new', trigger: 'trigger' } as const;
+const ICON = { pose: 'user', trigger: 'trigger', ...ORIGIN_ICON } as const;
 
 interface GraphLibraryProps {
   items: LibraryItem[];

@@ -657,6 +657,9 @@
 .pvTag {
   right: var(--ef-sp-8);
   bottom: var(--ef-sp-8);
+  max-width: calc(100% - 2 * var(--ef-sp-8));
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: var(--ef-fw-bold);
 }
 

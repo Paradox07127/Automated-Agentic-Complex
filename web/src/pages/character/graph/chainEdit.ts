@@ -24,21 +24,19 @@ export function poseGap(g: MotionGraph, ix: GraphIndex, from: string, to: string
   return keyBoneGap(ix.clips.get(from)?.loop ? a.start : a.end, b.start);
 }
 
+/** The larger gap of the two joints a clip makes in place of a segment, and put before it; Infinity when either is unmeasured. */
 interface Candidate {
   clip: string;
-  /** Gap from the segment before; null unmeasured. */
-  before: number | null;
-  /** Gap into the segment after; undefined when there is none. */
-  after?: number | null;
+  replace: number;
+  insert: number;
 }
 
-/** The worse of a candidate's two joints; Infinity when either is unmeasured. */
-export const worst = (c: Candidate) => Math.max(c.before ?? Infinity, c.after === undefined ? 0 : (c.after ?? Infinity));
-
 export function candidates(g: MotionGraph, ix: GraphIndex, clips: string[], index: number): Candidate[] {
-  const cur = ix.clips.get(clips[index]!);
+  const here = clips[index]!;
+  const cur = ix.clips.get(here);
   const prev = clips[index - 1]!;
   const next = clips[index + 1];
+  const gap = (from: string, to: string) => poseGap(g, ix, from, to) ?? Infinity;
   return g.clips
     .filter(
       (c) =>
@@ -48,10 +46,8 @@ export function candidates(g: MotionGraph, ix: GraphIndex, clips: string[], inde
         c.family?.start === cur?.family?.start &&
         c.family?.end === cur?.family?.end,
     )
-    .map((c): Candidate => ({
-      clip: c.name,
-      before: poseGap(g, ix, prev, c.name),
-      ...(next !== undefined ? { after: poseGap(g, ix, c.name, next) } : {}),
-    }))
-    .sort((a, b) => worst(a) - worst(b) || (a.clip < b.clip ? -1 : 1));
+    .map(({ name }) => {
+      const before = gap(prev, name);
+      return { clip: name, replace: next === undefined ? before : Math.max(before, gap(name, next)), insert: Math.max(before, gap(name, here)) };
+    });
 }

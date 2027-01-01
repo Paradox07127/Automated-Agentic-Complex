@@ -21,10 +21,11 @@ const total = () => within(tl()).getByText(/^\/ /).textContent;
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 async function open() {
-  await mount();
+  const view = await mount();
   await toView('思考');
   await pick(node(PONDER_LOOP));
   vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+  return view;
 }
 
 beforeEach(() => {
@@ -86,5 +87,52 @@ describe('动作编排 › 时间轴', () => {
     await pass(10_000);
     expect(btn('播放')).not.toBeNull();
     expect(sequence).toHaveBeenCalledTimes(2);
+  });
+
+  it('moves the playhead only once the stage draws the path, on each pass', async () => {
+    let drawn!: (ok: boolean) => void;
+    sequence.mockImplementation(() => new Promise((r) => (drawn = r)));
+    await open();
+    await click(btn('播放')!);
+    await pass(1_000);
+    expect(clock()).toBe(0);
+    await act(async () => drawn(true));
+    await pass(500);
+    expect(clock()).toBeCloseTo(0.5, 0);
+    await pass(9_500);
+    expect(sequence).toHaveBeenCalledTimes(2);
+    const end = clock();
+    await pass(1_000);
+    expect(clock()).toBe(end);
+    await act(async () => drawn(true));
+    await pass(500);
+    expect(clock()).toBeCloseTo(0.5, 0);
+  });
+
+  it('ends with the stage where the stage cuts a long hold short', async () => {
+    const { chains } = MOTION_GRAPH;
+    MOTION_GRAPH.chains = { ...chains, ponder_start: chains.ponder_start.map((s) => (s.hold_range_s ? { ...s, hold_range_s: [300, 300] } : s)) };
+    try {
+      await open();
+      await click(btn('播放')!);
+      await click(btn('循环播放')!);
+      await pass(70_000);
+      expect(btn('播放')).not.toBeNull();
+      expect(total()).toBe(` / ${clock()} 秒`);
+      expect(clock()).toBeGreaterThan(300);
+    } finally {
+      MOTION_GRAPH.chains = chains;
+    }
+  });
+
+  it('ends the run once she cannot be shown', async () => {
+    const view = await open();
+    await click(btn('播放')!);
+    await pass(500);
+    await view.now({ switching: true });
+    expect(btn('停下')).toBeNull();
+    await view.now({});
+    await pass(20_000);
+    expect(sequence).toHaveBeenCalledTimes(1);
   });
 });

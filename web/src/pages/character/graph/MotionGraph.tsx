@@ -49,7 +49,7 @@ function Reader(p: MotionGraphProps) {
   const id = p.character;
   const linked = useAgentdConnection() === 'connected';
   const { shown } = useHostCharacter();
-  const graph = useQuery({ queryKey: ['character', 'motion-graph', id], queryFn: () => readGraph(id), enabled: id !== '', ...KEPT });
+  const graph = useQuery({ queryKey: ['character', 'motion-graph', id], queryFn: () => readGraph(id), enabled: id !== '', ...KEPT, refetchOnMount: 'always' });
   const pack = graph.data?.package_key;
   // agentd answers with her whole lists over the package installed: another package's are never shown for it, nor again once it is back.
   const ov = useQuery({ queryKey: ['character', 'motion-overrides', id, pack], queryFn: () => getBridge().avatar.motionOverrides.get(id), enabled: pack !== undefined && linked, ...KEPT, gcTime: 0, placeholderData: keepPreviousData });
@@ -116,7 +116,6 @@ function Editor({ character: id, name, put, switching, offline, toast, ask, g, r
   const [chain, setChain] = useState<string | null>(null);
   const [bar, setBar] = useState<HTMLElement | null>(null);
   const [scene, setScene] = useState<ScenePick>({ key: null, chain: null, put });
-  const [noPlay, setNoPlay] = useState(false);
   const nameOf = useCallback((c: string) => clipName(ix, c), [ix]);
   const save = useGraphEdit({
     character: id,
@@ -147,7 +146,7 @@ function Editor({ character: id, name, put, switching, offline, toast, ask, g, r
     return { problems: faulty.sort((a, b) => Number(a.j.fault !== 'gap') - Number(b.j.fault !== 'gap')), fine: joints.length - faulty.length };
   }, [g, ix]);
 
-  const playBlock = offline ? t('shared.processNotRunning') : noPlay ? t('settings.noPlay') : chain === null ? t('graph.playPick') : g.chains[chain] ? null : t('pool.refused.unknown_clip');
+  const playBlock = lock ?? (chain === null ? t('graph.playPick') : g.chains[chain] ? null : t('pool.refused.unknown_clip'));
   const play = async () => {
     if (chain === null) return;
     try {
@@ -155,10 +154,8 @@ function Editor({ character: id, name, put, switching, offline, toast, ask, g, r
       toast(t('settings.playing', { name: nameOf(chain) }));
     } catch (e) {
       const f = bridgeFailure(e);
-      if (f.code === 'not_implemented') {
-        setNoPlay(true);
-        toast(t('settings.noPlay'), { severity: 'warning' });
-      } else toast(t('settings.playFailed', { reason: f.code === 'unknown_action' ? t('shared.noChain') : (PLAY_REFUSED[f.code ?? ''] ?? shellReason(e)) }), { severity: playRefusedSeverity(f.code ?? '') });
+      if (f.code === 'not_implemented') toast(t('settings.noPlay'), { severity: 'warning' });
+      else toast(t('settings.playFailed', { reason: f.code === 'unknown_action' ? t('shared.noChain') : (PLAY_REFUSED[f.code ?? ''] ?? shellReason(e)) }), { severity: playRefusedSeverity(f.code ?? '') });
     }
   };
 

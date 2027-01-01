@@ -31,13 +31,15 @@ interface Open {
 
 /** The editor as it opens, on the occasions. */
 export async function mountScenes(toast: Toast = () => {}, o: Open = {}) {
-  const view = render(
-    <QueryClientProvider client={createQueryClient()}>
+  const client = createQueryClient();
+  const page = (o: Open) => (
+    <QueryClientProvider client={client}>
       <PageReads><MotionGraph character="si" name="祀" put={o.put ?? null} switching={!!o.switching} offline={!!o.offline} toast={toast} ask={o.ask ?? ((s) => s.onConfirm())} /></PageReads>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(page(o));
   await screen.findByRole('radio', { name: '接线图' });
-  return view;
+  return { ...view, now: (o: Open) => act(async () => view.rerender(page(o))) };
 }
 
 /** The editor with its wiring open. */

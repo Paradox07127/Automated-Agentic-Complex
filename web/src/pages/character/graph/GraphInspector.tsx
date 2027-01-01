@@ -5,7 +5,7 @@ import { getBridge, type AvatarAction, type ChainEdit, type ChainPlacement, type
 import type { Toast } from '../../../shell/feedback';
 import { Btn, Fold, Icon, IconBtn, KV, Pill, ReadIssue, SecHead, Select, Skel, Slider, Switch, type SliderProps } from '../../../ui';
 import { GameSeg } from '../../../ui/game';
-import { BLEND_MAX, candidates, fixBlend, poseGap, worst } from './chainEdit';
+import { BLEND_MAX, candidates, fixBlend, poseGap } from './chainEdit';
 import { baseLabel, gapBand, lengthText, type GraphIndex } from './chainPath';
 import { DEFAULT_CROSSFADE_S, groupName, readFits, shortName, type MotionGraph } from './graph';
 import { cm, endName } from './GraphNodes';
@@ -51,8 +51,9 @@ interface GraphCtx extends EditorCtx {
 
 const BAND_TONE = { 0: 'neutral', 1: 'success', 2: 'neutral', 3: 'warn', 4: 'danger' } as const;
 
+/** agentd keeps the pack's blend into a clip of the game, whatever is stored for it. */
 const blendInto = <P extends number | null>(c: GraphCtx, clip: string, pack: P): number | P =>
-  c.over.blend_in[clip] ?? pack;
+  ((c.ix.clips.get(clip)?.origin ?? 'game') === 'game' ? null : c.over.blend_in[clip]) ?? pack;
 
 function Head({ tags, title, sub }: { tags: ReactNode; title: string; sub?: string | null }) {
   return (
@@ -187,7 +188,7 @@ function TriggerPane({ c, pool }: { c: GraphCtx; pool: Pool }) {
   return (
     <div data-inspector="trigger">
       <Head tags={<Pill tone="paper">{t('graph.trigger')}</Pill>} title={triggerName(pool)} sub={triggerWhen(pool)} />
-      {(pool.after_s || pool.interval_s || pool.no_repeat) && (
+      {(pool.after_s || pool.interval_s || !!pool.no_repeat) && (
         <>
           <h3 className={styles.sec}>{t('graph.when.title')}</h3>
           <KV
@@ -253,7 +254,7 @@ function Band({ gap }: { gap: number | null | undefined }) {
 }
 
 const SWAPS = ['replace', 'insert'] as const;
-const after = (chain: string, x: { at: number; clip: string }): ChainPlacement => ({ op: 'insert', chain, index: x.at + 1, clip: x.clip });
+const after = (chain: string, index: number, clip: string): ChainPlacement => ({ op: 'insert', chain, index: index + 1, clip });
 
 function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: string; index: number; count: number; role: string; seg: Extract<GraphRef, { kind: 'seg' }>['seg'] }) {
   const { t } = useTranslation(['motions', 'character', 'common']);
@@ -276,18 +277,24 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
   const { near, follow, edits } = useMemo(() => {
     const now = c.g.chains[chain]!.map((s) => s.clip);
     const near = index > 0 ? candidates(c.g, c.ix, now, index) : [];
-    const follow = ghosts(c.g, c.ix, now.slice(0, count)).filter((x) => x.at === index);
-    return { near, follow, edits: [...near.flatMap((o) => SWAPS.map((op) => ({ op, chain, index, clip: o.clip }))), ...follow.map((x) => after(chain, x))] };
+    const follow = ghosts(c.g, c.ix, now.slice(0, count), index);
+    return { near, follow, edits: [...near.flatMap((o) => SWAPS.map((op) => ({ op, chain, index, clip: o.clip }))), ...follow.map((x) => after(chain, index, x.clip))] };
   }, [c.g, c.ix, chain, index, count]);
   const fits = useFits(c.g, edits);
-  const options = near.filter((o) => SWAPS.some((op) => fits.has({ op, chain, index, clip: o.clip })));
-  const next = follow.filter((x) => fits.has(after(chain, x))).slice(0, FOLLOW_MAX);
+  const options = near
+    .map((o) => {
+      const ops = SWAPS.filter((op) => fits.has({ op, chain, index, clip: o.clip }));
+      return { clip: o.clip, ops, gap: Math.max(...ops.map((op) => o[op])) };
+    })
+    .filter((o) => o.ops.length > 0)
+    .sort((a, b) => (a.gap === b.gap ? (a.clip < b.clip ? -1 : 1) : a.gap - b.gap));
+  const next = follow.filter((x) => fits.has(after(chain, index, x.clip))).slice(0, FOLLOW_MAX);
   const roleAt = (i: number) => path.segs[i]?.role ?? '';
   const inName = into && (into.where === 'inner' ? t('graph.fromRole', { role: roleAt(index - 1) }) : t('graph.fromBase', { name: endName(into.from, c) }));
   const outName = out && (out.where === 'inner' ? t('graph.toRole', { role: roleAt(index + 1) }) : t('graph.toBase', { name: endName(out.to, c) }));
   const len = seg.length_s;
-  const unitOf = (s: number) => (unit === 'loop' && len ? Math.round((s / len) * 10) / 10 : s);
-  const max = unit === 'loop' && len ? Math.ceil(10 / len) : 10;
+  const unitOf = (s: number) => (unit === 'loop' && len ? Math.round((s / len) * 10) / 10 : Math.round(s * 100) / 100);
+  const max = unit === 'loop' && len ? Math.max(1, Math.floor(10 / len)) : 10;
   const outOf = drawers.filter((p) => !p.locked && c.entriesOf(p).length > 1);
   // Dropped from only some of its triggers, the chain would stay in the graph through the others.
   const removeWhy = off ? lockWhy : outOf.length === 0 || outOf.length < drawers.length ? t('graph.cantRemove') : undefined;
@@ -367,7 +374,9 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
                 ]}
               />
               <div className={styles.rng}>
+                {/* A move not saved yet goes out in the unit it was made in. */}
                 <HoldSlider
+                  key={unit}
                   label={t('candidates.holdLabel', { name: c.nameOf(clip) })}
                   value={unitOf(range ? (range[0] + range[1]) / 2 : 0)}
                   min={0}
@@ -376,7 +385,7 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
                   digits={unit === 'loop' ? 0 : 1}
                   disabled={off || game}
                   disabledReason={lockWhy ?? t('graph.gameKeeps')}
-                  onRest={(v) => c.edit({ op: 'set', clip, hold: unit === 'loop' && len ? Math.round(v * len * 10) / 10 : v })}
+                  onRest={(v) => c.edit({ op: 'set', clip, hold: unit === 'loop' && len ? Math.round(v * len * 1e4) / 1e4 : v })}
                 />
               </div>
               <Mark c={c} at={`hold\n${clip}`} />
@@ -424,8 +433,8 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
             <Clips c={c} of={options} mark="cand">
               {(o) => (
                 <>
-                  <Gap gap={worst(o) === Infinity ? null : worst(o)} />
-                  {SWAPS.map((op) => ({ op, chain, index, clip: o.clip })).filter(fits.has).map((e) => (
+                  <Gap gap={o.gap === Infinity ? null : o.gap} />
+                  {o.ops.map((op) => ({ op, chain, index, clip: o.clip })).map((e) => (
                     <Fragment key={e.op}>
                       <Btn size="sm" variant="ghost" disabled={off} disabledReason={lockWhy} onClick={() => void c.edit(e)}>
                         {t(e.op === 'replace' ? 'candidates.replace' : 'graph.insertBefore')}
@@ -445,10 +454,10 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
               {(x) => (
                 <>
                   <Gap gap={x.gap} />
-                  <Btn size="sm" variant="ghost" disabled={off} disabledReason={lockWhy} onClick={() => void c.edit(after(chain, x))}>
+                  <Btn size="sm" variant="ghost" disabled={off} disabledReason={lockWhy} onClick={() => void c.edit(after(chain, index, x.clip))}>
                     {t('candidates.insertAfter')}
                   </Btn>
-                  <Mark c={c} at={editMark(after(chain, x))} />
+                  <Mark c={c} at={editMark(after(chain, index, x.clip))} />
                 </>
               )}
             </Clips>
@@ -482,7 +491,7 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
       </div>
       <Mark c={c} at={`remove\n${chain}`} />
       <div className={styles.acts}>
-        <Btn variant="ghost" size="sm" dense minWidth={ACT_W} onClick={() => void getBridge().avatar.preview.sequence({ clips: [clip], blend_s: [] }).catch(failed(t('graph.previewOne'), c.toast))}>
+        <Btn variant="ghost" size="sm" dense minWidth={ACT_W} disabled={off} disabledReason={lockWhy} onClick={() => void getBridge().avatar.preview.sequence({ clips: [clip], blend_s: [] }).catch(failed(t('graph.previewOne'), c.toast))}>
           {t('graph.previewOne')}
         </Btn>
         <Btn

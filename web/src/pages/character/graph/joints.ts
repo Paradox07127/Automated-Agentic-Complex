@@ -42,23 +42,16 @@ export function chainJoints(g: MotionGraph, ix: GraphIndex, key: string): { path
 interface Ghost {
   clip: string;
   gap: number;
-  at: number;
 }
 
-/** The clips whose first pose is within MATCH_CM of where one of `clips` is left, the nearest first. */
-export function ghosts(g: MotionGraph, ix: GraphIndex, clips: string[]): Ghost[] {
-  const inChain = new Set(clips);
-  const last = clips.length - 1;
-  const sources = [last, ...clips.flatMap((c, i) => (ix.clips.get(c)?.loop && i !== last ? [i] : []))];
+/** The clips whose first pose is within MATCH_CM of where `clips[index]` is left, the nearest first; none after a clip that neither loops nor ends the chain. */
+export function ghosts(g: MotionGraph, ix: GraphIndex, clips: string[], index: number): Ghost[] {
+  const from = clips[index]!;
+  if (index !== clips.length - 1 && !ix.clips.get(from)?.loop) return [];
   const outs: Ghost[] = [];
-  for (const c of g.clips) {
-    if (inChain.has(c.name) || !g.poses?.[c.name]) continue;
-    let best: Ghost | null = null;
-    for (const i of sources) {
-      const gap = poseGap(g, ix, clips[i]!, c.name);
-      if (gap != null && (best == null || gap < best.gap)) best = { clip: c.name, gap, at: i };
-    }
-    if (best && best.gap <= MATCH_CM) outs.push(best);
+  for (const { name } of g.clips) {
+    const gap = clips.includes(name) ? null : poseGap(g, ix, from, name);
+    if (gap != null && gap <= MATCH_CM) outs.push({ clip: name, gap });
   }
   return outs.sort((a, b) => a.gap - b.gap || (a.clip < b.clip ? -1 : 1));
 }

@@ -5,7 +5,7 @@ import type { Toast } from '../../../shell/feedback';
 import { useWidth } from '../../../charts/useWidth';
 import { useLivePreview } from '../../../features/character/usePreview';
 import { Icon, IconBtn } from '../../../ui';
-import { chainBlocks, segBlock, sequenceOf } from './chainBlocks';
+import { chainBlocks, segBlock, stageRun } from './chainBlocks';
 import { baseLabel, type GraphIndex } from './chainPath';
 import { clipTitle, type MotionGraph } from './graph';
 import { cm, endName } from './GraphNodes';
@@ -19,7 +19,7 @@ interface GraphTimelineProps {
   character: string;
   g: MotionGraph;
   ix: GraphIndex;
-  /** Clip → the user's blend into it in seconds, which wins over the pack's. */
+  /** As `chainBlocks` takes them. */
   blends: Record<string, number>;
   chain: string | null;
   picked: GraphRef | null;
@@ -54,7 +54,7 @@ export function GraphTimeline({ character, g, ix, blends, chain, picked, nameOf,
   /** While playing, each frame moves the playhead here and `now` follows only in tenths, as the header reads it. */
   const head = useRef<HTMLElement>(null);
   const last = useRef(0);
-  /** `n` counts the runs, so a stopped run's late failure says nothing; `staged`: the stage may still play the run's sequence. */
+  /** `n` counts the runs, so a stopped run's late answer does nothing; `staged`: the stage may still play the run's sequence. */
   const run = useRef({ n: 0, staged: false });
   const stop = () => {
     cancelAnimationFrame(frame.current);
@@ -64,7 +64,13 @@ export function GraphTimeline({ character, g, ix, blends, chain, picked, nameOf,
     setPlaying(false);
     setNow(last.current);
   };
-  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(frame.current);
+      run.current.n += 1;
+    },
+    [],
+  );
 
   // What the lanes draw: worked out again only when the chain changes, not on each frame of the playhead.
   const lanes = useMemo(() => {
@@ -78,17 +84,18 @@ export function GraphTimeline({ character, g, ix, blends, chain, picked, nameOf,
     const from = entry ? endName(entry.from, { ix, nameOf }) : null;
     const path = [...(from ? [from] : []), nameOf(chain), ...(back ? [baseLabel(back.base)] : [])];
     const note = t('graph.tl.note', { from: from ?? '', name: nameOf(chain), segs: segs <= 9 ? t(`graph.tl.count.${segs}` as 'graph.tl.count.1') : String(segs), back: back ? baseLabel(back.base) : '' });
-    const sequence = sequenceOf(blocks);
-    return { blocks, total, totalText, joints, span, ticks, path, note, sequence, plan: JSON.stringify([sequence, total]) };
+    const staged = stageRun(blocks);
+    return { blocks, total, totalText, joints, span, ticks, path, note, staged, plan: JSON.stringify([staged.sequence, total]) };
   }, [g, ix, chain, blends, t, nameOf]);
-  // A new chain, or an edit of this one, ends the run: the playhead and the stage play the path as it was.
+  // A new chain, an edit of this one, or a stage that cannot show her ends the run: the playhead and the stage play the path as it was.
   const plan = lanes?.plan;
+  const off = blocked !== null;
   useEffect(() => {
     stop();
     setNow(0);
     last.current = 0;
     head.current?.style.setProperty('--f', '0');
-  }, [chain, plan]);
+  }, [chain, plan, off]);
   const on = picked?.kind === 'seg' && picked.chain === chain ? picked : null;
   const onBlock = on && segBlock(on.index);
   const tag = on ? t('graph.tl.stageTag', { name: clipTitle(ix, on.seg.clip), role: on.role }) : chain && nameOf(chain);
@@ -104,7 +111,7 @@ export function GraphTimeline({ character, g, ix, blends, chain, picked, nameOf,
     );
   }
 
-  const { blocks, total, totalText, joints, span, ticks, path, note, sequence } = lanes;
+  const { blocks, total, totalText, joints, span, ticks, path, note, staged } = lanes;
   const second = (width - LANE_BESIDE) / span;
   const every = LABEL_STEPS.find((n) => n * second >= LABEL_ROOM) ?? span;
   // The shell refuses a sequence until her load is drawn: after a stop it loads her idle anew.
@@ -113,12 +120,38 @@ export function GraphTimeline({ character, g, ix, blends, chain, picked, nameOf,
   const play = () => {
     if (playing) return stop();
     const n = ++run.current.n;
-    // The preview plays the path itself, once per sequence; the playhead only follows it.
+    last.current = 0;
+    setNow(0);
+    setPlaying(true);
+    const follow = () => {
+      if (run.current.n !== n) return;
+      const start = performance.now();
+      let tenth = -1;
+      const step = () => {
+        const s = (performance.now() - start) / 1000;
+        const x = staged.at(s);
+        last.current = x;
+        head.current?.style.setProperty('--f', String(x / span));
+        if (Math.floor(x * 10) !== tenth) {
+          tenth = Math.floor(x * 10);
+          setNow(x);
+        }
+        if (s < staged.time) frame.current = requestAnimationFrame(step);
+        else if (loopOn.current) send();
+        else {
+          run.current.staged = false;
+          setNow(total);
+          setPlaying(false);
+        }
+      };
+      step();
+    };
+    // The preview plays the path itself, once per sequence; the playhead follows it from the answer, which comes with its first frame.
     const send = () => {
       run.current.staged = true;
-      void getBridge()
-        .avatar.preview.sequence(sequence)
-        .catch((e: unknown) => {
+      getBridge()
+        .avatar.preview.sequence(staged.sequence)
+        .then(follow, (e: unknown) => {
           if (run.current.n !== n) return;
           run.current.staged = false;
           stop();
@@ -126,34 +159,6 @@ export function GraphTimeline({ character, g, ix, blends, chain, picked, nameOf,
         });
     };
     send();
-    let start = performance.now();
-    let tenth = 0;
-    last.current = 0;
-    setNow(0);
-    setPlaying(true);
-    const step = () => {
-      const s = (performance.now() - start) / 1000;
-      if (s >= total) {
-        if (!loopOn.current) {
-          run.current.staged = false;
-          last.current = total;
-          setNow(total);
-          setPlaying(false);
-          return;
-        }
-        send();
-        start = performance.now();
-      }
-      const x = s >= total ? 0 : s;
-      last.current = x;
-      head.current?.style.setProperty('--f', String(x / span));
-      if (Math.floor(x * 10) !== tenth) {
-        tenth = Math.floor(x * 10);
-        setNow(x);
-      }
-      frame.current = requestAnimationFrame(step);
-    };
-    frame.current = requestAnimationFrame(step);
   };
 
   return (
@@ -161,7 +166,7 @@ export function GraphTimeline({ character, g, ix, blends, chain, picked, nameOf,
       {preview}
       <div ref={box} className={styles.tlm}>
         <div className={styles.tlh}>
-          <IconBtn icon={playing ? 'stop' : 'play'} shape="round" label={playing ? t('graph.tl.stop') : t('graph.tl.play')} disabled={blocked !== null || unready} disabledReason={blocked ?? undefined} onClick={play} />
+          <IconBtn icon={playing ? 'stop' : 'play'} shape="round" label={playing ? t('graph.tl.stop') : t('graph.tl.play')} disabled={off || unready} disabledReason={blocked ?? undefined} onClick={play} />
           <IconBtn icon="sync" shape="disc" label={t('graph.tl.loop')} pressed={loop} onClick={() => setLoop(!loop)} />
           <span className={styles.tlPath} title={path.join(' › ')}>
             {path.map((x, i) => (
@@ -191,7 +196,6 @@ export function GraphTimeline({ character, g, ix, blends, chain, picked, nameOf,
           <span className={styles.laneLabel}>{t('graph.tl.clips')}</span>
           {blocks.map((b) => {
             const loopSeg = b.seg?.loop && b.seg.hold_range_s;
-            const cycles = loopSeg && b.seg!.length_s ? Array.from({ length: Math.max(0, Math.ceil(b.time / b.seg!.length_s) - 1) }, (_, i) => (i + 1) * b.seg!.length_s!) : [];
             const what = b.seg && (loopSeg ? t('graph.tl.hold', { role: b.role ?? '', time: secText(b.time) }) : b.role);
             const when = b.seg && (loopSeg ? t('graph.tl.holdMid', { range: `${b.seg.hold_range_s![0]}–${b.seg.hold_range_s![1]}` }) : b.unknown ? t('graph.unknownTime') : secText(b.time));
             return (
@@ -202,8 +206,8 @@ export function GraphTimeline({ character, g, ix, blends, chain, picked, nameOf,
                     <small>{when}</small>
                   </>
                 )}
-                {cycles.map((c, i) => (
-                  <i key={c} className={styles.cyc} style={{ '--c': c / b.time } as CSSProperties}>
+                {Array.from({ length: b.cycles - 1 }, (_, i) => (
+                  <i key={i} className={styles.cyc} style={{ '--c': (i + 1) / b.cycles } as CSSProperties}>
                     <b>{i + 2}</b>
                   </i>
                 ))}
@@ -231,7 +235,7 @@ export function GraphTimeline({ character, g, ix, blends, chain, picked, nameOf,
           {blocks.map((b) => {
             if (!b.seg) return null;
             const once = !b.seg.loop;
-            const notches = !once && b.seg.length_s ? Array.from({ length: Math.floor(b.time / b.seg.length_s) }, (_, i) => ((i + 1) * b.seg!.length_s!) / b.time) : [];
+            const notches = !once && b.seg.length_s ? Array.from({ length: b.cycles }, (_, i) => (i + 1) / b.cycles) : [];
             const how = once ? t('graph.cut.whole') : t('graph.cut.loop');
             return (
               <div key={b.id} className={styles.cut} data-cut={once ? 'no' : 'yes'} style={{ ...at(b.at, span), ...wide(b.time, span) }} title={how}>

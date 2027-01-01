@@ -72,7 +72,7 @@ export function WiringView({ c, onChain, esc, save, start, checking, onChecking,
   esc.current = pickedWire ? () => setWire(null) : null;
   useEffect(() => onChain(chainOfSel), [chainOfSel]);
 
-  const text = { g, ix, nameOf, chainOn };
+  const text = { ix, nameOf, chainOn };
   const drawn = useMemo(() => {
     const c = canvasOf(laid, text, chainOfSel);
     return { ...c, nodes: c.nodes.map((n) => ({ ...n, ...placed[n.id] })) };
@@ -148,7 +148,8 @@ export function WiringView({ c, onChain, esc, save, start, checking, onChecking,
   const drop = (p: CanvasPoint, data: DataTransfer) => {
     const item = library.find((x) => x.id === data.getData(DRAG_TYPE));
     if (!item) return;
-    const under = drawn.nodes.find((n) => p.x >= n.x && p.x <= n.x + n.w && p.y >= n.y && p.y <= n.y + n.h);
+    // The last drawn lies on top.
+    const under = drawn.nodes.findLast((n) => p.x >= n.x && p.x <= n.x + n.w && p.y >= n.y && p.y <= n.y + n.h);
     place(item, laid.nodes.find((n) => n.id === under?.id)?.ref ?? null);
   };
 
