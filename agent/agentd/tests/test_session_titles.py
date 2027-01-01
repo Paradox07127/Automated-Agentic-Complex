@@ -299,6 +299,36 @@ class SessionLogTitleTest(unittest.TestCase):
         self.assertNotIn("secret", entries)
         self.assertIn("pytest open", entries)
 
+    def test_a_command_begun_during_secure_input_is_not_read_from_the_log_with_its_result(self):
+        def asks(ident, command):
+            return claude("a", [tool(ident, "Bash", command=command)], type="assistant")
+
+        def done(command, began):
+            record = ran(command, "1 passed", 0)
+            return {**record, "payload": {**record["payload"], "started_at_ms": epoch(began) * 1000}}
+        ours, codex = self.claude_dir / "a.jsonl", self.codex_dir / "rollout-c.jsonl"
+        self.write(codex, codex_meta("c"), *codex_prompt("1", "before"))
+        self.write(ours, claude("a", "before"))
+        self.beat(False)
+        self.beat(True)
+        began = stamp()
+        self.write(ours, asks("1", "pytest secret.py"))
+        self.write(codex, item("custom_tool_call", name="exec", call_id="1", input="await tools.exec_command()"))
+        self.beat(False)
+        waited = item("function_call", name="wait", call_id="w", arguments="{}")
+        asked_before = stamp()  # the user let it run only after the password
+        self.write(ours, claude("a", "go on"), claude("a", [result("1", "secret.py passed")]), asks("2", "pytest open.py"),
+                   claude("a", [result("2", "1 passed")]), stop("a"))
+        self.write(codex, waited, done("pytest secret.py", began), done("pytest secret_too.py", asked_before),
+                   item("custom_tool_call", name="exec", call_id="2", input="await tools.exec_command()"), done("pytest open.py", stamp()))
+        for ident, name in (("claude:a", "Bash"), ("codex:c", "exec_command")):
+            with self.subTest(ident):
+                told = self.read(id=ident)
+                self.assertNotIn("secret", json.dumps(told))
+                self.assertEqual([step["text"] for step in told["steps"] if step["role"] in ("user", "tool", "result")],
+                                 ["before", *(["go on"] if ident == "claude:a" else []), f"{name}: pytest open.py", "1 passed"])
+                self.assertEqual(told["turn"]["checks"], [{"command": "pytest open.py", "result": "passed"}])
+
     def test_what_a_codex_turn_did_in_an_excluded_folder_is_not_read_from_the_log(self):
         def went(folder):
             return {"type": "turn_context", "timestamp": stamp(), "payload": {"cwd": folder}}

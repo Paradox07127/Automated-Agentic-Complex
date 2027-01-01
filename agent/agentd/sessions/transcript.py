@@ -171,7 +171,8 @@ def records(path, source, spans, excluded=lambda cwd: False):
                         return
                     log.feed(_parse(line))
                 start, folder = stream.tell(), log.cwd
-        turn = []  # of Codex, whose folder stands in the log before what was done in it
+        # Steps whose call, or for Codex whose folder too, stands earlier in the log, and {id: the latest time its call can have}.
+        held, waits = [], {}
         for at, line in _backwards(stream, stream.seek(0, os.SEEK_END)):
             if at < start:
                 break
@@ -180,25 +181,37 @@ def records(path, source, spans, excluded=lambda cwd: False):
                 if not isinstance(cwd := (record.get("payload") or {}).get("cwd"), str):
                     continue
                 if not excluded(cwd):
-                    yield from turn
-                turn = []
+                    yield from held
+                held, waits = [], {}
                 continue
             when = record and epoch(record.get("timestamp"))
             if when is None:
                 continue
-            # Lines are not in the order of their times: a tool's result can carry the time its run began, hours before.
-            if not any(first <= when < last for first, last in spans) or excluded(record.get("cwd")):
-                continue
             try:
                 parts = STEPS[source](record)
+                began, called = when, {part["id"] for part in parts if part["role"] == "tool"}
+                if source == "codex":
+                    item = record["payload"]
+                    began = item["started_at_ms"] / 1000 if "started_at_ms" in item else when
+                    # A command has another id than the call that ran it: the last one before it began that is no wait for it.
+                    called = {ident for ident, latest in waits.items() if when <= latest} \
+                        if item["type"] in ("function_call", "custom_tool_call") and item["name"] != "wait" else set()
             except (AttributeError, IndexError, KeyError, TypeError):  # another version of its app wrote it otherwise
                 continue
-            if parts and source == "codex":
-                turn.append((at + len(line), when, parts))
-            elif parts:
-                yield at + len(line), when, parts
+            # Lines are not in the order of their times: a tool's result can carry the time its run began, hours before.
+            shared = all(any(first <= time < last for first, last in spans) for time in (when, began)) and not excluded(record.get("cwd"))
+            if not shared:  # a result repeats its command
+                held = [(end, time, [part for part in said if part.get("id") not in called]) for end, time, said in held]
+            waits = {ident: latest for ident, latest in waits.items() if ident not in called}
+            if shared and parts:
+                held.append((at + len(line), when, parts))
+                if source == "claude" or item["type"] == "item_completed":
+                    waits |= {part["id"]: began for part in parts if part["role"] == "result"}
+            if source == "claude" and not waits:
+                yield from held
+                held = []
         if not excluded(folder):
-            yield from turn
+            yield from held
 
 
 def read(path, source, spans, *, cwd, excluded, before=None, query="", room, mask):
