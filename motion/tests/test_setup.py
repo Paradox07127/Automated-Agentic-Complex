@@ -15,6 +15,13 @@ class CheckDriverTest(unittest.TestCase):
         with mock.patch.object(subprocess, 'run', return_value=failed), self.assertRaisesRegex(SystemExit, 'needs an NVIDIA GPU'):
             setup_windows.check_driver()
 
+    def test_nothing_is_installed_before_the_gpu_is_checked(self):
+        with mock.patch.object(sys, 'platform', 'win32'), mock.patch.object(sys, 'version_info', (3, 12)), \
+                mock.patch.object(sys, 'argv', ['setup_windows.py', 'motion']), \
+                mock.patch.object(setup_windows, 'check_driver', side_effect=SystemExit('no GPU')), \
+                mock.patch.object(setup_windows, 'make_venv', side_effect=AssertionError('installed')), self.assertRaisesRegex(SystemExit, 'no GPU'):
+            setup_windows.main()
+
 
 if __name__ == '__main__':
     unittest.main()

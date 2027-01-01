@@ -91,6 +91,20 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(self.call('/v1/generate', {'prompt': 'a', 'seconds': 2}, token=token)[0], 401)
         self.assertEqual(self.backend.requests[1:], [])  # after the service's own first run
 
+    def test_warm_has_the_encoder_read_something_and_does_not_wait_for_it(self):
+        read, go = threading.Event(), threading.Event()
+        self.addCleanup(go.set)
+
+        def embed_all(texts):
+            go.wait(10)
+            read.set()
+            return [(text, None) for text in texts]
+        self.backend.text = LazyTextEncoder('', 'cpu', idle_s=0, load=lambda: types.SimpleNamespace(embed_all=embed_all, close=lambda: None))
+        self.assertEqual(self.call('/v1/warm', raw=b'')[0], 202)
+        self.assertFalse(read.is_set())
+        go.set()
+        self.assertTrue(read.wait(10))
+
     def test_bad_body_is_400(self):
         bad = [
             {'seconds': 2},
@@ -287,6 +301,32 @@ class ActsTest(unittest.TestCase):
     def test_an_encoder_that_does_not_tell_leaves_a_chinese_act_free_to_turn(self):
         encoder = types.SimpleNamespace(embed_all=lambda texts: [(text, None) for text in texts])
         self.assertTrue(LazyTextEncoder('', 'cpu', idle_s=0, load=lambda: encoder).goes('\u4e00\u4e2a\u4eba\u8f6c\u4e00\u5708'))
+
+
+class BothBackendTest(unittest.TestCase):
+    def test_an_act_in_place_goes_to_kimodo_and_a_turn_to_ardy(self):
+        class Model:
+            min_steps, max_steps = 1, 100
+
+            def __init__(self, device, text):
+                self.text = text
+                self.model_name = type(self).__name__
+
+            def generate(self, segments, seed, steps, weights, root):
+                return self.model_name, 0, 0
+        modules = {name: types.ModuleType(name) for name in ('backend_ardy', 'backend_kimodo')}
+        modules['backend_ardy'].ArdyBackend = type('Ardy', (Model,), {})
+        modules['backend_kimodo'].KimodoBackend = type('Kimodo', (Model,), {})
+        self.enterContext(mock.patch.dict(sys.modules, modules))
+        sys.modules.pop('backend_both', None)
+        import backend_both
+        backend = backend_both.BothBackend('cpu', LazyTextEncoder('', 'cpu'))
+        ardy, route = backend.model_name, [{'frame': 30}]
+        for model, prompts, root in (('Kimodo', ['A person waves.'], [{'frame': 0}]), (ardy, ['A person waves.'], route),
+                                     (ardy, ['A person turns left.'], []), (ardy, ['A person walks forward.'], []),
+                                     ('Kimodo', ['A person walks forward.', 'A person waves.'], []), (ardy, ['A person waves.', ''], [])):
+            with self.subTest(prompts=prompts, root=root):
+                self.assertEqual(backend.generate([(p, 60) for p in prompts], 0, 8, (2, 2), root)[0], model)
 
 
 class FacingTest(unittest.TestCase):

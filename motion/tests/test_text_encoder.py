@@ -1,6 +1,7 @@
 """text_encoder_multilingual.py on a tiny model of random weights, which this packs as MLX does. Needs the service's own packages."""
 import importlib.util
 import json
+import math
 import sys
 import tempfile
 import unittest
@@ -40,9 +41,12 @@ class MultilingualEncoderTest(unittest.TestCase):
                 self.matrices[f'layers.{i}.{name}'] = rng.normal(size=(rows, columns))/WIDTH**.5
         weights = {f'{name}.{part}': torch.from_numpy(array if part == 'weight' else array.astype('f4'))
                    for name, matrix in self.matrices.items() for part, array in zip(module.QUANTIZED, packed(matrix))}
-        weights |= {f'{name}.weight': torch.ones(WIDTH) for name in ('norm', *(f'layers.{i}.{n}' for i in range(LAYERS) for n in module.NORMS))}
-        for name, (rows, columns) in {'linear': (8, WIDTH), 'residual.0': (4, WIDTH), 'residual.2': (8, 4), 'acts': (2, WIDTH)}.items():
-            weights |= {f'heads.{name}.weight': torch.randn(rows, columns, generator=torch.Generator().manual_seed(rows)), f'heads.{name}.bias': torch.zeros(rows)}
+        self.norms = {name: rng.uniform(.5, 1.5, WIDTH) for name in ('norm', *(f'layers.{i}.{n}' for i in range(LAYERS) for n in module.NORMS))}
+        weights |= {f'{name}.weight': torch.from_numpy(norm.astype('f4')) for name, norm in self.norms.items()}
+        self.heads = {name: (rng.normal(size=shape), rng.normal(size=shape[0]))
+                      for name, shape in {'linear': (8, WIDTH), 'residual.0': (4, WIDTH), 'residual.2': (8, 4), 'acts': (2, WIDTH)}.items()}
+        for name, head in self.heads.items():
+            weights |= {f'heads.{name}.{part}': torch.from_numpy(array.astype('f4')) for part, array in zip(('weight', 'bias'), head)}
         save_file(weights, directory / 'model.safetensors')
         tokenizer = Tokenizer(models.WordLevel(WORDS, unk_token='[UNK]'))
         tokenizer.pre_tokenizer = pre_tokenizers.WhitespaceSplit()
@@ -57,15 +61,16 @@ class MultilingualEncoderTest(unittest.TestCase):
             with self.subTest(name):
                 parts = [self.torch.from_numpy(array) for array in packed(matrix)]
                 whole = self.module.unpack(*parts)
-                # Half a step of 255 is the most that rounding moves a value.
-                self.assertLess(np.abs(whole.numpy()-matrix).max(), np.ptp(matrix)/255)
+                # Half a step of its group is the most that rounding moves a value, and float32 a little more.
+                steps = np.ptp(matrix.reshape(len(matrix), -1, GROUP), -1)/255
+                self.assertLess((np.abs(whole.numpy()-matrix)/np.repeat(steps, GROUP, -1)).max(), .501)
                 rows = [len(matrix)-1, 0]
                 self.assertTrue(self.torch.equal(self.module.unpack(*(part[rows] for part in parts)), whole[rows]))
 
-    def test_the_last_token_is_read_with_the_words_before_it_in_both_directions_and_in_their_order(self):
-        """Against the same layers written out in float64, one token at a time."""
-        def rms(x):
-            return x/np.sqrt((x*x).mean(-1, keepdims=True)+1e-5)
+    def sentence(self, *words):
+        """The vector of the last word, by the same layers written out in float64, one token at a time."""
+        def rms(x, name):
+            return x/np.sqrt((x*x).mean(-1, keepdims=True)+1e-5)*self.norms[name]
 
         def turned(x):
             """x [tokens, width], each head's halves turned by the token's place."""
@@ -74,27 +79,44 @@ class MultilingualEncoderTest(unittest.TestCase):
             pairs = x.reshape(len(x), HEADS, 2, half)
             z = (pairs[:, :, 0]+1j*pairs[:, :, 1])*np.exp(1j*angles)[:, None]
             return np.concatenate((z.real, z.imag), -1)
-        ids = [WORDS[word] for word in ('Say:', 'walk', 'left', 'right')]
+        ids = [WORDS[word] for word in ('Say:', *words)]
         x = self.matrices['embed_tokens'][ids]
         for i in range(LAYERS):
             layer = {name: self.matrices[f'layers.{i}.{name}'] for name in self.module.MATRICES}
-            h = rms(x)
+            h = rms(x, f'layers.{i}.input_layernorm')
             q, k = (turned(h @ layer[f'self_attn.{name}'].T) for name in ('q_proj', 'k_proj'))
             v = (h @ layer['self_attn.v_proj'].T).reshape(len(ids), HEADS, -1)
             scores = np.exp(np.einsum('ahd,bhd->hab', q, k)/(WIDTH//HEADS)**.5)  # every token sees every other
             seen = np.einsum('hab,bhd->ahd', scores/scores.sum(-1, keepdims=True), v).reshape(len(ids), -1)
             x = x+seen @ layer['self_attn.o_proj'].T
-            h = rms(x)
+            h = rms(x, f'layers.{i}.post_attention_layernorm')
             gate = h @ layer['mlp.gate_proj'].T
             x = x+(gate/(1+np.exp(-gate))*(h @ layer['mlp.up_proj'].T)) @ layer['mlp.down_proj'].T
-        expected = rms(x)[-1]
+        last = rms(x, 'norm')[-1]
+        return last/np.linalg.norm(last)
+
+    def test_the_last_token_is_read_with_the_words_before_it_in_both_directions_and_in_their_order(self):
         with self.torch.inference_mode():
             made = self.encoder._sentence('walk left right').numpy()
-        self.assertGreater(made @ expected/np.linalg.norm(expected), 0.999)
+        # Matrices in 8 bits, layers in fp16.
+        np.testing.assert_allclose(made, self.sentence('walk', 'left', 'right'), atol=.01)
 
     def test_a_prompt_gives_its_vector_and_two_answers(self):
-        vector, acts = self.encoder.embed('walk left')
-        self.assertEqual((vector.dtype, vector.shape, [type(act) for act in acts]), (np.float32, (8,), [bool, bool]))
+        def linear(x, name):
+            weight, bias = self.heads[name]
+            return weight @ x+bias
+        answers = set()
+        for words in (('walk', 'left'), ('right',), ('left', 'left', 'walk')):
+            with self.subTest(words):
+                z = self.sentence(*words)
+                hidden = linear(z, 'residual.0')
+                gelu = hidden*np.array([(1+math.erf(h/2**.5))/2 for h in hidden])
+                vector, acts = self.encoder.embed(' '.join(words))
+                self.assertEqual(vector.dtype, np.float32)
+                np.testing.assert_allclose(vector, linear(z, 'linear')+linear(gelu, 'residual.2'), atol=.1)
+                self.assertEqual(acts, tuple(bool(a) for a in linear(z, 'acts') > 0))
+                answers.add(acts)
+        self.assertGreater(len(answers), 1)  # else a constant would pass
 
 
 if __name__ == '__main__':
