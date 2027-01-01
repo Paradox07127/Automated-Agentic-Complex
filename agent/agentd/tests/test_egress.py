@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 import random
 import re
+import shlex
 import sys
 import subprocess
 import unittest
@@ -44,6 +45,28 @@ class RedactTest(unittest.TestCase):
         for credential in ("YTpzZWNyZXQ", "YTpw5HNzd29yZA=="):  # without its padding, and of a password in latin-1
             self.assertEqual(redact(f"Basic {credential}")[0], "Basic [已遮蔽:密钥]")
         self.assertEqual(redact("Basic usage of vite@v5.2.0")[0], "Basic usage of vite@v5.2.0")
+
+    def test_a_quoted_argument_hides_its_secret_to_the_closing_quote(self):
+        from brain.egress import redact
+        cases = {"curl '--password=fake sample pass' x": "curl '--password=[已遮蔽:密钥]' x",
+                 'curl "--password=fake \\"sample\\" pass" x': 'curl "--password=[已遮蔽:密钥]" x',
+                 "['curl', '--api-key=fake sample pass', 'x']": "['curl', '--api-key=[已遮蔽:密钥]', 'x']",
+                 shlex.join(["curl", "--password=fa'ke sample pass", "x"]): "curl '--password=[已遮蔽:密钥]' x",
+                 'bash -c "curl \\"--password=fake sample pass\\" x"': 'bash -c "curl \\"--password=[已遮蔽:密钥]\\" x"',
+                 "curl '--password=fake sample pa\nnext line": "curl '--password=[已遮蔽:密钥]\nnext line",
+                 "curl '--password=fake\nIt's normal text, and that's all.": "curl '--password=[已遮蔽:密钥]\nIt's normal text, and that's all.",
+                 # a secret that follows an argument without one
+                 'curl "--token= "fake1 x': 'curl "--token=[已遮蔽:密钥]"[已遮蔽:密钥]',
+                 '$ tool "--password= \n  fake1\n$ ls': '$ tool "--password=[已遮蔽:密钥]\n  [已遮蔽:密钥]\n$ ls',
+                 # words around a secret, and quoted words that name one, stay
+                 "set '--password=fake' first, then it's done": "set '--password=[已遮蔽:密钥]' first, then it's done",
+                 "print('token=fake is read from env')": "print('token=[已遮蔽:密钥] is read from env')",
+                 "git commit -m '--password is gone = see notes'": "git commit -m '--password is gone = see notes'",
+                 "curl '--password-file=/etc/a b' 'next words'": "curl '--password-file=/etc/a b' 'next words'"}
+        for text, hidden in cases.items():
+            with self.subTest(text):
+                self.assertEqual(redact(text)[0], hidden)
+                self.assertEqual(redact(hidden), (hidden, dict.fromkeys(redact(hidden)[1], 0)))
 
     def test_parts_hide_what_the_whole_or_a_part_alone_hides(self):
         from brain.egress import EgressPolicy, redact
@@ -119,7 +142,8 @@ for body in (%s):
              '+12345678' + '.2' * (n // 2) + 'a', '://a:' * (n // 5), '://' + 'a:' * (n // 2), '://a:' + '@' * n + '/',
              '密码：' * (n // 3), '密码：' + 'a' * n + '位', '密码是' + ' ' * n, '密钥：' * (n // 3), 'パスワード：' + 'a' * n + '位', 'api key ' * (n // 8), 'gsk_' * (n // 4), '密码："' * (n // 4), 'hf_' * (n // 3), 'glpat-' * (n // 6),
              '１－' * (n // 2), 'a+1' * (n // 3), 'password=a，' + '[已遮蔽:电话]' * (n // 9)""",
-             """'password:\\n' * (n // 10), 'password:' + '\\n' * n + ',', 'token:\\n' + 'a' * n, '密码：\\n' + 'a' * n + '位',
+             """"'--password=a" * (n // 13), " '--password=a b'" * (n // 17), ' "--password=' * (n // 13), "'--" + 'token-' * (n // 6), "'--token=" + "a'" * (n // 2), ' "--token=' + '\\\\"' * n,
+             'password:\\n' * (n // 10), 'password:' + '\\n' * n + ',', 'token:\\n' + 'a' * n, '密码：\\n' + 'a' * n + '位',
              'Authorization:\\nToken a' + ' ' * n, '- token:\\n  "' + 'a' * n, 'PuTTY-User-Key-File-2:' * (n // 22),
              '_a' * (n // 2) + 'password:\\n1', 'a.' * (n // 2) + 'password:\\n"x',
              ('Authorization:\\nT a' + ' ' * 1000 + '\\n') * (n // 1020)"""):

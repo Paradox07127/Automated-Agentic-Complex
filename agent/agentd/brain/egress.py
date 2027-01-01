@@ -51,6 +51,11 @@ _KEY = re.compile(
     r"AKIA[A-Z0-9]{16}(?![A-Za-z0-9])|xox[abprs]-[A-Za-z0-9-]+|AGE-SECRET-KEY-1[0-9A-Z]+|"
     r"eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)"
 )
+# A whole argument that the shell's quotes hold, with the quoted pieces it goes on in ('"'"'). It ends with its line at the
+# latest: one cut before its closing quote would take the text up to the next apostrophe.
+_ARGUMENT = re.compile(
+    rf"(?<![^\s(\[{{,;|&=`])(?P<quote>\\*[\"'])--?[A-Za-z0-9_-]*{_SECRET_NAME}=(?!(?P=quote))"
+    r"(?P<value>(?:(?!(?P=quote))(?:\\[^\r\n]|[^\\\r\n]))*(?P=quote)(?:\\'|\"(?:\\[^\r\n]|[^\"\\\r\n])*\"|'[^'\r\n]*')*|[^\r\n]+)")
 # a local part holds at most 64 characters; an address right after another is taken with it
 _EMAIL = re.compile(r"(?<![A-Za-z0-9._%+-])(?:(?=[A-Za-z0-9._%+-]{1,64}@)[A-Za-z0-9._%+-]+@"
                     r"[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63})+")
@@ -285,6 +290,7 @@ def _first_pass(text, contacts=True):
 # The second pass masks only what the first left in view, so every character the first pass hid stays hidden.
 _LABELS = dict(zip(KINDS, ("密钥", "邮箱", "电话", "私钥", "银行卡", "身份证", "社会安全号")))
 _MARK = re.compile(r"\[已遮蔽:(?:密钥|邮箱|电话|私钥|银行卡|身份证|社会安全号)\]")
+_REPEATED = re.compile(r"(\[已遮蔽:密钥\])\1+")
 _NAMED_VALUE = (r"(?:(?P<quote>[\"'])(?P<quoted>(?:\\[\s\S]|(?!(?P=quote))[^\\])*)(?:(?P<close>(?P=quote))|\\?\Z)|"
                 rf"(?P<scheme>(?i:bearer|basic){_GAP})(?P<credential>[^\s,;\"'<>]+)|{_NO_SCHEME}{_VALUE})")
 _MARK_VALUE = rf"(?P<sep>{_SPACE}*[:=：＝]{_SPACE}*){_NAMED_VALUE}"
@@ -561,7 +567,16 @@ def _read(text, contacts):
     if left < counts["private_key"] and sum(counts.values()) - counts["private_key"] + left > 0:
         counts["private_key"] = left
     masked, added = _second_pass(first, contacts)
-    return masked, {kind: counts[kind] + added[kind] for kind in KINDS}
+    counts = {kind: counts[kind] + added[kind] for kind in KINDS}
+    hides = bytearray(len(text))
+    for match in _ARGUMENT.finditer(text):
+        start, end = match.start("value"), match.start("value") + len(match["value"].removesuffix(match["quote"]))
+        hides[start:end] = b"\1" * (end - start)
+    if any(hides):
+        masked, added = _hide_also(text, masked, hides)
+        masked = _REPEATED.sub(r"\1", masked)
+        counts["key"] += added
+    return masked, counts
 
 
 _SECRET_MEMBER = re.compile(rf"{_NAME_START}{_SECRET_NAME}\Z|\A{_PASSWORD_LABEL}\Z")
@@ -675,7 +690,7 @@ def _redact_parts(parts):
     if any(fields) or "\n".join(alone) != masked:
         words = b"\0".join(map(_hides, parts, alone))
         masked, added = _hide_also(text, masked, map(operator.or_, fields, words))
-        masked = re.sub(r"(\[已遮蔽:密钥\])\1+", r"\1", masked)
+        masked = _REPEATED.sub(r"\1", masked)
         counts["key"] += added
     if masked != text:
         stretches, cuts, at = _line_up(text, masked), [0], 0
