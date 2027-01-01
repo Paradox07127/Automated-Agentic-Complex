@@ -105,5 +105,6 @@ def stops(body, document, anew=False):
         out = dict(p, steps=p.get('steps', [s['phase'] for s in p.get('stops', [])]))
         if not one:out['stops'] = rows
         elif rows:out['stop'] = {k: v for k, v in rows[0].items() if k != 'phase'}
+        else:out.pop('stop', None)
         return out
     return dict(document, profiles=[measured(p) for p in document['profiles']])

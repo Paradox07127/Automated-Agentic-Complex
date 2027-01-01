@@ -62,6 +62,9 @@ class ClipMeasure(unittest.TestCase):
         given = dict(measured, stops=[dict(stop, travel=[0, .3])])
         self.assertEqual(clip_measure.stops(body, dict(profiles=[given])), dict(profiles=[given]))
         self.assertEqual(clip_measure.stops(body, dict(profiles=[given]), anew=True), dict(profiles=[measured]))
+        still, moving = (dict(id='w', clip='loop', rate_hz=RATE, direction=[0, 0, 1], stop_phase=0, stop=dict(clip=clip, length=1, contacts=contacts('L'), travel=[0, 1])) for clip in ('loop', 'halt'))
+        [still, moving] = clip_measure.stops(body, dict(profiles=[still, moving]), anew=True)['profiles']
+        self.assertNotIn('stop', still); self.assertAlmostEqual(moving['stop']['travel'][-1], .12, 5)
 
 
 if __name__ == '__main__':
