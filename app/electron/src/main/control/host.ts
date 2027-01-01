@@ -17,12 +17,15 @@ import { parseJson } from '../../common/json.ts';
 import type { StreamEvent } from '../../common/page.ts';
 import { PushSource } from '../../common/push.ts';
 import { decodeWindows } from '../../common/screen-context.ts';
+import { sameBounds } from '../../common/capture.ts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 import type { C12ControlStep, HelperOp, HelperResults } from '../../common/ops.generated.ts';
 import { slip } from '../log.ts';
 import { windowsFolders } from '../platform/index.ts';
 
 const PIPES = '\\\\.\\pipe\\';
+
+type ScreenWindow = HelperResults['windows.list']['windows'][number];
 
 /** An input of the user as a collaboration tells them apart: `move` is the mouse with no button of theirs held. */
 export type UserInput = 'move' | 'drag' | 'press' | 'scroll' | 'key';
@@ -71,6 +74,8 @@ const BAR_WAIT_MS = 1500, BAR_STEP_MS = 50;
 const NO_WINDOW = 0;
 /** macOS: kCGPopUpMenuWindowLevel. */
 const MENU_LAYER = 101;
+/** macOS: kCGModalPanelWindowLevel, a system prompt's. Tooltips are in other layers than this and 0. */
+const PROMPT_LAYER = 8;
 /** Past this since the act came in, agentd's 5 s wait may have ended without it: it is not sent. */
 const ACT_SEND_MS = 4500;
 /** An `input.activity` from before her button went up can come this much after the answer to her input. */
@@ -109,6 +114,8 @@ interface Run {
    *  `begins` until agentd shows the countdown's ring, `counts` until that is gone, then the time until which a move still
    *  counts: the news of the ring can overtake that of an earlier move. */
   holding: 'begins' | 'counts' | number | null;
+  /** What was on the screen where her last countdown began. */
+  counted: { at: { x: number; y: number }; window?: ScreenWindow; front?: number } | null;
   /** The user works since `since` and she waits until `until`, or for good once it is `taken`: nothing is read or acted on. */
   aside: { since: number; until: number; taken: boolean } | null;
   /** When the first of its acts in a row was refused because the user types in this app. */
@@ -399,7 +406,7 @@ export class ControlHost {
     }
     if (run === undefined) {
       run = { id: sessionId, cancel: new AbortController(), stopped: startedAt !== null && startedAt <= this.stoppedAt,
-        watched: false, acted: false, intervened: false, windows: new Set(), live: false, holding: null, aside: null, typingSince: null };
+        watched: false, acted: false, intervened: false, windows: new Set(), live: false, holding: null, counted: null, aside: null, typingSince: null };
       this.runs.set(sessionId, run);
     }
     const asked = run, { signal } = run.cancel, answer = () => this.answer(id, method, params, asked, signal);
@@ -418,7 +425,7 @@ export class ControlHost {
       this.allowed(method === 'desktop_observe' ? 'read' : 'act', run);
       if (run.aside !== null) throw new ControlError('user_paused', 'userTookInput');
       if (method === 'desktop_observe') return okResponse(id, await this.observe(run, params, signal));
-      const done = await (method === 'desktop_input' ? this.input(run, params.step as C12ControlStep, params.hold === true, signal) : this.act(run, params, signal));
+      const done = await (method === 'desktop_input' ? this.input(run, params, signal) : this.act(run, params, signal));
       if (done.user_acted === true) yields();
       return okResponse(id, done);
     } catch (e) {
@@ -769,14 +776,16 @@ export class ControlHost {
 
   /** `desktop_input`: one step of a collaboration's hand at global screen points, sent system-wide. No window is chosen, looked
    *  at or read back; the picture that follows shows what came of it. `menu`: a menu or a drop-down list was open.
-   *  `hold`: a countdown to the next step begins there. */
-  private async input(run: Run, step: C12ControlStep, hold: boolean, signal: AbortSignal): Promise<Record<string, unknown>> {
+   *  `hold`: a countdown to the next step begins there. `counted`: it is that next step, and goes out only while the window
+   *  there is the same one at the same place, and keys only while the same app is in front. */
+  private async input(run: Run, params: Record<string, unknown>, signal: AbortSignal): Promise<Record<string, unknown>> {
+    const step = params.step as C12ControlStep, hold = params.hold === true;
     run.live = run.acted = true;
     run.holding = null;
     if (!this.inputMonitorAvailable) await this.watchInput(true);
     if (!this.inputMonitorAvailable) throw new ControlError('input_monitor_unavailable', 'inputMonitor');
     const typed = step.kind === 'key' || step.kind === 'text', deadline = this.ports.now() + BAR_WAIT_MS, ownInputs = this.ownInputs;
-    let windows: HelperResults['windows.list']['windows'], locked: boolean, held = false;
+    let windows: ScreenWindow[], locked: boolean, held = false;
     do {
       while (held || typed && this.ports.panelFocused()) {
         if (this.ports.now() >= deadline) throw new ControlError('user_typing', 'userTookInput');
@@ -795,6 +804,16 @@ export class ControlHost {
     this.allowed('act', run);
     // What the user has just told her in the bar may change what she types.
     if (run.aside !== null || typed && this.ownInputs !== ownInputs) throw new ControlError('user_paused', 'userTookInput');
+    const normal = windows.filter((w) => (w.layer === 0 || w.layer === PROMPT_LAYER) && w.alpha !== 0 && !own.includes(w.pid));
+    const under = (at: { x: number; y: number }) => normal.find(({ bounds: b }) => at.x >= b.x && at.x < b.x + b.width && at.y >= b.y && at.y < b.y + b.height);
+    if (params.counted === true && run.counted) {
+      const { at, window: was, front } = run.counted, now = under(at);
+      if (was?.window_id !== now?.window_id || was && now && !sameBounds(was.bounds, now.bounds) || typed && front !== normal[0]?.pid) {
+        throw new ControlError('target_changed', 'targetMoved');
+      }
+    }
+    const { x, y } = step;
+    if (hold && x !== undefined && y !== undefined) run.counted = { at: { x, y }, window: under({ x, y }), front: normal[0]?.pid };
     this.target = null;
     this.publish('executing', i18n.t('appMain:control.executing', { action: step.kind }));
     const acting = this.acting = { run, abort: new AbortController() };

@@ -809,6 +809,32 @@ test('a countdown that ran out, or that the user called off, leaves moves and a 
   }
 });
 
+test('the step she counted down to is not sent when the window there moved, went or got covered meanwhile', async () => {
+  const [notes, groceries, bank, own] = WINDOWS, KEY = { kind: 'key', key: 'return' }, moved = { ...notes, bounds: { ...notes.bounds, x: 30 } };
+  const alert = { ...groceries, window_id: 12, bounds: { x: 50, y: 50, width: 200, height: 200 } };
+  for (const [name, windows, step, code] of [
+    ['as it was', WINDOWS, CLICK],
+    ['moved', [moved, groceries, bank, own], CLICK, 'target_changed'],
+    ['gone', [groceries, bank, own], CLICK, 'target_changed'],
+    ['covered', [alert, ...WINDOWS], CLICK, 'target_changed'],
+    ['covered by a system prompt', [{ ...alert, layer: 8 }, ...WINDOWS], CLICK, 'target_changed'],
+    ['a tooltip or her own ring over it', [{ ...alert, layer: 1 }, { ...alert, pid: OWN }, ...WINDOWS], CLICK],
+    ['another one in front, beside it', [{ ...alert, bounds: { ...alert.bounds, x: 600 } }, ...WINDOWS], CLICK],
+    ['the keys would go to that one', [{ ...alert, bounds: { ...alert.bounds, x: 600 } }, ...WINDOWS], KEY, 'target_changed'],
+  ] as const) for (const counted of [true, false]) {
+    const h = await setup({ helper: { 'control.input': INPUT } });
+    try {
+      await h.ask('desktop_watch');
+      await h.ask('desktop_input', { step: { kind: 'move', x: 100, y: 100 }, hold: true });
+      h.helper['windows.list'] = ok({ windows });
+      const r = await h.ask('desktop_input', { step, counted }), refused = counted && code !== undefined;
+      assert.deepEqual([r.error?.code, r.error?.dispatched], refused ? [code, false] : [undefined, undefined], `${name}, ${counted}`);
+      assert.equal(h.sent('control.input').length, refused ? 1 : 2, name);
+      assert.ok((await h.ask('desktop_input', { step })).result, 'the next one is of a newer picture');
+    } finally { await h.host.stop(); }
+  }
+});
+
 test('she is at work between two direct steps and during a countdown, until her request is over', async () => {
   for (const end of ['desktop_release', 'desktop_cancel']) {
     const h = await setup({ helper: { 'control.input': INPUT } });

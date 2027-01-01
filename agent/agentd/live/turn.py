@@ -58,6 +58,7 @@ WHY = {
     "secure_input": "a system prompt is open that takes input from the user alone. Tell them",
     "other_view": "that place is not in the large view. If it is in a small view, make that the large one first with display",
     "view_changed": "another window came to the front after your picture was taken. Look at the new picture",
+    "target_changed": "the window there moved or changed while you counted down. Look at the new picture, and count down again before you do it",
     "unseen": "the user does not want you to look at the screen, so you cannot work on it. Tell them",
     "background_off": "background tasks are switched off or have no model. They are on the Features page, under Tasks & Schedules. Tell the user",
     "invalid": "it could not be read",
@@ -612,7 +613,9 @@ class Turn:
                 if not self._sent:
                     self.journal.elapsed("submit_to_first_action")
                 self._stage("act", command.op, one_line(command.op, self._target(command)))
-            result = self._leases.call(self.run_id, "desktop_input", {"step": part, "hold": command.op == "hold"}, timeout=INPUT_WAIT, is_current=self.current)
+            result = self._leases.call(self.run_id, "desktop_input", {
+                "step": part, "hold": command.op == "hold", "counted": command.op != "hold" and self._counted is not None},
+                timeout=INPUT_WAIT, is_current=self.current)
             error = result.get("error")
             code = error and error["code"]
             self.journal.step("receipt", "failed" if code else "ok", op=command.op, sent=not code, reason=code or "",

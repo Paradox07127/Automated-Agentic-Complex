@@ -389,6 +389,18 @@ class WorkTest(unittest.TestCase):
         self.assertIn({"ran_out": True}, [{"ran_out": a.get("ran_out")} for _, a in c.trace if a["stage"] == "hold"])
         self.assertNotIn("付", repr(c.trace))
 
+    def test_an_act_whose_window_changed_during_its_countdown_is_looked_at_again_and_may_still_be_done(self):
+        c = self.c
+        c.desktop.refuse["click"] = "target_changed"
+        with patch("live.turn.HOLD", .05):
+            c.say("付款", '["hold",100,50,"付 76 元"]\n["click",100,50,"付款"]\n["key","return"]\n',
+                  '["hold",120,50,"付 76 元"]\n["click",120,50,"付款"]\n["click",10,10]\n', DONE)
+            c.over()
+        self.assertEqual([(step["kind"], step["x"]) for step in c.desktop.inputs], [("move", 200), ("move", 240), ("click", 240), ("click", 20)])
+        self.assertEqual(c.desktop.counted, [False, False, True, False])  # only the first step after a countdown
+        self.assertIn('Not carried out: click "付款", as the window there moved or changed while you counted down.', c.talk.asked[1])
+        self.assertNotIn("The user stopped you", "".join(c.talk.asked))
+
     def test_the_users_hands_or_words_during_a_hold_stop_the_act_for_the_rest_of_the_request(self):
         for how, told in (("aside", "used the mouse or the keyboard themselves"), ("words", "\nUser: 先看看运费")):
             with self.subTest(how):

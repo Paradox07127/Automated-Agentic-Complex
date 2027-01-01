@@ -48,7 +48,7 @@ She uses the mouse and the keyboard as you do, and can click whatever is visible
 > [!WARNING]
 > Clicks, typing, formatting, saving, drags and shortcuts **do not ask you first**. When you have her change a field, what was in it is replaced.
 
-Before she pays, orders or enters a password, and before she sends, publishes, deletes for good or authorizes something you did not ask for, she counts down 5 seconds: the pointer rests on the button she is about to press, a ring fills beside it, and the collaboration bar says what she is about to do. Leave it alone and she does it when the time is up. To stop her, move the mouse, press any key, say something or click Stop. She then leaves it, and does not try again unless you ask.
+Before she pays, orders or enters a password, and before she sends, publishes, deletes for good or authorizes something you did not ask for, she counts down 5 seconds: the pointer rests on the button she is about to press, a ring fills beside it, and the collaboration bar says what she is about to do. Leave it alone and she does it when the time is up. To stop her, move the mouse, press any key, say something or click Stop. She then leaves it, and does not try again unless you ask. If that window moves or another one covers it during the countdown, she does not press. She looks again, and counts down again if it is still to be done.
 
 If you say “send it”, she sends it without a countdown. She judges herself when to count down and can be wrong, so say “don’t send it yet” or “don’t pay yet” when it matters.
 

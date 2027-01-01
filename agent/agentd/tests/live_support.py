@@ -137,7 +137,7 @@ class Desktop:
     the helper would not read fails the test."""
 
     def __init__(self):
-        self.inputs, self.holds, self.watches, self.refuse, self.open = [], [], [], {}, set()
+        self.inputs, self.holds, self.counted, self.watches, self.refuse, self.open = [], [], [], [], {}, set()
         self.menu = False  # whether a menu was open at each input
         self.gate = None  # an Event the next inputs wait for
 
@@ -161,6 +161,7 @@ class Desktop:
             return {"error": {"code": answer, "dispatched": False}} if isinstance(answer, str) else answer
         self.inputs.append(step)
         self.holds.append(args["hold"])
+        self.counted.append(args["counted"])
         return {"input_at": time.time(), "menu": self.menu}
 
 
