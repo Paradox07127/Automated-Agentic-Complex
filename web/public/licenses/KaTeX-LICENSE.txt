@@ -1,4 +1,4 @@
-KaTeX 0.19.6 draws the formulas in her messages. The app has its code, its styles and its fonts (KaTeX_*.woff2) under assets/, the fonts
+KaTeX 0.19.7 draws the formulas in her messages. The app has its code, its styles and its fonts (KaTeX_*.woff2) under assets/, the fonts
 unmodified. Source: https://github.com/KaTeX/KaTeX
 
 ========================================================================
