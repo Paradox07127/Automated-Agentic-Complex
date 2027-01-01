@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { mmdEntries } from '../src/common/character.ts';
+import { mmdEntries, MotionFailureError } from '../src/common/character.ts';
 import type { ImportProgress } from '../src/common/import-state.ts';
 import { PageSession } from '../src/common/page.ts';
 import { Dances } from '../src/main/dances.ts';
@@ -104,6 +104,9 @@ test('a song the tool names as damaged is in the log, and the others are listed'
     runTool: (script, args, progress, signal) => runAgentdTool(process.execPath, [], dir, script.replace('.py', '.mjs'), args, progress, signal) });
   assert.deepEqual((await dances.list()).entries, [{ id: 'mmd_whole' }]);
   assert.deepEqual(logs, ['dance_tool list warning: mmd-library: the motion of mmd_cut cannot be read']);
+  writeFileSync(join(dir, 'dance_tool.mjs'), "console.log('null')");
+  dances.changed();
+  await assert.rejects(dances.list(), (e) => e instanceof MotionFailureError && e.failure.detail === 'dance_tool printed no result: null');
 });
 
 test('the page is told of each dance whether its own camera is used, how its feet are set and when it was imported', () => {

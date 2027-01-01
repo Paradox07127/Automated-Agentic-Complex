@@ -65,7 +65,8 @@ function hold(picked: Picked, path: string, displayName: string, size: number, d
 export async function adoptPaths(paths: unknown, picked: Picked): Promise<Adopted[]> {
   if (!Array.isArray(paths)) return [];
   const out: Adopted[] = [];
-  for (const p of paths.slice(0, MAX_SCOPE_FILES)) {
+  for (const p of paths) {
+    if (out.length === MAX_SCOPE_FILES) break;
     if (typeof p !== 'string' || p === '') continue;
     const ext = extname(p).slice(1).toLowerCase();
     if (!SCOPE_FILE_TYPES.includes(ext)) continue;

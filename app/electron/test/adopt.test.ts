@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { MAX_SCOPE_FILES } from '../../../protocol/ui-bridge/shell.mts';
+import { pastedImages } from '../src/common/adoption.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { test, type TestContext } from 'node:test';
@@ -22,6 +24,16 @@ test('a dropped file becomes a handle; a folder, a program, a missing file, an i
   for (const [name, mb] of [['image.png', 5], ['report.pdf', 6], ['huge.pdf', 25]] as const) writeFileSync(at(name), new Uint8Array(mb * 1024 * 1024 + 1));
   const got = await adoptPaths(['名单.xlsx', 'program.exe', 'folder.md', 'gone.txt', 'image.png', 'report.pdf', 'huge.pdf'].map(at), new Map());
   assert.deepEqual(got.map((f) => f.displayName), ['名单.xlsx', 'report.pdf']);
+});
+
+test('what cannot be attached does not use up the places of the files and images beside it', async (t) => {
+  const dir = temp(t), report = join(dir, 'report.pdf');
+  writeFileSync(report, 'x');
+  assert.equal((await adoptPaths([...Array(MAX_SCOPE_FILES).fill(join(dir, 'program.exe')), report], new Map())).length, 1);
+  assert.equal((await adoptPaths(Array(MAX_SCOPE_FILES + 1).fill(report), new Map())).length, MAX_SCOPE_FILES);
+  const text = { type: 'text/plain', data: new ArrayBuffer(2) };
+  assert.deepEqual(pastedImages([...Array(MAX_SCOPE_FILES).fill(text), { ...PNG, name: 'x' }]), [PNG]);
+  assert.equal(pastedImages(Array(MAX_SCOPE_FILES + 1).fill(PNG)).length, MAX_SCOPE_FILES);
 });
 
 test('releasing a handle or ending the page deletes the pasted copies and keeps the user\'s own files', async (t) => {

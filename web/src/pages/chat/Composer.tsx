@@ -385,10 +385,10 @@ export function Composer(p: ComposerProps) {
     if (!canAttach) return void tell(key, noAttach);
     const pick = begin(key);
     const f = getBridge().files;
-    const asked = files.slice(0, MAX_SCOPE_FILES - kept(key).files.length);
-    const images = pasted ? asked.filter((x) => x.type.startsWith('image/')) : [];
-    const fit = images.filter((x) => x.size <= MAX_IMAGE_BYTES);
-    const rest = asked.filter((x) => !images.includes(x));
+    const room = MAX_SCOPE_FILES - kept(key).files.length;
+    const images = pasted ? files.filter((x) => IMAGE_FILE_TYPES.some((ext) => x.type === `image/${ext}`)) : [];
+    const fit = images.filter((x) => x.size <= MAX_IMAGE_BYTES).slice(0, room);
+    const rest = room > 0 ? files.filter((x) => !images.includes(x)) : [];
     const got: DroppedHandle[] = [];
     let why: string | null = null;
     const reads = await Promise.allSettled([
@@ -400,7 +400,7 @@ export function Composer(p: ComposerProps) {
       else why ??= reasonOf(r.reason);
     }
     const left = files.length - got.length;
-    const reason = why ?? (files.length > asked.length ? t('composer.maxFilesShort', { max: MAX_SCOPE_FILES }) : images.length > fit.length ? t('composer.imageTooBig', { max: MAX_IMAGE_BYTES / 1024 / 1024 }) : null);
+    const reason = why ?? (got.length >= room ? t('composer.maxFilesShort', { max: MAX_SCOPE_FILES }) : images.length > fit.length ? t('composer.imageTooBig', { max: MAX_IMAGE_BYTES / 1024 / 1024 }) : null);
     take(pick, got, left, left > 0 ? reason : null);
   };
   const plus: MenuItem[] = [

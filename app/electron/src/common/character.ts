@@ -25,13 +25,11 @@ export function toolFailure(stderr: string): MotionFailure {
   return { reason: 'internal', detail: stderr.slice(-2000).trim() };
 }
 
-/** The tool's result line; an `internal` failure with the line when it is not JSON, as when the tool died mid-print. */
+/** The tool's result line; an `internal` failure with the line when it is no JSON object or list, as when the tool died mid-print. */
 export function resultLine(line: string, tool = 'motion_tool'): Json {
-  try {
-    return JSON.parse(line) as Json;
-  } catch {
-    throw new MotionFailureError({ reason: 'internal', detail: `${tool} printed no result: ${line}` });
-  }
+  const result = parseJson(line);
+  if (typeof result !== 'object' || result === null) throw new MotionFailureError({ reason: 'internal', detail: `${tool} printed no result: ${line}` });
+  return result as Json;
 }
 
 export class MotionFailureError extends Error {

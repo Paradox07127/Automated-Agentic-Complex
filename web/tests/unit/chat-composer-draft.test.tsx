@@ -211,6 +211,24 @@ describe('what may leave with a line', () => {
     expect(await screen.findByText(FILE.displayName)).toBeTruthy();
     expect(screen.getByText(/1 个文件未能附加/)).toBeTruthy();
   });
+
+  it('a file after sixteen the shell refuses is attached, and sixteen pictures beside a text file all are', async () => {
+    const base = createFakeBridge({ surface: 'main', still: true });
+    const handles = (names: string[]) => names.map((name) => ({ handle: name, displayName: name, size: 1 }));
+    const adoptPasted = vi.fn(async (items: unknown[]) => handles(items.map((_, i) => `图${i}.png`)));
+    window.agenticComplex = { ...base, files: { ...base.files, adoptPasted, release: async () => {},
+      adoptDropped: async (files: File[]) => handles(files.map((f) => f.name).filter((n) => n.endsWith('.csv'))) } };
+    const many = (name: string, type: string) => Array.from({ length: 16 }, () => new File(['x'], name, { type }));
+    const { unmount } = render(composer({ topicId: 'refused' }));
+    fireEvent.paste(box(), { clipboardData: { files: [...many('a.exe', ''), new File(['x'], FILE.displayName)], getData: () => '' } });
+    expect(await screen.findByText(FILE.displayName)).toBeTruthy();
+    expect(screen.getByText(/16 个文件未能附加/).textContent).not.toContain('最多');
+    unmount();
+    render(composer({ topicId: 'pictures' }));
+    fireEvent.paste(box(), { clipboardData: { files: [new File(['x'], 'a.exe'), ...many('b.png', 'image/png')], getData: () => '' } });
+    expect(await screen.findByText('图15.png')).toBeTruthy();
+    expect(adoptPasted.mock.calls[0]![0]).toHaveLength(16);
+  });
 });
 
 describe('what belongs to one topic', () => {

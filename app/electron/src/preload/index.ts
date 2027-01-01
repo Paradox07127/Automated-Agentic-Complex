@@ -5,7 +5,7 @@ import { installCollaboration } from './collaboration.ts';
 import { MEDIA_ROLE, PANEL_ROLE } from '../common/capture.ts';
 import { installCapture } from './capture.ts';
 import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
-import { MAX_SCOPE_FILES, PREVIEW_LAYER } from '../../../../protocol/ui-bridge/shell.mts';
+import { PREVIEW_LAYER } from '../../../../protocol/ui-bridge/shell.mts';
 import { pastedImages } from '../common/adoption.ts';
 import { applyPage, type PageAppearance } from '../common/appearance.ts';
 import type { Boot, Reply } from '../common/bridge.ts';
@@ -87,10 +87,7 @@ if (boot) {
       },
       boot.surface === 'main' ? {
         // getPathForFile gives '' for a File the page built itself, which main drops.
-        adopt: (files: File[]) => {
-          const batch = Array.prototype.slice.call(files, 0, MAX_SCOPE_FILES) as File[];
-          return ipcRenderer.invoke(FILES_ADOPT, batch.map(f => webUtils.getPathForFile(f)));
-        },
+        adopt: (files: File[]) => ipcRenderer.invoke(FILES_ADOPT, files.map(f => webUtils.getPathForFile(f))),
         release: (handle: string) => ipcRenderer.invoke(FILES_RELEASE, handle),
         paste: (items: unknown[]) => ipcRenderer.invoke(FILES_PASTE, pastedImages(items)),
       } : undefined,
