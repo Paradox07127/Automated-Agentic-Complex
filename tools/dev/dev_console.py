@@ -13,9 +13,9 @@ Arguments are passed on to the shell after the default ones (SHELL_ARGS), except
                       the renderer's hello when a character is drawn, prints one DEV-CONSOLE-CHECK line and
                       stops everything
   --help, -h          prints this and exits
-A start that fails before the shell runs and agentd answers (a step, or a config error in the shell's log) prints one
-line and exits 1."""
-from contextlib import closing
+A start that fails before the shell runs and agentd answers (a step, a config error in the shell's log, a shell that
+ended, an agentd that is not ready after two minutes) prints one line and exits 1."""
+from contextlib import closing, suppress
 from datetime import datetime
 import functools
 import http.client
@@ -74,7 +74,7 @@ RENDERER = 'private/renderer'
 
 
 def voice_engine():
-    # The staging script replaces this directory on every launch, including a temporary --check.
+    # The staging script replaces its folders in here on every launch, including a temporary --check.
     return STATE_DIR.parent / 'voice-engine'
 
 
@@ -112,7 +112,6 @@ def size_of(path):
 PYTHON = CATALOG = None
 # How long --check waits for each step, in seconds.
 CHECK_SECONDS = {'vite': 1800, 'builds': 1800, 'agentd health': 120, 'renderer hello': 120}
-CREATE_NEW_PROCESS_GROUP = 0x200
 # Hosts a request may name (DNS rebinding).
 HOSTS = {f'{h}:{PORT}' for h in ('127.0.0.1', 'localhost')}
 ORIGINS = {'http://' + h for h in HOSTS}
@@ -249,14 +248,20 @@ def shell_command(checkout, args, platform=sys.platform):
             *rest]
 
 
-def group_kwargs(platform=sys.platform):
-    """Popen kwargs for a child in its own group; on Windows that also keeps the console's Ctrl-C from it."""
-    return {'creationflags': CREATE_NEW_PROCESS_GROUP} if platform == 'win32' else {'start_new_session': True}
+def end_group(proc):
+    """Kills what is left in the group that _spawn gave proc, also after proc itself has ended."""
+    if sys.platform == 'win32':
+        fifo_lock.release_child(proc)
+    else:
+        with suppress(ProcessLookupError, PermissionError):  # Darwin: EPERM for zombies only
+            os.killpg(proc.pid, signal.SIGKILL)
 
 
 def wait_for_web():
     deadline = time.time() + 60
     while not web_listening():
+        if COMPONENTS['web'].snapshot()['phase'] == 'preparing':  # npm still installs the packages
+            deadline = time.time() + 60
         if time.time() > deadline:
             raise OSError(f'vite is not listening on port {WEB_PORT} after 60 s')
         time.sleep(0.5)
@@ -274,30 +279,34 @@ class Component:
         self.built = None
         self.mark = 0
         self.lock = threading.Lock()
+        # Held through a whole start or stop: between its stop and its start, another start could run a second process.
+        self.turn = threading.RLock()
 
     def snapshot(self):
         with self.lock:
             phase = self.phase
             if (self.name == 'shell' and phase == 'running' and self.proc and self.proc.poll() is None
+                    and os.environ.get(fifo_lock.variable('gpu')) != '1'  # else this console runs inside the lock
                     and (gpu := fifo_lock.holders('gpu', LOCK_DIR))
-                    and not any(h['label'].startswith('devconsole:') for h in gpu)):
+                    and not any(h['pid'] == self.proc.pid for h in gpu)):
                 phase = 'gpuHold'
             return {'name': self.name, 'phase': phase, 'checkout': self.checkout, 'started': self.started, 'args': self.args,
                     'built': self.built, 'pid': self.proc.pid if self.proc and self.proc.poll() is None else None}
 
     def start(self, checkout, args=None):
-        self.stop()
-        heads = {t['path']: t['head'] for t in worktrees()}
-        with self.lock:
-            self.generation += 1
-            self.checkout, self.phase, self.started = checkout, 'preparing', time.time()
-            self.built = {self.name: heads.get(checkout)}
-            if self.name == 'shell':
-                self.built.update({part: heads.get(path) for part, path in PARTS.items()})
-                self.mark = size_of(companion_log())
-            if args is not None:
-                self.args = list(args)
-            generation = self.generation
+        with self.turn:
+            self.stop()
+            heads = {t['path']: t['head'] for t in worktrees()}
+            with self.lock:
+                self.generation += 1
+                self.checkout, self.phase, self.started = checkout, 'preparing', time.time()
+                self.built = {self.name: heads.get(checkout)}
+                if self.name == 'shell':
+                    self.built.update({part: heads.get(path) for part, path in PARTS.items()})
+                    self.mark = size_of(companion_log())
+                if args is not None:
+                    self.args = list(args)
+                generation = self.generation
         threading.Thread(target=self._run, args=(generation, Path(checkout)), daemon=True).start()
 
     def _spawn(self, generation, command, **kw):
@@ -307,26 +316,33 @@ class Component:
             with self.log.open('ab') as log:
                 log.write(f'\n$ {" ".join(map(str, command))}\n'.encode())
                 log.flush()
-                self.proc = subprocess.Popen([str(c) for c in command], stdout=log, stderr=subprocess.STDOUT,
-                                             stdin=subprocess.DEVNULL, **group_kwargs(), **kw)
+                # Its own group; on Windows a job, which also ends with this console.
+                group = {} if sys.platform == 'win32' else {'start_new_session': True}
+                self.proc = fifo_lock.start_child([str(c) for c in command], stdout=log, stderr=subprocess.STDOUT,
+                                                  stdin=subprocess.DEVNULL, **group, **kw)
             return self.proc
 
     def _run(self, generation, checkout):
         try:
             for command, kw, mode in self.steps(checkout):
                 if mode == 'call':
+                    if generation != self.generation:
+                        return
                     command()
                     continue
                 proc = self._spawn(generation, command, **kw)
                 if proc is None:
                     return
-                if mode == 'wait' and proc.wait() != 0:
-                    return self._finish(generation, f'failed(exit {proc.returncode})')
                 if mode == 'run':
                     with self.lock:
                         if generation == self.generation:
                             self.phase = 'running'
-                    proc.wait()
+                proc.wait()
+                # Now, not in stop(): once the group is empty, its number can become another program's.
+                end_group(proc)
+                if mode == 'wait' and proc.returncode != 0:
+                    return self._finish(generation, f'failed(exit {proc.returncode})')
+                if mode == 'run':
                     return self._finish(generation, 'stopped' if proc.returncode in (0, -signal.SIGTERM) else f'failed(exit {proc.returncode})')
         except (OSError, ValueError, KeyError) as e:
             self._finish(generation, f'failed({e})')
@@ -384,32 +400,29 @@ class Component:
             (shell_command(checkout, self.args, platform), {'env': env}, 'run'),
         ]
 
-    def stop(self, platform=sys.platform):
-        with self.lock:
-            self.generation += 1
-            proc, self.proc = self.proc, None
-            shell = self.name == 'shell' and self.phase == 'running'
-            self.phase = 'stopped'
-        if proc and proc.poll() is None and platform == 'win32':
-            # No signals or process groups: the whole tree at once, so the shell does not stop its children in order.
-            subprocess.run(['taskkill', '/T', '/F', '/PID', str(proc.pid)], capture_output=True)
-            proc.wait()
-        elif proc and proc.poll() is None:
-            try:
-                # fifo_lock.py passes the SIGTERM to the launcher, which quits the app in order; killing the group would not.
-                if shell:
-                    os.kill(proc.pid, signal.SIGTERM)
-                else:
-                    os.killpg(proc.pid, signal.SIGTERM)
-                # Past fifo_lock's own deadline: killed sooner, it would leave the launcher's group running.
-                proc.wait(timeout=fifo_lock.STOP_S + 2 * fifo_lock.POLL_S)
-            except (ProcessLookupError, subprocess.TimeoutExpired):
-                pass
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            proc.wait()
+    def stop(self):
+        with self.turn:
+            with self.lock:
+                self.generation += 1
+                proc, self.proc = self.proc, None
+                shell = self.name == 'shell' and self.phase == 'running'
+                self.phase = 'stopped'
+            if proc and proc.poll() is None:
+                try:
+                    if sys.platform == 'win32':
+                        # No signals: the whole tree at once, so the shell does not stop its children in order.
+                        end_group(proc)
+                    # fifo_lock.py passes the SIGTERM to the launcher, which quits the app in order; killing the group would not.
+                    elif shell:
+                        os.kill(proc.pid, signal.SIGTERM)
+                    else:
+                        os.killpg(proc.pid, signal.SIGTERM)
+                    # Past fifo_lock's own deadline: killed sooner, it would leave the launcher's group running.
+                    proc.wait(timeout=fifo_lock.STOP_S + 2 * fifo_lock.POLL_S)
+                except (ProcessLookupError, subprocess.TimeoutExpired):
+                    pass
+                end_group(proc)
+                proc.wait()
 
 
 COMPONENTS = {name: Component(name) for name in ('web', 'shell', 'review')}
@@ -738,7 +751,7 @@ def agentd_health():
         connection.request('GET', '/health')
         value = json.loads(connection.getresponse().read())
         return value if isinstance(value, dict) else None
-    except (OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):
         return None
     finally:
         connection.close()
@@ -768,15 +781,23 @@ def startup_failure(log_start):
     """Why the start failed; None while it has not."""
     for name in ('web', 'shell'):
         component = COMPONENTS[name]
-        if (phase := component.snapshot()['phase']).startswith('failed'):
-            return f'{name} {phase}; log {component.log}'
+        with component.lock:
+            phase, ended = component.phase, component.phase == 'stopped' and component.proc  # stop() leaves no proc
+        if phase.startswith('failed') or ended:
+            return f'{name} {"ended" if ended else phase}; log {component.log}'
     return next((f'shell config: {line.strip()}; log {companion_log()}'
                  for line in tail(companion_log(), LOG_TAIL, log_start).splitlines() if 'ERROR config' in line), None)
 
 
 def watch_startup(server, log_start, failed):
-    while not (shell_running() and agentd_ready()):
-        if failure := startup_failure(log_start):
+    up = None  # since when the shell has been running
+    # monotonic: the clock that stands still while the Mac sleeps.
+    while not ((running := shell_running()) and agentd_ready()):
+        up = (up or time.monotonic()) if running else None
+        failure = startup_failure(log_start)
+        if not failure and up and time.monotonic() - up > CHECK_SECONDS['agentd health']:
+            failure = f'agentd not ready within {CHECK_SECONDS["agentd health"]} s; log {LOGS["agentd"]}'
+        if failure:
             print(f'dev console: {failure}', file=sys.stderr, flush=True)
             failed.append(failure)
             server.shutdown()
@@ -858,9 +879,15 @@ def main(argv=None):
         check_isolated(SUPPORT_DIR, STATE_DIR, args)
     except Refused as e:
         sys.exit(f'dev console: {e}')
-    CATALOG = CATALOG or dev_catalog()
     if check:
+        CATALOG = CATALOG or dev_catalog()
         sys.exit(run_check(tmp, args))
+    # The port first: a second console ends here, before dev_catalog() replaces the library the first one uses.
+    # On Windows SO_REUSEADDR would let the second one take the port too.
+    http.server.ThreadingHTTPServer.allow_reuse_address = sys.platform != 'win32'
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
+    server.daemon_threads = True
+    CATALOG = CATALOG or dev_catalog()
     RUN.mkdir(parents=True, exist_ok=True)
     # agentd keeps the voice base beside its state dir; an APFS clone of the installed app's saves a 2.6 GB download.
     voice_base = STATE_DIR.parent / 'voice-base'
@@ -868,8 +895,6 @@ def main(argv=None):
     installed_base = (Path.home() / ids['agentd_state']).parent / 'voice-base'
     if sys.platform == 'darwin' and not voice_base.exists() and installed_base.is_dir():
         subprocess.run(['cp', '-c', '-R', str(installed_base), str(voice_base)], check=True)
-    server = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
-    server.daemon_threads = True
     stop = lambda *_: threading.Thread(target=server.shutdown).start()  # noqa: E731
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)

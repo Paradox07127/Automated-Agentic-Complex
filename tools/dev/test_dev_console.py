@@ -1,13 +1,16 @@
-from contextlib import closing, redirect_stdout
+from contextlib import closing, redirect_stderr, redirect_stdout
 import io
 import json
 import os
 from pathlib import Path
+import runpy
 import shutil
+import signal
 import socket
 import sqlite3
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -152,11 +155,19 @@ class ShellTest(unittest.TestCase):
     def test_a_build_is_not_shown_as_waiting_for_the_gpu(self):
         shell = dc.Component('shell')
         shell.proc = mock.Mock(pid=1, poll=lambda: None)
-        with mock.patch.object(dc.fifo_lock, 'holders', return_value=[{'label': 'gate'}]):
-            shell.phase = 'preparing'
-            self.assertEqual(shell.snapshot()['phase'], 'preparing')
-            shell.phase = 'running'
-            self.assertEqual(shell.snapshot()['phase'], 'gpuHold')
+        with mock.patch.object(dc.fifo_lock, 'holders') as holders, mock.patch.dict(os.environ):
+            os.environ.pop('LOCK_HELD_gpu', None)
+            # The second is another console's shell.
+            for label, pid, running in (('gate', 2, 'gpuHold'), ('devconsole:main', 2, 'gpuHold'), ('devconsole:main', 1, 'running')):
+                holders.return_value = [{'label': label, 'pid': pid}]
+                for phase, shown in (('preparing', 'preparing'), ('running', running)):
+                    shell.phase = phase
+                    with self.subTest(label=label, pid=pid, phase=phase):
+                        self.assertEqual(shell.snapshot()['phase'], shown)
+            # The console runs inside a lock its caller holds: the shell takes no ticket of its own.
+            holders.return_value = [{'label': 'gate', 'pid': 2}]
+            os.environ['LOCK_HELD_gpu'] = '1'
+            self.assertEqual(shell.snapshot()['phase'], 'running')
 
     def test_a_check_requires_a_handshake_only_for_a_rendered_character(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -186,6 +197,141 @@ class ShellTest(unittest.TestCase):
             config = dc.shell_config(None, dc.ROOT, dc.ROOT, platform)
             self.assertEqual(Path(config['gsv_server']), server)
             self.assertEqual({'proactive_speech', 'system_notifications', 'sense_input_counts', 'plugins'} & config.keys(), set())
+
+
+class StartTest(unittest.TestCase):
+    def component(self, steps):
+        component = dc.Component('web')
+        component.log = Path(self.enterContext(tempfile.TemporaryDirectory())) / 'web.log'
+        component.steps = lambda _checkout: steps
+        return component
+
+    def test_two_starts_at_once_leave_one_process(self):
+        component = self.component([([sys.executable, '-c', 'import time; time.sleep(60)'], {}, 'run')])
+        spawned, spawn, calls, second = [], component._spawn, [], threading.Event()
+
+        def record(*args, **kw):
+            spawned.append(spawn(*args, **kw))
+            return spawned[-1]
+
+        def worktrees():
+            # Both starts have stopped what ran before; the second goes on once the first has its process.
+            calls.append(1)
+            if len(calls) == 1:
+                second.wait(1)
+                return []
+            second.set()
+            deadline = time.time() + 1
+            while not spawned and time.time() < deadline:
+                time.sleep(0.01)
+            return []
+
+        component._spawn = record
+        with mock.patch.object(dc, 'worktrees', worktrees):
+            starts = [threading.Thread(target=component.start, args=(str(dc.ROOT),)) for _ in range(2)]
+            for start in starts: start.start()
+            for start in starts: start.join()
+        self.addCleanup(lambda: [proc.kill() for proc in spawned if proc])
+        deadline = time.time() + 5
+        while component.phase != 'running' and time.time() < deadline:
+            time.sleep(0.01)
+        component.stop()
+        self.assertEqual([proc for proc in spawned if proc and proc.poll() is None], [])
+
+    def test_what_a_failed_step_left_running_ends_with_it(self):
+        pid = Path(self.enterContext(tempfile.TemporaryDirectory())) / 'pid'
+        wrapper = ('import pathlib, subprocess, sys\n'
+                   'child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])\n'
+                   'pathlib.Path(sys.argv[1]).write_text(str(child.pid), encoding="utf-8")\n'
+                   'sys.exit(3)')
+        component = self.component([([sys.executable, '-c', wrapper, pid], {}, 'wait')])
+        component._run(component.generation, dc.ROOT)
+        self.assertEqual(component.phase, 'failed(exit 3)')
+        left, deadline = int(pid.read_text(encoding='utf-8')), time.time() + 5
+        while (alive := dc.fifo_lock.alive(left)) and time.time() < deadline:
+            time.sleep(0.05)
+        if alive:
+            os.kill(left, signal.SIGTERM)
+        self.assertFalse(alive)
+
+    def test_a_shell_that_ends_or_an_agentd_that_never_answers_ends_the_console(self):
+        for code, stopped, reported in (('pass', False, 'shell ended'), ('pass', True, None),
+                                        ('import time; time.sleep(60)', False, 'agentd')):
+            shell, server, failed = self.component([([sys.executable, '-c', code], {}, 'run')]), mock.Mock(), []
+            shell.name, shell.phase = 'shell', 'preparing'
+            self.addCleanup(shell.stop)
+            run = threading.Thread(target=shell._run, args=(shell.generation, dc.ROOT), daemon=True)
+            run.start()
+            if code == 'pass':
+                run.join()
+            if stopped:
+                shell.stop()
+            with self.subTest(code=code, stopped=stopped), redirect_stderr(io.StringIO()), \
+                    mock.patch.multiple(dc, COMPONENTS={'web': dc.Component('web'), 'shell': shell}, agentd_health=lambda: None,
+                                        companion_log=lambda: shell.log, LOCK_DIR=shell.log.parent,
+                                        CHECK_SECONDS={**dc.CHECK_SECONDS, 'agentd health': 0.5}):
+                watch = threading.Thread(target=dc.watch_startup, args=(server, 0, failed), daemon=True)
+                watch.start()
+                watch.join(3)
+                self.assertEqual(len(failed), 1 if reported else 0)
+                if reported:
+                    self.assertIn(reported, failed[0])
+                    server.shutdown.assert_called_once()
+                # Ends the watcher that rightly still waits.
+                with mock.patch.multiple(dc, shell_running=lambda: True, agentd_ready=lambda: True):
+                    watch.join(3)
+
+    def test_a_start_stopped_while_it_prepares_writes_no_config(self):
+        wrote = mock.Mock()
+        component = self.component([(lambda: component.stop(), {}, 'call'), (wrote, {}, 'call')])
+        component._run(component.generation, dc.ROOT)
+        wrote.assert_not_called()
+
+    def test_the_shell_waits_for_vite_as_long_as_its_packages_install(self):
+        web = mock.Mock()
+        web.snapshot.side_effect = lambda: {'phase': 'preparing' if clock[0] < 600 else 'running'}
+        clock = [0]
+        fake = mock.Mock(time=lambda: clock[0], sleep=lambda _: clock.__setitem__(0, clock[0] + 30))
+        with mock.patch.multiple(dc, time=fake, COMPONENTS={'web': web}, web_listening=lambda: clock[0] > 620):
+            dc.wait_for_web()
+        with mock.patch.multiple(dc, time=fake, COMPONENTS={'web': web}, web_listening=lambda: False), self.assertRaises(OSError):
+            dc.wait_for_web()
+
+    def test_an_answer_cut_off_is_no_health(self):
+        with socket.create_server(('127.0.0.1', 0)) as agentd:
+            def answer():
+                connection, _ = agentd.accept()
+                with connection:
+                    connection.recv(4096)
+                    connection.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n{}')
+            threading.Thread(target=answer, daemon=True).start()
+            with mock.patch.object(dc, 'AGENTD_PORT', agentd.getsockname()[1]):
+                self.assertIsNone(dc.agentd_health())
+
+    def test_a_second_console_leaves_the_first_ones_library_alone(self):
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (tmp / 'voice-base').mkdir()
+        with socket.create_server(('127.0.0.1', 0)) as first, mock.patch.object(dc, 'dev_catalog') as dev_catalog, \
+                mock.patch.multiple(dc, PORT=first.getsockname()[1], RUN=tmp, STATE_DIR=tmp / 'agentd-state', SUPPORT_DIR=tmp / 'support',
+                                    PYTHON=None, CATALOG=None):
+            with self.assertRaises(OSError):
+                dc.main([])
+        dev_catalog.assert_not_called()
+
+
+class VoiceEngineTest(unittest.TestCase):
+    def test_staging_replaces_its_own_folders_and_keeps_what_else_is_there(self):
+        out = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for name in ('bin', 'text-frontend', 'breeze', 'photos'):
+            (out / name).mkdir()
+        script = Path(dc.__file__).with_name('voice_engine.py')
+        builds = ('gsv_server_macos', 'gsv_server_windows', 'breeze_server_macos', 'breeze_server_windows')
+        sys.path.insert(0, str(dc.ROOT / 'tools/release'))
+        import build_components
+        with mock.patch.multiple(build_components, **{name: mock.Mock(side_effect=ValueError('no build')) for name in builds}), \
+                mock.patch.object(sys, 'argv', [str(script), str(out)]), redirect_stdout(io.StringIO()):
+            runpy.run_path(str(script), run_name='__main__')
+        self.assertEqual([path.name for path in out.iterdir()], ['photos'])
 
 
 class ReviewTest(unittest.TestCase):

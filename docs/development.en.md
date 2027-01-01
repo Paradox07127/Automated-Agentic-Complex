@@ -170,7 +170,7 @@ Dev Console: run the same command in a session with a desktop (`py -3 -I tools\d
 
 - The helper is built with `app\helpers\windows\build.bat`; the renderer `efw.exe` is a private component, and the `avatar_executable` in config.json points to it.
 - The shell runs `app\electron\node_modules\electron\dist\electron.exe` directly.
-- Components are stopped with `taskkill /T /F /PID`, which ends the whole process tree, so the shell has no time to stop the renderer, agentd and the helper in order. Child processes are in their own process groups and the console's Ctrl-C reaches only the console, which stops the shell and vite in order.
+- Each component runs in its own job object. Stopping it ends the whole process tree at once, so the shell has no time to stop the renderer, agentd and the helper in order. The components also end when the console itself is ended. Child processes are in their own process groups and the console's Ctrl-C reaches only the console, which stops the shell and vite in order.
 - The installed-app data check looks at `%APPDATA%\local.agenticcomplex.companion`, `%APPDATA%\Agentic Complex` and `%LOCALAPPDATA%\Agentic Complex`.
 
 To run the shell by hand, config.json must have `agentd_dir`, `python` and `agentd_port`; to draw characters it also needs `avatar_app` (the renderer's directory) and `avatar_executable` (`efw.exe`); without `support_dir` and `agentd_state_dir` it uses the folder config.json is in and `agentd/` inside it; to go on with the installed app’s data, name its folders in the two fields. See [Electron shell · Windows differences](architecture/shell.en.md#windows-differences) for the shell's other differences from macOS.
