@@ -171,15 +171,11 @@ class ObservationService:
         if not self.allowed(requires,own_page) or attention is not None and attention.blacklist.hides(meta): return None
         return {**self._row(ident,row[0],'screen_keyframe',requires,meta,''),'revision':row[3],'image':row[4]}
 
-    def read(self, observation_id, offset=0, max_chars=16000, query=None, part='text', *, own_page=False):
-        if offset<0 or not 256<=max_chars<=64000 or part not in ('text','metadata'): raise ValueError('invalid_observation_range')
+    def read(self, observation_id, offset=0, max_chars=16000, *, own_page=False):
+        if offset<0 or not 256<=max_chars<=64000: raise ValueError('invalid_observation_range')
         ident,row = observation_id,self.get(observation_id,own_page=own_page)
         if row is None: return {'error':{'code':'source_unavailable'}}
-        text = row['text'] if part=='text' else dump(row['metadata'])
-        if query:
-            found = text.casefold().find(query.casefold())
-            if found<0: return {'observation_id':ident,'matches':[],'total_chars':len(text)}
-            offset = max(0,found-500)
+        text = row['text']
         return {'observation_id':ident,'revision':row['revision'],'text':text[offset:offset+max_chars],
                 'offset':offset,'total_chars':len(text),'next_offset':offset+max_chars if offset+max_chars<len(text) else None,
                 'source_sha256':row['revision']}
@@ -249,7 +245,7 @@ class ObservationService:
         if row is None: return {'error':{'code':'source_unavailable'}}
         base = self._before(ident)
         previous = self.get(base) if base else None
-        changed = ''.join(difflib.unified_diff((previous['text'] if previous else '').splitlines(True),row['text'].splitlines(True),n=3))
+        changed = '\n'.join(difflib.unified_diff((previous['text'] if previous else '').splitlines(),row['text'].splitlines(),n=3,lineterm=''))
         return {'observation_id':ident,'previous_id':base,'text':changed[offset:offset+max_chars],
             'total_chars':len(changed),'next_offset':offset+max_chars if offset+max_chars<len(changed) else None,
             'previous_available':previous is not None}

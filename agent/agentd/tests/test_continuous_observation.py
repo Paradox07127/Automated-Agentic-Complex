@@ -176,9 +176,8 @@ class ObservationTests(unittest.TestCase):
         self.ready();text='first line\n'+('x'*99+'\n')*2000+'the end'
         before=self.record(text);after=self.record(text+' of it')
         self.assertEqual(self.o.read(after,offset=len(text),max_chars=256)['text'],' of it')
-        self.assertEqual(self.o.read(after,query='the END of')['offset'],len(text)-len('the end')-500)
         told=self.o.changes(after)
-        self.assertEqual((told['previous_id'],told['previous_available'],told['text'].endswith('+the end of it')),(before,True,True))
+        self.assertEqual((told['previous_id'],told['previous_available'],told['text'].endswith('\n-the end\n+the end of it')),(before,True,True))
         self.assertEqual(self.o.changes(before)['previous_id'],None)
         [segment]=self.server.timeline.segments()
         self.assertEqual({len(r['tree']['text']) for r in self.server.timeline.records(segment['segment'])},{32000},'a summary reads the start')

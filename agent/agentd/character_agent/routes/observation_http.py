@@ -23,8 +23,7 @@ def sources(h, service):
 
 @_read
 def source(h, service, ident):
-    return service.read(ident, offset=int(h.arg('offset', 0)), max_chars=int(h.arg('max_chars', 16000)),
-                        query=h.arg('query'), part=h.arg('part', 'text'), own_page=True)
+    return service.read(ident, offset=int(h.arg('offset', 0)), max_chars=int(h.arg('max_chars', 16000)), own_page=True)
 
 
 @_read
