@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge, type PointerState, type Unsubscribe } from '../../../bridge';
 
 const hovers = new Set<(p: PointerState) => void>();
@@ -33,6 +33,11 @@ export function useHover<T extends HTMLElement>() {
   const ref = useRef<T | null>(null);
   const [mouse, setMouse] = useState(false);
   const [pointer, setPointer] = useState(false);
+  // An element that goes from under the mouse sends no mouseleave.
+  const attach = useCallback((el: T | null) => {
+    ref.current = el;
+    if (!el) setMouse(false);
+  }, []);
 
   useEffect(
     () =>
@@ -46,6 +51,7 @@ export function useHover<T extends HTMLElement>() {
 
   return {
     ref,
+    attach,
     hovered: mouse || pointer,
     handlers: { onMouseEnter: () => setMouse(true), onMouseLeave: () => setMouse(false) },
   };

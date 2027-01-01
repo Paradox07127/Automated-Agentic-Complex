@@ -5,7 +5,6 @@ import { AgentdCallError, get, post, seg } from '../../bridge/agentd';
 import type { CharacterRuntimeResponse, TurnCancelResponse } from '../../bridge/agentd-routes.generated';
 import { collapseCard } from '../../bridge/stackWatch';
 import { completeReminder } from '../../data/reminders';
-import { opensFiles } from '../../data/runtime';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { versionOf, type CardAction } from '../../domain';
 import { canRetry } from '../../domain/replyFailure';
@@ -29,7 +28,7 @@ import { NoticeStrip, StripOut, type NoticeTone } from './bubble/NoticeStrip';
 import { pickShown, type Shown } from './bubble/rank';
 import { isLong, Talk } from './bubble/Talk';
 import { sayOrWhy } from './bubble/why';
-import { useBubbleCards } from './bubble/useBubbleCards';
+import { opens, useBubbleCards } from './bubble/useBubbleCards';
 import { CARD_W, useCardWidth } from './bubble/useCardWidth';
 import { useCollapse } from './bubble/useCollapse';
 import { useHover } from './bubble/useHover';
@@ -171,7 +170,7 @@ export function BubbleRoot() {
   const [stopped, setStopped] = useBrief<string>(NOTICE_MS);
   const [feedbackError, setFeedbackError] = useState<{ id: string; reason: string } | null>(null);
   const [actionError, setActionError] = useBrief<string>(NOTICE_MS);
-  const { ref: hoverRef, hovered: pointed, handlers } = useHover<HTMLDivElement>();
+  const { ref: hoverRef, attach, hovered: pointed, handlers } = useHover<HTMLDivElement>();
   // Words being selected keep the window as the pointer on it does, wherever the pointer went.
   const selected = useSelected(input.lend, input.takeBack);
   const hovered = pointed || selected;
@@ -192,21 +191,20 @@ export function BubbleRoot() {
   }
   // After useSpeech: the shell replays the events that woke the bubble to the first `/feed` subscriber alone.
   const cards = useBubbleCards(plugins.personal_agent);
-  const [engine, setEngine] = useState<string>();
   // When her engine was last mended, epoch s: a line that failed before it can be sent again.
   const [mendedAt, setMendedAt] = useState<number | null>(null);
+  const talks = state?.plugins.includes('light_ai') === true;
   useEffect(() => {
+    if (!talks) return;
     let newest = 0;
     const read = (mine = ++newest) => void get<CharacterRuntimeResponse>('/character/runtime').then((r) => {
-      if (mine !== newest) return;
-      setMendedAt(r.mended_at);
-      setEngine(r.routes.chat.backend);
+      if (mine === newest) setMendedAt(r.mended_at);
     }, logError);
     read();
     return getBridge().feed.subscribe((e) => {
       if (e.event === 'runtime') read();
     }, () => read());
-  }, []);
+  }, [talks]);
   const typing = input.open != null;
   // 对话气泡 off, or so: her lines and thoughts draw nothing here, and her own go unread once finished.
   const quiet = state?.showBubble === false || performing;
@@ -217,7 +215,7 @@ export function BubbleRoot() {
   /** Files let go on the talk go where a drop on her does; of those left because her engine opens none it says so as the chat's does. */
   const takeFiles = (files: File[]) => {
     const refused = (reason: string, danger: boolean) => setDecideNote({ text: t('chat:composer.noAttach', { reason }), danger });
-    void getBridge().desktop.drop(files, !state || opensFiles(state.plugins.includes('personal_agent'), engine)).then(
+    void opens(plugins.personal_agent).then((agent) => getBridge().desktop.drop(files, agent)).then(
       (taken) => taken || refused(offReason('personal_agent'), false),
       (e: unknown) => refused(reasonOrOff(e), true),
     );
@@ -248,7 +246,6 @@ export function BubbleRoot() {
   useMountedLog('bubble');
 
   const bridge = getBridge();
-  const openChat = (id: string) => bridge.window.openMain(`/chat?turn=${encodeURIComponent(id)}`);
   const go = (to: NavTarget) => bridge.window.openMain(navRoute(to));
   const stopFailed = (e: unknown) => setActionError(t('bubble.stopFailed', { reason: reasonOrOff(e) }));
   // 停止 ends the line in agentd (a side line's spares the foreground run) and her voice while it plays; ✕ only hides the line.
@@ -339,10 +336,18 @@ export function BubbleRoot() {
   });
   /** Her own line or thought put away unseen goes to agentd's 未读, which the status chip counts. */
   const putUnread = (item: UnreadItem) => post('/desktop/inbox/unread', item).then(() => void reported.current.add(item.id));
-  /** The same for a line that is not drawn: agentd is asked until it keeps it, or the line's conversation is deleted. */
-  const keepUnseen = (b: Bar, since = deleted.length) => void putUnread(itemOf(b)).catch(() => setTimeout(() => {
-    if (!forgotten.current.slice(since).some((d) => d.conversation === null || d.conversation === b.conversation)) keepUnseen(b, since);
-  }, lingerMs(b.text)));
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
+  /** The same for a line that is not drawn: agentd is asked until it keeps or refuses it, or the line's conversation is deleted. */
+  const keepUnseen = (b: Bar, since = deleted.length) => void putUnread(itemOf(b)).catch((e: unknown) => {
+    if (e instanceof AgentdCallError && e.status >= 400 && e.status < 500) return logError(e);
+    setTimeout(() => {
+      if (here.current && !forgotten.current.slice(since).some((d) => d.conversation === null || d.conversation === b.conversation)) keepUnseen(b, since);
+    }, lingerMs(b.text));
+  });
   const unseen = (id: string) => !seen.current.has(id) && !reported.current.has(id)
     && state?.playback?.[voiceOf.current.get(id) ?? ''] !== 'ended';
   const docked = anchor.docked && SUBTITLE.includes(anchor.docked) ? anchor.docked : null;
@@ -407,6 +412,16 @@ export function BubbleRoot() {
   const fresh = before.filter((b) => !beforeSeen.current.includes(b));
   beforeSeen.current = before;
   const reopened = again && pick === `again:${again.kind}:${again.id}` ? again : null;
+  // Opening took it out of 未读: one that another replaces before it showed goes back.
+  const opened = useRef<{ item: UnreadItem; shown: boolean } | null>(null);
+  useEffect(() => {
+    const last = opened.current;
+    if (last?.item !== again) {
+      opened.current = again && { item: again, shown: false };
+      if (last && again && !last.shown) void putUnread(last.item).catch(logError);
+    }
+    if (reopened && opened.current) opened.current.shown = true;
+  }, [again, reopened]);
   const current = lineShown ? bar.id : reopened?.id ?? null;
   // With 对话气泡 off she is heard while the user writes to her, and a failed line always.
   const hearing = !quiet || (typing && !performing);
@@ -547,7 +562,7 @@ export function BubbleRoot() {
       talk.clear();
     }
     setRest(false);
-    setAgain(null);
+    if (reopened) setAgain(null);
     held.current = false;
     putRows(typing ? herRows.filter((r) => !isLive(r.bar)) : herRows);
   };
@@ -692,7 +707,7 @@ export function BubbleRoot() {
         onOverflow={() => setOver(current)}
         go={go}
         retryOf={retryOf}
-        onRead={openChat}
+        onRead={(id) => go({ page: 'chat', turn: id })}
         onReply={windowed || (said && (replyTo || say.onClose)) ? answer : null}
         vote={vote}
         onStop={saysNow ? stop : null}
@@ -741,7 +756,7 @@ export function BubbleRoot() {
   return (
     <div ref={rootRef} className={styles.root} style={{ ...sizing, ...bubbleAlpha(state) }} data-mode={(sizing && shown?.mode) ?? undefined} data-surface-root="bubble" data-side={anchor.side}>
       {subtitled && (
-        <div ref={subHover.ref} {...subHover.handlers} className={styles.sub}>
+        <div ref={subHover.attach} {...subHover.handlers} className={styles.sub}>
           <Subtitle
             bar={bar}
             side={side}
@@ -757,12 +772,12 @@ export function BubbleRoot() {
           />
           {alert(actionError)}
           {stopNote}
-          {!ask && decideLine}
+          {!ask && !cards.drop && decideLine}
           {voteFailed(bar.id)}
         </div>
       )}
       {shown && (
-        <div ref={hoverRef} {...handlers} className={leaving ? styles.leaving : shown.card && shown.asked ? styles.both : undefined} inert={leaving} aria-hidden={leaving || undefined}>
+        <div ref={attach} {...handlers} className={leaving ? styles.leaving : shown.card && shown.asked ? styles.both : undefined} inert={leaving} aria-hidden={leaving || undefined}>
           {leaving && <StripOut root={hoverRef} leaveMs={LEAVE_MS} />}
           {shown.card}
           {/* Beside the input a press on an approval or a drop's card leaves the keyboard there. */}

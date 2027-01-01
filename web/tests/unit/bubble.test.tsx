@@ -487,6 +487,34 @@ describe('a drop on her', () => {
     expect(screen.getByRole('alert').textContent).toBe('无法附带文件。这不是本机文件');
   });
 
+  it('on the talk window goes by her engine, also one read only after the drop', async () => {
+    let answer: (r: AgentdResponse<unknown>) => void = () => {};
+    const h = mount({ 'GET /character/runtime': () => new Promise((r) => (answer = r)) });
+    await h.push.state(state());
+    const dropped = vi.spyOn(h.bridge.desktop, 'drop').mockResolvedValue(true);
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
+    await act(async () => void fireEvent.drop(talk('capsule')!, { dataTransfer: { types: ['Files'], files: [new File(['x'], 'a.pdf')] } }));
+    await act(async () => answer({ status: 200, body: { mended_at: 0, routes: { chat: { backend: 'claude' } } } }));
+    expect(dropped.mock.calls.map(([, agent]) => agent)).toEqual([true]);
+  });
+
+  it('says why files were left once, on its card, beside her line under the subtitle bar', async () => {
+    const h = mount({ 'POST /agent/scopes': scope([]) });
+    await agentOn(h);
+    vi.spyOn(h.bridge.desktop, 'drop').mockResolvedValue(false);
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
+    await act(async () => void fireEvent.drop(talk('capsule')!, { dataTransfer: { types: ['Files'], files: [new File(['x'], 'a.pdf')] } }));
+    const why = screen.getByRole('status').textContent!;
+    await act(async () => void fireEvent.keyDown(box(), { key: 'Escape' }));
+    await h.push.anchor({ panel: 'bubble', state: 'settled', side: 'left', docked: 'fullscreen', toHead: null, room: { width: 500, height: 400 } });
+    await h.push.line('l1', '早。', { final: true });
+    expect(document.querySelector('[data-subtitle]')).not.toBeNull();
+    expect(screen.getAllByText(why)).toHaveLength(1);
+    await h.push.cards(drop(PDF));
+    expect(card()).not.toBeNull();
+    expect(screen.getAllByText(why)).toHaveLength(1);
+  });
+
   it('that did not go out keeps its card and says why', async () => {
     const h = mount({ 'POST /agent/scopes': scope([]) });
     await agentOn(h);
@@ -580,6 +608,7 @@ describe('what the user writes', () => {
     let mended_at: number | null = null;
     const h = mount({ 'GET /character/runtime': async () => ({ status: 200, body: { mended_at, routes: { chat: { ready: true, error: null } } } }) });
     vi.spyOn(h.bridge.desktop, 'say').mockResolvedValue({ ok: true, line: 'u1' });
+    await h.push.state(state());
     await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     await send('你好');
     await h.push.accepted('u1');
@@ -973,6 +1002,36 @@ describe('what she says', () => {
     expect(screen.queryByText(item.text)).toBeNull();
   });
 
+  it('goes in its time after one that was closed under the pointer', async () => {
+    vi.useFakeTimers();
+    const h = mount();
+    await h.push.state(state());
+    await h.push.line('l1', '早。', { final: true });
+    await act(async () => void fireEvent.mouseEnter(talk('bubble')!));
+    await click('关闭', talk('bubble')!);
+    await run(1000);
+    expect(document.querySelector('[data-talk]')).toBeNull();
+    await h.push.line('l2', '晚。', { final: true });
+    expect(said('晚。')).not.toBeNull();
+    await run(20_000);
+    expect(said('晚。')).toBeNull();
+  });
+
+  it('opened from the unread while she speaks goes back there when another takes its place before it showed', async () => {
+    const h = mount();
+    const item = (id: string) => ({ kind: 'line' as const, id, text: `第 ${id} 句`, conversation_id: 'topic' });
+    await h.push.state(state());
+    await h.push.line('now', '我正在说');
+    await h.push.command({ kind: 'reopen', item: item('1') });
+    await h.push.command({ kind: 'reopen', item: item('2') });
+    expect(h.posted(UNREAD)).toEqual([item('1')]);
+    await h.push.line('now', '', { final: true });
+    await click('关闭', talk('bubble')!);
+    expect(said('第 2 句')).toBeTruthy();
+    await h.push.command({ kind: 'reopen', item: item('3') });
+    expect(h.posted(UNREAD)).toEqual([item('1')]);
+  });
+
   it('on her own goes unread when its time passes while the user is away, and stays while agentd cannot keep it', async () => {
     vi.useFakeTimers();
     const answers: AgentdResponse<unknown>[] = [{ status: 0, body: null, error: { code: 'offline' } }];
@@ -1152,6 +1211,22 @@ describe('while she dances', () => {
     expect(posted()).toEqual(['d2', 'd2']);
   });
 
+  it.each<[string, AgentdResponse<unknown>, number]>([
+    ['again after agentd was away, until the bubble is gone', { status: 0, body: null, error: { code: 'offline' } }, 2],
+    ['once when agentd refuses it', { status: 400, body: { error: 'invalid_request' } }, 1],
+  ])('asks agentd to keep an unseen line %s', async (_name, answer, asked) => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const h = mount({ 'POST /desktop/inbox/unread': answer });
+    await h.push.state(state({ performing: true }));
+    await h.push.line('d2', '要不要歇一下？', { final: true, reason: OWN });
+    await run(8000);
+    expect(h.posted('/desktop/inbox/unread')).toHaveLength(asked);
+    cleanup();
+    await run(60_000);
+    expect(h.posted('/desktop/inbox/unread')).toHaveLength(asked);
+  });
+
   it('a late answer to a closed input leaves the talk of the one open now', async () => {
     const h = mount();
     let answered = (_: SayResult) => {};
@@ -1235,6 +1310,16 @@ describe('while she dances', () => {
     await h.push.line('o1', '', { final: true, error: 'timeout', reason: OWN });
     expect(h.posted('/desktop/inbox/unread')).toEqual([]);
   });
+});
+
+it('reads her engine only while AI 对话 runs', async () => {
+  const h = mount();
+  const reads = () => vi.mocked(h.bridge.agentd.request).mock.calls.filter(([, path]) => path === '/character/runtime').length;
+  await h.push.state(state({ plugins: [] }));
+  await h.push.event('runtime', { revision: 2 });
+  expect(reads()).toBe(0);
+  await h.push.state(state());
+  expect(reads()).toBe(1);
 });
 
 describe('the shell\'s own notices', () => {

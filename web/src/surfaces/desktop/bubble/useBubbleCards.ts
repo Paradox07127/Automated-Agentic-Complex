@@ -32,7 +32,7 @@ async function scopeOf(card: DropCard, agent: boolean): Promise<DropScope | null
 }
 
 /** Whether her engine opens files and pages; one that cannot be read counts as one that opens none. */
-const opens = async (tasks: boolean) => tasks || get<CharacterRuntimeResponse>('/character/runtime').then((r) => opensFiles(false, r.routes.chat.backend), () => false);
+export const opens = async (tasks: boolean) => tasks || get<CharacterRuntimeResponse>('/character/runtime').then((r) => opensFiles(false, r.routes.chat.backend), () => false);
 
 /** Whether her web access is on at all: 读网页 needs it. */
 const webOn = () => get<CharacterRuntimeResponse>('/character/runtime').then((r) => r.web.search_via !== null, () => false);
