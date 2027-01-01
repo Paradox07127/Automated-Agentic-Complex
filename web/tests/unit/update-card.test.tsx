@@ -1,15 +1,19 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import type { ChainLinks } from '../../src/bridge';
+import type { CharacterBindingResponse } from '../../src/bridge/agentd-routes.generated';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { MockRoute } from '../../src/mock/types';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { setNavRouter } from '../../src/shell/nav';
 import { mountPage } from './mountPage';
+import { pluginsReset, setPlugins } from './plugins';
 
 let bridge: AgenticComplexBridge;
 afterEach(() => {
   cleanup();
+  pluginsReset();
   delete window.agenticComplex;
   window.location.hash = '';
   vi.restoreAllMocks();
@@ -65,37 +69,154 @@ it("puts the new version's in place of the user's by dropping the user's own, th
   expect(sent(/voice\/breeze$/)[0]).toMatchObject({ tuning: { reference_id: null, emotion_references: {} } });
 });
 
+/** Her links as agentd keeps them, and a voice save that fails while `lost`. */
+function keeps(links: ChainLinks) {
+  const held = { links, lost: false };
+  vi.spyOn(bridge.avatar.motionChain, 'apply').mockImplementation(async (p) => (held.links = p.links!));
+  const request = bridge.agentd.request;
+  vi.spyOn(bridge.agentd, 'request').mockImplementation(((method: string, path: string, body?: unknown) => {
+    if (held.lost && method === 'PUT' && /voice\/breeze$/.test(path)) throw new Error('lost');
+    // What the renderer plays by leaves out a link to a motion she lacks for now and one the user cleared.
+    return path.startsWith('/behavior/motion_edits') ? Promise.resolve({ status: 200, body: { links: { think_a: { hold_seconds: 3 } }, chain_links: held.links } }) : (request as (...args: unknown[]) => unknown)(method, path, body);
+  }) as never);
+  return held;
+}
+const persona = async () => ((await bridge.agentd.request('GET', '/characters/si/binding')).body as CharacterBindingResponse).persona.overrides;
+const idle = (card: HTMLElement) => waitFor(() => expect(key(card, '全部用新版的')).toHaveProperty('disabled', false));
+const undo = async () => click(await screen.findByRole('button', { name: '撤销' }));
+
 it("gives the user's own back when the last change is undone, one that failed halfway too", async () => {
   const card = await mount('updated');
-  const { avatar } = bridge;
+  const { motionOverrides } = bridge.avatar;
   const overrides = { relationship: '同事', tone_rules: ['句子短一点。'], temper: { joy: 0.7 } };
   await bridge.agentd.request('PUT', '/characters/si/binding', { persona: { overrides } });
-  const pools = { 'session.done': [{ clip: 'pat_a', weight: 4 }] }, links = { think_a: { hold_seconds: 3 }, ponder_start: { next: 'wave_a', exit: null }, gone_a: { next: 'think_a' } };
-  vi.spyOn(avatar.motionOverrides, 'get').mockResolvedValue({ pools, blend_in: {} });
-  const weights = vi.spyOn(avatar.motionOverrides, 'set').mockResolvedValue({ adjusted: [] });
-  const chain = vi.spyOn(avatar.motionChain, 'apply').mockResolvedValue({});
+  const over = { pools: { 'session.done': [{ clip: 'pat_a', weight: 4 }], 'session.thinking': [{ clip: 'think_a', weight: 0.5 }] }, blend_in: {} };
+  await motionOverrides.set('si', over);
+  const links = { think_a: { hold_seconds: 3 }, ponder_start: { next: 'wave_a', exit: null }, gone_a: { next: 'think_a' } };
+  const held = keeps(links);
+
+  await click(key(card, '全部用新版的'));
+  await idle(card);
+  expect(held.links).toEqual({ think_a: links.think_a, ponder_start: { exit: null }, gone_a: links.gone_a });
+  await undo();
+  await idle(card);
+  expect({ over: await motionOverrides.get('si'), links: held.links, persona: await persona() }).toEqual({ over, links, persona: overrides });
+
+  held.lost = true;
+  await click(key(card, '全部用新版的'));
+  await idle(card);
+  expect(await persona()).toEqual({ relationship: '同事' });
+  await undo();
+  await idle(card);
+  expect({ over: await motionOverrides.get('si'), links: held.links, persona: await persona() }).toEqual({ over, links, persona: overrides });
+});
+
+it('keeps what the user changed after a save when that save is undone', async () => {
+  const card = await mount('updated');
+  const { motionOverrides } = bridge.avatar;
+  await bridge.agentd.request('PUT', '/characters/si/binding', { persona: { overrides: { relationship: '同事', tone_rules: ['句子短一点。'], temper: { joy: 0.7 } } } });
+  await bridge.agentd.request('PUT', '/characters/si/voice/breeze', { tuning: { reference_id: 'reference-2', emotion_references: { happy: 'reference-1' } } });
+  await motionOverrides.set('si', { pools: { 'session.done': [{ clip: 'pat_a', weight: 4 }], 'session.thinking': [{ clip: 'think_a', weight: 0.5 }], 'user.greet': [{ clip: 'pat_a', weight: 2 }] }, blend_in: {} });
+  const held = keeps({ ponder_start: { next: 'wave_a' } });
+  await click(key(card, '全部用新版的'));
+  await idle(card);
+
+  await motionOverrides.set('si', { pools: { 'session.done': [{ clip: 'pat_a', weight: 1 }, { clip: 'wave_a', weight: 3 }], 'session.thinking': [{ clip: 'think_a', weight: 7 }] }, blend_in: { wave_a: 0.4 } });
+  held.links = { think_a: { hold_seconds: 9 } };
+  await bridge.agentd.request('PUT', '/characters/si/binding', { persona: { overrides: { relationship: '朋友', temper: { hurt: 0.5 } } } });
+  await bridge.agentd.request('PUT', '/characters/si/voice/breeze', { tuning: { reference_id: 'reference-3', temperature: 0.6 } });
+  await undo();
+  await idle(card);
+  expect(await motionOverrides.get('si')).toEqual({ pools: { 'session.done': [{ clip: 'pat_a', weight: 4 }, { clip: 'wave_a', weight: 3 }], 'session.thinking': [{ clip: 'think_a', weight: 7 }] }, blend_in: { wave_a: 0.4 } });
+  expect(held.links).toEqual({ think_a: { hold_seconds: 9 }, ponder_start: { next: 'wave_a' } });
+  expect(await persona()).toEqual({ relationship: '朋友', tone_rules: ['句子短一点。'], temper: { hurt: 0.5, joy: 0.7 } });
+  expect(sent(/voice\/breeze$/).at(-1)).toMatchObject({ tuning: { reference_id: 'reference-3', temperature: 0.6, emotion_references: { happy: 'reference-1' } } });
+});
+
+it('takes back every part of a save that it can, and offers the rest again', async () => {
+  const card = await mount('updated');
+  const { motionOverrides } = bridge.avatar;
+  const overrides = { tone_rules: ['句子短一点。'], temper: { joy: 0.7 } };
+  await bridge.agentd.request('PUT', '/characters/si/binding', { persona: { overrides } });
+  const over = { pools: { 'session.done': [{ clip: 'pat_a', weight: 4 }], 'session.thinking': [{ clip: 'think_a', weight: 0.5 }] }, blend_in: {} };
+  await motionOverrides.set('si', over);
+  keeps({ ponder_start: { next: 'wave_a' } });
+  await click(key(card, '全部用新版的'));
+  await idle(card);
+  vi.spyOn(motionOverrides, 'get').mockRejectedValueOnce(new Error('lost'));
+  await undo();
+  await idle(card);
+  expect(await persona()).toEqual(overrides);
+  const saves = sent(/binding$/).length;
+  await undo();
+  await idle(card);
+  expect(await motionOverrides.get('si')).toEqual(over);
+  expect(sent(/binding$/)).toHaveLength(saves);
+});
+
+it("leaves a motion out of her package's own list where the user has none of theirs any more", async () => {
+  const scene = { key: 'session.thinking', kind: 'event', posture: 'stand', group: 'session.thinking' };
+  const update = { from: '1.2.104', version: '1.2.105', package_key: 'si@1.2.105#0', motions: 0, scenes: 0, persona: false, gone: [], both: [],
+    added: [{ kind: 'motion', scene, clip: 'think_a', name: '思考', play: ['think_a'] }] };
+  const card = await mount('small', [{ method: 'GET', path: '/characters/:character_id/update', handler: () => ({ status: 200, body: { update } }) }]);
+  await click(key(row(card, /· 思考$/), '不要'));
+  await waitFor(async () => expect((await bridge.avatar.motionOverrides.get('si')).pools).toEqual({ 'session.thinking': [{ clip: 'ponder_start', weight: 2 }] }));
+});
+
+it('says so when she does not play the motion taken, and still takes it back', async () => {
+  const card = await mount('updated');
+  const { motionOverrides } = bridge.avatar;
+  await motionOverrides.set('si', { pools: { 'session.done': [{ clip: 'pat_a', weight: 4 }] }, blend_in: {} });
+  const reply = vi.spyOn(motionOverrides, 'set').mockResolvedValueOnce({ adjusted: [
+    { kind: 'pool', key: 'session.done', clip: 'other', reason: 'no_return' }, { kind: 'pool', key: 'session.done', clip: 'pat_a', reason: 'unknown_clip' }] });
+  await click(key(row(card, /· 点头$/), '用新版的'));
+  await screen.findByText(/^「点头」加到「.+」里不会播：她没有这个动作$/);
+  expect(screen.queryByText('已换成新版的')).toBeNull();
+  await idle(card);
+  reply.mockResolvedValueOnce({ adjusted: [{ kind: 'pool', key: 'session.done', reason: 'unknown_pool' }] });
+  await undo();
+  await screen.findByText('没有生效：角色包里没有这个触发，或者它不能改');
+});
+
+it('reads the motions of the table again after a save', async () => {
+  const card = await mount('updated');
+  const actions = vi.spyOn(bridge.avatar, 'actions');
+  await click(key(row(card, /· 点头$/), '用新版的'));
+  await waitFor(() => expect(actions).toHaveBeenCalled());
+});
+
+it('offers no listening while the voice feature is off', async () => {
+  const update = { from: '1.2.104', version: '1.2.105', package_key: 'si@1.2.105#0', motions: 0, scenes: 0, persona: false, gone: [], added: [],
+    both: [{ kind: 'voice', service: 'breeze_cpp', use: '', mine: 'reference-2', theirs: 'reference-1' }] };
+  const card = await mount('small', [{ method: 'GET', path: '/characters/:character_id/update', handler: () => ({ status: 200, body: { update } }) }]);
+  const listen = () => key(row(card, /^平时$/), '你的');
+  expect(listen().getAttribute('aria-disabled')).toBeNull();
+  act(() => setPlugins({ 'plugins.voice': false }));
+  expect(listen().getAttribute('aria-disabled')).toBe('true');
+});
+
+it('stays closed when a read of the card from before comes late', async () => {
+  let closed = false;
+  const update = { from: '1.2.104', version: '1.2.105', package_key: 'si@1.2.105#0', motions: 0, scenes: 0, persona: false, gone: [], added: [], both: [] };
+  const card = await mount('small', [
+    { method: 'GET', path: '/characters/:character_id/update', handler: () => ({ status: 200, body: { update: closed ? null : update } }) },
+    { method: 'DELETE', path: '/characters/:character_id/update', handler: () => ((closed = true), { status: 200, body: { ok: true } }) },
+  ]);
+  let answer!: (reply: unknown) => void;
+  const late = new Promise((resolve) => (answer = resolve));
   const request = bridge.agentd.request;
-  let lost = false;
-  vi.spyOn(bridge.agentd, 'request').mockImplementation(((method: string, path: string, body?: unknown) => {
-    if (lost && method === 'PUT' && /voice\/breeze$/.test(path)) throw new Error('lost');
-    return path.startsWith('/behavior/motion_edits') ? Promise.resolve({ status: 200, body: { links: { think_a: { hold_seconds: 3 } }, chain_links: links } }) : (request as (...args: unknown[]) => unknown)(method, path, body);
-  }) as never);
-
-  await click(key(card, '全部用新版的'));
-  await waitFor(() => expect(sent(/voice\/breeze$/)).toHaveLength(1));
-  // What the renderer plays by leaves out a link to a motion she lacks for now and one the user cleared.
-  expect(chain.mock.lastCall![0].links).toEqual({ think_a: links.think_a, ponder_start: { exit: null }, gone_a: links.gone_a });
-  await click(await screen.findByRole('button', { name: '撤销' }));
-  await waitFor(() => expect(sent(/voice\/breeze$/)).toHaveLength(2));
-  const given = { weights: weights.mock.lastCall![1], links: chain.mock.lastCall![0].links, persona: sent(/binding$/).at(-1) };
-  expect(given).toEqual({ weights: { pools, blend_in: {} }, links, persona: { persona: { overrides } } });
-
-  lost = true;
-  await waitFor(() => expect(key(card, '全部用新版的')).toHaveProperty('disabled', false));
-  await click(key(card, '全部用新版的'));
-  await click(await screen.findByRole('button', { name: '撤销' }));
-  await waitFor(() => expect(sent(/binding$/)).toHaveLength(4));
-  expect(sent(/binding$/).at(-1)).toEqual({ persona: { overrides } });
+  const held = vi.fn(() => late);
+  vi.spyOn(bridge.agentd, 'request').mockImplementation(((method: string, path: string, body?: unknown) =>
+    method === 'GET' && /\/update$/.test(path) && held.mock.calls.length === 0 ? held() : (request as (...args: unknown[]) => unknown)(method, path, body)) as never);
+  act(() => void window.dispatchEvent(new Event('visibilitychange')));
+  await waitFor(() => expect(held).toHaveBeenCalled());
+  await click(key(card, '知道了'));
+  await waitFor(() => expect(document.querySelector('[data-update-card]')).toBeNull());
+  await act(async () => {
+    answer({ status: 200, body: { update } });
+    await new Promise((shown) => setTimeout(shown, 20)); // the query client tells its readers in a later task
+  });
+  expect(document.querySelector('[data-update-card]')).toBeNull();
 });
 
 it('names the new recording as the choice when the user has recordings of their own, which would speak without one', async () => {

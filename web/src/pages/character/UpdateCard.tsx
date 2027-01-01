@@ -9,8 +9,10 @@ import type { LibraryChange } from '../../bridge/character';
 import { ROSTER_KEY } from '../../data/roster';
 import i18next from '../../i18n';
 import type { Toast } from '../../shell/feedback';
+import { usePlugins } from '../../shell/plugins';
 import { Btn, IconBtn, MoreLines } from '../../ui';
 import { failText } from './BreezeVoice';
+import { readGraph } from './graph/graph';
 import { triggerName } from './graph/layout';
 import { oftenOf, type Pool } from './graph/pools';
 import { failed } from './operatorScene';
@@ -33,76 +35,143 @@ export const useUpdate = (character: string, enabled: boolean) =>
 
 const without = <T extends object>(from: T, keys: readonly string[]): T => Object.fromEntries(Object.entries(from).filter(([k]) => !keys.includes(k))) as T;
 
-/** What gives the user's own back, one for each save made. */
-type Back = (() => Promise<unknown>)[];
+const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** `now` with what a save made of `before` into `after` taken back; what the user changed again since stays. */
+function takeBack<T extends object>(now: T, before: T, after: T): T {
+  const out = { ...now } as Record<string, unknown>, was = before as Record<string, unknown>, made = after as Record<string, unknown>;
+  for (const key of new Set([...Object.keys(was), ...Object.keys(made)])) {
+    const [at, old, put] = [out[key], was[key], made[key]];
+    if (same(old, put)) continue;
+    if (record(old) || record(put)) out[key] = takeBack(at ?? {}, old ?? {}, put ?? {});
+    else if (same(at, put)) {
+      if (key in was) out[key] = old;
+      else delete out[key];
+    }
+  }
+  return out as T;
+}
+
+/** What came of a save: what takes each part of it back, and what of it she does not play, in words. */
+interface Saved {
+  back: ((saved: Saved) => Promise<unknown>)[];
+  refused: string[];
+}
+
+/** Saves what `edit` makes of the user's own. */
+async function change<T extends object>(saved: Saved, read: () => Promise<T>, write: (to: T, saved: Saved) => Promise<unknown>, edit: (own: T) => T) {
+  const before = await read();
+  const after = edit(before);
+  await write(after, saved);
+  saved.back.push(async (undone) => write(takeBack(await read(), before, after), undone));
+}
 
 /** Drops the user's own of every one of `rows`, which puts the new version's in its place, through the saves their own pages use. */
-async function takeTheirs(character: string, packageKey: string, rows: Both[], back: Back) {
-  const { avatar } = getBridge();
+async function takeTheirs(character: string, packageKey: string, rows: Both[], saved: Saved) {
   const of = <K extends Kind>(kind: K) => rows.filter((r): r is Extract<Both, { kind: K }> => r.kind === kind);
-  const motions = of('motion');
-  if (motions.length > 0) await setWeights(character, motions.map((r) => ({ pool: r.scene.key, clip: r.clip, weight: r.theirs })), back);
   const chains = of('link');
   if (chains.length > 0) {
-    const { chain_links: own } = await get<BehaviorMotionEditsResponse>(`/behavior/motion_edits?character_id=${seg(character)}`);
-    const links: ChainLinks = { ...own };
-    for (const r of chains) {
-      links[r.clip] = without(links[r.clip] ?? {}, r.fields);
-      if (Object.keys(links[r.clip]!).length === 0) delete links[r.clip];
-    }
-    const apply = (all: ChainLinks) => avatar.motionChain.apply({ character, package_key: packageKey, links: all, edits: [] });
-    await apply(links);
-    back.push(() => apply(own));
+    await change(
+      saved,
+      () => get<BehaviorMotionEditsResponse>(`/behavior/motion_edits?character_id=${seg(character)}`).then((r): ChainLinks => r.chain_links),
+      (links) => getBridge().avatar.motionChain.apply({ character, package_key: packageKey, links, edits: [] }),
+      (own) => {
+        const links = { ...own };
+        for (const r of chains) {
+          links[r.clip] = without(links[r.clip] ?? {}, r.fields);
+          if (Object.keys(links[r.clip]!).length === 0) delete links[r.clip];
+        }
+        return links;
+      },
+    );
   }
+  // After the links: which motions a scene takes depends on them.
+  const motions = of('motion');
+  if (motions.length > 0) await setWeights(character, motions.map((r) => ({ ...r, weight: r.theirs })), saved);
   const [fields, temper] = [of('persona'), of('temper')];
   if (fields.length + temper.length > 0) {
-    const { overrides: own } = (await get<CharacterBindingResponse>(`/characters/${seg(character)}/binding`)).persona;
-    const overrides = without(own, fields.map((r) => r.field));
-    if (overrides.temper) {
-      const named = (part: string) => temper.filter((r) => r.part === part).map((r) => r.field);
-      const kept = without(overrides.temper, named('scale'));
-      if (kept.reactions) kept.reactions = without(kept.reactions, named('reactions'));
-      if (kept.likes) kept.likes = without(kept.likes, named('likes'));
-      overrides.temper = without(kept, (['reactions', 'likes'] as const).filter((part) => Object.keys(kept[part] ?? {}).length === 0));
-      if (Object.keys(overrides.temper).length === 0) delete overrides.temper;
-    }
-    const write = (persona: { overrides: typeof own } | null) => put(`/characters/${seg(character)}/binding`, { persona });
-    await write(Object.keys(overrides).length ? { overrides } : null);
-    back.push(() => write({ overrides: own }));
+    await change(
+      saved,
+      () => get<CharacterBindingResponse>(`/characters/${seg(character)}/binding`).then((r) => r.persona.overrides),
+      (overrides) => put(`/characters/${seg(character)}/binding`, { persona: Object.keys(overrides).length ? { overrides } : null }),
+      (own) => {
+        const overrides = without(own, fields.map((r) => r.field));
+        if (overrides.temper) {
+          const named = (part: string) => temper.filter((r) => r.part === part).map((r) => r.field);
+          const kept = without(overrides.temper, named('scale'));
+          if (kept.reactions) kept.reactions = without(kept.reactions, named('reactions'));
+          if (kept.likes) kept.likes = without(kept.likes, named('likes'));
+          overrides.temper = without(kept, (['reactions', 'likes'] as const).filter((part) => Object.keys(kept[part] ?? {}).length === 0));
+          if (Object.keys(overrides.temper).length === 0) delete overrides.temper;
+        }
+        return overrides;
+      },
+    );
   }
   const clips = of('voice');
   if (clips.some((r) => r.service === 'gsv_cpp')) {
-    const { tuning } = await readCharacterVoice(character);
-    const write = (to: typeof tuning) => put(`/characters/${seg(character)}/voice`, { tuning: to });
-    await write({ ...tuning, reference_id: null });
-    back.push(() => write(tuning));
+    await change(
+      saved,
+      () => readCharacterVoice(character).then((r) => r.tuning),
+      (tuning) => put(`/characters/${seg(character)}/voice`, { tuning }),
+      (own) => ({ ...own, reference_id: null }),
+    );
   } else if (clips.length > 0) {
-    const { tuning } = await readBreezeVoice(character);
-    const write = (to: typeof tuning) => put(`/characters/${seg(character)}/voice/breeze`, { tuning: to });
     const plain = clips.find((r) => r.use === ''), emotions = clips.filter((r) => r.use !== '');
     const voice = await readVoiceBinding(character);
     // Without a choice she speaks in the user's own recordings before her package's.
     const recorded = voice !== null && (await readBreezeReferences(character, voice.language)).some((r) => r.source === 'user');
-    await write({
-      ...tuning,
-      ...(plain && { reference_id: recorded ? plain.theirs : null }),
-      emotion_references: { ...without(tuning.emotion_references ?? {}, emotions.map((r) => r.use)), ...(recorded && Object.fromEntries(emotions.map((r) => [r.use, r.theirs]))) },
-    });
-    back.push(() => write(tuning));
+    await change(
+      saved,
+      () => readBreezeVoice(character).then((r) => r.tuning),
+      (tuning) => put(`/characters/${seg(character)}/voice/breeze`, { tuning }),
+      (own) => ({
+        ...own,
+        ...(plain && { reference_id: recorded ? plain.theirs : null }),
+        emotion_references: { ...without(own.emotion_references ?? {}, emotions.map((r) => r.use)), ...(recorded && Object.fromEntries(emotions.map((r) => [r.use, r.theirs]))) },
+      }),
+    );
   }
 }
 
-/** Sets how often her triggers draw a clip; null takes it out. */
-async function setWeights(character: string, rows: { pool: string; clip: string; weight: number | null }[], back: Back) {
-  const { motionOverrides } = getBridge().avatar;
-  const over = await motionOverrides.get(character);
-  const pools = { ...over.pools };
-  for (const { pool, clip, weight } of rows) {
-    const rest = (pools[pool] ?? []).filter((e) => e.clip !== clip);
-    pools[pool] = weight === null ? rest : [...rest, { clip, weight }];
+/** Takes back each part of a save on its own; those that fail stay in `undone` for another try. */
+async function giveBack(back: Saved['back'], undone: Saved) {
+  const failures: unknown[] = [];
+  for (const give of back) {
+    await give(undone).catch((e: unknown) => {
+      failures.push(e);
+      undone.back.push(give);
+    });
   }
-  await motionOverrides.set(character, { ...over, pools });
-  back.push(() => motionOverrides.set(character, over));
+  if (failures.length > 0) throw failures[0];
+}
+
+/** Sets how often her triggers draw a clip; null takes it out. */
+async function setWeights(character: string, rows: (Pick<Added, 'scene' | 'clip' | 'name'> & { weight: number | null })[], saved: Saved) {
+  const { motionOverrides } = getBridge().avatar;
+  const scenes = new Set(rows.map((r) => r.scene.key));
+  const read = async () => {
+    const { pools, blend_in } = await motionOverrides.get(character);
+    // A scene the user changed nothing of is not among the overrides: it plays as her package has it.
+    const shown = [...scenes].every((key) => pools[key]) ? [] : ((await readGraph(character))?.pools ?? []);
+    const own = Object.fromEntries([...scenes].map((key) => [key, shown.find((p) => p.key === key)?.clips ?? []]));
+    return { blend_in, pools: Object.fromEntries(Object.entries({ ...own, ...pools }).map(([key, has]) => [key, Object.fromEntries(has.map((e) => [e.clip, e.weight]))])) };
+  };
+  const write = async ({ blend_in, pools }: Awaited<ReturnType<typeof read>>, { refused }: Saved) => {
+    const { adjusted } = await motionOverrides.set(character, { blend_in, pools: Object.fromEntries(Object.entries(pools).map(([key, has]) => [key, Object.entries(has).map(([clip, weight]) => ({ clip, weight }))])) });
+    for (const a of adjusted) {
+      if (a.kind !== 'pool') continue;
+      const row = rows.find((r) => r.scene.key === a.key && (a.reason === 'unknown_pool' || a.clip === r.clip));
+      if (!row) continue;
+      refused.push(a.reason === 'unknown_pool' ? i18next.t('motions:pool.adjusted') : i18next.t('motions:graph.wontPlay', { name: row.name, pool: sceneOf(row), reason: i18next.t(`motions:pool.refused.${a.reason}`) }));
+    }
+  };
+  await change(saved, read, write, (own) => {
+    const pools = { ...own.pools };
+    for (const { scene: { key }, clip, weight } of rows) pools[key] = { ...without(pools[key]!, [clip]), ...(weight !== null && { [clip]: weight }) };
+    return { ...own, pools };
+  });
 }
 
 interface UpdateCardProps {
@@ -123,30 +192,34 @@ export function UpdateCard({ character, name, update: u, lostLook, change, onUnd
   const { t } = useTranslation(['character', 'common']);
   const qc = useQueryClient();
   const player = usePcmPlayer();
+  const { voice } = usePlugins();
   const asked = useRef(0);
   const [busy, setBusy] = useState(false);
   const [compared, setCompared] = useState<string | null>(null);
   const why = { disabled: busy || blocked !== null, ...(blocked !== null && { disabledReason: blocked }) };
 
   /** `done`: what the notice with 撤销 says. */
-  const save = (what: string, done: string, run: (back: Back) => Promise<unknown>) => {
-    const back: Back = [];
-    const undo = () => back.length > 0 && { action: { label: t('common:actions.undo'), onClick: () => save(t('common:actions.undo'), '', async () => { for (const give of back) await give(); }) } };
+  const save = (what: string, done: string, run: (saved: Saved) => Promise<unknown>) => {
+    const saved: Saved = { back: [], refused: [] };
+    const undo = () => saved.back.length > 0 && { action: { label: t('common:actions.undo'), onClick: () => save(t('common:actions.undo'), '', (undone) => giveBack(saved.back, undone)) } };
     setBusy(true);
-    void run(back)
+    void run(saved)
       .then(
-        () => back.length > 0 && toast(done, { ...undo() }),
+        () => {
+          if (saved.refused.length > 0) toast([...new Set(saved.refused)].join('\n'), { severity: 'warning', ...undo() });
+          else if (saved.back.length > 0) toast(done, { ...undo() });
+        },
         (e: unknown) => toast(t('scene.failed', { what, reason: failText(e) }), { severity: 'danger', ...undo() }),
       )
       .then(() => {
-        for (const key of ['motion-overrides', 'motion-graph', 'persona', 'voice']) void qc.invalidateQueries({ queryKey: ['character', key, character] });
+        for (const key of ['motion-overrides', 'motion-graph', 'motions', 'persona', 'voice']) void qc.invalidateQueries({ queryKey: ['character', key, character] });
         void qc.invalidateQueries({ queryKey: ROSTER_KEY });
         return qc.invalidateQueries({ queryKey: updateKey(character) });
       })
       .finally(() => setBusy(false));
   };
-  const take = (rows: Both[]) => save(t('update.take'), t('update.taken'), (back) => takeTheirs(character, u.package_key, rows, back));
-  const leaveOut = (rows: Added[]) => save(t('update.leaveOut'), t('update.leftOut'), (back) => setWeights(character, rows.map((r) => ({ pool: r.scene.key, clip: r.clip, weight: null })), back));
+  const take = (rows: Both[]) => save(t('update.take'), t('update.taken'), (saved) => takeTheirs(character, u.package_key, rows, saved));
+  const leaveOut = (rows: Added[]) => save(t('update.leaveOut'), t('update.leftOut'), (saved) => setWeights(character, rows.map((r) => ({ ...r, weight: null })), saved));
   const close = () => {
     setBusy(true);
     void del(`/characters/${seg(character)}/update?version=${encodeURIComponent(u.version)}`)
@@ -170,6 +243,8 @@ export function UpdateCard({ character, name, update: u, lostLook, change, onUnd
       size="xs"
       variant="ghost"
       icon={player.at === clip ? 'stop' : 'play'}
+      disabled={!voice}
+      disabledReason={t('voice.pluginOff')}
       onClick={() => {
         const n = ++asked.current;
         if (player.at === clip) return player.stop();
