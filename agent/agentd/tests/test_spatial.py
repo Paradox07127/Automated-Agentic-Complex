@@ -657,6 +657,8 @@ class MotionEditsServerTest(ServerCase):
         self.assertEqual(self.request("POST", "/character", {"id": cid})[0], 200)
 
     def put(self, character=None, **change):
+        if "motion_overrides" in change:
+            change["motion_overrides"] = {"package_key": self.server.characters.body(self.server.character).key_text, **change["motion_overrides"]}
         status, reply = self.request("PUT", self.PATH, {"character_id": character or self.server.character, **change})
         if status == 200:
             self.assertEqual(list(schema.problems(self.REPLY, reply)), [])
@@ -675,6 +677,9 @@ class MotionEditsServerTest(ServerCase):
         self.put(motion_overrides=self.OVERRIDES)
         self.assertEqual(spatial.chooser.pool_overrides["user.hover"], [], "an emptied list draws nothing")
         self.assertEqual(self.put("aster", motion_overrides=self.OVERRIDES), (409, {"error": "character_changed"}))
+        other = {"package_key": "demo@0", "pools": {"idle.t1": [{"clip": "wave", "weight": 1}]}, "blend_in": {}}
+        self.assertEqual(self.put(switches={"touch_tap": False}, motion_overrides=other), (409, {"error": "stale"}), "made on another package")
+        self.assertTrue(spatial.chooser.switches["touch_tap"])
         self.become("aster")
         self.assertFalse(spatial.chooser.pool_overrides)
         self.become(me)

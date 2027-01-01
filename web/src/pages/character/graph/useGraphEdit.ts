@@ -139,7 +139,7 @@ export function useGraphEdit(d: GraphEditDeps) {
         const sentAt = hist.current;
         const rows = changedRows(`graph:${d.character}`, taken, sent);
         // A chain its pool never plays says so in its own row (GraphInspector).
-        skipped = (await getBridge().avatar.motionOverrides.set(d.character, sent)).adjusted.filter((a) => a.kind !== 'pool' || a.reason === 'unknown_pool');
+        skipped = (await getBridge().avatar.motionOverrides.set(d.character, s.pack, sent)).adjusted.filter((a) => a.kind !== 'pool' || a.reason === 'unknown_pool');
         taken = sent;
         takenAt = sentAt;
         settled(rows);
@@ -152,20 +152,26 @@ export function useGraphEdit(d: GraphEditDeps) {
     } catch (e) {
       put(s, takenAt);
       setOverMarks(refused(e, s === session.current ? s.mark : null, changedRows(`graph:${d.character}`, taken, s.latest!)));
+      void deps.current.reread();
     } finally {
       s.latest = null;
       if (s === session.current) setShown(null);
     }
   };
 
-  /** Runs `f`, which does `what`, once the chain edits before it are done; false when it failed, which it says as sendOver does. */
-  const inTurn = (f: () => Promise<void>, mark: string | null, what: string): Promise<boolean> => {
+  /** Runs `f`, which does `what` to the package it was asked on, once the chain edits before it are done; false when it failed, which it
+   *  says as sendOver does. */
+  const inTurn = (f: (s: Session) => Promise<void>, mark: string | null, what: string): Promise<boolean> => {
+    const s = session.current;
     const about = [`graph:${d.character}:${what}`];
     setBusy(true);
-    const mine = turn.current.then(f).then(
+    const mine = turn.current.then(() => {
+      if (s !== session.current) throw { code: 'stale' };
+      return f(s);
+    }).then(
       () => (settled(about), setLinkMarks({}), true),
       async (e: unknown) => {
-        setLinkMarks(refused(e, mark, about));
+        setLinkMarks(refused(e, s === session.current ? mark : null, about));
         await deps.current.reread();
         return false;
       },
@@ -176,22 +182,20 @@ export function useGraphEdit(d: GraphEditDeps) {
     });
   };
   /** The links before and after `edits`, made on `from`, else on the ones kept now; taken whole or not at all. */
-  const apply = async (edits: ChainEdit[], from?: ChainLinks): Promise<[ChainLinks, ChainLinks]> => {
-    const s = session.current;
+  const apply = async (s: Session, edits: ChainEdit[], from?: ChainLinks): Promise<[ChainLinks, ChainLinks]> => {
     const { pack, links: before } = s;
     const after = await getBridge().avatar.motionChain.apply({ character: d.character, package_key: pack, ...(from && { links: from }), edits });
     s.links = after;
     await deps.current.reread();
     return [before, after];
   };
-  const place = async (e: ChainPlacement) => {
-    const s = session.current;
+  const place = async (s: Session, e: ChainPlacement) => {
     const last = hist.current.steps.slice(0, hist.current.at).findLast((x) => 'links' in x && x.key === null);
     const placed = last && 'placed' in last ? last.placed : undefined;
     const again = placed && e.op === 'replace' && placed.edit.chain === e.chain && placed.edit.index === e.index;
     const edit = again ? { ...placed.edit, clip: e.clip } : e;
     const on = again ? withHolds(placed.on, s.links) : s.links;
-    push(s, null, { links: await apply([edit], again ? on : undefined), placed: { on, edit } });
+    push(s, null, { links: await apply(s, [edit], again ? on : undefined), placed: { on, edit } });
   };
 
   const blocked = () => {
@@ -205,7 +209,7 @@ export function useGraphEdit(d: GraphEditDeps) {
     const step = steps[by > 0 ? at : at - 1]!;
     const side = by > 0 ? 1 : 0;
     if ('over' in step) void sendOver(step.over[side], null);
-    else if (!(await inTurn(async () => void (await apply([], step.links[side])), null, `step\n${step.time}`))) return;
+    else if (!(await inTurn(async (on) => void (await apply(on, [], step.links[side])), null, `step\n${step.time}`))) return;
     put(s, { steps, at: at + by });
   };
 
@@ -224,16 +228,12 @@ export function useGraphEdit(d: GraphEditDeps) {
     /** One chain edit; an index counts in the graph shown, so only a hold waits behind another edit. */
     edit: async (e: ChainEdit, mark: string | null = editMark(e)): Promise<boolean> => {
       if (e.op !== 'set' && blocked()) return false;
-      return inTurn(async () => {
-        if (e.op !== 'set') return place(e);
-        const s = session.current;
-        push(s, `hold\n${e.clip}`, { links: await apply([e]) });
+      return inTurn(async (s) => {
+        if (e.op !== 'set') return place(s, e);
+        push(s, `hold\n${e.clip}`, { links: await apply(s, [e]) });
       }, mark, editMark(e));
     },
-    restore: () => inTurn(async () => {
-      const s = session.current;
-      push(s, null, { links: await apply([], {}) });
-    }, null, 'restore'),
+    restore: () => inTurn(async (s) => push(s, null, { links: await apply(s, [], {}) }), null, 'restore'),
     undo: () => void move(-1),
     redo: () => void move(1),
   };

@@ -64,7 +64,7 @@ export function fakeMotion(character: () => string): Omit<MotionAvatarOps, 'prev
         mine(c);
         return copy(stored[c] ?? { pools: {}, blend_in: {} });
       },
-      set: async (c, o) => {
+      set: async (c, _packageKey, o) => {
         mine(c);
         stored[character()] = copy(o);
         return { adjusted: [] };

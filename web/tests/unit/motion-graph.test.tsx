@@ -104,6 +104,26 @@ describe('动作编排 › 改结构', () => {
     expect(MOTION_GRAPH.chains[PONDER]!.map((s) => s.clip)).toEqual([PONDER, FIDGET, PONDER_LOOP, WAVE]);
   });
 
+  it('does not restore the chains of the package that replaced hers while an edit before it was being sent', async () => {
+    await insertFidget();
+    let sent!: () => void;
+    const apply = vi.spyOn(bridge.avatar.motionChain, 'apply').mockReturnValueOnce(new Promise((r) => (sent = () => r({}))));
+    await pick(node(PONDER_END));
+    await openFold('替换或前插');
+    await click(within(cand(WAVE)).getByRole('button', { name: '替换' }));
+    await waitFor(() => expect(apply).toHaveBeenCalledOnce());
+    await click(screen.getByRole('button', { name: '恢复原样' }));
+    Object.assign(MOTION_GRAPH, { package_key: 'si@1.2.43#0' });
+    await refocus();
+    await waitFor(() => expect(isDisabled(screen.getByRole('button', { name: '撤销' }))).toBe(true));
+    await act(async () => {
+      sent();
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(apply).toHaveBeenCalledOnce();
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('没有改成：角色包刚被别处改过，已重新读取，请再改一次', { severity: 'danger', about: [expect.stringMatching(/^graph:/)] }));
+  });
+
   it('keeps the notice of an undo that was refused while something else is saved, until it is undone', async () => {
     toast.mockImplementation(pushToast);
     render(<ToastHost />);
@@ -283,9 +303,24 @@ describe('动作编排 › 触发和播放参数', () => {
     expect((often('思考中', THINK) as HTMLInputElement).value).toBe(before);
     expect(isDisabled(screen.getByRole('button', { name: '撤销' }))).toBe(true);
     for (const value of ['6', '7', '8', '9']) fireEvent.change(often('思考中', THINK), { target: { value } });
-    await waitFor(() => expect(set.mock.lastCall![1].pools['session.thinking']![0]!.weight).toBe(10));
+    await waitFor(() => expect(set.mock.lastCall![2].pools['session.thinking']![0]!.weight).toBe(10));
     await step('撤销');
     await waitFor(async () => expect((await stored()).pools).toEqual({}));
+  });
+
+  it('reads the new package when a change is refused as made on the one before it, and makes the next on it', async () => {
+    const set = vi.spyOn(bridge.avatar.motionOverrides, 'set').mockRejectedValueOnce({ code: 'stale' });
+    const read = vi.spyOn(bridge.avatar.motionOverrides, 'get');
+    await mount();
+    await toView('思考');
+    await pick(trigger('思考中'));
+    const drag = (v: string) => act(async () => void fireEvent.change(often('思考中', THINK), { target: { value: v } }));
+    Object.assign(MOTION_GRAPH, { package_key: 'si@1.2.43#0' });
+    await drag('7');
+    expect(within(inspector().querySelector<HTMLElement>(`[data-entry="${THINK}"]`)!).getByRole('alert').textContent).toBe('没有改成：角色包刚被别处改过，已重新读取，请再改一次');
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    await drag('8');
+    await waitFor(() => expect(set.mock.calls.map(([, key]) => key)).toEqual([KEY, 'si@1.2.43#0']));
   });
 
   it('sends nothing made on her old package once it is replaced, says so, and changes the new one only from what is kept of it', async () => {
@@ -311,7 +346,7 @@ describe('动作编排 › 触发和播放参数', () => {
     await waitFor(() => expect(value()).toBe('1'));
     expect(set).toHaveBeenCalledTimes(1);
     await drag('5');
-    await waitFor(() => expect(set.mock.lastCall![1].pools['session.thinking']).toEqual([{ clip: THINK, weight: 1 }, { clip: PONDER, weight: 2 }, { clip: FIDGET, weight: 1 }]));
+    await waitFor(() => expect(set.mock.lastCall![2].pools['session.thinking']).toEqual([{ clip: THINK, weight: 1 }, { clip: PONDER, weight: 2 }, { clip: FIDGET, weight: 1 }]));
   });
 
   it.each([
@@ -330,7 +365,7 @@ describe('动作编排 › 触发和播放参数', () => {
   it('says of a motion its trigger never plays why, leaves it out of the shares, and offers none like it', async () => {
     MOTION_GRAPH.refusals.stand![THINK] = 'stance_mismatch';
     try {
-      await bridge.avatar.motionOverrides.set('si', { pools: { 'idle.t1': [FIDGET, THINK, PAT].map((clip) => ({ clip, weight: 1 })) }, blend_in: {} });
+      await bridge.avatar.motionOverrides.set('si', KEY, { pools: { 'idle.t1': [FIDGET, THINK, PAT].map((clip) => ({ clip, weight: 1 })) }, blend_in: {} });
       await mount();
       await pick(trigger('站着 · 刚歇下'));
       expect(rows()).toEqual([[FIDGET, '50%', undefined], [THINK, undefined, '不会播：它开头的姿势和这里不一样'], [PAT, '50%', undefined]]);
@@ -401,7 +436,7 @@ describe('动作编排 › 触发和播放参数', () => {
   });
 
   it('saves a cleared blend over the stored set, whose other values stay', async () => {
-    await bridge.avatar.motionOverrides.set('si', { pools: {}, blend_in: { [PONDER_END]: 0.8, [IDLE]: 0.6 } });
+    await bridge.avatar.motionOverrides.set('si', KEY, { pools: {}, blend_in: { [PONDER_END]: 0.8, [IDLE]: 0.6 } });
     await mount();
     await toView('思考');
     const pane = await pick(node(PONDER_END));

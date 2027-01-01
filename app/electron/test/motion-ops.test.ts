@@ -69,10 +69,10 @@ test('a chain played while her renderer stays away says that the connection is l
 test('a change of her pools, chains or switches goes to agentd and, from its answer, to the renderer, without a restart', async () => {
   const chain = { package_key: 'si@1.2.42#1', links: {}, edits: [{ op: 'set', clip: 'A_think_loop', hold: 3 }] };
   await shell(async (f) => {
-    assert.deepEqual(await f.call('avatar.motionOverrides.set', 'si', OVERRIDES), { adjusted: EDITS.adjusted });
+    assert.deepEqual(await f.call('avatar.motionOverrides.set', 'si', 'si@1.2.42#1', OVERRIDES), { adjusted: EDITS.adjusted });
     assert.deepEqual(await f.call('avatar.motionChain.apply', { character: 'si', ...chain }), EDITS.chain_links);
     assert.deepEqual(await f.call('avatar.setActionSwitches', 'si', { wave: false }), { switches: { wave: false }, adjusted: [{ id: 'idle.t9', reason: 'unknown_pool' }] });
-    assert.deepEqual(f.put, [{ character_id: 'si', motion_overrides: OVERRIDES }, { character_id: 'si', chain }, { character_id: 'si', switches: { wave: false } }]);
+    assert.deepEqual(f.put, [{ character_id: 'si', motion_overrides: { package_key: 'si@1.2.42#1', ...OVERRIDES } }, { character_id: 'si', chain }, { character_id: 'si', switches: { wave: false } }]);
     assert.deepEqual([f.sent, f.held], [[['si', EDITS], ['si', EDITS], ['si', EDITS]], []]);
     assert.deepEqual(await f.call('avatar.motionOverrides.get', 'si'), OVERRIDES);
     assert.equal(f.sent.length, 3, 'a read sends nothing');
@@ -81,12 +81,12 @@ test('a change of her pools, chains or switches goes to agentd and, from its ans
 
 test('a change agentd refuses, or for a character no longer current, is said and sent to no renderer', async () => {
   await shell(async (f) => {
-    assert.equal((await f.call('avatar.motionOverrides.set', 'cedar', OVERRIDES) as { code: string }).code, 'character_changed');
+    assert.equal((await f.call('avatar.motionOverrides.set', 'cedar', 'si@1.2.42#1', OVERRIDES) as { code: string }).code, 'character_changed');
     assert.deepEqual(f.put, []);
     f.answer = { status: 409, body: { error: 'chain_refused', detail: '[]' } };
     assert.deepEqual(await f.call('avatar.motionChain.apply', { character: 'si', package_key: 'si@1.2.42#1', edits: [] }), { code: 'chain_refused', detail: '[]' });
     f.answer = { status: 500, body: { error: 'not_stored', detail: 'x' } };
-    for (const [op, ...args] of [['avatar.motionOverrides.set', 'si', OVERRIDES], ['avatar.setActionSwitches', 'si', { wave: false }]] as const) {
+    for (const [op, ...args] of [['avatar.motionOverrides.set', 'si', 'si@1.2.42#1', OVERRIDES], ['avatar.setActionSwitches', 'si', { wave: false }]] as const) {
       assert.deepEqual(await f.call(op, ...args), { code: 'failed', detail: '无法写入动作设置文件' });
     }
     assert.deepEqual(f.sent, []);

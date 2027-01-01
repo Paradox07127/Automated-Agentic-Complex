@@ -66,8 +66,8 @@ export interface MotionAvatarOps {
   motionOverrides: {
     /** `character`'s stored set; all `{}` when there is none. `character_changed` when another character is current, as set and playChain. */
     get(character: string): Promise<MotionOverrides>;
-    /** Keeps the whole set as the user's and plays by it at once. */
-    set(character: string, o: MotionOverrides): Promise<MotionOverridesReply>;
+    /** Keeps the whole set, made on the package `packageKey` names, as the user's and plays by it at once; `stale` once another is installed. */
+    set(character: string, packageKey: string, o: MotionOverrides): Promise<MotionOverridesReply>;
   };
   /** Plays the chain that starts at `start` once on the desktop; resolves once she has started it. */
   playChain(character: string, start: string): Promise<void>;

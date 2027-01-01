@@ -3529,7 +3529,11 @@ export interface BehaviorCapabilitiesRequestRequest {
 export interface BehaviorMotionEditsRequestRequest {
   character_id: string;
   switches?: Record<string, boolean>;
-  motion_overrides?: { pools: Record<string, Array<{ clip: string; weight: number }>>; blend_in: Record<string, number> };
+  motion_overrides?: {
+    package_key: string;
+    pools: Record<string, Array<{ clip: string; weight: number }>>;
+    blend_in: Record<string, number>;
+  };
   chain?: {
     package_key: string;
     links?: Record<string, { next?: string | null; exit?: string | null; hold_seconds?: number | null }>;

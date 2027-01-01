@@ -19,6 +19,9 @@
     "motion_overrides": {
       "type": "object",
       "properties": {
+        "package_key": {
+          "type": "string"
+        },
         "pools": {
           "type": "object",
           "additionalProperties": {
@@ -66,10 +69,12 @@
         }
       },
       "required": [
+        "package_key",
         "pools",
         "blend_in"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "the whole set, made on the package package_key names; 409 stale once another one is installed"
     },
     "chain": {
       "type": "object",
@@ -229,6 +234,7 @@
     {
       "character_id": "aster",
       "motion_overrides": {
+        "package_key": "aster@1.0.0#0",
         "pools": {
           "idle.t1": [
             {

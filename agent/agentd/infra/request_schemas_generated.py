@@ -297,7 +297,8 @@ REQUEST_SCHEMAS = {'agent-artifact-revert-request.json': {'type': 'object',
                                                                                    'action she no longer has '
                                                                                    'forgets it'},
                                                        'motion_overrides': {'type': 'object',
-                                                                            'properties': {'pools': {'type': 'object',
+                                                                            'properties': {'package_key': {'type': 'string'},
+                                                                                           'pools': {'type': 'object',
                                                                                                      'additionalProperties': {'type': 'array',
                                                                                                                               'items': {'type': 'object',
                                                                                                                                         'properties': {'clip': {'type': 'string',
@@ -320,8 +321,17 @@ REQUEST_SCHEMAS = {'agent-artifact-revert-request.json': {'type': 'object',
                                                                                                         'maxProperties': 512,
                                                                                                         'propertyNames': {'minLength': 1,
                                                                                                                           'maxBytes': 128}}},
-                                                                            'required': ['pools', 'blend_in'],
-                                                                            'additionalProperties': False},
+                                                                            'required': ['package_key',
+                                                                                         'pools',
+                                                                                         'blend_in'],
+                                                                            'additionalProperties': False,
+                                                                            'description': 'the whole set, '
+                                                                                           'made on the '
+                                                                                           'package '
+                                                                                           'package_key '
+                                                                                           'names; 409 stale '
+                                                                                           'once another one '
+                                                                                           'is installed'},
                                                        'chain': {'type': 'object',
                                                                  'properties': {'package_key': {'type': 'string'},
                                                                                 'links': {'type': 'object',

@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi, type MockInstance } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { MOTION_GRAPH } from '../../src/mock/motionGraph';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { setNavRouter } from '../../src/shell/nav';
@@ -202,7 +203,7 @@ it('does not put in twice, or in the place of one that is gone, what an undo cha
 });
 
 it('offers neither a try, the wiring, the desktop nor a switch of a motion she no longer has', async () => {
-  await bridge.avatar.motionOverrides.set('si', { pools: { 'session.thinking': [{ clip: THINK, weight: 1 }, { clip: 'gone_a', weight: 1 }] }, blend_in: {} });
+  await bridge.avatar.motionOverrides.set('si', MOTION_GRAPH.package_key, { pools: { 'session.thinking': [{ clip: THINK, weight: 1 }, { clip: 'gone_a', weight: 1 }] }, blend_in: {} });
   await mountScenes();
   await open('思考中');
   expect(within(card('gone_a')).getByRole('button', { name: /^试一下/ }).getAttribute('aria-disabled')).toBe('true');

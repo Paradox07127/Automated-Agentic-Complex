@@ -88,7 +88,7 @@ async function takeTheirs(character: string, packageKey: string, rows: Both[], s
   }
   // After the links: which motions a scene takes depends on them.
   const motions = of('motion');
-  if (motions.length > 0) await setWeights(character, motions.map((r) => ({ ...r, weight: r.theirs })), saved);
+  if (motions.length > 0) await setWeights(character, packageKey, motions.map((r) => ({ ...r, weight: r.theirs })), saved);
   const [fields, temper] = [of('persona'), of('temper')];
   if (fields.length + temper.length > 0) {
     await change(
@@ -148,7 +148,7 @@ async function giveBack(back: Saved['back'], undone: Saved) {
 }
 
 /** Sets how often her triggers draw a clip; null takes it out. */
-async function setWeights(character: string, rows: (Pick<Added, 'scene' | 'clip' | 'name'> & { weight: number | null })[], saved: Saved) {
+async function setWeights(character: string, packageKey: string, rows: (Pick<Added, 'scene' | 'clip' | 'name'> & { weight: number | null })[], saved: Saved) {
   const { motionOverrides } = getBridge().avatar;
   const scenes = new Set(rows.map((r) => r.scene.key));
   const read = async () => {
@@ -159,7 +159,7 @@ async function setWeights(character: string, rows: (Pick<Added, 'scene' | 'clip'
     return { blend_in, pools: Object.fromEntries(Object.entries({ ...own, ...pools }).map(([key, has]) => [key, Object.fromEntries(has.map((e) => [e.clip, e.weight]))])) };
   };
   const write = async ({ blend_in, pools }: Awaited<ReturnType<typeof read>>, { refused }: Saved) => {
-    const { adjusted } = await motionOverrides.set(character, { blend_in, pools: Object.fromEntries(Object.entries(pools).map(([key, has]) => [key, Object.entries(has).map(([clip, weight]) => ({ clip, weight }))])) });
+    const { adjusted } = await motionOverrides.set(character, packageKey, { blend_in, pools: Object.fromEntries(Object.entries(pools).map(([key, has]) => [key, Object.entries(has).map(([clip, weight]) => ({ clip, weight }))])) });
     for (const a of adjusted) {
       if (a.kind !== 'pool') continue;
       const row = rows.find((r) => r.scene.key === a.key && (a.reason === 'unknown_pool' || a.clip === r.clip));
@@ -219,7 +219,7 @@ export function UpdateCard({ character, name, update: u, lostLook, change, onUnd
       .finally(() => setBusy(false));
   };
   const take = (rows: Both[]) => save(t('update.take'), t('update.taken'), (saved) => takeTheirs(character, u.package_key, rows, saved));
-  const leaveOut = (rows: Added[]) => save(t('update.leaveOut'), t('update.leftOut'), (saved) => setWeights(character, rows.map((r) => ({ ...r, weight: null })), saved));
+  const leaveOut = (rows: Added[]) => save(t('update.leaveOut'), t('update.leftOut'), (saved) => setWeights(character, u.package_key, rows.map((r) => ({ ...r, weight: null })), saved));
   const close = () => {
     setBusy(true);
     void del(`/characters/${seg(character)}/update?version=${encodeURIComponent(u.version)}`)

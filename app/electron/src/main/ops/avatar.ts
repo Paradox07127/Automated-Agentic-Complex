@@ -684,8 +684,8 @@ export function avatarOps(ctx: OpsContext): PageOps {
       });
     },
     'avatar.motionOverrides.get': async ([of]) => (await motionEdits(sameCharacter(characterArg(of), characterOrFail()))).motion_overrides,
-    'avatar.motionOverrides.set': async ([of, value]) => {
-      const { adjusted } = await motionEdits(sameCharacter(characterArg(of), characterOrFail()), { motion_overrides: value });
+    'avatar.motionOverrides.set': async ([of, packageKey, value]) => {
+      const { adjusted } = await motionEdits(sameCharacter(characterArg(of), characterOrFail()), { motion_overrides: { package_key: packageKey, ...asObject(value) } });
       return { adjusted: adjusted as OpAnswer<'avatar.motionOverrides.set'>['adjusted'] };
     },
     'avatar.playChain': async ([of, start]) => {

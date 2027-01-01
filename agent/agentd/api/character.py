@@ -269,10 +269,10 @@ class CharacterMixin:
             known = {r["id"] for r in pack.actions} | pack.rules.keys()
             if any(not on and i not in known for i, on in body.get("switches", {}).items()):
                 return self.json(400, {"error": "unknown_action"})
+            package = self.server.characters.body(character)
+            if any(body[part]["package_key"] != package.key_text for part in ("chain", "motion_overrides") if part in body):
+                return self.json(409, {"error": "stale"})
             if "chain" in body:
-                package = self.server.characters.body(character)
-                if body["chain"]["package_key"] != package.key_text:
-                    return self.json(409, {"error": "stale"})
                 try:
                     links = body["chain"].get("links", edits.kept(character)["links"])
                     if body["chain"]["edits"]:
@@ -286,7 +286,7 @@ class CharacterMixin:
                 adjusted += [{"kind": "switch", "key": a["id"], "reason": a["reason"]}
                              for a in edits.put_switches(character, spatial, body["switches"])]
             if "motion_overrides" in body:
-                adjusted += edits.put_overrides(character, spatial, body["motion_overrides"])
+                adjusted += edits.put_overrides(character, spatial, {k: body["motion_overrides"][k] for k in ("pools", "blend_in")})
             self._motion_edits(character, spatial, adjusted)
 
     def _motion_edits(self, character, spatial, adjusted):

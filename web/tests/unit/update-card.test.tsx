@@ -53,20 +53,21 @@ it("puts the new version's in place of the user's by dropping the user's own, th
   const weights = vi.spyOn(avatar.motionOverrides, 'set').mockResolvedValue({ adjusted: [] });
   expect(row(card, /· 点头$/).textContent).toContain('你：很常见　新版：平常');
   await click(key(row(card, /· 点头$/), '用新版的'));
-  expect(weights.mock.lastCall![1].pools['session.done']).toEqual([{ clip: 'wave_a', weight: 1 }, { clip: 'pat_a', weight: 1 }]);
+  expect(weights.mock.lastCall![2].pools['session.done']).toEqual([{ clip: 'wave_a', weight: 1 }, { clip: 'pat_a', weight: 1 }]);
 
   await waitFor(() => expect(key(card, '全部不要')).toHaveProperty('disabled', false));
   await click(key(row(card, /· 小幅挥手$/), '不要'));
-  expect(weights.mock.lastCall![1].pools['user.greet']).toEqual([{ clip: 'pat_a', weight: 2 }]);
+  expect(weights.mock.lastCall![2].pools['user.greet']).toEqual([{ clip: 'pat_a', weight: 2 }]);
 
   await waitFor(() => expect(key(card, '全部用新版的')).toHaveProperty('disabled', false));
   const chain = vi.spyOn(avatar.motionChain, 'apply').mockResolvedValue({});
   await click(key(card, '全部用新版的'));
   await waitFor(() => expect(sent(/voice\/breeze$/)).toHaveLength(1));
-  expect(weights.mock.lastCall![1].pools['session.thinking']).toEqual([{ clip: 'wave_a', weight: 1 }]);
+  expect(weights.mock.lastCall![2].pools['session.thinking']).toEqual([{ clip: 'wave_a', weight: 1 }]);
   expect(chain.mock.lastCall![0]).toMatchObject({ character: 'si', package_key: 'si@1.2.105#0', edits: [] });
   expect(sent(/binding$/)).toEqual([{ persona: { overrides: { relationship: '同事', temper: { likes: { tea: 1.2 } } } } }]);
   expect(sent(/voice\/breeze$/)[0]).toMatchObject({ tuning: { reference_id: null, emotion_references: {} } });
+  expect(new Set(weights.mock.calls.map(([, key]) => key))).toEqual(new Set(['si@1.2.105#0']));
 });
 
 /** Her links as agentd keeps them, and a voice save that fails while `lost`. */
@@ -91,7 +92,7 @@ it("gives the user's own back when the last change is undone, one that failed ha
   const overrides = { relationship: '同事', tone_rules: ['句子短一点。'], temper: { joy: 0.7 } };
   await bridge.agentd.request('PUT', '/characters/si/binding', { persona: { overrides } });
   const over = { pools: { 'session.done': [{ clip: 'pat_a', weight: 4 }], 'session.thinking': [{ clip: 'think_a', weight: 0.5 }] }, blend_in: {} };
-  await motionOverrides.set('si', over);
+  await motionOverrides.set('si', 'si@1.2.105#0', over);
   const links = { think_a: { hold_seconds: 3 }, ponder_start: { next: 'wave_a', exit: null }, gone_a: { next: 'think_a' } };
   const held = keeps(links);
 
@@ -116,12 +117,12 @@ it('keeps what the user changed after a save when that save is undone', async ()
   const { motionOverrides } = bridge.avatar;
   await bridge.agentd.request('PUT', '/characters/si/binding', { persona: { overrides: { relationship: '同事', tone_rules: ['句子短一点。'], temper: { joy: 0.7 } } } });
   await bridge.agentd.request('PUT', '/characters/si/voice/breeze', { tuning: { reference_id: 'reference-2', emotion_references: { happy: 'reference-1' } } });
-  await motionOverrides.set('si', { pools: { 'session.done': [{ clip: 'pat_a', weight: 4 }], 'session.thinking': [{ clip: 'think_a', weight: 0.5 }], 'user.greet': [{ clip: 'pat_a', weight: 2 }] }, blend_in: {} });
+  await motionOverrides.set('si', 'si@1.2.105#0', { pools: { 'session.done': [{ clip: 'pat_a', weight: 4 }], 'session.thinking': [{ clip: 'think_a', weight: 0.5 }], 'user.greet': [{ clip: 'pat_a', weight: 2 }] }, blend_in: {} });
   const held = keeps({ ponder_start: { next: 'wave_a' } });
   await click(key(card, '全部用新版的'));
   await idle(card);
 
-  await motionOverrides.set('si', { pools: { 'session.done': [{ clip: 'pat_a', weight: 1 }, { clip: 'wave_a', weight: 3 }], 'session.thinking': [{ clip: 'think_a', weight: 7 }] }, blend_in: { wave_a: 0.4 } });
+  await motionOverrides.set('si', 'si@1.2.105#0', { pools: { 'session.done': [{ clip: 'pat_a', weight: 1 }, { clip: 'wave_a', weight: 3 }], 'session.thinking': [{ clip: 'think_a', weight: 7 }] }, blend_in: { wave_a: 0.4 } });
   held.links = { think_a: { hold_seconds: 9 } };
   await bridge.agentd.request('PUT', '/characters/si/binding', { persona: { overrides: { relationship: '朋友', temper: { hurt: 0.5 } } } });
   await bridge.agentd.request('PUT', '/characters/si/voice/breeze', { tuning: { reference_id: 'reference-3', temperature: 0.6 } });
@@ -139,7 +140,7 @@ it('takes back every part of a save that it can, and offers the rest again', asy
   const overrides = { tone_rules: ['句子短一点。'], temper: { joy: 0.7 } };
   await bridge.agentd.request('PUT', '/characters/si/binding', { persona: { overrides } });
   const over = { pools: { 'session.done': [{ clip: 'pat_a', weight: 4 }], 'session.thinking': [{ clip: 'think_a', weight: 0.5 }] }, blend_in: {} };
-  await motionOverrides.set('si', over);
+  await motionOverrides.set('si', 'si@1.2.105#0', over);
   keeps({ ponder_start: { next: 'wave_a' } });
   await click(key(card, '全部用新版的'));
   await idle(card);
@@ -166,7 +167,7 @@ it("leaves a motion out of her package's own list where the user has none of the
 it('says so when she does not play the motion taken, and still takes it back', async () => {
   const card = await mount('updated');
   const { motionOverrides } = bridge.avatar;
-  await motionOverrides.set('si', { pools: { 'session.done': [{ clip: 'pat_a', weight: 4 }] }, blend_in: {} });
+  await motionOverrides.set('si', 'si@1.2.105#0', { pools: { 'session.done': [{ clip: 'pat_a', weight: 4 }] }, blend_in: {} });
   const reply = vi.spyOn(motionOverrides, 'set').mockResolvedValueOnce({ adjusted: [
     { kind: 'pool', key: 'session.done', clip: 'other', reason: 'no_return' }, { kind: 'pool', key: 'session.done', clip: 'pat_a', reason: 'unknown_clip' }] });
   await click(key(row(card, /· 点头$/), '用新版的'));
