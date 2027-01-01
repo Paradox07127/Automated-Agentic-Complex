@@ -38,20 +38,25 @@ afterEach(() => {
 });
 
 describe('observe actions', () => {
-  it('offers 撤销 for an exclusion only when the rule was added now', async () => {
+  it('offers 撤销 for an exclusion that added something, and takes back just that', async () => {
     const actions = mount();
-    vi.mocked(post).mockResolvedValueOnce({ added: false, deleted: { events: 0, context: 0, observations: 0 } });
+    vi.mocked(post).mockResolvedValueOnce({ added: [], deleted: { events: 0, context: 0, observations: 0 } });
     act(() => actions().exclude('Code'));
     act(() => screen.getByRole('button', { name: '排除此应用' }).click());
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
     expect(lastOpts()).toEqual({});
     // The undo of a rule that was there before would take that rule away.
-    vi.mocked(post).mockResolvedValueOnce({ added: true, deleted: { events: 0, context: 0, observations: 0 } });
+    const added = [{ field: 'app_names', value: 'Code' }, { field: 'bundle_ids', value: 'code.exe' }];
+    vi.mocked(post).mockResolvedValueOnce({ added, deleted: { events: 0, context: 0, observations: 0 } });
     act(() => actions().exclude('Code'));
     act(() => screen.getByRole('button', { name: '排除此应用' }).click());
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(2));
     expect(post).toHaveBeenLastCalledWith('/blacklist', { field: 'app_names', value: 'Code', delete_existing: false });
     expect(lastOpts()?.action?.label).toBe('撤销');
+    vi.mocked(del).mockResolvedValue({ removed: true });
+    act(() => lastOpts()?.action?.onClick?.());
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(3));
+    expect(vi.mocked(del).mock.calls).toEqual(added.map((entry) => ['/blacklist', entry]));
   });
 
   it('a deleted episode drops the briefing and timeline copies of it too', async () => {

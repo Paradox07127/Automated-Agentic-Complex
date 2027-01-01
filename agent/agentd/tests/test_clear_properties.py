@@ -419,7 +419,7 @@ def nothing_more(kind, status, body):
     if status != 200:
         return False
     if kind == "blacklist":
-        return body["added"] is False and not any(body["deleted"].values())
+        return body["added"] == [] and not any(body["deleted"].values())
     if kind == "revoke":
         return True
     return not any(value for value in body.values() if isinstance(value, int))

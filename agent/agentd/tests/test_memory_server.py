@@ -93,14 +93,27 @@ class BlacklistTest(MemoryServerCase):
         self.server.attention = AttentionStore(root / "attention.sqlite", Blacklist(root / "blacklist.json"))
         self.addCleanup(self.server.attention.close)
 
-    def test_a_name_from_the_start_menu_hides_its_program_too(self):
-        with patch("api.observation.start_menu_programs", lambda name: ["code.exe"] if name == "Editor" else []):
-            self.assertEqual(self.request("POST", "/blacklist", {"field": "app_names", "value": "Editor", "delete_existing": False})[0], 200)
-            self.assertEqual(self.request("POST", "/blacklist", {"field": "app_names", "value": "Notes", "delete_existing": False})[0], 200)
+    def test_a_name_from_the_start_menu_hides_its_app_id_too_and_says_what_it_added(self):
+        store_app = "Maker.Mail_8wekyb3d8bbwe!App"
+        ids = {"Editor": ["code.exe"], "Mail": [store_app], "Notes": []}
+        before = self.server.stored_blacklist().lists()
+        added = []
+        with patch("api.observation.start_menu_app_ids", ids.__getitem__):
+            self.server.stored_blacklist().add("bundle_ids", "code.exe")
+            for name in ids:
+                status, body = self.request("POST", "/blacklist", {"field": "app_names", "value": name, "delete_existing": False})
+                self.assertEqual(status, 200)
+                added.append(body["added"])
         blacklist = self.server.attention.blacklist
         self.assertTrue(blacklist.hides({"app": "Visual Studio Code", "bundle_id": "code.exe"}))
-        self.assertEqual(blacklist.data["app_names"][-2:], ["Editor", "Notes"])
-        self.assertEqual(blacklist.data["bundle_ids"][-1], "code.exe")
+        self.assertTrue(blacklist.hides({"app": "Mail Client", "bundle_id": store_app + "|mail.exe"}))
+        # code.exe was there before.
+        self.assertEqual(added, [[{"field": "app_names", "value": "Editor"}],
+                                 [{"field": "app_names", "value": "Mail"}, {"field": "bundle_ids", "value": store_app}],
+                                 [{"field": "app_names", "value": "Notes"}]])
+        for entry in sum(added, []):
+            self.assertEqual(self.request("DELETE", "/blacklist", entry), (200, {"removed": True}))
+        self.assertEqual(blacklist.lists(), {**before, "bundle_ids": [*before["bundle_ids"], "code.exe"]})
 
 
 class RememberTest(MemoryServerCase):

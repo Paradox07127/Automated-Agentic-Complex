@@ -94,7 +94,7 @@ if sys.platform == "win32":
                                         lower_priority, machine_memory, make_private_dir, make_private_tree, new_group_options,
                                         open_private_file, own_memory, owned_by_current_user,
                                         port_program, private_mode, release_group, secret_store,
-                                        serve_ipc, set_private_mode, signal_group, start_group, start_menu_programs,
+                                        serve_ipc, set_private_mode, signal_group, start_group, start_menu_app_ids,
                                         store_app_folders, sync_directory, track_group, unlock_file, user_app_dir,
                                         watch_parent)
 
@@ -127,7 +127,7 @@ else:
                                       lower_priority, machine_memory, make_private_dir, make_private_tree, new_group_options,
                                       open_private_file, own_memory, owned_by_current_user,
                                       port_program, private_ipc_endpoint, private_mode, release_group,
-                                      secret_store, serve_ipc, set_private_mode, signal_group, start_group, start_menu_programs,
+                                      secret_store, serve_ipc, set_private_mode, signal_group, start_group, start_menu_app_ids,
                                       store_app_folders, sync_directory, track_group, unlock_file,
                                       user_app_dir, watch_parent)
 

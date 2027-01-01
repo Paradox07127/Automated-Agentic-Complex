@@ -19,7 +19,7 @@ The list covers [Screen Awareness](../sense/screen-awareness.en.md), Read My Scr
 | Type | What to fill in |
 | --- | --- |
 | App Name | Exactly the name the system shows, e.g. "DingTalk" |
-| App ID | On a Mac, e.g. `com.tencent.xinWeChat`; on Windows, the program's file name, e.g. `wechat.exe` |
+| App ID | On a Mac, e.g. `com.tencent.xinWeChat`; on Windows, the program's file name, e.g. `wechat.exe`, or for an app from the Microsoft Store its app ID, e.g. `Microsoft.WindowsCalculator_8wekyb3d8bbwe!App` |
 | Website | Only the domain, e.g. `mail.qq.com`. `qq.com` also blocks all of its subdomains |
 | Window Title | Blocks any window whose title contains this word, e.g. "salary". Type plain words, in any case |
 

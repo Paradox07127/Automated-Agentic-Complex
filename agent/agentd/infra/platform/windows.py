@@ -528,7 +528,7 @@ def _file_description(path):
         return ""
 
 
-def start_menu_programs(name):
+def start_menu_app_ids(name):
     import pythoncom
     with warnings.catch_warnings():
         # Its first import writes the gen_py cache under %TEMP% with open() and no encoding.
@@ -536,12 +536,15 @@ def start_menu_programs(name):
         from win32com.client import Dispatch
     pythoncom.CoInitialize()
     try:
+        items = [item for item in Dispatch("Shell.Application").NameSpace("shell:AppsFolder").Items()
+                 if item.Name.casefold() == name.casefold()]
+        # A shortcut with arguments (a web app, a launcher's entry) starts a program that other windows share.
         paths = [os.path.join(os.environ["SystemRoot"], "explorer.exe") if item.Path == "Microsoft.Windows.Explorer"
                  else item.ExtendedProperty("System.Link.TargetParsingPath") or ""
-                 for item in Dispatch("Shell.Application").NameSpace("shell:AppsFolder").Items()
-                 if item.Name.casefold() == name.casefold()]
-        return sorted({os.path.basename(path).lower() for path in paths if path.lower().endswith(".exe")
-                       and _file_description(path).casefold() != name.casefold()})
+                 for item in items if not item.ExtendedProperty("System.Link.Arguments")]
+        return sorted({item.Path for item in items if "!" in item.Path}
+                      | {os.path.basename(path).lower() for path in paths if path.lower().endswith(".exe")
+                         and _file_description(path).casefold() != name.casefold()})
     finally:
         pythoncom.CoUninitialize()
 

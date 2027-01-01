@@ -2480,7 +2480,10 @@ export interface SessionStartedResponse { session_id: string; state: 'accepted' 
 export interface MemoryFactAddedResponse { fact_id: string; known?: true }
 
 /** protocol/C6-agentd-api/schemas/blacklist-add.json */
-export interface BlacklistAddResponse { added: boolean; deleted: { events: number; observations: number } }
+export interface BlacklistAddResponse {
+  added: Array<{ field: 'bundle_ids' | 'app_names' | 'domains' | 'titles'; value: string }>;
+  deleted: { events: number; observations: number };
+}
 
 /** protocol/C6-agentd-api/schemas/blacklist-defaults.json */
 export interface BlacklistDefaultsResponse { added: number }

@@ -81,7 +81,7 @@ export function useActions(): ObserveActions {
             () => post<BlacklistAddResponse>('/blacklist', { field: 'app_names', value: app, delete_existing: false }),
             t('actions.added', { rule: app }),
             BLACKLIST_KEY,
-            (r) => (r.added ? () => void run('undo', () => del('/blacklist', { field: 'app_names', value: app }), t('actions.undone'), BLACKLIST_KEY) : undefined),
+            (r) => (r.added.length ? () => void run('undo', () => Promise.all(r.added.map((entry) => del('/blacklist', entry))), t('actions.undone'), BLACKLIST_KEY) : undefined),
           ),
       }),
     correct: (code, label) =>

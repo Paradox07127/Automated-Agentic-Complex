@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 import unittest
 import unittest.mock
 import warnings
@@ -14,7 +15,7 @@ AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
 from support import link_dir, program, wait_for  # noqa: E402
 from infra.platform import (cli_command, lock_file, make_private_dir, new_group_options, release_group,
-                            shell_quote, signal_group, start_menu_programs, track_group, unlock_file)
+                            shell_quote, signal_group, start_menu_app_ids, track_group, unlock_file)
 
 # Holds an exclusive lock on argv[1] until killed; writes argv[2] once it holds it.
 HOLDER = ("import sys,time;sys.path.insert(0,{agentd!r});from infra.platform import lock_file;"
@@ -79,8 +80,24 @@ class EnvironmentTests(unittest.TestCase):
             from win32com.client import Dispatch
         items = Dispatch("Shell.Application").NameSpace("shell:AppsFolder").Items()
         shown = next(item.Name for item in items if item.Path == "Microsoft.Windows.Explorer")
-        self.assertEqual(start_menu_programs(shown.upper()), ["explorer.exe"])
-        self.assertEqual(start_menu_programs("no such program"), [])
+        self.assertEqual(start_menu_app_ids(shown.upper()), ["explorer.exe"])
+        self.assertEqual(start_menu_app_ids("no such program"), [])
+
+    @unittest.skipUnless(sys.platform == "win32", "the Windows Start menu")
+    def test_a_start_menu_entry_leads_to_its_own_app_and_never_to_a_program_others_share(self):
+        store_app = "Maker.Mail_8wekyb3d8bbwe!App"
+        shared = os.path.join(os.environ["SystemRoot"], "System32", "cmd.exe")
+
+        def item(name, path, target=None, arguments=None):
+            properties = {"System.Link.TargetParsingPath": target, "System.Link.Arguments": arguments}
+            return types.SimpleNamespace(Name=name, Path=path, ExtendedProperty=properties.get)
+        items = [item("Mail", store_app), item("Web App", "Browser._crx_app", shared, "--app-id=app"), item("Shell", shared, shared)]
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", EncodingWarning)
+            import win32com.client
+        folder = types.SimpleNamespace(Items=lambda: items)
+        with unittest.mock.patch.object(win32com.client, "Dispatch", lambda _: types.SimpleNamespace(NameSpace=lambda _: folder)):
+            self.assertEqual([start_menu_app_ids(name) for name in ("mail", "web app", "shell")], [[store_app], [], ["cmd.exe"]])
 
 
 class PathTests(unittest.TestCase):

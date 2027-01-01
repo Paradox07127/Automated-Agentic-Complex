@@ -2,7 +2,28 @@
   "type": "object",
   "properties": {
     "added": {
-      "type": "boolean"
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "enum": [
+              "bundle_ids",
+              "app_names",
+              "domains",
+              "titles"
+            ]
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "value"
+        ],
+        "additionalProperties": false
+      }
     },
     "deleted": {
       "type": "object",

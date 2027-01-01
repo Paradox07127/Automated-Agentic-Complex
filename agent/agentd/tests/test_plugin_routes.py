@@ -114,7 +114,7 @@ class PluginRoutesTest(unittest.TestCase):
         self.enterContext(patch.dict(plugins.resolved, dict.fromkeys(plugins.DEFAULTS, False)))
         entry = {"field": "app_names", "value": "Bank"}
         status, body = support.fetch(server, "POST", "/blacklist", {**entry, "delete_existing": True})
-        self.assertEqual((status, body["added"], body["deleted"]["events"] > 0), (200, True, True))
+        self.assertEqual((status, body["added"], body["deleted"]["events"] > 0), (200, [entry], True))
         self.assertEqual([app for (app,) in server.activity_db.execute("SELECT json_extract(metadata,'$.app') FROM observation_frames")], ["Notes"])
         self.assertEqual(server.activity_db.execute("SELECT agent FROM coding_entries").fetchall(), [("Notes",)])
         self.assertEqual(attention.db.execute("SELECT COUNT(*) FROM events WHERE data LIKE '%Bank%'").fetchone(), (0,))

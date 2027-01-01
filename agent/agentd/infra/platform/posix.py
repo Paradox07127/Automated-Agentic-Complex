@@ -259,7 +259,7 @@ def store_app_folders(prefix):
     return []
 
 
-def start_menu_programs(name):
+def start_menu_app_ids(name):
     return []
 
 

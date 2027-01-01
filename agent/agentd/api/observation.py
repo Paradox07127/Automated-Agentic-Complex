@@ -8,7 +8,7 @@ from observation.timeline import SEGMENT_S
 from daemon.constants import CLEARABLE, SEEN
 from infra.store import checkpoint
 from infra.localtime import midnight, wall
-from infra.platform import start_menu_programs
+from infra.platform import start_menu_app_ids
 
 RANGES = {"15m": 900, "1h": 3600}  # DELETE /observation; "today" is since local midnight
 OBSERVED_SOURCES = ("observed_context", "inferred_hypothesis")
@@ -119,8 +119,8 @@ class ObservationMixin:
         entries = [(field, value)]
         if field == "app_names":
             # A window comes with the name its program gives itself, which on Windows need not be the one the user sees.
-            entries += [("bundle_ids", program) for program in start_menu_programs(value)]
-        added = any([self.server.stored_blacklist().add(*entry) for entry in entries])
+            entries += [("bundle_ids", app_id) for app_id in start_menu_app_ids(value)]
+        added = [entry for entry in entries if self.server.stored_blacklist().add(*entry)]
         deleted = {"events": 0, "observations": 0}
         hides = lambda window: any(entry_deletes(*entry, window) for entry in entries)  # noqa: E731
         summaries = ()
@@ -130,7 +130,7 @@ class ObservationMixin:
             segments = stores["timeline"].delete_hidden(hides) if "timeline" in stores else ()
             deleted["events"] = stores["attention"].delete_hidden(hides) if "attention" in stores else 0
             summaries = [f"tl-{segment}" for segment in self.server.summaries.delete_hidden(hides, segments)]
-        deleted["observations"] = self._forget_hidden(hides, body["delete_existing"], summaries, changed=added)
+        deleted["observations"] = self._forget_hidden(hides, body["delete_existing"], summaries, changed=bool(added))
         if body["delete_existing"]:
             self.server.coding.delete_hidden(hides)
             self.server.forget_user_state()
@@ -142,7 +142,7 @@ class ObservationMixin:
             self.server.forget_said()
             self.server.forget_thoughts()
             checkpoint(self.server.episodes)
-        self.json(200, {"added": added, "deleted": deleted})
+        self.json(200, {"added": [{"field": field, "value": value} for field, value in added], "deleted": deleted})
 
     def _blacklist_defaults(self, body):
         added = self.server.stored_blacklist().restore_defaults()

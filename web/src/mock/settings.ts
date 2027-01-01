@@ -194,7 +194,7 @@ export const routes: MockRoute[] = [
       const list = BLACKLIST[b.field];
       const added = !list.includes(b.value);
       if (added) list.push(b.value);
-      return ok({ added, deleted: b.delete_existing ? { events: 3, observations: 1 } : { events: 0, observations: 0 } });
+      return ok({ added: added ? [{ field: b.field, value: b.value }] : [], deleted: b.delete_existing ? { events: 3, observations: 1 } : { events: 0, observations: 0 } });
     },
   },
   {
