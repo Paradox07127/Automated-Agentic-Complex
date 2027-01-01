@@ -41,6 +41,9 @@ class RedactTest(unittest.TestCase):
                 with self.subTest(value=value):
                     self.assertEqual(redact(value)[0], f"[已遮蔽:{label}]")
         self.assertEqual(redact('Authorization: Negotiate YIIabc\nnext')[0], "Authorization: [已遮蔽:密钥]\nnext")
+        for credential in ("YTpzZWNyZXQ", "YTpw5HNzd29yZA=="):  # without its padding, and of a password in latin-1
+            self.assertEqual(redact(f"Basic {credential}")[0], "Basic [已遮蔽:密钥]")
+        self.assertEqual(redact("Basic usage of vite@v5.2.0")[0], "Basic usage of vite@v5.2.0")
 
     def test_parts_hide_what_the_whole_or_a_part_alone_hides(self):
         from brain.egress import EgressPolicy, redact
@@ -167,6 +170,7 @@ class EgressPolicyTest(unittest.TestCase):
             with self.subTest(value=value):
                 masked = policy.without_keys(json.dumps({"password": value, "other": 1234}))
                 self.assertEqual(json.loads(masked), {"password": "[已遮蔽:密钥]", "other": 1234})
+        self.assertEqual(policy.without_keys('{"password": ["hunter two", "x"], "other": NaN}'), '{"password":"[已遮蔽:密钥]","other":NaN}')
 
     def test_thought_evidence_is_redacted(self):
         from brain.egress import EgressPolicy

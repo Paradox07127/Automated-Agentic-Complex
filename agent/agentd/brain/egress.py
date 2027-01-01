@@ -54,10 +54,10 @@ _KEY = re.compile(
 # a local part holds at most 64 characters; an address right after another is taken with it
 _EMAIL = re.compile(r"(?<![A-Za-z0-9._%+-])(?:(?=[A-Za-z0-9._%+-]{1,64}@)[A-Za-z0-9._%+-]+@"
                     r"[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63})+")
-# any character an address may hold; the domain rules keep versions (`react@18.2.0`) and mask `deploy@10.0.0.12`
+# any character an address may hold; the domain rules keep versions (`react@18.2.0`, `vite@v5.2.0`) and mask `deploy@10.0.0.12`
 _ATEXT = r"[A-Za-z0-9.!#$%&*+/=?^_`{|}~-]"
 _LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
-_EMAIL_WIDE = re.compile(rf"(?<!{_ATEXT}){_ATEXT}+(?:(?<=[A-Za-z0-9])'{_ATEXT}*)?@"
+_EMAIL_WIDE = re.compile(rf"(?<!{_ATEXT}){_ATEXT}+(?:(?<=[A-Za-z0-9])'{_ATEXT}*)?@(?!v[0-9]+\.[0-9]+(?![0-9A-Za-z]))"
                          rf"(?:(?:{_LABEL}\.)+(?=[A-Za-z]){_LABEL}|"
                          rf"(?=[A-Za-z0-9-]*[A-Za-z])(?:{_LABEL}\.)+{_LABEL}|"
                          r"[0-9]{1,3}(?:\.[0-9]{1,3}){3}(?![0-9A-Za-z-]|\.[0-9]))")
@@ -151,8 +151,8 @@ def _card_spans(text, phones):
 
 def _basic_credential(value):
     try:
-        return ':' in base64.b64decode(value, validate=True).decode('utf-8')
-    except (binascii.Error, UnicodeDecodeError):
+        return b':' in base64.b64decode(value + '=' * (-len(value) % 4), validate=True)
+    except binascii.Error:
         return False
 
 
@@ -616,7 +616,7 @@ def _redact(text, contacts, tags):
         if isinstance(value, list):
             return '[' + ','.join(encode(v) for v in value) + ']'
         if isinstance(value, str): return string(value)
-        raw = json.dumps(value, allow_nan=False)
+        raw = json.dumps(value)
         masked, found = leaf(raw)
         for key, count in found.items(): counts[key] += count
         return json.dumps(masked, ensure_ascii=False) if masked != raw else raw
