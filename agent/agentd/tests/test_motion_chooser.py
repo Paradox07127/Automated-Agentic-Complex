@@ -693,6 +693,20 @@ class RestTest(unittest.TestCase):
             with self.subTest(seat=seat):
                 self.assertAlmostEqual(3 * len(acts[True]), len(acts[False]), delta=16)
 
+    def test_the_wait_after_a_small_act_is_of_the_calm_there_is_as_it_ends(self):
+        def wait(before, after):
+            show = Show(MotionChooser(PACK))
+            show.calm = before
+            acts = lambda: [at for at, clip in show.body.shown if clip in ("nod", "shrug", "stretch")]  # noqa: E731
+            while not acts():
+                show.run(.1)
+            show.calm = after
+            show.run(300)
+            return acts()[1] - acts()[0]
+        for after in (False, True):
+            with self.subTest(after=after):
+                self.assertAlmostEqual(wait(not after, after), wait(after, after), delta=1)
+
     def test_a_pose_she_has_kept_for_minutes_gives_way_to_another_through_its_clips(self):
         pack = self.napping("nap")
         edit(pack, "animation/intent-motion-map.json", lambda m: m["activities"]["relax"]["*"].append("nap_start"))

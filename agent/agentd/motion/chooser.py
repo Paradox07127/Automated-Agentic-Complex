@@ -692,7 +692,7 @@ class MotionChooser:
         self.mood_drawn = None  # the idle clip drawn last, when it is one of her mood's
         self.mood_due = -math.inf  # clock time from which an idle clip may be one of her mood's
         self.tier_at = None  # clock time each idle tier is due, None while she is not idle
-        self.shown_tier, self.tier_last = None, {}  # (the tier whose clip runs, seconds to its next), {tier: its last clip}
+        self.shown_tier, self.tier_last = None, {}  # (the tier whose clip runs, seconds to its next without calm), {tier: its last clip}
         self.variant_at = self.gesture_at = self.feeling = None  # feeling: of what she says, None for plain talk
         self.calm = False  # she does less of her own, for the user must not be disturbed
         self.pose_at = math.inf  # clock time from which she takes another pose for her rest
@@ -1288,7 +1288,7 @@ class MotionChooser:
             return None
         self.pose_at = self.now + self._range(POSE_S, "tier")
         i = self._tier_times("stand")[0][0]
-        return self._play(clip, "activity.relax", ("tier", i), pose=held(clip), tier=(i, self._wait(ACT_GAP_S)))
+        return self._play(clip, "activity.relax", ("tier", i), pose=held(clip), tier=(i, self._range(ACT_GAP_S, "tier")))
 
     def _from_seat(self, seat):
         """In her seat the renderer's own loop is the base: a detour begins and ends at that loop's end."""
@@ -1321,7 +1321,7 @@ class MotionChooser:
                 and self._range((0.0, 1.0), "activity") < ACT_AGAIN):
             seat.begins = False
             return self._seat_play(seat, clip, ("act", seat.act), "seat." + seat.act,
-                                   tier=None if i is None else (i, self._wait(p.tiers[i].interval_s)))
+                                   tier=None if i is None else (i, self._range(p.tiers[i].interval_s, "tier")))
         if i is not None:
             tier = self._draw_tier(i, self.pack.posture_only(posture))
             if tier is not None:
@@ -1493,8 +1493,11 @@ class MotionChooser:
             self.tier_at = [self.now + max(0.0, at - self.now) * (CALM if calm else 1 / CALM) for at in self.tier_at]
         self.calm = calm
 
+    def _paced(self, seconds):
+        return seconds * (CALM if self.calm else 1.0)
+
     def _wait(self, r):
-        return self._range(r, "tier") * (CALM if self.calm else 1.0)
+        return self._paced(self._range(r, "tier"))
 
     def _count_idle(self):
         play = self.play or self.next
@@ -1522,7 +1525,7 @@ class MotionChooser:
             self.tier_at = None  # past the last tier she begins again with the first
             return
         for j in same[:same.index(i) + 1]:
-            wait = interval if j == i else self._wait(tiers[j].interval_s)
+            wait = self._paced(interval) if j == i else self._wait(tiers[j].interval_s)
             self.tier_at[j] = max(self.tier_at[j], self.now + wait)
 
     def _tier_times(self, posture):
@@ -1542,9 +1545,9 @@ class MotionChooser:
             else self._play(drawn[0], pool, ("tier", i), tier=(i, drawn[1]))
 
     def _draw_tier(self, i, allowed):
-        """(a clip of tier i, seconds to the tier's next one), or None and that wait begins now."""
+        """(a clip of tier i, seconds to the tier's next one without calm), or None and that wait begins now."""
         p, t = self.pack, self.pack.tiers[i]
-        interval, self.mood_drawn = self._wait(t.interval_s), None
+        interval, self.mood_drawn = self._range(t.interval_s, "tier"), None
         mood = MOOD_POOLS.get(self.directed_mood)
         if mood in p.contexts and t.posture == "stand" and self.now >= self.mood_due and self._range((0, 1), "tier") < MOOD_CHANCE:
             clip = self._draw(*self._pool(mood, allowed), 1, "tier")
@@ -1595,7 +1598,7 @@ class MotionChooser:
     # Drawing
 
     def _step(self, stream):
-        self.rand[stream] = lcg(self.rand[stream])
+        self.rand[stream] = (1664525 * self.rand[stream] + 1013904223) & 0xFFFFFFFF
         return self.rand[stream]
 
     def _range(self, r, stream):
