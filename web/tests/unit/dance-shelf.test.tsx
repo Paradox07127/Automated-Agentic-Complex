@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { createRef } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { DancesChange, DancesState } from '../../../protocol/ui-bridge/dances.mts';
@@ -345,4 +345,46 @@ it('Delete takes nothing out once the selection was cleared and no row has the f
   key('Delete');
   await act(async () => {});
   expect(await items('work')).toHaveLength(5);
+});
+
+it('undo keeps what another window saved while the change was on its way, and a new list that was filled since', async () => {
+  const { result } = renderHook(() => useDances(true));
+  await save({ op: 'create', id: 'work', name: '工作', ids: ['a', 'b'] });
+  const change = bridge.dances.change;
+  vi.spyOn(bridge.dances, 'change').mockImplementationOnce(async (c) => (await change({ op: 'add', to: 'favorites', ids: ['d'] }), change(c)));
+  let back = (await result.current.change({ op: 'add', to: 'favorites', ids: ['a'] }))!;
+  await act(async () => void (await back()));
+  expect((await state()).favorites).toEqual(['d']);
+
+  back = (await result.current.change({ op: 'create', id: 'new', name: '新的', ids: [] }))!;
+  await save({ op: 'add', to: 'new', ids: ['c'] });
+  await act(async () => void (await back()));
+  expect(await items('new')).toEqual(['c']);
+});
+
+it('undo leaves a queue that was replaced since as it is', async () => {
+  const { result } = renderHook(() => useDances(true));
+  await save({ op: 'restore', shelf: { queue: ['a', 'b', 'c'], from: 'all' } });
+  const back = (await result.current.change({ op: 'remove', from: 'queue', ids: ['b'] }))!;
+  await save({ op: 'restore', shelf: { queue: ['d', 'a'], from: 'favorites' } });
+  await act(async () => void (await back()));
+  expect((await state()).queue).toEqual(['d', 'a']);
+});
+
+it('undo takes back a move after another dance was added', async () => {
+  const { result } = renderHook(() => useDances(true));
+  await save({ op: 'create', id: 'work', name: '工作', ids: ['a', 'b', 'c'] });
+  const back = (await result.current.change({ op: 'move', in: 'work', ids: ['c'], before: 'a' }))!;
+  await save({ op: 'add', to: 'work', ids: ['d'] });
+  await act(async () => void (await back()));
+  expect(await items('work')).toEqual(['a', 'b', 'd', 'c']);
+});
+
+it('the error of a failed read goes with the next state', async () => {
+  vi.spyOn(bridge.dances, 'get').mockRejectedValueOnce(new Error('down'));
+  const { result } = renderHook(() => useDances(true));
+  await waitFor(() => expect(result.current.error).not.toBeNull());
+  await act(async () => void (await save({ op: 'add', to: 'favorites', ids: ['a'] })));
+  expect(result.current.state?.favorites).toEqual(['a']);
+  expect(result.current.error).toBeNull();
 });
