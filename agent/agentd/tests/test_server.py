@@ -374,6 +374,10 @@ class ArgsTest(unittest.TestCase):
             with unittest.mock.patch.object(Path, "open", held):
                 args = parse_args(["--privacy-config", str(path)])
             self.assertEqual((args.plugin_off, args.settings_unread), ({"voice", "light_ai"}, False))
+            busy = [True] * 4 + [False]  # taken between two reads of it
+            with unittest.mock.patch.object(Path, "open", held):
+                args = parse_args(["--privacy-config", str(path)])
+            self.assertEqual((args.plugin_off, args.settings_unread), ({"voice", "light_ai"}, False))
             # Past the wait no switch is known: none is taken for on.
             with unittest.mock.patch.object(Path, "open", side_effect=PermissionError), unittest.mock.patch("daemon.arguments.SETTINGS_WAIT", 0):
                 args = parse_args(["--privacy-config", str(path), "--plugin-on", "dance"])

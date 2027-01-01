@@ -138,19 +138,19 @@ def parse_args(argv=None):
     saved, until = None, time.monotonic() + SETTINGS_WAIT
     while saved is None:
         try:
+            known, services = saved_table(config, "plugins"), saved_table(config, "services")
             saved = saved_settings(config, SAVED_LIVE)
         except (OSError, ValueError) as error:
             if isinstance(error, PermissionError) and time.monotonic() < until:
                 time.sleep(0.1)
                 continue
             # no switch is known: this run shares nothing, runs no plug-in and startup_privacy deletes nothing
-            args.settings_missed, config = True, None
+            args.settings_missed = True
+            known, services = dict.fromkeys(plugins.DEFAULTS, False), {}
             saved = {**saved_settings(None, SAVED_LIVE), "web_access": "off"}
     args.settings_unread = args.settings_missed or args.settings_defaulted
-    known = dict.fromkeys(plugins.DEFAULTS, False) if args.settings_missed else saved_table(config, "plugins")
     switches = {**known, **dict.fromkeys(args.plugin_on, True), **dict.fromkeys(args.plugin_off, False)}
     args.plugin_on, args.plugin_off = ({key for key, on in switches.items() if on is way} for way in (True, False))
-    services = saved_table(config, "services")
     for default in SERVICE_DEFAULTS:
         if default["id"] not in SERVICES.values():
             mode, url = service(services, default)
