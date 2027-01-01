@@ -92,7 +92,7 @@ function ProjectDetail({ project, onSession, onClose }: { project: Project; onSe
   const { t } = useTranslation(['memory', 'common']);
   const q = useQuery({ queryKey: ['memory', 'project', project.project], queryFn: () => get<MemorySessionsResponse>(`/memory/sessions?${new URLSearchParams({ project: project.project })}`) });
   return (
-    <Frame id={project.project} head={<DetailHead title={nameOf(t, project)} {...(onClose ? { onClose } : {})} />}>
+    <Frame head={<DetailHead title={nameOf(t, project)} {...(onClose ? { onClose } : {})} />}>
       <Block title={t('projects.progress')}>
         {project.days.length === 0 ? (
           <Note>{t('projects.noDays')}</Note>

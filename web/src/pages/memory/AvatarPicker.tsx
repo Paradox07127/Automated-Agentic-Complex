@@ -1,5 +1,5 @@
-import { useRef, useState, type ReactNode } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useRef, type ReactNode } from 'react';
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { SettingValue } from '../../bridge/settings';
 import { writeSettings } from '../../data/settings';
@@ -10,27 +10,27 @@ import { Icon } from '../../ui';
 import { Pop } from '../../ui/game';
 import styles from './AvatarPicker.module.css';
 
+/** One save at a time, across a picker closed and opened again. */
+const SAVING = ['userAvatar'] as const;
+
 /** The user's avatar and the frame round it; a press takes it at once. */
 export function AvatarPicker({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation('memory');
   const client = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
+  const busy = useIsMutating({ mutationKey: SAVING }) > 0;
   const now = useUserAvatar();
   const { pictures, frames } = gameAvatars();
-  const take = async (save: () => Promise<{ error?: string; message?: string } | null>) => {
-    setBusy(true);
-    try {
-      const reply = await save();
+  const { mutate: take } = useMutation({
+    mutationKey: SAVING,
+    mutationFn: (save: () => Promise<{ error?: string; message?: string } | null>) => save(),
+    onSuccess: (reply) => {
       if (reply === null) toast(t('avatar.unreadable'), { severity: 'danger' });
       else if (reply.error) toast(t('avatar.failed', { reason: reply.message ?? shellReason({ code: reply.error }) }), { severity: 'danger' });
-    } catch (e) {
-      toast(t('avatar.failed', { reason: shellReason(e) }), { severity: 'danger' });
-    } finally {
-      setBusy(false);
-    }
-  };
-  const set = (changes: Record<string, SettingValue>) => void take(() => writeSettings(client, changes));
+    },
+    onError: (e) => toast(t('avatar.failed', { reason: shellReason(e) }), { severity: 'danger' }),
+  });
+  const set = (changes: Record<string, SettingValue>) => take(() => writeSettings(client, changes));
   const tile = (key: string, label: string, on: boolean, onClick: () => void, children: ReactNode) => (
     <button key={key} type="button" className={styles.tile} aria-label={label} title={label} aria-pressed={on} disabled={busy} onClick={onClick}>
       {children}
@@ -46,7 +46,7 @@ export function AvatarPicker({ onClose }: { onClose: () => void }) {
           accept="image/*"
           onChange={(e) => {
             const file = e.target.files?.[0];
-            if (file) void take(() => saveOwnAvatar(client, file));
+            if (file) take(() => saveOwnAvatar(client, file));
             // The same file picked again reports a change only from an empty input.
             e.target.value = '';
           }}

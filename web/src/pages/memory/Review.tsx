@@ -16,6 +16,7 @@ import { Block, DetailCol, DetailHead, Glyph, List, Lnk, Panel, Row, useNarrow }
 import styles from './Cols.module.css';
 import { NowGuess } from './NowGuess';
 import { isAccessChange, RECAP_KEY, resetRecap } from '../../data/accessReset';
+import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { dayKey } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 
@@ -56,6 +57,7 @@ export function Review({ reads = true }: { reads?: boolean }) {
   const [sel, setSel] = useState<string | null>(null);
   const [drawer, setDrawer] = useState(false);
   const client = useQueryClient();
+  const hidden = useRuntimeSnapshot()?.visibility.hidden === true;
   const list = useInfiniteQuery({
     queryKey: [...RECAP_KEY, kind, query],
     initialPageParam: '',
@@ -174,7 +176,7 @@ export function Review({ reads = true }: { reads?: boolean }) {
         {KINDS.map((k, i) => (
           <IndexCell key={k.id} i={i} icon={<Glyph name={k.icon} />} label={t(`review.kinds.${k.id}`)} pressed={kind === k.id} onClick={() => (setKind(k.id), setSel(null), setDrawer(false))} />
         ))}
-        {reads && <NowGuess />}
+        {reads && !hidden && <NowGuess />}
       </LeftCol>
       <section className={styles.ccol} aria-label={t('common:nav.recap')}>
         <div className={styles.crow}>
@@ -247,7 +249,7 @@ function ActivityDetail({ item, onBrief, onClose }: { item: Activity; onBrief: (
     </>
   );
   return (
-    <Frame id={item.id} head={<DetailHead title={title(item)} {...(onClose ? { onClose } : {})} />} foot={foot}>
+    <Frame head={<DetailHead title={title(item)} {...(onClose ? { onClose } : {})} />} foot={foot}>
       <KV
         items={[
           {

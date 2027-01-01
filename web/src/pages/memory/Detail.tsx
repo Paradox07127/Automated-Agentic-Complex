@@ -45,11 +45,11 @@ function Source({ fact, now, onJump }: { fact: Fact; now: number; onJump: (ev: E
   );
 }
 
-export function Frame({ head, foot, children, id }: { head: ReactNode; foot?: ReactNode; children: ReactNode; id?: string }) {
+export function Frame({ head, foot, children }: { head: ReactNode; foot?: ReactNode; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useGameClip(gameClips.wikiItemIn, ref, { autoplay: true });
   return (
-    <div ref={ref} className={`${parts.pn} ${styles.det}`} data-theme="dark" data-detail={id} data-g="item">
+    <div ref={ref} className={`${parts.pn} ${styles.det}`} data-theme="dark" data-g="item">
       {head}
       <div className={styles.body} data-g="itemBody">
         {children}
@@ -75,6 +75,8 @@ interface DetailProps {
   fact: Fact;
   now: number;
   editing: boolean;
+  /** False while agentd is gone: nothing here can be changed. */
+  interactive: boolean;
   onEdit: (on: boolean) => void;
   /** Writes text over `from`, the version the edit started from; resolves true when agentd took it. */
   onSave: (text: string, from: Fact) => Promise<boolean>;
@@ -84,7 +86,7 @@ interface DetailProps {
   onClose?: () => void;
 }
 
-export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onQuiet, onJump, onClose }: DetailProps) {
+export function Detail({ fact: f, now, editing, interactive, onEdit, onSave, onDelete, onQuiet, onJump, onClose }: DetailProps) {
   const { t } = useTranslation(['memory', 'common']);
   const [draft, setDraft] = useState(f.text);
   // The version the edit started from: a newer one read meanwhile is not silently written over.
@@ -124,6 +126,7 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onQuie
     setDraft(f.text);
     setBase(f);
   };
+  const off = { disabled: !interactive, reason: t('archive.off') };
   const foot = (
     <>
       {editing ? (
@@ -137,16 +140,16 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onQuie
         </>
       ) : (
         <>
-          <Btn size="md" onClick={() => onEdit(true)}>
+          <Btn size="md" disabled={!interactive} disabledReason={t('archive.off')} onClick={() => onEdit(true)}>
             {t('detail.edit')}
           </Btn>
           <Menu
             label={t('detail.more')}
             icon="more"
             items={[
-              { kind: 'item', label: f.quiet ? t('detail.unquiet') : t('tag.quiet'), onSelect: () => onQuiet(!f.quiet) },
+              { kind: 'item', label: f.quiet ? t('detail.unquiet') : t('tag.quiet'), ...off, onSelect: () => onQuiet(!f.quiet) },
               { kind: 'sep' },
-              { kind: 'item', label: t('common:actions.delete'), danger: true, onSelect: onDelete },
+              { kind: 'item', label: t('common:actions.delete'), danger: true, ...off, onSelect: onDelete },
             ]}
           />
         </>
@@ -154,7 +157,7 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onQuie
     </>
   );
   return (
-    <Frame id={f.id} head={<DetailHead title={catLabel(f)} micro={dev ? f.id.slice(0, 6) : undefined} {...(onClose ? { onClose } : {})} />} foot={foot}>
+    <Frame head={<DetailHead title={catLabel(f)} micro={dev ? f.id.slice(0, 6) : undefined} {...(onClose ? { onClose } : {})} />} foot={foot}>
         {editing && base.version !== f.version && (
           <Note>
             {t('detail.updatedElsewhere', { text: factText(f) })} <Lnk onClick={reload}>{t('detail.loadLatest')}</Lnk>

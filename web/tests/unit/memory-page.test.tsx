@@ -3,10 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import type { StreamEvent } from '../../src/bridge/protocol';
 import { followSettings } from '../../src/data/accessReset';
+import i18n from '../../src/i18n';
 import { createQueryClient } from '../../src/data/queryClient';
 import { v31Id } from '../../src/mock/fixtures/ids';
 import { MemoryPage } from '../../src/pages/memory/Page';
 import { setDevMode } from '../../src/shell/devMode';
+import { pluginKey } from '../../src/shell/plugins';
 import { mountPage } from './mountPage';
 import { pluginsOn, pluginsReset, setPlugins } from './plugins';
 
@@ -242,6 +244,28 @@ describe('what is private', () => {
     expect(writes().slice(2).every(([m, path]) => m === 'DELETE' && path.startsWith('/context/items/'))).toBe(true);
   });
 
+  it('回顾: her guess is neither shown nor read while she is hidden, and read at once when she is back', async () => {
+    const app = getBridge().app;
+    const snap = await app.runtime();
+    const listeners = new Set<(s: typeof snap) => void>();
+    vi.spyOn(app, 'onRuntime').mockImplementation((f) => (listeners.add(f), f(snap), () => listeners.delete(f)));
+    const reads = () => calls.filter(([, path]) => path === '/diag/state?block=context' || path.startsWith('/task-understanding')).length;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    mount('', 'activity');
+    await act(() => vi.advanceTimersByTimeAsync(31_000));
+    const shown = reads();
+    expect(shown).toBeGreaterThan(2);
+    expect(screen.queryByRole('button', { name: '否认' })).not.toBeNull();
+    const hide = (hidden: boolean) => act(() => listeners.forEach((f) => f({ ...snap, visibility: { hidden } })));
+    hide(true);
+    expect(screen.queryAllByRole('button', { name: /^(更正|否认|清除)$/ })).toEqual([]);
+    await act(() => vi.advanceTimersByTimeAsync(65_000));
+    expect(reads()).toBe(shown);
+    hide(false);
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(reads()).toBe(shown + 2);
+  });
+
   it('?view=pipeline opens the first tab', async () => {
     mount('', 'pipeline');
     expect((await screen.findByRole('tab', { name: /^档案/ })).getAttribute('aria-selected')).toBe('true');
@@ -312,7 +336,84 @@ describe('项目', () => {
   });
 });
 
+describe('the memory in the detail', () => {
+  it('is one of the list: a search that leaves the selected one out shows another', async () => {
+    mount(`&sel=${v31Id('p1')}`);
+    await detail();
+    type(screen.getByRole('textbox', { name: '搜索记忆' }), '不主动提醒');
+    await waitFor(() => expect(factRow('p1')).toBeNull());
+    expect((await detail()).textContent).not.toContain('先说结论，细节放后面');
+    fireEvent.keyDown(document.body, { key: 'Delete' });
+    expect((await screen.findByRole('alertdialog')).textContent).toContain('不主动提醒');
+  });
+
+  it('cannot be changed while agentd is gone', async () => {
+    const { client } = mount(`&sel=${v31Id('p1')}`);
+    await detail();
+    answer = () => ({ status: 0, body: null, error: { code: 'offline' } });
+    await act(() => client.invalidateQueries({ queryKey: ['memory', 'facts'] }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /^新增/ }).getAttribute('aria-disabled')).toBe('true'));
+    fireEvent.click(within(await detail()).getByRole('button', { name: /^修改/ }));
+    fireEvent.keyDown(factRow('p2'), { key: 'Enter' });
+    expect(screen.queryByRole('textbox', { name: '编辑此条记忆' })).toBeNull();
+    fireEvent.click(within(await detail()).getByRole('button', { name: '更多' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /^删除/ }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('asks for no episodes while 简报, which makes them, is off', async () => {
+    setPlugins({ [pluginKey('light_ai')]: true });
+    mount(`&sel=${v31Id('p3')}`);
+    await detail();
+    expect(calls.filter(([, path]) => path.startsWith('/episodes'))).toEqual([]);
+    expect((await detail()).textContent).not.toContain(i18n.t('memory:source.loadFailed'));
+  });
+});
+
+it('an avatar still being saved takes no other one from a picker closed and opened again', async () => {
+  document.documentElement.setAttribute('data-kit', '');
+  let saved!: () => void;
+  const save = vi.spyOn(getBridge().settings, 'save').mockImplementation(() => new Promise((done) => (saved = () => done({ restart: 'none', values: {}, notApplied: [] }))));
+  try {
+    mount();
+    const open = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: '更换头像' }));
+      return within(await screen.findByRole('dialog', { name: '头像' }));
+    };
+    const first = await open();
+    fireEvent.click(first.getByRole('button', { name: '头像 1' }));
+    fireEvent.click(first.getByRole('button', { name: '关闭' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '头像' })).toBeNull());
+    const second = () => within(screen.getByRole('dialog', { name: '头像' })).getByRole<HTMLButtonElement>('button', { name: '头像 2' });
+    await open();
+    fireEvent.click(second());
+    await act(async () => {});
+    expect(save).toHaveBeenCalledTimes(1);
+    await act(async () => saved());
+    await waitFor(() => expect(second().disabled).toBe(false));
+  } finally {
+    document.documentElement.removeAttribute('data-kit');
+  }
+});
+
 describe('an edit is not lost', () => {
+  it('the memory under 修改 stays when a newer one is recorded', async () => {
+    const { client } = mount();
+    fireEvent.click(within(await detail()).getByRole('button', { name: /^修改/ }));
+    type(editor(), '草稿');
+    answer = async (m, path) => {
+      if (m !== 'GET' || path !== '/memory') return undefined;
+      const r = await read(m, path);
+      const body = r.body as { facts: Array<{ fact_id: string; kind: string; recorded_at: number }> };
+      const first = document.querySelector('[data-fact]')!.getAttribute('data-fact');
+      const kind = body.facts.find((f) => f.fact_id === first)!;
+      return { ...r, body: { ...body, facts: [{ ...kind, fact_id: 'newer', recorded_at: kind.recorded_at + 60 }, ...body.facts] } };
+    };
+    await act(() => client.invalidateQueries({ queryKey: ['memory', 'facts'] }));
+    await waitFor(() => expect(document.querySelector('[data-fact="newer"]')).not.toBeNull());
+    expect(editor().value).toBe('草稿');
+  });
+
   it('修改 does not write over a newer version, and keeps the draft', async () => {
     const id = v31Id('p2');
     const { client } = mount(`&sel=${id}`);

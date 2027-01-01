@@ -17,7 +17,7 @@ import type { FactWrites } from './useFacts';
 import styles from './Cols.module.css';
 
 type Pick = 'all' | Cat;
-const CAT_ICON = { all: 'grid', about: 'persona', pref: 'm-pref', deal: 'm-deal', exp: 'm-exp', other: 'm-clue' } as const satisfies Record<Pick, IconName>;
+const CAT_ICON = { all: 'grid', pref: 'm-pref', deal: 'm-deal', exp: 'm-exp', other: 'm-clue' } as const satisfies Record<Exclude<Pick, 'about'>, IconName>;
 const EMPTY_FACTS: Fact[] = [];
 
 interface FactRowProps {
@@ -97,7 +97,8 @@ export function Archive({ facts, failed, now, interactive, fresh, initialSel, q,
     [cat, searching, shown],
   );
   const order = groups ? groups.flatMap((c) => c.rows) : shown;
-  const open = all.find((f) => f.id === sel) ?? (narrow ? undefined : order[0]);
+  // The memory being edited stays open when the search no longer matches it.
+  const open = (editing ? all : order).find((f) => f.id === sel) ?? (narrow ? undefined : order[0]);
   const listing = loaded && !blank;
 
   const pick = (c: Pick) => {
@@ -106,12 +107,12 @@ export function Archive({ facts, failed, now, interactive, fresh, initialSel, q,
     setDrawer(false);
     setSel(null);
   };
-  const narrowRef = useRef(narrow);
-  narrowRef.current = narrow;
+  const state = useRef({ narrow, interactive });
+  state.current = { narrow, interactive };
   const onActivate = useCallback((f: Fact, isEdit: boolean) => {
     setSel(f.id);
-    setEditing(isEdit);
-    setDrawer(narrowRef.current);
+    setEditing(isEdit && state.current.interactive);
+    setDrawer(state.current.narrow);
   }, []);
 
   const keys = useRef({ order, open, listing, interactive, narrow });
@@ -128,10 +129,10 @@ export function Archive({ facts, failed, now, interactive, fresh, initialSel, q,
       // Enter and Delete belong to a focused control, unless it is a row of the list.
       const onRow = !el?.closest('button, a, [role="radio"]') || el.closest('[data-fact]') != null;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault();
         const i = rows.findIndex((f) => f.id === cur?.id);
         const next = rows[Math.max(0, Math.min(rows.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))];
         if (!next) return;
+        e.preventDefault();
         setSel(next.id);
         setEditing(false);
         document.querySelector<HTMLElement>(`[data-fact="${next.id}"] [role="button"]`)?.focus({ preventScroll: false });
@@ -198,7 +199,7 @@ export function Archive({ facts, failed, now, interactive, fresh, initialSel, q,
       </List>
     );
 
-  const cells: Array<{ id: Pick; label: string }> = [
+  const cells: Array<{ id: keyof typeof CAT_ICON; label: string }> = [
     { id: 'all', label: t('archive.all') },
     ...CATS.filter((id) => id !== 'about').map((id) => ({ id, label: catName(id) })),
   ];
@@ -238,7 +239,8 @@ export function Archive({ facts, failed, now, interactive, fresh, initialSel, q,
             fact={open}
             now={now}
             editing={editing}
-            onEdit={setEditing}
+            interactive={interactive}
+            onEdit={(on) => (setSel(open.id), setEditing(on))}
             onSave={(text, from) => write.correct(from, text)}
             onDelete={() => setDeleting(open)}
             onQuiet={(on) => void write.quiet(open, on)}

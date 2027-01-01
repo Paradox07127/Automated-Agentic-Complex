@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { get } from '../../bridge/agentd';
 import type { MemoryRunsResponse } from '../../bridge/agentd-routes.generated';
 import { useEpisodes } from '../../data/episodes';
+import { usePlugins } from '../../shell/plugins';
 import { fromEpisode, type Fact } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import i18next from '../../i18n';
@@ -29,7 +30,7 @@ export type Evidence =
   | {
       k: 'obs';
       when: string;
-      /** The activity episode; null when none was made of what she saw. */
+      /** The activity episode; null when none was made of what she saw, or 简报 is off. */
       episode: { /** Null once it is no longer listed. */ title: string | null; apps: string; /** `YYYY-MM-DD`. */ date: string; /** `id@YYYY-MM-DD`, the brief's `ep`. */ ep: string } | null;
     };
 
@@ -40,7 +41,8 @@ const QUOTE = /^quote:(\d{4}-\d{2}-\d{2}):(.*)$/s;
 export function useEvidence(f: Fact, now: number): { ev: Evidence | null; pending: boolean; error: boolean } {
   const said = f.evidence.map((ref) => QUOTE.exec(ref)).findLast((m) => m != null);
   const ep = said ? undefined : f.episode_refs.at(-1);
-  const epQ = useEpisodes(ep?.date ?? '', { enabled: ep != null });
+  const briefs = usePlugins().daily_brief;
+  const epQ = useEpisodes(ep?.date ?? '', { enabled: briefs && ep != null });
   const is = (ev: Evidence | null) => ({ ev, pending: false, error: false });
   if (said) return is({ k: 'chat', when: dayText(Date.parse(`${said[1]!}T00:00`), now), quote: said[2] || null });
   if (ep) {
@@ -48,6 +50,7 @@ export function useEvidence(f: Fact, now: number): { ev: Evidence | null; pendin
     const e = w && fromEpisode(w);
     const [, month, day] = ep.date.split('-').map(Number);
     const when = e ? `${stamp(e.start, now)}${e.end != null ? `–${formatClock(e.end)}` : ''}` : i18next.t('memory:day.date', { month: month!, day: day! });
+    if (!briefs) return is({ k: 'obs', when, episode: null });
     return { ev: { k: 'obs', when, episode: { title: e?.title ?? null, apps: e?.apps.join(' │ ') ?? '', date: ep.date, ep: `${ep.id}@${ep.date}` } }, pending: epQ.isPending, error: epQ.isError };
   }
   const when = stamp(f.recorded_at, now);
