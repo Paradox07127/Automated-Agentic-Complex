@@ -146,6 +146,33 @@ class AttentionTest(unittest.TestCase):
                 self.store.ingest(beat(T0 + 9, SAFARI), absent=False)
                 self.assertEqual(self.store.db.execute("SELECT * FROM events").fetchall(), [])
 
+    def test_a_delete_that_fails_halfway_deletes_nothing(self):
+        later = T0 + 31 * 86400
+        deletes = {"since": (T0 + 20, lambda s: s.clear(T0)), "all": (T0 + 20, lambda s: s.clear()),
+                   "delete_hidden": (T0 + 20, lambda s: s.delete_hidden(lambda data: True)),
+                   "expire": (later, lambda s: s.expire(later))}
+        for name, (now, delete) in deletes.items():
+            with self.subTest(name):
+                self.store = self.open(f"halfway-{name}.sqlite")
+                db = self.store.db
+                self.feed(T0, 10, SAFARI)
+                self.feed(T0 + 11, 9, CODE)
+                self.store.clip(T0, "wave", 1.0)
+                self.store._flush_tally(force=True)
+                self.store._flush_open(commit=True)
+                shown = lambda: [db.execute(f"SELECT * FROM {table}").fetchall() for table in ("events", "rollup", "clips")]  # noqa: E731
+                kept = shown()
+                last = ("events WHEN old.id = (SELECT MAX(id) FROM main.events)" if name == "delete_hidden" else "clips")
+                db.execute(f"CREATE TEMP TRIGGER refuse BEFORE DELETE ON main.{last} BEGIN SELECT RAISE(ABORT, 'refused'); END")
+                self.now = now
+                with self.assertRaisesRegex(sqlite3.IntegrityError, "refused"):
+                    delete(self.store)
+                self.assertEqual((db.in_transaction, shown()), (False, kept))
+                db.execute("DROP TRIGGER refuse")
+                if now != later:
+                    self.feed(T0 + 21, 4, CODE)
+                    self.assertEqual(self.store._range("window", T0, self.now)[-1][:2], (T0 + 11, T0 + 25))
+
     def test_input_never_reaches_sqlite(self):
         sensed = {"input": {"keys_10s": 31, "key_idle_s": 0.4, "moves_10s": 7}, "front_audio_out": True}
         self.feed(T0, 2, {**CODE, "category": "public.app-category.developer-tools"}, **sensed)

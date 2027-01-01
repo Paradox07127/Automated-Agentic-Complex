@@ -277,8 +277,9 @@ class AttentionStore:
 
     def expire(self, now):
         with self.lock:
-            self._prune()
-            self.db.commit()
+            self._flush_open(commit=True)  # a failure below must not take it back
+            with self.db:
+                self._prune()
 
     def _prune(self):
         now = self.clock()
@@ -409,42 +410,43 @@ class AttentionStore:
     def clear(self, since=None):
         """The number of events that went. The statistics lose whole hours, and the clips whole days."""
         with self.lock:
-            self.revision += 1
             self._flush_tally(force=True)
-            self._flush_open()
-            self._her = None
+            self._flush_open(commit=True)
+            with self.db:
+                if since is None:
+                    events = self.db.execute("DELETE FROM events").rowcount
+                    self.db.execute("DELETE FROM rollup")
+                    self.db.execute("DELETE FROM clips")
+                else:
+                    cut = datetime.fromtimestamp(since)
+                    self.db.execute("DELETE FROM rollup WHERE day > ? OR day = ? AND hour >= ?",
+                                    (cut.date().isoformat(), cut.date().isoformat(), cut.hour))
+                    self.db.execute("DELETE FROM clips WHERE day >= ?", (cut.date().isoformat(),))
+                    events = self.db.execute("DELETE FROM events WHERE start >= ?", (since,)).rowcount
+                    self.db.execute("UPDATE events SET duration = ? - start WHERE start + duration > ?", (since, since))
             self.raw_floor = self.clock()
+            self._her = None
             if since is None:
-                events = self.db.execute("DELETE FROM events").rowcount
-                self.db.execute("DELETE FROM rollup")
-                self.db.execute("DELETE FROM clips")
                 self._declared = None
-            else:
-                cut = datetime.fromtimestamp(since)
-                self.db.execute("DELETE FROM rollup WHERE day > ? OR day = ? AND hour >= ?",
-                                (cut.date().isoformat(), cut.date().isoformat(), cut.hour))
-                self.db.execute("DELETE FROM clips WHERE day >= ?", (cut.date().isoformat(),))
-                events = self.db.execute("DELETE FROM events WHERE start >= ?", (since,)).rowcount
-                self.db.execute("UPDATE events SET duration = ? - start WHERE start + duration > ?", (since, since))
-            self.db.commit()
-            self.db.truncate_wal()
-            self._open.clear()
-            self._open_flush_ts = float("-inf")
+            self._deleted()
         return events
 
     def delete_hidden(self, hides):
         with self.lock:
-            self.revision += 1
-            self._flush_open()
+            self._flush_open(commit=True)
             rows = self.db.execute("SELECT id, data FROM events WHERE bucket IN ('window', 'focus')")
             events = [(rowid,) for rowid, data in rows.fetchall() if hides(json.loads(data))]
-            self.db.executemany("DELETE FROM events WHERE id = ?", events)
-            self.db.commit()
-            self.db.truncate_wal()
-            self._open.clear()
-            self._open_flush_ts = float("-inf")
+            with self.db:
+                self.db.executemany("DELETE FROM events WHERE id = ?", events)
+            self._deleted()
         return len(events)
 
+    def _deleted(self):
+        """Under the lock, once the deletion is stored."""
+        self.revision += 1
+        self._open.clear()
+        self._open_flush_ts = float("-inf")
+        self.db.truncate_wal()
 
 
 def _union(spans):
