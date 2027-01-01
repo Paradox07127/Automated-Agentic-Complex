@@ -150,6 +150,7 @@ class FastAR:
         out = mx.concatenate([x, y_emb], axis=1)
         xl, pl = x.shape[1], prompt.shape[1]
         src = xl + pl
+        early_stop_num = min(early_stop_num, self.pe.shape[0] - pl)
         xr = mx.concatenate([mx.zeros((xl, xl)), mx.full((xl, pl), NEG)], axis=1)
         yr = mx.concatenate([mx.zeros((pl, xl)), mx.triu(mx.full((pl, pl), NEG), k=1)], axis=1)
         mask = mx.concatenate([xr, yr], axis=0)[None, None]

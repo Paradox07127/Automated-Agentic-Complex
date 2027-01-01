@@ -14,7 +14,7 @@ def run(*args):
 
 class CommandLineTest(unittest.TestCase):
     def test_a_lan_address_needs_a_token(self):
-        result = run("--host", "0.0.0.0")
+        result = run("--models", "x", "--host", "0.0.0.0")
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn("--token", result.stderr)
 

@@ -116,7 +116,6 @@ class Engine:
         self._mlx = ThreadPoolExecutor(1, thread_name_prefix="mlx", initializer=lambda: ctypes.CDLL(None)
                                        .pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0))
         self._g2p = ThreadPoolExecutor(1, thread_name_prefix="g2p")  # sidecar calls, off the MLX thread
-        self.texts = LRU(64)  # (text, lang) -> (phone ids, [1024, phones] BERT features)
         self.voice = ""  # the current voice's name; "" before the first switch
         self.loaded = False
         self.last_used = time.monotonic()
@@ -133,6 +132,7 @@ class Engine:
             self.gpt._steps.clear()  # its compiled steps close over it: a cycle only a full GC would free
         self.bert = self.sov = self.voc = self.gpt = None
         self.voice_ar = None  # (name, ar path) of the loaded AR
+        self.texts = LRU(64)  # (text, lang) -> (phone ids, [1024, phones] BERT features)
         self.refs = LRU(4)
         self.vocs = LRU(64)  # mel length -> the vocoder compiled for it; as many as cached texts
         self.loaded = False
@@ -149,13 +149,17 @@ class Engine:
         if self.loaded:
             return
         t = time.perf_counter()
-        self.bert = base_gguf.load_bert(self._base("bert"))
-        self.sov = base_gguf.load_sovits(self._base("cond"), self._base("dit"), self._base("refcode"))
-        self.voc = base_gguf.load_vocoder(self._base("vocoder"))
+        try:
+            self.bert = base_gguf.load_bert(self._base("bert"))
+            self.sov = base_gguf.load_sovits(self._base("cond"), self._base("dit"), self._base("refcode"))
+            self.voc = base_gguf.load_vocoder(self._base("vocoder"))
+            self.log(f"base loaded in {time.perf_counter() - t:.2f} s")
+            t = time.perf_counter()
+            self._warm()
+        except BaseException:
+            self._unload()  # the idle loop releases only what is loaded
+            raise
         self.loaded = True
-        self.log(f"base loaded in {time.perf_counter() - t:.2f} s")
-        t = time.perf_counter()
-        self._warm()
         self.log(f"base warmed in {time.perf_counter() - t:.2f} s")
 
     def _warm(self):
@@ -181,13 +185,17 @@ class Engine:
                     self.lock.release()
 
     def voices(self):
-        """{name: ar path} of every v5turbo voices/<dir>/manifest.json."""
+        """{name: ar path} of every v5turbo voices/<dir>/manifest.json that can be read."""
         found = {}
         for path in glob.glob(os.path.join(self.models_dir, "voices", "*", "manifest.json")):
-            doc = json.load(open(path, encoding="utf-8"))
-            # The base files are always v5turbo's; a voice of another variant would speak on the wrong ones.
-            if doc.get("version") == "v5turbo":
-                found[doc["name"]] = os.path.join(os.path.dirname(path), doc["ar"])
+            try:
+                with open(path, encoding="utf-8") as f:
+                    doc = json.load(f)
+                # The base files are always v5turbo's; a voice of another variant would speak on the wrong ones.
+                if doc.get("version") == "v5turbo":
+                    found[doc["name"]] = os.path.join(os.path.dirname(path), doc["ar"])
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+                self.log(f"voice left out, {path}: {e!r}")
         return found
 
     def _ar_path(self, name):
@@ -210,7 +218,6 @@ class Engine:
             if self.gpt is not None:
                 self.gpt._steps.clear()
             self.gpt, self.voice_ar, self.voice = gpt, (name, ar), name
-            self.refs.clear()
             self.log(f"voice {name} loaded in {time.perf_counter() - t:.2f} s")
 
     # ---- text and reference ----
@@ -251,7 +258,7 @@ class Engine:
 
     def _ref(self, w16, w32, p_ids, p_bert):
         """The reference's prompt codes, mel and features; w16, w32: its audio at 16 and 32 kHz."""
-        w16 = np.concatenate([w16, np.zeros(9600, np.float32)])  # + 0.3 s, as upstream
+        w16 = np.concatenate([w16, np.zeros(9600, np.float32)])  # + 0.6 s, as upstream
         hubert = base_gguf.load_hubert(self._base("hubert"))
         prompt_sem = self.sov.extract_latent(mx.transpose(hubert(mx.array(w16[None])), (0, 2, 1)))
         refer = spectrogram(mx.array(w32[None]), 2048, 640)[:, :704, :]
@@ -294,34 +301,38 @@ class Engine:
         with self.lock:
             self.last_used = time.monotonic()
             name = timing["voice"] = p["voice"] or self.voice  # the current voice's AR is gone after an idle unload
-            ar = self._ar_path(name) if name else None
+            if not name:
+                raise RuntimeError("no voice loaded")
+            ar = self._ar_path(name)
 
             def begin():
-                if name:
-                    self._switch(name, ar)
-                self._load()
-                if self.gpt is None:
-                    raise RuntimeError("no voice loaded")
+                self._switch(name, ar)
                 p["key"] = mx.random.key(p["seed"] if p["seed"] >= 0 else random.getrandbits(31))
                 return self.ref_prep(p["ref_audio_path"], p["prompt_text"], p["prompt_lang"])
             segs = text_segments(p["text"], p["text_lang"])
             timing["segments"] = len(segs)
             lang = p["text_lang"]
             g2ps = [None if (seg, lang) in self.texts else self._g2p.submit(self.g2p, seg, lang) for seg in segs]
+            sent = [g for g in g2ps if g]
+            gap = int(p["fragment_interval"] * SR)
             try:
                 t = time.perf_counter()
                 ref = self.run(begin)
                 timing["ref"] = time.perf_counter() - t
                 job = self._mlx.submit(self.segment, ref, segs[0], p, timing, g2ps[0])
+                sent.append(job)
                 for i in range(len(segs)):
                     audio = job.result()
                     last = i + 1 == len(segs)
                     if not last:  # the next segment generates while this one is post-processed and sent
                         job = self._mlx.submit(self.segment, ref, segs[i + 1], p, timing, g2ps[i + 1])
+                        sent.append(job)
                     audio = postprocess.suppress_lines(postprocess.trim_tail(audio, SR) if last else audio, SR)
                     yield audio
-                    if not last and p["fragment_interval"] > 0:
-                        yield np.zeros(int(p["fragment_interval"] * SR), np.float32)
-            finally:
-                self.run(mx.clear_cache)  # also after a client that hung up mid-stream
+                    if not last and gap > 0:
+                        yield np.zeros(gap, np.float32)
+            finally:  # also after a client that hung up mid-stream
+                for future in sent:
+                    future.cancel()
+                self.run(mx.clear_cache)
                 self.last_used = time.monotonic()

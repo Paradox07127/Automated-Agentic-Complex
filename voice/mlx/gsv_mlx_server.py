@@ -20,6 +20,12 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I leaves the script's directory off sys.path
 from engine import SR, Engine  # noqa: E402
 
+MAX_BODY = 1 << 20  # bytes; a request is a few sentences
+SEND = 1 << 16  # bytes in one write: the socket's timeout counts a whole write, however steadily the client reads
+STALL_S = 60  # a client that takes no audio for this long is dropped, since it holds the engine
+# What the engine can run: its position table holds 4096 audio tokens, the reference's included, its vocabulary 1025.
+LIMITS = {"max_steps": (1, 3000), "top_k": (-1, 1025), "speed_factor": (0.1, 10), "fragment_interval": (-1, 10)}
+
 
 def wav_header(n_bytes=0xFFFFFFFF):
     riff = 0xFFFFFFFF if n_bytes == 0xFFFFFFFF else 36 + n_bytes
@@ -33,10 +39,14 @@ def pcm16(wav):
 
 def params(body):
     """gsv_server's parse_params defaults (gsv_server.cpp:213-248, gsv_sampler.h:19-22) for the fields agentd and
-    api_v2 send; v5turbo's auto cfg is 0 and steps 4. ValueError when the sampler cannot run sample_steps or cfg_rate."""
+    api_v2 send; v5turbo's auto cfg is 0 and steps 4. Raises when a value is one the engine cannot run."""
     def num(k, d):
         v = body.get(k)
-        return d if v is None or v == "" else type(d)(v)
+        value = d if v is None or v == "" else type(d)(v)
+        low, high = LIMITS.get(k, (value, value))
+        if not low <= value <= high:
+            raise ValueError(f"{k} must be between {low} and {high}")
+        return value
     steps, cfg = num("sample_steps", -1), num("cfg_rate", -1.0)
     steps, cfg = 4 if steps < 0 else steps, 0.0 if cfg < 0 else cfg
     if steps not in (4, 8, 16, 32):
@@ -62,7 +72,7 @@ class Server(ThreadingHTTPServer):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--models")
+    ap.add_argument("--models", required=True)
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=9880)
     ap.add_argument("--sidecar", default="127.0.0.1:9882")
@@ -88,6 +98,7 @@ def main():
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
+        timeout = STALL_S
 
         def log_message(self, fmt, *args):
             pass
@@ -96,6 +107,8 @@ def main():
             body = json.dumps(obj).encode()
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
+            if self.close_connection:
+                self.send_header("Connection", "close")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -131,14 +144,23 @@ def main():
             self._error(404, "not_found", url.path)
 
         def do_POST(self):
+            # Read before any answer: what is left unread would be taken for the connection's next request.
+            if "Transfer-Encoding" in self.headers:
+                self.close_connection = True
+                return self._error(411, "length_required", "send the body with a Content-Length")
+            size = left = int(self.headers.get("Content-Length", 0))
+            while left > MAX_BODY and (dropped := self.rfile.read(SEND)):
+                left -= len(dropped)
+            raw = self.rfile.read(left)
             if not self._authorized():
                 return self._error(401, "unauthorized", "missing or invalid token")
             if urlsplit(self.path).path != "/tts":
                 return self._error(404, "not_found", self.path)
-            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            if size > MAX_BODY:
+                return self._error(413, "too_large", f"the body is over {MAX_BODY} bytes")
             try:
-                p = params(body)
-            except ValueError as e:
+                p = params(json.loads(raw or b"{}"))
+            except (AttributeError, OverflowError, TypeError, ValueError) as e:
                 return self._error(400, "bad_request", str(e))
             ref = os.path.realpath(p["ref_audio_path"])
             if not any(os.path.commonpath([ref, d]) == d for d in allowed):
@@ -180,9 +202,10 @@ def main():
                     self.send_header("Content-Type", "audio/wav")
                     self.send_header("Content-Length", str(len(body)))
                     self.end_headers()
-                    self.wfile.write(body)
-            except (BrokenPipeError, ConnectionResetError):
-                log("client disconnected")
+                    self._send(body)
+            except (OSError, RuntimeError, ValueError) as e:  # the client is gone, or a later segment failed
+                log(f"tts cut short: {e!r}")
+                self.close_connection = True  # without the last chunk, so the client sees that speech is missing
                 return
             total = time.perf_counter() - t0
             log(f"tts voice={timing.get('voice')} segs={timing.get('segments')} tokens={timing['tokens']} | "
@@ -190,9 +213,12 @@ def main():
                 f"synth {timing['synth'] * 1000:.0f} | first {(first or total) * 1000:.0f} total {total * 1000:.0f} ms "
                 f"audio {n / SR:.2f} s")
 
+        def _send(self, data):
+            for i in range(0, len(data), SEND):
+                self.wfile.write(data[i:i + SEND])
+
         def _chunk(self, data):
-            self.wfile.write(b"%x\r\n" % len(data) + data + b"\r\n")
-            self.wfile.flush()
+            self._send(b"%x\r\n" % len(data) + data + b"\r\n")
 
     server = Server((a.host, a.port), Handler)
     log(f"listening on {a.host}:{a.port}")
