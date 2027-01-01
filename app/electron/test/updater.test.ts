@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { UpdateInfo } from 'velopack';
 import type { UpdateOffer } from '../../../protocol/ui-bridge/shell.mts';
-import { CHECK_EVERY_MS, FIRST_CHECK_MS, packedRelease, Updater, type UpdaterOptions } from '../src/main/updater.ts';
+import { CHECK_EVERY_MS, FIRST_CHECK_MS, packedRelease, updateFault, Updater, type UpdaterOptions } from '../src/main/updater.ts';
 import { settle } from './wait.ts';
 
 /** An updater that finds `found` (null none, an error offline); each dialog answers `answer`: 0 its first button, 1 its second. */
@@ -199,4 +199,18 @@ test('a check that fails offline goes out again soon, then every 6 hours; one by
   h.take();
   assert.equal(await checks(CHECK_EVERY_MS - 2 * FIRST_CHECK_MS - 1), 0);
   assert.equal(await checks(1), 1);
+});
+
+test('a check or a download that failed is told with its step, and no network is told from a broken file or an error of the app', async () => {
+  const failed: string[] = [];
+  const h = harness({ failed: (e, stage) => failed.push(`${stage} ${updateFault(e).cause}`) });
+  h.found = new Error('Network error: io: Connection refused');
+  await h.updater.check(false);
+  h.found = '0.4.0';
+  await h.updater.check(false);
+  h.downloads = async () => { throw new Error("SHA256 checksum mismatch for file 'x'"); };
+  await assert.rejects(h.updater.download());
+  h.found = new TypeError('x is not a function');
+  await h.updater.check(false);
+  assert.deepEqual(failed, ['check offline', 'download file_corrupt', 'check internal']);
 });

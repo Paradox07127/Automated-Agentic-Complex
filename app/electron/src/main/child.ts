@@ -55,11 +55,14 @@ export function exitCause(path: string, from: number): string | null {
   return [...(traceback !== -1 ? text.slice(traceback) : text)].slice(-MAX_DETAIL).join('');
 }
 
-/** The error of the last traceback in the same text and its places in agentd's own files, the innermost first; null without one. */
-export function tracebackLink(path: string, from: number): Link | null {
-  const text = lastWords(path, from), start = text?.lastIndexOf(TRACEBACK) ?? -1;
+/** tracebackOf what exitCause reads. */
+export const tracebackLink = (path: string, from: number): Link | null => tracebackOf(lastWords(path, from) ?? '');
+
+/** The error of the last traceback in `text` and its places in agentd's own files, the innermost first; null without one. */
+export function tracebackOf(text: string): Link | null {
+  const start = text.lastIndexOf(TRACEBACK);
   if (start === -1) return null;
-  const lines = text!.slice(start).split('\n').slice(1).map((l) => l.replace(STAMP, ''));
+  const lines = text.slice(start).split(/\r?\n/).slice(1).map((l) => l.replace(STAMP, ''));
   const type = lines.map((l) => /^([A-Za-z_][\w.]*)(:|$)/.exec(l)).find((m) => m !== null);
   const at = lines.flatMap((l) => {
     const m = /^ +File ".*[\\/]agentd[\\/](.+\.py)", line (\d+), in /.exec(l);

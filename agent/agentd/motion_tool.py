@@ -18,6 +18,7 @@ import shutil
 import stat
 import sys
 import tempfile
+import traceback
 
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
@@ -339,7 +340,9 @@ def tool_main(run):
         print(json.dumps(run(), ensure_ascii=False))
         return 0
     except Failure as error: reason, detail = error.reason, str(error)
-    except Exception as error: reason, detail = unexpected(error)
+    except Exception as error:
+        reason, detail = unexpected(error)
+        if reason == "internal": traceback.print_exc()  # the shell records its place
     print(json.dumps(dict(ok=False, reason=reason, detail=detail), ensure_ascii=False), file=sys.stderr)
     return 2
 

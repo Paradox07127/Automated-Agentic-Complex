@@ -29,8 +29,8 @@ const STUCK_TIMEOUTS = 3;
 
 export interface ConnectionOptions {
   write: (line: string) => void;
-  /** An illegal message or a stuck helper; the connection is dead after it. */
-  onBroken: (reason: string) => void;
+  /** An illegal message, or a stuck helper with the `op` it does not answer; the connection is dead after it. */
+  onBroken: (reason: string, op?: HelperOp) => void;
   log?: (line: string) => void;
   onEvent?: (event: HelperEvent) => void;
   /** Multiplies every timeout but hello's; tests shorten them. A loaded machine can take longer than a shortened hello to start a process. */
@@ -138,13 +138,13 @@ export class HelperConnection {
     p.resolve(localError('helper_timeout', `${p.op} had no answer in time`));
     const count = (this.timeouts.get(p.op) ?? 0) + 1;
     this.timeouts.set(p.op, count);
-    if (count >= STUCK_TIMEOUTS) return this.fail(`${p.op} timed out ${count} times in a row`);
+    if (count >= STUCK_TIMEOUTS) return this.fail(`${p.op} timed out ${count} times in a row`, p.op);
     if (p.op !== 'cancel') void this.request('cancel', { target: id });
   }
 
-  private fail(reason: string): void {
+  private fail(reason: string, op?: HelperOp): void {
     if (this.broken) return;
     this.close(localError('protocol_error', reason));
-    this.options.onBroken(reason);
+    this.options.onBroken(reason, op);
   }
 }

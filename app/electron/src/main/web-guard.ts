@@ -24,6 +24,9 @@ export interface WebGuardPorts {
   recordError: (e: ErrorInput) => void;
 }
 
+/** How long a page stays unresponsive before it is an error: one that a sleep or a system dialog held answers sooner. */
+const HUNG_MS = 10_000;
+
 /** A console error that is a page's exception: the page's `page_exception: <message>\n<its fault as JSON>\n<first component frame>…`
  *  (web/src/shell/pageException.ts), or an uncaught one with its source; null for any other. */
 function pageException(message: string, source: string): ErrorInput | null {
@@ -86,6 +89,12 @@ export function guardWebContents(contents: WebContents, surface: string, ports: 
     if (reason !== 'clean-exit') ports.recordError({ component: 'shell', code: 'shell_process_gone', message: `page ${surface} ${reason} status=${exitCode}`,
       exit: exitCode, fault: { cause: reason === 'oom' ? 'out_of_memory' : 'crashed' } });
   });
+  let hung: NodeJS.Timeout | undefined;
+  contents.on('unresponsive', () => {
+    clearTimeout(hung);
+    hung = setTimeout(() => ports.recordError({ component: 'shell', code: 'shell_process_gone', message: `page ${surface} unresponsive`, fault: { cause: 'timed_out' } }), HUNG_MS);
+  });
+  for (const over of ['responsive', 'render-process-gone', 'destroyed'] as const) contents.on(over as 'responsive', () => clearTimeout(hung));
   prepareUiLog(ports.uiLog);
   const log = new WebErrorLog(surface, (line) => appendUiLog(ports.uiLog, line));
   contents.on('console-message', (e) => {

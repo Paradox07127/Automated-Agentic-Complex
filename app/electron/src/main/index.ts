@@ -145,7 +145,7 @@ import { osName, SQLITE_ERRORS } from '../common/report.ts';
 import { MachineLog, machineOf, MEMORY } from './machine-log.ts';
 import { faultOf } from '../../../../protocol/errors/fault.ts';
 import { REPORTING, Reports, reportsOn } from './reports.ts';
-import { githubManager, packedRelease, type UpdateChannel, Updater } from './updater.ts';
+import { githubManager, packedRelease, type UpdateChannel, updateFault, Updater } from './updater.ts';
 import { velopackStartup } from './velopack.ts';
 import { installedWindowsLauncher, windowsDesktopShortcut } from './platform/windows-installation.ts';
 import { removeBrowserHost } from './platform/old-browser-host.ts';
@@ -258,7 +258,7 @@ if (!singleInstance({ requestLock: () => app.requestSingleInstanceLock(),
   log: companionLog, freeBytes: () => diskFreeBytes(app.getPath('userData')),
   language: () => uiLanguage(readObject().ui_language, app.getPreferredSystemLanguages()),
   lockHeld: () => singletonLockHeld(app.getPath('userData')), alert: (title, detail) => dialog.showErrorBox(title, detail) })) process.exit(0);
-recordCrashes(supportDir, app, crashReporter);
+recordCrashes(supportDir, app, crashReporter, BUILD_ID);
 // Sole instance for this support dir: now safe to apply any downloaded update waiting for next launch.
 if (velopackFailure === null && !explicitConfig) {
   velopackFailure = await velopackStartup(undefined, undefined, true);
@@ -754,10 +754,12 @@ const switcher = (() => {
   });
   return sw;
 })();
+const runTool: OpsContext['library']['runTool'] = (script, args, progress, signal) =>
+  runAgentdTool(config.python, PYTHON_FLAGS, config.agentdDir, script, args, progress, signal, (e) => recordError(supportDir, e));
 const dances = config.characterCatalog ? new Dances({
   config: { path: configPath },
   catalog: config.characterCatalog,
-  runTool: (script, args, progress, signal) => runAgentdTool(config.python, PYTHON_FLAGS, config.agentdDir, script, args, progress, signal),
+  runTool,
   limitBytes: () => danceCacheBytes(readObject()),
   playing: () => hostLink.livePlays.map((p) => p.id),
   onChange: async () => {
@@ -1477,7 +1479,7 @@ function opsContext(surface: Surface): OpsContext {
       catalog: config.characterCatalog, get launched() { return launched; },
       hookCommand: configError !== null ? '' : hookCommand(config.python, config.agentdDir, supportDir,
         { port: config.agentdPort, stateDir: config.agentdStateDir }, shellPlatform(), PYTHON_FLAGS),
-      runTool: (script, args, progress, signal) => runAgentdTool(config.python, PYTHON_FLAGS, config.agentdDir, script, args, progress, signal),
+      runTool,
       unloadable: (id, pkg) => unloadable?.of(id, pkg) ?? null,
       roster,
       rosterChanged: () => {
@@ -1731,7 +1733,7 @@ const updater = new Updater({
   ask: (message, detail, buttons) => messageBox({ type: 'info', message, detail, buttons, defaultId: 0, cancelId: buttons.length - 1 }),
   quit: () => app.quit(),
   log: companionLog,
-  failed: (e) => recordError(supportDir, { component: 'shell', code: 'install_failed', message: 'update', detail: errorText(e), stage: 'apply', fault: faultOf(e) }),
+  failed: (e, stage) => recordError(supportDir, { component: 'shell', code: 'install_failed', message: 'update', detail: errorText(e), stage, fault: updateFault(e) }),
 });
 const readUsage = () => helper.request('system.usage', { pids: [process.pid] }).then((r) => (r.ok ? r.result : null));
 const machineLog = new MachineLog({ supportDir, active: () => renderer.pid !== undefined && !hostLink.hidden && settingsNow().send_error_reports === true, read: readUsage });

@@ -1,9 +1,11 @@
 // What is left when the shell or one of its Chromium processes dies: a dump on this machine and a line in error.jsonl.
-import { readdirSync, rmSync, statSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { App, CrashReporter } from 'electron';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
-import { recordError } from './log.ts';
+import { isObject, parseJson } from '../common/json.ts';
+import { recordError, sessionEnding } from './log.ts';
+import { dumpCrash } from './native-crash.ts';
 import { faultOf } from '../../../../protocol/errors/fault.ts';
 
 const KEPT_DUMPS = 3;
@@ -25,13 +27,36 @@ export function crashDumps(supportDir: string, strict = false): string[] {
   return files.sort((a, b) => at(b) - at(a));
 }
 
+/** Records the crash of the main process that ended the run before, which nothing could record then, and notes this run for the next. */
+function recordLastRun(supportDir: string, build: string): void {
+  const path = join(crashDir(supportDir), 'run.json'), began = statSync(path, { throwIfNoEntry: false })?.mtimeMs;
+  const last = began === undefined ? null : parseJson(readFileSync(path, 'utf8'));
+  for (const file of isObject(last) ? crashDumps(supportDir) : []) {
+    const at = statSync(file).mtimeMs;
+    if (at < began!) continue;
+    let crash: ReturnType<typeof dumpCrash> = null;
+    try {
+      crash = dumpCrash(readFileSync(file));
+    } catch { /* one cut short, as by a power loss, must not keep the app from starting */ }
+    if (crash === null || crash.pid !== (last as { pid: unknown }).pid) continue;
+    recordError(supportDir, { component: 'shell', code: 'shell_process_gone', message: `main ${crash.link.type}`, at, build: String((last as { build: unknown }).build),
+      fault: { cause: 'crashed', errors: [crash.link] } });
+    break;
+  }
+  writeFileSync(path, JSON.stringify({ pid: process.pid, build }));
+}
+
 /** To be called before `ready`. An exception does not end the app: with a listener Electron shows no error box either. */
-export function recordCrashes(supportDir: string, app: Pick<App, 'setPath' | 'on'>, reporter: Pick<CrashReporter, 'start'>,
+export function recordCrashes(supportDir: string, app: Pick<App, 'setPath' | 'on'>, reporter: Pick<CrashReporter, 'start'>, build: string,
   main: Pick<NodeJS.Process, 'on'> = process): void {
+  mkdirSync(crashDir(supportDir), { recursive: true }); // on Windows the reporter's process ends without its parent folder
   app.setPath('crashDumps', crashDir(supportDir));
   reporter.start({ uploadToServer: false });
   const prune = () => { for (const dump of crashDumps(supportDir).slice(KEPT_DUMPS)) rmSync(dump, { force: true }); };
+  recordLastRun(supportDir, build);
   prune();
+  // Sent on Windows alone, to every window, hidden ones too.
+  app.on('browser-window-created', (_e, win) => { win.on('query-session-end', sessionEnding); });
   let quitting = false;
   app.on('will-quit', () => { quitting = true; });
   app.on('child-process-gone', (_e, { type, reason, exitCode }) => {

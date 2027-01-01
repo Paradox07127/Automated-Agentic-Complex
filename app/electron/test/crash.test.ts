@@ -6,7 +6,8 @@ import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import type { App } from 'electron';
 import { crashDumps, recordCrashes } from '../src/main/crash.ts';
-import { flushLogs } from '../src/main/log.ts';
+import { flushLogs, recordError } from '../src/main/log.ts';
+import { dumpCrash } from '../src/main/native-crash.ts';
 
 test('a crash leaves a record and at most three dumps, uploads nothing; a clean exit or one at quit leaves none', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'crash-')), dumps = join(dir, 'logs', 'crashes', 'completed');
@@ -18,7 +19,7 @@ test('a crash leaves a record and at most three dumps, uploads nothing; a clean 
     utimesSync(join(dumps, `${name}.dmp`), i + 1, i + 1);
   }
   const app = Object.assign(new EventEmitter(), { setPath() {} }), main = new EventEmitter(), started: unknown[] = [];
-  recordCrashes(dir, app as unknown as App, { start: (o) => started.push(o) }, main as unknown as NodeJS.Process);
+  recordCrashes(dir, app as unknown as App, { start: (o) => started.push(o) }, '1', main as unknown as NodeJS.Process);
   assert.deepEqual(started, [{ uploadToServer: false }]);
   assert.deepEqual(crashDumps(dir).map((path) => basename(path)), ['e.dmp', 'd.dmp', 'c.dmp']);
   const gone = (reason: string) => app.emit('child-process-gone', {}, { type: 'GPU', reason, exitCode: 11 });
@@ -33,4 +34,76 @@ test('a crash leaves a record and at most three dumps, uploads nothing; a clean 
     const r = JSON.parse(line);
     return `${r.code} ${r.message}`;
   }), ['shell_process_gone GPU crashed status=11', 'shell_exception no such row', 'shell_exception plain']);
+});
+
+/** A minidump as Crashpad lays it out, of `pid` stopped at `offset` in the second of two modules. */
+function minidump(pid: number, windows: boolean, code: number, modules: [string, string], offset: number): Buffer {
+  const b = Buffer.alloc(4096), pc = 0x200000000n + BigInt(offset);
+  b.write('MDMP');
+  b.writeUInt32LE(4, 8);
+  b.writeUInt32LE(32, 12);
+  for (const [i, [type, at]] of [[4, 100], [6, 400], [7, 600], [15, 700]].entries()) {
+    b.writeUInt32LE(type!, 32 + 12 * i);
+    b.writeUInt32LE(at!, 40 + 12 * i);
+  }
+  b.writeUInt32LE(2, 100);
+  for (const [i, name] of modules.entries()) {
+    const m = 104 + 108 * i, text = 2000 + 500 * i;
+    b.writeBigUInt64LE(BigInt(i + 1) * 0x100000000n, m);
+    b.writeUInt32LE(0x1000000, m + 8);
+    b.writeUInt32LE(text, m + 20);
+    b.writeUInt32LE(2 * name.length, text);
+    b.write(name, text + 4, 'utf16le');
+  }
+  b.writeUInt32LE(code, 408);
+  b.writeBigUInt64LE(windows ? pc : 0n, 424);
+  b.writeUInt32LE(1000, 564);
+  b.writeBigUInt64LE(pc, 1264);
+  b.writeUInt32LE(windows ? 2 : 0x8101, 620);
+  b.writeUInt32LE(pid, 708);
+  return b;
+}
+
+test('the crash that ended the main process is recorded at the next start, once, with its build; one of its children is not', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'crash-')), dumps = join(dir, 'logs', 'crashes', 'pending');
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(dumps, { recursive: true });
+  const start = (build: string) => recordCrashes(dir, Object.assign(new EventEmitter(), { setPath() {} }) as unknown as App, { start() {} }, build,
+    new EventEmitter() as unknown as NodeJS.Process);
+  start('old');
+  const later = Date.now() / 1000 + 5;
+  for (const [name, dump] of [['main', minidump(process.pid, false, 6, ['/Applications/A.app/Contents/MacOS/A', '/x/Electron Framework'], 0x1a2b)],
+    ['cut', minidump(process.pid, false, 1, ['/x/A', '/x/b'], 0).subarray(0, 300)], ['child', minidump(process.pid + 1, false, 1, ['/x/ac-helper', '/x/libsystem'], 0x10)]] as const) {
+    writeFileSync(join(dumps, `${name}.dmp`), dump);
+    utimesSync(join(dumps, `${name}.dmp`), later, later);
+  }
+  start('new');
+  utimesSync(join(dir, 'logs', 'crashes', 'run.json'), later + 5, later + 5);
+  start('new');
+  await flushLogs();
+  const records = readFileSync(join(dir, 'logs', 'error.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  assert.deepEqual(records.map(({ message, build, errors }) => ({ message, build, errors })),
+    [{ message: 'main SIGTRAP', build: 'old', errors: [{ type: 'SIGTRAP', at: ['electron+0x1a2b'] }] }]);
+  assert.deepEqual(dumpCrash(minidump(7, true, 0xc0000005, ['C:\\a\\Agentic Complex.exe', 'C:\\a\\preview.node'], 0x10)),
+    { pid: 7, link: { type: '0xC0000005', at: ['preview.node+0x10'] } });
+});
+
+test('what the system or the user ended is no error: by how it ended, or any end once Windows asked to end the session', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'crash-')), app = Object.assign(new EventEmitter(), { setPath() {} });
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  recordCrashes(dir, app as unknown as App, { start() {} }, '1', new EventEmitter() as unknown as NodeJS.Process);
+  const ended = (exit: number | string) => recordError(dir, { component: 'helper', code: 'helper_exit', message: `${exit}`, exit, fault: { cause: 'crashed' } });
+  for (const exit of ['SIGTERM', 1073807364, 0xc000013a, 0xc000013a | 0]) ended(exit);
+  app.emit('child-process-gone', {}, { type: 'GPU', reason: 'killed', exitCode: 1073807364 });
+  for (const exit of ['SIGKILL', 'SIGSEGV', 0xc0000142]) ended(exit);
+  const win = new EventEmitter();
+  app.emit('browser-window-created', {}, win);
+  win.emit('query-session-end');
+  for (const exit of [0xc0000005, 0xc0000142]) ended(exit);
+  recordError(dir, { component: 'bridge', code: 'op_failed', message: 'still told', fault: {} });
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 130_000 });
+  ended(0xc0000005);
+  await flushLogs();
+  assert.deepEqual(readFileSync(join(dir, 'logs', 'error.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line).message),
+    ['SIGKILL', 'SIGSEGV', `${0xc0000142}`, 'still told', `${0xc0000005}`]);
 });

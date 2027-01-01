@@ -94,6 +94,15 @@ class MotionToolTests(unittest.TestCase):
         return library, lambda command, *args: self.success(tool_call(
             motion_tool, command, "--library", library.root, "--character", "fixture", *args))
 
+    def test_an_error_of_the_tools_own_is_told_after_its_traceback_and_a_refusal_alone(self):
+        import motion_tool
+        for error, lines in ((motion_tool.Failure("bad_title", ""), 1), (ZeroDivisionError("x"), None)):
+            with self.subTest(error), contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(motion_tool.tool_main(mock.Mock(side_effect=error)), 2)
+            told = err.getvalue().splitlines()
+            self.assertFalse(json.loads(told[-1])["ok"])
+            self.assertEqual(len(told) if lines else told[0], lines or "Traceback (most recent call last):")
+
     def main(self, library, command, *args):
         """(exit code, stderr) of motion_tool run in this process, where a test can patch it."""
         import motion_tool

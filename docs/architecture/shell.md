@@ -254,17 +254,19 @@ TTS（`tts_api` GPT-SoVITS 接口、`tts_openai` OpenAI 兼容接口、`tts_bree
 | `permission_denied` | helper：缺系统权限 | `<权限> <op>`，权限是 `accessibility`、`screenRecording`、`inputMonitoring`、`microphone`，`req` 是 op |
 | `page_exception` | page：页面抛出的异常（错误边界接到的和未捕获的） | `[<路由>: ]<类型: 消息>`，`detail` 是组件栈第一帧或来源 |
 | `shell_exception` | shell：主进程里没接住的异常或 Promise 拒绝 | `<消息>`，`detail` 是第一个栈帧 |
-| `shell_process_gone` | shell：外壳的页面、GPU 或 utility 进程自己结束（正常退出和 app 退出时的不记） | `<类型> <原因> status=<n>` |
+| `shell_process_gone` | shell：外壳的页面、GPU 或 utility 进程自己结束（正常退出和 app 退出时的不记）；主进程上一次运行时崩溃，下次启动按转储补记；页面卡住 10 秒以上没有恢复 | `<类型> <原因> status=<n>`、`main <异常>` 或 `page <界面> unresponsive` |
 | `agentd_exit` | agentd：agentd 自己退出 | `status=<n>` 或 `signal=<名字>`，`detail` 是它最后一段 traceback 或 `error:` 行 |
 | `agentd_unresponsive` | agentd：agentd 就绪后 60 秒没有回答，被外壳结束后重启 | `no /health answer for 60 s: ` 后接 `status=<n>` 或 `signal=<n>` |
-| `helper_exit` | helper：平台 helper 自己退出 | `status=<n>` 或 `signal=<名字>`，`detail` 是它 stderr 的末尾 |
+| `helper_exit` | helper：平台 helper 自己退出，或因为不回应、发来不合协议的消息被外壳结束 | `status=<n>` 或 `signal=<名字>`，`detail` 是它 stderr 的末尾或被结束的原因，`req` 是没有回应的 op |
 | `switch_failed` | shell：角色切换失败 | `<原角色> -> <目标角色> <code>`，`code` 取自 `protocol/errors/errors.json`，`detail` 是它的细节 |
 | `preview_failed` | shell：角色页实时预览失败 | `<角色> <code>`，`code` 同上 |
 | `startup_failed` | agentd、host、shell：agentd 拒绝启动，渲染器启动后没有应答，或安装版自己没能准备好 | `<部分> <原因>` |
-| `install_failed` | shell：下载好的更新没能装上 | `update`，`detail` 是原因 |
+| `install_failed` | shell：更新没能检查、下载或装上（`stage` 是哪一步） | `update`，`detail` 是原因 |
+| `internal_error` | agentd：导入、舞蹈、换装等命令行工具因自己的错误结束 | `<脚本> <命令>`，`detail` 是它 stderr 的末尾 |
 | `import_failed` | shell：角色包没导入 | `<code>`，`code` 同上 |
 
 - 降噪：同一连接上的 `rejected type=… why=…` 每种每分钟至多一行，跳过的条数记在下一行的 `(+N more)`。`desk: <面板> frame` 每个面板每分钟至多一行（最新的位置），角色页预览的帧率行每次加载第一条之后每分钟至多一行。
+- 系统或用户结束的进程不记：退出方式在 `protocol/errors/faults.json` 的 `outside_exits` 里，或者 Windows 发出结束会话的询问后 2 分钟内。supervisor 的日志里仍有 `exit child=` 一行。
 - 「复制诊断信息」只给结构化摘要：版本、构建、平台、各子进程状态码、`error.jsonl` 和 `agentd-error.jsonl` 里每个错误码的次数和最近一次时间、崩溃转储的文件名；不含日志原文和错误 detail。
 - 错误报告（`src/main/reports.ts`）：启动 1 分钟后和之后每小时，把两份错误记录里新出现的错误做成报告发出去，每处错误每天一次、每天最多 10 份。报告由 `src/common/report.ts` 逐个值重新生成：值要在编进这个构建的表里，或是范围内的数字，记录里的文字一律不用。进程退出、画面和本地模型的错误另带电脑配置、内存和模型版本：`src/main/machine-log.ts` 在渲染器运行、角色没隐藏、开关开着时每 10 秒读一次内存占用，留 70 分钟，退出时存进 `logs/memory.json`；报告用出错的进程最后一次、60 秒以内的读数，写成档位。首次告知还没显示过、开关关着、读不出设置或从源码运行时不发。状态和最近 30 天发出的报告在 `logs/reports.json`。接收端在 `tools/report-server/`。
 - 崩溃转储（`src/main/crash.ts`）：Electron 的 crashReporter 把主进程、页面、GPU 和 utility 进程的转储写到 `logs/crashes`，不上传，只留最新 3 份；「删除所有本地数据」也删它们。

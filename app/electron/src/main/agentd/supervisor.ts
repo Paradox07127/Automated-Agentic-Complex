@@ -501,8 +501,8 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
     }
     const detail = cause !== null ? { detail: cause } : {};
     if (this.late) recordError(this.config.supportDir, { component: 'agentd', code: 'startup_failed', message: 'agentd startup_timeout', stage: 'startup', ...this.gone, fault: codeFault('startup_timeout') });
-    // What agentd recorded itself, with its place, ends in this note of its main().
-    else if (!cause?.endsWith('(in agentd-error.jsonl)')) {
+    // It ends with 0 after an orderly stop; what it recorded itself, with its place, ends in this note of its main().
+    else if (code !== 0 && !cause?.endsWith('(in agentd-error.jsonl)')) {
       // Without a cause a signal ended it, which no traceback before explains.
       const link = cause === null ? null : tracebackLink(logPath(this.config.supportDir, 'agentd'), this.logStart);
       recordError(this.config.supportDir, { component: 'agentd', code: 'agentd_exit', message, ...detail, exit: signal ?? code ?? undefined, ...this.gone,

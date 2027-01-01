@@ -41,3 +41,18 @@ test('a page that keeps failing does not fill the disk: a full ui.log moves to u
     for (const log of [uiLog, `${uiLog}.1`]) assert.equal(statSync(log).mode & 0o777, 0o600);
   }
 });
+
+test('a page that stays hung is an error once; one that answers again soon or ends is not', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const told: string[] = [], contents = Object.assign(new EventEmitter(), { setWindowOpenHandler() {} });
+  guardWebContents(contents as unknown as WebContents, 'main', { origin: ORIGIN, openExternal() {}, popUpMenu() {}, uiLog: '', recordError: (e) => told.push(`${e.message} ${e.fault?.cause}`) });
+  for (const over of ['responsive', 'destroyed']) {
+    contents.emit('unresponsive');
+    contents.emit(over);
+    t.mock.timers.tick(60_000);
+  }
+  assert.deepEqual(told, []);
+  contents.emit('unresponsive');
+  t.mock.timers.tick(60_000);
+  assert.deepEqual(told, ['page main unresponsive timed_out']);
+});

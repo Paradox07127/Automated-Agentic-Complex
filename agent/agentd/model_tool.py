@@ -19,6 +19,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import zipfile
 import zlib
 
@@ -372,7 +373,9 @@ def main(argv=None):
     done, failed = threading.Event(), None
     threading.Thread(target=watch, args=(SECONDS[args.command], done), daemon=True).start()
     try: result = dict(inspect=run_inspect, build=run_build, rebuild=run_rebuild)[args.command](args)
-    except Exception as error: failed = failure(error)
+    except Exception as error:
+        failed = failure(error)
+        if failed[0] == "internal": traceback.print_exc()  # the shell records its place
     finally:
         with ENDING: done.set()
     if failed is not None: told(*failed); return 2

@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import type { ErrorInput } from '../src/common/error-record.ts';
 import { runAgentdTool, stopTools } from '../src/main/ops/tools.ts';
 import { processAlive } from '../src/main/platform/index.ts';
 import { until } from './wait.ts';
@@ -54,4 +55,22 @@ test('no import tool outlives the app', async (t) => {
   const pid = Number(readFileSync(join(dir, 'pid'), 'utf8'));
   assert.ok(pid > 0);
   assert.ok(await until(2, () => !processAlive(pid)));
+});
+
+test('an error of a tool\'s own is told with its place, or how it ended; a failure it tells, or one that is stopped, is not', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'tools-')), died: ErrorInput[] = [];
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'tool.mjs'), 'process.stderr.write(process.argv[3]); process.exit(Number(process.argv[2]));');
+  const run = (status: number, ...stderr: string[]) => runAgentdTool(process.execPath, [], dir, 'tool.mjs', [String(status), stderr.join('\n')], undefined, undefined, (e) => died.push(e));
+  const trace = ['Traceback (most recent call last):', '  File "/Applications/A.app/Contents/Resources/agentd/motion_tool.py", line 341, in tool_main', '    run()', 'numpy.linalg.LinAlgError: SVD did not converge'];
+  await run(2, '{"ok": false, "reason": "unsupported_geometry", "detail": "x"}');
+  await run(2, 'invalid_package: no bundle.json');
+  await run(0, ...trace);
+  assert.deepEqual(died, []);
+  await run(2, ...trace, '{"ok": false, "reason": "internal", "detail": "LinAlgError: SVD did not converge"}');
+  await run(1, ...trace);
+  await run(9, 'half a li');
+  const link = { cause: 'unknown', errors: [{ type: 'numpy.linalg.LinAlgError', at: ['motion_tool.py:341:0'] }] };
+  assert.deepEqual(died.map(({ code, exit, fault }) => [code, exit, fault]), [['internal_error', undefined, link], ['internal_error', undefined, link],
+    ['internal_error', 9, { cause: 'crashed', errors: [] }]]);
 });

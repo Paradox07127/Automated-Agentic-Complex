@@ -45,7 +45,6 @@ import { configStore } from '../config-store.ts';
 import { writeJson } from '../files.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 import { agentdError } from '../../../../../protocol/ui-bridge/shell.mts';
-import { codeFault } from '../../../../../protocol/errors/fault.ts';
 
 type Json = Record<string, unknown>;
 
@@ -91,13 +90,13 @@ async function run(ctx: OpsContext, script: 'motion_tool' | 'dance_tool' | 'mode
   throw new MotionFailureError(failure);
 }
 
-/** A file not imported: a log line and an `import_failed` record, but for what is no fault. */
+/** A file not imported: a log line and an `import_failed` record, but for what is no fault; the tool's own error has its record (tools.ts). */
 function importFailed(ctx: OpsContext, source: string, failure: MotionFailure): void {
   const { reason, detail } = said(failure);
   if (reason === 'busy' || reason === 'already_imported') return;
   ctx.log(`import ${source} failed: ${reason}${detail === undefined ? '' : `: ${detail}`}`);
-  recordError(ctx.config.supportDir, { component: 'shell', code: 'import_failed', message: reason, ...(detail !== undefined && { detail }),
-    fault: reason === 'internal' || reason === 'internal_error' ? codeFault('internal_error') : { cause: 'bad_input' } });
+  if (reason === 'internal' || reason === 'internal_error') return;
+  recordError(ctx.config.supportDir, { component: 'shell', code: 'import_failed', message: reason, ...(detail !== undefined && { detail }), fault: { cause: 'bad_input' } });
 }
 
 /** Beside what `character_tool.py undo` puts back: the mod settings and the look of every character before the change. */

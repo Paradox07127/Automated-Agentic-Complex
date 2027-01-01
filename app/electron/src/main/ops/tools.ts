@@ -2,7 +2,11 @@
 import { type ChildProcess, execFile, spawn, spawnSync } from 'node:child_process';
 import { join, win32 } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { memoryCause } from '../../../../../protocol/errors/fault.ts';
+import { ERROR_LOG, type ErrorInput } from '../../common/error-record.ts';
 import { type ImportProgress, parseProgress } from '../../common/import-state.ts';
+import { isObject, parseJson } from '../../common/json.ts';
+import { tracebackOf } from '../child.ts';
 import { shellPlatform, windowsFolders } from '../platform/index.ts';
 import type { ToolResult } from './context.ts';
 
@@ -61,11 +65,17 @@ export async function stopTools(timeoutMs = STOP_TIMEOUT_MS): Promise<void> {
   }
 }
 
+/** Whether a tool's last line is a failure it tells: `{reason, detail}` or `<code>[: <detail>]`. */
+function toldWhy(stderr: string): boolean {
+  const last = stderr.trimEnd().split(/\r?\n/).at(-1)!;
+  return isObject(parseJson(last)) || /^[a-z][a-z0-9_]*(: .+)?$/.test(last);
+}
+
 /** `<python> <pythonFlags> <agentdDir>/<script> <args>`. Stdout is read as it comes, each progress line going to `progress`;
  *  `signal` sends the tool and what it started SIGTERM (escalating to SIGKILL if they ignore it), and the
- *  result still waits for its exit, which releases the library lock. */
+ *  result still waits for its exit, which releases the library lock. `died` gets the record of one that an error of its own ended. */
 export function runAgentdTool(python: string, pythonFlags: string[], agentdDir: string, script: string, args: string[],
-  progress?: (p: ImportProgress) => void, signal?: AbortSignal): Promise<ToolResult> {
+  progress?: (p: ImportProgress) => void, signal?: AbortSignal, died?: (e: ErrorInput) => void): Promise<ToolResult> {
   if (signal?.aborted) return Promise.resolve({ last: '', status: -1, stderr: '' });
   return new Promise((resolve, reject) => {
     const child = spawn(python, [...pythonFlags, join(agentdDir, script), ...args], { cwd: agentdDir, windowsHide: true, detached: !windows,
@@ -99,16 +109,23 @@ export function runAgentdTool(python: string, pythonFlags: string[], agentdDir: 
       partial = lines.pop()!;
       lines.forEach(read);
     });
-    child.stderr.setEncoding('utf8').on('data', (d: string) => { stderr = (stderr + d).slice(-8192); });
+    child.stderr.setEncoding('utf8').on('data', (d: string) => { stderr = (stderr + d).slice(-32768); });
     child.on('error', (err) => {
       cleanup();
       reject(err);
     });
     // One that ignored SIGTERM would outlive the tool, and one that holds its pipes would keep `close` from coming.
     child.on('exit', () => { if (tracked.stopped && !windows) signalGroup(child.pid!, 'SIGKILL'); });
-    child.on('close', (code) => {
+    child.on('close', (code, how) => {
       cleanup();
       read(partial.replace(/\r$/, ''));
+      if (code !== 0 && !tracked.stopped) {
+        const link = tracebackOf(stderr);
+        if (link !== null || !toldWhy(stderr)) {
+          died?.({ component: 'agentd', code: 'internal_error', message: `${script} ${args[0]}`, detail: stderr.trim().slice(-ERROR_LOG.maxDetail),
+            ...(link === null && { exit: how ?? code! }), fault: { cause: memoryCause(stderr) ?? (link === null ? 'crashed' : 'unknown'), errors: link === null ? [] : [link] } });
+        }
+      }
       resolve({ last, status: code ?? -1, stderr });
     });
   });

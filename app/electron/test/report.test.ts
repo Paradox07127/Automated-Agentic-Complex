@@ -93,6 +93,18 @@ test('what is the user\'s, the network\'s or the account\'s own trouble is not r
   assert.equal(faultOf(new Refusal('no such file: jane')).cause, 'refused');
 });
 
+test('how the system or the user ends a process is not reported, whoever recorded it', () => {
+  const exit = (how: number | string) => report({ component: 'agentd', code: 'engine_failed', cause: 'crashed', exit: how });
+  for (const how of ['SIGTERM', -15, 1073807364, 3221225786]) assert.equal(exit(how), null, String(how));
+  for (const how of ['SIGKILL', -11, 1, 3221225794]) assert.equal(exit(how)!.exit, how);
+});
+
+test('a helper that did not answer is reported with the op', () => {
+  const r = report({ component: 'helper', code: 'helper_exit', cause: 'timed_out', req: 'ocr.recognize' })!;
+  assert.equal(r.operation, 'ocr.recognize');
+  assert.ok(isReport(r));
+});
+
 test('a code of a process\'s own is reported as its family', () => {
   assert.equal(report({ component: 'agentd', code: 'cli_exit_137' })!.code, 'cli_exit_');
   assert.equal(report({ component: 'agentd', code: 'cli_exit_jane' })!.code, 'cli_exit_');

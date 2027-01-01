@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { localIso } from '../../../../protocol/ui-bridge/time.mts';
 import type { Link } from '../../../../protocol/errors/fault.ts';
 import { ERROR_LOG, type ErrorInput, ErrorLog } from '../common/error-record.ts';
+import { endedOutside } from '../common/report.ts';
 import { ERROR_FILES, LOG_SOURCES } from '../common/log-line.ts';
 import { DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR } from './config.ts';
 import type { LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
@@ -147,8 +148,18 @@ export function setErrorBuild(id: string): void {
   build = id;
 }
 
-/** Adds a record to `<supportDir>/logs/error.jsonl` (common/error-record.ts ErrorLog); its held counts go out within a minute. */
+/** How long after Windows asked to end the session a process's end is the system's doing; another app can still call it off. */
+const SESSION_END_MS = 120_000;
+let sessionEnds = -Infinity;
+export function sessionEnding(): void {
+  sessionEnds = Date.now();
+}
+
+/** Adds a record to `<supportDir>/logs/error.jsonl` (common/error-record.ts ErrorLog); its held counts go out within a minute.
+ *  The end of a process that the system or the user ended is no error. */
 export function recordError(supportDir: string, input: ErrorInput): void {
+  const ofProcess = input.exit !== undefined || input.pid !== undefined;
+  if (endedOutside(input.exit) || ofProcess && Date.now() - sessionEnds < SESSION_END_MS) return;
   let log = errorLogs.get(supportDir);
   if (!log) {
     prepareLogs(supportDir);

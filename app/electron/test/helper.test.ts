@@ -73,6 +73,11 @@ function setup(mode = '', timeScale = 0.1, requestTimeScale = 1, ownPids?: () =>
   return {
     dir, helper, states, launches: () => lines(launches).length,
     received: () => lines(received).map((l) => JSON.parse(l) as { id: number; op: string; params: Record<string, unknown> }),
+    /** error.jsonl's. */
+    records: async () => {
+      await flushLogs();
+      return lines(join(support, 'logs', 'error.jsonl')).map((l) => JSON.parse(l));
+    },
     done: async () => {
       await helper.stop();
       await flushLogs();
@@ -94,6 +99,8 @@ test('a request without an answer in time is helper_timeout and cancelled; three
     assert.equal(s.helper.state.kind, 'running');
     await s.helper.request('windows.list');
     assert.ok(await until(10, () => s.launches() === 2 && s.helper.state.kind === 'running'), s.states.join(' '));
+    const [{ code, cause, req, exit }, ...more] = await s.records();
+    assert.deepEqual([code, cause, req, exit, more], ['helper_exit', 'timed_out', 'windows.list', undefined, []]);
   } finally {
     await s.done();
   }

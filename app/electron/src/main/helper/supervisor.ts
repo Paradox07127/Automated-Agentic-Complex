@@ -66,6 +66,8 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
   private helloResult: Record<string, unknown> | null = null;
   /** The ops the last hello should have listed and did not. */
   private missing: string[] = [];
+  /** Why the shell ended the last one; `op`: the one it did not answer. */
+  private broke: { reason: string; op?: HelperOp } | null = null;
   /** The watches in effect, replayed after a restart; `seq` drops an answer that a later request to the same watch overtook. */
   private readonly watches = new Map<HelperOp, Record<string, unknown>>();
   private readonly watchSeq = new Map<HelperOp, number>();
@@ -133,13 +135,15 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
     const child = this.launch(this.options.executable, this.options.prefix ?? [], { env }, 'pipe', 'pipe');
     if (child === null) return;
     this.missing = [];
+    this.broke = null;
     const gen = this.generation;
     // Writing to a helper that has just exited fails with EPIPE, which unhandled would end the shell.
     child.stdin!.on('error', () => {});
     const connection = this.connection = new HelperConnection({
       write: (line) => { if (running(child)) child.stdin!.write(line); },
-      onBroken: (reason) => {
+      onBroken: (reason, op) => {
         if (gen !== this.generation) return;
+        this.broke = { reason, op };
         this.log(`KILL helper reason=${reason}`);
         this.terminate(child);
       },
@@ -158,7 +162,10 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
     if (!reply.ok) {
       // protocol_mismatch: the helper exits 3 next. Otherwise it is broken; the exit handler takes over.
       this.log(`helper hello failed code=${reply.error.code}`);
-      if (reply.error.code !== 'protocol_mismatch' && this.child) this.terminate(this.child);
+      if (reply.error.code !== 'protocol_mismatch' && this.child) {
+        this.broke ??= { reason: reply.error.message, ...(reply.error.code === 'helper_timeout' && { op: 'hello' }) };
+        this.terminate(this.child);
+      }
       return;
     }
     this.missing = opsOf(reply.result.platform).filter((op) => !reply.result.ops.includes(op));
@@ -217,8 +224,13 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
   protected exited(code: number | null, signal: NodeJS.Signals | null, message: string, cause: string | null,
     where: () => Promise<Link | null>): ChildState {
     const detail = cause !== null && { detail: cause }, wrong = this.missing.length > 0 || code === 3;
-    recordCrash(this.options.supportDir, { component: 'helper', code: 'helper_exit', message, ...detail, exit: signal ?? code ?? undefined, ...this.gone,
-      fault: { cause: wrong ? 'version_mismatch' : 'crashed' } }, wrong ? Promise.resolve(null) : where());
+    const { broke } = this, record = { component: 'helper', code: 'helper_exit', message, ...this.gone } as const;
+    if (broke !== null) recordError(this.options.supportDir, { ...record, detail: broke.reason, req: broke.op, fault: { cause: broke.op === undefined ? 'internal' : 'timed_out' } });
+    // It ends with 0 when it is asked to or its stdin closes.
+    else if (code !== 0) {
+      recordCrash(this.options.supportDir, { ...record, ...detail, exit: signal ?? code ?? undefined, fault: { cause: wrong ? 'version_mismatch' : 'crashed' } },
+        wrong ? Promise.resolve(null) : where());
+    }
     if (this.missing.length > 0) return failedState({ code: 'helper_protocol_mismatch', detail: `wrong version: no ${this.missing.join(', ')}` });
     return code === 3 ? failedState({ code: 'helper_protocol_mismatch', detail: `client protocol ${PROTOCOL}` })
       : crashState(this.backoff.recordCrash(), { code: 'helper_exit', ...detail });

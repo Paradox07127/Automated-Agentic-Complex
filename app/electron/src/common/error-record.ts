@@ -14,13 +14,14 @@ const ERROR_CODES = {
   permission_denied: 'the helper lacks a system grant: `<grant> <op>`, `req` the op',
   page_exception: 'a page threw: `[<route>: ]<error>`, `detail` its first component frame or its source',
   shell_exception: 'the main process threw: `<error>`, `detail` its first stack frame',
-  shell_process_gone: 'a Chromium process of the shell ended on its own: `<type> <reason> status=<n>`',
+  shell_process_gone: 'a process of the shell ended on its own, `<type> <reason> status=<n>` (`main <exception>`: the main process, in the run before), or a page hung: `page <surface> unresponsive`',
   agentd_exit: 'agentd exited on its own, not on an `error: <code>` line of its own (that code is its state): `status=<n>` or `signal=<name>`, `detail` its last traceback or other `error:` line',
   agentd_unresponsive: 'agentd ran but stopped answering, and the shell ended it to start it again: `no /health answer for <n> s: ` and how it ended, as in agentd_exit',
-  helper_exit: 'the platform helper exited on its own: `status=<n>` or `signal=<name>`, `detail` the tail of its stderr',
+  helper_exit: 'the platform helper exited on its own, `detail` the tail of its stderr, or the shell ended it, `detail` why, `req` the op without an answer: `status=<n>` or `signal=<name>`',
   switch_failed: 'a character switch failed: `<from> -> <to> <code>`, `<code>` from protocol/errors/errors.json, `detail` its detail',
   preview_failed: 'the live preview failed: `<character> <code>`, `<code>` from protocol/errors/errors.json, `detail` its detail',
-  install_failed: 'a downloaded update was not put in: `update`, `detail` the reason',
+  install_failed: 'an update was not found, downloaded or put in (`stage`): `update`, `detail` the reason',
+  internal_error: 'a tool of agentd died of an error of its own: `<script> <command>`, `detail` the end of its stderr',
   startup_failed: 'a part of the app did not start: `<part> <why>`, `detail` the reason',
   import_failed: 'a character package was not imported: `<code>` from protocol/errors/errors.json, `detail` its detail',
 } as const;
@@ -42,6 +43,8 @@ export interface ErrorInput {
   pid?: number;
   up?: number;
   fault?: Partial<Fault>;
+  /** The build that failed, when it is not the one that records. */
+  build?: string;
 }
 
 /** One line of error.jsonl: `t` ISO time, `count` how many of these the line stands for. A count line's `t` is its last
@@ -101,8 +104,8 @@ export class ErrorLog {
   }
 
   private line(e: ErrorInput, at: number, count: number): void {
-    const { fault, ...told } = e;
-    const r: ErrorRecord = { t: new Date(at).toISOString(), ...told, ...fault, ...(this.build !== undefined && { build: this.build }), count };
+    const { fault, build = this.build, ...told } = e;
+    const r: ErrorRecord = { t: new Date(at).toISOString(), ...told, ...fault, ...(build !== undefined && { build }), count };
     this.write(`${JSON.stringify(r)}\n`);
   }
 }

@@ -133,3 +133,5 @@ ERRORS = {'switching': 'renderer',
  'helper_exit': 'helper',
  'helper_protocol_mismatch': 'helper',
  'permission_denied': 'helper'}
+# How a process ends that the system or the user ended (protocol/errors/faults.json).
+OUTSIDE_EXITS = ('SIGTERM', 'SIGINT', 'SIGHUP', -15, -2, -1, 1073807364, 3221225786)

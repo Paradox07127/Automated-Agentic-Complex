@@ -35,7 +35,8 @@ SHAPE = strict(schema={"const": SCHEMA}, detail_max={"type": "integer", "minimum
                errors={"type": "array", "items": ROW})
 
 CODES = {"type": "array", "items": {"type": "string", "pattern": SNAKE + "_?$"}, "uniqueItems": True}
-FAULTS_SHAPE = strict(schema={"const": FAULTS_SCHEMA}, causes=CODES, not_reported=CODES, stages=CODES, reported=CODES)
+FAULTS_SHAPE = strict(schema={"const": FAULTS_SCHEMA}, causes=CODES, not_reported=CODES, stages=CODES, reported=CODES,
+                      outside_exits={"type": "array", "items": {"type": ["string", "integer"]}, "uniqueItems": True})
 
 
 def fault_problems(faults):
@@ -96,11 +97,12 @@ def render_ts(errors, faults):
     return "\n".join(out)
 
 
-def render_py(errors):
+def render_py(errors, faults):
     components = {e["code"]: e["component"] for e in errors["errors"]}
     return (f"# {NOTICE}\n# The longest `detail` in characters.\nDETAIL_MAX = {errors['detail_max']}\n"
             f"# code -> component; a code ending in `_` stands for every code that starts with it.\n"
-            f"ERRORS = {pprint.pformat(components, sort_dicts=False, width=110)}\n")
+            f"ERRORS = {pprint.pformat(components, sort_dicts=False, width=110)}\n"
+            f"# How a process ends that the system or the user ended ({FAULTS}).\nOUTSIDE_EXITS = {tuple(faults['outside_exits'])!r}\n")
 
 
 def words(language, namespace):
@@ -124,7 +126,7 @@ def render_doc(errors, english):
 
 def outputs():
     errors, faults = table(TABLE, SHAPE, problems), table(FAULTS, FAULTS_SHAPE, fault_problems)
-    out = {"protocol/errors/errors.generated.ts": render_ts(errors, faults), "agent/agentd/infra/errors_generated.py": render_py(errors)}
+    out = {"protocol/errors/errors.generated.ts": render_ts(errors, faults), "agent/agentd/infra/errors_generated.py": render_py(errors, faults)}
     for name in ("docs/troubleshooting.md", "docs/troubleshooting.en.md"):
         before, rest = (ROOT / name).read_text(encoding="utf-8").split(BEGIN)
         after = rest.split(END)[1]

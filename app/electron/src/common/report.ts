@@ -3,6 +3,7 @@
 // (tools/report-server) takes the same shape.
 import errors from '../../../../protocol/errors/errors.json' with { type: 'json' };
 import faults from '../../../../protocol/errors/faults.json' with { type: 'json' };
+import helper from '../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
 import { BRIDGE_OPS } from '../../../../protocol/ui-bridge/ops.mts';
 import { isObject } from './json.ts';
 
@@ -58,8 +59,8 @@ const COMPONENTS = new Set(['shell', 'renderer-link', 'bridge', 'page', 'agentd'
 const CODES = new Set(faults.reported), CAUSES = new Set(faults.causes), KEPT = new Set(faults.not_reported), STAGES = new Set(faults.stages);
 const SOURCES = ['text', 'voice', 'proactive', 'background', 'announce', 'tap', 'gift', 'game', 'glance'].map((s) => `turn ${s}`);
 const ENGINES = ['breeze-server', 'gsv.cpp', 'mocap', 'motion'].map((s) => `engine ${s}`);
-const OPERATIONS = new Set([...BRIDGE_OPS, ...SOURCES, ...ENGINES]);
-const MODULES = new Set(['AgenticComplexMetalAvatar', 'ac-helper', 'efw.exe', 'ac-helper.exe']);
+const OPERATIONS = new Set([...BRIDGE_OPS, ...Object.keys(helper.ops), ...SOURCES, ...ENGINES]);
+const MODULES = new Set(['AgenticComplexMetalAvatar', 'ac-helper', 'efw.exe', 'ac-helper.exe', 'electron']);
 const SHELL_SCRIPTS = new Set(['main.mjs', 'preload.cjs']);
 const PYTHON = ['ArithmeticError', 'AssertionError', 'AttributeError', 'BlockingIOError', 'BrokenPipeError', 'BufferError', 'ChildProcessError',
   'ConnectionAbortedError', 'ConnectionError', 'ConnectionRefusedError', 'ConnectionResetError', 'EOFError', 'Exception', 'ExceptionGroup',
@@ -72,7 +73,7 @@ const PYTHON = ['ArithmeticError', 'AssertionError', 'AttributeError', 'Blocking
   'queue.Full', 'struct.error', 'zipfile.BadZipFile', 'urllib.error.HTTPError', 'urllib.error.URLError', 'http.client.RemoteDisconnected',
   'asyncio.exceptions.CancelledError', 'asyncio.exceptions.IncompleteReadError', 'httpx.ConnectError', 'httpx.ReadTimeout',
   'httpx.RemoteProtocolError', 'websockets.exceptions.ConnectionClosedError', 'websockets.exceptions.ConnectionClosedOK',
-  'torch.OutOfMemoryError', 'torch.cuda.OutOfMemoryError', 'torch.AcceleratorError'];
+  'torch.OutOfMemoryError', 'torch.cuda.OutOfMemoryError', 'torch.AcceleratorError', 'numpy.linalg.LinAlgError'];
 const SCRIPT = ['Error', 'ReferenceError', 'RangeError', 'URIError', 'EvalError', 'AggregateError', 'DOMException', 'BridgeFailure', 'ActionFailure',
   'ConfigError'];
 /** A failure told by its code alone has the code as its type (fault.ts codeFault). */
@@ -152,6 +153,11 @@ function placeOf(at: unknown, v: Vocabulary): string {
 const typeOf = (type: unknown, v: Vocabulary): string =>
   typeof type === 'string' && (TYPES.has(type) || CRASHES.has(type) || v.types.has(type)) ? type : 'other';
 
+const OUTSIDE = new Set<unknown>(faults.outside_exits);
+
+/** Whether a process that ended so was ended by the system or the user, as when the session ends. */
+export const endedOutside = (exit: unknown): boolean => OUTSIDE.has(typeof exit === 'number' && exit < -0xffff ? exit >>> 0 : exit);
+
 const exitOf = (exit: unknown): number | string | undefined =>
   typeof exit === 'number' && Number.isInteger(exit) && Math.abs(exit) <= 0xffffffff ? exit
     : typeof exit === 'string' && CRASHES.has(exit) ? exit : undefined;
@@ -159,7 +165,7 @@ const exitOf = (exit: unknown): number | string | undefined =>
 /** The report of one line, seen `count` times; null when it is not one to report. `around`: how the machine was just before. */
 export function reportOf(line: unknown, { os, machine }: { os: string; machine: Machine }, count: number, v: Vocabulary,
   around: { reading: Reading | null; woke: boolean } = { reading: null, woke: false }): Report | null {
-  if (!isObject(line) || !isBuild(line.build)) return null;
+  if (!isObject(line) || !isBuild(line.build) || endedOutside(line.exit)) return null;
   const { component, cause = 'unknown', req, stage, errno } = line;
   const code = typeof line.code === 'string' && line.code.startsWith('cli_exit_') ? 'cli_exit_' : line.code;
   if (typeof component !== 'string' || !COMPONENTS.has(component) || typeof code !== 'string' || !CODES.has(code)) return null;

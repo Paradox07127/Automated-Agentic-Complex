@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import type { UpdateInfo, UpdateOptions } from 'velopack';
 import { Backoff } from '../common/agentd.ts';
 import { i18n } from '../common/i18n.ts';
+import { type Fault, faultOf } from '../../../../protocol/errors/fault.ts';
 import type { UpdateOffer } from '../../../../protocol/ui-bridge/shell.mts';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 
@@ -69,8 +70,15 @@ export interface UpdaterOptions {
   quit(): void;
   /** companion.log. */
   log(line: string): void;
-  /** The update that was downloaded could not be put in. */
-  failed(e: unknown): void;
+  /** An update could not be looked for, downloaded or put in. */
+  failed(e: unknown, stage: 'check' | 'download' | 'apply'): void;
+}
+
+/** faultOf, and what Velopack tells of in words alone. */
+export function updateFault(e: unknown): Partial<Fault> {
+  const text = errorText(e);
+  if (/^(Network|Http) error|timed out|connection/i.test(text)) return { cause: 'offline' };
+  return { ...faultOf(e), ...(/checksum|size did not match/i.test(text) && { cause: 'file_corrupt' as const }) };
 }
 
 const bytesOf = (update: UpdateInfo) => (update.DeltasToTarget.length > 0 ? null : update.TargetFullRelease.Size);
@@ -158,6 +166,7 @@ export class Updater {
       } catch (e) {
         offer('found', 0);
         this.o.log(`update download failed: ${errorText(e)}`);
+        this.o.failed(e, 'download');
         throw e;
       }
       this.downloaded = version;
@@ -175,7 +184,7 @@ export class Updater {
       manager.waitExitThenApplyUpdate(update);
     } catch (e) {
       this.o.log(`update apply failed: ${errorText(e)}`);
-      this.o.failed(e);
+      this.o.failed(e, 'apply');
       throw e;
     }
     this.o.quit();
@@ -208,6 +217,7 @@ export class Updater {
     } catch (e) {
       this.failures += 1;
       this.o.log(`update check failed: ${errorText(e)}`);
+      this.o.failed(e, 'check');
       if (this.manual && !this.stopped) await this.o.ask(i18n.t('appMain:updater.checkFailed'), errorText(e), [i18n.t('appMain:dialog.ok')]);
       return;
     }
