@@ -1,4 +1,5 @@
 """The model's springs as the actor cloth document. The solver turns what it holds (`Fixed`), so no body bone is in a team."""
+from functools import reduce
 import re
 
 import numpy as np
@@ -130,7 +131,7 @@ def numbers(group, kind, model, fit, moves):
         slope, start = np.polyfit(d, v, 1) if np.ptp(d) > .05 else (0., v.mean()); return np.clip((start, start+slope), v.min(), v.max())
     way = rows[:, 5:].sum(0)@RIG; way = units(way) if np.linalg.norm(way) > 1e-6 else np.array([0., -1, 0])
     return dict(restore=tuple(np.round(ends(rows[:, 1]), 2)), radius=tuple(np.round(ends(rows[:, 4]), 3)), damping=round(float(rows[:, 3].mean()), 2), way=tuple(np.round(way, 2)),
-                gravity=round(float(np.clip(rows[:, 2].mean(), GRAVITY.get(kind, 2.), 10)), 1), limit=tuple(5*np.maximum(np.round(ends(most)/5), 1)) if most.max() < WIDE else None)
+                gravity=round(float(np.clip(rows[:, 2].mean(), GRAVITY.get(kind, 2.), 10)), 1), limit=tuple(5*np.maximum(np.round(ends(most)/5), 1)) if most.min() < WIDE else None)
 
 
 class Shape:
@@ -191,7 +192,7 @@ def hems(model, fit):
         most = np.take_along_axis(m.joints, m.weights.argmax(1)[:, None], 1)[:, 0]; p = fit.placed(m)
         for b in np.unique(most):
             if int(b) in fit.own:held.setdefault(int(b), []).append(p[most == b])
-    return {b: float(np.percentile(np.min([-Shape(0, fit.heads[b], fit.heads[c], (0, 0)).depth(np.concatenate(p)) for c in under.get(b, [b])], 0), 95)) for b, p in held.items()}
+    return {b: float(np.percentile(reduce(np.minimum, (-Shape(0, fit.heads[b], fit.heads[c], (0, 0)).depth(p) for c in under.get(b, [b]))), 95)) for b, p in ((b, np.concatenate(p)) for b, p in held.items())}
 
 
 def limbs(fit, points, nodes):
@@ -213,12 +214,12 @@ def limbs(fit, points, nodes):
 
 
 def the_files(model, fit, moves, points):
-    """Per collider of the file its Shape, or None: of more than COLLIDERS those stay that each cover the most of the body the ones
-    before left bare."""
+    """Per collider of the file its Shape, or None: of more than COLLIDERS that many stay, each the one that covers the most of the body the
+    ones before left bare."""
     carrier = fit.carriers(); used = {c for s, _ in moves.values() for c in s.colliders}; shapes = [Shape(int(carrier[c.bone]), c.start@RIG-fit.origin, c.end@RIG-fit.origin, (c.radius,)*2) if c.radius > 0 and i in used else None for i, c in enumerate(model.colliders)]
     if sum(s is not None for s in shapes) <= COLLIDERS:return shapes
     points = points[::max(len(points)//4000, 1)]; covers = np.array([s.depth(points) > -.005 if s else np.zeros(len(points), bool) for s in shapes]); bare = np.ones(len(points), bool); keep = set()
-    while len(keep) < COLLIDERS and (gain := (covers & bare).sum(1)).max() > 0:best = int(gain.argmax()); keep.add(best); bare &= ~covers[best]
+    while len(keep) < COLLIDERS:gain = (covers & bare).sum(1); best = max((i for i, s in enumerate(shapes) if s and i not in keep), key=gain.__getitem__); keep.add(best); bare &= ~covers[best]
     return [s if i in keep else None for i, s in enumerate(shapes)]
 
 
@@ -268,11 +269,11 @@ def touched(group, kind, joined, team, model, fit, moves, files, own, hem):
     if kind == 'Bust':return [], None
     lies = any(t.lies for t in group)
     at = region(group[0].slot); tops = np.array([fit.bind[t.top][:3, 3] for t in group]); points, sizes, length = surface(group, joined, team['radius'], model, fit); high = max(tops[:, 1].max(), points[:, 1].max())
-    named = [files[c] for c in sorted({c for t in group for b in t.bones for c in moves[b][0].colliders}) if files[c]]; mine = [s for s in named if reaches(s, fit, tops, high, length, at, True)]
+    named = [files[c] for c in sorted({c for t in group for b in t.bones for c in moves[b][0].colliders}) if files[c]]; mine = [s for s in named if reaches(s, fit, tops, high, length+sizes.max(), at, True)]
     # A file's shapes are made for the bones of a cloth, not for what lies between them.
     if joined:mine = [c for s in mine if (c := s.clear_of(points, sizes))]
     for s in own if not lies else ():
-        if not reaches(s, fit, tops, high, length, at):continue
+        if not reaches(s, fit, tops, high, length+sizes.max(), at):continue
         t = np.linspace(0, 1, 5); middle = s.start+t[:, None]*(s.end-s.start); there = [m.depth(middle) for m in mine if m.node == s.node]
         if there and (np.max(there, 0) >= (s.radii[0]+(s.radii[1]-s.radii[0])*t)/2).all():continue
         # As the model was made its hair and cloth touch nothing.
@@ -378,7 +379,7 @@ def grouped(model, fit, all_trees, moves):
         if legs or joined:out.append((kind, group, None if legs else joined, numbers(group, kind, model, fit, moves)))
         else:rest += [(kind, t) for t in group]
     for kind, t in rest:
-        team = numbers([t], kind, model, fit, moves); alike.setdefault((kind, t.slot, tuple(team.values()), tuple(moves[t.bones[0]][0].colliders), t.lies), []).append(t)
+        team = numbers([t], kind, model, fit, moves); alike.setdefault((kind, t.slot, tuple(team.values()), tuple(sorted({c for b in t.bones for c in moves[b][0].colliders})), t.lies), []).append(t)
     return out+[(key[0], group, None, dict(zip(('restore', 'radius', 'damping', 'way', 'gravity', 'limit'), key[2]))) for key, group in alike.items()]
 
 

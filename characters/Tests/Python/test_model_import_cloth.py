@@ -149,6 +149,18 @@ class ModelImportCloth(unittest.TestCase):
         for part in ('UpperArm', 'LowerArm'):
             self.model.constraints = [Constraint(bone, self.model.humanoid['left'+part], .5)]; cloth.write(work, self.model, skeleton.Fit(nodes, slots, self.model)); turn, = work.files[cloth.FILE]['boneTurns']; self.assertAlmostEqual(np.linalg.norm(turn['between']), 1, 6)
 
+    def test_a_team_keeps_to_what_the_file_gives_each_bone_of_a_strand(self):
+        head = self.model.humanoid['head']; self.model.colliders = [Collider(head, np.array((0, 1.3, .1)), np.array((0, 1.3, .1)), .03)]
+        for x in (-.03, .03):
+            stem = self.chain('hair', head, [(x, 1.3, 0), (x, 1.2, 0)]); self.chain('hair_end', stem[-1], [(x, 1.1, 0), (x, 1, 0)], stem[-1:]); self.model.springs[-1].limit = np.array((15., 180, 180))
+        self.model.springs[-1].colliders = [0]; doc, _ = self.document(); met = [[doc['colliders'][i]['name'].split('_')[0] for i in t['collider']['colliders']] for t in doc['teams']]
+        self.assertEqual(sorted('file' in names for names in met), [False, True]); self.assertTrue(all(t['angleLimit']['use'] for t in doc['teams']))
+
+    def test_more_colliders_than_fit_leave_none_of_the_room_empty(self):
+        at = np.array((2., 1, 0)); self.model.colliders = [Collider(self.model.humanoid['head'], at, at, .03) for _ in range(cloth.COLLIDERS+1)]; self.chain('hair', self.model.humanoid['head'], [(.1, 1.3, 0), (.1, 1.2, 0)])
+        self.model.springs[-1].colliders = list(range(cloth.COLLIDERS+1)); fit = skeleton.Fit(*box.base_rig(), self.model); moves = {b: (self.model.springs[-1], 1) for b in self.model.springs[-1].bones}
+        self.assertEqual(sum(s is not None for s in cloth.the_files(self.model, fit, moves, np.zeros((4, 3)))), cloth.COLLIDERS)
+
     def test_a_breast_stands_as_it_was_made_and_a_strand_of_hair_hangs(self):
         self.chain('左胸', self.model.humanoid['spine'], [(.1, 1.3, .1), (.1, 1.25, .2)]); self.chain('hair', self.model.humanoid['head'], [(.1, 1.3, 0), (.1, 1.2, 0)]); doc, _ = self.document()
         self.assertEqual({t['name']: (t['gravityFalloff'], t['rootRotation']) for t in doc['teams']}, {'VRM_Bust_1': (1., 1.), 'VRM_Hair_1': (.5, .5)})
