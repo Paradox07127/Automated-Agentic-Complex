@@ -123,8 +123,10 @@ class FetchTests(unittest.TestCase):
 
     def test_a_link_of_an_earlier_message_and_an_address_written_without_https_open_without_a_card(self):
         approvals = Approvals()
-        session = turn(approve=approvals, earlier='等下看 https://lake.example/a', said='看看 hill.example 和www.moor.example/b/c，写给 me@mail.example')
-        for url in ('https://lake.example/a', 'https://hill.example', 'http://hill.example/', 'https://www.moor.example/b/c'):
+        session = turn(approve=approvals, earlier='等下看 https://lake.example/a', said='看看 hill.example 和www.moor.example/b/c，写给 me@mail.example，'
+                       '再看https://lake.example/路径/b?token=x1这页和 www.moor.example/路径/d那页')
+        for url in ('https://lake.example/a', 'https://hill.example', 'http://hill.example/', 'https://www.moor.example/b/c',
+                    'https://lake.example/路径/b?token=x1', 'https://www.moor.example/路径/d'):
             self.assertIn('content', session.call('web_fetch', {'url': url}), url)
         self.assertEqual(approvals.cards, [])
         for url in ('https://mail.example/', 'https://hill.example/?q=notes'):
@@ -501,6 +503,22 @@ class SearchTests(unittest.TestCase):
         self.assertNotIn('sk-aaaa', sent)
         self.assertIn('[已遮蔽:密钥]', sent)
         self.assertEqual(result['query'], sent)
+
+
+    def test_a_service_of_the_users_own_is_asked_below_its_path_with_what_its_address_already_says(self):
+        for base, path, asked in (('http://127.0.0.1:8080/', '/search', {}), ('http://127.0.0.1:8080/find/?language=zh#top', '/find/search', {'language': 'zh'})):
+            with self.subTest(base):
+                sent = []
+                found = turn(backend=web.SearchBackend('searxng', base, None), transport=httpx.MockTransport(
+                    lambda request: sent.append(request.url) or httpx.Response(200, json={'results': []}))).call('web_search', {'query': 'lake'})
+                self.assertEqual((found['results'], sent[0].path, dict(sent[0].params)), ([], path, {**asked, 'q': 'lake', 'format': 'json'}))
+
+    def test_an_answer_that_is_no_list_of_results_and_an_address_that_is_none_are_a_failed_search(self):
+        for base, results in (('http://127.0.0.1:8080', 'quota used up'), ('http://127.0.0.1:port', []), ('http://[127.0.0.1', [])):
+            with self.subTest(base):
+                session = turn(backend=web.SearchBackend('searxng', base, None),
+                               transport=httpx.MockTransport(lambda _: httpx.Response(200, json={'results': results})))
+                self.assertEqual(session.call('web_search', {'query': 'lake'})['error']['code'], 'search_failed')
 
 
 class SearchSettingsTests(unittest.TestCase):

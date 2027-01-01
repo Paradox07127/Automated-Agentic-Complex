@@ -54,6 +54,8 @@ SITE = re.compile(r"(?<![\w@./:-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,
 TAG_KEY = secrets.token_bytes(32)
 ADDED = re.compile("\ufde0([^\ufde1]*)\ufde1")  # Markdown and the words for a picture, which page_text puts between the words of a page
 CJK = re.compile("[\u3040-\u30ff\u3400-\u9fff]")
+# A link without the words written straight after it: all up to the last of these signs is the link's own, Chinese or not.
+OWN = re.compile("(?:.*[/?#&=%])?[^\u3040-\u30ff\u3400-\u9fff]*")
 
 SEARCH_TOOL = tool("web_search",
     "Search the web for pages about a query. Returns up to count results, each a title, URL and snippet. "
@@ -148,9 +150,9 @@ class WebSearchSettings:
     def backend(self):
         with self._lock:
             provider, url, ref = self.provider, self.url, self.key_ref
+            key = self.secrets.get(ref) if provider not in (None, "searxng") and ref else None  # a change of provider deletes the key
         if provider == "searxng":
             return SearchBackend(provider, url, None) if url else None
-        key = self.secrets.get(ref) if provider and ref else None
         return SearchBackend(provider, None, key.decode("utf-8")) if key else None
 
 
@@ -166,10 +168,14 @@ def search(backend, query, count=5, *, transport=None):
         request = ("POST", ENDPOINTS[provider], {"json": {"query": query, "numResults": count, "contents": {"text": {"maxCharacters": 500}}},
                                                  "headers": {"x-api-key": backend.key}})
     else:
-        request = ("GET", backend.url.rstrip("/") + "/search", {"params": {"q": query, "format": "json"}})
+        request = ("GET", backend.url, {})
     method, url, options = request
-    direct = transport is not None or net_guard.local_name(urllib.parse.urlsplit(url).hostname)
     try:
+        if provider == "searxng":
+            parts = urllib.parse.urlsplit(url)
+            options["params"] = [*urllib.parse.parse_qsl(parts.query), ("q", query), ("format", "json")]
+            url = parts._replace(path=parts.path.rstrip("/") + "/search", query="", fragment="").geturl()
+        direct = transport is not None or net_guard.local_name(urllib.parse.urlsplit(url).hostname)
         with httpx.Client(proxy=None if direct else net_guard.proxy_for(url), trust_env=False, follow_redirects=False,
                           timeout=TIMEOUT, transport=transport) as client:
             with client.stream(method, url, **options) as response:
@@ -186,10 +192,12 @@ def search(backend, query, count=5, *, transport=None):
         raise WebError("timeout") from error
     except net_guard.NetGuardError as error:
         raise WebError(error.code) from error
-    except (httpx.HTTPError, httpx.StreamError, ValueError) as error:
+    except (httpx.HTTPError, httpx.InvalidURL, httpx.StreamError, ValueError) as error:
         raise WebError("search_failed") from error
     try:
         items = data["web"]["results"] if provider == "brave" else data["results"]
+        if not isinstance(items, list):
+            raise TypeError(items)
         snippet = {"brave": "description", "exa": "text"}.get(provider, "content")
         return [{"title": str(item.get("title") or "")[:300], "url": str(item.get("url") or ""),
                  "snippet": str(item.get(snippet) or "")[:500]} for item in items[:count] if isinstance(item, dict)]
@@ -236,8 +244,9 @@ def fetch_page(url, *, fetch=net_guard.fetch):
 def _links(text):
     """The links in text. Words written straight after one, 看https://a.example/b这页, may or may not be part of it: both count."""
     texts = text, CJK.sub(" ", text)
-    for link in [link for part in texts for link in LINK.findall(part)] + \
-            [scheme + site for part in texts for site in SITE.findall(part) for scheme in ("https://", "http://")]:
+    found = [link for part in texts for link in LINK.findall(part)] + \
+            [scheme + site for part in texts for site in SITE.findall(part) for scheme in ("https://", "http://")]
+    for link in found + [OWN.match(link)[0] for link in found]:
         while link[-1] in ".,;:!?([{" or link[-1] in ")]}" and link.count(link[-1]) > link.count("([{"[")]}".index(link[-1])]):
             link = link[:-1]
         yield link

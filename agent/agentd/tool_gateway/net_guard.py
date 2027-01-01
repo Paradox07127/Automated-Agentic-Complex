@@ -46,7 +46,7 @@ def _ip(value):
 def _resolve(host, port):
     try:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    except OSError as exc:
+    except (OSError, UnicodeError) as exc:  # UnicodeError: a part of the name is empty or too long
         raise NetGuardError("resolve_failed") from exc
     return [_ip(sockaddr[0]) for _, _, _, _, sockaddr in infos]
 
@@ -159,7 +159,10 @@ def fetch(url, *, max_bytes, max_pdf_bytes=None, timeout=15.0):
                 if response.status_code in REDIRECT_CODES and location:
                     if hop == MAX_REDIRECTS:
                         raise NetGuardError("too_many_redirects")
-                    target = urllib.parse.urljoin(str(response.url), location)
+                    try:
+                        target = urllib.parse.urljoin(str(response.url), location)
+                    except ValueError as exc:
+                        raise NetGuardError("invalid_url") from exc
                     if host(target) != host(current):
                         raise NetGuardError("redirected", location=target)
                     current = check_url(target)

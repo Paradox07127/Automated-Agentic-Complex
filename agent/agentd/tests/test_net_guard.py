@@ -56,6 +56,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self._send(302, headers=[("Location", f"http://{OTHER_HOST}:{srv.server_address[1]}/page")])
         elif self.path.startswith("/to-other-page/"):
             self._send(302, headers=[("Location", f"http://{OTHER_HOST}:{srv.server_address[1]}/p/" + self.path.rpartition("/")[2])])
+        elif self.path == "/to-nowhere":
+            self._send(302, headers=[("Location", "http://[nowhere/")])
         elif self.path == "/to-loopback":
             self._send(302, headers=[("Location", f"http://127.0.0.1:{srv.secret_port}/secret")])
         else:
@@ -109,6 +111,10 @@ class NetGuardFetchTests(_LocalServers):
         self.assertEqual(self._code(self.base + "/to-loopback"), "redirected")
         self.assertEqual(self.public.hits, ["/to-loopback"])
         self.assertEqual(self.secret.hits, [])
+
+    def test_an_address_that_cannot_be_one_is_refused_by_its_reason(self):
+        self.assertEqual(self._code(self.base + "/to-nowhere"), "invalid_url")
+        self.assertEqual(self._code("http://" + "a" * 70 + ".example/"), "resolve_failed")
 
     def test_a_site_is_told_which_app_asks(self):
         with patch.dict("os.environ", {"AAC_APP_VERSION": "1.2.3"}):
