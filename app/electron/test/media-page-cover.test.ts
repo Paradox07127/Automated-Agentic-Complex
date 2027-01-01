@@ -163,7 +163,8 @@ test('a change that is gone again gives no picture, and one on another display d
   const desktop = async (force = false) => (await ask({ tiles, crop: null, masks: [], shown: [], side: 2000, purpose: 'desktop', generation: 5, force, watch: true }))[0] as Picture | null;
   await ask({ ids: tiles.map(t => t.id), fps: 1, sharing: 5, motion: null });
   await push();
-  const large = (await desktop(true))!.views![0].width / 4;
+  const first = (await desktop(true))!, large = first.views![0].width / 4;
+  assert.equal(first.changed, null, 'one that was compared with none');
   media.told = 0;
   media.differs = true;
   await push();

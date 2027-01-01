@@ -1464,7 +1464,12 @@ REQUEST_SCHEMAS = {'agent-artifact-revert-request.json': {'type': 'object',
                                             'height': {'type': 'integer', 'minimum': 1, 'maximum': 2576},
                                             'window_id': {'type': 'integer', 'minimum': 0},
                                             'captured_at': {'type': 'number'},
-                                            'changed': {'type': 'integer', 'minimum': 0},
+                                            'changed': {'type': ['integer', 'null'],
+                                                        'minimum': 0,
+                                                        'description': 'How many 32x32 squares of the large '
+                                                                       'view differ from the picture before; '
+                                                                       'null when the two were not '
+                                                                       'compared.'},
                                             'screens': {'type': 'array',
                                                         'items': {'type': 'object',
                                                                   'properties': {'x': {'type': 'number'},

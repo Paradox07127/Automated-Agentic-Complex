@@ -87,6 +87,57 @@ class WorkTest(unittest.TestCase):
                 until(lambda: not c.turn)
                 self.assertEqual("This is the screen now" in c.talk.asked[1], newer)
 
+    def test_a_picture_that_came_after_the_step_but_was_taken_before_it_is_not_told_as_the_screen_now(self):
+        c = self.c
+        with patch("live.turn.FRESH_WAIT", .05):
+            c.say("点保存", '["click",10,10]\n', DONE)
+            until(lambda: c.desktop.inputs)
+            c.frame(b"late", at=time.time() - 5)
+            until(lambda: not c.turn)
+        self.assertEqual(c.talk.pictures[1], b"late")
+        self.assertNotIn("This is the screen now", c.talk.asked[1])
+        self.assertIn("The picture is from before that", c.talk.asked[1])
+
+    def test_an_old_picture_is_told_as_one_after_the_user_said_more_too(self):
+        c = self.c
+
+        def more(text, cancelled):
+            yield '["click",10,10]\n'
+            until(lambda: c.desktop.inputs)
+            c.say("再点一次")
+            until(cancelled)
+        with patch("live.turn.FRESH_WAIT", .05):
+            c.say("点保存", more, DONE)
+            until(lambda: not c.turn)
+        self.assertIn("再点一次", c.talk.asked[1])
+        self.assertIn("The picture is from before your last input", c.talk.asked[1])
+
+    def test_a_picture_that_may_show_what_the_user_did_is_not_told_as_older(self):
+        c, watch = self.c, self.c.desktop.call
+
+        def call(run, name, args, **options):
+            if args == {"aside": True}:  # the shell answers some time after the user's last input
+                c.frame()
+                time.sleep(.05)
+            return watch(run, name, args, **options)
+        c.desktop.call = call
+
+        def writing(text, cancelled):
+            yield '["click",10,10]\n'
+            until(cancelled)
+        for stage, reply in (("think", writing), ("view", '["click",10,10]\n')):
+            with self.subTest(stage), patch("live.turn.FRESH_WAIT", .3):
+                for seen in (c.talk.asked, c.talk.pictures, c.desktop.inputs):
+                    seen.clear()
+                c.say("保存", reply, DONE)
+                until(lambda: c.desktop.inputs and c.turn.doing["stage"] == stage)
+                c.input("aside", token="character:" + c.turn.run_id)
+                until(lambda: not c.turn)
+                self.assertEqual(c.talk.pictures[1], f"picture-{c.seq}")
+                self.assertIn("used the mouse or the keyboard themselves", c.talk.asked[1])
+                self.assertNotIn("The picture is from before", c.talk.asked[1])
+                self.assertNotIn("This is the screen now", c.talk.asked[1])
+
     def test_a_change_of_the_window_in_front_does_not_end_the_work(self):
         c = self.c
         c.say("切到浏览器再点搜索", '["click",10,440,"浏览器"]\n', '["click",300,40,"搜索"]\n', DONE)
@@ -516,14 +567,15 @@ class WorkTest(unittest.TestCase):
 
     def test_a_spinner_does_not_hold_her_as_a_page_that_scrolls_does_and_she_still_gets_the_newest_picture(self):
         c = self.c
-        for changed, least, most in ((4, 90, 300), (400, 480, 700)):
-            with self.subTest(changed=changed), patch("live.turn.QUIET", .1), patch("live.turn.SETTLE", .5):
+        # None: a picture that was compared with none tells neither movement nor rest.
+        for changes, least, most in (((4,), 90, 300), ((400,), 480, 700), ((None,), 90, 300), ((400, None), 480, 700)):
+            with self.subTest(changes=changes), patch("live.turn.QUIET", .1), patch("live.turn.SETTLE", .5):
                 c.trace.clear()
                 c.talk.pictures.clear()
                 c.say("点一下", '["click",10,10]\n', DONE)
                 until(lambda: c.desktop.inputs)
-                while len(c.talk.pictures) < 2:
-                    c.frame(changed=changed)
+                while c.turn and len(c.talk.pictures) < 2:
+                    c.frame(changed=changes[c.seq % len(changes)])
                     newest = f"picture-{c.seq}"
                     time.sleep(.03)
                 until(lambda: not c.turn)

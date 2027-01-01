@@ -34,7 +34,7 @@ def jpeg(width, height):
 def frame_body(seq, **changes):
     return {"capture_id": "inactive", "pid": 22, "seq": seq, "jpeg_base64": base64.b64encode(jpeg(640, 400)).decode(), "width": 640, "height": 400,
             "window_id": 7, "screens": [WINDOW], "views": [{"x": 0, "y": 0, "width": 640, "height": 400}], "focus": WINDOW, "captured_at": 1765800000.5,
-            "changed": 1000,             **changes}
+            "changed": 1000, **changes}
 
 
 class LiveRoutesTest(unittest.TestCase):
@@ -144,7 +144,7 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertEqual(self.request("POST", "/live/input", dict(session_id=sid, phase="text", text="帮我看这个页面"))[0], 200)
         until(lambda: self.request("GET", "/live/state")[1]["phase"] == "readingView")
         self.assertTrue(self.request("POST", "/live/invalidate", dict(session_id=sid, seq=1, capture_id=capture))[1]["ok"])
-        frame = frame_body(2, session_id=sid, capture_id="another")
+        frame = frame_body(2, session_id=sid, capture_id="another", changed=None)
         self.assertEqual(self.request("POST", "/live/frame", frame)[1]["reason"], "stale_capture")
         self.assertEqual(self.opened[0].asked, [])
         self.assertTrue(self.request("POST", "/live/frame", {**frame, "seq": 3, "capture_id": capture})[1]["taken"])

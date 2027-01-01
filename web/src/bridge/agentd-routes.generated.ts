@@ -3165,7 +3165,7 @@ export interface LiveFrameRequestRequest {
   height: number;
   window_id: number;
   captured_at: number;
-  changed: number;
+  changed: number | null;
   screens: Array<{ x: number; y: number; width: number; height: number }>;
   focus: null | { x: number; y: number; width: number; height: number };
   views: Array<{ x: number; y: number; width: number; height: number }>;

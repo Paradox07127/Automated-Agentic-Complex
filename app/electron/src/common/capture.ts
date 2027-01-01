@@ -61,8 +61,8 @@ export interface Picture {
   /** Pixel boxes in tiles order, the display under the cursor first. */
   views?: Rect[];
   /** The squares of 32 by 32 pixels of the large view that differ from the desktop picture before: none for a strip thinner than one,
-   *  as a line of text or a progress bar, and all of them when none was compared. */
-  changed?: number;
+   *  as a line of text or a progress bar, and null when none was compared. */
+  changed?: number | null;
 }
 
 /** One Annex B H.264 key frame. */

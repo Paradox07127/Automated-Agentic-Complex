@@ -328,10 +328,10 @@ function compose(request: RenderRequest) {
 function draw(request: RenderRequest): Picture | null {
   const { purpose } = request, { width, height, at, views, paint } = compose(request);
   const surface = canvas(purpose, width, height);
-  let changed: number | undefined;
+  let changed: number | null | undefined;
   if (purpose === 'desktop') {
-    const [large] = views!, found = generation !== request.generation || request.force ? Math.ceil(large.width * large.height / 1024)
-      : told !== null && !newer ? told : difference(paint(canvas('newest', width, height)), surface, large);
+    const compared = generation === request.generation && !request.force;
+    const found = !compared ? 0 : told !== null && !newer ? told : difference(paint(canvas('newest', width, height)), surface, views![0]);
     // A caret at a new place, which the shell was told of with 0, is a blink to a second look. Any other change told of is gone by then.
     const squares = found !== 'blink' ? found : told === 0 ? 0 : null;
     watched = request.watch ? request : null;
@@ -340,7 +340,7 @@ function draw(request: RenderRequest): Picture | null {
     if (found === null && told !== null) caret = [];
     told = null;
     if (squares === null) return null;
-    changed = squares;
+    changed = compared ? squares : null;
     generation = request.generation;
     away = false;
   }

@@ -39,8 +39,12 @@
       "type": "number"
     },
     "changed": {
-      "type": "integer",
-      "minimum": 0
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "description": "How many 32x32 squares of the large view differ from the picture before; null when the two were not compared."
     },
     "screens": {
       "type": "array",

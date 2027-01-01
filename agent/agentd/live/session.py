@@ -324,7 +324,7 @@ class LiveSessions:
             previous = live.view
             live.view = {"seq": seq, "jpeg": jpeg, "pid": pid, "window_id": window_id, "width": width, "height": height,
                          "screens": screens, "focus": focus, "views": views, "captured_at": captured_at,
-                         "changed": changed}
+                         "changed": changed}  # None: compared with no other
             if previous and (previous["pid"], previous["window_id"]) != (pid, window_id):
                 live.view_epoch += 1
                 if live.notice and "transfer" in live.notice:

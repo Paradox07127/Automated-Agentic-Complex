@@ -170,6 +170,7 @@ class Turn:
         self._counted = None  # the act whose countdown began and of which nothing went out yet
         self._blind = False  # she was told that the user does not want the screen looked at
         self._last_input = (-1, 0.0)  # the newest picture then, and the Unix seconds
+        self._theirs = None  # _last_input while it stands for the user's own input: when they were found still, not when it was
         self._menu = False  # a menu was open when it went out
         self._last_op = None
         self._reminded = False  # that a reply without a step or done leaves work unfinished
@@ -312,8 +313,13 @@ class Turn:
             if not self.unseen:
                 self.frame = live.view
                 if live.view:
-                    if live.view["seq"] <= self._last_input[0]:
-                        prompt = prompt.replace(NOW, "The picture is from before that: no newer one has come yet.")
+                    if not self._fresh():
+                        if self._last_input is self._theirs:
+                            prompt = prompt.replace(NOW, "")
+                        elif NOW in prompt:
+                            prompt = prompt.replace(NOW, "The picture is from before that: no newer one has come yet.")
+                        else:
+                            prompt = "(The picture is from before your last input: no newer one has come yet.) " + prompt
                     picture = Picture(self.frame["jpeg"], self.frame["seq"], self.frame["width"], self.frame["height"])
                     if len(self.frame["views"]) > 1:
                         large = self.frame["views"][0]
@@ -460,6 +466,11 @@ class Turn:
         step, why = self._steps[-1]
         return f"Whether this was carried out is not known: {step} ({why}). It may have been: look for it on the screen before you do it again. "
 
+    def _fresh(self):
+        """Whether the newest picture was taken after the last input began to show."""
+        (seq, at), view = self._last_input, self.live.view
+        return bool(view) and view["seq"] > seq and view["captured_at"] >= at
+
     def _look(self, note):
         """The next prompt, once the screen shows what the steps did."""
         if self._unsure or any(why is None for _, why in self._steps):
@@ -510,7 +521,7 @@ class Turn:
                 raise Refused("interrupted" if refused.code == "user_paused" else refused.code) from None
             with self._held():
                 if not self._touched:
-                    self._last_input = self.live.high_water, time.time()
+                    self._last_input = self._theirs = self.live.high_water, time.time()
                     self._notice()
                     break
         self.journal.step("resume", reason="user_input")
@@ -649,18 +660,14 @@ class Turn:
     def _settle(self):
         """Until a picture taken after the last input is here and nothing large moves on the screen, or has moved on for long enough. How long each
         took, and the pictures that came during the second."""
-        live, (seq, at), started, pictures = self.live, self._last_input, time.monotonic(), 0
+        live, started, pictures = self.live, time.monotonic(), 0
         with self.owner._frames:
             self._stage("view")
-
-            def fresh():
-                now = live.view
-                return now and now["seq"] > seq and now["captured_at"] >= at
-            self.owner._frames.wait_for(lambda: self._broken() or fresh(), FRESH_WAIT)
+            self.owner._frames.wait_for(lambda: self._broken() or self._fresh(), FRESH_WAIT)
             fresh_ms = round((time.monotonic() - started) * 1000)
             if self._menu:
                 self._menu = False
-                self.owner._frames.wait_for(self._broken, max(0, at + MENU - time.time()))
+                self.owner._frames.wait_for(self._broken, max(0, self._last_input[1] + MENU - time.time()))
             began = time.monotonic()
             seen, still = live.view, began + QUIET
             while not self._broken() and (left := min(still, began + SETTLE) - time.monotonic()) > 0:
@@ -668,7 +675,7 @@ class Turn:
                 if live.view is not seen:
                     seen = live.view
                     pictures += 1
-                    if not seen or seen["changed"] >= MOVING:
+                    if not seen or (seen["changed"] or 0) >= MOVING:
                         still = time.monotonic() + QUIET
             return {"fresh_ms": fresh_ms, "still_ms": round((time.monotonic() - began) * 1000), "pictures": pictures}
 
